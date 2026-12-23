@@ -21,7 +21,7 @@ export * from "./versus.ts";
 export * from "./ask.ts";
 export * from "./fix.ts";
 export * from "./spread.ts";
-export { wrongWords } from "./wording.ts";
+export { peoples, plainJob, wrongWords } from "./wording.ts";
 export * from "./chat.ts";
 export * from "./chat-jobs.ts";
 export * from "./hints.ts";

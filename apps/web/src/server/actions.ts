@@ -299,6 +299,7 @@ export const custom = {
   "people.write": async (a: Ask, p: { team: Team; audience: string; count: number; notes?: string; files?: string[]; /** A country, by its two letters. */ country?: string; /** The type of test they are for, when it isn't a website. */ type?: SubjectType }) => {
     const token = signedIn(a), notes = readNotes(p.notes, p.files), audience = z.string().trim().max(2000).parse(p.audience ?? ""), count = z.number().int().min(1).max(50).parse(p.count);
     const country = z.string().regex(/^[a-z]{2}$/).optional().parse(p.country);
+    if (ready.some((c) => c.code === country)) throw new CloudError("invalid", "People from this country are ready to add.");
     if (country && notes) throw new CloudError("invalid", "People for a country are written without customer notes.");
     if (!audience && !notes && !country) throw new CloudError("invalid", "Say who the visitors are, or add what you know about your customers.");
     const { use } = await cloud("teams.get", { token, team: p.team });
@@ -313,7 +314,7 @@ export const custom = {
   "world.add": async (a: Ask, p: { team: Team; id: string }) => {
     const token = signedIn(a), g = readyGroup(String(p.id));
     if (!g) throw new CloudError("invalid", "Choose a group from the list.");
-    if (!(await cloud("runs.sets", { token, team: p.team })).some((s) => s.id === g.id)) await cloud("runs.saveSet", { token, team: p.team, id: g.id, name: g.name, about: g.about, people: JSON.stringify(g.people), count: g.people.length });
+    await cloud("runs.saveSet", { token, team: p.team, id: g.id, name: g.name, about: g.about, people: JSON.stringify(g.people), count: g.people.length, onlyNew: true });
     return { id: g.id };
   },
   /** A short description of a group, written by Claude from its people. */

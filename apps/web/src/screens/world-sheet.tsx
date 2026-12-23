@@ -1,6 +1,7 @@
 "use client";
 // People from a country: ready-made groups for some, and people written on the spot for every other one.
 import { useMemo, useRef, useState } from "react";
+import type { Persona } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { plural } from "@/lib/format";
 import { Button, Card, Notice, Row, Search, Select, Sheet, Tag, Waiting } from "@/ui/kit";
@@ -10,12 +11,13 @@ const COUNTS = [10, 20, 30, 50];
 const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 export function WorldSheet({ onClose, onDone }: { onClose: () => void; onDone: (group: string) => void }) {
   const { team } = useApp(), { data, error: failed } = useData("world.list", { team }), [find, setFind] = useState(""), [chosen, setChosen] = useState<{ code: string; name: string } | null>(null), [count, setCount] = useState(20);
-  const { busy, error, act } = useAct(), [doing, setDoing] = useState(""), work = useRef<AbortController | null>(null), q = plain(find.trim());
+  const { busy, error, act } = useAct(), [doing, setDoing] = useState(""), work = useRef<AbortController | null>(null), /* Kept, so saving them again after a failure doesn’t pay for new ones. */ written = useRef<{ code: string; count: number; id: string; people: Persona[] } | null>(null), q = plain(find.trim());
   const has = (name: string) => !q || plain(name).includes(q), ready = useMemo(() => data?.ready.filter((c) => has(c.name)) ?? [], [data, q]), others = useMemo(() => data?.others.filter((c) => has(c.name)) ?? [], [data, q]); // eslint-disable-line react-hooks/exhaustive-deps
   const add = (id: string) => act(async () => { setDoing(id); await call("world.add", { team, id }); refresh("runs.sets", "world.list"); onDone(id); });
   const create = () => act(async () => {
-    const c = chosen!, stop = (work.current = new AbortController()), id = crypto.randomUUID(); setDoing(c.code);
-    const { people } = await call("people.write", { team, audience: "", count, country: c.code }, stop.signal);
+    const c = chosen!, stop = (work.current = new AbortController()); setDoing(c.code);
+    if (written.current?.code !== c.code || written.current.count !== count) written.current = { code: c.code, count, id: crypto.randomUUID(), ...(await call("people.write", { team, audience: "", count, country: c.code }, stop.signal)) };
+    const { id, people } = written.current;
     await call("people.save", { team, id, name: c.name, about: `${plural(people.length, "person", "people")} living in ${c.name}, planned from its public statistics.`, people });
     refresh("runs.sets", "credits.balance"); onDone(id);
   });

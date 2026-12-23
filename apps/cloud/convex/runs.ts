@@ -949,7 +949,7 @@ export const sets = internalQuery({
   },
 });
 export const saveSet = internalMutation({
-  args: { token: v.string(), team: v.id("teams"), id: v.string(), name: v.string(), about: v.optional(v.string()), people: v.union(v.string(), v.null()), count: v.number(), hidden: v.optional(v.boolean()), basedOn: v.optional(v.string()), traffic: v.optional(v.string()) },
+  args: { token: v.string(), team: v.id("teams"), id: v.string(), name: v.string(), about: v.optional(v.string()), people: v.union(v.string(), v.null()), count: v.number(), hidden: v.optional(v.boolean()), basedOn: v.optional(v.string()), traffic: v.optional(v.string()), /** Only when the team has no such group: one that is there stays as it is. */ onlyNew: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const { team } = await member(ctx, args.token, args.team);
     if (args.basedOn !== undefined && (args.basedOn.length > 200 || /[\r\n]/.test(args.basedOn))) fail("invalid", "What a group was based on is one line of at most 200 characters.");
@@ -957,6 +957,7 @@ export const saveSet = internalMutation({
     if (args.traffic && !fitsTraffic(args.traffic)) fail("invalid", "That traffic summary can’t be read.");
     if (!/^[\w-]{1,64}$/.test(args.id) || (args.people?.length ?? 0) > BODY) fail("invalid", "Those visitors can’t be read.");
     const old = await ctx.db.query("visitorSets").withIndex("by_team_set", (q) => q.eq("team", team._id).eq("setId", args.id)).unique();
+    if (args.onlyNew && old && !old.deletedAt) return;
     const now = Date.now();
     if (args.about !== undefined && args.about.length > 200) fail("invalid", "Keep the description to 200 characters.");
     // Other people, countries or devices no longer match the traffic, whoever saves them and whatever an old tab still says.

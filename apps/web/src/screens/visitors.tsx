@@ -92,7 +92,7 @@ export function Visitors() {
         </ul>
       </div>
       </div></div>
-      {editing && <Editor person={editing} others={set.people.filter((p) => p.id !== editing.id).flatMap((p) => p.face ?? [])} canSave={loaded} isNew={!set.people.some((p) => p.id === editing.id)} onClose={() => setEditing(null)} onSave={async (p) => { if (await put(p)) setEditing(null); }} />}
+      {editing && <Editor person={editing} others={set.people.filter((p) => p.id !== editing.id).flatMap((p) => p.face ?? [])} canSave={loaded} error={error} isNew={!set.people.some((p) => p.id === editing.id)} onClose={() => setEditing(null)} onSave={async (p) => { if (await put(p)) setEditing(null); }} />}
       {writing && <Write set={set} onClose={() => setWriting(false)} onDone={(id) => { setWriting(false); setChosen(id); }} />}
       {about && <Sheet open title="Edit group" width="max-w-[560px]" onClose={() => setAbout(false)} footer={<><span className="mr-auto text-meta text-fg-2">Saved as you go.</span><Button kind="primary" onClick={() => setAbout(false)}>Done</Button></>}><Details key={set.id} set={set} ready={loaded} onSave={(name, text) => save(set, { name, about: text })} /></Sheet>}
       {matching && <TrafficSheet sets={sets} from={set.id} onLate={setLate} onClose={() => setMatching(false)} onDone={(id) => { setMatching(false); setFind(""); setChosen(id); }} />}
@@ -171,8 +171,11 @@ export function WorkAndMedia({ p, set }: { p: Persona; set: (part: Partial<Perso
 const places: Record<Life["place"], string> = { metropolis: "A very large city", city: "A city", town: "A small town", village: "A village" }, nets: Record<Life["net"], string> = { fast: "Fast", patchy: "Drops now and then", slow: "Slow" }, schools: Record<Life["schooling"], string> = { primary: "Primary school", secondary: "Secondary school", vocational: "Vocational training", degree: "Degree" };
 const topics: Record<Topic, [string, string]> = { food: ["Food", "You don’t eat meat."], faith: ["Observance", "You fast for a month each year."], money: ["Money", "You avoid loans."], family: ["Family", "You look after your parents."], public: ["Public life", "You want better buses."] };
 const newLife = (): Life => ({ place: "city", region: "", home: "alone", net: "fast", schooling: "secondary", pays: [] });
-/** What is typed with commas between, as a list. */
-const listed = (t: string, most: number) => t.split(",").map((x) => x.trimStart()).slice(0, most);
+/** Ways to pay, typed with commas between. The field keeps what is typed, so a comma can be typed and deleted; the person gets the list. */
+function Pays({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const [typed, setTyped] = useState(value.join(", "));
+  return <Field label="Pays online with" value={typed} placeholder="credit card, PayPal" maxLength={200} onChange={(v) => { setTyped(v); onChange(v.split(",").map((x) => x.trim().slice(0, 40).trim()).filter(Boolean).slice(0, 5)); }} className="!w-70" />;
+}
 /** Where and how they live. Habits are told only when a test is about their topic. */
 export function HomeAndHabits({ p, set }: { p: Persona; set: (part: Partial<Persona>) => void }) {
   const l = p.life, life = (part: Partial<Life>) => set({ life: { ...(l ?? newLife()), ...part } });
@@ -185,7 +188,7 @@ export function HomeAndHabits({ p, set }: { p: Persona; set: (part: Partial<Pers
         <Row title="Region"><Field label="Region" value={l.region} placeholder="Khulna Division" maxLength={80} onChange={(region) => life({ region })} className="!w-70" /></Row>
         <Row title="With"><Field label="With" value={l.home} placeholder="with a partner and two children" maxLength={120} onChange={(home) => life({ home })} className="!w-70" /></Row>
         <Row title="Internet"><Select label="Internet" value={l.net} options={[...NETS]} title={(v) => nets[v]} onChange={(net) => life({ net })} /></Row>
-        <Row title="Pays online with"><Field label="Pays online with" value={l.pays.join(", ")} placeholder="credit card, PayPal" maxLength={200} onChange={(v) => life({ pays: listed(v, 5) })} className="!w-70" /></Row>
+        <Row title="Pays online with"><Pays value={l.pays} onChange={(pays) => life({ pays })} /></Row>
         <Row title="Schooling" note="Never told to Claude"><Select label="Schooling" value={l.schooling} options={[...SCHOOLING]} title={(v) => schools[v]} onChange={(schooling) => life({ schooling })} /></Row>
         {TOPICS.map((t) => <Row key={t} title={topics[t][0]}><Field label={topics[t][0]} value={l.habits?.[t] ?? ""} placeholder={topics[t][1]} maxLength={200} onChange={(v) => habit(t, v)} className="!w-70" /></Row>)}
       </>}
@@ -193,9 +196,9 @@ export function HomeAndHabits({ p, set }: { p: Persona; set: (part: Partial<Pers
   );
 }
 /** A home as it is stored: without the ends of what was still being typed. */
-const tidyLife = (l: Life): Life => ({ ...l, region: l.region.trim(), home: l.home.trim() || "alone", pays: l.pays.map((x) => x.trim()).filter(Boolean), ...(l.habits ? { habits: Object.fromEntries(Object.entries(l.habits).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v)) } : {}) });
+const tidyLife = (l: Life): Life => ({ ...l, region: l.region.trim(), home: l.home.trim() || "alone", ...(l.habits ? { habits: Object.fromEntries(Object.entries(l.habits).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v)) } : {}) });
 
-function Editor({ person, others, isNew, canSave, onClose, onSave }: { person: Persona; others: string[]; isNew: boolean; /** Viewers may look, not change. */ canSave: boolean; onClose: () => void; onSave: (p: Persona) => Promise<void> }) {
+function Editor({ person, others, isNew, canSave, error, onClose, onSave }: { person: Persona; /** Why the last save didn’t work. */ error?: string | null; others: string[]; isNew: boolean; /** Viewers may look, not change. */ canSave: boolean; onClose: () => void; onSave: (p: Persona) => Promise<void> }) {
   const [draft, setP] = useState(person), [skip, setSkip] = useState(0), [busy, setBusy] = useState(false), set = (part: Partial<Persona>) => setP({ ...p, ...part });
   // The picture stays the same until their age, gender or country changes, or another one is asked for.
   const p = useMemo(() => {
@@ -208,6 +211,7 @@ function Editor({ person, others, isNew, canSave, onClose, onSave }: { person: P
     <Sheet open title={isNew ? "Add a person" : canSave ? `Edit ${person.name}` : person.name} width="max-w-[600px]" onClose={onClose} onSubmit={() => { if (!canSave) return; setBusy(true); void onSave({ ...p, name: p.name.trim(), occupation: p.occupation.trim(), country: p.country.trim(), ...(p.work ? { work: { ...p.work, industry: p.work.industry.trim() } } : {}), ...(p.life ? { life: tidyLife(p.life) } : {}) }).finally(() => setBusy(false)); }}
       footer={!canSave ? <><span className="mr-auto text-meta text-fg-2">Viewers can’t change people.</span><Button onClick={onClose}>Close</Button></> : <><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || [p.name, p.occupation, p.country, ...(p.work ? [p.work.industry] : []), ...(p.life ? [p.life.region] : [])].some((v) => !v.trim())}>{isNew ? "Add a person" : "Save"}</Button></>}>
       <div className="flex flex-col gap-6">
+        {error && <Notice text={error} />}
         <div className="flex items-center gap-3.5"><Badge person={p} size={88} /><div className="flex flex-col items-start gap-2"><p className="text-meta text-fg-2">Made by AI. Only for your reports: Claude never sees it.</p><Button onClick={() => setSkip(skip + 1)}>Another picture</Button></div></div>
         <Card title="Who they are" note={p.need !== "none" && help}>
           {words("Name", "name")}
@@ -246,9 +250,11 @@ function Count({ value, onChange, most, disabled }: { value: number; onChange: (
 }
 
 /** Claude writes more people into the group on screen. */
+/** People Claude has written for a request. Kept until they are saved, so trying again after a failure doesn’t pay for new ones. */
+type Written = { key: string; id: string; people: Persona[]; basedOn?: string };
 function Write({ set, onClose, onDone, type }: { set: Set; onClose: () => void; onDone: (group: string) => void; /** The type of test the people are for, from a flow that knows it. */ type?: SubjectType }) {
   const { team } = useApp(), room = 50 - set.people.length, [where, setWhere] = useState<"here" | "new">(room > 0 ? "here" : "new"), [name, setName] = useState("");
-  const most = where === "here" ? room : 50, [audience, setAudience] = useState(set.about), [count, setCount] = useState(Math.min(10, room > 0 ? room : 10)), { busy, error, setError, act } = useAct(), work = useRef<AbortController | null>(null);
+  const most = where === "here" ? room : 50, [audience, setAudience] = useState(set.about), [count, setCount] = useState(Math.min(10, room > 0 ? room : 10)), { busy, error, setError, act } = useAct(), work = useRef<AbortController | null>(null), written = useRef<Written | null>(null);
   const [fromCustomers, setFromCustomers] = useState(false), [pasted, setPasted] = useState(""), notes = useNoteFiles(team);
   // Notes count once they are all uploaded. With notes, the description may stay empty.
   const noted = fromCustomers && (pasted.trim().length > 0 || notes.files().length > 0), notesReady = !fromCustomers || notes.ready();
@@ -259,8 +265,9 @@ function Write({ set, onClose, onDone, type }: { set: Set; onClose: () => void; 
     const read = <T,>(p: Promise<T>) => p.finally(() => { if (noted) notes.used(); });
     if (chat) { setJob(await read(queueChat(team, chat, { kind: "visitors", audience: audience.trim(), count: n, ...from, ...forTest(type, where), ...(where === "here" ? { set: set.id } : { name: name.trim() }) }))); return; }
     const stop = (work.current = new AbortController());
-    const { people, basedOn } = await read(call("people.write", { team, audience: audience.trim(), count: n, ...from, ...forTest(type, where) }, stop.signal));
-    const id = where === "here" ? set.id : crypto.randomUUID();
+    const asked = { audience: audience.trim(), count: n, ...from, ...forTest(type, where) }, key = JSON.stringify(asked);
+    if (written.current?.key !== key) written.current = { key, id: crypto.randomUUID(), ...(await read(call("people.write", { team, ...asked }, stop.signal))) };
+    const { people, basedOn } = written.current, id = where === "here" ? set.id : written.current.id;
     // A new group from notes alone has no description yet: Claude writes one from its people, as New group does.
     const about = cut(audience.trim(), 200) || (where === "new" && people.length ? await call("people.describe", { team, people, ...forTest(type, where) }, stop.signal).catch(() => "") : "");
     if (where === "here") await saveSet(team, id, { people: (now) => [...now, ...people].slice(0, 50), traffic: "", ...(basedOn ? { basedOn } : {}) });
@@ -328,11 +335,12 @@ function Details({ set, ready, onSave }: { set: Set; ready: boolean; onSave: (na
 /** A new group: a name, a description, and where its people come from. */
 function NewGroup({ from, onClose, onDone, type }: { from: Set; onClose: () => void; onDone: (id: string) => void; /** The type of test the group is for, from a flow that knows it. */ type?: SubjectType }) {
   const { team } = useApp(), [name, setName] = useState(""), [about, setAbout] = useState(""), [fill, setFill] = useState<"write" | "empty" | "copy">("write"), [count, setCount] = useState(10);
-  const { busy, error, act } = useAct(), work = useRef<AbortController | null>(null), [step, setStep] = useState("");
+  const { busy, error, act } = useAct(), work = useRef<AbortController | null>(null), written = useRef<Written | null>(null), [step, setStep] = useState("");
   const make = () => act(async () => {
-    const stop = (work.current = new AbortController()), id = crypto.randomUUID(), text = about.trim();
+    const stop = (work.current = new AbortController()), text = about.trim(), key = JSON.stringify([fill, text, count]);
     setStep(fill === "write" ? `Claude is creating ${plural(count, "person", "people")}. This can take a minute.` : "Making the group");
-    const people = fill === "write" ? (await call("people.write", { team, audience: text, count, ...forTest(type, "new") }, stop.signal)).people : fill === "copy" ? from.people : [];
+    if (written.current?.key !== key) written.current = { key, id: crypto.randomUUID(), people: fill === "write" ? (await call("people.write", { team, audience: text, count, ...forTest(type, "new") }, stop.signal)).people : fill === "copy" ? from.people : [] };
+    const { id, people } = written.current;
     let described = text;
     if (!described && people.length) { setStep("Claude is describing the group"); described = await call("people.describe", { team, people, ...forTest(type, "new") }, stop.signal).catch(() => ""); }
     await call("people.save", { team, id, name: name.trim(), about: described, people });

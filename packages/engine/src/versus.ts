@@ -9,7 +9,7 @@ import { kindOf, leaveTitle } from "./kinds/index.ts";
 import { cutText, readPost } from "./post.ts";
 import { shelfSummary } from "./moreActs.ts";
 import { pageCss, type Brand } from "./report.ts";
-import { scorecard, stats } from "./scoring.ts";
+import { otherHabits, scorecard, stats } from "./scoring.ts";
 import { bannerSummary, bannerVersus, feedSummary, feedVersus, feedVersusFigures } from "./social.ts";
 import { addressOf, completed, nameOf, title, type Run, type Visit } from "./types.ts";
 
@@ -211,6 +211,8 @@ export function versus(a: Run, b: Run, counted = true) {
 const hard = (r: Run, name: string) => `<div><h3>${e(name)}</h3>${r.analysis!.findings.length ? `<ol>${r.analysis!.findings.slice(0, 5).map((f) => `<li><b>${e(f.title)}</b><small>${title("severity", f.severity)}, ${f.visitors.length} of ${completed(r).length} ${reportWords(r).many}</small></li>`).join("")}</ol>` : "<p>No problems stood out.</p>"}</div>`;
 const works = (r: Run, name: string) => `<div><h3>${e(name)}</h3>${r.analysis!.strengths.length ? `<ul>${r.analysis!.strengths.slice(0, 4).map((f) => `<li><b>${e(f.title)}</b><small>${e(f.detail)}</small></li>`).join("")}</ul>` : "<p>Nothing stood out.</p>"}</div>`;
 
+/** Said when Claude judged the sides to be about different topics, so the same people had different habits. */
+export const HABITS_DIFFER = "Not quite like for like: visitors were told habits about different topics on each side.";
 /** The line under a side's name. Only a version with nothing to tell it apart has none. */
 const under = (words: string, scene: boolean) => (words || !scene ? `<p class=rf-note>${e(words)}</p>` : "");
 /** The comparison as part of a page. */
@@ -220,7 +222,7 @@ export function versusFigures(a: Run, b: Run, relation: Relation, from?: FaceSou
   const [p, q] = (o.names ?? sideNames(a, b, relation)) as [string, string], w = versusWords(a, relation), key = `<ul class=rf-key><li><i class=rf-a></i>${e(p)}</li><li><i class=rf-b></i>${e(q)}</li></ul>`, n = v.people.length;
   const said = verdictWords([a, b], [p, q], relation === "versions", o.counted), none = ungraded([a, b], [p, q]), heading = said?.title ?? (v.close ? "Too close to call" : `${relation === "versions" ? called([a, b], [p, q], v.verdict.side === 0 ? 0 : 1) : v.verdict.side === 0 ? p : q} graded higher`);
   const rated = w.hides ? (n ? `Of ${n} ${n === 1 ? w.one : w.many} who noticed the ${w.it} on both sides, ${v.preferred[0]} rated ${p} higher, ${v.preferred[1]} rated ${q} higher, and ${n - v.preferred[0] - v.preferred[1]} saw little difference.` : unrated([a, b], w, { every: "both sides", any: "either" })) : n ? `${v.preferred[0]} of ${n} ${w.many} rated ${p} higher, ${v.preferred[1]} rated ${q} higher, and ${n - v.preferred[0] - v.preferred[1]} saw little difference.` : `No ${w.one} finished both sides.`;
-  const lead = [said?.text, rated].filter(Boolean).join(" ");
+  const lead = [said?.text, rated, otherHabits(a, b) ? HABITS_DIFFER : ""].filter(Boolean).join(" ");
   const side = (r: Run, name: string) => `<div>${gradeOf(r)}<div><h2>${e(name)}</h2>${under(w.under(r, [a, b]), w.scene)}<p>${e(r.analysis!.headline)}</p></div></div>`;
   const rows = v.rows.map((r) => `<div><span>${e(r.title)}</span><span class=rf-scale><i class="rf-span rf-mid" style="left:${pct(Math.min(r.a, r.b))};width:${pct(Math.abs(r.a - r.b))}"></i><i class=rf-a style="left:${pct(r.a)}"></i><i class=rf-b style="left:${pct(r.b)}"></i></span><span class=rf-score>${whole(r.a)} · ${whole(r.b)}</span></div>`).join("");
   const heads = `<tr><th></th><th>${e(p)}</th><th>${e(q)}</th></tr>`, counts = v.counts.map((c) => `<tr><th>${e(c.title)}</th><td>${c.a} of ${(c.of ?? v.of)[0]}</td><td>${c.b} of ${(c.of ?? v.of)[1]}</td></tr>`).join("");
@@ -277,7 +279,7 @@ export function versusManyFigures(all: Run[], from?: FaceSource, relation: Relat
   const said = verdictWords(all, v.names, versions, o.counted), none = ungraded(all, v.names), n = v.people.length, best = (values: number[], fewer = false) => { const top = fewer ? Math.min(...values) : Math.max(...values); return values.filter((x) => x === top).length === 1 ? values.indexOf(top) : -1; };
   const verdict = said?.title ?? (v.close ? "Too close to call" : `${versions ? called(all, v.names, v.best) : v.names[v.best]!} graded highest`), read = w.hides ? `noticed the ${w.it} on` : w.inbox ? "read" : "tried";
   const rated = !n ? (w.hides ? unrated(all, w, { every: "every side", any: "any" }) : w.site ? "No visitor finished every site." : `No ${w.one} finished every side.`) : v.favourite.every((f) => !f) ? `None of the ${n} ${w.many} who ${read} all ${all.length} rated one clearly highest.` : `Of ${n} ${w.many} who ${read} all ${all.length}: ${v.names.flatMap((name, i) => (v.favourite[i] ? [`${v.favourite[i]} rated ${name} highest`] : [])).join(", ")}.`;
-  const lead = [said?.text, rated].filter(Boolean).join(" ");
+  const lead = [said?.text, rated, all.some((r) => otherHabits(all[0]!, r)) ? HABITS_DIFFER : ""].filter(Boolean).join(" ");
   const heads = `<tr><th></th>${v.names.map((x, i) => `<th>${e(x)}${i || versions ? "" : " <small>yours</small>"}</th>`).join("")}</tr>`;
   const cell = (text: string, top: boolean) => `<td${top ? " class=rf-more" : ""}>${text}${top ? " <small>best</small>" : ""}</td>`;
   const grades = v.rows.map((r) => { const b = best(r.values); return `<tr><th>${e(r.title)}</th>${r.values.map((x, i) => cell(`<b>${whole(x)}</b>`, i === b)).join("")}</tr>`; }).join("");

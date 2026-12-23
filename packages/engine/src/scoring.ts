@@ -93,6 +93,11 @@ export function groupRows(k: GroupKind, run: Run, named?: string[]): GroupRow[] 
   }).sort((a, b) => place(a.name) - place(b.name) || b.count - a.count || (a.name < b.name ? -1 : 1));
 }
 
+/** The topics whose habits someone in a test was really told, in order. */
+const toldAbout = (r: Run) => (r.site?.topics ?? []).filter((t) => r.setup.personas.some((p) => p.life?.habits?.[t])).sort().join();
+/** Whether the same people were told habits about other topics in one test than in the other. */
+export const otherHabits = (a: Run, b: Run) => toldAbout(a) !== toldAbout(b);
+
 export function compare(run: Run, previous: Run) {
   const now = scorecard(run), then = scorecard(previous);
   if (!now || !then) return null;
@@ -108,6 +113,7 @@ export function compare(run: Run, previous: Run) {
   if (x.signedIn !== y.signedIn) differences.push("a different sign-in state");
   if (x.condition !== y.condition) differences.push("different conditions");
   if ((x.ownLanguage === true) !== (y.ownLanguage === true)) differences.push("a different language for their thoughts");
+  if (otherHabits(run, previous)) differences.push("habits told about different topics");
   if (x.url !== y.url) differences.push("a different starting page");
   return {
     previousDate: previous.date, changes, differences,

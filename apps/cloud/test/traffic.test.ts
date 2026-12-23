@@ -62,6 +62,13 @@ describe("a group's traffic", () => {
     await save({ traffic: line, basedOn: "Matched to your traffic" });
     expect(await traffic()).toBe(line);
   });
+  test("a ready group is added once: one the team has stays as it is, and a deleted one comes back", async () => {
+    const { t, who, save } = await start(), mine = async () => (await t.query(i.runs.sets, who)).filter((s) => s.id === "g1");
+    await save({ onlyNew: true, name: "India" }); expect((await mine()).map((s) => s.name)).toEqual(["India"]);
+    await save({ name: "Our India", people: '[{"id":"x"}]', count: 1 }); await save({ onlyNew: true, name: "India" });
+    expect(await mine()).toMatchObject([{ name: "Our India", count: 1 }]);
+    await save({ people: null }); await save({ onlyNew: true, name: "India" }); expect((await mine()).map((s) => s.name)).toEqual(["India"]);
+  });
   test("a summary that doesn't fit is refused, and nothing is stored", async () => {
     const { t, who, save } = await start();
     await expect(save({ traffic: JSON.stringify({ ...good, email: "ann@x.test" }) })).rejects.toThrow("That traffic summary can’t be read.");

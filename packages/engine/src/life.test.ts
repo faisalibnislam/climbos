@@ -1,5 +1,6 @@
 // Where someone lives and what they observe: who is told what, and what nobody is ever told.
 import { describe, expect, it } from "vitest";
+import raw from "../shared/examples.json" with { type: "json" };
 import * as E from "./index.ts";
 
 const plain = E.personas[0]!;
@@ -45,5 +46,22 @@ describe("what a test is about", () => {
     expect(await run(site)).toEqual(site); expect(JSON.stringify(asked[0])).not.toContain("topics");
     expect(await run({ ...site, topics: ["food", "food"] }, true)).toEqual({ ...site, topics: ["food"] }); expect(JSON.stringify(asked[1]!.schema)).toContain("topics");
     expect(await run({ ...site, topics: [] }, true)).toEqual({ ...site, topics: [] });
+  });
+});
+
+describe("the same habits, asked later and compared", () => {
+  const run = (topics?: E.Topic[]) => { const r = structuredClone(raw.run) as unknown as E.Run; r.setup.personas = r.setup.personas.map((p) => ({ ...p, life })); r.visits = r.visits.map((v) => ({ ...v, persona: { ...v.persona, life } })); r.site = { ...r.site!, ...(topics ? { topics } : {}) }; return r; };
+  it("someone asked afterwards still knows the habit they acted on", async () => {
+    for (const [topics, told] of [[["food"], true], [undefined, false]] as [E.Topic[] | undefined, boolean][]) {
+      const r = run(topics); let system = "";
+      await E.askVisitor({ send: async (q: object) => { system = JSON.stringify((q as { system: unknown }).system); return { content: [{ type: "text", text: JSON.stringify({ answer: "Yes." }) }], stopReason: "end_turn", usage: {} }; } } as never, "m", r, r.visits.find((v) => v.interview)!, [], "Why?", new AbortController().signal);
+      expect(system.includes("don't eat pork")).toBe(told);
+    }
+  });
+  it("a comparison says when people were told other habits, and only when someone had one", () => {
+    expect(E.compare(run(["food"]), run(["food"]))!.differences).toEqual([]);
+    expect(E.compare(run(["food"]), run([]))!.differences).toEqual(["habits told about different topics"]);
+    expect(E.compare(run(["food"]), run(["food", "money"]))!.differences).toEqual([]);
+    expect(E.versusFigures(run(["food"]), run([]), "versions")).toContain(E.HABITS_DIFFER); expect(E.versusFigures(run(["food"]), run(["food"]), "versions")).not.toContain(E.HABITS_DIFFER);
   });
 });

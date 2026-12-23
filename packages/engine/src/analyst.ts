@@ -1,6 +1,6 @@
 // The parts of a test where Claude works as a researcher rather than a visitor. The wording is tested against ClimbOSKit's.
 import { spreadTraits } from "./spread.ts";
-import { wrongWords } from "./wording.ts";
+import { peoples, plainJob, wrongWords } from "./wording.ts";
 import type { Row } from "./world.ts";
 import { LOOKS, withFaces, type Look } from "./faces.ts";
 import { type Block, type Brain, type Job, type Message, cutOff, declined, replyText, unreadable } from "./claude.ts";
@@ -271,14 +271,18 @@ export class Analyst {
         look: { type: "string", enum: [...LOOKS], description: "Only picks a profile picture. An appearance that fits their name and country" },
         food: habit("food or drink"), faith: habit("religious practice"), money: habit("money"), family: habit("family"), public: habit("an everyday public matter, such as roads, schools or taxes"),
       }), `One for each of the ${rows.length} lines`) }), "medium", "people");
-    const by = new Map(r.people.map((p) => [p.n, p])), tidy = (t: string, most: number) => cutText(oneLine(t).trim(), most), partner = (t: string) => t.replace(/\b(?:husband|wife)\b/gi, "partner");
+    // Cut after "wife" became "partner", in the units a saved group counts, so what was paid for can always be saved.
+    const by = new Map(r.people.map((p) => [p.n, p])), tidy = (t: string, most: number) => cutUnits(oneLine(t).trim().replace(/\b(?:husband|wife)\b/gi, "partner"), most).trim();
+    const nation = peoples(rows.map((x) => x.language)), fine = (t: string) => t && !wrongWords(t, nation) ? t : "";
     const made = rows.flatMap((row, i) => { const p = by.get(i + 1); return p?.name.trim() && p.occupation.trim() ? [{ row, p }] : []; });
     if (!made.length) throw unreadable();
     return withFaces(made.map(({ row, p }) => {
-      const home = partner(tidy(p.home, 120)), habits = Object.fromEntries(TOPICS.flatMap((t) => { const h = partner(tidy(p[t], 200)); return h && /^You\b/.test(h) && !wrongWords(h) ? [[t, h]] : []; })), speaks = p.speaks.map((s) => tidy(s, 40)).filter(Boolean).slice(0, 3), pays = p.pays.map((s) => tidy(s, 40)).filter((s) => s && (!row.pays || row.pays.includes(s))).slice(0, 3);
+      const habits = Object.fromEntries(TOPICS.flatMap((t) => { const h = fine(tidy(p[t], 200)); return /^You\b/.test(h) ? [[t, h]] : []; })), speaks = p.speaks.map((s) => tidy(s, 40)).filter(Boolean).slice(0, 3), pays = p.pays.map((s) => tidy(s, 40)).filter((s) => s && (!row.pays || row.pays.includes(s))).slice(0, 3);
+      const region = tidy(p.region, 80), t = row.traits, usual = `${t.patience < 40 ? "Gives a page little time" : "Takes time over a page"} and ${t.reading < 40 ? "skims most of it" : "reads much of it"}.`;
       return {
-        id: newId(), name: tidy(p.name, 80), age: row.age, gender: row.gender, country, language: row.language, english: row.english, occupation: tidy(p.occupation, 120), income: row.income, temperament: tidy(p.temperament, 600).split(/(?<=[.!?])\s+/).filter((s) => !wrongWords(s)).join(" "), device: row.device, need: row.need, ...row.traits,
-        life: { place: row.place, region: tidy(p.region, 80) || row.region || "the country", home: home && !wrongWords(home) ? home : "with other people", net: row.net, schooling: row.schooling, pays, ...(speaks.length ? { speaks } : {}), ...(row.faith ? { faith: row.faith } : {}), ...(Object.keys(habits).length ? { habits } : {}) },
+        id: newId(), name: tidy(p.name, 80), age: row.age, gender: row.gender, country, language: row.language, english: row.english, occupation: plainJob(tidy(p.occupation, 120)), income: row.income, temperament: tidy(p.temperament, 600).split(/(?<=[.!?])\s+/).filter(fine).join(" ") || usual, device: row.device, need: row.need, ...row.traits,
+        // A place may hold a people's name, as Tamil Nadu does, but not a religion's.
+        life: { place: row.place, region: region && !wrongWords(region) ? region : row.region || "the country", home: fine(tidy(p.home, 120)) || "with other people", net: row.net, schooling: row.schooling, pays, ...(speaks.length ? { speaks } : {}), ...(row.faith ? { faith: row.faith } : {}), ...(Object.keys(habits).length ? { habits } : {}) },
       } as Persona;
     }), made.map(({ p }) => p.look));
   }

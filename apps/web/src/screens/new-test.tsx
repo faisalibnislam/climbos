@@ -89,7 +89,7 @@ function Starting() {
   }), { busy: working, error, setError, act } = useAct();
   // Still busy while the next page opens, so a second press can't start the test twice.
   const [leaving, leave] = useTransition(), busy = working || leaving, go = (to: string) => leave(() => router.push(to));
-  const [custom, setCustom] = useState(false), [asked, setAsked] = useState(opened.options), [adjusting, setAdjusting] = useState(false), [world, setWorld] = useState(false), mcp = useLocalMcp(), [chatApp, setChatApp] = useChatApp(), [byChat, setByChat] = useState(false);
+  const [custom, setCustom] = useState(false), [asked, setAsked] = useState(opened.options), [adjusting, setAdjusting] = useState(false), [world, setWorld] = useState(false), /* A group just added, until the list has it: a test may not start with other people meanwhile. */ [coming, setComing] = useState<string | null>(null), mcp = useLocalMcp(), [chatApp, setChatApp] = useChatApp(), [byChat, setByChat] = useState(false);
   // The step is in the address too, so a reload or a link opens the same one. A schedule asked for with its website already there only needs checking.
   const inUrl = stepOf(q.get("step")), [seen, setSeen] = useState(inUrl), [at, setAt] = useState<{ step: Step; to?: string; n: number }>(() => ({ step: !q.get("step") && q.get("repeat") === "week" && webAddress(d.address) ? 3 : inUrl, n: 0 })), step = at.step;
   if (inUrl !== seen) { setSeen(inUrl); if (inUrl !== step) setAt((x) => ({ step: inUrl, n: x.n + 1 })); }
@@ -136,6 +136,9 @@ function Starting() {
   const panelWhy = translated ? "A translated page is read by a group." : two || scheduled || compared || landing ? "The panel plays one test at a time, started now." : (chat !== null || onMac) && !macPlaysPanels(macInfo) ? "This Mac can’t play panel tests yet. Update climbOS, or run the test on climbOS servers." : null;
   const panel = d.panel && !quick && !panelWhy ? site.panel : null;
   // Several groups make an audience test: one test per group. Quick checks and comparisons use one.
+  // Asked for again until it is there, in case the first try was lost.
+  const late = coming !== null && !sets.some((x) => x.id === coming);
+  useEffect(() => { if (!late) return; const again = setInterval(() => refresh("runs.sets"), 3000); return () => clearInterval(again); }, [late]);
   const single = d.kind !== "full" || landing || compared || panel !== null, many = !single && picked.length > 1, people = picked[0]!, most = Math.min(many ? Math.max(...picked.map((x) => x.people.length)) : people.people.length, type === "aiAnswer" ? MOST_ASKERS : Infinity), own = t !== undefined && t.pays !== "credit", real = own || me.staff;
   const count = panel ? panel.size : quick ? testPeople(people.people, 0, true).length : Math.min(wanted, most);
   /** Visitors from one audience: its own number from Adjust, or the shared one, at most the group's size. */
@@ -169,9 +172,10 @@ function Starting() {
   const byAudience = () => { const all = t ? audienceShares(t.use, limit, counts, { type, emails, writing: writingAhead(type, t, ahead) }) : [Number(eachOf(picked.length))], [low, high] = [Math.min(...all), Math.max(...all)].map((n) => n.toFixed(2)); return low === high ? `For all audiences together: $${low} each` : `For all audiences together, shared by size: $${low} to $${high} each`; };
   const url = webAddress(d.address), macSignIns = useMacSignIns(), local = url !== null && isPrivate(url) && !here, broke = credit !== undefined && !own && credit.balance <= 0 && !chat;
   const credits = useMoreCredit(broke && !me.staff);
-  const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && !page && d.signedIn && !saved && !chat, typedWhy = subjectWhy(d, type === "aiAnswer" ? Math.max(...counts) + (confirm ? 3 : 0) : Math.min(...counts)), subject = typedWhy ?? translatedWhy(d, picked), held = !url || local || needs || asking || subject !== null || (chat !== null && unheard !== null) || (two && (!second || isPrivate(second) || second === url)) || (typed.length > 0 && extraWrong) || site.waits || (!page && d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
+  const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && !page && d.signedIn && !saved && !chat, typedWhy = subjectWhy(d, type === "aiAnswer" ? Math.max(...counts) + (confirm ? 3 : 0) : Math.min(...counts)), subject = typedWhy ?? translatedWhy(d, picked), held = late || !url || local || needs || asking || subject !== null || (chat !== null && unheard !== null) || (two && (!second || isPrivate(second) || second === url)) || (typed.length > 0 && extraWrong) || site.waits || (!page && d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
   // Everything Start waits for, and the step where each is put right. One is said at a time.
   const reasons = ([
+    late && { text: "Loading the group you added.", step: null },
     subject && { text: subject, ...(typedWhy === null ? { step: 3, at: "options" } : /* Too few people for it, or something in its own form. */ subjectWhy(d) === null ? { step: 2, at: "count" } : { step: 1 }) },
     asking && { text: "Checking what this Mac can play.", step: null },
     chat && unheard && { text: unheard, step: 3, at: "when" },
@@ -243,7 +247,7 @@ function Starting() {
   const says = serp ? "Simulated searchers meet your ad on a results page and tell you what they think." : looks ? `Simulated ${words.many} ${looks.does} and tell you what they think.` : page ? `Simulated ${words.many} ${inbox ? "find" : "read"} your ${typeLook(page.type).title.toLowerCase()}${inbox ? " in their inbox" : ""} and tell you what they think.` : "Simulated visitors explore your website and tell you what they think.";
   return (
     <>
-      {world && <WorldSheet onClose={() => setWorld(false)} onDone={(id) => { setWorld(false); set({ set: id, sets: [] }); }} />}
+      {world && <WorldSheet onClose={() => setWorld(false)} onDone={(id) => { setWorld(false); setComing(id); set(!single && d.sets.length > 1 ? { sets: [...d.sets.filter((x) => x !== id), id].slice(-MOST_AUDIENCES) } : { set: id, sets: [] }); }} />}
       <div ref={box} className="relative min-h-0 flex-1 overflow-y-auto">
         <StepsRow step={step} told={told} text={page ? "Add it here. The rest is filled in for you." : two ? "Two addresses are enough. The rest is filled in for you." : "An address is enough. The rest is filled in for you."} onStep={(n) => open(n)} />
         <form ref={body} id={FORM} className="mx-auto flex w-full max-w-[calc(760px+2*var(--spacing-gutter))] flex-col gap-7 px-gutter pb-12 pt-7" onSubmit={(e) => { e.preventDefault(); /* A dialog's own form isn't this one. */ if (e.target === e.currentTarget) next(); }}>

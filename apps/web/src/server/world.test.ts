@@ -18,14 +18,13 @@ test("twelve countries are ready and every other one can be written", async () =
   expect(list.ready.find((c) => c.code === "bd")!.groups.map((g) => g.added)).toEqual([true, false]); expect(JSON.stringify(list)).not.toContain("temperament");
 });
 test("a group is added whole, once, and never over what a team changed", async () => {
-  await ask("world.add", { id: "in-2" }); expect(saved).toHaveLength(1); expect(saved[0]).toMatchObject({ id: "in-2", name: "India 2", count: 50 });
+  await ask("world.add", { id: "in-2" }); expect(saved).toHaveLength(1); expect(saved[0]).toMatchObject({ id: "in-2", name: "India 2", count: 50, /* The cloud leaves a group that is there as it is. */ onlyNew: true });
   expect(people.parse(JSON.parse(saved[0]!.people as string))).toHaveLength(50);
-  have = ["in-2"]; await ask("world.add", { id: "in-2" }); expect(saved).toHaveLength(1);
   await expect(ask("world.add", { id: "xx-1" })).rejects.toThrow("Choose a group"); expect(saved).toHaveLength(1);
 });
 test("every ready person can be saved as they are", () => { for (const c of ready) for (const g of c.groups) { const all = readyGroup(g.id)!.people; expect(people.parse(all)).toEqual(all as Persona[]); expect(JSON.stringify(all).length).toBeLessThan(200_000); } });
 test("people for a country need no description, and an odd code is refused", async () => {
   await ask("people.write", { audience: "", count: 10, country: "ke" }); expect(written.mock.calls[0]!.at(-1)).toBe("ke");
-  await expect(ask("people.write", { audience: "", count: 10, country: "Kenya" })).rejects.toThrow(); await expect(ask("people.write", { audience: "", count: 10 })).rejects.toThrow("Say who");
+  await expect(ask("people.write", { audience: "", count: 10, country: "bd" })).rejects.toThrow("ready to add"); await expect(ask("people.write", { audience: "", count: 10, country: "Kenya" })).rejects.toThrow(); await expect(ask("people.write", { audience: "", count: 10 })).rejects.toThrow("Say who");
   expect(planFor("ke", 10)).toMatchObject({ country: "Kenya" }); expect(planFor("ke", 10)!.rows).toHaveLength(10); expect(planFor("zz", 10)).toBeUndefined(); expect(others.some((c) => c.name === "Kenya")).toBe(true);
 });
