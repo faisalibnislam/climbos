@@ -15,8 +15,7 @@ ENABLE_HARDENED_RUNTIME = YES
 ENABLE_USER_SCRIPT_SANDBOXING = NO
 DEAD_CODE_STRIPPING = YES
 ENABLE_DEBUG_DYLIB = NO
-// Sentry address for the helper's error reports. Empty means the helper sends nothing. Once the Sentry project
-// exists, set it for Release only, so development builds never send:
-//   CLIMBOS_ERRORS_DSN[config=Release] = https:/$()/<key>@<host>/<project>
-// (/$()/ stands for //, which xcconfig reads as a comment).
+// Sentry address for the helper's error reports (project climbos). It can only receive reports. Release builds only, so development builds
+// never send. /$()/ stands for //, which xcconfig reads as a comment.
 CLIMBOS_ERRORS_DSN =
+CLIMBOS_ERRORS_DSN[config=Release] = https:/$()/95f481d0ba5162fc249989da36ebbb75@o4512269877641216.ingest.us.sentry.io/4512653351387136
