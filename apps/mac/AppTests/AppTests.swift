@@ -397,6 +397,60 @@ import WebKit
         #expect(cookie["name"]?.string == "sid" && cookie["expires"]?.int == -1 && cookie["secure"]?.bool == true && cookie["sameSite"]?.string == "None")
     }
 
+    /// Quitting closes the page and everything it holds, so a second page with the same choices stands for the next launch.
+    @Test func lightOrDarkAndOtherSmallChoicesAreBackAfterQuitting() async throws {
+        let suite = "climbos-test-\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        func launch() async throws -> (view: WKWebView, choices: Choices) {
+            let c = WKWebViewConfiguration(), choices = Choices(defaults: defaults)
+            c.websiteDataStore = .nonPersistent()
+            choices.follow(c)
+            let view = WKWebView(frame: .zero, configuration: c)
+            await choices.restore(to: c.websiteDataStore.httpCookieStore)
+            view.loadHTMLString("<p>climbOS", baseURL: Site.address)
+            let ready = "complete" + Site.address.absoluteString.trimmingSuffix("/")
+            for _ in 0..<100 {
+                let now = try await view.evaluateJavaScript("document.readyState + location.origin") as? String
+                if now == ready { break }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            return (view, choices)
+        }
+        func kept(_ until: @escaping () -> Bool) async throws { for _ in 0..<60 where !until() { try await Task.sleep(for: .milliseconds(50)) }; #expect(until()) }
+        let first = try await launch()
+        _ = try await first.view.evaluateJavaScript("document.cookie = 'theme=dark; path=/; max-age=31536000; samesite=lax'; localStorage.setItem('climbos.sidebarWidth', '300'); localStorage.setItem('climbos.gone', '1'); localStorage.removeItem('climbos.gone'); localStorage.setItem('other', 'private'); 0")
+        try await kept { first.choices.theme == "dark" && first.choices.items["climbos.sidebarWidth"] == "300" }
+        #expect(first.choices.items == ["climbos.sidebarWidth": "300"])
+
+        let second = try await launch()
+        #expect(await second.view.configuration.websiteDataStore.httpCookieStore.allCookies().contains { $0.name == "theme" && $0.value == "dark" && $0.path == "/" })
+        #expect(try await second.view.evaluateJavaScript("localStorage.getItem('climbos.sidebarWidth') + '/' + localStorage.getItem('other') + '/' + /theme=dark/.test(document.cookie)") as? String == "300/null/true")
+        // One that is taken away stays away on the next page, too.
+        _ = try await second.view.evaluateJavaScript("localStorage.removeItem('climbos.sidebarWidth'); 0")
+        try await kept { second.choices.items.isEmpty }
+        second.view.loadHTMLString("<p>Again", baseURL: Site.address)
+        for _ in 0..<60 {
+            let now = try await second.view.evaluateJavaScript("document.body?.innerText ?? ''") as? String
+            if now == "Again" { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(try await second.view.evaluateJavaScript("String(localStorage.getItem('climbos.sidebarWidth'))") as? String == "null")
+    }
+
+    @Test func onlySmallChoicesOfClimbOSAreKept() throws {
+        let suite = "climbos-test-\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let choices = Choices(defaults: defaults)
+        for (name, value) in [("token", "secret"), ("climbos.long", String(repeating: "x", count: 5000)), ("__Host-climbos", "secret")] { choices.keep(name, value) }
+        #expect(choices.items.isEmpty)
+        for n in 0..<200 { choices.keep("climbos.\(n)", "1") }
+        #expect(choices.items.count == Choices.most)
+        choices.keepTheme("<script>"); #expect(choices.theme == nil)
+        choices.keepTheme("light"); #expect(Choices(defaults: defaults).theme == "light")
+        // A choice can't end the script that puts it back.
+        choices.keep("climbos.0", "</script>'\"\u{2028}"); #expect(!choices.script.contains("</script>"))
+    }
+
     @Test func theSessionCookieStaysOutOfReachOfScripts() throws {
         let cookie = try #require(Session.cookie("secret", .now + 1000))
         #expect(cookie.isHTTPOnly && cookie.isSecure && cookie.name == "__Host-climbos" && cookie.path == "/")
@@ -409,4 +463,8 @@ import WebKit
         let broken = Player(folder: URL(filePath: "/nowhere"))
         await #expect(throws: (any Error).self) { try await broken.play(server: URL(string: "https://example.com")!, gateway: URL(string: "https://example.com")!, test: [:], signIn: nil) }
     }
+}
+
+private extension String {
+    func trimmingSuffix(_ s: String) -> String { hasSuffix(s) ? String(dropLast(s.count)) : self }
 }

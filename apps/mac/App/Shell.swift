@@ -17,6 +17,7 @@ final class Shell: NSObject {
     @ObservationIgnored let view: PageView
     @ObservationIgnored let player = Player()
     @ObservationIgnored private var session = Session()
+    @ObservationIgnored private let choices = Choices()
     @ObservationIgnored private var watchers: [NSKeyValueObservation] = []
     @ObservationIgnored private var signIn: SignInWindow?
     @ObservationIgnored private let google = GoogleSignIn()
@@ -27,11 +28,12 @@ final class Shell: NSObject {
 
     override init() {
         let c = WKWebViewConfiguration()
-        // Nothing of the session is written to disk except the sign-in, which Session keeps in the keychain.
+        // Nothing of the session is written to disk except the sign-in, which Session keeps in the keychain, and a few choices such as light or dark (see Choices).
         c.websiteDataStore = .nonPersistent()
         c.applicationNameForUserAgent = "climbOS-Mac/\(AboutView.version)"
         c.preferences.isElementFullscreenEnabled = false
         c.userContentController.addUserScript(WKUserScript(source: Self.setUp, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        choices.follow(c)
         view = PageView(frame: .zero, configuration: c)
         super.init()
         c.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "climbos")
@@ -69,6 +71,7 @@ final class Shell: NSObject {
     func open() {
         Task {
             await session.restore(to: view.configuration.websiteDataStore.httpCookieStore)
+            await choices.restore(to: view.configuration.websiteDataStore.httpCookieStore)
             view.load(URLRequest(url: Self.home))
         }
     }
