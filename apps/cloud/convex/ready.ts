@@ -71,7 +71,7 @@ async function write(ctx: MutationCtx, run: Doc<"runs">, room: Budget): Promise<
     if (told) return;
     const link = site() + href, rest = "Nothing is lost. It goes on from where it stopped.";
     await send(ctx, to.email, `Your test of ${name} is paused`, `${paused.said}\n\n${rest}\n\nOpen the test: ${link}\n\n${stop}`, {
-      html: page({ title: "Your test is paused", art: "credit", peek: paused.said, body: p(name) + p(paused.said) + p(rest) + button("Open the test", link), why }),
+      html: page({ title: "Your test is paused", art: paused.reason === "busy" ? "words" : "credit", peek: paused.said, body: p(name) + p(paused.said) + p(rest) + button("Open the test", link), why }),
     });
     return;
   }

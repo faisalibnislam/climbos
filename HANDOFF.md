@@ -283,7 +283,7 @@ To bring email verification back, revert the commit that removed it.
 ## Next steps
 
 From the audit of 2026-12-23:
-- Deploy `claude/app-audit-2b3a6b` after the owner says yes: Convex first (it adds the index `problems.by_state`, nothing else in the schema), then Fly, then the website by merging to `main`. The Mac app shares `engine.json`, so the next Mac release carries the guard's new languages.
+- Deploy `claude/app-audit-2b3a6b` after the owner says yes: Convex first (it adds the index `problems.by_state` and the optional fields `users.readyOff` and `runs.told`), then Fly, then the website by merging to `main`. The Mac app shares `engine.json`, so the next Mac release carries the guard's new languages.
 - Before open sign-up: choose a bot check. Limits for each network and day are in place, but nothing tells a person from a script.
 - Speed: a first visit still downloads about 500 KB of compressed code, mostly the built-in people and faces in the engine. Turning on Sentry as it is would add about 160 KB.
 - Work out New test's estimate on the server, so model names and Anthropic's prices leave the browser's code. No screen shows them today.
@@ -293,7 +293,6 @@ From the audit of 2026-12-23:
 Before opening sign-up to everyone (each needs the owner):
 - climbos.app has no mail server (no MX record), so mail to hello@, legal@ and privacy@climbos.app can’t arrive. The site shows these addresses.
 - Have the terms and privacy texts reviewed, and set up Polar. Without credit on sale, someone who signs up can’t run a test unless an admin gives them credit.
-- An ordinary test sends no email when it finishes; only scheduled tests and watches do. The site no longer claims it does. Worth building.
 
 Test types (spec: [docs/superpowers/specs/2026-12-21-more-test-types-design.md](docs/superpowers/specs/2026-12-21-more-test-types-design.md)):
 - Phases 1 to 7 are live. To use phase 7, the owner makes the Google and Meta apps and puts their keys in the cloud ([docs/ops/connections.md](docs/ops/connections.md)). Before Meta is switched on for others, check that a visitor's post on a Page isn't listed.
@@ -334,6 +333,12 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-23: An email when a test is ready, or paused and needs someone (on `claude/app-audit-2b3a6b`, not deployed). `apps/cloud/convex/ready.ts`, called where a test's status changes in `runs.ts`.
+  - It goes to the person who started the test, with the grade, the headline and a link. A comparison, an ad with its page, a campaign or a test with several audiences sends one email, once every part has ended.
+  - A pause is told when the reason is the spending limit, credit, climbOS's monthly limit or a busy Claude, never when a person paused it.
+  - Nobody gets one who left the team, is suspended or switched it off (Settings > Account > Emails, "Your tests", on at first: `users.readyOff`). `runs.told` keeps it to one.
+  - Scheduled tests send no "ready" email, since they repeat; they still write when the grade falls, and now when they pause. Watches keep their own notes. A test that fails or is stopped sends nothing.
+  - An email reads at most 300 KB of tests, counted in what a claim may read. A comparison on a Mac that went away for a day sends nothing.
 - 2026-12-23: Audit, usability and speed on `claude/app-audit-2b3a6b`, not deployed. The full list with commits is in docs/audit-2026-12-23.md.
   - Guard (`packages/engine/shared/engine.json`, `apps/runner/src/browser.ts`): it knows paying, ordering, sending, account and delete words in all 28 languages visitors speak (a test fails when a language is added without words). For 5 seconds after a signed-in press, a POST sent by script is held back unless it clearly is a search, filter, login, basket or read.
   - Runner: "Finish now" survives a restart (`ending` in the test's body). A busy Claude is retried for 4 minutes, then the test pauses with `BUSY_PAUSE` as its stage and the page says so. Unreadable answers are asked again. Dead browsers are replaced in tests, PDF export and sign-in windows. Requests together may hold 200 MB, a test's pictures 40 MB.
