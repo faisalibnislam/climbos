@@ -34,11 +34,15 @@ describe("where people stand", () => {
 });
 
 describe("names of terraces", () => {
+  test("two steps never share a page's name: then every step says how many steps people took, and the page is still known", () => {
+    const l = ledges(run([visit("a", 1, "bored", "/"), visit("b", 5, "bored", "/"), visit("c", 6, "bored", "/"), visit("z", 10, "satisfied")])).filter((x) => x.people.length);
+    expect(l.map((x) => x.label)).toEqual(["After 1 step", "After 5–6 steps", "Satisfied"]); expect(l.map((x) => x.page)).toEqual(["Home page", "Home page", null]);
+  });
   const label = (...v: Visit[]) => ledges(run([...v, visit("z", 100, "satisfied")])).find((l) => l.n === 0)!.label;
   test("the page most of them stopped on", () => {
     expect(label(visit("a", 1, "bored", "/basket", "Basket | Shop"), visit("b", 1, "bored", "/basket?x=1", "Basket | Shop"), visit("c", 1, "bored", "/tea", "Tea"))).toBe("Basket");
   });
-  test("no page holds most of them: how many pages, not one of them", () => expect(label(visit("a", 1, "bored", "/a", "Aaa"), visit("b", 1, "bored", "/b", "Bbb"))).toBe("2 pages"));
+  test("no page holds most of them: how many steps they took, not one of the pages", () => expect(label(visit("a", 1, "bored", "/a", "Aaa"), visit("b", 1, "bored", "/b", "Bbb"))).toBe("After 1 step"));
   test("nobody there, no name", () => expect(ledges(run([visit("a", 1, "bored"), visit("z", 100, "satisfied")])).filter((l) => l.label).map((l) => l.n)).toEqual([0, 5]));
   test("another kind of test says why most of them left", () => {
     const r = run([visit("a", 1, "too_expensive"), visit("b", 1, "too_expensive"), visit("c", 1, "bored"), visit("z", 100, "satisfied")]);

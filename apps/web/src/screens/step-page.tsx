@@ -12,16 +12,16 @@ import { arrows, Face, first, More, type OpenVisit } from "./result-hill";
 import { StepPicture } from "./test";
 import { Badge } from "./visitors";
 
-const TOP = [0.78], MOST = 6;
+const TOP = [0.78], MOST = 6, FIRST = 3;
 /** The terrace an address asks for, or null for the whole hill. */
 export const stepAsked = (at: string | null): number | null => (at !== null && /^\d$/.test(at) && Number(at) < TERRACES ? Number(at) : null);
 
 export function StepPage({ run, id, at, onAt, onBack, watch, onFinding }: { run: Run; id: string; at: number; /** Another step. */ onAt: (n: number) => void; onBack: () => void; watch?: OpenVisit; /** Opens a problem where the report explains it. */ onFinding?: (f: Finding) => void }) {
-  const all = useMemo(() => ledges(run), [run]), { people, label } = all[at]!, w = wordsOf(run.setup), found = useMemo(() => findingsAt(run, people), [run, people]);
-  const taken = all.filter((l) => l.people.length), before = taken.filter((l) => l.n < at).at(-1), after = taken.find((l) => l.n > at), [more, setMore] = useState(false), shown = more ? people : people.slice(0, MOST);
+  const all = useMemo(() => ledges(run), [run]), { people, page: label } = all[at]!, w = wordsOf(run.setup), found = useMemo(() => findingsAt(run, people), [run, people]);
+  const taken = all.filter((l) => l.people.length), before = taken.filter((l) => l.n < at).at(-1), after = taken.find((l) => l.n > at), [more, setMore] = useState(false), [every, setEvery] = useState(false), shown = more ? people : people.slice(0, MOST);
   const heading = useRef<HTMLHeadingElement>(null), list = useRef<HTMLDivElement>(null);
   // Each step reads like a page of its own: its title is said, and it starts at the top.
-  useEffect(() => { setMore(false); heading.current?.focus({ preventScroll: true }); heading.current?.closest("[data-report]")?.scrollTo?.({ top: 0 }); }, [at]);
+  useEffect(() => { setMore(false); setEvery(false); heading.current?.focus({ preventScroll: true }); heading.current?.closest("[data-report]")?.scrollTo?.({ top: 0 }); }, [at]);
   const person = (v: Visit) => { const go = () => list.current?.querySelector(`[data-card="${v.id}"]`)?.scrollIntoView({ block: "center" }); if (people.indexOf(v) >= MOST && !more) { setMore(true); requestAnimationFrame(go); } else go(); };
   const stand = faces([people], () => 6)[0]!, talk = people.length <= 3, why = reasons(run.setup, people);
   const same = people.filter((v) => pageKey(v.steps.at(-1)!.url) === pageKey(people[0]!.steps.at(-1)!.url)).length === people.length;
@@ -57,7 +57,8 @@ export function StepPage({ run, id, at, onAt, onBack, watch, onFinding }: { run:
         </section>}
         <section className="flex flex-col gap-3">
           <div><h2 className="text-title">{found.length ? `${plural(found.length, "problem")} found here` : "No problems found here"}</h2><p className="text-fg-2">{found.length ? `Met by these ${w.many}, or on the ${run.setup.subject ? "place" : "page"} where they stopped.` : `The report has no problem from these ${w.many}.`}</p></div>
-          {found.map((f, n) => <Fixing key={f.id} run={run} finding={f} main={n === 0} onOpen={onFinding && (() => onFinding(f))} />)}
+          {(every ? found : found.slice(0, FIRST)).map((f, n) => <Fixing key={f.id} run={run} finding={f} main={n === 0} onOpen={onFinding && (() => onFinding(f))} />)}
+          {!every && found.length > FIRST && <Button size="large" className="self-start @max-[768px]/page:h-11" onClick={() => setEvery(true)}>Show all {found.length} problems</Button>}
         </section>
         <Button size="large" icon="chevron-left" className="self-start @max-[768px]/page:h-11" onClick={onBack}>Back to the whole hill</Button>
       </div>

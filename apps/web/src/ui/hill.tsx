@@ -86,11 +86,11 @@ function Ground({ tops, w, h, below }: { tops: number[]; w: number; h: number; /
 }
 
 /** A page's opening. The words sit in the sky; `children` stand on the hill, placed with Stand. */
-export function HillScene({ tops, words, children, tall, low, night, flow, label }: { tops: number[]; words: ReactNode; children?: ReactNode; /** For hills that carry cards. */ tall?: boolean; /** Above a form: a strip on a phone. */ low?: boolean; night?: boolean; /** For words of any length: they never run into the hill, which grows with them. Beside it from 1180px of room, above it below that. */ flow?: boolean; label: string }) {
+export function HillScene({ tops, words, children, tall, low, night, flow, wide, label }: { tops: number[]; words: ReactNode; children?: ReactNode; /** For hills that carry cards. */ tall?: boolean; /** Above a form: a strip on a phone. */ low?: boolean; night?: boolean; /** For words of any length: they never run into the hill, which grows with them. Beside it from 1180px of room, above it below that. */ flow?: boolean; /** For a long headline: it may use the sky over the lower steps. What stands under it keeps its own width. */ wide?: boolean; label: string }) {
   const [ref, { w, h }] = useSize();
   if (flow) return (
     <section aria-label={label} className={cx("hill @container relative overflow-hidden", night && "night")}>
-      <div className={cx("relative z-10 mx-auto w-full max-w-[1320px] px-gutter pt-7 @min-[1180px]:pointer-events-none @min-[1180px]:[&>*]:pointer-events-auto", low ? "@min-[1180px]:min-h-[400px] @min-[1180px]:pb-[110px]" : "@min-[1180px]:min-h-[620px] @min-[1180px]:pb-[270px]")}><div className="max-w-[560px]">{words}</div></div>
+      <div className={cx("relative z-10 mx-auto w-full max-w-[1320px] px-gutter pt-7 @min-[1180px]:pointer-events-none @min-[1180px]:[&>*]:pointer-events-auto", low ? "@min-[1180px]:min-h-[400px] @min-[1180px]:pb-[110px]" : "@min-[1180px]:min-h-[620px] @min-[1180px]:pb-[270px]")}><div className={wide ? "max-w-[920px]" : "max-w-[560px]"}>{words}</div></div>
       <div ref={ref} className={cx("relative w-full @min-[1180px]:absolute @min-[1180px]:inset-0 @min-[1180px]:h-auto", low ? "h-14 @min-[700px]:h-[210px]" : "h-[340px] @min-[700px]:h-[380px]")}><Ground tops={tops} w={w} h={h} below={w < 1180} />{children}</div>
     </section>
   );

@@ -13,7 +13,7 @@ import { arrows, Face, first, More, TOPS } from "./result-hill";
 import type { Stored } from "./test";
 
 /** What stops the test from going on, when something does. */
-export type Halt = { ending: boolean; /** Its Mac or chat app isn't there. */ away: string | null; /** Nobody can come yet: the test before this one still runs. */ held: boolean; paused: string | null };
+export type Halt = { ending: boolean; /** Its Mac or chat app isn't there. */ away: string | null; /** How to make it go on, when it can't be done from here. */ how?: string | null; /** Nobody can come yet: the test before this one still runs. */ held: boolean; paused: string | null };
 /** Who the hill is about: the first group, or the second while it checks the findings. */
 export const onNow = (run: Run): Visit[] => { const second = run.confirm?.visits ?? []; return completed(run).length === run.visits.length && second.some((v) => is(v.status, "browsing") || is(v.status, "waiting") || is(v.status, "interview")) ? second : run.visits; };
 /** The headline of a running test and a line under it, in the words of what is tested. */
@@ -22,7 +22,7 @@ export function liveNews(run: Run, info: Pick<Stored, "status">, halt: Halt): { 
   const done = over > 0 ? `${over} of ${all.length} ${over === 1 ? "has" : "have"} left.` : "", later = wait > 0 ? ` ${count(wait)} ${wait === 1 ? "hasn’t" : "haven’t"} started yet.` : "", second = all !== run.visits;
   if (halt.ending) return { title: "Finishing up", text: "This takes a moment." };
   if (halt.paused) return { title: halt.paused, text: halt.held ? "" : `${done}${later}`.trim() };
-  if (halt.away) return { title: halt.away, text: "The test goes on as soon as it is there." };
+  if (halt.away) return { title: halt.away, text: halt.how ?? "The test goes on as soon as it is there." };
   if (info.status === "queued") return { title: "Waiting to start", text: "" };
   if (!run.site) return { title: words.steps[0]!, text: `${w.Many} start right after this.` };
   if (wait === all.length) return { title: `Getting ${all.length === 1 ? `the ${w.one}` : "everyone"} ready`, text: `Each ${w.one} gets a reason of their own first.` };

@@ -6,7 +6,7 @@ import { lower } from "./format";
 export const TERRACES = 6;
 /** The most faces a hill shows. */
 export const FACES = 9;
-export type Ledge = { n: number; people: Visit[]; /** Short words for where or why most of them stopped. Null when nobody is there. */ label: string | null };
+export type Ledge = { n: number; people: Visit[]; /** Short words for where or why most of them stopped. Null when nobody is there. */ label: string | null; /** On a website: the page most of them stopped on, or how many pages. */ page: string | null };
 
 const climbers = (run: Run) => completed(run).filter((v) => v.steps.length);
 const most = (people: Visit[]) => Math.max(1, ...people.map((v) => v.steps.length));
@@ -67,10 +67,19 @@ function labelOf(run: Run, n: number, people: Visit[]): string | null {
   const all = reasons(run.setup, people);
   return `${all[0]!.why}${all.length > 1 ? ` +${people.length - all[0]!.n}` : ""}`;
 }
+/** "After 1 step", "After 2–3 steps" */
+export function tookWords(people: Visit[]): string {
+  const n = people.map((v) => v.steps.length), a = Math.min(...n), b = Math.max(...n);
+  return a === b ? `After ${a} ${a === 1 ? "step" : "steps"}` : `After ${a}–${b} steps`;
+}
 /** All six terraces from the lowest, each with the people who got that far. */
 export function ledges(run: Run): Ledge[] {
   const all = climbers(run), far = most(all);
-  return Array.from({ length: TERRACES }, (_, n) => { const people = all.filter((v) => terrace(v, far) === n); return { n, people, label: labelOf(run, n, people) }; });
+  const out = Array.from({ length: TERRACES }, (_, n): Ledge => { const people = all.filter((v) => terrace(v, far) === n), label = labelOf(run, n, people); return { n, people, label, page: run.setup.subject || n === TERRACES - 1 ? null : label }; });
+  // A page names a step only when it is that step's alone. When two steps would share a name, or one has several pages, they all say how many steps people took.
+  const pages = out.flatMap((l) => (l.page ? [l.page] : []));
+  if (new Set(pages).size === pages.length && !pages.some((p) => /^\d+ pages$/.test(p))) return out;
+  return out.map((l) => (l.page ? { ...l, label: tookWords(l.people) } : l));
 }
 
 /** Which faces each terrace shows: at most `cap` places, with the last one a "+4" when more are there, and at most nine faces in all. */
@@ -94,10 +103,11 @@ export function stepTitle(n: number, people: Visit[]): string {
   if (n === TERRACES - 1) return people.every((v) => v.leaveReason === "satisfied") ? `${count(all)} left satisfied` : `${count(all)} got what they came for`;
   return `${count(all)} stopped here${stuck ? `. ${stuck === all ? (all === 1 ? "They" : all === 2 ? "Both" : "All") : count(stuck)} left over a problem` : ""}`;
 }
-/** The problems of one terrace: those whose evidence comes from its people, or from the pages they stopped on. */
+/** The problems of one terrace, what its own people met first: those whose evidence comes from its people, or from the pages they stopped on. */
 export function findingsAt(run: Run, people: Visit[]): Finding[] {
   const who = new Set(people.map((v) => v.id)), pages = new Set(people.map((v) => pageKey(v.steps.at(-1)!.url)));
-  return (run.analysis?.findings ?? []).filter((f) => f.evidence.some((e) => who.has(e.visitor) || pages.has(pageKey(run.visits.find((v) => v.id === e.visitor)?.steps[e.step]?.url ?? ""))));
+  const met = (f: Finding) => f.evidence.some((e) => who.has(e.visitor));
+  return (run.analysis?.findings ?? []).filter((f) => f.evidence.some((e) => who.has(e.visitor) || pages.has(pageKey(run.visits.find((v) => v.id === e.visitor)?.steps[e.step]?.url ?? "")))).sort((a, b) => Number(met(b)) - Number(met(a)));
 }
 
 // Since last time

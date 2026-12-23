@@ -4,12 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { letter } from "@climbos/engine";
-import { plural } from "@/lib/format";
+import { plural, when } from "@/lib/format";
 import { projectHref } from "@/lib/where";
 import { cx, Field, Icon } from "@/ui/kit";
 import { hillButton, hillDark, HillScene, HillText, HillTitle, rising, Stand } from "@/ui/hill";
 import { blank, draft, spends, useApp } from "./app";
-import { Favicon, type Site } from "./projects";
+import { Favicon, hrefOf, type Site } from "./projects";
 
 const MOST = 5;
 /** Points a website's grade moved since the test before, or null when there are fewer than two. */
@@ -20,13 +20,19 @@ export function onHill(sites: Site[]): Site[] {
 }
 const NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
 const count = (n: number) => NUMBERS[n] ?? String(n);
-/** What the hill says, and the one website to open next: first what is running, then what slipped, then what is open. */
-export function hillNews(all: Site[]): { title: string; text: string; next: { host: string; label: string } | null } {
-  const sites = all.filter((s) => !s.archived && !s.competitor), running = sites.filter((s) => s.running), down = sites.filter((s) => (moved(s) ?? 0) < 0).sort((a, b) => moved(a)! - moved(b)!), open = sites.filter((s) => s.problems > 0).sort((a, b) => b.problems - a.problems);
-  const higher = "The higher a website stands, the better its grade.";
-  if (running.length) return { title: running.length === 1 ? `People are on ${running[0]!.host} now` : `${count(running.length)} tests are running`, text: higher, next: { host: running[0]!.host, label: "Watch" } };
-  if (down.length) return { title: down.length === 1 ? `${down[0]!.host} slipped ${plural(-moved(down[0]!)!, "point")}` : `${count(down.length)} websites slipped since their last test`, text: down.length === 1 ? higher : `${higher} ${down[0]!.host} fell the most.`, next: { host: down[0]!.host, label: `See ${down[0]!.host}` } };
-  if (open.length) { const n = open.reduce((x, s) => x + s.problems, 0); return { title: `${n < 10 ? count(n) : n} ${n === 1 ? "problem" : "problems"} to fix`, text: open.length === 1 ? higher : `${higher} ${open[0]!.host} has the most to fix.`, next: { host: open[0]!.host, label: `Start with ${open[0]!.host}` } }; }
+/** Its newest test was asked for and hasn't begun. */
+const waits = (s: Site) => s.latest.status === "queued";
+/** After this long, a test that hasn't begun is worth a look. */
+const LONG = 15 * 60_000;
+type News = { title: string; text: string; next: { host: string; label: string; href: string } | null };
+/** What the hill says, and the one thing to open next: first what is running, then what waits, what slipped, and what is open. */
+export function hillNews(all: Site[], now = Date.now()): News {
+  const sites = all.filter((s) => !s.archived && !s.competitor), running = sites.filter((s) => s.running && !waits(s)), waiting = sites.filter((s) => s.running && waits(s)).sort((a, b) => a.latest.date - b.latest.date), down = sites.filter((s) => (moved(s) ?? 0) < 0).sort((a, b) => moved(a)! - moved(b)!), open = sites.filter((s) => s.problems > 0).sort((a, b) => b.problems - a.problems);
+  const higher = "The higher a website stands, the better its grade.", site = (s: Site, label: string) => ({ host: s.host, label, href: projectHref(s.host) }), test = (s: Site, label: string) => ({ host: s.host, label, href: hrefOf(s) });
+  if (running.length) return { title: running.length === 1 ? `People are on ${running[0]!.host} now` : `${count(running.length)} tests are running`, text: higher, next: test(running[0]!, "Watch") };
+  if (waiting.length) { const s = waiting[0]!, late = now - s.latest.date > LONG; return { title: late ? `A test of ${s.host} hasn’t started` : `A test of ${s.host} is about to start`, text: late ? `It has been waiting since ${when(s.latest.date)}.` : higher, next: test(s, late ? "See why" : "Open the test") }; }
+  if (down.length) return { title: down.length === 1 ? `${down[0]!.host} slipped ${plural(-moved(down[0]!)!, "point")}` : `${count(down.length)} websites slipped since their last test`, text: down.length === 1 ? higher : `${higher} ${down[0]!.host} fell the most.`, next: site(down[0]!, `See ${down[0]!.host}`) };
+  if (open.length) { const n = open.reduce((x, s) => x + s.problems, 0); return { title: `${n < 10 ? count(n) : n} ${n === 1 ? "problem" : "problems"} to fix`, text: open.length === 1 ? higher : `${higher} ${open[0]!.host} has the most to fix.`, next: site(open[0]!, `Start with ${open[0]!.host}`) }; }
   return { title: "Everything is holding up", text: higher, next: null };
 }
 
@@ -36,7 +42,7 @@ function Dial({ grade }: { grade: number }) {
   return <span role="img" aria-label={`Grade ${l}, ${Math.round(grade)} of 100`} className="grid size-11 shrink-0 place-items-center rounded-full" style={{ background: `conic-gradient(${c} ${grade}%, #e6e9e0 0)` }}><span className="grid size-[34px] place-items-center rounded-full bg-white text-[16px] font-semibold" style={{ color: c }}>{l}</span></span>;
 }
 function Flag({ s }: { s: Site }) {
-  const change = moved(s), says = s.running ? "Testing now" : change === null ? "Tested once" : change === 0 ? "No change" : `${change > 0 ? "Up" : "Down"} ${plural(Math.abs(change), "point")}`;
+  const change = moved(s), says = s.running ? (waits(s) ? "Waiting to start" : "Testing now") : change === null ? "Tested once" : change === 0 ? "No change" : `${change > 0 ? "Up" : "Down"} ${plural(Math.abs(change), "point")}`;
   return (
     <Link href={projectHref(s.host)} className="block rounded-panel bg-white p-3.5 text-[#171f13] shadow-[0_10px_28px_rgb(23_31_19/0.18)] hover:-translate-y-0.5 @max-[768px]/page:rounded-control @max-[768px]/page:p-1.5">
       <span className="flex flex-col items-center gap-0.5 @min-[768px]/page:hidden"><Favicon host={s.host} size={26} />{s.grade !== null && <span className="text-meta font-semibold leading-none" style={{ color: TONE[letter(s.grade)] }}>{letter(s.grade)}</span>}</span>
@@ -53,7 +59,7 @@ function Flag({ s }: { s: Site }) {
 export function WebsitesHill({ sites }: { sites: Site[] }) {
   const some = onHill(sites), tops = rising(Math.max(3, some.length), 0.88, 0.52), news = hillNews(sites);
   return (
-    <HillScene label="Your websites on the hill" tall tops={tops} words={<><HillTitle>{news.title}</HillTitle><HillText>{news.text}</HillText>{news.next && <Link href={projectHref(news.next.host)} className={cx(hillButton, hillDark, "mt-4 max-w-full")}><span className="truncate">{news.next.label}</span></Link>}</>}>
+    <HillScene label="Your websites on the hill" tall tops={tops} words={<><HillTitle>{news.title}</HillTitle><HillText>{news.text}</HillText>{news.next && <Link href={news.next.href} className={cx(hillButton, hillDark, "mt-4 max-w-full")}><span className="truncate">{news.next.label}</span></Link>}</>}>
       {some.map((s, n) => <Stand key={s.host} tops={tops} n={n} wide><Flag s={s} /></Stand>)}
     </HillScene>
   );

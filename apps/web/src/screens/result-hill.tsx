@@ -130,9 +130,9 @@ export function ResultHill({ run, since, picked, onPick, onStep, onFix, watch }:
   const n = completed(run).length, caution = overviewCaution(run) ?? w.caveat ?? "Good for finding problems, not for predicting sales or sign-ups.";
   return (
     <div id="result" className="@container relative">
-      <HillScene flow label="How far each one got" tops={TOPS} words={<>
+      <HillScene flow wide label="How far each one got" tops={TOPS} words={<>
         <p className="text-meta">{title("mode", run.setup.mode)}, {plural(n, w.simulated)}{run.setup.signedIn ? ", signed in" : ""}</p>
-        <h2 className="mt-1.5 text-balance break-words font-display text-[32px] leading-[1.08] tracking-[-0.02em] @min-[700px]:text-[42px]">{a.headline}</h2>
+        <h2 className={cx("mt-1.5 text-balance break-words font-display text-[32px] leading-[1.08] tracking-[-0.02em]", a.headline.length > 170 ? "@min-[700px]:text-[34px]" : "@min-[700px]:text-[42px]")}>{a.headline}</h2>
         <Summary text={a.summary} />
         {run.setup.mode === "task" && <p className="mt-2 max-w-[60ch] break-words"><b>Their task:</b> {run.setup.task}</p>}
         <p className="mt-2 max-w-[60ch] text-meta">{caution}</p>
@@ -156,7 +156,7 @@ export function ResultHill({ run, since, picked, onPick, onStep, onFix, watch }:
         <div className="hidden @min-[700px]:contents">{all.map((l) => l.label && <StepSign key={l.n} n={l.n} label={l.label} people={l.people.length} onClick={() => onStep(l.n)} />)}</div>
       </HillScene>
       <div ref={card} className="px-gutter pt-4 @min-[1180px]:pointer-events-none @min-[1180px]:absolute @min-[1180px]:inset-x-0 @min-[1180px]:bottom-5 @min-[1180px]:z-10 @min-[1180px]:mx-auto @min-[1180px]:max-w-[1320px] @min-[1180px]:pt-0">
-        <PersonCard run={run} visit={chosen} since={since} watch={watch} everyone={() => onStep(all.find((l) => l.people.includes(chosen))!.n)} className="mx-auto max-w-[560px] border border-line-2 @min-[1180px]:pointer-events-auto @min-[1180px]:mr-0 @min-[1180px]:w-[clamp(372px,30cqw,400px)]" />
+        <PersonCard run={run} visit={chosen} since={since} watch={watch} everyone={() => onStep(all.find((l) => l.people.includes(chosen))!.n)} className="mx-auto max-w-[560px] border border-line-2 @min-[1180px]:pointer-events-auto @min-[1180px]:mr-14 @min-[1180px]:w-[clamp(372px,30cqw,400px)]" />
       </div>
     </div>
   );

@@ -30,3 +30,9 @@ test("old links to New test go to its own address, and nothing else is passed on
   await expect(Page({ searchParams: Promise.resolve({ repeat: "week", evil: "1" }) })).rejects.toThrow("redirect /app/new?repeat=week");
   await expect(Page({ searchParams: Promise.resolve({ evil: "1" }) })).resolves.toBeTruthy();
 });
+test("a test that hasn’t begun is never called running, and one that waits long asks for a look", () => {
+  const at = Date.UTC(2026, 11, 23, 12), wait = (ago: number) => site("wait.com", { running: true, latest: { date: at - ago, status: "queued", uuid: "u1", pair: null } } as unknown as Partial<Site>);
+  expect(hillNews([wait(60_000)], at)).toMatchObject({ title: "A test of wait.com is about to start", next: { label: "Open the test", href: "/app/tests/u1" } });
+  const late = hillNews([wait(30 * 3_600_000), site("down.com", { trend: [80, 70] })], at);
+  expect(late).toMatchObject({ title: "A test of wait.com hasn’t started", next: { label: "See why", href: "/app/tests/u1" } }); expect(late.text).toContain("waiting since");
+});

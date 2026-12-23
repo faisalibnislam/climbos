@@ -10,7 +10,7 @@ import { cx, Grade } from "@/ui/kit";
 import { HillScene, HillText, HillTitle, Stand } from "@/ui/hill";
 import { Favicon } from "./projects";
 
-type Test = { uuid: string; date: number; score: number | null; pair: string | null };
+type Test = { uuid: string; date: number; score: number | null; pair: string | null; status?: string };
 const hrefOf = (t: Test) => (t.pair ? `/app/compare/${t.pair}` : `/app/tests/${t.uuid}`);
 const INK: Record<string, string> = { A: "#4c7a22", B: "#4c7a22", C: "#9a4a0c", D: "#9a4a0c", F: "#a12f4b" };
 
@@ -20,7 +20,7 @@ export const isLong = (host: string, title: string) => host.length > 20 || title
 /** `graded`: the website's own graded tests, newest first. `running`: a test of it that isn't done yet. */
 export function WebsiteHill({ host, graded, running, tags, actions }: { host: string; graded: Test[]; running?: Test; tags?: ReactNode; actions?: ReactNode }) {
   const phone = usePhone(), shown = climbOf(graded, phone ? ON_PHONE : ON_HILL), last = shown.at(-1), words = climbWords(host, shown, graded.length), title = <span className={cx("block [overflow-wrap:anywhere]", isLong(host, words) && "text-[27px] leading-[1.12] @min-[768px]/page:text-[34px]")}>{words}</span>;
-  const now = running && <> A test is running now. <Link href={hrefOf(running)} className="font-medium underline underline-offset-2">Watch it</Link></>;
+  const now = running && <> {running.status === "queued" ? "A test is waiting to start." : "A test is running now."} <Link href={hrefOf(running)} className="font-medium underline underline-offset-2">{running.status === "queued" ? "Open it" : "Watch it"}</Link></>;
   const says = <>{tags && <div className="mb-2 flex flex-wrap items-center gap-2">{tags}</div>}<HillTitle>{title}</HillTitle></>;
   if (shown.length < 2) return (
     <section aria-label={host} className="border-b border-line-2 bg-lime-soft/50">
