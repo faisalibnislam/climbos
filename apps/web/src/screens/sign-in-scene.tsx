@@ -30,7 +30,7 @@ export function Hillside({ step, done, words, children }: { step: Step; /** How 
   }, []);
   return (
     <div className="relative h-[270px] shrink-0 overflow-hidden bg-lime text-lime-ink lg:h-full lg:w-[56%] dark:brightness-[0.82]">
-      <div ref={box} aria-hidden="true" className="hillside-in absolute inset-0"><div className="sheet-in" style={{ "--shape": near(HILL.w / HILL.h) } as CSSProperties}>
+      <div ref={box} aria-hidden="true" className="hillside-in absolute inset-0"><div className="sheet-in" style={{ "--shape": near(HILL.w / HILL.h), "--at": at } as CSSProperties}>
         <img src="/site/hills/signin-0.webp" alt="" width={HILL.w} height={HILL.h} fetchPriority="high" className="absolute inset-0 size-full" />
         <img src="/site/hills/sun.webp" alt="" width={720} height={720} className="rises absolute left-[34%] top-[26%] w-[56%]" style={{ transform: `translateY(${34 - at * 13}%)` }} />
         {([["7%", "17%", "110s", "-20s"], ["18%", "26%", "150s", "-96s"], ["31%", "12%", "95s", "-60s"]] as const).map(([top, width, long, wait]) => <span key={top} className="absolute left-[38%] right-0" style={{ top }}><img src="/site/hills/cloud.webp" alt="" width={460} height={170} className="drifts h-auto max-w-none" style={{ width, "--long": long, "--wait": wait } as CSSProperties} /></span>)}
