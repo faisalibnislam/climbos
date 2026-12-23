@@ -16,7 +16,7 @@ export function shortOf(body: string): string | undefined {
   try {
     const found = (JSON.parse(body) as { analysis?: { findings?: { title?: unknown; severity?: string; visitors?: unknown[] }[] } }).analysis?.findings ?? [];
     const rank = (s?: string) => { const n = RANK.indexOf(s ?? ""); return n < 0 ? RANK.length : n; };
-    const worst = found.filter((f) => typeof f.title === "string" && f.title.trim()).toSorted((a, b) => rank(a.severity) - rank(b.severity) || (b.visitors?.length ?? 0) - (a.visitors?.length ?? 0))[0];
+    const worst = found.filter((f) => typeof f.title === "string" && f.title.trim()).sort((a, b) => rank(a.severity) - rank(b.severity) || (b.visitors?.length ?? 0) - (a.visitors?.length ?? 0))[0];
     return worst ? tidyName(worst.title as string) : undefined;
   } catch { return undefined; }
 }
