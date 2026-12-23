@@ -2,6 +2,15 @@
 
 climbOS 1.5.14 and older were a different app for leads and outreach. They are in this repository's history up to the tag `mac-v1.5.14`.
 
+## 1.7.6
+
+- Simulated people stop before they pay, order, send or delete on sites in all 28 languages they speak, not only in English.
+- On a site where they're signed in, climbOS also stops orders that the page sends in the background after a click.
+- When Claude is busy, a test tries again for a few minutes, then pauses and says why. It used to end.
+- One unreadable answer or a crashed page no longer costs you the whole test.
+- "Finish now" is kept when a test is picked up again.
+- Social tests show photographs in the feed.
+
 ## 1.7.5
 
 - Plays email sequence, product email, app listing, video, AI answer, brand voice and support reply tests, and translated pages read by people whose first language it is.
