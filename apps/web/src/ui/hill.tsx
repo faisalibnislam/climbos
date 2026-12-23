@@ -69,14 +69,14 @@ function useGrain(shades: Shade[], w: number, h: number, key: string) {
   return ref;
 }
 
-function Ground({ tops, w, h, below }: { tops: number[]; w: number; h: number; /** The words stand above it, so its sun must fit inside. */ below?: boolean }) {
-  const n = tops.length, r = Math.min(34, w / n / 4);
-  const main = stairs(tops.map((t, i) => [(i / n) * w, t * h]), r, w, h), last = tops[n - 1]!, first = tops[0]!, rise = (first - last) / Math.max(1, n - 1);
-  const far = stairs(Array.from({ length: n + 1 }, (_, i) => [((i - 0.42) / n) * w, Math.min(0.96, first - 0.09 - i * rise) * h] as [number, number]).map(([x, y]) => [x, Math.max(h * 0.12, y)]), r, w, h);
-  const near = stairs(Array.from({ length: n }, (_, i) => [((i + 0.3) / n) * w - (i ? 0 : w), Math.min(1.02, first + 0.2 - i * rise * 0.85) * h]), r, w, h);
-  const fade = (a: [number, number], b: [number, number], most: number) => (c: CanvasRenderingContext2D) => { const g = c.createLinearGradient(a[0] * w, a[1] * h, b[0] * w, b[1] * h); g.addColorStop(0, `rgb(0 0 0 / ${most})`); g.addColorStop(1, "rgb(0 0 0 / 0)"); return g; };
-  const sun = (c: CanvasRenderingContext2D) => { const phone = below || w < 768, y = h * (phone ? 0.5 : 0.3), g = c.createRadialGradient(w * 0.56, y, 0, w * 0.56, y, phone ? h * 0.5 : Math.min(w, h * 1.6) * 0.42); g.addColorStop(0, "rgb(0 0 0 / 0.95)"); g.addColorStop(1, "rgb(0 0 0 / 0)"); return g; };
-  const grain = useGrain([{ ink: "ink-sun", d: null, paint: sun }, { ink: "ink-far", d: far, paint: fade([0.62, 0.95], [0.4, 0.3], 0.9) }, { ink: "ink-main", d: main, paint: fade([1, 1.02], [0.4, 0.42], 0.95) }, { ink: "ink-near", d: near, paint: fade([1, 1], [0.55, 0.78], 0.9) }], w, h, `${tops.join()}${below ? "b" : ""}`);
+function Ground({ tops, w, h, from = 0, below }: { tops: number[]; w: number; h: number; /** Where the hill begins, as a share of the width. Left of it there is only sky, for words. */ from?: number; /** The words stand above it, so its sun must fit inside. */ below?: boolean }) {
+  const n = tops.length, r = Math.min(34, (w * (1 - from)) / n / 4), at = (x: number) => from + x * (1 - from), put = (points: [number, number][]) => [...(from ? [[-9, h * 1.1] as [number, number]] : []), ...points.map(([x, y]) => [at(x / w) * w, y] as [number, number])];
+  const main = stairs(put(tops.map((t, i) => [(i / n) * w, t * h])), r, w, h), last = tops[n - 1]!, first = tops[0]!, rise = (first - last) / Math.max(1, n - 1);
+  const far = stairs(put(Array.from({ length: n + 1 }, (_, i) => [((i - 0.42) / n) * w, Math.min(0.96, first - 0.09 - i * rise) * h] as [number, number]).map(([x, y]) => [x, Math.max(h * 0.12, y)])), r, w, h);
+  const near = stairs(put(Array.from({ length: n }, (_, i) => [((i + 0.3) / n) * w - (i ? 0 : w), Math.min(1.02, first + 0.2 - i * rise * 0.85) * h])), r, w, h);
+  const fade = (a: [number, number], b: [number, number], most: number) => (c: CanvasRenderingContext2D) => { const g = c.createLinearGradient(at(a[0]) * w, a[1] * h, at(b[0]) * w, b[1] * h); g.addColorStop(0, `rgb(0 0 0 / ${most})`); g.addColorStop(1, "rgb(0 0 0 / 0)"); return g; };
+  const sun = (c: CanvasRenderingContext2D) => { const phone = below || w < 768, y = h * (phone ? 0.5 : 0.3), g = c.createRadialGradient(at(0.56) * w, y, 0, at(0.56) * w, y, phone ? h * 0.5 : Math.min(w, h * 1.6) * 0.42); g.addColorStop(0, "rgb(0 0 0 / 0.95)"); g.addColorStop(1, "rgb(0 0 0 / 0)"); return g; };
+  const grain = useGrain([{ ink: "ink-sun", d: null, paint: sun }, { ink: "ink-far", d: far, paint: fade([0.62, 0.95], [0.4, 0.3], 0.9) }, { ink: "ink-main", d: main, paint: fade([1, 1.02], [0.4, 0.42], 0.95) }, { ink: "ink-near", d: near, paint: fade([1, 1], [0.55, 0.78], 0.9) }], w, h, `${tops.join()}${from}${below ? "b" : ""}`);
   return (
     <div aria-hidden="true" className="absolute inset-0">
       <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="absolute inset-0 block size-full"><path className="far" d={far} /><path className="main" d={main} /><path className="near" d={near} /></svg>
@@ -90,8 +90,8 @@ export function HillScene({ tops, words, children, tall, low, night, flow, wide,
   const [ref, { w, h }] = useSize();
   if (slim) return (
     <div aria-label={label} role="group" className="hill relative shrink-0 overflow-hidden">
-      {/* With little room the words need the whole width, so the hill stays under them. */}
-      <div ref={ref} className="absolute inset-0"><Ground tops={w < 900 ? rising(tops.length, 0.97, 0.82) : tops} w={w} h={h} /></div>
+      {/* The words keep the left half to themselves. With little room they need the whole width, so the hill stays under them. */}
+      <div ref={ref} className="absolute inset-0"><Ground tops={w < 900 ? rising(tops.length, 0.97, 0.82) : tops} from={w < 900 ? 0 : 0.5} w={w} h={h} /></div>
       <div className="relative z-10 mx-auto w-full max-w-[1080px] px-gutter pb-6 pt-6 @max-[900px]/page:pb-10 [&_h1]:!text-[34px]">{words}</div>
     </div>
   );
