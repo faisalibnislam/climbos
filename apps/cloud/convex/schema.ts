@@ -171,6 +171,10 @@ export default defineSchema({
   invites: defineTable({ team: v.id("teams"), email: v.string(), role, invitedBy: v.id("users"), createdAt: v.number(), expiresAt: v.number() })
     .index("by_team", ["team"]).index("by_email", ["email"]),
 
+  /** People who asked for an invitation on the website. Staff invite them or remove them; a year later they go by themselves. */
+  requests: defineTable({ email: v.string(), /** Lets the browser that asked add its details, once. */ key: v.optional(v.string()), site: v.optional(v.string()), wants: v.optional(v.string()), createdAt: v.number() })
+    .index("by_email", ["email"]).index("by_time", ["createdAt"]),
+
   /** Credit bought, refunded or granted. Never edited. */
   ledger: defineTable({
     team: v.id("teams"),

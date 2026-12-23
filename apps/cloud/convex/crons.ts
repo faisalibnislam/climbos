@@ -3,6 +3,7 @@ import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 import { DAY } from "./lib";
 import { KEPT } from "./signIns";
+import { KEPT as ASKED } from "./requests";
 import { dropLostMacs } from "./runs";
 
 const crons = cronJobs();
@@ -35,6 +36,7 @@ export const sweep = internalMutation({
       ...(await ctx.db.query("deliveries").withIndex("by_time", (q) => q.lt("at", now - 30 * DAY)).take(500)),
       ...(await ctx.db.query("audit").withIndex("by_time", (q) => q.lt("at", now - 400 * DAY)).take(500)),
       ...(await ctx.db.query("signIns").withIndex("by_time", (q) => q.lt("savedAt", now - KEPT)).take(500)),
+      ...(await ctx.db.query("requests").withIndex("by_time", (q) => q.lt("createdAt", now - ASKED)).take(500)),
       ...(await ctx.db.query("connectStarts").withIndex("by_expiry", (q) => q.lt("expiresAt", now)).take(500)),
     ];
     for (const row of old) await ctx.db.delete(row._id);

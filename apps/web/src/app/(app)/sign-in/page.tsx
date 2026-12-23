@@ -1,9 +1,12 @@
+import localFont from "next/font/local";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cloud } from "@/server/cloud";
 import { googleOn } from "@/server/google";
 import { isMacApp, macTakesGoogle, token } from "@/server/session";
 import { SignIn } from "@/screens/sign-in";
+
+const reckless = localFont({ src: "../../fonts/reckless/RecklessNeue-Regular.woff2", weight: "400", variable: "--font-reckless", display: "swap", adjustFontFallback: "Times New Roman" });
 
 export const metadata = { title: "Sign in" };
 /** Only paths on this site. */
@@ -26,5 +29,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ n
   const h = await headers(), google = googleOn() && (!isMacApp(h) || macTakesGoogle(h));
   const problem = p.google && Object.hasOwn(GOOGLE, p.google) ? GOOGLE[p.google as keyof typeof GOOGLE] : null;
   const { signUp } = await cloud("auth.openings", {}).catch(() => ({ signUp: false }));
-  return <SignIn signUp={signUp} next={next} isNew={p.new !== undefined} google={google} problem={problem} start={me ? { stage: me.stage as "setup" | "second", email: me.email, needsName: me.needsName! } : null} />;
+  return <div className={`contents ${reckless.variable}`}><SignIn signUp={signUp} next={next} isNew={p.new !== undefined} google={google} problem={problem} start={me ? { stage: me.stage as "setup" | "second", email: me.email, needsName: me.needsName! } : null} /></div>;
 }

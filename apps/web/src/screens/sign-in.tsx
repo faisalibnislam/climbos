@@ -2,10 +2,11 @@
 import { renderSVG } from "uqr";
 import { useEffect, useState } from "react";
 import { call, Problem, useAct } from "@/lib/call";
-import { Button, Check, Copy, cx, Field, Notice, textLink, Waiting } from "@/ui/kit";
+import { Button, ButtonLink, Check, Copy, cx, Field, Notice, textLink, Waiting } from "@/ui/kit";
+import { ASKED } from "./asked";
 import { Hillside } from "./sign-in-scene";
 
-type Step = "enter" | "invite" | "ask" | "choose" | "setup" | "second" | "recovery";
+type Step = "enter" | "invite" | "asked" | "ask" | "choose" | "setup" | "second" | "recovery";
 type Start = { stage: "setup" | "second"; email: string; needsName: boolean } | null;
 
 /** Six digits in one field, sent as soon as they are all there. */
@@ -48,16 +49,25 @@ export function SignIn({ next, isNew, start, signUp = false, google = false, pro
   const [step, setStep] = useState<Step>(start?.stage ?? (isNew ? (signUp ? "ask" : "invite") : "enter")), [fresh, setFresh] = useState(isNew && signUp);
   const [email, setEmail] = useState(start?.email ?? ""), [password, setPassword] = useState(""), [code, setCode] = useState(""), [name, setName] = useState(""), [needsName, setNeedsName] = useState(start?.needsName ?? true);
   const [secret, setSecret] = useState<{ secret: string; uri: string } | null>(null), [recovery, setRecovery] = useState<string[]>([]), [kept, setKept] = useState(false), [usesRecovery, setUsesRecovery] = useState(false), [sent, setSent] = useState(false);
+  const [asked, setAsked] = useState({ email: "", key: "" }), [site, setSite] = useState(""), [wants, setWants] = useState(""), [told, setTold] = useState(false);
   const { busy, error, setError, act } = useAct();
   const go = (s: Step) => { setCode(""); setPassword(""); setError(null); setSent(false); setUsesRecovery(false); setStep(s); };
   const enter = () => location.assign(next);
   const wrong = (message: string): never => { setCode(""); throw new Problem("wrong", message); };
 
+  // A request sent from the website carries on here, once.
+  useEffect(() => {
+    if (step !== "invite") return;
+    try { const r = JSON.parse(sessionStorage.getItem(ASKED) ?? "null") as { email: string; key: string } | null; sessionStorage.removeItem(ASKED); if (r?.email && r.key) { setAsked(r); setStep("asked"); } } catch { /* no storage: the form is there */ }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     if (step !== "setup") return;
     void act(async () => { const me = await call("auth.me", {}); if (me.stage !== "full") setNeedsName(me.needsName!); setSecret(await call("auth.beginTotp", {})); });
   }, [step, act]);
 
+  const request = () => act(async () => { const { key } = await call("requests.ask", { email }); setAsked({ email: email.trim(), key }); go("asked"); });
+  const tell = () => act(async () => { await call("requests.add", { ...asked, site, wants }); setTold(true); });
   const first = () => act(async () => { const r = await call("auth.enter", { email, password }); if (r.ok) go(r.stage); else { setPassword(""); throw new Problem("wrong", r.message); } });
   const sendCode = (again = false) => act(async () => { await call("auth.start", { email }); if (again) { setCode(""); setSent(true); } else go("choose"); });
   const choose = () => act(async () => { const r = await call("auth.choose", { email, code, password }); if (r.ok) go(r.stage); else wrong(r.message); });
@@ -68,18 +78,19 @@ export function SignIn({ next, isNew, start, signUp = false, google = false, pro
     setRecovery(r.recovery); go("recovery");
   });
   const second = (c: string) => act(async () => { const r = await call("auth.checkSecond", { code: c }); if (r.ok) enter(); else wrong(r.message); });
-  const submit = () => { if (busy) return; void { enter: first, invite: () => go("enter"), ask: () => sendCode(), choose, setup: () => confirm(code), second: () => second(code), recovery: enter }[step](); };
+  const submit = () => { if (busy) return; void { enter: first, invite: request, asked: tell, ask: () => sendCode(), choose, setup: () => confirm(code), second: () => second(code), recovery: enter }[step](); };
 
   const words: Record<Step, [string, string]> = {
     enter: ["Sign in to climbOS", signUp ? "Use the email address of your account." : "climbOS is invite only for now."],
-    invite: ["climbOS is invite only", "We’re starting with a small group, so you can’t create an account yourself yet. If someone invited you, set a password with the email address they used."],
+    invite: ["Request an invitation", "We’re opening climbOS to a few teams at a time. Leave your work email and we’ll write when there’s a place for you."],
+    asked: told ? ["Thank you", `We’ll write to ${asked.email} when there’s a place for your team.`] : ["We have your request", `We’ll write to ${asked.email}. If you like, tell us what you have in mind.`],
     ask: fresh ? ["Create your account", "Type your work email. We’ll send it a code, then you choose a password."] : ["Set your password", signUp ? "Type the email address you sign in with. We’ll send it a code." : "Type the email address you were invited with, or the one you sign in with. We’ll send it a code."],
     choose: ["Check your email", signUp ? `A code is on its way to ${email}. Type it here and choose a password.` : `If ${email} has an invitation or an account, a code is on its way. Type it here and choose a password.`],
     setup: ["Add an authenticator app", "Scan this with an app such as Apple Passwords, 1Password or Google Authenticator. You’ll need its code each time you sign in."],
     second: usesRecovery ? ["Use a recovery code", "Each code works once."] : ["Enter your second code", "Open your authenticator app and type the code for climbOS."],
     recovery: ["Save your recovery codes", "If you lose your phone, these are the only way back in. We won’t show them again."],
   };
-  const ready = step === "invite" ? true : step === "ask" ? email.includes("@") : step === "enter" ? email.includes("@") && password.length > 0 : step === "choose" ? code.length === 6 && password.length >= 10 : step === "recovery" ? kept : code.length >= (usesRecovery ? 8 : 6);
+  const ready = step === "asked" ? Boolean(site.trim() || wants.trim()) : step === "ask" || step === "invite" ? email.includes("@") : step === "enter" ? email.includes("@") && password.length > 0 : step === "choose" ? code.length === 6 && password.length >= 10 : step === "recovery" ? kept : code.length >= (usesRecovery ? 8 : 6);
   return (
     <div className="flex h-full flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
       <Hillside step={step} done={(email.includes("@") ? 1 : 0) + (password || code ? 1 : 0)} words={fresh ? "fresh" : step}>
@@ -89,8 +100,12 @@ export function SignIn({ next, isNew, start, signUp = false, google = false, pro
       <main className="relative z-10 -mt-14 flex w-full flex-1 px-4 pb-10 sm:px-5 lg:mt-0 lg:overflow-y-auto lg:px-10 lg:py-12">
         <form className="mx-auto flex w-full max-w-[420px] flex-col gap-5 self-start rounded-panel border border-line-2 bg-surface p-7 shadow-md lg:my-auto lg:max-w-[372px] lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none" onSubmit={(e) => { e.preventDefault(); submit(); }}>
           <div><h1 className="text-[26px] font-semibold leading-8 tracking-[-0.02em]">{words[step][0]}</h1><p className="mt-1.5 break-words text-body text-fg-2">{words[step][1]}</p></div>
-          {(step === "enter" || step === "ask") && <label className="flex flex-col gap-1.5"><span className="font-medium">Email</span><Field focus={!email || step === "ask"} label="Email" type="email" name="email" autoComplete="username" placeholder="you@example.com" value={email} onChange={setEmail} height="h-10" required /></label>}
+          {(step === "enter" || step === "ask" || step === "invite") && <label className="flex flex-col gap-1.5"><span className="font-medium">Email</span><Field focus={!email || step !== "enter"} label="Email" type="email" name="email" autoComplete="username" placeholder="you@example.com" value={email} onChange={setEmail} height="h-10" required /></label>}
           {step === "enter" && <label className="flex flex-col gap-1.5"><span className="font-medium">Password</span><Field focus={Boolean(email)} label="Password" type="password" name="password" autoComplete="current-password" maxLength={200} value={password} onChange={setPassword} height="h-10" required /></label>}
+          {step === "asked" && !told && <>
+            <label className="flex flex-col gap-1.5"><span className="font-medium">Your website <span className="font-normal text-fg-2">(optional)</span></span><Field label="Your website" autoComplete="url" placeholder="example.com" maxLength={200} value={site} onChange={setSite} height="h-10" /></label>
+            <label className="flex flex-col gap-1.5"><span className="font-medium">What would you like to test? <span className="font-normal text-fg-2">(optional)</span></span><Field label="What would you like to test?" placeholder="Our checkout, before the spring sale" maxLength={500} value={wants} onChange={setWants} height="h-10" /></label>
+          </>}
           {step === "choose" && <>
             <div className="flex flex-col gap-1.5"><span className="font-medium">Code from your email</span><CodeField label="Code from your email" value={code} onChange={setCode} onDone={() => {}} /></div>
             <input type="email" name="email" autoComplete="username" value={email} readOnly hidden />
@@ -106,7 +121,8 @@ export function SignIn({ next, isNew, start, signUp = false, google = false, pro
           {step === "enter" && problem && !error && <Notice text={problem} />}
           {error && <Notice text={error} />}
           {sent && step === "choose" && !error && <Notice tone="sage" text="Sent again. Only the newest code works." />}
-          <Button type="submit" kind="primary" size="large" disabled={busy || !ready}>{{ enter: busy ? "Checking…" : "Continue", invite: "Sign in", ask: busy ? "Sending…" : "Email me a code", choose: busy ? "Saving…" : "Set password and continue", setup: busy ? "Checking…" : "Turn on and continue", second: busy ? "Checking…" : "Sign in", recovery: "Open climbOS" }[step]}</Button>
+          {step === "asked" && told ? <ButtonLink kind="primary" size="large" href="/sample" prefetch={false}>Read an example report</ButtonLink> : <Button type="submit" kind="primary" size="large" disabled={busy || !ready}>{{ enter: busy ? "Checking…" : "Continue", invite: busy ? "Sending…" : "Request an invitation", asked: busy ? "Sending…" : "Send", ask: busy ? "Sending…" : "Email me a code", choose: busy ? "Saving…" : "Set password and continue", setup: busy ? "Checking…" : "Turn on and continue", second: busy ? "Checking…" : "Sign in", recovery: "Open climbOS" }[step]}</Button>}
+          {step === "asked" && !told && <a href="/sample" className={cx(textLink, "self-center")}>Skip, and read an example report</a>}
           {(step === "enter" || (step === "ask" && fresh)) && google && <>
             <div className="flex items-center gap-3 text-meta text-fg-2"><span className="h-px flex-1 bg-line-2" />or<span className="h-px flex-1 bg-line-2" /></div>
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
@@ -114,6 +130,7 @@ export function SignIn({ next, isNew, start, signUp = false, google = false, pro
           </>}
           {step === "enter" && <button type="button" className={cx(textLink, "self-center")} onClick={() => { setFresh(false); go("ask"); }}>{signUp ? "Forgot your password?" : "Invited, or forgot your password? Set it here"}</button>}
           {step === "enter" && signUp && <button type="button" className={cx(textLink, "self-center")} onClick={() => { setFresh(true); go("ask"); }}>New here? Create an account</button>}
+          {step === "enter" && !signUp && !next.startsWith("/connect") && <button type="button" className={cx(textLink, "-mt-2 self-center in-data-mac:hidden")} onClick={() => go("invite")}>No invitation yet? Request one</button>}
           {step === "invite" && <button type="button" className={cx(textLink, "self-center")} onClick={() => go("ask")}>I was invited. Set my password</button>}
           {step === "ask" && <button type="button" className={cx(textLink, "self-center")} onClick={() => go("enter")}>{fresh ? "I have an account" : "I have a password"}</button>}
           {step === "ask" && <p className="text-center text-meta text-fg-2">By continuing you agree to the <a href="/terms" className="underline underline-offset-2">terms</a> and <a href="/privacy" className="underline underline-offset-2">privacy policy</a>.</p>}

@@ -1,20 +1,18 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 // The picture beside the sign-in form. Whoever signs in climbs one step for everything they fill in, and the sun comes up with them.
-import localFont from "next/font/local";
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { cx } from "@/ui/kit";
 import { HILL } from "./sign-in-hill";
 import "./sign-in-scene.css";
 
-const reckless = localFont({ src: "../app/fonts/reckless/RecklessNeue-Regular.woff2", weight: "400", display: "swap", adjustFontFallback: "Times New Roman" });
-type Step = "enter" | "invite" | "ask" | "choose" | "setup" | "second" | "recovery";
+type Step = "enter" | "invite" | "asked" | "ask" | "choose" | "setup" | "second" | "recovery";
 const WORDS: Record<Step | "fresh", [string, string]> = {
-  enter: ["Welcome back", "Your reports are where you left them."], invite: ["We’re opening slowly", "A few teams at a time, so we can help each of them."], ask: ["Let’s get you back in", "A code by email, then a new password."], fresh: ["Glad you’re here", "First your email, then a password."],
+  enter: ["Welcome back", "Your reports are where you left them."], invite: ["Come and climb", "We’re letting in a few teams at a time."], asked: ["You’re on the way", "Thank you for asking."], ask: ["Let’s get you back in", "A code by email, then a new password."], fresh: ["Glad you’re here", "First your email, then a password."],
   choose: ["Check your inbox", "The code works for ten minutes."], setup: ["One more lock", "It keeps your reports yours, even if a password leaks."], second: ["Nearly there", "One code from your phone."], recovery: ["You made it", "Keep these codes somewhere safe."],
 };
 /** Which step of the hill each step of signing in starts on. */
-const FROM: Record<Step, number> = { enter: 0, invite: 0, ask: 0, choose: 1, setup: 2, second: 2, recovery: 4 };
+const FROM: Record<Step, number> = { enter: 0, invite: 0, asked: 2, ask: 0, choose: 1, setup: 2, second: 2, recovery: 4 };
 /** Where they stand: on the way in, then on each terrace, in shares of the picture. */
 const PLACES = [[1, 0.34], [2, 0.42], [3, 0.42], [4, 0.2], [4, 0.52]].map(([step, at]) => { const [x, y] = HILL.steps[step!]!, next = Math.min(HILL.steps[step! + 1]![0], 1200); return [((x + (next - x) * at!) / HILL.w) * 100, (y / HILL.h) * 100] as const; });
 const LEAN = [10, 22, 15, 7, 0] as const;
@@ -40,7 +38,7 @@ export function Hillside({ step, done, words, children }: { step: Step; /** How 
           <svg key="trail" viewBox={`0 0 ${HILL.w} ${HILL.h}`} className="absolute inset-0 size-full"><path d={TRAIL} fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" strokeDasharray="0.1 17" /></svg>,
           <span key="you" className="climbs absolute inset-0" style={{ transform: `translate(${near(x)}%, ${near(y)}%)` }}><span key={at} className={cx("absolute left-0 top-0 block", at > 0 && "hops")}><span className="absolute -left-8 -top-[76px] block lg:-left-9 lg:-top-[88px]"><span className="ring-in grid size-16 place-items-center rounded-full shadow-lg lg:size-[72px]" style={{ "--far": at * 25 } as CSSProperties}><span className="grid size-[54px] place-items-center rounded-full bg-white lg:size-[62px]"><img src="/brand/climbos-mark.svg" alt="" width={34} height={34} className="size-7 rounded-control lg:size-[34px]" /></span></span><span className="mx-auto block h-3 w-0.5 bg-white lg:h-4" /></span></span></span>)}
       </div></div>
-      <div className="relative p-6 lg:p-10 xl:p-14">{children}<div key={words} aria-hidden="true" className="comes mt-5 max-lg:hidden lg:mt-[9vh]"><p className={cx(reckless.className, "max-w-[9ch] text-[64px] leading-[64px] tracking-[-0.04em] xl:text-[84px] xl:leading-[82px]")}>{title}</p><p className="mt-5 max-w-[24ch] text-[18px] leading-7">{note}</p></div></div>
+      <div className="relative p-6 lg:p-10 xl:p-14">{children}<div key={words} aria-hidden="true" className="comes mt-5 max-lg:hidden lg:mt-[9vh]"><p className="max-w-[9ch] text-balance font-display text-[64px] leading-[64px] tracking-[-0.04em] xl:text-[84px] xl:leading-[82px]">{title}</p><p className="mt-5 max-w-[24ch] text-[18px] leading-7">{note}</p></div></div>
     </div>
   );
 }

@@ -20,8 +20,7 @@ test("the Groups tab of a website report is unchanged", () => {
   expect(out).toContain("Problem exits are visitors who left");
 });
 
-test("the five lines keep the space inside their border: the engine's own reset comes before it", () => {
-  const css = renderToStaticMarkup(<Chart html="" />), reset = css.lastIndexOf(".rf dl"), box = css.lastIndexOf(".rf .rf-exec dl{");
-  expect(box).toBeGreaterThan(reset);
-  expect(css.slice(box)).toMatch(/^\.rf \.rf-exec dl\{margin:14px 0 0;padding:4px 18px\}/);
+test("the five lines keep the space inside their border: the engine's own reset can't take it away", () => {
+  const css = renderToStaticMarkup(<Chart html="" />), box = css.lastIndexOf(".rf-exec dl{");
+  expect(css.slice(box)).toMatch(/^\.rf-exec dl\{margin-top:18px!important;padding:6px 22px!important/);
 });

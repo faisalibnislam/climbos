@@ -149,6 +149,7 @@ export const invite = internalMutation({
     if (!team) team = (await ctx.db.get(await createTeam(ctx, me.user._id, text(args.newTeam ?? "", "The team’s name", 60))))!;
     const role = args.team ? (args.role ?? "member") : "owner";
     for (const i of (await ctx.db.query("invites").withIndex("by_email", (q) => q.eq("email", email)).take(50)).filter((i) => i.team === team._id)) await ctx.db.delete(i._id);
+    for (const r of await ctx.db.query("requests").withIndex("by_email", (q) => q.eq("email", email)).take(20)) await ctx.db.delete(r._id);
     const now = Date.now();
     await ctx.db.insert("invites", { team: team._id, email, role, invitedBy: me.user._id, createdAt: now, expiresAt: now + INVITE_LIFE });
     if (dollars) await post(ctx, { team: team._id, ref: `grant:${randomToken(12)}`, kind: "grant", amount: Math.round(dollars * DOLLAR), note: `Starting credit for ${email}`, by: me.user._id });

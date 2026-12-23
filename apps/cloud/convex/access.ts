@@ -108,9 +108,11 @@ export async function provedStaff(ctx: Ctx, token: string) {
  * the live view, who pays, and give credit past STAFF_GRANT_MOST.
  */
 export function isPlatformOwner(email: string) {
+  return platformOwners().includes(normEmail(email));
+}
+export function platformOwners() {
   const listed = (name: string) => (process.env[name] ?? "").split(",").map(normEmail).filter(Boolean);
-  const owners = listed("OWNER_EMAILS").length ? listed("OWNER_EMAILS") : listed("STAFF_EMAILS").slice(0, 1);
-  return owners.includes(normEmail(email));
+  return listed("OWNER_EMAILS").length ? listed("OWNER_EMAILS") : listed("STAFF_EMAILS").slice(0, 1);
 }
 export async function platformOwner(ctx: Ctx, token: string) {
   const found = await provedStaff(ctx, token);

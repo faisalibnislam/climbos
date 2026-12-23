@@ -149,11 +149,18 @@ function Grant({ team, most, onClose, onDone }: { team: Found["teams"][number]; 
     </Sheet>
   );
 }
+const SHARED = /^(gmail|googlemail|outlook|hotmail|live|msn|yahoo|icloud|me|mac|aol|proton|protonmail|gmx|zoho)\./;
+/** A first name for a new team: from their website, else their company address, else their own name. */
+export function teamFor(email: string, site = "") {
+  const [who = "", host = ""] = email.split("@"), from = site.replace(/^https?:\/\//i, "").replace(/^www\./i, "").split(/[/?#\s]/)[0] || (SHARED.test(host) ? "" : host), word = (from ? from.split(".").at(-2) ?? from : who.split(/[.+_\d]/)[0] || who).slice(0, 50);
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
 /** Invite someone to a team that exists, or make a team for them that they'll own. */
 function Invites() {
-  const most = useApp().me.platformOwner ? 1000 : STAFF_GRANT_MOST, { data: teams } = useData("admin.teams", {}), { data: open } = useData("admin.invites", {}, 30_000), { busy, error, act } = useAct();
+  const most = useApp().me.platformOwner ? 1000 : STAFF_GRANT_MOST, { data: teams } = useData("admin.teams", {}), { data: open } = useData("admin.invites", {}, 30_000), { data: asked } = useData("requests.list", {}, 30_000), { busy, error, act } = useAct();
   const [email, setEmail] = useState(""), [where, setWhere] = useState<"new" | "team">("new"), [name, setName] = useState(""), [team, setTeam] = useState(""), [role, setRole] = useState<"admin" | "member" | "viewer">("member"), [dollars, setDollars] = useState(0), [sent, setSent] = useState(""), [cancels, setCancels] = useState<Answer<"admin.invites">[number] | null>(null);
-  const chosen = team || teams?.[0]?.id || "", again = () => refresh("admin.invites", "admin.teams", "admin.search");
+  const chosen = team || teams?.[0]?.id || "", again = () => refresh("admin.invites", "requests.list", "admin.teams", "admin.search");
   const ready = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim()) && (where === "new" ? name.trim().length > 0 : Boolean(chosen));
   const send = () => void act(async () => {
     await call("admin.invite", { email: email.trim(), ...(where === "new" ? { newTeam: name.trim() } : { team: chosen as never, role }), ...(dollars > 0 ? { dollars } : {}) });
@@ -162,7 +169,15 @@ function Invites() {
   return (
     <>
       <SignUpRule />
-      <Card title="Invite someone" note="They get an email, sign in with Google or set a password with this address, then set up their authenticator.">
+      {asked && asked.length > 0 && <Card title={asked.length === 1 ? "1 request" : `${asked.length} requests`} note="People who asked for an invitation on the website. Inviting someone takes them off this list.">
+        {asked.map((r) => (
+          <Row key={r.id} title={<span className="flex flex-wrap items-center gap-2">{r.email}{r.has && <Tag text={r.has === "account" ? "Has an account" : "Invited"} />}</span>} note={<>{[r.site, r.wants].filter(Boolean).map((x) => <span key={x} className="block break-words">{x}</span>)}Asked {day(r.createdAt)}</>}>
+            <Button disabled={busy} onClick={() => { setEmail(r.email); setName(teamFor(r.email, r.site)); setWhere("new"); setSent(""); document.getElementById("invite-someone")?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" }); }}>Invite…</Button>
+            <Button disabled={busy} onClick={() => void act(async () => { await call("requests.remove", { id: r.id }); again(); })}>Remove</Button>
+          </Row>
+        ))}
+      </Card>}
+      <div id="invite-someone" /><Card title="Invite someone" note="They get an email, sign in with Google or set a password with this address, then set up their authenticator.">
         <Pad className="flex flex-col gap-4">
           <Field label="Email" type="email" placeholder="name@company.com" autoComplete="off" value={email} onChange={(v) => { setEmail(v); setSent(""); }} />
           <Radios label="Team" value={where} onChange={setWhere} options={[{ id: "new", title: "A new team for them", note: "They become its owner when they join." }, { id: "team", title: "A team that exists", note: "They join it with the role you choose." }]} />
