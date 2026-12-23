@@ -399,8 +399,20 @@ function names(lines: string[], gone: Count, known: Known): string[] {
       const at = m.index + m[1]!.length + m[2]!.length, said = m[3]!.trim();
       if (capital(said) && onlyName(said, 3) && !thing(said) && !said.split(/[ \t]+/).some(common) && (/[ \t]/.test(said) || /^(?:,|[ \t](?:from|again))/.test(l.slice(m.index + m[0].length, m.index + m[0].length + 6)))) told.push([at, at + said.length]);
     }
-    let edge = Infinity;
-    for (const [from, end] of told.sort((a, b) => b[1] - a[1] || a[0] - b[0])) if (end <= edge) { put(from, end, false, sure.has(from)); edge = from; }
+    // From the end to the front, and joined once: building the line anew for every name costs a long line its length squared. `kept` is where the finished pieces begin, `next` their first characters.
+    const pieces: string[] = [];
+    let edge = Infinity, kept = l.length, next = "";
+    for (const [from, end] of told.sort((a, b) => b[1] - a[1] || a[0] - b[0])) {
+      if (end > edge) continue;
+      edge = from;
+      const name = l.slice(from, end), own = sure.has(from);
+      if (!own && onlyOurs(name)) continue;
+      const rest = l.slice(end, kept), follows = (rest.slice(0, 20) + next).slice(0, 20);
+      if (!OF_TEAM.test(follows)) learn(known, name, false, own);
+      const mark = gone("names");
+      pieces.push(rest, mark); next = (mark + follows).slice(0, 20); kept = from;
+    }
+    if (pieces.length) l = l.slice(0, kept) + pieces.reverse().join("");
     const head = HEAD.exec(l), speaker = head ? null : SPEAKER.exec(l);
     if (head) { const end = until(l, head[0].length, true); if (end > 0 && (!/^\p{Ll}/u.test(l.slice(head[0].length)) || !/customer|client|contact|agent/i.test(head[0]))) put(head[0].length, end); }
     // Where what somebody says starts, so a greeting in a chat is seen as well.

@@ -52,8 +52,11 @@ describe("a finished test", () => {
   });
   test("a test without a grade says nothing about one", async () => {
     const who = await setUp();
-    await finish(who, await run(who, { condition: "slow" }));
-    expect((await mails(who))[0]!.text).not.toContain("71");
+    const uuid = await run(who, { condition: "slow" });
+    await finish(who, uuid);
+    // The link holds a random id, and now and then that has a 71 in it.
+    const { text } = (await mails(who))[0]!;
+    expect(text).toContain(uuid); expect(text.replaceAll(uuid, "")).not.toContain("71");
   });
   test("is told once, also when its report is written again", async () => {
     const who = await setUp(), uuid = await run(who);
