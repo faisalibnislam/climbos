@@ -4,9 +4,9 @@ import { NavigationMenu as Nav } from "@base-ui/react/navigation-menu";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ButtonLink, Icon } from "@/ui/kit";
+import { Icon } from "@/ui/kit";
 import { Logo } from "@/ui/logo";
-import { cx, wrap } from "./look";
+import { btn, cx, wrap } from "./look";
 import { Mini } from "./mini";
 import { inGroup, page, type Page, type Path } from "./pages";
 
@@ -32,7 +32,7 @@ export function Header({ open }: { open: boolean }) {
   return (
     <header className="pointer-events-none sticky top-0 z-40 h-15">
       <div className={wrap}>
-        <div ref={bar} className="pointer-events-auto relative flex h-15 items-center rounded-b-panel border border-t-0 border-line-2 bg-surface pl-4 pr-2.5 shadow-sm sm:pl-5">
+        <div ref={bar} className="pointer-events-auto relative flex h-15 items-center rounded-b-panel border border-t-0 border-line-2 bg-surface pl-4 pr-2 shadow-sm sm:pl-5">
           <span aria-hidden="true" className="absolute inset-x-3 -bottom-px h-0.5 overflow-hidden rounded-full"><span className="progress block size-full origin-left bg-leaf" /></span>
           <Link href="/" className="rounded-tiny" aria-label="climbOS home"><Logo size={22} /></Link>
           <Nav.Root className="mx-auto hidden lg:block" aria-label="Site" delay={40}>
@@ -51,13 +51,13 @@ export function Header({ open }: { open: boolean }) {
             <Nav.Portal><Nav.Positioner anchor={bar} sideOffset={8} align="center" collisionPadding={8} className="z-50 h-(--positioner-height) w-(--positioner-width) max-w-(--available-width)"><Nav.Popup className="pop h-(--popup-height) w-(--popup-width) overflow-hidden rounded-panel border border-line-2 bg-surface text-fg shadow-lg"><Nav.Viewport className="relative size-full" /></Nav.Popup></Nav.Positioner></Nav.Portal>
           </Nav.Root>
           <div className="ml-auto flex items-center gap-2 lg:ml-0">
-            <ButtonLink href="/sign-in" kind={open ? "ghost" : "primary"} size="large">Sign in</ButtonLink>
-            {open && <ButtonLink href="/sign-in?new=1" kind="primary" size="large" className="max-sm:hidden">Sign up</ButtonLink>}
+            <Link href="/sign-in" className={cx(btn, open ? "border border-line-2 bg-surface hover:border-line-3 hover:bg-surface-2" : "bg-lime text-lime-ink hover:bg-lime-hover")}>Sign in</Link>
+            {open && <Link href="/sign-in?new=1" className={cx(btn, "bg-lime text-lime-ink hover:bg-lime-hover max-sm:hidden")}>Sign up</Link>}
             <Dialog.Root open={menu} onOpenChange={setMenu}>
-              <Dialog.Trigger aria-label="Menu" className="flex size-10 items-center justify-center rounded-control border border-line-2 bg-surface shadow-xs lg:hidden"><Icon name="bars" size={15} /></Dialog.Trigger>
+              <Dialog.Trigger aria-label="Menu" className="flex size-11 items-center justify-center rounded-control border border-line-2 bg-surface shadow-xs lg:hidden"><Icon name="bars" size={15} /></Dialog.Trigger>
               <Dialog.Portal>
                 <Dialog.Popup className="fixed inset-0 z-50 overflow-y-auto bg-surface text-fg">
-                  <div className={`${wrap} sticky top-0 z-10 bg-surface`}><div className="flex h-15 items-center rounded-b-panel border border-t-0 border-line-2 pl-4 pr-2.5 shadow-sm"><Logo size={22} /><Dialog.Title className="sr-only">Menu</Dialog.Title><Dialog.Close aria-label="Close the menu" className="ml-auto flex size-10 items-center justify-center rounded-control border border-line-2 shadow-xs"><Icon name="xmark" size={15} /></Dialog.Close></div></div>
+                  <div className={`${wrap} sticky top-0 z-10 bg-surface`}><div className="flex h-15 items-center rounded-b-panel border border-t-0 border-line-2 pl-4 pr-2.5 shadow-sm"><Logo size={22} /><Dialog.Title className="sr-only">Menu</Dialog.Title><Dialog.Close aria-label="Close the menu" className="ml-auto flex size-11 items-center justify-center rounded-control border border-line-2 shadow-xs"><Icon name="xmark" size={15} /></Dialog.Close></div></div>
                   <nav aria-label="Site" className={`${wrap} pb-16`}>
                     {MENUS.map((m) => <div key={m.name} className="pt-8"><h2 className="font-display text-site-headline">{m.name}</h2><ul className="-mx-2 mt-2 grid grid-cols-2 gap-1 sm:grid-cols-3">{m.items.map((i) => <li key={i.path}><To to={i.path} onClick={() => setMenu(false)} className={tile}><Tile item={i} /></To></li>)}</ul></div>)}
                     <Link href="/pricing" onClick={() => setMenu(false)} className="mt-6 flex items-center justify-between rounded-panel border border-line-2 p-4 font-display text-site-title">Pricing<Icon name="arrow-right" size={13} /></Link>

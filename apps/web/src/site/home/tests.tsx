@@ -1,9 +1,11 @@
 "use client";
 // What you can test, picked the way the app asks: a tile with an icon for each, and below it the screen its visitors meet it on.
+// The tiles take turns while the section is on screen, until somebody picks one.
 import { Tabs } from "@base-ui/react/tabs";
 import Link from "next/link";
-import { useState } from "react";
-import { Icon, type IconName } from "@/ui/kit";
+import { useEffect, useRef, useState } from "react";
+import { Icon, IconButton, type IconName } from "@/ui/kit";
+import { btn, cx } from "../look";
 import { Thoughts, type SceneId } from "../thoughts";
 
 const LIST: { id: SceneId; icon: IconName; name: string; note: string; say: string; to: string; more: string }[] = [
@@ -15,17 +17,25 @@ const LIST: { id: SceneId; icon: IconName; name: string; note: string; say: stri
   { id: "ai-answer", icon: "message-bot", name: "AI answers", note: "When buyers ask for advice", say: "Buyers ask an assistant for advice. You see whether it names you, what it says and whether they believe it.", to: "/test/listings-and-ai-answers", more: "Test an AI answer" },
 ];
 export function Tests() {
-  const [on, setOn] = useState<string>("inbox");
+  const [on, setOn] = useState<SceneId>("inbox"), [playing, setPlaying] = useState(false), [held, setHeld] = useState(false), [seen, setSeen] = useState(false), box = useRef<HTMLDivElement>(null), row = useRef<HTMLDivElement>(null);
+  const at = LIST.findIndex((k) => k.id === on);
+  useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion: no-preference)").matches) setPlaying(true);
+    const o = new IntersectionObserver(([e]) => setSeen(e!.isIntersecting), { rootMargin: "-30% 0px" }); o.observe(box.current!); return () => o.disconnect();
+  }, []);
+  // On a phone the tiles are in a row that scrolls. Moving only that row keeps the page where it is.
+  useEffect(() => { const r = row.current!, t = r.children[at] as HTMLElement | undefined; if (t && r.scrollWidth > r.clientWidth) r.scrollTo({ left: t.offsetLeft - r.offsetLeft - 20, behavior: "smooth" }); }, [at]);
   return (
-    <Tabs.Root value={on} onValueChange={(v) => setOn(String(v))}>
-      <Tabs.List className="-mx-5 flex gap-2.5 overflow-x-auto px-5 pb-2 pt-1 sm:-mx-8 sm:px-8 lg:mx-0 lg:grid lg:grid-cols-3 lg:px-0">
-        {LIST.map((k) => <Tabs.Tab key={k.id} value={k.id} className="group flex w-[260px] shrink-0 items-center gap-3.5 rounded-panel border border-line-2 bg-surface p-4 text-left hover:border-line-3 data-[active]:border-leaf data-[active]:bg-[#f7fdf0] data-[active]:shadow-[0_0_0_1px_var(--leaf)] lg:w-auto"><span className="grid size-11 shrink-0 place-items-center rounded-control bg-hover text-fg-2 group-data-[active]:bg-leaf group-data-[active]:text-white"><Icon name={k.icon} size={18} /></span><span><span className="block text-[16px] font-medium leading-5">{k.name}</span><span className="mt-0.5 block text-ui text-fg-2">{k.note}</span></span></Tabs.Tab>)}
+    <Tabs.Root ref={box} value={on} onValueChange={(v) => { setPlaying(false); setOn(v as SceneId); }}>
+      <Tabs.List ref={row} onPointerEnter={(e) => { if (e.pointerType === "mouse") setHeld(true); }} onPointerLeave={() => setHeld(false)} className="-mx-5 flex gap-2.5 overflow-x-auto px-5 pb-2 pt-1 sm:-mx-8 sm:px-8 lg:mx-0 lg:grid lg:grid-cols-3 lg:px-0">
+        {LIST.map((k) => <Tabs.Tab key={k.id} value={k.id} className="group relative flex w-[260px] shrink-0 items-center gap-3.5 overflow-hidden rounded-panel border border-line-2 bg-surface p-4 text-left hover:border-line-3 data-[active]:border-leaf data-[active]:bg-[#f7fdf0] data-[active]:shadow-[0_0_0_1px_var(--leaf)] lg:w-auto"><span className="grid size-11 shrink-0 place-items-center rounded-control bg-hover text-fg-2 group-data-[active]:bg-leaf group-data-[active]:text-white"><Icon name={k.icon} size={18} /></span><span><span className="block text-[16px] font-medium leading-5">{k.name}</span><span className="mt-0.5 block text-ui text-fg-2">{k.note}</span></span>
+          {playing && k.id === on && <span aria-hidden="true" data-held={held || !seen} onAnimationEnd={() => setOn(LIST[(at + 1) % LIST.length]!.id)} className="turn absolute inset-x-0 bottom-0 h-[3px] origin-left bg-leaf" />}</Tabs.Tab>)}
       </Tabs.List>
-      {LIST.map((k) => (
-        <Tabs.Panel key={k.id} value={k.id} className="mt-4 rounded-panel"><Thoughts id={k.id} />
-          <div className="mt-6 flex flex-col gap-x-12 gap-y-4 md:flex-row md:items-start md:justify-between"><p className="max-w-[44rem] text-[18px] leading-7 text-fg-2">{k.say}</p><Link href={k.to} className="inline-flex h-10 shrink-0 items-center gap-2 self-start rounded-control border border-line-2 bg-surface px-4 text-[15px] font-medium shadow-xs hover:border-line-3 hover:bg-surface-2">{k.more}<Icon name="arrow-right" size={12} /></Link></div>
-        </Tabs.Panel>
-      ))}
+      {/* All six share one place, as tall as the tallest, so the page below never jumps. */}
+      <div className="mt-4 grid">{LIST.map((k) => (
+        <Tabs.Panel key={k.id} value={k.id} keepMounted hidden={false} aria-hidden={k.id !== on || undefined} className={cx("col-start-1 row-start-1 flex min-w-0 flex-col rounded-panel transition-opacity duration-300", k.id === on ? "opacity-100" : "invisible opacity-0")}><Thoughts id={k.id} wait={k.id !== on} className="flex flex-1 flex-col justify-center" />
+          <div className="mt-6 flex flex-col gap-x-12 gap-y-4 md:min-h-14 md:flex-row md:items-start md:justify-between"><p className="max-w-[44rem] text-[18px] leading-7 text-fg-2">{k.say}</p><span className="flex shrink-0 items-center gap-2"><Link href={k.to} className={cx(btn, "border border-line-2 bg-surface hover:border-line-3 hover:bg-surface-2")}>{k.more}<Icon name="arrow-right" size={12} /></Link><IconButton name={playing ? "pause" : "play"} title={playing ? "Stop changing" : "Show them one by one"} className="h-11! w-11! motion-reduce:hidden" onClick={() => setPlaying(!playing)} /></span></div>
+        </Tabs.Panel>))}</div>
     </Tabs.Root>
   );
 }

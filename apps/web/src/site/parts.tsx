@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { Icon } from "@/ui/kit";
-import { cx, wrap } from "./look";
+import { btn, cx, wrap } from "./look";
 import { Step } from "./hill";
 import { Mini } from "./mini";
 import { page, type Path } from "./pages";
@@ -12,12 +12,11 @@ import { openings } from "./state";
 export { wrap };
 
 export const big = "font-display text-[36px] leading-[38px] tracking-[-0.03em] text-balance sm:text-[52px] sm:leading-[54px]", lede = "text-site-lede text-fg-2 text-pretty", link = "rounded-tiny text-sage underline underline-offset-3 hover:text-fg";
-const button = "inline-flex h-11 items-center rounded-control px-5 text-[15px] font-medium shadow-xs active:scale-[0.97]";
-export const solid = `${button} bg-fg text-surface hover:opacity-90`, quiet = `${button} border border-line-2 bg-surface text-fg hover:border-line-3 hover:bg-surface-2`, limeButton = `${button} bg-lime text-lime-ink hover:bg-lime-hover`;
+export const solid = `${btn} bg-fg text-surface hover:opacity-90`, quiet = `${btn} border border-line-2 bg-surface text-fg hover:border-line-3 hover:bg-surface-2`, limeButton = `${btn} bg-lime text-lime-ink hover:bg-lime-hover`;
 
 /** The two buttons every page leads to. They follow the switch in Admin: people sign up when it's on, and read the example report when it's off. */
 export async function Start({ center = false, onLime = false }: { center?: boolean; onLime?: boolean }) {
-  const { signUp } = await openings(), first = onLime ? `${button} bg-lime-ink text-white hover:bg-[#2f3c29]` : limeButton, second = onLime ? `${button} border border-line-2 bg-white text-lime-ink hover:bg-white/80` : quiet, note = onLime ? "text-lime-ink" : "text-fg-2";
+  const { signUp } = await openings(), first = onLime ? `${btn} bg-lime-ink text-white hover:bg-[#2f3c29]` : limeButton, second = onLime ? `${btn} border border-line-2 bg-white text-lime-ink hover:bg-white/80` : quiet, note = onLime ? "text-lime-ink" : "text-fg-2";
   return (
     <div>
       <div className={cx("flex flex-wrap gap-2.5", center && "justify-center")}>

@@ -3,7 +3,7 @@ import { EVERYTHING } from "@/site/kinds";
 import { inGroup, page } from "@/site/pages";
 import { Closing, lede, link, MadeUp, Top, wrap } from "@/site/parts";
 import { crumbs, Facts, meta } from "@/site/seo";
-import { Showcase } from "@/site/showcase";
+import { Tests } from "@/site/home/tests";
 
 export const metadata = meta("/test");
 export default function Everything() {
@@ -11,7 +11,7 @@ export default function Everything() {
     <>
       <Facts data={[crumbs([[page("/test").name, "/test"]])]} />
       <Top title="If people will see it, you can test it first"><p>Every kind of test has its own screen, because nobody reads an ad the way they read a proposal. Your email sits in an inbox, your post in a feed, your app in a list of others.</p></Top>
-      <section className="overflow-x-clip py-16 sm:py-24"><div className={wrap}><Showcase /><MadeUp className="mt-6" /></div></section>
+      <section className="overflow-x-clip py-16 sm:py-24"><div className={wrap}><Tests /><MadeUp className="mt-6" /></div></section>
       <section className="grain-soft bg-shell py-20 sm:py-28">
         <div className={wrap}>
           <h2 className="font-display text-[36px] leading-[38px] tracking-[-0.04em] sm:text-[52px] sm:leading-[54px]">The whole list</h2>
