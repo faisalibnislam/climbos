@@ -2,11 +2,12 @@
 // Fix and test again for a social ad or a post: from a finding about its text or headline, climbOS writes two versions of the words. The person
 // edits them, then the original and the versions are tested as one comparison, seen by the same viewers in the same feed.
 import { graphemes, POST_LIMITS, type Finding } from "@climbos/engine";
+import { About, limitSaid, rounded } from "@/lib/format";
 import { call, refresh, type Answer } from "@/lib/call";
 import { partOf, tidyWords, wordsTrouble, type PostWords } from "@/lib/post-words";
 import { MIN_LIMIT, oneLine } from "@/lib/subject-lines";
 import { Button, Field, Icon, Notice, Waiting } from "@/ui/kit";
-import { FixAgainSheet, keeper, SIDES, usd, type Starting } from "./fix-again-sheet";
+import { FixAgainSheet, keeper, SIDES, type Starting } from "./fix-again-sheet";
 import { Labelled } from "./new-test-ad";
 import { Count } from "./new-test-parts";
 import { CutText } from "./new-test-social";
@@ -66,12 +67,12 @@ export function SocialOptionsView({ finding, got, drafts, edit, busy, chat, writ
           );
         })}
       </div>
-      {got.kept && <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line-2 pt-5"><Button size="small" icon="pen" disabled={busy} onClick={writeMore}>Write two more</Button><p className="text-meta text-fg-2">Costs up to {usd(got.more)} of credit and replaces {drafts.length > 1 ? "these two" : "this one"}.</p></div>}
+      {got.kept && <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line-2 pt-5"><Button size="small" icon="pen" disabled={busy} onClick={writeMore}>Write two more</Button><p className="text-meta text-fg-2">Takes up to {limitSaid(rounded(got.more) / 100)} and replaces {drafts.length > 1 ? "these two" : "this one"}.</p></div>}
       <div className="flex flex-col gap-1 border-t border-line-2 pt-5">
-        <p>The same {got.people} {got.people === 1 ? "viewer sees" : "viewers see"} {sides > 2 ? "all three" : "both"}, {got.shows ? `with the same ${got.shows}, ` : ""}among the same posts. About {usd(got.estimate)}.</p>
-        <p className="text-meta text-fg-2">Each can spend up to {usd(got.limit.each)}, {usd(got.limit.total)} in all.{chat ? ` ${chat} made this report, so these run on the team’s credit.` : ""}</p>
+        <p>The same {got.people} {got.people === 1 ? "viewer sees" : "viewers see"} {sides > 2 ? "all three" : "both"}, {got.shows ? `with the same ${got.shows}, ` : ""}among the same posts. {About(got.estimate)}.</p>
+        <p className="text-meta text-fg-2">Each can use up to {limitSaid(got.limit.each)}, {limitSaid(got.limit.total)} in all.{chat ? ` ${chat} made this report, so these take the team’s credits.` : ""}</p>
       </div>
-      {got.limit.low && <Notice tone="amber" text={`This test’s spending limit is too low for ${SIDES[sides]} versions. Each version needs at least ${usd(MIN_LIMIT)}.`} />}
+      {got.limit.low && <Notice tone="amber" text={`This test’s limit is too low for ${SIDES[sides]} versions. Each version needs at least ${limitSaid(MIN_LIMIT)}.`} />}
       {busy && <Waiting text={`Starting ${sides > 2 ? "the three tests" : "both tests"}`} />}
     </div>
   );

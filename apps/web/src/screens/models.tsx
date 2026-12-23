@@ -1,7 +1,9 @@
 "use client";
-// Which Claude model does which job, and what each costs. Only climbOS staff and the teams they allow see this.
+// Which Claude model does which job. The platform owner also sees what each costs; a team that may choose its own doesn't.
 import type { ReactNode } from "react";
 import { estimate, estimateJob, inTest, jobs, likelyVisit, model, models, type Job, type ModelUse } from "@climbos/engine";
+import { About } from "@/lib/format";
+import { siteCost } from "@/lib/more-cost";
 import { Card, Pad, Row, Select, Tip } from "@/ui/kit";
 
 const usd = (v: number) => `$${v > 0 && v < 0.001 ? "0.001" : v < 0.1 ? v.toFixed(3) : v.toFixed(2)}`;
@@ -17,31 +19,32 @@ const PRESETS: { title: string; note: string; use: ModelUse }[] = [
 ];
 const sameUse = (a: ModelUse, b: ModelUse) => jobs.every((j) => a[j.id] === b[j.id]);
 
+const deck = likelyVisit({ subject: { type: "deck" } });
 type Spent = Partial<Record<string, { cost: number; calls: number }>>;
-export function ModelJobs({ use, onChange, disabled, note, share, visitors, spent }: { use: ModelUse; onChange: (use: ModelUse) => void; disabled: boolean; note: ReactNode; share: number; visitors: number; /** What each job really cost in 30 days, in micro-dollars. */ spent?: Spent }) {
-  const cost = (dollars: number) => <span className="text-right tabular-nums">{usd(dollars)} at Anthropic{share > 1 && <span className="block text-fg-2">{usd(dollars * share)} of credit</span>}</span>, rows = (list: Job[]) => list.map((id) => {
+export function ModelJobs({ use, onChange, disabled, note, amounts, visitors, spent }: { use: ModelUse; onChange: (use: ModelUse) => void; disabled: boolean; note: ReactNode; /** Whether to show what each costs at Anthropic. For the platform owner. */ amounts?: boolean; visitors: number; /** What each job really cost in 30 days, in micro-dollars. */ spent?: Spent }) {
+  const cost = (dollars: number, units: number) => <span className="text-right tabular-nums">{amounts ? <>{usd(dollars)} at Anthropic<span className="block text-fg-2">{About(units)}</span></> : About(units)}</span>, rows = (list: Job[]) => list.map((id) => {
     const j = jobs.find((x) => x.id === id)!, was = spent?.[id];
     return (
       <Row key={id} title={j.title} note={<>{j.note} <span className="whitespace-nowrap">{j.suits}.</span></>}>
         {spent && (was ? <Tip text={`${was.calls.toLocaleString()} ${was.calls === 1 ? "request" : "requests"}`}><span tabIndex={0} className="w-20 text-right tabular-nums text-fg-2">{usd(was.cost / 1e6)}</span></Tip> : <span className="w-20 text-right tabular-nums text-fg-2">–</span>)}
-        <span className="w-16 text-right tabular-nums">{usd(estimateJob(id, use, visitors))}</span>
+        {amounts && <span className="w-16 text-right tabular-nums">{usd(estimateJob(id, use, visitors))}</span>}
         <Select label={j.title} className="w-44" disabled={disabled} value={use[id]} options={models.map((m) => m.id)} title={(x) => model(x).title} onChange={(x) => onChange({ ...use, [id]: x })} />
       </Row>
     );
   });
-  const head = <div className="flex items-center justify-end gap-2 px-4 py-2 text-meta text-fg-2">{spent && <span className="w-20 text-right">Last 30 days</span>}<span className="w-16 text-right">Estimate</span><span className="w-44" /></div>;
+  const head = amounts && <div className="flex items-center justify-end gap-2 px-4 py-2 text-meta text-fg-2">{spent && <span className="w-20 text-right">Last 30 days</span>}<span className="w-16 text-right">Estimate</span><span className="w-44" /></div>;
   return (
     <>
       <Card title="Which model does what" note={note}>
         <Pad className="flex flex-col gap-2 sm:flex-row">
-          {PRESETS.map((p) => { const on = sameUse(p.use, use); return <button key={p.title} type="button" aria-pressed={on} disabled={disabled} onClick={() => onChange(p.use)} className={`flex flex-1 flex-col gap-0.5 rounded-control border p-3 text-left disabled:opacity-45 ${on ? "border-leaf bg-lime-soft" : "border-line-2 hover:border-line-3 hover:bg-surface-2"}`}><span className="flex justify-between gap-2 font-medium">{p.title}<span className="tabular-nums">{usd(estimate(p.use, visitors))}</span></span><span className="text-meta text-fg-2">{p.note}</span></button>; })}
+          {PRESETS.map((p) => { const on = sameUse(p.use, use); return <button key={p.title} type="button" aria-pressed={on} disabled={disabled} onClick={() => onChange(p.use)} className={`flex flex-1 flex-col gap-0.5 rounded-control border p-3 text-left disabled:opacity-45 ${on ? "border-leaf bg-lime-soft" : "border-line-2 hover:border-line-3 hover:bg-surface-2"}`}><span className="flex justify-between gap-2 font-medium">{p.title}{amounts && <span className="tabular-nums">{usd(estimate(p.use, visitors))}</span>}</span><span className="text-meta text-fg-2">{p.note}</span></button>; })}
         </Pad>
         {head}
         {rows(inTest)}
-        <Row title={`A website test with ${visitors} visitors`} note="An estimate. A long or slow site takes more.">{cost(estimate(use, visitors))}</Row>
-        <Row title={`A deck or proposal test with ${visitors} readers`} note="Turning a page is quick, so readers take more steps.">{cost(estimate(use, visitors, likelyVisit({ subject: { type: "deck" } })))}</Row>
+        <Row title={`A website test with ${visitors} visitors`} note="An estimate. A long or slow site takes more.">{cost(estimate(use, visitors), siteCost(use, visitors))}</Row>
+        <Row title={`A deck or proposal test with ${visitors} readers`} note="Turning a page is quick, so readers take more steps.">{cost(estimate(use, visitors, deck), siteCost(use, visitors, deck))}</Row>
       </Card>
-      <Card title="Before and after a test" note="Estimates are for ten new visitors, one question and one translated report.">{rows(jobs.map((j) => j.id).filter((id) => !inTest.includes(id)))}</Card>
+      <Card title="Before and after a test" note={amounts ? "Estimates are for ten new visitors, one question and one translated report." : "Writing visitors, answering questions and translating reports."}>{rows(jobs.map((j) => j.id).filter((id) => !inTest.includes(id)))}</Card>
     </>
   );
 }

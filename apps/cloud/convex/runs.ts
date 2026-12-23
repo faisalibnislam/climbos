@@ -245,7 +245,7 @@ const MOST_WAITING = 20, MOST_A_DAY = 100, TOO_MANY_TODAY = "This team has start
 /** Refuses when the team can't pay, climbOS's month is spent or too many of the team's tests are waiting. Changes nothing. */
 export async function hasRoom(ctx: QueryCtx | MutationCtx, team: Doc<"teams">, user: Id<"users"> | undefined, tests: number) {
   const pays = await payer(ctx, team, user);
-  if (pays === "credit" && team.balance - team.held <= 0) fail("credit", selling() ? "This team has no credit left. Its owner can buy more in Settings, under Credit." : "This team has no credit left. Ask climbOS for more.");
+  if (pays === "credit" && team.balance - team.held <= 0) fail("credit", selling() ? "This team has no credits left. Its owner can buy more in Settings, under Credits." : "This team has no credits left. Ask climbOS for more.");
   if (pays !== "key") {
     const now = await spentIn(ctx, monthNow());
     if ((now?.cost ?? 0) + (now?.held ?? 0) >= monthLimit(await ctx.db.query("settings").first())) fail("month", "climbOS has reached its limit for this month, so new tests have to wait.");
@@ -689,7 +689,7 @@ async function* inLine(ctx: MutationCtx, lost: Doc<"runs">[], spent: Spent) {
 
 /** Said when a test was started and then no runner that can play it was left. */
 const KEPT_BREAKING = "This test stopped: the server playing it broke off several times. Try again, or contact climbOS support.";
-const NO_LONGER = "climbOS servers can’t play this type of test any more, so it ended before it was done.", BACK = "What it had cost is back in your credit.";
+const NO_LONGER = "climbOS servers can’t play this type of test any more, so it ended before it was done.", BACK = "The credits it had used are back.";
 /**
  * Gives a team back what a test has cost its credit and it hasn't had back yet. The calls stay on the books. A test that ends like this a second time, such
  * as a stopped one whose report was asked for, gets back what it cost since. False when there is nothing to give, as with the team's own key.

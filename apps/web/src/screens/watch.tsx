@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { estimate, isPrivate, letter, webAddress } from "@climbos/engine";
+import { isPrivate, letter, webAddress } from "@climbos/engine";
 import { LEAST_WATCHERS, MOST_WATCHERS } from "@climbos/cloud/audiences";
+import { siteCost } from "@/lib/more-cost";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { firstTime, hourName } from "@/lib/first-time";
-import { about, day, money, plural, when } from "@/lib/format";
+import { about, day, plural, used, when } from "@/lib/format";
 import { rowLook } from "@/lib/test-types";
 import { Button, ButtonLink, Card, Confirm, Empty, Field, Grade, Icon, Notice, NumberField, Pad, PageHeader, Row, Scroll, Select, Sheet, Switch, Tag, Waiting } from "@/ui/kit";
 import { EVERYDAY, spends, useApp } from "./app";
@@ -26,7 +27,7 @@ export function Competitors({ watches, onAdd }: { watches: Watch[]; onAdd: () =>
     <Card title="Competitors" note={HOW} action={spends(role) && <Button icon="plus" onClick={onAdd}>Watch a competitor</Button>}>
       {watches.map((w) => { const score = w.grades.at(-1)?.score ?? null, on = w.on && !w.refused; return (
         <Row key={w.id} title={<span className="flex min-w-0 items-center gap-2"><Link href={`/app/schedules/${w.id}`} className="truncate font-medium hover:underline">{w.name}</Link>{!on && <Tag text="Off" />}</span>}
-          note={<><span className="block truncate tabular-nums">{[w.host, ...(on ? [stands(w)] : []), `up to ${money(w.limit)} a month`].join(" · ")}</span><span className="block truncate tabular-nums">{w.refused ? REFUSED : (w.problem ?? w.note ?? "No report yet")}</span></>}>
+          note={<><span className="block truncate tabular-nums">{[w.host, ...(on ? [stands(w)] : []), `up to ${used(w.limit)} a month`].join(" · ")}</span><span className="block truncate tabular-nums">{w.refused ? REFUSED : (w.problem ?? w.note ?? "No report yet")}</span></>}>
           {score !== null && <Grade letter={letter(score)} size={26} />}
         </Row>
       ); })}
@@ -36,23 +37,23 @@ export function Competitors({ watches, onAdd }: { watches: Watch[]; onAdd: () =>
 
 type Typed = { name: string; address: string; set: string; visitors: number; /** As typed. Empty until the person sets one. */ limit: string; day: number; hour: number };
 const blank = (): Typed => ({ name: "", address: "", set: EVERYDAY, visitors: 5, limit: "", day: new Date().getDate(), hour: 9 });
-/** The typed limit in dollars, or null for anything that isn't an amount climbOS takes. */
+/** The typed credits as a limit, where 1 is 100 credits, or null for anything climbOS doesn't take. */
 export function limitOf(typed: string): number | null {
-  const t = typed.trim().replace(/^\$\s*/, "");
-  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
-  const n = Number(t);
-  return n >= 1 && n <= 500 ? n : null;
+  const t = typed.trim().replace(/\s*credits?$/i, "");
+  if (!/^(\d+|\d{1,3}(,\d{3})+)$/.test(t)) return null;
+  const n = Number(t.replaceAll(",", ""));
+  return n >= 100 && n <= 50_000 ? n / 100 : null;
 }
 /** What is still missing, or null when the watch can start. */
 export function watchWhy(d: Pick<Typed, "name" | "address" | "limit">): string | null {
   const url = webAddress(d.address);
-  return !d.name.trim() ? "Give the competitor a name." : !url ? "Type the website’s address." : isPrivate(url) ? "That address isn’t open to the internet." : !d.limit.trim() ? "Set a spending limit for each month’s test." : limitOf(d.limit) === null ? "The limit must be from $1 to $500." : null;
+  return !d.name.trim() ? "Give the competitor a name." : !url ? "Type the website’s address." : isPrivate(url) ? "That address isn’t open to the internet." : !d.limit.trim() ? "Set a limit for each month’s test." : limitOf(d.limit) === null ? "The limit must be from 100 to 50,000 credits." : null;
 }
 
 export function WatchSheet({ onClose, start }: { onClose: () => void; start?: Partial<Typed> }) {
   const { team, me } = useApp(), router = useRouter(), { sets } = useSets(), { data: t } = useData("teams.get", { team }), { busy, error, act } = useAct(), [d, setD] = useState<Typed>(() => ({ ...blank(), ...start }));
   const set = (part: Partial<Typed>) => setD((old) => ({ ...old, ...part })), why = watchWhy(d), group = sets.find((s) => s.id === d.set) ?? sets[0], first = firstTime("month", d.day, d.hour);
-  const cost = t ? estimate(t.use, d.visitors) * (t.pays !== "credit" || me.staff ? 1 : 1.5) : null;
+  const cost = t ? siteCost(t.use, d.visitors) : null;
   const save = () => void (!why && !busy && act(async () => {
     const id = await call("watches.create", { team, name: d.name.trim(), url: webAddress(d.address)!, set: group?.id, visitors: d.visitors, limit: limitOf(d.limit), firstAt: first });
     refresh("watches.list");
@@ -67,7 +68,7 @@ export function WatchSheet({ onClose, start }: { onClose: () => void; start?: Pa
         <Card>
           <Row title="Who visits">{group && <Select label="Who visits" value={group.id} options={sets.map((s) => s.id)} title={(id) => sets.find((s) => s.id === id)?.name ?? ""} onChange={(id) => set({ set: id })} />}</Row>
           <Row title="Number of visitors" note={`${LEAST_WATCHERS} to ${MOST_WATCHERS}`}><NumberField label="Number of visitors" min={LEAST_WATCHERS} max={MOST_WATCHERS} value={d.visitors} onChange={(n) => set({ visitors: Math.round(n) })} /></Row>
-          <Row title="Spending limit for each month’s test" note={<span className="tabular-nums">{cost === null ? "Working out the estimate" : `Estimate for each test: ${about(cost).toLowerCase()}`}</span>}><span aria-hidden className="text-fg-2">$</span><Field label="Spending limit for each month’s test" inputMode="decimal" aria-required placeholder="Amount" value={d.limit} onChange={(limit) => set({ limit })} className="!w-24 text-right tabular-nums" /></Row>
+          <Row title="Limit for each month’s test" note={<span className="tabular-nums">{cost === null ? "Working out the estimate" : `Estimate for each test: ${about(cost)}`}</span>}><Field label="Limit for each month’s test, in credits" inputMode="numeric" aria-required placeholder="Credits" value={d.limit} onChange={(limit) => set({ limit })} className="!w-24 text-right tabular-nums" /></Row>
           <Row title="Every month on" note={`First test ${when(first)}`}><Select label="Day" value={d.day} options={Array.from({ length: 31 }, (_, n) => n + 1)} title={(n) => `Day ${n}`} onChange={(n) => set({ day: n })} /><Select label="Hour" value={d.hour} options={Array.from({ length: 24 }, (_, n) => n)} title={hourName} onChange={(hour) => set({ hour })} /></Row>
         </Card>
         <p className="text-meta text-fg-2">When a test reaches the limit, it pauses and the watch turns off until you turn it on again.</p>
@@ -111,7 +112,7 @@ export function WatchPage({ id }: { id: string }) {
         <div className="flex flex-col gap-6">
           {failed ? <Notice text={failed} /> : w.refused ? <Notice tone="amber" text={REFUSED} /> : w.problem ? <Notice tone="amber" text={w.problem} /> : null}
           <Card title="Each month’s test" note={HOW}>
-            <Row title={plural(w.visitors, "visitor")} note={`Set up by ${w.by || "someone who left"}`}><span className="tabular-nums text-fg-2">Pauses at {money(w.limit)}</span></Row>
+            <Row title={plural(w.visitors, "visitor")} note={`Set up by ${w.by || "someone who left"}`}><span className="tabular-nums text-fg-2">Pauses at {used(w.limit)}</span></Row>
             {!w.refused && <Row title="Watch this site" note={w.on ? `Next test ${when(w.nextAt)}` : "It starts no tests while it is off."}><Switch label={`Watch ${w.name}`} on={w.on} disabled={busy || !may} onChange={turn} /></Row>}
             {may && <Pad className="flex justify-end"><Button disabled={busy} onClick={() => setDeletes(true)}>Delete…</Button></Pad>}
           </Card>

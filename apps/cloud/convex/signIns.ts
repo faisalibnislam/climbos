@@ -26,7 +26,7 @@ export const begin = internalMutation({
   args: { token: v.string(), team: v.id("teams") },
   handler: async (ctx, args) => {
     const { team, user } = await member(ctx, args.token, args.team);
-    if ((await payer(ctx, team, user._id)) === "credit" && team.balance <= 0) fail("credit", "This team needs credit before visitors can start signed in.");
+    if ((await payer(ctx, team, user._id)) === "credit" && team.balance <= 0) fail("credit", "This team needs credits before visitors can start signed in.");
     await limit(ctx, `window:${user._id}`, 20, HOUR, "You’ve opened many sign-in windows. Try again in an hour.");
     return user._id as string;
   },

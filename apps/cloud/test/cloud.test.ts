@@ -840,7 +840,11 @@ describe("who can do what", () => {
         () => t.mutation(i.admin.suspend, { token: help.token, user: bossId, suspended: true }),
         () => t.mutation(i.admin.resetSecond, { token: help.token, user: bossId }),
       ]) expect(await code(change())).toBe("forbidden");
-      expect(await code(t.query(i.models.account, { token: help.token }))).toBe("ok"); // staff may look
+      // What Claude costs, its account and the models are for the platform owner's eyes only.
+      expect(await code(t.query(i.models.account, { token: help.token }))).toBe("forbidden");
+      expect(await code(t.query(i.models.get, { token: help.token }))).toBe("forbidden");
+      expect(await t.query(i.admin.overview, { token: help.token })).toMatchObject({ money: null });
+      expect((await t.query(i.admin.overview, { token: boss.token })).money).toMatchObject({ cost: 0 });
       expect(await code(t.mutation(i.admin.grant, { token: help.token, team: a.team, credits: 10_001, reason: "Sorry" }))).toBe("invalid");
       expect(await code(t.mutation(i.admin.grant, { token: help.token, team: a.team, credits: 10_000, reason: "Sorry" }))).toBe("ok");
       expect(await code(t.mutation(i.admin.invite, { token: help.token, email: "z@example.com", newTeam: "Z", credits: 10_001 }))).toBe("invalid");

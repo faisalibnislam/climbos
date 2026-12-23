@@ -29,7 +29,7 @@ async function answer(request: Request, path: string[]): Promise<Response> {
     }
     if (m === "POST") {
       const b = await bodyOf(request);
-      const input = { url: b.url, subject: b.subject, versions: b.versions, mode: b.mode, task: b.task, devices: b.devices, set: b.visitor_set, count: b.visitors, spendLimit: b.spend_limit_usd, visitorModel: b.visitor_model, reportModel: b.report_model, parallel: b.parallel, quick: b.quick_check, goal: b.goal, condition: b.trial_condition, ownLanguage: b.own_language, translated: b.translated, panel: b.panel, landing: b.landing_page,
+      const input = { url: b.url, subject: b.subject, versions: b.versions, mode: b.mode, task: b.task, devices: b.devices, set: b.visitor_set, count: b.visitors, spendLimit: api.limitFrom(b), visitorModel: b.visitor_model, reportModel: b.report_model, parallel: b.parallel, quick: b.quick_check, goal: b.goal, condition: b.trial_condition, ownLanguage: b.own_language, translated: b.translated, panel: b.panel, landing: b.landing_page,
         other: b.compare_with === undefined ? undefined : { url: b.compare_with, relation: b.compare_as ?? "competitor" } } as StartInput;
       return json(await api.start(who, input, request.headers.get("idempotency-key") ?? undefined), 201);
     }
@@ -54,9 +54,7 @@ async function answer(request: Request, path: string[]): Promise<Response> {
     if (action === "retest" && m === "POST") return json(await api.retestFinding(who, id, String((await bodyOf(request)).finding ?? "")), 201);
     const command = COMMANDS.find((c) => c === action);
     if (command && m === "POST") {
-      const limit = (await bodyOf(request, true)).spend_limit_usd;
-      if (limit !== undefined && !(typeof limit === "number" && limit > 0 && limit <= 500)) throw new CloudError("invalid", "spend_limit_usd: use an amount up to 500.");
-      return json(await api.control(who, id, command, limit));
+      return json(await api.control(who, id, command, api.limitFrom(await bodyOf(request, true))));
     }
   }
   if (kind === "comparisons" && id && m === "GET") {

@@ -2,9 +2,11 @@
 // edits them and tests them beside the original with the same viewers in the same feed. A picture or a video is never sent or changed.
 import "server-only";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { chatApp, ClaudeError, declined, estimateText, graphemes, kindOf, newRun, object, POST_LIMITS, problem, readPost, replyText, socialChecks, string, unreadable, usualReason, type Brain, type Finding, type Json, type Message, type Post, type Run, type Setup, type Subject } from "@climbos/engine";
+import { chatApp, ClaudeError, declined, graphemes, kindOf, newRun, object, POST_LIMITS, problem, readPost, replyText, socialChecks, string, unreadable, usualReason, type Brain, type Finding, type Json, type Message, type Post, type Run, type Setup, type Subject } from "@climbos/engine";
 import type { Args, Result } from "@climbos/cloud/client";
 import { DOLLAR } from "@climbos/cloud/money";
+import { limitSaid } from "@/lib/format";
+import { textCost } from "@/lib/more-cost";
 import { withoutHidden } from "@/lib/ad-lines";
 import { canRewriteSocial, hiddenIn, NOT_REWRITABLE_SOCIAL, partOf, postText, rewritableSocial, sameWords, tidyWords, wordsTrouble, type PostWords } from "@/lib/post-words";
 import { CONTROL, MIN_LIMIT, sideLimit } from "@/lib/subject-lines";
@@ -129,15 +131,15 @@ export async function writeTexts(brain: Brain, model: string, input: Input, sign
 const MOST_TEXT = 5000, MOST_SAID = 1500;
 /** The most one answer may have, and more tokens than one request reads, with two earlier options in it. Writing takes two requests at most, and the second reads the first's answer too. */
 const MOST_OUT = 10_000, MOST_IN = 22_000;
-/** The most writing two options can cost, in dollars of credit. It usually costs far less. */
-const writingCost = (t: { use: { prepare: string }; pays: string | null }) => estimateText(t.use.prepare, 2 * MOST_IN + MOST_OUT, 2 * MOST_OUT) * (t.pays && t.pays !== "credit" ? 1 : 1.5);
+/** The most writing two options can cost, where 1 is 100 credits. It usually costs far less. */
+const writingCost = (t: { use: { prepare: string }; pays: string | null }) => 2 * textCost(t.use.prepare, MOST_IN + MOST_OUT / 2, MOST_OUT); // two requests at most
 
 type Team = Args<"web", "teams.get">["team"];
 type Stored = Result<"web", "runs.get">;
 const readRun = (stored: Stored): Run => ({ ...assemble(stored), status: stored.status === "finished" ? "finished" : "running" });
 /**
  * Two options for a finding about the words of a finished social ad or post test (one when only one could be written), with the original, how many
- * people would see every side, what each side and all of them together may spend, and about what the comparison costs in dollars of credit.
+ * people would see every side, what each side and all of them together may spend, and about what the comparison costs where 1 is 100 credits.
  * Written on the team's prepare model and charged as "Subject lines, headlines and post text" in Spending. Members and up. Asked twice at once, it
  * pays once, and options already written come back for half an hour. `fresh`, `set`, `kept` and `more` work as in `adOptions`.
  */
@@ -194,7 +196,7 @@ async function sharedSetup(who: Starter, before: Run, t: Pick<Result<"web", "tea
   const use = made ? (await cloud("models.ofTeam", { token: who.token, team: who.team })).use : null;
   const models = use && { visitorModel: use.visitors, reportModel: use.report, situationModel: use.situations, checkModel: use.check, prepareModel: use.prepare };
   const total = limit / DOLLAR, each = sideLimit(total, count, sideCost(t, before.setup.personas.length, before.setup));
-  if (!(each >= MIN_LIMIT)) return bad(`This test’s spending limit of $${total.toFixed(2)} is too low for ${count} versions. Each needs at least $${MIN_LIMIT.toFixed(2)}.`);
+  if (!(each >= MIN_LIMIT)) return bad(`This test’s limit of ${limitSaid(total)} is too low for ${count} versions. Each needs at least ${limitSaid(MIN_LIMIT)}.`);
   // The seed places the post and the others around it, so every side has them alike. Someone who never got a reason has the engine's own on every side.
   const seed = subject.fields.seed || randomBytes(4).toString("hex"), situations = Object.fromEntries(before.visits.map((v) => [v.id, v.situation || usualReason(kindOf(before.setup))]));
   return { ...before.setup, ...models, spendLimit: each, condition: undefined, confirm: undefined, remembers: undefined, situations, subject: { ...subject, fields: { ...subject.fields, seed } } };

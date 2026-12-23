@@ -1,19 +1,19 @@
 // How the spending limit of a search ad or a job post is shared out. The server starts tests with it and New test shows it, so both say the same numbers.
-import { estimateText, type ModelUse } from "@climbos/engine";
-import { testCost } from "./more-cost";
+import type { ModelUse } from "@climbos/engine";
+import { testCost, textCost } from "./more-cost";
 import { MIN_LIMIT, splitLimit } from "./subject-lines";
 
 /** More tokens than writing a results page (server/results.ts) reads and may answer with. */
 const MOST_IN = 6000, MOST_OUT = 4000;
-/** The most one written results page can cost, in dollars at Claude's price. A test's spending limit makes room for it. */
-export const mostCost = (model: string) => estimateText(model, MOST_IN, MOST_OUT);
+/** The most one written results page can cost, in credit (1 is 100). A test's limit makes room for it. */
+export const mostCost = (model: string) => textCost(model, MOST_IN, MOST_OUT);
 type Pays = { use: { prepare: string }; pays?: string | null };
 /** The same for writing the other posts of a job post test (server/board.ts), which may answer with 6,000 tokens. */
 const BOARD_OUT = 6000;
-/** The most writing a results page can cost the team, in dollars of what it pays with. */
-export const pageCost = ({ use, pays }: Pays) => mostCost(use.prepare) * (pays && pays !== "credit" ? 1 : 1.5);
+/** The same for a team, whoever pays. */
+export const pageCost = ({ use }: Pays) => mostCost(use.prepare);
 /** The most the one writing call before a test of this type can cost the team: a search ad's results page, a job post's other posts, the other apps or videos around a listing or a video, or nothing. */
-export const writingCost = (type: string | undefined, t: Pays) => (type === "searchAd" ? pageCost(t) : type === "jobPost" ? estimateText(t.use.prepare, MOST_IN, BOARD_OUT) * (t.pays && t.pays !== "credit" ? 1 : 1.5) : /* Like a results page: server/shelf.ts answers with 4,000 tokens at most. */ type === "appListing" || type === "youtube" ? pageCost(t) : 0);
+export const writingCost = (type: string | undefined, t: Pays) => (type === "searchAd" ? pageCost(t) : type === "jobPost" ? textCost(t.use.prepare, MOST_IN, BOARD_OUT) : /* Like a results page: server/shelf.ts answers with 4,000 tokens at most. */ type === "appListing" || type === "youtube" ? pageCost(t) : 0);
 /**
  * One test's share of a search ad's or a job post's spending limit, and the model that writes the results page or the other posts. What writing it can cost comes off
  * the limit first, so the page and every test together stay under it. When that leaves too little, nothing is written.

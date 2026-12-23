@@ -4,7 +4,7 @@ import { KINDS, type Finding, type Run } from "@climbos/engine";
 
 /** The longest subject line and preview climbOS writes or tests. */
 export const MOST_SUBJECT = 60, MOST_PREVIEW = 140;
-/** The smallest spending limit a test may have, in dollars. */
+/** The smallest limit a test may have, in hundreds of credits: 10 credits. */
 export const MIN_LIMIT = 0.1;
 
 /** Line breaks, tabs and other control characters, which have no place in an inbox line. */
@@ -25,11 +25,11 @@ export const charCount = (s: string) => { let n = 0; for (const _ of letters.seg
 export const same = (a: string, b: string) => a.replace(/\s+/g, "").toLowerCase() === b.replace(/\s+/g, "").toLowerCase();
 /** Text with something in it besides spaces, or undefined. */
 export const filled = (s: string | undefined) => (s?.trim() ? s : undefined);
-/** A spending limit split evenly between tests, in dollars rounded down to the cent, so together they never pass it. */
-export const splitLimit = (total: number, tests: number) => Math.floor((total / tests) * 100 + 1e-9) / 100; // the small amount keeps $0.30 for three at $0.10 each
+/** A limit split evenly between tests, in whole credits rounded down, so together they never pass it. */
+export const splitLimit = (total: number, tests: number) => Math.floor((total / tests) * 100 + 1e-9) / 100; // the small amount keeps 30 credits for three at 10 each
 /**
- * Each side's spending limit for "Fix and test again", in dollars rounded up to the cent: its share of the test's limit, or what one side
- * is expected to cost and a quarter more when that is more, so no side pauses half way. `cost` is one side's expected cost in dollars.
+ * Each side's spending limit for "Fix and test again", in whole credits rounded up: its share of the test's limit, or what one side
+ * is expected to cost and a quarter more when that is more, so no side pauses half way. `cost` is one side's expected cost, where 1 is 100 credits.
  */
 export const sideLimit = (total: number, sides: number, cost: number) => Math.ceil(Math.max(splitLimit(total, sides), cost * 1.25) * 100 - 1e-9) / 100;
 

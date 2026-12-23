@@ -50,7 +50,7 @@ export function PickRow({ p }: { p: Ranked["picks"][number] }) {
 
 /** A question uses the team's credit, so viewers get the searches others kept. */
 export function SearchPage({ q }: { q: string }) {
-  return spends(useApp().role) ? <Asking q={q} /> : <><PageHeader title="Search" subtitle="Searches your team kept" /><Scroll><div className="flex flex-col gap-6"><Notice tone="amber" text={`${VIEWER_NOTE} Asking a question uses credit too.`} /><KeptSearches /></div></Scroll></>;
+  return spends(useApp().role) ? <Asking q={q} /> : <><PageHeader title="Search" subtitle="Searches your team kept" /><Scroll><div className="flex flex-col gap-6"><Notice tone="amber" text={`${VIEWER_NOTE} Asking a question uses credits too.`} /><KeptSearches /></div></Scroll></>;
 }
 function Asking({ q }: { q: string }) {
   const { team } = useApp(), router = useRouter(), key = `${team} ${q}`, [again, setAgain] = useState(0), [typed, setTyped] = useState(q);
@@ -108,7 +108,7 @@ function Asking({ q }: { q: string }) {
             {plan && <div className="flex flex-wrap items-center justify-between gap-3"><Understood plan={plan} />{result && <KeepSearch query={q} plan={plan} />}</div>}
             {problem ? (
               <Notice text={problem.code === "credit" && !credit.buys ? `${problem.message} ${credit.ask}.` : problem.message}>
-                {problem.code === "credit" ? credit.buys && <ButtonLink size="small" href="/app/settings/credits">Add credit</ButtonLink> : <Button size="small" onClick={retry}>Try again</Button>}
+                {problem.code === "credit" ? credit.buys && <ButtonLink size="small" href="/app/settings/credits">Buy credits</ButtonLink> : <Button size="small" onClick={retry}>Try again</Button>}
               </Notice>
             ) : job && !result ? <ChatJob uuid={job} done={finished} />
               : !result ? <Waiting text={plan ? "Searching your tests and picking the best matches" : "Understanding your question"} />

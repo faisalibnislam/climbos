@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useMemo, useState } from "react";
-import { chatApp, estimate, kindOf, likelyVisit, problemId, title, type Finding, type FindingArea, type ModelUse, type Run, type Severity, type Subject } from "@climbos/engine";
+import { chatApp, kindOf, likelyVisit, problemId, title, type Finding, type FindingArea, type ModelUse, type Run, type Severity, type Subject } from "@climbos/engine";
+import { siteCost } from "@/lib/more-cost";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { useRunHost, useWords } from "@/lib/test-types";
-import { day, DOLLAR, money, plural } from "@/lib/format";
+import { about, day, plural } from "@/lib/format";
 import { usePhone } from "@/lib/phone";
 import { bare, fixText, worstFirst } from "@/lib/website";
 import { Button, ButtonLink, Card, Copy, cx, Empty, Icon, type IconName, Notice, Pad, PageHeader, Scroll, Select, Sheet, Tabs, Tag, textLink, Waiting } from "@/ui/kit";
@@ -36,8 +37,8 @@ function standing(p: Problem) {
 export const retestArgs = ({ info, chat, ...at }: { team: Parameters<typeof call<"tests.retest">>[1]["team"]; uuid: string; finding: string; chat: string | null; info: MacInfo }) =>
   ({ ...at, chat, credit: !chat, ...macSays(info) });
 type Tested = { subject?: Pick<Subject, "type"> };
-/** What a retest is expected to cost in dollars, by how long a visit of its kind is. Credit costs half again; climbOS's own people see Anthropic's price. */
-export const retestCost = (t: { use: ModelUse; pays: string }, count: number, staff: boolean, setup: Tested) => estimate(t.use, count, likelyVisit(setup)) * (t.pays === "credit" && !staff ? 1.5 : 1);
+/** What a retest is expected to cost, by how long a visit of its kind is. 1 is 100 credits. */
+export const retestCost = (t: { use: ModelUse }, count: number, setup: Tested) => siteCost(t.use, count, likelyVisit(setup));
 /** `made`: what the caller already knows about the report, so it isn't fetched again. */
 export function Retest({ uuid, finding, visitors, made: known, onClose }: { uuid: string; finding: string; visitors?: number; made?: { with: string | null; setup: Tested }; onClose: () => void }) {
   const { team, me } = useApp(), w = useWords(), router = useRouter(), { data: t } = useData("teams.get", { team }), { busy, error, act } = useAct(), count = Math.min(10, Math.max(3, visitors ?? 3));
@@ -45,7 +46,7 @@ export function Retest({ uuid, finding, visitors, made: known, onClose }: { uuid
   const setup = known?.setup ?? (stored ? (JSON.parse(stored.body) as { setup: Tested & { visitorModel: string } }).setup : lost ? {} : undefined);
   const made = known ? known.with : stored ? chatApp((setup as { visitorModel: string }).visitorModel) : lost ? null : undefined;
   const mcp = useLocalMcp(), macInfo = useMacInfo(), [picked, setPicked] = useState<string | null | undefined>(undefined), chat = mcp?.canStart ? (picked !== undefined ? picked : made ?? null) : null;
-  const cost = t && setup && retestCost(t, count, me.staff, setup);
+  const cost = t && setup && retestCost(t, count, setup);
   const start = () => act(async () => { const r = await call("tests.retest", retestArgs({ team, uuid, finding, chat, info: macInfo })); refresh("runs.list"); router.push(`/app/tests/${r.uuid}`); });
   return (
     <Sheet open title="Retest this problem" onClose={onClose} onSubmit={() => void start()} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" icon="play" disabled={busy || !t || made === undefined}>{busy ? "Starting…" : chat ? `Hand to ${chat}` : made ? "Start retest on credit" : "Start retest"}</Button></>}>
@@ -54,7 +55,7 @@ export function Retest({ uuid, finding, visitors, made: known, onClose }: { uuid
         <p className="text-fg-2">The report says whether anyone saw it this time. When climbOS can measure the problem, it checks that too.</p>
         {mcp?.canStart && <div className="flex items-center justify-between gap-3"><span className="font-medium">Done by</span><RunOn value={chat} also={made} onChange={setPicked} /></div>}
         {made && !chat && <Notice tone="amber" text={`${made} made this report. This retest uses the team’s credit instead.`} />}
-        <p className="text-fg-2">{chat ? `${chat} plays the ${w.many} and writes the report on your own plan, with no credit.` : cost ? `Estimated cost: about ${money(cost * DOLLAR)}${visitors ? "" : " or more"}.` : "Working out the cost…"}</p>
+        <p className="text-fg-2">{chat ? `${chat} plays the ${w.many} and writes the report on your own plan, with no credits.` : cost ? `It takes ${about(cost)}${visitors ? "" : " or more"}.` : "Working out the cost…"}</p>
         {error && <Notice text={error} />}
       </div>
     </Sheet>

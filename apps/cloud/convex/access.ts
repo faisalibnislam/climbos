@@ -125,6 +125,12 @@ export async function platformOwner(ctx: Ctx, token: string) {
   if (!isPlatformOwner(found.user.email)) fail("forbidden", "Only the platform owner can change this.");
   return found;
 }
+/** The platform owner, to look at what only they may see. Changes ask for a recent code too: `platformOwner`. */
+export async function onlyOwner(ctx: Ctx, token: string) {
+  const found = await staff(ctx, token);
+  if (!isPlatformOwner(found.user.email)) fail("forbidden", "Only the platform owner can see this.");
+  return found;
+}
 /** The most credits that staff other than the platform owner may give or take at once. */
 export const STAFF_GRANT_MOST = 10_000;
 

@@ -80,7 +80,7 @@ export function readNumber(typed: string): number | null {
 export function NumberField({ label, value, onChange, min, max, prefix, className }: { label: string; value: number; onChange: (v: number) => void; min: number; max: number; prefix?: string; className?: string }) {
   const [typed, setTyped] = useState<string | null>(null);
   const done = () => { if (typed !== null) { const n = readNumber(typed); if (n !== null) onChange(Math.min(max, Math.max(min, n))); setTyped(null); } };
-  return <Field label={label} inputMode="decimal" value={typed ?? `${prefix ?? ""}${value}`} onFocus={() => setTyped(String(value))} onChange={setTyped} onBlur={done} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} className={cx("!w-24 text-right tabular-nums", className)} />;
+  return <Field label={label} inputMode="decimal" value={typed ?? `${prefix ?? ""}${value.toLocaleString("en-US", { maximumFractionDigits: 6 })}`} onFocus={() => setTyped(String(value))} onChange={setTyped} onBlur={done} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} className={cx("!w-24 text-right tabular-nums", className)} />;
 }
 export function Search({ value, onChange, placeholder, className, ...p }: { value: string; onChange: (v: string) => void; placeholder: string } & Omit<ComponentProps<"input">, "value" | "onChange" | "height">) {
   return (

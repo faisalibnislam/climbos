@@ -27,7 +27,7 @@ export default function Privacy() {
         <li><strong>Websites you sign in to for a test:</strong> if you use the sign-in window on climbos.app, the website’s cookies and site data, encrypted, for 90 days or until you remove them. Only your own tests use them. What you type in that window passes through our server to the website and isn’t stored.</li>
         <li><strong>Your branding and connections:</strong> logo, company name, your own domain, webhook addresses, and API keys, which we store so we can check them but not read them back. If we have turned on an Anthropic key of your own, it is encrypted.</li>
         <li><strong>Accounts your team connects:</strong> if someone in your team connects Gmail, Google Ads or Meta, what we read from it is listed under <a href="#connected-accounts">Connected accounts</a>.</li>
-        <li><strong>Money:</strong> the credit you were given, what each test used and what is left. If you buy credit, Polar takes the payment and we never see your card number.</li>
+        <li><strong>Money:</strong> the credits you were given or bought, what each test used and what is left. If you buy credits, Polar takes the payment and we never see your card number.</li>
         <li><strong>Records of use:</strong> who did what and when for changes that matter to security or money. Our hosts also keep short-lived technical logs, which can include IP addresses.</li>
       </ul>
       <p>We use two cookies of our own: one keeps you signed in and one remembers light or dark. Signing in with Google or connecting an account sets one more, which only carries that step through and lasts ten minutes at most. There are no advertising or analytics cookies on climbos.app.</p>
@@ -76,7 +76,7 @@ export default function Privacy() {
         <li><strong>Google:</strong> only if you choose to sign in with Google. For signing in, Google tells us your email address and that it has checked it. We don’t ask for anything else and keep only that address. An account your team connects is separate: see <a href="#connected-accounts">Connected accounts</a>. United States.</li>
         <li><strong>Resend:</strong> sends codes for setting a password, invitations and notices. Your email address and the message. United States.</li>
         <li><strong>Sentry:</strong> tells us when climbOS breaks. The error, the page or function it happened in, and your browser and its version. We remove email addresses, phone numbers, typed text and link details first, and don’t have IP addresses stored. No screen recordings. United States.</li>
-        <li><strong>Polar:</strong> sells the credit as merchant of record, and gets nothing unless you buy some. Your billing name, email, address and payment details.</li>
+        <li><strong>Polar:</strong> sells the credits as merchant of record, and gets nothing unless you buy some. Your billing name, email, address and payment details.</li>
       </ul>
       <p>We will update this list before a new company processes personal data for us.</p>
 

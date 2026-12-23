@@ -1,6 +1,6 @@
 // What a program can do with a team's tests. The public API and the remote MCP both run on this.
 import "server-only";
-import { DOLLAR } from "@climbos/cloud/money";
+import { CREDIT, DOLLAR } from "@climbos/cloud/money";
 import type { Result } from "@climbos/cloud/client";
 import { cloud, CloudError, site } from "./cloud";
 import { builtIn, isComplete, journey, journeySteps, KINDS, messageMatch, sideNames, noGrade, versionLabels, versionsVerdict, versus, versusMany } from "@climbos/engine";
@@ -11,12 +11,21 @@ import { assemble, resultOf, retest, startTest, type StartInput } from "./tests"
 
 export type Who = { token: string; source: "api" | "mcp" };
 type Summary = Omit<Result<"web", "runs.list">[number], "cost" | "house" | "more">;
-const dollars = (micro: number) => Math.round(micro / 10_000) / 100;
+/** Whole credits: what is left is rounded down, and what was used is rounded up. */
+const left = (micro: number) => Math.floor(micro / CREDIT), taken = (micro: number) => Math.ceil(micro / CREDIT);
+/** A limit in credits as a start takes it, in hundreds. Said here, as the numbers people send are credits. */
+export function limitFrom(b: Record<string, unknown>): number | undefined {
+  if (b.spend_limit_usd !== undefined) throw new CloudError("invalid", "spend_limit_usd is now credits_limit, in credits. A test of 10 visitors usually takes about 300.");
+  const n = b.credits_limit;
+  if (n === undefined || n === null) return undefined;
+  if (!(typeof n === "number" && n >= 10 && n <= 50_000)) throw new CloudError("invalid", "credits_limit: use a number from 10 to 50,000.");
+  return Math.round(n) / 100;
+}
 
-/** One test as programs see it. Money is in dollars of credit. */
+/** One test as programs see it. */
 export const shape = (r: Summary) => ({
   id: r.uuid, website: r.host, status: r.status, paused_because: r.pause ?? null, created_at: new Date(r.date).toISOString(), updated_at: new Date(r.updatedAt).toISOString(),
-  visitors: r.visitors, visitors_done: r.done, score: r.score === null ? null : Math.round(r.score), headline: r.headline, charged_usd: dollars(r.charged), spend_limit_usd: dollars(r.limit),
+  visitors: r.visitors, visitors_done: r.done, score: r.score === null ? null : Math.round(r.score), headline: r.headline, credits_used: taken(r.charged), credits_limit: taken(r.limit),
   kind: r.kind, schedule: r.schedule, comparison: r.pair && { id: r.pair, side: r.relation === "campaign" ? (["ad", "page", "emails"][r.side ?? 0] ?? "other") : r.relation === "adToPage" ? (r.side === 0 ? "ad" : "landing_page") : r.side === 0 ? "yours" : "other", what: r.relation },
 });
 const all = (w: Who) => ({ token: w.token, team: null });
@@ -86,7 +95,7 @@ export async function control(w: Who, uuid: string, command: "pause" | "resume" 
 export async function share(w: Who, uuid: string) { const s = await cloud("shares.create", { ...all(w), uuid }); return { url: s.host ? `https://${s.host}/${s.share}` : `${site()}/r/${s.share}` }; }
 export const remove = (w: Who, uuid: string) => cloud("runs.remove", { ...all(w), uuid });
 export const unshare = (w: Who, uuid: string) => cloud("shares.remove", { ...all(w), uuid });
-export async function balance(w: Who) { const b = await cloud("credits.balance", all(w)); return { balance_usd: dollars(b.balance), set_aside_usd: dollars(b.held) }; }
+export async function balance(w: Who) { const b = await cloud("credits.balance", all(w)); return { credits: left(b.balance), credits_set_aside: taken(b.held) }; }
 export async function sets(w: Who) {
   const rows = await cloud("runs.sets", all(w)), gone = new Set(rows.filter((s) => s.hidden).map((s) => s.id)), saved = rows.map((s) => ({ id: s.id, name: s.name, people: s.count }));
   return [...builtIn.filter((b) => !gone.has(b.id)).map((b) => saved.find((s) => s.id === b.id) ?? { id: b.id, name: b.name, people: b.people.length }), ...saved.filter((s) => !builtIn.some((b) => b.id === s.id))];

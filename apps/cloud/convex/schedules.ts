@@ -64,7 +64,7 @@ export const create = internalMutation({
     const { team, user } = await member(ctx, token, teamId), now = Date.now();
     if (args.audiences && (args.audiences.length < 2 || args.audiences.length > MOST_AUDIENCES || args.kind === "quick")) fail("invalid", `A schedule runs one audience or 2 to ${MOST_AUDIENCES} of them, in a full test.`);
     if (args.audiences?.some((a) => a.setup.length > 700_000 || a.visitors < 1 || a.visitors > 50)) fail("invalid", "That test can’t be read.");
-    if (args.audiences?.some((a) => !fineLimit(a.limit))) fail("invalid", "Each audience’s spending limit must be from $0.10 to $500.");
+    if (args.audiences?.some((a) => !fineLimit(a.limit))) fail("invalid", "Each audience’s limit must be from 10 to 50,000 credits.");
     if (args.audiences) args.audiences = args.audiences.map((a) => ({ ...a, ...keptAudience(a) }));
     if (args.audiences && new Set(args.audiences.map((a) => a.set)).size !== args.audiences.length) fail("invalid", "Choose each audience once.");
     if ((await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(MOST)).length >= MOST) fail("invalid", `A team can have ${MOST} schedules.`);

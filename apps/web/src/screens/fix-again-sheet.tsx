@@ -3,14 +3,11 @@
 // and the options start as one comparison. What an option is, and how it looks, comes from the kind of test.
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { DOLLAR } from "@climbos/cloud/money";
 import { Problem, useAct } from "@/lib/call";
-import { money } from "@/lib/format";
 import { Button, Notice, Sheet } from "@/ui/kit";
 import { useApp } from "./app";
 
 export const LETTERS = ["A", "B"], SIDES = ["", "", "two", "three"];
-export const usd = (dollars: number) => money(Math.round(dollars * DOLLAR));
 /** How long the sheet waits for the comparison's page before Cancel can be pressed again. */
 export const STUCK_AFTER = 10_000;
 

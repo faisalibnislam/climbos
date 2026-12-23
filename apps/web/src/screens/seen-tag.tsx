@@ -1,9 +1,9 @@
 import { SEEN, seenNote, showsSeen, type Finding, type Run } from "@climbos/engine";
-import { DOLLAR, money } from "@/lib/format";
+import { About } from "@/lib/format";
 import { Icon, Tag, Tip } from "@/ui/kit";
 
-/** The note under New test's Confirm findings switch. `dollars` is what the second group costs, or null while the team's prices load. */
-export const confirmNote = (dollars: number | null) => `3 more people try it, and findings both groups hit are marked. ${dollars === null ? "…" : `About ${money(dollars * DOLLAR)} more.`}`;
+/** The note under New test's Confirm findings switch. `units` is what the second group costs, where 1 is 100 credits, or null while the team's prices load. */
+export const confirmNote = (units: number | null) => `3 more people try it, and findings both groups hit are marked. ${units === null ? "…" : `${About(units)} more.`}`;
 
 /** Whether a second group of 3 ran into a finding too. The reason shows on hover and is read out by screen readers. */
 export function SeenTag({ seen }: { seen: 1 | 2 }) {

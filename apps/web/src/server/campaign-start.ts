@@ -13,7 +13,7 @@ import { sharedDevices, socialChecked, socialFetched } from "./social-start";
 import { AdRun, adStart, OTHER_PAGE, placed, prepare, seriesChecked, seriesPictured, standIn, subjectShape, teamOf, type Noted, type Start, type StartInput, type Who } from "./tests";
 
 const bad = (message: string): never => { throw new CloudError("invalid", message); };
-export type CampaignInput = { ad: StartInput; page: { url: string }; emails: StartInput; /** Dollars of credit for all three together. */ limit: number };
+export type CampaignInput = { ad: StartInput; page: { url: string }; emails: StartInput; /** Hundreds of credits for all three together. */ limit: number };
 const ONE_GROUP = "A campaign uses one group of people.", ONLY = "A campaign is an ad, the page it opens and an email sequence, and nothing else.";
 /** What one test may be asked for and a campaign can't do. */
 const EXTRAS = ["versions", "landing", "other", "confirm", "condition", "translated", "watch", "goal", "polite"] as const;

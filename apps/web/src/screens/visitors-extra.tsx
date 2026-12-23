@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { hardest, isComplete, leaveTitle, quotesOf, title, type Leave, type Mood, type Need, type QuoteKind, type Run, type TaskOutcome, type Visit } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { useWords } from "@/lib/test-types";
-import { DOLLAR, money, plural, when } from "@/lib/format";
+import { about, plural, when } from "@/lib/format";
 import { useMac } from "@/lib/mac";
 import { askedOf, cardOf, cardsHtml, type Asked } from "@/lib/visitor-cards";
 import { Button, Copy, cx, Empty, Field, Icon, Notice, Scroll, Select, Waiting } from "@/ui/kit";
@@ -145,7 +145,7 @@ function AskEveryone({ uuid, entries, filtered }: { uuid: string; entries: Entry
       {!spends(role) ? <p className="text-meta text-fg-2">{VIEWER_NOTE} Ask a member to put your question.</p> : (
         <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); ask(); }}>
           <div className="flex gap-2"><Field label="Question for everyone" placeholder="What almost made you leave?" maxLength={500} value={text} onChange={setText} disabled={busy} /><Button kind="primary" type="submit" disabled={busy || !text.trim() || !quote?.count}>Ask everyone</Button></div>
-          <p className="text-meta text-fg-2">{!quote ? "Working out the cost…" : !quote.count ? "Nobody finished this test, so there is nobody to ask." : `Asks all ${plural(quote.count, w.one)} who finished${filtered ? ", not only those shown" : ""}. ${chat ? `${chat} answers for each of them, with no credit.` : `About ${money(Math.max(0.01, quote.cost) * DOLLAR)} of credit, shown as one line in Spending.`}`}</p>
+          <p className="text-meta text-fg-2">{!quote ? "Working out the cost…" : !quote.count ? "Nobody finished this test, so there is nobody to ask." : `Asks all ${plural(quote.count, w.one)} who finished${filtered ? ", not only those shown" : ""}. ${chat ? `${chat} answers for each of them, with no credits.` : `It takes ${about(quote.cost)}, shown as one line in Spending.`}`}</p>
           {picker && <div className="flex items-center gap-3"><span className="text-meta text-fg-2">Done by</span>{picker}</div>}
         </form>
       )}

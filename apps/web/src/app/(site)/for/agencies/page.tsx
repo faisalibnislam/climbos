@@ -7,7 +7,7 @@ const ASKED = [
   ["Does the client see climbOS anywhere?", "No. The report’s pages, the PDF and the link carry your name. The report still says that the visitors were simulated, and we ask you to leave that in."],
   ["Can I use our own domain?", "Yes. Point an address such as reports.youragency.com at climbOS and shared reports open there."],
   ["Can I test a site before I’ve won the client?", "You need permission to test a site, unless you only read public pages as any visitor could and the site’s terms allow it. Asking for that permission is a good first conversation."],
-  ["Can everyone at the agency use one balance?", "Yes. A team shares its credit. You choose who can start tests and who can only read reports, and team members cost nothing extra."],
+  ["Can everyone at the agency use one balance?", "Yes. A team shares its credits. You choose who can start tests and who can only read reports, and team members cost nothing extra."],
 ] as const;
 export default function Agencies() {
   return (

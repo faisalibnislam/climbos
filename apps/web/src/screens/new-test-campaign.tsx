@@ -8,7 +8,7 @@ import { useState, useTransition } from "react";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { writingCost } from "@/lib/ad-limits";
 import { CAMPAIGN_LINE, campaignCosts, campaignShares, FEW, LEAST_PEOPLE, limitWhy, MOST_LIMIT, SERVERS } from "@/lib/campaign-limits";
-import { DOLLAR, money, plural } from "@/lib/format";
+import { DOLLAR, limitSaid, plural } from "@/lib/format";
 import { importedOf } from "@/lib/import";
 import { emailsOf, moreWhy } from "@/lib/more-draft";
 import { playsOn } from "@/lib/social-draft";
@@ -63,11 +63,11 @@ const Part = ({ n, name, note, children }: { n: number; name: string; note?: str
     {children}
   </section>
 );
-/** Dollars rounded to the cent, so a column of them adds up to its total. */
+/** Rounded to whole credits, so a column of them adds up to its total. */
 const cent = (n: number) => Math.round(n * 100) / 100;
 type Price = { likely: number; most: number };
 const CostRow = ({ id, name, note, price }: { id: string; name: string; note?: string; price: Price | null }) => (
-  <div data-cost={id} data-likely={price?.likely.toFixed(2)} data-most={price?.most.toFixed(2)}><Row title={name} note={[price && `At most ${money(price.most * DOLLAR)}.`, note].filter(Boolean).join(" ")}><span className="tabular-nums text-fg-2">{price ? `About ${money(price.likely * DOLLAR)}` : "…"}</span></Row></div>
+  <div data-cost={id} data-likely={price?.likely.toFixed(2)} data-most={price?.most.toFixed(2)}><Row title={name} note={[price && `At most ${limitSaid(price.most)}.`, note].filter(Boolean).join(" ")}><span className="tabular-nums text-fg-2">{price ? `About ${limitSaid(price.likely)}` : "…"}</span></Row></div>
 );
 
 export function CampaignForm({ d, set }: { d: Draft; set: (part: Partial<Draft>) => void }) {
@@ -84,18 +84,18 @@ export function CampaignForm({ d, set }: { d: Draft; set: (part: Partial<Draft>)
   const group = sets.find((s) => s.id === (d.sets[0] ?? d.set)) ?? sets[0]!, most = group.people.length, few = most < LEAST_PEOPLE, count = few ? most : Math.min(most, Math.max(LEAST_PEOPLE, d.count ?? t?.defaults.visitorCount ?? LEAST_PEOPLE)), plays = playsOn(ad);
   const opens = webAddress(ad.subject.fields?.finalUrl ?? ""), letters = emailsOf(emails.subject).length;
 
-  // The limit counts credit, which costs half again. climbOS's own people see what Anthropic charges.
-  const own = t !== undefined && t.pays !== "credit", rate = own || me.staff ? 1 : 1.5, limit = c.limit.trim() ? Number(c.limit.replace(/[$,\s]/g, "")) : NaN, noLimit = limitWhy(limit), size = { type: c.ad, people: count, emails: letters || undefined };
-  const shared = t && !noLimit ? campaignShares(t, limit, size) : null, writing = t && (!shared || shared.model) ? writingCost(c.ad, t) / (t.pays === "credit" ? 1.5 : 1) : 0;
+  // The limit is typed in credits and counted in hundreds.
+  const own = t !== undefined && t.pays !== "credit", limit = c.limit.trim() ? Math.round(Number(c.limit.replace(/[,\s]/g, ""))) / 100 : NaN, noLimit = limitWhy(limit), size = { type: c.ad, people: count, emails: letters || undefined };
+  const shared = t && !noLimit ? campaignShares(t, limit, size) : null, writing = t && (!shared || shared.model) ? writingCost(c.ad, t) : 0;
   const prices = t ? campaignCosts(t.use, size).map((x, n): Price => {
-    const extra = n === 0 ? writing : 0, likely = cent((x.likely + extra) * rate), cap = shared ? shared.limits[n]! * (rate / (own ? 1 : 1.5)) + extra * rate : Infinity;
+    const extra = n === 0 ? writing : 0, likely = cent(x.likely + extra), cap = shared ? shared.limits[n]! + extra : Infinity;
     // A part pauses and asks at its share, so it can't cost more than that without a yes.
-    return { likely, most: Math.min(cent((x.most + extra) * rate), Math.floor(cap * 100 + 1e-6) / 100) };
+    return { likely, most: Math.min(cent(x.most + extra), Math.floor(cap * 100 + 1e-6) / 100) };
   }) : null;
   const total = prices && { likely: cent(prices.reduce((a, p) => a + p.likely, 0)), most: cent(prices.reduce((a, p) => a + p.most, 0)) };
   const pauses = prices?.some((p) => p.likely > p.most) ? "With this limit the campaign is likely to pause and ask before it is done." : null;
   const usual = Math.min(MOST_LIMIT, Math.round(((t?.defaults.spendLimit ?? 20 * DOLLAR) / DOLLAR) * 3)), broke = credit !== undefined && !own && credit.balance <= 0;
-  const why = d.place === "mac" ? SERVERS : adWhy(ad) ?? socialWhy(ad) ?? moreWhy(emails, count) ?? (few ? FEW : noLimit ?? (broke ? "The team has no credit." : null)), held = !t || why !== null;
+  const why = d.place === "mac" ? SERVERS : adWhy(ad) ?? socialWhy(ad) ?? moreWhy(emails, count) ?? (few ? FEW : noLimit ?? (broke ? "The team has no credits." : null)), held = !t || why !== null;
 
   const start = () => act(async () => {
     const same = { mode: "motivation" as const, task: "", set: group.id, count, devices: plays.devices, ownLanguage: d.ownLanguage || undefined };
@@ -122,7 +122,7 @@ export function CampaignForm({ d, set }: { d: Draft; set: (part: Partial<Draft>)
         <PageHeader title="Send a whole campaign" subtitle="The same people, from the ad to the last email" />
           {/* Enter in a field never starts a paid campaign. */}
           <form id={FORM} className="mx-auto flex w-full max-w-[calc(760px+2*var(--spacing-gutter))] flex-col gap-7 px-gutter pb-12 pt-7" onSubmit={(e) => e.preventDefault()}>
-            {broke && <Notice tone="amber" text={me.staff ? "This team has no credit. Give it some in Admin, or choose that climbOS pays." : "This team has no credit left. Ask climbOS for more."}>{me.staff && <Link href="/app/admin" className="font-medium underline underline-offset-2">Open Admin</Link>}</Notice>}
+            {broke && <Notice tone="amber" text={me.staff ? "This team has no credits. Give it some in Admin, or choose that climbOS pays." : "This team has no credits left."}>{me.staff && <Link href="/app/admin" className="font-medium underline underline-offset-2">Open Admin</Link>}</Notice>}
             <section className="flex flex-col gap-2">
               <h2 className="text-section-title">What to test</h2>
               <TypeChooser value={null} onChange={(type: SubjectType) => change(pickType(draft.now, type))}><CampaignEntry on onChoose={() => {}} /></TypeChooser>
@@ -146,21 +146,21 @@ export function CampaignForm({ d, set }: { d: Draft; set: (part: Partial<Draft>)
                 <Row title="Devices" note={plays.why}>{plays.why ? <span className="text-fg-2">{title("devices", plays.devices)}</span> : <Select label="Devices" value={d.devices} options={ids<Devices>("devices")} title={(id) => title("devices", id)} onChange={(devices) => change({ devices })} />}</Row>
                 <Row title="Think in their own language" note="People who grew up with another language think in it. Reports stay in English."><Switch label="Think in their own language" on={d.ownLanguage} onChange={(ownLanguage) => change({ ownLanguage })} /></Row>
               </Card>
-              <Card title="Cost" note={!t ? undefined : t.pays === "key" ? "Anthropic charges your own API key." : t.pays === "climbos" ? "climbOS pays for this campaign. This is what Anthropic charges for it." : me.staff ? "This is what Anthropic charges. The team’s credit pays 1.5 times as much, and the limit counts credit." : "Tests use your team’s credit. You pay for what they used, and nothing for a part nobody reached."}>
+              <Card title="Cost" note={!t ? undefined : t.pays === "key" ? "Your team’s own key pays, so no credits are taken." : t.pays === "climbos" ? "climbOS pays for this campaign, so no credits are taken." : "The tests take the credits they used, and none for a part nobody reached."}>
                 <CostRow id="ad" name="The ad" price={prices?.[0] ?? null} />
                 <CostRow id="page" name="The page" note="Less when fewer people click." price={prices?.[1] ?? null} />
                 <CostRow id="emails" name="The emails" note="Less when fewer people sign up." price={prices?.[2] ?? null} />
                 <CostRow id="all" name="All three" price={total} />
                 {pauses && <div className="px-4 py-2.5 text-meta text-amber">{pauses}</div>}
-                <Row title="Spending limit for all three" note={shared ? `The ad pauses and asks at $${shared.limits[0]!.toFixed(2)}, the page at $${shared.limits[1]!.toFixed(2)} and the emails at $${shared.limits[2]!.toFixed(2)}.` : c.limit.trim() ? noLimit : `Required. Three tests at your usual limit come to $${usual}.`}>
-                  <Field label="Spending limit for all three, in dollars" inputMode="decimal" placeholder="$" maxLength={10} value={c.limit} onChange={(v) => { if (draft.now.campaign) change({ campaign: { ...draft.now.campaign, limit: v } }); }} className="!w-24 text-right tabular-nums" />
+                <Row title="Limit for all three" note={shared ? `The ad pauses and asks at ${limitSaid(shared.limits[0]!)}, the page at ${limitSaid(shared.limits[1]!)} and the emails at ${limitSaid(shared.limits[2]!)}.` : c.limit.trim() ? noLimit : `Required. Three tests at your usual limit come to ${limitSaid(usual)}.`}>
+                  <Field label="Limit for all three, in credits" inputMode="numeric" placeholder="Credits" maxLength={10} value={c.limit} onChange={(v) => { if (draft.now.campaign) change({ campaign: { ...draft.now.campaign, limit: v } }); }} className="!w-24 text-right tabular-nums" />
                 </Row>
               </Card>
               <section className="flex flex-col gap-2"><h2 className="text-section-title">What you chose</h2><Chosen lines={lines} onChange={() => {}} /></section>
             </div>
           </form>
       </div>
-      <StepBar form={FORM} price={total ? `About ${money(total.likely * DOLLAR)} for all three` : "…"} warn={pauses !== null} limit={pauses ? "Likely to pause and ask" : total ? `At most ${money(total.most * DOLLAR)}` : ""} reason={why && !busy && !error ? { text: why, step: null } : null}
+      <StepBar form={FORM} price={total ? `About ${limitSaid(total.likely)} for all three` : "…"} warn={pauses !== null} limit={pauses ? "Likely to pause and ask" : total ? `At most ${limitSaid(total.most)}` : ""} reason={why && !busy && !error ? { text: why, step: null } : null}
         state={(busy || error) && <StartState busy={busy} error={error} chat={false} doing={DOING} className="mb-3" />}
         start={<Button className="hill-go order-4 !h-11 min-w-0 !px-5 !text-[15px] max-md:flex-1 md:order-none" icon="play" aria-describedby={`${FORM}-why`} disabled={busy || held} onClick={() => void start()}>{busy ? "Starting…" : "Start campaign"}</Button>} />
     </>

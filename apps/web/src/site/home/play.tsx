@@ -62,7 +62,7 @@ export function LastButton() {
   );
 }
 /** The four sizes of a website test. Picking one brings that many people up the hill. */
-export function Prices({ sizes, children }: { sizes: { visitors: number; credit: string }[]; children: ReactNode }) {
+export function Prices({ sizes, children }: { sizes: { visitors: number; credits: number }[]; children: ReactNode }) {
   const [on, setOn] = useState(1), many = sizes[on]?.visitors ?? 10;
   return (
     <div className="grid overflow-clip rounded-panel border border-line-2 bg-surface shadow-xs lg:grid-cols-2">
@@ -72,7 +72,7 @@ export function Prices({ sizes, children }: { sizes: { visitors: number; credit:
       <div role="radiogroup" aria-label="How many visitors" className="flex flex-col gap-2 p-3 sm:p-4">{sizes.map((s, n) => (
         <button key={s.visitors} type="button" role="radio" aria-checked={n === on} tabIndex={n === on ? 0 : -1} onClick={() => setOn(n)} onPointerEnter={(e) => { if (e.pointerType === "mouse") setOn(n); }}
           onKeyDown={(e) => { const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!by) return; e.preventDefault(); const to = (n + by + sizes.length) % sizes.length; setOn(to); (e.currentTarget.parentElement!.children[to] as HTMLElement).focus(); }}
-          className={cx("flex flex-1 items-center justify-between gap-6 rounded-card border px-5 py-5 text-left sm:px-7", n === on ? "border-leaf bg-[#f7fdf0] shadow-[0_0_0_1px_var(--leaf)]" : "border-line-2 hover:border-line-3")}><span className="text-[17px]">{s.visitors} visitors to a website</span><span className="font-display text-[34px] leading-9 tracking-[-0.03em] tabular-nums"><span className="mr-2 font-sans text-[15px] tracking-normal text-fg-2">about</span>{s.credit}</span></button>))}</div>
+          className={cx("flex flex-1 items-center justify-between gap-6 rounded-card border px-5 py-5 text-left sm:px-7", n === on ? "border-leaf bg-[#f7fdf0] shadow-[0_0_0_1px_var(--leaf)]" : "border-line-2 hover:border-line-3")}><span className="text-[17px]">{s.visitors} visitors to a website</span><span className="font-display text-[34px] leading-9 tracking-[-0.03em] tabular-nums"><span className="mr-2 font-sans text-[15px] tracking-normal text-fg-2">about</span>{s.credits.toLocaleString("en-US")}<span className="ml-2 font-sans text-[15px] tracking-normal text-fg-2">credits</span></span></button>))}</div>
     </div>
   );
 }

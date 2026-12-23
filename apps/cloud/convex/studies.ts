@@ -24,7 +24,7 @@ const graded = (r: Doc<"runs">) => r.status === "finished" && r.score !== undefi
 
 /** An audience as kept, cut to the lengths a test keeps (see startRuns). */
 export const keptAudience = (a: { set: string; name: string }) => ({ set: a.set.slice(0, 64), name: cut(a.name, 80) });
-/** One audience's spending limit, in credit units: from 10 cents to $500, as one test's. */
+/** One audience's limit: from 10 to 50,000 credits, as one test's. */
 export const fineLimit = (n: number) => Number.isFinite(n) && n >= DOLLAR / 10 && n <= 500 * DOLLAR;
 
 export async function findStudy(ctx: QueryCtx | MutationCtx, team: Id<"teams">, uuid: string) {
@@ -103,7 +103,7 @@ export const create = internalMutation({
     if (!UUID.test(args.uuid)) fail("invalid", "That test can’t be read.");
     if (tests.length < 2 || tests.length > MOST_AUDIENCES) fail("invalid", `Choose from 2 to ${MOST_AUDIENCES} audiences.`);
     if (new Set(tests.map((t) => keptAudience(t.audience).set)).size !== tests.length) fail("invalid", "Choose each audience once.");
-    if (tests.some((t) => !fineLimit(t.limit))) fail("invalid", "Each audience’s spending limit must be from $0.10 to $500.");
+    if (tests.some((t) => !fineLimit(t.limit))) fail("invalid", "Each audience’s limit must be from 10 to 50,000 credits.");
     if (args.kind === "quick") fail("invalid", "A quick check uses one group of visitors.");
     for (const id of [args.uuid, ...tests.map((t) => t.uuid)]) {
       if ((await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", id)).unique()) || (await ctx.db.query("studies").withIndex("by_uuid", (q) => q.eq("uuid", id)).unique())) fail("taken", "Use a new id.");
@@ -126,7 +126,7 @@ export const create = internalMutation({
 export async function startStudy(ctx: MutationCtx, team: Doc<"teams">, by: Id<"users">, uuid: string, host: string, tests: { uuid: string; body: string; visitors: number; limit: number; audience: { set: string; name: string } }[], extra: { folder?: Id<"folders">; schedule?: Id<"schedules">; kind?: "full" | "quick"; signedIn?: boolean }) {
   const now = Date.now();
   if (tests.length < 2 || tests.length > MOST_AUDIENCES || new Set(tests.map((t) => keptAudience(t.audience).set)).size !== tests.length) fail("invalid", `Choose from 2 to ${MOST_AUDIENCES} different audiences.`);
-  if (tests.some((t) => !fineLimit(t.limit))) fail("invalid", "Each audience’s spending limit must be from $0.10 to $500.");
+  if (tests.some((t) => !fineLimit(t.limit))) fail("invalid", "Each audience’s limit must be from 10 to 50,000 credits.");
   await startRuns(ctx, team, by, tests.map((t) => ({ ...t, host, date: now, source: "schedule" as const, place: "cloud" as const, ...extra, study: uuid })));
   const audiences = tests.map((t) => ({ ...keptAudience(t.audience), run: t.uuid }));
   await ctx.db.insert("studies", { team: team._id, uuid, host, audiences, weight: "equal", by, createdAt: now });

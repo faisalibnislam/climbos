@@ -1,10 +1,11 @@
 "use client";
 // The New test forms for an email sequence, an app listing, a video, an AI answer, a brand voice and support replies, and the part of the Website form for a
 // translated page. What they hold and send is in lib/more-draft.ts. A product email uses the email form (new-test-email.tsx).
-import { estimateJob, graphemes, isVideo, KINDS, linesOf, MOST_EXCHANGES, MOST_NEVER, MOST_RIVALS, MOST_RULES, MOST_SHOTS, PIECES, READS, removedLine, SCRUB_NOTE, SERIES, webAddress, type Exchange, type ModelUse, type Piece, type SubjectType } from "@climbos/engine";
+import { graphemes, isVideo, KINDS, linesOf, MOST_EXCHANGES, MOST_NEVER, MOST_RIVALS, MOST_RULES, MOST_SHOTS, PIECES, READS, removedLine, SCRUB_NOTE, SERIES, webAddress, type Exchange, type ModelUse, type Piece, type SubjectType } from "@climbos/engine";
 import { useEffect, useRef, useState } from "react";
+import { jobCost } from "@/lib/more-cost";
 import { call, refresh, useAct } from "@/lib/call";
-import { DOLLAR, money } from "@/lib/format";
+import { About, day } from "@/lib/format";
 import { begunOf, cardsOf, daysOf, emailsOf, emptyCard, isHtml, languageOf, listingOf, moved, picturesRead, readersOf, readInto, translatedOf, withDay, withoutEmail } from "@/lib/more-draft";
 import { kept, MOST_CATEGORY, MOST_CLIP, MOST_EXCHANGE, MOST_LISTING, MOST_NAMED, MOST_PIECE, MOST_RULE, READERS_EACH, type Kept } from "@/lib/more-words";
 import { canRetry } from "@/lib/uploads";
@@ -106,7 +107,6 @@ export async function readPage(team: TeamId, address: string, set: (part: Partia
 /** What the form says once a page was read. */
 const readLine = ({ read, kept }: { read?: true; kept?: true }) => (read ? `Read from the page${kept ? ", except what you typed meanwhile" : ""}. Check it before you start.` : "What you typed meanwhile was kept.");
 /** A small price in words. Under a cent it is never said as nothing. */
-export const cents = (dollars: number) => (dollars < 0.01 ? "less than $0.01" : `about ${money(dollars * DOLLAR)}`);
 /** The address of a listing, and the button that reads it. */
 function ReadPage({ d, set, team }: Pick<FormProps, "d" | "set"> & { team: TeamId }) {
   const s = pageOf(d)!, { field } = edits({ d, set }), address = s.fields?.page ?? "", { busy, error, setError, act } = useAct(), [said, setSaid] = useState<PageSaid | null>(null), pictures = picturesRead(s);
@@ -330,7 +330,7 @@ export function peopleNote(d: Draft): string | undefined {
 export const moreDoing = (type: SubjectType, chat: boolean) => (type === "sequence" ? "Reading the emails. This can take half a minute." : (type === "appListing" || type === "youtube") && !chat ? "Writing the others around it. This can take half a minute." : "Starting the test");
 
 /** For a page in another language: which one, and how many of the group read it as their first. `groups` hold everyone in them. */
-export function TranslatedSection({ d, set, groups, team, use, credit }: Pick<FormProps, "d" | "set"> & { groups: Set[]; team: TeamId; use?: ModelUse; /** The team pays with credit, which costs half again. */ credit: boolean }) {
+export function TranslatedSection({ d, set, groups, team, use }: Pick<FormProps, "d" | "set"> & { groups: Set[]; team: TeamId; use?: ModelUse }) {
   const t = translatedOf(d), [writes, setWrites] = useState(false), all = groups.flatMap((g) => g.people), n = t?.language ? readersOf(all, t.language).length : 0, title = t?.language ? languageOf(t.language)?.title ?? t.language : "", few = Boolean(t?.language) && groups.some((g) => readersOf(g.people, t!.language).length < 3);
   const put = (part: Partial<NonNullable<Draft["translated"]>>) => set({ translated: { language: "", from: "", ...t, ...part } });
   return (
@@ -341,7 +341,7 @@ export function TranslatedSection({ d, set, groups, team, use, credit }: Pick<Fo
         <Pad><Labelled title="Address of the original (optional)"><Field label="Address of the original" inputMode="url" placeholder="example.com" maxLength={2000} autoCapitalize="none" spellCheck={false} value={t.from} onChange={(from) => put({ from })} /></Labelled></Pad>
         {t.language && <Row title={<span className={n < 3 ? "text-amber" : "text-fg-2"}>{n} of the {all.length} people in {groups.length > 1 ? "these groups" : "this group"} read {title} as their first language. Only they take part.</span>}>{few && use && <Button onClick={() => setWrites(true)}>Write people who do</Button>}</Row>}
       </>}
-      {writes && t?.language && use && <WriteReaders language={t.language} team={team} cost={estimateJob("people", use, 10) * (credit ? 1.5 : 1)} onClose={() => setWrites(false)} onDone={(id) => { set({ set: id, sets: [] }); setWrites(false); }} />}
+      {writes && t?.language && use && <WriteReaders language={t.language} team={team} cost={jobCost("people", use, 10)} onClose={() => setWrites(false)} onDone={(id) => { set({ set: id, sets: [] }); setWrites(false); }} />}
     </Card>
   );
 }
@@ -363,7 +363,7 @@ function WriteReaders({ language, team, cost, onClose, onDone }: { language: str
     <Sheet open title={`Write people who read ${title}`} onClose={close} onSubmit={() => { if (!busy) void start(); }} footer={<><Button onClick={close}>Cancel</Button><Button kind="primary" type="submit" icon="sparkles" disabled={busy}>{busy ? "Creating…" : "Create 10 people"}</Button></>}>
       <div className="flex flex-col gap-3">
         <p>Claude writes 10 {about.charAt(0).toLowerCase() + about.slice(1)}. They are saved as a group and used for this test.</p>
-        <p className="text-fg-2">Estimated cost: {cents(cost)}.</p>
+        <p className="text-fg-2">{About(cost)} to write them.</p>
         {busy && <Waiting text="Writing the people. This can take a minute." />}
         {error && <Notice text={error} />}
       </div>

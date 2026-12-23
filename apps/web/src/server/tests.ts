@@ -3,7 +3,9 @@ import { cut } from "@climbos/cloud/cut";
 import "server-only";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { DOLLAR } from "@climbos/cloud/money";
-import { adSummary, sheetText, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, estimate, estimateConfirm, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isMore, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit, likelyVisit, NETS, PLACES, SCHOOLING, TOPICS, type Topic } from "@climbos/engine";
+import { limitSaid } from "@/lib/format";
+import { confirmCost, siteCost } from "@/lib/more-cost";
+import { adSummary, sheetText, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isMore, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit, likelyVisit, NETS, PLACES, SCHOOLING, TOPICS, type Topic } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
 import { EMAILS, MOST_FILES, mimeOf } from "@climbos/cloud/uploads";
 import { decodeHtml, emailOf, htmlInCharset, previewOf, textOf, titleOf, TOO_BIG, type Email, type EmailFile } from "@climbos/email";
@@ -42,7 +44,7 @@ export const persona = z.object({
 });
 export const people = z.array(persona).min(1).max(50);
 
-/** The smallest spending limit of one test, in dollars. */
+/** The smallest limit of one test, in hundreds of credits. */
 const modelId = z.string().refine((id) => models.some((m) => m.id === id), "Choose one of the listed models.");
 const MOST_TEXT = 100_000;
 /** What a test is about when it isn't a website. `files` are the ids of files already uploaded to the team. */
@@ -79,7 +81,7 @@ export const startInput = z.object({
   /** A saved set. The everyday fifty without one. */
   set: z.string().max(64).optional(),
   count: z.number().int().min(1).max(50).optional(),
-  /** Dollars of credit. */
+  /** Hundreds of credits. */
   spendLimit: z.number().min(MIN_LIMIT).max(500).optional(),
   visitorModel: modelId.optional(), reportModel: modelId.optional(), parallel: z.number().int().min(1).max(6).optional(),
   /** Three visitors and a one-page answer. */
@@ -115,8 +117,8 @@ export const startInput = z.object({
 export type StartInput = z.input<typeof startInput>;
 export type Start = Pick<Result<"web", "teams.get">, "defaults" | "use" | "models"> & Partial<Pick<Result<"web", "teams.get">, "pays" | "role">>;
 const ONE_GROUP = "Confirming findings works with one test of one group.";
-/** What a second group adds to the usual spending limit, in whole dollars rounded up. The limit counts credit, which costs half again. */
-const confirmLimit = (start: Pick<Start, "use" | "pays">, setup: { subject?: Pick<Subject, "type"> }) => Math.ceil(estimateConfirm(start.use, likelyVisit(setup)) * (start.pays && start.pays !== "credit" ? 1 : 1.5));
+/** What a second group adds to the usual limit, rounded up to a hundred credits. */
+const confirmLimit = (start: Pick<Start, "use" | "pays">, setup: { subject?: Pick<Subject, "type"> }) => Math.ceil(confirmCost(start.use, likelyVisit(setup)));
 /** Everyone a test sends, the second group included. */
 export const peopleIn = (setup: Setup) => setup.personas.length + (setup.confirm?.personas.length ?? 0);
 type TeamId = Args<"web", "runs.create">["team"];
@@ -398,10 +400,10 @@ export const OTHER_PAGE = "climbOS couldn’t reuse the earlier test’s results
 /** The same for a job post test and the other posts of the test `boardOf` named. */
 export const OTHER_BOARD = "climbOS couldn’t reuse the earlier test’s other posts, so this test shows different ones.";
 /** Why a job post test has the built-in posts when the writing call doesn't fit under its limit (lib/ad-limits.ts). */
-export const LOW_LIMIT_BOARD = "The spending limit is too low to have the other posts written, so this test shows climbOS’s built-in ones, in English only.";
+export const LOW_LIMIT_BOARD = "The limit is too low to have the other posts written, so this test shows climbOS’s built-in ones, in English only.";
 export const OTHER_SHELF = "climbOS couldn’t reuse what stood around the earlier test, so this test shows different ones.";
 /** Of a listing or video test, when its limit leaves no room for the one writing call. */
-export const LOW_LIMIT_SHELF = "The spending limit is too low to have the others around it written, so this test shows climbOS’s built-in ones, in English only.";
+export const LOW_LIMIT_SHELF = "The limit is too low to have the others around it written, so this test shows climbOS’s built-in ones, in English only.";
 export { pageCost, pageFits };
 /** Whether something is written on the team's credit before the test starts: a search ad's results page, the other posts around a job post, or the other apps or videos around a listing or a video. */
 const isWritten = (type?: string) => type === "searchAd" || type === "jobPost" || lookOf(type) !== null;
@@ -504,9 +506,9 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   const subject = i.subject ? (resolved ?? ad ?? (social ? standIn(i.subject) : await subjectOf(who, input))) : undefined;
   const audience = { set: group.id, name: cut(group.name, 80) };
   const usual = defaults.spendLimit / DOLLAR, base = i.quick ? Math.min(usual, quickLimit(i.subject?.type) * (1 + others.length)) : usual, /* An ad and its landing page share one limit, so the usual one counts twice, as on the form. */ total = i.spendLimit ?? (i.landing ? Math.min(500, base * 2) : base) + (i.confirm ? confirmLimit({ use, pays }, { subject }) : 0);
-  if (i.landing && !(splitLimit(total, 2) >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for an ad and its landing page. Each needs at least $${MIN_LIMIT.toFixed(2)}.`);
+  if (i.landing && !(splitLimit(total, 2) >= MIN_LIMIT)) return bad(`A limit of ${limitSaid(total)} is too low for an ad and its landing page. Each needs at least ${limitSaid(MIN_LIMIT)}.`);
   const tests = i.landing ? 2 : 1 + others.length, share = isWritten(i.subject?.type) && !resolved ? shareOf(who, { use, pays }, total, tests, i.subject!.type) : null;
-  if (others.length && !(splitLimit(total, tests) >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for ${tests} versions. Each needs at least $${MIN_LIMIT.toFixed(2)}.`);
+  if (others.length && !(splitLimit(total, tests) >= MIN_LIMIT)) return bad(`A limit of ${limitSaid(total)} is too low for ${tests} versions. Each needs at least ${limitSaid(MIN_LIMIT)}.`);
   let limit = share?.each ?? (others.length ? splitLimit(total, tests) : total), note: string | undefined;
   // Page tests use reasons to read; a task and a goal are for websites, and blind mode for those and documents.
   // A customer who gets a reply has asked for it already, and people come to a store, a video app or an assistant for something.
@@ -568,7 +570,7 @@ export async function prepareAudiences(who: Who, input: StartInput, start: Start
   if (input.versions?.length) return bad(VERSIONS_ONE_GROUP);
   const { each, model } = isWritten(input.subject?.type) ? shareOf(who, start, total, sets.length, input.subject!.type) : { each: splitLimit(total, sets.length), model: undefined };
   // Each audience's share is rounded down, so together they never pass the limit asked for.
-  if (!(each >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for ${sets.length} audiences. Each audience needs at least $${MIN_LIMIT.toFixed(2)}.`);
+  if (!(each >= MIN_LIMIT)) return bad(`A limit of ${limitSaid(total)} is too low for ${sets.length} audiences. Each audience needs at least ${limitSaid(MIN_LIMIT)}.`);
   // Everything else is checked first, with a stand-in for the subject, so a bad request never fetches or stores a link.
   const shape = subjectShape(input.subject), stand: Subject | undefined = shape && ad ? checkedAd(input, shape.s) : shape && standIn(shape.s);
   const parts: Awaited<ReturnType<typeof prepare>>[] = [];
@@ -741,8 +743,8 @@ export async function retest(who: { token: string; team: TeamId; source: Source;
     signedIn: setup.signedIn || undefined, retest: f.problem ?? problemId(before, f), retestOf: uuid, audience: before.setup.audience,
   });
 }
-/** What one side of "Fix and test again" is expected to cost in dollars: a whole test of the same kind with the same people, on the team's models. */
-export const sideCost = (t: Pick<Result<"web", "teams.get">, "use" | "pays">, people: number, setup: { subject?: Pick<Subject, "type"> }) => estimate(t.use, people, likelyVisit(setup)) * (t.pays === "credit" ? 1.5 : 1);
+/** What one side of "Fix and test again" is expected to cost, where 1 is 100 credits: a whole test of the same kind with the same people, on the team's models. */
+export const sideCost = (t: Pick<Result<"web", "teams.get">, "use" | "pays">, people: number, setup: { subject?: Pick<Subject, "type"> }) => siteCost(t.use, people, likelyVisit(setup));
 /**
  * Fix and test again: the original email and one or two new subject lines, as one comparison of "versions" with the same people.
  * Each side is a copy of the stored setup with only its subject line and preview changed: the same people, seed, files, models and
@@ -806,7 +808,7 @@ async function versionsBase(who: { token: string; team: NonNullable<TeamId> }, b
   const use = made ? (await cloud("models.ofTeam", { token: who.token, team: who.team })).use : null;
   const models = use && { visitorModel: use.visitors, reportModel: use.report, situationModel: use.situations, checkModel: use.check, prepareModel: use.prepare };
   const total = limit / DOLLAR, each = sideLimit(total, count, sideCost(t, before.setup.personas.length, before.setup));
-  if (!(each >= MIN_LIMIT)) return bad(`This test’s spending limit of $${total.toFixed(2)} is too low for ${count} versions. Each needs at least $${MIN_LIMIT.toFixed(2)}.`);
+  if (!(each >= MIN_LIMIT)) return bad(`This test’s limit of ${limitSaid(total)} is too low for ${count} versions. Each needs at least ${limitSaid(MIN_LIMIT)}.`);
   // Every side gets the same others in the same places, and the same reasons to come.
   const seed = subject.fields.seed ?? randomBytes(4).toString("hex");
   // Someone who never got a reason has the engine's own fallback on every side, so no side writes new ones.
@@ -867,7 +869,7 @@ async function stands(who: { token: string; team: NonNullable<TeamId> }, made: P
   try { await cloud("runs.get", { token: who.token, team: who.team, uuid: made.uuid }); return true; } catch (e) { if ((e as { code?: string }).code === "not_found") return false; throw e; }
 }
 /** The names programs use for a test's settings, where they differ from ours. */
-const outside: Record<string, string> = { count: "visitors", spendLimit: "spend_limit_usd", set: "visitor_set", visitorModel: "visitor_model", reportModel: "report_model", other: "compare_with", ownLanguage: "own_language", condition: "trial_condition", landing: "landing_page" };
+const outside: Record<string, string> = { count: "visitors", spendLimit: "credits_limit", set: "visitor_set", visitorModel: "visitor_model", reportModel: "report_model", other: "compare_with", ownLanguage: "own_language", condition: "trial_condition", landing: "landing_page" };
 export const readable = (e: z.ZodError) => { const i = e.issues[0]!; return i.code === "custom" ? i.message : `${i.path.map((p) => outside[String(p)] ?? String(p)).join(".") || "The request"}: ${i.message}`; };
 
 export function assemble(stored: { body: string; visits: { visit: string; body: string }[] }): Run {

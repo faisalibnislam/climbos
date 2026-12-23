@@ -88,7 +88,7 @@ export default async function Home() {
       </section>
 
       <section className={`${wrap} pb-20 sm:pb-32`}>
-        <Prices sizes={sizes.map(({ visitors, credit }) => ({ visitors, credit }))}><h2 className="huge">Pay for tests, when you test</h2><p className="mt-6 max-w-[30rem] text-[18px] leading-7">There’s no subscription. Tests take credit as they run, and you see an estimate before you start.{!buying && " Credit isn’t on sale yet, because climbOS is still opening up."}</p><div className="mt-8"><Link href="/pricing" className={quiet}>See pricing</Link></div></Prices>
+        <Prices sizes={sizes.map(({ visitors, credits }) => ({ visitors, credits }))}><h2 className="huge">Pay for tests, when you test</h2><p className="mt-6 max-w-[30rem] text-[18px] leading-7">There’s no subscription. Tests take credits as they run, and you see an estimate before you start.{!buying && " Credits aren’t on sale yet, because climbOS is still opening up."}</p><div className="mt-8"><Link href="/pricing" className={quiet}>See pricing</Link></div></Prices>
       </section>
 
       <section className={`${wrap} pb-10`}>

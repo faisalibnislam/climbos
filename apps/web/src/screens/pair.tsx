@@ -6,7 +6,7 @@ import { everyVisit, faceUrl, figureCss, colorsOn, KINDS, versusCss, versusFigur
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { underPage } from "@/lib/headings";
 import { download } from "@/lib/download";
-import { money, plural, when } from "@/lib/format";
+import { plural, used, when } from "@/lib/format";
 import { isOver as over } from "@/lib/journey";
 import { namesOfSides } from "@/lib/side-names";
 import { Button, ButtonLink, Confirm, Empty, IconButton, Menu, Meter, Notice, PageHeader, Scroll, Tip, Waiting } from "@/ui/kit";
@@ -44,7 +44,7 @@ export function SideProgress({ s, n, mail }: { s: Side; n: number; mail: boolean
   return (
     <section className="flex flex-col gap-3 rounded-card border border-line-2 p-4">
       <div><h2 className="text-section-title">{name}</h2>{mail && s.title && <Tip text={s.title}><p className="truncate font-medium">{s.title}</p></Tip>}<p className="text-fg-2">{{ queued: "Waiting to start", running: s.done ? `${s.done} of ${plural(s.visitors, one)} done` : "Getting ready", paused: "Paused. Open it to continue.", finished: "The report is ready", failed: "It didn’t finish", interrupted: "It was stopped" }[s.status]}</p></div>
-      <Meter value={s.status === "finished" ? s.visitors : s.done} total={s.visitors} label={`Progress of ${name}`} /><p className="text-meta tabular-nums text-fg-2">{money(s.cost ?? s.charged)} used</p>
+      <Meter value={s.status === "finished" ? s.visitors : s.done} total={s.visitors} label={`Progress of ${name}`} /><p className="text-meta tabular-nums text-fg-2">{used(s.charged)} used</p>
     </section>
   );
 }

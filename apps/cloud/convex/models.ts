@@ -1,10 +1,10 @@
-// Which Claude model does which job. climbOS staff choose for everyone; a team they allow can choose for itself.
+// Which Claude model does which job. The platform owner chooses for everyone; a team they allow can choose for itself.
 // Everyone else never sees a model or its price, only credit.
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { caller, member, note, platformOwner, staff } from "./access";
+import { caller, member, note, onlyOwner, platformOwner } from "./access";
 import { fail, seal } from "./lib";
 import { monthNow, spentIn } from "./months";
 import { DOLLAR, MODELS } from "./money";
@@ -41,7 +41,7 @@ export const ofTeam = internalQuery({
   },
 });
 
-export const get = internalQuery({ args: { token: v.string() }, handler: async (ctx, { token }) => { await staff(ctx, token); return await usual(ctx); } });
+export const get = internalQuery({ args: { token: v.string() }, handler: async (ctx, { token }) => { await onlyOwner(ctx, token); return await usual(ctx); } });
 
 /** Changes climbOS's one row of choices. */
 async function change(ctx: MutationCtx, by: Id<"users">, part: Partial<Omit<Doc<"settings">, "_id" | "_creationTime">>) {
@@ -66,7 +66,7 @@ export const SEALED_FOR = "climbos";
 export const account = internalQuery({
   args: { token: v.string() },
   handler: async (ctx, { token }) => {
-    await staff(ctx, token);
+    await onlyOwner(ctx, token);
     const s = await ctx.db.query("settings").first(), now = await spentIn(ctx, monthNow());
     return { key: s?.key ? { tail: s.key.tail, addedAt: s.key.addedAt } : null, monthLimit: monthLimit(s), spent: now?.cost ?? 0, held: now?.held ?? 0, liveView: s?.liveView ?? "everyone", openSignUp: Boolean(s?.openSignUp) };
   },

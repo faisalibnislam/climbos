@@ -6,5 +6,5 @@ import { useApp } from "./app";
 /** `ask` starts a sentence. `buys` is true for the one person the Credit page can help. */
 export function useMoreCredit(needed: boolean): { ask: string; buys: boolean } {
   const { team, role } = useApp(), { data } = useData("credits.history", needed ? { team } : null), selling = Boolean(data?.buying);
-  return { ask: !selling ? "Ask climbOS for more credit" : role === "owner" ? "Add credit" : "Ask your team’s owner to add credit", buys: selling && role === "owner" };
+  return { ask: !selling ? "Ask climbOS for more credits" : role === "owner" ? "Buy more" : "Ask your team’s owner to buy more", buys: selling && role === "owner" };
 }

@@ -6,8 +6,8 @@ export const MOST_JOB_TEXT = 20_000, MOST_WANTED = 300, MOST_POINT = 200;
 /** What each document's scene can show, for refusals. */
 export const DOC_SHOWS = { deck: "one PDF or PowerPoint file (.pptx)", proposal: "one PDF or Word file (.docx), or pasted text", onePager: "one PDF, Word file (.docx) or picture, or pasted text" } as const;
 export const DOC_TITLES = { deck: "Deck", proposal: "Proposal", onePager: "One-pager" } as const;
-/** What a quick check may use before it asks, in dollars. It usually takes about half. Decks and proposals take more: readers turn many pages. */
-export const quickLimit = (type?: string): number => (type === "deck" || type === "proposal" ? 8 : 4);
+/** What a quick check may use before it asks, in hundreds of credits. It usually takes about half or less. Decks and proposals take more: readers turn many pages. */
+export const quickLimit = (type?: string): number => (type === "deck" || type === "proposal" ? 12 : 6);
 /** A document people go through page by page, unlike a job post or a press release. */
 export const isPaper = (type: string): type is keyof typeof DOC_SHOWS => Object.hasOwn(DOC_SHOWS, type);
 

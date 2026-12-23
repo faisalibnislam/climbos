@@ -3,6 +3,7 @@
 // then the original and the options are tested as one comparison, read by the same people in the same inbox.
 import { useState } from "react";
 import { chatApp, type Finding, type Run } from "@climbos/engine";
+import { About, limitSaid, rounded } from "@/lib/format";
 import { canRewriteAd } from "@/lib/ad-lines";
 import { canRewriteSocial } from "@/lib/post-words";
 import { call, refresh, type Answer } from "@/lib/call";
@@ -11,7 +12,7 @@ import { Button, Field, Icon, Notice, Waiting } from "@/ui/kit";
 import { spends, useApp } from "./app";
 import { FixAgainAd } from "./fix-again-ad";
 import { FixAgainSocial } from "./fix-again-social";
-import { FixAgainSheet, keeper, LETTERS, SIDES, usd, type Starting } from "./fix-again-sheet";
+import { FixAgainSheet, keeper, LETTERS, SIDES, type Starting } from "./fix-again-sheet";
 
 export { FixAgainFooter, STUCK_AFTER } from "./fix-again-sheet";
 
@@ -89,12 +90,12 @@ export function FixAgainView({ part, got, drafts, edit, busy, chat, writeMore }:
           </section>
         );
       })}
-      {got.kept && <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line-2 pt-5"><Button size="small" icon="pen" disabled={busy} onClick={writeMore}>Write two more</Button><p className="text-meta text-fg-2">Costs up to {usd(got.more)} of credit and replaces {drafts.length > 1 ? "these two" : "this one"}.</p></div>}
+      {got.kept && <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line-2 pt-5"><Button size="small" icon="pen" disabled={busy} onClick={writeMore}>Write two more</Button><p className="text-meta text-fg-2">Takes up to {limitSaid(rounded(got.more) / 100)} and replaces {drafts.length > 1 ? "these two" : "this one"}.</p></div>}
       <div className="flex flex-col gap-1 border-t border-line-2 pt-5">
-        <p>The same {got.people} people read {sides > 2 ? "all three" : "both"}, in the same inbox. About {usd(got.estimate)}.</p>
-        <p className="text-meta text-fg-2">Each can spend up to {usd(got.limit.each)}, {usd(got.limit.total)} in all.{chat ? ` ${chat} made this report, so these run on the team’s credit.` : ""}</p>
+        <p>The same {got.people} people read {sides > 2 ? "all three" : "both"}, in the same inbox. {About(got.estimate)}.</p>
+        <p className="text-meta text-fg-2">Each can use up to {limitSaid(got.limit.each)}, {limitSaid(got.limit.total)} in all.{chat ? ` ${chat} made this report, so these take the team’s credits.` : ""}</p>
       </div>
-      {got.limit.low && <Notice tone="amber" text={`This test’s spending limit of ${usd(got.limit.total)} is too low for ${SIDES[sides]} versions. Each needs at least ${usd(MIN_LIMIT)}.`} />}
+      {got.limit.low && <Notice tone="amber" text={`This test’s limit of ${limitSaid(got.limit.total)} is too low for ${SIDES[sides]} versions. Each needs at least ${limitSaid(MIN_LIMIT)}.`} />}
       {busy && <Waiting text={`Starting ${sides > 2 ? "the three tests" : "both tests"}`} />}
     </div>
   );

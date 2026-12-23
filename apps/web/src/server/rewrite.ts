@@ -2,10 +2,11 @@
 // in the sender's own words. The person edits them and tests them beside the original with the same people (`subjectVersions`).
 import "server-only";
 import { createHash } from "node:crypto";
-import { ClaudeError, declined, estimateText, object, problem, replyText, string, unreadable, type Brain, type Finding, type Json, type Message, type Run } from "@climbos/engine";
+import { ClaudeError, declined, object, problem, replyText, string, unreadable, type Brain, type Finding, type Json, type Message, type Run } from "@climbos/engine";
 import { spamWords } from "@climbos/email";
 import type { Args } from "@climbos/cloud/client";
 import { DOLLAR } from "@climbos/cloud/money";
+import { textCost } from "@/lib/more-cost";
 import { cloud, CloudError } from "./cloud";
 import { act, gateway, plainly } from "./people";
 import { canRewrite, charCount, CONTROL, HIDDEN, MIN_LIMIT, MOST_PREVIEW, MOST_SUBJECT, NOT_REWRITABLE, oneLine, same, sideLimit } from "@/lib/subject-lines";
@@ -112,8 +113,8 @@ export async function writeSubjects(brain: Brain, model: string, input: Input, s
 
 /** The most one answer may have, and more tokens than one request reads. Writing takes two requests at most, and the second reads the first's answer too. */
 const MOST_OUT = 4000, MOST_IN = 9000;
-/** The most writing two options can cost, in dollars of credit. It usually costs far less. */
-const writingCost = (t: { use: { prepare: string }; pays: string | null }) => estimateText(t.use.prepare, 2 * MOST_IN + MOST_OUT, 2 * MOST_OUT) * (t.pays && t.pays !== "credit" ? 1 : 1.5);
+/** The most writing two options can cost, where 1 is 100 credits. It usually costs far less. */
+const writingCost = (t: { use: { prepare: string }; pays: string | null }) => 2 * textCost(t.use.prepare, MOST_IN + MOST_OUT / 2, MOST_OUT); // two requests at most
 
 /** What readers said at the steps a finding points to, at most five. */
 export const quotesOf = (run: Run, f: Finding) => f.evidence.flatMap((e) => {
@@ -159,8 +160,8 @@ export async function writtenOnce<O>(who: { token: string; team: NonNullable<Arg
 type Team = Args<"web", "teams.get">["team"];
 /**
  * Two options for a subject-line finding (one when only one could be written), with the original, how many people would read every side,
- * what each side and all of them together may spend, and about what the comparison costs in dollars of credit. Written on the team's prepare model and charged as "Subject lines, headlines and post text" in Spending. Members and up.
- * They are written once, as `writtenOnce` says, and `more` is the most two others can cost in dollars.
+ * what each side and all of them together may spend, and about what the comparison costs where 1 is 100 credits. Written on the team's prepare model and charged as "Subject lines, headlines and post text" in Spending. Members and up.
+ * They are written once, as `writtenOnce` says, and `more` is the most two others can cost.
  */
 export async function subjectOptions(who: { token: string; team: Team }, uuid: string, findingId: string, signal: AbortSignal, fresh?: string, wait?: boolean) {
   const t = await cloud("teams.get", { token: who.token, team: who.team });

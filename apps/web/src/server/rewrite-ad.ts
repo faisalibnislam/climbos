@@ -1,10 +1,11 @@
 // Fix and test again: climbOS writes two sets of headlines and descriptions for a finding about a search ad's words, from what the ad and
 // its landing page say. The person edits them and tests them beside the original with the same searchers (`adVersions`).
 import "server-only";
-import { AD_LIMITS, AD_SUPERLATIVES, adChecks, adLength, array, ClaudeError, declined, estimateText, mainWords, object, problem, readAd, replyText, string, unreadable, type Brain, type Finding, type Json, type Message, type SearchAd } from "@climbos/engine";
+import { AD_LIMITS, AD_SUPERLATIVES, adChecks, adLength, array, ClaudeError, declined, mainWords, object, problem, readAd, replyText, string, unreadable, type Brain, type Finding, type Json, type Message, type SearchAd } from "@climbos/engine";
 import { namesBrand } from "@climbos/scenes";
 import type { Args } from "@climbos/cloud/client";
 import { DOLLAR } from "@climbos/cloud/money";
+import { textCost } from "@/lib/more-cost";
 import { adLines, canRewriteAd, hasHidden, NOT_REWRITABLE_AD, sameLines, withoutHidden } from "@/lib/ad-lines";
 import { CONTROL, MIN_LIMIT, sideLimit } from "@/lib/subject-lines";
 import { cloud, CloudError } from "./cloud";
@@ -152,17 +153,17 @@ export async function writeAds(brain: Brain, model: string, input: Input, signal
 
 /** The most one answer may have, and more tokens than one request reads. A set takes two requests at most, and the second reads the first's answer too. */
 const MOST_OUT = 6000, MOST_IN = 9000;
-/** The most writing one set can cost, in dollars of credit. It usually costs far less. */
-const writingCost = (t: { use: { prepare: string }; pays: string | null }) => estimateText(t.use.prepare, 2 * MOST_IN + MOST_OUT, 2 * MOST_OUT) * (t.pays && t.pays !== "credit" ? 1 : 1.5);
+/** The most writing one set can cost, where 1 is 100 credits. It usually costs far less. */
+const writingCost = (t: { use: { prepare: string }; pays: string | null }) => 2 * textCost(t.use.prepare, MOST_IN + MOST_OUT / 2, MOST_OUT); // two requests at most
 type Team = Args<"web", "teams.get">["team"];
 /**
  * Two options for a finding about a finished search ad's words (one when only one could be written), with the original, how many people would
- * meet every side, what each side and all of them together may spend, and about what the comparison costs in dollars of credit. Written on the
+ * meet every side, what each side and all of them together may spend, and about what the comparison costs where 1 is 100 credits. Written on the
  * team's prepare model and charged as "Subject lines, headlines and post text" in Spending. Members and up. Asked twice at once, it pays once, and options
  * already written come back for half an hour. `note` and `page` are there when the earlier results page can't be read, so a new one has to be
- * written: `page` is the most it can cost in dollars, and both totals have it in them.
+ * written: `page` is the most it can cost, and both totals have it in them.
  * `fresh` is the `set` of options the person has and wants others than: only that set is replaced, so the same ask twice still pays once.
- * `kept` says these were written before, and `more` is the most two others can cost in dollars.
+ * `kept` says these were written before, and `more` is the most two others can cost.
  */
 export async function adOptions(who: { token: string; team: Team }, uuid: string, findingId: string, signal: AbortSignal, fresh?: string, wait?: boolean) {
   const t = await cloud("teams.get", { token: who.token, team: who.team });

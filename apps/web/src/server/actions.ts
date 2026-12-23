@@ -8,6 +8,7 @@ import { createHmac } from "node:crypto";
 import { promises as dns } from "node:dns";
 import sharp from "sharp";
 import type { Args, Result } from "@climbos/cloud/client";
+import { inCredit } from "@climbos/cloud/money";
 import { estimateQuestion, estimateTranslation, fixTask, fixTitle, hostOf, isComplete, withFaces, type Brain, type Persona, type Run, type SubjectType } from "@climbos/engine";
 import { z } from "zod";
 import { cloud, CloudError, env, site } from "./cloud";
@@ -158,7 +159,7 @@ export const custom = {
   },
   /** A monthly test of a competitor's public site. The limit is the one the person typed: nothing here fills one in. */
   "watches.create": async (a: Ask, p: { team: Team; name: string; url: string; set?: string; visitors: number; limit?: number | null; firstAt: number }) => {
-    if (typeof p.limit !== "number" || !(p.limit > 0)) throw new CloudError("invalid", "Set a spending limit for each month’s test.");
+    if (typeof p.limit !== "number" || !(p.limit > 0)) throw new CloudError("invalid", "Set a limit for each month’s test.");
     const token = signedIn(a), who = { token, team: p.team }, start = await cloud("teams.get", who);
     const { setup, host, limit, kind } = await prepare(who, { url: String(p.url), mode: "motivation", set: p.set, count: Number(p.visitors), spendLimit: p.limit }, start);
     return await cloud("watches.create", { ...who, name: String(p.name), url: setup.url, host, setup: JSON.stringify({ ...setup, polite: true }), visitors: setup.personas.length, kind, every: "month", limit, firstAt: Number(p.firstAt), drop: 10 });
@@ -233,11 +234,11 @@ export const custom = {
     await cloud("afterwards.answered", { ...which, visit: visit.id, question: question.data, answer });
     return answer;
   },
-  /** One question to every visitor who finished. Without `go`: how many would answer and what it would cost, in dollars of credit. */
+  /** One question to every visitor who finished. Without `go`: how many would answer and what it would cost, where 1 is 100 credits. */
   "visitor.askAll": async (a: Ask, p: { team: Team; uuid: string; question: string; go: boolean }) => {
     const token = signedIn(a), which = { token, team: p.team, uuid: String(p.uuid) };
     const [stored, before, t] = await Promise.all([cloud("runs.get", which), cloud("afterwards.questions", which), cloud("teams.get", { token, team: p.team })]), run = assemble(stored), count = run.visits.filter(isComplete).length;
-    const cost = estimateQuestion(t.use.questions) * count * (t.pays === "credit" ? 1.5 : 1);
+    const cost = inCredit(estimateQuestion(t.use.questions) * count, count);
     if (!p.go) return { count, cost, answers: [] as { visit: string; answer: string }[], failed: 0 };
     if (t.role === "viewer") throw new CloudError("forbidden", "Viewers can’t ask visitors. Ask a member to do it.");
     const question = z.string().trim().min(1, "Type a question.").max(500, "Keep the question under 500 characters.").safeParse(p.question);
@@ -262,12 +263,12 @@ export const custom = {
     await store().catch(async () => { await new Promise((r) => setTimeout(r, 1000)); await store(); });
     return { count, cost, answers, failed: all.length - answers.length };
   },
-  /** Without `go`: what the translation would cost, in dollars of credit. */
+  /** Without `go`: what the translation would cost, where 1 is 100 credits. */
   "report.translate": async (a: Ask, p: { team: Team; uuid: string; language: string; go: boolean }) => {
     const token = signedIn(a), which = { token, team: p.team, uuid: String(p.uuid) }, language = String(p.language), { known, missing } = await textsOf({ token, team: p.team }, which.uuid, language);
     if (!missing.length) return { ready: true, cost: 0 };
     const t = await cloud("teams.get", { token, team: p.team });
-    if (!p.go) return { ready: false, cost: estimateTranslation(missing, t.use.translate) * (t.pays === "credit" ? 1.5 : 1) };
+    if (!p.go) return { ready: false, cost: inCredit(estimateTranslation(missing, t.use.translate), 3) };
     await translateAll(token, p.team, t.use.translate, missing, language, a.request.signal, async (words) => { await cloud("afterwards.keep", { ...which, key: `language:${language}`, body: JSON.stringify({ ...known, ...words }) }); });
     return { ready: true, cost: 0 };
   },
@@ -342,7 +343,7 @@ export const custom = {
     }
     await cloud("teams.setCustomKey", { token, team: p.team, key });
   },
-  /** climbOS's own key, which pays for everyone else. Staff only. */
+  /** climbOS's own key, which pays for everyone else. The platform owner only. */
   "models.saveKey": async (a: Ask, p: { key: string }) => {
     const token = signedIn(a), key = String(p.key).trim();
     await cloud("models.account", { token });

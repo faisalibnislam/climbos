@@ -3,9 +3,10 @@
 // The file is read in this browser and never sent. A group keeps shares by country and device, and nothing else.
 import { useMemo, useReducer, useRef, useState } from "react";
 import { cut } from "@climbos/cloud/cut";
-import { conditions, countryCode, countryCodes, countryName, decodeText, estimateText, fitOf, groupLine, inCountry, matchPeople, MOST_LINES, MOST_NAMED, mostlyReturning, onDevices, percent, phoneShare, readTables, REST, shapeAudience, trafficShape, typedShape, unknownShare, type Persona, type Shape, type Table } from "@climbos/engine";
+import { conditions, countryCode, countryCodes, countryName, decodeText, fitOf, groupLine, inCountry, matchPeople, MOST_LINES, MOST_NAMED, mostlyReturning, onDevices, percent, phoneShare, readTables, REST, shapeAudience, trafficShape, typedShape, unknownShare, type Persona, type Shape, type Table } from "@climbos/engine";
+import { textCost } from "@/lib/more-cost";
 import { call, refresh, useAct, useData } from "@/lib/call";
-import { about as dollars, plural } from "@/lib/format";
+import { about as said, plural } from "@/lib/format";
 import { FileDrop, type DropFile } from "@/ui/file-drop";
 import { Button, Field, Icon, IconButton, Notice, NumberField, Select, Sheet, TextArea, Waiting } from "@/ui/kit";
 import { useApp, type Set, type TeamId } from "./app";
@@ -88,8 +89,8 @@ export async function writeLate(work: Promise<Persona[]>, name: string, closed: 
   try { const people = await work; if (closed.current) tell({ tone: "sage", text: savedIn(people.length, name) }); else show(people); }
   catch (e) { if (!closed.current) throw e; tell({ tone: "red", text: `The people for “${name.trim()}” couldn’t be written or saved.` }); }
 }
-/** Dollars at Claude's price for writing this many people. */
-const writingCost = (model: string, count: number) => estimateText(model, 2000 + 100 * count, 500 * count);
+/** What writing this many people takes, where 1 is 100 credits. */
+const writingCost = (model: string, count: number) => textCost(model, 2000 + 100 * count, 500 * count);
 
 const KINDS = ["Computer", "Phone", "Tablet"] as const;
 function Percent({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
@@ -227,7 +228,7 @@ export function TrafficSheet({ sets, from, onClose, onDone, onLate }: { sets: Se
     await writeLate(work, name, closed, (people) => setMade({ id, people }), onLate);
   });
   const close = () => { closed.current = true; if (made) onDone(made.id); else onClose(); };
-  const cost = t ? dollars(writingCost(t.use.people, count) * (t.pays === "credit" ? 1.5 : 1)) : null;
+  const cost = t ? said(writingCost(t.use.people, count)) : null;
   const progress = job && <ChatJob key={job.uuid} uuid={job.uuid} done={(j) => {
     const into = j.status === "done" ? (JSON.parse(j.result ?? "{}") as { set?: string }).set : undefined;
     setJob({ uuid: job.uuid, over: true });

@@ -25,18 +25,18 @@ export default function Docs() {
     <div className="mx-auto grid w-full max-w-[72rem] gap-x-16 px-5 pb-20 pt-12 sm:px-8 lg:grid-cols-[180px_minmax(0,1fr)]">
       <div className="lg:col-start-2">
         <h1 className="font-display text-[36px] leading-[38px] tracking-[-0.04em] sm:text-[52px] sm:leading-[54px]">Developer documentation</h1>
-        <p className="mt-5 max-w-[42rem] pb-10 text-site-lede text-fg-2">Start tests, read reports and hear when they finish, from your own service. Everything uses your team’s credit and your team’s branding.</p>
+        <p className="mt-5 max-w-[42rem] pb-10 text-site-lede text-fg-2">Start tests, read reports and hear when they finish, from your own service. Everything uses your team’s credits and your team’s branding.</p>
       </div>
       <nav aria-label="On this page" className="mb-10 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mb-0 lg:pt-4">
         <ul className="flex flex-wrap gap-x-5 gap-y-2 text-ui lg:sticky lg:top-8 lg:flex-col lg:gap-y-3">{SECTIONS.map(([id, name]) => <li key={id}><a href={`#${id}`} className="rounded-tiny text-fg-2 hover:text-fg">{name}</a></li>)}</ul>
       </nav>
       <div className="min-w-0 lg:col-start-2">
         <Section id="keys" title="API keys">
-          <P>An owner or admin makes a key in <Link className={link} href="/app/settings/connections">Settings, API and apps</Link>. It’s shown once. Send it with every request, and only from a server: anyone with the key can spend your credit.</P>
-          <Code label="Checking the credit">{`curl https://climbos.app/api/v1/credit \\
+          <P>An owner or admin makes a key in <Link className={link} href="/app/settings/connections">Settings, API and apps</Link>. It’s shown once. Send it with every request, and only from a server: anyone with the key can use your credits.</P>
+          <Code label="Checking your credits">{`curl https://climbos.app/api/v1/credit \\
   -H "Authorization: Bearer cos_live_…"
 
-{ "balance_usd": 42.5, "set_aside_usd": 0 }`}</Code>
+{ "credits": 4250, "credits_set_aside": 0 }`}</Code>
           <P>Give each key only what it needs.</P>
           <Table head={["Permission", "Allows"]} rows={[
             [<C key="a">runs:read</C>, "Reading tests, reports, visitor sets and the balance"],
@@ -50,7 +50,7 @@ export default function Docs() {
   -H "Authorization: Bearer $CLIMBOS_KEY" \\
   -H "Content-Type: application/json" \\
   -H "Idempotency-Key: release-214" \\
-  -d '{ "url": "example.com", "visitors": 10, "spend_limit_usd": 6 }'`}</Code>
+  -d '{ "url": "example.com", "visitors": 10, "credits_limit": 600 }'`}</Code>
           <Table head={["Field", "Meaning"]} rows={[
             [<C key="a">url</C>, "The website. Required. It must be reachable from the internet"],
             [<C key="a">mode</C>, <><C>blind</C>: visitors know nothing about the site (the default). <C>motivation</C>: each has a personal reason to visit. <C>task</C>: all try the same task. Page tests use reasons to read; task and blind modes are for websites</>],
@@ -59,12 +59,12 @@ export default function Docs() {
             [<C key="a">quick_check</C>, <><C>true</C> sends three visitors and returns a one-page answer. It finds only the obvious problems</>],
             [<C key="a">trial_condition</C>, <>Makes one thing harder for everyone: <C>slow</C> connection, <C>largeText</C>, <C>returning</C> for a second visit, or <C>interrupted</C> halfway. Such a test gets no grade</>],
             [<C key="a">compare_with</C>, <>A second website for the same visitors, at twice the cost. <C>compare_as</C> is <C>competitor</C> (the default) or <C>versions</C> of one design</>],
-            [<C key="a">landing_page</C>, <>With a <C>subject</C> of type <C>searchAd</C>, <C>true</C> sends the people who click the ad on to its landing page, as a second test. Both share the spending limit. Without one, they get twice the team’s own</>],
+            [<C key="a">landing_page</C>, <>With a <C>subject</C> of type <C>searchAd</C>, <C>true</C> sends the people who click the ad on to its landing page, as a second test. Both share the limit. Without one, they get twice the team’s own</>],
             [<C key="a">own_language</C>, <><C>true</C> lets visitors who grew up with another language think in it, and see the site in it when it has one</>],
             [<C key="a">visitors</C>, "1 to 50"],
             [<C key="a">visitor_set</C>, <>An id from <C>GET /visitor-sets</C>. Without one, climbOS uses its fifty everyday people</>],
             [<C key="a">devices</C>, <><C>mixed</C> (the default), <C>desktop</C> or <C>phone</C></>],
-            [<C key="a">spend_limit_usd</C>, "Pauses the test at this much credit, from 0.1 to 500"],
+            [<C key="a">credits_limit</C>, "Pauses the test when it has used this many credits, from 10 to 50,000"],
             [<C key="a">parallel</C>, "Visitors at the same time, 1 to 6"],
           ]} />
           <P>Anything you leave out comes from the team’s settings. Repeat a request with the same <C>Idempotency-Key</C> within two days and you get the first test back instead of a second one.</P>
@@ -72,10 +72,10 @@ export default function Docs() {
             [<C key="a">GET /tests</C>, <>Lists tests, newest first. <C>limit</C> goes up to 100. Pass <C>next_before</C> back as <C>before</C> for the next page</>],
             [<C key="a">GET /tests/:id</C>, "Progress, and the result once it has finished"],
             [<C key="a">POST /tests/:id/pause</C>, "Visitors stop after their current step"],
-            [<C key="a">POST /tests/:id/resume</C>, <>Carries on. Add <C>{"{ \"spend_limit_usd\": 10 }"}</C> to raise the limit</>],
+            [<C key="a">POST /tests/:id/resume</C>, <>Carries on. Add <C>{"{ \"credits_limit\": 1000 }"}</C> to raise the limit</>],
             [<C key="a">POST /tests/:id/finish</C>, "Writes the report from the visitors who are done"],
             [<C key="a">POST /tests/:id/cancel</C>, "Stops without a report"],
-            [<C key="a">POST /tests/:id/questions</C>, <>Asks one visitor of a finished test something: <C>{"{ \"visitor\": \"V01\", \"question\": \"…\" }"}</C>. Uses a little credit</>],
+            [<C key="a">POST /tests/:id/questions</C>, <>Asks one visitor of a finished test something: <C>{"{ \"visitor\": \"V01\", \"question\": \"…\" }"}</C>. Uses a few credits</>],
             [<C key="a">DELETE /tests/:id</C>, "Deletes the test. It’s erased for good after 30 days"],
           ]} />
         </Section>
@@ -90,8 +90,8 @@ export default function Docs() {
   "visitors_done": 10,
   "score": 71,
   "headline": "Everyone understood the shop, but almost everyone left before ordering",
-  "charged_usd": 4.38,
-  "spend_limit_usd": 6,
+  "credits_used": 438,
+  "credits_limit": 600,
   "created_at": "2026-12-20T09:12:40.000Z",
   "updated_at": "2026-12-20T09:31:05.000Z",
   "result": {
@@ -147,7 +147,7 @@ export default function Docs() {
 
 { "error": { "code": "credit", "message": "…" } }`}</Code>
           <Table head={["Status", "Meaning"]} rows={[
-            ["400", "Something in the request can’t be used. The message says what"], ["401", "The key is missing, wrong or turned off"], ["402", "Not enough credit, or climbOS has reached its own limit for the month"],
+            ["400", "Something in the request can’t be used. The message says what"], ["401", "The key is missing, wrong or turned off"], ["402", "Not enough credits, or climbOS has reached its own limit for the month"],
             ["403", "The key doesn’t have that permission, or the team is suspended"], ["404", "Not found"], ["409", "Already taken or already done"],
             ["429", <>Too many requests. Wait for the number of seconds in <C>Retry-After</C></>], ["500, 503", "A problem on our side. Try again"],
           ]} />
@@ -174,7 +174,7 @@ export function verify(headers, rawBody, secret) {   // secret: whsec_…
         <Section id="mcp" title="Chat apps (MCP)">
           <P>Add this address to a chat app that supports remote MCP connections. It opens climbOS for you to sign in and choose a team.</P>
           <Code label="The MCP address">https://climbos.app/api/mcp</Code>
-          <P>The app can start, read, pause and end tests, compare two sites, ask visitors questions, follow problems and retest them, list your visitor sets, check your credit and make a report link. It’s told to ask you before raising a limit or sharing a report. Disconnect it in Settings whenever you like. You can also send an API key as the bearer token.</P>
+          <P>The app can start, read, pause and end tests, compare two sites, ask visitors questions, follow problems and retest them, list your visitor sets, check your credits and make a report link. It’s told to ask you before raising a limit or sharing a report. Disconnect it in Settings whenever you like. You can also send an API key as the bearer token.</P>
         </Section>
 
         <Section id="oauth" title="Let your users connect">

@@ -16,6 +16,8 @@ export const saysCredits = (micro: number) => { const n = Math.floor(micro / CRE
 
 /** What a request takes in credit: Claude's price and the servers' part, twice, so that a credit is worth $0.005. */
 export const charge = (cost: number) => Math.ceil((cost + SERVER) * 2);
+/** The same for an estimate: what `requests` requests that cost this many dollars at Claude take, where 1 is 100 credits. */
+export const inCredit = (dollars: number, requests = 1) => (dollars + (requests * SERVER) / DOLLAR) * 2;
 
 type Price = { title: string; input: number; output: number; cacheRead: number; /** Costs more above this many prompt tokens. */ long?: { over: number; times: number } };
 /**

@@ -28,14 +28,14 @@ export default function Terms() {
       <p>Visitors are simulated by AI. They find problems well, but they can be wrong, miss things or describe something that isn’t there. They don’t show how many real people will buy or sign up. Check important decisions with real people.</p>
       <p>Reports belong to you. If you send one under your own brand, don’t tell people that its visitors were real.</p>
 
-      <h2 id="credit">Credit and payment</h2>
+      <h2 id="credit">Credits and payment</h2>
       <ul>
-        <li>Credit may not be on sale for every account yet. We may give a team credit, or pay for its tests ourselves, and can stop doing so. What follows about buying applies once credit is on sale.</li>
-        <li>Tests are paid for with credit. Each test takes credit as it runs. You see an estimate before you start, and the test shows what it took. A test can take more or less than the estimate, up to the limit you set.</li>
-        <li>While a test runs we set some credit aside. What isn’t used goes back to your balance.</li>
-        <li>If a test fails because of a fault of ours, write to us and we will return the credit it used.</li>
-        <li>Credit can be used only for climbOS. It isn’t money, can’t be exchanged for money except where the law requires a refund, and can’t be moved to another team.</li>
-        <li>Polar sells the credit as merchant of record and handles payment, invoices, sales tax and refunds. Its terms apply to the purchase.</li>
+        <li>Credits may not be on sale for every account yet. We may give a team credits, or pay for its tests ourselves, and can stop doing so. What follows about buying applies once credits are on sale.</li>
+        <li>Tests are paid for with credits, which you buy in packages. A package is a one-time purchase, not a subscription. Each test takes credits as it runs. You see an estimate before you start, and the test shows what it took. A test can take more or less than the estimate, up to the limit you set.</li>
+        <li>While a test runs we set some credits aside. What isn’t used goes back to your balance.</li>
+        <li>If a test fails because of a fault of ours, write to us and we will return the credits it used.</li>
+        <li>Credits can be used only for climbOS. They aren’t money, can’t be exchanged for money except where the law requires a refund, and can’t be moved to another team. When a purchase is refunded, we take back the credits it brought, or the same share of them for a part refund.</li>
+        <li>Polar sells the credits as merchant of record and handles payment, invoices, sales tax and refunds. Its terms apply to the purchase.</li>
         <li>We may change the rate for future tests. We will give owners at least 30 days’ notice by email before a price increase.</li>
       </ul>
 
@@ -54,7 +54,7 @@ export default function Terms() {
         <li>process the data only on your documented instructions, which are these terms and what you do in climbOS, unless the law requires otherwise, and tell you if we think an instruction breaks data protection law;</li>
         <li>make sure everyone who can access the data keeps it confidential;</li>
         <li>keep appropriate security measures, including encryption, sign-in with a second factor, separation of teams, and limited, recorded staff access;</li>
-        <li>use only the companies listed in the <Link href="/privacy#subprocessors">privacy policy</Link>, under written terms that protect the data at least as well as these, and stay responsible for them. We will give you 30 days’ notice by email before adding or replacing one. If you object on reasonable grounds and we can’t resolve it, you can close your account and have your unused credit refunded;</li>
+        <li>use only the companies listed in the <Link href="/privacy#subprocessors">privacy policy</Link>, under written terms that protect the data at least as well as these, and stay responsible for them. We will give you 30 days’ notice by email before adding or replacing one. If you object on reasonable grounds and we can’t resolve it, you can close your account and have your unused credits refunded;</li>
         <li>help you, as far as we reasonably can, with requests from people exercising their rights, and with security, breach notices, impact assessments and regulators;</li>
         <li>tell you without undue delay, and within 48 hours where possible, after we learn of a personal data breach that affects your data;</li>
         <li>delete the data within 30 days of you deleting it or closing the account, unless the law requires us to keep it. You can export reports before then;</li>
@@ -64,7 +64,7 @@ export default function Terms() {
       <p>You are responsible for having a lawful basis for the data on the pages you test and for the instructions you give us.</p>
 
       <h2 id="api">API, webhooks and connected apps</h2>
-      <p>You may build climbOS into your own service and show its reports to your customers. Keep your keys secret, stay within the published limits, and don’t resell bare access to the API. An app you connect acts for you and uses your team’s credit.</p>
+      <p>You may build climbOS into your own service and show its reports to your customers. Keep your keys secret, stay within the published limits, and don’t resell bare access to the API. An app you connect acts for you and uses your team’s credits.</p>
 
       <h2>Availability and changes</h2>
       <p>We work to keep climbOS available, but can’t promise it will never be interrupted. It depends on other companies, including Anthropic, whose models and prices can change. We may change or retire features and will tell you before removing something you have paid for.</p>

@@ -3,7 +3,7 @@
 import { useEffect, useId, useState } from "react";
 import { letter } from "@climbos/engine";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
-import { DOLLAR, money, plural, when } from "@/lib/format";
+import { DOLLAR, plural, used, when } from "@/lib/format";
 import { Button, ButtonLink, Card, Confirm, Copy, cx, Empty, Grade, Icon, Notice, NumberField, Pad, PageHeader, Row, Scroll, Select, Switch, Tag, textLink, Waiting } from "@/ui/kit";
 import { Competitors, HOW, WatchSheet } from "./watch";
 import { useApp, spends, VIEWER_NOTE } from "./app";
@@ -41,9 +41,9 @@ function One({ s }: { s: Schedule }) {
   const change = (part: { on?: boolean; drop?: number; now?: boolean }) => act(async () => { await call("schedules.change", { team, id: s.id, ...part }); refresh("schedules.list", "runs.list"); });
   return (
     <Card title={s.host} action={<span className="flex items-center gap-2.5 text-fg-2">{s.on ? "On" : "Off"}<Switch label={`Schedule for ${s.host}`} on={s.on} disabled={busy} onChange={(on) => void change({ on })} /></span>}>
-      {(error ?? s.problem) && <Pad><Notice text={(error ?? s.problem)!} tone={error ? undefined : "amber"}>{!error && role === "owner" && /credit/i.test(s.problem!) && <ButtonLink size="small" href="/app/settings/credits">Add credit</ButtonLink>}</Notice></Pad>}
+      {(error ?? s.problem) && <Pad><Notice text={(error ?? s.problem)!} tone={error ? undefined : "amber"}>{!error && role === "owner" && /credit/i.test(s.problem!) && <ButtonLink size="small" href="/app/settings/credits">Buy credits</ButtonLink>}</Notice></Pad>}
       <Pad className="flex flex-wrap items-center justify-between gap-4">
-        <div className="min-w-0"><p className="flex flex-wrap items-center gap-2 font-medium">{REPEATS[s.every]}{s.kind === "quick" && <Tag text="Quick check" />}</p><p className="text-fg-2">{comes(s)}</p><p className="text-meta text-fg-2">{s.audiences ? `${s.audiences.length} audiences (${s.audiences.join(", ")}), up to ${money(s.most)} in all each time` : `${plural(s.visitors, "visitor")}, up to ${money(s.limit)} each time`}</p></div>
+        <div className="min-w-0"><p className="flex flex-wrap items-center gap-2 font-medium">{REPEATS[s.every]}{s.kind === "quick" && <Tag text="Quick check" />}</p><p className="text-fg-2">{comes(s)}</p><p className="text-meta text-fg-2">{s.audiences ? `${s.audiences.length} audiences (${s.audiences.join(", ")}), up to ${used(s.most)} in all each time` : `${plural(s.visitors, "visitor")}, up to ${used(s.limit)} each time`}</p></div>
         <Grades grades={s.grades} />
       </Pad>
       <Pad className="flex flex-wrap items-center gap-2 !py-3">
@@ -70,7 +70,7 @@ export function Schedules() {
       <PageHeader title="Schedules" subtitle={wrong ? `${wrong} ${wrong === 1 ? "needs" : "need"} your attention` : "Tests that start by themselves, and an email when a grade drops"}>{empty ? null : spends(role) ? <ButtonLink kind="primary" icon="plus" href="/app/new?repeat=week">New schedule</ButtonLink> : <span className="text-meta text-fg-2">{VIEWER_NOTE}</span>}</PageHeader>
       <Scroll center={empty}>
         {error ? <Notice text={error.message} /> : !data || !watches ? <Waiting text="Loading schedules" /> : !data.length && !watches.length ? <Empty icon="clock" title="No schedules yet" text={`Pick a website and how often to test it. It is listed here with its grades, and you get an email when the grade drops.${spends(role) ? "" : ` ${VIEWER_NOTE}`}`}>{spends(role) && <><ButtonLink kind="primary" href="/app/new?repeat=week">New schedule</ButtonLink><button type="button" className={cx(textLink, "h-9 basis-full")} onClick={add}>Or watch a competitor each month</button></>}</Empty>
-          : <div className="flex flex-col gap-6">{inOrder(data).map((s) => <One key={s.id} s={s} />)}{watches.length ? <Competitors watches={watches} onAdd={add} /> : spends(role) && <Card title="Competitors"><Row title="See what changes at a competitor each month" note={HOW}><Button onClick={add}>Watch a competitor</Button></Row></Card>}{most > 0 && <p className="text-fg-2">Weekly and monthly tests use at most {money(Math.ceil(most / DOLLAR) * DOLLAR)} of credit a month. Most use less than their limit.</p>}</div>}
+          : <div className="flex flex-col gap-6">{inOrder(data).map((s) => <One key={s.id} s={s} />)}{watches.length ? <Competitors watches={watches} onAdd={add} /> : spends(role) && <Card title="Competitors"><Row title="See what changes at a competitor each month" note={HOW}><Button onClick={add}>Watch a competitor</Button></Row></Card>}{most > 0 && <p className="text-fg-2">Weekly and monthly tests use at most {used(Math.ceil(most / DOLLAR) * DOLLAR)} a month. Most use less than their limit.</p>}</div>}
       </Scroll>
       {adding && <WatchSheet onClose={() => setAdding(false)} />}
     </>

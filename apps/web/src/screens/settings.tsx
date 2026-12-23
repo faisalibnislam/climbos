@@ -4,13 +4,14 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ModelUse } from "@climbos/engine";
 import { call, Problem, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { logged } from "@/lib/connect";
-import { day, DOLLAR, money, plural, when } from "@/lib/format";
+import { CREDIT } from "@climbos/cloud/money";
+import { credits, day, DOLLAR, limitSaid, money, plural, used, when } from "@/lib/format";
 import { askMac, useMacSignIns } from "@/lib/mac";
 import { ChatApps, useLocalMcp } from "./chat-app";
 import { Button, Card, Check, Confirm, Copy, cx, Field, Icon, type IconName, Menu, Notice, NumberField, Pad, PageHeader, Row, Scroll, Select, Sheet, Switch, Tag, TextArea, useTabInView, textLink, Waiting, inlineLink } from "@/ui/kit";
 import { manages, type Role, roleName, roleNote, spends, useApp, VIEWER_NOTE } from "./app";
 import { Avatar, TeamAvatar, squarePicture } from "@/ui/avatar";
-import { ModelJobs, ModelPrices } from "./models";
+import { ModelJobs } from "./models";
 import { Spending } from "./spending";
 import { currentTheme, setTheme, themeTitle, type Theme } from "@/ui/theme";
 import { Channels } from "./settings-channels";
@@ -22,7 +23,7 @@ type Team = Answer<"teams.get">;
 const SECTIONS: { id: string; title: string; icon: IconName; subtitle: string; page: (p: { t: Team }) => ReactNode }[] = [
   { id: "account", title: "Account", icon: "user", subtitle: "You, and how you sign in", page: Account },
   { id: "team", title: "Team", icon: "users", subtitle: "Who can see and run tests", page: TeamPage },
-  { id: "credits", title: "Credit", icon: "circle-dollar", subtitle: "What tests cost and what is left", page: Credits },
+  { id: "credits", title: "Credits", icon: "circle-dollar", subtitle: "What is left, what tests used, and buying more", page: Credits },
   { id: "testing", title: "Testing", icon: "play", subtitle: "What new tests start with", page: Testing },
   { id: "branding", title: "Branding", icon: "image", subtitle: "Your name on reports you share", page: Branding },
   // Listed only when there is something in it: see Settings.
@@ -154,7 +155,7 @@ function TeamPage({ t }: { t: Team }) {
   const [asks, setAsks] = useState<{ kind: "remove" | "leave" | "hand" | "delete"; id?: Team["people"][number]["id"]; name?: string } | null>(null), { data: log } = useData("teams.history", can ? { team } : null);
   const saved = useAutosave<string>(async (n) => { if (n.trim()) { await call("teams.rename", { team, name: n }); refresh("teams.get", "auth.me"); } });
   const change = (work: () => Promise<unknown>) => void act(async () => { await work(); refresh("teams.get", "teams.history", "auth.me"); });
-  const words = asks && { remove: { title: `Remove ${asks.name}?`, text: "They lose access to this team’s reports right away.", go: "Remove" }, leave: { title: "Leave this team?", text: "You lose access to its reports. An admin can invite you again.", go: "Leave" }, hand: { title: `Make ${asks.name} the owner?`, text: "You become an admin. Only the new owner can hand the team back.", go: "Hand over" }, delete: { title: `Delete “${t.name}”?`, text: `Everyone loses its reports, visitors and connections${t.balance > 0 ? `, and ${money(t.balance)} of credit` : ""}. We erase the reports after 30 days.`, go: "Delete team" } }[asks.kind];
+  const words = asks && { remove: { title: `Remove ${asks.name}?`, text: "They lose access to this team’s reports right away.", go: "Remove" }, leave: { title: "Leave this team?", text: "You lose access to its reports. An admin can invite you again.", go: "Leave" }, hand: { title: `Make ${asks.name} the owner?`, text: "You become an admin. Only the new owner can hand the team back.", go: "Hand over" }, delete: { title: `Delete “${t.name}”?`, text: `Everyone loses its reports, visitors and connections${t.balance > 0 ? `, and ${credits(t.balance)}` : ""}. We erase the reports after 30 days.`, go: "Delete team" } }[asks.kind];
   const go = async () => {
     if (!asks) return;
     if (asks.kind === "delete") { await call("teams.destroy", { team }); location.assign("/app"); return; }
@@ -166,7 +167,7 @@ function TeamPage({ t }: { t: Team }) {
       {(error ?? saved.error) && <Notice text={(error ?? saved.error)!} />}
       <Card title="Team"><Row title="Name">{can ? <Field label="Team name" maxLength={60} value={name} onChange={(v) => { setName(v); saved.later(v); }} className="!w-70" /> : <span className="text-fg-2">{t.name}</span>}</Row>
         <Row title="Picture" note={can ? "Shows on the team menu at the top right. PNG, JPEG or WebP, up to 2 MB." : "Shows on the team menu at the top right."}>{can ? <TeamPictureEdit team={team} name={t.name} picture={t.picture} /> : <TeamAvatar name={t.name} logo={t.picture ?? t.branding?.logo} size="md" />}</Row></Card>
-      <Card title="People" note="Owners buy credit. Admins manage people and branding. Members run tests. Viewers only read.">
+      <Card title="People" note="Owners buy credits. Admins manage people and branding. Members run tests. Viewers only read.">
         {t.people.map((p) => {
           // Admins set roles below admin; only the owner makes or changes admins.
           const sets = can && !p.you && p.role !== "owner" && (role === "owner" || p.role !== "admin"), removes = can && p.role !== "owner" && (role === "owner" || p.role !== "admin");
@@ -205,23 +206,23 @@ function Credits({ t }: { t: Team }) {
   const { team, role } = useApp(), q = useSearchParams(), paid = q.has("paid"), { data: c } = useData("credits.history", { team }, paid ? 3000 : undefined), [pack, setPack] = useState<number | null>(null), { busy, error, act } = useAct();
   const first = useRef<number | null>(null);
   useEffect(() => { if (c && first.current === null) first.current = c.entries.length; }, [c]);
-  if (!c) return <Waiting text="Adding up your credit" />;
-  const arrived = paid && ((first.current !== null && c.entries.length > first.current) || (c.entries[0] && Date.now() - c.entries[0].at < 120_000)), chosen = pack ?? c.packs[2]!;
+  if (!c) return <Waiting text="Adding up your credits" />;
+  const arrived = paid && ((first.current !== null && c.entries.length > first.current) || (c.entries[0] && Date.now() - c.entries[0].at < 120_000)), chosen = c.packs.find((p) => p.price === pack) ?? c.packs[1]!;
   return (
     <>
       {error && <Notice text={error} />}
-      {paid && (arrived ? <Notice tone="sage" text="Your credit is here." /> : <Waiting now text="Waiting for the payment to arrive. This usually takes a few seconds." />)}
-      <Card title="Balance" note={{ key: "This team uses its own Anthropic key, so tests don’t use credit.", climbos: "climbOS pays for your tests, so they don’t use credit.", credit: c.buying ? "Tests use credit as they run. Your card is only charged when you buy a pack or turn on automatic top-up." : "Tests use credit as they run. Buying credit isn’t open yet; climbOS can add some for you." }[t.pays]}>
-        <Pad className="flex items-baseline gap-3"><span className={cx("text-figure tabular-nums", c.balance <= 0 && "text-amber")}>{money(c.balance)}</span>{c.held > 0 && <span className="text-fg-2">{money(c.held)} set aside for tests that are running</span>}</Pad>
+      {paid && (arrived ? <Notice tone="sage" text="Your credits are here." /> : <Waiting now text="Waiting for the payment to arrive. This usually takes a few seconds." />)}
+      <Card title="Balance" note={{ key: "This team uses its own key, so tests don’t take credits.", climbos: "climbOS pays for your tests, so they don’t take credits.", credit: c.buying ? "Tests take credits as they run. Your card is only charged when you buy a package or turn on automatic top-up." : "Tests take credits as they run. Buying them isn’t open yet; climbOS can add some for you." }[t.pays]}>
+        <Pad className="flex items-baseline gap-3"><span className={cx("text-figure tabular-nums", c.balance <= 0 && "text-amber")}>{credits(c.balance)}</span>{c.held > 0 && <span className="text-fg-2">{used(c.held)} set aside for tests that are running</span>}</Pad>
       </Card>
-      {!c.buying && t.pays === "credit" && <Card title="Credit packs" note="Packs aren’t on sale yet. Ask climbOS when you need more credit.">
-        <Pad className="flex flex-wrap gap-2">{c.packs.map((p) => <span key={p} className="grid h-10 min-w-16 place-items-center rounded-control border border-line-2 px-3 tabular-nums text-fg-2">${p / DOLLAR}</span>)}</Pad>
+      {!c.buying && t.pays === "credit" && <Card title="Packages" note="They aren’t on sale yet. Ask climbOS when you need more credits.">
+        <Pad className="grid grid-cols-2 gap-2 sm:grid-cols-4">{c.packs.map((p) => <div key={p.price} className="flex flex-col gap-0.5 rounded-control border border-line-2 p-3 text-fg-2"><Package p={p} /></div>)}</Pad>
       </Card>}
-      {c.buying && role !== "owner" && <Card title="Add credit"><Pad className="text-fg-2">Only the team’s owner buys credit. Ask them when you need more.</Pad></Card>}
-      {c.buying && role === "owner" && <Card title="Add credit" note="Payments are handled by Polar, which adds sales tax or VAT where it applies. Credit doesn’t expire.">
-        <Pad className="flex flex-wrap items-center gap-2">
-          <div role="radiogroup" aria-label="Credit pack" className="flex flex-1 flex-wrap gap-2">{c.packs.map((p) => <button key={p} type="button" role="radio" aria-checked={p === chosen} onClick={() => setPack(p)} className={cx("h-10 min-w-16 rounded-control border px-3 text-section-title tabular-nums", p === chosen ? "border-leaf bg-lime-soft text-sage" : "border-line-2 hover:border-line-3 hover:bg-surface-2")}>${p / DOLLAR}</button>)}</div>
-          <Button kind="primary" size="large" disabled={busy} onClick={() => void act(async () => { location.assign((await call("credits.checkout", { team, pack: chosen / DOLLAR })).url); await new Promise((r) => setTimeout(r, 5000)); })}>{busy ? "Opening…" : `Buy $${chosen / DOLLAR} of credit`}</Button>
+      {c.buying && role !== "owner" && <Card title="Buy credits"><Pad className="text-fg-2">Only the team’s owner buys credits. Ask them when you need more.</Pad></Card>}
+      {c.buying && role === "owner" && <Card title="Buy credits" note="You pay once, and there is no subscription. Polar handles the payment and adds sales tax or VAT where it applies. Credits don’t expire.">
+        <Pad className="flex flex-col gap-4">
+          <div role="radiogroup" aria-label="Package" className="grid grid-cols-2 gap-2 sm:grid-cols-4">{c.packs.map((p) => <button key={p.price} type="button" role="radio" aria-checked={p === chosen} onClick={() => setPack(p.price)} className={cx("flex flex-col gap-0.5 rounded-control border p-3 text-left", p === chosen ? "border-leaf bg-lime-soft" : "border-line-2 hover:border-line-3 hover:bg-surface-2")}><Package p={p} /></button>)}</div>
+          <Button kind="primary" size="large" className="self-start" disabled={busy} onClick={() => void act(async () => { location.assign((await call("credits.checkout", { team, pack: chosen.price })).url); await new Promise((r) => setTimeout(r, 5000)); })}>{busy ? "Opening…" : `Buy ${limitSaid(chosen.credits / 100)} for $${chosen.price}`}</Button>
         </Pad>
       </Card>}
       {c.buying && <TopUp c={c} can={role === "owner"} />}
@@ -230,20 +231,25 @@ function Credits({ t }: { t: Team }) {
     </>
   );
 }
+/** One package: its credits, its price, and how much further a dollar goes than in the smallest. */
+export function Package({ p }: { p: { price: number; credits: number } }) {
+  const more = Math.round(p.credits / p.price) - 100;
+  return <><span className="text-section-title tabular-nums">{p.credits.toLocaleString("en-US")}</span><span className="tabular-nums text-fg-2">${p.price}</span>{more > 0 && <span className="text-meta text-sage">{more}% more per dollar</span>}</>;
+}
 function TopUp({ c, can }: { c: Answer<"credits.history">; can: boolean }) {
-  const { team } = useApp(), u = c.topUp, { busy, error, act } = useAct(), [edits, setEdits] = useState(false), [pack, setPack] = useState(u?.pack ?? 25), [below, setBelow] = useState(u ? u.below / DOLLAR : 5), [most, setMost] = useState(u ? u.monthLimit / DOLLAR : 100);
-  const save = () => act(async () => { await call("topUp.set", { team, pack, below: below * DOLLAR, monthLimit: most * DOLLAR }); setEdits(false); refresh("credits.history"); }), stop = () => act(async () => { await call("topUp.stop", { team }); refresh("credits.history"); });
+  const { team } = useApp(), u = c.topUp, { busy, error, act } = useAct(), [edits, setEdits] = useState(false), [pack, setPack] = useState(c.packs.some((p) => p.price === u?.pack) ? u!.pack : 30), [below, setBelow] = useState(u ? Math.round(u.below / CREDIT) : 500), [most, setMost] = useState(u ? u.monthLimit / DOLLAR : 100);
+  const save = () => act(async () => { await call("topUp.set", { team, pack, below: Math.round(below) * CREDIT, monthLimit: most * DOLLAR }); setEdits(false); refresh("credits.history"); }), stop = () => act(async () => { await call("topUp.stop", { team }); refresh("credits.history"); });
   return (
     <Card title="Automatic top-up" note="Uses the card you paid with last. Each top-up is in the list below, and Polar emails a receipt.">
-      <Row title="Buy credit when it runs low" note={u?.on ? `$${u.pack} when credit is under ${money(u.below)}, at most ${money(u.monthLimit)} a month` : can ? "Tests don’t pause because the credit ran out." : "Only the team’s owner can turn this on."}>{can && <>{u?.on && <Button disabled={busy} onClick={() => setEdits(true)}>Change…</Button>}<Switch label="Automatic top-up" on={Boolean(u?.on)} disabled={busy} onChange={(on) => { if (on) setEdits(true); else void stop(); }} /></>}</Row>
+      <Row title="Buy credits when they run low" note={u?.on ? `The $${u.pack} package when fewer than ${credits(u.below)} are left, at most ${money(u.monthLimit)} a month` : can ? "Tests don’t pause because the credits ran out." : "Only the team’s owner can turn this on."}>{can && <>{u?.on && <Button disabled={busy} onClick={() => setEdits(true)}>Change…</Button>}<Switch label="Automatic top-up" on={Boolean(u?.on)} disabled={busy} onChange={(on) => { if (on) setEdits(true); else void stop(); }} /></>}</Row>
       {u?.on && u.problem && <Pad><Notice tone="amber" text={u.problem}>{can && <span className="flex gap-2">{u.payUrl && <a href={u.payUrl} target="_blank" rel="noreferrer" className={textLink}>Pay or confirm</a>}<Button size="small" disabled={busy} onClick={() => void act(async () => { await call("topUp.again", { team }); refresh("credits.history"); })}>Try again</Button></span>}</Notice></Pad>}
       {error && !edits && <Pad><Notice text={error} /></Pad>}
       <Sheet open={edits} title="Automatic top-up" onClose={() => setEdits(false)} onSubmit={() => void save()} footer={<><Button onClick={() => setEdits(false)}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || most < pack}>{busy ? "Saving…" : u?.on ? "Save" : "Turn on"}</Button></>}>
         <div className="flex flex-col gap-4">
-          <div className="flex items-center justify-between gap-4">When credit is under<NumberField label="When credit is under" prefix="$" min={1} max={500} value={below} onChange={setBelow} /></div>
-          <div className="flex items-center justify-between gap-4">Buy<Select label="Pack" value={pack} options={c.packs.map((p) => p / DOLLAR)} title={(p) => `$${p}`} onChange={(p) => { setPack(p); if (most < p) setMost(p); }} /></div>
-          <div className="flex items-center justify-between gap-4">At most each month<NumberField label="At most each month" prefix="$" min={5} max={2000} value={most} onChange={setMost} /></div>
-          <p className="text-meta text-fg-2">climbOS charges your saved card ${pack} each time credit falls under ${below}, and never more than ${most} in a calendar month, plus any sales tax or VAT. You can turn this off at any time.</p>
+          <div className="flex items-center justify-between gap-4">When fewer are left than<span className="flex items-center gap-2"><NumberField label="Credits left" min={100} max={50_000} value={below} onChange={setBelow} /><span className="text-fg-2">credits</span></span></div>
+          <div className="flex items-center justify-between gap-4">Buy<Select label="Package" value={pack} options={c.packs.map((p) => p.price)} title={(n) => { const p = c.packs.find((x) => x.price === n); return `${limitSaid((p?.credits ?? 0) / 100)} for $${n}`; }} onChange={(p) => { setPack(p); if (most < p) setMost(p); }} /></div>
+          <div className="flex items-center justify-between gap-4">At most each month<NumberField label="At most each month" prefix="$" min={10} max={2000} value={most} onChange={setMost} /></div>
+          <p className="text-meta text-fg-2">climbOS charges your saved card ${pack} each time fewer than {limitSaid(below / 100)} are left, and never more than ${most} in a calendar month, plus any sales tax or VAT. You can turn this off at any time.</p>
           {error && <Notice text={error} />}
         </div>
       </Sheet>
@@ -275,7 +281,7 @@ function Testing({ t }: { t: Team }) {
         <Card title="New tests" note="For the whole team.">
           <Row title="Number of visitors"><NumberField label="Number of visitors" min={1} max={50} value={d.visitorCount} onChange={(v) => set({ visitorCount: Math.round(v) })} /></Row>
           <Row title="Visitors at once" note="More finish sooner, but load the website harder."><Select label="Visitors at once" className="w-24" disabled={!can} value={d.parallel} options={[1, 2, 3, 4, 5, 6]} title={String} onChange={(parallel) => set({ parallel })} /></Row>
-          <Row title="Pause and ask at"><NumberField label="Pause and ask at" prefix="$" min={1} max={500} value={d.spendLimit / DOLLAR} onChange={(v) => set({ spendLimit: Math.round(v * DOLLAR) })} /></Row>
+          <Row title="Pause and ask at"><NumberField label="Credits to pause and ask at" min={100} max={50_000} value={Math.round(d.spendLimit / CREDIT)} onChange={(v) => set({ spendLimit: Math.round(v) * CREDIT })} /><span className="text-fg-2">credits</span></Row>
         </Card>
       </fieldset>
       {t.models && <TeamModels t={t} can={can} />}
@@ -290,8 +296,7 @@ function TeamModels({ t, can }: { t: Team; can: boolean }) {
   return (
     <>
       {error && <Notice text={error} />}
-      <ModelJobs use={t.use} disabled={!can || busy} onChange={change} note={t.ownModels ? <>Your team’s own choice. {can && <button type="button" className={inlineLink} disabled={busy} onClick={() => change(null)}>Use climbOS’s choice</button>}</> : "climbOS’s choice. Change one to make your own."} share={t.pays === "credit" ? 1.5 : 1} visitors={t.defaults.visitorCount} />
-      <ModelPrices />
+      <ModelJobs use={t.use} disabled={!can || busy} onChange={change} note={t.ownModels ? <>Your team’s own choice. {can && <button type="button" className={inlineLink} disabled={busy} onClick={() => change(null)}>Use climbOS’s choice</button>}</> : "climbOS’s choice. Change one to make your own."} visitors={t.defaults.visitorCount} />
     </>
   );
 }

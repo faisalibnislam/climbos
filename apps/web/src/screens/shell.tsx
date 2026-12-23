@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { call, Problem, proof, refresh, useAct, useData, whileRunning } from "@/lib/call";
-import { day, money } from "@/lib/format";
+import { creditNumber } from "@/lib/format";
 import { chatCheck, chatSeen, chatTool, onCommand, startForChat, useMac } from "@/lib/mac";
 import { Button, ButtonLink, cx, Field, Grade, Icon, IconButton, Menu, Notice, Search, Select, Sheet, textLink, type IconName, Empty } from "@/ui/kit";
 import { Logo } from "@/ui/logo";
@@ -63,7 +63,7 @@ function Sidebar() {
       <div className="flex flex-col gap-0.5 border-t border-line-2 pt-3">
         {error && <Notice text={error} />}
         <Bell />
-        <Link href="/app/settings/credits" className="flex h-9 items-center gap-2.5 rounded-control px-2.5 text-fg-2 hover:bg-hover hover:text-fg"><Icon name="circle-dollar" size={14} /><span className="flex-1">{free ? "Cost" : "Credit"}</span>{credit && !free && <span className={cx("tabular-nums", credit.balance <= 0 && "text-amber")}>{money(credit.balance)}</span>}</Link>
+        <Link href="/app/settings/credits" className="flex h-9 items-center gap-2.5 rounded-control px-2.5 text-fg-2 hover:bg-hover hover:text-fg"><Icon name="circle-dollar" size={14} /><span className="flex-1">{free ? "Usage" : "Credits"}</span>{credit && !free && <span className={cx("tabular-nums", credit.balance <= 0 && "text-amber")}>{creditNumber(credit.balance)}</span>}</Link>
         <NavRow href="/app/settings/account" icon="gear" title="Settings" active={path.startsWith("/app/settings")} />
         <Menu align="start" trigger={<button type="button" className="flex h-11 w-full items-center gap-2.5 rounded-control px-2 text-left hover:bg-hover">
           <span className="relative mr-1 shrink-0">

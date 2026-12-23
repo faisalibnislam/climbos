@@ -1,6 +1,7 @@
 // How the one spending limit of a whole campaign is shared by its three tests. The server starts them with it and New test shows it, so both say the same numbers.
 import type { ModelUse } from "@climbos/engine";
 import { writingCost } from "./ad-limits";
+import { limitSaid } from "./format";
 import { testCost, type Cost } from "./more-cost";
 import { MIN_LIMIT } from "./subject-lines";
 
@@ -14,9 +15,9 @@ export const FEW = `Use at least ${LEAST_PEOPLE} people, so some reach the email
 export type CampaignSize = { /** The ad's: "searchAd" or "socialAd". */ type: string; people: number; emails?: number };
 type Pays = { use: ModelUse; pays?: string | null };
 
-/** What the ad, the page and the emails are each likely to cost, and at most, in dollars at Claude's price, if everyone goes all the way. */
+/** What the ad, the page and the emails are each likely to cost, and at most, in credit (1 is 100), if everyone goes all the way. */
 export const campaignCosts = (use: ModelUse, { type, people, emails }: CampaignSize): [Cost, Cost, Cost] => [testCost(use, people, { type }), testCost(use, people), testCost(use, people, { type: "sequence", emails })];
-/** Dollars as whole cents, rounded down. The small amount keeps $0.29 at 29. */
+/** A limit in whole credits, rounded down. The small amount keeps 0.29 at 29. */
 const cents = (dollars: number) => Math.floor(dollars * 100 + 1e-9);
 /** `total` cents by the weights, to the cent. Nobody gets less than a test needs: the part with the most gives it. */
 function shares(total: number, weights: number[]): number[] {
@@ -29,9 +30,9 @@ function shares(total: number, weights: number[]): number[] {
 export const sharable = (total: number) => cents(total) >= 3 * cents(MIN_LIMIT);
 /** Why this can't be the limit of a campaign, or null. */
 export function limitWhy(limit: number): string | null {
-  if (!(limit > 0)) return "Type a spending limit.";
-  if (limit > MOST_LIMIT) return `A spending limit can be at most $${MOST_LIMIT}.`;
-  return sharable(limit) ? null : `A spending limit of $${limit.toFixed(2)} is too low for a campaign. Each of its three parts needs at least $${MIN_LIMIT.toFixed(2)}.`;
+  if (!(limit > 0)) return "Type a limit.";
+  if (limit > MOST_LIMIT) return `A limit can be at most ${limitSaid(MOST_LIMIT)}.`;
+  return sharable(limit) ? null : `A limit of ${limitSaid(limit)} is too low for a campaign. Each of its three parts needs at least ${limitSaid(MIN_LIMIT)}.`;
 }
 /**
  * Each part's own limit, and the model that writes a search ad's results page. What the page can cost comes off the limit first. When that leaves too little, none is written.

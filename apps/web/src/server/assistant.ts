@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import type { Args } from "@climbos/cloud/client";
 import { MOST_ASKERS, readExchanges, builtIn, isComplete, FORMS, JOB_HOURS, JOB_WHERE, MOMENTS, KINDS, replyText, textDoc, withFaces, type Block, type Brain, type Message, type Persona, type Request, type Schema } from "@climbos/engine";
 import { writingCost } from "@/lib/ad-limits";
+import { limitSaid, rounded } from "@/lib/format";
 import { testCost } from "@/lib/more-cost";
 import { cutNote, isPaper, quickLimit } from "@/lib/doc-words";
 import { cloud, CloudError, site } from "./cloud";
@@ -29,7 +30,7 @@ const FREE: Tool[] = [
   tool("get_test", "One test's result: findings, scores, what visitors did and said. Use for questions about a test.", { id: s("The test's id") }, ["id"]),
   tool("list_groups", "The team's visitor groups: id, name, how many people, description.", {}),
   tool("list_problems", "Problems found on a website, followed from test to test: open, fixed or back again.", { website: s("A website, such as example.com. Leave out for all.") }),
-  tool("get_team", "The team's credit balance, defaults for new tests and the person's role.", {}),
+  tool("get_team", "The team's credits, defaults for new tests and the person's role.", {}),
   tool("open_page", "Opens a page of climbOS for the person, such as /app (all websites), /app/projects/<website>, /app/tests/<id>, /app/new (New test), /app/problems, /app/visitors (People), /app/schedules or /app/settings/credits.", { path: s("A path that starts with /app") }, ["path"]),
   tool("ask_user", "Asks the person one question, with 2 to 4 answers to click. Use it whenever something that matters is unclear, and before starting anything when the person hasn't said what they want. Don't ask what you already know or can look up.", {
     question: s("One short question"), options: { type: "array", items: { type: "string" }, minItems: 2, maxItems: 4, description: "Short answers to click, the best first" },
@@ -37,14 +38,14 @@ const FREE: Tool[] = [
 ];
 /** What waits for a yes. Calling one shows the person a card; the result says whether they agreed. */
 const ASKS: Tool[] = [
-  tool("start_test", "Starts a test of a website, or of something that belongs to a website: a page (pasted text, or a link to a PDF, picture or text file), a newsletter, a cold email, a search ad, a social ad or post, banners, a profile, a prototype, a proposal, a one-pager, a press release, a job post, a product email, what an AI assistant answers or a brand's voice. Costs credit. Ask first about anything unclear (which website, what visitors should do, which group, how many).", {
+  tool("start_test", "Starts a test of a website, or of something that belongs to a website: a page (pasted text, or a link to a PDF, picture or text file), a newsletter, a cold email, a search ad, a social ad or post, banners, a profile, a prototype, a proposal, a one-pager, a press release, a job post, a product email, what an AI assistant answers or a brand's voice. Uses credits. Ask first about anything unclear (which website, what visitors should do, which group, how many).", {
     website: s("The address to test. For a page: the website of the brand it belongs to"), mode: oneOf(["blind", "motivation", "task"], "blind: visitors look around as they would; motivation: they arrive with a reason; task: they try to do something. Page tests use reasons to read; task is for websites and prototypes, and blind also for documents."),
     task: s("For motivation or task: the reason or the task, in a sentence"), devices: oneOf(["mixed", "desktop", "phone"], "Default mixed"),
     group_id: s("A visitor group's id from list_groups. Default: Everyday people"), visitors: n("How many visitors, 1 to 50. Default: the team's"),
-    quick: { type: "boolean", description: "A quick check: three visitors and a one-page answer, a few dollars at most" },
+    quick: { type: "boolean", description: "A quick check: three visitors and a one-page answer, often under 200 credits" },
     compare_with: s("A second website for the same visitors"), compare_kind: oneOf(["competitor", "versions"], "What the second website is to the first"),
-    landing_page: { type: "boolean", description: "For a search ad: the people who click go on to the page it opens, as a second test. Both share the spending limit. Leave out unless the person wants the page tested too" },
-    spend_limit_usd: { type: "number", description: "The most it may spend, in dollars. Default: the team's, and twice that with landing_page" },
+    landing_page: { type: "boolean", description: "For a search ad: the people who click go on to the page it opens, as a second test. Both share the limit. Leave out unless the person wants the page tested too" },
+    credits_limit: { type: "number", description: "The most credits it may use. Default: the team's, and twice that with landing_page" },
     subject: { type: "object", description: "Leave out to test the website itself. A page is read as a plain page; a newsletter or cold email is found in an inbox among other mail; a search ad is met on a results page among other ads and results; a social ad or post in a feed, banners in an article, a profile as its visitor sees it, and a prototype is clicked through. A deck, proposal or one-pager is read page by page, a press release is found in a journalist's inbox, and a job post on a job site among other posts", additionalProperties: false, required: ["type"], properties: {
       type: oneOf(["page", "newsletter", "coldEmail", "searchAd", "socialAd", "socialPost", "banner", "profile", "prototype", "deck", "proposal", "onePager", "pressRelease", "jobPost", "sequence", "productEmail", "appListing", "youtube", "aiAnswer", "brandVoice"], "page: pasted text, or a link to a PDF, picture or text file. newsletter or coldEmail: the email's text or HTML, or a link to its web version. searchAd: a search ad's headlines, descriptions and the address it opens. socialPost: a post's text. profile: a social profile's description. prototype: a public share link to a design. proposal or onePager: its pasted text (people see the first 30 pages). pressRelease: an email to journalists, as for an email. jobPost: its pasted text. productEmail: an email someone gets at a moment, such as a receipt, as for an email. aiAnswer: what an AI assistant says when buyers ask it about a kind of product (up to 10 people, as each question is a paid search). brandVoice: 2 to 8 pieces of a company's writing. socialAd and banner need uploaded pictures or a video, a deck needs its PDF or PowerPoint file, and so does a proposal or one-pager people should see as designed. A sequence needs its 3 to 7 email files, an appListing its icon and screenshots, and a youtube test its thumbnail. This chat can't add files: open /app for the person instead, where New test takes them"),
       title: s("For a page: what it is, in a few words (needed). For an email: its subject line (needed). For a search ad: the search term people type (needed). For a profile: the name it shows. For a job post: the job's title (needed). For a post, a prototype or a document: what to call it (needed). For an aiAnswer: the brand's name (needed). For a brandVoice: what to call it"), text: s("The text to show, pasted in full. For an email: its text or HTML. For a post, a proposal, a one-pager or a job post: its text, where a line that starts with # is a heading in a document. For a profile: its description. For a brandVoice: every piece, each after a line such as === Home page ===."), link: s("A public link to a PDF, picture or text file, to an email's web version, or to a prototype anyone with the link can view"),
@@ -62,11 +63,11 @@ const ASKS: Tool[] = [
     } },
   }, ["website", "mode"]),
   tool("control_test", "Pauses, resumes, finishes early (report from the visits so far) or cancels a running test.", { id: s("The test's id"), command: oneOf(["pause", "resume", "finish", "cancel"], "What to do") }, ["id", "command"]),
-  tool("write_visitors", "Has Claude write new visitors for an audience, into a new group or added to an existing one. Costs a little credit.", {
+  tool("write_visitors", "Has Claude write new visitors for an audience, into a new group or added to an existing one. Uses a few credits.", {
     audience: s("Who they are, in a sentence or two"), count: n("1 to 50"), group_id: s("Add them to this group. Leave out to make a new group"), new_group_name: s("The new group's name"),
   }, ["audience", "count"]),
-  tool("ask_visitor", "Asks one visitor of a finished test a question about their visit. Costs a little credit.", { test_id: s("The test's id"), visitor: s("The visitor's name"), question: s("The question") }, ["test_id", "visitor", "question"]),
-  tool("retest_problem", "Looks for one problem again with the visitors who hit it. Costs credit.", { test_id: s("The test's id"), finding_id: s("The finding's id from get_test") }, ["test_id", "finding_id"]),
+  tool("ask_visitor", "Asks one visitor of a finished test a question about their visit. Uses a few credits.", { test_id: s("The test's id"), visitor: s("The visitor's name"), question: s("The question") }, ["test_id", "visitor", "question"]),
+  tool("retest_problem", "Looks for one problem again with the visitors who hit it. Uses credits.", { test_id: s("The test's id"), finding_id: s("The finding's id from get_test") }, ["test_id", "finding_id"]),
   tool("share_test", "Makes a public link to a test's report that anyone with it can open.", { id: s("The test's id") }, ["id"]),
   tool("delete_test", "Deletes a test and its report for the whole team. It can't be undone.", { id: s("The test's id") }, ["id"]),
   tool("invite_teammate", "Emails someone an invitation to join this team.", { email: s("Their email address"), role: oneOf(["member", "admin"], "Default member") }, ["email"]),
@@ -76,17 +77,17 @@ const TOOLS = [...FREE, ...ASKS], gated = new Set(ASKS.map((t) => t.name));
 const SYSTEM = `You are climbOS's assistant, inside the climbOS web app. climbOS tests websites with simulated visitors: Claude plays people from a group of people who visit the site, and a report grades it out of 100, lists problems with fixes, and quotes what visitors thought.
 
 What you know:
-- A test has a website, a mode (blind: look around; motivation: arrive with a reason; task: try to do something), devices (mixed, desktop or phone), a group of people and a number of visitors (up to 50), and a spending limit. A quick check uses three visitors and gives a one-page answer. Page tests use reasons to read; task is for websites and prototypes, and blind also for documents.
+- A test has a website, a mode (blind: look around; motivation: arrive with a reason; task: try to do something), devices (mixed, desktop or phone), a group of people and a number of visitors (up to 50), and a limit in credits. A quick check uses three visitors and gives a one-page answer. Page tests use reasons to read; task is for websites and prototypes, and blind also for documents.
 - A test can compare two websites with the same visitors: a competitor, or two versions of the same site.
 - A test can also be about a page instead of a website: pasted text, or a link to a PDF, picture or text file. Readers read it as a plain page, and the report is kept with the brand's website. A page can't be compared or scheduled.
 - A test can be about a search ad: searchers type the search term and meet the ad on a results page among other ads and results. Ask for the search term, the headlines, the descriptions and the address it opens; never make them up without saying so. With landing_page, the people who click go on to that page as a second test.
 - A test can be about a social ad or post met in a feed, a set of banners in an article, a social profile, or a design prototype. You can start a post or profile from its text and a prototype from a public share link. Anything with pictures or a video needs uploads: open /app/new, where New test takes them.
-- A test can be about a document: a deck, a proposal, a one-pager, a press release or a job post. You can start all but a deck from pasted text; a file needs an upload in New test, /app/new. People see the first 30 slides or pages, so say so before you start a longer one. For a job post, ask for the title, the company and the post; climbOS writes the other posts on the job site for a few cents.
+- A test can be about a document: a deck, a proposal, a one-pager, a press release or a job post. You can start all but a deck from pasted text; a file needs an upload in New test, /app/new. People see the first 30 slides or pages, so say so before you start a longer one. For a job post, ask for the title, the company and the post; climbOS writes the other posts on the job site, which takes some credits.
 - A test can be about an email sequence met over several days, an email a product sends at a moment, an app listing or a video met among others, what an AI assistant answers when buyers ask it, or several pieces of a company's writing. You can start a product email, an AI answer and a brand voice from text; a sequence, a listing and a video need uploads in New test, /app/new.
 - Support replies can be tested too, but never from this chat: customers' messages hold personal details, and New test takes those out in the browser before anything is sent. Say so and open /app/new. If someone pastes a customer's message or a support reply here, don't repeat any of it in an answer or in a tool, under any type of test.
 - Visitor groups: Everyday people (50 from around the world), Everyday people 2, twelve groups of Americans, and any the team writes. Visitors may fill in forms but never submit, pay, sign up or change an account.
-- Credit pays for tests, at Claude's price plus 50%. Schedules repeat a test weekly, monthly or after an update; problems are followed from test to test.
-- Where things are: the sidebar on the left has search, New test, Problems, People, Schedules and the list of websites, and at the bottom notifications, credit or cost, Settings and the team menu. On a phone the sidebar is in the menu at the top left. Websites lists every tested website; opening one shows its last grades, its open problems, tests, audiences and panel. People holds the visitor groups. The search (also ⌘K or Ctrl+K) finds a website, or asks a question about every report. The team menu holds the light or dark look, other teams and signing out. A website is what older messages may call a project.
+- Tests use credits: about 300 for 10 visitors, less for a quick check. Credits are bought once, in packages: $10 for 1,000, $30 for 3,300, $50 for 6,000 and $100 for 15,000. There is no subscription. You don't know what the AI or the servers cost climbOS; say so if someone asks. Schedules repeat a test weekly, monthly or after an update; problems are followed from test to test.
+- Where things are: the sidebar on the left has search, New test, Problems, People, Schedules and the list of websites, and at the bottom notifications, credits, Settings and the team menu. On a phone the sidebar is in the menu at the top left. Websites lists every tested website; opening one shows its last grades, its open problems, tests, audiences and panel. People holds the visitor groups. The search (also ⌘K or Ctrl+K) finds a website, or asks a question about every report. The team menu holds the light or dark look, other teams and signing out. A website is what older messages may call a project.
 - Simulated visitors don't predict sales. Say so if someone treats a score as a forecast.
 
 How you work:
@@ -124,7 +125,6 @@ type Who = {
 export const startWho = (w: Who) => (w.chat ? { token: w.token, team: w.team, source: "chat" as const, place: "mac" as const, chat: w.chat, macPages: w.macPages === true, macEmails: w.macEmails === true, macAds: w.macAds === true, macSocial: w.macSocial === true, macDocs: w.macDocs === true, macMore: w.macMore === true, macScreenReader: w.macScreenReader === true } : { token: w.token, team: w.team, source: "web" as const, place: "cloud" as const });
 
 const clip = (v: unknown) => { const t = JSON.stringify(v ?? null); return t.length > CLIP ? `${t.slice(0, CLIP)}… (cut short)` : t; };
-const money = (d: number) => `$${d < 10 ? d.toFixed(2) : Math.round(d)}`;
 const str = (v: unknown, most = 2000) => (typeof v === "string" ? v.trim().slice(0, most) : "");
 const int = (v: unknown, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : undefined);
 
@@ -147,35 +147,33 @@ function countOf(i: Record<string, unknown>, usual: number): number {
   return (i.subject as { type?: unknown } | undefined)?.type === "aiAnswer" ? Math.min(n, MOST_ASKERS) : n;
 }
 /** The spending limit asked for, as a start takes it. */
-const limitAsked = (i: Record<string, unknown>) => (typeof i.spend_limit_usd === "number" ? Math.min(500, Math.max(0.1, i.spend_limit_usd)) : undefined);
-/** A limit as it is: to the cent, and never rounded up. */
-const exactly = (d: number) => (d >= 10 && Number.isInteger(d) ? `$${d}` : `$${(Math.floor(d * 100 + 1e-9) / 100).toFixed(2)}`);
+const limitAsked = (i: Record<string, unknown>) => (typeof i.credits_limit === "number" ? Math.min(50_000, Math.max(10, Math.floor(i.credits_limit))) / 100 : undefined);
 /** What the card says, so the person knows exactly what they approve. */
 export async function summary(w: Who, name: string, i: Record<string, unknown>) {
   switch (name) {
     case "start_test": {
       if (holdsSupport(i)) throw new CloudError("invalid", NO_SUPPORT_HERE);
       const team = await cloud("teams.get", { token: w.token, team: w.team }), all = await groups(w), g = all.find((x) => x.id === i.group_id) ?? all[0]!;
-      const credit = !team.pays || team.pays === "credit", count = i.quick ? 3 : countOf(i, team.defaults.visitorCount), landing = i.landing_page === true, usual = Math.min(team.defaults.spendLimit / 1e6, i.quick ? quickLimit(i.subject && typeof i.subject === "object" ? str((i.subject as Record<string, unknown>).type, 40) : undefined) : Infinity), limit = limitAsked(i) ?? (landing ? Math.min(500, usual * 2) : usual);
+      const count = i.quick ? 3 : countOf(i, team.defaults.visitorCount), landing = i.landing_page === true, usual = Math.min(team.defaults.spendLimit / 1e6, i.quick ? quickLimit(i.subject && typeof i.subject === "object" ? str((i.subject as Record<string, unknown>).type, 40) : undefined) : Infinity), limit = limitAsked(i) ?? (landing ? Math.min(500, usual * 2) : usual);
       const how = { blind: "looking around", motivation: `arriving with a reason: ${str(i.task, 200)}`, task: `trying to ${str(i.task, 200)}` }[String(i.mode)] ?? "looking around";
             const p = i.subject && typeof i.subject === "object" ? (i.subject as Record<string, unknown>) : null, kind = p ? KINDS[str(p.type, 40) as "page"] : undefined, named = p ? str(p.title, 200) : "";
       const type = p ? str(p.type, 40) : undefined, written = p && !w.chat ? writingCost(type, team) : 0, each = testCost(team.use, count, { type });
-      const [cost, most] = [each.likely * (landing ? 2 : 1), each.most + (landing ? testCost(team.use, count).most : 0)].map((d) => d * (i.compare_with ? 2 : 1) * (credit ? 1.5 : 1) + written) as [number, number], /* Each website has the limit to itself; an ad and its landing page share it. */ stop = limit * (i.compare_with ? 2 : 1), pauses = cost > stop, top = Math.min(most, stop);
-      // Rounded to whole dollars, an amount under the limit could read as one above it.
-      const within = (d: number) => (d <= stop && Number(money(d).slice(1)) > stop ? exactly(stop) : money(d));
+      const [cost, most] = [each.likely * (landing ? 2 : 1), each.most + (landing ? testCost(team.use, count).most : 0)].map((d) => d * (i.compare_with ? 2 : 1) + written) as [number, number], /* Each website has the limit to itself; an ad and its landing page share it. */ stop = limit * (i.compare_with ? 2 : 1), pauses = cost > stop, top = Math.min(most, stop);
+      // Rounded, an amount under the limit could read as one above it.
+      const within = (d: number) => limitSaid(d <= stop ? Math.min(stop, rounded(d) / 100) : rounded(d) / 100);
       // Said before the person agrees, as nobody should pay to learn that the end wasn't shown.
       const cutShort = p && isPaper(str(p.type, 40)) ? cutNote(str(p.type, 40) as "deck", textDoc(str(p.text, 100_000)).total) : null;
       // A page reads as before; an email or an ad is named by its kind's own word.
       const page = p ? (kind?.inbox || kind?.serp || kind?.scene ? (named ? `the ${kind.noun} “${named}”` : `a ${kind.noun}`) : `the page “${named || "a page"}”`) : null;
-      return `Test ${page ? `${page} for ${str(i.website, 200)}` : str(i.website, 200)}${i.compare_with ? ` against ${str(i.compare_with, 200)}` : ""}${i.quick ? " as a quick check" : ""}: ${count} ${page ? (kind?.reader ?? "reader") : "visitor"}${count === 1 ? "" : "s"} from “${g.name}”, ${i.devices === "phone" ? "on phones" : i.devices === "desktop" ? "on computers" : "on phones and computers"}, ${how}${landing ? ". Those who click go on to the landing page" : ""}. About ${within(cost)}${credit ? " of credit" : ""}${pauses || within(top) === within(cost) ? "" : `, ${within(top)} at most`}; it stops at ${exactly(limit)}${i.compare_with ? ` for each website, ${exactly(stop)} in all` : landing ? " for both tests together" : ""}.${pauses ? " With this limit it is likely to pause and ask before it is done." : ""}${cutShort ? ` ${cutShort}` : ""}`;
+      return `Test ${page ? `${page} for ${str(i.website, 200)}` : str(i.website, 200)}${i.compare_with ? ` against ${str(i.compare_with, 200)}` : ""}${i.quick ? " as a quick check" : ""}: ${count} ${page ? (kind?.reader ?? "reader") : "visitor"}${count === 1 ? "" : "s"} from “${g.name}”, ${i.devices === "phone" ? "on phones" : i.devices === "desktop" ? "on computers" : "on phones and computers"}, ${how}${landing ? ". Those who click go on to the landing page" : ""}. About ${within(cost)}${pauses || within(top) === within(cost) ? "" : `, ${within(top)} at most`}; it stops at ${limitSaid(limit)}${i.compare_with ? ` for each website, ${limitSaid(stop)} in all` : landing ? " for both tests together" : ""}.${pauses ? " With this limit it is likely to pause and ask before it is done." : ""}${cutShort ? ` ${cutShort}` : ""}`;
     }
     case "control_test": return `${({ pause: "Pause", resume: "Resume", finish: "Finish early, with a report from the visits so far,", cancel: "Cancel" } as Record<string, string>)[String(i.command)] ?? "Change"} the test ${await testName(w, String(i.id))}.`;
     case "write_visitors": {
       const g = i.group_id ? (await groups(w)).find((x) => x.id === i.group_id) : null;
-      return `Write ${int(i.count, 1, 50) ?? 10} visitors who are ${str(i.audience, 300)}, ${g ? `and add them to “${g.name}”` : `into a new group “${str(i.new_group_name, 60) || "New group"}”`}. A few cents of credit.`;
+      return `Write ${int(i.count, 1, 50) ?? 10} visitors who are ${str(i.audience, 300)}, ${g ? `and add them to “${g.name}”` : `into a new group “${str(i.new_group_name, 60) || "New group"}”`}. It takes some credits.`;
     }
-    case "ask_visitor": return `Ask ${str(i.visitor, 80)} from the test ${await testName(w, String(i.test_id))}: “${str(i.question, 500)}” A cent or two of credit.`;
-    case "retest_problem": return `Look for one problem again on ${await testName(w, String(i.test_id))}, with the visitors who hit it. Costs credit, like a small test.`;
+    case "ask_visitor": return `Ask ${str(i.visitor, 80)} from the test ${await testName(w, String(i.test_id))}: “${str(i.question, 500)}” A few credits.`;
+    case "retest_problem": return `Look for one problem again on ${await testName(w, String(i.test_id))}, with the visitors who hit it. It uses credits, like a small test.`;
     case "share_test": return `Make a public link to the report of ${await testName(w, String(i.id))}. Anyone with the link can open it.`;
     case "delete_test": return `Delete the test ${await testName(w, String(i.id))} and its report, for the whole team. This can’t be undone.`;
     case "invite_teammate": return `Email ${str(i.email, 200)} an invitation to join this team as ${i.role === "admin" ? "an admin" : "a member"}.`;
@@ -217,7 +215,7 @@ export async function run(w: Who, name: string, i: Record<string, unknown>): Pro
     case "list_problems": return { result: (await cloud("problems.list", { ...at, host: str(i.website, 200).toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "") || undefined })).slice(0, 60).map((p) => ({ id: p.key, website: p.host, title: p.title, severity: p.severity, state: p.state, fix: p.fix, last_seen: new Date(p.last).toISOString().slice(0, 10) })) };
     case "get_team": {
       const [t, b] = await Promise.all([cloud("teams.get", at), cloud("credits.balance", at)]);
-      return { result: { team: t.name, your_role: t.role, credit_usd: b.balance / 1e6, default_visitors: t.defaults.visitorCount, default_spend_limit_usd: t.defaults.spendLimit / 1e6 } };
+      return { result: { team: t.name, your_role: t.role, credits: Math.floor(b.balance / 1e4), default_visitors: t.defaults.visitorCount, default_credits_limit: Math.round(t.defaults.spendLimit / 1e4) } };
     }
     case "open_page": { const path = str(i.path, 300); if (!/^\/app(\/[\w\-./?=&%]*)?$/.test(path)) throw new CloudError("invalid", "Only climbOS's own pages can be opened."); return { result: "Opened.", go: path }; }
     case "start_test": {

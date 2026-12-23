@@ -2,11 +2,11 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition, type ComponentProps } from "react";
-import { conditions, confirmPeople, estimate, estimateConfirm, MOST_ASKERS, hostOf, isDocument, isMore, testPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode, likelyVisit } from "@climbos/engine";
+import { conditions, confirmPeople, MOST_ASKERS, hostOf, isDocument, isMore, testPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode, likelyVisit } from "@climbos/engine";
 import { quickLimit } from "@/lib/doc-words";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { firstTime, hourName } from "@/lib/first-time";
-import { about, DOLLAR, money, plural } from "@/lib/format";
+import { About, about, day, DOLLAR, limitSaid, plural, rounded } from "@/lib/format";
 import { askMac, playHere, useMac, useMacInfo, useMacSignIns } from "@/lib/mac";
 import { Button, ButtonLink, Card, cx, Field, Icon, IconButton, NumberField, Pad, Picks, Row, Select, Sheet, Switch, TextArea, Tiles, textLink, Notice, type IconName, Empty } from "@/ui/kit";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
@@ -33,7 +33,7 @@ import { AdForm, isSerp, StartState, testsLanding } from "./new-test-ad";
 import { SocialForm } from "./new-test-social";
 import { BannerForm, ProfileForm, PrototypeForm } from "./new-test-more";
 import { ANSWER_LINE, MORE_FORMS, moreDoing, peopleNote, TranslatedSection } from "./new-test-kinds";
-import { testCost } from "@/lib/more-cost";
+import { confirmCost, siteCost, testCost } from "@/lib/more-cost";
 import { emailsOf, readersOf, translatedOf, translatedWhy, watchOf } from "@/lib/more-draft";
 import { usePanel, WhoTests } from "./panel-card";
 import { opensPage, playsOn, sceneOf, versionsOf } from "@/lib/social-draft";
@@ -139,7 +139,7 @@ function Starting() {
   // Asked for again until it is there, in case the first try was lost.
   const late = coming !== null && !sets.some((x) => x.id === coming);
   useEffect(() => { if (!late) return; const again = setInterval(() => refresh("runs.sets"), 3000); return () => clearInterval(again); }, [late]);
-  const single = d.kind !== "full" || landing || compared || panel !== null, many = !single && picked.length > 1, people = picked[0]!, most = Math.min(many ? Math.max(...picked.map((x) => x.people.length)) : people.people.length, type === "aiAnswer" ? MOST_ASKERS : Infinity), own = t !== undefined && t.pays !== "credit", real = own || me.staff;
+  const single = d.kind !== "full" || landing || compared || panel !== null, many = !single && picked.length > 1, people = picked[0]!, most = Math.min(many ? Math.max(...picked.map((x) => x.people.length)) : people.people.length, type === "aiAnswer" ? MOST_ASKERS : Infinity), own = t !== undefined && t.pays !== "credit";
   const count = panel ? panel.size : quick ? testPeople(people.people, 0, true).length : Math.min(wanted, most);
   /** Visitors from one audience: its own number from Adjust, or the shared one, at most the group's size. */
   const countOf = (g: typeof people) => Math.min(d.counts[g.id] ?? count, g.people.length, most), counts = many ? picked.map(countOf) : [count], allSame = counts.every((n) => n === counts[0]);
@@ -155,21 +155,21 @@ function Starting() {
   // And only when the group has 3 people left who aren't in the test, whom this Mac can play too.
   const others = confirmPeople(people.people, using);
   // An AI answer test has room for ten questions, theirs included.
-  const confirms = !panel && !two && !compared && !landing && !many && !scheduled && !chat && offersConfirm(here, macInfo) && (type !== "aiAnswer" || count + 3 <= MOST_ASKERS) && others.length > 0 && !(here && macUnheard(macInfo, others)), confirm = confirms && (d.confirm ?? confirmDefault(type, d.kind)), visit = likelyVisit(page ? { subject: { type: page.type } } : {}), extra = t ? estimateConfirm(t.use, visit) : 0;
+  const confirms = !panel && !two && !compared && !landing && !many && !scheduled && !chat && offersConfirm(here, macInfo) && (type !== "aiAnswer" || count + 3 <= MOST_ASKERS) && others.length > 0 && !(here && macUnheard(macInfo, others)), confirm = confirms && (d.confirm ?? confirmDefault(type, d.kind)), visit = likelyVisit(page ? { subject: { type: page.type } } : {}), extra = t ? confirmCost(t.use, visit) : 0;
   // What one side costs, and all of it: a landing page test costs at most as much as the ad's, when everyone clicks.
   // The one writing call before some tests is counted once, however many tests share it. `likely` and `most` say what the visits cost, and what they would if everyone took every action.
-  const ahead = { chat: chat !== null, fields: page?.fields }, emails = type === "sequence" && page?.files.length ? emailsOf(page).length : undefined, writing = t ? writingAhead(type, t, ahead) / (t.pays === "credit" ? 1.5 : 1) : 0, each = t ? counts.map((n) => testCost(t.use, n, { type, emails })) : [], sum = (of: "likely" | "most") => each.reduce((all, c) => all + c[of], 0), times = landing ? 2 : compared ? versions : sites, side = t ? sum("likely") * (real ? 1 : 1.5) : null, cost = t && side !== null ? side * times + ((confirm ? extra : 0) + writing) * (real ? 1 : 1.5) : null;
-  const priced = (dollars: number | null) => (dollars === null ? "…" : quick ? `About ${money(dollars * DOLLAR)}` : about(dollars));
-  // The usual limit makes room for the second group. The limit counts credit, which costs half again.
+  const ahead = { chat: chat !== null, fields: page?.fields }, emails = type === "sequence" && page?.files.length ? emailsOf(page).length : undefined, writing = t ? writingAhead(type, t, ahead) : 0, each = t ? counts.map((n) => testCost(t.use, n, { type, emails })) : [], sum = (of: "likely" | "most") => each.reduce((all, c) => all + c[of], 0), times = landing ? 2 : compared ? versions : sites, side = t ? sum("likely") : null, cost = t && side !== null ? side * times + (confirm ? extra : 0) + writing : null;
+  const priced = (units: number | null) => (units === null ? "…" : About(units));
+  // The usual limit makes room for the second group.
   // An ad and its landing page share one limit, and so do versions, so the usual one is taken once for each.
-  const limit = d.limit ?? Math.min(500, (quick ? Math.min(usual, quickLimit(type)) : usual) * (landing ? 2 : versions)) + (confirm ? Math.ceil(extra * (own ? 1 : 1.5)) : 0);
+  const limit = d.limit ?? Math.min(500, (quick ? Math.min(usual, quickLimit(type)) : usual) * (landing ? 2 : versions)) + (confirm ? Math.ceil(extra) : 0);
   // The most it can cost: every visit at its longest (a landing page's visit is a website's), and never past the limit, where the test pauses and asks.
-  const longest = t ? (landing ? sum("most") + counts.reduce((all, n) => all + testCost(t.use, n).most, 0) : sum("most") * times) + (confirm ? extra + testCost(t.use, 3, { type }).most - estimate(t.use, 3, visit) : 0) + writing : 0;
-  const cap = (limit * (two ? sites : 1)) / (real && !own ? 1.5 : 1), atMost = cost === null || !t ? null : Math.min(longest * (real ? 1 : 1.5), cap), mostLine = atMost === null ? null : `At most $${Math.ceil(atMost)}`, pauses = cost !== null && cost > cap ? "With this limit the test is likely to pause and ask before it is done." : null;
+  const longest = t ? (landing ? sum("most") + counts.reduce((all, n) => all + testCost(t.use, n).most, 0) : sum("most") * times) + (confirm ? extra + testCost(t.use, 3, { type }).most - siteCost(t.use, 3, visit) : 0) + writing : 0;
+  const cap = limit * (two ? sites : 1), atMost = cost === null || !t ? null : Math.min(rounded(longest) / 100, cap), mostLine = atMost === null ? null : `At most ${limitSaid(atMost)}`, pauses = cost !== null && cost > cap ? "With this limit the test is likely to pause and ask before it is done." : null;
   /** What each test may spend, the way the server shares the limit out: writing an ad's results page, or a job post's other posts, comes off first. */
-  const eachOf = (tests: number) => eachShown(type, t, limit, tests, ahead).toFixed(2);
+  const eachOf = (tests: number) => limitSaid(eachShown(type, t, limit, tests, ahead));
   /** The same for audiences, whose shares follow their size: one amount when they are alike, else the smallest and the largest. */
-  const byAudience = () => { const all = t ? audienceShares(t.use, limit, counts, { type, emails, writing: writingAhead(type, t, ahead) }) : [Number(eachOf(picked.length))], [low, high] = [Math.min(...all), Math.max(...all)].map((n) => n.toFixed(2)); return low === high ? `For all audiences together: $${low} each` : `For all audiences together, shared by size: $${low} to $${high} each`; };
+  const byAudience = () => { const all = t ? audienceShares(t.use, limit, counts, { type, emails, writing: writingAhead(type, t, ahead) }) : [eachShown(type, t, limit, picked.length, ahead)], [low, high] = [Math.min(...all), Math.max(...all)].map(limitSaid); return low === high ? `For all audiences together: ${low} each` : `For all audiences together, shared by size: ${low} to ${high} each`; };
   const url = webAddress(d.address), macSignIns = useMacSignIns(), local = url !== null && isPrivate(url) && !here, broke = credit !== undefined && !own && credit.balance <= 0 && !chat;
   const credits = useMoreCredit(broke && !me.staff);
   const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && !page && d.signedIn && !saved && !chat, typedWhy = subjectWhy(d, type === "aiAnswer" ? Math.max(...counts) + (confirm ? 3 : 0) : Math.min(...counts)), subject = typedWhy ?? translatedWhy(d, picked), held = late || !url || local || needs || asking || subject !== null || (chat !== null && unheard !== null) || (two && (!second || isPrivate(second) || second === url)) || (typed.length > 0 && extraWrong) || site.waits || (!page && d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
@@ -251,7 +251,7 @@ function Starting() {
       <div ref={box} className="relative min-h-0 flex-1 overflow-y-auto">
         <StepsRow step={step} told={told} text={page ? "Add it here. The rest is filled in for you." : two ? "Two addresses are enough. The rest is filled in for you." : "An address is enough. The rest is filled in for you."} onStep={(n) => open(n)} />
         <form ref={body} id={FORM} className="mx-auto flex w-full max-w-[calc(760px+2*var(--spacing-gutter))] flex-col gap-7 px-gutter pb-12 pt-7" onSubmit={(e) => { e.preventDefault(); /* A dialog's own form isn't this one. */ if (e.target === e.currentTarget) next(); }}>
-          {broke && <Notice tone="amber" text={me.staff ? "This team has no credit. Give it some in Admin, or choose that climbOS pays." : `This team has no credit left. ${credits.ask}.`}>{me.staff && <Link href="/app/admin" className="font-medium underline underline-offset-2">Open Admin</Link>}{!me.staff && credits.buys && <ButtonLink size="small" href="/app/settings/credits">Add credit</ButtonLink>}</Notice>}
+          {broke && <Notice tone="amber" text={me.staff ? "This team has no credits. Give it some in Admin, or choose that climbOS pays." : `This team has no credits left. ${credits.ask}.`}>{me.staff && <Link href="/app/admin" className="font-medium underline underline-offset-2">Open Admin</Link>}{!me.staff && credits.buys && <ButtonLink size="small" href="/app/settings/credits">Buy credits</ButtonLink>}</Notice>}
           {watch && <div className="flex items-center justify-between gap-3 rounded-card border border-line-2 bg-surface px-4 py-2"><p>For your watch on {watched}.</p><IconButton name="xmark" kind="ghost" title="Leave it out of the watch" className="!h-7 !w-7" onClick={() => set({ watch: undefined })} /></div>}
           {/* The first step stays drawn while another is open: a file or a link being read there goes on. */}
           <div hidden={step !== 1} className="flex flex-col gap-7">
@@ -330,17 +330,17 @@ function Starting() {
             </Row>}
             {scheduled && <Row title="Email me when the grade drops by"><NumberField label="Points the grade drops" min={1} max={50} value={d.drop} onChange={(drop) => set({ drop })} /><span className="text-fg-2">points</span></Row>}
           </Card></div>}
-          {chat ? <Card title="Cost"><Row title="Estimate"><span className="text-fg-2">$0, on your {chat} plan</span></Row></Card> : <Card title="Cost" note={t && <>{t.pays === "key" ? "Anthropic charges your own API key." : t.pays === "climbos" ? "climbOS pays for this test. This is what Anthropic charges for it." : real ? "This is what Anthropic charges. The team’s credit pays 1.5 times as much, and the limit above counts credit." : "Tests use your team’s credit. You pay for what the test used, not the estimate."}{t.models && <> Visitors play on {model(t.use.visitors).title}; change that in <Link href="/app/settings/testing" className={textLink}>Settings</Link>.</>}</>}>
-            {landing && <><Row title="The ad"><span className="tabular-nums text-fg-2">{priced(side)}</span></Row><Row title="The landing page" note="Less when fewer people click"><span className="tabular-nums text-fg-2">{side === null ? "…" : `Up to ${quick ? money(side * DOLLAR) : side < 1 ? "$1" : `$${Math.round(side)}`}`}</span></Row></>}
+          {chat ? <Card title="Cost"><Row title="Estimate"><span className="text-fg-2">No credits, on your {chat} plan</span></Row></Card> : <Card title="Cost" note={t && <>{t.pays === "key" ? "Your team’s own key pays, so no credits are taken." : t.pays === "climbos" ? "climbOS pays for this test, so no credits are taken." : "A test takes the credits it used, not the estimate."}{t.models && <> Visitors play on {model(t.use.visitors).title}; change that in <Link href="/app/settings/testing" className={textLink}>Settings</Link>.</>}</>}>
+            {landing && <><Row title="The ad"><span className="tabular-nums text-fg-2">{priced(side)}</span></Row><Row title="The landing page" note="Less when fewer people click"><span className="tabular-nums text-fg-2">{side === null ? "…" : `Up to ${limitSaid(rounded(side) / 100)}`}</span></Row></>}
             <Row title={scheduled ? (many ? "Estimate for each run of all audiences" : "Estimate for each test") : two || landing ? "Estimate for both" : compared ? `Estimate for all ${versions} versions` : many ? "Estimate for all audiences" : "Estimate"} note={mostLine ?? undefined}><span className="tabular-nums text-fg-2">{priced(cost)}</span></Row>
             {pauses && <div className="px-4 py-2.5 text-meta text-amber">{pauses}</div>}
-            <Row title="Pause and ask at" note={two ? "For each website" : landing ? `For the ad and its landing page together: $${eachOf(2)} each` : compared ? `For all versions together: $${eachOf(versions)} each` : many ? byAudience() : undefined}><NumberField label="Pause and ask at" prefix="$" min={1} max={500} value={limit} onChange={(n) => set({ limit: n })} /></Row>
+            <Row title="Pause and ask at" note={two ? "For each website" : landing ? `For the ad and its landing page together: ${eachOf(2)} each` : compared ? `For all versions together: ${eachOf(versions)} each` : many ? byAudience() : undefined}><NumberField label="Credits to pause and ask at" min={100} max={50_000} value={Math.round(limit * 100)} onChange={(n) => set({ limit: Math.round(n) / 100 })} /><span className="text-fg-2">credits</span></Row>
           </Card>}
           {hasOptions && <Disclosure title="More options" note={changed.length ? `Changed: ${changed.join(", ")}` : inside ? `${inside.charAt(0).toUpperCase()}${inside.slice(1)}` : "Confirming findings"} open={optionsOpen} onToggle={() => setAsked((opened.options = !optionsOpen))} />}
           {hasOptions && optionsOpen && <div data-at="options" className="flex flex-col gap-7">
-          {!two && !page && <TranslatedSection d={d} set={set} groups={single ? whole.slice(0, 1) : whole} team={team} use={t?.use} credit={!real} />}
+          {!two && !page && <TranslatedSection d={d} set={set} groups={single ? whole.slice(0, 1) : whole} team={team} use={t?.use} />}
           {(confirms || compared || (!quick && !page)) && <Card title="Findings and checks">
-            {confirms && <Row title="Confirm findings" note={confirmNote(t ? extra * (real ? 1 : 1.5) : null)}><Switch label="Confirm findings" on={confirm} onChange={(on) => set({ confirm: on })} /></Row>}
+            {confirms && <Row title="Confirm findings" note={confirmNote(t ? extra : null)}><Switch label="Confirm findings" on={confirm} onChange={(on) => set({ confirm: on })} /></Row>}
             {compared && <Row title="Confirm findings" note="Not with a comparison of versions."><Switch label="Confirm findings" on={false} disabled onChange={() => {}} /></Row>}
             {!quick && !page && <Row title="Pages to check" note={(d.pages ?? 5) > 5 ? "Speed, accessibility and links on more of the site. Respects robots.txt." : "Speed, accessibility and links on the home page and its menu."}><Select label="Pages to check" value={d.pages ?? 5} options={PAGE_COUNTS} title={(n) => (n === 5 ? "5 (usual)" : `Up to ${n}`)} onChange={(pages) => set({ pages })} /></Row>}
           </Card>}
@@ -355,7 +355,7 @@ function Starting() {
           </>}
         </form>
       </div>
-      <StepBar form={FORM} next={step < 3} price={price} warn={!chat && pauses !== null} limit={chat ? `On your ${chat} plan` : pauses ? `Likely to pause and ask at $${limit}` : `Pauses and asks at $${limit}${two ? " for each website" : ""}`} reason={busy || error ? null : reason} onReason={() => reason?.step && open(reason.step, reason.at)} onBack={step > 1 ? () => open((step - 1) as Step) : undefined}
+      <StepBar form={FORM} next={step < 3} price={price} warn={!chat && pauses !== null} limit={chat ? `On your ${chat} plan` : pauses ? `Likely to pause and ask at ${limitSaid(limit)}` : `Pauses and asks at ${limitSaid(limit)}${two ? " for each website" : ""}`} reason={busy || error ? null : reason} onReason={() => reason?.step && open(reason.step, reason.at)} onBack={step > 1 ? () => open((step - 1) as Step) : undefined}
         state={(busy || error) && <StartState busy={busy} error={error} chat={chat !== null} doing={slow ? doing : scheduled ? "Saving the schedule" : "Starting the test"} className="mb-3" />}
         start={<Button className="hill-go order-4 !h-11 min-w-0 !px-5 !text-[15px] @max-[768px]/page:flex-1 @min-[768px]/page:order-none" icon={scheduled ? "calendar-clock" : "play"} aria-describedby={`${FORM}-why`} disabled={busy || held || (broke && !scheduled)} onClick={() => void start()}>{label}</Button>} />
       {signing && url && <SignInWindow address={url} host={host} onClose={() => setSigning(false)} />}

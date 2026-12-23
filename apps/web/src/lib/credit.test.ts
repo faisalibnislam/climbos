@@ -1,0 +1,30 @@
+// How amounts read, and that an estimate is what the backend would charge: Claude's price and the servers' part, twice.
+import { charge, SERVER } from "@climbos/cloud/money";
+import { estimate, estimateText, type ModelUse } from "@climbos/engine";
+import { expect, test } from "vitest";
+import { pageCost, writingCost } from "./ad-limits";
+import { about, credits, limitSaid, used } from "./format";
+import { confirmCost, siteCost, testCost, textCost } from "./more-cost";
+
+const opus = "claude-opus-5-6", use = { people: opus, prepare: opus, situations: opus, visitors: opus, report: opus, check: opus, questions: opus, translate: opus } as ModelUse;
+test("a balance is rounded down and what was used is rounded up, so neither ever reads too well", () => {
+  expect([0, 9999, 10_000, 19_999, 123_456_789].map(credits)).toEqual(["0 credits", "0 credits", "1 credit", "1 credit", "12,345 credits"]);
+  expect([0, 1, 9999, 10_000, 10_001, 3_008_000].map(used)).toEqual(["0 credits", "less than 1 credit", "less than 1 credit", "1 credit", "2 credits", "301 credits"]);
+  expect([0.1, 1, 20, 0.29].map(limitSaid)).toEqual(["10 credits", "100 credits", "2,000 credits", "29 credits"]);
+});
+test("an estimate is a round number, since it is only a guess", () => {
+  expect([0.004, 0.07, 0.62, 3.1, 28.37].map(about)).toEqual(["less than 1 credit", "about 7 credits", "about 65 credits", "about 310 credits", "about 2,850 credits"]);
+});
+test("one request costs in the estimate what it is charged", () => {
+  expect(textCost(opus, 4000, 300) * 1e6).toBeCloseTo(charge(estimateText(opus, 4000, 300) * 1e6), 0);
+});
+test("a test's estimate counts the servers for each step of each visitor", () => {
+  const plain = estimate(use, 10, { steps: 12 });
+  expect(siteCost(use, 10, { steps: 12 })).toBeCloseTo(2 * (plain + (10 * 12 + 4) * (SERVER / 1e6)), 6);
+  expect(testCost(use, 10).most).toBeGreaterThanOrEqual(testCost(use, 10).likely);
+  expect(confirmCost(use)).toBeLessThan(testCost(use, 10).likely);
+});
+test("it is the same for a team that climbOS pays for or that has its own key", () => {
+  expect(pageCost({ use, pays: "climbos" })).toBe(pageCost({ use, pays: "credit" }));
+  expect(writingCost("jobPost", { use, pays: "key" })).toBe(writingCost("jobPost", { use, pays: "credit" }));
+});

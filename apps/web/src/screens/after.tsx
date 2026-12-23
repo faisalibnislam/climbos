@@ -5,7 +5,7 @@ import { useState } from "react";
 import { fixPrompt, isComplete, languages, type Finding, type Run, type Visit } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { download } from "@/lib/download";
-import { about, money, DOLLAR } from "@/lib/format";
+import { about } from "@/lib/format";
 import { Button, Copy, Field, Icon, Menu, Notice, Select, Sheet, textLink, Waiting } from "@/ui/kit";
 import { ChatJob, queueChat, useChatChoice } from "./chat-app";
 import { useApp, spends, VIEWER_NOTE } from "./app";
@@ -25,7 +25,7 @@ export function Ask({ id, visit: v }: { id: string; visit: Visit }) {
     }).then((ok) => { if (!ok) setText((now) => now || question); }); };
   return (
     <section className="flex flex-col gap-3 pt-2">
-      <div><h2 className="text-section-title">Ask {first}</h2><p className="text-meta text-fg-2">{first} answers from this visit. Each question uses a few cents of credit.</p></div>
+      <div><h2 className="text-section-title">Ask {first}</h2><p className="text-meta text-fg-2">{first} answers from this visit. Each question takes a few credits.</p></div>
       {mine.length > 0 && <ul className="flex flex-col gap-4">{mine.map((q) => <li key={q.id} className="flex flex-col gap-1.5"><p className="font-semibold">{q.question}</p><div className="flex items-start gap-2.5"><Badge person={v.persona} size={26} /><p className="min-w-0 whitespace-pre-wrap">{q.answer}</p></div></li>)}</ul>}
       {!spends(role) ? <p className="text-meta text-fg-2">{VIEWER_NOTE} Ask a member to put your question.</p> : <>
       {busy && <div className="flex flex-col gap-2"><p className="font-semibold">{asked}</p><Waiting text={`${first} is thinking. This usually takes a few seconds.`} /></div>}
@@ -50,7 +50,7 @@ export function Translate({ uuid, host, onClose }: { uuid: string; host: string;
         {busy ? <Waiting now text={saving ? "Preparing the file" : `Translating to ${l.title}. A long report takes a minute or two.`} /> : failed ? <Notice text={failed.message} /> : !state ? <Waiting text="Reading the report" />
           : state.ready ? <><p className="text-fg-2">The report is ready in {l.title}. Grades and numbers are the same.</p><div className="flex flex-wrap gap-2"><Button onClick={() => save("pdf")}>Download PDF</Button><Button onClick={() => save("html")}>Download web page</Button>{link ? <Copy text={link} label="Copy shared link" /> : null}</div>{!link && <p className="text-meta text-fg-2">Turn on sharing to get a link in this language.</p>}</>
           : !spends(role) ? <p className="text-fg-2">Viewers can’t translate reports. Ask a member to do it.</p>
-          : <><p className="text-fg-2">Findings, quotes and labels are translated. Grades and numbers stay as they are. {state.cost < 1 ? `It uses about ${money(Math.max(0.01, state.cost) * DOLLAR)} of credit.` : `It uses ${about(state.cost).toLowerCase()} of credit.`}</p><Button kind="primary" icon="language" className="self-start" onClick={() => void act(async () => { await call("report.translate", { team, uuid, language, go: true }); refresh("report.translate", "afterwards.languages", "credits.balance"); })}>Translate to {l.title}</Button></>}
+          : <><p className="text-fg-2">Findings, quotes and labels are translated. Grades and numbers stay as they are. {`It takes ${about(state.cost)}.`}</p><Button kind="primary" icon="language" className="self-start" onClick={() => void act(async () => { await call("report.translate", { team, uuid, language, go: true }); refresh("report.translate", "afterwards.languages", "credits.balance"); })}>Translate to {l.title}</Button></>}
         {error && <Notice text={error} />}
       </div>
     </Sheet>
