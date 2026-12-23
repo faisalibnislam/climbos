@@ -31,7 +31,7 @@ const tile = "group block h-full rounded-panel p-2 hover:bg-hover data-[active]:
 export function Header({ open }: { open: boolean }) {
   const here = usePathname(), [menu, setMenu] = useState(false), bar = useRef<HTMLDivElement>(null);
   useEffect(() => setMenu(false), [here]);
-  const top = "flex h-10 items-center gap-1.5 rounded-control px-3.5 text-[15px] font-medium text-fg-2 hover:bg-hover hover:text-fg data-[popup-open]:bg-lime-soft data-[popup-open]:text-fg";
+  const top = "flex h-10 items-center gap-1.5 whitespace-nowrap rounded-control px-2.5 text-[15px] xl:px-3.5 font-medium text-fg-2 hover:bg-hover hover:text-fg data-[popup-open]:bg-lime-soft data-[popup-open]:text-fg";
   return (
     <header className="pointer-events-none sticky top-0 z-40 h-15">
       <div className={wrap}>
@@ -55,7 +55,7 @@ export function Header({ open }: { open: boolean }) {
           </Nav.Root>
           <div className="ml-auto flex items-center gap-2 lg:ml-0">
             <Link href="/sign-in" className={cx(btn, "border border-line-2 bg-surface hover:border-line-3 hover:bg-surface-2")}>Sign in</Link>
-            <Link href="/sign-in?new=1" className={cx(btn, "bg-lime text-lime-ink hover:bg-lime-hover", open ? "max-sm:hidden" : "max-md:hidden")}>{open ? "Sign up" : "Request an invitation"}</Link>
+            <Link href="/sign-in?new=1" className={cx(btn, "bg-lime text-lime-ink hover:bg-lime-hover", open ? "max-sm:hidden" : "max-md:hidden lg:max-[1140px]:hidden")}>{open ? "Sign up" : "Request an invitation"}</Link>
             <Dialog.Root open={menu} onOpenChange={setMenu}>
               <Dialog.Trigger aria-label="Menu" className="flex size-11 items-center justify-center rounded-control border border-line-2 bg-surface shadow-xs lg:hidden"><Icon name="bars" size={15} /></Dialog.Trigger>
               <Dialog.Portal>
