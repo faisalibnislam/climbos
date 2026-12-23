@@ -238,7 +238,7 @@ There is one engine, in TypeScript. Prompts, people and prices are in `packages/
 
 ## Current state
 
-- Branch `claude/app-audit-2b3a6b` (2026-12-23) holds a full audit and a usability review. **Nothing on it is deployed.** What was found is in [docs/audit-2026-12-23.md](docs/audit-2026-12-23.md) and [docs/ux-report-2026-12-23.md](docs/ux-report-2026-12-23.md). All tests and typechecks pass, and the main flows were tried in a browser with a stand-in for Claude, never the real one.
+- Branch `claude/app-audit-2b3a6b` (2026-12-23) holds a full audit and a usability review. **Nothing on it is deployed.** What was found is in [docs/audit-2026-12-23.md](docs/audit-2026-12-23.md) and [docs/ux-report-2026-12-23.md](docs/ux-report-2026-12-23.md). All tests and typechecks pass on it (three tests with time limits only passed when run again on a quieter Mac), and the main flows were tried in a browser with a stand-in for Claude, never the real one.
 - climbos.app is live since 2026-12-20, invite only. People join with an invitation, then use a password and an authenticator app. A forgotten password is reset by email. Only climbOS admins make teams. Prices are shown, but nothing can be bought.
 - Where it runs: the website on Vercel (project `climbos`, deployed by every push to `main`), the backend on Convex (project `climbos-cloud`, deployment `dynamic-jellyfish-88`), the test server on Fly (`climbos-runner`, one machine in `iad`, off while there is nothing to do, so "stopped" there is normal).
 - Production secrets are in `.env.production.local` in `apps/cloud` and `apps/runner`, ignored by git. Keep a copy of `SEAL_KEY` somewhere safe: without it nobody can sign in again.

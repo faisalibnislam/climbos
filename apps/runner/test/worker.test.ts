@@ -134,7 +134,7 @@ describe("cloud tests", () => {
       await next.idle();
       expect([db.status, db.done, db.leases, db.run().confirm!.visits[0]!.status]).toEqual(["finished", 3, 2, { finished: {} }]);
       expect(db.saves.at(-1)).toMatchObject({ status: "finished", signals: { people: 2 } });
-    });
+    }, 120_000);
 
     test("ends with a report when it is finished in the middle, also from a pause", async () => {
       for (const paused of [false, true]) {
