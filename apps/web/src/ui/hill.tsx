@@ -69,14 +69,14 @@ function useGrain(shades: Shade[], w: number, h: number, key: string) {
   return ref;
 }
 
-function Ground({ tops, w, h }: { tops: number[]; w: number; h: number }) {
+function Ground({ tops, w, h, below }: { tops: number[]; w: number; h: number; /** The words stand above it, so its sun must fit inside. */ below?: boolean }) {
   const n = tops.length, r = Math.min(34, w / n / 4);
   const main = stairs(tops.map((t, i) => [(i / n) * w, t * h]), r, w, h), last = tops[n - 1]!, first = tops[0]!, rise = (first - last) / Math.max(1, n - 1);
   const far = stairs(Array.from({ length: n + 1 }, (_, i) => [((i - 0.42) / n) * w, Math.min(0.96, first - 0.09 - i * rise) * h] as [number, number]).map(([x, y]) => [x, Math.max(h * 0.12, y)]), r, w, h);
   const near = stairs(Array.from({ length: n }, (_, i) => [((i + 0.3) / n) * w - (i ? 0 : w), Math.min(1.02, first + 0.2 - i * rise * 0.85) * h]), r, w, h);
   const fade = (a: [number, number], b: [number, number], most: number) => (c: CanvasRenderingContext2D) => { const g = c.createLinearGradient(a[0] * w, a[1] * h, b[0] * w, b[1] * h); g.addColorStop(0, `rgb(0 0 0 / ${most})`); g.addColorStop(1, "rgb(0 0 0 / 0)"); return g; };
-  const sun = (c: CanvasRenderingContext2D) => { const phone = w < 768, y = h * (phone ? 0.5 : 0.3), g = c.createRadialGradient(w * 0.56, y, 0, w * 0.56, y, phone ? h * 0.5 : Math.min(w, h * 1.6) * 0.42); g.addColorStop(0, "rgb(0 0 0 / 0.95)"); g.addColorStop(1, "rgb(0 0 0 / 0)"); return g; };
-  const grain = useGrain([{ ink: "ink-sun", d: null, paint: sun }, { ink: "ink-far", d: far, paint: fade([0.62, 0.95], [0.4, 0.3], 0.9) }, { ink: "ink-main", d: main, paint: fade([1, 1.02], [0.4, 0.42], 0.95) }, { ink: "ink-near", d: near, paint: fade([1, 1], [0.55, 0.78], 0.9) }], w, h, tops.join());
+  const sun = (c: CanvasRenderingContext2D) => { const phone = below || w < 768, y = h * (phone ? 0.5 : 0.3), g = c.createRadialGradient(w * 0.56, y, 0, w * 0.56, y, phone ? h * 0.5 : Math.min(w, h * 1.6) * 0.42); g.addColorStop(0, "rgb(0 0 0 / 0.95)"); g.addColorStop(1, "rgb(0 0 0 / 0)"); return g; };
+  const grain = useGrain([{ ink: "ink-sun", d: null, paint: sun }, { ink: "ink-far", d: far, paint: fade([0.62, 0.95], [0.4, 0.3], 0.9) }, { ink: "ink-main", d: main, paint: fade([1, 1.02], [0.4, 0.42], 0.95) }, { ink: "ink-near", d: near, paint: fade([1, 1], [0.55, 0.78], 0.9) }], w, h, `${tops.join()}${below ? "b" : ""}`);
   return (
     <div aria-hidden="true" className="absolute inset-0">
       <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="absolute inset-0 block size-full"><path className="far" d={far} /><path className="main" d={main} /><path className="near" d={near} /></svg>
@@ -86,12 +86,18 @@ function Ground({ tops, w, h }: { tops: number[]; w: number; h: number }) {
 }
 
 /** A page's opening. The words sit in the sky; `children` stand on the hill, placed with Stand. */
-export function HillScene({ tops, words, children, tall, night, label }: { tops: number[]; words: ReactNode; children?: ReactNode; /** For hills that carry cards. */ tall?: boolean; night?: boolean; label: string }) {
+export function HillScene({ tops, words, children, tall, low, night, flow, label }: { tops: number[]; words: ReactNode; children?: ReactNode; /** For hills that carry cards. */ tall?: boolean; /** Above a form: a strip on a phone. */ low?: boolean; night?: boolean; /** For words of any length: they never run into the hill, which grows with them. Beside it from 1180px of room, above it below that. */ flow?: boolean; label: string }) {
   const [ref, { w, h }] = useSize();
+  if (flow) return (
+    <section aria-label={label} className={cx("hill @container relative overflow-hidden", night && "night")}>
+      <div className={cx("relative z-10 mx-auto w-full max-w-[1320px] px-gutter pt-7 @min-[1180px]:pointer-events-none @min-[1180px]:[&>*]:pointer-events-auto", low ? "@min-[1180px]:min-h-[400px] @min-[1180px]:pb-[110px]" : "@min-[1180px]:min-h-[620px] @min-[1180px]:pb-[270px]")}><div className="max-w-[560px]">{words}</div></div>
+      <div ref={ref} className={cx("relative w-full @min-[1180px]:absolute @min-[1180px]:inset-0 @min-[1180px]:h-auto", low ? "h-14 @min-[700px]:h-[210px]" : "h-[340px] @min-[700px]:h-[380px]")}><Ground tops={tops} w={w} h={h} below={w < 1180} />{children}</div>
+    </section>
+  );
   return (
     <section aria-label={label} className={cx("hill relative overflow-hidden", night && "night")}>
       <div className="relative z-10 mx-auto w-full max-w-[1320px] px-gutter pt-7 md:pointer-events-none md:absolute md:inset-x-0 md:top-0 md:pt-9 md:[&>*]:pointer-events-auto"><div className="max-w-[560px]">{words}</div></div>
-      <div ref={ref} className={cx("relative w-full", tall ? "h-[300px] md:h-[clamp(520px,42vw,640px)]" : "h-[290px] md:h-[clamp(440px,37vw,580px)]")}><Ground tops={tops} w={w} h={h} />{children}</div>
+      <div ref={ref} className={cx("relative w-full", low ? "h-14 md:h-[clamp(270px,20vw,300px)]" : tall ? "h-[300px] md:h-[clamp(520px,42vw,640px)]" : "h-[290px] md:h-[clamp(440px,37vw,580px)]")}><Ground tops={tops} w={w} h={h} />{children}</div>
     </section>
   );
 }

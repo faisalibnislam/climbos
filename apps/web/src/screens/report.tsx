@@ -21,6 +21,8 @@ import { AudienceBar } from "./study";
 import { CompareTab } from "./compare-extra";
 import { SiteContext } from "./report-overview-extra";
 import { SamenessNotice } from "./sameness-notice";
+import { calm, drawsHill, findingsTab, hasFindings, HillNote, ResultHill, useSince, withoutHeader } from "./result-hill";
+import { stepAsked, StepPage } from "./step-page";
 import { AccessReport, TechnicalExtra, type AccessFile } from "./report-technical-extra";
 import { ExportSheet, ShareParts } from "./report-sharing";
 import { Badge } from "./visitors";
@@ -38,13 +40,13 @@ import { isNegative, moodIcon, StepPicture, type Stored } from "./test";
 import { KindWords, reportTabs, RunHost, typeLook, wordsOf, type Tab as ReportTab } from "@/lib/test-types";
 
 type Tab = ReportTab;
-export type Go = (tab: Tab, visitor?: string, step?: number) => void;
+export type Go = (tab: Tab, visitor?: string, step?: number, /** Leaves the place it came from in the history, so Back returns there. */ keep?: boolean) => void;
 
 export function Report({ run, info, testAgain, testFully }: { run: Run; info: Stored; testAgain: () => void; testFully: () => void }) {
   const tabs = reportTabs(run.setup), subject = run.setup.subject, [sheet, setSheet] = useState<"language" | "export" | null>(null);
   const { team, role } = useApp(), router = useRouter(), q = useSearchParams(), [shares, setShares] = useState(false), [deletes, setDeletes] = useState(false), { busy, error, act } = useAct(), [exporting, setExporting] = useState(false);
   const asked = q.get("tab") as Tab, tab = tabs.some((t) => t.id === asked) ? asked : "overview";
-  const go: Go = (t, visitor, step) => { const p = new URLSearchParams(t === "overview" ? {} : { tab: t }); if (visitor) { p.set("visitor", visitor); p.set("step", String(step ?? 0)); } history.replaceState(null, "", `${location.pathname}${p.size ? `?${p}` : ""}`); };
+  const go: Go = (t, visitor, step, keep) => { const p = new URLSearchParams(t === "overview" ? {} : { tab: t }); if (visitor) { p.set("visitor", visitor); p.set("step", String(step ?? 0)); } history[keep ? "pushState" : "replaceState"](null, "", `${location.pathname}${p.size ? `?${p}` : ""}`); };
   const body = useRef<HTMLDivElement>(null);
   const label = useCallback((a: Anchor) => {
     if (a.kind === "finding") return run.analysis?.findings.find((f) => f.id === a.key)?.title ?? "A problem";
@@ -81,8 +83,8 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
       {(exporting || error) && <div className="shrink-0 px-gutter pt-4">{exporting ? <Waiting text="Preparing the file" /> : <Notice text={error!} />}</div>}
       <div className="flex min-h-0 flex-1">
         <div ref={body} className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {tab === "visitors" ? <VisitorsTab run={run} id={info.uuid} visitor={q.get("visitor")} step={Number(q.get("step")) || 0} go={go} /> : (
-            <Scroll key={tab} width="max-w-[1080px]"><div data-selectable>{tab === "overview" ? <>{info.retest && <><Retested run={run} info={info} /><BeforeAfter run={run} info={info} /></>}<PanelChange run={run} uuid={info.uuid} /><Overview run={run} id={info.uuid} info={info} go={go} /><RealResults uuid={info.uuid} pair={info.pair ?? null} title={run.setup.subject?.title} />{run.setup.quick && <QuickNext run={run} onClick={testFully} />}</> : tab === "findings" ? <Findings run={run} id={info.uuid} go={go} /> : tab === "groups" ? <Groups run={run} /> : tab === "technical" ? <Technical run={run} place={info.place} uuid={info.uuid} file={{ id: info.uuid }} /> : <CompareTab run={run} info={info} testAgain={testAgain} />}</div></Scroll>
+          {tab === "visitors" ? <VisitorsTab run={run} id={info.uuid} visitor={q.get("visitor")} step={Number(q.get("step")) || 0} go={go} /> : tab === "overview" ? <Overview run={run} id={info.uuid} info={info} go={go} at={stepAsked(q.get("at"))} testFully={testFully} /> : (
+            <Scroll key={tab} width="max-w-[1080px]"><div data-selectable>{tab === "findings" ? <Findings run={run} id={info.uuid} go={go} /> : tab === "groups" ? <Groups run={run} /> : tab === "technical" ? <Technical run={run} place={info.place} uuid={info.uuid} file={{ id: info.uuid }} /> : <CompareTab run={run} info={info} testAgain={testAgain} />}</div></Scroll>
           )}
         </div>
         <CommentsPanel />
@@ -132,26 +134,41 @@ export function Point({ icon, color = "text-fg-3", head, children }: { icon: Ico
 const look = `${colorsOn(".rf")}${figureCss}`;
 /** Charts the engine draws as text. Everything from the test is escaped there. */
 export const Chart = ({ html }: { html: string }) => <><style>{look}</style><div dangerouslySetInnerHTML={{ __html: underPage(html) }} /></>;
-/** The same charts a shared report shows. Their marks and findings open the tab that explains them. */
-function Overview({ run, id: uuid, info, go }: { run: Run; id: string; info: Stored; go: Go }) {
+/** The hill, then the same charts a shared report shows. Their marks and findings open the tab that explains them. */
+function Overview({ run, id: uuid, info, go, at, testFully }: { run: Run; id: string; info: Stored; go: Go; /** One step of the hill. */ at: number | null; testFully: () => void }) {
   const { team } = useApp(), html = useMemo(() => overview(run, (id) => faceUrl(id), (name) => `/api/images/${uuid}/${name}?team=${team}`, overviewCaution(run)), [run, uuid, team]), toc = useMemo(() => `<div class=rf>${contentsHtml(contents(html))}</div>`, [html]);
-  if (!run.analysis || (!scorecard(run) && !run.setup.condition && !noGrade(run))) return null;
+  const drawn = Boolean(run.analysis && (scorecard(run) || run.setup.condition || noGrade(run))), rest = useMemo(() => (drawn && drawsHill(run) ? withoutHeader(html) : null), [drawn, run, html]), [picked, setPicked] = useState<string | null>(null), since = useSince(run, info), fromHill = useRef(false);
+  const visits = reportTabs(run.setup).some((t) => t.id === "visitors"), watch = visits ? (visitor: string, step: number) => go("visitors", visitor, step, true) : undefined;
+  const show = (n: number | null, how: "pushState" | "replaceState") => history[how](null, "", `${location.pathname}${n === null ? "" : `?at=${n}`}`);
+  const toFinding = (f: string) => { go("findings", undefined, undefined, true); setTimeout(() => document.getElementById(f)?.scrollIntoView({ block: "start" }), 120); };
+  const fix = findingsTab(run) ? () => go("findings", undefined, undefined, true) : () => document.getElementById("fix-these-first")?.scrollIntoView({ block: "start", behavior: calm() ? "auto" : "smooth" });
+  if (rest !== null && at !== null) return <div key="step" data-report data-selectable className="relative min-h-0 flex-1 overflow-y-auto"><StepPage run={run} id={uuid} at={at} onAt={(n) => show(n, "replaceState")} onBack={() => { if (fromHill.current) { fromHill.current = false; history.back(); } else show(null, "replaceState"); }} watch={watch} onFinding={findingsTab(run) ? (f) => toFinding(f.id) : undefined} /></div>;
+  const jump = (e: React.MouseEvent) => {
+    const id = (e.target as HTMLElement).closest("a[href^='#']")?.getAttribute("href")?.slice(1);
+    if (!id) return;
+    e.preventDefault();
+    const here = document.getElementById(id);
+    if (here && (id === "result" || here.closest(".rf"))) return here.scrollIntoView({ block: "start", behavior: calm() ? "auto" : "smooth" });
+    const step = /^(V\d+)-(\d+)$/.exec(id);
+    if (step) go("visitors", step[1], Number(step[2]) - 1); else { go("findings"); requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView()); }
+  };
   return (
-    <div onClick={(e) => {
-      const id = (e.target as HTMLElement).closest("a[href^='#']")?.getAttribute("href")?.slice(1);
-      if (!id) return;
-      e.preventDefault();
-      const here = document.getElementById(id), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      if (here?.closest(".rf")) return here.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
-      const step = /^(V\d+)-(\d+)$/.exec(id);
-      if (step) go("visitors", step[1], Number(step[2]) - 1); else { go("findings"); requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView()); }
-    }}>
-      <SamenessNotice run={run} />
-      <SeenNote run={run} />
-      <div className="rf-has-toc grid grid-cols-[minmax(0,1fr)] gap-8 min-[1180px]:grid-cols-[168px_minmax(0,1fr)]">
-        <aside className="sticky top-6 -ml-2.5 max-h-[calc(100dvh-160px)] self-start overflow-y-auto [scrollbar-width:none] max-[1179px]:hidden"><Chart html={toc} /></aside>
-        <div className="min-w-0"><Parts html={html} run={run} info={info} go={go} /></div>
-      </div>
+    <div key="hill" data-report data-selectable className="rf-has-toc relative min-h-0 flex-1 overflow-y-auto">
+      {rest !== null && <ResultHill run={run} since={since} picked={picked} onPick={setPicked} onStep={(n) => { fromHill.current = true; show(n, "pushState"); }} onFix={hasFindings(run) ? fix : undefined} watch={watch} />}
+      <div className={cx("px-gutter pb-12", rest !== null ? "pt-4" : "pt-6")}><div className="mx-auto w-full max-w-[1080px]">
+        {rest !== null && <HillNote run={run} since={since} />}
+        {info.retest && <><Retested run={run} info={info} /><BeforeAfter run={run} info={info} /></>}
+        <PanelChange run={run} uuid={info.uuid} />
+        {drawn && <div onClick={jump}>
+          <SamenessNotice run={run} />
+          <SeenNote run={run} />
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-8 min-[1180px]:grid-cols-[168px_minmax(0,1fr)]">
+            <aside className="sticky top-6 -ml-2.5 max-h-[calc(100dvh-160px)] self-start overflow-y-auto [scrollbar-width:none] max-[1179px]:hidden"><Chart html={toc} /></aside>
+            <div className="min-w-0"><Parts html={rest ?? html} run={run} info={info} go={go} /></div>
+          </div>
+        </div>}
+        <RealResults uuid={info.uuid} pair={info.pair ?? null} title={run.setup.subject?.title} />{run.setup.quick && <QuickNext run={run} onClick={testFully} />}
+      </div></div>
     </div>
   );
 }
@@ -163,7 +180,9 @@ export function Parts({ html, run, info, go }: { html: string; run: Run; info: S
   const [head, rest] = html.split(CONTEXT), card = morePart(run) ? <MoreCard run={run} open={open} /> : inboxSummary(run) ? <InboxCard run={run} /> : adSummary(run) ? <AdCard run={run} /> : mainAct(run) ? <SocialCard run={run} /> : docPart(run) && <DocCard run={run} open={open} />;
   if (rest !== undefined) return <><Chart html={`${head}</div>`} /><SiteContext run={run} info={info} />{card}<Chart html={`<div class=rf>${rest}`} /></>;
   const end = html.indexOf("</header>"), cut = end + "</header>".length;
-  return card && end >= 0 ? <><Chart html={`${html.slice(0, cut)}</div>`} />{card}<Chart html={`<div class=rf>${html.slice(cut)}`} /></> : <Chart html={html} />;
+  // Without a header, the app drew it above: the card comes first.
+  if (card && end < 0) return <>{card}<Chart html={html} /></>;
+  return card ? <><Chart html={`${html.slice(0, cut)}</div>`} />{card}<Chart html={`<div class=rf>${html.slice(cut)}`} /></> : <Chart html={html} />;
 }
 
 function Findings({ run, id, go }: { run: Run; id: string; go: Go }) {

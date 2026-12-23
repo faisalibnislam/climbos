@@ -67,8 +67,8 @@ function phaseOf(run: Run) {
   return 3;
 }
 
-export function LiveDetail({ run, info }: { run: Run; info: Stored }) {
-  const [picked, setPicked] = useState<string | null>(null), [followed, setFollowed] = useState<string | null>(null);
+export function LiveDetail({ run, info, picked = null, onPick: setPicked = () => {} }: { run: Run; info: Stored; /** Who to watch, chosen here or on the hill. Null follows whoever is active. */ picked?: string | null; onPick?: (id: string | null) => void }) {
+  const [followed, setFollowed] = useState<string | null>(null);
   const second = secondOf(run), everyone = [...run.visits, ...second], browsing = everyone.filter((v) => is(v.status, "browsing"));
   // Follows someone who is browsing; when they finish, moves on to the next.
   useEffect(() => {
@@ -82,11 +82,11 @@ export function LiveDetail({ run, info }: { run: Run; info: Stored }) {
       <Phases run={run} info={info} />
       <Counters run={run} />
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="flex min-w-0 flex-col gap-4">
+        <div id="live-stage" className="flex min-w-0 scroll-mt-4 flex-col gap-4">
           {watched && <Stage run={info.uuid} called={(s) => stepPage(run, s)} words={liveWords(run.setup)} visit={watched} following={!picked} onFollow={() => setPicked(null)} />}
           <Impressions run={run} onPick={setPicked} />
         </div>
-        <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-0 lg:max-h-[calc(100dvh-200px)]">
+        <div id="live-people" className="flex min-w-0 scroll-mt-4 flex-col gap-4 lg:sticky lg:top-0 lg:max-h-[calc(100dvh-200px)]">
           {second.length > 0 && <Roster run={run} visits={second} name="Second group" watched={watched?.id} onPick={pick} />}
           <Roster run={run} visits={run.visits} name={wordsOf(run.setup).Many} watched={watched?.id} onPick={pick} />
         </div>
