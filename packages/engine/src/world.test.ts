@@ -2,6 +2,7 @@
 import { describe, expect, it, test } from "vitest";
 import { Analyst, KINDS, spread, together, TRAITS, type Kind } from "./index.ts";
 import { countries, countryOf, planPeople, quota, seeded, type Country, type Row } from "./world.ts";
+import { wrongWords } from "./wording.ts";
 
 const count = (rows: Row[], f: (r: Row) => boolean) => rows.filter(f).length, strongest = (rows: Row[]) => Math.max(...TRAITS.flatMap((a, i) => TRAITS.slice(i + 1).map((b) => Math.abs(together(rows.map((r) => r.traits[a]), rows.map((r) => r.traits[b]))))));
 const bare: Country = { code: "zz", name: "Nowhere", ages: [25, 25, 25, 25], urban: 50, internet: 60, languages: [] };
@@ -55,4 +56,8 @@ describe("people written to a plan", () => {
     expect(q!.life!.home).toBe("with other people"); expect(p!.face).toMatch(/^\d{5}$/);
   });
   it("an answer without anyone in it is refused", async () => { await expect(write([])).rejects.toThrow(); });
+});
+it("green is a color and greens are food, but the Greens are a party", () => {
+  for (const t of ["Red-green color blindness hides sale prices.", "You cook greens every Sunday.", "You grow the greens yourself."]) expect(wrongWords(t)).toBeNull();
+  for (const t of ["You vote for the Greens.", "You joined the Green Party."]) expect(wrongWords(t)).toMatch(/party/);
 });

@@ -11,6 +11,8 @@ import { TOPICS } from "../src/types.ts";
 import { wrongWords } from "../src/wording.ts";
 const [what, a, b] = process.argv.slice(2), here = (p) => new URL(`../shared/${p}`, import.meta.url), json = (p) => JSON.parse(readFileSync(p, "utf8"));
 const lines = (list) => `[\n${list.map((x) => JSON.stringify(x)).join(",\n")}\n]\n`;
+/** engine.json as the Mac app first wrote it: keys in order, a space before each colon. */
+const spaced = (v, pad = "") => (v && typeof v === "object" ? (Array.isArray(v) ? (v.length ? `[\n${v.map((x) => `${pad}  ${spaced(x, `${pad}  `)}`).join(",\n")}\n${pad}]` : "[\n\n" + pad + "]") : `{\n${Object.keys(v).sort().map((k) => `${pad}  ${JSON.stringify(k)} : ${spaced(v[k], `${pad}  `)}`).join(",\n")}\n${pad}}`) : JSON.stringify(v));
 const problems = []; const need = (ok, who, why) => { if (!ok) problems.push(`${who}: ${why}`); return ok; };
 const text = (who, field, t, least, most) => { if (need(typeof t === "string" && t.trim() === t && t.length >= least && t.length <= most, who, `${field} needs ${least} to ${most} characters, has ${t?.length}`)) { const w = wrongWords(t); need(!w, who, `${field} ${w}`); need(!/[—;]/.test(t), who, `${field} has a dash or a semicolon`); } };
 const done = (said) => { if (problems.length) { console.log(problems.slice(0, 60).join("\n")); console.log(problems.length, "problems"); process.exit(1); } console.log(said); };
@@ -43,17 +45,32 @@ if (what === "join") {
   writeFileSync(here(`world/${a}.json`), `{"code":"${a}","groups":[\n${groups.map((g) => `{"id":${JSON.stringify(g.id)},"name":${JSON.stringify(g.name)},"about":${JSON.stringify(g.about)},"people":${lines(withFaces(g.people)).trim()}}`).join(",\n")}\n]}\n`);
 }
 const linked = () => { const engine = json(here("engine.json")), us = json(here("us.json")); return { engine, us, groups: [{ id: "built-in", name: "Everyday people", people: engine.personas }, ...us] }; };
+// Traits dealt out at random can contradict a job or a reading difficulty. Those people swap that one trait with someone in the group it suits, so the group's spread stays as it was.
+const TECHNICAL = /\b(?:IT|software|developer|programmer|engineering technician|data (?:scientist|analyst|engineer)|computer science|UX|network|product manager|online .*(?:owner|seller))\b/i;
+const fitted = (g, turn = 0) => {
+  const t = spreadTraits(g.people.length, seeded(`relink-${g.id}${turn || ""}`)), dyslexic = (p) => /dyslex/i.test(p.need ?? ""), technical = (p) => TECHNICAL.test(p.occupation);
+  const swap = (is, k, wrong, right) => { g.people.forEach((p, i) => {
+    if (!is(p) || !wrong(t[i][k])) return;
+    const j = g.people.map((_, x) => x).filter((x) => !is(g.people[x]) && right(t[x][k]) && !(k === "techSkill" && (g.people[x].age < 30 || /engineer|electric|pilot|architect/i.test(g.people[x].occupation)))).sort((x, y) => g.people[y].age - g.people[x].age)[0];
+    if (j !== undefined) [t[i][k], t[j][k]] = [t[j][k], t[i][k]];
+  }); };
+  swap(technical, "techSkill", (v) => v < 60, (v) => v >= 65); swap(dyslexic, "reading", (v) => v > 45, (v) => v <= 35);
+  // Swaps can tie two traits together in a small group. Then deal that group again.
+  return turn < 40 && spread(g.people.map((p, i) => ({ ...p, ...t[i] }))).tied.length ? fitted(g, turn + 1) : t;
+};
 if (what === "relink") {
-  const out = linked().groups.flatMap((g) => { const t = spreadTraits(g.people.length, seeded(`relink-${g.id}`)); return g.people.map((p, i) => ({ id: p.id, group: g.name, age: p.age, country: p.country, occupation: p.occupation, language: p.language, english: p.english, device: p.device, need: p.need, was: p.temperament, ...t[i] })); });
+  const out = linked().groups.flatMap((g) => { const t = fitted(g); return g.people.map((p, i) => ({ id: p.id, group: g.name, age: p.age, country: p.country, occupation: p.occupation, language: p.language, english: p.english, device: p.device, need: p.need, was: p.temperament, ...t[i] })); });
   writeFileSync(`${a}/relink.rows.json`, lines(out)); console.log(out.length, "people");
 }
 if (what === "relinked") {
   const { engine, us, groups } = linked(), wrote = new Map(json(`${a}/relink.json`).map((w) => [w.id, w.temperament]));
   for (const g of groups) {
-    const t = spreadTraits(g.people.length, seeded(`relink-${g.id}`));
+    const t = fitted(g);
     g.people.forEach((p, i) => { const w = wrote.get(p.id); text(p.id, "temperament", w, 50, 220); need(w !== p.temperament, p.id, "temperament is the old one"); Object.assign(p, t[i], { temperament: w, id: `${p.id}b` }); });
     need(g.people.length < 10 || !spread(g.people).tied.length, g.id, "traits are still tied");
   }
   done(`${groups.length} groups`);
-  writeFileSync(here("engine.json"), `${JSON.stringify(engine, null, 1)}\n`); writeFileSync(here("us.json"), `${JSON.stringify(us, null, 1)}\n`);
+  // Only the people: the order of everything else is part of the prompts' mark.
+  const before = readFileSync(here("engine.json"), "utf8"), from = before.indexOf('"personas" : ['), to = before.indexOf("\n  ]", from) + 4;
+  writeFileSync(here("engine.json"), `${before.slice(0, from)}"personas" : ${spaced(engine.personas, "  ")}${before.slice(to)}`); writeFileSync(here("us.json"), JSON.stringify(us));
 }

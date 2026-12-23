@@ -1,6 +1,7 @@
-// Every answer here was written by ClimbOSKit (SharedTests.swift). The two engines must agree.
+// Every answer here was written by ClimbOSKit (SharedTests.swift). The two engines must agree. They used people as they were until December 2026.
 import { describe as group, expect, test } from "vitest";
 import raw from "../shared/examples.json" with { type: "json" };
+import then from "./people-then.json" with { type: "json" };
 import faces from "../shared/faces.json" with { type: "json" };
 import * as E from "../src/index.ts";
 
@@ -11,7 +12,7 @@ const near = (a: unknown, b: unknown) => expect(round(a)).toEqual(round(b));
 const round = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (_, n: unknown) => (typeof n === "number" ? Math.round(n * 1e6) / 1e6 : n)));
 
 group("visitors", () => {
-  test("prompts", () => { for (const p of x.person) expect(E.person(E.personas.find((q) => q.id === p.id)!, p.device)).toBe(p.text); });
+  test("prompts", () => { for (const p of x.person) expect(E.person((then as E.Persona[]).find((q) => q.id === p.id)!, p.device)).toBe(p.text); });
   test("openings", () => {
     expect([run, old].map((r) => E.opening(r.setup, r.visits[0]!.situation))).toEqual(x.opening.slice(0, 2));
     expect(E.opening({ ...run.setup, mode: "blind" }, "")).toBe(x.opening[2]);
@@ -19,7 +20,7 @@ group("visitors", () => {
   test("patience", () => {
     const moods = [...E.ids<E.Mood>("mood"), ...E.ids<E.Mood>("mood")];
     for (const p of x.patience) {
-      const t = new E.Patience(E.personas.find((q) => q.id === p.id)!);
+      const t = new E.Patience((then as E.Persona[]).find((q) => q.id === p.id)!);
       near(moods.map((m, n) => { t.spend(m, n % 3 === 1, n); return { left: t.left, words: t.words }; }), p.left);
     }
   });

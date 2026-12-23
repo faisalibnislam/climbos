@@ -53,7 +53,7 @@ describe("people for an email test", () => {
     await writePeople("t", "team1", "Shoppers", 2, "m", signal, undefined, "newsletter");
     expect(write.mock.calls.at(-1)?.[4]).toBe(KINDS.newsletter);
     await writePeople("t", "team1", "Shoppers", 2, "m", signal);
-    expect(write.mock.calls.at(-1)).toHaveLength(4);
+    expect(write.mock.calls.at(-1)?.slice(4)).toEqual([undefined, undefined]);
     await describePeople("t", "team1", people, "m", signal, "coldEmail");
     expect(describe.mock.calls.at(-1)?.[1]).toBe(KINDS.coldEmail);
     await describePeople("t", "team1", people, "m", signal);

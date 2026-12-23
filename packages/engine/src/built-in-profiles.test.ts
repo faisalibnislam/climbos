@@ -53,6 +53,10 @@ describe("built-in work and media profiles", () => {
     expect(E.personas).toHaveLength(50);
     for (const p of E.personas) expect(p.temperament, p.name).not.toMatch(/\b(?:web ?)?sites?\b/i);
   });
+  it("no trait gives another away, a tested group's people are new people, and words fit what they do", () => {
+    for (const g of E.builtIn.filter((g) => g.people.length >= 10)) expect([g.id, E.spread(g.people).tied]).toEqual([g.id, []]);
+    for (const p of E.builtIn.flatMap((g) => g.people)) expect([p.id, E.wrongWords(p.temperament)]).toEqual([p.id, null]);
+  });
   it("website and page words are unchanged", () => {
     expect(E.promptsMark()).toBe("1b556a5b8b6d6533");
     expect(E.promptsMark({ subject: { type: "page", title: "", files: [], fields: {} } } as unknown as E.Setup)).toBe("7136afd0365bde2c");
