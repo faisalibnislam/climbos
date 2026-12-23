@@ -94,6 +94,7 @@
 /* Words a visitor was looking at, and what they said about them. */
 .mark { margin-inline: 5px; position: relative; z-index: 5; white-space: nowrap; border-radius: 5px; box-decoration-break: clone; --tone: #7fae3f; --wash: rgb(195 239 136 / 0.42); background: var(--wash); box-shadow: 0 0 0 3px var(--wash), 0 0 0 5px var(--tone); }
 .mark.bad { --tone: #a12f4b; --wash: rgb(251 225 230 / 0.6); } .mark.unsure { --tone: #c06a1c; --wash: rgb(253 230 211 / 0.6); }
+.deckpage .mark.bad { --wash: transparent; }
 .shop .btn .mark, .feed .cta .mark { --wash: transparent; box-shadow: 0 0 0 3px #a12f4b, 0 0 0 5px #fff; }
 .mark > .note { position: absolute; z-index: 6; width: 248px; white-space: normal; }
 .mark > .note::before { content: ""; position: absolute; background: var(--tone); }

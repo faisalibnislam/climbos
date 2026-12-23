@@ -13,6 +13,9 @@
 .sprout { transform-origin: bottom; transition: transform 900ms var(--ease-out-quint) calc(var(--n, 0) * 90ms); } [data-in="no"] .sprout { transform: scaleY(0.06); }
 .type { display: inline-block; clip-path: inset(0 0 0 0); transition: clip-path 1200ms steps(16) 200ms; } [data-in="no"] .type { clip-path: inset(0 100% 0 0); transition: none; }
 .knob { transition: transform 900ms var(--ease-in-out-quart) calc(var(--n, 0) * 120ms + 200ms); } [data-in="no"] .knob { transform: translateX(50%) !important; }
+/* A tile's turn. When the line is full the next tile takes over, so the line is also the clock. */
+.turn { transform: scaleX(0); animation: turn 6s linear both; } .turn[data-held="true"] { animation-play-state: paused; }
+@keyframes turn { to { transform: scaleX(1); } }
 .toast { transition: transform 380ms var(--ease-out-quint), opacity 260ms var(--ease-out-quint); } .toast[data-off="true"] { transform: translate(-50%, 26px); opacity: 0; }
 .lens { clip-path: circle(var(--r, 0px) at var(--x, 50%) var(--y, 40%)); transition: --r 260ms var(--ease-out-quint); }
 @property --r { syntax: "<length>"; inherits: false; initial-value: 0px; }
@@ -36,4 +39,7 @@
 @keyframes word { from { opacity: 0; transform: translateY(26px); } }
 @keyframes climb-in { from { transform: translateY(var(--d)); } }
 @keyframes progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@media (prefers-reduced-motion: reduce) { .sprout, .type, .knob, .person, .toast { transition-property: opacity; } [data-in="no"] :is(.sprout, .type, .knob) { transform: none; clip-path: none; } }
+@media (prefers-reduced-motion: reduce) { .sprout, .type, .knob, .person, /* A tile's turn. When the line is full the next tile takes over, so the line is also the clock. */
+.turn { transform: scaleX(0); animation: turn 6s linear both; } .turn[data-held="true"] { animation-play-state: paused; }
+@keyframes turn { to { transform: scaleX(1); } }
+.toast { transition-property: opacity; } [data-in="no"] :is(.sprout, .type, .knob) { transform: none; clip-path: none; } }
