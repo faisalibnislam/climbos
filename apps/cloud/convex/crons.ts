@@ -21,6 +21,7 @@ crons.daily("forget who asked for audits", { hourUTC: 4, minuteUTC: 45 }, intern
 crons.interval("sweep", { hours: 1 }, internal.crons.sweep, {});
 crons.interval("forget customer notes chat apps never used", { hours: 1 }, internal.localMcp.forgetOldNotes, {});
 crons.weekly("weekly digest", { dayOfWeek: "monday", hourUTC: 8, minuteUTC: 0 }, internal.digest.weekly, {});
+crons.interval("teams that spend unusually fast", { hours: 1 }, internal.alerts.look, {});
 export default crons;
 
 /** Removes rows that have outlived their use. */

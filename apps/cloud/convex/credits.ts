@@ -7,12 +7,14 @@ import { internal } from "./_generated/api";
 import { budget, some } from "./bodies";
 import { caller, limit, member, note } from "./access";
 import { DAY, env, fail, MINUTE, unseal } from "./lib";
-import { monthLimit, SEALED_FOR } from "./models";
+import { monthLimit, SEALED_FOR, runningLow, warnLow } from "./models";
 import { charge, cost, CREDIT, creditsOf, MODELS, PACKS, saysCredits, sold } from "./money";
 import { addTo, monthNow, spentIn } from "./months";
 import { job } from "./schema";
 import { payer } from "./teams";
 import { topUpIfLow, topUpPaid } from "./topUp";
+import { tally, tallyCall } from "./days";
+import { raise } from "./alerts";
 
 /** Adds one line to the ledger. A repeated ref changes nothing. */
 export async function post(ctx: MutationCtx, entry: { team: Id<"teams">; ref: string; kind: Doc<"ledger">["kind"]; amount: number; note: string; by?: Id<"users"> }) {
@@ -31,8 +33,9 @@ export const history = internalQuery({
     const { team } = await member(ctx, args.token, args.team, "viewer");
     const entries = await ctx.db.query("ledger").withIndex("by_team", (q) => q.eq("team", team._id)).order("desc").take(50);
     const room = budget(), runs = await some(room, ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined)).order("desc"), 50);
+    const low = await runningLow(ctx);
     return {
-      balance: team.balance, held: team.held, packs: PACKS.map((price) => ({ price, credits: creditsOf(price) })), /** Nobody can buy until Polar is set up. */ buying: selling(),
+      balance: team.balance, held: team.held, packs: PACKS.map((price) => ({ price, credits: creditsOf(price) })), /** Nobody can buy until Polar is set up. */ buying: selling() && !low, /** Claude's budget runs low, so nobody can buy for now. */ paused: selling() && low,
       topUp: team.topUp ? { on: team.topUp.on, pack: team.topUp.pack, below: team.topUp.below, monthLimit: team.topUp.monthLimit, problem: team.topUp.problem ?? null, payUrl: team.topUp.payUrl ?? null } : null,
       entries: entries.map((e) => ({ kind: e.kind, amount: e.amount, note: e.note, at: e.at })),
       runs: runs.filter((r) => r.charged > 0 && !r.house).map((r) => ({ uuid: r.uuid, host: r.host, charged: r.charged, at: r.date })),
@@ -130,8 +133,9 @@ export const settle = internalMutation({
     await release(ctx, hold);
     if (!args.usage) return null;
     const spent = cost(args.model, args.usage), free = hold.customKey || hold.house, paid = free ? 0 : charge(spent);
-    if (hold.month) await addTo(ctx, hold.month, spent, 0);
+    if (hold.month) { await addTo(ctx, hold.month, spent, 0); await warnLow(ctx); }
     await ctx.db.insert("usage", { team: hold.team, run: hold.run, ref: args.ref, model: args.model, ...args.usage, cost: spent, charge: paid, customKey: hold.customKey, house: hold.house, job: hold.job, act: hold.act, label: hold.label, kind: hold.kind, by: hold.by, at: Date.now() });
+    await tallyCall(ctx, { team: hold.team, cost: spent, charge: paid, customKey: hold.customKey, house: hold.house, job: hold.job });
     const team = await ctx.db.get(hold.team);
     if (team && paid) { await ctx.db.patch(team._id, { balance: team.balance - paid }); await topUpIfLow(ctx, { ...team, balance: team.balance - paid }); }
     const run = hold.run ? await ctx.db.get(hold.run) : null;
@@ -160,6 +164,7 @@ export const buyer = internalMutation({
   handler: async (ctx, args) => {
     // Admins spend credit; only the owner buys it.
     const { team, user } = await member(ctx, args.token, args.team, "owner");
+    if (await runningLow(ctx)) fail("paused", "Buying credits is paused for a short while. Try again later. The credits you have stay.");
     await limit(ctx, `buy:${team._id}`, 20, 60 * MINUTE);
     return { team: team._id, email: user.email };
   },
@@ -185,6 +190,8 @@ export const checkout = internalAction({
   },
 });
 
+/** Money that came in and couldn't be turned into credits: an unknown team or product. Someone paid, so the owner hears of it at once. */
+const lost = (ctx: MutationCtx, order: string, paid: number) => raise(ctx, { kind: "order", key: `order:${order}`, text: `Polar order ${order} of $${(paid / 100).toFixed(2)} is paid, but its team or package isn’t known here. Find it in Polar, then give the credits by hand or refund it.`, mail: "A payment brought no credits" });
 /** Adds or takes back credit for a Polar order. The HTTP route has checked the signature. */
 export const polarOrder = internalMutation({
   args: { order: v.string(), product: v.string(), team: v.string(), paid: v.number(), refunded: v.number(), isPaid: v.boolean(), auto: v.optional(v.boolean()) },
@@ -194,12 +201,13 @@ export const polarOrder = internalMutation({
       const pack = Object.entries(products()).find(([, id]) => id === args.product)?.[0];
       const teamId = ctx.db.normalizeId("teams", args.team);
       const team = teamId ? await ctx.db.get(teamId) : null;
-      if (!pack || !team) { console.error("unknown product or team on order", args.order); return; }
+      if (!pack || !team || team.deletedAt) return void (await lost(ctx, args.order, args.paid));
       const credit = creditsOf(Number(pack)) * CREDIT;
-      if (!credit) { console.error("a package that isn't sold any more on order", args.order); return; }
+      if (!credit) return void (await lost(ctx, args.order, args.paid));
       const id = await ctx.db.insert("orders", { order: args.order, team: team._id, credit, price: Number(pack), paid: args.paid, refunded: 0, auto: args.auto || undefined, at: Date.now() });
       await post(ctx, { team: team._id, ref: `polar:${args.order}`, kind: "purchase", amount: credit, note: `${saysCredits(credit)}${args.auto ? ", bought automatically" : ""}` });
       await topUpPaid(ctx, team._id, args.order);
+      await tally(ctx, { orders: 1, paid: args.paid, sold: credit });
       row = (await ctx.db.get(id))!;
     }
     if (!row || args.refunded <= row.refunded) return;
@@ -207,6 +215,8 @@ export const polarOrder = internalMutation({
     const share = (cents: number) => (row.paid > 0 ? Math.round(row.credit * Math.min(1, cents / row.paid)) : 0);
     await post(ctx, { team: row.team, ref: `polar:${args.order}:refund:${args.refunded}`, kind: "refund", amount: share(row.refunded) - share(args.refunded), note: "Refund" });
     await ctx.db.patch(row._id, { refunded: args.refunded });
+    await tally(ctx, { refunded: args.refunded - row.refunded });
+    await raise(ctx, { kind: "refund", key: `refund:${args.order}:${args.refunded}`, team: row.team, text: `$${(args.refunded / 100).toFixed(2)} of $${(row.paid / 100).toFixed(2)} went back, and the credits with it.` });
   },
 });
 

@@ -11,6 +11,9 @@ import { env, fail, MINUTE } from "./lib";
 import { button, letter, p, small } from "./letters";
 import { send } from "./mail";
 import { CREDIT, creditsOf, DOLLAR, saysCredits, sold } from "./money";
+import { raise, settled } from "./alerts";
+import { dayOf } from "./days";
+import { runningLow } from "./models";
 
 const month = (at: number) => new Date(at).toISOString().slice(0, 7);
 const page = () => `${process.env.SITE_URL ?? "https://climbos.app"}/app/settings/credits`;
@@ -26,6 +29,7 @@ async function polar(path: string, body?: object) {
 export async function topUpIfLow(ctx: MutationCtx, team: Doc<"teams">) {
   const t = team.topUp, now = Date.now();
   if (!t?.on || !selling() || team.deletedAt || t.problem || team.balance >= t.below || (t.waitUntil ?? 0) > now) return;
+  if (await runningLow(ctx)) return;
   // An order on its way was counted when it was made. The month's limit is about money paid, not about the credits it brought.
   if (!t.order) {
     const start = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), 1);
@@ -86,12 +90,14 @@ export const trouble = internalMutation({
   args: { team: v.id("teams"), problem: v.string(), payUrl: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const team = await patch(ctx, args.team, { problem: args.problem, payUrl: args.payUrl, waitUntil: undefined }), person = team?.topUp && (await ctx.db.get(team.topUp.by));
+    if (team) await raise(ctx, { kind: "payment", key: `payment:${args.team}:${team.topUp?.order ?? dayOf(Date.now())}`, team: args.team, text: `Automatic top-up failed: ${args.problem}` });
     if (team && person) await send(ctx, person.email, "climbOS couldn’t top up your credit", `${args.problem}\n\n${args.payUrl ? `Pay for it here: ${args.payUrl}\n\n` : ""}Automatic top-up for ${team.name} waits until you try again: ${page()}`, { html: letter({ title: "We couldn’t top up your credit", art: "credit", peek: args.problem, body: p(args.problem) + p(`Automatic top-up for ${team.name} waits until you try again.`) + (args.payUrl ? button("Pay for it", args.payUrl) : "") + (args.payUrl ? small(`Or open your credit page: ${page()}`) : button("Try again", page())) }) });
   },
 });
 /** Polar says an order was paid. */
 export async function topUpPaid(ctx: MutationCtx, id: Id<"teams">, order: string) {
   const t = (await ctx.db.get(id))?.topUp;
+  await settled(ctx, id, "payment");
   if (t?.order === order) await patch(ctx, id, { order: undefined, waitUntil: undefined, problem: undefined, payUrl: undefined });
 }
 

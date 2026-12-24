@@ -41,7 +41,7 @@ export const direct = [
   "schedules.list", "schedules.change", "schedules.remove", "watches.list", "watches.tests", "topUp.set", "topUp.stop", "topUp.again",
   "problems.list", "problems.ofReport", "problems.mark", "problems.assign", "afterwards.questions", "afterwards.languages", "fixes.connect", "fixes.disconnect", "fixes.of",
   "signIns.list", "signIns.remove", "shares.create", "shares.remove", "shares.of", "intake.create", "intake.change", "intake.renew", "intake.remove", "intake.list", "intake.asks", "intake.refuse", "intake.forget", "doors.list", "doors.setAll", "doors.setTeam", "keys.create", "keys.remove", "keys.list", "keys.client", "keys.approve", "keys.disconnect", "hooks.add", "hooks.remove", "hooks.list",
-  "models.get", "models.set", "models.account", "models.removeKey", "models.setMonthLimit", "models.setLiveView", "models.setSignUp", "admin.payFor", "models.setForTeam", "admin.overview", "admin.search", "admin.allowCustomKey", "admin.allowFixes", "admin.grant", "admin.suspend", "admin.resetSecond", "admin.invite", "admin.invites", "requests.list", "requests.remove", "admin.teams", "admin.resendInvite", "admin.cancelInvite", "chats.list", "chats.remove",
+  "models.get", "models.set", "models.account", "models.removeKey", "models.setMonthLimit", "models.setLiveView", "models.setSignUp", "admin.payFor", "models.setForTeam", "admin.overview", "admin.totals", "admin.page", "admin.team", "admin.needs", "admin.dealtWith", "admin.search", "admin.allowCustomKey", "admin.allowFixes", "admin.grant", "admin.suspend", "admin.resetSecond", "admin.invite", "admin.invites", "requests.list", "requests.remove", "admin.teams", "admin.resendInvite", "admin.cancelInvite", "chats.list", "chats.remove",
   "admin.deleteTeam",
   "insights.site", "insights.addNote", "insights.removeNote", "digest.of", "digest.set", "ready.of", "ready.set",
   "comments.of", "comments.start", "comments.reply", "comments.edit", "comments.remove", "comments.resolve", "comments.assign", "comments.inbox", "comments.read",
@@ -60,6 +60,8 @@ export const direct = [
 ] as const;
 export type Direct = (typeof direct)[number];
 
+/** Refuses unless the check says a person asks. */
+const person = (answer: unknown, ip: string) => cloud("bots.check", { answer: typeof answer === "string" ? answer : null, ip });
 type Ask = { token: string | null; request: Request };
 const signedIn = (a: Ask): string => a.token ?? (() => { throw new CloudError("signed_out", "Sign in to continue."); })();
 type Team = Args<"web", "teams.get">["team"];
@@ -105,9 +107,11 @@ async function works(key: string) {
 }
 
 export const custom = {
-  "requests.ask": async (a: Ask, p: { email: string }) => await cloud("requests.ask", { email: String(p.email), ip: ipOf(a.request.headers) }),
+  /** The public key of the check that a person asks. */
+  "bots.key": async () => ({ key: (await cloud("auth.openings", {})).bot }),
+  "requests.ask": async (a: Ask, p: { email: string; answer?: string | null }) => { const ip = ipOf(a.request.headers); await person(p.answer, ip); return await cloud("requests.ask", { email: String(p.email), ip }); },
   "requests.add": async (a: Ask, p: { email: string; key: string; site: string; wants: string }) => { await cloud("requests.add", { email: String(p.email), key: String(p.key), site: String(p.site), wants: String(p.wants), ip: ipOf(a.request.headers) }); },
-  "auth.start": async (a: Ask, p: { email: string }) => { await cloud("auth.start", { email: String(p.email), ip: ipOf(a.request.headers) }); },
+  "auth.start": async (a: Ask, p: { email: string; answer?: string | null }) => { const ip = ipOf(a.request.headers); await person(p.answer, ip); await cloud("auth.start", { email: String(p.email), ip }); },
   "auth.enter": async (a: Ask, p: { email: string; password: string }) => await opened(a, await cloud("auth.enter", { email: String(p.email), password: String(p.password), ...from(a) })),
   "auth.choose": async (a: Ask, p: { email: string; code: string; password: string }) => await opened(a, await cloud("auth.choose", { email: String(p.email), code: String(p.code), password: String(p.password), ...from(a) })),
   "auth.signOut": async (a: Ask, _: object) => {

@@ -11,9 +11,11 @@ import { base32, bytes, checkPassword, DAY, fail, hashPassword, hmac, HOUR, isEm
 import { button, code as codeBox, letter, p, small } from "./letters";
 import { CODE_LIFE, send } from "./mail";
 import { selling } from "./credits";
-import { signUpOpen } from "./models";
+import { signUpOpen, runningLow } from "./models";
 import { createTeam, drop, giveTeam } from "./teams";
 import { mainDoors } from "./doors";
+import { tally } from "./days";
+import { siteKey } from "./bots";
 
 const client = v.union(v.literal("web"), v.literal("mac"));
 const LIFE = { web: 30 * DAY, mac: 180 * DAY };
@@ -21,9 +23,10 @@ const LIFE = { web: 30 * DAY, mac: 180 * DAY };
 /** Emails a day to addresses climbOS doesn't know, so that a flood of made-up ones can't spoil the mail domain. */
 const NEW_A_DAY = 500;
 /** What the website and the sign-in page offer: whether anyone may make an account, and whether credit is on sale. */
-export const openings = internalQuery({ args: {}, handler: async (ctx) => ({ signUp: await signUpOpen(ctx), buying: selling(), /** Developers may use climbOS from their own programs. */ api: (await mainDoors(ctx)).api }) });
+export const openings = internalQuery({ args: {}, handler: async (ctx) => ({ signUp: await signUpOpen(ctx), buying: selling() && !(await runningLow(ctx)), /** The public key of the check that a person asks. */ bot: siteKey(), /** Developers may use climbOS from their own programs. */ api: (await mainDoors(ctx)).api }) });
 
 /** While sign-up is open every address is welcome. Otherwise it needs an account, an invitation that still holds, or a place among the staff. */
+const newUser = async (ctx: MutationCtx, email: string) => { await tally(ctx, { people: 1 }); return await ctx.db.insert("users", { email, name: "", staff: isStaff(email), recovery: [], createdAt: Date.now() }); };
 const welcome = async (ctx: MutationCtx, email: string) => (await known(ctx, email)) || (await signUpOpen(ctx));
 async function known(ctx: MutationCtx, email: string) {
   if (isStaff(email) || (await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique())) return true;
@@ -100,7 +103,7 @@ export const google = internalMutation({
     const old = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique();
     if (old?.suspended) return { ok: false, reason: "suspended" };
     if (args.client === "mac" && !(old ? await hasMacApp(ctx, { ...old, staff: isStaff(email) }) : isPlatformOwner(email))) return { ok: false, reason: "mac" };
-    const id = old?._id ?? (await ctx.db.insert("users", { email, name: "", staff: isStaff(email), recovery: [], createdAt: Date.now() }));
+    const id = old?._id ?? (await newUser(ctx, email));
     return await open(ctx, (await ctx.db.get(id))!, args);
   },
 });
@@ -141,7 +144,7 @@ export const redeem = internalMutation({
     await ctx.db.delete(row._id);
     if (!(await welcome(ctx, email))) return { ok: false, message: "climbOS is invite only, and this invitation has ended. Ask for a new one." };
     const old = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique();
-    const id = old?._id ?? (await ctx.db.insert("users", { email, name: "", staff: isStaff(email), recovery: [], createdAt: Date.now() }));
+    const id = old?._id ?? (await newUser(ctx, email));
     await setPassword(ctx, id, args.password);
     return await open(ctx, (await ctx.db.get(id))!, args);
   },

@@ -17,9 +17,8 @@ import { forget } from "./outcomes";
 import { DAY, fail, MINUTE, normHost, randomToken, text } from "./lib";
 import { calledAll, calledIn, mustExist, nameOf, needsAddress } from "./named";
 import { isNamed } from "./namedRules";
-import { liveViewFor, monthLimit } from "./models";
+import { liveViewFor, runningLow } from "./models";
 import { CREDIT, DOLLAR } from "./money";
-import { monthNow, spentIn } from "./months";
 import { checkPanel, forgetMemories, keepMemories } from "./panels";
 import { shortNow, tidyName } from "./names";
 import * as problems from "./problems";
@@ -39,6 +38,8 @@ import { EMAILS as EMAIL_MIMES, FETCHED_MIMES, FETCHED_SIZE, MOST_ASKERS, MOST_F
 import { MOST_BODY } from "./sizes";
 import { wakeRunner } from "./wake";
 import { checked, over as askOver } from "./intake";
+import { tally } from "./days";
+import { brokeAgain } from "./alerts";
 
 const teamArg = v.union(v.id("teams"), v.null());
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -259,8 +260,7 @@ export async function hasRoom(ctx: QueryCtx | MutationCtx, team: Doc<"teams">, u
   const pays = await payer(ctx, team, user);
   if (pays === "credit" && team.balance - team.held <= 0) fail("credit", selling() ? "This team has no credits left. Its owner can buy more in Settings, under Credits." : "This team has no credits left. Ask climbOS for more.");
   if (pays !== "key") {
-    const now = await spentIn(ctx, monthNow());
-    if ((now?.cost ?? 0) + (now?.held ?? 0) >= monthLimit(await ctx.db.query("settings").first())) fail("month", "climbOS has reached its limit for this month, so new tests have to wait.");
+    if (await runningLow(ctx)) fail("month", "climbOS can’t start new tests for the moment. Tests that are running go on. Try again later.");
   }
   const waiting: Doc<"runs">[] = [];
   let looked = 0;
@@ -330,6 +330,7 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
     ...r, watch: watches.get(r.uuid), subject: subjectType(body), translated: has(body, "translated") || undefined, polite: has(body, "polite") || undefined, ...titleOf(body), second: secondOf(body), team: team._id, by: user, host: r.host.slice(0, 253), status: "queued", kind: r.kind === "quick" ? "quick" : undefined,
     signedIn: signedIn || undefined, done: 0, charged: 0, held: 0, limit: Math.min(500 * DOLLAR, Math.max(DOLLAR / 10, Math.round(most))), attempts: 0, date: Math.min(date, now), updatedAt: now,
   }));
+  await tally(ctx, { tests: ids.length });
   for (const [n, id] of ids.entries()) await keepBody(ctx, id, news[n]!.body);
   // Uploaded files join every test that names them, so the daily clean-up keeps them.
   for (const [n, id] of ids.entries()) for (const a of new Set(subjectAssets(news[n]!.body))) {
@@ -643,6 +644,7 @@ export const save = internalMutation({
     const over = args.status && ["finished", "failed", "interrupted"].includes(args.status);
     if (over) Object.assign(change, { lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined });
     await ctx.db.patch(run._id, change);
+    if (args.status === "failed" && run.status !== "failed" && !run.deletedAt) await brokeAgain(ctx, { ...run, ...change });
     if (over && args.memories) await keepMemories(ctx, run, args.memories);
     if (run.asked && !run.deletedAt) {
       const now = { ...run, ...change };

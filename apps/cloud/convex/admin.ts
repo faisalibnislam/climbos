@@ -1,7 +1,7 @@
 // climbOS staff only. Every function checks `staff`, and every change is written down.
 // Staff do support work; keys, limits, who pays and large amounts of credit belong to the platform owner (`platformOwner`).
 import { v } from "convex/values";
-import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { ownersTeam } from "./localMcp";
 import { isPlatformOwner, membership, note, platformOwner, provedStaff, staff, STAFF_GRANT_MOST } from "./access";
 import { budget, some } from "./bodies";
@@ -14,48 +14,107 @@ import { DAY, fail, isEmail, normEmail, randomToken, text } from "./lib";
 import { createTeam, inviteMail } from "./teams";
 import { CREDIT } from "./money";
 import type { Doc, Id } from "./_generated/dataModel";
+import { between, dayOf, spans, spentBy } from "./days";
+import { calledAll } from "./named";
 
+/** What is running, and what Claude cost in the last 30 days: by job, and the teams that cost most this month. */
 export const overview = internalQuery({
   args: { token: v.string() },
   handler: async (ctx, { token }) => {
-    const owner = isPlatformOwner((await staff(ctx, token)).user.email), since = Date.now() - 30 * DAY;
-    const usage = await ctx.db.query("usage").withIndex("by_time", (q) => q.gt("at", since)).order("desc").take(8000);
-    const own = usage.filter((u) => !u.customKey);
-    const now = budget(4_000_000), line = budget(4_000_000);
+    const owner = isPlatformOwner((await staff(ctx, token)).user.email), now = budget(4_000_000), line = budget(4_000_000);
     const running = await some(now, ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "running")), 200);
     const queued = await some(line, ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "queued")), 200);
-    // What each job and each team cost at Anthropic, on climbOS's own key.
-    const claude = own.filter((u) => u.model !== "email"), jobs: Record<string, { cost: number; calls: number }> = {}, teams = new Map<Doc<"teams">["_id"], number>();
-    for (const u of claude) { const j = (jobs[u.job ?? "other"] ??= { cost: 0, calls: 0 }); j.cost += u.cost; j.calls++; teams.set(u.team, (teams.get(u.team) ?? 0) + u.cost); }
-    const most = [...teams].sort((a, b) => b[1] - a[1]).slice(0, 10);
-    const counts = { calls: usage.length, partial: usage.length === 8000, running: running.length, queued: queued.length, /** There are more than these two counts say. */ more: now.more || line.more };
+    const counts = { running: running.length, queued: queued.length, /** There are more than these two counts say. */ more: now.more || line.more };
     // What climbOS pays is for the platform owner's eyes.
     if (!owner) return { ...counts, money: null };
-    return { ...counts, money: {
-      jobs, teams: await Promise.all(most.map(async ([id, cost]) => ({ id, name: (await ctx.db.get(id))?.name ?? "Deleted team", cost }))),
-      free: own.filter((u) => u.house).reduce((n, u) => n + u.cost, 0),
-      cost: own.reduce((n, u) => n + u.cost, 0), charge: own.reduce((n, u) => n + u.charge, 0),
-    } };
+    const sum = await between(ctx, ...spans(30).now), most = await ctx.db.query("spends").withIndex("by_cost", (q) => q.eq("period", dayOf(Date.now()).slice(0, 7))).order("desc").take(10);
+    return { ...counts, money: { jobs: sum.jobs, teams: await Promise.all(most.map(async (m) => ({ id: m.team, name: (await ctx.db.get(m.team))?.name ?? "Deleted team", cost: m.cost }))), free: sum.free, cost: sum.cost, charge: sum.used } };
   },
 });
 
-/** Finds people by email and teams by name. */
+/** Polar's fee on what came in, in cents: 5% and 50 cents an order. */
+const fees = (d: { paid: number; orders: number }) => Math.round(d.paid * 0.05) + 50 * d.orders;
+const moneyOf = (d: Awaited<ReturnType<typeof between>>) => ({ paid: d.paid, refunded: d.refunded, fees: fees(d), cost: d.cost, server: d.server, free: d.free, /** In micro-dollars, like the costs. */ profit: Math.round((d.paid - d.refunded - fees(d)) * 10_000 - d.cost - d.server) });
+/** The last days beside the same number before them. Money is for the platform owner. */
+export const totals = internalQuery({
+  args: { token: v.string(), days: v.number() },
+  handler: async (ctx, args) => {
+    const owner = isPlatformOwner((await staff(ctx, args.token)).user.email), n = Math.max(1, Math.min(180, Math.round(args.days))), span = spans(n), [now, before] = [await between(ctx, ...span.now), await between(ctx, ...span.before)];
+    const counted = (d: typeof now) => ({ people: d.people, teams: d.teams, tests: d.tests, sold: d.sold, used: d.used });
+    return { days: n, now: counted(now), before: counted(before), money: owner ? { now: moneyOf(now), before: moneyOf(before) } : null };
+  },
+});
+
+const userRow = (u: Doc<"users">) => ({ id: u._id, email: u.email, name: u.name, picture: pictureOf(u), staff: u.staff, suspended: Boolean(u.suspended), customKeyAllowed: Boolean(u.customKeyAllowed), fixesAllowed: Boolean(u.fixesAllowed), house: Boolean(u.house), createdAt: u.createdAt });
+const teamRow = async (ctx: QueryCtx, t: Doc<"teams">) => ({
+  id: t._id, name: t.name, owner: (await ctx.db.get(t.owner))?.email ?? "", balance: t.balance, customKeyAllowed: Boolean(t.customKeyAllowed), fixesAllowed: Boolean(t.fixesAllowed), house: Boolean(t.house), hasKey: Boolean(t.customKey), createdAt: t.createdAt, /** One of the owner's own teams, which have the Mac app. */ mac: await ownersTeam(ctx, t),
+});
+const PAGE = 50;
+type Listed = { people: ReturnType<typeof userRow>[]; teams: Awaited<ReturnType<typeof teamRow>>[] };
+/** Everyone, or every team, newest first, 50 at a time. `next` is where the following page starts, or null after the last. */
+export const page = internalQuery({
+  args: { token: v.string(), what: v.union(v.literal("people"), v.literal("teams")), cursor: v.union(v.string(), v.null()) },
+  handler: async (ctx, args) => {
+    await staff(ctx, args.token);
+    const at = { cursor: args.cursor, numItems: PAGE }, people = args.what === "people" ? await ctx.db.query("users").order("desc").paginate(at) : null, teams = people ? null : await ctx.db.query("teams").order("desc").paginate(at), found = (people ?? teams)!;
+    const rows: Listed["people"] | Listed["teams"] = people ? people.page.map(userRow) : await Promise.all(teams!.page.filter((t) => !t.deletedAt).map((t) => teamRow(ctx, t)));
+    return { rows, next: found.isDone ? null : found.continueCursor };
+  },
+});
+
+/** Finds people by email or name, and teams by name, by who owns them or by a website they tested. */
 export const search = internalQuery({
   args: { token: v.string(), text: v.string() },
   handler: async (ctx, args) => {
     await staff(ctx, args.token);
-    const q = args.text.trim();
-    const email = normEmail(q);
-    const users = q ? await ctx.db.query("users").withIndex("by_email", (x) => x.gte("email", email).lt("email", `${email}\uffff`)).take(20) : await ctx.db.query("users").order("desc").take(20);
-    const named = q ? await ctx.db.query("teams").withSearchIndex("by_name", (x) => x.search("name", q)).take(20) : [];
-    const teams = new Map(named.map((t) => [t._id, t]));
-    for (const u of users) for (const t of await ctx.db.query("teams").withIndex("by_owner", (x) => x.eq("owner", u._id)).take(10)) teams.set(t._id, t);
+    const q = args.text.trim().slice(0, 200);
+    if (!q) return { users: [], teams: [] };
+    const email = normEmail(q), site = /^[^\s@]+\.[^\s@]{2,}$/.test(q) ? q.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split(/[/?#:]/)[0]! : null;
+    const users = new Map((await ctx.db.query("users").withIndex("by_email", (x) => x.gte("email", email).lt("email", `${email}\uffff`)).take(20)).map((u) => [u._id, u]));
+    if (!q.includes("@") && !site) for (const u of await ctx.db.query("users").withSearchIndex("by_name", (x) => x.search("name", q)).take(20)) users.set(u._id, u);
+    const teams = new Map((site ? [] : await ctx.db.query("teams").withSearchIndex("by_name", (x) => x.search("name", q)).take(20)).map((t) => [t._id, t]));
+    for (const id of users.keys()) for (const t of await ctx.db.query("teams").withIndex("by_owner", (x) => x.eq("owner", id)).take(10)) teams.set(t._id, t);
+    if (site) for (const r of await some(budget(4_000_000), ctx.db.query("runs").withIndex("by_host", (x) => x.eq("host", site)).order("desc"), 200)) if (!teams.has(r.team) && teams.size < 20) { const t = await ctx.db.get(r.team); if (t) teams.set(t._id, t); }
+    return { users: [...users.values()].map(userRow), teams: await Promise.all([...teams.values()].filter((t) => !t.deletedAt).map((t) => teamRow(ctx, t))) };
+  },
+});
+
+/** One team: its people, credits, purchases and latest tests. Reports need an invitation, so only what a test was about is here. */
+export const team = internalQuery({
+  args: { token: v.string(), team: v.id("teams") },
+  handler: async (ctx, args) => {
+    const owner = isPlatformOwner((await staff(ctx, args.token)).user.email), t = await ctx.db.get(args.team);
+    if (!t || t.deletedAt) fail("not_found", "That team doesn’t exist.");
+    const members = await ctx.db.query("members").withIndex("by_team", (q) => q.eq("team", t._id)).take(101), people = [];
+    for (const m of members.slice(0, 100)) { const u = await ctx.db.get(m.user); if (u) people.push({ ...userRow(u), role: m.role }); }
+    const orders = await ctx.db.query("orders").withIndex("by_team", (q) => q.eq("team", t._id)).order("desc").take(30), entries = await ctx.db.query("ledger").withIndex("by_team", (q) => q.eq("team", t._id)).order("desc").take(30);
+    const runs = await some(budget(4_000_000), ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", t._id).eq("deletedAt", undefined)).order("desc"), 30), names = await calledAll(ctx, t._id, runs.map((r) => r.host)), spent = await spentBy(ctx, t._id, dayOf(Date.now()).slice(0, 7));
     return {
-      users: users.map((u) => ({ id: u._id, email: u.email, name: u.name, picture: pictureOf(u), staff: u.staff, suspended: Boolean(u.suspended), customKeyAllowed: Boolean(u.customKeyAllowed), fixesAllowed: Boolean(u.fixesAllowed), house: Boolean(u.house), createdAt: u.createdAt })),
-      teams: await Promise.all([...teams.values()].filter((t) => !t.deletedAt).map(async (t) => ({
-        id: t._id, name: t.name, owner: (await ctx.db.get(t.owner))?.email ?? "", balance: t.balance, customKeyAllowed: Boolean(t.customKeyAllowed), fixesAllowed: Boolean(t.fixesAllowed), house: Boolean(t.house), hasKey: Boolean(t.customKey), /** One of the owner's own teams, which have the Mac app. */ mac: await ownersTeam(ctx, t),
-      }))),
+      ...(await teamRow(ctx, t)), held: t.held, month: { used: spent?.used ?? 0, cost: owner ? (spent?.cost ?? 0) : null },
+      topUp: t.topUp ? { on: t.topUp.on, pack: t.topUp.pack, problem: t.topUp.problem ?? null } : null,
+      people, morePeople: members.length > 100,
+      orders: orders.map((o) => ({ id: o._id, at: o.at, price: o.price ?? null, paid: o.paid, refunded: o.refunded, credit: o.credit, auto: Boolean(o.auto) })),
+      entries: entries.map((e) => ({ id: e._id, at: e.at, kind: e.kind, amount: e.amount, note: e.note })),
+      tests: runs.map((r) => ({ id: r._id, at: r.date, about: names(r.host), type: r.subject ?? "website", status: r.status, visitors: r.visitors, used: r.charged })),
     };
+  },
+});
+
+/** What waits for a person, newest first. */
+export const needs = internalQuery({
+  args: { token: v.string() },
+  handler: async (ctx, args) => {
+    await staff(ctx, args.token);
+    const rows = await ctx.db.query("alerts").withIndex("by_open", (q) => q.eq("done", undefined)).order("desc").take(50), out = [];
+    for (const a of rows) { const t = a.team ? await ctx.db.get(a.team) : null; if (!a.team || (t && !t.deletedAt)) out.push({ id: a._id, kind: a.kind, text: a.text, at: a.at, team: t ? { id: t._id, name: t.name } : null }); }
+    return out;
+  },
+});
+export const dealtWith = internalMutation({
+  args: { token: v.string(), id: v.id("alerts") },
+  handler: async (ctx, args) => {
+    const me = await staff(ctx, args.token), a = await ctx.db.get(args.id);
+    if (a && !a.done) await ctx.db.patch(a._id, { done: Date.now(), by: me.user._id });
   },
 });
 

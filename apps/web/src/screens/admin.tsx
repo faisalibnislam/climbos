@@ -17,93 +17,49 @@ const OWNER_GRANT_MOST = 100_000, STAFF_GRANT_MOST = 10_000;
 const OWNER_ONLY = "Only the platform owner changes this.";
 import { ModelJobs, ModelPrices } from "./models";
 import { Doors } from "./admin-doors";
+import { AdminOverview } from "./admin-overview";
+import { Lists, TeamPage, type Team } from "./admin-teams";
 
-type Found = Answer<"admin.search">;
+const TABS = [["overview", "Overview"], ["accounts", "Teams and people"], ["invites", "Invites"], ["claude", "Claude and cost"], ["connections", "Connections"], ["developers", "API and MCP"]] as const;
 export function Admin() {
-  const { me } = useApp(), [typed, setTyped] = useState(""), [text, setText] = useState(""), { data: o } = useData("admin.overview", me.staff ? {} : null, 15_000), { data, error: failed } = useData("admin.search", me.staff ? { text } : null), { error, act } = useAct(), { data: account } = useData("models.account", me.platformOwner ? {} : null);
-  const [tab, setTab] = useState<"accounts" | "invites" | "claude" | "connections" | "developers">("accounts"), tabs = useTabInView(tab), [credit, setCredit] = useState<Found["teams"][number] | null>(null), [access, setAccess] = useState<Found["teams"][number] | null>(null), [asks, setAsks] = useState<{ title: string; text: string; go: string; run: () => Promise<unknown> } | null>(null);
+  const { me } = useApp(), [typed, setTyped] = useState(""), [text, setText] = useState(""), { data: o } = useData("admin.overview", me.staff ? {} : null, 15_000), { data: account } = useData("models.account", me.platformOwner ? {} : null);
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>("overview"), tabs = useTabInView(tab), [team, setTeam] = useState<string | null>(null), [credit, setCredit] = useState<Team | null>(null), [access, setAccess] = useState<Team | null>(null);
+  const go = (to: typeof tab) => { setTab(to); setTeam(null); }, open = (id: string) => { setTab("accounts"); setTeam(id); };
   useEffect(() => { const t = setTimeout(() => setText(typed.trim()), 300); return () => clearTimeout(t); }, [typed]);
   if (!me.staff) return <Empty fill icon="lock" title="Nothing here" />;
-  const change = (work: () => Promise<unknown>) => void act(async () => { await work(); refresh("admin.search"); });
   return (
     <>
       <header className="flex h-14 shrink-0 items-center gap-4 border-b sm:gap-6 border-line-2 px-gutter in-data-mac:pl-[84px]">
         <span className="flex shrink-0 items-center gap-2"><span className="hidden sm:contents"><Logo size={16} /></span><span className="rounded-control bg-red px-1.5 py-0.5 text-meta font-semibold text-surface">Admin</span></span>
-        <nav ref={tabs} className="-mb-px flex h-full min-w-0 flex-1 gap-5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] sm:flex-none">{([["accounts", "Teams and people"], ["invites", "Invites"], ["claude", "Claude and cost"], ["connections", "Connections"], ["developers", "API and MCP"]] as const).filter(([id]) => id !== "claude" || me.platformOwner).map(([id, name]) => <button key={id} type="button" aria-current={id === tab ? "page" : undefined} onClick={() => setTab(id)} className={cx("flex h-full items-center border-b-2 outline-offset-[-2px]", id === tab ? "border-fg font-medium" : "border-transparent text-fg-2 hover:text-fg")}>{name}</button>)}</nav>
+        <nav ref={tabs} className="-mb-px flex h-full min-w-0 flex-1 gap-5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] sm:flex-none">{TABS.filter(([id]) => id !== "claude" || me.platformOwner).map(([id, name]) => <button key={id} type="button" aria-current={id === tab ? "page" : undefined} onClick={() => go(id)} className={cx("flex h-full items-center border-b-2 outline-offset-[-2px]", id === tab ? "border-fg font-medium" : "border-transparent text-fg-2 hover:text-fg")}>{name}</button>)}</nav>
         <span className="hidden flex-1 sm:block" />
-        <Search value={typed} onChange={(v) => { setTyped(v); setTab("accounts"); }} placeholder="Email or team name" className="hidden w-64 md:block" />
+        <Search value={typed} onChange={(v) => { setTyped(v); go("accounts"); }} placeholder="Name, email or website" className="hidden w-64 md:block" />
         <Link href="/app" aria-label="Back to climbOS" className="flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-control border border-line px-2.5 hover:bg-hover sm:px-3"><Icon name="chevron-left" size={12} /><span className="hidden sm:inline">Back to climbOS</span></Link>
       </header>
       <Scroll width="max-w-[1080px]">
         <div className="flex flex-col gap-6">
-          <div><h1 className="text-page-title">{{ accounts: "Teams and people", invites: "Invites", claude: "Claude and cost", connections: "Connections", developers: "API and MCP" }[tab]}</h1><p className="text-fg-2">{{ accounts: "Everyone using climbOS, and who pays for their tests", invites: "Add people to climbOS by email", claude: "climbOS’s Anthropic key, its limit and the model for each job", connections: "Which accounts teams can connect", developers: "Who may use climbOS from their own programs, chat apps and websites" }[tab]}</p></div>
-          {(error ?? failed?.message) && <Notice text={(error ?? failed?.message)!} />}
-          {account && !account.key && tab === "accounts" && <Notice tone="amber" text="Tests can’t run until you add climbOS’s Anthropic key."><button type="button" className="font-medium underline underline-offset-2" onClick={() => setTab("claude")}>Add it</button></Notice>}
+          {!team && <div><h1 className="text-page-title">{TABS.find(([id]) => id === tab)![1]}</h1><p className="text-fg-2">{{ overview: "What needs you, and how climbOS is doing", accounts: "Everyone using climbOS, and who pays for their tests", invites: "Add people to climbOS by email", claude: "climbOS’s Anthropic key, its limit and the model for each job", connections: "Which accounts teams can connect", developers: "Who may use climbOS from their own programs, chat apps and websites" }[tab]}</p></div>}
+          {account && !account.key && tab === "overview" && <Notice tone="amber" text="Tests can’t run until you add climbOS’s Anthropic key."><button type="button" className="font-medium underline underline-offset-2" onClick={() => go("claude")}>Add it</button></Notice>}
           {tab === "developers" && <Doors />}
           {tab === "claude" && <>
           {o?.money && <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">{[["Claude cost, 30 days", money(o.money.cost)], ["Of that, climbOS paid", money(o.money.free)], ["Credits used", credits(o.money.charge)], ["Running, waiting", `${o.running}, ${o.queued}`]].map(([k, v]) => <div key={k} className="rounded-card border border-line-2 p-4"><dt className="text-meta text-fg-2">{k}</dt><dd className="text-figure tabular-nums">{v}</dd></div>)}</dl>}
-          {o?.partial && <p className="text-meta text-fg-2">Only the newest 8,000 requests are added up.</p>}
           {o?.more && <p className="text-meta text-fg-2">More tests are running or waiting than these counts show.</p>}
           <Account />
           <LiveView />
           <Models spent={o?.money?.jobs} />
           <ModelAgreement />
-          {Boolean(o?.money?.teams.length) && <Card title="Cost by team" note="What each team’s tests cost at Anthropic in the last 30 days.">{o!.money!.teams.map((t) => <Row key={t.id} title={t.name}><span className="tabular-nums">{money(t.cost)}</span></Row>)}</Card>}
+          {Boolean(o?.money?.teams.length) && <Card title="Cost by team" note="The ten that cost most at Anthropic this month.">{o!.money!.teams.map((t) => <Row key={t.id} title={t.name}><span className="tabular-nums">{money(t.cost)}</span></Row>)}</Card>}
           </>}
           {tab === "invites" && <Invites />}
           {tab === "connections" && <AdminConnections />}
-          {tab === "accounts" && !me.platformOwner && o && <p className="text-meta text-fg-2">{plural(o.running, "test")} running, {o.queued} waiting</p>}
-          {tab === "accounts" && <Search value={typed} onChange={setTyped} placeholder="Email or team name" className="md:hidden" />}
-          {tab !== "accounts" ? null : !data || typed.trim() !== text ? <Waiting text="Searching" /> : <>
-            <Card title="Teams" note="Choose who pays for a team’s tests. When climbOS pays, they need no credits.">
-              {!data.teams.length && <Row title={<span className="text-fg-2">No team matches</span>} />}
-              {data.teams.map((t) => (
-                <Row key={t.id} title={t.name} note={`${t.owner}${t.hasKey && t.customKeyAllowed ? ". Uses its own key" : ""}`}>
-                  <span className="tabular-nums">{credits(t.balance)}</span><Button onClick={() => setCredit(t)}>Credits…</Button>
-                  <Pays label={t.name} house={t.house} owner={me.platformOwner} onChange={(on) => change(() => call("admin.payFor", { team: t.id, on }))} />
-                  <Extras label={t.name} of={t} owner={me.platformOwner} change={(fn, allowed) => change(() => call(fn, { team: t.id, allowed }))} />
-                  {me.platformOwner && <Menu trigger={<button type="button" aria-label={`More for ${t.name}`} className="grid size-8 place-items-center rounded-control text-fg-2 hover:bg-hover"><Icon name="ellipsis" size={14} /></button>} items={[
-                    ...(t.mac ? [{ title: "Local MCP…", onClick: () => setAccess(t) }] : []),
-                    { title: "Delete team…", danger: true, onClick: () => setAsks({ title: `Delete “${t.name}”?`, text: "Everyone in it loses its reports, visitors and credit. We erase the reports after 30 days.", go: "Delete team", run: () => call("admin.deleteTeam", { team: t.id }) }) },
-                  ]} />}
-                </Row>
-              ))}
-            </Card>
-            <Card title="People" note="When climbOS pays for a person, it covers every test they start, in any team. Extras cover the teams they own.">
-              {!data.users.length && <Row title={<span className="text-fg-2">No one matches</span>} />}
-              {data.users.map((u) => (
-                <Row key={u.id} title={<span className="flex items-center gap-2"><Avatar name={u.name || u.email} picture={u.picture} size="sm" />{u.name || "No name yet"}{u.staff && <Tag text="Staff" />}{u.suspended && <Tag text="Suspended" tone="red" />}</span>} note={`${u.email}, since ${day(u.createdAt)}`}>
-                  <Pays label={u.email} house={u.house} owner={me.platformOwner} onChange={(on) => change(() => call("admin.payFor", { user: u.id, on }))} />
-                  <Extras label={u.email} of={u} owner={me.platformOwner} change={(fn, allowed) => change(() => call(fn, { user: u.id, allowed }))} />
-                  <Menu trigger={<button type="button" aria-label={`More for ${u.email}`} className="grid size-8 place-items-center rounded-control text-fg-2 hover:bg-hover"><Icon name="ellipsis" size={14} /></button>} items={[
-                    { title: "Reset authenticator…", onClick: () => setAsks({ title: `Reset the authenticator for ${u.email}?`, text: "Check who they are first. They’re signed out everywhere and set up a new app the next time they sign in.", go: "Reset", run: () => call("admin.resetSecond", { user: u.id }) }) },
-                    u.suspended ? { title: "Restore", onClick: () => change(() => call("admin.suspend", { user: u.id, suspended: false })) } : { title: "Suspend…", danger: true, onClick: () => setAsks({ title: `Suspend ${u.email}?`, text: "They’re signed out and can’t sign in. Teams they own can’t run tests.", go: "Suspend", run: () => call("admin.suspend", { user: u.id, suspended: true }) }) },
-                  ]} />
-                </Row>
-              ))}
-            </Card>
-          </>}
+          {tab === "overview" && <><AdminOverview onTeam={open} />{o && <p className="text-meta text-fg-2">{plural(o.running, "test")} running, {o.queued} waiting{o.more && ", and more"}</p>}</>}
+          {tab === "accounts" && !team && <Search value={typed} onChange={setTyped} placeholder="Name, email or website" className="md:hidden" />}
+          {tab === "accounts" && (team ? <TeamPage id={team} onBack={() => setTeam(null)} onCredits={setCredit} onLocalMcp={setAccess} /> : <Lists text={text} waiting={typed.trim() !== text} onOpen={open} />)}
         </div>
       </Scroll>
       {access && <MacAccess team={access} onClose={() => setAccess(null)} />}
-      {credit && <Grant team={credit} most={me.platformOwner ? OWNER_GRANT_MOST : STAFF_GRANT_MOST} onClose={() => setCredit(null)} onDone={() => { setCredit(null); refresh("admin.search", "credits.balance"); }} />}
-      <Confirm open={Boolean(asks)} title={asks?.title ?? ""} text={asks?.text ?? ""} actions={[{ title: asks?.go ?? "", danger: true, onClick: () => change(asks!.run) }]} onClose={() => setAsks(null)} />
+      {credit && <Grant team={credit} most={me.platformOwner ? OWNER_GRANT_MOST : STAFF_GRANT_MOST} onClose={() => setCredit(null)} onDone={() => { setCredit(null); refresh("admin.search", "admin.page", "admin.team", "credits.balance"); }} />}
     </>
-  );
-}
-const PAYS = ["credit", "climbos"] as const;
-function Pays({ label, house, owner, onChange }: { label: string; house: boolean; owner: boolean; onChange: (on: boolean) => void }) {
-  if (!owner) return <span className="w-40 text-fg-2">{house ? "climbOS pays" : "Uses credits"}</span>;
-  return <Select label={`Who pays for ${label}`} className="w-40" value={house ? "climbos" : "credit"} options={PAYS} title={(p) => (p === "climbos" ? "climbOS pays" : "Uses credits")} onChange={(p) => onChange(p === "climbos")} />;
-}
-/** What is off until an admin allows it. */
-function Extras({ label, of, owner, change }: { label: string; of: { customKeyAllowed: boolean; fixesAllowed: boolean }; owner: boolean; change: (fn: "admin.allowCustomKey" | "admin.allowFixes", allowed: boolean) => void }) {
-  const on = [of.customKeyAllowed && "own key", of.fixesAllowed && "send the fix"].filter(Boolean).length;
-  return (
-    <Menu wide trigger={<Button aria-label={`Extras for ${label}`}>Extras{on ? `: ${on}` : ""}</Button>} items={[
-      { title: "Own Anthropic key and models", on: of.customKeyAllowed, disabled: !owner, onClick: () => change("admin.allowCustomKey", !of.customKeyAllowed) },
-      { title: "Send the fix to GitHub, Linear or Jira", on: of.fixesAllowed, onClick: () => change("admin.allowFixes", !of.fixesAllowed) },
-    ]} />
   );
 }
 /** climbOS's own Anthropic key and what it may spend. */
@@ -144,7 +100,7 @@ export function ModelAgreement() {
     </Card>
   );
 }
-function Grant({ team, most, onClose, onDone }: { team: Found["teams"][number]; most: number; onClose: () => void; onDone: () => void }) {
+function Grant({ team, most, onClose, onDone }: { team: Team; most: number; onClose: () => void; onDone: () => void }) {
   const [amount, setAmount] = useState(500), [takes, setTakes] = useState(false), [reason, setReason] = useState(""), { busy, error, act } = useAct();
   return (
     <Sheet open title={`Credits for ${team.name}`} onClose={onClose} onSubmit={() => void act(async () => { await call("admin.grant", { team: team.id, credits: takes ? -amount : amount, reason }); onDone(); })} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || !reason.trim()}>{takes ? "Take" : "Give"} {limitSaid(amount / 100)}</Button></>}>
@@ -225,6 +181,7 @@ function LiveView() {
 }
 
 /** Who can make an account. The website changes its buttons with it, within a few minutes. */
+const MISSING = { polar: "Payments: Polar’s keys and all four packages", bot: "The check for scripts: Cloudflare Turnstile’s two keys", claude: "climbOS’s Anthropic key", mail: "Sending email: Resend’s key" } as const;
 function SignUpRule() {
   const owner = useApp().me.platformOwner, { data, error: lost } = useData("models.account", {}), { busy, error, act } = useAct(), [ask, setAsk] = useState(false);
   const set = (open: boolean) => void act(async () => { await call("models.setSignUp", { open }); refresh("models.account"); });
@@ -232,8 +189,9 @@ function SignUpRule() {
   return (
     <Card title="Sign-up" note="Off, only people you invite can make an account, and the website says climbOS is invite only.">
       <Row title="Anyone can sign up" note="New people get a team of their own, with no credits. The website shows Sign up within five minutes.">
-        <Switch label="Anyone can sign up" on={data.openSignUp} disabled={!owner || busy} onChange={(on) => (on ? setAsk(true) : set(false))} />
+        <Switch label="Anyone can sign up" on={data.openSignUp} disabled={!owner || busy || (!data.openSignUp && data.missing.length > 0)} onChange={(on) => (on ? setAsk(true) : set(false))} />
       </Row>
+      {!data.openSignUp && data.missing.length > 0 && <Pad className="flex flex-col gap-1.5 text-fg-2"><p>Before it can open, these are still missing:</p><ul className="flex list-disc flex-col gap-1 pl-5">{data.missing.map((m) => <li key={m}>{MISSING[m]}</li>)}</ul></Pad>}
       {error && <Pad><Notice text={error} /></Pad>}
       <Confirm open={ask} title="Let anyone sign up?" text="Do this once people can buy credits and the terms have been reviewed. You can turn it off again; accounts made meanwhile stay." actions={[{ title: "Open sign-up", onClick: () => set(true) }]} onClose={() => setAsk(false)} />
     </Card>
@@ -244,7 +202,7 @@ const OVERRIDES = ["team", "on", "off"] as const;
 type Override = (typeof OVERRIDES)[number];
 const overrideOf = (v: boolean | null): Override => (v === null ? "team" : v ? "on" : "off");
 /** Local MCP in one of the owner's own teams: a chat app on their Mac doing the AI work on its own plan. Mac app only, never on the website. */
-function MacAccess({ team, onClose }: { team: Found["teams"][number]; onClose: () => void }) {
+function MacAccess({ team, onClose }: { team: Team; onClose: () => void }) {
   const [limit, setLimit] = useState(100), { data, error: failed } = useData("localMcp.adminOf", { team: team.id, limit }), { busy, error, act } = useAct();
   const set = (on: boolean | null, user?: string) => void act(async () => { await call("localMcp.adminSet", { team: team.id, on, ...(user ? { user: user as never } : {}) }); refresh("localMcp.adminOf", "localMcp.status"); });
   return (

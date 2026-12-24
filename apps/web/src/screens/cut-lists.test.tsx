@@ -37,8 +37,7 @@ test("the grade over time", async () => {
   expect(show(false)).not.toContain("older tests");
 });
 test("Admin's counts", () => {
-  tab = 1;
-  const show = (more: boolean) => { answers["admin.overview"] = { cost: 0, free: 0, charge: 0, running: 5, queued: 200, jobs: {}, teams: [], partial: false, more }; return text(<Admin />); };
-  expect(show(true)).toContain("More tests are running or waiting than these counts show.");
-  expect(show(false)).not.toContain("than these counts show");
+  const show = (more: boolean) => { answers["admin.overview"] = { running: 5, queued: 200, more, money: null }; return text(<Admin />); };
+  expect(show(true)).toContain("5 tests running, 200 waiting, and more");
+  expect(show(false)).not.toContain("and more");
 });

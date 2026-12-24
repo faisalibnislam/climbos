@@ -70,11 +70,27 @@ export default defineSchema({
     connect: v.optional(v.object({ gmail: v.optional(v.boolean()), googleAds: v.optional(v.boolean()), meta: v.optional(v.boolean()) })),
     /** Anyone may make an account. Off, only invited people can. */
     openSignUp: v.optional(v.boolean()),
+    /** The last warning about the month's limit: how much of it was left, in percent. */
+    warned: v.optional(v.object({ month: v.string(), left: v.number() })),
     /** Whether every team may use the API and the MCP server. Off, only teams with access of their own can. */
     doors: v.optional(v.object({ api: v.optional(v.boolean()), mcp: v.optional(v.boolean()) })),
     by: v.id("users"), updatedAt: v.number(),
   }),
   /** What climbOS's own key spent in a month, and what is set aside for calls in progress. */
+  /** What happened on a day, in several rows that belong together (days.ts). Money taken in is in cents, credits and costs as in the books. */
+  days: defineTable({
+    day: v.string(), slot: v.number(), people: v.number(), teams: v.number(), tests: v.number(), orders: v.number(), paid: v.number(), refunded: v.number(),
+    sold: v.number(), used: v.number(), cost: v.number(), server: v.number(), /** Of the cost, what climbOS paid for itself. */ free: v.number(), calls: v.number(),
+    jobs: v.record(v.string(), v.object({ cost: v.number(), calls: v.number() })),
+  }).index("by_day", ["day", "slot"]),
+  /** What a team used in a day (2026-12-24) or a month (2026-12). */
+  spends: defineTable({ team: v.id("teams"), period: v.string(), used: v.number(), cost: v.number(), calls: v.number() })
+    .index("by_team", ["team", "period"]).index("by_used", ["period", "used"]).index("by_cost", ["period", "cost"]),
+  /** What needs a person at climbOS (alerts.ts). */
+  alerts: defineTable({
+    kind: v.union(v.literal("order"), v.literal("payment"), v.literal("refund"), v.literal("tests"), v.literal("fast")), key: v.string(), team: v.optional(v.id("teams")),
+    text: v.string(), at: v.number(), /** When someone, or the payment itself, settled it. */ done: v.optional(v.number()), by: v.optional(v.id("users")),
+  }).index("by_key", ["key"]).index("by_open", ["done", "at"]).index("by_team", ["team", "done"]),
   months: defineTable({ /** Such as 2026-12. */ month: v.string(), cost: v.number(), held: v.number() }).index("by_month", ["month"]),
 
   users: defineTable({
@@ -105,7 +121,7 @@ export default defineSchema({
     /** The chat app that last asked the Mac app's local MCP server for work, and when. */
     chatSeen: v.optional(v.object({ app: v.string(), at: v.number() })),
     createdAt: v.number(),
-  }).index("by_email", ["email"]).index("by_picture", ["picture"]),
+  }).index("by_email", ["email"]).index("by_picture", ["picture"]).searchIndex("by_name", { searchField: "name" }),
 
   /** A code sent by email, waiting to be typed. */
   emailCodes: defineTable({ email: v.string(), hash: v.string(), tries: v.number(), expiresAt: v.number() })
@@ -335,7 +351,7 @@ export default defineSchema({
     deletedAt: v.optional(v.number()),
   }).index("by_uuid", ["uuid"]).index("by_team_date", ["team", "deletedAt", "date"]).index("by_team_updated", ["team", "updatedAt"])
     .index("by_status", ["place", "status", "date"]).index("by_team_status", ["team", "place", "status"]).index("by_deleted", ["deletedAt"])
-    .index("by_pair", ["pair"]).index("by_folder", ["folder", "date"]).index("by_schedule", ["schedule", "date"]).index("by_team_host", ["team", "host", "deletedAt", "date"]).index("by_site_side", ["team", "host", "deletedAt", "side", "by"]).index("by_study", ["study"]).index("by_panel", ["panel"]).index("by_watch", ["watch", "date"]),
+    .index("by_pair", ["pair"]).index("by_folder", ["folder", "date"]).index("by_schedule", ["schedule", "date"]).index("by_team_host", ["team", "host", "deletedAt", "date"]).index("by_site_side", ["team", "host", "deletedAt", "side", "by"]).index("by_study", ["study"]).index("by_panel", ["panel"]).index("by_watch", ["watch", "date"]).index("by_host", ["host"]),
 
   /** A test's report, apart from the test so lists stay small: the run as the engine writes it, without its visits. */
   bodies: defineTable({ run: v.id("runs"), body: v.string() }).index("by_run", ["run"]),

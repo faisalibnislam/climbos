@@ -4,13 +4,17 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { caller, member, note, onlyOwner, platformOwner } from "./access";
+import { caller, member, note, onlyOwner, platformOwner, platformOwners } from "./access";
 import { fail, seal } from "./lib";
 import { monthNow, spentIn } from "./months";
 import { DOLLAR, MODELS } from "./money";
 import { modelUse } from "./schema";
 import { customKeyAllowed } from "./teams";
 import type { Infer } from "convex/values";
+import { siteKey } from "./bots";
+import { selling } from "./credits";
+import { button, letter, p } from "./letters";
+import { send } from "./mail";
 
 type Stored = Infer<typeof modelUse>;
 export type Use = Required<Stored>;
@@ -68,7 +72,7 @@ export const account = internalQuery({
   handler: async (ctx, { token }) => {
     await onlyOwner(ctx, token);
     const s = await ctx.db.query("settings").first(), now = await spentIn(ctx, monthNow());
-    return { key: s?.key ? { tail: s.key.tail, addedAt: s.key.addedAt } : null, monthLimit: monthLimit(s), spent: now?.cost ?? 0, held: now?.held ?? 0, liveView: s?.liveView ?? "everyone", openSignUp: Boolean(s?.openSignUp) };
+    return { key: s?.key ? { tail: s.key.tail, addedAt: s.key.addedAt } : null, monthLimit: monthLimit(s), spent: now?.cost ?? 0, held: now?.held ?? 0, liveView: s?.liveView ?? "everyone", openSignUp: Boolean(s?.openSignUp), missing: missing(s) };
   },
 });
 /** The web server has asked Anthropic whether the key works. */
@@ -103,11 +107,36 @@ export const setLiveView = internalMutation({
   },
 });
 /** Whether anyone may make an account, or only people who were invited. */
+/** The last part of the month's limit is kept for tests that are running, so none stops halfway: new tests and sales wait before it is empty. */
+const KEPT_BACK = 0.05;
+export async function runningLow(ctx: QueryCtx | MutationCtx) {
+  const now = await spentIn(ctx, monthNow());
+  return Boolean(now) && now!.cost + now!.held >= monthLimit(await ctx.db.query("settings").first()) * (1 - KEPT_BACK);
+}
+/** What the owner hears, by how much of the limit is left in percent. */
+const WARNINGS: [left: number, subject: string, text: string][] = [
+  [5, "New tests and sales have paused", "Less than 5% of what climbOS may spend at Claude this month is left. Running tests go on. New tests and buying credits wait until you raise the limit, or until next month."],
+  [20, "20% of Claude’s budget for this month is left", "At 5% new tests and buying credits pause for everyone, so running tests can finish. Raise the limit in Admin if climbOS should go on."],
+  [50, "Half of Claude’s budget for this month is left", "climbOS has used half of what it may spend at Claude this month."],
+];
+/** Called after each paid request. Writes only when a line is crossed. */
+export async function warnLow(ctx: MutationCtx) {
+  const month = monthNow(), s = await ctx.db.query("settings").first(), now = await spentIn(ctx, month);
+  if (!s || !now) return;
+  const left = (1 - now.cost / monthLimit(s)) * 100, w = WARNINGS.find(([at]) => left <= at);
+  if (!w || (s.warned?.month === month && s.warned.left <= w[0])) return;
+  await ctx.db.patch(s._id, { warned: { month, left: w[0] } });
+  const link = `${process.env.SITE_URL ?? "https://climbos.app"}/app/admin`;
+  for (const to of platformOwners()) await send(ctx, to, w[1], `${w[2]}\n\nOpen Admin: ${link}`, { html: letter({ title: w[1], art: "credit", peek: w[2], body: p(w[2]) + button("Open Admin", link) }) });
+}
+/** What has to be there before strangers may sign up. */
+const missing = (s: Doc<"settings"> | null) => [!selling() && ("polar" as const), !siteKey() && ("bot" as const), !s?.key && ("claude" as const), !process.env.RESEND_API_KEY && ("mail" as const)].filter((x) => x !== false);
 export const signUpOpen = async (ctx: QueryCtx | MutationCtx) => Boolean((await ctx.db.query("settings").first())?.openSignUp);
 export const setSignUp = internalMutation({
   args: { token: v.string(), open: v.boolean() },
   handler: async (ctx, { token, open }) => {
     const me = await platformOwner(ctx, token);
+    if (open && missing(await ctx.db.query("settings").first()).length) fail("not_ready", "Something people need is missing still. Admin says what, under Invites.");
     await change(ctx, me.user._id, { openSignUp: open });
     await note(ctx, `climbOS staff (${me.user.email}) ${open ? "opened sign-up to everyone" : "made climbOS invite only"}`, { user: me.user._id });
   },
@@ -117,7 +146,7 @@ export const setMonthLimit = internalMutation({
   handler: async (ctx, { token, dollars }) => {
     const me = await platformOwner(ctx, token);
     if (!Number.isFinite(dollars) || dollars < 1 || dollars > 100_000) fail("invalid", "Use an amount from $1 to $100,000.");
-    await change(ctx, me.user._id, { monthLimit: Math.round(dollars * DOLLAR) });
+    await change(ctx, me.user._id, { monthLimit: Math.round(dollars * DOLLAR), warned: undefined });
     await note(ctx, `climbOS staff (${me.user.email}) set the monthly limit at Anthropic to $${Math.round(dollars * 100) / 100}`, { user: me.user._id });
   },
 });

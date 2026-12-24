@@ -216,7 +216,7 @@ function Credits({ t }: { t: Team }) {
       <Card title="Balance" note={{ key: "This team uses its own key, so tests don’t take credits.", climbos: "climbOS pays for your tests, so they don’t take credits.", credit: c.buying ? "Tests take credits as they run. Your card is only charged when you buy a package or turn on automatic top-up." : "Tests take credits as they run. Buying them isn’t open yet; climbOS can add some for you." }[t.pays]}>
         <Pad className="flex items-baseline gap-3"><span className={cx("text-figure tabular-nums", c.balance <= 0 && "text-amber")}>{credits(c.balance)}</span>{c.held > 0 && <span className="text-fg-2">{used(c.held)} set aside for tests that are running</span>}</Pad>
       </Card>
-      {!c.buying && t.pays === "credit" && <Card title="Packages" note="They aren’t on sale yet. Ask climbOS when you need more credits.">
+      {!c.buying && t.pays === "credit" && <Card title="Packages" note={c.paused ? "Buying is paused for a short while. The credits you have stay, so try again later." : "They aren’t on sale yet. Ask climbOS when you need more credits."}>
         <Pad className="grid grid-cols-2 gap-2 sm:grid-cols-4">{c.packs.map((p) => <div key={p.price} className="flex flex-col gap-0.5 rounded-control border border-line-2 p-3 text-fg-2"><Package p={p} /></div>)}</Pad>
       </Card>}
       {c.buying && role !== "owner" && <Card title="Buy credits"><Pad className="text-fg-2">Only the team’s owner buys credits. Ask them when you need more.</Pad></Card>}

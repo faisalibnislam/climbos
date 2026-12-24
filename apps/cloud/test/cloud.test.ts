@@ -1,5 +1,5 @@
 import { convexTest } from "convex-test";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Id } from "../convex/_generated/dataModel";
 import { internal as i } from "../convex/_generated/api";
 import schema from "../convex/schema";
@@ -19,6 +19,13 @@ beforeEach(() => {
     POLAR_PRODUCTS: '{"10":"prod_10","30":"prod_30","50":"prod_50","100":"prod_100"}', POLAR_WEBHOOK_SECRET: SECRET,
   });
 });
+/** What has to be there before sign-up may open. */
+const OPEN = { POLAR_TOKEN: "t", TURNSTILE_SECRET: "s", TURNSTILE_SITE_KEY: "k", RESEND_API_KEY: "r" };
+afterEach(() => { for (const k of Object.keys(OPEN)) delete process.env[k]; });
+async function readyToOpen(t: T) {
+  Object.assign(process.env, OPEN);
+  await t.run(async (c) => { const s = await c.db.query("settings").first(), key = { sealed: "x", tail: "abcd", addedAt: 1 }, by = (await c.db.query("users").first())!._id; if (s) await c.db.patch(s._id, { key }); else await c.db.insert("settings", { key, by, updatedAt: 1 }); });
+}
 const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
 const start = () => convexTest(schema, modules);
 type T = ReturnType<typeof start>;
@@ -154,7 +161,8 @@ describe("signing in", () => {
   });
   test("open sign-up: anyone gets an account and a team of their own, and it can be closed again", async () => {
     const t = start(), boss = await join(t, "boss@climbos.test", "Boss"), google = (email: string) => t.mutation(i.auth.google, { email, ip: "1", client: "web", device: "Test" });
-    expect(await t.query(i.auth.openings, {})).toEqual({ signUp: false, buying: false, api: false });
+    expect(await t.query(i.auth.openings, {})).toEqual({ signUp: false, buying: false, api: false, bot: null });
+    await readyToOpen(t);
     await t.mutation(i.models.setSignUp, { token: boss.token, open: true });
     expect((await t.query(i.auth.openings, {})).signUp).toBe(true);
     const r = await choose(t, "new@example.com");
@@ -183,6 +191,7 @@ describe("signing in", () => {
 
   test("a flood of made-up addresses stops, and people with an account still get their code", async () => {
     const t = start(), boss = await join(t, "boss@climbos.test", "Boss");
+    await readyToOpen(t);
     await t.mutation(i.models.setSignUp, { token: boss.token, open: true });
     await t.run((c) => c.db.insert("limits", { key: `start-new:${Math.floor(Date.now() / 3_600_000)}`, count: 500, resetsAt: Date.now() + 3_600_000 }));
     expect(await code(t.mutation(i.auth.start, { email: "bot@example.com", ip: "2" }))).toBe("slow_down");

@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 
 const SRC = join(import.meta.dirname, "..");
 /** Where real dollars belong: buying a package, and what only the platform owner sees. */
-const OWNER = ["screens/admin.tsx", "screens/models.tsx"], SOME = { "screens/settings.tsx": "u.monthLimit", "screens/spending.tsx": "l.cost", "screens/test.tsx": "info.cost" } as Record<string, string>;
+const OWNER = ["screens/admin.tsx", "screens/admin-overview.tsx", "screens/admin-teams.tsx", "screens/models.tsx"], SOME = { "screens/settings.tsx": "u.monthLimit", "screens/spending.tsx": "l.cost", "screens/test.tsx": "info.cost" } as Record<string, string>;
 const files = readdirSync(SRC, { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f)).map((f) => f.replaceAll("\\", "/")).filter((f) => !OWNER.includes(f) && f !== "lib/format.ts");
 
 test("no screen, answer or page shows usage in dollars", () => {
