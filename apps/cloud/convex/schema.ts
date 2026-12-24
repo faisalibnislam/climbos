@@ -483,7 +483,7 @@ export default defineSchema({
 
   shares: defineTable({ team: v.id("teams"), run: v.id("runs"), token: v.string(), by: v.optional(v.id("users")), createdAt: v.number(), /** A link to the combined report of a study; `run` is its first test. */ study: v.optional(v.string()),
     /** The report parts the link shows (see REPORT_PARTS in the engine). All of them when missing. */ parts: v.optional(v.array(v.string())) })
-    .index("by_token", ["token"]).index("by_run", ["run"]).index("by_study", ["study"]),
+    .index("by_token", ["token"]).index("by_run", ["run"]).index("by_study", ["study"]).index("by_team", ["team", "createdAt"]),
 
   /** A client's page: every shared report in one folder, behind one revocable link. Branded like the reports. */
   portals: defineTable({ team: v.id("teams"), folder: v.id("folders"), token: v.string(), by: v.id("users"), createdAt: v.number() })

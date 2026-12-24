@@ -105,6 +105,19 @@ export const get = internalQuery({
     return { ...(await whole(ctx, run, args.since)), ...costOf(run, { user, program }), mine: Boolean(user && run.by === user._id), /** Its site is a competitor's: the team only watches it. */ competitor: Boolean(run.watch) && (await isCompetitor(ctx, run.team, run.host)), /** Show each visitor step by step while it runs. */ detail: await liveViewFor(ctx, user), /** Something is playing it right now. */ held: Boolean(run.lease && (run.leaseUntil ?? 0) > Date.now()) };
   },
 });
+/** The place of a test that waits for a free spot on climbOS's servers, or null when it doesn't. `more` when the line was too long to read to its end. */
+export const line = internalQuery({
+  args: { token: v.string(), team: teamArg, uuid: v.string() },
+  handler: async (ctx, args) => {
+    const { run, team } = await find(ctx, args.token, args.team, args.uuid, "runs:read");
+    if (run.status !== "queued" || run.place !== "cloud") return null;
+    const b = budget(2_000_000), going = await some(b, ctx.db.query("runs").withIndex("by_team_status", (q) => q.eq("team", team._id).eq("place", "cloud").eq("status", "running")), AT_ONCE);
+    const ahead = await some(b, ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "queued").lt("date", run.date)), 100), teams = new Map<Id<"teams">, number>();
+    // A step after an ad or a page waits for that first. Another team's tests past its own limit wait too, so they don't hold this one up.
+    for (const r of ahead) if (!r.deletedAt && !((r.relation === "adToPage" || r.relation === "campaign") && r.side)) teams.set(r.team, (teams.get(r.team) ?? 0) + 1);
+    return { before: [...teams].reduce((n, [id, tests]) => n + (id === team._id ? tests : Math.min(tests, AT_ONCE)), 0), /** The team has as many tests going as it may. */ full: going.length >= AT_ONCE, more: b.more };
+  },
+});
 /** The id of the report a test is compared with: the one its runner was given, whatever else the team has tested since. Null without one. */
 export const previous = internalQuery({
   args: { token: v.string(), team: teamArg, uuid: v.string() },

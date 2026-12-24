@@ -3,8 +3,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { NOBODY, NOBODY_CAME, NOBODY_SIGNED } from "@climbos/cloud/journeys";
 import { BUSY_PAUSE, chatApp, completed, everyVisit, is, isFriction, leaveTitle, noClicks, noSignups, title, viewport, type Mood, type Run, type Setup, type Step, type Visit } from "@climbos/engine";
-import { call, Problem, refresh, useAct, type Answer } from "@/lib/call";
+import { call, Problem, refresh, useAct, type Answer, useData } from "@/lib/call";
 import { heldPage, pageLine, togetherName } from "@/lib/journey";
+import { lineSays } from "@/lib/waiting-line";
 import { DOLLAR, lower, money, plural, when } from "@/lib/format";
 import { playHere, useMac } from "@/lib/mac";
 import { Button, ButtonLink, Confirm, cx, Empty, Icon, type IconName, Meter, Notice, PageHeader, Select, Tip, Waiting } from "@/ui/kit";
@@ -95,7 +96,8 @@ export function Live({ run, info, again }: { run: Run; info: Stored; again: () =
   const watch = Boolean(chat && mac && info.mine && !ending), { status: chatNow, now } = useChatStatus(watch);
   const link = watch && chatNow !== undefined ? describeChatTest({ app: chat!, uuid: info.uuid, status: chatNow, now, waitingSince: info.updatedAt, held: info.held }) : null, forChat = Boolean(link?.waiting) && !paused;
   const aiBusy = paused && info.stage === BUSY_PAUSE, who = wordsOf(run.setup), held = heldPage(info, run.visits), rest = held ? (info.side === 2 ? "Nobody has the emails yet." : "Nobody is on the page yet.") : `${who.Many} wait where they are.`;
-  const visiting = run.site !== undefined && run.visits.some((v) => !is(v.status, "waiting")), stage = ending ? "Finishing" : (idle || forChat) && chat ? `Waiting for ${chat}` : idle ? "Waiting for the Mac that started it" : info.status === "queued" && pageLine(info, done) ? pageLine(info, done) : info.status === "queued" && info.place === "cloud" ? "Waiting for a free spot. Tests start in the order they were asked for." : visiting && done < all ? `${done} of ${plural(all, who.one)} done` : stageOf(run.setup, info.stage) || "Getting ready";
+  const { data: line } = useData("runs.line", info.status === "queued" && info.place === "cloud" ? { team, uuid: info.uuid } : null, 15_000);
+  const visiting = run.site !== undefined && run.visits.some((v) => !is(v.status, "waiting")), stage = ending ? "Finishing" : (idle || forChat) && chat ? `Waiting for ${chat}` : idle ? "Waiting for the Mac that started it" : info.status === "queued" && pageLine(info, done) ? pageLine(info, done) : info.status === "queued" && info.place === "cloud" ? lineSays(line) : visiting && done < all ? `${done} of ${plural(all, who.one)} done` : stageOf(run.setup, info.stage) || "Getting ready";
   const [picked, setPicked] = useState<string | null>(null), below = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start", behavior: calm() ? "auto" : "smooth" }));
   const follow = (id: string) => { setPicked(id); below(info.detail ? "live-stage" : `live-${id}`); };
   // In a browser, a test that a Mac plays can't be started again. It says where, and since when it has waited.

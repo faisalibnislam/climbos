@@ -8,10 +8,13 @@ import { fail, randomToken } from "./lib";
 import { imageUrl, whole } from "./runs";
 import { landing } from "./same";
 import { findStudy, gradeOf } from "./studies";
-import { nameOf } from "./named";
+import { calledAll, nameOf } from "./named";
+import { budget, spend } from "./bodies";
 
 const teamArg = v.union(v.id("teams"), v.null());
 /** Report parts a link shows, as the engine names them. Unknown names are dropped; all of them, or none, means every part. */
+/** Links in the list. */
+const LISTED = 200;
 const PARTS = ["overview", "findings", "compare", "groups", "visitors", "technical", "questions"];
 export const cleanParts = (asked: string[] | undefined) => { const kept = PARTS.filter((p) => asked?.includes(p)); return kept.length && kept.length < PARTS.length ? kept : undefined; };
 
@@ -101,6 +104,22 @@ export const of = internalQuery({
   },
 });
 
+/** Every link that opens a report of the team, newest first, so nobody has to remember what is public. */
+export const listed = internalQuery({
+  args: { token: v.string(), team: v.id("teams") },
+  handler: async (ctx, args) => {
+    const { team } = await caller(ctx, args.token, args.team, "runs:read"), b = budget(8_000_000), found: { s: Doc<"shares">; run: Doc<"runs"> }[] = [];
+    for (const s of await ctx.db.query("shares").withIndex("by_team", (q) => q.eq("team", team._id)).order("desc").take(LISTED)) {
+      if (b.left <= 0) { b.more = true; break; }
+      const run = await ctx.db.get(s.run); spend(b, run);
+      if (run && !run.deletedAt) found.push({ s, run });
+      if (found.length === LISTED) b.more = true;
+    }
+    const called = await calledAll(ctx, team._id, found.map(({ run }) => run.host)), people = new Map<string, string>();
+    for (const { s } of found) if (s.by && !people.has(s.by)) { const u = await ctx.db.get(s.by); people.set(s.by, u?.name || u?.email || ""); }
+    return { more: b.more, links: found.map(({ s, run }) => ({ /** The test, or the study a combined report is of. */ id: s.study ?? run.uuid, kind: s.study ? "study" as const : "report" as const, title: run.name ?? run.title ?? run.short ?? null, on: called(run.host), url: linkOf(team, s.token), by: (s.by && people.get(s.by)) || null, at: s.createdAt, /** Whether the link shows only some parts. */ some: Boolean(s.parts) })) };
+  },
+});
 /** With `asked`, the report goes to someone who asked for an audit on the team's website, so it carries the team's name even without branding of its own. */
 export async function brandOf(ctx: QueryCtx, team: Doc<"teams">, asked = false) {
   const b = team.branding;
