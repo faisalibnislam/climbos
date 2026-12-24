@@ -9,7 +9,8 @@ import { promises as dns } from "node:dns";
 import sharp from "sharp";
 import type { Args, Result } from "@climbos/cloud/client";
 import { inCredit } from "@climbos/cloud/money";
-import { estimateQuestion, estimateTranslation, fixTask, fixTitle, hostOf, isComplete, withFaces, type Brain, type Persona, type Run, type SubjectType } from "@climbos/engine";
+import { estimateQuestion, estimateTranslation, fixTask, fixTitle, hostOf, isComplete, withFaces, type Brain, type ModelUse, type Persona, type Run, type SubjectType } from "@climbos/engine";
+import { costsOf, figuresOf } from "@/lib/costs";
 import { z } from "zod";
 import { cloud, CloudError, env, site } from "./cloud";
 import { act, answerOf, describePeople, gateway, plainly, testType, translateAll, writePeople } from "./people";
@@ -33,7 +34,7 @@ import { begin as beginAudit } from "./intake";
 
 export const direct = [
   "auth.changePassword", "auth.beginTotp", "auth.confirmTotp", "auth.checkSecond", "auth.renewRecovery", "auth.me", "auth.seen", "auth.sessions", "auth.endSession", "auth.rename", "auth.chooseTeam",
-  "teams.create", "teams.get", "teams.rename", "teams.setDefaults", "teams.invite", "teams.cancelInvite", "teams.answerInvite", "teams.setRole", "teams.remove", "teams.handOver", "teams.destroy",
+  "teams.create", "teams.rename", "teams.setDefaults", "teams.invite", "teams.cancelInvite", "teams.answerInvite", "teams.setRole", "teams.remove", "teams.handOver", "teams.destroy",
   "teams.setBranding", "teams.setDomain", "teams.history", "credits.history", "credits.balance", "credits.checkout", "spending.list", "spending.steps",
   "runs.list", "runs.get", "runs.pair", "runs.file", "runs.control", "runs.remove", "runs.rename", "runs.sets",
   "projects.list", "projects.names", "projects.rename", "projects.tests", "projects.set", "projects.reorder", "projects.remove", "projects.setAudiences",
@@ -107,6 +108,10 @@ async function works(key: string) {
 }
 
 export const custom = {
+  /** The team, with what tests take in credits. Which models play is said only to a team that may choose them, and what anything costs at Anthropic to nobody. */
+  "teams.get": async (a: Ask, p: { team: Team }) => { const { use, ...t } = await cloud("teams.get", { token: signedIn(a), team: p.team }); return { ...t, use: t.models ? use : null, costs: costsOf(use) }; },
+  /** Anthropic's prices and what each job costs with these models. The backend answers only the platform's people. */
+  "models.figures": async (a: Ask, p: { use: ModelUse }) => { await cloud("models.get", { token: signedIn(a) }); return figuresOf(p.use, 10); },
   /** The public key of the check that a person asks. */
   "bots.key": async () => ({ key: (await cloud("auth.openings", {})).bot }),
   "requests.ask": async (a: Ask, p: { email: string; answer?: string | null }) => { const ip = ipOf(a.request.headers); await person(p.answer, ip); return await cloud("requests.ask", { email: String(p.email), ip }); },

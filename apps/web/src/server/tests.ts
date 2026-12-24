@@ -4,6 +4,7 @@ import "server-only";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { DOLLAR } from "@climbos/cloud/money";
 import { limitSaid } from "@/lib/format";
+import { costsOf } from "@/lib/costs";
 import { confirmCost, siteCost } from "@/lib/more-cost";
 import { adSummary, sheetText, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isMore, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit, likelyVisit, NETS, PLACES, SCHOOLING, TOPICS, type Topic, takesBlanks } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
@@ -126,7 +127,7 @@ export type StartInput = z.input<typeof startInput>;
 export type Start = Pick<Result<"web", "teams.get">, "defaults" | "use" | "models"> & Partial<Pick<Result<"web", "teams.get">, "pays" | "role">>;
 const ONE_GROUP = "Confirming findings works with one test of one group.";
 /** What a second group adds to the usual limit, rounded up to a hundred credits. */
-const confirmLimit = (start: Pick<Start, "use" | "pays">, setup: { subject?: Pick<Subject, "type"> }) => Math.ceil(confirmCost(start.use, likelyVisit(setup)));
+const confirmLimit = (start: Pick<Start, "use" | "pays">, setup: { subject?: Pick<Subject, "type"> }) => Math.ceil(confirmCost(costsOf(start.use), likelyVisit(setup)));
 /** Everyone a test sends, the second group included. */
 export const peopleIn = (setup: Setup) => setup.personas.length + (setup.confirm?.personas.length ?? 0);
 type TeamId = Args<"web", "runs.create">["team"];
@@ -416,7 +417,11 @@ export { pageCost, pageFits };
 /** Whether something is written on the team's credit before the test starts: a search ad's results page, the other posts around a job post, or the other apps or videos around a listing or a video. */
 const isWritten = (type?: string) => type === "searchAd" || type === "jobPost" || lookOf(type) !== null;
 /** One test's share of such a test's limit (lib/ad-limits.ts). A chat app has nothing written, so its tests share all of it. */
-export const shareOf = (who: Who, start: Pick<Start, "use" | "pays">, total: number, tests: number, type?: string): { each: number; model?: string } => (who.chat ? { each: splitLimit(total, tests) } : adShare(start, total, tests, writingCost(type, start)));
+export const shareOf = (who: Who, start: Pick<Start, "use" | "pays">, total: number, tests: number, type?: string): { each: number; model?: string } => {
+  if (who.chat) return { each: splitLimit(total, tests) };
+  const t = { costs: costsOf(start.use) }, { each, writes } = adShare(t, total, tests, writingCost(type, t));
+  return writes ? { each, model: start.use.prepare } : { each };
+};
 const isAd = (type?: string) => KINDS[type as Subject["type"]]?.serp === true;
 /** A test drawn by a scene of its own: a social ad, a post, banners, a profile, a prototype, or any document but a press release. */
 const isSocial = (type?: string) => KINDS[type as Subject["type"]]?.scene !== undefined;
@@ -584,8 +589,8 @@ export async function prepareAudiences(who: Who, input: StartInput, start: Start
   const parts: Awaited<ReturnType<typeof prepare>>[] = [];
   for (const set of sets) parts.push(await prepare(who, { ...input, sets: undefined, counts: undefined, set, count: input.counts?.[set] ?? input.count, spendLimit: each }, start, stand));
   // Known only now: a group can have fewer people than were asked for. `writing` is what writing something for all of them can cost.
-  const share = (writing: number) => audienceShares(start.use, total, parts.map((p) => p.setup.personas.length), { type: input.subject?.type, emails: input.subject?.type === "sequence" ? input.subject.files?.length : undefined, writing }).forEach((limit, n) => { const p = parts[n]!; p.setup.spendLimit = limit; p.limit = Math.round(limit * DOLLAR); });
-  share(model ? writingCost(input.subject?.type, start) : 0);
+  const share = (writing: number) => audienceShares(costsOf(start.use), total, parts.map((p) => p.setup.personas.length), { type: input.subject?.type, emails: input.subject?.type === "sequence" ? input.subject.files?.length : undefined, writing }).forEach((limit, n) => { const p = parts[n]!; p.setup.spendLimit = limit; p.limit = Math.round(limit * DOLLAR); });
+  share(model ? writingCost(input.subject?.type, { costs: costsOf(start.use) }) : 0);
   if (stand && isSocial(stand.type)) {
     const { subjects: [own], devices, note, called } = await sceneStart(who, input, gate, { host: parts[0]!.host, tests: parts.length }, model);
     for (const p of parts) {
@@ -765,7 +770,7 @@ export async function retest(who: { token: string; team: TeamId; source: Source;
   });
 }
 /** What one side of "Fix and test again" is expected to cost, where 1 is 100 credits: a whole test of the same kind with the same people, on the team's models. */
-export const sideCost = (t: Pick<Result<"web", "teams.get">, "use" | "pays">, people: number, setup: { subject?: Pick<Subject, "type"> }) => siteCost(t.use, people, likelyVisit(setup));
+export const sideCost = (t: Pick<Result<"web", "teams.get">, "use" | "pays">, people: number, setup: { subject?: Pick<Subject, "type"> }) => siteCost(costsOf(t.use), people, likelyVisit(setup));
 /**
  * Fix and test again: the original email and one or two new subject lines, as one comparison of "versions" with the same people.
  * Each side is a copy of the stored setup with only its subject line and preview changed: the same people, seed, files, models and

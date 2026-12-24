@@ -5,7 +5,7 @@ import { AD_LIMITS, AD_SUPERLATIVES, adChecks, adLength, array, ClaudeError, dec
 import { namesBrand } from "@climbos/scenes";
 import type { Args } from "@climbos/cloud/client";
 import { DOLLAR } from "@climbos/cloud/money";
-import { textCost } from "@/lib/more-cost";
+import { costsOf, textCost } from "@/lib/costs";
 import { adLines, canRewriteAd, hasHidden, NOT_REWRITABLE_AD, sameLines, withoutHidden } from "@/lib/ad-lines";
 import { CONTROL, MIN_LIMIT, sideLimit } from "@/lib/subject-lines";
 import { cloud, CloudError } from "./cloud";
@@ -177,7 +177,7 @@ export async function adOptions(who: { token: string; team: Team }, uuid: string
     ad, landingText: [subject.fields.landingTitle, subject.fields.landingText].filter(Boolean).join("\n"), finding: f, quotes: quotesOf(run, f), audience: run.setup.audience?.name ?? "", ...(before ? { before } : {}),
   }, late));
   // The original and each option is a whole test with the same people. Each may spend what `adVersions` will give it.
-  const sides = options.length + 1, cost = sideCost(t, people, run.setup), each = sideLimit(stored.limit / DOLLAR, sides, cost), page = pageFits(subject) ? 0 : pageCost(t);
+  const sides = options.length + 1, cost = sideCost(t, people, run.setup), each = sideLimit(stored.limit / DOLLAR, sides, cost), page = pageFits(subject) ? 0 : pageCost({ costs: costsOf(t.use) });
   return {
     original: { headlines: ad.headlines, descriptions: ad.descriptions }, options, set, kept, more: writingCost(t), people, limit: { each, total: Math.ceil((each * sides + page) * 100 - 1e-6) / 100, low: !(each >= MIN_LIMIT) }, estimate: sides * cost + page,
     ...(page ? { page, note: OTHER_PAGE_VERSIONS } : {}),

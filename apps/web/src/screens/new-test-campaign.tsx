@@ -86,8 +86,8 @@ export function CampaignForm({ d, set }: { d: Draft; set: (part: Partial<Draft>)
 
   // The limit is typed in credits and counted in hundreds.
   const own = t !== undefined && t.pays !== "credit", limit = c.limit.trim() ? Math.round(Number(c.limit.replace(/[,\s]/g, ""))) / 100 : NaN, noLimit = limitWhy(limit), size = { type: c.ad, people: count, emails: letters || undefined };
-  const shared = t && !noLimit ? campaignShares(t, limit, size) : null, writing = t && (!shared || shared.model) ? writingCost(c.ad, t) : 0;
-  const prices = t ? campaignCosts(t.use, size).map((x, n): Price => {
+  const shared = t && !noLimit ? campaignShares(t, limit, size) : null, writing = t && (!shared || shared.writes) ? writingCost(c.ad, t) : 0;
+  const prices = t ? campaignCosts(t.costs, size).map((x, n): Price => {
     const extra = n === 0 ? writing : 0, likely = cent(x.likely + extra), cap = shared ? shared.limits[n]! + extra : Infinity;
     // A part pauses and asks at its share, so it can't cost more than that without a yes.
     return { likely, most: Math.min(cent(x.most + extra), Math.floor(cap * 100 + 1e-6) / 100) };

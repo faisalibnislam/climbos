@@ -8,6 +8,7 @@ import type { Args } from "@climbos/cloud/client";
 import { MOST_ASKERS, readExchanges, builtIn, isComplete, FORMS, JOB_HOURS, JOB_WHERE, MOMENTS, KINDS, replyText, textDoc, withFaces, type Block, type Brain, type Message, type Persona, type Request, type Schema, type Run } from "@climbos/engine";
 import { writingCost } from "@/lib/ad-limits";
 import { limitSaid, mostSaid, rounded } from "@/lib/format";
+import { costsOf } from "@/lib/costs";
 import { testCost } from "@/lib/more-cost";
 import { cutNote, isPaper, quickLimit } from "@/lib/doc-words";
 import { cloud, CloudError, site } from "./cloud";
@@ -164,11 +165,11 @@ export async function summary(w: Who, name: string, i: Record<string, unknown>) 
     case "start_test": {
       if (holdsSupport(i)) throw new CloudError("invalid", NO_SUPPORT_HERE);
       const team = await cloud("teams.get", { token: w.token, team: w.team }), all = await groups(w), g = all.find((x) => x.id === i.group_id) ?? all[0]!;
-      const count = i.quick ? 3 : countOf(i, team.defaults.visitorCount), landing = i.landing_page === true, usual = Math.min(team.defaults.spendLimit / 1e6, i.quick ? quickLimit(...typeAndForm(i.subject)) : Infinity), limit = limitAsked(i) ?? (landing ? Math.min(500, usual * 2) : usual);
+      const costs = costsOf(team.use), count = i.quick ? 3 : countOf(i, team.defaults.visitorCount), landing = i.landing_page === true, usual = Math.min(team.defaults.spendLimit / 1e6, i.quick ? quickLimit(...typeAndForm(i.subject)) : Infinity), limit = limitAsked(i) ?? (landing ? Math.min(500, usual * 2) : usual);
       const how = { blind: "looking around", motivation: `arriving with a reason: ${str(i.task, 200)}`, task: `trying to ${str(i.task, 200)}` }[String(i.mode)] ?? "looking around";
             const p = i.subject && typeof i.subject === "object" ? (i.subject as Record<string, unknown>) : null, kind = p ? KINDS[str(p.type, 40) as "page"] : undefined, named = p ? str(p.title, 200) : "";
-      const type = p ? str(p.type, 40) : undefined, written = p && !w.chat ? writingCost(type, team) : 0, each = testCost(team.use, count, { type, form: typeAndForm(i.subject)[1] });
-      const [cost, most] = [each.likely * (landing ? 2 : 1), each.most + (landing ? testCost(team.use, count).most : 0)].map((d) => d * (i.compare_with ? 2 : 1) + written) as [number, number], /* Each website has the limit to itself; an ad and its landing page share it. */ stop = limit * (i.compare_with ? 2 : 1), pauses = cost > stop, top = Math.min(most, stop);
+      const type = p ? str(p.type, 40) : undefined, written = p && !w.chat ? writingCost(type, { costs }) : 0, each = testCost(costs, count, { type, form: typeAndForm(i.subject)[1] });
+      const [cost, most] = [each.likely * (landing ? 2 : 1), each.most + (landing ? testCost(costs, count).most : 0)].map((d) => d * (i.compare_with ? 2 : 1) + written) as [number, number], /* Each website has the limit to itself; an ad and its landing page share it. */ stop = limit * (i.compare_with ? 2 : 1), pauses = cost > stop, top = Math.min(most, stop);
       // Rounded, an amount under the limit could read as one above it.
       const within = (d: number) => limitSaid(d <= stop ? Math.min(stop, rounded(d) / 100) : rounded(d) / 100);
       // Said before the person agrees, as nobody should pay to learn that the end wasn't shown.

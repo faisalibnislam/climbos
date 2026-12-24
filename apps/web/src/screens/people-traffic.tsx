@@ -4,7 +4,7 @@
 import { useMemo, useReducer, useRef, useState } from "react";
 import { cut } from "@climbos/cloud/cut";
 import { conditions, countryCode, countryCodes, countryName, decodeText, fitOf, groupLine, inCountry, matchPeople, MOST_LINES, MOST_NAMED, mostlyReturning, onDevices, percent, phoneShare, readTables, REST, shapeAudience, trafficShape, typedShape, unknownShare, type Persona, type Shape, type Table } from "@climbos/engine";
-import { textCost } from "@/lib/more-cost";
+import type { Costs } from "@/lib/more-cost";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { about as said, plural } from "@/lib/format";
 import { FileDrop, type DropFile } from "@/ui/file-drop";
@@ -90,7 +90,7 @@ export async function writeLate(work: Promise<Persona[]>, name: string, closed: 
   catch (e) { if (!closed.current) throw e; tell({ tone: "red", text: `The people for “${name.trim()}” couldn’t be written or saved.` }); }
 }
 /** What writing this many people takes, where 1 is 100 credits. */
-const writingCost = (model: string, count: number) => textCost(model, 2000 + 100 * count, 500 * count);
+const writingCost = (c: Costs, count: number) => c.traffic.base + count * c.traffic.each;
 
 const KINDS = ["Computer", "Phone", "Tablet"] as const;
 function Percent({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
@@ -228,7 +228,7 @@ export function TrafficSheet({ sets, from, onClose, onDone, onLate }: { sets: Se
     await writeLate(work, name, closed, (people) => setMade({ id, people }), onLate);
   });
   const close = () => { closed.current = true; if (made) onDone(made.id); else onClose(); };
-  const cost = t ? said(writingCost(t.use.people, count)) : null;
+  const cost = t ? said(writingCost(t.costs, count)) : null;
   const progress = job && <ChatJob key={job.uuid} uuid={job.uuid} done={(j) => {
     const into = j.status === "done" ? (JSON.parse(j.result ?? "{}") as { set?: string }).set : undefined;
     setJob({ uuid: job.uuid, over: true });

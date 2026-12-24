@@ -1,7 +1,7 @@
 // A question to a visitor after the test. They answer from the record of their own visit.
 import { workplace } from "./blanks.ts";
 import { transcript } from "./analyst.ts";
-import { type Brain, declined, model as priced, replyText, unreadable } from "./claude.ts";
+import { type Brain, declined, replyText, unreadable } from "./claude.ts";
 import { pageTold } from "./pages.ts";
 import { recall } from "./panel.ts";
 import { person } from "./prompts.ts";
@@ -10,9 +10,6 @@ import type { Run, Visit } from "./types.ts";
 import { textBlock } from "./visitor.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
 
-export const estimateText = (id: string, input: number, output: number) => { const m = priced(id); return (input * m.input + output * m.output) / 1_000_000; };
-/** Dollars at Claude's price for one question. */
-export const estimateQuestion = (id: string) => estimateText(id, 4000, 300);
 export type AskedBefore = { question: string; answer: string };
 
 const reply = object({ answer: string("What they say, in one to four plain spoken sentences, in English") });

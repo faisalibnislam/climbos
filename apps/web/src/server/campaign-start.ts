@@ -6,6 +6,7 @@ import type { Args, Result } from "@climbos/cloud/client";
 import { DOLLAR } from "@climbos/cloud/money";
 import { hostOf, newRun, type Setup } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
+import { costsOf } from "@/lib/costs";
 import { campaignShares, FEW, LEAST_PEOPLE, limitWhy, SERVERS } from "@/lib/campaign-limits";
 import { cloud, CloudError } from "./cloud";
 import { address } from "./link";
@@ -49,12 +50,12 @@ export async function campaignStart(who: Who & { source: Args<"web", "runs.creat
     // They come from the brand in the ad, whatever was typed for the emails.
     const letters = subjectShape(input.emails.subject)!, series = await seriesChecked(here, { ...input.emails, url: input.ad.url }, letters);
     // What these people really cost, also when the team chose other models.
-    const use = { ...start.use, visitors: site.visitorModel, report: site.reportModel }, shared = campaignShares({ use, pays: start.pays }, input.limit, { type, people: site.personas.length, emails: letters.ids.length });
+    const use = { ...start.use, visitors: site.visitorModel, report: site.reportModel }, shared = campaignShares({ costs: costsOf(use) }, input.limit, { type, people: site.personas.length, emails: letters.ids.length });
 
     let ad = social ?? stand!, sequence = series.subject, limits = shared.limits, note: string | undefined;
     // When this start's campaign exists already, `create` answers with it, so nothing is read, written or stored again.
     if (await run.ready({ host: p.host, tests: 3, needs: ["sequence"] })) {
-      const read = social ? socialFetched(social, { mac: false }).then((subject) => ({ subject, called: false, unread: false })) : adStart(who, asked, shared.model, run);
+      const read = social ? socialFetched(social, { mac: false }).then((subject) => ({ subject, called: false, unread: false })) : adStart(who, asked, shared.writes ? use.prepare : undefined, run);
       const [got, pictured] = await Promise.all([read, seriesPictured(here, series)]);
       ad = got.subject;
       sequence = pictured;

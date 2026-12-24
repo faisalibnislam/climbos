@@ -53,7 +53,7 @@ export function watchWhy(d: Pick<Typed, "name" | "address" | "limit">): string |
 export function WatchSheet({ onClose, start }: { onClose: () => void; start?: Partial<Typed> }) {
   const { team, me } = useApp(), router = useRouter(), { sets } = useSets(), { data: t } = useData("teams.get", { team }), { busy, error, act } = useAct(), [d, setD] = useState<Typed>(() => ({ ...blank(), ...start }));
   const set = (part: Partial<Typed>) => setD((old) => ({ ...old, ...part })), why = watchWhy(d), group = sets.find((s) => s.id === d.set) ?? sets[0], first = firstTime("month", d.day, d.hour);
-  const cost = t ? siteCost(t.use, d.visitors) : null;
+  const cost = t ? siteCost(t.costs, d.visitors) : null;
   const save = () => void (!why && !busy && act(async () => {
     const id = await call("watches.create", { team, name: d.name.trim(), url: webAddress(d.address)!, set: group?.id, visitors: d.visitors, limit: limitOf(d.limit), firstAt: first });
     refresh("watches.list");

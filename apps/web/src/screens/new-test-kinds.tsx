@@ -3,7 +3,6 @@
 // translated page. What they hold and send is in lib/more-draft.ts. A product email uses the email form (new-test-email.tsx).
 import { graphemes, isVideo, KINDS, linesOf, MOST_EXCHANGES, MOST_NEVER, MOST_RIVALS, MOST_RULES, MOST_SHOTS, PIECES, READS, removedLine, SCRUB_NOTE, SERIES, webAddress, type Exchange, type ModelUse, type Piece, type SubjectType } from "@climbos/engine";
 import { useEffect, useRef, useState } from "react";
-import { jobCost } from "@/lib/more-cost";
 import { call, refresh, useAct } from "@/lib/call";
 import { About, day } from "@/lib/format";
 import { begunOf, cardsOf, daysOf, emailsOf, emptyCard, isHtml, languageOf, listingOf, moved, picturesRead, readersOf, readInto, translatedOf, withDay, withoutEmail } from "@/lib/more-draft";
@@ -316,7 +315,7 @@ export function peopleNote(d: Draft): string | undefined {
 export const moreDoing = (type: SubjectType, chat: boolean) => (type === "sequence" ? "Reading the emails. This can take half a minute." : (type === "appListing" || type === "youtube") && !chat ? "Writing the others around it. This can take half a minute." : "Starting the test");
 
 /** For a page in another language: which one, and how many of the group read it as their first. `groups` hold everyone in them. */
-export function TranslatedSection({ d, set, groups, team, use }: Pick<FormProps, "d" | "set"> & { groups: Set[]; team: TeamId; use?: ModelUse }) {
+export function TranslatedSection({ d, set, groups, team, writes: cost }: Pick<FormProps, "d" | "set"> & { groups: Set[]; team: TeamId; /** What writing ten people takes. */ writes?: number }) {
   const t = translatedOf(d), [writes, setWrites] = useState(false), all = groups.flatMap((g) => g.people), n = t?.language ? readersOf(all, t.language).length : 0, title = t?.language ? languageOf(t.language)?.title ?? t.language : "", few = Boolean(t?.language) && groups.some((g) => readersOf(g.people, t!.language).length < 3);
   const put = (part: Partial<NonNullable<Draft["translated"]>>) => set({ translated: { language: "", from: "", ...t, ...part } });
   return (
@@ -325,9 +324,9 @@ export function TranslatedSection({ d, set, groups, team, use }: Pick<FormProps,
       {t && <>
         <Row title="Its language"><Select<string> label="Its language" value={t.language} options={t.language ? READS : ["", ...READS]} title={(id) => { const l = languageOf(id); return l ? `${l.title}, ${l.own}` : "Choose a language"; }} onChange={(language) => put({ language })} /></Row>
         <Pad><Labelled title="Address of the original (optional)"><Field label="Address of the original" inputMode="url" placeholder="example.com" maxLength={2000} autoCapitalize="none" spellCheck={false} value={t.from} onChange={(from) => put({ from })} /></Labelled></Pad>
-        {t.language && <Row title={<span className={n < 3 ? "text-amber" : "text-fg-2"}>{n} of the {all.length} people in {groups.length > 1 ? "these groups" : "this group"} read {title} as their first language. Only they take part.</span>}>{few && use && <Button onClick={() => setWrites(true)}>Write people who do</Button>}</Row>}
+        {t.language && <Row title={<span className={n < 3 ? "text-amber" : "text-fg-2"}>{n} of the {all.length} people in {groups.length > 1 ? "these groups" : "this group"} read {title} as their first language. Only they take part.</span>}>{few && cost !== undefined && <Button onClick={() => setWrites(true)}>Write people who do</Button>}</Row>}
       </>}
-      {writes && t?.language && use && <WriteReaders language={t.language} team={team} cost={jobCost("people", use, 10)} onClose={() => setWrites(false)} onDone={(id) => { set({ set: id, sets: [] }); setWrites(false); }} />}
+      {writes && t?.language && cost !== undefined && <WriteReaders language={t.language} team={team} cost={cost} onClose={() => setWrites(false)} onDone={(id) => { set({ set: id, sets: [] }); setWrites(false); }} />}
     </Card>
   );
 }

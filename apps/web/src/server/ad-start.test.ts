@@ -25,7 +25,7 @@ vi.mock("./people", async (original) => ({
 }));
 const { DOLLAR } = await import("@climbos/cloud/money");
 const { audiencesOf, prepare, prepareAudiences, retest, startAudiences, startTest, subjectOf } = await import("./tests");
-const { mostCost, WAIT_SECONDS } = await import("./ad-start");
+const { WAIT_SECONDS } = await import("./ad-start"), { textCost } = await import("@/lib/costs");
 const { cloud, CloudError } = await import("./cloud");
 
 type Input = Parameters<typeof prepare>[1];
@@ -226,7 +226,7 @@ describe("the results page", () => {
 
   test("its cost comes off the spending limit, and a limit too small for it uses the built-in page", async () => {
     const { limit, setup } = await prepare(who, ad({}, { spendLimit: 5 }), start);
-    expect(limit + mostCost(MODEL) * DOLLAR).toBeLessThanOrEqual(5 * DOLLAR);
+    expect(limit + textCost(MODEL, 6000, 4000) * DOLLAR).toBeLessThanOrEqual(5 * DOLLAR);
     expect(limit).toBeGreaterThan(4.9 * DOLLAR);
     expect(Math.round(setup.spendLimit * DOLLAR)).toBe(limit);
     paid.calls = 0;
@@ -420,7 +420,7 @@ describe("who pays, and how often", () => {
     const sets = ["built-in", "us-professionals"], parts = await prepareAudiences(who, ad({}, { spendLimit: 5 }), start, sets);
     expect(paid.calls).toBe(1);
     expect(parts[0]!.setup.subject).toEqual(parts[1]!.setup.subject);
-    expect(parts.reduce((n, p) => n + p.limit, 0) + mostCost(MODEL) * DOLLAR).toBeLessThanOrEqual(5 * DOLLAR);
+    expect(parts.reduce((n, p) => n + p.limit, 0) + textCost(MODEL, 6000, 4000) * DOLLAR).toBeLessThanOrEqual(5 * DOLLAR);
     paid.calls = 0; web.mockClear();
     expect(await failure(prepareAudiences(who, ad({ headlines: "One" }), start, sets))).toBe("Add at least 3 headlines, one per line.");
     expect(await failure(prepareAudiences(who, ad(), start, ["built-in", "nobody"]))).toBe("That group of visitors doesn’t exist.");
@@ -470,7 +470,7 @@ describe("an ad-to-page test", () => {
     expect(two.setup.personas).toEqual(one.setup.personas);
     expect(made.other.uuid).not.toBe(made.uuid);
     // Both sides and the results page fit in the limit asked for.
-    expect(made.limit * 2 + mostCost(MODEL) * DOLLAR).toBeLessThanOrEqual(5 * DOLLAR);
+    expect(made.limit * 2 + textCost(MODEL, 6000, 4000) * DOLLAR).toBeLessThanOrEqual(5 * DOLLAR);
     expect(Math.round(two.setup.spendLimit * DOLLAR)).toBe(made.limit);
     expect(called("runs.ready")[0]!.args.tests).toBe(2);
   });

@@ -1,4 +1,5 @@
 // The form of a whole campaign: three parts on one page, what each is likely to cost and at most, one spending limit, and one start that a second press never repeats.
+import { costsOf } from "@/lib/costs";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { personas } from "@climbos/engine";
@@ -6,6 +7,7 @@ import { CAMPAIGN_LINE, FEW, SERVERS } from "@/lib/campaign-limits";
 import { limitSaid } from "@/lib/format";
 
 const TEAM = vi.hoisted(() => ({ defaults: { spendLimit: 20_000_000, visitorCount: 5, parallel: 2 }, use: Object.fromEntries(["people", "visitors", "report", "prepare", "situations", "check"].map((k) => [k, "claude-haiku-5-5"])), models: false, pays: "credit" }));
+Object.defineProperty(TEAM, "costs", { enumerable: true, get: () => costsOf(TEAM.use as never) });
 const at = vi.hoisted(() => ({ mac: false, info: null as unknown, sets: undefined as unknown, balance: 5_000_000, q: "", clicks: new Map<string, () => void>(), call: vi.fn(async (_fn: string, _args: unknown): Promise<unknown> => ({ uuid: "r1", pair: "p1", status: "queued" })) }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), useSearchParams: () => new URLSearchParams(at.q), usePathname: () => "/app" }));

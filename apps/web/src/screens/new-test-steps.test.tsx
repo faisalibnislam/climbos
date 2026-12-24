@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 // Walking through the three steps of New test in a pretend browser: what starts a test, what never does, and where a person is taken. Nothing here reaches the cloud.
+import { costsOf } from "@/lib/costs";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { clear, click, draw, find, said, type } from "./dom.fixture";
 
 const TEAM = vi.hoisted(() => ({ defaults: { spendLimit: 20_000_000, visitorCount: 10, parallel: 2 }, use: Object.fromEntries(["visitors", "report", "prepare", "situations", "check"].map((k) => [k, "claude-haiku-5-5"])), models: false, pays: "credit" }));
+Object.defineProperty(TEAM, "costs", { enumerable: true, get: () => costsOf(TEAM.use as never) });
 const at = vi.hoisted(() => ({ balance: 5_000_000, call: vi.fn(async (_fn: string, _args: unknown): Promise<unknown> => ({ uuid: "r1", status: "queued" })) }));
 vi.mock("server-only", () => ({}));
 // The address bar is the real one of the pretend browser, as Next reads it after history.replaceState.

@@ -2,21 +2,23 @@
 import { expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MODELS } from "@climbos/cloud/money";
+import { costsOf, figuresOf } from "@/lib/costs";
 import { siteCost } from "@/lib/more-cost";
-import { estimate, likelyVisit, models, type ModelUse, type Subject } from "@climbos/engine";
+import { allOn } from "@/lib/presets";
+import { estimate, likelyVisit, models, priceOf, type ModelUse, type Subject } from "@climbos/engine";
 
 vi.mock("server-only", () => ({}));
-const { ModelJobs, allOn } = await import("./models"), { retestCost } = await import("./problems");
-const use: ModelUse = allOn("claude-opus-5-5"), deck = likelyVisit({ subject: { type: "deck" } }), as = (type: Subject["type"]) => ({ subject: { type } });
+const { ModelJobs } = await import("./models"), { retestCost } = await import("./problems");
+const use: ModelUse = allOn("claude-opus-5-5"), costs = costsOf(use), deck = likelyVisit({ subject: { type: "deck" } }), as = (type: Subject["type"]) => ({ subject: { type } });
 
 test("a retest of a deck takes what a deck's visits do, the servers included", () => {
-  expect(retestCost({ use }, 3, as("deck"))).toBe(siteCost(use, 3, deck));
-  expect(retestCost({ use }, 3, {})).toBe(siteCost(use, 3, likelyVisit({})));
-  expect(siteCost(use, 3, deck)).toBeGreaterThan(estimate(use, 3, deck) * 2);
+  expect(retestCost({ costs }, 3, as("deck"))).toBe(siteCost(costs, 3, deck));
+  expect(retestCost({ costs }, 3, {})).toBe(siteCost(costs, 3, likelyVisit({})));
+  expect(siteCost(costs, 3, deck)).toBeGreaterThan(estimate(use, 3, deck) * 2);
 });
-const jobs = (more: object) => renderToStaticMarkup(<ModelJobs use={use} onChange={() => {}} disabled={false} note="" visitors={7} {...more} />).replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+const jobs = (more: object) => renderToStaticMarkup(<ModelJobs use={use} costs={costs} onChange={() => {}} disabled={false} note="" visitors={7} {...more} />).replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 test("the owner's models page says what a website test costs, and what a deck or a proposal does", () => {
-  const text = jobs({ amounts: true });
+  const text = jobs({ amounts: figuresOf(use, 7) });
   expect(text).toMatch(/A website test with 7 visitors .*?\$1\.47 at Anthropic About 300 credits/);
   expect(text).toMatch(/A deck or proposal test with 7 readers .*?\$7\.98 at Anthropic About 1,[56]\d0 credits/);
 });
@@ -25,7 +27,7 @@ test("a team that may choose its models sees credits, and no price of Anthropic'
   expect(jobs({})).not.toMatch(/\$|Anthropic/);
 });
 test("every model that can be chosen has the same name and prices on the page and in the books", () => {
-  expect(models.map(({ id, title, input, output, cacheRead }) => ({ id, title, input, output, cacheRead }))).toEqual(Object.entries(MODELS).map(([id, { title, input, output, cacheRead }]) => ({ id, title, input, output, cacheRead })));
+  expect(models.map(({ id, title }) => ({ id, title, ...priceOf(id) }))).toEqual(Object.entries(MODELS).map(([id, { title, input, output, cacheRead }]) => ({ id, title, input, output, cacheRead })));
   expect(models.map((m) => m.title)).toEqual(["Claude Fable 5.2", "Claude Opus 5.6", "Claude Opus 5.5", "Claude Sonnet 5.6", "Claude Sonnet 5.5", "Claude Haiku 5.5"]);
 });
 test("Balanced and Recommended start with the newest models", () => {

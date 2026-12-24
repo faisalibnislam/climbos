@@ -2,7 +2,8 @@
 import { Analyst, problemId } from "./analyst.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
 import { askAssistant, NoAnswer } from "./answer.ts";
-import { type Brain, chatApp, ClaudeError, NOT_BY_CHAT, type Waits, dollars, type Reply, type Request } from "./claude.ts";
+import { type Brain, BUSY_PAUSE, chatApp, ClaudeError, NOT_BY_CHAT, type Waits, type Reply, type Request } from "./claude.ts";
+import { dollars } from "./prices.ts";
 import { ENGINE_VERSION, promptsMark } from "./prompts.ts";
 import type { Blank } from "./blanks.ts";
 import { cutText } from "./post.ts";
@@ -35,8 +36,6 @@ export const usualReason = (kind: Kind, subject?: Subject) => kind.usual?.(subje
 
 /** How long a test tries again while Claude can't answer, before it waits for its owner, and the pauses between the tries. */
 export const BUSY = { most: 4 * 60_000, waits: [5000, 10_000, 20_000, 30_000] };
-/** What the test shows while it waits after that. It holds no credit in the meantime. */
-export const BUSY_PAUSE = "The AI service is busy, so the test is paused. Resume it to try again.";
 
 export class RunEngine {
   pause: Pause | null = null;

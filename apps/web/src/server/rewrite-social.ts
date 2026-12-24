@@ -6,7 +6,7 @@ import { chatApp, ClaudeError, declined, graphemes, kindOf, newRun, object, POST
 import type { Args, Result } from "@climbos/cloud/client";
 import { DOLLAR } from "@climbos/cloud/money";
 import { limitSaid } from "@/lib/format";
-import { textCost } from "@/lib/more-cost";
+import { textCost } from "@/lib/costs";
 import { withoutHidden } from "@/lib/ad-lines";
 import { canRewriteSocial, hiddenIn, NOT_REWRITABLE_SOCIAL, partOf, postText, rewritableSocial, sameWords, tidyWords, wordsTrouble, type PostWords } from "@/lib/post-words";
 import { CONTROL, MIN_LIMIT, sideLimit } from "@/lib/subject-lines";

@@ -8,7 +8,7 @@ vi.mock("./cloud", () => ({
   CloudError: class CloudError extends Error { constructor(public code: string, message: string) { super(message); } },
   cloud: vi.fn(),
 }));
-const { DOLLAR } = await import("@climbos/cloud/money"), { confirmCost } = await import("@/lib/more-cost");
+const { DOLLAR } = await import("@climbos/cloud/money"), { confirmCost } = await import("@/lib/more-cost"), { costsOf } = await import("@/lib/costs");
 const { estimateConfirm } = await import("@climbos/engine");
 const { audiencesOf, prepare, retest, startTest } = await import("./tests");
 const { cloud } = await import("./cloud");
@@ -52,12 +52,12 @@ describe("a test that confirms its findings", () => {
 
   test("its usual spending limit makes room for the second group, on credit", async () => {
     const { limit } = await prepare(who, { ...newsletter, confirm: true }, start);
-    expect(limit).toBe((6 + Math.ceil(confirmCost(use as never))) * DOLLAR);
+    expect(limit).toBe((6 + Math.ceil(confirmCost(costsOf(use as never)))) * DOLLAR);
     // Limits count credits for everyone, also a team whose own key pays.
     expect((await prepare(who, { ...newsletter, confirm: true }, { ...start, pays: "key" })).limit).toBe(limit);
     // A second group reading a deck reads for as long as the first.
     const deck = { url: "https://shop.example.com", quick: true, confirm: true, subject: { type: "proposal" as const, title: "Plan", text: "Our plan." } }, dear = { ...start, use: Object.fromEntries(Object.keys(use).map((k) => [k, "claude-opus-5-5"])) } as unknown as typeof start;
-    expect((await prepare(who, deck, dear)).limit).toBe((12 + Math.ceil(confirmCost(dear.use, { steps: 40 }))) * DOLLAR);
+    expect((await prepare(who, deck, dear)).limit).toBe((12 + Math.ceil(confirmCost(costsOf(dear.use), { steps: 40 }))) * DOLLAR);
     // A limit that was asked for stays as asked.
     expect((await prepare(who, { ...newsletter, confirm: true, spendLimit: 3 }, start)).limit).toBe(3 * DOLLAR);
   });

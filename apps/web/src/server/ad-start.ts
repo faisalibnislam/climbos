@@ -22,7 +22,6 @@ const TOO_LONG = { headline: 90, description: 180 } as const;
 const MOST_PAGE = 2 * 1024 * 1024, PAGE_SECONDS = 10, MOST_TITLE = 200, MOST_TEXT = 3000;
 /** The longest a start waits for the landing page and the written results, which run side by side. */
 export const WAIT_SECONDS = Math.max(SECONDS, PAGE_SECONDS);
-export { mostCost } from "@/lib/ad-limits";
 
 type Asked = NonNullable<StartInput["subject"]>;
 type Here = { token: string; team: string; chat?: string };

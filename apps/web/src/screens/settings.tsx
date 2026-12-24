@@ -297,7 +297,7 @@ function TeamModels({ t, can }: { t: Team; can: boolean }) {
   return (
     <>
       {error && <Notice text={error} />}
-      <ModelJobs use={t.use} disabled={!can || busy} onChange={change} note={t.ownModels ? <>Your team’s own choice. {can && <button type="button" className={inlineLink} disabled={busy} onClick={() => change(null)}>Use climbOS’s choice</button>}</> : "climbOS’s choice. Change one to make your own."} visitors={t.defaults.visitorCount} />
+      {t.use && <ModelJobs use={t.use} costs={t.costs} disabled={!can || busy} onChange={change} note={t.ownModels ? <>Your team’s own choice. {can && <button type="button" className={inlineLink} disabled={busy} onClick={() => change(null)}>Use climbOS’s choice</button>}</> : "climbOS’s choice. Change one to make your own."} visitors={t.defaults.visitorCount} />}
     </>
   );
 }

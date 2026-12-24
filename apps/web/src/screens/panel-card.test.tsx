@@ -1,9 +1,11 @@
 // The panel on a website's page, on New test and on a report. Nothing here reaches the cloud.
+import { costsOf } from "@/lib/costs";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Interview, Run, Visit } from "@climbos/engine";
 
 const TEAM = vi.hoisted(() => ({ defaults: { spendLimit: 20_000_000, visitorCount: 5, parallel: 2 }, use: Object.fromEntries(["visitors", "report", "prepare", "situations", "check"].map((k) => [k, "claude-haiku-5-5"])), models: false, pays: "credit" }));
+Object.defineProperty(TEAM, "costs", { enumerable: true, get: () => costsOf(TEAM.use as never) });
 const at = vi.hoisted(() => ({ q: "", role: "member", mac: false, info: null as unknown, error: null as string | null, answers: {} as Record<string, unknown>, asked: [] as { fn: string; args: unknown }[] }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), useSearchParams: () => new URLSearchParams(at.q), usePathname: () => "/app" }));
 vi.mock("@/lib/mac", async (original) => ({ ...(await original<object>()), useMac: () => at.mac, useMacInfo: () => at.info, useMacSignIns: () => ({ hosts: [], again: () => {} }) }));

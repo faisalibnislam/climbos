@@ -7,7 +7,7 @@ vi.mock("./cloud", () => ({
   CloudError: class CloudError extends Error { constructor(public code: string, message: string) { super(message); } },
   cloud: async () => [], env: () => "https://runner.test", site: () => "https://climbos.test",
 }));
-const { docChecked } = await import("./doc-start"), { moreChecked } = await import("./more-start"), { subjectShape } = await import("./tests"), { quickLimit } = await import("@/lib/doc-words"), { testCost } = await import("@/lib/more-cost"), { moreAgain } = await import("@/lib/more-draft"), { docAgain } = await import("@/lib/doc-draft"), { moreTrouble } = await import("@/lib/more-words");
+const { docChecked } = await import("./doc-start"), { moreChecked } = await import("./more-start"), { subjectShape } = await import("./tests"), { quickLimit } = await import("@/lib/doc-words"), { testCost } = await import("@/lib/more-cost"), { costsOf } = await import("@/lib/costs"), { moreAgain } = await import("@/lib/more-draft"), { docAgain } = await import("@/lib/doc-draft"), { moreTrouble } = await import("@/lib/more-words");
 
 const here = { token: "t", team: "team1" as never }, site = { url: "https://larkfield.example" };
 const doc = (fields: Record<string, string>) => docChecked(here, site, subjectShape({ type: "onePager", title: "A", text: "Fresh words", fields })!);
@@ -20,9 +20,9 @@ test("a case study and a lead magnet start without a clock, and a one-pager with
   expect(docAgain(subject).fields).not.toHaveProperty("clock");
 });
 test("and what they cost says so before the start", () => {
-  const MODEL = "claude-haiku-5-5", use = { visitors: MODEL, report: MODEL, prepare: MODEL, situations: MODEL, check: MODEL } as never;
-  expect(testCost(use, 10, { type: "onePager", form: "caseStudy" })).toEqual(testCost(use, 10, { type: "deck" }));
-  expect(testCost(use, 10, { type: "onePager", form: "onePager" })).toEqual(testCost(use, 10, { type: "onePager" }));
+  const MODEL = "claude-haiku-5-5", use = { visitors: MODEL, report: MODEL, prepare: MODEL, situations: MODEL, check: MODEL } as never, costs = costsOf(use);
+  expect(testCost(costs, 10, { type: "onePager", form: "caseStudy" })).toEqual(testCost(costs, 10, { type: "deck" }));
+  expect(testCost(costs, 10, { type: "onePager", form: "onePager" })).toEqual(testCost(costs, 10, { type: "onePager" }));
   expect([quickLimit("onePager"), quickLimit("onePager", "onePager"), quickLimit("onePager", "leadMagnet"), quickLimit("jobPost", "leadMagnet")]).toEqual([6, 6, 12, 6]);
   expect(likelyVisit({ subject: { type: "onePager", fields: untimed("caseStudy") } })).toEqual(likelyVisit({ subject: { type: "deck" } }));
 });

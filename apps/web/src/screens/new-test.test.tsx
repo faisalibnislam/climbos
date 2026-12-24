@@ -1,8 +1,10 @@
 // The whole New test page: what it says beside Start, and when a search ad's landing page is tested. Nothing here reaches the cloud.
+import { costsOf } from "@/lib/costs";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const TEAM = vi.hoisted(() => ({ defaults: { spendLimit: 20_000_000, visitorCount: 5, parallel: 2 }, use: Object.fromEntries(["visitors", "report", "prepare", "situations", "check"].map((k) => [k, "claude-haiku-5-5"])), models: false, pays: "credit" }));
+Object.defineProperty(TEAM, "costs", { enumerable: true, get: () => costsOf(TEAM.use as never) });
 const at = vi.hoisted(() => ({ q: "", role: "owner", mac: false, info: null as unknown, error: null as string | null, busy: false, sets: undefined as unknown }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), useSearchParams: () => new URLSearchParams(at.q), usePathname: () => "/app" }));
 vi.mock("@/lib/mac", async (original) => ({ ...(await original<object>()), useMac: () => at.mac, useMacInfo: () => at.info, useMacSignIns: () => ({ hosts: [], again: () => {} }) }));
@@ -77,7 +79,7 @@ describe("a search ad's landing page", () => {
 describe("several audiences", () => {
   const two = (counts: Record<string, number>) => { draft.now = { ...blank(), address: "https://shop.com", sets: ["built-in", "us-shoppers"], count: 5, counts, limit: 10 }; return page(3); };
   test("show what each may spend: one amount when alike, else the smallest and the largest by size", async () => {
-    const { audienceShares } = await import("@/lib/ad-limits"), [large, small] = audienceShares(TEAM.use as never, 10, [40, 5]);
+    const { audienceShares } = await import("@/lib/ad-limits"), [large, small] = audienceShares(costsOf(TEAM.use as never), 10, [40, 5]);
     expect(two({})).toContain("For all audiences together: 500 credits each");
     expect(two({ "built-in": 40 })).toContain(`For all audiences together, shared by size: ${limitSaid(small!)} to ${limitSaid(large!)} each`);
   });
@@ -135,9 +137,9 @@ describe("documents and job posts", () => {
     for (const k of Object.keys(TEAM.use)) TEAM.use[k] = "claude-opus-5-5";
     try {
       const at = (type: string, confirm: boolean) => { draft.now = { ...pickType(blank(), type as never), kind: "quick", confirm }; return shown(page()); };
-      expect(at("deck", false)).toBe(rounded(siteCost(TEAM.use as never, 3, { steps: 40 })));
+      expect(at("deck", false)).toBe(rounded(siteCost(costsOf(TEAM.use as never), 3, { steps: 40 })));
       expect(at("onePager", false)).toBeLessThan(at("pressRelease", false));
-      expect(Math.abs(at("deck", true) - at("deck", false) - confirmCost(TEAM.use as never, { steps: 40 }) * 100)).toBeLessThanOrEqual(50);
+      expect(Math.abs(at("deck", true) - at("deck", false) - confirmCost(costsOf(TEAM.use as never), { steps: 40 }) * 100)).toBeLessThanOrEqual(50);
     } finally { Object.assign(TEAM.use, usual); }
   });
   test("a job post's estimate and its shares make room for writing the other posts", () => {

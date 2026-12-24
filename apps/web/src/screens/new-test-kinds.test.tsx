@@ -1,10 +1,12 @@
 // The New test forms of the types of phase 6 and of a translated page: what each shows, why Start waits, and exactly what a start is given.
+import { costsOf } from "@/lib/costs";
 import { confirmCost, siteCost, testCost } from "@/lib/more-cost";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { exchangesText, likelyVisit, personas, type Persona, type Setup } from "@climbos/engine";
 
 const TEAM = vi.hoisted(() => ({ defaults: { spendLimit: 20_000_000, visitorCount: 10, parallel: 2 }, use: Object.fromEntries(["people", "visitors", "report", "prepare", "situations", "check"].map((k) => [k, "claude-haiku-5-5"])), models: false, pays: "credit" }));
+Object.defineProperty(TEAM, "costs", { enumerable: true, get: () => costsOf(TEAM.use as never) });
 const at = vi.hoisted(() => ({ mac: false, info: null as unknown, sets: undefined as unknown, q: "", watches: undefined as unknown, clicks: new Map<string, () => void>(), call: vi.fn(async (_fn: string, _args: unknown): Promise<unknown> => ({ uuid: "r1", status: "queued" })) }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), useSearchParams: () => new URLSearchParams(at.q), usePathname: () => "/app" }));
@@ -279,7 +281,7 @@ test("at most is never more than the limit, and a limit below the likely cost sa
 test("three more people who confirm a deck add what their own visits can cost at most", () => {
   const use = TEAM.use; TEAM.use = Object.fromEntries(Object.keys(use).map((k) => [k, "claude-opus-5-5"]));
   const deck = (confirm: boolean) => Number(/At most ([\d,]+) credit/.exec(stepped(3, of("deck", { title: "Plan", files: [file("d", { mime: "application/pdf" })] }, { count: 5, limit: 400, confirm })))![1]!.replace(",", ""));
-  const visit = likelyVisit({ subject: { type: "deck" } }), more = (confirmCost(TEAM.use as never, visit) + testCost(TEAM.use as never, 3, { type: "deck" }).most - siteCost(TEAM.use as never, 3, visit)) * 100;
+  const visit = likelyVisit({ subject: { type: "deck" } }), more = (confirmCost(costsOf(TEAM.use as never), visit) + testCost(costsOf(TEAM.use as never), 3, { type: "deck" }).most - siteCost(costsOf(TEAM.use as never), 3, visit)) * 100;
   expect(Math.abs(deck(true) - deck(false) - more)).toBeLessThanOrEqual(50); // each is rounded to 50
   TEAM.use = use;
 });

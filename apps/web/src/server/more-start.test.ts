@@ -17,7 +17,7 @@ vi.mock("./shelf", () => ({ SECONDS: 27, writtenShelf: shelf }));
 const { DOLLAR, inCredit } = await import("@climbos/cloud/money");
 const { LOW_LIMIT_SHELF, OTHER_SHELF, prepare, prepareAudiences, retest, startTest, subjectVersions } = await import("./tests");
 const { writingCost } = await import("@/lib/ad-limits");
-const { siteCost, testCost } = await import("@/lib/more-cost");
+const { siteCost, testCost } = await import("@/lib/more-cost"), { costsOf } = await import("@/lib/costs");
 const { NO_MORE, NOT_IN_CHAT } = await import("@/lib/more-words");
 const { NO_SUPPORT_HERE, run, startInputOf, summary } = await import("./assistant");
 const { readInput } = await import("./chat-jobs");
@@ -166,7 +166,7 @@ describe("an app listing", () => {
     expect(shelf).not.toHaveBeenCalled();
     // What the call can cost comes off the limit first, and comes back when nothing was asked.
     shelf.mockResolvedValue(items());
-    expect(writingCost("appListing", start)).toBeGreaterThan(0);
+    expect(writingCost("appListing", { costs: costsOf(start.use) })).toBeGreaterThan(0);
     expect((await go(listing({}, { spendLimit: 5 }))).setup.spendLimit).toBeLessThan(5);
   });
   test("shown again among an earlier test's others, for the same search", async () => {
@@ -391,24 +391,24 @@ describe("the Mac app's word", () => {
 
 describe("the price before Start", () => {
   test("follows the number of emails, for the likely case and the most", () => {
-    const [three, five, seven] = [3, 5, 7].map((emails) => testCost(use, 10, { type: "sequence", emails })) as [ReturnType<typeof testCost>, ReturnType<typeof testCost>, ReturnType<typeof testCost>];
-    const plain = siteCost(use, 10);
+    const [three, five, seven] = [3, 5, 7].map((emails) => testCost(costsOf(use), 10, { type: "sequence", emails })) as [ReturnType<typeof testCost>, ReturnType<typeof testCost>, ReturnType<typeof testCost>];
+    const plain = siteCost(costsOf(use), 10);
     expect(plain < three.likely && three.likely < five.likely && five.likely < seven.likely).toBe(true);
     for (const c of [three, five, seven]) expect(c.most).toBeGreaterThan(c.likely);
-    expect(testCost(use, 10, { type: "sequence" })).toEqual(seven);
-    const site = testCost(use, 10);
+    expect(testCost(costsOf(use), 10, { type: "sequence" })).toEqual(seven);
+    const site = testCost(costsOf(use), 10);
     expect(site.likely).toBe(plain);
     // A visit can take 30 actions, or as many as its type allows.
-    expect(site.most).toBeCloseTo(siteCost(use, 10, { steps: 30 }));
+    expect(site.most).toBeCloseTo(siteCost(costsOf(use), 10, { steps: 30 }));
     // A one-pager is read in a few steps and a deck in many, so each is likely to cost what `likelyVisit` says.
-    const short = siteCost(use, 10, { steps: 6 }), deck = testCost(use, 10, { type: "deck" });
-    expect(testCost(use, 10, { type: "onePager" })).toEqual({ likely: short, most: short });
-    expect(deck.likely).toBeCloseTo(siteCost(use, 10, { steps: 40 }));
+    const short = siteCost(costsOf(use), 10, { steps: 6 }), deck = testCost(costsOf(use), 10, { type: "deck" });
+    expect(testCost(costsOf(use), 10, { type: "onePager" })).toEqual({ likely: short, most: short });
+    expect(deck.likely).toBeCloseTo(siteCost(costsOf(use), 10, { steps: 40 }));
     expect(deck.most).toBeGreaterThanOrEqual(deck.likely);
   });
   test("counts an AI answer's searches and writing, and a shelf's one call", async () => {
-    const c = testCost(use, 10, { type: "aiAnswer" });
-    expect(c.likely - siteCost(use, 10, likelyVisit({ subject: { type: "aiAnswer" } }))).toBeCloseTo(10 * inCredit(0.03 + estimateText(MODEL, 0, 2500)));
+    const c = testCost(costsOf(use), 10, { type: "aiAnswer" });
+    expect(c.likely - siteCost(costsOf(use), 10, likelyVisit({ subject: { type: "aiAnswer" } }))).toBeCloseTo(10 * inCredit(0.03 + estimateText(MODEL, 0, 2500)));
     const said = async (type: string) => Number(/About ([\d,]+) credit/.exec(await summary({ ...who, signal: new AbortController().signal } as never, "start_test", { website: "larkfield.example", visitors: 10, subject: { type, title: "x" } }))![1]!.replace(",", ""));
     expect(await said("aiAnswer")).toBeGreaterThan(await said("page"));
     expect(await said("appListing")).toBeGreaterThanOrEqual(await said("page"));

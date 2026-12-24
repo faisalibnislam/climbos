@@ -27,7 +27,7 @@ const { startTest } = await import("./tests");
 const { campaignStart } = await import("./campaign-start");
 const { custom } = await import("./actions");
 const { campaignShares } = await import("@/lib/campaign-limits");
-const { pageCost } = await import("@/lib/ad-limits");
+const { pageCost } = await import("@/lib/ad-limits"), { costsOf } = await import("@/lib/costs");
 const { cloud, CloudError } = await import("./cloud");
 
 type Input = Parameters<typeof campaignStart>[1];
@@ -188,7 +188,7 @@ describe("a campaign that starts", () => {
     expect(setups().map((s) => Math.round(s.spendLimit * 100))).toEqual(cents());
     await go(asked({ limit: 12.34 }), { key: "campaign:two" });
     expect(paid.calls).toBe(1);
-    expect(sum(cents())).toBe(Math.floor((12.34 - pageCost({ use: { prepare: MODEL }, pays: "credit" })) * 100 + 1e-9));
+    expect(sum(cents())).toBe(Math.floor((12.34 - pageCost({ costs: costsOf({ prepare: MODEL }) })) * 100 + 1e-9));
   });
   test("a second press, or an answer that got lost, starts and pays for nothing more", async () => {
     const first = await go();
@@ -227,7 +227,7 @@ describe("where it starts from", () => {
 });
 
 describe("one limit for three tests", () => {
-  const t = { use, pays: "credit" } as never;
+  const t = { costs: costsOf(use as never) };
   test("each part has its share by what it is likely to cost, and they add up to the cent", () => {
     for (const total of [0.3, 0.31, 1, 7.77, 12.34, 500]) {
       const { limits } = campaignShares(t, total, { type: "socialAd", people: 10, emails: 5 });
@@ -238,8 +238,8 @@ describe("one limit for three tests", () => {
     expect(many!).toBeGreaterThan(few!);
   });
   test("a results page is written only when that leaves enough for the three", () => {
-    expect(campaignShares(t, 0.3, { type: "searchAd", people: 10, emails: 3 }).model).toBeUndefined();
-    expect(campaignShares(t, 12, { type: "searchAd", people: 10, emails: 3 }).model).toBe(MODEL);
-    expect(campaignShares(t, 12, { type: "socialAd", people: 10, emails: 3 }).model).toBeUndefined();
+    expect(campaignShares(t, 0.3, { type: "searchAd", people: 10, emails: 3 }).writes).toBe(false);
+    expect(campaignShares(t, 12, { type: "searchAd", people: 10, emails: 3 }).writes).toBe(true);
+    expect(campaignShares(t, 12, { type: "socialAd", people: 10, emails: 3 }).writes).toBe(false);
   });
 });

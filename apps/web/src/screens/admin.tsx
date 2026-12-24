@@ -80,12 +80,12 @@ function Account() {
   );
 }
 function Models({ spent }: { spent?: NonNullable<Answer<"admin.overview">["money"]>["jobs"] }) {
-  const owner = useApp().me.platformOwner, { data: use } = useData("models.get", {}), { busy, error, act } = useAct();
+  const owner = useApp().me.platformOwner, { data: use } = useData("models.get", {}), { data: figures } = useData("models.figures", use ? { use } : null), { busy, error, act } = useAct();
   return (
     <>
       {error && <Notice text={error} />}
-      {use && <ModelJobs use={use} disabled={busy || !owner} amounts visitors={10} spent={spent ?? {}} note={owner ? "For every team that doesn’t choose its own. New tests use a change at once." : OWNER_ONLY} onChange={(next) => void act(async () => { await call("models.set", { use: next }); refresh("models.get", "teams.get"); })} />}
-      <ModelPrices />
+      {use && <ModelJobs use={use} disabled={busy || !owner} costs={figures?.costs} amounts={figures ?? null} visitors={10} spent={spent ?? {}} note={owner ? "For every team that doesn’t choose its own. New tests use a change at once." : OWNER_ONLY} onChange={(next) => void act(async () => { await call("models.set", { use: next }); refresh("models.get", "teams.get"); })} />}
+      {figures && <ModelPrices prices={figures.models} />}
     </>
   );
 }

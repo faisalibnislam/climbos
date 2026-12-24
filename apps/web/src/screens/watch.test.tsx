@@ -1,4 +1,5 @@
 // Watching a competitor: a limit has to be typed, and a watch's page keeps each month's note and tests together.
+import { costsOf } from "@/lib/costs";
 import { beforeEach, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -14,7 +15,7 @@ vi.mock("node:dns/promises", () => ({ lookup: async () => [{ address: "93.184.21
 const { byMonth, limitOf, WatchPage, WatchSheet, watchWhy } = await import("./watch"), { Schedules } = await import("./schedules"), { Project, Projects } = await import("./projects"), { KeptSearch } = await import("./search-saved"), { PickRow } = await import("./search");
 
 const HAIKU = "claude-haiku-5-5", DAY = 86_400_000, NOW = Date.UTC(2027, 1, 12, 9);
-const TEAM = { use: { visitors: HAIKU, report: HAIKU, prepare: HAIKU, situations: HAIKU, check: HAIKU }, pays: "credit", defaults: { visitorCount: 10, spendLimit: 20_000_000, parallel: 2 }, models: false, role: "member" };
+const TEAM = { costs: costsOf({ visitors: HAIKU, report: HAIKU, prepare: HAIKU, situations: HAIKU, check: HAIKU }), use: { visitors: HAIKU, report: HAIKU, prepare: HAIKU, situations: HAIKU, check: HAIKU }, pays: "credit", defaults: { visitorCount: 10, spendLimit: 20_000_000, parallel: 2 }, models: false, role: "member" };
 const WATCH = { id: "w1", name: "Rival", host: "rival.example", url: "https://rival.example/", on: true, nextAt: NOW + 28 * DAY, limit: 3_000_000, visitors: 5, note: "Simulated visitors graded it B (84), was C (72) last month.", noteAt: NOW, refused: false, problem: null, by: "Ann", grades: [{ uuid: "a", score: 72, date: 1 }, { uuid: "b", score: 84, date: NOW }] };
 const one = { uuid: "b", host: "rival.example", date: NOW, status: "finished", subject: null, title: null, score: 84, headline: "Clear.", visitors: 5, done: 5, scheduled: true, note: WATCH.note };
 const TESTS = [{ ...one, uuid: "n", date: NOW + 2 * DAY, subject: "newsletter", title: "Spring sale", score: 61, scheduled: false, note: null }, one, { ...one, uuid: "a", date: NOW - 31 * DAY, score: 72, note: "First test, with simulated visitors." }];

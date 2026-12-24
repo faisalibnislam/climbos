@@ -4,7 +4,8 @@ import { estimate, estimateText, type ModelUse } from "@climbos/engine";
 import { expect, test } from "vitest";
 import { pageCost, writingCost } from "./ad-limits";
 import { about, credits, limitSaid, mostSaid, used } from "./format";
-import { confirmCost, siteCost, testCost, textCost } from "./more-cost";
+import { costsOf, textCost } from "./costs";
+import { confirmCost, siteCost, testCost } from "./more-cost";
 
 const opus = "claude-opus-5-6", use = { people: opus, prepare: opus, situations: opus, visitors: opus, report: opus, check: opus, questions: opus, translate: opus } as ModelUse;
 test("a balance is rounded down and what was used is rounded up, so neither ever reads too well", () => {
@@ -23,11 +24,13 @@ test("one request costs in the estimate what it is charged", () => {
 });
 test("a test's estimate counts the servers for each step of each visitor", () => {
   const plain = estimate(use, 10, { steps: 12 });
-  expect(siteCost(use, 10, { steps: 12 })).toBeCloseTo(2 * (plain + (10 * 12 + 4) * (SERVER / 1e6)), 6);
-  expect(testCost(use, 10).most).toBeGreaterThanOrEqual(testCost(use, 10).likely);
-  expect(confirmCost(use)).toBeLessThan(testCost(use, 10).likely);
+  expect(siteCost(costsOf(use), 10, { steps: 12 })).toBeCloseTo(2 * (plain + (10 * 12 + 4) * (SERVER / 1e6)), 6);
+  expect(testCost(costsOf(use), 10).most).toBeGreaterThanOrEqual(testCost(costsOf(use), 10).likely);
+  expect(confirmCost(costsOf(use))).toBeLessThan(testCost(costsOf(use), 10).likely);
 });
-test("it is the same for a team that climbOS pays for or that has its own key", () => {
-  expect(pageCost({ use, pays: "climbos" })).toBe(pageCost({ use, pays: "credit" }));
-  expect(writingCost("jobPost", { use, pays: "key" })).toBe(writingCost("jobPost", { use, pays: "credit" }));
+test("a page gets the finished amounts: neither a model nor a price is in them", () => {
+  const said = JSON.stringify(costsOf(use));
+  expect(said).not.toMatch(/claude|opus|input|output/i);
+  expect([pageCost({ costs: costsOf(use) }), writingCost("jobPost", { costs: costsOf(use) })]).toEqual([textCost(opus, 6000, 4000), textCost(opus, 6000, 6000)]);
 });
+test("a team that hasn't chosen a model for every job still gets amounts", () => { expect(costsOf({ visitors: opus }).base).toBeGreaterThan(0); });

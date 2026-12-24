@@ -19,6 +19,7 @@ const { DOLLAR } = await import("@climbos/cloud/money");
 const { LOW_LIMIT_BOARD, OTHER_BOARD, prepare, prepareAudiences, retest, startAudiences, startTest, subjectOf } = await import("./tests");
 const { sheetsIn } = await import("./doc-start");
 const { writingCost } = await import("@/lib/ad-limits");
+const { costsOf } = await import("@/lib/costs");
 const { MIN_LIMIT } = await import("@/lib/subject-lines");
 const { cloud, CloudError } = await import("./cloud");
 
@@ -191,9 +192,9 @@ describe("a job post", () => {
     expect(JSON.stringify({ ...setup, subject: undefined })).not.toContain("calm");
     expect(called("runs.keepPage")).toHaveLength(1);
     // What the call can cost comes off the limit first.
-    expect(setup.spendLimit).toBe(Math.floor((20 - writingCost("jobPost", start)) * 100) / 100);
-    expect(writingCost("jobPost", start)).toBeGreaterThan(writingCost("searchAd", start));
-    expect(writingCost("deck", start)).toBe(0);
+    expect(setup.spendLimit).toBe(Math.floor((20 - writingCost("jobPost", { costs: costsOf(start.use) })) * 100) / 100);
+    expect(writingCost("jobPost", { costs: costsOf(start.use) })).toBeGreaterThan(writingCost("searchAd", { costs: costsOf(start.use) }));
+    expect(writingCost("deck", { costs: costsOf(start.use) })).toBe(0);
   });
   test.each([["nothing", async () => null], ["a failure", async () => { throw new Error("no"); }], ["too few", async () => posts(3)]])("%s from Claude leaves the built-in posts, and it starts", async (_, answer) => {
     board.mockImplementation(answer);
@@ -286,7 +287,7 @@ describe("a job post", () => {
     const ids = (await import("@climbos/engine")).builtIn.slice(0, 2).map((b) => b.id), parts = await prepareAudiences(who, job(), start, ids);
     expect(board).toHaveBeenCalledTimes(1);
     expect(new Set(parts.map((p) => JSON.stringify(p.setup.subject))).size).toBe(1);
-    expect(parts[0]!.setup.spendLimit * 2).toBeLessThanOrEqual(20 - writingCost("jobPost", start));
+    expect(parts[0]!.setup.spendLimit * 2).toBeLessThanOrEqual(20 - writingCost("jobPost", { costs: costsOf(start.use) }));
   });
   test("posts kept from an earlier try give the audiences the whole limit back", async () => {
     const term = readJob({ type: "jobPost", title: "Dental receptionist", files: [], fields: { company: "Larkfield Dental" } }).term;
@@ -407,11 +408,11 @@ describe("where it plays", () => {
     vi.mocked(cloud).mockImplementation((async (name: string) => (name === "teams.get" ? { ...start, use } : [])) as never);
     const cost = async (subject?: object) => Number(/About ([\d,]+) credit/.exec(await summary(w, "start_test", { website: "larkfield.example", mode: "motivation", visitors: 7, ...(subject ? { subject } : {}) }))![1]!.replace(",", ""));
     const [site, deck, one] = [await cost(), await cost({ type: "deck", title: "Plan" }), await cost({ type: "onePager", title: "Plan", text: "Plan." })];
-    expect(site).toBe(rounded(siteCost(use, 7)));
-    expect(deck).toBe(rounded(siteCost(use, 7, { steps: 40 })));
+    expect(site).toBe(rounded(siteCost(costsOf(use), 7)));
+    expect(deck).toBe(rounded(siteCost(costsOf(use), 7, { steps: 40 })));
     expect(one).toBeLessThan(site);
-    expect(sideCost({ use, pays: "credit" }, 7, { subject: { type: "deck" } })).toBe(siteCost(use, 7, { steps: 40 }));
-    expect(sideCost({ use, pays: "key" }, 7, {})).toBe(siteCost(use, 7));
+    expect(sideCost({ use, pays: "credit" }, 7, { subject: { type: "deck" } })).toBe(siteCost(costsOf(use), 7, { steps: 40 }));
+    expect(sideCost({ use, pays: "key" }, 7, {})).toBe(siteCost(costsOf(use), 7));
   });
 });
 

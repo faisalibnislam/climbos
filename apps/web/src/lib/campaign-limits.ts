@@ -1,8 +1,7 @@
 // How the one spending limit of a whole campaign is shared by its three tests. The server starts them with it and New test shows it, so both say the same numbers.
-import type { ModelUse } from "@climbos/engine";
 import { writingCost } from "./ad-limits";
 import { limitSaid } from "./format";
-import { testCost, type Cost } from "./more-cost";
+import { testCost, type Cost, type Costs } from "./more-cost";
 import { MIN_LIMIT } from "./subject-lines";
 
 /** The fewest people in a campaign, so some are left for its emails. */
@@ -13,10 +12,10 @@ export const CAMPAIGN_LINE = "The people who click the ad see the page. The ones
 export const SERVERS = "A campaign runs on climbOS servers.";
 export const FEW = `Use at least ${LEAST_PEOPLE} people, so some reach the emails.`;
 export type CampaignSize = { /** The ad's: "searchAd" or "socialAd". */ type: string; people: number; emails?: number };
-type Pays = { use: ModelUse; pays?: string | null };
+type Pays = { costs: Costs };
 
 /** What the ad, the page and the emails are each likely to cost, and at most, in credit (1 is 100), if everyone goes all the way. */
-export const campaignCosts = (use: ModelUse, { type, people, emails }: CampaignSize): [Cost, Cost, Cost] => [testCost(use, people, { type }), testCost(use, people), testCost(use, people, { type: "sequence", emails })];
+export const campaignCosts = (costs: Costs, { type, people, emails }: CampaignSize): [Cost, Cost, Cost] => [testCost(costs, people, { type }), testCost(costs, people), testCost(costs, people, { type: "sequence", emails })];
 /** A limit in whole credits, rounded down. The small amount keeps 0.29 at 29. */
 const cents = (dollars: number) => Math.floor(dollars * 100 + 1e-9);
 /** `total` cents by the weights, to the cent. Nobody gets less than a test needs: the part with the most gives it. */
@@ -35,11 +34,11 @@ export function limitWhy(limit: number): string | null {
   return sharable(limit) ? null : `A limit of ${limitSaid(limit)} is too low for a campaign. Each of its three parts needs at least ${limitSaid(MIN_LIMIT)}.`;
 }
 /**
- * Each part's own limit, and the model that writes a search ad's results page. What the page can cost comes off the limit first. When that leaves too little, none is written.
+ * Each part's own limit, and whether a search ad's results page is written. What the page can cost comes off the limit first. When that leaves too little, none is written.
  * `whole` is without a page to pay for: the shares of everything, for one that turned out to be free.
  */
-export function campaignShares(t: Pays, total: number, size: CampaignSize): { limits: number[]; whole: number[]; model?: string } {
-  const weights = campaignCosts(t.use, size).map((c) => c.likely), whole = shares(cents(total), weights), writing = writingCost(size.type, t);
-  if (!writing || !sharable(total - writing)) return { limits: whole, whole };
-  return { limits: shares(cents(total - writing), weights), whole, model: t.use.prepare };
+export function campaignShares(t: Pays, total: number, size: CampaignSize): { limits: number[]; whole: number[]; writes: boolean } {
+  const weights = campaignCosts(t.costs, size).map((c) => c.likely), whole = shares(cents(total), weights), writing = writingCost(size.type, t);
+  if (!writing || !sharable(total - writing)) return { limits: whole, whole, writes: false };
+  return { limits: shares(cents(total - writing), weights), whole, writes: true };
 }

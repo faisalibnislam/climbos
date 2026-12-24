@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useContext, useEffect, useId, useMemo, useState } from "react";
-import { chatApp, kindOf, likelyVisit, problemId, title, type Finding, type FindingArea, type ModelUse, type Run, type Severity, type Subject } from "@climbos/engine";
-import { siteCost } from "@/lib/more-cost";
+import { chatApp, kindOf, likelyVisit, problemId, title, type Finding, type FindingArea, type Run, type Severity, type Subject } from "@climbos/engine";
+import { siteCost, type Costs } from "@/lib/more-cost";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { useRunHost, useWords } from "@/lib/test-types";
 import { about, day, plural } from "@/lib/format";
@@ -40,7 +40,7 @@ export const retestArgs = ({ info, chat, ...at }: { team: Parameters<typeof call
   ({ ...at, chat, credit: !chat, ...macSays(info) });
 type Tested = { subject?: Pick<Subject, "type"> };
 /** What a retest is expected to cost, by how long a visit of its kind is. 1 is 100 credits. */
-export const retestCost = (t: { use: ModelUse }, count: number, setup: Tested) => siteCost(t.use, count, likelyVisit(setup));
+export const retestCost = (t: { costs: Costs }, count: number, setup: Tested) => siteCost(t.costs, count, likelyVisit(setup));
 /** `made`: what the caller already knows about the report, so it isn't fetched again. */
 export function Retest({ uuid, finding, visitors, made: known, onClose }: { uuid: string; finding: string; visitors?: number; made?: { with: string | null; setup: Tested }; onClose: () => void }) {
   const { team, me } = useApp(), w = useWords(), router = useRouter(), { data: t } = useData("teams.get", { team }), { busy, error, act } = useAct(), count = Math.min(10, Math.max(3, visitors ?? 3));

@@ -2,53 +2,25 @@
 import shared from "../shared/engine.json" with { type: "json" };
 import type { Json, Schema } from "./schema.ts";
 
-export type Model = { id: string; title: string; /** Dollars per million tokens. */ input: number; output: number; cacheRead: number; /** For whoever chooses: what it is good at here. */ note?: string; speed?: string };
+export type Model = { id: string; title: string; /** For whoever chooses: what it is good at here. */ note?: string; speed?: string };
 export const models = shared.models as Model[];
-const OPUS = models.find((m) => m.id === "claude-opus-5-5")!;
 /** The jobs Claude does. Each can have its own model. */
 export type Job = "people" | "prepare" | "situations" | "visitors" | "report" | "check" | "questions" | "translate";
 export type ModelUse = Record<Job, string>;
 export const jobs = shared.jobs as { id: Job; title: string; note: string; /** For whoever chooses. */ suits: string }[];
 /** A chat app plays the visitors on its own plan, so climbOS counts no cost. */
 export const chatApp = (id: string) => (id.startsWith("chat/") ? id.slice(5) : null);
-/** An unknown model (such as a fallback) is priced as Opus, so the spend meter errs high. */
-export const model = (id: string): Model => models.find((m) => m.id === id) ?? (chatApp(id) ? { id, title: chatApp(id)!, input: 0, output: 0, cacheRead: 0 } : OPUS);
+/** An unknown model (such as a fallback) is named and priced as Opus, so the spend meter errs high. */
+export const OPUS = "claude-opus-5-5";
+export const model = (id: string): Model => models.find((m) => m.id === id) ?? (chatApp(id) ? { id, title: chatApp(id)! } : models.find((m) => m.id === OPUS)!);
 
 export type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number; /** Web searches, which are billed apart from tokens. */ searches?: number };
-/** Dollars for one web search. What it finds is read as input and paid as tokens. */
-const SEARCH = 0.01;
-export function dollars(id: string, u: Usage) {
-  const m = model(id), times = m.id === "claude-haiku-5-5" && u.input + u.cacheRead + u.cacheWrite > 100_000 ? 5 : 1;
-  return (times * (u.input * m.input + u.output * m.output + u.cacheRead * m.cacheRead + u.cacheWrite * m.input * 1.25)) / 1_000_000 + (u.searches ?? 0) * SEARCH;
-}
 /** How long a visit is expected to be, for a planning figure. `likelyVisit` gives it for a setup's kind. */
 export type LikelyVisit = { steps: number };
 /** The actions of a usual visit to a website, with its interview. Measured in the real tests until 2026-12-24: 5 to 25 visitors took 7 to 8 requests each, everything counted. */
 export const USUAL_VISIT = 7;
-/** A planning figure per visitor, from a usual visit unless `visit` says otherwise. Real visits vary a lot. */
-export function perVisitor(id: string, visit?: LikelyVisit) {
-  const m = model(id), steps = visit?.steps ?? USUAL_VISIT, fresh = 2000, reply = 450, history = (fresh * steps * (steps - 1)) / 2;
-  return (steps * fresh * m.input * 1.25 + history * m.cacheRead + steps * reply * m.output) / 1_000_000;
-}
-/** A rough cost in dollars of one job. Creating visitors is for a set of ten, questions for one, and a translation for one report. */
-export function estimateJob(job: Job, use: ModelUse, visitors: number, visit?: LikelyVisit) {
-  const m = model(use[job]), cost = (input: number, output: number) => (input * m.input + output * m.output) / 1_000_000;
-  switch (job) {
-    case "people": return cost(2000, 5000);
-    case "prepare": return cost(11_000, 1500);
-    case "situations": return cost(500 + visitors * 60, visitors * 130);
-    case "visitors": return visitors * perVisitor(m.id, visit);
-    case "report": return cost(visitors * 2500 + 8000, 9000);
-    case "check": return cost(4000 + visitors * 1500, 2000); // up to three screens for each finding
-    case "questions": return cost(5000, 300);
-    case "translate": return cost(9000, 12_000);
-  }
-}
 /** The jobs that make up a test. The others happen before or after it. */
 export const inTest: Job[] = ["prepare", "situations", "visitors", "report", "check"];
-export const estimate = (use: ModelUse, visitors: number, visit?: LikelyVisit) => inTest.reduce((n, j) => n + estimateJob(j, use, visitors, visit), 0);
-/** A rough cost in dollars of a second group of three: their reasons, their visits, their own report and the comparison. */
-export const estimateConfirm = (use: ModelUse, visit?: LikelyVisit) => (["situations", "visitors", "report", "check"] as const).reduce((n, j) => n + estimateJob(j, use, 3, visit), 0);
 
 export type Block = { type: string; [key: string]: Json | undefined };
 export type Message = { role: "user" | "assistant"; content: Json };
@@ -57,6 +29,8 @@ export type Reply = { content: Block[]; stopReason: string; usage: Usage; model:
 /** Whoever answers for the visitors and the analyst. */
 export interface Brain { send(request: Request, signal: AbortSignal): Promise<Reply> }
 
+/** Said when the service stayed busy. Here and not beside the engine that says it, since a page reads it too. */
+export const BUSY_PAUSE = "The AI service is busy, so the test is paused. Resume it to try again.";
 export const replyText = (r: Reply) => r.content.filter((b) => b.type === "text").map((b) => String(b.text ?? "")).join("");
 
 /** More credit, a higher limit for the test, or a higher monthly limit at climbOS. */

@@ -1,5 +1,5 @@
 // A finished report in another language: its texts are taken out of the page, translated and put back.
-import { estimateText } from "./ask.ts";
+import { estimateText } from "./prices.ts";
 import { type Brain, replyText } from "./claude.ts";
 import { languages } from "./languages.ts";
 import { array, object, problem } from "./schema.ts";

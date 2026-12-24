@@ -6,7 +6,7 @@ import { ClaudeError, declined, object, problem, replyText, string, unreadable, 
 import { spamWords } from "@climbos/email";
 import type { Args } from "@climbos/cloud/client";
 import { DOLLAR } from "@climbos/cloud/money";
-import { textCost } from "@/lib/more-cost";
+import { textCost } from "@/lib/costs";
 import { cloud, CloudError } from "./cloud";
 import { act, gateway, plainly } from "./people";
 import { canRewrite, charCount, CONTROL, HIDDEN, MIN_LIMIT, MOST_PREVIEW, MOST_SUBJECT, NOT_REWRITABLE, oneLine, same, sideLimit } from "@/lib/subject-lines";
