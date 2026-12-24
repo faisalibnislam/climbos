@@ -321,8 +321,7 @@ From the audit of 2026-12-24, in this order:
 From the audit of 2026-12-23:
 - The email of a finished test is delivered (2026-12-23). Still to do: look at it in Gmail and Outlook.
 - Before open sign-up: choose a bot check. Limits for each network and day are in place, but nothing tells a person from a script.
-- Speed: a first visit still downloads about 500 KB of compressed code, mostly the built-in people and faces in the engine. Turning on Sentry as it is would add about 160 KB.
-- The public homepage is sent uncached (`x-vercel-cache: MISS`).
+- Speed: a public page downloads about 300 KB of compressed code (measured 2026-12-24), mostly React, Next.js and the menus, and comes from Vercel's cache. Turning on Sentry as it is would add about 160 KB.
 - The guard's words in languages other than English weren't checked by native speakers.
 
 Before opening sign-up to everyone (each needs the owner):
