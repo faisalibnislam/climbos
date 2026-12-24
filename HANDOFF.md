@@ -307,7 +307,6 @@ To bring email verification back, revert the commit that removed it.
 ## Next steps
 
 - For the owner to decide: leaving over trust or price doesn't raise a problem's severity (`stopped` in `settle.ts` counts only visits that were too hard, gave up or missed the goal). Counting it would change grades, so it was left alone.
-- Before about 100 tests play at once: every request to Claude writes the same `months` row (`addTo`), which Convex then retries. Split it as `days` is, with the slot kept on the hold. Not needed at today's size, since the runner plays far fewer.
 From the audit of 2026-12-24, in this order:
 - Play a few real tests before the release (email, proposal, website) and compare them with the old reports.
 - The rest of the approved New test design: the new types and their two groups, blanks in Word files and decks, the job ad for a CV, and asking where the customers are (today the button From a country).
@@ -315,15 +314,14 @@ From the audit of 2026-12-24, in this order:
 - In Polar's sandbox, also try one person buying for two teams: a customer there is the person since the review, with the team only in `metadata.team`. Make the webhook's secret new (`whsec_…`): one made before 2026-09-08 is read differently and every payment would be refused.
 - Airly's side is built by its own session from `docs/audit-requests.md`. It needs a key made under Audit requests, Connections, and hello@airly.io must confirm that it wants the messages.
 - Audit requests, later: a language for the report, and files (decks, pictures) in a request. Today only text, links and addresses can be sent.
-- More than two tests at once for all customers, with a place in line, before sign-up opens (P1).
-- Robot checks and our own crashes still count against a site (W7), and pages are still timed on our own server (W3, only the report's writer knows better now).
+- More than two tests at once for all customers (P1). The backend is ready for it: the month's spending no longer goes through one row, and a waiting test says its place in line. What is left is a second machine at Fly, which costs money while it plays, so the owner decides.
+- Pages are still timed on our own server (W3, only the report's writer knows better now). Of W7, what is left are our own crashes and a robot check that comes in the middle of a visit: such visits still rate the site.
 - A test that climbOS's own fault ends gives its credit back, also when some visitors had finished. Asking for the report afterwards then costs only the writing. The runner's own faults are known by their words (`OURS` in `apps/cloud/convex/ready.ts`); a marker from the runner would be safer.
 
 From the audit of 2026-12-23:
 - The email of a finished test is delivered (2026-12-23). Still to do: look at it in Gmail and Outlook.
 - Before open sign-up: choose a bot check. Limits for each network and day are in place, but nothing tells a person from a script.
 - Speed: a first visit still downloads about 500 KB of compressed code, mostly the built-in people and faces in the engine. Turning on Sentry as it is would add about 160 KB.
-- Work out New test's estimate on the server, so model names and Anthropic's prices leave the browser's code. No screen shows them today.
 - The public homepage is sent uncached (`x-vercel-cache: MISS`).
 - The guard's words in languages other than English weren't checked by native speakers.
 
@@ -370,6 +368,13 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-24: Work that needed nobody, on `launch`, not live:
+  - Prices: a page no longer holds Claude's prices or how a credit is made up. The server works out the amounts (`apps/web/src/lib/costs.ts`) and `teams.get` hands them on as `costs`; the models a team uses are sent only when it may choose them. Pricing in the engine is in `prices.ts` and `shared/prices.json`, which no page may import (`costs.test.ts` watches). Checked in the built files.
+  - The month's spending: requests add to `monthParts`, and `models.addUpMonth` puts them into `months` each minute. With more than a fifth of the limit and $20 left, a request trusts the last total; below that it adds everything up. The owner's warnings can come up to a minute later. The release needs Convex first. An older backend still reads `months`, so going back is safe.
+  - A waiting test says how many start before it, that it is next, or that the team's own two fill its places (`runs.line`).
+  - Settings, Team lists every public report, with a way to stop sharing it (`shares.listed`).
+  - A team's own site that shows a check for robots ends the test before anyone visits, says what to change and gets no grade (`pastCheck` in `apps/runner/src/audit.ts`). It goes only by the page's words, after waiting ten seconds.
+  - Client pages (`portals`) are in the backend only; no page uses them.
 - 2026-12-24: Released the fixes from the second airly.io test (0abe17c7): website and runner (`stopped-0abe17c7`), nothing in Convex. All tests passed first (engine 1,809, website 1,735, cloud 1,120, runner 788, scenes 378, email 189). Checked live: 93 public pages, runner health, no runtime errors, and the filters on the real airly.io report. The new count hasn't been through a real test yet; it was tried on the real test's own steps. To go back: redeploy 98de2c09 on Vercel and the runner image `found-98de2c09`. For the next release: ask Vercel for the production deployment, since GitHub lists none for this repository.
 - 2026-12-24: Fixed on `launch` what the second airly.io test showed. A visitor counts as stopped by a problem only when they met it near the end of their visit: `stoppedOver` first uses the steps the writer cited, then what the visitor noted themselves (`sameWords`), and it no longer guesses from the page when everyone who was cited went on. A visit that ended at a bot check never counts as stopped. Task results have words of their own ("Gave up", "Finished part of it") in the filter and on the cards. `foundOnPages` names every page a detail is on, so the report doesn't advise adding it where it already is. The visitor filters are wider, since "Any reason to leave" was cut off. Reports already made keep the counts they were written with.
 - 2026-12-24: Second real test of airly.io on the credits version (4d76d251), to check the report fixes. 5 of 5 visits, 6 minutes, 75 of 100, $0.86 at Anthropic, 175 credits against an estimate of 220, no alerts. The address problem now reads "Address and company name hard to find on About us", with the address in it, and the second look agreed.
