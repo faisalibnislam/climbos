@@ -16,6 +16,7 @@ import { edited } from "@/lib/templates";
 import { addFiles, removeFile, retryFile } from "@/lib/uploads";
 import { Button, Card, cx, Field, Icon, Notice, NumberField, Pad, Row, Segmented, Select, Switch, PageHeader } from "@/ui/kit";
 import { draft, useApp, type Draft, type DraftSubject } from "./app";
+import { BlanksCard, fillsOf } from "./blanks-card";
 import { AdForm, adWhy, StartState } from "./new-test-ad";
 import { SeriesForm } from "./new-test-kinds";
 import { Website, type FormProps } from "./new-test-parts";
@@ -99,7 +100,7 @@ export function CampaignForm({ d, set }: { d: Draft; set: (part: Partial<Draft>)
 
   const start = () => act(async () => {
     const same = { mode: "motivation" as const, task: "", set: group.id, count, devices: plays.devices, ownLanguage: d.ownLanguage || undefined };
-    const asked = { team, limit, page: { url: opens! }, ad: { ...subjectStart(ad), ...same }, emails: { ...subjectStart(emails), ...same } };
+    const asked = { team, limit, page: { url: opens! }, ad: { ...subjectStart(ad), ...same, fills: fillsOf(ad) }, emails: { ...subjectStart(emails), ...same } };
     // The same campaign keeps its key until it is known to have started, so pressing again after a lost answer finds it and pays for nothing.
     const body = JSON.stringify(asked), before = draft.now.campaign?.asked, key = before?.body === body ? before.key : crypto.randomUUID();
     if (draft.now.campaign) draft.now = { ...draft.now, campaign: { ...draft.now.campaign, asked: { body, key } } };
@@ -131,6 +132,7 @@ export function CampaignForm({ d, set }: { d: Draft; set: (part: Partial<Draft>)
             <Part n={1} name="The ad">
                 <Segmented label="Kind of ad" value={c.ad} options={ADS} onChange={(kind) => change(asCampaign(draft.now, kind))} />
                 {social ? <SocialForm key="socialAd" {...form("socialAd", ad)} /> : <AdForm key="searchAd" d={ad} set={form("searchAd", ad).set} landing={false} />}
+                <BlanksCard d={ad} set={form(c.ad, ad).set} people={[]} />
             </Part>
             <Part n={2} name="The page it opens">
                 <div className="rounded-card border border-line-2 bg-surface"><Row title={opens ? <span className="break-all">{opens.replace(/^https?:\/\//, "").replace(/\/$/, "")}</span> : <span className="text-fg-2">Type the address the ad opens, above.</span>} note="Taken from the ad. Visitors look around like anyone else. They never submit a form or buy." /></div>

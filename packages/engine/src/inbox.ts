@@ -6,7 +6,7 @@ import { dayOf, inDay } from "./more.ts";
 import { completed, type Persona, type Run, type Visit } from "./types.ts";
 
 /** The scene's paths. The scene draws them and the engine counts them. */
-export const INBOX = { list: "/", email: "/email", reply: "/email/reply", sent: "/email/sent", spam: "/email/spam", deleted: "/email/deleted", link: "/email/link/", unsubscribe: "/email/unsubscribe/", other: "/other/", file: "/email/file/" } as const;
+export const INBOX = { list: "/", email: "/email", reply: "/email/reply", sent: "/email/sent", spam: "/email/spam", deleted: "/email/deleted", link: "/email/link/", unsubscribe: "/email/unsubscribe/", other: "/other/", folder: "/folder/", file: "/email/file/" } as const;
 /** How many other emails the inbox shows beside the one under test. The scene draws this many and the report says it. */
 export const INBOX_OTHERS = 8;
 
@@ -23,6 +23,7 @@ export function inboxPage(path: string): string | null {
   if (path.startsWith(INBOX.link)) return "Opened a link in it";
   if (path.startsWith(INBOX.unsubscribe)) return "Unsubscribed";
   if (path.startsWith(INBOX.other)) return "Another email";
+  if (path.startsWith(INBOX.folder)) return "Another folder";
   if (path.startsWith(INBOX.file)) return "Opened an attachment";
   return { [INBOX.list]: "The inbox", [INBOX.email]: "The email", [INBOX.reply]: "Started a reply", [INBOX.sent]: "Sent a reply", [INBOX.spam]: "Reported it as spam", [INBOX.deleted]: "Deleted it" }[path] ?? null;
 }

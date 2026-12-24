@@ -1,7 +1,7 @@
 // Starting a search ad test on the server: what is cleaned and refused, the landing page read once, the results page written once,
 // and what a refused or doubled start costs: nothing. Nothing here reaches the cloud, Claude, DNS or the internet.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { Brain, Run } from "@climbos/engine";
+import { stoodInNote, type Brain, type Run } from "@climbos/engine";
 import { fitResults } from "@climbos/scenes";
 
 vi.mock("server-only", () => ({}));
@@ -107,7 +107,16 @@ describe("a search ad test", () => {
     expect(setup.subject!.fields).not.toHaveProperty("path2");
   });
 
+  test("Google's codes are filled in before anything counts or shows them, and the report can say so", async () => {
+    const f = (await prepare(who, ad({ headlines: `{KeyWord:Emergency Plumber}\nFixed Prices\n{=IF(device=mobile,${"Call now ".repeat(12)}):Open All Night}`, sitelinks: "From {CUSTOMIZER.price}" }, { fills: { all: { "{CUSTOMIZER.price}": "£49" } } }), start)).setup;
+    expect(f.subject!.fields).toMatchObject({ headlines: "Emergency Plumber\nFixed Prices\nOpen All Night", sitelinks: "From £49" });
+    expect(stoodInNote({ setup: f })).toContain("“Emergency Plumber” for {KeyWord:Emergency Plumber}");
+    expect(f).not.toHaveProperty("fills");
+    expect((await prepare(who, ad(), start)).setup.subject!.fields).not.toHaveProperty("stoodIn");
+  });
+
   test.each<[string, Input, string]>([
+    ["a code only Google fills in", ad({ headlines: "From {CUSTOMIZER.price}\nTwo\nThree" }), "Only Google knows what stands for {CUSTOMIZER.price}. Say what people see there, or take it out of the ad."],
     ["no search term", { ...ad(), subject: { ...ad().subject!, title: " " } }, "Type the search term."],
     ["no title at all", { ...ad(), subject: { ...ad().subject!, title: undefined } }, "Type the search term."],
     ["1 headline", ad({ headlines: "One" }), "Add at least 3 headlines, one per line."],

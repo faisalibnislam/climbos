@@ -1,8 +1,9 @@
 "use client";
-// The blanks of a mass email on New test, such as {{first_name}}: what fills each one, a text of one's own for it, and the email as each reader gets it.
-import { blanksIn, fill, takesBlanks, type Blank, type BlankKind, type Persona } from "@climbos/engine";
+// The blanks of a mass email on New test, such as {{first_name}}: what fills each one, a text of one's own for it, and the email as each reader gets it. And the codes of an ad, with what people see there.
+import { blanksIn, codesIn, fill, takesBlanks, takesCodes, type AdCode, type Blank, type BlankKind, type Persona } from "@climbos/engine";
 import { useState } from "react";
 import { plural } from "@/lib/format";
+import { versionsOf } from "@/lib/social-draft";
 import { Button, Card, Field, Icon, IconButton, Pad, Row } from "@/ui/kit";
 import type { Draft, DraftSubject } from "./app";
 
@@ -15,11 +16,14 @@ const shown = (t: string) => (/<[a-z!][^>]*>/i.test(t) ? t.replace(/<(style|scri
 /** Everything typed that readers see. */
 export const wordsOfDraft = (s: DraftSubject) => [s.title, s.fields?.preview ?? "", shown(s.text)].filter((t) => t.trim());
 export const blanksOf = (s: DraftSubject | undefined): Blank[] => (s && takesBlanks(s.type) ? blanksIn(wordsOfDraft(s).join("\n\n")) : []);
+/** Every code of an ad that Google or Meta fills in when it shows it, in all its versions. */
+export const codesOf = (d: Draft): AdCode[] => (d.subject && takesCodes(d.subject.type) ? [...new Map([d.subject, ...versionsOf(d)].flatMap((s) => codesIn({ type: s.type, text: s.text, fields: s.fields ?? {} })).map((c) => [c.raw, c])).values()] : []);
 /** What goes along with the start: how the blanks are filled, when the person changed anything. */
 export function fillsOf(d: Draft): { off?: true; all?: Record<string, string> } | undefined {
-  const blanks = blanksOf(d.subject);
+  const blanks = [...blanksOf(d.subject), ...codesOf(d)];
   if (!blanks.length) return undefined;
-  if (d.blanks?.off) return { off: true };
+  // An ad's codes are never shown as they are.
+  if (d.blanks?.off && !takesCodes(d.subject?.type)) return { off: true };
   const all = Object.fromEntries(blanks.flatMap((b) => { const v = d.blanks?.all[b.raw]?.trim(); return v ? [[b.raw, v]] : []; }));
   return Object.keys(all).length ? { all } : undefined;
 }
@@ -34,8 +38,23 @@ export function pieces(text: string, blanks: Blank[], p: Persona, all: Record<st
   });
 }
 
+/** What people see for each code in an ad. The person can say it better, and has to where only the network knows. */
+function CodesCard({ codes, d, set }: { codes: AdCode[]; d: Draft; set: (part: Partial<Draft>) => void }) {
+  const all = d.blanks?.all ?? {}, by = d.subject!.type === "searchAd" ? "Google fills these in when it shows the ad." : "The ad network fills these in when it shows the ad.";
+  return (
+    <Card title={`${plural(codes.length, "code")} found`} note={`${by} People in the test see what you type here, or the stand-in.`}>
+      {codes.map((c) => (
+        <div key={c.raw} className="grid items-center gap-x-4 gap-y-1 px-4 py-2 sm:grid-cols-[minmax(0,200px)_minmax(0,1fr)]"><code className="break-words text-meta">{c.raw}</code>
+          <Field label={`What people see for ${c.raw}`} placeholder={c.shown === null ? "Type what people see there" : c.shown || "Left out"} maxLength={300} value={all[c.raw] ?? ""} onChange={(v) => set({ blanks: { ...d.blanks, all: { ...all, [c.raw]: v } } })} /></div>
+      ))}
+    </Card>
+  );
+}
+
 export function BlanksCard({ d, set, people }: { d: Draft; set: (part: Partial<Draft>) => void; /** Who gets it, as far as is known. */ people: Persona[] }) {
   const s = d.subject!, blanks = blanksOf(s), [open, setOpen] = useState(false), [at, setAt] = useState(0), all = d.blanks?.all ?? {}, off = d.blanks?.off === true, sender = s.fields?.fromName?.trim() || undefined;
+  const codes = codesOf(d);
+  if (codes.length) return <CodesCard codes={codes} d={d} set={set} />;
   if (!blanks.length) return null;
   const typed = Object.fromEntries(Object.entries(all).filter(([, v]) => v.trim())), who = people[at % Math.max(1, people.length)], change = (part: Partial<NonNullable<Draft["blanks"]>>) => set({ blanks: { all, ...d.blanks, ...part } });
   const says = (b: Blank) => (b.kind === "sender" && !sender ? "Type the sender’s name, or it is written for you" : `${SAYS[b.kind as Exclude<BlankKind, "own">]}${b.fallback ? `, or “${b.fallback}”` : ""}`);

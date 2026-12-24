@@ -31,6 +31,11 @@ function tapped(ad: Run, v: Visit): string {
 }
 /** Someone's own reason, without what they were told on their way from the ad to the page. */
 const ownReason = (situation: string) => { const s = situation.trim(), at = s.search(/You (?:typed “|were scrolling )/); return s.endsWith(HERE) && at >= 0 ? s.slice(0, at).trim() : s; };
+/** The end of “signed up there”: the button they pressed, and what the page offers as they understood it, or else as its test did. Without it readers judge the emails as if they never knew. */
+function signedUpFor(page: Run, v: Visit): string {
+  const button = oneLine(v.steps.find((s) => s.stoppedAt)?.stoppedAt ?? ""), what = cutText(oneLine(v.interview?.purpose || "") || oneLine(page.site?.purpose ?? ""), 300);
+  return `${button ? ` with “${cutText(button, 60)}”` : ""}.${what ? ` What you signed up for, as you understood it: “${what}”${/[.!?…]$/.test(what) ? "" : "."}` : ""}`;
+}
 /** Only these people, in this order, each for their own reason. A second group would be people who never came this way, so none comes along. */
 function only(setup: Setup, before: Run, went: Visit[], why: (v: Visit) => string): Setup {
   const { confirm: _, ...rest } = setup;
@@ -46,7 +51,7 @@ export function campaignSetup(setup: Setup, before: Run): Setup {
   if (!setup.subject && typeOf(before.setup) === "socialAd") return only(setup, before, completed(before).filter((v) => clickedAd(before, v)), (v) => tapped(before, v));
   if (setup.subject?.type !== "sequence" || before.setup.subject) return setup;
   const { brand, fromName } = setup.subject.fields, from = oneLine(brand ?? "") || oneLine(fromName ?? "") || hostOf(before.setup.url);
-  return only(setup, before, before.visits.filter(wentOn), (v) => `${ownReason(v.situation)} You saw an ad from ${from}, opened its page and signed up there. What follows arrives over the next days.`.trim());
+  return only(setup, before, before.visits.filter(wentOn), (v) => `${ownReason(v.situation)} You saw an ad from ${from}, opened its page and signed up there${signedUpFor(before, v)} What follows arrives over the next days.`.trim());
 }
 
 /**

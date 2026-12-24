@@ -176,7 +176,7 @@ function fieldsOf(s: DraftSubject, text: string): Record<string, string> {
 const AD_LISTS = ["headlines", "descriptions", "sitelinks"];
 const adFieldsOf = (s: DraftSubject): Record<string, string> => Object.fromEntries(Object.entries(s.fields ?? {}).map(([k, v]) => [k, AD_LISTS.includes(k) ? linesOf(v).join("\n") : v.trim()] as const).filter(([, v]) => v));
 /** What climbOS added to a search ad when it started. The person typed the rest. */
-const AD_ADDED = ["results", "resultsOf", "landing", "landingTitle", "landingText", "brand"];
+const AD_ADDED = ["results", "resultsOf", "landing", "landingTitle", "landingText", "brand", "stoodIn"];
 
 /** The draft a watch’s own page asks for in its link: the type of test and the watched website. The same draft when the link names nothing usable. */
 export function fromWatch(d: Draft, q: { watch: string | null; type: string | null; site: string | null }): Draft {

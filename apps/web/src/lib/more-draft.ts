@@ -70,7 +70,7 @@ function filesOf(s: DraftSubject): DraftFile[] {
 /** What each type sends besides its title, text and files. Anything else a form holds, such as the address of a page it read, stays in the browser. */
 const SENT: Partial<Record<SubjectType, string[]>> = {
   sequence: ["fromName", "fromAddress"], appListing: ["subtitle", "maker", "category", "price", "term", "shelfOf"], youtube: ["channel", "topic", "length", "captions", "shelfOf"],
-  aiAnswer: ["category", "website", "rivals"], brandVoice: ["company", "rules", "never"], support: ["company", "rules", "never"],
+  aiAnswer: ["category", "rivals"], brandVoice: ["company", "rules", "never"], support: ["company", "rules", "never"],
 };
 const LISTS = ["rivals", "rules", "never"];
 function fieldsOf(s: DraftSubject): Record<string, string> {

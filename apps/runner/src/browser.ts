@@ -64,14 +64,18 @@ export class Shared {
  */
 export const SCENE_HEADERS: Record<string, string> = { "cache-control": "no-store", "content-security-policy": "script-src 'none'; object-src 'none'; base-uri 'none'" };
 
+/** One browser's scene as it stands now, and the pages it has been on. */
+type Showing = { scene: Scene; seen: Set<string> };
 /** Answers a scene's requests from memory. Anything else it asks for is refused, so a scene never reaches the network. */
-async function serveScene(route: Route, scene: Scene, blocked: string[]) {
+async function serveScene(route: Route, at: Showing, blocked: string[]) {
   const url = new URL(route.request().url());
   if (url.protocol !== "https:" || url.hostname !== SCENE_HOST) {
     if (blocked.length < 50) blocked.push(url.href.slice(0, 200));
     return await route.abort("blockedbyclient");
   }
-  const headers = SCENE_HEADERS;
+  // Where someone has been changes what a scene shows next: an email they opened is read, and one they deleted is gone.
+  if (at.scene.after && route.request().isNavigationRequest() && !at.seen.has(url.pathname)) at.scene = at.scene.after(at.seen.add(url.pathname));
+  const headers = SCENE_HEADERS, { scene } = at;
   if (url.pathname === "/") return await route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", headers, body: scene.html });
   const file = scene.files.get(url.pathname);
   if (!file) return await route.fulfill({ status: 404, contentType: "text/plain", headers, body: "Not found" });
@@ -139,7 +143,8 @@ export class CloudBrowser implements Browser {
       const blocked: string[] = [];
       if (scene) {
         // Before any other rule: a scene's requests never reach the proxy or the network.
-        await context.route("**/*", (route) => serveScene(route, scene, blocked));
+        const showing: Showing = { scene, seen: new Set() };
+        await context.route("**/*", (route) => serveScene(route, showing, blocked));
         await context.routeWebSocket(/.*/, (ws) => void ws.close());
       }
       if (manners && !scene) await context.route("**/*", async (route) => { if (browser) await browser.politely(route, manners).catch(() => {}); else await route.abort("blockedbyclient"); });

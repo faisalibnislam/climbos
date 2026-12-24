@@ -98,6 +98,7 @@ describe("why a search ad test can't start yet", () => {
     ["An ad can have at most 8 sitelinks.", ad({ sitelinks: "a\nb\nc\nd\ne\nf\ng\nh\ni" })],
     ["Headline 2 is over 90 characters. Google allows 30.", ad({ headlines: `One\n${"修".repeat(46)}\nThree` })],
     ["Description 1 is over 180 characters. Google allows 90.", ad({ descriptions: `${"x".repeat(181)}\nTwo` })],
+    ["Only Google knows what stands for {LOCATION(City)}. Say what people see there, or take it out of the ad.", ad({ headlines: "Plumbers in {LOCATION(City)}\nTwo\nThree" })],
     ["Type the address the ad opens.", ad({ finalUrl: "" })],
     ["The ad’s address must be on larkfield.example or one of its subdomains.", ad({ finalUrl: "https://other.example/x" })],
   ];
@@ -113,6 +114,11 @@ describe("why a search ad test can't start yet", () => {
     expect(adWhy(ad({}, { address: "", campaign: { ad: "searchAd", limit: "" } }))).toBe("Type the website this is for.");
   });
 
+  test("a line with a code is as long as what people see of it, and one that was said can start", () => {
+    const d = ad({ headlines: "{KeyWord:Emergency Plumber In Leeds}\nIn {LOCATION(City)}\nThree" }, { blanks: { all: { "{LOCATION(City)}": "Leeds" } } });
+    expect(adWhy(d)).toBeNull();
+    expect(form(d)).toContain("26/30");
+  });
   test("a pasted search term over 80 characters is kept and refused with a reason", () => {
     const d = ad({}, {}, "x".repeat(81));
     expect(adWhy(d)).toBe("Keep the search term to 80 characters. It has 81.");

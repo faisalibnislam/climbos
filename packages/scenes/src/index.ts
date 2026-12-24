@@ -49,11 +49,12 @@ export type SceneFile = { name: string; mime: string; bytes: Uint8Array; from?: 
 // A results page has the pages its clicks end on (/ad/own, /ad/2, /result/5, /search).
 // A feed has the pages its acts end on (FEED in the engine), the tested post's pictures under /f/i/, its video's stills under /f/v/ and the made-up posts' drawings under /f/b/.
 // `read` is the page the audit reads and pictures (/email in an inbox); `email` is the email under test.
+// `after` draws it again for someone who has been on these pages: an email that was opened is read, and one that was deleted is gone.
 // `message` picks out the email itself on that page (its header and body), so the audit's text leaves out the mail app's own words.
-export type Scene = { html: string; files: Map<string, SceneFile>; read?: string; message?: string; email?: Email };
+export type Scene = { html: string; files: Map<string, SceneFile>; read?: string; message?: string; email?: Email; after?: (seen: ReadonlySet<string>) => Scene };
 
 /** What a scene needs to know beyond the subject and its files. `place` is the tested post's or item's row for this reader (boardPlace in the engine), and `others` what stands around it on a shelf. `emails` are a sequence's, in order. `turn` is which support exchange this reader gets (exchangeFor), and `asked` what the assistant answered them. */
-export type SceneOptions = { place?: number; others?: OtherItem[]; emails?: Email[]; turn?: number; asked?: Asked };
+export type SceneOptions = { place?: number; others?: OtherItem[]; emails?: Email[]; turn?: number; asked?: Asked; /** The day of the test, such as 2027-03-08. An inbox is dated by it. */ day?: string };
 
 /** `turn` is which of the test's people is looking, counted from 0, and `place` the tested job post's row, from 1. */
 const DRAWN: Record<Exclude<NonNullable<Kind["scene"]>, "shelf">, (subject: Subject, files: SceneFile[], device: Device, turn: number, place: number) => Scene> = {
@@ -69,11 +70,11 @@ export function scene(subject: Subject, given: SceneFile[], device: Device, emai
   if (KINDS[subject.type]?.serp) return resultsScene(subject, device, shown);
   const kind = KINDS[subject.type], own = kind?.scene;
   if (own === "shelf") return shelfScene(subject, files, device, o?.place ?? 1, o?.others);
-  if (subject.type === "sequence") return seriesScene(subject, files, device, o?.emails ?? []);
+  if (subject.type === "sequence") return seriesScene(subject, files, device, o?.emails ?? [], o?.day);
   if (own === "paper" && (kind?.rotates || subject.type === "brandVoice")) return paperScene(subject, files, device, sheetsFor(subject, o));
   if (own) return DRAWN[own](subject, files, device, shown?.turn ?? 0, o?.place ?? 1);
   const inbox = kind?.inbox;
-  return inbox ? inboxScene(subject, files, device, email ?? plain(subject), inbox) : pageScene(subject, files, device);
+  return inbox ? inboxScene(subject, files, device, email ?? plain(subject), inbox, { day: o?.day }) : pageScene(subject, files, device);
 }
 
 // The email when none was read from a file: the subject's title and text.

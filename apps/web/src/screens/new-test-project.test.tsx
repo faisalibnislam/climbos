@@ -20,7 +20,7 @@ vi.mock("@/ui/kit", async (original) => {
   const kit = await original<typeof import("@/ui/kit")>();
   return { ...kit, Button: (p: React.ComponentProps<typeof kit.Button>) => { if (p.onClick && !p.disabled) at.clicks.set([p.children].flat().join(""), p.onClick as never); return <kit.Button {...p} />; } };
 });
-const { blank, draft } = await import("./app"), { opened, pickType } = await import("./new-test-types"), { NewTest } = await import("./new-test"), { blanksOf, fillsOf, pieces } = await import("./blanks-card");
+const { blank, draft } = await import("./app"), { opened, pickType } = await import("./new-test-types"), { NewTest } = await import("./new-test"), { blanksOf, codesOf, fillsOf, pieces } = await import("./blanks-card");
 type Draft = import("./app").Draft;
 type Subject = import("./app").DraftSubject;
 
@@ -93,6 +93,26 @@ describe("the blanks of a mass email", () => {
     const s = { ...cold().subject!, text: "<style>.a{color:red}</style><p>Hi {{first_name}},</p><p>Bye</p>" };
     expect(blanksOf(s).map((b) => b.raw)).toEqual(["{{first_name}}"]);
     expect(text(page(1, cold({ text: s.text })))).toContain("1 blank found");
+  });
+});
+describe("the codes of an ad", () => {
+  const ad = (type: "searchAd" | "socialAd", part: Partial<Subject>, more: Partial<Draft> = {}) => { const d = pickType(blank(), type); return { ...d, ...more, subject: { ...d.subject!, ...part } } as Draft; };
+  const boots = (more: Partial<Draft> = {}) => ad("searchAd", { title: "boots", fields: { headlines: "{KeyWord:Walking Boots}\nFrom {CUSTOMIZER.price}\nDry feet", descriptions: "One.\nTwo.", finalUrl: "https://larkfield.example/" } }, more);
+  test("each says what people see there, and only one nobody knows has to be typed", () => {
+    const out = page(1, boots());
+    expect(text(out)).toContain("2 codes found");
+    expect(out).toMatch(/aria-label="What people see for \{KeyWord:Walking Boots\}"[^>]*placeholder="Walking Boots"|placeholder="Walking Boots"[^>]*aria-label="What people see for \{KeyWord:Walking Boots\}"/);
+    expect(out).toContain('placeholder="Type what people see there"');
+    expect(text(out)).not.toContain("Leave them blank");
+  });
+  test("what was typed goes along, also when an email's blanks were left as they are", () => {
+    const blanks = { off: true, all: { "{CUSTOMIZER.price}": " £49 " } };
+    expect(fillsOf(boots({ blanks }))).toEqual({ all: { "{CUSTOMIZER.price}": "£49" } });
+    expect(fillsOf(boots())).toBeUndefined();
+  });
+  test("a social ad's other versions count too", () => {
+    const d = ad("socialAd", { text: "Get {{product.name}}" });
+    expect(codesOf({ ...d, versions: [{ ...d.subject!, text: "{{product.price}}" }] }).map((c) => c.shown)).toEqual(["this product", "the listed price"]);
   });
 });
 describe("templates", () => {

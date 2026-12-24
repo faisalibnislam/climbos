@@ -22,7 +22,7 @@ describe("the scenes of phase 6", () => {
 
   it("a newsletter, a deck, a one-pager and a job post are drawn as before", () => {
     const mail = scene(subject("newsletter"), [], "desktop"), deck = subject("deck", { files: [{ name: "a.pptx", mime: PPTX, size: 1, asset: "a" }] }), slides = [json("doc.json", "a.pptx", { sheets: [{ title: "Plan", blocks: [{ t: "p", text: "Words" }] }], total: 1, embedded: 0, hidden: 0 })], pager = subject("onePager"), job = subject("jobPost");
-    expect(mail).toEqual(inboxScene(subject("newsletter"), [], "desktop", mail.email!, "personal"));
+    expect({ ...mail, after: null }).toEqual({ ...inboxScene(subject("newsletter"), [], "desktop", mail.email!, "personal"), after: null });
     expect(scene(deck, slides, "phone")).toEqual(slidesScene(deck, slides, "phone"));
     expect(scene(pager, [], "phone")).toEqual(paperScene(pager, [], "phone"));
     expect(scene(job, [], "desktop", undefined, undefined, { place: 4 })).toEqual(boardScene(job, "desktop", 4));

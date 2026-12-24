@@ -300,6 +300,13 @@ describe("testing the new headlines with the same searchers", () => {
     expect(charged.acts).toEqual([]);
   });
 
+  test("an ad stored with its codes is shown filled in on every side, and an option with one nobody knows is refused", async () => {
+    stored.setup.subject!.fields.headlines = "{KeyWord:Emergency Plumber}\nFixed Prices\nOpen All Night";
+    await adVersions(who, "r1", [{ headlines: ["{KeyWord:Local Plumber}", "Two", "Three"], descriptions: A.descriptions }]);
+    expect(setupsOf(made[0]!).map((s) => s.subject!.fields.headlines)).toEqual(["Emergency Plumber\nFixed Prices\nOpen All Night", "Local Plumber\nTwo\nThree"]);
+    expect(await failure(adVersions(who, "r1", [{ headlines: ["In {LOCATION(City)}", "Two", "Three"], descriptions: A.descriptions }]))).toMatch(/^Only Google knows what stands for \{LOCATION\(City\)\}/);
+  });
+
   test("everything that can't be tested is refused before anything starts", async () => {
     role = "viewer";
     expect(await failure(adVersions(who, "r1", options, { finding: "F1" }))).toMatch(/Viewers can’t/);

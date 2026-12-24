@@ -6,7 +6,7 @@ import { DOLLAR } from "@climbos/cloud/money";
 import { limitSaid } from "@/lib/format";
 import { costsOf } from "@/lib/costs";
 import { confirmCost, siteCost } from "@/lib/more-cost";
-import { adSummary, sheetText, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isMore, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit, likelyVisit, NETS, PLACES, SCHOOLING, TOPICS, type Topic, takesBlanks } from "@climbos/engine";
+import { adSummary, sheetText, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isMore, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit, likelyVisit, NETS, PLACES, SCHOOLING, TOPICS, type Topic, takesBlanks, fillAd } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
 import { EMAILS, MOST_FILES, mimeOf } from "@climbos/cloud/uploads";
 import { decodeHtml, emailOf, htmlInCharset, previewOf, textOf, titleOf, TOO_BIG, type Email, type EmailFile } from "@climbos/email";
@@ -841,10 +841,12 @@ async function versionsBase(who: { token: string; team: NonNullable<TeamId> }, b
   const situations = Object.fromEntries(before.visits.map((v) => [v.id, v.situation || usualReason(kindOf(before.setup))]));
   return { ...before.setup, ...models, spendLimit: each, condition: undefined, confirm: undefined, remembers: undefined, situations, subject: { ...subject, fields: { ...subject.fields, seed } } };
 }
+/** A side as people see it: an ad stored before its codes were filled in still has them. */
+export const asShown = (setup: Setup): Setup => (setup.subject ? { ...setup, subject: fillAd(setup.subject).subject } : setup);
 /** What the backend is sent for the sides of "Fix and test again", the original first. */
 function versionsArgs(who: { token: string; team: NonNullable<TeamId>; source: Source }, host: string, sides: Setup[], key?: string): Args<"web", "runs.create"> {
   const base = sides[0]!, body = (setup: Setup) => { const id = randomUUID(); return { uuid: id, host, body: JSON.stringify({ ...newRun(id, setup), visits: [] }) }; };
-  const [first, other, ...more] = sides.map(body);
+  const [first, other, ...more] = sides.map(asShown).map(body);
   // Always on climbOS servers, unlike a retest, which goes back to where the test was played: the inbox or results page is climbOS's own scene,
   // so no side needs a Mac's network, and every side must be played the same way to be compared.
   return {

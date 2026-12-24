@@ -1,7 +1,7 @@
 // Starting a social ad, post, banner, profile or prototype test: every free refusal comes before anything outside is asked, versions
 // share one seed and one set of people, and a second identical start makes nothing. Nothing here reaches the cloud, Claude, DNS or the internet.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { Run } from "@climbos/engine";
+import { stoodInNote, type Run } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
 import { gif, jpeg, png, webp } from "../../../../packages/scenes/src/pictures.fixture";
 import { be32, box, mp4, QUARTER, word, zeros } from "../../../../packages/scenes/src/video.fixture";
@@ -90,6 +90,15 @@ const refuses = async (input: Input, said: string, w: Record<string, unknown> = 
 };
 
 describe("what a test is kept with", () => {
+  test("a catalog ad's fields are filled in, for every version, and the report can say so", async () => {
+    const { setup, versions } = await go(adOf({ text: "Get {{product.name}} for {{product.price}}" }, { headline: "{{product.name}}" }, { versions: [adOf({ text: "Hi {{first_name}}" }).subject], fills: { all: { "{{first_name}}": "there" } } }));
+    expect([setup.subject!.text, setup.subject!.fields.headline, versions[0]!.text]).toEqual(["Get this product for the listed price", "This product", "Hi there"]);
+    expect(stoodInNote({ setup })).toContain("“this product” for {{product.name}}");
+    expect((await go(adOf())).setup.subject!.fields).not.toHaveProperty("stoodIn");
+  });
+  test("a field nobody can fill in is said before anything starts", async () => {
+    await refuses(adOf({ text: "Hi {{first_name}}" }), "Only the ad network knows what stands for {{first_name}}. Say what people see there, or take it out of the ad.");
+  });
   test("a social ad: the picture's size, a seed, the brand and the landing page", async () => {
     const { setup, host } = await go(adOf({}, { name: " Larkfield  Boots ", button: "Shop now" })), s = setup.subject!;
     expect(s).toMatchObject({ type: "socialAd", title: "Boots", text: "New boots", files: [{ name: "boots.jpg", asset: "boots" }], fields: { feed: "photo", name: "Larkfield Boots", button: "Shop now", sizes: "1080x1350", brand: "larkfield.example", finalUrl: "https://larkfield.example/boots", landing: "ok", landingTitle: "Spring sale" } });

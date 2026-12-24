@@ -59,16 +59,16 @@ export function seenNote(run: Run): string | null {
   if (!c) return null;
   if (c.failed) return "The second group couldn’t be compared, so findings aren’t marked.";
   const all = run.analysis?.findings.filter((f) => f.seen) ?? [], twice = all.filter((f) => f.seen === 2).length, people = c.visits.filter(isComplete).length;
-  return all.length ? `${twice} of ${all.length} ${all.length === 1 ? "finding" : "findings"} ${twice === 1 ? "was" : "were"} seen by a second group of ${people} ${people === 1 ? "person" : "people"} too.` : null;
+  return all.length ? `${twice} of ${all.length} ${all.length === 1 ? "finding" : "findings"} ${twice === 1 ? "was" : "were"} also hit by a second group of ${people} simulated ${people === 1 ? "person" : "people"}.` : null;
 }
-/** Whether a second group ran into a finding too, and why that matters. */
+/** Whether a second group hit a finding too, and what that means. Both groups are played by the same AI, so they are never called independent. */
 export const SEEN = {
-  2: { text: "Seen twice", why: "A second group of 3 people ran into it too." },
-  1: { text: "Seen once", why: "Only the first group ran into it. Rare problems can still be real." },
+  2: { text: "Hit by both groups", why: "A second group of 3 simulated people hit it too. The same AI plays both groups, so this is not proof from real people." },
+  1: { text: "Hit by one group", why: "Only the first group hit it. Rare problems can still be real." },
 } as const;
 /** Whether a finding's mark from the second group can be shown: there was one, and the two groups were compared. */
 export const showsSeen = (run: Run, f: Finding): f is Finding & { seen: 1 | 2 } => Boolean(run.confirm && !run.confirm.failed && f.seen);
-/** Green for seen twice, gray for once. Styled here rather than in the report's own CSS, so reports without a second group stay byte for byte the same. */
+/** Green for both groups, gray for one. Styled here rather than in the report's own CSS, so reports without a second group stay byte for byte the same. */
 const seenLook = { 2: "background:color-mix(in oklab,var(--good) 16%,transparent);color:var(--good)", 1: "background:color-mix(in oklab,var(--mid) 16%,transparent);color:var(--muted)" } as const;
 /** The tag after a finding's severity, with the reason on hover and for screen readers. Empty when `showsSeen` says no. */
 export const seenTag = (run: Run, f: Finding) => {

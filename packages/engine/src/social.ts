@@ -1,5 +1,6 @@
 // What people did in the feed, on the article, on the profile and through the screens, read from the pages they stood on. No extra question is asked of them.
 import { actedOnIt, adShown, judged, neverReached } from "./ad.ts";
+import { stoodInNote } from "./adCodes.ts";
 import { block, escapeHtml as e, mark, plural, portrait, type FaceSource } from "./figures.ts";
 import { scenePath, stepBefore, underPath } from "./inbox.ts";
 import { hiddenAs, kindOf, type Kind } from "./kinds/index.ts";
@@ -64,12 +65,13 @@ export function leftNote(run: Run): string | null {
 }
 /** What to know when reading a feed's numbers: who left before reaching the post. Before engine 4 it also said that a real picture stood out among drawn posts: the others have photographs of their own since December 22, 2026. */
 export function feedNotes(run: Run): string[] {
-  const feed = feedSummary(run), before = leftNote(run);
+  const feed = feedSummary(run), before = leftNote(run), stood = stoodInNote(run);
   if (!feed) return [];
   const post = readPost(run.setup.subject!), stoodOut = !madeSince(run, 4) && (post.style === "photo" || post.style === "video") && (post.video !== null || post.pictures.length > 0);
   return [
     ...(before ? [before] : []),
     ...(stoodOut ? ["Yours was the only real picture or video in this feed, so more people may have noticed it here than in a real one."] : []),
+    ...(stood ? [stood] : []),
   ];
 }
 /** How many viewers neither did anything with the post nor hid it. */

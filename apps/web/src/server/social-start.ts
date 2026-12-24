@@ -3,7 +3,7 @@
 import "server-only";
 import { brandAt } from "./home";
 import { randomBytes } from "node:crypto";
-import { BANNER_PLACES, BANNER_SIZES, bannersShown, BUTTONS, FEED_STYLES, graphemes, hostOf, isPicture, isPrivate, isVideo, KINDS, MOST_PICTURES, readBanner, readPost, socialScene, webAddress, type Device, type Devices, type SocialScene, type Subject, type SubjectFile } from "@climbos/engine";
+import { BANNER_PLACES, BANNER_SIZES, bannersShown, BUTTONS, FEED_STYLES, fillAd, graphemes, hostOf, isPicture, isPrivate, isVideo, KINDS, MOST_PICTURES, readBanner, readPost, socialScene, unknownCodes, webAddress, type Device, type Devices, type SocialScene, type Subject, type SubjectFile } from "@climbos/engine";
 import { videoInfo, videoRefusal, videoSize } from "@climbos/scenes";
 import { oneLine } from "@/lib/subject-lines";
 import { landingFields } from "./ad-start";
@@ -72,11 +72,12 @@ function opens(typed: string | undefined, brand: string, banner = false): string
 }
 
 /** The subject with every check that needs nothing from outside. Its files are the team's own, and their bytes are what they should be. */
-export async function socialChecked(here: Here, input: Pick<StartInput, "url" | "devices">, { s, ids, text }: Shape, o: { mac: boolean; seed?: string }): Promise<Subject> {
-  const type = s.type as Subject["type"], kind = KINDS[type]!, scene = socialScene(type)!, given = s.fields ?? {}, known = FIELDS[scene];
-  const unknown = Object.keys(given).find((k) => !known.includes(k));
+export async function socialChecked(here: Here, input: Pick<StartInput, "url" | "devices" | "fills">, { s, ids, text: typed }: Shape, o: { mac: boolean; seed?: string }): Promise<Subject> {
+  const type = s.type as Subject["type"], kind = KINDS[type]!, scene = socialScene(type)!, { left, subject: { text, fields: given } } = fillAd({ type, title: "", files: [], ...(typed ? { text: typed } : {}), fields: s.fields ?? {} }, input.fills?.all), known = FIELDS[scene];
+  const unknown = Object.keys(s.fields ?? {}).find((k) => !known.includes(k));
   if (unknown) return bad(`A ${kind.noun} test can’t use ${unknown}. Use ${list(known)}.`);
   if (given.seed !== undefined && !/^[0-9a-f]{8}$/.test(given.seed)) return bad("seed: use 8 hex digits, such as 0a1b2c3d.");
+  if (left.length) return bad(unknownCodes(type, left));
   if (s.link && scene === "feed") return bad(`A ${kind.noun} is its text and files. Leave out the link.`);
   if (s.link && scene === "profile") return bad("A profile is its description and pictures. The web address it shows goes in fields.link.");
   if (scene === "article" && (s.link || text)) return bad("Banners are pictures. Leave out text and links.");
@@ -101,7 +102,7 @@ export async function socialChecked(here: Here, input: Pick<StartInput, "url" | 
     if (button && !(BUTTONS as readonly string[]).includes(button)) return bad("Choose one of the listed buttons.");
     // A post may link anywhere, or nowhere.
     const finalUrl = ad ? opens(given.finalUrl, brand) : block("finalUrl") && (webAddress(given.finalUrl!) ?? bad("finalUrl: use a web address, or leave it out."));
-    fields = { feed, name: line("name"), handle: line("handle"), headline: line("headline"), button, finalUrl, captions: block("captions"), speech: block("speech") };
+    fields = { feed, name: line("name"), handle: line("handle"), headline: line("headline"), button, finalUrl, captions: block("captions"), speech: block("speech"), stoodIn: given.stoodIn ?? "" };
   } else if (scene === "article") {
     if (ids.length < 1 || ids.length > MOST_BANNERS) return bad(`Add 1 to ${MOST_BANNERS} banners.`);
     files = await team();
@@ -147,7 +148,7 @@ export async function socialFetched(subject: Subject, o: { mac: boolean }): Prom
   return subject;
 }
 /** Both steps for one subject. */
-export const socialSubject = async (here: Here, input: Pick<StartInput, "url" | "devices">, shape: Shape, o: { mac: boolean; seed?: string }): Promise<Subject> =>
+export const socialSubject = async (here: Here, input: Pick<StartInput, "url" | "devices" | "fills">, shape: Shape, o: { mac: boolean; seed?: string }): Promise<Subject> =>
   await socialFetched(await socialChecked(here, input, shape, o), o);
 
 const fits = (subject: Subject, device: Device) => subject.type !== "banner" || bannersShown(subject, device).length > 0;

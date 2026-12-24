@@ -87,14 +87,20 @@ describe("campaignSetup", () => {
   });
   it("the emails go to the one who signed up, and say so", () => {
     for (const s of [social, search]) {
-      const p = pageRun(adRun([2, 5, 9], s), [{}, final, {}]), setup = E.campaignSetup({ ...emails, confirm: { personas: E.personas.slice(20, 23) } }, p);
+      const p = pageRun(adRun([2, 5, 9], s), [{}, { ...final, interview: { purpose: "A mechanic who  comes to\nyour door" } }, {}]), setup = E.campaignSetup({ ...emails, confirm: { personas: E.personas.slice(20, 23) } }, p);
       expect(setup.personas).toEqual([ten[4]]);
       expect(setup).toMatchObject({ mode: "motivation", devices: "mixed", subject: three });
       expect(setup).not.toHaveProperty("confirm");
       // They remember why they came. That they are on the page now isn't true any more.
-      expect(setup.situations).toEqual({ V01: "Waiting for a train, says V05. You saw an ad from Larkfield Bikes, opened its page and signed up there. What follows arrives over the next days." });
+      expect(setup.situations).toEqual({ V01: "Waiting for a train, says V05. You saw an ad from Larkfield Bikes, opened its page and signed up there with “Sign up”. What you signed up for, as you understood it: “A mechanic who comes to your door”. What follows arrives over the next days." });
       expect(E.campaignSetup(JSON.parse(JSON.stringify(setup)) as E.Setup, p)).toEqual(setup);
     }
+  });
+  it("what they signed up for comes from the page's own test when they didn't say, and nothing is made up", () => {
+    const p = pageRun(adRun([1]), [{ interview: { purpose: " ", intent: "act_now" } }]), why = (run: E.Run) => E.campaignSetup(emails, run).situations!.V01!;
+    expect(why({ ...p, site: { ...base.site!, purpose: "Bike repairs at home." } })).toContain("signed up there. What you signed up for, as you understood it: “Bike repairs at home.” What follows");
+    expect(why({ ...p, site: undefined })).toContain("signed up there. What follows arrives");
+    expect(why(pageRun(adRun([1]), [{ interview: { purpose: "x".repeat(900), intent: "act_now" } }])).length).toBeLessThan(600);
   });
   it("an email without a brand is from whoever sends it, or the page's address", () => {
     const p = pageRun(adRun([1]), [final]), of = (fields: Record<string, string>) => E.campaignSetup({ ...emails, subject: { ...three, fields } }, p).situations!.V01;

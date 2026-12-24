@@ -1,7 +1,7 @@
 "use client";
 // The New test form for a search ad: the search, the ad's words with a counter for each line, the website it is for, and whether
 // the people who click go on to its landing page. Lengths are counted by the engine's own rule, so the form and the free checks agree.
-import { AD_LIMITS, adLength, hostOf, KINDS, linesOf, webAddress, type SubjectType } from "@climbos/engine";
+import { AD_LIMITS, adLength, fillAd, hostOf, KINDS, linesOf, unknownCodes, webAddress, type SubjectType } from "@climbos/engine";
 import { charCount, oneLine } from "@/lib/subject-lines";
 import { Card, cx, Field, Icon, Notice, Row, Switch, TextArea, Tiles, Waiting } from "@/ui/kit";
 import { draft, type Draft, type DraftSubject } from "./app";
@@ -19,14 +19,17 @@ const TOO_LONG = { headline: 90, description: 180 } as const;
 /** The longest search term the form takes. A longer one is kept as pasted, and Start says why it waits. */
 const MOST_TERM = 80;
 
+/** The ad as people will see it, with its codes filled in. */
+const adShownAs = (s: Pick<DraftSubject, "type" | "fields">, all?: Record<string, string>) => fillAd({ type: s.type, title: "", files: [], fields: s.fields ?? {} }, all);
 /** Why a search ad test can't start yet, or null: the server's own sentences (`checkedAd`) that need no network, in the same order, and the form's own limit on the search term. */
 export function adWhy(d: Draft): string | null {
   const s = pageOf(d);
   if (!s || !isSerp(s.type)) return null;
-  const list = (name: string) => linesOf(s.fields?.[name] ?? ""), headlines = list("headlines"), descriptions = list("descriptions");
+  const { left, subject: shown } = adShownAs(s, d.blanks?.all), list = (name: string) => linesOf(shown.fields[name] ?? ""), headlines = list("headlines"), descriptions = list("descriptions");
   const term = charCount(oneLine(s.title));
   if (!term) return "Type the search term.";
   if (term > MOST_TERM) return `Keep the search term to ${MOST_TERM} characters. It has ${term}.`;
+  if (left.length) return unknownCodes(s.type, left);
   if (headlines.length < AD_LIMITS.headlines[0]) return `Add at least ${AD_LIMITS.headlines[0]} headlines, one per line.`;
   if (headlines.length > AD_LIMITS.headlines[1]) return `An ad can have at most ${AD_LIMITS.headlines[1]} headlines.`;
   if (descriptions.length < AD_LIMITS.descriptions[0]) return `Add at least ${AD_LIMITS.descriptions[0]} descriptions, one per line.`;
@@ -50,9 +53,9 @@ export const Labelled = ({ title, count, children }: { title: string; count?: Re
 /** How long a text is, as Google counts it, next to how long it may be. */
 const Count = ({ text, limit, measure = adLength }: { text: string; limit: number; measure?: (t: string) => number }) => { const n = measure(text); return <span className={cx("shrink-0 text-meta tabular-nums", n > limit ? "font-medium text-red" : "text-fg-2")}>{n}/{limit}</span>; };
 /** A one-line field with its length once something is typed. It is never cut off: the free checks say what is too long. */
-function Counted({ title, label = title, value, limit, onChange, placeholder }: { title: string; label?: string; value: string; limit: number; onChange: (v: string) => void; placeholder?: string }) {
+function Counted({ title, label = title, value, limit, onChange, placeholder, measure }: { title: string; label?: string; value: string; limit: number; onChange: (v: string) => void; placeholder?: string; measure?: (t: string) => number }) {
   const text = oneLine(value);
-  return <Labelled title={title} count={text && <Count text={text} limit={limit} />}><Field label={label} placeholder={placeholder} maxLength={200} value={value} onChange={onChange} /></Labelled>;
+  return <Labelled title={title} count={text && <Count text={text} limit={limit} measure={measure} />}><Field label={label} placeholder={placeholder} maxLength={200} value={value} onChange={onChange} /></Labelled>;
 }
 
 /** One item per line, however the list was pasted. The box keeps what was typed; under it each item shows how long it is, and how many there are. */
@@ -79,6 +82,8 @@ export function StartState({ busy, error, chat, doing, className }: { busy: bool
 /** What a search ad test shows its searchers, which website it belongs to, the landing page test and the quick check. */
 export function AdForm({ d, set, here = false, chat = false, landing }: { d: Draft; set: (part: Partial<Draft>) => void; /** This Mac or a chat app plays it. */ here?: boolean; /** It is a chat app that plays it. */ chat?: boolean; /** Whether starting now also tests the landing page (`testsLanding`). */ landing: boolean }) {
   const s = pageOf(d)!, fields = s.fields ?? {}, /* A whole campaign has one website, and no template, landing page switch or quick check. */ part = inCampaign(d);
+  // A line is as long as what people see of it, not as the code Google fills in.
+  const measure = (t: string) => adLength(adShownAs({ type: "searchAd", fields: { headlines: t } }, d.blanks?.all).subject.fields.headlines ?? "");
   const change = (part: Partial<DraftSubject>) => set({ subject: { ...s, ...part } }), field = (k: string) => (v: string) => change({ fields: { ...fields, [k]: v } });
   // Asked for, by hand or by a template, but This Mac is chosen: say what to do about it.
   const landingNote = d.landing && !landing ? (here ? `To test the landing page too, choose ${chat ? "climbOS" : "climbOS servers"} under When and where in step 3.` : "Turn this on to use climbOS servers and one group.") : "Optional. After the ad test, only the people who clicked go on to the page. Runs on climbOS servers.";
@@ -94,15 +99,15 @@ export function AdForm({ d, set, here = false, chat = false, landing }: { d: Dra
       <section className="flex flex-col gap-4">
         <h2 className="text-section-title">The ad</h2>
         <FromAccount type={s.type} set={set} />
-        <LinesField label="Headlines" rows={5} limit={AD_LIMITS.headline} most={AD_LIMITS.headlines[1]} note="3 to 15, one per line. Each searcher sees two or three of them." value={fields.headlines ?? ""} onChange={field("headlines")} />
-        <LinesField label="Descriptions" limit={AD_LIMITS.description} most={AD_LIMITS.descriptions[1]} note="2 to 4, one per line." value={fields.descriptions ?? ""} onChange={field("descriptions")} />
+        <LinesField measure={measure} label="Headlines" rows={5} limit={AD_LIMITS.headline} most={AD_LIMITS.headlines[1]} note="3 to 15, one per line. Each searcher sees two or three of them." value={fields.headlines ?? ""} onChange={field("headlines")} />
+        <LinesField measure={measure} label="Descriptions" limit={AD_LIMITS.description} most={AD_LIMITS.descriptions[1]} note="2 to 4, one per line." value={fields.descriptions ?? ""} onChange={field("descriptions")} />
         <Labelled title="Address the ad opens"><Field label="Address the ad opens" inputMode="url" placeholder="Such as shop.com/offers" maxLength={2000} autoCapitalize="none" spellCheck={false} value={fields.finalUrl ?? ""} onChange={field("finalUrl")} onBlur={site} /></Labelled>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Counted title="Display path (optional)" label="Display path, first part" placeholder="Such as repairs" limit={AD_LIMITS.path} value={fields.path1 ?? ""} onChange={field("path1")} />
-          <Counted title="Second part (optional)" label="Display path, second part" placeholder="Such as today" limit={AD_LIMITS.path} value={fields.path2 ?? ""} onChange={field("path2")} />
+          <Counted measure={measure} title="Display path (optional)" label="Display path, first part" placeholder="Such as repairs" limit={AD_LIMITS.path} value={fields.path1 ?? ""} onChange={field("path1")} />
+          <Counted measure={measure} title="Second part (optional)" label="Display path, second part" placeholder="Such as today" limit={AD_LIMITS.path} value={fields.path2 ?? ""} onChange={field("path2")} />
         </div>
-        <Counted title="Business name (optional)" label="Business name" placeholder="The website’s name if left empty" limit={AD_LIMITS.business} value={fields.business ?? ""} onChange={field("business")} />
-        <LinesField label="Sitelinks" title="Sitelinks (optional)" rows={3} limit={AD_LIMITS.sitelink} most={AD_LIMITS.sitelinks} note="Extra links under the ad, one per line." value={fields.sitelinks ?? ""} onChange={field("sitelinks")} />
+        <Counted measure={measure} title="Business name (optional)" label="Business name" placeholder="The website’s name if left empty" limit={AD_LIMITS.business} value={fields.business ?? ""} onChange={field("business")} />
+        <LinesField measure={measure} label="Sitelinks" title="Sitelinks (optional)" rows={3} limit={AD_LIMITS.sitelink} most={AD_LIMITS.sitelinks} note="Extra links under the ad, one per line." value={fields.sitelinks ?? ""} onChange={field("sitelinks")} />
       </section>
       {!part && <Card>
         {/* The landing page test plays on climbOS servers, so choosing it leaves This Mac behind. */}

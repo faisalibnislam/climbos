@@ -296,6 +296,8 @@ export async function emailsFrom(subject: Subject, files: SceneFile[]): Promise<
 
 /** Said when an AI answer test has no answer for one of its people. */
 export const NO_ANSWER = "The assistant’s answer is missing.";
+/** The day a test was started, where its browsers are, such as 2027-03-08. Every reader gets the same, also after a restart. */
+export const dayOfTest = (date: string): string => new Date(date).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 /** The visit of one of the test's people, in either group. Answers are kept by visit, and a browser knows only who is reading. */
 const visitOf = (setup: Setup, reader: string): string | undefined => {
   const second = setup.confirm?.personas.findIndex((p) => p.id === reader) ?? -1;
@@ -305,9 +307,10 @@ const visitOf = (setup: Setup, reader: string): string | undefined => {
  * The scene for each device, drawn once. An email test passes the email read from its file. A kind that shows each reader their own version
  * has one scene per reader too, worked out from the setup as the report does, so a test taken over by another runner shows everyone the same page.
  * `o.emails` are a sequence's. `o.answers` gives what each person was answered, by visit: it is asked for when their page is first drawn, as the answers come after the audit.
+ * `o.day` is the day of the test (dayOfTest), which an inbox is dated by.
  * `facts` is what the audit reads of a document, and `emails` and `files` what its checks read.
  */
-export function scenes(setup: Setup, files: SceneFile[], email?: Email, o: { emails?: Email[]; answers?: () => Record<string, Asked> | undefined } = {}): ((device: Device, reader?: string) => Scene) & { facts: DocFacts | null; emails: Email[]; files: SceneFile[]; /** The blanks its words have, filled in or not. */ blanks: Blank[]; /** Those that still need words only the sender has, as things stand now, and the text they are in. */ open(): Blank[]; words: string } {
+export function scenes(setup: Setup, files: SceneFile[], email?: Email, o: { emails?: Email[]; answers?: () => Record<string, Asked> | undefined; day?: string } = {}): ((device: Device, reader?: string) => Scene) & { facts: DocFacts | null; emails: Email[]; files: SceneFile[]; /** The blanks its words have, filled in or not. */ blanks: Blank[]; /** Those that still need words only the sender has, as things stand now, and the text they are in. */ open(): Blank[]; words: string } {
   const subject = setup.subject!, { rotates, scene: kind, type } = kindOf(setup), drawn = new Map<string, Scene>();
   /** What this reader's own version depends on, for the kinds that aren't an ad's words. */
   const own = (reader?: string): SceneOptions | null => {
@@ -315,7 +318,7 @@ export function scenes(setup: Setup, files: SceneFile[], email?: Email, o: { ema
     if (kind === "shelf") return { place: boardPlace(setup, reader ?? ""), others: shelfOf(subject).others };
     if (type === "support") return { turn: exchangeFor(setup, reader ?? "") };
     if (type === "brandVoice") return { turn: Math.max(0, [...setup.personas, ...(setup.confirm?.personas ?? [])].findIndex((p) => p.id === reader)) };
-    if (type === "sequence") return { emails: o.emails };
+    if (type === "sequence") return { emails: o.emails, day: o.day };
     if (type !== "aiAnswer") return null;
     if (reader === undefined) return {};
     const asked = o.answers?.()?.[visitOf(setup, reader) ?? ""];
@@ -339,7 +342,7 @@ export function scenes(setup: Setup, files: SceneFile[], email?: Email, o: { ema
     if (!s) {
       try {
         const mine = own(who), its = p ? subjectFor(p) : subject, mail = p && email ? mailFor(email, p) : email;
-        s = mine ? draw(its, files, device, mail, undefined, p && mine.emails ? { ...mine, emails: mine.emails.map((m) => mailFor(m, p)) } : mine) : draw(its, files, device, mail, who === undefined ? undefined : adShown(setup, who, device));
+        s = mine ? draw(its, files, device, mail, undefined, p && mine.emails ? { ...mine, emails: mine.emails.map((m) => mailFor(m, p)) } : mine) : draw(its, files, device, mail, who === undefined ? undefined : adShown(setup, who, device), { day: o.day });
       } catch (e) { throw e instanceof Error && e.message === "unread" ? unreadDoc(subject) : e; }
       drawn.set(key, s);
     }

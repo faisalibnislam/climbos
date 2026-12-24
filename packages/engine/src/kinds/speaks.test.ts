@@ -204,7 +204,7 @@ describe("a run follows its kind", () => {
     expect(played.failure).toBeUndefined();
     expect(played.analysis!.findings.map((f) => [f.id, f.title])).toEqual([["F1", "Shown"]]);
     expect(played.analysis!.unsure!.map((f) => [f.id, f.title, f.shownWhy])).toEqual([["U1", "Unproven", "No quote and screen back this up."]]);
-    expect(played.engine!.version).toBe(4);
+    expect(played.engine!.version).toBe(5);
   });
   it("a page run's analyst starts from the page kind's description", async () => {
     const { profile } = await start({ ...run.setup, subject: pageSubject });

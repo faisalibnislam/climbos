@@ -50,10 +50,13 @@ describe("each form", () => {
     ["productEmail", ["When does it arrive?", "Password reset", "Your brand’s name", "Subject line", "Quick check"]],
     ["appListing", ["Link to the listing", "Read from the store page", "App name", "Subtitle", "Maker", "Category", "Leave it empty for a free app.", "The first lines of the description", "What people search for", "Icon", "Screenshots", "Quick check", "climbOS writes seven others so yours sits among them. That is one small charge when the test starts."]],
     ["youtube", ["Title", "Channel name", "Used to pick the other videos. Viewers are never told.", "Thumbnail", "The first 30 seconds", "An MP4 or MOV of up to 60 seconds. People see still frames, sound off.", "Captions", "Add a version", "Quick check", "climbOS writes seven others"]],
-    ["aiAnswer", ["Your brand’s name", "What do buyers ask about?", "Your name is never part of the question.", "Your website (optional)", "Competitors to look for", "Each person asks their own question. Every question is a paid web search.", "This shows what Claude answers today, with web search. Other assistants may answer differently, and so may Claude tomorrow."]],
+    ["aiAnswer", ["Your brand’s name", "What do buyers ask about?", "Your name is never part of the question.", "Competitors to look for", "Each person asks their own question. Every question is a paid web search.", "This shows what Claude answers today, with web search. Other assistants may answer differently, and so may Claude tomorrow."]],
     ["brandVoice", ["The pieces", "Add a piece", "Company name", "Your rules", "Readers are never told.", "Words you never use", "Quick check"]],
     ["support", ["Written by a person", "Written by a chatbot", "Readers aren’t told which.", "What the customer wrote", "The reply", "Company name", "Your rules", "Words you never use", "Names inside a sentence aren’t found."]],
   ];
+  test("an AI answer's form asks for nothing the report doesn't use, and promises no link check", () => {
+    expect(everyStep(of("aiAnswer"))).not.toMatch(/Your website|link to it/);
+  });
   test("shows its parts, with nothing of the browser's own", () => {
     for (const [type, parts] of SHOWS) {
       const out = everyStep(of(type));

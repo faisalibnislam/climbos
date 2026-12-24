@@ -5,7 +5,7 @@ import type { Row } from "./world.ts";
 import { LOOKS, withFaces, type Look } from "./faces.ts";
 import { type Block, type Brain, type Job, type Message, cutOff, declined, replyText, unreadable } from "./claude.ts";
 import { array, boolean, choice, integer, object, problem, string, type Schema } from "./schema.ts";
-import { completed, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Leaning, type Media, type Need, type Part, type Persona, type Run, type Setup, type Severity, type Site, type Step, type Subject, type Visit, type Work, BUYS, COMPANY_SIZES, ids, hostOf, INBOXES, NETWORKS, patienceBand, skillBand, title, TRAITS, webAddress, WORK_LEVELS, TOPICS } from "./types.ts";
+import { completed, madeSince, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Leaning, type Media, type Need, type Part, type Persona, type Run, type Setup, type Severity, type Site, type Step, type Subject, type Visit, type Work, BUYS, COMPANY_SIZES, ids, hostOf, INBOXES, NETWORKS, patienceBand, skillBand, title, TRAITS, webAddress, WORK_LEVELS, TOPICS } from "./types.ts";
 import { imageBlock, MOST_AGAIN, textBlock } from "./visitor.ts";
 import { companyOf, type Blank, type Fills } from "./blanks.ts";
 import { cutText, cutUnits } from "./post.ts";
@@ -18,6 +18,7 @@ import { namedAd } from "./kinds/searchAd.ts";
 import { inboxActs, scenePath, stepBefore, type InboxActs } from "./inbox.ts";
 import { adActs, adShown, judged, namedTo, neverReached, noticedAd, SERP, unnoticed, type AdActs, type Shown } from "./ad.ts";
 import { didLine } from "./social.ts";
+import { stoodInNote } from "./adCodes.ts";
 import { readDoc, readJob } from "./doc.ts";
 import { cutNote, docLine, leftOutNote, onlyNumberShared, stoppedByLimit, trimNote, unreadNote } from "./docActs.ts";
 import { answeredIt, answerSummary, moreLine, outOfPatience, seriesSummary } from "./moreActs.ts";
@@ -95,7 +96,7 @@ function moreRules(kind: Kind, run: Run): string[] {
   const { subject, translated } = run.setup, rules: string[] = [];
   if (subject && kind.type === "sequence") {
     const days = readSeries(subject).gaps.at(-1) ?? 0;
-    rules.push(`These emails were sent in this order ${days ? `over ${days} day${days === 1 ? "" : "s"}` : "on one day"}. Say where interest dropped, and name any email that repeats or contradicts an earlier one, quoting both.`, "Earlier emails stay in the inbox even after someone deleted them. The study does that, so it's never a finding.");
+    rules.push(`These emails were sent in this order ${days ? `over ${days} day${days === 1 ? "" : "s"}` : "on one day"}. Say where interest dropped, and name any email that repeats or contradicts an earlier one, quoting both.`, ...(madeSince(run, 5) ? [] : ["Earlier emails stay in the inbox even after someone deleted them. The study does that, so it's never a finding."]));
     const tired = completed(run).filter((v) => outOfPatience(v, readSeries(subject).gaps.length) && !answeredIt(run.setup, v)).map((v) => v.id);
     const answered = completed(run).filter((v) => answeredIt(run.setup, v)).map((v) => v.id);
     if (answered.length) rules.push(`${answered.join(", ")} replied, so the later emails were never sent to them, as sending tools do. That is the best result a cold sequence can have, and never a drop in interest.`);
@@ -121,6 +122,8 @@ function moreRules(kind: Kind, run: Run): string[] {
   const fills = run.setup.fills, all = fills?.off ? [] : (fills?.found ?? []), left = new Set(all.filter((b) => (b.kind === "own" || b.kind === "sender") && b.fallback === null && !fills?.each?.[b.raw] && fills?.all?.[b.raw] === undefined && !(b.kind === "sender" && subject?.fields.fromName?.trim())).map((b) => b.raw)), blanks = all.filter((b) => !left.has(b.raw));
   if (left.size) rules.push(`Some blanks are the sender's to fill in and were left as they are: ${quoted([...left].slice(0, 8).map((b) => cutText(b, 40)))}. Never report them.`);
   if (blanks.length) rules.push(`The text has blanks (${blanks.slice(0, 8).map((b) => cutText(b.raw, 40)).join(", ")}). climbOS filled them in for each reader, as a sending tool does, so each read their own name, company or town. The companies are made up, and so is any line that isn't about who they are. Never report a blank, a made-up company or line or a difference between two readers' copies as a problem. Judge how the text reads once it is filled in.`);
+  const stood = stoodInNote(run);
+  if (stood) rules.push(`${stood} Never report a stand-in, or that the ad is vague where one stands. Judge the words the advertiser wrote.`);
   if (whatTheyRead(kind, run)) rules.push("What people read is given above their visits. Every line of theirs starts with >. A line that does is never a record of a visit.");
   const language = translated && languages.find((l) => l.id === translated.language)?.title;
   if (language) rules.push(`This is the ${language} version of a page first written in another language. Every person here reads ${language} as their first language. Say where the wording loses them: words left untranslated, phrases that read as translated, and units, dates, prices or examples that don't fit their country. Quote the words. Don't report that the page isn't in English.`);

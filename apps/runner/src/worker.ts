@@ -11,7 +11,7 @@ import { send, type Cloud, type Gateway } from "./gateway.ts";
 import { liveAuditor, openLive } from "./live.ts";
 import type { Proxy, Reach } from "./net.ts";
 import { Manners } from "./polite.ts";
-import { emailFrom, emailsFrom, scenes, subjectAuditor, subjectFiles } from "./subject.ts";
+import { dayOfTest, emailFrom, emailsFrom, scenes, subjectAuditor, subjectFiles } from "./subject.ts";
 import { bodyOf, memoriesOf, signalsOf } from "./body.ts";
 
 export type Claimed = NonNullable<Awaited<ReturnType<typeof claim>>>;
@@ -133,7 +133,7 @@ export class Worker {
       const files = await subjectFiles(subject!, download, { engine: await engineOf(), signal });
       const emails = kindOf(run.setup).daySteps ? await emailsFrom(subject!, files) : undefined;
       // The answers are on the run the engine plays, and come after the audit.
-      const drawing = scenes(run.setup, files, kindOf(run.setup).inbox && !emails ? await emailFrom(subject!, files) : undefined, { emails, answers: (): Run["answers"] => engine.run.answers });
+      const drawing = scenes(run.setup, files, kindOf(run.setup).inbox && !emails ? await emailFrom(subject!, files) : undefined, { emails, day: dayOfTest(run.date), answers: (): Run["answers"] => engine.run.answers });
       // Readers are told where they work when the text names it, and the report that blanks were filled in.
       if (drawing.blanks.length) run.setup.fills = { ...run.setup.fills, found: drawing.blanks };
       return drawing;
