@@ -1,4 +1,4 @@
-// Confirmed findings: a second group of three plays the same test inside the run, and findings both groups hit are marked "seen twice".
+// Confirmed findings: a second group of three plays the same test inside the run, and findings both groups hit are marked “Hit by both groups”.
 import { describe, expect, it } from "vitest";
 import raw from "../shared/examples.json" with { type: "json" };
 import * as E from "./index.ts";
@@ -138,7 +138,7 @@ describe("a second group of three checks the findings", () => {
     expect(JSON.stringify(match.schema)).toContain('"enum":["S1"]');
     expect(said(match)).toContain("S1: Second saw it.");
     expect(said(match)).not.toContain("No step named");
-    expect(E.seenNote(played)).toBe("1 of 2 findings was seen by a second group of 3 people too.");
+    expect(E.seenNote(played)).toBe("1 of 2 findings was also hit by a second group of 3 simulated people.");
   });
 
   it("a finished report keeps the second group's visits without each step's long text", async () => {
@@ -151,7 +151,7 @@ describe("a second group of three checks the findings", () => {
       expect(s.screenshot).toMatch(/^C0\d-00\.jpg$/);
     }
     expect(c.findings.map((f) => f.id)).toEqual(["F1"]);
-    expect(E.seenNote(played)).toBe("1 of 2 findings was seen by a second group of 3 people too.");
+    expect(E.seenNote(played)).toBe("1 of 2 findings was also hit by a second group of 3 simulated people.");
     // The first group's visits are untouched.
     expect(played.visits.flatMap((v) => v.steps).some((s) => s.act.comment)).toBe(true);
   });
@@ -302,8 +302,8 @@ describe("the note on seen findings", () => {
     confirm: { visits: run.visits.slice(0, 3).map((v, n) => ({ ...v, id: `C0${n + 1}` })), findings: [], ...(failed ? { failed } : {}) },
   });
   it("counts the findings both groups saw", () => {
-    expect(E.seenNote(marked([2, 2, 1, 2, 2, 1]))).toBe("4 of 6 findings were seen by a second group of 3 people too.");
-    expect(E.seenNote(marked([2]))).toBe("1 of 1 finding was seen by a second group of 3 people too.");
+    expect(E.seenNote(marked([2, 2, 1, 2, 2, 1]))).toBe("4 of 6 findings were also hit by a second group of 3 simulated people.");
+    expect(E.seenNote(marked([2]))).toBe("1 of 1 finding was also hit by a second group of 3 simulated people.");
   });
   it("says when the groups couldn't be compared", () => {
     expect(E.seenNote(marked([], "No"))).toBe("The second group couldn’t be compared, so findings aren’t marked.");
