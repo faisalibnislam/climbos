@@ -158,8 +158,17 @@ export function goal(run: Run, from?: FaceSource) {
 // Why a problem ranks where it does
 
 const MEASURES: Partial<Record<FindingArea, CheckArea[]>> = { accessibility: ["accessibility"], performance: ["speed"], forms: ["forms"], navigation: ["links"] };
-/** A failed check that measures the same thing. Only kinds of problem a check can speak to. */
+/** What a finding has to talk about for a check to have measured it, by check. Used when the second look named none. */
+const SPEAKS: Record<string, RegExp> = {
+  contrast: /\bcontrast\b|\b(faint|pale)\b|\btoo light\b/i, broken: /\b(broken|dead) links?\b|\blinks? (is|are) (broken|dead)\b|\b404\b|page (was )?not found/i,
+  alt: /\balt text\b|\bimage descriptions?\b/i, labels: /\bunlabell?ed\b|\b(no|without|missing) labels?\b/i,
+};
+/** A failed check that measures the same thing. Since engine 4 the second look names it, or the words match. Older reports tied a finding to any failed check of its area. */
 export function measuredBy(run: Run, f: Finding): Check | null {
+  if (madeSince(run, 4)) {
+    const failed = (run.audit?.checks ?? []).filter((c) => c.result === "fail");
+    return (f.check ? failed.find((c) => c.id === f.check) : failed.find((c) => SPEAKS[c.id]?.test(`${f.title} ${f.detail}`))) ?? null;
+  }
   const areas = MEASURES[f.area] ?? [];
   return run.audit?.checks.find((c) => areas.includes(c.area) && c.result === "fail") ?? null;
 }

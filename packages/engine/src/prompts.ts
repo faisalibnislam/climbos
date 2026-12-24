@@ -26,12 +26,11 @@ const list = (words: string[]) => (words.length > 1 ? `${words.slice(0, -1).join
 const workLine = (w: Work) => `- Work: ${w.level === "owner" ? `You own a business in ${w.industry} with ${sizes[w.companySize]} people.` : `You work as ${roles[w.level]} in ${w.industry}, at a company of ${sizes[w.companySize]} people.`} ${buying[w.buys]}`;
 const mediaLine = (m: Media) => `- Media: ${m.networks.length ? `You use ${list(m.networks.map((n) => networks[n]))}.` : "You don't use social networks."} ${inboxes[m.inbox]} ${m.adBlocker ? "You use an ad blocker, so you see few ads." : "You don't block ads."}`;
 
-/** Kinds of test where it matters where people live, how they get online and how they pay. */
+/** Kinds of test where it matters where people live and how they pay. How they get online isn't told: every page loads at the study's own speed, so someone told of a slow connection would only blame the website for it. */
 const HOME = new Set(["website", "page", "prototype", "appListing", "productEmail", "searchAd"]);
 const places: Record<Life["place"], string> = { metropolis: "a very large city", city: "a city", town: "a small town", village: "a village" };
-const nets: Record<Life["net"], string> = { fast: "Your internet is fast.", patchy: "Your internet is fine most of the time and drops now and then.", slow: "Your internet is slow, so heavy pages take long to load." };
 const either = (words: string[]) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} or ${words.at(-1)}` : words[0] ?? "");
-const homeLine = (l: Life) => `- Home: You live in ${l.region}${/^an? /.test(l.region) ? "" : `, in ${places[l.place]}`}, ${l.home}. ${nets[l.net]}${l.pays.length ? ` Online, you pay with ${either(l.pays)}.` : ""}${l.speaks?.length ? ` You also speak ${list(l.speaks)}.` : ""}`;
+const homeLine = (l: Life) => `- Home: You live in ${l.region}${/^an? /.test(l.region) ? "" : `, in ${places[l.place]}`}, ${l.home}.${l.pays.length ? ` Online, you pay with ${either(l.pays)}.` : ""}${l.speaks?.length ? ` You also speak ${list(l.speaks)}.` : ""}`;
 const topicTitles: Record<Topic, string> = { food: "Food", faith: "Observance", money: "Money", family: "Family", public: "Public life" };
 
 /** Who a visitor is and how they behave. Where they live comes only in a kind of test where it matters, and a habit only when the test is about its topic. Work and media lines come only when the kind of test `wants` them and the person has them. */
@@ -93,7 +92,7 @@ export const over = (reason: string) =>
 export const study = text.study;
 
 /** Goes up when the engine changes in a way that can change results. 1 is WebGrade's own. */
-export const ENGINE_VERSION = 3;
+export const ENGINE_VERSION = 4;
 /** Who the mark is made with. Fixed, so new people in the groups never change the mark of words that stayed the same. */
 const SAMPLE: Persona = { id: "builtin-01", name: "Maya Thompson", age: 22, gender: "Woman", country: "United States", language: "English", english: "native", occupation: "university student", income: "low", temperament: "Impatient and always comparing prices. Skims, and closes tabs without a second thought.", attention: 30, curiosity: 62, device: "phone", face: "08250", frustrationTolerance: 35, impulsiveness: 68, media: {"adBlocker": true, "inbox": "busy", "networks": ["instagram", "tiktok", "youtube"]}, need: "none", patience: 30, priceSensitivity: 88, reading: 25, riskTolerance: 55, techSkill: 78, trustThreshold: 45 };
 /** A short name for the exact words visitors and the report are given. It changes when any of them do. A website test keeps the mark it always had; another kind marks its own words. */

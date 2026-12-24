@@ -62,6 +62,8 @@ export type Kind = {
   made?(subject: Subject): string;
   /** Whether this subject is played on the open web, from its link, and not in a scene. */
   live?(subject: Subject): boolean;
+  /** Shown as a picture or as plain text, so no button or link in it can work. A press on one is written down and costs nothing. */
+  still?(subject: Subject): boolean;
   /** Each reader sees their own combination, so their browser is told who they are. */
   rotates?: boolean;
   /** What readers call the thing under test when they may miss it, because it sits among others. Missing for a kind whose readers know what they are looking at, or that counts what they open. */

@@ -185,7 +185,7 @@ describe("what was added to the report", () => {
   test("a second look sorts findings without losing any, and follows a problem from test to test", async () => {
     const a = structuredClone(run.analysis!), n = a.findings.length;
     expect(n).toBeGreaterThan(1);
-    const brain = new Fake(() => says({ items: a.findings.map((f, i) => ({ finding: f.id, shown: i === 0 ? "no" : "yes", why: "the price is there", same_as: i === 1 ? 1 : 0 })) }));
+    const brain = new Fake(() => says({ items: a.findings.map((f, i) => ({ finding: f.id, shown: i === 0 ? "no" : "yes", why: "the price is there", cause: "real", check: "none", same_as: i === 1 ? 1 : 0 })) }));
     const out = await new E.Analyst(brain, "claude-opus-5-5", signal).secondLook({ ...run, analysis: a }, a, async () => new Uint8Array([1]), old);
     expect(out.findings.length + (out.unsure?.length ?? 0)).toBe(n);
     expect(out.unsure?.[0]).toMatchObject({ id: "U1", shown: "no", shownWhy: "the price is there" });
@@ -195,7 +195,7 @@ describe("what was added to the report", () => {
     const a = structuredClone(run.analysis!), was = structuredClone(old), mine = a.findings[1]!;
     was.analysis!.findings.length = 1;
     was.analysis!.findings[0]!.title = ` ${mine.title.toUpperCase()}!`;
-    const brain = new Fake(() => says({ items: a.findings.map((f) => ({ finding: f.id, shown: "yes", why: "", same_as: 0 })) }));
+    const brain = new Fake(() => says({ items: a.findings.map((f) => ({ finding: f.id, shown: "yes", why: "", cause: "real", check: "none", same_as: 0 })) }));
     const out = await new E.Analyst(brain, "claude-opus-5-5", signal).secondLook({ ...run, analysis: a }, a, async () => new Uint8Array([1]), was);
     expect(out.findings.filter((f) => f.before?.length).map((f) => [f.title, f.problem])).toEqual([[mine.title, E.problemId(was, was.analysis!.findings[0]!)]]);
   });

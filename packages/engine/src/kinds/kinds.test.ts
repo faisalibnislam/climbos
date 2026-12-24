@@ -41,24 +41,24 @@ describe("kinds", () => {
   });
 
   it("website prompts are unchanged", () => {
-    expect(promptsMark()).toBe("1b556a5b8b6d6533");
+    expect(promptsMark()).toBe("6b2d23a74e30b2d3");
   });
   it("page prompts are unchanged", () => {
-    expect(promptsMark({ ...site, subject: pageSubject })).toBe("7136afd0365bde2c");
+    expect(promptsMark({ ...site, subject: pageSubject })).toBe("299fc40c51e6d534");
   });
   it("email prompts are unchanged", () => {
     const mail = (type: "newsletter" | "coldEmail") => promptsMark({ ...site, subject: { type, title: "Hi", files: [], fields: {} } });
-    expect(mail("newsletter")).toBe("97b5ef5a602ee94a");
-    expect(mail("coldEmail")).toBe("ac038b97024b3893");
+    expect(mail("newsletter")).toBe("64e03ce667a2e6ba");
+    expect(mail("coldEmail")).toBe("66888e0bd74ea523");
   });
   it("search ad prompts are unchanged", () => {
-    expect(promptsMark({ ...site, subject: ad })).toBe("e1ab6bc03d6c94c0");
+    expect(promptsMark({ ...site, subject: ad })).toBe("7b46275cded7b3a0");
   });
   it("a website setup has the website mark, and a page setup a mark of its own words", () => {
     const paged = { ...site, subject: pageSubject }, page = KINDS.page!, mark = promptsMark(paged);
-    expect(promptsMark(site)).toBe("1b556a5b8b6d6533");
+    expect(promptsMark(site)).toBe("6b2d23a74e30b2d3");
     expect(mark).toMatch(/^[0-9a-f]{16}$/);
-    expect(mark).not.toBe("1b556a5b8b6d6533");
+    expect(mark).not.toBe("6b2d23a74e30b2d3");
     const study = page.study, act = page.act;
     try {
       page.study = `${study} `;
@@ -68,7 +68,7 @@ describe("kinds", () => {
       expect(promptsMark(paged)).not.toBe(mark);
     } finally { page.study = study; page.act = act; }
     expect(promptsMark(paged)).toBe(mark);
-    expect(promptsMark(site)).toBe("1b556a5b8b6d6533");
+    expect(promptsMark(site)).toBe("6b2d23a74e30b2d3");
   });
 
   it("the page kind reads a page", () => {
@@ -150,9 +150,9 @@ describe("kinds", () => {
   it("each email kind marks its own words, and the others keep theirs", () => {
     const marks = (["newsletter", "coldEmail"] as const).map((type) => promptsMark({ ...site, subject: { type, title: "Hi", files: [], fields: {} } }));
     for (const m of marks) expect(m).toMatch(/^[0-9a-f]{16}$/);
-    expect(new Set([...marks, "1b556a5b8b6d6533", "7136afd0365bde2c"]).size).toBe(4);
-    expect(promptsMark()).toBe("1b556a5b8b6d6533");
-    expect(promptsMark({ ...site, subject: pageSubject })).toBe("7136afd0365bde2c");
+    expect(new Set([...marks, "6b2d23a74e30b2d3", "299fc40c51e6d534"]).size).toBe(4);
+    expect(promptsMark()).toBe("6b2d23a74e30b2d3");
+    expect(promptsMark({ ...site, subject: pageSubject })).toBe("299fc40c51e6d534");
   });
 
   it("email checks have their own areas, after the website's", () => {
@@ -241,7 +241,7 @@ Being honest`);
   it("a search ad marks its own words, and the others keep theirs", () => {
     const mark = promptsMark({ ...site, subject: ad });
     expect(mark).toMatch(/^[0-9a-f]{16}$/);
-    expect(["1b556a5b8b6d6533", "7136afd0365bde2c", "97b5ef5a602ee94a", "ac038b97024b3893"]).not.toContain(mark);
+    expect(["6b2d23a74e30b2d3", "299fc40c51e6d534", "64e03ce667a2e6ba", "66888e0bd74ea523"]).not.toContain(mark);
   });
 
   it("ad checks have their own areas, after the email's", () => {
@@ -397,8 +397,8 @@ Being honest`);
   });
 
   it("the five mark their own words, and the others keep theirs", () => {
-    const marks = FIVE.map((type) => promptsMark({ ...site, subject: subjectOf(type) })), pinned = ["1b556a5b8b6d6533", "7136afd0365bde2c", "97b5ef5a602ee94a", "ac038b97024b3893", "e1ab6bc03d6c94c0"];
-    expect(marks).toEqual(["d9ae87c85dd31034", "5b3ce265ffa2703d", "9c0140d9ec4dde59", "1466252c12f58744", "17db937b8ce0b5e7"]);
+    const marks = FIVE.map((type) => promptsMark({ ...site, subject: subjectOf(type) })), pinned = ["6b2d23a74e30b2d3", "299fc40c51e6d534", "64e03ce667a2e6ba", "66888e0bd74ea523", "7b46275cded7b3a0"];
+    expect(marks).toEqual(["28acfd148e541dcc", "0c63a7f93e83be2d", "dc6d65250cf390f1", "baeca8101373511c", "cc8170a79e619d67"]);
     expect(new Set([...marks, ...pinned]).size).toBe(10);
     // The mark covers the closing message as it reads when the name is known.
     for (const type of ["socialAd", "socialPost", "banner"] as const) {
@@ -588,9 +588,9 @@ Being honest`);
 
   it("the five document kinds mark their own words, and the others keep theirs", () => {
     const marks = DOCS.map((type) => promptsMark({ ...site, subject: subjectOf(type) }));
-    expect(marks).toEqual(["7205e1ae345bce92", "e25f0c8556201631", "0d2d01440e2478c4", "e0f06a1eb6106a1e", "2801131a4300e59e"]);
+    expect(marks).toEqual(["735ce432ccce2282", "8161be1914e45bd1", "62a4c7f8d3cadee4", "2c6b832256369afe", "384d44e68eb65e16"]);
     for (const m of marks) expect(m).toMatch(/^[0-9a-f]{16}$/);
-    const pinned = ["1b556a5b8b6d6533", "7136afd0365bde2c", "97b5ef5a602ee94a", "ac038b97024b3893", "e1ab6bc03d6c94c0", "d9ae87c85dd31034", "5b3ce265ffa2703d", "9c0140d9ec4dde59", "1466252c12f58744", "17db937b8ce0b5e7"];
+    const pinned = ["6b2d23a74e30b2d3", "299fc40c51e6d534", "64e03ce667a2e6ba", "66888e0bd74ea523", "7b46275cded7b3a0", "28acfd148e541dcc", "0c63a7f93e83be2d", "dc6d65250cf390f1", "baeca8101373511c", "cc8170a79e619d67"];
     expect(new Set([...marks, ...pinned]).size).toBe(15);
     // The mark covers a job post's closing message as it reads when the post's name is known.
     const k = KINDS.jobPost!, closing = k.closing!;
@@ -761,8 +761,8 @@ Being honest`);
 
   it("the seven mark their own words", () => {
     const marks = SEVEN.map((type) => promptsMark({ ...site, subject: subjectOf(type) }));
-    expect(marks).toEqual(["09b5a6917d549c0d", "1f65b3c93b7bc375", "32dddf0311d5c91f", "0cd3459880ecc384", "20de25f031dd25f8", "f9e32b1b4518fe73", "8bd6964b75312f0b"]);
-    const pinned = ["1b556a5b8b6d6533", "7136afd0365bde2c", "97b5ef5a602ee94a", "ac038b97024b3893", "e1ab6bc03d6c94c0", "d9ae87c85dd31034", "5b3ce265ffa2703d", "9c0140d9ec4dde59", "1466252c12f58744", "17db937b8ce0b5e7", "7205e1ae345bce92", "e25f0c8556201631", "0d2d01440e2478c4", "e0f06a1eb6106a1e", "2801131a4300e59e"];
+    expect(marks).toEqual(["2cbdf1ed2ade5cad", "34ab6695921de7e5", "be4187ffc5a818af", "acfdaa44796495cc", "9962764c3b9d3f50", "518c42a75cf3a533", "0d8e74777568f1b3"]);
+    const pinned = ["6b2d23a74e30b2d3", "299fc40c51e6d534", "64e03ce667a2e6ba", "66888e0bd74ea523", "7b46275cded7b3a0", "28acfd148e541dcc", "0c63a7f93e83be2d", "dc6d65250cf390f1", "baeca8101373511c", "cc8170a79e619d67", "735ce432ccce2282", "8161be1914e45bd1", "62a4c7f8d3cadee4", "2c6b832256369afe", "384d44e68eb65e16"];
     expect(new Set([...marks, ...pinned]).size).toBe(22);
     for (const type of SEVEN) expect(() => KINDS[type]!.closing?.({ type: "searchAd", title: "", files: [], fields: {} })).not.toThrow();
   });

@@ -31,19 +31,33 @@ export function stopped(run: Run, v: Visit): boolean {
   return isFriction(v.leaveReason) || v.interview?.task_outcome === "gave_up" || (!!(goal?.page || goal?.text) && v.reachedAt === undefined);
 }
 
+/** A page's own address, without what follows ? or #. */
+const pageOf = (url: string) => url.replace(/[?#].*$/, "").replace(/\/+$/, "");
+/** How close to the end of a visit a problem must be to have ended it, in steps. */
+const NEAR = 3;
+/** True when a visit couldn't go on and this finding was among the last things it met. Someone who saw a typo early and left later over something else wasn't stopped by the typo. */
+export function stoppedOver(run: Run, v: Visit, f: Finding): boolean {
+  if (!stopped(run, v)) return false;
+  const own = f.evidence.filter((e) => e.visitor === v.id);
+  if (own.length) return own.some((e) => e.step >= v.steps.length - NEAR);
+  // The writer names a few steps for everyone. The others count when they ended where the problem was seen.
+  const pages = new Set(f.evidence.flatMap((e) => { const s = run.visits.find((x) => x.id === e.visitor)?.steps[e.step]; return s ? [pageOf(s.url)] : []; }));
+  return v.steps.slice(-NEAR).some((s) => pages.has(pageOf(s.url)));
+}
+
 /** Worst first. */
 const RANK = ids<Severity>("severity");
 
 /**
  * How serious a finding is, from how many finished visits hit it and how many of those stopped. A visit out of character counts half.
- * The writer's rating can raise it one step, never lower it. `hit` and `stopped` count visits, not weights.
+ * It never ends more than one level from the writer's own rating. `hit` and `stopped` count visits, not weights.
  */
 export function measuredSeverity(run: Run, f: Finding, weight = weightOf(run)): { severity: Severity; hit: number; stopped: number } {
-  const done = completed(run), n = done.length, who = done.filter((v) => f.visitors.includes(v.id)), out = who.filter((v) => stopped(run, v));
+  const done = completed(run), n = done.length, who = done.filter((v) => f.visitors.includes(v.id)), out = who.filter((v) => stoppedOver(run, v, f));
   const sum = (list: Visit[]) => list.reduce((t, v) => t + (weight.get(v.id) ?? 1), 0), h = sum(who), s = sum(out);
   const measured: Severity = s >= Math.max(1, 0.2 * n) ? "critical" : s > 0 || h >= 0.4 * n ? "high" : h >= Math.max(2, 0.15 * n) ? "medium" : "low";
-  const at = RANK.indexOf(measured), raised = RANK.indexOf(f.severity) < at ? RANK[at - 1]! : measured;
-  return { severity: raised, hit: who.length, stopped: out.length };
+  const at = RANK.indexOf(measured), writer = RANK.indexOf(f.severity), level = writer < at ? at - 1 : Math.max(at, writer - 1);
+  return { severity: RANK[level]!, hit: who.length, stopped: out.length };
 }
 
 /** Each finding gets the severity of what happened, worst first and then by how many hit it, numbered again from F1. */

@@ -34,7 +34,8 @@ describe("the reasons to be there", () => {
     for (const type of ["profile", "prototype"] as const) {
       const r = await analyst((a) => a.situations(run.visits, run.site!, E.KINDS[type]!, subject(type)));
       expect(system(r)).toContain(`a reason in their own life ${E.KINDS[type]!.reason}, and a budget`);
-      expect(system(r).includes("not interested in it at all")).toBe(type === "prototype");
+      // Someone who tries a design has a reason to. Until engine 4 one or two were told they had none, and counted.
+      expect(system(r)).not.toContain("not interested in it at all");
       expect(system(r)).not.toMatch(/make this search|came across|\bads?\b|a link/);
     }
   });

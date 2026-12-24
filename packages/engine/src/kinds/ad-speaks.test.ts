@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import raw from "../../shared/examples.json" with { type: "json" };
 import recorded from "./website-request.json" with { type: "json" };
 import * as E from "../index.ts";
+import { asBefore } from "../../test/since4.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const run = (raw as any).run as E.Run, start = run.visits.find((v) => v.interview)!;
@@ -49,7 +50,7 @@ describe("a searcher and the ad", () => {
   });
   it("the marks of the other kinds hold, and an ad's covers its closing questions", () => {
     const mark = (type: E.Subject["type"]) => E.promptsMark({ ...run.setup, subject: { type, title: "Hi", files: [], fields: {} } });
-    expect([E.promptsMark(), mark("page"), mark("newsletter"), mark("coldEmail")]).toEqual(["1b556a5b8b6d6533", "7136afd0365bde2c", "97b5ef5a602ee94a", "ac038b97024b3893"]);
+    expect([E.promptsMark(), mark("page"), mark("newsletter"), mark("coldEmail")]).toEqual(["6b2d23a74e30b2d3", "299fc40c51e6d534", "64e03ce667a2e6ba", "66888e0bd74ea523"]);
     const k = E.KINDS.searchAd!, before = mark("searchAd"), closing = k.closing;
     try { k.closing = () => "Something else"; expect(mark("searchAd")).not.toBe(before); } finally { k.closing = closing; }
   });
@@ -80,7 +81,7 @@ describe("the reasons to search", () => {
   });
   it("every other kind asks what it asked, with or without its subject", async () => {
     const plain = await analyst((a) => a.situations(run.visits, run.site!, E.KINDS.website!, fullAd));
-    expect(JSON.parse(JSON.stringify(plain))).toEqual(recorded.situations);
+    expect(asBefore(plain)).toEqual(recorded.situations);
     for (const type of ["page", "newsletter", "coldEmail"] as const) {
       const kind = E.KINDS[type]!, before = await analyst((a) => a.situations(run.visits, run.site!, kind));
       expect(await analyst((a) => a.situations(run.visits, run.site!, kind, { ...ad, type }))).toEqual(before);

@@ -30,7 +30,7 @@ export const askAboutIt = () => {
   asks.ease.description = "How easy it was to take in. 1 is very hard, 3 is so-so, 5 is very easy";
   asks.could_do.description = "Things this person noticed it offers, in their own words. Only what they saw";
   asks.confusing_words.description = "Words in it they didn't understand. Empty when none";
-  asks.one_change.description = "The one thing they would change about it";
+  asks.one_change.description = "The one thing they would change about it, or 'Nothing'";
   asks.would_return.description = "How likely they are to choose it another time. 1 is never, 3 is maybe, 5 is certainly";
   asks.intent.description = "Whether they would do what it asks, such as visit, sign up or buy";
   // Asked first, because the other answers mean little from someone who never noticed it.

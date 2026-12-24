@@ -118,6 +118,6 @@ export const auditor = (engine: Engine, proxy: Proxy, from: Reach = {}, signIn: 
     const errors = [...new Set([...desktop.errors, ...phone.errors])].sort();
     progress("Checking forms, cookies and the keyboard");
     const extra = await more.finish({ url, desktop, engine, proxy, reach, signal, signedIn: signIn !== null, speedKey, manners }), trust = trustSigns(extra.facts);
-    return { audit: { pages, checks: [...judge(measured, onPhone, judgeLinks(answers), errors, speed), ...extraChecks(extra), ...(translated ? translatedChecks(translated, pages.map((p) => ({ url: p.url, text: p.text, lang: langs.get(p.url) ?? null }))) : [])], ...(extra.rules ? { access: accessOf(extra) } : { accessMissed: true }), ...(trust ? { trust } : {}), ...(speed.length ? { speed } : {}) }, homeDesktop, homePhone };
+    return { audit: { pages, checks: [...judge(measured, onPhone, judgeLinks(answers, url), errors, speed), ...extraChecks(extra), ...(translated ? translatedChecks(translated, pages.map((p) => ({ url: p.url, text: p.text, lang: langs.get(p.url) ?? null }))) : [])], ...(extra.rules ? { access: accessOf(extra) } : { accessMissed: true }), ...(trust ? { trust } : {}), ...(speed.length ? { speed } : {}) }, homeDesktop, homePhone };
   } finally { await Promise.allSettled([desktop.close(), phone.close()]); }
 };

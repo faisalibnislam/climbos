@@ -4,6 +4,7 @@ import raw from "../shared/examples.json" with { type: "json" };
 import recorded from "./kinds/website-request.json" with { type: "json" };
 import * as E from "./index.ts";
 import { characterTag, outOfCharacter, transcript, weightOf, whyOutOfCharacter, type Leave, type Run, type Trait, type Visit } from "./index.ts";
+import { asBefore } from "../test/since4.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const base = (raw as any).run as Run, old = (raw as any).previous as Run;
@@ -90,13 +91,13 @@ describe("the analyst", () => {
     const run = structuredClone(base), v = run.visits.find((x) => x.id === "V03")!;
     v.persona.priceSensitivity = 10;
     const r = await asked(run), text = JSON.stringify(r.messages);
-    expect(JSON.parse(JSON.stringify(r.system))).toEqual(recorded.analyse.system);
+    expect(asBefore(r.system)).toEqual(recorded.analyse.system);
     expect(text).toContain("acted out of character");
     expect(text).toContain("note: acted out of character (Doesn't mind prices, but left over the price.) Trust this visit less.");
     expect(text.match(/acted out of character/g)).toHaveLength(1);
   });
   test("without flagged visits, the request is the recorded one", async () => {
-    expect(JSON.parse(JSON.stringify(await asked(base)))).toEqual(recorded.analyse);
+    expect(asBefore(await asked(base), base.site!.features.filter((f) => f.primary).map((f) => f.name))).toEqual(recorded.analyse);
   });
 });
 

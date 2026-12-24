@@ -41,8 +41,18 @@ function underTest(kind: Kind, subject?: Subject): string {
   const [name, rest] = kind.serp ? [namedAd(subject), "The other ads and results on the page"] : [from ? `the ${it} from “${from}”` : `one ${it} on the page`, kind.scene === "feed" ? "The other posts in the feed" : "The article and the other ads"];
   return `The ${it} under test is ${name}. ${rest} aren't part of it, so leave them out. `;
 }
-/** What the analyst is told about the parts climbOS made, and what is normal there. Empty for a website, a page and an email. */
-function ground(kind: Kind, subject?: Subject): string {
+/** What the study does to every visit of a website. Without it a report blames the site for the stopped button, the server and the silence. */
+const onWebsites = (setup: Setup) => `- What the study did to every visit, which is never a problem of the website. It stops the button that would send, buy, book or sign up, so nobody submitted anything and nobody saw what comes after. `
+  + "The website ran in one place, usually a server in the United States without a graphics card: 3D, video and animation are slower and rougher there, and the currency, delivery countries, language and cookie notice can be the American ones, whoever the visitor is. "
+  + "Sound is off, nobody can swipe or pinch, and files don't download. "
+  + (setup.polite ? "On this website no form is ever sent, the search box included, and a page of the study's own says so. " : "")
+  + "Don't report any of this, and never write that someone submitted a form.\n"
+  + "- Waiting times in the records are that server's. Don't call a page slow because of them alone, and never when Google's figure from real visitors is good.\n";
+/** What the analyst is told about the parts climbOS made, and what is normal there. Empty for an email. */
+function ground(kind: Kind, setup: Setup): string {
+  const { subject } = setup;
+  if (kind.type === "website") return onWebsites(setup);
+  if (subject && kind.still?.(subject)) return `- The ${kind.noun} is shown as a picture or plain text, so no button or link in it can work. A press on one only shows what someone wanted to do. Never report that it did nothing.\n`;
   const it = hiddenAs(kind), forecast = "- Never forecast reach, views, clicks, likes, comments, shares or followers.\n";
   const missed = `- Someone who didn't notice the ${it} can't judge it. Leave their ratings and answers about it out, and never take them as a sign that the ${it} is unclear or untrustworthy. Never say how many real people would miss the ${it}.\n`;
   if (kind.serp) return `- The study made the results page, the other ads and results, and the page each click ends on. Don't report problems with them. Every click ends there, so stopping or going back afterwards isn't a problem. Skipping an ad is normal. Findings are about the ad only.\n${missed}`;
@@ -70,6 +80,8 @@ function behind(kind: Kind, run: Run): string {
   if (unseen) rules.push(`${unseen} Nobody could see the rest, so never report that it is missing.`);
   const heard = completed(run).filter((v) => v.persona.need === "screenReader").map((v) => v.id);
   if (heard.length) rules.push(`${heard.join(", ")} used a screen reader and got no picture, only what it read out. Their problems are real for blind people even when the screen looks fine. Don't mark them down for missing what was only visible.`);
+  const enough = completed(run).filter((v) => v.leaveReason === "seen_enough").map((v) => v.id);
+  if (enough.length) rules.push(`The study ended the visit of ${enough.join(", ")} after as long as such a person usually stays. No problem ended it, so never say they gave up, lost patience or were driven away.`);
   const stopped = completed(run).filter((v) => stoppedByLimit(run.setup, v)).map((v) => v.id);
   if (stopped.length) rules.push(`The study's step limit ended the visit of ${stopped.join(", ")}. They didn't give up, so never say they left, lost patience or lost interest there.`);
   rules.push(...moreRules(kind, run));
@@ -190,6 +202,8 @@ export class Analyst {
   /** A personal reason to visit, by visitor. With a `subject` of a kind with a `reason` of its own, they are reasons for that, and never mention an ad or a post. */
   async situations(visits: Visit[], site: Site, kind: Kind, subject?: Subject): Promise<Map<string, string>> {
     const w = wordsOf(kind), arrives = subject && kind.arrives?.(subject), reason = subject && kind.reason;
+    // Only what people come across without looking for it has readers who don't care about it. Everyone else has a reason, or they wouldn't be there.
+    const by = kind.scene === "profile" && reason ? "only checking who it is" : (kind.hidden && kind.scene !== "board") || kind.inbox ? (kind.scene ? "not interested in it at all" : "looking for something else") : null;
     const people = visits.map((v) => `${v.id}: ${v.persona.name}, ${v.persona.age}, ${v.persona.occupation}, ${v.persona.country}. ${v.persona.temperament}`).join("\n");
     // What people bring to an AI assistant is a question, not a situation, and nobody asks one they don't care about.
     const words = kind.asks && arrives ? {
@@ -199,7 +213,7 @@ export class Analyst {
     const r = await this.ask<{ items: { visitor: string; situation: string }[] }>(words?.told ?? (`You write realistic starting situations for ${w.aStudy}. Each gives a person a reason in their own life ${reason ?? `to open this ${w.site}`}, `
       + `${reason ? "" : "how they came across it (a search, a friend, an ad, a link), "}and a budget if money could matter. `
       + `Don't name the ${w.site}'s features, pages or wording, and don't tell them what to do: that would give the answer away. `
-      + `Vary how strong the need is. For some people the ${w.site} should be only loosely relevant, and one or two should be ${kind.scene === "profile" && reason ? "only checking who it is" : kind.scene && reason ? "not interested in it at all" : reason ? "looking for something else" : "there by mistake"}.`),
+      + `Vary how strong the need is. For some people the ${w.site} should be only loosely relevant${by ? `, and one or two should be ${by}` : ", but everyone has a reason of their own to look at it"}.`),
       [textBlock(words?.about ?? `The ${w.site}: ${site.purpose} It is meant for: ${site.audience}\n\nThe ${w.readers}:\n${people}${arrives ? `\n\n${arrives}` : ""}`)],
       object({ items: array(object({ visitor: string(`The ${w.reader}'s ID, such as V01`), situation: string(words?.each ?? `Two or three sentences addressed to the ${w.reader} as 'you'`) }), `One for every ${w.reader}`) }), "low", "situations");
     return new Map(r.items.map((i) => [i.visitor, i.situation]));
@@ -307,7 +321,7 @@ export class Analyst {
       headline: string("The most important result in one plain sentence"),
       summary: string(`Three to five sentences for the ${w.site}'s ${w.owner}: what ${w.readers} understood, where they struggled, what to fix first. No counts or percentages; the report adds them`),
       understood: array(NAMES, `IDs of ${w.readers} whose own description of the ${w.key}'s purpose matches the answer key`),
-      features: array(object({ feature: string("The feature's name, exactly as listed"), visitors: who }), `Every listed feature, with the ${w.readers} who noticed it`),
+      features: array(object({ feature: string("The feature's name, word for word as listed"), visitors: who }), `Every listed feature, with the ${w.readers} who noticed it`),
       findings: array(object({
         title: string("The problem in a few words"), area: choice("finding", "Area"),
         severity: choice("severity", "critical: stops people. high: many struggle or leave. medium: slows people down. low: small annoyance"),
@@ -322,6 +336,8 @@ export class Analyst {
     // A visit whose person acted out of character is noted, so the analyst trusts it less. Without one, the records read as before.
     const odd = new Map(outOfCharacter(run).map((o) => [o.visit, o.why]));
     const failed = audit.checks.filter((c) => c.weight > 0).filter((c) => c.result === "fail" || c.result === "warning").map((c) => `- ${c.title}: ${c.detail}`).join("\n");
+    // Google's own figure decides nothing in the grade, but it says how fast the site is for real people.
+    const real = audit.checks.find((c) => c.id === "real" && c.result !== "notChecked");
     const earlier = previous?.findings.map((f, n) => `${n + 1}. ${f.title}: ${f.detail}`).join("\n") ?? "";
     // What the team found useful comes only as areas and counts, and only when there are enough. Without it the records read as before.
     const known = leanings.filter((l) => (AREAS as readonly string[]).includes(l.area));
@@ -336,18 +352,19 @@ export class Analyst {
 - Keep unusual problems. A serious problem that one ${w.reader} hit belongs in the list, marked with that one ${w.reader}.
 - Describe groups only by what they did here. Don't explain results by stereotypes about age, gender, income or country, and don't generalise from one or two people.
 - These are simulations. Don't predict conversion rates or claim that real people will behave this way.
-${ground(kind, run.setup.subject)}${behind(kind, run)}${few ? `- ${few.told}\n` : ""}- If the ${w.site} did well, say so and list few findings.
+${ground(kind, run.setup)}- A ${w.reader}'s own slip isn't a problem of the ${w.site}: scrolling past something, or misreading what is plain. Report it only when several did the same.
+${behind(kind, run)}${few ? `- ${few.told}\n` : ""}- If the ${w.site} did well, say so and list few findings.
 - Write in plain, short sentences. No marketing language.
 - ${w.rule}`, [textBlock(`ANSWER KEY
 The ${w.key}: ${site.name}. ${site.purpose} For: ${site.audience}
 Features:
-${site.features.map((f) => `- ${f.name}${f.primary ? " (primary)" : ""}`).join("\n")}
+${site.features.map((f) => `- ${f.name}`).join("\n")}${site.features.some((f) => f.primary) ? `\nThe main ones: ${quoted(site.features.filter((f) => f.primary).map((f) => f.name))}` : ""}
 
 TEST
 ${title("mode", run.setup.mode)}${run.setup.mode === "task" ? `: ${run.setup.task}` : ""}${panelLine(run.setup, completed(run))}
 
 MEASURED PROBLEMS
-${failed || "None"}
+${failed || "None"}${real ? `\nReal visitors, measured by Google (${real.result === "pass" ? "good" : real.result === "warning" ? "could be better" : "poor"}): ${real.detail}` : ""}
 
 EARLIER PROBLEMS
 ${earlier || "None"}
@@ -378,17 +395,19 @@ ${completed(run).map((v) => transcript(v, odd.get(v.id), kind.inbox && !kind.day
         if (after) content.push(textBlock("The same screen after that action:"), imageBlock(after));
       }
     }
-    const ids = all.map((f) => f.id);
-    const r = await this.ask<{ items: { finding: string; shown: "yes" | "partly" | "no"; why: string; same_as: number }[] }>(`You check a usability report before its owner reads it. Each finding names the steps it rests on, with the screen the ${w.reader} saw and what the recorder wrote down.
+    const ids = all.map((f) => f.id), kind = kindOf(run.setup), failed = (run.audit?.checks ?? []).filter((c) => c.weight > 0 && c.result === "fail");
+    if (failed.length) content.push(textBlock(`FAILED CHECKS\n${failed.map((c) => `${c.id}: ${c.title}. ${c.detail}`).join("\n")}`));
+    const r = await this.ask<{ items: { finding: string; shown: "yes" | "partly" | "no"; why: string; cause?: "real" | "person" | "study"; check?: string; same_as: number }[] }>(`You check a usability report before its owner reads it. Each finding names the steps it rests on, with the screen the ${w.reader} saw and what the recorder wrote down.
 
 - yes: the screens or the recorded steps show the problem. A recorded "nothing happened" is proof that an action did nothing.
 - partly: they show some of it, or a milder form.
 - no: they contradict it, or have nothing to do with it.
 - Something missing from a ${w.site} can't be seen on one screen. Say yes when the ${w.reader} looked where it should be and it wasn't there.
 - A final button that the recorder stopped is how the study works. A finding that only complains about that isn't a problem with the ${w.site}.
+${ground(kind, run.setup)}- Say whose doing it was. real: the ${w.site} itself. person: the ${w.reader}'s own slip, such as scrolling past something that is there. study: something the study did.
 - Judge the evidence, not the writing. ${w.rule}`,
       [...content, textBlock("Answer for every finding.")],
-      object({ items: array(object({ finding: { type: "string", enum: ids }, shown: { type: "string", enum: ["yes", "partly", "no"] }, why: string(`One plain sentence for the ${w.site}'s ${w.owner}: what the screens show`), same_as: integer(old.length ? "The number of the problem from the last test that this is, or 0" : "0") }), "One for each finding") }), "low", "check");
+      object({ items: array(object({ finding: { type: "string", enum: ids }, shown: { type: "string", enum: ["yes", "partly", "no"] }, why: string(`One plain sentence for the ${w.site}'s ${w.owner}: what the screens show`), cause: { type: "string", enum: ["real", "person", "study"], description: "Whose doing it was" }, ...(failed.length ? { check: { type: "string", enum: [...failed.map((c) => c.id), "none"], description: "The failed check that measured exactly this problem, or none" } } : {}), same_as: integer(old.length ? "The number of the problem from the last test that this is, or 0" : "0") }), "One for each finding") }), "low", "check");
     const look = new Map(r.items.map((i) => [i.finding, i])), same = new Map<string, number>();
     const claim = (f: Finding, n: number) => { if (n >= 0 && old[n] && !same.has(f.id) && ![...same.values()].includes(n)) same.set(f.id, n); };
     // The second look says which earlier problem this is. The same title on the same website is the same problem even when it doesn't say.
@@ -396,7 +415,8 @@ ${completed(run).map((v) => transcript(v, odd.get(v.id), kind.inbox && !kind.day
     for (const f of all) claim(f, old.findIndex((o) => plain(o.title) === plain(f.title)));
     const marked = all.map((f): Finding => {
       const i = look.get(f.id), before = same.has(f.id) ? old[same.get(f.id)!] : undefined;
-      return { ...f, ...(i ? { shown: i.shown, shownWhy: i.why } : {}), ...(before && previous ? { problem: before.problem ?? problemId(previous, before), before: [...(before.before ?? []), previous.date] } : {}) };
+      const other = i?.cause === "person" ? "It looks like the person’s own slip. " : i?.cause === "study" ? "It comes from how the test works. " : null, check = failed.find((c) => c.id === i?.check);
+      return { ...f, ...(i ? { shown: other ? "no" : i.shown, shownWhy: `${other ?? ""}${i.why}` } : {}), ...(check ? { check: check.id } : {}), ...(before && previous ? { problem: before.problem ?? problemId(previous, before), before: [...(before.before ?? []), previous.date] } : {}) };
     });
     const kept = marked.filter((f) => f.shown !== "no").map((f, n) => ({ ...f, id: `F${n + 1}` })), unsure = marked.filter((f) => f.shown === "no").map((f, n) => ({ ...f, id: `U${n + 1}` }));
     return { ...analysis, findings: kept, ...(unsure.length ? { unsure } : {}) };
@@ -483,6 +503,9 @@ export function transcript(v: Visit, note?: string, inbox?: InboxActs, ad?: { ac
   return out.join("\n");
 }
 
+/** A feature's name as it is compared: without case, extra spaces, quotes, a dash in front or a “(main)” that the writer added. */
+const named = (name: string) => name.toLowerCase().replace(/\s+/g, " ").replace(/\s*\((primary|main)\)\s*$/, "").replace(/^[-•\s“"'‘]+|[”"'’\s]+$/g, "");
+
 /** Keeps only references that exist, so every count and quote in the report comes from a real record. */
 export function clean(r: Draft, run: Run, site: Site, previous?: Analysis): Analysis {
   const steps = new Map(completed(run).map((v) => [v.id, v.steps.length])), rank = ids<Severity>("severity"), parts: readonly string[] = kindOf(run.setup).parts ?? [];
@@ -492,14 +515,14 @@ export function clean(r: Draft, run: Run, site: Site, previous?: Analysis): Anal
     return visitors.length ? [{ id: "", title: f.title, area: f.area, severity: f.severity, detail: f.detail, recommendation: f.recommendation, effort: f.effort, visitors, evidence: evidence.slice(0, 3).map((e) => ({ visitor: e.visitor, step: e.step })), ...(f.part && parts.includes(f.part) ? { part: f.part } : {}) }] : [];
   }).sort((a, b) => rank.indexOf(a.severity) - rank.indexOf(b.severity) || b.visitors.length - a.visitors.length).map((f, n) => ({ ...f, id: `F${n + 1}` }));
   const found = new Map<string, string[]>();
-  for (const f of r.features) found.set(f.feature.toLowerCase(), [...(found.get(f.feature.toLowerCase()) ?? []), ...f.visitors]);
+  for (const f of r.features) found.set(named(f.feature), [...(found.get(named(f.feature)) ?? []), ...f.visitors]);
   // For something skimmed the features are its points, so a credit needs more than a number in common.
   const sure = (name: string, id: string) => !kindOf(run.setup).timeUp || !onlyNumberShared(name, completed(run).find((v) => v.id === id)!);
   const old = previous?.findings ?? [], few = unnoticed(run), able = new Set(judged(run).map((v) => v.id));
   return {
     // When most searchers never noticed the ad, the report leads with that in counted words, whatever the writer wrote.
     headline: few?.headline ?? r.headline, summary: few?.summary ?? r.summary, understood: real(r.understood).filter((id) => able.has(id)),
-    features: site.features.map((f) => ({ name: f.name, primary: f.primary, visitors: real(found.get(f.name.toLowerCase()) ?? []).filter((id) => sure(f.name, id)) })),
+    features: site.features.map((f) => ({ name: f.name, primary: f.primary, visitors: real(found.get(named(f.name)) ?? []).filter((id) => sure(f.name, id)) })),
     findings, strengths: r.strengths.slice(0, 5).map((s) => ({ title: s.title, detail: s.detail, visitors: real(s.visitors) })), groupNotes: r.group_notes,
     earlier: r.earlier.flatMap((e) => (old[e.number - 1] ? [{ title: old[e.number - 1]!.title, stillPresent: e.still_present }] : [])), checkWithPeople: r.check_with_people,
   };

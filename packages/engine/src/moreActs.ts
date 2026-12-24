@@ -45,7 +45,7 @@ export function seriesNext(setup: Setup, visit: Visit): { path: string; told: st
 }
 
 /** Whether someone's patience ran out before the last email reached them. They stay on the list and stop opening, which is their choice and no lack of steps. */
-export const outOfPatience = (v: Visit, emails: number) => v.leaveReason === "ran_out_of_patience" && !leftList(v) && !seriesActs(v, emails).days.at(-1)?.shown;
+export const outOfPatience = (v: Visit, emails: number) => (v.leaveReason === "ran_out_of_patience" || v.leaveReason === "seen_enough") && !leftList(v) && !seriesActs(v, emails).days.at(-1)?.shown;
 
 /** `stoppedOpening` ran out of patience before the last email, and `cutShort` met the study's step limit before it. `subject` is empty for an email nobody opened. `shown` leaves out who had stopped before that day. `step` opens the replay where the first person who left the list there did so. `stillThere` was shown the last email and didn't leave the list. */
 export type SeriesSummary = { readers: number; emails: { n: number; subject: string; shown: number; opened: number; clicked: number; replied: number; stoppedHere: number; step: { visitor: string; step: number } | null }[]; stillThere: number; stoppedOpening: number; cutShort: number };

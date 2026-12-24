@@ -28,7 +28,7 @@ describe("landingSetup", () => {
     expect(setup.personas).toEqual([people[1], people[4]]);
     expect(everyVisit(setup).map((v) => [v.id, v.persona.id, v.device])).toEqual([["V01", people[1]!.id, "phone"], ["V02", people[4]!.id, "desktop"]]);
     expect([setup.url, setup.mode, setup.spendLimit, setup.subject]).toEqual([page.url, "motivation", page.spendLimit, undefined]);
-    expect(promptsMark(setup)).toBe("1b556a5b8b6d6533");
+    expect(promptsMark(setup)).toBe("6b2d23a74e30b2d3");
   });
 
   test("each arrives for their own reason, knowing the ad as they saw it", () => {

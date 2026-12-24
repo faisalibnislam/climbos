@@ -27,6 +27,7 @@ const sent = (type: Extract<SubjectType, "deck" | "proposal" | "onePager">, noun
     // Their checks need the file's words, so the runner adds them.
     checks: (subject) => docChecks(subject),
     shows: (mime) => showsDoc(type, mime),
+    still: () => true,
   } satisfies Partial<Kind>;
 };
 

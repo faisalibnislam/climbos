@@ -25,5 +25,6 @@ export const page: Kind = {
   opening: (_setup, situation) => `${situation.trim() ? `Your situation: ${situation}\n\n` : ""}Someone has sent you this page. Decide for yourself whether it's worth your time.`,
   describe: "You describe a page for a reading study.",
   checks: () => [],
+  still: () => true,
   shows: (mime) => mime === "application/pdf" || /^image\/(png|jpeg|webp|gif)$/.test(mime),
 };

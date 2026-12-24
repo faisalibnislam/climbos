@@ -4,6 +4,7 @@ import raw from "../shared/examples.json" with { type: "json" };
 import then from "./people-then.json" with { type: "json" };
 import faces from "../shared/faces.json" with { type: "json" };
 import * as E from "../src/index.ts";
+import { asBefore } from "./since4.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const x = raw as any;
@@ -61,7 +62,7 @@ group("analyst", () => {
     expect(site.asked[0]).toEqual(x.asked.profile);
     const why = recorder({ items: [] });
     await why.analyst.situations(run.visits, run.site!, E.KINDS.website!);
-    expect(why.asked[0]).toEqual(x.asked.situations);
+    expect(asBefore(why.asked[0])).toEqual(x.asked.situations);
     const who = recorder({ people: [] });
     await who.analyst.people("Nurses in Spain", 7, () => "");
     // Since the second set of people, Claude also gets each person's numbers. The rest is as it was.
@@ -74,7 +75,7 @@ group("analyst", () => {
   test("keeps only real references", async () => {
     const r = recorder(x.reply), { analysis: _, ...bare } = run;
     expect(await r.analyst.analyse(bare as E.Run, run.site!, run.audit!, old.analysis)).toEqual(run.analysis);
-    expect(r.asked[0]).toEqual(x.asked.analyse);
+    expect(asBefore(r.asked[0], run.site!.features.filter((f) => f.primary).map((f) => f.name))).toEqual(x.asked.analyse);
   });
 });
 
