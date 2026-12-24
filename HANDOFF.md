@@ -306,6 +306,7 @@ To bring email verification back, revert the commit that removed it.
 
 ## Next steps
 
+- To release what is on `launch` since 0abe17c7, when the owner says so: Convex first (a new table, indexes and a clock), then website and runner together.
 - For the owner to decide: leaving over trust or price doesn't raise a problem's severity (`stopped` in `settle.ts` counts only visits that were too hard, gave up or missed the goal). Counting it would change grades, so it was left alone.
 From the audit of 2026-12-24, in this order:
 - Play a few real tests before the release (email, proposal, website) and compare them with the old reports.
@@ -367,6 +368,13 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-24: Eight audit items about misleading results, on `launch`, not live. `ENGINE_VERSION` is 5; the rules for a winner and for an email's clicks hold only for tests made since.
+  - Ad codes (A1): `{KeyWord:…}`, countdowns, `{{product.name}}` and the like are filled in on the server before the start (`packages/engine/src/adCodes.ts`) and kept in `subject.fields.stoodIn`. A code only Google or Meta knows stops the start for free, and the form asks what people see there. The API and MCP don't document `fills`, so their users change the ad's text.
+  - A winner (A15) is named only when Fisher's exact test puts the gap under 5%. The cloud's `preferredSide`, which counts real results, still names a side on any gap.
+  - A campaign's email readers are told what they signed up for (A17). A proposal's readers are told their company is the client (D2). The AI answer form no longer asks for a website that nothing checked (D13).
+  - "Seen twice" is now "Hit by both groups", and says that the same AI plays both (W22). Old reports show it too.
+  - The inbox (E14, E17) is dated by the day of the test. Opened emails turn read, deleted ones are gone, and folders open. `Scene.after(seen)` draws it for where a reader has been. Filler emails use relative dates such as `{wd15}` and an optional `season`. Only clicks inside the email count towards its grade. The search box still shows the same list.
+  - Website and runner must go live together: the website fills in ad codes, the runner has the inbox.
 - 2026-12-24: Work that needed nobody, on `launch`, not live:
   - Prices: a page no longer holds Claude's prices or how a credit is made up. The server works out the amounts (`apps/web/src/lib/costs.ts`) and `teams.get` hands them on as `costs`; the models a team uses are sent only when it may choose them. Pricing in the engine is in `prices.ts` and `shared/prices.json`, which no page may import (`costs.test.ts` watches). Checked in the built files.
   - The month's spending: requests add to `monthParts`, and `models.addUpMonth` puts them into `months` each minute. With more than a fifth of the limit and $20 left, a request trusts the last total; below that it adds everything up. The owner's warnings can come up to a minute later. The release needs Convex first. An older backend still reads `months`, so going back is safe.
