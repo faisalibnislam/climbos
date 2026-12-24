@@ -37,8 +37,8 @@ export const quiet = (label: string, href: string) => `<a href="${esc(href)}" st
 /** Black or white words, whichever can be read on this colour. */
 const on = (hex: string) => { const [r, g, b] = [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }) as [number, number, number]; return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.32 ? "#161815" : "#ffffff"; };
 /** A report for an agency's client. It carries the agency's name and colour, and never ours. */
-export function clientLetter(m: { from: string; host: string; color: string; grade: [string, string] | null; headline: string; link: string; stop: string }): string {
-  const words = on(m.color), title = `Website report for ${m.host}`;
+export function clientLetter(m: { from: string; host: string; /** The heading, when it isn't about a website. */ title?: string; color: string; grade: [string, string] | null; headline: string; link: string; stop: string }): string {
+  const words = on(m.color), title = m.title ?? `Website report for ${m.host}`;
   return page(title, m.headline || `${m.from} has a new report on ${m.host}.`, `<tr><td class="pad" bgcolor="${m.color}" style="background:${m.color};padding:28px 40px 34px"><p style="margin:0 0 30px;font:600 17px/24px ${SANS};color:${words}">${esc(m.from)}</p><h1 class="big" style="margin:0;font:400 42px/46px ${SERIF};letter-spacing:-1.4px;color:${words}">${esc(title)}</h1></td></tr>`
     + `<tr><td class="pad" bgcolor="#ffffff" style="background:#ffffff;padding:36px 40px 14px">${m.grade ? pair(["Grade", m.grade[0]], ["Out of 100", m.grade[1]], "#f4f5f1") : ""}${m.headline ? p(m.headline, `font:24px/32px ${SERIF};letter-spacing:-0.4px;color:#161815;`) : ""}${button("Read the report", m.link, m.color, words)}</td></tr>`
     + `<tr><td class="pad" bgcolor="#ffffff" style="background:#ffffff;border-top:1px solid #d9dcd3;padding:20px 40px 26px;font:13px/20px ${SANS};color:${SOFT}">The visitors in this report are simulated. <a href="${esc(m.stop)}" style="color:${SOFT}">Stop these emails</a></td></tr>`);

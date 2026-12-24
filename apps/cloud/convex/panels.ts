@@ -7,6 +7,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { caller, member } from "./access";
 import { fail, normHost, text } from "./lib";
+import { needsAddress } from "./named";
 import { LEAST_PANEL, MEMORY_LENGTH, MOST_MEMORIES, MOST_PANEL } from "./panelRules";
 
 const MOST_PEOPLE_SIZE = 200_000;
@@ -46,6 +47,7 @@ export const create = internalMutation({
   handler: async (ctx, args) => {
     const { team, user } = await member(ctx, args.token, args.team), host = normHost(args.host);
     if (!host || host.length > 253) fail("invalid", "Choose a website first.");
+    needsAddress(host, "A panel");
     const name = text(args.name, "The panel’s name", 60), size = countPeople(args.people);
     if (await inUse(ctx, team._id, host)) fail("taken", "This website already has a panel. Retire it first.");
     return await ctx.db.insert("panels", { team: team._id, host, name, people: args.people, size, by: user._id, at: Date.now() });

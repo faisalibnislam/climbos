@@ -13,6 +13,7 @@ import { commentAnchor } from "./schema";
 import { findStudy } from "./studies";
 import { hostOf } from "./studyEnd";
 import { tellChannels } from "./channels";
+import { calledIn, withProject } from "./named";
 
 type Ctx = QueryCtx | MutationCtx;
 type Anchor = Doc<"threads">["anchor"];
@@ -100,14 +101,15 @@ async function tell(ctx: MutationCtx, t: Doc<"threads">, run: Doc<"runs">, by: D
     return true;
   };
   if (mentioned.length) await limit(ctx, `mention:${by._id}`, 40, 10 * MINUTE, "That’s a lot of mentions. Wait a few minutes.");
+  const called = mentioned.length ? await calledIn(ctx, t.team, run.host) : "";
   for (const user of mentioned) {
     if (!(await ring(user, "mention"))) continue;
     const to = await ctx.db.get(user);
-    if (to && !to.suspended) await send(ctx, to.email, `${by.name || "A teammate"} mentioned you on the ${run.host} report`, `${by.name || "A teammate"} wrote:\n\n${short(body, 600)}\n\nOpen the comment: ${linkOf(t, run)}`, { html: letter({ title: `${by.name || "A teammate"} mentioned you`, art: "words", peek: short(body, 120), body: p(`On the ${run.host} report:`) + quote(by.name || "A teammate", short(body, 600)) + button("Open the comment", linkOf(t, run)) }) });
+    if (to && !to.suspended) await send(ctx, to.email, `${by.name || "A teammate"} mentioned you on the ${called} report`, `${by.name || "A teammate"} wrote:\n\n${short(body, 600)}\n\nOpen the comment: ${linkOf(t, run)}`, { html: letter({ title: `${by.name || "A teammate"} mentioned you`, art: "words", peek: short(body, 120), body: p(`On the ${called} report:`) + quote(by.name || "A teammate", short(body, 600)) + button("Open the comment", linkOf(t, run)) }) });
   }
   if (mentioned.length) {
     const names = (await Promise.all(mentioned.map((m) => ctx.db.get(m)))).flatMap((u) => (u ? [u.name || u.email.split("@")[0]!] : []));
-    await tellChannels(ctx, t.team, "mention", { title: `${by.name || "A teammate"} mentioned ${names.join(", ")} on the ${run.host} report`, text: short(body, 300), link: linkOf(t, run) });
+    await tellChannels(ctx, t.team, "mention", { title: `${by.name || "A teammate"} mentioned ${names.join(", ")} on the ${called} report`, text: short(body, 300), link: linkOf(t, run) });
   }
   if (kind === "first") return;
   // A reply rings for everyone already in the thread, and whoever it's assigned to.
@@ -277,7 +279,7 @@ export const inbox = internalQuery({
     };
     const items = [];
     for (const n of rows) { if (room.left <= 0) { room.more = true; break; } items.push(await show(n)); }
-    return { unread, items: items.filter((x) => x !== null), /** There is older news that isn't here. */ more: room.more };
+    return { unread, items: await withProject(ctx, team._id, items.filter((x) => x !== null)), /** There is older news that isn't here. */ more: room.more };
   },
 });
 

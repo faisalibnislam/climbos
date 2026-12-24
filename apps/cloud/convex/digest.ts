@@ -10,6 +10,7 @@ import { DAY } from "./lib";
 import { button, letter, list, p, quiet, small } from "./letters";
 import { send } from "./mail";
 import { isNews, moveOf, NOISE } from "./same";
+import { calledAll } from "./named";
 
 const MOST = 8;
 const CUT = "Some older tests weren’t looked at, so a grade that moved may be missing here.";
@@ -50,18 +51,18 @@ export function digestOf(w: Week, base = site()): { subject: string; text: strin
 export async function weekOf(ctx: MutationCtx, team: Doc<"teams">, now: number): Promise<Week> {
   const since = now - 7 * DAY;
   const room = budget(), recent = await some(room, ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined)).order("desc"), 300);
-  const moved: Moved[] = [];
+  const moved: Moved[] = [], problems = await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team._id)).take(4000);
+  const called = await calledAll(ctx, team._id, [...recent.filter((r) => r.date >= since).map((r) => r.host), ...problems.map((p) => p.host)]);
   for (const r of recent) {
     if (r.date < since) break;
     if (r.watch) continue;
     const m = moveOf(r, recent);
     // An email's grade isn't its website's, so it goes by its own name.
-    if (isNews(m)) moved.push({ host: r.subject && r.title ? `${r.title} (${r.host})` : r.host, before: m.before, after: m.after, uuid: r.uuid });
+    if (isNews(m)) moved.push({ host: r.subject && r.title ? `${r.title} (${called(r.host)})` : called(r.host), before: m.before, after: m.after, uuid: r.uuid });
   }
-  const problems = await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team._id)).take(4000);
   const order = { critical: 0, high: 1, medium: 2, low: 3 } as Record<string, number>;
-  const fresh = problems.filter((p) => p.state === "open" && p.first >= since).sort((a, b) => (order[a.severity] ?? 9) - (order[b.severity] ?? 9)).map((p) => ({ host: p.host, title: p.title, severity: p.severity }));
-  const fixed = problems.filter((p) => p.state === "fixed" && (p.changed ?? 0) >= since).map((p) => ({ host: p.host, title: p.title, severity: p.severity }));
+  const fresh = problems.filter((p) => p.state === "open" && p.first >= since).sort((a, b) => (order[a.severity] ?? 9) - (order[b.severity] ?? 9)).map((p) => ({ host: called(p.host), title: p.title, severity: p.severity }));
+  const fixed = problems.filter((p) => p.state === "fixed" && (p.changed ?? 0) >= since).map((p) => ({ host: called(p.host), title: p.title, severity: p.severity }));
   return { team: team.name, moved: moved.sort((a, b) => Math.abs(b.after - b.before) - Math.abs(a.after - a.before)), fresh, fixed, ...(room.more && recent.length < 300 ? { cut: true } : {}) };
 }
 

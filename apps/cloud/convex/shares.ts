@@ -8,6 +8,7 @@ import { fail, randomToken } from "./lib";
 import { imageUrl, whole } from "./runs";
 import { landing } from "./same";
 import { findStudy, gradeOf } from "./studies";
+import { nameOf } from "./named";
 
 const teamArg = v.union(v.id("teams"), v.null());
 /** Report parts a link shows, as the engine names them. Unknown names are dropped; all of them, or none, means every part. */
@@ -123,7 +124,7 @@ export const view = internalQuery({
       if (!study || study.deletedAt || study.team !== found.team._id) return null;
       const { tests } = await gradeOf(ctx, study), parts = [];
       for (const [n, r] of tests.entries()) if (r && r.status === "finished") parts.push({ uuid: r.uuid, name: study.audiences[n]!.name, set: study.audiences[n]!.set });
-      return { study: { uuid: study.uuid, host: study.host, createdAt: study.createdAt, weight: study.weight, matching: study.matching ? (JSON.parse(study.matching) as string[][]) : null, parts }, brand: await brandOf(ctx, found.team) };
+      return { study: { uuid: study.uuid, host: study.host, project: await nameOf(ctx, study.team, study.host), createdAt: study.createdAt, weight: study.weight, matching: study.matching ? (JSON.parse(study.matching) as string[][]) : null, parts }, brand: await brandOf(ctx, found.team) };
     }
     const words = args.language ? await textOf(ctx, found.run._id, `language:${args.language}`) : null;
     // Readers of a link see the report, not what it cost or who runs the team.

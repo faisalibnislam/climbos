@@ -344,7 +344,7 @@ export default defineSchema({
 
   /** How a team keeps one website (a project) in its lists. Made the first time someone pins, files, orders or archives it. */
   projects: defineTable({
-    team: v.id("teams"), /** Without "www.", as tests store it. */ host: v.string(),
+    team: v.id("teams"), /** Without "www.", as tests store it. A key (namedRules.ts) when the project is only a name. */ host: v.string(), /** Of a project that is only a name. */ name: v.optional(v.string()),
     pinned: v.optional(v.boolean()), /** Place in the team's own order, smallest first. */ order: v.optional(v.number()),
     folder: v.optional(v.id("folders")), /** Hidden from the sidebar until restored or tested again. */ archivedAt: v.optional(v.number()), updatedAt: v.number(),
     /** The visitor groups this site is tested with, in order. "Test all audiences" starts them together. */

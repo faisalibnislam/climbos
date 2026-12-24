@@ -8,6 +8,7 @@ import { budget, some } from "./bodies";
 import { fail } from "./lib";
 import { norm } from "./projects";
 import { counted, sameScale, sameSubject } from "./same";
+import { calledAll } from "./named";
 
 const MOST_NOTES = 200;
 const NOTE_LENGTH = 200;
@@ -32,7 +33,8 @@ export async function historyOf(ctx: QueryCtx, team: Id<"teams">, host: string, 
 export async function othersOf(ctx: QueryCtx, team: Id<"teams">, host: string, subject?: string, room = budget(6_000_000), scale?: number) {
   const recent = await some(room, ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team).eq("deletedAt", undefined)).order("desc"), 300), seen = new Map<string, number>();
   for (const r of recent) { const h = norm(r.host); if (h !== host && !r.watch && counted(r) && sameSubject(r.subject, subject) && (scale === undefined || sameScale(r, { scale })) && !seen.has(h)) seen.set(h, r.score!); }
-  return [...seen].map(([h, grade]) => ({ host: h, grade }));
+  const called = await calledAll(ctx, team, seen.keys());
+  return [...seen].map(([h, grade]) => ({ host: called(h), grade }));
 }
 async function notesOf(ctx: QueryCtx, team: Id<"teams">, host: string, user: Id<"users">) {
   const rows = await ctx.db.query("notes").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host)).take(MOST_NOTES);

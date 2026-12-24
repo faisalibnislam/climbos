@@ -15,6 +15,7 @@ import { audience, runKind } from "./schema";
 import * as signIns from "./signIns";
 import { canBePlayed, needsOf, startedFrom, startRuns } from "./runs";
 import { mayPlayOnMac } from "./localMcp";
+import { nameOf } from "./named";
 
 const teamArg = v.union(v.id("teams"), v.null());
 const weight = v.union(v.literal("equal"), v.literal("visitors"));
@@ -59,7 +60,7 @@ export async function gradeOf(ctx: QueryCtx | MutationCtx, s: Doc<"studies">, ro
 async function shape(ctx: QueryCtx, s: Doc<"studies">, user?: Doc<"users">, room?: Budget) {
   const { tests, score } = await gradeOf(ctx, s, room);
   return {
-    uuid: s.uuid, host: s.host, weight: s.weight as Weight, createdAt: s.createdAt, score, mine: Boolean(user && s.by === user._id),
+    uuid: s.uuid, host: s.host, project: await nameOf(ctx, s.team, s.host), weight: s.weight as Weight, createdAt: s.createdAt, score, mine: Boolean(user && s.by === user._id),
     matching: s.matching ? (JSON.parse(s.matching) as string[][]) : null, matchingFailed: s.matchingFailed === true,
     audiences: s.audiences.map((a, n) => ({ set: a.set, name: a.name, run: a.run, test: brief(tests[n]!) })),
   };

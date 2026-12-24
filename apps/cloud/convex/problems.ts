@@ -10,6 +10,7 @@ import { bodyOf } from "./bodies";
 import { fail } from "./lib";
 import { worstOf } from "./names";
 import { sameAudience } from "./same";
+import { withProject } from "./named";
 
 const teamArg = v.union(v.id("teams"), v.null());
 type Found = { id: string; title: string; area: string; severity: string; recommendation: string; visitors: string[]; problem?: string; check?: string };
@@ -108,7 +109,7 @@ export const list = internalQuery({
     // Open ones first, so a long history of fixed problems can't push one that still needs work off the list.
     const of = (state: "open" | "fixed", most: number) => ctx.db.query("problems").withIndex("by_state", (q) => (host === undefined ? q.eq("team", team._id).eq("state", state) : q.eq("team", team._id).eq("state", state).eq("host", host))).take(most);
     const open = await of("open", 1000), rows = [...open, ...(open.length < 1000 ? await of("fixed", 1000 - open.length) : [])];
-    return rows.sort((a, b) => b.last - a.last).map(shape);
+    return await withProject(ctx, team._id, rows.sort((a, b) => b.last - a.last).map(shape));
   },
 });
 export const mark = internalMutation({
@@ -118,7 +119,7 @@ export const mark = internalMutation({
     const p = await ctx.db.query("problems").withIndex("by_key", (q) => q.eq("team", team._id).eq("key", key)).unique();
     if (!p) fail("not_found", "That problem doesn’t exist.");
     await ctx.db.patch(p._id, fixed ? { state: "fixed", how: "person", by: user?._id, changed: Date.now(), back: undefined } : { state: "open", how: undefined, by: undefined, changed: Date.now() });
-    return shape((await ctx.db.get(p._id))!);
+    return (await withProject(ctx, team._id, [shape((await ctx.db.get(p._id))!)]))[0]!;
   },
 });
 

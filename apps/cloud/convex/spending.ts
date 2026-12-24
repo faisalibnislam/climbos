@@ -8,6 +8,7 @@ import { budget, some } from "./bodies";
 import { DAY, fail } from "./lib";
 import { charge } from "./money";
 import { chatLines } from "./localMcp";
+import { calledAll } from "./named";
 
 type Kind = "test" | "visitors" | "questions" | "translate" | "assistant" | "search" | "rewrite" | "results" | "credit";
 /** A part of one action: an audience of an audience test, or its matching pass. */
@@ -43,7 +44,7 @@ export const list = internalQuery({
     const live = await some(now, ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined).gte("date", args.from).lt("date", args.to)).order("desc"), 2000);
     const gone = (await some(before, ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).gt("deletedAt", args.from)).order("desc"), 2000)).filter((r) => inRange(r.date));
     // An audience test is one line, with each audience as a part.
-    const studies = new Map<string, Line>();
+    const studies = new Map<string, Line>(), called = await calledAll(ctx, team._id, [...live, ...gone].map((r) => r.host));
     for (const r of [...live, ...gone]) {
       if (r.charged <= 0 && !r.cost && !r.study && !r.chat) continue;
       const cost = r.cost ?? Math.floor((r.charged * 2) / 3), own = !r.house && r.cost !== undefined && r.charged === r.cost, real = staff || own, amount = real ? cost : r.house ? charge(cost) : r.charged;
@@ -54,10 +55,10 @@ export const list = internalQuery({
         studies.set(r.study, line); who.push(r.by);
         continue;
       }
-      lines.push({ id: r.uuid, kind: "test", label: `${r.relation === "adToPage" || r.relation === "campaign" ? (r.side === 2 ? "Tested the emails for" : r.side ? "Tested the landing page on" : "Tested the ad for") : r.pair ? "Compared" : r.kind === "quick" ? "Quick check of" : "Tested"} ${r.host}${r.deletedAt ? " (deleted)" : ""}`, by: r.by ?? null, at: r.date, amount, real, calls: 0, run: r.deletedAt ? null : r.uuid, ...(r.chat ? { chat: r.chat } : {}) });
+      lines.push({ id: r.uuid, kind: "test", label: `${r.relation === "adToPage" || r.relation === "campaign" ? (r.side === 2 ? "Tested the emails for" : r.side ? "Tested the landing page on" : "Tested the ad for") : r.pair ? "Compared" : r.kind === "quick" ? "Quick check of" : "Tested"} ${called(r.host)}${r.deletedAt ? " (deleted)" : ""}`, by: r.by ?? null, at: r.date, amount, real, calls: 0, run: r.deletedAt ? null : r.uuid, ...(r.chat ? { chat: r.chat } : {}) });
       who.push(r.by);
     }
-    const hosts = new Map([...live, ...gone].filter((r) => r.study).map((r) => [r.study!, r.host]));
+    const hosts = new Map([...live, ...gone].filter((r) => r.study).map((r) => [r.study!, called(r.host)]));
     for (const line of studies.values()) { line.parts!.reverse(); line.label = `Tested ${hosts.get(line.study!)} with ${line.parts!.length} audiences`; }
 
     // Everything else: creating visitors, questions, translations and the assistant.

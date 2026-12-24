@@ -9,6 +9,7 @@ import { folderOf } from "./folders";
 import { sameScale } from "./same";
 import { announce, checkUrl } from "./hooks";
 import { bytes, DAY, fail, HOUR, MINUTE, normHost, randomToken } from "./lib";
+import { needsAddress } from "./named";
 import { button, letter as page, p, pair, small } from "./letters";
 import { send } from "./mail";
 import { modelsOf } from "./models";
@@ -70,6 +71,7 @@ export const create = internalMutation({
     if (args.audiences && new Set(args.audiences.map((a) => a.set)).size !== args.audiences.length) fail("invalid", "Choose each audience once.");
     if ((await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(MOST)).length >= MOST) fail("invalid", `A team can have ${MOST} schedules.`);
     if (args.setup.length > 700_000 || args.visitors < 1 || args.visitors > 50) fail("invalid", "That test can’t be read.");
+    needsAddress(args.host, "A schedule");
     if (signedIn && !(await signIns.has(ctx, team._id, user._id, args.host))) fail("invalid", "Sign in to the website first.");
     const id = await ctx.db.insert("schedules", {
       ...args, team: team._id, by: user._id, folder: folder ? (await folderOf(ctx, team._id, folder))._id : undefined, on: true, drop: points(args.drop),

@@ -12,6 +12,7 @@ import { cut } from "./cut";
 import { folderOf } from "./folders";
 import { checkUrl } from "./hooks";
 import { DAY, fail, HOUR, normHost, randomToken } from "./lib";
+import { needsAddress } from "./named";
 import { button, letter as mailOf, p, small } from "./letters";
 import { send } from "./mail";
 import { DOLLAR } from "./money";
@@ -46,6 +47,7 @@ export const create = internalMutation({
     if (!Number.isInteger(args.visitors) || args.visitors < LEAST_WATCHERS || args.visitors > MOST_WATCHERS) fail("invalid", `A watch takes ${LEAST_WATCHERS} to ${MOST_WATCHERS} people.`);
     checkUrl(args.url.replace(/^http:/, "https:"));
     const all = await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(MOST);
+    needsAddress(args.host, "A watch");
     const same = all.find((s) => s.watch && normHost(s.host) === normHost(args.host));
     if (same) fail("invalid", `Your team watches that site already, as ${same.watch!.name}.`);
     if (all.filter((s) => s.watch).length >= MOST_WATCHES) fail("invalid", `A team can watch ${MOST_WATCHES} competitors.`);

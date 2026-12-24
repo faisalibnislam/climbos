@@ -9,6 +9,7 @@ import { budget, firstOf, inPart, PART } from "./bodies";
 import { member, note } from "./access";
 import { fail, seal, unseal } from "./lib";
 import { sameScale, sameSubject } from "./same";
+import { calledIn } from "./named";
 
 const MOST = 10, kind = v.union(v.literal("slack"), v.literal("teams")), event = v.union(v.literal("grade.dropped"), v.literal("mention"));
 export type ChannelEvent = "grade.dropped" | "mention";
@@ -95,7 +96,7 @@ export const lookBack = internalMutation({
 });
 async function tellDrop(ctx: MutationCtx, run: Doc<"runs">, before: Doc<"runs">) {
   const fell = before.score! - run.score!;
-  const who = run.audience ? ` (${run.audience.name})` : "", what = run.subject && run.title ? `“${cut(run.title, 80)}” for ${run.host}` : run.host;
+  const who = run.audience ? ` (${run.audience.name})` : "", called = await calledIn(ctx, run.team, run.host), what = run.subject && run.title ? `“${cut(run.title, 80)}” for ${called}` : called;
   await tellChannels(ctx, run.team, "grade.dropped", {
     title: `${what}${who} dropped ${Math.round(fell)} points, from ${Math.round(before.score!)} to ${Math.round(run.score!)}`,
     text: cut((run.headline ?? "").replace(/\s+/g, " "), 300), link: `${site()}/app/tests/${run.uuid}?tab=compare`,

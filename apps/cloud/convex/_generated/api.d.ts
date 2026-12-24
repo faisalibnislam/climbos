@@ -49,6 +49,8 @@ import type * as meta from "../meta.js";
 import type * as models from "../models.js";
 import type * as money from "../money.js";
 import type * as months from "../months.js";
+import type * as named from "../named.js";
+import type * as namedRules from "../namedRules.js";
 import type * as names from "../names.js";
 import type * as origins from "../origins.js";
 import type * as outcomes from "../outcomes.js";
@@ -130,6 +132,8 @@ declare const fullApi: ApiFromModules<{
   models: typeof models;
   money: typeof money;
   months: typeof months;
+  named: typeof named;
+  namedRules: typeof namedRules;
   names: typeof names;
   origins: typeof origins;
   outcomes: typeof outcomes;

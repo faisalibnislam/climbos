@@ -14,6 +14,7 @@
     "./panels": "./convex/panelRules.ts",
     "./traffic": "./convex/trafficRules.ts",
     "./uploads": "./convex/uploads.ts",
+    "./named": "./convex/namedRules.ts",
     "./cut": "./convex/cut.ts",
     "./sizes": "./convex/sizes.ts",
     "./robots": "./robots.ts"

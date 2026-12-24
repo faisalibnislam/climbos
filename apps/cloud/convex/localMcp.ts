@@ -9,6 +9,7 @@ import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from
 import { atLeast, isPlatformOwner, limit, membership, note, person, provedStaff, staff, type Role } from "./access";
 import { fail, MINUTE } from "./lib";
 import { internal } from "./_generated/api";
+import { calledIn } from "./named";
 
 type Ctx = QueryCtx | MutationCtx;
 const teamArg = v.union(v.id("teams"), v.null());
@@ -194,7 +195,7 @@ export const next = internalMutation({
     const { team, user } = await macPerson(ctx, args.token, args.team), now = Date.now(), app = args.app.trim().slice(0, 40) || "Chat app";
     await seenBy(ctx, user, app);
     const test = (await waitingTests(ctx, user._id, team._id))[0];
-    if (test) return { test: test.uuid, host: test.host };
+    if (test) return { test: test.uuid, host: await calledIn(ctx, team._id, test.host) };
     for (const status of ["working", "waiting"] as const) {
       for (const j of await ctx.db.query("chatJobs").withIndex("by_by", (q) => q.eq("by", user._id).eq("team", team._id).eq("status", status)).take(50)) {
         // Another chat app holds it until it goes quiet; the same app asking again gets it back.
