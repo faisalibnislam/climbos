@@ -25,8 +25,9 @@ export function needsProof(run: Run, a: Analysis): Analysis {
   };
 }
 
-/** True when a visit couldn't go on: the person left over a problem, gave up on the task, or never reached the test's goal. */
+/** True when a visit couldn't go on: the person left over a problem, gave up on the task, or never reached the test's goal. A bot check is there because of the test's own browser, so ending at one is none of these. */
 export function stopped(run: Run, v: Visit): boolean {
+  if (v.leaveReason === "bot_check") return false;
   const goal = run.setup.goal;
   return isFriction(v.leaveReason) || v.interview?.task_outcome === "gave_up" || (!!(goal?.page || goal?.text) && v.reachedAt === undefined);
 }
@@ -35,12 +36,25 @@ export function stopped(run: Run, v: Visit): boolean {
 const pageOf = (url: string) => url.replace(/[?#].*$/, "").replace(/\/+$/, "");
 /** How close to the end of a visit a problem must be to have ended it, in steps. */
 const NEAR = 3;
+const words = (t: string) => new Set((t.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).map((w) => w.replace(/(ing|es|ed|s)$/, "")));
+/** Whether what a visitor noted is this problem: at least half of the title's longer words, and never just one. */
+function sameWords(title: string, note: string): boolean {
+  const a = words(title), b = words(note), both = [...a].filter((w) => b.has(w)).length;
+  return both >= 2 && both * 2 >= a.size;
+}
 /** True when a visit couldn't go on and this finding was among the last things it met. Someone who saw a typo early and left later over something else wasn't stopped by the typo. */
 export function stoppedOver(run: Run, v: Visit, f: Finding): boolean {
   if (!stopped(run, v)) return false;
-  const own = f.evidence.filter((e) => e.visitor === v.id);
-  if (own.length) return own.some((e) => e.step >= v.steps.length - NEAR);
-  // The writer names a few steps for everyone. The others count when they ended where the problem was seen.
+  const late = (steps: number[], of: Visit) => steps.some((s) => s >= of.steps.length - NEAR);
+  const own = f.evidence.filter((e) => e.visitor === v.id).map((e) => e.step);
+  if (own.length) return late(own, v);
+  // The writer names a few steps for everyone. For the others, what they noted themselves says when they met it.
+  const noted = v.steps.flatMap((s, n) => (sameWords(f.title, s.act.issue) ? [n] : []));
+  if (noted.length) return late(noted, v);
+  // Someone who noted nothing isn't guessed at when everyone who was named met it early and went on.
+  const named = run.visits.filter((x) => f.visitors.includes(x.id)).flatMap((x) => { const at = f.evidence.filter((e) => e.visitor === x.id).map((e) => e.step); return at.length ? [late(at, x)] : []; });
+  if (named.length && !named.includes(true)) return false;
+  // Otherwise they count when they ended where the problem was seen.
   const pages = new Set(f.evidence.flatMap((e) => { const s = run.visits.find((x) => x.id === e.visitor)?.steps[e.step]; return s ? [pageOf(s.url)] : []; }));
   return v.steps.slice(-NEAR).some((s) => pages.has(pageOf(s.url)));
 }

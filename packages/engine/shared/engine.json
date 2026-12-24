@@ -2989,19 +2989,19 @@
     "task" : [
       {
         "id" : "not_applicable",
-        "title" : "not_applicable"
+        "title" : "No task"
       },
       {
         "id" : "completed",
-        "title" : "completed"
+        "title" : "Finished it"
       },
       {
         "id" : "partly",
-        "title" : "partly"
+        "title" : "Finished part of it"
       },
       {
         "id" : "gave_up",
-        "title" : "gave_up"
+        "title" : "Gave up"
       }
     ]
   }

@@ -375,7 +375,7 @@ export class Analyst {
 - Describe groups only by what they did here. Don't explain results by stereotypes about age, gender, income or country, and don't generalise from one or two people.
 - These are simulations. Don't predict conversion rates or claim that real people will behave this way.
 ${ground(kind, run.setup)}- A ${w.reader}'s own slip isn't a problem of the ${w.site}: scrolling past something, or misreading what is plain. Report it only when several did the same.
-${behind(kind, run)}${few ? `- ${few.told}\n` : ""}${found.length ? `- FOUND ON THE PAGES lists what is on the pages, including parts nobody scrolled to. Never write that any of it is missing. When ${w.readers} looked for it and didn't see it, the problem is that it is hard to find: say so in the title too, and name the page it is on.\n` : ""}- If the ${w.site} did well, say so and list few findings.
+${behind(kind, run)}${few ? `- ${few.told}\n` : ""}${found.length ? `- FOUND ON THE PAGES lists what is on the pages, including parts nobody scrolled to. Never write that any of it is missing. When ${w.readers} looked for it and didn't see it, the problem is that it is hard to find: say so in the title too, name the page it is on, and don't advise adding it to a page that already has it.\n` : ""}- If the ${w.site} did well, say so and list few findings.
 - Write in plain, short sentences. No marketing language.
 - ${w.rule}`, [textBlock(`ANSWER KEY
 The ${w.key}: ${site.name}. ${site.purpose} For: ${site.audience}

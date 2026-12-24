@@ -216,12 +216,19 @@ export const trustTitles = { contact: "A way to get in touch", company: "Who run
 const STREET = /\b\d{1,5} (?:[A-Z][\w.'’-]* ){1,4}(?:Street|St|Road|Rd|Avenue|Ave|Lane|Ln|Boulevard|Blvd|Drive|Way)\b/;
 /** What the check read on the pages, seen by visitors or not: each reason to trust it, where it is and what it says. The report's writer must not call any of it missing. */
 export function foundOnPages(audit: Audit): string[] {
-  const signs = (audit.trust ?? []).filter((t) => t.page), lines = signs.map((t) => `${trustTitles[t.id]}${t.example ? `: “${t.example}”` : ""}, on ${t.page}`);
+  const texts = audit.pages.map((p) => ({ name: p.title || p.url, text: p.text.replace(/\s+/g, " ") }));
+  /** Every page the words are on, three by name, so nobody advises adding them where they already are. */
+  const where = (words: string, first: string) => {
+    const on = [...new Set([first, ...(words ? texts.filter((p) => p.text.includes(words)).map((p) => p.name) : [])])], more = on.length - 3;
+    return more > 0 ? `${on.slice(0, 3).join(", ")} and ${plural(more, "more page")}` : on.length > 1 ? `${on.slice(0, -1).join(", ")} and ${on.at(-1)}` : first;
+  };
+  const signs = (audit.trust ?? []).filter((t) => t.page), lines = signs.map((t) => `${trustTitles[t.id]}${t.example ? `: “${t.example}”` : ""}, on ${where(t.example, t.page)}`);
   // A page gives one way to get in touch, the first it shows, so a street address after an email would be lost.
-  if (audit.trust) for (const p of audit.pages) {
-    const street = STREET.exec(p.text.replace(/\s+/g, " "))?.[0];
-    if (street && !signs.some((t) => t.example.includes(street))) { lines.push(`A street address: “${street}”, on ${p.title || p.url}`); break; }
-    if (street) break;
+  if (audit.trust) for (const p of texts) {
+    const street = STREET.exec(p.text)?.[0];
+    if (!street) continue;
+    if (!signs.some((t) => t.example.includes(street))) lines.push(`A street address: “${street}”, on ${where(street, p.name)}`);
+    break;
   }
   return lines;
 }

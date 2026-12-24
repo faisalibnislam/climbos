@@ -38,7 +38,7 @@ export function VisitorsTab({ run, id, entries: given, visitor, step, go }: { ru
     };
   }, [all]);
   const setup = (run ?? all.find((e) => e.run)?.run)?.setup;
-  const pick = <K extends keyof Filters>(k: K, values: string[], name: (x: string) => string, any: string) => values.length > 1 && <Select label={any} value={f[k]} options={["", ...values]} title={(x) => (x ? name(x) : any)} onChange={(x) => setF({ ...f, [k]: x })} className="w-44" />;
+  const pick = <K extends keyof Filters>(k: K, values: string[], name: (x: string) => string, any: string) => values.length > 1 && <Select label={any} value={f[k]} options={["", ...values]} title={(x) => (x ? name(x) : any)} onChange={(x) => setF({ ...f, [k]: x })} className="w-52" />;
   const MODES: [Mode, string][] = [["replays", "Replays"], ["reel", "Hardest moments"], ["quotes", "Quotes"], ...(run && id ? [["ask", "Ask everyone"] as [Mode, string]] : []), ["cards", "Cards"]];
   const openReplay = (key: string, at: number) => { setMode("replays"); go("visitors", key, at); };
   return (

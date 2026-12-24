@@ -18,6 +18,12 @@ describe("what the site check found on the pages", () => {
     const a = audit({ trust: [{ id: "contact", page: "About us", example: "52 Harbour Lane" }] });
     expect(E.foundOnPages(a)).toEqual(["A way to get in touch: “52 Harbour Lane”, on About us"]);
   });
+  it("names every page it is on, so nobody advises adding it where it already is", () => {
+    const foot = "© 2026 Studio · operated by\nMaple Works LLC, 52 Harbour Lane", a = audit({ trust: [{ id: "company", page: "Studio", example: "Maple Works LLC" }], pages: ["Studio", "About us", "Work", "Contact", "Prices"].map((t) => page(`${HOME}${t}`, t, `${t} ${t === "Contact" ? "" : foot}`)) });
+    expect(E.foundOnPages(a)).toEqual(["Who runs it: a legal name or copyright line: “Maple Works LLC”, on Studio, About us, Work and 1 more page", "A street address: “52 Harbour Lane”, on Studio, About us, Work and 1 more page"]);
+    a.pages = a.pages.slice(0, 2);
+    expect(E.foundOnPages(a)[0]).toMatch(/on Studio and About us$/);
+  });
   it("is empty when nothing was found, in another language, and in older reports", () => {
     expect(E.foundOnPages(audit({ trust: undefined }))).toEqual([]);
     expect(E.foundOnPages(audit({ pages: [page(HOME, "Studio", "In 3 Easy steps along the way")], trust: [{ id: "contact", page: "", example: "" }] }))).toEqual([]);
@@ -74,5 +80,49 @@ describe("why a problem ranks where it does says how people left", () => {
   it("still says so when nobody left over anything", () => {
     expect(points("satisfied", "seen_enough", "not_for_me")).toBe("None of them left over a problem.");
     expect(points("satisfied")).toBe("They didn’t leave over it.");
+  });
+});
+
+// Steps, reasons and citations as they were in the second test of airly.io on 2026-12-24.
+describe("who couldn’t go on over a problem", () => {
+  const banner: E.Finding = { ...base.analysis!.findings[0]!, title: "Cookie banner covers the wish box", detail: "The cookie banner sat over the input box.", visitors: ["V01", "V04", "V05"], evidence: [{ visitor: "V04", step: 0 }, { visitor: "V05", step: 0 }], severity: "low" };
+  const visit = (id: string, leaveReason: E.Leave, task_outcome: E.TaskOutcome, issues: string[], path = ""): E.Visit => {
+    const v = structuredClone(E.completed(base)[0]!);
+    return { ...v, id, leaveReason, reachedAt: undefined, interview: { ...v.interview!, task_outcome }, steps: issues.map((issue, index) => ({ ...structuredClone(v.steps[0]!), index, url: `https://studio.example/${path}`, act: { ...v.steps[0]!.act, issue } })) };
+  };
+  const maya = ["Cookie banner covers the chat box", "No pricing visible up top", "", "Big decorative image with no info", "No pricing; heavy animations instead of info"];
+  const run = (...visits: E.Visit[]): E.Run => ({ ...structuredClone(base), setup: { ...base.setup, goal: undefined }, visits });
+  const others = [visit("V04", "task_done", "partly", ["Cookie banner covers the input box", "", "", ""]), visit("V05", "bot_check", "gave_up", ["Cookie banner covers part of the chat box and the logos", "", "", "The chat hangs and then asks for a human verification check"])];
+  const over = (r: E.Run, id: string, f = banner) => E.stoppedOver(r, r.visits.find((v) => v.id === id)!, f);
+
+  it("someone who noted it early and gave up later over something else wasn’t stopped by it", () => {
+    const r = run(visit("V01", "not_for_me", "gave_up", maya), ...others);
+    expect(over(r, "V01")).toBe(false);
+    expect(E.measuredSeverity(r, banner)).toMatchObject({ hit: 3, stopped: 0 });
+  });
+  it("someone who noted it at the end was", () => {
+    expect(over(run(visit("V01", "frustrated", "gave_up", ["", "", "", "", "The cookie banner covers the box and won’t close"]), ...others), "V01")).toBe(true);
+  });
+  it("someone who noted nothing isn’t guessed at when everyone who was cited went on", () => {
+    expect(over(run(visit("V01", "not_for_me", "gave_up", ["", "", "", "", ""]), ...others), "V01")).toBe(false);
+  });
+  it("but still is when it ended the visit of someone who was cited", () => {
+    const f = { ...banner, evidence: [{ visitor: "V04", step: 3 }] };
+    expect(over(run(visit("V01", "frustrated", "gave_up", ["", "", "", "", ""]), ...others), "V01", f)).toBe(true);
+    expect(over(run(visit("V01", "frustrated", "gave_up", ["", "", "", "", ""], "elsewhere"), ...others), "V01", f)).toBe(false);
+  });
+  it("a visit that ended at a bot check stopped over that, not over the website", () => {
+    const f = { ...banner, title: "The chat never answers", evidence: [{ visitor: "V05", step: 3 }] };
+    expect(over(run(...others), "V05", f)).toBe(false);
+    expect(E.stopped(run(...others), others[1]!)).toBe(false);
+  });
+});
+
+describe("every stored value has words of its own", () => {
+  // Actions are only ever read by Claude, and an effort stands in the middle of a line.
+  it("nobody reads a name such as gave_up", async () => {
+    const { titles } = (await import("../shared/engine.json", { with: { type: "json" } })).default as unknown as { titles: Record<string, unknown> };
+    const raw = Object.entries(titles).filter(([kind]) => kind !== "action" && kind !== "effort").flatMap(([kind, list]) => (Array.isArray(list) ? list as { id: string; title: string }[] : []).filter((t) => /_/.test(t.title) || !/^[\p{Lu}\d]/u.test(t.title)).map((t) => `${kind}: ${t.title}`));
+    expect(raw).toEqual([]);
   });
 });
