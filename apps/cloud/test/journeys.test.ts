@@ -80,8 +80,10 @@ async function playAd(t: T, visits: { body: string }[]) {
 const own = visit(["/", AD_CLICK]), other = visit(["/", "/ad/2"]);
 
 describe("clickers", () => {
-  test("counts the finished people who reached the ad's own page, or a page below it", () => {
-    expect(clickers([visit(["/", "/ad/own?x=1"]), visit(["/", "/ad/own/site/2"]), visit(["/", "/ad/2"]), visit(["/", "/ad/owner"]), visit(["/result/5"])])).toBe(2);
+  test("counts the finished people who reached the ad's own page, or a page below it, and not those who chose a link under the ad", () => {
+    // Such a link has a page of its own, so those people never meet the landing page.
+    expect(clickers([visit(["/", "/ad/own/site/2"])])).toBe(0);
+    expect(clickers([visit(["/", "/ad/own?x=1"]), visit(["/", "/ad/own/more"]), visit(["/", "/ad/own/site/2"]), visit(["/", "/ad/2"]), visit(["/", "/ad/owner"]), visit(["/result/5"])])).toBe(2);
     expect(clickers([visit(["/", AD_CLICK, "/", AD_CLICK])])).toBe(1);
   });
   test("leaves out anyone who didn't finish or has no interview, and what can't be read", () => {
@@ -183,7 +185,7 @@ describe("the page side waits for the ad side", () => {
 });
 
 describe("the page side gets the people who clicked", () => {
-  const five = [own, other, visit(["/", "/ad/own/site/2"]), other, visit(["/", "/search"])];
+  const five = [own, other, visit(["/", "/ad/own/more"]), other, visit(["/", "/search"])];
 
   test("it is handed the ad side's report and visits, counts the clickers as its visitors, and gets no reasons", async () => {
     const t = start(), ann = await ready(t), { ad, page, sides } = await pair(t, ann);
