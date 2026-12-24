@@ -101,9 +101,10 @@ export const of = internalQuery({
   },
 });
 
-export async function brandOf(ctx: QueryCtx, team: Doc<"teams">) {
+/** With `asked`, the report goes to someone who asked for an audit on the team's website, so it carries the team's name even without branding of its own. */
+export async function brandOf(ctx: QueryCtx, team: Doc<"teams">, asked = false) {
   const b = team.branding;
-  return b?.on ? { company: b.company, color: b.color, website: b.website, footer: b.footer, logo: b.logo ? await ctx.storage.getUrl(b.logo) : null } : null;
+  return b?.on ? { company: b.company, color: b.color, website: b.website, footer: b.footer, logo: b.logo ? await ctx.storage.getUrl(b.logo) : null } : asked ? { company: team.name, color: "#4d6043", website: "", footer: "", logo: null } : null;
 }
 async function open(ctx: QueryCtx, share: string, host: string | null) {
   const s = await ctx.db.query("shares").withIndex("by_token", (q) => q.eq("token", share)).unique();
@@ -129,7 +130,7 @@ export const view = internalQuery({
     const words = args.language ? await textOf(ctx, found.run._id, `language:${args.language}`) : null;
     // Readers of a link see the report, not what it cost or who runs the team.
     const { charged: _c, limit: _l, source: _s, folder: _f, schedule: _t, pair: _p, side: _d, relation: _r, ...report } = await whole(ctx, found.run);
-    return { ...report, /** Its visitors are the people who clicked an ad under test. */ fromAd: landing(found.run), study: null, words, brand: await brandOf(ctx, found.team), parts: found.parts };
+    return { ...report, /** Its visitors are the people who clicked an ad under test. */ fromAd: landing(found.run), study: null, words, brand: await brandOf(ctx, found.team, Boolean(found.run.asked)), parts: found.parts };
   },
 });
 /** One audience's finished report on a combined link. The link must be that study's, and the test one of its audiences. */
@@ -164,7 +165,7 @@ export const image = internalQuery({
 /** The team's branding, for exports and the API. */
 export const brand = internalQuery({
   args: { token: v.string(), team: teamArg, /** To put on a report, which a key that reads reports may have. */ report: v.optional(v.boolean()) },
-  handler: async (ctx, args) => await brandOf(ctx, (await caller(ctx, args.token, args.team, args.report ? "runs:read" : "branding:read")).team),
+  handler: async (ctx, args) => await brandOf(ctx, (await caller(ctx, args.token, args.team, args.report ? "runs:read" : "branding:read")).team, args.token.startsWith("cos_rq_")),
 });
 /** Whether an address belongs to a team. The web server asks before it answers for a host it doesn't know. */
 export const host = internalQuery({

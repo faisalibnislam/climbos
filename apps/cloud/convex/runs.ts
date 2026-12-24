@@ -38,6 +38,7 @@ import { fitsTraffic, sameMix } from "./trafficRules";
 import { EMAILS as EMAIL_MIMES, FETCHED_MIMES, FETCHED_SIZE, MOST_ASKERS, MOST_FETCHED, MOST_FILES, OFFICE, SERIES } from "./uploads";
 import { MOST_BODY } from "./sizes";
 import { wakeRunner } from "./wake";
+import { checked, over as askOver } from "./intake";
 
 const teamArg = v.union(v.id("teams"), v.null());
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -640,7 +641,14 @@ export const save = internalMutation({
     if (over) Object.assign(change, { lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined });
     await ctx.db.patch(run._id, change);
     if (over && args.memories) await keepMemories(ctx, run, args.memories);
-    if (args.status && args.status !== run.status && !run.deletedAt) {
+    if (run.asked && !run.deletedAt) {
+      const now = { ...run, ...change };
+      if (args.body?.includes('"audit":')) await checked(ctx, now, args.body);
+      // Nobody is there to raise a limit: the report is written from the visitors who are done.
+      if (args.pause === "limit" && run.pause !== "limit") await ctx.db.patch(run._id, { command: "finish" });
+      if (over && args.status !== run.status) await askOver(ctx, now);
+    }
+    if (args.status && args.status !== run.status && !run.deletedAt && !run.asked) {
       const event = args.status === "finished" ? "run.finished" : args.status === "paused" ? "run.paused" : args.status === "failed" || args.status === "interrupted" ? "run.failed" : null;
       if (event) await announce(ctx, run.team, event, { ...summary({ ...run, ...change }), ...(await saidOf(ctx, run)), id: run.uuid });
       if (event === "run.finished") await problems.note(ctx, { ...run, ...change });
@@ -831,7 +839,8 @@ export const claim = internalMutation({
         const ended = (await ctx.db.get(run._id))!;
         await tellBroken(ctx, ended, said);
         if (waits(run)) continue;
-        await announce(ctx, run.team, "run.failed", { ...summary(ended), ...(await saidOf(ctx, run)), id: run.uuid });
+        if (ended.asked) await askOver(ctx, ended);
+        else await announce(ctx, run.team, "run.failed", { ...summary(ended), ...(await saidOf(ctx, run)), id: run.uuid });
         await noteAfter(ctx, ended);
         continue;
       }

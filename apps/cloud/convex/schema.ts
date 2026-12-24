@@ -6,8 +6,25 @@ export const role = v.union(v.literal("owner"), v.literal("admin"), v.literal("m
 export const runStatus = v.union(v.literal("queued"), v.literal("running"), v.literal("paused"), v.literal("finished"), v.literal("interrupted"), v.literal("failed"));
 export const command = v.union(v.literal("pause"), v.literal("resume"), v.literal("finish"), v.literal("cancel"));
 export const pauseReason = v.union(v.literal("owner"), v.literal("limit"), v.literal("credit"), /** climbOS reached its own monthly limit at Anthropic. */ v.literal("month"));
-export const scope = v.union(v.literal("runs:read"), v.literal("runs:write"), v.literal("branding:read"));
-export const webhookEvent = v.union(v.literal("run.finished"), v.literal("run.paused"), v.literal("run.failed"), v.literal("grade.dropped"));
+export const scope = v.union(v.literal("runs:read"), v.literal("runs:write"), v.literal("branding:read"), /** Only to hand in audit requests and follow them (intake.ts). */ v.literal("requests:write"));
+export const webhookEvent = v.union(v.literal("run.finished"), v.literal("run.paused"), v.literal("run.failed"), v.literal("grade.dropped"),
+  v.literal("request.confirm"), v.literal("request.checked"), v.literal("request.ready"), v.literal("request.failed"));
+/** Whether a visitor is asked for a detail. */
+export const asked = v.union(v.literal("no"), v.literal("optional"), v.literal("needed"));
+/** How audits asked for on another website are handled: one set for each connection. */
+export const intakeRules = {
+  /** What runs. "checksFirst" says what the technical checks found while the visitors still visit. */ run: v.union(v.literal("checksFirst"), v.literal("quick"), v.literal("full"), v.literal("checks")),
+  /** What may be asked for. Empty means everything. */ types: v.array(v.string()),
+  start: v.union(v.literal("confirm"), v.literal("once"), v.literal("approve")),
+  report: v.union(v.literal("all"), v.literal("link"), v.literal("part")),
+  /** Who writes to the visitor: the team's own system, told by webhook, or climbOS in the team's name. */ mails: v.union(v.literal("own"), v.literal("climbos")),
+  ask: v.object({ name: asked, company: asked, phone: asked }),
+  /** Addresses that hear of a request. One that isn't a teammate's confirms once: until then it has a `key`. */ tell: v.array(v.object({ email: v.string(), key: v.optional(v.string()) })),
+  /** Slack and Teams channels hear of it too. */ channels: v.boolean(),
+  /** Micro-dollars a calendar month (UTC). */ monthLimit: v.number(),
+  /** Audits in 30 days for one address, and for one website. */ perPerson: v.number(), perSite: v.number(),
+  /** The group that takes part, and how many of it in a full test. Without them, people who fit the type. */ set: v.optional(v.string()), visitors: v.optional(v.number()),
+};
 export const runKind = v.union(v.literal("full"), v.literal("quick"));
 /**
  * adToPage: side 0 is a search ad, side 1 its landing page, which waits for the people who clicked.
@@ -53,6 +70,8 @@ export default defineSchema({
     connect: v.optional(v.object({ gmail: v.optional(v.boolean()), googleAds: v.optional(v.boolean()), meta: v.optional(v.boolean()) })),
     /** Anyone may make an account. Off, only invited people can. */
     openSignUp: v.optional(v.boolean()),
+    /** Whether every team may use the API and the MCP server. Off, only teams with access of their own can. */
+    doors: v.optional(v.object({ api: v.optional(v.boolean()), mcp: v.optional(v.boolean()) })),
     by: v.id("users"), updatedAt: v.number(),
   }),
   /** What climbOS's own key spent in a month, and what is set aside for calls in progress. */
@@ -125,6 +144,7 @@ export default defineSchema({
     held: v.number(),
     customKeyAllowed: v.optional(v.boolean()),
     fixesAllowed: v.optional(v.boolean()),
+    /** This team may use the API or the MCP server while they are closed to others. */ doors: v.optional(v.object({ api: v.optional(v.boolean()), mcp: v.optional(v.boolean()) })),
     /** climbOS pays for everything this team runs. */
     house: v.optional(v.boolean()),
     /** Buys a pack when credit runs low, up to a monthly limit. */
@@ -245,6 +265,7 @@ export default defineSchema({
     /** Where the visitors run. */
     place: v.union(v.literal("cloud"), v.literal("mac")),
     host: v.string(),
+    /** The audit request it plays. Such a test is somebody else's, so it stays out of the team's projects, grades, problems and weekly email. */ asked: v.optional(v.id("asks")),
     /** Visitors start from this person's saved sign-in for the host. */
     signedIn: v.optional(v.boolean()),
     /** A quick check has three visitors and a one-page answer. */
@@ -466,6 +487,25 @@ export default defineSchema({
     team: v.id("teams"), name: v.string(), hash: v.string(), tail: v.string(), scopes: v.array(scope),
     by: v.id("users"), createdAt: v.number(), usedAt: v.optional(v.number()),
   }).index("by_hash", ["hash"]).index("by_team", ["team"]),
+
+  /** A connection that hands in audit requests, such as another website. Its key can do nothing else. */
+  intakes: defineTable({
+    team: v.id("teams"), key: v.id("apiKeys"), name: v.string(), by: v.id("users"), ...intakeRules,
+    /** The month whose limit was nearly reached, or reached, and reported. */ nearly: v.optional(v.string()), full: v.optional(v.string()), createdAt: v.number(),
+  }).index("by_key", ["key"]).index("by_team", ["team"]),
+  /** One audit someone asked for. Who they are is forgotten after 90 days (`forgottenAt`). */
+  asks: defineTable({
+    team: v.id("teams"), intake: v.id("intakes"), ref: v.string(), state: v.union(v.literal("confirm_email"), v.literal("waiting_for_approval"), v.literal("checking"), v.literal("testing"), v.literal("ready"), v.literal("refused"), v.literal("failed")),
+    email: v.optional(v.string()), name: v.optional(v.string()), company: v.optional(v.string()), phone: v.optional(v.string()),
+    type: v.string(), /** What it is about, in a few words: a website's address or a title. */ about: v.string(), /** The website, for the limit of each site. */ site: v.optional(v.string()),
+    /** What to start, as the web server reads it. */ input: v.optional(v.string()), /** The most its test may spend. */ most: v.number(),
+    /** Why it waits or didn't work, for the team. */ problem: v.optional(v.string()), /** The caller's own key, so a second press is the same request. */ once: v.optional(v.string()),
+    /** Hashes of the link that confirms the address, and of the pass its test is started and read with, which ends at `passUntil`. */ secret: v.optional(v.string()), pass: v.optional(v.string()), passUntil: v.optional(v.number()),
+    run: v.optional(v.id("runs")), /** Such as 2026-12. */ month: v.string(), /** Micro-dollars: set aside until its test ends, then what it cost. */ cost: v.number(),
+    /** JSON: what the technical checks found, and the report in short. */ checks: v.optional(v.string()), result: v.optional(v.string()), share: v.optional(v.string()),
+    createdAt: v.number(), updatedAt: v.number(), forgottenAt: v.optional(v.number()),
+  }).index("by_ref", ["ref"]).index("by_team", ["team"]).index("by_month", ["intake", "month"]).index("by_email", ["intake", "email"]).index("by_site", ["intake", "site"]).index("by_once", ["intake", "once"])
+    .index("by_secret", ["secret"]).index("by_pass", ["pass"]).index("by_run", ["run"]).index("by_forgotten", ["forgottenAt"]),
 
   /** Sign-in for the remote MCP server: apps that registered, codes and tokens. */
   oauthClients: defineTable({ client: v.string(), name: v.string(), redirects: v.array(v.string()), createdAt: v.number() }).index("by_client", ["client"]),

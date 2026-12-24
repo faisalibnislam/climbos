@@ -59,7 +59,7 @@ export const fieldsInput = z.record(z.string().max(60), z.string()).superRefine(
     if (v.length > most) ctx.addIssue({ code: "custom", path: [k], message: `${Object.hasOwn(FIELD_CALLED, k) ? FIELD_CALLED[k] : `${k} is`} over ${most.toLocaleString("en-US")} characters.` });
   }
 });
-const subjectInput = z.object({
+export const subjectInput = z.object({
   type: z.enum(subjectTypes), title: z.string().trim().max(200).optional(), text: z.string().refine((t) => t.length <= MOST_TEXT, "The text is over 100,000 characters.").optional(), link: z.string().trim().max(2000).optional(),
   files: z.array(z.string().min(1).max(100)).max(MOST_FILES, `A test can have at most ${MOST_FILES} files.`).default([]),
   fields: fieldsInput.default({}),

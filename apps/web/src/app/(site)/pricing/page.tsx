@@ -11,7 +11,7 @@ const ASKED = [
   ["Why is the price of a test an estimate?", "A visitor who leaves after two clicks takes less than one who reads twelve pages. The estimate is for a typical site. The report shows what the test really took."],
   ["What if it costs more than I expected?", "Every test has a limit, which you can change before you start. When it’s reached, the test pauses and asks you. It never goes past the limit by itself."],
   ["Do I pay for a test that fails?", "If it fails because of a fault of ours, write to us and we’ll return the credit it used."],
-  ["What costs nothing extra?", "Team members, reports, sharing, your own branding, the API, and the checks that don’t use AI."],
+  ["What costs nothing extra?", "Team members, reports, sharing, your own branding, and the checks that don’t use AI."],
 ] as const;
 export default async function Pricing() {
   const [{ buying }, sizes] = await Promise.all([openings(), prices()]);

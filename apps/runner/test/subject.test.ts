@@ -92,7 +92,8 @@ describe("tests of a page", () => {
     expect(run.audit!.pages[0]!.url).toBe(SCENE);
     expect(run.audit!.pages[0]!.text).toContain("Fresh bread <script>alert(1)</script>");
     expect(run.audit!.pages[0]!.text).not.toContain("missing");
-    expect(run.audit!.checks).toEqual([]);
+    // What was shown and what was left out are always said. Both were fine here, and neither counts towards a grade.
+    expect(run.audit!.checks.map((c) => [c.id, c.result, c.weight])).toEqual([["cut", "pass", 0], ["pictures", "pass", 0]]);
     const visit = run.visits[0]!;
     expect(visit.steps.map((s) => s.act.action)).toEqual(["scroll_down", "leave"]);
     expect(visit.steps.every((s) => s.url.startsWith(SCENE))).toBe(true);

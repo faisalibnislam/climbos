@@ -55,7 +55,7 @@ export async function weekOf(ctx: MutationCtx, team: Doc<"teams">, now: number):
   const called = await calledAll(ctx, team._id, [...recent.filter((r) => r.date >= since).map((r) => r.host), ...problems.map((p) => p.host)]);
   for (const r of recent) {
     if (r.date < since) break;
-    if (r.watch) continue;
+    if (r.watch || r.asked) continue;
     const m = moveOf(r, recent);
     // An email's grade isn't its website's, so it goes by its own name.
     if (isNews(m)) moved.push({ host: r.subject && r.title ? `${r.title} (${called(r.host)})` : called(r.host), before: m.before, after: m.after, uuid: r.uuid });

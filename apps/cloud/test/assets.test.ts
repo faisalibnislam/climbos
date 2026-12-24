@@ -26,7 +26,7 @@ async function join(t: T, email: string) {
   if (!r.ok) throw new Error(r.message);
   const { secret } = await t.mutation(i.auth.beginTotp, { token: r.token });
   await t.mutation(i.auth.confirmTotp, { token: r.token, code: await totpAt(secret, Math.floor(Date.now() / 30_000)), name: "Ann Lee" });
-  const { createTeam } = await import("../convex/teams");
+  const { createTeam } = await import("./open");
   await t.run(async (c) => { const u = await c.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique(); if (!u!.lastTeam) await c.db.patch(u!._id, { lastTeam: await createTeam(c, u!._id, "Ann’s team") }); });
   return { token: r.token, team: (await t.query(i.auth.me, { token: r.token })).team as Id<"teams"> };
 }

@@ -1,6 +1,7 @@
 import { Branded } from "@/site/branded";
 import { big, Closing, Facets, lede, More, Questions, Top, wrap } from "@/site/parts";
 import { asked, crumbs, Facts, meta } from "@/site/seo";
+import { openings } from "@/site/state";
 
 export const metadata = meta("/for/agencies");
 const ASKED = [
@@ -9,7 +10,8 @@ const ASKED = [
   ["Can I test a site before I’ve won the client?", "You need permission to test a site, unless you only read public pages as any visitor could and the site’s terms allow it. Asking for that permission is a good first conversation."],
   ["Can everyone at the agency use one balance?", "Yes. A team shares its credit. You choose who can start tests and who can only read reports, and team members cost nothing extra."],
 ] as const;
-export default function Agencies() {
+export default async function Agencies() {
+  const { api } = await openings();
   return (
     <>
       <Facts data={[crumbs([["Agencies", "/for/agencies"]]), asked(ASKED)]} />
@@ -34,7 +36,7 @@ export default function Agencies() {
       </section>
       <section className={`${wrap} grid gap-12 py-20 sm:py-28 lg:grid-cols-[360px_1fr] lg:gap-16`}>
         <h2 className={big}>Room for all your clients</h2>
-        <Facets items={[["A page per website", "Every site keeps its own tests, problems and history. Pin the ones you open most."], ["Roles for your team", "Some people start tests, some only read. Clients get a link and need no account."], ["Into your own tools", "Start tests and read results over the API, or get a webhook when one finishes."], ["More than websites", "Test the client’s newsletter, ads, proposal or app listing from the same place."]]} />
+        <Facets items={[["A page per website", "Every site keeps its own tests, problems and history. Pin the ones you open most."], ["Roles for your team", "Some people start tests, some only read. Clients get a link and need no account."], api ? ["Into your own tools", "Start tests and read results over the API, or get a webhook when one finishes."] : ["News where you work", "climbOS posts to Slack or Teams when a grade drops or someone mentions you."], ["More than websites", "Test the client’s newsletter, ads, proposal or app listing from the same place."]]} />
       </section>
       <Questions list={ASKED} />
       <More title="Read next" paths={["/test/websites", "/pricing", "/guides/simulated-users-or-real-people"]} />

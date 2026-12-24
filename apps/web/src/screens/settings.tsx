@@ -1,5 +1,6 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ModelUse } from "@climbos/engine";
 import { call, Problem, refresh, useAct, useData, type Answer } from "@/lib/call";
@@ -375,7 +376,7 @@ function Domain({ t, can }: { t: Team; can: boolean }) {
 // API and apps
 
 const scopes = [["runs:read", "Read tests and reports"], ["runs:write", "Start, pause and delete tests, using the team’s credit"], ["branding:read", "Read the branding"]] as const;
-const events = [["run.finished", "A report is ready"], ["run.paused", "A test paused"], ["run.failed", "A test stopped without a report"], ["grade.dropped", "A scheduled test’s grade dropped"]] as const;
+const events = [["run.finished", "A report is ready"], ["run.paused", "A test paused"], ["run.failed", "A test stopped without a report"], ["grade.dropped", "A scheduled test’s grade dropped"], ["request.confirm", "Someone asked for an audit and has to confirm their address"], ["request.checked", "An audit’s technical checks are in"], ["request.ready", "An audit is ready"], ["request.failed", "An audit didn’t work"]] as const;
 const trackers = { github: "GitHub", linear: "Linear", jira: "Jira" } as const;
 type Kind = keyof typeof trackers;
 function Trackers({ t, can }: { t: Team; can: boolean }) {
@@ -426,11 +427,13 @@ function Connections({ t }: { t: Team }) {
   return (
     <>
       {error && <Notice text={error} />}
-      <Card title="Claude, ChatGPT and other chat apps" note={<>Add this as a connector in your chat app and sign in. It can then start tests with the team’s credit and read reports.{mcp && " It can’t play tests on your own plan: for that, connect climbos-local below."}</>}><Row title={<span className="font-mono">{site}/api/mcp</span>}><Copy text={`${site}/api/mcp`} label="Copy address" /></Row></Card>
+      {t.doors.mcp && <Card title="Claude, ChatGPT and other chat apps" note={<>Add this as a connector in your chat app and sign in. It can then start tests with the team’s credit and read reports.{mcp && " It can’t play tests on your own plan: for that, connect climbos-local below."}</>}><Row title={<span className="font-mono">{site}/api/mcp</span>}><Copy text={`${site}/api/mcp`} label="Copy address" /></Row></Card>}
       <ChatApps />
       {t.fixes && <Trackers t={t} can={can} />}
       <Channels />
-      {!can ? <OnlyAdmins what="API keys and webhooks" /> : <>
+      {!t.doors.api && !t.doors.mcp && !k?.keys.length ? null : !can ? <OnlyAdmins what="API keys and webhooks" /> : <>
+        {!t.doors.api && !t.doors.mcp && <Notice tone="amber" text="The API isn’t open for this team, so its keys don’t work now." />}
+        <Card title="Audits from your website" note="Visitors of your own website ask for an audit, climbOS runs it, and the report goes back in your name."><Row title={<Link href="/app/requests?tab=connections" className={inlineLink}>Audit requests</Link>} /></Card>
         {k && k.apps.length > 0 && <Card title="Connected apps">{k.apps.map((a) => <Row key={a.family} title={a.name} note={`Connected by ${a.person}, ${day(a.at)}`}><Button disabled={busy} onClick={() => void act(async () => { await call("keys.disconnect", { team, family: a.family }); refresh("keys.list"); })}>Disconnect</Button></Row>)}</Card>}
         <Card title="API keys" action={<Button size="small" icon="plus" onClick={() => setMakes("key")}>New key</Button>} note={<>Use a key from your own server to run tests and fetch white-label reports. <a href="/docs" className={inlineLink}>API documentation</a></>}>
           {k && !k.keys.length && <Row title={<span className="text-fg-2">No keys yet</span>} />}

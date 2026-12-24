@@ -32,7 +32,7 @@ export async function historyOf(ctx: QueryCtx, team: Id<"teams">, host: string, 
 /** The newest grade of each of the team's other sites, from tests of the same subject. A competitor it watches isn't one of them. */
 export async function othersOf(ctx: QueryCtx, team: Id<"teams">, host: string, subject?: string, room = budget(6_000_000), scale?: number) {
   const recent = await some(room, ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team).eq("deletedAt", undefined)).order("desc"), 300), seen = new Map<string, number>();
-  for (const r of recent) { const h = norm(r.host); if (h !== host && !r.watch && counted(r) && sameSubject(r.subject, subject) && (scale === undefined || sameScale(r, { scale })) && !seen.has(h)) seen.set(h, r.score!); }
+  for (const r of recent) { const h = norm(r.host); if (h !== host && !r.watch && !r.asked && counted(r) && sameSubject(r.subject, subject) && (scale === undefined || sameScale(r, { scale })) && !seen.has(h)) seen.set(h, r.score!); }
   const called = await calledAll(ctx, team, seen.keys());
   return [...seen].map(([h, grade]) => ({ host: called(h), grade }));
 }

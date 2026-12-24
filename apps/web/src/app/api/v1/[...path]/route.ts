@@ -5,6 +5,7 @@ import { CloudError } from "@/server/cloud";
 import { exportHtml, exportPair, pdfOf, reportResponse } from "@/server/report";
 import { readable, type StartInput } from "@/server/tests";
 import { lost } from "@/server/lost";
+import * as intake from "@/server/intake";
 
 export const maxDuration = 120;
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
@@ -63,6 +64,11 @@ async function answer(request: Request, path: string[]): Promise<Response> {
     if (!action) return json(await api.compare(who, id));
     if (action === "report") { const { html, host } = await exportPair({ token, team: null }, id), format = q.get("format") === "pdf" ? "pdf" : "html"; return reportResponse(format === "pdf" ? await pdfOf(html) : html, host, format); }
   }
+  // Audit requests from another website. Their key can do nothing else here.
+  if (kind === "requests" && id === "options" && !action && m === "GET") return json(await intake.options(token));
+  if (kind === "requests" && !id && m === "POST") return json(await intake.ask(token, await bodyOf(request), request.headers.get("idempotency-key") ?? undefined), 202);
+  if (kind === "requests" && id && !action && m === "GET") return json(await intake.get(token, id));
+  if (kind === "requests" && id && action === "report" && m === "GET") { const format = q.get("format") === "html" ? "html" : "pdf", r = await intake.report(token, id, format); return reportResponse(r.body, r.host, format); }
   if (kind === "problems" && !id && m === "GET") return json({ data: await api.problems(who, q.get("website") ?? undefined) });
   if (kind === "problems" && !id && m === "POST") {
     const b = await bodyOf(request);

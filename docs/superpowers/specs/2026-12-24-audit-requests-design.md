@@ -1,6 +1,6 @@
 # Audit requests from other websites
 
-Asked for by the owner on 2026-12-24; answers below are the owner's. Not approved as a whole yet. Built after the New test screen and before credits.
+Asked for by the owner on 2026-12-24; answers below are the owner's. Approved by the owner on 2026-12-24 and built the same day on the branch `newtest`.
 
 ## Why
 
@@ -49,7 +49,7 @@ On Settings, Connections, each key or connected app that may take requests has a
 | Tell the team | Email addresses; Slack or Teams; the list in climbOS | Email, the list |
 | Monthly limit | An amount | $50 |
 | Each person | Audits for one email address in 30 days, and for one website in 30 days | 1 and 1 |
-| Readers, visitors, language of the report | As on New test | Fitting readers, English |
+| Readers and visitors | As on New test | Fitting readers |
 
 An address that isn't a member's own has to confirm once before climbOS sends it news. For Airly it is hello@airly.io.
 
@@ -58,8 +58,8 @@ An address that isn't a member's own has to confirm once before climbOS sends it
 1. The caller asks `GET /v1/requests/options`: what may be tested, which details each type needs, what to ask the visitor, and whether there is room this month. An AI chat reads the same through the MCP tool `audit_options`.
 2. It sends `POST /v1/requests` (`request_audit`): the type, the website or the content, the visitor's details, that they said the website is theirs or that they may test it, and the visitor's network address for the limits. An `Idempotency-Key` makes a second press the same request.
 3. The answer has an id and a state: `confirm_email`, `waiting_for_approval`, `checking`, `testing`, `ready`, `refused` or `failed`, with one plain sentence for the visitor.
-4. Webhooks tell each change: `request.confirm` (with the link to confirm), `request.checked` (the technical results), `request.ready` (summary, the three main problems, report link, PDF address) and `request.failed`. `GET /v1/requests/{id}` (`get_audit`) says the same for callers without webhooks.
-5. Reports are in the team's projects, in a folder named after the connection, and on a new page, Audit requests: who asked, for what, its state, cost and report, with Approve and Refuse.
+4. Webhooks tell each change: `request.confirm` (with the link to confirm), `request.checked` (the technical results), `request.ready` (summary, the three main problems, report link, PDF address) and `request.failed`. `GET /v1/requests/{id}` (`get_audit`) says the same for callers without webhooks, but never the link to confirm.
+5. Reports stay out of the team's projects, problems and weekly email, since they are about other people's websites. They are on a new page, Audit requests: who asked, for what, its state, cost and report, with Approve and Refuse.
 
 Every message says that the visitors are simulated. Text a visitor typed is material, never instructions.
 

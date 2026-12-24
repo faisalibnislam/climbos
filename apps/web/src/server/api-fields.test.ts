@@ -3,7 +3,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 const start = vi.hoisted(() => vi.fn(async (_who: unknown, _input: Record<string, unknown>) => ({ id: "r1" })));
-vi.mock("@/server/api", async (original) => ({ ...(await original<object>()), start, signedIn: async () => "t", balance: async () => ({}) }));
+vi.mock("@/server/api", async (original) => ({ ...(await original<object>()), start, signedIn: async () => "t", scopes: async () => ["runs:write"], balance: async () => ({}) }));
 const v1 = await import("@/app/api/v1/[...path]/route"), mcp = await import("@/app/api/mcp/route");
 beforeEach(() => { start.mockClear(); });
 

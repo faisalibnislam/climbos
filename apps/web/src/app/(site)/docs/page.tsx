@@ -1,4 +1,8 @@
 import Link from "next/link";
+import { notFound } from "next/navigation";
+import { cloud } from "@/server/cloud";
+import { token } from "@/server/session";
+import { openings } from "@/site/state";
 import { meta } from "@/site/seo";
 
 export const metadata = meta("/docs");
@@ -18,9 +22,18 @@ function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
     </table></div>
   );
 }
-const SECTIONS = [["keys", "API keys"], ["tests", "Tests"], ["subject", "Emails, ads and documents"], ["result", "The result"], ["problems", "Problems and retests"], ["compare", "Comparisons"], ["reports", "Reports and links"], ["errors", "Errors and limits"], ["webhooks", "Webhooks"], ["mcp", "Chat apps (MCP)"], ["oauth", "Let your users connect"]] as const;
+const SECTIONS = [["keys", "API keys"], ["tests", "Tests"], ["subject", "Emails, ads and documents"], ["result", "The result"], ["problems", "Problems and retests"], ["compare", "Comparisons"], ["reports", "Reports and links"], ["errors", "Errors and limits"], ["webhooks", "Webhooks"], ["requests", "Audit requests"], ["mcp", "Chat apps (MCP)"], ["oauth", "Let your users connect"]] as const;
 
-export default function Docs() {
+/** Someone signed in whose team is let in reads it before it is public. */
+async function letIn() {
+  const t = await token();
+  if (!t) return false;
+  const me = await cloud("auth.me", { token: t }).catch(() => null);
+  if (me?.stage !== "full" || !me.team) return false;
+  return Boolean((await cloud("teams.get", { token: t, team: me.team }).catch(() => null))?.doors.api);
+}
+export default async function Docs() {
+  if (!(await openings()).api && !(await letIn())) notFound();
   return (
     <div className="mx-auto grid w-full max-w-[72rem] gap-x-16 px-5 pb-20 pt-12 sm:px-8 lg:grid-cols-[180px_minmax(0,1fr)]">
       <div className="lg:col-start-2">
@@ -200,6 +213,38 @@ export function verify(headers, rawBody, secret) {   // secret: whsec_…
     return given.length === want.length && timingSafeEqual(given, want);
   });
 }`}</Code>
+        </Section>
+
+        <Section id="requests" title="Audit requests">
+          <P>Visitors of your own website ask for an audit, climbOS runs it, and the report goes back to them in your name. Connect your website under Audit requests in climbOS. It gets a key that can only hand in requests, and settings for what runs, who says yes, what the visitor gets and what it may cost in a month.</P>
+          <P>Keep the key on your server. The page on your website calls your server, and your server calls climbOS.</P>
+          <Table head={["Call", "What it does"]} rows={[
+            [<C key="a">GET /requests/options</C>, <>What may be asked for, what each type needs in <C>url</C> or <C>subject</C>, and what to ask the person for</>],
+            [<C key="a">POST /requests</C>, <>Hands one in. Send an <C>Idempotency-Key</C> of your own, so a second press makes no second audit</>],
+            [<C key="a">GET /requests/:id</C>, <>Where it stands, and its results once it is ready</>],
+            [<C key="a">GET /requests/:id/report</C>, <>The PDF, or <C>?format=html</C>. Only when visitors get the whole report as a file</>],
+          ]} />
+          <Code label="Asking for an audit">{`curl https://climbos.app/api/v1/requests \\
+  -H "Authorization: Bearer cos_live_…" \\
+  -H "Idempotency-Key: form-8f1c" \\
+  -H "Content-Type: application/json" \\
+  -d '{ "url": "shop.com", "email": "sam@shop.com", "name": "Sam", "may_test": true, "visitor_ip": "203.0.113.9" }'`}</Code>
+          <Code label="The answer">{`{
+  "id": "req_…",
+  "state": "confirm_email",
+  "says": "We sent you an email. Press the link in it, and your audit starts.",
+  "report_url": null
+}`}</Code>
+          <P>Show the person the sentence in <C>says</C>. <C>may_test</C> is true once they said that the website is theirs, or that they may have it tested. <C>visitor_ip</C> is the person’s own address, so one person can’t ask for many.</P>
+          <P>The states are <C>confirm_email</C>, <C>waiting_for_approval</C>, <C>checking</C>, <C>testing</C>, <C>ready</C>, <C>refused</C> and <C>failed</C>. These webhooks tell your server about each change, with the person’s details, so it can write to them:</P>
+          <Table head={["Event", "When, and what it carries"]} rows={[
+            [<C key="a">request.confirm</C>, <>Send the person <C>confirm_url</C>. The audit starts when they press the button on that page. It is never in an answer, so nobody else can press it</>],
+            [<C key="a">request.checked</C>, <>The technical checks are in, under <C>checks</C>, while the visitors still visit</>],
+            [<C key="a">request.ready</C>, <>The main problems under <C>result</C>, <C>report_url</C>, and <C>pdf</C> when there is a file to fetch</>],
+            [<C key="a">request.failed</C>, "It didn’t work. Your team is told why in climbOS"],
+          ]} />
+          <P>If you would rather not send emails yourself, choose climbOS, in your name, in the connection’s settings. People’s details are deleted after 90 days.</P>
+          <P>An AI chat on your website can do the same over MCP. Give it <C>https://climbos.app/api/mcp</C> with the connection’s key as the bearer token. It then has three tools: <C>audit_options</C>, <C>request_audit</C> and <C>get_audit</C>.</P>
         </Section>
 
         <Section id="mcp" title="Chat apps (MCP)">

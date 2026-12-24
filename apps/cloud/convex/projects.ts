@@ -57,7 +57,7 @@ export async function remember(ctx: MutationCtx, team: Id<"teams">, host: string
 /** The site's own tests, newest first: not the other side of a comparison. */
 async function testsOf(ctx: QueryCtx | MutationCtx, team: Id<"teams">, host: string, most: number, room: Budget) {
   const rows = await some(room, ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host).eq("deletedAt", undefined)).order("desc"), most);
-  return rows.filter((r) => !r.side);
+  return rows.filter((r) => !r.side && !r.asked);
 }
 /** Whether every test of a site belongs to a competitor watch, so it isn't the team's own. `tests` may be the newest only: then the older ones are asked too. */
 async function watchedOnly(ctx: QueryCtx, p: Doc<"projects"> | null | undefined, team: Id<"teams">, host: string, tests: Doc<"runs">[], room: Budget) {
@@ -138,7 +138,7 @@ export const names = internalQuery({
     let any: string | null = null;
     for (const r of recent) {
       const host = normHost(r.host), p = meta.get(host);
-      if (r.side || r.watch || leaving(p, r) || (isNamed(host) && !p?.name)) continue;
+      if (r.side || r.watch || r.asked || leaving(p, r) || (isNamed(host) && !p?.name)) continue;
       any ??= host;
       const type = r.subject ?? "website";
       if (!types.has(type)) types.set(type, host);
@@ -163,7 +163,7 @@ export const list = internalQuery({
     const nowOf = (r: Doc<"runs">): Doc<"runs"> => { const after = r.pair && r.status === "finished" ? steps.get(`${r.pair}/${(r.side ?? 0) + 1}`) : undefined; return after ? nowOf(after) : r; };
     const rows = await rowsOf(ctx, team._id), meta = new Map(rows.map((p) => [p.host, p]));
     const byHost = new Map<string, Doc<"runs">[]>();
-    for (const r of recent) if (!r.side) { const h = normHost(r.host); if (!leaving(meta.get(h), r)) byHost.set(h, [...(byHost.get(h) ?? []), r]); }
+    for (const r of recent) if (!r.side && !r.asked) { const h = normHost(r.host); if (!leaving(meta.get(h), r)) byHost.set(h, [...(byHost.get(h) ?? []), r]); }
     for (const p of rows) if (!byHost.has(p.host)) { const older = (await testsOf(ctx, team._id, p.host, 12, room)).filter((r) => !leaving(p, r)); if (older.length) byHost.set(p.host, older); }
     const folders = new Set((await ctx.db.query("folders").withIndex("by_team", (q) => q.eq("team", team._id)).take(300)).map((f) => f._id as string));
     const open = new Map<string, number>();

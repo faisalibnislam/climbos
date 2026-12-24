@@ -104,9 +104,11 @@ export async function branding(w: Who) { return await cloud("shares.brand", all(
 
 export const bearer = (r: Request) => /^Bearer (cos_\S+)$/.exec(r.headers.get("authorization") ?? "")?.[1] ?? null;
 export const statusOf = (e: CloudError) => ({ signed_out: 401, credit: 402, forbidden: 403, suspended: 403, not_found: 404, taken: 409, slow_down: 429, offline: 503, server: 500 })[e.code] ?? 400;
-export async function signedIn(request: Request) {
+/** What a key or connected app may do. */
+export const scopes = (token: string) => cloud("keys.scopes", { token });
+export async function signedIn(request: Request, via: "api" | "mcp" = "api") {
   const token = bearer(request);
   if (!token) throw new CloudError("signed_out", "Send your API key as Authorization: Bearer cos_live_…");
-  await cloud("keys.touch", { token });
+  await cloud("keys.touch", { token, via });
   return token;
 }

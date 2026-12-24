@@ -60,7 +60,7 @@ export async function find(ctx: QueryCtx | MutationCtx, teamId: Id<"teams">, arg
     const hits = (...texts: (string | undefined)[]) => { if (!terms.length) return 1; const t = texts.filter(Boolean).join(" ").toLowerCase(); return terms.filter((w) => t.includes(w)).length; };
     const site = (host: string) => !hosts.length || hosts.some((h) => norm(host).includes(h));
 
-    const fits = (r: Doc<"runs">) => (!r.side || later(r)) && r.status === "finished" && site(r.host);
+    const fits = (r: Doc<"runs">) => (!r.side || later(r)) && r.status === "finished" && !r.asked && site(r.host);
     // Whole reports first, then visits, each with bytes of its own. `more` says something was left out for that.
     const room = budget(8_000_000), said = budget(5_000_000), runs: { r: Doc<"runs">; json: string }[] = [];
     if (only) { if (fits(only.run)) runs.push({ r: only.run, json: only.body }); }

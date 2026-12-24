@@ -160,7 +160,7 @@ describe("email tests in the runner", () => {
   test("a website-style subject without an email gets only the kind's checks and no DNS", async () => {
     const subject: Subject = { type: "page", title: "Menu", text: "Soup", fields: {}, files: [] }, dns = fakeDns();
     const { audit } = await subjectAuditor(engine, scene(subject, [], "desktop"), kindOf({ subject } as Setup), subject, { dns })({ url: SCENE_URL } as Setup, () => {}, new AbortController().signal);
-    expect([audit.checks, dns.asked, audit.pages[0]!.url]).toEqual([[], [], SCENE_URL]);
+    expect([audit.checks.map((c) => c.id), dns.asked, audit.pages[0]!.url]).toEqual([["cut", "pictures"], [], SCENE_URL]);
   });
 
   test("a hostile email reaches nothing outside the scene and leaves the app's top bar as it is", async () => {

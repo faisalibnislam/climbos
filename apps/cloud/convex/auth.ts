@@ -13,6 +13,7 @@ import { CODE_LIFE, send } from "./mail";
 import { selling } from "./credits";
 import { signUpOpen } from "./models";
 import { createTeam, drop, giveTeam } from "./teams";
+import { mainDoors } from "./doors";
 
 const client = v.union(v.literal("web"), v.literal("mac"));
 const LIFE = { web: 30 * DAY, mac: 180 * DAY };
@@ -20,7 +21,7 @@ const LIFE = { web: 30 * DAY, mac: 180 * DAY };
 /** Emails a day to addresses climbOS doesn't know, so that a flood of made-up ones can't spoil the mail domain. */
 const NEW_A_DAY = 500;
 /** What the website and the sign-in page offer: whether anyone may make an account, and whether credit is on sale. */
-export const openings = internalQuery({ args: {}, handler: async (ctx) => ({ signUp: await signUpOpen(ctx), buying: selling() }) });
+export const openings = internalQuery({ args: {}, handler: async (ctx) => ({ signUp: await signUpOpen(ctx), buying: selling(), /** Developers may use climbOS from their own programs. */ api: (await mainDoors(ctx)).api }) });
 
 /** While sign-up is open every address is welcome. Otherwise it needs an account, an invitation that still holds, or a place among the staff. */
 const welcome = async (ctx: MutationCtx, email: string) => (await known(ctx, email)) || (await signUpOpen(ctx));
@@ -291,7 +292,7 @@ export const me = internalQuery({
     const teams = [];
     for (const m of rows) {
       const t = await ctx.db.get(m.team);
-      if (t && !t.deletedAt) teams.push({ id: t._id, name: t.name, role: m.role, logo: await teamFace(ctx, t) });
+      if (t && !t.deletedAt) teams.push({ id: t._id, name: t.name, role: m.role, logo: await teamFace(ctx, t), /** Other websites hand in audit requests to it. */ requests: Boolean(await ctx.db.query("intakes").withIndex("by_team", (q) => q.eq("team", t._id)).first()) });
     }
     const invites = [];
     for (const i of await ctx.db.query("invites").withIndex("by_email", (q) => q.eq("email", user.email)).take(50)) {

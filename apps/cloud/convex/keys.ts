@@ -5,13 +5,15 @@ import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from
 import { caller, limit, member, membership, note, person, proved, atLeast } from "./access";
 import { DAY, fail, HOUR, MINUTE, netOf, randomToken, same, sha256, text } from "./lib";
 import { scope } from "./schema";
+import { door, through } from "./doors";
 
 export const create = internalMutation({
   args: { token: v.string(), team: v.id("teams"), name: v.string(), scopes: v.array(scope) },
   handler: async (ctx, args) => {
     await proved(ctx, args.token);
     const { team, user } = await member(ctx, args.token, args.team, "admin");
-    if (!args.scopes.length) fail("invalid", "Choose at least one permission.");
+    await through(ctx, team, "either");
+    if (!args.scopes.length || args.scopes.includes("requests:write")) fail("invalid", "Choose at least one permission.");
     if ((await ctx.db.query("apiKeys").withIndex("by_team", (q) => q.eq("team", team._id)).take(50)).length >= 50) fail("invalid", "A team can have 50 keys. Delete one first.");
     const key = `cos_live_${randomToken()}`;
     const name = text(args.name, "The key’s name", 60);
@@ -46,12 +48,22 @@ export const list = internalQuery({
 
 /** Counts an API call against the key's limit, and notes when the key was last used. */
 export const touch = internalMutation({
-  args: { token: v.string() },
-  handler: async (ctx, { token }) => {
+  args: { token: v.string(), /** The door it came through. */ via: v.optional(door) },
+  handler: async (ctx, { token, via }) => {
     const hash = await sha256(token);
     await limit(ctx, `api:${hash}`, 120, MINUTE, "More than 120 requests in a minute. Slow down.");
     const k = await ctx.db.query("apiKeys").withIndex("by_hash", (q) => q.eq("hash", hash)).unique();
+    const team = k && via ? await ctx.db.get(k.team) : null;
+    if (team && via) await through(ctx, team, via);
     if (k && Date.now() - (k.usedAt ?? 0) > HOUR) await ctx.db.patch(k._id, { usedAt: Date.now() });
+  },
+});
+/** What a key or connected app may do, so a program is only shown tools it can use. */
+export const scopes = internalQuery({
+  args: { token: v.string() }, returns: v.array(scope),
+  handler: async (ctx, { token }) => {
+    const hash = await sha256(token), k = (await ctx.db.query("apiKeys").withIndex("by_hash", (q) => q.eq("hash", hash)).unique()) ?? (await ctx.db.query("oauthGrants").withIndex("by_hash", (q) => q.eq("hash", hash)).unique());
+    return k?.scopes ?? [];
   },
 });
 /** Which team a key or connected app belongs to. */
@@ -109,7 +121,8 @@ export const approve = internalMutation({
   handler: async (ctx, args) => {
     const { team, user } = await member(ctx, args.token, args.team);
     const c = await app(ctx, args.client, args.redirect);
-    if (!/^[\w-]{43}$/.test(args.challenge) || !args.scopes.length) fail("invalid_request", "The app’s request is missing something.");
+    await through(ctx, team, "mcp");
+    if (!/^[\w-]{43}$/.test(args.challenge) || !args.scopes.length || args.scopes.includes("requests:write")) fail("invalid_request", "The app’s request is missing something.");
     const code = `cos_cd_${randomToken()}`, now = Date.now();
     await ctx.db.insert("oauthGrants", { kind: "code", hash: await sha256(code), client: args.client, user: user._id, team: team._id, scopes: [...new Set(args.scopes)], redirect: args.redirect, challenge: args.challenge, family: randomToken(16), createdAt: now, expiresAt: now + MINUTE });
     await note(ctx, `Connected ${c.name}`, { team: team._id, user: user._id });

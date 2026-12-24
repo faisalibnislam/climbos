@@ -12,7 +12,7 @@ import { sameScale, sameSubject } from "./same";
 import { calledIn } from "./named";
 
 const MOST = 10, kind = v.union(v.literal("slack"), v.literal("teams")), event = v.union(v.literal("grade.dropped"), v.literal("mention"));
-export type ChannelEvent = "grade.dropped" | "mention";
+export type ChannelEvent = "grade.dropped" | "mention" | "request";
 export type Message = { title: string; text: string; link: string };
 const site = () => process.env.SITE_URL ?? "https://climbos.app";
 
@@ -53,7 +53,8 @@ export function payload(kind: "slack" | "teams", m: Message, url = "") {
 /** Posts to every channel of the team that wants this event. Sending happens after the change is saved. */
 export async function tellChannels(ctx: MutationCtx, team: Id<"teams">, e: ChannelEvent, m: Message, only?: (c: Doc<"channels">) => boolean) {
   for (const c of await ctx.db.query("channels").withIndex("by_team", (q) => q.eq("team", team)).take(MOST)) {
-    if (c.events.includes(e) && (!only || only(c))) await ctx.scheduler.runAfter(0, internal.channels.post, { id: c._id, title: cut(m.title, 300), text: cut(m.text, 1500), link: m.link });
+    // Audit requests are switched on for each connection, and then go to every channel.
+    if ((e === "request" || c.events.includes(e)) && (!only || only(c))) await ctx.scheduler.runAfter(0, internal.channels.post, { id: c._id, title: cut(m.title, 300), text: cut(m.text, 1500), link: m.link });
   }
 }
 
