@@ -177,11 +177,11 @@ it("the free checks have nothing to say about nothing, and a campaign leaves any
 it("a sequence's visit is planned by its number of emails, and costs more than in proportion", () => {
   expect([3, 5, 7].map(E.seriesSteps)).toEqual([{ likely: 15, most: 27 }, { likely: 25, most: 45 }, { likely: 35, most: E.SERIES_STEPS }]);
   for (const m of E.models) {
-    const each = [12, ...[3, 5, 7].flatMap((n) => [E.seriesSteps(n).likely, E.seriesSteps(n).most])].map((steps) => E.perVisitor(m.id, { steps }));
+    const each = [E.USUAL_VISIT, ...[3, 5, 7].flatMap((n) => [E.seriesSteps(n).likely, E.seriesSteps(n).most])].map((steps) => E.perVisitor(m.id, { steps }));
     expect(each[0]).toBe(E.perVisitor(m.id));
     // Every screen seen before is read again at each step.
-    expect(each[6]! / each[0]!).toBeGreaterThan(63 / 12);
+    expect(each[6]! / each[0]!).toBeGreaterThan(63 / E.USUAL_VISIT);
   }
   // What a reviewer worked out by hand at Opus's price.
-  expect([E.perVisitor("claude-opus-5-5"), E.perVisitor("claude-opus-5-5", { steps: 56 })].map((d) => d.toFixed(2))).toEqual(["0.25", "1.68"]);
+  expect([E.perVisitor("claude-opus-5-5", { steps: 12 }), E.perVisitor("claude-opus-5-5", { steps: 56 })].map((d) => d.toFixed(2))).toEqual(["0.25", "1.68"]);
 });
