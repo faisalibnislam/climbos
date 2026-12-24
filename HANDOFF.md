@@ -306,7 +306,9 @@ To bring email verification back, revert the commit that removed it.
 
 ## Next steps
 
-- Test airly.io once more and check that the finding about its company says "hard to find". The report fixes of 2026-12-24 are live, but no real test has been played with them yet (about $0.90).
+- Found in the second test of airly.io on 2026-12-24, not fixed: "Cookie banner covers the wish box" says 1 visitor "couldn't go on", though everyone dismissed the banner. Two visitors gave up in the end (Maya over prices, Ingrid at a bot check), neither over the banner. Likely cause: `stoppedOver` in `settle.ts` counts a visitor the writer cited no step for when their visit ended on the same page. It should not when everyone who was cited went on. Look also at whether a visit that ended at a bot check should count as stopped at all, since that is often the test's own doing.
+- Same test: the task result filter under Visitors shows `gave_up` and `partly` as they are stored (`visitors-extra.tsx`, `title("task", …)`).
+- Small: `foundOnPages` names only the first page a sign is on. Airly's inner pages also have the company and address in the footer, so the advice to add them there was partly done already.
 - For the owner to decide: leaving over trust or price doesn't raise a problem's severity (`stopped` in `settle.ts` counts only visits that were too hard, gave up or missed the goal). Counting it would change grades, so it was left alone.
 - Before about 100 tests play at once: every request to Claude writes the same `months` row (`addTo`), which Convex then retries. Split it as `days` is, with the slot kept on the hold. Not needed at today's size, since the runner plays far fewer.
 From the audit of 2026-12-24, in this order:
@@ -371,6 +373,7 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-24: Second real test of airly.io on the credits version (4d76d251), to check the report fixes. 5 of 5 visits, 6 minutes, 75 of 100, $0.86 at Anthropic, 175 credits against an estimate of 220, no alerts. The address problem now reads "Address and company name hard to find on About us", with the address in it, and the second look agreed.
 - 2026-12-24: Released the two report fixes (98de2c09): website and runner (`found-98de2c09`), nothing in Convex. All tests passed first (engine 1,802, website 1,735, cloud 1,120, runner 788, scenes 378, email 189). Checked live: 93 public pages, the sample report, runner health, no runtime errors, and the airly.io report now says who left over trust and price. To go back: redeploy ff1b724e on Vercel and the runner image `credits-ff1b724e`.
 - 2026-12-24: Two report mistakes from the airly.io test, fixed on `launch`. The report's writer and the second look now get `FOUND ON THE PAGES` (`foundOnPages` in `insight.ts`): each trust sign the audit found, the page it is on, and a street address even when an email came first. They may not call any of it missing, only hard to find. "Why it ranks here" now counts people who left over trust, over the price or out of boredom, which used to read "None of them left over a problem." Old reports show the corrected sentence too, since it is worked out when a report is opened. The public sample report had the same mistake in five places; its sentences were worked out again from its own visits (`packages/engine/src/found.test.ts`).
 - 2026-12-24: Released credits (ff1b724e) in the order Convex, website, runner, with sales and sign-up off. For the next release: a commit that was already built as a preview shows Vercel's old `success` for a few seconds, so read the newest status or the page itself before calling the site live.
