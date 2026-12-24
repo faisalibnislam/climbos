@@ -6,7 +6,7 @@ import { anyClickLeadsOn, kindOf, leaveTitle } from "./kinds/index.ts";
 import { outOfCharacter } from "./character.ts";
 import { fileOrder, scenePage } from "./pages.ts";
 import { dropOffs, dropText } from "./summary.ts";
-import { completed, hostOf, isFriction, madeSince, title, viewport, type Check, type CheckArea, type Device, type Finding, type FindingArea, type Run, type Step, type Visit } from "./types.ts";
+import { completed, hostOf, isFriction, madeSince, title, viewport, type Audit, type Check, type CheckArea, type Device, type Finding, type FindingArea, type Leave, type Run, type Step, type Visit } from "./types.ts";
 
 // Page maps
 
@@ -175,12 +175,16 @@ export function measuredBy(run: Run, f: Finding): Check | null {
   return run.audit?.checks.find((c) => areas.includes(c.area) && c.result === "fail") ?? null;
 }
 export type Why = { points: string[]; confidence: string };
+/** How people left over the thing itself, when it wasn't hard to use. */
+const LEFT_OVER: [Leave, string][] = [["lost_trust", "over trust"], ["too_expensive", "over the price"], ["bored", "out of boredom"]];
 export function why(run: Run, f: Finding): Why {
-  const done = completed(run), n = done.length, who = done.filter((v) => f.visitors.includes(v.id)), left = who.filter((v) => isFriction(v.leaveReason)).length, home = hostOf(run.setup.url);
+  const done = completed(run), n = done.length, who = done.filter((v) => f.visitors.includes(v.id)), home = hostOf(run.setup.url);
   const m = f.measured, w = reportWords(run);
   // In a measured report, a visit that stopped without leaving over a problem (it gave up, or missed the goal) must not follow "None of them left over a problem."
   const quiet = m && m.stopped > 0 ? null : who.length === 1 ? "They didn’t leave over it." : "None of them left over a problem.";
-  const points = [`${who.length} of ${plural(n, w.one)} hit it.`, left ? `${left === who.length && left > 1 ? "All" : left} of them left because something was hard.` : quiet ?? ""].filter(Boolean);
+  const left = [[who.filter((v) => isFriction(v.leaveReason)).length, "because something was hard"] as const, ...LEFT_OVER.map(([l, how]) => [who.filter((v) => v.leaveReason === l).length, how] as const)].filter(([count]) => count);
+  const [first, ...others] = left.map(([count, how], i) => i ? `${count} ${how}` : `${who.length === 1 ? "They" : `${count === who.length ? "All" : count} of them`} left ${how}`), last = others.pop();
+  const points = [`${who.length} of ${plural(n, w.one)} hit it.`, first ? `${[first, ...others].join(", ")}${last ? ` and ${last}` : ""}.` : quiet ?? ""].filter(Boolean);
   if (f.before?.length) points.push(`It was there in ${plural(f.before.length, "earlier test")} too.`);
   const at = f.evidence.flatMap((x) => { const s = run.visits.find((v) => v.id === x.visitor)?.steps[x.step]; return s ? [s] : []; }), page = at[0] && pathOf(at[0].url, home);
   if (page) { const saw = done.filter((v) => v.steps.some((s) => pathOf(s.url, home) === page)).length; points.push(`It’s on a page ${saw === n && n > 1 ? `all ${n}` : `${saw} of ${n}`} ${n === 1 ? w.one : w.many} opened.`); }
@@ -209,6 +213,18 @@ export function confusingWords(run: Run): Word[] {
   return [...found.values()].sort((a, b) => b.who.length - a.who.length || b.pages.length - a.pages.length);
 }
 export const trustTitles = { contact: "A way to get in touch", company: "Who runs it: a legal name or copyright line", prices: "Prices", returns: "Returns or cancelling", reviews: "Reviews with a date" } as const;
+const STREET = /\b\d{1,5} (?:[A-Z][\w.'’-]* ){1,4}(?:Street|St|Road|Rd|Avenue|Ave|Lane|Ln|Boulevard|Blvd|Drive|Way)\b/;
+/** What the check read on the pages, seen by visitors or not: each reason to trust it, where it is and what it says. The report's writer must not call any of it missing. */
+export function foundOnPages(audit: Audit): string[] {
+  const signs = (audit.trust ?? []).filter((t) => t.page), lines = signs.map((t) => `${trustTitles[t.id]}${t.example ? `: “${t.example}”` : ""}, on ${t.page}`);
+  // A page gives one way to get in touch, the first it shows, so a street address after an email would be lost.
+  if (audit.trust) for (const p of audit.pages) {
+    const street = STREET.exec(p.text.replace(/\s+/g, " "))?.[0];
+    if (street && !signs.some((t) => t.example.includes(street))) { lines.push(`A street address: “${street}”, on ${p.title || p.url}`); break; }
+    if (street) break;
+  }
+  return lines;
+}
 export function wordsAndTrust(run: Run) {
   const words = confusingWords(run).slice(0, 12), trust = run.audit?.trust, w = reportWords(run);
   // Words inside a picture are never read, so a scene only says that they weren't in the text.

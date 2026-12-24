@@ -306,8 +306,8 @@ To bring email verification back, revert the commit that removed it.
 
 ## Next steps
 
-- Found in the test of airly.io on 2026-12-24, not fixed: the report said the site has no address, while the audit had found the address and the company's name on /about. `Analyst.analyse` and the second look get the failed checks but not `audit.trust`. Give both the signs that were found and on which page, so a finding says "hard to find" and not "missing".
-- Same test: `why` in `insight.ts` says "None of them left over a problem" also when someone left over trust or price, because `isFriction` leaves those two out. The words should name how they left.
+- Put the two report fixes of 2026-12-24 live (website and runner, not Convex), when the owner says so: they are on `launch`, not on `main`. Then test airly.io once more and check that the finding about its company says "hard to find".
+- For the owner to decide: leaving over trust or price doesn't raise a problem's severity (`stopped` in `settle.ts` counts only visits that were too hard, gave up or missed the goal). Counting it would change grades, so it was left alone.
 - Before about 100 tests play at once: every request to Claude writes the same `months` row (`addTo`), which Convex then retries. Split it as `days` is, with the slot kept on the hold. Not needed at today's size, since the runner plays far fewer.
 From the audit of 2026-12-24, in this order:
 - Play a few real tests before the release (email, proposal, website) and compare them with the old reports.
@@ -371,6 +371,7 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-24: Two report mistakes from the airly.io test, fixed on `launch`. The report's writer and the second look now get `FOUND ON THE PAGES` (`foundOnPages` in `insight.ts`): each trust sign the audit found, the page it is on, and a street address even when an email came first. They may not call any of it missing, only hard to find. "Why it ranks here" now counts people who left over trust, over the price or out of boredom, which used to read "None of them left over a problem." Old reports show the corrected sentence too, since it is worked out when a report is opened. The public sample report had the same mistake in five places; its sentences were worked out again from its own visits (`packages/engine/src/found.test.ts`).
 - 2026-12-24: Released credits (ff1b724e) in the order Convex, website, runner, with sales and sign-up off. For the next release: a commit that was already built as a preview shows Vercel's old `success` for a few seconds, so read the newest status or the page itself before calling the site live.
 - 2026-12-24: An independent review of the money code found twelve cases, and all but two are fixed (`apps/cloud/test/money-review.test.ts`). A saved card belonged to the team, so after a handover the new owner's top-up charged the old owner; Polar's customer is now the person. Refunds for an erased team failed for good. A top-up that had to wait never came back once the credits were gone (`topUp.look`, every 20 minutes). A pause ended competitor watches, and let calls outside tests use the part kept for running ones. Not changed: the `months` row above, and that New test's estimate is worked out in the browser, so its code holds model names and prices though no page shows them.
 - 2026-12-24: Admin for thousands. `days` holds each day's totals in 8 rows that are added to by chance, `spends` what a team used in a day and a month, `alerts` what waits for a person. They are written in `credits.settle`, `polarOrder`, `createTeam`, where a person or a test is added, and once an hour by `alerts.look`. Nothing in Admin reads every row any more.

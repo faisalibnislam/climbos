@@ -11,6 +11,7 @@ import { companyOf, type Blank, type Fills } from "./blanks.ts";
 import { cutText, cutUnits } from "./post.ts";
 import { USUAL_PAGES } from "./audit.ts";
 import { outOfCharacter } from "./character.ts";
+import { foundOnPages } from "./insight.ts";
 import { hiddenAs, kindOf, leaveTitle, type Kind } from "./kinds/index.ts";
 import { website } from "./kinds/website.ts";
 import { namedAd } from "./kinds/searchAd.ts";
@@ -358,6 +359,7 @@ export class Analyst {
     const failed = audit.checks.filter((c) => c.weight > 0).filter((c) => c.result === "fail" || c.result === "warning").map((c) => `- ${c.title}: ${c.detail}`).join("\n");
     // Google's own figure decides nothing in the grade, but it says how fast the site is for real people.
     const real = audit.checks.find((c) => c.id === "real" && c.result !== "notChecked");
+    const found = foundOnPages(audit);
     const earlier = previous?.findings.map((f, n) => `${n + 1}. ${f.title}: ${f.detail}`).join("\n") ?? "";
     // What the team found useful comes only as areas and counts, and only when there are enough. Without it the records read as before.
     const known = leanings.filter((l) => (AREAS as readonly string[]).includes(l.area));
@@ -373,7 +375,7 @@ export class Analyst {
 - Describe groups only by what they did here. Don't explain results by stereotypes about age, gender, income or country, and don't generalise from one or two people.
 - These are simulations. Don't predict conversion rates or claim that real people will behave this way.
 ${ground(kind, run.setup)}- A ${w.reader}'s own slip isn't a problem of the ${w.site}: scrolling past something, or misreading what is plain. Report it only when several did the same.
-${behind(kind, run)}${few ? `- ${few.told}\n` : ""}- If the ${w.site} did well, say so and list few findings.
+${behind(kind, run)}${few ? `- ${few.told}\n` : ""}${found.length ? `- FOUND ON THE PAGES lists what is on the pages, including parts nobody scrolled to. Never write that any of it is missing. When ${w.readers} looked for it and didn't see it, the problem is that it is hard to find: say so in the title too, and name the page it is on.\n` : ""}- If the ${w.site} did well, say so and list few findings.
 - Write in plain, short sentences. No marketing language.
 - ${w.rule}`, [textBlock(`ANSWER KEY
 The ${w.key}: ${site.name}. ${site.purpose} For: ${site.audience}
@@ -385,7 +387,7 @@ ${title("mode", run.setup.mode)}${run.setup.mode === "task" ? `: ${run.setup.tas
 
 MEASURED PROBLEMS
 ${failed || "None"}${real ? `\nReal visitors, measured by Google (${real.result === "pass" ? "good" : real.result === "warning" ? "could be better" : "poor"}): ${real.detail}` : ""}
-
+${found.length ? `\nFOUND ON THE PAGES\n${found.map((f) => `- ${f}`).join("\n")}\n` : ""}
 EARLIER PROBLEMS
 ${earlier || "None"}
 ${heard}${whatTheyRead(kind, run)}
@@ -417,13 +419,15 @@ ${completed(run).map((v) => transcript(v, odd.get(v.id), kind.inbox && !kind.day
     }
     const ids = all.map((f) => f.id), kind = kindOf(run.setup), failed = (run.audit?.checks ?? []).filter((c) => c.weight > 0 && c.result === "fail");
     if (failed.length) content.push(textBlock(`FAILED CHECKS\n${failed.map((c) => `${c.id}: ${c.title}. ${c.detail}`).join("\n")}`));
+    const found = run.audit ? foundOnPages(run.audit) : [];
+    if (found.length) content.push(textBlock(`FOUND ON THE PAGES\n${found.map((f) => `- ${f}`).join("\n")}`));
     const r = await this.ask<{ items: { finding: string; shown: "yes" | "partly" | "no"; why: string; cause?: "real" | "person" | "study"; check?: string; same_as: number }[] }>(`You check a usability report before its owner reads it. Each finding names the steps it rests on, with the screen the ${w.reader} saw and what the recorder wrote down.
 
 - yes: the screens or the recorded steps show the problem. A recorded "nothing happened" is proof that an action did nothing.
 - partly: they show some of it, or a milder form.
 - no: they contradict it, or have nothing to do with it.
 - Something missing from a ${w.site} can't be seen on one screen. Say yes when the ${w.reader} looked where it should be and it wasn't there.
-- A final button that the recorder stopped is how the study works. A finding that only complains about that isn't a problem with the ${w.site}.
+${found.length ? `- FOUND ON THE PAGES lists what is on the pages, including parts nobody scrolled to. A finding that calls any of it missing is partly shown at most: it is there, but hard to find. Say which page it is on.\n` : ""}- A final button that the recorder stopped is how the study works. A finding that only complains about that isn't a problem with the ${w.site}.
 ${ground(kind, run.setup)}- Say whose doing it was. real: the ${w.site} itself. person: the ${w.reader}'s own slip, such as scrolling past something that is there. study: something the study did.
 - Judge the evidence, not the writing. ${w.rule}`,
       [...content, textBlock("Answer for every finding.")],

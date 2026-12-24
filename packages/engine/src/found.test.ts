@@ -1,0 +1,78 @@
+// What the site check found is never called missing, and a report says how people really left. Both came from the first real test on the credits version, 2026-12-24.
+import { describe, expect, it } from "vitest";
+import raw from "../shared/examples.json" with { type: "json" };
+import * as E from "./index.ts";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const base = (raw as any).run as E.Run, signal = new AbortController().signal;
+const HOME = "https://studio.example/", ABOUT = "https://studio.example/about";
+const page = (url: string, title: string, text: string): E.AuditPage => ({ ...base.audit!.pages[0]!, url, title, text });
+const audit = (o: Partial<E.Audit> = {}): E.Audit => ({ checks: [], pages: [page(HOME, "Studio", "We design things. hello@studio.example"), page(ABOUT, "About us", "Studio is operated by\nMaple Works LLC, 52 Harbour Lane, Springfield, IL 62701.")],
+  trust: [{ id: "contact", page: "Studio", example: "hello@studio.example" }, { id: "company", page: "About us", example: "Maple Works LLC" }, { id: "prices", page: "", example: "" }, { id: "returns", page: "", example: "" }, { id: "reviews", page: "", example: "" }], ...o });
+
+describe("what the site check found on the pages", () => {
+  it("names each sign, the page it is on and what it says, and leaves out what it didn't find", () => {
+    expect(E.foundOnPages(audit())).toEqual(["A way to get in touch: “hello@studio.example”, on Studio", "Who runs it: a legal name or copyright line: “Maple Works LLC”, on About us", "A street address: “52 Harbour Lane”, on About us"]);
+  });
+  it("doesn't say the address twice when it is the way to get in touch", () => {
+    const a = audit({ trust: [{ id: "contact", page: "About us", example: "52 Harbour Lane" }] });
+    expect(E.foundOnPages(a)).toEqual(["A way to get in touch: “52 Harbour Lane”, on About us"]);
+  });
+  it("is empty when nothing was found, in another language, and in older reports", () => {
+    expect(E.foundOnPages(audit({ trust: undefined }))).toEqual([]);
+    expect(E.foundOnPages(audit({ pages: [page(HOME, "Studio", "In 3 Easy steps along the way")], trust: [{ id: "contact", page: "", example: "" }] }))).toEqual([]);
+  });
+});
+
+/** What Claude was sent: its instructions and the material. */
+async function sent(work: (a: E.Analyst) => Promise<unknown>) {
+  const asked: E.Request[] = [], brain: E.Brain = { send: async (r) => { asked.push(structuredClone(r)); throw new Error("recorded"); } };
+  await work(new E.Analyst(brain, "m", signal)).catch(() => {});
+  const text = (v: unknown) => JSON.stringify(v).replaceAll("\\n", "\n");
+  return { rules: text(asked[0]!.system), material: text(asked[0]!.messages) };
+}
+const writer = (a: E.Audit) => sent((x) => x.analyse(base, base.site!, a));
+const second = (a: E.Audit) => sent((x) => x.secondLook({ ...structuredClone(base), audit: a }, base.analysis!, async () => null));
+
+describe.each([["the writer", writer], ["the second look", second]])("%s", (_, ask) => {
+  it("knows what the site check found, and must not call it missing", async () => {
+    const { rules, material } = await ask(audit());
+    expect(material).toContain("FOUND ON THE PAGES\n- A way to get in touch");
+    expect(material).toContain("- A street address: “52 Harbour Lane”, on About us");
+    expect(rules).toContain("hard to find");
+  });
+  it("is told nothing about it when the check found nothing", async () => {
+    const { rules, material } = await ask(audit({ trust: undefined }));
+    expect(material).not.toContain("FOUND ON THE PAGES");
+    expect(rules).not.toContain("hard to find");
+  });
+});
+
+describe("why a problem ranks where it does says how people left", () => {
+  /** Five people who hit the same problem and left for these reasons. */
+  const points = (...reasons: E.Leave[]) => {
+    const run = structuredClone(base), v = E.completed(run)[0]!;
+    run.visits = reasons.map((leaveReason, i) => ({ ...structuredClone(v), id: `V0${i + 1}`, leaveReason }));
+    return E.why(run, { ...base.analysis!.findings[0]!, measured: undefined, visitors: run.visits.map((x) => x.id) }).points[1];
+  };
+  it("over trust or the price is not “none of them left over a problem”", () => {
+    expect(points("satisfied", "lost_trust", "too_expensive")).toBe("1 of them left over trust and 1 over the price.");
+    expect(points("satisfied", "lost_trust")).toBe("1 of them left over trust.");
+    expect(points("satisfied", "bored")).toBe("1 of them left out of boredom.");
+  });
+  it("next to something hard, each reason has its own count", () => {
+    expect(points("confused", "broken", "lost_trust", "too_expensive")).toBe("2 of them left because something was hard, 1 over trust and 1 over the price.");
+  });
+  it("everyone for one reason is “all of them”", () => {
+    expect(points("lost_trust", "lost_trust")).toBe("All of them left over trust.");
+    expect(points("confused", "frustrated")).toBe("All of them left because something was hard.");
+  });
+  it("one person on their own is “they”", () => {
+    expect(points("lost_trust")).toBe("They left over trust.");
+    expect(points("confused")).toBe("They left because something was hard.");
+  });
+  it("still says so when nobody left over anything", () => {
+    expect(points("satisfied", "seen_enough", "not_for_me")).toBe("None of them left over a problem.");
+    expect(points("satisfied")).toBe("They didn’t leave over it.");
+  });
+});
