@@ -619,6 +619,8 @@ async function writer(ctx: MutationCtx, args: { uuid: string; by: { lease: strin
   return run;
 }
 
+/** How far a test's time may lag behind its visits, in milliseconds. Less than the overlap the report page asks for. */
+const FRESH = 1500;
 export const save = internalMutation({
   args: {
     ...progress,
@@ -656,7 +658,9 @@ export const save = internalMutation({
     if (args.status !== undefined) change.status = args.status;
     const over = args.status && ["finished", "failed", "interrupted"].includes(args.status);
     if (over) Object.assign(change, { lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined });
-    await ctx.db.patch(run._id, change);
+    // Every visitor saves every step, and every request to Claude counts on this same row. When only visits changed, its time may lag a moment:
+    // whoever follows the test asks for a few seconds more than that anyway.
+    if (Object.keys(change).length > 1 || now - run.updatedAt >= FRESH) await ctx.db.patch(run._id, change);
     if (args.status === "failed" && run.status !== "failed" && !run.deletedAt) await brokeAgain(ctx, { ...run, ...change });
     if (over && args.memories) await keepMemories(ctx, run, args.memories);
     if (run.asked && !run.deletedAt) {

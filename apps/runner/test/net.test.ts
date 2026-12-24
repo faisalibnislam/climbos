@@ -20,6 +20,17 @@ vi.mock("node:dns", async (original) => {
   };
   return { ...real, default: { ...real, lookup }, lookup };
 });
+/** The same names for the lookup that public sites get, and how often each was asked for. */
+const askedFor = vi.hoisted(() => [] as string[]);
+vi.mock("node:dns/promises", async (original) => {
+  const real = await original<typeof import("node:dns/promises")>();
+  class Resolver extends real.Resolver {
+    private of(name: string, six: boolean) { askedFor.push(name); const list = dns.get(name.toLowerCase().replace(/\.$/, ""))?.filter((a) => a.includes(":") === six); if (list?.length) return list; throw new Error(`No such name: ${name}`); }
+    override resolve4 = (async (name: string) => this.of(name, false)) as never;
+    override resolve6 = (async (name: string) => this.of(name, true)) as never;
+  }
+  return { ...real, default: { ...real, Resolver }, Resolver };
+});
 
 const open: (() => unknown)[] = [];
 afterEach(async () => { dns.clear(); for (const close of open.splice(0).reverse()) await close(); });
@@ -207,4 +218,15 @@ describe("plain web sockets", () => {
     for (const lines of [["GET ftp://93.184.216.34/ HTTP/1.1", "Host: 93.184.216.34"], ["GET http://93.184.216.34:25/ HTTP/1.1", "Host: 93.184.216.34:25"], ["CONNECT 93.184.216.34:22 HTTP/1.1", "Host: 93.184.216.34:22"], ["GET ws://93.184.216.34:25/ HTTP/1.1", "Host: 93.184.216.34:25", ...upgrade]]) expect(await say(p.url, lines)).toContain("502");
     expect([...p.refused]).toEqual([]);
   });
+});
+
+describe("looking up the names of public sites", () => {
+  test("a name is asked for once in half a minute, one that failed again at once, and both kinds of address are checked", async () => {
+    dns.set("quick.example", ["93.184.216.34", "2606:2800:220:1::1"]).set("half6b.example", ["93.184.216.34", "fd00::1"]); askedFor.length = 0;
+    expect((await resolve("quick.example")).map((a) => a.address)).toEqual(["93.184.216.34", "2606:2800:220:1::1"]); await resolve("quick.example"); await resolve("quick.example");
+    expect(askedFor).toEqual(["quick.example", "quick.example"]);
+    await expect(resolve("half6b.example")).rejects.toThrow("private network");
+    await expect(resolve("later.example")).rejects.toThrow(); dns.set("later.example", ["93.184.216.34"]); expect(await resolve("later.example")).toHaveLength(1);
+  });
+  test("odd ways to write this machine's address are still read as an address", async () => { for (const odd of ["127.1", "0x7f.1", "2130706433", "0x7f000001"]) await expect(resolve(odd), odd).rejects.toThrow(); });
 });

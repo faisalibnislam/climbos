@@ -261,9 +261,12 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       const { id, input: act } = await ask<Act>("act");
       pending = id;
       const index = visit.steps.length, file = `${visit.id}-${String(index).padStart(2, "0")}.jpg`;
-      await t.save(picture.jpeg, file);
+      // It goes up while they act. The step is only told of once it is there.
+      const kept = t.save(picture.jpeg, file);
+      kept.catch(() => {});
       const step: Step = { index, url: page.url, pageTitle: page.title, act, screenshot: file, nothingHappened: false, ...(reader ? { heard: cutText(reader.said, MOST_HEARD_KEPT) } : page.height > 0 ? { scrolled: page.y, pageHeight: page.height, windowHeight: page.view } : {}) };
       if (act.action === "leave") {
+        await kept;
         visit.steps.push(step);
         const on = kind.next?.(t.setup, visit);
         if (on) { await moveOn(on, id, []); continue; }
@@ -298,6 +301,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       step.nothingHappened = quiet && !still;
       // What only changed on the screen is silence to someone who hears the page.
       const silent = !!heard && !b.crashed && ["click", "choose", "enter", "back"].includes(act.action) && !moved && events.stopped === null && events.dialog === null && note === null && !done.reading && !heard.changed;
+      await kept;
       visit.steps.push(step);
       patience.spend(act.mood, (heard ? silent && !still : step.nothingHappened) || events.loadError !== null, loaded ? load : 0);
       visit.patienceLeft = Math.trunc(patience.left);

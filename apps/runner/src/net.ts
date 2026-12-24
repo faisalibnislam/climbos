@@ -67,8 +67,8 @@ const names = new Resolver({ timeout: 3000, tries: 2 }), known = new Map<string,
  * What comes back is checked by the caller every time, and is the address that is connected to.
  */
 async function addressesOf(name: string, reach: Reach): Promise<LookupAddress[]> {
-  // A test on a Mac needs the Mac's own names, and one without a dot is never on the internet.
-  if (reach.allowPrivate || reach.host !== undefined || !name.includes(".") || /\.(local|localhost)\.?$/i.test(name)) return await system(name);
+  // A test on a Mac needs the Mac's own names. One without a dot is never on the internet, and one that ends in a number is an odd way to write an address, which only the system can read.
+  if (reach.allowPrivate || reach.host !== undefined || !/\.[^.]*[a-z][^.]*\.?$/i.test(name) || /(^|\.)0x[\da-f]*\.?$/i.test(name) || /\.(local|localhost)\.?$/i.test(name)) return await system(name);
   const had = known.get(name);
   if (had && had.until > Date.now()) return await had.list;
   const list = Promise.allSettled([names.resolve4(name), names.resolve6(name)]).then(([four, six]) => {

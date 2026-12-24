@@ -301,7 +301,7 @@ export class CloudBrowser implements Browser {
     this.leads = null;
     // Pages built in the browser keep adding text after loading; wait until the amount stops changing.
     for (let n = 0, last = -1; n < 8 && !this.closed && !this.crashed; n++) {
-      const now = (await this.state()).textLength;
+      const now = size(await this.run<number>("return document.body ? document.body.innerText.length : 0"));
       if (now === last && now > 0 && ![...this.asking.values()].some((at) => at >= since)) break;
       last = now;
       await wait(300);
