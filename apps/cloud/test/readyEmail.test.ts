@@ -7,7 +7,7 @@ import schema from "../convex/schema";
 import { b64url, DAY, randomToken, sha256 } from "../convex/lib";
 import { DOLLAR } from "../convex/money";
 import { BUSY } from "../convex/ready";
-import { BUSY_PAUSE } from "../../../packages/engine/src/run";
+import { BUSY_PAUSE } from "../../../packages/engine/src/claude";
 
 const modules = import.meta.glob("../convex/**/*.ts");
 beforeEach(() => {

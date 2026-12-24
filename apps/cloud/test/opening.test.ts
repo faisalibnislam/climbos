@@ -75,7 +75,7 @@ describe("when Claude's budget runs low", () => {
   });
   test("the owner hears of it with half, a fifth and a twentieth left, once each, and again after raising the limit", async () => {
     const t = start(), boss = await join(t, "boss@climbos.test"); await settings(t, boss.user); let n = 0;
-    const settle = async () => { const ref = `r${++n}`; await t.run(async (c) => { await c.db.insert("holds", { team: boss.team, ref, amount: 0, customKey: false, house: true, month: MONTH, cost: 0, expiresAt: NOW * 2 } as never); }); await t.mutation(i.credits.settle, { ref, model: "claude-haiku-5-5", usage: { input: 10, output: 10, cacheRead: 0, cacheWrite: 0 } }); };
+    const settle = async () => { const ref = `r${++n}`; await t.run(async (c) => { await c.db.insert("holds", { team: boss.team, ref, amount: 0, customKey: false, house: true, month: MONTH, cost: 0, expiresAt: NOW * 2 } as never); }); await t.mutation(i.credits.settle, { ref, model: "claude-haiku-5-5", usage: { input: 10, output: 10, cacheRead: 0, cacheWrite: 0 } }); /* The clock adds the month up each minute. */ await t.mutation(i.models.addUpMonth, {}); };
     const mails = () => t.run(async (c) => (await c.db.query("outbox").collect()).map((m) => [m.to, m.subject]));
     await spent(t, 49); await settle(); expect(await mails()).toEqual([]);
     for (const at of [51, 60, 81, 96, 97]) { await spent(t, at); await settle(); }

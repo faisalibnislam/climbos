@@ -6,7 +6,7 @@ import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from
 import type { Doc, Id } from "./_generated/dataModel";
 import { caller, member, note, onlyOwner, platformOwner, platformOwners } from "./access";
 import { fail, seal } from "./lib";
-import { monthNow, spentIn } from "./months";
+import { addUp, monthNow, roomy, spentIn } from "./months";
 import { DOLLAR, MODELS } from "./money";
 import { modelUse } from "./schema";
 import { customKeyAllowed } from "./teams";
@@ -110,8 +110,10 @@ export const setLiveView = internalMutation({
 /** The last part of the month's limit is kept for tests that are running, so none stops halfway: new tests and sales wait before it is empty. */
 const KEPT_BACK = 0.05;
 export async function runningLow(ctx: QueryCtx | MutationCtx) {
+  const most = monthLimit(await ctx.db.query("settings").first()) * (1 - KEPT_BACK);
+  if (await roomy(ctx, monthNow(), most)) return false;
   const now = await spentIn(ctx, monthNow());
-  return Boolean(now) && now!.cost + now!.held >= monthLimit(await ctx.db.query("settings").first()) * (1 - KEPT_BACK);
+  return Boolean(now) && now!.cost + now!.held >= most;
 }
 /** What the owner hears, by how much of the limit is left in percent. */
 const WARNINGS: [left: number, subject: string, text: string][] = [
@@ -119,7 +121,7 @@ const WARNINGS: [left: number, subject: string, text: string][] = [
   [20, "20% of Claude’s budget for this month is left", "At 5% new tests and buying credits pause for everyone, so running tests can finish. Raise the limit in Admin if climbOS should go on."],
   [50, "Half of Claude’s budget for this month is left", "climbOS has used half of what it may spend at Claude this month."],
 ];
-/** Called after each paid request. Writes only when a line is crossed. */
+/** Once a minute, and after each paid request when little is left. Writes only when a line is crossed. */
 export async function warnLow(ctx: MutationCtx) {
   const month = monthNow(), s = await ctx.db.query("settings").first(), now = await spentIn(ctx, month);
   if (!s || !now) return;
@@ -129,6 +131,8 @@ export async function warnLow(ctx: MutationCtx) {
   const link = `${process.env.SITE_URL ?? "https://climbos.app"}/app/admin`;
   for (const to of platformOwners()) await send(ctx, to, w[1], `${w[2]}\n\nOpen Admin: ${link}`, { html: letter({ title: w[1], art: "credit", peek: w[2], body: p(w[2]) + button("Open Admin", link) }) });
 }
+/** Every minute: the month's total, and a word to the owner when a line is crossed. */
+export const addUpMonth = internalMutation({ args: {}, handler: async (ctx) => { await addUp(ctx); await warnLow(ctx); } });
 /** What has to be there before strangers may sign up. */
 const missing = (s: Doc<"settings"> | null) => [!selling() && ("polar" as const), !siteKey() && ("bot" as const), !s?.key && ("claude" as const), !process.env.RESEND_API_KEY && ("mail" as const)].filter((x) => x !== false);
 export const signUpOpen = async (ctx: QueryCtx | MutationCtx) => Boolean((await ctx.db.query("settings").first())?.openSignUp);

@@ -91,7 +91,10 @@ export default defineSchema({
     kind: v.union(v.literal("order"), v.literal("payment"), v.literal("refund"), v.literal("tests"), v.literal("fast")), key: v.string(), team: v.optional(v.id("teams")),
     text: v.string(), at: v.number(), /** When someone, or the payment itself, settled it. */ done: v.optional(v.number()), by: v.optional(v.id("users")),
   }).index("by_key", ["key"]).index("by_open", ["done", "at"]).index("by_team", ["team", "done"]),
+  /** What climbOS's own key spent in a month, added up once a minute (months.ts). */
   months: defineTable({ /** Such as 2026-12. */ month: v.string(), cost: v.number(), held: v.number() }).index("by_month", ["month"]),
+  /** What came since, in a few rows, so that many requests at once don't wait for the same one. */
+  monthParts: defineTable({ month: v.string(), slot: v.number(), cost: v.number(), held: v.number() }).index("by_month", ["month", "slot"]),
 
   users: defineTable({
     email: v.string(),

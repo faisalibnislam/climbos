@@ -9,7 +9,7 @@ import { caller, limit, member, note } from "./access";
 import { DAY, env, fail, MINUTE, unseal } from "./lib";
 import { monthLimit, SEALED_FOR, runningLow, warnLow } from "./models";
 import { charge, cost, CREDIT, creditsOf, MODELS, PACKS, saysCredits, sold } from "./money";
-import { addTo, monthNow, spentIn } from "./months";
+import { addTo, monthNow, roomy, spentIn } from "./months";
 import { job } from "./schema";
 import { payer } from "./teams";
 import { topUpIfLow, topUpPaid } from "./topUp";
@@ -102,8 +102,9 @@ export const reserve = internalMutation({
     if (month) {
       // The last part of the budget is for tests that run, so nothing else starts in it.
       if (!("lease" in args.by) && (await runningLow(ctx))) return { ok: false as const, reason: "month" as const };
-      const now = await spentIn(ctx, month);
-      if ((now?.cost ?? 0) + (now?.held ?? 0) + spend > monthLimit(settings)) return { ok: false as const, reason: "month" as const };
+      const most = monthLimit(settings) - spend, now = (await roomy(ctx, month, most)) ? null : await spentIn(ctx, month);
+      if (now && now.cost + now.held > most) return { ok: false as const, reason: "month" as const };
+      if (!now && most < 0) return { ok: false as const, reason: "month" as const };
       await addTo(ctx, month, 0, spend);
     }
 
@@ -135,7 +136,7 @@ export const settle = internalMutation({
     await release(ctx, hold);
     if (!args.usage) return null;
     const spent = cost(args.model, args.usage), free = hold.customKey || hold.house, paid = free ? 0 : charge(spent);
-    if (hold.month) { await addTo(ctx, hold.month, spent, 0); await warnLow(ctx); }
+    if (hold.month) { await addTo(ctx, hold.month, spent, 0); if (!(await roomy(ctx, hold.month, monthLimit(await ctx.db.query("settings").first())))) await warnLow(ctx); }
     await ctx.db.insert("usage", { team: hold.team, run: hold.run, ref: args.ref, model: args.model, ...args.usage, cost: spent, charge: paid, customKey: hold.customKey, house: hold.house, job: hold.job, act: hold.act, label: hold.label, kind: hold.kind, by: hold.by, at: Date.now() });
     await tallyCall(ctx, { team: hold.team, cost: spent, charge: paid, customKey: hold.customKey, house: hold.house, job: hold.job });
     const team = await ctx.db.get(hold.team);

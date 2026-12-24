@@ -9,6 +9,7 @@ import { dropLostMacs } from "./runs";
 const crons = cronJobs();
 crons.interval("free expired holds", { minutes: 2 }, internal.credits.expireHolds, {});
 crons.cron("wake the runner for waiting tests", "* * * * *", internal.wake.tick, {});
+crons.interval("add up what the month cost", { minutes: 1 }, internal.models.addUpMonth, {});
 crons.interval("start scheduled tests", { minutes: 5 }, internal.schedules.tick, {});
 crons.daily("check the books", { hourUTC: 2, minuteUTC: 0 }, internal.credits.reconcile, {});
 crons.daily("erase deleted tests", { hourUTC: 3, minuteUTC: 0 }, internal.runs.eraseDeleted, {});
