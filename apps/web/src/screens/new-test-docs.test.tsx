@@ -36,10 +36,9 @@ describe("the type picker", () => {
 });
 
 describe("the deck form", () => {
-  test("asks for one file, its name, who sends it and the website", () => {
+  test("asks for one file, its name, and who sends it", () => {
     const out = form(make("deck"));
-    labels(out, "Start from a template", "The deck", "Name of this deck", "Who sends it", "Which website is this for?", "Quick check");
-    expect(out).toContain("one-page answer, for a few dollars");
+    labels(out, "Start from a template", "The deck", "Name of this deck", "Who sends it");
     expect(out).toContain("One PDF or PowerPoint file, up to 25 MB. People see the first 30 slides.");
     expect(form(make("proposal"))).toContain("One PDF or Word file, up to 25 MB. People see the first 30 pages.");
     expect(out).toContain("As the reader would know them, such as your company’s name.");
@@ -63,7 +62,6 @@ describe("the deck form", () => {
       [{ files: [file(), file({ key: "f2" })] }, {}, "A document test takes one file."],
       [{ files: [word] }, {}, "A Deck test can show one PDF or PowerPoint file (.pptx). Upload one of those instead."],
       [{ files: [file({ id: undefined })] }, { address: "" }, "Type a name for this deck."],
-      [{ files: [file({ id: undefined })], title: "Larkfield" }, { address: "" }, "Type the website this is for."],
       [{ files: [file({ id: undefined })], title: "Larkfield" }, {}, "Wait for the files to finish uploading."],
       [{ files: [file()], title: "Larkfield" }, {}, null],
     ];
@@ -93,15 +91,14 @@ describe("files refused before they upload", () => {
 describe("the proposal and one-pager forms", () => {
   test("a proposal takes a file or text, and has no kind, points or half minute", () => {
     const out = form(make("proposal"));
-    labels(out, "Start from a template", "How you add it", "File", "Name", "Who sends it", "Which website is this for?", "Quick check");
+    labels(out, "Start from a template", "How you add it", "File", "Name", "Who sends it");
     expect(out).toContain(">Upload a file<");
     expect(out).toContain(">Paste the text<");
     for (const not of ["What should people remember?", "half a minute", "What kind of document"]) expect(out).not.toContain(not);
   });
   test("a one-pager asks what kind it is first, and what should stick", () => {
     const out = form(make("onePager"));
-    labels(out, "What kind of document it is", "How you add it", "Name", "Who sends it", "What should people remember?", "Which website is this for?", "Quick check");
-    expect(out).toContain("one-page answer, for a dollar or two");
+    labels(out, "What kind of document it is", "How you add it", "Name", "Who sends it", "What should people remember?");
     for (const t of ["One-pager", "Case study", "Lead magnet"]) expect(out).toContain(`>${t}</button>`);
     expect(out).toContain("Each reader gets about half a minute.");
     // A case study and a lead magnet have no clock.
@@ -143,7 +140,7 @@ describe("the proposal and one-pager forms", () => {
 describe("the job post form", () => {
   test("asks what a job site shows, and who should apply", () => {
     const out = form(job({}, { wanted: "Bakers" }));
-    labels(out, "Start from a template", "Job title", "Company", "Place", "Pay", "Where the work is", "Hours", "The post", "What people search for", "Who should apply?", "Which website is this for?", "Quick check");
+    labels(out, "Start from a template", "Job title", "Company", "Place", "Pay", "Where the work is", "Hours", "The post", "What people search for", "Who should apply?");
     for (const t of ["On site", "Hybrid", "Remote", "Full-time", "Part-time", "Contract"]) expect(out).toContain(`>${t}</button>`);
     // Neither row says anything for the person before they choose.
     expect(out.match(/>Not said<\/button>/g)).toHaveLength(2);
@@ -183,7 +180,7 @@ describe("the job post form", () => {
       [make("jobPost", { title: "Baker", text: "x".repeat(20_001) }), "The text is over 20,000 characters."],
       [make("jobPost", { title: "Baker", text: "Bake" }), "Type the company’s name."],
       [job({}, { wanted: "x".repeat(301) }), "Describe who should apply in 300 characters or fewer."],
-      [{ ...job(), address: "" }, "Type the website this is for."],
+      [{ ...job(), address: "" }, null],
       [job(), null],
     ];
     for (const [d, why] of steps) expect(docWhy(d)).toBe(why);
@@ -214,7 +211,7 @@ describe("test again", () => {
   const setup = (subject: object) => ({ url: "https://scene.climbos.invalid/", mode: "motivation", task: "", subject }) as unknown as Setup;
   test("keeps what was typed and the file, and drops what climbOS added", () => {
     const again = againOf(setup({ type: "onePager", title: "A", files: [{ name: "a.pdf", mime: PDF, size: 9, asset: "as1" }], fields: { sender: "Larkfield", form: "caseStudy", points: "Dry feet", seed: "0a1b2c3d", brand: "larkfield.example" } }), "larkfield.example", "run-1");
-    expect(again).toEqual({ address: "https://larkfield.example", type: "onePager", subject: { type: "onePager", title: "A", text: "", files: [{ key: "as1", id: "as1", name: "a.pdf", mime: PDF, size: 9, progress: 1 }], fields: { sender: "Larkfield", form: "caseStudy", points: "Dry feet", seed: "0a1b2c3d" } } });
+    expect(again).toEqual({ address: "https://larkfield.example", project: "larkfield.example", type: "onePager", subject: { type: "onePager", title: "A", text: "", files: [{ key: "as1", id: "as1", name: "a.pdf", mime: PDF, size: 9, progress: 1 }], fields: { sender: "Larkfield", form: "caseStudy", points: "Dry feet", seed: "0a1b2c3d" } } });
   });
   test("a job post is met among the same other posts", () => {
     const fields = { company: "Larkfield Bakery", term: "baker", seed: "0a1b2c3d" }, s = setup({ type: "jobPost", title: "Baker", text: "Bake", files: [], fields: { ...fields, brand: "x.example", board: "[]", boardBy: "written" } });

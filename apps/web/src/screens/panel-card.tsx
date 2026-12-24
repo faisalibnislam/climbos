@@ -10,6 +10,7 @@ import { Button, ButtonLink, Card, Confirm, Field, Notice, NumberField, Pad, Row
 import { blank, draft, EVERYDAY, spends, useApp, type Draft, type TeamId } from "./app";
 import { Chart } from "./report";
 import { useSets } from "./sets";
+import { startIn } from "@/lib/home";
 
 type Panel = NonNullable<Answer<"panels.ofHost">>;
 /** A day the way people say it, with the year only when it isn't this one. */
@@ -20,7 +21,7 @@ const usual = 20;
 export function ProjectPanel({ team, host }: { team: TeamId; host: string }) {
   const { role } = useApp(), can = spends(role), router = useRouter(), { data: panel, error } = useData("panels.ofHost", { team, host }), { data: remember } = useData("panels.remember", panel && can ? { team, panel: panel.id } : null);
   const [creating, setCreating] = useState(false), [retiring, setRetiring] = useState(false), { busy, error: failed, act } = useAct();
-  const test = () => { draft.now = { ...blank(), address: `https://${host}`, panel: panel!.id }; router.push("/app/new"); };
+  const test = () => { draft.now = { ...blank(), ...startIn(host), panel: panel!.id }; router.push("/app/new"); };
   const retire = () => void act(async () => { await call("panels.retire", { team, panel: panel!.id }); refresh("panels.ofHost"); });
   return (
     <Card title="Panel" note={panel ? "The same people see every test of this website and remember the earlier ones." : undefined}>

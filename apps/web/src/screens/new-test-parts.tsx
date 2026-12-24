@@ -51,7 +51,7 @@ export function Templates({ d, set, note }: Pick<FormProps, "d" | "set"> & { not
 /** The address an ad or a set of banners opens. It fills in the website while that is empty. */
 export function OpensField({ d, set, title }: Pick<FormProps, "d" | "set"> & { title: string }) {
   const { field } = edits({ d, set }), value = pageOf(d)!.fields?.finalUrl ?? "";
-  const site = () => { const opens = webAddress(value); if (opens && !d.address.trim()) set({ address: new URL(opens).origin }); };
+  const site = () => { const opens = webAddress(value); if (opens && d.campaign && !d.address.trim()) set({ address: new URL(opens).origin }); };
   return <Field label={title} inputMode="url" placeholder="Such as shop.com/offers" maxLength={2000} autoCapitalize="none" spellCheck={false} value={value} onChange={(v) => field("finalUrl", v)} onBlur={site} />;
 }
 
@@ -65,8 +65,17 @@ export function Website({ d, set, note }: Pick<FormProps, "d" | "set"> & { /** S
   );
 }
 
-export function QuickCheck({ d, set }: Pick<FormProps, "d" | "set">) {
-  return inCampaign(d) ? null : <Card><Row title="Quick check" note={`Three ${KINDS[pageOf(d)!.type]!.readers} and a one-page answer, for a ${quickLimit(pageOf(d)!.type, pageOf(d)!.fields?.form) > 4 ? "few dollars" : "dollar or two"}`}><Switch label="Quick check" on={d.kind === "quick"} onChange={(on) => set({ kind: on ? "quick" : "full", limit: null })} /></Row></Card>;
+/** How thorough a test of something typed is. An AI answer and a support test are always whole. */
+export const canBeQuick = (type: string) => type !== "aiAnswer" && type !== "support";
+export function HowThorough({ d, set }: Pick<FormProps, "d" | "set">) {
+  const s = pageOf(d)!, { readers } = KINDS[s.type]!;
+  return (
+    <section data-at="thorough" className="flex flex-col gap-2"><h2 className="text-section-title">How thorough?</h2>
+      <Tiles<"full" | "quick"> label="How thorough?" value={d.kind === "quick" ? "quick" : "full"} onChange={(kind) => set({ kind, limit: null })} options={[
+        { id: "full", title: "Full test", note: "A graded report with problems and replays", icon: "users" },
+        { id: "quick", title: "Quick check", note: `Three ${readers} and a one-page answer, for a ${quickLimit(s.type, s.fields?.form) > 4 ? "few dollars" : "dollar or two"}`, icon: "bolt" }]} />
+    </section>
+  );
 }
 
 /** Up to two more versions, each with its own text and files. `children` draws one version's fields. */

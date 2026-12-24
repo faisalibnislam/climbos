@@ -38,9 +38,16 @@ export const typeLook = (type: SubjectType): Look => LOOKS[type] ?? { title: cap
 export const TYPES = (Object.keys(KINDS) as SubjectType[]).filter((id) => startable(id)).map((id) => ({ id, ...typeLook(id) }));
 
 /** The picker's groups, in the order people look for them. A type nobody has placed yet comes last, under More. */
-const GROUPS: [title: string, types: SubjectType[]][] = [["Website and pages", ["website", "page"]], ["Email", ["newsletter", "coldEmail", "sequence", "productEmail"]], ["Ads", ["searchAd", "socialAd", "banner"]], ["Social", ["socialPost", "profile", "youtube"]], ["Documents", ["deck", "proposal", "onePager", "pressRelease", "jobPost"]], ["Stores and AI", ["appListing", "aiAnswer"]], ["Writing", ["brandVoice", "support"]], ["Design", ["prototype"]]];
+const GROUPS: [title: string, types: SubjectType[]][] = [
+  ["Websites", ["website", "page", "prototype", "appListing"]], ["Email", ["newsletter", "coldEmail", "sequence", "productEmail"]], ["Ads and social", ["searchAd", "socialAd", "banner", "socialPost", "profile", "youtube"]],
+  ["Documents", ["deck", "proposal", "onePager", "pressRelease", "jobPost"]], ["Brand and support", ["brandVoice", "support", "aiAnswer"]],
+];
 export const TYPE_GROUPS = [...GROUPS, ["More", TYPES.map((t) => t.id).filter((id) => !GROUPS.some(([, all]) => all.includes(id)))] as [string, SubjectType[]]]
   .map(([title, ids]) => ({ title, types: ids.flatMap((id) => TYPES.filter((t) => t.id === id)) })).filter((g) => g.types.length);
+/** What most people test, shown first. */
+const COMMON: SubjectType[] = ["website", "coldEmail", "newsletter", "socialAd", "deck", "page"];
+/** The tabs over the types: the common ones, then every group. */
+export const TYPE_TABS = [{ title: "Popular", types: COMMON.flatMap((id) => TYPES.filter((t) => t.id === id)) }, ...TYPE_GROUPS];
 
 /** How a test row in a list looks: its type's icon, and for anything but a website, the type and its own title. */
 export function rowLook(t: { subject: string | null; title: string | null }): { icon: IconName; type: string | null; title: string | null } {

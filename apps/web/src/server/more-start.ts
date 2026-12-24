@@ -1,6 +1,7 @@
 // Starting an app listing, video, AI answer, brand voice or support test, in two steps. `moreChecked` refuses what can't be tested, reading only the team's own files.
 // `moreWritten` then asks for the other apps or videos around a listing or a video, the one paid call, which can't stop a start. A sequence and a product email start as emails (tests.ts).
 import "server-only";
+import { brandAt } from "./home";
 import { randomBytes } from "node:crypto";
 import { exchangesText, hostOf, isPicture, isVideo, KINDS, MIXED, piecesOf, piecesText, readClip, readExchanges, readListing, rulesOf, webAddress, words, type Subject, type SubjectFile } from "@climbos/engine";
 import { fitShelf, shelfOf, type Look } from "@climbos/scenes";
@@ -16,7 +17,7 @@ import type { StartInput } from "./tests";
 const bad = (message: string): never => { throw new CloudError("invalid", message); };
 type MoreType = "appListing" | "youtube" | "aiAnswer" | "brandVoice" | "support";
 /** What each test may be told, a line each. `brand`, `host`, `shelf`, `shelfBy`, `order` and what the files measure are set here when it starts. */
-const LINES: Record<MoreType, string[]> = { appListing: ["subtitle", "maker", "category", "price", "term", "icon"], youtube: ["channel", "topic", "length"], aiAnswer: ["category"], brandVoice: ["company"], support: ["company", "from"] };
+const LINES: Record<MoreType, string[]> = { appListing: ["subtitle", "maker", "category", "price", "term", "icon"], youtube: ["channel", "topic", "length"], aiAnswer: ["category", "website"], brandVoice: ["company"], support: ["company", "from"] };
 /** And what may be longer than a line. */
 const BLOCKS: Record<MoreType, string[]> = { appListing: [], youtube: ["captions"], aiAnswer: ["rivals"], brandVoice: ["rules", "never"], support: ["rules", "never"] };
 const list = (all: string[]) => `${all.slice(0, -1).join(", ")} or ${all.at(-1)}`;
@@ -29,8 +30,7 @@ export async function moreChecked(here: Here, input: Pick<StartInput, "url">, { 
   const unknown = Object.keys(given).find((k) => !known.includes(k));
   if (unknown) return bad(`${/^[aeiou]/i.test(kind.noun) ? "An" : "A"} ${kind.noun} test can’t use ${unknown}. Use ${list(known)}.`);
   if (given.seed !== undefined && !/^[0-9a-f]{8}$/.test(given.seed)) return bad("seed: use 8 hex digits, such as 0a1b2c3d.");
-  const site = webAddress(input.url);
-  if (!site) return bad("That isn’t a web address.");
+  const brand = brandAt(input.url);
   const asked = { type, title: s.title, text, link: s.link, fields: given, chat: o.chat }, early = moreTrouble({ ...asked, files: ids.map(() => ({})) });
   if (early) return bad(early);
   let files: SubjectFile[] = [], sized: Record<string, string> = {}, stored = text, icon = "";
@@ -50,7 +50,10 @@ export async function moreChecked(here: Here, input: Pick<StartInput, "url">, { 
   // Written the engine's way, so each reader gets the words as they were typed, whatever they look like.
   if (type === "brandVoice") stored = piecesText(piecesOf(text ?? "").filter((p) => words(p.text) > 0));
   if (type === "support") stored = exchangesText(readExchanges(text ?? "").exchanges);
-  const host = hostOf(site), { rules, never } = rulesOf({ type, title: "", files: [], fields: given });
+  // An AI answer can name the brand's website without the test belonging to it.
+  const named = given.website?.trim() ? webAddress(given.website) : null;
+  if (given.website?.trim() && !named) return bad("Check your website’s address.");
+  const host = named ? hostOf(named) : brand, { rules, never } = rulesOf({ type, title: "", files: [], fields: given });
   const line = Object.fromEntries(LINES[type].map((k) => [k, oneLine(given[k] ?? "")])), block = Object.fromEntries(BLOCKS[type].map((k) => [k, k === "rules" ? rules.join("\n") : k === "never" ? never.join("\n") : (given[k] ?? "").trim()]));
   const fields: Record<string, string> = { ...line, ...block, ...(icon ? { icon } : {}), ...(type === "aiAnswer" ? { host } : {}), ...(type === "support" && !line.from ? { from: "person" } : {}), ...(type === "brandVoice" ? MIXED : {}) };
   return {

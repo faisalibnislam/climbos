@@ -5,7 +5,7 @@ import { byText, chosenOf, docNotes, docWhy, MOST_SHEETS, saidOf, searchedFor } 
 import { MOST_JOB_TEXT, MOST_POINT, MOST_WANTED } from "@/lib/doc-words";
 import { Field, Segmented, TextArea } from "@/ui/kit";
 import { Labelled, LinesField } from "./new-test-ad";
-import { Count, edits, Files, NO_HEIC, PICTURES, QuickCheck, Templates, Website, type FormProps } from "./new-test-parts";
+import { Count, edits, Files, NO_HEIC, PICTURES, Templates, type FormProps } from "./new-test-parts";
 import { pageOf } from "./new-test-types";
 
 export { docWhy };
@@ -39,8 +39,6 @@ export function DeckForm({ d, set, add, remove, retry }: FormProps) {
         <Labelled title="Name of this deck"><Field label="Name of this deck" placeholder="Such as Larkfield for retailers" maxLength={200} value={s.title} onChange={(title) => change({ title })} /></Labelled>
         <Sender d={d} set={set} />
       </section>
-      <Website d={d} set={set} note="The brand the deck is from. Readers never visit it." />
-      <QuickCheck d={d} set={set} />
     </>
   );
 }
@@ -70,8 +68,6 @@ export function PaperForm({ d, set, add, remove, retry }: FormProps) {
         <Sender d={d} set={set} />
         {one && <LinesField label="What should people remember?" title="What should people remember? (optional)" rows={3} most={MOST_POINTS} limit={MOST_POINT} measure={graphemes} placeholder="One thing per line" note="Readers are never told. The report shows who remembered what." value={fields.points ?? ""} onChange={(v) => field("points", v)} />}
       </section>
-      <Website d={d} set={set} note={`The brand the ${one ? "document" : "proposal"} is from. Readers never visit it.`} />
-      <QuickCheck d={d} set={set} />
     </>
   );
 }
@@ -104,8 +100,6 @@ export function JobForm({ d, set, chat = false }: FormProps & { /** A chat app p
         <Labelled title="What people search for"><Field label="What people search for" placeholder="The job in the title, if left empty" maxLength={200} value={searchedFor(s)} onChange={(v) => field("term", v)} /></Labelled>
         <div className="flex flex-col gap-1"><Labelled title="Who should apply? (optional)" count={wanted > 0 && <Count n={wanted} of={MOST_WANTED} over={wanted > MOST_WANTED} />}><TextArea label="Who should apply?" rows={3} placeholder="Such as Bakers with a year or two in a shop, who can start at five" value={fields.wanted ?? ""} onChange={(v) => field("wanted", v)} /></Labelled><Note>Job seekers are never told. The report’s writer uses it to say whether the right people would apply.</Note></div>
       </section>
-      <Website d={d} set={set} note="The company’s website. Job seekers never visit it." />
-      <QuickCheck d={d} set={set} />
       <div className="flex flex-col gap-1">
         {fields.boardOf?.trim() ? <>
           <Note>The earlier test’s other posts are used again, at no charge.</Note>

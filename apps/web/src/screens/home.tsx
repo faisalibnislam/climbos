@@ -15,20 +15,21 @@ import { Button, ButtonLink, Card, Copy, cx, Field, Icon, type IconName, Notice,
 import { blank, draft, spends, useApp } from "./app";
 import { Columns, hrefOf, type Site, SiteRow, sortSites, useSort } from "./projects";
 import { Item, type Problem, ProblemItem, TONE, useMarked } from "./problem-item";
+import { called } from "@/lib/called";
 
 /** One line of the headline: how much is open, and where. */
 export function openWords(sites: Site[]): string {
   const ours = sites.filter((s) => !s.archived && !s.competitor), some = ours.filter((s) => s.problems > 0), n = some.reduce((x, s) => x + s.problems, 0);
-  return n ? `${plural(n, "open problem")} on ${some.length === 1 ? some[0]!.host : plural(some.length, "website")}. The worst come first.` : ours.some((s) => s.report) ? "Your newest reports say what to fix first." : ours.some(offSite) ? "What your newest test finds shows here once its report is written." : "No open problems. A new test shows whether it stays that way.";
+  return n ? `${plural(n, "open problem")} on ${some.length === 1 ? called(some[0]!) : plural(some.length, "website")}. The worst come first.` : ours.some((s) => s.report) ? "Your newest reports say what to fix first." : ours.some(offSite) ? "What your newest test finds shows here once its report is written." : "No open problems. A new test shows whether it stays that way.";
 }
 
 function TestItem({ n, first }: { n: Exclude<Need<Site, Problem>, { kind: "problem" }>; first: boolean }) {
   const s = n.site, kind = first ? "primary" as const : undefined;
-  if (n.kind === "down") return <Item icon="triangle-exclamation" tone="amber" name={`${s.host} dropped ${plural(n.by, "point")}`} href={projectHref(s.host)} where={`From ${s.move!.before} to ${s.move!.after}${s.move!.group ? ` with ${s.move!.group}` : ""} in the test of ${day(s.move!.date)}`} actions={<ButtonLink kind={kind} href={projectHref(s.host)}>See what changed</ButtonLink>} />;
+  if (n.kind === "down") return <Item icon="triangle-exclamation" tone="amber" name={`${called(s)} dropped ${plural(n.by, "point")}`} href={projectHref(s.host)} where={`From ${s.move!.before} to ${s.move!.after}${s.move!.group ? ` with ${s.move!.group}` : ""} in the test of ${day(s.move!.date)}`} actions={<ButtonLink kind={kind} href={projectHref(s.host)}>See what changed</ButtonLink>} />;
   if (n.kind === "report") return <ReportItem host={s.host} report={s.report!} first={first} />;
-  if (n.kind === "running") return <Item icon="users" tone="green" name={`People are on ${s.host}`} href={hrefOf(s)} where={`${s.latest.done} of ${s.latest.visitors} done`} actions={<ButtonLink kind={kind} href={hrefOf(s)}>Watch</ButtonLink>} />;
-  if (n.kind === "waiting") return <Item icon="clock" tone="gray" name={`A test of ${s.host} is about to start`} href={hrefOf(s)} where={`Asked for ${when(s.latest.date)}`} actions={<ButtonLink kind={kind} href={hrefOf(s)}>Open the test</ButtonLink>} />;
-  return <Item icon="clock" tone="amber" name={`A test of ${s.host} hasn’t started`} href={hrefOf(s)} where={`Waiting since ${when(s.latest.date)}`} actions={<ButtonLink kind={kind} href={hrefOf(s)}>See why</ButtonLink>} />;
+  if (n.kind === "running") return <Item icon="users" tone="green" name={`People are on ${called(s)}`} href={hrefOf(s)} where={`${s.latest.done} of ${s.latest.visitors} done`} actions={<ButtonLink kind={kind} href={hrefOf(s)}>Watch</ButtonLink>} />;
+  if (n.kind === "waiting") return <Item icon="clock" tone="gray" name={`A test of ${called(s)} is about to start`} href={hrefOf(s)} where={`Asked for ${when(s.latest.date)}`} actions={<ButtonLink kind={kind} href={hrefOf(s)}>Open the test</ButtonLink>} />;
+  return <Item icon="clock" tone="amber" name={`A test of ${called(s)} hasn’t started`} href={hrefOf(s)} where={`Waiting since ${when(s.latest.date)}`} actions={<ButtonLink kind={kind} href={hrefOf(s)}>See why</ButtonLink>} />;
 }
 
 export function NeedsYou({ sites }: { sites: Site[] }) {

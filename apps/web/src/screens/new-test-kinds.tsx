@@ -12,7 +12,7 @@ import { Button, Card, cx, Field, IconButton, Meter, Notice, NumberField, Pad, R
 import { draft, type Draft, type DraftFile, type App, type DraftSubject, type Set } from "./app";
 import { FromAccount } from "./from-account";
 import { Labelled, LinesField } from "./new-test-ad";
-import { Count, edits, Files, NO_HEIC, PICTURES, QuickCheck, Templates, Versions, VIDEOS, Website, type FormProps } from "./new-test-parts";
+import { Count, edits, Files, NO_HEIC, PICTURES, Templates, Versions, VIDEOS, type FormProps } from "./new-test-parts";
 import { LongText } from "./new-test-social";
 import { pageOf } from "./new-test-types";
 
@@ -86,8 +86,6 @@ export function SeriesForm({ d, set, add, remove, retry }: FormProps) {
           <Note>An .eml file says who it is from. An .html file doesn’t, so type the address for those.</Note>
         </div>
       </section>
-      <Website d={d} set={set} note="The brand the emails are from. Readers never visit it." />
-      <QuickCheck d={d} set={set} />
     </>
   );
 }
@@ -147,8 +145,6 @@ function ListingForm({ d, set, add, remove, retry, team }: FormProps & { team: T
         <div className="flex flex-col gap-2"><h3 className="text-ui font-medium">Screenshots</h3><Files label="Screenshots" files={s.files.filter((f) => !f.icon)} accept={PICTURES} limits={`1 to ${MOST_SHOTS} pictures, in the order they are shown. ${NO_HEIC}`} onAdd={(files) => add(files)} remove={remove} retry={retry} /></div>
         <Note>{SHELF_LINE}</Note>
       </section>
-      <Website d={d} set={set} note="The brand the app is from. Nobody visits it." />
-      <QuickCheck d={d} set={set} />
     </>
   );
 }
@@ -181,11 +177,9 @@ function VideoForm({ d, set, add, remove, retry }: FormProps) {
         <Long title="The first lines of the description (optional)" label="The first lines of the description" value={s.text} most={MOST_CLIP} rows={3} onChange={(text) => change({ text })} />
         <Note>{SHELF_LINE}</Note>
       </section>
-      <Website d={d} set={set} note="The brand the channel belongs to. Viewers never visit it." />
       <Versions d={d} set={set} note="Another title or thumbnail. The same people see every version, among the same videos.">
         {(v, n, edit) => <Cover s={v} version={`version ${"BC"[n]}`} change={edit} onAdd={(files) => add(files, { version: n })} remove={remove} retry={retry} />}
       </Versions>
-      <QuickCheck d={d} set={set} />
     </>
   );
 }
@@ -202,9 +196,9 @@ export function AnswerForm({ d, set }: FormProps) {
         <h2 className="text-section-title">The question</h2>
         <Labelled title="Your brand’s name"><Field label="Your brand’s name" placeholder="Such as Larkfield" maxLength={MOST_NAMED} value={s.title} onChange={(title) => change({ title })} /></Labelled>
         <Line d={d} set={set} k="category" title="What do buyers ask about?" maxLength={MOST_CATEGORY} placeholder="Such as meal planning apps for families" note="As a buyer would say it, such as “accounting software for freelancers”. Your name is never part of the question." />
+        <Line d={d} set={set} k="website" title="Your website (optional)" inputMode="url" maxLength={2000} placeholder="example.com" note="The report then checks whether the answers link to it." />
         <LinesField title="Competitors to look for (optional)" label="Competitors to look for" rows={3} limit={MOST_NAMED} most={MOST_RIVALS} measure={graphemes} note="One name a line. The report counts who is named." value={s.fields?.rivals ?? ""} onChange={(v) => field("rivals", v)} />
       </section>
-      <Website d={d} set={set} note="Your brand’s website. The report checks whether the answers link to it." />
     </>
   );
 }
@@ -251,8 +245,6 @@ export function VoiceForm({ d, set }: FormProps) {
         </Card>
       </section>
       <House d={d} set={set} />
-      <Website d={d} set={set} note="The brand that wrote them. Readers never visit it." />
-      <QuickCheck d={d} set={set} />
     </>
   );
 }
@@ -306,7 +298,6 @@ export function SupportForm({ d, set }: FormProps) {
         <Note>{SCRUB_NOTE}</Note>
       </section>
       <House d={d} set={set} />
-      <Website d={d} set={set} note="The brand that replied. Customers never visit it." />
     </>
   );
 }

@@ -2,6 +2,7 @@
 // and results are written, side by side. Neither can stop a start: a page that won't open is a finding, and the scene has a built-in page.
 import { cut } from "@climbos/cloud/cut";
 import "server-only";
+import { brandAt } from "./home";
 import { randomBytes } from "node:crypto";
 import { decodeHtml, htmlInCharset, textOf, titleOf } from "@climbos/email";
 import { AD_LIMITS, adLength, hostOf, isPrivate, linesOf, readAd, webAddress, type SearchAd, type Subject } from "@climbos/engine";
@@ -44,10 +45,10 @@ export function checkedAd(input: Pick<StartInput, "url">, s: Asked): Subject {
     const n = all.findIndex((t) => adLength(t) > TOO_LONG[part]);
     if (n >= 0) return bad(`${name} ${n + 1} is over ${TOO_LONG[part]} characters. Google allows ${AD_LIMITS[part]}.`);
   }
-  const finalUrl = webAddress(given.finalUrl ?? ""), site = webAddress(input.url);
+  const finalUrl = webAddress(given.finalUrl ?? ""), home = brandAt(input.url);
   if (!finalUrl) return bad("Type the address the ad opens.");
-  if (!site) return bad("That isn’t a web address.");
-  const brand = hostOf(site), host = hostOf(finalUrl);
+  // A project that is only a name has no website, so the ad speaks for the one it opens.
+  const host = hostOf(finalUrl), brand = home || host;
   if (host !== brand && !host.endsWith(`.${brand}`)) return bad(`The ad’s address must be on ${brand} or one of its subdomains.`);
   const optional = Object.fromEntries((["path1", "path2"] as const).map((k) => [k, oneLine(given[k] ?? "")] as const).filter(([, v]) => v));
   return {

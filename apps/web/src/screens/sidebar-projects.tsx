@@ -11,6 +11,7 @@ import { spends, useApp } from "./app";
 import { rowLook } from "@/lib/test-types";
 import { projectActive, projectHref, useBelonging } from "@/lib/where";
 import { DeleteConfirm, pageNow, type Site, SiteIcon, SORT_NAME, SORTS, sortSites, useSiteMenu, useSort } from "./projects";
+import { called } from "@/lib/called";
 
 function SiteLine({ s, active, onDragStart, onDrop, dragging, moves }: { s: Site; active: boolean; /** Viewers can't change the order. */ moves: boolean; onDragStart: () => void; onDrop: () => void; dragging: boolean }) {
   const [sheet, setSheet] = useState<"delete" | null>(null), [over, setOver] = useState(false), { items, error } = useSiteMenu(s, setSheet);
@@ -20,9 +21,9 @@ function SiteLine({ s, active, onDragStart, onDrop, dragging, moves }: { s: Site
       className={cx("group relative rounded-control", over && "shadow-[inset_0_2px_0_var(--leaf)]")}>
       <Link href={projectHref(s.host)} draggable={false} aria-current={active ? "page" : undefined} className={cx("flex items-center gap-2.5 rounded-control py-1.5 pl-2.5 pr-8", active ? "bg-press" : "hover:bg-hover")}>
         <SiteIcon site={s} />
-        <span className="min-w-0"><span className={cx("block truncate", active && "font-medium")}>{s.host}</span><span className="flex min-w-0 items-center gap-1 text-caption font-normal text-fg-2">{s.latest.subject && <Icon name={rowLook(s.latest).icon} size={14} label={rowLook(s.latest).type ?? undefined} className="shrink-0" />}<span className="truncate">{status}</span></span></span>
+        <span className="min-w-0"><span className={cx("block truncate", active && "font-medium")}>{called(s)}</span><span className="flex min-w-0 items-center gap-1 text-caption font-normal text-fg-2">{s.latest.subject && <Icon name={rowLook(s.latest).icon} size={14} label={rowLook(s.latest).type ?? undefined} className="shrink-0" />}<span className="truncate">{status}</span></span></span>
       </Link>
-      <span className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 focus-within:opacity-100 group-hover:opacity-100 has-[[data-popup-open]]:opacity-100"><Menu trigger={<IconButton name="ellipsis" kind="ghost" title={`More for ${s.host}`} className="!h-6 !w-6" />} items={items} /></span>
+      <span className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 focus-within:opacity-100 group-hover:opacity-100 has-[[data-popup-open]]:opacity-100"><Menu trigger={<IconButton name="ellipsis" kind="ghost" title={`More for ${called(s)}`} className="!h-6 !w-6" />} items={items} /></span>
       {error && <p className="px-2.5 pb-1 text-caption text-red">{error}</p>}
       {sheet === "delete" && <DeleteConfirm hosts={[s.host]} tests={s.tests} onClose={() => setSheet(null)} />}
     </li>
@@ -37,7 +38,7 @@ export function ProjectList({ find }: { find: string }) {
   const [sort, setSort] = useSort(), [dragging, setDragging] = useState<string | null>(null);
   const q = find.trim().toLowerCase();
   const all = useMemo(() => sortSites(sites ?? [], sort), [sites, sort]);
-  const shown = all.filter((s) => !s.archived && (!q || `${s.host} ${s.latest.other ?? ""} ${s.latest.headline ?? ""}`.toLowerCase().includes(q)));
+  const shown = all.filter((s) => !s.archived && (!q || `${called(s)} ${s.latest.other ?? ""} ${s.latest.headline ?? ""}`.toLowerCase().includes(q)));
   const pinned = shown.filter((s) => s.pinned), rest = shown.filter((s) => !s.pinned);
   const active = (s: Site) => projectActive(path, s.host, belongs);
   /** Puts the dragged site before the one it was dropped on, and keeps that as the team's order. */

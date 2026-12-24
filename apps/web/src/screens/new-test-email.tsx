@@ -35,10 +35,10 @@ export async function prefill(bytes: Uint8Array): Promise<Prefill> {
   } catch { return {}; }
 }
 /** The email with what an .eml found, only where nothing is typed yet; and the website from the sender when that is empty too. */
-export function filled(s: DraftSubject, found: Prefill, address: string): Partial<Draft> {
+export function filled(s: DraftSubject, found: Prefill, /** The website typed so far, in a whole campaign. Null elsewhere: who sends an email doesn't say which project it belongs to. */ address: string | null): Partial<Draft> {
   const fields = { ...s.fields };
   for (const k of ["preview", "fromName", "fromAddress"] as const) if (found[k] && !fields[k]?.trim()) fields[k] = found[k];
-  const site = !address.trim() && fields.fromAddress ? senderSite(fields.fromAddress) : "";
+  const site = address !== null && !address.trim() && fields.fromAddress ? senderSite(fields.fromAddress) : "";
   return { subject: { ...s, title: s.title.trim() || !found.title ? s.title : found.title, fields }, ...(site ? { address: site } : {}) };
 }
 
@@ -49,7 +49,7 @@ export function filled(s: DraftSubject, found: Prefill, address: string): Partia
 export function filledLate(now: Draft, type: DraftSubject["type"], file: Pick<File, "name" | "size">, found: Prefill): Partial<Draft> | null {
   const own = now.subject?.type === type, s = own ? now.subject : now.others?.[type];
   if (!s?.files.some((f) => f.name === file.name && f.size === file.size) || !Object.keys(found).length) return null;
-  if (own && pageOf(now)) return filled(s, found, now.address);
+  if (own && pageOf(now)) return filled(s, found, now.campaign ? now.address : null);
   const { subject } = filled(s, found, "-");
   return own ? { subject } : { others: { ...now.others, [type]: subject } };
 }
@@ -71,7 +71,7 @@ export function emailWhy(d: Draft): string | null {
   // One email: pasted text, a file or a link, so nobody wonders which of two the readers get.
   if ((s.text.trim() ? 1 : 0) + s.files.length + (link ? 1 : 0) > 1) return "Add one email: an .eml or .html file, pasted text or a link.";
   if (s.files.some((f) => !f.id)) return "Wait for the files to finish uploading.";
-  if (!webAddress(d.address)) return "Type the website this is for.";
+  if (d.campaign && !webAddress(d.address)) return "Type the website this is for.";
   return null;
 }
 /** Why the test being prepared can't start because of its subject, or null. `people` is how many take part: an email's question for an email, an ad's for an ad, a page's for a page. */
@@ -100,7 +100,7 @@ const Labelled = ({ title, children }: { title: string; children: React.ReactNod
 
 /** What an email test shows its readers, which website it belongs to, and the quick check. */
 export function EmailForm({ d, set, add, remove, retry }: FormProps) {
-  const s = pageOf(d)!, product = s.type === "productEmail", press = s.type === "pressRelease", sentFrom = press ? "Sent from" : "From address", fields = s.fields ?? {}, url = webAddress(d.address), html = fields.format === "html";
+  const s = pageOf(d)!, product = s.type === "productEmail", press = s.type === "pressRelease", sentFrom = press ? "Sent from" : "From address", fields = s.fields ?? {}, html = fields.format === "html";
   const change = (part: Partial<DraftSubject>) => set({ subject: { ...s, ...part } });
   const field = (k: string, v: string) => change({ fields: { ...fields, [k]: v } });
   // The latest draft, since an .eml is read after the person may have typed more or looked at another type.
@@ -118,7 +118,7 @@ export function EmailForm({ d, set, add, remove, retry }: FormProps) {
     if (eml) void fill(eml);
   };
   // The website, from the sender, once the address is typed in full.
-  const site = () => { const from = draft.now.subject?.fields?.fromAddress ?? ""; if (!draft.now.address.trim() && ADDRESS.test(from.trim())) set({ address: senderSite(from) }); };
+  const site = () => { const from = draft.now.subject?.fields?.fromAddress ?? ""; if (draft.now.campaign && !draft.now.address.trim() && ADDRESS.test(from.trim())) set({ address: senderSite(from) }); };
   const templates = templatesFor(s.type), picked = templates.find((t) => t.id === d.template);
   // A template only sets who reads and how; the email, the website and the sender stay as typed.
   const start = (id: string) => { const t = templates.find((x) => x.id === id); if (t) { const { set: group, sets, count, devices, kind, limit, confirm, template, subject } = applyTemplate(d, t); set({ set: group, sets, count, devices, kind, limit, confirm, template, ...(t.fields ? { subject } : {}) }); } };
@@ -159,14 +159,6 @@ export function EmailForm({ d, set, add, remove, retry }: FormProps) {
         <p className="text-meta text-fg-2">{press ? "The email as you would send it to a journalist: an .eml or .html file, or pasted text." : "An .eml file gives the most checks: its headers show DKIM and List-Unsubscribe."}</p>
         <Labelled title="Or a link to the web version"><Field label="Link to the web version" inputMode="url" placeholder="Such as shop.com/news/spring" maxLength={2000} autoCapitalize="none" spellCheck={false} value={s.link ?? ""} onChange={(link) => change({ link })} /></Labelled>
       </section>
-      <section className="flex flex-col gap-2">
-        <h2 className="text-section-title">Which website is this for?</h2>
-        <div className="relative"><Icon name="globe" size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-fg-3" /><Field label="Which website is this for?" inputMode="url" placeholder="example.com" height="h-11" className="!pl-10 text-[15px]" value={d.address} onChange={(address) => set({ address })} autoCapitalize="none" spellCheck={false} /></div>
-        <p className="text-meta text-fg-2">{url ? "The report is kept with this website’s other tests." : "The brand the email is from. Readers never visit it."}</p>
-      </section>
-      <Card>
-        <Row title="Quick check" note="Three readers and a one-page answer, for a dollar or two"><Switch label="Quick check" on={d.kind === "quick"} onChange={(on) => set({ kind: on ? "quick" : "full", limit: null })} /></Row>
-      </Card>
     </>
   );
 }

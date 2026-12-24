@@ -12,6 +12,7 @@ import { ButtonLink, Card, Copy, cx, Notice, Pad, Tag, textLink, Waiting } from 
 import { useApp } from "./app";
 import { Item } from "./problem-item";
 import type { Site } from "./projects";
+import { useCalled } from "@/lib/use-called";
 
 export type OtherReport = NonNullable<Site["report"]>;
 /** Which test it was, such as Newsletter “Spring sale”. */
@@ -21,6 +22,7 @@ const reportHref = (r: Pick<OtherReport, "uuid">) => `/app/tests/${r.uuid}`;
 
 /** The three to fix first, each with its fix. */
 function Fixes({ host, report }: { host: string; report: OtherReport }) {
+  const name = useCalled();
   const { team } = useApp(), { data, error } = useData("problems.ofReport", { team, uuid: report.uuid });
   if (error) return <Notice text={error.message} />;
   if (data === undefined) return <Waiting text="Reading the report" />;
@@ -32,7 +34,7 @@ function Fixes({ host, report }: { host: string; report: OtherReport }) {
         <li key={f.id} className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1"><Link href={`${reportHref(report)}?tab=findings#${f.id}`} className="min-h-6 font-medium hover:underline">{f.title}</Link><Tag text={title("severity", f.severity as Severity)} tone={f.severity === "critical" || f.severity === "high" ? "red" : f.severity === "medium" ? "amber" : "gray"} /></div>
           {f.fix && <p className="max-w-[72ch] text-pretty"><span className="font-medium">Fix:</span> {f.fix}</p>}
-          {f.fix && <div><Copy text={fixText({ host, title: f.title, fix: f.fix })} label="Copy the fix" /></div>}
+          {f.fix && <div><Copy text={fixText({ host: name(host), title: f.title, fix: f.fix })} label="Copy the fix" /></div>}
         </li>
       ))}</ol>
       {data.total > data.first.length && <Link href={`${reportHref(report)}?tab=findings`} className={cx(textLink, "self-start text-meta")}>{data.total - data.first.length} more in the report</Link>}
@@ -42,9 +44,10 @@ function Fixes({ host, report }: { host: string; report: OtherReport }) {
 
 /** On Home, among what needs someone. */
 export function ReportItem({ host, report, first }: { host: string; report: OtherReport; first: boolean }) {
+  const name = useCalled();
   return (
     <Item icon={typeLook(report.subject as SubjectType).icon} tone="gray" name={calledReport(report)} href={reportHref(report)}
-      where={<><Link href={projectHref(host)} className="inline-flex min-h-6 items-center hover:underline">{host}</Link>. Tested {day(report.date)}. {gradeOf(report)}</>}
+      where={<><Link href={projectHref(host)} className="inline-flex min-h-6 items-center hover:underline">{name(host)}</Link>. Tested {day(report.date)}. {gradeOf(report)}</>}
       actions={<ButtonLink kind={first ? "primary" : undefined} href={reportHref(report)}>Read the report</ButtonLink>}>
       <Fixes host={host} report={report} />
     </Item>
@@ -52,8 +55,9 @@ export function ReportItem({ host, report, first }: { host: string; report: Othe
 }
 /** On the project's own page and in Problems. `named`: the page is about more than this project. */
 export function ReportCard({ host, report, named }: { host: string; report: OtherReport; named?: boolean }) {
+  const name = useCalled();
   return (
-    <Card title={named ? host : "Fix these first"} note={`From the ${lower(calledReport(report))}, tested ${day(report.date)}. ${gradeOf(report)}.`} action={<Link href={reportHref(report)} className={cx(textLink, "text-meta font-medium")}>Read the report</Link>}>
+    <Card title={named ? name(host) : "Fix these first"} note={`From the ${lower(calledReport(report))}, tested ${day(report.date)}. ${gradeOf(report)}.`} action={<Link href={reportHref(report)} className={cx(textLink, "text-meta font-medium")}>Read the report</Link>}>
       <Pad><Fixes host={host} report={report} /></Pad>
     </Card>
   );

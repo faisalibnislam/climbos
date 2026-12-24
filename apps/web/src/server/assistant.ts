@@ -37,8 +37,8 @@ const FREE: Tool[] = [
 ];
 /** What waits for a yes. Calling one shows the person a card; the result says whether they agreed. */
 const ASKS: Tool[] = [
-  tool("start_test", "Starts a test of a website, or of something that belongs to a website: a page (pasted text, or a link to a PDF, picture or text file), a newsletter, a cold email, a search ad, a social ad or post, banners, a profile, a prototype, a proposal, a one-pager, a press release, a job post, a product email, what an AI assistant answers or a brand's voice. Costs credit. Ask first about anything unclear (which website, what visitors should do, which group, how many).", {
-    website: s("The address to test. For a page: the website of the brand it belongs to"), mode: oneOf(["blind", "motivation", "task"], "blind: visitors look around as they would; motivation: they arrive with a reason; task: they try to do something. Page tests use reasons to read; task is for websites and prototypes, and blind also for documents."),
+  tool("start_test", "Starts a test of a website, or of something else, which needs no website: a page (pasted text, or a link to a PDF, picture or text file), a newsletter, a cold email, a search ad, a social ad or post, banners, a profile, a prototype, a proposal, a one-pager, a press release, a job post, a product email, what an AI assistant answers or a brand's voice. Costs credit. Ask first about anything unclear (for a website test, which website; what visitors should do, which group, how many).", {
+    website: s("The address to test. Needed only to test a website. For anything else: the brand's website, when there is one"), project: s("For anything but a website: the project it belongs to, by name, such as Job search. Leave out website and project when the person names neither: it then goes with their last tests"), mode: oneOf(["blind", "motivation", "task"], "blind: visitors look around as they would; motivation: they arrive with a reason; task: they try to do something. Page tests use reasons to read; task is for websites and prototypes, and blind also for documents."),
     task: s("For motivation or task: the reason or the task, in a sentence"), devices: oneOf(["mixed", "desktop", "phone"], "Default mixed"),
     group_id: s("A visitor group's id from list_groups. Default: Everyday people"), visitors: n("How many visitors, 1 to 50. Default: the team's"),
     quick: { type: "boolean", description: "A quick check: three visitors and a one-page answer, a few dollars at most" },
@@ -60,7 +60,7 @@ const ASKS: Tool[] = [
       search: s("For a job post: what people search for. Its title when left out"), wanted: s("For a job post: who should apply, in 300 characters. Job seekers are never told"),
       same_posts_as: s("For a job post: the id of an earlier job post test. The new version is shown among the same other posts, for the same search"),
     } },
-  }, ["website", "mode"]),
+  }, ["mode"]),
   tool("control_test", "Pauses, resumes, finishes early (report from the visits so far) or cancels a running test.", { id: s("The test's id"), command: oneOf(["pause", "resume", "finish", "cancel"], "What to do") }, ["id", "command"]),
   tool("write_visitors", "Has Claude write new visitors for an audience, into a new group or added to an existing one. Costs a little credit.", {
     audience: s("Who they are, in a sentence or two"), count: n("1 to 50"), group_id: s("Add them to this group. Leave out to make a new group"), new_group_name: s("The new group's name"),
@@ -195,7 +195,7 @@ export async function summary(w: Who, name: string, i: Record<string, unknown>) 
 }
 async function testName(w: Who, id: string) {
   const r = await cloud("runs.get", { token: w.token, team: w.team, uuid: id }).catch(() => null);
-  return r ? `of ${r.host} from ${new Date(r.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : id;
+  return r ? `of ${r.project ?? r.host} from ${new Date(r.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : id;
 }
 
 /** An email's From and preview, or what a search ad, a post, a profile, a prototype or a document is told, under the names tests.start uses. Nothing for a page. Posts go on whole, and tests.start says when they are too long. */
@@ -210,7 +210,7 @@ function subjectFields(p: Record<string, unknown>) {
 export function startInputOf(i: Record<string, unknown>): StartInput {
   const p = i.subject && typeof i.subject === "object" ? (i.subject as Record<string, unknown>) : null;
   return {
-    url: str(i.website), mode: (["blind", "motivation", "task"].includes(String(i.mode)) ? i.mode : "motivation") as "motivation", task: str(i.task, 1000), devices: (["mixed", "desktop", "phone"].includes(String(i.devices)) ? i.devices : "mixed") as "mixed",
+    url: str(i.website), project: str(i.project, 200) || undefined, mode: (["blind", "motivation", "task"].includes(String(i.mode)) ? i.mode : "motivation") as "motivation", task: str(i.task, 1000), devices: (["mixed", "desktop", "phone"].includes(String(i.devices)) ? i.devices : "mixed") as "mixed",
     set: str(i.group_id, 64) || undefined, count: i.quick ? undefined : int(i.visitors, 1, 50), quick: i.quick === true,
     spendLimit: limitAsked(i), landing: i.landing_page === true || undefined,
     other: i.compare_with ? { url: str(i.compare_with), relation: i.compare_kind === "versions" ? "versions" : "competitor" } : undefined,
@@ -218,14 +218,16 @@ export function startInputOf(i: Record<string, unknown>): StartInput {
   };
 }
 
+/** Where a test or a problem belongs: its website, or its project's name. */
+const belongs = (x: { host: string; project: string | null }) => (x.project ? { project: x.project } : { website: x.host });
 /** Runs a tool. `go` is a page to open afterwards. */
 export async function run(w: Who, name: string, i: Record<string, unknown>): Promise<{ result: unknown; go?: string }> {
   const { token, team } = w, at = { token, team };
   switch (name) {
-    case "list_tests": return { result: (await cloud("runs.list", { ...at, limit: int(i.limit, 1, 30) ?? 10 })).map((r) => ({ id: r.uuid, website: r.host, status: r.status, score: r.score === null ? null : Math.round(r.score), headline: r.headline, date: new Date(r.date).toISOString().slice(0, 10), folder: r.folder, visitors: r.visitors, kind: r.kind })) };
-    case "get_test": { const r = await cloud("runs.get", { ...at, uuid: String(i.id) }); return { result: { id: r.uuid, website: r.host, status: r.status, page: `/app/tests/${r.uuid}`, ...resultOf(r) } }; }
+    case "list_tests": return { result: (await cloud("runs.list", { ...at, limit: int(i.limit, 1, 30) ?? 10 })).map((r) => ({ id: r.uuid, ...belongs(r), status: r.status, score: r.score === null ? null : Math.round(r.score), headline: r.headline, date: new Date(r.date).toISOString().slice(0, 10), folder: r.folder, visitors: r.visitors, kind: r.kind })) };
+    case "get_test": { const r = await cloud("runs.get", { ...at, uuid: String(i.id) }); return { result: { id: r.uuid, ...belongs(r), status: r.status, page: `/app/tests/${r.uuid}`, ...resultOf(r) } }; }
     case "list_groups": return { result: (await groups(w)).map((g) => ({ id: g.id, name: g.name, people: g.count, about: g.about })) };
-    case "list_problems": return { result: (await cloud("problems.list", { ...at, host: str(i.website, 200).toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "") || undefined })).slice(0, 60).map((p) => ({ id: p.key, website: p.host, title: p.title, severity: p.severity, state: p.state, fix: p.fix, last_seen: new Date(p.last).toISOString().slice(0, 10) })) };
+    case "list_problems": return { result: (await cloud("problems.list", { ...at, host: str(i.website, 200).toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "") || undefined })).slice(0, 60).map((p) => ({ id: p.key, ...belongs(p), title: p.title, severity: p.severity, state: p.state, fix: p.fix, last_seen: new Date(p.last).toISOString().slice(0, 10) })) };
     case "get_team": {
       const [t, b] = await Promise.all([cloud("teams.get", at), cloud("credits.balance", at)]);
       return { result: { team: t.name, your_role: t.role, credit_usd: b.balance / 1e6, default_visitors: t.defaults.visitorCount, default_spend_limit_usd: t.defaults.spendLimit / 1e6 } };
@@ -235,7 +237,7 @@ export async function run(w: Who, name: string, i: Record<string, unknown>): Pro
       if (holdsSupport(i)) throw new CloudError("invalid", NO_SUPPORT_HERE);
       const start = await cloud("teams.get", at);
       const r = await startTest(startWho(w), { ...startInputOf(i), ...(i.quick ? {} : { count: countOf(i, start.defaults.visitorCount) }) }, start);
-      return { result: { id: r.uuid, website: r.host, status: r.status, page: `/app/tests/${r.uuid}`, ...(r.note ? { note: r.note } : {}) }, go: `/app/tests/${r.uuid}` };
+      return { result: { id: r.uuid, ...belongs(r), status: r.status, page: `/app/tests/${r.uuid}`, ...(r.note ? { note: r.note } : {}) }, go: `/app/tests/${r.uuid}` };
     }
     case "control_test": { const r = await cloud("runs.control", { ...at, uuid: String(i.id), command: String(i.command) as "pause" }); return { result: { id: r.uuid, status: r.status } }; }
     case "write_visitors": {

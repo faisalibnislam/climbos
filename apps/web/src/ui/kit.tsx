@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { projectHref, useBelongsTo } from "@/lib/where";
 import { icons, type IconName } from "./icons";
+import { useCalled } from "@/lib/use-called";
 export type { IconName };
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
@@ -276,7 +277,8 @@ export function Grade({ letter, size = 24 }: { letter: string; size?: number }) 
 /** A small link above a page's title back to the project (website) the page belongs to. It also keeps that project lit in the sidebar. */
 function ProjectBack({ host }: { host: string }) {
   useBelongsTo(host);
-  return <Link href={projectHref(host)} className="-ml-1.5 mb-1 inline-flex h-6 max-w-full items-center gap-1 rounded-control px-1.5 text-meta text-fg-2 hover:bg-hover hover:text-fg"><Icon name="chevron-left" size={10} /><span className="truncate">{host}</span></Link>;
+  const name = useCalled()(host);
+  return <Link href={projectHref(host)} className="-ml-1.5 mb-1 inline-flex h-6 max-w-full items-center gap-1 rounded-control px-1.5 text-meta text-fg-2 hover:bg-hover hover:text-fg"><Icon name="chevron-left" size={10} /><span className="truncate">{name}</span></Link>;
 }
 export function PageHeader({ title, subtitle, children, tabs, width = WIDTH, project }: { title: string; subtitle?: ReactNode; children?: ReactNode; tabs?: ReactNode; width?: string; project?: string }) {
   return (

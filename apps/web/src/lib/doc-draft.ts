@@ -40,7 +40,6 @@ export function docWhy(d: Draft): string | null {
   const trouble = docTrouble({ type: s.type, title: s.title, text: textOf(s), files, fields: fieldsOf(s) });
   if (trouble) return trouble;
   if (!words(s.title)) return `Type a name for this ${KINDS[s.type]!.noun}.`;
-  if (!webAddress(d.address)) return "Type the website this is for.";
   return files.some((f) => !f.id) ? "Wait for the files to finish uploading." : null;
 }
 

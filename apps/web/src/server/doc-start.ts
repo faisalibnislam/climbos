@@ -1,6 +1,7 @@
 // Starting a deck, proposal, one-pager or job post test, in two steps. `docChecked` refuses what can't be tested, and reads the team's own file to see that it is
 // what it says. `docWritten` then asks for the other posts on a job post's site, the one paid call, which can't stop a start. A press release starts as an email (tests.ts).
 import "server-only";
+import { brandAt } from "./home";
 import { randomBytes } from "node:crypto";
 import { constants, inflateRawSync } from "node:zlib";
 import { cutText, hostOf, isOffice, isPicture, KINDS, MOST_SHEETS, PDF, readJob, textDoc, untimed, webAddress, type JobAd, type Subject, type SubjectFile } from "@climbos/engine";
@@ -47,8 +48,7 @@ export async function docChecked(here: Here, input: Pick<StartInput, "url">, { s
   const unknown = Object.keys(given).find((k) => !known.includes(k));
   if (unknown) return bad(`A ${kind.noun} test can’t use ${unknown}. Use ${list(known)}.`);
   if (given.seed !== undefined && !/^[0-9a-f]{8}$/.test(given.seed)) return bad("seed: use 8 hex digits, such as 0a1b2c3d.");
-  const site = webAddress(input.url);
-  if (!site) return bad("That isn’t a web address.");
+  const brand = brandAt(input.url);
   const files = await filesOf(here, ids), trouble = docTrouble({ type, title: s.title, text, link: s.link, files, fields: given });
   if (trouble) return bad(trouble);
   let total: number | null = 1;
@@ -62,7 +62,7 @@ export async function docChecked(here: Here, input: Pick<StartInput, "url">, { s
     : { company: line("company"), place: line("place"), pay: line("pay"), where: line("where"), hours: line("hours"), term: line("term"), wanted: block("wanted") };
   const note = cutNote(type, total);
   return {
-    subject: { type, title: oneLine(s.title ?? ""), ...(text ? { text } : {}), files, fields: { ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v)), seed: o.seed ?? given.seed ?? randomBytes(4).toString("hex"), brand: hostOf(site) } },
+    subject: { type, title: oneLine(s.title ?? ""), ...(text ? { text } : {}), files, fields: { ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v)), seed: o.seed ?? given.seed ?? randomBytes(4).toString("hex"), brand } },
     ...(note ? { note } : {}),
   };
 }

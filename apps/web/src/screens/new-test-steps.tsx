@@ -18,7 +18,7 @@ function Mark({ n, on, done }: { n: Step; on: boolean; done: boolean }) {
   return <span aria-hidden className={cx("grid size-6 shrink-0 place-items-center rounded-full text-meta font-semibold tabular-nums", done ? "bg-leaf text-surface" : on ? "bg-fg text-surface" : "bg-hover text-fg-2")}>{done ? <Icon name="check" size={11} /> : n}</span>;
 }
 /** The page's name and the three steps in one row. Each shows its answer so far. */
-export function StepsRow({ step, told, text, onStep }: { step: Step; told: Told; /** What a test needs, in one line. */ text: string; onStep: (s: Step) => void }) {
+export function StepsRow({ step, told, text, onStep, names = STEPS }: { step: Step; told: Told; /** What the steps are called for this type. */ names?: Record<Step, string>; /** What a test needs, in one line. */ text: string; onStep: (s: Step) => void }) {
   return (
     <header className="border-b border-line-2 px-gutter pb-4 pt-5">
       <div className="mx-auto w-full max-w-[1080px]">
@@ -27,7 +27,7 @@ export function StepsRow({ step, told, text, onStep }: { step: Step; told: Told;
           {ALL.map((n) => (
             <button key={n} type="button" aria-current={n === step ? "step" : undefined} onClick={() => onStep(n)} className={cx("flex min-h-11 min-w-0 flex-col gap-1 rounded-control border p-2 text-left @min-[768px]/page:flex-row @min-[768px]/page:items-center @min-[768px]/page:gap-3 @min-[768px]/page:px-3", n === step ? "border-leaf bg-lime-soft" : "border-line-2 bg-surface hover:bg-hover")}>
               <Mark n={n} on={n === step} done={told[n].done} />
-              <span className="w-full min-w-0"><span className="sr-only">Step {n}: </span><span className="block text-meta font-semibold leading-[17px] @min-[768px]/page:truncate @min-[768px]/page:text-ui @min-[768px]/page:leading-5">{STEPS[n]}</span><span className="block truncate text-meta text-fg-2">{told[n].answer}</span></span>
+              <span className="w-full min-w-0"><span className="sr-only">Step {n}: </span><span className="block text-meta font-semibold leading-[17px] @min-[768px]/page:truncate @min-[768px]/page:text-ui @min-[768px]/page:leading-5">{names[n]}</span><span className="block truncate text-meta text-fg-2">{told[n].answer}</span></span>
               {told[n].done && <span className="sr-only">, done</span>}
             </button>
           ))}
@@ -38,8 +38,8 @@ export function StepsRow({ step, told, text, onStep }: { step: Step; told: Told;
 }
 
 /** A step's name, where the keyboard lands when the step opens. */
-export function StepHead({ step, text }: { step: Step; text: string }) {
-  return <div><p className="text-meta text-fg-2">Step {step} of 3</p><h2 data-head={step} tabIndex={-1} className="text-[22px] font-semibold leading-[30px] tracking-[-0.01em] outline-none">{STEPS[step]}</h2><p className="text-pretty text-fg-2">{text}</p></div>;
+export function StepHead({ step, text, name = STEPS[step] }: { step: Step; text: string; name?: string }) {
+  return <div><p className="text-meta text-fg-2">Step {step} of 3</p><h2 data-head={step} tabIndex={-1} className="text-[22px] font-semibold leading-[30px] tracking-[-0.01em] outline-none">{name}</h2><p className="text-pretty text-fg-2">{text}</p></div>;
 }
 
 /** Rarely needed parts, one press away. The note says what is inside, or what was changed there. */

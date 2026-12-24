@@ -23,6 +23,9 @@ import { WebsiteTop } from "./website-top";
 import { calledReport, offSite, ReportCard } from "./latest-report";
 import { ProblemItem, useMarked } from "./problem-item";
 import { SiteTests } from "./site-tests";
+import { startIn } from "@/lib/home";
+import { called } from "@/lib/called";
+import { isNamed } from "@climbos/cloud/named";
 
 export { kindOf, pageNow } from "@/lib/test-name";
 
@@ -39,7 +42,7 @@ export function sortSites(sites: Site[], sort: Sort) {
   const by: Record<Sort, (a: Site, b: Site) => number> = {
     custom: (a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || b.latest.date - a.latest.date,
     latest: (a, b) => b.latest.date - a.latest.date,
-    name: (a, b) => a.host.localeCompare(b.host),
+    name: (a, b) => called(a).localeCompare(called(b)),
     grade: (a, b) => (b.grade ?? -1) - (a.grade ?? -1) || b.latest.date - a.latest.date,
     problems: (a, b) => b.problems - a.problems || b.latest.date - a.latest.date,
   };
@@ -63,6 +66,8 @@ const hue = (host: string) => [...host].reduce((n, c) => (n * 31 + c.charCodeAt(
 /** The site's icon, or its first letter on a tint of its own when it has none. */
 export function Favicon({ host, size = 24 }: { host: string; size?: number }) {
   const [missing, setMissing] = useState(false), h = hue(host), radius = Math.min(12, Math.round(size * 0.25));
+  // Only a website has an icon of its own to ask for.
+  if (isNamed(host)) return <span aria-hidden className="grid shrink-0 place-items-center border border-line-2 bg-surface-2 text-fg-2" style={{ width: size, height: size, borderRadius: radius }}><Icon name="folder" size={Math.round(size * 0.46)} /></span>;
   if (missing) return <span aria-hidden className="grid shrink-0 place-items-center font-semibold uppercase" style={{ width: size, height: size, borderRadius: radius, fontSize: size * 0.46, background: `oklch(0.78 0.07 ${h} / 0.3)`, color: `oklch(0.48 0.1 ${h})` }}>{host.replace(/^www\./, "").charAt(0)}</span>;
   return (
     <span aria-hidden className="grid shrink-0 place-items-center overflow-hidden border border-line-2 bg-white" style={{ width: size, height: size, borderRadius: radius }}>
@@ -127,7 +132,7 @@ export function useSiteMenu(site: Pick<Site, "host" | "pinned" | "archived">, op
 /** Starts the New test page with this address filled in. */
 export function useNewTest() {
   const router = useRouter();
-  return (host: string) => { draft.now = { ...blank(), address: `https://${host}` }; router.push("/app/new"); };
+  return (host: string) => { draft.now = { ...blank(), ...startIn(host) }; router.push("/app/new"); };
 }
 
 // The Websites page
@@ -143,17 +148,17 @@ export function SiteRow({ s, picked, onPick, drag }: { s: Site; picked: boolean;
   return (
     <div draggable={Boolean(drag)} onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", s.host); drag?.start(); }} onDragEnd={() => { setOver(false); drag?.end(); }} onDragOver={(e) => { if (drag?.on) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); drag?.drop(); }}
       className={cx(over && "shadow-[inset_0_2px_0_var(--leaf)]", "group relative flex min-h-15 items-center gap-3 px-4 py-2.5 hover:bg-hover", picked && "bg-lime-soft/40")}>
-      {onPick && <button type="button" role="checkbox" aria-checked={picked} aria-label={`Select ${s.host}`} onClick={() => onPick(!picked)} className={cx("relative z-10 grid size-4 shrink-0 place-items-center rounded-tiny border", picked ? "border-leaf bg-leaf text-surface" : "border-line-3 bg-surface")}>{picked && <Icon name="check" size={10} />}</button>}
+      {onPick && <button type="button" role="checkbox" aria-checked={picked} aria-label={`Select ${called(s)}`} onClick={() => onPick(!picked)} className={cx("relative z-10 grid size-4 shrink-0 place-items-center rounded-tiny border", picked ? "border-leaf bg-leaf text-surface" : "border-line-3 bg-surface")}>{picked && <Icon name="check" size={10} />}</button>}
       <Favicon host={s.host} size={30} />
       <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center gap-2"><Link href={projectHref(s.host)} draggable={false} className="truncate font-medium after:absolute after:inset-0 hover:underline">{s.host}</Link>{s.competitor && <Tag text="Competitor" />}{s.pinned && <Icon name="star" size={11} label="Pinned" className="text-fg-3" />}</div>
+        <div className="flex min-w-0 items-center gap-2"><Link href={projectHref(s.host)} draggable={false} className="truncate font-medium after:absolute after:inset-0 hover:underline">{called(s)}</Link>{s.competitor && <Tag text="Competitor" />}{s.pinned && <Icon name="star" size={11} label="Pinned" className="text-fg-3" />}</div>
         <div className="truncate text-meta text-fg-2">{s.running ? (s.latest.status === "queued" ? "Waiting to start" : "Testing now") : `Last tested ${day(s.latest.date)}`}{` · ${plural(s.tests, "test")}`}{s.nextAt ? ` · Next ${day(s.nextAt)}` : ""}{other && ` · ${calledReport(other)}`}</div>
         {error && <div className="text-meta text-red">{error}</div>}
       </div>
       <span className="flex w-20 items-center gap-2">{shown !== null ? <><Grade letter={letter(shown)} size={26} /><span className="tabular-nums text-fg-2">{Math.round(shown)}</span></> : <span className="text-meta text-fg-2">{offSite(s) ? "No grade" : "None yet"}</span>}</span>
       <span className={cx("hidden w-28 text-meta @min-[640px]/page:block", fell(s.move) ? "text-red" : isNews(s.move) ? "text-sage" : "text-fg-2")}>{s.grade === null ? "" : moveWords(s.move)}</span>
       <span className="hidden w-32 text-meta @min-[640px]/page:block">{s.problems ? <Link href={`/app/problems?site=${encodeURIComponent(s.host)}`} className="relative z-10 text-fg-2 hover:underline">{plural(s.problems, "open problem")}</Link> : s.report ? <Link href={`/app/tests/${s.report.uuid}`} className="relative z-10 text-fg-2 hover:underline">In its report</Link> : <span className="text-fg-2">{offSite(s) ? "No report yet" : "No problems"}</span>}</span>
-      <span className="relative z-10"><Menu trigger={<IconButton name="ellipsis" kind="ghost" title={`More for ${s.host}`} />} items={items} /></span>
+      <span className="relative z-10"><Menu trigger={<IconButton name="ellipsis" kind="ghost" title={`More for ${called(s)}`} />} items={items} /></span>
       {sheet === "delete" && <DeleteConfirm hosts={[s.host]} tests={s.tests} onClose={() => setSheet(null)} />}
     </div>
   );
@@ -166,7 +171,7 @@ export function Projects() {
   const counts = { active: (data ?? []).filter((s) => !s.archived).length, archived: (data ?? []).filter((s) => s.archived).length };
   const shown = useMemo(() => {
     const q = find.trim().toLowerCase();
-    return sortSites((data ?? []).filter((s) => (view === "archived") === s.archived && (!q || s.host.includes(q))
+    return sortSites((data ?? []).filter((s) => (view === "archived") === s.archived && (!q || called(s).toLowerCase().includes(q))
       && (!grade || (grade === "none" ? s.grade === null : s.grade !== null && letter(s.grade) === grade))), sort);
   }, [data, find, view, grade, sort]);
   // Finding, filtering and choosing several are for long lists. With a few websites they would only be in the way.
@@ -228,13 +233,13 @@ export function Project({ host }: { host: string }) {
   const graded = websiteGrades(data?.tests ?? []), newest = data?.competitor ? undefined : newestOther(data?.tests ?? []), report = newest ? { ...newest, subject: newest.subject! } : null;
   if (error) return <Empty fill icon="circle-exclamation" title="This website can’t be opened" text={error.message}><ButtonLink href="/app/projects">All websites</ButtonLink></Empty>;
   if (!data) return <div className="p-gutter"><Waiting text="Opening the website" /></div>;
-  if (!data.tests.length) return <Empty fill icon="globe" title={`No tests of ${data.host}`} text="Its tests were deleted, or it was never tested in this team.">{spends(role) && <Button kind="primary" onClick={() => start(data.host)}>New test</Button>}</Empty>;
+  if (!data.tests.length) return <Empty fill icon="globe" title={`No tests of ${called(data)}`} text="Its tests were deleted, or it was never tested in this team.">{spends(role) && <Button kind="primary" onClick={() => start(data.host)}>New test</Button>}</Empty>;
   const running = data.tests.find((x) => ["queued", "running"].includes(x.status));
   const tags = (data.competitor || data.archived || data.pinned) && <>{data.competitor && <Tag text="Competitor" />}{data.pinned && <Tag text="Pinned" icon="star" />}{data.archived && <Tag text="Archived" />}</>;
   const actions = <>
     {spends(role) && <Button size="large" icon="plus" onClick={() => start(data.host)}>New test</Button>}
     {spends(role) && <Button size="large" icon="code-compare" onClick={() => setSheet("preview")}>Compare a preview</Button>}
-    {items.length > 0 && <Menu trigger={<IconButton name="ellipsis" className="!h-10 !w-10" title={`More for ${data.host}`} />} items={items} />}
+    {items.length > 0 && <Menu trigger={<IconButton name="ellipsis" className="!h-10 !w-10" title={`More for ${called(data)}`} />} items={items} />}
   </>;
   return (
     <>
@@ -246,8 +251,8 @@ export function Project({ host }: { host: string }) {
           {report && <ReportCard host={data.host} report={report} />}
           {!data.competitor && <OpenProblems host={data.host} quiet={report !== null || Boolean(data.tests[0]?.subject)} />}
           <SiteTests tests={data.tests} more={data.more} note={site?.nextAt ? <>The next scheduled test is on {day(site.nextAt)}. <Link href="/app/schedules" className={inlineLink}>Schedules</Link></> : undefined} />
-          <Audiences host={data.host} audiences={data.audiences} />
-          <ProjectPanel team={team} host={data.host} />
+          {data.project === null && <><Audiences host={data.host} audiences={data.audiences} />
+          <ProjectPanel team={team} host={data.host} /></>}
           <AgreementCard team={team} />
         </div>
       </div>
@@ -263,7 +268,7 @@ function OpenProblems({ host, quiet }: { host: string; /** The newest test isn't
   return (
     <div>
       {told}
-      <Card title={open?.length ? (quiet ? "Open problems on the website" : "Fix these first") : "Open problems"} action={open && open.length > TOP ? <Link href={`/app/problems?site=${encodeURIComponent(host)}`} className={cx(textLink, "text-meta font-medium")}>All {open.length} open problems</Link> : undefined}>
+      <Card title={open?.length ? (quiet ? (isNamed(host) ? "Open problems" : "Open problems on the website") : "Fix these first") : "Open problems"} action={open && open.length > TOP ? <Link href={`/app/problems?site=${encodeURIComponent(host)}`} className={cx(textLink, "text-meta font-medium")}>All {open.length} open problems</Link> : undefined}>
         {!open ? <Pad><Waiting text="Loading problems" /></Pad> : !open.length ? <Row title="Nothing to fix right now" note="What the next full test finds is listed here, the worst first." /> : <ul className="divide-y divide-line">{open.slice(0, TOP).map((p, n) => <ProblemItem key={p.key} p={p} first={n === 0} here onFixed={(x) => mark(x, true)} />)}</ul>}
       </Card>
     </div>
@@ -278,7 +283,7 @@ function Audiences({ host, audiences }: { host: string; audiences: Audience[] })
   const add = () => { setPick(left[0]!.id); setAdding(true); };
   const testAll = () => {
     const ids = audiences.map((a) => a.set).filter((id) => sets.some((x) => x.id === id));
-    draft.now = { ...blank(), address: `https://${host}`, set: ids[0] ?? blank().set, sets: ids.length > 1 ? ids : [] };
+    draft.now = { ...blank(), ...startIn(host), set: ids[0] ?? blank().set, sets: ids.length > 1 ? ids : [] };
     router.push("/app/new");
   };
   return (

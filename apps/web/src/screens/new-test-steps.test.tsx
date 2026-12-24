@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), useSe
 vi.mock("@/lib/mac", async (original) => ({ ...(await original<object>()), useMac: () => false, useMacInfo: () => null, useMacSignIns: () => ({ hosts: [], again: () => {} }) }));
 vi.mock("@/lib/call", async (original) => ({
   ...(await original<object>()), call: at.call, refresh: () => {},
-  useData: (fn: string, args: unknown) => ({ data: args ? ({ "teams.get": TEAM, "credits.balance": { balance: at.balance } } as Record<string, unknown>)[fn] : undefined, error: undefined }),
+  useData: (fn: string, args: unknown) => ({ data: args ? ({ "projects.names": { names: [], last: { any: null, types: [] } }, "teams.get": TEAM, "credits.balance": { balance: at.balance } } as Record<string, unknown>)[fn] : undefined, error: undefined }),
 }));
 vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: () => ({ team: "t1", role: "member", me: { staff: false } }) }));
 const { blank, draft } = await import("./app"), { opened, pickType } = await import("./new-test-types"), { NewTest } = await import("./new-test");
@@ -100,7 +100,7 @@ describe("moving between steps", () => {
   test("keeps what was typed and chosen", async () => {
     draft.now = pickType(blank(), "newsletter"); draft.now.address = "larkmoor.example";
     await open(); await type("Subject line", "Spring sale");
-    await click("button", /Who goes/); await click("button", "Back");
+    await click("button", /Who reads it/); await click("button", "Back");
     expect(document.querySelector<HTMLInputElement>("input[aria-label='Subject line']")!.value).toBe("Spring sale");
     await click("button", /Check and send/);
     expect(document.querySelector("dl[aria-label='What you chose']")!.textContent).toContain("Spring sale");

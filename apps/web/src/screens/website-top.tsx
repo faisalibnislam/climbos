@@ -9,6 +9,7 @@ import { fell, moveWords } from "@/lib/needs";
 import { cx, Grade, textLink } from "@/ui/kit";
 import { calledReport, gradeOf, type OtherReport } from "./latest-report";
 import { Favicon, Trend } from "./projects";
+import { useCalled } from "@/lib/use-called";
 
 type Test = { uuid: string; date: number; score: number | null; pair: string | null; status?: string };
 const hrefOf = (t: Test) => (t.pair ? `/app/compare/${t.pair}` : `/app/tests/${t.uuid}`);
@@ -17,13 +18,14 @@ export const MOST = 12;
 
 /** `graded`: the website's own graded tests, newest first. `move`: how its grade moved. `report`: its newest report, when that isn't of the website. `running`: a test of it that isn't done yet. */
 export function WebsiteTop({ host, graded, move, report, elsewhere, running, tags, actions }: { host: string; /** Its newest test isn't of the website. */ elsewhere?: boolean; graded: Test[]; move: { by: number; since: number } | null; report: OtherReport | null; running?: Test; tags?: ReactNode; actions?: ReactNode }) {
+  const name = useCalled()(host);
   const scores = graded.slice(0, MOST).map((t) => t.score!).reverse(), last = graded[0];
   return (
-    <section aria-label={host} className="border-b border-line-2">
+    <section aria-label={name} className="border-b border-line-2">
       <div className="mx-auto w-full max-w-[1080px] px-gutter pb-5 pt-6">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
           <Favicon host={host} size={40} />
-          <div className="min-w-0 flex-1 basis-56"><h1 className="text-page-title [overflow-wrap:anywhere]">{host}</h1>{tags && <div className="mt-1 flex flex-wrap items-center gap-2">{tags}</div>}</div>
+          <div className="min-w-0 flex-1 basis-56"><h1 className="text-page-title [overflow-wrap:anywhere]">{name}</h1>{tags && <div className="mt-1 flex flex-wrap items-center gap-2">{tags}</div>}</div>
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-x-8 gap-y-3">

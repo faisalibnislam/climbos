@@ -26,6 +26,7 @@ export const web = {
   "topUp.set": ["action", i.topUp.set], "topUp.stop": ["mutation", i.topUp.stop], "topUp.again": ["mutation", i.topUp.again],
   "folders.list": ["query", i.folders.list], "folders.save": ["mutation", i.folders.save], "folders.remove": ["mutation", i.folders.remove], "folders.sendReport": ["mutation", i.folders.sendReport],
   "folders.mailing": ["query", i.folders.mailing], "folders.stopMail": ["mutation", i.folders.stopMail],
+  "projects.named": ["mutation", i.projects.named], "projects.names": ["query", i.projects.names], "projects.rename": ["mutation", i.projects.rename],
   "projects.list": ["query", i.projects.list], "projects.tests": ["query", i.projects.tests], "projects.set": ["mutation", i.projects.set], "projects.reorder": ["mutation", i.projects.reorder], "projects.remove": ["mutation", i.projects.remove],
   "search.candidates": ["query", i.search.candidates],
   "studies.get": ["query", i.studies.get], "studies.ofHost": ["query", i.studies.ofHost], "studies.create": ["mutation", i.studies.create], "studies.setWeight": ["mutation", i.studies.setWeight],

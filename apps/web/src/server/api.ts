@@ -15,7 +15,7 @@ const dollars = (micro: number) => Math.round(micro / 10_000) / 100;
 
 /** One test as programs see it. Money is in dollars of credit. */
 export const shape = (r: Summary) => ({
-  id: r.uuid, website: r.host, status: r.status, paused_because: r.pause ?? null, created_at: new Date(r.date).toISOString(), updated_at: new Date(r.updatedAt).toISOString(),
+  id: r.uuid, website: r.project ? null : r.host, /** Where it belongs: a website, or a project that is only a name. */ project: { id: r.host, name: r.project ?? r.host }, status: r.status, paused_because: r.pause ?? null, created_at: new Date(r.date).toISOString(), updated_at: new Date(r.updatedAt).toISOString(),
   visitors: r.visitors, visitors_done: r.done, score: r.score === null ? null : Math.round(r.score), headline: r.headline, charged_usd: dollars(r.charged), spend_limit_usd: dollars(r.limit),
   kind: r.kind, schedule: r.schedule, comparison: r.pair && { id: r.pair, side: r.relation === "campaign" ? (["ad", "page", "emails"][r.side ?? 0] ?? "other") : r.relation === "adToPage" ? (r.side === 0 ? "ad" : "landing_page") : r.side === 0 ? "yours" : "other", what: r.relation },
 });
@@ -94,7 +94,7 @@ export async function sets(w: Who) {
 /** What the tests of a website found, followed from test to test. */
 export async function problems(w: Who, host?: string) {
   return (await cloud("problems.list", { ...all(w), host: host?.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "") || undefined })).map((p) => ({
-    id: p.key, website: p.host, title: p.title, area: p.area, severity: p.severity, fix: p.fix, state: p.state, fixed_by: p.how, seen_again_after_fix: p.back, tests_that_saw_it: p.times, tests_since_that_did_not: p.missed,
+    id: p.key, website: p.project ? null : p.host, project: { id: p.host, name: p.project ?? p.host }, title: p.title, area: p.area, severity: p.severity, fix: p.fix, state: p.state, fixed_by: p.how, seen_again_after_fix: p.back, tests_that_saw_it: p.times, tests_since_that_did_not: p.missed,
     first_seen: new Date(p.first).toISOString(), last_seen: new Date(p.last).toISOString(), latest_test: p.run, finding: p.finding,
   }));
 }

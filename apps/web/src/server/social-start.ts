@@ -1,6 +1,7 @@
 // Starting a social ad, post, banner, profile or prototype test, in two steps. `socialChecked` refuses what can't be tested, reading only
 // the team's own files. `socialFetched` then opens the one page outside: the ad's landing page or the prototype's share link. Nothing here is paid for.
 import "server-only";
+import { brandAt } from "./home";
 import { randomBytes } from "node:crypto";
 import { BANNER_PLACES, BANNER_SIZES, bannersShown, BUTTONS, FEED_STYLES, graphemes, hostOf, isPicture, isPrivate, isVideo, KINDS, MOST_PICTURES, readBanner, readPost, socialScene, webAddress, type Device, type Devices, type SocialScene, type Subject, type SubjectFile } from "@climbos/engine";
 import { videoInfo, videoRefusal, videoSize } from "@climbos/scenes";
@@ -65,7 +66,8 @@ function opens(typed: string | undefined, brand: string, banner = false): string
   const url = webAddress(typed ?? "");
   if (!url) return bad(banner ? "Type the address the banners open." : "Type the address the ad opens.");
   const host = hostOf(url);
-  if (host !== brand && !host.endsWith(`.${brand}`)) return bad(`The ${banner ? "banner" : "ad"}’s address must be on ${brand} or one of its subdomains.`);
+  // A project that is only a name has no website of its own, so what it opens may be anywhere.
+  if (brand && host !== brand && !host.endsWith(`.${brand}`)) return bad(`The ${banner ? "banner" : "ad"}’s address must be on ${brand} or one of its subdomains.`);
   return url;
 }
 
@@ -79,9 +81,7 @@ export async function socialChecked(here: Here, input: Pick<StartInput, "url" | 
   if (s.link && scene === "profile") return bad("A profile is its description and pictures. The web address it shows goes in fields.link.");
   if (scene === "article" && (s.link || text)) return bad("Banners are pictures. Leave out text and links.");
   if (scene === "screens" && text) return bad("A prototype is its screens. Leave out the text.");
-  const site = webAddress(input.url);
-  if (!site) return bad("That isn’t a web address.");
-  const brand = hostOf(site), line = (name: string) => oneLine(given[name] ?? ""), block = (name: string) => (given[name] ?? "").trim();
+  const brand = brandAt(input.url), line = (name: string) => oneLine(given[name] ?? ""), block = (name: string) => (given[name] ?? "").trim();
   const team = async () => {
     const files = await filesOf(here, ids);
     if (files.some((f) => !kind.shows(f.mime))) return bad(`A ${kind.noun} shows ${SHOWS[scene]}. Use one of those instead.`);

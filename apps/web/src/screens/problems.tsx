@@ -17,6 +17,7 @@ import { statusLine } from "./report-findings-extra";
 import { RunOn, useLocalMcp } from "./chat-app";
 import { useMacInfo } from "@/lib/mac";
 import { macSays, type MacInfo } from "./new-test-types";
+import { useCalled } from "@/lib/use-called";
 
 type Problem = Answer<"problems.list">[number];
 export const severity: Record<Severity, { icon: IconName; tone: "red" | "amber" | "gray" }> = { critical: { icon: "octagon-exclamation", tone: "red" }, high: { icon: "triangle-exclamation", tone: "red" }, medium: { icon: "circle-exclamation", tone: "amber" }, low: { icon: "circle-info", tone: "gray" } };
@@ -128,14 +129,15 @@ function One({ p, first }: { p: Problem; first?: boolean }) {
 const FEW = 5;
 /** The websites with problems, as buttons while there are few, and as a menu when there are more. */
 function Sites({ hosts, count, value, onChange }: { hosts: string[]; count: (host: string) => number; value: string; onChange: (host: string) => void }) {
+  const name = useCalled();
   const phone = usePhone();
   if (hosts.length < 2) return null;
-  if (hosts.length > (phone ? 2 : FEW)) return <Select label="Website" value={value} options={["", ...hosts]} title={(h) => `${h || "All websites"} (${count(h)})`} onChange={onChange} className="w-64" />;
-  return <div role="group" aria-label="Website" className="flex flex-wrap gap-1.5">{["", ...hosts].map((h) => <button key={h} type="button" aria-pressed={value === h} onClick={() => onChange(h)} className={cx("h-9 max-w-full truncate rounded-control border px-3 font-medium", value === h ? "border-leaf bg-lime-soft text-fg" : "border-line-2 text-fg-2 hover:bg-hover hover:text-fg")}>{h || "All websites"} <span className="font-normal tabular-nums">{count(h)}</span></button>)}</div>;
+  if (hosts.length > (phone ? 2 : FEW)) return <Select label="Project" value={value} options={["", ...hosts]} title={(h) => `${h ? name(h) : "All projects"} (${count(h)})`} onChange={onChange} className="w-64" />;
+  return <div role="group" aria-label="Project" className="flex flex-wrap gap-1.5">{["", ...hosts].map((h) => <button key={h} type="button" aria-pressed={value === h} onClick={() => onChange(h)} className={cx("h-9 max-w-full truncate rounded-control border px-3 font-medium", value === h ? "border-leaf bg-lime-soft text-fg" : "border-line-2 text-fg-2 hover:bg-hover hover:text-fg")}>{h ? name(h) : "All projects"} <span className="font-normal tabular-nums">{count(h)}</span></button>)}</div>;
 }
 
 export function Problems() {
-  const { team, role } = useApp(), asked = useSearchParams().get("site"), { data, error } = useData("problems.list", { team }, 20_000), { data: t } = useData("teams.get", { team }), [state, setState] = useState<"open" | "fixed">("open"), [host, setHost] = useState(asked ?? ""), [whose, setWhose] = useState<"" | "mine" | "nobody">("");
+  const name = useCalled(), { team, role } = useApp(), asked = useSearchParams().get("site"), { data, error } = useData("problems.list", { team }, 20_000), { data: t } = useData("teams.get", { team }), [state, setState] = useState<"open" | "fixed">("open"), [host, setHost] = useState(asked ?? ""), [whose, setWhose] = useState<"" | "mine" | "nobody">("");
   useEffect(() => { if (asked) setHost(asked); }, [asked]);
   const all = data ?? [], me = t?.people.find((x) => x.you)?.id, owned = (p: Problem) => (whose === "mine" ? p.owner === me : whose === "nobody" ? p.owner === null : true);
   const of = (s: string) => all.filter((p) => p.state === s), hosts = [...new Set(all.map((p) => p.host))].sort(), site = hosts.find((h) => bare(h) === bare(host)) ?? "", here = (h: string) => of(state).filter((p) => (!h || p.host === h) && owned(p));
@@ -153,12 +155,12 @@ export function Problems() {
               <Sites hosts={hosts} count={(h) => here(h).length} value={site || host} onChange={setHost} />
               {(whose !== "" || all.some((p) => p.owner !== null)) && <Select label="Owner" value={whose} options={["", "mine", "nobody"] as const} title={(w) => (w === "mine" ? "Mine" : w === "nobody" ? "No owner" : "Anyone’s")} onChange={setWhose} className="w-36 sm:ml-auto" />}
             </div>}
-            {!shown.length && (reports.length > 0 || (state === "open" && unsaid && !whose)) ? null : !shown.length ? (filtered && of(state).length > 0 ? <Empty icon="circle-check" title={host && !whose ? `Nothing ${state === "open" ? "open" : "fixed yet"} on ${site || host}` : "No problem matches"} text={`${plural(of(state).length, `${state} problem`)} for other ${whose ? "owners or websites" : "websites"}.`}><Button kind="primary" onClick={clear}>Clear filters</Button></Empty>
+            {!shown.length && (reports.length > 0 || (state === "open" && unsaid && !whose)) ? null : !shown.length ? (filtered && of(state).length > 0 ? <Empty icon="circle-check" title={host && !whose ? `Nothing ${state === "open" ? "open" : "fixed yet"} on ${name(site || host)}` : "No problem matches"} text={`${plural(of(state).length, `${state} problem`)} for other ${whose ? "owners or projects" : "projects"}.`}><Button kind="primary" onClick={clear}>Clear filters</Button></Empty>
               : state === "open" ? <Empty icon="circle-check" title="Nothing left to fix" text="Every problem your tests found is marked as fixed. A new test shows whether the fixes work.">{spends(role) && <ButtonLink kind="primary" href="/app/new">New test</ButtonLink>}</Empty>
               : <Empty icon="circle-check" title="Nothing fixed yet" text="A problem moves here when you mark it as fixed, or when a new test measures that it’s gone."><Button kind="primary" onClick={() => setState("open")}>See open problems</Button></Empty>)
               : <>
                 {first && <Card title={rest.length ? "Fix this first" : "The last one"}><One key={first.key} p={first} first /></Card>}
-                {hosts.filter((h) => rest.some((p) => p.host === h)).map((h) => { const mine = rest.filter((p) => p.host === h); return <Card key={h} title={h} action={<span className="text-meta tabular-nums text-fg-2">{first?.host === h ? `${mine.length} more` : plural(mine.length, "problem")}</span>}>{mine.map((p) => <One key={p.key} p={p} />)}</Card>; })}
+                {hosts.filter((h) => rest.some((p) => p.host === h)).map((h) => { const mine = rest.filter((p) => p.host === h); return <Card key={h} title={name(h)} action={<span className="text-meta tabular-nums text-fg-2">{first?.host === h ? `${mine.length} more` : plural(mine.length, "problem")}</span>}>{mine.map((p) => <One key={p.key} p={p} />)}</Card>; })}
               </>}
             {reports.slice(0, MOST_REPORTS).map((s) => <ReportCard key={s.host} host={s.host} report={s.report!} named />)}
             {reports.length > MOST_REPORTS && <p className="text-fg-2">{plural(reports.length - MOST_REPORTS, "more project has", "more projects have")} a newer report. <Link href="/app/projects" className={textLink}>Open Websites</Link></p>}

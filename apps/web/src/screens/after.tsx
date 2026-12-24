@@ -10,6 +10,7 @@ import { Button, Copy, Field, Icon, Menu, Notice, Select, Sheet, textLink, Waiti
 import { ChatJob, queueChat, useChatChoice } from "./chat-app";
 import { useApp, spends, VIEWER_NOTE } from "./app";
 import { Badge } from "./visitors";
+import { useCalled } from "@/lib/use-called";
 
 type Three = [string, string, string];
 const EMAIL: Three = ["What made you open it, or leave it?", "What did you think it wanted from you?", "What would have made you reply or click?"];
@@ -65,9 +66,10 @@ export function Ask({ id, visit: v, type = "website" }: { id: string; visit: Vis
 }
 
 export function Translate({ uuid, host, onClose }: { uuid: string; host: string; onClose: () => void }) {
+  const name = useCalled();
   const { team, role } = useApp(), [language, setLanguage] = useState("es"), { data: done } = useData("afterwards.languages", { team, uuid }), { data: shared } = useData("shares.of", { team, uuid }), { data: state, error: failed } = useData("report.translate", { team, uuid, language, go: false }), { busy, error, act } = useAct(), [saving, setSaving] = useState(false);
   const l = languages.find((x) => x.id === language)!, link = shared ? `${shared.host ? `https://${shared.host}/${shared.share}` : `${location.origin}/r/${shared.share}`}?lang=${language}` : null;
-  const save = (format: "pdf" | "html") => { setSaving(true); void act(() => download(`/api/export/${uuid}?team=${team}&format=${format}&language=${language}`, `${host} report (${l.title}).${format}`)).finally(() => setSaving(false)); };
+  const save = (format: "pdf" | "html") => { setSaving(true); void act(() => download(`/api/export/${uuid}?team=${team}&format=${format}&language=${language}`, `${name(host)} report (${l.title}).${format}`)).finally(() => setSaving(false)); };
   return (
     <Sheet open title="Report in another language" onClose={onClose} footer={<Button kind={state?.ready ? "primary" : undefined} onClick={onClose}>Done</Button>}>
       <div className="flex flex-col gap-4">

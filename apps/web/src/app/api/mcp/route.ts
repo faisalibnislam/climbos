@@ -37,9 +37,10 @@ function server(token: string) {
     }
   };
   s.registerTool("start_test", {
-    title: "Start a website test", description: "Starts a test of a public website. Uses the team's credit, up to the limit.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    title: "Start a test", description: "Starts a test of a public website, or of something else such as an email, an ad or a document, which needs no website. Uses the team's credit, up to the limit.", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     inputSchema: {
-      url: z.string().describe("The website, such as example.com. For a test of something else, the brand's website"),
+      url: z.string().max(2000).optional().describe("The website, such as example.com. Needed to test a website. For a test of something else: the brand's website, when there is one"),
+      project: z.string().max(200).optional().describe("For a test of something else: the project it belongs to, by name or id, such as Job search. A new name makes a new project. Without url or project it goes with the team's last tests of that type"),
       subject: subject.optional().describe("Test this instead of the website's pages. Give text or a link, or for a search ad its fields"),
       versions: z.array(subject).max(2).optional().describe("Up to two more versions of a socialAd, socialPost, banner, appListing or youtube test, met by the same people. Each is a whole subject of the same type. The spending limit is shared between them"),
       mode: z.enum(["blind", "motivation", "task"]).optional().describe("motivation: each gets a personal reason to visit (default). blind: visitors know nothing. task: all try the task. Page tests use reasons to read; task is for websites and prototypes, and blind also for documents."),
@@ -55,7 +56,7 @@ function server(token: string) {
       landing_page: z.boolean().optional().describe("For a searchAd test: the people who click the ad go on to its landing page, as a second test that starts when the ad test has finished. One group of visitors. Both share the spending limit; when it is left out, they get twice the team's own. Read the two together with compare_sides"),
       panel: z.unknown().optional().describe("Not available here: a test with a website's panel starts in climbOS"),
     },
-  }, (a) => say(async () => { const t = await api.start(who, { url: a.url, subject: a.subject, versions: a.versions, mode: a.mode, task: a.task, count: a.visitors, devices: a.devices, spendLimit: a.spend_limit_usd, set: a.visitor_set, quick: a.quick_check, goal: a.goal, condition: a.trial_condition, ownLanguage: a.own_language, translated: a.translated, panel: a.panel as string | undefined, landing: a.landing_page, other: a.compare_with ? { url: a.compare_with, relation: a.compare_as ?? "competitor" } : undefined }); return { ...t, link: `${site()}/app/tests/${t.id}` }; }));
+  }, (a) => say(async () => { const t = await api.start(who, { url: a.url, project: a.project, subject: a.subject, versions: a.versions, mode: a.mode, task: a.task, count: a.visitors, devices: a.devices, spendLimit: a.spend_limit_usd, set: a.visitor_set, quick: a.quick_check, goal: a.goal, condition: a.trial_condition, ownLanguage: a.own_language, translated: a.translated, panel: a.panel as string | undefined, landing: a.landing_page, other: a.compare_with ? { url: a.compare_with, relation: a.compare_as ?? "competitor" } : undefined }); return { ...t, link: `${site()}/app/tests/${t.id}` }; }));
   s.registerTool("get_test", { title: "Read a test", description: "Progress, and the findings once it has finished.", annotations: reads, inputSchema: { id } }, (a) => say(() => api.get(who, a.id)));
   s.registerTool("list_tests", { title: "List tests", description: "The team's newest tests.", annotations: reads, inputSchema: { limit: z.number().int().min(1).max(50).optional() } }, (a) => say(() => api.list(who, { limit: a.limit ?? 20 })));
   s.registerTool("control_test", {

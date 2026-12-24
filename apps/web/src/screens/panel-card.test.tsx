@@ -21,7 +21,7 @@ const example = (await import("@climbos/engine/shared/examples.json", { with: { 
 const text = (html: string) => html.replace(/<style>.*?<\/style>/gs, "").replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 const PANEL = { id: "p1", name: "Regulars", size: 20, at: Date.UTC(new Date().getUTCFullYear(), 11, 2, 12), tests: 3, last: 1, more: false };
 const HOST = "larkfield.example", site = { host: HOST, archived: false, latest: { date: 1 } };
-beforeEach(() => { Object.assign(at, { role: "member", mac: false, info: null, error: null, asked: [], answers: { "teams.get": TEAM, "credits.balance": { balance: 5_000_000 }, "projects.list": [site], "panels.ofHost": null } }); draft.now = blank(); });
+beforeEach(() => { Object.assign(at, { role: "member", mac: false, info: null, error: null, asked: [], answers: { "projects.names": { names: [], last: { any: null, types: [] } }, "teams.get": TEAM, "credits.balance": { balance: 5_000_000 }, "projects.list": [site], "panels.ofHost": null } }); draft.now = blank(); });
 
 describe("the panel on a website’s page", () => {
   const card = () => text(renderToStaticMarkup(<ProjectPanel team={"t1" as never} host={HOST} />));

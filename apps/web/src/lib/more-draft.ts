@@ -70,7 +70,7 @@ function filesOf(s: DraftSubject): DraftFile[] {
 /** What each type sends besides its title, text and files. Anything else a form holds, such as the address of a page it read, stays in the browser. */
 const SENT: Partial<Record<SubjectType, string[]>> = {
   sequence: ["fromName", "fromAddress"], appListing: ["subtitle", "maker", "category", "price", "term", "shelfOf"], youtube: ["channel", "topic", "length", "captions", "shelfOf"],
-  aiAnswer: ["category", "rivals"], brandVoice: ["company", "rules", "never"], support: ["company", "rules", "never"],
+  aiAnswer: ["category", "website", "rivals"], brandVoice: ["company", "rules", "never"], support: ["company", "rules", "never"],
 };
 const LISTS = ["rivals", "rules", "never"];
 function fieldsOf(s: DraftSubject): Record<string, string> {
@@ -115,7 +115,7 @@ export function moreWhy(d: Draft, people?: number): string | null {
   const sender = s.type === "sequence" ? senderWhy(s) : null;
   if (sender) return sender;
   if (new Set(all.map((v) => JSON.stringify([v.title.trim(), filesOf(v).map((f) => f.id ?? f.key)]))).size < all.length) return "Make the versions different.";
-  if (!webAddress(d.address)) return "Type the website this is for.";
+  if (d.campaign && !webAddress(d.address)) return "Type the website this is for.";
   return all.some((v) => filesOf(v).some((f) => !f.id)) ? "Wait for the files to finish uploading." : null;
 }
 

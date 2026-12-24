@@ -11,6 +11,8 @@ import { day, plural, when } from "@/lib/format";
 import { Button, ButtonLink, Empty, Field, Icon, IconButton, type IconName, Notice, Select, Sheet, Waiting } from "@/ui/kit";
 import { manages, spends, useApp } from "./app";
 import type { Stored } from "./test";
+import { useCalled } from "@/lib/use-called";
+import { called } from "@/lib/called";
 
 const look = colorsOn(".rf") + figureCss;
 const Chart = ({ html }: { html: string }) => <><style>{look}</style><div dangerouslySetInnerHTML={{ __html: underPage(html) }} /></>;
@@ -33,12 +35,13 @@ const dayAt = (back: number, now = new Date()) => new Date(now.getFullYear(), no
 const dayName = (back: number) => (back === 0 ? "Today" : back === 1 ? "Yesterday" : day(dayAt(back)));
 
 export function NoteSheet({ host, onClose, at }: { host: string; onClose: () => void; /** Days ago to start from. */ at?: number }) {
+  const name = useCalled();
   const { team } = useApp(), [text, setText] = useState(""), [back, setBack] = useState(at ?? 0), { busy, error, act } = useAct();
   const save = () => act(async () => { await call("insights.addNote", { team, host, at: dayAt(back), text }); refresh("insights.site"); onClose(); });
   return (
     <Sheet open title="Mark a change" onClose={onClose} onSubmit={() => { if (text.trim() && !busy) void save(); }} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || !text.trim()}>{busy ? "Saving…" : "Save"}</Button></>}>
       <div className="flex flex-col gap-4">
-        <p className="text-fg-2">What changed on {host}, such as a new pricing page. It shows on the grade over time and in Compare.</p>
+        <p className="text-fg-2">What changed on {name(host)}, such as a new pricing page. It shows on the grade over time and in Compare.</p>
         <Field focus label="What changed" maxLength={200} placeholder="New pricing page" value={text} onChange={setText} />
         <div className="flex items-center justify-between gap-4">When it went live<Select label="When it went live" value={back} options={Array.from({ length: DAYS_BACK }, (_, n) => n)} title={dayName} onChange={setBack} /></div>
         {error && <Notice text={error} />}
@@ -108,7 +111,7 @@ export function CompareTab({ run, info, testAgain }: { run: Run; info: Stored; t
       </div>
       {c ? <div className="rounded-card border border-line-2 p-4"><Chart html={`<div class=rf>${changes(newer, older)}</div>`} /></div> : <Notice tone="amber" text="One of these tests has no grade, so only its problems are compared." />}
       <section className="flex min-w-0 flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-section-title">What changed in between</h2><p className="text-meta text-fg-2">Changes your team marked on {info.host} between the two tests.</p></div>{spends(role) && <Button size="small" icon="plus" onClick={() => setMarking(true)}>Mark a change</Button>}</div>
+        <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-section-title">What changed in between</h2><p className="text-meta text-fg-2">Changes your team marked on {called(info)} between the two tests.</p></div>{spends(role) && <Button size="small" icon="plus" onClick={() => setMarking(true)}>Mark a change</Button>}</div>
         {between.length ? <NoteList notes={between} /> : <p className="text-fg-2">Nothing marked. Mark what changed, such as a new pricing page, and it shows here and on the grade over time.</p>}
       </section>
       {list("Not seen this time", gone, "circle-check", "text-sage")}{list("Still there", still, "circle-exclamation", "text-amber")}{list("New this time", fresh, "circle-question", "text-fg-3")}
