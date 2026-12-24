@@ -240,6 +240,10 @@ describe("an email is graded by those who opened it (E4)", () => {
     expect(E.scorecard(run)).toBeNull();
     expect(E.noGrade(run)).toBe("No grade: too few readers opened the email.");
   });
+  it("since engine 5 a dead click on the mail app around it isn't the email's (E17)", () => {
+    const dead = (at: number, version = 5) => { const run = structuredClone(inboxRun(four)); run.engine!.version = version; for (const v of run.visits) for (const s of v.steps) { s.act.action = "click"; s.nothingHappened = s.index === at; } return E.scorecard(run)!.scores.find((s) => s.id === "navigation")!.value; };
+    expect([dead(0), dead(1), dead(0, 4)]).toEqual([100, 60, 80]);
+  });
   it("an older report keeps its grade", () => {
     const run = inboxRun([...four, ...six]), before = { ...run, engine: { ...run.engine!, version: 3 } };
     expect(E.scorecard(before)!.letter).not.toBe("A");

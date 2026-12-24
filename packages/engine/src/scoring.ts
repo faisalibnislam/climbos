@@ -1,5 +1,7 @@
 // Every number in a report is counted here from the visit records. Claude judges text; it never supplies totals.
 import { byOpeners, grasped, judged, noGrade, someCount } from "./ad.ts";
+import { INBOX, scenePath } from "./inbox.ts";
+import { inDay } from "./more.ts";
 import { anyClickLeadsOn, hiddenAs, kindOf } from "./kinds/index.ts";
 import { ageBand, completed, ids, isFriction, madeSince, pagesSeen, patienceBand, skillBand, title, type Audit, type CheckArea, type Intent, type Leave, type Run, type Visit } from "./types.ts";
 
@@ -36,7 +38,9 @@ export function scorecard(run: Run): Scorecard | null {
   const led = fair && anyClickLeadsOn(run.setup), mute = still || led;
   // Someone sent to do one thing isn't there to notice the rest. What counts is whether they did it.
   const task = fair && !led && run.setup.mode === "task", goal = run.setup.goal, got = done.reduce((t, v) => t + (goal?.page || goal?.text ? Number(v.reachedAt !== undefined) : v.interview!.task_outcome === "completed" ? 1 : v.interview!.task_outcome === "partly" ? 0.5 : 0), 0) / n * 100;
-  const live = s.clicks ? (1 - s.deadClicks / s.clicks) * 100 : 100, friction = (s.friction / n) * 100;
+  // The inbox around an email is climbOS's own, so only clicks in the email itself say something about it.
+  const pressed = kind.inbox && madeSince(run, 5) ? done.flatMap((v) => v.steps).filter((x) => x.act.action === "click" && inDay(scenePath(x.url)) === INBOX.email) : null;
+  const clicks = pressed?.length ?? s.clicks, live = clicks ? (1 - (pressed?.filter((x) => x.nothingHappened).length ?? s.deadClicks) / clicks) * 100 : 100, friction = (s.friction / n) * 100;
   const ease = percent(average(answers.map((i) => i.ease))), needs = able.filter((v) => v.persona.need !== "none").map((v) => v.interview!);
   const score = (id: string, name: string, value: number, weight: number, basis: string): Score => ({ id, title: name, value, weight, basis, letter: letter(value) });
   const scores = [
