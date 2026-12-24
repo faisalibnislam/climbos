@@ -4,7 +4,7 @@ import { INBOX, INBOX_OTHERS, type Device, type Subject } from "@climbos/engine"
 import { clean, previewOf, type Email } from "@climbos/email";
 import { readableHost } from "./host.ts";
 import { escape } from "./html.ts";
-import { fillers, hash, mulberry32, timeAt, type Filler, type InboxType } from "./fillers.ts";
+import { clockOf, fillers, hash, mulberry32, type Clock, type Filler, type InboxType } from "./fillers.ts";
 import { shown as isPicture, typed } from "./picture.ts";
 import type { Scene, SceneFile } from "./index.ts";
 import { saysLeave } from "./leaving.ts";
@@ -66,7 +66,6 @@ const DESKTOP = `.top{flex:none;height:56px;display:flex;align-items:center;gap:
 .app{flex:1;min-height:0;display:flex}
 .side{flex:none;width:200px;padding:12px 8px;border-right:1px solid #e4e6ea}
 .side a,.side .f{display:flex;align-items:center;justify-content:space-between;height:34px;padding:0 12px;border-radius:8px;color:#3a3d42}
-.side .f{color:#9a9fa7;cursor:default}
 .side .on{background:#e8effc;color:${BLUE};font-weight:600}
 .count{font-size:13px}
 .main{flex:1;min-width:0;display:flex;flex-direction:column;overflow:auto}
@@ -93,7 +92,7 @@ const PHONE = `.ptop{position:sticky;top:0;z-index:1;background:#fff;padding:12p
 `;
 
 // Dark mode darkens the mail app's own parts. The message box keeps the email's own colours.
-const DARK = `@media (prefers-color-scheme: dark){body{background:#16171a;color:#e6e7ea}.top,.side,.bar,.row,.ptop,.fld{border-color:#2a2c31}.ptop{background:#16171a}.search input{background:#222429;border-color:#34373d}.side a,.row,.bar a,.bar button,.face{color:#d5d7db}.side .f{color:#6b7078}.side .on{background:#1c2d4a;color:#8fb4f5}.bar .back{color:#8fb4f5}.bar .send,.btn{color:#fff}.pre,.when,.addr,.to,.lbl,.empty{color:#9a9fa7}.sub,.unread .who,.unread .sub,.unread .when{color:#f1f2f4}.face{background:#2a2d33}.row:hover,.bar a:hover{background:#1f2125}.letter{border-color:#2a2c31}}`;
+const DARK = `@media (prefers-color-scheme: dark){body{background:#16171a;color:#e6e7ea}.top,.side,.bar,.row,.ptop,.fld{border-color:#2a2c31}.ptop{background:#16171a}.search input{background:#222429;border-color:#34373d}.side a,.row,.bar a,.bar button,.face{color:#d5d7db}.side .on{background:#1c2d4a;color:#8fb4f5}.bar .back{color:#8fb4f5}.bar .send,.btn{color:#fff}.pre,.when,.addr,.to,.lbl,.empty{color:#9a9fa7}.sub,.unread .who,.unread .sub,.unread .when{color:#f1f2f4}.face{background:#2a2d33}.row:hover,.bar a:hover{background:#1f2125}.letter{border-color:#2a2c31}}`;
 
 /** Only on an email that has the button, so every other page reads as it did. */
 const UNSUB = `.unsub{font-size:13px;color:${BLUE};white-space:nowrap}@media (prefers-color-scheme: dark){.unsub{color:#8fb4f5}}`;
@@ -102,7 +101,10 @@ const UNSUB = `.unsub{font-size:13px;color:${BLUE};white-space:nowrap}@media (pr
 const FILES = `.files{display:flex;flex-wrap:wrap;gap:8px;padding:0 20px 24px}.file{padding:10px 14px;border:1px solid #d9dce1;border-radius:8px;color:inherit;text-decoration:none;overflow-wrap:anywhere}@media (prefers-color-scheme: dark){.file{border-color:#34373d}}`;
 
 type Row = { from: string; address: string; subject: string; preview: string; time: string; unread: boolean; href: string };
-type Ctx = { device: Device; css: string; unread: number; /** Where this inbox's list is. */ home: string };
+type Ctx = { device: Device; css: string; unread: number; /** Where this inbox's list is. */ home: string; /** Where its other folders are, and which one is open. */ folders: string; open?: Folder };
+/** The folders beside the inbox. */
+const FOLDERS = ["Starred", "Sent", "Drafts", "Spam", "Trash"] as const;
+type Folder = (typeof FOLDERS)[number];
 
 const initial = (name: string) => escape(([...name.trim()][0] ?? "?").toUpperCase());
 
@@ -110,8 +112,8 @@ function doc(c: Ctx, title: string, body: string, o: { full?: boolean; css?: str
   const style = `<style>${c.css}</style>${o.css ? `<style>${o.css}</style>` : ""}`;
   const head = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark"><title>${escape(title)}</title>${style}</head>`;
   if (c.device === "phone") return `${head}<body${o.full ? ` class="full"` : ""}>${body}</body></html>`;
-  const folders = ["Starred", "Sent", "Drafts", "Spam", "Trash"].map((f) => `<span class="f" aria-disabled="true">${f}</span>`).join("");
-  return `${head}<body class="full"><header class="top"><span class="name">Mail</span>${search(c)}</header><div class="app"><nav class="side"><a class="on" href="${c.home}">Inbox<span class="count">${c.unread}</span></a>${folders}</nav><main class="main">${body}</main></div></body></html>`;
+  const folders = FOLDERS.map((f) => `<a${c.open === f ? ` class="on"` : ""} href="${c.folders}${f.toLowerCase()}">${f}</a>`).join("");
+  return `${head}<body class="full"><header class="top"><span class="name">Mail</span>${search(c)}</header><div class="app"><nav class="side"><a${c.open ? "" : ` class="on"`} href="${c.home}">Inbox<span class="count">${c.unread}</span></a>${folders}</nav><main class="main">${body}</main></div></body></html>`;
 }
 const search = (c: Ctx) => `<form class="search" action="${c.home}" method="get" role="search"><input name="q" type="text" placeholder="Search mail" aria-label="Search mail" autocomplete="off"></form>`;
 
@@ -122,6 +124,7 @@ function list(c: Ctx, rows: Row[]): string {
     return `<a class="${cls}" href="${r.href}"><span class="face" aria-hidden="true">${initial(r.from)}</span><span class="txt"><span class="line"><span class="who" dir="auto">${escape(r.from)}</span><span class="dot"></span><span class="when">${r.time}</span></span><span class="sub" dir="auto">${escape(r.subject)}</span><span class="pre" dir="auto">${escape(r.preview)}</span></span></a>`;
   };
   const body = `<div class="list">${rows.map(row).join("")}</div>`;
+  if (c.open) return doc(c, c.open, rows.length ? body : `<div class="done"><p>Nothing in ${c.open}.</p></div>`);
   return doc(c, "Inbox", c.device === "phone" ? `<header class="ptop"><h1>Inbox</h1>${search(c)}</header>${body}` : body);
 }
 
@@ -171,22 +174,15 @@ const html = (bytes: string): SceneFile => ({ name: "page.html", mime: "text/htm
 export const subjectOf = (email: Email, spare = "") => email.subject.trim() || spare.trim() || "(no subject)";
 const senderOf = (email: Email) => email.fromName.trim() || email.fromAddress.trim() || "Unknown sender";
 
-/** One day of a sequence: `under` is where its pages are, `seed` picks its other emails, `around` are those when they are picked already (othersOf), `title` is what its email's page is called, and `earlier` are the emails that came before, `days` ago, each a page of its own at `href`. */
-export type InboxDay = { under?: string; seed?: string; title?: string; around?: Around; earlier?: { email: Email; days: number; href: string }[] };
+/**
+ * `day` is the day it is opened on, such as 2027-03-08: that of the test, or in a sequence so many days later. `seen` are the pages this reader has been on: an email that was opened is read, and one that was deleted
+ * or reported is gone from the list. The rest is one day of a sequence: `under` is where its pages are, `seed` picks its other emails, `around` are those when they are picked already (othersOf), `read` are the addresses
+ * of others opened on any day, `title` is what its email's page is called, and `earlier` are the emails that came before, `days` ago, each a page of its own at `href`.
+ */
+export type InboxDay = { day?: string; seen?: ReadonlySet<string>; under?: string; seed?: string; title?: string; around?: Around; read?: ReadonlySet<string>; earlier?: { email: Email; days: number; href: string; unread?: boolean }[] };
 
-/** The day in December each inbox is opened on, which its own times fit: a Monday, or a Wednesday at work. Days before it that are nearer than `named` are called by their name. */
-const TODAY: Record<InboxType, { date: number; named: number }> = { personal: { date: 22, named: 5 }, work: { date: 24, named: 7 }, press: { date: 22, named: 4 } };
-const dateOf = (inbox: InboxType, age: number) => new Date(Date.UTC(2025, 11, TODAY[inbox].date - age));
-/** How many days ago a time of the inbox's own rows is. */
-function ageOf(inbox: InboxType, time: string): number {
-  if (/M$/.test(time)) return 0;
-  if (time === "Yesterday") return 1;
-  for (let age = 2; age < 40; age++) if (time === dayName(inbox, age) || time === dayDate(inbox, age)) return age;
-  return 0;
-}
-const dayName = (inbox: InboxType, age: number) => dateOf(inbox, age).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
-const dayDate = (inbox: InboxType, age: number) => dateOf(inbox, age).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-const whenOf = (inbox: InboxType, age: number, today: string) => (age <= 0 ? today : age === 1 ? "Yesterday" : age < TODAY[inbox].named ? dayName(inbox, age) : dayDate(inbox, age));
+/** When the row at a place in the list came. */
+const rowOf = (clock: Clock) => (n: number) => { const i = Math.min(n, clock.times.length - 1); return { time: clock.times[i]!, age: clock.ages[i]! }; };
 
 /** Another email in the list and how many days ago it came. */
 export type Other = Filler & { age: number };
@@ -196,13 +192,13 @@ export type Around = { at: number; others: Other[] };
  * The emails around the tested one (`title`). In a sequence, `seen` is what the days before showed, with its age today: others are picked as long as there are any,
  * and after that the latest of those come back under the date they had.
  */
-export function othersOf(seed: string, inbox: InboxType, title: string, seen: Other[] = []): Around {
-  const fresh = fillers(seed, inbox, undefined, title, seen.map((f) => f.address)), at = Math.min(1 + Math.floor(mulberry32(hash(`row:${seed}`))() * 5), fresh.length);
+export function othersOf(seed: string, inbox: InboxType, title: string, seen: Other[] = [], day?: string): Around {
+  const clock = clockOf(inbox, day), row = rowOf(clock), fresh = fillers(seed, inbox, undefined, title, seen.map((f) => f.address), day), at = Math.min(1 + Math.floor(mulberry32(hash(`row:${seed}`))() * 5), fresh.length);
   const back = seen.filter((f, i) => seen.findIndex((x) => x.address === f.address) === i && f.subject.toLowerCase() !== title.toLowerCase()).sort((a, b) => a.age - b.age).slice(0, INBOX_OTHERS - fresh.length);
   return {
     at, others: [
-      ...fresh.map((f, i) => { const time = timeAt(inbox, i < at ? i : i + 1); return { ...f, time, age: ageOf(inbox, time) }; }),
-      ...back.map((f) => ({ ...f, time: whenOf(inbox, f.age, timeAt(inbox, at)) })),
+      ...fresh.map((f, i) => ({ ...f, ...row(i < at ? i : i + 1) })),
+      ...back.map((f) => ({ ...f, time: clock.when(f.age, row(at).time) })),
     ],
   };
 }
@@ -212,17 +208,19 @@ export function inboxScene(subject: Subject, files: SceneFile[], device: Device,
   const under = o.under ?? "", IN = Object.fromEntries(Object.entries(INBOX).map(([k, p]) => [k, under + p])) as Record<keyof typeof INBOX, string>;
   const seed = o.seed ?? subject.fields.seed ?? subject.title;
   const title = subjectOf(email, subject.title), name = senderOf(email);
-  const { at, others } = o.around ?? othersOf(seed, inbox, title), today = timeAt(inbox, at);
-  const rows: (Row & { age: number })[] = others.map((f, i) => ({ ...f, href: `${IN.other}${i + 1}` }));
-  const age = ageOf(inbox, today);
-  rows.splice(at, 0, { from: name, address: email.fromAddress, subject: title, preview: previewOf(email), time: today, unread: true, href: IN.email, age });
+  const clock = clockOf(inbox, o.day), been = (path: string) => o.seen?.has(path) === true;
+  const { at, others } = o.around ?? othersOf(seed, inbox, title, [], o.day), { time: today, age } = rowOf(clock)(at);
+  const rows: (Row & { age: number })[] = others.map((f, i) => ({ ...f, unread: f.unread && !been(`${IN.other}${i + 1}`) && !o.read?.has(f.address), href: `${IN.other}${i + 1}` }));
+  const own = { from: name, address: email.fromAddress, subject: title, preview: previewOf(email), time: today, unread: !been(IN.email), href: IN.email, age };
+  rows.splice(at, 0, own);
   // What came on the days before stands where its age puts it, below the new one. Of two as old, the later email comes first.
   const before = (o.earlier ?? []).map((e): Row & { age: number } => {
     const old = age + e.days;
-    return { from: senderOf(e.email), address: e.email.fromAddress, subject: subjectOf(e.email), preview: previewOf(e.email), time: whenOf(inbox, old, today), unread: false, href: e.href, age: old };
+    return { from: senderOf(e.email), address: e.email.fromAddress, subject: subjectOf(e.email), preview: previewOf(e.email), time: clock.when(old, today), unread: e.unread === true, href: e.href, age: old };
   }).reverse();
   if (before.length) rows.splice(at + 1, Infinity, ...[...rows.slice(at + 1), ...before].sort((a, b) => a.age - b.age));
-  const c: Ctx = { device, css: BASE + (device === "phone" ? PHONE : DESKTOP) + DARK, unread: rows.filter((r) => r.unread).length, home: IN.list };
+  const gone = been(IN.spam) ? "Spam" : been(IN.deleted) ? "Trash" : null, listed = gone ? rows.filter((r) => r !== own) : rows;
+  const c: Ctx = { device, css: BASE + (device === "phone" ? PHONE : DESKTOP) + DARK, unread: listed.filter((r) => r.unread).length, home: IN.list, folders: IN.folder };
   const out = new Map<string, SceneFile>();
 
   // Pictures: inline ones from the email itself, remote ones only when the web server fetched them at start.
@@ -274,6 +272,8 @@ export function inboxScene(subject: Subject, files: SceneFile[], device: Device,
   const to = email.replyTo || email.fromAddress || name;
   const re = /^re:/i.test(title) ? title : `Re: ${title}`;
   out.set(IN.reply, html(doc(c, re, `<form class="compose" method="post" action="${IN.sent}"><header class="bar"><a href="${IN.email}">Discard</a><span class="ttl">Reply</span><span class="acts"><button class="send" type="submit">Send</button></span></header><div class="fld"><span class="lbl">To</span><span dir="auto">${escape(to)}</span></div><div class="fld"><span class="lbl">Subject</span><span dir="auto">${escape(re)}</span></div><textarea name="reply" aria-label="Your reply" placeholder="Write your reply"></textarea></form>`, { full: true })));
+  // A phone's mail app keeps its folders in a menu, which this one doesn't have.
+  if (device === "desktop") for (const f of FOLDERS) out.set(`${IN.folder}${f.toLowerCase()}`, html(list({ ...c, open: f }, f === gone ? [{ ...own, unread: false }] : [])));
   out.set(IN.sent, html(done(c, "Reply", "Your reply is on its way.")));
   out.set(IN.spam, html(done(c, "Spam", "Moved to spam.")));
   out.set(IN.deleted, html(done(c, "Deleted", "Deleted.")));
@@ -291,5 +291,5 @@ export function inboxScene(subject: Subject, files: SceneFile[], device: Device,
     const old = clean(e.email, { image: imageIn(e.email, `${e.href}|`), link: () => NOWHERE }), row = rows.find((r) => r.href === e.href)!;
     out.set(e.href, html(doc(c, row.subject, `${back(IN.list, "Back to the inbox")}${head(row.subject, row.from, row.address, row.time)}${letter(old.html.replaceAll(` href="${NOWHERE}"`, ""))}`, { full: true, css: old.css })));
   }
-  return { html: list(c, rows), files: out, read: IN.email, message: ".head, .box", email };
+  return { html: list(c, listed), files: out, read: IN.email, message: ".head, .box", email, after: (seen) => inboxScene(subject, files, device, email, inbox, { ...o, seen }) };
 }

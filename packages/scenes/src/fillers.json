@@ -11,8 +11,8 @@
    "from": "Larkwhistle Elementary",
    "address": "office@larkwhistle-elementary.org",
    "subject": "Picture day is next Tuesday",
-   "preview": "Class photos will be taken on Tuesday morning. Order forms went home in backpacks today. If your child is absent, retakes are on January",
-   "body": "Class photos will be taken on Tuesday morning. Order forms went home in backpacks today.\n\nIf your child is absent, retakes are on January 14. Please ask at the front desk if you need another form.\n\nLarkwhistle Elementary Office"
+   "preview": "Class photos will be taken on Tuesday morning. Order forms went home in backpacks today. If your child is absent, retakes are on {wd23:month}",
+   "body": "Class photos will be taken on Tuesday morning. Order forms went home in backpacks today.\n\nIf your child is absent, retakes are on {wd23}. Please ask at the front desk if you need another form.\n\nLarkwhistle Elementary Office"
   },
   {
    "from": "Quobble Fitness",
@@ -24,9 +24,9 @@
   {
    "from": "Tarnmere Water",
    "address": "billing@tarnmerewater.com",
-   "subject": "Your water bill for November is ready",
-   "preview": "Your bill for November is $48.20, due on January 4. You can pay online, by phone or at the counter in the town hall. Thank you for saving",
-   "body": "Your bill for November is $48.20, due on January 4.\n\nYou can pay online, by phone or at the counter in the town hall. Thank you for saving water this autumn: your use was 6% lower than last year."
+   "subject": "Your water bill for {m-1} is ready",
+   "preview": "Your bill for {m-1} is $48.20, due on {+13}. You can pay online, by phone or at the counter in the town hall. Thank you for saving",
+   "body": "Your bill for {m-1} is $48.20, due on {+13}.\n\nYou can pay online, by phone or at the counter in the town hall. Thank you for saving water: your use was 6% lower than last year."
   },
   {
    "from": "Pindlecroft Books",
@@ -40,14 +40,14 @@
    "address": "leo.m@postmeadow.net",
    "subject": "Photos from the hike",
    "preview": "Finally sorted the photos from Sunday. The one at the lookout came out really well. I've put them all in a shared album, the link is in the",
-   "body": "Finally sorted the photos from Sunday. The one at the lookout came out really well.\n\nI've put them all in a shared album, the link is in the group chat. Same trail in spring?"
+   "body": "Finally sorted the photos from Sunday. The one at the lookout came out really well.\n\nI've put them all in a shared album, the link is in the group chat. Same trail again soon?"
   },
   {
    "from": "Glimmerbrook Dental",
    "address": "reminders@glimmerbrookdental.com",
-   "subject": "Reminder: check-up on Dec 29 at 10:15 AM",
-   "preview": "This is a reminder of your appointment on December 29 at 10:15 AM with Dr. Osei. Reply C to confirm or call us to move it. Please arrive",
-   "body": "This is a reminder of your appointment on December 29 at 10:15 AM with Dr. Osei.\n\nReply C to confirm or call us to move it. Please arrive five minutes early to fill in a short form."
+   "subject": "Reminder: check-up on {wd7:short} at 10:15 AM",
+   "preview": "This is a reminder of your appointment on {wd7} at 10:15 AM with Dr. Osei. Reply C to confirm or call us to move it. Please arrive",
+   "body": "This is a reminder of your appointment on {wd7} at 10:15 AM with Dr. Osei.\n\nReply C to confirm or call us to move it. Please arrive five minutes early to fill in a short form."
   },
   {
    "from": "Saffrell Kitchen",
@@ -67,27 +67,28 @@
    "from": "Drumlow Library",
    "address": "notices@drumlowlibrary.org",
    "subject": "2 items due in 3 days",
-   "preview": "Two items on your card are due on December 26: The Lighthouse Year and Bread at Home. You can renew each one once online if nobody else is",
-   "body": "Two items on your card are due on December 26: The Lighthouse Year and Bread at Home.\n\nYou can renew each one once online if nobody else is waiting for it. The library is closed on December 25."
+   "preview": "Two items on your card are due on {+3}: The Lighthouse Year and Bread at Home. You can renew each one once online if nobody else is",
+   "body": "Two items on your card are due on {+3}: The Lighthouse Year and Bread at Home.\n\nYou can renew each one once online if nobody else is waiting for it. The library is closed on {+2}."
   },
   {
    "from": "Wexmoor Transit",
    "address": "alerts@wexmoor-transit.org",
    "subject": "Holiday timetable from December 24",
    "preview": "Buses run on the Sunday timetable on December 24, 25 and 31, and on January 1. Night routes N1 and N4 run all night on New Year's Eve, and",
-   "body": "Buses run on the Sunday timetable on December 24, 25 and 31, and on January 1.\n\nNight routes N1 and N4 run all night on New Year's Eve, and rides are free from 8 PM to 4 AM."
+   "body": "Buses run on the Sunday timetable on December 24, 25 and 31, and on January 1.\n\nNight routes N1 and N4 run all night on New Year's Eve, and rides are free from 8 PM to 4 AM.",
+   "season": "12-10 12-30"
   },
   {
    "from": "Ava Lindqvist",
    "address": "ava.lindqvist@postmeadow.net",
-   "subject": "Book club: who's hosting in January?",
-   "preview": "I can't host in January, the kitchen is still half painted. Could someone swap with me? Also, I vote for something short this time.",
-   "body": "I can't host in January, the kitchen is still half painted. Could someone swap with me?\n\nAlso, I vote for something short this time. December's book nearly broke us."
+   "subject": "Book club: who's hosting in {m+1}?",
+   "preview": "I can't host in {m+1}, the kitchen is still half painted. Could someone swap with me? Also, I vote for something short this time.",
+   "body": "I can't host in {m+1}, the kitchen is still half painted. Could someone swap with me?\n\nAlso, I vote for something short this time. {m+0}'s book nearly broke us."
   },
   {
    "from": "Thistlecombe Gardens",
    "address": "offers@thistlecombegardens.com",
-   "subject": "Winter bulbs, 20% off this weekend",
+   "subject": "Garden bulbs, 20% off this weekend",
    "preview": "Tulips, crocuses and daffodils are 20% off until Sunday, in store only. Not sure what grows where? Our planting table by the door has cards",
    "body": "Tulips, crocuses and daffodils are 20% off until Sunday, in store only.\n\nNot sure what grows where? Our planting table by the door has cards for sun and shade.\n\nThistlecombe Gardens"
   },
@@ -109,29 +110,30 @@
    "from": "Brindlelane Neighbours",
    "address": "digest@brindlelane-neighbours.org",
    "subject": "This week on Brindle Lane",
-   "preview": "The grey cat from number 14 is home safe, thank you to everyone who looked. Street sweeping moves to Friday next week. Carol singing starts",
-   "body": "The grey cat from number 14 is home safe, thank you to everyone who looked.\n\nStreet sweeping moves to Friday next week. Carol singing starts at the corner of Brindle Lane and Pine at 6 PM on the 23rd, all welcome."
+   "preview": "The grey cat from number 14 is home safe, thank you to everyone who looked. Street sweeping moves to Friday next week. A street tidy-up starts",
+   "body": "The grey cat from number 14 is home safe, thank you to everyone who looked.\n\nStreet sweeping moves to Friday next week. A street tidy-up starts at the corner of Brindle Lane and Pine at 10 AM on Saturday, all welcome."
   },
   {
    "from": "Tomás Rivera",
    "address": "tomas.rivera@tumblewren.net",
-   "subject": "Invitation: Jo's birthday drinks, Fri Dec 27, 8 PM",
-   "preview": "You're invited: Jo's birthday drinks, Friday December 27 from 8 PM at the Tinker's Arms, upstairs room. No presents please, just come.",
-   "body": "You're invited: Jo's birthday drinks, Friday December 27 from 8 PM at the Tinker's Arms, upstairs room.\n\nNo presents please, just come. Reply yes, no or maybe so I can tell the bar how many."
+   "subject": "Invitation: Jo's birthday drinks, {fri4:wshort}, 8 PM",
+   "preview": "You're invited: Jo's birthday drinks, {fri4:wlong} from 8 PM at the Tinker's Arms, upstairs room. No presents please, just come.",
+   "body": "You're invited: Jo's birthday drinks, {fri4:wlong} from 8 PM at the Tinker's Arms, upstairs room.\n\nNo presents please, just come. Reply yes, no or maybe so I can tell the bar how many."
   },
   {
    "from": "Mossgrove Vets",
    "address": "care@mossgrovevets.com",
    "subject": "Biscuit is due for a booster",
-   "preview": "Biscuit's yearly booster is due in January. We have appointments on weekday mornings and Saturdays. Book online or call the front desk. If",
-   "body": "Biscuit's yearly booster is due in January. We have appointments on weekday mornings and Saturdays.\n\nBook online or call the front desk. If anything has changed with Biscuit's health, let us know when you book."
+   "preview": "Biscuit's yearly booster is due in {m+1}. We have appointments on weekday mornings and Saturdays. Book online or call the front desk. If",
+   "body": "Biscuit's yearly booster is due in {m+1}. We have appointments on weekday mornings and Saturdays.\n\nBook online or call the front desk. If anything has changed with Biscuit's health, let us know when you book."
   },
   {
    "from": "Tarnmere Council",
    "address": "updates@tarnmere-council.org",
    "subject": "Bin collection changes over the holidays",
    "preview": "Collections due on December 25 and 26 will happen two days later than usual. Trees can go out with garden waste in the first two weeks of",
-   "body": "Collections due on December 25 and 26 will happen two days later than usual.\n\nTrees can go out with garden waste in the first two weeks of January. Please take off lights and decorations first."
+   "body": "Collections due on December 25 and 26 will happen two days later than usual.\n\nTrees can go out with garden waste in the first two weeks of January. Please take off lights and decorations first.",
+   "season": "12-12 12-25"
   },
   {
    "from": "Rosa Delgado",
@@ -143,16 +145,16 @@
   {
    "from": "Driftholm Yoga",
    "address": "studio@driftholmyoga.co",
-   "subject": "New Year timetable",
-   "preview": "From January 6 we're adding a 7 AM class on Tuesdays and Thursdays, and gentle yoga on Sunday afternoons. Your class pass carries over.",
-   "body": "From January 6 we're adding a 7 AM class on Tuesdays and Thursdays, and gentle yoga on Sunday afternoons.\n\nYour class pass carries over. Mats are free to borrow, just wipe them down after."
+   "subject": "New timetable",
+   "preview": "From {tue15} we're adding a 7 AM class on Tuesdays and Thursdays, and gentle yoga on Sunday afternoons. Your class pass carries over.",
+   "body": "From {tue15} we're adding a 7 AM class on Tuesdays and Thursdays, and gentle yoga on Sunday afternoons.\n\nYour class pass carries over. Mats are free to borrow, just wipe them down after."
   },
   {
    "from": "Wayfarrow Weekly",
    "address": "hello@wayfarrowweekly.news",
    "subject": "Three day trips by train",
    "preview": "This week: three places you can reach by train in under two hours, with a walk, a lunch spot and the last train home for each. Our",
-   "body": "This week: three places you can reach by train in under two hours, with a walk, a lunch spot and the last train home for each.\n\nOur favourite is the harbour town at the end of the coast line. Go before the cafés close for winter."
+   "body": "This week: three places you can reach by train in under two hours, with a walk, a lunch spot and the last train home for each.\n\nOur favourite is the harbour town at the end of the coast line. Go early, before the cafés fill up."
   },
   {
    "from": "Hollinwick Pharmacy",
@@ -172,29 +174,30 @@
    "from": "Hana Sato",
    "address": "hana.sato@postmeadow.net",
    "subject": "Could you water the plants?",
-   "preview": "I'm away from the 28th to the 3rd. Could you water the plants once while I'm gone? The key is under the blue pot. The big fern is dramatic",
-   "body": "I'm away from the 28th to the 3rd. Could you water the plants once while I'm gone? The key is under the blue pot.\n\nThe big fern is dramatic but fine. I owe you a coffee!"
+   "preview": "I'm away from the {+6:ord} to the {+12:ord}. Could you water the plants once while I'm gone? The key is under the blue pot. The big fern is dramatic",
+   "body": "I'm away from the {+6:ord} to the {+12:ord}. Could you water the plants once while I'm gone? The key is under the blue pot.\n\nThe big fern is dramatic but fine. I owe you a coffee!"
   },
   {
    "from": "Voltmeadow Energy",
    "address": "account@voltmeadowenergy.co",
    "subject": "Time for a meter reading",
-   "preview": "Please send us a meter reading by December 31 so your next bill is exact rather than estimated. It takes a minute: sign in, choose Meter",
-   "body": "Please send us a meter reading by December 31 so your next bill is exact rather than estimated.\n\nIt takes a minute: sign in, choose Meter reading and type the number on the front of your meter."
+   "preview": "Please send us a meter reading by {+9} so your next bill is exact rather than estimated. It takes a minute: sign in, choose Meter",
+   "body": "Please send us a meter reading by {+9} so your next bill is exact rather than estimated.\n\nIt takes a minute: sign in, choose Meter reading and type the number on the front of your meter."
   },
   {
    "from": "Gorsebank Market",
    "address": "hello@gorsebankmarket.org",
    "subject": "Last market of the year",
    "preview": "Our last market of the year is this Sunday, 9 AM to 1 PM, in the school yard on Bell Street. There'll be mulled cider, wreaths, local honey",
-   "body": "Our last market of the year is this Sunday, 9 AM to 1 PM, in the school yard on Bell Street.\n\nThere'll be mulled cider, wreaths, local honey and the cheese stall that sold out last time. Bring a bag!"
+   "body": "Our last market of the year is this Sunday, 9 AM to 1 PM, in the school yard on Bell Street.\n\nThere'll be mulled cider, wreaths, local honey and the cheese stall that sold out last time. Bring a bag!",
+   "season": "12-08 12-28"
   },
   {
    "from": "Larkwhistle PTA",
    "address": "pta@larkwhistle-elementary.org",
-   "subject": "Volunteers for the winter fair",
-   "preview": "We still need four people for the bake stall and two for the raffle on January 18. Even an hour helps. Reply to this email with the time",
-   "body": "We still need four people for the bake stall and two for the raffle on January 18.\n\nEven an hour helps. Reply to this email with the time that suits you and we'll sort the rest."
+   "subject": "Volunteers for the school fair",
+   "preview": "We still need four people for the bake stall and two for the raffle on {sun21}. Even an hour helps. Reply to this email with the time",
+   "body": "We still need four people for the bake stall and two for the raffle on {sun21}.\n\nEven an hour helps. Reply to this email with the time that suits you and we'll sort the rest."
   },
   {
    "from": "Theo Brandt",
@@ -220,16 +223,16 @@
   {
    "from": "Quaywell Insurance",
    "address": "renewals@quaywellinsurance.com",
-   "subject": "Your home cover renews on January 15",
-   "preview": "Your home insurance renews on January 15. Your new yearly price is $312, the same as last year. You don't need to do anything. If your home",
-   "body": "Your home insurance renews on January 15. Your new yearly price is $312, the same as last year.\n\nYou don't need to do anything. If your home has changed, update your details before the renewal date."
+   "subject": "Your home cover renews on {+24}",
+   "preview": "Your home insurance renews on {+24}. Your new yearly price is $312, the same as last year. You don't need to do anything. If your home",
+   "body": "Your home insurance renews on {+24}. Your new yearly price is $312, the same as last year.\n\nYou don't need to do anything. If your home has changed, update your details before the renewal date."
   },
   {
    "from": "Gridlark Puzzles",
    "address": "streak@gridlarkpuzzles.club",
    "subject": "Your streak: 41 days",
-   "preview": "Nice work, that's 41 days in a row. Today's puzzle has a holiday theme and one very sneaky clue at 14 across. Tip: if you get stuck, the",
-   "body": "Nice work, that's 41 days in a row. Today's puzzle has a holiday theme and one very sneaky clue at 14 across.\n\nTip: if you get stuck, the hint button costs you nothing but pride."
+   "preview": "Nice work, that's 41 days in a row. Today's puzzle has a cooking theme and one very sneaky clue at 14 across. Tip: if you get stuck, the",
+   "body": "Nice work, that's 41 days in a row. Today's puzzle has a cooking theme and one very sneaky clue at 14 across.\n\nTip: if you get stuck, the hint button costs you nothing but pride."
   },
   {
    "from": "Mira Patel",
@@ -243,28 +246,30 @@
    "address": "orders@crumbwellbakery.co",
    "subject": "Pre-order your holiday loaf",
    "preview": "Our fruit loaf and seeded rye are back for the holidays. Pre-order by December 22 to be sure of one. Collect on the 23rd or 24th from 7 AM.",
-   "body": "Our fruit loaf and seeded rye are back for the holidays. Pre-order by December 22 to be sure of one.\n\nCollect on the 23rd or 24th from 7 AM. We're closed from the 25th to the 27th."
+   "body": "Our fruit loaf and seeded rye are back for the holidays. Pre-order by December 22 to be sure of one.\n\nCollect on the 23rd or 24th from 7 AM. We're closed from the 25th to the 27th.",
+   "season": "12-08 12-22"
   },
   {
    "from": "Farrowind Travel",
    "address": "trips@farrowindtravel.com",
    "subject": "Off-season trips worth the cold",
-   "preview": "Quiet beaches, empty museums and hotel rooms at half the summer price. Here are five places that are better in January. Plus: how to pack",
-   "body": "Quiet beaches, empty museums and hotel rooms at half the summer price. Here are five places that are better in January.\n\nPlus: how to pack for four days in one small bag, and the one thing every winter traveller forgets."
+   "preview": "Quiet beaches, empty museums and hotel rooms at half the summer price. Here are five places that are better in {m+1}. Plus: how to pack",
+   "body": "Quiet beaches, empty museums and hotel rooms at half the summer price. Here are five places that are better in {m+1}.\n\nPlus: how to pack for four days in one small bag, and the one thing every winter traveller forgets.",
+   "season": "11-15 02-10"
   },
   {
    "from": "Spindleford Garage",
    "address": "service@spindlefordgarage.com",
    "subject": "Your car is due a service",
-   "preview": "Our records show your car is due its yearly service this month. We have spaces from January 6. A service takes about three hours and we can",
-   "body": "Our records show your car is due its yearly service this month.\n\nWe have spaces from January 6. A service takes about three hours and we can drop you in town while you wait."
+   "preview": "Our records show your car is due its yearly service this month. We have spaces from {tue15}. A service takes about three hours and we can",
+   "body": "Our records show your car is due its yearly service this month.\n\nWe have spaces from {tue15}. A service takes about three hours and we can drop you in town while you wait."
   },
   {
    "from": "Jonah Weiss",
    "address": "jonah.weiss@tumblewren.net",
    "subject": "Thanks for Sunday",
-   "preview": "Thanks again for lunch on Sunday, it was so good to catch up properly. Next one's on us. How about after the holidays, once everyone's back?",
-   "body": "Thanks again for lunch on Sunday, it was so good to catch up properly.\n\nNext one's on us. How about after the holidays, once everyone's back?"
+   "preview": "Thanks again for lunch on Sunday, it was so good to catch up properly. Next one's on us. How about next month, once everyone's back?",
+   "body": "Thanks again for lunch on Sunday, it was so good to catch up properly.\n\nNext one's on us. How about next month, once everyone's back?"
   },
   {
    "from": "Hushwillow Podcast",
@@ -277,31 +282,31 @@
    "from": "Mirrowell Swimming",
    "address": "bookings@mirrowellswim.org",
    "subject": "Term 2 places open on Monday",
-   "preview": "Booking for term 2 opens on Monday at 9 AM. Current swimmers keep their slot if you book before Friday. The pool is closed from December 24",
-   "body": "Booking for term 2 opens on Monday at 9 AM. Current swimmers keep their slot if you book before Friday.\n\nThe pool is closed from December 24 to January 2 for cleaning."
+   "preview": "Booking for term 2 opens on Monday at 9 AM. Current swimmers keep their slot if you book before Friday. The pool is closed from {+2}",
+   "body": "Booking for term 2 opens on Monday at 9 AM. Current swimmers keep their slot if you book before Friday.\n\nThe pool is closed from {+2} to {+11} for cleaning."
   },
   {
    "from": "Inès Moreau",
    "address": "ines.moreau@postmeadow.net",
-   "subject": "Invitation: Coffee catch-up, Sat Jan 4, 10 AM",
-   "preview": "Coffee catch-up on Saturday January 4 at 10 AM, at the café by the station. It's been too long. Say yes and I'll save us the table by the",
-   "body": "Coffee catch-up on Saturday January 4 at 10 AM, at the café by the station.\n\nIt's been too long. Say yes and I'll save us the table by the window."
+   "subject": "Invitation: Coffee catch-up, {sat12:wshort}, 10 AM",
+   "preview": "Coffee catch-up on {sat12:wlong} at 10 AM, at the café by the station. It's been too long. Say yes and I'll save us the table by the",
+   "body": "Coffee catch-up on {sat12:wlong} at 10 AM, at the café by the station.\n\nIt's been too long. Say yes and I'll save us the table by the window."
   }
  ],
  "work": [
   {
    "from": "Dana Whitfield",
    "address": "dana.whitfield@brackenfold.co",
-   "subject": "Q1 planning doc: comments by Friday",
-   "preview": "I've shared the Q1 planning doc with the team. Could you add your comments by Friday? The main open question is whether we move the launch",
-   "body": "I've shared the Q1 planning doc with the team. Could you add your comments by Friday?\n\nThe main open question is whether we move the launch to March. Section 3 has both options.\n\nThanks,\nDana"
+   "subject": "{q+1} planning doc: comments by Friday",
+   "preview": "I've shared the {q+1} planning doc with the team. Could you add your comments by Friday? The main open question is whether we move the launch",
+   "body": "I've shared the {q+1} planning doc with the team. Could you add your comments by Friday?\n\nThe main open question is whether we move the launch to {m+3}. Section 3 has both options.\n\nThanks,\nDana"
   },
   {
    "from": "Raj Mehta",
    "address": "raj.mehta@brackenfold.co",
    "subject": "Re: notes from the client call",
-   "preview": "Thanks for the notes. One correction: they want the pilot to start in February, not January. I'll update the timeline and send it round",
-   "body": "Thanks for the notes. One correction: they want the pilot to start in February, not January.\n\nI'll update the timeline and send it round this afternoon."
+   "preview": "Thanks for the notes. One correction: they want the pilot to start in {m+2}, not {m+1}. I'll update the timeline and send it round",
+   "body": "Thanks for the notes. One correction: they want the pilot to start in {m+2}, not {m+1}.\n\nI'll update the timeline and send it round this afternoon."
   },
   {
    "from": "Lucia Ferrante",
@@ -322,14 +327,15 @@
    "address": "grace.lin@brackenfold.co",
    "subject": "Holiday cover rota",
    "preview": "Here's the cover rota for December 23 to January 3. Please check your days and tell me if anything clashes. Whoever is on cover keeps the",
-   "body": "Here's the cover rota for December 23 to January 3. Please check your days and tell me if anything clashes.\n\nWhoever is on cover keeps the support inbox open from 9 to 5. Everyone else, enjoy the break!"
+   "body": "Here's the cover rota for December 23 to January 3. Please check your days and tell me if anything clashes.\n\nWhoever is on cover keeps the support inbox open from 9 to 5. Everyone else, enjoy the break!",
+   "season": "12-10 12-30"
   },
   {
    "from": "Finance Team",
    "address": "finance@brackenfold.co",
-   "subject": "Expense claims due December 30",
-   "preview": "Please send any expense claims for this year by December 30 so they're paid before the books close. Claims need a receipt for anything over",
-   "body": "Please send any expense claims for this year by December 30 so they're paid before the books close.\n\nClaims need a receipt for anything over $25. Questions go to this address."
+   "subject": "Expense claims due {wd6}",
+   "preview": "Please send any expense claims for this month by {wd6} so they're paid before the books close. Claims need a receipt for anything over",
+   "body": "Please send any expense claims for this month by {wd6} so they're paid before the books close.\n\nClaims need a receipt for anything over $25. Questions go to this address."
   },
   {
    "from": "Owen Price",
@@ -343,7 +349,8 @@
    "address": "facilities@brackenfold.co",
    "subject": "Office closed December 25 and 26",
    "preview": "The office will be closed on December 25 and 26. The building is open on the 27th, but heating will be low. Please take any food out of the",
-   "body": "The office will be closed on December 25 and 26. The building is open on the 27th, but heating will be low.\n\nPlease take any food out of the shared fridge by the 24th."
+   "body": "The office will be closed on December 25 and 26. The building is open on the 27th, but heating will be low.\n\nPlease take any food out of the shared fridge by the 24th.",
+   "season": "12-08 12-24"
   },
   {
    "from": "IT Desk",
@@ -356,8 +363,8 @@
    "from": "Cardwhistle Boards",
    "address": "notifications@cardwhistle.app",
    "subject": "3 cards assigned to you",
-   "preview": "Dana Whitfield assigned you 3 cards on the board Q1 Launch: Write pricing page copy, Review onboarding emails, Check partner list. The",
-   "body": "Dana Whitfield assigned you 3 cards on the board Q1 Launch: Write pricing page copy, Review onboarding emails, Check partner list.\n\nThe first one is due on January 8."
+   "preview": "Dana Whitfield assigned you 3 cards on the board {q+1} Launch: Write pricing page copy, Review onboarding emails, Check partner list. The",
+   "body": "Dana Whitfield assigned you 3 cards on the board {q+1} Launch: Write pricing page copy, Review onboarding emails, Check partner list.\n\nThe first one is due on {wd15}."
   },
   {
    "from": "Inkwarden Sign",
@@ -405,15 +412,15 @@
    "from": "Lukas Berg",
    "address": "lukas.berg@pelicroft.io",
    "subject": "A partnership idea",
-   "preview": "Our customers keep asking for a tool like yours, and I think there's a fit worth exploring. Would you be open to a call in January? I can",
-   "body": "Our customers keep asking for a tool like yours, and I think there's a fit worth exploring.\n\nWould you be open to a call in January? I can share a one-page outline first."
+   "preview": "Our customers keep asking for a tool like yours, and I think there's a fit worth exploring. Would you be open to a call in {m+1}? I can",
+   "body": "Our customers keep asking for a tool like yours, and I think there's a fit worth exploring.\n\nWould you be open to a call in {m+1}? I can share a one-page outline first."
   },
   {
    "from": "Chloé Martin",
    "address": "chloe.martin@framewick.co",
    "subject": "Following up on my last note",
    "preview": "Just following up on my email from last week about refreshing your product screenshots. If now isn't the right time, no problem. Should I",
-   "body": "Just following up on my email from last week about refreshing your product screenshots.\n\nIf now isn't the right time, no problem. Should I check back in the spring?"
+   "body": "Just following up on my email from last week about refreshing your product screenshots.\n\nIf now isn't the right time, no problem. Should I check back in a few months?"
   },
   {
    "from": "Ropewalk Letter",
@@ -432,37 +439,37 @@
   {
    "from": "Cogwhistle Meetup",
    "address": "events@cogwhistle-meetup.org",
-   "subject": "Invitation: Product meetup, January 16",
-   "preview": "You're invited to the January product meetup, Thursday January 16 from 6:30 PM at the old rope works. Two short talks, then drinks. Spaces",
-   "body": "You're invited to the January product meetup, Thursday January 16 from 6:30 PM at the old rope works.\n\nTwo short talks, then drinks. Spaces are limited, so reply if you're coming."
+   "subject": "Invitation: Product meetup, {thu20}",
+   "preview": "You're invited to the next product meetup, {thu20:wlong} from 6:30 PM at the old rope works. Two short talks, then drinks. Spaces",
+   "body": "You're invited to the next product meetup, {thu20:wlong} from 6:30 PM at the old rope works.\n\nTwo short talks, then drinks. Spaces are limited, so reply if you're coming."
   },
   {
    "from": "Quarrystone Summit",
    "address": "badges@quarrystonesummit.events",
    "subject": "Your conference badge",
-   "preview": "Your badge for Quarrystone Summit is ready. Show the code below at the front desk on March 4. The programme goes live next week. Workshops",
-   "body": "Your badge for Quarrystone Summit is ready. Show the code below at the front desk on March 4.\n\nThe programme goes live next week. Workshops fill up fast, so book them early."
+   "preview": "Your badge for Quarrystone Summit is ready. Show the code below at the front desk on {wd70}. The programme goes live next week. Workshops",
+   "body": "Your badge for Quarrystone Summit is ready. Show the code below at the front desk on {wd70}.\n\nThe programme goes live next week. Workshops fill up fast, so book them early."
   },
   {
    "from": "Pellingham Rook",
    "address": "accounts@pellinghamrook.com",
    "subject": "Re: invoice 2291",
-   "preview": "Thanks for sending invoice 2291. Our finance team will pay it in the next run on January 10. Could you add our order number, HP-7714, to",
-   "body": "Thanks for sending invoice 2291. Our finance team will pay it in the next run on January 10.\n\nCould you add our order number, HP-7714, to future invoices? It makes approval quicker."
+   "preview": "Thanks for sending invoice 2291. Our finance team will pay it in the next run on {wd17}. Could you add our order number, HP-7714, to",
+   "body": "Thanks for sending invoice 2291. Our finance team will pay it in the next run on {wd17}.\n\nCould you add our order number, HP-7714, to future invoices? It makes approval quicker."
   },
   {
    "from": "Desk Booking",
    "address": "desks@brackenfold.co",
-   "subject": "Book your desk for January",
-   "preview": "Desk booking for January is now open. Each team has its own zone on floor 2. Please book only the days you'll be in, and cancel if your",
-   "body": "Desk booking for January is now open. Each team has its own zone on floor 2.\n\nPlease book only the days you'll be in, and cancel if your plans change."
+   "subject": "Book your desk for {m+1}",
+   "preview": "Desk booking for {m+1} is now open. Each team has its own zone on floor 2. Please book only the days you'll be in, and cancel if your",
+   "body": "Desk booking for {m+1} is now open. Each team has its own zone on floor 2.\n\nPlease book only the days you'll be in, and cancel if your plans change."
   },
   {
    "from": "People Team",
    "address": "people@brackenfold.co",
    "subject": "Fire safety refresher, 20 minutes",
-   "preview": "Everyone needs to complete the fire safety refresher by January 31. It takes about 20 minutes. You'll find it in the learning portal under",
-   "body": "Everyone needs to complete the fire safety refresher by January 31. It takes about 20 minutes.\n\nYou'll find it in the learning portal under Required. Thank you!"
+   "preview": "Everyone needs to complete the fire safety refresher by {+38}. It takes about 20 minutes. You'll find it in the learning portal under",
+   "body": "Everyone needs to complete the fire safety refresher by {+38}. It takes about 20 minutes.\n\nYou'll find it in the learning portal under Required. Thank you!"
   },
   {
    "from": "Priyanka Shah",
@@ -530,9 +537,9 @@
   {
    "from": "Replyfinch Academy",
    "address": "hello@replyfinch.co",
-   "subject": "Webinar: better cold emails in 2027",
-   "preview": "Join our free webinar on January 21 about writing cold emails people reply to. You'll get our checklist of 12 things to fix before you",
-   "body": "Join our free webinar on January 21 about writing cold emails people reply to.\n\nYou'll get our checklist of 12 things to fix before you press Send."
+   "subject": "Webinar: better cold emails",
+   "preview": "Join our free webinar on {wd28} about writing cold emails people reply to. You'll get our checklist of 12 things to fix before you",
+   "body": "Join our free webinar on {wd28} about writing cold emails people reply to.\n\nYou'll get our checklist of 12 things to fix before you press Send."
   },
   {
    "from": "Isabel Ortiz",
@@ -546,7 +553,8 @@
    "address": "updates@haulwick-logistics.com",
    "subject": "Holiday shipping cut-off",
    "preview": "The last day to send parcels for delivery before the holidays is December 20. Our depots reopen on January 2. Parcels sent in between will",
-   "body": "The last day to send parcels for delivery before the holidays is December 20.\n\nOur depots reopen on January 2. Parcels sent in between will go out first that morning."
+   "body": "The last day to send parcels for delivery before the holidays is December 20.\n\nOur depots reopen on January 2. Parcels sent in between will go out first that morning.",
+   "season": "12-05 12-24"
   },
   {
    "from": "Ruth Adler",
@@ -559,8 +567,8 @@
    "from": "Beanwhistle Coffee",
    "address": "office@beanwhistle.coffee",
    "subject": "Your office coffee order",
-   "preview": "Your monthly coffee order ships on January 3: 4 bags of house blend and 1 of decaf. Want to try our new winter roast? Reply and we'll add a",
-   "body": "Your monthly coffee order ships on January 3: 4 bags of house blend and 1 of decaf.\n\nWant to try our new winter roast? Reply and we'll add a bag for free."
+   "preview": "Your monthly coffee order ships on {wd10}: 4 bags of house blend and 1 of decaf. Want to try our new roast? Reply and we'll add a",
+   "body": "Your monthly coffee order ships on {wd10}: 4 bags of house blend and 1 of decaf.\n\nWant to try our new roast? Reply and we'll add a bag for free."
   },
   {
    "from": "Ana Costa",
@@ -576,14 +584,14 @@
    "address": "press@tamsworthlabs.com",
    "subject": "New: a kitchen scale that reads the label for you",
    "preview": "Tamsworth Labs today launched a kitchen scale with a small camera that reads the label on a packet and works out the portion for you. The",
-   "body": "Tamsworth Labs today launched a kitchen scale with a small camera that reads the label on a packet and works out the portion for you.\n\nThe scale costs $79 and ships from the middle of January. In our tests with 240 households, people spent about half as long weighing out a meal as they did with an ordinary scale. It works without an account, and pictures of labels never leave the kitchen.\n\n“We built it because nobody reads the small print on a bag of rice,” says Oona Prewitt, who founded the company. Review units and photos are ready. Reply and one will be with you this week."
+   "body": "Tamsworth Labs today launched a kitchen scale with a small camera that reads the label on a packet and works out the portion for you.\n\nThe scale costs $79 and ships from the middle of {m+1}. In our tests with 240 households, people spent about half as long weighing out a meal as they did with an ordinary scale. It works without an account, and pictures of labels never leave the kitchen.\n\n“We built it because nobody reads the small print on a bag of rice,” says Oona Prewitt, who founded the company. Review units and photos are ready. Reply and one will be with you this week."
   },
   {
    "from": "Ravi Kestrelow",
    "address": "ravi@fernhithe-robotics.com",
    "subject": "Fernhithe Robotics raises $6.2 million for orchard robots",
    "preview": "Fernhithe Robotics has raised $6.2 million to build more of its small robots that thin apple blossom by hand, or as near to it as a robot",
-   "body": "Fernhithe Robotics has raised $6.2 million to build more of its small robots that thin apple blossom by hand, or as near to it as a robot gets.\n\nGrowers in three countries ran 40 of the machines last spring. On those farms thinning took nine days in place of sixteen. The money pays for a second workshop and a team to look after machines in the field.\n\nOur founder, Ravi Kestrelow, can talk today or tomorrow, and there is a farm you can visit with a photographer. Pictures and the full announcement are in the shared folder. Shall I set up a call?"
+   "body": "Fernhithe Robotics has raised $6.2 million to build more of its small robots that thin apple blossom by hand, or as near to it as a robot gets.\n\nGrowers in three countries ran 40 of the machines last year. On those farms thinning took nine days in place of sixteen. The money pays for a second workshop and a team to look after machines in the field.\n\nOur founder, Ravi Kestrelow, can talk today or tomorrow, and there is a farm you can visit with a photographer. Pictures and the full announcement are in the shared folder. Shall I set up a call?"
   },
   {
    "from": "Ostley & Finch Research",
@@ -595,72 +603,72 @@
   {
    "from": "Wexcombe Design Week",
    "address": "hello@wexcombedesignweek.org",
-   "subject": "Your invitation: Wexcombe Design Week opens in February",
-   "preview": "Wexcombe Design Week returns from 9 to 14 February, with 62 open studios, a repair market and an evening of talks in the old tram depot",
-   "body": "Wexcombe Design Week returns from 9 to 14 February, with 62 open studios, a repair market and an evening of talks in the old tram depot.\n\nThis year’s theme is things that last. Visitors can bring something broken and have it mended while they watch, and twelve makers will show work that is older than they are.\n\nPress previews run on the afternoon of 8 February, with coffee from four. Tell me whether you can come and I will put your name on the door, along with a guest’s."
+   "subject": "Your invitation: Wexcombe Design Week opens in {+49:month}",
+   "preview": "Wexcombe Design Week returns on {+49:day} for six days, with 62 open studios, a repair market and an evening of talks in the old tram depot",
+   "body": "Wexcombe Design Week returns on {+49:day} for six days, with 62 open studios, a repair market and an evening of talks in the old tram depot.\n\nThis year’s theme is things that last. Visitors can bring something broken and have it mended while they watch, and twelve makers will show work that is older than they are.\n\nPress previews run on the afternoon of {+48:day}, with coffee from four. Tell me whether you can come and I will put your name on the door, along with a guest’s."
   },
   {
    "from": "Priya Halloran-Dace",
    "address": "priya@marlstonecomms.com",
    "subject": "Expert comment: what the new parcel rules mean for shoppers",
-   "preview": "New rules on parcel deliveries come in on 1 January, and most shoppers haven’t heard of them. I can put you in touch with someone who has",
-   "body": "New rules on parcel deliveries come in on 1 January, and most shoppers haven’t heard of them. I can put you in touch with someone who has read all 90 pages.\n\nDr Leopold Ashgrove-Mbeki advises delivery firms and can explain in plain words who pays when a parcel goes missing, how long you have to complain, and what a doorstep photo proves.\n\nHere is a line you can use now: “If the courier can’t show who took it, it isn’t delivered.” Leopold is free all afternoon by phone and has a home studio for radio."
+   "preview": "New rules on parcel deliveries come in on 1 {m+1}, and most shoppers haven’t heard of them. I can put you in touch with someone who has",
+   "body": "New rules on parcel deliveries come in on 1 {m+1}, and most shoppers haven’t heard of them. I can put you in touch with someone who has read all 90 pages.\n\nDr Leopold Ashgrove-Mbeki advises delivery firms and can explain in plain words who pays when a parcel goes missing, how long you have to complain, and what a doorstep photo proves.\n\nHere is a line you can use now: “If the courier can’t show who took it, it isn’t delivered.” Leopold is free all afternoon by phone and has a home studio for radio."
   },
   {
    "from": "Quillfern Foods",
    "address": "newsroom@quillfernfoods.com",
    "subject": "Oat drink maker moves to bottles you can send back",
-   "preview": "From March, every Quillfern oat drink will come in a glass bottle that shops take back, wash and fill again up to 30 times. A trial in 58",
-   "body": "From March, every Quillfern oat drink will come in a glass bottle that shops take back, wash and fill again up to 30 times.\n\nA trial in 58 shops brought back 84 percent of the bottles within a month. The price stays the same, with a 20-cent deposit on top. Cartons will be gone from shelves by the summer.\n\nYou are welcome to film the washing line, which is louder and better looking than it sounds. Photos of the bottles are attached to our news page, and our head of packaging can talk any morning."
+   "preview": "From {m+3}, every Quillfern oat drink will come in a glass bottle that shops take back, wash and fill again up to 30 times. A trial in 58",
+   "body": "From {m+3}, every Quillfern oat drink will come in a glass bottle that shops take back, wash and fill again up to 30 times.\n\nA trial in 58 shops brought back 84 percent of the bottles within a month. The price stays the same, with a 20-cent deposit on top. Cartons will be gone from shelves by {m+6}.\n\nYou are welcome to film the washing line, which is louder and better looking than it sounds. Photos of the bottles are attached to our news page, and our head of packaging can talk any morning."
   },
   {
    "from": "Norbeck Vale Trust",
    "address": "press@norbeckvaletrust.org",
    "subject": "Volunteers count 11,400 birds in one weekend",
    "preview": "More than 900 volunteers counted 11,400 birds across the Norbeck wetlands last weekend, the highest number since the count began 14 years",
-   "body": "More than 900 volunteers counted 11,400 birds across the Norbeck wetlands last weekend, the highest number since the count began 14 years ago.\n\nCurlews were up by a fifth. Lapwings fell for the third year running, and our ecologists think dry springs are to blame. The full counts for each site are in a spreadsheet you can use.\n\nThe next count is on 18 January, and there is room for a reporter in one of the boats. Bring warm gloves. I can also send photos, sound recordings and the names of two volunteers who are happy to talk."
+   "body": "More than 900 volunteers counted 11,400 birds across the Norbeck wetlands last weekend, the highest number since the count began 14 years ago.\n\nCurlews were up by a fifth. Lapwings fell for the third year running, and our ecologists think dry springs are to blame. The full counts for each site are in a spreadsheet you can use.\n\nThe next count is on {sun21:day}, and there is room for a reporter in one of the boats. Bring warm gloves. I can also send photos, sound recordings and the names of two volunteers who are happy to talk."
   },
   {
    "from": "Bastian Orrowick",
    "address": "bastian@velmoor.io",
    "subject": "Velmoor opens its translation tool to small clinics",
    "preview": "Velmoor, which makes a tool that turns doctors’ letters into plain language, is opening it to clinics with fewer than ten staff from",
-   "body": "Velmoor, which makes a tool that turns doctors’ letters into plain language, is opening it to clinics with fewer than ten staff from today.\n\nForty clinics have used it since June. In a review of 600 letters, nurses changed something in one letter out of eleven, and every letter is still checked by a person before it is sent.\n\nIt costs $30 a month for each clinic. I can arrange a talk with a practice manager who uses it daily, and send you three letters, before and after, with the names taken out."
+   "body": "Velmoor, which makes a tool that turns doctors’ letters into plain language, is opening it to clinics with fewer than ten staff from today.\n\nForty clinics have used it for six months. In a review of 600 letters, nurses changed something in one letter out of eleven, and every letter is still checked by a person before it is sent.\n\nIt costs $30 a month for each clinic. I can arrange a talk with a practice manager who uses it daily, and send you three letters, before and after, with the names taken out."
   },
   {
    "from": "Penhollow Museum",
    "address": "press@penhollowmuseum.org",
    "subject": "Lost map of the harbour goes on show after 130 years",
-   "preview": "A hand-drawn map of Penhollow harbour, missing since the 1890s, goes on show on 20 January. It was found behind a cupboard in a school",
-   "body": "A hand-drawn map of Penhollow harbour, missing since the 1890s, goes on show on 20 January. It was found behind a cupboard in a school that was being painted.\n\nThe map shows two streets that no longer exist and a lighthouse that may never have been built. Conservators spent seven months cleaning it with brushes made for watch repair.\n\nThe curator, Isolde Varnham-Reyes, will show it to journalists on the morning of the 19th. We have high-resolution images, and the caretaker who found it has agreed to be interviewed."
+   "preview": "A hand-drawn map of Penhollow harbour, missing since the 1890s, goes on show on {wd29:day}. It was found behind a cupboard in a school",
+   "body": "A hand-drawn map of Penhollow harbour, missing since the 1890s, goes on show on {wd29:day}. It was found behind a cupboard in a school that was being painted.\n\nThe map shows two streets that no longer exist and a lighthouse that may never have been built. Conservators spent seven months cleaning it with brushes made for watch repair.\n\nThe curator, Isolde Varnham-Reyes, will show it to journalists the day before. We have high-resolution images, and the caretaker who found it has agreed to be interviewed."
   },
   {
    "from": "Thrennock Energy Co-op",
    "address": "news@thrennockcoop.org",
    "subject": "Village pays off its wind turbine nine years early",
    "preview": "The 312 households of the Thrennock Energy Co-op have paid off their wind turbine nine years ahead of plan and will now decide what to do",
-   "body": "The 312 households of the Thrennock Energy Co-op have paid off their wind turbine nine years ahead of plan and will now decide what to do with the money it makes.\n\nThe turbine cost 1.4 million and has run for eleven years. Members vote on 25 January between lower bills, a second turbine and a warm hall for the winter. Early replies favour the hall.\n\nSeveral members are happy to speak, for and against. The hall has good light for filming, and the turbine can be climbed by anyone who isn’t afraid of heights and signs our form."
+   "body": "The 312 households of the Thrennock Energy Co-op have paid off their wind turbine nine years ahead of plan and will now decide what to do with the money it makes.\n\nThe turbine cost 1.4 million and has run for eleven years. Members vote on {+34:day} between lower bills, a second turbine and a warm hall. Early replies favour the hall.\n\nSeveral members are happy to speak, for and against. The hall has good light for filming, and the turbine can be climbed by anyone who isn’t afraid of heights and signs our form."
   },
   {
    "from": "Sunniva Tharp",
    "address": "sunniva@dunmarrowtravel.com",
    "subject": "Travel trend: people are booking trips to do nothing",
    "preview": "Bookings for what we call empty weekends, with no tours, no plans and often no signal, have tripled at Dunmarrow Travel since last",
-   "body": "Bookings for what we call empty weekends, with no tours, no plans and often no signal, have tripled at Dunmarrow Travel since last winter.\n\nThe usual stay is two nights and costs about $210. Most guests are between 30 and 45, half of them come alone, and one in five asks us to keep their phone in a drawer until they leave.\n\nI have figures by month, eight photos and a guest who went for two nights and stayed for nine. Would this suit your weekend pages? It is yours first until Friday if you want it."
+   "body": "Bookings for what we call empty weekends, with no tours, no plans and often no signal, have tripled at Dunmarrow Travel since last year.\n\nThe usual stay is two nights and costs about $210. Most guests are between 30 and 45, half of them come alone, and one in five asks us to keep their phone in a drawer until they leave.\n\nI have figures by month, eight photos and a guest who went for two nights and stayed for nine. Would this suit your weekend pages? It is yours first until Friday if you want it."
   },
   {
    "from": "Corvane Mobility",
    "address": "media@corvanemobility.com",
    "subject": "Corvane recalls 2,300 child bike seats over a loose bolt",
-   "preview": "Corvane Mobility is recalling 2,300 child bike seats sold between August and November, because a bolt under the seat can work loose",
-   "body": "Corvane Mobility is recalling 2,300 child bike seats sold between August and November, because a bolt under the seat can work loose. Nobody has been hurt.\n\nThe seats have a number starting with CV7 on the base. Owners should stop using them and ask for a free repair kit, which takes five minutes to fit, or their money back.\n\nWe would be grateful if you could tell your readers. A picture showing where to find the number is ready to use, and our head of safety, Ambrose Lindqvist-Tan, will answer any question today."
+   "preview": "Corvane Mobility is recalling 2,300 child bike seats sold between {m-4} and {m-1}, because a bolt under the seat can work loose",
+   "body": "Corvane Mobility is recalling 2,300 child bike seats sold between {m-4} and {m-1}, because a bolt under the seat can work loose. Nobody has been hurt.\n\nThe seats have a number starting with CV7 on the base. Owners should stop using them and ask for a free repair kit, which takes five minutes to fit, or their money back.\n\nWe would be grateful if you could tell your readers. A picture showing where to find the number is ready to use, and our head of safety, Ambrose Lindqvist-Tan, will answer any question today."
   },
   {
    "from": "Hollin Moss Books",
    "address": "publicity@hollinmossbooks.com",
-   "subject": "Out 3 February: a history of the world in 40 staircases",
-   "preview": "Why do steps in old houses vary in height? The answer, and 39 more, are in The Long Way Up, published by Hollin Moss Books on 3 February",
-   "body": "Why do steps in old houses vary in height? The answer, and 39 more, are in The Long Way Up, published by Hollin Moss Books on 3 February.\n\nClementine Adebayo-Rusk spent six years climbing stairs in 19 countries with a tape measure. The book covers lighthouses, spies, a very unlucky bishop and the reason escalators go at the speed they do.\n\nProof copies are ready now, on paper or as a file. An extract of 1,500 words is free to run with a credit, and Clementine can take a photographer up any staircase you like."
+   "subject": "Out {+43:day}: a history of the world in 40 staircases",
+   "preview": "Why do steps in old houses vary in height? The answer, and 39 more, are in The Long Way Up, published by Hollin Moss Books on {+43:day}",
+   "body": "Why do steps in old houses vary in height? The answer, and 39 more, are in The Long Way Up, published by Hollin Moss Books on {+43:day}.\n\nClementine Adebayo-Rusk spent six years climbing stairs in 19 countries with a tape measure. The book covers lighthouses, spies, a very unlucky bishop and the reason escalators go at the speed they do.\n\nProof copies are ready now, on paper or as a file. An extract of 1,500 words is free to run with a credit, and Clementine can take a photographer up any staircase you like."
   },
   {
    "from": "Aldous Pemberwick",
@@ -673,8 +681,8 @@
    "from": "Lintwhistle Theatre",
    "address": "press@lintwhistletheatre.org",
    "subject": "A play performed on a moving bus opens next month",
-   "preview": "For three weeks from 12 February, a number 14 bus in the city will be a theatre. The play lasts 70 minutes, as long as the route does",
-   "body": "For three weeks from 12 February, a number 14 bus in the city will be a theatre. The play lasts 70 minutes, as long as the route does.\n\nThe passengers are the audience, and some of them are the cast. Nobody finds out which until the last stop. Tickets cost the same as a day ticket for the bus, and 60 percent have gone.\n\nSeats for reviewers are held on 13 and 14 February. The writer and the driver, who had never met before rehearsals, are both good company and both free to talk. Photos from the first run are ready."
+   "preview": "For three weeks from {+52:day}, a number 14 bus in the city will be a theatre. The play lasts 70 minutes, as long as the route does",
+   "body": "For three weeks from {+52:day}, a number 14 bus in the city will be a theatre. The play lasts 70 minutes, as long as the route does.\n\nThe passengers are the audience, and some of them are the cast. Nobody finds out which until the last stop. Tickets cost the same as a day ticket for the bus, and 60 percent have gone.\n\nSeats for reviewers are held on {+53:day} and {+54:day}. The writer and the driver, who had never met before rehearsals, are both good company and both free to talk. Photos from the first run are ready."
   },
   {
    "from": "Imara Coldwell-Njoroge",

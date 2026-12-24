@@ -5,7 +5,7 @@ import { namesBrand } from "./results-bank.ts";
 import POOL from "./fillers.json" with { type: "json" };
 
 /** What these inboxes held before journalists had their own. */
-const BEFORE = [[4148704574,4143237235,3265699634],[454451603,1544790447,90293877]];
+const BEFORE = [[710271286,2830739173,3265699634],[1417815418,661210717,940402365]];
 
 describe("a journalist's inbox", () => {
   it("holds pitches of its own, never two from one sender", () => {

@@ -99,6 +99,8 @@ describe("the writer of the new types' reports", () => {
     expect(told).toContain("Email 1, day 0: “Welcome”\nEmail 2, day 2: “Three tips”\nEmail 3, day 5: nobody opened it");
     expect(told).toContain("- These emails were sent in this order over 5 days. Say where interest dropped, and name any email that repeats or contradicts an earlier one, quoting both.\n");
     expect(told).toContain("- Earlier emails stay in the inbox even after someone deleted them. The study does that, so it's never a finding.\n");
+    // Since engine 5 a deleted email is gone, so there is nothing to excuse.
+    expect(await analyse({ ...r, engine: { version: 5, prompts: "", models: {} } })).not.toContain("Earlier emails stay");
     expect(await analyse(as(subject("productEmail"), ["/"]))).not.toContain("Earlier emails stay");
     expect(told).toContain("\n  in the inbox: opened emails 1 and 2");
     expect(told).not.toContain("\n  inbox: ");

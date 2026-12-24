@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
-import { INBOX, INBOX_OTHERS as ENGINE_OTHERS, type Subject } from "@climbos/engine";
+import { INBOX, inboxPage, INBOX_OTHERS as ENGINE_OTHERS, type Subject } from "@climbos/engine";
 import { emailOf, type Email } from "@climbos/email";
 import { fillers, INBOX_OTHERS, scene, type Scene } from "./index.ts";
 import { isUnsubscribe } from "./inbox.ts";
@@ -72,6 +72,52 @@ describe("the inbox scene", () => {
     const others = rows(s.html).filter((r) => r.startsWith(INBOX.other));
     expect(others).toEqual(Array.from({ length: 8 }, (_, i) => `/other/${i + 1}`));
     for (const o of others) expect(page(s, o)).toMatch(/<a class="back" href="\/">Back<\/a>/);
+  });
+});
+
+describe("after someone has been there", () => {
+  const first = (device: "desktop" | "phone" = "desktop") => scene(subject(), [], device, email()), after = (...paths: string[]) => first().after!(new Set(paths));
+  it("what was opened is read, and the count says so", () => {
+    expect(first().html).toMatch(/<a class="row unread" href="\/email">/);
+    expect(after("/", INBOX.email).html).toMatch(/<a class="row" href="\/email">/);
+    expect(after("/", INBOX.email).html).toMatch(/Inbox<span class="count">5<\/span>/);
+    expect(page(after("/", INBOX.email), INBOX.email)).toMatch(/Inbox<span class="count">5<\/span>/);
+    const other = /<a class="row unread" href="(\/other\/\d)">/.exec(first().html)![1]!;
+    expect(after("/", other).html).toContain(`<a class="row" href="${other}">`);
+    expect(after("/").html).toBe(first().html);
+  });
+  it("what was deleted or reported is gone from the list and in its folder", () => {
+    for (const [path, folder] of [[INBOX.deleted, "trash"], [INBOX.spam, "spam"]] as const) {
+      const s = after("/", INBOX.email, path);
+      expect(rows(s.html)).toHaveLength(8); expect(rows(s.html)).not.toContain(INBOX.email);
+      expect(rows(page(s, `/folder/${folder}`))).toEqual([INBOX.email]);
+      expect(page(s, `/folder/${folder === "trash" ? "spam" : "trash"}`)).toContain("Nothing in");
+    }
+    expect(rows(first("phone").after!(new Set([INBOX.email, INBOX.deleted])).html)).toHaveLength(8);
+  });
+});
+
+describe("the day of the test", () => {
+  const on = (day: string, type: "newsletter" | "coldEmail" | "pressRelease" = "newsletter", seed = "s1") => scene(subject({ type, fields: { seed } }), [], "desktop", email(), undefined, { day });
+  const all = (s: Scene) => [s.html, ...[...s.files.values()].filter((f) => f.mime === "text/html").map((f) => new TextDecoder().decode(f.bytes))].join("\n");
+  it("dates the inbox, and is the same each time it is drawn", () => {
+    expect(on("2027-07-14").html).toBe(on("2027-07-14").html);
+    expect(on("2027-07-14").html).toMatch(/>Mon<[\s\S]*>Sun<[\s\S]*>Sat</); expect(on("2027-07-14").html).not.toMatch(/>Fri<|>Thu</);
+  });
+  it("leaves no date open, and nothing of the winter holidays in July", () => {
+    for (const type of ["newsletter", "coldEmail", "pressRelease"] as const) for (let k = 0; k < 40; k++) {
+      const said = all(on("2027-07-14", type, `s${k}`)).replace(/<style>[\s\S]*?<\/style>/g, "");
+      expect(said).not.toMatch(/\{[a-z+]/); expect(said).not.toMatch(/December|holiday|New Year\b|carol/i);
+    }
+    expect(Array.from({ length: 40 }, (_, k) => all(on("2027-12-15", "newsletter", `s${k}`))).join()).toMatch(/holiday/i);
+  });
+  it("names a day that the calendar has", () => {
+    const f = Array.from({ length: 60 }, (_, k) => fillers(`d${k}`, "personal", 8, "", [], "2027-07-14")).flat().find((x) => x.subject.includes("birthday drinks"))!;
+    expect(f.subject).toBe("Invitation: Jo's birthday drinks, Fri Jul 23, 8 PM"); expect(f.body).toContain("Friday July 23");
+  });
+  it("has nothing sent to a workplace at the weekend", () => {
+    // A Monday: what would have come yesterday came on Friday.
+    expect(fillers("a", "work", 8, "", [], "2027-03-08").map((x) => x.time)).not.toContain("Yesterday");
   });
 });
 
@@ -318,12 +364,16 @@ describe("fix round 1", () => {
     expect(rule(".mail")).toContain("box-sizing:border-box");
     expect(rule(".mail")).not.toContain("padding");
   });
-  it("folders other than Inbox are plainly inert", () => {
+  it("every folder opens, and says when it is empty", () => {
     const s = scene(subject(), [], "desktop", email());
-    expect(s.html).toContain(`<span class="f" aria-disabled="true">Starred</span>`);
-    const f = /(?:^|[}\n])\.side \.f\{([^}]*)\}/.exec(s.html)?.[1] ?? "";
-    expect(f).toContain("cursor:default");
-    expect(f).toContain("color:#9a9fa7");
+    for (const name of ["Starred", "Sent", "Drafts", "Spam", "Trash"]) {
+      const path = `/folder/${name.toLowerCase()}`, html = page(s, path);
+      expect(s.html).toContain(`<a href="${path}">${name}</a>`);
+      expect(html).toContain(`<a class="on" href="${path}">${name}</a>`); expect(html).toContain(`Nothing in ${name}.`);
+      expect(inboxPage(path)).toBe("Another folder");
+    }
+    expect(s.html).not.toContain("aria-disabled");
+    expect([...scene(subject(), [], "phone", email()).files.keys()].some((k) => k.startsWith("/folder/"))).toBe(false);
   });
   it("unsubscribe links go to their own page, never to a link page", () => {
     const s = scene(subject(), [], "desktop", email({

@@ -5,7 +5,7 @@ import type { Row } from "./world.ts";
 import { LOOKS, withFaces, type Look } from "./faces.ts";
 import { type Block, type Brain, type Job, type Message, cutOff, declined, replyText, unreadable } from "./claude.ts";
 import { array, boolean, choice, integer, object, problem, string, type Schema } from "./schema.ts";
-import { completed, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Leaning, type Media, type Need, type Part, type Persona, type Run, type Setup, type Severity, type Site, type Step, type Subject, type Visit, type Work, BUYS, COMPANY_SIZES, ids, hostOf, INBOXES, NETWORKS, patienceBand, skillBand, title, TRAITS, webAddress, WORK_LEVELS, TOPICS } from "./types.ts";
+import { completed, madeSince, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Leaning, type Media, type Need, type Part, type Persona, type Run, type Setup, type Severity, type Site, type Step, type Subject, type Visit, type Work, BUYS, COMPANY_SIZES, ids, hostOf, INBOXES, NETWORKS, patienceBand, skillBand, title, TRAITS, webAddress, WORK_LEVELS, TOPICS } from "./types.ts";
 import { imageBlock, MOST_AGAIN, textBlock } from "./visitor.ts";
 import { companyOf, type Blank, type Fills } from "./blanks.ts";
 import { cutText, cutUnits } from "./post.ts";
@@ -96,7 +96,7 @@ function moreRules(kind: Kind, run: Run): string[] {
   const { subject, translated } = run.setup, rules: string[] = [];
   if (subject && kind.type === "sequence") {
     const days = readSeries(subject).gaps.at(-1) ?? 0;
-    rules.push(`These emails were sent in this order ${days ? `over ${days} day${days === 1 ? "" : "s"}` : "on one day"}. Say where interest dropped, and name any email that repeats or contradicts an earlier one, quoting both.`, "Earlier emails stay in the inbox even after someone deleted them. The study does that, so it's never a finding.");
+    rules.push(`These emails were sent in this order ${days ? `over ${days} day${days === 1 ? "" : "s"}` : "on one day"}. Say where interest dropped, and name any email that repeats or contradicts an earlier one, quoting both.`, ...(madeSince(run, 5) ? [] : ["Earlier emails stay in the inbox even after someone deleted them. The study does that, so it's never a finding."]));
     const tired = completed(run).filter((v) => outOfPatience(v, readSeries(subject).gaps.length) && !answeredIt(run.setup, v)).map((v) => v.id);
     const answered = completed(run).filter((v) => answeredIt(run.setup, v)).map((v) => v.id);
     if (answered.length) rules.push(`${answered.join(", ")} replied, so the later emails were never sent to them, as sending tools do. That is the best result a cold sequence can have, and never a drop in interest.`);

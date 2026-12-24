@@ -26,7 +26,7 @@ describe("one inbox", () => {
   const pics: SceneFile[] = [{ name: "p.png", mime: "image/png", bytes: png(4, 4) }];
   const rich = email(1, { html: `<p>Hi</p><img src="cid:logo"><img src="https://shop.example/p.png"><a href="https://shop.example/unsubscribe">Unsubscribe</a><a href="https://shop.example">Shop</a>`, inline: [{ cid: "logo", mime: "image/png", bytes: png(2, 2) }] as never });
   it("is byte for byte what it was before a sequence could use it", () => {
-    expect([mark(inboxScene(news, pics, "desktop", rich)), mark(inboxScene(news, pics, "phone", rich, "work")), mark(inboxScene({ ...news, fields: {} }, [], "desktop", email(2), "press"))]).toEqual(["a771f72a86fcaf2b", "3ee664146a826c27", "a85e1fff6466ec69"]);
+    expect([mark(inboxScene(news, pics, "desktop", rich)), mark(inboxScene(news, pics, "phone", rich, "work")), mark(inboxScene({ ...news, fields: {} }, [], "desktop", email(2), "press"))]).toEqual(["b8c10130bca86143", "26d33db343d63411", "efa699508076fba7"]);
   });
   it("moves whole to an address of its own", () => {
     const s = inboxScene(news, pics, "desktop", rich, "personal", { under: "/d/2" });
@@ -61,6 +61,20 @@ describe("the days of a sequence", () => {
       // Nine days ago is before anything else here.
       expect(of("/d/3/earlier/1").when).toMatch(/^Dec \d+$/); expect(order.at(-1)).toBe("/d/3/earlier/1");
     }
+  });
+  it("keep what someone did on an earlier day: a read email is read, one never opened isn't, and a deleted one is gone", () => {
+    const now = draw().after!(new Set(["/", "/email", "/email/deleted", "/other/1", "/d/2/"])), day3 = rows(page(now, "/d/3/"));
+    expect(day3.map((r) => r.to)).not.toContain("/d/3/earlier/1");
+    expect(day3.find((r) => r.to === "/d/3/earlier/2")!.unread).toBe(true);
+    expect(rows(now.html).map((r) => r.to)).not.toContain(INBOX.email);
+    const read = draw().after!(new Set(["/", "/email", "/d/2/", "/d/3/", "/d/3/earlier/2"]));
+    expect(rows(page(read, "/d/3/")).filter((r) => r.to.includes("earlier")).map((r) => r.unread)).toEqual([false, false]);
+  });
+  it("move on with the calendar from the day of the test", () => {
+    const d = seriesScene(subject(), [], "desktop", three, "2027-07-14"), when = (html: string, to: string) => rows(html).find((r) => r.to === to)!.when;
+    // The third email comes nine days on, on Friday July 23. The first is as old as the days between them.
+    expect(when(page(d, "/d/3/"), "/d/3/earlier/1")).toMatch(/^Jul 1[34]$/);
+    expect(rows(page(d, "/d/3/")).map((r) => r.when)).toEqual(expect.arrayContaining(["Wed", "Tue", "Mon"]));
   });
   it("date the earlier emails by the days between them, in order with the rest", () => {
     const AGE: Record<string, number> = { Yesterday: 1, Sat: 2, Fri: 3, Thu: 4 }, age = (when: string) => (/AM$/.test(when) ? 0 : AGE[when] ?? 22 - Number(/Dec (\d+)/.exec(when)?.[1]));

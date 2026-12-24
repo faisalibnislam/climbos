@@ -10,7 +10,7 @@ import type { Browser } from "playwright";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 import { CloudBrowser, launch } from "../src/browser.ts";
 import { startProxy, type Proxy } from "../src/net.ts";
-import { subjectAuditor } from "../src/subject.ts";
+import { dayOfTest, scenes, subjectAuditor } from "../src/subject.ts";
 import { Worker, type Claimed } from "../src/worker.ts";
 import { act, fakeAnswer, interviewAnswer, server } from "./site.ts";
 
@@ -216,7 +216,7 @@ describe("email tests in the runner", () => {
     const box = await centre(s, "/email/reply", "textarea"), sendAt = await centre(s, "/email/reply", "button.send");
     // Through the route handler: every file the browser asks the scene for.
     const asked: string[] = [], files = new Map(s.files);
-    const counted: Scene = { ...s, files: Object.assign(files, { get: (k: string) => { asked.push(k); return Map.prototype.get.call(files, k) as SceneFile | undefined; } }) };
+    const counted: Scene = { ...s, after: () => counted, files: Object.assign(files, { get: (k: string) => { asked.push(k); return Map.prototype.get.call(files, k) as SceneFile | undefined; } }) };
     const b = await CloudBrowser.open(engine, "desktop", "none", proxy, undefined, null, "en-US", counted);
     try {
       await b.open(new URL("/email/reply", SCENE_URL).href);
@@ -242,5 +242,35 @@ describe("email tests in the runner", () => {
     expect(visit.steps.some((st) => st.stoppedAt != null && new URL(st.url).pathname === "/email/reply")).toBe(true);
     expect(visit.steps.some((st) => new URL(st.url).pathname === "/email/sent")).toBe(false);
     expect(inboxActs(visit).replied).toBe(true);
+  });
+});
+
+describe("the inbox while someone goes through it", () => {
+  const letter = (): Setup => ({ url: SCENE_URL, mode: "motivation", task: "", personas: [personas[0]!], subject: { type: "newsletter", title: "Spring sale", text: "Boots are in.", files: [], fields: { fromName: "Pine Shop", seed: "ab" } } } as unknown as Setup);
+  const list = async (b: CloudBrowser) => (await b.run<{ row: string; unread: boolean; when: string }[]>("return [...document.querySelectorAll('a.row')].map((r) => ({ row: r.getAttribute('href'), unread: r.classList.contains('unread'), when: r.querySelector('.when').textContent }));"))!;
+  test("an email that was opened is read, one that was deleted is gone, and another reader starts afresh", async () => {
+    const engine = await launch(proxy), s = scenes(letter(), [], undefined, { day: "2027-07-14" })("desktop");
+    try {
+      const b = await CloudBrowser.open(engine, "desktop", "none", proxy, undefined, null, "en-US", s);
+      await b.open(SCENE_URL);
+      expect((await list(b)).find((r) => r.row === "/email")).toMatchObject({ unread: true });
+      expect((await list(b)).map((r) => r.when)).toContain("Mon");
+      await b.open(new URL("/email", SCENE_URL).href);
+      // The way back goes through the browser's own history, which must not bring the old list.
+      await b.back();
+      expect((await list(b)).find((r) => r.row === "/email")).toMatchObject({ unread: false });
+      await b.open(new URL("/email/deleted", SCENE_URL).href); await b.open(SCENE_URL);
+      expect((await list(b)).map((r) => r.row)).not.toContain("/email");
+      await b.open(new URL("/folder/trash", SCENE_URL).href);
+      expect((await list(b)).map((r) => r.row)).toEqual(["/email"]);
+      await b.close();
+      const next = await CloudBrowser.open(engine, "desktop", "none", proxy, undefined, null, "en-US", s);
+      await next.open(SCENE_URL);
+      expect((await list(next)).find((r) => r.row === "/email")).toMatchObject({ unread: true });
+      await next.close();
+    } finally { await engine.close(); }
+  }, 60_000);
+  test("the day of a test is the day where its browsers are, whenever it is drawn", () => {
+    expect([dayOfTest("2027-03-08T02:00:00Z"), dayOfTest("2027-03-08T15:00:00Z")]).toEqual(["2027-03-07", "2027-03-08"]);
   });
 });
