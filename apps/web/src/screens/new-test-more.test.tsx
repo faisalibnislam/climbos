@@ -24,7 +24,7 @@ describe("banners", () => {
   const banners = (sizes: ([number, number] | undefined)[], more: Partial<Draft> = {}) => make("banner", { files: sizes.map((s, n) => pic(s, n + 1)), fields: { finalUrl: "larkfield.example/boots" } }, more);
   test("each size is named, and an odd one says so", () => {
     const out = form(banners([[728, 90], [1456, 180], [700, 90]]));
-    labels(out, "Banners", "Name of this set", "Address the banners open", "Start from a template");
+    labels(out, "Banners", "Name of this set", "Address the banners open");
     expect(out.match(/Leaderboard, 728 × 90/g)).toHaveLength(2);
     expect(out).toContain("Not a standard size, 700 × 90");
     expect(out).toContain("Compare versions");

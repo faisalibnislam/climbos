@@ -11,7 +11,7 @@ import { homeOf, NO_PROJECTS, projectsFor } from "@/lib/home";
 import { usualReaders } from "@/lib/readers";
 import { BlanksCard, fillsOf } from "./blanks-card";
 import { SavedIn } from "./saved-in";
-import { canBeQuick, HowThorough } from "./new-test-parts";
+import { canBeQuick, HowThorough, Templates } from "./new-test-parts";
 import { askMac, playHere, useMac, useMacInfo, useMacSignIns } from "@/lib/mac";
 import { Button, ButtonLink, Card, cx, Field, Icon, IconButton, NumberField, Pad, Picks, Row, Select, Sheet, Switch, TextArea, Tiles, textLink, Notice, type IconName, Empty } from "@/ui/kit";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
@@ -288,6 +288,7 @@ function Starting() {
           </>}
           {page && <BlanksCard d={d} set={set} people={using} />}
           {type === "aiAnswer" && <p className="text-meta text-fg-2">{ANSWER_LINE}</p>}
+          {page && <Templates key={type} d={d} set={set} />}
           {page && <div data-at="project"><SavedIn home={home} projects={projectsFor(projects ?? [], known)} onChoose={(project) => set({ project })} /></div>}
           </div>
           {step === 2 && <>

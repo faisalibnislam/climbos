@@ -4,7 +4,7 @@ import { BIO_MOST, graphemes } from "@climbos/engine";
 import { byLink, styleOf } from "@/lib/social-draft";
 import { Field, Segmented, TextArea, Tiles } from "@/ui/kit";
 import { Labelled } from "./new-test-ad";
-import { Count, edits, Files, NO_HEIC, OpensField, PICTURES, Templates, Versions, type FormProps } from "./new-test-parts";
+import { Count, edits, Files, NO_HEIC, OpensField, PICTURES, Versions, type FormProps } from "./new-test-parts";
 import { FEEDS, LongText } from "./new-test-social";
 import type { DraftFile } from "./app";
 import { pageOf } from "./new-test-types";
@@ -15,7 +15,6 @@ export function BannerForm({ d, set, add, remove, retry }: FormProps) {
   const s = pageOf(d)!, { change } = edits({ d, set });
   return (
     <>
-      <Templates d={d} set={set} note="Sets who reads the article and how. Your banners stay as they are." />
       <section className="flex flex-col gap-4">
         <h2 className="text-section-title">The banners</h2>
         <div className="flex flex-col gap-2">

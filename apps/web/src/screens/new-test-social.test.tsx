@@ -47,10 +47,9 @@ describe("the type picker", () => {
 describe("the social ad and post forms", () => {
   test("an ad asks for a headline, a button and its address; a post doesn't", () => {
     const ad = form(make("socialAd")), post = form(make("socialPost"));
-    for (const label of ["Where people see it", "Text", "Pictures or video", "Name shown", "Handle", "Start from a template"]) for (const out of [ad, post]) expect(out).toContain(`aria-label="${label}"`);
+    for (const label of ["Where people see it", "Text", "Pictures or video", "Name shown", "Handle"]) for (const out of [ad, post]) expect(out).toContain(`aria-label="${label}"`);
     for (const label of ["Headline", "Button", "Address the ad opens"]) { expect(ad).toContain(`aria-label="${label}"`); expect(post).not.toContain(`aria-label="${label}"`); }
     for (const f of FEEDS) { expect(ad).toContain(f.title); expect(ad).toContain(f.note); }
-    expect(ad.indexOf("Start from a template")).toBeLessThan(ad.indexOf("Where people see it"));
     expect(ad).toContain("Save HEIC photos as JPEG first.");
     expect(ad).toContain("export it again as an MP4");
     expect(ad).not.toMatch(/<select|title="/);

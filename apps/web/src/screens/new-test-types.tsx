@@ -76,7 +76,7 @@ function TypeTile({ type, on, first, onChange, move, take }: { type: SubjectType
 }
 
 /** What the person opened on New test, kept while they move around the app. Null until they choose. */
-export const opened: { tab: string | null; options: boolean | null; people: boolean } = { tab: null, options: null, people: false };
+export const opened: { tab: string | null; options: boolean | null; people: boolean; templates: boolean } = { tab: null, options: null, people: false, templates: false };
 const WITH_CAMPAIGN = "Ads and social";
 /** The tab a type is found under. The common ones stay where people see them first. */
 export const tabOf = (type: SubjectType) => TYPE_TABS.find((g) => g.types.some((t) => t.id === type))!.title;

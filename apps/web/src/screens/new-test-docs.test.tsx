@@ -38,7 +38,7 @@ describe("the type picker", () => {
 describe("the deck form", () => {
   test("asks for one file, its name, and who sends it", () => {
     const out = form(make("deck"));
-    labels(out, "Start from a template", "The deck", "Name of this deck", "Who sends it");
+    labels(out, "The deck", "Name of this deck", "Who sends it");
     expect(out).toContain("One PDF or PowerPoint file, up to 25 MB. People see the first 30 slides.");
     expect(form(make("proposal"))).toContain("One PDF or Word file, up to 25 MB. People see the first 30 pages.");
     expect(out).toContain("As the reader would know them, such as your company’s name.");
@@ -91,7 +91,7 @@ describe("files refused before they upload", () => {
 describe("the proposal and one-pager forms", () => {
   test("a proposal takes a file or text, and has no kind, points or half minute", () => {
     const out = form(make("proposal"));
-    labels(out, "Start from a template", "How you add it", "File", "Name", "Who sends it");
+    labels(out, "How you add it", "File", "Name", "Who sends it");
     expect(out).toContain(">Upload a file<");
     expect(out).toContain(">Paste the text<");
     for (const not of ["What should people remember?", "half a minute", "What kind of document"]) expect(out).not.toContain(not);
@@ -140,7 +140,7 @@ describe("the proposal and one-pager forms", () => {
 describe("the job post form", () => {
   test("asks what a job site shows, and who should apply", () => {
     const out = form(job({}, { wanted: "Bakers" }));
-    labels(out, "Start from a template", "Job title", "Company", "Place", "Pay", "Where the work is", "Hours", "The post", "What people search for", "Who should apply?");
+    labels(out, "Job title", "Company", "Place", "Pay", "Where the work is", "Hours", "The post", "What people search for", "Who should apply?");
     for (const t of ["On site", "Hybrid", "Remote", "Full-time", "Part-time", "Contract"]) expect(out).toContain(`>${t}</button>`);
     // Neither row says anything for the person before they choose.
     expect(out.match(/>Not said<\/button>/g)).toHaveLength(2);
@@ -231,7 +231,6 @@ describe("a press release", () => {
   test("uses the email form with its own words", () => {
     for (const t of ["Subject line", "The release", "Sent from"]) expect(out()).toContain(`>${t}<`);
     expect(out()).toContain("The email as you would send it to a journalist: an .eml or .html file, or pasted text.");
-    expect(out()).toContain("Press release to journalists");
     expect(out()).not.toContain(">The email<");
     const news = renderToStaticMarkup(<EmailForm d={{ ...press(), type: "newsletter", subject: { ...press().subject, type: "newsletter" } }} {...nothing} />);
     expect(news).toContain(">The email<");
@@ -261,12 +260,11 @@ describe("what the Mac app must say", () => {
   });
 });
 
-test("templates are offered in each form, and no form uses the browser's own controls or names the Mac app", () => {
+test("each type has its templates, and no form uses the browser's own controls or names the Mac app", () => {
   const all = { deck: ["Sales deck to a buyer", "Pitch deck", "Quick deck check"], proposal: ["Proposal to a buying committee", "Quote to a small business"], onePager: ["One-pager skim", "Case study", "Lead magnet"], jobPost: ["Job post"] };
   for (const [type, titles] of Object.entries(all) as [Four, string[]][]) {
     expect(templatesFor(type).map((t) => t.title)).toEqual(titles);
     const out = form(make(type, type === "jobPost" ? {} : { files: [file()] }));
-    for (const t of titles) expect(out).toContain(t);
     expect(out, type).not.toMatch(/<select|\stitle="|\bMac\b/);
   }
 });

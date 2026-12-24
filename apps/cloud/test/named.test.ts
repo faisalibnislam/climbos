@@ -76,6 +76,14 @@ describe("a project that is only a name", () => {
     expect((await make(t, ann, "Job search")).host).not.toBe(a.host);
   });
 });
+test("says what its tests are of: its website once one was tested, else the type of the newest", async () => {
+  const t = start(), ann = await join(t, "ann@x.test"), about = async () => Object.fromEntries((await t.query(i.projects.list, at(ann))).map((p) => [p.host, p.about]));
+  await put(t, ann, "shop.com", { subject: "deck", date: NOW - 9000 }); await put(t, ann, "shop.com", { subject: "coldEmail", date: NOW - 5000 });
+  expect(await about()).toEqual({ "shop.com": "coldEmail" });
+  expect((await t.query(i.projects.tests, { ...at(ann), host: "shop.com" })).about).toBe("coldEmail");
+  await put(t, ann, "shop.com", { date: NOW - 7000 });
+  expect(await about()).toEqual({ "shop.com": null });
+});
 describe("which project a new test goes to", () => {
   test("the one used last for its type, else the last one; a competitor's site is never one of them", async () => {
     const t = start(), ann = await join(t, "ann@x.test"), a = await make(t, ann, "Job search");

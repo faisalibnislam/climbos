@@ -56,18 +56,6 @@ describe("the search ad form", () => {
   });
 });
 
-describe("the ad templates in the form", () => {
-  test("four tiles sit above the search, and the picked one is marked", () => {
-    const out = form(pickType(blank(), "searchAd"));
-    for (const title of ["Local service", "Online shop", "Software for business", "Quick headline check"]) expect(out).toContain(title);
-    expect(out.indexOf("Start from a template")).toBeGreaterThan(-1);
-    expect(out.indexOf("Start from a template")).toBeLessThan(out.indexOf("The search<"));
-    expect(out).toContain("Sets who searches and how. Your ad stays as typed.");
-    expect(out).not.toContain('aria-checked="true"');
-    expect(form(ad({}, { template: "ad-online-shop" }))).toContain('aria-checked="true"');
-  });
-});
-
 describe("the counters", () => {
   test("a pasted block with blank and numbered lines is counted line by line", () => {
     const out = field("1. Fast repairs\r\n\r\n- Open 24/7 \r\n\r\nFixed prices\r\n");

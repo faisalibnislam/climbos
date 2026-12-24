@@ -16,11 +16,12 @@ import { blank, draft, spends, useApp } from "./app";
 import { Columns, hrefOf, type Site, SiteRow, sortSites, useSort } from "./projects";
 import { Item, type Problem, ProblemItem, TONE, useMarked } from "./problem-item";
 import { called } from "@/lib/called";
+import { pickType } from "./new-test-types";
 
 /** One line of the headline: how much is open, and where. */
 export function openWords(sites: Site[]): string {
   const ours = sites.filter((s) => !s.archived && !s.competitor), some = ours.filter((s) => s.problems > 0), n = some.reduce((x, s) => x + s.problems, 0);
-  return n ? `${plural(n, "open problem")} on ${some.length === 1 ? called(some[0]!) : plural(some.length, "website")}. The worst come first.` : ours.some((s) => s.report) ? "Your newest reports say what to fix first." : ours.some(offSite) ? "What your newest test finds shows here once its report is written." : "No open problems. A new test shows whether it stays that way.";
+  return n ? `${plural(n, "open problem")} on ${some.length === 1 ? called(some[0]!) : plural(some.length, "project")}. The worst come first.` : ours.some((s) => s.report) ? "Your newest reports say what to fix first." : ours.some(offSite) ? "What your newest test finds shows here once its report is written." : "No open problems. A new test shows whether it stays that way.";
 }
 
 function TestItem({ n, first }: { n: Exclude<Need<Site, Problem>, { kind: "problem" }>; first: boolean }) {
@@ -60,10 +61,10 @@ export function Home() {
       {error && !data ? <div className="p-gutter"><Notice text={error.message} /></div> : !data ? <div className="p-gutter"><Waiting text="Loading Home" /></div> : !data.length ? <FirstHill /> : <>
         <NeedsYou sites={data} />
         <div className="mx-auto w-full max-w-[1080px] px-gutter pb-28 pt-9">
-          {ours.length ? <Card title="Your websites" action={<Link href="/app/projects" className={cx(textLink, "text-meta font-medium")}>{more > 0 ? `All ${ours.length} websites` : "Manage websites"}</Link>}>
+          {ours.length ? <Card title="Your projects" action={<Link href="/app/projects" className={cx(textLink, "text-meta font-medium")}>{more > 0 ? `All ${ours.length} projects` : "Manage projects"}</Link>}>
             <div className="flex items-center gap-3 px-4 py-2 text-meta text-fg-2"><Columns /></div>
             {ours.slice(0, ROWS).map((s) => <SiteRow key={s.host} s={s} picked={false} />)}
-          </Card> : <p className="text-fg-2">Every website is archived. <Link href="/app/projects" className={textLink}>Open Websites</Link> to bring one back.</p>}
+          </Card> : <p className="text-fg-2">Every project is archived. <Link href="/app/projects" className={textLink}>Open Projects</Link> to bring one back.</p>}
         </div>
       </>}
     </div>
@@ -74,14 +75,17 @@ export function Home() {
 export function FirstHill() {
   const { role } = useApp(), router = useRouter(), [address, setAddress] = useState(""), can = spends(role), tops = rising(4, 0.86, 0.5);
   const next = () => { draft.now = { ...blank(), address: address.trim() }; router.push("/app/new"); };
+  /** New test with the list of emails open, where every other kind is one press away. */
+  const other = () => { draft.now = pickType(blank(), "coldEmail"); router.push("/app/new"); };
   return (
     <HillScene label="Start here" tops={tops} words={<>
       <HillTitle>{can ? "Which website should people visit first?" : "No tests yet"}</HillTitle>
-      <HillText>{can ? "Simulated visitors look around, say what they think, and stop where it gets hard. You see where, why, and what to fix." : "When someone in your team tests a website, it stands here with its grade."}</HillText>
+      <HillText>{can ? "Simulated visitors look around, say what they think, and stop where it gets hard. You see where, why, and what to fix." : "When someone in your team tests something, it stands here with its grade."}</HillText>
       {can && <form className="mt-5 flex max-w-[480px] gap-2 rounded-panel bg-white p-1.5 shadow-[0_10px_28px_rgb(23_31_19/0.14)]" onSubmit={(e) => { e.preventDefault(); next(); }}>
         <div className="min-w-0 flex-1"><Field focus label="Website" inputMode="url" placeholder="example.com" height="h-11" className="!border-0 !bg-white text-[16px] !text-[#171f13]" value={address} onChange={setAddress} autoCapitalize="none" spellCheck={false} /></div>
         <button type="submit" className={cx(hillButton, "bg-[#171f13] text-white hover:bg-[#2b3525]")}>Next<Icon name="arrow-right" size={13} /></button>
       </form>}
+      {can && <p className="mt-3"><button type="button" onClick={other} className="min-h-10 font-medium text-[#171f13] underline underline-offset-[3px]">Not a website? Test an email, an ad or a document</button></p>}
     </>} />
   );
 }

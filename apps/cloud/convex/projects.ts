@@ -38,6 +38,9 @@ function siteMove(tests: Doc<"runs">[]): (Move & { group: string | null }) | nul
 /** The newest report when it isn't of the website, as `newestOther` finds it. */
 const otherReport = (tests: Doc<"runs">[]) => { const r = newestOther(tests); return r ? { uuid: r.uuid, subject: r.subject!, title: r.title ?? null, name: r.name ?? null, date: r.date, score: graded(r) ? r.score! : null } : null; };
 
+/** What a project's tests are of, for its icon: null once one of them is of its website, else the type of the newest. `tests` is newest first. */
+const aboutOf = (tests: Doc<"runs">[]): string | null => (tests.some((r) => !r.subject) ? null : (tests[0]?.subject ?? null));
+
 async function rowsOf(ctx: QueryCtx | MutationCtx, team: Id<"teams">) {
   return await ctx.db.query("projects").withIndex("by_team", (q) => q.eq("team", team)).take(MOST);
 }
@@ -180,7 +183,7 @@ export const list = internalQuery({
       // Not every audience could be read, so there is no combined grade to show, and one audience's would pass for it.
       const first = grades[0], none = Boolean(first?.study && unread.has(first.study)), combinedGrade = first?.study ? (studied.get(first.study) ?? null) : null;
       return {
-        host, /** What a project that is only a name is called; null for a website. */ project: isNamed(host) ? (p?.name ?? "Deleted project") : null, /** The team only watches it: a competitor's site. */ competitor: competitors.has(host), /** A competitor watch of it is on. */ watched: watched.has(host), pinned: Boolean(p?.pinned), order: p?.order ?? null, folder: folder && folders.has(folder) ? folder : null,
+        host, /** What a project that is only a name is called; null for a website. */ project: isNamed(host) ? (p?.name ?? "Deleted project") : null, about: aboutOf(tests), /** The team only watches it: a competitor's site. */ competitor: competitors.has(host), /** A competitor watch of it is on. */ watched: watched.has(host), pinned: Boolean(p?.pinned), order: p?.order ?? null, folder: folder && folders.has(folder) ? folder : null,
         /** A new test brings an archived site back. */ archived: p?.archivedAt !== undefined && latest.date <= p.archivedAt,
         latest: brief(latest, latest.pair ? (others.get(latest.pair) ?? null) : null, pageOf(latest)),
         grade: none ? null : (combinedGrade ?? first?.score ?? null), gradeAt: none ? null : (first?.date ?? null), trend: grades.slice(0, 8).map((r) => r.score!).reverse(),
@@ -213,7 +216,7 @@ export const tests = internalQuery({
       const own = rows.filter((r) => r.audience?.set === a.set && siteGraded(r));
       return { set: a.set, name: a.name, grade: own[0]?.score ?? null, gradeAt: own[0]?.date ?? null, run: own[0]?.uuid ?? null, trend: own.slice(0, 8).map((r) => r.score!).reverse() };
     });
-    return { host, project: isNamed(host) ? (p?.name ?? "Deleted project") : null, competitor: rows.length > 0 && rows.every((r) => r.watch), pinned: Boolean(p?.pinned), folder: folder && (await ctx.db.get(folder as Id<"folders">)) ? folder : null, archived: p?.archivedAt !== undefined && (rows[0]?.date ?? 0) <= p.archivedAt, tests: rows.map((r, n) => brief(r, sides[n]?.host ?? null, sides[n] && landing(sides[n]) ? sides[n] : undefined, whole[n])), audiences, move: siteMove(rows), /** There are older tests than these, or the other side of some couldn't be read. */ more: room.more || beside.more };
+    return { host, project: isNamed(host) ? (p?.name ?? "Deleted project") : null, about: aboutOf(rows), competitor: rows.length > 0 && rows.every((r) => r.watch), pinned: Boolean(p?.pinned), folder: folder && (await ctx.db.get(folder as Id<"folders">)) ? folder : null, archived: p?.archivedAt !== undefined && (rows[0]?.date ?? 0) <= p.archivedAt, tests: rows.map((r, n) => brief(r, sides[n]?.host ?? null, sides[n] && landing(sides[n]) ? sides[n] : undefined, whole[n])), audiences, move: siteMove(rows), /** There are older tests than these, or the other side of some couldn't be read. */ more: room.more || beside.more };
   },
 });
 

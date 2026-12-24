@@ -52,14 +52,15 @@ export default function Docs() {
   -H "Idempotency-Key: release-214" \\
   -d '{ "url": "example.com", "visitors": 10, "spend_limit_usd": 6 }'`}</Code>
           <Table head={["Field", "Meaning"]} rows={[
-            [<C key="a">url</C>, "The website. Required. It must be reachable from the internet"],
-            [<C key="a">subject</C>, <>What to test when it isn’t the website itself, such as an email. <C>url</C> is then the brand’s website. See <a className={link} href="#subject">Emails, ads and documents</a></>],
+            [<C key="a">url</C>, "The website. Needed to test a website, and must be reachable from the internet"],
+            [<C key="a">subject</C>, <>What to test when it isn’t a website, such as an email. It needs no <C>url</C>. See <a className={link} href="#subject">Emails, ads and documents</a></>],
             [<C key="a">mode</C>, <><C>motivation</C>: each has a personal reason to visit (the default). <C>blind</C>: visitors know nothing about the site. <C>task</C>: all try the same task. With a <C>subject</C>, <C>task</C> works only for a prototype, and <C>blind</C> for documents, press releases and product emails. The others use <C>motivation</C></>],
             [<C key="a">task</C>, <>What to try. Required with <C>mode: task</C></>],
             [<C key="a">goal</C>, <>With a task, how climbOS can see for itself who got there: <C>{"{ \"page\": \"/thank-you\" }"}</C>, <C>{"{ \"text\": \"Added to your cart\" }"}</C> or both</>],
             [<C key="a">quick_check</C>, <><C>true</C> sends three visitors and returns a one-page answer. It finds only the obvious problems</>],
             [<C key="a">trial_condition</C>, <>Makes one thing harder for everyone: <C>slow</C> connection, <C>largeText</C>, <C>returning</C> for a second visit, or <C>interrupted</C> halfway. Such a test gets no grade</>],
-            [<C key="a">compare_with</C>, <>For a website test: a second website for the same visitors, at twice the cost. <C>compare_as</C> is <C>competitor</C> (the default) or <C>versions</C> of one design</>],
+            [<C key="a">project</C>, <>With <C>subject</C>: where the test belongs, by name or id, such as <C>Job search</C>. A new name makes a new project. Without it or <C>url</C>, the test goes where the last one of its type went</>],
+             [<C key="a">compare_with</C>, <>For a website test: a second website for the same visitors, at twice the cost. <C>compare_as</C> is <C>competitor</C> (the default) or <C>versions</C> of one design</>],
             [<C key="a">landing_page</C>, <>With a <C>subject</C> of type <C>searchAd</C>, <C>true</C> sends the people who click the ad on to its landing page, as a second test. Both share the spending limit. Without one, they get twice the team’s own</>],
             [<C key="a">own_language</C>, <><C>true</C> lets visitors who grew up with another language think in it, and see the site in it when it has one</>],
             [<C key="a">visitors</C>, "1 to 50"],
@@ -83,7 +84,7 @@ export default function Docs() {
 
         <Section id="subject" title="Emails, ads and documents">
           <P>Send a <C>subject</C> to test something other than a website. It has a <C>type</C>, a <C>title</C>, and what that type needs in <C>text</C>, <C>link</C> or <C>fields</C>.</P>
-          <Code label="Testing a newsletter">{`{ "url": "example.com",
+          <Code label="Testing a newsletter">{`{ "project": "Spring campaign",
   "visitors": 10,
   "subject": {
     "type": "newsletter",
@@ -113,6 +114,7 @@ export default function Docs() {
           <Code label="A finished test">{`{
   "id": "3e0b7c52-…",
   "website": "example.com",
+  "project": { "id": "example.com", "name": "example.com" },
   "status": "finished",            // queued, running, paused, finished, interrupted, failed
   "paused_because": null,          // owner, limit, credit, month
   "visitors": 10,

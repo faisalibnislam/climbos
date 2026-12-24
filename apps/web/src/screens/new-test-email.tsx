@@ -11,7 +11,6 @@ import { senderSite } from "@/lib/import";
 import { hasMoreForm, moreWhy } from "@/lib/more-draft";
 import { readEml } from "@/lib/read-eml";
 import { ADDRESS, MOST_NAMED, moreTrouble } from "@/lib/more-words";
-import { applyTemplate, templatesFor } from "@/lib/templates";
 import { canRetry, mimeOf } from "@/lib/uploads";
 import { FileDrop } from "@/ui/file-drop";
 import { Card, Field, Icon, Row, Segmented, Switch, TextArea, Tiles, Waiting, type IconName } from "@/ui/kit";
@@ -119,16 +118,8 @@ export function EmailForm({ d, set, add, remove, retry }: FormProps) {
   };
   // The website, from the sender, once the address is typed in full.
   const site = () => { const from = draft.now.subject?.fields?.fromAddress ?? ""; if (draft.now.campaign && !draft.now.address.trim() && ADDRESS.test(from.trim())) set({ address: senderSite(from) }); };
-  const templates = templatesFor(s.type), picked = templates.find((t) => t.id === d.template);
-  // A template only sets who reads and how; the email, the website and the sender stay as typed.
-  const start = (id: string) => { const t = templates.find((x) => x.id === id); if (t) { const { set: group, sets, count, devices, kind, limit, confirm, template, subject } = applyTemplate(d, t); set({ set: group, sets, count, devices, kind, limit, confirm, template, ...(t.fields ? { subject } : {}) }); } };
   return (
     <>
-      {templates.length > 0 && <section className="flex flex-col gap-2">
-        <h2 className="text-section-title">Start from a template</h2>
-        <p className="text-meta text-fg-2">Sets who reads it{product ? ", when it arrives" : ""} and how. Your {press ? "release" : "email"} stays as typed.</p>
-        <Tiles<string> label="Start from a template" value={picked?.id ?? ""} onChange={start} options={templates.map((t) => ({ id: t.id, title: t.title, note: t.note, icon: t.quick ? "bolt" : typeLook(s.type).icon }))} />
-      </section>}
       {product && <section className="flex flex-col gap-3">
         <h2 className="text-section-title">When does it arrive?</h2>
         <Tiles<string> label="When does it arrive?" columns={3} value={fields.moment ?? ""} onChange={(moment) => set({ subject: { ...s, fields: { ...fields, moment } }, template: undefined })} options={MOMENTS.map((id) => ({ id, title: MOMENT_TITLES[id], ...ARRIVES[id] }))} />

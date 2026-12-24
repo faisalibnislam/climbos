@@ -9,7 +9,9 @@ import { canRetry, dropVersion, type Into } from "@/lib/uploads";
 import { FileDrop } from "@/ui/file-drop";
 import { Button, Card, cx, Field, Icon, IconButton, Pad, Row, Switch, Tiles } from "@/ui/kit";
 import { draft, type Draft, type DraftFile, type DraftSubject } from "./app";
-import { pageOf } from "./new-test-types";
+import { useState } from "react";
+import { Disclosure } from "./new-test-steps";
+import { opened, pageOf } from "./new-test-types";
 
 export type FormProps = { d: Draft; set: (part: Partial<Draft>) => void; add: (files: File[], into?: Into) => void; remove: (key: string) => void; retry?: (key: string) => void };
 /** Whether a form is part of a whole campaign (new-test-campaign.tsx). Such a form has no templates, website, versions or quick check of its own. */
@@ -32,18 +34,18 @@ export function Files({ label, files, accept, limits, onAdd, remove, retry, size
     files={files.map((f) => ({ key: f.key, name: f.name, mime: f.mime, size: f.size, progress: f.progress, done: Boolean(f.id), looking: f.looking, error: f.error, note: sizes && f.pixels ? sizeName(f.pixels) : f.note, retry: Boolean(f.error && !f.refused && retry && canRetry(f.key)) }))} />;
 }
 
-export function Templates({ d, set, note }: Pick<FormProps, "d" | "set"> & { note: string }) {
-  const s = pageOf(d)!, all = templatesFor(s.type), picked = all.find((t) => t.id === d.template);
-  // A template sets who takes part, how, and the feed. The words, the files, the website and a spending limit stay.
+/** Ready-made choices of who takes part and how, in one closed row under what is tested. */
+export function Templates({ d, set }: Pick<FormProps, "d" | "set">) {
+  const s = pageOf(d)!, all = templatesFor(s.type), picked = all.find((t) => t.id === d.template), [open, setOpen] = useState(opened.templates);
+  // A template sets who takes part, how, and the feed. The words, the files, the project and a spending limit stay.
   const start = (id: string) => {
     const t = all.find((x) => x.id === id), now = pageOf(draft.now) ? draft.now : d;
     if (t) { const { set: group, sets, count, devices, kind, limit, confirm, landing, template, subject } = applyTemplate(now, t); set({ set: group, sets, count, devices, kind, limit, confirm, landing, template, subject }); }
   };
-  return inCampaign(d) ? null : (
-    <section className="flex flex-col gap-2">
-      <h2 className="text-section-title">Start from a template</h2>
-      <p className="text-meta text-fg-2">{note}</p>
-      <Tiles<string> label="Start from a template" value={picked?.id ?? ""} onChange={start} options={all.map((t) => ({ id: t.id, title: t.title, note: t.note, icon: t.quick ? "bolt" : typeLook(s.type).icon }))} />
+  return !all.length || inCampaign(d) ? null : (
+    <section aria-label="Templates" className="flex flex-col gap-2">
+      <Disclosure title="Start from a template" note={picked ? `Chosen: ${picked.title}` : "Sets who takes part and how. What you added stays."} open={open} onToggle={() => setOpen((opened.templates = !open))} />
+      {open && <Tiles<string> label="Start from a template" value={picked?.id ?? ""} onChange={start} options={all.map((t) => ({ id: t.id, title: t.title, note: t.note, icon: t.quick ? "bolt" : typeLook(s.type).icon }))} />}
     </section>
   );
 }

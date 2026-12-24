@@ -13,6 +13,7 @@ import { useApp } from "./app";
 import { Item } from "./problem-item";
 import type { Site } from "./projects";
 import { useCalled } from "@/lib/use-called";
+import { isNamed } from "@climbos/cloud/named";
 
 export type OtherReport = NonNullable<Site["report"]>;
 /** Which test it was, such as Newsletter “Spring sale”. */
@@ -34,7 +35,7 @@ function Fixes({ host, report }: { host: string; report: OtherReport }) {
         <li key={f.id} className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1"><Link href={`${reportHref(report)}?tab=findings#${f.id}`} className="min-h-6 font-medium hover:underline">{f.title}</Link><Tag text={title("severity", f.severity as Severity)} tone={f.severity === "critical" || f.severity === "high" ? "red" : f.severity === "medium" ? "amber" : "gray"} /></div>
           {f.fix && <p className="max-w-[72ch] text-pretty"><span className="font-medium">Fix:</span> {f.fix}</p>}
-          {f.fix && <div><Copy text={fixText({ host: name(host), title: f.title, fix: f.fix })} label="Copy the fix" /></div>}
+          {f.fix && <div><Copy text={fixText({ host, project: isNamed(host) ? name(host) : null, title: f.title, fix: f.fix })} label="Copy the fix" /></div>}
         </li>
       ))}</ol>
       {data.total > data.first.length && <Link href={`${reportHref(report)}?tab=findings`} className={cx(textLink, "self-start text-meta")}>{data.total - data.first.length} more in the report</Link>}

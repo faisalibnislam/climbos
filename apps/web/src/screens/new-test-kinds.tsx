@@ -12,7 +12,7 @@ import { Button, Card, cx, Field, IconButton, Meter, Notice, NumberField, Pad, R
 import { draft, type Draft, type DraftFile, type App, type DraftSubject, type Set } from "./app";
 import { FromAccount } from "./from-account";
 import { Labelled, LinesField } from "./new-test-ad";
-import { Count, edits, Files, NO_HEIC, PICTURES, Templates, Versions, VIDEOS, type FormProps } from "./new-test-parts";
+import { Count, edits, Files, NO_HEIC, PICTURES, Versions, VIDEOS, type FormProps } from "./new-test-parts";
 import { LongText } from "./new-test-social";
 import { pageOf } from "./new-test-types";
 
@@ -64,7 +64,6 @@ export function SeriesForm({ d, set, add, remove, retry }: FormProps) {
   const out = (key: string) => { const x = now(); if (x.files.some((f) => f.key === key && !f.refused)) days_(withoutEmail(x, key)); remove(key); };
   return (
     <>
-      <Templates d={d} set={set} note="Sets who gets them and in which inbox. Your emails stay as they are." />
       <section className="flex flex-col gap-4">
         <h2 className="text-section-title">The emails, in the order they are sent</h2>
         <FromAccount type="sequence" set={set} />
@@ -128,7 +127,6 @@ function ListingForm({ d, set, add, remove, retry, team }: FormProps & { team: T
   const s = pageOf(d)!, { change } = edits({ d, set });
   return (
     <>
-      <Templates d={d} set={set} note="Sets who sees it and how. Your listing stays as it is." />
       <section className="flex flex-col gap-4">
         <h2 className="text-section-title">The listing</h2>
         <ReadPage d={d} set={set} team={team} />
@@ -161,7 +159,6 @@ function VideoForm({ d, set, add, remove, retry }: FormProps) {
   const s = pageOf(d)!, { change, field } = edits({ d, set });
   return (
     <>
-      <Templates d={d} set={set} note="Sets who sees it and how. Your video stays as it is." />
       <section className="flex flex-col gap-4">
         <h2 className="text-section-title">The video</h2>
         <Cover s={s} change={change} onAdd={(files) => add(files)} remove={remove} retry={retry} />
@@ -191,7 +188,6 @@ export function AnswerForm({ d, set }: FormProps) {
   const s = pageOf(d)!, { change, field } = edits({ d, set });
   return (
     <>
-      <Templates d={d} set={set} note="Sets who asks. Your brand and what they ask about stay as typed." />
       <section className="flex flex-col gap-4">
         <h2 className="text-section-title">The question</h2>
         <Labelled title="Your brand’s name"><Field label="Your brand’s name" placeholder="Such as Larkfield" maxLength={MOST_NAMED} value={s.title} onChange={(title) => change({ title })} /></Labelled>
@@ -229,7 +225,6 @@ export function VoiceForm({ d, set }: FormProps) {
   const { all, edit, add, drop } = useCards({ d, set }, "brandVoice");
   return (
     <>
-      <Templates d={d} set={set} note="Sets who reads them. Your pieces stay as typed." />
       <section className="flex flex-col gap-3">
         <h2 className="text-section-title">The pieces</h2>
         <Note>Different things you wrote, such as a page, an email and a post.</Note>
@@ -280,7 +275,6 @@ export function SupportForm({ d, set }: FormProps) {
   const [cards, company] = JSON.parse(useSettled(JSON.stringify([all, fields.company ?? ""]))) as [Exchange[], string], shown = kept(cards, company);
   return (
     <>
-      <Templates d={d} set={set} note="Sets who reads the replies. Your exchanges stay as typed." />
       <section className="flex flex-col gap-3">
         <h2 className="text-section-title">The replies</h2>
         <div className="flex flex-col gap-1.5"><Segmented label="Who wrote the replies" value={fields.from === "bot" ? "bot" : "person"} options={[...FROM]} onChange={(from) => field("from", from)} /><Note>Readers aren’t told which.</Note></div>

@@ -5,7 +5,7 @@ import { byText, chosenOf, docNotes, docWhy, MOST_SHEETS, saidOf, searchedFor } 
 import { MOST_JOB_TEXT, MOST_POINT, MOST_WANTED } from "@/lib/doc-words";
 import { Field, Segmented, TextArea } from "@/ui/kit";
 import { Labelled, LinesField } from "./new-test-ad";
-import { Count, edits, Files, NO_HEIC, PICTURES, Templates, type FormProps } from "./new-test-parts";
+import { Count, edits, Files, NO_HEIC, PICTURES, type FormProps } from "./new-test-parts";
 import { pageOf } from "./new-test-types";
 
 export { docWhy };
@@ -29,7 +29,6 @@ export function DeckForm({ d, set, add, remove, retry }: FormProps) {
   const s = pageOf(d)!, { change } = edits({ d, set });
   return (
     <>
-      <Templates d={d} set={set} note="Sets who reads it and how. Your deck stays as it is." />
       <section className="flex flex-col gap-4">
         <h2 className="text-section-title">The deck</h2>
         <div className="flex flex-col gap-2">
@@ -49,7 +48,6 @@ export function PaperForm({ d, set, add, remove, retry }: FormProps) {
   const s = pageOf(d)!, fields = s.fields ?? {}, one = s.type === "onePager", text = byText(s), { change, field } = edits({ d, set });
   return (
     <>
-      <Templates d={d} set={set} note={`Sets who reads it and how. Your ${one ? "document" : "proposal"} stays as it is.`} />
       <section className="flex flex-col gap-4">
         <h2 className="text-section-title">{one ? "The document" : "The proposal"}</h2>
         {one && <div className="flex flex-col gap-1.5">
@@ -80,7 +78,6 @@ export function JobForm({ d, set, chat = false }: FormProps & { /** A chat app p
   const s = pageOf(d)!, fields = s.fields ?? {}, wanted = graphemes((fields.wanted ?? "").trim()), long = graphemes(s.text.trim()), { change, field } = edits({ d, set });
   return (
     <>
-      <Templates d={d} set={set} note="Sets who looks for a job and how. Your post stays as typed." />
       <section className="flex flex-col gap-4">
         <h2 className="text-section-title">The job</h2>
         <Labelled title="Job title"><Field label="Job title" placeholder="Such as Baker" maxLength={200} height="h-10" value={s.title} onChange={(title) => change({ title })} /></Labelled>

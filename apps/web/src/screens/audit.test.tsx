@@ -268,9 +268,9 @@ test("a question typed while a visitor answers is kept, and one that failed come
   await click("button", "Ask"); await wait(); expect(said()).toContain("Out of reach."); expect(field()).toBe("Two?");
 });
 
-test("one website isn’t “1 sites”, and nothing uses the browser’s own tooltip", async () => {
+test("one project isn’t “1 projects”, and nothing uses the browser’s own tooltip", async () => {
   const { Dashboard } = await import("./projects-dashboard"); await draw(<Team><Dashboard sites={[site("a.com", { trend: [80, 81] })] as never} /></Team>);
-  expect(said()).toContain("Across 1 website"); expect(document.querySelector("[title]")).toBeNull();
+  expect(said()).toContain("Across 1 project"); expect(document.querySelector("[title]")).toBeNull();
 });
 
 test("a weighting that wasn’t saved goes back, with the reason", async () => {

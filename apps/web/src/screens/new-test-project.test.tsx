@@ -18,7 +18,7 @@ vi.mock("@/ui/kit", async (original) => {
   const kit = await original<typeof import("@/ui/kit")>();
   return { ...kit, Button: (p: React.ComponentProps<typeof kit.Button>) => { if (p.onClick && !p.disabled) at.clicks.set([p.children].flat().join(""), p.onClick as never); return <kit.Button {...p} />; } };
 });
-const { blank, draft } = await import("./app"), { pickType } = await import("./new-test-types"), { NewTest } = await import("./new-test"), { blanksOf, fillsOf, pieces } = await import("./blanks-card");
+const { blank, draft } = await import("./app"), { opened, pickType } = await import("./new-test-types"), { NewTest } = await import("./new-test"), { blanksOf, fillsOf, pieces } = await import("./blanks-card");
 type Draft = import("./app").Draft;
 type Subject = import("./app").DraftSubject;
 
@@ -92,6 +92,24 @@ describe("the blanks of a mass email", () => {
     expect(blanksOf(s).map((b) => b.raw)).toEqual(["{{first_name}}"]);
     expect(text(page(1, cold({ text: s.text })))).toContain("1 blank found");
   });
+});
+describe("templates", () => {
+  const drawn = (d: Draft, open: boolean) => { opened.templates = open; try { return page(1, d); } finally { opened.templates = false; } };
+  test("wait in one closed row under what is tested, so the box comes first", () => {
+    const out = drawn(cold(), false);
+    expect(out.indexOf('aria-label="Subject line"')).toBeLessThan(out.indexOf("Start from a template"));
+    expect(out.indexOf("Start from a template")).toBeLessThan(out.indexOf("Saved in"));
+    expect(out).not.toContain(">First cold email<");
+  });
+  test("open, they are those of the type, and the picked one is marked", () => {
+    const news = pickType(blank(), "newsletter"), ad = pickType(blank(), "searchAd");
+    for (const t of ["First cold email", "Follow-up email", "To small-business owners"]) expect(drawn(cold(), true)).toContain(`>${t}<`);
+    for (const t of ["Monthly newsletter", "Sale or promotion", "Product update"]) { expect(drawn(news, true)).toContain(`>${t}<`); expect(drawn(cold(), true)).not.toContain(`>${t}<`); }
+    for (const t of ["Local service", "Online shop", "Software for business", "Quick headline check"]) expect(drawn(ad, true)).toContain(`>${t}<`);
+    expect(drawn({ ...news, template: "sale-newsletter" }, true)).toMatch(/aria-checked="true"[^>]*>(?:(?!<button).)*Sale or promotion/s);
+    expect(text(drawn({ ...news, template: "sale-newsletter" }, false))).toContain("Chosen: Sale or promotion");
+  });
+  test("a website has none", () => { expect(drawn({ ...blank(), address: "shop.com" }, true)).not.toContain("Start from a template"); });
 });
 describe("how thorough, on the last step", () => {
   test("a full test or a quick check, but not where three people are too few", () => {

@@ -163,7 +163,7 @@ export function Problems() {
                 {hosts.filter((h) => rest.some((p) => p.host === h)).map((h) => { const mine = rest.filter((p) => p.host === h); return <Card key={h} title={name(h)} action={<span className="text-meta tabular-nums text-fg-2">{first?.host === h ? `${mine.length} more` : plural(mine.length, "problem")}</span>}>{mine.map((p) => <One key={p.key} p={p} />)}</Card>; })}
               </>}
             {reports.slice(0, MOST_REPORTS).map((s) => <ReportCard key={s.host} host={s.host} report={s.report!} named />)}
-            {reports.length > MOST_REPORTS && <p className="text-fg-2">{plural(reports.length - MOST_REPORTS, "more project has", "more projects have")} a newer report. <Link href="/app/projects" className={textLink}>Open Websites</Link></p>}
+            {reports.length > MOST_REPORTS && <p className="text-fg-2">{plural(reports.length - MOST_REPORTS, "more project has", "more projects have")} a newer report. <Link href="/app/projects" className={textLink}>Open Projects</Link></p>}
           </div>}
       </Scroll>
     </>
