@@ -76,11 +76,11 @@ describe("schedules", () => {
 });
 
 describe("signing in", () => {
-  test("Google opens the Mac app for someone who has it", async () => {
+  test("Google opens the Mac app only for someone in the owner's own team", async () => {
     const t = start(), a = await someone(t, "ann@example.com");
     const google = () => t.mutation(i.auth.google, { email: "ann@example.com", ip: "1", client: "mac", device: "Mac" });
     expect(await google()).toMatchObject({ ok: false, reason: "mac" });
-    await t.run((c) => c.db.patch(a.team, { macApp: true }));
+    const boss = await someone(t, "boss@climbos.test", { staff: true }); await t.run(async (c) => { await c.db.insert("members", { team: boss.team, user: a.user, role: "member", joinedAt: 1 }); });
     expect(await google()).toMatchObject({ ok: true, stage: "second" });
   });
   test("someone taken off the staff list loses staff access at once", async () => {

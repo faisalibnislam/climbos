@@ -11,6 +11,7 @@ const SECRET = `whsec_${btoa("a secret of thirty-two bytes....")}`;
 let now = 1_800_000_000_000;
 
 beforeEach(() => {
+  delete process.env.OWNER_EMAILS;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(now);
   Object.assign(process.env, {
@@ -54,6 +55,8 @@ async function join(t: T, email: string, name = "Ann Lee") {
   return { token: r.token, team: me.team as Id<"teams">, ...done };
 }
 /** Tests that play on a Mac need someone who works for climbOS. */
+/** Makes someone the platform owner, who plays tests on a Mac. */
+const own = async (t: T, email: string) => { await hire(t, email); process.env.OWNER_EMAILS = `boss@climbos.test,${email}`; };
 const hire = (t: T, email: string) => t.run(async (c) => { process.env.STAFF_EMAILS += `,${email}`; const u = await c.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique(); await c.db.patch(u!._id, { staff: true }); });
 async function credit(t: T, team: Id<"teams">, dollars: number) {
   const { post } = await import("../convex/credits");
@@ -304,7 +307,7 @@ describe("teams", () => {
     await t.mutation(i.teams.setCustomKey, { token: a.token, team: a.team, key });
     expect(JSON.stringify(await t.query(i.teams.get, { token: a.token, team: a.team }))).not.toContain(key);
     expect(JSON.stringify(await t.run((c) => c.db.query("teams").collect()))).not.toContain(key);
-    await hire(t, "ann@example.com");
+    await own(t, "ann@example.com");
     const r = runArgs(a.token, a.team, "mac");
     await t.mutation(i.runs.create, r);
     const { lease } = await t.mutation(i.runs.take, { token: a.token, team: a.team, uuid: r.uuid }), hold = { by: { lease }, run: r.uuid, model: "claude-opus-5-5", estimate: 1000, pastLimit: false };
@@ -334,15 +337,15 @@ describe("teams", () => {
     expect(await see()).toEqual([false, false, "claude-sonnet-5-5"]);
     later(11 * 60_000); expect(await code(t.mutation(i.models.set, { token: boss.token, use: all("claude-opus-5-5") }))).toBe("prove");
   });
-  test("the Mac app is only for staff", async () => {
+  test("the Mac app is only for the owner and the owner's team", async () => {
     const t = start(), a = await join(t, "ann@example.com");
     await join(t, "boss@climbos.test", "Boss");
     const signIn = (email: string) => enter(t, email, PASSWORD, "mac");
-    expect(await signIn("ann@example.com")).toMatchObject({ ok: false, message: expect.stringContaining("only for climbOS admins") });
+    expect(await signIn("ann@example.com")).toMatchObject({ ok: false, message: expect.stringContaining("isn’t open to this account") });
     expect(await code(t.mutation(i.runs.create, runArgs(a.token, a.team, "mac")))).toBe("forbidden");
     const boss = await signIn("boss@climbos.test"); if (!boss.ok) throw new Error(boss.message);
     expect(await t.query(i.auth.me, { token: boss.token })).toMatchObject({ stage: "second" });
-    await t.run(async (c) => { const u = await c.db.query("users").withIndex("by_email", (q) => q.eq("email", "boss@climbos.test")).unique(); await c.db.patch(u!._id, { staff: false }); });
+    process.env.STAFF_EMAILS = "other@climbos.test";
     expect(await code(t.query(i.auth.me, { token: boss.token }))).toBe("signed_out"); // the day someone leaves, their Mac stops working
   });
 });
@@ -354,7 +357,7 @@ describe("credit", () => {
     try {
       const a = await join(t, "ann@example.com"), r = runArgs(a.token, a.team);
       const calls = () => t.run(async (c) => (await c.db.system.query("_scheduled_functions").collect()).filter((f) => f.name.includes("wake")).length);
-      await credit(t, a.team, 50); await hire(t, "ann@example.com");
+      await credit(t, a.team, 50); await own(t, "ann@example.com");
       await t.mutation(i.runs.create, { ...runArgs(a.token, a.team, "mac"), source: "mac" as const }); expect(await calls()).toBe(0);
       await t.mutation(i.runs.create, r); expect(await calls()).toBe(1);
       const say = (command: "pause" | "resume") => t.mutation(i.runs.control, { token: a.token, team: a.team, uuid: r.uuid, command });
@@ -368,7 +371,7 @@ describe("credit", () => {
   async function macRun(t: T, dollars: number, limit = 20 * DOLLAR) {
     const a = await join(t, "ann@example.com");
     await credit(t, a.team, dollars || 1);
-    await hire(t, "ann@example.com");
+    await own(t, "ann@example.com");
     const r = { ...runArgs(a.token, a.team, "mac"), source: "mac" as const, limit }; // played on the Mac, paid through the gateway
     await t.mutation(i.runs.create, r);
     if (!dollars) await t.run(async (c) => { await c.db.patch(a.team, { balance: 0 }); }); // the credit ran out after it started
@@ -533,7 +536,7 @@ describe("tests in the cloud", () => {
   test("a test on a Mac: only its person may take it, it obeys the web, and it survives a Mac that goes to sleep", async () => {
     const t = start(), a = await join(t, "ann@example.com"), b = await join(t, "bob@example.com");
     await credit(t, a.team, 5);
-    await hire(t, "ann@example.com");
+    await own(t, "ann@example.com");
     const r = runArgs(a.token, a.team, "mac"), at = { token: a.token, team: a.team, uuid: r.uuid };
     await t.mutation(i.runs.create, r);
     expect(await t.mutation(i.runs.claim, {})).toBeNull(); // a server never plays it

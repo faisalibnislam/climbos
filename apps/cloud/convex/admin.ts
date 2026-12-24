@@ -2,6 +2,7 @@
 // Staff do support work; keys, limits, who pays and large amounts of credit belong to the platform owner (`platformOwner`).
 import { v } from "convex/values";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { ownersTeam } from "./localMcp";
 import { isPlatformOwner, membership, note, platformOwner, provedStaff, staff, STAFF_GRANT_MOST } from "./access";
 import { budget, some } from "./bodies";
 import { forget } from "./signIns";
@@ -52,7 +53,7 @@ export const search = internalQuery({
     return {
       users: users.map((u) => ({ id: u._id, email: u.email, name: u.name, picture: pictureOf(u), staff: u.staff, suspended: Boolean(u.suspended), customKeyAllowed: Boolean(u.customKeyAllowed), fixesAllowed: Boolean(u.fixesAllowed), house: Boolean(u.house), createdAt: u.createdAt })),
       teams: await Promise.all([...teams.values()].filter((t) => !t.deletedAt).map(async (t) => ({
-        id: t._id, name: t.name, owner: (await ctx.db.get(t.owner))?.email ?? "", balance: t.balance, customKeyAllowed: Boolean(t.customKeyAllowed), fixesAllowed: Boolean(t.fixesAllowed), house: Boolean(t.house), hasKey: Boolean(t.customKey),
+        id: t._id, name: t.name, owner: (await ctx.db.get(t.owner))?.email ?? "", balance: t.balance, customKeyAllowed: Boolean(t.customKeyAllowed), fixesAllowed: Boolean(t.fixesAllowed), house: Boolean(t.house), hasKey: Boolean(t.customKey), /** One of the owner's own teams, which have the Mac app. */ mac: await ownersTeam(ctx, t),
       }))),
     };
   },

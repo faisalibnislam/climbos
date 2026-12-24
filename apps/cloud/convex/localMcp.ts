@@ -6,7 +6,7 @@ import { cut } from "./cut";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { atLeast, isPlatformOwner, limit, membership, note, person, provedStaff, staff, type Role } from "./access";
+import { atLeast, isPlatformOwner, limit, membership, note, onlyOwner, person, platformOwner, type Role } from "./access";
 import { fail, MINUTE } from "./lib";
 import { internal } from "./_generated/api";
 import { calledIn } from "./named";
@@ -20,34 +20,33 @@ export const CLAIM = 30 * MINUTE;
 export const ANSWERING = 5 * MINUTE;
 /** The most people the Admin console lists for one team at once. */
 export const MOST_PEOPLE = 1000;
-const NO_ACCESS = "Local MCP isn’t on for you in this team. climbOS staff can turn it on.";
+const NO_ACCESS = "Local MCP isn’t on for you in this team.";
 
 // Who may use it
 
-/** The platform owner, and teams the platform owner owns, have local MCP unless staff turned it off. */
-async function teamDefault(ctx: Ctx, team: Doc<"teams">) {
-  if (team.localMcp !== undefined) return team.localMcp;
+/** A team of the platform owner's: the only ones with the Mac app and local MCP. */
+export async function ownersTeam(ctx: Ctx, team: Doc<"teams">) {
   const owner = await ctx.db.get(team.owner);
   return Boolean(owner && isPlatformOwner(owner.email));
 }
-/** The Mac app in this team: staff always; others when staff switched it on for the team or for them. */
-export function macAppIn(user: Doc<"users">, team: Doc<"teams">, m: Doc<"members"> | null) {
-  return user.staff || Boolean(m && (m.macApp ?? team.macApp));
+const teamHas = (team: Doc<"teams">) => team.localMcp !== false;
+/** The Mac app in this team: the platform owner, and the people of the owner's own teams. */
+export async function macAppIn(ctx: Ctx, user: Doc<"users">, team: Doc<"teams">, m: Doc<"members"> | null) {
+  return (user.staff && isPlatformOwner(user.email)) || Boolean(m && (await ownersTeam(ctx, team)));
 }
-/** The Mac app anywhere: the Mac app's sign-in asks this. */
+/** The Mac app anywhere: the Mac app's sign-in asks this, and so does every call from it. */
 export async function hasMacApp(ctx: Ctx, user: Doc<"users">) {
-  if (user.staff) return true;
+  if (user.staff && isPlatformOwner(user.email)) return true;
   for (const m of await ctx.db.query("members").withIndex("by_user", (q) => q.eq("user", user._id)).take(100)) {
     const team = await ctx.db.get(m.team);
-    if (team && !team.deletedAt && macAppIn(user, team, m)) return true;
+    if (team && !team.deletedAt && (await macAppIn(ctx, user, team, m))) return true;
   }
   return false;
 }
 /** Local MCP for this person in this team. It also needs the Mac app. */
 export async function localMcpIn(ctx: Ctx, user: Doc<"users">, team: Doc<"teams">, m: Doc<"members"> | null) {
-  if (!m || !macAppIn(user, team, m)) return false;
-  if (m.localMcp !== undefined) return m.localMcp;
-  return isPlatformOwner(user.email) || (await teamDefault(ctx, team));
+  if (!m || !(await macAppIn(ctx, user, team, m)) || !(await ownersTeam(ctx, team))) return false;
+  return m.localMcp ?? teamHas(team);
 }
 
 /** Someone in the Mac app, in this team, with local MCP on. Viewers may read; starting work needs `least`. */
@@ -289,51 +288,45 @@ export async function chatLines(ctx: QueryCtx, team: Id<"teams">, from: number, 
 
 // Staff switches
 
-/** A team's two switches and each person's override, for the Admin console. */
+const NOT_THEIRS = "The Mac app and local MCP are only for the platform owner’s own teams.";
+/** Local MCP in one of the owner's teams, and each person's own switch, for the Admin console. */
 export const adminOf = internalQuery({
-  /** How many people to list, oldest members first: the console asks for more as staff page down. */
+  /** How many people to list, oldest members first: the console asks for more as it is paged down. */
   args: { token: v.string(), team: v.id("teams"), limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    await staff(ctx, args.token);
+    await onlyOwner(ctx, args.token);
     const team = await ctx.db.get(args.team);
     if (!team || team.deletedAt) fail("not_found", "That team doesn’t exist.");
-    const most = Math.max(1, Math.min(MOST_PEOPLE, Math.round(args.limit ?? 100))), usual = await teamDefault(ctx, team), people = [];
+    if (!(await ownersTeam(ctx, team))) fail("invalid", NOT_THEIRS);
+    const most = Math.max(1, Math.min(MOST_PEOPLE, Math.round(args.limit ?? 100))), people = [];
     const members = await ctx.db.query("members").withIndex("by_team", (q) => q.eq("team", team._id)).take(most + 1);
     for (const m of members.slice(0, most)) {
       const u = await ctx.db.get(m.user);
-      if (!u) continue;
-      const mac = macAppIn(u, team, m), mcp = mac && (m.localMcp ?? (isPlatformOwner(u.email) || usual));
-      people.push({ id: u._id, email: u.email, name: u.name, role: m.role, staff: u.staff, localMcp: m.localMcp ?? null, macApp: m.macApp ?? null, has: { localMcp: mcp, macApp: mac } });
+      if (u) people.push({ id: u._id, email: u.email, name: u.name, role: m.role, localMcp: m.localMcp ?? null, /** Whether they have it now. */ has: m.localMcp ?? teamHas(team) });
     }
-    return { localMcp: team.localMcp ?? null, macApp: team.macApp ?? null, localMcpDefault: await teamDefault(ctx, { ...team, localMcp: undefined }), people, more: members.length > most };
+    return { localMcp: teamHas(team), people, more: members.length > most };
   },
 });
 
-/** Turns local MCP or the Mac app on or off for a team, or for one person in it (null: back to the team's switch). Needs a fresh authenticator code. */
+/** Turns local MCP on or off for one of the owner's teams, or for one person in it (null: back to the team's switch). Needs a fresh authenticator code. */
 export const adminSet = internalMutation({
-  args: { token: v.string(), team: v.id("teams"), user: v.optional(v.id("users")), what: v.union(v.literal("localMcp"), v.literal("macApp")), on: v.union(v.boolean(), v.null()) },
+  args: { token: v.string(), team: v.id("teams"), user: v.optional(v.id("users")), on: v.union(v.boolean(), v.null()) },
   handler: async (ctx, args) => {
-    const me = await provedStaff(ctx, args.token), team = await ctx.db.get(args.team);
+    const me = await platformOwner(ctx, args.token), team = await ctx.db.get(args.team);
     if (!team || team.deletedAt) fail("not_found", "That team doesn’t exist.");
-    const name = args.what === "localMcp" ? "local MCP" : "the Mac app", value = args.on === null ? undefined : args.on, state = args.on === null ? "back to the team’s setting" : args.on ? "on" : "off";
+    if (!(await ownersTeam(ctx, team))) fail("invalid", NOT_THEIRS);
+    const value = args.on === null ? undefined : args.on, state = args.on === null ? "back to the team’s setting" : args.on ? "on" : "off";
     if (args.user) {
       const m = await membership(ctx, args.user, team._id);
       if (!m) fail("not_found", "That person isn’t in this team.");
-      await ctx.db.patch(m._id, { [args.what]: value });
-      await note(ctx, `climbOS staff (${me.user.email}) set ${name} ${state} for a person`, { team: team._id, user: args.user });
-      if (args.what === "macApp" && args.on === false) await endMacSessions(ctx, args.user);
+      await ctx.db.patch(m._id, { localMcp: value });
+      await note(ctx, `climbOS staff (${me.user.email}) set local MCP ${state} for a person`, { team: team._id, user: args.user });
     } else {
-      await ctx.db.patch(team._id, { [args.what]: value });
-      await note(ctx, `climbOS staff (${me.user.email}) set ${name} ${state} for the team`, { team: team._id });
+      await ctx.db.patch(team._id, { localMcp: value });
+      await note(ctx, `climbOS staff (${me.user.email}) set local MCP ${state} for the team`, { team: team._id });
     }
   },
 });
-/** Someone who lost the Mac app everywhere is signed out of it at once. */
-async function endMacSessions(ctx: MutationCtx, id: Id<"users">) {
-  const user = await ctx.db.get(id);
-  if (!user || (await hasMacApp(ctx, user))) return;
-  for (const s of await ctx.db.query("sessions").withIndex("by_user", (q) => q.eq("user", id)).take(200)) if (s.client === "mac") await ctx.db.delete(s._id);
-}
 
 /**
  * A test that a chat app plays: the Mac app and local MCP must both be on, and a chat test is started and taken only from a
@@ -343,6 +336,6 @@ export async function mayPlayOnMac(ctx: Ctx, token: string, user: Doc<"users"> |
   if (!user) fail("forbidden", "Only a person can play a test on a Mac.");
   if (chat && (token.startsWith("cos_") || (await person(ctx, token)).session.client !== "mac")) fail("forbidden", "A chat app plays tests only from the climbOS Mac app.");
   const m = await membership(ctx, user._id, team._id);
-  if (!macAppIn(user, team, m)) fail("forbidden", "The Mac app isn’t on for you in this team.");
+  if (!(await macAppIn(ctx, user, team, m))) fail("forbidden", "The Mac app isn’t on for you in this team.");
   if (chat && !(await localMcpIn(ctx, user, team, m))) fail("forbidden", NO_ACCESS);
 }

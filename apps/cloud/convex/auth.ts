@@ -41,7 +41,7 @@ async function invitesOf(ctx: MutationCtx, email: string) {
 async function open(ctx: MutationCtx, was: Doc<"users">, at: { client: "web" | "mac"; device: string }) {
   const staffNow = isStaff(was.email), user = { ...was, staff: staffNow };
   if (was.staff !== staffNow) await ctx.db.patch(user._id, { staff: staffNow });
-  if (at.client === "mac" && !staffNow && !(await hasMacApp(ctx, user))) return { ok: false as const, message: "The Mac app is only for climbOS admins. Sign in at climbos.app instead." };
+  if (at.client === "mac" && !(await hasMacApp(ctx, user))) return { ok: false as const, message: "The Mac app isn’t open to this account. Sign in at climbos.app instead." };
   if (user.suspended) return { ok: false as const, message: "This account is suspended. Contact climbOS support." };
   const token = randomToken(), now = Date.now(), stage = user.totp ? ("second" as const) : ("setup" as const);
   await ctx.db.insert("sessions", { hash: await sha256(token), user: user._id, stage, client: at.client, device: at.device.slice(0, 80), createdAt: now, seenAt: now, expiresAt: now + 30 * MINUTE });
@@ -99,7 +99,7 @@ export const google = internalMutation({
     if (!isEmail(email) || !(await welcome(ctx, email))) return { ok: false, reason: "invite" };
     const old = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique();
     if (old?.suspended) return { ok: false, reason: "suspended" };
-    if (args.client === "mac" && !isStaff(email) && !(old && (await hasMacApp(ctx, { ...old, staff: false })))) return { ok: false, reason: "mac" };
+    if (args.client === "mac" && !(old ? await hasMacApp(ctx, { ...old, staff: isStaff(email) }) : isPlatformOwner(email))) return { ok: false, reason: "mac" };
     const id = old?._id ?? (await ctx.db.insert("users", { email, name: "", staff: isStaff(email), recovery: [], createdAt: Date.now() }));
     return await open(ctx, (await ctx.db.get(id))!, args);
   },

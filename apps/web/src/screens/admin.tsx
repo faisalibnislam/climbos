@@ -62,9 +62,8 @@ export function Admin() {
                   <span className="tabular-nums">{credits(t.balance)}</span><Button onClick={() => setCredit(t)}>Credits…</Button>
                   <Pays label={t.name} house={t.house} owner={me.platformOwner} onChange={(on) => change(() => call("admin.payFor", { team: t.id, on }))} />
                   <Extras label={t.name} of={t} owner={me.platformOwner} change={(fn, allowed) => change(() => call(fn, { team: t.id, allowed }))} />
-                  {!me.platformOwner && <Button onClick={() => setAccess(t)}>Mac app…</Button>}
                   {me.platformOwner && <Menu trigger={<button type="button" aria-label={`More for ${t.name}`} className="grid size-8 place-items-center rounded-control text-fg-2 hover:bg-hover"><Icon name="ellipsis" size={14} /></button>} items={[
-                    { title: "Mac app and chat apps…", onClick: () => setAccess(t) },
+                    ...(t.mac ? [{ title: "Local MCP…", onClick: () => setAccess(t) }] : []),
                     { title: "Delete team…", danger: true, onClick: () => setAsks({ title: `Delete “${t.name}”?`, text: "Everyone in it loses its reports, visitors and credit. We erase the reports after 30 days.", go: "Delete team", run: () => call("admin.deleteTeam", { team: t.id }) }) },
                   ]} />}
                 </Row>
@@ -244,25 +243,22 @@ function SignUpRule() {
 const OVERRIDES = ["team", "on", "off"] as const;
 type Override = (typeof OVERRIDES)[number];
 const overrideOf = (v: boolean | null): Override => (v === null ? "team" : v ? "on" : "off");
-/** Who in a team may use the Mac app, and local MCP: a chat app on their Mac doing the AI work on its own plan. Mac app only, never on the website. */
+/** Local MCP in one of the owner's own teams: a chat app on their Mac doing the AI work on its own plan. Mac app only, never on the website. */
 function MacAccess({ team, onClose }: { team: Found["teams"][number]; onClose: () => void }) {
   const [limit, setLimit] = useState(100), { data, error: failed } = useData("localMcp.adminOf", { team: team.id, limit }), { busy, error, act } = useAct();
-  const set = (what: "localMcp" | "macApp", on: boolean | null, user?: string) => void act(async () => { await call("localMcp.adminSet", { team: team.id, what, on, ...(user ? { user: user as never } : {}) }); refresh("localMcp.adminOf", "localMcp.status"); });
-  const pick = (label: string, value: boolean | null, teamOn: boolean, change: (on: boolean | null) => void) => <Select label={label} className="w-40" disabled={busy} value={overrideOf(value)} options={OVERRIDES} title={(o) => (o === "team" ? `Team setting (${teamOn ? "on" : "off"})` : o === "on" ? "On" : "Off")} onChange={(o) => change(o === "team" ? null : o === "on")} />;
+  const set = (on: boolean | null, user?: string) => void act(async () => { await call("localMcp.adminSet", { team: team.id, on, ...(user ? { user: user as never } : {}) }); refresh("localMcp.adminOf", "localMcp.status"); });
   return (
-    <Sheet open title={`Mac app for ${team.name}`} onClose={onClose} footer={<Button kind="primary" onClick={onClose}>Done</Button>}>
+    <Sheet open title={`Local MCP for ${team.name}`} onClose={onClose} footer={<Button kind="primary" onClick={onClose}>Done</Button>}>
       <div className="flex flex-col gap-4">
         {(error ?? failed?.message) && <Notice text={(error ?? failed?.message)!} />}
         {!data ? <Waiting text="Loading the team’s people" /> : <>
-          <Card note="Staff always have the Mac app. Changes need a fresh code from your authenticator.">
-            <Row title="Mac app" note="People in this team can sign in to the Mac app."><Switch label="Mac app" on={data.macApp ?? false} disabled={busy} onChange={(on) => set("macApp", on)} /></Row>
-            <Row title="Local MCP" note={`A chat app on their Mac does the AI work, with no credit. Usually ${data.localMcpDefault ? "on" : "off"} here.`}><Switch label="Local MCP" on={data.localMcp ?? data.localMcpDefault} disabled={busy} onChange={(on) => set("localMcp", on)} /></Row>
+          <Card note="Everyone in your own teams has the Mac app, and nobody else. Changes need a fresh code from your authenticator.">
+            <Row title="Local MCP" note="A chat app on their Mac does the AI work, with no credits"><Switch label="Local MCP" on={data.localMcp} disabled={busy} onChange={(on) => set(on)} /></Row>
           </Card>
           <Card title="People">
             {data.people.map((p) => (
-              <Row key={p.id} title={<span className="flex items-center gap-2">{p.name || p.email}{p.staff && <Tag text="Staff" />}</span>} note={`${roleName[p.role]}. Mac app ${p.has.macApp ? "on" : "off"}, local MCP ${p.has.localMcp ? "on" : "off"}`}>
-                {!p.staff && pick(`Mac app for ${p.email}`, p.macApp, data.macApp ?? false, (on) => set("macApp", on, p.id))}
-                {pick(`Local MCP for ${p.email}`, p.localMcp, data.localMcp ?? data.localMcpDefault, (on) => set("localMcp", on, p.id))}
+              <Row key={p.id} title={p.name || p.email} note={`${roleName[p.role]}. Local MCP ${p.has ? "on" : "off"}`}>
+                <Select label={`Local MCP for ${p.email}`} className="w-40" disabled={busy} value={overrideOf(p.localMcp)} options={OVERRIDES} title={(o) => (o === "team" ? `Team setting (${data.localMcp ? "on" : "off"})` : o === "on" ? "On" : "Off")} onChange={(o) => set(o === "team" ? null : o === "on", p.id)} />
               </Row>
             ))}
             {data.more && <Pad><Button size="small" onClick={() => setLimit((n) => n + 100)}>Show more people</Button></Pad>}

@@ -16,7 +16,7 @@ const safe = (next: unknown) => (typeof next === "string" && /^\/(app|connect)([
 const GOOGLE = {
   invite: "climbOS is invite only, and that Google account’s address has no invitation. Sign in with the address you were invited with.",
   suspended: "This account is suspended. Contact climbOS support.",
-  mac: "The Mac app is only for climbOS admins. Sign in at climbos.app instead.",
+  mac: "The Mac app isn’t open to this account. Sign in at climbos.app instead.",
   cancelled: "Google sign-in was cancelled.",
   failed: "Google sign-in didn’t work. Try again, or use your password.",
   off: "Google sign-in isn’t available here. Use your password.",

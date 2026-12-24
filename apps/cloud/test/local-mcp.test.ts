@@ -57,51 +57,48 @@ const chatTest = (w: Who, uuid = crypto.randomUUID()) => ({ token: w.token, team
 describe("who has local MCP and the Mac app", () => {
   test("on by default only for the platform owner and the platform owner's teams", async () => {
     const t = start(), boss = await join(t, "boss@climbos.test", "Boss"), sue = await join(t, "sue@climbos.test", "Sue"), ann = await join(t, "ann@example.com", "Ann");
-    const bossMac = (await mac(t, boss))!, sueMac = (await mac(t, sue))!;
+    const bossMac = (await mac(t, boss))!;
     expect(await t.query(i.localMcp.status, at(bossMac))).toMatchObject({ on: true, canStart: true });
-    // Other staff have the Mac app, but not local MCP in their own team.
-    expect(await t.query(i.localMcp.status, at(sueMac))).toEqual({ on: false });
-    expect(await code(t.mutation(i.localMcp.create, job(sueMac)))).toBe("forbidden");
+    // Other staff have no Mac app: it is for the owner and the owner's own teams.
+    expect(await mac(t, sue)).toBeNull();
     // Everyone else: no Mac app at all, and nothing shows in the browser either.
     expect(await mac(t, ann)).toBeNull();
     expect(await t.query(i.localMcp.status, at(ann))).toEqual({ on: false });
     expect(await t.query(i.localMcp.status, at(boss))).toEqual({ on: false }); // the browser never shows it, even to the owner
   });
 
-  test("staff switch a team on, a person's override wins, and null goes back to the team's switch", async () => {
-    const t = start(), boss = await join(t, "boss@climbos.test", "Boss"), ann = await join(t, "ann@example.com", "Ann"), max = await add(t, ann, "max@example.com", "member", "Max");
-    const set = (a: { user?: Id<"users">; what: "localMcp" | "macApp"; on: boolean | null }) => t.mutation(i.localMcp.adminSet, { token: boss.token, team: ann.team, ...a });
-    // Admin changes need a fresh authenticator code, and staff.
+  test("the Mac app is for the owner's own teams, where local MCP can be turned off for all or one, and it ends with leaving the team", async () => {
+    const t = start(), boss = await join(t, "boss@climbos.test", "Boss"), sue = await join(t, "sue@climbos.test", "Sue"), max = await add(t, boss, "max@example.com", "member", "Max"), ann = await join(t, "ann@example.com", "Ann");
+    const set = (a: { user?: Id<"users">; on: boolean | null }, by = boss, team = boss.team) => t.mutation(i.localMcp.adminSet, { token: by.token, team, ...a });
+    // Changes need a fresh authenticator code, and the owner. No other team can be given any of it.
     later(11 * 60_000);
-    expect(await code(set({ what: "macApp", on: true }))).toBe("prove");
-    await prove(t, boss); await prove(t, ann);
-    expect(await code(t.mutation(i.localMcp.adminSet, { token: ann.token, team: ann.team, what: "macApp", on: true }))).toBe("not_found");
-    await set({ what: "macApp", on: true });
-    const annMac = (await mac(t, ann))!, maxMac = (await mac(t, max))!;
-    expect(await t.query(i.localMcp.status, at(annMac))).toEqual({ on: false }); // the Mac app, but not local MCP yet
-    await set({ what: "localMcp", on: true });
-    expect(await t.query(i.localMcp.status, at(annMac))).toMatchObject({ on: true });
-    await set({ user: max.user, what: "localMcp", on: false });
+    expect(await code(set({ on: false }))).toBe("prove");
+    await prove(t, boss); await prove(t, ann); await prove(t, sue);
+    expect(await code(set({ on: false }, ann))).toBe("not_found"); expect(await code(set({ on: false }, sue))).toBe("forbidden");
+    expect(await code(set({ on: true }, boss, ann.team))).toBe("invalid"); expect(await mac(t, ann)).toBeNull();
+    // An old switch from before means nothing any more.
+    await t.run(async (c) => { await c.db.patch(ann.team, { macApp: true }); }); expect(await mac(t, ann)).toBeNull();
+    const maxMac = (await mac(t, max))!;
+    expect(await t.query(i.localMcp.status, at(maxMac))).toMatchObject({ on: true });
+    await set({ user: max.user, on: false });
     expect(await t.query(i.localMcp.status, at(maxMac))).toEqual({ on: false });
     expect(await code(t.mutation(i.localMcp.create, job(maxMac)))).toBe("forbidden");
-    await set({ user: max.user, what: "localMcp", on: null });
+    await set({ user: max.user, on: null });
     expect(await t.query(i.localMcp.status, at(maxMac))).toMatchObject({ on: true });
-    const view = await t.query(i.localMcp.adminOf, { token: boss.token, team: ann.team });
-    expect(view).toMatchObject({ localMcp: true, macApp: true, localMcpDefault: false });
-    expect(view.people.find((p) => p.id === max.user)).toMatchObject({ localMcp: null, has: { localMcp: true, macApp: true } });
-    // Taking the Mac app away from the only team that gave it signs that person out of the Mac app.
-    await set({ user: max.user, what: "macApp", on: false });
-    expect(await code(t.query(i.localMcp.status, at(maxMac)).then((s) => { if (!s.on) throw Object.assign(new Error(), { data: { code: "off" } }); }))).toBe("off");
+    await prove(t, boss); await set({ on: false });
+    expect(await t.query(i.localMcp.status, at(maxMac))).toEqual({ on: false });
+    const view = await t.query(i.localMcp.adminOf, { token: boss.token, team: boss.team });
+    expect(view).toMatchObject({ localMcp: false });
+    expect(view.people.find((p) => p.id === max.user)).toMatchObject({ localMcp: null, has: false });
+    expect((await t.run(async (c) => await c.db.query("audit").collect())).filter((a) => a.what.includes("local MCP")).length).toBe(3);
+    // Leaving the team ends the Mac app at once.
+    await t.run(async (c) => { const m = (await c.db.query("members").collect()).find((x) => x.user === max.user && x.team === boss.team)!; await c.db.delete(m._id); });
     expect(await code(t.query(i.auth.me, { token: maxMac.token }))).toBe("signed_out");
     expect(await mac(t, max)).toBeNull();
-    // The changes are written down.
-    expect((await t.run(async (c) => await c.db.query("audit").collect())).filter((a) => a.what.includes("local MCP") || a.what.includes("the Mac app")).length).toBeGreaterThanOrEqual(5);
   });
 
   test("viewers read but can't start, and a browser session can't use any of it", async () => {
     const t = start(), boss = await join(t, "boss@climbos.test", "Boss"), vic = await add(t, boss, "vic@example.com", "viewer", "Vic");
-    await prove(t, boss);
-    await t.mutation(i.localMcp.adminSet, { token: boss.token, team: boss.team, user: vic.user, what: "macApp", on: true });
     const vicMac = (await mac(t, vic, boss.team))!, bossMac = (await mac(t, boss))!;
     expect(await t.query(i.localMcp.status, at(vicMac))).toMatchObject({ on: true, canStart: false });
     expect(await code(t.mutation(i.localMcp.create, job(vicMac)))).toBe("forbidden");
@@ -184,8 +181,6 @@ describe("the job queue", () => {
 
   test("only the person who started a job sees its question and what it holds", async () => {
     const t = start(), boss = await join(t, "boss@climbos.test", "Boss"), ann = await add(t, boss, "ann@example.com", "member", "Ann");
-    await prove(t, boss);
-    await t.mutation(i.localMcp.adminSet, { token: boss.token, team: boss.team, user: ann.user, what: "macApp", on: true });
     const bossMac = (await mac(t, boss))!, annMac = (await mac(t, ann, boss.team))!;
     const uuid = await t.mutation(i.localMcp.create, { ...job(bossMac), input: JSON.stringify({ kind: "visitors", audience: "bakers", count: 3, evidence: "Secret notes." }) });
     await t.mutation(i.localMcp.save, { ...at(bossMac), uuid, answers: JSON.stringify({ a: 1 }), step: 0, question: JSON.stringify({ text: "Secret notes." }) });
@@ -197,8 +192,6 @@ describe("the job queue", () => {
 
   test("teams stay apart, and only the person who started a job answers it", async () => {
     const t = start(), boss = await join(t, "boss@climbos.test", "Boss"), ann = await add(t, boss, "ann@example.com", "member", "Ann");
-    await prove(t, boss);
-    await t.mutation(i.localMcp.adminSet, { token: boss.token, team: boss.team, user: ann.user, what: "macApp", on: true });
     const bossMac = (await mac(t, boss))!, annMac = (await mac(t, ann, boss.team))!;
     const uuid = await t.mutation(i.localMcp.create, job(bossMac));
     await t.mutation(i.localMcp.save, { ...at(bossMac), uuid, answers: "{}", step: 0, question: "{}" });
@@ -238,13 +231,14 @@ describe("tests a chat app plays", () => {
     expect(await t.mutation(i.localMcp.next, { ...at(boss), app: "Claude Desktop" })).toEqual({ none: true });
   });
 
-  test("other people need both switches to start one; the Mac app alone isn't enough", async () => {
-    const t = start(), boss = await join(t, "boss@climbos.test", "Boss"), ann = await join(t, "ann@example.com", "Ann");
+  test("someone whose local MCP is off can't start one; the Mac app alone isn't enough", async () => {
+    const t = start(), boss = await join(t, "boss@climbos.test", "Boss"), ann = await add(t, boss, "ann@example.com", "member", "Ann");
     await prove(t, boss);
-    await t.mutation(i.localMcp.adminSet, { token: boss.token, team: ann.team, what: "macApp", on: true });
-    const annMac = (await mac(t, ann))!;
+    await t.mutation(i.localMcp.adminSet, { token: boss.token, team: boss.team, user: ann.user, on: false });
+    const annMac = (await mac(t, ann, boss.team))!;
     expect(await code(t.mutation(i.runs.create, chatTest(annMac)))).toBe("forbidden");
-    await t.mutation(i.localMcp.adminSet, { token: boss.token, team: ann.team, what: "localMcp", on: true });
+    await prove(t, boss);
+    await t.mutation(i.localMcp.adminSet, { token: boss.token, team: boss.team, user: ann.user, on: null });
     expect(await t.mutation(i.runs.create, chatTest(annMac))).toMatchObject({ source: "chat" });
   });
 
@@ -286,8 +280,6 @@ describe("review fixes", () => {
 
   test("an answer is worked through once: a second one to the same question is turned away until the first is kept", async () => {
     const t = start(), boss = await join(t, "boss@climbos.test", "Boss"), ann = await add(t, boss, "ann@example.com", "member", "Ann");
-    await prove(t, boss);
-    await t.mutation(i.localMcp.adminSet, { token: boss.token, team: boss.team, user: ann.user, what: "macApp", on: true });
     const bossMac = (await mac(t, boss))!, annMac = (await mac(t, ann, boss.team))!;
     const uuid = await t.mutation(i.localMcp.create, job(bossMac));
     await t.mutation(i.localMcp.save, { ...at(bossMac), uuid, answers: "{}", step: 0, question: "Q1" });
@@ -347,6 +339,6 @@ describe("review fixes", () => {
     const all = await t.query(i.localMcp.adminOf, { token: boss.token, team: boss.team, limit: 300 });
     expect(all).toMatchObject({ more: false });
     expect(all.people).toHaveLength(231);
-    expect(all.people.find((p) => p.email === "p229@example.com")).toMatchObject({ has: { macApp: false, localMcp: false } });
+    expect(all.people.find((p) => p.email === "p229@example.com")).toMatchObject({ has: true });
   });
 });
