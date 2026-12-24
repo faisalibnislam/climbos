@@ -55,7 +55,7 @@ export const proposal: Kind = {
 - They read the parts that touch their own job and skim the rest. Many stop before the last page.
 - They rarely decide alone. They think about who else must agree and what those people will ask.
 - They don't read every page to be polite, and they don't try to help the study.`,
-  "sent your company this proposal, and it is on your desk because your company has to decide on it. Read it the way you would before that decision."),
+  "sent your company this proposal. Your company is the client: whatever name the proposal gives its client, and wherever it says “you”, it means the company you work for. It is on your desk because your company has to decide on it. Read it the way you would before that decision."),
   describe: "You describe proposals and quotes for a reading study.", scene: "paper", steps: DECK_STEPS, pace: PACE, parts: ["summary", "scope", "price", "terms", "ask"],
   reason: "to have a part in what their company decides about this proposal",
   made: around("pages", "contents list"),

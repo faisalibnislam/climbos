@@ -491,7 +491,7 @@ Being honest`);
 
   it("people are told what a real reader would know", () => {
     const need = "Your train is late", sent = { fields: { sender: "Ada at Larkfield" } };
-    const told = { deck: "sent you this deck. You have a few minutes between other things. Go through it the way you normally would: read what holds you, skip what doesn't, and close it when you have seen enough.", proposal: "sent your company this proposal, and it is on your desk because your company has to decide on it. Read it the way you would before that decision.", onePager: "sent you this. You have about half a minute before your next thing. Skim it the way you normally would." };
+    const told = { deck: "sent you this deck. You have a few minutes between other things. Go through it the way you normally would: read what holds you, skip what doesn't, and close it when you have seen enough.", proposal: "sent your company this proposal. Your company is the client: whatever name the proposal gives its client, and wherever it says “you”, it means the company you work for. It is on your desk because your company has to decide on it. Read it the way you would before that decision.", onePager: "sent you this. You have about half a minute before your next thing. Skim it the way you normally would." };
     const larger = " You can’t pinch to zoom here. On a small screen, “Larger” opens a page bigger.";
     for (const type of PAPERS) {
       expect(asked(type, "motivation", sent)).toBe(`Your situation: ${need}\n\nAda at Larkfield ${told[type]}`);
@@ -587,7 +587,7 @@ Being honest`);
 
   it("the five document kinds mark their own words, and the others keep theirs", () => {
     const marks = DOCS.map((type) => promptsMark({ ...site, subject: subjectOf(type) }));
-    expect(marks).toEqual(["c4d5370d6c982bb5", "1cbd6a27efc0860b", "62a4c7f8d3cadee4", "2c6b832256369afe", "22dbabccaf6a8a54"]);
+    expect(marks).toEqual(["c4d5370d6c982bb5", "383e18fd218cb851", "62a4c7f8d3cadee4", "2c6b832256369afe", "22dbabccaf6a8a54"]);
     for (const m of marks) expect(m).toMatch(/^[0-9a-f]{16}$/);
     const pinned = ["6b2d23a74e30b2d3", "299fc40c51e6d534", "0a4e6d2a68c950f6", "d9d2f9880946e468", "d35c7fbae443be9a", "28acfd148e541dcc", "0c63a7f93e83be2d", "dc6d65250cf390f1", "baeca8101373511c", "cc8170a79e619d67"];
     expect(new Set([...marks, ...pinned]).size).toBe(15);
