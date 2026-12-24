@@ -1,10 +1,10 @@
 // What a test is likely to cost before it starts, and the most, in credit: 1 is 100 credits, whoever pays. A plain test is likely to cost `estimate`, and at most what it would if everyone took every action their visit allows; a sequence's visits follow its emails, and an AI answer is searched for.
 // The one writing call before some tests is apart (`writingCost` in ad-limits.ts). The spending limit is the hard stop either way.
 import { inCredit } from "@climbos/cloud/money";
-import { estimate, estimateConfirm, estimateJob, kindOf, likelyVisit, estimateText, MOST_SEARCHES, SERIES, seriesSteps, untimed, type Job, type LikelyVisit, type ModelUse, type Subject } from "@climbos/engine";
+import { estimate, estimateConfirm, estimateJob, kindOf, likelyVisit, estimateText, MOST_SEARCHES, SERIES, seriesSteps, USUAL_VISIT, untimed, type Job, type LikelyVisit, type ModelUse, type Subject } from "@climbos/engine";
 
 /** Every step of a visit is one request, and so is each other job of a test. The servers' part counts for each. */
-const USUAL_VISIT = 12, OTHERS = 4;
+const OTHERS = 4;
 /** A test of a website, or of anything whose visits are this long. */
 export const siteCost = (use: ModelUse, people: number, visit?: LikelyVisit) => inCredit(estimate(use, people, visit), people * (visit?.steps ?? USUAL_VISIT) + OTHERS);
 /** The second group of three that confirms findings. */

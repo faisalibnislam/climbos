@@ -17,11 +17,11 @@ test("a retest of a deck takes what a deck's visits do, the servers included", (
 const jobs = (more: object) => renderToStaticMarkup(<ModelJobs use={use} onChange={() => {}} disabled={false} note="" visitors={7} {...more} />).replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 test("the owner's models page says what a website test costs, and what a deck or a proposal does", () => {
   const text = jobs({ amounts: true });
-  expect(text).toMatch(/A website test with 7 visitors .*?\$2\.26 at Anthropic About 460 credits/);
+  expect(text).toMatch(/A website test with 7 visitors .*?\$1\.47 at Anthropic About 300 credits/);
   expect(text).toMatch(/A deck or proposal test with 7 readers .*?\$7\.98 at Anthropic About 1,[56]\d0 credits/);
 });
 test("a team that may choose its models sees credits, and no price of Anthropic's", () => {
-  expect(jobs({})).toMatch(/A website test with 7 visitors .*?About 460 credits/);
+  expect(jobs({})).toMatch(/A website test with 7 visitors .*?About 300 credits/);
   expect(jobs({})).not.toMatch(/\$|Anthropic/);
 });
 test("every model that can be chosen has the same name and prices on the page and in the books", () => {

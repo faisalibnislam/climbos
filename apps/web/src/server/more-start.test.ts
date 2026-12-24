@@ -1,7 +1,7 @@
 // Starting the types of phase 6: every refusal comes before anything is paid, support text with personal details is never kept, the one paid call can't stop a start
 // and is never paid twice, and what the price shows follows the test. Nothing here reaches the cloud, Claude, DNS or the internet.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { estimate, estimateText, KINDS, MORE, personas, piecesOf, readExchanges, readSeries, type OtherItem, type Persona, type Run, type Subject } from "@climbos/engine";
+import { estimate, estimateText, KINDS, MORE, personas, piecesOf, readExchanges, readSeries, type OtherItem, type Persona, type Run, type Subject, likelyVisit } from "@climbos/engine";
 import { SCENE_URL, shelfOf } from "@climbos/scenes";
 import { png } from "../../../../packages/scenes/src/pictures.fixture";
 import { mp4 } from "../../../../packages/scenes/src/video.fixture";
@@ -408,7 +408,7 @@ describe("the price before Start", () => {
   });
   test("counts an AI answer's searches and writing, and a shelf's one call", async () => {
     const c = testCost(use, 10, { type: "aiAnswer" });
-    expect(c.likely - testCost(use, 10, { type: "page" }).likely).toBeCloseTo(10 * inCredit(0.03 + estimateText(MODEL, 0, 2500)));
+    expect(c.likely - siteCost(use, 10, likelyVisit({ subject: { type: "aiAnswer" } }))).toBeCloseTo(10 * inCredit(0.03 + estimateText(MODEL, 0, 2500)));
     const said = async (type: string) => Number(/About ([\d,]+) credit/.exec(await summary({ ...who, signal: new AbortController().signal } as never, "start_test", { website: "larkfield.example", visitors: 10, subject: { type, title: "x" } }))![1]!.replace(",", ""));
     expect(await said("aiAnswer")).toBeGreaterThan(await said("page"));
     expect(await said("appListing")).toBeGreaterThanOrEqual(await said("page"));

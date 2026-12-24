@@ -23,9 +23,11 @@ export function dollars(id: string, u: Usage) {
 }
 /** How long a visit is expected to be, for a planning figure. `likelyVisit` gives it for a setup's kind. */
 export type LikelyVisit = { steps: number };
-/** A planning figure per visitor, from about 12 steps each unless `visit` says otherwise. Real visits vary a lot. */
+/** The actions of a usual visit to a website, with its interview. Measured in the real tests until 2026-12-24: 5 to 25 visitors took 7 to 8 requests each, everything counted. */
+export const USUAL_VISIT = 7;
+/** A planning figure per visitor, from a usual visit unless `visit` says otherwise. Real visits vary a lot. */
 export function perVisitor(id: string, visit?: LikelyVisit) {
-  const m = model(id), steps = visit?.steps ?? 12, fresh = 2000, reply = 450, history = (fresh * steps * (steps - 1)) / 2;
+  const m = model(id), steps = visit?.steps ?? USUAL_VISIT, fresh = 2000, reply = 450, history = (fresh * steps * (steps - 1)) / 2;
   return (steps * fresh * m.input * 1.25 + history * m.cacheRead + steps * reply * m.output) / 1_000_000;
 }
 /** A rough cost in dollars of one job. Creating visitors is for a set of ten, questions for one, and a translation for one report. */

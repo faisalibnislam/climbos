@@ -124,11 +124,14 @@ export const kindOf = ({ subject }: Pick<Setup, "subject">): Kind => { const kin
 export const MOST_STEPS = 30;
 /** About how many steps patience lasts someone of middling patience at a website's pace. */
 const PATIENT_STEPS = 14;
+/** An email is opened, read and left in about four actions, as measured in real tests. */
+const EMAIL_STEPS = 4, EMAILS = ["coldEmail", "newsletter", "productEmail"];
 /**
  * How long a visit is likely to be, for the cost shown before a test: what patience allows at the kind's pace, up to its limit on steps.
  * Undefined for a kind that sets neither, whose cost is a website's.
  */
 export function likelyVisit({ subject }: { subject?: Pick<Subject, "type"> & Partial<Pick<Subject, "fields">> }): LikelyVisit | undefined {
+  if (subject && EMAILS.includes(subject.type)) return { steps: EMAIL_STEPS };
   const { steps, pace } = kindOf({ subject: subject && { title: "", files: [], ...subject, fields: subject.fields ?? {} } });
   return steps || pace ? { steps: Math.min(steps ?? MOST_STEPS, Math.round(PATIENT_STEPS / (pace ?? 1))) } : undefined;
 }

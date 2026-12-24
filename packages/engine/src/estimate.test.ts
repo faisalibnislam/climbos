@@ -1,18 +1,19 @@
-// The cost shown before a test follows how long a visit of its kind usually is. A website's figures stay as they are.
+// The cost shown before a test follows how long a visit of its kind usually is, and stays close to what real tests cost.
 import { describe, expect, it } from "vitest";
 import * as E from "./index.ts";
 
 const on = (id: string) => Object.fromEntries(E.jobs.map((j) => [j.id, id])) as E.ModelUse, of = (type: E.Subject["type"]) => ({ subject: { type } });
 
 describe("the likely length of a visit", () => {
-  it("is the engine's own 12 steps for a website and every kind that sets neither steps nor pace", () => {
+  it("is the engine's own usual visit for a website and every kind that sets neither steps nor pace", () => {
     expect(E.likelyVisit({})).toBeUndefined();
-    for (const type of ["page", "newsletter", "coldEmail", "searchAd", "socialAd", "socialPost", "banner", "profile", "prototype", "pressRelease", "jobPost"] as const) expect([type, E.likelyVisit(of(type))]).toEqual([type, undefined]);
+    for (const type of ["page", "searchAd", "socialAd", "socialPost", "banner", "profile", "prototype", "pressRelease", "jobPost"] as const) expect([type, E.likelyVisit(of(type))]).toEqual([type, undefined]);
   });
   it("follows the kind's pace, up to its limit on steps", () => {
     expect(E.likelyVisit(of("deck"))).toEqual({ steps: 40 });
     expect(E.likelyVisit(of("proposal"))).toEqual({ steps: 40 });
     expect(E.likelyVisit(of("onePager"))).toEqual({ steps: 6 });
+    for (const type of ["newsletter", "coldEmail", "productEmail"] as const) expect(E.likelyVisit(of(type))).toEqual({ steps: 4 });
   });
   it("is close to how long people's patience lasts in a deck", () => {
     const all = E.personas.map((p) => { const patience = new E.Patience(p, E.KINDS.deck!.pace); let n = 0; while (!patience.isGone) { patience.spend("neutral", false, 0); n++; } return Math.min(n, E.KINDS.deck!.steps!); }).toSorted((a, b) => a - b);
@@ -21,14 +22,17 @@ describe("the likely length of a visit", () => {
 });
 
 describe("what a test is expected to cost", () => {
-  it("stays the same to the cent without a visit, and with one of 12 steps", () => {
-    const before = { "claude-fable-5-2": 4.33, "claude-opus-5-6": 2.26, "claude-opus-5-5": 2.26, "claude-sonnet-5-6": 1.13, "claude-sonnet-5-5": 1.13, "claude-haiku-5-5": 0.06 };
-    expect(E.models.map((m) => m.id).toSorted()).toEqual(Object.keys(before).toSorted());
-    for (const [id, dollars] of Object.entries(before)) {
-      expect([id, E.estimate(on(id), 7).toFixed(2)]).toEqual([id, dollars.toFixed(2)]);
-      expect(E.estimate(on(id), 7, { steps: 12 })).toBe(E.estimate(on(id), 7));
+  it("is a usual visit's when nothing else is said", () => {
+    for (const { id } of E.models) {
+      expect(E.estimate(on(id), 7, { steps: E.USUAL_VISIT })).toBe(E.estimate(on(id), 7));
       expect(E.estimate(on(id), 7, E.likelyVisit({}))).toBe(E.estimate(on(id), 7));
     }
+  });
+  it("is never less than real tests cost, and at most half more", () => {
+    // Dollars at Claude's price of finished tests on production: people, cost. Visits and report by Opus 5.5.
+    const use = { ...on("claude-opus-5-5"), prepare: "claude-sonnet-5-5", situations: "claude-haiku-5-5" } as E.ModelUse, sites = [[5, 0.83], [8, 1.29], [10, 1.47], [20, 2.84], [25, 3.24]] as const, emails = [[13, 1.12]] as const;
+    for (const [people, cost] of sites) { const x = E.estimate(use, people) / cost; expect([people, x >= 1 && x <= 1.5]).toEqual([people, true]); }
+    for (const [people, cost] of emails) { const x = E.estimate(use, people, E.likelyVisit(of("coldEmail"))) / cost; expect([people, x >= 1 && x <= 1.5]).toEqual([people, true]); }
   });
   it("is more for a deck and less for a one-pager, only by what the visits cost", () => {
     for (const { id } of E.models) {
