@@ -15,6 +15,8 @@ export type Step = Any | ((b: CloudBrowser) => Promise<Any>);
 /** A click on a part of the page, wherever it stands. */
 export const press = (selector: string): Step => async (b) => {
   const at = await b.run<{ x: number; y: number }>("const e = document.querySelector(selector); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + Math.min(12, r.height / 2)) };", { selector });
+  // It scrolled, and a visitor only gives places from the picture in front of them.
+  await b.picture();
   return act("click", "That one", { ...at!, target: selector });
 };
 
