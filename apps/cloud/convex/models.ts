@@ -115,7 +115,7 @@ export async function runningLow(ctx: QueryCtx | MutationCtx) {
 }
 /** What the owner hears, by how much of the limit is left in percent. */
 const WARNINGS: [left: number, subject: string, text: string][] = [
-  [5, "New tests and sales have paused", "Less than 5% of what climbOS may spend at Claude this month is left. Running tests go on. New tests and buying credits wait until you raise the limit, or until next month."],
+  [5, "New tests and sales have paused", "What climbOS spent at Claude this month, with what running tests may still take, has reached 95% of the limit. Running tests go on. New tests and buying credits wait until you raise the limit, or until next month."],
   [20, "20% of Claude’s budget for this month is left", "At 5% new tests and buying credits pause for everyone, so running tests can finish. Raise the limit in Admin if climbOS should go on."],
   [50, "Half of Claude’s budget for this month is left", "climbOS has used half of what it may spend at Claude this month."],
 ];
@@ -123,7 +123,7 @@ const WARNINGS: [left: number, subject: string, text: string][] = [
 export async function warnLow(ctx: MutationCtx) {
   const month = monthNow(), s = await ctx.db.query("settings").first(), now = await spentIn(ctx, month);
   if (!s || !now) return;
-  const left = (1 - now.cost / monthLimit(s)) * 100, w = WARNINGS.find(([at]) => left <= at);
+  const left = (1 - now.cost / monthLimit(s)) * 100, w = (await runningLow(ctx)) ? WARNINGS[0] : WARNINGS.find(([at]) => at > WARNINGS[0]![0] && left <= at);
   if (!w || (s.warned?.month === month && s.warned.left <= w[0])) return;
   await ctx.db.patch(s._id, { warned: { month, left: w[0] } });
   const link = `${process.env.SITE_URL ?? "https://climbos.app"}/app/admin`;

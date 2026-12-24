@@ -47,6 +47,11 @@ export const spentBy = (ctx: QueryCtx | MutationCtx, team: Id<"teams">, period: 
 
 const stage = v.union(v.literal("users"), v.literal("teams"), v.literal("runs"), v.literal("orders"), v.literal("usage"));
 const ORDER = ["users", "teams", "runs", "orders", "usage"] as const, PAGE = { users: 500, teams: 500, runs: 200, orders: 500, usage: 1000 };
+/** What of an order had gone back by then, in cents. The ledger's refs say how much in all, each time. */
+async function refundedBy(ctx: MutationCtx, order: string, before: number) {
+  const start = `polar:${order}:refund:`, rows = await ctx.db.query("ledger").withIndex("by_ref", (q) => q.gte("ref", start).lt("ref", `${start}\uffff`)).take(100);
+  return Math.max(0, ...rows.filter((r) => r._creationTime < before).map((r) => Number(r.ref.slice(start.length)) || 0));
+}
 /**
  * Adds what happened before the totals began. Run by hand after the release that brings them: `npx convex run days:fill`.
  * Safe to run again: it starts by throwing away what it added the last time, and counts nothing the totals have seen themselves.
@@ -66,7 +71,7 @@ export const fill = internalMutation({
       const x = row as Doc<"usage"> & Doc<"orders"> & { createdAt?: number; date?: number }, when = x.createdAt ?? x.date ?? x.at;
       if (at === "usage" && x.customKey) continue;
       const add: Adds = at === "users" ? { people: 1 } : at === "teams" ? { teams: 1 } : at === "runs" ? { tests: 1 }
-        : at === "orders" ? { orders: 1, paid: x.paid, refunded: x.refunded, sold: x.credit }
+        : at === "orders" ? { orders: 1, paid: x.paid, refunded: await refundedBy(ctx, x.order, before), sold: x.credit }
         : { used: x.charge, cost: x.cost, server: SERVER, free: x.house ? x.cost : 0, calls: 1, job: x.job ?? "other" };
       days.set(dayOf(when), [...(days.get(dayOf(when)) ?? []), add]);
     }

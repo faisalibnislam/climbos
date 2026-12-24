@@ -1,4 +1,6 @@
 // What needs a person at climbOS: payments that went wrong, tests that keep breaking, a team that suddenly spends far more. Shown at the top of Admin.
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { platformOwners } from "./access";
@@ -28,13 +30,14 @@ export async function brokeAgain(ctx: MutationCtx, run: Doc<"runs">) {
   if (broken.length >= BROKEN) await raise(ctx, { kind: "tests", key: `tests:${run.team}:${dayOf(Date.now())}`, team: run.team, text: `${broken.length} of its last ${recent.length} tests ended without a report.` });
 }
 
-/** The most teams looked at each hour, the days a team is compared with, and from how many credits and how many times its usual day it counts. */
-const LOOKS = 30, DAYS = 14, LEAST = 2000 * CREDIT, TIMES = 5, /** For a team without a past. */ NEW = 5000 * CREDIT;
+/** Teams looked at in one step, the days a team is compared with, and from how many credits and how many times its usual day it counts. */
+const STEP = 50, DAYS = 14, LEAST = 2000 * CREDIT, TIMES = 5, /** For a team without a past. */ NEW = 5000 * CREDIT;
 export const look = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const today = dayOf(Date.now());
-    for (const row of await ctx.db.query("spends").withIndex("by_used", (q) => q.eq("period", today).gte("used", LEAST)).order("desc").take(LOOKS)) {
+  args: { day: v.optional(v.string()), cursor: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const today = args.day ?? dayOf(Date.now()), page = await ctx.db.query("spends").withIndex("by_used", (q) => q.eq("period", today).gte("used", LEAST)).order("desc").paginate({ cursor: args.cursor ?? null, numItems: STEP });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.alerts.look, { day: today, cursor: page.continueCursor });
+    for (const row of page.page) {
       const past = (await ctx.db.query("spends").withIndex("by_team", (q) => q.eq("team", row.team).gte("period", dayOf(Date.now() - DAYS * DAY)).lt("period", today)).take(2 * DAYS)).filter((r) => r.period.length === 10);
       const first = past[0]?.period, days = first ? Math.max(1, Math.round((Date.parse(today) - Date.parse(first)) / DAY)) : 0, usual = days ? past.reduce((n, r) => n + r.used, 0) / days : 0;
       if (usual ? row.used >= TIMES * usual : row.used >= NEW)

@@ -817,7 +817,7 @@ export const claim = internalMutation({
     const step = (run: Doc<"runs">, back = 0) => `${run.pair}/${(run.side ?? 0) - back}`;
     const open = new Set([...busy, ...paused].filter((r) => r.pair && !r.deletedAt).map((r) => step(r)));
     /** Whether no runner has said within a day that it plays what a test needs. */
-    let said: Record<string, number> | null = null;
+    let said: Record<string, number> | null = null, low: boolean | undefined;
     const unheard = async (run: Doc<"runs">) => { const needs = neededBy(run); if (!needs.length) return false; said ??= lastSaid((await runnersRow(ctx))?.page); return needs.some((k) => (said![k] ?? 0) < now - DAY); };
     // The step after a side that ends here ends in the same claim.
     const end = async (run: Doc<"runs">, why: string) => { await endPage(ctx, run, why, spent); open.delete(step(run)); };
@@ -850,6 +850,8 @@ export const claim = internalMutation({
         continue;
       }
       if (run.status === "queued" && run.pair) open.add(step(run));
+      // The last part of Claude's budget is for tests that have begun. One that hasn't stays in line, unless the team's own key pays.
+      if (run.status === "queued" && !run.attempts && (low ??= await runningLow(ctx))) { const team = await ctx.db.get(run.team); if (team && (await payer(ctx, team, run.by)) !== "key") continue; }
       if (!plays(run)) {
         // A lost one waits in line again, so it doesn't hold one of its team's places until a runner that can play it comes.
         if (run.status === "running") {

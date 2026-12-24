@@ -46,6 +46,16 @@ export async function topUpIfLow(ctx: MutationCtx, team: Doc<"teams">) {
   await ctx.scheduler.runAfter(0, internal.topUp.charge, { team: team._id });
 }
 
+/** Tries again for every team that is low: one that had to wait, for a pause, Polar or a new month, may have nothing left, so no test of its own would ask. */
+export const look = internalMutation({
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const page = await ctx.db.query("teams").withIndex("by_topup", (q) => q.eq("topUp.on", true)).paginate({ cursor: args.cursor ?? null, numItems: 100 });
+    for (const team of page.page) await topUpIfLow(ctx, team);
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.topUp.look, { cursor: page.continueCursor });
+  },
+});
+
 export const charge = internalAction({
   args: { team: v.id("teams") },
   handler: async (ctx, args): Promise<void> => {
@@ -55,7 +65,7 @@ export const charge = internalAction({
     let order = t.order;
     if (!order) {
       if (!sold(t.pack)) return await trouble(`The $${t.pack} package isn’t sold any more. Choose another one for automatic top-up.`);
-      const product = products()[String(t.pack)], customer = await polar(`/customers/external/${args.team}`);
+      const product = products()[String(t.pack)], customer = await polar(`/customers/external/${t.by}`);
       if (customer.status === 0 || customer.status >= 500) return; // tried again after the wait
       if (!product || typeof customer.data?.id !== "string") return await trouble("climbOS couldn’t find your saved card. Buy a package to save one.");
       const made = await polar("/orders/", { customer_id: customer.data.id, product_id: product, description: `${saysCredits(creditsOf(t.pack) * CREDIT)} for climbOS, bought automatically`, metadata: { team: args.team, auto: "yes" } });
@@ -107,12 +117,12 @@ export const allowed = internalMutation({ args: { token: v.string(), team: v.id(
 export const set = internalAction({
   args: { token: v.string(), team: v.id("teams"), pack: v.number(), below: v.number(), monthLimit: v.number() },
   handler: async (ctx, args) => {
-    await ctx.runMutation(internal.topUp.allowed, { token: args.token, team: args.team });
+    const user: Id<"users"> = await ctx.runMutation(internal.topUp.allowed, { token: args.token, team: args.team });
     if (!sold(args.pack)) fail("invalid", "Choose one of the packages.");
     if (args.monthLimit < args.pack * DOLLAR || args.monthLimit > 2000 * DOLLAR) fail("invalid", "The monthly limit has to fit at least one package, up to $2,000.");
     if (args.below < 100 * CREDIT || args.below > 50_000 * CREDIT) fail("invalid", "Choose from 100 to 50,000 credits.");
     if (!selling()) fail("not_ready", "Automatic top-up isn’t set up yet. Contact climbOS support.");
-    const cards = await polar(`/customers/external/${args.team}/payment-methods`), items = (cards.data?.items ?? []) as { type?: string }[];
+    const cards = await polar(`/customers/external/${user}/payment-methods`), items = (cards.data?.items ?? []) as { type?: string }[];
     if (cards.status !== 404 && cards.status !== 200) fail("payment", "The payment service couldn’t be reached. Try again in a minute.");
     if (!items.length) fail("no_card", "Buy one package first. Your card is saved at checkout, and automatic top-up uses it.");
     await ctx.runMutation(internal.topUp.save, args);

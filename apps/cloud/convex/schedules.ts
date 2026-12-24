@@ -183,6 +183,9 @@ export async function lookAt(ctx: MutationCtx, id: Id<"schedules">, wait = 0) {
 /** A watch's test starts only after its look at the site, in watches.ts. */
 export const start = internalMutation({ args: { id: v.id("schedules") }, handler: async (ctx, { id }) => { const s = await ctx.db.get(id); if (s?.on && !s.watch) await begin(ctx, s); } });
 
+/** How many days in a row a watch asks again while climbOS starts no tests. */
+const MOST_WAITS = 20;
+
 /** A random version 4 UUID. */
 function newId() {
   const b = [...bytes(16)].map((x, n) => (n === 6 ? (x & 15) | 64 : n === 8 ? (x & 63) | 128 : x).toString(16).padStart(2, "0")).join("");
@@ -228,13 +231,20 @@ export async function begin(ctx: MutationCtx, s: Doc<"schedules">, wording?: boo
     }
     const run = { id: uuid, date: new Date(now).toISOString().replace(/\.\d+Z$/, "Z"), setup: { ...setup, ...models }, status: "running", visits: [], spent: 0 };
     await startRuns(ctx, team, s.by, [{ uuid, body: JSON.stringify(run), host: s.host, visitors: s.visitors, limit: s.limit, date: now, source: "schedule", place: "cloud", signedIn: setup.signedIn, kind: s.kind, schedule: s._id, ...(s.watch ? { watch: s._id, wording } : {}) }]);
-    await ctx.db.patch(s._id, { lastAt: now, problem: undefined, waiting: undefined, soon: undefined });
+    await ctx.db.patch(s._id, { lastAt: now, problem: undefined, waiting: undefined, soon: undefined, ...(s.watch?.waits ? { watch: { ...s.watch, waits: undefined } } : {}) });
     return null;
   } catch (e) {
     if (!(e instanceof ConvexError)) throw e;
     const { code, message } = (typeof e.data === "string" ? JSON.parse(e.data) : e.data) as { code: string; message: string };
-    // Nobody is looking when a watch spends, so it stops when the credit or climbOS's own limit has run out. Anything else can pass.
-    if (s.watch && (code === "credit" || code === "month")) { await stopWatch(ctx, s, message); return message; }
+    // climbOS starts no tests for now. That passes, so the watch stays on and asks again tomorrow, unless its next turn is close anyway.
+    if (s.watch && code === "month") {
+      const waits = (s.watch.waits ?? 0) + 1;
+      await ctx.db.patch(s._id, { problem: message, watch: { ...s.watch, waits } });
+      if (waits <= MOST_WAITS && s.nextAt > now + 2 * DAY) await lookAt(ctx, s._id, DAY);
+      return message;
+    }
+    // Nobody is looking when a watch spends, so it stops when the credit has run out. Anything else can pass.
+    if (s.watch && code === "credit") { await stopWatch(ctx, s, message); return message; }
     return await stop(message, false);
   }
 }

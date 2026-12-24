@@ -13,7 +13,7 @@ import { addTo, monthNow, spentIn } from "./months";
 import { job } from "./schema";
 import { payer } from "./teams";
 import { topUpIfLow, topUpPaid } from "./topUp";
-import { tally, tallyCall } from "./days";
+import { dayOf, tally, tallyCall } from "./days";
 import { raise } from "./alerts";
 
 /** Adds one line to the ledger. A repeated ref changes nothing. */
@@ -100,6 +100,8 @@ export const reserve = internalMutation({
     if (run && !args.pastLimit && run.charged + run.held + counted > run.limit) return { ok: false as const, reason: "limit" as const };
     const settings = pays === "key" ? null : await ctx.db.query("settings").first(), month = pays === "key" ? undefined : monthNow();
     if (month) {
+      // The last part of the budget is for tests that run, so nothing else starts in it.
+      if (!("lease" in args.by) && (await runningLow(ctx))) return { ok: false as const, reason: "month" as const };
       const now = await spentIn(ctx, month);
       if ((now?.cost ?? 0) + (now?.held ?? 0) + spend > monthLimit(settings)) return { ok: false as const, reason: "month" as const };
       await addTo(ctx, month, 0, spend);
@@ -166,7 +168,7 @@ export const buyer = internalMutation({
     const { team, user } = await member(ctx, args.token, args.team, "owner");
     if (await runningLow(ctx)) fail("paused", "Buying credits is paused for a short while. Try again later. The credits you have stay.");
     await limit(ctx, `buy:${team._id}`, 20, 60 * MINUTE);
-    return { team: team._id, email: user.email };
+    return { team: team._id, user: user._id, email: user.email };
   },
 });
 
@@ -182,7 +184,7 @@ export const checkout = internalAction({
     const response = await fetch(`${process.env.POLAR_API ?? "https://api.polar.sh"}/v1/checkouts/`, {
       method: "POST",
       headers: { authorization: `Bearer ${env("POLAR_TOKEN")}`, "content-type": "application/json" },
-      body: JSON.stringify({ products: [product], external_customer_id: who.team, customer_email: who.email, metadata: { team: who.team }, success_url: `${site}/app/settings/credits?paid=1` }),
+      body: JSON.stringify({ products: [product], /* The person, not the team: their card must not stay with a team they hand over, and one address is one customer at Polar. */ external_customer_id: who.user, customer_email: who.email, metadata: { team: who.team }, success_url: `${site}/app/settings/credits?paid=1` }),
     });
     const body = (await response.json().catch(() => null)) as { url?: string } | null;
     if (!response.ok || !body?.url?.startsWith("https://")) { console.error("polar checkout", response.status); fail("payment", "The payment page couldn’t be opened. Try again in a minute."); }
@@ -213,19 +215,22 @@ export const polarOrder = internalMutation({
     if (!row || args.refunded <= row.refunded) return;
     // A part refund takes back the same part of the credit.
     const share = (cents: number) => (row.paid > 0 ? Math.round(row.credit * Math.min(1, cents / row.paid)) : 0);
-    await post(ctx, { team: row.team, ref: `polar:${args.order}:refund:${args.refunded}`, kind: "refund", amount: share(row.refunded) - share(args.refunded), note: "Refund" });
+    const team = await ctx.db.get(row.team), there = team && !team.deletedAt;
+    // A team that was erased has no credits to take back, but the money still went.
+    if (team) await post(ctx, { team: row.team, ref: `polar:${args.order}:refund:${args.refunded}`, kind: "refund", amount: share(row.refunded) - share(args.refunded), note: "Refund" });
     await ctx.db.patch(row._id, { refunded: args.refunded });
     await tally(ctx, { refunded: args.refunded - row.refunded });
-    await raise(ctx, { kind: "refund", key: `refund:${args.order}:${args.refunded}`, team: row.team, text: `$${(args.refunded / 100).toFixed(2)} of $${(row.paid / 100).toFixed(2)} went back, and the credits with it.` });
+    await raise(ctx, { kind: "refund", key: `refund:${args.order}:${args.refunded}`, team: there ? row.team : undefined, text: `$${(args.refunded / 100).toFixed(2)} of $${(row.paid / 100).toFixed(2)} went back${there ? ", and the credits with it" : ". Its team was deleted"}.` });
   },
 });
 
-/** Checks the books of teams that used climbOS in the last day, and reports any that don't add up. */
+/** Checks the books of every team that used something yesterday, and reports any that don't add up. */
 export const reconcile = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const recent = await ctx.db.query("usage").withIndex("by_time", (q) => q.gt("at", Date.now() - DAY)).order("desc").take(2000);
-    for (const id of new Set(recent.map((u) => u.team))) await ctx.scheduler.runAfter(0, internal.credits.check, { team: id, cursor: null, sum: 0, until: Date.now() });
+  args: { day: v.optional(v.string()), cursor: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const day = args.day ?? dayOf(Date.now() - DAY), page = await ctx.db.query("spends").withIndex("by_used", (q) => q.eq("period", day)).paginate({ cursor: args.cursor ?? null, numItems: 200 });
+    for (const s of page.page) await ctx.scheduler.runAfter(0, internal.credits.check, { team: s.team, cursor: null, sum: 0, until: Date.now() });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.credits.reconcile, { day, cursor: page.continueCursor });
   },
 });
 export const check = internalMutation({

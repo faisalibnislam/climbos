@@ -46,7 +46,7 @@ export const list = internalQuery({
   handler: async (ctx, args) => {
     await staff(ctx, args.token);
     const keys = await ctx.db.query("apiKeys").take(1000), grants = (await ctx.db.query("oauthGrants").take(2000)).filter((g) => g.kind === "refresh" && !g.used && g.expiresAt > Date.now()), ids = new Set([...keys.map((k) => k.team), ...grants.map((g) => g.team)]);
-    for (const t of await ctx.db.query("teams").take(2000)) if (t.doors?.api || t.doors?.mcp) ids.add(t._id);
+    for (const t of [...(await ctx.db.query("teams").withIndex("by_api", (q) => q.eq("doors.api", true)).take(1000)), ...(await ctx.db.query("teams").withIndex("by_mcp", (q) => q.eq("doors.mcp", true)).take(1000))]) ids.add(t._id);
     const teams = [];
     for (const id of ids) {
       const t = await ctx.db.get(id), own = keys.filter((k) => k.team === id);

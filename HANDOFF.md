@@ -306,10 +306,12 @@ To bring email verification back, revert the commit that removed it.
 
 ## Next steps
 
+- Before about 100 tests play at once: every request to Claude writes the same `months` row (`addTo`), which Convex then retries. Split it as `days` is, with the slot kept on the hold. Not needed at today's size, since the runner plays far fewer.
 From the audit of 2026-12-24, in this order:
 - Play a few real tests before the release (email, proposal, website) and compare them with the old reports.
 - The rest of the approved New test design: the new types and their two groups, blanks in Word files and decks, the job ad for a CV, and asking where the customers are (today the button From a country).
 - Before the release of `launch`: the owner sets up Turnstile (Cloudflare, domain climbos.app) and puts `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET` on Convex, and Polar's four keys. Then a purchase, a refund and a refused card in Polar's sandbox.
+- In Polar's sandbox, also try one person buying for two teams: a customer there is the person since the review, with the team only in `metadata.team`. Make the webhook's secret new (`whsec_…`): one made before 2026-09-08 is read differently and every payment would be refused.
 - Release `launch` in this order: Convex, `npx convex run days:fill` once (adds what happened before the daily totals; safe to repeat), runner, website. Sign-up opens last, by the owner in Admin under Invites.
 - Airly's side is built by its own session from `docs/audit-requests.md`. It needs a key made under Audit requests, Connections, and hello@airly.io must confirm that it wants the messages.
 - Audit requests, later: a language for the report, and files (decks, pictures) in a request. Today only text, links and addresses can be sent.
@@ -368,6 +370,7 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-24: An independent review of the money code found twelve cases, and all but two are fixed (`apps/cloud/test/money-review.test.ts`). A saved card belonged to the team, so after a handover the new owner's top-up charged the old owner; Polar's customer is now the person. Refunds for an erased team failed for good. A top-up that had to wait never came back once the credits were gone (`topUp.look`, every 20 minutes). A pause ended competitor watches, and let calls outside tests use the part kept for running ones. Not changed: the `months` row above, and that New test's estimate is worked out in the browser, so its code holds model names and prices though no page shows them.
 - 2026-12-24: Admin for thousands. `days` holds each day's totals in 8 rows that are added to by chance, `spends` what a team used in a day and a month, `alerts` what waits for a person. They are written in `credits.settle`, `polarOrder`, `createTeam`, where a person or a test is added, and once an hour by `alerts.look`. Nothing in Admin reads every row any more.
 - 2026-12-24: `runningLow` and `warnLow` in `models.ts`: at 95% of the month's limit new tests, sales and automatic top-ups wait, while running tests use the rest. The owner gets an email with 50%, 20% and 5% left, once each.
 - 2026-12-24: The price before a test came from 12 actions a visit. Ten finished tests on production took 7 to 8 requests a visitor, so a website visit counts as 7 (`USUAL_VISIT`) and an email as 4. `estimate.test.ts` holds the estimate between what those tests cost and half more. Documents weren't measured.

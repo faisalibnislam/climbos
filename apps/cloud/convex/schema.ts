@@ -194,7 +194,7 @@ export default defineSchema({
     updatedAt: v.number(),
     deletedAt: v.optional(v.number()),
     createdAt: v.number(),
-  }).index("by_picture", ["picture"]).index("by_logo", ["branding.logo"]).index("by_owner", ["owner"]).index("by_domain", ["domain.host"]).index("by_deleted", ["deletedAt"])
+  }).index("by_picture", ["picture"]).index("by_logo", ["branding.logo"]).index("by_owner", ["owner"]).index("by_topup", ["topUp.on"]).index("by_api", ["doors.api"]).index("by_mcp", ["doors.mcp"]).index("by_domain", ["domain.host"]).index("by_deleted", ["deletedAt"])
     .searchIndex("by_name", { searchField: "name" }),
 
   members: defineTable({
@@ -463,7 +463,7 @@ export default defineSchema({
     audiences: v.optional(v.array(v.object({ set: v.string(), name: v.string(), setup: v.string(), visitors: v.number(), limit: v.number() }))),
     /** A competitor’s site looked at once a month: its name, what the last test found new, and whether the site refuses automated visits. */
     watch: v.optional(v.object({ name: v.string(), note: v.optional(v.string()), noteAt: v.optional(v.number()), refused: v.optional(v.boolean()),
-      /** When this month's turn last ended without a test, and how often robots.txt couldn't be read in it. */ looked: v.optional(v.number()), tries: v.optional(v.number()) })),
+      /** When this month's turn last ended without a test, and how often robots.txt couldn't be read in it. */ looked: v.optional(v.number()), tries: v.optional(v.number()), /** How many days it has waited for climbOS to start tests again. */ waits: v.optional(v.number()) })),
   }).index("by_team", ["team"]).index("by_next", ["on", "nextAt"]).index("by_hook", ["hook"]).index("by_folder", ["folder"]),
 
   /** What someone asked a visitor after the test, and the answer. */
