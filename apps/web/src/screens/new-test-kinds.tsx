@@ -192,7 +192,6 @@ export function AnswerForm({ d, set }: FormProps) {
         <h2 className="text-section-title">The question</h2>
         <Labelled title="Your brand’s name"><Field label="Your brand’s name" placeholder="Such as Larkfield" maxLength={MOST_NAMED} value={s.title} onChange={(title) => change({ title })} /></Labelled>
         <Line d={d} set={set} k="category" title="What do buyers ask about?" maxLength={MOST_CATEGORY} placeholder="Such as meal planning apps for families" note="As a buyer would say it, such as “accounting software for freelancers”. Your name is never part of the question." />
-        <Line d={d} set={set} k="website" title="Your website (optional)" inputMode="url" maxLength={2000} placeholder="example.com" note="The report then checks whether the answers link to it." />
         <LinesField title="Competitors to look for (optional)" label="Competitors to look for" rows={3} limit={MOST_NAMED} most={MOST_RIVALS} measure={graphemes} note="One name a line. The report counts who is named." value={s.fields?.rivals ?? ""} onChange={(v) => field("rivals", v)} />
       </section>
     </>
