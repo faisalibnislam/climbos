@@ -1,13 +1,13 @@
 // What starting a document test asks for, shared by the server, which refuses with these sentences, and the New test form, which shows them before the start.
-import { FORMS, graphemes, JOB_HOURS, JOB_WHERE, KINDS, MOST_POINTS, MOST_SHEETS, pointsIn, words, type SubjectType } from "@climbos/engine";
+import { FORMS, graphemes, JOB_HOURS, JOB_WHERE, KINDS, MOST_POINTS, MOST_SHEETS, pointsIn, untimed, words, type SubjectType } from "@climbos/engine";
 
 /** The longest job post, the longest line on who should apply, and the longest thing a reader should remember, in characters. */
 export const MOST_JOB_TEXT = 20_000, MOST_WANTED = 300, MOST_POINT = 200;
 /** What each document's scene can show, for refusals. */
 export const DOC_SHOWS = { deck: "one PDF or PowerPoint file (.pptx)", proposal: "one PDF or Word file (.docx), or pasted text", onePager: "one PDF, Word file (.docx) or picture, or pasted text" } as const;
 export const DOC_TITLES = { deck: "Deck", proposal: "Proposal", onePager: "One-pager" } as const;
-/** What a quick check may use before it asks, in hundreds of credits. It usually takes about half or less. Decks and proposals take more: readers turn many pages. */
-export const quickLimit = (type?: string): number => (type === "deck" || type === "proposal" ? 12 : 6);
+/** What a quick check may use before it asks, in hundreds of credits. It usually takes about half or less. Decks and proposals take more, and so does a case study or a lead magnet (`form`): readers turn many pages. */
+export const quickLimit = (type?: string, form?: string): number => (type === "deck" || type === "proposal" || (type === "onePager" && untimed(form).clock) ? 12 : 6);
 /** A document people go through page by page, unlike a job post or a press release. */
 export const isPaper = (type: string): type is keyof typeof DOC_SHOWS => Object.hasOwn(DOC_SHOWS, type);
 

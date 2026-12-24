@@ -100,7 +100,8 @@ function crowd(n = 10): Run {
   return run;
 }
 const ids = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => `V${String(from + i).padStart(2, "0")}`);
-const hitBy = (visitors: string[], writer: Severity = "low"): Finding => ({ ...finding("a", [good]), severity: writer, visitors });
+/** A finding seen at the last step of V02's visit, on the page where everyone's visit ended. */
+const hitBy = (visitors: string[], writer: Severity = "low"): Finding => ({ ...finding("a", [{ visitor: "V02", step: base.visits[0]!.steps.length - 1 }]), severity: writer, visitors });
 const leave = (run: Run, who: string[], why: Leave = "frustrated") => { for (const v of run.visits) if (who.includes(v.id)) v.leaveReason = why; };
 
 describe("stopped", () => {
@@ -118,37 +119,37 @@ describe("measuredSeverity", () => {
   test("3 of 10 hit it and 2 of them left frustrated: critical", () => {
     const run = crowd();
     leave(run, ["V01", "V02"]);
-    expect(measuredSeverity(run, hitBy(ids(1, 3)))).toEqual({ severity: "critical", hit: 3, stopped: 2 });
+    expect(measuredSeverity(run, hitBy(ids(1, 3), "high"))).toEqual({ severity: "critical", hit: 3, stopped: 2 });
   });
   test("5 of 10 hit it and nobody stopped: high. 2 of 10 with the writer saying low: medium", () => {
     const run = crowd();
-    expect(measuredSeverity(run, hitBy(ids(1, 5)))).toEqual({ severity: "high", hit: 5, stopped: 0 });
+    expect(measuredSeverity(run, hitBy(ids(1, 5), "medium"))).toEqual({ severity: "high", hit: 5, stopped: 0 });
     expect(measuredSeverity(run, hitBy(ids(1, 2), "low"))).toEqual({ severity: "medium", hit: 2, stopped: 0 });
     expect(measuredSeverity(run, hitBy(ids(1, 1), "low"))).toEqual({ severity: "low", hit: 1, stopped: 0 });
   });
-  test("the writer raises it one step at most, and never lowers it", () => {
+  test("it ends within one level of the writer's rating", () => {
     const run = crowd();
     expect(measuredSeverity(run, hitBy(ids(1, 1), "critical")).severity).toBe("medium");
     expect(measuredSeverity(run, hitBy(ids(1, 1), "medium")).severity).toBe("medium");
-    expect(measuredSeverity(run, hitBy(ids(1, 5), "low")).severity).toBe("high");
+    expect(measuredSeverity(run, hitBy(ids(1, 5), "low")).severity).toBe("medium");
     expect(measuredSeverity(run, hitBy(ids(1, 5), "critical")).severity).toBe("critical");
   });
   test("two who hit it and stopped, both out of character, count as one: high", () => {
     const run = crowd();
     for (const v of run.visits.slice(0, 2)) { v.persona.frustrationTolerance = 90; v.leaveReason = "frustrated"; }
-    expect(measuredSeverity(run, hitBy(ids(1, 2)))).toEqual({ severity: "high", hit: 2, stopped: 2 });
+    expect(measuredSeverity(run, hitBy(ids(1, 2), "medium"))).toEqual({ severity: "high", hit: 2, stopped: 2 });
   });
   test("a quick check of 3: one who hit it and stopped is critical", () => {
     const run = crowd(3);
     leave(run, ["V01"], "confused");
-    expect(measuredSeverity(run, hitBy(["V01"]))).toEqual({ severity: "critical", hit: 1, stopped: 1 });
+    expect(measuredSeverity(run, hitBy(["V01"], "high"))).toEqual({ severity: "critical", hit: 1, stopped: 1 });
   });
   test("in a goal test, someone who hit it and never got there stopped", () => {
     const run = crowd();
     run.setup.goal = { text: "Thanks for your order" };
     for (const v of run.visits) v.reachedAt = 4;
     delete run.visits[0]!.reachedAt;
-    expect(measuredSeverity(run, hitBy(ids(1, 3)))).toEqual({ severity: "high", hit: 3, stopped: 1 });
+    expect(measuredSeverity(run, hitBy(ids(1, 3), "medium"))).toEqual({ severity: "high", hit: 3, stopped: 1 });
   });
   test("only finished visits count", () => {
     const run = crowd();
@@ -168,12 +169,12 @@ describe("settle", () => {
   test("gives each kept finding its measured severity, worst first, numbered from F1", () => {
     const run = crowd();
     leave(run, ["V01", "V02"]);
-    const a = analysisOf(run, [hitBy(ids(3, 4), "critical"), hitBy(ids(5, 9), "low"), hitBy(ids(1, 3), "low"), hitBy(ids(3, 8), "medium")]);
+    const a = analysisOf(run, [hitBy(ids(3, 4), "critical"), hitBy(ids(5, 9), "medium"), hitBy(ids(1, 3), "high"), hitBy(ids(3, 8), "medium")]);
     const out = settle(run, a);
     expect(out.findings.map((f) => [f.id, f.severity, f.visitors.length, f.measured])).toEqual([
-      ["F1", "critical", 3, { hit: 3, stopped: 2, writer: "low" }],
+      ["F1", "critical", 3, { hit: 3, stopped: 2, writer: "high" }],
       ["F2", "high", 6, { hit: 6, stopped: 0, writer: "medium" }],
-      ["F3", "high", 5, { hit: 5, stopped: 0, writer: "low" }],
+      ["F3", "high", 5, { hit: 5, stopped: 0, writer: "medium" }],
       ["F4", "high", 2, { hit: 2, stopped: 0, writer: "critical" }],
     ]);
   });

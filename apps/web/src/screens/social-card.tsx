@@ -1,5 +1,5 @@
 // What people did in the feed, on the article, on the profile or through the screens, at the top of the overview. Counted from the pages they stood on.
-import { bannerNames, bannerSummary, didNothing, feedNotes, feedSummary, isFinding, judged, screensNote, nobodyActed, profileSummary, screensMissing, screensSummary, type Persona, type Run } from "@climbos/engine";
+import { bannerNames, bannerSummary, didNothing, feedNotes, feedSummary, judged, leftNote, nobodyMeans, screensNote, nobodyActed, profileSummary, screensMissing, screensSummary, type Persona, type Run } from "@climbos/engine";
 import { plural } from "@/lib/format";
 import { cx } from "@/ui/kit";
 import { Badge } from "./visitors";
@@ -49,7 +49,7 @@ export function SocialCard({ run }: { run: Run }) {
     const of = feed.viewers, nobody = nobodyActed(feed);
     return (
       <Frame title="In the feed" note={`Shown to ${plural(of, "viewer")}, among made-up posts. One person can be in several rows.`}>
-        {nobody && <p><span className="font-semibold">{nobody}</span>{isFinding(run) && " That is the finding."}</p>}
+        {nobody && <p><span className="font-semibold">{nobody}</span>{nobodyMeans(run) && ` ${nobodyMeans(run)}`}</p>}
         <Tiles of={of} all={[["Did something with it", feed.stopped], ["Liked, commented or shared", feed.engaged], ["Tapped through", feed.clicked], ...(feed.video ? [["Watched past 3 seconds", feed.watched] as Count] : [])]} />
         <Lines all={outOf([["Noticed it", judged(run).length], ["Did nothing with it", didNothing(run)], ["Read the whole text", feed.more], ...(feed.video ? [["Turned the sound on", feed.sound] as Count] : []), ["Liked it", feed.liked], ["Commented", feed.commented], ["Shared it", feed.shared], ["Hid it", feed.hid]], of)} />
         {feed.comments.length > 0 && <Wrote all={feed.comments} />}
@@ -58,10 +58,11 @@ export function SocialCard({ run }: { run: Run }) {
     );
   }
   if (article?.readers) {
-    const of = article.readers, names = bannerNames(article);
+    const of = article.readers, names = bannerNames(article), left = leftNote(run);
     return (
       <Frame title="On the article" note={`Shown to ${plural(of, "reader")}, beside made-up ads. Each size is counted out of the readers who could see it.`}>
         <Lines all={[...outOf([["Clicked a banner", article.clicked], ["Clicked something else", article.others], ["Noticed the ad", judged(run).length]], of), ...article.sizes.map((s, i): [string, string] => [names[i]!, s.shown ? `${s.clicked} of ${s.shown} who could see it` : "Not shown"])]} />
+        {left && <Note>{left}</Note>}
       </Frame>
     );
   }

@@ -48,7 +48,7 @@ async function join(t: T, email: string, name = "Ann Lee") {
   if (!r.ok) throw new Error(r.message);
   if (r.stage !== "setup") return { token: r.token, secret: "", team: "" as Id<"teams">, recovery: [] as string[] };
   const done = await finish(t, r.token, name);
-  const { createTeam } = await import("../convex/teams");
+  const { createTeam } = await import("./open");
   await t.run(async (c) => { const u = await c.db.query("users").withIndex("by_email", (q) => q.eq("email", email.toLowerCase())).unique(); if (!u!.lastTeam) await c.db.patch(u!._id, { lastTeam: await createTeam(c, u!._id, `${name.split(" ")[0]}’s team`) }); });
   const me = await t.query(i.auth.me, { token: r.token });
   return { token: r.token, team: me.team as Id<"teams">, ...done };
@@ -151,7 +151,7 @@ describe("signing in", () => {
   });
   test("open sign-up: anyone gets an account and a team of their own, and it can be closed again", async () => {
     const t = start(), boss = await join(t, "boss@climbos.test", "Boss"), google = (email: string) => t.mutation(i.auth.google, { email, ip: "1", client: "web", device: "Test" });
-    expect(await t.query(i.auth.openings, {})).toEqual({ signUp: false, buying: false });
+    expect(await t.query(i.auth.openings, {})).toEqual({ signUp: false, buying: false, api: false });
     await t.mutation(i.models.setSignUp, { token: boss.token, open: true });
     expect((await t.query(i.auth.openings, {})).signUp).toBe(true);
     const r = await choose(t, "new@example.com");

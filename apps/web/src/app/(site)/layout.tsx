@@ -15,12 +15,12 @@ export const metadata: Metadata = { metadataBase: new URL(process.env.SITE_URL ?
 /** The buttons follow the sign-up switch in Admin, which can change at any time. */
 export const revalidate = 300;
 export default async function Layout({ children }: { children: React.ReactNode }) {
-  const { signUp } = await openings();
+  const { signUp, api } = await openings();
   return (
     <html suppressHydrationWarning lang="en" data-theme="light" className={`${reckless.variable}`}>
       <body className="flex min-h-dvh flex-col bg-surface!">
         <a href="#main" className="sr-only z-50 rounded-control bg-lime px-5 py-3 text-[15px] font-medium text-lime-ink focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to the page</a>
-        <Header open={signUp} /><main id="main" className="grain-soft flex-1">{children}</main><Footer />
+        <Header open={signUp} api={api} /><main id="main" className="grain-soft flex-1">{children}</main><Footer api={api} />
       </body>
     </html>
   );

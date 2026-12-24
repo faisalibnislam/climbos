@@ -287,7 +287,7 @@ describe("where it plays", () => {
     expect((await go(asked)).setup.subject!.type).toBe("socialPost");
     expect((await go(startInputOf({ website: "larkfield.example", mode: "task", task: "Book", subject: { type: "prototype", title: "App", link: "https://proto.example/x", device: "phone" } }))).setup).toMatchObject({ mode: "task", devices: "phone" });
   });
-  test("a retest: posts and banners name their own type, and a profile goes back to a Mac only with its word", async () => {
+  test("a retest: posts and banners name their own type, and a profile is tested in its new version", async () => {
     const example = (await import("@climbos/engine/shared/examples.json", { with: { type: "json" } })).default as unknown as { run: Run };
     const run = (type: string) => ({ ...example.run, setup: { ...example.run.setup, signedIn: false, subject: { type, title: "Boots", files: [], fields: {} } } });
     let type = "socialAd";
@@ -302,8 +302,7 @@ describe("where it plays", () => {
     expect(await said("socialAd")).toBe("A social ad’s findings are checked with Fix and test again, or a new test.");
     expect(await said("socialPost")).toBe("A social post’s findings are checked with Fix and test again, or a new test.");
     expect(await said("banner")).toBe("A banner ad’s findings are checked with a new test.");
-    expect(await said("profile", { macAds: true })).toBe(NO_SOCIAL);
-    expect(await said("profile", { macSocial: true })).toBeNull();
+    expect(await said("profile", { macSocial: true })).toBe("This would test the old profile again, so change it and start a new test of the new version.");
   });
 });
 

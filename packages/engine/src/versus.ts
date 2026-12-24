@@ -133,10 +133,13 @@ function finalCount(runs: Run[]): Count | null {
   const did = deciding(runs);
   return did[0]!.of ? { title: scene.title, values: did.map((d) => d.n), of: did.map((d) => d.of), ...(versionsVerdict(runs).alike ? { none: true } : {}) } : null;
 }
-/** Whom a comparison in a feed or on a job site counts, where someone can leave before reaching what is tested. */
-const metIn = (runs: Run[]) => feedVersus(runs) ?? boardVersus(runs);
+/** How many a comparison in a feed, an article or on a job site counts, and how many left before reaching what is tested. */
+function metIn(runs: Run[]): { people: number; gone: number } | null {
+  const met = feedVersus(runs) ?? boardVersus(runs);
+  return met ? { people: met.people.length, gone: met.gone } : bannerVersus(runs);
+}
 /** Whether such a comparison has nobody to count because someone left before reaching it on every side. */
-const nobodyReached = (runs: Run[]) => { const met = metIn(runs); return Boolean(met?.gone && !met.people.length); };
+const nobodyReached = (runs: Run[]) => { const met = metIn(runs); return Boolean(met?.gone && !met.people); };
 /**
  * The side most people clicked (search ads, social ads and banners), opened (emails and job posts), or liked, commented on or shared (posts), as a share of those
  * who finished it, or the one graded highest (everything else). For a social ad, a post, banners and a job post that is a share of those who finished every side.

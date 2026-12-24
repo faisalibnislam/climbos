@@ -77,12 +77,12 @@ describe("the parts of a campaign", () => {
   });
   test("emails nobody got because nobody clicked are the finding too", () => {
     const said = text(ended(page(0, { failure: NOBODY_CAME }), part(2, "failed", { headline: NOBODY_CAME })));
-    expect(said).toContain("Nobody clicked the ad So nobody got these emails. That is the finding");
+    expect(said).toContain("Nobody clicked the ad So nobody got these emails. With so few people, no clicks is normal");
     expect(said).not.toMatch(/didn’t finish|Test again|reached this page/);
   });
   test("emails that nobody got are the finding, not a failure", () => {
     const html = ended(page(0, { failure: NOBODY_SIGNED }), part(2, "failed", { headline: NOBODY_SIGNED })), said = text(html);
-    expect(said).toContain("Nobody signed up on the page So nobody got these emails. That is the finding");
+    expect(said).toContain("Nobody signed up on the page So nobody got these emails. With so few people on the page, no sign-ups is normal");
     expect(said).not.toMatch(/didn’t finish|Test again/);
     expect(said).toContain("Whole campaign");
   });
@@ -91,7 +91,7 @@ describe("the parts of a campaign", () => {
 describe("ended without a report", () => {
   test("nobody clicked: the finding, not a failure", () => {
     const html = ended(page(0, { failure: NOBODY }), info("failed", { headline: NOBODY })), said = text(html);
-    expect(said).toContain("Nobody clicked the ad So nobody reached this page. That is the finding");
+    expect(said).toContain("Nobody clicked the ad So nobody reached this page. With so few people, no clicks is normal");
     expect(said).not.toMatch(/didn’t finish|Test again/);
     expect(html).toContain('href="/app/compare/ad"');
   });

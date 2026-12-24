@@ -228,7 +228,7 @@ describe("an email test on a Mac", () => {
     expect((await prepare({ ...who, place: "mac", macPages: true }, page, start)).setup.subject).toMatchObject({ type: "page" });
   });
 
-  test("a retest of an email test goes back to a Mac only when it plays emails", async () => {
+  test("an email is never retested: its old version would be played again", async () => {
     const raw = (await import("@climbos/engine/shared/examples.json", { with: { type: "json" } })).default as unknown as { run: { setup: Record<string, unknown>; analysis: { findings: { id: string }[] }; visits: { id: string }[] } };
     const made = { ...raw.run, setup: { ...raw.run.setup, signedIn: false, subject: { type: "newsletter", title: "Picks", text: "Hi", files: [], fields: { seed: "0a1b2c3d" } } } };
     const created: Record<string, unknown>[] = [];
@@ -238,9 +238,8 @@ describe("an email test on a Mac", () => {
       throw new Error(`Not reached in tests: ${name}`);
     }) as never);
     const w = { token: "t", team: "team1" as never, source: "web" as const }, finding = made.analysis.findings[0]!.id;
-    expect(await failure(retest(w, "r1", finding, { macPages: true }))).toBe(NO_EMAILS);
-    await retest(w, "r1", finding, { macEmails: true });
-    expect(created[0]).toMatchObject({ place: "mac" });
+    expect(await failure(retest(w, "r1", finding, { macEmails: true }))).toBe("This would test the old newsletter again, so change it and start a new test of the new version.");
+    expect(created).toEqual([]);
   });
 });
 

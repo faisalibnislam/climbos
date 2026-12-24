@@ -1,4 +1,8 @@
 import Link from "next/link";
+import { notFound } from "next/navigation";
+import { cloud } from "@/server/cloud";
+import { token } from "@/server/session";
+import { openings } from "@/site/state";
 import { meta } from "@/site/seo";
 
 export const metadata = meta("/docs");
@@ -18,9 +22,18 @@ function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
     </table></div>
   );
 }
-const SECTIONS = [["keys", "API keys"], ["tests", "Tests"], ["result", "The result"], ["problems", "Problems and retests"], ["compare", "Comparisons"], ["reports", "Reports and links"], ["errors", "Errors and limits"], ["webhooks", "Webhooks"], ["mcp", "Chat apps (MCP)"], ["oauth", "Let your users connect"]] as const;
+const SECTIONS = [["keys", "API keys"], ["tests", "Tests"], ["subject", "Emails, ads and documents"], ["result", "The result"], ["problems", "Problems and retests"], ["compare", "Comparisons"], ["reports", "Reports and links"], ["errors", "Errors and limits"], ["webhooks", "Webhooks"], ["requests", "Audit requests"], ["mcp", "Chat apps (MCP)"], ["oauth", "Let your users connect"]] as const;
 
-export default function Docs() {
+/** Someone signed in whose team is let in reads it before it is public. */
+async function letIn() {
+  const t = await token();
+  if (!t) return false;
+  const me = await cloud("auth.me", { token: t }).catch(() => null);
+  if (me?.stage !== "full" || !me.team) return false;
+  return Boolean((await cloud("teams.get", { token: t, team: me.team }).catch(() => null))?.doors.api);
+}
+export default async function Docs() {
+  if (!(await openings()).api && !(await letIn())) notFound();
   return (
     <div className="mx-auto grid w-full max-w-[72rem] gap-x-16 px-5 pb-20 pt-12 sm:px-8 lg:grid-cols-[180px_minmax(0,1fr)]">
       <div className="lg:col-start-2">
@@ -52,13 +65,15 @@ export default function Docs() {
   -H "Idempotency-Key: release-214" \\
   -d '{ "url": "example.com", "visitors": 10, "credits_limit": 600 }'`}</Code>
           <Table head={["Field", "Meaning"]} rows={[
-            [<C key="a">url</C>, "The website. Required. It must be reachable from the internet"],
-            [<C key="a">mode</C>, <><C>blind</C>: visitors know nothing about the site (the default). <C>motivation</C>: each has a personal reason to visit. <C>task</C>: all try the same task. Page tests use reasons to read; task and blind modes are for websites</>],
+            [<C key="a">url</C>, "The website. Needed to test a website, and must be reachable from the internet"],
+            [<C key="a">subject</C>, <>What to test when it isn’t a website, such as an email. It needs no <C>url</C>. See <a className={link} href="#subject">Emails, ads and documents</a></>],
+            [<C key="a">mode</C>, <><C>motivation</C>: each has a personal reason to visit (the default). <C>blind</C>: visitors know nothing about the site. <C>task</C>: all try the same task. With a <C>subject</C>, <C>task</C> works only for a prototype, and <C>blind</C> for documents, press releases and product emails. The others use <C>motivation</C></>],
             [<C key="a">task</C>, <>What to try. Required with <C>mode: task</C></>],
             [<C key="a">goal</C>, <>With a task, how climbOS can see for itself who got there: <C>{"{ \"page\": \"/thank-you\" }"}</C>, <C>{"{ \"text\": \"Added to your cart\" }"}</C> or both</>],
             [<C key="a">quick_check</C>, <><C>true</C> sends three visitors and returns a one-page answer. It finds only the obvious problems</>],
             [<C key="a">trial_condition</C>, <>Makes one thing harder for everyone: <C>slow</C> connection, <C>largeText</C>, <C>returning</C> for a second visit, or <C>interrupted</C> halfway. Such a test gets no grade</>],
-            [<C key="a">compare_with</C>, <>A second website for the same visitors, at twice the cost. <C>compare_as</C> is <C>competitor</C> (the default) or <C>versions</C> of one design</>],
+            [<C key="a">project</C>, <>With <C>subject</C>: where the test belongs, by name or id, such as <C>Job search</C>. A new name makes a new project. Without it or <C>url</C>, the test goes where the last one of its type went</>],
+             [<C key="a">compare_with</C>, <>For a website test: a second website for the same visitors, at twice the cost. <C>compare_as</C> is <C>competitor</C> (the default) or <C>versions</C> of one design</>],
             [<C key="a">landing_page</C>, <>With a <C>subject</C> of type <C>searchAd</C>, <C>true</C> sends the people who click the ad on to its landing page, as a second test. Both share the limit. Without one, they get twice the team’s own</>],
             [<C key="a">own_language</C>, <><C>true</C> lets visitors who grew up with another language think in it, and see the site in it when it has one</>],
             [<C key="a">visitors</C>, "1 to 50"],
@@ -74,17 +89,46 @@ export default function Docs() {
             [<C key="a">POST /tests/:id/pause</C>, "Visitors stop after their current step"],
             [<C key="a">POST /tests/:id/resume</C>, <>Carries on. Add <C>{"{ \"credits_limit\": 1000 }"}</C> to raise the limit</>],
             [<C key="a">POST /tests/:id/finish</C>, "Writes the report from the visitors who are done"],
-            [<C key="a">POST /tests/:id/cancel</C>, "Stops without a report"],
+            [<C key="a">POST /tests/:id/cancel</C>, "Stops without a report. What it has cost so far isn’t given back"],
             [<C key="a">POST /tests/:id/questions</C>, <>Asks one visitor of a finished test something: <C>{"{ \"visitor\": \"V01\", \"question\": \"…\" }"}</C>. Uses a few credits</>],
             [<C key="a">DELETE /tests/:id</C>, "Deletes the test. It’s erased for good after 30 days"],
           ]} />
+        </Section>
+
+        <Section id="subject" title="Emails, ads and documents">
+          <P>Send a <C>subject</C> to test something other than a website. It has a <C>type</C>, a <C>title</C>, and what that type needs in <C>text</C>, <C>link</C> or <C>fields</C>.</P>
+          <Code label="Testing a newsletter">{`{ "project": "Spring campaign",
+  "visitors": 10,
+  "subject": {
+    "type": "newsletter",
+    "title": "Your spring order ships today",
+    "text": "Hi Sam, …",
+    "fields": { "fromAddress": "hello@example.com", "fromName": "Example" }
+  } }`}</Code>
+          <Table head={["Type", "What it needs"]} rows={[
+            [<C key="a">page</C>, <><C>title</C>, and <C>text</C> or a public <C>link</C> to a PDF, a picture or a text file</>],
+            [<><C>newsletter</C>, <C>coldEmail</C>, <C>pressRelease</C></>, <>The subject line as <C>title</C>, <C>fromAddress</C>, and <C>text</C> or a <C>link</C> to its web version. For HTML, set <C>format</C> to <C>html</C></>],
+            [<C key="a">productEmail</C>, <>The same, with <C>company</C> and <C>moment</C>: <C>welcome</C>, <C>receipt</C>, <C>reset</C>, <C>trial</C>, <C>shipped</C> or <C>other</C></>],
+            [<C key="a">searchAd</C>, <>The search as <C>title</C>, with <C>headlines</C> (3 to 15) and <C>descriptions</C> (2 to 4), one per line, and <C>finalUrl</C></>],
+            [<C key="a">socialPost</C>, <><C>text</C>, <C>name</C> and <C>feed</C>: <C>photo</C>, <C>work</C>, <C>short</C> or <C>video</C></>],
+            [<C key="a">profile</C>, <>The name as <C>title</C>, the description as <C>text</C>, <C>style</C> (<C>photo</C>, <C>work</C> or <C>short</C>) and <C>posts</C>, with an empty line between them</>],
+            [<C key="a">prototype</C>, <>A share <C>link</C> that anyone can view, and <C>device</C>: <C>phone</C> or <C>desktop</C></>],
+            [<><C>proposal</C>, <C>onePager</C></>, <><C>title</C> and <C>text</C>. A line that starts with # is a heading</>],
+            [<C key="a">jobPost</C>, <>The job as <C>title</C>, <C>text</C> and <C>company</C></>],
+            [<C key="a">aiAnswer</C>, <>The brand as <C>title</C>, and what buyers ask about as <C>category</C></>],
+            [<C key="a">brandVoice</C>, <><C>company</C>, and every piece in <C>text</C>, each after a line such as <C>=== Home page ===</C></>],
+            [<C key="a">support</C>, <><C>company</C>, and every exchange in <C>text</C> after a line such as <C>=== Exchange 1 ===</C>, with <C>--- reply ---</C> before the reply</>],
+          ]} />
+          <P>Everything besides <C>type</C>, <C>title</C>, <C>text</C> and <C>link</C> goes in <C>fields</C>. The API can’t upload files yet, so tests of a deck, a banner, a social ad, an email sequence, an app listing or a video start in climbOS. You can read their results here.</P>
+          <P>These tests aren’t compared with earlier ones, and their findings stay in their own report instead of the list of problems.</P>
         </Section>
 
         <Section id="result" title="The result">
           <Code label="A finished test">{`{
   "id": "3e0b7c52-…",
   "website": "example.com",
-  "status": "finished",            // waiting, running, paused, finished, interrupted, failed
+  "project": { "id": "example.com", "name": "example.com" },
+  "status": "finished",            // queued, running, paused, finished, interrupted, failed
   "paused_because": null,          // owner, limit, credit, month
   "visitors": 10,
   "visitors_done": 10,
@@ -115,11 +159,11 @@ export default function Docs() {
         </Section>
 
         <Section id="problems" title="Problems and retests">
-          <P>climbOS recognizes a problem when a later test of the same website sees it again, so each one has a history.</P>
+          <P>climbOS recognizes a problem when a later test of the same website sees it again, so each one has a history. This is for website tests.</P>
           <Table head={["Request", "Does"]} rows={[
             [<C key="a">GET /problems</C>, <>Lists problems, open and fixed. Add <C>?website=example.com</C> for one site. Each has the <C>latest_test</C> that saw it and its <C>finding</C> in that test</>],
             [<C key="a">POST /problems</C>, <>Marks one as fixed or open again: <C>{"{ \"id\": \"…\", \"fixed\": true }"}</C>. It opens by itself if a later test still sees it</>],
-            [<C key="a">POST /tests/:id/retest</C>, <>Starts a small test that looks at one problem only: <C>{"{ \"finding\": \"…\" }"}</C>. Up to ten of the visitors who ran into it go back</>],
+            [<C key="a">POST /tests/:id/retest</C>, <>Starts a small test that looks at one problem only: <C>{"{ \"finding\": \"…\" }"}</C>. Up to ten of the visitors who ran into it go back. For an email, a document or anything else, start a new test with the new version</>],
           ]} />
         </Section>
 
@@ -139,7 +183,7 @@ export default function Docs() {
             [<C key="a">GET /branding</C>, "The branding these carry, or null"],
             [<C key="a">GET /visitor-sets</C>, "Your team’s own visitors"],
           ]} />
-          <P>Once your team has branding, reports carry your logo, color and name and don’t mention climbOS. Set it up in <Link className={link} href="/app/settings/branding">Settings, Branding</Link>.</P>
+          <P>Once your team has branding, reports carry your logo, color and name and don’t mention climbOS. Share links start with climbos.app until you add your own domain. Set both up in <Link className={link} href="/app/settings/branding">Settings, Branding</Link>.</P>
         </Section>
 
         <Section id="errors" title="Errors and limits">
@@ -169,6 +213,38 @@ export function verify(headers, rawBody, secret) {   // secret: whsec_…
     return given.length === want.length && timingSafeEqual(given, want);
   });
 }`}</Code>
+        </Section>
+
+        <Section id="requests" title="Audit requests">
+          <P>Visitors of your own website ask for an audit, climbOS runs it, and the report goes back to them in your name. Connect your website under Audit requests in climbOS. It gets a key that can only hand in requests, and settings for what runs, who says yes, what the visitor gets and what it may cost in a month.</P>
+          <P>Keep the key on your server. The page on your website calls your server, and your server calls climbOS.</P>
+          <Table head={["Call", "What it does"]} rows={[
+            [<C key="a">GET /requests/options</C>, <>What may be asked for, what each type needs in <C>url</C> or <C>subject</C>, and what to ask the person for</>],
+            [<C key="a">POST /requests</C>, <>Hands one in. Send an <C>Idempotency-Key</C> of your own, so a second press makes no second audit</>],
+            [<C key="a">GET /requests/:id</C>, <>Where it stands, and its results once it is ready</>],
+            [<C key="a">GET /requests/:id/report</C>, <>The PDF, or <C>?format=html</C>. Only when visitors get the whole report as a file</>],
+          ]} />
+          <Code label="Asking for an audit">{`curl https://climbos.app/api/v1/requests \\
+  -H "Authorization: Bearer cos_live_…" \\
+  -H "Idempotency-Key: form-8f1c" \\
+  -H "Content-Type: application/json" \\
+  -d '{ "url": "shop.com", "email": "sam@shop.com", "name": "Sam", "may_test": true, "visitor_ip": "203.0.113.9" }'`}</Code>
+          <Code label="The answer">{`{
+  "id": "req_…",
+  "state": "confirm_email",
+  "says": "We sent you an email. Press the link in it, and your audit starts.",
+  "report_url": null
+}`}</Code>
+          <P>Show the person the sentence in <C>says</C>. <C>may_test</C> is true once they said that the website is theirs, or that they may have it tested. <C>visitor_ip</C> is the person’s own address, so one person can’t ask for many.</P>
+          <P>The states are <C>confirm_email</C>, <C>waiting_for_approval</C>, <C>checking</C>, <C>testing</C>, <C>ready</C>, <C>refused</C> and <C>failed</C>. These webhooks tell your server about each change, with the person’s details, so it can write to them:</P>
+          <Table head={["Event", "When, and what it carries"]} rows={[
+            [<C key="a">request.confirm</C>, <>Send the person <C>confirm_url</C>. The audit starts when they press the button on that page. It is never in an answer, so nobody else can press it</>],
+            [<C key="a">request.checked</C>, <>The technical checks are in, under <C>checks</C>, while the visitors still visit</>],
+            [<C key="a">request.ready</C>, <>The main problems under <C>result</C>, <C>report_url</C>, and <C>pdf</C> when there is a file to fetch</>],
+            [<C key="a">request.failed</C>, "It didn’t work. Your team is told why in climbOS"],
+          ]} />
+          <P>If you would rather not send emails yourself, choose climbOS, in your name, in the connection’s settings. People’s details are deleted after 90 days.</P>
+          <P>An AI chat on your website can do the same over MCP. Give it <C>https://climbos.app/api/mcp</C> with the connection’s key as the bearer token. It then has three tools: <C>audit_options</C>, <C>request_audit</C> and <C>get_audit</C>.</P>
         </Section>
 
         <Section id="mcp" title="Chat apps (MCP)">

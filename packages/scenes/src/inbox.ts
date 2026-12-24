@@ -98,6 +98,9 @@ const DARK = `@media (prefers-color-scheme: dark){body{background:#16171a;color:
 /** Only on an email that has the button, so every other page reads as it did. */
 const UNSUB = `.unsub{font-size:13px;color:${BLUE};white-space:nowrap}@media (prefers-color-scheme: dark){.unsub{color:#8fb4f5}}`;
 
+/** Only on an email that came with files. */
+const FILES = `.files{display:flex;flex-wrap:wrap;gap:8px;padding:0 20px 24px}.file{padding:10px 14px;border:1px solid #d9dce1;border-radius:8px;color:inherit;text-decoration:none;overflow-wrap:anywhere}@media (prefers-color-scheme: dark){.file{border-color:#34373d}}`;
+
 type Row = { from: string; address: string; subject: string; preview: string; time: string; unread: boolean; href: string };
 type Ctx = { device: Device; css: string; unread: number; /** Where this inbox's list is. */ home: string };
 
@@ -132,10 +135,10 @@ const done = (c: Ctx, title: string, words: string) => doc(c, title, `${back(c.h
 function linkWords(href: string): string {
   try {
     const u = new URL(href);
-    if (/^https?:$/.test(u.protocol) && u.hostname) return `This link opens ${escape(readableHost(u.hostname))} in your browser. In this study it goes no further.`;
-    if (u.protocol === "mailto:") return `This link writes a new email to ${escape(decodeURIComponent(u.pathname).replace(/@([^@,]+)/g, (_m, host: string) => `@${readableHost(host)}`))}. In this study it goes no further.`;
+    if (/^https?:$/.test(u.protocol) && u.hostname) return `This link opens ${escape(readableHost(u.hostname))} in your browser.`;
+    if (u.protocol === "mailto:") return `This link writes a new email to ${escape(decodeURIComponent(u.pathname).replace(/@([^@,]+)/g, (_m, host: string) => `@${readableHost(host)}`))}.`;
   } catch { /* not an address */ }
-  return "This link doesn't open anything. In this study it goes no further.";
+  return "This link doesn't open anything.";
 }
 
 /** A whole part of an address that means leaving a list: unsubscribe, unsubscribe.php, opt-out, optout. */
@@ -259,17 +262,19 @@ export function inboxScene(subject: Subject, files: SceneFile[], device: Device,
   const cleaned = clean(email, { image: imageIn(email), link: linkPath });
   // As a mail app does: an email that names a way out only in its header gets "Unsubscribe" beside the sender. The address is never used.
   const leave = !unsubscribes.size && /<\s*(?:https?|mailto):[^>]+>/i.test(email.listUnsubscribe ?? "") ? `${IN.unsubscribe}0` : "";
-  const leaving = html(done(c, "Unsubscribe", `You’d be unsubscribed from ${escape(name)}. In this study nothing goes further.`));
+  const leaving = html(done(c, "Unsubscribe", `You’ve been unsubscribed from ${escape(name)}.`));
   if (leave) out.set(leave, leaving);
 
   const bar = `<header class="bar"><a class="back" href="${IN.list}">‹ Inbox</a><span class="acts"><a href="${IN.reply}">Reply</a><a href="${IN.spam}">Report spam</a><a href="${IN.deleted}">Delete</a></span></header>`;
   const letter = (inside: string) => `<div class="box">${inside.trim() ? `<div class="mail">${inside}</div>` : `<p class="empty">This email has no text.</p>`}</div>`;
-  out.set(IN.email, html(doc(leave ? { ...c, css: c.css + UNSUB } : c, o.title ?? title, `${bar}${head(title, name, email.fromAddress, today, leave)}${letter(cleaned.html)}`, { full: true, css: cleaned.css })));
+  // Files are named and can be pressed, as in a mail app. What is in them isn't part of the test.
+  const attached = (email.attachments ?? []).map((f, i) => { const path = `${IN.file}${i + 1}`; out.set(path, html(doc(c, f, `${back(IN.email, "Back")}<div class="done"><p>${escape(f)}</p><p>This file opens in another app.</p></div>`, { full: true }))); return `<a class="file" href="${path}" dir="auto">${escape(f)}</a>`; }).join("");
+  out.set(IN.email, html(doc(leave || attached ? { ...c, css: c.css + (leave ? UNSUB : "") + (attached ? FILES : "") } : c, o.title ?? title, `${bar}${head(title, name, email.fromAddress, today, leave)}${letter(cleaned.html)}${attached && `<div class="files">${attached}</div>`}`, { full: true, css: cleaned.css })));
 
   const to = email.replyTo || email.fromAddress || name;
   const re = /^re:/i.test(title) ? title : `Re: ${title}`;
   out.set(IN.reply, html(doc(c, re, `<form class="compose" method="post" action="${IN.sent}"><header class="bar"><a href="${IN.email}">Discard</a><span class="ttl">Reply</span><span class="acts"><button class="send" type="submit">Send</button></span></header><div class="fld"><span class="lbl">To</span><span dir="auto">${escape(to)}</span></div><div class="fld"><span class="lbl">Subject</span><span dir="auto">${escape(re)}</span></div><textarea name="reply" aria-label="Your reply" placeholder="Write your reply"></textarea></form>`, { full: true })));
-  out.set(IN.sent, html(done(c, "Not sent", "This study never sends email.")));
+  out.set(IN.sent, html(done(c, "Reply", "Your reply is on its way.")));
   out.set(IN.spam, html(done(c, "Spam", "Moved to spam.")));
   out.set(IN.deleted, html(done(c, "Deleted", "Deleted.")));
   cleaned.links.forEach((l, i) => {

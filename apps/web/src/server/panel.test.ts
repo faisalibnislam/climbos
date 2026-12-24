@@ -35,6 +35,7 @@ beforeEach(() => {
     if (name === "panels.create") { if (viewer) throw new CloudError("forbidden", "Viewers can’t do this."); return "p1"; }
     if (name === "panels.previous") return earlier;
     if (name === "keys.touch") return null;
+    if (name === "keys.scopes") return ["runs:write"];
     if (name === "credits.balance") return { balance: 5 * DOLLAR, held: 0 };
     if (name === "models.ofTeam") return { team: "team1", use: start.use };
     if (name === "runs.create") return { uuid: args.uuid, status: "queued" };

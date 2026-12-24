@@ -3,6 +3,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { fail, HOUR, MINUTE, normEmail, sha256 } from "./lib";
 import { hasMacApp } from "./localMcp";
+import { through } from "./doors";
 
 type Ctx = QueryCtx | MutationCtx;
 export type Role = Doc<"members">["role"];
@@ -71,7 +72,7 @@ export async function roleIn(ctx: Ctx, user: Doc<"users">, teamId: Id<"teams">, 
 
 /** A person, an API key or a connected app: whichever the token belongs to. A person needs `least`; by default viewers may read but not write. */
 export async function caller(ctx: Ctx, token: string, teamId: Id<"teams"> | null, scope: Scope, least?: Role): Promise<{ team: Doc<"teams">; user?: Doc<"users">; program: boolean }> {
-  if (token.startsWith("cos_")) {
+  if (token.startsWith("cos_") && !token.startsWith("cos_rq_")) {
     const hash = await sha256(token);
     const oauth = token.startsWith("cos_at_");
     const key = oauth ? null : await ctx.db.query("apiKeys").withIndex("by_hash", (q) => q.eq("hash", hash)).unique();
@@ -80,6 +81,7 @@ export async function caller(ctx: Ctx, token: string, teamId: Id<"teams"> | null
     if (!found) fail("signed_out", oauth ? "This connection has ended. Connect climbOS again." : "This API key isn’t valid.");
     const team = await ctx.db.get(found.team);
     if (!team || team.deletedAt || (teamId && teamId !== found.team)) fail("not_found", "That team doesn’t exist.");
+    await through(ctx, team, oauth ? "mcp" : "either");
     if (!found.scopes.includes(scope)) fail("forbidden", `This needs the ${scope} permission.`);
     const owner = await ctx.db.get(grant ? grant.user : team.owner);
     if (!owner || owner.suspended) fail("suspended", "This account is suspended. Contact climbOS support.");
@@ -88,6 +90,12 @@ export async function caller(ctx: Ctx, token: string, teamId: Id<"teams"> | null
     // A connected app can do no more than its person: a viewer’s app only reads.
     if (m && !scope.endsWith(":read") && !atLeast(m.role, least ?? "member")) fail("forbidden", REFUSED[least ?? "member"]);
     return { team, user: grant ? owner : undefined, program: true };
+  }
+  // The pass of one audit request, which only the web server holds, for as long as it starts or reads that request's test.
+  if (token.startsWith("cos_rq_")) {
+    const hash = await sha256(token), ask = await ctx.db.query("asks").withIndex("by_pass", (q) => q.eq("pass", hash)).unique(), team = ask && (ask.passUntil ?? 0) > Date.now() ? await ctx.db.get(ask.team) : null;
+    if (!team || team.deletedAt || !["runs:read", "runs:write", "branding:read"].includes(scope)) return fail("signed_out", "This request has ended.");
+    return { team, program: true };
   }
   if (!teamId) fail("invalid", "Choose a team.");
   const m = await member(ctx, token, teamId, least ?? (scope.endsWith(":read") ? "viewer" : "member"));

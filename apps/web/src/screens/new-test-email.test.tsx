@@ -4,10 +4,10 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Setup } from "@climbos/engine";
-import { refuseFile, typeLook } from "@/lib/test-types";
+import { refuseFile, typeLook, TYPE_TABS } from "@/lib/test-types";
 import { mimeOf } from "@/lib/uploads";
 import { blank, type Draft, type DraftSubject } from "./app";
-import { againOf, macPlays, offersMac, pickType, subjectStart, TypePicker, waitsForMac } from "./new-test-types";
+import { againOf, macPlays, offersMac, pickType, subjectStart, opened, TypeChooser, waitsForMac } from "./new-test-types";
 import { emailWhy, filled, filledLate, prefill, senderSite, SubjectForm, subjectWhy } from "./new-test-email";
 import { draft } from "./app";
 import { forTest } from "./visitors";
@@ -20,9 +20,11 @@ const file = (over: Partial<DraftSubject["files"][number]> = {}) => ({ key: "k1"
 const form = (d: Draft) => html(<SubjectForm d={d} set={() => {}} add={() => {}} remove={() => {}} />);
 const signed = readFileSync(fileURLToPath(new URL("../../../../packages/email/test/fixtures/signed.eml", import.meta.url)));
 
+/** Every tab of the list, one after another. */
+const everyTab = (value: Parameters<typeof TypeChooser>[0]["value"]) => { const out = TYPE_TABS.map((g) => { opened.tab = g.title; return html(<TypeChooser value={value} onChange={() => {}} />); }).join(""); opened.tab = null; return out; };
 describe("the type picker", () => {
   test("lists Website, Page, Newsletter and Cold email, each with its own icon", () => {
-    const out = html(<TypePicker value="website" onChange={() => {}} />);
+    const out = everyTab("website");
     for (const name of ["Website", "Page", "Newsletter", "Cold email"]) expect(out).toContain(`>${name}<`);
     expect(typeLook("newsletter")).toMatchObject({ title: "Newsletter", note: "Readers find it in their inbox", icon: "newspaper", shows: ".eml or .html files, or pasted text" });
     expect(typeLook("coldEmail")).toMatchObject({ title: "Cold email", note: "The people you target find it in a busy work inbox", icon: "paper-plane", shows: ".eml or .html files, or pasted text" });
@@ -37,7 +39,7 @@ describe("the type picker", () => {
     // Text or HTML is picked on climbOS's own control; text comes first.
     expect(out).toMatch(/role="radiogroup" aria-label="What you paste"/);
     expect(out).toMatch(/aria-checked="true"[^>]*>Paste text</);
-    expect(out).toContain('aria-label="Quick check"');
+    expect(out).not.toContain('aria-label="Quick check"');
     expect(out).not.toContain('aria-label="Paste the text"');
     // Each field is named once: the visible name is for the eye, the field's own label for screen readers.
     expect(out).toContain('<span aria-hidden="true" class="text-ui font-medium">Subject line</span>');
@@ -65,7 +67,7 @@ describe("why an email test can't start yet", () => {
     expect(emailWhy(email({ title: "Spring sale", fields: { fromAddress: "news@shop.com" }, text: "Hello" }))).toBeNull();
     expect(emailWhy(email({ title: "Spring sale", fields: { fromAddress: "news@shop.com" }, link: "shop.com/news/spring" }))).toBeNull();
     expect(emailWhy(email({ title: "Spring sale", fields: { fromAddress: "news@shop.com" }, files: [file()] }))).toBeNull();
-    expect(emailWhy({ ...email({ title: "Spring sale", fields: { fromAddress: "news@shop.com" }, text: "Hello" }), address: "" })).toBe("Type the website this is for.");
+    expect(emailWhy({ ...email({ title: "Spring sale", fields: { fromAddress: "news@shop.com" }, text: "Hello" }), address: "" })).toBeNull();
     // The same upload states as a page.
     const ready = { title: "Spring sale", fields: { fromAddress: "news@shop.com" } };
     expect(emailWhy(email({ ...ready, files: [file({ id: undefined, progress: 0.5 })] }))).toBe("Wait for the files to finish uploading.");
@@ -108,7 +110,10 @@ describe("an added .eml", () => {
   test("read after the person switched types, it fills the email it belongs to and nothing on the form shown", () => {
     const eml = { name: "offer.eml", size: 2048 }, found = { title: "Signed offer", fromAddress: "shop@mail.example.com" }, d = { ...email({ files: [file({ id: undefined, progress: 0.2 })] }), address: "" };
     const here = filledLate(d, "newsletter", eml, found);
-    expect(here).toMatchObject({ subject: { title: "Signed offer" }, address: "https://example.com" });
+    // Who sends an email doesn't say which project the test belongs to. Only a whole campaign has one website, the sender's.
+    expect(here).toMatchObject({ subject: { title: "Signed offer" } });
+    expect(here).not.toHaveProperty("address");
+    expect(filledLate({ ...d, campaign: { ad: "searchAd", limit: "" } }, "newsletter", eml, found)).toMatchObject({ address: "https://example.com" });
     // Website is shown: the email waits behind it, and the website's own address box stays as it is.
     const site = filledLate(pickType(d, "website"), "newsletter", eml, found)!;
     expect(site).toMatchObject({ subject: { type: "newsletter", title: "Signed offer" } });
@@ -163,7 +168,7 @@ describe("starting an email test", () => {
       { name: "offer.eml", mime: "message/rfc822", size: 9, asset: "as1" },
       { name: "remote-1.png", mime: "image/png", size: 9, asset: "as2", source: "https://cdn.shop.com/a.png" },
     ], fields } } as unknown as Setup;
-    expect(againOf(s, "shop.com")).toEqual({ address: "https://shop.com", type: "newsletter", subject: { type: "newsletter", title: "Spring sale", text: "", files: [{ key: "as1", id: "as1", name: "offer.eml", mime: "message/rfc822", size: 9, progress: 1 }], fields } });
+    expect(againOf(s, "shop.com")).toEqual({ address: "https://shop.com", project: "shop.com", type: "newsletter", subject: { type: "newsletter", title: "Spring sale", text: "", files: [{ key: "as1", id: "as1", name: "offer.eml", mime: "message/rfc822", size: 9, progress: 1 }], fields } });
     // A link's page was kept as a file when it started: testing again fetches the link anew instead.
     const linked = { ...s, subject: { ...s.subject!, link: "https://shop.com/news", files: [{ name: "news.html", mime: "text/html", size: 9, asset: "as3" }] } } as Setup;
     expect(againOf(linked, "shop.com").subject).toMatchObject({ link: "https://shop.com/news", files: [] });
@@ -210,20 +215,3 @@ describe("the paste choice", () => {
   });
 });
 
-describe("templates on the email form", () => {
-  test("a newsletter shows its four templates and a cold email four others", () => {
-    const news = form(email());
-    for (const t of ["Monthly newsletter", "Sale or promotion", "Product update", "Quick subject check"]) expect(news).toContain(`>${t}<`);
-    expect(news).not.toContain(">First cold email<");
-    const cold = form(email({}, "coldEmail"));
-    for (const t of ["First cold email", "Follow-up email", "To small-business owners", "Quick check"]) expect(cold).toContain(`>${t}<`);
-    expect(cold).not.toContain(">Monthly newsletter<");
-    expect(news).toContain("Start from a template");
-    expect(news.indexOf("Start from a template")).toBeLessThan(news.indexOf("The email<"));
-  });
-
-  test("the picked template is marked, and with none picked the first tile can still be reached by keyboard", () => {
-    expect(form({ ...email(), template: "sale-newsletter" })).toMatch(/aria-checked="true"[^>]*>(?:(?!<button).)*Sale or promotion/s);
-    expect(form(email())).toMatch(/role="radio" aria-checked="false" tabindex="0"/);
-  });
-});

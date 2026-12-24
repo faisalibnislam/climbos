@@ -216,7 +216,7 @@ describe("testing the new subject lines with the same people", () => {
     expect(rest[2]).toEqual(rest[0]);
     // The same people, seed, files and type everywhere, with the original visits' reasons and no second group.
     // V05 of the examples never got a reason: every side has the engine's fallback for them instead of writing new ones.
-    const reasons = Object.fromEntries(stored.visits.map((v) => [v.id, v.situation || "A link to this newsletter caught your eye while you were online."]));
+    const reasons = Object.fromEntries(stored.visits.map((v) => [v.id, v.situation || "You have a few minutes for your email."]));
     expect(stored.visits.some((v) => !v.situation)).toBe(true);
     for (const s of setups) {
       expect(s.personas).toEqual(stored.setup.personas);

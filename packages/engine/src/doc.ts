@@ -45,8 +45,8 @@ export function boardPage(path: string): string | null {
 /** A paragraph can hold line breaks. A picture is named by its file among the scene's. */
 export type DocBlock = { t: "h"; text: string; level: 1 | 2 | 3 } | { t: "p"; text: string } | { t: "li"; text: string } | { t: "table"; rows: string[][] } | { t: "pic"; name: string; alt: string };
 export type DocSheet = { title: string; blocks: DocBlock[] };
-/** `total` is how many sheets the file has, `embedded` how many files inside it weren't opened, `hidden` how many pictures aren't shown. `trimmed` is set when some of a page didn't fit. `unread` is which slides couldn't be read, from 1: they are empty. `edges` is what a Word file's page headers and footers say, which nobody is shown. */
-export type Doc = { sheets: DocSheet[]; total: number; embedded: number; hidden: number; trimmed?: true; unread?: number[]; edges?: string };
+/** `total` is how many sheets the file has, `embedded` how many files inside it weren't opened, `hidden` how many pictures aren't shown. `trimmed` is set when some of a page didn't fit. `unread` is which slides couldn't be read, from 1: they are empty. `edges` is what a Word file's page headers and footers say, which nobody is shown. `lost` is how many charts, and drawings such as arrows, a PowerPoint or Word file has that can't be read from it. */
+export type Doc = { sheets: DocSheet[]; total: number; embedded: number; hidden: number; lost?: { charts: number; drawings: number }; trimmed?: true; unread?: number[]; edges?: string };
 
 const segments = new Intl.Segmenter("en", { granularity: "word" });
 export function words(text: string): number {
@@ -104,7 +104,8 @@ export function fitDoc(raw: unknown): Doc | null {
   const edges = typeof given.edges === "string" ? cutText(plain(given.edges), MOST_EDGE_TEXT).trim() : "";
   const sheets = all.slice(0, MOST_SHEETS).map((s) => ({ title: typeof s.title === "string" ? cutText(plain(s.title), MOST_SHEET_TITLE) : "", blocks: held((Array.isArray(s.blocks) ? s.blocks : []).flatMap(block)) }));
   const unread = (Array.isArray(given.unread) ? given.unread : []).filter((n): n is number => Number.isInteger(n) && n > 0 && n <= sheets.length);
-  return sheets.length ? { sheets, total: Math.max(whole(given.total), given.sheets.length), embedded: whole(given.embedded), hidden, ...(trimmed ? { trimmed } : {}), ...(unread.length ? { unread } : {}), ...(edges ? { edges } : {}) } : null;
+  const gone = record(given.lost), lost = { charts: whole(gone.charts), drawings: whole(gone.drawings) };
+  return sheets.length ? { sheets, total: Math.max(whole(given.total), given.sheets.length), embedded: whole(given.embedded), hidden, ...(lost.charts || lost.drawings ? { lost } : {}), ...(trimmed ? { trimmed } : {}), ...(unread.length ? { unread } : {}), ...(edges ? { edges } : {}) } : null;
 }
 
 const letters = new Intl.Segmenter("en", { granularity: "grapheme" });
@@ -159,8 +160,8 @@ export function sheetsOf(blocks: DocBlock[]): DocSheet[] {
   turn();
   return out;
 }
-/** Pasted text: "# " starts a heading, "- " a list item, and an empty line parts paragraphs. */
-export function textDoc(text: string): Doc {
+/** The blocks of a pasted text: "# " starts a heading, "- " a list item, and an empty line parts paragraphs. */
+export function textBlocks(text: string): DocBlock[] {
   const blocks: DocBlock[] = [], lines: string[] = [];
   const end = () => { if (lines.length) blocks.push({ t: "p", text: lines.join("\n") }); lines.length = 0; };
   for (const raw of plain(text).split("\n")) {
@@ -171,12 +172,16 @@ export function textDoc(text: string): Doc {
     else end();
   }
   end();
-  const sheets = sheetsOf(blocks);
+  return blocks;
+}
+/** Pasted text as pages. */
+export function textDoc(text: string): Doc {
+  const sheets = sheetsOf(textBlocks(text));
   return { sheets: sheets.slice(0, MOST_SHEETS), total: sheets.length, embedded: 0, hidden: 0 };
 }
 
 /** What the free checks read. `drawn` is a PDF or a picture, shown as designed. `smallest` is the smallest text's height as a share of the page's, for a PDF. A sheet's `text` is 4,000 characters at most. `trimmed` is set when pages were shown shortened. `edges` is the text of a Word file's page headers and footers. */
-export type DocFacts = { drawn: boolean; total: number; shown: number; scanned: boolean; embedded: number; hidden: number; trimmed?: true; unread?: number[]; edges?: string; sheets: { title: string; words: number; text: string; smallest: number | null }[] };
+export type DocFacts = { drawn: boolean; total: number; shown: number; scanned: boolean; embedded: number; hidden: number; lost?: Doc["lost"]; trimmed?: true; unread?: number[]; edges?: string; sheets: { title: string; words: number; text: string; smallest: number | null }[] };
 
 /** The files each document can be. */
 export function showsDoc(type: SubjectType, mime: string): boolean {
@@ -186,6 +191,9 @@ export function showsDoc(type: SubjectType, mime: string): boolean {
 export const FORMS = ["onePager", "caseStudy", "leadMagnet"] as const;
 export type DocForm = (typeof FORMS)[number];
 export const FORM_TITLES: Record<DocForm, string> = { onePager: "One-pager", caseStudy: "Case study", leadMagnet: "Lead magnet" };
+
+/** The mark a start puts on a case study or a lead magnet, which people read for as long as it holds them. Only a one-pager is skimmed against a clock. Tests from before the mark all had one. */
+export const untimed = (form: string | undefined): Record<string, string> => (form === "caseStudy" || form === "leadMagnet" ? { clock: "none" } : {});
 
 /** What a sender hopes people remember, one thing a line, as typed: a list's marks are left out. */
 export const pointsIn = (typed: string): string[] => typed.split(/\r\n|\n|\r/).map((l) => l.trim().replace(/^[-*•]\s+/, "").trim()).filter(Boolean);

@@ -13,8 +13,9 @@ import { DOLLAR } from "./money";
 import { remember } from "./projects";
 import { audience, runKind } from "./schema";
 import * as signIns from "./signIns";
-import { canBePlayed, needsOf, startRuns } from "./runs";
+import { canBePlayed, needsOf, startedFrom, startRuns } from "./runs";
 import { mayPlayOnMac } from "./localMcp";
+import { nameOf } from "./named";
 
 const teamArg = v.union(v.id("teams"), v.null());
 const weight = v.union(v.literal("equal"), v.literal("visitors"));
@@ -59,7 +60,7 @@ export async function gradeOf(ctx: QueryCtx | MutationCtx, s: Doc<"studies">, ro
 async function shape(ctx: QueryCtx, s: Doc<"studies">, user?: Doc<"users">, room?: Budget) {
   const { tests, score } = await gradeOf(ctx, s, room);
   return {
-    uuid: s.uuid, host: s.host, weight: s.weight as Weight, createdAt: s.createdAt, score, mine: Boolean(user && s.by === user._id),
+    uuid: s.uuid, host: s.host, project: await nameOf(ctx, s.team, s.host), weight: s.weight as Weight, createdAt: s.createdAt, score, mine: Boolean(user && s.by === user._id),
     matching: s.matching ? (JSON.parse(s.matching) as string[][]) : null, matchingFailed: s.matchingFailed === true,
     audiences: s.audiences.map((a, n) => ({ set: a.set, name: a.name, run: a.run, test: brief(tests[n]!) })),
   };
@@ -95,9 +96,11 @@ export const create = internalMutation({
     signedIn: v.optional(v.boolean()), kind: v.optional(runKind), folder: v.optional(v.string()),
     /** With source "chat": the chat app that plays every audience, one after another, on the person's Mac. */
     chat: v.optional(v.string()),
+    /** The test someone pressed Test again on: the first group's of an audience test. */
+    again: v.optional(v.string()),
     tests: v.array(v.object({ uuid: v.string(), body: v.string(), visitors: v.number(), limit: v.number(), audience })),
   },
-  handler: async (ctx, { token, team: teamId, folder, tests, chat, ...args }) => {
+  handler: async (ctx, { token, team: teamId, folder, tests, chat, again, ...args }) => {
     const { team, user, program } = await caller(ctx, token, teamId, "runs:write");
     if (args.source === "chat") { await mayPlayOnMac(ctx, token, user, team, true); if (args.signedIn) fail("invalid", "A chat app never signs in to the website."); }
     if (!UUID.test(args.uuid)) fail("invalid", "That test can’t be read.");
@@ -112,8 +115,10 @@ export const create = internalMutation({
     if (args.signedIn && (program || !user || !(await signIns.has(ctx, team._id, user._id, args.host)))) fail("invalid", "Sign in to the website first.");
     const host = args.host.trim().toLowerCase().replace(/^www\./, "").slice(0, 253), into = folder ? (await folderOf(ctx, team._id, folder))._id : undefined;
     if (args.source !== "chat") await canBePlayed(ctx, needsOf(tests.map((t) => t.body)));
-    await startRuns(ctx, team, user?._id, tests.map((t) => ({
-      uuid: t.uuid, body: t.body, visitors: t.visitors, limit: t.limit, host, date: args.date, source: args.source, place: args.source === "chat" ? ("mac" as const) : ("cloud" as const), chat: args.source === "chat" ? (chat ?? "Chat app") : undefined, signedIn: args.signedIn, kind: args.kind, folder: into, study: args.uuid, audience: t.audience,
+    const from: (string | undefined)[] = [];
+    for (const t of tests) from.push(await startedFrom(ctx, team._id, again, t.body, keptAudience(t.audience).set));
+    await startRuns(ctx, team, user?._id, tests.map((t, n) => ({
+      uuid: t.uuid, again: from[n], body: t.body, visitors: t.visitors, limit: t.limit, host, date: args.date, source: args.source, place: args.source === "chat" ? ("mac" as const) : ("cloud" as const), chat: args.source === "chat" ? (chat ?? "Chat app") : undefined, signedIn: args.signedIn, kind: args.kind, folder: into, study: args.uuid, audience: t.audience,
     })));
     const audiences = tests.map((t) => ({ ...keptAudience(t.audience), run: t.uuid }));
     await ctx.db.insert("studies", { team: team._id, uuid: args.uuid, host, audiences, weight: "equal", by: user?._id, createdAt: Date.now() });

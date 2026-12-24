@@ -52,14 +52,14 @@ describe("adShown", () => {
       const shown = adShown(s, p.id, "desktop");
       expect(new Set(shown.headlines).size).toBe(3);
       expect(new Set(shown.descriptions).size).toBe(2);
-      expect(shown.sitelinks).toEqual(lines("Link", 4));
+      expect(shown.sitelinks).toEqual(lines("Link", 5));
       expect(adShown(s, p.id, "desktop")).toEqual(shown);
     }
     expect(counts(s, "desktop", lines("Headline", 15))).toEqual(Array(15).fill(2));
   });
   test("on a phone everyone sees 2 of 3 headlines and one description", () => {
     const s = setup(ad(3), people, "phone");
-    for (const p of people) expect(adShown(s, p.id, "phone")).toMatchObject({ headlines: { length: 2 }, descriptions: { length: 1 }, sitelinks: lines("Link", 2) });
+    for (const p of people) expect(adShown(s, p.id, "phone")).toMatchObject({ headlines: { length: 2 }, descriptions: { length: 1 }, sitelinks: lines("Link", 4) });
     const n = counts(s, "phone", lines("Headline", 3));
     expect(n.reduce((a, b) => a + b)).toBe(20);
     for (const c of n) expect([6, 7]).toContain(c);

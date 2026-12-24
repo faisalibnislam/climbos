@@ -72,8 +72,8 @@ test("the server fills in no limit, and sends a polite, signed-out visitor", asy
   expect(JSON.parse(args.setup as string)).toMatchObject({ polite: true, signedIn: false, mode: "motivation", spendLimit: 3 });
 });
 test("Projects marks a site that is only watched, with a tag and not a pill", () => {
-  const site = { host: "rival.example", competitor: true, pinned: false, order: null, folder: null, archived: false, latest: TESTS[1], grade: 84, gradeAt: NOW, trend: [72, 84], combined: false, running: false, tests: 2, problems: 0, nextAt: null, more: false };
-  const tests = { host: "rival.example", competitor: true, pinned: false, folder: null, archived: false, tests: [], audiences: [], more: false };
+  const site = { host: "rival.example", competitor: true, pinned: false, order: null, folder: null, archived: false, latest: TESTS[1], grade: 84, gradeAt: NOW, trend: [72, 84], move: null, report: null, combined: false, running: false, tests: 2, problems: 0, nextAt: null, more: false };
+  const tests = { host: "rival.example", competitor: true, pinned: false, folder: null, archived: false, tests: [], audiences: [], move: null, more: false };
   const marks = (competitor: boolean) => [<Projects key="a" />, <Project key="b" host="rival.example" />].map((el) => {
     at.data = { ...at.data, "projects.list": [{ ...site, competitor }], "projects.tests": { ...tests, competitor, tests: TESTS }, "folders.list": [] };
     return renderToStaticMarkup(el).match(/<span[^>]*>Competitor<\/span>/g) ?? [];

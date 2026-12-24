@@ -3,12 +3,12 @@
 // the people who click go on to its landing page. Lengths are counted by the engine's own rule, so the form and the free checks agree.
 import { AD_LIMITS, adLength, hostOf, KINDS, linesOf, webAddress, type SubjectType } from "@climbos/engine";
 import { charCount, oneLine } from "@/lib/subject-lines";
-import { applyTemplate, templatesFor } from "@/lib/templates";
 import { Card, cx, Field, Icon, Notice, Row, Switch, TextArea, Tiles, Waiting } from "@/ui/kit";
 import { draft, type Draft, type DraftSubject } from "./app";
 import { FromAccount } from "./from-account";
 import { inCampaign } from "./new-test-parts";
 import { pageOf } from "./new-test-types";
+import { siteOf } from "@/lib/home";
 
 /** Whether people meet this type of test on a results page. */
 export const isSerp = (type: SubjectType) => Boolean(KINDS[type]?.serp);
@@ -36,10 +36,10 @@ export function adWhy(d: Draft): string | null {
     const n = all.findIndex((t) => adLength(t) > TOO_LONG[part]);
     if (n >= 0) return `${name} ${n + 1} is over ${TOO_LONG[part]} characters. Google allows ${AD_LIMITS[part]}.`;
   }
-  const opens = webAddress(s.fields?.finalUrl ?? ""), site = webAddress(d.address);
+  const opens = webAddress(s.fields?.finalUrl ?? ""), brand = siteOf(d);
   if (!opens) return "Type the address the ad opens.";
-  if (!site) return "Type the website this is for.";
-  const brand = hostOf(site), host = hostOf(opens);
+  if (!brand) return d.campaign ? "Type the website this is for." : null;
+  const host = hostOf(opens);
   return host === brand || host.endsWith(`.${brand}`) ? null : `The ad’s address must be on ${brand} or one of its subdomains.`;
 }
 
@@ -78,22 +78,14 @@ export function StartState({ busy, error, chat, doing, className }: { busy: bool
 
 /** What a search ad test shows its searchers, which website it belongs to, the landing page test and the quick check. */
 export function AdForm({ d, set, here = false, chat = false, landing }: { d: Draft; set: (part: Partial<Draft>) => void; /** This Mac or a chat app plays it. */ here?: boolean; /** It is a chat app that plays it. */ chat?: boolean; /** Whether starting now also tests the landing page (`testsLanding`). */ landing: boolean }) {
-  const s = pageOf(d)!, fields = s.fields ?? {}, url = webAddress(d.address), /* A whole campaign has one website, and no template, landing page switch or quick check. */ part = inCampaign(d);
+  const s = pageOf(d)!, fields = s.fields ?? {}, /* A whole campaign has one website, and no template, landing page switch or quick check. */ part = inCampaign(d);
   const change = (part: Partial<DraftSubject>) => set({ subject: { ...s, ...part } }), field = (k: string) => (v: string) => change({ fields: { ...fields, [k]: v } });
   // Asked for, by hand or by a template, but This Mac is chosen: say what to do about it.
   const landingNote = d.landing && !landing ? (here ? `To test the landing page too, choose ${chat ? "climbOS" : "climbOS servers"} under When and where in step 3.` : "Turn this on to use climbOS servers and one group.") : "Optional. After the ad test, only the people who clicked go on to the page. Runs on climbOS servers.";
   // The website, from the address the ad opens, once that is typed in full.
-  const site = () => { const opens = webAddress(draft.now.subject?.fields?.finalUrl ?? ""); if (opens && !draft.now.address.trim()) set({ address: `https://${hostOf(opens)}` }); };
-  const templates = templatesFor(s.type), picked = templates.find((t) => t.id === d.template);
-  // A template only sets who searches and how; the ad and the website stay as typed.
-  const start = (id: string) => { const t = templates.find((x) => x.id === id); if (t) { const { set: group, sets, count, devices, kind, limit, confirm, landing, template } = applyTemplate(d, t); set({ set: group, sets, count, devices, kind, limit, confirm, landing, template }); } };
+  const site = () => { const opens = webAddress(draft.now.subject?.fields?.finalUrl ?? ""); if (opens && draft.now.campaign && !draft.now.address.trim()) set({ address: `https://${hostOf(opens)}` }); };
   return (
     <>
-      {!part && <section className="flex flex-col gap-2">
-        <h2 className="text-section-title">Start from a template</h2>
-        <p className="text-meta text-fg-2">Sets who searches and how. Your ad stays as typed.</p>
-        <Tiles<string> label="Start from a template" value={picked?.id ?? ""} onChange={start} options={templates.map((t) => ({ id: t.id, title: t.title, note: t.note, icon: t.quick ? "bolt" : "rectangle-ad" }))} />
-      </section>}
       <section className="flex flex-col gap-2">
         <h2 className="text-section-title">The search</h2>
         <Field label="Search term" placeholder="Such as emergency plumber" height="h-10" value={s.title} onChange={(title) => change({ title })} />
@@ -112,15 +104,9 @@ export function AdForm({ d, set, here = false, chat = false, landing }: { d: Dra
         <Counted title="Business name (optional)" label="Business name" placeholder="The website’s name if left empty" limit={AD_LIMITS.business} value={fields.business ?? ""} onChange={field("business")} />
         <LinesField label="Sitelinks" title="Sitelinks (optional)" rows={3} limit={AD_LIMITS.sitelink} most={AD_LIMITS.sitelinks} note="Extra links under the ad, one per line." value={fields.sitelinks ?? ""} onChange={field("sitelinks")} />
       </section>
-      {!part && <section className="flex flex-col gap-2">
-        <h2 className="text-section-title">Which website is this for?</h2>
-        <div className="relative"><Icon name="globe" size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-fg-3" /><Field label="Which website is this for?" inputMode="url" placeholder="example.com" height="h-11" className="!pl-10 text-[15px]" value={d.address} onChange={(address) => set({ address })} autoCapitalize="none" spellCheck={false} /></div>
-        <p className="text-meta text-fg-2">{url ? "The report is kept with this website’s other tests." : "The brand the ad is for. Its address must be on this website."}</p>
-      </section>}
       {!part && <Card>
         {/* The landing page test plays on climbOS servers, so choosing it leaves This Mac behind. */}
         <Row title="Then test the landing page" note={landingNote}><Switch label="Then test the landing page" on={landing} disabled={here} onChange={(on) => set({ landing: on, ...(on ? { place: "cloud" as const } : {}) })} /></Row>
-        <Row title="Quick check" note="Three searchers and a one-page answer, usually under 200 credits"><Switch label="Quick check" on={d.kind === "quick"} onChange={(on) => set({ kind: on ? "quick" : "full", limit: null })} /></Row>
       </Card>}
     </>
   );

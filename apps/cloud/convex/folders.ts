@@ -9,6 +9,8 @@ import { clientLetter } from "./letters";
 import { send } from "./mail";
 import { letter } from "./schedules";
 import { linkOf, shareOf } from "./shares";
+import { calledIn } from "./named";
+import { isNamed } from "./namedRules";
 
 const MOST = 5;
 
@@ -78,13 +80,14 @@ export async function mailReport(ctx: MutationCtx, folder: Doc<"folders">, run: 
   if (!clients.length || !team || !from) return 0;
   for (const _ of clients) await limit(ctx, `mail:${team._id}`, 100, DAY, "This team has emailed 100 reports today. Try again tomorrow.");
   const brand = team.branding?.on ? team.branding : null, name = brand?.company || team.name, color = brand && /^#[0-9a-f]{6}$/i.test(brand.color) ? brand.color : "#4d6043", site = process.env.SITE_URL ?? "https://climbos.app";
+  const called = await calledIn(ctx, team._id, run.host), title = isNamed(run.host) ? `Report for ${called}` : `Website report for ${called}`;
   const link = linkOf(team, await shareOf(ctx, run, folder.by)), grade = run.score === undefined ? "" : `Grade ${letter(run.score)}, ${Math.round(run.score)} of 100`, headline = line(run.headline ?? "");
   for (const c of clients) {
     // A team's own address also answers for this link, so the email names nobody else.
     const stop = `${team.domain?.verified ? `https://${team.domain.host}` : site}/stop/${c.token}`;
-    await send(ctx, c.email, `Website report for ${run.host}`, [`${name} has a new report on ${run.host}.`, "", ...(grade ? [grade] : []), ...(headline ? [headline] : []), "", `Read it: ${link}`, "", "The visitors in this report are simulated.", "", `Stop these emails: ${stop}`].join("\n"), {
+    await send(ctx, c.email, title, [`${name} has a new report on ${called}.`, "", ...(grade ? [grade] : []), ...(headline ? [headline] : []), "", `Read it: ${link}`, "", "The visitors in this report are simulated.", "", `Stop these emails: ${stop}`].join("\n"), {
       name, replyTo: from.email,
-      html: clientLetter({ from: name, host: run.host, color, grade: run.score === undefined ? null : [letter(run.score), String(Math.round(run.score))], headline, link, stop }),
+      html: clientLetter({ from: name, host: called, title, color, grade: run.score === undefined ? null : [letter(run.score), String(Math.round(run.score))], headline, link, stop }),
     });
   }
   return clients.length;

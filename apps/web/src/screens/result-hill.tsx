@@ -99,7 +99,7 @@ function Summary({ text }: { text: string }) {
 export function useSince(run: Run, info: Stored): Since | null {
   const { team } = useApp(), [ready, setReady] = useState(false), [since, setSince] = useState<Since | null | undefined>(undefined);
   useEffect(() => { const t = setTimeout(() => setReady(true), 600); return () => clearTimeout(t); }, []);
-  const go = ready && since === undefined && !run.setup.condition && drawsHill(run), panel = run.setup.remembers !== undefined;
+  const go = ready && since === undefined && !run.setup.condition && drawsHill(run), panel = run.setup.remembers !== undefined && !info.subject;
   const { data: recalled } = useData("panels.previous", go && !info.retestOf && panel ? { team, uuid: info.uuid } : null);
   // The two sides of a comparison are read together, so neither is held against an older test.
   const { data: site } = useData("projects.tests", go && !info.retestOf && !panel && !info.pair ? { team, host: info.host } : null);

@@ -8,8 +8,11 @@ export { visible };
 
 type PageText = { text: string; smallest: number | null };
 const MOST_PAGE_TEXT = 4000, MOST_LINE = 60;
-/** Stands where a picture that can't be shown was. */
-export const NOT_SHOWN = "Picture not shown";
+/** Stands where a picture that can't be shown was, and where a chart or a drawing was that a PowerPoint or Word file holds as numbers and lines, not as a picture. */
+export const NOT_SHOWN = "Picture not shown", NO_CHART = "Chart not shown", NO_DRAWING = "Drawing not shown";
+const GAPS: readonly string[] = [NOT_SHOWN, NO_CHART, NO_DRAWING];
+/** Whether a block only says that something isn't shown. */
+export const isGap = (b: DocBlock): boolean => b.t === "p" && GAPS.includes(b.text);
 /** A character can be many units long, so a text is held to this many before its characters are counted. */
 const MOST_UNITS = MOST_PAGE_TEXT * 10;
 const cut = (text: string) => cutText(text.slice(0, MOST_UNITS).toWellFormed(), MOST_PAGE_TEXT);
@@ -27,6 +30,9 @@ export function docOf(files: SceneFile[], from: string): Doc | null {
   let hidden = doc.hidden;
   const there = (block: DocBlock): DocBlock => {
     if (block.t !== "pic" || files.some((f) => f.name === block.name && f.from === from && shown(f))) return block;
+    // The runner names them so. They have a count of their own.
+    if (/^chart-/.test(block.name)) return { t: "p", text: NO_CHART };
+    if (/^drawing-/.test(block.name)) return { t: "p", text: NO_DRAWING };
     hidden++;
     return { t: "p", text: NOT_SHOWN };
   };
@@ -47,7 +53,7 @@ export const firstLine = (text: string): string => cutText(text.split("\n").map(
 
 /** Which page of a PDF a drawn picture is, from its name. */
 export const pageNo = (f: SceneFile) => Number(/^page-(\d+)\.png$/.exec(f.name)?.[1]);
-const wordsIn = (b: DocBlock) => (b.t === "pic" || (b.t === "p" && b.text === NOT_SHOWN) ? [] : b.t === "table" ? b.rows.map((r) => r.filter(Boolean).join(" ")) : [b.text]);
+const wordsIn = (b: DocBlock) => (b.t === "pic" || isGap(b) ? [] : b.t === "table" ? b.rows.map((r) => r.filter(Boolean).join(" ")) : [b.text]);
 function sheetFacts({ title, blocks }: DocSheet): DocFacts["sheets"][number] {
   const text = blocks.flatMap(wordsIn).join("\n");
   return { title, words: words(text), text: cut(text), smallest: null };
@@ -60,7 +66,7 @@ export function docFacts(subject: Subject, files: SceneFile[]): DocFacts | null 
   const { file, drawn } = readDoc(subject);
   if (!file || !drawn) {
     const doc = file ? docOf(files, file.name) : textDoc(subject.text ?? "");
-    return doc?.sheets.some((s) => visible(s.title) || s.blocks.some((b) => b.t === "pic" || wordsIn(b).some(visible))) ? { drawn: false, total: doc.total, shown: doc.sheets.length, scanned: false, embedded: doc.embedded, hidden: doc.hidden, ...(doc.trimmed ? { trimmed: true as const } : {}), ...(doc.unread ? { unread: doc.unread } : {}), ...(doc.edges ? { edges: doc.edges } : {}), sheets: doc.sheets.map(sheetFacts) } : null;
+    return doc?.sheets.some((s) => visible(s.title) || s.blocks.some((b) => b.t === "pic" || wordsIn(b).some(visible))) ? { drawn: false, total: doc.total, shown: doc.sheets.length, scanned: false, embedded: doc.embedded, hidden: doc.hidden, ...(doc.lost ? { lost: doc.lost } : {}), ...(doc.trimmed ? { trimmed: true as const } : {}), ...(doc.unread ? { unread: doc.unread } : {}), ...(doc.edges ? { edges: doc.edges } : {}), sheets: doc.sheets.map(sheetFacts) } : null;
   }
   const facts = (total: number, sheets: DocFacts["sheets"], scanned: boolean): DocFacts => ({ drawn: true, total, shown: sheets.length, scanned, embedded: 0, hidden: 0, sheets });
   // An uploaded picture has no words behind it, like a scanned page.

@@ -18,7 +18,7 @@ export function proxy(request: NextRequest) {
     return NextResponse.rewrite(url, { request: { headers } });
   }
   const dev = process.env.NODE_ENV !== "production", response = NextResponse.next({ request: { headers } });
-  if (!/^\/(r|stop)\//.test(path)) response.headers.set("content-security-policy", policy(dev, process.env.CLOUD_URL));
+  if (!/^\/(r|stop|audit)\//.test(path)) response.headers.set("content-security-policy", policy(dev, process.env.CLOUD_URL));
   response.headers.set("x-content-type-options", "nosniff");
   // What is set here wins over a route's own header. An address under /link/ holds a one-time code or state, so no other page is told of it.
   response.headers.set("referrer-policy", path.startsWith("/link/") ? "no-referrer" : "strict-origin-when-cross-origin");

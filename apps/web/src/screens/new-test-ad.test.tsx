@@ -2,9 +2,9 @@
 import { describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { adLength, type Setup } from "@climbos/engine";
-import { typeLook } from "@/lib/test-types";
+import { typeLook, TYPE_TABS } from "@/lib/test-types";
 import { blank, type Draft, type DraftSubject } from "./app";
-import { afterStart, againOf, macPlays, offersMac, pickType, subjectStart, TypePicker, waitsForMac } from "./new-test-types";
+import { afterStart, againOf, macPlays, offersMac, pickType, subjectStart, opened, TypeChooser, waitsForMac } from "./new-test-types";
 import { AdForm, adWhy, LinesField, StartState, testsLanding } from "./new-test-ad";
 import { subjectWhy } from "./new-test-email";
 import { studyAgain } from "./study";
@@ -21,18 +21,21 @@ const form = (d: Draft, here = false) => html(<AdForm d={d} set={() => {}} here=
 const field = (value: string, limit = 30, most = 15) => html(<LinesField label="Headlines" value={value} onChange={() => {}} limit={limit} most={most} note="One per line." />);
 const switchOf = (out: string, label: string) => out.match(new RegExp(`<[^>]*aria-label="${label}"[^>]*>`))![0];
 
+/** Every tab of the list, one after another. */
+const everyTab = (value: Parameters<typeof TypeChooser>[0]["value"]) => { const out = TYPE_TABS.map((g) => { opened.tab = g.title; return html(<TypeChooser value={value} onChange={() => {}} />); }).join(""); opened.tab = null; return out; };
 describe("the type picker", () => {
   test("lists Search ad with the others, and Search ad has its own look", () => {
-    const out = html(<TypePicker value="website" onChange={() => {}} />);
+    const out = everyTab("website");
     for (const name of ["Website", "Page", "Newsletter", "Cold email", "Search ad"]) expect(out).toContain(`>${name}<`);
     expect(typeLook("searchAd")).toMatchObject({ title: "Search ad", note: "Searchers meet it on a results page among other ads", icon: "rectangle-ad" });
   });
 });
 
 describe("the search ad form", () => {
-  test("shows the search, the ad, the website, the landing page switch and the quick check", () => {
+  test("shows the search, the ad and the landing page switch, and no website or quick check", () => {
     const out = form(pickType(blank(), "searchAd"));
-    for (const label of ["Search term", "Headlines", "Descriptions", "Address the ad opens", "Display path, first part", "Display path, second part", "Business name", "Sitelinks", "Which website is this for?", "Then test the landing page", "Quick check"]) expect(out).toContain(`aria-label="${label}"`);
+    for (const label of ["Search term", "Headlines", "Descriptions", "Address the ad opens", "Display path, first part", "Display path, second part", "Business name", "Sitelinks", "Then test the landing page"]) expect(out).toContain(`aria-label="${label}"`);
+    for (const label of ["Which website is this for?", "Quick check"]) expect(out).not.toContain(`aria-label="${label}"`);
     for (const text of ["The search<", "The ad<", "What people type before they see your ad.", "3 to 15, one per line. Each searcher sees two or three of them.", "0 of 15", "0 of 4"]) expect(out).toContain(text);
   });
 
@@ -50,18 +53,6 @@ describe("the search ad form", () => {
     expect(testsLanding(ad({}, { landing: true }), true)).toBe(false);
     expect(testsLanding(ad({}, { landing: true }), false)).toBe(true);
     expect(testsLanding(ad(), false)).toBe(false);
-  });
-});
-
-describe("the ad templates in the form", () => {
-  test("four tiles sit above the search, and the picked one is marked", () => {
-    const out = form(pickType(blank(), "searchAd"));
-    for (const title of ["Local service", "Online shop", "Software for business", "Quick headline check"]) expect(out).toContain(title);
-    expect(out.indexOf("Start from a template")).toBeGreaterThan(-1);
-    expect(out.indexOf("Start from a template")).toBeLessThan(out.indexOf("The search<"));
-    expect(out).toContain("Sets who searches and how. Your ad stays as typed.");
-    expect(out).not.toContain('aria-checked="true"');
-    expect(form(ad({}, { template: "ad-online-shop" }))).toContain('aria-checked="true"');
   });
 });
 
@@ -104,7 +95,7 @@ describe("why a search ad test can't start yet", () => {
     ["An ad can have at most 15 headlines.", ad({ headlines: Array.from({ length: 16 }, (_, n) => `H ${n}`).join("\n") })],
     ["Add at least 2 descriptions, one per line.", ad({ descriptions: "One" })],
     ["An ad can have at most 4 descriptions.", ad({ descriptions: "1a\n2a\n3a\n4a\n5a" })],
-    ["An ad can have at most 4 sitelinks.", ad({ sitelinks: "a\nb\nc\nd\ne" })],
+    ["An ad can have at most 8 sitelinks.", ad({ sitelinks: "a\nb\nc\nd\ne\nf\ng\nh\ni" })],
     ["Headline 2 is over 90 characters. Google allows 30.", ad({ headlines: `One\n${"修".repeat(46)}\nThree` })],
     ["Description 1 is over 180 characters. Google allows 90.", ad({ descriptions: `${"x".repeat(181)}\nTwo` })],
     ["Type the address the ad opens.", ad({ finalUrl: "" })],
@@ -116,7 +107,10 @@ describe("why a search ad test can't start yet", () => {
       const { subject } = subjectStart(d);
       expect(() => checkedAd({ url: d.address }, subject as Parameters<typeof checkedAd>[1])).toThrow(why);
     }
-    expect(adWhy(ad({}, { address: "" }))).toBe("Type the website this is for.");
+    // A project that is only a name has no website, so the ad may open any. A whole campaign has one.
+    expect(adWhy(ad({}, { address: "" }))).toBeNull();
+    expect(adWhy(ad({ finalUrl: "https://other.example/x" }, { project: "~k3f9a2m7q1xz" }))).toBeNull();
+    expect(adWhy(ad({}, { address: "", campaign: { ad: "searchAd", limit: "" } }))).toBe("Type the website this is for.");
   });
 
   test("a pasted search term over 80 characters is kept and refused with a reason", () => {
@@ -164,7 +158,7 @@ describe("starting a search ad test", () => {
 describe("testing a search ad again", () => {
   const setup = { url: "https://scene.climbos.invalid/", mode: "motivation", task: "", devices: "mixed", personas: [{ id: "p1" }], signedIn: false, spendLimit: 5, subject: { type: "searchAd", title: "emergency plumber", files: [], fields: { ...FIELDS, business: "Larkfield", results: "{}", landing: "ok", landingTitle: "T", landingText: "X", brand: "larkfield.example" } } } as unknown as Setup;
   test("keeps what the person typed and asks for the same other results", () => {
-    expect(againOf(setup, "larkfield.example", "run-1")).toEqual({ address: "https://larkfield.example", type: "searchAd", subject: { type: "searchAd", title: "emergency plumber", text: "", files: [], fields: { ...FIELDS, business: "Larkfield", resultsOf: "run-1" } } });
+    expect(againOf(setup, "larkfield.example", "run-1")).toEqual({ address: "https://larkfield.example", project: "larkfield.example", type: "searchAd", subject: { type: "searchAd", title: "emergency plumber", text: "", files: [], fields: { ...FIELDS, business: "Larkfield", resultsOf: "run-1" } } });
     expect(againOf(setup, "larkfield.example").subject!.fields).not.toHaveProperty("resultsOf");
   });
   test("an audience study asks for its first test's results", () => {

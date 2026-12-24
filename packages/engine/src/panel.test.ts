@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import raw from "../shared/examples.json" with { type: "json" };
 import recorded from "./kinds/website-request.json" with { type: "json" };
 import * as E from "./index.ts";
+import { asBefore } from "../test/since4.ts";
+const main = (r: { site?: E.Site }) => r.site!.features.filter((f) => f.primary).map((f) => f.name);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const run = (raw as any).run as E.Run, old = (raw as any).previous as E.Run, signal = new AbortController().signal;
@@ -35,8 +37,8 @@ const finished = (persona: E.Persona, said: Partial<E.Interview> = {}): E.Visit 
 describe("what a returning person is told", () => {
   it("a website test with nothing to remember asks exactly what it always asked", async () => {
     for (const mode of ["blind", "motivation", "task"] as const) for (const remembers of [{}, { someone: [LINE] }, { [first.persona.id]: [] }, { [first.persona.id]: [" \n "] }])
-      expect(json(await visit({ ...run.setup, mode, task: "buy a mug", remembers }))).toEqual(recorded.visitor[mode]);
-    expect(json(await analysed({ ...run, setup: { ...run.setup, remembers: {} } }))).toEqual(recorded.analyse);
+      expect(asBefore(await visit({ ...run.setup, mode, task: "buy a mug", remembers }))).toEqual(recorded.visitor[mode]);
+    expect(asBefore(await analysed({ ...run, setup: { ...run.setup, remembers: {} } }), main(run))).toEqual(recorded.analyse);
   });
 
   it("only the person who was there is told, after their situation and before the page", async () => {
@@ -83,7 +85,7 @@ describe("what a returning person is told", () => {
 
   it("the prompts' mark is the same with and without memories", () => {
     for (const subject of [undefined, social]) expect(E.promptsMark({ ...run.setup, subject, remembers: { [first.persona.id]: [LINE] } })).toBe(E.promptsMark({ ...run.setup, subject }));
-    expect(E.promptsMark({ ...run.setup, remembers: {} })).toBe("1b556a5b8b6d6533");
+    expect(E.promptsMark({ ...run.setup, remembers: {} })).toBe("6b2d23a74e30b2d3");
   });
 });
 
@@ -167,7 +169,7 @@ describe("the report on a panel", () => {
     expect(text(r)).not.toContain(LINE);
   });
   it("a group nobody of which remembers is described as before", async () => {
-    expect(json(await analysed({ ...run, setup: { ...run.setup, remembers: { stranger: [LINE] } } }))).toEqual(recorded.analyse);
+    expect(asBefore(await analysed({ ...run, setup: { ...run.setup, remembers: { stranger: [LINE] } } }), main(run))).toEqual(recorded.analyse);
   });
 });
 

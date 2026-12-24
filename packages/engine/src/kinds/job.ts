@@ -20,8 +20,7 @@ export const jobPost: Kind = {
   type: "jobPost", noun: "job post", plural: "job posts", place: "job site", reader: "job seeker", readers: "job seekers",
   study: studyOf("looking through job posts, for a job search study", `How real people look through job posts
 - They scan titles, companies, places and pay. Most posts are never opened.
-- A post with no pay or no place loses many of them before they open it.
-- Once inside they look for what the work is, what is asked of them and what they get. A long list of requirements puts off people who meet most of it.
+- Once inside they skim for what matters to them, and go back to the list as soon as they know enough.
 - They save far more posts than they apply to. Applying takes effort, so they do it only when the job fits.
 - They don't open every post to be thorough, and they don't try to help the study.`, ofJobSite),
   studyName: "job search study", act: reworded(text.act, ofJobSite), interview, wants: ["work"], scene: "board", rotates: true,

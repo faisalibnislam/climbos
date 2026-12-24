@@ -124,6 +124,9 @@ describe("clean: details", () => {
     expect(r.html).toContain("Hi &lt;you&gt;");
     expect(r.html).toContain('href="/email/link/1"');
     expect(r.links).toEqual([{ href: "https://a.example/x?y=1", text: "https://a.example/x?y=1" }]);
+    // A mail app makes a link of a bare address too, and of nothing that only looks like one.
+    const bare = clean(email(null, "See www.lark.example/work, samlee.design or github.com/sam. Mail sam@lark.example. Node.js, e.g. v1.2.3 and file.pdf, 9.30am."), o);
+    expect(bare.links.map((l) => [l.href, l.text])).toEqual([["https://www.lark.example/work", "www.lark.example/work"], ["https://samlee.design", "samlee.design"], ["https://github.com/sam", "github.com/sam"], ["mailto:sam@lark.example", "sam@lark.example"]]);
   });
   it("leaves an empty email empty", () => {
     expect(clean(email(null, null), o)).toMatchObject({ html: "", blocked: 0, links: [] });

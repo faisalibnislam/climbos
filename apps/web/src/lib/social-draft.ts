@@ -3,6 +3,7 @@
 import { BANNER_SIZES, bannersShown, cutText, FEED_STYLES, graphemes, hostOf, isVideo, KINDS, slotOf, socialScene, webAddress, type Device, type Devices, type Setup, type Subject, type SubjectType } from "@climbos/engine";
 import { cut } from "@climbos/cloud/cut";
 import type { Draft, DraftFile, DraftSubject } from "@/screens/app";
+import { siteOf } from "./home";
 
 /** The scene of a social ad, a post, a banner, a profile or a prototype. Undefined for anything else, documents included. */
 export const sceneOf = socialScene;
@@ -96,15 +97,16 @@ export function socialWhy(d: Draft): string | null {
   const feed = field(s, "feed"), more = versionsOf(d), all = [s, ...more];
   if (sceneOf(s.type) === "feed" && !(FEED_STYLES as readonly string[]).includes(feed)) return "Choose where people see it.";
   for (const [n, v] of all.entries()) { const why = contentWhy(v); if (why) return more.length ? `Version ${LETTERS[n]}: ${why}` : why; }
-  const site = webAddress(d.address);
+  // A whole campaign is one website's. Anything else can belong to a project that is only a name.
+  const brand = siteOf(d), missing = !brand && d.campaign ? "Type the website this is for." : null;
   if (opensPage(s.type)) {
     const opens = webAddress(field(s, "finalUrl"));
     if (!opens) return s.type === "banner" ? "Type the address the banners open." : "Type the address the ad opens.";
-    if (!site) return "Type the website this is for.";
-    const brand = hostOf(site), host = hostOf(opens);
-    if (host !== brand && !host.endsWith(`.${brand}`)) return `The ${s.type === "banner" ? "banner" : "ad"}’s address must be on ${brand} or one of its subdomains.`;
+    if (missing) return missing;
+    const host = hostOf(opens);
+    if (brand && host !== brand && !host.endsWith(`.${brand}`)) return `The ${s.type === "banner" ? "banner" : "ad"}’s address must be on ${brand} or one of its subdomains.`;
   }
-  if (!site) return "Type the website this is for.";
+  if (missing) return missing;
   if (new Set(all.map((v) => shownBy(v, s))).size < all.length) return "Make the versions different.";
   if (s.type === "banner" && sharedFits(d)?.length === 0) return "These versions have no size for the same device. Give each one a size for phones, or each one a size for computers.";
   return all.some((v) => usedFiles(v).some((f) => !f.id)) ? "Wait for the files to finish uploading." : null;

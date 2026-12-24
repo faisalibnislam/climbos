@@ -10,6 +10,7 @@ import { plural, when } from "@/lib/format";
 import { Avatar } from "@/ui/avatar";
 import { Button, Check, Confirm, cx, Empty, Icon, IconButton, type IconName, Menu, Notice, Select, Tabs, Tip, Waiting } from "@/ui/kit";
 import { useApp } from "./app";
+import { called } from "@/lib/called";
 
 type Data = Answer<"comments.of">;
 export type Thread = Data["threads"][number];
@@ -364,7 +365,7 @@ export function Bell() {
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="truncate">{n.kind === "search" ? <><span className="font-medium">{n.count === 1 ? "A new match" : `${n.count} new matches`}</span> for a kept search</> : <><span className="font-medium">{n.by.name}</span> {NEWS[n.kind]}</>}</span>
                 {n.text && <span className="line-clamp-2 text-meta text-fg-2">{n.text}</span>}
-                <span className="truncate text-caption text-fg-2">{n.host} · {when(n.at)}</span>
+                <span className="truncate text-caption text-fg-2">{called(n)} · {when(n.at)}</span>
               </span>
               {!n.read && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-sage"><span className="sr-only">Unread</span></span>}
             </button>

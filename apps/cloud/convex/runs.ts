@@ -15,17 +15,20 @@ import { announce } from "./hooks";
 import { endingsOf, NOBODY, NOBODY_CAME, stageBefore, waits, whoClicked, whoWentOn } from "./journeys";
 import { forget } from "./outcomes";
 import { DAY, fail, MINUTE, normHost, randomToken, text } from "./lib";
+import { calledAll, calledIn, mustExist, nameOf, needsAddress } from "./named";
+import { isNamed } from "./namedRules";
 import { liveViewFor, monthLimit } from "./models";
 import { CREDIT, DOLLAR } from "./money";
 import { monthNow, spentIn } from "./months";
 import { checkPanel, forgetMemories, keepMemories } from "./panels";
 import { shortNow, tidyName } from "./names";
 import * as problems from "./problems";
-import { tellPerson } from "./ready";
+import { climbosFault, OUR_SIDE, tellBroken, tellPerson } from "./ready";
 import { isCompetitor } from "./projects";
-import { alone, byWatch, earlierOf } from "./same";
+import { alone, byWatch, earlierOf, sameSubject } from "./same";
 import { endIfEmpty } from "./studyEnd";
 import { tellAfter } from "./schedules";
+import { MOST_AUDIENCES } from "./audiences";
 import { audience, command, memory, pauseReason, relation, runKind, runStatus, signals } from "./schema";
 import * as signIns from "./signIns";
 import { eraseRun, payer } from "./teams";
@@ -35,6 +38,7 @@ import { fitsTraffic, sameMix } from "./trafficRules";
 import { EMAILS as EMAIL_MIMES, FETCHED_MIMES, FETCHED_SIZE, MOST_ASKERS, MOST_FETCHED, MOST_FILES, OFFICE, SERIES } from "./uploads";
 import { MOST_BODY } from "./sizes";
 import { wakeRunner } from "./wake";
+import { checked, over as askOver } from "./intake";
 
 const teamArg = v.union(v.id("teams"), v.null());
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -64,11 +68,15 @@ function secondOf(body: string): number | undefined {
 
 const summary = (r: Doc<"runs">) => ({
   uuid: r.uuid, host: r.host, status: r.status, pause: r.pause ?? null, stage: r.stage ?? null, place: r.place, source: r.source, date: r.date,
-  score: r.score ?? null, headline: r.headline ?? null, ...shownPeople(r), charged: r.charged, limit: r.limit, updatedAt: r.updatedAt,
-  kind: r.kind ?? "full" as const, folder: r.folder ?? null, schedule: r.schedule ?? null, watch: r.watch ?? null, pair: r.pair ?? null, side: r.side ?? 0, relation: r.relation ?? null, retest: r.retest ?? null, retestOf: r.retestOf ?? null, condition: r.condition ?? null,
+  score: r.score ?? null, scale: r.scale ?? 1, headline: r.headline ?? null, ...shownPeople(r), charged: r.charged, limit: r.limit, updatedAt: r.updatedAt,
+  kind: r.kind ?? "full" as const, folder: r.folder ?? null, schedule: r.schedule ?? null, watch: r.watch ?? null, pair: r.pair ?? null, side: r.side ?? 0, relation: r.relation ?? null, retest: r.retest ?? null, retestOf: r.retestOf ?? null, again: r.again ?? null, condition: r.condition ?? null,
   study: r.study ?? null, audience: r.audience ?? null, chat: r.chat ?? null, subject: r.subject ?? null, title: r.title ?? null, name: r.name ?? null, short: r.short ?? null,
 });
 
+/** Where a webhook says the test belongs: a website's address, or null and the name of the project that is only a name. */
+async function saidOf(ctx: QueryCtx, r: Doc<"runs">) { const project = await nameOf(ctx, r.team, r.host); return { host: project ? null : r.host, project }; }
+/** A test as the calls that change it answer. */
+const summed = async (ctx: QueryCtx, r: Doc<"runs">) => ({ ...summary(r), project: await nameOf(ctx, r.team, r.host) });
 /** What a webhook says of a test, in the API's words for credits. */
 const told = (r: Doc<"runs">) => { const { charged, limit, ...rest } = summary(r); return { ...rest, id: r.uuid, credits_used: Math.ceil(charged / CREDIT), credits_limit: Math.round(limit / CREDIT) }; };
 
@@ -83,7 +91,8 @@ export const list = internalQuery({
     const rows = await some(room, ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined).lt("date", args.before ?? Number.MAX_SAFE_INTEGER)).order("desc"), most);
     // Fewer than were asked for, though there are older ones: `before` reads on from the last. On every row, since the answer is a list.
     const more = room.more && rows.length < most;
-    return rows.map((r) => ({ ...summary(r), ...costOf(r, who), more }));
+    const called = await calledAll(ctx, team._id, rows.map((r) => r.host));
+    return rows.map((r) => ({ ...summary(r), project: isNamed(r.host) ? called(r.host) : null, ...costOf(r, who), more }));
   },
 });
 
@@ -106,7 +115,7 @@ export const previous = internalQuery({
 });
 export async function whole(ctx: QueryCtx, run: Doc<"runs">, since = 0) {
   const visits = await ctx.db.query("visits").withIndex("by_run", (q) => q.eq("run", run._id)).take(60);
-  return { ...summary(run), body: await bodyOf(ctx, run), visits: visits.filter((x) => x.updatedAt > since).map((x) => ({ visit: x.visit, body: x.body })) };
+  return { ...(await summed(ctx, run)), body: await bodyOf(ctx, run), visits: visits.filter((x) => x.updatedAt > since).map((x) => ({ visit: x.visit, body: x.body })) };
 }
 
 export const image = internalQuery({
@@ -225,7 +234,7 @@ export async function imageUrl(ctx: QueryCtx, run: Id<"runs">, name: string) {
 
 type New = {
   uuid: string; body: string; host: string; visitors: number; limit: number; date: number; source: Doc<"runs">["source"]; place: "cloud" | "mac"; signedIn?: boolean;
-  kind?: "quick" | "full"; folder?: Id<"folders">; schedule?: Id<"schedules">; pair?: string; side?: number; relation?: Doc<"runs">["relation"]; retest?: string; retestOf?: string; condition?: string;
+  kind?: "quick" | "full"; folder?: Id<"folders">; schedule?: Id<"schedules">; pair?: string; side?: number; relation?: Doc<"runs">["relation"]; retest?: string; retestOf?: string; condition?: string; /** Settled by `startedFrom`. */ again?: string;
   study?: string; audience?: { set: string; name: string }; chat?: string; panel?: Id<"panels">;
   /** The id of a competitor watch of the same team. */ watch?: string; /** For a watch: its home page reads differently from last time. */ wording?: boolean;
 };
@@ -269,6 +278,8 @@ export async function hasRoom(ctx: QueryCtx | MutationCtx, team: Doc<"teams">, u
 /** Puts tests in line once the team's credit and limits have been checked: one, or a pair that starts together or not at all. */
 export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"users"> | undefined, news: New[]) {
   for (const r of news) if (!UUID.test(r.uuid) || tooBig(r.body) || !fitsPeople(r.body, r.visitors) || !r.host) fail("invalid", "That test can’t be read.");
+  for (const r of news) if (!subjectType(r.body)) needsAddress(r.host, "A website test");
+  for (const host of new Set(news.map((r) => r.host))) await mustExist(ctx, team._id, host);
   for (const r of news) if (DOCUMENTS.includes(subjectType(r.body) ?? "") && subjectFiles(r.body).length > 1) fail("invalid", "A document test takes one file.");
   for (const r of news) if (ownFiles(r.body).length > MOST_FILES) fail("invalid", `A test can have at most ${MOST_FILES} files.`);
   for (const r of news) if (fetchedFiles(r.body).length > MOST_FETCHED) fail("invalid", `A test can have at most ${MOST_FETCHED} pictures from the email.`);
@@ -330,6 +341,21 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
 }
 
 /**
+ * The finished test that a new one of the same type is compared with, from the test someone pressed Test again on. A website's tests find theirs by
+ * themselves, so nothing is kept for them, nor for a test that is gone, is another team's or is of something else.
+ */
+export async function startedFrom(ctx: MutationCtx, team: Id<"teams">, from: string | undefined, body: string, set?: string): Promise<string | undefined> {
+  const subject = subjectType(body);
+  if (!from || !subject) return undefined;
+  let old = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", from)).unique();
+  // An audience test names its first group's test. Each group follows its own.
+  if (old?.study && set && old.audience?.set !== set) old = (await ctx.db.query("runs").withIndex("by_study", (q) => q.eq("study", old!.study)).take(MOST_AUDIENCES)).find((r) => r.audience?.set === set) ?? old;
+  if (!old || old.team !== team || old.deletedAt || !sameSubject(old.subject, subject)) return undefined;
+  // One that never got a report leads on to the test it came from itself.
+  return old.status === "finished" ? old.uuid : old.again;
+}
+
+/**
  * Starts a test. A cloud test waits for a runner; a Mac test waits for the Mac app of the person who started it.
  * The web server has checked `body` against the engine's format.
  */
@@ -338,6 +364,8 @@ export const create = internalMutation({
     token: v.string(), team: teamArg, uuid: v.string(), body: v.string(), host: v.string(), visitors: v.number(), limit: v.number(), date: v.number(),
     source: v.union(v.literal("web"), v.literal("mac"), v.literal("api"), v.literal("mcp"), v.literal("chat")),
     place: v.union(v.literal("cloud"), v.literal("mac")), key: v.optional(v.string()), signedIn: v.optional(v.boolean()), kind: v.optional(runKind), folder: v.optional(v.string()), condition: v.optional(v.string()), retest: v.optional(v.string()), retestOf: v.optional(v.string()),
+    /** The test someone pressed Test again on, kept for a test that isn't of a website. */
+    again: v.optional(v.string()),
     /** The visitor group it uses. */
     audience: v.optional(audience),
     /** The chat app that plays it on the person's Mac, with source "chat". */
@@ -351,7 +379,7 @@ export const create = internalMutation({
     /** Up to two more competitors, as sides 2 and 3; a third version as side 2, for the kinds in THREE_VERSIONS; or a campaign's emails as side 2. */
     more: v.optional(v.array(v.object({ uuid: v.string(), body: v.string(), host: v.string(), limit: v.optional(v.number()) }))),
   },
-  handler: async (ctx, { token, team: teamId, key: given, folder, other, more = [], ...args }) => {
+  handler: async (ctx, { token, team: teamId, key: given, folder, other, more = [], again: from, ...args }) => {
     const { team, user, program } = await caller(ctx, token, teamId, "runs:write");
     if (other?.relation === "adToPage" && (more.length || args.place !== "cloud" || subjectType(args.body) !== "searchAd" || !isWebsite(other.body))) fail("invalid", "An ad-to-page test is a search ad and its landing page, played on climbOS servers.");
     const campaign = other?.relation === "campaign";
@@ -362,10 +390,10 @@ export const create = internalMutation({
     if (key) {
       const old = await ctx.db.query("idempotency").withIndex("by_team_key", (q) => q.eq("team", team._id).eq("key", key)).unique();
       const run = old ? await ctx.db.get(old.run) : null;
-      if (run) return summary(run);
+      if (run) return await summed(ctx, run);
     }
     const same = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
-    if (same) { if (same.team === team._id && !same.deletedAt) return summary(same); fail("taken", "Use a new id."); }
+    if (same) { if (same.team === team._id && !same.deletedAt) return await summed(ctx, same); fail("taken", "Use a new id."); }
     const competitors = other?.relation === "competitor" && more.length <= 2;
     if (args.panel) await checkPanel(ctx, args.panel, team._id, args.host, Boolean(other));
     // Three versions of one email, ad, post or banner: the same kind on every side, so a newsletter is never set against a cold email.
@@ -387,11 +415,13 @@ export const create = internalMutation({
     if (args.signedIn && (other || program || !user || (args.place === "cloud" && !(await signIns.has(ctx, team._id, user._id, args.host))))) fail("invalid", "Sign in to the website first.");
     const first: New = { ...args, chat: args.source === "chat" ? (args.chat ?? "Chat app") : undefined, folder: folder ? (await folderOf(ctx, team._id, folder))._id : undefined };
     if (args.place === "cloud") await canBePlayed(ctx, needsOf([args.body, ...(other ? [other.body] : []), ...more.map((m) => m.body)]));
+    // Versions are compared with each other, and a campaign is read as one. An ad that sends its people on is still an ad.
+    const again = other && other.relation !== "adToPage" ? undefined : await startedFrom(ctx, team._id, from, args.body, args.audience?.set);
     const run = await startRuns(ctx, team, user?._id, other
-      ? [{ ...first, pair: args.uuid, side: 0, relation: other.relation }, { ...first, uuid: other.uuid, body: other.body, host: other.host, limit: other.limit ?? args.limit, pair: args.uuid, side: 1, relation: other.relation },
-        ...more.map((m, n) => ({ ...first, uuid: m.uuid, body: m.body, host: m.host, limit: m.limit ?? args.limit, pair: args.uuid, side: n + 2, relation: other.relation }))] : [first]);
+      ? [{ ...first, again, pair: args.uuid, side: 0, relation: other.relation }, { ...first, uuid: other.uuid, body: other.body, host: other.host, limit: other.limit ?? args.limit, pair: args.uuid, side: 1, relation: other.relation },
+        ...more.map((m, n) => ({ ...first, uuid: m.uuid, body: m.body, host: m.host, limit: m.limit ?? args.limit, pair: args.uuid, side: n + 2, relation: other.relation }))] : [{ ...first, again }]);
     if (key) await ctx.db.insert("idempotency", { team: team._id, key, run: run._id, at: Date.now() });
-    return summary(run);
+    return await summed(ctx, run);
   },
 });
 
@@ -517,7 +547,7 @@ export const control = internalMutation({
     const over = ["finished", "failed", "interrupted"].includes(run.status);
     if (over) {
       // Finishing a stopped test writes its report from the visitors who got through.
-      if (args.command !== "finish" || run.status !== "interrupted" || run.done === 0) return summary(run);
+      if (args.command !== "finish" || run.status !== "interrupted" || run.done === 0) return await summed(ctx, run);
       Object.assign(change, { status: "queued", command: "finish", pause: undefined, attempts: 0 });
     } else if (live) change.command = args.command;
     else if (args.command === "pause") Object.assign(change, { status: "paused", pause: "owner" });
@@ -526,7 +556,7 @@ export const control = internalMutation({
     await ctx.db.patch(run._id, change);
     if (change.status === "queued" && run.place === "cloud") await wakeRunner(ctx);
     if (!over && args.command === "cancel") { await freeMonth(ctx, run); if (change.status) await tellPerson(ctx, { ...run, ...change }); }
-    return summary((await ctx.db.get(run._id))!);
+    return await summed(ctx, (await ctx.db.get(run._id))!);
   },
 });
 
@@ -543,6 +573,7 @@ export const remove = internalMutation({
     await ctx.db.patch(run._id, { deletedAt: now, updatedAt: now, command: "cancel" });
     if (["queued", "running", "paused"].includes(run.status)) await freeMonth(ctx, run);
     await forget(ctx, run);
+    await problems.leave(ctx, run);
     await forgetMemories(ctx, [run.uuid]);
     await endIfEmpty(ctx, run.study);
   },
@@ -578,7 +609,7 @@ export const save = internalMutation({
   args: {
     ...progress,
     body: v.optional(v.string()), status: v.optional(runStatus), stage: v.optional(v.string()), pause: v.optional(v.union(pauseReason, v.null())),
-    done: v.optional(v.number()), score: v.optional(v.number()), headline: v.optional(v.string()),
+    done: v.optional(v.number()), score: v.optional(v.number()), scale: v.optional(v.number()), headline: v.optional(v.string()),
     signals: v.optional(signals), model: v.optional(v.string()),
     /** For a panel: what each person who finished remembers, with the finished report. */
     memories: v.optional(v.array(memory)),
@@ -594,13 +625,16 @@ export const save = internalMutation({
       else await ctx.db.insert("visits", { run: run._id, visit: x.visit, body: x.body, updatedAt: now });
     }
     const change: Partial<Doc<"runs">> = { updatedAt: now };
-    if (args.body !== undefined) { await keepBody(ctx, run._id, args.body); change.body = undefined; }
+    // Ended by something of climbOS's own, without a report: the team gets its credit back, and the test says so. A person's Stop never gives anything back.
+    const broke = args.status !== undefined && ["failed", "interrupted"].includes(args.status) && run.place === "cloud" && run.command !== "cancel" && !run.deletedAt && climbosFault(args.headline);
+    const money = broke ? ((await giveBack(ctx, run, { read: 0 })) ? ` ${BACK}` : run.charged ? "" : " It cost nothing.") : "";
+    if (args.body !== undefined) { await keepBody(ctx, run._id, money ? sayMore(args.body, money) : args.body); change.body = undefined; }
     if (run.command === "finish" && !run.pause && args.body?.includes('"ending":true')) change.command = undefined; // the next runner reads it there
     if (args.stage !== undefined) change.stage = args.stage.slice(0, 200);
     if (args.pause !== undefined) change.pause = args.pause ?? undefined;
     if (args.done !== undefined) change.done = args.done;
-    if (args.score !== undefined) change.score = args.score;
-    if (args.headline !== undefined) change.headline = cut(args.headline, 300);
+    if (args.score !== undefined) { change.score = args.score; change.scale = args.scale; }
+    if (args.headline !== undefined) change.headline = cut(args.headline, 300 - money.length) + money;
     if (args.status === "finished") change.short = await shortNow(ctx, run, args.body);
     // Counts that can't be right are left out. They never cost a finished test its report.
     if (args.signals !== undefined && soundSignals(args.signals)) change.signals = args.signals;
@@ -610,18 +644,31 @@ export const save = internalMutation({
     if (over) Object.assign(change, { lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined });
     await ctx.db.patch(run._id, change);
     if (over && args.memories) await keepMemories(ctx, run, args.memories);
-    if (args.status && args.status !== run.status && !run.deletedAt) {
+    if (run.asked && !run.deletedAt) {
+      const now = { ...run, ...change };
+      if (args.body?.includes('"audit":')) await checked(ctx, now, args.body);
+      // Nobody is there to raise a limit: the report is written from the visitors who are done.
+      if (args.pause === "limit" && run.pause !== "limit") await ctx.db.patch(run._id, { command: "finish" });
+      if (over && args.status !== run.status) await askOver(ctx, now);
+    }
+    if (args.status && args.status !== run.status && !run.deletedAt && !run.asked) {
       const event = args.status === "finished" ? "run.finished" : args.status === "paused" ? "run.paused" : args.status === "failed" || args.status === "interrupted" ? "run.failed" : null;
-      if (event) await announce(ctx, run.team, event, told({ ...run, ...change }));
+      if (event) await announce(ctx, run.team, event, { ...told({ ...run, ...change }), ...(await saidOf(ctx, run)) });
       if (event === "run.finished") await problems.note(ctx, { ...run, ...change });
       if (event && event !== "run.finished") await noteAfter(ctx, { ...run, ...change });
       if (event === "run.finished") await tellAfter(ctx, { ...run, ...change });
       if (event === "run.finished") { await gradeDropped(ctx, { ...run, ...change }); await searchesAfter(ctx, { ...run, ...change }); }
       await tellPerson(ctx, { ...run, ...change });
+      if (broke) await tellBroken(ctx, { ...run, ...change }, OUR_SIDE + money);
     }
     return { updatedAt: now, deleted: Boolean(run.deletedAt) };
   },
 });
+
+/** A stored test whose reason for ending says one thing more. */
+function sayMore(body: string, more: string): string {
+  try { const run = JSON.parse(body) as { failure?: string }; return run.failure ? JSON.stringify({ ...run, failure: run.failure + more }) : body; } catch { return body; }
+}
 
 export const uploadUrl = internalMutation({
   args: progress,
@@ -698,7 +745,7 @@ const NO_LONGER = "climbOS servers can’t play this type of test any more, so i
  * as a stopped one whose report was asked for, gets back what it cost since. False when there is nothing to give, as with the team's own key.
  */
 async function giveBack(ctx: MutationCtx, run: Doc<"runs">, spent: Spent): Promise<boolean> {
-  const ref = `unplayed:${run.uuid}`, note = `A test of ${run.host} that couldn’t be played`;
+  const ref = `unplayed:${run.uuid}`, note = `A test of ${await calledIn(ctx, run.team, run.host)} that couldn’t be played`;
   const wrote = await writtenFor(ctx, run, spent), written = wrote !== null && (await post(ctx, { team: run.team, ref: `unwritten:${wrote.ref}`, kind: "refund", amount: wrote.charge, note }));
   if (!run.charged) return written;
   let paid = 0, had = 0;
@@ -788,10 +835,15 @@ export const claim = internalMutation({
       if (run.deletedAt) { await ctx.db.patch(run._id, { status: "failed", lease: undefined }); continue; }
       if (run.status === "paused") { await ctx.db.patch(run._id, { lease: undefined, leaseUntil: undefined }); continue; } // waits for its owner, not for a runner
       if (run.attempts >= 4) {
-        if (waits(run)) { await end(run, endingsOf(run).lost); continue; }
-        await end(run, KEPT_BREAKING + (run.done ? " You can still finish the report from the visitors who got through." : run.charged ? "" : " It cost nothing."));
+        // Nobody but climbOS is to blame, so the team gets back what it cost.
+        const back = await giveBack(ctx, run, spent), money = back ? ` ${BACK}` : run.charged || run.done || waits(run) ? "" : " It cost nothing.";
+        const said = (waits(run) ? endingsOf(run).lost : KEPT_BREAKING) + money + (!waits(run) && run.done ? " You can still finish the report from the visitors who got through." : "");
+        await end(run, said);
         const ended = (await ctx.db.get(run._id))!;
-        await announce(ctx, run.team, "run.failed", told(ended));
+        await tellBroken(ctx, ended, said);
+        if (waits(run)) continue;
+        if (ended.asked) await askOver(ctx, ended);
+        else await announce(ctx, run.team, "run.failed", { ...told(ended), ...(await saidOf(ctx, run)) });
         await noteAfter(ctx, ended);
         continue;
       }
@@ -804,6 +856,7 @@ export const claim = internalMutation({
         } else if (run.updatedAt < now - DAY && (byWatch(run) || (await unheard(run)))) {
           const back = await giveBack(ctx, run, spent), free = !run.charged && !run.done;
           await end(run, byWatch(run) ? DAY_IN_LINE + (free ? "didn’t start. It cost nothing." : back ? `stopped. ${BACK}` : "stopped.") : NO_LONGER + (back ? ` ${BACK}` : free ? " It cost nothing." : ""));
+          if (!byWatch(run)) await tellBroken(ctx, (await ctx.db.get(run._id))!, NO_LONGER + (back ? ` ${BACK}` : free ? " It cost nothing." : ""));
           await noteAfter(ctx, run);
         }
         continue;
@@ -889,6 +942,11 @@ async function previousReport(ctx: MutationCtx | QueryCtx, run: Doc<"runs">, spe
 async function earlier(ctx: MutationCtx | QueryCtx, run: Doc<"runs">, spent: Spent) {
   if (run.retestOf) {
     const old = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", run.retestOf!)).unique();
+    count(spent, old);
+    return old && old.team === run.team && !old.deletedAt ? earlierOf(run, [old]) : undefined;
+  }
+  if (run.subject) {
+    const old = run.again ? await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", run.again!)).unique() : null;
     count(spent, old);
     return old && old.team === run.team && !old.deletedAt ? earlierOf(run, [old]) : undefined;
   }

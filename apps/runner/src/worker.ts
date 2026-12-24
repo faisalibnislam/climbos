@@ -1,6 +1,6 @@
 // Takes waiting tests from the cloud and plays them.
 import { CloudError } from "@climbos/cloud/client";
-import { campaignSetup, completed, everyVisit, isComplete, kindOf, landingSetup, RunEngine, scorecard, Stopped, type Brain, type Device, type Leaning, type Progress, type Run, type Store, type Visit } from "@climbos/engine";
+import { campaignSetup, completed, everyVisit, isComplete, kindOf, landingSetup, RunEngine, gradeScale, scorecard, Stopped, type Brain, type Device, type Leaning, type Progress, type Run, type Store, type Visit } from "@climbos/engine";
 import { nodeDns, type Dns } from "@climbos/email/node";
 import { reportError } from "@climbos/errors/node";
 import type { Scene } from "@climbos/scenes";
@@ -133,7 +133,10 @@ export class Worker {
       const files = await subjectFiles(subject!, download, { engine: await engineOf(), signal });
       const emails = kindOf(run.setup).daySteps ? await emailsFrom(subject!, files) : undefined;
       // The answers are on the run the engine plays, and come after the audit.
-      return scenes(run.setup, files, kindOf(run.setup).inbox && !emails ? await emailFrom(subject!, files) : undefined, { emails, answers: (): Run["answers"] => engine.run.answers });
+      const drawing = scenes(run.setup, files, kindOf(run.setup).inbox && !emails ? await emailFrom(subject!, files) : undefined, { emails, answers: (): Run["answers"] => engine.run.answers });
+      // Readers are told where they work when the text names it, and the report that blanks were filled in.
+      if (drawing.blanks.length) run.setup.fills = { ...run.setup.fills, found: drawing.blanks };
+      return drawing;
     })().catch((e: unknown) => { drawn = null; throw e; }));
 
     // The second look at the findings needs the screens again. The cloud gives out the ones from before a restart.
@@ -160,7 +163,7 @@ export class Worker {
         await steady(() => cloud("runs.save", {
           uuid, by, body: bodyOf(r), status: r.status === "running" && pause ? "paused" : r.status, pause,
           stage: progress ? (progress.detail ?? words[progress.stage]) : "", done: doneIn(full), visits: [],
-          ...(card ? { score: card.overall } : {}), ...counts, ...(r.analysis ? { headline: r.analysis.headline } : r.failure ? { headline: r.failure } : {}),
+          ...(card ? { score: card.overall, scale: gradeScale(full) } : {}), ...counts, ...(r.analysis ? { headline: r.analysis.headline } : r.failure ? { headline: r.failure } : {}),
           ...memoriesOf({ ...r, visits: full.visits }),
         }));
       },
@@ -194,6 +197,8 @@ export class Worker {
         if (run.setup.signedIn && !c.signIn) throw new CannotOpen("The saved sign-in is gone. Sign in to the website again, then start a new test.");
         return await auditor(await engineOf(), proxy, reach, c.signIn, run.setup.pages, undefined, { manners, translated: run.setup.translated })(setup.url, progress, signal);
       },
+      // Written once the files are read and before anyone sees them. A page is drawn when it is first asked for, so it has them.
+      blanks: subject && !live ? async (signal) => { const s = await sceneOf(signal); return { blanks: s.open(), text: s.words }; } : undefined,
       again: manners ? async (setup, signal) => await stillWelcome(await engineOf(), proxy, manners, setup.url, signal) : undefined,
       // `look` says whether an email reader's screen is dark, and which searcher this is.
       browsers: async (device, need, signal, locale, look) => live

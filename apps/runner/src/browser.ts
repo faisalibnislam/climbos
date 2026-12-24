@@ -95,6 +95,11 @@ return Promise.race([Promise.allSettled(ending.map((a) => a.finished)).then(draw
 
 /** The ways of asking that send nothing. */
 const READS = new Set(["GET", "HEAD", "OPTIONS"]);
+/** The page's words, what its controls hold and how its buttons look, as one short number. Clock times are left out: a countdown changes by itself. */
+const MARK = `const seen = (document.body ? document.body.innerText : '').replace(/\\d{1,2}(?::\\d{2}){1,2}/g, '');
+  const parts = [...document.querySelectorAll('button,a,input,select,textarea,summary,details,[role],[aria-pressed],[aria-expanded],[aria-checked],[aria-selected]')].slice(0, 3000).map((e) => [e.className && e.className.baseVal === undefined ? e.className : '', e.checked, e.open, e.type === 'password' ? '' : e.value, e.getAttribute('aria-pressed'), e.getAttribute('aria-expanded'), e.getAttribute('aria-checked'), e.getAttribute('aria-selected')].join());
+  let h = 5381; for (const c of seen + parts.join('|')) h = (Math.imul(h, 33) ^ c.codePointAt(0)) >>> 0;
+  return h.toString(36);`;
 export class CloudBrowser implements Browser {
   crashed = false;
   /** The server's answer for the page on screen. */
@@ -253,7 +258,8 @@ export class CloudBrowser implements Browser {
   }
   async state(): Promise<Page> {
     const d = await this.run<{ url: string; title: string; y: number; height: number; view: number; text: number }>(s.state);
-    return d ? { url: d.url, title: d.title, y: d.y, height: d.height, view: d.view, textLength: d.text } : { url: this.tab.url(), title: "", y: 0, height: 0, view: 0, textLength: 0 };
+    const mark = d ? await this.run<string>(MARK) : null;
+    return d ? { url: d.url, title: d.title, y: d.y, height: d.height, view: d.view, textLength: d.text, ...(mark ? { mark } : {}) } : { url: this.tab.url(), title: "", y: 0, height: 0, view: 0, textLength: 0 };
   }
   async picture(): Promise<Picture> {
     let png: Buffer;

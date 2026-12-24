@@ -43,7 +43,7 @@ describe("the writer of a document's report", () => {
     expect(await analyse(as(subject("deck", file(E.PPTX)), "/"))).toContain("Report nothing about how it looks");
     expect(await analyse(as(subject("deck", file(E.PDF)), "/"))).not.toContain("Report nothing about how it looks");
     expect(await analyse(as(subject("deck"), "/", "/s/2"))).toContain("in the deck: saw slides 1 and 2");
-    for (const s of [undefined, subject("page"), subject("newsletter"), subject("searchAd"), subject("socialPost")]) expect(await analyse(as(s, "/"))).not.toMatch(/The study made the (?:viewer|job site|inbox)|employer hopes|hoped people|screen reader and got|in the deck/);
+    for (const s of [undefined, subject("page"), subject("searchAd"), subject("socialPost")]) expect(await analyse(as(s, "/"))).not.toMatch(/The study made the (?:viewer|job site|inbox)|employer hopes|hoped people|screen reader and got|in the deck/);
   });
   it("is told what a one-pager should leave behind, which becomes the answer key", async () => {
     const s = subject("onePager", { fields: { points: "Saves a day a week\n- Costs nothing" } });

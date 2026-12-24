@@ -169,7 +169,7 @@
           "type" : "string"
         },
         "one_change" : {
-          "description" : "The one thing they would change",
+          "description" : "The one thing they would change, or 'Nothing'",
           "type" : "string"
         },
         "purpose" : {
@@ -546,7 +546,7 @@
               "type" : "string"
             },
             "one_change" : {
-              "description" : "The one thing they would change",
+              "description" : "The one thing they would change, or 'Nothing'",
               "type" : "string"
             },
             "purpose" : {
@@ -2844,6 +2844,10 @@
       {
         "id" : "time_up",
         "title" : "Time was up"
+      },
+      {
+        "id" : "seen_enough",
+        "title" : "Had seen enough"
       }
     ],
     "mode" : [

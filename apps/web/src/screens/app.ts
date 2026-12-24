@@ -8,6 +8,8 @@ export type Me = Extract<Answer<"auth.me">, { stage: "full" }>;
 export type TeamId = NonNullable<Me["team"]>;
 export type Role = Me["teams"][number]["role"];
 export type App = { me: Me; team: TeamId; role: Role; switchTeam: (id: TeamId, /** Where to go after. */ to?: string) => Promise<void> };
+/** Opens New test with this report's test filled in, for a part of the report that offers it. Null where nobody can start one, such as a shared link. */
+export const TestAgain = createContext<(() => void) | null>(null);
 export const AppContext = createContext<App | null>(null);
 export const useApp = () => useContext(AppContext)!;
 /** Owners and admins: people, branding, connections. */
@@ -42,6 +44,9 @@ export type DraftSubject = { type: Exclude<SubjectType, "website">; title: strin
 /** The test being prepared. It stays while the person looks at other pages. */
 export type Draft = Pick<Setup, "mode" | "task" | "devices"> & { address: string; /** The website an import put in `address`. The next import, of any type, takes it out again while it is still that. */ filledAddress?: string; set: string; count: number | null; limit: number | null; signedIn: boolean; kind: Kind; other: string; /** Up to two more competitors. */ more: string[]; ownLanguage: boolean; repeat: Repeat; /** Where it plays. Only the Mac app offers this Mac. */ place: "cloud" | "mac"; /** Day of the week (0 is Sunday) or of the month. */ day: number; hour: number; drop: number; /** What counts as success in a task. */ goalPage: string; goalText: string; condition: Condition | ""; /** Pages the site’s own checks look at; five when missing. */ pages?: number;
   /** Two or more groups make an audience test, one test each. Empty means just `set`. */ sets: string[]; /** Visitors for one audience, when it differs from `count`. */ counts: Record<string, number>;
+  /** The project a typed test is kept in, once chosen: a website, a project's key, or a new name. Without one, New test chooses (lib/home.ts). */ project?: string;
+  /** Who was chosen for each type, so another type starts with people who fit it. */ picked?: Partial<Record<SubjectType, { set: string; sets: string[] }>>;
+  /** What fills the blanks of a mass email, as far as the person says it themselves. */ blanks?: { off?: boolean; all: Record<string, string> };
   /** The type of test shown. None is a website test. */ type?: SubjectType;
   /** What a test of another type is about, such as a page. Kept while Website is shown, so nothing typed is lost. */ subject?: DraftSubject;
   /** What was typed for the other types, one each, put aside while `subject` is shown. */ others?: Partial<Record<DraftSubject["type"], DraftSubject>>;
@@ -51,6 +56,7 @@ export type Draft = Pick<Setup, "mode" | "task" | "devices"> & { address: string
   /** Set when the website's panel tests it instead of a group. The panel the website has now is the one used. */ panel?: string;
   /** Set when the website is a translation: its language, empty until chosen, and the address of the original. Only people who read it take part. */ translated?: { language: string; from: string };
   /** Set while the form of a whole campaign is shown: its kind of ad, its one spending limit as typed, and what was last asked for with the key it was asked with. The ad and the emails are kept as their own types. */ campaign?: { ad: "searchAd" | "socialAd"; limit: string; asked?: { body: string; key: string } };
+  /** The test this one was started again from, which is the only one a test of anything but a website is compared with. Gone once another type is chosen. */ again?: string;
   /** The competitor watch this test was opened from, and the website it watches. */ watch?: { id: string; host: string } };
 /** Whether 3 more people confirm the findings when the form doesn't say: only a quick check of an email, where three readers are few to go on. */
 export const confirmDefault = (type: SubjectType, kind: Kind) => kind === "quick" && (type === "newsletter" || type === "coldEmail");

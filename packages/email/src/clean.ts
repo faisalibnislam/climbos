@@ -170,12 +170,14 @@ function inlineStyle(style: string, names: Names): string {
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+// What a mail app makes a link of in plain text: a whole address, one that starts with www., an email address, or a name with an ending people use for websites.
+const ADDRESS = /https?:\/\/[^\s<>"']+|\bwww\.[^\s<>"']+|\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?<![\w@./-])(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+(?:com|org|net|io|co|ai|app|dev|design|me|studio|agency|shop|store|uk|de|fr|eu|ca|au|in|us|biz|info|example)\b(?:\/[^\s<>"']*)?/gi;
 // Plain text as HTML: paragraphs kept, web addresses become links.
 function htmlOfText(text: string): string {
-  const body = esc(text).replace(/https?:\/\/[^\s<>"']+/g, (u) => {
+  const body = esc(text).replace(ADDRESS, (u) => {
     const tail = /[.,;:!?)\]]+$/.exec(u)?.[0] ?? "";
     const url = tail ? u.slice(0, -tail.length) : u;
-    return `<a href="${url}">${url}</a>${tail}`;
+    return `<a href="${/^https?:/.test(url) ? "" : url.includes("@") ? "mailto:" : "https://"}${url}">${url}</a>${tail}`;
   });
   return `<div style="white-space:pre-wrap">${body}</div>`;
 }

@@ -6,8 +6,10 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx } fro
 import { atLeast, limit, member, membership } from "./access";
 import { budget, firstOf, inPart, PART, some } from "./bodies";
 import { folderOf } from "./folders";
+import { sameScale } from "./same";
 import { announce, checkUrl } from "./hooks";
 import { bytes, DAY, fail, HOUR, MINUTE, normHost, randomToken } from "./lib";
+import { needsAddress } from "./named";
 import { button, letter as page, p, pair, small } from "./letters";
 import { send } from "./mail";
 import { modelsOf } from "./models";
@@ -69,6 +71,7 @@ export const create = internalMutation({
     if (args.audiences && new Set(args.audiences.map((a) => a.set)).size !== args.audiences.length) fail("invalid", "Choose each audience once.");
     if ((await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(MOST)).length >= MOST) fail("invalid", `A team can have ${MOST} schedules.`);
     if (args.setup.length > 700_000 || args.visitors < 1 || args.visitors > 50) fail("invalid", "That test can’t be read.");
+    needsAddress(args.host, "A schedule");
     if (signedIn && !(await signIns.has(ctx, team._id, user._id, args.host))) fail("invalid", "Sign in to the website first.");
     const id = await ctx.db.insert("schedules", {
       ...args, team: team._id, by: user._id, folder: folder ? (await folderOf(ctx, team._id, folder))._id : undefined, on: true, drop: points(args.drop),
@@ -193,7 +196,7 @@ export async function begin(ctx: MutationCtx, s: Doc<"schedules">, wording?: boo
   if (s.watch && (s.watch.refused || (s.lastAt ?? 0) > now - MONTH)) return "This month’s test has started already.";
   const owner = await ctx.db.get(team.owner);
   const stop = async (why: string, off: boolean) => {
-    await ctx.db.patch(s._id, { problem: why, ...(off ? { on: false } : {}) });
+    await ctx.db.patch(s._id, { problem: why, soon: undefined, ...(off ? { on: false } : {}) });
     if (off && s.watch) await cancelWaiting(ctx, s.team, { watch: s._id }, TURNED_OFF);
     const to = off ? owner : person;
     if (to && s.problem !== why) await send(ctx, to.email, `A scheduled test of ${s.host} couldn’t start`, `${why}\n\n${off ? "The schedule is off now." : "climbOS will try again at the next time."}\n\n${site()}/app/schedules`, { html: page({ title: "A scheduled test couldn’t start", art: "watch", peek: why, body: p(`The test of ${s.host} didn’t run.`) + p(why) + p(off ? "The schedule is off now." : "climbOS will try again at the next time.") + button("Open your schedules", `${site()}/app/schedules`) }) });
@@ -220,12 +223,12 @@ export async function begin(ctx: MutationCtx, s: Doc<"schedules">, wording?: boo
       // Every audience: one test each, linked as an audience test.
       const tests = s.audiences.map((a) => { const id = newId(); return { uuid: id, body: JSON.stringify({ id, date: new Date(now).toISOString().replace(/\.\d+Z$/, "Z"), setup: { ...(JSON.parse(a.setup) as object), ...models }, status: "running", visits: [], spent: 0 }), visitors: a.visitors, limit: a.limit, audience: { set: a.set, name: a.name } }; });
       await startStudy(ctx, team, s.by, newId(), s.host, tests, { kind: s.kind, schedule: s._id, signedIn: setup.signedIn });
-      await ctx.db.patch(s._id, { lastAt: now, problem: undefined, waiting: undefined });
+      await ctx.db.patch(s._id, { lastAt: now, problem: undefined, waiting: undefined, soon: undefined });
       return null;
     }
     const run = { id: uuid, date: new Date(now).toISOString().replace(/\.\d+Z$/, "Z"), setup: { ...setup, ...models }, status: "running", visits: [], spent: 0 };
     await startRuns(ctx, team, s.by, [{ uuid, body: JSON.stringify(run), host: s.host, visitors: s.visitors, limit: s.limit, date: now, source: "schedule", place: "cloud", signedIn: setup.signedIn, kind: s.kind, schedule: s._id, ...(s.watch ? { watch: s._id, wording } : {}) }]);
-    await ctx.db.patch(s._id, { lastAt: now, problem: undefined, waiting: undefined });
+    await ctx.db.patch(s._id, { lastAt: now, problem: undefined, waiting: undefined, soon: undefined });
     return null;
   } catch (e) {
     if (!(e instanceof ConvexError)) throw e;
@@ -236,6 +239,8 @@ export async function begin(ctx: MutationCtx, s: Doc<"schedules">, wording?: boo
   }
 }
 
+/** How long a call keeps the next one from starting a test too: the two minutes, and some for a start that comes late. */
+const SOON = 5 * MINUTE;
 /** A website's host says it has been updated. The test starts two minutes later, when the new version is live. */
 export const updated = internalMutation({
   args: { hook: v.string() },
@@ -245,8 +250,9 @@ export const updated = internalMutation({
     await limit(ctx, `hook:${s._id}`, 60, HOUR);
     if (!s.on || s.every !== "update") return "off" as const;
     if ((s.lastAt ?? 0) > Date.now() - GAP) { await ctx.db.patch(s._id, { waiting: true }); return "later" as const; }
-    // Set now, so a second call in these two minutes doesn't start another.
-    await ctx.db.patch(s._id, { lastAt: Date.now(), waiting: undefined });
+    // Set now, so a second call in these two minutes doesn't start another. `lastAt` waits for the start itself: one that fails is no test, and the update still waits for its own.
+    if ((s.soon ?? 0) > Date.now() - SOON) return "soon" as const;
+    await ctx.db.patch(s._id, { soon: Date.now(), waiting: true });
     await ctx.scheduler.runAfter(2 * MINUTE, internal.schedules.start, { id: s._id });
     return "soon" as const;
   },
@@ -318,7 +324,7 @@ export async function tellAfter(ctx: MutationCtx, run: Doc<"runs">) {
   if (!run.schedule) return;
   if (run.watch) return await noteAfter(ctx, run); // its note says how the grade moved
   // It runs while a report is being saved, so it must never read too much for that.
-  const before = await firstOf(budget(3_000_000), earlierOf(ctx, run), LOOKED, comparable);
+  const before = await firstOf(budget(3_000_000), earlierOf(ctx, run), LOOKED, comparable(run));
   if (before === "cut") {
     console.warn(`Schedule alert of test ${run.uuid}: the earlier tests are too large to read at once, so it looks on in parts`);
     await ctx.scheduler.runAfter(0, internal.schedules.lookBack, { run: run._id, cursor: null, looked: 0 });
@@ -327,7 +333,7 @@ export async function tellAfter(ctx: MutationCtx, run: Doc<"runs">) {
 /** How many earlier tests are looked through for the one to compare with. */
 const LOOKED = 20;
 const earlierOf = (ctx: MutationCtx, run: Doc<"runs">) => ctx.db.query("runs").withIndex("by_schedule", (q) => q.eq("schedule", run.schedule).lt("date", run.date)).order("desc");
-const comparable = (r: Doc<"runs">) => r.status === "finished" && r.score !== undefined && !r.deletedAt;
+const comparable = (run: Doc<"runs">) => (r: Doc<"runs">) => r.status === "finished" && r.score !== undefined && !r.deletedAt && sameScale(r, run);
 /** `tellAfter` once more, a few tests at a time, when they were too large to read while the report was being saved. */
 export const lookBack = internalMutation({
   args: { run: v.id("runs"), cursor: v.union(v.string(), v.null()), looked: v.number() },
@@ -335,7 +341,7 @@ export const lookBack = internalMutation({
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.run);
     if (!run?.schedule || run.deletedAt) return null;
-    const { row, next } = inPart(await earlierOf(ctx, run).paginate({ cursor: args.cursor, numItems: PART }), args.looked, LOOKED, comparable);
+    const { row, next } = inPart(await earlierOf(ctx, run).paginate({ cursor: args.cursor, numItems: PART }), args.looked, LOOKED, comparable(run));
     if (row) await tellDrop(ctx, run, row);
     if (next) await ctx.scheduler.runAfter(0, internal.schedules.lookBack, { run: run._id, ...next });
     return next;

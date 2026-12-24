@@ -2,7 +2,7 @@
 // What people do with a finished report: ask a visitor, read it in another language, send a problem to be fixed.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { fixPrompt, isComplete, languages, type Finding, type Run, type Visit } from "@climbos/engine";
+import { fixPrompt, isComplete, languages, type Finding, type Run, type SubjectType, type Visit } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { download } from "@/lib/download";
 import { about } from "@/lib/format";
@@ -10,9 +10,35 @@ import { Button, Copy, Field, Icon, Menu, Notice, Select, Sheet, textLink, Waiti
 import { ChatJob, queueChat, useChatChoice } from "./chat-app";
 import { useApp, spends, VIEWER_NOTE } from "./app";
 import { Badge } from "./visitors";
+import { useCalled } from "@/lib/use-called";
 
-const IDEAS = ["What would have made you buy?", "What almost made you leave?", "What were you looking for and didn’t find?"];
-export function Ask({ id, visit: v }: { id: string; visit: Visit }) {
+type Three = [string, string, string];
+const EMAIL: Three = ["What made you open it, or leave it?", "What did you think it wanted from you?", "What would have made you reply or click?"];
+/** Three questions to start with, for each type of test. Nobody who read a proposal or a job post is asked what they would have bought. */
+export const IDEAS: Partial<Record<SubjectType, Three>> = {
+  website: ["What would have made you buy?", "What almost made you leave?", "What were you looking for and didn’t find?"],
+  page: ["What was this page about, in your words?", "Where did you stop reading, and why?", "What question did it leave open?"],
+  newsletter: EMAIL, coldEmail: EMAIL,
+  pressRelease: ["Is there a story in this for you?", "What would you check before writing about it?", "What was missing from it?"],
+  sequence: ["Which email helped you most?", "When did it get to be too much?", "What would have kept you reading?"],
+  productEmail: ["Did it tell you what you needed to know?", "What did you do next, and why?", "What was unclear?"],
+  searchAd: ["Why did you pick the result you picked?", "What did you expect behind the ad?", "What would have made you click it?"],
+  socialAd: ["Did you notice the ad, and what stopped you?", "What did you think it was offering?", "What would have made you tap it?"],
+  socialPost: ["What made you stop, or scroll on?", "Would you share it, and with whom?", "What would have made you comment?"],
+  banner: ["Which banner did you notice?", "What did you think it was offering?", "What would have made you click it?"],
+  profile: ["What do you think they do?", "Would you follow them, and why?", "What was missing from the profile?"],
+  prototype: ["Where did you get stuck?", "What did you expect to happen there?", "What would you change first?"],
+  deck: ["What was the main point?", "Which slide lost you, and why?", "What would you ask the person who sent it?"],
+  proposal: ["What would you decide, and why?", "What would you need to know before you say yes?", "Which part did you doubt?"],
+  onePager: ["What stayed with you?", "What did you skip?", "What would you want to know next?"],
+  jobPost: ["Would you apply, and why?", "What put you off?", "What did you want to know that it didn’t say?"],
+  appListing: ["Would you install it, and why?", "What did you think the app does?", "Which picture helped you decide?"],
+  youtube: ["Why did you pick the video you picked?", "What did you expect from the title?", "What would have made you press play?"],
+  aiAnswer: ["Which company would you look at first?", "What did the answer leave out?", "Did you believe the answer?"],
+  brandVoice: ["Did it sound like one company?", "Which piece stood out from the others?", "How would you describe the way they talk?"],
+  support: ["Did the reply solve your problem?", "How did the reply make you feel?", "What would you write back?"],
+};
+export function Ask({ id, visit: v, type = "website" }: { id: string; visit: Visit; /** What the test was of. */ type?: SubjectType }) {
   const { team, role } = useApp(), { data } = useData("afterwards.questions", { team, uuid: id }), [text, setText] = useState(""), [asked, setAsked] = useState(""), { busy, error, setError, act } = useAct(), mine = (data ?? []).filter((q) => q.visit === v.id), first = v.persona.name.split(" ")[0]!;
   const { chat, picker } = useChatChoice(), [job, setJob] = useState<string | null>(null);
   if (!isComplete(v)) return null;
@@ -31,7 +57,7 @@ export function Ask({ id, visit: v }: { id: string; visit: Visit }) {
       {busy && <div className="flex flex-col gap-2"><p className="font-semibold">{asked}</p><Waiting text={`${first} is thinking. This usually takes a few seconds.`} /></div>}
       {job && <div className="flex flex-col gap-2"><p className="font-semibold">{asked}</p><ChatJob uuid={job} done={(j) => { setJob(null); if (j.status === "done") return refresh("afterwards.questions"); setText((now) => now || asked); setError(j.status === "cancelled" ? "Cancelled." : j.error ?? "The chat app couldn’t answer."); }} /></div>}
       {picker && <div className="flex items-center gap-3"><span className="text-meta text-fg-2">Done by</span>{picker}</div>}
-      {!mine.length && !busy && !job && <div className="flex flex-wrap gap-2">{IDEAS.map((q) => <Button key={q} size="small" onClick={() => ask(q)}>{q}</Button>)}</div>}
+      {!mine.length && !busy && !job && <div className="flex flex-wrap gap-2">{(IDEAS[type] ?? IDEAS.page!).map((q) => <Button key={q} size="small" onClick={() => ask(q)}>{q}</Button>)}</div>}
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); ask(text); }}><Field label={`Question for ${first}`} placeholder={`Ask ${first} anything about the visit`} maxLength={500} value={text} onChange={setText} /><Button kind="primary" type="submit" disabled={busy || !text.trim()}>Ask</Button></form>
       </>}
       {error && <Notice text={error} />}
@@ -40,9 +66,10 @@ export function Ask({ id, visit: v }: { id: string; visit: Visit }) {
 }
 
 export function Translate({ uuid, host, onClose }: { uuid: string; host: string; onClose: () => void }) {
+  const name = useCalled();
   const { team, role } = useApp(), [language, setLanguage] = useState("es"), { data: done } = useData("afterwards.languages", { team, uuid }), { data: shared } = useData("shares.of", { team, uuid }), { data: state, error: failed } = useData("report.translate", { team, uuid, language, go: false }), { busy, error, act } = useAct(), [saving, setSaving] = useState(false);
   const l = languages.find((x) => x.id === language)!, link = shared ? `${shared.host ? `https://${shared.host}/${shared.share}` : `${location.origin}/r/${shared.share}`}?lang=${language}` : null;
-  const save = (format: "pdf" | "html") => { setSaving(true); void act(() => download(`/api/export/${uuid}?team=${team}&format=${format}&language=${language}`, `${host} report (${l.title}).${format}`)).finally(() => setSaving(false)); };
+  const save = (format: "pdf" | "html") => { setSaving(true); void act(() => download(`/api/export/${uuid}?team=${team}&format=${format}&language=${language}`, `${name(host)} report (${l.title}).${format}`)).finally(() => setSaving(false)); };
   return (
     <Sheet open title="Report in another language" onClose={onClose} footer={<Button kind={state?.ready ? "primary" : undefined} onClick={onClose}>Done</Button>}>
       <div className="flex flex-col gap-4">

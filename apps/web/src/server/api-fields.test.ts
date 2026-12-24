@@ -3,7 +3,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 const start = vi.hoisted(() => vi.fn(async (_who: unknown, _input: Record<string, unknown>) => ({ id: "r1" })));
-vi.mock("@/server/api", async (original) => ({ ...(await original<object>()), start, signedIn: async () => "t", balance: async () => ({}) }));
+vi.mock("@/server/api", async (original) => ({ ...(await original<object>()), start, signedIn: async () => "t", scopes: async () => ["runs:write"], balance: async () => ({}) }));
 const v1 = await import("@/app/api/v1/[...path]/route"), mcp = await import("@/app/api/mcp/route");
 beforeEach(() => { start.mockClear(); });
 
@@ -11,7 +11,7 @@ const post = (path: string, body: object) => new Request(`https://climbos.test${
 const tool = (name: string, args: object) => post("/api/mcp", { jsonrpc: "2.0", id: 1, method: name, params: args });
 /** Something for every field of a start, one of each. */
 const ALL = {
-  url: "https://larkfield.example/de", subject: { type: "page", title: "Brief", text: "Hello" }, versions: [{ type: "page", title: "Brief", text: "Hi" }], mode: "task", task: "Find the price", visitors: 5, devices: "phone", credits_limit: 300, visitor_set: "g1", quick_check: false,
+  url: "https://larkfield.example/de", project: "Job search", subject: { type: "page", title: "Brief", text: "Hello" }, versions: [{ type: "page", title: "Brief", text: "Hi" }], mode: "task", task: "Find the price", visitors: 5, devices: "phone", credits_limit: 300, visitor_set: "g1", quick_check: false,
   compare_with: "https://pellowick.example", compare_as: "versions", own_language: true, translated: { language: "de", from: "https://larkfield.example" }, goal: { page: "/prices" }, trial_condition: "slow", panel: "p1", landing_page: true,
 };
 /** Only the API lets a program choose these. */

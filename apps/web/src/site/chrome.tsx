@@ -27,8 +27,11 @@ const To = ({ to, ...p }: { to: string } & Omit<React.ComponentProps<typeof Link
 const Tile = ({ item }: { item: Item }) => <>{PICTURE[item.path] ? <span aria-hidden="true" className="relative block aspect-[230/135] overflow-hidden rounded-control">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={`/blog/${PICTURE[item.path]}-s.webp`} alt="" width={640} height={360} className="size-full object-cover transition-transform duration-500 group-hover:scale-105" /></span> : <Mini path={item.path} />}<span className="mt-3 flex items-center gap-1.5 px-1 text-[15px] font-medium leading-5">{item.name}<Icon name="arrow-right" size={10} className="-translate-x-1 opacity-0 transition group-hover:translate-x-0 group-hover:opacity-100" /></span>{item.note && <span className="mt-0.5 block px-1 pb-1 text-ui text-fg-2">{item.note}</span>}</>;
 const tile = "group block h-full rounded-panel p-2 hover:bg-hover data-[active]:bg-lime-soft";
 
+/** The developer documentation is listed only while the API is open to everyone. */
+const listed = (items: Item[], api: boolean) => items.filter((i) => api || i.path !== "/docs");
 /** A bar that hangs from the top of the window, over the page. Each menu opens as wide as the bar itself. */
-export function Header({ open }: { open: boolean }) {
+export function Header({ open, api }: { open: boolean; /** Developers may use the API, so its documentation is listed. */ api: boolean }) {
+  const menus = MENUS.map((m) => ({ ...m, items: listed(m.items, api) }));
   const here = usePathname(), [menu, setMenu] = useState(false), bar = useRef<HTMLDivElement>(null);
   useEffect(() => setMenu(false), [here]);
   const top = "flex h-10 items-center gap-1.5 whitespace-nowrap rounded-control px-2.5 text-[15px] xl:px-3.5 font-medium text-fg-2 hover:bg-hover hover:text-fg data-[popup-open]:bg-lime-soft data-[popup-open]:text-fg";
@@ -40,11 +43,11 @@ export function Header({ open }: { open: boolean }) {
           <Link href="/" className="rounded-tiny" aria-label="climbOS home"><Logo size={22} /></Link>
           <Nav.Root className="mx-auto hidden lg:block" aria-label="Site" delay={40}>
             <Nav.List className="flex items-center gap-1">
-              {MENUS.map((m) => (
+              {menus.map((m) => (
                 <Nav.Item key={m.name}>
                   <Nav.Trigger className={top}>{m.name}<Nav.Icon className="transition-transform duration-150 data-[popup-open]:rotate-180"><Icon name="chevron-down" size={9} /></Nav.Icon></Nav.Trigger>
                   <Nav.Content className="w-[calc(min(84rem,100vw)-64px)] p-3">
-                    <ul className={cx("grid gap-1", m.wide ? "grid-cols-4" : m.items.length === 5 ? "grid-cols-5" : "grid-cols-6")}>{m.items.map((i) => <li key={i.path}><Nav.Link closeOnClick active={here === i.path} render={<To to={i.path} />} className={tile}><Tile item={i} /></Nav.Link></li>)}</ul>
+                    <ul className={cx("grid gap-1", m.wide || m.items.length === 4 ? "grid-cols-4" : m.items.length === 5 ? "grid-cols-5" : "grid-cols-6")}>{m.items.map((i) => <li key={i.path}><Nav.Link closeOnClick active={here === i.path} render={<To to={i.path} />} className={tile}><Tile item={i} /></Nav.Link></li>)}</ul>
                     {m.more && <ul className="mx-2 mt-2 flex flex-wrap items-center gap-x-7 gap-y-2 border-t border-line-2 px-1 pb-1 pt-4 text-ui"><li className="text-fg-2">Popular</li>{m.more.map((i) => <li key={i.path}><Nav.Link closeOnClick render={<Link href={i.path} />} className="rounded-tiny font-medium hover:text-sage hover:underline underline-offset-3">{i.name}</Nav.Link></li>)}</ul>}
                   </Nav.Content>
                 </Nav.Item>
@@ -62,7 +65,7 @@ export function Header({ open }: { open: boolean }) {
                 <Dialog.Popup className="fixed inset-0 z-50 overflow-y-auto bg-surface text-fg">
                   <div className={`${wrap} sticky top-0 z-10 bg-surface`}><div className="flex h-15 items-center rounded-b-panel border border-t-0 border-line-2 pl-4 pr-2.5 shadow-sm"><Logo size={22} /><Dialog.Title className="sr-only">Menu</Dialog.Title><Dialog.Close aria-label="Close the menu" className="ml-auto flex size-11 items-center justify-center rounded-control border border-line-2 shadow-xs"><Icon name="xmark" size={15} /></Dialog.Close></div></div>
                   <nav aria-label="Site" className={`${wrap} pb-16`}>
-                    {MENUS.map((m) => <div key={m.name} className="pt-8"><h2 className="font-display text-site-headline">{m.name}</h2><ul className="-mx-2 mt-2 grid grid-cols-2 gap-1 sm:grid-cols-3">{m.items.map((i) => <li key={i.path}><To to={i.path} onClick={() => setMenu(false)} className={tile}><Tile item={i} /></To></li>)}</ul></div>)}
+                    {menus.map((m) => <div key={m.name} className="pt-8"><h2 className="font-display text-site-headline">{m.name}</h2><ul className="-mx-2 mt-2 grid grid-cols-2 gap-1 sm:grid-cols-3">{m.items.map((i) => <li key={i.path}><To to={i.path} onClick={() => setMenu(false)} className={tile}><Tile item={i} /></To></li>)}</ul></div>)}
                     <Link href="/pricing" onClick={() => setMenu(false)} className="mt-6 flex items-center justify-between rounded-panel border border-line-2 p-4 font-display text-site-title">Pricing<Icon name="arrow-right" size={13} /></Link>
                   </nav>
                 </Dialog.Popup>
@@ -79,13 +82,13 @@ const COLUMNS: [string, Item[]][] = [
   ["What you can test", [page("/test"), ...inGroup("test")]], ["Who it’s for", inGroup("for")],
   ["How it works", [...pick("/how-it-works", "/people"), SAMPLE, ...pick("/pricing", "/questions", "/docs")]], ["Resources", pick("/blog", "/guides", "/checklists", "/tools", "/glossary", "/compare")],
 ];
-export function Footer() {
+export function Footer({ api }: { api: boolean }) {
   const link = "rounded-tiny text-fg-2 hover:text-fg";
   return (
     <footer className="theme-dark grain-dark relative bg-[#171f13] text-fg">
       <div className={`${wrap} pb-10 pt-16`}>
         <nav aria-label="All pages" className="grid grid-cols-2 gap-x-8 gap-y-10 md:grid-cols-4">
-          {COLUMNS.map(([name, items]) => <div key={name}><h2 className="font-display text-[19px] leading-6">{name}</h2><ul className="mt-4 space-y-2.5 text-body">{items.map((i) => <li key={i.path}><To to={i.path} className={link}>{i.name}</To></li>)}</ul></div>)}
+          {COLUMNS.map(([name, items]) => <div key={name}><h2 className="font-display text-[19px] leading-6">{name}</h2><ul className="mt-4 space-y-2.5 text-body">{listed(items, api).map((i) => <li key={i.path}><To to={i.path} className={link}>{i.name}</To></li>)}</ul></div>)}
         </nav>
         <div className="mt-16 flex flex-wrap items-end justify-between gap-x-10 gap-y-6 border-t border-line-2 pt-8">
           <div><Logo size={22} /><p className="mt-3 text-ui text-fg-2">Space Cherries LLC, 5242 Elbetee Lane, Alexandria, VA 22312, United States</p></div>

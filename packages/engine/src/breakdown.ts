@@ -1,8 +1,7 @@
 // Ways to slice a finished test that go past one group at a time: two traits crossed, high against low on a trait,
 // the traits most linked to problem exits, findings by reach and effort, the hardest moments and the strongest quotes.
 // Everything is counted from the visit records. Nothing here claims a cause.
-import { grasped, judged } from "./ad.ts";
-import { hiddenAs, kindOf } from "./kinds/index.ts";
+import { someCount, grasped, judged } from "./ad.ts";
 import { scenePage } from "./pages.ts";
 import { groupOf, type GroupKind } from "./scoring.ts";
 import { completed, isComplete, isFriction, TRAITS, type Finding, type Mood, type Run, type Step, type Trait, type Visit } from "./types.ts";
@@ -17,7 +16,7 @@ export function tally(visits: Visit[], understood: Set<string>, able?: Set<Visit
   return { count: done.length, understood: done.filter((v) => understood.has(v.id)).length, friction: done.filter((v) => isFriction(v.leaveReason)).length, clarity: of("clarity"), ease: of("ease"), trust: of("trust"), wouldReturn: of("would_return"), ...(able ? { noticed: sure.length } : {}) };
 }
 /** Whose answers count when some may never notice what is tested. Undefined for every other kind: everyone's do. */
-const ableIn = (run: Run) => (hiddenAs(kindOf(run.setup)) ? new Set(judged(run)) : undefined);
+const ableIn = (run: Run) => (someCount(run) ? new Set(judged(run)) : undefined);
 /** Below this many visitors a cell describes individuals, not a group. */
 export const FEW = 3;
 /** Below this many on either side, a gap in problem exits isn't worth ranking. */

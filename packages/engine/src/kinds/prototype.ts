@@ -30,6 +30,8 @@ export const prototype: Kind = {
   opening: (setup, situation) => `${opened(setup, situation)}\n\nThis is an early design, not the finished product. Some things don't respond yet. Click where you would expect to.${setup.subject && prototype.live!(setup.subject) ? " A design tool shows it. The tool's own bar, buttons and messages, such as its name, zoom, comments, sharing or signing in, aren't part of the design, so leave them alone. A button that would sign you in, pay or send something is stopped by the study, on the design's own screens too. That isn't a fault in the design." : ""}`,
   reason: "to want something like this and try an early design of it",
   describe: "You describe design prototypes for a usability study.",
+  made: (subject) => prototype.live!(subject) ? "Parts of an early design aren't connected yet, so a press on one does nothing. When that happens, say that people expected this to work, and name what they pressed and what they expected. It is a wish and no fault: never call it broken or a dead button, and rate it low unless it stopped them from seeing the rest."
+    : "Every click on a screen opened the next one, wherever it landed, so never say that anyone found the right button or finished the task.",
   checks: (subject) => socialChecks(subject),
   shows: (mime) => mime === "application/pdf" || isPicture(mime),
 };

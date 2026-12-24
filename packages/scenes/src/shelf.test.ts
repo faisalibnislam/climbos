@@ -153,7 +153,7 @@ describe("an app's own pages", () => {
 
 describe("what a video app suggests", () => {
   it("puts the tested video at its place, every card of the same parts", () => {
-    for (const [s, files] of [[video(), VIDEO_FILES], [noClip(), [THUMB]], [video({}, { channel: "" }), VIDEO_FILES]] as const) for (const place of [1, 4]) {
+    for (const [s, files] of [[video({}, { length: "8:20" }), VIDEO_FILES], [noClip({}, { length: "8:20" }), [THUMB]], [video({}, { channel: "", length: "8:20" }), VIDEO_FILES]] as const) for (const place of [1, 4]) {
       const all = rows(suggested(s, place, [...files]).html);
       expect(all).toHaveLength(8);
       expect(linkOf(all[place - 1]!)).toBe(SHELF.own);
@@ -161,9 +161,9 @@ describe("what a video app suggests", () => {
       for (const r of all) { expect(said(r, "long")).toMatch(/^\d+:\d\d$/); expect(r.match(/<a /g)).toHaveLength(1); }
     }
   });
-  it("gives the others a mix of lengths, several as short as a clip", () => {
+  it("gives the others a mix of lengths, several under a minute", () => {
     for (const seed of ["a", "b", "c", "d", "e"]) {
-      const all = rows(suggested(video({}, { seed })).html).map((r) => { const [m, s] = said(r, "long").split(":").map(Number); return m! * 60 + s!; }), [mine, ...rest] = all;
+      const all = rows(suggested(video({}, { seed, length: "0:30" })).html).map((r) => { const [m, s] = said(r, "long").split(":").map(Number); return m! * 60 + s!; }), [mine, ...rest] = all;
       expect(mine).toBe(30);
       expect(rest.filter((s) => s <= 60).length).toBeGreaterThanOrEqual(3);
       expect(rest.filter((s) => s > 120).length).toBeGreaterThanOrEqual(3);

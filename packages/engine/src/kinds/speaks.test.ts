@@ -4,6 +4,8 @@ import raw from "../../shared/examples.json" with { type: "json" };
 import recorded from "./website-request.json" with { type: "json" };
 import askRecorded from "./ask-request.json" with { type: "json" };
 import * as E from "../index.ts";
+import { asBefore } from "../../test/since4.ts";
+const main = (r: { site?: E.Site }) => r.site!.features.filter((f) => f.primary).map((f) => f.name);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const run = (raw as any).run as E.Run, old = (raw as any).previous as E.Run, signal = new AbortController().signal;
@@ -45,21 +47,21 @@ const told = (r: E.Request) => JSON.stringify([r.system, descriptions(r.schema)]
 
 describe("a website test asks what it always asked", () => {
   it("visitors get the same requests, in every mode", async () => {
-    for (const mode of modes) expect(json(await visit({ ...run.setup, mode, task: "buy a mug" }))).toEqual(recorded.visitor[mode]);
+    for (const mode of modes) expect(asBefore(await visit({ ...run.setup, mode, task: "buy a mug" }))).toEqual(recorded.visitor[mode]);
   });
 
   it("the analyst gets the same requests", async () => {
     const site = E.kindOf(run.setup);
     expect(json(await asked((a) => a.profile(run.audit!, new Uint8Array([1]), new Uint8Array([2]), site)))).toEqual(recorded.profile);
-    expect(json(await asked((a) => a.situations(run.visits, run.site!, site)))).toEqual(recorded.situations);
-    expect(json(await asked((a) => a.analyse(run, run.site!, run.audit!, old.analysis)))).toEqual(recorded.analyse);
-    expect(json(await asked((a) => a.secondLook(run, run.analysis!, async () => new Uint8Array([3]), old)))).toEqual(recorded.secondLook);
+    expect(asBefore(await asked((a) => a.situations(run.visits, run.site!, site)))).toEqual(recorded.situations);
+    expect(asBefore(await asked((a) => a.analyse(run, run.site!, run.audit!, old.analysis)), main(run))).toEqual(recorded.analyse);
+    expect(asBefore(await asked((a) => a.secondLook(run, run.analysis!, async () => new Uint8Array([3]), old)))).toEqual(recorded.secondLook);
   });
 
   it("the team's leanings add one block to what the analyst reads, and nothing else", async () => {
     const leanings: E.Leaning[] = [{ area: "navigation", useful: 14, notUseful: 3 }];
     const plain = await asked((a) => a.analyse(run, run.site!, run.audit!, old.analysis, []));
-    expect(json(plain)).toEqual(recorded.analyse);
+    expect(asBefore(plain, main(run))).toEqual(recorded.analyse);
     expect(JSON.stringify(plain)).not.toContain("WHAT THIS TEAM FOUND USEFUL");
     const heard = await asked((a) => a.analyse(run, run.site!, run.audit!, old.analysis, leanings));
     expect(heard.system).toEqual(plain.system);
@@ -202,7 +204,7 @@ describe("a run follows its kind", () => {
     expect(played.failure).toBeUndefined();
     expect(played.analysis!.findings.map((f) => [f.id, f.title])).toEqual([["F1", "Shown"]]);
     expect(played.analysis!.unsure!.map((f) => [f.id, f.title, f.shownWhy])).toEqual([["U1", "Unproven", "No quote and screen back this up."]]);
-    expect(played.engine!.version).toBe(3);
+    expect(played.engine!.version).toBe(4);
   });
   it("a page run's analyst starts from the page kind's description", async () => {
     const { profile } = await start({ ...run.setup, subject: pageSubject });
@@ -257,8 +259,9 @@ describe("how long a visit may last", () => {
     const web = await lasts(run.setup), deck = await lasts(with_("deck"));
     expect(web.visit.steps).toHaveLength(30);
     expect(web.visit.patienceLeft).toBeGreaterThan(0);
-    expect(web.said).toContain("You've had enough and closed the website.");
-    expect(web.visit.leaveReason).toBe("ran_out_of_patience");
+    // Nothing went wrong for them, so nobody says they had enough.
+    expect(web.said).toContain("You've seen enough and closed the website.");
+    expect(web.visit.leaveReason).toBe("seen_enough");
     // The study stops someone who still had patience, so nobody says they had enough.
     expect(deck.visit.patienceLeft).toBeGreaterThan(0);
     expect([deck.visit.leaveReason, E.stoppedByLimit(with_("deck"), deck.visit), E.isFriction(deck.visit.leaveReason)]).toEqual(["time_up", true, false]);

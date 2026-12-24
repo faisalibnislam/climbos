@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { reachOf, type Weight } from "@climbos/cloud/audiences";
-import { changes, compare, completed, everyVisit, groupKinds, letter, title, whole, type GroupKind, type Run, type Setup, type Visit } from "@climbos/engine";
+import { REGRADED, changes, compare, completed, everyVisit, groupKinds, letter, title, whole, type GroupKind, type Run, type Setup, type Visit } from "@climbos/engine";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { download as fetchFile } from "@/lib/download";
 import { plural, when } from "@/lib/format";
@@ -22,6 +22,7 @@ import { VisitorsTab } from "./visitors-extra";
 import { StepPicture } from "./test";
 import { CommentButton, CommentsPanel, CommentsProvider, CommentsToggle, type Anchor } from "./comments";
 import { Badge } from "./visitors";
+import { called } from "@/lib/called";
 
 type Study = Answer<"studies.get">;
 type Tab = ReportTab;
@@ -33,7 +34,7 @@ const STATUS: Record<string, string> = { queued: "Waiting to start", running: "R
 /** "Test again" on an audience study: the same audiences, and for a page, the same page for the brand's website. */
 export function studyAgain(study: { host: string; audiences: { set: string }[] }, parts: { set: string; setup: Setup; uuid?: string }[]): Draft {
   const s = parts[0]!.setup;
-  return { ...blank(), ...againOf(s, study.host, parts[0]!.uuid), mode: s.mode, task: s.task, devices: s.devices, set: study.audiences[0]!.set, sets: study.audiences.map((a) => a.set), count: s.personas.length, signedIn: s.signedIn, ownLanguage: s.ownLanguage === true, goalPage: s.goal?.page ?? "", goalText: s.goal?.text ?? "",
+  return { ...blank(), ...againOf(s, study.host, parts[0]!.uuid), ...(s.subject && parts[0]!.uuid ? { again: parts[0]!.uuid } : {}), mode: s.mode, task: s.task, devices: s.devices, set: study.audiences[0]!.set, sets: study.audiences.map((a) => a.set), count: s.personas.length, signedIn: s.signedIn, ownLanguage: s.ownLanguage === true, goalPage: s.goal?.page ?? "", goalText: s.goal?.text ?? "",
     counts: Object.fromEntries(parts.map((p) => [p.set, p.setup.personas.length])) };
 }
 
@@ -96,7 +97,7 @@ function Combined({ study, running }: { study: Study; running: boolean }) {
   };
   const download = (format: "pdf" | "html") => act(async () => {
     setExporting(true);
-    try { await fetchFile(`/api/export/${study.uuid}?study=1&team=${team}&format=${format}&zone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`, `${study.host} audiences.${format}`); } finally { setExporting(false); }
+    try { await fetchFile(`/api/export/${study.uuid}?study=1&team=${team}&format=${format}&zone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`, `${called(study)} audiences.${format}`); } finally { setExporting(false); }
   });
   const body = !parts.length ? null : tab === "overview" ? <Overview parts={parts} color={color} weight={weight} weigh={weigh} merged={findingsOf(parts, weight, matching.groups)} />
     : tab === "findings" ? <Findings parts={parts} color={color} weight={weight} merged={findingsOf(parts, weight, matching.groups)} matching={matching} go={go} />
@@ -109,7 +110,7 @@ function Combined({ study, running }: { study: Study; running: boolean }) {
   const jump = useCallback((a: Anchor) => { if (a.kind === "finding") { go("findings"); setTimeout(() => document.getElementById(`m-${a.key}`)?.scrollIntoView({ block: "start", behavior: "smooth" }), 120); } }, []); // eslint-disable-line react-hooks/exhaustive-deps -- `go` only writes the address
   const page = (
     <>
-      <PageHeader width={WIDTH} title={subject?.title ?? study.host} subtitle={`${subject ? `${typeLook(subject.type).title} for ${study.host} · ` : ""}${plural(study.audiences.length, "audience")} · ${when(study.createdAt)}`} tabs={<Tabs tabs={tabs} value={tab} onChange={(t) => go(t)} />}>
+      <PageHeader width={WIDTH} title={subject?.title ?? called(study)} subtitle={`${subject ? `${typeLook(subject.type).title} for ${called(study)} · ` : ""}${plural(study.audiences.length, "audience")} · ${when(study.createdAt)}`} tabs={<Tabs tabs={tabs} value={tab} onChange={(t) => go(t)} />}>
         {home && <CommentsToggle />}
         {done && <Button icon="globe" onClick={() => setShares(true)}>Share</Button>}
         {done && <Menu trigger={<Button icon="arrow-up-from-bracket" disabled={busy}>Export</Button>} items={[{ title: "PDF", onClick: () => void download("pdf") }, { title: "Web page", onClick: () => void download("html") }]} />}
@@ -304,6 +305,7 @@ function Compare({ study, parts, color }: { study: Study; parts: Part[]; color: 
             <h3 className="flex items-center gap-2 text-section-title"><span aria-hidden className="size-2.5 rounded-full" style={{ background: color(p) }} />{p.name}</h3>
             {!old ? <p className="text-fg-2">Not in the earlier audience test.</p> : !prev ? <Waiting text={`Opening ${p.name}’s earlier report`} /> : !c ? <p className="text-fg-2">One of the two has no grade, so there is nothing to compare.</p> : <>
               {c.differences.length > 0 && <p className="text-meta text-fg-2">Not like for like: this test had {new Intl.ListFormat("en").format(c.differences)}.</p>}
+              {c.regraded && <p className="text-meta text-fg-2">{REGRADED}</p>}
               <div className="rounded-card border border-line-2 p-4"><Chart html={`<div class=rf>${changes(p.run, prev)}</div>`} /></div>
               {c.gone.length > 0 && <ul className="flex flex-col gap-1.5">{c.gone.map((t) => <Point key={t} icon="circle-check" color="text-sage">Not seen this time: {t}</Point>)}</ul>}
             </>}

@@ -2,10 +2,10 @@
 import { actedOnIt, adShown, judged, neverReached } from "./ad.ts";
 import { block, escapeHtml as e, mark, plural, portrait, type FaceSource } from "./figures.ts";
 import { scenePath, stepBefore, underPath } from "./inbox.ts";
-import { kindOf, type Kind } from "./kinds/index.ts";
+import { hiddenAs, kindOf, type Kind } from "./kinds/index.ts";
 import { BOARD, readDoc } from "./doc.ts";
 import { isVideo, ARTICLE, BANNER_SIZES, bannersShown, cutText, FEED, isPicture, missingScreen, MOST_SCREENS, PROFILE, readBanner, readPost, SCREENS } from "./post.ts";
-import { completed, type Persona, type Run, type Setup, type Visit } from "./types.ts";
+import { completed, madeSince, type Persona, type Run, type Setup, type Visit } from "./types.ts";
 
 /** The scene a test is met in. Undefined for the other kinds, and for a prototype played on the open web. */
 function sceneOf(setup: Setup): Kind["scene"] {
@@ -51,22 +51,22 @@ export function feedSummary(run: Run): FeedSummary | null {
   };
 }
 
-/** How many finished people left before the post was ever on their screen. Null outside a feed, a job site and a shelf, and when that wasn't looked at for everyone. */
+/** How many finished people left before what was tested was ever on their screen. Null where nobody can, and when that wasn't looked at for everyone. */
 export function leftBefore(run: Run): number | null {
   const done = completed(run);
   const { scene } = kindOf(run.setup);
-  return (scene !== "feed" && scene !== "board" && scene !== "shelf") || done.some((v) => v.onScreen === undefined && !actedOnIt(v)) ? null : done.filter(neverReached).length;
+  return (scene !== "feed" && scene !== "article" && scene !== "board" && scene !== "shelf") || done.some((v) => v.onScreen === undefined && !actedOnIt(v)) ? null : done.filter(neverReached).length;
 }
 /** The same as a sentence. Null when nobody did, or it isn't known. */
 export function leftNote(run: Run): string | null {
   const before = leftBefore(run);
   return before ? `${before} of ${plural(completed(run).length, kindOf(run.setup).reader)} left before reaching it.` : null;
 }
-/** What to know when reading a feed's numbers: who left before reaching the post, and that a real picture or video stood out among climbOS's drawn posts. */
+/** What to know when reading a feed's numbers: who left before reaching the post. Before engine 4 it also said that a real picture stood out among drawn posts: the others have photographs of their own since December 22, 2026. */
 export function feedNotes(run: Run): string[] {
   const feed = feedSummary(run), before = leftNote(run);
   if (!feed) return [];
-  const post = readPost(run.setup.subject!), stoodOut = (post.style === "photo" || post.style === "video") && (post.video !== null || post.pictures.length > 0);
+  const post = readPost(run.setup.subject!), stoodOut = !madeSince(run, 4) && (post.style === "photo" || post.style === "video") && (post.video !== null || post.pictures.length > 0);
   return [
     ...(before ? [before] : []),
     ...(stoodOut ? ["Yours was the only real picture or video in this feed, so more people may have noticed it here than in a real one."] : []),
@@ -89,6 +89,12 @@ export const nobodyActed = (feed: FeedSummary) => (feed.stopped ? null : feed.hi
 
 /** Whether that nobody did anything says something about the post. It doesn't when nobody reached it. */
 export const isFinding = (run: Run) => { const n = completed(run).length; return n > 0 && leftBefore(run) !== n; };
+/** What it means that nobody did anything with an ad or a post. Null when nobody reached it, so there is nothing to read. With so few people it says nothing against it; reports from before engine 4 called it the finding. */
+export function nobodyMeans(run: Run): string | null {
+  if (!isFinding(run)) return null;
+  const n = completed(run).length, it = hiddenAs(kindOf(run.setup)) ?? "post";
+  return madeSince(run, 4) ? `With ${n === 1 ? "1 person" : `${n} people`}, that is normal even for a good ${it}. Read their reason${n === 1 ? "" : "s"} for passing.` : "That is the finding.";
+}
 
 export type FeedVersus = { sides: { stopped: number; engaged: number; clicked: number }[]; people: { persona: Persona; stopped: boolean[] }[]; dropped: number; /** How many of those finished every side but left one before reaching it. */ gone: number };
 /** Sides compared on the same people. Anyone who didn't finish every side, or left one before the post was on their screen, says nothing about which is better: they are left out, and counted. */
@@ -116,6 +122,11 @@ function bannersOf(setup: Setup): { n: number; name: string; slot: string | null
 }
 /** The numbers of the banners this reader could see: the ones on the page drawn for them, by the same turn the runner gives them. Clicking one is proof it was there. */
 function bannersSeen(setup: Setup, v: Visit): number[] {
+  if (neverReached(v)) return [];
+  return bannersOn(setup, v);
+}
+/** The same, wherever on the page they stood. */
+function bannersOn(setup: Setup, v: Visit): number[] {
   const turn = kindOf(setup).rotates ? adShown(setup, v.persona.id, v.device).turn : 0;
   return [...new Set([...bannersShown(setup.subject!, v.device, turn), ...bannerActs(v).clicked])];
 }
@@ -127,16 +138,17 @@ export function bannerSummary(run: Run): BannerSummary | null {
   return { readers: acts.length, clicked: acts.filter((a) => a.clicked.length).length, others: acts.filter((a) => a.others).length, sizes: bannersOf(run.setup).map(({ n, name, slot }) => ({ name, slot, clicked: acts.filter((a) => a.clicked.includes(n)).length, shown: acts.filter((a) => a.seen.includes(n)).length })) };
 }
 
-/** How many clicked a banner under test on each side, of the people who finished every side. */
-export function bannerVersus(runs: Run[]): { clicked: number[]; people: number } | null {
+/** How many clicked a banner under test on each side, of the people who finished every side and reached one on each. `gone` is how many finished them all and left one before that. */
+export function bannerVersus(runs: Run[]): { clicked: number[]; people: number; gone: number } | null {
   if (runs.length < 2 || runs.some((r) => sceneOf(r.setup) !== "article")) return null;
-  const finished = runs.map((r) => new Map(completed(r).map((v) => [v.persona.id, bannerActs(v).clicked.length > 0]))), keep = [...finished[0]!.keys()].filter((id) => finished.every((m) => m.has(id)));
-  return { clicked: finished.map((m) => keep.filter((id) => m.get(id)).length), people: keep.length };
+  const finished = runs.map((r) => new Map(completed(r).map((v) => [v.persona.id, bannerActs(v).clicked.length > 0]))), all = [...finished[0]!.keys()].filter((id) => finished.every((m) => m.has(id)));
+  const early = new Set(runs.flatMap((r) => completed(r).filter(neverReached).map((v) => v.persona.id))), keep = all.filter((id) => !early.has(id));
+  return { clicked: finished.map((m) => keep.filter((id) => m.get(id)).length), people: keep.length, gone: all.length - keep.length };
 }
 
 /**
  * Who counts when versions of an ad, a post or banners are compared, and which of them did what decides it, by person: whoever finished and, in a
- * feed, had it on their screen. The decision is a like, comment or share for a post, and a click for an ad or a banner. Null for every other kind.
+ * feed or an article, had it on their screen. The decision is a like, comment or share for a post, and a click for an ad or a banner. Null for every other kind.
  */
 export function whoDecided(run: Run): { counted: string[]; did: string[] } | null {
   const scene = sceneOf(run.setup), post = run.setup.subject?.type === "socialPost", done = completed(run);
@@ -197,7 +209,7 @@ export function didLine(setup: Setup, v: Visit): string | null {
   }
   if (scene === "article") {
     const all = bannersOf(setup), a = bannerActs(v);
-    return `  on the article: ${said(a.clicked.map((n) => { const slot = all.find((b) => b.n === n)?.slot; return slot ? `clicked the ${slot} banner` : `clicked banner ${n}`; }), bannersSeen(setup, v).length ? "clicked no banner" : "was shown no banner")}${a.others ? `, clicked ${a.others === 1 ? "1 other link or ad" : `${a.others} other links or ads`}` : ""}`;
+    return `  on the article: ${said(a.clicked.map((n) => { const slot = all.find((b) => b.n === n)?.slot; return slot ? `clicked the ${slot} banner` : `clicked banner ${n}`; }), !bannersOn(setup, v).length ? "was shown no banner" : neverReached(v) ? "left before the banner was on their screen" : "clicked no banner")}${a.others ? `, clicked ${a.others === 1 ? "1 other link or ad" : `${a.others} other links or ads`}` : ""}`;
   }
   if (scene === "profile") {
     const a = profileActs(v);
@@ -239,11 +251,11 @@ function part(run: Run, from?: FaceSource): Part | null {
       ["Liked it", feed.liked], ["Commented", feed.commented], ["Shared it", feed.shared], ["Tapped through", feed.clicked], ["Hid it", feed.hid],
     ], of);
     const wrote = feed.comments.map((c) => `<blockquote><bdi>“${e(c.text)}”</bdi> <span class="rf-who muted">${portrait(c.persona, from, "rf-small-face")}<span>${e(c.persona.name)}</span></span></blockquote>`).join("");
-    return { heading: "In the feed", title: "What viewers did in the feed", note: `Shown to ${plural(of, "viewer")}, among made-up posts. ${SEVERAL}`, body: `${none ? `<p><b>${none}</b>${isFinding(run) ? " That is the finding." : ""}</p>` : ""}${table}${wrote && `<h3>What they wrote</h3>${wrote}`}${feedNotes(run).map(note).join("")}` };
+    return { heading: "In the feed", title: "What viewers did in the feed", note: `Shown to ${plural(of, "viewer")}, among made-up posts. ${SEVERAL}`, body: `${none ? `<p><b>${none}</b>${nobodyMeans(run) ? ` ${nobodyMeans(run)}` : ""}</p>` : ""}${table}${wrote && `<h3>What they wrote</h3>${wrote}`}${feedNotes(run).map(note).join("")}` };
   }
   if (article) {
     const named = bannerNames(article);
-    return { heading: "On the article", title: "What readers did on the article", note: `Shown to ${plural(article.readers, "reader")}, beside made-up ads. Not every size fits every page, so each is counted out of the readers who could see it.`, body: `<div class=rf-units>${row("Clicked a banner", article.clicked, article.readers)}${row("Clicked something else", article.others, article.readers)}${row("Noticed the ad", judged(run).length, article.readers)}${article.sizes.map((s, i) => row(named[i]!, s.clicked, s.shown, s.shown ? `${s.clicked} of ${s.shown} who could see it` : "Not shown")).join("")}</div>` };
+    return { heading: "On the article", title: "What readers did on the article", note: `Shown to ${plural(article.readers, "reader")}, beside made-up ads. Not every size fits every page, so each is counted out of the readers who could see it.`, body: `<div class=rf-units>${row("Clicked a banner", article.clicked, article.readers)}${row("Clicked something else", article.others, article.readers)}${row("Noticed the ad", judged(run).length, article.readers)}${article.sizes.map((s, i) => row(named[i]!, s.clicked, s.shown, s.shown ? `${s.clicked} of ${s.shown} who could see it` : "Not shown")).join("")}</div>${note(leftNote(run) ?? "")}` };
   }
   if (profile) return {
     heading: "On the profile", title: "What visitors did on the profile", note: `Shown to ${plural(profile.visitors, "visitor")}. ${SEVERAL}`,

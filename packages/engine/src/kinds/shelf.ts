@@ -2,7 +2,7 @@ import { readClip, readListing, SHELF } from "../more.ts";
 import { isPicture, isVideo } from "../post.ts";
 import { text, type Subject } from "../types.ts";
 import { askAboutIt } from "./searchAd.ts";
-import { reworded, situated, socialHabit, studyOf, wordsFor } from "./words.ts";
+import { reworded, situated, socialHabit, STILLS, studyOf, wordsFor } from "./words.ts";
 import type { Kind } from "./index.ts";
 
 /** The closing questions. People can read them from the first screen on, so they ask about “it”, and only `closing` says what that is. */
@@ -89,6 +89,6 @@ export const youtube: Kind = {
   arrives: () => "None of them is looking for anything in particular. Each opened a video app with a few minutes to spare. Give each a moment in their own day for it. Don't mention a video or a channel.",
   reason: "to be looking for something to watch right now", usual: () => "You have a few minutes to yourself.",
   describe: "You describe a video's title, thumbnail and opening for a viewing study.",
-  made: () => made("video app", "videos"),
+  made: (subject) => `${made("video app", "videos")}${readClip(subject).video ? ` ${STILLS}` : ""}`,
   shows: (mime) => isPicture(mime) || isVideo(mime),
 };

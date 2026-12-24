@@ -5,12 +5,14 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { DOLLAR } from "@climbos/cloud/money";
 import { limitSaid } from "@/lib/format";
 import { confirmCost, siteCost } from "@/lib/more-cost";
-import { adSummary, sheetText, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isMore, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit, likelyVisit, NETS, PLACES, SCHOOLING, TOPICS, type Topic } from "@climbos/engine";
+import { adSummary, sheetText, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isMore, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit, likelyVisit, NETS, PLACES, SCHOOLING, TOPICS, type Topic, takesBlanks } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
 import { EMAILS, MOST_FILES, mimeOf } from "@climbos/cloud/uploads";
 import { decodeHtml, emailOf, htmlInCharset, previewOf, textOf, titleOf, TOO_BIG, type Email, type EmailFile } from "@climbos/email";
 import { z } from "zod";
 import type { Args, Result } from "@climbos/cloud/client";
+import { isNamed } from "@climbos/cloud/named";
+import { homed, homeOf } from "./home";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { adSubject, anotherPage, checkedAd, pageFits, type AdStart, type Kept } from "./ad-start";
 import { adShare, audienceShares, pageCost, writingCost } from "@/lib/ad-limits";
@@ -59,7 +61,7 @@ export const fieldsInput = z.record(z.string().max(60), z.string()).superRefine(
     if (v.length > most) ctx.addIssue({ code: "custom", path: [k], message: `${Object.hasOwn(FIELD_CALLED, k) ? FIELD_CALLED[k] : `${k} is`} over ${most.toLocaleString("en-US")} characters.` });
   }
 });
-const subjectInput = z.object({
+export const subjectInput = z.object({
   type: z.enum(subjectTypes), title: z.string().trim().max(200).optional(), text: z.string().refine((t) => t.length <= MOST_TEXT, "The text is over 100,000 characters.").optional(), link: z.string().trim().max(2000).optional(),
   files: z.array(z.string().min(1).max(100)).max(MOST_FILES, `A test can have at most ${MOST_FILES} files.`).default([]),
   fields: fieldsInput.default({}),
@@ -72,8 +74,10 @@ const subjectInput = z.object({
   if (!t.success) for (const issue of t.error.issues) ctx.addIssue({ ...issue, path: ["title", ...issue.path] } as never);
 });
 export const startInput = z.object({
-  /** The website to test. For a test of something else, the brand's website: it names the test and shows where it belongs. */
-  url: z.string().max(2000),
+  /** The website to test. For a test of something else, the brand's website, when the test belongs to one. */
+  url: z.string().max(2000).default(""),
+  /** Where a test of something else belongs: a website, or a project's name or id. A name nobody used yet makes a new project. Without it or `url`, the test goes where the last one of its type went. */
+  project: z.string().trim().max(2000).optional(),
   subject: subjectInput.optional(),
   mode: z.enum(["blind", "motivation", "task"]).default("motivation"),
   task: z.string().max(1000).default(""),
@@ -113,6 +117,10 @@ export const startInput = z.object({
   polite: z.boolean().optional(),
   /** The competitor watch it is started for. */
   watch: z.string().min(1).max(64).optional(),
+  /** What fills the blanks of a mass email, as far as the person says it: left as they are, or a text of their own by blank. Names, companies and the like come from each reader. */
+  fills: z.object({ off: z.boolean().optional(), all: z.record(z.string().max(200), z.string().trim().min(1).max(300)).refine((a) => Object.keys(a).length <= 40, "Fill in up to 40 blanks.").optional() }).optional(),
+  /** The test someone pressed Test again on. One that isn't of a website is compared with that test, and with no other. */
+  again: z.string().min(1).max(64).optional(),
 });
 export type StartInput = z.input<typeof startInput>;
 export type Start = Pick<Result<"web", "teams.get">, "defaults" | "use" | "models"> & Partial<Pick<Result<"web", "teams.get">, "pays" | "role">>;
@@ -311,7 +319,7 @@ export async function seriesChecked(here: { token: string; team: NonNullable<Tea
     emails.push(email);
   }
   const each = emails.map((e) => picturesOf(e)), turns = Array.from({ length: Math.max(...each.map((p) => p.length)) }, (_, n) => each.flatMap((p) => p[n] ?? [])).flat();
-  const site = webAddress(input.url), title = oneLine(s.title ?? "") || cut(oneLine(emails[0]!.subject), 200);
+  const site = webAddress(input.url ?? ""), title = oneLine(s.title ?? "") || cut(oneLine(emails[0]!.subject), 200);
   const gaps = (filled(given.gaps) ? gapsOf(given.gaps!, files.length)! : readSeries({ type, title, files, fields: {} }).gaps).join(",");
   return { pictures: [...new Set(turns)], subject: { type, title, files, fields: { ...typed, gaps, ...(subjects.some(Boolean) ? { subjects: subjects.join("\n") } : {}), inbox: given.inbox === "work" ? "work" : "personal", seed: given.seed ?? randomBytes(4).toString("hex"), brand: site ? hostOf(site) : "" } } };
 }
@@ -363,7 +371,7 @@ async function emailSubject(here: { token: string; team: NonNullable<TeamId> }, 
   // Everything is checked: now the link's page and the pictures are kept.
   if (page) files.push({ name: page.name, mime: page.mime, size: page.bytes.byteLength, asset: await keep(here, page) });
   files.push(...(await keptPictures(here, picturesOf(email, s.link), s.link ? LINK_SECONDS - (Date.now() - began) / 1000 : undefined)));
-  const site = webAddress(input.url);
+  const site = webAddress(input.url ?? "");
   // Journalists are asked about one email once the visit is over, and its sender names it. An .eml says who that is, so nobody has to type it.
   if (s.type === "pressRelease") Object.assign(fields, { fromAddress: from, ...(oneLine(email.fromName) ? { fromName: cut(oneLine(email.fromName), 200) } : {}) });
   // A product email says who the reader signed up with or bought from.
@@ -440,7 +448,7 @@ async function panelOf(who: Who, id: string, host: string) {
 export async function prepare(who: Who, input: StartInput, start: Start, resolved?: Subject, gate?: Gate) {
   const found = startInput.safeParse(input);
   if (!found.success) return bad(readable(found.error));
-  const { defaults, use, models: chooses, pays } = start, i = found.data, url = address(i.url, who.place === "mac"), social = isSocial(i.subject?.type), others = i.versions ?? [];
+  const { defaults, use, models: chooses, pays } = start, i = found.data, url = i.subject && isNamed(i.url) ? i.url : address(i.url, who.place === "mac"), social = isSocial(i.subject?.type), others = i.versions ?? [];
   if (i.panel) {
     if (i.sets?.length || i.confirm || i.other || others.length || i.landing) return bad(PANEL_ALONE);
     if (i.quick) return bad("A panel test uses everyone on the panel. Turn off Quick check.");
@@ -492,7 +500,7 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   // A prototype is tried like a website, with a task when there is one. Everything else is met for a reason.
   const screens = KINDS[i.subject?.type as Subject["type"]]?.scene === "screens";
   if (i.mode === "task" && !i.task.trim() && (!i.subject || screens)) return bad("Type the task for the visitors.");
-  const panel = i.panel ? await panelOf(who, i.panel, hostOf(url)) : null, group = panel ?? (await groupOf(who, i.set ?? EVERYDAY)), language = i.translated?.language, all = language ? group.people.filter((p) => reads(p, language)) : group.people;
+  const panel = i.panel ? await panelOf(who, i.panel, homeOf(url)) : null, group = panel ?? (await groupOf(who, i.set ?? EVERYDAY)), language = i.translated?.language, all = language ? group.people.filter((p) => reads(p, language)) : group.people;
   if (language && !all.length) return bad(noReaders(language));
   // The second group is 3 others from the same set, with faces of their own.
   const first = panel ? all : testPeople(all, i.count ?? defaults.visitorCount, i.quick === true), second = i.confirm ? confirmPeople(all, first) : [], faced = withFaces([...first, ...second]);
@@ -505,7 +513,7 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   if (missed) return bad(missed);
   const subject = i.subject ? (resolved ?? ad ?? (social ? standIn(i.subject) : await subjectOf(who, input))) : undefined;
   const audience = { set: group.id, name: cut(group.name, 80) };
-  const usual = defaults.spendLimit / DOLLAR, base = i.quick ? Math.min(usual, quickLimit(i.subject?.type) * (1 + others.length)) : usual, /* An ad and its landing page share one limit, so the usual one counts twice, as on the form. */ total = i.spendLimit ?? (i.landing ? Math.min(500, base * 2) : base) + (i.confirm ? confirmLimit({ use, pays }, { subject }) : 0);
+  const usual = defaults.spendLimit / DOLLAR, base = i.quick ? Math.min(usual, quickLimit(i.subject?.type, i.subject?.fields?.form) * (1 + others.length)) : usual, /* An ad and its landing page share one limit, so the usual one counts twice, as on the form. */ total = i.spendLimit ?? (i.landing ? Math.min(500, base * 2) : base) + (i.confirm ? confirmLimit({ use, pays }, { subject }) : 0);
   if (i.landing && !(splitLimit(total, 2) >= MIN_LIMIT)) return bad(`A limit of ${limitSaid(total)} is too low for an ad and its landing page. Each needs at least ${limitSaid(MIN_LIMIT)}.`);
   const tests = i.landing ? 2 : 1 + others.length, share = isWritten(i.subject?.type) && !resolved ? shareOf(who, { use, pays }, total, tests, i.subject!.type) : null;
   if (others.length && !(splitLimit(total, tests) >= MIN_LIMIT)) return bad(`A limit of ${limitSaid(total)} is too low for ${tests} versions. Each needs at least ${limitSaid(MIN_LIMIT)}.`);
@@ -520,10 +528,10 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
     url: subject ? SCENE_URL : url, mode, task: mode === "task" ? i.task.trim() : "", devices: i.devices, personas: faced.slice(0, first.length), signedIn: who.signedIn === true, spendLimit: limit,
     ...(who.chat ? { visitorModel: `chat/${who.chat}`, reportModel: `chat/${who.chat}`, prepareModel: `chat/${who.chat}`, parallelVisitors: 1 }
       : { visitorModel: i.visitorModel ?? use.visitors, reportModel: i.reportModel ?? use.report, prepareModel: use.prepare, situationModel: use.situations, checkModel: i.reportModel ?? use.check, parallelVisitors: i.parallel ?? defaults.parallel }),
-    ...(i.quick ? { quick: true } : {}), ...(i.ownLanguage || language ? { ownLanguage: true } : {}), ...(language ? { translated: { language, ...(i.translated!.from ? { from: address(i.translated!.from, who.place === "mac") } : {}) } } : {}), ...(i.polite && !subject ? { polite: true } : {}), ...(subject ? { subject } : {}), ...(goal ? { goal } : {}), ...(i.condition ? { condition: i.condition } : {}), audience,
+    ...(i.quick ? { quick: true } : {}), ...(i.ownLanguage || language ? { ownLanguage: true } : {}), ...(language ? { translated: { language, ...(i.translated!.from ? { from: address(i.translated!.from, who.place === "mac") } : {}) } } : {}), ...(i.polite && !subject ? { polite: true } : {}), ...(subject ? { subject } : {}), ...(i.fills && takesBlanks(subject?.type) ? { fills: { ...(i.fills.off ? { off: true } : {}), ...(i.fills.all ? { all: i.fills.all } : {}) } } : {}), ...(goal ? { goal } : {}), ...(i.condition ? { condition: i.condition } : {}), audience,
     ...(i.pages && !i.quick && i.pages !== USUAL_PAGES ? { pages: i.pages } : {}), ...(second.length ? { confirm: { personas: faced.slice(first.length) } } : {}), ...(panel ? { remembers: panel.remembers } : {}),
   };
-  if (ad && share && (!gate || (await gate.ready({ host: hostOf(url), tests })))) {
+  if (ad && share && (!gate || (await gate.ready({ host: homeOf(url), tests })))) {
     const got = await adStart(who, input, share.model, gate);
     setup.subject = got.subject;
     // A page that was free leaves the whole limit to the tests.
@@ -532,7 +540,7 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   }
   let versions: Subject[] = [];
   if (social && !resolved) {
-    const { subjects: [own, ...rest], devices, note: said, called } = await sceneStart(who, i, gate, { host: hostOf(url), tests }, share?.model);
+    const { subjects: [own, ...rest], devices, note: said, called } = await sceneStart(who, i, gate, { host: homeOf(url), tests }, share?.model);
     placed(setup, own!, devices);
     versions = rest;
     note = said;
@@ -540,8 +548,8 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
     if (share && !called) setup.spendLimit = limit = splitLimit(total, tests);
   }
   const beside = i.landing ? { url: opens!, relation: "adToPage" as const, more: [] as string[] } : other ? { url: other, relation: i.other!.relation, more } : undefined;
-  // A typed test is played on the scene address, but belongs to the brand's website.
-  return { setup, host: hostOf(url), limit: Math.round(limit * DOLLAR), kind: i.quick ? ("quick" as const) : ("full" as const), other: beside, versions, audience, note, panel: i.panel as PanelId | undefined, watch: i.watch };
+  // A typed test is played on the scene address, but belongs to a website or a project.
+  return { setup, host: homeOf(url), limit: Math.round(limit * DOLLAR), kind: i.quick ? ("quick" as const) : ("full" as const), other: beside, versions, audience, note, panel: i.panel as PanelId | undefined, watch: i.watch, again: subject && i.again };
 }
 /** Holds a subject's place while only the free checks run. */
 export const standIn = (s: { type: string; title?: string }): Subject => ({ type: s.type as Subject["type"], title: s.title ?? "", files: [], fields: {} });
@@ -658,10 +666,16 @@ export class AdRun implements Gate {
 const guarded = (input: StartInput) => isAd(input.subject?.type) || isSocial(input.subject?.type);
 /** Something the person should know about how their test was started. */
 export type Noted = { note?: string };
+/** The input as it came, once it has the right shape: nothing is looked up or made for one that hasn't. */
+function checkedInput(input: StartInput): StartInput {
+  const found = startInput.safeParse(input);
+  return found.success ? input : bad(readable(found.error));
+}
 /** Starts an audience test: one linked test per group. */
 export async function startAudiences(who: Who & { source: "web" | "api" | "mcp" | "chat" }, input: StartInput, start: Start, sets: string[]): Promise<Result<"web", "studies.create"> & Noted> {
   if (who.place === "mac" && !who.chat) return bad("An audience test runs on climbOS servers, or with a chat app on your Mac.");
   if (who.chat && who.signedIn) return bad("A chat app never signs in to the website.");
+  input = await homed(who, checkedInput(input));
   if (!guarded(input)) return await cloud("studies.create", studyOf(who, await prepareAudiences(who, input, start, sets)));
   const run = new AdRun(who, input);
   return await run.whole(async () => {
@@ -674,13 +688,14 @@ export async function startAudiences(who: Who & { source: "web" | "api" | "mcp" 
 function studyOf(who: Who & { source: "web" | "api" | "mcp" | "chat" }, parts: Awaited<ReturnType<typeof prepareAudiences>>): Args<"web", "studies.create"> {
   const first = parts[0]!;
   return {
-    token: who.token, team: who.team, uuid: randomUUID(), host: first.host, date: Date.now(), source: who.chat ? "chat" : who.source, signedIn: who.signedIn, kind: first.kind, ...(who.chat ? { chat: who.chat } : {}),
+    token: who.token, team: who.team, uuid: randomUUID(), host: first.host, date: Date.now(), source: who.chat ? "chat" : who.source, signedIn: who.signedIn, kind: first.kind, ...(who.chat ? { chat: who.chat } : {}), ...(first.again ? { again: first.again } : {}),
     tests: parts.map((p) => { const uuid = randomUUID(); return { uuid, body: JSON.stringify({ ...newRun(uuid, p.setup), visits: [] }), visitors: p.setup.personas.length, limit: p.limit, audience: p.audience }; }),
   };
 }
 /** Starts a test, two that belong together, or a whole campaign (campaign-start.ts). */
 export async function startTest(who: Who & { source: Source; key?: string }, input: StartInput | CampaignInput, start: Start): Promise<Result<"web", "runs.create"> & Noted> {
   if ("emails" in input) return await campaignStart(who, input, start);
+  input = await homed(who, checkedInput(input));
   if (!guarded(input)) return await cloud("runs.create", testOf(who, await prepareOne(who, input, start)));
   const run = new AdRun(who, input);
   return await run.whole(async () => {
@@ -693,14 +708,14 @@ const prepareOne = (who: Who, input: StartInput, start: Start, gate?: Gate) =>
   // One group, so `sets` is left out; an ad-to-page test, a comparison of versions and a panel test keep it, to say why they can't have several.
   prepare(who, { ...input, sets: input.landing || input.versions?.length || input.panel ? input.sets : undefined, counts: undefined }, start, undefined, gate);
 /** What the backend is sent for a test, or for two that belong together. */
-function testOf(who: Who & { source: Source; key?: string }, { setup, host, limit, kind, other, versions, panel, watch }: Awaited<ReturnType<typeof prepare>>): Args<"web", "runs.create"> {
+function testOf(who: Who & { source: Source; key?: string }, { setup, host, limit, kind, other, versions, panel, watch, again }: Awaited<ReturnType<typeof prepare>>): Args<"web", "runs.create"> {
   // The page an ad opens is an ordinary website test: it has no subject.
   const { subject: _, ...site } = setup, beside: Setup = other?.relation === "adToPage" ? site : setup;
   const body = (url: string, of = beside) => { const uuid = randomUUID(); return { uuid, host: url === setup.url ? host : hostOf(url), body: JSON.stringify({ ...newRun(uuid, { ...of, url }), visits: [] }) }; };
   // Versions share the whole setup and differ only in what is tested.
   const [second, ...third] = versions.map((subject) => body(setup.url, { ...setup, subject }));
   return {
-    token: who.token, team: who.team, ...body(setup.url, setup), visitors: peopleIn(setup), limit, date: Date.now(), source: who.source, place: who.place ?? "cloud", ...(who.chat ? { chat: who.chat } : {}), key: who.key, signedIn: who.signedIn, kind, condition: setup.condition, audience: setup.audience, ...(panel ? { panel } : {}), ...(watch ? { watch } : {}),
+    token: who.token, team: who.team, ...body(setup.url, setup), visitors: peopleIn(setup), limit, date: Date.now(), source: who.source, place: who.place ?? "cloud", ...(who.chat ? { chat: who.chat } : {}), key: who.key, signedIn: who.signedIn, kind, condition: setup.condition, audience: setup.audience, ...(panel ? { panel } : {}), ...(watch ? { watch } : {}), ...(again ? { again } : {}),
     other: second ? { ...second, relation: "versions" } : other && { ...body(other.url), relation: other.relation }, more: third.length ? third : other?.more.length ? other.more.map((u) => body(u)) : undefined,
   };
 }
@@ -712,20 +727,26 @@ function testOf(who: Who & { source: Source; key?: string }, { setup, host, limi
  * Who plays a retest: `chat` names a chat app on the person's Mac (free, played in the Mac app), `credit` is climbOS's own Claude.
  * A report a chat app made is never retested on credit unless the person chose credit.
  */
+/** Why the findings of a test like this can't be retested, with what to do instead. Null for a website: it is visited again as it is now. */
+export function noRetest(setup: Setup): string | null {
+  if (!setup.subject) return null;
+  const tested = kindOf(setup);
+  // Each person sees it in other words or in another place, so the few who hit a problem say little about whether it is gone.
+  // A banner is a picture, and climbOS writes no new pictures. Nor does it write job posts.
+  if (tested.rotates && isMore(tested.type)) return `${/^[aeiou]/i.test(tested.noun) ? "An" : "A"} ${tested.noun}’s findings are checked with a new test.`;
+  if (tested.rotates) return `A ${tested.noun}’s findings are checked with ${tested.scene === "article" || tested.scene === "board" ? "" : "Fix and test again, or "}a new test.`;
+  // Its text and files are stored with the test, so the same people would meet the old version, on the team's credit.
+  return `This would test the old ${tested.noun} again, so change it and start a new test of the new version.`;
+}
 export type RetestBy = { chat?: string; credit?: boolean } & MacPlays;
 export async function retest(who: { token: string; team: TeamId; source: Source; signedIn?: boolean }, uuid: string, findingId: string, by: RetestBy = {}) {
   const stored = await cloud("runs.get", { token: who.token, team: who.team, uuid }), before = assemble(stored), f = before.analysis?.findings.find((x) => x.id === findingId);
   if (stored.status !== "finished" || !f) return bad("That finding doesn’t exist.");
-  // Each person sees it in other words or in another place, so the few who hit a problem say little about whether it is gone.
-  const tested = kindOf(before.setup);
-  // A banner is a picture, and climbOS writes no new pictures. Nor does it write job posts.
-  if (tested.rotates && isMore(tested.type)) return bad(`${/^[aeiou]/i.test(tested.noun) ? "An" : "A"} ${tested.noun}’s findings are checked with a new test.`);
-  if (tested.rotates) return bad(`A ${tested.noun}’s findings are checked with ${tested.scene === "article" || tested.scene === "board" ? "" : "Fix and test again, or "}a new test.`);
+  const never = noRetest(before.setup);
+  if (never) return bad(never);
   const made = chatApp(before.setup.visitorModel), chat = by.chat?.trim().slice(0, 40) || null;
   if (made && !chat && !by.credit) return bad(`${made} made this report. Choose ${made} again, or the team’s credit, for the retest.`);
   if (chat && before.setup.signedIn) return bad("A chat app never signs in to the website. Retest this one with the team’s credit.");
-  const refused = before.setup.subject && (chat || stored.place === "mac") ? macRefuses(kindOf(before.setup), by) : null;
-  if (refused) return bad(refused);
   if ((before.setup.translated || before.setup.polite) && (chat || stored.place === "mac") && !by.macMore) return bad(NO_MORE);
   const hit = before.visits.filter((v) => f.visitors.includes(v.id)).slice(0, 10), others = before.visits.filter((v) => !hit.includes(v)), chosen = [...hit, ...others.slice(0, Math.max(0, 3 - hit.length))];
   const missed = chat || stored.place === "mac" ? macMisses(chosen.map((v) => v.persona), by) : null;

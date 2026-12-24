@@ -16,11 +16,12 @@ import { AdminConnections } from "./admin-connections";
 const OWNER_GRANT_MOST = 100_000, STAFF_GRANT_MOST = 10_000;
 const OWNER_ONLY = "Only the platform owner changes this.";
 import { ModelJobs, ModelPrices } from "./models";
+import { Doors } from "./admin-doors";
 
 type Found = Answer<"admin.search">;
 export function Admin() {
   const { me } = useApp(), [typed, setTyped] = useState(""), [text, setText] = useState(""), { data: o } = useData("admin.overview", me.staff ? {} : null, 15_000), { data, error: failed } = useData("admin.search", me.staff ? { text } : null), { error, act } = useAct(), { data: account } = useData("models.account", me.platformOwner ? {} : null);
-  const [tab, setTab] = useState<"accounts" | "invites" | "claude" | "connections">("accounts"), tabs = useTabInView(tab), [credit, setCredit] = useState<Found["teams"][number] | null>(null), [access, setAccess] = useState<Found["teams"][number] | null>(null), [asks, setAsks] = useState<{ title: string; text: string; go: string; run: () => Promise<unknown> } | null>(null);
+  const [tab, setTab] = useState<"accounts" | "invites" | "claude" | "connections" | "developers">("accounts"), tabs = useTabInView(tab), [credit, setCredit] = useState<Found["teams"][number] | null>(null), [access, setAccess] = useState<Found["teams"][number] | null>(null), [asks, setAsks] = useState<{ title: string; text: string; go: string; run: () => Promise<unknown> } | null>(null);
   useEffect(() => { const t = setTimeout(() => setText(typed.trim()), 300); return () => clearTimeout(t); }, [typed]);
   if (!me.staff) return <Empty fill icon="lock" title="Nothing here" />;
   const change = (work: () => Promise<unknown>) => void act(async () => { await work(); refresh("admin.search"); });
@@ -28,16 +29,17 @@ export function Admin() {
     <>
       <header className="flex h-14 shrink-0 items-center gap-4 border-b sm:gap-6 border-line-2 px-gutter in-data-mac:pl-[84px]">
         <span className="flex shrink-0 items-center gap-2"><span className="hidden sm:contents"><Logo size={16} /></span><span className="rounded-control bg-red px-1.5 py-0.5 text-meta font-semibold text-surface">Admin</span></span>
-        <nav ref={tabs} className="-mb-px flex h-full min-w-0 flex-1 gap-5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] sm:flex-none">{([["accounts", "Teams and people"], ["invites", "Invites"], ["claude", "Claude and cost"], ["connections", "Connections"]] as const).filter(([id]) => id !== "claude" || me.platformOwner).map(([id, name]) => <button key={id} type="button" aria-current={id === tab ? "page" : undefined} onClick={() => setTab(id)} className={cx("flex h-full items-center border-b-2 outline-offset-[-2px]", id === tab ? "border-fg font-medium" : "border-transparent text-fg-2 hover:text-fg")}>{name}</button>)}</nav>
+        <nav ref={tabs} className="-mb-px flex h-full min-w-0 flex-1 gap-5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] sm:flex-none">{([["accounts", "Teams and people"], ["invites", "Invites"], ["claude", "Claude and cost"], ["connections", "Connections"], ["developers", "API and MCP"]] as const).filter(([id]) => id !== "claude" || me.platformOwner).map(([id, name]) => <button key={id} type="button" aria-current={id === tab ? "page" : undefined} onClick={() => setTab(id)} className={cx("flex h-full items-center border-b-2 outline-offset-[-2px]", id === tab ? "border-fg font-medium" : "border-transparent text-fg-2 hover:text-fg")}>{name}</button>)}</nav>
         <span className="hidden flex-1 sm:block" />
         <Search value={typed} onChange={(v) => { setTyped(v); setTab("accounts"); }} placeholder="Email or team name" className="hidden w-64 md:block" />
         <Link href="/app" aria-label="Back to climbOS" className="flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-control border border-line px-2.5 hover:bg-hover sm:px-3"><Icon name="chevron-left" size={12} /><span className="hidden sm:inline">Back to climbOS</span></Link>
       </header>
       <Scroll width="max-w-[1080px]">
         <div className="flex flex-col gap-6">
-          <div><h1 className="text-page-title">{{ accounts: "Teams and people", invites: "Invites", claude: "Claude and cost", connections: "Connections" }[tab]}</h1><p className="text-fg-2">{{ accounts: "Everyone using climbOS, and who pays for their tests", invites: "Add people to climbOS by email", claude: "climbOS’s Anthropic key, its limit and the model for each job", connections: "Which accounts teams can connect" }[tab]}</p></div>
+          <div><h1 className="text-page-title">{{ accounts: "Teams and people", invites: "Invites", claude: "Claude and cost", connections: "Connections", developers: "API and MCP" }[tab]}</h1><p className="text-fg-2">{{ accounts: "Everyone using climbOS, and who pays for their tests", invites: "Add people to climbOS by email", claude: "climbOS’s Anthropic key, its limit and the model for each job", connections: "Which accounts teams can connect", developers: "Who may use climbOS from their own programs, chat apps and websites" }[tab]}</p></div>
           {(error ?? failed?.message) && <Notice text={(error ?? failed?.message)!} />}
           {account && !account.key && tab === "accounts" && <Notice tone="amber" text="Tests can’t run until you add climbOS’s Anthropic key."><button type="button" className="font-medium underline underline-offset-2" onClick={() => setTab("claude")}>Add it</button></Notice>}
+          {tab === "developers" && <Doors />}
           {tab === "claude" && <>
           {o?.money && <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">{[["Claude cost, 30 days", money(o.money.cost)], ["Of that, climbOS paid", money(o.money.free)], ["Credits used", credits(o.money.charge)], ["Running, waiting", `${o.running}, ${o.queued}`]].map(([k, v]) => <div key={k} className="rounded-card border border-line-2 p-4"><dt className="text-meta text-fg-2">{k}</dt><dd className="text-figure tabular-nums">{v}</dd></div>)}</dl>}
           {o?.partial && <p className="text-meta text-fg-2">Only the newest 8,000 requests are added up.</p>}

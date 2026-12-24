@@ -42,10 +42,10 @@ export function pagesToVisit(links: Link[], home: string, limit: number, skip: I
 /** Up to 60 links to test, each once. */
 export const linksToCheck = (links: Link[]) => [...new Set(links.map((l) => l.href.split("#")[0]!))].filter((h) => h && !RISKY.test(h) && URL.canParse(h)).slice(0, 60);
 
-/** Sorts link answers. 0 means no answer. Many sites refuse automated requests, so those say nothing about the link itself. */
-export function judgeLinks(answers: { url: string; status: number }[]) {
-  const bad = (s: number) => s === 404 || s === 410 || s >= 500;
-  return { tested: answers.length, broken: answers.filter((a) => bad(a.status)).map((a) => `${a.status}: ${a.url}`).sort(), unclear: answers.filter((a) => !bad(a.status) && (a.status === 0 || a.status >= 400)).length };
+/** Sorts link answers. 0 means no answer. Many sites refuse automated requests or answer them with an error of their own (LinkedIn 999, Amazon 503), so those say nothing about the link itself. A server error counts only on `home`, the tested site. */
+export function judgeLinks(answers: { url: string; status: number }[], home?: string) {
+  const bad = (a: { url: string; status: number }) => a.status === 404 || a.status === 410 || (!!home && a.status >= 500 && a.status < 600 && a.status !== 503 && sameSite(a.url, home));
+  return { tested: answers.length, broken: answers.filter(bad).map((a) => `${a.status}: ${a.url}`).sort(), unclear: answers.filter((a) => !bad(a) && (a.status === 0 || a.status >= 400)).length };
 }
 
 /**

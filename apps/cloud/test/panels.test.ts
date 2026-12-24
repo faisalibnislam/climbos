@@ -33,7 +33,7 @@ async function join(t: T, email: string): Promise<Who> {
   if (!r.ok) throw new Error(r.message);
   const { secret } = await t.mutation(i.auth.beginTotp, { token: r.token });
   await t.mutation(i.auth.confirmTotp, { token: r.token, code: await totpAt(secret, Math.floor(Date.now() / 30_000)), name: "Ann Lee" });
-  const { createTeam } = await import("../convex/teams"), { post } = await import("../convex/credits");
+  const { createTeam } = await import("./open"), { post } = await import("../convex/credits");
   await t.run(async (c) => {
     const u = (await c.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique())!;
     if (!u.lastTeam) await c.db.patch(u._id, { lastTeam: await createTeam(c, u._id, "Ann’s team") });
@@ -185,7 +185,7 @@ describe("what a panel remembers", () => {
     vi.useFakeTimers();
     const t = start(), runs = Array.from({ length: 250 }, (_, n) => `r${n}`);
     await t.run(async (c) => {
-      const by = await c.db.insert("users", { email: "a@x.test", name: "", staff: false, recovery: [], createdAt: 1 }), { createTeam } = await import("../convex/teams");
+      const by = await c.db.insert("users", { email: "a@x.test", name: "", staff: false, recovery: [], createdAt: 1 }), { createTeam } = await import("./open");
       const panel = await c.db.insert("panels", { team: await createTeam(c, by, "A"), host: HOST, name: "R", people: "[]", size: 0, by, at: 1 });
       for (const run of [...runs, "other"]) await c.db.insert("panelNotes", { panel, person: "p1", run, at: 1, line: "x" });
     });

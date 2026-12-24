@@ -27,7 +27,7 @@ async function owner(t: T, credit = 50) {
   if (!r.ok) throw new Error(r.message);
   const { secret } = await t.mutation(i.auth.beginTotp, { token: r.token });
   await t.mutation(i.auth.confirmTotp, { token: r.token, code: await totpAt(secret, Math.floor(Date.now() / 30_000)), name: "Ann Lee" });
-  const { createTeam } = await import("../convex/teams"), { post } = await import("../convex/credits");
+  const { createTeam } = await import("./open"), { post } = await import("../convex/credits");
   const team = await t.run(async (c) => {
     const u = (await c.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique())!;
     const made = await createTeam(c, u._id, "Ann’s team");
@@ -149,7 +149,7 @@ test("a start that hung can't free a later one: only the mark that took the plac
 
 test("one team can't read or release another's start, and a viewer can do neither", async () => {
   const t = begin(), who = await owner(t);
-  const { createTeam } = await import("../convex/teams"), { post } = await import("../convex/credits");
+  const { createTeam } = await import("./open"), { post } = await import("../convex/credits");
   const other = await t.run(async (c) => {
     const team = await createTeam(c, (await c.db.query("users").first())!._id, "Second team");
     await post(c, { team, ref: "t:2", kind: "grant", amount: 5 * DOLLAR, note: "test" });

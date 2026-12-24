@@ -29,7 +29,7 @@ async function someone(t: T, email: string, more: Partial<Doc<"users">> = {}) {
   const token = randomToken(), hash = await sha256(token), now = Date.now();
   return await t.run(async (c) => {
     const user = await c.db.insert("users", { email, name: email.split("@")[0]!, staff: false, recovery: [], totp: "sealed", createdAt: now, ...more });
-    const team = await c.db.insert("teams", { name: "Team", owner: user, balance: 0, held: 0, defaults: { spendLimit: 20 * DOLLAR, visitorCount: 10, parallel: 4 }, createdAt: now, updatedAt: now });
+    const team = await c.db.insert("teams", { name: "Team", doors: { api: true, mcp: true }, owner: user, balance: 0, held: 0, defaults: { spendLimit: 20 * DOLLAR, visitorCount: 10, parallel: 4 }, createdAt: now, updatedAt: now });
     await c.db.insert("members", { team, user, role: "owner", joinedAt: now } as never);
     await c.db.insert("sessions", { hash, user, stage: "full", client: "web", device: "Test", createdAt: now, seenAt: now, provedAt: now, expiresAt: now + DAY });
     return { token, team, user };

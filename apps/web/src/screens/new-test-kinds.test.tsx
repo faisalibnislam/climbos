@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), useSe
 vi.mock("@/lib/mac", async (original) => ({ ...(await original<object>()), useMac: () => at.mac, useMacInfo: () => at.info, useMacSignIns: () => ({ hosts: [], again: () => {} }), playHere: async () => {} }));
 vi.mock("@/lib/call", async (original) => ({
   ...(await original<object>()), call: at.call, refresh: () => {},
-  useData: (fn: string, args: unknown) => ({ data: args ? ({ "teams.get": TEAM, "credits.balance": { balance: 5_000_000 }, "runs.sets": at.sets, "watches.list": at.watches } as Record<string, unknown>)[fn] : undefined, error: undefined }),
+  useData: (fn: string, args: unknown) => ({ data: args ? ({ "projects.names": { names: [], last: { any: null, types: [] } }, "teams.get": TEAM, "credits.balance": { balance: 5_000_000 }, "runs.sets": at.sets, "watches.list": at.watches } as Record<string, unknown>)[fn] : undefined, error: undefined }),
   useAct: () => ({ busy: false, error: null, setError: () => {}, /* The page goes on to the test's own page, which nothing drawn on a server can. */ act: async (work: () => Promise<void>) => { try { await work(); } catch (e) { if (!/startTransition/.test(String(e))) throw e; } return true; } }),
 }));
 vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: () => ({ team: "t1", role: "owner", me: { staff: false } }) }));
@@ -44,11 +44,11 @@ beforeEach(() => { Object.assign(at, { mac: false, info: null, sets: undefined, 
 
 describe("each form", () => {
   const SHOWS: [DraftSubject["type"], string[]][] = [
-    ["sequence", ["The emails, in the order they are sent", "A personal inbox", "A work inbox", "Name of this sequence", "Which website is this for?", "Quick check", "Each reader gets the emails one day at a time, and stops getting them if they unsubscribe."]],
+    ["sequence", ["The emails, in the order they are sent", "A personal inbox", "A work inbox", "Name of this sequence", "Quick check", "Each reader gets the emails one day at a time, and stops getting them if they unsubscribe."]],
     ["productEmail", ["When does it arrive?", "Password reset", "Your brand’s name", "Subject line", "Quick check"]],
     ["appListing", ["Link to the listing", "Read from the store page", "App name", "Subtitle", "Maker", "Category", "Leave it empty for a free app.", "The first lines of the description", "What people search for", "Icon", "Screenshots", "Quick check", "climbOS writes seven others so yours sits among them. That is one small charge when the test starts."]],
     ["youtube", ["Title", "Channel name", "Used to pick the other videos. Viewers are never told.", "Thumbnail", "The first 30 seconds", "An MP4 or MOV of up to 60 seconds. People see still frames, sound off.", "Captions", "Add a version", "Quick check", "climbOS writes seven others"]],
-    ["aiAnswer", ["Your brand’s name", "What do buyers ask about?", "Your name is never part of the question.", "Competitors to look for", "Each person asks their own question. Every question is a paid web search.", "This shows what Claude answers today, with web search. Other assistants may answer differently, and so may Claude tomorrow."]],
+    ["aiAnswer", ["Your brand’s name", "What do buyers ask about?", "Your name is never part of the question.", "Your website (optional)", "Competitors to look for", "Each person asks their own question. Every question is a paid web search.", "This shows what Claude answers today, with web search. Other assistants may answer differently, and so may Claude tomorrow."]],
     ["brandVoice", ["The pieces", "Add a piece", "Company name", "Your rules", "Readers are never told.", "Words you never use", "Quick check"]],
     ["support", ["Written by a person", "Written by a chatbot", "Readers aren’t told which.", "What the customer wrote", "The reply", "Company name", "Your rules", "Words you never use", "Names inside a sentence aren’t found."]],
   ];
@@ -63,7 +63,7 @@ describe("each form", () => {
   });
   test("has no Quick check where it would leave too few, and starts there as a full test", () => {
     for (const type of ["aiAnswer", "support"] as const) {
-      expect(page(of(type))).not.toContain('aria-label="Quick check"');
+      expect(everyStep(of(type))).not.toContain("Quick check");
       expect(pickType({ ...blank(), kind: "quick" }, type).kind).toBe("full");
     }
   });
@@ -77,7 +77,7 @@ describe("why Start waits, one thing at a time", () => {
     expect(why(of("sequence", { files: [eml(1), html(2), eml(3)] }))).toBe("“mail-2.html” has no subject line. Type one.");
     expect(why(of("sequence", { files: [eml(1), html(2, { subject: "Hello" }), eml(3)] }))).toBe("Type the address these emails are sent from.");
     expect(why(of("sequence", { files: [eml(1), eml(2), eml(3)], fields: { fromAddress: "mia" } }))).toBe("Type the From address as name@example.com.");
-    expect(why(of("sequence", { files: [eml(1), eml(2), eml(3)] }, { address: "" }))).toBe("Type the website this is for.");
+    expect(why(of("sequence", { files: [eml(1), eml(2), eml(3)] }, { address: "" }))).toBeNull();
     expect(why(of("sequence", { files: [eml(1), eml(2), eml(3, { id: undefined })] }))).toBe("Wait for the files to finish uploading.");
     expect(why(of("sequence", { files: [eml(1), eml(2), eml(3), eml(4, { id: undefined, error: "x", refused: true })] }))).toBe("Remove the files that can’t be used.");
     expect(why(of("sequence", { files: [eml(1), eml(2), eml(3)] }))).toBeNull();
@@ -92,7 +92,7 @@ describe("why Start waits, one thing at a time", () => {
     expect(why(of("appListing", { title: "A", text: "x".repeat(4001) }))).toBe("The description is over 4,000 characters.");
     expect(why(of("appListing", { title: "A", text: "b", files: [file("s1"), file("s2")] }))).toBe("Upload the icon and at least one screenshot.");
     expect(why(of("appListing", { title: "A", text: "b", files: [file("i", { icon: true })] }))).toBe("Upload the icon and at least one screenshot.");
-    expect(why(of("appListing", LISTING, { address: "" }))).toBe("Type the website this is for.");
+    expect(why(of("appListing", LISTING, { address: "" }))).toBeNull();
     expect(why(of("appListing", LISTING))).toBeNull();
   });
   test("a video and its versions", () => {

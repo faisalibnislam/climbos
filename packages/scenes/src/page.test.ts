@@ -13,7 +13,7 @@ describe("page scene", () => {
     const s = scene(subject({ text: "Hello <script>alert(1)</script>\n\nSecond" }), [], "desktop");
     expect(s.html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
     expect(s.html).not.toContain("<script");
-    expect(s.html.match(/<p>/g)?.length).toBe(2);
+    expect(s.html.match(/<p dir="auto">/g)?.length).toBe(2);
   });
   it("shows page images in order", () => {
     const s = scene(subject({ files: [pdf] }), [png(1), png(2), png(3)], "desktop");
@@ -120,7 +120,7 @@ describe("page scene", () => {
     expect(s.html).toContain("missing: &lt;i&gt;.pdf");
     expect(s.html).not.toContain("<b>x");
   });
-  it("falls back for an empty title", () => {
-    expect(scene(subject({ title: "  " }), [], "desktop").html).toContain("<h1>Untitled page</h1>");
+  it("has no heading for an empty title", () => {
+    expect(scene(subject({ title: "  " }), [], "desktop").html).not.toContain("<h1>");
   });
 });

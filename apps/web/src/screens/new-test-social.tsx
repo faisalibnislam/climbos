@@ -7,7 +7,7 @@ import { Field, Select, TextArea, Tiles, type IconName } from "@/ui/kit";
 import type { DraftSubject } from "./app";
 import { FromAccount } from "./from-account";
 import { Labelled } from "./new-test-ad";
-import { Count, edits, Files, NO_HEIC, OpensField, PICTURES, QuickCheck, Templates, Versions, VIDEOS, Website, type FormProps } from "./new-test-parts";
+import { Count, edits, Files, NO_HEIC, OpensField, PICTURES, Versions, VIDEOS, type FormProps } from "./new-test-parts";
 import { pageOf } from "./new-test-types";
 
 export { socialWhy };
@@ -67,7 +67,6 @@ export function SocialForm({ d, set, add, remove, retry }: FormProps) {
   const s = pageOf(d)!, fields = s.fields ?? {}, ad = s.type === "socialAd", feed = FEEDS.find((f) => f.id === fields.feed)?.id, { change, field } = edits({ d, set });
   return (
     <>
-      <Templates d={d} set={set} note={`Sets who sees it, how and in which feed. Your ${ad ? "ad" : "post"} stays as typed.`} />
       <section className="flex flex-col gap-2">
         <h2 className="text-section-title">Where people see it</h2>
         <Tiles<string> label="Where people see it" value={feed ?? ""} onChange={(id) => field("feed", id, { template: undefined })} options={FEEDS} />
@@ -83,11 +82,9 @@ export function SocialForm({ d, set, add, remove, retry }: FormProps) {
         </div>
         {ad && <Labelled title="Address the ad opens"><OpensField d={d} set={set} title="Address the ad opens" /></Labelled>}
       </section>
-      <Website d={d} set={set} note={ad ? "The brand the ad is for." : "The brand the post is from."} />
       <Versions d={d} set={set} note="The same people see every version, among the same posts.">
         {(v, n, edit) => <Creative s={v} feed={feed} ad={ad} version={`Version ${"BC"[n]}`} change={edit} onAdd={(files) => add(files, { version: n })} remove={remove} retry={retry} />}
       </Versions>
-      <QuickCheck d={d} set={set} />
     </>
   );
 }

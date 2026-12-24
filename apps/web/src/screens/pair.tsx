@@ -13,6 +13,7 @@ import { Button, ButtonLink, Confirm, Empty, IconButton, Menu, Meter, Notice, Pa
 import { manages, useApp } from "./app";
 import { CampaignCard } from "./campaign-card";
 import { JourneyCard, type JourneyPart } from "./journey-card";
+import { called } from "@/lib/called";
 
 type Side = Answer<"runs.list">[number];
 const look = colorsOn(".rf") + figureCss + versusCss + versusManyCss;
@@ -22,13 +23,13 @@ const inInbox = (s: Pick<Side, "subject">) => Boolean(s.subject && KINDS[s.subje
 const onResults = (s: Pick<Side, "subject">) => Boolean(s.subject && KINDS[s.subject as SubjectType]?.serp);
 /** A test met in a scene of its own, such as a feed or an article, and what its people are called. */
 const sceneOf = (s: Pick<Side, "subject">) => { const kind = s.subject ? KINDS[s.subject as SubjectType] : undefined; return kind?.scene ? kind : undefined; };
-export const pairName = (a: Pick<Side, "host" | "relation" | "subject">, b?: Pick<Side, "host">, sides = 2) => (a.relation === "campaign" ? `${a.host}, whole campaign` : a.relation === "adToPage" ? `${a.host}, ad to page` : a.relation === "versions" ? (inInbox(a) ? `${a.host}, subject lines` : onResults(a) ? `${a.host}, headlines` : sceneOf(a) ? `${a.host}, versions` : `${a.host}, two versions`) : sides > 2 ? `${a.host} and ${sides - 1} competitors` : `${a.host} and ${b?.host ?? "a competitor"}`);
+export const pairName = (a: Pick<Side, "host" | "relation" | "subject"> & { project?: string | null }, b?: Pick<Side, "host"> & { project?: string | null }, sides = 2) => (a.relation === "campaign" ? `${called(a)}, whole campaign` : a.relation === "adToPage" ? `${called(a)}, ad to page` : a.relation === "versions" ? (inInbox(a) ? `${called(a)}, subject lines` : onResults(a) ? `${called(a)}, headlines` : sceneOf(a) ? `${called(a)}, versions` : `${called(a)}, two versions`) : sides > 2 ? `${called(a)} and ${sides - 1} competitors` : `${called(a)} and ${b ? called(b) : "a competitor"}`);
 /** What side `n` is called, the way the comparison names it. */
-export const sideName = (s: Pick<Side, "host" | "relation" | "subject">, n: number) => (s.relation === "campaign" ? (["The ad", "The landing page", "The emails"][n] ?? s.host) : s.relation === "adToPage" ? (n ? "The landing page" : "The ad") : s.relation !== "versions" ? s.host : inInbox(s) || onResults(s) ? (n ? `Option ${"AB"[n - 1]}` : "Original") : `Version ${"ABC"[n] ?? n + 1}`);
+export const sideName = (s: Pick<Side, "host" | "relation" | "subject"> & { project?: string | null }, n: number) => (s.relation === "campaign" ? (["The ad", "The landing page", "The emails"][n] ?? called(s)) : s.relation === "adToPage" ? (n ? "The landing page" : "The ad") : s.relation !== "versions" ? called(s) : inInbox(s) || onResults(s) ? (n ? `Option ${"AB"[n - 1]}` : "Original") : `Version ${"ABC"[n] ?? n + 1}`);
 /** Whether the tests of a pair follow each other instead of being compared: an ad and its page, or a whole campaign. */
 const follows = (s?: Pick<Side, "relation">) => s?.relation === "adToPage" || s?.relation === "campaign";
 /** The browser tab of an ad and its landing page, or of a campaign. Null for a comparison, whose tab says so. */
-export const tabTitle = (first?: Pick<Side, "host" | "relation" | "subject">) => (first && follows(first) ? `${pairName(first)} · climbOS` : null);
+export const tabTitle = (first?: Pick<Side, "host" | "relation" | "subject"> & { project?: string | null }) => (first && follows(first) ? `${pairName(first)} · climbOS` : null);
 /** Names the browser tab, and gives back its earlier title when called, unless the next page has named it by then. */
 export function nameTab(title: string): () => void {
   const before = document.title;
@@ -69,7 +70,7 @@ export function Pair({ id }: { id: string }) {
   if (trouble) return <Empty fill icon="circle-exclamation" title={missing ? "This comparison isn’t here" : "This comparison can’t be opened"} text={missing ? "It was deleted, or it belongs to another team." : trouble.message}><ButtonLink href="/app/new">New test</ButtonLink></Empty>;
   const first = data?.[0] ?? sides[0], second = data?.[1] ?? sides[1], all = data ?? sides;
   if (!first) return <div className="p-gutter"><Waiting text="Opening the comparison" /></div>;
-  const save = (format: "pdf" | "html") => { setDoing("Preparing the file"); return act(() => download(`/api/export/${id}?pair=1&team=${team}&format=${format}`, `${first.host} ${first.relation === "campaign" ? "whole campaign" : first.relation === "adToPage" ? "ad to page" : "comparison"}.${format}`)); }, name = sideName, mail = inInbox(first);
+  const save = (format: "pdf" | "html") => { setDoing("Preparing the file"); return act(() => download(`/api/export/${id}?pair=1&team=${team}&format=${format}`, `${called(first)} ${first.relation === "campaign" ? "whole campaign" : first.relation === "adToPage" ? "ad to page" : "comparison"}.${format}`)); }, name = sideName, mail = inInbox(first);
   const isCampaign = first.relation === "campaign", isTrip = follows(first), part = (n: number): JourneyPart | null => {
     const at = data?.findIndex((d) => d.side === n) ?? -1, read = data?.[at], info = sides.find((s) => s.side === n) ?? read;
     // A run read before its test ended waits for the newer one.

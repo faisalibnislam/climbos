@@ -142,7 +142,7 @@ describe("the tested email's page", () => {
   });
   it("each link has a page that names where it would go", () => {
     const s = scene(subject(), [], "desktop", email());
-    expect(page(s, "/email/link/1")).toContain("This link opens shop.example in your browser. In this study it goes no further.");
+    expect(page(s, "/email/link/1")).toContain("This link opens shop.example in your browser.");
     expect(page(s, "/email/link/1")).toMatch(/<a class="back" href="\/email">Back<\/a>/);
     expect(page(s, "/email/link/2")).toContain("help@pinecone.example");
     expect(s.files.has("/email/link/3")).toBe(false);
@@ -239,7 +239,9 @@ describe("reply, spam and delete", () => {
   });
   it("sent, spam and deleted say what happened and lead back to the inbox", () => {
     const s = scene(subject(), [], "phone", email());
-    expect(page(s, INBOX.sent)).toContain("This study never sends email.");
+    // Readers are never told of a study in the middle of their own inbox.
+    expect(page(s, INBOX.sent)).toContain("Your reply is on its way.");
+    for (const f of s.files.values()) if (f.mime === "text/html") expect(new TextDecoder().decode(f.bytes)).not.toMatch(/\bstudy\b/i);
     expect(page(s, INBOX.spam)).toContain("Moved to spam.");
     expect(page(s, INBOX.deleted)).toContain("Deleted.");
     for (const p of [INBOX.sent, INBOX.spam, INBOX.deleted]) expect(page(s, p)).toContain(`href="/"`);
@@ -331,7 +333,7 @@ describe("fix round 1", () => {
     const body = page(s, INBOX.email);
     expect([...body.matchAll(/href="([^"]+)"/g)].map((m) => m[1]!).filter((h) => h.startsWith("/email/"))).toEqual(["/email/reply", "/email/spam", "/email/deleted", "/email/link/1", "/email/unsubscribe/2", "/email/unsubscribe/3", "/email/unsubscribe/4", "/email/unsubscribe/5"]);
     expect(s.files.has("/email/link/2")).toBe(false);
-    expect(page(s, "/email/unsubscribe/2")).toContain("You’d be unsubscribed from Pinecone Outfitters. In this study nothing goes further.");
+    expect(page(s, "/email/unsubscribe/2")).toContain("You’ve been unsubscribed from Pinecone Outfitters.");
     expect(page(s, "/email/unsubscribe/2")).toContain(`href="/"`);
   });
   it("an address counts only when a whole part of it says unsubscribe or opt out", () => {
@@ -401,7 +403,7 @@ describe("a List-Unsubscribe header with no link in the email", () => {
       const s = scene(subject(), [], device, email({ listUnsubscribe: header }));
       const body = page(s, "/email");
       expect(body).toMatch(/<div class="id">.*<a class="unsub" href="\/email\/unsubscribe\/0">Unsubscribe<\/a>/);
-      expect(page(s, "/email/unsubscribe/0")).toContain("You’d be unsubscribed from Pinecone Outfitters. In this study nothing goes further.");
+      expect(page(s, "/email/unsubscribe/0")).toContain("You’ve been unsubscribed from Pinecone Outfitters.");
       for (const f of s.files.values()) expect(new TextDecoder().decode(f.bytes)).not.toMatch(/8f2|leave@/);
     }
   });

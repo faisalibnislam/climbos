@@ -1,6 +1,7 @@
 import { adChecks } from "../adChecks.ts";
 import { readAd } from "../ad.ts";
 import { hostOf, text, webAddress, type Subject } from "../types.ts";
+import { socialHabit } from "./words.ts";
 import type { Kind } from "./index.ts";
 
 /** A website's words, said of a results page. Names, choices and everything else stay as they are. */
@@ -30,7 +31,7 @@ export const askAboutIt = () => {
   asks.ease.description = "How easy it was to take in. 1 is very hard, 3 is so-so, 5 is very easy";
   asks.could_do.description = "Things this person noticed it offers, in their own words. Only what they saw";
   asks.confusing_words.description = "Words in it they didn't understand. Empty when none";
-  asks.one_change.description = "The one thing they would change about it";
+  asks.one_change.description = "The one thing they would change about it, or 'Nothing'";
   asks.would_return.description = "How likely they are to choose it another time. 1 is never, 3 is maybe, 5 is certainly";
   asks.intent.description = "Whether they would do what it asks, such as visit, sign up or buy";
   // Asked first, because the other answers mean little from someone who never noticed it.
@@ -56,7 +57,8 @@ export const searchAd: Kind = {
   says: {
     technology: ["You find searching online hard and don't know many common symbols, such as a three-line menu icon.", "You manage simple searches, but unusual layouts and jargon slow you down.", "You search online every day without trouble.", "You know how search engines work and can tell an ad from an ordinary result."],
     trust: ["You trust search results easily.", "You trust a result that looks decent.", "You want signs that a company is real before you click its result.", "You are suspicious of every result until it proves itself."],
-    it: "this results page",
+    // Nobody is told that they block ads: they are shown some, so it would only make them doubt what they see.
+    it: "this results page", media: socialHabit,
   },
   // A blind searcher isn't told why they search, only what they typed.
   opening: (setup, situation) => `${setup.mode !== "blind" && situation.trim() ? `Your situation: ${situation}\n\n` : ""}You typed ${term(setup.subject) ?? "a search"} into a search engine. This is the results page. Do what you normally would: click what you'd click, search again or leave.`,

@@ -9,10 +9,9 @@ import { budget, some } from "./bodies";
 import { DAY } from "./lib";
 import { button, letter, list, p, quiet, small } from "./letters";
 import { send } from "./mail";
-import { earlierOf } from "./same";
+import { isNews, moveOf, NOISE } from "./same";
+import { calledAll } from "./named";
 
-/** Points a grade moves between two tests of an unchanged website. The report calls smaller changes normal variation. */
-export const NOISE = 5;
 const MOST = 8;
 const CUT = "Some older tests weren’t looked at, so a grade that moved may be missing here.";
 const site = () => process.env.SITE_URL ?? "https://climbos.app";
@@ -48,32 +47,36 @@ export function digestOf(w: Week, base = site()): { subject: string; text: strin
   return { subject, text, html };
 }
 
-const counted = (r: Doc<"runs">) => r.status === "finished" && r.score !== undefined && !r.watch && !r.condition && !r.retest && !r.retestOf && !r.side && r.relation !== "versions";
-
 /** What happened in a team's sites during the week before `now`. */
 export async function weekOf(ctx: MutationCtx, team: Doc<"teams">, now: number): Promise<Week> {
   const since = now - 7 * DAY;
   const room = budget(), recent = await some(room, ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined)).order("desc"), 300);
-  const moved: Moved[] = [];
+  const moved: Moved[] = [], problems = await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team._id)).take(4000);
+  const called = await calledAll(ctx, team._id, [...recent.filter((r) => r.date >= since).map((r) => r.host), ...problems.map((p) => p.host)]);
   for (const r of recent) {
     if (r.date < since) break;
-    if (!counted(r)) continue;
-    const before = earlierOf(r, recent);
-    if (before?.score !== undefined && Math.abs(round(r.score!) - round(before.score)) > NOISE) moved.push({ host: r.host, before: before.score, after: r.score!, uuid: r.uuid });
+    if (r.watch || r.asked) continue;
+    const m = moveOf(r, recent);
+    // An email's grade isn't its website's, so it goes by its own name.
+    if (isNews(m)) moved.push({ host: r.subject && r.title ? `${r.title} (${called(r.host)})` : called(r.host), before: m.before, after: m.after, uuid: r.uuid });
   }
-  const problems = await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team._id)).take(4000);
   const order = { critical: 0, high: 1, medium: 2, low: 3 } as Record<string, number>;
-  const fresh = problems.filter((p) => p.state === "open" && p.first >= since).sort((a, b) => (order[a.severity] ?? 9) - (order[b.severity] ?? 9)).map((p) => ({ host: p.host, title: p.title, severity: p.severity }));
-  const fixed = problems.filter((p) => p.state === "fixed" && (p.changed ?? 0) >= since).map((p) => ({ host: p.host, title: p.title, severity: p.severity }));
+  const fresh = problems.filter((p) => p.state === "open" && p.first >= since).sort((a, b) => (order[a.severity] ?? 9) - (order[b.severity] ?? 9)).map((p) => ({ host: called(p.host), title: p.title, severity: p.severity }));
+  const fixed = problems.filter((p) => p.state === "fixed" && (p.changed ?? 0) >= since).map((p) => ({ host: called(p.host), title: p.title, severity: p.severity }));
   return { team: team.name, moved: moved.sort((a, b) => Math.abs(b.after - b.before) - Math.abs(a.after - a.before)), fresh, fixed, ...(room.more && recent.length < 300 ? { cut: true } : {}) };
 }
 
-/** Monday morning: one job per team, so a large team can't hold up the others. */
+/** Teams one step asks. Each gets a job of its own, and one function may start a thousand. */
+export const TEAMS = 200;
+/** Monday morning: one job per team, so a large team can't hold up the others. It goes through every team, a page at a time. */
 export const weekly = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const teams = await ctx.db.query("teams").take(2000);
-    for (const t of teams) if (!t.deletedAt) await ctx.scheduler.runAfter(0, internal.digest.team, { team: t._id });
+  args: { cursor: v.optional(v.string()) },
+  returns: v.null(),
+  handler: async (ctx, { cursor }) => {
+    const page = await ctx.db.query("teams").paginate({ cursor: cursor ?? null, numItems: TEAMS });
+    for (const t of page.page) if (!t.deletedAt) await ctx.scheduler.runAfter(0, internal.digest.team, { team: t._id });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.digest.weekly, { cursor: page.continueCursor });
+    return null;
   },
 });
 export const team = internalMutation({

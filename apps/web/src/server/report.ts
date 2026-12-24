@@ -11,6 +11,7 @@ import { namesOfSides } from "@/lib/side-names";
 import { cloud, CloudError, env } from "./cloud";
 import { studyHtml } from "./study-html";
 import { assemble, teamOf } from "./tests";
+import { called } from "@/lib/called";
 
 type StoredBrand = Result<"web", "shares.brand">;
 const dataUrl = async (url: string | null, type: string) => {
@@ -54,7 +55,7 @@ export async function exportHtml(who: Who, uuid: string, o: { pdf: boolean; time
   const words = o.language ? await wordsOf(who, uuid, o.language) : null;
   const run = assemble(stored), [brand, face, previous, panel] = await Promise.all([cloud("shares.brand", { ...who, report: true }).then(brandOf), facesOf(run), previousOf(who, uuid), panelBefore(who, uuid, run)]);
   const html = await withPictures((pic) => reportHtml(run, { brand, face, previous, panel, fromAd: landing(stored), pdf: o.pdf, timeZone: words ? "UTC" : o.timeZone, parts: o.parts, picture: (name, use) => (o.pdf && use === "step" ? "" : (pic(name) ?? "")) }), (name) => cloud("runs.image", { ...who, uuid, name }));
-  return { html: words ? inLanguage(html, words, o.language!) : html, host: stored.host };
+  return { html: words ? inLanguage(html, words, o.language!) : html, host: called(stored) };
 }
 /** The report as a slide deck, with the team's branding. Each top finding brings its screenshot. */
 export async function exportSlides(who: Who, uuid: string, o: { timeZone?: string; parts?: ReportPart[] }) {
@@ -62,7 +63,7 @@ export async function exportSlides(who: Who, uuid: string, o: { timeZone?: strin
   if (stored.status !== "finished") throw new CloudError("invalid", "The report is ready when the test has finished.");
   const run = assemble(stored), [brand, face] = await Promise.all([cloud("shares.brand", { ...who, report: true }).then(brandOf), facesOf(run)]);
   const html = await withPictures((pic) => slidesHtml(run, { brand, face, fromAd: landing(stored), timeZone: o.timeZone, parts: o.parts, picture: (name) => pic(name) ?? "" }), (name) => cloud("runs.image", { ...who, uuid, name }));
-  return { html, host: stored.host };
+  return { html, host: called(stored) };
 }
 async function wordsOf(who: Who, uuid: string, language: string) {
   const stored = await cloud("afterwards.text", { ...who, uuid, key: `language:${language}` });
@@ -91,15 +92,15 @@ export async function pairOf(who: Who, pair: string, rows?: Result<"web", "runs.
     if (!b) throw new CloudError("invalid", "One of the two tests was deleted. Read the report of the other one instead.");
     if (isOver(a) && a.status !== "finished") throw new CloudError("invalid", AD_UNFINISHED);
     if (a.status !== "finished" || !isOver(b)) throw new CloudError("invalid", "The numbers are ready when the ad test has finished and the landing page test is over.");
-    return { a: assemble(a), b: assemble(b), more: [], relation: a.relation, host: a.host, sides: [a, b] as const, counted: true, names: undefined };
+    return { a: assemble(a), b: assemble(b), more: [], relation: a.relation, host: called(a), sides: [a, b] as const, counted: true, names: undefined };
   }
   if (a?.relation === "campaign") throw new CloudError("invalid", "The parts of a campaign aren’t compared. Read the report of each part.");
   if (!a?.relation || !b || [a, b, ...more].some((r) => r.status !== "finished")) throw new CloudError("invalid", "The comparison is ready when every test has finished.");
-  return { a: assemble(a), b: assemble(b), more: more.map(assemble), relation: a.relation, host: a.host, sides: [a, b] as const, counted: [a, b, ...more].every((r) => r.counted !== false), names: a.relation === "versions" ? [...namesOfSides([a, b, ...more]).values()] : undefined };
+  return { a: assemble(a), b: assemble(b), more: more.map(assemble), relation: a.relation, host: called(a), sides: [a, b] as const, counted: [a, b, ...more].every((r) => r.counted !== false), names: a.relation === "versions" ? [...namesOfSides([a, b, ...more]).values()] : undefined };
 }
 /** Why the page's test ended without a report, though people clicked. */
 function brokeOff(ad: Run, page: Run, [a, b]: Awaited<ReturnType<typeof pairOf>>["sides"]) {
-  const now = journeyNow(a, b, journey(ad, page)?.clicked ?? null);
+  const j = journey(ad, page), now = journeyNow(a, b, j && { ...j, ad });
   return now?.state === "stopped" ? [now.text, now.more].filter(Boolean).join(" ") : undefined;
 }
 /** A whole campaign as a file, once its ad test has finished and the two after it are over, with or without a report: where people stopped is the result. */
@@ -109,7 +110,7 @@ async function exportCampaign(who: Who, rows: Result<"web", "runs.pair">) {
   if (isOver(ad) && ad.status !== "finished") throw new CloudError("invalid", AD_UNFINISHED);
   if (![ad, page, emails].every(isOver)) throw new CloudError("invalid", "The numbers are ready when all three tests are over.");
   const [a, b, c] = [assemble(ad), assemble(page), assemble(emails)], [brand, face] = await Promise.all([cloud("shares.brand", { ...who, report: true }).then(brandOf), facesOf(a)]);
-  return { html: campaignHtml(a, b, c, { host: ad.host, brand, face, broke: brokenParts(campaign(a, b, c), page, emails) }), host: ad.host };
+  return { html: campaignHtml(a, b, c, { host: called(ad), brand, face, broke: brokenParts(campaign(a, b, c), page, emails) }), host: called(ad) };
 }
 export async function exportPair(who: Who, pair: string) {
   const rows = await cloud("runs.pair", { ...who, pair });
@@ -129,9 +130,9 @@ export function reportResponse(body: string | Uint8Array<ArrayBuffer>, host: str
 }
 /** The accessibility report of a website test, or of all audiences of a study at once. */
 export async function exportAccess(who: Who, uuid: string, study = false) {
-  const [brand, { run, host }] = await Promise.all([cloud("shares.brand", { ...who, report: true }).then(brandOf), study ? studyParts(who, uuid).then((s) => ({ run: mergedRun(s.parts, s.study.weight, s.study.matching), host: s.study.host })) : cloud("runs.get", { ...who, uuid }).then((s) => {
+  const [brand, { run, host }] = await Promise.all([cloud("shares.brand", { ...who, report: true }).then(brandOf), study ? studyParts(who, uuid).then((s) => ({ run: mergedRun(s.parts, s.study.weight, s.study.matching), host: called(s.study) })) : cloud("runs.get", { ...who, uuid }).then((s) => {
     if (s.status !== "finished") throw new CloudError("invalid", "The report is ready when the test has finished.");
-    return { run: assemble(s), host: s.host };
+    return { run: assemble(s), host: called(s) };
   })]);
   const html = accessHtml(run, brand);
   if (!html) throw new CloudError("invalid", "Only a website’s test has an accessibility report.");
@@ -147,5 +148,5 @@ async function studyParts(who: Who, uuid: string) {
 /** The combined report of an audience test, once every audience has finished. */
 export async function exportStudy(who: Who, uuid: string, timeZone?: string) {
   const [brand, { study, parts }] = await Promise.all([cloud("shares.brand", { ...who, report: true }).then(brandOf), studyParts(who, uuid)]);
-  return { html: studyHtml(parts, { host: study.host, weight: study.weight, matching: study.matching, brand, date: new Date(study.createdAt).toISOString(), timeZone }), host: study.host };
+  return { html: studyHtml(parts, { host: called(study), weight: study.weight, matching: study.matching, brand, date: new Date(study.createdAt).toISOString(), timeZone }), host: called(study) };
 }

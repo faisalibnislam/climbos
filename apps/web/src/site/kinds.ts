@@ -28,7 +28,7 @@ export const KINDS: Kind[] = [
     lede: "Give them something to do, such as finding a present under $20, or let them wander. They open your site in a real browser, on a phone or a computer, and go as far as their patience lasts.",
     story: [
       { title: "Each person has a reason to be there", text: "Someone needs a birthday present by Saturday. Someone else saw an ad. climbOS reads your site first, then gives every visitor a believable reason, or uses the task you write." },
-      { title: "They see what a person sees", text: "Visitors look at the screen, scroll, click, type and go back. Some have small phones, poor eyesight, a slow connection or a screen reader. If a button does nothing, they try it again and lose patience." },
+      { title: "They see what a person sees", text: "Visitors look at the screen, scroll, click, type and go back. Some have small phones, poor eyesight or a slow connection, and you can add someone who uses a screen reader. If a button does nothing, they try it again and lose patience." },
       { title: "They say why they left", text: "Every step has a thought and a screenshot. At the end they answer questions about what they understood, what they trusted and whether they’d come back." },
     ],
     kinds: { title: "Four ways to run it", list: [
@@ -61,7 +61,7 @@ export const KINDS: Kind[] = [
       { title: "Then what they do about it", text: "They reply, click, delete it, mark it as spam or unsubscribe, and the report counts each one. You see which link got the clicks and which one nobody saw." },
     ],
     kinds: { title: "Four kinds of email", list: [
-      ["Newsletters", "Add the .eml or .html file, or paste the text. Compare up to three subject lines or versions."],
+      ["Newsletters", "Add the .eml or .html file, or paste the text. When the report finds fault with the subject line, the same people can try two new ones beside it."],
       ["Cold emails", "The people you target find it in a busy work inbox, and decide whether you’ve earned a reply."],
       ["Sequences", "Three to seven emails, spread over several days. People stop getting them once they unsubscribe."],
       ["Product emails", "Welcome, receipt, password reset or trial ending. Readers know what they just did, so you see if the email answers it."],

@@ -1,6 +1,6 @@
 // The free checks of a deck, a proposal, a one-pager, a job post and a press release. They count and look for words, warn at most, and never lower a grade.
 import { inEnglish } from "./adChecks.ts";
-import { PPTX, readDoc, readJob, words, type DocFacts } from "./doc.ts";
+import { placeLine, PPTX, readDoc, readJob, words, type DocFacts } from "./doc.ts";
 import { plural } from "./figures.ts";
 import { PAY_CURRENCY, PAY_NUMBER, PAY_PERIOD, sumsIn } from "./pay.ts";
 import { graphemes } from "./post.ts";
@@ -132,7 +132,10 @@ export function docChecks(subject: Subject, facts?: DocFacts): Check[] {
   const uncounted = facts.trimmed ? UNCOUNTED : `${lost}, so not all words were counted.`;
   if (lost) add("unread", "layout", "Slides that couldn’t be read", "warning", `${lost}, so people saw ${unread.length === 1 ? "it" : "them"} empty.`);
   if (facts.trimmed) add("trimmed", "layout", "Long pages", "warning", "Some pages hold more than a test can show, so they were shortened or left empty.");
-  if (facts.hidden > 0) add("pictures", "layout", "Pictures", "warning", facts.hidden === 1 ? "1 picture is in a format climbOS can’t show, such as EMF or SVG, and was left out." : `${facts.hidden} pictures are in a format climbOS can’t show, such as EMF or SVG, and were left out.`);
+  const { charts, drawings } = facts.lost ?? { charts: 0, drawings: 0 }, left = charts + drawings;
+  const gone = left ? `${[charts && plural(charts, "chart"), drawings && `${plural(drawings, "drawing")}, such as ${drawings === 1 ? "an arrow or a shape" : "arrows and shapes"}`].filter(Boolean).join(" and ")}${drawings ? "," : ""} ${left === 1 ? "was" : "were"} left out: climbOS reads only the words, tables and pictures of a ${file?.mime === PPTX ? "PowerPoint" : "Word"} file. Upload a PDF to show everything.` : "";
+  const unseen = !facts.hidden ? "" : facts.hidden === 1 ? "1 picture is in a format climbOS can’t show, such as EMF or SVG, and was left out." : `${facts.hidden} pictures are in a format climbOS can’t show, such as EMF or SVG, and were left out.`;
+  if (unseen || gone) add("pictures", "layout", gone ? "Pictures, charts and drawings" : "Pictures", "warning", [unseen, gone].filter(Boolean).join(" "));
   else if (facts.embedded > 0) add("pictures", "layout", "Pictures", "notChecked", facts.embedded === 1 ? "1 embedded file wasn’t opened." : `${facts.embedded} embedded files weren’t opened.`);
   else add("pictures", "layout", "Pictures", "pass", "No picture was left out.");
   add("readable", "substance", "Text behind the pages", mute ? "warning" : "pass", !mute ? "The words are real text, which a screen reader and a search can read."
@@ -231,12 +234,12 @@ const APPLY = /@|https?:\/\/|www\.|(?<!\p{L})(?:apply|applying|applications?|cv|
 export function jobChecks(subject: Subject): Check[] {
   const ad = readJob(subject), n = words(ad.text), english = inEnglish([ad.title, ad.text]), long = graphemes(ad.title);
   const hype = HYPE.exec(ad.title)?.[0], title = long > TITLE_LENGTH ? `The title is ${long} characters. Job sites cut it off after about ${TITLE_LENGTH}.` : shouts(ad.title) ? "The title is all capitals." : hype ? `Few people search for “${hype}”. Use the name of the job.` : null;
-  const read = payRead(ad.text), paid = ad.pay !== "" || read.paid !== null, placed = ad.place !== "" || ad.where !== "", list = needs(ad.text), flat = ad.text.replace(/\s+/g, " "), found = WORDING.flatMap((re, i) => re.exec(i ? flat : ad.text)?.[0] ?? []), told = APPLY.test(ad.text) || hasPhone(ad.text);
+  const read = payRead(ad.text), paid = ad.pay !== "" || read.paid !== null, placed = placeLine(ad) !== "", list = needs(ad.text), flat = ad.text.replace(/\s+/g, " "), found = WORDING.flatMap((re, i) => re.exec(i ? flat : ad.text)?.[0] ?? []), told = APPLY.test(ad.text) || hasPhone(ad.text);
   return [
     check("title", "substance", "Job title", title ? "warning" : "pass", title ?? "The title is short and plain."),
     !paid && read.amount ? check("pay", "substance", "Pay", "notChecked", `The pay field is empty. The post names an amount (“${read.amount}”), and climbOS can’t tell whether it is the pay.`)
       : check("pay", "substance", "Pay", paid ? "pass" : "warning", ad.pay ? "The pay is shown." : read.paid ? `The post seems to show the pay: “${read.paid}”. The pay field is empty.` : "No pay is shown. Many job seekers skip a post without it, and some places require it."),
-    check("place", "substance", "Place", placed ? "pass" : "warning", placed ? "The post says where the work is." : "Nothing says where the work is, or whether it can be done from home."),
+    check("place", "substance", "Place", placed ? "pass" : "warning", placed ? "The post says where the work is." : ad.where === "site" ? "The work is on site, but no place is named, so job seekers can’t see where." : "Nothing says where the work is, or whether it can be done from home."),
     check("length", "layout", "Length", n < 100 || n > 900 ? "warning" : "pass", `${count(n)} ${n === 1 ? "word" : "words"}.${n < 100 ? " That is too short to tell what the job is like." : n > 900 ? " Few people read a post this long to the end." : ""}`),
     check("requirements", "substance", "Requirements", list > MOST_NEEDS ? "warning" : "pass", list > MOST_NEEDS ? `${list} requirements in one list. People who could do the job rule themselves out. Keep what is really needed.` : "No long list of requirements."),
     found.length ? check("wording", "substance", "Wording", "warning", "Some words can put good people off, or read as ruling them out.", found)

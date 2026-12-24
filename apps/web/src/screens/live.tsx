@@ -32,16 +32,27 @@ const ACTION_ICON: Partial<Record<Act["action"], IconName>> = { click: "arrow-po
 const EMAIL_WORDS = { steps: ["Reading the email", "Reasons to read", "In the inbox"], seen: "Screens seen", now: "In the inbox now", arriving: "Opening the inbox.", left: "Left the inbox", doing: "reading" };
 const FEED_WORDS = { steps: ["Checking the post", "Reasons to scroll", "In the feed"], seen: "Screens seen", now: "In the feed now", arriving: "Opening the feed.", left: "Left the feed", doing: "scrolling" };
 const WEBSITE_WORDS = { steps: ["Reading the website", "Reasons to visit", "Visiting"], seen: "Pages seen", now: "Browsing now", arriving: "Arriving at the website.", left: "Left the website", doing: "browsing" };
-const LIVE_WORDS: Partial<Record<SubjectType, typeof WEBSITE_WORDS>> = {
+export const LIVE_WORDS: Partial<Record<SubjectType, typeof WEBSITE_WORDS>> = {
   website: WEBSITE_WORDS,
   page: { steps: ["Reading the page", "Reasons to read", "Reading"], seen: "Screens seen", now: "Reading now", arriving: "Opening the page.", left: "Left the page", doing: "reading" },
-  newsletter: EMAIL_WORDS, coldEmail: EMAIL_WORDS,
+  newsletter: EMAIL_WORDS, coldEmail: EMAIL_WORDS, productEmail: EMAIL_WORDS,
+  pressRelease: { ...EMAIL_WORDS, steps: ["Reading the press release", ...EMAIL_WORDS.steps.slice(1)] },
+  sequence: { ...EMAIL_WORDS, steps: ["Reading the emails", ...EMAIL_WORDS.steps.slice(1)] },
   searchAd: { steps: ["Checking the ad", "Reasons to search", "Searching"], seen: "Pages seen", now: "Searching now", arriving: "Opening the results page.", left: "Left the results page", doing: "searching" },
   socialAd: { ...FEED_WORDS, steps: ["Checking the ad", ...FEED_WORDS.steps.slice(1)] },
   socialPost: FEED_WORDS,
   banner: { steps: ["Checking the banners", "Reasons to read", "On the article"], seen: "Pages seen", now: "Reading now", arriving: "Opening the article.", left: "Left the article", doing: "reading" },
   profile: { steps: ["Checking the profile", "Reasons to look", "On the profile"], seen: "Pages seen", now: "On the profile now", arriving: "Opening the profile.", left: "Left the profile", doing: "looking around" },
   prototype: { steps: ["Checking the prototype", "Reasons to try it", "Trying it"], seen: "Screens seen", now: "Trying it now", arriving: "Opening the prototype.", left: "Left the prototype", doing: "trying it" },
+  deck: { steps: ["Reading the deck", "Reasons to read", "Going through it"], seen: "Slides seen", now: "Reading now", arriving: "Opening the deck.", left: "Left the deck", doing: "reading" },
+  proposal: { steps: ["Reading the proposal", "Reasons to read", "Going through it"], seen: "Pages seen", now: "Reading now", arriving: "Opening the proposal.", left: "Left the proposal", doing: "reading" },
+  onePager: { steps: ["Reading the one-pager", "Reasons to read", "Skimming it"], seen: "Pages seen", now: "Reading now", arriving: "Opening the one-pager.", left: "Left the one-pager", doing: "reading" },
+  jobPost: { steps: ["Reading the job post", "Reasons to look", "On the job site"], seen: "Pages seen", now: "On the job site now", arriving: "Opening the job site.", left: "Left the job site", doing: "looking" },
+  appListing: { steps: ["Checking the listing", "Reasons to look", "In the app store"], seen: "Screens seen", now: "In the app store now", arriving: "Opening the app store.", left: "Left the app store", doing: "looking around" },
+  youtube: { steps: ["Checking the video", "Reasons to watch", "In the video app"], seen: "Screens seen", now: "In the video app now", arriving: "Opening the video app.", left: "Left the video app", doing: "looking around" },
+  aiAnswer: { steps: ["Getting ready to ask", "Writing the questions", "Reading the answers"], seen: "Answers seen", now: "Reading now", arriving: "Opening the assistant.", left: "Left the assistant", doing: "reading" },
+  brandVoice: { steps: ["Reading the pieces", "Reasons to read", "Reading them side by side"], seen: "Pages seen", now: "Reading now", arriving: "Opening the first piece.", left: "Left the page", doing: "reading" },
+  support: { steps: ["Reading the replies", "What they had asked", "Reading the reply"], seen: "Replies seen", now: "Reading now", arriving: "Opening the reply.", left: "Left the support reply", doing: "reading" },
 };
 export const liveWords = (setup: Pick<Setup, "subject">) => LIVE_WORDS[kindOf(setup as Setup).type] ?? WEBSITE_WORDS;
 /** What the runner says it is doing. Its fixed texts are a website's, so a test of something else puts them in its own words. */

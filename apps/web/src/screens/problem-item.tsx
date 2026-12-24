@@ -9,6 +9,7 @@ import { projectHref } from "@/lib/where";
 import { Button, Copy, cx, Icon, type IconName, Notice, Tag } from "@/ui/kit";
 import { spends, useApp } from "./app";
 import { severity } from "./problems";
+import { called } from "@/lib/called";
 
 export type Problem = Answer<"problems.list">[number];
 export const TONE = { red: "bg-red-soft text-red", amber: "bg-amber-soft text-amber", green: "bg-lime-soft text-sage", gray: "bg-hover text-fg-2" } as const;
@@ -31,7 +32,7 @@ export function ProblemItem({ p, first, here, onFixed }: { p: Problem; first: bo
   const { role } = useApp(), look = severity[p.severity as Severity] ?? severity.low;
   return (
     <Item icon={look.icon} tone={look.tone} name={p.title} href={`/app/tests/${p.run}?tab=findings#${p.finding}`} tag={<Tag text={title("severity", p.severity)} tone={look.tone} />}
-      where={<>{here ? title("finding", p.area as FindingArea) : <Link href={projectHref(p.host)} className="inline-flex min-h-6 items-center hover:underline">{p.host}</Link>}{p.back ? ". Came back after it was fixed" : p.times > 1 ? `. Seen in ${p.times} tests` : ""}</>}
+      where={<>{here ? title("finding", p.area as FindingArea) : <Link href={projectHref(p.host)} className="inline-flex min-h-6 items-center hover:underline">{called(p)}</Link>}{p.back ? ". Came back after it was fixed" : p.times > 1 ? `. Seen in ${p.times} tests` : ""}</>}
       actions={<>{p.fix && <Copy text={fixText(p)} label="Copy the fix" kind={first ? "primary" : undefined} />}{spends(role) && <Button icon="circle-check" onClick={() => onFixed(p)}>Mark as fixed</Button>}</>}>
       {p.fix && <p><span className="font-medium">Fix:</span> {p.fix}</p>}
     </Item>

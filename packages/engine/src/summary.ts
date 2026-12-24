@@ -1,6 +1,6 @@
 // The parts of the Overview a manager reads first: five lines on the whole test, what each part of the grade lost and why,
 // who dropped out on the way to a goal, and where a site stands against the team's own other sites. Counted, never asked of Claude.
-import { grasped, judged, noGrade, unnoticed } from "./ad.ts";
+import { byOpeners, grasped, judged, noGrade, unnoticed } from "./ad.ts";
 import { block, escapeHtml as e, gradeTone, ofJudged, pct, plural, reportWords, whole } from "./figures.ts";
 import type { GoalPath } from "./insight.ts";
 import { scorecard, stats } from "./scoring.ts";
@@ -49,7 +49,7 @@ export function executiveHtml(run: Run) {
     ["Top problems", x.problems.length ? `<ol>${x.problems.map((p) => `<li>${link(p.id, p.title)} <small>${p.reach} of ${n}</small></li>`).join("")}</ol>` : "No problems stood out."],
     ["Best thing", x.best ? `${e(x.best.title)}. <small>${e(x.best.detail)}</small>` : "Nothing stood out."],
     ["Do first", few ? few.advice : x.first ? `${link(x.first.id, x.first.title)}. <small>${e(x.first.fix)}</small>` : "Nothing urgent."],
-    [w.People, saw < n ? `${saw ? `${x.people.understood} ${ofJudged(run)} ${w.got}, and ${x.people.back} ${w.back}.` : `Nobody noticed the ${w.it}.`} ${x.people.friction} of all ${n} ${hard}.` : `${x.people.understood} of ${n} ${w.got}, ${x.people.friction} ${hard}, and ${x.people.back} ${w.back}.`],
+    [w.People, saw < n ? `${saw ? `${x.people.understood} ${ofJudged(run)} ${w.got}, and ${x.people.back} ${w.back}.` : byOpeners(run) ? "Nobody opened it." : `Nobody noticed the ${w.it}.`} ${x.people.friction} of all ${n} ${hard}.` : `${x.people.understood} of ${n} ${w.got}, ${x.people.friction} ${hard}, and ${x.people.back} ${w.back}.`],
   ];
   return `<section id="in-five-lines" class="rf-block rf-exec" aria-label="Summary"><h2>In five lines</h2><dl>${rows.map(([k, v]) => `<div${k === "Do first" ? " class=rf-do" : ""}><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl></section>`;
 }

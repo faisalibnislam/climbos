@@ -37,6 +37,19 @@ describe("shape", () => {
   });
 });
 
+describe("where SPF is looked up (E23)", () => {
+  it("at the address bounces go to, which is what receivers check, when the .eml names one", async () => {
+    const f = fake({ "bounce.mailer.example": ["v=spf1 ip4:1.2.3.4 -all"] }), c = await get(mk({ returnPath: "b-123@bounce.mailer.example" }), f.dns, "spf");
+    expect([c.result, f.calls.includes("txt bounce.mailer.example")]).toEqual(["pass", true]);
+    expect(c.detail).toContain("bounce.mailer.example");
+    expect((await get(mk({ returnPath: "" }), f.dns, "spf")).result).toBe("fail");
+  });
+  it("an email that was saved before it was sent isn't failed for having no signature", async () => {
+    expect((await get(mk({ unsent: true }), fake().dns, "dkim")).result).toBe("notChecked");
+    expect((await get(mk(), fake().dns, "dkim")).result).toBe("fail");
+  });
+});
+
 describe("spf", () => {
   const spf = (txt: Ans) => get(mk(), fake({ "news.example.com": txt }).dns, "spf");
   it("passes with -all or ~all", async () => {

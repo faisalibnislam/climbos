@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), useSe
 vi.mock("@/lib/mac", async (original) => ({ ...(await original<object>()), useMac: () => at.mac, useMacInfo: () => at.info, useMacSignIns: () => ({ hosts: [], again: () => {} }), playHere: async () => {} }));
 vi.mock("@/lib/call", async (original) => ({
   ...(await original<object>()), call: at.call, refresh: () => {},
-  useData: (fn: string, args: unknown) => ({ data: args ? ({ "teams.get": TEAM, "credits.balance": { balance: at.balance }, "runs.sets": at.sets } as Record<string, unknown>)[fn] : undefined, error: undefined }),
+  useData: (fn: string, args: unknown) => ({ data: args ? ({ "projects.names": { names: [], last: { any: null, types: [] } }, "teams.get": TEAM, "credits.balance": { balance: at.balance }, "runs.sets": at.sets } as Record<string, unknown>)[fn] : undefined, error: undefined }),
   useAct: () => ({ busy: false, error: null, setError: () => {}, act: async (work: () => Promise<void>) => { try { await work(); } catch (e) { if (!/startTransition|lost/.test(String(e))) throw e; } return true; } }),
 }));
 vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: () => ({ team: "t1", role: "owner", me: { staff: false } }) }));
@@ -41,8 +41,8 @@ const sent = () => at.call.mock.calls.filter(([fn]) => fn === "tests.startCampai
 beforeEach(() => { Object.assign(at, { mac: false, info: null, sets: undefined, balance: 5_000_000, q: "" }); at.call.mockReset().mockResolvedValue({ uuid: "r1", pair: "p1", status: "queued" }); draft.now = blank(); });
 
 describe("the entry", () => {
-  beforeEach(() => { opened.types = true; });
-  afterEach(() => { opened.types = false; });
+  beforeEach(() => { opened.tab = "Ads and social"; });
+  afterEach(() => { opened.tab = null; });
   test("is offered under the types, and shows the form", () => {
     expect(page()).toMatch(/<button[^>]*aria-pressed="false"[^>]*>(?:(?!<\/button>).)*Whole campaign/);
     const html = page(asCampaign(blank()));

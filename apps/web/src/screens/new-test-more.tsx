@@ -4,7 +4,7 @@ import { BIO_MOST, graphemes } from "@climbos/engine";
 import { byLink, styleOf } from "@/lib/social-draft";
 import { Field, Segmented, TextArea, Tiles } from "@/ui/kit";
 import { Labelled } from "./new-test-ad";
-import { Count, edits, Files, NO_HEIC, OpensField, PICTURES, QuickCheck, Templates, Versions, Website, type FormProps } from "./new-test-parts";
+import { Count, edits, Files, NO_HEIC, OpensField, PICTURES, Versions, type FormProps } from "./new-test-parts";
 import { FEEDS, LongText } from "./new-test-social";
 import type { DraftFile } from "./app";
 import { pageOf } from "./new-test-types";
@@ -15,7 +15,6 @@ export function BannerForm({ d, set, add, remove, retry }: FormProps) {
   const s = pageOf(d)!, { change } = edits({ d, set });
   return (
     <>
-      <Templates d={d} set={set} note="Sets who reads the article and how. Your banners stay as they are." />
       <section className="flex flex-col gap-4">
         <h2 className="text-section-title">The banners</h2>
         <div className="flex flex-col gap-2">
@@ -25,11 +24,9 @@ export function BannerForm({ d, set, add, remove, retry }: FormProps) {
         <Labelled title="Name of this set (optional)"><Field label="Name of this set" placeholder="Such as Autumn boots" maxLength={200} value={s.title} onChange={(title) => change({ title })} /></Labelled>
         <Labelled title="Address the banners open"><OpensField d={d} set={set} title="Address the banners open" /></Labelled>
       </section>
-      <Website d={d} set={set} note="The brand the banners are for." />
       <Versions d={d} set={set} note="The same people see every version, in the same article.">
         {(v, n) => <Files label={`Banners of version ${"BC"[n]}`} files={v.files} accept={PICTURES} limits={BANNERS} onAdd={(files) => add(files, { version: n })} remove={remove} retry={retry} sizes />}
       </Versions>
-      <QuickCheck d={d} set={set} />
     </>
   );
 }
@@ -68,8 +65,6 @@ export function ProfileForm({ d, set, add, remove, retry }: FormProps) {
           <Files label="Latest posts" files={s.files.filter((f) => !isOwn(f))} accept={PICTURES} limits={`Up to 9 pictures, newest first. ${NO_HEIC}`} onAdd={(files) => add(files)} remove={remove} retry={retry} />
         </div> : <LongText label="Latest posts" rows={6} note="One post per paragraph, newest first. Visitors see the first 6." placeholder="Leave an empty line between posts." value={fields.posts ?? ""} onChange={(v) => field("posts", v)} />}
       </section>
-      <Website d={d} set={set} note="The brand the profile belongs to. Visitors never open it." />
-      <QuickCheck d={d} set={set} />
     </>
   );
 }
@@ -94,8 +89,6 @@ export function PrototypeForm({ d, set, add, remove, retry }: FormProps) {
         <div className="flex flex-col gap-1.5"><span aria-hidden="true" className="text-ui font-medium">These screens are for</span><Segmented label="These screens are for" value={fields.device === "phone" ? "phone" : "desktop"} options={[...FOR]} onChange={(device) => field("device", device)} /></div>
         <Labelled title="What should people try to do? (optional)"><TextArea label="What should people try to do?" rows={2} maxLength={1000} placeholder="Such as Book a table for four on Friday" value={fields.task ?? ""} onChange={(v) => field("task", v)} /></Labelled>
       </section>
-      <Website d={d} set={set} note="The brand the design is for. Visitors never open it." />
-      <QuickCheck d={d} set={set} />
     </>
   );
 }

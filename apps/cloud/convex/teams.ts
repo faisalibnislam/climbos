@@ -18,6 +18,7 @@ import { forgetBell } from "./comments";
 import { clear, eraseBody, room } from "./bodies";
 import { erasePanels, forgetMemories } from "./panels";
 import { endIfEmpty, keepStudyTalk } from "./studyEnd";
+import { doorsOf } from "./doors";
 
 const grantable = v.union(v.literal("admin"), v.literal("member"), v.literal("viewer"));
 /** Admins set roles below admin; only the owner makes or changes admins. */
@@ -102,7 +103,7 @@ export const get = internalQuery({
       customKey: { allowed, tail: allowed ? (team.customKey?.tail ?? null) : null },
       branding: team.branding ? { ...team.branding, logo: team.branding.logo ? await ctx.storage.getUrl(team.branding.logo) : null } : null,
       picture: team.picture ? await ctx.storage.getUrl(team.picture) : null,
-      domain: team.domain ?? null,
+      domain: team.domain ?? null, /** Whether it may use the API and the MCP server. */ doors: await doorsOf(ctx, team),
       fixes: (await fixesAllowed(ctx, team)) ? (await ctx.db.query("trackers").withIndex("by_team", (q) => q.eq("team", team._id)).take(20)).map((t) => ({ id: t._id, kind: t.kind, label: t.label })) : null,
     };
   },
@@ -378,6 +379,8 @@ export async function eraseRun(ctx: MutationCtx, run: Doc<"runs">) {
     const asset = await ctx.db.get(link.asset);
     if (asset) { await ctx.storage.delete(asset.file); await ctx.db.delete(asset._id); }
   }
+  // In a step of its own, since this one may have read all it can. A deleted team's problems go with its rows.
+  if (run.deletedAt) await ctx.scheduler.runAfter(0, internal.problems.leaveRest, { team: run.team, host: run.host, uuid: run.uuid, cursor: null });
   await forgetMemories(ctx, [run.uuid]);
   await eraseBody(ctx, run._id);
   await ctx.db.delete(run._id);

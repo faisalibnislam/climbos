@@ -6,6 +6,7 @@ import { mayServe } from "@/server/share-images";
 import { studyHtml } from "@/server/study-html";
 import { assemble } from "@/server/tests";
 import { lost } from "@/server/lost";
+import { called } from "@/lib/called";
 
 const missing = () => new Response("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Not found</title><body style='font:16px system-ui;display:grid;place-items:center;min-height:90vh;margin:0;color:#333'><p>This report isn’t here. The link may have been turned off.", { status: 404, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
 
@@ -38,7 +39,7 @@ async function answer(request: Request, { params }: At) {
     const { study } = found, reports = await Promise.all(study.parts.map((p) => cloud("shares.part", { share, host, uuid: p.uuid })));
     const parts = study.parts.flatMap((p, n) => { const r = reports[n]; return r ? [{ name: p.name, set: p.set, uuid: p.uuid, run: assemble(r) }] : []; });
     if (!parts.length) return missing();
-    return page(studyHtml(parts, { host: study.host, weight: study.weight, matching: study.matching, brand: await brandOf(found.brand), date: new Date(study.createdAt).toISOString() }));
+    return page(studyHtml(parts, { host: called(study), weight: study.weight, matching: study.matching, brand: await brandOf(found.brand), date: new Date(study.createdAt).toISOString() }));
   }
   if (!("body" in found)) return missing();
   const base = host ? `/${share}` : `/r/${share}`, run = assemble(found), [brand, face] = await Promise.all([brandOf(found.brand), facesOf(run)]), html = reportHtml(run, { brand, face, fromAd: found.fromAd, picture: (name) => `${base}/${name}`, ...(found.words ? { timeZone: "UTC" } : {}), parts: cleanParts(found.parts) })

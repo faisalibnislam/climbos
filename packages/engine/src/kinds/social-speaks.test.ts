@@ -34,7 +34,8 @@ describe("the reasons to be there", () => {
     for (const type of ["profile", "prototype"] as const) {
       const r = await analyst((a) => a.situations(run.visits, run.site!, E.KINDS[type]!, subject(type)));
       expect(system(r)).toContain(`a reason in their own life ${E.KINDS[type]!.reason}, and a budget`);
-      expect(system(r).includes("not interested in it at all")).toBe(type === "prototype");
+      // Someone who tries a design has a reason to. Until engine 4 one or two were told they had none, and counted.
+      expect(system(r)).not.toContain("not interested in it at all");
       expect(system(r)).not.toMatch(/make this search|came across|\bads?\b|a link/);
     }
   });
@@ -124,10 +125,11 @@ describe("whether a post was ever on someone's screen", () => {
     const v = await E.playVisit({ ...one, steps: [] }, { setup: { ...run.setup, ownLanguage: false, condition: undefined, goal: undefined, subject: s }, brain, browsers, signal, save: async () => {}, update: () => {} });
     return { at: v.onScreen, looked };
   };
-  it("is looked at on every screen until it was there, in a feed only", async () => {
+  it("is looked at on every screen until it was there, in a feed and an article only", async () => {
     expect(await played(subject("socialAd"), [down, down, leave], [false, true])).toEqual({ at: true, looked: [E.OWN_POST, E.OWN_POST] });
     expect((await played(subject("socialPost"), [down, leave], [false, false])).at).toBe(false);
     expect((await played(subject("socialPost"), [leave])).at).toBeUndefined();
-    for (const s of [undefined, subject("banner"), subject("profile"), subject("searchAd")]) expect(await played(s, [leave], [true])).toEqual({ at: undefined, looked: [] });
+    expect(await played(subject("banner"), [down, leave], [false, true])).toEqual({ at: true, looked: [E.OWN_BANNER, E.OWN_BANNER] });
+    for (const s of [undefined, subject("profile"), subject("searchAd")]) expect(await played(s, [leave], [true])).toEqual({ at: undefined, looked: [] });
   });
 });

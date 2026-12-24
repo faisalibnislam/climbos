@@ -5,6 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { limit, member } from "./access";
 import { DAY, fail, HOUR, seal, unseal } from "./lib";
+import { isNamed } from "./namedRules";
 import { payer } from "./teams";
 
 export const KEPT = 90 * DAY;
@@ -36,7 +37,7 @@ export const save = internalMutation({
   args: { token: v.string(), team: v.id("teams"), host: v.string(), state: v.string() },
   handler: async (ctx, args) => {
     const { team, user } = await member(ctx, args.token, args.team), who = { team: team._id, user: user._id, host: args.host };
-    if (!args.host || args.host.length > 253) fail("invalid", "That isn’t a web address.");
+    if (!args.host || args.host.length > 253 || isNamed(args.host)) fail("invalid", "That isn’t a web address.");
     if (args.state.length > 600_000) fail("invalid", "That website keeps too much data to save a sign-in.");
     const row = await of(ctx, team._id, user._id, args.host), kept = { sealed: await seal(args.state, bound(who)), savedAt: Date.now() };
     if (row) return void (await ctx.db.patch(row._id, kept));

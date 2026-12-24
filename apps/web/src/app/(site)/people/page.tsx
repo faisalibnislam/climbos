@@ -25,7 +25,7 @@ export default function People() {
       <section className="grain-soft bg-shell py-20 sm:py-28">
         <div className={`${wrap} grid gap-12 lg:grid-cols-[360px_1fr] lg:gap-16`}>
           <div><h2 className={big}>What makes them different</h2><p className={`${lede} mt-5`}>Ten sliders set how a person behaves. You can also change their age, job, language and access needs.</p></div>
-          <Facets items={[["Patience", "How many surprises they put up with before they leave."], ["Attention", "Whether they read, skim or only look at pictures."], ["Technology", "From someone who builds apps to someone who asks a grandchild."], ["Trust", "Some believe a badge. Some look for the street address."], ["What they can see and do", "Low vision, color blindness, a shaky hand, a screen reader."], ["English", "Fluent, good enough, or slow going with idioms."]]} />
+          <Facets items={[["Patience", "How many surprises they put up with before they leave."], ["Attention", "Whether they read, skim or only look at pictures."], ["Technology", "From someone who builds apps to someone who asks a grandchild."], ["Trust", "Some believe a badge. Some look for the street address."], ["What they can see and do", "Low vision, color blindness, a shaky hand. You can add someone who uses a screen reader."], ["English", "Fluent, good enough, or slow going with idioms."]]} />
         </div>
       </section>
       <section className={`${wrap} grid gap-x-16 gap-y-10 py-20 sm:py-28 lg:grid-cols-2`}>

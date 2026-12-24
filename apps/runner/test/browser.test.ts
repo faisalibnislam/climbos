@@ -87,6 +87,20 @@ describe("acting", () => {
   });
 });
 
+test("a change too small for the picture still leaves its mark, and a clock doesn't", async () => {
+  // Scenes run no scripts, so what a shop's own script would do is done from outside.
+  const html = `<!doctype html><title>Shop</title><p>Basket <b id="n">0</b></p><button id="heart">Save</button><details id="more"><summary>More</summary>Words</details><p id="t">12:00:01</p>`;
+  const b = await CloudBrowser.open(engine, "desktop", "none", proxy, undefined, null, "en-US", { html, files: new Map() } as never);
+  try {
+    await b.open(SCENE_URL);
+    const mark = async (change = "") => { await b.run(`${change}; return true;`); return (await b.state()).mark; }, by = (id: string) => `document.getElementById('${id}')`, first = await mark();
+    expect(first).toBeTruthy();
+    expect(await mark(`${by("t")}.textContent = '12:00:02'`)).toBe(first);
+    const seen = [first, await mark(`${by("n")}.textContent = '1'`), await mark(`${by("heart")}.className = 'on'`), await mark(`${by("more")}.open = true`)];
+    expect(new Set(seen).size).toBe(4);
+  } finally { await b.close(); }
+});
+
 test("knows whether the tested post has been on the screen", async () => {
   const post: Subject = { type: "socialPost", title: "Larkfield", text: "Fresh bread every morning.", files: [], fields: { name: "Larkfield", feed: "short", seed: "one" } };
   for (const device of ["desktop", "phone"] as const) {

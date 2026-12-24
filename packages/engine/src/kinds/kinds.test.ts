@@ -41,24 +41,24 @@ describe("kinds", () => {
   });
 
   it("website prompts are unchanged", () => {
-    expect(promptsMark()).toBe("1b556a5b8b6d6533");
+    expect(promptsMark()).toBe("6b2d23a74e30b2d3");
   });
   it("page prompts are unchanged", () => {
-    expect(promptsMark({ ...site, subject: pageSubject })).toBe("7136afd0365bde2c");
+    expect(promptsMark({ ...site, subject: pageSubject })).toBe("299fc40c51e6d534");
   });
   it("email prompts are unchanged", () => {
     const mail = (type: "newsletter" | "coldEmail") => promptsMark({ ...site, subject: { type, title: "Hi", files: [], fields: {} } });
-    expect(mail("newsletter")).toBe("97b5ef5a602ee94a");
-    expect(mail("coldEmail")).toBe("ac038b97024b3893");
+    expect(mail("newsletter")).toBe("0a4e6d2a68c950f6");
+    expect(mail("coldEmail")).toBe("d9d2f9880946e468");
   });
   it("search ad prompts are unchanged", () => {
-    expect(promptsMark({ ...site, subject: ad })).toBe("e1ab6bc03d6c94c0");
+    expect(promptsMark({ ...site, subject: ad })).toBe("d35c7fbae443be9a");
   });
   it("a website setup has the website mark, and a page setup a mark of its own words", () => {
     const paged = { ...site, subject: pageSubject }, page = KINDS.page!, mark = promptsMark(paged);
-    expect(promptsMark(site)).toBe("1b556a5b8b6d6533");
+    expect(promptsMark(site)).toBe("6b2d23a74e30b2d3");
     expect(mark).toMatch(/^[0-9a-f]{16}$/);
-    expect(mark).not.toBe("1b556a5b8b6d6533");
+    expect(mark).not.toBe("6b2d23a74e30b2d3");
     const study = page.study, act = page.act;
     try {
       page.study = `${study} `;
@@ -68,7 +68,7 @@ describe("kinds", () => {
       expect(promptsMark(paged)).not.toBe(mark);
     } finally { page.study = study; page.act = act; }
     expect(promptsMark(paged)).toBe(mark);
-    expect(promptsMark(site)).toBe("1b556a5b8b6d6533");
+    expect(promptsMark(site)).toBe("6b2d23a74e30b2d3");
   });
 
   it("the page kind reads a page", () => {
@@ -131,7 +131,7 @@ describe("kinds", () => {
   it("an email reader is told their situation, except in a blind test", () => {
     const sub: Subject = { type: "newsletter", title: "Spring news", files: [], fields: {} };
     const s = { ...site, subject: sub };
-    expect(KINDS.newsletter!.opening({ ...s, mode: "motivation" }, "You signed up last spring")).toBe("Your situation: You signed up last spring\n\nThis is your email inbox as you find it today. Go through it the way you normally would: open what you'd open and skip the rest.");
+    expect(KINDS.newsletter!.opening({ ...s, mode: "motivation" }, "You signed up last spring")).toBe("Your situation: You signed up last spring\n\nThis is your email inbox as you find it today. Go through it the way you normally would: open what you'd open and skip the rest. You signed up for some of these newsletters at some point, and others found their way to you.");
     expect(KINDS.coldEmail!.opening({ ...s, mode: "motivation" }, "You signed up last spring")).toBe("Your situation: You signed up last spring\n\nThis is your work inbox as you find it today. Some senders you know and some you don't. Go through it the way you normally would.");
     for (const k of [KINDS.newsletter!, KINDS.coldEmail!]) {
       expect(k.opening({ ...s, mode: "motivation" }, "You signed up last spring")).toMatch(/^Your situation: You signed up last spring\n\n/);
@@ -150,9 +150,9 @@ describe("kinds", () => {
   it("each email kind marks its own words, and the others keep theirs", () => {
     const marks = (["newsletter", "coldEmail"] as const).map((type) => promptsMark({ ...site, subject: { type, title: "Hi", files: [], fields: {} } }));
     for (const m of marks) expect(m).toMatch(/^[0-9a-f]{16}$/);
-    expect(new Set([...marks, "1b556a5b8b6d6533", "7136afd0365bde2c"]).size).toBe(4);
-    expect(promptsMark()).toBe("1b556a5b8b6d6533");
-    expect(promptsMark({ ...site, subject: pageSubject })).toBe("7136afd0365bde2c");
+    expect(new Set([...marks, "6b2d23a74e30b2d3", "299fc40c51e6d534"]).size).toBe(4);
+    expect(promptsMark()).toBe("6b2d23a74e30b2d3");
+    expect(promptsMark({ ...site, subject: pageSubject })).toBe("299fc40c51e6d534");
   });
 
   it("email checks have their own areas, after the website's", () => {
@@ -173,7 +173,7 @@ describe("kinds", () => {
     expect(k.checks(ad)).toHaveLength(19);
     for (const m of ["image/png", "text/html", "application/pdf"]) expect(k.shows(m)).toBe(false);
     // Nobody else is drawn on a results page.
-    for (const other of [KINDS.website!, KINDS.page!, KINDS.newsletter!, KINDS.coldEmail!]) expect([other.serp, other.rotates, other.arrives]).toEqual([undefined, undefined, undefined]);
+    for (const other of [KINDS.website!, KINDS.page!, KINDS.newsletter!, KINDS.coldEmail!]) expect([other.serp, other.rotates]).toEqual([undefined, undefined]);
   });
 
   it("the search ad kind never speaks of a website", () => {
@@ -231,7 +231,7 @@ Being honest`);
     expect(about({ finalUrl: "www.larkfield.example/repairs", headlines: "Fast repairs" })).toContain("the ad from “larkfield.example”");
     expect(about({ headlines: "1. Fast repairs\nOpen now" })).toContain("the ad “Fast repairs”");
     expect(about({})).toContain("one ad on the results page");
-    for (const other of [KINDS.website!, KINDS.page!, KINDS.newsletter!, KINDS.coldEmail!]) expect([other.closing, other.place]).toEqual([undefined, undefined]);
+    for (const other of [KINDS.website!, KINDS.page!]) expect([other.closing, other.place]).toEqual([undefined, undefined]);
   });
 
   it("whoever writes the reasons knows the search, and isn't to mention an ad", () => {
@@ -241,7 +241,7 @@ Being honest`);
   it("a search ad marks its own words, and the others keep theirs", () => {
     const mark = promptsMark({ ...site, subject: ad });
     expect(mark).toMatch(/^[0-9a-f]{16}$/);
-    expect(["1b556a5b8b6d6533", "7136afd0365bde2c", "97b5ef5a602ee94a", "ac038b97024b3893"]).not.toContain(mark);
+    expect(["6b2d23a74e30b2d3", "299fc40c51e6d534", "0a4e6d2a68c950f6", "d9d2f9880946e468"]).not.toContain(mark);
   });
 
   it("ad checks have their own areas, after the email's", () => {
@@ -397,8 +397,8 @@ Being honest`);
   });
 
   it("the five mark their own words, and the others keep theirs", () => {
-    const marks = FIVE.map((type) => promptsMark({ ...site, subject: subjectOf(type) })), pinned = ["1b556a5b8b6d6533", "7136afd0365bde2c", "97b5ef5a602ee94a", "ac038b97024b3893", "e1ab6bc03d6c94c0"];
-    expect(marks).toEqual(["d9ae87c85dd31034", "5b3ce265ffa2703d", "9c0140d9ec4dde59", "1466252c12f58744", "17db937b8ce0b5e7"]);
+    const marks = FIVE.map((type) => promptsMark({ ...site, subject: subjectOf(type) })), pinned = ["6b2d23a74e30b2d3", "299fc40c51e6d534", "0a4e6d2a68c950f6", "d9d2f9880946e468", "d35c7fbae443be9a"];
+    expect(marks).toEqual(["28acfd148e541dcc", "0c63a7f93e83be2d", "dc6d65250cf390f1", "baeca8101373511c", "cc8170a79e619d67"]);
     expect(new Set([...marks, ...pinned]).size).toBe(10);
     // The mark covers the closing message as it reads when the name is known.
     for (const type of ["socialAd", "socialPost", "banner"] as const) {
@@ -467,14 +467,13 @@ Being honest`);
   it("each document study says how real people do it", () => {
     const says = (type: Subject["type"], doing: string, habits: string) => { for (const w of [doing, `${habits}\n\nBeing honest`]) expect(KINDS[type]!.study).toContain(w); };
     says("deck", "for a reading study.", `How real people read a deck they were sent
-- They flip. Most slides get a few seconds, and a slide full of text gets skipped.
-- They look for what it is, what it costs or asks, and why they should believe it. Often they jump ahead to find it.
+- They flip. Most slides get a few seconds, and they skip what doesn't concern them.
+- They look for what matters to them, and often jump ahead to find it.
 - They stop when they have their answer or lose interest. Few reach the last slide.
 - They don't read every slide to be polite, and they don't try to help the study.`);
     says("proposal", "for a reading study.", `How real people read a proposal
-- They look for the price first, then for what they get for it.
-- They read the parts that touch their own job and skim the rest.
-- They look for what could go wrong: a vague scope, missing dates, terms that tie them in.
+- They go to the part that matters most to them first, and seldom read from front to back.
+- They read the parts that touch their own job and skim the rest. Many stop before the last page.
 - They rarely decide alone. They think about who else must agree and what those people will ask.
 - They don't read every page to be polite, and they don't try to help the study.`);
     says("onePager", "for a reading study.", `How real people skim a short document
@@ -484,8 +483,7 @@ Being honest`);
 - They don't study it to be polite, and they don't try to help the study.`);
     says("jobPost", "for a job search study.", `How real people look through job posts
 - They scan titles, companies, places and pay. Most posts are never opened.
-- A post with no pay or no place loses many of them before they open it.
-- Once inside they look for what the work is, what is asked of them and what they get. A long list of requirements puts off people who meet most of it.
+- Once inside they skim for what matters to them, and go back to the list as soon as they know enough.
 - They save far more posts than they apply to. Applying takes effort, so they do it only when the job fits.
 - They don't open every post to be thorough, and they don't try to help the study.`);
     expect(KINDS.pressRelease!.study).toBe(KINDS.coldEmail!.study);
@@ -564,10 +562,10 @@ Being honest`);
   it("nobody is told a press release is why they opened their inbox", () => {
     const k = KINDS.pressRelease!;
     expect(k.reason).toBe("to be going through their work inbox right now");
-    expect(k.arrives!(subjectOf("pressRelease"))).toBe("Give each a beat and a working day. Don't mention a release, a company or a story.");
+    expect(k.arrives!(subjectOf("pressRelease"))).toBe("Give each a beat and a working day. Don't mention a release, an email, a sender, a company or a story.");
     expect(usualReason(k)).toMatch(/inbox|email/);
     expect(usualReason(k)).not.toMatch(/link|release|story/);
-    expect((["newsletter", "coldEmail"] as const).map((t) => usualReason(KINDS[t]!))).toEqual(["A link to this newsletter caught your eye while you were online.", "A link to this email caught your eye while you were online."]);
+    expect((["newsletter", "coldEmail"] as const).map((t) => usualReason(KINDS[t]!))).toEqual(["You have a few minutes for your email.", "You have a few minutes for your email."]);
   });
 
   it("the report's writer is told what the study made", () => {
@@ -583,14 +581,15 @@ Being honest`);
     const board = "The study made the job site, the other posts and their order. Each person saw the post under test at a different place in the list. Don't report problems with the site or the other posts.";
     expect(made("jobPost", { fields: { boardBy: "written" } })).toBe(board);
     expect(made("jobPost", { fields: { boardBy: "bank" } })).toBe(`${board} The other posts were the study's plain built-in ones, so don't compare their writing with the post's.`);
-    for (const type of ["website", "page", "newsletter", "coldEmail", "searchAd", ...FIVE] as const) expect(KINDS[type]!.made).toBeUndefined();
+    for (const type of ["newsletter", "coldEmail"] as const) expect(made(type)).toContain("The study made the inbox and the other emails.");
+    for (const type of ["website", "page", "searchAd", ...FIVE.filter((x) => x !== "prototype")] as const) expect(KINDS[type]!.made).toBeUndefined();
   });
 
   it("the five document kinds mark their own words, and the others keep theirs", () => {
     const marks = DOCS.map((type) => promptsMark({ ...site, subject: subjectOf(type) }));
-    expect(marks).toEqual(["7205e1ae345bce92", "e25f0c8556201631", "0d2d01440e2478c4", "e0f06a1eb6106a1e", "2801131a4300e59e"]);
+    expect(marks).toEqual(["c4d5370d6c982bb5", "1cbd6a27efc0860b", "62a4c7f8d3cadee4", "2c6b832256369afe", "22dbabccaf6a8a54"]);
     for (const m of marks) expect(m).toMatch(/^[0-9a-f]{16}$/);
-    const pinned = ["1b556a5b8b6d6533", "7136afd0365bde2c", "97b5ef5a602ee94a", "ac038b97024b3893", "e1ab6bc03d6c94c0", "d9ae87c85dd31034", "5b3ce265ffa2703d", "9c0140d9ec4dde59", "1466252c12f58744", "17db937b8ce0b5e7"];
+    const pinned = ["6b2d23a74e30b2d3", "299fc40c51e6d534", "0a4e6d2a68c950f6", "d9d2f9880946e468", "d35c7fbae443be9a", "28acfd148e541dcc", "0c63a7f93e83be2d", "dc6d65250cf390f1", "baeca8101373511c", "cc8170a79e619d67"];
     expect(new Set([...marks, ...pinned]).size).toBe(15);
     // The mark covers a job post's closing message as it reads when the post's name is known.
     const k = KINDS.jobPost!, closing = k.closing!;
@@ -732,7 +731,7 @@ Being honest`);
     expect(asks("support").intent.description).toBe("Whether they would do what the reply says: now, maybe later, unlikely or no. No when they would write again or give up");
     const leave = (type: (typeof SEVEN)[number]) => KINDS[type]!.act.input_schema.properties.action.description.split("leave: ")[1];
     expect(SEVEN.map(leave)).toEqual(["close the inbox", "close the email", "close the app store", "close the video app", "close the AI answer", "close the page", "close the support reply"]);
-    expect([asks("support").purpose.description, asks("support").task_outcome.description]).toEqual(["What the reply told them to do, as far as they could tell.", "Whether their problem is solved by this reply"]);
+    expect([asks("support").purpose.description, asks("support").task_outcome.description]).toEqual(["What the reply told them to do, as far as they could tell.", "Whether they think this reply would solve their problem"]);
     for (const type of ["sequence", "productEmail", "brandVoice", "support"] as const) expect("noticed" in asks(type)).toBe(false);
     expect(KINDS.searchAd!.interview.input_schema.properties).toMatchObject({ noticed: { description: "Whether this person noticed it during the visit, before this message." } });
     const from = { fields: { fromName: "Ada Lark" } };
@@ -753,7 +752,7 @@ Being honest`);
   });
 
   it("each of the five studies says how real people do it", () => {
-    const first = { appListing: "How real people look for an app\n- They scan icons and names.", youtube: "How real people pick a video\n- They decide on the picture and the title together, in about a second each.", aiAnswer: "How real people read an AI assistant's answer\n- They read the first lines", brandVoice: "How real people read a company's writing\n- They skim, and stop at what concerns them.", support: "How real people read a support reply\n- They look for the answer to their own question first." } as const;
+    const first = { appListing: "How real people look for an app\n- They scan icons and names.", youtube: "How real people pick a video\n- They decide on the picture and the title together, in about a second each.", aiAnswer: "How real people read an AI assistant's answer\n- They read the first lines", brandVoice: "How real people read a company's writing\n- They skim, and stop at what concerns them.", support: "How real people read a support reply\n- They look for the answer to their own question first, and skim the rest." } as const;
     for (const [type, words] of Object.entries(first)) expect(KINDS[type as keyof typeof first]!.study).toContain(words);
     for (const type of ["sequence", "productEmail"] as const) expect(KINDS[type]!.study).toBe(KINDS.newsletter!.study);
     for (const [type, who] of [["aiAnswer", "The assistant's maker"], ["brandVoice", "The company behind them"], ["support", "Whoever wrote the reply"]] as const) expect(KINDS[type]!.study).toContain(`${who} wants to learn`);
@@ -761,8 +760,8 @@ Being honest`);
 
   it("the seven mark their own words", () => {
     const marks = SEVEN.map((type) => promptsMark({ ...site, subject: subjectOf(type) }));
-    expect(marks).toEqual(["09b5a6917d549c0d", "1f65b3c93b7bc375", "32dddf0311d5c91f", "0cd3459880ecc384", "20de25f031dd25f8", "f9e32b1b4518fe73", "8bd6964b75312f0b"]);
-    const pinned = ["1b556a5b8b6d6533", "7136afd0365bde2c", "97b5ef5a602ee94a", "ac038b97024b3893", "e1ab6bc03d6c94c0", "d9ae87c85dd31034", "5b3ce265ffa2703d", "9c0140d9ec4dde59", "1466252c12f58744", "17db937b8ce0b5e7", "7205e1ae345bce92", "e25f0c8556201631", "0d2d01440e2478c4", "e0f06a1eb6106a1e", "2801131a4300e59e"];
+    expect(marks).toEqual(["2cbdf1ed2ade5cad", "34ab6695921de7e5", "be4187ffc5a818af", "acfdaa44796495cc", "9962764c3b9d3f50", "518c42a75cf3a533", "22c8049191d8f5cd"]);
+    const pinned = ["6b2d23a74e30b2d3", "299fc40c51e6d534", "0a4e6d2a68c950f6", "d9d2f9880946e468", "d35c7fbae443be9a", "28acfd148e541dcc", "0c63a7f93e83be2d", "dc6d65250cf390f1", "baeca8101373511c", "cc8170a79e619d67", "c4d5370d6c982bb5", "1cbd6a27efc0860b", "62a4c7f8d3cadee4", "2c6b832256369afe", "22dbabccaf6a8a54"];
     expect(new Set([...marks, ...pinned]).size).toBe(22);
     for (const type of SEVEN) expect(() => KINDS[type]!.closing?.({ type: "searchAd", title: "", files: [], fields: {} })).not.toThrow();
   });

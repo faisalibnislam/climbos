@@ -1,4 +1,4 @@
-// Tells the person who started a test that its report is ready, or that it paused and waits for someone.
+// Tells the person who started a test that its report is ready, that it paused and waits for someone, or that climbOS's own part broke.
 // It is written while the test is saved, so it reads little, and what goes wrong with an email never costs a report.
 // Tests that belong together (a comparison, or one test with several audiences) send one email, once all of them have ended.
 import { v } from "convex/values";
@@ -13,6 +13,14 @@ import { saysCredits } from "./money";
 import { letter as letterOf } from "./schedules";
 import { gradeOf } from "./studies";
 
+/** Said to the person when something of climbOS's own ended their test. */
+export const OUR_SIDE = "Something on climbOS’s side failed, so the test stopped without a report.";
+/**
+ * The engine's and the runner's words for a failure that is climbOS's own: Claude couldn't be reached on climbOS's account, or its answer was no use.
+ * A website that didn't open, a file that can't be read and the team's own key aren't among them. The runner says only words, and a test holds these to the engine's.
+ */
+const OURS = ["Claude’s answer was cut off.", "Claude’s answer couldn’t be read.", "Claude couldn’t read the request.", "climbOS can’t reach Claude right now.", "climbOS isn’t connected to Claude yet.", "Web search is turned off for climbOS’s Claude account"];
+export const climbosFault = (said: string | undefined): boolean => OURS.some((x) => said?.includes(x));
 /** What a test says when Claude was too busy for too long and it paused itself: the engine's BUSY_PAUSE, which a test compares. */
 export const BUSY = "The AI service is busy, so the test is paused. Resume it to try again.";
 const site = () => process.env.SITE_URL ?? "https://climbos.app";
@@ -57,9 +65,33 @@ function whyPaused(r: Doc<"runs">): { reason: string; said: string } | null {
   return r.stage === BUSY ? { reason: "busy", said: "The AI service was too busy, so the test paused itself. Resume it in a few minutes." } : null;
 }
 
+/** Who gets these emails about a test: the person who started it, while they are in the team and want them. */
+async function toOf(ctx: MutationCtx, run: Doc<"runs">) {
+  const to = run.by ? await ctx.db.get(run.by) : null;
+  return to && !to.suspended && !to.readyOff && (await membership(ctx, to._id, run.team)) ? to : null;
+}
+/**
+ * Call when climbOS's own part ended a test without a report, with the test as it is now and what it says of itself, its credit included.
+ * A scheduled test is told too: its schedule only speaks of grades. A watch writes its own note. Tests that belong together send one.
+ */
+export async function tellBroken(ctx: MutationCtx, run: Doc<"runs">, said: string): Promise<void> {
+  if (run.deletedAt || (run.watch && run.schedule === run.watch)) return;
+  try {
+    const to = await toOf(ctx, run);
+    if (!to) return;
+    const { all, name, href } = await groupOf(ctx, run, budget(READ));
+    if (all.some((r) => r._id !== run._id && r.told === "broke")) return;
+    if (run.told !== "ready") await ctx.db.patch(run._id, { told: "broke" });
+    const settings = `${site()}/app/settings/account`, link = site() + href;
+    await send(ctx, to.email, `Your test of ${name} stopped`, `${said}\n\nOpen the test: ${link}\n\nStop these emails: ${settings}`, {
+      html: page({ title: "Your test stopped", art: "watch", peek: said, body: p(name) + p(said) + button("Open the test", link), why: quiet("Stop these emails", settings) }),
+    });
+  } catch (e) { console.error(`The email about test ${run.uuid} could not be written`, e instanceof Error ? e.message : ""); }
+}
+
 async function write(ctx: MutationCtx, run: Doc<"runs">, room: Budget): Promise<void> {
-  const to = await ctx.db.get(run.by!);
-  if (!to || to.suspended || to.readyOff || !(await membership(ctx, to._id, run.team))) return;
+  const to = await toOf(ctx, run);
+  if (!to) return;
   const settings = `${site()}/app/settings/account`, why = quiet("Stop these emails", settings), stop = `Stop these emails: ${settings}`;
 
   if (run.status === "paused") {

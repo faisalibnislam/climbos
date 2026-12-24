@@ -70,12 +70,17 @@ export function readListing(subject: Subject): Listing {
   };
 }
 
-export type Clip = { title: string; channel: string; text: string; topic: string; thumb: SubjectFile | null; video: SubjectFile | null; seconds: number | null; captions: string; seed: string };
+export type Clip = { title: string; channel: string; text: string; topic: string; thumb: SubjectFile | null; video: SubjectFile | null; seconds: number | null; /** How long the whole video is, when that was typed: only its opening is uploaded. */ whole: number | null; captions: string; seed: string };
+/** A length as people write one, such as 12:30 or 1:02:05, in seconds. Null for anything else. */
+export function lengthOf(typed: string): number | null {
+  const m = /^(?:(\d{1,2}):)?(\d{1,3}):([0-5]\d)$/.exec(typed.trim()), [h, min, s] = m ? [Number(m[1] ?? 0), Number(m[2]), Number(m[3])] : [0, 0, 0];
+  return (m?.[1] && min > 59) || h + min + s === 0 ? null : h * 3600 + min * 60 + s;
+}
 export function readClip(subject: Subject): Clip {
   const field = fieldOf(subject), seconds = Number(field("seconds"));
   return {
     title: subject.title.trim(), channel: field("channel"), text: (subject.text ?? "").trim(), topic: field("topic"), thumb: subject.files.find((f) => isPicture(f.mime)) ?? null, video: subject.files.find((f) => isVideo(f.mime)) ?? null,
-    seconds: Number.isFinite(seconds) && seconds > 0 ? seconds : null, captions: field("captions"), seed: field("seed"),
+    seconds: Number.isFinite(seconds) && seconds > 0 ? seconds : null, whole: lengthOf(field("length")), captions: field("captions"), seed: field("seed"),
   };
 }
 
@@ -166,6 +171,17 @@ function partsOf(text: string): Piece[] {
 export const piecesOf = (text: string): Piece[] => partsOf(text).map((p, i) => ({ title: p.title || `Piece ${i + 1}`, text: unguard(p.text, isMarker) }));
 /** Pieces as one stored text. `piecesOf` gives them back as they were, whatever their words look like. */
 export const piecesText = (pieces: Piece[]): string => pieces.map((p) => `=== ${p.title.replace(/\s+/g, " ").trim()} ===\n${guard(p.text, isMarker)}`).join("\n");
+/**
+ * The order one reader meets the pieces in, as their places in the text. Each reader starts one further on, and after everyone has had each first the next ones go
+ * backwards, so no piece keeps the place that sets the tone. `turn` is which of the test's people it is, from 0.
+ */
+export function pieceOrder(count: number, turn: number): number[] {
+  if (!count) return [];
+  const from = turn % count, back = Math.floor(turn / count) % 2 === 1;
+  return Array.from({ length: count }, (_, i) => (back ? from - 1 - i + 2 * count : from + i) % count);
+}
+/** The mark a start puts on a brand voice test, whose readers each get an order of their own. Tests from before it all had the one it was pasted in. */
+export const MIXED = { order: "each" } as const;
 /** How many of its own rules a company can give, and words it never uses. */
 export const MOST_RULES = 10, MOST_NEVER = 30;
 /** `given` is how many were typed, so a start can refuse more than are used. */

@@ -57,7 +57,7 @@ function Sidebar() {
       <div ref={field} data-find><SmartFind value={find} onChange={setFind} /></div>
       {spends(role) && <ButtonLink kind="primary" icon="plus" href="/app/new" aria-current={path === "/app/new" ? "page" : undefined} className="w-full">New test</ButtonLink>}
       <nav aria-label="Places" className="flex flex-col gap-0.5">
-        {NAV.map((r) => <NavRow key={r.href} {...r} active={r.href === "/app" ? path === "/app" : path.startsWith(r.href)} count={r.href === "/app/problems" ? open : undefined} />)}
+        {[...NAV, ...(me.teams.find((t) => t.id === team)?.requests ? [{ href: "/app/requests", icon: "message" as const, title: "Audit requests" }] : [])].map((r) => <NavRow key={r.href} {...r} active={r.href === "/app" ? path === "/app" : path.startsWith(r.href)} count={r.href === "/app/problems" ? open : undefined} />)}
       </nav>
       <ProjectList find={find} />
       <div className="flex flex-col gap-0.5 border-t border-line-2 pt-3">

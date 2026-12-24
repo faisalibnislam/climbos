@@ -26,7 +26,7 @@ const cut = (s: string) => s.slice(0, 200);
 const tags = (rec: string) => new Map(rec.split(";").map((p) => p.trim()).filter(Boolean).map((p) => { const i = p.indexOf("="); return i < 0 ? [p.toLowerCase(), ""] as const : [p.slice(0, i).trim().toLowerCase(), p.slice(i + 1).replace(/\s+/g, "")] as const; }));
 
 export async function authChecks(email: Email, o: { dns: Dns; type: "newsletter" | "coldEmail" | "pressRelease" | "sequence" | "productEmail" }): Promise<Check[]> {
-  const from = clean(email.fromAddress.slice(email.fromAddress.lastIndexOf("@") + 1));
+  const from = clean(email.fromAddress.slice(email.fromAddress.lastIndexOf("@") + 1)), sender = from;
   const authLines = email.source === "eml" ? email.authResults.slice(0, 3).map(cut) : [];
 
   // One clock for every lookup; each name is asked once.
@@ -49,6 +49,8 @@ export async function authChecks(email: Email, o: { dns: Dns; type: "newsletter"
 
   async function spf(): Promise<Check> {
     const T = "SPF record";
+    // Receivers look at the address bounces go to, which is often the sending tool's.
+    const back = email.returnPath ? clean(email.returnPath.slice(email.returnPath.lastIndexOf("@") + 1)) : "", from = back || sender;
     const recs = (await txt(from)).filter((r) => /^v=spf1(\s|$)/i.test(r.trim()));
     if (recs.length === 0) return mkCheck("spf", T, 3, "fail", `${from} has no SPF record, so receivers can't tell which servers may send for it.`);
     if (recs.length > 1) return mkCheck("spf", T, 3, "fail", `${from} has ${recs.length} SPF records. There must be only one, or SPF fails.`, recs);
@@ -91,7 +93,7 @@ export async function authChecks(email: Email, o: { dns: Dns; type: "newsletter"
     if (lookups > SPF_LIMIT) return mkCheck("spf", T, 3, "fail", `The SPF record needs ${lookups} DNS lookups. The limit is 10, so receivers can reject it.`, recs);
     if (empty > SPF_VOID_LIMIT) return mkCheck("spf", T, 3, "fail", `The SPF record points to ${empty} names that have no DNS record. The limit is 2, so receivers can reject it.`, recs);
     if (partly) return mkCheck("spf", T, 3, "notChecked", PARTLY, recs);
-    if (all === "-" || all === "~") return mkCheck("spf", T, 3, "pass", "SPF is set up and ends in a rule that blocks other senders.", recs);
+    if (all === "-" || all === "~") return mkCheck("spf", T, 3, "pass", `SPF is set up${back && back !== sender ? ` for ${back}, where bounces go,` : ""} and ends in a rule that blocks other senders.`, recs);
     return mkCheck("spf", T, 3, "warning", all ? "The SPF record allows any sender to pass. End it with -all or ~all." : "The SPF record has no closing -all or ~all rule.", recs);
   }
 
@@ -101,7 +103,7 @@ export async function authChecks(email: Email, o: { dns: Dns; type: "newsletter"
     if (email.source === "eml") {
       const sigs = email.dkim.slice(0, 3);
       // Only a release that was sent has a signature, and it is tested before that.
-      if (sigs.length === 0 && o.type === "pressRelease") return unchecked("dkim", T, 3, "It was saved before it was sent, so it isn't signed yet.");
+      if (sigs.length === 0 && (o.type === "pressRelease" || email.unsent)) return unchecked("dkim", T, 3, "It was saved before it was sent, so it isn't signed yet.");
       if (sigs.length === 0) return mkCheck("dkim", T, 3, "fail", "The email has no DKIM signature, so receivers can't tell it wasn't changed on the way.");
       // Each signature is asked about on its own, so one lookup that doesn't answer leaves the others standing.
       const unanswered: string[] = [];

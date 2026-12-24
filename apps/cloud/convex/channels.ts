@@ -8,10 +8,11 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx } fro
 import { budget, firstOf, inPart, PART } from "./bodies";
 import { member, note } from "./access";
 import { fail, seal, unseal } from "./lib";
-import { sameSubject } from "./same";
+import { sameScale, sameSubject } from "./same";
+import { calledIn } from "./named";
 
 const MOST = 10, kind = v.union(v.literal("slack"), v.literal("teams")), event = v.union(v.literal("grade.dropped"), v.literal("mention"));
-export type ChannelEvent = "grade.dropped" | "mention";
+export type ChannelEvent = "grade.dropped" | "mention" | "request";
 export type Message = { title: string; text: string; link: string };
 const site = () => process.env.SITE_URL ?? "https://climbos.app";
 
@@ -52,7 +53,8 @@ export function payload(kind: "slack" | "teams", m: Message, url = "") {
 /** Posts to every channel of the team that wants this event. Sending happens after the change is saved. */
 export async function tellChannels(ctx: MutationCtx, team: Id<"teams">, e: ChannelEvent, m: Message, only?: (c: Doc<"channels">) => boolean) {
   for (const c of await ctx.db.query("channels").withIndex("by_team", (q) => q.eq("team", team)).take(MOST)) {
-    if (c.events.includes(e) && (!only || only(c))) await ctx.scheduler.runAfter(0, internal.channels.post, { id: c._id, title: cut(m.title, 300), text: cut(m.text, 1500), link: m.link });
+    // Audit requests are switched on for each connection, and then go to every channel.
+    if ((e === "request" || c.events.includes(e)) && (!only || only(c))) await ctx.scheduler.runAfter(0, internal.channels.post, { id: c._id, title: cut(m.title, 300), text: cut(m.text, 1500), link: m.link });
   }
 }
 
@@ -63,6 +65,12 @@ export async function gradeDropped(ctx: MutationCtx, run: Doc<"runs">) {
   if (!ownGraded(run) || run.deletedAt) return;
   const channels = (await ctx.db.query("channels").withIndex("by_team", (q) => q.eq("team", run.team)).take(MOST)).filter((c) => c.events.includes("grade.dropped"));
   if (!channels.length) return;
+  // One that isn't of the website is held against the test it was started again from, and no other.
+  if (run.subject) {
+    const old = run.again ? await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", run.again!)).unique() : null;
+    if (old && old.team === run.team && !old.deletedAt && likeIt(run)(old)) await tellDrop(ctx, run, old);
+    return;
+  }
   // Nearly always the first one. It runs while a report is being saved, so it must never read too much for that.
   const before = await firstOf(budget(3_000_000), earlierOf(ctx, run), LOOKED, likeIt(run));
   if (before === "cut") {
@@ -73,7 +81,7 @@ export async function gradeDropped(ctx: MutationCtx, run: Doc<"runs">) {
 /** How many earlier tests are looked through for the one to compare with. */
 const LOOKED = 30;
 const earlierOf = (ctx: MutationCtx, run: Doc<"runs">) => ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", run.team).eq("host", run.host).eq("deletedAt", undefined).lt("date", run.date)).order("desc");
-const likeIt = (run: Doc<"runs">) => (r: Doc<"runs">) => r.status === "finished" && ownGraded(r) && (r.audience?.set ?? null) === (run.audience?.set ?? null) && sameSubject(r.subject, run.subject);
+const likeIt = (run: Doc<"runs">) => (r: Doc<"runs">) => r.status === "finished" && ownGraded(r) && (r.audience?.set ?? null) === (run.audience?.set ?? null) && sameSubject(r.subject, run.subject) && sameScale(r, run);
 /** `gradeDropped` once more, a few tests at a time, when they were too large to read while the report was being saved. */
 export const lookBack = internalMutation({
   args: { run: v.id("runs"), cursor: v.union(v.string(), v.null()), looked: v.number() },
@@ -89,9 +97,9 @@ export const lookBack = internalMutation({
 });
 async function tellDrop(ctx: MutationCtx, run: Doc<"runs">, before: Doc<"runs">) {
   const fell = before.score! - run.score!;
-  const who = run.audience ? ` (${run.audience.name})` : "";
+  const who = run.audience ? ` (${run.audience.name})` : "", called = await calledIn(ctx, run.team, run.host), what = run.subject && run.title ? `“${cut(run.title, 80)}” for ${called}` : called;
   await tellChannels(ctx, run.team, "grade.dropped", {
-    title: `${run.host}${who} dropped ${Math.round(fell)} points, from ${Math.round(before.score!)} to ${Math.round(run.score!)}`,
+    title: `${what}${who} dropped ${Math.round(fell)} points, from ${Math.round(before.score!)} to ${Math.round(run.score!)}`,
     text: cut((run.headline ?? "").replace(/\s+/g, " "), 300), link: `${site()}/app/tests/${run.uuid}?tab=compare`,
   }, (c) => fell >= c.drop);
 }

@@ -8,7 +8,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), useSe
 vi.mock("@/lib/mac", async (original) => ({ ...(await original<object>()), useMac: () => at.mac, useMacInfo: () => at.info, useMacSignIns: () => ({ hosts: [], again: () => {} }) }));
 vi.mock("@/lib/call", async (original) => ({
   ...(await original<object>()),
-  useData: (fn: string, args: unknown) => ({ data: args ? ({ "teams.get": TEAM, "credits.balance": { balance: 5_000_000 }, "runs.sets": at.sets } as Record<string, unknown>)[fn] : undefined, error: undefined }),
+  useData: (fn: string, args: unknown) => ({ data: args ? ({ "projects.names": { names: [], last: { any: null, types: [] } }, "teams.get": TEAM, "credits.balance": { balance: 5_000_000 }, "runs.sets": at.sets } as Record<string, unknown>)[fn] : undefined, error: undefined }),
   useAct: () => ({ busy: at.busy, error: at.error, setError: () => {}, act: async () => true }),
 }));
 vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: () => ({ team: "t1", role: at.role, me: { staff: false } }) }));
@@ -173,11 +173,13 @@ describe("documents and job posts", () => {
     draft.now = { ...pickType(blank(), "deck"), subject: { type: "deck", title: "A", text: "", files: [{ key: "a", id: "a", name: "a.pdf", mime: "application/pdf", size: 9, progress: 1 }] } };
     expect(page()).toContain("Checking the file. This can take half a minute.");
   });
-  test("a press release suggests the group of journalists until it is chosen", () => {
+  test("a press release goes to journalists, who are suggested again when others are chosen", () => {
+    // They are the ones chosen to begin with, and are suggested again to someone who left them.
     draft.now = pickType(blank(), "pressRelease");
-    expect(page(2)).toContain("Use Journalists and editors");
-    draft.now = { ...draft.now, set: "journalists" };
     expect(page(2)).not.toContain("Use Journalists and editors");
+    expect(page(2)).toContain("Because they decide whether it becomes a story.");
+    draft.now = { ...draft.now, set: "built-in" };
+    expect(page(2)).toContain("Use Journalists and editors");
     draft.now = pickType(blank(), "newsletter");
     expect(page(2)).not.toContain("Use Journalists and editors");
   });
@@ -212,19 +214,21 @@ describe("people who use a screen reader, on this Mac", () => {
 });
 
 describe("a short form", () => {
-  test("asks for the address first, then the type and the kind of test, and keeps the rest for later steps", () => {
+  test("asks what to test first, then for the address and the kind of test, and keeps the rest for later steps", () => {
     draft.now = blank();
     const out = page(), at = (x: string) => { const i = out.indexOf(x); expect(i, x).toBeGreaterThan(-1); return i; };
-    expect(at('aria-label="Website"')).toBeLessThan(at("Show all"));
-    expect(at("Show all")).toBeLessThan(at("Kind of test"));
+    expect(at("What do you want to test?")).toBeLessThan(at('aria-label="Website"'));
+    expect(at('aria-label="Website"')).toBeLessThan(at("Kind of test"));
+    expect(out).not.toContain("Saved in");
     for (const x of [">Prototype<", 'aria-label="Who visits"', 'aria-label="Repeat"']) expect(out).not.toContain(x);
     // Rare options wait behind More options, which names what is in it.
     for (const x of ['aria-label="Trial conditions"', 'aria-label="Visit while signed in"', 'aria-label="Pages to check"']) expect(out + page(2) + page(3)).not.toContain(x);
     expect(page(3)).toContain("pages to check, sign-in, trial conditions");
   });
-  test("a type outside the common ones is shown first when it is in use", () => {
+  test("a type outside the common ones opens its own tab", () => {
     draft.now = pickType(blank(), "prototype") as never;
     expect(page()).toMatch(/aria-checked="true"(?:(?!<\/button>).)*>Prototype</);
+    expect(page()).toMatch(/aria-selected="true"[^>]*>Websites</);
   });
   test("a closed list names what was changed, and one that matters opens itself", () => {
     draft.now = { ...blank(), ownLanguage: true, pages: 25 };

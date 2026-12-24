@@ -62,7 +62,7 @@ export const fakeAnswer = (keys: Any, asked: string): Any => {
   if (keys.answer) return { answer: "A delivery date. I couldn’t find one anywhere." };
   if ((keys.items as { items?: Any } | undefined)?.items?.type === "string") return { items: (JSON.parse(asked.slice(asked.indexOf("\n\n"))) as string[]).map((t) => `ES ${t}`) };
   if (keys.purpose) return { name: "Tidy Pots", purpose: "Sells pots for balconies.", audience: "People with balconies", features: [{ name: "See prices", primary: true }, { name: "Contact", primary: false }] };
-  if ((keys.items as { items?: { properties?: Any } } | undefined)?.items?.properties?.shown) return { items: [{ finding: "F1", shown: "yes", why: "The button is there and nothing follows.", same_as: 0 }] };
+  if ((keys.items as { items?: { properties?: Any } } | undefined)?.items?.properties?.shown) return { items: [{ finding: "F1", shown: "yes", why: "The button is there and nothing follows.", cause: "real", check: "none", same_as: 0 }] };
   if (keys.items) return { items: [{ visitor: "V01", situation: "Your balcony looks bare." }] };
   if (keys.people) {
     const p = { name: "Ana Ruiz", gender: "Woman", country: "Spain", language: "Spanish", occupation: "nurse", temperament: "Quick.", age: 12, english: "fluent", income: "middle", device: "phone", need: "none", tech_skill: 140, patience: 10, price_sensitivity: 1, trust_threshold: 1, curiosity: 1, attention: 1, risk_tolerance: 1, impulsiveness: 1, reading: 1, frustration_tolerance: 1, look: "latino" };

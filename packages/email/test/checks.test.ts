@@ -25,6 +25,35 @@ describe("spamWords", () => {
   });
 });
 
+describe("what the sending tool adds later isn't missing (E12, E13, E19, E22)", () => {
+  const typed = { source: "text", html: null, text: "Hello there. ".repeat(40), parts: { html: false, text: true } } as const;
+  it("a pasted newsletter isn't failed for the unsubscribe link and the address", () => {
+    for (const id of ["unsubscribe", "address"]) {
+      expect([id, get(mk(typed), id)!.result]).toEqual([id, "notChecked"]);
+      expect(get(mk(typed), id)!.detail).toContain("Sending tools usually add");
+    }
+    // One that was sent has everything it will ever have.
+    expect(get(mk(), "unsubscribe")!.result).toBe("fail");
+    // A cold email is typed whole, so the line is the writer's to add.
+    expect(get(mk(typed), "unsubscribe", "coldEmail")!.result).toBe("warning");
+  });
+  it("an .eml that was saved before it was sent isn't failed for its headers", () => {
+    expect(get(mk({ unsent: true }), "listUnsubscribe")!.result).toBe("notChecked");
+    expect(get(mk(), "listUnsubscribe")!.result).toBe("fail");
+  });
+  it("a click-tracking address behind a plain one isn't phishing", () => {
+    expect(get(withBody('<a href="https://click.mailer.example/ls/click?u=1">www.lark.example</a>'), "linkText")!.result).toBe("pass");
+    expect(get(withBody('<a href="https://evil.example/login">www.lark.example</a>'), "linkText")!.result).toBe("fail");
+  });
+  it("a box left empty in the form isn't a fault of the email", () => {
+    expect(get(mk({ ...typed, preview: "" }), "preview")!.result).toBe("notChecked");
+    expect(get(mk({ ...typed, fromName: "" }), "fromAddress")!.result).toBe("notChecked");
+    expect(get(mk({ fromName: "" }), "fromAddress")!.result).toBe("warning");
+    expect(get(mk({ ...typed, preview: "Hi" }), "preview")!.result).toBe("warning");
+  });
+  it("ordinary words of a job ad aren't spam", () => { expect(spamWords("Apply now to work from home as a nurse")).toEqual([]); });
+});
+
 describe("which checks show", () => {
   it("newsletter has no freeMailbox; cold has no darkMode or phoneLayout", () => {
     const n = run(mk()).map((c) => c.id);

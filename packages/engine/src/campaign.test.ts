@@ -125,14 +125,14 @@ describe("campaign", () => {
       expect(c.rows).toHaveLength(10);
       expect(c.rows.every((r) => !r.clicked && r.signed === null && r.lastOpened === null)).toBe(true);
       expect(E.campaignSteps(c).slice(2).every((s) => s.n === null)).toBe(true);
-      expect(text).toContain(E.NO_CLICK);
+      expect(text).toContain(E.noClicks(ad));
       expect(text).not.toMatch(/NaN|undefined|null|0 of 0|didn’t finish/);
     }
   });
   it("three clicked and nobody signed up", () => {
     const ad = adRun([1, 2, 3]), p = pageRun(ad, [{}, {}, {}]), html = said(E.campaignFigures(ad, p, null, undefined, { emails: "Nobody signed up on the page, so nobody got the emails." }));
     expect(E.campaign(ad, p, null)).toMatchObject({ clicked: 3, arrived: 3, signed: 0, stillThere: 0 });
-    expect(html).toContain(E.NO_SIGNUP);
+    expect(html).toContain(E.noSignups(ad, 3));
     expect(html.split("so nobody got the emails")).toHaveLength(2);
     expect(html).toContain("“Page 2”");
     expect(html).toContain("0 of 3 signed up");
@@ -168,7 +168,7 @@ describe("campaign", () => {
     expect(c.rows.slice(0, 2).map((r) => [r.signed, r.stopped, r.where])).toEqual([[null, null, "Clicked the ad"], [null, null, "Clicked the ad"]]);
     expect(E.campaignSteps(c).map((s) => s.n)).toEqual([10, 2, null, null, null]);
     const text = said(E.campaignFigures(ad, half, null));
-    expect(text).not.toContain(E.NO_SIGNUP);
+    expect(text).not.toContain(E.noSignups(ad, 2));
     expect(text).toContain("The page has no report yet.");
     expect(said(E.campaignFigures(ad, null, null, undefined, { page: "The page couldn’t be opened." }))).toContain("The page couldn’t be opened.");
     const later = E.campaign(ad, p, waiting(emailRun(p, [])))!;

@@ -9,15 +9,16 @@ import { LEAST_WATCHERS, MOST_WATCHERS } from "./audiences";
 import { REFUSES, robotsSay } from "../robots";
 import { bodyOf, budget, firstOf, some } from "./bodies";
 import { cut } from "./cut";
-import { NOISE } from "./digest";
 import { folderOf } from "./folders";
 import { checkUrl } from "./hooks";
 import { DAY, fail, HOUR, normHost, randomToken } from "./lib";
+import { needsAddress } from "./named";
 import { button, letter as mailOf, p, small } from "./letters";
 import { send } from "./mail";
 import { DOLLAR, saysCredits } from "./money";
 import { AGENT, begin, changed, letter, lookAt, MOST, points, readPage, shown, site } from "./schedules";
 import { cancelWaiting, TURNED_OFF } from "./runs";
+import { NOISE, sameScale } from "./same";
 import { every, runKind, runStatus } from "./schema";
 import { fineLimit } from "./studies";
 
@@ -46,6 +47,7 @@ export const create = internalMutation({
     if (!Number.isInteger(args.visitors) || args.visitors < LEAST_WATCHERS || args.visitors > MOST_WATCHERS) fail("invalid", `A watch takes ${LEAST_WATCHERS} to ${MOST_WATCHERS} people.`);
     checkUrl(args.url.replace(/^http:/, "https:"));
     const all = await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(MOST);
+    needsAddress(args.host, "A watch");
     const same = all.find((s) => s.watch && normHost(s.host) === normHost(args.host));
     if (same) fail("invalid", `Your team watches that site already, as ${same.watch!.name}.`);
     if (all.filter((s) => s.watch).length >= MOST_WATCHES) fail("invalid", `A team can watch ${MOST_WATCHES} competitors.`);
@@ -236,7 +238,7 @@ export const write = internalMutation({
 });
 /** The site this month against the same site at the watch's last test, from the report itself. */
 async function whatChanged(ctx: QueryCtx, run: Doc<"runs">, before: Doc<"runs">): Promise<string> {
-  const { score: is, headline } = run, was = before.score, last = run.date - before.date < 45 * DAY, grade = (v: number) => `${letter(v)} (${Math.round(v)})`;
+  const { score: is, headline } = run, was = sameScale(before, run) ? before.score : undefined, last = run.date - before.date < 45 * DAY, grade = (v: number) => `${letter(v)} (${Math.round(v)})`;
   const month = last ? "last month" : `in ${new Intl.DateTimeFormat("en", { month: "long", timeZone: "UTC" }).format(before.date)}`;
   // Two tests of an unchanged site differ by a few points, so a small difference isn't news, and neither is the letter it crosses.
   const graded = is === undefined ? "Simulated visitors gave it no grade this time." : was === undefined ? `Simulated visitors graded it ${grade(is)}.`

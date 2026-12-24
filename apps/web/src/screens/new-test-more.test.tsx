@@ -24,7 +24,7 @@ describe("banners", () => {
   const banners = (sizes: ([number, number] | undefined)[], more: Partial<Draft> = {}) => make("banner", { files: sizes.map((s, n) => pic(s, n + 1)), fields: { finalUrl: "larkfield.example/boots" } }, more);
   test("each size is named, and an odd one says so", () => {
     const out = form(banners([[728, 90], [1456, 180], [700, 90]]));
-    labels(out, "Banners", "Name of this set", "Address the banners open", "Which website is this for?", "Quick check", "Start from a template");
+    labels(out, "Banners", "Name of this set", "Address the banners open");
     expect(out.match(/Leaderboard, 728 × 90/g)).toHaveLength(2);
     expect(out).toContain("Not a standard size, 700 × 90");
     expect(out).toContain("Compare versions");
@@ -60,7 +60,7 @@ describe("banners", () => {
 describe("a profile", () => {
   test("a photo profile takes pictures, the others take posts as text", () => {
     const photo = form(make("profile")), work = form(make("profile", { text: "x".repeat(20), fields: { style: "work" } }));
-    labels(photo, "Where the profile is", "Name", "Handle", "Category", "Followers", "Description", "Link", "Profile picture", "Latest posts", "Quick check");
+    labels(photo, "Where the profile is", "Name", "Handle", "Category", "Followers", "Description", "Link", "Profile picture", "Latest posts");
     expect(photo).not.toContain("Vertical video");
     expect(photo.match(/type="file"/g)).toHaveLength(2);
     expect(work.match(/type="file"/g)).toHaveLength(1);
@@ -105,7 +105,7 @@ describe("a prototype", () => {
   const files = [pic([400, 800], 1)];
   test("asks for screens or a link, what they are for and a task", () => {
     const out = form(make("prototype")), link = form(make("prototype", { fields: { from: "link" } }));
-    labels(out, "Name", "How you add it", "Screens", "These screens are for", "What should people try to do?", "Quick check");
+    labels(out, "Name", "How you add it", "Screens", "These screens are for", "What should people try to do?");
     expect(out).toContain("People see them in this order.");
     labels(link, "Share link");
     expect(link).not.toContain('type="file"');

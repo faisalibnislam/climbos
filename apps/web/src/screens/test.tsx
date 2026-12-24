@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { NOBODY, NOBODY_CAME, NOBODY_SIGNED } from "@climbos/cloud/journeys";
-import { builtIn, BUSY_PAUSE, chatApp, completed, everyVisit, is, isFriction, leaveTitle, NO_CLICK, NO_SIGNUP, title, viewport, type Mood, type Run, type Setup, type Step, type Visit } from "@climbos/engine";
+import { BUSY_PAUSE, chatApp, completed, everyVisit, is, isFriction, leaveTitle, noClicks, noSignups, title, viewport, type Mood, type Run, type Setup, type Step, type Visit } from "@climbos/engine";
 import { call, Problem, refresh, useAct, type Answer } from "@/lib/call";
 import { heldPage, pageLine, togetherName } from "@/lib/journey";
 import { DOLLAR, lower, money, plural, when } from "@/lib/format";
@@ -10,7 +10,7 @@ import { playHere, useMac } from "@/lib/mac";
 import { Button, ButtonLink, Confirm, cx, Empty, Icon, type IconName, Meter, Notice, PageHeader, Select, Tip, Waiting } from "@/ui/kit";
 import { ChatLink, useChatStatus } from "./chat-app";
 import { describeChatTest } from "@/lib/chat-link";
-import { blank, draft, EVERYDAY, type TeamId, useApp, manages, spends } from "./app";
+import { draft, type TeamId, useApp, manages, spends } from "./app";
 import { LiveDetail, liveWords, stageOf, unfinishedText } from "./live";
 import { type Halt, LiveHill } from "./live-hill";
 import { calm } from "./result-hill";
@@ -18,7 +18,7 @@ import { hillButton, hillDark, hillLight } from "@/ui/hill";
 import { wordsOf } from "@/lib/test-types";
 import { Report } from "./report";
 import { useMoreCredit } from "./more-credit";
-import { againOf } from "./new-test-types";
+import { againDraft } from "./new-test-types";
 import { Badge } from "./visitors";
 
 export type Stored = Omit<Answer<"runs.get">, "visits" | "body">;
@@ -58,11 +58,10 @@ export function Test({ id }: { id: string }) {
   if (!state) return problem ? <Empty fill icon="circle-exclamation" title={problem.code === "not_found" ? "This test isn’t here" : "The test can’t be opened"} text={problem.code === "not_found" ? "It was deleted, or it belongs to another team." : problem.message}><ButtonLink href="/app/new">New test</ButtonLink></Empty> : <div className="p-gutter"><Waiting text="Opening the test" /></div>;
   const { run, info } = state;
   const testAgain = () => {
-    const s = run.setup, landing = info.relation === "adToPage" && !info.side;
-    draft.now = { ...blank(), kind: s.quick ? "quick" : "full", ownLanguage: s.ownLanguage === true, ...againOf(s, info.host, id), mode: s.mode, task: s.task, devices: s.devices, ...(s.remembers ? { panel: "again" } : {}), set: (s.remembers ? undefined : s.audience?.set) ?? builtIn.find((b) => b.people.some((p) => p.id === s.personas[0]?.id))?.id ?? EVERYDAY, sets: [], count: s.personas.length, /* An ad and its landing page shared one limit, half each. */ limit: landing ? Math.min(500, s.spendLimit * 2) : s.spendLimit, ...(landing ? { landing } : {}), signedIn: s.signedIn, place: info.place, goalPage: s.goal?.page ?? "", goalText: s.goal?.text ?? "", condition: s.condition ?? "" };
+    draft.now = againDraft(run, info);
     router.push("/app/new");
   };
-  if (info.status === "finished") return <Report run={run} info={info} testAgain={testAgain} testFully={() => { testAgain(); draft.now = { ...draft.now, kind: "full", count: null, limit: null }; }} />;
+  if (info.status === "finished") return <Report run={run} info={info} testAgain={testAgain} testFully={() => { testAgain(); draft.now = { ...draft.now, kind: "full", count: null, limit: null, /* A full test isn’t held against a quick check. */ again: undefined }; }} />;
   return LIVE.includes(info.status) ? <Live run={run} info={info} again={again} /> : <Unfinished run={run} info={info} again={again} testAgain={testAgain} />;
 }
 
@@ -80,6 +79,8 @@ export function StepPicture({ run, visit, step, className, point = true }: { run
 export const moodIcon: Record<Mood, IconName> = { delighted: "star", interested: "eye", neutral: "circle", confused: "circle-question", frustrated: "triangle-exclamation", suspicious: "shield-exclamation", bored: "moon" };
 export const isNegative = (m: Mood) => ["confused", "frustrated", "suspicious", "bored"].includes(m);
 
+/** What the Stop dialog says. A chat app plays on the person's own plan, so it cost the team nothing. */
+export const stopText = (setup: Setup, chat: boolean) => `${wordsOf(setup).Many} who are still ${liveWords(setup).doing} are left out. Finished visits are kept.${chat ? "" : " What it has cost so far isn’t given back."}`;
 export function Live({ run, info, again }: { run: Run; info: Stored; again: () => void }) {
   const { team, me, role } = useApp(), runs = spends(role), [asks, setAsks] = useState(false), [ending, setEnding] = useState(false), [extra, setExtra] = useState(10), { busy, error, act } = useAct();
   // A command reaches the runner within a few seconds. Until then the screen says what was asked.
@@ -136,7 +137,7 @@ export function Live({ run, info, again }: { run: Run; info: Stored; again: () =
         <div className={cx("mx-auto w-full", WIDE)}>{held ? <p className="text-fg-2">{info.side === 2 ? "The people who sign up on the page appear here." : "The people who click the ad appear here."}</p> : info.detail ? <LiveDetail run={run} info={info} picked={picked} onPick={setPicked} /> : <ul id="live-people" className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3.5">{run.visits.map((v) => <VisitorCard key={v.id} run={info.uuid} setup={run.setup} visit={v} />)}</ul>}</div>
         </div>
       </div>
-      <Confirm open={asks} title="Stop the test?" text={`${who.Many} who are still ${liveWords(run.setup).doing} are left out. Finished visits are kept.`} cancel="Keep testing" onClose={() => setAsks(false)} actions={[{ title: "Stop without a report", danger: true, onClick: () => void control("cancel") }, ...(done ? [{ title: `Write report from ${done} finished`, onClick: () => void control("finish") }] : [])]} />
+      <Confirm open={asks} title="Stop the test?" text={stopText(run.setup, chat !== null)} cancel="Keep testing" onClose={() => setAsks(false)} actions={[{ title: "Stop without a report", danger: true, onClick: () => void control("cancel") }, ...(done ? [{ title: `Write report from ${done} finished`, onClick: () => void control("finish") }] : [])]} />
     </>
   );
 }
@@ -161,7 +162,7 @@ export function Unfinished({ run, info, again, testAgain }: { run: Run; info: St
   return (
     <>
       <PageHeader project={info.host} title={run.setup.subject?.title ?? info.host} subtitle={when(info.date)} />
-      <Empty icon={none ? "arrow-pointer" : "circle-exclamation"} title={unclicked ? "Nobody clicked the ad" : unsigned ? "Nobody signed up on the page" : "This test didn’t finish"} text={unclicked ? `So nobody ${unread ? "got these emails" : "reached this page"}. ${NO_CLICK}` : unsigned ? `So nobody got these emails. ${NO_SIGNUP}` : unfinishedText(run, done)}>
+      <Empty icon={none ? "arrow-pointer" : "circle-exclamation"} title={unclicked ? "Nobody clicked the ad" : unsigned ? "Nobody signed up on the page" : "This test didn’t finish"} text={unclicked ? `So nobody ${unread ? "got these emails" : "reached this page"}. ${noClicks(null)}` : unsigned ? `So nobody got these emails. ${noSignups(null, null)}` : unfinishedText(run, done)}>
         {info.pair && togetherName(info.relation) && <ButtonLink icon="arrow-right" href={`/app/compare/${info.pair}`}>{togetherName(info.relation)}</ButtonLink>}
         {spends(role) && !none && <Button onClick={testAgain}>Test again</Button>}
         {can && <Button kind="primary" disabled={busy} onClick={() => void act(async () => { await call("runs.control", { team, uuid: info.uuid, command: "finish" }); if (info.place === "mac") await playHere(team, info.uuid); again(); refresh("runs.list"); })}>Write report from {done} finished</Button>}

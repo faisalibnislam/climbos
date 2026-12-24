@@ -1,19 +1,20 @@
-// A project is one website: every test of it, side 0 of comparisons included. The tests themselves say what a project is;
+// A project is one website, or only a name such as "Job search" (namedRules.ts): every test of it, side 0 of comparisons included. The tests themselves say what a project is;
 // a row here only keeps how the team arranges it (pinned, order, folder, archived) and is made when that first changes.
 import { cut } from "./cut";
 import { getDocumentSize, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { atLeast, member } from "./access";
+import { atLeast, caller, member } from "./access";
 import { type Budget, budget, some } from "./bodies";
 import { forget } from "./outcomes";
 import { fail, normHost } from "./lib";
+import { cleanName, isNamed, MOST_NAME, newKey } from "./namedRules";
 import { dropPanels, forgetMemories, othersPanel } from "./panels";
 import { folderOf } from "./folders";
 import { shownPeople } from "./runs";
 import { turnOffFor } from "./schedules";
-import { landing, later } from "./same";
+import { isNews, landing, later, type Move, moveOf, newestOther, siteGrades } from "./same";
 import { MOST_AUDIENCES } from "./audiences";
 import { audience } from "./schema";
 import { gradeOf } from "./studies";
@@ -26,6 +27,19 @@ export { normHost as norm };
 const graded = (r: Doc<"runs">) => r.status === "finished" && r.score !== undefined && !r.condition;
 /** A grade of the website itself. A page's grade stays on its own test in the list, never in the site's grade or trend. */
 const siteGraded = (r: Doc<"runs">) => graded(r) && !r.subject;
+/** How the website's grade moved, by the one rule for it. Of an audience test, the group whose grade dropped most speaks, or else the one that moved most, and is named. `tests` is newest first. */
+function siteMove(tests: Doc<"runs">[]): (Move & { group: string | null }) | null {
+  const newest = siteGrades(tests)[0];
+  if (!newest) return null;
+  const moves = (newest.study ? tests.filter((r) => r.study === newest.study && siteGraded(r)) : [newest]).flatMap((r) => { const m = moveOf(r, tests); return m ? [{ ...m, group: newest.study ? (r.audience?.name ?? null) : null }] : []; });
+  const drops = moves.filter((m) => isNews(m) && m.by < 0);
+  return (drops.length ? drops : moves).sort((a, b) => Math.abs(b.by) - Math.abs(a.by))[0] ?? null;
+}
+/** The newest report when it isn't of the website, as `newestOther` finds it. */
+const otherReport = (tests: Doc<"runs">[]) => { const r = newestOther(tests); return r ? { uuid: r.uuid, subject: r.subject!, title: r.title ?? null, name: r.name ?? null, date: r.date, score: graded(r) ? r.score! : null } : null; };
+
+/** What a project's tests are of, for its icon: null once one of them is of its website, else the type of the newest. `tests` is newest first. */
+const aboutOf = (tests: Doc<"runs">[]): string | null => (tests.some((r) => !r.subject) ? null : (tests[0]?.subject ?? null));
 
 async function rowsOf(ctx: QueryCtx | MutationCtx, team: Id<"teams">) {
   return await ctx.db.query("projects").withIndex("by_team", (q) => q.eq("team", team)).take(MOST);
@@ -43,7 +57,7 @@ export async function remember(ctx: MutationCtx, team: Id<"teams">, host: string
 /** The site's own tests, newest first: not the other side of a comparison. */
 async function testsOf(ctx: QueryCtx | MutationCtx, team: Id<"teams">, host: string, most: number, room: Budget) {
   const rows = await some(room, ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host).eq("deletedAt", undefined)).order("desc"), most);
-  return rows.filter((r) => !r.side);
+  return rows.filter((r) => !r.side && !r.asked);
 }
 /** Whether every test of a site belongs to a competitor watch, so it isn't the team's own. `tests` may be the newest only: then the older ones are asked too. */
 async function watchedOnly(ctx: QueryCtx, p: Doc<"projects"> | null | undefined, team: Id<"teams">, host: string, tests: Doc<"runs">[], room: Budget) {
@@ -74,6 +88,65 @@ const brief = (r: Doc<"runs">, other: string | null, page?: Doc<"runs">, /** Eve
   study: r.study ?? null, audience: r.audience?.name ?? null, audienceSet: r.audience?.set ?? null, subject: r.subject ?? null, title: r.title ?? null, name: r.name ?? null, short: r.short ?? null, uuids: sides?.uuids ?? [r.uuid], mine: sides?.mine ?? false, page: page ? { status: page.status, done: page.done, visitors: page.visitors } : null,
 });
 
+/** The team's project of this name, whatever the size of the letters. */
+const byName = (rows: Doc<"projects">[], name: string) => rows.find((p) => p.name !== undefined && p.name.toLowerCase() === name.toLowerCase());
+function goodName(typed: string): string {
+  const name = cleanName(typed);
+  if (!name) fail("invalid", "Type a name for the project.");
+  if (name.length > MOST_NAME) fail("invalid", `A project’s name can have ${MOST_NAME} characters.`);
+  return name;
+}
+/** The project a test without a website goes to, by its key or its name. A name nobody used yet makes a new one. */
+export const named = internalMutation({
+  args: { token: v.string(), team: v.union(v.id("teams"), v.null()), project: v.string() },
+  returns: v.object({ host: v.string(), name: v.string() }),
+  handler: async (ctx, args) => {
+    const { team } = await caller(ctx, args.token, args.team, "runs:write");
+    if (isNamed(args.project)) {
+      const p = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", args.project)).unique();
+      if (!p?.name) return fail("not_found", "That project doesn’t exist any more. Choose another.");
+      return { host: p.host, name: p.name };
+    }
+    const name = goodName(args.project), rows = await rowsOf(ctx, team._id), found = byName(rows, name);
+    if (found) return { host: found.host, name: found.name! };
+    if (rows.length >= MOST) fail("invalid", `A team can have ${MOST} projects. Delete one you don’t need.`);
+    const host = newKey();
+    await ctx.db.insert("projects", { team: team._id, host, name, updatedAt: Date.now() });
+    return { host, name };
+  },
+});
+export const rename = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), host: v.string(), name: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const { team } = await member(ctx, args.token, args.team);
+    if (!isNamed(args.host)) fail("invalid", "A website keeps its address as its name.");
+    const name = goodName(args.name), rows = await rowsOf(ctx, team._id), p = rows.find((r) => r.host === args.host && r.name), other = byName(rows, name);
+    if (!p) return fail("not_found", "That project doesn’t exist any more.");
+    if (other && other._id !== p._id) fail("taken", "Another project has this name.");
+    await ctx.db.patch(p._id, { name, updatedAt: Date.now() });
+    return null;
+  },
+});
+/** Every project that is only a name, and where the newest tests went: `any` is the last project of all, `types` the last one for each type of test. */
+export const names = internalQuery({
+  args: { token: v.string(), team: v.union(v.id("teams"), v.null()) },
+  returns: v.object({ names: v.array(v.object({ host: v.string(), name: v.string() })), last: v.object({ any: v.union(v.string(), v.null()), types: v.array(v.object({ type: v.string(), host: v.string() })) }) }),
+  handler: async (ctx, args) => {
+    const { team } = await caller(ctx, args.token, args.team, "runs:read"), rows = await rowsOf(ctx, team._id), meta = new Map(rows.map((p) => [p.host, p]));
+    const recent = await some(budget(2_000_000), ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined)).order("desc"), 100), types = new Map<string, string>();
+    let any: string | null = null;
+    for (const r of recent) {
+      const host = normHost(r.host), p = meta.get(host);
+      if (r.side || r.watch || r.asked || leaving(p, r) || (isNamed(host) && !p?.name)) continue;
+      any ??= host;
+      const type = r.subject ?? "website";
+      if (!types.has(type)) types.set(type, host);
+    }
+    return { names: rows.flatMap((p) => (p.name ? [{ host: p.host, name: p.name }] : [])), last: { any, types: [...types].map(([type, host]) => ({ type, host })) } };
+  },
+});
+
 export const list = internalQuery({
   args: { token: v.string(), team: v.id("teams") },
   handler: async (ctx, args) => {
@@ -90,7 +163,7 @@ export const list = internalQuery({
     const nowOf = (r: Doc<"runs">): Doc<"runs"> => { const after = r.pair && r.status === "finished" ? steps.get(`${r.pair}/${(r.side ?? 0) + 1}`) : undefined; return after ? nowOf(after) : r; };
     const rows = await rowsOf(ctx, team._id), meta = new Map(rows.map((p) => [p.host, p]));
     const byHost = new Map<string, Doc<"runs">[]>();
-    for (const r of recent) if (!r.side) { const h = normHost(r.host); if (!leaving(meta.get(h), r)) byHost.set(h, [...(byHost.get(h) ?? []), r]); }
+    for (const r of recent) if (!r.side && !r.asked) { const h = normHost(r.host); if (!leaving(meta.get(h), r)) byHost.set(h, [...(byHost.get(h) ?? []), r]); }
     for (const p of rows) if (!byHost.has(p.host)) { const older = (await testsOf(ctx, team._id, p.host, 12, room)).filter((r) => !leaving(p, r)); if (older.length) byHost.set(p.host, older); }
     const folders = new Set((await ctx.db.query("folders").withIndex("by_team", (q) => q.eq("team", team._id)).take(300)).map((f) => f._id as string));
     const open = new Map<string, number>();
@@ -100,20 +173,21 @@ export const list = internalQuery({
     // When the newest graded test was part of an audience test, the site's grade is that test's combined grade.
     const studied = new Map<string, number | null>(), unread = new Set<string>();
     for (const r of byHost.values()) {
-      const g = r.find(siteGraded);
+      const g = siteGrades(r)[0];
       if (g?.study && !studied.has(g.study)) { const st = await ctx.db.query("studies").withIndex("by_uuid", (q) => q.eq("uuid", g.study!)).unique(); const its = st && !st.deletedAt ? await gradeOf(ctx, st, room, byUuid) : null; studied.set(g.study, its?.score ?? null); if (its?.cut) unread.add(g.study); }
     }
     const competitors = new Set<string>();
     for (const [host, tests] of byHost) if (await watchedOnly(ctx, meta.get(host), team._id, host, tests, room)) competitors.add(host);
     const out = [...byHost].map(([host, tests]) => {
-      const latest = tests[0]!, p = meta.get(host), grades = tests.filter(siteGraded), folder = (p?.folder as string | undefined) ?? tests.find((t) => t.folder)?.folder;
+      const latest = tests[0]!, p = meta.get(host), grades = siteGrades(tests), folder = (p?.folder as string | undefined) ?? tests.find((t) => t.folder)?.folder;
       // Not every audience could be read, so there is no combined grade to show, and one audience's would pass for it.
       const first = grades[0], none = Boolean(first?.study && unread.has(first.study)), combinedGrade = first?.study ? (studied.get(first.study) ?? null) : null;
       return {
-        host, /** The team only watches it: a competitor's site. */ competitor: competitors.has(host), /** A competitor watch of it is on. */ watched: watched.has(host), pinned: Boolean(p?.pinned), order: p?.order ?? null, folder: folder && folders.has(folder) ? folder : null,
+        host, /** What a project that is only a name is called; null for a website. */ project: isNamed(host) ? (p?.name ?? "Deleted project") : null, about: aboutOf(tests), /** The team only watches it: a competitor's site. */ competitor: competitors.has(host), /** A competitor watch of it is on. */ watched: watched.has(host), pinned: Boolean(p?.pinned), order: p?.order ?? null, folder: folder && folders.has(folder) ? folder : null,
         /** A new test brings an archived site back. */ archived: p?.archivedAt !== undefined && latest.date <= p.archivedAt,
         latest: brief(latest, latest.pair ? (others.get(latest.pair) ?? null) : null, pageOf(latest)),
         grade: none ? null : (combinedGrade ?? first?.score ?? null), gradeAt: none ? null : (first?.date ?? null), trend: grades.slice(0, 8).map((r) => r.score!).reverse(),
+        /** How that grade moved since the test before by the same people, or null. */ move: siteMove(tests), /** The newest report, when it isn't of the website. */ report: otherReport(tests),
         /** The grade is the combined grade of the newest audience test. */ combined: combinedGrade !== null,
         running: tests.some((t) => ["queued", "running"].includes(nowOf(t).status)), tests: tests.length, problems: open.get(host) ?? 0, nextAt: next.get(host) ?? null,
         /** Older tests were too much to read: sites tested only then, and older tests of these, may be missing. On every row, since the answer is a list. */ more: room.more,
@@ -142,7 +216,7 @@ export const tests = internalQuery({
       const own = rows.filter((r) => r.audience?.set === a.set && siteGraded(r));
       return { set: a.set, name: a.name, grade: own[0]?.score ?? null, gradeAt: own[0]?.date ?? null, run: own[0]?.uuid ?? null, trend: own.slice(0, 8).map((r) => r.score!).reverse() };
     });
-    return { host, competitor: rows.length > 0 && rows.every((r) => r.watch), pinned: Boolean(p?.pinned), folder: folder && (await ctx.db.get(folder as Id<"folders">)) ? folder : null, archived: p?.archivedAt !== undefined && (rows[0]?.date ?? 0) <= p.archivedAt, tests: rows.map((r, n) => brief(r, sides[n]?.host ?? null, sides[n] && landing(sides[n]) ? sides[n] : undefined, whole[n])), audiences, /** There are older tests than these, or the other side of some couldn't be read. */ more: room.more || beside.more };
+    return { host, project: isNamed(host) ? (p?.name ?? "Deleted project") : null, about: aboutOf(rows), competitor: rows.length > 0 && rows.every((r) => r.watch), pinned: Boolean(p?.pinned), folder: folder && (await ctx.db.get(folder as Id<"folders">)) ? folder : null, archived: p?.archivedAt !== undefined && (rows[0]?.date ?? 0) <= p.archivedAt, tests: rows.map((r, n) => brief(r, sides[n]?.host ?? null, sides[n] && landing(sides[n]) ? sides[n] : undefined, whole[n])), audiences, move: siteMove(rows), /** There are older tests than these, or the other side of some couldn't be read. */ more: room.more || beside.more };
   },
 });
 

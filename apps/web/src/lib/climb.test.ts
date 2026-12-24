@@ -88,6 +88,9 @@ describe("since last time", () => {
     const t = (uuid: string, date: number, o = {}) => ({ uuid, date, status: "finished", kind: "full", subject: null, title: null, audienceSet: null, condition: null, visitors: 6, ...o }), me = { ...t("me", 100), audience: null };
     expect(testBefore([t("me", 100), t("new", 200), t("ok", 80), t("old", 10), t("quick", 90, { kind: "quick" }), t("off", 91, { status: "failed" }), t("few", 92, { visitors: 5 }), t("slow", 93, { condition: "slow" })], me)).toBe("ok");
     expect(testBefore([t("me", 100)], me)).toBeNull();
+    // Of an email only the one it was started again from, whatever they are called.
+    const mail = { subject: "newsletter", title: "Sale" }, all = [t("same", 90, mail), t("from", 80, { ...mail, title: "Old" })];
+    expect(testBefore(all, { ...me, ...mail })).toBeNull(); expect(testBefore(all, { ...me, ...mail, again: "from" })).toBe("from");
   });
 });
 

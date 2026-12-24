@@ -161,6 +161,15 @@ const READER = String.raw`(async (known) => {
   };
   // A picture that isn't in the file, or is drawn in a way nobody can show here, keeps its place under this name.
   const NONE = "none";
+  // A chart is numbers and a drawing is lines, not a picture, so neither can be shown. Each keeps its place under its own name, and a shape without words is only counted.
+  const CHART = "chart", DRAWING = "drawing";
+  const mute = (e) => !all(e, "t").some((t) => t.textContent.trim()) && !["blip", "imagedata", "graphicFrame", "chart", "relIds"].some((n) => all(e, n).length);
+  // An arrow, a circle or a freehand line says something without a word. A plain box and a line without a tip are only the page's look.
+  const tells = (props) => {
+    const form = attr(kid(props, "prstGeom"), "prst"), ends = ["headEnd", "tailEnd"].map((n) => attr(kid(props, "ln", n), "type"));
+    if (/^line$|Connector\d?$/.test(form)) return ends.some((t) => t && t !== "none");
+    return form ? !["rect", "roundRect"].includes(form) : Boolean(kid(props, "custGeom"));
+  };
   const blip = (b, map, alt) => ({ t: "pic", name: map.get(attr(b, "embed", true) || attr(b, "id", true)) || NONE, alt });
   // The rows and cells a table shows, and its block. "cut" says there were more.
   const within = (rows, cellsOf) => { const all = rows.slice(0, LIMITS.rows).map(cellsOf); return { cells: all.map((r) => r.slice(0, LIMITS.cells)), cut: rows.length > LIMITS.rows || all.some((r) => r.length > LIMITS.cells) }; };
@@ -178,7 +187,7 @@ const READER = String.raw`(async (known) => {
     if (!root) return null;
     if (["0", "false"].includes(attr(root, "show"))) return { hidden: true };
     const blocks = [], tree = kid(root, "cSld", "spTree");
-    let title = "", full = false;
+    let title = "", full = false, drawings = 0;
     short = false;
     const put = (b) => { if (blocks.length < LIMITS.pieces) blocks.push(b); else full = true; };
     const paras = (body) => (body ? inner(body) : []).filter((p) => p.localName === "p");
@@ -188,14 +197,16 @@ const READER = String.raw`(async (known) => {
         const own = inner(s).find((c) => c.localName.startsWith("nv")), named = own && kid(own, "cNvPr"), ph = own && kid(own, "nvPr", "ph"), type = attr(ph, "type");
         // The slide's number, date and footer are its furniture.
         if (on(named, "hidden") || ["sldNum", "dt", "ftr"].includes(type)) continue;
-        if (s.localName === "grpSp") { shapes(s); continue; }
+        // Shapes put together without a word or a picture are one drawing.
+        if (s.localName === "grpSp") { if (!mute(s)) shapes(s); else if (all(s, "spPr").some(tells)) drawings++; continue; }
+        if (mute(s) && tells(kid(s, "spPr"))) { drawings++; continue; }
         const alt = note(attr(named, "descr"));
         if (s.localName === "graphicFrame") {
           const grid = all(s, "tbl")[0];
           if (grid) {
             const { cells, cut } = within(inner(grid).filter((r) => r.localName === "tr"), (r) => inner(r).filter((c) => c.localName === "tc"));
             put(table(cells.map((r) => r.map((c) => text(paras(kid(c, "txBody")).map(said).join("\n")))), cut));
-          } else { const b = all(s, "blip")[0]; put(b ? blip(b, map, alt) : { t: "pic", name: NONE, alt }); }
+          } else { const b = all(s, "blip")[0]; put(b ? blip(b, map, alt) : { t: "pic", name: all(s, "chart").length ? CHART : DRAWING, alt }); }
           continue;
         }
         const lines = paras(kid(s, "txBody"));
@@ -210,7 +221,7 @@ const READER = String.raw`(async (known) => {
       }
     };
     if (tree) shapes(tree);
-    return { title, blocks: [...(title ? [{ t: "h", level: 1, text: title }] : []), ...blocks], short: short || full };
+    return { title, blocks: [...(title ? [{ t: "h", level: 1, text: title }] : []), ...blocks], short: short || full, drawings };
   };
 
   // ---- A Word file
@@ -223,7 +234,7 @@ const READER = String.raw`(async (known) => {
   const words = (main, rels, styled) => {
     const root = xml(main), map = links(rels), looks = styles(styled), body = root && kid(root, "body"), out = [];
     if (!body) return null;
-    let chars = 0, pics = 0, notes = 0;
+    let chars = 0, pics = 0, notes = 0, drawings = 0;
     short = false;
     const full = () => chars > LIMITS.chars || out.length > LIMITS.blocks || pics > LIMITS.blocks || notes > LIMITS.chars;
     const picture = (to, b) => { pics++; notes += b.alt.length; to.push(b); };
@@ -246,7 +257,8 @@ const READER = String.raw`(async (known) => {
         if (["del", "moveFrom", "pPr", "rPr"].includes(n) || (n === "r" && hidden(c))) continue;
         if (n === "txbxContent") flow(c, to);
         else if (n === "blip" || n === "imagedata") picture(to, blip(c, map, alt));
-        else if (n === "chart" || n === "relIds") picture(to, { t: "pic", name: NONE, alt });
+        else if (n === "chart" || n === "relIds") picture(to, { t: "pic", name: n === "chart" ? CHART : DRAWING, alt });
+        else if ((n === "wsp" || n === "wgp") && mute(c)) { if (all(c, "spPr").some(tells)) drawings++; }
         else drawn(c, to, alt || (n === "inline" || n === "anchor" ? note(attr(kid(c, "docPr"), "descr")) : n === "shape" ? note(attr(c, "alt")) : ""));
       }
     };
@@ -273,7 +285,7 @@ const READER = String.raw`(async (known) => {
       }
     };
     flow(body, out);
-    return { blocks: out, more: full(), short };
+    return { blocks: out, more: full(), short, drawings };
   };
   // What stands above or below every page, each text once.
   const edges = (names) => ({ text: [...new Set(names.flatMap((name) => { const root = xml(name); return root ? [text(all(root, "p").map(said).join("\n"))] : []; }))].filter(Boolean).join("\n") });
@@ -289,14 +301,14 @@ const READER = String.raw`(async (known) => {
   return true;
 })`;
 
-type Slide = DocSheet & { short: boolean; hidden?: undefined };
+type Slide = DocSheet & { short: boolean; drawings: number; hidden?: undefined };
 export type Picture = { name: string; mime: string; bytes: Uint8Array };
 
 /**
  * Reads a PowerPoint or Word file: its first 30 slides or pages as words, tables and pictures, and how many there are in all. A picture that can't be
  * shown keeps its place in `doc` under a name `pictures` doesn't have. Throws UNREAD_DOC for a file that may not be opened, before any browser
  * is, for one that can't be read in time, and when the window or the browser is gone before the end. A slide that can't be read is empty, and `doc.unread` has its number.
- * `doc.trimmed` is set when anything of the slides or pages shown was left out.
+ * `doc.lost` counts the charts and drawings nobody sees: on the slides shown, or in the whole Word file. `doc.trimmed` is set when anything of the slides or pages shown was left out.
  */
 export async function officeParts(file: Uint8Array, name: string, engine?: Engine, o: { signal?: AbortSignal; until?: number } = {}): Promise<{ doc: Doc; pictures: Picture[] }> {
   o.signal?.throwIfAborted();
@@ -335,7 +347,7 @@ export async function officeParts(file: Uint8Array, name: string, engine?: Engin
     await unpack(links);
     const sheets: DocSheet[] = [];
     const unread: number[] = [];
-    let total = 0, trimmed = false;
+    let total = 0, trimmed = false, drawings = 0;
     if (info.kind === "pptx") {
       const order = await step<{ slides: string[]; total: number }>("office.order", main, links);
       if (!order) throw new Error(UNREAD_DOC);
@@ -352,7 +364,7 @@ export async function officeParts(file: Uint8Array, name: string, engine?: Engin
         else {
           sheets.push(read ?? { title: "", blocks: [] });
           if (!read) unread.push(sheets.length);
-          else if (read.short) trimmed = true;
+          else { if (read.short) trimmed = true; drawings += read.drawings; }
         }
       }
       // Nor is a hidden one after those, which is only looked at to be left out of the count.
@@ -362,17 +374,19 @@ export async function officeParts(file: Uint8Array, name: string, engine?: Engin
     } else {
       const styles = [...parts.keys()].find((p) => /\/styles\d*\.xml$/.test(p)) ?? "";
       if (styles) await unpack(styles);
-      const read = await step<{ blocks: DocBlock[]; more: boolean; short: boolean }>("office.words", main, links, styles);
+      const read = await step<{ blocks: DocBlock[]; more: boolean; short: boolean; drawings: number }>("office.words", main, links, styles);
       if (!read) throw new Error(UNREAD_DOC);
       const pages = sheetsOf(read.blocks);
       total = pages.length + (read.more ? 1 : 0);
       sheets.push(...pages.slice(0, MOST_SHEETS));
       trimmed = read.short;
+      drawings = read.drawings;
     }
     // A table says itself that it had more, so one on a page that isn't shown doesn't count.
     if (sheets.some((s) => s.blocks.some((b) => b.t === "table" && "cut" in b))) trimmed = true;
 
-    const doc = fitDoc({ sheets, total, embedded: info.embedded, hidden: 0, trimmed, unread });
+    const gaps = (name: string) => sheets.reduce((n, s) => n + s.blocks.filter((b) => b.t === "pic" && b.name === name).length, 0), lost = { charts: gaps("chart"), drawings: drawings + gaps("drawing") };
+    const doc = fitDoc({ sheets, total, embedded: info.embedded, hidden: 0, trimmed, unread, lost });
     if (!doc) throw new Error(UNREAD_DOC);
     // Only pictures that are on a slide or a page are unpacked. One that is on many is unpacked once.
     const pictures: Picture[] = [], names = new Map<string, string>();
@@ -382,7 +396,8 @@ export async function officeParts(file: Uint8Array, name: string, engine?: Engin
       if (as === undefined) {
         const p = names.size < MOST_DOC_PICTURES ? place(named(b.name)) : undefined, packed = p ? await step<string | null>("office.picture", p) : null;
         const picture = packed ? typed({ name: "", mime: "", bytes: new Uint8Array(Buffer.from(packed, "base64")) }) : null, ok = picture !== null && pictureSize(picture.bytes, picture.mime) !== null;
-        as = `pic-${names.size + 1}${ok ? `.${picture.mime.slice("image/".length)}` : ""}`;
+        // The scene says what stood there by this name.
+        as = `${b.name === "chart" || b.name === "drawing" ? b.name : "pic"}-${names.size + 1}${ok ? `.${picture.mime.slice("image/".length)}` : ""}`;
         if (ok) pictures.push({ ...picture, name: as });
         names.set(b.name, as);
       }

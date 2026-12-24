@@ -2,21 +2,23 @@
 import { describe, expect, test } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Setup } from "@climbos/engine";
-import { reportTabs, rowLook, RunHost, useRunHost, wordsOf } from "@/lib/test-types";
+import { reportTabs, rowLook, RunHost, useRunHost, wordsOf, TYPE_TABS } from "@/lib/test-types";
 import { Icon } from "@/ui/kit";
 import { FileDrop } from "@/ui/file-drop";
 import type { Run } from "@climbos/engine";
 import { blank, type Draft, type DraftSubject } from "./app";
-import { afterStart, againOf, fromLink, PageForm, pageOf, pageWhy, pickType, refuseFile, subjectStart, TypePicker } from "./new-test-types";
+import { afterStart, againOf, fromLink, PageForm, pageOf, pageWhy, pickType, refuseFile, subjectStart, opened, TypeChooser } from "./new-test-types";
 
 const html = (node: React.ReactElement) => renderToStaticMarkup(node);
 const page = (part: Partial<DraftSubject> = {}): Draft & { subject: DraftSubject } => ({ ...pickType(blank(), "page"), address: "https://shop.com", subject: { type: "page", title: "", text: "", files: [], ...part } });
 const file = (over: Partial<DraftSubject["files"][number]> = {}) => ({ key: "k1", name: "brief.pdf", mime: "application/pdf", size: 2048, progress: 1, id: "asset1", ...over });
 const setup = (over: Partial<Setup> = {}) => ({ url: "https://shop.com/", mode: "motivation", task: "", devices: "mixed", personas: [], signedIn: false, spendLimit: 5, ...over }) as unknown as Setup;
 
+/** Every tab of the list, one after another. */
+const everyTab = (value: Parameters<typeof TypeChooser>[0]["value"]) => { const out = TYPE_TABS.map((g) => { opened.tab = g.title; return html(<TypeChooser value={value} onChange={() => {}} />); }).join(""); opened.tab = null; return out; };
 describe("the type picker", () => {
   test("lists Website and Page, with the one in use checked", () => {
-    const out = html(<TypePicker value="page" onChange={() => {}} />);
+    const out = everyTab("page");
     expect(out).toContain(">Website<");
     expect(out).toContain(">Page<");
     expect(out).toMatch(/aria-checked="true"[^>]*>(?:(?!<button).)*>Page</);
@@ -79,13 +81,12 @@ test("an ad put aside keeps its landing page choice while another type is starte
 });
 
 describe("the Page form", () => {
-  test("shows a paste box, a file drop with its limits, the brand's website and the quick check switch", () => {
+  test("shows a paste box, a file drop with its limits, and no website or quick check: those come later", () => {
     const out = html(<PageForm d={page()} set={() => {}} add={() => {}} remove={() => {}} />);
     expect(out).toContain('aria-label="Paste the text"');
     expect(out).toContain("Choose files");
     expect(out).toContain("25 MB");
-    expect(out).toContain("Which website is this for?");
-    expect(out).toContain('aria-label="Quick check"');
+    for (const x of ["Which website is this for?", "Quick check"]) expect(out).not.toContain(x);
     // The file picker is the climbOS drop area: the browser's own file button never shows.
     expect(out).toMatch(/<input[^>]*type="file"[^>]*class="hidden"|<input[^>]*class="hidden"[^>]*type="file"/);
   });
@@ -105,7 +106,7 @@ describe("the Page form", () => {
     expect(pageWhy(page({ files: [file({ id: undefined, progress: 0.5 })] }))).toBe("Wait for the files to finish uploading.");
     expect(pageWhy(page({ text: "Hi", files: [file({ id: undefined, error: "Files can be 25 MB at most.", refused: true })] }))).toBe("Remove the files that can’t be used.");
     expect(pageWhy(page({ text: "Hi", files: [file({ id: undefined, error: "The upload didn’t finish. Try again." })] }))).toBe("Try the failed uploads again, or remove them.");
-    expect(pageWhy({ ...page({ text: "Hi" }), address: "" })).toBe("Type the website this is for.");
+    expect(pageWhy({ ...page({ text: "Hi" }), address: "" })).toBeNull();
   });
 
   test("refuses a file before it uploads, in plain words", () => {
@@ -117,15 +118,17 @@ describe("the Page form", () => {
 
   test("starts with the brand's website, the subject and the quick check", () => {
     const d = { ...page({ text: "  Spring menu  ", files: [file()] }), kind: "quick" as const };
-    expect(subjectStart(d)).toEqual({ url: "https://shop.com", quick: true, subject: { type: "page", title: "brief.pdf", text: "Spring menu", files: ["asset1"] } });
+    expect(subjectStart(d)).toEqual({ url: "https://shop.com", quick: true, subject: { type: "page", title: "brief.pdf", text: "Spring menu", files: ["asset1"], fields: { named: "no" } } });
     // A title typed by the person wins; pasted text alone is named by its first line.
-    expect(subjectStart({ ...page({ title: " Menu ", text: "x" }) }).subject.title).toBe("Menu");
+    expect(subjectStart({ ...page({ title: " Menu ", text: "x" }) }).subject).toEqual({ type: "page", title: "Menu", text: "x", files: [] });
     expect(subjectStart(page({ text: "Spring menu\nSoups" })).subject.title).toBe("Spring menu");
   });
 
   test("testing again keeps the subject and the brand's website", () => {
     const s = setup({ url: "https://scene.climbos.invalid/", subject: { type: "page", title: "Menu", text: "Soups", files: [{ name: "a.pdf", mime: "application/pdf", size: 9, asset: "as1" }], fields: {} } });
-    expect(againOf(s, "shop.com")).toEqual({ address: "https://shop.com", type: "page", subject: { type: "page", title: "Menu", text: "Soups", files: [{ key: "as1", id: "as1", name: "a.pdf", mime: "application/pdf", size: 9, progress: 1 }] } });
+    expect(againOf(s, "shop.com")).toEqual({ address: "https://shop.com", project: "shop.com", type: "page", subject: { type: "page", title: "Menu", text: "Soups", files: [{ key: "as1", id: "as1", name: "a.pdf", mime: "application/pdf", size: 9, progress: 1 }] } });
+    // A name climbOS gave stays out of the title box, or it would count as typed.
+    expect(againOf(setup({ ...s, subject: { ...s.subject!, title: "a.pdf", fields: { named: "no" } } }), "shop.com").subject!.title).toBe("");
     // An old test without a subject is a website test, as before.
     expect(againOf(setup(), "shop.com")).toEqual({ address: "https://shop.com/", subject: undefined });
   });

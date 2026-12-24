@@ -2,7 +2,7 @@
 // Compare beyond "since the last test": any two tests of a site, what the team changed in between, more competitors, and a preview against the live site.
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { changes, colorsOn, compare, everyVisit, figureCss, NOISE, type Finding, type Run, type Visit } from "@climbos/engine";
+import { REGRADED, changes, colorsOn, compare, everyVisit, figureCss, NOISE, type Finding, type Run, type Visit } from "@climbos/engine";
 import { earlierOf } from "@climbos/cloud/same";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { underPage } from "@/lib/headings";
@@ -11,6 +11,8 @@ import { day, plural, when } from "@/lib/format";
 import { Button, ButtonLink, Empty, Field, Icon, IconButton, type IconName, Notice, Select, Sheet, Waiting } from "@/ui/kit";
 import { manages, spends, useApp } from "./app";
 import type { Stored } from "./test";
+import { useCalled } from "@/lib/use-called";
+import { called } from "@/lib/called";
 
 const look = colorsOn(".rf") + figureCss;
 const Chart = ({ html }: { html: string }) => <><style>{look}</style><div dangerouslySetInnerHTML={{ __html: underPage(html) }} /></>;
@@ -33,12 +35,13 @@ const dayAt = (back: number, now = new Date()) => new Date(now.getFullYear(), no
 const dayName = (back: number) => (back === 0 ? "Today" : back === 1 ? "Yesterday" : day(dayAt(back)));
 
 export function NoteSheet({ host, onClose, at }: { host: string; onClose: () => void; /** Days ago to start from. */ at?: number }) {
+  const name = useCalled();
   const { team } = useApp(), [text, setText] = useState(""), [back, setBack] = useState(at ?? 0), { busy, error, act } = useAct();
   const save = () => act(async () => { await call("insights.addNote", { team, host, at: dayAt(back), text }); refresh("insights.site"); onClose(); });
   return (
     <Sheet open title="Mark a change" onClose={onClose} onSubmit={() => { if (text.trim() && !busy) void save(); }} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || !text.trim()}>{busy ? "Saving…" : "Save"}</Button></>}>
       <div className="flex flex-col gap-4">
-        <p className="text-fg-2">What changed on {host}, such as a new pricing page. It shows on the grade over time and in Compare.</p>
+        <p className="text-fg-2">What changed on {name(host)}, such as a new pricing page. It shows on the grade over time and in Compare.</p>
         <Field focus label="What changed" maxLength={200} placeholder="New pricing page" value={text} onChange={setText} />
         <div className="flex items-center justify-between gap-4">When it went live<Select label="When it went live" value={back} options={Array.from({ length: DAYS_BACK }, (_, n) => n)} title={dayName} onChange={setBack} /></div>
         {error && <Notice text={error} />}
@@ -65,7 +68,7 @@ export function NoteList({ notes, numbered }: { notes: Note[]; numbered?: boolea
 
 // Compare tab
 
-type Test = { uuid: string; date: number; score: number | null; status: string; kind: string; relation: string | null; retest: boolean; condition: string | null; audience: string | null; /** The audience's id, a panel's own included. */ audienceSet?: string | null; subject?: string | null };
+type Test = { uuid: string; date: number; score: number | null; status: string; kind: string; relation: string | null; retest: boolean; condition: string | null; audience: string | null; /** The audience's id, a panel's own included. */ audienceSet?: string | null; subject?: string | null; title?: string | null; name?: string | null };
 /** Two audiences can share a name, as a new panel can take an old one's, so the id decides. The name does only where there is no id. */
 export const sameAudience = (mine: { set: string; name: string } | null | undefined, t: Pick<Test, "audience" | "audienceSet">) => !mine || !t.audience || (t.audienceSet ? t.audienceSet === mine.set : t.audience === mine.name);
 const key = (f: Finding) => f.problem ?? f.title.trim().toLowerCase();
@@ -80,12 +83,14 @@ export function CompareTab({ run, info, testAgain }: { run: Run; info: Stored; t
   const usual = runs ? (earlierOf(info, runs)?.uuid ?? null) : undefined;
   const choices = useMemo(() => ((site?.tests ?? []) as Test[]).filter((t) => t.uuid !== info.uuid && t.status === "finished" && t.score !== null && !t.condition && !t.retest && t.relation !== "versions" && t.kind === (info.kind ?? "full") && (t.subject ?? null) === (info.subject ?? null)
     && sameAudience(info.audience, t)), [site, info]);
-  const other = picked ?? usual ?? choices.find((t) => t.date < info.date)?.uuid ?? null;
+  // Two emails of one company aren't before and after, so without a test it came from, someone has to pick the other one.
+  const other = picked ?? usual ?? (info.subject ? null : choices.find((t) => t.date < info.date)?.uuid) ?? null;
   const { data, error } = useData("runs.get", other ? { team, uuid: other } : null);
   const them = useMemo(() => (data ? { ...(JSON.parse(data.body) as Run), visits: everyVisit((JSON.parse(data.body) as Run).setup, data.visits.map((v) => JSON.parse(v.body) as Visit)) } : null), [data]);
   if (error ?? lost) return <Notice text={(error ?? lost)!.message} />;
   if (!site || usual === undefined || (other && !them)) return <Waiting text="Finding the tests of this website" />;
-  if (!other || !them) return <Empty icon="arrow-right-arrow-left" title="Nothing to compare yet" text={`Fix something, then test this ${run.setup.subject ? "page" : "website"} again with the same ${w.many}.`}>{spends(role) && <Button kind="primary" onClick={testAgain}>Test again</Button>}</Empty>;
+  const label = (t: Pick<Test, "uuid" | "date" | "score" | "audience" | "title" | "name">) => `${info.subject && (t.name ?? t.title) ? `${t.name ?? t.title} · ` : ""}${day(t.date)}${t.score === null ? "" : ` · ${Math.round(t.score)}`}${t.audience ? ` · ${t.audience}` : ""}${t.uuid === usual ? (info.subject ? " · the version before" : " · the last test") : t.date > info.date ? " · later" : ""}`;
+  if (!other || !them) return <Empty icon="arrow-right-arrow-left" title="Nothing to compare yet" text={info.subject ? `Press Test again and put the new version in, with the same ${w.many}.${choices.length ? " You can also pick another test yourself." : ""}` : `Fix something, then test this website again with the same ${w.many}.`}>{choices.length > 0 && <Select label="Compare with" value="" options={["", ...choices.map((t) => t.uuid)]} title={(u) => (u ? label(choices.find((t) => t.uuid === u)!) : "Pick a test")} onChange={(u) => setPicked(u || null)} />}{spends(role) && <Button kind="primary" onClick={testAgain}>Test again</Button>}</Empty>;
   const later = data!.date > info.date, [newer, older] = later ? [them, run] : [run, them], [newDate, oldDate] = later ? [data!.date, info.date] : [info.date, data!.date], c = compare(newer, older);
   // The report's own list is Claude's reading of the test it was compared with; for any other pair, problems are matched by their key.
   const own = other === usual && !later, was = new Set((older.analysis?.findings ?? []).map(key)), now = new Set((newer.analysis?.findings ?? []).map(key));
@@ -94,19 +99,19 @@ export function CompareTab({ run, info, testAgain }: { run: Run; info: Stored; t
   const fresh = (newer.analysis?.findings ?? []).filter((f) => !was.has(key(f)) && (!own || !run.analysis?.earlier.some((e) => e.title === f.title))).map((f) => f.title);
   const between = (context?.notes ?? []).filter((n) => n.at > oldDate && n.at <= newDate).sort((a, b) => a.at - b.at);
   // The last test can be one the list leaves out, such as one without a grade. It is still what is shown, so it is offered too.
-  const offered: Pick<Test, "uuid" | "date" | "score" | "audience">[] = choices.some((t) => t.uuid === other) ? choices : [(site.tests as Test[]).find((t) => t.uuid === other) ?? { uuid: other, date: data!.date, score: null, audience: null }, ...choices];
-  const label = (t: (typeof offered)[number]) => `${day(t.date)}${t.score === null ? "" : ` · ${Math.round(t.score)}`}${t.audience ? ` · ${t.audience}` : ""}${t.uuid === usual ? " · the last test" : t.date > info.date ? " · later" : ""}`;
+  const offered: Pick<Test, "uuid" | "date" | "score" | "audience" | "title" | "name">[] = choices.some((t) => t.uuid === other) ? choices : [(site.tests as Test[]).find((t) => t.uuid === other) ?? { uuid: other, date: data!.date, score: null, audience: null }, ...choices];
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-col items-start gap-1.5"><h2 className="text-title">{later ? `From this test to ${day(newDate)}` : `Since ${when(oldDate)}`}</h2>
           {c && <p className="text-fg-2">{c.differences.length ? `Not like for like: ${later ? "the later" : "this"} test had ${new Intl.ListFormat("en").format(c.differences)}.` : `Same ${w.many} and settings. AI models don’t behave identically twice, so changes of up to ${NOISE} points are within normal variation.`}</p>}
+          {c?.regraded && <p className="text-meta text-fg-2">{REGRADED}</p>}
           <ButtonLink kind="ghost" size="small" href={`/app/tests/${other}`} className="-ml-2.5 !text-sage">Open the other report</ButtonLink></div>
         {offered.length > 1 && <div className="flex items-center gap-2.5"><span className="text-fg-2">Compare with</span><Select label="Compare with" value={other} options={offered.map((t) => t.uuid)} title={(u) => label(offered.find((t) => t.uuid === u)!)} onChange={setPicked} /></div>}
       </div>
       {c ? <div className="rounded-card border border-line-2 p-4"><Chart html={`<div class=rf>${changes(newer, older)}</div>`} /></div> : <Notice tone="amber" text="One of these tests has no grade, so only its problems are compared." />}
       <section className="flex min-w-0 flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-section-title">What changed in between</h2><p className="text-meta text-fg-2">Changes your team marked on {info.host} between the two tests.</p></div>{spends(role) && <Button size="small" icon="plus" onClick={() => setMarking(true)}>Mark a change</Button>}</div>
+        <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-section-title">What changed in between</h2><p className="text-meta text-fg-2">Changes your team marked on {called(info)} between the two tests.</p></div>{spends(role) && <Button size="small" icon="plus" onClick={() => setMarking(true)}>Mark a change</Button>}</div>
         {between.length ? <NoteList notes={between} /> : <p className="text-fg-2">Nothing marked. Mark what changed, such as a new pricing page, and it shows here and on the grade over time.</p>}
       </section>
       {list("Not seen this time", gone, "circle-check", "text-sage")}{list("Still there", still, "circle-exclamation", "text-amber")}{list("New this time", fresh, "circle-question", "text-fg-3")}

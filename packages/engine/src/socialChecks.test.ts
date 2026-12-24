@@ -83,7 +83,7 @@ test("text behind more, and how it opens", () => {
 test("hashtags: only a photo post over 30 fails", () => {
   const tags = (n: number) => `New in ${Array.from({ length: n }, (_, i) => `#tag${"x".repeat(i + 1)}`).join(" ")}`;
   expect(result(post(tags(5)), "hashtags")).toBe("pass");
-  expect(one(post(tags(6)), "hashtags")).toMatchObject({ result: "warning", detail: "6 hashtags. Fewer usually works better, and some accounts may be limited to 5." });
+  expect(one(post(tags(6)), "hashtags")).toMatchObject({ result: "warning", detail: "6 hashtags. Photo apps now often take 5 at most, so it may be refused or lose the rest." });
   expect(result(post(tags(30)), "hashtags")).toBe("warning");
   expect(result(post(tags(31)), "hashtags")).toBe("fail");
   expect(result(post(tags(40)), "hashtags")).toBe("fail");

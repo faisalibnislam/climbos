@@ -1,6 +1,6 @@
 // Where an ad-to-page test stands, in plain words. The page about it, its exports and the API all read this.
 import { AD_UNFINISHED, NOBODY } from "@climbos/cloud/journeys";
-import { is, NO_CLICK, type Visit } from "@climbos/engine";
+import { asideNote, is, noClicks, type Journey, type Run, type Visit } from "@climbos/engine";
 import { plural } from "./format";
 
 export type JourneySide = { side: number; status: string; pause?: string | null; headline: string | null; done: number; visitors: number };
@@ -21,8 +21,11 @@ export const begun = (visits: Pick<Visit, "status">[]) => visits.some((v) => !is
 /** Whether a landing page test, or a campaign's emails, still lists everyone who saw the ad. A runner cuts them down to those who clicked when it begins. */
 export const heldPage = (t: { relation: string | null; side: number; status: string; visitors: number }, visits: Visit[]) => pageLine(t, 0) !== null && !begun(visits) && (t.status !== "running" || visits.length !== t.visitors);
 
-/** `onPage`: whether anyone's visit to the page has begun. `clicked` is how many people clicked the ad, or null when its visits aren't here yet. Null without either test. */
-export function journeyNow(ad: JourneySide | undefined, page: JourneySide | undefined, clicked: number | null = null, onPage = false): JourneyNow | null {
+/** What the ad test's visits say: how many clicked, and how many of those chose only a link under the ad. */
+export type Clicked = Pick<Journey, "clicked" | "aside"> & { ad: Run };
+/** `onPage`: whether anyone's visit to the page has begun. `seen` is null when the ad's visits aren't here yet. Null without either test. */
+export function journeyNow(ad: JourneySide | undefined, page: JourneySide | undefined, seen: Clicked | null = null, onPage = false): JourneyNow | null {
+  const clicked = seen && seen.clicked - seen.aside;
   if (!ad && !page) return null;
   if (!ad) return { state: "alone", text: "The ad test was deleted, so only the landing page test is left.", more: page!.status === "queued" ? "The page won’t be tested, because nobody can come from the ad." : undefined };
   if (!page) return { state: "alone", text: "The landing page test was deleted, so only the ad test is left." };
@@ -33,7 +36,8 @@ export function journeyNow(ad: JourneySide | undefined, page: JourneySide | unde
     return { state: "waiting", text: "The landing page test starts when the ad test has finished.", more: ad.status === "paused" ? `The ad test ${paused(ad)}. The landing page waits until it continues.` : undefined };
   }
   if (ad.status !== "finished") return { state: "unfinished", text: AD_UNFINISHED };
-  if (clicked === 0 || page.headline === NOBODY) return { state: "nobody", text: NOBODY, more: NO_CLICK };
+  if (seen?.aside && !clicked) return { state: "nobody", text: "Nobody went on to the page.", more: asideNote(seen)! };
+  if (clicked === 0 || page.headline === NOBODY) return { state: "nobody", text: NOBODY, more: noClicks(seen?.ad ?? null) };
   if (page.status === "finished") return { state: "done", text: "Whoever clicked the ad went on to the landing page." };
   if (page.status === "paused" && !page.done && !onPage) return (page.pause ?? "owner") === "owner" ? { state: "playing", text: resumes } : { state: "playing", text: `The landing page test ${paused(page)}.`, more: "Nobody is on the page yet." };
   if (page.status === "paused") return { state: "playing", text: `The landing page test ${paused(page)}.`, more: "The people on the page wait where they are until it continues." };

@@ -3,10 +3,10 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Setup } from "@climbos/engine";
-import { TYPE_GROUPS, TYPES } from "@/lib/test-types";
+import { TYPE_GROUPS, TYPES, TYPE_TABS } from "@/lib/test-types";
 import { playsOn, versionsOf } from "@/lib/social-draft";
 import { blank, draft, type Draft, type DraftFile, type DraftSubject } from "./app";
-import { afterStart, againOf, fromLink, macPlays, offersMac, pickType, subjectStart, TypePicker, waitsForMac } from "./new-test-types";
+import { afterStart, againOf, fromLink, macPlays, offersMac, pickType, subjectStart, opened, TypeChooser, waitsForMac } from "./new-test-types";
 import { subjectWhy } from "./new-test-email";
 import { FEEDS, SocialForm, socialWhy } from "./new-test-social";
 import { retestArgs } from "./problems";
@@ -24,29 +24,32 @@ const form = (d: Draft) => html(<SocialForm d={d} set={() => {}} add={() => {}} 
 const version = (part: Partial<DraftSubject> = {}): DraftSubject => ({ type: "socialAd", title: "", text: "Boots for wet days", files: [pic({ key: "p2", id: "pic2" })], fields: {}, ...part });
 beforeEach(() => { draft.now = blank(); });
 
+/** Every tab of the list, one after another. */
+const everyTab = (value: Parameters<typeof TypeChooser>[0]["value"]) => { const out = TYPE_TABS.map((g) => { opened.tab = g.title; return html(<TypeChooser value={value} onChange={() => {}} />); }).join(""); opened.tab = null; return out; };
 describe("the type picker", () => {
-  test("twenty-two types in eight named groups, each once, with a note that fits one line and one of them checked", () => {
+  test("twenty-two types in five groups, and the common ones first, each once, with a note that fits one line and one of them checked", () => {
     expect(TYPE_GROUPS.map((g) => [g.title, g.types.map((t) => t.title)])).toEqual([
-      ["Website and pages", ["Website", "Page"]], ["Email", ["Newsletter", "Cold email", "Email sequence", "Product email"]], ["Ads", ["Search ad", "Social ad", "Banners"]], ["Social", ["Social post", "Profile", "Video title and thumbnail"]], ["Documents", ["Deck", "Proposal", "One-pager", "Press release", "Job post"]], ["Stores and AI", ["App listing", "AI answer"]], ["Writing", ["Brand voice", "Support replies"]], ["Design", ["Prototype"]],
+      ["Websites", ["Website", "Page", "Prototype", "App listing"]], ["Email", ["Newsletter", "Cold email", "Email sequence", "Product email"]], ["Ads and social", ["Search ad", "Social ad", "Banners", "Social post", "Profile", "Video title and thumbnail"]], ["Documents", ["Deck", "Proposal", "One-pager", "Press release", "Job post"]], ["Brand and support", ["Brand voice", "Support replies", "AI answer"]],
     ]);
     expect(TYPE_GROUPS.flatMap((g) => g.types)).toHaveLength(TYPES.length);
     // Two columns on a phone leave a note about 125 px. scripts/web-check.mjs measures them drawn.
     for (const t of TYPES) expect(t.short!.length, t.id).toBeLessThanOrEqual(20);
-    const out = html(<TypePicker value="banner" onChange={() => {}} />);
-    expect(out.match(/role="radio"/g)).toHaveLength(22);
+    const out = everyTab("banner");
+    // The common ones stand in a tab of their own as well.
+    expect(out.match(/role="radio"/g)).toHaveLength(22 + TYPE_TABS[0]!.types.length);
     expect(out.match(/aria-checked="true"/g)).toHaveLength(1);
-    expect(out.match(/tabindex="0"/gi)).toHaveLength(1);
-    for (const g of TYPE_GROUPS) expect(out).toContain(`role="group" aria-label="${g.title}"`);
+    // In each tab the keyboard gets into the types once, and into the tabs once.
+    expect(out.match(/tabindex="0"/gi)).toHaveLength(TYPE_TABS.length * 2);
+    for (const g of TYPE_TABS) expect(out).toMatch(new RegExp(`role="tab"[^>]*aria-selected="true"[^>]*>${g.title}<`));
   });
 });
 
 describe("the social ad and post forms", () => {
   test("an ad asks for a headline, a button and its address; a post doesn't", () => {
     const ad = form(make("socialAd")), post = form(make("socialPost"));
-    for (const label of ["Where people see it", "Text", "Pictures or video", "Name shown", "Handle", "Which website is this for?", "Quick check", "Start from a template"]) for (const out of [ad, post]) expect(out).toContain(`aria-label="${label}"`);
+    for (const label of ["Where people see it", "Text", "Pictures or video", "Name shown", "Handle"]) for (const out of [ad, post]) expect(out).toContain(`aria-label="${label}"`);
     for (const label of ["Headline", "Button", "Address the ad opens"]) { expect(ad).toContain(`aria-label="${label}"`); expect(post).not.toContain(`aria-label="${label}"`); }
     for (const f of FEEDS) { expect(ad).toContain(f.title); expect(ad).toContain(f.note); }
-    expect(ad.indexOf("Start from a template")).toBeLessThan(ad.indexOf("Where people see it"));
     expect(ad).toContain("Save HEIC photos as JPEG first.");
     expect(ad).toContain("export it again as an MP4");
     expect(ad).not.toMatch(/<select|title="/);
@@ -91,8 +94,8 @@ describe("why a social test can't start yet", () => {
       ["The captions are over 20,000 characters.", make("socialPost", { files: [clip()], fields: { captions: "x".repeat(20_001) } })],
       ["The words said are over 20,000 characters.", make("socialPost", { files: [clip()], fields: { speech: "x".repeat(20_001) } })],
       ["Type the address the ad opens.", make("socialAd", { fields: { finalUrl: "" } })],
-      ["Type the website this is for.", make("socialAd", {}, { address: "" })],
-      ["Type the website this is for.", make("socialPost", {}, { address: "" })],
+      [null, make("socialAd", {}, { address: "" })], [null, make("socialPost", {}, { address: "" })],
+      ["Type the website this is for.", make("socialAd", {}, { address: "", campaign: { ad: "socialAd", limit: "" } })],
       ["The ad’s address must be on larkfield.example or one of its subdomains.", make("socialAd", { fields: { finalUrl: "other.example" } })],
       ["Wait for the files to finish uploading.", make("socialAd", { files: [pic({ id: undefined, progress: 0.4 })] })],
       [null, make("socialAd")], [null, make("socialPost", { files: [] })], [null, make("socialPost", { files: [clip()], fields: { captions: "x".repeat(20_000) } })],
@@ -215,7 +218,7 @@ describe("what is sent", () => {
   test("testing again keeps what was typed and the files, and drops what climbOS added", () => {
     const setup = { url: "https://scene.climbos.invalid/", mode: "motivation", task: "", subject: { type: "socialAd", title: "Stay dry", text: "Dry feet", files: [{ name: "clip.mp4", mime: "video/mp4", size: 9, asset: "vid1" }],
       fields: { feed: "video", headline: "Stay dry", finalUrl: "https://larkfield.example/", captions: "Hi", seed: "0a1b2c3d", sizes: "-", seconds: "12", videoSize: "1080x1920", brand: "larkfield.example", landing: "ok", landingTitle: "T", landingText: "X" } } } as unknown as Setup;
-    expect(againOf(setup, "larkfield.example", "run-1")).toEqual({ address: "https://larkfield.example", type: "socialAd", subject: { type: "socialAd", title: "Stay dry", text: "Dry feet", files: [{ key: "vid1", id: "vid1", name: "clip.mp4", mime: "video/mp4", size: 9, progress: 1 }],
+    expect(againOf(setup, "larkfield.example", "run-1")).toEqual({ address: "https://larkfield.example", project: "larkfield.example", type: "socialAd", subject: { type: "socialAd", title: "Stay dry", text: "Dry feet", files: [{ key: "vid1", id: "vid1", name: "clip.mp4", mime: "video/mp4", size: 9, progress: 1 }],
       fields: { feed: "video", headline: "Stay dry", finalUrl: "https://larkfield.example/", captions: "Hi", seed: "0a1b2c3d" } } });
   });
 });

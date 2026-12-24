@@ -3,16 +3,18 @@
 // The form for newsletters and cold emails is in new-test-email.tsx, the one for search ads in new-test-ad.tsx.
 // Files upload as soon as they are added (lib/uploads.ts), so Start only waits for the ones still on their way.
 import { cut } from "@climbos/cloud/cut";
-import { hostOf, isDocument, isMore, KINDS, linesOf, startable, webAddress, type Persona, type Setup, type SubjectType } from "@climbos/engine";
-import { useRef, useState, type ReactNode } from "react";
+import { builtIn, hostOf, isDocument, isMore, KINDS, linesOf, startable, webAddress, type Persona, type Run, type Setup, type SubjectType } from "@climbos/engine";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { sceneOf, socialAgain, socialStart, type SocialStart } from "@/lib/social-draft";
-import { refuseFile, TYPE_GROUPS, typeLook } from "@/lib/test-types";
+import { refuseFile, TYPE_TABS, typeLook } from "@/lib/test-types";
 import { hasMoreForm, moreAgain, moreStart } from "@/lib/more-draft";
 import { docAgain, docStart, hasDocForm } from "@/lib/doc-draft";
 import { canRetry, stopUploads } from "@/lib/uploads";
+import { startIn } from "@/lib/home";
+import { usualReaders } from "@/lib/readers";
 import { FileDrop } from "@/ui/file-drop";
 import { Button, Card, cx, Field, Icon, Row, Switch, TextArea, tileStep } from "@/ui/kit";
-import type { Draft, DraftFile, DraftSubject } from "./app";
+import { blank, type Draft, type DraftFile, type DraftSubject, EVERYDAY } from "./app";
 
 export { refuseFile };
 
@@ -73,70 +75,66 @@ function TypeTile({ type, on, first, onChange, move, take }: { type: SubjectType
   );
 }
 
-/** Every type in groups, each group a row with its name beside it. One radio group: the arrow keys go through all of them. */
-export function TypePicker({ value, onChange }: { /** Null when none is chosen, as while a whole campaign is shown. */ value: SubjectType | null; onChange: (t: SubjectType) => void }) {
-  const refs = useRef(new Map<SubjectType, HTMLButtonElement | null>()), all = TYPE_GROUPS.flatMap((g) => g.types.map((t) => t.id));
-  const move = (by: number) => { const to = all[tileStep(value ? all.indexOf(value) : -1, by, all.length)]!; onChange(to); refs.current.get(to)?.focus(); };
-  return (
-    <div role="radiogroup" aria-label="Type of test" className="flex flex-col gap-3 sm:gap-2">
-      {TYPE_GROUPS.map((g) => (
-        <div key={g.title} role="group" aria-label={g.title} className="flex flex-col gap-1.5 sm:flex-row sm:gap-3">
-          <p aria-hidden className="shrink-0 text-meta text-fg-2 sm:w-20 sm:pt-2.5">{g.title}</p>
-          <div className="grid min-w-0 flex-1 grid-cols-2 gap-2 sm:grid-cols-3">
-            {g.types.map((t) => {
-              const on = t.id === value;
-              return (
-                <TypeTile key={t.id} type={t.id} on={on} first={!value && t.id === all[0]} onChange={onChange} move={move} take={(e) => { refs.current.set(t.id, e); }} />
-              );
-            })}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /** What the person opened on New test, kept while they move around the app. Null until they choose. */
-export const opened: { types: boolean; options: boolean | null; people: boolean } = { types: false, options: null, people: false };
-/** What most people test. The rest are one click away. */
-export const COMMON: readonly SubjectType[] = ["website", "page", "newsletter", "searchAd", "socialAd", "deck"];
-/** The common types with the one in use, so the form's first question isn't a wall of choices. `children` is what comes after all of them. */
-export function TypeChooser({ value, onChange, children }: { value: SubjectType | null; onChange: (t: SubjectType) => void; children?: ReactNode }) {
-  const [all, setAll] = useState(opened.types), refs = useRef(new Map<SubjectType, HTMLButtonElement | null>());
-  const few = value && !COMMON.includes(value) ? [value, ...COMMON.slice(0, 5)] : COMMON, count = TYPE_GROUPS.reduce((n, g) => n + g.types.length, 0);
-  const move = (by: number) => { const to = few[tileStep(value ? few.indexOf(value) : -1, by, few.length)]!; onChange(to); refs.current.get(to)?.focus(); };
-  const more = <Button size="small" kind="ghost" type="button" className="self-start" aria-expanded={all} onClick={() => setAll((opened.types = !all))}>{all ? "Show fewer types" : `Show all ${count} types`}</Button>;
-  if (all) return <><TypePicker value={value} onChange={onChange} />{children}{more}</>;
+export const opened: { tab: string | null; options: boolean | null; people: boolean; templates: boolean } = { tab: null, options: null, people: false, templates: false };
+const WITH_CAMPAIGN = "Ads and social";
+/** The tab a type is found under. The common ones stay where people see them first. */
+export const tabOf = (type: SubjectType) => TYPE_TABS.find((g) => g.types.some((t) => t.id === type))!.title;
+/**
+ * What do you want to test? One group of types at a time, so the page's first question isn't a wall of choices. The arrow keys go through the tabs, and through the types of one tab.
+ * `children` is the whole campaign, which stands with the ads.
+ */
+export function TypeChooser({ value, onChange, children }: { /** Null when none is chosen, as while a whole campaign is shown. */ value: SubjectType | null; onChange: (t: SubjectType) => void; children?: ReactNode }) {
+  const [tab, setTab] = useState(() => (opened.tab && TYPE_TABS.some((g) => g.title === opened.tab) ? opened.tab : value ? tabOf(value) : WITH_CAMPAIGN)), id = useId();
+  // Another type was chosen elsewhere, such as from an import: its tab opens.
+  const [seen, setSeen] = useState(value), here = TYPE_TABS.find((g) => g.title === tab)!;
+  if (value !== seen) { setSeen(value); if (value && !here.types.some((t) => t.id === value)) setTab((opened.tab = tabOf(value))); }
+  const tabs = useRef(new Map<string, HTMLButtonElement | null>()), refs = useRef(new Map<SubjectType, HTMLButtonElement | null>()), all = here.types.map((t) => t.id), shown = value !== null && all.includes(value);
+  const open = (title: string) => setTab((opened.tab = title));
+  const turn = (by: number) => { const to = TYPE_TABS[tileStep(TYPE_TABS.findIndex((g) => g.title === tab), by, TYPE_TABS.length)]!.title; open(to); tabs.current.get(to)?.focus(); };
+  const move = (by: number) => { const to = all[tileStep(shown ? all.indexOf(value) : -1, by, all.length)]!; onChange(to); refs.current.get(to)?.focus(); };
   return (
-    <>
-      <div role="radiogroup" aria-label="Type of test" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {few.map((id) => <TypeTile key={id} type={id} on={id === value} first={!value && id === few[0]} onChange={onChange} move={move} take={(e) => { refs.current.set(id, e); }} />)}
+    <div className="flex flex-col gap-2.5">
+      <div role="tablist" aria-label="Kinds of things to test" className="flex flex-wrap gap-1">
+        {TYPE_TABS.map((g) => (
+          <button key={g.title} ref={(e) => { tabs.current.set(g.title, e); }} type="button" role="tab" id={`${id}-${g.title}`} aria-selected={g.title === tab} aria-controls={`${id}-types`} tabIndex={g.title === tab ? 0 : -1} onClick={() => open(g.title)}
+            onKeyDown={(e) => { const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (by) { e.preventDefault(); turn(by); } }}
+            className={cx("h-9 rounded-control px-3 font-medium", g.title === tab ? "bg-fg text-surface" : "text-fg-2 hover:bg-hover hover:text-fg")}>{g.title}</button>
+        ))}
       </div>
-      {!value && children}
-      {more}
-    </>
+      <div role="tabpanel" id={`${id}-types`} aria-labelledby={`${id}-${tab}`} className="flex flex-col gap-2">
+        <div role="radiogroup" aria-label="Type of test" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {here.types.map((t) => <TypeTile key={t.id} type={t.id} on={t.id === value} first={!shown && t.id === all[0]} onChange={onChange} move={move} take={(e) => { refs.current.set(t.id, e); }} />)}
+        </div>
+        {tab === WITH_CAMPAIGN && children}
+      </div>
+    </div>
   );
 }
 
 /** The page being prepared, when the form shows one. A draft with no type is a website test. */
 export const pageOf = (d: Draft): DraftSubject | undefined => (d.type && d.type !== "website" && d.subject?.type === d.type ? d.subject : undefined);
 
+/** Who takes part once another type is chosen: whoever was picked for it before, else the people who fit it. */
+function readersFor(d: Draft, type: SubjectType): Pick<Draft, "set" | "sets"> {
+  return (d.type ?? "website") === type ? { set: d.set, sets: d.sets } : (d.picked?.[type] ?? { set: usualReaders(type).set, sets: [] });
+}
 /** The draft with another type of test. Each type keeps what was typed for it while the person looks at the others and comes back. */
 export function pickType(d: Draft, type: SubjectType): Draft {
-  if (type === "website") return { ...d, type: "website", campaign: undefined };
+  if (type === "website") return { ...d, ...readersFor(d, type), type: "website", campaign: undefined, again: undefined };
   const id = type as DraftSubject["type"], kept = d.subject && d.subject.type !== id ? { ...d.others, [d.subject.type]: d.subject } : { ...d.others };
   const subject: DraftSubject = d.subject?.type === id ? d.subject : (kept[id] ?? { type: id, title: "", text: "", files: [] });
   delete kept[id];
   // Three people are too few for the exchanges of a support test, and an AI answer test has no quick check to switch off.
   const whole = id === "aiAnswer" || id === "support";
   // Only a website can be compared with another, or visited signed in.
-  return { ...d, campaign: undefined, type, subject, others: Object.keys(kept).length ? kept : undefined, kind: whole || d.kind === "competitor" || d.kind === "versions" ? "full" : d.kind, signedIn: false };
+  return { ...d, ...readersFor(d, type), campaign: undefined, type, subject, again: d.type === type ? d.again : undefined, others: Object.keys(kept).length ? kept : undefined, kind: whole || d.kind === "competitor" || d.kind === "versions" ? "full" : d.kind, signedIn: false };
 }
 
 /** A link that asks to compare two versions opens the Website form; whatever was typed for other types is cleared. */
 export function fromLink(d: Draft, live: string, preview: string): Draft {
   if (d.subject || d.others || d.versions) stopUploads();
-  return { ...d, type: "website", campaign: undefined, subject: undefined, others: undefined, versions: undefined, kind: "versions", address: live.slice(0, 2000), other: preview.slice(0, 2000), more: [] };
+  return { ...d, type: "website", campaign: undefined, again: undefined, subject: undefined, others: undefined, versions: undefined, kind: "versions", address: live.slice(0, 2000), other: preview.slice(0, 2000), more: [] };
 }
 
 /** The form after a test starts. Starting can take half a minute, so another type may be shown by then: the one that was started is cleared, and the one shown stays as it is. */
@@ -149,7 +147,7 @@ export function afterStart(d: Draft, started: SubjectType = d.type ?? "website")
 /** After a test of something typed it goes back to Website with that project's website kept. What was typed and uploaded for the other types stays. */
 function cleared(d: Draft): Draft {
   // A watch’s link asked for one test, and a translation is one website’s.
-  const reset = { other: "", more: [], task: "", repeat: "once" as const, watch: undefined };
+  const reset = { project: undefined, blanks: undefined, other: "", more: [], task: "", repeat: "once" as const, watch: undefined, again: undefined };
   const started = pageOf(d);
   // The landing page choice is the search ad's. Added versions go with the test they were for.
   const versions = started && d.versions?.filter((v) => v.type !== started.type);
@@ -164,7 +162,6 @@ export function pageWhy(d: Draft): string | null {
   if (s.files.some((f) => f.error)) return "Try the failed uploads again, or remove them.";
   if (s.files.some((f) => !f.id)) return "Wait for the files to finish uploading.";
   if (!s.text.trim() && !s.files.length) return "Paste some text or add a file.";
-  if (!webAddress(d.address)) return "Type the website this is for.";
   return null;
 }
 
@@ -185,7 +182,7 @@ const AD_ADDED = ["results", "resultsOf", "landing", "landingTitle", "landingTex
 export function fromWatch(d: Draft, q: { watch: string | null; type: string | null; site: string | null }): Draft {
   const site = webAddress(q.site ?? "");
   if (!q.watch || !site || !q.type || !startable(q.type)) return d;
-  return { ...pickType(d, q.type), address: q.site!, watch: { id: q.watch, host: hostOf(site) } };
+  return { ...pickType(d, q.type), project: hostOf(site), address: q.site!, watch: { id: q.watch, host: hostOf(site) } };
 }
 
 type SubjectStart = Partial<Pick<SocialStart, "devices" | "mode" | "task" | "versions">> & { url: string; quick?: true; landing?: true; subject: { type: DraftSubject["type"]; title: string; text?: string; link?: string; files: string[]; fields?: Record<string, string> } };
@@ -203,7 +200,7 @@ export function subjectStart(d: Draft & { subject: DraftSubject }): SubjectStart
   if (sceneOf(s.type)) return socialStart(d);
   if (hasDocForm(s.type)) return docStart(d);
   if (KINDS[s.type]?.serp) return { url: d.address, quick: d.kind === "quick" || undefined, landing: d.landing || undefined, subject: { type: s.type, title: cut(s.title.trim(), 200), files: [], fields: adFieldsOf(s) } };
-  return { url: d.address, quick: d.kind === "quick" || undefined, subject: { type: s.type, title: titleOf(s), ...(text ? { text } : {}), files } };
+  return { url: d.address, quick: d.kind === "quick" || undefined, subject: { type: s.type, title: titleOf(s), ...(text ? { text } : {}), files, /* A name nobody typed only names the test. Readers never see it. */ ...(s.title.trim() ? {} : { fields: { named: "no" } }) } };
 }
 
 /**
@@ -211,19 +208,25 @@ export function subjectStart(d: Draft & { subject: DraftSubject }): SubjectStart
  * pictures fetched from it are left out, and so is the page its link was read from: both are fetched anew when it starts.
  * A search ad keeps what was typed and names the earlier test (`uuid`), so searchers meet it among the same other results.
  */
-export function againOf(s: Setup, host: string, uuid?: string): Pick<Draft, "address" | "type" | "subject" | "translated"> {
+export function againOf(s: Setup, host: string, uuid?: string): Pick<Draft, "address" | "project" | "type" | "subject" | "translated"> {
   if (!s.subject) return { address: s.url, type: undefined, subject: undefined, ...(s.translated ? { translated: { language: s.translated.language, from: s.translated.from ?? "" } } : {}) };
-  if (hasMoreForm(s.subject.type)) return { address: `https://${host}`, type: s.subject.type, subject: moreAgain(s.subject, uuid) };
+  if (hasMoreForm(s.subject.type)) return { ...startIn(host), type: s.subject.type, subject: moreAgain(s.subject, uuid) };
   if (KINDS[s.subject.type]?.serp) {
     const typed = Object.fromEntries(Object.entries(s.subject.fields).filter(([k]) => !AD_ADDED.includes(k)));
-    return { address: `https://${host}`, type: s.subject.type, subject: { type: s.subject.type, title: s.subject.title, text: "", files: [], fields: { ...typed, ...(uuid ? { resultsOf: uuid } : {}) } } };
+    return { ...startIn(host), type: s.subject.type, subject: { type: s.subject.type, title: s.subject.title, text: "", files: [], fields: { ...typed, ...(uuid ? { resultsOf: uuid } : {}) } } };
   }
-  if (sceneOf(s.subject.type)) return { address: `https://${host}`, type: s.subject.type, subject: socialAgain({ subject: s.subject, mode: s.mode, task: s.task }) };
-  if (hasDocForm(s.subject.type)) return { address: `https://${host}`, type: s.subject.type, subject: docAgain(s.subject, uuid) };
+  if (sceneOf(s.subject.type)) return { ...startIn(host), type: s.subject.type, subject: socialAgain({ subject: s.subject, mode: s.mode, task: s.task }) };
+  if (hasDocForm(s.subject.type)) return { ...startIn(host), type: s.subject.type, subject: docAgain(s.subject, uuid) };
   // A page's link was read into its files when it started, and the Page form has no link: its files stay as they are.
   const email = KINDS[s.subject.type]?.inbox, link = email ? s.subject.link : undefined, { brand: _brand, ...rest } = s.subject.fields, /* A product email says who it is from in a field of its own. */ fields = !email ? undefined : s.subject.type === "productEmail" ? rest : s.subject.fields;
   const files = s.subject.files.filter((f) => !email || (!f.source && !link)).map((f): DraftFile => ({ key: f.asset, id: f.asset, name: f.name, mime: f.mime, size: f.size, progress: 1 }));
-  return { address: `https://${host}`, type: s.subject.type, subject: { type: s.subject.type, title: s.subject.title, text: s.subject.text ?? "", files, ...(link ? { link } : {}), ...(fields && Object.keys(fields).length ? { fields } : {}) } };
+  return { ...startIn(host), type: s.subject.type, subject: { type: s.subject.type, title: s.subject.fields.named === "no" ? "" : s.subject.title, text: s.subject.text ?? "", files, ...(link ? { link } : {}), ...(fields && Object.keys(fields).length ? { fields } : {}) } };
+}
+
+/** The whole draft of "Test again": the same type, content, people and settings as a test there is. */
+export function againDraft(run: Pick<Run, "setup">, info: { uuid: string; host: string; relation: string | null; side: number; place: "cloud" | "mac" }): Draft {
+  const s = run.setup, landing = info.relation === "adToPage" && !info.side;
+  return { ...blank(), kind: s.quick ? "quick" : "full", ownLanguage: s.ownLanguage === true, ...againOf(s, info.host, info.uuid), ...(s.subject ? { again: info.uuid } : {}), mode: s.mode, task: s.task, devices: s.devices, ...(s.remembers ? { panel: "again" } : {}), set: (s.remembers ? undefined : s.audience?.set) ?? builtIn.find((b) => b.people.some((p) => p.id === s.personas[0]?.id))?.id ?? EVERYDAY, sets: [], count: s.personas.length, /* An ad and its landing page shared one limit, half each. */ limit: landing ? Math.min(500, s.spendLimit * 2) : s.spendLimit, ...(landing ? { landing } : {}), signedIn: s.signedIn, place: info.place, goalPage: s.goal?.page ?? "", goalText: s.goal?.text ?? "", condition: s.condition ?? "" };
 }
 
 const LIMITS = "PDFs and pictures (PNG, JPEG, WebP or GIF), up to 25 MB each and 10 in all";
@@ -231,24 +234,16 @@ const ACCEPT = ["application/pdf", "image/png", "image/jpeg", "image/webp", "ima
 
 /** What a Page test shows its readers, which website it belongs to, and the quick check. */
 export function PageForm({ d, set, add, remove, retry }: { d: Draft; set: (part: Partial<Draft>) => void; add: (files: File[]) => void; remove: (key: string) => void; retry?: (key: string) => void }) {
-  const s = pageOf(d)!, change = (part: Partial<DraftSubject>) => set({ subject: { ...s, ...part } }), url = webAddress(d.address);
+  const s = pageOf(d)!, change = (part: Partial<DraftSubject>) => set({ subject: { ...s, ...part } });
   return (
     <>
       <section className="flex flex-col gap-2">
         <h2 className="text-section-title">What readers see</h2>
         <Field label="Title" placeholder="Title (optional), such as Spring menu" maxLength={200} height="h-10" value={s.title} onChange={(title) => change({ title })} />
-        <TextArea label="Paste the text" rows={8} maxLength={100_000} placeholder="Paste the text readers should see. It is shown as plain text." value={s.text} onChange={(text) => change({ text })} />
+        <TextArea label="Paste the text" rows={8} maxLength={100_000} placeholder="Paste the text readers should see." value={s.text} onChange={(text) => change({ text })} />
         <FileDrop label="Files" files={s.files.map((f) => ({ key: f.key, name: f.name, mime: f.mime, size: f.size, progress: f.progress, done: Boolean(f.id), looking: f.looking, error: f.error, retry: Boolean(f.error && !f.refused && retry && canRetry(f.key)) }))} accept={ACCEPT} limits={LIMITS} onAdd={add} onRemove={remove} onRetry={retry} />
-        <p className="text-meta text-fg-2">Paste text, add files, or both. Readers see them in this order, as one page.</p>
+        <p className="text-meta text-fg-2">Paste text, add files, or both. Readers see them in this order, as one page. Start a line with # for a heading.</p>
       </section>
-      <section className="flex flex-col gap-2">
-        <h2 className="text-section-title">Which website is this for?</h2>
-        <div className="relative"><Icon name="globe" size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-fg-3" /><Field label="Which website is this for?" inputMode="url" placeholder="example.com" height="h-11" className="!pl-10 text-[15px]" value={d.address} onChange={(address) => set({ address })} autoCapitalize="none" spellCheck={false} /></div>
-        <p className="text-meta text-fg-2">{url ? "The report is kept with this website’s other tests." : "The brand the page belongs to. Readers never visit it."}</p>
-      </section>
-      <Card>
-        <Row title="Quick check" note="Three readers and a one-page answer, usually under 200 credits"><Switch label="Quick check" on={d.kind === "quick"} onChange={(on) => set({ kind: on ? "quick" : "full", limit: null })} /></Row>
-      </Card>
     </>
   );
 }

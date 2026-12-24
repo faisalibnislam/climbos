@@ -1,4 +1,5 @@
 // Plays one visitor from the first screen to the closing questions.
+import { workplace } from "./blanks.ts";
 import { type Block, type Brain, type Message, declined, unreadable } from "./claude.ts";
 import { localeOf } from "./locale.ts";
 import { otherWay, sayWhat, type Around, heardAct, heardAway, heardStudy, MOST_HEARD_KEPT, Reader, type HeardDone } from "./heard.ts";
@@ -13,6 +14,8 @@ import { type Act, type Device, type Interview, type Mood, type Need, type Perso
 /** How long a visitor lasts. climbOS counts this itself, because language models keep going long after people would stop. */
 export class Patience {
   left = 100;
+  /** How much of it went on things that went wrong, rather than on looking around. */
+  private annoyed = 0;
   private perStep: number; private annoyance: number;
   /** `pace` is what one step costs in this kind, as a share of the usual price. What annoys someone costs the same everywhere. */
   constructor(p: Persona, pace = 1) {
@@ -29,15 +32,20 @@ export class Patience {
     else if (mood === "confused" || mood === "suspicious" || mood === "bored") cost += this.annoyance * 0.35;
     else if (mood === "interested") cost *= 0.85;
     else if (mood === "delighted") cost *= 0.65;
+    this.annoyed += Math.max(0, cost - this.perStep);
     this.left = Math.max(0, this.left - cost);
   }
   get isGone() { return this.left <= 0; }
+  /** Problems took a quarter of it or more. Someone who only looked around for as long as they do wasn't driven away. */
+  get wornOut() { return this.isGone && this.annoyed >= 25; }
   get words() {
     return this.left >= 65 ? "You have plenty of patience left." : this.left >= 35 ? "Your patience is starting to fade." : "You are nearly out of patience and would leave unless something holds you.";
   }
 }
 
-export type Page = { url: string; title: string; y: number; height: number; view: number; textLength: number };
+export type Page = { url: string; title: string; y: number; height: number; view: number; textLength: number;
+  /** A short mark of the page's words and of what is ticked, pressed, opened or typed. It tells a small change, such as a basket going from 0 to 1, that the grey picture is too coarse for. */
+  mark?: string };
 export function position(p: Pick<Page, "y" | "height" | "view">) {
   if (p.height <= p.view + 20) return "The whole page fits on your screen.";
   const percent = Math.min(100, Math.trunc(((p.y + p.view) / p.height) * 100));
@@ -122,6 +130,9 @@ export function onPage(url: string, page: string) {
   return want.endsWith("*") ? path(url).startsWith(want.slice(0, -1)) : path(url) === want;
 }
 
+/** A goal that comes after the final button: a page or words that thank or confirm. The study stops that button, so pressing it is as far as anyone can get. */
+const AFTER = /thank|success|confirm|complete|receipt|received|placed|submitted|welcome/i;
+
 /** Carries out the action. Returns a note when it couldn't be done, and where the click landed. */
 async function perform(act: Act, b: Browser, p: Persona, step: number): Promise<{ note: string | null; point?: Point }> {
   const keyboard = p.need === "keyboardOnly", pointing = ["click", "hover", "type", "choose"].includes(act.action);
@@ -199,7 +210,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
     await passed();
     let patience = new Patience(p, kind.pace);
     // The first block is the same for every visitor, so they share its cached copy.
-    const system: Block[] = [{ ...textBlock(reader ? heardStudy(kind.study) : kind.study), cache_control: { type: "ephemeral" } }, textBlock(person(p, visit.device, kind.wants, kind, t.topics) + (own ? thinking(p, kind) : ""))];
+    const system: Block[] = [{ ...textBlock(reader ? heardStudy(kind.study) : kind.study), cache_control: { type: "ephemeral" } }, textBlock(person(p, visit.device, kind.wants, kind, t.topics) + workplace(t.setup, p) + (own ? thinking(p, kind) : ""))];
     const tool = reader ? heardAct(kind.act) : kind.act, acts = own ? ownWords(tool) : tool, tools = [acts, kind.interview] as unknown as Schema[];
     // The page as they get it: a picture, or what is read out and never both.
     const shown = (words: string): Json => (reader ? [textBlock(`${words}\n\n${reader.said}`)] : [textBlock(words), imageBlock(picture.jpeg)]) as Json;
@@ -274,19 +285,26 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       if (reach !== "same") { step[reach === "none" ? "outOfReach" : "maybeOutOfReach"] = true; if (done.pressed) step.pressed = sayWhat(done.pressed); }
       await arrived(page.url, index + 1);
       await passed();
-      if (events.stopped !== null) step.stoppedAt = events.stopped;
-      step.nothingHappened = !b.crashed && ["click", "choose", "enter", "back"].includes(act.action) && !moved && events.stopped === null && events.dialog === null && note === null
-        && !differs(picture, (done.before ?? before).picture) && page.y === (done.before?.y ?? before.page.y) && !done.reading && !heard?.changed;
+      if (events.stopped !== null) {
+        step.stoppedAt = events.stopped;
+        if (goal && visit.reachedAt === undefined && AFTER.test(`${goal.page ?? ""} ${goal.text ?? ""}`)) visit.reachedAt = index + 1;
+      }
+      const quiet = !b.crashed && ["click", "choose", "enter", "back"].includes(act.action) && !moved && events.stopped === null && events.dialog === null && note === null
+        && !differs(picture, (done.before ?? before).picture) && page.y === (done.before?.y ?? before.page.y) && page.mark === before.page.mark && !done.reading && !heard?.changed;
+      // Nothing in a picture or a document can open. A press on it shows what they wanted, and is no fault of it.
+      const still = !!(t.setup.subject && kind.still?.(t.setup.subject));
+      step.nothingHappened = quiet && !still;
       // What only changed on the screen is silence to someone who hears the page.
       const silent = !!heard && !b.crashed && ["click", "choose", "enter", "back"].includes(act.action) && !moved && events.stopped === null && events.dialog === null && note === null && !done.reading && !heard.changed;
       visit.steps.push(step);
-      patience.spend(act.mood, (heard ? silent : step.nothingHappened) || events.loadError !== null, moved ? load : 0);
+      patience.spend(act.mood, (heard ? silent && !still : step.nothingHappened) || events.loadError !== null, moved ? load : 0);
       visit.patienceLeft = Math.trunc(patience.left);
       show();
 
       const notes: string[] = [];
       if (note) notes.push(note);
-      if (heard ? silent : step.nothingHappened) notes.push(heard ? "The screen reader said nothing new." : "Nothing seems to have happened.");
+      if (still && (heard ? silent : quiet)) notes.push(`This ${kind.noun} is shown as a picture, so nothing opens. What you pressed is written down.`);
+      else if (heard ? silent : step.nothingHappened) notes.push(heard ? "The screen reader said nothing new." : "Nothing seems to have happened.");
       for (const words of heard?.announced ?? []) notes.push(`The screen reader says: “${words}”.`);
       // The label may be one that only shows, so someone who hears the page is told the name they heard.
       if (events.stopped !== null) notes.push(`You pressed ${!reader ? `“${events.stopped}”` : done.pressed?.name ? `“${done.pressed.name}”` : done.pressed ? "a button with no name" : "the final button"}. The study stops it here, so count it as done.`);
@@ -301,8 +319,8 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       } else if (patience.isGone || b.crashed || visit.steps.length >= (kind.steps ?? MOST_STEPS)) {
         // A kind with a clock of its own says that time was up, unless the person had enough first. A document or a job site says the study stopped it.
         const timeUp = patience.isGone || b.crashed ? undefined : kind.timeUp ?? (byLimit(kind) ? `You have to stop here, and you closed the ${place}.` : undefined);
-        visit.leaveReason = b.crashed ? "broken" : timeUp ? "time_up" : "ran_out_of_patience";
-        ending = [...notes, b.crashed ? `You closed the ${place}.` : timeUp ?? `You've had enough and closed the ${place}.`].join(" ");
+        visit.leaveReason = b.crashed ? "broken" : timeUp ? "time_up" : patience.wornOut ? "ran_out_of_patience" : "seen_enough";
+        ending = [...notes, b.crashed ? `You closed the ${place}.` : timeUp ?? (patience.wornOut ? `You've had enough and closed the ${place}.` : `You've seen enough and closed the ${place}.`)].join(" ");
       } else if (kind.daySteps && ++today >= kind.daySteps) {
         // A page is on record only once someone acts on it, so what the day's last step opened is given one more. The page that says they left the list always is, and nobody who has just left gets the next email.
         const on = kind.next?.(t.setup, visit), stays = on && kind.next?.(t.setup, { ...visit, steps: [...visit.steps, { ...step, url: page.url }] });

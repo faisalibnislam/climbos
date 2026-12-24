@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import raw from "../../shared/examples.json" with { type: "json" };
 import recorded from "./website-request.json" with { type: "json" };
 import * as E from "../index.ts";
+import { asBefore } from "../../test/since4.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const run = (raw as any).run as E.Run, start = run.visits.find((v) => v.interview)!;
@@ -44,12 +45,12 @@ describe("a searcher and the ad", () => {
   });
   it("every other kind ends as it always did", async () => {
     const end = async (subject?: E.Subject) => words((await played(setupOf(subject), [leave]))[1]!.messages.at(-1)!);
-    for (const [type, noun] of [[undefined, "website"], ["page", "page"], ["newsletter", "newsletter"], ["coldEmail", "email"]] as const)
-      expect(await end(type && { type, title: "Hi", files: [], fields: {} })).toContain(JSON.stringify(E.over(`You closed the ${noun}.`)));
+    for (const [type, noun] of [[undefined, "website"], ["page", "page"], ["newsletter", "inbox"], ["coldEmail", "inbox"]] as const)
+      expect(await end(type && { type, title: "Hi", files: [], fields: {} })).toContain(JSON.stringify(E.over(`You closed the ${noun}.`)).slice(0, -1));
   });
   it("the marks of the other kinds hold, and an ad's covers its closing questions", () => {
     const mark = (type: E.Subject["type"]) => E.promptsMark({ ...run.setup, subject: { type, title: "Hi", files: [], fields: {} } });
-    expect([E.promptsMark(), mark("page"), mark("newsletter"), mark("coldEmail")]).toEqual(["1b556a5b8b6d6533", "7136afd0365bde2c", "97b5ef5a602ee94a", "ac038b97024b3893"]);
+    expect([E.promptsMark(), mark("page"), mark("newsletter"), mark("coldEmail")]).toEqual(["6b2d23a74e30b2d3", "299fc40c51e6d534", "0a4e6d2a68c950f6", "d9d2f9880946e468"]);
     const k = E.KINDS.searchAd!, before = mark("searchAd"), closing = k.closing;
     try { k.closing = () => "Something else"; expect(mark("searchAd")).not.toBe(before); } finally { k.closing = closing; }
   });
@@ -80,8 +81,8 @@ describe("the reasons to search", () => {
   });
   it("every other kind asks what it asked, with or without its subject", async () => {
     const plain = await analyst((a) => a.situations(run.visits, run.site!, E.KINDS.website!, fullAd));
-    expect(JSON.parse(JSON.stringify(plain))).toEqual(recorded.situations);
-    for (const type of ["page", "newsletter", "coldEmail"] as const) {
+    expect(asBefore(plain)).toEqual(recorded.situations);
+    for (const type of ["page"] as const) {
       const kind = E.KINDS[type]!, before = await analyst((a) => a.situations(run.visits, run.site!, kind));
       expect(await analyst((a) => a.situations(run.visits, run.site!, kind, { ...ad, type }))).toEqual(before);
       expect(String(before.system[0]!.text)).toContain(`to open this ${kind.noun}, how they came across it (a search, a friend, an ad, a link), and a budget`);
@@ -138,7 +139,7 @@ describe("the analyst of a search ad", () => {
   it("is told what the study made and what is normal, for a search ad only", async () => {
     const rule = "- The study made the results page, the other ads and results, and the page each click ends on. Don't report problems with them. Every click ends there, so stopping or going back afterwards isn't a problem. Skipping an ad is normal. Findings are about the ad only.\n";
     expect(String((await analyse(searched)).system[0]!.text)).toContain(rule);
-    for (const subject of [undefined, ...(["page", "newsletter", "coldEmail"] as const).map((type) => ({ ...ad, type }))]) expect(String((await analyse({ ...run, setup: { ...run.setup, subject } })).system[0]!.text)).not.toContain("The study made");
+    for (const subject of [undefined, ...(["page"] as const).map((type) => ({ ...ad, type }))]) expect(String((await analyse({ ...run, setup: { ...run.setup, subject } })).system[0]!.text)).not.toContain("The study made");
   });
   it("describes only the ad under test, by its business or address", async () => {
     const profile = (kind: E.Kind, subject?: E.Subject) => analyst((a) => a.profile(run.audit!, new Uint8Array([1]), new Uint8Array([2]), kind, subject));

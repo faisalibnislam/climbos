@@ -4,6 +4,7 @@ import * as E from "./index.ts";
 import { KINDS } from "./kinds/index.ts";
 import recorded from "./kinds/website-request.json" with { type: "json" };
 import examples from "../shared/examples.json" with { type: "json" };
+import { asBefore } from "../test/since4.ts";
 
 const SNAPSHOT = `- banner [ref=e1]:
   - link "Skip to content" [ref=e2]:
@@ -292,7 +293,7 @@ describe("everyone else", () => {
   it("is asked exactly what they always were, by a browser that can also be heard", async () => {
     const { asked } = await play({ snapshot: SNAPSHOT }, [leave], { persona: someone, setup: { ...run.setup, mode: "blind", task: "buy a mug" } });
     const was = recorded.visitor.blind as unknown as E.Request[];
-    expect(JSON.parse(JSON.stringify([asked[0]!.system, asked[0]!.tools]))).toEqual([was[0]!.system, was[0]!.tools]);
+    expect(asBefore([asked[0]!.system, asked[0]!.tools])).toEqual([was[0]!.system, was[0]!.tools]);
     expect(JSON.stringify(asked[0]!.messages)).toContain("image/jpeg");
   });
   it("a browser that can't be heard plays them as before", async () => {

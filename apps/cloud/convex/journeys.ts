@@ -23,7 +23,7 @@ export const EMAILS_LOST = "The email test broke off four times, so it was stopp
 const MOST_VISITS = 53;
 
 type Stored = { status?: object | null; interview?: unknown; reachedAt?: number | null; steps?: { url?: unknown; stoppedAt?: unknown }[] } | null;
-const onAd = (url: unknown) => { try { const path = new URL(String(url)).pathname; return path === AD_CLICK || path.startsWith(`${AD_CLICK}/`); } catch { return false; } };
+const onAd = (url: unknown) => { try { const path = new URL(String(url)).pathname; return path === AD_CLICK || (path.startsWith(`${AD_CLICK}/`) && !path.startsWith(`${AD_CLICK}/site/`)); } catch { return false; } };
 /** How many people clicked the ad. Someone counts once they finished and answered the questions, as in the engine's `isComplete`. */
 export function clickers(visits: { body: string }[]): number {
   return visits.filter(({ body }) => {

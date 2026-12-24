@@ -101,7 +101,7 @@ test("signing in again comes back to the same tab", async () => {
 });
 
 const me = (role = "member", more: object = {}) => ({ stage: "full", id: "u1", name: "Ann", email: "ann@example.com", picture: null, staff: false, platformOwner: false, openSignUp: false, team: "t1", invites: [], teams: [{ id: "t1", name: "One", role, logo: null }, { id: "t2", name: "Two", role: "member", logo: null }], ...more }) as never;
-const site = (host: string, more: object = {}) => ({ host, pinned: false, archived: false, running: false, competitor: false, latest: { uuid: "x", date: 1, status: "finished", relation: null, other: null, title: null, subject: null, page: null, headline: null, done: 3, visitors: 3 }, tests: 2, grade: 80, problems: 1, trend: [], nextAt: null, more: false, icon: null, ...more });
+const site = (host: string, more: object = {}) => ({ host, pinned: false, archived: false, running: false, competitor: false, latest: { uuid: "x", date: 1, status: "finished", relation: null, other: null, title: null, subject: null, page: null, headline: null, done: 3, visitors: 3 }, tests: 2, grade: 80, problems: 1, trend: [], move: null, report: null, nextAt: null, more: false, icon: null, ...more });
 const press = (keys: KeyboardEventInit) => act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...keys })); });
 
 test("a team that can’t be opened says why, and an invitation names the role", async () => {
@@ -268,9 +268,9 @@ test("a question typed while a visitor answers is kept, and one that failed come
   await click("button", "Ask"); await wait(); expect(said()).toContain("Out of reach."); expect(field()).toBe("Two?");
 });
 
-test("one website isn’t “1 sites”, and nothing uses the browser’s own tooltip", async () => {
+test("one project isn’t “1 projects”, and nothing uses the browser’s own tooltip", async () => {
   const { Dashboard } = await import("./projects-dashboard"); await draw(<Team><Dashboard sites={[site("a.com", { trend: [80, 81] })] as never} /></Team>);
-  expect(said()).toContain("Across 1 website"); expect(document.querySelector("[title]")).toBeNull();
+  expect(said()).toContain("Across 1 project"); expect(document.querySelector("[title]")).toBeNull();
 });
 
 test("a weighting that wasn’t saved goes back, with the reason", async () => {

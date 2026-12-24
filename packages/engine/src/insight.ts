@@ -2,7 +2,7 @@
 // No Claude here. Every number comes from the visit records.
 import { block, escapeHtml as e, mark, pct, plural, portrait, reportWords, type FaceSource } from "./figures.ts";
 import { judged } from "./ad.ts";
-import { kindOf, leaveTitle } from "./kinds/index.ts";
+import { anyClickLeadsOn, kindOf, leaveTitle } from "./kinds/index.ts";
 import { outOfCharacter } from "./character.ts";
 import { fileOrder, scenePage } from "./pages.ts";
 import { dropOffs, dropText } from "./summary.ts";
@@ -130,6 +130,8 @@ export function maps(run: Run, picture: PictureSource, o: { still?: boolean; mos
 
 export type GoalPath = { stages: { title: string; note?: string; who: Visit[] }[]; /** Null when nothing says what counts as success. */ got: Visit[] | null; said: Visit[]; firstClicks: { target: string; who: Visit[]; got: number }[] };
 export function goalPath(run: Run): GoalPath | null {
+  // On uploaded screens every click leads to the next one, so everyone gets to the end.
+  if (madeSince(run, 4) && anyClickLeadsOn(run.setup)) return null;
   const done = completed(run), goal = run.setup.goal;
   if (run.setup.mode !== "task" || !done.length) return null;
   const pressed = done.filter((v) => v.steps.some((s) => s.stoppedAt != null)), form = done.filter((v) => v.steps.some((s) => s.act.action === "type" || s.act.action === "choose" || s.stoppedAt != null)), named = goal?.page || goal?.text;
@@ -158,8 +160,17 @@ export function goal(run: Run, from?: FaceSource) {
 // Why a problem ranks where it does
 
 const MEASURES: Partial<Record<FindingArea, CheckArea[]>> = { accessibility: ["accessibility"], performance: ["speed"], forms: ["forms"], navigation: ["links"] };
-/** A failed check that measures the same thing. Only kinds of problem a check can speak to. */
+/** What a finding has to talk about for a check to have measured it, by check. Used when the second look named none. */
+const SPEAKS: Record<string, RegExp> = {
+  contrast: /\bcontrast\b|\b(faint|pale)\b|\btoo light\b/i, broken: /\b(broken|dead) links?\b|\blinks? (is|are) (broken|dead)\b|\b404\b|page (was )?not found/i,
+  alt: /\balt text\b|\bimage descriptions?\b/i, labels: /\bunlabell?ed\b|\b(no|without|missing) labels?\b/i,
+};
+/** A failed check that measures the same thing. Since engine 4 the second look names it, or the words match. Older reports tied a finding to any failed check of its area. */
 export function measuredBy(run: Run, f: Finding): Check | null {
+  if (madeSince(run, 4)) {
+    const failed = (run.audit?.checks ?? []).filter((c) => c.result === "fail");
+    return (f.check ? failed.find((c) => c.id === f.check) : failed.find((c) => SPEAKS[c.id]?.test(`${f.title} ${f.detail}`))) ?? null;
+  }
   const areas = MEASURES[f.area] ?? [];
   return run.audit?.checks.find((c) => areas.includes(c.area) && c.result === "fail") ?? null;
 }
