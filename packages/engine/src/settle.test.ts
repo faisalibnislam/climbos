@@ -237,8 +237,8 @@ describe("a report written before severity was measured", () => {
   });
 });
 const WHY_BEFORE = [
-  { points: ["5 of 5 visitors hit it.", "2 of them left because something was hard and 1 over the price.", "It’s on a page all 5 visitors opened."], confidence: "Seen by 5 visitors." },
+  { points: ["5 of 5 visitors hit it.", "2 of them left because something was hard and 1 over the price.", "It’s on 2 pages, and all 5 visitors opened at least one of them."], confidence: "Seen by 5 visitors." },
   { points: ["1 of 5 visitors hit it.", "They didn’t leave over it."], confidence: "Seen by 1 visitor." },
   { points: ["1 of 5 visitors hit it.", "They didn’t leave over it."], confidence: "Seen by 1 visitor." },
 ];
-const HTML_BEFORE = "123db66bd2f7fd766817537ac20090babddfad19b6b2786b6c2d137a24927f29";
+const HTML_BEFORE = "b5a5e99410d410ed8f1f53005201acc65d95b4eba65e99c65ba89b5594076a55";

@@ -22,6 +22,8 @@ export function pathOf(url: string, home: string) {
   const at = /^[a-z]+:\/\/([^/?#]*)([^?#]*)/i.exec(url), host = (at?.[1] ?? "").replace(/^www\./, "");
   return (host.split(":")[0] === home ? "" : host) + (at?.[2] || "/");
 }
+/** The part after # when a site swapped its whole screen for it. A jump down an ordinary page is still that page. */
+const viewOf = (s: Step) => (s.scrolled === 0 && s.pageHeight && s.windowHeight && s.pageHeight <= s.windowHeight * 1.05 ? /#.+$/.exec(s.url)?.[0] ?? "" : "");
 /** Nothing when each person saw their own version: one person's screen would then carry everyone's clicks. */
 export function pageMaps(run: Run): PageMap[] {
   if (kindOf(run.setup).rotates) return [];
@@ -33,7 +35,7 @@ export function pageMaps(run: Run): PageMap[] {
     // Older tests didn't keep the scroll position. Only a page that has just opened is known to be at its top.
     const known = s.scrolled !== undefined && s.windowHeight !== undefined, fresh = !before || (before.url !== s.url && before.act.action !== "back");
     if (!known && !fresh) return;
-    const top = s.scrolled ?? 0, view = s.windowHeight ?? size.height, zoomed = v.persona.need === "lowVision", path = pathOf(s.url, home), scene = scenePage(run.setup, s.url), key = `${path}|${v.device}|${zoomed}`;
+    const top = s.scrolled ?? 0, view = s.windowHeight ?? size.height, zoomed = v.persona.need === "lowVision", path = pathOf(s.url, home) + viewOf(s), scene = scenePage(run.setup, s.url), key = `${path}|${v.device}|${zoomed}`;
     const m: PageMap & { seen: Map<string, number>; at: PageMap["shots"] } = maps.get(key) ?? { order: fileOrder(run.setup, s.url), key, path: scene ? "" : path, title: scene ?? (s.pageTitle || path), device: v.device, zoomed, width: Math.round((size.width * view) / size.height), height: 0, full: null, shots: [], spots: [], reach: [], seen: new Map(), at: [] };
     maps.set(key, m);
     m.height = Math.max(m.height, top + view);
@@ -47,6 +49,8 @@ export function pageMaps(run: Run): PageMap[] {
     if (NEGATIVE.includes(s.act.mood) || s.act.issue) m.spots.push({ visitor: v, step: s, ...(point ?? { x: 2.5, y: top + view / 2 }), kind: "trouble" });
   });
   const all = run.visits;
+  // When parts of a page opened as screens of their own, how much of it nobody saw isn't known.
+  for (const m of maps.values()) if (m.path && !m.path.includes("#") && [...maps.values()].some((x) => x.device === m.device && x.zoomed === m.zoomed && x.path.startsWith(`${m.path}#`))) m.full = null;
   return [...maps.values()].map(({ seen, at, ...m }) => {
     // The page is put together from what visitors saw: as few pictures as cover everything, top to bottom.
     const shots: PageMap["shots"] = [];
@@ -186,8 +190,10 @@ export function why(run: Run, f: Finding): Why {
   const [first, ...others] = left.map(([count, how], i) => i ? `${count} ${how}` : `${who.length === 1 ? "They" : `${count === who.length ? "All" : count} of them`} left ${how}`), last = others.pop();
   const points = [`${who.length} of ${plural(n, w.one)} hit it.`, first ? `${[first, ...others].join(", ")}${last ? ` and ${last}` : ""}.` : quiet ?? ""].filter(Boolean);
   if (f.before?.length) points.push(`It was there in ${plural(f.before.length, "earlier test")} too.`);
-  const at = f.evidence.flatMap((x) => { const s = run.visits.find((v) => v.id === x.visitor)?.steps[x.step]; return s ? [s] : []; }), page = at[0] && pathOf(at[0].url, home);
-  if (page) { const saw = done.filter((v) => v.steps.some((s) => pathOf(s.url, home) === page)).length; points.push(`It’s on a page ${saw === n && n > 1 ? `all ${n}` : `${saw} of ${n}`} ${n === 1 ? w.one : w.many} opened.`); }
+  const at = f.evidence.flatMap((x) => { const s = run.visits.find((v) => v.id === x.visitor)?.steps[x.step]; return s ? [s] : []; }), pages = new Set(at.map((s) => pathOf(s.url, home)));
+  const saw = done.filter((v) => v.steps.some((s) => pages.has(pathOf(s.url, home)))).length;
+  // The steps are examples. When fewer opened those pages than hit the problem, it's on other pages too.
+  if (pages.size && saw >= who.length) { const all = `${saw === n && n > 1 ? `all ${n}` : `${saw} of ${n}`} ${n === 1 ? w.one : w.many} opened`; points.push(pages.size > 1 ? `It’s on ${pages.size} pages, and ${all} at least one of them.` : `It’s on a page ${all}.`); }
   const check = measuredBy(run, f), dead = at.some((s) => s.nothingHappened), proof = dead ? "a recorded click that did nothing" : check ? `a measurement: ${check.title.toLowerCase()}` : null;
   // Reports since engine 3 rank a finding by what happened. Older ones have no `measured`, so their text is as it was.
   if (m) {
@@ -208,6 +214,8 @@ export function confusingWords(run: Run): Word[] {
     if (!word || word.length > 60) continue;
     const w = found.get(word.toLowerCase()) ?? { word, who: [], pages: (run.audit?.pages ?? []).filter((p) => p.text.toLowerCase().includes(word.toLowerCase())).map((p) => p.title || p.url) };
     if (!w.who.includes(v)) w.who.push(v);
+    // The checked text has only what a page showed when it opened. The visitor may have met the word later and said so.
+    if (!w.pages.length) w.pages = [...new Set(v.steps.filter((s) => `${s.act.comment} ${s.act.issue}`.toLowerCase().includes(word.toLowerCase())).map((s) => s.pageTitle || s.url))];
     found.set(word.toLowerCase(), w);
   }
   return [...found.values()].sort((a, b) => b.who.length - a.who.length || b.pages.length - a.pages.length);
@@ -235,7 +243,7 @@ export function foundOnPages(audit: Audit): string[] {
 export function wordsAndTrust(run: Run) {
   const words = confusingWords(run).slice(0, 12), trust = run.audit?.trust, w = reportWords(run);
   // Words inside a picture are never read, so a scene only says that they weren't in the text.
-  const elsewhere = w.serp ? "Not in the ad’s own words" : w.scene ? "Not in the text that was checked" : "A page that wasn’t checked";
+  const elsewhere = w.serp ? "Not in the ad’s own words" : w.scene ? "Not in the text that was checked" : "Not in the text of the checked pages";
   const table = words.length ? `<div><h3>Words that confused people</h3><table class=rf-words><tr><th>Word</th><th>${w.People}</th><th>Seen on</th></tr>${words.map((w) => `<tr><td><b>${e(w.word)}</b></td><td>${w.who.length}</td><td>${e(w.pages.slice(0, 2).join(", ") || elsewhere)}</td></tr>`).join("")}</table></div>` : "";
   const lows = judged(run).filter((v) => v.interview!.trust <= 2 && v.interview!.trust_reason).slice(0, 3);
   const signs = trust ? `<div><h3>Reasons to trust the ${w.thing}</h3><ul class=rf-signs>${trust.map((t) => `<li>${mark(t.page ? "good" : "mid")}<div><b>${trustTitles[t.id]}</b><small>${t.page ? `Found on ${e(t.page)}${t.example ? `: ${e(t.example)}` : ""}` : `Not found on the ${plural(run.audit!.pages.length, "page")} that ${run.audit!.pages.length === 1 ? "was" : "were"} checked`}</small></div></li>`).join("")}</ul>${lows.map((v) => `<blockquote>“${e(v.interview!.trust_reason)}” <small>${e(v.persona.name)}, trust ${v.interview!.trust} of 5</small></blockquote>`).join("")}</div>` : "";

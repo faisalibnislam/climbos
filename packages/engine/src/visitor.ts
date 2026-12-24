@@ -280,7 +280,9 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       page = await b.state();
       const heard = await reader?.listen(page);
       const events = b.takeEvents(), moved = page.url !== before.page.url;
-      if (moved) step.loadSeconds = load += slower;
+      // A jump within the page changes only what follows the #. Nothing loads, so the time until the page went quiet is climbOS's own.
+      const loaded = moved && page.url.split("#")[0] !== before.page.url.split("#")[0];
+      if (loaded) step.loadSeconds = load += slower; else if (moved) load = 0;
       const reach = done.unreached ? otherWay(done.around, moved ? page.url : null, before.page.url) : "same";
       if (reach !== "same") { step[reach === "none" ? "outOfReach" : "maybeOutOfReach"] = true; if (done.pressed) step.pressed = sayWhat(done.pressed); }
       await arrived(page.url, index + 1);
@@ -297,7 +299,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       // What only changed on the screen is silence to someone who hears the page.
       const silent = !!heard && !b.crashed && ["click", "choose", "enter", "back"].includes(act.action) && !moved && events.stopped === null && events.dialog === null && note === null && !done.reading && !heard.changed;
       visit.steps.push(step);
-      patience.spend(act.mood, (heard ? silent && !still : step.nothingHappened) || events.loadError !== null, moved ? load : 0);
+      patience.spend(act.mood, (heard ? silent && !still : step.nothingHappened) || events.loadError !== null, loaded ? load : 0);
       visit.patienceLeft = Math.trunc(patience.left);
       show();
 

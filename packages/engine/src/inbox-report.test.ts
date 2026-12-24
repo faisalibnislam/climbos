@@ -88,6 +88,6 @@ describe("a website's export", () => {
     const text = words(overview(base));
     expect(text).toContain("pages seen, on average");
     expect(text).toContain("pressed a final button, such as Sign up");
-    expect(createHash("sha256").update(html).digest("hex")).toBe("123db66bd2f7fd766817537ac20090babddfad19b6b2786b6c2d137a24927f29");
+    expect(createHash("sha256").update(html).digest("hex")).toBe("b5a5e99410d410ed8f1f53005201acc65d95b4eba65e99c65ba89b5594076a55");
   });
 });

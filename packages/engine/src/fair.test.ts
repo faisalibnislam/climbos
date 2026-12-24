@@ -32,6 +32,19 @@ const setup = (o: Partial<E.Setup> = {}): E.Setup => ({ ...base.setup, subject: 
 const now = (run: E.Run): E.Run => ({ ...run, engine: { version: E.ENGINE_VERSION, prompts: "", models: {} } });
 const written = (o: Any = {}) => ({ headline: "h", summary: "s", understood: [], features: [], findings: [], strengths: [], group_notes: [], earlier: [], check_with_people: [], ...o });
 
+describe("a wait counts only when a page loaded", () => {
+  const at = (urls: string[]) => async (device: E.Device): Promise<E.Browser> => { let n = 0; const b = await browserOf()(device); return { ...b, settle: async () => 12.1, click: async () => { n++; }, state: async () => ({ ...page(n), url: urls[Math.min(n, urls.length - 1)]! }) } as Any; };
+  const click = { action: "click", target: "Work", comment: "Show me" }, leave = { action: "leave", leave_reason: "satisfied" };
+  it("a jump within the page is no page load, however long the page took to go quiet", async () => {
+    const { visit, words } = await played(setup(), [click, leave], at(["https://shop.example/", "https://shop.example/#work"]));
+    expect(visit.steps[0]!.loadSeconds).toBeUndefined();
+    expect(words).not.toMatch(/12(\.1)? s/);
+    const other = await played(setup(), [click, leave], at(["https://shop.example/", "https://shop.example/work"]));
+    expect(other.visit.steps[0]!.loadSeconds).toBe(12.1);
+    expect(visit.patienceLeft).toBeGreaterThan(other.visit.patienceLeft);
+  });
+});
+
 describe("main features are matched by name, whatever the writer adds (R1)", () => {
   const site: E.Site = { name: "S", purpose: "p", audience: "a", features: [{ name: "Compare plans", primary: true }, { name: "FAQ (all)", primary: false }] };
   it("“Compare plans (primary)” is Compare plans", () => {

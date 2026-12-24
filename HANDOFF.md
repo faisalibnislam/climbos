@@ -306,6 +306,7 @@ To bring email verification back, revert the commit that removed it.
 
 ## Next steps
 
+- To release what is on `launch` since 0e117ecc, when the owner says so: website and runner together, nothing in Convex. It fixes report mistakes the third real test showed (change log, 2026-12-25).
 - For the owner to decide: leaving over trust or price doesn't raise a problem's severity (`stopped` in `settle.ts` counts only visits that were too hard, gave up or missed the goal). Counting it would change grades, so it was left alone.
 From the audit of 2026-12-24, in this order:
 - Play a few real tests before the release (email, proposal, website) and compare them with the old reports.
@@ -367,6 +368,13 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-25: Third real test (66581e11, airly.io, the same 5 visitors, on 0e117ecc): 6.5 minutes, 72 of 100 (75 before), $0.87 at Anthropic, 178 credits against an estimate of 220, no alerts, and the month's total rose by exactly the cost. It showed five mistakes, fixed on `launch`, not live:
+  - Visitor numbers such as V04 stood in the prose of every website report. `withNames` in `settle.ts` puts in first names, or whole names when two people share one. Reports already written keep their numbers.
+  - A jump within a page (only the part after # changed) counted as a page load, so a visitor was told "You waited 12 seconds" (12 is `settle`'s own limit) and lost patience over it (`visitor.ts`).
+  - "Couldn't go on" counted people who had noted something else after the problem; now what they noted last decides, and nobody is guessed at when the second look agreed only in part (`stoppedOver`).
+  - "On a page 1 of 5 visitors opened" stood beside "4 of 5 hit it": it now counts every page the problem was seen on, and says nothing when fewer opened them than hit it. Confusing words are placed where the visitor spoke of them.
+  - Sites that swap the whole screen behind one address (`#work`) get a click map per view, and no "Nobody saw the last 97%".
+  Tests: `sayright.test.ts`, `fair.test.ts`. The replayed test gives the same three problems at the top.
 - 2026-12-25: Released everything on `launch` up to 0e117ecc: Convex first, then website and runner (`work-0e117ecc`). All tests passed first (engine 1,824, website 1,751, cloud 1,133, runner 793, scenes 386, email 189). Checked live: 93 public pages, `/docs` 404, runner health, no runtime errors, the month's total kept, Public reports in Settings, the New test estimate, an older report, and no Anthropic prices in the New test page's scripts. No real test has run on it yet. To go back: redeploy 0abe17c7 on Vercel and the runner image `stopped-0abe17c7`; Convex can stay. The deploy settings file in the temp folder had been cleared by macOS; it only needs the line `CONVEX_DEPLOYMENT=prod:dynamic-jellyfish-88`.
 - 2026-12-24: Eight audit items about misleading results (live since 2026-12-25). `ENGINE_VERSION` is 5; the rules for a winner and for an email's clicks hold only for tests made since.
   - Ad codes (A1): `{KeyWord:…}`, countdowns, `{{product.name}}` and the like are filled in on the server before the start (`packages/engine/src/adCodes.ts`) and kept in `subject.fields.stoodIn`. A code only Google or Meta knows stops the start for free, and the form asks what people see there. The API and MCP don't document `fills`, so their users change the ad's text.

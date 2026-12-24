@@ -45,12 +45,15 @@ function sameWords(title: string, note: string): boolean {
 /** True when a visit couldn't go on and this finding was among the last things it met. Someone who saw a typo early and left later over something else wasn't stopped by the typo. */
 export function stoppedOver(run: Run, v: Visit, f: Finding): boolean {
   if (!stopped(run, v)) return false;
-  const late = (steps: number[], of: Visit) => steps.some((s) => s >= of.steps.length - NEAR);
+  // Late, and they noted nothing else after it. What someone noted last says why they left.
+  const late = (steps: number[], of: Visit) => steps.some((s) => s >= of.steps.length - NEAR && !of.steps.slice(s + 1).some((x) => x.act.issue.trim() && !sameWords(f.title, x.act.issue) && !sameWords(of.steps[s]!.act.issue, x.act.issue)));
   const own = f.evidence.filter((e) => e.visitor === v.id).map((e) => e.step);
   if (own.length) return late(own, v);
   // The writer names a few steps for everyone. For the others, what they noted themselves says when they met it.
   const noted = v.steps.flatMap((s, n) => (sameWords(f.title, s.act.issue) ? [n] : []));
   if (noted.length) return late(noted, v);
+  // Nobody is guessed at when the second look only half agreed.
+  if (f.shown === "partly") return false;
   // Someone who noted nothing isn't guessed at when everyone who was named met it early and went on.
   const named = run.visits.filter((x) => f.visitors.includes(x.id)).flatMap((x) => { const at = f.evidence.filter((e) => e.visitor === x.id).map((e) => e.step); return at.length ? [late(at, x)] : []; });
   if (named.length && !named.includes(true)) return false;
@@ -87,7 +90,19 @@ export function withChecks(run: Run, a: Analysis): Analysis {
   return { ...a, findings: a.findings.map((f) => { const check = measuredBy(run, f); return check ? { ...f, check: check.id } : f; }) };
 }
 
+/** The writer knows visitors by number. A reader knows them by name: the first name, or the whole one when two people share it. */
+export function withNames(run: Run, a: Analysis): Analysis {
+  const first = (v: Visit) => v.persona.name.trim().split(/\s+/)[0]!, names = new Map(run.visits.map((v) => [v.id, run.visits.some((x) => x.id !== v.id && first(x) === first(v)) ? v.persona.name : first(v)]));
+  const said = (x: unknown): unknown => {
+    // A number on its own is data that points at a visit.
+    if (typeof x === "string") return names.has(x) ? x : x.replace(/\bV\d{2,}\b/g, (id) => names.get(id) ?? id);
+    if (Array.isArray(x)) return x.map(said);
+    return x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, said(v)])) : x;
+  };
+  return said(a) as Analysis;
+}
+
 /** Everything a report goes through after the analyst and the second look. A failed check counts as proof, so checks come first. */
 export function settle(run: Run, a: Analysis): Analysis {
-  return measure(run, needsProof(run, withChecks(run, a)));
+  return withNames(run, measure(run, needsProof(run, withChecks(run, a))));
 }
