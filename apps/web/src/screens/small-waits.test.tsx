@@ -9,7 +9,7 @@ import { pickType } from "./new-test-types";
 const stored = vi.hoisted(() => ({ now: {} as Record<string, unknown> }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/app" }));
-vi.mock("@/lib/call", async (original) => ({ ...(await original<object>()), refresh: () => {}, useData: () => ({ data: undefined, error: undefined }), call: async () => stored.now }));
+vi.mock("@/lib/call", async (original) => ({ ...(await original<object>()), refresh: () => {}, useData: () => ({ data: undefined, error: undefined }), call: async () => stored.now, first: async () => stored.now }));
 vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: () => ({ team: "t1", role: "admin", me: { staff: false } }) }));
 const { EmailForm } = await import("./new-test-email"), { Segmented } = await import("@/ui/kit"), { Test } = await import("./test");
 afterEach(async () => { await clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });

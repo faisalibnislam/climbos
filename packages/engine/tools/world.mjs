@@ -45,7 +45,7 @@ if (what === "join") {
   mkdirSync(here("world/"), { recursive: true });
   writeFileSync(here(`world/${a}.json`), `{"code":"${a}","groups":[\n${groups.map((g) => `{"id":${JSON.stringify(g.id)},"name":${JSON.stringify(g.name)},"about":${JSON.stringify(g.about)},"people":${lines(withFaces(g.people, g.people.map((p) => lookFor(a, p)))).trim()}}`).join(",\n")}\n]}\n`);
 }
-const linked = () => { const engine = json(here("engine.json")), us = json(here("us.json")); return { engine, us, groups: [{ id: "built-in", name: "Everyday people", people: engine.personas }, ...us] }; };
+const linked = () => { const engine = { personas: json(here("everyday.json")) }, us = json(here("us.json")); return { engine, us, groups: [{ id: "built-in", name: "Everyday people", people: engine.personas }, ...us] }; };
 // Traits dealt out at random can contradict a job or a reading difficulty. Those people swap that one trait with someone in the group it suits, so the group's spread stays as it was.
 const TECHNICAL = /\b(?:IT|software|developer|programmer|engineering technician|data (?:scientist|analyst|engineer)|computer science|UX|network|product manager|online .*(?:owner|seller))\b/i;
 const fitted = (g, turn = 0) => {
@@ -71,7 +71,5 @@ if (what === "relinked") {
     need(g.people.length < 10 || !spread(g.people).tied.length, g.id, "traits are still tied");
   }
   done(`${groups.length} groups`);
-  // Only the people: the order of everything else is part of the prompts' mark.
-  const before = readFileSync(here("engine.json"), "utf8"), from = before.indexOf('"personas" : ['), to = before.indexOf("\n  ]", from) + 4;
-  writeFileSync(here("engine.json"), `${before.slice(0, from)}"personas" : ${spaced(engine.personas, "  ")}${before.slice(to)}`); writeFileSync(here("us.json"), JSON.stringify(us));
+  writeFileSync(here("everyday.json"), `${spaced(engine.personas, "")}\n`); writeFileSync(here("us.json"), JSON.stringify(us));
 }

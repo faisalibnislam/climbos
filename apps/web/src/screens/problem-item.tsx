@@ -8,7 +8,7 @@ import { fixText } from "@/lib/website";
 import { projectHref } from "@/lib/where";
 import { Button, Copy, cx, Icon, type IconName, Notice, Tag } from "@/ui/kit";
 import { spends, useApp } from "./app";
-import { severity } from "./problems";
+import { severity } from "./problem-looks";
 import { called } from "@/lib/called";
 
 export type Problem = Answer<"problems.list">[number];

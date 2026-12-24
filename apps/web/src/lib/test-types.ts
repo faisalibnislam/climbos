@@ -1,4 +1,5 @@
 // What each type of test is called in the app, its icon, and the words its report uses. Later types come from the engine's KINDS and only need a line here.
+export { rowLook } from "./row-look";
 import { createContext, useContext } from "react";
 import { hostOf, isPicture, isVideo, kindOf, KINDS, MOST_SHOTS, SERIES, startable, type Run, type Setup, type SubjectType } from "@climbos/engine";
 import { EMAILS, MAX_SIZE, mimeOf, MOST_FILES } from "@climbos/cloud/uploads";
@@ -24,13 +25,6 @@ export const TYPE_GROUPS = [...GROUPS, ["More", TYPES.map((t) => t.id).filter((i
 const COMMON: SubjectType[] = ["website", "coldEmail", "newsletter", "socialAd", "deck", "page"];
 /** The tabs over the types: the common ones, then every group. */
 export const TYPE_TABS = [{ title: "Popular", types: COMMON.flatMap((id) => TYPES.filter((t) => t.id === id)) }, ...TYPE_GROUPS];
-
-/** How a test row in a list looks: its type's icon, and for anything but a website, the type and its own title. */
-export function rowLook(t: { subject: string | null; title: string | null }): { icon: IconName; type: string | null; title: string | null } {
-  if (!t.subject) return { icon: typeLook("website").icon, type: null, title: null };
-  const look = typeLook(t.subject as SubjectType);
-  return { icon: look.icon, type: look.title, title: t.title };
-}
 
 /** Why a file can't be used by this type, said plainly. */
 export const notShown = (type: SubjectType) => `A ${typeLook(type).title} test can show ${typeLook(type).shows ?? "only some files"}. Upload one of those instead.`;

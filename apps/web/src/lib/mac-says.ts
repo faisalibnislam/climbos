@@ -1,0 +1,32 @@
+// What the Mac app said it can play. Small and on its own: the assistant asks it on every page.
+import type { Persona } from "@climbos/engine";
+
+/**
+ * What the Mac app says of itself. `pages` is set only by builds whose helper plays Page tests, `emails` by those that play newsletters
+ * and cold emails, `ads` by those that play search ads, `social` by those that play social ads, posts, banners, profiles and prototypes, `docs` by those that play the document tests,
+ * `more` by those that play sequences, product emails, app listings, videos, AI answers, brand voices, support replies and translated pages,
+ * `screenReader` by those that play people who use a screen reader, `confirm` by those that play the second group that confirms findings.
+ */
+export type MacInfo = { version?: string; pages?: boolean; emails?: boolean; ads?: boolean; social?: boolean; docs?: boolean; more?: boolean; screenReader?: boolean; confirm?: boolean; panels?: boolean } | null | undefined;
+/** Whether the Mac app plays Page tests, on this Mac or with a chat app. Only its own word counts: missing, older or still asking is no. */
+export const macPlaysPages = (info: MacInfo) => info?.pages === true;
+/** Whether the Mac app plays newsletter and cold email tests, in the same way. */
+export const macPlaysEmails = (info: MacInfo) => info?.emails === true;
+/** Whether the Mac app plays search ad tests, in the same way. */
+export const macPlaysAds = (info: MacInfo) => info?.ads === true;
+/** Whether the Mac app plays social ad, social post, banner, profile and prototype tests, in the same way. */
+export const macPlaysSocial = (info: MacInfo) => info?.social === true;
+/** Whether the Mac app plays deck, proposal, one-pager, press release and job post tests, in the same way. */
+export const macPlaysDocs = (info: MacInfo) => info?.docs === true;
+/** Whether the Mac app plays the types of phase 6 and translated pages, in the same way. */
+export const macPlaysMore = (info: MacInfo) => info?.more === true;
+/** Why the Mac app can't play these people, or null: an older one shows someone who uses a screen reader the page as a picture. */
+export const macUnheard = (info: MacInfo, people: Persona[]) => (info?.screenReader !== true && people.some((p) => p.need === "screenReader") ? "Update the climbOS app to play people who use a screen reader here." : null);
+/** What the Mac app said it plays, as every way to start a test on it passes on. The server refuses what is missing. */
+export const macSays = (info: MacInfo) => ({ macPages: macPlaysPages(info), macEmails: macPlaysEmails(info), macAds: macPlaysAds(info), macSocial: macPlaysSocial(info), macDocs: macPlaysDocs(info), macScreenReader: info?.screenReader === true, ...(macPlaysMore(info) ? { macMore: true } : {}) });
+/** Whether the Mac app plays the second group that confirms a test's findings. 1.7.2 and older ignore it. */
+export const macPlaysConfirm = (info: MacInfo) => info?.confirm === true;
+/** Whether the Mac app said its helper plays panel tests. */
+export const macPlaysPanels = (info: MacInfo) => info?.panels === true;
+/** Whether Confirm findings is offered: on climbOS servers always, on This Mac only when the Mac app says it plays it. */
+export const offersConfirm = (here: boolean, info: MacInfo) => !here || macPlaysConfirm(info);

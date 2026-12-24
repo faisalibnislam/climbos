@@ -5,12 +5,12 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { call, refresh, useAct, useData, whileRunning } from "@/lib/call";
 import { day } from "@/lib/format";
-import { togetherName } from "@/lib/journey";
+import { togetherName } from "@/lib/together";
 import { cx, Field, Icon, IconButton, Menu } from "@/ui/kit";
 import { spends, useApp } from "./app";
-import { rowLook } from "@/lib/test-types";
+import { rowLook } from "@/lib/row-look";
 import { projectActive, projectHref, useBelonging } from "@/lib/where";
-import { DeleteConfirm, pageNow, type Site, SiteIcon, SORT_NAME, SORTS, sortSites, useSiteMenu, useSort } from "./projects";
+import { DeleteConfirm, pageNow, type Site, SiteIcon, SORT_NAME, SORTS, sortSites, useSiteMenu, useSort } from "./project-bits";
 import { called } from "@/lib/called";
 
 function SiteLine({ s, active, onDragStart, onDrop, dragging, moves }: { s: Site; active: boolean; /** Viewers can't change the order. */ moves: boolean; onDragStart: () => void; onDrop: () => void; dragging: boolean }) {

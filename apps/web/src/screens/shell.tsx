@@ -1,28 +1,31 @@
 "use client";
 import { Dialog } from "@base-ui/react/dialog";
 import { Tooltip } from "@base-ui/react/tooltip";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { call, Problem, proof, refresh, useAct, useData, whileRunning } from "@/lib/call";
+import { call, type Early, Problem, proof, refresh, seed, useAct, useData, whileRunning } from "@/lib/call";
 import { creditNumber } from "@/lib/format";
-import { chatCheck, chatSeen, chatTool, onCommand, startForChat, useMac } from "@/lib/mac";
+import { useMac } from "@/lib/mac";
 import { Button, ButtonLink, cx, Field, Grade, Icon, IconButton, Menu, Notice, Search, Select, Sheet, textLink, type IconName, Empty } from "@/ui/kit";
 import { Logo } from "@/ui/logo";
 import { currentTheme, setTheme, THEMES, themeTitle, type Theme } from "@/ui/theme";
 import { Avatar, TeamAvatar } from "@/ui/avatar";
 import { AppContext, type App, type Me, type TeamId, draftFor, roleName, spends, useApp } from "./app";
-import { Assistant } from "./assistant";
+import { findNow } from "./find-now";
 import { Bell } from "./comments";
 import { ConnectNote, StartNote } from "./start-note";
-import { useSets } from "./sets";
 import { CodeField } from "./sign-in";
 import { MacNav } from "./mac-nav";
-import { stopUploads } from "@/lib/uploads";
+import { stopUploads } from "@/lib/upload-stop";
 import { SmartFind } from "./find";
 import { ProjectList } from "./sidebar-projects";
 import { SidebarResizer } from "./sidebar-resizer";
 import { useSidebarWidth } from "@/lib/sidebar-width";
+
+// Neither is needed to read a page, so they come after it.
+const Assistant = dynamic(() => import("./assistant").then((m) => m.Assistant), { ssr: false }), MacApp = dynamic(() => import("./mac-app").then((m) => m.MacApp), { ssr: false });
 
 function NavRow({ href, icon, title, active, count }: { href: string; icon: IconName; title: string; active: boolean; count?: number }) {
   return <Link href={href} aria-current={active ? "page" : undefined} className={cx("flex h-9 items-center gap-2.5 rounded-control px-2.5 text-ui", active ? "bg-press font-medium text-fg" : "text-fg-2 hover:bg-hover hover:text-fg")}><Icon name={icon} size={14} /><span className="min-w-0 flex-1 truncate">{title}</span>{count ? <span className="tabular-nums text-caption font-normal text-fg-2">{count}<span className="sr-only"> open</span></span> : null}</Link>;
@@ -36,13 +39,6 @@ export const NAV: { href: string; icon: IconName; title: string }[] = [
   { href: "/app/schedules", icon: "calendar-clock", title: "Schedules" },
 ];
 
-/** Puts the cursor in the sidebar's search. Where the sidebar is in a menu, that opens first. */
-function findNow() {
-  const seen = () => [...document.querySelectorAll<HTMLInputElement>("[data-find] input")].find((x) => x.getClientRects().length > 0), field = seen();
-  if (field) return field.focus();
-  dispatchEvent(new Event("climbos-menu"));
-  setTimeout(() => seen()?.focus(), 250);
-}
 
 function Sidebar() {
   const { me, team, role, switchTeam } = useApp(), { data: sites } = useData("projects.list", { team }, whileRunning), open = (sites ?? []).filter((s) => !s.archived).reduce((n, s) => n + s.problems, 0), path = usePathname(), router = useRouter();
@@ -119,27 +115,10 @@ function Invites() {
   return <div className="flex flex-wrap items-center gap-3 border-b border-line-2 bg-lime-soft px-gutter py-2.5"><p className="min-w-0 flex-1">{error ?? <>You’re invited to <b className="font-semibold">{i.team}</b> as {i.role === "admin" ? "an" : "a"} {roleName[i.role].toLowerCase()}.</>}</p><Button size="small" disabled={busy} onClick={() => void answer(false)}>Decline</Button><Button size="small" kind="primary" disabled={busy} onClick={() => void answer(true)}>Join</Button></div>;
 }
 
-/** What only the Mac app needs: its menus. */
-function MacApp() {
-  const { team } = useApp(), router = useRouter(), { sets } = useSets(), now = useRef({ team, sets });
-  useEffect(() => { now.current = { team, sets }; }, [team, sets]);
-  useEffect(() => {
-    (window as unknown as { climbOS: object }).climbOS = { startForChat: async (app: string, args: object) => { const r = await startForChat(now.current.team, now.current.sets, app, args); if ("uuid" in r) { refresh("runs.list"); router.push(`/app/tests/${r.uuid}`); } return r; },
-      chatTool: async (app: string, tool: string, args: Record<string, unknown>) => { const r = await chatTool(now.current.team, app, tool, args); if (r.played) { refresh("runs.list"); router.push(`/app/tests/${r.played}`); } return r; },
-      chatSeen: (app: string) => chatSeen(now.current.team, app), chatCheck: (app: string) => chatCheck(now.current.team, app), open: (path: string) => router.push(path) };
-    return onCommand((c) => {
-      const press = document.querySelector<HTMLButtonElement>(`[data-command="${c}"]`);
-      if (c === "new") router.push("/app/new");
-      else if (c === "settings") router.push("/app/settings/account");
-      else if (c === "find") findNow();
-      else if (press) press.click();
-      else if (/^\/app\/tests\//.test(location.pathname) && c !== "export" && c !== "again") history.replaceState(null, "", `${location.pathname}${c === "overview" ? "" : `?tab=${c}`}`);
-    });
-  }, [router]);
-  return null;
-}
 
-export function Shell({ first, children }: { first: Me; children: ReactNode }) {
+export function Shell({ first, early, children }: { first: Me; early?: Early; children: ReactNode }) {
+  // Before any screen asks: the answers may be on their way already.
+  useState(() => { if (early) seed(early); });
   const { data } = useData("auth.me", {}, 60_000), me = data?.stage === "full" ? data : first;
   const [chosen, setChosen] = useState<TeamId | null>(first.team), [menu, setMenu] = useState(false), path = usePathname(), router = useRouter(), mac = useMac(), [width, setWidth] = useSidebarWidth();
   const team = me.teams.find((t) => t.id === chosen) ?? me.teams[0];

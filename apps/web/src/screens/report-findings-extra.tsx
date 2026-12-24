@@ -1,6 +1,8 @@
 "use client";
 // More ways to read a report's findings: grouped by page, area or severity, on a board of reach against effort, exported
 // as CSV, and, in a retest, the old and new screens side by side.
+export { statusLine } from "./problem-looks";
+import { severity } from "./problem-looks";
 import { useMemo, type ReactNode } from "react";
 import { completed, everyVisit, quadrantOf, title, WIDE_REACH, type Finding, type Quadrant, type Run, type Visit } from "@climbos/engine";
 import { useData, type Answer } from "@/lib/call";
@@ -10,7 +12,7 @@ import { day, plural } from "@/lib/format";
 import { Button, cx, Icon, Notice, Select, Waiting } from "@/ui/kit";
 import { useApp } from "./app";
 import { severity as look } from "./problems";
-import { usePref } from "./projects";
+import { usePref } from "./project-bits";
 import { StepPicture, type Stored } from "./test";
 
 type Problem = Answer<"problems.list">[number];
@@ -88,14 +90,6 @@ export function saveCsv(name: string, text: string) {
   const url = URL.createObjectURL(new Blob(["\ufeff", text], { type: "text/csv;charset=utf-8" })), a = document.createElement("a");
   a.href = url; a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-/** Where a problem stands across tests, in one line: first seen, how often, whether it came back, who owns it. */
-export function statusLine(p: Problem) {
-  const parts = [`First seen ${day(p.first)}`, p.times > 1 ? `in ${plural(p.times, "test")}` : "in this test only"];
-  if (p.back) parts.push("came back after it was marked fixed");
-  if (p.missed) parts.push(`not seen in the last ${p.missed === 1 ? "test" : plural(p.missed, "test")}`);
-  return parts.join(" · ");
 }
 
 /** In a retest's report: before and after, side by side. */

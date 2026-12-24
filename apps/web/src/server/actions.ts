@@ -4,6 +4,7 @@ import { cut } from "@climbos/cloud/cut";
 import { fitsTraffic } from "@climbos/cloud/traffic";
 import { decide, open as openChat, say } from "./assistant";
 import "server-only";
+import { teamFor } from "./early";
 import { createHmac } from "node:crypto";
 import { promises as dns } from "node:dns";
 import sharp from "sharp";
@@ -109,7 +110,7 @@ async function works(key: string) {
 
 export const custom = {
   /** The team, with what tests take in credits. Which models play is said only to a team that may choose them, and what anything costs at Anthropic to nobody. */
-  "teams.get": async (a: Ask, p: { team: Team }) => { const { use, ...t } = await cloud("teams.get", { token: signedIn(a), team: p.team }); return { ...t, use: t.models ? use : null, costs: costsOf(use) }; },
+  "teams.get": async (a: Ask, p: { team: Team }) => await teamFor(signedIn(a), p.team),
   /** Anthropic's prices and what each job costs with these models. The backend answers only the platform's people. */
   "models.figures": async (a: Ask, p: { use: ModelUse }) => { await cloud("models.get", { token: signedIn(a) }); return figuresOf(p.use, 10); },
   /** The public key of the check that a person asks. */

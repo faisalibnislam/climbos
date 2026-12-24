@@ -13,10 +13,10 @@ import { projectHref } from "@/lib/where";
 import { hillButton, HillScene, HillText, HillTitle, rising } from "@/ui/hill";
 import { Button, ButtonLink, Card, Copy, cx, Field, Icon, type IconName, Notice, Tag, textLink, Waiting } from "@/ui/kit";
 import { blank, draft, spends, useApp } from "./app";
-import { Columns, hrefOf, type Site, SiteRow, sortSites, useSort } from "./projects";
+import { Columns, hrefOf, type Site, SiteRow, sortSites, useSort } from "./project-bits";
 import { Item, type Problem, ProblemItem, TONE, useMarked } from "./problem-item";
 import { called } from "@/lib/called";
-import { pickType } from "./new-test-types";
+import { pickType } from "@/lib/pick-type";
 
 /** One line of the headline: how much is open, and where. */
 export function openWords(sites: Site[]): string {

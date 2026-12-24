@@ -1,6 +1,7 @@
 // The spread of a group of people before a test starts, and which people a test gets.
 import { describe, expect, test } from "vitest";
-import { builtIn, quickPeople, type Persona } from "./types.ts";
+import { quickPeople, type Persona } from "./types.ts";
+import { builtIn } from "./people.ts";
 import { groupSpread, testPeople } from "./spread.ts";
 
 const base = builtIn[0]!.people[0]!;

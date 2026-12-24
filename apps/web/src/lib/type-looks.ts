@@ -1,5 +1,5 @@
 // What each type of test is called in the app, its icon and one line about it. Free of React, so the server uses the same words.
-import { KINDS, type SubjectType } from "@climbos/engine";
+import type { SubjectType } from "@climbos/engine";
 import type { IconName } from "@/ui/icons";
 import { DOC_SHOWS, DOC_TITLES } from "./doc-words";
 
@@ -29,4 +29,4 @@ const LOOKS: Partial<Record<SubjectType, Look>> = {
   support: { title: "Support replies", note: "The customer who asked reads the reply", short: "Read by customers", icon: "headset" },
 };
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-export const typeLook = (type: SubjectType): Look => LOOKS[type] ?? { title: capital(KINDS[type]?.noun ?? type), note: "", icon: "file-lines" };
+export const typeLook = (type: SubjectType): Look => LOOKS[type] ?? { title: capital(type), note: "", icon: "file-lines" };

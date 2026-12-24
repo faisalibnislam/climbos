@@ -3,7 +3,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { clear, draw, said } from "@/screens/dom.fixture";
 
-const sentry = vi.hoisted(() => ({ captureException: vi.fn() }));
+const sentry = vi.hoisted(() => ({ init: vi.fn(), captureException: vi.fn() }));
 vi.mock("@sentry/nextjs", () => sentry);
 const { default: Failed } = await import("./(app)/error");
 afterEach(async () => { await clear(); vi.unstubAllEnvs(); sentry.captureException.mockClear(); });

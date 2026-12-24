@@ -1,7 +1,7 @@
 // What a list calls a test, what kind it is, and how far it is.
 import type { Answer } from "./call";
-import { togetherName } from "./journey";
-import { rowLook } from "./test-types";
+import { togetherName } from "./together";
+import { rowLook } from "./row-look";
 
 export type Test = Answer<"projects.tests">["tests"][number];
 

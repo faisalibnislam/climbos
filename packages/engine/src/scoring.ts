@@ -1,4 +1,5 @@
 // Every number in a report is counted here from the visit records. Claude judges text; it never supplies totals.
+import { letter } from "./facts.ts";
 import { byOpeners, grasped, judged, noGrade, someCount } from "./ad.ts";
 import { INBOX, scenePath } from "./inbox.ts";
 import { inDay } from "./more.ts";
@@ -7,7 +8,6 @@ import { ageBand, completed, ids, isFriction, madeSince, pagesSeen, patienceBand
 
 export type Score = { id: string; title: string; value: number; weight: number; basis: string; letter: string };
 export type Scorecard = { scores: Score[]; overall: number; letter: string };
-export const letter = (v: number) => (v >= 90 ? "A" : v >= 80 ? "B" : v >= 70 ? "C" : v >= 60 ? "D" : "F");
 const average = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0);
 /** Which scale a report's grades are on. 2 since engine 4: people are told that the middle of a scale is a normal answer, and the first scale graded it F. Two scales are never compared as they are. */
 export const gradeScale = (run: Pick<Run, "engine">): 1 | 2 => (madeSince(run, 4) ? 2 : 1);

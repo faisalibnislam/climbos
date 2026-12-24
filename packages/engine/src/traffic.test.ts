@@ -1,7 +1,8 @@
 // A group of people matched to a team's real traffic: what is read from an export, what is kept of it, and who is picked.
 import { describe, expect, test } from "vitest";
 import { fitsTraffic } from "../../../apps/cloud/convex/trafficRules.ts";
-import { builtIn, type Persona } from "./types.ts";
+import { type Persona } from "./types.ts";
+import { builtIn } from "./people.ts";
 import { countryCode, countryName, decodeText, fitOf, groupLine, inCountry, matchPeople, mostlyReturning, readTables, shapeAudience, THREE, trafficShape, unknownShare, typedShape, type Shape, type Table } from "./traffic.ts";
 
 const PEOPLE = "This file lists individual people. Export a summary by country or by device instead. Nothing was kept.";

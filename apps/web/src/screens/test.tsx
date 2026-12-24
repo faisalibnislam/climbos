@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { NOBODY, NOBODY_CAME, NOBODY_SIGNED } from "@climbos/cloud/journeys";
 import { BUSY_PAUSE, chatApp, completed, everyVisit, is, isFriction, leaveTitle, noClicks, noSignups, title, viewport, type Mood, type Run, type Setup, type Step, type Visit } from "@climbos/engine";
-import { call, Problem, refresh, useAct, type Answer, useData } from "@/lib/call";
+import { call, first, Problem, refresh, useAct, type Answer, useData } from "@/lib/call";
 import { heldPage, pageLine, togetherName } from "@/lib/journey";
 import { lineSays } from "@/lib/waiting-line";
 import { DOLLAR, lower, money, plural, when } from "@/lib/format";
@@ -36,7 +36,7 @@ function useTest(team: TeamId, id: string) {
       going = true; clearTimeout(timer);
       let wait = 2000;
       try {
-        const { body, visits: changed, ...info } = await call("runs.get", { team, uuid: id, since: since || undefined });
+        const { body, visits: changed, ...info } = await (since ? call("runs.get", { team, uuid: id, since }) : first("runs.get", { team, uuid: id }));
         if (over) return;
         for (const v of changed) visits.set(v.visit, JSON.parse(v.body) as Visit);
         since = Math.max(1, info.updatedAt - 5000); // a little overlap, so nothing is missed

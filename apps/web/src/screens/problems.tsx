@@ -1,5 +1,7 @@
 "use client";
 // Every problem the tests found, followed from test to test until it is fixed.
+export { severity } from "./problem-looks";
+import { severity, statusLine } from "./problem-looks";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useContext, useEffect, useId, useMemo, useState } from "react";
@@ -14,14 +16,12 @@ import { Button, ButtonLink, Card, Copy, cx, Empty, Icon, type IconName, Notice,
 import { useApp, spends, TestAgain } from "./app";
 import { MOST_REPORTS, offSite, ReportCard } from "./latest-report";
 import { Owner } from "./finding-owner";
-import { statusLine } from "./report-findings-extra";
 import { RunOn, useLocalMcp } from "./chat-app";
 import { useMacInfo } from "@/lib/mac";
-import { macSays, type MacInfo } from "./new-test-types";
+import { macSays, type MacInfo } from "@/lib/mac-says";
 import { useCalled } from "@/lib/use-called";
 
 type Problem = Answer<"problems.list">[number];
-export const severity: Record<Severity, { icon: IconName; tone: "red" | "amber" | "gray" }> = { critical: { icon: "octagon-exclamation", tone: "red" }, high: { icon: "triangle-exclamation", tone: "red" }, medium: { icon: "circle-exclamation", tone: "amber" }, low: { icon: "circle-info", tone: "gray" } };
 
 /** Where a problem stands, in words that don't claim more than is known. */
 function standing(p: Problem) {

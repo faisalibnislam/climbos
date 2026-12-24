@@ -1,4 +1,5 @@
 // Where an ad-to-page test stands, in plain words. The page about it, its exports and the API all read this.
+export { togetherName } from "./together";
 import { AD_UNFINISHED, NOBODY } from "@climbos/cloud/journeys";
 import { asideNote, is, noClicks, type Journey, type Run, type Visit } from "@climbos/engine";
 import { plural } from "./format";
@@ -14,7 +15,6 @@ const resumes = "The landing page test is paused, so it won’t start until some
 const paused = (s: JourneySide) => PAUSED[s.pause ?? "owner"] ?? PAUSED.owner!;
 
 /** What the page about tests that follow each other is called. Null for a comparison, or a test of its own. */
-export const togetherName = (relation: string | null | undefined): string | null => (relation === "adToPage" ? "Ad to page" : relation === "campaign" ? "Whole campaign" : null);
 /** What a landing page test, or a campaign's emails, in line waits for, or null for any other test. One with people done has begun before: its runner was lost, or its report is still to be written. */
 export const pageLine = (t: { relation: string | null; side: number }, done: number): string | null => ((t.relation === "adToPage" || t.relation === "campaign") && t.side ? `This test ${done ? "goes on" : "starts"} when the ${t.side === 1 ? "ad" : "page"} test has finished and a spot is free.` : null);
 export const begun = (visits: Pick<Visit, "status">[]) => visits.some((v) => !is(v.status, "waiting"));

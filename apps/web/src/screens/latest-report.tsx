@@ -5,13 +5,13 @@ import Link from "next/link";
 import { letter, title, type Severity, type SubjectType } from "@climbos/engine";
 import { useData } from "@/lib/call";
 import { day, lower, plural } from "@/lib/format";
-import { typeLook } from "@/lib/test-types";
+import { typeLook } from "@/lib/type-looks";
 import { fixText } from "@/lib/website";
 import { projectHref } from "@/lib/where";
 import { ButtonLink, Card, Copy, cx, Notice, Pad, Tag, textLink, Waiting } from "@/ui/kit";
 import { useApp } from "./app";
 import { Item } from "./problem-item";
-import type { Site } from "./projects";
+import type { Site } from "./project-bits";
 import { useCalled } from "@/lib/use-called";
 import { isNamed } from "@climbos/cloud/named";
 

@@ -1,4 +1,7 @@
 export * from "./types.ts";
+export * from "./facts.ts";
+export * from "./people.ts";
+export * from "./scripts.ts";
 export * from "./schema.ts";
 export * from "./claude.ts";
 export * from "./prices.ts";

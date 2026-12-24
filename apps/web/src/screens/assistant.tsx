@@ -8,7 +8,7 @@ import { useMacInfo } from "@/lib/mac";
 import { Button, cx, Icon, IconButton, Menu, Notice, Waiting } from "@/ui/kit";
 import { ChatJob, useChatChoice } from "./chat-app";
 import { spends, useApp } from "./app";
-import { macSays } from "./new-test-types";
+import { macSays } from "@/lib/mac-says";
 
 type Said = Answer<"assistant.say">;
 const KEPT = "climbos-chat";

@@ -39,6 +39,30 @@ function load<F extends Fn>(fn: F, args: Calls[F]["args"]) {
   kept.set(key, { ...old, at: old?.at ?? 0, loading });
   return loading;
 }
+/** Answers that the server is sending along with the page. Null for one it couldn't get. */
+export type Early = { fn: Fn; args: object; value: Promise<{ value: unknown } | null> }[];
+/** Takes them in before anything asks. On the server this does nothing: what is kept here would be shared by everyone. */
+export function seed(early: Early) {
+  if (typeof window === "undefined") return;
+  for (const { fn, args, value } of early) {
+    const key = keyOf(fn, args);
+    if (kept.has(key)) continue;
+    const loading: Promise<void> = value.catch(() => null).then((got) => {
+      if (kept.get(key)?.loading !== loading) return;
+      if (got) kept.set(key, { value: got.value, at: Date.now() }); else kept.delete(key);
+      if (!got) return load(fn, args as never);
+      tell();
+    });
+    kept.set(key, { at: 0, loading });
+  }
+}
+/** Asks once, or takes the answer that came with the page if it is still new. For screens that keep their own copy. */
+export async function first<F extends Fn>(fn: F, args: Calls[F]["args"]): Promise<Answer<F>> {
+  const key = keyOf(fn, args);
+  await kept.get(key)?.loading;
+  const got = kept.get(key);
+  return got?.value !== undefined && Date.now() - got.at < 5000 ? (got.value as Answer<F>) : await call(fn, args);
+}
 /** Loads again whatever is on screen from these functions. */
 export function refresh(...fns: Fn[]) {
   for (const [key] of kept) if (fns.some((f) => key.startsWith(`${f} `))) {

@@ -17,36 +17,11 @@ import { Button, Card, cx, Field, Icon, Row, Switch, TextArea, tileStep } from "
 import { blank, type Draft, type DraftFile, type DraftSubject, EVERYDAY } from "./app";
 
 export { refuseFile };
+export { pickType } from "@/lib/pick-type";
+export * from "@/lib/mac-says";
+import { pickType } from "@/lib/pick-type";
+import { macPlaysAds, macPlaysDocs, macPlaysEmails, macPlaysMore, macPlaysPages, macPlaysSocial, type MacInfo } from "@/lib/mac-says";
 
-/**
- * What the Mac app says of itself. `pages` is set only by builds whose helper plays Page tests, `emails` by those that play newsletters
- * and cold emails, `ads` by those that play search ads, `social` by those that play social ads, posts, banners, profiles and prototypes, `docs` by those that play the document tests,
- * `more` by those that play sequences, product emails, app listings, videos, AI answers, brand voices, support replies and translated pages,
- * `screenReader` by those that play people who use a screen reader, `confirm` by those that play the second group that confirms findings.
- */
-export type MacInfo = { version?: string; pages?: boolean; emails?: boolean; ads?: boolean; social?: boolean; docs?: boolean; more?: boolean; screenReader?: boolean; confirm?: boolean; panels?: boolean } | null | undefined;
-/** Whether the Mac app plays Page tests, on this Mac or with a chat app. Only its own word counts: missing, older or still asking is no. */
-export const macPlaysPages = (info: MacInfo) => info?.pages === true;
-/** Whether the Mac app plays newsletter and cold email tests, in the same way. */
-export const macPlaysEmails = (info: MacInfo) => info?.emails === true;
-/** Whether the Mac app plays search ad tests, in the same way. */
-export const macPlaysAds = (info: MacInfo) => info?.ads === true;
-/** Whether the Mac app plays social ad, social post, banner, profile and prototype tests, in the same way. */
-export const macPlaysSocial = (info: MacInfo) => info?.social === true;
-/** Whether the Mac app plays deck, proposal, one-pager, press release and job post tests, in the same way. */
-export const macPlaysDocs = (info: MacInfo) => info?.docs === true;
-/** Whether the Mac app plays the types of phase 6 and translated pages, in the same way. */
-export const macPlaysMore = (info: MacInfo) => info?.more === true;
-/** Why the Mac app can't play these people, or null: an older one shows someone who uses a screen reader the page as a picture. */
-export const macUnheard = (info: MacInfo, people: Persona[]) => (info?.screenReader !== true && people.some((p) => p.need === "screenReader") ? "Update the climbOS app to play people who use a screen reader here." : null);
-/** What the Mac app said it plays, as every way to start a test on it passes on. The server refuses what is missing. */
-export const macSays = (info: MacInfo) => ({ macPages: macPlaysPages(info), macEmails: macPlaysEmails(info), macAds: macPlaysAds(info), macSocial: macPlaysSocial(info), macDocs: macPlaysDocs(info), macScreenReader: info?.screenReader === true, ...(macPlaysMore(info) ? { macMore: true } : {}) });
-/** Whether the Mac app plays the second group that confirms a test's findings. 1.7.2 and older ignore it. */
-export const macPlaysConfirm = (info: MacInfo) => info?.confirm === true;
-/** Whether the Mac app said its helper plays panel tests. */
-export const macPlaysPanels = (info: MacInfo) => info?.panels === true;
-/** Whether Confirm findings is offered: on climbOS servers always, on This Mac only when the Mac app says it plays it. */
-export const offersConfirm = (here: boolean, info: MacInfo) => !here || macPlaysConfirm(info);
 /** Whether the Mac app plays this type of test: a website always, anything else only when it says so, and anything newer not yet. */
 export function macPlays(type: SubjectType, info: MacInfo): boolean {
   if (type === "website") return true;
@@ -114,22 +89,6 @@ export function TypeChooser({ value, onChange, children }: { /** Null when none 
 
 /** The page being prepared, when the form shows one. A draft with no type is a website test. */
 export const pageOf = (d: Draft): DraftSubject | undefined => (d.type && d.type !== "website" && d.subject?.type === d.type ? d.subject : undefined);
-
-/** Who takes part once another type is chosen: whoever was picked for it before, else the people who fit it. */
-function readersFor(d: Draft, type: SubjectType): Pick<Draft, "set" | "sets"> {
-  return (d.type ?? "website") === type ? { set: d.set, sets: d.sets } : (d.picked?.[type] ?? { set: usualReaders(type).set, sets: [] });
-}
-/** The draft with another type of test. Each type keeps what was typed for it while the person looks at the others and comes back. */
-export function pickType(d: Draft, type: SubjectType): Draft {
-  if (type === "website") return { ...d, ...readersFor(d, type), type: "website", campaign: undefined, again: undefined };
-  const id = type as DraftSubject["type"], kept = d.subject && d.subject.type !== id ? { ...d.others, [d.subject.type]: d.subject } : { ...d.others };
-  const subject: DraftSubject = d.subject?.type === id ? d.subject : (kept[id] ?? { type: id, title: "", text: "", files: [] });
-  delete kept[id];
-  // Three people are too few for the exchanges of a support test, and an AI answer test has no quick check to switch off.
-  const whole = id === "aiAnswer" || id === "support";
-  // Only a website can be compared with another, or visited signed in.
-  return { ...d, ...readersFor(d, type), campaign: undefined, type, subject, again: d.type === type ? d.again : undefined, others: Object.keys(kept).length ? kept : undefined, kind: whole || d.kind === "competitor" || d.kind === "versions" ? "full" : d.kind, signedIn: false };
-}
 
 /** A link that asks to compare two versions opens the Website form; whatever was typed for other types is cleared. */
 export function fromLink(d: Draft, live: string, preview: string): Draft {

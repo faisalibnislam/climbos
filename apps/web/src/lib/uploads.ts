@@ -1,10 +1,12 @@
 "use client";
 // A Page or email test's files upload as soon as they are added: a place to put each one, the file itself with its progress, then the cloud keeps it for the team.
 // Uploads keep going while the person looks at other pages. Each change goes into the draft, and the New test page listens.
+export { stopUploads } from "./upload-stop";
+import { look, looks } from "@/lib/look";
+import { whenStopped } from "./upload-stop";
 import { useEffect } from "react";
 import { call } from "@/lib/call";
 import { draft, type DraftFile, type DraftSubject, type TeamId } from "@/screens/app";
-import { look, looks } from "@/lib/look";
 import { versionsOf, withVersion } from "@/lib/social-draft";
 import { refuseFile } from "@/lib/test-types";
 import { mimeOf as mimeByName } from "@climbos/cloud/uploads";
@@ -158,7 +160,8 @@ export function removeFile(key: string) {
   patchFiles((files) => files.filter((f) => f.key !== key), key);
 }
 /** Stops every upload, when the page they were for is put away. */
-export function stopUploads() {
+function stopAll() {
   for (const job of jobs.values()) { job.cancelled = true; job.request?.abort(); }
   jobs.clear();
 }
+whenStopped(stopAll);

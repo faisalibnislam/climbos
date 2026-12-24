@@ -94,6 +94,4 @@ export function withFaces<P extends Person>(people: P[], looks: (Look | undefine
 }
 /** How the person in a picture looks, so another picture can be like it. */
 export const lookOf = (face: string): Look | undefined => Object.keys(groups).find((k) => ids(k).includes(face))?.split(".")[1] as Look | undefined;
-/** Someone's picture, also for people saved before there were any. */
-export const faceUrl = (face: string, size: 128 | 512 = 128) => `https://avatars.climbos.app/${size}/${face}.webp`;
 export const faceOf = (p: Person): string => p.face ?? chooseFace(p);

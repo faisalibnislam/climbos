@@ -1,5 +1,5 @@
 // One visitor's private browser in the cloud: WebKit, with its own cookies and storage, gone when the visit ends.
-import { cutUnits, differs, extraScripts, imageScale, noHalves, OwnFault, sameSite, text, viewport, type Around, type Browser, type Device, type Need, type Page, type Picture, type Point } from "@climbos/engine";
+import { cutUnits, differs, extraScripts, imageScale, noHalves, OwnFault, sameSite, scripts, text, viewport, type Around, type Browser, type Device, type Need, type Page, type Picture, type Point } from "@climbos/engine";
 import { SCENE_HOST, type Scene } from "@climbos/scenes";
 import { webkit, type Browser as Engine, type BrowserContext, type Frame, type Page as Tab, type Request, type Route } from "playwright";
 import sharp from "sharp";
@@ -9,7 +9,7 @@ import type { Proxy } from "./net.ts";
 import { CLOSED_PAGE, FORM_PAGE, noForms, NOT_SENT, onward, type Manners, type Said } from "./polite.ts";
 
 export { differs };
-const s = text.scripts;
+const s = scripts;
 /** What a page's script gave back. The scripts cut long texts, which can leave half an emoji. */
 const clean = <T>(v: T): T => (typeof v === "string" ? noHalves(v) : Array.isArray(v) ? v.map(clean) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, clean(x)])) : v) as T;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
