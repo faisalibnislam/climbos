@@ -210,7 +210,7 @@ describe("a test that breaks on climbOS's side", () => {
     }
   });
   test("knows climbOS's own faults by the engine's and the runner's words", () => {
-    for (const said of [cutOff().message, unreadable().message, SEARCH_OFF, "climbOS isn’t connected to Claude yet. An admin can add the key under Admin."]) expect(climbosFault(said)).toBe(true);
+    for (const said of [cutOff().message, unreadable().message, SEARCH_OFF, "No visitor finished, so there is nothing to report. The first problem was: climbOS’s server was too busy to take a picture of the page.", "climbOS isn’t connected to Claude yet. An admin can add the key under Admin."]) expect(climbosFault(said)).toBe(true);
     for (const said of [undefined, "The website didn’t open.", "Anthropic doesn’t accept your team’s key."]) expect(climbosFault(said)).toBe(false);
   });
 });

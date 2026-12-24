@@ -1,8 +1,9 @@
 // One visitor's private browser in the cloud: WebKit, with its own cookies and storage, gone when the visit ends.
-import { cutUnits, differs, extraScripts, imageScale, noHalves, sameSite, text, viewport, type Around, type Browser, type Device, type Need, type Page, type Picture, type Point } from "@climbos/engine";
+import { cutUnits, differs, extraScripts, imageScale, noHalves, OwnFault, sameSite, text, viewport, type Around, type Browser, type Device, type Need, type Page, type Picture, type Point } from "@climbos/engine";
 import { SCENE_HOST, type Scene } from "@climbos/scenes";
 import { webkit, type Browser as Engine, type BrowserContext, type Frame, type Page as Tab, type Request, type Route } from "playwright";
 import sharp from "sharp";
+import { calm } from "./calm.ts";
 import { Ears, LISTENS } from "./heard.ts";
 import type { Proxy } from "./net.ts";
 import { CLOSED_PAGE, FORM_PAGE, noForms, NOT_SENT, onward, type Manners, type Said } from "./polite.ts";
@@ -104,6 +105,22 @@ const MARK = `const seen = (document.body ? document.body.innerText : '').replac
   const parts = [...document.querySelectorAll('button,a,input,select,textarea,summary,details,[role],[aria-pressed],[aria-expanded],[aria-checked],[aria-selected]')].slice(0, 3000).map((e) => [e.className && e.className.baseVal === undefined ? e.className : '', e.checked, e.open, e.type === 'password' ? '' : e.value, e.getAttribute('aria-pressed'), e.getAttribute('aria-expanded'), e.getAttribute('aria-checked'), e.getAttribute('aria-selected')].join());
   let h = 5381; for (const c of seen + parts.join('|')) h = (Math.imul(h, 33) ^ c.codePointAt(0)) >>> 0;
   return h.toString(36);`;
+/** Where a press leads: the address of the link under it, if there is one. */
+const LEADS = `const a = document.elementFromPoint(x, y)?.closest('a[href]'); return a && /^https?:$/.test(a.protocol) && !a.hasAttribute('download') ? a.href : null;`;
+/** What can be pressed on the screen that was just pictured, and where it was. */
+const SEEN = `const all = [...document.querySelectorAll('a[href],button,input,select,textarea,summary,label,[role=button],[role=link],[role=tab],[role=menuitem],[onclick]')].slice(0, 3000);
+  Object.defineProperty(window, '__climbSeen', { value: all.map((e) => [e, e.getBoundingClientRect()]).filter(([, r]) => r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight), configurable: true, enumerable: false }); return true;`;
+/** How far the thing that was under this point has moved since. A carousel or a late banner moves a page while Claude thinks; a person's hand would follow. */
+const MOVED = `const was = (window.__climbSeen || []).filter(([e, r]) => e.isConnected && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom).sort((a, b) => a[1].width * a[1].height - b[1].width * b[1].height)[0];
+  if (!was) return null; const now = was[0].getBoundingClientRect(), dx = now.left - was[1].left, dy = now.top - was[1].top, to = { x: x + dx, y: y + dy };
+  if ((Math.abs(dx) < 4 && Math.abs(dy) < 4) || !now.width || !now.height || to.x < 0 || to.y < 0 || to.x >= innerWidth || to.y >= innerHeight) return null;
+  const top = document.elementFromPoint(to.x, to.y); return top && (was[0].contains(top) || top.contains(was[0])) ? to : null;`;
+/** How long a pressed link gets to change the page, in milliseconds. */
+const LATE = 5000;
+/** What a page asks for when something on it is pressed. Pictures and films may come later. */
+const ASKED = new Set(["fetch", "xhr", "script", "stylesheet"]);
+/** An address without what follows the #. */
+const pageOf = (url: string) => url.split("#")[0]!;
 export class CloudBrowser implements Browser {
   crashed = false;
   /** The server's answer for the page on screen. */
@@ -119,6 +136,10 @@ export class CloudBrowser implements Browser {
   private dialog: string | null = null;
   private loadError: string | null = null;
   private pending: Request | null = null;
+  /** What the page has asked for and not had yet, with when it asked. */
+  private asking = new Map<Request, number>();
+  /** A press on a link to another page, until the page has changed. */
+  private leads: { from: string; until: number } | null = null;
   private zoom: number;
   private closed = false;
   private readonly ears: Ears;
@@ -202,7 +223,9 @@ export class CloudBrowser implements Browser {
       void d.dismiss().catch(() => {});
     });
     this.tab.on("crash", () => { this.crashed = true; });
-    this.tab.on("request", (r) => { if (ours(r)) this.pending = r; });
+    this.tab.on("request", (r) => { if (ours(r)) this.pending = r; if (ASKED.has(r.resourceType())) this.asking.set(r, Date.now()); });
+    this.tab.on("requestfinished", (r) => { this.asking.delete(r); });
+    this.tab.on("requestfailed", (r) => { this.asking.delete(r); });
     this.tab.on("response", (r) => { if (ours(r.request())) this.status = r.status(); });
     this.tab.on("framenavigated", (f) => { if (f === main) this.pending = null; });
     // An answer that isn't a page, such as a download, never reaches "framenavigated".
@@ -251,10 +274,13 @@ export class CloudBrowser implements Browser {
     await wait(350);
     while (!this.closed && !this.crashed && !this.loadError && Date.now() - since < longest * 1000 && (await this.loading())) await wait(100);
     const loaded = (Date.now() - since) / 1000;
+    // An app that changes its own pages can take a while on a busy machine. Someone who pressed a link waits for it, and that wait isn't told as the page's.
+    while (this.leads && !this.closed && !this.crashed && !this.loadError && !this.stopped.length && this.dialog === null && Date.now() < this.leads.until && pageOf(this.tab.url()) === this.leads.from) await wait(100);
+    this.leads = null;
     // Pages built in the browser keep adding text after loading; wait until the amount stops changing.
     for (let n = 0, last = -1; n < 8 && !this.closed && !this.crashed; n++) {
       const now = (await this.state()).textLength;
-      if (now === last && now > 0) break;
+      if (now === last && now > 0 && ![...this.asking.values()].some((at) => at >= since)) break;
       last = now;
       await wait(300);
     }
@@ -268,8 +294,18 @@ export class CloudBrowser implements Browser {
   }
   async picture(): Promise<Picture> {
     let png: Buffer;
+    const started = Date.now();
     try { png = await this.tab.screenshot({ type: "png", timeout: 15_000, caret: "initial", animations: "allow" }); }
-    catch (e) { if (this.closed || this.crashed) throw e; await wait(1000); png = await this.tab.screenshot({ type: "png", timeout: 15_000 }); }
+    catch (e) {
+      if (this.closed || this.crashed) throw e;
+      calm.took(Date.now() - started);
+      await wait(1000);
+      // A machine with too many heavy pages open needs longer. If this fails too, the page had no part in it.
+      try { png = await this.tab.screenshot({ type: "png", timeout: 45_000 }); }
+      catch (e) { if (this.closed || this.crashed || !(e instanceof Error) || e.name !== "TimeoutError") throw e; throw new OwnFault("climbOS’s server was too busy to take a picture of the page."); }
+    }
+    calm.took(Date.now() - started);
+    if (!this.closed && !this.crashed) await this.run(SEEN);
     const size = viewport(this.device), scale = imageScale(this.device);
     return await encode(png, size.width * scale, size.height * scale, this.need === "colorBlind");
   }
@@ -307,7 +343,11 @@ export class CloudBrowser implements Browser {
   options = async (p: Point) => (await this.run<{ options: string[] }>(s.probe, this.at(p)))?.options ?? [];
   async hover(p: Point) { const q = this.at(p); await this.act(() => this.tab.mouse.move(q.x, q.y)); await wait(120); }
   async click(p: Point) {
+    const q = this.at(p), moved = await this.run<Point | null>(MOVED, q);
+    if (moved) p = { x: moved.x * this.zoom, y: moved.y * this.zoom };
     await this.hover(p);
+    const from = pageOf(this.tab.url()), to = await this.run<string | null>(LEADS, this.at(p));
+    this.leads = to && pageOf(to) !== from ? { from, until: Date.now() + LATE } : null;
     await this.act(() => this.tab.mouse.down());
     await wait(60);
     await this.act(() => this.tab.mouse.up());

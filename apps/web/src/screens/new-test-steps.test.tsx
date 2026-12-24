@@ -7,14 +7,14 @@ import { clear, click, draw, find, said, type } from "./dom.fixture";
 
 const TEAM = vi.hoisted(() => ({ defaults: { spendLimit: 20_000_000, visitorCount: 10, parallel: 2 }, use: Object.fromEntries(["visitors", "report", "prepare", "situations", "check"].map((k) => [k, "claude-haiku-5-5"])), models: false, pays: "credit" }));
 Object.defineProperty(TEAM, "costs", { enumerable: true, get: () => costsOf(TEAM.use as never) });
-const at = vi.hoisted(() => ({ balance: 5_000_000, call: vi.fn(async (_fn: string, _args: unknown): Promise<unknown> => ({ uuid: "r1", status: "queued" })) }));
+const at = vi.hoisted(() => ({ balance: 5_000_000, sets: [] as unknown[], call: vi.fn(async (_fn: string, _args: unknown): Promise<unknown> => ({ uuid: "r1", status: "queued" })) }));
 vi.mock("server-only", () => ({}));
 // The address bar is the real one of the pretend browser, as Next reads it after history.replaceState.
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), useSearchParams: () => new URLSearchParams(window.location.search), usePathname: () => "/app/new" }));
 vi.mock("@/lib/mac", async (original) => ({ ...(await original<object>()), useMac: () => false, useMacInfo: () => null, useMacSignIns: () => ({ hosts: [], again: () => {} }) }));
 vi.mock("@/lib/call", async (original) => ({
   ...(await original<object>()), call: at.call, refresh: () => {},
-  useData: (fn: string, args: unknown) => ({ data: args ? ({ "projects.names": { names: [], last: { any: null, types: [] } }, "teams.get": TEAM, "credits.balance": { balance: at.balance } } as Record<string, unknown>)[fn] : undefined, error: undefined }),
+  useData: (fn: string, args: unknown) => ({ data: args ? ({ "projects.names": { names: [], last: { any: null, types: [] } }, "teams.get": TEAM, "runs.sets": at.sets, "credits.balance": { balance: at.balance } } as Record<string, unknown>)[fn] : undefined, error: undefined }),
 }));
 vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: () => ({ team: "t1", role: "member", me: { staff: false } }) }));
 const { blank, draft } = await import("./app"), { opened, pickType } = await import("./new-test-types"), { NewTest } = await import("./new-test");
@@ -27,8 +27,20 @@ const heading = () => document.activeElement?.getAttribute("data-head");
 const start = () => find("button", /^(Start|Schedule)/) as HTMLButtonElement;
 /** What Enter in a field does in a form with a Next button. */
 const enter = async () => act(async () => { document.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
-beforeEach(() => { draft.now = blank(); at.balance = 5_000_000; at.call.mockClear(); Object.assign(opened, { types: false, options: null, people: false }); });
+beforeEach(() => { draft.now = blank(); at.balance = 5_000_000; at.sets = []; at.call.mockClear(); Object.assign(opened, { types: false, options: null, people: false }); });
 afterEach(clear);
+
+describe("a group with nobody in it", () => {
+  test("can't be sent, and New test says so in words that lead to the group", async () => {
+    at.sets = [{ id: "mine", name: "Tea lovers", about: "", people: "[]", hidden: false }];
+    draft.now = { ...blank(), address: "larkmoor.example", set: "mine" };
+    await open("?step=3");
+    expect(said()).toContain("Nobody is in “Tea lovers” yet.");
+    expect(start().disabled || start().getAttribute("aria-disabled") === "true").toBe(true);
+    await click("button", "Nobody is in “Tea lovers” yet.");
+    expect(step()).toBe(2); expect(starts()).toHaveLength(0);
+  });
+});
 
 describe("one way through", () => {
   test("Next leads through the steps, and only the last one can start", async () => {

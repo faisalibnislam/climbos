@@ -43,13 +43,23 @@ const plainName = (t: string) => unescapeCss(t.trim()).replace(/^(["'])(.*)\1$/s
 const keyframeNames = (css: string[]) => new Set(css.flatMap((c) => [...c.matchAll(/@(?:-[a-z]+-)?keyframes\s+("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?:\\[0-9a-f]{1,6}\s?|\\.|[^\s{\\])+)/gi)].map((m) => plainName(m[1]!)).filter((n) => /^[\w-]+$/.test(n))));
 type Names = Set<string>;
 
+// The words a background may hold beside its colour.
+const NOT_COLORS = new Set("none repeat repeat-x repeat-y no-repeat space round scroll fixed local center top bottom left right cover contain auto border-box padding-box content-box inherit initial unset revert important".split(" "));
+/** The colour of a background that also names a picture. Without it, white words on a dark band would be white on white. Null when there is none, or when anything but a picture is left. */
+function colorBehind(v: string): string | null {
+  const rest = v.replace(/url\(\s*(?:"[^"]*"|'[^']*'|[^"'()]*)\s*\)/gi, " ");
+  if (BAD_VALUE.test(rest) || !/^[\w\s#%.,()/!-]*$/.test(rest)) return null;
+  const exact = /#[0-9a-f]{3,8}\b|\b(?:rgb|hsl)a?\([\d\s.,%/]*\)/i.exec(rest)?.[0];
+  return exact ?? rest.toLowerCase().match(/(?<![\w#%.-])[a-z][a-z-]*(?![\w(-])/g)?.find((w) => !NOT_COLORS.has(w)) ?? null;
+}
+
 // A declaration is kept unless it could load or run something. Position is only kept when it is
 // plainly static, relative or absolute: anything else (fixed, sticky, var(), env()) becomes static.
 function declOk(prop: string, value: string, names: Names): string | null {
   const p = unescapeCss(prop).trim().toLowerCase();
   if (BAD_PROP.test(p)) return null;
   const v = unescapeCss(value);
-  if (BAD_VALUE.test(v)) return null;
+  if (BAD_VALUE.test(v)) return p === "background" ? colorBehind(v) : null;
   if (p === "position") return /^\s*(?:static|relative|absolute)\s*$/i.test(v) ? value : "static";
   if (/^(?:-webkit-)?animation(?:-name)?$/.test(p)) return value.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?:[\w-]|\\[0-9a-f]{1,6}\s?|\\.)+/gi, (t) => { const n = plainName(t); return names.has(n) ? PREFIX + n : t; });
   return value;

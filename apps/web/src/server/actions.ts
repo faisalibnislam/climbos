@@ -22,7 +22,7 @@ import { pictures } from "./import";
 import { textsOf } from "./report";
 import { deviceName, forget, ipOf, isMacApp, keep } from "./session";
 import type { CampaignInput } from "./campaign-start";
-import { assemble, audiencesOf, people, prepare, prepareAudiences, retest, startAudiences, startTest, adVersions, subjectVersions, type StartInput } from "./tests";
+import { assemble, audiencesOf, groupPeople, people, prepare, prepareAudiences, retest, startAudiences, startTest, adVersions, subjectVersions, type StartInput } from "./tests";
 import { createPanel, panelRemembers } from "./panel";
 import { subjectOptions } from "./rewrite";
 import { adOptions } from "./rewrite-ad";
@@ -338,7 +338,7 @@ export const custom = {
     return await describePeople(token, p.team, list, use.people, a.request.signal, testType(p.type));
   },
   "people.save": async (a: Ask, p: { team: Team; id: string; name: string; about?: string; people: Persona[] | null; hidden?: boolean; basedOn?: string; /** The shares its people were matched to. Empty clears them. */ traffic?: string }) => {
-    const list = p.people === null ? null : withFaces(people.parse(p.people) as Persona[]);
+    const list = p.people === null ? null : withFaces(groupPeople.parse(p.people) as Persona[]);
     const about = z.string().trim().max(200, "Keep the description to 200 characters.").optional().parse(p.about);
     // The one line about customer notes or traffic. Never the notes or the file themselves.
     const basedOn = z.string().trim().max(200).regex(/^[^\r\n]*$/).optional().parse(p.basedOn), traffic = z.string().optional().parse(p.traffic);

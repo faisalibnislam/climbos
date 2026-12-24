@@ -9,7 +9,7 @@ import type { Blank } from "./blanks.ts";
 import { cutText } from "./post.ts";
 import { settle } from "./settle.ts";
 import { countryCode } from "./traffic.ts";
-import { completed, deviceFor, isComplete, newVisit, slimVisit, type Analysis, type Audit, type Leaning, type Run, type Setup, type Subject, type Visit } from "./types.ts";
+import { completed, deviceFor, isComplete, newVisit, OwnFault, slimVisit, type Analysis, type Audit, type Leaning, type Run, type Setup, type Subject, type Visit } from "./types.ts";
 import { playVisit, type Browsers } from "./visitor.ts";
 
 export type Pause = "owner" | Waits;
@@ -54,7 +54,7 @@ export class RunEngine {
 
   private playing = false;
 
-  constructor(readonly run: Run, private tools: { brain: Brain; browsers: Browsers; audit: Auditor; /** For a test that goes on after its page was checked: throws when nobody may be sent there any more. */ again?: (setup: Setup, signal: AbortSignal) => Promise<void>; store: Store; /** The blanks only the sender could fill in, and the text they are in. */ blanks?: (signal: AbortSignal) => Promise<{ blanks: Blank[]; text: string }>; previous?: Run; /** What the team found useful, by finding area. */ leanings?: Leaning[]; /** Shorter in climbOS's own tests. */ busy?: typeof BUSY }) { if (run.ending) { this.ending = true; this.visitors.abort(new Stopped()); } }
+  constructor(readonly run: Run, private tools: { brain: Brain; browsers: Browsers; audit: Auditor; /** Told when climbOS's own machine cut a visit short, so somebody hears of it. */ ours?: (e: OwnFault) => void; /** For a test that goes on after its page was checked: throws when nobody may be sent there any more. */ again?: (setup: Setup, signal: AbortSignal) => Promise<void>; store: Store; /** The blanks only the sender could fill in, and the text they are in. */ blanks?: (signal: AbortSignal) => Promise<{ blanks: Blank[]; text: string }>; previous?: Run; /** What the team found useful, by finding area. */ leanings?: Leaning[]; /** Shorter in climbOS's own tests. */ busy?: typeof BUSY }) { if (run.ending) { this.ending = true; this.visitors.abort(new Stopped()); } }
 
   // Control
 
@@ -249,6 +249,7 @@ export class RunEngine {
     if (this.asks && waiting.length) { await this.tools.again?.(run.setup, signal); this.asks = false; }
     const put = (v: Visit) => { const n = list.findIndex((x) => x.id === v.id); list[n] = v; keep(v); };
     let fatal: unknown = null;
+    const again = new Set<string>();
     const worker = async () => {
       for (let v = waiting.shift(); v && !fatal; v = waiting.shift()) {
         const visit = v;
@@ -260,6 +261,9 @@ export class RunEngine {
         } catch (e) {
           // One visitor's failure doesn't end the test, unless it would hit every visitor, such as a rejected key.
           if (signal.aborted || (e instanceof ClaudeError && e.stopsRun)) { fatal ??= signal.aborted ? signal.reason : e; this.visitors.abort(fatal); return; }
+          if (e instanceof OwnFault) this.tools.ours?.(e);
+          // Once more, after the others, when the machine has had time to calm down.
+          if (e instanceof OwnFault && !again.has(visit.id)) { again.add(visit.id); put(visit); waiting.push(visit); continue; }
           put({ ...list.find((x) => x.id === visit.id)!, status: { failed: { _0: e instanceof Error ? e.message : String(e) } } });
         }
       }

@@ -231,6 +231,8 @@ export function quickPeople(all: Persona[]): Persona[] {
 }
 
 export const deviceFor = (s: Setup, p: Persona): Device => (s.devices === "mixed" ? p.device : s.devices);
+/** climbOS's own machine let a visit down, such as by being too busy. The visit is played again; the thing under test had no part in it. */
+export class OwnFault extends Error {}
 export const newVisit = (id: string, persona: Persona, device: Device): Visit => ({ id, persona, device, situation: "", status: { waiting: {} }, steps: [], leaveReason: "not_leaving", patienceLeft: 100 });
 export function newRun(id: string, setup: Setup, date = new Date()): Run {
   return {

@@ -5,6 +5,7 @@ import { nodeDns, type Dns } from "@climbos/email/node";
 import { reportError } from "@climbos/errors/node";
 import type { Scene } from "@climbos/scenes";
 import { auditor, stillWelcome } from "./audit.ts";
+import { calm } from "./calm.ts";
 import { heaviness, room, ROOM } from "./room.ts";
 import { CannotOpen, CloudBrowser, launch, Shared } from "./browser.ts";
 import { send, type Cloud, type Gateway } from "./gateway.ts";
@@ -185,6 +186,7 @@ export class Worker {
     const live = subject !== undefined && kindOf(run.setup).live?.(subject) === true;
     const engine: RunEngine = new RunEngine(run, {
       brain, store, previous: c.previous ? (JSON.parse(c.previous.body) as Run) : undefined, leanings: c.leanings as Leaning[],
+      ours: (e) => reportError(e, { run: uuid }),
       audit: async (setup, progress, signal) => {
         if (subject && live) return await liveAuditor(await engineOf(), proxy, kindOf(setup), subject)(setup, progress, signal);
         if (subject) {
@@ -201,7 +203,7 @@ export class Worker {
       blanks: subject && !live ? async (signal) => { const s = await sceneOf(signal); return { blanks: s.open(), text: s.words }; } : undefined,
       again: manners ? async (setup, signal) => await stillWelcome(await engineOf(), proxy, manners, setup.url, signal) : undefined,
       // `look` says whether an email reader's screen is dark, and which searcher this is.
-      browsers: async (device, need, signal, locale, look) => live
+      browsers: async (device, need, signal, locale, look) => (await calm.enter(signal), live)
         ? await openLive(await engineOf(), device, need, proxy, signal, locale)
         : subject
         ? await seated((await sceneOf(signal))(device, look?.reader), signal, async (scene) => CloudBrowser.open(await engineOf(), device, need, proxy, signal, null, locale, scene, look?.dark === undefined ? undefined : look.dark ? "dark" : "light"))

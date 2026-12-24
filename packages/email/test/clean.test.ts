@@ -266,3 +266,19 @@ describe("clean: small fixes", () => {
     expect(r.links.map((l) => l.text)).toEqual(["Link to shop.example", "Email to hi@shop.example", "Link", "Read", ""]);
   });
 });
+
+describe("clean: a colour behind a picture (E16)", () => {
+  // White words on a dark band were left white on white when the band's picture was taken out together with its colour.
+  const style = (css: string) => /style="([^"]*)"/.exec(clean(email(`<div style="${css}">Hi</div>`), o).html)?.[1] ?? "";
+  it("keeps the colour and never the picture", () => {
+    expect(style("background:#123456 url(https://evil.example/a.png) no-repeat center;color:#fff")).toBe("background:#123456;color:#fff");
+    expect(style("background:url('https://evil.example/a.png') navy")).toBe("background:navy");
+    expect(style("background:url(&quot;https://evil.example/a(1).png&quot;) center / cover, rgb(10, 20, 30)")).toBe("background:rgb(10, 20, 30)");
+    expect(clean(email("<style>.a{background:#0a0 url(//evil.example/x)}</style><p class=a>Hi</p>"), o).css).toContain("background:#0a0");
+  });
+  it("still drops the whole line when it has no colour, or hides something else", () => {
+    for (const css of ["background:url(//evil.example/x)", "background:url(//evil.example/x) no-repeat center top / cover", "background-image:url(//evil.example/x)", "background:#123 image-set(url(//evil.example/x) 1x)", "background:#123 expression(alert(1))", "background:u\\72l(//evil.example/x)"])
+      expect([css, style(css)]).toEqual([css, ""]);
+    expect(style("background:#123 u\\72l(//evil.example/x)")).toBe("background:#123");
+  });
+});

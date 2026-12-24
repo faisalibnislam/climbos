@@ -40,7 +40,7 @@ const blank = (): Persona => ({
 export function Visitors() {
   const { team, role } = useApp(), { sets, loaded: ready } = useSets(), loaded = ready && spends(role), asked = useSearchParams().get("set");
   const [chosen, setChosen] = useState(asked ?? EVERYDAY), [find, setFind] = useState(""), [editing, setEditing] = useState<Persona | null>(null), [writing, setWriting] = useState(false), [making, setMaking] = useState(false), [matching, setMatching] = useState(false), [late, setLate] = useState<Late | null>(null), [asks, setAsks] = useState<"delete" | null>(null), [gone, setGone] = useState<Persona | null>(null), [about, setAbout] = useState(false), [world, setWorld] = useState(false);
-  const { error, act } = useAct(), set = sets.find((s) => s.id === chosen) ?? sets[0]!, full = set.people.length >= MOST;
+  const { error, setError, act } = useAct(), set = sets.find((s) => s.id === chosen) ?? sets[0]!, full = set.people.length >= MOST;
   const shown = useMemo(() => { const q = find.trim().toLowerCase(); return set.people.filter((p) => !q || `${p.name} ${summary(p)} ${p.language} ${title("need", p.need)} ${title("device", p.device)}`.toLowerCase().includes(q)); }, [set, find]);
   /** Saves a group. Leave out what doesn't change; people null deletes the group, or restores a built-in one. */
   const save = (s: Set, change: Parameters<typeof saveSet>[2]) => act(() => saveSet(team, s.id, change));
@@ -51,7 +51,7 @@ export function Visitors() {
       <PageHeader title="People" subtitle="Who visits when you test" width="max-w-[1180px]" />
       <div className="mx-auto w-full max-w-[1180px] px-gutter pb-28 pt-5">
       <div className="flex flex-wrap items-center gap-2">
-        <Groups sets={sets} value={set.id} onChange={(id) => { setChosen(id); setFind(""); }} />
+        <Groups sets={sets} value={set.id} onChange={(id) => { setChosen(id); setFind(""); setError(null); }} />
         {loaded && <>
           <Button icon="plus" onClick={() => setMaking(true)}>New group</Button>
           <Button icon="globe" onClick={() => setWorld(true)}>From a country</Button>

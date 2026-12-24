@@ -46,6 +46,8 @@ export const persona = z.object({
   ...(Object.fromEntries(TRAITS.map((t) => [t, trait])) as Record<Trait, typeof trait>),
 });
 export const people = z.array(persona).min(1).max(50);
+/** A saved group may have nobody in it: one just started, one whose last person left, or a built-in one that was deleted. */
+export const groupPeople = z.array(persona).max(50);
 
 /** The smallest limit of one test, in hundreds of credits. */
 const modelId = z.string().refine((id) => models.some((m) => m.id === id), "Choose one of the listed models.");
@@ -136,7 +138,7 @@ type PanelId = Args<"web", "panels.start">["panel"];
 
 /** The set everyone starts with. A changed copy is stored under the same id the Mac app uses. */
 export const EVERYDAY = "built-in";
-export const readPeople = (json: string): Persona[] => { try { return people.parse(JSON.parse(json)) as Persona[]; } catch { return []; } };
+export const readPeople = (json: string): Persona[] => { try { return groupPeople.parse(JSON.parse(json)) as Persona[]; } catch { return []; } };
 
 /** Keeps a file the web server holds, the way the browser would: a place to send it, the file, then the team's record of it. */
 export async function keep(who: { token: string; team: NonNullable<TeamId> }, file: { bytes: Uint8Array; mime: string; name: string }): Promise<string> {
@@ -898,7 +900,16 @@ async function stands(who: { token: string; team: NonNullable<TeamId> }, made: P
 }
 /** The names programs use for a test's settings, where they differ from ours. */
 const outside: Record<string, string> = { count: "visitors", spendLimit: "credits_limit", set: "visitor_set", visitorModel: "visitor_model", reportModel: "report_model", other: "compare_with", ownLanguage: "own_language", condition: "trial_condition", landing: "landing_page" };
-export const readable = (e: z.ZodError) => { const i = e.issues[0]!; return i.code === "custom" ? i.message : `${i.path.map((p) => outside[String(p)] ?? String(p)).join(".") || "The request"}: ${i.message}`; };
+/** Zod's own words are for programmers ("Too small: expected array to have >=1 items"). Messages written here stay as they are. */
+function plain(i: z.core.$ZodIssue): string {
+  if (i.code === "too_small" && i.message.startsWith("Too small")) {
+    const least = Number(i.minimum) + (i.inclusive === false ? 1 : 0);
+    return i.origin === "array" || i.origin === "set" ? `Add at least ${least}.` : i.origin === "string" ? (least === 1 ? "This can’t be empty." : `Use at least ${least} characters.`) : i.inclusive === false ? `Use more than ${i.minimum}.` : `Use ${i.minimum} or more.`;
+  }
+  if (i.code === "too_big" && i.message.startsWith("Too big")) return i.origin === "array" || i.origin === "set" ? `Keep it to ${i.maximum} at most.` : i.origin === "string" ? `Keep it to ${i.maximum} characters.` : i.inclusive === false ? `Use less than ${i.maximum}.` : `Use ${i.maximum} or less.`;
+  return i.message;
+}
+export const readable = (e: z.ZodError) => { const i = e.issues[0]!; return i.code === "custom" ? i.message : `${i.path.map((p) => outside[String(p)] ?? String(p)).join(".") || "The request"}: ${plain(i)}`; };
 
 export function assemble(stored: { body: string; visits: { visit: string; body: string }[] }): Run {
   const run = JSON.parse(stored.body) as Run;

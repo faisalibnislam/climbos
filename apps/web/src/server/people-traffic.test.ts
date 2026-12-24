@@ -46,3 +46,9 @@ test("the assistant adding people to a group clears its traffic; a new group has
   await decide(who, "c1", true, "/app");
   expect(saved.map((s) => [s.count, s.traffic])).toEqual([[4, ""], [2, undefined]]);
 });
+test("a group may be empty: one that starts empty, one whose last person left, and a built-in one that is deleted", async () => {
+  await save({ people: [] });
+  await save({ id: builtIn[1]!.id, people: [], hidden: true });
+  expect(saved.map((s) => [s.people, s.count, s.hidden])).toEqual([["[]", 0, undefined], ["[]", 0, true]]);
+  await expect(save({ people: Array.from({ length: 51 }, () => people[0]!) })).rejects.toThrow();
+});
