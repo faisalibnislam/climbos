@@ -270,6 +270,12 @@ describe("people's details", () => {
     expect(await t.run((c) => c.db.query("shares").collect())).toEqual([]);
     expect((await t.query(i.runs.get, { ...at(ann), uuid: run.uuid })).status).toBe("finished");
   });
+  test("go with the team when it is erased", async () => {
+    const t = start(), { key, ann } = await connect(t); await t.mutation(i.intake.add, want(key, { name: "Sam" }));
+    await t.run((c) => c.db.patch(ann.team, { deletedAt: NOW })); vi.setSystemTime(NOW + 31 * DAY);
+    for (let n = 0; n < 5; n++) await t.mutation(i.teams.purge, {});
+    expect(await t.run(async (c) => [await c.db.get(ann.team), ...(await c.db.query("asks").collect()), ...(await c.db.query("intakes").collect())])).toEqual([null]);
+  });
   test("an address outside the team hears nothing until it says yes", async () => {
     const t = start(), { key, ann, id } = await connect(t, { start: "approve", tell: ["hello@airly.io"] }), ask = (await mails(t)).find((m) => m.to === "hello@airly.io")!;
     expect(ask.subject).toBe("Get audit requests from Airly?");

@@ -357,7 +357,7 @@ export const purge = internalMutation({
 /** Everything a team has besides its tests, as much as one step may erase. True once nothing is left, and only then may the team itself go. */
 async function eraseRows(ctx: MutationCtx, team: Id<"teams">): Promise<boolean> {
   const left = room();
-  for (const table of ["members", "invites", "visitorSets", "apiKeys", "oauthGrants", "webhooks", "folders", "clients", "schedules", "trackers", "studies", "portals", "savedSearches", "channels", "projects", "chats", "chatJobs"] as const)
+  for (const table of ["members", "invites", "visitorSets", "apiKeys", "oauthGrants", "webhooks", "folders", "clients", "schedules", "trackers", "studies", "portals", "savedSearches", "channels", "projects", "chats", "chatJobs", "asks", "intakes"] as const)
     if (!(await clear(ctx, left, ctx.db.query(table).withIndex("by_team", (q) => q.eq("team", team))))) return false;
   return (await clear(ctx, left, ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team))))
     && (await clear(ctx, left, ctx.db.query("notes").withIndex("by_team_host", (q) => q.eq("team", team))))
