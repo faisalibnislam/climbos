@@ -9,7 +9,6 @@ import { LEAST_WATCHERS, MOST_WATCHERS } from "./audiences";
 import { REFUSES, robotsSay } from "../robots";
 import { bodyOf, budget, firstOf, some } from "./bodies";
 import { cut } from "./cut";
-import { NOISE } from "./digest";
 import { folderOf } from "./folders";
 import { checkUrl } from "./hooks";
 import { DAY, fail, HOUR, normHost, randomToken } from "./lib";
@@ -18,6 +17,7 @@ import { send } from "./mail";
 import { DOLLAR } from "./money";
 import { AGENT, begin, changed, letter, lookAt, MOST, points, readPage, shown, site } from "./schedules";
 import { cancelWaiting, TURNED_OFF } from "./runs";
+import { NOISE } from "./same";
 import { every, runKind, runStatus } from "./schema";
 import { fineLimit } from "./studies";
 

@@ -314,8 +314,9 @@ describe("a campaign beside other tests", () => {
     for (const r of list.slice(0, 3)) { expect(alone(r)).toBe(true); expect(earlierOf(r, list)).toBeUndefined(); }
     expect(list.map(landing)).toEqual([false, true, false, false, false]);
     expect(earlierOf(at("new", 40), list)?.uuid).toBe("site");
-    expect(earlierOf(at("new", 40, { subject: "sequence" }), list)?.uuid).toBe("old-mail");
-    expect(earlierOf(at("new", 40, { subject: "searchAd" }), list)?.uuid).toBe("ad");
+    expect(earlierOf(at("new", 40, { subject: "sequence", again: "old-mail" }), list)?.uuid).toBe("old-mail");
+    expect(earlierOf(at("new", 40, { subject: "sequence", again: "mail" }), list)).toBeUndefined();
+    expect(earlierOf(at("new", 40, { subject: "searchAd", again: "ad" }), list)?.uuid).toBe("ad");
   });
   test("its pages and emails never count toward agreement, its ad does, and it has no winner", async () => {
     const t = start(), ann = await ready(t);
@@ -356,9 +357,9 @@ test("an ad that sends people on and an ordinary ad test are never compared for 
   await finish(1, 90);
   await finish(2, 50, { relation: "campaign", pair: "a", side: 0 });
   await finish(3, 50, { relation: "adToPage", pair: "b", side: 0 });
-  await finish(4, 88);
+  await finish(4, 88, { again: "r3" });
   expect(await posts()).toBe(0);
-  await finish(5, 60);
+  await finish(5, 60, { again: "r4" });
   expect(await posts()).toBe(1);
 });
 

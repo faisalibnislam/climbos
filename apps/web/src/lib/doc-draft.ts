@@ -20,10 +20,12 @@ export function searchedFor(s: DraftSubject): string {
 }
 /** What is chosen in a row of choices. The first one shows as chosen until another is, so it is also what is sent. */
 export const chosenOf = <T extends string>(s: DraftSubject, name: string, all: readonly T[]): T => all.find((x) => x === field(s, name)) ?? all[0]!;
+/** The same for a row that starts with “Not said”: what was chosen, or "". */
+export const saidOf = <T extends string>(s: DraftSubject, name: string, all: readonly T[]): T | "" => all.find((x) => x === field(s, name)) ?? "";
 
 function fieldsOf(s: DraftSubject): Record<string, string> {
   const fields = s.type === "jobPost"
-    ? { company: field(s, "company"), place: field(s, "place"), pay: field(s, "pay"), where: chosenOf(s, "where", JOB_WHERE), hours: chosenOf(s, "hours", JOB_HOURS), term: searchedFor(s).trim(), wanted: field(s, "wanted"), seed: field(s, "seed"), boardOf: field(s, "boardOf") }
+    ? { company: field(s, "company"), place: field(s, "place"), pay: field(s, "pay"), /* Nothing is sent that nobody said. */ where: saidOf(s, "where", JOB_WHERE), hours: saidOf(s, "hours", JOB_HOURS), term: searchedFor(s).trim(), wanted: field(s, "wanted"), seed: field(s, "seed"), boardOf: field(s, "boardOf") }
     : { sender: field(s, "sender"), ...(s.type === "onePager" ? { form: chosenOf(s, "form", FORMS), points: field(s, "points") } : {}), seed: field(s, "seed") };
   return Object.fromEntries(Object.entries(fields).filter(([, v]) => v));
 }
@@ -62,7 +64,7 @@ export function docStart(d: Draft & { subject: DraftSubject }): DocStart {
 }
 
 /** What climbOS adds when such a test starts. The person typed the rest. `seed` stays, so a job post is met in the same places. */
-const ADDED = ["brand", "board", "boardBy", "boardOf"];
+const ADDED = ["brand", "board", "boardBy", "boardOf", "clock"];
 /** "Test again": the form with what was typed and the same file. A job post names the earlier test (`uuid`), so it is met among the same other posts. */
 export function docAgain(s: Subject, uuid?: string): DraftSubject {
   const fields = Object.fromEntries(Object.entries(s.fields).filter(([k]) => !ADDED.includes(k)));

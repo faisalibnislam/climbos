@@ -46,7 +46,8 @@ test("a page test is never a website test's previous report, and the other way r
     { uuid: "site1", host: "example.com", status: "finished", date: 10 },
   ];
   expect(earlierOf({ host: "example.com", status: "running", date: 25 }, list)?.uuid).toBe("site1");
-  expect(earlierOf({ host: "example.com", status: "running", date: 40, subject: "page" }, list)?.uuid).toBe("page1");
+  expect(earlierOf({ host: "example.com", status: "running", date: 40, subject: "page", again: "page1" }, list)?.uuid).toBe("page1");
+  expect(earlierOf({ host: "example.com", status: "running", date: 40, subject: "page", again: "site1" }, list)).toBeUndefined();
   expect(earlierOf({ host: "example.com", status: "running", date: 25, subject: "page" }, list.filter((r) => r.uuid === "site1"))).toBeUndefined();
 });
 
@@ -101,7 +102,7 @@ test("a website's grade history leaves page tests out, and a page's leaves the w
   });
   const site = await t.run(async (c) => await historyOf(c, team, "example.com"));
   expect(site.map((h) => h.uuid)).toEqual(["site1", "site2"]);
-  const pg = await t.run(async (c) => await historyOf(c, team, "example.com", undefined, "page"));
+  const pg = await t.run(async (c) => await historyOf(c, team, "example.com", undefined, "page", undefined, "page1"));
   expect(pg.map((h) => h.uuid)).toEqual(["page1"]);
 });
 

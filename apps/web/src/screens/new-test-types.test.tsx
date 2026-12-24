@@ -117,15 +117,17 @@ describe("the Page form", () => {
 
   test("starts with the brand's website, the subject and the quick check", () => {
     const d = { ...page({ text: "  Spring menu  ", files: [file()] }), kind: "quick" as const };
-    expect(subjectStart(d)).toEqual({ url: "https://shop.com", quick: true, subject: { type: "page", title: "brief.pdf", text: "Spring menu", files: ["asset1"] } });
+    expect(subjectStart(d)).toEqual({ url: "https://shop.com", quick: true, subject: { type: "page", title: "brief.pdf", text: "Spring menu", files: ["asset1"], fields: { named: "no" } } });
     // A title typed by the person wins; pasted text alone is named by its first line.
-    expect(subjectStart({ ...page({ title: " Menu ", text: "x" }) }).subject.title).toBe("Menu");
+    expect(subjectStart({ ...page({ title: " Menu ", text: "x" }) }).subject).toEqual({ type: "page", title: "Menu", text: "x", files: [] });
     expect(subjectStart(page({ text: "Spring menu\nSoups" })).subject.title).toBe("Spring menu");
   });
 
   test("testing again keeps the subject and the brand's website", () => {
     const s = setup({ url: "https://scene.climbos.invalid/", subject: { type: "page", title: "Menu", text: "Soups", files: [{ name: "a.pdf", mime: "application/pdf", size: 9, asset: "as1" }], fields: {} } });
     expect(againOf(s, "shop.com")).toEqual({ address: "https://shop.com", type: "page", subject: { type: "page", title: "Menu", text: "Soups", files: [{ key: "as1", id: "as1", name: "a.pdf", mime: "application/pdf", size: 9, progress: 1 }] } });
+    // A name climbOS gave stays out of the title box, or it would count as typed.
+    expect(againOf(setup({ ...s, subject: { ...s.subject!, title: "a.pdf", fields: { named: "no" } } }), "shop.com").subject!.title).toBe("");
     // An old test without a subject is a website test, as before.
     expect(againOf(setup(), "shop.com")).toEqual({ address: "https://shop.com/", subject: undefined });
   });

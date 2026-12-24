@@ -94,8 +94,24 @@ describe("a PowerPoint file", () => {
     expect(pictures).toHaveLength(1);
     const subject: Subject = { type: "deck", title: "Deck", files: [{ name: "a.pptx", mime: PPTX, size: 1, asset: "a" }], fields: {} };
     const files = await subjectFiles(subject, async () => file, { engine });
-    expect(docFacts(subject, files)).toMatchObject({ hidden: 5, shown: 1 });
+    expect(docFacts(subject, files)).toMatchObject({ hidden: 4, lost: { charts: 1, drawings: 0 }, shown: 1 });
     expect(blocks(doc).filter((b) => b.t === "pic")).toHaveLength(6);
+  });
+
+  test("counts the charts and the drawings it can't show, and leaves out what is only the page's look (D5)", async () => {
+    const geom = (form: string, ln = "") => `<p:spPr>${form === "free" ? "<a:custGeom/>" : `<a:prstGeom prst="${form}"/>`}${ln && `<a:ln>${ln}</a:ln>`}</p:spPr>`, tip = `<a:tailEnd type="triangle"/>`;
+    const sp = (form: string, ln = "", said = "") => `<p:sp><p:nvSpPr><p:cNvPr id="7" name="s"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>${geom(form, ln)}<p:txBody><a:bodyPr/>${said ? para(said) : "<a:p/>"}</p:txBody></p:sp>`;
+    const line = (form: string, ln = "") => `<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="8" name="l"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr>${geom(form, ln)}</p:cxnSp>`, group = (inside: string) => `<p:grpSp><p:nvGrpSpPr><p:cNvPr id="6" name="g"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>${inside}</p:grpSp>`;
+    const frame = (inside: string) => `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="9" name="c"/></p:nvGraphicFramePr><a:graphic><a:graphicData uri="x">${inside}</a:graphicData></a:graphic></p:graphicFrame>`, chart = frame(`<c:chart xmlns:c="c" r:id="rId9"/>`), smart = frame(`<dgm:relIds xmlns:dgm="d" r:dm="rId8"/>`);
+    const plan = slide(title("Plan") + chart + smart + sp("rightArrow") + line("straightConnector1", tip) + group(sp("free") + sp("free") + sp("ellipse")) + /* Only looks: */ sp("rect") + sp("roundRect") + line("line") + sp("ellipse", "", "Step one"));
+    const { doc } = await officeParts(pptx([{ xml: plan }, { xml: slide(title("Sales") + chart) }, { xml: slide(title("End") + sp("rect")) }]), "a.pptx", engine);
+    expect(doc.lost).toEqual({ charts: 2, drawings: 4 });
+    expect(blocks(doc).flatMap((b) => (b.t === "pic" ? [b.name.replace(/\d+$/, "")] : []))).toEqual(["chart-", "drawing-", "chart-"]);
+    expect(words(doc)).toContain("Step one");
+    expect((await officeParts(pptx([{ xml: slide(title("Words")) }]), "a.pptx", engine)).doc).not.toHaveProperty("lost");
+    const drawing = (inside: string) => `<w:p><w:r><w:drawing><wp:inline><wp:docPr id="1" name="x"/><a:graphic><a:graphicData>${inside}</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`, wsp = (form: string, ln = "") => `<wps:wsp xmlns:wps="s"><wps:spPr><a:prstGeom prst="${form}"/>${ln && `<a:ln>${ln}</a:ln>`}</wps:spPr></wps:wsp>`;
+    const word = await officeParts(docx(wp("Our plan") + drawing(`<c:chart xmlns:c="c" r:id="rId4"/>`) + drawing(wsp("downArrow")) + drawing(wsp("rect")) + drawing(wsp("line", tip))), "a.docx", engine);
+    expect(word.doc.lost).toEqual({ charts: 1, drawings: 2 });
   });
 
   test("opens no browser for a file that may not be opened", async () => {

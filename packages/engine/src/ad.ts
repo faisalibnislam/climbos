@@ -3,14 +3,14 @@ import { inEnglish } from "./adChecks.ts";
 import { block, escapeHtml as e, mark, plural, portrait, type FaceSource } from "./figures.ts";
 import { fnv1a } from "./hash.ts";
 import { BOARD } from "./doc.ts";
-import { actionRow, scenePath, underPath } from "./inbox.ts";
+import { actionRow, inboxActs, scenePath, underPath } from "./inbox.ts";
 import { hiddenAs, kindOf, type Kind } from "./kinds/index.ts";
 import { mentions, readAsk, SHELF } from "./more.ts";
 import { feedActs } from "./social.ts";
-import { completed, deviceFor, type Device, type Persona, type Run, type Setup, type Subject, type Visit } from "./types.ts";
+import { madeSince, completed, deviceFor, type Device, type Persona, type Run, type Setup, type Subject, type Visit } from "./types.ts";
 
-/** Google's limits for a responsive search ad: characters, and how many of each. */
-export const AD_LIMITS = { headline: 30, description: 90, path: 15, sitelink: 25, business: 25, headlines: [3, 15], descriptions: [2, 4], sitelinks: 4 } as const;
+/** Google's limits for a responsive search ad: characters, and how many of each. An ad shows at most 6 links on a computer and 8 on a phone. */
+export const AD_LIMITS = { headline: 30, description: 90, path: 15, sitelink: 25, business: 25, headlines: [3, 15], descriptions: [2, 4], sitelinks: 8 } as const;
 
 const WIDE = /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]/;
 const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
@@ -49,7 +49,7 @@ export function adShown(setup: Setup, reader: string, device: Device): Shown {
     const fits = (d: Device) => Math.min(all.length, most[d]), from = start + before.reduce((n, d) => n + fits(d), 0);
     return Array.from({ length: fits(device) }, (_, k) => all[(from + k) % all.length]!);
   };
-  return { headlines: turn(ad.headlines, { desktop: 3, phone: 2 }), descriptions: turn(ad.descriptions, { desktop: 2, phone: 1 }), sitelinks: ad.sitelinks.slice(0, device === "desktop" ? 4 : 2), position: adPosition(ad.seed, i), turn: i };
+  return { headlines: turn(ad.headlines, { desktop: 3, phone: 2 }), descriptions: turn(ad.descriptions, { desktop: 2, phone: 1 }), /* A phone has them in a row to swipe through, which nobody here can, so it shows the ones that fit. */ sitelinks: ad.sitelinks.slice(0, device === "desktop" ? 6 : 4), position: adPosition(ad.seed, i), turn: i };
 }
 
 /** The ad's place among the four ads, from the top, for the searcher at `i`. Every three searchers get all three places, and each three start one further on, so no headline keeps to one place. */
@@ -94,12 +94,16 @@ export const namedTo = (v: Visit, run: Run): boolean | null => kindOf(run.setup)
  * With the `run`, nobody noticed a brand that the AI answer they read doesn't name, whatever they say.
  */
 export const noticedAd = (v: Visit, run?: Run) => !(run && namedTo(v, run) === false) && ((v.interview?.noticed !== false && v.onScreen !== false) || actedOnIt(v));
-/** The finished people whose answers are about what was tested: everyone, except those who never noticed the ad or post. */
-export const judged = (run: Run): Visit[] => (hiddenAs(kindOf(run.setup)) ? completed(run).filter((v) => noticedAd(v, run)) : completed(run));
+/** Whether only those who opened it can judge what was tested: an email, since engine 4. Before that, people who passed it over were graded on its row in the list. */
+export const byOpeners = (run: Run): boolean => !!kindOf(run.setup).inbox && madeSince(run, 4);
+/** Whether some of the finished people may not count, because they never met what was tested. */
+export const someCount = (run: Run): boolean => hiddenAs(kindOf(run.setup)) !== null || byOpeners(run);
+/** The finished people whose answers are about what was tested: everyone, except those who never noticed the ad or post, or never opened the email. */
+export const judged = (run: Run): Visit[] => (hiddenAs(kindOf(run.setup)) ? completed(run).filter((v) => noticedAd(v, run)) : byOpeners(run) ? completed(run).filter((v) => inboxActs(v).opened) : completed(run));
 /** Whom the report says understood it, leaving out those who never noticed it. */
 export const grasped = (run: Run): string[] => {
   const ids = run.analysis?.understood ?? [];
-  if (!hiddenAs(kindOf(run.setup))) return ids;
+  if (!someCount(run)) return ids;
   const who = new Set(judged(run).map((v) => v.id));
   return ids.filter((id) => who.has(id));
 };
@@ -113,9 +117,11 @@ function rarelyNamed(run: Run): string | null {
   return n === 0 ? "the assistant didn’t name it" : n < 3 || n * 2 < of ? `the assistant named it in ${n} of ${plural(of, "answer")}` : null;
 }
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-/** Why a test has no grade, when too few people noticed the ad or post to judge it: under 3, or under half. Null for anything else. */
+/** Why a test has no grade, when too few people noticed the ad or post to judge it: under 3, or under half. For an email, when fewer than 3 opened it. Null for anything else. */
 export function noGrade(run: Run): string | null {
   const kind = kindOf(run.setup), it = hiddenAs(kind), of = completed(run).length, saw = judged(run).length;
+  // Most emails are never opened, so that alone is no reason. Under three opinions are too few.
+  if (of && byOpeners(run)) return saw >= 3 ? null : `No grade: too few ${kind.readers} opened the ${kind.noun}.`;
   if (!it || !of || (saw >= 3 && saw * 2 >= of)) return null;
   const why = mostlyGone(run) ? null : kind.scene === "shelf" && saw * 2 < of ? "most people never opened it" : rarelyNamed(run);
   return `No grade: ${why ?? `too few ${kind.readers} ${mostlyGone(run) ? "reached" : "noticed"} the ${it}`}.`;
@@ -204,22 +210,26 @@ export function adVersus(runs: Run[]): AdVersus | null {
 }
 
 const TITLE = "What searchers did on the results page";
-/** Fewer people than this can't say anything about a headline. */
-export const ENOUGH_SAW = 3;
+/** From how many viewers on a headline's clicks are counted: with fewer they are close to noise, so only who saw it is said. Reports from before engine 4 counted from 3. */
+export const enoughSaw = (run: Pick<Run, "engine">) => (madeSince(run, 4) ? 8 : 3);
+/** Why some of an ad's words have no clicks beside them. */
+export const FEW_SAW = "Clicks are counted from 8 viewers on. Fewer say too little about one line.";
 /** The ad's words, each with how many who saw it clicked the ad. */
 function words(run: Run, side?: string): string {
-  const table = headlineTable(run);
+  const table = headlineTable(run), enough = enoughSaw(run), counts = madeSince(run, 4);
   const part = (name: string, rows: typeof table) => {
     if (!rows.length) return "";
+    const some = rows.some((r) => r.shown >= enough);
     const lines = rows.map((r) => {
+      if (counts && r.shown < enough) return `<div><span style="overflow-wrap:anywhere"><bdi>${e(r.text)}</bdi></span><span class=rf-marks aria-hidden=true></span><b>${r.shown} saw it</b></div>`;
       const marks = r.shown <= 25 ? mark("good").repeat(r.clicked) + mark("mid").repeat(r.shown - r.clicked) : `<i class="rf-bar rf-good" style="width:${Math.round((r.clicked / r.shown) * 100)}%"></i>`;
-      return `<div><span style="overflow-wrap:anywhere"><bdi>${e(r.text)}</bdi>${r.shown < ENOUGH_SAW ? "<br><small>Too few saw it to say</small>" : ""}</span><span class=rf-marks aria-hidden=true>${marks}</span><b>${r.clicked} of ${r.shown}</b></div>`;
+      return `<div><span style="overflow-wrap:anywhere"><bdi>${e(r.text)}</bdi>${r.shown < enough ? "<br><small>Too few saw it to say</small>" : ""}</span><span class=rf-marks aria-hidden=true>${marks}</span><b>${r.clicked} of ${r.shown}</b></div>`;
     }).join("");
-    return `<h3>${e(side ? `${side}: ${name.toLowerCase()}` : name)}</h3><p class=rf-note>Clicked the ad, of the searchers who were shown each one.</p><div class=rf-units>${lines}</div>`;
+    return `<h3>${e(side ? `${side}: ${name.toLowerCase()}` : name)}</h3><p class=rf-note>${[(!counts || some) && "Clicked the ad, of the searchers who were shown each one.", counts && rows.some((r) => r.shown < enough) && FEW_SAW].filter(Boolean).join(" ")}</p><div class=rf-units>${lines}</div>`;
   };
   return part("Headlines", table.filter((r) => r.part === "headline")) + part("Descriptions", table.filter((r) => r.part === "description"));
 }
-/** Who may never see a real ad. Null when nobody blocks ads. */
+/** Who may never see a real ad. Null when nobody blocks ads, and since engine 4, where nobody in an ad test is told that they do. */
 const blocking = (s: AdSummary) => (s.blockers ? `${s.blockers} of ${plural(s.searchers, "searcher")} block${s.searchers === 1 ? "s" : ""} ads. On a real results page they may never see yours.` : null);
 /** What to know when reading the numbers: how many didn't notice the ad, that it moved among the ads, who blocks ads, and that an ad in another language stood among English results. */
 export function adNotes(run: Run): { missed: string | null; place: string | null; blockers: string | null; language: string | null } {
@@ -227,7 +237,7 @@ export function adNotes(run: Run): { missed: string | null; place: string | null
   if (!s) return { missed: null, place: null, blockers: null, language: null };
   const missed = s.searchers - judged(run).length;
   const places = new Set(completed(run).map((v) => adShown(run.setup, v.persona.id, v.device).position));
-  return { missed: missed ? `${missed} of ${plural(s.searchers, "searcher")} didn’t notice the ad.` : null, place: places.size > 1 ? "The ad’s place among the ads varied from person to person." : null, blockers: blocking(s), language: amongEnglish(run) };
+  return { missed: missed ? `${missed} of ${plural(s.searchers, "searcher")} didn’t notice the ad.` : null, place: places.size > 1 ? "The ad’s place among the ads varied from person to person." : null, blockers: madeSince(run, 4) ? null : blocking(s), language: amongEnglish(run) };
 }
 /** The built-in results, shown when none were written for the search, are in English. */
 function amongEnglish(run: Run): string | null {
@@ -259,5 +269,5 @@ export function adVersusFigures(runs: Run[], names: string[], from?: FaceSource)
   // A mark under each side whose ad the person clicked.
   const people = v.people.map((p) => `<tr><th><span class=rf-who>${portrait(p.persona, from, "rf-small-face")}<span>${e(p.persona.name)}</span></span></th>${p.clicked.map((c) => `<td>${c ? `${mark("good")}<span class=rf-sr>Clicked</span>` : "<span class=rf-sr>Not clicked</span>"}</td>`).join("")}</tr>`).join("");
   const note = v.dropped ? `${plural(v.dropped, "searcher")} left out, because they didn’t finish every side.` : "The same searchers saw every side.";
-  return block(TITLE, note, `<div class=rf-wide><table class="rf-table rf-many">${heads}${rows}${people}</table></div>${same.runs.map((r, i) => words(r, names[i])).join("")}${asides([blocking(sums[0]!), kindOf(runs[0]!.setup).caveat])}`);
+  return block(TITLE, note, `<div class=rf-wide><table class="rf-table rf-many">${heads}${rows}${people}</table></div>${same.runs.map((r, i) => words(r, names[i])).join("")}${asides([adNotes(runs[0]!).blockers && blocking(sums[0]!), kindOf(runs[0]!.setup).caveat])}`);
 }

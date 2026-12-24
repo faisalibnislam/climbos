@@ -1,7 +1,7 @@
 // Every number in a report is counted here from the visit records. Claude judges text; it never supplies totals.
-import { grasped, judged, noGrade } from "./ad.ts";
-import { hiddenAs, kindOf } from "./kinds/index.ts";
-import { ageBand, completed, ids, isFriction, pagesSeen, patienceBand, skillBand, title, type Audit, type CheckArea, type Intent, type Leave, type Run, type Visit } from "./types.ts";
+import { byOpeners, grasped, judged, noGrade, someCount } from "./ad.ts";
+import { anyClickLeadsOn, hiddenAs, kindOf } from "./kinds/index.ts";
+import { ageBand, completed, ids, isFriction, madeSince, pagesSeen, patienceBand, skillBand, title, type Audit, type CheckArea, type Intent, type Leave, type Run, type Visit } from "./types.ts";
 
 export type Score = { id: string; title: string; value: number; weight: number; basis: string; letter: string };
 export type Scorecard = { scores: Score[]; overall: number; letter: string };
@@ -27,14 +27,21 @@ export function scorecard(run: Run): Scorecard | null {
   const n = done.length, able = judged(run), k = able.length, answers = able.map((v) => v.interview!), s = stats(run), it = hiddenAs(kindOf(run.setup)), saw = new Set(able.map((v) => v.id));
   const understood = (grasped(run).length / k) * 100, primary = a.features.filter((f) => f.primary);
   const discovery = primary.length ? primary.reduce((t, f) => t + ((it ? f.visitors.filter((id) => saw.has(id)) : f.visitors).length / k) * 100, 0) / primary.length : null;
+  const kind = kindOf(run.setup), fair = madeSince(run, 4), opened = byOpeners(run), capital = who[0]!.toUpperCase() + who.slice(1);
+  // The only buttons of a document are climbOS's own, so clicks say nothing about it.
+  const still = fair && !!run.setup.subject && !!kind.still?.(run.setup.subject);
+  // On uploaded screens every click leads on, so neither clicks nor reaching the end says anything.
+  const led = fair && anyClickLeadsOn(run.setup), mute = still || led;
+  // Someone sent to do one thing isn't there to notice the rest. What counts is whether they did it.
+  const task = fair && !led && run.setup.mode === "task", goal = run.setup.goal, got = done.reduce((t, v) => t + (goal?.page || goal?.text ? Number(v.reachedAt !== undefined) : v.interview!.task_outcome === "completed" ? 1 : v.interview!.task_outcome === "partly" ? 0.5 : 0), 0) / n * 100;
   const live = s.clicks ? (1 - s.deadClicks / s.clicks) * 100 : 100, friction = (s.friction / n) * 100;
   const ease = percent(average(answers.map((i) => i.ease))), needs = able.filter((v) => v.persona.need !== "none").map((v) => v.interview!);
   const score = (id: string, name: string, value: number, weight: number, basis: string): Score => ({ id, title: name, value, weight, basis, letter: letter(value) });
   const scores = [
-    score("clarity", "Clarity", understood * 0.5 + percent(average(answers.map((i) => i.clarity))) * 0.5, 0.25, it ? `Half: ${who} who noticed the ${it} and could say what it ${it === "ad" ? "offers" : "was for"}. Half: their clarity rating.` : `Half: ${who} who understood the purpose. Half: their clarity rating.`),
-    score("navigation", it ? (it === "ad" ? "Picking up the offer" : "Picking up the message") : "Navigation", discovery === null ? live : discovery * 0.6 + live * 0.4, 0.2, discovery === null ? "Clicks that did something." : `60%: ${it ? `${who} who noticed the ${it} and what it mainly offers` : `${who} who found the main features`}. 40%: clicks that did something.`),
-    score("trust", "Trust", percent(average(answers.map((i) => i.trust))), 0.2, it ? `The trust rating of ${who} who noticed the ${it}.` : `${who[0]!.toUpperCase()}${who.slice(1)}’ trust rating.`),
-    score("ease", it ? "Ease of reading" : "Ease of use", ease * 0.6 + (100 - friction) * 0.4, 0.2, `60%: ease rating${it ? ` from ${who} who noticed the ${it}` : ""}. 40%: ${who} who didn’t leave because of a problem.`),
+    score("clarity", "Clarity", understood * 0.5 + percent(average(answers.map((i) => i.clarity))) * 0.5, 0.25, it ? `Half: ${who} who noticed the ${it} and could say what it ${it === "ad" ? "offers" : "was for"}. Half: their clarity rating.` : `Half: ${who} who ${opened ? "opened it and " : ""}understood the purpose. Half: their clarity rating.`),
+    ...(mute && discovery === null ? [] : [score("navigation", it ? (it === "ad" ? "Picking up the offer" : "Picking up the message") : still ? "Main points" : "Navigation", mute ? discovery! : task ? got * 0.6 + live * 0.4 : discovery === null ? live : discovery * 0.6 + live * 0.4, 0.2, still ? `${capital} who found the main points.` : led ? `${capital} who found the main features.` : task ? `60%: ${who} who ${goal?.page || goal?.text ? "got to the goal" : "did the task"}. 40%: clicks that did something.` : discovery === null ? "Clicks that did something." : `60%: ${it ? `${who} who noticed the ${it} and what it mainly offers` : `${who} who ${opened ? "opened it and " : ""}found the main features`}. 40%: clicks that did something.`)]),
+    score("trust", "Trust", percent(average(answers.map((i) => i.trust))), 0.2, it ? `The trust rating of ${who} who noticed the ${it}.` : opened ? `The trust rating of ${who} who opened it.` : `${capital}’ trust rating.`),
+    score("ease", it ? "Ease of reading" : "Ease of use", ease * 0.6 + (100 - friction) * 0.4, 0.2, `60%: ease rating${it ? ` from ${who} who noticed the ${it}` : opened ? ` from ${who} who opened it` : ""}. 40%: ${who} who didn’t leave because of a problem.`),
   ];
   const measured = run.audit ? technical(run.audit, "accessibility") : null;
   if (measured !== null) {
@@ -85,7 +92,7 @@ export type GroupRow = { name: string; count: number; understood: number; fricti
 export const isSmall = (r: GroupRow) => (r.noticed ?? r.count) < 3;
 /** `named` puts the groups in that order, such as audiences in the order they were added. */
 export function groupRows(k: GroupKind, run: Run, named?: string[]): GroupRow[] {
-  const understood = new Set(grasped(run)), able = new Set(judged(run)), hides = hiddenAs(kindOf(run.setup)), groups = Map.groupBy(completed(run), (v) => groupOf(k, v)), order = named ?? ORDER[k] ?? [];
+  const understood = new Set(grasped(run)), able = new Set(judged(run)), hides = someCount(run), groups = Map.groupBy(completed(run), (v) => groupOf(k, v)), order = named ?? ORDER[k] ?? [];
   const place = (name: string) => (order.includes(name) ? order.indexOf(name) : 99);
   return [...groups].map(([name, visits]): GroupRow => {
     const sure = visits.filter((v) => able.has(v)), of = (key: "clarity" | "ease" | "trust" | "would_return") => average(sure.map((v) => v.interview![key]));

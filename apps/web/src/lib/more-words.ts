@@ -1,7 +1,7 @@
 // What starting a sequence, product email, app listing, video, AI answer, brand voice or support test asks for, shared by the server, which refuses with these
 // sentences, and the New test form, which shows them before the start. Free of React, since the server reads it.
 import {
-  exchangesText, graphemes, isPicture, isVideo, languages, MOMENTS, MOST_ASKERS, MOST_EXCHANGES, MOST_NEVER, MOST_RIVALS, MOST_RULES, MOST_SHOTS, PIECES, piecesOf, readAsk, readExchanges, READS, removedLine, rulesOf, scrubSupport, SERIES, words,
+  exchangesText, graphemes, isPicture, isVideo, languages, lengthOf, MOMENTS, MOST_ASKERS, MOST_EXCHANGES, MOST_NEVER, MOST_RIVALS, MOST_RULES, MOST_SHOTS, PIECES, piecesOf, readAsk, readExchanges, READS, removedLine, rulesOf, scrubSupport, SERIES, words,
   type Exchange, type Removed, type Subject,
 } from "@climbos/engine";
 
@@ -109,6 +109,7 @@ export function moreTrouble(a: MoreAsked): string | null {
       if (known && pictures + videos < files.length) return moreNotShown("youtube");
       if (!files.length || (known && !pictures)) return "Upload the thumbnail.";
       if (files.length > 2 || pictures > 1 || videos > 1) return CLIP_FILES;
+      if (fields.length?.trim() && lengthOf(fields.length) === null) return "Type the whole video’s length in minutes and seconds, such as 12:30.";
       return long(text, MOST_CLIP) ? "The description is over 5,000 characters." : null;
     }
     case "aiAnswer":

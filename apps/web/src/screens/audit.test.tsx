@@ -101,7 +101,7 @@ test("signing in again comes back to the same tab", async () => {
 });
 
 const me = (role = "member", more: object = {}) => ({ stage: "full", id: "u1", name: "Ann", email: "ann@example.com", picture: null, staff: false, platformOwner: false, openSignUp: false, team: "t1", invites: [], teams: [{ id: "t1", name: "One", role, logo: null }, { id: "t2", name: "Two", role: "member", logo: null }], ...more }) as never;
-const site = (host: string, more: object = {}) => ({ host, pinned: false, archived: false, running: false, competitor: false, latest: { uuid: "x", date: 1, status: "finished", relation: null, other: null, title: null, subject: null, page: null, headline: null, done: 3, visitors: 3 }, tests: 2, grade: 80, problems: 1, trend: [], nextAt: null, more: false, icon: null, ...more });
+const site = (host: string, more: object = {}) => ({ host, pinned: false, archived: false, running: false, competitor: false, latest: { uuid: "x", date: 1, status: "finished", relation: null, other: null, title: null, subject: null, page: null, headline: null, done: 3, visitors: 3 }, tests: 2, grade: 80, problems: 1, trend: [], move: null, report: null, nextAt: null, more: false, icon: null, ...more });
 const press = (keys: KeyboardEventInit) => act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...keys })); });
 
 test("a team that can’t be opened says why, and an invitation names the role", async () => {

@@ -2,7 +2,7 @@
 // `moreWritten` then asks for the other apps or videos around a listing or a video, the one paid call, which can't stop a start. A sequence and a product email start as emails (tests.ts).
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { exchangesText, hostOf, isPicture, isVideo, KINDS, piecesOf, piecesText, readClip, readExchanges, readListing, rulesOf, webAddress, words, type Subject, type SubjectFile } from "@climbos/engine";
+import { exchangesText, hostOf, isPicture, isVideo, KINDS, MIXED, piecesOf, piecesText, readClip, readExchanges, readListing, rulesOf, webAddress, words, type Subject, type SubjectFile } from "@climbos/engine";
 import { fitShelf, shelfOf, type Look } from "@climbos/scenes";
 import { moreTrouble } from "@/lib/more-words";
 import { oneLine } from "@/lib/subject-lines";
@@ -15,8 +15,8 @@ import type { StartInput } from "./tests";
 
 const bad = (message: string): never => { throw new CloudError("invalid", message); };
 type MoreType = "appListing" | "youtube" | "aiAnswer" | "brandVoice" | "support";
-/** What each test may be told, a line each. `brand`, `host`, `shelf`, `shelfBy` and what the files measure are set here when it starts. */
-const LINES: Record<MoreType, string[]> = { appListing: ["subtitle", "maker", "category", "price", "term", "icon"], youtube: ["channel", "topic"], aiAnswer: ["category"], brandVoice: ["company"], support: ["company", "from"] };
+/** What each test may be told, a line each. `brand`, `host`, `shelf`, `shelfBy`, `order` and what the files measure are set here when it starts. */
+const LINES: Record<MoreType, string[]> = { appListing: ["subtitle", "maker", "category", "price", "term", "icon"], youtube: ["channel", "topic", "length"], aiAnswer: ["category"], brandVoice: ["company"], support: ["company", "from"] };
 /** And what may be longer than a line. */
 const BLOCKS: Record<MoreType, string[]> = { appListing: [], youtube: ["captions"], aiAnswer: ["rivals"], brandVoice: ["rules", "never"], support: ["rules", "never"] };
 const list = (all: string[]) => `${all.slice(0, -1).join(", ")} or ${all.at(-1)}`;
@@ -52,7 +52,7 @@ export async function moreChecked(here: Here, input: Pick<StartInput, "url">, { 
   if (type === "support") stored = exchangesText(readExchanges(text ?? "").exchanges);
   const host = hostOf(site), { rules, never } = rulesOf({ type, title: "", files: [], fields: given });
   const line = Object.fromEntries(LINES[type].map((k) => [k, oneLine(given[k] ?? "")])), block = Object.fromEntries(BLOCKS[type].map((k) => [k, k === "rules" ? rules.join("\n") : k === "never" ? never.join("\n") : (given[k] ?? "").trim()]));
-  const fields: Record<string, string> = { ...line, ...block, ...(icon ? { icon } : {}), ...(type === "aiAnswer" ? { host } : {}), ...(type === "support" && !line.from ? { from: "person" } : {}) };
+  const fields: Record<string, string> = { ...line, ...block, ...(icon ? { icon } : {}), ...(type === "aiAnswer" ? { host } : {}), ...(type === "support" && !line.from ? { from: "person" } : {}), ...(type === "brandVoice" ? MIXED : {}) };
   return {
     type, title: oneLine(s.title ?? "") || line.company || host, ...(stored ? { text: stored } : {}), files,
     fields: { ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v)), ...sized, seed: o.seed ?? given.seed ?? randomBytes(4).toString("hex"), brand: host },

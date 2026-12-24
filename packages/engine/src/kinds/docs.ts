@@ -37,8 +37,8 @@ const PACE = 0.35;
 /** A sales or pitch deck, flipped through slide by slide. */
 export const deck: Kind = {
   ...sent("deck", "deck", "going through a deck they were sent, for a reading study", `How real people read a deck they were sent
-- They flip. Most slides get a few seconds, and a slide full of text gets skipped.
-- They look for what it is, what it costs or asks, and why they should believe it. Often they jump ahead to find it.
+- They flip. Most slides get a few seconds, and they skip what doesn't concern them.
+- They look for what matters to them, and often jump ahead to find it.
 - They stop when they have their answer or lose interest. Few reach the last slide.
 - They don't read every slide to be polite, and they don't try to help the study.`,
   "sent you this deck. You have a few minutes between other things. Go through it the way you normally would: read what holds you, skip what doesn't, and close it when you have seen enough."),
@@ -51,9 +51,8 @@ export const deck: Kind = {
 /** A proposal or a quote, read page by page by people with a say in the decision. */
 export const proposal: Kind = {
   ...sent("proposal", "proposal", "reading a proposal their company was sent, for a reading study", `How real people read a proposal
-- They look for the price first, then for what they get for it.
-- They read the parts that touch their own job and skim the rest.
-- They look for what could go wrong: a vague scope, missing dates, terms that tie them in.
+- They go to the part that matters most to them first, and seldom read from front to back.
+- They read the parts that touch their own job and skim the rest. Many stop before the last page.
 - They rarely decide alone. They think about who else must agree and what those people will ask.
 - They don't read every page to be polite, and they don't try to help the study.`,
   "sent your company this proposal, and it is on your desk because your company has to decide on it. Read it the way you would before that decision."),
@@ -63,7 +62,25 @@ export const proposal: Kind = {
   caveat: "Simulated readers are good at finding problems. They don’t predict whether a proposal is accepted.",
 };
 
-/** A one-pager, a case study or a lead magnet, skimmed for half a minute. What it hopes people remember (`points`) is told only to the report's writer. */
+/** Said only now: someone who knows they will be asked what they remember reads differently. */
+const FROM_MEMORY = `The document is put away, so answer from memory and not by looking through the pictures again. Forgetting most of it is normal.
+- purpose: what they remember it said, in their own words. Only what stuck
+- could_do: the claims, names or numbers they remember. Only what they could repeat to a colleague. Leave it empty when nothing stuck`;
+/** What a skimmed one-pager and a longer short document share. */
+const short = {
+  describe: "You describe short documents for a reading study.", scene: "paper", parts: ["headline", "body", "proof", "ask"], reason: "to have been sent this", recalls: true, closing: () => FROM_MEMORY, made: around("pages", "contents list"),
+  caveat: "Simulated readers are good at finding problems. They don’t predict downloads, leads or sales.",
+} satisfies Partial<Kind>;
+/** A case study or a lead magnet: read for as long as it holds someone, and then asked what stuck. */
+const unhurried: Kind = {
+  ...sent("onePager", "one-pager", "reading a case study or a guide they were sent, for a reading study", `How real people read a case study or a guide
+- They look at the headline, the headings and the pictures first, then read the parts that concern them.
+- They skim the rest and skip what they don't need. Many stop before the end.
+- They don't study it to be polite, and they don't try to help the study.`,
+  "sent you this, and you have a few minutes for it. Go through it the way you normally would: read what holds you, skip what doesn't, and close it when you have seen enough."),
+  ...short, steps: DECK_STEPS, pace: PACE,
+};
+/** A one-pager, skimmed for half a minute, and in the same form a case study or a lead magnet, which isn't. What it hopes people remember (`points`) is told only to the report's writer. */
 export const onePager: Kind = {
   ...sent("onePager", "one-pager", "skimming a short document they were sent, for a reading study", `How real people skim a short document
 - They give it half a minute at most.
@@ -71,12 +88,6 @@ export const onePager: Kind = {
 - They believe a claim more when a name, a number or a customer stands behind it.
 - They don't study it to be polite, and they don't try to help the study.`,
   "sent you this. You have about half a minute before your next thing. Skim it the way you normally would."),
-  describe: "You describe short documents for a reading study.", scene: "paper", steps: GLANCE_STEPS, timeUp: "Your half-minute is up, and you put it away.", parts: ["headline", "body", "proof", "ask"],
-  reason: "to have been sent this",
-  // Said only now: someone who knows they will be asked what they remember reads differently.
-  closing: () => `The document is put away, so answer from memory and not by looking through the pictures again. Forgetting most of it is normal.
-- purpose: what they remember it said, in their own words. Only what stuck
-- could_do: the claims, names or numbers they remember. Only what they could repeat to a colleague. Leave it empty when nothing stuck`,
-  made: around("pages", "contents list"),
-  caveat: "Simulated readers are good at finding problems. They don’t predict downloads, leads or sales.",
+  ...short, steps: GLANCE_STEPS, timeUp: "Your half-minute is up, and you put it away.",
+  as: (subject) => (subject.fields.clock === "none" ? unhurried : null),
 };

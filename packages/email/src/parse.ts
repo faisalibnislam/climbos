@@ -14,6 +14,12 @@ export type Email = {
   droppedInline: number; htmlCut: boolean;
   /** An .eml that answers another email: it has In-Reply-To or References. Pasted and .html emails have none. */
   isReply?: boolean;
+  /** The name of whom an .eml was sent to, and the names of the files that came with it. */
+  toName?: string; attachments?: string[];
+  /** An .eml that no mail server has handled yet: it has no Received header and no signature. */
+  unsent?: boolean;
+  /** Where bounces go, from an .eml that arrived. Receivers check SPF there. */
+  returnPath?: string;
 };
 
 export const MAX_EMAIL = 10 * 1024 * 1024;
@@ -39,6 +45,8 @@ export async function parseEml(bytes: Uint8Array): Promise<Email> {
     const domain = tag(s, "d").toLowerCase();
     return domain ? [{ domain, selector: tag(s, "s") }] : [];
   });
+  // A picture the text shows is part of it. Everything else came along as a file.
+  const shown = (a: (typeof m.attachments)[number]) => !!a.contentId && (a.disposition !== "attachment" || (html ?? "").includes(`cid:${a.contentId.replace(/^<|>$/g, "")}`));
   const wanted = m.attachments.filter((a) => a.contentId).map((a) => ({
     cid: a.contentId!.replace(/^<|>$/g, ""),
     mime: a.mimeType,
@@ -61,6 +69,8 @@ export async function parseEml(bytes: Uint8Array): Promise<Email> {
     droppedInline: wanted.length - kept.length,
     htmlCut: capped.cut,
     size: bytes.length,
+    toName: m.to?.[0]?.name ?? "", attachments: m.attachments.filter((a) => !shown(a)).map((a) => a.filename?.trim() || "Attachment").slice(0, 10),
+    unsent: header("received").length === 0 && dkim.length === 0 && header("authentication-results").length === 0, returnPath: /[^<>\s]+@[^<>\s]+/.exec(header("return-path")[0] ?? "")?.[0] ?? "",
     isReply: header("in-reply-to").length > 0 || header("references").length > 0,
   };
 }

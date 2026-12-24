@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AD_UNFINISHED, EMAILS_LOST, NOBODY, NOBODY_CAME, NOBODY_SIGNED, PAGE_UNFINISHED } from "@climbos/cloud/journeys";
-import { CAMPAIGN_CAVEAT, campaignSetup, everyVisit, NO_CLICK, NO_SIGNUP, personas, SIGNED_UP, type Run, type Setup, type Step, type Subject, type Visit } from "@climbos/engine";
+import { CAMPAIGN_CAVEAT, campaignSetup, everyVisit, noClicks, noSignups, personas, SIGNED_UP, type Run, type Setup, type Step, type Subject, type Visit } from "@climbos/engine";
 
 const app = vi.hoisted(() => ({ role: "member", data: {} as Record<string, unknown> }));
 const cloud = vi.hoisted(() => ({ rows: [] as object[] }));
@@ -70,7 +70,7 @@ describe("a campaign that ended early", () => {
     const { html, said, state } = card(...nobody());
     expect(state).toBe("nobody");
     expect(funnel(html)).toEqual(["Saw the ad: 10 of 10", "Clicked: 0 of 10", "Stayed on the page: —", "Signed up: —", "Opened email 1: —", "Opened email 2: —", "Opened email 3: —", "Still on the list at the end: —"]);
-    expect(said).toContain(NO_CLICK);
+    expect(said).toContain(noClicks(adRun(0)));
     expect(said).toContain(`${NOBODY} Nothing was charged for this part.`);
     expect(said).not.toContain("didn’t finish");
     expect(said).toContain(`${NOBODY_CAME} Nothing was charged for this part.`);
@@ -80,7 +80,7 @@ describe("a campaign that ended early", () => {
   test("nobody signed up: the finding, and the emails weren't played", () => {
     const ad = adRun(3), page = pageRun(ad, 0), { said, state } = card({ info: info(0, "finished", paid), run: ad }, { info: info(1, "finished", { done: 3, visitors: 3, charged: 2 }), run: page }, { info: info(2, "failed", { headline: NOBODY_SIGNED }), run: unplayed(letters) });
     expect(state).toBe("nobody");
-    expect(said).toContain(NO_SIGNUP);
+    expect(said).toContain(noSignups(ad, 3));
     expect(said).toContain(`${NOBODY_SIGNED} Nothing was charged for this part.`);
     expect(said).toContain("Signed up 0 of 3");
   });
@@ -187,7 +187,7 @@ describe("the campaign as a file", () => {
   });
   test("nobody clicked is the finding there too, and a part that broke off says why", async () => {
     cloud.rows = rows(nobody());
-    expect(text((await exportPair(who, "x")).html)).toContain(`${NOBODY} ${NO_CLICK}`);
+    expect(text((await exportPair(who, "x")).html)).toContain(`${NOBODY} ${noClicks(adRun(0))}`);
     const [ad, page, emails] = finished();
     cloud.rows = rows([ad, page, { info: info(2, "interrupted", { headline: EMAILS_LOST, charged: 1 }), run: { ...emails.run!, analysis: undefined } }]);
     expect(text((await exportPair(who, "x")).html)).toContain(EMAILS_LOST);

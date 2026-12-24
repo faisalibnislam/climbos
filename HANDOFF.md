@@ -2,7 +2,7 @@
 
 The owner's own notes on climbOS: what it does, where everything is and what is left. Not for customers. After every change, update "Current state", "Next steps" and "Change log", and commit it.
 
-Last updated: 2026-12-23
+Last updated: 2026-12-24
 
 ## What climbOS is
 
@@ -240,6 +240,8 @@ There is one engine, in TypeScript. Prompts, people and prices are in `packages/
 
 ## Current state
 
+- Built on the branch `newtest`, **not live**: 80 of the 143 findings of the audit of 2026-12-24 (`docs/audit-findings-list.md`, details in `docs/audit-2026-12-24.md`), and blanks filled in for each reader. No real paid test has been played with it, and the new cards on Home and in New test haven't been looked at in a browser.
+- All climbOS code belongs on the owner's GitHub account `faisalibnislam` (his rule of 2026-12-24). Working branches are pushed to the private `faisalibnislam/climbos` after each batch. `main` still puts the website live, so it waits for his yes.
 - Live since 2026-12-24 at deb653de (Convex, then the website; the backend at 046f51e4): the Tests list of a website, numbered, with short names, Rename and Delete. `names:shorten` was run once on production, so older reports have names. To go back, redeploy 5f5b85b3; the backend can stay. Checked signed in on evileyeremedy.com and upmerch.com, 94 public pages, no runtime errors. Rename and Delete were tried on localhost, not on the owner's own tests.
 - Before that, live since 2026-12-24 at 5f5b85b3 (Convex, runner image `models-fdc135d6` as Fly version 23, website): Claude Opus 5.6 and Sonnet 5.6 to choose, one button in New test, pictures that wait for fades, and Sentry. To go back: redeploy 4fd739db on Vercel, and on Fly the image `popup-1ef8506c` (before the models) or `deployment-01MAHCY9MSSY1J2NVEZ002QNB4` (before the fades). Checked: 94 public pages, New test signed in, no runtime errors, and one test error that reached Sentry with its private parts removed.
 - Sentry is on since 2026-12-24: project `climbos` in the owner's organisation `faisal-islam` (US), IP addresses not stored. Set by name: `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` and `CLIMBOS_ENV` on Vercel (Production), `SENTRY_DSN` and `CLIMBOS_ENV` on Fly. Errors that were caught and answered politely go through `lost()` in `apps/web/src/server/lost.ts`, which also covers the backend's own failures. Not covered: errors in Convex's scheduled jobs, a few caught ones in the runner that only reach its log (`gateway.ts`, `server.ts`), readable browser stack traces (needs `SENTRY_AUTH_TOKEN`, the owner's), and the Mac app until a release with its DSN.
@@ -297,6 +299,14 @@ To bring email verification back, revert the commit that removed it.
 
 ## Next steps
 
+From the audit of 2026-12-24, in this order:
+- The owner's answer on the grading scale: 3 of 5 is told to visitors as normal and graded F. Suggested: 3 a C, 4 a B, 5 an A, for new reports only.
+- Play a few real tests before the release (email, proposal, website) and compare them with the old reports.
+- The rest of the approved New test design, which also settles who reads what: ask where the customers are, readers that fit, projects without a website, the preview of filled-in blanks, blanks in Word files and decks, and the job ad for a CV.
+- More than two tests at once for all customers, with a place in line, before sign-up opens (P1).
+- Robot checks and our own crashes still count against a site (W7), and pages are still timed on our own server (W3, only the report's writer knows better now).
+- A test that climbOS's own fault ends gives its credit back, also when some visitors had finished. Asking for the report afterwards then costs only the writing. The runner's own faults are known by their words (`OURS` in `apps/cloud/convex/ready.ts`); a marker from the runner would be safer.
+
 From the audit of 2026-12-23:
 - The email of a finished test is delivered (2026-12-23). Still to do: look at it in Gmail and Outlook.
 - Before open sign-up: choose a bot check. Limits for each network and day are in place, but nothing tells a person from a script.
@@ -348,6 +358,11 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-24: Engine 4. What climbOS did itself no longer counts against what is tested. A report keeps the engine version it was made with, and `madeSince(run, 4)` keeps older reports as they were. Severity counts only people whose visit ended near the problem (`stoppedOver`) and stays within one level of the writer's rating. A visit that simply lasted long enough ends as `seen_enough`, which isn't a problem. The writer and the second look are told what the study did (`ground` in `analyst.ts`), and the second look can answer that something was the person's own slip or the study's doing. Tests: `fair.test.ts`, `fairAds.test.ts`, `fairDocs.test.ts`. `test/since4.ts` undoes the intended wording changes, so the recorded requests still catch any other.
+- 2026-12-24: Blanks (`packages/engine/src/blanks.ts`). A receiver's blank gets the reader's own details. The sender's own blanks are written once per test (`Analyst.lines`, called by `fillBlanks` in `run.ts`) before anyone reads the email. An `.eml` that was sent to somebody is addressed to each reader (`readdress`).
+- 2026-12-24: An email is graded by those who opened it, and needs three of them. Readers get an ordinary day and no reason to open it.
+- 2026-12-24: A test that isn't of a website is compared only with the one it was started again from (`runs.again`), and "Retest this" is "Test the new version" there.
+- 2026-12-24: Test runs on this Mac fail with timeouts when other projects build. A load over 100 is reason enough to run them again before looking for a fault.
 - 2026-12-24: A deploy of Convex that fails its type check must stop the push: `npx convex deploy … | tail` hides the failure, so run it with `set -o pipefail`. Backend files are checked with `npx tsc --noEmit -p convex` in `apps/cloud`; its library is older than the web app's (no `toSorted`).
 - 2026-12-24: Tests of a website: `screens/site-tests.tsx`, names in `lib/test-name.ts` and `convex/names.ts`. A test is called what a person named it, else its worst problem in a few words, else its kind and group. The report's headline is no longer used as a name.
 - 2026-12-24: The Mac app forgot light or dark, because its window keeps nothing on disk and only the sign-in was put back. `Choices` keeps the theme cookie and the page's own `climbos.` items in UserDefaults. Name any new choice in the web app that way and it is remembered.

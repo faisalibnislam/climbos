@@ -2,31 +2,39 @@
 // so only a person or a measurement can call it fixed.
 import { cut } from "./cut";
 import { v } from "convex/values";
-import type { Doc } from "./_generated/dataModel";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { caller, membership } from "./access";
 import { bodyOf } from "./bodies";
 import { fail } from "./lib";
+import { worstOf } from "./names";
 import { sameAudience } from "./same";
 
 const teamArg = v.union(v.id("teams"), v.null());
 type Found = { id: string; title: string; area: string; severity: string; recommendation: string; visitors: string[]; problem?: string; check?: string };
 type Body = { id: string; analysis?: { findings: Found[]; earlier?: { title: string; stillPresent: boolean }[] }; audit?: { checks: { id: string; result: string }[] }; setup?: { condition?: string } };
 
+/**
+ * Whether a test's findings are followed. Problems are the website's: a page or another subject's findings stay in its own report for now.
+ * A watched site isn't the team's to fix, so its problems stay in its reports too.
+ */
+const follows = (run: Doc<"runs">) => run.kind !== "quick" && !run.relation && !run.subject && !run.watch;
+const keyIn = (body: Body, f: Found) => f.problem ?? `${body.id}/${f.id}`;
+/** What a problem says of the newest report that shows it. */
+const seenIn = (run: Doc<"runs">, f: Found) => ({ title: cut(f.title, 300), area: f.area, severity: f.severity, fix: cut(f.recommendation, 2000), last: run.date, run: run.uuid, finding: f.id, check: f.check, audience: run.audience?.set });
 /** Called once, when a report is finished. */
 export async function note(ctx: MutationCtx, run: Doc<"runs">) {
-  // Problems are the website's. A page or another subject's findings stay in its own report for now.
-  // A watched site isn't the team's to fix, so its problems stay in its reports too.
-  if (run.kind === "quick" || run.relation || run.subject || run.watch) return;
+  if (!follows(run)) return;
   let body: Body;
   try { body = JSON.parse(await bodyOf(ctx, run)) as Body; } catch { return; }
   if (!body.analysis || body.setup?.condition) return;
   const known = await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", run.team).eq("host", run.host)).take(500), now = new Set<string>();
   for (const f of body.analysis.findings) {
-    const key = f.problem ?? `${body.id}/${f.id}`, old = known.find((p) => p.key === key);
+    const key = keyIn(body, f), old = known.find((p) => p.key === key);
     if (now.has(key)) continue;
     now.add(key);
-    const seen = { title: cut(f.title, 300), area: f.area, severity: f.severity, fix: cut(f.recommendation, 2000), last: run.date, run: run.uuid, finding: f.id, check: f.check, missed: 0, audience: run.audience?.set };
+    const seen = { ...seenIn(run, f), missed: 0 };
     // One that was called fixed and is back is open again, and says so.
     if (old) await ctx.db.patch(old._id, { ...seen, times: old.times + 1, state: "open", back: old.state === "fixed" ? true : old.back, ...(old.state === "fixed" ? { by: undefined, how: undefined } : {}) });
     else if (known.length + now.size <= 500) await ctx.db.insert("problems", { team: run.team, host: run.host, key, first: run.date, times: 1, state: "open", ...seen });
@@ -39,6 +47,55 @@ export async function note(ctx: MutationCtx, run: Doc<"runs">) {
     else if (gone.has(p.title) && (sameAudience(p.audience, run.audience?.set) || (p.audience === undefined && !run.study))) await ctx.db.patch(p._id, { missed: p.missed + 1, missedAt: run.date });
   }
 }
+
+/** Tests one step looks through for the problems a deleted one leaves. Each report is 0.7 MB at most. */
+const LOOKED = 8;
+type Left = { team: Id<"teams">; host: string; uuid: string };
+/**
+ * Call when a test is deleted. Each problem that led to its report leads to the newest other one that saw it, and says what that one said.
+ * A problem no report shows any more goes. Old reports are large, so a long history is looked through in steps.
+ */
+export async function leave(ctx: MutationCtx, { team, host, uuid }: Left, cursor: string | null = null) {
+  const left = new Map((await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team).eq("host", host)).take(500)).filter((p) => p.run === uuid).map((p) => [p.key, p]));
+  if (!left.size) return;
+  const page = await ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host).eq("deletedAt", undefined)).order("desc").paginate({ cursor, numItems: LOOKED });
+  for (const old of page.page) {
+    if (!left.size) return;
+    if (old.uuid === uuid || old.status !== "finished" || old.condition || !follows(old)) continue;
+    let body: Body;
+    try { body = JSON.parse(await bodyOf(ctx, old)) as Body; } catch { continue; }
+    for (const f of body.analysis?.findings ?? []) {
+      const p = left.get(keyIn(body, f));
+      if (!p) continue;
+      left.delete(p.key);
+      await ctx.db.patch(p._id, { ...seenIn(old, f), first: Math.min(p.first, old.date), times: Math.max(1, p.times - 1) });
+    }
+  }
+  if (!page.isDone) await ctx.scheduler.runAfter(0, internal.problems.leaveRest, { team, host, uuid, cursor: page.continueCursor });
+  else for (const p of left.values()) await ctx.db.delete(p._id);
+}
+export const leaveRest = internalMutation({
+  args: { team: v.id("teams"), host: v.string(), uuid: v.string(), cursor: v.union(v.string(), v.null()) },
+  returns: v.null(),
+  handler: async (ctx, { cursor, ...run }) => { await leave(ctx, run, cursor); return null; },
+});
+
+/** How many fixes of one report a list shows. */
+const FIRST = 3;
+/** What one report says to fix first, for a test whose problems aren't followed. Null when its report can't be read. */
+export const ofReport = internalQuery({
+  args: { token: v.string(), team: teamArg, uuid: v.string() },
+  returns: v.union(v.null(), v.object({ total: v.number(), first: v.array(v.object({ id: v.string(), title: v.string(), severity: v.string(), fix: v.string() })) })),
+  handler: async (ctx, { token, team: id, uuid }) => {
+    const { team } = await caller(ctx, token, id, "runs:read");
+    const run = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", uuid)).unique();
+    if (!run || run.team !== team._id || run.deletedAt) fail("not_found", "That report doesn’t exist.");
+    try {
+      const found = (JSON.parse(await bodyOf(ctx, run)) as Body).analysis?.findings;
+      return found ? { total: found.length, first: worstOf(found).slice(0, FIRST).map((f) => ({ id: f.id, title: cut(f.title, 300), severity: f.severity, fix: cut(f.recommendation, 2000) })) } : null;
+    } catch { return null; }
+  },
+});
 
 const shape = (p: Doc<"problems">) => ({
   key: p.key, host: p.host, title: p.title, area: p.area, severity: p.severity, fix: p.fix, first: p.first, last: p.last, times: p.times, run: p.run, finding: p.finding, measured: p.check !== undefined,

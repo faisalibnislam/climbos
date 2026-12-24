@@ -2,7 +2,7 @@ import { isPicture, isVideo, OWN_POST, PLACE, readPost } from "../post.ts";
 import { socialChecks } from "../socialChecks.ts";
 import { hostOf, text, webAddress, type Subject, type SubjectType } from "../types.ts";
 import { askAboutIt } from "./searchAd.ts";
-import { reworded, situated, socialHabit, studyOf, wordsFor } from "./words.ts";
+import { reworded, situated, socialHabit, STILLS, studyOf, wordsFor } from "./words.ts";
 import type { Kind } from "./index.ts";
 
 const ofFeed = wordsFor("feed");
@@ -26,7 +26,7 @@ const feed = (type: Extract<SubjectType, "socialAd" | "socialPost">, noun: "ad" 
   const interview = askAboutIt();
   interview.input_schema.properties.would_return.description = "How likely they are to stop for it another time. 1 is never, 3 is maybe, 5 is certainly";
   interview.input_schema.properties.intent.description = `Whether they would do what it asks, such as ${asks}`;
-  return {
+  const kind: Kind = {
     type, noun: `social ${noun}`, plural: `social ${noun}s`, reader: "viewer", readers: "viewers", place: "feed",
     study, studyName: "feed study", act: reworded(text.act, ofFeed), interview, wants: ["media"], scene: "feed", rotates: true, hidden: noun, own: OWN_POST, parts, caveat,
     says: {
@@ -48,6 +48,8 @@ const feed = (type: Extract<SubjectType, "socialAd" | "socialPost">, noun: "ad" 
     checks: (subject) => socialChecks(subject),
     shows: (mime) => isPicture(mime) || isVideo(mime),
   };
+  const filmed: Kind = { ...kind, made: () => STILLS };
+  return { ...kind, as: (subject) => (readPost(subject).video ? filmed : null) };
 };
 
 export const socialAd = feed("socialAd", "ad", "visit the page, sign up or buy", ["creative", "text", "headline", "button"], "Simulated viewers are good at finding problems. They don’t predict reach, view rate, click-through rate or sales.");

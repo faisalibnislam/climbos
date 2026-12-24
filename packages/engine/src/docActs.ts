@@ -57,12 +57,12 @@ function sheetSummary(run: Run): SheetSummary {
 /** One row per slide, up to the furthest anyone reached. Null for anything but a deck. */
 export const deckSummary = (run: Run): SheetSummary | null => (kindOf(run.setup).scene === "slides" ? sheetSummary(run) : null);
 /** The same for a proposal's pages. Null for a one-pager, where what stuck matters and not how far someone got. */
-export const paperSummary = (run: Run): SheetSummary | null => { const k = kindOf(run.setup); return docScene(k.type) === "paper" && !k.timeUp ? sheetSummary(run) : null; };
+export const paperSummary = (run: Run): SheetSummary | null => { const k = kindOf(run.setup); return docScene(k.type) === "paper" && !k.recalls ? sheetSummary(run) : null; };
 
 export type GlanceSummary = { readers: number; timeUp: number; said: { persona: Persona; purpose: string; items: string[] }[] };
-/** What each person remembered of something they had half a minute for. Null for a kind without a clock of its own. */
+/** What each person remembered of a short document. Null for every other kind. */
 export function glanceSummary(run: Run): GlanceSummary | null {
-  if (!kindOf(run.setup).timeUp) return null;
+  if (!kindOf(run.setup).recalls) return null;
   const done = completed(run);
   return { readers: done.length, timeUp: done.filter((v) => v.leaveReason === "time_up").length, said: done.map((v) => ({ persona: v.persona, purpose: v.interview!.purpose.trim(), items: v.interview!.could_do.map((x) => x.trim()).filter(Boolean) })) };
 }
@@ -225,8 +225,8 @@ export function unseatedNote(run: Run): string | null {
 }
 /** The same for a one-pager. */
 export function glanceText(run: Run): (GlanceSummary & { heading: string; note: string; notes: string[] }) | null {
-  const glance = glanceSummary(run);
-  return glance?.readers ? { ...glance, heading: "What stuck after half a minute", note: `Shown to ${plural(glance.readers, kindOf(run.setup).reader)}. ${glance.timeUp} of ${glance.readers} ran out of time.`, notes: [...[cutNote(run)].flatMap((t) => t ?? []), ...shownNotes(run)] } : null;
+  const glance = glanceSummary(run), { reader, timeUp } = kindOf(run.setup), halted = completed(run).filter((v) => stoppedByLimit(run.setup, v)).length;
+  return glance?.readers ? { ...glance, heading: timeUp ? "What stuck after half a minute" : "What stuck", note: `Shown to ${plural(glance.readers, reader)}.${timeUp ? ` ${glance.timeUp} of ${glance.readers} ran out of time.` : ""}`, notes: [...(halted ? [`The study’s step limit ended ${plural(halted, "visit")}. That isn’t giving up.`] : []), ...[cutNote(run)].flatMap((t) => t ?? []), ...shownNotes(run)] } : null;
 }
 /** The same for a job post. `maker` is named as the source of the built-in posts, and never in a shared report. */
 export function boardText(run: Run, maker = ""): { heading: string; note: string; of: number; nobody: string | null; finding: boolean; counts: [name: string, n: number][]; applicants: ReturnType<typeof applicants>; listed: string | null; notes: string[] } | null {

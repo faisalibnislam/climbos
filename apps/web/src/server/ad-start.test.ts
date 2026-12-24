@@ -114,7 +114,7 @@ describe("a search ad test", () => {
     ["16 headlines", ad({ headlines: lines(16) }), "An ad can have at most 15 headlines."],
     ["1 description", ad({ descriptions: "One." }), "Add at least 2 descriptions, one per line."],
     ["5 descriptions", ad({ descriptions: lines(5) }), "An ad can have at most 4 descriptions."],
-    ["5 sitelinks", ad({ sitelinks: lines(5) }), "An ad can have at most 4 sitelinks."],
+    ["9 sitelinks", ad({ sitelinks: lines(9) }), "An ad can have at most 8 sitelinks."],
     ["a 95-character headline", ad({ headlines: `One\nTwo\n${"x".repeat(95)}` }), "Headline 3 is over 90 characters. Google allows 30."],
     ["a 181-character description", ad({ descriptions: `${"x".repeat(181)}\nTwo` }), "Description 1 is over 180 characters. Google allows 90."],
     ["no address", ad({ finalUrl: undefined }), "Type the address the ad opens."],

@@ -57,15 +57,20 @@ const email = (type: Extract<SubjectType, "newsletter" | "coldEmail" | "pressRel
   shows,
 });
 
+/** A day, and no hint of the email: a reason to open it would decide what the test is there to find out. */
+const DAY = "Give each a moment of an ordinary day in which they open their email. Don't mention any email, sender, company or product.";
 const PERSONAL = "This is your email inbox as you find it today. Go through it the way you normally would: open what you'd open and skip the rest.";
 const WORK = "This is your work inbox as you find it today. Some senders you know and some you don't. Go through it the way you normally would.";
-export const newsletter = email("newsletter", "newsletter", "newsletters", "personal", ["media"], PERSONAL);
-export const coldEmail = email("coldEmail", "email", "emails", "work", ["work", "media"], WORK);
 
 const from = ({ fields }: Subject) => fields.fromName?.trim() || fields.fromAddress?.trim() || "";
 /** Which email the closing questions are about, by what everyone could see in the list. */
 const aboutOne = (subject: Subject, sender = from(subject)) => `These questions are about one email in that inbox${subject.title.trim() ? `: “${subject.title.trim()}”` : ""}${sender ? ` from ${sender}` : ""}. “The email” in the questions means that one, so answer about it and not about the inbox or the other emails. Not opening it is normal. If they didn't open it, say so in purpose, answer from what they saw of it in the list, and take the middle of any scale they saw too little to judge.`;
 const made = () => "The study made the inbox and the other emails. Don't report problems with them.";
+
+/** An email whose readers aren't told which one is tested before the closing questions. */
+const found = (kind: Kind, known: string, reason: string): Kind => ({ ...kind, place: "inbox", closing: (subject) => aboutOne(subject), arrives: () => DAY, reason, usual: () => "You have a few minutes for your email.", made: () => `${made()} ${known}` });
+export const newsletter = found(email("newsletter", "newsletter", "newsletters", "personal", ["media"], `${PERSONAL} You signed up for some of these newsletters at some point, and others found their way to you.`), "Readers were told that they signed up for some of the newsletters in the inbox, and not for which.", "to be going through their email right now");
+export const coldEmail = found(email("coldEmail", "email", "emails", "work", ["work", "media"], WORK), "Nobody had dealt with the sender before, as with any cold email. Not knowing them is expected, so report it only when the email itself doesn't say who they are.", "to be going through their work inbox right now");
 
 const asked = interview();
 asked.input_schema.properties.intent.description = "Whether they would cover it, ask for more or pass it to a colleague";
@@ -79,7 +84,7 @@ export const pressRelease: Kind = {
 - trust: how much they trust its sender
 - would_return: how likely they are to open the next email from this sender
 - intent: whether they would cover it, ask for more or pass it to a colleague`,
-  arrives: () => "Give each a beat and a working day. Don't mention a release, a company or a story.",
+  arrives: () => "Give each a beat and a working day. Don't mention a release, an email, a sender, a company or a story.",
   reason: "to be going through their work inbox right now",
   caveat: "Simulated journalists are good at finding problems. They don’t predict coverage.",
   made,

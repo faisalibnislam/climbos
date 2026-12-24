@@ -21,6 +21,27 @@ test("whoever checks the email before the visits sees it filled in too", async (
   const setup = setupOf(COLD), of = scenes(setup, [], await emailFrom(setup.subject!, []));
   expect(words(of("phone"))).toContain(`Dear ${a.name}`);
 });
+test("an email that was sent to one person is addressed to each reader, signed by its sender, and shows its attachment", async () => {
+  const eml = Buffer.from('From: Sam Lee <sam@larkfield.example>\r\nTo: Sarah Miles <sarah@x.example>\r\nSubject: Sarah, a question\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="b"\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nHi Sarah,\r\nBest, {{sender.name}}\r\n--b\r\nContent-Type: application/pdf; name="CV.pdf"\r\nContent-Disposition: attachment; filename="CV.pdf"\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0=\r\n--b--\r\n');
+  const setup = setupOf({ files: [{ id: "f", name: "a.eml", mime: "message/rfc822" }] as never }), of = scenes(setup, [], await emailFrom(setup.subject!, [{ name: "a.eml", mime: "message/rfc822", bytes: new Uint8Array(eml) } as never]));
+  const seen = words(of("desktop", b.id));
+  expect(seen).toContain(`Hi ${first(b.name)},`); expect(seen).toContain(`${first(b.name)}, a question`); expect(seen).not.toContain("Sarah,");
+  expect(seen).toContain("Best, Sam Lee"); expect(seen).toContain("CV.pdf");
+  expect(of("desktop", b.id).files.has("/email/file/1")).toBe(true);
+  expect(of.open()).toEqual([]);
+});
+test("the sender's own blanks are named until they have words, and drawn with them once written", async () => {
+  const setup = setupOf(COLD), of = scenes(setup, [], await emailFrom(setup.subject!, []));
+  expect(of.open().map((x) => x.raw)).toEqual(["{{icebreaker}}"]);
+  setup.fills = { each: { "{{icebreaker}}": { [a.id]: "Loved your talk." } } };
+  expect(of.open()).toEqual([]);
+  expect(words(of("desktop", a.id))).toContain("Loved your talk.");
+});
+test("each reader of a set of pieces starts with another one (D21)", () => {
+  const setup = setupOf({ type: "brandVoice", title: "", text: "=== Home ===\nHello there\n\n=== Terms ===\nWhereas\n\n=== Email ===\nHi again", fields: { order: "each" } }), of = scenes(setup, []);
+  const starts = people.map((p) => ["Hello there", "Whereas", "Hi again"].map((w) => (typeof of("desktop", p.id).html === "string" ? (of("desktop", p.id).html as string).indexOf(w) : -1))).map((at) => at.map((n) => (n < 0 ? Infinity : n)).indexOf(Math.min(...at.filter((n) => n >= 0))));
+  expect(new Set(starts).size).toBe(3);
+});
 test("left blank on purpose, or without a blank, everyone shares one drawing as before", async () => {
   for (const setup of [setupOf(COLD, { fills: { off: true } }), setupOf({ title: "Hello", text: "Plain words." })]) {
     const of = scenes(setup, [], await emailFrom(setup.subject!, []));

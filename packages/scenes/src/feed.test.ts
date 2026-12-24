@@ -188,7 +188,7 @@ describe("the feed", () => {
     expect(posts(page(s, "/post/3"))).toHaveLength(1);
   });
   it("turns an address in the text into a way through, and nothing else", () => {
-    const go = (text: string) => [...own(draw(post({}, { text })).html).matchAll(/<a href="\/ad\/own" dir="auto">([^<]*)<\/a>/g)].map((m) => m[1]);
+    const go = (text: string) => [...own(draw(post({ feed: "work" }, { text })).html).matchAll(/<a href="\/ad\/own" dir="auto">([^<]*)<\/a>/g)].map((m) => m[1]);
     expect(go("See larkfield.example/spring, or https://www.larkfield.example/a?b=1&c=2.")).toEqual(["larkfield.example/spring", "https://www.larkfield.example/a?b=1&amp;c=2"]);
     expect(go("Done.Then we left. e.g. 3.5 hours, or me@larkfield.example")).toEqual([]);
     expect(seen(page(draw(post({}, { text: "See larkfield.example/spring" })), FEED.go))).toContain("This opens larkfield.example.");

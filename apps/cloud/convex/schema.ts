@@ -257,6 +257,8 @@ export default defineSchema({
     note: v.optional(v.string()), wording: v.optional(v.boolean()),
     /** A test that looks for one problem again: its key, and the test it came from. */
     retest: v.optional(v.string()), retestOf: v.optional(v.string()),
+    /** Of a test that isn't of a website: the finished test it was started again from, the only one it is compared with (see same.ts). */
+    again: v.optional(v.string()),
     /** One thing made harder for every visitor. Such a test has no grade and isn't compared with others. */
     condition: v.optional(v.string()),
     /** Two tests with the same visitors, on two websites or two versions of one. Side 0 is the team's own. */
@@ -415,6 +417,8 @@ export default defineSchema({
     hook: v.string(),
     /** The words of the home page at the last look, and whether an update is waiting for its test. */
     print: v.optional(v.string()), waiting: v.optional(v.boolean()),
+    /** When the website's host last called and a test was put down to start two minutes later. Gone once that start was tried. */
+    soon: v.optional(v.number()),
     lastAt: v.optional(v.number()), problem: v.optional(v.string()), createdAt: v.number(),
     /** Runs every audience at once: each one's setup (JSON text) and visitor count. Without it, `setup` is the one test. */
     audiences: v.optional(v.array(v.object({ set: v.string(), name: v.string(), setup: v.string(), visitors: v.number(), limit: v.number() }))),

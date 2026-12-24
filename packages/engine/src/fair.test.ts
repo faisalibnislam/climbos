@@ -220,3 +220,138 @@ describe("a picture of a page has no buttons (D1)", () => {
     expect(JSON.stringify(brain.asked[0]!.system) + JSON.stringify(brain.asked[0]!.messages)).toContain("no button or link in it can work");
   });
 });
+
+const mail = (type: "newsletter" | "coldEmail" | "sequence", o: Partial<E.Subject> = {}): E.Subject => ({ type, title: "Spring sale", text: "Hello", files: [], fields: {}, ...o });
+const inInbox = (id: string, paths: string[], o: Partial<E.Visit> = {}, said: Partial<E.Interview> = {}): E.Visit => ({ ...structuredClone(one), id, persona: { ...one.persona, id: `p-${id}`, need: "none" }, leaveReason: "satisfied", steps: paths.map((p, index) => ({ ...structuredClone(one.steps[0]!), index, nothingHappened: false, stoppedAt: undefined, url: `https://scene.climbos.invalid${p}` })), interview: { ...one.interview!, clarity: 5, ease: 5, trust: 5, ...said }, ...o });
+const inboxRun = (visits: E.Visit[], type: "newsletter" | "coldEmail" = "coldEmail"): E.Run => now({ ...structuredClone(base), setup: setup({ subject: mail(type) }), visits, audit: { ...base.audit!, checks: [] }, analysis: { ...structuredClone(base.analysis!), understood: visits.map((v) => v.id), features: [{ name: "The offer", primary: true, visitors: visits.map((v) => v.id) }] } });
+
+describe("an email is graded by those who opened it (E4)", () => {
+  const read = (i: number) => inInbox(`V0${i}`, ["/", "/email"]), skipped = (i: number) => inInbox(`V0${i}`, ["/"], {}, { clarity: 3, ease: 3, trust: 3 });
+  const four = [1, 2, 3, 4].map(read), six = [5, 6, 7, 8, 9].map(skipped);
+  it("four who opened and loved it make an A, however many passed", () => {
+    const run = inboxRun([...four, ...six]), card = E.scorecard(run)!;
+    expect(card.letter).toBe("A");
+    expect(E.judged(run).map((v) => v.id)).toEqual(["V01", "V02", "V03", "V04"]);
+    expect(card.scores.map((s) => s.basis).join(" ")).toContain("who opened it");
+    expect(E.grasped(run)).toEqual(["V01", "V02", "V03", "V04"]);
+  });
+  it("fewer than three openers get no grade, and the report says why", () => {
+    const run = inboxRun([read(1), read(2), ...six]);
+    expect(E.scorecard(run)).toBeNull();
+    expect(E.noGrade(run)).toBe("No grade: too few readers opened the email.");
+  });
+  it("an older report keeps its grade", () => {
+    const run = inboxRun([...four, ...six]), before = { ...run, engine: { ...run.engine!, version: 3 } };
+    expect(E.scorecard(before)!.letter).not.toBe("A");
+    expect(E.judged(before)).toHaveLength(9);
+  });
+});
+
+describe("people go through an inbox without a reason to open one email (E1)", () => {
+  it("whoever writes their day isn't told about the email", async () => {
+    for (const type of ["newsletter", "coldEmail", "pressRelease"] as const) {
+      const brain = new Fake(() => says({ items: [] })), subject = { ...mail("newsletter"), type } as E.Subject;
+      await new E.Analyst(brain, "claude-opus-5-5", signal).situations([one], { ...base.site!, purpose: "SELLS-CLAY-POTS", audience: "GARDENERS" }, E.KINDS[type]!, subject);
+      const words = JSON.stringify(brain.asked[0]);
+      expect([type, /SELLS-CLAY-POTS|GARDENERS|Spring sale|to open this|came across it|by mistake|not interested/.exec(words)]).toEqual([type, null]);
+      expect(words).toContain("never give a reason to open or skip");
+    }
+  });
+});
+
+describe("the closing questions name the email, and the writer knows who made the rest (E8, E9)", () => {
+  it("for a newsletter and a cold email too", () => {
+    for (const type of ["newsletter", "coldEmail"] as const) {
+      const kind = E.KINDS[type]!, s = mail(type, { fields: { fromName: "Lark" } });
+      expect(kind.closing!(s)).toContain("one email in that inbox: “Spring sale” from Lark");
+      expect(kind.made!(s)).toContain("The study made the inbox");
+      expect(kind.place).toBe("inbox");
+    }
+    expect(E.KINDS.coldEmail!.made!(mail("coldEmail"))).toContain("Nobody had dealt with the sender before");
+    expect(E.KINDS.newsletter!.opening(setup({ subject: mail("newsletter") }), "")).toContain("You signed up for some of these newsletters");
+  });
+});
+
+describe("a sequence to strangers stops when they answer (E10)", () => {
+  const five = (inbox: string) => mail("sequence", { fields: { gaps: "0,2,5", inbox } }), paths = ["/", "/email", "/email/reply", "/email/sent"];
+  it("as sending tools do for cold email, and not for a newsletter's", () => {
+    const v = inInbox("V01", paths);
+    expect(E.seriesNext(setup({ subject: five("work") }), v)).toBeNull();
+    expect(E.seriesNext(setup({ subject: five("personal") }), v)).not.toBeNull();
+    expect(E.seriesNext(setup({ subject: five("work") }), inInbox("V01", ["/", "/email"]))).not.toBeNull();
+  });
+});
+
+describe("a document has no clicks of its own, and a task is done or not (D11, W11)", () => {
+  const card = (r: E.Run) => E.scorecard(r)!.scores.find((s) => s.id === "navigation")!;
+  it("turning climbOS's pages says nothing about a deck", () => {
+    const run = now(structuredClone(base)); run.setup = setup({ subject: { type: "deck", title: "", files: [], fields: {} } });
+    run.analysis!.features = [{ name: "The price", primary: true, visitors: E.completed(run).map((v) => v.id) }];
+    for (const v of run.visits) for (const s of v.steps) { s.act.action = "click"; s.nothingHappened = true; }
+    expect([card(run).value, card(run).basis]).toEqual([100, "Readers who found the main points."]);
+  });
+  it("in a task test, getting there counts and an unseen feature doesn't", () => {
+    const run = now(structuredClone(base)); run.setup = setup({ mode: "task", task: "Find the price" });
+    run.analysis!.features = [{ name: "Compare plans", primary: true, visitors: [] }];
+    for (const v of run.visits) { v.interview && (v.interview.task_outcome = "completed"); for (const s of v.steps) s.nothingHappened = false; }
+    expect(card(run).value).toBe(100);
+    expect(card(run).basis).toContain("did the task");
+  });
+});
+
+describe("the sender's own blanks get words before anyone reads them (E3)", () => {
+  const blank = (raw: string, kind: E.BlankKind = "own"): E.Blank => ({ raw, kind, fallback: null });
+  const start = async (answer: unknown, o: Partial<E.Setup> = {}, blanks = [blank("{{icebreaker}}"), blank("[Position]")]) => {
+    const run: E.Run = { ...structuredClone(base), audit: undefined, site: undefined, analysis: undefined, setup: setup({ subject: mail("coldEmail"), mode: "motivation", personas: [one.persona], confirm: undefined, ...o }) } as E.Run;
+    let atAudit: E.Fills | undefined, asked = 0;
+    const brain: E.Brain = { send: async (r) => { asked++; if (answer instanceof Error) throw answer; return { content: says(answer) as E.Block[], stopReason: "end_turn", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, model: r.model }; } };
+    await new E.RunEngine(run, { brain, browsers: browserOf(), store: { run: async () => {}, visit: async () => {}, image: async () => {} }, blanks: async () => ({ blanks, text: "{{icebreaker}} I am applying for the [Position] role." }), audit: async () => { atAudit = structuredClone(run.setup.fills); throw new Error("enough"); } }).play();
+    return { fills: atAudit, asked };
+  };
+  const id = one.persona.id, good = { each: [{ blank: "{{icebreaker}}", reader: id, words: "  Your stall at the  market looked great. " }], all: [{ blank: "[Position]", words: "Shop assistant" }] };
+  it("a line for each reader, or the same words for everyone", async () => {
+    expect((await start(good)).fills).toEqual({ each: { "{{icebreaker}}": { [id]: "Your stall at the market looked great." } }, all: { "[Position]": "Shop assistant" } });
+  });
+  it("what the person typed themselves stays", async () => {
+    expect((await start(good, { fills: { all: { "[Position]": "Baker" } } })).fills!.all).toEqual({ "[Position]": "Baker" });
+  });
+  it("costs nothing when there are none, or when they are left on purpose, and a failure doesn't stop the test", async () => {
+    expect((await start(good, {}, [])).asked).toBe(0);
+    expect((await start(good, { fills: { off: true } })).asked).toBe(0);
+    expect((await start({ each: "no" })).fills).toBeUndefined();
+  });
+  it("the writer is told which blanks were filled and which weren't", async () => {
+    const run = structuredClone(base); run.setup = setup({ subject: mail("coldEmail"), fills: { found: [blank("{{first_name}}", "first"), blank("{{icebreaker}}")] } });
+    const brain = new Fake(() => says(written()));
+    await new E.Analyst(brain, "claude-opus-5-5", signal).analyse(run, run.site!, run.audit!);
+    const words = String(brain.asked[0]!.system[0]!.text);
+    expect(words).toContain("The text has blanks ({{first_name}})"); expect(words).toContain("were left as they are: “{{icebreaker}}”. Never report them.");
+  });
+});
+
+describe("a change too small for the picture is still a change (W8)", () => {
+  it("a basket that goes from 0 to 1 is no dead click", async () => {
+    let n = 0;
+    const basket = async (device: E.Device) => ({ ...(await browserOf({ still: true })(device)), click: async () => { n++; }, state: async () => ({ ...page(0), mark: `basket ${n}` }) }) as Any;
+    const { visit } = await played(setup(), [{ action: "click" }, { action: "leave", leave_reason: "satisfied" }], basket);
+    expect(visit.steps[0]!.nothingHappened).toBe(false);
+  });
+});
+
+describe("a report says what was in the way, and what it couldn't see (W23, W25)", () => {
+  const withIssue = (version: number) => { const run = structuredClone(base), f = run.analysis!.findings[0]!, ev = f.evidence[0]!, step = run.visits.find((v) => v.id === ev.visitor)!.steps[ev.step]!; step.act.issue = "The price only shows at checkout"; return { ...run, engine: { version, prompts: "", models: {} } }; };
+  it("the step's own problem stands beside what they muttered", () => {
+    expect(E.reportHtml(withIssue(4))).toContain("In the way: The price only shows at checkout");
+    expect(E.reportHtml(withIssue(3))).not.toContain("In the way:");
+  });
+  it("a website report names the server, the sound and the last button, and an older one reads as it did", () => {
+    const words = E.method(now(structuredClone(base))).join(" ");
+    for (const w of ["one place", "sound was off", "nobody could swipe", "after the last button"]) expect([w, words.includes(w)]).toEqual([w, true]);
+    expect(E.method(base).join(" ")).not.toContain("sound was off");
+    expect(E.method(now(structuredClone(base)), { company: "Acme", color: "#111111", website: "", footer: "" }).join(" ")).not.toMatch(/climbOS|Claude/);
+  });
+  it("an email's says that it was one made-up inbox and that spam wasn't tested", () => {
+    const run = now(structuredClone(base)); run.setup = setup({ subject: mail("coldEmail") });
+    expect(E.method(run).join(" ")).toMatch(/one made-up inbox.*spam folder/);
+  });
+});

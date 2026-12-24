@@ -7,14 +7,14 @@ import { quickFigures } from "./quick.ts";
 import { compare, groupRows, scorecard, stats, technical, type GroupKind } from "./scoring.ts";
 import { faceOf } from "./faces.ts";
 import { conditions } from "./prompts.ts";
-import { hiddenAs, kindOf, leaveTitle } from "./kinds/index.ts";
+import { anyClickLeadsOn, hiddenAs, kindOf, leaveTitle } from "./kinds/index.ts";
 import { hillside, lookCss } from "./look.ts";
 import { inboxActs, inboxSummary } from "./inbox.ts";
-import { actedOnIt, adActs, adSummary, grasped, judged, noGrade, noticedAd } from "./ad.ts";
+import { byOpeners, actedOnIt, adActs, adSummary, grasped, judged, noGrade, noticedAd } from "./ad.ts";
 import { boardSummary } from "./docActs.ts";
 import { mainAct } from "./social.ts";
 import { fileOrder, scenePage } from "./pages.ts";
-import { completed, hostOf, ids, isComplete, nameOf, isFriction, title, type Act, type CheckArea, type Finding, type Leave, type Mood, type Persona, type Run, type Visit } from "./types.ts";
+import { completed, hostOf, ids, isComplete, madeSince, nameOf, isFriction, title, type Act, type CheckArea, type Finding, type Leave, type Mood, type Persona, type Run, type Visit } from "./types.ts";
 
 export const escapeHtml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 const e = escapeHtml;
@@ -41,7 +41,7 @@ export const reportWords = (run: Run) => {
     /** Kept from its readers until the visit is over, so some may never have noticed it, and what it is called: the ad, the post. */
     hides: it !== null, it: it ?? "ad",
     /** How to read the marks when some never noticed the ad. A test from before that was asked can only say that a 3 may mean it. */
-    middle: !it ? null : judged(run).length < completed(run).length ? `Only the ${plural(judged(run).length, k.reader)} who noticed the ${it} ${judged(run).length === 1 ? "is" : "are"} counted.`
+    middle: byOpeners(run) && judged(run).length < completed(run).length ? `Only the ${plural(judged(run).length, k.reader)} who opened it ${judged(run).length === 1 ? "is" : "are"} counted.` : !it ? null : judged(run).length < completed(run).length ? `Only the ${plural(judged(run).length, k.reader)} who noticed the ${it} ${judged(run).length === 1 ? "is" : "are"} counted.`
       : completed(run).some((v) => v.interview!.noticed === undefined && !actedOnIt(v)) ? `${k.readers[0]!.toUpperCase()}${k.readers.slice(1)} who didn’t notice the ${it} give a 3, so a 3 can mean they missed it, not that it was unclear.` : null,
     one: site ? "visitor" : k.reader, many: site ? "visitors" : k.readers,
     /** A step that ends the visit. An email's readers leave the inbox it sits in. */
@@ -52,7 +52,7 @@ export const reportWords = (run: Run) => {
   };
 };
 /** "of 10", or for an ad that some never noticed, "of the 4 who noticed it". */
-export const ofJudged = (run: Run) => { const n = judged(run).length; return n === completed(run).length ? `of ${n}` : `of the ${n} who noticed it`; };
+export const ofJudged = (run: Run) => { const n = judged(run).length; return n === completed(run).length ? `of ${n}` : `of the ${n} who ${byOpeners(run) ? "opened" : "noticed"} it`; };
 /** What the second group confirmed, for the top of a report. Null when the test had no second group or nothing was marked. */
 export function seenNote(run: Run): string | null {
   const c = run.confirm;
@@ -140,7 +140,7 @@ function glance(run: Run) {
   const ads = w.serp ? adSummary(run) : null, opened = done.reduce((sum, v) => { const a = w.serp ? adActs(v) : null; return sum + (a ? a.competitors + a.organic : 0); }, 0) / Math.max(n, 1);
   // A document has no final button of its own.
   const doc = fileOrder(run.setup, run.setup.url) !== null, jobs = boardSummary(run), act = mainAct(run) ?? (jobs && ([`${jobs.applied} of ${n}`, "started to apply"] as [string, string])), able = judged(run), m = able.length, again = able.filter((v) => v.interview!.would_return >= 4).length, plain: [string, string][] = [
-    mail ? [one(others), "other emails opened, on average"] : ads ? [one(opened), "other ads and results opened, on average"] : [one(t.averagePages), "pages seen, on average"], [one(t.averageSteps), "actions taken, on average"], ...(doc && !t.clicks ? [] : [[`${t.deadClicks} of ${t.clicks}`, "clicks seemed to do nothing"] as [string, string]]), ...((mail ? [[`${mail.replied} of ${n}`, "pressed Send on a reply"]] : ads ? [[`${ads.searchedAgain} of ${n}`, "searched again"]] : act ? [act] : !doc && hasFinal(run) ? [[`${t.reachedFinal} of ${n}`, "pressed a final button, such as Sign up"]] : []) as [string, string][]),
+    mail ? [one(others), "other emails opened, on average"] : ads ? [one(opened), "other ads and results opened, on average"] : [one(t.averagePages), "pages seen, on average"], [one(t.averageSteps), "actions taken, on average"], ...((doc && !t.clicks) || /* Every click leads on there. */ (madeSince(run, 4) && anyClickLeadsOn(run.setup)) ? [] : [[`${t.deadClicks} of ${t.clicks}`, "clicks seemed to do nothing"] as [string, string]]), ...((mail ? [[`${mail.replied} of ${n}`, "pressed Send on a reply"]] : ads ? [[`${ads.searchedAgain} of ${n}`, "searched again"]] : act ? [act] : !doc && hasFinal(run) ? [[`${t.reachedFinal} of ${n}`, "pressed a final button, such as Sign up"]] : []) as [string, string][]),
   ];
   return `<section class="rf-block rf-glance" aria-label="At a glance"><div class=rf-facts>${m ? people(grasped(run).length, m, w.got, "good", ofJudged(run)) : ""}${people(t.friction, n, "left because something was hard", "bad")}${m ? people(again, m, w.back, "good", ofJudged(run)) : ""}</div><dl class=rf-plain>${plain.map(([v, l]) => `<div><dt>${e(l)}</dt><dd>${v}</dd></div>`).join("")}</dl></section>`;
 }
@@ -185,7 +185,7 @@ function units(rows: [string, number, Tone][], of: number) {
   return `<div class=rf-units>${rows.map(([name, n, tone]) => `<div><span>${e(name)}</span><span class=rf-marks aria-hidden=true>${of <= 25 ? mark(tone).repeat(n) : `<i class="rf-bar rf-${tone}" style="width:${pct((n / of) * 100)}"></i>`}</span><b>${n}</b></div>`).join("")}</div>`;
 }
 function endings(run: Run) {
-  const t = stats(run), m = judged(run).length, note = m === t.visitors ? "" : m ? `${ofJudged(run)[0]!.toUpperCase()}${ofJudged(run).slice(1)}.` : `Nobody noticed the ${reportWords(run).it}.`;
+  const t = stats(run), m = judged(run).length, note = m === t.visitors ? "" : m ? `${ofJudged(run)[0]!.toUpperCase()}${ofJudged(run).slice(1)}.` : byOpeners(run) ? "Nobody opened it." : `Nobody noticed the ${reportWords(run).it}.`;
   return `<div class="rf-pair">${block("Why they left", "", units(t.leaveReasons.map((r) => [leaveTitle(run.setup, r.reason), r.count, leaveTone(r.reason)]), t.visitors))}${block("Would they act?", note, m ? units(t.intents.map((r) => [title("intent", r.intent), r.count, r.intent === "act_now" ? "good" : r.intent === "no" ? "bad" : "mid"]), t.visitors) : "")}</div>`;
 }
 
@@ -229,7 +229,7 @@ function ratings(run: Run) {
 function discovery(run: Run, from?: FaceSource) {
   const { hides } = reportWords(run), done = judged(run), ids = new Set(done.map((v) => v.id));
   // An ad's or a post's features count only the people who noticed it.
-  const all = (run.analysis?.features ?? []).map((f) => (hides ? { ...f, visitors: f.visitors.filter((id) => ids.has(id)) } : f));
+  const all = (run.analysis?.features ?? []).map((f) => (hides || byOpeners(run) ? { ...f, visitors: f.visitors.filter((id) => ids.has(id)) } : f));
   if (!all.length || !done.length) return "";
   const rows = [...all].sort((a, b) => Number(b.primary) - Number(a.primary) || b.visitors.length - a.visitors.length), name = (f: (typeof all)[number]) => `<span>${e(f.name)}${f.primary ? " <small>main</small>" : ""}</span>`;
   const body = done.length <= 12

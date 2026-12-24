@@ -34,7 +34,7 @@ export const web = {
   "schedules.list": ["query", i.schedules.list], "schedules.create": ["mutation", i.schedules.create], "schedules.change": ["mutation", i.schedules.change], "schedules.remove": ["mutation", i.schedules.remove], "schedules.updated": ["mutation", i.schedules.updated],
   "watches.create": ["mutation", i.watches.create], "watches.list": ["query", i.watches.list], "watches.tests": ["query", i.watches.tests],
   "afterwards.questions": ["query", i.afterwards.questions], "afterwards.answered": ["mutation", i.afterwards.answered], "afterwards.answeredMany": ["mutation", i.afterwards.answeredMany], "afterwards.holdRound": ["mutation", i.afterwards.holdRound], "afterwards.releaseRound": ["mutation", i.afterwards.releaseRound], "afterwards.text": ["query", i.afterwards.text], "afterwards.keep": ["mutation", i.afterwards.keep], "afterwards.languages": ["query", i.afterwards.languages],
-  "problems.list": ["query", i.problems.list], "problems.mark": ["mutation", i.problems.mark], "problems.assign": ["mutation", i.problems.assign],
+  "problems.list": ["query", i.problems.list], "problems.ofReport": ["query", i.problems.ofReport], "problems.mark": ["mutation", i.problems.mark], "problems.assign": ["mutation", i.problems.assign],
   "fixes.connect": ["action", i.fixes.connect], "fixes.disconnect": ["mutation", i.fixes.disconnect], "fixes.of": ["query", i.fixes.of], "fixes.send": ["action", i.fixes.send],
   "admin.allowFixes": ["mutation", i.admin.allowFixes], "admin.payFor": ["mutation", i.admin.payFor],
   "admin.overview": ["query", i.admin.overview], "admin.search": ["query", i.admin.search], "admin.allowCustomKey": ["mutation", i.admin.allowCustomKey],

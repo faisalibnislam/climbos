@@ -5,13 +5,13 @@ import { cut } from "@climbos/cloud/cut";
 import "server-only";
 import { randomUUID } from "node:crypto";
 import type { Args } from "@climbos/cloud/client";
-import { MOST_ASKERS, readExchanges, builtIn, isComplete, FORMS, JOB_HOURS, JOB_WHERE, MOMENTS, KINDS, replyText, textDoc, withFaces, type Block, type Brain, type Message, type Persona, type Request, type Schema } from "@climbos/engine";
+import { MOST_ASKERS, readExchanges, builtIn, isComplete, FORMS, JOB_HOURS, JOB_WHERE, MOMENTS, KINDS, replyText, textDoc, withFaces, type Block, type Brain, type Message, type Persona, type Request, type Schema, type Run } from "@climbos/engine";
 import { writingCost } from "@/lib/ad-limits";
 import { testCost } from "@/lib/more-cost";
 import { cutNote, isPaper, quickLimit } from "@/lib/doc-words";
 import { cloud, CloudError, site } from "./cloud";
 import { act, answerOf, describePeople, gateway, writePeople } from "./people";
-import { assemble, resultOf, retest, startTest, type StartInput } from "./tests";
+import { assemble, noRetest, resultOf, retest, startTest, type StartInput } from "./tests";
 
 type Team = Args<"web", "teams.get">["team"];
 const MODEL = "claude-haiku-5-5", TURNS = 10, CLIP = 12_000;
@@ -50,7 +50,7 @@ const ASKS: Tool[] = [
       title: s("For a page: what it is, in a few words (needed). For an email: its subject line (needed). For a search ad: the search term people type (needed). For a profile: the name it shows. For a job post: the job's title (needed). For a post, a prototype or a document: what to call it (needed). For an aiAnswer: the brand's name (needed). For a brandVoice: what to call it"), text: s("The text to show, pasted in full. For an email: its text or HTML. For a post, a proposal, a one-pager or a job post: its text, where a line that starts with # is a heading in a document. For a profile: its description. For a brandVoice: every piece, each after a line such as === Home page ===."), link: s("A public link to a PDF, picture or text file, to an email's web version, or to a prototype anyone with the link can view"),
       preview: s("For an email: the words inboxes show after the subject. Leave out to use its first words"), from_name: s("For an email: the sender's name"), from_address: s("For an email: the address it is sent from (needed)"),
       headlines: s("For a search ad: 3 to 15 headlines, one per line (needed)"), descriptions: s("For a search ad: 2 to 4 descriptions, one per line (needed)"), final_url: s("For a search ad: the address it opens, on the website or one of its subdomains (needed)"),
-      business: s("For a search ad: the business name it shows"), path1: s("For a search ad: the first part of the display path"), path2: s("For a search ad: the second part of the display path"), sitelinks: s("For a search ad: up to 4 sitelinks, one per line"),
+      business: s("For a search ad: the business name it shows"), path1: s("For a search ad: the first part of the display path"), path2: s("For a search ad: the second part of the display path"), sitelinks: s("For a search ad: up to 8 sitelinks, one per line"),
       feed: oneOf(["photo", "work", "short", "video"], "For a social post (needed): photo, a photo and video app; work, a professional network; short, a short-post app; video, a short-video app"), name: s("For a social post: the account's name"), handle: s("For a social post or a profile: the account's handle"),
       style: oneOf(["photo", "work", "short"], "For a profile: the kind of app it is on"), category: s("For a profile: what kind of account it is. For an aiAnswer: what buyers ask about, as they would say it, in 120 characters (needed)"), profile_link: s("For a profile: the web address it shows"), followers: s("For a profile: how many followers it shows"), posts: s("For a profile: its latest posts, with an empty line between them"),
       device: oneOf(["phone", "desktop"], "For a prototype: what its screens are for"),
@@ -66,7 +66,7 @@ const ASKS: Tool[] = [
     audience: s("Who they are, in a sentence or two"), count: n("1 to 50"), group_id: s("Add them to this group. Leave out to make a new group"), new_group_name: s("The new group's name"),
   }, ["audience", "count"]),
   tool("ask_visitor", "Asks one visitor of a finished test a question about their visit. Costs a little credit.", { test_id: s("The test's id"), visitor: s("The visitor's name"), question: s("The question") }, ["test_id", "visitor", "question"]),
-  tool("retest_problem", "Looks for one problem again with the visitors who hit it. Costs credit.", { test_id: s("The test's id"), finding_id: s("The finding's id from get_test") }, ["test_id", "finding_id"]),
+  tool("retest_problem", "Looks for one problem of a website test again with the visitors who hit it. Costs credit. A test of anything else would play its old version again, so its new version needs a new test.", { test_id: s("The test's id"), finding_id: s("The finding's id from get_test") }, ["test_id", "finding_id"]),
   tool("share_test", "Makes a public link to a test's report that anyone with it can open.", { id: s("The test's id") }, ["id"]),
   tool("delete_test", "Deletes a test and its report for the whole team. It can't be undone.", { id: s("The test's id") }, ["id"]),
   tool("invite_teammate", "Emails someone an invitation to join this team.", { email: s("Their email address"), role: oneOf(["member", "admin"], "Default member") }, ["email"]),
@@ -150,16 +150,22 @@ function countOf(i: Record<string, unknown>, usual: number): number {
 const limitAsked = (i: Record<string, unknown>) => (typeof i.spend_limit_usd === "number" ? Math.min(500, Math.max(0.1, i.spend_limit_usd)) : undefined);
 /** A limit as it is: to the cent, and never rounded up. */
 const exactly = (d: number) => (d >= 10 && Number.isInteger(d) ? `$${d}` : `$${(Math.floor(d * 100 + 1e-9) / 100).toFixed(2)}`);
+/** What is tested and which form of it, as the assistant gave them: a case study is read for longer than a one-pager, so it costs more. */
+const typeAndForm = (given: unknown): [string | undefined, string | undefined] => {
+  const p = given && typeof given === "object" ? (given as Record<string, unknown>) : null, fields = p?.fields && typeof p.fields === "object" ? (p.fields as Record<string, unknown>) : null;
+  return [p ? str(p.type, 40) : undefined, fields?.form ? str(fields.form, 40) : undefined];
+};
+
 /** What the card says, so the person knows exactly what they approve. */
 export async function summary(w: Who, name: string, i: Record<string, unknown>) {
   switch (name) {
     case "start_test": {
       if (holdsSupport(i)) throw new CloudError("invalid", NO_SUPPORT_HERE);
       const team = await cloud("teams.get", { token: w.token, team: w.team }), all = await groups(w), g = all.find((x) => x.id === i.group_id) ?? all[0]!;
-      const credit = !team.pays || team.pays === "credit", count = i.quick ? 3 : countOf(i, team.defaults.visitorCount), landing = i.landing_page === true, usual = Math.min(team.defaults.spendLimit / 1e6, i.quick ? quickLimit(i.subject && typeof i.subject === "object" ? str((i.subject as Record<string, unknown>).type, 40) : undefined) : Infinity), limit = limitAsked(i) ?? (landing ? Math.min(500, usual * 2) : usual);
+      const credit = !team.pays || team.pays === "credit", count = i.quick ? 3 : countOf(i, team.defaults.visitorCount), landing = i.landing_page === true, usual = Math.min(team.defaults.spendLimit / 1e6, i.quick ? quickLimit(...typeAndForm(i.subject)) : Infinity), limit = limitAsked(i) ?? (landing ? Math.min(500, usual * 2) : usual);
       const how = { blind: "looking around", motivation: `arriving with a reason: ${str(i.task, 200)}`, task: `trying to ${str(i.task, 200)}` }[String(i.mode)] ?? "looking around";
             const p = i.subject && typeof i.subject === "object" ? (i.subject as Record<string, unknown>) : null, kind = p ? KINDS[str(p.type, 40) as "page"] : undefined, named = p ? str(p.title, 200) : "";
-      const type = p ? str(p.type, 40) : undefined, written = p && !w.chat ? writingCost(type, team) : 0, each = testCost(team.use, count, { type });
+      const type = p ? str(p.type, 40) : undefined, written = p && !w.chat ? writingCost(type, team) : 0, each = testCost(team.use, count, { type, form: typeAndForm(i.subject)[1] });
       const [cost, most] = [each.likely * (landing ? 2 : 1), each.most + (landing ? testCost(team.use, count).most : 0)].map((d) => d * (i.compare_with ? 2 : 1) * (credit ? 1.5 : 1) + written) as [number, number], /* Each website has the limit to itself; an ad and its landing page share it. */ stop = limit * (i.compare_with ? 2 : 1), pauses = cost > stop, top = Math.min(most, stop);
       // Rounded to whole dollars, an amount under the limit could read as one above it.
       const within = (d: number) => (d <= stop && Number(money(d).slice(1)) > stop ? exactly(stop) : money(d));
@@ -175,7 +181,12 @@ export async function summary(w: Who, name: string, i: Record<string, unknown>) 
       return `Write ${int(i.count, 1, 50) ?? 10} visitors who are ${str(i.audience, 300)}, ${g ? `and add them to “${g.name}”` : `into a new group “${str(i.new_group_name, 60) || "New group"}”`}. A few cents of credit.`;
     }
     case "ask_visitor": return `Ask ${str(i.visitor, 80)} from the test ${await testName(w, String(i.test_id))}: “${str(i.question, 500)}” A cent or two of credit.`;
-    case "retest_problem": return `Look for one problem again on ${await testName(w, String(i.test_id))}, with the visitors who hit it. Costs credit, like a small test.`;
+    case "retest_problem": {
+      // Said before anyone is asked to approve it. A test that can't be read is refused when it runs.
+      const never = await cloud("runs.get", { token: w.token, team: w.team, uuid: String(i.test_id) }).then((r) => noRetest((JSON.parse(r.body) as Run).setup), () => null);
+      if (never) throw new CloudError("invalid", never);
+      return `Look for one problem again on ${await testName(w, String(i.test_id))}, with the visitors who hit it. Costs credit, like a small test.`;
+    }
     case "share_test": return `Make a public link to the report of ${await testName(w, String(i.id))}. Anyone with the link can open it.`;
     case "delete_test": return `Delete the test ${await testName(w, String(i.id))} and its report, for the whole team. This can’t be undone.`;
     case "invite_teammate": return `Email ${str(i.email, 200)} an invitation to join this team as ${i.role === "admin" ? "an admin" : "a member"}.`;

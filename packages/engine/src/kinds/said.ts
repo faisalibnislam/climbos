@@ -1,4 +1,4 @@
-import { readAsk, readSupport } from "../more.ts";
+import { MIXED, readAsk, readSupport } from "../more.ts";
 import { text, type SubjectType } from "../types.ts";
 import { askAboutIt } from "./searchAd.ts";
 import { reworded, situated, studyOf, wordsFor } from "./words.ts";
@@ -74,17 +74,19 @@ export const brandVoice: Kind = {
 - worst: the one sentence that sounded least like the rest, quoted. Nothing if none did`,
   usual: () => "You came across this company this week and want to know what it is like.",
   made,
+  as: (subject) => (subject.fields.order === MIXED.order ? mixed : null),
 };
+/** The same, with the pieces in another order for each reader. */
+const mixed: Kind = { ...brandVoice, as: undefined, rotates: true, made: () => `${made()} The pieces stood in another order for each reader, so name them by their titles and never by a page number.` };
 
 /** A reply from customer support, read by the customer who asked. Who or what wrote it is told only to the report's writer. */
 export const support: Kind = {
   ...said("support", "support reply", "Whoever wrote the reply", "reading the reply to a message they sent to customer support, for a support study", `How real people read a support reply
-- They look for the answer to their own question first. Anything before it is in the way.
-- A reply that answers a different question, or asks for something they already gave, makes them angry.
-- They forgive a no that is clear and kind. They don't forgive being passed along.
+- They look for the answer to their own question first, and skim the rest.
+- They read it once, and stop as soon as they think they know what to do.
 - They don't praise a reply to be polite, and they don't try to help the study.
 - ${MARKED} read them as if they were.`,
-  { purpose: "What the reply told them to do, as far as they could tell.", task_outcome: "Whether their problem is solved by this reply", intent: "Whether they would do what the reply says: now, maybe later, unlikely or no. No when they would write again or give up" }),
+  { purpose: "What the reply told them to do, as far as they could tell.", task_outcome: "Whether they think this reply would solve their problem", intent: "Whether they would do what the reply says: now, maybe later, unlikely or no. No when they would write again or give up" }),
   plural: "support replies", reader: "customer", readers: "customers", studyName: "support study", describe: "You describe customer support replies for a support study.", wants: [], rotates: true, steps: 10, parts: ["solution", "tone"],
   caveat: "Simulated customers are good at finding unclear or cold replies. They don’t predict satisfaction scores.",
   says: {

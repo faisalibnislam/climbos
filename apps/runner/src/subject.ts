@@ -2,11 +2,11 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { blanksIn, fill, takesBlanks, varies, type Blank, type Persona } from "@climbos/engine";
+import { blanksIn, fill, missing, readdress, takesBlanks, varies, type Blank, type Persona } from "@climbos/engine";
 import { adShown, boardPlace, cutText, cutUnits, dayPath, DECK, docChecks, docScene, everyVisit, exchangeFor, exchangesOf, INBOX, isOffice, isPicture, isVideo, KINDS, kindOf, listingChecks, MOST_SCREENS, PAPER, PDF, piecesOf, PPTX, pressChecks, productChecks, readBanner, readClip, readDoc, readSeries, seriesChecks, supportChecks, USUAL_PAGES, videoChecks, voiceChecks, type Asked, type AuditPage, type Auditor, type Check, type Device, type DocFacts, type Kind, type Setup, type Subject, type SubjectFile } from "@climbos/engine";
 import { contentChecks, emailOf, linksOf, textOf, type Email } from "@climbos/email";
 import { authChecks, type Dns } from "@climbos/email/node";
-import { docFacts, isPdf as isPdfFile, officeRefusal, scene as draw, SCENE_URL, speechOf, PAGE_PICTURE, PAGE_PIXELS, PAGE_WIDTHS, pictureSize, shelfOf, type Scene, type SceneFile, type SceneOptions } from "@climbos/scenes";
+import { docFacts, isPdf as isPdfFile, officeRefusal, pageChecks, scene as draw, SCENE_URL, speechOf, PAGE_PICTURE, PAGE_PIXELS, PAGE_WIDTHS, pictureSize, shelfOf, type Scene, type SceneFile, type SceneOptions } from "@climbos/scenes";
 import { webkit, type Browser as Engine, type Route } from "playwright";
 import { CloudBrowser } from "./browser.ts";
 import type { Proxy } from "./net.ts";
@@ -112,6 +112,7 @@ function ownChecks(subject: Subject, files: SceneFile[]): Check[] {
     }
     case "brandVoice": return voiceChecks(subject);
     case "support": return supportChecks(subject);
+    case "page": return pageChecks(subject, files);
     default: return [];
   }
 }
@@ -306,14 +307,14 @@ const visitOf = (setup: Setup, reader: string): string | undefined => {
  * `o.emails` are a sequence's. `o.answers` gives what each person was answered, by visit: it is asked for when their page is first drawn, as the answers come after the audit.
  * `facts` is what the audit reads of a document, and `emails` and `files` what its checks read.
  */
-export function scenes(setup: Setup, files: SceneFile[], email?: Email, o: { emails?: Email[]; answers?: () => Record<string, Asked> | undefined } = {}): ((device: Device, reader?: string) => Scene) & { facts: DocFacts | null; emails: Email[]; files: SceneFile[]; /** The blanks its words have, filled in or not. */ blanks: Blank[] } {
+export function scenes(setup: Setup, files: SceneFile[], email?: Email, o: { emails?: Email[]; answers?: () => Record<string, Asked> | undefined } = {}): ((device: Device, reader?: string) => Scene) & { facts: DocFacts | null; emails: Email[]; files: SceneFile[]; /** The blanks its words have, filled in or not. */ blanks: Blank[]; /** Those that still need words only the sender has, as things stand now, and the text they are in. */ open(): Blank[]; words: string } {
   const subject = setup.subject!, { rotates, scene: kind, type } = kindOf(setup), drawn = new Map<string, Scene>();
   /** What this reader's own version depends on, for the kinds that aren't an ad's words. */
   const own = (reader?: string): SceneOptions | null => {
     if (kind === "board") return { place: boardPlace(setup, reader ?? "") };
     if (kind === "shelf") return { place: boardPlace(setup, reader ?? ""), others: shelfOf(subject).others };
     if (type === "support") return { turn: exchangeFor(setup, reader ?? "") };
-    if (type === "brandVoice") return {};
+    if (type === "brandVoice") return { turn: Math.max(0, [...setup.personas, ...(setup.confirm?.personas ?? [])].findIndex((p) => p.id === reader)) };
     if (type === "sequence") return { emails: o.emails };
     if (type !== "aiAnswer") return null;
     if (reader === undefined) return {};
@@ -321,12 +322,17 @@ export function scenes(setup: Setup, files: SceneFile[], email?: Email, o: { ema
     if (!asked) throw new Error(NO_ANSWER);
     return { asked };
   };
+  // One that was sent to somebody names them. Every reader gets their own name there instead.
+  const anyone = (m: Email): Email => (takesBlanks(type) && !setup.fills?.off && m.toName ? { ...m, subject: readdress(m.subject, m.toName), preview: readdress(m.preview, m.toName), text: m.text && readdress(m.text, m.toName), html: m.html && readdress(m.html, m.toName, true) } : m);
+  email &&= anyone(email);
+  if (o.emails) o = { ...o, emails: o.emails.map(anyone) };
   // A mass email is filled in for each reader. Whoever looks at it first, for the checks, sees the first reader's.
   const people = [...setup.personas, ...(setup.confirm?.personas ?? [])], sent = [email, ...(o.emails ?? [])].filter((x): x is Email => !!x);
   const words = [subject.title, subject.text, subject.fields.preview, ...sent.flatMap((m) => [m.subject, m.preview, m.text])], each = takesBlanks(type) && !setup.fills?.off && (words.some((w) => varies(w)) || sent.some((m) => varies(m.html, true)));
-  const blanks = takesBlanks(type) ? blanksIn([...words, ...sent.map((m) => m.html?.replace(/<[^>]*>/g, ""))].filter(Boolean).join("\n ")) : [];
-  const mailFor = (m: Email, p: Persona): Email => ({ ...m, subject: fill(m.subject, p, setup), preview: fill(m.preview, p, setup), text: m.text && fill(m.text, p, setup), html: m.html && fill(m.html, p, { ...setup, html: true }) });
-  const subjectFor = (p: Persona): Subject => ({ ...subject, title: fill(subject.title, p, setup), text: subject.text && fill(subject.text, p, setup), fields: subject.fields.preview ? { ...subject.fields, preview: fill(subject.fields.preview, p, setup) } : subject.fields });
+  const said = [...words, ...sent.map((m) => m.html?.replace(/<(style|script|title)\b[\s\S]*?<\/\1\s*>|<[^>]*>/gi, ""))].filter(Boolean).join("\n "), blanks = takesBlanks(type) ? blanksIn(said) : [];
+  const sender = subject.fields.fromName?.trim() || sent[0]?.fromName.trim() || undefined, by = () => ({ fills: setup.fills, sender });
+  const mailFor = (m: Email, p: Persona): Email => ({ ...m, subject: fill(m.subject, p, by()), preview: fill(m.preview, p, by()), text: m.text && fill(m.text, p, by()), html: m.html && fill(m.html, p, { ...by(), html: true }) });
+  const subjectFor = (p: Persona): Subject => ({ ...subject, title: fill(subject.title, p, by()), text: subject.text && fill(subject.text, p, by()), fields: subject.fields.preview ? { ...subject.fields, preview: fill(subject.fields.preview, p, by()) } : subject.fields });
   const of = (device: Device, reader?: string) => {
     const p = each ? (people.find((x) => x.id === reader) ?? people[0]) : undefined, who = rotates ? reader : undefined, key = `${device} ${who ?? ""} ${p?.id ?? ""}`;
     let s = drawn.get(key);
@@ -339,7 +345,7 @@ export function scenes(setup: Setup, files: SceneFile[], email?: Email, o: { ema
     }
     return s;
   };
-  return Object.assign(of, { facts: isDoc(subject) ? docFacts(subject, files) : null, emails: o.emails ?? [], files, blanks });
+  return Object.assign(of, { facts: isDoc(subject) ? docFacts(subject, files) : null, emails: o.emails ?? [], files, blanks, open: () => missing(blanks, setup.fills, sender), words: said });
 }
 
 // PDF pages, drawn by pdf.js inside WebKit. That needs nothing native besides the browser the runner already has, on a Mac and on Linux,

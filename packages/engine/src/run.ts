@@ -4,6 +4,7 @@ import { kindOf, type Kind } from "./kinds/index.ts";
 import { askAssistant, NoAnswer } from "./answer.ts";
 import { type Brain, chatApp, ClaudeError, NOT_BY_CHAT, type Waits, dollars, type Reply, type Request } from "./claude.ts";
 import { ENGINE_VERSION, promptsMark } from "./prompts.ts";
+import type { Blank } from "./blanks.ts";
 import { cutText } from "./post.ts";
 import { settle } from "./settle.ts";
 import { countryCode } from "./traffic.ts";
@@ -54,7 +55,7 @@ export class RunEngine {
 
   private playing = false;
 
-  constructor(readonly run: Run, private tools: { brain: Brain; browsers: Browsers; audit: Auditor; /** For a test that goes on after its page was checked: throws when nobody may be sent there any more. */ again?: (setup: Setup, signal: AbortSignal) => Promise<void>; store: Store; previous?: Run; /** What the team found useful, by finding area. */ leanings?: Leaning[]; /** Shorter in climbOS's own tests. */ busy?: typeof BUSY }) { if (run.ending) { this.ending = true; this.visitors.abort(new Stopped()); } }
+  constructor(readonly run: Run, private tools: { brain: Brain; browsers: Browsers; audit: Auditor; /** For a test that goes on after its page was checked: throws when nobody may be sent there any more. */ again?: (setup: Setup, signal: AbortSignal) => Promise<void>; store: Store; /** The blanks only the sender could fill in, and the text they are in. */ blanks?: (signal: AbortSignal) => Promise<{ blanks: Blank[]; text: string }>; previous?: Run; /** What the team found useful, by finding area. */ leanings?: Leaning[]; /** Shorter in climbOS's own tests. */ busy?: typeof BUSY }) { if (run.ending) { this.ending = true; this.visitors.abort(new Stopped()); } }
 
   // Control
 
@@ -170,12 +171,27 @@ export class RunEngine {
     }
   }
 
+  /** Writes what the sender would have put in their own blanks. Without it readers would judge the blank and not the email. A failure leaves them as they are, which the report's writer is told. */
+  private async fillBlanks(signal: AbortSignal) {
+    const { setup } = this.run;
+    if (!setup.subject || setup.fills?.off || !this.tools.blanks) return;
+    const { blanks, text } = await this.tools.blanks(signal);
+    if (!blanks.length) return;
+    await this.at({ stage: "checking", detail: "Filling in the blanks for each reader" });
+    try {
+      const got = await new Analyst(this.brain, setup.prepareModel ?? setup.reportModel, signal).lines(blanks, text, [...setup.personas, ...(setup.confirm?.personas ?? [])], kindOf(setup));
+      setup.fills = { ...setup.fills, each: { ...got.each, ...setup.fills?.each }, all: { ...got.all, ...setup.fills?.all } };
+    } catch (e) { if (signal.aborted || (e instanceof ClaudeError && e.stopsRun)) throw e; console.error("blanks", e instanceof Error ? e.message : e); }
+    await this.save();
+  }
+
   private async visit() {
     const { run } = this, { signal } = this.all;
     if (kindOf(run.setup).asks && [run.setup.visitorModel, run.setup.reportModel, run.setup.prepareModel ?? ""].some(chatApp)) throw new ClaudeError(NOT_BY_CHAT);
     if (!run.audit || !run.site) {
       const kind = kindOf(run.setup);
       await this.at({ stage: "checking", detail: kind.type === "website" ? "Opening the site" : `Opening the ${kind.noun}` });
+      await this.fillBlanks(signal);
       const found = await this.tools.audit(run.setup, (detail) => void this.at({ stage: "checking", detail }), signal);
       run.audit = found.audit;
       void this.queue(() => this.tools.store.image("home-desktop.jpg", found.homeDesktop));

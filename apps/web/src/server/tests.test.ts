@@ -44,6 +44,15 @@ describe("audience tests", () => {
   });
 });
 
+test("a start says which test it was started again from, and a website's says nothing", async () => {
+  const { cloud } = await import("./cloud"), { startAudiences, startTest } = await import("./tests"), sent: Record<string, unknown>[] = [];
+  vi.mocked(cloud).mockImplementation((async (name: string, args: Record<string, unknown>) => { if (name === "runs.create" || name === "studies.create") { sent.push(args); return { uuid: "n" }; } if (name === "runs.sets") return []; if (name === "models.ofTeam") return { team: "team1", use: start.use }; throw new Error(`Not reached in tests: ${name}`); }) as never);
+  const page = { url: "https://example.com", again: "r1", subject: { type: "page", title: "Menu", text: "Soup" } };
+  await startTest({ ...who, source: "web" }, page, start); expect(sent[0]).toMatchObject({ again: "r1" });
+  await startAudiences({ ...who, source: "web" }, page, start, ["built-in", "built-in-2"]); expect(sent[1]).toMatchObject({ again: "r1" });
+  await startTest({ ...who, source: "web" }, { url: "https://example.com", again: "r1" }, start); expect(sent[2]!.again).toBeUndefined();
+});
+
 describe("a retest of a report a chat app made", () => {
   test("goes to the same kind of chat test when asked, uses credit only when chosen, and never by itself", async () => {
     const raw = (await import("@climbos/engine/shared/examples.json", { with: { type: "json" } })).default as unknown as { run: { setup: Record<string, unknown>; analysis: { findings: { id: string }[] }; visits: { id: string }[] } };
@@ -66,11 +75,12 @@ describe("a retest of a report a chat app made", () => {
     expect(created[1]).toMatchObject({ source: "web" });
     expect(created[1]!.chat).toBeUndefined();
     expect(JSON.parse(String(created[1]!.body)).setup).toMatchObject({ visitorModel: "claude-haiku-5-5", reportModel: "claude-haiku-5-5" });
-    // A Page test goes back to a Mac only when that Mac app said it plays pages.
-    Object.assign(made.setup, { subject: { type: "page", title: "Flyer", text: "Hi", files: [], fields: {} } });
-    for (const by of [{ chat: "Claude Desktop" }, { credit: true }]) expect(await failure(retest(w, "r1", finding, by))).toBe("This Mac can’t play Page tests yet. Update climbOS, or run the test on climbOS servers.");
-    await retest(w, "r1", finding, { chat: "Claude Desktop", macPages: true });
-    expect(created[2]).toMatchObject({ place: "mac", chat: "Claude Desktop" });
+    // Anything but a website would be played as it was, so nothing starts, however it is asked.
+    for (const [type, noun] of [["page", "page"], ["newsletter", "newsletter"], ["proposal", "proposal"], ["prototype", "prototype"]] as const) {
+      Object.assign(made.setup, { subject: { type, title: "Flyer", text: "Hi", files: [], fields: {} } });
+      for (const by of [{}, { credit: true }, { chat: "Claude Desktop", macPages: true, macEmails: true }]) expect(await failure(retest(w, "r1", finding, by))).toBe(`This would test the old ${noun} again, so change it and start a new test of the new version.`);
+    }
+    expect(created).toHaveLength(2);
   });
 });
 

@@ -111,6 +111,8 @@ export const startInput = z.object({
   polite: z.boolean().optional(),
   /** The competitor watch it is started for. */
   watch: z.string().min(1).max(64).optional(),
+  /** The test someone pressed Test again on. One that isn't of a website is compared with that test, and with no other. */
+  again: z.string().min(1).max(64).optional(),
 });
 export type StartInput = z.input<typeof startInput>;
 export type Start = Pick<Result<"web", "teams.get">, "defaults" | "use" | "models"> & Partial<Pick<Result<"web", "teams.get">, "pays" | "role">>;
@@ -503,7 +505,7 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   if (missed) return bad(missed);
   const subject = i.subject ? (resolved ?? ad ?? (social ? standIn(i.subject) : await subjectOf(who, input))) : undefined;
   const audience = { set: group.id, name: cut(group.name, 80) };
-  const usual = defaults.spendLimit / DOLLAR, base = i.quick ? Math.min(usual, quickLimit(i.subject?.type) * (1 + others.length)) : usual, /* An ad and its landing page share one limit, so the usual one counts twice, as on the form. */ total = i.spendLimit ?? (i.landing ? Math.min(500, base * 2) : base) + (i.confirm ? confirmLimit({ use, pays }, { subject }) : 0);
+  const usual = defaults.spendLimit / DOLLAR, base = i.quick ? Math.min(usual, quickLimit(i.subject?.type, i.subject?.fields?.form) * (1 + others.length)) : usual, /* An ad and its landing page share one limit, so the usual one counts twice, as on the form. */ total = i.spendLimit ?? (i.landing ? Math.min(500, base * 2) : base) + (i.confirm ? confirmLimit({ use, pays }, { subject }) : 0);
   if (i.landing && !(splitLimit(total, 2) >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for an ad and its landing page. Each needs at least $${MIN_LIMIT.toFixed(2)}.`);
   const tests = i.landing ? 2 : 1 + others.length, share = isWritten(i.subject?.type) && !resolved ? shareOf(who, { use, pays }, total, tests, i.subject!.type) : null;
   if (others.length && !(splitLimit(total, tests) >= MIN_LIMIT)) return bad(`A spending limit of $${total.toFixed(2)} is too low for ${tests} versions. Each needs at least $${MIN_LIMIT.toFixed(2)}.`);
@@ -539,7 +541,7 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   }
   const beside = i.landing ? { url: opens!, relation: "adToPage" as const, more: [] as string[] } : other ? { url: other, relation: i.other!.relation, more } : undefined;
   // A typed test is played on the scene address, but belongs to the brand's website.
-  return { setup, host: hostOf(url), limit: Math.round(limit * DOLLAR), kind: i.quick ? ("quick" as const) : ("full" as const), other: beside, versions, audience, note, panel: i.panel as PanelId | undefined, watch: i.watch };
+  return { setup, host: hostOf(url), limit: Math.round(limit * DOLLAR), kind: i.quick ? ("quick" as const) : ("full" as const), other: beside, versions, audience, note, panel: i.panel as PanelId | undefined, watch: i.watch, again: subject && i.again };
 }
 /** Holds a subject's place while only the free checks run. */
 export const standIn = (s: { type: string; title?: string }): Subject => ({ type: s.type as Subject["type"], title: s.title ?? "", files: [], fields: {} });
@@ -672,7 +674,7 @@ export async function startAudiences(who: Who & { source: "web" | "api" | "mcp" 
 function studyOf(who: Who & { source: "web" | "api" | "mcp" | "chat" }, parts: Awaited<ReturnType<typeof prepareAudiences>>): Args<"web", "studies.create"> {
   const first = parts[0]!;
   return {
-    token: who.token, team: who.team, uuid: randomUUID(), host: first.host, date: Date.now(), source: who.chat ? "chat" : who.source, signedIn: who.signedIn, kind: first.kind, ...(who.chat ? { chat: who.chat } : {}),
+    token: who.token, team: who.team, uuid: randomUUID(), host: first.host, date: Date.now(), source: who.chat ? "chat" : who.source, signedIn: who.signedIn, kind: first.kind, ...(who.chat ? { chat: who.chat } : {}), ...(first.again ? { again: first.again } : {}),
     tests: parts.map((p) => { const uuid = randomUUID(); return { uuid, body: JSON.stringify({ ...newRun(uuid, p.setup), visits: [] }), visitors: p.setup.personas.length, limit: p.limit, audience: p.audience }; }),
   };
 }
@@ -691,14 +693,14 @@ const prepareOne = (who: Who, input: StartInput, start: Start, gate?: Gate) =>
   // One group, so `sets` is left out; an ad-to-page test, a comparison of versions and a panel test keep it, to say why they can't have several.
   prepare(who, { ...input, sets: input.landing || input.versions?.length || input.panel ? input.sets : undefined, counts: undefined }, start, undefined, gate);
 /** What the backend is sent for a test, or for two that belong together. */
-function testOf(who: Who & { source: Source; key?: string }, { setup, host, limit, kind, other, versions, panel, watch }: Awaited<ReturnType<typeof prepare>>): Args<"web", "runs.create"> {
+function testOf(who: Who & { source: Source; key?: string }, { setup, host, limit, kind, other, versions, panel, watch, again }: Awaited<ReturnType<typeof prepare>>): Args<"web", "runs.create"> {
   // The page an ad opens is an ordinary website test: it has no subject.
   const { subject: _, ...site } = setup, beside: Setup = other?.relation === "adToPage" ? site : setup;
   const body = (url: string, of = beside) => { const uuid = randomUUID(); return { uuid, host: url === setup.url ? host : hostOf(url), body: JSON.stringify({ ...newRun(uuid, { ...of, url }), visits: [] }) }; };
   // Versions share the whole setup and differ only in what is tested.
   const [second, ...third] = versions.map((subject) => body(setup.url, { ...setup, subject }));
   return {
-    token: who.token, team: who.team, ...body(setup.url, setup), visitors: peopleIn(setup), limit, date: Date.now(), source: who.source, place: who.place ?? "cloud", ...(who.chat ? { chat: who.chat } : {}), key: who.key, signedIn: who.signedIn, kind, condition: setup.condition, audience: setup.audience, ...(panel ? { panel } : {}), ...(watch ? { watch } : {}),
+    token: who.token, team: who.team, ...body(setup.url, setup), visitors: peopleIn(setup), limit, date: Date.now(), source: who.source, place: who.place ?? "cloud", ...(who.chat ? { chat: who.chat } : {}), key: who.key, signedIn: who.signedIn, kind, condition: setup.condition, audience: setup.audience, ...(panel ? { panel } : {}), ...(watch ? { watch } : {}), ...(again ? { again } : {}),
     other: second ? { ...second, relation: "versions" } : other && { ...body(other.url), relation: other.relation }, more: third.length ? third : other?.more.length ? other.more.map((u) => body(u)) : undefined,
   };
 }
@@ -710,20 +712,26 @@ function testOf(who: Who & { source: Source; key?: string }, { setup, host, limi
  * Who plays a retest: `chat` names a chat app on the person's Mac (free, played in the Mac app), `credit` is climbOS's own Claude.
  * A report a chat app made is never retested on credit unless the person chose credit.
  */
+/** Why the findings of a test like this can't be retested, with what to do instead. Null for a website: it is visited again as it is now. */
+export function noRetest(setup: Setup): string | null {
+  if (!setup.subject) return null;
+  const tested = kindOf(setup);
+  // Each person sees it in other words or in another place, so the few who hit a problem say little about whether it is gone.
+  // A banner is a picture, and climbOS writes no new pictures. Nor does it write job posts.
+  if (tested.rotates && isMore(tested.type)) return `${/^[aeiou]/i.test(tested.noun) ? "An" : "A"} ${tested.noun}’s findings are checked with a new test.`;
+  if (tested.rotates) return `A ${tested.noun}’s findings are checked with ${tested.scene === "article" || tested.scene === "board" ? "" : "Fix and test again, or "}a new test.`;
+  // Its text and files are stored with the test, so the same people would meet the old version, on the team's credit.
+  return `This would test the old ${tested.noun} again, so change it and start a new test of the new version.`;
+}
 export type RetestBy = { chat?: string; credit?: boolean } & MacPlays;
 export async function retest(who: { token: string; team: TeamId; source: Source; signedIn?: boolean }, uuid: string, findingId: string, by: RetestBy = {}) {
   const stored = await cloud("runs.get", { token: who.token, team: who.team, uuid }), before = assemble(stored), f = before.analysis?.findings.find((x) => x.id === findingId);
   if (stored.status !== "finished" || !f) return bad("That finding doesn’t exist.");
-  // Each person sees it in other words or in another place, so the few who hit a problem say little about whether it is gone.
-  const tested = kindOf(before.setup);
-  // A banner is a picture, and climbOS writes no new pictures. Nor does it write job posts.
-  if (tested.rotates && isMore(tested.type)) return bad(`${/^[aeiou]/i.test(tested.noun) ? "An" : "A"} ${tested.noun}’s findings are checked with a new test.`);
-  if (tested.rotates) return bad(`A ${tested.noun}’s findings are checked with ${tested.scene === "article" || tested.scene === "board" ? "" : "Fix and test again, or "}a new test.`);
+  const never = noRetest(before.setup);
+  if (never) return bad(never);
   const made = chatApp(before.setup.visitorModel), chat = by.chat?.trim().slice(0, 40) || null;
   if (made && !chat && !by.credit) return bad(`${made} made this report. Choose ${made} again, or the team’s credit, for the retest.`);
   if (chat && before.setup.signedIn) return bad("A chat app never signs in to the website. Retest this one with the team’s credit.");
-  const refused = before.setup.subject && (chat || stored.place === "mac") ? macRefuses(kindOf(before.setup), by) : null;
-  if (refused) return bad(refused);
   if ((before.setup.translated || before.setup.polite) && (chat || stored.place === "mac") && !by.macMore) return bad(NO_MORE);
   const hit = before.visits.filter((v) => f.visitors.includes(v.id)).slice(0, 10), others = before.visits.filter((v) => !hit.includes(v)), chosen = [...hit, ...others.slice(0, Math.max(0, 3 - hit.length))];
   const missed = chat || stored.place === "mac" ? macMisses(chosen.map((v) => v.persona), by) : null;

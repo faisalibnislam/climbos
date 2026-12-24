@@ -23,7 +23,10 @@ describe("the inbox card", () => {
     expect(said).toContain("4 readers saw it among 8 other emails.");
     expect(said).toMatch(/Opened it 2 of 4/);
     expect(said).toMatch(/Left it unopened 2 of 4/);
-    expect(said).toMatch(/Started a reply 0 of 4/);
+    expect(said).toMatch(/Replied 0 of 4/);
+    expect(said).toMatch(/Deleted it 0 of 4/);
+    // Only said when someone did: a reply that was begun and left.
+    expect(said).not.toContain("Began a reply");
     expect(said).toMatch(/Reported spam 0 of 4/);
     expect(said).toMatch(/Clicked a link 1 of 4/);
     expect(said).toMatch(/Unsubscribed 1 of 4/);

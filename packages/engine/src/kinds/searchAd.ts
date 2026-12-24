@@ -1,6 +1,7 @@
 import { adChecks } from "../adChecks.ts";
 import { readAd } from "../ad.ts";
 import { hostOf, text, webAddress, type Subject } from "../types.ts";
+import { socialHabit } from "./words.ts";
 import type { Kind } from "./index.ts";
 
 /** A website's words, said of a results page. Names, choices and everything else stay as they are. */
@@ -56,7 +57,8 @@ export const searchAd: Kind = {
   says: {
     technology: ["You find searching online hard and don't know many common symbols, such as a three-line menu icon.", "You manage simple searches, but unusual layouts and jargon slow you down.", "You search online every day without trouble.", "You know how search engines work and can tell an ad from an ordinary result."],
     trust: ["You trust search results easily.", "You trust a result that looks decent.", "You want signs that a company is real before you click its result.", "You are suspicious of every result until it proves itself."],
-    it: "this results page",
+    // Nobody is told that they block ads: they are shown some, so it would only make them doubt what they see.
+    it: "this results page", media: socialHabit,
   },
   // A blind searcher isn't told why they search, only what they typed.
   opening: (setup, situation) => `${setup.mode !== "blind" && situation.trim() ? `Your situation: ${situation}\n\n` : ""}You typed ${term(setup.subject) ?? "a search"} into a search engine. This is the results page. Do what you normally would: click what you'd click, search again or leave.`,

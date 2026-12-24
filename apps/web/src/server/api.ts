@@ -41,10 +41,10 @@ export async function ask(w: Who, uuid: string, visitor: string, question: strin
 export async function compare(w: Who, id: string) {
   const { a, b, more, relation, sides, counted, names: named } = await pairOf(all(w), id), names = named ?? sideNames(a, b, relation, more), [first, second] = names;
   if (relation === "adToPage") {
-    const j = journey(a, b), now = j && journeyNow(sides[0], sides[1], j.clicked), match = messageMatch(a);
+    const j = journey(a, b), now = j && journeyNow(sides[0], sides[1], { ...j, ad: a }), match = messageMatch(a);
     return j && now && {
       what: relation, sides: [first, second], state: now.state, says: [now.text, now.more].filter(Boolean).join(" "), steps: journeySteps(j).map((s) => ({ what: s.title, people: s.n, of: s.of })),
-      people_who_clicked: j.people.filter((p) => p.clicked).map((p) => ({ name: p.persona.name, finished_the_page: p.left !== null, first_words: p.firstWords, left_because: p.left, intent: p.intent })),
+      people_who_clicked: j.people.filter((p) => p.clicked).map((p) => ({ name: p.persona.name, finished_the_page: p.left !== null, ...(p.aside ? { chose_a_link_under_the_ad: true } : {}), first_words: p.firstWords, left_because: p.left, intent: p.intent })),
       page_repeats_the_search: match && { result: match.result, detail: match.detail }, note: KINDS.searchAd!.caveat,
     };
   }

@@ -3,7 +3,7 @@
 // The form for newsletters and cold emails is in new-test-email.tsx, the one for search ads in new-test-ad.tsx.
 // Files upload as soon as they are added (lib/uploads.ts), so Start only waits for the ones still on their way.
 import { cut } from "@climbos/cloud/cut";
-import { hostOf, isDocument, isMore, KINDS, linesOf, startable, webAddress, type Persona, type Setup, type SubjectType } from "@climbos/engine";
+import { builtIn, hostOf, isDocument, isMore, KINDS, linesOf, startable, webAddress, type Persona, type Run, type Setup, type SubjectType } from "@climbos/engine";
 import { useRef, useState, type ReactNode } from "react";
 import { sceneOf, socialAgain, socialStart, type SocialStart } from "@/lib/social-draft";
 import { refuseFile, TYPE_GROUPS, typeLook } from "@/lib/test-types";
@@ -12,7 +12,7 @@ import { docAgain, docStart, hasDocForm } from "@/lib/doc-draft";
 import { canRetry, stopUploads } from "@/lib/uploads";
 import { FileDrop } from "@/ui/file-drop";
 import { Button, Card, cx, Field, Icon, Row, Switch, TextArea, tileStep } from "@/ui/kit";
-import type { Draft, DraftFile, DraftSubject } from "./app";
+import { blank, type Draft, type DraftFile, type DraftSubject, EVERYDAY } from "./app";
 
 export { refuseFile };
 
@@ -123,20 +123,20 @@ export const pageOf = (d: Draft): DraftSubject | undefined => (d.type && d.type 
 
 /** The draft with another type of test. Each type keeps what was typed for it while the person looks at the others and comes back. */
 export function pickType(d: Draft, type: SubjectType): Draft {
-  if (type === "website") return { ...d, type: "website", campaign: undefined };
+  if (type === "website") return { ...d, type: "website", campaign: undefined, again: undefined };
   const id = type as DraftSubject["type"], kept = d.subject && d.subject.type !== id ? { ...d.others, [d.subject.type]: d.subject } : { ...d.others };
   const subject: DraftSubject = d.subject?.type === id ? d.subject : (kept[id] ?? { type: id, title: "", text: "", files: [] });
   delete kept[id];
   // Three people are too few for the exchanges of a support test, and an AI answer test has no quick check to switch off.
   const whole = id === "aiAnswer" || id === "support";
   // Only a website can be compared with another, or visited signed in.
-  return { ...d, campaign: undefined, type, subject, others: Object.keys(kept).length ? kept : undefined, kind: whole || d.kind === "competitor" || d.kind === "versions" ? "full" : d.kind, signedIn: false };
+  return { ...d, campaign: undefined, type, subject, again: d.type === type ? d.again : undefined, others: Object.keys(kept).length ? kept : undefined, kind: whole || d.kind === "competitor" || d.kind === "versions" ? "full" : d.kind, signedIn: false };
 }
 
 /** A link that asks to compare two versions opens the Website form; whatever was typed for other types is cleared. */
 export function fromLink(d: Draft, live: string, preview: string): Draft {
   if (d.subject || d.others || d.versions) stopUploads();
-  return { ...d, type: "website", campaign: undefined, subject: undefined, others: undefined, versions: undefined, kind: "versions", address: live.slice(0, 2000), other: preview.slice(0, 2000), more: [] };
+  return { ...d, type: "website", campaign: undefined, again: undefined, subject: undefined, others: undefined, versions: undefined, kind: "versions", address: live.slice(0, 2000), other: preview.slice(0, 2000), more: [] };
 }
 
 /** The form after a test starts. Starting can take half a minute, so another type may be shown by then: the one that was started is cleared, and the one shown stays as it is. */
@@ -149,7 +149,7 @@ export function afterStart(d: Draft, started: SubjectType = d.type ?? "website")
 /** After a test of something typed it goes back to Website with that project's website kept. What was typed and uploaded for the other types stays. */
 function cleared(d: Draft): Draft {
   // A watch’s link asked for one test, and a translation is one website’s.
-  const reset = { other: "", more: [], task: "", repeat: "once" as const, watch: undefined };
+  const reset = { other: "", more: [], task: "", repeat: "once" as const, watch: undefined, again: undefined };
   const started = pageOf(d);
   // The landing page choice is the search ad's. Added versions go with the test they were for.
   const versions = started && d.versions?.filter((v) => v.type !== started.type);
@@ -203,7 +203,7 @@ export function subjectStart(d: Draft & { subject: DraftSubject }): SubjectStart
   if (sceneOf(s.type)) return socialStart(d);
   if (hasDocForm(s.type)) return docStart(d);
   if (KINDS[s.type]?.serp) return { url: d.address, quick: d.kind === "quick" || undefined, landing: d.landing || undefined, subject: { type: s.type, title: cut(s.title.trim(), 200), files: [], fields: adFieldsOf(s) } };
-  return { url: d.address, quick: d.kind === "quick" || undefined, subject: { type: s.type, title: titleOf(s), ...(text ? { text } : {}), files } };
+  return { url: d.address, quick: d.kind === "quick" || undefined, subject: { type: s.type, title: titleOf(s), ...(text ? { text } : {}), files, /* A name nobody typed only names the test. Readers never see it. */ ...(s.title.trim() ? {} : { fields: { named: "no" } }) } };
 }
 
 /**
@@ -223,7 +223,13 @@ export function againOf(s: Setup, host: string, uuid?: string): Pick<Draft, "add
   // A page's link was read into its files when it started, and the Page form has no link: its files stay as they are.
   const email = KINDS[s.subject.type]?.inbox, link = email ? s.subject.link : undefined, { brand: _brand, ...rest } = s.subject.fields, /* A product email says who it is from in a field of its own. */ fields = !email ? undefined : s.subject.type === "productEmail" ? rest : s.subject.fields;
   const files = s.subject.files.filter((f) => !email || (!f.source && !link)).map((f): DraftFile => ({ key: f.asset, id: f.asset, name: f.name, mime: f.mime, size: f.size, progress: 1 }));
-  return { address: `https://${host}`, type: s.subject.type, subject: { type: s.subject.type, title: s.subject.title, text: s.subject.text ?? "", files, ...(link ? { link } : {}), ...(fields && Object.keys(fields).length ? { fields } : {}) } };
+  return { address: `https://${host}`, type: s.subject.type, subject: { type: s.subject.type, title: s.subject.fields.named === "no" ? "" : s.subject.title, text: s.subject.text ?? "", files, ...(link ? { link } : {}), ...(fields && Object.keys(fields).length ? { fields } : {}) } };
+}
+
+/** The whole draft of "Test again": the same type, content, people and settings as a test there is. */
+export function againDraft(run: Pick<Run, "setup">, info: { uuid: string; host: string; relation: string | null; side: number; place: "cloud" | "mac" }): Draft {
+  const s = run.setup, landing = info.relation === "adToPage" && !info.side;
+  return { ...blank(), kind: s.quick ? "quick" : "full", ownLanguage: s.ownLanguage === true, ...againOf(s, info.host, info.uuid), ...(s.subject ? { again: info.uuid } : {}), mode: s.mode, task: s.task, devices: s.devices, ...(s.remembers ? { panel: "again" } : {}), set: (s.remembers ? undefined : s.audience?.set) ?? builtIn.find((b) => b.people.some((p) => p.id === s.personas[0]?.id))?.id ?? EVERYDAY, sets: [], count: s.personas.length, /* An ad and its landing page shared one limit, half each. */ limit: landing ? Math.min(500, s.spendLimit * 2) : s.spendLimit, ...(landing ? { landing } : {}), signedIn: s.signedIn, place: info.place, goalPage: s.goal?.page ?? "", goalText: s.goal?.text ?? "", condition: s.condition ?? "" };
 }
 
 const LIMITS = "PDFs and pictures (PNG, JPEG, WebP or GIF), up to 25 MB each and 10 in all";
@@ -237,9 +243,9 @@ export function PageForm({ d, set, add, remove, retry }: { d: Draft; set: (part:
       <section className="flex flex-col gap-2">
         <h2 className="text-section-title">What readers see</h2>
         <Field label="Title" placeholder="Title (optional), such as Spring menu" maxLength={200} height="h-10" value={s.title} onChange={(title) => change({ title })} />
-        <TextArea label="Paste the text" rows={8} maxLength={100_000} placeholder="Paste the text readers should see. It is shown as plain text." value={s.text} onChange={(text) => change({ text })} />
+        <TextArea label="Paste the text" rows={8} maxLength={100_000} placeholder="Paste the text readers should see." value={s.text} onChange={(text) => change({ text })} />
         <FileDrop label="Files" files={s.files.map((f) => ({ key: f.key, name: f.name, mime: f.mime, size: f.size, progress: f.progress, done: Boolean(f.id), looking: f.looking, error: f.error, retry: Boolean(f.error && !f.refused && retry && canRetry(f.key)) }))} accept={ACCEPT} limits={LIMITS} onAdd={add} onRemove={remove} onRetry={retry} />
-        <p className="text-meta text-fg-2">Paste text, add files, or both. Readers see them in this order, as one page.</p>
+        <p className="text-meta text-fg-2">Paste text, add files, or both. Readers see them in this order, as one page. Start a line with # for a heading.</p>
       </section>
       <section className="flex flex-col gap-2">
         <h2 className="text-section-title">Which website is this for?</h2>

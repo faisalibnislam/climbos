@@ -13,7 +13,7 @@ import { dropPanels, forgetMemories, othersPanel } from "./panels";
 import { folderOf } from "./folders";
 import { shownPeople } from "./runs";
 import { turnOffFor } from "./schedules";
-import { landing, later } from "./same";
+import { isNews, landing, later, type Move, moveOf, newestOther, siteGrades } from "./same";
 import { MOST_AUDIENCES } from "./audiences";
 import { audience } from "./schema";
 import { gradeOf } from "./studies";
@@ -26,6 +26,16 @@ export { normHost as norm };
 const graded = (r: Doc<"runs">) => r.status === "finished" && r.score !== undefined && !r.condition;
 /** A grade of the website itself. A page's grade stays on its own test in the list, never in the site's grade or trend. */
 const siteGraded = (r: Doc<"runs">) => graded(r) && !r.subject;
+/** How the website's grade moved, by the one rule for it. Of an audience test, the group whose grade dropped most speaks, or else the one that moved most, and is named. `tests` is newest first. */
+function siteMove(tests: Doc<"runs">[]): (Move & { group: string | null }) | null {
+  const newest = siteGrades(tests)[0];
+  if (!newest) return null;
+  const moves = (newest.study ? tests.filter((r) => r.study === newest.study && siteGraded(r)) : [newest]).flatMap((r) => { const m = moveOf(r, tests); return m ? [{ ...m, group: newest.study ? (r.audience?.name ?? null) : null }] : []; });
+  const drops = moves.filter((m) => isNews(m) && m.by < 0);
+  return (drops.length ? drops : moves).sort((a, b) => Math.abs(b.by) - Math.abs(a.by))[0] ?? null;
+}
+/** The newest report when it isn't of the website, as `newestOther` finds it. */
+const otherReport = (tests: Doc<"runs">[]) => { const r = newestOther(tests); return r ? { uuid: r.uuid, subject: r.subject!, title: r.title ?? null, name: r.name ?? null, date: r.date, score: graded(r) ? r.score! : null } : null; };
 
 async function rowsOf(ctx: QueryCtx | MutationCtx, team: Id<"teams">) {
   return await ctx.db.query("projects").withIndex("by_team", (q) => q.eq("team", team)).take(MOST);
@@ -100,13 +110,13 @@ export const list = internalQuery({
     // When the newest graded test was part of an audience test, the site's grade is that test's combined grade.
     const studied = new Map<string, number | null>(), unread = new Set<string>();
     for (const r of byHost.values()) {
-      const g = r.find(siteGraded);
+      const g = siteGrades(r)[0];
       if (g?.study && !studied.has(g.study)) { const st = await ctx.db.query("studies").withIndex("by_uuid", (q) => q.eq("uuid", g.study!)).unique(); const its = st && !st.deletedAt ? await gradeOf(ctx, st, room, byUuid) : null; studied.set(g.study, its?.score ?? null); if (its?.cut) unread.add(g.study); }
     }
     const competitors = new Set<string>();
     for (const [host, tests] of byHost) if (await watchedOnly(ctx, meta.get(host), team._id, host, tests, room)) competitors.add(host);
     const out = [...byHost].map(([host, tests]) => {
-      const latest = tests[0]!, p = meta.get(host), grades = tests.filter(siteGraded), folder = (p?.folder as string | undefined) ?? tests.find((t) => t.folder)?.folder;
+      const latest = tests[0]!, p = meta.get(host), grades = siteGrades(tests), folder = (p?.folder as string | undefined) ?? tests.find((t) => t.folder)?.folder;
       // Not every audience could be read, so there is no combined grade to show, and one audience's would pass for it.
       const first = grades[0], none = Boolean(first?.study && unread.has(first.study)), combinedGrade = first?.study ? (studied.get(first.study) ?? null) : null;
       return {
@@ -114,6 +124,7 @@ export const list = internalQuery({
         /** A new test brings an archived site back. */ archived: p?.archivedAt !== undefined && latest.date <= p.archivedAt,
         latest: brief(latest, latest.pair ? (others.get(latest.pair) ?? null) : null, pageOf(latest)),
         grade: none ? null : (combinedGrade ?? first?.score ?? null), gradeAt: none ? null : (first?.date ?? null), trend: grades.slice(0, 8).map((r) => r.score!).reverse(),
+        /** How that grade moved since the test before by the same people, or null. */ move: siteMove(tests), /** The newest report, when it isn't of the website. */ report: otherReport(tests),
         /** The grade is the combined grade of the newest audience test. */ combined: combinedGrade !== null,
         running: tests.some((t) => ["queued", "running"].includes(nowOf(t).status)), tests: tests.length, problems: open.get(host) ?? 0, nextAt: next.get(host) ?? null,
         /** Older tests were too much to read: sites tested only then, and older tests of these, may be missing. On every row, since the answer is a list. */ more: room.more,
@@ -142,7 +153,7 @@ export const tests = internalQuery({
       const own = rows.filter((r) => r.audience?.set === a.set && siteGraded(r));
       return { set: a.set, name: a.name, grade: own[0]?.score ?? null, gradeAt: own[0]?.date ?? null, run: own[0]?.uuid ?? null, trend: own.slice(0, 8).map((r) => r.score!).reverse() };
     });
-    return { host, competitor: rows.length > 0 && rows.every((r) => r.watch), pinned: Boolean(p?.pinned), folder: folder && (await ctx.db.get(folder as Id<"folders">)) ? folder : null, archived: p?.archivedAt !== undefined && (rows[0]?.date ?? 0) <= p.archivedAt, tests: rows.map((r, n) => brief(r, sides[n]?.host ?? null, sides[n] && landing(sides[n]) ? sides[n] : undefined, whole[n])), audiences, /** There are older tests than these, or the other side of some couldn't be read. */ more: room.more || beside.more };
+    return { host, competitor: rows.length > 0 && rows.every((r) => r.watch), pinned: Boolean(p?.pinned), folder: folder && (await ctx.db.get(folder as Id<"folders">)) ? folder : null, archived: p?.archivedAt !== undefined && (rows[0]?.date ?? 0) <= p.archivedAt, tests: rows.map((r, n) => brief(r, sides[n]?.host ?? null, sides[n] && landing(sides[n]) ? sides[n] : undefined, whole[n])), audiences, move: siteMove(rows), /** There are older tests than these, or the other side of some couldn't be read. */ more: room.more || beside.more };
   },
 });
 

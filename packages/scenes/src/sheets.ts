@@ -1,6 +1,6 @@
 // Pieces of a company's writing, one support exchange and an AI assistant's answer, as sheets of paper. All of it is somebody's words, some from
 // the open web: it stays text, and what looks like a link keeps only its words.
-import { exchangesOf, PIECES, piecesOf, readAsk, type Asked, type DocBlock, type DocSheet, type Subject } from "@climbos/engine";
+import { exchangesOf, MIXED, pieceOrder, PIECES, piecesOf, readAsk, type Asked, type DocBlock, type DocSheet, type Subject } from "@climbos/engine";
 import { visible } from "./doc-files.ts";
 
 const h = (text: string, level: 1 | 2 = 1): DocBlock => ({ t: "h", level, text });
@@ -55,12 +55,13 @@ function answerBlocks(text: string): DocBlock[] {
   return out;
 }
 
-/** The sheets of a kind that has no file to show. `turn` is which support exchange this reader gets, from 0, and `asked` what the assistant answered them. */
+/** The sheets of a kind that has no file to show. `turn` is which support exchange this reader gets, from 0, or which of the test's people reads a brand voice test's pieces, each in an order of their own, and `asked` what the assistant answered them. */
 export function sheetsFor(subject: Subject, o: { turn?: number; asked?: Asked } = {}): DocSheet[] {
   const text = subject.text ?? "";
   if (subject.type === "brandVoice") {
     // The title is a heading of its own: a piece called "Home" may start with "Home delivery", and readers name the pieces by their titles.
-    return piecesOf(text).slice(0, PIECES.most).map((p) => { const blocks = paragraphs(p.text), first = blocks[0]; return { title: p.title, blocks: [h(p.title), ...(first?.t === "p" && same(first.text, p.title) ? blocks.slice(1) : blocks)] }; });
+    const all = piecesOf(text).slice(0, PIECES.most), order = pieceOrder(all.length, subject.fields.order === MIXED.order ? o.turn ?? 0 : 0);
+    return order.map((n) => all[n]!).map((p) => { const blocks = paragraphs(p.text), first = blocks[0]; return { title: p.title, blocks: [h(p.title), ...(first?.t === "p" && same(first.text, p.title) ? blocks.slice(1) : blocks)] }; });
   }
   if (subject.type === "support") {
     const all = exchangesOf(text), one = all[o.turn ?? 0] ?? all[0];

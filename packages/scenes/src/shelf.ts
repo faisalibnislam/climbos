@@ -126,6 +126,9 @@ type Item = { path: string; title: string; by: string; line: string; category: s
 const still = (s: Still, sound: boolean) => `<figure>${s.src ? image(s.src, s.at === null ? "Frame" : `Frame at ${clock(s.at)}`) : `<div class="none">This part took too long to draw.</div>`}<figcaption>${s.at === null ? "" : `<b>${clock(s.at)}</b>`}${visible(s.words) ? `<p dir="auto">${escape(s.words)}</p>` : ""}${sound ? `<b>What is said</b><p dir="auto">${escape(s.said || "Nothing")}</p>` : ""}</figcaption></figure>`;
 const stills = (all: Still[], sound = false) => `<div class="stills">${all.map((s) => still(s, sound)).join("")}</div>`;
 
+/** Said after a video's last still, on every video alike: nobody should take the end of what was uploaded for the end of the video. */
+const ALL = `<p class="note">Only the opening can be watched here.</p>`;
+
 /** The scene for an app or a video among others. `place` is its place on the shelf, from 1. */
 export function shelfScene(subject: Subject, files: SceneFile[], device: Device, place: number, others: OtherItem[] = shelfOf(subject).others): Scene {
   const apps = subject.type !== "youtube", app = readListing(subject), clip = readClip(subject), { seed } = app, out = new Map<string, SceneFile>();
@@ -159,7 +162,8 @@ export function shelfScene(subject: Subject, files: SceneFile[], device: Device,
   const mine: Item = {
     path: SHELF.own, title: visible(subject.title) ? clean(subject.title).trim() : apps ? "App" : "Video", by: apps ? app.maker : clip.channel, category: app.category, price, body: app.text, icon,
     line: short(firstOf({ line: app.subtitle, body: app.text }), Math.max(lineMost, 20)), shots: apps ? app.shots.slice(0, MOST_SHOTS).map((f, i) => serve(`/f/shot/${i + 1}`, f.name)) : [],
-    long: clock(clip.video && clip.seconds ? clip.seconds : mixer(`own:${seed}`).between(190, 780)), stills: own,
+    // What was uploaded is the opening, so its length says nothing. Without the whole video's, none of them shows one.
+    long: clip.whole ? clock(clip.whole) : "", stills: own,
   };
   // The others' pictures have the shape of the tested listing's.
   const first = out.get("/f/shot/1"), size = first && pictureSize(first.bytes, first.mime), shape = size ? Math.min(2, Math.max(0.45, size.width / size.height)) : 0.5;
@@ -167,7 +171,7 @@ export function shelfScene(subject: Subject, files: SceneFile[], device: Device,
     const at = `/f/b/${i + 1}`, says = x.body.split(/(?<=[.!?])\s+|\n/).filter(visible), nth = (k: number) => says[Math.min(k, says.length - 1)] ?? "";
     return {
       path: `${SHELF.other}${i + 1}`, title: x.title, by: has.by ? x.by : "", line: has.line ? firstOf(x) : "", category: has.category ? x.category : "", price: prices[i % prices.length]!, body: has.body ? x.body : "",
-      icon: draw(`${at}.svg`, art[i]!, apps ? 1 : 16 / 9), shots: mine.shots.map((_, k) => draw(`${at}-s${k}.svg`, { ...art[i]!, tone: art[i]!.tone + k + 1 }, shape, k)), long: clock(lengths[i % lengths.length]!),
+      icon: draw(`${at}.svg`, art[i]!, apps ? 1 : 16 / 9), shots: mine.shots.map((_, k) => draw(`${at}-s${k}.svg`, { ...art[i]!, tone: art[i]!.tone + k + 1 }, shape, k)), long: mine.long && clock(lengths[i % lengths.length]!),
       stills: own.map((s, k) => { const frame = Math.min(s.at ?? 6, 6); return { at: s.at, src: draw(`${at}-v${frame}.svg`, art[i]!, 16 / 9, frame), words: captioned ? nth(k) : "", said: quiet.has(i) ? "" : nth(k) }; }),
     };
   });
@@ -178,7 +182,7 @@ export function shelfScene(subject: Subject, files: SceneFile[], device: Device,
   const stop = (path: string, title: string, says: string) => out.set(path, pageFile(doc(title, CSS, `<main class="done"><p>${says}</p><nav aria-label="${nav}"><a class="btn" href="${SHELF.list}">${home}</a></nav></main>`)));
   /** A page under an item's own has the same address as the tested one's, under its own. */
   const under = (x: Item, page: string) => x.path + page.slice(SHELF.own.length);
-  const wide = (x: Item) => `<div class="wide">${image(x.icon, "Video picture")}<span class="long">${x.long}</span></div>`;
+  const wide = (x: Item) => `<div class="wide">${image(x.icon, "Video picture")}${x.long && `<span class="long">${x.long}</span>`}</div>`;
 
   const appPage = (x: Item, whole: boolean) => {
     const shots = x.shots.map((src, i) => (src ? `<a href="${under(x, SHELF.shot)}${i + 1}">${image(src, `Screenshot ${i + 1} of ${x.shots.length}`)}</a>` : image(null, ""))).join("");
@@ -205,8 +209,8 @@ export function shelfScene(subject: Subject, files: SceneFile[], device: Device,
     stop(under(x, SHELF.save), "Saved", "Saved.");
     if (!x.stills.length) continue;
     const top = `<h1 dir="auto">${escape(x.title)}</h1>${p("by", x.by)}`, heard = x.stills.some((s) => visible(s.said));
-    alone(under(x, SHELF.watch), x.title, x.path, back, `${top}<div class="go"><a class="btn" href="${under(x, SHELF.sound)}">Turn sound on</a></div><h2>The video, sound off</h2>${stills(x.stills)}`);
-    alone(under(x, SHELF.sound), x.title, x.path, back, `${top}<h2>The video, sound on</h2>${heard ? "" : "<p>You can’t make out any words.</p>"}${stills(x.stills, heard)}`);
+    alone(under(x, SHELF.watch), x.title, x.path, back, `${top}<div class="go"><a class="btn" href="${under(x, SHELF.sound)}">Turn sound on</a></div><h2>The video, sound off</h2>${stills(x.stills)}${ALL}`);
+    alone(under(x, SHELF.sound), x.title, x.path, back, `${top}<h2>The video, sound on</h2>${heard ? "" : "<p>You can’t make out any words.</p>"}${stills(x.stills, heard)}${ALL}`);
   }
 
   const name = (x: Item) => `<h2 dir="auto"><a class="name" href="${x.path}">${escape(short(x.title, TITLE))}</a></h2>`;

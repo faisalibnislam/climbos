@@ -8,6 +8,8 @@ export type Me = Extract<Answer<"auth.me">, { stage: "full" }>;
 export type TeamId = NonNullable<Me["team"]>;
 export type Role = Me["teams"][number]["role"];
 export type App = { me: Me; team: TeamId; role: Role; switchTeam: (id: TeamId, /** Where to go after. */ to?: string) => Promise<void> };
+/** Opens New test with this report's test filled in, for a part of the report that offers it. Null where nobody can start one, such as a shared link. */
+export const TestAgain = createContext<(() => void) | null>(null);
 export const AppContext = createContext<App | null>(null);
 export const useApp = () => useContext(AppContext)!;
 /** Owners and admins: people, branding, connections. */
@@ -51,6 +53,7 @@ export type Draft = Pick<Setup, "mode" | "task" | "devices"> & { address: string
   /** Set when the website's panel tests it instead of a group. The panel the website has now is the one used. */ panel?: string;
   /** Set when the website is a translation: its language, empty until chosen, and the address of the original. Only people who read it take part. */ translated?: { language: string; from: string };
   /** Set while the form of a whole campaign is shown: its kind of ad, its one spending limit as typed, and what was last asked for with the key it was asked with. The ad and the emails are kept as their own types. */ campaign?: { ad: "searchAd" | "socialAd"; limit: string; asked?: { body: string; key: string } };
+  /** The test this one was started again from, which is the only one a test of anything but a website is compared with. Gone once another type is chosen. */ again?: string;
   /** The competitor watch this test was opened from, and the website it watches. */ watch?: { id: string; host: string } };
 /** Whether 3 more people confirm the findings when the form doesn't say: only a quick check of an email, where three readers are few to go on. */
 export const confirmDefault = (type: SubjectType, kind: Kind) => kind === "quick" && (type === "newsletter" || type === "coldEmail");

@@ -17,6 +17,8 @@ export const PLACE: Record<FeedStyle, string> = { photo: "a photo and video app"
 export const FEED = { list: "/", go: "/ad/own", more: "/own/more", watch: "/own/watch", sound: "/own/watch/sound", slide: "/own/slide/", like: "/own/like", comment: "/own/comment", sent: "/own/comment/sent", share: "/own/share", hide: "/own/hide", profile: "/own/profile", other: "/post/" } as const;
 /** The tested post among the others, wherever it stands in the feed. The scene gives it this class. */
 export const OWN_POST = "article.own";
+/** A tested banner in the article. The scene gives its link this class. */
+export const OWN_BANNER = "a.own";
 export const ARTICLE = { read: "/", go: "/ad/own/", other: "/ad/", more: "/more/" } as const;
 export const PROFILE = { page: "/", more: "/more", link: "/link", follow: "/follow", message: "/message", post: "/post/" } as const;
 export const SCREENS = { first: "/", screen: "/s/", end: "/end" } as const;
@@ -55,6 +57,17 @@ export const POST_LIMITS: Record<FeedStyle, { cut: number; most: number; headlin
   short: { cut: 280, most: 280, headline: 70, tags: 2, shapes: ["16:9", "1:1", "1.91:1"] },
   video: { cut: 100, most: 2200, headline: 40, tags: 5, shapes: ["9:16"] },
 };
+
+/**
+ * The narrowest and the widest picture each feed shows whole, as width over height: its shapes, a phone's own 3:4 in the photo feed, and 3 percent of room.
+ * The scene crops what is outside them and the check warns about it, so both say the same.
+ */
+export function wholeIn(style: FeedStyle): { narrowest: number; widest: number } {
+  const all = [...POST_LIMITS[style].shapes, ...(style === "photo" ? ["3:4"] : [])].map((s) => { const [w, h] = s.split(":").map(Number); return w! / h!; });
+  return { narrowest: Math.min(...all) * 0.97, widest: Math.max(...all) * 1.03 };
+}
+/** Whether a feed shows a picture of this size whole, and fills the place it has for one. */
+export const shownWhole = (style: FeedStyle, [w, h]: readonly [number, number]): boolean => { const { narrowest, widest } = wholeIn(style); return w / h >= narrowest && w / h <= widest; };
 
 export const BUTTONS = ["Learn more", "Shop now", "Sign up", "Book now", "Download", "Get offer", "Contact us", "Subscribe", "Apply now", "Watch more"] as const;
 

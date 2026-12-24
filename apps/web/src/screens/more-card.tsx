@@ -1,6 +1,6 @@
 // What people did in a sequence, on a store's or a video app's shelf, with an AI answer, with pieces of writing and with support replies, at the top of the overview. The engine's `morePart` says the same in an export.
 import {
-  answerSummary, completed, exchangesOf, FINDING, isFinding, kindOf, leftNote, neverReached, SCRUBBED, scrubbedMarks, seriesSummary, shelfActs, shelfSummary, sourcesText, stoppedByLimit, supportSummary, title, voiceSummary,
+  answerSummary, completed, exchangesOf, FINDING, isFinding, kindOf, leftNote, neverReached, SCRUBBED, scrubbedMarks, seriesSummary, shelfActs, shelfSummary, solvedRows, sourcesText, stoppedByLimit, supportSummary, title, voiceSummary,
   type AnswerSummary, type Persona, type Run, type SeriesSummary, type ShelfSummary, type SupportSummary, type VoiceSummary,
 } from "@climbos/engine";
 import { plural } from "@/lib/format";
@@ -126,13 +126,13 @@ function Support({ run, s }: { run: Run; s: SupportSummary }) {
     <Frame title="Reply by reply" note={`Shown to ${plural(completed(run).length, "customer")}. Each read one reply.`}>
       {scrubbedMarks(run) && <Note>{SCRUBBED}</Note>}
       {s.exchanges.map((x) => {
-        const unsure = x.readers - x.solved - x.partly - x.not, talk = talks[x.n - 1]!;
+        const talk = talks[x.n - 1]!;
         return (
           <div key={x.n} className="flex flex-col gap-2 pt-3">
             <h3 className="font-semibold">Reply {x.n}</h3>
             <Reveal name="Read the exchange"><Note>The customer wrote</Note><Text>{talk.asked}</Text><Note>The reply</Note><Text>{talk.reply}</Text></Reveal>
             {x.tone === null ? <p>Too few read it to say.</p> : <>
-              <Lines all={outOf([["Solved their problem", x.solved], ["Solved part of it", x.partly], ["Didn’t solve it", x.not], ...(unsure ? [["Couldn’t say", unsure] as [string, number]] : [])], x.readers)} />
+              <Lines all={outOf(solvedRows(run, x), x.readers)} />
               <Note>{`Trust in who wrote it: ${Math.round(x.tone * 10) / 10} of 5.`}</Note>
             </>}
             {x.worries.length > 0 && <Said all={x.worries} />}

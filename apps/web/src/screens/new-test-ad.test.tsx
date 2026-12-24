@@ -104,7 +104,7 @@ describe("why a search ad test can't start yet", () => {
     ["An ad can have at most 15 headlines.", ad({ headlines: Array.from({ length: 16 }, (_, n) => `H ${n}`).join("\n") })],
     ["Add at least 2 descriptions, one per line.", ad({ descriptions: "One" })],
     ["An ad can have at most 4 descriptions.", ad({ descriptions: "1a\n2a\n3a\n4a\n5a" })],
-    ["An ad can have at most 4 sitelinks.", ad({ sitelinks: "a\nb\nc\nd\ne" })],
+    ["An ad can have at most 8 sitelinks.", ad({ sitelinks: "a\nb\nc\nd\ne\nf\ng\nh\ni" })],
     ["Headline 2 is over 90 characters. Google allows 30.", ad({ headlines: `One\n${"修".repeat(46)}\nThree` })],
     ["Description 1 is over 180 characters. Google allows 90.", ad({ descriptions: `${"x".repeat(181)}\nTwo` })],
     ["Type the address the ad opens.", ad({ finalUrl: "" })],

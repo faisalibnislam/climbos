@@ -125,10 +125,11 @@ describe("whether a post was ever on someone's screen", () => {
     const v = await E.playVisit({ ...one, steps: [] }, { setup: { ...run.setup, ownLanguage: false, condition: undefined, goal: undefined, subject: s }, brain, browsers, signal, save: async () => {}, update: () => {} });
     return { at: v.onScreen, looked };
   };
-  it("is looked at on every screen until it was there, in a feed only", async () => {
+  it("is looked at on every screen until it was there, in a feed and an article only", async () => {
     expect(await played(subject("socialAd"), [down, down, leave], [false, true])).toEqual({ at: true, looked: [E.OWN_POST, E.OWN_POST] });
     expect((await played(subject("socialPost"), [down, leave], [false, false])).at).toBe(false);
     expect((await played(subject("socialPost"), [leave])).at).toBeUndefined();
-    for (const s of [undefined, subject("banner"), subject("profile"), subject("searchAd")]) expect(await played(s, [leave], [true])).toEqual({ at: undefined, looked: [] });
+    expect(await played(subject("banner"), [down, leave], [false, true])).toEqual({ at: true, looked: [E.OWN_BANNER, E.OWN_BANNER] });
+    for (const s of [undefined, subject("profile"), subject("searchAd")]) expect(await played(s, [leave], [true])).toEqual({ at: undefined, looked: [] });
   });
 });

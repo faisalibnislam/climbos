@@ -193,7 +193,7 @@ export async function begin(ctx: MutationCtx, s: Doc<"schedules">, wording?: boo
   if (s.watch && (s.watch.refused || (s.lastAt ?? 0) > now - MONTH)) return "This month’s test has started already.";
   const owner = await ctx.db.get(team.owner);
   const stop = async (why: string, off: boolean) => {
-    await ctx.db.patch(s._id, { problem: why, ...(off ? { on: false } : {}) });
+    await ctx.db.patch(s._id, { problem: why, soon: undefined, ...(off ? { on: false } : {}) });
     if (off && s.watch) await cancelWaiting(ctx, s.team, { watch: s._id }, TURNED_OFF);
     const to = off ? owner : person;
     if (to && s.problem !== why) await send(ctx, to.email, `A scheduled test of ${s.host} couldn’t start`, `${why}\n\n${off ? "The schedule is off now." : "climbOS will try again at the next time."}\n\n${site()}/app/schedules`, { html: page({ title: "A scheduled test couldn’t start", art: "watch", peek: why, body: p(`The test of ${s.host} didn’t run.`) + p(why) + p(off ? "The schedule is off now." : "climbOS will try again at the next time.") + button("Open your schedules", `${site()}/app/schedules`) }) });
@@ -220,12 +220,12 @@ export async function begin(ctx: MutationCtx, s: Doc<"schedules">, wording?: boo
       // Every audience: one test each, linked as an audience test.
       const tests = s.audiences.map((a) => { const id = newId(); return { uuid: id, body: JSON.stringify({ id, date: new Date(now).toISOString().replace(/\.\d+Z$/, "Z"), setup: { ...(JSON.parse(a.setup) as object), ...models }, status: "running", visits: [], spent: 0 }), visitors: a.visitors, limit: a.limit, audience: { set: a.set, name: a.name } }; });
       await startStudy(ctx, team, s.by, newId(), s.host, tests, { kind: s.kind, schedule: s._id, signedIn: setup.signedIn });
-      await ctx.db.patch(s._id, { lastAt: now, problem: undefined, waiting: undefined });
+      await ctx.db.patch(s._id, { lastAt: now, problem: undefined, waiting: undefined, soon: undefined });
       return null;
     }
     const run = { id: uuid, date: new Date(now).toISOString().replace(/\.\d+Z$/, "Z"), setup: { ...setup, ...models }, status: "running", visits: [], spent: 0 };
     await startRuns(ctx, team, s.by, [{ uuid, body: JSON.stringify(run), host: s.host, visitors: s.visitors, limit: s.limit, date: now, source: "schedule", place: "cloud", signedIn: setup.signedIn, kind: s.kind, schedule: s._id, ...(s.watch ? { watch: s._id, wording } : {}) }]);
-    await ctx.db.patch(s._id, { lastAt: now, problem: undefined, waiting: undefined });
+    await ctx.db.patch(s._id, { lastAt: now, problem: undefined, waiting: undefined, soon: undefined });
     return null;
   } catch (e) {
     if (!(e instanceof ConvexError)) throw e;
@@ -236,6 +236,8 @@ export async function begin(ctx: MutationCtx, s: Doc<"schedules">, wording?: boo
   }
 }
 
+/** How long a call keeps the next one from starting a test too: the two minutes, and some for a start that comes late. */
+const SOON = 5 * MINUTE;
 /** A website's host says it has been updated. The test starts two minutes later, when the new version is live. */
 export const updated = internalMutation({
   args: { hook: v.string() },
@@ -245,8 +247,9 @@ export const updated = internalMutation({
     await limit(ctx, `hook:${s._id}`, 60, HOUR);
     if (!s.on || s.every !== "update") return "off" as const;
     if ((s.lastAt ?? 0) > Date.now() - GAP) { await ctx.db.patch(s._id, { waiting: true }); return "later" as const; }
-    // Set now, so a second call in these two minutes doesn't start another.
-    await ctx.db.patch(s._id, { lastAt: Date.now(), waiting: undefined });
+    // Set now, so a second call in these two minutes doesn't start another. `lastAt` waits for the start itself: one that fails is no test, and the update still waits for its own.
+    if ((s.soon ?? 0) > Date.now() - SOON) return "soon" as const;
+    await ctx.db.patch(s._id, { soon: Date.now(), waiting: true });
     await ctx.scheduler.runAfter(2 * MINUTE, internal.schedules.start, { id: s._id });
     return "soon" as const;
   },

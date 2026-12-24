@@ -93,7 +93,8 @@ test("something to do", () => {
 test("sitelinks are shown, never graded", () => {
   expect(one("sitelinks", { sitelinks: [] })).toMatchObject({ result: "warning", weight: 0, detail: "Ads with sitelinks take up more room." });
   expect(result("sitelinks", { sitelinks: ["a".repeat(26)] })).toBe("warning");
-  expect(result("sitelinks", { sitelinks: ["a", "b", "c", "d", "e"] })).toBe("warning");
+  expect(result("sitelinks", { sitelinks: ["a", "b", "c", "d", "e", "f", "g", "h"] })).toBe("pass");
+  expect(result("sitelinks", { sitelinks: ["a", "b", "c", "d", "e", "f", "g", "h", "i"] })).toBe("warning");
 });
 
 test("exclamation marks and repeated punctuation", () => {

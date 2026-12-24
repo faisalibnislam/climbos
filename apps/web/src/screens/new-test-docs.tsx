@@ -1,7 +1,7 @@
 "use client";
 // The New test forms for a deck, a proposal, a one-pager and a job post. A press release uses the email form (new-test-email.tsx).
 import { DOCX, FORM_TITLES, FORMS, graphemes, JOB_HOURS, JOB_WHERE, MOST_POINTS, PPTX } from "@climbos/engine";
-import { byText, chosenOf, docNotes, docWhy, MOST_SHEETS, searchedFor } from "@/lib/doc-draft";
+import { byText, chosenOf, docNotes, docWhy, MOST_SHEETS, saidOf, searchedFor } from "@/lib/doc-draft";
 import { MOST_JOB_TEXT, MOST_POINT, MOST_WANTED } from "@/lib/doc-words";
 import { Field, Segmented, TextArea } from "@/ui/kit";
 import { Labelled, LinesField } from "./new-test-ad";
@@ -56,7 +56,7 @@ export function PaperForm({ d, set, add, remove, retry }: FormProps) {
         <h2 className="text-section-title">{one ? "The document" : "The proposal"}</h2>
         {one && <div className="flex flex-col gap-1.5">
           <Choice title="What kind of document it is" value={chosenOf(s, "form", FORMS)} options={FORMS.map((id) => ({ id, title: FORM_TITLES[id] }))} onChange={(form) => field("form", form, { template: undefined })} />
-          <Note>Each reader gets about half a minute.</Note>
+          <Note>{chosenOf(s, "form", FORMS) === "onePager" ? "Each reader gets about half a minute." : "Readers take as long as it holds them."}</Note>
         </div>}
         <div className="flex flex-col gap-2">
           <Segmented label="How you add it" value={text ? "text" : "file"} options={[...FROM]} onChange={(from) => field("from", from)} />
@@ -77,6 +77,8 @@ export function PaperForm({ d, set, add, remove, retry }: FormProps) {
 }
 
 const WHERE = { site: "On site", hybrid: "Hybrid", remote: "Remote" } as const, HOURS = { full: "Full-time", part: "Part-time", contract: "Contract" } as const;
+/** What a post that names no place or hours starts with. Nothing of it is drawn. */
+const UNSAID = { id: "", title: "Not said" } as const;
 /** A job post among others on a job site. */
 export function JobForm({ d, set, chat = false }: FormProps & { /** A chat app plays the test, so climbOS writes nothing. */ chat?: boolean }) {
   const s = pageOf(d)!, fields = s.fields ?? {}, wanted = graphemes((fields.wanted ?? "").trim()), long = graphemes(s.text.trim()), { change, field } = edits({ d, set });
@@ -92,8 +94,8 @@ export function JobForm({ d, set, chat = false }: FormProps & { /** A chat app p
         </div>
         <div className="flex flex-col gap-1"><Labelled title="Pay (optional)"><Field label="Pay" placeholder="Such as £13 an hour" maxLength={200} className="tabular-nums" value={fields.pay ?? ""} onChange={(v) => field("pay", v)} /></Labelled><Note>As the post shows it. Leave it empty if the post shows none.</Note></div>
         <div className="flex flex-wrap gap-x-6 gap-y-4">
-          <Choice title="Where the work is" value={chosenOf(s, "where", JOB_WHERE)} options={JOB_WHERE.map((id) => ({ id, title: WHERE[id] }))} onChange={(v) => field("where", v)} />
-          <Choice title="Hours" value={chosenOf(s, "hours", JOB_HOURS)} options={JOB_HOURS.map((id) => ({ id, title: HOURS[id] }))} onChange={(v) => field("hours", v)} />
+          <Choice title="Where the work is" value={saidOf(s, "where", JOB_WHERE)} options={[UNSAID, ...JOB_WHERE.map((id) => ({ id, title: WHERE[id] }))]} onChange={(v) => field("where", v)} />
+          <Choice title="Hours" value={saidOf(s, "hours", JOB_HOURS)} options={[UNSAID, ...JOB_HOURS.map((id) => ({ id, title: HOURS[id] }))]} onChange={(v) => field("hours", v)} />
         </div>
         <Labelled title="The post" count={long > MOST_JOB_TEXT * 0.9 && <Count n={long} of={MOST_JOB_TEXT} over={long > MOST_JOB_TEXT} />}><TextArea label="The post" rows={10} placeholder="Paste the post as job seekers read it." value={s.text} onChange={(text) => change({ text })} /></Labelled>
       </section>

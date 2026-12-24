@@ -42,7 +42,7 @@ h1{margin:0 0 4px;font-size:24px;line-height:1.25}
 const HOURS = { full: "Full-time", part: "Part-time", contract: "Contract", "": "" } as const;
 type Post = OtherJob & { path: string; hours: string };
 
-/** What the posts around the tested one say of their hours, so it isn't the only one that does. */
+/** What the posts around the tested one say of their hours, so it isn't the only one that does. When it says none, neither do they. */
 const hoursOf = (j: OtherJob) => (/\bpart[- ]time\b/i.test(j.title) ? HOURS.part : /\b(?:contract|freelance|temporary)\b/i.test(j.title) ? HOURS.contract : HOURS.full);
 const line = (name: string, words: string) => (visible(words) ? `<p class="${name}" dir="auto">${escape(words)}</p>` : "");
 const bar = (inside: string) => `<nav aria-label="Job site" class="bar">${inside}</nav>`;
@@ -64,7 +64,7 @@ export function boardScene(subject: Subject, _device: Device, place: number): Sc
   const job = readJob(subject);
   if (!visible(job.text)) throw new Error("unread");
   const { jobs } = boardOf(subject), at = Math.min(Math.max(1, Math.floor(place) || 1), jobs.length + 1) - 1;
-  const others = jobs.map((j, i): Post => ({ ...j, path: `${BOARD.other}${i + 1}`, hours: hoursOf(j) }));
+  const others = jobs.map((j, i): Post => ({ ...j, path: `${BOARD.other}${i + 1}`, hours: job.hours && hoursOf(j) }));
   const mine: Post = {
     ...jobFace(job), place: job.place, where: job.where,
     summary: jobLead(job.text, Math.max(...jobs.map((j) => j.summary.length))), body: job.text, path: BOARD.own, hours: HOURS[job.hours],

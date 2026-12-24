@@ -265,7 +265,7 @@ test("the landing page of an ad-to-page test is never a website test's earlier r
   expect(earlierOf(at("new", 40), list)?.uuid).toBe("site");
   expect(earlierOf(at("page", 30, { relation: "adToPage" }), list)).toBeUndefined();
   // The ad side is an ordinary search ad test.
-  expect(earlierOf(at("ad2", 40, { subject: "searchAd" }), list)?.uuid).toBe("ad");
+  expect(earlierOf(at("ad2", 40, { subject: "searchAd", again: "ad" }), list)?.uuid).toBe("ad");
 });
 
 describe("versions of a search ad", () => {

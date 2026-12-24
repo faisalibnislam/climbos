@@ -15,7 +15,7 @@ export function CampaignCard({ ad, page, emails, open }: { ad: CampaignPart | nu
   const parts = [ad, page, emails], sides = parts.map((p) => p?.info ?? null) as [CampaignSide | null, CampaignSide | null, CampaignSide | null];
   // Nothing is counted until every report that is ready has been read, or people would look as if they never finished.
   const ready = ad?.info.status === "finished", loading = ready && parts.some((p) => p && isOver(p.info) && !p.run), read = ready && !loading ? ad.run : null;
-  const c = read && campaign(read, page?.run ?? null, emails?.run ?? null), now = campaignNow(sides, c);
+  const c = read && campaign(read, page?.run ?? null, emails?.run ?? null), now = campaignNow(sides, c, read);
   if (!now) return null;
   const missed = c ? campaignMissed(c, page?.run ?? null, emails?.run ?? null) : [];
   return (

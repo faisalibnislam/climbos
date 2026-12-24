@@ -43,7 +43,9 @@ export class Patience {
   }
 }
 
-export type Page = { url: string; title: string; y: number; height: number; view: number; textLength: number };
+export type Page = { url: string; title: string; y: number; height: number; view: number; textLength: number;
+  /** A short mark of the page's words and of what is ticked, pressed, opened or typed. It tells a small change, such as a basket going from 0 to 1, that the grey picture is too coarse for. */
+  mark?: string };
 export function position(p: Pick<Page, "y" | "height" | "view">) {
   if (p.height <= p.view + 20) return "The whole page fits on your screen.";
   const percent = Math.min(100, Math.trunc(((p.y + p.view) / p.height) * 100));
@@ -288,7 +290,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
         if (goal && visit.reachedAt === undefined && AFTER.test(`${goal.page ?? ""} ${goal.text ?? ""}`)) visit.reachedAt = index + 1;
       }
       const quiet = !b.crashed && ["click", "choose", "enter", "back"].includes(act.action) && !moved && events.stopped === null && events.dialog === null && note === null
-        && !differs(picture, (done.before ?? before).picture) && page.y === (done.before?.y ?? before.page.y) && !done.reading && !heard?.changed;
+        && !differs(picture, (done.before ?? before).picture) && page.y === (done.before?.y ?? before.page.y) && page.mark === before.page.mark && !done.reading && !heard?.changed;
       // Nothing in a picture or a document can open. A press on it shows what they wanted, and is no fault of it.
       const still = !!(t.setup.subject && kind.still?.(t.setup.subject));
       step.nothingHappened = quiet && !still;

@@ -50,6 +50,8 @@ export type Kind = {
   steps?: number;
   /** What one action costs a reader's patience, as a share of what it costs on a website. 1 when missing. Turning a slide is cheaper than reading a new page. */
   pace?: number;
+  /** Its readers are asked at the end what they remember, so its report says what stuck. */
+  recalls?: boolean;
   /** What a reader is told when `steps` ends the visit. Without it, that they've had enough. */
   timeUp?: string;
   /** Where a reader who closes the place goes next instead, as a path in the scene, and what they are told there. Null ends the visit. */
@@ -60,6 +62,8 @@ export type Kind = {
   asks?: boolean;
   /** One or two sentences for the report's writer on what the study made, so no finding is about it. */
   made?(subject: Subject): string;
+  /** The kind as this subject is met, when what is in it changes the kind. Null when nothing does. A mark the start leaves in the subject's fields keeps older tests as they were played. */
+  as?(subject: Subject): Kind | null;
   /** Whether this subject is played on the open web, from its link, and not in a scene. */
   live?(subject: Subject): boolean;
   /** Shown as a picture or as plain text, so no button or link in it can work. A press on one is written down and costs nothing. */
@@ -101,6 +105,8 @@ export const isDocument = (type?: string): boolean => DOCUMENTS.includes(type as
 /** The types that came together after the documents. A Mac app plays them only when it says so, and none of them has a task. */
 export const MORE: readonly SubjectType[] = ["sequence", "productEmail", "appListing", "youtube", "aiAnswer", "brandVoice", "support"];
 export const isMore = (type?: string): boolean => MORE.includes(type as SubjectType);
+/** Uploaded screens of a design, where a click anywhere opens the next one: a click that did something, or a task that got done, says nothing about it. */
+export const anyClickLeadsOn = (setup: Pick<Setup, "subject">): boolean => Boolean(setup.subject) && kindOf(setup).scene === "screens" && !kindOf(setup).live?.(setup.subject!);
 /** Whether a test of this type can be started. */
 export const startable = (type: string): type is SubjectType => Object.hasOwn(KINDS, type) && !COMING.includes(type as SubjectType);
 
@@ -112,7 +118,7 @@ export const byLimit = (kind: Kind): boolean => !kind.timeUp && (kind.scene === 
 /** Why a visit ended, in a few words. A limit of the study's own never reads as someone being in a hurry. */
 export const leaveTitle = (setup: Setup, reason: Leave): string => (reason === "time_up" && byLimit(kindOf(setup)) ? "The study’s step limit ended the visit" : title("leave", reason));
 /** A setup with no subject is a website test, so older tests keep working. */
-export const kindOf = (setup: Setup): Kind => (setup.subject && KINDS[setup.subject.type]) || website;
+export const kindOf = ({ subject }: Pick<Setup, "subject">): Kind => { const kind = subject && KINDS[subject.type]; return kind ? kind.as?.(subject) ?? kind : website; };
 
 /** The most actions one visit takes when its kind doesn't say. */
 export const MOST_STEPS = 30;
@@ -122,7 +128,7 @@ const PATIENT_STEPS = 14;
  * How long a visit is likely to be, for the cost shown before a test: what patience allows at the kind's pace, up to its limit on steps.
  * Undefined for a kind that sets neither, whose cost is a website's.
  */
-export function likelyVisit(setup: { subject?: Pick<Subject, "type"> }): LikelyVisit | undefined {
-  const { steps, pace } = (setup.subject && KINDS[setup.subject.type]) || website;
+export function likelyVisit({ subject }: { subject?: Pick<Subject, "type"> & Partial<Pick<Subject, "fields">> }): LikelyVisit | undefined {
+  const { steps, pace } = kindOf({ subject: subject && { title: "", files: [], ...subject, fields: subject.fields ?? {} } });
   return steps || pace ? { steps: Math.min(steps ?? MOST_STEPS, Math.round(PATIENT_STEPS / (pace ?? 1))) } : undefined;
 }

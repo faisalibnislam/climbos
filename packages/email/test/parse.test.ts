@@ -50,6 +50,18 @@ describe("parseEml", () => {
   });
 });
 
+describe("what a sent email carries", () => {
+  const mail = (body: string) => new TextEncoder().encode(`From: Sam <sam@lark.example>\r\nTo: Sarah Miles <sarah@x.example>\r\nSubject: Hi\r\nMIME-Version: 1.0\r\n${body}`);
+  it("keeps whom it was sent to and the names of its attachments", async () => {
+    const e = await parseEml(mail('Content-Type: multipart/mixed; boundary="b"\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nHello Sarah\r\n--b\r\nContent-Type: application/pdf; name="Sam CV.pdf"\r\nContent-Disposition: attachment; filename="Sam CV.pdf"\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0=\r\n--b--\r\n'));
+    expect([e.toName, e.attachments]).toEqual(["Sarah Miles", ["Sam CV.pdf"]]);
+  });
+  it("has neither when there is none, and an inline picture isn't one", async () => {
+    const e = await parseEml(fx("cid.eml"));
+    expect(e.attachments).toEqual([]);
+  });
+});
+
 describe("emailOf", () => {
   it("prefers the first .eml, then .html, then the pasted text", async () => {
     const e1 = await emailOf(subject({ text: "pasted" }), [file("newsletter.html", "text/html"), file("plain.eml")]);

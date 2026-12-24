@@ -7,6 +7,7 @@ import { title, type Severity } from "@climbos/engine";
 import { call, refresh, useAct, useData, whileRunning, type Answer } from "@/lib/call";
 import { day, plural, when } from "@/lib/format";
 import { needs, type Need } from "@/lib/needs";
+import { offSite, ReportItem } from "./latest-report";
 import { fixText } from "@/lib/website";
 import { projectHref } from "@/lib/where";
 import { hillButton, HillScene, HillText, HillTitle, rising } from "@/ui/hill";
@@ -18,12 +19,13 @@ import { Item, type Problem, ProblemItem, TONE, useMarked } from "./problem-item
 /** One line of the headline: how much is open, and where. */
 export function openWords(sites: Site[]): string {
   const ours = sites.filter((s) => !s.archived && !s.competitor), some = ours.filter((s) => s.problems > 0), n = some.reduce((x, s) => x + s.problems, 0);
-  return n ? `${plural(n, "open problem")} on ${some.length === 1 ? some[0]!.host : plural(some.length, "website")}. The worst come first.` : "No open problems. A new test shows whether it stays that way.";
+  return n ? `${plural(n, "open problem")} on ${some.length === 1 ? some[0]!.host : plural(some.length, "website")}. The worst come first.` : ours.some((s) => s.report) ? "Your newest reports say what to fix first." : ours.some(offSite) ? "What your newest test finds shows here once its report is written." : "No open problems. A new test shows whether it stays that way.";
 }
 
 function TestItem({ n, first }: { n: Exclude<Need<Site, Problem>, { kind: "problem" }>; first: boolean }) {
   const s = n.site, kind = first ? "primary" as const : undefined;
-  if (n.kind === "down") return <Item icon="triangle-exclamation" tone="amber" name={`${s.host} dropped ${plural(n.by, "point")}`} href={projectHref(s.host)} where={`From ${Math.round(s.trend.at(-2)!)} to ${Math.round(s.trend.at(-1)!)} in the test of ${day(s.latest.date)}`} actions={<ButtonLink kind={kind} href={projectHref(s.host)}>See what changed</ButtonLink>} />;
+  if (n.kind === "down") return <Item icon="triangle-exclamation" tone="amber" name={`${s.host} dropped ${plural(n.by, "point")}`} href={projectHref(s.host)} where={`From ${s.move!.before} to ${s.move!.after}${s.move!.group ? ` with ${s.move!.group}` : ""} in the test of ${day(s.move!.date)}`} actions={<ButtonLink kind={kind} href={projectHref(s.host)}>See what changed</ButtonLink>} />;
+  if (n.kind === "report") return <ReportItem host={s.host} report={s.report!} first={first} />;
   if (n.kind === "running") return <Item icon="users" tone="green" name={`People are on ${s.host}`} href={hrefOf(s)} where={`${s.latest.done} of ${s.latest.visitors} done`} actions={<ButtonLink kind={kind} href={hrefOf(s)}>Watch</ButtonLink>} />;
   if (n.kind === "waiting") return <Item icon="clock" tone="gray" name={`A test of ${s.host} is about to start`} href={hrefOf(s)} where={`Asked for ${when(s.latest.date)}`} actions={<ButtonLink kind={kind} href={hrefOf(s)}>Open the test</ButtonLink>} />;
   return <Item icon="clock" tone="amber" name={`A test of ${s.host} hasn’t started`} href={hrefOf(s)} where={`Waiting since ${when(s.latest.date)}`} actions={<ButtonLink kind={kind} href={hrefOf(s)}>See why</ButtonLink>} />;
@@ -38,7 +40,7 @@ export function NeedsYou({ sites }: { sites: Site[] }) {
       <div className="mx-auto w-full max-w-[1080px] px-gutter pt-5">
         {told}
         {error && !data ? <Notice text={error.message} /> : !data ? <Waiting text="Looking for what needs you" />
-          : !list.length ? <div className="flex items-center gap-3 rounded-card border border-line-2 bg-surface px-4 py-5"><span aria-hidden className={cx("grid size-9 shrink-0 place-items-center rounded-control", TONE.green)}><Icon name="check" size={16} /></span><div><p className="text-title">Nothing needs you right now</p><p className="text-meta text-fg-2">Stuck tests, dropped grades and open problems show here.</p></div></div>
+          : !list.length ? <div className="flex items-center gap-3 rounded-card border border-line-2 bg-surface px-4 py-5"><span aria-hidden className={cx("grid size-9 shrink-0 place-items-center rounded-control", TONE.green)}><Icon name="check" size={16} /></span><div>{sites.some((s) => !s.archived && !s.competitor && offSite(s)) ? <><p className="text-title">Your newest test has no report</p><p className="text-meta text-fg-2">It ended before one was written. Start it again to see what to fix.</p></> : <><p className="text-title">Nothing needs you right now</p><p className="text-meta text-fg-2">Stuck tests, dropped grades and open problems show here.</p></>}</div></div>
           : <ul className="divide-y divide-line rounded-card border border-line-2 bg-surface">
               {list.map((n, i) => (n.kind === "problem" ? <ProblemItem key={n.problem.key} p={n.problem} first={i === 0} onFixed={(p) => mark(p, true)} /> : <TestItem key={`${n.kind}${n.site.host}`} n={n} first={i === 0} />))}
             </ul>}

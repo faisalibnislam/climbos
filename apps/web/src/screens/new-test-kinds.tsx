@@ -176,6 +176,7 @@ function VideoForm({ d, set, add, remove, retry }: FormProps) {
           <Files label="The first 30 seconds" one files={s.files.filter((f) => isVideo(f.mime))} accept={VIDEOS} limits="One video, up to 25 MB" onAdd={(files) => add(files)} remove={remove} retry={retry} />
           <Note>An MP4 or MOV of up to 60 seconds. People see still frames, sound off.</Note>
         </div>
+        <Line d={d} set={set} k="length" title="Length of the whole video (optional)" label="Length of the whole video" placeholder="Such as 12:30" note="Left empty, no video shows its length." />
         <LongText label="Captions" note="Paste the captions, or the text of an .srt or .vtt file. Viewers read them, since the sound is off." value={s.fields?.captions ?? ""} onChange={(v) => field("captions", v)} />
         <Long title="The first lines of the description (optional)" label="The first lines of the description" value={s.text} most={MOST_CLIP} rows={3} onChange={(text) => change({ text })} />
         <Note>{SHELF_LINE}</Note>

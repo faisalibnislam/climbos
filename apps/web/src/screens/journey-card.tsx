@@ -1,6 +1,6 @@
 "use client";
 // An ad-to-page test on one page: where it stands, how many people got how far, and what those who clicked said on the page.
-import { journey, journeySteps, KINDS, messageMatch, missingNote, adNotes, title, type Run } from "@climbos/engine";
+import { asideNote, journey, journeySteps, KINDS, messageMatch, missingNote, adNotes, title, type Run } from "@climbos/engine";
 import { plural } from "@/lib/format";
 import { begun, isOver, journeyNow, type JourneySide } from "@/lib/journey";
 import { ButtonLink, Card, cx, Meter, Row, Tag, Waiting } from "@/ui/kit";
@@ -24,12 +24,12 @@ function Progress({ part, name, one }: { part: JourneyPart; name: string; one: s
 
 export function JourneyCard({ ad, page }: { ad: JourneyPart | null; page: JourneyPart | null }) {
   // Nothing is counted until every test that is over has been read, or people would look as if they never finished.
-  const loading = ad?.info.status === "finished" && (!ad.run || Boolean(page && isOver(page.info) && !page.run)), read = !loading && ad?.info.status === "finished" ? ad.run : null, j = read && journey(read, page?.run ?? null), now = journeyNow(ad?.info, page?.info, j ? j.clicked : null, Boolean(page?.run && begun(page.run.visits)));
+  const loading = ad?.info.status === "finished" && (!ad.run || Boolean(page && isOver(page.info) && !page.run)), read = !loading && ad?.info.status === "finished" ? ad.run : null, j = read && journey(read, page?.run ?? null), now = journeyNow(ad?.info, page?.info, j && read ? { ...j, ad: read } : null, Boolean(page?.run && begun(page.run.visits)));
   if (!now) return null;
   const { state } = now, live = (p: JourneyPart | null) => (p && !isOver(p.info) ? p : null), adLive = live(ad), pageLive = state === "playing" || (state === "alone" && page?.info.status !== "queued") ? live(page) : null;
   // The page's numbers wait until its people are done, so they never count half of them.
   const steps = j ? journeySteps(j).slice(0, page && !isOver(page.info) ? 3 : undefined) : [], over = page && isOver(page.info), gone = j && over ? j.people.filter((p) => p.clicked) : [];
-  const match = read && messageMatch(read), notes = [read && adNotes(read).missed, j && over && j.arrived ? missingNote(j) : null].filter(Boolean);
+  const match = read && messageMatch(read), notes = [read && adNotes(read).missed, j && over && j.arrived ? missingNote(j) : null, /* The heading says it when they are all who clicked. */ j && j.aside < j.clicked ? asideNote(j) : null].filter(Boolean);
   const link = (p: JourneyPart, name: string) => <ButtonLink href={`/app/tests/${p.info.uuid}`}>{p.info.status === "finished" ? `Full report: ${name}` : `Open the ${name} test`}</ButtonLink>;
   return (
     <div className="flex min-w-0 flex-col gap-6" data-state={state}>
@@ -55,7 +55,7 @@ export function JourneyCard({ ad, page }: { ad: JourneyPart | null; page: Journe
           {gone.map((p) => (
             <Row key={p.persona.id} title={<span className="flex min-w-0 items-center gap-2.5"><Badge person={p.persona} size={30} /><span className="font-medium">{p.persona.name}</span></span>}
               note={p.firstWords ? <span className="[overflow-wrap:anywhere]">First words on the page: “{p.firstWords}”</span> : undefined}>
-              <span className="text-meta text-fg-2">{p.left ? title("leave", p.left) : "Didn’t finish a visit to the page"}</span>
+              <span className="text-meta text-fg-2">{p.left ? title("leave", p.left) : p.aside ? "Chose a link under the ad" : "Didn’t finish a visit to the page"}</span>
             </Row>
           ))}
         </Card>

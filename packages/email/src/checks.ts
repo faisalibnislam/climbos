@@ -50,6 +50,7 @@ const ADDRESS: RegExp[] = [
 // Click-tracking redirects: a tracking host word or a tracking path segment.
 const TRACK_HOST = /^(?:click|clicks|track|trk|tracking|email-?click|ct)\d*\./i;
 const TRACK_PATH = /\/(?:click|track|trk|redirect|r)(?:\/|$)/i;
+const tracks = (href: string) => { try { const u = new URL(href); return TRACK_HOST.test(u.hostname) || TRACK_PATH.test(u.pathname); } catch { return false; } };
 
 /** A press release gets what a cold email gets, without the rules for bulk mail and the spam words: journalists ask for releases, and "free" is often the news. At worst it warns.
  * An email of a sequence gets what a newsletter gets, or a cold email when it arrives in a work inbox. A product email was asked for, so it gets only the checks of its subject line, links and tracking. */
@@ -98,7 +99,8 @@ export function contentChecks(email: Email, o: { type: Type; brand: string; /** 
     const n = [...set].length;
     let r: CheckResult = "pass";
     let d = "The preview text is set and a good length.";
-    if (!set) { r = "warning"; d = "No preview text is set, so inboxes show the start of the body."; }
+    if (!set && email.source === "text") { r = "notChecked"; d = "You typed no preview text, so readers saw the start of the email."; }
+    else if (!set) { r = "warning"; d = "No preview text is set, so inboxes show the start of the body."; }
     else if (/^\s*view\s+(?:in\s+browser|this\s+email)/i.test(set)) { r = "warning"; d = "The preview text wastes its space on a view-in-browser link."; }
     else if (n < 30 || n > 140) { r = "warning"; d = `The preview text is ${n} characters; 30 to 140 reads best.`; }
     add("preview", "content", "Preview text", 1, r, d, r !== "pass" && set ? [set.slice(0, 80)] : []);
@@ -175,7 +177,9 @@ export function contentChecks(email: Email, o: { type: Type; brand: string; /** 
       if (!/^(?:https?:\/\/)?(?:[\p{L}0-9-]+\.)+[\p{L}]{2,}(?:[/?#]\S*)?$/u.test(t)) continue;
       const shown = host(/^https?:\/\//i.test(t) ? t : "http://" + t);
       const real = host(l.href);
-      if (shown && real && !underHost(shown, real) && !underHost(real, shown)) bad.push(`${t} → ${real}`);
+      // A sending tool counts clicks by going through its own address first. The Tracking check says so.
+      const counted = real && !(brand && underHost(real, brand)) && tracks(l.href);
+      if (shown && real && !counted && !underHost(shown, real) && !underHost(real, shown)) bad.push(`${t} → ${real}`);
     }
     add("linkText", "links", "Link text matches the link", 3, bad.length ? "fail" : "pass",
       bad.length ? "A link shows one web address and goes to another. That is how phishing looks." : "No link shows a different address from where it goes.", bad);
@@ -188,7 +192,7 @@ export function contentChecks(email: Email, o: { type: Type; brand: string; /** 
       if (!isWeb(l.href)) return false;
       const own = host(l.href);
       if (own && brand && underHost(own, brand)) return false;
-      try { const u = new URL(l.href); return TRACK_HOST.test(u.hostname) || TRACK_PATH.test(u.pathname); } catch { return false; }
+      return tracks(l.href);
     }).map((l) => host(l.href) ?? l.href);
     const any = pixels.length + redirects.length > 0;
     add("tracking", "privacy", "Tracking", pick(0, 2), any ? "warning" : "pass",
@@ -199,8 +203,10 @@ export function contentChecks(email: Email, o: { type: Type; brand: string; /** 
   // unsubscribe
   if (!press) {
     const found = WORDS.unsub.test(text) || links.some((l) => WORDS.unsub.test(l.href) || WORDS.unsub.test(l.text)) || (cold && WORDS.replyNo.test(text));
-    add("unsubscribe", "rules", "Way to unsubscribe", pick(3, 1), found ? "pass" : cold ? "warning" : "fail",
-      found ? "There is a way to unsubscribe." : cold ? "No line says how to stop getting these. A line such as \"reply no\" is enough." : "No unsubscribe link or line. Newsletters need one.");
+    // What was pasted or uploaded as a page hasn't been through the tool that sends it.
+    const later = !cold && email.source !== "eml";
+    add("unsubscribe", "rules", "Way to unsubscribe", pick(3, 1), found ? "pass" : later ? "notChecked" : cold ? "warning" : "fail",
+      found ? "There is a way to unsubscribe." : later ? "None is in the text. Sending tools usually add it. Upload the .eml as it is sent to check." : cold ? "No line says how to stop getting these. A line such as \"reply no\" is enough." : "No unsubscribe link or line. Newsletters need one.");
   }
 
   // fromAddress
@@ -211,7 +217,8 @@ export function contentChecks(email: Email, o: { type: Type; brand: string; /** 
     if (!a) { r = "notChecked"; d = "No From address to check."; }
     else {
       const dom = domainOf(a);
-      if (!email.fromName.trim()) { r = "warning"; d = "The sender has no name."; }
+      if (!email.fromName.trim() && email.source !== "eml") { r = "notChecked"; d = "You gave no sender name, so readers saw the address."; }
+      else if (!email.fromName.trim()) { r = "warning"; d = "The sender has no name."; }
       else if (WORDS.noReply.test(a)) { r = "warning"; d = "A no-reply address tells readers you won't listen."; }
       else if (brand && registrable(dom) !== registrable(brand)) { r = "warning"; d = `The address is on ${dom}, not ${brand}.`; }
     }
@@ -231,14 +238,16 @@ export function contentChecks(email: Email, o: { type: Type; brand: string; /** 
     const half = MAX_ADDRESS_TEXT / 2;
     const where = text.length > MAX_ADDRESS_TEXT ? `${text.slice(0, half)}\n${text.slice(-half)}` : text;
     const hit = ADDRESS.some((re) => re.test(where));
-    add("address", "rules", "Postal address", pick(2, 1), hit ? "pass" : "warning",
-      hit ? "A postal address is in the email." : "No postal address found. climbOS looks for common address patterns and can miss one.");
+    const later = !cold && email.source !== "eml";
+    add("address", "rules", "Postal address", pick(2, 1), hit ? "pass" : later ? "notChecked" : "warning",
+      hit ? "A postal address is in the email." : later ? "None is in the text. Sending tools usually add yours. Upload the .eml as it is sent to check." : "No postal address found. climbOS looks for common address patterns and can miss one.");
   }
 
   // listUnsubscribe
   if (!press) {
     const w = pick(3, 0);
     if (email.source !== "eml") add("listUnsubscribe", "rules", "List-Unsubscribe header", w, "notChecked", "Upload the .eml to check this.");
+    else if (!email.listUnsubscribe && email.unsent && !cold) add("listUnsubscribe", "rules", "List-Unsubscribe header", w, "notChecked", "It was saved before it was sent. Sending tools add this header.");
     else if (!email.listUnsubscribe) {
       add("listUnsubscribe", "rules", "List-Unsubscribe header", w, cold ? "pass" : "fail",
         cold ? "No List-Unsubscribe header, which one-to-one email doesn't need." : "No List-Unsubscribe header. Gmail and Yahoo ask for one on bulk email.");

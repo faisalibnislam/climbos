@@ -11,12 +11,14 @@ export const NAME = 80;
 /** One line, without the spaces around and between its words that say nothing. */
 export const tidyName = (s: string) => cut(s.replace(/\s+/g, " ").trim(), NAME).trim();
 const RANK = ["critical", "high", "medium", "low"];
+const rank = (s?: string) => { const n = RANK.indexOf(s ?? ""); return n < 0 ? RANK.length : n; };
+/** A report's problems, the worst first, and of those the one most people hit. */
+export const worstOf = <T extends { severity?: string; visitors?: unknown[] }>(found: T[]): T[] => [...found].sort((a, b) => rank(a.severity) - rank(b.severity) || (b.visitors?.length ?? 0) - (a.visitors?.length ?? 0));
 /** A finished report's worst problem, the one most people hit first. Undefined without one, or when the report can't be read. */
 export function shortOf(body: string): string | undefined {
   try {
     const found = (JSON.parse(body) as { analysis?: { findings?: { title?: unknown; severity?: string; visitors?: unknown[] }[] } }).analysis?.findings ?? [];
-    const rank = (s?: string) => { const n = RANK.indexOf(s ?? ""); return n < 0 ? RANK.length : n; };
-    const worst = found.filter((f) => typeof f.title === "string" && f.title.trim()).sort((a, b) => rank(a.severity) - rank(b.severity) || (b.visitors?.length ?? 0) - (a.visitors?.length ?? 0))[0];
+    const worst = worstOf(found.filter((f) => typeof f.title === "string" && f.title.trim()))[0];
     return worst ? tidyName(worst.title as string) : undefined;
   } catch { return undefined; }
 }

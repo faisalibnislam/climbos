@@ -1,6 +1,6 @@
 // Blanks in a mass email, filled in for each reader the way a sending tool does.
 import { expect, test } from "vitest";
-import { blanksIn, companyOf, fill, usesCompany, type Fills } from "./blanks.ts";
+import { blanksIn, companyOf, fill, readdress, unfilled, usesCompany, varies, type Fills } from "./blanks.ts";
 import { personas } from "./index.ts";
 import type { Persona } from "./types.ts";
 
@@ -36,7 +36,7 @@ test("one of several greetings is chosen for each reader", () => {
 });
 test("the person's own blanks use the line written for the reader, or the text typed for everyone", () => {
   const fills: Fills = { each: { "{{icebreaker}}": { ann: "Loved your talk." } }, all: { "[Offer]": "20% off" } };
-  expect(fill("{{icebreaker}} [Offer] {{other}}", ann, { fills })).toBe("Loved your talk. 20% off ");
+  expect(fill("{{icebreaker}} [Offer] {{other}}", ann, { fills })).toBe("Loved your talk. 20% off {{other}}");
   expect(fill("Hi {{first_name}}", ann, { fills: { off: true } })).toBe("Hi {{first_name}}");
 });
 test("in HTML the words are escaped and tags stay as they are", () => {
@@ -49,4 +49,32 @@ test("in HTML the words are escaped and tags stay as they are", () => {
 test("a reader is told where they work only when the test names their company", () => {
   expect(usesCompany(["Hi {{first_name}}"])).toBe(false);
   expect(usesCompany([undefined, "At [Company Name]"])).toBe(true);
+});
+test("the sender's own blanks never get the reader's name or job (E3)", () => {
+  expect(kinds("{{sender.name}} {{organization.name}} {{product.name}} {{sender.company}} {{my_name}} [Your Name] [Position] [Job Title] [Role] [Client Name]").map((k) => k[1]))
+    .toEqual(["sender", "own", "own", "own", "sender", "sender", "own", "own", "own", "company"]);
+  expect(kinds("{{user.first_name}} {{owner.name}}").map((k) => k[1])).toEqual(["first", "sender"]);
+  expect(kinds("{{person.first_name}} {{contact.firstname}} {{title}} {{job_title}} {{company.name}}").map((k) => k[1])).toEqual(["first", "first", "job", "job", "company"]);
+  expect(fill("Best, {{sender.name}}", ann, { sender: "Sam Lee" })).toBe("Best, Sam Lee");
+  expect(fill("Best, {{sender.first_name}}", ann, { sender: "Sam Lee" })).toBe("Best, Sam");
+});
+test("a blank nobody has words for stays where it is, rather than leaving a hole (E3)", () => {
+  expect(fill("For the [Position] role, {{icebreaker}}", ann)).toBe("For the [Position] role, {{icebreaker}}");
+  expect(unfilled("For the [Position] role, {{icebreaker}}, {{first_name}}, {{offer|a gift}}", {})).toEqual(["[Position]", "{{icebreaker}}"]);
+  expect(unfilled("{{icebreaker}} [Position]", { each: { "{{icebreaker}}": { ann: "x" } }, all: { "[Position]": "Designer" } })).toEqual([]);
+});
+test("what a sending tool puts in for itself is there when the reader gets it (E6)", () => {
+  const year = String(new Date().getFullYear());
+  expect(fill("© {{current_year}} Lark, *|LIST:ADDRESS|*. {{unsubscribe_link}} or %unsubscribe_url%", ann)).toBe(`© ${year} Lark, 100 Main Street. Unsubscribe or Unsubscribe`);
+  expect(fill('<a href="{{ unsubscribe_url }}">Leave</a><p>*|CURRENT_YEAR|*</p>', ann, { html: true })).toBe(`<a href="https://example.com/unsubscribe">Leave</a><p>${year}</p>`);
+  expect(fill("{% if first_name %}Hi {{first_name}}{% else %}Hi there{% endif %}! {{#if city}}In {{city}}{{else}}Hello{{/if}}", ann)).toBe("Hi Ann-Marie! In Cork");
+  expect(["Hi", "Hello"]).toContain(fill("{{RANDOM | Hi | Hello}}", ann));
+  expect(blanksIn("{{current_year}} {{unsubscribe_link}} {{RANDOM | Hi | Hello}} {% if first_name %}{% endif %}")).toEqual([]);
+  expect(varies("{{RANDOM | Hi | Hello}}") && varies("Bye {{unsubscribe_link}}")).toBe(true);
+});
+test("an email that was sent to someone is addressed to each reader (E7)", () => {
+  const to = "Sarah Miles", t = readdress("Hi Sarah, Sarah Miles and Sarahs. SARAH", to);
+  expect(fill(t, ann)).toBe("Hi Ann-Marie, Ann-Marie O’Neil and Sarahs. SARAH");
+  expect(fill(readdress('<p title="Sarah">Dear Sarah</p>', to, true), ann, { html: true })).toBe('<p title="Sarah">Dear Ann-Marie</p>');
+  for (const none of ["", "you", "me@x.test", "Al", "The Lark Team", "info"]) expect([none, readdress("Hi Al, info for The team", none)]).toEqual([none, "Hi Al, info for The team"]);
 });

@@ -63,6 +63,12 @@ export async function gradeDropped(ctx: MutationCtx, run: Doc<"runs">) {
   if (!ownGraded(run) || run.deletedAt) return;
   const channels = (await ctx.db.query("channels").withIndex("by_team", (q) => q.eq("team", run.team)).take(MOST)).filter((c) => c.events.includes("grade.dropped"));
   if (!channels.length) return;
+  // One that isn't of the website is held against the test it was started again from, and no other.
+  if (run.subject) {
+    const old = run.again ? await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", run.again!)).unique() : null;
+    if (old && old.team === run.team && !old.deletedAt && likeIt(run)(old)) await tellDrop(ctx, run, old);
+    return;
+  }
   // Nearly always the first one. It runs while a report is being saved, so it must never read too much for that.
   const before = await firstOf(budget(3_000_000), earlierOf(ctx, run), LOOKED, likeIt(run));
   if (before === "cut") {
@@ -89,9 +95,9 @@ export const lookBack = internalMutation({
 });
 async function tellDrop(ctx: MutationCtx, run: Doc<"runs">, before: Doc<"runs">) {
   const fell = before.score! - run.score!;
-  const who = run.audience ? ` (${run.audience.name})` : "";
+  const who = run.audience ? ` (${run.audience.name})` : "", what = run.subject && run.title ? `“${cut(run.title, 80)}” for ${run.host}` : run.host;
   await tellChannels(ctx, run.team, "grade.dropped", {
-    title: `${run.host}${who} dropped ${Math.round(fell)} points, from ${Math.round(before.score!)} to ${Math.round(run.score!)}`,
+    title: `${what}${who} dropped ${Math.round(fell)} points, from ${Math.round(before.score!)} to ${Math.round(run.score!)}`,
     text: cut((run.headline ?? "").replace(/\s+/g, " "), 300), link: `${site()}/app/tests/${run.uuid}?tab=compare`,
   }, (c) => fell >= c.drop);
 }

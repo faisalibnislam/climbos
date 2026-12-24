@@ -1,6 +1,6 @@
 // Where a whole campaign stands, in plain words: the ad, the page it opens and the emails that follow. Its page and its export read this. No React here: the server imports it.
 import { NOBODY, NOBODY_CAME, NOBODY_SIGNED } from "@climbos/cloud/journeys";
-import { NO_CLICK, NO_SIGNUP, type Campaign } from "@climbos/engine";
+import { asideNote, noClicks, noSignups, type Campaign, type Run } from "@climbos/engine";
 import { isOver, type JourneySide } from "./journey";
 
 export type CampaignSide = JourneySide & { charged?: number; cost?: number | null };
@@ -28,16 +28,17 @@ export function partNow(sides: (CampaignSide | null)[], n: number): { text: stri
   return { text: s.done >= s.visitors && s.visitors > 0 ? "Writing the report" : s.done ? so : "Getting ready", going: true };
 }
 
-/** Where the whole campaign stands. `c` holds its numbers once the ad's report is read. Null without any part. */
-export function campaignNow(sides: [CampaignSide | null, CampaignSide | null, CampaignSide | null], c: Campaign | null): { state: CampaignState; text: string; more?: string } | null {
+/** Where the whole campaign stands. `c` holds its numbers once the ad's report (`seen`) is read. Null without any part. */
+export function campaignNow(sides: [CampaignSide | null, CampaignSide | null, CampaignSide | null], c: Campaign | null, seen: Run | null = null): { state: CampaignState; text: string; more?: string } | null {
   const [ad, page, emails] = sides;
   if (!ad && !page && !emails) return null;
   const gone = sides.findIndex((s) => !s);
   if (gone >= 0) return { state: "alone", text: `The ${CALLED[gone]} test was deleted, so this campaign isn’t whole any more.`, more: "The other tests are still here." };
   const at = sides.findIndex((s) => !isOver(s!)), paused = sides.findIndex((s) => s!.status === "paused");
   // Where people stopped is the result, whether or not the parts after it have ended yet.
-  if (ad!.status === "finished" && (c?.clicked === 0 || page!.headline === NOBODY)) return { state: "nobody", text: "Nobody clicked the ad.", more: NO_CLICK };
-  if (page!.status === "finished" && ((c && c.arrived > 0 && c.signed === 0) || emails!.headline === NOBODY_SIGNED)) return { state: "nobody", text: "Nobody signed up on the page.", more: NO_SIGNUP };
+  if (ad!.status === "finished" && c?.aside && c.aside === c.clicked) return { state: "nobody", text: "Nobody went on to the page.", more: asideNote(c)! };
+  if (ad!.status === "finished" && (c?.clicked === 0 || page!.headline === NOBODY)) return { state: "nobody", text: "Nobody clicked the ad.", more: noClicks(seen) };
+  if (page!.status === "finished" && ((c && c.arrived > 0 && c.signed === 0) || emails!.headline === NOBODY_SIGNED)) return { state: "nobody", text: "Nobody signed up on the page.", more: noSignups(seen, c?.arrived ?? null) };
   const stop = sides.findIndex((s) => broke(s!));
   if (stop >= 0 && (at < 0 || stop < at)) return { state: "stopped", text: stop === 0 ? "The ad test didn’t finish, so nobody went on to the page." : `The ${CALLED[stop]} test stopped before it had a report.` };
   if (at < 0) return { state: "done", text: "The campaign was played from the ad to the last email." };

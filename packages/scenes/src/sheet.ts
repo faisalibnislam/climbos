@@ -1,7 +1,7 @@
 // The slides of a deck and the pages of a document: what each one shows, and the bar around it.
 import { isOffice, MOST_CELLS, MOST_ROWS, MOST_SHEETS, PDF, readDoc, textDoc, type DocBlock, type DocSheet, type Subject } from "@climbos/engine";
 import { BLUE, doc, pageFile } from "./doc.ts";
-import { docOf, firstLine, NOT_SHOWN, pageNo, textsOf, visible } from "./doc-files.ts";
+import { docOf, firstLine, isGap, NO_CHART, NO_DRAWING, NOT_SHOWN, pageNo, textsOf, visible } from "./doc-files.ts";
 import { escape } from "./html.ts";
 import type { Scene, SceneFile } from "./index.ts";
 import { PAGE_PICTURE } from "./page.ts";
@@ -15,21 +15,25 @@ const fault = (what: string, thing: string) => note(`${what} That is a fault of 
 /** Whether words run right to left: the way their first letter does. */
 const rightToLeft = (words: string) => /^[^\p{L}]*[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u.test(words);
 const rows = (table: string[][]) => table.map((r, i) => `<tr>${r.map((c) => (i ? `<td dir="auto">${escape(c)}</td>` : `<th scope="col" dir="auto">${escape(c)}</th>`)).join("")}</tr>`).join("");
-function blockHtml(b: DocBlock, path: (pic: string) => string, thing: string): string {
-  if (b.t === "h") return `<h${b.level + 1} dir="auto">${escape(b.text)}</h${b.level + 1}>`;
-  if (b.t === "li") return `<li>${escape(b.text)}</li>`;
-  if (b.t === "p") return b.text === NOT_SHOWN ? fault("This picture couldn’t be shown.", thing) : `<p dir="auto">${escape(b.text)}</p>`;
+/** Escaped words, with what stands between two pairs of stars in bold. Only for pasted text: in a file the stars are the author's. */
+const bold = (text: string) => escape(text).replace(/\*\*(?=[^\s*])([^*\n]*[^\s*]|[^\s*])\*\*/g, "<b>$1</b>");
+const missing = (what: string) => note(`There is a ${what} here. A PowerPoint or Word file is shown as its words, tables and pictures only.`);
+function blockHtml(b: DocBlock, path: (pic: string) => string, thing: string, pasted: boolean): string {
+  const words = pasted ? bold : escape;
+  if (b.t === "h") return `<h${b.level + 1} dir="auto">${words(b.text)}</h${b.level + 1}>`;
+  if (b.t === "li") return `<li>${words(b.text)}</li>`;
+  if (b.t === "p") return b.text === NOT_SHOWN ? fault("This picture couldn’t be shown.", thing) : isGap(b) && !pasted ? missing(b.text === NO_CHART ? "chart" : "drawing") : `<p dir="auto">${words(b.text)}</p>`;
   if (b.t === "pic") return `<img decoding="sync" src="${escape(path(b.name))}" alt="${escape(oneLine(b.alt) || "A picture")}">`;
   // Rows and columns past the most were left out when the file was read, and nothing says how many.
   const cut = b.rows.length >= MOST_ROWS || b.rows.some((r) => r.length >= MOST_CELLS);
   return `<div class="wide"><table dir="${rightToLeft(b.rows.flat().join(" ")) ? "rtl" : "ltr"}">${rows(b.rows)}</table></div>${cut ? note(`Tables are shown up to ${MOST_ROWS} rows and ${MOST_CELLS} columns.`) : ""}`;
 }
 const said = (b: DocBlock) => (b.t === "table" ? b.rows.flat() : [b.t === "pic" ? b.alt : b.text]);
-/** A slide's or a page's words, tables and pictures. Every word is escaped, and an address stays text. The title is said once: as a heading, unless its words are on the sheet already. */
-export function sheetHtml(sheet: DocSheet, path: (pic: string) => string, thing = "document"): string {
+/** A slide's or a page's words, tables and pictures. Every word is escaped, and an address stays text. The title is said once: as a heading, unless its words are on the sheet already. `pasted` is for text someone typed or pasted, whose **stars** make words bold. */
+export function sheetHtml(sheet: DocSheet, path: (pic: string) => string, thing = "document", pasted = false): string {
   const title = oneLine(sheet.title), there = !title || sheet.blocks.some((b) => said(b).some((t) => oneLine(t).startsWith(title)));
-  const body = sheet.blocks.map((b, i, all) => `${b.t === "li" && all[i - 1]?.t !== "li" ? `<ul dir="auto">` : ""}${blockHtml(b, path, thing)}${b.t === "li" && all[i + 1]?.t !== "li" ? "</ul>" : ""}`).join("");
-  return (there ? "" : `<h2 dir="auto">${escape(title)}</h2>`) + body;
+  const body = sheet.blocks.map((b, i, all) => `${b.t === "li" && all[i - 1]?.t !== "li" ? `<ul dir="auto">` : ""}${blockHtml(b, path, thing, pasted)}${b.t === "li" && all[i + 1]?.t !== "li" ? "</ul>" : ""}`).join("");
+  return (there ? "" : `<h2 dir="auto">${(pasted ? bold : escape)(title)}</h2>`) + body;
 }
 
 /** What differs between a deck and a document: their words, their paths, and whether something comes after the last sheet. */
@@ -74,6 +78,7 @@ function leavesOf(subject: Subject, files: SceneFile[], view: Viewer, out: Map<s
   // A deck is always a file. Only a document can be pasted.
   const read = ready ? { sheets: ready, total: ready.length } : file ? docOf(files, file.name) : view.noun === "page" ? textDoc(subject.text ?? "") : null;
   if (!read) return { leaves: [], total: 0, plain: false };
+  const pasted = !ready && !file;
   // The scene gives each picture an address of its own, so a name from a file never becomes one.
   const paths = new Map<string, string>();
   const path = (name: string) => {
@@ -86,7 +91,7 @@ function leavesOf(subject: Subject, files: SceneFile[], view: Viewer, out: Map<s
   };
   const leaves = read.sheets.map((s): Leaf => {
     const title = visible(s.title) ? oneLine(s.title) : "", blocks = s.blocks.filter((b) => b.t === "pic" || said(b).some(visible));
-    return { title, html: sheetHtml({ title, blocks }, path, view.thing) || note(`Nothing on this ${view.noun} could be shown.`), read: title !== "" || blocks.some((b) => b.t !== "p" || b.text !== NOT_SHOWN) };
+    return { title: pasted ? title.replaceAll("**", "") : title, html: sheetHtml({ title, blocks }, path, view.thing, pasted) || note(`Nothing on this ${view.noun} could be shown.`), read: title !== "" || blocks.some((b) => !isGap(b)) };
   });
   return { leaves, total: read.total, plain: file !== null };
 }

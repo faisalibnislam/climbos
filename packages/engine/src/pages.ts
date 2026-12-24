@@ -36,6 +36,9 @@ const OPENED = /^\/(?:email\/link|email\/unsubscribe|other|ad\/own\/site|ad|resu
 export function pageTold(setup: Setup, v: Visit): (s: Step) => string | null {
   const kind = kindOf(setup);
   return (s) => {
+    // Each reader has the pieces in another order there, so a page is called by the piece on it.
+    const piece = kind.type === "brandVoice" && kind.rotates ? /^Page \d+ of \d+: ([\s\S]+)$/.exec(s.pageTitle)?.[1]?.trim() : undefined;
+    if (piece) return `“${cutText(piece, 120)}”`;
     const name = scenePage(setup, s.url), n = name && (kind.inbox || kind.serp) ? OPENED.exec(inDay(scenePath(s.url)))?.[1] : undefined;
     if (!n) return name;
     // Someone may have stayed there for a few steps: the click that opened it is before the first of them.

@@ -17,7 +17,7 @@ import { Icon } from "@/ui/kit";
 
 export const metadata = meta("/");
 const ASKED = [
-  ["Are the visitors real people?", "No. An AI plays each one, with an age, a job, habits, patience and sometimes poor eyesight or a screen reader. They use a real browser and see the same page your customers see."],
+  ["Are the visitors real people?", "No. An AI plays each one, with an age, a job, habits, patience and sometimes poor eyesight. You can also add people who use a screen reader. They all use a real browser and see the same page your customers see."],
   ["Can they tell me how many people will buy?", "No, and every report says so. Simulated visitors are good at finding what is confusing, broken or off-putting. For how many people will buy, measure real ones."],
   ["Will they order something or fill my inbox?", "No. They can fill in a form, but climbOS stops every send, purchase and sign-up before it leaves the browser."],
   ["How long does a test take?", "Usually 10 to 40 minutes, depending on the number of visitors and the size of the site. You can close the tab and come back."],

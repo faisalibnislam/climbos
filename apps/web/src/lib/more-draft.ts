@@ -69,7 +69,7 @@ function filesOf(s: DraftSubject): DraftFile[] {
 }
 /** What each type sends besides its title, text and files. Anything else a form holds, such as the address of a page it read, stays in the browser. */
 const SENT: Partial<Record<SubjectType, string[]>> = {
-  sequence: ["fromName", "fromAddress"], appListing: ["subtitle", "maker", "category", "price", "term", "shelfOf"], youtube: ["channel", "topic", "captions", "shelfOf"],
+  sequence: ["fromName", "fromAddress"], appListing: ["subtitle", "maker", "category", "price", "term", "shelfOf"], youtube: ["channel", "topic", "length", "captions", "shelfOf"],
   aiAnswer: ["category", "rivals"], brandVoice: ["company", "rules", "never"], support: ["company", "rules", "never"],
 };
 const LISTS = ["rivals", "rules", "never"];
@@ -134,7 +134,7 @@ export function moreStart(d: Draft & { subject: DraftSubject }): MoreStart {
 }
 
 /** What climbOS adds when such a test starts. The person typed the rest. `seed` stays, so a listing is met in the same places. */
-const ADDED = ["brand", "host", "shelf", "shelfBy", "shelfOf", "sizes", "seconds", "videoSize", "icon", "subjects"];
+const ADDED = ["brand", "host", "shelf", "shelfBy", "shelfOf", "sizes", "seconds", "videoSize", "icon", "subjects", "order"];
 /** "Test again": the form with what was typed and the same files. A listing or a video names the earlier test (`uuid`), so it is met among the same others. */
 export function moreAgain(s: Subject, uuid?: string): DraftSubject {
   const fields = Object.fromEntries(Object.entries(s.fields).filter(([k]) => !ADDED.includes(k))), { subjects } = readSeries(s);

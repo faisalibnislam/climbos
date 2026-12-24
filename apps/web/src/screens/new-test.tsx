@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition, type ComponentProps } from "react";
-import { conditions, confirmPeople, estimate, estimateConfirm, MOST_ASKERS, hostOf, isDocument, isMore, testPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode, likelyVisit } from "@climbos/engine";
+import { conditions, confirmPeople, estimate, estimateConfirm, MOST_ASKERS, hostOf, isDocument, isMore, testPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode, likelyVisit, untimed } from "@climbos/engine";
 import { quickLimit } from "@/lib/doc-words";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { firstTime, hourName } from "@/lib/first-time";
@@ -155,16 +155,16 @@ function Starting() {
   // And only when the group has 3 people left who aren't in the test, whom this Mac can play too.
   const others = confirmPeople(people.people, using);
   // An AI answer test has room for ten questions, theirs included.
-  const confirms = !panel && !two && !compared && !landing && !many && !scheduled && !chat && offersConfirm(here, macInfo) && (type !== "aiAnswer" || count + 3 <= MOST_ASKERS) && others.length > 0 && !(here && macUnheard(macInfo, others)), confirm = confirms && (d.confirm ?? confirmDefault(type, d.kind)), visit = likelyVisit(page ? { subject: { type: page.type } } : {}), extra = t ? estimateConfirm(t.use, visit) : 0;
+  const confirms = !panel && !two && !compared && !landing && !many && !scheduled && !chat && offersConfirm(here, macInfo) && (type !== "aiAnswer" || count + 3 <= MOST_ASKERS) && others.length > 0 && !(here && macUnheard(macInfo, others)), confirm = confirms && (d.confirm ?? confirmDefault(type, d.kind)), form = page?.fields?.form, visit = likelyVisit(page ? { subject: { type: page.type, fields: untimed(form) } } : {}), extra = t ? estimateConfirm(t.use, visit) : 0;
   // What one side costs, and all of it: a landing page test costs at most as much as the ad's, when everyone clicks.
   // The one writing call before some tests is counted once, however many tests share it. `likely` and `most` say what the visits cost, and what they would if everyone took every action.
-  const ahead = { chat: chat !== null, fields: page?.fields }, emails = type === "sequence" && page?.files.length ? emailsOf(page).length : undefined, writing = t ? writingAhead(type, t, ahead) / (t.pays === "credit" ? 1.5 : 1) : 0, each = t ? counts.map((n) => testCost(t.use, n, { type, emails })) : [], sum = (of: "likely" | "most") => each.reduce((all, c) => all + c[of], 0), times = landing ? 2 : compared ? versions : sites, side = t ? sum("likely") * (real ? 1 : 1.5) : null, cost = t && side !== null ? side * times + ((confirm ? extra : 0) + writing) * (real ? 1 : 1.5) : null;
+  const ahead = { chat: chat !== null, fields: page?.fields }, emails = type === "sequence" && page?.files.length ? emailsOf(page).length : undefined, writing = t ? writingAhead(type, t, ahead) / (t.pays === "credit" ? 1.5 : 1) : 0, each = t ? counts.map((n) => testCost(t.use, n, { type, emails, form })) : [], sum = (of: "likely" | "most") => each.reduce((all, c) => all + c[of], 0), times = landing ? 2 : compared ? versions : sites, side = t ? sum("likely") * (real ? 1 : 1.5) : null, cost = t && side !== null ? side * times + ((confirm ? extra : 0) + writing) * (real ? 1 : 1.5) : null;
   const priced = (dollars: number | null) => (dollars === null ? "…" : quick ? `About ${money(dollars * DOLLAR)}` : about(dollars));
   // The usual limit makes room for the second group. The limit counts credit, which costs half again.
   // An ad and its landing page share one limit, and so do versions, so the usual one is taken once for each.
-  const limit = d.limit ?? Math.min(500, (quick ? Math.min(usual, quickLimit(type)) : usual) * (landing ? 2 : versions)) + (confirm ? Math.ceil(extra * (own ? 1 : 1.5)) : 0);
+  const limit = d.limit ?? Math.min(500, (quick ? Math.min(usual, quickLimit(type, form)) : usual) * (landing ? 2 : versions)) + (confirm ? Math.ceil(extra * (own ? 1 : 1.5)) : 0);
   // The most it can cost: every visit at its longest (a landing page's visit is a website's), and never past the limit, where the test pauses and asks.
-  const longest = t ? (landing ? sum("most") + counts.reduce((all, n) => all + testCost(t.use, n).most, 0) : sum("most") * times) + (confirm ? extra + testCost(t.use, 3, { type }).most - estimate(t.use, 3, visit) : 0) + writing : 0;
+  const longest = t ? (landing ? sum("most") + counts.reduce((all, n) => all + testCost(t.use, n).most, 0) : sum("most") * times) + (confirm ? extra + testCost(t.use, 3, { type, form }).most - estimate(t.use, 3, visit) : 0) + writing : 0;
   const cap = (limit * (two ? sites : 1)) / (real && !own ? 1.5 : 1), atMost = cost === null || !t ? null : Math.min(longest * (real ? 1 : 1.5), cap), mostLine = atMost === null ? null : `At most $${Math.ceil(atMost)}`, pauses = cost !== null && cost > cap ? "With this limit the test is likely to pause and ask before it is done." : null;
   /** What each test may spend, the way the server shares the limit out: writing an ad's results page, or a job post's other posts, comes off first. */
   const eachOf = (tests: number) => eachShown(type, t, limit, tests, ahead).toFixed(2);
@@ -201,7 +201,7 @@ function Starting() {
       goal: d.mode === "task" && (d.goalPage.trim() || d.goalText.trim()) ? { page: d.goalPage.trim() || undefined, text: d.goalText.trim() || undefined } : undefined, condition: d.kind === "full" && !scheduled && !many ? d.condition || undefined : undefined,
       ...(many ? { sets: picked.map((x) => x.id), counts: Object.fromEntries(picked.map((x) => [x.id, countOf(x)])) } : {}), ...(!quick && !page && (d.pages ?? 5) !== 5 ? { pages: d.pages } : {}),
       // Anything but a website is met as it is, so (but for a prototype, which can have a task) there is no task, sign-in or trial condition, and the website only names the brand.
-      ...(page ? { mode: "motivation" as const, task: "", ...subjectStart({ ...d, landing, subject: page }), signedIn: false, goal: undefined, condition: undefined } : {}) };
+      ...(page ? { mode: "motivation" as const, task: "", ...subjectStart({ ...d, landing, subject: page }), ...(d.again ? { again: d.again } : {}), signedIn: false, goal: undefined, condition: undefined } : {}) };
     const run = scheduled ? await call("schedules.create", { ...test, every: repeat, firstAt: repeat === "update" ? 0 : firstTime(repeat, d.day, d.hour), drop: d.drop }).then(() => null)
       : many ? await call("tests.startAudiences", { ...test, ...(chat ? { chat, signedIn: false } : {}), ...macSays(macInfo) }) : await call("tests.start", { ...test, place: here ? "mac" : undefined, ...macSays(macInfo), macConfirm: macPlaysConfirm(macInfo) || undefined, macPanels: macPlaysPanels(macInfo) || undefined, ...(chat ? { chat, signedIn: false } : {}), other: two ? { url: d.other, relation: d.kind as "competitor" | "versions", ...(typed.length ? { more: typed } : {}) } : undefined });
     // Where the ad or email came from, so a report can fetch its real numbers. The test has started, so a failure here is no reason to say it hasn't.
@@ -261,6 +261,7 @@ function Starting() {
             <div className="relative"><Icon name="globe" size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-fg-3" /><Field label="Website" inputMode="url" enterKeyHint="next" placeholder="example.com" height="h-13" className="!pl-11 text-[17px]" value={d.address} onChange={(address) => set({ address })} autoCapitalize="none" spellCheck={false} /></div>
             {local ? <p className="text-meta text-amber">That address is only reachable from your own computer or network. {mac && !two && !scheduled ? "To test it, choose This Mac under When and where in step 3." : "climbOS can only test websites that are open to the internet."}</p> : <p className="text-meta text-fg-2">Test websites that are yours or that you have permission to test.</p>}
           </section>}
+          {page && d.again && <Notice tone="sage" text="This is what you tested before. Put the new version in its place. With the same people, the report compares the two."><Button size="small" kind="ghost" onClick={() => set({ again: undefined })}>It’s something else</Button></Notice>}
           <section data-at="type" className="flex flex-col gap-2"><h2 className="text-section-title">Type of test</h2><TypeChooser value={page?.type ?? "website"} onChange={(type) => set({ ...pickType(draft.now, type), ...(type !== "website" && !opensPage(type) && !draft.now.address.trim() && lastProject ? { address: `https://${lastProject}` } : {}) })}>
             <CampaignEntry on={false} why={chat ? ELSEWHERE.chat : onMac ? ELSEWHERE.mac : null} onChoose={() => { /* Its own form comes next, so the long list closes. */ opened.types = false; set(asCampaign(draft.now)); }} /></TypeChooser></section>
           {page && serp ? <AdForm d={d} set={set} here={here} chat={chat !== null} landing={landing} /> : looks ? <looks.Form key={type} d={d} set={set} {...(type === "jobPost" ? { chat: chat !== null } : {})} team={team} add={(files, into) => addFiles(team, files, into)} remove={removeFile} retry={(key) => retryFile(team, key)} /> : page ? <SubjectForm d={d} set={set} add={(files) => addFiles(team, files)} remove={removeFile} retry={(key) => retryFile(team, key)} /> : <>
@@ -300,7 +301,7 @@ function Starting() {
             <Pad className="flex flex-col gap-3">
               {d.mode === "task" && <TextArea label="Task" rows={2} maxLength={1000} placeholder="Find out what delivery to Spain costs" value={d.task} onChange={(task) => set({ task })} />}
               {d.mode === "task" && <div className="flex flex-col gap-2">
-                <p><span className="font-medium">What counts as success</span> <span className="text-fg-2">Optional. climbOS then sees for itself who got there, and doesn’t rely on what visitors say.</span></p>
+                <p><span className="font-medium">What counts as success</span> <span className="text-fg-2">Optional. climbOS then sees for itself who got there, and doesn’t rely on what visitors say. Nobody gets past the last button, so for a thank-you page, pressing that button counts.</span></p>
                 <div className="grid gap-2 @min-[640px]/page:grid-cols-2"><Field label="Page they reach" placeholder="Page they reach, such as /delivery" maxLength={500} value={d.goalPage} onChange={(goalPage) => set({ goalPage })} autoCapitalize="none" spellCheck={false} /><Field label="Words on the screen" placeholder="Words on the screen, such as €12" maxLength={200} value={d.goalText} onChange={(goalText) => set({ goalText })} /></div>
               </div>}
             </Pad>

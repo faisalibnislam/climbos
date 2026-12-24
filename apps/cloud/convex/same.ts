@@ -1,5 +1,7 @@
 // Which earlier test a new one is compared with. The web app uses the same rule.
-type Like = { host: string; status: string; date: number; kind?: string | null; relation?: string | null; uuid?: string; retestOf?: string | null; condition?: string | null; study?: string | null; audience?: { set: string } | null; subject?: string | null; schedule?: string | null; watch?: string | null };
+type Like = { host: string; status: string; date: number; kind?: string | null; relation?: string | null; uuid?: string; retestOf?: string | null; condition?: string | null; study?: string | null; audience?: { set: string } | null; subject?: string | null; schedule?: string | null; watch?: string | null; /** The test this one was started again from. */ again?: string | null };
+/** Points a grade moves between two tests of an unchanged website. The report calls smaller changes normal variation. */
+export const NOISE = 5;
 /** The landing page of an ad-to-page test or a campaign: only the people who clicked the ad played it, so it is never a website's past. */
 export const landing = (r: Pick<Like, "relation" | "subject">) => (r.relation === "adToPage" || r.relation === "campaign") && !r.subject;
 /** A later step of such a test, a campaign's emails too: only the people who went on from the step before played it. */
@@ -10,7 +12,7 @@ export const byWatch = (r: Pick<Like, "schedule" | "watch">) => Boolean(r.watch)
 export const alone = (r: Pick<Like, "relation" | "subject" | "condition">) => r.relation === "versions" || r.relation === "campaign" || landing(r) || Boolean(r.condition);
 /**
  * The newest earlier report of the same kind on the same website. A draft of a design is never the website's past. `list` is newest first.
- * A test of a page, an email or anything else that isn't the website is compared only with tests of the same type on that host.
+ * A test of a page, an email or anything else that isn't the website is compared only with the one it was started again from: two emails of one company have nothing to do with each other.
  * Each audience is compared with itself only: another audience's report would make its problems look gone.
  * A competitor watch's test is compared only with that watch's own: a test someone ran in between isn't last month's.
  * No other test is compared with a watch's, or the team's own problems would look new.
@@ -19,7 +21,8 @@ export const alone = (r: Pick<Like, "relation" | "subject" | "condition">) => r.
 export function earlierOf<T extends Like>(run: Like, list: T[]): T | undefined {
   if (alone(run)) return undefined;
   if (run.retestOf) return list.find((r) => r.uuid === run.retestOf && r.status === "finished");
-  const all = list.filter((r) => r.host === run.host && r.date < run.date && r.status === "finished" && (r.kind ?? "full") === (run.kind ?? "full") && (r.subject ?? null) === (run.subject ?? null) && r.relation !== "versions" && !later(r) && !r.retestOf && !r.condition && (byWatch(run) ? r.schedule === run.schedule : !byWatch(r)));
+  if (run.subject) return run.again ? list.find((r) => r.uuid === run.again && r.host === run.host && r.status === "finished" && (r.kind ?? "full") === (run.kind ?? "full") && sameSubject(r.subject, run.subject) && !later(r) && !r.condition && ((r.audience?.set ?? null) === (run.audience?.set ?? null) || (!r.audience && !run.study))) : undefined;
+  const all = list.filter((r) => r.host === run.host && r.date < run.date && r.status === "finished" && (r.kind ?? "full") === (run.kind ?? "full") && !r.subject && r.relation !== "versions" && !later(r) && !r.retestOf && !r.condition && (byWatch(run) ? r.schedule === run.schedule : !byWatch(r)));
   if (!run.audience) return all.find((r) => !r.audience);
   return all.find((r) => r.audience?.set === run.audience!.set) ?? (run.study ? undefined : all.find((r) => !r.audience));
 }
@@ -27,3 +30,37 @@ export function earlierOf<T extends Like>(run: Like, list: T[]): T | undefined {
 export const sameAudience = (a: string | null | undefined, b: string | null | undefined) => (a ?? null) === (b ?? null);
 /** Whether two tests are of the same thing: both of the website, or both of the same type of subject. */
 export const sameSubject = (a: string | null | undefined, b: string | null | undefined) => (a ?? null) === (b ?? null);
+
+/** What says whether a grade counts. A list's own rows have these too, whatever else they hold. */
+type Countable = { status: string; score?: number | null; kind?: string | null; relation?: string | null; subject?: string | null; condition?: string | null; retest?: unknown; retestOf?: string | null; side?: number | null };
+type Graded = Like & Countable & { uuid: string };
+/** A graded full test that can stand beside another: no retest, quick check or trial condition, and no side of a comparison but the team's own. */
+export const counted = (r: Countable) => r.status === "finished" && r.score != null && !r.condition && !r.retest && !r.retestOf && !r.side && r.relation !== "versions" && (r.kind ?? "full") === "full";
+/**
+ * The tests a website's grade and its line come from, in the order given: full tests of the website itself. Quick checks and retests count only
+ * while there is nothing else, or a few people looking for one problem would move the grade.
+ */
+export function siteGrades<T extends Countable>(tests: T[]): T[] {
+  const all = tests.filter((r) => r.status === "finished" && r.score != null && !r.condition && !r.subject), full = all.filter(counted);
+  return full.length ? full : all;
+}
+/** How far a grade moved from the test before by the same group, in whole points as they are shown. */
+export type Move = { by: number; before: number; after: number; uuid: string; date: number; /** When the test before was. */ since: number };
+/** The one rule for how a grade moved, for the lists, Home, a website's page and the weekly email. Null when there is nothing to hold it against. `list` is newest first. */
+export function moveOf<T extends Graded>(run: T, list: T[]): Move | null {
+  if (!counted(run)) return null;
+  const old = earlierOf(run, list);
+  if (!old || !counted(old)) return null;
+  const before = Math.round(old.score!), after = Math.round(run.score!);
+  return { by: after - before, before, after, uuid: run.uuid, date: run.date, since: old.date };
+}
+/** Whether a grade moved more than two tests of an unchanged website differ by. Anything less is no news. */
+export const isNews = (m: { by: number } | null): m is { by: number } => m !== null && Math.abs(m.by) > NOISE;
+/**
+ * The newest report of a project when it isn't of its website, such as an email's. Its problems aren't followed from test to test, so a list shows
+ * that report instead of saying that nothing is open. `list` is newest first.
+ */
+export function newestOther<T extends { status: string; subject?: string | null; retest?: unknown; condition?: unknown }>(list: T[]): T | undefined {
+  const newest = list.find((r) => r.status === "finished" && !r.retest && !r.condition);
+  return newest?.subject ? newest : undefined;
+}

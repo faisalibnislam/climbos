@@ -99,7 +99,7 @@ export async function pairOf(who: Who, pair: string, rows?: Result<"web", "runs.
 }
 /** Why the page's test ended without a report, though people clicked. */
 function brokeOff(ad: Run, page: Run, [a, b]: Awaited<ReturnType<typeof pairOf>>["sides"]) {
-  const now = journeyNow(a, b, journey(ad, page)?.clicked ?? null);
+  const j = journey(ad, page), now = journeyNow(a, b, j && { ...j, ad });
   return now?.state === "stopped" ? [now.text, now.more].filter(Boolean).join(" ") : undefined;
 }
 /** A whole campaign as a file, once its ad test has finished and the two after it are over, with or without a report: where people stopped is the result. */

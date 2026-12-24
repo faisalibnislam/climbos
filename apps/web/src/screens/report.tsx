@@ -1,7 +1,7 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { adSummary, chatApp, checkedWhat, checks as squares, colorsOn, contents, contentsHtml, CONTEXT, completed, describe, docPart, faceUrl, figureCss, overview, groupKinds, inboxSummary, leaveTitle, mainAct, morePart, overviewCaution, reportWords, groupRows, ids, isComplete, isFriction, isSmall, needsCaution, noGrade, noticedAd, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, scenePage, unsureNote } from "@climbos/engine";
+import { adSummary, chatApp, checkedWhat, checks as squares, colorsOn, contents, contentsHtml, CONTEXT, completed, describe, docPart, faceUrl, figureCss, overview, groupKinds, inboxSummary, leaveTitle, mainAct, morePart, overviewCaution, reportWords, groupRows, ids, isComplete, kindOf, isFriction, isSmall, needsCaution, noGrade, noticedAd, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, scenePage, unsureNote } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { underPage } from "@/lib/headings";
 import { download as fetchFile } from "@/lib/download";
@@ -10,7 +10,7 @@ import { Button, ButtonLink, Card, Confirm, Copy, cx, Empty, Field, Grade, Icon,
 import { Ask, Fix, Translate } from "./after";
 import { UsefulVote } from "./useful-vote";
 import { type Anchor, CommentButton, CommentsPanel, CommentsProvider, CommentsToggle, showQuote, useStepThreads, useTextComments, useVisitorCounts } from "./comments";
-import { manages, useApp, spends } from "./app";
+import { manages, TestAgain, useApp, spends } from "./app";
 import { Follow, severity } from "./problems";
 import { BeforeAfter, FindingsView } from "./report-findings-extra";
 import { GroupsExtra } from "./groups-extra";
@@ -67,7 +67,7 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
     } finally { setExporting(false); }
   });
   return (
-    <RunHost.Provider value={info.host}><KindWords.Provider value={wordsOf(run.setup)}>
+    <TestAgain.Provider value={testAgain}><RunHost.Provider value={info.host}><KindWords.Provider value={wordsOf(run.setup)}>
     <CommentsProvider uuid={info.uuid} label={label} jump={jump}>
       <PageHeader width="max-w-[1080px]" project={info.host} title={subject?.title ?? run.site?.name ?? info.host} subtitle={`${subject ? `${typeLook(subject.type).title} for ` : ""}${info.host} · ${when(info.date)}${chatApp(run.setup.visitorModel) ? ` · Made with ${chatApp(run.setup.visitorModel)}` : ""}`} tabs={<Tabs tabs={tabs} value={tab} onChange={(t) => go(t)} />}>
         {/* A page plays on a private scene address: the link opens the brand's own website. */}
@@ -95,7 +95,7 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
       {shares && <Share uuid={info.uuid} onClose={() => setShares(false)} />}
       <Confirm open={deletes} title="Delete this report?" text="It goes away for the whole team, and shared links stop working. It can’t be brought back." actions={[{ title: "Delete", danger: true, onClick: () => void act(async () => { await call("runs.remove", { team, uuid: info.uuid }); refresh("runs.list"); router.push("/app"); }) }]} onClose={() => setDeletes(false)} />
     </CommentsProvider>
-    </KindWords.Provider></RunHost.Provider>
+    </KindWords.Provider></RunHost.Provider></TestAgain.Provider>
   );
 }
 /** Highlighted text on the report: the Comment button, and the quotes of open threads marked. */
@@ -274,7 +274,7 @@ export function Replay({ run, id, visitor, step, go, entries, only }: { run?: Ru
             <p className="truncate text-meta text-fg-2">{(owner && scenePage(owner.setup, s.url)) ?? s.url}</p>
           </div>
           <Answers visit={v} of={owner} />
-          <Ask key={e.key} id={uuid} visit={v} />
+          <Ask key={e.key} id={uuid} visit={v} type={run && kindOf(run.setup).type} />
         </div>
       </div>
     </div>

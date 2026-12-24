@@ -33,7 +33,7 @@ const STATUS: Record<string, string> = { queued: "Waiting to start", running: "R
 /** "Test again" on an audience study: the same audiences, and for a page, the same page for the brand's website. */
 export function studyAgain(study: { host: string; audiences: { set: string }[] }, parts: { set: string; setup: Setup; uuid?: string }[]): Draft {
   const s = parts[0]!.setup;
-  return { ...blank(), ...againOf(s, study.host, parts[0]!.uuid), mode: s.mode, task: s.task, devices: s.devices, set: study.audiences[0]!.set, sets: study.audiences.map((a) => a.set), count: s.personas.length, signedIn: s.signedIn, ownLanguage: s.ownLanguage === true, goalPage: s.goal?.page ?? "", goalText: s.goal?.text ?? "",
+  return { ...blank(), ...againOf(s, study.host, parts[0]!.uuid), ...(s.subject && parts[0]!.uuid ? { again: parts[0]!.uuid } : {}), mode: s.mode, task: s.task, devices: s.devices, set: study.audiences[0]!.set, sets: study.audiences.map((a) => a.set), count: s.personas.length, signedIn: s.signedIn, ownLanguage: s.ownLanguage === true, goalPage: s.goal?.page ?? "", goalText: s.goal?.text ?? "",
     counts: Object.fromEntries(parts.map((p) => [p.set, p.setup.personas.length])) };
 }
 

@@ -378,6 +378,8 @@ export async function eraseRun(ctx: MutationCtx, run: Doc<"runs">) {
     const asset = await ctx.db.get(link.asset);
     if (asset) { await ctx.storage.delete(asset.file); await ctx.db.delete(asset._id); }
   }
+  // In a step of its own, since this one may have read all it can. A deleted team's problems go with its rows.
+  if (run.deletedAt) await ctx.scheduler.runAfter(0, internal.problems.leaveRest, { team: run.team, host: run.host, uuid: run.uuid, cursor: null });
   await forgetMemories(ctx, [run.uuid]);
   await eraseBody(ctx, run._id);
   await ctx.db.delete(run._id);

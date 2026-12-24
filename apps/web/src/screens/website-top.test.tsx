@@ -7,13 +7,14 @@ vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams()
 const { WebsiteTop } = await import("./website-top"), { hitBy } = await import("./problems"), { inOrder } = await import("./schedules");
 
 const tests = (...scores: number[]) => scores.map((score, n) => ({ uuid: `t${n}`, date: Date.UTC(2026, 11, 20 - n), score, pair: n === 1 ? "p1" : null }));
-const draw = (scores: number[], running?: string) => renderToStaticMarkup(<WebsiteTop host="a.example" graded={tests(...scores)} running={running ? { uuid: "now", date: 0, score: null, pair: null, status: running } : undefined} actions={<button>New test</button>} />).replace(/<!-- -->|<wbr\/>/g, "");
+const move = ([now, was]: number[]) => (now === undefined || was === undefined ? null : { by: Math.round(now) - Math.round(was), before: was, after: now, uuid: "t0", date: 0, since: Date.UTC(2026, 11, 19), group: null });
+const draw = (scores: number[], running?: string) => renderToStaticMarkup(<WebsiteTop host="a.example" graded={tests(...scores)} move={move(scores)} report={null} running={running ? { uuid: "now", date: 0, score: null, pair: null, status: running } : undefined} actions={<button>New test</button>} />).replace(/<!-- -->|<wbr\/>/g, "");
 
 test("the latest grade leads to its report, and says how it moved since the test before", () => {
   const out = draw([74, 84, 66]);
   expect(out).toMatch(/aria-label="Grade C, 74 of 100\. Read the latest report"[^>]*href="\/app\/tests\/t0"/);
   expect(out).toContain("Down 10 points"); expect(out).toContain("Grades: 66, 84, 74"); expect(out).toContain("Last 3 grades");
-  expect(draw([84, 74])).toContain("Up 10 points"); expect(draw([84.2, 83.9])).toContain("No change");
+  expect(draw([84, 74])).toContain("Up 10 points"); expect(draw([84.2, 80])).toContain("About the same");
 });
 test("one grade, or none, says so and still offers the next step", () => {
   expect(draw([81])).toContain("First grade"); expect(draw([])).toContain("No grade yet");

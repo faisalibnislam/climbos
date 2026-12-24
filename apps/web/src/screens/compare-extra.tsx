@@ -65,7 +65,7 @@ export function NoteList({ notes, numbered }: { notes: Note[]; numbered?: boolea
 
 // Compare tab
 
-type Test = { uuid: string; date: number; score: number | null; status: string; kind: string; relation: string | null; retest: boolean; condition: string | null; audience: string | null; /** The audience's id, a panel's own included. */ audienceSet?: string | null; subject?: string | null };
+type Test = { uuid: string; date: number; score: number | null; status: string; kind: string; relation: string | null; retest: boolean; condition: string | null; audience: string | null; /** The audience's id, a panel's own included. */ audienceSet?: string | null; subject?: string | null; title?: string | null; name?: string | null };
 /** Two audiences can share a name, as a new panel can take an old one's, so the id decides. The name does only where there is no id. */
 export const sameAudience = (mine: { set: string; name: string } | null | undefined, t: Pick<Test, "audience" | "audienceSet">) => !mine || !t.audience || (t.audienceSet ? t.audienceSet === mine.set : t.audience === mine.name);
 const key = (f: Finding) => f.problem ?? f.title.trim().toLowerCase();
@@ -80,12 +80,14 @@ export function CompareTab({ run, info, testAgain }: { run: Run; info: Stored; t
   const usual = runs ? (earlierOf(info, runs)?.uuid ?? null) : undefined;
   const choices = useMemo(() => ((site?.tests ?? []) as Test[]).filter((t) => t.uuid !== info.uuid && t.status === "finished" && t.score !== null && !t.condition && !t.retest && t.relation !== "versions" && t.kind === (info.kind ?? "full") && (t.subject ?? null) === (info.subject ?? null)
     && sameAudience(info.audience, t)), [site, info]);
-  const other = picked ?? usual ?? choices.find((t) => t.date < info.date)?.uuid ?? null;
+  // Two emails of one company aren't before and after, so without a test it came from, someone has to pick the other one.
+  const other = picked ?? usual ?? (info.subject ? null : choices.find((t) => t.date < info.date)?.uuid) ?? null;
   const { data, error } = useData("runs.get", other ? { team, uuid: other } : null);
   const them = useMemo(() => (data ? { ...(JSON.parse(data.body) as Run), visits: everyVisit((JSON.parse(data.body) as Run).setup, data.visits.map((v) => JSON.parse(v.body) as Visit)) } : null), [data]);
   if (error ?? lost) return <Notice text={(error ?? lost)!.message} />;
   if (!site || usual === undefined || (other && !them)) return <Waiting text="Finding the tests of this website" />;
-  if (!other || !them) return <Empty icon="arrow-right-arrow-left" title="Nothing to compare yet" text={`Fix something, then test this ${run.setup.subject ? "page" : "website"} again with the same ${w.many}.`}>{spends(role) && <Button kind="primary" onClick={testAgain}>Test again</Button>}</Empty>;
+  const label = (t: Pick<Test, "uuid" | "date" | "score" | "audience" | "title" | "name">) => `${info.subject && (t.name ?? t.title) ? `${t.name ?? t.title} · ` : ""}${day(t.date)}${t.score === null ? "" : ` · ${Math.round(t.score)}`}${t.audience ? ` · ${t.audience}` : ""}${t.uuid === usual ? (info.subject ? " · the version before" : " · the last test") : t.date > info.date ? " · later" : ""}`;
+  if (!other || !them) return <Empty icon="arrow-right-arrow-left" title="Nothing to compare yet" text={info.subject ? `Press Test again and put the new version in, with the same ${w.many}.${choices.length ? " You can also pick another test yourself." : ""}` : `Fix something, then test this website again with the same ${w.many}.`}>{choices.length > 0 && <Select label="Compare with" value="" options={["", ...choices.map((t) => t.uuid)]} title={(u) => (u ? label(choices.find((t) => t.uuid === u)!) : "Pick a test")} onChange={(u) => setPicked(u || null)} />}{spends(role) && <Button kind="primary" onClick={testAgain}>Test again</Button>}</Empty>;
   const later = data!.date > info.date, [newer, older] = later ? [them, run] : [run, them], [newDate, oldDate] = later ? [data!.date, info.date] : [info.date, data!.date], c = compare(newer, older);
   // The report's own list is Claude's reading of the test it was compared with; for any other pair, problems are matched by their key.
   const own = other === usual && !later, was = new Set((older.analysis?.findings ?? []).map(key)), now = new Set((newer.analysis?.findings ?? []).map(key));
@@ -94,8 +96,7 @@ export function CompareTab({ run, info, testAgain }: { run: Run; info: Stored; t
   const fresh = (newer.analysis?.findings ?? []).filter((f) => !was.has(key(f)) && (!own || !run.analysis?.earlier.some((e) => e.title === f.title))).map((f) => f.title);
   const between = (context?.notes ?? []).filter((n) => n.at > oldDate && n.at <= newDate).sort((a, b) => a.at - b.at);
   // The last test can be one the list leaves out, such as one without a grade. It is still what is shown, so it is offered too.
-  const offered: Pick<Test, "uuid" | "date" | "score" | "audience">[] = choices.some((t) => t.uuid === other) ? choices : [(site.tests as Test[]).find((t) => t.uuid === other) ?? { uuid: other, date: data!.date, score: null, audience: null }, ...choices];
-  const label = (t: (typeof offered)[number]) => `${day(t.date)}${t.score === null ? "" : ` · ${Math.round(t.score)}`}${t.audience ? ` · ${t.audience}` : ""}${t.uuid === usual ? " · the last test" : t.date > info.date ? " · later" : ""}`;
+  const offered: Pick<Test, "uuid" | "date" | "score" | "audience" | "title" | "name">[] = choices.some((t) => t.uuid === other) ? choices : [(site.tests as Test[]).find((t) => t.uuid === other) ?? { uuid: other, date: data!.date, score: null, audience: null }, ...choices];
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">

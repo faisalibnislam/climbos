@@ -3,7 +3,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { constants, inflateRawSync } from "node:zlib";
-import { cutText, hostOf, isOffice, isPicture, KINDS, MOST_SHEETS, PDF, readJob, textDoc, webAddress, type JobAd, type Subject, type SubjectFile } from "@climbos/engine";
+import { cutText, hostOf, isOffice, isPicture, KINDS, MOST_SHEETS, PDF, readJob, textDoc, untimed, webAddress, type JobAd, type Subject, type SubjectFile } from "@climbos/engine";
 import { boardOf, fitBoard, HIDDEN_SLIDE, isPdf, officeInfo, officeRefusal, SLIDE, zipParts, type ZipPart } from "@climbos/scenes";
 import { cutNote, docTrouble, isPaper } from "@/lib/doc-words";
 import { oneLine } from "@/lib/subject-lines";
@@ -15,7 +15,7 @@ import type { Shape } from "./social-start";
 import type { StartInput } from "./tests";
 
 const bad = (message: string): never => { throw new CloudError("invalid", message); };
-/** What each test may be told. `brand`, `board` and `boardBy` are set here when it starts. */
+/** What each test may be told. `brand`, `board`, `boardBy` and `clock` are set here when it starts. */
 const PAPER = ["sender", "form", "points", "seed"], JOB = ["company", "place", "pay", "where", "hours", "term", "wanted", "seed", "boardOf"];
 const list = (all: string[]) => `${all.slice(0, -1).join(", ")} or ${all.at(-1)}`;
 
@@ -58,7 +58,7 @@ export async function docChecked(here: Here, input: Pick<StartInput, "url">, { s
     total = sheetsIn(bytes!, files[0]!.mime);
   } else if (isPaper(type)) total = textDoc(text ?? "").total;
   const line = (name: string) => oneLine(given[name] ?? ""), block = (name: string) => (given[name] ?? "").trim();
-  const fields = isPaper(type) ? { sender: line("sender"), form: line("form"), points: block("points") }
+  const fields = isPaper(type) ? { sender: line("sender"), form: line("form"), points: block("points"), ...(type === "onePager" ? untimed(line("form")) : {}) }
     : { company: line("company"), place: line("place"), pay: line("pay"), where: line("where"), hours: line("hours"), term: line("term"), wanted: block("wanted") };
   const note = cutNote(type, total);
   return {

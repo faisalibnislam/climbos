@@ -63,8 +63,9 @@ describe("whether a job post was ever on someone's screen", () => {
     expect([visit.onScreen, E.neverReached(visit), E.noticedAd(visit)]).toEqual([false, true, false]);
     expect((await played("jobPost", one.persona, [down], [false, null])).visit.onScreen).toBeUndefined();
   });
-  it("a feed keeps its own mark", () => {
+  it("a feed keeps its own mark, and an article has one too", () => {
+    expect(E.KINDS.banner!.own).toBe(E.OWN_BANNER);
     expect([E.KINDS.socialAd!.own, E.KINDS.socialPost!.own, E.KINDS.jobPost!.own]).toEqual([E.OWN_POST, E.OWN_POST, own]);
-    for (const [type, k] of Object.entries(E.KINDS)) if (!["socialAd", "socialPost", "jobPost"].includes(type)) expect([type, k.own]).toEqual([type, k.scene === "shelf" ? `a[href$="${E.SHELF.own}"]` : undefined]);
+    for (const [type, k] of Object.entries(E.KINDS)) if (!["socialAd", "socialPost", "jobPost", "banner"].includes(type)) expect([type, k.own]).toEqual([type, k.scene === "shelf" ? `a[href$="${E.SHELF.own}"]` : undefined]);
   });
 });

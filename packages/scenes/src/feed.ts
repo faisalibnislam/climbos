@@ -1,6 +1,6 @@
 // A social ad or a post under test, met in a made-up feed among made-up posts. The pages' paths say what each viewer did (FEED in the
 // engine), so nothing is asked of them. The feed looks like no real network: no script, no logo, no icons, plain words, grey and one blue.
-import { adPosition, cutText, FEED, graphemes, hostOf, POST_LIMITS, readPost, webAddress, type Device, type FeedStyle, type Post, type Subject } from "@climbos/engine";
+import { adPosition, cutText, FEED, graphemes, hostOf, POST_LIMITS, readPost, webAddress, wholeIn, type Device, type FeedStyle, type Post, type Subject } from "@climbos/engine";
 import { pictureOf, TONES } from "./feed-art.ts";
 import { hash, mulberry32 } from "./fillers.ts";
 import { escape } from "./html.ts";
@@ -11,8 +11,8 @@ import type { Scene, SceneFile } from "./index.ts";
 import BANK from "./feed-bank.json" with { type: "json" };
 
 const BLUE = "#1a5fd0";
-/** The least and most a picture may be of its width: wider or taller ones are cropped, as feeds do. */
-const WIDEST = 50, TALLEST = 125;
+/** How tall a feed draws a picture at least and at most, of its width: flatter or taller ones are cropped, as feeds do. The check of a picture's shape goes by the same numbers. */
+const cropped = (style: FeedStyle) => { const { narrowest, widest } = wholeIn(style); return `.media img{min-height:${(100 / widest).toFixed(2)}cqw;max-height:${(100 / narrowest).toFixed(2)}cqw}\n`; };
 
 // Every post and every line in it clips what is inside, so no text (stacked accents, a turned reading direction) can reach
 // another post or the links under its own. The tested post has a class of its own for the audit to find; no rule may use it.
@@ -36,7 +36,7 @@ main{padding:16px 0 40px}
 .more{display:inline-block;margin:0 16px;padding:2px 0}
 .media{margin-top:12px;background:#e4e7ec;container-type:inline-size;position:relative;overflow:hidden}
 .media:first-child{margin-top:0}
-.media img{display:block;width:100%;height:auto;min-height:${WIDEST}cqw;max-height:${TALLEST}cqw;object-fit:cover}
+.media img{display:block;width:100%;height:auto;object-fit:cover}
 .media>a{display:block;position:relative;color:inherit}
 .none{display:flex;align-items:center;justify-content:center;min-height:200px;padding:16px;background:#e4e7ec;color:#4a4e55;text-align:center}
 .play>i{position:absolute;top:50%;left:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:rgba(20,22,26,.62)}
@@ -91,13 +91,14 @@ const PHONE = `main{padding:8px 0 32px}
 const STYLES: Record<FeedStyle, string> = {
   photo: ".words p{font-size:32px}.words{min-height:88cqw}",
   work: ".who a{font-size:16px}",
-  short: ".text{font-size:17px}.mark{width:28px;height:28px;line-height:28px;font-size:11px}.media{margin:12px 16px 0;border-radius:10px}.media img{max-height:90cqw}",
+  short: ".text{font-size:17px}.mark{width:28px;height:28px;line-height:28px;font-size:11px}.media{margin:12px 16px 0;border-radius:10px}",
   // One post to a screen. The words cover the bottom of the picture and the links its right edge, where such apps cover it.
   video: `main{padding:0 0 32px}
 .wrap{max-width:460px}
 .stage{position:relative;height:100vh;min-height:720px;overflow:hidden;background:#4a4e55}
-.stage>.media{position:absolute;inset:0;margin:0}
-.stage .media>a,.stage .media img,.stage .words,.stage .none{width:100%;height:100%;min-height:0;max-height:none;object-fit:cover}
+.stage>.media{position:absolute;inset:0;margin:0;background:#24272c}
+.stage .media>a,.stage .media img,.stage .words,.stage .none{width:100%;height:100%;min-height:0;max-height:none}
+.stage .media img{object-fit:contain}
 .stage .play>i{top:42%}
 .stage .long{top:12px;right:12px;bottom:auto}
 .over{position:absolute;left:0;right:100px;bottom:0;max-height:48%;overflow:hidden;display:flex;flex-direction:column;padding:40px 0 14px;background:linear-gradient(rgba(20,22,26,0),rgba(20,22,26,.78) 40px);color:#fff}
@@ -158,13 +159,13 @@ type Media =
 /** Where each of a post's links leads. */
 type Links = Record<"go" | "more" | "watch" | "sound" | "like" | "comment" | "sent" | "share" | "hide" | "profile", string> & { slide: (n: number) => string };
 /** `said` is what is spoken during each still, empty when no words can be made out. `opens` is what tapping through leads to. */
-type Item = { said: string[]; opens: string; own: boolean; name: string; handle: string; when: string; text: string; media: Media; strip: { headline: string; host: string; button: string } | null; to: Links };
+type Item = { /** Whether an address in its words can be tapped: in a photo or a video feed only an ad's can. */ taps: boolean; said: string[]; opens: string; own: boolean; name: string; handle: string; when: string; text: string; media: Media; strip: { headline: string; host: string; button: string } | null; to: Links };
 
 const OWN: Links = { ...FEED, slide: (n) => `${FEED.slide}${n}` };
 /** A made-up post answers every tap as the tested one does, under a path of its own. */
 const linksTo = (path: string): Links => ({ more: path, go: `${path}/go`, watch: `${path}/watch`, sound: `${path}/sound`, like: `${path}/like`, comment: `${path}/comment`, sent: `${path}/comment/sent`, share: `${path}/share`, hide: `${path}/hide`, profile: `${path}/profile`, slide: (n) => `${path}/slide/${n}` });
 
-export const clock = (seconds: number) => { const s = Math.round(seconds); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+export const clock = (seconds: number) => { const s = Math.round(seconds), h = Math.floor(s / 3600), two = (n: number) => String(n).padStart(2, "0"); return `${h ? `${h}:${two(Math.floor(s / 60) % 60)}` : Math.floor(s / 60)}:${two(s % 60)}`; };
 /** Without characters nobody sees and halves of broken ones. Line breaks stay. */
 export const clean = (text: string) => text.replace(/\r\n?/g, "\n").replace(/(?![\n\t])\p{Cc}|\p{Cs}/gu, "");
 /** The most lines of a post that show before “more”, so one made of empty lines doesn't push the feed away. */
@@ -197,7 +198,7 @@ const head = (p: Item) => `<div class="head"><span class="mark" aria-hidden="tru
 const words = (p: Item, style: FeedStyle | null) => {
   if (!p.text) return "";
   const some = style ? cutFor(p.text, style) : { text: p.text, cut: false };
-  return `<p class="text" dir="auto">${linked(some.text, p.to.go)}${some.cut ? "…" : ""}</p>${some.cut ? `<a class="more" href="${p.to.more}">more</a>` : ""}`;
+  return `<p class="text" dir="auto">${p.taps ? linked(some.text, p.to.go) : escape(some.text)}${some.cut ? "…" : ""}</p>${some.cut ? `<a class="more" href="${p.to.more}">more</a>` : ""}`;
 };
 const strip = (p: Item) => (p.strip ? `<a class="go" href="${p.to.go}"><span>${p.strip.headline ? `<b dir="auto">${escape(p.strip.headline)}</b>` : ""}<small dir="auto">${escape(p.strip.host)}</small></span>${p.strip.button ? `<em dir="auto">${escape(p.strip.button)}</em>` : ""}</a>` : "");
 const acts = (p: Item) => `<nav class="acts" aria-label="This post">${(["like", "comment", "share", "hide"] as const).map((a) => `<a href="${p.to[a]}">${a[0]!.toUpperCase()}${a.slice(1)}</a>`).join("")}</nav>`;
@@ -269,7 +270,7 @@ const secondsOf = (own: Post, drawn: SceneFile[]) => own.seconds ?? (drawn.at(-1
 /** The feed, then the page each act ends on. `viewer` is which of the test's people is looking, counted from 0: it only moves the posts about, the tested one included. */
 export function feedScene(subject: Subject, files: SceneFile[], device: Device, viewer = 0): Scene {
   const own = readPost(subject), { style } = own, text = clean(own.text), url = webAddress(own.finalUrl), host = url ? hostOf(url) : addressIn(text) ?? "";
-  const out = new Map<string, SceneFile>(), css = CSS + (device === "phone" ? PHONE : "") + STYLES[style];
+  const out = new Map<string, SceneFile>(), css = CSS + (device === "phone" ? PHONE : "") + (style === "video" ? "" : cropped(style)) + STYLES[style];
   const doc = (body: string, style = css) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Feed</title><style>${style}</style></head><body><header class="top"><div class="wrap">Feed</div></header>${body}</body></html>`;
   const page = (path: string, body: string, style?: string) => out.set(path, { name: "page.html", mime: "text/html", bytes: new TextEncoder().encode(doc(body, style)) });
   const back = (words = "Back to the feed", cls = "back") => `<a class="${cls}" href="${FEED.list}">${words}</a>`;
@@ -280,8 +281,9 @@ export function feedScene(subject: Subject, files: SceneFile[], device: Device, 
   const film = ownMedia(own, files, out), clipName = own.video?.name, typed = clipName === undefined ? [] : cuesOf(own.speech, secondsOf(own, framesOf(files, clipName)));
   const cues = typed.length || clipName === undefined ? typed : speechOf(files, clipName);
   const said = film.kind === "video" ? film.stills.map((s, i) => (s.at === null ? "" : cueAt(cues, s.at, film.stills[i + 1]?.at ?? Infinity))) : [];
+  const taps = style === "work" || style === "short";
   const mine: Item = {
-    own: true, name, handle, text, said, opens: host || (own.sponsored ? "the advertiser’s website" : "a page outside the feed"), when: own.sponsored ? "Sponsored" : TIMES[position - 1]!, media: film, to: OWN,
+    taps: taps || own.sponsored, own: true, name, handle, text, said, opens: host || (own.sponsored ? "the advertiser’s website" : "a page outside the feed"), when: own.sponsored ? "Sponsored" : TIMES[position - 1]!, media: film, to: OWN,
     // An ad always has a way through, also with no headline, button or address.
     strip: own.sponsored ? { headline: clean(own.headline), host: host || name, button: clean(own.button) } : null,
   };
@@ -291,7 +293,8 @@ export function feedScene(subject: Subject, files: SceneFile[], device: Device, 
   const times = mine.media.kind === "video" ? mine.media.stills.flatMap((s) => s.at ?? []) : [];
   // Pictures beside the tested post's picture have its shape. Upright phone photos may say they lie down, which here only turns one of these.
   const first = [...out.values()][0], size = first && pictureSize(first.bytes, first.mime), usual = { photo: 1, work: 1.91, short: 1.91, video: 9 / 16 }[style];
-  const like = size ? Math.min(100 / WIDEST, Math.max(100 / TALLEST, size.width / size.height)) : usual;
+  const { narrowest, widest } = style === "video" ? /* Shown whole at any shape, so theirs may be any too. */ { narrowest: 0.5, widest: 2 } : wholeIn(style);
+  const like = size ? Math.min(widest, Math.max(narrowest, size.width / size.height)) : usual;
   const drawing = (i: number, k: number, more: { nth?: number; frame?: number }) => {
     const f = others[i]!, path = `/f/b/${i + 1}-${k}.svg`;
     out.set(path, pictureOf(f, alike(f, i) ? like : usual, more.frame, more.nth));
@@ -316,7 +319,7 @@ export function feedScene(subject: Subject, files: SceneFile[], device: Device, 
   const rest = others.map((f, i): Item => {
     const shows = mediaOf(f, i);
     return {
-    own: false, name: f.name, handle: handle ? f.handle : "", text: f.text, when: "", media: shows, said: shows.kind === "video" ? sentences(f, shows.stills.length) : [], opens: f.ad?.host ?? addressIn(f.text) ?? "a page outside the feed", to: linksTo(`${FEED.other}${i + 1}`),
+    taps: taps || !!f.ad, own: false, name: f.name, handle: handle ? f.handle : "", text: f.text, when: "", media: shows, said: shows.kind === "video" ? sentences(f, shows.stills.length) : [], opens: f.ad?.host ?? addressIn(f.text) ?? "a page outside the feed", to: linksTo(`${FEED.other}${i + 1}`),
     strip: f.ad ? { headline: own.sponsored && !own.headline ? "" : f.ad.headline, host: f.ad.host, button: own.sponsored && !own.button ? "" : f.ad.button } : null,
     };
   });

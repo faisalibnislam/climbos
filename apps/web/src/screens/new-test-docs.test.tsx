@@ -104,6 +104,8 @@ describe("the proposal and one-pager forms", () => {
     expect(out).toContain("one-page answer, for a dollar or two");
     for (const t of ["One-pager", "Case study", "Lead magnet"]) expect(out).toContain(`>${t}</button>`);
     expect(out).toContain("Each reader gets about half a minute.");
+    // A case study and a lead magnet have no clock.
+    for (const kind of ["caseStudy", "leadMagnet"]) { const long = form(make("onePager", { fields: { form: kind } })); expect(long).toContain("Readers take as long as it holds them."); expect(long).not.toContain("half a minute"); }
     expect(out).toContain("Readers are never told. The report shows who remembered what.");
     expect(out.indexOf("What kind of document it is")).toBeLessThan(out.indexOf("How you add it"));
     expect(form(make("onePager", { fields: { points: "One\n- Two" } }))).toContain("2 of 3");
@@ -143,6 +145,8 @@ describe("the job post form", () => {
     const out = form(job({}, { wanted: "Bakers" }));
     labels(out, "Start from a template", "Job title", "Company", "Place", "Pay", "Where the work is", "Hours", "The post", "What people search for", "Who should apply?", "Which website is this for?", "Quick check");
     for (const t of ["On site", "Hybrid", "Remote", "Full-time", "Part-time", "Contract"]) expect(out).toContain(`>${t}</button>`);
+    // Neither row says anything for the person before they choose.
+    expect(out.match(/>Not said<\/button>/g)).toHaveLength(2);
     expect(out).toContain("As the post shows it. Leave it empty if the post shows none.");
     expect(out).toContain("Job seekers are never told. The report’s writer uses it to say whether the right people would apply.");
     expect(out).toContain("climbOS writes seven other posts for the same search so yours sits among them. That is one small charge when the test starts.");
@@ -194,7 +198,8 @@ describe("what is sent", () => {
     }
     expect(subjectStart(make("onePager", { title: "A", files: [file()] })).subject.fields).toEqual({ form: "onePager" });
     expect(subjectStart(make("deck", { title: "A", files: [file()], fields: { sender: " Larkfield ", points: "left over", from: "file" } })).subject.fields).toEqual({ sender: "Larkfield" });
-    expect(subjectStart(job()).subject.fields).toEqual({ company: "Larkfield Bakery", where: "site", hours: "full", term: "Baker" });
+    expect(subjectStart(job()).subject.fields).toEqual({ company: "Larkfield Bakery", term: "Baker" });
+    expect(subjectStart(job({}, { where: "remote", hours: "part" })).subject.fields).toMatchObject({ where: "remote", hours: "part" });
   });
   test("what people should remember and who should apply go nowhere but the subject's fields", () => {
     for (const [d, name] of [[make("onePager", { title: "A", files: [file()], fields: { points: "SECRET" } }), "points"], [job({}, { wanted: "SECRET" }), "wanted"]] as const) {

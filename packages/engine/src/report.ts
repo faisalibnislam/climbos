@@ -12,7 +12,7 @@ import { contents, contentsHtml, hillside, MARK, pageLook } from "./look.ts";
 import { adPart, noticedAd } from "./ad.ts";
 import { checkedWhat, howPlayed, socialPart } from "./social.ts";
 import { kindOf, leaveTitle } from "./kinds/index.ts";
-import { about, addressOf, completed, ids, nameOf, title, viewport, type CheckArea, type Run, type Step, type Visit } from "./types.ts";
+import { about, addressOf, completed, ids, nameOf, title, viewport, type CheckArea, type Run, type Step, type Visit, madeSince } from "./types.ts";
 
 /** A team's own name and look on its reports, instead of climbOS's. */
 export type Brand = { company: string; color: string; website: string; footer: string; /** The logo as a data: address. */ logo?: string };
@@ -91,7 +91,7 @@ export function reportPage(run: Run, o: ReportOptions = {}) {
   if (a && !quick && shows("findings")) {
     section("Findings", a.findings.length ? a.findings.map((f, i) => {
       const quotes = f.evidence.flatMap((ev) => { const v = visit(ev.visitor), step = v?.steps[ev.step]; return v && step ? [{ v, step }] : []; }), shot = quotes[0] ? picture(quotes[0].step, quotes[0].v, "finding") : "";
-      return `<article id="${e(f.id)}" class="finding${shot ? ` with ${quotes[0]!.v.device}` : ""}"><div><h3>${badge(f, i)}<span>${e(f.title)}</span></h3><p class=muted>${title("severity", f.severity)} · ${seenTag(run, f) && `${seenTag(run, f)} · `}${e(title("finding", f.area))} · ${f.effort[0]!.toUpperCase()}${f.effort.slice(1)} fix · ${f.visitors.length} of ${plural(done.length, w.one)}: ${e(names(f.visitors))}</p><p>${e(f.detail)}</p>${whyHtml(run, f)}<p class=fix><b>Fix</b> ${e(f.recommendation)}</p>${quotes.map((q) => `<blockquote>“${e(q.step.act.comment)}” <span class=muted>${portrait(q.v.persona, o.face, "rf-small-face")}${e(q.v.persona.name)}, ${q.v.persona.age}, step ${q.step.index + 1}</span></blockquote>`).join("")}</div>${shot}</article>`;
+      return `<article id="${e(f.id)}" class="finding${shot ? ` with ${quotes[0]!.v.device}` : ""}"><div><h3>${badge(f, i)}<span>${e(f.title)}</span></h3><p class=muted>${title("severity", f.severity)} · ${seenTag(run, f) && `${seenTag(run, f)} · `}${e(title("finding", f.area))} · ${f.effort[0]!.toUpperCase()}${f.effort.slice(1)} fix · ${f.visitors.length} of ${plural(done.length, w.one)}: ${e(names(f.visitors))}</p><p>${e(f.detail)}</p>${whyHtml(run, f)}<p class=fix><b>Fix</b> ${e(f.recommendation)}</p>${quotes.map((q) => `<blockquote>“${e(q.step.act.comment)}” <span class=muted>${portrait(q.v.persona, o.face, "rf-small-face")}${e(q.v.persona.name)}, ${q.v.persona.age}, step ${q.step.index + 1}</span>${inTheWay(run, q.step)}</blockquote>`).join("")}</div>${shot}</article>`;
     }).join("") : "<p>No problems stood out.</p>", seenNote(run) ?? "");
     b += strengths(run);
   }
@@ -141,6 +141,13 @@ export function reportPage(run: Run, o: ReportOptions = {}) {
   return { css, page, title: `${maker} report: ${name}`, bar: still ? "" : `<div class=rp-bar>${logo || `${MARK}<b>climbOS</b>`}<span>${e(name)}, ${day(run.date, false)}</span></div>` };
 }
 
+/** What a step says got in the person's way, beside what they muttered, which can be about something else. Reports before engine 4 read as they did. */
+const inTheWay = (run: Run, step: Step) => (madeSince(run, 4) && step.act.issue.trim() ? `<br><span class=muted>In the way: ${e(step.act.issue.trim())}</span>` : "");
+/** What this kind of test can't see, so nobody takes silence for a pass. Nothing for a kind whose own notes say it. */
+const unseen = (run: Run, w: { People: string }) => !madeSince(run, 4) ? [] : kindOf(run.setup).type === "website"
+  ? ["What it couldn’t see: everyone visited from one place, usually a server in the United States, so prices, languages and delivery can differ elsewhere. The sound was off, nobody could swipe or pinch, and nobody saw what comes after the last button."]
+  : kindOf(run.setup).inbox ? [`What it couldn’t see: ${w.People.toLowerCase()} met it in one made-up inbox. Other mail apps can show it differently, and whether it lands in the spam folder wasn’t tested.`] : [];
+
 /** How the test was done, in sentences. A branded report names neither climbOS nor Claude, and none names a model. */
 export function method(run: Run, brand?: Brand | null): string[] {
   const maker = brand?.company ?? "climbOS", app = chatApp(run.setup.visitorModel) ?? "Claude", w = reportWords(run), inbox = Boolean(kindOf(run.setup).inbox);
@@ -148,6 +155,7 @@ export function method(run: Run, brand?: Brand | null): string[] {
     `${completed(run).length} of ${run.visits.length} ${w.many} finished.`,
     brand ? `AI models played the ${w.many} and wrote the analysis.` : `${app} played the ${w.many}, and ${chatApp(run.setup.reportModel) ?? "Claude"} wrote the analysis.`,
     inbox ? `The inbox ran in Safari’s engine. ${maker} stopped every Send button, so no email was sent.` : w.serp ? "The results page ran in Safari’s engine, with other ads and results that are made up. No real search was made and no real ad was clicked." : howPlayed(run, maker) ?? `Pages ran in Safari’s engine. ${maker} stopped every final button, so nothing was bought, sent or signed up for.`,
+    ...unseen(run, w),
     "Their pictures are portraits made by AI, not photos of real people.",
     ...(run.setup.ownLanguage ? [`${w.People} thought in their own languages. Their words are shown in English, with the original beside each step.`] : []),
     ...(run.setup.quick ? [`This was a quick check. Three ${w.many} find the obvious problems and miss others.`] : []),

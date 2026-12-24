@@ -8,7 +8,7 @@ import { kindOf } from "./kinds/index.ts";
 import { dayOf, dayPath, exchangeFor, exchangesOf, firstNamed, inDay, mentions, ordinaryName, piecesOf, readAsk, readSeries, SHELF } from "./more.ts";
 import { figureNote as note, figureRow as row, isFinding, leftNote } from "./social.ts";
 import { cutText } from "./post.ts";
-import { completed, title, type Asked, type Intent, type Persona, type Run, type Setup, type Visit } from "./types.ts";
+import { completed, madeSince, title, type Asked, type Intent, type Persona, type Run, type Setup, type Visit } from "./types.ts";
 
 const pathsOf = (v: Visit) => v.steps.map((s) => scenePath(s.url));
 const typeOf = (setup: Setup) => kindOf(setup).type;
@@ -38,12 +38,16 @@ export function seriesActs(v: Visit, emails: number): SeriesActs {
 export function seriesNext(setup: Setup, visit: Visit): { path: string; told: string } | null {
   const last = visit.steps.at(-1);
   if (!setup.subject || !last) return null;
-  const { gaps } = readSeries(setup.subject), day = dayOf(scenePath(last.url));
+  const { gaps, inbox } = readSeries(setup.subject), day = dayOf(scenePath(last.url));
   if (day >= gaps.length || leftList(dayVisit(visit, day))) return null;
+  // Sending tools stop a sequence to a stranger when they answer. A newsletter's goes on.
+  if (inbox === "work" && inboxActs(visit).replied) return null;
   const wait = gaps[day]! - gaps[day - 1]!;
   return { path: `${dayPath(day + 1)}/`, told: `It is ${wait === 0 ? "later the same day" : wait === 1 ? "the next day" : `${wait} days later`}. This is your inbox again.` };
 }
 
+/** Whether someone answered a sequence to strangers, so the rest was never sent to them. */
+export const answeredIt = (setup: Setup, v: Visit) => setup.subject?.type === "sequence" && readSeries(setup.subject).inbox === "work" && inboxActs(v).replied;
 /** Whether someone's patience ran out before the last email reached them. They stay on the list and stop opening, which is their choice and no lack of steps. */
 export const outOfPatience = (v: Visit, emails: number) => (v.leaveReason === "ran_out_of_patience" || v.leaveReason === "seen_enough") && !leftList(v) && !seriesActs(v, emails).days.at(-1)?.shown;
 
@@ -60,7 +64,7 @@ export function seriesSummary(run: Run): SeriesSummary | null {
       stoppedHere: leavers.length, step: first ? { visitor: first.v.id, step: stepBefore(first.v, first.left!.at) } : null,
     };
   });
-  return { readers: done.length, emails, stillThere: count ? done.filter((d) => d.acts.days.at(-1)!.shown && !d.left).length : 0, stoppedOpening: done.filter((d) => outOfPatience(d.v, count)).length, cutShort: done.filter((d) => !d.left && !d.acts.days.at(-1)?.shown && stoppedByLimit(run.setup, d.v)).length };
+  return { readers: done.length, emails, stillThere: count ? done.filter((d) => (d.acts.days.at(-1)!.shown || answeredIt(run.setup, d.v)) && !d.left).length : 0, stoppedOpening: done.filter((d) => outOfPatience(d.v, count) && !answeredIt(run.setup, d.v)).length, cutShort: done.filter((d) => !d.left && !d.acts.days.at(-1)?.shown && stoppedByLimit(run.setup, d.v)).length };
 }
 
 // An app store's results and a video app's suggestions.
@@ -173,6 +177,12 @@ export function supportSummary(run: Run): SupportSummary | null {
   }) };
 }
 
+/** How a reply's customers answered whether it solved their problem. It is what they thought on reading it: nobody tried it. Reports from before engine 4 called it solved. */
+export function solvedRows(run: Pick<Run, "engine">, x: SupportSummary["exchanges"][number]): [name: string, n: number][] {
+  const silent = x.readers - x.solved - x.partly - x.not, [all, part, not] = madeSince(run, 4) ? ["Thought this would solve it", "Thought it would solve part of it", "Thought it wouldn’t solve it"] as const : ["Solved their problem", "Solved part of it", "Didn’t solve it"] as const;
+  return [[all, x.solved], [part, x.partly], [not, x.not], ...(silent ? [["Couldn’t say", silent] as [string, number]] : [])];
+}
+
 /** What one person did, in a line for the report's writer. Only what happened is said. `run` holds the answers. Null for every other kind. */
 export function moreLine(setup: Setup, v: Visit, run?: Run): string | null {
   const kind = kindOf(setup), { subject } = setup, said = (parts: (string | false | null)[]) => parts.filter(Boolean).join(", "), limit = stoppedByLimit(setup, v) && "the study's step limit ended the visit";
@@ -242,8 +252,8 @@ function part(run: Run, from?: FaceSource, assistant?: string, still = false): P
   }
   if (support?.exchanges.length) {
     const body = support.exchanges.map((x) => {
-      const silent = x.readers - x.solved - x.partly - x.not, head = `<h3>Reply ${x.n}</h3>`, worries = x.worries.map((w) => quote(`“${e(w.text)}”`, w.persona, from)).join("");
-      return `${head}${x.readers < ENOUGH ? `<p>Too few read it to say.</p>` : units([row("Solved their problem", x.solved, x.readers), row("Solved part of it", x.partly, x.readers), row("Didn’t solve it", x.not, x.readers), ...(silent ? [row("Couldn’t say", silent, x.readers)] : [])]) + note(`Trust in who wrote it: ${Math.round(x.tone! * 10) / 10} of 5.`)}${worries}`;
+      const head = `<h3>Reply ${x.n}</h3>`, worries = x.worries.map((w) => quote(`“${e(w.text)}”`, w.persona, from)).join("");
+      return `${head}${x.readers < ENOUGH ? `<p>Too few read it to say.</p>` : units(solvedRows(run, x).map(([name, n]) => row(name, n, x.readers))) + note(`Trust in who wrote it: ${Math.round(x.tone! * 10) / 10} of 5.`)}${worries}`;
     }).join("");
     return { heading: "Reply by reply", note: `${shown} Each read one reply.`, body: `${scrubbedMarks(run) ? note(SCRUBBED) : ""}${body}` };
   }

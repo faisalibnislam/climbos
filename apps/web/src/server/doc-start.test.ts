@@ -337,14 +337,13 @@ describe("where it plays", () => {
       expect((await go({ ...input, set: "s1" })).setup.personas).toHaveLength(1);
     }
   });
-  test("a retest asks for both words, and a job post is only tested anew", async () => {
+  test("no document is retested as it was, and a job post is only tested anew", async () => {
     const example = (await import("@climbos/engine/shared/examples.json", { with: { type: "json" } })).default as unknown as { run: Run }, finding = example.run.analysis!.findings[0]!.id;
-    const said = async (type: string, by: object, need = "none") => {
-      stored = { status: "finished", host: "larkfield.example", place: "mac", limit: DOLLAR, body: JSON.stringify({ ...example.run, setup: { ...example.run.setup, signedIn: false, subject: { type, title: "Plan", files: [], fields: {} } }, visits: [] }), visits: example.run.visits.map((v) => ({ visit: v.id, body: JSON.stringify({ ...v, persona: { ...v.persona, need } }) })) };
+    const said = async (type: string, by: object) => {
+      stored = { status: "finished", host: "larkfield.example", place: "mac", limit: DOLLAR, body: JSON.stringify({ ...example.run, setup: { ...example.run.setup, signedIn: false, subject: { type, title: "Plan", files: [], fields: {} } }, visits: [] }), visits: example.run.visits.map((v) => ({ visit: v.id, body: JSON.stringify(v) })) };
       return await failure(retest({ ...who, source: "web" }, "r1", finding, by));
     };
-    for (const type of ["deck", "proposal", "onePager", "pressRelease"]) expect([await said(type, { macSocial: true, macEmails: true }), await said(type, { macDocs: true })]).toEqual([NO_DOCS, null]);
-    expect([await said("deck", { macDocs: true }, "screenReader"), await said("deck", { macDocs: true, macScreenReader: true }, "screenReader")]).toEqual([NO_SCREEN_READER, null]);
+    for (const [type, noun] of [["deck", "deck"], ["proposal", "proposal"], ["onePager", "one-pager"], ["pressRelease", "press release"]]) expect(await said(type!, { macDocs: true })).toBe(`This would test the old ${noun} again, so change it and start a new test of the new version.`);
     expect(await said("jobPost", { macDocs: true })).toBe("A job post’s findings are checked with a new test.");
   });
   test("the assistant and a chat app's job carry both on, with a document's fields", async () => {

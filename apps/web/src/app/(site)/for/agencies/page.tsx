@@ -4,8 +4,8 @@ import { asked, crumbs, Facts, meta } from "@/site/seo";
 
 export const metadata = meta("/for/agencies");
 const ASKED = [
-  ["Does the client see climbOS anywhere?", "No. The report’s pages, the PDF and the link carry your name. The report still says that the visitors were simulated, and we ask you to leave that in."],
-  ["Can I use our own domain?", "Yes. Point an address such as reports.youragency.com at climbOS and shared reports open there."],
+  ["Does the client see climbOS anywhere?", "Not in the report’s pages or the PDF, which carry your name. The link starts with climbos.app until you add your own domain. The report still says that the visitors were simulated, and we ask you to leave that in."],
+  ["Can I use our own domain?", "Yes. Point an address such as reports.youragency.com at climbOS and shared reports open there. Without one, the links start with climbos.app."],
   ["Can I test a site before I’ve won the client?", "You need permission to test a site, unless you only read public pages as any visitor could and the site’s terms allow it. Asking for that permission is a good first conversation."],
   ["Can everyone at the agency use one balance?", "Yes. A team shares its credit. You choose who can start tests and who can only read reports, and team members cost nothing extra."],
 ] as const;
@@ -15,7 +15,7 @@ export default function Agencies() {
       <Facts data={[crumbs([["Agencies", "/for/agencies"]]), asked(ASKED)]} />
       <Top title="Open the pitch with what visitors said"><p>Bring a simulated visitor to the first meeting and let the client watch it hunt for the delivery price. That’s easier to hear than “your checkout is confusing”, and the report carries your name.</p></Top>
       <section className={`${wrap} grid items-center gap-12 py-16 sm:py-24 lg:grid-cols-[1fr_1.15fr] lg:gap-16`}>
-        <div><h2 className={big}>It’s your report</h2><p className={`${lede} mt-5`}>Add your logo, color and company, and share it on your own domain or as a PDF. climbOS isn’t mentioned in the pages or the link.</p></div>
+        <div><h2 className={big}>It’s your report</h2><p className={`${lede} mt-5`}>Add your logo, color and company, and share it as a PDF or a link. climbOS isn’t mentioned in the pages, nor in the link once you add your own domain.</p></div>
         <Branded />
       </section>
       <section className="grain-soft bg-shell py-20 sm:py-28">
