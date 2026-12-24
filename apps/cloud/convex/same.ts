@@ -31,18 +31,21 @@ export const sameAudience = (a: string | null | undefined, b: string | null | un
 /** Whether two tests are of the same thing: both of the website, or both of the same type of subject. */
 export const sameSubject = (a: string | null | undefined, b: string | null | undefined) => (a ?? null) === (b ?? null);
 
+/** Whether two grades are on the same scale. Since engine 4 a normal answer is a C and no longer an F, so an older grade beside a newer one would show a rise nobody earned. */
+export const sameScale = (a: { scale?: number | null }, b: { scale?: number | null }) => (a.scale ?? 1) === (b.scale ?? 1);
 /** What says whether a grade counts. A list's own rows have these too, whatever else they hold. */
-type Countable = { status: string; score?: number | null; kind?: string | null; relation?: string | null; subject?: string | null; condition?: string | null; retest?: unknown; retestOf?: string | null; side?: number | null };
+type Countable = { status: string; score?: number | null; scale?: number | null; kind?: string | null; relation?: string | null; subject?: string | null; condition?: string | null; retest?: unknown; retestOf?: string | null; side?: number | null };
 type Graded = Like & Countable & { uuid: string };
 /** A graded full test that can stand beside another: no retest, quick check or trial condition, and no side of a comparison but the team's own. */
 export const counted = (r: Countable) => r.status === "finished" && r.score != null && !r.condition && !r.retest && !r.retestOf && !r.side && r.relation !== "versions" && (r.kind ?? "full") === "full";
 /**
  * The tests a website's grade and its line come from, in the order given: full tests of the website itself. Quick checks and retests count only
- * while there is nothing else, or a few people looking for one problem would move the grade.
+ * while there is nothing else, or a few people looking for one problem would move the grade. `tests` is newest first, and only those on the newest one's scale count.
  */
 export function siteGrades<T extends Countable>(tests: T[]): T[] {
   const all = tests.filter((r) => r.status === "finished" && r.score != null && !r.condition && !r.subject), full = all.filter(counted);
-  return full.length ? full : all;
+  const list = full.length ? full : all;
+  return list.filter((r) => sameScale(r, list[0]!));
 }
 /** How far a grade moved from the test before by the same group, in whole points as they are shown. */
 export type Move = { by: number; before: number; after: number; uuid: string; date: number; /** When the test before was. */ since: number };
@@ -50,7 +53,7 @@ export type Move = { by: number; before: number; after: number; uuid: string; da
 export function moveOf<T extends Graded>(run: T, list: T[]): Move | null {
   if (!counted(run)) return null;
   const old = earlierOf(run, list);
-  if (!old || !counted(old)) return null;
+  if (!old || !counted(old) || !sameScale(old, run)) return null;
   const before = Math.round(old.score!), after = Math.round(run.score!);
   return { by: after - before, before, after, uuid: run.uuid, date: run.date, since: old.date };
 }

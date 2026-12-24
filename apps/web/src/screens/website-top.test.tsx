@@ -17,7 +17,7 @@ test("the latest grade leads to its report, and says how it moved since the test
   expect(draw([84, 74])).toContain("Up 10 points"); expect(draw([84.2, 80])).toContain("About the same");
 });
 test("one grade, or none, says so and still offers the next step", () => {
-  expect(draw([81])).toContain("First grade"); expect(draw([])).toContain("No grade yet");
+  expect(draw([81])).toContain("Nothing to compare yet"); expect(draw([])).toContain("No grade yet");
   for (const s of [[81], []]) { expect(draw(s)).toContain("New test"); expect(draw(s)).not.toContain("<svg width"); }
 });
 test("a running test is one press away", () => { for (const s of [[], [70, 60]]) { expect(draw(s, "running")).toMatch(/A test is running now\. <a [^>]*href="\/app\/tests\/now"/); expect(draw(s, "queued")).toContain("A test is waiting to start."); } });

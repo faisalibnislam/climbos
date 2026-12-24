@@ -10,7 +10,8 @@ import { b64url, DAY, MINUTE, randomToken, sha256 } from "../convex/lib";
 import { DOLLAR } from "../convex/money";
 import { note } from "../convex/problems";
 import { climbosFault } from "../convex/ready";
-import { earlierOf, moveOf, newestOther, NOISE } from "../convex/same";
+import { earlierOf, moveOf, newestOther, NOISE, siteGrades } from "../convex/same";
+import { tellAfter } from "../convex/schedules";
 import { eraseRun } from "../convex/teams";
 import { cutOff, SEARCH_OFF, unreadable } from "../../../packages/engine/src/claude";
 
@@ -142,7 +143,7 @@ describe("a test that isn't of a website", () => {
     const drop = (uuid: string) => who.t.run(async (c) => gradeDropped(c, (await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", uuid)).unique())!));
     await drop(alone); expect(await told()).toBe(0);
     await drop(again); expect(await told()).toBe(1);
-    const line = (of?: string) => who.t.run(async (c) => (await historyOf(c, who.team, HOST, undefined, "newsletter", undefined, of)).map((h) => h.uuid));
+    const line = (of?: string) => who.t.run(async (c) => (await historyOf(c, who.team, HOST, undefined, "newsletter", undefined, of)).points.map((h) => h.uuid));
     expect(await line(again)).toEqual([first, again]); expect(await line(alone)).toEqual([alone]);
   });
   const uuid = (n: number) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, "0")}`;
@@ -276,4 +277,38 @@ test("the weekly email reaches every team, a page at a time", async () => {
   await who.t.mutation(i.digest.weekly, {}); await settle(who.t); await settle(who.t);
   const jobs = await who.t.run(async (c) => (await c.db.system.query("_scheduled_functions").collect()).filter((j) => /digest\W+team$/.test(j.name)));
   expect(new Set(jobs.map((j) => (j.args[0] as { team: string }).team)).size).toBe(TEAMS + 6);
+});
+
+describe("grades on the old and the new scale are never held against each other", () => {
+  const like = (o: object) => ({ uuid: "a", host: HOST, status: "finished", date: 1, score: 60, ...o });
+  test("no move, and a line that starts afresh", () => {
+    const old = like({ uuid: "old", score: 60 }), now = like({ uuid: "new", date: 2, score: 78, scale: 2 }), next = like({ uuid: "next", date: 3, score: 70, scale: 2 });
+    expect(moveOf(now, [now, old])).toBeNull();
+    expect(moveOf(next, [next, now, old])).toMatchObject({ by: -8 });
+    expect(siteGrades([next, now, old]).map((r) => r.uuid)).toEqual(["next", "new"]);
+    expect(siteGrades([old]).map((r) => r.uuid)).toEqual(["old"]);
+  });
+  test("the lists, the grade over time and the other websites", async () => {
+    const who = await setUp();
+    await run(who, 30, { score: 60 });
+    await run(who, 40, { score: 90, host: "other.example" });
+    await run(who, 20, { score: 78, scale: 2 });
+    expect(await site(who)).toMatchObject({ grade: 78, move: null, trend: [78] });
+    const got = (scale?: number) => who.t.query(i.insights.site, { ...who.me, host: HOST, scale });
+    expect((await got(2)).history.map((h) => h.score)).toEqual([78]);
+    expect((await got(2)).rescaled).toBe(true);
+    expect((await got(2)).others).toEqual([]);
+    expect((await got(1)).history.map((h) => h.score)).toEqual([60]);
+    expect((await got(1)).others).toEqual([{ host: "other.example", grade: 90 }]);
+  });
+  test("a schedule and a channel tell nobody of a drop between two scales", async () => {
+    const who = await setUp(), schedule = await who.t.run((c) => c.db.insert("schedules", { team: who.team, by: who.user, host: HOST, url: `https://${HOST}`, kind: "full", every: "week", on: true, nextAt: Date.now() + DAY, drop: 5, setup: "{}", visitors: 3, limit: DOLLAR, hook: "h", createdAt: Date.now() } as never)) as Id<"schedules">;
+    await run(who, 30, { score: 95, schedule });
+    const now = await run(who, 1, { score: 70, schedule, scale: 2 });
+    await who.t.run(async (c) => { const row = (await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", now)).unique())!; await tellAfter(c as never, row); });
+    expect(await mails(who)).toEqual([]);
+    const again = await run(who, 0, { score: 60, schedule, scale: 2 });
+    await who.t.run(async (c) => { const row = (await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", again)).unique())!; await tellAfter(c as never, row); });
+    expect(await mails(who)).toHaveLength(1);
+  });
 });

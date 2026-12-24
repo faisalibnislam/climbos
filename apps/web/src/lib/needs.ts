@@ -12,8 +12,8 @@ export const MOST = 5, FOR_PROBLEMS = 2, FOR_REPORTS = 1;
 /** A test that hasn't begun after this long won't begin by itself. */
 export const LONG = 15 * 60_000;
 
-/** How a grade moved since the test before by the same people, in a few words. `grades` is how many the website has. */
-export const moveWords = (m: { by: number } | null, grades: number) => (m === null ? (grades < 2 ? "First grade" : "Nothing to compare") : isNews(m) ? `${m.by > 0 ? "Up" : "Down"} ${plural(Math.abs(m.by), "point")}` : "About the same");
+/** How a grade moved since the test before by the same people, in a few words. */
+export const moveWords = (m: { by: number } | null) => (m === null ? "Nothing to compare yet" : isNews(m) ? `${m.by > 0 ? "Up" : "Down"} ${plural(Math.abs(m.by), "point")}` : "About the same");
 /** Whether it fell by more than two tests of the same website differ by. Anything less is nobody's job. */
 export const fell = (m: { by: number } | null) => isNews(m) && m.by < 0;
 export const waits = (s: { running: boolean; latest: { status: string } }) => s.running && s.latest.status === "queued";

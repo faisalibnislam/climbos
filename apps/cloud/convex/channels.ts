@@ -8,7 +8,7 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx } fro
 import { budget, firstOf, inPart, PART } from "./bodies";
 import { member, note } from "./access";
 import { fail, seal, unseal } from "./lib";
-import { sameSubject } from "./same";
+import { sameScale, sameSubject } from "./same";
 
 const MOST = 10, kind = v.union(v.literal("slack"), v.literal("teams")), event = v.union(v.literal("grade.dropped"), v.literal("mention"));
 export type ChannelEvent = "grade.dropped" | "mention";
@@ -79,7 +79,7 @@ export async function gradeDropped(ctx: MutationCtx, run: Doc<"runs">) {
 /** How many earlier tests are looked through for the one to compare with. */
 const LOOKED = 30;
 const earlierOf = (ctx: MutationCtx, run: Doc<"runs">) => ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", run.team).eq("host", run.host).eq("deletedAt", undefined).lt("date", run.date)).order("desc");
-const likeIt = (run: Doc<"runs">) => (r: Doc<"runs">) => r.status === "finished" && ownGraded(r) && (r.audience?.set ?? null) === (run.audience?.set ?? null) && sameSubject(r.subject, run.subject);
+const likeIt = (run: Doc<"runs">) => (r: Doc<"runs">) => r.status === "finished" && ownGraded(r) && (r.audience?.set ?? null) === (run.audience?.set ?? null) && sameSubject(r.subject, run.subject) && sameScale(r, run);
 /** `gradeDropped` once more, a few tests at a time, when they were too large to read while the report was being saved. */
 export const lookBack = internalMutation({
   args: { run: v.id("runs"), cursor: v.union(v.string(), v.null()), looked: v.number() },

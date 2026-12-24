@@ -32,4 +32,4 @@ test("a report that isn't of the website keeps one place, after the tests and th
   expect(said(needs([mail, later], [], NOW))).toEqual(["report deck.com", "report mail.com"]);
   expect(said(needs([mail, site("a.com"), ...Array.from({ length: 6 }, (_, n) => site(`d${n}.com`, { move: { by: -10 - n } }))], ["x", "y", "z"].map((k) => problem(k)), NOW))).toEqual(["down d5.com", "down d4.com", "x", "y", "report mail.com"]);
 });
-test("a change is said in the same words everywhere", () => { expect([moveWords(null, 1), moveWords(null, 3), moveWords({ by: 5 }, 2), moveWords({ by: -5 }, 2), moveWords({ by: 11 }, 2), moveWords({ by: -6 }, 2)]).toEqual(["First grade", "Nothing to compare", "About the same", "About the same", "Up 11 points", "Down 6 points"]); });
+test("a change is said in the same words everywhere", () => { expect([moveWords(null), moveWords(null), moveWords({ by: 5 }), moveWords({ by: -5 }), moveWords({ by: 11 }), moveWords({ by: -6 })]).toEqual(["Nothing to compare yet", "Nothing to compare yet", "About the same", "About the same", "Up 11 points", "Down 6 points"]); });

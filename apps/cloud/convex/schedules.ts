@@ -6,6 +6,7 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx } fro
 import { atLeast, limit, member, membership } from "./access";
 import { budget, firstOf, inPart, PART, some } from "./bodies";
 import { folderOf } from "./folders";
+import { sameScale } from "./same";
 import { announce, checkUrl } from "./hooks";
 import { bytes, DAY, fail, HOUR, MINUTE, normHost, randomToken } from "./lib";
 import { button, letter as page, p, pair, small } from "./letters";
@@ -321,7 +322,7 @@ export async function tellAfter(ctx: MutationCtx, run: Doc<"runs">) {
   if (!run.schedule) return;
   if (run.watch) return await noteAfter(ctx, run); // its note says how the grade moved
   // It runs while a report is being saved, so it must never read too much for that.
-  const before = await firstOf(budget(3_000_000), earlierOf(ctx, run), LOOKED, comparable);
+  const before = await firstOf(budget(3_000_000), earlierOf(ctx, run), LOOKED, comparable(run));
   if (before === "cut") {
     console.warn(`Schedule alert of test ${run.uuid}: the earlier tests are too large to read at once, so it looks on in parts`);
     await ctx.scheduler.runAfter(0, internal.schedules.lookBack, { run: run._id, cursor: null, looked: 0 });
@@ -330,7 +331,7 @@ export async function tellAfter(ctx: MutationCtx, run: Doc<"runs">) {
 /** How many earlier tests are looked through for the one to compare with. */
 const LOOKED = 20;
 const earlierOf = (ctx: MutationCtx, run: Doc<"runs">) => ctx.db.query("runs").withIndex("by_schedule", (q) => q.eq("schedule", run.schedule).lt("date", run.date)).order("desc");
-const comparable = (r: Doc<"runs">) => r.status === "finished" && r.score !== undefined && !r.deletedAt;
+const comparable = (run: Doc<"runs">) => (r: Doc<"runs">) => r.status === "finished" && r.score !== undefined && !r.deletedAt && sameScale(r, run);
 /** `tellAfter` once more, a few tests at a time, when they were too large to read while the report was being saved. */
 export const lookBack = internalMutation({
   args: { run: v.id("runs"), cursor: v.union(v.string(), v.null()), looked: v.number() },
@@ -338,7 +339,7 @@ export const lookBack = internalMutation({
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.run);
     if (!run?.schedule || run.deletedAt) return null;
-    const { row, next } = inPart(await earlierOf(ctx, run).paginate({ cursor: args.cursor, numItems: PART }), args.looked, LOOKED, comparable);
+    const { row, next } = inPart(await earlierOf(ctx, run).paginate({ cursor: args.cursor, numItems: PART }), args.looked, LOOKED, comparable(run));
     if (row) await tellDrop(ctx, run, row);
     if (next) await ctx.scheduler.runAfter(0, internal.schedules.lookBack, { run: run._id, ...next });
     return next;

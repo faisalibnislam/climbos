@@ -3,7 +3,7 @@ import { chatApp } from "./claude.ts";
 import { badge, changes, checks as squares, describe, escapeHtml, figureCss, figures, hero, one, plural, portrait, questions, reportWords, seenNote, seenTag, share, slug, strengths, vars, whole, type FaceSource } from "./figures.ts";
 import { unsure, whyHtml } from "./insight.ts";
 import { panelCss, panelFigures } from "./panel.ts";
-import { compare, groupKinds, groupRows, isSmall, needsCaution, technical } from "./scoring.ts";
+import { compare, gradeScale, groupKinds, groupRows, isSmall, needsCaution, REGRADED, technical } from "./scoring.ts";
 import { quickFigures } from "./quick.ts";
 import { docPart } from "./docActs.ts";
 import { moreCaveat, moreCss, morePart } from "./moreActs.ts";
@@ -96,7 +96,7 @@ export function reportPage(run: Run, o: ReportOptions = {}) {
     b += strengths(run);
   }
   const c = o.previous ? compare(run, o.previous) : null;
-  if (c && !quick && shows("compare")) section("Since the last test", `${c.differences.length ? `<p class=caution>Not like for like: this test had ${e(list.format(c.differences))}.</p>` : ""}${changes(run, o.previous!)}${c.gone.length ? `<p><b>Not seen this time:</b> ${e(c.gone.join("; "))}</p>` : ""}${c.still.length ? `<p><b>Still there:</b> ${e(c.still.join("; "))}</p>` : ""}`, `Compared with ${day(c.previousDate, false)}.`);
+  if (c && !quick && shows("compare")) section("Since the last test", `${c.differences.length ? `<p class=caution>Not like for like: this test had ${e(list.format(c.differences))}.</p>` : ""}${c.regraded ? `<p class=muted>${REGRADED}</p>` : ""}${changes(run, o.previous!)}${c.gone.length ? `<p><b>Not seen this time:</b> ${e(c.gone.join("; "))}</p>` : ""}${c.still.length ? `<p><b>Still there:</b> ${e(c.still.join("; "))}</p>` : ""}`, `Compared with ${day(c.previousDate, false)}.`);
   if (a && !quick && shows("groups")) {
     let h = a.groupNotes.length ? `<ul class=dots>${a.groupNotes.map((n) => `<li>${e(n)}</li>`).join("")}</ul>` : "";
     const notes = h; h = "";
@@ -161,6 +161,7 @@ export function method(run: Run, brand?: Brand | null): string[] {
     ...(run.setup.quick ? [`This was a quick check. Three ${w.many} find the obvious problems and miss others.`] : []),
     ...(run.setup.signedIn ? [w.site ? "Visitors used the site signed in." : `${w.People} were signed in.`] : []),
     `${maker} counted the numbers and worked out the grades. ${brand ? "AI" : app} judged what ${w.many} understood and wrote the findings.`,
+    ...(gradeScale(run) === 2 ? ["A rating of 3 of 5 counts as a C, 4 as a B and 5 as an A."] : []),
   ];
 }
 

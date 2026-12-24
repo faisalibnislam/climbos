@@ -29,7 +29,7 @@ A tick (✓) means it is fixed on the branch `newtest`. Nothing of it is live ye
 17. ✓ Everyone who clicks a sitelink lands on the main page, then complains about it. A4
 18. ✓ About a quarter of a document's grade rates climbOS's own viewer. D11
 19. ✓ "Solved their problem" for a support reply is a guess. D14
-20. A normal answer, 3 of 5, is graded F. W10, checked
+20. ✓ A normal answer, 3 of 5, is graded F. W10, checked
 
 ## 2. The wrong people
 

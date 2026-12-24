@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { reachOf, type Weight } from "@climbos/cloud/audiences";
-import { changes, compare, completed, everyVisit, groupKinds, letter, title, whole, type GroupKind, type Run, type Setup, type Visit } from "@climbos/engine";
+import { REGRADED, changes, compare, completed, everyVisit, groupKinds, letter, title, whole, type GroupKind, type Run, type Setup, type Visit } from "@climbos/engine";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { download as fetchFile } from "@/lib/download";
 import { plural, when } from "@/lib/format";
@@ -304,6 +304,7 @@ function Compare({ study, parts, color }: { study: Study; parts: Part[]; color: 
             <h3 className="flex items-center gap-2 text-section-title"><span aria-hidden className="size-2.5 rounded-full" style={{ background: color(p) }} />{p.name}</h3>
             {!old ? <p className="text-fg-2">Not in the earlier audience test.</p> : !prev ? <Waiting text={`Opening ${p.name}’s earlier report`} /> : !c ? <p className="text-fg-2">One of the two has no grade, so there is nothing to compare.</p> : <>
               {c.differences.length > 0 && <p className="text-meta text-fg-2">Not like for like: this test had {new Intl.ListFormat("en").format(c.differences)}.</p>}
+              {c.regraded && <p className="text-meta text-fg-2">{REGRADED}</p>}
               <div className="rounded-card border border-line-2 p-4"><Chart html={`<div class=rf>${changes(p.run, prev)}</div>`} /></div>
               {c.gone.length > 0 && <ul className="flex flex-col gap-1.5">{c.gone.map((t) => <Point key={t} icon="circle-check" color="text-sage">Not seen this time: {t}</Point>)}</ul>}
             </>}

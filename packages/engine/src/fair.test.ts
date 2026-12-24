@@ -355,3 +355,25 @@ describe("a report says what was in the way, and what it couldn't see (W23, W25)
     expect(E.method(run).join(" ")).toMatch(/one made-up inbox.*spam folder/);
   });
 });
+
+describe("a normal answer isn't graded F (W10, the owner's choice of 2026-12-24)", () => {
+  const all = (n: number, version = 4): E.Run => { const run = structuredClone(base); run.setup = setup(); for (const v of run.visits) Object.assign(v.interview ?? {}, { clarity: n, ease: n, trust: n }); return { ...run, engine: { version, prompts: "", models: {} } }; };
+  const trust = (r: E.Run) => E.scorecard(r)!.scores.find((s) => s.id === "trust")!;
+  it("3 of 5 is a C, 4 a B and 5 an A, with even steps between", () => {
+    expect([1, 2, 3, 4, 5].map((n) => [trust(all(n)).value, trust(all(n)).letter])).toEqual([[25, "F"], [50, "F"], [75, "C"], [85, "B"], [100, "A"]]);
+  });
+  it("a report made before keeps its grade, and says nothing of a new scale", () => {
+    expect([1, 3, 4, 5].map((n) => trust(all(n, 3)).value)).toEqual([0, 50, 75, 100]);
+    expect([E.gradeScale(all(3, 3)), E.gradeScale(base), E.gradeScale(all(3))]).toEqual([1, 1, 2]);
+    expect(E.method(all(3, 3)).join(" ")).not.toContain("3 of 5");
+    expect(E.method(all(3)).join(" ")).toContain("A rating of 3 of 5 counts as a C, 4 as a B and 5 as an A.");
+  });
+  it("beside a new report the older one is graded again, so nothing seems to rise by itself", () => {
+    const c = E.compare(all(3), all(3, 3))!, row = c.changes.find((x) => x.title === "Trust")!;
+    expect([row.before, row.after, c.regraded]).toEqual([75, 75, true]);
+    expect(E.compare(all(3), all(3))!.regraded).toBeUndefined();
+    expect(E.compare(all(3, 3), all(4, 3))!.changes.find((x) => x.title === "Trust")).toMatchObject({ before: 75, after: 50 });
+    expect(E.reportHtml(all(3), { previous: all(3, 3) })).toContain(E.REGRADED);
+    expect(E.reportHtml(all(3), { previous: all(3) })).not.toContain(E.REGRADED);
+  });
+});

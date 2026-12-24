@@ -17,7 +17,7 @@ import { send } from "./mail";
 import { DOLLAR } from "./money";
 import { AGENT, begin, changed, letter, lookAt, MOST, points, readPage, shown, site } from "./schedules";
 import { cancelWaiting, TURNED_OFF } from "./runs";
-import { NOISE } from "./same";
+import { NOISE, sameScale } from "./same";
 import { every, runKind, runStatus } from "./schema";
 import { fineLimit } from "./studies";
 
@@ -236,7 +236,7 @@ export const write = internalMutation({
 });
 /** The site this month against the same site at the watch's last test, from the report itself. */
 async function whatChanged(ctx: QueryCtx, run: Doc<"runs">, before: Doc<"runs">): Promise<string> {
-  const { score: is, headline } = run, was = before.score, last = run.date - before.date < 45 * DAY, grade = (v: number) => `${letter(v)} (${Math.round(v)})`;
+  const { score: is, headline } = run, was = sameScale(before, run) ? before.score : undefined, last = run.date - before.date < 45 * DAY, grade = (v: number) => `${letter(v)} (${Math.round(v)})`;
   const month = last ? "last month" : `in ${new Intl.DateTimeFormat("en", { month: "long", timeZone: "UTC" }).format(before.date)}`;
   // Two tests of an unchanged site differ by a few points, so a small difference isn't news, and neither is the letter it crosses.
   const graded = is === undefined ? "Simulated visitors gave it no grade this time." : was === undefined ? `Simulated visitors graded it ${grade(is)}.`

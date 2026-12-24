@@ -65,7 +65,7 @@ function secondOf(body: string): number | undefined {
 
 const summary = (r: Doc<"runs">) => ({
   uuid: r.uuid, host: r.host, status: r.status, pause: r.pause ?? null, stage: r.stage ?? null, place: r.place, source: r.source, date: r.date,
-  score: r.score ?? null, headline: r.headline ?? null, ...shownPeople(r), charged: r.charged, limit: r.limit, updatedAt: r.updatedAt,
+  score: r.score ?? null, scale: r.scale ?? 1, headline: r.headline ?? null, ...shownPeople(r), charged: r.charged, limit: r.limit, updatedAt: r.updatedAt,
   kind: r.kind ?? "full" as const, folder: r.folder ?? null, schedule: r.schedule ?? null, watch: r.watch ?? null, pair: r.pair ?? null, side: r.side ?? 0, relation: r.relation ?? null, retest: r.retest ?? null, retestOf: r.retestOf ?? null, again: r.again ?? null, condition: r.condition ?? null,
   study: r.study ?? null, audience: r.audience ?? null, chat: r.chat ?? null, subject: r.subject ?? null, title: r.title ?? null, name: r.name ?? null, short: r.short ?? null,
 });
@@ -596,7 +596,7 @@ export const save = internalMutation({
   args: {
     ...progress,
     body: v.optional(v.string()), status: v.optional(runStatus), stage: v.optional(v.string()), pause: v.optional(v.union(pauseReason, v.null())),
-    done: v.optional(v.number()), score: v.optional(v.number()), headline: v.optional(v.string()),
+    done: v.optional(v.number()), score: v.optional(v.number()), scale: v.optional(v.number()), headline: v.optional(v.string()),
     signals: v.optional(signals), model: v.optional(v.string()),
     /** For a panel: what each person who finished remembers, with the finished report. */
     memories: v.optional(v.array(memory)),
@@ -620,7 +620,7 @@ export const save = internalMutation({
     if (args.stage !== undefined) change.stage = args.stage.slice(0, 200);
     if (args.pause !== undefined) change.pause = args.pause ?? undefined;
     if (args.done !== undefined) change.done = args.done;
-    if (args.score !== undefined) change.score = args.score;
+    if (args.score !== undefined) { change.score = args.score; change.scale = args.scale; }
     if (args.headline !== undefined) change.headline = cut(args.headline, 300 - money.length) + money;
     if (args.status === "finished") change.short = await shortNow(ctx, run, args.body);
     // Counts that can't be right are left out. They never cost a finished test its report.

@@ -300,7 +300,6 @@ To bring email verification back, revert the commit that removed it.
 ## Next steps
 
 From the audit of 2026-12-24, in this order:
-- The owner's answer on the grading scale: 3 of 5 is told to visitors as normal and graded F. Suggested: 3 a C, 4 a B, 5 an A, for new reports only.
 - Play a few real tests before the release (email, proposal, website) and compare them with the old reports.
 - The rest of the approved New test design, which also settles who reads what: ask where the customers are, readers that fit, projects without a website, the preview of filled-in blanks, blanks in Word files and decks, and the job ad for a CV.
 - More than two tests at once for all customers, with a place in line, before sign-up opens (P1).
@@ -358,6 +357,7 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-24: A new grading scale, chosen by the owner: a rating of 3 of 5 is a C, 4 a B, 5 an A (`percentOn` in `scoring.ts`), from engine 4 on. `gradeScale(run)` says which scale a report is on, and the runner stores it as `runs.scale`. `sameScale` in `convex/same.ts` keeps the lists, the grade over time, alerts and the weekly email from holding two scales against each other. In a comparison the older report is graded again (`REGRADED`).
 - 2026-12-24: Engine 4. What climbOS did itself no longer counts against what is tested. A report keeps the engine version it was made with, and `madeSince(run, 4)` keeps older reports as they were. Severity counts only people whose visit ended near the problem (`stoppedOver`) and stays within one level of the writer's rating. A visit that simply lasted long enough ends as `seen_enough`, which isn't a problem. The writer and the second look are told what the study did (`ground` in `analyst.ts`), and the second look can answer that something was the person's own slip or the study's doing. Tests: `fair.test.ts`, `fairAds.test.ts`, `fairDocs.test.ts`. `test/since4.ts` undoes the intended wording changes, so the recorded requests still catch any other.
 - 2026-12-24: Blanks (`packages/engine/src/blanks.ts`). A receiver's blank gets the reader's own details. The sender's own blanks are written once per test (`Analyst.lines`, called by `fillBlanks` in `run.ts`) before anyone reads the email. An `.eml` that was sent to somebody is addressed to each reader (`readdress`).
 - 2026-12-24: An email is graded by those who opened it, and needs three of them. Readers get an ordinary day and no reason to open it.

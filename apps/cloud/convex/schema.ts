@@ -281,6 +281,8 @@ export default defineSchema({
     body: v.optional(v.string()),
     /** For lists: the report's grade and headline. */
     score: v.optional(v.number()),
+    /** The scale its grade is on: 2 since engine 4, missing before. Grades on two scales aren't compared (sameScale in same.ts). */
+    scale: v.optional(v.number()),
     headline: v.optional(v.string()),
     /** The name a person gave it, and its worst problem in a few words, for lists (see names.ts). */
     name: v.optional(v.string()), short: v.optional(v.string()),

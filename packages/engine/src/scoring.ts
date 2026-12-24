@@ -7,8 +7,10 @@ export type Score = { id: string; title: string; value: number; weight: number; 
 export type Scorecard = { scores: Score[]; overall: number; letter: string };
 export const letter = (v: number) => (v >= 90 ? "A" : v >= 80 ? "B" : v >= 70 ? "C" : v >= 60 ? "D" : "F");
 const average = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0);
-/** A 1 to 5 rating as 0 to 100. */
-const percent = (rating: number) => Math.max(0, ((rating - 1) / 4) * 100);
+/** Which scale a report's grades are on. 2 since engine 4: people are told that the middle of a scale is a normal answer, and the first scale graded it F. Two scales are never compared as they are. */
+export const gradeScale = (run: Pick<Run, "engine">): 1 | 2 => (madeSince(run, 4) ? 2 : 1);
+/** A 1 to 5 rating as 0 to 100. On the second scale 3 is a C, 4 a B and 5 an A. */
+const percentOn = (scale: 1 | 2) => (rating: number) => Math.max(0, scale === 1 ? ((rating - 1) / 4) * 100 : rating <= 3 ? rating * 25 : rating <= 4 ? 75 + (rating - 3) * 10 : 85 + (rating - 4) * 15);
 
 /** 0 to 100: passes count in full, warnings half, unchecked items not at all. */
 export function technical(a: Audit, area?: CheckArea): number | null {
@@ -20,7 +22,7 @@ export function technical(a: Audit, area?: CheckArea): number | null {
 const many = (run: Run) => { const k = kindOf(run.setup); return k.type === "website" ? "visitors" : k.readers; };
 
 export function scorecard(run: Run): Scorecard | null {
-  const done = completed(run), a = run.analysis, who = many(run);
+  const done = completed(run), a = run.analysis, who = many(run), percent = percentOn(gradeScale(run));
   // A test made harder on purpose says nothing about how the site usually does.
   if (!a || !done.length || run.setup.condition || noGrade(run)) return null;
   // Someone who never noticed an ad or a post can't say how clear or trustworthy it is. What they did still counts.
@@ -105,8 +107,12 @@ const toldAbout = (r: Run) => (r.site?.topics ?? []).filter((t) => r.setup.perso
 /** Whether the same people were told habits about other topics in one test than in the other. */
 export const otherHabits = (a: Run, b: Run) => toldAbout(a) !== toldAbout(b);
 
-export function compare(run: Run, previous: Run) {
-  const now = scorecard(run), then = scorecard(previous);
+/** Said beside a comparison whose older report was graded on the scale from before. */
+export const REGRADED = "The earlier report used an older grading scale. It is graded again here the way this one is, so its numbers differ from the ones in that report.";
+/** An older report as if it were made by the newer one's engine, so both are graded alike. */
+const alike = (r: Run, by: Run): Run => (gradeScale(r) >= gradeScale(by) ? r : { ...r, engine: { prompts: "", models: {}, ...r.engine, version: by.engine!.version } });
+export function compare(run: Run, before: Run) {
+  const previous = alike(before, run), regraded = previous !== before, now = scorecard(alike(run, before)), then = scorecard(previous);
   if (!now || !then) return null;
   const changes = [{ title: "Overall", before: then.overall, after: now.overall }, ...now.scores.flatMap((s) => { const b = then.scores.find((x) => x.id === s.id); return b ? [{ title: s.title, before: b.value, after: s.value }] : []; })];
   const a = run.audit ? technical(run.audit) : null, b = previous.audit ? technical(previous.audit) : null;
@@ -123,7 +129,7 @@ export function compare(run: Run, previous: Run) {
   if (otherHabits(run, previous)) differences.push("habits told about different topics");
   if (x.url !== y.url) differences.push("a different starting page");
   return {
-    previousDate: previous.date, changes, differences,
+    previousDate: previous.date, changes, differences, ...(regraded ? { regraded: true as const } : {}),
     gone: run.analysis?.earlier.filter((e) => !e.stillPresent).map((e) => e.title) ?? [], still: run.analysis?.earlier.filter((e) => e.stillPresent).map((e) => e.title) ?? [],
   };
 }

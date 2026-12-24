@@ -7,7 +7,7 @@ import { atLeast, member } from "./access";
 import { budget, some } from "./bodies";
 import { fail } from "./lib";
 import { norm } from "./projects";
-import { counted, sameSubject } from "./same";
+import { counted, sameScale, sameSubject } from "./same";
 
 const MOST_NOTES = 200;
 const NOTE_LENGTH = 200;
@@ -18,19 +18,20 @@ const MOST_HISTORY = 40;
  * The site's graded full tests, oldest first. With an audience, that audience's tests and those from before audiences were recorded.
  * Only the website's own. With `subject`, such as "page", it is the line of tests that led to `of`, each started again from the one before.
  */
-export async function historyOf(ctx: QueryCtx, team: Id<"teams">, host: string, audience?: string, subject?: string, room = budget(6_000_000), of?: string) {
+export async function historyOf(ctx: QueryCtx, team: Id<"teams">, host: string, audience?: string, subject?: string, room = budget(6_000_000), of?: string, /** Only grades on this scale. */ scale?: number) {
   const rows = await some(room, ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host).eq("deletedAt", undefined)).order("desc"), 200);
   const line = new Set<string>();
   for (let at = subject ? rows.find((r) => r.uuid === of) : undefined; at && !line.has(at.uuid); at = rows.find((r) => r.uuid === at!.again)) line.add(at.uuid);
   const found = rows.filter((r) => counted(r) && sameSubject(r.subject, subject) && (!subject || line.has(r.uuid)) && (!audience || !r.audience || r.audience.set === audience));
-  if (found.length > MOST_HISTORY) room.more = true;
-  return found.slice(0, MOST_HISTORY).reverse()
-    .map((r) => ({ uuid: r.uuid, date: r.date, score: r.score!, audience: r.audience?.name ?? null }));
+  const on = scale === undefined ? found : found.filter((r) => sameScale(r, { scale }));
+  if (on.length > MOST_HISTORY) room.more = true;
+  return { rescaled: on.length < found.length, points: on.slice(0, MOST_HISTORY).reverse()
+    .map((r) => ({ uuid: r.uuid, date: r.date, score: r.score!, audience: r.audience?.name ?? null })) };
 }
 /** The newest grade of each of the team's other sites, from tests of the same subject. A competitor it watches isn't one of them. */
-export async function othersOf(ctx: QueryCtx, team: Id<"teams">, host: string, subject?: string, room = budget(6_000_000)) {
+export async function othersOf(ctx: QueryCtx, team: Id<"teams">, host: string, subject?: string, room = budget(6_000_000), scale?: number) {
   const recent = await some(room, ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team).eq("deletedAt", undefined)).order("desc"), 300), seen = new Map<string, number>();
-  for (const r of recent) { const h = norm(r.host); if (h !== host && !r.watch && counted(r) && sameSubject(r.subject, subject) && !seen.has(h)) seen.set(h, r.score!); }
+  for (const r of recent) { const h = norm(r.host); if (h !== host && !r.watch && counted(r) && sameSubject(r.subject, subject) && (scale === undefined || sameScale(r, { scale })) && !seen.has(h)) seen.set(h, r.score!); }
   return [...seen].map(([h, grade]) => ({ host: h, grade }));
 }
 async function notesOf(ctx: QueryCtx, team: Id<"teams">, host: string, user: Id<"users">) {
@@ -39,11 +40,12 @@ async function notesOf(ctx: QueryCtx, team: Id<"teams">, host: string, user: Id<
 }
 
 export const site = internalQuery({
-  args: { token: v.string(), team: v.id("teams"), host: v.string(), audience: v.optional(v.string()), /** A page or other subject's type; the website when left out. */ subject: v.optional(v.string()), /** With `subject`: the test whose earlier versions are asked for. */ of: v.optional(v.string()) },
+  args: { token: v.string(), team: v.id("teams"), host: v.string(), audience: v.optional(v.string()), /** A page or other subject's type; the website when left out. */ subject: v.optional(v.string()), /** With `subject`: the test whose earlier versions are asked for. */ of: v.optional(v.string()), /** The scale of the report they stand beside (`scale` of a test). Without it, all of them. */ scale: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const { team, user } = await member(ctx, args.token, args.team, "viewer"), host = norm(args.host);
     const own = budget(6_000_000), all = budget(6_000_000);
-    return { history: await historyOf(ctx, team._id, host, args.audience, args.subject, own, args.of), notes: await notesOf(ctx, team._id, host, user._id), others: await othersOf(ctx, team._id, host, args.subject, all), /** There are older tests of this site, or of the others, than these come from. */ more: own.more, othersMore: all.more };
+    const line = await historyOf(ctx, team._id, host, args.audience, args.subject, own, args.of, args.scale);
+    return { history: line.points, /** Some full tests were graded on the other scale and aren't among them. */ rescaled: line.rescaled, notes: await notesOf(ctx, team._id, host, user._id), others: await othersOf(ctx, team._id, host, args.subject, all, args.scale), /** There are older tests of this site, or of the others, than these come from. */ more: own.more, othersMore: all.more };
   },
 });
 

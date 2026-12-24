@@ -2,7 +2,7 @@
 // The Overview's view past this one test: the site's grade over time with what the team changed on it, and how it stands against the team's other sites.
 import Link from "next/link";
 import { useState } from "react";
-import { benchmark, kindOf, letter, scorecard, type Run } from "@climbos/engine";
+import { gradeScale, benchmark, kindOf, letter, scorecard, type Run } from "@climbos/engine";
 import { useData } from "@/lib/call";
 import { useWords } from "@/lib/test-types";
 import { day } from "@/lib/format";
@@ -17,13 +17,14 @@ function Block({ heading, note, action, children }: { heading: string; note: str
 
 /** Shown under the five-line summary of a graded test. */
 export function SiteContext({ run, info }: { run: Run; info: Stored }) {
-  const { team, role } = useApp(), { data } = useData("insights.site", { team, host: info.host, audience: info.audience?.set ?? undefined, subject: info.subject ?? undefined, of: info.subject ? info.uuid : undefined }), [marking, setMarking] = useState(false), card = scorecard(run), ad = Boolean(kindOf(run.setup).serp);
+  const { team, role } = useApp(), { data } = useData("insights.site", { team, host: info.host, audience: info.audience?.set ?? undefined, subject: info.subject ?? undefined, of: info.subject ? info.uuid : undefined, scale: gradeScale(run) }), [marking, setMarking] = useState(false), card = scorecard(run), ad = Boolean(kindOf(run.setup).serp);
   if (!data || !card) return null;
   const history = data.history.some((h) => h.uuid === info.uuid) ? data.history : [...data.history, { uuid: info.uuid, date: info.date, score: card.overall, audience: info.audience?.name ?? null }].sort((a, b) => a.date - b.date);
   return (
     <div className="pb-2">
       <Block heading="Grade over time" note={info.subject ? "This test and the ones it was started again from, with the changes your team marked." : info.audience ? `Tests of ${info.host} with ${info.audience.name}, and older ones without an audience.` : `${data.more ? "The newest full tests" : "Every full test"} of ${info.host}, with the changes your team marked.`} action={spends(role) && <Button size="small" icon="plus" onClick={() => setMarking(true)}>Mark a change</Button>}>
         {history.length > 1 ? <Trend points={history} notes={data.notes} current={info.uuid} /> : <p className="text-fg-2">{info.subject ? "The grade over time appears when you press Test again and test a new version." : "The grade over time appears after the next test of this website."}</p>}
+        {data.rescaled && <p className="text-meta text-fg-2">Tests graded on {gradeScale(run) === 2 ? "the older" : "the newer"} scale aren’t shown, because the numbers don’t compare.</p>}
         {data.more && <p className="text-meta text-fg-2">There are older tests that aren’t shown.</p>}
         {data.notes.length > 0 && <NoteList numbered notes={[...data.notes].sort((a, b) => a.at - b.at)} />}
       </Block>

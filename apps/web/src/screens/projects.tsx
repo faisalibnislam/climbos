@@ -151,7 +151,7 @@ export function SiteRow({ s, picked, onPick, drag }: { s: Site; picked: boolean;
         {error && <div className="text-meta text-red">{error}</div>}
       </div>
       <span className="flex w-20 items-center gap-2">{shown !== null ? <><Grade letter={letter(shown)} size={26} /><span className="tabular-nums text-fg-2">{Math.round(shown)}</span></> : <span className="text-meta text-fg-2">{offSite(s) ? "No grade" : "None yet"}</span>}</span>
-      <span className={cx("hidden w-28 text-meta @min-[640px]/page:block", fell(s.move) ? "text-red" : isNews(s.move) ? "text-sage" : "text-fg-2")}>{s.grade === null ? "" : moveWords(s.move, s.trend.length)}</span>
+      <span className={cx("hidden w-28 text-meta @min-[640px]/page:block", fell(s.move) ? "text-red" : isNews(s.move) ? "text-sage" : "text-fg-2")}>{s.grade === null ? "" : moveWords(s.move)}</span>
       <span className="hidden w-32 text-meta @min-[640px]/page:block">{s.problems ? <Link href={`/app/problems?site=${encodeURIComponent(s.host)}`} className="relative z-10 text-fg-2 hover:underline">{plural(s.problems, "open problem")}</Link> : s.report ? <Link href={`/app/tests/${s.report.uuid}`} className="relative z-10 text-fg-2 hover:underline">In its report</Link> : <span className="text-fg-2">{offSite(s) ? "No report yet" : "No problems"}</span>}</span>
       <span className="relative z-10"><Menu trigger={<IconButton name="ellipsis" kind="ghost" title={`More for ${s.host}`} />} items={items} /></span>
       {sheet === "delete" && <DeleteConfirm hosts={[s.host]} tests={s.tests} onClose={() => setSheet(null)} />}

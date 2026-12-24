@@ -1,6 +1,6 @@
 // Takes waiting tests from the cloud and plays them.
 import { CloudError } from "@climbos/cloud/client";
-import { campaignSetup, completed, everyVisit, isComplete, kindOf, landingSetup, RunEngine, scorecard, Stopped, type Brain, type Device, type Leaning, type Progress, type Run, type Store, type Visit } from "@climbos/engine";
+import { campaignSetup, completed, everyVisit, isComplete, kindOf, landingSetup, RunEngine, gradeScale, scorecard, Stopped, type Brain, type Device, type Leaning, type Progress, type Run, type Store, type Visit } from "@climbos/engine";
 import { nodeDns, type Dns } from "@climbos/email/node";
 import { reportError } from "@climbos/errors/node";
 import type { Scene } from "@climbos/scenes";
@@ -163,7 +163,7 @@ export class Worker {
         await steady(() => cloud("runs.save", {
           uuid, by, body: bodyOf(r), status: r.status === "running" && pause ? "paused" : r.status, pause,
           stage: progress ? (progress.detail ?? words[progress.stage]) : "", done: doneIn(full), visits: [],
-          ...(card ? { score: card.overall } : {}), ...counts, ...(r.analysis ? { headline: r.analysis.headline } : r.failure ? { headline: r.failure } : {}),
+          ...(card ? { score: card.overall, scale: gradeScale(full) } : {}), ...counts, ...(r.analysis ? { headline: r.analysis.headline } : r.failure ? { headline: r.failure } : {}),
           ...memoriesOf({ ...r, visits: full.visits }),
         }));
       },

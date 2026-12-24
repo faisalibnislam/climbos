@@ -100,9 +100,9 @@ test("a website's grade history leaves page tests out, and a page's leaves the w
     await c.db.insert("runs", row(team, "page1", 20, { subject: true, score: 30 }));
     await c.db.insert("runs", row(team, "site2", 30, { score: 70 }));
   });
-  const site = await t.run(async (c) => await historyOf(c, team, "example.com"));
+  const site = await t.run(async (c) => (await historyOf(c, team, "example.com")).points);
   expect(site.map((h) => h.uuid)).toEqual(["site1", "site2"]);
-  const pg = await t.run(async (c) => await historyOf(c, team, "example.com", undefined, "page", undefined, "page1"));
+  const pg = await t.run(async (c) => (await historyOf(c, team, "example.com", undefined, "page", undefined, "page1")).points);
   expect(pg.map((h) => h.uuid)).toEqual(["page1"]);
 });
 
