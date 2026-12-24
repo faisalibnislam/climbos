@@ -43,6 +43,7 @@ export * from "./pages.ts";
 export * from "./ad.ts";
 export * from "./adChecks.ts";
 export * from "./adWords.ts";
+export * from "./adCodes.ts";
 export * from "./signals.ts";
 export * from "./journey.ts";
 export * from "./post.ts";

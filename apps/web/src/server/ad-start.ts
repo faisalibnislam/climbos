@@ -5,7 +5,7 @@ import "server-only";
 import { brandAt } from "./home";
 import { randomBytes } from "node:crypto";
 import { decodeHtml, htmlInCharset, textOf, titleOf } from "@climbos/email";
-import { AD_LIMITS, adLength, hostOf, isPrivate, linesOf, readAd, webAddress, type SearchAd, type Subject } from "@climbos/engine";
+import { AD_LIMITS, adLength, fillAd, hostOf, isPrivate, linesOf, readAd, unknownCodes, webAddress, type SearchAd, type Subject } from "@climbos/engine";
 import { fitResults, type Own } from "@climbos/scenes";
 import { oneLine } from "@/lib/subject-lines";
 import { cloud, CloudError } from "./cloud";
@@ -28,12 +28,13 @@ type Asked = NonNullable<StartInput["subject"]>;
 type Here = { token: string; team: string; chat?: string };
 
 /** The ad as it is kept, with every check that needs no network and costs nothing. */
-export function checkedAd(input: Pick<StartInput, "url">, s: Asked): Subject {
-  const given = s.fields ?? {}, title = oneLine(s.title ?? "");
+export function checkedAd(input: Pick<StartInput, "url" | "fills">, s: Asked): Subject {
+  const { left, subject: { fields: given } } = fillAd({ type: "searchAd", title: "", files: [], fields: s.fields ?? {} }, input.fills?.all), title = oneLine(s.title ?? "");
   if (!title) return bad("Type the search term.");
-  const unknown = Object.keys(given).find((k) => !FIELDS.includes(k));
+  const unknown = Object.keys(s.fields ?? {}).find((k) => !FIELDS.includes(k));
   if (unknown) return bad(`A search ad test can’t use ${unknown}. Use ${FIELDS.slice(0, -1).join(", ")} or ${FIELDS.at(-1)}.`);
   if (s.text?.trim() || s.files?.length || s.link) return bad("A search ad is its headlines and descriptions. Leave out text, files and links.");
+  if (left.length) return bad(unknownCodes("searchAd", left));
   if (given.seed !== undefined && !/^[0-9a-f]{8}$/.test(given.seed)) return bad("seed: use 8 hex digits, such as 0a1b2c3d.");
   const list = (name: string) => linesOf(given[name] ?? ""), headlines = list("headlines"), descriptions = list("descriptions"), sitelinks = list("sitelinks");
   if (headlines.length < AD_LIMITS.headlines[0]) return bad(`Add at least ${AD_LIMITS.headlines[0]} headlines, one per line.`);
@@ -55,7 +56,7 @@ export function checkedAd(input: Pick<StartInput, "url">, s: Asked): Subject {
     type: s.type as Subject["type"], title, files: [],
     fields: {
       headlines: headlines.join("\n"), descriptions: descriptions.join("\n"), ...(sitelinks.length ? { sitelinks: sitelinks.join("\n") } : {}), finalUrl, ...optional,
-      business: oneLine(given.business ?? "") || brand, seed: given.seed ?? randomBytes(4).toString("hex"), brand,
+      business: oneLine(given.business ?? "") || brand, seed: given.seed ?? randomBytes(4).toString("hex"), brand, ...(given.stoodIn ? { stoodIn: given.stoodIn } : {}),
     },
   };
 }

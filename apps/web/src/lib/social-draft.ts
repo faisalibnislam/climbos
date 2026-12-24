@@ -1,6 +1,6 @@
 // What the New test forms hold for a social ad, a post, banners, a profile and a prototype: why a test can't start yet, what is sent when it does,
 // and the form for testing one again. No React here. The sentences are the server's own (social-start.ts), for everything that needs no network.
-import { BANNER_SIZES, bannersShown, cutText, FEED_STYLES, graphemes, hostOf, isVideo, KINDS, slotOf, socialScene, webAddress, type Device, type Devices, type Setup, type Subject, type SubjectType } from "@climbos/engine";
+import { BANNER_SIZES, bannersShown, cutText, FEED_STYLES, fillAd, graphemes, hostOf, isVideo, KINDS, slotOf, socialScene, unknownCodes, webAddress, type Device, type Devices, type Setup, type Subject, type SubjectType } from "@climbos/engine";
 import { cut } from "@climbos/cloud/cut";
 import type { Draft, DraftFile, DraftSubject } from "@/screens/app";
 import { siteOf } from "./home";
@@ -96,7 +96,7 @@ export function socialWhy(d: Draft): string | null {
   if (!s) return null;
   const feed = field(s, "feed"), more = versionsOf(d), all = [s, ...more];
   if (sceneOf(s.type) === "feed" && !(FEED_STYLES as readonly string[]).includes(feed)) return "Choose where people see it.";
-  for (const [n, v] of all.entries()) { const why = contentWhy(v); if (why) return more.length ? `Version ${LETTERS[n]}: ${why}` : why; }
+  for (const [n, v] of all.entries()) { const { left } = fillAd({ type: v.type, title: "", text: v.text, files: [], fields: v.fields ?? {} }, d.blanks?.all), why = contentWhy(v) ?? (left.length ? unknownCodes(v.type, left) : null); if (why) return more.length ? `Version ${LETTERS[n]}: ${why}` : why; }
   // A whole campaign is one website's. Anything else can belong to a project that is only a name.
   const brand = siteOf(d), missing = !brand && d.campaign ? "Type the website this is for." : null;
   if (opensPage(s.type)) {
@@ -137,7 +137,7 @@ export function socialStart(d: Draft & { subject: DraftSubject }): SocialStart {
 }
 
 /** What climbOS adds when such a test starts. The person typed the rest. `seed` stays, so people meet it among the same other posts. */
-const ADDED = ["sizes", "seconds", "videoSize", "brand", "landing", "landingTitle", "landingText"];
+const ADDED = ["sizes", "seconds", "videoSize", "brand", "landing", "landingTitle", "landingText", "stoodIn"];
 /** "Test again": the form with what was typed and the same files. */
 export function socialAgain({ subject: s, mode, task }: Pick<Setup, "mode" | "task"> & { subject: Subject }): DraftSubject {
   const sizes = (s.fields.sizes ?? "").split(",").map((x) => /^(\d+)x(\d+)$/.exec(x.trim()));

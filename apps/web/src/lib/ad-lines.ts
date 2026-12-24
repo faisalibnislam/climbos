@@ -1,6 +1,6 @@
 // Fix and test again for a search ad: the rules for a set of headlines and descriptions, shared by the server, which writes and starts
 // them, and the dialog, which lets the person edit them first.
-import { AD_LIMITS, adLength, KINDS, linesOf, type Finding, type Run } from "@climbos/engine";
+import { AD_LIMITS, adLength, fillAd, KINDS, linesOf, unknownCodes, type Finding, type Run } from "@climbos/engine";
 import { HIDDEN, oneLine, same } from "./subject-lines";
 
 export type AdLines = { headlines: string[]; descriptions: string[] };
@@ -29,6 +29,8 @@ export function adTrouble(typed: AdLines, original: AdLines, part?: "headline" |
   if (descriptions.length < fewest || descriptions.length > many) return `Each version needs ${fewest} to ${many} descriptions.`;
   if (headlines.some((h) => adLength(h) > AD_LIMITS.headline)) return `Keep each headline to ${AD_LIMITS.headline} characters.`;
   if (descriptions.some((d) => adLength(d) > AD_LIMITS.description)) return `Keep each description to ${AD_LIMITS.description} characters.`;
+  const { left } = fillAd({ type: "searchAd", title: "", files: [], fields: { headlines: headlines.join("\n"), descriptions: descriptions.join("\n") } });
+  if (left.length) return unknownCodes("searchAd", left);
   const kept = { headline: sameLines(headlines, original.headlines), description: sameLines(descriptions, original.descriptions) };
   if (part ? kept[part] : kept.headline && kept.description) return part === "description" ? "Change the descriptions in each option." : "Change the headlines in each option.";
   if (other && sameLines(headlines, adLines(other.headlines)) && sameLines(descriptions, adLines(other.descriptions))) return "Make the two options different.";

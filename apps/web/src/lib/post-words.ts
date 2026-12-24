@@ -1,6 +1,6 @@
 // Fix and test again for a social ad or a post: the rules for its new words, shared by the server, which writes and starts them, and the
 // dialog, which lets the person edit them first. Its pictures and video never change.
-import { graphemes, POST_LIMITS, type FeedStyle, type Finding, type Run } from "@climbos/engine";
+import { fillAd, graphemes, POST_LIMITS, unknownCodes, type FeedStyle, type Finding, type Run } from "@climbos/engine";
 import { hasHidden } from "./ad-lines";
 import { CONTROL, oneLine } from "./subject-lines";
 
@@ -36,6 +36,8 @@ export function wordsTrouble(typed: PostWords, original: PostWords, { feed, ad, 
   if (graphemes(text) > most) return `Keep the text to ${most.toLocaleString("en-US")} characters.`;
   if (graphemes(headline) > MOST_HEADLINE) return `Keep the headline to ${MOST_HEADLINE} characters.`;
   if (part === "headline" && !headline) return "Type a headline.";
+  const { left } = ad ? fillAd({ type: "socialAd", title: "", text, files: [], fields: { headline } }) : { left: [] };
+  if (left.length) return unknownCodes("socialAd", left);
   const kept = { text: sameWords(text, was.text), headline: sameWords(headline, was.headline) };
   if (part ? kept[part] : kept.text && kept.headline) return part === "headline" ? "Change the headline in each option." : "Change the text in each option.";
   const before = other && tidyWords(other, ad);

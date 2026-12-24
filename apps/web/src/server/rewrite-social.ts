@@ -15,7 +15,7 @@ import { act, gateway } from "./people";
 import { linked, material } from "./results";
 import { cleanWhy, quotesOf, writtenOnce } from "./rewrite";
 import { invented, WHO } from "./rewrite-ad";
-import { AdRun, assemble, peopleIn, sideCost } from "./tests";
+import { AdRun, asShown, assemble, peopleIn, sideCost } from "./tests";
 
 export { canRewriteSocial, NOT_REWRITABLE_SOCIAL } from "@/lib/post-words";
 export type TextOption = PostWords & { why: string };
@@ -203,7 +203,7 @@ async function sharedSetup(who: Starter, before: Run, t: Pick<Result<"web", "tea
 }
 /** Starts every side as one comparison, the original first. Sent once more when no answer came: the ids and the key are the same, so it is made once. */
 async function startSides(who: Starter, host: string, sides: Setup[], key: string) {
-  const base = sides[0]!, [first, other, ...more] = sides.map((setup) => { const id = randomUUID(); return { uuid: id, host, body: JSON.stringify({ ...newRun(id, setup), visits: [] }) }; });
+  const base = sides[0]!, [first, other, ...more] = sides.map(asShown).map((setup) => { const id = randomUUID(); return { uuid: id, host, body: JSON.stringify({ ...newRun(id, setup), visits: [] }) }; });
   const args: Args<"web", "runs.create"> = {
     // Always on climbOS servers: the feed is climbOS's own scene, and every side has to be played the same way to be compared.
     token: who.token, team: who.team, ...first!, visitors: peopleIn(base), limit: Math.round(base.spendLimit * DOLLAR), date: Date.now(), source: who.source, place: "cloud",
