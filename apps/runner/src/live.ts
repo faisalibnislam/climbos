@@ -44,6 +44,10 @@ const SIGN_IN_PATH = /\/(log-?in|sign-?in|sso|sso-api|auth|authorize)(\/|$)/i, S
 /** Whether a page is a robot check instead of the site: a check's own frame, or a page with little on it that says so. */
 export const robotCheck = (words: string, frames: string[]): boolean => words.length < SHORT && (ROBOT.test(words) || frames.some((f) => ROBOT_FRAME.test(f)));
 
+/** The same for a team's own site, where a wrong guess would refuse a real test: only by what the page says, never by a frame, since a short page may have a check of its own for a form or a chat. */
+const ONLY_A_CHECK = /\b(verify (that )?you('|’)?(re| are)( a)? human|checking your browser|enable javascript and cookies to continue|just a moment|press (and|&) hold to confirm)\b/i;
+export const onlyACheck = (words: string): boolean => words.length < SHORT && ONLY_A_CHECK.test(words);
+
 /** The link as it is opened. Figma has a setting in the address that takes its own bar away. */
 export function playable(link: string): string {
   const url = new URL(link);

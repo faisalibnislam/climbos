@@ -5,7 +5,7 @@ import { accessOf, cutUnits, extraChecks, judge, judgeLinks, linksToCheck, pages
 import type { Browser as Engine } from "playwright";
 import { CannotOpen, CloudBrowser } from "./browser.ts";
 import { Gather } from "./extra.ts";
-import { robotCheck } from "./live.ts";
+import { onlyACheck, robotCheck } from "./live.ts";
 import { fetchText, linkStatus, type Proxy, type Reach } from "./net.ts";
 import { UNSURE, type Manners, type Said } from "./polite.ts";
 
@@ -36,6 +36,14 @@ async function turnedAway(b: CloudBrowser) {
   refused(b.said);
   if ([401, 403, 429].includes(b.status) || robotCheck(`${(await b.state()).title}\n${await b.text()}`, b.tab.frames().map((f) => f.url()))) refused("no");
 }
+/** Waits for a check for robots on the team's own site to clear by itself. When it stays, everyone would see it instead of the site, so the test ends here. */
+async function pastCheck(b: CloudBrowser, signal: AbortSignal) {
+  const asks = async () => onlyACheck(`${(await b.state()).title}\n${await b.text()}`);
+  for (let n = 0; await asks(); n++) {
+    if (n === 5) throw new CannotOpen("It showed a check for robots instead of the page. Let climbOS through in your firewall or bot settings, then start again.");
+    signal.throwIfAborted(); await new Promise((done) => setTimeout(done, 2000));
+  }
+}
 /** Asks a site that isn't the team's own again, for a test that goes on after a restart. A page that only doesn't open is left to the visits, as it always is. */
 export async function stillWelcome(engine: Engine, proxy: Proxy, manners: Manners, url: string, signal: AbortSignal): Promise<void> {
   refused(await manners.may(url, signal));
@@ -57,6 +65,7 @@ export const auditor = (engine: Engine, proxy: Proxy, from: Reach = {}, signIn: 
     progress("Opening the home page");
     const seconds = await desktop.open(url);
     if (manners) await turnedAway(desktop);
+    else await pastCheck(desktop, signal);
     if (desktop.status >= 400) throw new CannotOpen(desktop.status === 403 || desktop.status === 429 ? `The server refused the visit (error ${desktop.status}). It may block automated browsers.` : `The server answered with error ${desktop.status}.`);
     const homeDesktop = (await desktop.picture()).jpeg, home = await desktop.measure<Measured>();
     if (!home) throw new CannotOpen("The page couldn’t be read.");
