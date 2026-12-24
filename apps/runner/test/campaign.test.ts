@@ -39,6 +39,6 @@ test("the emails of a campaign are read only by the person who signed up on the 
   const { run, asked, pages } = await play(proxy, setupFor(sequence, people.slice(0, 3)), { before, assets: { e1: email(1), e2: email(2) }, script: [leave] });
   expect([run.status, run.failure]).toEqual(["finished", undefined]);
   expect(run.visits.map((v) => [v.id, v.persona.id])).toEqual([["V01", people[2]!.id]]);
-  expect(told(asked).join()).toContain("Your chain fell off, number 3. You saw an ad from Larkfield Bikes, opened its page and signed up there.");
+  expect(told(asked).join()).toContain("Your chain fell off, number 3. You saw an ad from Larkfield Bikes, opened its page and signed up there with “Sign up”. What you signed up for, as you understood it: “");
   expect([pages[0]!.includes("Email 1"), pages[0]!.includes("Email 2"), pages[1]!.includes("Email 2")]).toEqual([true, false, true]);
 }, 90_000);
