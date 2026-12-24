@@ -38,6 +38,23 @@ describe("versionsVerdict", () => {
     expect(versionsVerdict([ad(20, 8), ad(20, 11)])).toMatchObject({ side: 1, close: true });
     expect(versionsVerdict([ad(20, 8), ad(20, 12)])).toMatchObject({ side: 1, close: false });
   });
+  test("since engine 5 a side is only named when a gap that size is unlikely by chance in a group that size", () => {
+    const now = (r: Run): Run => ({ ...r, engine: { version: 5, prompts: "", models: {} } }), close = (a: Run, b: Run) => versionsVerdict([now(a), now(b)]).close;
+    // The four numbers are what Fisher's exact test gives: 0.37, 0.07, 0.02 and 0.02.
+    expect([close(ad(10, 4), ad(10, 7)), close(ad(10, 2), ad(10, 7)), close(ad(10, 1), ad(10, 7)), close(ad(10, 2), ad(10, 8))]).toEqual([true, true, false, false]);
+    expect([close(ad(50, 10), ad(50, 19)), close(ad(50, 10), ad(50, 20)), close(ad(5, 0), ad(5, 4)), close(ad(5, 0), ad(5, 3)), close(mail(3, 0), mail(3, 3))]).toEqual([true, false, false, true, true]);
+    // A side keeps its lead, so the page can say who had more. An earlier test keeps the rule it was read by.
+    expect(versionsVerdict([now(ad(10, 2)), now(ad(10, 7))])).toEqual({ side: 1, by: "clicks", close: true });
+    expect(versionsVerdict([ad(10, 2), ad(10, 7)]).close).toBe(false);
+  });
+  test("what is too close to call is said so, and no count is marked as the best", () => {
+    const now = (r: Run): Run => ({ ...r, engine: { version: 5, prompts: "", models: {} } }), two = versusFigures(now(ad(10, 4)), now(ad(10, 7)), "versions"), three = versusManyFigures([ad(10, 4), ad(10, 7), ad(10, 3)].map(now), undefined, "versions");
+    for (const html of [two, three]) { expect(h1(html)).toBe("Too close to call"); expect(text(html)).toContain("clicks, but a gap this small can happen by chance in a group this size. Clicked the ad:"); }
+    expect(text(three)).not.toContain("7 of 10 best");
+    const clear = versusManyFigures([ad(10, 1), ad(10, 9), ad(10, 2)].map(now), undefined, "versions");
+    expect(h1(clear)).toBe("Option A got the most clicks in this test");
+    expect(text(clear)).toContain("9 of 10 best");
+  });
   test("an email from before its counts were kept goes by the grade, as the score of real results does", () => expect(versionsVerdict([mail(10, 8), mail(10, 3)], false).by).toBe("grade"));
   test("without anyone who finished a side there is nothing to call", () => expect(versionsVerdict([ad(10, 5), ad(0, 0)])).toMatchObject({ side: null }));
 });

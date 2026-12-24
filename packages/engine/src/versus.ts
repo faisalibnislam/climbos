@@ -11,7 +11,7 @@ import { shelfSummary } from "./moreActs.ts";
 import { pageCss, type Brand } from "./report.ts";
 import { otherHabits, scorecard, stats } from "./scoring.ts";
 import { bannerSummary, bannerVersus, feedSummary, feedVersus, feedVersusFigures } from "./social.ts";
-import { addressOf, completed, nameOf, title, type Run, type Visit } from "./types.ts";
+import { addressOf, completed, madeSince, nameOf, title, type Run, type Visit } from "./types.ts";
 
 export type Relation = "competitor" | "versions" | "adToPage";
 /**
@@ -110,9 +110,25 @@ const CLOSE = 8;
 /** `counted`: see `versionsVerdict`. `names`: what the sides are called when one of them was deleted, since their places no longer say. */
 export type VersusOptions = { counted?: boolean; names?: string[] };
 export type Verdict = { /** The side that stood out, or null when no single one did. */ side: number | null; by: "clicks" | "engaged" | "opens" | "grade"; /** Too little between the first two to call. */ close: boolean; /** For job posts: the side that led and those that looked just like it in the list. Who opened them then says nothing, so `side` is null. */ alike?: number[] };
-/** Under 3 people, or under a fifth of them, is a difference a few people choosing otherwise would undo. */
+/** Under 3 people, or under a fifth of them, is a difference a few people choosing otherwise would undo. Tests from before engine 5 are still read by this. */
 const LEAST_PEOPLE = 3, LEAST_SHARE = 0.2;
 type Did = { n: number; of: number };
+/** A gap that two equal sides would show in more than 1 of 20 tests isn't called. */
+const BY_CHANCE = 0.05;
+/**
+ * How often two sides that are equally good would differ at least this much, by Fisher's exact test, two-sided: of all ways to share out the people who did it
+ * between the sides, the chance of those no likelier than the one that came out. It holds for small groups, and the same people on both sides only make it more careful.
+ */
+export function chanceOf(a: Did, b: Did): number {
+  const logs = [0], did = a.n + b.n;
+  for (let i = 1; i <= a.of + b.of; i++) logs.push(logs[i - 1]! + Math.log(i));
+  const ways = (n: number, k: number) => logs[n]! - logs[k]! - logs[n - k]!, odds = (k: number) => Math.exp(ways(a.of, k) + ways(b.of, did - k) - ways(a.of + b.of, did));
+  let sum = 0;
+  for (let k = Math.max(0, did - b.of); k <= Math.min(did, a.of); k++) if (odds(k) <= odds(a.n) * (1 + 1e-9)) sum += odds(k);
+  return Math.min(1, sum);
+}
+/** Whether the sides are held to that test. One made since engine 5 is enough. */
+const tested = (runs: Run[]) => runs.some((r) => madeSince(r, 5));
 /** How many of a side's finished people did what decides its comparison. */
 const decidingOne = (r: Run): Did => { const ad = adSummary(r), readers = reportWords(r).inbox ? completed(r) : []; return ad ? { n: ad.clicked, of: ad.searchers } : { n: readers.filter(openedFirst).length, of: readers.length }; };
 const alike = (runs: Run[]) => runs.every((r) => r.setup.subject?.type === runs[0]!.setup.subject?.type);
@@ -157,7 +173,7 @@ export function versionsVerdict(runs: Run[], counted = true): Verdict {
   if (twins.length) return { side: null, by, close: true, alike: twins };
   const gap = first.value - second.value, fewest = Math.min(did[first.side]!.of, did[second.side]!.of);
   // The small amount keeps 0.6 - 0.4 at a fifth.
-  return { side: gap === 0 ? null : first.side, by, close: by === "grade" ? gap < CLOSE : gap + 1e-9 < LEAST_SHARE || gap * fewest + 1e-9 < LEAST_PEOPLE };
+  return { side: gap === 0 ? null : first.side, by, close: by === "grade" ? gap < CLOSE : tested(runs) ? chanceOf(did[first.side]!, did[second.side]!) > BY_CHANCE : gap + 1e-9 < LEAST_SHARE || gap * fewest + 1e-9 < LEAST_PEOPLE };
 }
 /** What a comparison decided by clicks, opens or likes says at the top, and the counts behind it. Null when the grades decide, which have their own words. */
 function verdictWords(runs: Run[], names: string[], versions: boolean, counted?: boolean): { title: string; text: string } | null {
@@ -175,7 +191,7 @@ function verdictWords(runs: Run[], names: string[], versions: boolean, counted?:
     : `${ad ? "Clicked the ad" : first ? "Opened the first email" : "Opened the email"}: ${names.map((n, i) => `${n} ${did[i]!.n} of ${did[i]!.of}`).join(", ")}.${did.some((d) => d.of !== did[0]!.of) ? " Each count is of everyone who finished that side." : ""}`;
   if (v.alike) return { title: "No side stood out", text: `${list.format(v.alike.map((i) => names[i]!))} look the same in the list of jobs, so who opened them says nothing about which is better. Who would apply on each side is shown below. ${counts}` };
   if (v.side === null) return { title: "No side stood out", text: counts };
-  return v.close ? { title: "Too close to call", text: `${name} ${what}, but the difference is too small to call. ${counts}` } : { title: `${versions && scene ? called(runs, names, v.side) : name} ${what} in this test`, text: counts };
+  return v.close ? { title: "Too close to call", text: `${name} ${what}, but ${tested(runs) ? "a gap this small can happen by chance in a group this size" : "the difference is too small to call"}. ${counts}` } : { title: `${versions && scene ? called(runs, names, v.side) : name} ${what} in this test`, text: counts };
 }
 const list = new Intl.ListFormat("en-US", { type: "conjunction" });
 /** Which sides have no grade and why, for ads and posts that too few people noticed or reached. Sides with the same reason share a sentence. Null when every side has a grade. */
@@ -286,7 +302,12 @@ export function versusManyFigures(all: Run[], from?: FaceSource, relation: Relat
   const heads = `<tr><th></th>${v.names.map((x, i) => `<th>${e(x)}${i || versions ? "" : " <small>yours</small>"}</th>`).join("")}</tr>`;
   const cell = (text: string, top: boolean) => `<td${top ? " class=rf-more" : ""}>${text}${top ? " <small>best</small>" : ""}</td>`;
   const grades = v.rows.map((r) => { const b = best(r.values); return `<tr><th>${e(r.title)}</th>${r.values.map((x, i) => cell(`<b>${whole(x)}</b>`, i === b)).join("")}</tr>`; }).join("");
-  const counts = v.counts.map((c) => { const b = c.none ? -1 : best(c.values, c.fewer); return `<tr><th>${e(c.title)}</th>${c.values.map((x, i) => cell(`${x} of ${(c.of ?? v.of)[i]}`, i === b)).join("")}</tr>`; }).join("");
+  /** Which side a count marks as the best: since engine 5 only one whose lead over the next is unlikely by chance. */
+  const leads = (c: Count) => {
+    const top = c.none ? -1 : best(c.values, c.fewer), did = c.values.map((n, i) => ({ n, of: (c.of ?? v.of)[i]! }));
+    return top < 0 || !tested(all) || did.every((x, i) => i === top || chanceOf(did[top]!, x) <= BY_CHANCE) ? top : -1;
+  };
+  const counts = v.counts.map((c) => { const b = leads(c); return `<tr><th>${e(c.title)}</th>${c.values.map((x, i) => cell(`${x} of ${(c.of ?? v.of)[i]}`, i === b)).join("")}</tr>`; }).join("");
   const people = v.people.map((p) => { const b = best(p.means); return `<tr><th><span class=rf-who>${portrait(p.person, from, "rf-small-face")}<span>${e(p.person.name)}<small>${p.person.age}, ${e(p.person.occupation)}</small></span></span></th>${p.visits.map((o, i) => cell(`<b>${one(p.means[i]!)}</b><small>${e(leaveTitle(all[i]!.setup, o.leaveReason))}</small>`, i === b)).join("")}</tr>`; }).join("");
   const sides = all.map((r, i) => `<div>${gradeOf(r)}<div><h2>${e(v.names[i]!)}</h2>${under(w.under(r, all), w.scene)}<p>${e(r.analysis!.headline)}</p></div></div>`).join("");
   return `<header class=rf-versus><h1>${e(verdict)}</h1><p class=rf-lead>${e(lead)}</p><div class=rf-sides>${sides}</div><p class=rf-note>${w.note(all.length) ?? "The same visitors tried every website. They are simulated, and grades move a few points between tests, so treat a small gap as a tie. This shows what each site makes hard. It doesn’t say which would sell more."}</p></header>`
