@@ -1,6 +1,6 @@
 // Runs before every request: sends a team's own address to its shared reports, and sets the security headers.
 import { NextResponse, type NextRequest } from "next/server";
-import { policy } from "@/lib/csp";
+import { madeAnew, policy } from "@/lib/csp";
 
 const home = new URL(process.env.SITE_URL ?? "http://localhost:3000").host;
 export function proxy(request: NextRequest) {
@@ -17,8 +17,12 @@ export function proxy(request: NextRequest) {
     url.pathname = `/r${path === "/" ? "/none" : path}`;
     return NextResponse.rewrite(url, { request: { headers } });
   }
-  const dev = process.env.NODE_ENV !== "production", response = NextResponse.next({ request: { headers } });
-  if (!/^\/(r|stop|audit)\//.test(path)) response.headers.set("content-security-policy", policy(dev, process.env.CLOUD_URL));
+  const dev = process.env.NODE_ENV !== "production", mark = madeAnew(path) ? btoa(crypto.randomUUID()) : undefined, rules = policy(dev, process.env.CLOUD_URL, mark);
+  // Next reads the mark from here and puts it on its own scripts. A visitor can't bring one.
+  headers.delete("x-nonce"); headers.delete("content-security-policy");
+  if (mark) { headers.set("x-nonce", mark); headers.set("content-security-policy", rules); }
+  const response = NextResponse.next({ request: { headers } });
+  if (!/^\/(r|stop|audit)\//.test(path)) response.headers.set("content-security-policy", rules);
   response.headers.set("x-content-type-options", "nosniff");
   // What is set here wins over a route's own header. An address under /link/ holds a one-time code or state, so no other page is told of it.
   response.headers.set("referrer-policy", path.startsWith("/link/") ? "no-referrer" : "strict-origin-when-cross-origin");

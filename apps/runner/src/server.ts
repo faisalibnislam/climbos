@@ -3,9 +3,9 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import { cloud, CloudError } from "@climbos/cloud/client";
 import { ClaudeError, jobs, MOST_SEARCHES, type Request } from "@climbos/engine";
-import { startErrors } from "@climbos/errors/node";
+import { carryOn, startErrors } from "@climbos/errors/node";
 import { chromium } from "playwright";
-import { Shared } from "./browser.ts";
+import { browserEnv, Shared } from "./browser.ts";
 import { send, type Gateway } from "./gateway.ts";
 import { startProxy, type Reach } from "./net.ts";
 import { Rest, sleepAfter } from "./rest.ts";
@@ -78,7 +78,7 @@ async function messages(g: Gateway, req: IncomingMessage, res: ServerResponse) {
   }
 }
 
-export const printer = new Shared(() => chromium.launch());
+export const printer = new Shared(() => chromium.launch({ env: browserEnv() }));
 /** Prints a report climbOS wrote. Scripts are off and nothing is fetched, so the page is only what was sent. A page that sets its own size (the slides) keeps it. */
 export async function pdf(html: string): Promise<Buffer> {
   const browser = await printer.get();
@@ -95,12 +95,12 @@ export function serve(g: Gateway, worker: Worker | null, secret: string, port: n
   /** Sign-in windows, driven by the web server for the person it has checked. `owner` ties a window to that person. */
   const window = async (req: IncomingMessage, res: ServerResponse, w: Windows) => {
     const raw = await read(req, 900_000);
-    let b: { do: string; owner: string; id: string; url: string; state?: string; acts: Act[]; seen: string };
+    let b: { do: string; person?: unknown; owner: string; id: string; url: string; state?: string; acts: Act[]; seen: string };
     try { b = JSON.parse(raw) as typeof b; } catch { throw new Bad(400, "invalid", "That request can’t be read."); }
     if (!b || typeof b !== "object") throw new Bad(400, "invalid", "That request can’t be read.");
     const owner = String(b.owner ?? "");
     if (!owner) throw new Bad(400, "invalid", "That request can’t be read.");
-    if (b.do === "open") return json(res, 200, { id: await w.open(owner, String(b.url), b.state) });
+    if (b.do === "open") return json(res, 200, { id: await w.open(owner, String(b.url), b.state, typeof b.person === "string" && b.person ? b.person : owner) });
     const id = String(b.id), machine = w.elsewhere(id);
     if (machine) return void res.writeHead(200, { "fly-replay": `instance=${machine.replace(/[^a-z0-9]/gi, "")}` }).end();
     if (b.do === "act") { await w.act(owner, id, Array.isArray(b.acts) ? b.acts : []); return json(res, 200, {}); }
@@ -137,6 +137,7 @@ export function serve(g: Gateway, worker: Worker | null, secret: string, port: n
 }
 
 async function main() {
+  carryOn();
   startErrors({ app: "runner" }); // off until SENTRY_DSN is set
   const need = (name: string) => { const v = process.env[name]; if (!v) throw new Error(`${name} is not set`); return v; };
   const c = cloud("runner", need("CLOUD_URL"), need("RUNNER_SECRET")), reach: Reach = { allowPrivate: process.env.ALLOW_PRIVATE === "for-tests-only" && process.env.NODE_ENV !== "production" };

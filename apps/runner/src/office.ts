@@ -1,3 +1,4 @@
+import { browserEnv } from "./browser.ts";
 // The words and pictures of a PowerPoint or Word file. The file is a zip of XML from someone nobody knows, so nothing of it is unpacked
 // or read in the runner's own process: that happens in a WebKit window of its own, which reaches nothing but the file, part by part with limits.
 import { cutText, fitDoc, MOST_BLOCK_TEXT, MOST_CELLS, MOST_DOC_PICTURES, MOST_EDGE_TEXT, MOST_ROWS, MOST_SHEETS, sheetsOf, type Doc, type DocBlock, type DocSheet } from "@climbos/engine";
@@ -317,7 +318,7 @@ export async function officeParts(file: Uint8Array, name: string, engine?: Engin
   const until = Math.min(o.until ?? Infinity, Date.now() + ALL_SECONDS * 1000), left = () => (until - Date.now()) / 1000;
   const parts = new Map(wanted(zipParts(file)!, info.kind).map((p) => [p.name, p]));
   const known = [...parts.keys()], named = (no: string) => known[Number(no || NaN)] ?? "";
-  const own = engine ? null : await webkit.launch(), browser = engine ?? own!;
+  const own = engine ? null : await webkit.launch({ env: browserEnv() }), browser = engine ?? own!;
   const context = await browser.newContext({ acceptDownloads: false, serviceWorkers: "block" });
   try {
     await context.route("**/*", (route) => serve(route, file));

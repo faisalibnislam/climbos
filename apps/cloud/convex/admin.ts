@@ -1,5 +1,6 @@
 // climbOS staff only. Every function checks `staff`, and every change is written down.
 // Staff do support work; keys, limits, who pays and large amounts of credit belong to the platform owner (`platformOwner`).
+import { send } from "./mail";
 import { v } from "convex/values";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { ownersTeam } from "./localMcp";
@@ -188,18 +189,22 @@ export const resetSecond = internalMutation({
     await ctx.db.patch(args.user, { totp: undefined, totpStep: undefined, recovery: [] });
     for (const s of await ctx.db.query("sessions").withIndex("by_user", (q) => q.eq("user", args.user)).take(200)) await ctx.db.delete(s._id);
     await note(ctx, `${me.user.email} reset the authenticator app`, { user: args.user });
+    const them = await ctx.db.get(args.user);
+    if (them) await send(ctx, them.email, "Your climbOS authenticator was reset", `climbOS staff reset the authenticator app of your account. You were signed out everywhere, and you set up a new one the next time you sign in.\n\nIf you didn’t ask for this, change your password now and reply to this email.`);
   },
 });
 
 // Invitations from staff: to a team that exists, or to a new team the person will own.
 
-const INVITE_LIFE = 14 * DAY;
+const INVITE_LIFE = 14 * DAY, site = () => process.env.SITE_URL ?? "https://climbos.app";
 export const invite = internalMutation({
   args: { token: v.string(), email: v.string(), team: v.optional(v.id("teams")), role: v.optional(v.union(v.literal("admin"), v.literal("member"), v.literal("viewer"))), newTeam: v.optional(v.string()), credits: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const me = await provedStaff(ctx, args.token), email = normEmail(args.email);
     if (!isEmail(email)) fail("invalid", "That isn’t an email address.");
     if ((args.team ? 1 : 0) + (args.newTeam === undefined ? 0 : 1) !== 1) fail("invalid", "Choose a team, or name a new one.");
+    // Staff see a team's reports only as a member of it, so letting someone in is the team's own to do, or the platform owner's.
+    if (args.team && !isPlatformOwner(me.user.email)) fail("forbidden", "Only the platform owner can add people to a team. Ask the team’s owner to invite them.");
     const credits = Math.round(args.credits ?? 0);
     const most = grantMost(me.user.email);
     if (!(credits >= 0 && credits <= most)) fail("invalid", `Give up to ${most.toLocaleString("en-US")} credits.`);
@@ -216,6 +221,8 @@ export const invite = internalMutation({
     if (credits) await post(ctx, { team: team._id, ref: `grant:${randomToken(12)}`, kind: "grant", amount: credits * CREDIT, note: `Starting credit for ${email}`, by: me.user._id });
     await note(ctx, `climbOS staff (${me.user.email}) invited ${email} as ${role}${credits ? ` with ${credits.toLocaleString("en-US")} credits` : ""}`, { team: team._id });
     await inviteMail(ctx, email, "climbOS", team.name, role === "owner");
+    const owner = args.team && (await ctx.db.get(team.owner));
+    if (owner && owner.email !== email) await send(ctx, owner.email, `climbOS invited someone to ${team.name}`, `climbOS invited ${email} to your team ${team.name} as ${role === "admin" ? "an Admin" : role === "member" ? "a Member" : "a Viewer"}.\n\nIf you didn’t ask for this, reply to this email. You can cancel the invitation under Settings, Team: ${site()}/app/settings/team`);
     return team._id;
   },
 });

@@ -186,7 +186,13 @@ export const answerInvite = internalMutation({
 
 /** Why the waiting test of someone's competitor watch ends when they leave. */
 export const MAKER_LEFT = "The person who set up the watch left the team";
+/** What someone could only make as an admin ends with that: keys that work without them, and invitations nobody has answered. The team's history says which. */
+async function endAdminWork(ctx: MutationCtx, team: Id<"teams">, user: Id<"users">) {
+  for (const k of await ctx.db.query("apiKeys").withIndex("by_team", (q) => q.eq("team", team)).take(200)) if (k.by === user) { await ctx.db.delete(k._id); await note(ctx, `The API key “${k.name}” ended with its maker’s access`, { team }); }
+  for (const i of await ctx.db.query("invites").withIndex("by_team", (q) => q.eq("team", team)).take(500)) if (i.invitedBy === user) await ctx.db.delete(i._id);
+}
 export async function drop(ctx: MutationCtx, team: Id<"teams">, user: Id<"users">) {
+  await endAdminWork(ctx, team, user);
   const m = await membership(ctx, user, team);
   if (m) await ctx.db.delete(m._id);
   await cancelWaiting(ctx, team, { by: user }, MAKER_LEFT);
@@ -206,6 +212,7 @@ export const setRole = internalMutation({
     if (!m) fail("not_found", "That person isn’t in the team.");
     mayGrant(role, m.role, args.role);
     await ctx.db.patch(m._id, { role: args.role });
+    if (!atLeast(args.role, "admin")) await endAdminWork(ctx, team._id, args.user);
     // A Viewer sees no connected account, so theirs end. A Member keeps what they connected.
     if (args.role === "viewer") await forgetConnections(ctx, team._id, args.user);
     await note(ctx, `Made ${(await ctx.db.get(args.user))?.email} ${args.role}`, { team: team._id, user: user._id });

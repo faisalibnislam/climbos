@@ -193,6 +193,9 @@ async function hasRoom(ctx: MutationCtx, team: Doc<"teams">, intake: Intake, mor
 }
 const who = (a: Pick<Ask, "name" | "company" | "email">) => [a.name, a.company].filter(Boolean).join(", ") || a.email || "Someone";
 
+/** Words that go into an email to someone who may not have asked for it: without anything they could press. A website's own name, which is what most ask about, stays when it stands alone. */
+const noLinks = (t: string | undefined) => (t && /^[\w-]+(\.[\w-]+)+$/.test(t) ? t : t?.replace(/(https?:\/\/|www\.)\S*/gi, "").replace(/\b[\w-]+(\.[\w-]+)+(\/\S*)?/g, (m) => (/\.[a-z]{2,}(\/|$)/i.test(m) ? "" : m)).replace(/\s+/g, " ").trim());
+
 /** Hands in a request. The web server has checked what is asked for; the limits are checked and taken here, in one step. */
 export const add = internalMutation({
   args: { token: v.string(), once: v.optional(v.string()), type: v.string(), about: v.string(), site: v.optional(v.string()), input: v.string(), most: v.number(), email: v.string(), name: v.optional(v.string()), company: v.optional(v.string()), phone: v.optional(v.string()), ip: v.optional(v.string()) },
@@ -206,12 +209,14 @@ export const add = internalMutation({
     for (const [k, rule] of Object.entries(intake.ask) as [keyof typeof details, string][]) { if (rule === "needed" && !details[k]) fail("invalid", `Ask the person for their ${k === "company" ? "company" : k}.`); if (rule === "no") details[k] = undefined; }
     if (args.input.length > 400_000 || !(args.most > 0)) fail("invalid", "That request can’t be read.");
     if (args.ip) await limit(ctx, `ask:${intake._id}:${netOf(args.ip)}`, 5, DAY, "Too many audits were asked for from this connection today. Try again tomorrow.");
+    // For the team as well: each request sends an email to an address nobody has checked, and a team can have many connections.
     await limitDay(ctx, `asks:${intake._id}`, 200, "Too many audits were asked for today. Try again tomorrow.");
+    await limitDay(ctx, `asks:${team._id}`, (await ctx.db.query("ledger").withIndex("by_team", (q) => q.eq("team", team._id)).first()) ? 400 : 100, "Too many audits were asked for today. Try again tomorrow.");
     // One that was turned down or never worked doesn't count against anyone.
-    const recent = (rows: Ask[]) => rows.filter((a) => a.createdAt > now - WINDOW && a.state !== "refused" && a.state !== "failed").length;
+    const recent = (rows: Ask[]) => rows.filter((a) => a.createdAt > now - WINDOW && a.state !== "refused" && a.state !== "failed").length, confirmed = (rows: Ask[]) => recent(rows.filter((a) => a.state !== "confirm_email"));
     if (recent(await ctx.db.query("asks").withIndex("by_email", (q) => q.eq("intake", intake._id).eq("email", email)).order("desc").take(200)) >= intake.perPerson) fail("slow_down", "This email address already asked for an audit in the last 30 days.");
-    if (host && recent(await ctx.db.query("asks").withIndex("by_site", (q) => q.eq("intake", intake._id).eq("site", host)).order("desc").take(200)) >= intake.perSite) fail("slow_down", "This website was already audited in the last 30 days.");
-    const row = { team: team._id, intake: intake._id, ref: `req_${randomToken(16)}`, email, ...details, type: args.type.slice(0, 40), about: line(args.about, 200) ?? args.type, site: host, input: args.input, most: Math.round(args.most), once, month: monthOf(now), cost: 0, createdAt: now, updatedAt: now };
+    if (host && confirmed(await ctx.db.query("asks").withIndex("by_site", (q) => q.eq("intake", intake._id).eq("site", host)).order("desc").take(200)) >= intake.perSite) fail("slow_down", "This website was already audited in the last 30 days.");
+    const row = { team: team._id, intake: intake._id, ref: `req_${randomToken(16)}`, email, ...details, type: args.type.slice(0, 40), about: noLinks(line(args.about, 200)) || args.type, site: host, input: args.input, most: Math.round(args.most), once, month: monthOf(now), cost: 0, createdAt: now, updatedAt: now };
     if (intake.start === "confirm") {
       const secret = randomToken(24), id = await ctx.db.insert("asks", { ...row, state: "confirm_email", secret: await sha256(secret) }), a = (await ctx.db.get(id))!;
       await sendConfirm(ctx, team, intake, a, `${site()}/audit/${secret}`);

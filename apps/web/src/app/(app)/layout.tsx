@@ -15,6 +15,6 @@ const MAC = `addEventListener("contextmenu",function(e){var t=e.target;if(!(t in
 
 export default async function Layout({ children }: { children: React.ReactNode }) {
   const theme = (await cookies()).get("theme")?.value;
-  const mac = isMacApp(await headers());
-  return <html suppressHydrationWarning lang="en" data-app="" className={reckless.variable} data-mac={mac ? "" : undefined} data-theme={theme === "light" || theme === "dark" ? theme : undefined}><body className="h-dvh overflow-hidden">{mac && <script dangerouslySetInnerHTML={{ __html: MAC }} />}{children}</body></html>;
+  const asked = await headers(), mac = isMacApp(asked);
+  return <html suppressHydrationWarning lang="en" data-app="" className={reckless.variable} data-mac={mac ? "" : undefined} data-theme={theme === "light" || theme === "dark" ? theme : undefined}><body className="h-dvh overflow-hidden">{mac && <script nonce={asked.get("x-nonce") ?? undefined} dangerouslySetInnerHTML={{ __html: MAC }} />}{children}</body></html>;
 }

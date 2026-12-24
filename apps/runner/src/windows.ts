@@ -27,7 +27,7 @@ class Window {
   loading = false;
   /** Acts happen one after another, in the order they were sent. */
   private line: Promise<unknown> = Promise.resolve();
-  constructor(readonly owner: string, readonly person: string, readonly context: BrowserContext) {
+  constructor(readonly owner: string, readonly person: string, readonly context: BrowserContext, /** The address the person came to sign in to. */ readonly site: string) {
     context.on("page", (p) => this.add(p)); // "Sign in with…" often opens a window of its own
   }
   get tab() { return this.tabs.at(-1); }
@@ -55,6 +55,24 @@ class Window {
     };
     await Promise.race([go(), wait(10_000)]);
   }
+}
+
+/** Endings under which strangers have sites side by side. There only a site's own name is its own. */
+const SHARED = /(^|\.)(vercel\.app|netlify\.app|pages\.dev|workers\.dev|github\.io|herokuapp\.com|fly\.dev|web\.app|firebaseapp\.com|onrender\.com|webflow\.io|myshopify\.com|wixsite\.com|squarespace\.com|wordpress\.com|blogspot\.com|azurewebsites\.net|cloudfront\.net|amazonaws\.com|framer\.(app|website))$/;
+/** The part of a host that one owner has: shop.com of app.shop.com, shop.co.uk of www.shop.co.uk. */
+function ownerOf(host: string): string {
+  const parts = host.split("."), two = parts.slice(-2).join(".");
+  if (SHARED.test(host)) return host;
+  return parts.length > 2 && /^(co|com|org|net|gov|edu|ac|or|ne)\.[a-z]{2}$/.test(two) ? parts.slice(-3).join(".") : two;
+}
+/**
+ * What is kept of a sign-in: only what belongs to the site it is for. Someone who signs in "with Google" would otherwise hand every later visitor their Google account,
+ * and a link on the tested page could open it.
+ */
+export function ownSiteOnly(state: string, address: string): string {
+  const own = ownerOf(new URL(address).hostname.toLowerCase()), mine = (host: string) => { const h = host.replace(/^\./, "").toLowerCase(); return h === own || h.endsWith(`.${own}`); };
+  const all = JSON.parse(state) as { cookies?: { domain: string }[]; origins?: { origin: string }[] };
+  return JSON.stringify({ ...all, cookies: (all.cookies ?? []).filter((c) => mine(c.domain)), origins: (all.origins ?? []).filter((o) => URL.canParse(o.origin) && mine(new URL(o.origin).hostname)) });
 }
 
 export class Windows {
@@ -88,7 +106,7 @@ export class Windows {
         viewport: SIZE, deviceScaleFactor: 1, userAgent: text.agents.desktop, locale: "en-US", acceptDownloads: false, serviceWorkers: "block",
         ...(state ? { storageState: JSON.parse(state) as never } : {}),
       });
-      w = new Window(owner, person, context);
+      w = new Window(owner, person, context, address);
       try { tab = await context.newPage(); } catch (e) { await context.close().catch(() => {}); throw e; }
       await this.closeOf(person); // the same person may have asked twice at once
       this.open_.set(id, w);
@@ -122,7 +140,7 @@ export class Windows {
     let state = JSON.stringify(await w.context.storageState({ indexedDB: true }).catch(async () => await w.context.storageState()));
     if (state.length > 600_000) state = JSON.stringify(await w.context.storageState());
     await this.close(id);
-    return state;
+    return ownSiteOnly(state, w.site);
   }
   async drop(owner: string, id: string) { this.find(owner, id); await this.close(id); }
   private async close(id: string) { const w = this.open_.get(id); this.open_.delete(id); await w?.context.close().catch(() => {}); await this.rest(); }

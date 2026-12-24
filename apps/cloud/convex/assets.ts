@@ -5,8 +5,8 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
-import { caller, member } from "./access";
-import { DAY, fail } from "./lib";
+import { caller, limit, member } from "./access";
+import { DAY, fail, HOUR } from "./lib";
 import { DOCS, EMAILS, FETCHED_MIMES, MAX_SIZE, MIMES, mimeOf, NOTES, UNKNOWN } from "./uploads";
 
 export { MAX_SIZE, MIMES };
@@ -17,7 +17,11 @@ const READ_AT_START = [...EMAILS, ...DOCS, ...FETCHED_MIMES, "video/mp4", "video
 export const uploadUrl = internalMutation({
   args: { token: v.string(), team: v.id("teams") },
   returns: v.string(),
-  handler: async (ctx, args) => { await caller(ctx, args.token, args.team, "runs:write"); return await ctx.storage.generateUploadUrl(); },
+  handler: async (ctx, args) => {
+    const { team } = await caller(ctx, args.token, args.team, "runs:write");
+    await limit(ctx, `upload:${team._id}`, 200, HOUR, "That’s a lot of files in an hour. Wait a while, then go on.");
+    return await ctx.storage.generateUploadUrl();
+  },
 });
 
 /** Keeps an uploaded file for the team. It joins its test when the test starts. */

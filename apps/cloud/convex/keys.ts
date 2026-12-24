@@ -1,4 +1,5 @@
 // API keys, and sign-in for apps that connect to the remote MCP server (OAuth 2.1 with PKCE).
+import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -37,7 +38,7 @@ export const list = internalQuery({
   handler: async (ctx, args) => {
     const { team } = await member(ctx, args.token, args.team, "admin");
     const keys = await ctx.db.query("apiKeys").withIndex("by_team", (q) => q.eq("team", team._id)).take(50);
-    const grants = (await ctx.db.query("oauthGrants").withIndex("by_team", (q) => q.eq("team", team._id)).take(500)).filter((g) => g.kind === "refresh" && !g.used && g.expiresAt > Date.now());
+    const grants = (await ctx.db.query("oauthGrants").withIndex("by_team", (q) => q.eq("team", team._id)).order("desc").take(500)).filter((g) => g.kind === "refresh" && !g.used && g.expiresAt > Date.now());
     const apps = await Promise.all(grants.map(async (g) => ({
       family: g.family, at: g.createdAt, person: (await ctx.db.get(g.user))?.name ?? "",
       name: (await ctx.db.query("oauthClients").withIndex("by_client", (q) => q.eq("client", g.client)).unique())?.name ?? "An app",
@@ -50,10 +51,12 @@ export const list = internalQuery({
 export const touch = internalMutation({
   args: { token: v.string(), /** The door it came through. */ via: v.optional(door) },
   handler: async (ctx, { token, via }) => {
-    const hash = await sha256(token);
+    const hash = await sha256(token), k = await ctx.db.query("apiKeys").withIndex("by_hash", (q) => q.eq("hash", hash)).unique();
+    const app = k ? null : await ctx.db.query("oauthGrants").withIndex("by_hash", (q) => q.eq("hash", hash)).unique();
+    // Before anything is written: made-up keys would otherwise each leave a row.
+    if (!k && !app) fail("signed_out", "That key doesn’t work any more.");
     await limit(ctx, `api:${hash}`, 120, MINUTE, "More than 120 requests in a minute. Slow down.");
-    const k = await ctx.db.query("apiKeys").withIndex("by_hash", (q) => q.eq("hash", hash)).unique();
-    const team = k && via ? await ctx.db.get(k.team) : null;
+    const team = via ? await ctx.db.get((k ?? app)!.team) : null;
     if (team && via) await through(ctx, team, via);
     if (k && Date.now() - (k.usedAt ?? 0) > HOUR) await ctx.db.patch(k._id, { usedAt: Date.now() });
   },
@@ -131,8 +134,12 @@ export const approve = internalMutation({
 });
 
 async function revoke(ctx: MutationCtx, family: string) {
-  for (const g of await ctx.db.query("oauthGrants").withIndex("by_family", (q) => q.eq("family", family)).take(500)) await ctx.db.delete(g._id);
+  // Newest first: the tokens that work now go at once, and what is left of a long connection right after.
+  const some = await ctx.db.query("oauthGrants").withIndex("by_family", (q) => q.eq("family", family)).order("desc").take(500);
+  for (const g of some) await ctx.db.delete(g._id);
+  if (some.length === 500) await ctx.scheduler.runAfter(0, internal.keys.revokeRest, { family });
 }
+export const revokeRest = internalMutation({ args: { family: v.string() }, handler: async (ctx, { family }) => { await revoke(ctx, family); } });
 async function tokens(ctx: MutationCtx, g: Doc<"oauthGrants">) {
   const now = Date.now(), access = `cos_at_${randomToken()}`, refresh = `cos_rt_${randomToken()}`;
   const common = { client: g.client, user: g.user, team: g.team, scopes: g.scopes, family: g.family, createdAt: now };
@@ -154,7 +161,8 @@ export const exchange = internalMutation({
     if (g.kind === "code" && (g.redirect !== args.redirect || !same(await sha256(args.verifier ?? ""), g.challenge ?? "-"))) { await ctx.db.delete(g._id); return bad; }
     const user = await ctx.db.get(g.user);
     if (!user || user.suspended || !(await membership(ctx, g.user, g.team))) { await revoke(ctx, g.family); return bad; }
-    await ctx.db.patch(g._id, { used: true });
+    // Kept for a few days, so that a stolen one that is used again still ends the connection.
+    await ctx.db.patch(g._id, { used: true, expiresAt: Math.min(g.expiresAt, Date.now() + 3 * DAY) });
     return await tokens(ctx, g);
   },
 });

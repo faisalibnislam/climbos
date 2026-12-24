@@ -223,7 +223,7 @@ export async function queue(who: Who, raw: unknown, app: string) {
   }
 }
 /** Starts a conversation turn of the assistant on the chat app: the person's words or their yes or no, then a job for Claude's turn. */
-export async function queueAssistant(who: Who, app: string, a: { id: string | null; text?: string; yes?: boolean; page: string; macPages?: boolean; macEmails?: boolean; macAds?: boolean; macSocial?: boolean; macDocs?: boolean; /** And the types in MORE. */ macMore?: boolean; macScreenReader?: boolean }) {
+export async function queueAssistant(who: Who, app: string, a: { id: string | null; text?: string; yes?: boolean; asked?: string; page: string; macPages?: boolean; macEmails?: boolean; macAds?: boolean; macSocial?: boolean; macDocs?: boolean; /** And the types in MORE. */ macMore?: boolean; macScreenReader?: boolean }) {
   const w = { ...who, signal: new AbortController().signal, brain: once(null), chat: app, queue: queueFor(who, app), macPages: a.macPages === true, macEmails: a.macEmails === true, macAds: a.macAds === true, macSocial: a.macSocial === true, macDocs: a.macDocs === true, macMore: a.macMore === true, macScreenReader: a.macScreenReader === true };
   const { id, said, waiting: request } = await sayOrDecide(w, a);
   if (!request) return { id, job: null, said }; // nothing for Claude to do

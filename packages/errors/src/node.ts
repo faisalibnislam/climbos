@@ -16,8 +16,8 @@ export function startErrors(o: { app: "runner" | "helper"; release?: string }): 
       dataCollection: collectNothing,
       tracesSampleRate: 0,
       defaultIntegrations: false,
-      // Strict keeps Node's own way: a promise nobody caught still stops the process, after it is reported.
-      integrations: [Sentry.onUncaughtExceptionIntegration(), Sentry.onUnhandledRejectionIntegration({ mode: "strict" })],
+      // A promise nobody caught is carryOn's to tell of.
+      integrations: [Sentry.onUncaughtExceptionIntegration()],
       beforeSend: (event, hint) => scrubEvent(codesOnly(event, hint.originalException)),
       beforeBreadcrumb: () => null,
       initialScope: { tags: { app: o.app } },
@@ -34,4 +34,14 @@ export function startErrors(o: { app: "runner" | "helper"; release?: string }): 
 /** Reports an error that was caught. Does nothing until startErrors has started. */
 export function reportError(e: unknown, tags?: { run?: string; route?: string }): void {
   void loading?.then((Sentry) => { Sentry?.captureException(e, tags ? { tags } : undefined); });
+}
+let going = false;
+/**
+ * Keeps the process up when a promise fails and nobody caught it. A tested page can cause that through the browser's own channel, and every test on the machine would end with it.
+ * The failure is reported and written down. An error thrown outside a promise still stops the process, since nothing is known of its state then.
+ */
+export function carryOn(): void {
+  if (going) return;
+  going = true;
+  process.on("unhandledRejection", (e) => { console.error("nobody caught", e instanceof Error ? e.message : String(e).slice(0, 300)); reportError(e instanceof Error ? e : new Error("A promise failed and nobody caught it")); });
 }

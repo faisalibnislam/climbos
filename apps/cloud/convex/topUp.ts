@@ -133,7 +133,9 @@ export const save = internalMutation({
   handler: async (ctx, { token, team: id, ...next }) => {
     const { team, user } = await member(ctx, token, id, "owner"), t = team.topUp;
     // An order that hasn't been paid stays, and so does the wait of one being made, so neither can be made twice.
-    const topUp = { ...next, on: true, by: user._id, order: t?.order, waitUntil: t?.problem ? undefined : t?.waitUntil };
+    // It belongs to the card and the package it was made for: a new owner, or another package, starts with an order of its own.
+    const goesOn = t?.by === user._id && t.pack === next.pack;
+    const topUp = { ...next, on: true, by: user._id, order: goesOn ? t.order : undefined, waitUntil: goesOn && !t.problem ? t.waitUntil : undefined };
     await ctx.db.patch(team._id, { topUp });
     await note(ctx, `Turned on automatic top-up: the $${next.pack} package when fewer than ${saysCredits(next.below)} are left, at most $${next.monthLimit / DOLLAR} a month`, { team: team._id, user: user._id });
     await topUpIfLow(ctx, { ...team, topUp });

@@ -122,11 +122,20 @@ describe("startErrors with a DSN", () => {
     await vi.waitFor(() => expect(sentry.captureException).toHaveBeenCalled());
     const o = (sentry.init.mock.calls.at(-1) as unknown as [Record<string, unknown>])[0];
     expect(o).toMatchObject({ dsn: "https://key@o1.ingest.us.sentry.io/2", environment: "staging", release: "1.7.1", dataCollection: collectNothing, tracesSampleRate: 0, defaultIntegrations: false, initialScope: { tags: { app: "helper" } } });
-    expect(o.integrations).toHaveLength(2);
+    expect(o.integrations).toEqual([{ name: "OnUncaughtException" }]); // a promise nobody caught is told of by carryOn, and the runner goes on
     expect((o.beforeBreadcrumb as () => unknown)()).toBeNull();
     const send = o.beforeSend as (e: object, hint: object) => object;
     expect(send({ user: { email: "ann@x.com" } }, {})).toEqual({});
     expect(send({ exception: { values: [{ type: "Error", value: "The page said Ann" }] } }, { originalException: new Error("The page said Ann") })).toEqual({ exception: { values: [{ type: "Error", value: "" }] } });
     expect(sentry.captureException).toHaveBeenCalledWith(expect.any(Error), { tags: { run: "r1" } });
+  });
+});
+
+describe("addresses that are keys", () => {
+  it("lose the key and keep the page", () => {
+    const at = (url: string) => (scrubEvent({ request: { url, method: "GET" } } as never) as { request?: { url?: string } } | null)?.request?.url;
+    expect(["/r/AbC123_x", "/stop/tok-en", "/audit/s3cret", "/audit/news/k3y", "/api/updated/h00k"].map((p) => at(`https://climbos.app${p}?x=1`))).toEqual(["/r/", "/stop/", "/audit/", "/audit/news/", "/api/updated/"].map((p) => `https://climbos.app${p}[secret]`));
+    expect(at("https://climbos.app/app/tests/66581e11-33b8-48b9-a123-561002443eb2")).toContain("/app/tests/66581e11");
+    expect(scrubText("Failed at https://climbos.app/r/AbC123_x")).toBe("Failed at https://climbos.app/r/[secret]");
   });
 });

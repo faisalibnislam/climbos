@@ -33,7 +33,7 @@ export const site = () => process.env.SITE_URL ?? "https://climbos.app";
 export const list = internalQuery({
   args: { token: v.string(), team: v.id("teams") },
   handler: async (ctx, args) => {
-    const { team } = await member(ctx, args.token, args.team, "viewer");
+    const { team, role } = await member(ctx, args.token, args.team, "viewer");
     const rows = await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(MOST);
     const room = budget(), out = [];
     // One after another, so every schedule's newest grades come before the budget ends. `more`: this one has older grades that were too much to read.
@@ -43,7 +43,7 @@ export const list = internalQuery({
       const tests = await some(room, ctx.db.query("runs").withIndex("by_schedule", (q) => q.eq("schedule", s._id)).order("desc"), 12);
       out.push({
       id: s._id as string, host: s.host, url: s.url, every: s.every, on: s.on, nextAt: s.nextAt, lastAt: s.lastAt || null, visitors: s.visitors, limit: s.limit, /** The most one round of its tests can spend, every audience together. */ most: s.audiences?.reduce((n, a) => n + a.limit, 0) ?? s.limit, kind: s.kind, drop: s.drop, folder: (s.folder ?? null) as string | null,
-      problem: s.problem ?? null, hook: `${site()}/api/updated/${s.hook}`, by: (await ctx.db.get(s.by))?.name ?? "",
+      problem: s.problem ?? null, /** Whoever has it can start a paid test, so only those who may start one get it. */ hook: atLeast(role, "member") ? `${site()}/api/updated/${s.hook}` : null, by: (await ctx.db.get(s.by))?.name ?? "",
       more: room.more && tests.length < 12,
       grades: tests.filter((r) => !r.deletedAt && r.status === "finished").map((r) => ({ uuid: r.uuid, score: r.score ?? null, date: r.date })).reverse(),
       /** The audiences it runs together, when it runs more than one. */ audiences: s.audiences?.map((a) => a.name) ?? null,

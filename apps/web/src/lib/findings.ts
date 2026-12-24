@@ -1,4 +1,5 @@
 // Findings as data: in groups, as CSV, and the before and after of a retest. No React here, so it can be tested.
+import { cell } from "@/lib/csv";
 import { completed, pageOf, problemId, title, type Finding, type FindingArea, type Run, type Severity, type Step, type Visit } from "@climbos/engine";
 
 /** A problem as the Problems list keeps it, as far as these need it. */
@@ -15,7 +16,6 @@ export function groupFindings(run: Run, all: Finding[], by: By): { name: string;
   return [...groups].map(([name, findings]) => ({ name, findings })).sort((a, b) => (order.length ? order.indexOf(a.name) - order.indexOf(b.name) : Number(a.name === NO_PAGE) - Number(b.name === NO_PAGE) || b.findings.length - a.findings.length || (a.name < b.name ? -1 : 1)));
 }
 
-const cell = (v: string | number) => (/[",\n\r]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v));
 /** Every finding as a row: reach, severity, fix, where it stands across tests, who owns it, and a link. */
 export function findingsCsv(run: Run, id: string, all: Finding[], problems: Kept[], people: { id: string; name: string; email: string }[], origin: string) {
   const n = completed(run).length;

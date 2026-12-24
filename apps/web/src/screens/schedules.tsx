@@ -52,7 +52,7 @@ function One({ s }: { s: Schedule }) {
       </Pad>
       {open && <div id={id} className="divide-y divide-line">
         <Row title="Email me when the grade drops by" note="Grades move a few points between tests of the same website.">{can ? <NumberField label="Points the grade drops" min={1} max={50} value={s.drop} onChange={(drop) => void change({ drop })} /> : <span className="tabular-nums">{s.drop}</span>}<span className="text-fg-2">points</span></Row>
-        {s.every === "update" && <Row title="Tell climbOS about an update" note={`Add this address as a deploy hook or webhook with your website’s host, sent as POST. Without it, climbOS looks for changed words once a day. Tests start at most once in 20 hours.`}><Copy text={s.hook} label="Copy address" /></Row>}
+        {s.every === "update" && s.hook && <Row title="Tell climbOS about an update" note={`Add this address as a deploy hook or webhook with your website’s host, sent as POST. Without it, climbOS looks for changed words once a day. Tests start at most once in 20 hours.`}><Copy text={s.hook} label="Copy address" /></Row>}
         <Row title={can ? "Delete this schedule" : "This schedule"} note={`Set up by ${s.by || "someone who left"}.`}>{can && <Button disabled={busy} onClick={() => setDeletes(true)}>Delete…</Button>}</Row>
       </div>}
       <Confirm open={deletes} title="Delete this schedule?" text="No more tests start from it. Its reports stay." actions={[{ title: "Delete", danger: true, onClick: () => void act(async () => { await call("schedules.remove", { team, id: s.id }); refresh("schedules.list"); }) }]} onClose={() => setDeletes(false)} />

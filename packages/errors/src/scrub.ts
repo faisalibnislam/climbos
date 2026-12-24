@@ -20,11 +20,14 @@ const MOST = 300;
 /** Text up to its query or fragment, without a sign-in part. Keeps addresses like app:///_next/x.js as they are. */
 const noQuery = (raw: string) => raw.replace(/[?#].*$/, "").replace(/^([a-z][a-z\d+.-]*:\/\/)[^/@]*@/i, "$1");
 
-/** A URL's origin and path: no sign-in part, query or fragment. */
+/** Pages whose address is the key to them: whoever reads it could open the report, answer for the person or start a test. */
+const SECRET = /^(\/(?:r|stop|audit(?:\/news)?|api\/updated|link|connect)\/)[^/?#]+/;
+const noSecret = (path: string) => path.replace(SECRET, "$1[secret]");
+/** A URL's origin and path: no sign-in part, query, fragment or secret. */
 function urlPath(raw: string): string {
   try {
     const u = new URL(raw);
-    return u.origin === "null" ? noQuery(raw) : `${u.origin}${u.pathname}`;
+    return u.origin === "null" ? noQuery(raw) : `${u.origin}${/(^|\.)climbos\.app$|^localhost$/.test(u.hostname) || SECRET.test(u.pathname) ? noSecret(u.pathname) : u.pathname}`;
   } catch {
     return noQuery(raw);
   }
@@ -33,7 +36,7 @@ function urlPath(raw: string): string {
 /** Only the path of an address in a navigation breadcrumb, whether it came whole or as a path. */
 function pathOnly(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
-  try { return new URL(raw, "http://x.invalid").pathname; } catch { return raw.replace(/[?#].*$/, ""); }
+  try { return noSecret(new URL(raw, "http://x.invalid").pathname); } catch { return noSecret(raw.replace(/[?#].*$/, "")); }
 }
 
 /** The first line only, without tokens, quoted text, markup, emails, phone numbers or URL queries, at most 300 characters. */

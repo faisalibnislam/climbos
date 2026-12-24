@@ -1,5 +1,6 @@
 "use client";
 // Every action that used credits, and the credits that came in. The platform owner also sees what Claude cost.
+import { cell } from "@/lib/csv";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useData, type Answer } from "@/lib/call";
@@ -34,7 +35,6 @@ function span(r: Range): { from: number; to: number } {
 const spent = (lines: Line[], from: number, to: number) => lines.reduce((s, l) => (l.kind !== "credit" && l.at >= from && l.at < to ? s + l.amount : s), 0);
 
 function csv(lines: Line[], owner: boolean) {
-  const cell = (v: string | number) => (/[",\n]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v));
   const rows = [["Date", "Action", "Type", "By", "Credits", ...(owner ? ["Cost at Anthropic (USD)"] : [])], ...lines.map((l) => [new Date(l.at).toISOString(), l.label, TYPE_NAME[l.kind] ?? "Other", l.by ?? "", ((l.kind === "credit" ? 1 : -1) * l.amount / 10_000).toFixed(2), ...(owner ? [l.cost === null ? "" : (l.cost / 1_000_000).toFixed(4)] : [])])];
   const url = URL.createObjectURL(new Blob([rows.map((r) => r.map(cell).join(",")).join("\n")], { type: "text/csv" }));
   const a = document.createElement("a");

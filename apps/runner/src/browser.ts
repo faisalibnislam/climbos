@@ -1,4 +1,5 @@
 // One visitor's private browser in the cloud: WebKit, with its own cookies and storage, gone when the visit ends.
+import { randomUUID } from "node:crypto";
 import { cutUnits, differs, extraScripts, imageScale, noHalves, OwnFault, sameSite, scripts, text, viewport, type Around, type Browser, type Device, type Need, type Page, type Picture, type Point } from "@climbos/engine";
 import { SCENE_HOST, type Scene } from "@climbos/scenes";
 import { webkit, type Browser as Engine, type BrowserContext, type Frame, type Page as Tab, type Request, type Route } from "playwright";
@@ -34,13 +35,17 @@ return {now: n('now'), min: n('min'), max: n('max')};`;
  * The same guard the Mac app puts in every page. It stops anything final: sending a form, paying, changing an account.
  * Reports go through a binding that the page can't find, and links that open a new tab load in this one.
  */
-export const guard = (device: Device, signedIn: boolean) => `(() => {
-const wgPost = window.__climbPost; try { delete window.__climbPost } catch (e) {}
+export const guard = (device: Device, signedIn: boolean, word = "") => `(() => {
+const wgSay = window.__climbPost, wgRaw = window.__playwright__binding__, wgWrite = JSON.stringify, wgWord = ${JSON.stringify(word)}; let wgCount = 1e6; try { delete window.__climbPost } catch (e) {}
+// The page can replace every step of Playwright's own way out and read what passes. So this goes straight to the browser, through copies taken before the page's code ran.
+const wgPost = (m) => { if (!wgWord) return wgSay(m); const said = wgWrite({ kind: m.kind, label: m.label, word: wgWord }); if (wgRaw) wgRaw(wgWrite({ name: '__climbPost', seq: ++wgCount, serializedArgs: [said] })); else wgSay(said); };
 ${s.guard.replace("webkit.messageHandlers.wg.postMessage", "wgPost").replace("signedIn = false, phone = false", `signedIn = ${signedIn}, phone = ${device === "phone"}`)}
 window.open = u => { if (u) location.href = u; return null; };
 })();`;
 
-export async function launch(proxy: Proxy): Promise<Engine> { return await webkit.launch({ proxy: { server: proxy.url } }); }
+/** What a browser is started with: everything but the runner's own secrets. A page that broke out of the browser would find them there. */
+export const browserEnv = (all: NodeJS.ProcessEnv = process.env): Record<string, string> => Object.fromEntries(Object.entries(all).filter((x): x is [string, string] => x[1] !== undefined && !/SECRET|TOKEN|KEY|PASSW|DSN|CREDENTIAL|^CLOUD_URL$/i.test(x[0])));
+export async function launch(proxy: Proxy): Promise<Engine> { return await webkit.launch({ proxy: { server: proxy.url }, env: browserEnv() }); }
 
 /** One browser for many callers. It starts when it is first needed, and a new one starts after it failed to start or broke, such as when the memory ran out. */
 export class Shared {
@@ -107,6 +112,14 @@ const MARK = `const seen = (document.body ? document.body.innerText : '').replac
   return h.toString(36);`;
 /** Where a press leads: the address of the link under it, if there is one. */
 const LEADS = `const a = document.elementFromPoint(x, y)?.closest('a[href]'); return a && /^https?:$/.test(a.protocol) && !a.hasAttribute('download') ? a.href : null;`;
+/** What came over the channel to the runner, or null when it isn't the guard's. */
+const heardFrom = (said: unknown): { kind?: unknown; label?: unknown; word?: unknown } | null => { try { return typeof said === "string" && said.length < 2000 ? (JSON.parse(said) as object) : null; } catch { return null; } };
+/** The most one of the runner's scripts may bring back from a page, in characters. */
+const MOST_SAID = 2_000_000;
+/** Copies of what the runner's scripts need, taken before the page's own code runs and frozen under a name it can't guess. */
+const OWN_TOOLS = (name: string) => `Object.defineProperty(window, "${name}", { value: Object.freeze({ make: Function, write: JSON.stringify }) });`;
+/** A length or a place on a page, as a number that makes sense. */
+const size = (n: unknown): number => (typeof n === "number" && Number.isFinite(n) ? Math.min(10_000_000, Math.max(0, Math.round(n))) : 0);
 /** What can be pressed on the screen that was just pictured, and where it was. */
 const SEEN = `const all = [...document.querySelectorAll('a[href],button,input,select,textarea,summary,label,[role=button],[role=link],[role=tab],[role=menuitem],[onclick]')].slice(0, 3000);
   Object.defineProperty(window, '__climbSeen', { value: all.map((e) => [e, e.getBoundingClientRect()]).filter(([, r]) => r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight), configurable: true, enumerable: false }); return true;`;
@@ -145,7 +158,7 @@ export class CloudBrowser implements Browser {
   private readonly ears: Ears;
 
   private constructor(readonly device: Device, private need: Need, readonly context: BrowserContext, readonly tab: Tab, private proxy: Proxy, private scene: Scene | undefined,
-    /** In a scene: the addresses it asked for outside itself, all refused. */ readonly blocked: string[]) { this.zoom = need === "lowVision" ? 1.5 : 1; this.ears = new Ears(tab); }
+    /** In a scene: the addresses it asked for outside itself, all refused. */ readonly blocked: string[], /** Where a page keeps the runner's untouched copies of Function and JSON.stringify. */ private tools: string) { this.zoom = need === "lowVision" ? 1.5 : 1; this.ears = new Ears(tab); }
 
   /** With a scene, the browser shows that page on its private host and nothing else. `colorScheme` is the screen's light or dark mode, when the test asks for one. `manners` is for a site that isn't the team's own. */
   static async open(engine: Engine, device: Device, need: Need, proxy: Proxy, signal?: AbortSignal, signIn?: string | null, locale = "en-US", scene?: Scene, colorScheme?: "light" | "dark", manners?: Manners): Promise<CloudBrowser> {
@@ -158,8 +171,11 @@ export class CloudBrowser implements Browser {
     });
     try {
       let browser: CloudBrowser | null = null;
-      await context.exposeBinding("__climbPost", (_, m: { kind?: string; label?: string }) => browser?.received(String(m?.kind), String(m?.label ?? "")));
-      await context.addInitScript(manners ? `${noForms.before}\n${guard(device, Boolean(signIn))}\n${noForms.after}` : guard(device, Boolean(signIn)));
+      // A page can find the channel to the runner, but not this word, which only the guard's own code holds.
+      const word = randomUUID(), tools = `__${randomUUID().replaceAll("-", "")}`;
+      await context.exposeBinding("__climbPost", (_, said: unknown) => { const m = heardFrom(said); if (m?.word === word) browser?.received(String(m.kind), String(m.label ?? "")); });
+      await context.addInitScript(OWN_TOOLS(tools));
+      await context.addInitScript(manners ? `${noForms.before}\n${guard(device, Boolean(signIn), word)}\n${noForms.after}` : guard(device, Boolean(signIn), word));
       if (need === "screenReader") await context.addInitScript(LISTENS);
       const blocked: string[] = [];
       if (scene) {
@@ -170,7 +186,7 @@ export class CloudBrowser implements Browser {
       }
       if (manners && !scene) await context.route("**/*", async (route) => { if (browser) await browser.politely(route, manners).catch(() => {}); else await route.abort("blockedbyclient"); });
       const tab = await context.newPage();
-      browser = new CloudBrowser(device, need, context, tab, proxy, scene, blocked);
+      browser = new CloudBrowser(device, need, context, tab, proxy, scene, blocked, tools);
       browser.listen();
       if (manners && !scene) {
         // WebKit makes de-DE of de, so it is asked rather than told.
@@ -212,7 +228,7 @@ export class CloudBrowser implements Browser {
   }
 
   private received(kind: string, label: string) {
-    if (kind === "stopped") this.stopped.push(cutUnits(label, 120) || "Submit");
+    if (kind === "stopped" && this.stopped.length < 50) this.stopped.push(cutUnits(label, 120) || "Submit");
     if (kind === "error" && this.errors.length < 50) this.errors.push(cutUnits(label, 200));
   }
   private listen() {
@@ -250,8 +266,14 @@ export class CloudBrowser implements Browser {
   /** Runs one of the engine's scripts, whose words are the names of its inputs. */
   async run<T>(script: string, inputs: Record<string, unknown> = {}, where: Pick<Tab, "evaluate"> | Frame = this.tab): Promise<T | null> {
     try {
-      const work = where.evaluate(([body, names, values]) => (new Function(...names, body) as (...a: unknown[]) => unknown)(...values), [script, Object.keys(inputs), Object.values(inputs)] as [string, string[], unknown[]]);
-      return clean((await Promise.race([work, wait(8000).then(() => null)])) as T | null);
+      const work = where.evaluate(async ([body, names, values, tools, most]) => {
+        // The page may have replaced its own. These were taken before any of its code ran. Measured here, so that an answer too large never leaves the page.
+        const own = (window as unknown as Record<string, { make: FunctionConstructor; write: typeof JSON.stringify } | undefined>)[tools] ?? { make: Function, write: JSON.stringify };
+        const said = own.write(await (new own.make(...names, body) as (...a: unknown[]) => unknown)(...values));
+        return typeof said === "string" && said.length <= most ? said : null;
+      }, [script, Object.keys(inputs), Object.values(inputs), this.tools, MOST_SAID] as [string, string[], unknown[], string, number]);
+      const said = await Promise.race([work, wait(8000).then(() => null)]);
+      return typeof said === "string" ? clean(JSON.parse(said) as T) : null;
     } catch { return null; }
   }
 
@@ -290,7 +312,7 @@ export class CloudBrowser implements Browser {
   async state(): Promise<Page> {
     const d = await this.run<{ url: string; title: string; y: number; height: number; view: number; text: number }>(s.state);
     const mark = d ? await this.run<string>(MARK) : null;
-    return d ? { url: d.url, title: d.title, y: d.y, height: d.height, view: d.view, textLength: d.text, ...(mark ? { mark } : {}) } : { url: this.tab.url(), title: "", y: 0, height: 0, view: 0, textLength: 0 };
+    return d ? { url: this.tab.url(), title: String(d.title ?? "").slice(0, 1000), y: size(d.y), height: size(d.height), view: size(d.view), textLength: size(d.text), ...(mark ? { mark } : {}) } : { url: this.tab.url(), title: "", y: 0, height: 0, view: 0, textLength: 0 };
   }
   async picture(): Promise<Picture> {
     let png: Buffer;
@@ -344,10 +366,12 @@ export class CloudBrowser implements Browser {
   async hover(p: Point) { const q = this.at(p); await this.act(() => this.tab.mouse.move(q.x, q.y)); await wait(120); }
   async click(p: Point) {
     const q = this.at(p), moved = await this.run<Point | null>(MOVED, q);
-    if (moved) p = { x: moved.x * this.zoom, y: moved.y * this.zoom };
+    // The page answers this, so it counts only as a place on the screen.
+    const screen = viewport(this.device), at = moved && Number.isFinite(moved.x) && Number.isFinite(moved.y) ? { x: moved.x * this.zoom, y: moved.y * this.zoom } : null;
+    if (at && at.x >= 0 && at.y >= 0 && at.x < screen.width && at.y < screen.height) p = at;
     await this.hover(p);
     const from = pageOf(this.tab.url()), to = await this.run<string | null>(LEADS, this.at(p));
-    this.leads = to && pageOf(to) !== from ? { from, until: Date.now() + LATE } : null;
+    this.leads = typeof to === "string" && pageOf(to) !== from ? { from, until: Date.now() + LATE } : null;
     await this.act(() => this.tab.mouse.down());
     await wait(60);
     await this.act(() => this.tab.mouse.up());

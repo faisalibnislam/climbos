@@ -1,5 +1,6 @@
 "use client";
 // The assistant: a button at the bottom right of every page that opens a chat. It asks before anything that costs, sends or deletes.
+import { ownPage } from "@/lib/own-page";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { call, Problem, refresh, useData, type Answer } from "@/lib/call";
@@ -42,7 +43,7 @@ function Chat() {
   const after = (s: Said) => {
     if (!alive.current) return; // they changed team meanwhile
     setChat(s); localStorage.setItem(keptKey, s.id); refresh("chats.list", "runs.list", "runs.sets", "credits.balance", "teams.get");
-    if (s.go && s.go !== path) router.push(s.go);
+    const to = ownPage(s.go); if (to && to !== path) router.push(to);
   };
   /** Whether it worked. What went wrong shows in the chat. */
   const doing = async (what: string, work: () => Promise<void>) => {
@@ -52,7 +53,7 @@ function Chat() {
   };
   const run = (what: string, work: () => Promise<Said>) => doing(what, async () => after(await work()));
   /** With a chat app chosen, it takes Claude's turn: the chat waits for its job, then opens again with the answer. */
-  const handOff = (what: string, app: string, a: { text?: string; yes?: boolean }) => doing(what, async () => {
+  const handOff = (what: string, app: string, a: { text?: string; yes?: boolean; asked?: string }) => doing(what, async () => {
     const r = await call("chat.assistant", { team, app, id: chat?.id ?? null, ...a, page: path, ...macSays(macInfo) }); if (r.said) after(r.said); else { localStorage.setItem(keptKey, r.id); setJob({ uuid: r.job!, chat: r.id }); void call("assistant.open", { team, id: r.id }).then(setChat, () => {}); }
   });
   const send = async (words: string) => {
@@ -61,7 +62,7 @@ function Chat() {
     const sent = await (byChat ? handOff("Handing it over", byChat, { text: t }) : run("Thinking", () => call("assistant.say", { team, id: chat?.id ?? null, text: t, page: path })));
     if (!sent) setText((now) => now || t); // so they needn't type it again
   };
-  const decide = (yes: boolean) => chat && !job && void (byChat ? handOff(yes ? "Handing it over" : "Thinking", byChat, { yes }) : run(yes ? "Doing it" : "Thinking", () => call("assistant.decide", { team, id: chat.id, yes, page: path })));
+  const decide = (yes: boolean) => chat?.pending && !job && void (byChat ? handOff(yes ? "Handing it over" : "Thinking", byChat, { yes, asked: chat.pending!.id }) : run(yes ? "Doing it" : "Thinking", () => call("assistant.decide", { team, id: chat.id, yes, asked: chat.pending!.id, page: path })));
   const fresh = () => { setChat(null); setError(null); localStorage.removeItem(keptKey); box.current?.focus(); };
   const drop = (id: Said["id"]) => void doing("Deleting the chat", async () => { await call("chats.remove", { team, id }); fresh(); refresh("chats.list"); });
   const pending = chat?.pending, typed = text.trim().length > 0, taken = Boolean(busy) || job !== null;
@@ -109,7 +110,7 @@ function Chat() {
               </div>
             )}
             {busy && <Waiting now text={`${busy}…`} />}
-            {job && <ChatJob uuid={job.uuid} done={(j) => { const id = job.chat, go = (JSON.parse(j.result ?? "{}") as { go?: string }).go; setJob(null); void run("Opening the answer", () => call("assistant.open", { team, id })).then(() => { if (go && go !== path) router.push(go); }); }} />}
+            {job && <ChatJob uuid={job.uuid} done={(j) => { const id = job.chat, go = (JSON.parse(j.result ?? "{}") as { go?: string }).go; setJob(null); void run("Opening the answer", () => call("assistant.open", { team, id })).then(() => { const to = ownPage(go); if (to && to !== path) router.push(to); }); }} />}
             {error && <Notice text={error} />}
             <div ref={end} />
           </div>

@@ -47,7 +47,8 @@ export function seed(early: Early) {
   for (const { fn, args, value } of early) {
     const key = keyOf(fn, args);
     if (kept.has(key)) continue;
-    const loading: Promise<void> = value.catch(() => null).then((got) => {
+    // React's promise for something the server sends is not a whole one: its `then` gives nothing back. So it is put into one that is.
+    const loading: Promise<void> = new Promise<{ value: unknown } | null>((done) => { value.then(done, () => done(null)); }).then((got) => {
       if (kept.get(key)?.loading !== loading) return;
       if (got) kept.set(key, { value: got.value, at: Date.now() }); else kept.delete(key);
       if (!got) return load(fn, args as never);

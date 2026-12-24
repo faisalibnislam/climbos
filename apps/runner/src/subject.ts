@@ -8,7 +8,7 @@ import { contentChecks, emailOf, linksOf, textOf, type Email } from "@climbos/em
 import { authChecks, type Dns } from "@climbos/email/node";
 import { docFacts, isPdf as isPdfFile, officeRefusal, pageChecks, scene as draw, SCENE_URL, speechOf, PAGE_PICTURE, PAGE_PIXELS, PAGE_WIDTHS, pictureSize, shelfOf, type Scene, type SceneFile, type SceneOptions } from "@climbos/scenes";
 import { webkit, type Browser as Engine, type Route } from "playwright";
-import { CloudBrowser } from "./browser.ts";
+import { browserEnv, CloudBrowser } from "./browser.ts";
 import type { Proxy } from "./net.ts";
 import { officeParts, UNREAD_DOC } from "./office.ts";
 import { shrunk, whole } from "./shrink.ts";
@@ -420,7 +420,7 @@ type PageText = { text: string; smallest: number | null };
 export async function pdfPages(pdf: Uint8Array, most = MOST_PAGES, engine?: Engine, o: { signal?: AbortSignal; until?: number } = {}): Promise<{ pages: Uint8Array[]; total: number; texts: PageText[] }> {
   o.signal?.throwIfAborted();
   const folder = pdfjs();
-  const own = engine ? null : await webkit.launch(), browser = engine ?? own!;
+  const own = engine ? null : await webkit.launch({ env: browserEnv() }), browser = engine ?? own!;
   const context = await browser.newContext({ viewport: { width: WIDTH, height: 800 }, acceptDownloads: false, serviceWorkers: "block" });
   try {
     await context.route("**/*", (route) => servePdf(route, pdf, folder));

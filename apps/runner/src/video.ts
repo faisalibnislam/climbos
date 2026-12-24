@@ -1,3 +1,4 @@
+import { browserEnv } from "./browser.ts";
 // An uploaded video as still pictures, taken by WebKit's own player. Nobody has checked the file, so it is read in a sealed browser
 // of its own: no network, nothing shared with the browser visitors use, a limit on every step, and closed whatever happens.
 import { frameTimes, shown, videoInfo, videoRefusal, type Cue } from "@climbos/scenes";
@@ -142,7 +143,7 @@ export async function videoFrames(video: Uint8Array, o: { signal?: AbortSignal; 
 
 /** The built-in clip's tone as this browser reads it, for the machine's own check. */
 export async function tinySound(): Promise<Uint8Array | null> {
-  const browser = await webkit.launch({ proxy: { server: "http://127.0.0.1:9" }, timeout: OPEN_SECONDS * 1000 });
+  const browser = await webkit.launch({ proxy: { server: "http://127.0.0.1:9" }, env: browserEnv(), timeout: OPEN_SECONDS * 1000 });
   try { return await soundOf(await openTab(browser, new Uint8Array(Buffer.from(TINY_CLIP, "base64")))); } finally { await browser.close(); }
 }
 
@@ -156,7 +157,7 @@ async function read(video: Uint8Array, info: NonNullable<ReturnType<typeof video
   const end = Math.min(until, Date.now() + FILE_SECONDS * 1000), left = () => (end - Date.now()) / 1000;
   const step = <T>(most: number, work: Promise<T>) => within(Math.min(most, Math.max(LEAST_SECONDS, left())), work, signal);
   // The proxy leads nowhere, so anything that got past the page's one rule would still reach nothing.
-  const launching = webkit.launch({ proxy: { server: "http://127.0.0.1:9" }, timeout: OPEN_SECONDS * 1000 });
+  const launching = webkit.launch({ proxy: { server: "http://127.0.0.1:9" }, env: browserEnv(), timeout: OPEN_SECONDS * 1000 });
   try {
     const frames: Frame[] = [];
     let late = false;

@@ -44,6 +44,8 @@ export const sweep = internalMutation({
       ...(await ctx.db.query("connectStarts").withIndex("by_expiry", (q) => q.lt("expiresAt", now)).take(500)),
     ];
     for (const row of old) await ctx.db.delete(row._id);
+    // A full batch means there may be more.
+    if (old.length >= 500) await ctx.scheduler.runAfter(0, internal.crons.sweep, {});
     await dropLostMacs(ctx);
   },
 });

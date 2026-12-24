@@ -8,7 +8,7 @@ import { CloudError } from "@climbos/cloud/client";
 import { ChatBrain, chatApp, chatSummary, ClaudeError, StreamReader, WrongAnswer, type Brain, type Run, type Subject } from "@climbos/engine";
 import { clean, parseEml } from "@climbos/email";
 import { scene, SCENE_URL, type Scene } from "@climbos/scenes";
-import { startErrors } from "@climbos/errors/node";
+import { carryOn, startErrors } from "@climbos/errors/node";
 import { CloudBrowser, launch } from "./browser.ts";
 import type { Cloud } from "./gateway.ts";
 import { isPublic, resolve, startProxy, type Reach } from "./net.ts";
@@ -183,6 +183,7 @@ const TINY_SERIES: Subject = { type: "sequence", title: "Welcome", files: ["a.em
 const TINY_REPLY: Subject = { type: "support", title: "Replies", text: "=== Exchange 1 ===\nWhere is my parcel?\n--- reply ---\nIt comes on Friday.", files: [], fields: { seed: "check" } };
 
 async function main() {
+  carryOn();
   startErrors({ app: "helper" }); // off unless the Mac app passes SENTRY_DSN, which a release build only does when it has one
   if (process.argv.includes("--check")) { // the release script asks whether everything the helper needs is in the app
     const proxy = await startProxy(), browser = await launch(proxy), page = await browser.newPage();

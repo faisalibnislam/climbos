@@ -1,6 +1,7 @@
 // Keeps the sites people test away from climbOS's own network. Every browser here goes through this proxy, which looks up
 // each name itself, refuses private addresses, and connects to the address it checked, so a changing DNS answer can't slip past.
 // A browser can decide to skip its proxy, so this isn't the only wall: start.sh also closes private networks for the whole machine.
+import { Resolver } from "node:dns/promises";
 import { lookup as dnsLookup, type LookupAddress } from "node:dns";
 import http from "node:http";
 import https from "node:https";
@@ -58,9 +59,33 @@ function atHome(addresses: string[], { host, found = [] }: Reach): boolean {
 class NotOpened extends Error {}
 export class Refused extends Error { constructor(host: string) { super(`${host} is on a private network, so climbOS can’t open it from the internet.`); this.name = "Refused"; } }
 
+const system = (name: string) => new Promise<LookupAddress[]>((done, fail) => dnsLookup(name, { all: true }, (e, list) => (e ? fail(e) : done(list))));
+const names = new Resolver({ timeout: 3000, tries: 2 }), known = new Map<string, { until: number; list: Promise<LookupAddress[]> }>();
+/**
+ * The addresses of a name. The system's own lookup does only a few at a time for the whole process, so a page that asks for hundreds of dead names
+ * would stop every test. Names on the internet are asked for directly instead, with a time limit, and remembered for half a minute.
+ * What comes back is checked by the caller every time, and is the address that is connected to.
+ */
+async function addressesOf(name: string, reach: Reach): Promise<LookupAddress[]> {
+  // A test on a Mac needs the Mac's own names, and one without a dot is never on the internet.
+  if (reach.allowPrivate || reach.host !== undefined || !name.includes(".") || /\.(local|localhost)\.?$/i.test(name)) return await system(name);
+  const had = known.get(name);
+  if (had && had.until > Date.now()) return await had.list;
+  const list = Promise.allSettled([names.resolve4(name), names.resolve6(name)]).then(([four, six]) => {
+    const all = [...(four.status === "fulfilled" ? four.value.map((address) => ({ address, family: 4 })) : []), ...(six.status === "fulfilled" ? six.value.map((address) => ({ address, family: 6 })) : [])];
+    if (all.length) return all;
+    throw four.status === "rejected" ? four.reason : new Error("No address");
+  });
+  if (known.size >= 2000) known.clear();
+  known.set(name, { until: Date.now() + 30_000, list });
+  // A failure may be over in a moment.
+  list.catch(() => { if (known.get(name)?.list === list) known.delete(name); });
+  return await list;
+}
+
 export async function resolve(host: string, reach: Reach = {}): Promise<LookupAddress[]> {
   const bare = host.replace(/^\[|\]$/g, "");
-  const all = net.isIP(bare) ? [{ address: bare, family: net.isIP(bare) }] : await new Promise<LookupAddress[]>((done, fail) => dnsLookup(bare, { all: true }, (e, list) => (e ? fail(e) : done(list))));
+  const all = net.isIP(bare) ? [{ address: bare, family: net.isIP(bare) }] : await addressesOf(bare, reach);
   if (reach.allowPrivate) return all;
   // The tested host keeps the addresses it had at the start. With a public one its page would come from the internet and still reach this Mac.
   if (reach.host !== undefined && plainName(reach.host) === plainName(bare)) {
@@ -91,8 +116,10 @@ export async function startProxy(reach: Reach = {}): Promise<Proxy> {
         const headers = { ...req.headers };
         delete headers["proxy-connection"]; delete headers["proxy-authorization"];
         const out = http.request({ host: to!.address, family: to!.family, port, method: req.method, path: url.pathname + url.search, headers: { ...headers, host: url.host }, timeout: 60_000 }, (answer) => {
-          res.writeHead(answer.statusCode ?? 502, answer.headers);
-          answer.on("error", () => res.destroy()).pipe(res);
+          answer.on("error", () => res.destroy());
+          // Whatever a stranger's server says must not end the process: Node throws at a status or a header it doesn't know.
+          try { res.writeHead(answer.statusCode ?? 502, answer.headers); answer.pipe(res); }
+          catch { answer.destroy(); if (res.headersSent) res.destroy(); else res.writeHead(502).end(); }
         });
         out.on("timeout", () => out.destroy()).on("error", () => { if (res.headersSent) res.destroy(); else res.writeHead(502).end(); });
         res.on("close", () => out.destroy());

@@ -217,6 +217,7 @@ export const confirmTotp = internalMutation({
     if (!session.pendingTotp) fail("invalid", "Start again.");
     if (session.stage !== "full") notSetUp(user);
     await limit(ctx, `totp:${user._id}`, 10, 15 * MINUTE);
+    await limitDay(ctx, `totp:${user._id}`, 50, "Too many codes today. Try again tomorrow, or reply to any climbOS email for help.");
     const secret = await unseal(session.pendingTotp, session._id);
     const step = await totpStep(secret, args.code.replace(/\D/g, ""), Date.now());
     if (step === null) return { ok: false as const, message: "That code isn’t right. Check that your device’s clock is correct." };
@@ -254,6 +255,7 @@ export const checkSecond = internalMutation({
     const { session, user } = await anyStage(ctx, args.token);
     if (session.stage === "setup" || !user.totp) fail("setup", "Set up an authenticator app first.");
     await limit(ctx, `totp:${user._id}`, 10, 15 * MINUTE);
+    await limitDay(ctx, `totp:${user._id}`, 50, "Too many codes today. Try again tomorrow, or reply to any climbOS email for help.");
     const digits = args.code.replace(/\s/g, "");
     const now = Date.now();
     let recoveryLeft: number | undefined;
