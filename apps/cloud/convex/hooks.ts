@@ -4,18 +4,31 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { member, note } from "./access";
-import { bytes, fail, signWebhook } from "./lib";
+import { bytes, fail, seal, signWebhook, unseal } from "./lib";
 import { webhookEvent } from "./schema";
 
 const TRIES = [0, 10, 60, 600, 3600, 6 * 3600]; // seconds
 
-export async function announce(ctx: MutationCtx, team: Id<"teams">, event: Doc<"deliveries">["event"], data: object) {
+export async function announce(ctx: MutationCtx, team: Id<"teams">, event: Doc<"deliveries">["event"], data: object, /** The audit request it is about. */ ask?: Id<"asks">) {
   for (const w of await ctx.db.query("webhooks").withIndex("by_team", (q) => q.eq("team", team)).take(20)) {
     if (!w.events.includes(event)) continue;
-    const id = await ctx.db.insert("deliveries", { webhook: w._id, team, event, body: JSON.stringify({ type: event, timestamp: new Date().toISOString(), data }), tries: 0, status: "waiting", at: Date.now() });
+    const id = await ctx.db.insert("deliveries", { webhook: w._id, team, event, body: JSON.stringify({ type: event, timestamp: new Date().toISOString(), data }), tries: 0, status: "waiting", at: Date.now(), ...(ask ? { ask } : {}) });
     await ctx.scheduler.runAfter(0, internal.hooks.deliver, { id });
   }
 }
+
+/** A secret stored before they were sealed. */
+const isPlain = (secret: string) => secret.startsWith("whsec_");
+/** Seals the secrets stored before 2026-12-25. Run once by hand after the release. */
+export const sealOld = internalMutation({
+  args: { cursor: v.optional(v.string()) }, returns: v.null(),
+  handler: async (ctx, { cursor }) => {
+    const page = await ctx.db.query("webhooks").paginate({ cursor: cursor ?? null, numItems: 200 });
+    for (const w of page.page) if (isPlain(w.secret)) await ctx.db.patch(w._id, { secret: await seal(w.secret, w.team) });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.hooks.sealOld, { cursor: page.continueCursor });
+    return null;
+  },
+});
 
 /** Only public https addresses by name. Convex's own network blocks private ones as well. */
 export function checkUrl(value: string): string {
@@ -34,7 +47,7 @@ export const add = internalMutation({
     if (!args.events.length) fail("invalid", "Choose at least one event.");
     if ((await ctx.db.query("webhooks").withIndex("by_team", (q) => q.eq("team", team._id)).take(10)).length >= 10) fail("invalid", "A team can have 10 webhooks.");
     const secret = `whsec_${btoa(String.fromCharCode(...bytes(32)))}`;
-    await ctx.db.insert("webhooks", { team: team._id, url: checkUrl(args.url), secret, events: [...new Set(args.events)], createdAt: Date.now() });
+    await ctx.db.insert("webhooks", { team: team._id, url: checkUrl(args.url), secret: await seal(secret, team._id), events: [...new Set(args.events)], by: user._id, createdAt: Date.now() });
     await note(ctx, "Added a webhook", { team: team._id, user: user._id });
     return { secret };
   },
@@ -65,7 +78,7 @@ export const take = internalMutation({
     const d = await ctx.db.get(id), w = d ? await ctx.db.get(d.webhook) : null;
     if (!d || !w || d.status !== "waiting") return null;
     await ctx.db.patch(id, { tries: d.tries + 1 });
-    return { url: w.url, secret: w.secret, body: d.body, tries: d.tries + 1 };
+    return { url: w.url, secret: isPlain(w.secret) ? w.secret : await unseal(w.secret, w.team), body: d.body, tries: d.tries + 1 };
   },
 });
 export const mark = internalMutation({

@@ -358,7 +358,8 @@ export const purge = internalMutation({
     else if ((await erasePanels(ctx, team._id)) && (await eraseRows(ctx, team._id))) {
       if (team.branding?.logo) await ctx.storage.delete(team.branding.logo);
       if (team.picture) await ctx.storage.delete(team.picture);
-      await ctx.db.delete(team._id); // payments and usage stay: the books need them
+      await ctx.db.delete(team._id); // payments and usage stay, without their words: the books need them
+      await ctx.scheduler.runAfter(0, internal.credits.unlabel, { team: team._id, cursor: null });
     }
     await ctx.scheduler.runAfter(0, internal.teams.purge, {});
   },

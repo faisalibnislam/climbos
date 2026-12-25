@@ -538,11 +538,12 @@ export default defineSchema({
     createdAt: v.number(), expiresAt: v.number(),
   }).index("by_hash", ["hash"]).index("by_family", ["family"]).index("by_user", ["user"]).index("by_team", ["team"]).index("by_expiry", ["expiresAt"]),
 
-  webhooks: defineTable({ team: v.id("teams"), url: v.string(), secret: v.string(), events: v.array(webhookEvent), createdAt: v.number() }).index("by_team", ["team"]),
+  webhooks: defineTable({ team: v.id("teams"), url: v.string(), /** Sealed for its team. One from before 2026-12-25 may still be as it was given (`whsec_…`). */ secret: v.string(), events: v.array(webhookEvent), by: v.optional(v.id("users")), createdAt: v.number() }).index("by_team", ["team"]),
   deliveries: defineTable({
     webhook: v.id("webhooks"), team: v.id("teams"), event: webhookEvent, body: v.string(), tries: v.number(),
     status: v.union(v.literal("waiting"), v.literal("sent"), v.literal("failed")), answer: v.optional(v.string()), at: v.number(),
-  }).index("by_webhook", ["webhook", "at"]).index("by_time", ["at"]),
+    /** The audit request it is about, so it goes when that person is forgotten. */ ask: v.optional(v.id("asks")),
+  }).index("by_webhook", ["webhook", "at"]).index("by_time", ["at"]).index("by_ask", ["ask"]),
 
   idempotency: defineTable({ team: v.id("teams"), key: v.string(), run: v.id("runs"), at: v.number() })
     .index("by_team_key", ["team", "key"]).index("by_time", ["at"]),

@@ -225,6 +225,17 @@ export const polarOrder = internalMutation({
   },
 });
 
+/** Takes the words off an erased team's lines in the books: they can name a person or a site. The amounts stay. */
+export const unlabel = internalMutation({
+  args: { team: v.id("teams"), cursor: v.union(v.string(), v.null()) }, returns: v.null(),
+  handler: async (ctx, { team, cursor }) => {
+    const page = await ctx.db.query("usage").withIndex("by_team", (q) => q.eq("team", team)).paginate({ cursor, numItems: 1000 });
+    for (const u of page.page) if (u.label !== undefined) await ctx.db.patch(u._id, { label: undefined });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.credits.unlabel, { team, cursor: page.continueCursor });
+    return null;
+  },
+});
+
 /** Checks the books of every team that used something yesterday, and reports any that don't add up. */
 export const reconcile = internalMutation({
   args: { day: v.optional(v.string()), cursor: v.optional(v.string()) },

@@ -259,6 +259,19 @@ test("somebody else's website stays out of the team's projects, problems and wee
 });
 describe("people's details", () => {
   const row = async (t: T): Promise<Doc<"asks">> => (await t.run((c) => c.db.query("asks").collect()))[0]!;
+  test("leave the messages sent about them too, and other messages stay", async () => {
+    const t = start(), { key, ann } = await connect(t);
+    await hook(t, ann, ["request.confirm", "request.checked", "request.ready", "run.finished"]);
+    const a = await t.mutation(i.intake.add, want(key, { name: "Sam" })), run = await play(t, goOf(a));
+    await run.checks(); await run.finish();
+    await t.run(async (c) => { const w = (await c.db.query("webhooks").collect())[0]!; await c.db.insert("deliveries", { webhook: w._id, team: ann.team, event: "run.finished", body: "{\"data\":{}}", tries: 1, status: "sent", at: 1 }); });
+    const all = () => t.run((c) => c.db.query("deliveries").collect());
+    expect(JSON.stringify(await all())).toContain("Sam");
+    await t.mutation(i.intake.forget, { ...at(ann), id: (await row(t))._id });
+    const left = await all();
+    expect(JSON.stringify(left)).not.toContain("Sam");
+    expect(left.map((d) => d.event)).toEqual(["run.finished"]);
+  });
   test("are forgotten after 90 days, and the link ends; the team keeps the report", async () => {
     const t = start(), { key, ann } = await connect(t), a = await t.mutation(i.intake.add, want(key, { name: "Sam" })), run = await play(t, goOf(a));
     await run.checks(); await run.finish();

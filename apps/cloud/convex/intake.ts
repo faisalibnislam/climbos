@@ -230,7 +230,7 @@ export const add = internalMutation({
 });
 /** The link that starts it goes to the address itself: by the team's own system when it listens, else by climbOS. It is never in the answer, or anyone could press it. */
 async function sendConfirm(ctx: MutationCtx, team: Doc<"teams">, intake: Intake, a: Ask, link: string) {
-  if (intake.mails === "own" && (await ctx.db.query("webhooks").withIndex("by_team", (q) => q.eq("team", team._id)).take(20)).some((w) => w.events.includes("request.confirm"))) return await announce(ctx, team._id, "request.confirm", { ...(await told(ctx, team, intake, a)), confirm_url: link });
+  if (intake.mails === "own" && (await ctx.db.query("webhooks").withIndex("by_team", (q) => q.eq("team", team._id)).take(20)).some((w) => w.events.includes("request.confirm"))) return await announce(ctx, team._id, "request.confirm", { ...(await told(ctx, team, intake, a)), confirm_url: link }, a._id);
   const from = nameOf(team), words = `You asked ${from} for an audit of ${a.about}. Press the button and it starts.`;
   await send(ctx, a.email!, `Start your audit of ${cut(a.about, 80)}`, `${words}\n\nStart my audit: ${link}\n\nIf this wasn’t you, ignore this email. Nothing happens.`, { name: from, replyTo: intake.tell.find((t) => !t.key)?.email, html: visitorLetter({ from, color: colorOf(team), title: "Start your audit", peek: words, body: p(words) + button("Start my audit", link) + p("If this wasn’t you, ignore this email. Nothing happens.") }) });
 }
@@ -296,7 +296,7 @@ async function fails(ctx: MutationCtx, a: Ask, why: string, cost = 0) {
   await ctx.db.patch(a._id, { state: "failed", problem: cut(why, 300), cost, pass: undefined, passUntil: undefined, updatedAt: Date.now() });
   const team = await ctx.db.get(a.team), intake = await ctx.db.get(a.intake);
   if (!team || !intake) return;
-  await announce(ctx, team._id, "request.failed", await told(ctx, team, intake, (await ctx.db.get(a._id))!));
+  await announce(ctx, team._id, "request.failed", await told(ctx, team, intake, (await ctx.db.get(a._id))!), a._id);
   await tellTeam(ctx, team, intake, "An audit couldn’t be finished", `The audit of ${a.about} that ${who(a)} asked for on ${intake.name} didn’t work. ${why}`);
 }
 type Checked = { audit?: { checks: { id: string; title: string; detail: string; result: string; weight: number; area: string }[] }; analysis?: { headline?: string; summary?: string; findings: { title: string; severity: string; recommendation: string; detail: string; visitors: string[] }[] }; setup?: { personas?: unknown[] } };
@@ -310,7 +310,7 @@ export async function checked(ctx: MutationCtx, run: Doc<"runs">, body: string) 
   const bad = checks.filter((c) => c.result === "fail" || c.result === "warning").sort((x, y) => Number(y.result === "fail") - Number(x.result === "fail") || y.weight - x.weight), only = intake.run === "checks";
   await ctx.db.patch(a._id, { checks: JSON.stringify({ score: technical(checks as never), passed: checks.filter((c) => c.result === "pass").length, found: bad.length, first: bad.slice(0, 10).map((c) => ({ title: cut(c.title, 200), detail: cut(c.detail, 500), result: c.result, area: c.area })) }), state: only ? "ready" : "testing", updatedAt: Date.now() });
   const now = (await ctx.db.get(a._id))!;
-  if (!only) { if (intake.run === "checksFirst") await announce(ctx, team._id, "request.checked", await told(ctx, team, intake, now)); return; }
+  if (!only) { if (intake.run === "checksFirst") await announce(ctx, team._id, "request.checked", await told(ctx, team, intake, now), a._id); return; }
   await ctx.db.patch(run._id, { deletedAt: Date.now(), updatedAt: Date.now(), command: "cancel" });
   await ends(ctx, team, intake, now, run.charged);
 }
@@ -329,7 +329,7 @@ export async function over(ctx: MutationCtx, run: Doc<"runs">) {
 async function ends(ctx: MutationCtx, team: Doc<"teams">, intake: Intake, a: Ask, cost: number) {
   await ctx.db.patch(a._id, { cost });
   const say = await told(ctx, team, intake, a), checks = say.checks as { score: number | null; first: { title: string; detail: string }[] } | null, result = say.result as { headline: string | null; grade: string | null; score: number | null; problems: { title: string; fix: string }[] } | null;
-  await announce(ctx, team._id, "request.ready", say);
+  await announce(ctx, team._id, "request.ready", say, a._id);
   await tellTeam(ctx, team, intake, `An audit of ${cut(a.about, 80)} is ready`, `${who(a)}${a.email && who(a) !== a.email ? ` (${a.email})` : ""}${a.phone ? `, ${a.phone},` : ""} asked for it on ${intake.name}.${result?.headline ? ` ${result.headline}` : ""}`);
   if (intake.mails !== "climbos" || !a.email) return;
   const from = nameOf(team), items = result ? result.problems.map((x) => [x.title, x.fix] as const) : (checks?.first ?? []).slice(0, 5).map((x) => [x.title, x.detail] as const), intro = result ? `${result.headline ?? "Here is what we found."}` : checks?.first.length ? `We checked ${a.about}. This is what to look at first.` : `We checked ${a.about} and found nothing wrong.`, more = intake.report === "part" ? "Reply to this email and we’ll go through the rest with you." : "";
@@ -380,6 +380,8 @@ export const refuse = internalMutation({
 /** Forgets who asked and ends their link. The team keeps the report. */
 async function forgetOne(ctx: MutationCtx, a: Ask) {
   if (a.share) { const s = await ctx.db.query("shares").withIndex("by_token", (q) => q.eq("token", a.share!)).unique(); if (s) await ctx.db.delete(s._id); }
+  // What was sent to the team's own services says who asked too. One still waiting to be sent goes unsent.
+  for (const d of await ctx.db.query("deliveries").withIndex("by_ask", (q) => q.eq("ask", a._id)).take(500)) await ctx.db.delete(d._id);
   await ctx.db.patch(a._id, { email: undefined, name: undefined, company: undefined, phone: undefined, input: undefined, secret: undefined, once: undefined, share: undefined, forgottenAt: Date.now(), ...(a.state === "confirm_email" || a.state === "waiting_for_approval" ? { state: "refused" as const } : {}) });
 }
 export const forget = internalMutation({

@@ -687,6 +687,47 @@ describe("webhooks", () => {
   });
 });
 
+describe("a webhook's secret", () => {
+  const signed = async (t: ReturnType<typeof start>, team: Id<"teams">) => {
+    const { announce } = await import("../convex/hooks"), sent: RequestInit[] = [];
+    vi.stubGlobal("fetch", async (_: string, init: RequestInit) => { sent.push(init); return new Response(null, { status: 200 }); });
+    try {
+      await t.run((c) => announce(c as never, team, "run.finished", { id: "r1" }));
+      await vi.waitFor(async () => expect((await t.run((c) => c.db.query("deliveries").collect()))[0]!.status).toBe("sent"));
+    } finally { vi.unstubAllGlobals(); }
+    const h = sent[0]!.headers as Record<string, string>;
+    return { given: h["webhook-signature"], by: (secret: string) => signWebhook(secret, h["webhook-id"]!, Number(h["webhook-timestamp"]), sent[0]!.body as string) };
+  };
+  test("is stored sealed, says who made it, and still signs", async () => {
+    const t = start(), a = await join(t, "ann@example.com");
+    const { secret } = await t.mutation(i.hooks.add, { token: a.token, team: a.team, url: "https://example.com/hook", events: ["run.finished"] });
+    const row = (await t.run((c) => c.db.query("webhooks").collect()))[0]!;
+    expect(JSON.stringify(row)).not.toContain(secret.slice(6));
+    expect((await t.run((c) => c.db.get(row.by!)))?.email).toBe("ann@example.com");
+    const { given, by } = await signed(t, a.team);
+    expect(given).toBe(await by(secret));
+  });
+  test("one stored before secrets were sealed still signs, and sealOld seals it", async () => {
+    const t = start(), a = await join(t, "ann@example.com"), secret = `whsec_${btoa("0123456789abcdef0123456789abcdef")}`;
+    await t.run((c) => c.db.insert("webhooks", { team: a.team, url: "https://example.com/hook", secret, events: ["run.finished"], createdAt: 1 }));
+    const before = await signed(t, a.team);
+    expect(before.given).toBe(await before.by(secret));
+    await t.run(async (c) => { for (const d of await c.db.query("deliveries").collect()) await c.db.delete(d._id); });
+    await t.mutation(i.hooks.sealOld, {});
+    expect(JSON.stringify(await t.run((c) => c.db.query("webhooks").collect()))).not.toContain(secret.slice(6));
+    const after = await signed(t, a.team);
+    expect(after.given).toBe(await after.by(secret));
+  });
+});
+test("an erased team's lines in the books lose their words and keep their amounts", async () => {
+  const t = start(), a = await join(t, "ann@example.com"), b = await join(t, "bo@example.com", "Bo");
+  const line = (team: Id<"teams">, ref: string) => ({ team, ref, model: "m", input: 1, output: 2, cacheRead: 0, cacheWrite: 0, cost: 7, charge: 9, customKey: false, act: "x", label: "Asked about Sam Lee", kind: "ask", at: 1 });
+  await t.run(async (c) => { await c.db.insert("usage", line(a.team, "a")); await c.db.insert("usage", line(b.team, "b")); });
+  await t.mutation(i.credits.unlabel, { team: a.team, cursor: null });
+  const rows = await t.run((c) => c.db.query("usage").collect());
+  expect(rows.map((r) => [r.ref, r.label, r.cost, r.charge])).toEqual([["a", undefined, 7, 9], ["b", "Asked about Sam Lee", 7, 9]]);
+});
+
 describe("websites someone signed in to", () => {
   const state = JSON.stringify({ cookies: [{ name: "session", value: "very-secret" }], origins: [] });
   async function two() {
