@@ -74,8 +74,18 @@ export const auditor = (engine: Engine, proxy: Proxy, from: Reach = {}, signIn: 
     const links = await desktop.links<Link>(), measured = [home], onPhone: Measured[] = [], pages = [{ url: home.url, title: home.title, text: await desktop.text(), loadSeconds: seconds }];
     const more = new Gather();
     await more.page(desktop);
-    const look = async (address: string) => { await phone.open(address); if (phone.said !== "yes") return; const m = await phone.measure<Measured>(); if (m) { onPhone.push(m); await timed(phone, m.url, "phone"); } };
-    await look(url);
+    /** Measures the page on a phone too. Its words are the ones kept when a wide screen hides most of them, as a page of one full-screen scene does. */
+    const look = async (address: string, kept: { text: string }) => {
+      await phone.open(address);
+      if (phone.said !== "yes") return;
+      const m = await phone.measure<Measured>();
+      if (!m) return;
+      onPhone.push(m);
+      await timed(phone, m.url, "phone");
+      const words = await phone.text();
+      if (words.length > kept.text.length * 1.5) kept.text = words;
+    };
+    await look(url, pages[0]!);
     const homePhone = (await phone.picture()).jpeg;
     // A longer crawl asks robots.txt first. The usual few pages are what a visitor reaches from the menu anyway.
     // When robots.txt can't be read (a server error or no answer), nothing past those few is read.
@@ -112,7 +122,7 @@ export const auditor = (engine: Engine, proxy: Proxy, from: Reach = {}, signIn: 
           pages.push({ url: m.url, title: m.title, text: pages.length < USUAL_PAGES ? words : cutUnits(words, TEXT_PAST_USUAL), loadSeconds });
           links.push(...found);
           await more.page(desktop);
-          if (onPhone.length < PHONE_PAGES && !page.late) await look(next);
+          if (onPhone.length < PHONE_PAGES && !page.late) await look(next, pages.at(-1)!);
         })());
       } catch (e) {
         signal.throwIfAborted();

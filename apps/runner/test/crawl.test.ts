@@ -49,3 +49,19 @@ test("a page that redirects to another site isn't measured", async () => {
     expect(pages).not.toContain("/go");
   } finally { away.close(); }
 }, 120_000);
+
+test("words are read where the site shows them: on the phone when a wide screen hides most, and to the end of a long page", async () => {
+  const filler = "<p>More about what we do here.</p>", foot = "<footer>Maple Works LLC, 52 Harbour Lane</footer>";
+  const web = await server((r) => {
+    if (r.path === "/robots.txt") return { status: 404, body: "No" };
+    if (r.path === "/") return page("Home", `<a href="/long">Long</a> <a href="/same">Same</a><style>@media (min-width: 700px) { .room { display: none } }</style><div class="room">${filler.repeat(20)}${foot}</div>`);
+    return page(r.path.slice(1), r.path === "/long" ? `Start here ${filler.repeat(400)}${foot}` : `<p>Only a little here</p>`);
+  });
+  try {
+    const { audit } = await auditor(engine, proxy, { allowPrivate: true })(web.base, () => {}, new AbortController().signal);
+    const words = Object.fromEntries(audit.pages.map((p) => [new URL(p.url).pathname, p.text]));
+    expect(words["/"]).toContain("52 Harbour Lane");
+    expect([words["/long"]!.includes("Start here"), words["/long"]!.includes("52 Harbour Lane"), words["/long"]!.length]).toEqual([true, true, 6000]);
+    expect(words["/same"]).toContain("Only a little here");
+  } finally { web.close(); }
+}, 120_000);

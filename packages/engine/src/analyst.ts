@@ -378,7 +378,7 @@ export class Analyst {
 - Describe groups only by what they did here. Don't explain results by stereotypes about age, gender, income or country, and don't generalise from one or two people.
 - These are simulations. Don't predict conversion rates or claim that real people will behave this way.
 ${ground(kind, run.setup)}- A ${w.reader}'s own slip isn't a problem of the ${w.site}: scrolling past something, or misreading what is plain. Report it only when several did the same.
-${behind(kind, run)}${few ? `- ${few.told}\n` : ""}${found.length ? `- FOUND ON THE PAGES lists what is on the pages, including parts nobody scrolled to. Never write that any of it is missing. When ${w.readers} looked for it and didn't see it, the problem is that it is hard to find: say so in the title too, name the page it is on, and don't advise adding it to a page that already has it.\n` : ""}- If the ${w.site} did well, say so and list few findings.
+${behind(kind, run)}${few ? `- ${few.told}\n` : ""}${found.length ? `- FOUND ON THE PAGES lists what is on the pages, including parts nobody scrolled to. Never write that any of it is missing. When ${w.readers} looked for it and didn't see it, the problem is that it is hard to find: say so in the title too, name the page it is on, and don't advise adding it to a page, or to the footer, that already has it.\n` : ""}- If the ${w.site} did well, say so and list few findings.
 - Write in plain, short sentences. No marketing language.
 - ${w.rule}`, [textBlock(`ANSWER KEY
 The ${w.key}: ${site.name}. ${site.purpose} For: ${site.audience}
@@ -407,6 +407,7 @@ ${completed(run).map((v) => transcript(v, odd.get(v.id), kind.inbox && !kind.day
     const all = analysis.findings, old = previous?.analysis?.findings ?? [], w = wordsOf(kindOf(run.setup));
     if (!all.length) return analysis;
     const content: Block[] = [];
+    let again = false;
     if (old.length) content.push(textBlock(`PROBLEMS FROM THE LAST TEST\n${old.map((f, n) => `${n + 1}. ${f.title}: ${f.detail}`).join("\n")}`));
     for (const f of all) {
       content.push(textBlock(`FINDING ${f.id}: ${f.title}\n${f.detail}\nThe steps it names:`));
@@ -418,6 +419,9 @@ ${completed(run).map((v) => transcript(v, odd.get(v.id), kind.inbox && !kind.day
         if (s.heard) content.push(textBlock(`What the screen reader read out at that step:\n${s.heard}`));
         if (jpeg) content.push(imageBlock(jpeg));
         if (after) content.push(textBlock("The same screen after that action:"), imageBlock(after));
+        // A page can still be moving when its picture is taken, on a busy server more often. The next picture of the same place tells.
+        const later = !after && f.area === "visual" && next && next.url === s.url && s.scrolled != null && next.scrolled != null && Math.abs(next.scrolled - s.scrolled) <= 5 ? await picture(next.screenshot).catch(() => null) : null;
+        if (later) { again = true; content.push(textBlock(`The same place one step later, after they did this: ${s.act.action.replaceAll("_", " ")}${s.act.target ? ` “${s.act.target}”` : ""}`), imageBlock(later)); }
       }
     }
     const ids = all.map((f) => f.id), kind = kindOf(run.setup), failed = (run.audit?.checks ?? []).filter((c) => c.weight > 0 && c.result === "fail");
@@ -431,7 +435,7 @@ ${completed(run).map((v) => transcript(v, odd.get(v.id), kind.inbox && !kind.day
 - no: they contradict it, or have nothing to do with it.
 - Something missing from a ${w.site} can't be seen on one screen. Say yes when the ${w.reader} looked where it should be and it wasn't there.
 ${found.length ? `- FOUND ON THE PAGES lists what is on the pages, including parts nobody scrolled to. A finding that calls any of it missing is partly shown at most: it is there, but hard to find. Say which page it is on.\n` : ""}- A final button that the recorder stopped is how the study works. A finding that only complains about that isn't a problem with the ${w.site}.
-${ground(kind, run.setup)}- Say whose doing it was. real: the ${w.site} itself. person: the ${w.reader}'s own slip, such as scrolling past something that is there. study: something the study did.
+${again ? "- Some steps come with a picture of the same place one step later. When the problem is gone there and what they did doesn't explain why, the page was still moving when the first picture was taken: that is the study's doing. When only part of a finding is gone, say partly, and which part.\n" : ""}${ground(kind, run.setup)}- Say whose doing it was. real: the ${w.site} itself. person: the ${w.reader}'s own slip, such as scrolling past something that is there. study: something the study did.
 - Judge the evidence, not the writing. ${w.rule}`,
       [...content, textBlock("Answer for every finding.")],
       object({ items: array(object({ finding: { type: "string", enum: ids }, shown: { type: "string", enum: ["yes", "partly", "no"] }, why: string(`One plain sentence for the ${w.site}'s ${w.owner}: what the screens show`), cause: { type: "string", enum: ["real", "person", "study"], description: "Whose doing it was" }, ...(failed.length ? { check: { type: "string", enum: [...failed.map((c) => c.id), "none"], description: "The failed check that measured exactly this problem, or none" } } : {}), same_as: integer(old.length ? "The number of the problem from the last test that this is, or 0" : "0") }), "One for each finding") }), "low", "check");

@@ -89,6 +89,12 @@ export const circumstance = (s: Setup, purpose?: string) => (s.condition && cond
 export const over = (reason: string) =>
   `${reason} The visit is over. Now use the interview tool once and answer as the same person, from what they actually saw. The middle of each scale is a normal answer.`;
 
+/** Said again before the questions: by then people forget that the study stopped a button, and call it a fault that nothing came after it. */
+export const stoppedByStudy = (buttons: string[]) => {
+  const names = [...new Set(buttons)].map((b) => `“${b}”`), all = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+  return all ? `\n\nThe study itself stopped ${all}, so nothing was sent and you never saw what comes after. Leave that out of your answers and ratings: it says nothing about what you were looking at.` : "";
+};
+
 export const study = text.study;
 
 /** Goes up when the engine changes in a way that can change results. 1 is WebGrade's own. */

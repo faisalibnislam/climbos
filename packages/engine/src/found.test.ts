@@ -20,9 +20,15 @@ describe("what the site check found on the pages", () => {
   });
   it("names every page it is on, so nobody advises adding it where it already is", () => {
     const foot = "© 2026 Studio · operated by\nMaple Works LLC, 52 Harbour Lane", a = audit({ trust: [{ id: "company", page: "Studio", example: "Maple Works LLC" }], pages: ["Studio", "About us", "Work", "Contact", "Prices"].map((t) => page(`${HOME}${t}`, t, `${t} ${t === "Contact" ? "" : foot}`)) });
-    expect(E.foundOnPages(a)).toEqual(["Who runs it: a legal name or copyright line: “Maple Works LLC”, on Studio, About us, Work and 1 more page", "A street address: “52 Harbour Lane”, on Studio, About us, Work and 1 more page"]);
+    expect(E.foundOnPages(a)).toEqual(["Who runs it: a legal name or copyright line: “Maple Works LLC”, on Studio, About us, Work and 1 more page, in the footer already", "A street address: “52 Harbour Lane”, on Studio, About us, Work and 1 more page, in the footer already"]);
     a.pages = a.pages.slice(0, 2);
     expect(E.foundOnPages(a)[0]).toMatch(/on Studio and About us$/);
+  });
+  it("only calls it the footer when it ends three pages or more", () => {
+    const long = "Words about the studio. ".repeat(100), line = "Maple Works LLC, 52 Harbour Lane", with_ = (text: (n: number) => string) => audit({ trust: [{ id: "company", page: "P0", example: "Maple Works LLC" }], pages: [0, 1, 2, 3].map((n) => page(`${HOME}${n}`, `P${n}`, text(n))) });
+    expect(E.foundOnPages(with_(() => `${long}${line} Reject Accept`))[0]).toContain("in the footer already");
+    expect(E.foundOnPages(with_(() => `${line}. ${long}`))[0]).not.toContain("footer");
+    expect(E.foundOnPages(with_((n) => (n < 2 ? `${long}${line}` : long)))[0]).not.toContain("footer");
   });
   it("is empty when nothing was found, in another language, and in older reports", () => {
     expect(E.foundOnPages(audit({ trust: undefined }))).toEqual([]);

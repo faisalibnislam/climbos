@@ -7,7 +7,7 @@ import { byLimit, kindOf, MOST_STEPS } from "./kinds/index.ts";
 import { prefersDark } from "./inbox.ts";
 import { recall } from "./panel.ts";
 import { cutText, cutUnits } from "./post.ts";
-import { CALLED_AWAY_AFTER, calledAway, circumstance, over, person, SLOWER, thinking } from "./prompts.ts";
+import { CALLED_AWAY_AFTER, calledAway, circumstance, over, stoppedByStudy, person, SLOWER, thinking } from "./prompts.ts";
 import { problem, type Json, type Schema } from "./schema.ts";
 import { type Act, type Device, type Interview, type Mood, type Need, type Persona, type Setup, type Step, type Topic, type Visit, imageScale, speaksOwn, text, viewport } from "./types.ts";
 
@@ -342,7 +342,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
     show();
     await b.close(); // the questions need no browser
     const about = t.setup.subject && kind.closing?.(t.setup.subject);
-    answer(pending, over(ending) + (about ? `\n\n${about}` : ""));
+    answer(pending, over(ending) + stoppedByStudy(visit.steps.flatMap((s) => (s.stoppedAt == null ? [] : [reader ? "the final button" : s.stoppedAt]))) + (about ? `\n\n${about}` : ""));
     visit.interview = (await ask<Interview>("interview")).input;
     visit.status = { finished: {} };
     show();

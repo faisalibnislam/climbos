@@ -222,13 +222,17 @@ export function confusingWords(run: Run): Word[] {
 }
 export const trustTitles = { contact: "A way to get in touch", company: "Who runs it: a legal name or copyright line", prices: "Prices", returns: "Returns or cancelling", reviews: "Reviews with a date" } as const;
 const STREET = /\b\d{1,5} (?:[A-Z][\w.'’-]* ){1,4}(?:Street|St|Road|Rd|Avenue|Ave|Lane|Ln|Boulevard|Blvd|Drive|Way)\b/;
+/** How far from the end of a page's words its footer still counts, in characters. A cookie notice or a chat button can come after it. */
+const FOOT = 800;
 /** What the check read on the pages, seen by visitors or not: each reason to trust it, where it is and what it says. The report's writer must not call any of it missing. */
 export function foundOnPages(audit: Audit): string[] {
   const texts = audit.pages.map((p) => ({ name: p.title || p.url, text: p.text.replace(/\s+/g, " ") }));
+  /** Whether three pages or more end with the words. That is a footer, whatever the page is built with. */
+  const atFoot = (words: string) => words !== "" && texts.filter((p) => { const at = p.text.lastIndexOf(words); return at > p.text.length / 2 && p.text.length - at <= FOOT; }).length > 2;
   /** Every page the words are on, three by name, so nobody advises adding them where they already are. */
   const where = (words: string, first: string) => {
     const on = [...new Set([first, ...(words ? texts.filter((p) => p.text.includes(words)).map((p) => p.name) : [])])], more = on.length - 3;
-    return more > 0 ? `${on.slice(0, 3).join(", ")} and ${plural(more, "more page")}` : on.length > 1 ? `${on.slice(0, -1).join(", ")} and ${on.at(-1)}` : first;
+    return `${more > 0 ? `${on.slice(0, 3).join(", ")} and ${plural(more, "more page")}` : on.length > 1 ? `${on.slice(0, -1).join(", ")} and ${on.at(-1)}` : first}${atFoot(words) ? ", in the footer already" : ""}`;
   };
   const signs = (audit.trust ?? []).filter((t) => t.page), lines = signs.map((t) => `${trustTitles[t.id]}${t.example ? `: “${t.example}”` : ""}, on ${where(t.example, t.page)}`);
   // A page gives one way to get in touch, the first it shows, so a street address after an email would be lost.
