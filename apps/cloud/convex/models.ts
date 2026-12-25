@@ -19,7 +19,7 @@ import { send } from "./mail";
 type Stored = Infer<typeof modelUse>;
 export type Use = Required<Stored>;
 const haiku = "claude-haiku-5-5", sonnet = "claude-sonnet-5-5", opus = "claude-opus-5-5";
-const START: Use = { people: opus, prepare: sonnet, situations: haiku, visitors: opus, report: opus, check: opus, questions: sonnet, translate: sonnet };
+const START: Use = { people: opus, prepare: sonnet, situations: opus, visitors: opus, report: opus, check: opus, questions: sonnet, translate: sonnet };
 /** A choice made before a job could be chosen on its own keeps the model that did it then. */
 const full = (s: Stored): Use => ({ situations: s.prepare, check: s.report, questions: s.visitors, translate: s.prepare, ...s });
 const usual = async (ctx: QueryCtx | MutationCtx): Promise<Use> => { const s = (await ctx.db.query("settings").first())?.use; return s ? full(s) : START; };

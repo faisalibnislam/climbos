@@ -23,6 +23,9 @@ describe("who writes the people", () => {
     const t = convexTest(schema, modules);
     expect((await t.query(i.models.current, {})).people).toBe(opus);
   });
+  test("and for the reason each of them visits, which is new in every test and shapes the whole visit", async () => {
+    expect((await convexTest(schema, modules).query(i.models.current, {})).situations).toBe(opus);
+  });
 
   test("the move to Opus changes teams and climbOS on Haiku, leaves other choices, and can run twice", async () => {
     const t = convexTest(schema, modules);
