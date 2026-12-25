@@ -7,6 +7,7 @@ import { builtIn, isComplete, journey, journeySteps, KINDS, messageMatch, sideNa
 import { journeyNow } from "@/lib/journey";
 import { answerOf } from "./people";
 import { pairOf } from "./report";
+import { chatReport } from "./chat-report";
 import { assemble, resultOf, retest, startTest, type StartInput } from "./tests";
 
 export type Who = { token: string; source: "api" | "mcp" };
@@ -88,6 +89,11 @@ export async function get(w: Who, uuid: string) {
   const r = await cloud("runs.get", { ...all(w), uuid });
   const { competitor, ...result } = resultOf(r);
   return { ...shape(r), ...(competitor ? { competitor } : {}), result };
+}
+/** The same for a chat app, which reads all of it: with the people, and without the checks that passed. */
+export async function read(w: Who, uuid: string) {
+  const r = await cloud("runs.get", { ...all(w), uuid }), { competitor, ...result } = resultOf(r);
+  return { ...shape(r), ...(competitor ? { competitor } : {}), link: `${site()}/app/tests/${r.uuid}`, result: { ...result, ...chatReport(assemble(r)) } };
 }
 export async function control(w: Who, uuid: string, command: "pause" | "resume" | "finish" | "cancel", limit?: number) {
   return shape(await cloud("runs.control", { ...all(w), uuid, command, limit: limit === undefined ? undefined : Math.round(limit * DOLLAR) }));
