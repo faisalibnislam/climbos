@@ -121,23 +121,26 @@ async function main() {
     await shot(name);
   };
 
-  // The common types come first. The rest, such as a social post, open with one button.
-  const rest = () => page.getByRole("button", { name: /^Show all \d+ types$/ });
-  await visit("New test", "/app/new", rest);
-  await rest().click();
-  const upload = async (type, file) => {
+  // The types stand under tabs, the popular ones first.
+  const tabs = () => page.getByRole("tablist").first().getByRole("tab");
+  await visit("New test", "/app/new", tabs);
+  const upload = async (tab, type, file) => {
+    await tabs().filter({ hasText: tab }).click();
     await page.getByRole("radio", { name: new RegExp(`^${type}`) }).click();
     await page.locator('input[type="file"]').first().setInputFiles(file);
     const row = page.locator("li", { hasText: file.name });
     await row.getByText("Uploaded", { exact: true }).waitFor().catch(async () => fail("New test", `${file.name} didn’t upload: ${(await row.innerText().catch(() => "it isn’t listed")).replace(/\s+/g, " ")}`));
   };
-  await upload("Page", { name: "small.png", mimeType: "image/png", buffer: PNG });
-  await upload("Social post", { name: "clip.mp4", mimeType: "video/mp4", buffer: MP4 });
+  await upload("Popular", "Page", { name: "small.png", mimeType: "image/png", buffer: PNG });
+  await upload("Ads and social", "Social post", { name: "clip.mp4", mimeType: "video/mp4", buffer: MP4 });
   const kept = await (await fetch(`${local}/check/assets`)).json();
   for (const [name, mime, size] of [["small.png", "image/png", PNG.length], ["clip.mp4", "video/mp4", MP4.length]]) if (!kept.some((a) => a.name === name && a.mime === mime && a.size === size)) fail("New test", `the backend doesn’t have ${name} whole`);
   // On a phone the types stand in two columns, and each note keeps to one line.
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const note of await page.getByRole("radiogroup", { name: "Type of test" }).getByRole("radio").evaluateAll((all) => all.flatMap((b) => { const n = b.querySelector("span > span:last-child"); return n.getBoundingClientRect().height > parseFloat(getComputedStyle(n).lineHeight) * 1.5 ? [n.textContent] : []; }))) fail("New test", `“${note}” takes two lines at 390 px`);
+  for (const tab of await tabs().all()) {
+    await tab.click();
+    for (const note of await page.getByRole("radiogroup", { name: "Type of test" }).getByRole("radio").evaluateAll((all) => all.flatMap((b) => { const n = b.querySelector("span > span:last-child"); return n.getBoundingClientRect().height > parseFloat(getComputedStyle(n).lineHeight) * 1.5 ? [n.textContent] : []; }))) fail("New test", `“${note}” takes two lines at 390 px`);
+  }
   await shot("New test on a phone");
   await page.setViewportSize({ width: 1180, height: 860 });
 
