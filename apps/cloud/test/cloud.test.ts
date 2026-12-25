@@ -707,13 +707,12 @@ describe("a webhook's secret", () => {
     const { given, by } = await signed(t, a.team);
     expect(given).toBe(await by(secret));
   });
-  test("one stored before secrets were sealed still signs, and sealOld seals it", async () => {
+  test("one stored before secrets were sealed still signs, and is sealed as it is used", async () => {
     const t = start(), a = await join(t, "ann@example.com"), secret = `whsec_${btoa("0123456789abcdef0123456789abcdef")}`;
     await t.run((c) => c.db.insert("webhooks", { team: a.team, url: "https://example.com/hook", secret, events: ["run.finished"], createdAt: 1 }));
     const before = await signed(t, a.team);
     expect(before.given).toBe(await before.by(secret));
     await t.run(async (c) => { for (const d of await c.db.query("deliveries").collect()) await c.db.delete(d._id); });
-    await t.mutation(i.hooks.sealOld, {});
     expect(JSON.stringify(await t.run((c) => c.db.query("webhooks").collect()))).not.toContain(secret.slice(6));
     const after = await signed(t, a.team);
     expect(after.given).toBe(await after.by(secret));

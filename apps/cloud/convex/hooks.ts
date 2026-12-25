@@ -17,19 +17,8 @@ export async function announce(ctx: MutationCtx, team: Id<"teams">, event: Doc<"
   }
 }
 
-/** A secret stored before they were sealed. */
+/** A secret stored before they were sealed. It is sealed the first time it is used. */
 const isPlain = (secret: string) => secret.startsWith("whsec_");
-/** Seals the secrets stored before 2026-12-25. Run once by hand after the release. */
-export const sealOld = internalMutation({
-  args: { cursor: v.optional(v.string()) }, returns: v.null(),
-  handler: async (ctx, { cursor }) => {
-    const page = await ctx.db.query("webhooks").paginate({ cursor: cursor ?? null, numItems: 200 });
-    for (const w of page.page) if (isPlain(w.secret)) await ctx.db.patch(w._id, { secret: await seal(w.secret, w.team) });
-    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.hooks.sealOld, { cursor: page.continueCursor });
-    return null;
-  },
-});
-
 /** Only public https addresses by name. Convex's own network blocks private ones as well. */
 export function checkUrl(value: string): string {
   let url: URL;
@@ -78,6 +67,7 @@ export const take = internalMutation({
     const d = await ctx.db.get(id), w = d ? await ctx.db.get(d.webhook) : null;
     if (!d || !w || d.status !== "waiting") return null;
     await ctx.db.patch(id, { tries: d.tries + 1 });
+    if (isPlain(w.secret)) await ctx.db.patch(w._id, { secret: await seal(w.secret, w.team) });
     return { url: w.url, secret: isPlain(w.secret) ? w.secret : await unseal(w.secret, w.team), body: d.body, tries: d.tries + 1 };
   },
 });
