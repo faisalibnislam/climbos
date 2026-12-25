@@ -7,9 +7,9 @@ import { byLimit, kindOf, MOST_STEPS } from "./kinds/index.ts";
 import { prefersDark } from "./inbox.ts";
 import { recall } from "./panel.ts";
 import { cutText, cutUnits } from "./post.ts";
-import { CALLED_AWAY_AFTER, calledAway, circumstance, over, stoppedByStudy, person, SLOWER, thinking } from "./prompts.ts";
+import { CALLED_AWAY_AFTER, calledAway, circumstance, over, stoppedByRobots, stoppedByStudy, person, SLOWER, thinking } from "./prompts.ts";
 import { problem, type Json, type Schema } from "./schema.ts";
-import { type Act, type Device, type Interview, type Mood, type Need, type Persona, type Setup, type Step, type Topic, type Visit, imageScale, speaksOwn, text, viewport } from "./types.ts";
+import { OwnFault, type Act, type Device, type Interview, type Mood, type Need, type Persona, type Setup, type Step, type Topic, type Visit, imageScale, speaksOwn, text, viewport } from "./types.ts";
 
 /** How long a visitor lasts. climbOS counts this itself, because language models keep going long after people would stop. */
 export class Patience {
@@ -171,6 +171,7 @@ const SILENT_LOOKS = 3;
 const ownWords = (act: typeof text.act) => ({ ...act, input_schema: { ...act.input_schema, properties: { own_words: { type: "string", description: "What they mutter, in their own language" }, ...act.input_schema.properties }, required: ["own_words", ...act.input_schema.required] } });
 
 export type VisitTools = {
+  /** A page that crashes is played again, since the machine may have run out of memory. False on that second try: then it is the page. */ crashIsOurs?: boolean;
   setup: Setup; brain: Brain; browsers: Browsers; signal: AbortSignal;
   save(jpeg: Uint8Array, name: string): Promise<void>; update(v: Visit): void;
   /** What the site is for, told only to visitors who have been there before. */
@@ -179,6 +180,7 @@ export type VisitTools = {
   topics?: readonly Topic[];
 };
 
+const ourCrash = () => new OwnFault("The page crashed in climbOS’s browser.");
 export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
   // A visit cut short by a restart begins again: its browser is gone.
   const visit: Visit = { ...start, steps: [], leaveReason: "not_leaving", interview: undefined, reachedAt: undefined, onScreen: undefined, patienceLeft: 100, status: { browsing: {} } };
@@ -204,7 +206,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       unread ||= there === null;
       visit.onScreen = there || (unread ? undefined : false);
     };
-    let load = (await b.open(t.setup.url)) + slower, picture = await look().catch((e: unknown) => { throw b.crashed ? new Error("The page crashed as it opened.") : e; }), page = await b.state();
+    let load = (await b.open(t.setup.url)) + slower, picture = await look().catch((e: unknown) => { throw b.crashed ? (t.crashIsOurs ? ourCrash() : new Error("The page crashed as it opened.")) : e; }), page = await b.state();
     await reader?.listen(page);
     await arrived(page.url, 0);
     await passed();
@@ -280,6 +282,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
             load = await b.settle(started);
       // A page that crashed has no picture any more. They last saw the one before, and leave below.
       picture = await look().catch((e: unknown) => { if (b.crashed) return before.picture; throw e; });
+      if (b.crashed && t.crashIsOurs) { await kept.catch(() => {}); throw ourCrash(); }
       page = await b.state();
       const heard = await reader?.listen(page);
       const events = b.takeEvents(), moved = page.url !== before.page.url;
@@ -342,7 +345,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
     show();
     await b.close(); // the questions need no browser
     const about = t.setup.subject && kind.closing?.(t.setup.subject);
-    answer(pending, over(ending) + stoppedByStudy(visit.steps.flatMap((s) => (s.stoppedAt == null ? [] : [reader ? "the final button" : s.stoppedAt]))) + (about ? `\n\n${about}` : ""));
+    answer(pending, over(ending) + stoppedByStudy(visit.steps.flatMap((s) => (s.stoppedAt == null ? [] : [reader ? "the final button" : s.stoppedAt]))) + (visit.leaveReason === "bot_check" ? stoppedByRobots : "") + (about ? `\n\n${about}` : ""));
     visit.interview = (await ask<Interview>("interview")).input;
     visit.status = { finished: {} };
     show();

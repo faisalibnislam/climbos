@@ -126,6 +126,19 @@ it("a page that crashes ends the visit as broken, with what they saw before", as
   const done = await visit(brainOf((_r, n) => (n === 1 ? [{ type: "tool_use", id: "c", name: "act", input: { ...leave, action: "click", leave_reason: "not_leaving", target: "Buy", x: 5, y: 5 } }] : undefined)), (async () => b) as unknown as E.Browsers);
   expect([done.status, done.leaveReason, done.steps.length, done.steps[0]!.nothingHappened]).toEqual([{ finished: {} }, "broken", 1, false]);
 });
+it("a page that crashes halfway the first time is climbOS's to play again, and says nothing about the site", async () => {
+  const b = { device: "desktop", ...page() } as unknown as { crashed: boolean; picture: () => Promise<unknown>; click: () => Promise<null> }, look = b.picture;
+  b.click = async () => { b.crashed = true; return null; };
+  b.picture = async () => { if (b.crashed) throw new Error("page.screenshot: Target crashed"); return await look(); };
+  const click = brainOf((_r, n) => (n === 1 ? [{ type: "tool_use", id: "c", name: "act", input: { ...leave, action: "click", leave_reason: "not_leaving", target: "Buy", x: 5, y: 5 } }] : undefined));
+  await expect(E.playVisit(E.newVisit("V01", example.visits[0]!.persona, "desktop"), { setup: { ...example.setup, subject: undefined }, brain: click, browsers: (async () => b) as unknown as E.Browsers, signal, save: async () => {}, update: () => {}, crashIsOurs: true })).rejects.toBeInstanceOf(E.OwnFault);
+});
+
+it("someone a robot check stopped is told to leave it out of their answers: a person wouldn't have met it", async () => {
+  const ends = async (reason: string) => { const brain = brainOf((_r, n) => (n === 1 ? [{ type: "tool_use", id: "c", name: "act", input: { ...leave, leave_reason: reason } }] : undefined)); await visit(brain); return JSON.stringify(brain.asked.at(-1)!.messages.at(-1)); };
+  expect(await ends("bot_check")).toMatch(/check for robots.*[Ll]eave that out of your answers and ratings/);
+  expect(await ends("bored")).not.toContain("check for robots");
+});
 
 it("a test that goes on after a failure and is then stopped doesn't show the old failure", async () => {
   const { engine } = engineOf({ ...unfinished(), failure: "climbOS can’t reach Claude right now." }, brainOf(() => { engine.cancel(); return undefined; }));

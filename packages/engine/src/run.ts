@@ -257,7 +257,7 @@ export class RunEngine {
         const visit = v;
         try {
           signal.throwIfAborted();
-          const done = await playVisit(visit, { setup: run.setup, brain: this.brain, browsers: this.tools.browsers, signal, save: (jpeg, name) => this.queue(() => this.tools.store.image(name, jpeg)), update: put, topics: run.site?.topics, purpose: run.site?.purpose });
+          const done = await playVisit(visit, { setup: run.setup, brain: this.brain, browsers: this.tools.browsers, signal, save: (jpeg, name) => this.queue(() => this.tools.store.image(name, jpeg)), update: put, topics: run.site?.topics, purpose: run.site?.purpose, crashIsOurs: !again.has(visit.id) });
           list[list.findIndex((x) => x.id === done.id)] = done;
           await this.save();
         } catch (e) {

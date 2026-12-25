@@ -95,6 +95,9 @@ export const stoppedByStudy = (buttons: string[]) => {
   return all ? `\n\nThe study itself stopped ${all}, so nothing was sent and you never saw what comes after. Leave that out of your answers and ratings: it says nothing about what you were looking at.` : "";
 };
 
+/** Said to someone who left because a check for robots stopped them: it stopped the study's browser, and a person would mostly have gone through. */
+export const stoppedByRobots = "\n\nA check for robots stopped the study's browser, and a person would rarely meet it. Leave that out of your answers and ratings, and judge only what you saw before it.";
+
 export const study = text.study;
 
 /** Goes up when the engine changes in a way that can change results. 1 is WebGrade's own. */

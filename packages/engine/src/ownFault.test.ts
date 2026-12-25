@@ -8,7 +8,7 @@ const example = (raw as any).run as E.Run, interview = example.visits.find((v) =
 const leave = { action: "leave", comment: "Not for me", count: 1, issue: "", leave_reason: "not_for_me", mood: "bored", target: "", text: "", x: 0, y: 0 };
 const draft = { headline: "h", summary: "s", understood: [], features: [], findings: [], strengths: [], group_notes: [], earlier: [], check_with_people: [] };
 /** Plays three visitors. `fail` says what goes wrong as the nth browser opens its page. */
-async function play(fail: (opened: number) => Error | null) {
+async function play(fail: (opened: number) => Error | null, crash: (opened: number) => boolean = () => false) {
   let opened = 0, id = 0, told = 0;
   const run: E.Run = { ...structuredClone(example), analysis: undefined, visits: structuredClone(example.visits).slice(0, 3).map((v) => E.newVisit(v.id, v.persona, v.device)) };
   run.setup.parallelVisitors = 1;
@@ -18,7 +18,7 @@ async function play(fail: (opened: number) => Error | null) {
     return { content: content as E.Block[], stopReason: "end_turn", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, model: r.model };
   } };
   const browsers = (async (device: E.Device) => { const n = ++opened; return {
-    device, crashed: false, open: async () => 1, picture: async () => { const e = fail(n); if (e) throw e; return { jpeg: new Uint8Array([1]), grey: new Uint8Array(1) }; },
+    device, crashed: crash(n), open: async () => 1, picture: async () => { const e = crash(n) ? new Error("Target crashed") : fail(n); if (e) throw e; return { jpeg: new Uint8Array([1]), grey: new Uint8Array(1) }; },
     state: async () => ({ url: "https://a.com/", title: "A", y: 0, height: 1, view: 1, textLength: 1 }), close: async () => {}, settle: async () => 0, click: async () => null, options: async () => [], takeEvents: () => ({ stopped: null, dialog: null, loadError: null }),
   }; }) as unknown as E.Browsers;
   const engine = new E.RunEngine(run, { brain, browsers, ours: () => { told++; }, audit: async () => { throw new Error("already checked"); }, store: { run: async () => {}, visit: async () => {}, image: async () => {} } });
@@ -34,6 +34,13 @@ describe("a visit climbOS's own machine cut short", () => {
   it("is played again only once", async () => {
     const r = await play((n) => (n === 1 || n === 4 ? new E.OwnFault("climbOS’s server was too busy.") : null));
     expect(r).toEqual({ opened: 4, told: 2, ends: ["climbOS’s server was too busy.", "finished", "finished"], order: ["V01", "V02", "V03"] });
+  });
+  it("a page that crashes is played again too: more often than not the machine ran out of memory", async () => {
+    expect(await play(() => null, (n) => n === 1)).toEqual({ opened: 4, told: 1, ends: ["finished", "finished", "finished"], order: ["V01", "V02", "V03"] });
+  });
+  it("a page that crashes twice is the page's own doing", async () => {
+    const r = await play(() => null, (n) => n === 1 || n === 4);
+    expect([r.opened, r.told, r.ends[0]]).toEqual([4, 1, "The page crashed as it opened."]);
   });
   it("any other failure isn't, since it would end the same way", async () => {
     const r = await play((n) => (n === 1 ? new Error("The website didn’t open.") : null));
