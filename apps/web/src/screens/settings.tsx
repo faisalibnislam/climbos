@@ -11,7 +11,8 @@ import { askMac, useMacSignIns } from "@/lib/mac";
 import { ChatApps, useLocalMcp } from "./chat-app";
 import { Button, Card, Check, Confirm, Copy, cx, Field, Icon, type IconName, Menu, Notice, NumberField, Pad, PageHeader, Row, Scroll, Select, Sheet, Switch, Tag, TextArea, useTabInView, textLink, Waiting, inlineLink } from "@/ui/kit";
 import { manages, type Role, roleName, roleNote, spends, useApp, VIEWER_NOTE } from "./app";
-import { Avatar, TeamAvatar, squarePicture } from "@/ui/avatar";
+import { Avatar, TeamAvatar } from "@/ui/avatar";
+import { PictureField } from "@/ui/picture-crop";
 import { ModelJobs } from "./models";
 import { Spending } from "./spending";
 import { currentTheme, setTheme, themeTitle, type Theme } from "@/ui/theme";
@@ -33,46 +34,12 @@ const SECTIONS: { id: string; title: string; icon: IconName; subtitle: string; p
   { id: "connections", title: "API and apps", icon: "plug", subtitle: "Use climbOS from other services", page: Connections },
 ];
 
-/** Choose, change or remove a person's picture. A team's owner and admins pass `team` to change someone else's. */
 /** The team's own picture, for owners and admins. */
-function TeamPictureEdit({ team, name, picture }: { team: Team["id"]; name: string; picture: string | null }) {
-  const file = useRef<HTMLInputElement>(null), { busy, error, act } = useAct();
-  const save = (data: string | null) => act(async () => { await call("teamPicture.save", { team, picture: data }); refresh("auth.me", "teams.get"); });
-  const pick = (f: File | undefined) => f && void act(async () => { await save(await squarePicture(f).catch((e: Error) => { throw new Problem("invalid", e.message); })); });
-  return (
-    <div className="flex flex-col items-end gap-2">
-      <div className="flex items-center gap-2">
-        <TeamAvatar name={name} logo={picture} size="md" />
-        <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
-        <Button disabled={busy} onClick={() => file.current?.click()}>{picture ? "Change…" : "Choose…"}</Button>
-        {picture && <Button kind="ghost" disabled={busy} onClick={() => void save(null)}>Remove</Button>}
-      </div>
-      {busy && <Waiting text="Saving the picture…" className="w-48" />}
-      {error && <p className="text-meta text-red">{error}</p>}
-    </div>
-  );
-}
-
-function PictureEdit({ user, name, picture, team }: { user: Team["people"][number]["id"]; name: string; picture: string | null; team?: Team["id"] }) {
-  const file = useRef<HTMLInputElement>(null), { busy, error, act } = useAct();
-  const save = (data: string | null) => act(async () => { await call("picture.save", { user, team, picture: data }); refresh("auth.me", "teams.get"); });
-  const pick = (f: File | undefined) => f && void act(async () => {
-    const data = await squarePicture(f).catch((e: Error) => { throw new Problem("invalid", e.message); });
-    await call("picture.save", { user, team, picture: data }); refresh("auth.me", "teams.get");
-  });
-  return (
-    <div className="flex flex-col items-end gap-2">
-      <div className="flex items-center gap-2">
-        <Avatar name={name} picture={picture} size="md" />
-        <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
-        <Button disabled={busy} onClick={() => file.current?.click()}>{picture ? "Change…" : "Choose…"}</Button>
-        {picture && <Button kind="ghost" disabled={busy} onClick={() => void save(null)}>Remove</Button>}
-      </div>
-      {busy && <Waiting text="Saving the picture…" className="w-48" />}
-      {error && <p className="text-meta text-red">{error}</p>}
-    </div>
-  );
-}
+const TeamPictureEdit = ({ team, name, picture }: { team: Team["id"]; name: string; picture: string | null }) =>
+  <PictureField picture={picture} face={(p) => <TeamAvatar name={name} logo={p} size="md" />} save={async (data) => { await call("teamPicture.save", { team, picture: data }); refresh("auth.me", "teams.get"); }} />;
+/** A person's picture. A team's owner and admins pass `team` to change someone else's. */
+const PictureEdit = ({ user, name, picture, team }: { user: Team["people"][number]["id"]; name: string; picture: string | null; team?: Team["id"] }) =>
+  <PictureField picture={picture} round face={(p) => <Avatar name={name} picture={p} size="md" />} save={async (data) => { await call("picture.save", { user, team, picture: data }); refresh("auth.me", "teams.get"); }} />;
 
 export function Settings({ section }: { section: string }) {
   const { team } = useApp(), router = useRouter(), { data: t, error } = useData("teams.get", { team }), accounts = useAccounts(), q = useCameBack(), asked = section === "accounts" && accounts.may;
@@ -110,7 +77,7 @@ function Account() {
     <>
       {(error ?? saved.error) && <Notice text={(error ?? saved.error)!} />}
       <Card title="You">
-        <Row title="Picture" note="PNG, JPEG or WebP, up to 2 MB. Cut to a square."><PictureEdit user={me.id} name={me.name || me.email} picture={me.picture} /></Row>
+        <Row title="Picture" note="PNG, JPEG or WebP. You crop it before it’s saved."><PictureEdit user={me.id} name={me.name || me.email} picture={me.picture} /></Row>
         <Row title="Name"><Field label="Name" maxLength={80} value={name} onChange={(v) => { setName(v); saved.later(v); }} className="!w-70" /></Row>
         <Row title="Email"><span className="text-fg-2">{me.email}</span></Row>
         <Row title="Appearance"><Select label="Appearance" value={theme} options={["system", "light", "dark"] as Theme[]} title={(v) => themeTitle[v]} onChange={look} /></Row>
@@ -168,7 +135,7 @@ function TeamPage({ t }: { t: Team }) {
     <>
       {(error ?? saved.error) && <Notice text={(error ?? saved.error)!} />}
       <Card title="Team"><Row title="Name">{can ? <Field label="Team name" maxLength={60} value={name} onChange={(v) => { setName(v); saved.later(v); }} className="!w-70" /> : <span className="text-fg-2">{t.name}</span>}</Row>
-        <Row title="Picture" note={can ? "Shows on the team menu at the bottom left. PNG, JPEG or WebP, up to 2 MB." : "Shows on the team menu at the bottom left."}>{can ? <TeamPictureEdit team={team} name={t.name} picture={t.picture} /> : <TeamAvatar name={t.name} logo={t.picture ?? t.branding?.logo} size="md" />}</Row></Card>
+        <Row title="Picture" note={can ? "Shown on the team menu. You crop it before it’s saved." : "Shown on the team menu."}>{can ? <TeamPictureEdit team={team} name={t.name} picture={t.picture} /> : <TeamAvatar name={t.name} logo={t.picture ?? t.branding?.logo} size="md" />}</Row></Card>
       <Card title="People" note="Owners buy credits. Admins manage people and branding. Members run tests. Viewers only read.">
         {t.people.map((p) => {
           // Admins set roles below admin; only the owner makes or changes admins.
@@ -193,7 +160,7 @@ function TeamPage({ t }: { t: Team }) {
       {role === "owner" && <Card><Row title="Delete this team" note={me.teams.length > 1 ? "Its reports and credit go with it." : "This is your only team."}><Button onClick={() => setAsks({ kind: "delete" })}>Delete…</Button></Row></Card>}
       <Confirm open={Boolean(asks)} title={words?.title ?? ""} text={words?.text ?? ""} actions={[{ title: words?.go ?? "", danger: asks?.kind !== "hand", onClick: () => change(go) }]} onClose={() => setAsks(null)} />
       {pictures && <Sheet open title={`Picture of ${pictures.name || pictures.email}`} width="max-w-[420px]" onClose={() => setPictures(null)} footer={<Button kind="primary" onClick={() => setPictures(null)}>Done</Button>}>
-        <div className="flex flex-col gap-3"><p className="text-fg-2">PNG, JPEG or WebP, up to 2 MB. Cut to a square.</p><PictureEdit user={pictures.id} name={pictures.name || pictures.email} picture={t.people.find((x) => x.id === pictures.id)?.picture ?? null} team={team} /></div>
+        <div className="flex flex-col gap-3"><p className="text-fg-2">PNG, JPEG or WebP. You crop it before it’s saved.</p><PictureEdit user={pictures.id} name={pictures.name || pictures.email} picture={t.people.find((x) => x.id === pictures.id)?.picture ?? null} team={team} /></div>
       </Sheet>}
     </>
   );
