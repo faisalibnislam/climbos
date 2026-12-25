@@ -577,7 +577,7 @@ Being honest`);
     expect(made("proposal", { files: [doc(DOCX)] })).toBe(pages + plain);
     expect(made("onePager", { text: "Pasted" })).toBe(pages + plain);
     expect(made("onePager", { files: [doc("image/png")] })).toBe(pages + small);
-    expect(made("pressRelease")).toBe("The study made the inbox and the other emails. Don't report problems with them.");
+    expect(made("pressRelease")).toMatch(/^The study made the inbox and the other emails\. Don't report problems with them\. The study's inbox also leaves out background pictures /);
     const board = "The study made the job site, the other posts and their order. Each person saw the post under test at a different place in the list. Don't report problems with the site or the other posts.";
     expect(made("jobPost", { fields: { boardBy: "written" } })).toBe(board);
     expect(made("jobPost", { fields: { boardBy: "bank" } })).toBe(`${board} The other posts were the study's plain built-in ones, so don't compare their writing with the post's.`);
@@ -587,7 +587,7 @@ Being honest`);
 
   it("the five document kinds mark their own words, and the others keep theirs", () => {
     const marks = DOCS.map((type) => promptsMark({ ...site, subject: subjectOf(type) }));
-    expect(marks).toEqual(["c4d5370d6c982bb5", "383e18fd218cb851", "62a4c7f8d3cadee4", "2c6b832256369afe", "22dbabccaf6a8a54"]);
+    expect(marks).toEqual(["c4d5370d6c982bb5", "be487b28ad760bf0", "62a4c7f8d3cadee4", "2c6b832256369afe", "22dbabccaf6a8a54"]);
     for (const m of marks) expect(m).toMatch(/^[0-9a-f]{16}$/);
     const pinned = ["6b2d23a74e30b2d3", "299fc40c51e6d534", "0a4e6d2a68c950f6", "d9d2f9880946e468", "d35c7fbae443be9a", "28acfd148e541dcc", "0c63a7f93e83be2d", "dc6d65250cf390f1", "baeca8101373511c", "cc8170a79e619d67"];
     expect(new Set([...marks, ...pinned]).size).toBe(15);

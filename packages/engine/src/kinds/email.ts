@@ -65,7 +65,7 @@ const WORK = "This is your work inbox as you find it today. Some senders you kno
 const from = ({ fields }: Subject) => fields.fromName?.trim() || fields.fromAddress?.trim() || "";
 /** Which email the closing questions are about, by what everyone could see in the list. */
 const aboutOne = (subject: Subject, sender = from(subject)) => `These questions are about one email in that inbox${subject.title.trim() ? `: “${subject.title.trim()}”` : ""}${sender ? ` from ${sender}` : ""}. “The email” in the questions means that one, so answer about it and not about the inbox or the other emails. Not opening it is normal. If they didn't open it, say so in purpose, answer from what they saw of it in the list, and take the middle of any scale they saw too little to judge.`;
-const made = () => "The study made the inbox and the other emails. Don't report problems with them.";
+const made = () => "The study made the inbox and the other emails. Don't report problems with them. The study's inbox also leaves out background pictures and keeps only the color behind them, and shows “Image not shown” in place of a picture it couldn't load. In a real inbox both would usually be there, so never report either as a fault of the email.";
 
 /** An email whose readers aren't told which one is tested before the closing questions. */
 const found = (kind: Kind, known: string, reason: string): Kind => ({ ...kind, place: "inbox", closing: (subject) => aboutOne(subject), arrives: () => DAY, reason, usual: () => "You have a few minutes for your email.", made: () => `${made()} ${known}` });

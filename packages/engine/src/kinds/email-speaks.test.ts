@@ -160,3 +160,10 @@ describe("visitors written for an email test are told about email", () => {
     for (const r of [await asked((a) => a.analyse(mailed, run.site!, run.audit!, old.analysis)), await asked((a) => a.profile(run.audit!, new Uint8Array([1]), new Uint8Array([2]), newsletter)), await asked((a) => a.situations(run.visits, run.site!, newsletter))]) expect(told(r)).not.toMatch(siteWord);
   });
 });
+
+it.each(["newsletter", "coldEmail", "pressRelease", "sequence", "productEmail"] as const)("the writer of a %s report knows which pictures climbOS itself leaves out", (type) => {
+  const said = E.KINDS[type]!.made!({ type, title: "Spring", text: "Hi", fields: {} } as never);
+  expect(said).toContain("Don't report problems with them.");
+  expect(said).toContain("background pictures");
+  expect(said).toContain("“Image not shown”");
+});

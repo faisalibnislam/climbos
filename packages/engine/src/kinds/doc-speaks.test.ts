@@ -75,3 +75,16 @@ describe("people with a screen reader", () => {
     expect(JSON.stringify(await look(structuredClone(run)))).not.toContain("screen reader read out");
   });
 });
+
+describe("money in a proposal is the company's", () => {
+  const persona = raw.run.setup.personas[0] as unknown as E.Persona, device = raw.run.setup.devices?.[0] ?? { width: 1280, height: 800, isMobile: false };
+  const line = (type: E.SubjectType | null, priceSensitivity: number) => E.person({ ...persona, priceSensitivity } as E.Persona, device as never, [], type ? E.KINDS[type]! : undefined).split("\n").find((l) => l.startsWith("- Price:"))!;
+  it.each([0, 30, 60, 95])("a reader whose price sensitivity is %i weighs it for their company, not for themselves", (n) => {
+    expect(line("proposal", n)).toContain("your company");
+    expect(line("proposal", n)).not.toMatch(/free or cheap|matters to you/);
+  });
+  it("a website's visitor and a one-pager's reader still weigh it for themselves", () => {
+    expect(line(null, 1)).toBe("- Price: Price hardly matters to you.");
+    expect(line("onePager", 1)).toBe("- Price: Price hardly matters to you.");
+  });
+});

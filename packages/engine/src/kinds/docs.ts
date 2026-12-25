@@ -11,6 +11,11 @@ const around = (what: string, list: string) => (subject: Subject) => `The study 
 /** Said to someone who sees a file as it was drawn: the viewer shows a “Larger” link where that makes its words small. Without a subject it is said too, so the kind's mark covers it. */
 const zoom = (subject?: Subject) => (!subject || readDoc(subject).drawn ? " You can’t pinch to zoom here. On a small screen, “Larger” opens a page bigger." : "");
 
+const DOC_SAYS = (noun: string) => ({
+  technology: ["You find screens hard and don't know many common symbols, such as a three-line menu icon.", "You manage familiar layouts, but unusual ones and jargon slow you down.", "You read on screens every day without trouble.", "You know how documents are put together and try shortcuts."],
+  trust: ["You trust what you read easily.", `You trust a ${noun} that looks decent.`, "You want signs that the sender is real before you trust it.", `You are suspicious until a ${noun} proves itself.`],
+  it: `this ${noun}`,
+});
 /** What the three documents share. Someone sent it, and people know from the start what they are looking at. */
 const sent = (type: Extract<SubjectType, "deck" | "proposal" | "onePager">, noun: string, doing: string, habits: string, told: string) => {
   const say = wordsFor(noun), interview = reworded(text.interview, say);
@@ -18,11 +23,7 @@ const sent = (type: Extract<SubjectType, "deck" | "proposal" | "onePager">, noun
   return {
     type, noun, plural: `${noun}s`, reader: "reader", readers: "readers", study: studyOf(doing, habits, say), studyName: "reading study",
     act: reworded(text.act, say), interview, wants: ["work"],
-    says: {
-      technology: ["You find screens hard and don't know many common symbols, such as a three-line menu icon.", "You manage familiar layouts, but unusual ones and jargon slow you down.", "You read on screens every day without trouble.", "You know how documents are put together and try shortcuts."],
-      trust: ["You trust what you read easily.", `You trust a ${noun} that looks decent.`, "You want signs that the sender is real before you trust it.", `You are suspicious until a ${noun} proves itself.`],
-      it: `this ${noun}`,
-    },
+    says: DOC_SAYS(noun),
     opening: (setup, situation) => situated(setup.mode, situation, `${sender(setup.subject)} ${told}${zoom(setup.subject)}`),
     // Their checks need the file's words, so the runner adds them.
     checks: (subject) => docChecks(subject),
@@ -48,6 +49,8 @@ export const deck: Kind = {
   caveat: "Simulated readers are good at finding problems. They don’t predict whether a deal closes or money is raised.",
 };
 
+/** What a proposal costs is the company's money, so nobody weighs it as if they paid for it themselves. */
+const COMPANY_MONEY = ["It is your company's money, and you leave the price to others at your company.", "It is your company's money. You check that the total looks reasonable for your company.", "It is your company's money. You look for the total early and ask what your company gets for it.", "You guard your company's money. Every line of a price needs a reason."];
 /** A proposal or a quote, read page by page by people with a say in the decision. */
 export const proposal: Kind = {
   ...sent("proposal", "proposal", "reading a proposal their company was sent, for a reading study", `How real people read a proposal
@@ -56,6 +59,7 @@ export const proposal: Kind = {
 - They rarely decide alone. They think about who else must agree and what those people will ask.
 - They don't read every page to be polite, and they don't try to help the study.`,
   "sent your company this proposal. Your company is the client: whatever name the proposal gives its client, and wherever it says “you”, it means the company you work for. It is on your desk because your company has to decide on it. Read it the way you would before that decision."),
+  says: { ...DOC_SAYS("proposal"), price: COMPANY_MONEY },
   describe: "You describe proposals and quotes for a reading study.", scene: "paper", steps: DECK_STEPS, pace: PACE, parts: ["summary", "scope", "price", "terms", "ask"],
   reason: "to have a part in what their company decides about this proposal",
   made: around("pages", "contents list"),

@@ -5,7 +5,7 @@ import { kindOf, type Kind } from "./kinds/index.ts";
 const level = (value: number, words: string[]) => words[Math.min(words.length - 1, Math.floor((Math.max(0, value) * words.length) / 101))]!;
 
 /** The habits that depend on what is tested. A kind without its own words gets a website's. */
-export type Says = { technology: string[]; trust: string[]; /** What they are looking at, such as "this site". */ it: string; /** Their media habits, where naming networks would say too much. Without it, their networks, inbox and ad blocker. */ media?: (m: Media) => string };
+export type Says = { technology: string[]; trust: string[]; /** How they weigh a price, where the money isn't their own. */ price?: string[]; /** What they are looking at, such as "this site". */ it: string; /** Their media habits, where naming networks would say too much. Without it, their networks, inbox and ad blocker. */ media?: (m: Media) => string };
 const site: Says = {
   technology: ["You find websites hard and don't know many common symbols, such as a three-line menu icon.", "You manage familiar sites, but unusual layouts and jargon slow you down.", "You use websites every day without trouble.", "You know how sites are built and try shortcuts and hidden menus."],
   trust: ["You trust sites easily.", "You trust a site that looks decent.", "You want signs that a company is real before you trust it.", "You are suspicious until a site proves itself."],
@@ -45,7 +45,7 @@ export function person(p: Persona, device: Device, wants: readonly Want[] = [], 
     "- Trust: " + level(p.trustThreshold, says.trust),
     "- Risk: " + level(p.riskTolerance, ["You avoid anything you're unsure about.", "You are careful.", "You'll try things.", "You click first and think later."]),
     "- Impulse: " + level(p.impulsiveness, ["You never decide on the spot.", "You usually think it over.", "You sometimes act on a whim.", "You act at once when something appeals."]),
-    "- Price: " + level(p.priceSensitivity, ["Price hardly matters to you.", "You notice price.", "You look for the price early and compare.", "Anything that isn't free or cheap needs a very good reason."]),
+    "- Price: " + level(p.priceSensitivity, says.price ?? ["Price hardly matters to you.", "You notice price.", "You look for the price early and compare.", "Anything that isn't free or cheap needs a very good reason."]),
     "- Frustration: " + level(p.frustrationTolerance, ["Small annoyances make you leave.", "You put up with one or two problems.", "You try again when something fails.", "You stay calm and keep trying."]),
   ];
   if (p.work && wants.includes("work")) lines.push(workLine(p.work));
