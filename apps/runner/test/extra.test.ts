@@ -62,3 +62,15 @@ test("a broken rule keeps its WCAG criteria and up to three places", async () =>
   expect(box.examples[0]!.selector).toContain("div");
   expect(box.examples[0]!.snippet).toContain('role="checkbox"');
 }, 90_000);
+
+// Words that type themselves, on the page and inside the form, are no answer to a wrong address. The form's own words are, wherever it puts them.
+const typing = `<p id=t>Increase re</p><script>setInterval(()=>{t.textContent=["Increase re","Redesign ch","Forecast sales"][Math.floor(performance.now()/200)%3]},50)</script>`;
+const form = (inside: string, after = "") => page("", `<main><h1>Pots</h1><p>${"Clay pots. ".repeat(20)}</p>${typing}<form novalidate><label>Email <input name="email"></label><small id=s>Tip 1</small><script>setInterval(()=>{s.textContent="Tip "+["one","two","three"][Math.floor(performance.now()/200)%3]},50)</script>${inside}<button>Send</button></form>${after}</main>`);
+test.each([
+  ["says nothing", form(""), "warning", /says nothing about it/],
+  ["shows a line that was hidden", form(`<em id=e hidden>That address looks wrong</em><script>document.querySelector("input").addEventListener("blur",(x)=>{e.hidden=x.target.value.includes("@")||!x.target.value})</script>`), "pass", /notices it: “That address looks wrong”/],
+  ["says it in an alert elsewhere", form(`<script>document.querySelector("input").addEventListener("blur",(x)=>{if(x.target.value)document.getElementById("a").textContent="Check your email"})</script>`, "<div id=a role=alert></div>"), "pass", /notices it: “Check your email”/],
+])("a form that %s", async (_, home, result, words) => {
+  const { of } = await look(() => home, null);
+  expect(of.email).toMatchObject({ result, detail: expect.stringMatching(words) });
+}, 90_000);

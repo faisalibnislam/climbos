@@ -70,14 +70,26 @@ return all.length;`,
   shows: `return (document.body ? document.body.innerText : '').replace(/\\s+/g, ' ').toLowerCase().includes(words.replace(/\\s+/g, ' ').trim().toLowerCase());`,
 
   width: `return Math.max(document.documentElement.scrollWidth, document.body ? document.body.scrollWidth : 0) - innerWidth;`,
-  /** Puts a wrong address in the first email field and leaves it, as someone would who mistyped. Nothing is sent. */
+  /**
+   * Puts a wrong address in the first email field and leaves it, as someone would who mistyped. Nothing is sent. Only words around the field or in an alert are an answer,
+   * and never words that change by themselves, such as a line that types itself: those are found by watching for a moment first.
+   */
   wrongEmail: `return (async () => {
 const f = Array.from(document.querySelectorAll('input')).find(f => { const r = f.getBoundingClientRect(); return r.width > 0 && !f.disabled && !f.readOnly && (f.type === 'email' || /e-?mail/i.test(f.name + f.id + (f.placeholder || ''))); });
 if (!f) return null;
-const before = document.body.innerText, set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+let around = f.form; if (!around) { around = f; for (let n = 0; n < 4 && around.parentElement && around.parentElement !== document.body; n++) around = around.parentElement; }
+const read = () => { const told = new Map(), named = ((f.getAttribute('aria-describedby') || '') + ' ' + (f.getAttribute('aria-errormessage') || '')).split(' ').map(id => id && document.getElementById(id)).filter(Boolean);
+  for (const root of [around, ...named, ...document.querySelectorAll('[role=alert],[role=status],[aria-live]:not([aria-live=off])')]) for (const e of [root, ...root.querySelectorAll('*')]) {
+    if (told.has(e) || /^(SCRIPT|STYLE|OPTION|TEXTAREA|NOSCRIPT)$/.test(e.tagName)) continue;
+    const words = Array.from(e.childNodes).filter(n => n.nodeType === 3).map(n => n.data).join(' ').replace(/\\s+/g, ' ').trim();
+    if (words && /\\p{L}{2}/u.test(words) && e.getClientRects().length) { const s = getComputedStyle(e); if (s.visibility !== 'hidden' && s.opacity !== '0') told.set(e, words); }
+  } return told; };
+const wait = ms => new Promise(r => setTimeout(r, ms)), first = read(), restless = new Set();
+for (let n = 0; n < 3; n++) { await wait(250); const now = read(); for (const [e, words] of now) if (first.get(e) !== words) { restless.add(e); if (!first.has(e) && e.parentElement) restless.add(e.parentElement); } }
+const before = read(), set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
 f.focus(); set.call(f, 'sam.example.com'); f.dispatchEvent(new Event('input', {bubbles: true})); f.dispatchEvent(new Event('change', {bubbles: true})); f.blur(); f.dispatchEvent(new Event('focusout', {bubbles: true}));
-await new Promise(r => setTimeout(r, 700));
-const after = document.body.innerText, words = after.split('\\n').filter(l => l.trim() && !before.includes(l)).join(' ').trim().slice(0, 120);
+await wait(700);
+const words = [...read()].filter(([e, t]) => before.get(e) !== t && !restless.has(e) && !(e.parentElement && restless.has(e.parentElement) && e.parentElement !== around)).map(([, t]) => t).join(' ').slice(0, 120);
 const builtIn = f.type === 'email' && !(f.form && f.form.noValidate) && !f.checkValidity(), marked = f.getAttribute('aria-invalid') === 'true';
 set.call(f, ''); f.dispatchEvent(new Event('input', {bubbles: true})); f.dispatchEvent(new Event('change', {bubbles: true}));
 return {answered: builtIn || marked || !!words, words: words || (builtIn ? f.validationMessage || 'The browser’s own message' : '')};
