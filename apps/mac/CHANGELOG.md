@@ -8,6 +8,12 @@ climbOS 1.5.14 and older were a different app for leads and outreach. They are i
 - Knows the people from every country, and Claude Opus 5.6 and Sonnet 5.6.
 - A popup a visitor has closed no longer stays on their next picture.
 - Tells us when a test on this Mac breaks, without email addresses, typed text or link details.
+- A website you test can no longer crash the part of the app that plays tests, or fill this Mac’s memory.
+- When this Mac is too busy to take a picture in time, the visitor gets a second try instead of being lost.
+- Visitors wait for a page that changes late, so a slow link no longer looks dead.
+- Clicks follow a button that moved while the visitor was thinking.
+- Reports call visitors by name, and a jump within a page no longer counts as a slow load.
+- Emails keep the colour behind a background picture, so white text stays readable.
 
 ## 1.7.6
 
