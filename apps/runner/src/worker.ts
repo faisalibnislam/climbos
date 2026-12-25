@@ -159,7 +159,8 @@ export class Worker {
         const url = await steady(() => cloud("runs.picture", { uuid, lease: c.lease, name })), r = url ? await fetch(url, { signal: AbortSignal.timeout(30_000) }) : null;
         return r?.ok ? new Uint8Array(await r.arrayBuffer()) : null;
       },
-      known: async () => await steady(() => cloud("problems.known", { uuid, lease: c.lease })),
+      // Not tried again when it fails: the report is fine without it and shouldn't wait.
+      known: async () => await cloud("problems.known", { uuid, lease: c.lease }),
       run: async (r, pause, progress) => {
         const full = engine.run, card = r.analysis ? scorecard(full) : null, counts = r.analysis ? { ...signalsOf(full), model: full.setup.visitorModel } : {};
         await steady(() => cloud("runs.save", {

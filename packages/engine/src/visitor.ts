@@ -1,4 +1,5 @@
 // Plays one visitor from the first screen to the closing questions.
+import { ClaudeError } from "./claude.ts";
 import { workplace } from "./blanks.ts";
 import { type Block, type Brain, type Message, declined, unreadable } from "./claude.ts";
 import { localeOf } from "./locale.ts";
@@ -97,6 +98,8 @@ export interface Browser {
   /** Makes the text larger and leaves the rest alone. */
   enlarge?(): Promise<void>;
   crashed: boolean;
+  /** The whole browser ended by itself, as when the machine ran out of memory. Never the page's doing. */
+  died?: boolean;
   close(): Promise<void>;
 }
 export type Browsers = (device: Device, need: Need, signal: AbortSignal, /** The language it asks websites for, such as es-MX. */ locale?: string, /** Whether the screen is dark, and which reader this is. Only kinds that some read in dark mode, or that show each reader their own version, pass it. */ look?: { dark?: boolean; reader?: string }) => Promise<Browser>;
@@ -350,5 +353,6 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
     visit.status = { finished: {} };
     show();
     return visit;
+  } catch (e) { throw b.died && !t.signal.aborted && !(e instanceof ClaudeError) ? new OwnFault("climbOS’s browser stopped.") : e;
   } finally { await b.close().catch(() => {}); }
 }

@@ -152,6 +152,8 @@ const ASKED = new Set(["fetch", "xhr", "script", "stylesheet"]);
 const pageOf = (url: string) => url.split("#")[0]!;
 export class CloudBrowser implements Browser {
   crashed = false;
+  /** The browser is gone and nobody closed it. Nothing on this page will ever answer. */
+  died = false;
   /** The server's answer for the page on screen. */
   status = 200;
   /** What a site that isn't the team's own says about the page it was last sent to. Anything but "yes" means a page of the study's own is shown instead. */
@@ -255,6 +257,7 @@ export class CloudBrowser implements Browser {
       void d.dismiss().catch(() => {});
     });
     this.tab.on("crash", () => { this.crashed = true; });
+    this.tab.on("close", () => { if (!this.closed) this.died = true; });
     this.tab.on("request", (r) => { if (ours(r)) this.pending = r; if (ASKED.has(r.resourceType())) this.asking.set(r, Date.now()); });
     this.tab.on("requestfinished", (r) => { this.asking.delete(r); });
     this.tab.on("requestfailed", (r) => { this.asking.delete(r); });
@@ -310,19 +313,19 @@ export class CloudBrowser implements Browser {
   private async loading() { return this.pending !== null || this.going || (await this.run<string>("return document.readyState")) !== "complete"; }
   async settle(since: number, longest = 12): Promise<number> {
     await wait(350);
-    while (!this.closed && !this.crashed && !this.loadError && Date.now() - since < longest * 1000 && (await this.loading())) await wait(100);
+    while (!this.closed && !this.crashed && !this.died && !this.loadError && Date.now() - since < longest * 1000 && (await this.loading())) await wait(100);
     const loaded = (Date.now() - since) / 1000;
     // An app that changes its own pages can take a while on a busy machine. Someone who pressed a link waits for it, and that wait isn't told as the page's.
-    while (this.leads && !this.closed && !this.crashed && !this.loadError && !this.stopped.length && this.dialog === null && Date.now() < this.leads.until && pageOf(this.tab.url()) === this.leads.from) await wait(100);
+    while (this.leads && !this.closed && !this.crashed && !this.died && !this.loadError && !this.stopped.length && this.dialog === null && Date.now() < this.leads.until && pageOf(this.tab.url()) === this.leads.from) await wait(100);
     this.leads = null;
     // Pages built in the browser keep adding text after loading; wait until the amount stops changing.
-    for (let n = 0, last = -1; n < 8 && !this.closed && !this.crashed; n++) {
+    for (let n = 0, last = -1; n < 8 && !this.closed && !this.crashed && !this.died; n++) {
       const now = size(await this.run<number>("return document.body ? document.body.innerText.length : 0"));
       if (now === last && now > 0 && ![...this.asking.values()].some((at) => at >= since)) break;
       last = now;
       await wait(300);
     }
-    if (!this.closed && !this.crashed && !this.loadError) { await this.run(STANDS); await this.run(FADES); }
+    if (!this.closed && !this.crashed && !this.died && !this.loadError) { await this.run(STANDS); await this.run(FADES); }
     return loaded;
   }
   async state(): Promise<Page> {
@@ -335,7 +338,7 @@ export class CloudBrowser implements Browser {
     const started = Date.now();
     try { png = await this.tab.screenshot({ type: "png", timeout: 15_000, caret: "initial", animations: "allow" }); }
     catch (e) {
-      if (this.closed || this.crashed) throw e;
+      if (this.closed || this.crashed || this.died) throw e;
       calm.took(Date.now() - started);
       await wait(1000);
       // A machine with too many heavy pages open needs longer. If this fails too, the page had no part in it.

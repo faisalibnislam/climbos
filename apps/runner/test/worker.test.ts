@@ -377,7 +377,7 @@ describe("cloud tests", () => {
     expect([db.status, asked - before, db.run().ending]).toEqual(["finished", 0, undefined]);
   }, 60_000);
 
-  test("a browser that dies takes only its own visitors with it", async () => {
+  test("a browser that dies takes nobody with it: whoever was on it is played again", async () => {
     const { db, gateway } = await setUp({ visitors: 3 }), started: Awaited<ReturnType<typeof launch>>[] = [];
     let killed = false;
     const w = new Worker({ cloud: gateway.cloud, gateway, proxy, reach: { allowPrivate: true }, atOnce: 1, parallel: 1, beat: 100, launch: async () => { const b = await launch(proxy); started.push(b); return b; } });
@@ -388,7 +388,7 @@ describe("cloud tests", () => {
     clearInterval(watch);
     expect(killed).toBe(true);
     expect(started.length).toBeGreaterThan(1);
-    expect([db.status, db.done >= 2]).toEqual(["finished", true]);
+    expect([db.status, db.done]).toEqual(["finished", 3]);
   }, 60_000);
 
   test("keeps the newest pictures at hand, up to a size", () => {
