@@ -1,5 +1,5 @@
 // Carries out one test: checks the site, sends the visitors, then writes the report.
-import { Analyst, problemId } from "./analyst.ts";
+import { Analyst, type Known, problemId } from "./analyst.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
 import { askAssistant, NoAnswer } from "./answer.ts";
 import { type Brain, BUSY_PAUSE, chatApp, ClaudeError, NOT_BY_CHAT, type Waits, type Reply, type Request } from "./claude.ts";
@@ -21,6 +21,8 @@ export type Store = {
   image(name: string, jpeg: Uint8Array): Promise<void>;
   /** A stored picture, for the second look at the findings. Without it that step is left out. */
   picture?(name: string): Promise<Uint8Array | null>;
+  /** The problems other tests of this website found and that are still open, asked for when the report is written: other groups may have finished meanwhile. */
+  known?(): Promise<Known[]>;
 };
 /** Checks what is tested before anyone sees it. A website auditor reads `setup.url`. */
 export type Auditor = (setup: Setup, progress: (text: string) => void, signal: AbortSignal) => Promise<{ audit: Audit; homeDesktop: Uint8Array; homePhone: Uint8Array }>;
@@ -287,7 +289,7 @@ export class RunEngine {
     if (store.picture && !run.setup.quick) {
       await this.at({ stage: "writing", detail: "Checking the findings against the screens" });
       // The report is already there. A second look that fails takes nothing away from it.
-      try { run.analysis = await new Analyst(this.brain, run.setup.checkModel ?? run.setup.reportModel, this.all.signal, true).secondLook(run, run.analysis, (name) => store.picture!(name), previous); }
+      try { run.analysis = await new Analyst(this.brain, run.setup.checkModel ?? run.setup.reportModel, this.all.signal, true).secondLook(run, run.analysis, (name) => store.picture!(name), previous, (await store.known?.().catch(() => [])) ?? []); }
       catch (e) { this.all.signal.throwIfAborted(); console.error("second look", e instanceof Error ? e.message : e); }
     }
     // Findings backed by neither a quote with a screen nor a failed check move to "Check with people". The rest get their severity from what happened.

@@ -49,6 +49,22 @@ export async function note(ctx: MutationCtx, run: Doc<"runs">) {
   }
 }
 
+/** The most open problems a report is compared with, the ones seen last first. */
+const KNOWN = 40;
+/** What is still open on the website of a test, for the runner that writes its report: other people may have found the same problem, and then it isn't a new one. */
+export const known = internalQuery({
+  args: { uuid: v.string(), lease: v.string() },
+  returns: v.array(v.object({ key: v.string(), title: v.string(), fix: v.string() })),
+  handler: async (ctx, args) => {
+    const run = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
+    if (!run || run.lease !== args.lease) fail("lost_lease", "Another runner has this test.");
+    // A retest looks for one problem only, and is told about that one.
+    if (!follows(run) || run.retest !== undefined || run.condition || run.asked) return [];
+    const open = await ctx.db.query("problems").withIndex("by_state", (q) => q.eq("team", run.team).eq("state", "open").eq("host", run.host)).take(500);
+    return open.sort((a, b) => b.last - a.last).slice(0, KNOWN).map((p) => ({ key: p.key, title: p.title, fix: cut(p.fix, 300) }));
+  },
+});
+
 /** Tests one step looks through for the problems a deleted one leaves. Each report is 0.7 MB at most. */
 const LOOKED = 8;
 type Left = { team: Id<"teams">; host: string; uuid: string };

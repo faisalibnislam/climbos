@@ -343,6 +343,17 @@ describe("problems", () => {
     await t.mutation(i.runs.save, { uuid: c.uuid, by: { lease: c.lease }, status: "finished", score: 70, visits: [], body: JSON.stringify({ id: c.uuid, setup: { mode: "blind" }, analysis: { findings: [], earlier: [{ title: "Problem F1", stillPresent: false }, { title: "Problem F2", stillPresent: false }] } }) });
     expect((await t.query(i.problems.list, { ...a, host: "example.com" })).map((p) => [p.finding, p.missed])).toEqual([["F1", 1], ["F2", 0]]);
   });
+  test("a report being written is told what is open on its website, and one it names keeps being that problem", async () => {
+    const t = start(), a = await join(t, "ann@example.com"); await credit(t, a.team, 50);
+    const first = await tested(t, a, [finding("F1", { title: "Dead App Store link", recommendation: "Point it at the app" }), finding("F2")]), key = `${first}/F1`;
+    await t.mutation(i.problems.mark, { ...a, key: `${first}/F2`, fixed: true });
+    await t.mutation(i.runs.create, runOf(a));
+    const c = (await t.mutation(i.runs.claim, {}))!;
+    expect(await t.query(i.problems.known, { uuid: c.uuid, lease: c.lease })).toEqual([{ key, title: "Dead App Store link", fix: "Point it at the app" }]);
+    expect(await code(t.query(i.problems.known, { uuid: c.uuid, lease: "not-mine" }))).toBe("lost_lease");
+    await t.mutation(i.runs.save, { uuid: c.uuid, by: { lease: c.lease }, status: "finished", score: 70, visits: [], body: JSON.stringify({ id: c.uuid, setup: { mode: "blind" }, analysis: { findings: [finding("F1", { title: "App Store button is broken", problem: key })], earlier: [] }, audit: { checks: [] } }) });
+    expect((await t.query(i.problems.list, { ...a, host: "example.com" })).filter((p) => p.state === "open").map((p) => [p.key, p.title, p.times])).toEqual([[key, "App Store button is broken", 2]]);
+  });
   test("trials, quick checks and rivals leave no problems, and a team's go with it", async () => {
     const t = start(), a = await join(t, "ann@example.com");
     await credit(t, a.team, 50);

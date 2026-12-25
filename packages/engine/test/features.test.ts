@@ -199,6 +199,21 @@ describe("what was added to the report", () => {
     const out = await new E.Analyst(brain, "claude-opus-5-5", signal).secondLook({ ...run, analysis: a }, a, async () => new Uint8Array([1]), was);
     expect(out.findings.filter((f) => f.before?.length).map((f) => [f.title, f.problem])).toEqual([[mine.title, E.problemId(was, was.analysis!.findings[0]!)]]);
   });
+  test("a problem another group of people already found is the same problem, not a new one", async () => {
+    const a = structuredClone(run.analysis!), known = [{ key: "other-test/F1", title: "App Store button leads to a dead page", fix: "Point it at the app." }, { key: "other-test/F2", title: a.findings[1]!.title, fix: "x" }];
+    const brain = new Fake(() => says({ items: a.findings.map((f, i) => ({ finding: f.id, shown: "yes", why: "", cause: "real", check: "none", same_as: i === 0 ? 1 : 0 })) }));
+    const out = await new E.Analyst(brain, "claude-opus-5-5", signal).secondLook({ ...run, analysis: a }, a, async () => null, undefined, known);
+    expect(JSON.stringify(brain.asked[0])).toContain("App Store button leads to a dead page");
+    expect(out.findings.slice(0, 2).map((f) => f.problem)).toEqual(["other-test/F1", "other-test/F2"]);
+    // It wasn't in this group's last report, so nothing says it was.
+    expect(out.findings[0]!.before).toBeUndefined();
+  });
+  test("the last test's problems come first, and one of theirs isn't listed twice", async () => {
+    const a = structuredClone(run.analysis!), first = old.analysis!.findings[0]!, own = E.problemId(old, first), known = [{ key: own, title: first.title, fix: "x" }, { key: "other-test/F9", title: "Something else", fix: "x" }], n = old.analysis!.findings.length;
+    const brain = new Fake(() => says({ items: a.findings.map((f, i) => ({ finding: f.id, shown: "yes", why: "", cause: "real", check: "none", same_as: i === 0 ? 1 : i === 1 ? n + 1 : 0 })) }));
+    const out = await new E.Analyst(brain, "claude-opus-5-5", signal).secondLook({ ...run, analysis: a }, a, async () => null, old, known);
+    expect(out.findings[0]).toMatchObject({ problem: own, before: [old.date] }); expect(out.findings[1]!.problem).toBe("other-test/F9");
+  });
   test("a goal is read from the visits, not from what people say", () => {
     const visits = run.visits.map((v, i) => ({ ...v, reachedAt: i === 0 ? 0 : undefined })), task = { ...run, visits, setup: { ...run.setup, mode: "task" as const, task: "Find the price", goal: { text: "price" } } };
     expect(E.goalPath(task)!.got!.map((v) => v.id)).toEqual([visits[0]!.id]);

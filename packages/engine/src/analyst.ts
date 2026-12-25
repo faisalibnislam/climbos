@@ -166,6 +166,9 @@ const wordsOf = (k: Kind) => ({
 const AREAS = ["clarity", "navigation", "trust", "content", "forms", "pricing", "accessibility", "performance", "visual"] as const satisfies readonly FindingArea[];
 const NAMES = { type: "string" } as const;
 
+/** A problem that is open on the website, by the name it is followed under. */
+export type Known = { key: string; title: string; fix: string };
+
 const plain = (title: string) => title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 export class Analyst {
   constructor(private brain: Brain, private model: string, private signal: AbortSignal, private pastLimit = false) {}
@@ -400,15 +403,17 @@ ${completed(run).map((v) => transcript(v, odd.get(v.id), kind.inbox && !kind.day
   }
 
   /**
-   * A second look: each finding goes back with the screens it names and one question, does this show it? The same call says which earlier problem it is.
+   * A second look: each finding goes back with the screens it names and one question, does this show it? The same call says which earlier problem it is:
+   * one from the last test (`previous`), or one that other people found on this website and that is still open (`others`).
    * Findings that aren't shown move out of the list and are kept in `unsure`. Without pictures or an answer, everything stays as it was.
    */
-  async secondLook(run: Run, analysis: Analysis, picture: (name: string) => Promise<Uint8Array | null>, previous?: Run): Promise<Analysis> {
-    const all = analysis.findings, old = previous?.analysis?.findings ?? [], w = wordsOf(kindOf(run.setup));
+  async secondLook(run: Run, analysis: Analysis, picture: (name: string) => Promise<Uint8Array | null>, previous?: Run, others: Known[] = []): Promise<Analysis> {
+    const all = analysis.findings, old = previous?.analysis?.findings ?? [], mine = new Set(old.map((f) => f.problem ?? problemId(previous!, f))), known = others.filter((k) => !mine.has(k.key)), w = wordsOf(kindOf(run.setup));
     if (!all.length) return analysis;
     const content: Block[] = [];
     let again = false;
     if (old.length) content.push(textBlock(`PROBLEMS FROM THE LAST TEST\n${old.map((f, n) => `${n + 1}. ${f.title}: ${f.detail}`).join("\n")}`));
+    if (known.length) content.push(textBlock(`OPEN PROBLEMS OTHER TESTS FOUND ON THIS WEBSITE\n${known.map((k, n) => `${old.length + n + 1}. ${oneLine(k.title)}. The fix: ${cutText(oneLine(k.fix), 240)}`).join("\n")}`));
     for (const f of all) {
       content.push(textBlock(`FINDING ${f.id}: ${f.title}\n${f.detail}\nThe steps it names:`));
       for (const ev of f.evidence) {
@@ -438,16 +443,16 @@ ${found.length ? `- FOUND ON THE PAGES lists what is on the pages, including par
 ${again ? "- Some steps come with a picture of the same place one step later. When the problem is gone there and what they did doesn't explain why, the page was still moving when the first picture was taken: that is the study's doing. When only part of a finding is gone, say partly, and which part.\n" : ""}${ground(kind, run.setup)}- Say whose doing it was. real: the ${w.site} itself. person: the ${w.reader}'s own slip, such as scrolling past something that is there. study: something the study did.
 - Judge the evidence, not the writing. ${w.rule}`,
       [...content, textBlock("Answer for every finding.")],
-      object({ items: array(object({ finding: { type: "string", enum: ids }, shown: { type: "string", enum: ["yes", "partly", "no"] }, why: string(`One plain sentence for the ${w.site}'s ${w.owner}: what the screens show`), cause: { type: "string", enum: ["real", "person", "study"], description: "Whose doing it was" }, ...(failed.length ? { check: { type: "string", enum: [...failed.map((c) => c.id), "none"], description: "The failed check that measured exactly this problem, or none" } } : {}), same_as: integer(old.length ? "The number of the problem from the last test that this is, or 0" : "0") }), "One for each finding") }), "low", "check");
+      object({ items: array(object({ finding: { type: "string", enum: ids }, shown: { type: "string", enum: ["yes", "partly", "no"] }, why: string(`One plain sentence for the ${w.site}'s ${w.owner}: what the screens show`), cause: { type: "string", enum: ["real", "person", "study"], description: "Whose doing it was" }, ...(failed.length ? { check: { type: "string", enum: [...failed.map((c) => c.id), "none"], description: "The failed check that measured exactly this problem, or none" } } : {}), same_as: integer(known.length ? "The number of the listed problem that this is, or 0. It is the same problem when one fix would solve both, whatever the words" : old.length ? "The number of the problem from the last test that this is, or 0" : "0") }), "One for each finding") }), "low", "check");
     const look = new Map(r.items.map((i) => [i.finding, i])), same = new Map<string, number>();
-    const claim = (f: Finding, n: number) => { if (n >= 0 && old[n] && !same.has(f.id) && ![...same.values()].includes(n)) same.set(f.id, n); };
+    const claim = (f: Finding, n: number) => { if (n >= 0 && n < old.length + known.length && !same.has(f.id) && ![...same.values()].includes(n)) same.set(f.id, n); };
     // The second look says which earlier problem this is. The same title on the same website is the same problem even when it doesn't say.
     for (const f of all) claim(f, (look.get(f.id)?.same_as ?? 0) - 1);
-    for (const f of all) claim(f, old.findIndex((o) => plain(o.title) === plain(f.title)));
+    for (const f of all) claim(f, [...old, ...known].findIndex((o) => plain(o.title) === plain(f.title)));
     const marked = all.map((f): Finding => {
-      const i = look.get(f.id), before = same.has(f.id) ? old[same.get(f.id)!] : undefined;
-      const other = i?.cause === "person" ? "It looks like the person’s own slip. " : i?.cause === "study" ? "It comes from how the test works. " : null, check = failed.find((c) => c.id === i?.check);
-      return { ...f, ...(i ? { shown: other ? "no" : i.shown, shownWhy: `${other ?? ""}${i.why}` } : {}), ...(check ? { check: check.id } : {}), ...(before && previous ? { problem: before.problem ?? problemId(previous, before), before: [...(before.before ?? []), previous.date] } : {}) };
+      const i = look.get(f.id), at = same.get(f.id) ?? -1, before = old[at], other = known[at - old.length];
+      const doing = i?.cause === "person" ? "It looks like the person’s own slip. " : i?.cause === "study" ? "It comes from how the test works. " : null, check = failed.find((c) => c.id === i?.check);
+      return { ...f, ...(i ? { shown: doing ? "no" : i.shown, shownWhy: `${doing ?? ""}${i.why}` } : {}), ...(check ? { check: check.id } : {}), ...(before && previous ? { problem: before.problem ?? problemId(previous, before), before: [...(before.before ?? []), previous.date] } : other ? { problem: other.key } : {}) };
     });
     const kept = marked.filter((f) => f.shown !== "no").map((f, n) => ({ ...f, id: `F${n + 1}` })), unsure = marked.filter((f) => f.shown === "no").map((f, n) => ({ ...f, id: `U${n + 1}` }));
     return { ...analysis, findings: kept, ...(unsure.length ? { unsure } : {}) };
