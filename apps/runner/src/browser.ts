@@ -103,6 +103,22 @@ return Promise.race([Promise.allSettled(ending.map((a) => a.finished)).then(draw
   return true;
 });`;
 
+/**
+ * Waits until the page stands still, three seconds at most: many links glide to their part of the page. In a picture taken on the way everything is about to be somewhere else,
+ * so a visitor would press where something was and say that the page jumped. It stands still once it hasn't moved for 150 ms and three drawn frames, since a busy server draws few.
+ */
+const STANDS = `return new Promise((go) => {
+  const began = performance.now();
+  let y = scrollY, since = began, frames = 0;
+  const look = () => {
+    const now = performance.now();
+    if (scrollY !== y) { y = scrollY; since = now; frames = 0; } else frames++;
+    if ((now - since >= 150 && frames >= 3) || now - began > 3000) go(true); else requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+  setTimeout(() => go(true), 3200);
+});`;
+
 /** The ways of asking that send nothing. */
 const READS = new Set(["GET", "HEAD", "OPTIONS"]);
 /** The page's words, what its controls hold and how its buttons look, as one short number. Clock times are left out: a countdown changes by itself. */
@@ -306,7 +322,7 @@ export class CloudBrowser implements Browser {
       last = now;
       await wait(300);
     }
-    if (!this.closed && !this.crashed && !this.loadError) await this.run(FADES);
+    if (!this.closed && !this.crashed && !this.loadError) { await this.run(STANDS); await this.run(FADES); }
     return loaded;
   }
   async state(): Promise<Page> {

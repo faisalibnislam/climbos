@@ -21,6 +21,11 @@ describe("network", () => {
     for (const a of ["8.8.8.8", "1.1.1.1", "2606:4700::1111"]) expect([a, isPublic(a)]).toEqual([a, true]);
     for (const a of ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fdaa::3", "fe80::1", "::ffff:127.0.0.1", "64:ff9b::7f00:1", "2002:7f00:1::", "not an address"]) expect([a, isPublic(a)]).toEqual([a, false]);
   });
+  // Phone hotspots and other networks without IPv4 hand out addresses that carry the real one inside (NAT64). What is inside decides.
+  test("looks inside a translated address", () => {
+    for (const a of ["64:ff9b::4c4c:1515", "64:ff9b::8.8.8.8", "64:ff9b:0:0:0:0:808:808", "64:FF9B::101:101"]) expect([a, isPublic(a)]).toEqual([a, true]);
+    for (const a of ["64:ff9b::7f00:1", "64:ff9b::a01:203", "64:ff9b::192.168.1.1", "64:ff9b::ac14:1", "64:ff9b::a9fe:a9fe", "64:ff9b::6440:1", "64:ff9b::e000:1", "64:ff9b::", "64:ff9b::1", "64:ff9b::808", "64:ff9b::808:808%en0", "64:ff9b:1::808:808", "64:ff9b::1:808:808"]) expect([a, isPublic(a)]).toEqual([a, false]);
+  });
   test("refuses this computer", async () => {
     const strict = await startProxy(), safe = await launch(strict), before = web.requests.length;
     try {

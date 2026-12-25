@@ -14,10 +14,23 @@ const global6 = new net.BlockList(), odd6 = new net.BlockList();
 global6.addSubnet("2000::", 3, "ipv6");
 for (const [address, prefix] of [["2001::", 23], ["2001:db8::", 32], ["2002::", 16], ["3fff::", 20]] as const) odd6.addSubnet(address, prefix, "ipv6");
 
-/** Only addresses anyone on the internet can reach. IPv6 forms that wrap an IPv4 address are refused. */
+const translated = new net.BlockList();
+translated.addSubnet("64:ff9b::", 96, "ipv6");
+/** The IPv4 address inside a translated one (NAT64), such as 76.76.21.21 in 64:ff9b::4c4c:1515. Null for any other, and for one that can't be read. */
+function inside(address: string): string | null {
+  if (!translated.check(address, "ipv6") || !URL.canParse(`http://[${address}]/`)) return null;
+  // The browser's own reading writes it the shortest way, in hexadecimal: the last two groups are the IPv4 address.
+  const groups = new URL(`http://[${address}]/`).hostname.slice(1, -1).split("::").at(-1)!.split(":").filter(Boolean).map((g) => parseInt(g, 16));
+  const [high = 0, low = 0] = [...Array<number>(Math.max(0, 2 - groups.length)).fill(0), ...groups].slice(-2);
+  return [high >> 8, high & 255, low >> 8, low & 255].join(".");
+}
+/**
+ * Only addresses anyone on the internet can reach. IPv6 forms that wrap an IPv4 address are refused, except the one that networks without IPv4, such as
+ * phone hotspots, give every site: there the address inside decides. On climbOS's servers start.sh closes that range as well.
+ */
 export function isPublic(address: string): boolean {
-  const kind = net.isIP(address);
-  if (kind === 4) return !blocked.check(address, "ipv4");
+  const kind = net.isIP(address), four = kind === 4 ? address : kind === 6 ? inside(address) : null;
+  if (four) return !blocked.check(four, "ipv4");
   return kind === 6 && global6.check(address, "ipv6") && !odd6.check(address, "ipv6");
 }
 
