@@ -1,4 +1,5 @@
 // The API and the connected chat apps start a test through the same door, so each field one of them takes, the other takes too, and both pass it on.
+import { readFileSync } from "node:fs";
 import { beforeEach, expect, test, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -35,4 +36,9 @@ test("the old limit in dollars, or one out of range, is refused and never left o
 test("nothing the chat apps are offered is left out here", async () => {
   const said = (await (await mcp.POST(tool("tools/list", {}))).json()) as { result: { tools: { name: string; inputSchema: { properties: object } }[] } };
   expect(Object.keys(said.result.tools.find((t) => t.name === "start_test")!.inputSchema.properties).sort()).toEqual(Object.keys(ALL).sort());
+});
+test("the connector tells a chat app about credits and never about dollars, or it would read 3,000 credits as $3,000", () => {
+  const tools = readFileSync(new URL("../app/api/mcp/route.ts", import.meta.url), "utf8");
+  expect(tools).toContain("How many credits the team has left");
+  expect(tools).not.toMatch(/dollar|\busd\b/i);
 });
