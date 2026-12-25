@@ -2,6 +2,15 @@
 
 climbOS 1.5.14 and older were a different app for leads and outreach. They are in this repository's history up to the tag `mac-v1.5.14`.
 
+## 1.7.8
+
+- Tests on this Mac work on a phone’s hotspot and other networks that translate addresses. There, 1.7.7 said that every website was on a private network.
+- A picture is taken once the page has stopped gliding to its place, so visitors no longer press where a button was.
+- When a page crashes, the visitor goes through it once more before the website gets the blame.
+- Reports leave out what the study itself did, such as stopping a message before it was sent, and know what a site’s footer already says.
+- A problem that several groups of people run into is listed once.
+- The check of a form’s error message is no longer fooled by words that type themselves.
+
 ## 1.7.7
 
 - Remembers light or dark mode, the sidebar’s width, how your websites are sorted and your chosen chat app after you quit.
