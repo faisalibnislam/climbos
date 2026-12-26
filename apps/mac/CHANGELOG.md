@@ -2,6 +2,12 @@
 
 climbOS 1.5.14 and older were a different app for leads and outreach. They are in this repository's history up to the tag `mac-v1.5.14`.
 
+## 1.7.9
+
+- Simulated people are harder to please in tests on this Mac too. They arrive as strangers, a polished look doesn’t win them over, and missing information counts against a website.
+- Someone who leaves without what they came for no longer counts as done.
+- Losing someone’s trust now lowers the grade. New grades aren’t compared with older ones, because the numbers mean something different.
+
 ## 1.7.8
 
 - Tests on this Mac work on a phone’s hotspot and other networks that translate addresses. There, 1.7.7 said that every website was on a private network.
