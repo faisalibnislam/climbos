@@ -3,11 +3,12 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import { cloud, CloudError } from "@climbos/cloud/client";
 import { ClaudeError, jobs, MOST_SEARCHES, type Request } from "@climbos/engine";
-import { carryOn, startErrors } from "@climbos/errors/node";
+import { carryOn, reportError, startErrors } from "@climbos/errors/node";
 import { chromium } from "playwright";
 import { browserEnv, Shared } from "./browser.ts";
 import { send, type Gateway } from "./gateway.ts";
 import { startProxy, type Reach } from "./net.ts";
+import { doors, LOOKS, stoodStill } from "./doors.ts";
 import { Rest, sleepAfter } from "./rest.ts";
 import { type Act, WindowError, Windows } from "./windows.ts";
 import { Worker } from "./worker.ts";
@@ -155,6 +156,9 @@ async function main() {
   };
   process.on("SIGTERM", () => void stop());
   process.on("SIGINT", () => void stop());
+  // Nothing else notices: a machine without memory answers nobody, and goes on as if nothing had happened.
+  const look = stoodStill((what) => { console.error(what); reportError(new Error(what)); });
+  setInterval(() => look(Date.now(), doors.inside), LOOKS).unref();
   console.log("climbOS runner is ready");
   while (on) {
     const looked = await worker.look().then(() => true, (e: unknown) => { console.error("claim", e instanceof Error ? e.message : e); return false; });

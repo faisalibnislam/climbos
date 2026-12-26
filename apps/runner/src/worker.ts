@@ -6,6 +6,7 @@ import { reportError } from "@climbos/errors/node";
 import type { Scene } from "@climbos/scenes";
 import { auditor, stillWelcome } from "./audit.ts";
 import { calm } from "./calm.ts";
+import { doors } from "./doors.ts";
 import { heaviness, room, ROOM } from "./room.ts";
 import { CannotOpen, CloudBrowser, launch, Shared } from "./browser.ts";
 import { send, type Cloud, type Gateway } from "./gateway.ts";
@@ -33,6 +34,17 @@ async function steady<T>(work: () => Promise<T>): Promise<T> {
 
 /** Room for huge pictures, shared by every test on this machine. */
 const seat = room(ROOM);
+/** Opens a page when the machine has room for it, and gives the room back when it is closed. */
+async function throughDoors(signal: AbortSignal | undefined, open: () => Promise<CloudBrowser>): Promise<CloudBrowser> {
+  await calm.enter(signal);
+  const place = await doors.enter(signal);
+  try {
+    const b = await open(), close = b.close.bind(b), picture = b.picture.bind(b);
+    b.picture = async () => { try { return await picture(); } finally { place.drawn(); } };
+    b.close = async () => { try { await close(); } finally { place.leave(); } };
+    return b;
+  } catch (e) { place.leave(); throw e; }
+}
 /** A browser that holds its room until it is closed. */
 async function seated(scene: Scene, signal: AbortSignal | undefined, open: (scene: Scene) => Promise<CloudBrowser>): Promise<CloudBrowser> {
   const free = await seat(heaviness(scene), signal);
@@ -205,11 +217,11 @@ export class Worker {
       blanks: subject && !live ? async (signal) => { const s = await sceneOf(signal); return { blanks: s.open(), text: s.words }; } : undefined,
       again: manners ? async (setup, signal) => await stillWelcome(await engineOf(), proxy, manners, setup.url, signal) : undefined,
       // `look` says whether an email reader's screen is dark, and which searcher this is.
-      browsers: async (device, need, signal, locale, look) => (await calm.enter(signal), live)
+      browsers: async (device, need, signal, locale, look) => await throughDoors(signal, async () => live
         ? await openLive(await engineOf(), device, need, proxy, signal, locale)
         : subject
         ? await seated((await sceneOf(signal))(device, look?.reader), signal, async (scene) => CloudBrowser.open(await engineOf(), device, need, proxy, signal, null, locale, scene, look?.dark === undefined ? undefined : look.dark ? "dark" : "light"))
-        : await CloudBrowser.open(await engineOf(), device, need, proxy, signal, run.setup.signedIn ? c.signIn : null, locale, undefined, undefined, manners),
+        : await CloudBrowser.open(await engineOf(), device, need, proxy, signal, run.setup.signedIn ? c.signIn : null, locale, undefined, undefined, manners)),
     });
 
     const obey = (command: string | null | undefined) => {
