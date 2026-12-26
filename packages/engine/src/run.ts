@@ -200,7 +200,7 @@ export class RunEngine {
       await this.at({ stage: "understanding" });
       const prepares = run.setup.prepareModel ?? run.setup.reportModel, site = await new Analyst(this.brain, prepares, signal).profile(found.audit, found.homeDesktop, found.homePhone, kind, run.setup.subject, [...run.setup.personas, ...(run.setup.confirm?.personas ?? [])].some((p) => p.life?.habits));
       if (run.setup.mode === "motivation") {
-        const ready = run.setup.situations, reasons = ready && run.visits.every((v) => ready[v.id]) ? new Map(Object.entries(ready)) : await new Analyst(this.brain, run.setup.situationModel ?? prepares, signal).situations(run.visits, site, kind, run.setup.subject);
+        const ready = run.setup.situations, reasons = ready && run.visits.every((v) => ready[v.id]) ? new Map(Object.entries(ready)) : await new Analyst(this.brain, run.setup.situationModel ?? prepares, signal).situations(run.visits, site, kind, run.setup.subject, run.setup.ready);
         for (const v of run.visits) { v.situation = reasons.get(v.id) ?? usualReason(kind, run.setup.subject); this.keep(v); }
       }
       run.site = site;
@@ -228,7 +228,7 @@ export class RunEngine {
       if (this.ending) throw new Stopped();
       if (setup.mode === "motivation" && confirm.visits.some((v) => !v.situation)) {
         // On the visitors' signal, so Finish stops this call too.
-        const reasons = await new Analyst(this.brain, setup.situationModel ?? setup.prepareModel ?? setup.reportModel, this.visitors.signal).situations(confirm.visits, run.site!, kind, run.setup.subject);
+        const reasons = await new Analyst(this.brain, setup.situationModel ?? setup.prepareModel ?? setup.reportModel, this.visitors.signal).situations(confirm.visits, run.site!, kind, run.setup.subject, run.setup.ready);
         for (const v of confirm.visits) v.situation ||= reasons.get(v.id) ?? usualReason(kind, run.setup.subject);
         await this.save();
       }

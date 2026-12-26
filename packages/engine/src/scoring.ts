@@ -127,6 +127,7 @@ export function compare(run: Run, before: Run) {
   if (x.mode !== y.mode || x.task !== y.task) differences.push("a different kind of test");
   if (x.devices !== y.devices) differences.push("different devices");
   if (x.visitorModel !== y.visitorModel) differences.push("a different AI model");
+  if (x.mode === "motivation" && y.mode === "motivation" && (x.ready ?? "mix") !== (y.ready ?? "mix")) differences.push(`${many(run)} more or less ready to buy`);
   if (x.signedIn !== y.signedIn) differences.push("a different sign-in state");
   if (x.condition !== y.condition) differences.push("different conditions");
   if ((x.ownLanguage === true) !== (y.ownLanguage === true)) differences.push("a different language for their thoughts");

@@ -5,7 +5,7 @@ import type { Row } from "./world.ts";
 import { LOOKS, withFaces, type Look } from "./faces.ts";
 import { type Block, type Brain, type Job, type Message, cutOff, declined, replyText, unreadable } from "./claude.ts";
 import { array, boolean, choice, integer, object, problem, string, type Schema } from "./schema.ts";
-import { completed, madeSince, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Leaning, type Media, type Need, type Part, type Persona, type Run, type Setup, type Severity, type Site, type Step, type Subject, type Visit, type Work, BUYS, COMPANY_SIZES, ids, hostOf, INBOXES, NETWORKS, patienceBand, skillBand, title, TRAITS, webAddress, WORK_LEVELS, TOPICS } from "./types.ts";
+import { completed, madeSince, mindOf, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Leaning, type Media, type Need, type Part, type Persona, type Ready, type Run, type Setup, type Severity, type Site, type Step, type Subject, type Visit, type Work, BUYS, COMPANY_SIZES, ids, hostOf, INBOXES, NETWORKS, patienceBand, skillBand, title, TRAITS, webAddress, WORK_LEVELS, TOPICS } from "./types.ts";
 import { imageBlock, MOST_AGAIN, textBlock } from "./visitor.ts";
 import { companyOf, type Blank, type Fills } from "./blanks.ts";
 import { cutText, cutUnits } from "./post.ts";
@@ -212,11 +212,11 @@ export class Analyst {
   }
 
   /** A personal reason to visit, by visitor. With a `subject` of a kind with a `reason` of its own, they are reasons for that, and never mention an ad or a post. */
-  async situations(visits: Visit[], site: Site, kind: Kind, subject?: Subject): Promise<Map<string, string>> {
+  async situations(visits: Visit[], site: Site, kind: Kind, subject?: Subject, ready?: Ready): Promise<Map<string, string>> {
     const w = wordsOf(kind), arrives = subject && kind.arrives?.(subject), reason = subject && kind.reason;
     // Only what people come across without looking for it has readers who don't care about it. Everyone else has a reason, or they wouldn't be there.
     const by = kind.scene === "profile" && reason ? "only checking who it is" : kind.hidden && kind.scene !== "board" ? (kind.scene ? "not interested in it at all" : "looking for something else") : null;
-    const people = visits.map((v) => `${v.id}: ${v.persona.name}, ${v.persona.age}, ${v.persona.occupation}, ${v.persona.country}. ${v.persona.temperament}`).join("\n");
+    const people = visits.map((v, n) => `${v.id}: ${v.persona.name}, ${v.persona.age}, ${v.persona.occupation}, ${v.persona.country}. ${v.persona.temperament}${reason || (kind.asks && arrives) ? "" : ` Frame of mind: ${mindOf(n, ready)}.`}`).join("\n");
     // What people bring to an AI assistant is a question, not a situation, and nobody asks one they don't care about.
     const words = kind.asks && arrives ? {
       told: `You write what each person types to an AI assistant, for ${w.aStudy}. One question each, in their own words and about their own life or work, with a budget if money could matter. Vary how much they already know, how they write and how strong the need is. Every one of them really wants an answer: nobody asks out of idle curiosity.`,
@@ -226,8 +226,10 @@ export class Analyst {
       + `${reason ? "" : "how they came across it (a search, a friend, an ad, a link), "}and a budget if money could matter. `
       + `Don't name the ${w.site}'s features, pages or wording, and don't tell them what to do: that would give the answer away. `
       // Someone a friend sent with money in hand forgives a site what a stranger wouldn't.
-      + (reason ? "" : "They come as strangers. Someone may have mentioned the subject, but nobody they know has used it, recommends it or asks them to order from it. Most are still comparing, or doubt that they need it at all. At most one person in five arrives ready to go ahead. ")
-      + (kind.inbox && reason ? "Vary how busy they are and what is on their mind, and never give a reason to open or skip an email." : `Vary how strong the need is. For some people the ${w.site} should be only loosely relevant${by ? `, and one or two should be ${by}` : ", but everyone has a reason of their own to look at it"}.`)),
+      + (reason ? "" : "They come as strangers. Someone may have mentioned the subject, but nobody they know has used it, recommends it or asks them to order from it. "
+        + `Each reason is about what the ${w.site} really offers. Nobody comes for something it doesn't offer, and no ad, post, link or person has promised them something else. `
+        + "Follow each person's frame of mind. Ready: they want exactly this now and mean to go ahead today, unless something puts them off. Deciding: they have a real need for it, and are comparing or not sure yet. Curious: the subject interests them, and they don't plan to pay, order or sign up. ")
+      + (kind.inbox && reason ? "Vary how busy they are and what is on their mind, and never give a reason to open or skip an email." : !reason ? "Everyone has a reason of their own to look at it." : `Vary how strong the need is. For some people the ${w.site} should be only loosely relevant${by ? `, and one or two should be ${by}` : ", but everyone has a reason of their own to look at it"}.`)),
       // What the email is for isn't told to whoever writes their day, or it would find its way in.
       [textBlock(words?.about ?? `${kind.inbox && reason ? "" : `The ${w.site}: ${site.purpose} It is meant for: ${site.audience}\n\n`}The ${w.readers}:\n${people}${arrives ? `\n\n${arrives}` : ""}`)],
       object({ items: array(object({ visitor: string(`The ${w.reader}'s ID, such as V01`), situation: string(words?.each ?? `Two or three sentences addressed to the ${w.reader} as 'you'`) }), `One for every ${w.reader}`) }), "low", "situations");

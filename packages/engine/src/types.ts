@@ -56,6 +56,13 @@ export type Persona = {
   life?: Life;
 } & Record<Trait, number>;
 
+/** How ready people are to buy, order or sign up when they arrive. Missing means a mix. */
+export type Ready = "curious" | "mix" | "ready";
+export const READY: Ready[] = ["curious", "mix", "ready"];
+/** In what order frames of mind repeat down a group, so the same person has the same one in every test. */
+const MINDS: Record<Ready, ("ready" | "deciding" | "curious")[]> = { mix: ["deciding", "ready", "curious", "deciding", "deciding"], ready: ["ready", "deciding", "ready", "deciding", "ready"], curious: ["curious", "deciding", "curious", "deciding", "curious"] };
+export const mindOf = (n: number, ready: Ready = "mix") => MINDS[ready][n % 5]!;
+
 export type Setup = {
   url: string; mode: Mode; task: string; devices: Devices; personas: Persona[]; signedIn: boolean;
   /** Dollars. */
@@ -66,6 +73,8 @@ export type Setup = {
   ownLanguage?: boolean;
   /** Reasons to visit that are written already, by visitor: the other side of a comparison has the same ones. */
   situations?: Record<string, string>;
+  /** How ready they are to buy when they arrive. Only for people with a reason to visit. */
+  ready?: Ready;
   /** What counts as success in a task: a page or words on one. climbOS then sees for itself who got there. */
   goal?: { page?: string; text?: string };
   /** One thing made harder on purpose, for every visitor. Experimental: such a test gets no grade. */

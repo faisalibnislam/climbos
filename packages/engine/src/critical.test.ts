@@ -7,23 +7,55 @@ import { over, stoppedByStudy } from "./prompts.ts";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const run = (raw as any).run as E.Run, signal = new AbortController().signal;
 /** What the writer of reasons is told for a kind of test. */
-const told = async (type: keyof typeof E.KINDS, subject?: E.Subject) => {
+const request = async (type: keyof typeof E.KINDS, subject?: E.Subject, ready?: E.Ready, visits = run.visits) => {
   const asked: E.Request[] = [], brain: E.Brain = { send: async (r) => { asked.push(r); throw new Error("recorded"); } };
-  await new E.Analyst(brain, "m", signal).situations(run.visits, run.site!, E.KINDS[type]!, subject).catch(() => {});
-  return String(asked[0]!.system[0]!.text);
+  await new E.Analyst(brain, "m", signal).situations(visits, run.site!, E.KINDS[type]!, subject, ready).catch(() => {});
+  return { rules: String(asked[0]!.system[0]!.text), people: (asked[0]!.messages[0]!.content as { text: string }[])[0]!.text };
 };
+const told = async (type: keyof typeof E.KINDS, subject?: E.Subject) => (await request(type, subject)).rules;
 
 describe("people arrive without anyone vouching for the site", () => {
-  it("nobody they know recommends it, and they have decided nothing", async () => {
+  it("nobody they know recommends it", async () => {
     for (const type of ["website", "page", "prototype"] as const) {
       const words = await told(type);
       expect(words).toContain("nobody they know has used it, recommends it or asks them to order from it");
-      expect(words).toContain("At most one person in five arrives ready to go ahead");
-      expect(words).toContain("everyone has a reason of their own to look at it");
     }
   });
   it("an ad, a post and an email keep reasons of their own", async () => {
     for (const type of ["searchAd", "newsletter", "socialAd"] as const) expect(await told(type, { type, title: "", files: [], fields: {} })).not.toContain("vouch");
+  });
+});
+
+describe("why people come fits what the site offers (an eye charm on a prayer site, 2026-12-26)", () => {
+  const many = (n: number) => Array.from({ length: n }, (_, i) => ({ ...run.visits[0]!, id: `V${String(i + 1).padStart(2, "0")}` }));
+  const minds = async (n: number, ready?: E.Ready) => [...(await request("website", undefined, ready, many(n))).people.matchAll(/Frame of mind: (\w+)/g)].map((m) => m[1]);
+  it("nobody comes for something it doesn't offer, and no ad promises them that", async () => {
+    for (const type of ["website", "page", "prototype"] as const) {
+      const words = await told(type);
+      expect(words).toContain("Nobody comes for something it doesn't offer");
+      expect(words).toContain("no ad, post, link or person has promised them something else");
+      expect(words).not.toContain("loosely relevant");
+    }
+  });
+  it("each person has a frame of mind: of five, one is ready, three are deciding and one is curious", async () => {
+    const all = await minds(25), count = (w: string) => all.filter((x) => x === w).length;
+    expect([count("ready"), count("deciding"), count("curious")]).toEqual([5, 15, 5]);
+    expect((await minds(5)).toSorted()).toEqual(["curious", "deciding", "deciding", "deciding", "ready"]);
+    // Three visitors still hold someone who is ready.
+    expect(await minds(3)).toContain("ready");
+  });
+  it("the mix can be chosen for a test", async () => {
+    const of = async (r: E.Ready) => { const all = await minds(10, r); return ["ready", "deciding", "curious"].map((w) => all.filter((x) => x === w).length); };
+    expect([await of("curious"), await of("mix"), await of("ready")]).toEqual([[0, 4, 6], [2, 6, 2], [6, 4, 0]]);
+  });
+  it("the same place in a group always has the same frame of mind, so two tests stay alike", async () => { expect((await minds(25)).slice(0, 10)).toEqual(await minds(10)); });
+  it("isn't told where the test must find out who cares: ads, posts and emails", async () => {
+    for (const type of ["searchAd", "newsletter", "socialAd"] as const) expect((await request(type, { type, title: "", files: [], fields: {} }, "ready")).people).not.toContain("Frame of mind");
+  });
+  it("a comparison says when the mix differs", () => {
+    const by = (ready?: E.Ready): E.Run => ({ ...structuredClone(run), setup: { ...run.setup, condition: undefined, mode: "motivation", ...(ready ? { ready } : {}) }, engine: { version: 7, prompts: "", models: {} } });
+    expect(E.compare(by("ready"), by())!.differences).toContain("visitors more or less ready to buy");
+    expect(E.compare(by("mix"), by())!.differences).not.toContain("visitors more or less ready to buy");
   });
 });
 
