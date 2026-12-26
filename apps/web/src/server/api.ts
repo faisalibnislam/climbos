@@ -112,8 +112,14 @@ export async function sets(w: Who) {
 export async function problems(w: Who, host?: string) {
   return (await cloud("problems.list", { ...all(w), host: host?.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "") || undefined })).map((p) => ({
     id: p.key, website: p.project ? null : p.host, project: { id: p.host, name: p.project ?? p.host }, title: p.title, area: p.area, severity: p.severity, fix: p.fix, state: p.state, fixed_by: p.how, seen_again_after_fix: p.back, tests_that_saw_it: p.times, tests_since_that_did_not: p.missed,
-    first_seen: new Date(p.first).toISOString(), last_seen: new Date(p.last).toISOString(), latest_test: p.run, finding: p.finding,
+    first_seen: new Date(p.first).toISOString(), last_seen: new Date(p.last).toISOString(), latest_test: p.run, finding: p.finding, joined: p.joined.map((j) => ({ id: j.key, title: j.title })),
   }));
+}
+/** Says that a problem is the same as another of its website, or, without one, that it stands for itself again. */
+export async function joinProblem(w: Who, id: string, same: string | null) {
+  if (same === null) await cloud("problems.separate", { ...all(w), key: id });
+  else await cloud("problems.join", { ...all(w), key: id, into: same });
+  return { id, same_as: same };
 }
 export async function markProblem(w: Who, id: string, fixed: boolean) { const p = await cloud("problems.mark", { ...all(w), key: id, fixed }); return { id: p.key, title: p.title, state: p.state }; }
 export async function retestFinding(w: Who, uuid: string, finding: string) { const { team } = await cloud("models.ofTeam", all(w)); return shape(await retest({ token: w.token, team, source: w.source }, uuid, finding, { credit: true })) /* the API always plays on credit */; }

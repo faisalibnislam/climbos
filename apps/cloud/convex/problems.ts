@@ -4,7 +4,7 @@ import { cut } from "./cut";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { caller, membership } from "./access";
 import { bodyOf } from "./bodies";
 import { fail } from "./lib";
@@ -22,6 +22,16 @@ type Body = { id: string; analysis?: { findings: Found[]; earlier?: { title: str
  */
 const follows = (run: Doc<"runs">) => run.kind !== "quick" && !run.relation && !run.subject && !run.watch;
 const keyIn = (body: Body, f: Found) => f.problem ?? `${body.id}/${f.id}`;
+/** The problem a joined one stands for now, or itself. */
+const standsFor = <P extends Doc<"problems">>(p: P | undefined, all: P[]) => (p?.state === "joined" ? (all.find((x) => x.key === p.into) ?? p) : p);
+/** The team's problem of this key. For a joined one, the one it was joined to. */
+async function problemOf(ctx: QueryCtx | MutationCtx, team: Id<"teams">, key: string) {
+  const at = (k: string) => ctx.db.query("problems").withIndex("by_key", (q) => q.eq("team", team).eq("key", k)).unique();
+  const p = await at(key), one = p?.state === "joined" && p.into ? await at(p.into) : p;
+  return one ?? fail("not_found", "That problem doesn’t exist.");
+}
+/** What was joined to a problem that goes stands for itself again. */
+const apart = (p: Doc<"problems">) => ({ state: p.was ?? ("open" as const), into: undefined, was: undefined });
 /** What a problem says of the newest report that shows it. */
 const seenIn = (run: Doc<"runs">, f: Found) => ({ title: cut(f.title, 300), area: f.area, severity: f.severity, fix: cut(f.recommendation, 2000), last: run.date, run: run.uuid, finding: f.id, check: f.check, audience: run.audience?.set });
 /** Called once, when a report is finished. */
@@ -32,7 +42,7 @@ export async function note(ctx: MutationCtx, run: Doc<"runs">) {
   if (!body.analysis || body.setup?.condition) return;
   const known = await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", run.team).eq("host", run.host)).take(500), now = new Set<string>();
   for (const f of body.analysis.findings) {
-    const key = keyIn(body, f), old = known.find((p) => p.key === key);
+    const own = keyIn(body, f), old = standsFor(known.find((p) => p.key === own), known), key = old?.key ?? own;
     if (now.has(key)) continue;
     now.add(key);
     const seen = { ...seenIn(run, f), missed: 0 };
@@ -42,7 +52,7 @@ export async function note(ctx: MutationCtx, run: Doc<"runs">) {
   }
   const gone = new Set(body.analysis.earlier?.filter((e) => !e.stillPresent).map((e) => e.title));
   for (const p of known) {
-    if (now.has(p.key) || p.state === "fixed" || (run.retest !== undefined && run.retest !== p.key)) continue;
+    if (now.has(p.key) || p.state !== "open" || (run.retest !== undefined && run.retest !== p.key)) continue;
     if (p.check && body.audit?.checks.find((c) => c.id === p.check)?.result === "pass") await ctx.db.patch(p._id, { state: "fixed", how: "measured", changed: run.date });
     // Only a test compared with the same audience's report can say it no longer saw a problem (see same.ts).
     else if (gone.has(p.title) && (sameAudience(p.audience, run.audience?.set) || (p.audience === undefined && !run.study))) await ctx.db.patch(p._id, { missed: p.missed + 1, missedAt: run.date });
@@ -89,7 +99,10 @@ export async function leave(ctx: MutationCtx, { team, host, uuid }: Left, cursor
     }
   }
   if (!page.isDone) await ctx.scheduler.runAfter(0, internal.problems.leaveRest, { team, host, uuid, cursor: page.continueCursor });
-  else for (const p of left.values()) await ctx.db.delete(p._id);
+  else if (left.size) {
+    const rest = await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team).eq("host", host)).take(500);
+    for (const p of left.values()) { await ctx.db.delete(p._id); for (const j of rest) if (j.into === p.key && !left.has(j.key)) await ctx.db.patch(j._id, apart(j)); }
+  }
 }
 export const leaveRest = internalMutation({
   args: { team: v.id("teams"), host: v.string(), uuid: v.string(), cursor: v.union(v.string(), v.null()) },
@@ -114,28 +127,56 @@ export const ofReport = internalQuery({
   },
 });
 
-const shape = (p: Doc<"problems">) => ({
-  key: p.key, host: p.host, title: p.title, area: p.area, severity: p.severity, fix: p.fix, first: p.first, last: p.last, times: p.times, run: p.run, finding: p.finding, measured: p.check !== undefined,
-  state: p.state, how: p.how ?? null, changed: p.changed ?? null, /** Who is fixing it and by when: the end of that day. */ owner: (p.owner as string | undefined) ?? null, due: p.due ?? null, /** It was called fixed once, and a later test saw it again. */ back: p.back ?? false, /** Tests since that looked and didn't see it. */ missed: p.missed, missedAt: p.missedAt ?? null,
+/** `joined`: the ones someone said are the same. Their tests count for this one, but a test that saw several of them only once. */
+const shape = (p: Doc<"problems">, joined: Doc<"problems">[] = []) => ({
+  key: p.key, host: p.host, title: p.title, area: p.area, severity: p.severity, fix: p.fix, first: Math.min(p.first, ...joined.map((j) => j.first)), last: p.last, times: p.times + joined.reduce((n, j) => n + j.times, 0) - (joined.length + 1 - new Set([p, ...joined].map((x) => x.run)).size), run: p.run, finding: p.finding, measured: p.check !== undefined,
+  joined: joined.map((j) => ({ key: j.key, title: j.title, run: j.run, finding: j.finding })),
+  state: p.state === "joined" ? ("open" as const) : p.state, how: p.how ?? null, changed: p.changed ?? null, /** Who is fixing it and by when: the end of that day. */ owner: (p.owner as string | undefined) ?? null, due: p.due ?? null, /** It was called fixed once, and a later test saw it again. */ back: p.back ?? false, /** Tests since that looked and didn't see it. */ missed: p.missed, missedAt: p.missedAt ?? null,
 });
 export const list = internalQuery({
   args: { token: v.string(), team: teamArg, host: v.optional(v.string()) },
   handler: async (ctx, { token, team: id, host }) => {
     const { team } = await caller(ctx, token, id, "runs:read");
     // Open ones first, so a long history of fixed problems can't push one that still needs work off the list.
-    const of = (state: "open" | "fixed", most: number) => ctx.db.query("problems").withIndex("by_state", (q) => (host === undefined ? q.eq("team", team._id).eq("state", state) : q.eq("team", team._id).eq("state", state).eq("host", host))).take(most);
+    const of = (state: "open" | "fixed" | "joined", most: number) => ctx.db.query("problems").withIndex("by_state", (q) => (host === undefined ? q.eq("team", team._id).eq("state", state) : q.eq("team", team._id).eq("state", state).eq("host", host))).take(most);
     const open = await of("open", 1000), rows = [...open, ...(open.length < 1000 ? await of("fixed", 1000 - open.length) : [])];
-    return await withProject(ctx, team._id, rows.sort((a, b) => b.last - a.last).map(shape));
+    const same = new Map<string, Doc<"problems">[]>();
+    for (const j of await of("joined", 1000)) if (j.into) same.set(j.into, [...(same.get(j.into) ?? []), j]);
+    return await withProject(ctx, team._id, rows.sort((a, b) => b.last - a.last).map((p) => shape(p, same.get(p.key))));
   },
 });
 export const mark = internalMutation({
   args: { token: v.string(), team: teamArg, key: v.string(), fixed: v.boolean() },
   handler: async (ctx, { token, team: id, key, fixed }) => {
     const { team, user } = await caller(ctx, token, id, "runs:write");
-    const p = await ctx.db.query("problems").withIndex("by_key", (q) => q.eq("team", team._id).eq("key", key)).unique();
-    if (!p) fail("not_found", "That problem doesn’t exist.");
+    const p = await problemOf(ctx, team._id, key);
     await ctx.db.patch(p._id, fixed ? { state: "fixed", how: "person", by: user?._id, changed: Date.now(), back: undefined } : { state: "open", how: undefined, by: undefined, changed: Date.now() });
     return (await withProject(ctx, team._id, [shape((await ctx.db.get(p._id))!)]))[0]!;
+  },
+});
+
+/**
+ * Says that a problem is the same as another one on its website. It leaves the list, and `into` stands for both: its tests count there, and a later report that
+ * sees either is about that one. Nothing of the two is changed, so `separate` puts it back as it was.
+ */
+export const join = internalMutation({
+  args: { token: v.string(), team: teamArg, key: v.string(), into: v.string() }, returns: v.null(),
+  handler: async (ctx, { token, team: id, key, into }) => {
+    const { team } = await caller(ctx, token, id, "runs:write"), p = await problemOf(ctx, team._id, key), one = await problemOf(ctx, team._id, into);
+    if (p._id === one._id) fail("invalid", "Those are one problem already.");
+    if (p.host !== one.host) fail("invalid", "Only problems of the same website can be joined.");
+    for (const j of await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team._id).eq("host", p.host)).take(500)) if (j.into === p.key) await ctx.db.patch(j._id, { into: one.key });
+    await ctx.db.patch(p._id, { state: "joined", into: one.key, was: p.state === "fixed" ? "fixed" : "open" });
+    return null;
+  },
+});
+export const separate = internalMutation({
+  args: { token: v.string(), team: teamArg, key: v.string() }, returns: v.null(),
+  handler: async (ctx, { token, team: id, key }) => {
+    const { team } = await caller(ctx, token, id, "runs:write"), p = await ctx.db.query("problems").withIndex("by_key", (q) => q.eq("team", team._id).eq("key", key)).unique();
+    if (!p) fail("not_found", "That problem doesn’t exist.");
+    if (p.state === "joined") await ctx.db.patch(p._id, apart(p));
+    return null;
   },
 });
 
@@ -148,8 +189,7 @@ export const assign = internalMutation({
   args: { token: v.string(), team: teamArg, key: v.string(), owner: v.optional(v.union(v.string(), v.null())), due: v.optional(v.union(v.number(), v.null())) },
   handler: async (ctx, { token, team: id, key, owner, due }) => {
     const { team, user } = await caller(ctx, token, id, "runs:write");
-    const p = await ctx.db.query("problems").withIndex("by_key", (q) => q.eq("team", team._id).eq("key", key)).unique();
-    if (!p) fail("not_found", "That problem doesn’t exist.");
+    const p = await problemOf(ctx, team._id, key);
     const change: Partial<Doc<"problems">> = {};
     if (owner !== undefined) {
       const to = owner === null ? null : ctx.db.normalizeId("users", owner);

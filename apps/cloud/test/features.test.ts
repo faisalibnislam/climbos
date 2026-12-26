@@ -354,6 +354,52 @@ describe("problems", () => {
     await t.mutation(i.runs.save, { uuid: c.uuid, by: { lease: c.lease }, status: "finished", score: 70, visits: [], body: JSON.stringify({ id: c.uuid, setup: { mode: "blind" }, analysis: { findings: [finding("F1", { title: "App Store button is broken", problem: key })], earlier: [] }, audit: { checks: [] } }) });
     expect((await t.query(i.problems.list, { ...a, host: "example.com" })).filter((p) => p.state === "open").map((p) => [p.key, p.title, p.times])).toEqual([[key, "App Store button is broken", 2]]);
   });
+  describe("that are the same", () => {
+    /** Three groups that each found the dead link, and one other problem. */
+    async function three() {
+      const t = start(), a = await join(t, "ann@example.com"); await credit(t, a.team, 50);
+      const ids: string[] = []; for (const title of ["Dead link", "Broken button", "Error page"]) ids.push(await tested(t, a, [finding("F1", { title })]));
+      const [one, two, three] = ids.map((x) => `${x}/F1`) as [string, string, string], list = async () => await t.query(i.problems.list, { ...a, host: "example.com" }), at = async (key: string) => (await list()).find((p) => p.key === key);
+      return { t, a, one, two, three, list, at, join: (key: string, into: string) => t.mutation(i.problems.join, { ...a, key, into }) };
+    }
+    test("are joined into one: the list and the project count it once, with every test that saw it", async () => {
+      const x = await three(); await x.join(x.two, x.one); await x.join(x.three, x.one);
+      expect((await x.list()).map((p) => [p.key, p.times, p.joined.map((j) => j.title).sort()])).toEqual([[x.one, 3, ["Broken button", "Error page"]]]);
+      expect((await x.t.query(i.projects.list, x.a))[0]!.problems).toBe(1);
+    });
+    test("a new report that sees a joined one is about the one it was joined to, once even when it names both", async () => {
+      const x = await three(); await x.join(x.two, x.one);
+      await tested(x.t, x.a, [finding("F1", { title: "Still broken", problem: x.two }), finding("F2", { title: "Still dead", problem: x.one })]);
+      expect((await x.list()).map((p) => [p.key, p.title, p.times]).sort()).toEqual([[x.one, "Still broken", 3], [x.three, "Error page", 1]].sort());
+    });
+    test("can be separated again, and are as they were", async () => {
+      const x = await three(), before = await x.at(x.two); await x.join(x.two, x.one); await x.t.mutation(i.problems.separate, { ...x.a, key: x.two });
+      expect(await x.at(x.two)).toEqual(before); expect((await x.at(x.one))!).toMatchObject({ times: 1, joined: [] });
+    });
+    test("what was joined to a joined one goes along, and marking either marks the one", async () => {
+      const x = await three(); await x.join(x.three, x.two); await x.join(x.two, x.one);
+      expect((await x.at(x.one))!.joined).toHaveLength(2);
+      await x.t.mutation(i.problems.mark, { ...x.a, key: x.three, fixed: true });
+      expect((await x.list()).map((p) => [p.key, p.state])).toEqual([[x.one, "fixed"]]);
+    });
+    test("only within a website, never with itself, and only for the team", async () => {
+      const x = await three(), b = await join(x.t, "bob@example.com");
+      expect(await code(x.join(x.one, x.one))).toBe("invalid"); expect(await code(x.join(x.one, "nope"))).toBe("not_found");
+      expect(await code(x.t.mutation(i.problems.join, { ...b, key: x.two, into: x.one }))).toBe("not_found");
+      await x.t.run(async (c) => { const p = (await c.db.query("problems").collect()).find((q) => q.key === x.three)!; await c.db.patch(p._id, { host: "other.com" }); });
+      expect(await code(x.join(x.three, x.one))).toBe("invalid");
+    });
+    test("when the test of the one they were joined to is deleted, they stand for themselves again", async () => {
+      const x = await three(); await x.join(x.two, x.one);
+      await x.t.mutation(i.runs.remove, { ...x.a, uuid: x.one.slice(0, -3) }); await settled(x.t);
+      expect((await x.list()).map((p) => p.key).sort()).toEqual([x.two, x.three].sort());
+    });
+    test("a report being written is told of the one and not of the joined", async () => {
+      const x = await three(); await x.join(x.two, x.one); await x.t.mutation(i.runs.create, runOf(x.a));
+      const c = (await x.t.mutation(i.runs.claim, {}))!;
+      expect((await x.t.query(i.problems.known, { uuid: c.uuid, lease: c.lease })).map((p) => p.key).sort()).toEqual([x.one, x.three].sort());
+    });
+  });
   test("trials, quick checks and rivals leave no problems, and a team's go with it", async () => {
     const t = start(), a = await join(t, "ann@example.com");
     await credit(t, a.team, 50);

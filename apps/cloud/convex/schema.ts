@@ -267,7 +267,8 @@ export default defineSchema({
     run: v.string(), finding: v.string(),
     /** The measured check that speaks to the same thing. */
     check: v.optional(v.string()),
-    state: v.union(v.literal("open"), v.literal("fixed")), how: v.optional(v.union(v.literal("person"), v.literal("measured"))), by: v.optional(v.id("users")), changed: v.optional(v.number()),
+    state: v.union(v.literal("open"), v.literal("fixed"), /** Someone said it is the same as `into`, which stands for both. */ v.literal("joined")), how: v.optional(v.union(v.literal("person"), v.literal("measured"))), by: v.optional(v.id("users")), changed: v.optional(v.number()),
+    /** Of a joined one: the key of the problem it is, never itself a joined one, and what it was before. */ into: v.optional(v.string()), was: v.optional(v.union(v.literal("open"), v.literal("fixed"))),
     back: v.optional(v.boolean()), missed: v.number(), missedAt: v.optional(v.number()),
     /** The audience (visitor set) of the newest report that shows it. Only that audience's later tests can miss it. */
     audience: v.optional(v.string()),

@@ -9,6 +9,7 @@ import { chatApp, kindOf, likelyVisit, problemId, title, type Finding, type Find
 import { siteCost, type Costs } from "@/lib/more-cost";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { useRunHost, useWords } from "@/lib/test-types";
+import { twins } from "@/lib/alike";
 import { about, day, plural } from "@/lib/format";
 import { usePhone } from "@/lib/phone";
 import { bare, fixText, worstFirst } from "@/lib/website";
@@ -16,6 +17,7 @@ import { Button, ButtonLink, Card, Copy, cx, Empty, Icon, type IconName, Notice,
 import { useApp, spends, TestAgain } from "./app";
 import { MOST_REPORTS, offSite, ReportCard } from "./latest-report";
 import { Owner } from "./finding-owner";
+import { Joined, SameAs } from "./problem-same";
 import { RunOn, useLocalMcp } from "./chat-app";
 import { useMacInfo } from "@/lib/mac";
 import { macSays, type MacInfo } from "@/lib/mac-says";
@@ -66,7 +68,7 @@ export function Retest({ uuid, finding, visitors, made: known, onClose }: { uuid
 
 /** Under a finding: what earlier tests said about it, and what can be done now. */
 export function Follow({ run, id, finding: f }: { run: Run; id: string; finding: Finding }) {
-  const { team, role } = useApp(), host = useRunHost(run), { data } = useData("problems.list", host ? { team, host } : null), { busy, error, act } = useAct(), [asks, setAsks] = useState(false), testAgain = useContext(TestAgain), p = data?.find((x) => x.key === problemId(run, f));
+  const { team, role } = useApp(), host = useRunHost(run), { data } = useData("problems.list", host ? { team, host } : null), { busy, error, act } = useAct(), [asks, setAsks] = useState(false), testAgain = useContext(TestAgain), own = problemId(run, f), p = data?.find((x) => x.key === own || x.joined?.some((j) => j.key === own));
   // Each searcher sees other headlines, so an ad's finding is checked with Fix and test again or a new test.
   if (run.setup.quick || run.setup.condition || kindOf(run.setup).rotates) return null;
   return (
@@ -98,8 +100,8 @@ export function hitBy(body: string, finding: string): { hit: number; of: number 
 }
 
 /** One problem: what it is, how to fix it, and what to do next. The one to start with is open from the beginning, and says its website. */
-function One({ p, first }: { p: Problem; first?: boolean }) {
-  const { team, role } = useApp(), { busy, error, act } = useAct(), [asks, setAsks] = useState(false), [open, setOpen] = useState(Boolean(first)), look = severity[p.severity as Severity] ?? severity.low, id = useId();
+function One({ p, first, others }: { p: Problem; first?: boolean; /** Whether its website has another open problem, which it could be the same as, and whether one sounds like it. */ others?: "some" | "alike" | null }) {
+  const { team, role } = useApp(), { busy, error, act } = useAct(), [asks, setAsks] = useState(false), [same, setSame] = useState(false), [open, setOpen] = useState(Boolean(first)), look = severity[p.severity as Severity] ?? severity.low, id = useId();
   return (
     <Pad className="flex flex-col gap-3">
       <div className="flex min-w-0 flex-col gap-1">
@@ -110,6 +112,7 @@ function One({ p, first }: { p: Problem; first?: boolean }) {
       {open && <div id={id} className="flex flex-col gap-2 rounded-control bg-surface-2 p-3.5">
         {p.fix && <><p className="font-medium">How to fix it</p><p className="max-w-[72ch] whitespace-pre-line text-pretty">{p.fix}</p></>}
         <Hit p={p} />
+        <Joined p={p} may={spends(role)} />
         <Link href={`/app/tests/${p.run}?tab=findings#${p.finding}`} className={cx(textLink, "self-start")}>See it in the report</Link>
       </div>}
       <div className="flex flex-wrap items-center gap-2">
@@ -118,11 +121,13 @@ function One({ p, first }: { p: Problem; first?: boolean }) {
         {spends(role) && <>
           {open && p.state === "open" && <Button icon="arrows-rotate" onClick={() => setAsks(true)}>Test again</Button>}
           <Button icon={p.state === "fixed" ? undefined : "circle-check"} disabled={busy} onClick={() => void act(async () => { await call("problems.mark", { team, key: p.key, fixed: p.state !== "fixed" }); refresh("problems.list", "projects.list"); })}>{p.state === "fixed" ? "Not fixed" : "Mark as fixed"}</Button>
+          {others && (open || others === "alike") && p.state === "open" && <Button kind="ghost" onClick={() => setSame(true)}>Same as…</Button>}
         </>}
         <span className="sm:ml-auto"><Owner p={p} compact /></span>
       </div>
       {error && <Notice text={error} />}
       {asks && <Retest uuid={p.run} finding={p.finding} onClose={() => setAsks(false)} />}
+      {same && <SameAs p={p} onClose={() => setSame(false)} />}
     </Pad>
   );
 }
@@ -140,12 +145,13 @@ function Sites({ hosts, count, value, onChange }: { hosts: string[]; count: (hos
 export function Problems() {
   const name = useCalled(), { team, role } = useApp(), asked = useSearchParams().get("site"), { data, error } = useData("problems.list", { team }, 20_000), { data: t } = useData("teams.get", { team }), [state, setState] = useState<"open" | "fixed">("open"), [host, setHost] = useState(asked ?? ""), [whose, setWhose] = useState<"" | "mine" | "nobody">("");
   useEffect(() => { if (asked) setHost(asked); }, [asked]);
+  const same = useMemo(() => { const open = (data ?? []).filter((p) => p.state === "open"); return new Set([...new Set(open.map((p) => p.host))].flatMap((h) => [...twins(open.filter((p) => p.host === h))])); }, [data]);
   const all = data ?? [], me = t?.people.find((x) => x.you)?.id, owned = (p: Problem) => (whose === "mine" ? p.owner === me : whose === "nobody" ? p.owner === null : true);
   const of = (s: string) => all.filter((p) => p.state === s), hosts = [...new Set(all.map((p) => p.host))].sort(), site = hosts.find((h) => bare(h) === bare(host)) ?? "", here = (h: string) => of(state).filter((p) => (!h || p.host === h) && owned(p));
   // Tests that aren't of a website: their newest report stands here, since its problems aren't followed.
   const { data: projects, error: lost } = useData("projects.list", { team }), ours = (projects ?? []).filter((s) => !s.archived && !s.competitor && (!host || bare(s.host) === bare(host))), reports = state === "open" && whose === "" ? ours.filter((s) => s.report) : [], unsaid = ours.some(offSite);
   // A website asked for by a link that has no problems says so, instead of showing the others'.
-  const shown = (host && !site ? [] : here(site)).sort(worstFirst), filtered = whose !== "" || host !== "", first = state === "open" ? shown[0] : undefined, rest = first ? shown.slice(1) : shown, clear = () => { setWhose(""); setHost(""); };
+  const shown = (host && !site ? [] : here(site)).sort(worstFirst), filtered = whose !== "" || host !== "", first = state === "open" ? shown[0] : undefined, rest = first ? shown.slice(1) : shown, clear = () => { setWhose(""); setHost(""); }, more = (p: Problem) => (same.has(p.key) ? "alike" as const : all.some((x) => x.host === p.host && x.state === "open" && x.key !== p.key) ? "some" as const : null);
   return (
     <>
       <PageHeader title="Problems" subtitle={first ? "Start at the top. The worst problem comes first." : "What your tests found, followed until it is fixed"} tabs={<Tabs tabs={[{ id: "open", title: `Open${data && (of("open").length || !unsaid) ? ` (${of("open").length})` : ""}` }, { id: "fixed", title: `Fixed${data ? ` (${of("fixed").length})` : ""}` }]} value={state} onChange={setState} />} />
@@ -160,8 +166,8 @@ export function Problems() {
               : state === "open" ? <Empty icon="circle-check" title="Nothing left to fix" text="Every problem your tests found is marked as fixed. A new test shows whether the fixes work.">{spends(role) && <ButtonLink kind="primary" href="/app/new">New test</ButtonLink>}</Empty>
               : <Empty icon="circle-check" title="Nothing fixed yet" text="A problem moves here when you mark it as fixed, or when a new test measures that it’s gone."><Button kind="primary" onClick={() => setState("open")}>See open problems</Button></Empty>)
               : <>
-                {first && <Card title={rest.length ? "Fix this first" : "The last one"}><One key={first.key} p={first} first /></Card>}
-                {hosts.filter((h) => rest.some((p) => p.host === h)).map((h) => { const mine = rest.filter((p) => p.host === h); return <Card key={h} title={name(h)} action={<span className="text-meta tabular-nums text-fg-2">{first?.host === h ? `${mine.length} more` : plural(mine.length, "problem")}</span>}>{mine.map((p) => <One key={p.key} p={p} />)}</Card>; })}
+                {first && <Card title={rest.length ? "Fix this first" : "The last one"}><One key={first.key} p={first} first others={more(first)} /></Card>}
+                {hosts.filter((h) => rest.some((p) => p.host === h)).map((h) => { const mine = rest.filter((p) => p.host === h); return <Card key={h} title={name(h)} action={<span className="text-meta tabular-nums text-fg-2">{first?.host === h ? `${mine.length} more` : plural(mine.length, "problem")}</span>}>{mine.map((p) => <One key={p.key} p={p} others={more(p)} />)}</Card>; })}
               </>}
             {reports.slice(0, MOST_REPORTS).map((s) => <ReportCard key={s.host} host={s.host} report={s.report!} named />)}
             {reports.length > MOST_REPORTS && <p className="text-fg-2">{plural(reports.length - MOST_REPORTS, "more project has", "more projects have")} a newer report. <Link href="/app/projects" className={textLink}>Open Projects</Link></p>}
