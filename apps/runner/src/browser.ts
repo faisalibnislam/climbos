@@ -165,6 +165,8 @@ export class CloudBrowser implements Browser {
   private typed: string[] = [];
   private stopped: string[] = [];
   private dialog: string | null = null;
+  /** What a page did last with its sound since anyone asked: started or stopped it. */
+  private sound: "on" | "off" | null = null;
   private loadError: string | null = null;
   private pending: Request | null = null;
   /** What the page has asked for and not had yet, with when it asked. */
@@ -247,6 +249,7 @@ export class CloudBrowser implements Browser {
 
   private received(kind: string, label: string) {
     if (kind === "stopped" && this.stopped.length < 50) this.stopped.push(cutUnits(label, 120) || "Submit");
+    if (kind === "sound" && (label === "on" || label === "off")) this.sound = label;
     if (kind === "error" && this.errors.length < 50) this.errors.push(cutUnits(label, 200));
   }
   private listen() {
@@ -479,7 +482,8 @@ export class CloudBrowser implements Browser {
     return now !== before;
   }
   takeEvents() {
-    const events = { stopped: this.stopped[0] ?? null, dialog: this.dialog, loadError: this.loadError };
+    const events = { stopped: this.stopped[0] ?? null, dialog: this.dialog, loadError: this.loadError, sound: this.sound };
+    this.sound = null;
     this.stopped = []; this.dialog = null; this.loadError = null;
     return events;
   }

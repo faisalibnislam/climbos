@@ -95,7 +95,7 @@ export type Subject = { type: Exclude<SubjectType, "website">; title: string; te
 export type Condition = "slow" | "largeText" | "returning" | "interrupted";
 export type Act = { comment: string; mood: Mood; issue: string; action: Action; target: string; x: number; y: number; text: string; count: number; /** The comment in the visitor’s own language. */ own_words?: string; leave_reason: Leave };
 export type Step = {
-  index: number; url: string; pageTitle: string; act: Act; screenshot: string; point?: [number, number]; nothingHappened: boolean; stoppedAt?: string; loadSeconds?: number;
+  index: number; url: string; pageTitle: string; act: Act; screenshot: string; point?: [number, number]; nothingHappened: boolean; stoppedAt?: string; /** The page started or stopped playing sound after this step. Visitors can't hear it, so they are told. */ sound?: "on" | "off"; loadSeconds?: number;
   /** Where the page was when they acted: how far down, how tall it is and how much of it their window shows, in the page's own pixels. */
   scrolled?: number; pageHeight?: number; windowHeight?: number;
   /** What a screen reader read out before this step, 1,200 characters at most. */

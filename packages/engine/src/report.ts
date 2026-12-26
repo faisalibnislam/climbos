@@ -145,7 +145,7 @@ export function reportPage(run: Run, o: ReportOptions = {}) {
 const inTheWay = (run: Run, step: Step) => (madeSince(run, 4) && step.act.issue.trim() ? `<br><span class=muted>In the way: ${e(step.act.issue.trim())}</span>` : "");
 /** What this kind of test can't see, so nobody takes silence for a pass. Nothing for a kind whose own notes say it. */
 const unseen = (run: Run, w: { People: string }) => !madeSince(run, 4) ? [] : kindOf(run.setup).type === "website"
-  ? ["What it couldn’t see: everyone visited from one place, usually a server in the United States, so prices, languages and delivery can differ elsewhere. The sound was off, nobody could swipe or pinch, and nobody saw what comes after the last button."]
+  ? [`What it couldn’t see: everyone visited from one place, usually a server in the United States, so prices, languages and delivery can differ elsewhere. ${madeSince(run, 7) ? `${w.People} were told when a page played sound, but couldn’t hear it. Nobody could swipe or pinch` : "The sound was off, nobody could swipe or pinch"}, and nobody saw what comes after the last button.`]
   : kindOf(run.setup).inbox ? [`What it couldn’t see: ${w.People.toLowerCase()} met it in one made-up inbox. Other mail apps can show it differently, and whether it lands in the spam folder wasn’t tested.`] : [];
 
 /** How the test was done, in sentences. A branded report names neither climbOS nor Claude, and none names a model. */

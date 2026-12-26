@@ -80,7 +80,7 @@ export interface Browser {
   press(key: "tab" | "enter" | "escape" | "space"): Promise<void>;
   back(): Promise<boolean>;
   /** What happened since the last call. */
-  takeEvents(): { stopped: string | null; dialog: string | null; loadError: string | null };
+  takeEvents(): { stopped: string | null; dialog: string | null; loadError: string | null; /** Whether the page started or stopped playing sound since the last time. */ sound?: "on" | "off" | null };
   /** Whether the page shows these words, anywhere on it. */
   shows?(words: string): Promise<boolean>;
   /** Whether any part of what a selector finds is on the screen now. Null when it couldn't be told. */
@@ -261,7 +261,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       answer(id, shown([...notes, on.told, describe(page, load, patience, !!reader)].join(" ")));
     };
 
-    let ending = "", pending = "";
+    let ending = "", pending = "", playing = false;
     while (!ending) {
       const { id, input: act } = await ask<Act>("act");
       pending = id;
@@ -292,6 +292,10 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       // A jump within the page changes only what follows the #. Nothing loads, so the time until the page went quiet is climbOS's own.
       const loaded = moved && page.url.split("#")[0] !== before.page.url.split("#")[0];
       if (loaded) step.loadSeconds = load += slower; else if (moved) load = 0;
+      // A page takes its sound with it when it goes.
+      if (loaded && events.sound !== "on") playing = false;
+      const sound: "on" | "off" | null = events.sound && (events.sound === "on") !== playing ? events.sound : null;
+      if (sound) { step.sound = sound; playing = sound === "on"; }
       const reach = done.unreached ? otherWay(done.around, moved ? page.url : null, before.page.url) : "same";
       if (reach !== "same") { step[reach === "none" ? "outOfReach" : "maybeOutOfReach"] = true; if (done.pressed) step.pressed = sayWhat(done.pressed); }
       await arrived(page.url, index + 1);
@@ -300,13 +304,13 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
         step.stoppedAt = events.stopped;
         if (goal && visit.reachedAt === undefined && AFTER.test(`${goal.page ?? ""} ${goal.text ?? ""}`)) visit.reachedAt = index + 1;
       }
-      const quiet = !b.crashed && ["click", "choose", "enter", "back"].includes(act.action) && !moved && events.stopped === null && events.dialog === null && note === null
+      const quiet = !b.crashed && ["click", "choose", "enter", "back"].includes(act.action) && !moved && events.stopped === null && events.dialog === null && !sound && note === null
         && !differs(picture, (done.before ?? before).picture) && page.y === (done.before?.y ?? before.page.y) && page.mark === before.page.mark && !done.reading && !heard?.changed;
       // Nothing in a picture or a document can open. A press on it shows what they wanted, and is no fault of it.
       const still = !!(t.setup.subject && kind.still?.(t.setup.subject));
       step.nothingHappened = quiet && !still;
       // What only changed on the screen is silence to someone who hears the page.
-      const silent = !!heard && !b.crashed && ["click", "choose", "enter", "back"].includes(act.action) && !moved && events.stopped === null && events.dialog === null && note === null && !done.reading && !heard.changed;
+      const silent = !!heard && !b.crashed && ["click", "choose", "enter", "back"].includes(act.action) && !moved && events.stopped === null && events.dialog === null && !sound && note === null && !done.reading && !heard.changed;
       await kept;
       visit.steps.push(step);
       patience.spend(act.mood, (heard ? silent && !still : step.nothingHappened) || events.loadError !== null, loaded ? load : 0);
@@ -319,8 +323,9 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       else if (heard ? silent : step.nothingHappened) notes.push(heard ? "The screen reader said nothing new." : "Nothing seems to have happened.");
       for (const words of heard?.announced ?? []) notes.push(`The screen reader says: “${words}”.`);
       // The label may be one that only shows, so someone who hears the page is told the name they heard.
-      if (events.stopped !== null) notes.push(`You pressed ${!reader ? `“${events.stopped}”` : done.pressed?.name ? `“${done.pressed.name}”` : done.pressed ? "a button with no name" : "the final button"}. The study stops it here, so count it as done.`);
+      if (events.stopped !== null) notes.push(`You pressed ${!reader ? `“${events.stopped}”` : done.pressed?.name ? `“${done.pressed.name}”` : done.pressed ? "a button with no name" : "the final button"}. The study stops it here, so count that press as done.`);
       if (events.dialog !== null) notes.push(`A message popped up and was closed: “${cutUnits(events.dialog, 200)}”`);
+      if (sound) notes.push(sound === "on" ? "The page has started playing sound." : "The sound has stopped.");
       if (events.loadError) notes.push(`The page didn't load: ${events.loadError}`);
       if (b.crashed) notes.push("The page crashed.");
       if (condition === "interrupted" && visit.steps.length === CALLED_AWAY_AFTER) notes.push(reader ? heardAway : calledAway);

@@ -55,7 +55,7 @@ describe("a grade from tougher visitors never stands beside a softer one as if n
     expect([3, 4, 5, 6].map((v) => E.gradeScale(by(v)))).toEqual([1, 2, 2, 3]);
     expect(E.scorecard(by(6))).toEqual(E.scorecard(by(5)));
     expect(E.method(by(6)).join(" ")).toContain("A rating of 3 of 5 counts as a C");
-    expect(E.ENGINE_VERSION).toBe(6);
+    expect(E.gradeScale(by(E.ENGINE_VERSION))).toBe(3);
   });
   it("a comparison says so, and only graded-again reports are called that", () => {
     const c = E.compare(by(6), by(5))!;

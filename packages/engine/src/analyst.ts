@@ -47,9 +47,10 @@ function underTest(kind: Kind, subject?: Subject): string {
 /** What the study does to every visit of a website. Without it a report blames the site for the stopped button, the server and the silence. */
 const onWebsites = (setup: Setup) => `- What the study did to every visit, which is never a problem of the website. It stops the button that would send, buy, book or sign up, so nobody submitted anything and nobody saw what comes after. `
   + "The website ran in one place, usually a server in the United States without a graphics card: 3D, video and animation are slower and rougher there, and the currency, delivery countries, language and cookie notice can be the American ones, whoever the visitor is. "
-  + "Sound is off, nobody can swipe or pinch, and files don't download. "
+  + "Nobody can swipe or pinch, and files don't download. "
   + (setup.polite ? "On this website no form is ever sent, the search box included, and a page of the study's own says so. " : "")
   + "Don't report any of this, and never write that someone submitted a form.\n"
+  + "- Visitors can't hear the website, so they are told when it starts to play sound, and the records say when. Unless they pressed play or something like it, sound that nobody asked for is a problem of the website. Never judge what it sounds like.\n"
   + "- Waiting times in the records are that server's. Don't call a page slow because of them alone, and never when Google's figure from real visitors is good.\n";
 /** What the analyst is told about the parts climbOS made, and what is normal there. Empty for an email. */
 function ground(kind: Kind, setup: Setup): string {
@@ -527,6 +528,7 @@ export function transcript(v: Visit, note?: string, inbox?: InboxActs, ad?: { ac
     if (s.act.text) line += ` text “${s.act.text}”`;
     if (s.act.issue) line += ` | issue: ${s.act.issue}`;
     if (s.nothingHappened) line += " | nothing happened";
+    if (s.sound) line += s.sound === "on" ? " | the page started playing sound" : " | the sound stopped";
     if (s.stoppedAt != null) line += ` | reached final button “${s.stoppedAt}”`;
     if (s.loadSeconds != null && s.loadSeconds > 3) line += ` | next page took ${Math.trunc(s.loadSeconds)} s`;
     out.push(line);

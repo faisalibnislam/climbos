@@ -166,7 +166,7 @@ describe("a website's report writer knows what the study did (W3, W5, W18)", () 
   it("the stopped button, the place, the server, the sound", async () => {
     const words = await asked(() => {});
     expect(words).toContain("What the study did to every visit");
-    for (const w of ["stops the button that would send", "nobody submitted", "United States", "Sound is off", "swipe", "own slip"]) expect(words).toContain(w);
+    for (const w of ["stops the button that would send", "nobody submitted", "United States", "can't hear the website", "swipe", "own slip"]) expect(words).toContain(w);
     expect(words).not.toContain("no form is ever sent");
   });
   it("on someone else's website, the page that says a form wasn't sent", async () => {
@@ -363,7 +363,7 @@ describe("a report says what was in the way, and what it couldn't see (W23, W25)
   });
   it("a website report names the server, the sound and the last button, and an older one reads as it did", () => {
     const words = E.method(now(structuredClone(base))).join(" ");
-    for (const w of ["one place", "sound was off", "nobody could swipe", "after the last button"]) expect([w, words.includes(w)]).toEqual([w, true]);
+    for (const w of ["one place", "played sound", "obody could swipe", "after the last button"]) expect([w, words.includes(w)]).toEqual([w, true]);
     expect(E.method(base).join(" ")).not.toContain("sound was off");
     expect(E.method(now(structuredClone(base)), { company: "Acme", color: "#111111", website: "", footer: "" }).join(" ")).not.toMatch(/climbOS|Claude/);
   });

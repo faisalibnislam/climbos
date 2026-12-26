@@ -1,0 +1,53 @@
+// Visitors can't hear a page, so they are told when it plays sound, and a report may say so.
+import { describe, expect, it } from "vitest";
+import raw from "../shared/examples.json" with { type: "json" };
+import * as E from "./index.ts";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const run = (raw as any).run as E.Run, signal = new AbortController().signal, one = run.visits.find((v) => v.interview && v.steps.length)!;
+const act = { action: "click", comment: "Go", count: 1, issue: "", leave_reason: "not_leaving", mood: "interested", target: "Go", text: "", x: 5, y: 5 }, leave = { ...act, action: "leave", leave_reason: "not_for_me" };
+/** Plays a visit in which each press gives one of these events, and returns what the visitor was told after each, and the visit. */
+async function played(...events: Partial<ReturnType<E.Browser["takeEvents"]>>[]) {
+  let n = 0, k = 0; const told: string[] = [];
+  const brain: E.Brain = { send: async (r) => {
+    const end = JSON.stringify(r.messages.at(-1)), over = end.includes("The visit is over."); told.push(end);
+    return { content: [{ type: "tool_use", id: `t${++n}`, name: over ? "interview" : "act", input: over ? one.interview : n > events.length ? leave : act }] as unknown as E.Block[], stopReason: "end_turn", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, model: r.model };
+  } };
+  const browsers: E.Browsers = async (device) => ({
+    device, crashed: false, open: async () => 1, picture: async () => ({ jpeg: new Uint8Array([1]), grey: new Uint8Array(1) }), state: async () => ({ url: "https://a.example/", title: "A", y: 0, height: 1, view: 1, textLength: 1 }), scroll: async () => {}, click: async () => null, hover: async () => {}, options: async () => [],
+    settle: async () => 0, takeEvents: () => ({ stopped: null, dialog: null, loadError: null, ...events[k++] }), close: async () => {},
+  }) as unknown as E.Browser;
+  let visit: E.Visit = { ...one, persona: { ...one.persona, need: "none" as const }, steps: [] };
+  await E.playVisit(visit, { setup: { ...run.setup, ownLanguage: false, condition: undefined, goal: undefined }, brain, browsers, signal, save: async () => {}, update: (v) => { visit = v; } });
+  return { told: told.slice(1), visit };
+}
+/** What the report's writer is told. */
+const writer = async (visits = run.visits) => {
+  let r: E.Request | undefined;
+  await new E.Analyst({ send: async (q) => { r = q; throw new Error("recorded"); } }, "m", signal).analyse({ ...run, visits }, run.site!, run.audit!).catch(() => {});
+  return { rules: String(r!.system[0]!.text), material: JSON.stringify(r!.messages) };
+};
+
+describe("sound a page plays", () => {
+  it("is told once when it starts and once when it stops, and kept with the step", async () => {
+    const { told, visit } = await played({ sound: "on" }, { sound: "on" }, { sound: "off" }, {});
+    expect(told.slice(0, 4).map((t) => [t.includes("The page has started playing sound."), t.includes("The sound has stopped.")])).toEqual([[true, false], [false, false], [false, true], [false, false]]);
+    expect(visit.steps.map((s) => s.sound)).toEqual(["on", undefined, "off", undefined, undefined]);
+  });
+  it("means that the press did something", async () => { expect((await played({ sound: "on" })).visit.steps[0]!.nothingHappened).toBe(false); });
+  it("may be reported, and the record says when it started", async () => {
+    const { rules, material } = await writer(run.visits.map((v, i) => (i ? v : { ...v, steps: v.steps.map((s, k) => (k ? s : { ...s, sound: "on" as const })) })));
+    expect(rules).not.toContain("Sound is off");
+    expect(rules).toContain("sound that nobody asked for is a problem of the website");
+    expect(material).toContain("the page started playing sound");
+  });
+  it("is described in the method: from engine 7 visitors knew of it", () => {
+    const by = (version: number) => E.method({ ...run, engine: { version, prompts: "", models: {} } }).join(" ");
+    expect(by(6)).toContain("The sound was off");
+    expect(by(7)).toContain("Visitors were told when a page played sound, but couldn’t hear it");
+    expect(E.ENGINE_VERSION).toBe(7);
+  });
+  it("a stopped button is one press done, not a visit that went well", async () => {
+    expect((await played({ stopped: "Next" })).told[0]).toContain("The study stops it here, so count that press as done.");
+  });
+});

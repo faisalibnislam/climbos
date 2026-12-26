@@ -264,7 +264,7 @@ describe("a visit by ear", () => {
   });
   it("a stopped final button is told by the name they heard", async () => {
     const { told, visit } = await play({ snapshot: SNAPSHOT, after: (did, w) => { if (did === "enter") w.stopped = "A label only seen"; } }, [act("click", { count: 9 }), leave]);
-    expect(told[1]).toContain("You pressed “Menu”. The study stops it here, so count it as done.");
+    expect(told[1]).toContain("You pressed “Menu”. The study stops it here, so count that press as done.");
     expect(told[1]).not.toContain("only seen");
     expect(visit.steps[0]!.stoppedAt).toBe("A label only seen");
   });
