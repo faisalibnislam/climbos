@@ -307,11 +307,12 @@ To bring email verification back, revert the commit that removed it.
 
 ## Next steps
 
-- Play an audience test and see that a problem two groups run into is listed once. The copies already in the list stay (folevi.com's App Store link is there three times); mark the extra ones fixed, or build a way to join two problems.
+- To release what is on `launch` since da298a14, when the owner says so: the runner (`doors.ts`) and the website (the connector's list of tests). Then one test with two groups, to see that it is quick.
+- The copies of a problem that were listed before 2026-12-26 stay (folevi.com's App Store link is there three times): mark the extra ones fixed, or build a way to join two problems.
 - One real test each of an email and a proposal: their words to the writer and the readers changed on 2026-12-26 and weren't tried with the real Claude.
 - Left open from the security review of 2026-12-25, none urgent: a site that isn't the team's own can still send a very large page through `route.fetch` (`politely` in `browser.ts`); each test in a process of its own, so that a crash ends only that test; `intake.spentIn` reads whole requests, so split `input` off before audit requests open to others; panels and projects per team have no ceiling.
 - Speed, next: `projects.list` reads up to 4,000 problems each time it is asked, so keep the count on the project; money (`balance`, `held`) still sits on the busy `teams` row; New test and the report still load about 700 KB of code.
-- `VISITORS_AT_ONCE` 4 and `RUNS_AT_ONCE` 2 can put 8 pages on a machine with 2 processors. `calm.ts` holds new visitors back while pictures are slow; a larger machine would remove the wait and costs money, so the owner decides.
+- The server has 4 GB, and a heavy site takes 700 MB for each page (measured on folevi.com), so three such visitors fit at once. Since `doors.ts` the others wait in line. 8 GB would let about eight in: $6 for each GB a month when it is on all the time (Fly's price, 2026-12-26), so about half a cent more for a test of ten minutes. The owner decides (`memory` in `fly.toml`).
 - For the owner to decide: leaving over trust or price doesn't raise a problem's severity (`stopped` in `settle.ts` counts only visits that were too hard, gave up or missed the goal). Counting it would change grades, so it was left alone.
 From the audit of 2026-12-24, in this order:
 - Play a few real tests before the release (email, proposal, website) and compare them with the old reports.
@@ -373,6 +374,9 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-26: First real test on da298a14: folevi.com with US online shoppers and US parents, side by side (study 150816a3). 77 and 69 of 100, ten visitors, nobody lost, $1.61 at Anthropic, the books match. Of the 10 problems they found, 8 were recognised as known ones and 2 are new; before, all 10 would have been new entries.
+- 2026-12-26: That test took 19 minutes, because the server stood still for eleven (07:07 to 07:18): two heavy tests had six pages or more open on 4 GB. Fixed on `launch`, not live: `doors.ts` lets a visitor in only when there is memory for one more heavy page, counts a page as coming until it has been drawn once, and keeps one line for all tests. Tried on the real server with eight visitors for folevi.com at once and no Claude: all through in 135 seconds, slowest picture 8 seconds (41 before), never less than 513 MB free. A standstill of 30 seconds or more is now sent to Sentry (`stoodStill`). On a Mac nobody waits.
+- 2026-12-26: On `launch`, not live: `list_tests` and the API say what was tested (`tested`), its name, the group (`group`) and the audience test it is part of (`study`).
 - 2026-12-26: Released da298a14: Convex, runner (`known-da298a14`, switched while no test played) and website, then Mac 1.7.8. Checked live: 93 public pages, `/docs` 404, no runtime errors, the new code on the server, runner health 200, and `get_test` through the connector with the people in it. No real test on it yet.
 - 2026-12-26: Live the same day (da298a14), found by using the connector on the owner's own reports:
   - A problem several groups run into was listed once for each group, because a report was only compared with the last test of the same group. The second look at a report now also gets the website's other open problems, 40 at most (`problems.known`, `Known` in `analyst.ts`), and says which one a finding is. Two groups that write their reports in the same moment can still make two. Not tried with the real Claude.
