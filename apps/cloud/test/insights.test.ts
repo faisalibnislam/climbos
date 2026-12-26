@@ -147,3 +147,27 @@ describe("three competitors", () => {
     expect(list.map((p) => p.host)).toEqual(["example.com"]);
   });
 });
+
+describe("suggested audiences", () => {
+  test("are kept for a website and type, with the team's line, and members only", async () => {
+    const t = start(), a = await join(t, "hint@x.test"), at = { ...a, host: "www.Example.com", type: "website" };
+    expect(await t.query(i.hints.get, at)).toEqual({ about: "", body: null, mark: null, tested: {} });
+    await t.mutation(i.hints.keep, { ...at, about: " Greek  families " });
+    await t.mutation(i.hints.keep, { ...at, body: "{}", mark: "m" });
+    expect(await t.query(i.hints.get, { ...at, host: "example.com" })).toMatchObject({ about: "Greek families", body: "{}", mark: "m" });
+    expect(await t.query(i.hints.get, { ...at, type: "coldEmail" })).toMatchObject({ about: "", body: null });
+    await t.mutation(i.hints.keep, { ...at, about: "" });
+    expect(await t.query(i.hints.get, at)).toMatchObject({ about: "", body: "{}" });
+    expect(await code(t.mutation(i.hints.keep, { ...at, about: "x".repeat(301) }))).toBe("invalid");
+    expect(await code(t.mutation(i.hints.keep, { ...at, body: "x".repeat(8001) }))).toBe("invalid");
+    const viewer = await add(t, a, "see@x.test", "viewer"), other = await join(t, "else@x.test");
+    expect(await code(t.mutation(i.hints.keep, { ...at, ...viewer, about: "Mine" }))).toBe("forbidden");
+    expect(await code(t.query(i.hints.get, { ...at, token: other.token }))).not.toBe("ok");
+  });
+  test("go with the website when it is deleted", async () => {
+    const t = start(), a = await join(t, "gone@x.test"), at = { ...a, host: "example.com", type: "website" };
+    await t.mutation(i.hints.keep, { ...at, about: "Bakers" });
+    await t.mutation(i.projects.remove, { ...a, hosts: ["example.com"] });
+    expect(await t.run(async (c) => (await c.db.query("hints").collect()).length)).toBe(0);
+  });
+});

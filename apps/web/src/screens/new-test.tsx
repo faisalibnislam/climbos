@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition, type ComponentProps } from "react";
-import { conditions, confirmPeople, MOST_ASKERS, hostOf, isDocument, isMore, testPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode, likelyVisit, untimed } from "@climbos/engine";
+import { conditions, confirmPeople, MOST_ASKERS, hostOf, isDocument, isMore, testPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode, READY, type Ready, likelyVisit, untimed } from "@climbos/engine";
 import { quickLimit } from "@/lib/doc-words";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { firstTime, hourName } from "@/lib/first-time";
@@ -45,6 +45,7 @@ import { opensPage, playsOn, sceneOf, versionsOf } from "@/lib/social-draft";
 import { addFiles, removeFile, retryFile, useDraftChanges } from "@/lib/uploads";
 import { typeLook, wordsOf } from "@/lib/test-types";
 import { WorldSheet } from "./world-sheet";
+import { SuggestedAudiences, useSuggestion, type Tested } from "./new-test-suggest";
 import { Chosen, Disclosure, StepBar, StepHead, stepOf, STEPS, StepsRow, type Line, type Reason, type Step } from "./new-test-steps";
 
 const KINDS: { id: Kind; title: string; note: string; icon: IconName }[] = [
@@ -55,6 +56,12 @@ const KINDS: { id: Kind; title: string; note: string; icon: IconName }[] = [
 ];
 /** Motivation first: it is the default, and the one most tests should use. */
 const MODES: Mode[] = ["motivation", "blind", "task"];
+/** How ready people are to buy when they arrive, out of every five. */
+const MIXES: Record<Ready, { title: string; note: string }> = {
+  curious: { title: "Mostly curious", note: "Of 5 people, 3 are only curious and 2 are deciding" },
+  mix: { title: "A mix", note: "Of 5 people, 1 is ready, 3 are deciding and 1 is only curious" },
+  ready: { title: "Mostly ready to buy", note: "Of 5 people, 3 are ready and 2 are deciding" },
+};
 const MODE_ICONS: Record<Mode, IconName> = { blind: "eye", motivation: "message", task: "arrow-pointer" };
 /** What a test drawn by a scene of its own is, for each scene: who takes part, what they do under the page's title, and its form. */
 const SCENES = {
@@ -209,7 +216,7 @@ function Starting() {
   const optionsOpen = asked ?? Boolean(translated || d.signedIn || d.condition);
   const watch = watchOf(placed), { data: watches } = useData("watches.list", watch ? { team } : null), watched = watch && (watches?.find((w) => w.id === watch.id)?.name ?? watch.host);
   const start = () => act(async () => {
-    const fills = page && !chat ? fillsOf(d) : undefined, test = { team, url: d.address, mode: d.mode, task: d.task, devices: d.devices, ...(panel ? { panel: panel.id } : { set: people.id, count }), spendLimit: limit, signedIn: !two && d.signedIn, quick: quick || undefined, ownLanguage: d.ownLanguage || undefined, ...(translated ? { translated: { language: translated.language, from: translated.from.trim() || undefined } } : {}), ...(watch && !scheduled ? { watch: watch.id } : {}), confirm: confirm || undefined,
+    const fills = page && !chat ? fillsOf(d) : undefined, test = { team, url: d.address, mode: d.mode, task: d.task, devices: d.devices, ...(mixes && d.ready ? { ready: d.ready } : {}), ...(panel ? { panel: panel.id } : { set: people.id, count }), spendLimit: limit, signedIn: !two && d.signedIn, quick: quick || undefined, ownLanguage: d.ownLanguage || undefined, ...(translated ? { translated: { language: translated.language, from: translated.from.trim() || undefined } } : {}), ...(watch && !scheduled ? { watch: watch.id } : {}), confirm: confirm || undefined,
       goal: d.mode === "task" && (d.goalPage.trim() || d.goalText.trim()) ? { page: d.goalPage.trim() || undefined, text: d.goalText.trim() || undefined } : undefined, condition: d.kind === "full" && !scheduled && !many ? d.condition || undefined : undefined,
       ...(many ? { sets: picked.map((x) => x.id), counts: Object.fromEntries(picked.map((x) => [x.id, countOf(x)])) } : {}), ...(!quick && !page && (d.pages ?? 5) !== 5 ? { pages: d.pages } : {}),
       // Anything but a website is met as it is, so (but for a prototype, which can have a task) there is no task, sign-in or trial condition, and the website only names the brand.
@@ -233,6 +240,17 @@ function Starting() {
   // A search ad can take half a minute to start, and so can reading a video or a document, or opening a landing page.
   const slow = Boolean(serp || scene || docs || more);
   const label = busy ? (scheduled ? "Saving…" : "Starting…") : scheduled ? "Schedule tests" : two ? (sites > 2 ? `Start ${sites} tests` : "Start both tests") : landing ? "Start both tests" : compared ? `Start ${versions} tests` : quick ? "Start quick check" : many ? `Start ${picked.length} tests` : "Start test";
+  // Who fits this test, asked for once the website is known, so it is ready when the person gets to who goes.
+  const [typedIt, setTypedIt] = useState(false), testing: Tested | null = page ? (home ? { host: home.project, type, words: [page.title, ...Object.values(page.fields ?? {}), page.text].filter((x) => x.trim()).join("\n").slice(0, 6000) } : null) : url && !local ? { host, type: "website", url } : null;
+  // A chat app does its own work on the person's plan, and a quick check, a panel and a translation bring their own people.
+  const suggests = !chat && !quick && !panel && !translated && !d.campaign && Boolean(t) && !broke, { got: suggestion, ask: askAgain } = useSuggestion(team, testing, suggests && (step > 1 || (typedIt && !page)));
+  const mixes = (!page || type === "page") && (page ? true : d.mode === "motivation");
+  /** A suggested group takes the place of the usual one. Where several can be tested, the next one is added beside it. */
+  const useGroup = (id: string) => {
+    const now = picked.map((x) => x.id), ours = suggestion?.data && !("unread" in suggestion.data) ? [...suggestion.data.picks.map((x) => x.id), suggestion.data.fresh.made] : [];
+    const kept = now.filter((x) => ours.includes(x)), next = now.includes(id) ? now.filter((x) => x !== id) : single ? [id] : [...kept, id].slice(-MOST_AUDIENCES);
+    if (next.length) set({ set: next[0]!, sets: next.length > 1 ? next : [] });
+  };
   if (d.campaign) return <CampaignForm d={d} set={set} />;
   // The words beside Start, on the hill and in the list of what was chosen.
   const all = two ? (sites > 2 ? ` for all ${sites}` : " for both") : landing ? " for both" : compared ? ` for all ${versions} versions` : many ? " for all audiences" : "", price = chat ? "$0" : `${priced(cost)}${all}${scheduled ? " each time" : ""}`;
@@ -251,7 +269,7 @@ function Starting() {
     ...(two ? [{ name: d.kind === "competitor" ? (typed.length ? "Competitors" : "Competitor") : "Version B", value: second ? others2 : "Not chosen yet", missing: !second, step: 1 as const, at: "other" }] : []),
     ...(landing ? [{ name: "Then", value: "The landing page, for people who click", step: 1 as const }] : []),
     { name: many ? "Audiences" : words.Many, value: who, step: 2 },
-    ...(!page ? [{ name: "Told", value: `${title("mode", d.mode)}${d.mode === "task" ? `: ${d.task.trim() || "no task yet"}` : ""}`, missing: d.mode === "task" && !d.task.trim(), step: 2 as const, at: d.mode === "task" ? "task" : "told" }] : []),
+    ...(!page ? [{ name: "Told", value: `${title("mode", d.mode)}${mixes && d.ready && d.ready !== "mix" ? `, ${MIXES[d.ready].title.toLowerCase()}` : ""}${d.mode === "task" ? `: ${d.task.trim() || "no task yet"}` : ""}`, missing: d.mode === "task" && !d.task.trim(), step: 2 as const, at: d.mode === "task" ? "task" : "told" }] : []),
     { name: "Devices", value: title("devices", plays.devices), ...(plays.why ? {} : { step: 2 as const, at: "devices" }) },
     ...(d.ownLanguage || language ? [{ name: "Language", value: "They think in their own language", ...(language ? {} : { step: 2 as const, at: "language" }) }] : []),
     { name: "When", value: now, ...(hasWhen ? { step: 3 as const, at: "when" } : {}) },
@@ -274,7 +292,7 @@ function Starting() {
             <CampaignEntry on={false} why={chat ? ELSEWHERE.chat : onMac ? ELSEWHERE.mac : null} onChoose={() => set(asCampaign(draft.now))} /></TypeChooser></section>
             {!page && <section data-at="address" className="flex flex-col gap-2">
             <h2 className="text-section-title">{d.kind === "competitor" ? "Your website" : d.kind === "versions" ? "Version A" : "Which website?"}</h2>
-            <div className="relative"><Icon name="globe" size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-fg-3" /><Field label="Website" inputMode="url" enterKeyHint="next" placeholder="example.com" height="h-13" className="!pl-11 text-[17px]" value={d.address} onChange={(address) => set({ address })} autoCapitalize="none" spellCheck={false} /></div>
+            <div className="relative"><Icon name="globe" size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-fg-3" /><Field label="Website" inputMode="url" enterKeyHint="next" placeholder="example.com" height="h-13" className="!pl-11 text-[17px]" value={d.address} onChange={(address) => set({ address })} onBlur={() => setTypedIt(true)} autoCapitalize="none" spellCheck={false} /></div>
             {local ? <p className="text-meta text-amber">That address is only reachable from your own computer or network. {mac && !two && !scheduled ? "To test it, choose This Mac under When and where in step 3." : "climbOS can only test websites that are open to the internet."}</p> : <p className="text-meta text-fg-2">Test websites that are yours or that you have permission to test.</p>}
           </section>}
           {page && d.again && <Notice tone="sage" text="This is what you tested before. Put the new version in its place. With the same people, the report compares the two."><Button size="small" kind="ghost" onClick={() => set({ again: undefined })}>It’s something else</Button></Notice>}
@@ -294,6 +312,7 @@ function Starting() {
           </div>
           {step === 2 && <>
           <StepHead step={2} name={names[2]} text={page ? `The ${words.many} who take part.` : "The people who visit, and what they are told."} />
+          {suggests && testing && <SuggestedAudiences key={testing.host + type} team={team} of={testing} got={suggestion} ask={askAgain} sets={sets} chosen={picked.map((x) => x.id)} onChoose={useGroup} onMade={(id) => { setComing(id); set({ set: id, sets: [] }); }} cost={t ? (n) => t.costs.traffic.base + n * t.costs.traffic.each : null} many={words.many} />}
           <Card title={words.Many} note={quick ? "Three people who know technology poorly, fairly well and well. They find the obvious problems and miss others." : undefined}>
             {(site.panel || site.gone || site.lost) && <WhoTests panel={site.panel} gone={site.gone} lost={site.lost} on={panel !== null} why={panelWhy} host={host} type={type} onChange={(on) => set(on ? { panel: site.panel!.id, ...(quick ? { kind: "full" as const, limit: null } : {}) } : { panel: undefined })} />}
             {!panel && <><Row title={serp ? "Who searches" : looks ? looks.who : page ? "Who reads" : "Who visits"} note={!many && people.id === fitting.set && !quick ? fitting.why : landing ? "An ad and its landing page use one group." : compared ? "Every version meets the same group." : single ? "Quick checks and comparisons use one group." : "Tick several groups to test each as its own audience."}>
@@ -309,6 +328,7 @@ function Starting() {
             </Pad> : !quick && <Pad><Glance set={people} /></Pad>}
 </>}
             {!quick && !panel && most > 0 && <div data-at="count"><Row title={many ? `${words.Many} per audience` : `Number of ${words.many}`} note={peopleNote(d) ?? (many ? "The same for each, unless you adjust one" : `Up to ${most} in this group`)}>{(custom || !COUNTS.includes(count)) && <NumberField label="Number of visitors" min={1} max={most} value={count} onChange={(n) => set({ count: n })} />}<Select label="Number of visitors" value={custom || !COUNTS.includes(count) ? CUSTOM : count} options={[...COUNTS.filter((n) => n <= most), CUSTOM]} title={(n) => (n === CUSTOM ? "Custom" : String(n))} onChange={(n) => { setCustom(n === CUSTOM); if (n !== CUSTOM) set({ count: n }); }} /></Row></div>}
+            {mixes && <div data-at="ready"><Row title="How ready they are to buy" note={MIXES[d.ready ?? "mix"].note}><Select<Ready> label="How ready they are to buy" value={d.ready ?? "mix"} options={READY} title={(id) => MIXES[id].title} onChange={(ready) => set({ ready })} /></Row></div>}
           </Card>
           {!page && <>
           <section data-at="told" className="flex flex-col gap-2"><h2 className="text-section-title">What visitors are told</h2>

@@ -7,7 +7,7 @@ import { clear, click, draw, find, said, type } from "./dom.fixture";
 
 const TEAM = vi.hoisted(() => ({ defaults: { spendLimit: 20_000_000, visitorCount: 10, parallel: 2 }, use: Object.fromEntries(["visitors", "report", "prepare", "situations", "check"].map((k) => [k, "claude-haiku-5-5"])), models: false, pays: "credit" }));
 Object.defineProperty(TEAM, "costs", { enumerable: true, get: () => costsOf(TEAM.use as never) });
-const at = vi.hoisted(() => ({ balance: 5_000_000, sets: [] as unknown[], call: vi.fn(async (_fn: string, _args: unknown): Promise<unknown> => ({ uuid: "r1", status: "queued" })) }));
+const at = vi.hoisted(() => ({ balance: 5_000_000, sets: [] as unknown[], call: vi.fn(async (fn: string, _args: unknown): Promise<unknown> => (fn === "people.suggest" ? { unread: true, about: "" } : { uuid: "r1", status: "queued" })) }));
 vi.mock("server-only", () => ({}));
 // The address bar is the real one of the pretend browser, as Next reads it after history.replaceState.
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), useSearchParams: () => new URLSearchParams(window.location.search), usePathname: () => "/app/new" }));

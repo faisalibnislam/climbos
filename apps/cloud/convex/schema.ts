@@ -397,6 +397,10 @@ export default defineSchema({
   notes: defineTable({ team: v.id("teams"), /** Without "www.", as tests store it. */ host: v.string(), /** When the change went live. */ at: v.number(), text: v.string(), by: v.optional(v.id("users")), createdAt: v.number() })
     .index("by_team_host", ["team", "host", "at"]),
 
+  /** Which audiences climbOS suggests for a website or a project, by type of test, and who the team says its customers are. */
+  hints: defineTable({ team: v.id("teams"), /** Without "www.", as tests store it, or a project's key. */ host: v.string(), type: v.string(), /** The team's own line about its customers. It wins over what the page says. */ about: v.optional(v.string()), /** The suggestion, as JSON of the web app's. */ body: v.optional(v.string()), /** What it was made from. Something else asks again. */ mark: v.optional(v.string()), updatedAt: v.number() })
+    .index("by_team_host", ["team", "host", "type"]),
+
   /** A website someone signed in to for their visitors: its cookies and storage, sealed. Only that person's tests in that team use it. */
   signIns: defineTable({ team: v.id("teams"), user: v.id("users"), host: v.string(), sealed: v.string(), savedAt: v.number() })
     .index("by_team_user", ["team", "user", "host"]).index("by_time", ["savedAt"]),

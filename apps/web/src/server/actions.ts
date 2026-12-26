@@ -25,6 +25,7 @@ import { deviceName, forget, ipOf, isMacApp, keep } from "./session";
 import type { CampaignInput } from "./campaign-start";
 import { assemble, audiencesOf, groupPeople, people, prepare, prepareAudiences, retest, startAudiences, startTest, adVersions, subjectVersions, type StartInput } from "./tests";
 import { createPanel, panelRemembers } from "./panel";
+import { suggest, suggestedMade, type SuggestAsk } from "./suggest";
 import { subjectOptions } from "./rewrite";
 import { adOptions } from "./rewrite-ad";
 import { socialOptions, socialVersions } from "./rewrite-social";
@@ -319,6 +320,13 @@ export const custom = {
     const { use } = await cloud("teams.get", { token, team: p.team });
     return await writePeople(token, p.team, audience, count, use.people, a.request.signal, notes, testType(p.type), country);
   },
+  /** Which groups fit what is about to be tested, and one new one described for it. Kept, so it is asked once. */
+  "people.suggest": async (a: Ask, p: { team: Team } & SuggestAsk) => {
+    const text = (most: number) => z.string().max(most).optional(), type = p.type === "website" ? "website" as const : testType(p.type);
+    if (!type) throw new CloudError("invalid", "Choose what to test first.");
+    return await suggest({ token: signedIn(a), team: p.team, signal: a.request.signal }, { host: String(p.host ?? ""), type, url: text(2000).parse(p.url), words: text(20_000).parse(p.words), about: text(300).parse(p.about), again: p.again === true });
+  },
+  "people.suggested": async (a: Ask, p: { team: Team; host: string; type: string; id: string }) => await suggestedMade({ token: signedIn(a), team: p.team }, { host: String(p.host), type: String(p.type), id: z.string().max(64).parse(p.id) }),
   /** Countries with people of their own, whether the team has them already, and every other country. */
   "world.list": async (a: Ask, p: { team: Team }) => {
     const have = new Set((await cloud("runs.sets", { token: signedIn(a), team: p.team })).map((s) => s.id));

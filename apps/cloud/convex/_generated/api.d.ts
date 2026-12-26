@@ -40,6 +40,7 @@ import type * as folders from "../folders.js";
 import type * as fromAds from "../fromAds.js";
 import type * as gmail from "../gmail.js";
 import type * as googleAds from "../googleAds.js";
+import type * as hints from "../hints.js";
 import type * as hooks from "../hooks.js";
 import type * as http from "../http.js";
 import type * as insights from "../insights.js";
@@ -129,6 +130,7 @@ declare const fullApi: ApiFromModules<{
   fromAds: typeof fromAds;
   gmail: typeof gmail;
   googleAds: typeof googleAds;
+  hints: typeof hints;
   hooks: typeof hooks;
   http: typeof http;
   insights: typeof insights;

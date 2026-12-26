@@ -95,6 +95,8 @@ export const startInput = z.object({
   quick: z.boolean().optional(),
   /** Visitors who grew up with another language think in it. */
   ownLanguage: z.boolean().optional(),
+  /** How ready people are to buy, order or sign up when they arrive. A mix when missing. */
+  ready: z.enum(["curious", "mix", "ready"]).optional(),
   /** What counts as success in a task. climbOS then sees for itself who got there. */
   goal: z.object({ page: z.string().trim().max(500).optional(), text: z.string().trim().max(200).optional() }).optional(),
   /** Makes one thing harder for every visitor. Such a test gets no grade. */
@@ -535,7 +537,7 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
     url: subject ? SCENE_URL : url, mode, task: mode === "task" ? i.task.trim() : "", devices: i.devices, personas: faced.slice(0, first.length), signedIn: who.signedIn === true, spendLimit: limit,
     ...(who.chat ? { visitorModel: `chat/${who.chat}`, reportModel: `chat/${who.chat}`, prepareModel: `chat/${who.chat}`, parallelVisitors: 1 }
       : { visitorModel: i.visitorModel ?? use.visitors, reportModel: i.reportModel ?? use.report, prepareModel: use.prepare, situationModel: use.situations, checkModel: i.reportModel ?? use.check, parallelVisitors: i.parallel ?? defaults.parallel }),
-    ...(i.quick ? { quick: true } : {}), ...(i.ownLanguage || language ? { ownLanguage: true } : {}), ...(language ? { translated: { language, ...(i.translated!.from ? { from: address(i.translated!.from, who.place === "mac") } : {}) } } : {}), ...(i.polite && !subject ? { polite: true } : {}), ...(subject ? { subject } : {}), ...(i.fills && takesBlanks(subject?.type) ? { fills: { ...(i.fills.off ? { off: true } : {}), ...(i.fills.all ? { all: i.fills.all } : {}) } } : {}), ...(goal ? { goal } : {}), ...(i.condition ? { condition: i.condition } : {}), audience,
+    ...(i.quick ? { quick: true } : {}), ...(i.ownLanguage || language ? { ownLanguage: true } : {}), ...(language ? { translated: { language, ...(i.translated!.from ? { from: address(i.translated!.from, who.place === "mac") } : {}) } } : {}), ...(i.polite && !subject ? { polite: true } : {}), ...(subject ? { subject } : {}), ...(i.fills && takesBlanks(subject?.type) ? { fills: { ...(i.fills.off ? { off: true } : {}), ...(i.fills.all ? { all: i.fills.all } : {}) } } : {}), ...(goal ? { goal } : {}), ...(i.ready && i.ready !== "mix" && mode === "motivation" ? { ready: i.ready } : {}), ...(i.condition ? { condition: i.condition } : {}), audience,
     ...(i.pages && !i.quick && i.pages !== USUAL_PAGES ? { pages: i.pages } : {}), ...(second.length ? { confirm: { personas: faced.slice(first.length) } } : {}), ...(panel ? { remembers: panel.remembers } : {}),
   };
   if (ad && share && (!gate || (await gate.ready({ host: homeOf(url), tests })))) {
