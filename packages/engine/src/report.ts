@@ -161,7 +161,7 @@ export function method(run: Run, brand?: Brand | null): string[] {
     ...(run.setup.quick ? [`This was a quick check. Three ${w.many} find the obvious problems and miss others.`] : []),
     ...(run.setup.signedIn ? [w.site ? "Visitors used the site signed in." : `${w.People} were signed in.`] : []),
     `${maker} counted the numbers and worked out the grades. ${brand ? "AI" : app} judged what ${w.many} understood and wrote the findings.`,
-    ...(gradeScale(run) === 2 ? ["A rating of 3 of 5 counts as a C, 4 as a B and 5 as an A."] : []),
+    ...(gradeScale(run) >= 2 ? ["A rating of 3 of 5 counts as a C, 4 as a B and 5 as an A."] : []),
   ];
 }
 

@@ -4,15 +4,15 @@ import { byOpeners, grasped, judged, noGrade, someCount } from "./ad.ts";
 import { INBOX, scenePath } from "./inbox.ts";
 import { inDay } from "./more.ts";
 import { anyClickLeadsOn, hiddenAs, kindOf } from "./kinds/index.ts";
-import { ageBand, completed, ids, isFriction, madeSince, pagesSeen, patienceBand, skillBand, title, type Audit, type CheckArea, type Intent, type Leave, type Run, type Visit } from "./types.ts";
+import { ageBand, completed, ids, madeSince, overProblem, pagesSeen, patienceBand, skillBand, title, type Audit, type CheckArea, type Intent, type Leave, type Run, type Visit } from "./types.ts";
 
 export type Score = { id: string; title: string; value: number; weight: number; basis: string; letter: string };
 export type Scorecard = { scores: Score[]; overall: number; letter: string };
 const average = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0);
-/** Which scale a report's grades are on. 2 since engine 4: people are told that the middle of a scale is a normal answer, and the first scale graded it F. Two scales are never compared as they are. */
-export const gradeScale = (run: Pick<Run, "engine">): 1 | 2 => (madeSince(run, 4) ? 2 : 1);
-/** A 1 to 5 rating as 0 to 100. On the second scale 3 is a C, 4 a B and 5 an A. */
-const percentOn = (scale: 1 | 2) => (rating: number) => Math.max(0, scale === 1 ? ((rating - 1) / 4) * 100 : rating <= 3 ? rating * 25 : rating <= 4 ? 75 + (rating - 3) * 10 : 85 + (rating - 4) * 15);
+/** Which scale a report's grades are on. 2 since engine 4: people are told that the middle of a scale is a normal answer, and the first scale graded it F. 3 since engine 6: ratings count the same, but come from visitors who are harder to please. Two scales are never compared as they are. */
+export const gradeScale = (run: Pick<Run, "engine">): 1 | 2 | 3 => (madeSince(run, 6) ? 3 : madeSince(run, 4) ? 2 : 1);
+/** A 1 to 5 rating as 0 to 100. Since the second scale 3 is a C, 4 a B and 5 an A. */
+const percentOn = (scale: 1 | 2 | 3) => (rating: number) => Math.max(0, scale === 1 ? ((rating - 1) / 4) * 100 : rating <= 3 ? rating * 25 : rating <= 4 ? 75 + (rating - 3) * 10 : 85 + (rating - 4) * 15);
 
 /** 0 to 100: passes count in full, warnings half, unchecked items not at all. */
 export function technical(a: Audit, area?: CheckArea): number | null {
@@ -62,7 +62,7 @@ export function stats(run: Run) {
   const done = completed(run), steps = done.flatMap((v) => v.steps), clicks = steps.filter((s) => s.act.action === "click");
   return {
     visitors: done.length, clicks: clicks.length, deadClicks: clicks.filter((s) => s.nothingHappened).length, reachedFinal: done.filter((v) => v.steps.some((s) => s.stoppedAt != null)).length,
-    friction: done.filter((v) => isFriction(v.leaveReason)).length, oneScreen: done.filter((v) => v.steps.length <= 1).length,
+    friction: done.filter((v) => overProblem(run, v)).length, oneScreen: done.filter((v) => v.steps.length <= 1).length,
     averageSteps: average(done.map((v) => v.steps.length)), averagePages: average(done.map(pagesSeen)),
     leaveReasons: ids<Leave>("leave").map((reason) => ({ reason, count: done.filter((v) => v.leaveReason === reason).length })).filter((r) => r.count).sort((a, b) => b.count - a.count),
     intents: ids<Intent>("intent").map((intent) => ({ intent, count: judged(run).filter((v) => v.interview?.intent === intent).length })),
@@ -102,7 +102,7 @@ export function groupRows(k: GroupKind, run: Run, named?: string[]): GroupRow[] 
   const place = (name: string) => (order.includes(name) ? order.indexOf(name) : 99);
   return [...groups].map(([name, visits]): GroupRow => {
     const sure = visits.filter((v) => able.has(v)), of = (key: "clarity" | "ease" | "trust" | "would_return") => average(sure.map((v) => v.interview![key]));
-    return { name, count: visits.length, understood: visits.filter((v) => understood.has(v.id)).length, friction: visits.filter((v) => isFriction(v.leaveReason)).length, clarity: of("clarity"), ease: of("ease"), trust: of("trust"), wouldReturn: of("would_return"), ...(hides ? { noticed: sure.length } : {}) };
+    return { name, count: visits.length, understood: visits.filter((v) => understood.has(v.id)).length, friction: visits.filter((v) => overProblem(run, v)).length, clarity: of("clarity"), ease: of("ease"), trust: of("trust"), wouldReturn: of("would_return"), ...(hides ? { noticed: sure.length } : {}) };
   }).sort((a, b) => place(a.name) - place(b.name) || b.count - a.count || (a.name < b.name ? -1 : 1));
 }
 
@@ -116,7 +116,7 @@ export const REGRADED = "The earlier report used an older grading scale. It is g
 /** An older report as if it were made by the newer one's engine, so both are graded alike. */
 const alike = (r: Run, by: Run): Run => (gradeScale(r) >= gradeScale(by) ? r : { ...r, engine: { prompts: "", models: {}, ...r.engine, version: by.engine!.version } });
 export function compare(run: Run, before: Run) {
-  const previous = alike(before, run), regraded = previous !== before, now = scorecard(alike(run, before)), then = scorecard(previous);
+  const previous = alike(before, run), regraded = previous !== before && gradeScale(before) === 1, now = scorecard(alike(run, before)), then = scorecard(previous);
   if (!now || !then) return null;
   const changes = [{ title: "Overall", before: then.overall, after: now.overall }, ...now.scores.flatMap((s) => { const b = then.scores.find((x) => x.id === s.id); return b ? [{ title: s.title, before: b.value, after: s.value }] : []; })];
   const a = run.audit ? technical(run.audit) : null, b = previous.audit ? technical(previous.audit) : null;
@@ -130,6 +130,7 @@ export function compare(run: Run, before: Run) {
   if (x.signedIn !== y.signedIn) differences.push("a different sign-in state");
   if (x.condition !== y.condition) differences.push("different conditions");
   if ((x.ownLanguage === true) !== (y.ownLanguage === true)) differences.push("a different language for their thoughts");
+  if ((gradeScale(run) === 3) !== (gradeScale(before) === 3)) differences.push(`${many(run)} who are ${gradeScale(run) === 3 ? "harder" : "easier"} to please`);
   if (otherHabits(run, previous)) differences.push("habits told about different topics");
   if (x.url !== y.url) differences.push("a different starting page");
   return {

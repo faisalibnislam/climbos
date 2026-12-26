@@ -1,7 +1,7 @@
 // Final touches to a report, made once when it is written. Stored reports are never settled again, so they read as they always did.
 import { weightOf } from "./character.ts";
 import { measuredBy } from "./insight.ts";
-import { completed, ids, isFriction, type Analysis, type Finding, type Run, type Severity, type Visit } from "./types.ts";
+import { completed, ids, overProblem, type Analysis, type Finding, type Run, type Severity, type Visit } from "./types.ts";
 
 /** Why a finding without proof moved to "Check with people". */
 const NO_PROOF = "No quote and screen back this up.";
@@ -29,7 +29,7 @@ export function needsProof(run: Run, a: Analysis): Analysis {
 export function stopped(run: Run, v: Visit): boolean {
   if (v.leaveReason === "bot_check") return false;
   const goal = run.setup.goal;
-  return isFriction(v.leaveReason) || v.interview?.task_outcome === "gave_up" || (!!(goal?.page || goal?.text) && v.reachedAt === undefined);
+  return overProblem(run, v) || v.interview?.task_outcome === "gave_up" || (!!(goal?.page || goal?.text) && v.reachedAt === undefined);
 }
 
 /** A page's own address, without what follows ? or #. */

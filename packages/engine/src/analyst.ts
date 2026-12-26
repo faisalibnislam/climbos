@@ -224,6 +224,8 @@ export class Analyst {
     const r = await this.ask<{ items: { visitor: string; situation: string }[] }>(words?.told ?? (`You write realistic starting situations for ${w.aStudy}. Each gives a person a reason in their own life ${reason ?? `to open this ${w.site}`}, `
       + `${reason ? "" : "how they came across it (a search, a friend, an ad, a link), "}and a budget if money could matter. `
       + `Don't name the ${w.site}'s features, pages or wording, and don't tell them what to do: that would give the answer away. `
+      // Someone a friend sent with money in hand forgives a site what a stranger wouldn't.
+      + (reason ? "" : "They come as strangers. Someone may have mentioned the subject, but nobody they know has used it, recommends it or asks them to order from it. Most are still comparing, or doubt that they need it at all. At most one person in five arrives ready to go ahead. ")
       + (kind.inbox && reason ? "Vary how busy they are and what is on their mind, and never give a reason to open or skip an email." : `Vary how strong the need is. For some people the ${w.site} should be only loosely relevant${by ? `, and one or two should be ${by}` : ", but everyone has a reason of their own to look at it"}.`)),
       // What the email is for isn't told to whoever writes their day, or it would find its way in.
       [textBlock(words?.about ?? `${kind.inbox && reason ? "" : `The ${w.site}: ${site.purpose} It is meant for: ${site.audience}\n\n`}The ${w.readers}:\n${people}${arrives ? `\n\n${arrives}` : ""}`)],

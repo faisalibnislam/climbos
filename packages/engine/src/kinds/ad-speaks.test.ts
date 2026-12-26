@@ -50,7 +50,7 @@ describe("a searcher and the ad", () => {
   });
   it("the marks of the other kinds hold, and an ad's covers its closing questions", () => {
     const mark = (type: E.Subject["type"]) => E.promptsMark({ ...run.setup, subject: { type, title: "Hi", files: [], fields: {} } });
-    expect([E.promptsMark(), mark("page"), mark("newsletter"), mark("coldEmail")]).toEqual(["6b2d23a74e30b2d3", "299fc40c51e6d534", "0a4e6d2a68c950f6", "d9d2f9880946e468"]);
+    expect([E.promptsMark(), mark("page"), mark("newsletter"), mark("coldEmail")]).toEqual(["d220f3ae306956de", "b48ff97d34013529", "b1ba01842ec1fdfc", "7053e3b683490416"]);
     const k = E.KINDS.searchAd!, before = mark("searchAd"), closing = k.closing;
     try { k.closing = () => "Something else"; expect(mark("searchAd")).not.toBe(before); } finally { k.closing = closing; }
   });

@@ -1,6 +1,6 @@
 // The combined report of an audience test, counted from each audience's visits. The page and the exported file share it.
 import { combined, gap, merge, reached, type Gap, type Merged, type Weight } from "@climbos/cloud/audiences";
-import { completed, grasped, ids, isFriction, judged, leaveTitle, reportWords, scorecard, title, type Finding, type Leave, type Run, type Visit } from "@climbos/engine";
+import { completed, grasped, ids, judged, leaveTitle, overProblem, reportWords, scorecard, title, type Finding, type Leave, type Run, type Visit } from "@climbos/engine";
 
 export type Part = { name: string; set: string; uuid: string; run: Run };
 /** Each audience's colour, in the order it was added. Always shown with its name. */
@@ -21,7 +21,7 @@ export const MEASURES: Measure[] = [
   { id: "ease", title: "Ease", rating: true, values: rating("ease") },
   { id: "trust", title: "Trust", rating: true, values: rating("trust") },
   { id: "return", title: "Would come back", rating: true, values: rating("would_return") },
-  { id: "friction", title: "Left over a problem", rating: false, lower: true, values: yes((v) => isFriction(v.leaveReason)) },
+  { id: "friction", title: "Left over a problem", rating: false, lower: true, values: yes((v, run) => overProblem(run, v)) },
 ];
 const mean = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0);
 /** A measure in words: "8 of 10" or "3.6 of 5". */

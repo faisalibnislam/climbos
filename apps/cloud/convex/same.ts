@@ -31,7 +31,7 @@ export const sameAudience = (a: string | null | undefined, b: string | null | un
 /** Whether two tests are of the same thing: both of the website, or both of the same type of subject. */
 export const sameSubject = (a: string | null | undefined, b: string | null | undefined) => (a ?? null) === (b ?? null);
 
-/** Whether two grades are on the same scale. Since engine 4 a normal answer is a C and no longer an F, so an older grade beside a newer one would show a rise nobody earned. */
+/** Whether two grades are on the same scale. Since engine 4 a normal answer is a C and no longer an F, so an older grade beside a newer one would show a rise nobody earned. Since engine 6 visitors are harder to please, which would show a fall nobody caused. */
 export const sameScale = (a: { scale?: number | null }, b: { scale?: number | null }) => (a.scale ?? 1) === (b.scale ?? 1);
 /** What says whether a grade counts. A list's own rows have these too, whatever else they hold. */
 type Countable = { status: string; score?: number | null; scale?: number | null; kind?: string | null; relation?: string | null; subject?: string | null; condition?: string | null; retest?: unknown; retestOf?: string | null; side?: number | null };

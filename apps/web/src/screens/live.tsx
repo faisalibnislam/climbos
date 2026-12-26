@@ -1,7 +1,7 @@
 "use client";
 // A running test, step by step: one visitor on the stage, everyone else in the roster.
 import { useEffect, useMemo, useState } from "react";
-import { completed, is, isComplete, isFriction, kindOf, leaveTitle, stepPage, title, viewport, type Act, type Run, type Setup, type SubjectType, type Visit } from "@climbos/engine";
+import { completed, is, isComplete, isFriction, kindOf, leaveTitle, overProblem, stepPage, title, viewport, type Act, type Run, type Setup, type SubjectType, type Visit } from "@climbos/engine";
 import { wordsOf } from "@/lib/test-types";
 import { lower, plural } from "@/lib/format";
 import { cx, Icon, type IconName, Meter } from "@/ui/kit";
@@ -128,7 +128,7 @@ export function Counters({ run }: { run: Run }) {
     [w.seen, new Set(steps.map((s) => s.url.split("#")[0])).size, "globe"],
     ["Clicks and typing", steps.filter((s) => ["click", "type", "choose"].includes(s.act.action)).length, "arrow-pointer"],
     [w.now, run.visits.filter((v) => is(v.status, "browsing")).length, "users"],
-    ["Left over a problem", done.filter((v) => isFriction(v.leaveReason)).length, "triangle-exclamation"],
+    ["Left over a problem", done.filter((v) => overProblem(run, v)).length, "triangle-exclamation"],
     ["Done", done.length, "circle-check"],
   ];
   return (

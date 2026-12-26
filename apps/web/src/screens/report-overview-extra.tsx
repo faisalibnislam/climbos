@@ -25,7 +25,7 @@ export function SiteContext({ run, info }: { run: Run; info: Stored }) {
     <div className="pb-2">
       <Block heading="Grade over time" note={info.subject ? "This test and the ones it was started again from, with the changes your team marked." : info.audience ? `Tests of ${called(info)} with ${info.audience.name}, and older ones without an audience.` : `${data.more ? "The newest full tests" : "Every full test"} of ${info.host}, with the changes your team marked.`} action={spends(role) && <Button size="small" icon="plus" onClick={() => setMarking(true)}>Mark a change</Button>}>
         {history.length > 1 ? <Trend points={history} notes={data.notes} current={info.uuid} /> : <p className="text-fg-2">{info.subject ? "The grade over time appears when you press Test again and test a new version." : "The grade over time appears after the next test of this website."}</p>}
-        {data.rescaled && <p className="text-meta text-fg-2">Tests graded on {gradeScale(run) === 2 ? "the older" : "the newer"} scale aren’t shown, because the numbers don’t compare.</p>}
+        {data.rescaled && <p className="text-meta text-fg-2">Tests from before or after a change in how visitors judge or how grades are worked out aren’t shown, because the numbers don’t compare.</p>}
         {data.more && <p className="text-meta text-fg-2">There are older tests that aren’t shown.</p>}
         {data.notes.length > 0 && <NoteList numbered notes={[...data.notes].sort((a, b) => a.at - b.at)} />}
       </Block>

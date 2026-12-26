@@ -4,16 +4,16 @@
 import { someCount, grasped, judged } from "./ad.ts";
 import { scenePage } from "./pages.ts";
 import { groupOf, type GroupKind } from "./scoring.ts";
-import { completed, isComplete, isFriction, TRAITS, type Finding, type Mood, type Run, type Step, type Trait, type Visit } from "./types.ts";
+import { completed, isComplete, isFriction, overProblem, TRAITS, type Finding, type Mood, type Run, type Step, type Trait, type Visit } from "./types.ts";
 
 const average = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0);
 
 /** What a set of finished visitors did, in the same terms as a row of the Groups table. */
 export type Tally = { count: number; understood: number; friction: number; clarity: number; ease: number; trust: number; wouldReturn: number; /** When some may never notice what is tested, how many did: the ones the marks come from. */ noticed?: number };
 /** `able` is whose answers count, when that isn't everyone who finished. */
-export function tally(visits: Visit[], understood: Set<string>, able?: Set<Visit>): Tally {
+export function tally(run: Pick<Run, "engine">, visits: Visit[], understood: Set<string>, able?: Set<Visit>): Tally {
   const done = visits.filter(isComplete), sure = able ? done.filter((v) => able.has(v)) : done, of = (k: "clarity" | "ease" | "trust" | "would_return") => average(sure.map((v) => v.interview![k]));
-  return { count: done.length, understood: done.filter((v) => understood.has(v.id)).length, friction: done.filter((v) => isFriction(v.leaveReason)).length, clarity: of("clarity"), ease: of("ease"), trust: of("trust"), wouldReturn: of("would_return"), ...(able ? { noticed: sure.length } : {}) };
+  return { count: done.length, understood: done.filter((v) => understood.has(v.id)).length, friction: done.filter((v) => overProblem(run, v)).length, clarity: of("clarity"), ease: of("ease"), trust: of("trust"), wouldReturn: of("would_return"), ...(able ? { noticed: sure.length } : {}) };
 }
 /** Whose answers count when some may never notice what is tested. Undefined for every other kind: everyone's do. */
 const ableIn = (run: Run) => (someCount(run) ? new Set(judged(run)) : undefined);
@@ -28,7 +28,7 @@ export const cellKey = (row: string, column: string) => `${row}\u0000${column}`;
 export function crossed(run: Run, a: GroupKind, b: GroupKind, order: (k: GroupKind) => string[] = () => []): Cross {
   const done = completed(run), understood = new Set(grasped(run)), able = ableIn(run), sort = (k: GroupKind, names: Set<string>) => { const o = order(k); return [...names].sort((x, y) => (o.includes(x) ? o.indexOf(x) : 99) - (o.includes(y) ? o.indexOf(y) : 99) || (x < y ? -1 : 1)); };
   const rows = sort(a, new Set(done.map((v) => groupOf(a, v)))), columns = sort(b, new Set(done.map((v) => groupOf(b, v)))), cells = new Map<string, Tally>();
-  for (const r of rows) for (const c of columns) cells.set(cellKey(r, c), tally(done.filter((v) => groupOf(a, v) === r && groupOf(b, v) === c), understood, able));
+  for (const r of rows) for (const c of columns) cells.set(cellKey(r, c), tally(run, done.filter((v) => groupOf(a, v) === r && groupOf(b, v) === c), understood, able));
   return { rows, columns, cells };
 }
 
@@ -39,7 +39,7 @@ export const TRAIT_NAMES: Record<Trait, string> = {
 /** Visitors below `at` on a trait against those at or above it. Traits run from 0 to 100. */
 export function split(run: Run, trait: Trait, at: number) {
   const done = completed(run), understood = new Set(grasped(run)), able = ableIn(run);
-  return { low: tally(done.filter((v) => v.persona[trait] < at), understood, able), high: tally(done.filter((v) => v.persona[trait] >= at), understood, able) };
+  return { low: tally(run, done.filter((v) => v.persona[trait] < at), understood, able), high: tally(run, done.filter((v) => v.persona[trait] >= at), understood, able) };
 }
 
 /** One side against the other on problem exits. */
@@ -65,7 +65,7 @@ export function struggled(run: Run): TraitLink[] {
   return sides.flatMap((s): TraitLink[] => {
     const yes = done.filter(s.is), no = done.filter((v) => !s.is(v));
     if (!yes.length || !no.length) return [];
-    const a = yes.filter((v) => isFriction(v.leaveReason)).length, b = no.filter((v) => isFriction(v.leaveReason)).length;
+    const a = yes.filter((v) => overProblem(run, v)).length, b = no.filter((v) => overProblem(run, v)).length;
     return [{ id: s.id, name: s.name, high: s.high, low: s.low, highCount: yes.length, highFriction: a, lowCount: no.length, lowFriction: b, gap: a / yes.length - b / no.length, small: yes.length < TOO_FEW || no.length < TOO_FEW, clear: clearGap(a, yes.length, b, no.length) }];
   }).sort((x, y) => Number(x.small) - Number(y.small) || Math.abs(y.gap) - Math.abs(x.gap) || (x.name < y.name ? -1 : 1));
 }

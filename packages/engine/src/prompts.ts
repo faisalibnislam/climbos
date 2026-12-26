@@ -87,12 +87,12 @@ export const calledAway = "Your phone rang and you were away for a few minutes. 
 export const circumstance = (s: Setup, purpose?: string) => (s.condition && conditions[s.condition].told ? `\n\n${conditions[s.condition].told}${s.condition === "returning" && purpose ? ` You remember what it is for: ${purpose}` : ""}` : "");
 
 export const over = (reason: string) =>
-  `${reason} The visit is over. Now use the interview tool once and answer as the same person, from what they actually saw. The middle of each scale is a normal answer.`;
+  `${reason} The visit is over. Now use the interview tool once and answer as the same person, from what they actually saw. Rate what they found, not what they hope comes later. The middle of each scale is a normal answer, and more than that has to be earned.`;
 
 /** Said again before the questions: by then people forget that the study stopped a button, and call it a fault that nothing came after it. */
 export const stoppedByStudy = (buttons: string[]) => {
   const names = [...new Set(buttons)].map((b) => `“${b}”`), all = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
-  return all ? `\n\nThe study itself stopped ${all}, so nothing was sent and you never saw what comes after. Leave that out of your answers and ratings: it says nothing about what you were looking at.` : "";
+  return all ? `\n\nThe study itself stopped ${all}, so nothing was sent and you never saw what comes after. Leave that out of your answers and ratings: it says nothing about what you were looking at. What you still hadn't found out by then does count.` : "";
 };
 
 /** Said to someone who left because a check for robots stopped them: it stopped the study's browser, and a person would mostly have gone through. */
@@ -101,7 +101,7 @@ export const stoppedByRobots = "\n\nA check for robots stopped the study's brows
 export const study = text.study;
 
 /** Goes up when the engine changes in a way that can change results. 1 is WebGrade's own. */
-export const ENGINE_VERSION = 5;
+export const ENGINE_VERSION = 6;
 /** Who the mark is made with. Fixed, so new people in the groups never change the mark of words that stayed the same. */
 const SAMPLE: Persona = { id: "builtin-01", name: "Maya Thompson", age: 22, gender: "Woman", country: "United States", language: "English", english: "native", occupation: "university student", income: "low", temperament: "Impatient and always comparing prices. Skims, and closes tabs without a second thought.", attention: 30, curiosity: 62, device: "phone", face: "08250", frustrationTolerance: 35, impulsiveness: 68, media: {"adBlocker": true, "inbox": "busy", "networks": ["instagram", "tiktok", "youtube"]}, need: "none", patience: 30, priceSensitivity: 88, reading: 25, riskTolerance: 55, techSkill: 78, trustThreshold: 45 };
 /** A short name for the exact words visitors and the report are given. It changes when any of them do. A website test keeps the mark it always had; another kind marks its own words. */

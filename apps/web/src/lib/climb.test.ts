@@ -60,9 +60,9 @@ describe("names of terraces", () => {
 describe("one step", () => {
   test("its title counts who left over a problem", () => {
     const a = visit("a", 2, "confused"), b = visit("b", 2, "broken"), c = visit("c", 2, "bored");
-    expect(stepTitle(1, [a, b, c])).toBe("Three looked, then left. Two left over a problem");
-    expect(stepTitle(0, [c])).toBe("One left early"); expect(stepTitle(0, [])).toBe("Nobody left early"); expect(stepTitle(2, [])).toBe("Nobody got what they came for");
-    expect(stepTitle(2, [visit("d", 2, "satisfied")])).toBe("One left satisfied");
+    expect(stepTitle({}, 1, [a, b, c])).toBe("Three looked, then left. Two left over a problem");
+    expect(stepTitle({}, 0, [c])).toBe("One left early"); expect(stepTitle({}, 0, [])).toBe("Nobody left early"); expect(stepTitle({}, 2, [])).toBe("Nobody got what they came for");
+    expect(stepTitle({}, 2, [visit("d", 2, "satisfied")])).toBe("One left satisfied");
   });
   test("its problems come from its people or from their page", () => {
     const a = visit("a", 2, "confused", "/basket"), b = visit("b", 9, "bored", "/basket"), c = visit("c", 9, "bored", "/about"), f = (id: string, visitor: string) => ({ ...base.analysis!.findings[0]!, id, evidence: [{ visitor, step: 0 }] });

@@ -186,6 +186,8 @@ export const about = (p: Persona) => `${p.age}, ${p.occupation}, ${p.country}`;
 const FRICTION: Leave[] = ["confused", "frustrated", "too_slow", "broken", "ran_out_of_patience"];
 /** Left because the site was hard to use, as opposed to simply not wanting it. */
 export const isFriction = (l: Leave) => FRICTION.includes(l);
+/** Left over a problem, for every count and grade. Since engine 6 a site that loses someone's trust has a problem too. Older reports keep their numbers. */
+export const overProblem = (run: Pick<Run, "engine">, v: Pick<Visit, "leaveReason">) => isFriction(v.leaveReason) || (v.leaveReason === "lost_trust" && madeSince(run, 6));
 
 export const is = (s: VisitStatus, kind: "waiting" | "browsing" | "interview" | "finished" | "stopped" | "failed") => kind in s;
 export const isComplete = (v: Visit) => "finished" in v.status && v.interview != null;

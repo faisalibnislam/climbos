@@ -1,5 +1,5 @@
 // Who stands where on the hill of a test: a finished report's, one step of it, and a test that still runs. Only counting, nothing drawn.
-import { completed, hostOf, is, isFriction, leaveTitle, leaveTone, scenePage, type Finding, type Run, type Setup, type Step, type Visit } from "@climbos/engine";
+import { completed, hostOf, is, isFriction, leaveTitle, leaveTone, overProblem, scenePage, type Finding, type Run, type Setup, type Step, type Visit } from "@climbos/engine";
 import { lower } from "./format";
 
 /** A running test's hill has six terraces, by the steps taken so far. */
@@ -88,8 +88,8 @@ export const leftWords = (setup: Setup, v: Visit) => (v.leaveReason === "satisfi
 /** Who the report opens with: the first who left over a problem, then anyone who left unhappy. */
 export const firstPick = (people: Visit[]): Visit | undefined => people.find((v) => isFriction(v.leaveReason)) ?? people.find((v) => leaveTone(v.leaveReason) === "bad") ?? people.find((v) => !happy(v)) ?? people[0];
 /** "Three looked, then left. Two left over a problem" */
-export function stepTitle(n: number, people: Visit[]): string {
-  const stuck = people.filter((v) => isFriction(v.leaveReason)).length, all = people.length;
+export function stepTitle(run: Pick<Run, "engine">, n: number, people: Visit[]): string {
+  const stuck = people.filter((v) => overProblem(run, v)).length, all = people.length;
   if (n === TOP_END) return !all ? "Nobody got what they came for" : people.every((v) => v.leaveReason === "satisfied") ? `${count(all)} left satisfied` : `${count(all)} got what they came for`;
   return `${count(all)} ${n ? "looked, then left" : "left early"}${stuck ? `. ${stuck === all ? (all === 1 ? "They" : all === 2 ? "Both" : "All") : count(stuck)} left over a problem` : ""}`;
 }
