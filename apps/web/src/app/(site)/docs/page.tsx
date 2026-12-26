@@ -128,6 +128,10 @@ export default async function Docs() {
   "id": "3e0b7c52-…",
   "website": "example.com",
   "project": { "id": "example.com", "name": "example.com" },
+  "tested": "website",             // or a type, such as coldEmail
+  "name": null,                    // what you called it, or an email's subject line
+  "group": { "id": "us-shoppers", "name": "US online shoppers" },
+  "study": null,                   // tests of several groups share one
   "status": "finished",            // queued, running, paused, finished, interrupted, failed
   "paused_because": null,          // owner, limit, credit, month
   "visitors": 10,
