@@ -9,7 +9,7 @@ import { server, type Answer } from "./site.ts";
 const tone = () => { const n = 160_000, b = Buffer.alloc(44 + n); b.write("RIFF"); b.writeUInt32LE(36 + n, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write("data", 36); b.writeUInt32LE(n, 40); for (let i = 0; i < n; i++) b[44 + i] = 128 + Math.round(20 * Math.sin(i / 3)); return b; };
 const SOUND = `data:audio/wav;base64,${tone().toString("base64")}`;
 let page = "", web: Awaited<ReturnType<typeof server>>, proxy: Proxy, engine: Browser;
-beforeAll(async () => { web = await server((): Answer => ({ body: `<!DOCTYPE html><title>Music</title><script>const SOUND = "${SOUND}"</script>${page}` })); proxy = await startProxy({ allowPrivate: true }); engine = await launch(proxy); });
+beforeAll(async () => { web = await server((r): Answer => (r.path.includes(".mp3") ? { status: 404, body: "", wait: r.path.includes("slow") ? 900 : 0 } : { body: `<!DOCTYPE html><title>Music</title><script>const SOUND = "${SOUND}"</script>${page}` })); proxy = await startProxy({ allowPrivate: true }); engine = await launch(proxy); });
 afterAll(async () => { await engine.close(); await proxy.close(); web.close(); });
 const BUTTON = (work: string) => `<button style="position:absolute;left:0;top:0;width:200px;height:60px" onclick="${work}">Go</button>`;
 async function on(html: string, work: (b: CloudBrowser, press: () => Promise<string | null | undefined>) => Promise<void>) {
@@ -46,5 +46,5 @@ describe("a page that plays sound", () => {
 });
 
 describe("a page that makes no sound", () => {
-  test.each([["a muted one", `<audio id="a" muted loop></audio>${BUTTON("a.src = SOUND; a.play()")}`], ["one at no volume", `<audio id="a" loop></audio>${BUTTON("a.src = SOUND; a.volume = 0; a.play()")}`], ["one that can't be played", `<audio id="a"></audio>${BUTTON("a.src = '/nothing.mp3'; a.play().catch(() => {})")}`], ["one that is only woken up", `<audio id="a"></audio>${BUTTON("a.src = SOUND; a.play(); a.pause()")}`]])("%s is not called sound", (_, html) => on(html, async (_b, press) => { expect(await press()).toBeNull(); }));
+  test.each([["a muted one", `<audio id="a" muted loop></audio>${BUTTON("a.src = SOUND; a.play()")}`], ["one at no volume", `<audio id="a" loop></audio>${BUTTON("a.src = SOUND; a.volume = 0; a.play()")}`], ["one that loads slowly and then fails", `<audio id="a"></audio>${BUTTON("a.src = '/slow.mp3'; a.play().catch(() => {})")}`], ["one that can't be played", `<audio id="a"></audio>${BUTTON("a.src = '/nothing.mp3'; a.play().catch(() => {})")}`], ["one that is only woken up", `<audio id="a"></audio>${BUTTON("a.src = SOUND; a.play(); a.pause()")}`]])("%s is not called sound", (_, html) => on(html, async (_b, press) => { expect(await press()).toBeNull(); }));
 });
