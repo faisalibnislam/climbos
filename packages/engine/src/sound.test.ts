@@ -7,7 +7,9 @@ import * as E from "./index.ts";
 const run = (raw as any).run as E.Run, signal = new AbortController().signal, one = run.visits.find((v) => v.interview && v.steps.length)!;
 const act = { action: "click", comment: "Go", count: 1, issue: "", leave_reason: "not_leaving", mood: "interested", target: "Go", text: "", x: 5, y: 5 }, leave = { ...act, action: "leave", leave_reason: "not_for_me" };
 /** Plays a visit in which each press gives one of these events, and returns what the visitor was told after each, and the visit. */
-async function played(...events: Partial<ReturnType<E.Browser["takeEvents"]>>[]) {
+const played = (...events: Events) => playedBy({}, ...events);
+type Events = Partial<ReturnType<E.Browser["takeEvents"]>>[];
+async function playedBy(who: { id?: string; need?: E.Need; soundOff?: boolean }, ...events: Events) {
   let n = 0, k = 0; const told: string[] = [];
   const brain: E.Brain = { send: async (r) => {
     const end = JSON.stringify(r.messages.at(-1)), over = end.includes("The visit is over."); told.push(end);
@@ -17,7 +19,7 @@ async function played(...events: Partial<ReturnType<E.Browser["takeEvents"]>>[])
     device, crashed: false, open: async () => 1, picture: async () => ({ jpeg: new Uint8Array([1]), grey: new Uint8Array(1) }), state: async () => ({ url: "https://a.example/", title: "A", y: 0, height: 1, view: 1, textLength: 1 }), scroll: async () => {}, click: async () => null, hover: async () => {}, options: async () => [],
     settle: async () => 0, takeEvents: () => ({ stopped: null, dialog: null, loadError: null, ...events[k++] }), close: async () => {},
   }) as unknown as E.Browser;
-  let visit: E.Visit = { ...one, persona: { ...one.persona, need: "none" as const }, steps: [] };
+  let visit: E.Visit = { ...one, id: who.id ?? "V01", ...(who.soundOff ? { soundOff: true } : {}), persona: { ...one.persona, need: who.need ?? "none" }, steps: [] };
   await E.playVisit(visit, { setup: { ...run.setup, ownLanguage: false, condition: undefined, goal: undefined }, brain, browsers, signal, save: async () => {}, update: (v) => { visit = v; } });
   return { told: told.slice(1), visit };
 }
@@ -45,9 +47,42 @@ describe("sound a page plays", () => {
     const by = (version: number) => E.method({ ...run, engine: { version, prompts: "", models: {} } }).join(" ");
     expect(by(6)).toContain("The sound was off");
     expect(by(7)).toContain("Visitors were told when a page played sound, but couldn’t hear it");
-    expect(E.ENGINE_VERSION).toBe(7);
+    expect(by(8)).toContain("About half of the visitors had their sound on. They were told when a page played sound");
+    expect(E.ENGINE_VERSION).toBe(8);
   });
   it("a stopped button is one press done, not a visit that went well", async () => {
     expect((await played({ stopped: "Next" })).told[0]).toContain("The study stops it here, so count that press as done.");
+  });
+});
+
+// Many people browse with their sound off. When all 25 visitors had it on, music became the worst problem of evileyeremedy.com (2026-12-27).
+describe("about half of the visitors have their sound on", () => {
+  const off = (n: number, need: E.Need = "none") => E.soundOff(`V${String(n).padStart(2, "0")}`, need), group = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+  it("in a group of any size", () => { for (const n of [2, 3, 5, 10, 25, 100, 250]) expect(Math.abs(group(n).filter((x) => !off(x)).length - n / 2)).toBeLessThanOrEqual(0.5); expect(off(1)).toBe(false); });
+  it("evenly among those ready to buy, deciding and curious", () => {
+    for (const mind of ["ready", "deciding", "curious"]) { const them = group(50).filter((x) => E.mindOf(x - 1) === mind); expect(them.filter((x) => off(x)).length).toBe(them.length / 2); }
+  });
+  it("and everyone who uses a screen reader, since they listen to it", () => { expect(group(20).some((x) => off(x, "screenReader"))).toBe(false); });
+  it("someone with it off isn't told of any, and the press still did something", async () => {
+    const { told, visit } = await playedBy({ id: "V02" }, { sound: "on" }, { sound: "off" }, {});
+    expect(told.slice(0, 2).join()).not.toMatch(/playing sound|sound has stopped|Nothing seems/i);
+    expect(visit.soundOff).toBe(true);
+    expect([visit.steps[0]!.sound, visit.steps[0]!.nothingHappened]).toEqual(["on", false]);
+  });
+  it("someone with it on is, also when the visit is played again", async () => {
+    const { told, visit } = await playedBy({ id: "V03", soundOff: true }, { sound: "on" });
+    expect(told[0]).toContain("The page has started playing sound.");
+    expect(visit.soundOff).toBeUndefined();
+  });
+  it("the report says so beside someone who missed the sound, and beside nobody else", () => {
+    const v = run.visits[0]!, on = { ...v.steps[0]!, sound: "on" as const };
+    expect([E.missedSound({ soundOff: true, steps: [on] }), E.missedSound({ soundOff: true, steps: v.steps }), E.missedSound({ steps: [on] })]).toEqual([true, false, false]);
+  });
+  it("the report's writer knows who couldn't notice it, and never counts them", async () => {
+    const { rules, material } = await writer(run.visits.map((v, i) => ({ ...v, ...(i ? {} : { soundOff: true }), steps: v.steps.map((s, k) => (k ? s : { ...s, sound: "on" as const })) })));
+    const heard = run.visits.filter((v) => E.completed(run).includes(v)).length - 1;
+    expect(material.match(/\| the page started playing sound/g)).toHaveLength(heard);
+    expect(material.match(/Sound: off\./g)).toHaveLength(1);
+    expect(rules).toContain("never list someone whose sound was off under a problem with sound");
   });
 });

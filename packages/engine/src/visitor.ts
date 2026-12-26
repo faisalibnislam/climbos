@@ -10,7 +10,7 @@ import { recall } from "./panel.ts";
 import { cutText, cutUnits } from "./post.ts";
 import { CALLED_AWAY_AFTER, calledAway, circumstance, over, stoppedByRobots, stoppedByStudy, person, SLOWER, thinking } from "./prompts.ts";
 import { problem, type Json, type Schema } from "./schema.ts";
-import { OwnFault, type Act, type Device, type Interview, type Mood, type Need, type Persona, type Setup, type Step, type Topic, type Visit, imageScale, speaksOwn, text, viewport } from "./types.ts";
+import { OwnFault, type Act, type Device, type Interview, type Mood, type Need, type Persona, type Setup, type Step, type Topic, type Visit, imageScale, soundOff, speaksOwn, text, viewport } from "./types.ts";
 
 /** How long a visitor lasts. climbOS counts this itself, because language models keep going long after people would stop. */
 export class Patience {
@@ -187,6 +187,8 @@ const ourCrash = () => new OwnFault("The page crashed in climbOS’s browser.");
 export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
   // A visit cut short by a restart begins again: its browser is gone.
   const visit: Visit = { ...start, steps: [], leaveReason: "not_leaving", interview: undefined, reachedAt: undefined, onScreen: undefined, patienceLeft: 100, status: { browsing: {} } };
+  delete visit.soundOff;
+  if (kindOf(t.setup).type === "website" && soundOff(visit.id, visit.persona.need)) visit.soundOff = true;
   const p = visit.persona, kind = kindOf(t.setup), place = kind.place ?? kind.noun, own = speaksOwn(t.setup, p), locale = own ? localeOf(p) : undefined;
   // Only a kind with a look or a version per reader says so, so a website or page browser is opened exactly as before.
   const seenAs = { ...(kind.dark ? { dark: prefersDark(p) } : {}), ...(kind.rotates ? { reader: p.id } : {}) };
@@ -325,7 +327,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       // The label may be one that only shows, so someone who hears the page is told the name they heard.
       if (events.stopped !== null) notes.push(`You pressed ${!reader ? `“${events.stopped}”` : done.pressed?.name ? `“${done.pressed.name}”` : done.pressed ? "a button with no name" : "the final button"}. The study stops it here, so count that press as done.`);
       if (events.dialog !== null) notes.push(`A message popped up and was closed: “${cutUnits(events.dialog, 200)}”`);
-      if (sound) notes.push(sound === "on" ? "The page has started playing sound." : "The sound has stopped.");
+      if (sound && !visit.soundOff) notes.push(sound === "on" ? "The page has started playing sound." : "The sound has stopped.");
       if (events.loadError) notes.push(`The page didn't load: ${events.loadError}`);
       if (b.crashed) notes.push("The page crashed.");
       if (condition === "interrupted" && visit.steps.length === CALLED_AWAY_AFTER) notes.push(reader ? heardAway : calledAway);

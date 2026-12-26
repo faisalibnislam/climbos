@@ -62,6 +62,10 @@ export const READY: Ready[] = ["curious", "mix", "ready"];
 /** In what order frames of mind repeat down a group, so the same person has the same one in every test. */
 const MINDS: Record<Ready, ("ready" | "deciding" | "curious")[]> = { mix: ["deciding", "ready", "curious", "deciding", "deciding"], ready: ["ready", "deciding", "ready", "deciding", "ready"], curious: ["curious", "deciding", "curious", "deciding", "curious"] };
 export const mindOf = (n: number, ready: Ready = "mix") => MINDS[ready][n % 5]!;
+/** Whether someone browses with their sound off, as many people do. Every second place in a group does, so the same person has it off in every test, and frames of mind, which repeat after five, are split evenly. A screen reader needs the sound. */
+export const soundOff = (id: string, need: Need): boolean => need !== "screenReader" && Number(id.replace(/\D/g, "")) % 2 === 0;
+/** Someone who missed the sound a website played, so nobody wonders why they said nothing of it. */
+export const missedSound = (v: Pick<Visit, "soundOff" | "steps">): boolean => !!v.soundOff && v.steps.some((s) => s.sound === "on");
 
 export type Setup = {
   url: string; mode: Mode; task: string; devices: Devices; personas: Persona[]; signedIn: boolean;
@@ -104,7 +108,7 @@ export type Subject = { type: Exclude<SubjectType, "website">; title: string; te
 export type Condition = "slow" | "largeText" | "returning" | "interrupted";
 export type Act = { comment: string; mood: Mood; issue: string; action: Action; target: string; x: number; y: number; text: string; count: number; /** The comment in the visitor’s own language. */ own_words?: string; leave_reason: Leave };
 export type Step = {
-  index: number; url: string; pageTitle: string; act: Act; screenshot: string; point?: [number, number]; nothingHappened: boolean; stoppedAt?: string; /** The page started or stopped playing sound after this step. Visitors can't hear it, so they are told. */ sound?: "on" | "off"; loadSeconds?: number;
+  index: number; url: string; pageTitle: string; act: Act; screenshot: string; point?: [number, number]; nothingHappened: boolean; stoppedAt?: string; /** The page started or stopped playing sound after this step. Visitors can't hear it, so those with their sound on are told. */ sound?: "on" | "off"; loadSeconds?: number;
   /** Where the page was when they acted: how far down, how tall it is and how much of it their window shows, in the page's own pixels. */
   scrolled?: number; pageHeight?: number; windowHeight?: number;
   /** What a screen reader read out before this step, 1,200 characters at most. */
@@ -124,7 +128,7 @@ export type Interview = {
 };
 type None = Record<string, never>;
 export type VisitStatus = { waiting: None } | { browsing: None } | { interview: None } | { finished: None } | { stopped: None } | { failed: { _0: string } };
-export type Visit = { id: string; persona: Persona; device: Device; situation: string; status: VisitStatus; steps: Step[]; leaveReason: Leave; interview?: Interview; patienceLeft: number; /** How many steps it took to reach what counts as success. 0 is the first screen. */ reachedAt?: number; /** In a feed and on a job site, whether the tested post was ever on their screen. Missing when that wasn't looked at. */ onScreen?: boolean;
+export type Visit = { id: string; persona: Persona; device: Device; situation: string; status: VisitStatus; /** They browsed with their sound off, so a website that played any didn't bother them. Since engine 8. */ soundOff?: boolean; steps: Step[]; leaveReason: Leave; interview?: Interview; patienceLeft: number; /** How many steps it took to reach what counts as success. 0 is the first screen. */ reachedAt?: number; /** In a feed and on a job site, whether the tested post was ever on their screen. Missing when that wasn't looked at. */ onScreen?: boolean;
   /** In a combined report of several audiences: whose visit this was. Never stored. */ audience?: string };
 
 export type Site = { name: string; purpose: string; audience: string; features: { name: string; primary: boolean }[]; /** What it is about, asked only when someone in the test has habits for it. */ topics?: Topic[] };

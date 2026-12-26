@@ -12,7 +12,7 @@ import { contents, contentsHtml, hillside, MARK, pageLook } from "./look.ts";
 import { adPart, noticedAd } from "./ad.ts";
 import { checkedWhat, howPlayed, socialPart } from "./social.ts";
 import { kindOf, leaveTitle } from "./kinds/index.ts";
-import { about, addressOf, completed, ids, nameOf, title, viewport, type CheckArea, type Run, type Step, type Visit, madeSince } from "./types.ts";
+import { about, addressOf, completed, ids, missedSound, nameOf, title, viewport, type CheckArea, type Run, type Step, type Visit, madeSince } from "./types.ts";
 
 /** A team's own name and look on its reports, instead of climbOS's. */
 export type Brand = { company: string; color: string; website: string; footer: string; /** The logo as a data: address. */ logo?: string };
@@ -110,7 +110,7 @@ export function reportPage(run: Run, o: ReportOptions = {}) {
   }
   if (!quick && shows("visitors") && done.length) section(w.People, `<div class=rp-visits>${done.map((v) => {
     const p = v.persona, i = v.interview!;
-    let h = `<article class=visit><h3 class=who>${portrait(p, o.face, "rf-big-face")}<span>${e(p.name)} <span class=muted>${e(about(p))} · ${title("device", v.device)}${p.need === "none" ? "" : ` · ${e(title("need", p.need))}`}</span></span></h3>${v.situation ? `<p class=muted>${e(v.situation)}</p>` : ""}`;
+    let h = `<article class=visit><h3 class=who>${portrait(p, o.face, "rf-big-face")}<span>${e(p.name)} <span class=muted>${e(about(p))} · ${title("device", v.device)}${p.need === "none" ? "" : ` · ${e(title("need", p.need))}`}${missedSound(v) ? " · Sound off" : ""}</span></span></h3>${v.situation ? `<p class=muted>${e(v.situation)}</p>` : ""}`;
     h += `<p>“${e(i.purpose)}”</p><dl class=marks>${(w.hides && !noticedAd(v, run) ? [[`Noticed the ${w.it}`, "No"], ["Left", leaveTitle(run.setup, v.leaveReason)]] as const : [["Clarity", `${i.clarity} of 5`], ["Ease", `${i.ease} of 5`], ["Trust", `${i.trust} of 5`], [w.hides ? w.again : "Would return", `${i.would_return} of 5`], ["Would act", title("intent", i.intent)], ["Left", leaveTitle(run.setup, v.leaveReason)]] as const).map(([k, x]) => `<div><dt>${k}</dt><dd>${e(x)}</dd></div>`).join("")}</dl>`;
     h += `<p><b>Best:</b> ${e(i.best)} <b>Worst:</b> ${e(i.worst)} <b>Would change:</b> ${e(i.one_change)}</p>`;
     const steps = v.steps.map((x, n) => `<li id="${v.id}-${n + 1}">${still ? "" : picture(x, v, "step")}<div><b>${e(describe(x.act, w.left))}</b> “${e(x.act.comment)}”${x.act.own_words ? ` <span class=muted lang="und">${e(x.act.own_words)}</span>` : ""}${x.nothingHappened ? " <span class=muted>Nothing happened.</span>" : ""}${x.stoppedAt != null ? ` <span class=muted>${e(maker)} stopped “${e(x.stoppedAt)}” before it was sent.</span>` : ""}</div></li>`).join("");
@@ -145,7 +145,7 @@ export function reportPage(run: Run, o: ReportOptions = {}) {
 const inTheWay = (run: Run, step: Step) => (madeSince(run, 4) && step.act.issue.trim() ? `<br><span class=muted>In the way: ${e(step.act.issue.trim())}</span>` : "");
 /** What this kind of test can't see, so nobody takes silence for a pass. Nothing for a kind whose own notes say it. */
 const unseen = (run: Run, w: { People: string }) => !madeSince(run, 4) ? [] : kindOf(run.setup).type === "website"
-  ? [`What it couldn’t see: everyone visited from one place, usually a server in the United States, so prices, languages and delivery can differ elsewhere. ${madeSince(run, 7) ? `${w.People} were told when a page played sound, but couldn’t hear it. Nobody could swipe or pinch` : "The sound was off, nobody could swipe or pinch"}, and nobody saw what comes after the last button.`]
+  ? [`What it couldn’t see: everyone visited from one place, usually a server in the United States, so prices, languages and delivery can differ elsewhere. ${madeSince(run, 8) ? `About half of the ${w.People.toLowerCase()} had their sound on. They were told when a page played sound, but couldn’t hear it. Nobody could swipe or pinch` : madeSince(run, 7) ? `${w.People} were told when a page played sound, but couldn’t hear it. Nobody could swipe or pinch` : "The sound was off, nobody could swipe or pinch"}, and nobody saw what comes after the last button.`]
   : kindOf(run.setup).inbox ? [`What it couldn’t see: ${w.People.toLowerCase()} met it in one made-up inbox. Other mail apps can show it differently, and whether it lands in the spam folder wasn’t tested.`] : [];
 
 /** How the test was done, in sentences. A branded report names neither climbOS nor Claude, and none names a model. */

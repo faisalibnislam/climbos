@@ -50,7 +50,7 @@ const onWebsites = (setup: Setup) => `- What the study did to every visit, which
   + "Nobody can swipe or pinch, and files don't download. "
   + (setup.polite ? "On this website no form is ever sent, the search box included, and a page of the study's own says so. " : "")
   + "Don't report any of this, and never write that someone submitted a form.\n"
-  + "- Visitors can't hear the website, so they are told when it starts to play sound, and the records say when. Unless they pressed play or something like it, sound that nobody asked for is a problem of the website. Never judge what it sounds like.\n"
+  + "- Visitors can't hear the website, so they are told when it starts to play sound, and the records say when. About half browse with their sound off, as many people do. Their records say \"Sound: off\", and they know nothing of any sound, so never list someone whose sound was off under a problem with sound. Unless they pressed play or something like it, sound that nobody asked for is a problem of the website. Never judge what it sounds like.\n"
   + "- Waiting times in the records are that server's. Don't call a page slow because of them alone, and never when Google's figure from real visitors is good.\n";
 /** What the analyst is told about the parts climbOS made, and what is normal there. Empty for an email. */
 function ground(kind: Kind, setup: Setup): string {
@@ -543,7 +543,7 @@ const adLines = (v: Visit, { acts: a, shown }: { acts: AdActs; shown: Shown }) =
 /** One visit as the analyst reads it. A note, when there is one, says why to trust this visit less. `inbox`, for an email test, is what the reader did there, and `ad`, for a search ad test, what the searcher was shown and did. `did` is a line on what someone did in a scene of its own. `called` names climbOS's own pages, so a report never quotes their addresses. */
 export function transcript(v: Visit, note?: string, inbox?: InboxActs, ad?: { acts: AdActs; shown: Shown }, did?: string, called?: (s: Step) => string | null, setup?: Setup): string {
   const p = v.persona;
-  const out = [`${v.id} ${p.name}, ${p.age}, ${p.country}, ${p.occupation}. Device: ${title("device", v.device)}. English: ${title("english", p.english)}. Access need: ${title("need", p.need)}. Technology: ${skillBand(p)}. Patience: ${patienceBand(p)}.`];
+  const out = [`${v.id} ${p.name}, ${p.age}, ${p.country}, ${p.occupation}. Device: ${title("device", v.device)}. English: ${title("english", p.english)}. Access need: ${title("need", p.need)}. Technology: ${skillBand(p)}. Patience: ${patienceBand(p)}.${v.soundOff ? " Sound: off." : ""}`];
   if (v.situation) out.push(`Situation: ${v.situation}`);
   for (const s of v.steps) {
     let path = s.url;
@@ -555,7 +555,7 @@ export function transcript(v: Visit, note?: string, inbox?: InboxActs, ad?: { ac
     if (s.act.text) line += ` text “${s.act.text}”`;
     if (s.act.issue) line += ` | issue: ${s.act.issue}`;
     if (s.nothingHappened) line += " | nothing happened";
-    if (s.sound) line += s.sound === "on" ? " | the page started playing sound" : " | the sound stopped";
+    if (s.sound && !v.soundOff) line += s.sound === "on" ? " | the page started playing sound" : " | the sound stopped";
     if (s.stoppedAt != null) line += ` | reached final button “${s.stoppedAt}”`;
     if (s.loadSeconds != null && s.loadSeconds > 3) line += ` | next page took ${Math.trunc(s.loadSeconds)} s`;
     out.push(line);
