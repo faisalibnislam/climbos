@@ -61,20 +61,19 @@ export function SuggestedAudiences({ team, of, got, ask, sets, chosen, onChoose,
     </Row>;
   };
   return (
-    <Card title="Suggested for this test" note={data && !("unread" in data) ? data.offers : undefined} action={data && !looking && <Button size="small" kind="ghost" icon="rotate-left" onClick={() => ask({ again: true })}>Suggest again</Button>}>
+    <Card title="Suggested for this test" note={data && !("unread" in data) ? `Read as: ${data.offers}${data.traffic ? " Your real visitor numbers were used too." : ""}` : undefined} action={data && !looking && <Button size="small" kind="ghost" icon="rotate-left" onClick={() => ask({ again: true })}>Suggest again</Button>}>
       {looking && <Pad><Waiting now text={data ? "Looking for better matches" : of.type === "website" ? "Reading the website to see who it is for" : "Working out who it is for"} /></Pad>}
       {!looking && got?.error && <Pad><Notice tone="amber" text={got.error}><Button size="small" onClick={() => ask({})}>Try again</Button></Notice></Pad>}
       {!looking && data && ("unread" in data ? <Pad><p className="text-fg-2">climbOS couldn’t read it. Say who your customers are below, and it can still suggest people.</p></Pad> : <>
         {data.picks.map((p) => groupRow(p.id, p.why))}
-        {fresh && (made ? groupRow(made.id, fresh.why) : <Row title={<span className="flex items-center gap-2">{fresh.name}<Tag text="New" tone="green" /></span>} note={fresh.why}>
+        {fresh && (made ? groupRow(made.id, fresh.why) : <div><Row title={<span className="flex items-center gap-2">{fresh.name}<Tag text="New" tone="green" /></span>} note={fresh.why}>
           <Button size="small" icon="sparkles" disabled={busy || !cost} onClick={() => void write()}>{busy ? "Writing…" : `Write ${NEW} people`}</Button>
-        </Row>)}
-        {fresh && !made && <Pad className="flex flex-col gap-2">
+        </Row>
+        <Pad className="flex flex-col gap-2 !pt-0">
           <p className="text-fg-2">{fresh.who}</p>
           {busy ? <Waiting text={`Claude is writing ${NEW} people. This can take a minute or two.`} /> : <p className="text-meta text-fg-2">{cost ? `${About(cost(NEW))} to write them. They stay in your groups.` : "They stay in your groups."}</p>}
           {error && <Notice text={error} />}
-        </Pad>}
-        {data.traffic && <Pad><p className="text-meta text-fg-2">Your real visitor numbers were used.</p></Pad>}
+        </Pad></div>)}
       </>)}
       <Pad className="flex flex-col gap-1.5">
         <label className="font-medium" htmlFor="customers">Who are your customers? <span className="font-normal text-fg-2">Optional</span></label>

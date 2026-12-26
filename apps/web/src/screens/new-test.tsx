@@ -246,9 +246,9 @@ function Starting() {
   const suggests = !chat && !quick && !panel && !translated && !d.campaign && Boolean(t) && !broke, { got: suggestion, ask: askAgain } = useSuggestion(team, testing, suggests && (step > 1 || (typedIt && !page)));
   const mixes = (!page || type === "page") && (page ? true : d.mode === "motivation");
   /** A suggested group takes the place of the usual one. Where several can be tested, the next one is added beside it. */
-  const useGroup = (id: string) => {
+  const takeGroup = (id: string, written = false) => {
     const now = picked.map((x) => x.id), ours = suggestion?.data && !("unread" in suggestion.data) ? [...suggestion.data.picks.map((x) => x.id), suggestion.data.fresh.made] : [];
-    const kept = now.filter((x) => ours.includes(x)), next = now.includes(id) ? now.filter((x) => x !== id) : single ? [id] : [...kept, id].slice(-MOST_AUDIENCES);
+    const kept = now.filter((x) => ours.includes(x)), next = now.includes(id) && !written ? now.filter((x) => x !== id) : single ? [id] : [...kept.filter((x) => x !== id), id].slice(-MOST_AUDIENCES);
     if (next.length) set({ set: next[0]!, sets: next.length > 1 ? next : [] });
   };
   if (d.campaign) return <CampaignForm d={d} set={set} />;
@@ -312,7 +312,7 @@ function Starting() {
           </div>
           {step === 2 && <>
           <StepHead step={2} name={names[2]} text={page ? `The ${words.many} who take part.` : "The people who visit, and what they are told."} />
-          {suggests && testing && <SuggestedAudiences key={testing.host + type} team={team} of={testing} got={suggestion} ask={askAgain} sets={sets} chosen={picked.map((x) => x.id)} onChoose={useGroup} onMade={(id) => { setComing(id); set({ set: id, sets: [] }); }} cost={t ? (n) => t.costs.traffic.base + n * t.costs.traffic.each : null} many={words.many} />}
+          {suggests && testing && <SuggestedAudiences key={testing.host + type} team={team} of={testing} got={suggestion} ask={askAgain} sets={sets} chosen={picked.map((x) => x.id)} onChoose={takeGroup} onMade={(id) => { setComing(id); takeGroup(id, true); }} cost={t ? (n) => t.costs.traffic.base + n * t.costs.traffic.each : null} many={words.many} />}
           <Card title={words.Many} note={quick ? "Three people who know technology poorly, fairly well and well. They find the obvious problems and miss others." : undefined}>
             {(site.panel || site.gone || site.lost) && <WhoTests panel={site.panel} gone={site.gone} lost={site.lost} on={panel !== null} why={panelWhy} host={host} type={type} onChange={(on) => set(on ? { panel: site.panel!.id, ...(quick ? { kind: "full" as const, limit: null } : {}) } : { panel: undefined })} />}
             {!panel && <><Row title={serp ? "Who searches" : looks ? looks.who : page ? "Who reads" : "Who visits"} note={!many && people.id === fitting.set && !quick ? fitting.why : landing ? "An ad and its landing page use one group." : compared ? "Every version meets the same group." : single ? "Quick checks and comparisons use one group." : "Tick several groups to test each as its own audience."}>
