@@ -22,6 +22,8 @@ export class Manners {
     if (!answer) this.sites.set(url.origin, (answer = fetchText(`${url.origin}/robots.txt`, text.agents.desktop, { ...this.reach, may: undefined }, 500_000, this.seconds)));
     return robotsSay(await until(signal, answer), url.pathname + url.search);
   }
+  /** Drops the answers that couldn't be read, so that the next one who asks has them fetched again. */
+  async forget() { for (const [origin, answer] of this.sites) if (robotsSay(await answer, "/") === "unknown") this.sites.delete(origin); }
 }
 
 /** Marks the address of the page shown in place of a form's answer. Nothing is asked of the site there. */

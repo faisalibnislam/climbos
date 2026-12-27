@@ -113,6 +113,13 @@ export function openSites(run: Pick<Run, "setup" | "audit">): OpenSite[] {
   const out = new Set(run.audit?.notVisited?.map((x) => x.site)), led = new Map(run.audit?.pages.map((p) => [p.site, p.url]));
   return (run.setup.battle?.sites ?? []).filter((s) => !out.has(s.id)).map((s) => { const landed = led.get(s.id); return landed ? { ...s, landed } : s; });
 }
+/** The websites at least one buyer could choose: those that are open, and those that closed after somebody had chosen or been there. Their choices count, or the numbers wouldn't add up. */
+export function metSites(run: Run): OpenSite[] {
+  const all = choicesIn(run), shut = new Map(run.audit?.notVisited?.map((x) => [x.site, x]));
+  return openSites({ setup: run.setup, audit: run.audit && { ...run.audit, notVisited: [] } }).filter((s) => !shut.has(s.id) || shut.get(s.id)!.after || all.some((x) => x.chose.site === s.id || x.saw.has(s.id)));
+}
+/** Who couldn't be visited by anybody. */
+export const neverMet = (run: Run): NotVisited[] => { const met = new Set(metSites(run).map((s) => s.id)); return (run.audit?.notVisited ?? []).filter((x) => !met.has(x.site)); };
 /** What the test is about, in the place of an answer key. Nobody describes the team's own website for it: that would be one side's words, and buyers' understanding isn't graded here. */
 export const battleSite = ({ sites, goal }: Battle): Site => ({ name: namesOf(sites).get(sites.find((s) => s.own)?.id ?? "") ?? "", purpose: goal, audience: "", features: [] });
 
@@ -165,7 +172,7 @@ export const battleKind: Kind = {
 // What came of it
 
 /** A row of the result. `site` is NOTHING for choosing none of them. `reasons` say why people chose it, and `better` what it did better, by people who went with another one or with none. */
-export type Row = { site: string; chosen: number; /** Opened it. In the row for nothing, everyone who chose. */ visited: number; reasons: string[]; better: string[]; /** Tried to open it, never did, and was told that it was busy. That is the study's doing. */ busy?: number };
+export type Row = { site: string; chosen: number; /** Opened it. In the row for nothing, everyone who chose. */ visited: number; reasons: string[]; better: string[]; /** Tried to open it, never did, and was told that it was busy. That is the study's doing. */ busy?: number; /** It could be visited only until so many had chosen. */ closed?: { after: number; why: string } };
 const once = (all: string[]) => [...new Set(all.map((t) => t.trim()).filter(Boolean))];
 /** Who chose, and the websites each of them opened. */
 export const choicesIn = (run: Run) => completed(run).flatMap((v) => (v.chose ? [{ v, chose: v.chose, saw: openedBy(run.setup, v) }] : []));
@@ -173,13 +180,13 @@ export const choicesIn = (run: Run) => completed(run).flatMap((v) => (v.chose ? 
 export const openedBy = (setup: Pick<Setup, "battle">, v: Pick<Visit, "steps">): Set<string> => new Set(v.steps.flatMap((s) => siteOf(s, setup) ?? []));
 /** The writer's groups for one website, the largest first. */
 const grouped = (all: readonly Reason[] | undefined, site: string | null) => (all ?? []).filter((r) => r.site === site).sort((a, b) => b.visitors.length - a.visitors.length).map((r) => r.text);
-/** Who was chosen, how often and why: one row for each website that could be visited, the most chosen first, and one for nothing. The numbers are counted here from the visits. Only the words of the reasons are the writer's, once there is a report. */
+/** Who was chosen, how often and why: one row for each website that somebody could choose, the most chosen first, and one for nothing. The numbers are counted here from the visits. Only the words of the reasons are the writer's, once there is a report. */
 export function results(run: Run): Row[] {
   if (!run.setup.battle) return [];
   const all = choicesIn(run), told = run.analysis?.battle, reasons = (id: string | null) => { const g = grouped(told?.reasons, id); return g.length ? g : once(all.filter((x) => x.chose.site === id).map((x) => x.chose.why)); };
-  const rows = openSites(run).map((s): Row => {
-    const g = grouped(told?.better, s.id), busy = all.filter((x) => !x.saw.has(s.id) && x.v.steps.some((y) => y.busy === s.id)).length;
-    return { site: s.id, chosen: all.filter((x) => x.chose.site === s.id).length, visited: all.filter((x) => x.saw.has(s.id)).length, reasons: reasons(s.id), better: g.length ? g : once(all.flatMap((x) => (x.chose.better ?? []).filter((b) => b.site === s.id).map((b) => b.what))), ...(busy ? { busy } : {}) };
+  const rows = metSites(run).map((s): Row => {
+    const shut = run.audit?.notVisited?.find((x) => x.site === s.id), g = grouped(told?.better, s.id), busy = all.filter((x) => !x.saw.has(s.id) && x.v.steps.some((y) => y.busy === s.id)).length;
+    return { site: s.id, chosen: all.filter((x) => x.chose.site === s.id).length, visited: all.filter((x) => x.saw.has(s.id)).length, reasons: reasons(s.id), better: g.length ? g : once(all.flatMap((x) => (x.chose.better ?? []).filter((b) => b.site === s.id).map((b) => b.what))), ...(busy ? { busy } : {}), ...(shut?.after ? { closed: { after: shut.after, why: shut.why } } : {}) };
   });
   return [...rows.sort((a, b) => b.chosen - a.chosen), { site: NOTHING, chosen: all.filter((x) => x.chose.site === null).length, visited: all.length, reasons: reasons(null), better: [] }];
 }

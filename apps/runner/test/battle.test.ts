@@ -416,6 +416,19 @@ describe("a whole battle", () => {
     expect(pages[0]).not.toContain("Crumb Co");
   }, 90_000);
 
+  test("a robots.txt that can't be read is asked for three times more before a website is left out, at the start and after a restart", async () => {
+    let bad = 2;
+    const mine = await shop("Larkfield"), good = await shop("Mill Lane"), shaky = await server((r) => (r.path === "/robots.txt" ? (bad-- > 0 ? { status: 503, body: "" } : { type: "text/plain", body: "" }) : page("Crumb Co", "<p>Crumbs</p>"))); open.push(shaky);
+    const asked = () => shaky.requests.filter((r) => r.path === "/robots.txt").length, setup = setupOf([site("own", "Larkfield", mine.base, true), site("a", "Mill Lane", good.base), site("b", "Crumb Co", shaky.base)]), whole = (await play(proxy, setup, { choose: choice("none") })).run;
+    expect([whole.failure, whole.audit!.notVisited, asked()]).toEqual([undefined, undefined, 3]);
+    bad = 3;
+    const { run } = await play(proxy, setup, { stored: { audit: whole.audit, site: whole.site }, choose: choice("none") });
+    expect([run.failure, run.audit!.notVisited, asked()]).toEqual([undefined, undefined, 7]);
+    bad = Infinity;
+    const gone = (await play(proxy, setup, { stored: { audit: whole.audit, site: whole.site }, choose: choice("none") })).run;
+    expect([gone.failure, gone.audit!.notVisited, asked()]).toEqual([undefined, [{ site: "b", why: "climbOS couldn’t read its robots.txt, so it left it alone." }], 11]);
+  }, 120_000);
+
   test("several buyers at once take turns on one competitor, in lists of their own, and all of them finish", async () => {
     let inside = 0, most = 0;
     const theirs = await shop("Mill Lane", `<script>addEventListener("load", () => fetch("/in"))</script>`), mine = await shop("Larkfield"), sites = [site("own", "Larkfield", mine.base, true), site("a", "Mill Lane", theirs.base)];

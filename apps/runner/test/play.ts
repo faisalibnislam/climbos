@@ -64,7 +64,7 @@ export async function play(proxy: Proxy, setup: Setup, o: { assets?: Record<stri
   const real = CloudBrowser.open.bind(CloudBrowser);
   const spy = vi.spyOn(CloudBrowser, "open").mockImplementation(async (...a) => { page = await real(...a); screens.push(a[7]!); return page; });
   const realBattle = BattleBrowser.open.bind(BattleBrowser), battleSpy = vi.spyOn(BattleBrowser, "open").mockImplementation(async (a) => { const n = buyers++; paused.push(a.paused!); return (battles[n] = await realBattle(a)); });
-  try { const worker = new Worker({ cloud: (async (fn: string, a: Any) => table[fn]!(a)) as never, proxy, reach: { allowPrivate: true }, atOnce: 1, parallel: o.parallel ?? 1, beat: 100, dns: { txt: async () => [], mx: async () => [] } }), done = worker.play(claimed, brain); o.during?.(worker.engine(run.id)!); await done; }
+  try { const worker = new Worker({ cloud: (async (fn: string, a: Any) => table[fn]!(a)) as never, proxy, reach: { allowPrivate: true }, atOnce: 1, parallel: o.parallel ?? 1, beat: 100, askAgain: [20, 20, 20], dns: { txt: async () => [], mx: async () => [] } }), done = worker.play(claimed, brain); o.during?.(worker.engine(run.id)!); await done; }
   finally { spy.mockRestore(); battleSpy.mockRestore(); files.close(); }
   return {
     run: { ...(JSON.parse(db.body) as Run), visits: [...db.visits.values()].map((v) => JSON.parse(v) as Visit).sort((a, b) => a.id.localeCompare(b.id)) } as Run,

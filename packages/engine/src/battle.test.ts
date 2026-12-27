@@ -259,6 +259,15 @@ describe("the counts", () => {
     expect(rows.at(-1)).toEqual({ site: E.NOTHING, chosen: 0, visited: 1, reasons: [], better: [] });
     expect(E.results(example)).toEqual([]);
   });
+  it("keep the row of a website that closed after some had chosen, with how many, so the counts still add up", () => {
+    const run = fought(visits);
+    run.audit!.notVisited!.push({ site: "rival-1", why: "It refuses automated visits.", after: 4 }, { site: "rival-2", why: "It refuses automated visits.", after: 4 });
+    const rows = E.results(run);
+    expect(rows.map((r) => [r.site, r.chosen, r.closed?.after])).toEqual([["rival-1", 2, 4], ["own-1", 1, undefined], ["rival-2", 0, 4], [E.NOTHING, 1, undefined]]);
+    expect(rows.reduce((n, r) => n + r.chosen, 0)).toBe(rows.at(-1)!.visited);
+    // Nobody goes there any more, and the one that never opened still has no row.
+    expect(ids(E.openSites(run))).toEqual(["own-1"]);
+  });
   it("take the writer's groups for the words, the largest first, and never for the numbers", () => {
     const run = fought(visits);
     run.analysis = { ...structuredClone(example.analysis!), battle: { reasons: [{ site: "rival-1", text: "Same-day delivery", visitors: ["V02"] }, { site: "rival-1", text: "Prices up front", visitors: ["V01", "V02"] }], better: [{ site: "own-1", text: "Pictures", visitors: ["V01"] }] } };
@@ -343,6 +352,27 @@ describe("a whole battle", () => {
     expect(sites.flat().some((s) => s.id === "rival-2")).toBe(false);
     const gone = await engine({ run: stored, again: async () => [{ site: "own-1", why: "It didn’t open." }] }).played;
     expect(gone.failure).toMatch(/^Your website Larkfield couldn’t be visited/);
+  });
+  it("a competitor that closes after some have chosen keeps its choices, and the writer is told when it closed", async () => {
+    const first = await engine({ people: 4 }).played, again = async () => [{ site: "rival-1", why: "It refuses automated visits." }], visits = first.visits.map((v, n) => (n < 2 ? v : E.newVisit(v.id, v.persona, v.device)));
+    const { played, sites, asked } = engine({ people: 4, run: { audit: first.audit, site: first.site, visits }, again }), run = await played;
+    expect([run.failure, run.status, run.audit!.notVisited]).toEqual([undefined, "finished", [{ site: "rival-1", why: "It refuses automated visits.", after: 2 }]]);
+    expect(sites.map((s) => s.some((x) => x.id === "rival-1"))).toEqual([false, false]);
+    expect(E.results(run).find((r) => r.site === "rival-1")).toMatchObject({ chosen: 2, closed: { after: 2 } });
+    const [report] = asked.filter((r) => r.job === "report"), material = JSON.stringify(report!.messages);
+    expect(JSON.stringify(report!.schema)).toContain("Mill Lane");
+    expect(material).toContain("Mill Lane closed after the first 2 buyers");
+    expect(material).not.toContain("NOT VISITED");
+  });
+  it("once somebody has chosen, a battle with too few websites left ends with a report on them, also after another restart", async () => {
+    const first = await engine({ people: 4 }).played, visits = first.visits.map((v, n) => (n < 2 ? v : E.newVisit(v.id, v.persona, v.device))), gone = ["rival-1", "rival-2", "rival-3"].map((site) => ({ site, why: "It refuses automated visits." }));
+    const one = engine({ people: 4, run: { audit: first.audit, site: first.site, visits }, again: async () => gone }), run = await one.played;
+    expect([run.failure, run.status, one.sites.length, run.visits.map((v) => Object.keys(v.status)[0])]).toEqual([undefined, "finished", 0, ["finished", "finished", "stopped", "stopped"]]);
+    expect(one.asked.filter((r) => r.job === "visitors")).toEqual([]);
+    const said = E.reportHtml(run).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    expect(said).toContain("The battle ended after 2 of 4 buyers, because only Larkfield could still be visited.");
+    const two = engine({ people: 4, run: { audit: run.audit, site: run.site, visits }, again: async () => [] });
+    expect([(await two.played).failure, two.sites.length]).toEqual([undefined, 0]);
   });
   it("the writer groups the reasons, and only buyers who really chose or opened a website count", async () => {
     const { played, asked } = engine(), run = await played, { battle } = run.analysis!;

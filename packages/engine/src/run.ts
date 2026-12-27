@@ -2,7 +2,7 @@
 import { Analyst, type Known, problemId } from "./analyst.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
 import { askAssistant, NoAnswer } from "./answer.ts";
-import { battleSite, buyersAtOnce, openSites, tooFew } from "./battle.ts";
+import { battleSite, buyersAtOnce, choicesIn, openSites, tooFew } from "./battle.ts";
 import { type Brain, BUSY_PAUSE, chatApp, ClaudeError, NOT_BY_CHAT, Waited, type Waits, type Reply, type Request } from "./claude.ts";
 import { dollars } from "./prices.ts";
 import { workOf } from "./staying.ts";
@@ -306,7 +306,8 @@ export class RunEngine {
   }
 
   /** Ends a battle that has too few websites left, before anyone is paid for. */
-  private enough() { const why = this.run.setup.battle && tooFew(this.run.setup.battle, this.run.audit?.notVisited ?? []); if (why) throw new Error(why); }
+  private enough() { const why = this.short(); if (why) throw new Error(why); }
+  private short() { const { setup: { battle }, audit } = this.run; return battle ? tooFew(battle, audit?.notVisited ?? []) : null; }
 
   /**
    * A second group of three plays the same test, so the report can say which findings came up again. Its visits stay in `run.confirm`, out of every count.
@@ -347,9 +348,16 @@ export class RunEngine {
     const put = (v: Visit) => { const n = list.findIndex((x) => x.id === v.id); list[n] = v; keep(v); };
     if (kindOf(run.setup).reads) { if (waiting.length) await this.readers(list, put); return; }
     if (this.asks && waiting.length) {
+      // Asking again for a robots.txt that can't be read takes minutes.
+      if (run.setup.battle) await this.at({ stage: "visiting", detail: "Looking at the websites again" });
       const gone = await this.tools.again?.(run.setup, signal);
-      if (gone?.length) { run.audit!.notVisited = [...(run.audit!.notVisited ?? []), ...gone]; this.enough(); await this.save(); }
+      const chosen = run.setup.battle ? choicesIn(run).length : 0;
+      if (gone?.length) { run.audit!.notVisited = [...(run.audit!.notVisited ?? []), ...gone.map((x) => (chosen ? { ...x, after: chosen } : x))]; await this.save(); }
       this.asks = false;
+      // With choices made already there is something to report, so nobody else is sent and the report says why.
+      if (chosen && this.short()) return;
+      this.enough();
+      if (run.setup.battle) await this.at({ stage: "visiting" });
     }
     let fatal: unknown = null;
     const again = new Set<string>();

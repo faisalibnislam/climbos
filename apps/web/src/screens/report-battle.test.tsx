@@ -92,4 +92,8 @@ test("a list calls it by its name, and a program gets the counts", () => {
   expect(kindOf({ battle: true, kind: "full" } as never)).toBe("Competitor battle");
   const said = summaryOf(pair());
   expect(said).toMatchObject({ wanted: "A present for a colleague who retires on Friday. Budget: under $40. Needed by: Friday.", no_grade: "No grade: buyers chose between websites.", buyers_chose: [{ business: "Quillbeck", yours: false, chosen_by: 2, opened_by: 3 }, { business: "Larkmoor Tea", yours: true, chosen_by: 1 }, { business: "Nothing", opened_by: null, chosen_by: 1 }], not_visited: [] });
+  // One that closed halfway keeps its choices, and isn't among those nobody could visit.
+  const shut = pair();
+  shut.audit!.notVisited = [{ site: "a", why: "It refuses automated visits.", after: 3 }];
+  expect(summaryOf(shut)).toMatchObject({ buyers_chose: [{ business: "Quillbeck", chosen_by: 2, closed: "It closed after the first 3 buyers. It refuses automated visits." }, {}, {}], not_visited: [] });
 });

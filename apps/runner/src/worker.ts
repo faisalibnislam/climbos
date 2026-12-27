@@ -52,7 +52,7 @@ async function seated(scene: Scene, signal: AbortSignal | undefined, open: (scen
 export class Worker {
   private playing = new Map<string, ReturnType<typeof host> & { lease: string }>();
   private stopping = false;
-  constructor(private o: { cloud: Cloud; /** Pays for and sends requests to Claude. The Mac app gives a brain with each test instead. */ gateway?: Gateway; proxy: Proxy; reach?: Reach; atOnce: number; parallel: number; pauseLimit?: number; /** How long a test that is given back waits for the answers on their way. Without it they are given up at once, as on a Mac, where the app is about to close. */ handOver?: number; beat?: number; /** At least this long between two saves of what the second group is doing. */ second?: number; /** On a Mac: how the film or the recording of a test is listened to. */ hear?: (c: Claimed) => Hear; /** Where an email's sender is looked up. Tests give a fake one. */ dns?: Dns; /** Tests watch the browser start here. */ launch?: () => ReturnType<typeof launch> }) {}
+  constructor(private o: { cloud: Cloud; /** Pays for and sends requests to Claude. The Mac app gives a brain with each test instead. */ gateway?: Gateway; proxy: Proxy; reach?: Reach; atOnce: number; parallel: number; pauseLimit?: number; /** How long a test that is given back waits for the answers on their way. Without it they are given up at once, as on a Mac, where the app is about to close. */ handOver?: number; beat?: number; /** At least this long between two saves of what the second group is doing. */ second?: number; /** On a Mac: how the film or the recording of a test is listened to. */ hear?: (c: Claimed) => Hear; /** Where an email's sender is looked up. Tests give a fake one. */ dns?: Dns; /** The pauses before a battle asks again for a robots.txt it couldn't read. Tests wait less. */ askAgain?: readonly number[]; /** Tests watch the browser start here. */ launch?: () => ReturnType<typeof launch> }) {}
 
   get busy() { return this.playing.size; }
   /** Takes tests while there is room. Returns how many it took. */
@@ -120,7 +120,7 @@ export class Worker {
       ours: (e) => reportError(e, { run: c.uuid }),
       audit: async (setup, progress, signal) => {
         // Nobody is signed in to the team's own website in a battle: buyers would see whose it is.
-        if (battle) return await battleAuditor(looking)(setup, progress, signal);
+        if (battle) return await battleAuditor(looking, this.o.askAgain)(setup, progress, signal);
         if (subject && live) return await liveAuditor(await engineOf(), proxy, kindOf(setup), subject)(setup, progress, signal);
         if (subject) {
           progress("Getting the files");
@@ -134,7 +134,7 @@ export class Worker {
       },
       // Written once the files are read and before anyone sees them. A page is drawn when it is first asked for, so it has them.
       blanks: subject && !live ? async (signal) => { const s = await sceneOf(signal); return { blanks: s.open(), text: s.words }; } : undefined,
-      again: battle ? async (_, signal) => await stillOpen(engine().run, looking, signal) : manners ? async (setup, signal) => await stillWelcome(await engineOf(), proxy, manners, setup.url, signal) : undefined,
+      again: battle ? async (_, signal) => await stillOpen(engine().run, looking, signal, this.o.askAgain) : manners ? async (setup, signal) => await stillWelcome(await engineOf(), proxy, manners, setup.url, signal) : undefined,
       // `look` says whether an email reader's screen is dark, and which searcher this is.
       browsers: async (device, need, signal, locale, look) => battle
         ? await throughDoors(signal, async () => await BattleBrowser.open({ engine: engineOf, device, need, proxy, signal, locale, sites: look!.sites!, manners: manners!, turns, paused: () => engine().pause !== null }))

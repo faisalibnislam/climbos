@@ -1,6 +1,6 @@
 // The report of a battle: who was chosen, why it wasn't the team's own website, what the others did better, what to change first and how each buyer decided. Counted in battle.ts and drawn here,
 // the same for the app, a shared page, the PDF and the slides. It has no grade, and none of the parts that ask whether one website was understood.
-import { choicesIn, namesOf, NOTHING, results, siteOf, type Row } from "./battle.ts";
+import { choicesIn, namesOf, neverMet, NOTHING, results, siteOf, tooFew as stopped, type Row } from "./battle.ts";
 import { badge, block, escapeHtml as e, pct, plural, portrait, type FaceSource } from "./figures.ts";
 import { title, type Finding, type Run, type Step, type Visit } from "./types.ts";
 
@@ -52,6 +52,16 @@ export function betterAt(run: Run): { site: string; what: { text: string; visito
     return site !== NOTHING && what.length ? [{ site, what }] : [];
   }).sort((a, b) => Number(a.site === own) - Number(b.site === own));
 }
+const closedAfter = (n: number) => `closed after the first ${n === 1 ? "buyer" : `${n} buyers`}.`;
+/** When a website of the table closed and why, or nothing. */
+export const closedSaid = ({ closed }: Row) => (closed ? `It ${closedAfter(closed.after)} ${closed.why}` : "");
+/** Why some buyers never set out: there was too little left to choose between. */
+function endedEarly(run: Run): string {
+  const { battle } = run.setup, out = run.audit?.notVisited ?? [], n = choicesIn(run).length;
+  if (!battle || !stopped(battle, out) || n >= run.visits.length) return "";
+  const own = ownOf(run);
+  return `The battle ended after ${n} of ${plural(run.visits.length, "buyer")}, because ${out.some((x) => x.site === own) ? "your website couldn’t be visited any more" : `only ${nameIn(run)(own)} could still be visited`}.`;
+}
 const tooFew = (n: number) => (n < FEW_BUYERS ? `Only ${plural(n, "buyer")} chose, which is too few to read as shares. Read their reasons.` : "");
 
 // The page
@@ -66,7 +76,7 @@ function table(run: Run, rows: Row[], n: number): string {
   const own = ownOf(run), call = nameIn(run), told = run.analysis?.battle?.reasons.length;
   const row = (r: Row) => {
     const mine = r.site === own, reason = r.reasons[0], busy = r.busy ? `${r.busy === 1 ? "One buyer" : `${r.busy} buyers`} never got in, because another buyer was on it. That says nothing about the website.` : "";
-    return `<tr${mine ? " class=rf-yours" : ""}><th scope=row><b>${e(call(r.site))}</b>${mine ? " <em>yours</em>" : ""}${reason ? `<p>${told ? e(reason) : `“${e(reason)}”`}</p>` : ""}${r.site === NOTHING ? "" : `<small>Opened by ${r.visited}.${busy ? ` ${busy}` : ""}</small>`}</th><td class=rf-long-cell aria-hidden=true><span class=rf-length><i style="width:${pct((r.chosen / Math.max(n, 1)) * 100)}"></i></span></td><td>${r.chosen} of ${n}</td></tr>`;
+    return `<tr${mine ? " class=rf-yours" : ""}><th scope=row><b>${e(call(r.site))}</b>${mine ? " <em>yours</em>" : ""}${reason ? `<p>${told ? e(reason) : `“${e(reason)}”`}</p>` : ""}${r.site === NOTHING ? "" : `<small>Opened by ${r.visited}.${busy ? ` ${busy}` : ""}${r.closed ? ` ${e(closedSaid(r))}` : ""}</small>`}</th><td class=rf-long-cell aria-hidden=true><span class=rf-length><i style="width:${pct((r.chosen / Math.max(n, 1)) * 100)}"></i></span></td><td>${r.chosen} of ${n}</td></tr>`;
   };
   return `<table class=rf-battle><tr><th scope=col>Business</th><td aria-hidden=true></td><th scope=col>Chose it</th></tr>${rows.map(row).join("")}</table>`;
 }
@@ -97,9 +107,9 @@ function decided(run: Run, from: FaceSource | undefined, still: boolean): string
 }
 /** Everything a battle's report shows between its headline and its findings. Nothing for any other test. `still` is for paper, where nothing can be opened. */
 export function battleFigures(run: Run, from?: FaceSource, still = false): string {
-  const rows = results(run), n = rows.at(-1)?.visited ?? 0, away = run.audit?.notVisited ?? [], call = nameIn(run);
+  const rows = results(run), n = rows.at(-1)?.visited ?? 0, away = neverMet(run), few = [endedEarly(run), tooFew(n)].filter(Boolean).join(" "), call = nameIn(run);
   if (!n) return "";
-  return `<style>${battleCss}</style>${block("Who they chose", `They wanted: ${wanted(run)}`, `${table(run, rows, n)}${tooFew(n) ? `<p class=rf-few>${tooFew(n)}</p>` : ""}`)}${whyNot(run, from, still)}${better(run)}${changeFirst(run, n, still)}${decided(run, from, still)}`
+  return `<style>${battleCss}</style>${block("Who they chose", `They wanted: ${wanted(run)}`, `${table(run, rows, n)}${few ? `<p class=rf-few>${e(few)}</p>` : ""}`)}${whyNot(run, from, still)}${better(run)}${changeFirst(run, n, still)}${decided(run, from, still)}`
     + (away.length ? block("Not visited", "Nobody could choose these, so they don’t count as losing.", `<dl class=rf-away>${away.map((x) => `<div><dt>${e(call(x.site))}</dt><dd>${e(x.why)}</dd></div>`).join("")}</dl>`) : "");
 }
 /** Only the first table, for a page that shows a part of a report. */
@@ -116,7 +126,7 @@ export function battleSlides(run: Run): { heading: string; body: string }[] {
   if (!run.setup.battle || !n) return [];
   const own = ownOf(run), call = nameIn(run), w = whyNotYou(run), more = betterAt(run).filter((x) => x.site !== own);
   return [
-    { heading: "Who they chose", body: `<table class="grades battle">${rows.map((r) => `<tr><th>${e(call(r.site))}${r.site === own ? " (yours)" : ""}</th><td><span class=bar><i style="width:${pct((r.chosen / n) * 100)}${r.site === own ? "" : ";background:#8d8f88"}"></i></span></td><td class=num>${r.chosen} of ${n}</td></tr>`).join("")}</table><p class=note>${e([`They wanted: ${wanted(run)}`, tooFew(n)].filter(Boolean).join(" "))}</p>` },
+    { heading: "Who they chose", body: `<table class="grades battle">${rows.map((r) => `<tr><th>${e(call(r.site))}${r.site === own ? " (yours)" : ""}</th><td><span class=bar><i style="width:${pct((r.chosen / n) * 100)}${r.site === own ? "" : ";background:#8d8f88"}"></i></span></td><td class=num>${r.chosen} of ${n}</td></tr>`).join("")}</table><p class=note>${e([`They wanted: ${wanted(run)}`, ...rows.flatMap((r) => (r.closed ? [`${call(r.site)} ${closedAfter(r.closed.after)}`] : [])), endedEarly(run), tooFew(n)].filter(Boolean).join(" "))}</p>` },
     { heading: "Why not you", body: w.others.length ? `<ul class=works>${w.others.slice(0, 5).map((r) => `<li><b>${e(r.text || `“${r.said[0]!.words}”`)}</b><p>${e(r.site ? call(r.site) : "Chose nothing")}, ${r.said.length} of ${n}</p></li>`).join("")}</ul>` : "<p>Every buyer chose yours.</p>" },
     ...(more.length ? [{ heading: "What the others did better", body: `<ul class=works>${more.slice(0, 5).map((x) => `<li><b>${e(call(x.site))}</b><p>${e(x.what.slice(0, 3).map((b) => b.text).join("; "))}</p></li>`).join("")}</ul>` }] : []),
   ];

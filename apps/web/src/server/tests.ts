@@ -7,7 +7,7 @@ import { limitSaid } from "@/lib/format";
 import { costsOf, readingOf } from "@/lib/costs";
 import { confirmCost, confirmReading, meanReading, readingCost, roomFor, siteCost, type Reading } from "@/lib/more-cost";
 import { adSummary, sheetText, stopsSummary, unsorted, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isMore, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit, likelyVisit, NETS, PLACES, SCHOOLING, TOPICS, type Topic, takesBlanks, fillAd, withoutRivals, type Where } from "@climbos/engine";
-import { namesOf, NOTHING, results, wanted } from "@climbos/engine";
+import { closedSaid, namesOf, neverMet, NOTHING, results, wanted } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
 import { EMAILS, MOST_FILES, MOST_MEDIA_FILES, MOST_SHELF_FILES, mimeOf } from "@climbos/cloud/uploads";
 import { decodeHtml, emailOf, htmlInCharset, previewOf, textOf, titleOf, TOO_BIG, type Email, type EmailFile } from "@climbos/email";
@@ -1001,7 +1001,7 @@ export function summaryOf(run: Run, where: Where = "team") {
   const kind = kindOf(run.setup), note = kind.caveat ?? null, stops = stopsSummary(run);
   return {
     site: run.site ?? null, quick_check: run.setup.quick === true, mode: title("mode", run.setup.mode), task: run.setup.task || null, visitors: run.setup.personas.length, finished: completed(run).length,
-    ...(run.setup.battle ? { wanted: wanted(run), buyers_chose: results(run).map((r) => ({ business: r.site === NOTHING ? "Nothing" : (namesOf(run.setup.battle!.sites).get(r.site) ?? r.site), yours: run.setup.battle!.sites.some((s) => s.own && s.id === r.site), chosen_by: r.chosen, opened_by: r.site === NOTHING ? null : r.visited, reasons: r.reasons, did_better: r.better })), not_visited: run.audit?.notVisited?.map((x) => ({ business: namesOf(run.setup.battle!.sites).get(x.site) ?? x.site, why: x.why })) ?? [], no_grade: noGrade(run) } : {}),
+    ...(run.setup.battle ? { wanted: wanted(run), buyers_chose: results(run).map((r) => ({ business: r.site === NOTHING ? "Nothing" : (namesOf(run.setup.battle!.sites).get(r.site) ?? r.site), yours: run.setup.battle!.sites.some((s) => s.own && s.id === r.site), chosen_by: r.chosen, opened_by: r.site === NOTHING ? null : r.visited, reasons: r.reasons, did_better: r.better, ...(r.closed ? { closed: closedSaid(r) } : {}) })), not_visited: neverMet(run).map((x) => ({ business: namesOf(run.setup.battle!.sites).get(x.site) ?? x.site, why: x.why })), no_grade: noGrade(run) } : {}),
     analysis: run.analysis ? unsorted(run.analysis) : null, technical: run.audit?.checks ?? null, failure: run.failure ?? null, ...(stops ?? {}),
     ...(kind.serp ? { searchers: adSummary(run), headlines: headlineTable(run), no_grade: noGrade(run), note } : kind.inbox ? { readers: inboxSummary(run), note } : kind.scene ? { ...(sheetsOf(run) ? { how_far_readers_got: sheetsOf(run) } : {}), no_grade: noGrade(run), note } : kind.reads ? { ...partsReport(run, where), no_grade: noGrade(run), note } : {}),
   };

@@ -106,7 +106,7 @@ export type Setup = {
 export type BattleSite = { id: string; name: string; url: string; own: boolean };
 export type Battle = { sites: BattleSite[]; goal: string; budget?: string; deadline?: string };
 /** A website that no buyer got, and why, in a sentence. It never counts as losing. */
-export type NotVisited = { site: string; why: string };
+export type NotVisited = { site: string; why: string; /** It could be visited at first, and how many buyers had chosen when it closed. */ after?: number };
 /** One reason and the buyers who had it. `site` is null for choosing nothing. */
 export type Reason = { site: string | null; text: string; visitors: string[] };
 /** What a test can be about. Only some have a kind module so far, see kinds/. */

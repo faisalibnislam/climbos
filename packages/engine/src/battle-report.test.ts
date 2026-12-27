@@ -31,6 +31,16 @@ describe("the report of a battle", () => {
     expect(table).toContain("under $40");
     expect(table).not.toContain("too few");
   });
+  it("keeps a website that closed halfway in the table, says when, and doesn't call it not visited", () => {
+    const run = six();
+    run.audit!.notVisited!.push({ site: "a", why: "climbOS couldn’t read its robots.txt, so it left it alone.", after: 6 });
+    const drawn = E.battleFigures(run), table = part(drawn, "who-they-chose");
+    expect(table).toMatch(/Quillbeck .*It closed after the first 6 buyers\. climbOS couldn’t read its robots\.txt.*3 of 10/);
+    expect(part(drawn, "not-visited")).not.toContain("Quillbeck");
+    // Four are left, so the battle went on.
+    expect(table).not.toContain("The battle ended");
+    expect(plain(E.slidesHtml(run))).toContain("Quillbeck closed after the first 6 buyers.");
+  });
   it("says why it wasn't you with people and their words, and only from their own record", () => {
     const why = part(html, "why-not-you");
     for (const s of ["The delivery price and the day are on the first page", "Quillbeck, 3 of 10", "“It told me the day it would arrive.”", "They engrave a name on the lid for free", "Nothing under $40 looked like a present", "No delivery price before the basket", "No address or phone number"]) expect([s, why.includes(s)]).toEqual([s, true]);

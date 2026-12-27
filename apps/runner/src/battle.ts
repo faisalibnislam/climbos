@@ -8,7 +8,7 @@ import type { Browser as Engine } from "playwright";
 import { pastCheck, turnedAway } from "./audit.ts";
 import { CannotOpen, CloudBrowser, type Border } from "./browser.ts";
 import { MOST_WAIT, type Turns } from "./doors.ts";
-import type { Proxy } from "./net.ts";
+import { until, type Proxy } from "./net.ts";
 import { UNSURE, type Manners } from "./polite.ts";
 
 /** How often in a row opening a website may lead on to another one. */
@@ -231,42 +231,54 @@ async function look<T>(s: OpenSite, { engine, proxy, manners, turns }: Look, sig
   } finally { free?.(); }
 }
 
+/** The pauses before a robots.txt that couldn't be read is asked for again, in milliseconds: three times over three minutes. One bad answer says nothing about a website, and it would cost it every buyer after it. */
+export const ASK_AGAIN: readonly number[] = [30_000, 60_000, 90_000];
+/** Goes through the websites, and then again through those whose robots.txt couldn't be read. Ends with who can't be visited and why. Without the team's own there is no battle, so nobody after it is asked. */
+async function each(sites: OpenSite[], tools: () => Promise<Look>, signal: AbortSignal, pauses: readonly number[], visit: (s: OpenSite) => Promise<void>, waits: (left: OpenSite[]) => void = () => {}): Promise<NotVisited[]> {
+  const out: NotVisited[] = [];
+  for (let n = 0, left = sites; left.length; n++) {
+    const later: OpenSite[] = [];
+    for (const s of left) {
+      try { await visit(s); }
+      catch (e) {
+        signal.throwIfAborted();
+        const why = whyNot(e);
+        if (!why) throw e;
+        if ((e as Error).message === UNSURE && n < pauses.length) { later.push(s); continue; }
+        out.push({ site: s.id, why });
+        if (s.own) return out;
+      }
+    }
+    left = later;
+    if (!left.length) break;
+    waits(left);
+    await until(signal, new Promise<void>((go) => setTimeout(go, pauses[n])));
+    await (await tools()).manners.forget();
+  }
+  return out;
+}
+
 /**
  * Looks at every website of a battle once, before anyone is paid for. One that refuses, blocks or doesn't open is left out and named, and so is one that is given twice or leads to
  * another of them. Nothing is measured and nothing graded: the first page's words are kept for the report's writer, and a picture of the team's own.
  */
-export const battleAuditor = (tools: () => Promise<Look>): Auditor<{ homeDesktop?: Uint8Array }> => async ({ battle }, progress, signal) => {
+export const battleAuditor = (tools: () => Promise<Look>, pauses = ASK_AGAIN): Auditor<{ homeDesktop?: Uint8Array }> => async ({ battle }, progress, signal) => {
   const { sites } = battle!, names = namesOf(sites), out = sameTwice(sites), twice = new Set(out.map((x) => x.site)), pages: Awaited<ReturnType<Auditor>>["audit"]["pages"] = [], landed: OpenSite[] = [];
   let homeDesktop: Uint8Array | undefined;
   // The team's own first: without it nobody has to be asked.
   const left = sites.filter((s) => !twice.has(s.id)).sort((a, b) => Number(b.own) - Number(a.own));
-  for (const [n, s] of left.entries()) {
-    progress(`Opening ${names.get(s.id)} (${n + 1} of ${left.length})`);
-    try {
-      const page = await look(s, await tools(), signal, async (b, loadSeconds) => {
-        const { url, title } = await b.state(), text = cutUnits(await b.text(), MOST_TEXT);
-        if (s.own) homeDesktop = (await b.picture()).jpeg;
-        return { url, title, text, loadSeconds, site: s.id };
-      });
-      const at = { ...s, landed: page.url }, same = sameTwice([...landed, at]).find((x) => x.site === s.id);
-      if (same) out.push(same); else { landed.push(at); pages.push(page); }
-    } catch (e) {
-      signal.throwIfAborted();
-      const why = whyNot(e);
-      if (!why) throw e;
-      out.push({ site: s.id, why });
-      if (s.own) break;
-    }
-  }
+  out.push(...await each(left, tools, signal, pauses, async (s) => {
+    progress(`Opening ${names.get(s.id)} (${left.indexOf(s) + 1} of ${left.length})`);
+    const page = await look(s, await tools(), signal, async (b, loadSeconds) => {
+      const { url, title } = await b.state(), text = cutUnits(await b.text(), MOST_TEXT);
+      if (s.own) homeDesktop = (await b.picture()).jpeg;
+      return { url, title, text, loadSeconds, site: s.id };
+    });
+    const at = { ...s, landed: page.url }, same = sameTwice([...landed, at]).find((x) => x.site === s.id);
+    if (same) out.push(same); else { landed.push(at); pages.push(page); }
+  }, (later) => progress(`Asking ${new Intl.ListFormat("en-US").format(later.map((s) => names.get(s.id)!))} again shortly, because climbOS couldn’t read ${later.length > 1 ? "their" : "its"} robots.txt`)));
   return { audit: { pages, checks: [], ...(out.length ? { notVisited: out } : {}) }, ...(homeDesktop ? { homeDesktop } : {}) };
 };
 /** Asks the competitors again, for a battle that goes on after a restart: who refuses by now. One that only doesn't open is left to the visits, as it always is. */
-export async function stillOpen(run: Run, tools: () => Promise<Look>, signal: AbortSignal): Promise<NotVisited[]> {
-  const out: NotVisited[] = [];
-  for (const s of openSites(run)) {
-    if (s.own) continue;
-    try { await look(s, await tools(), signal, async () => {}); }
-    catch (e) { signal.throwIfAborted(); const why = whyNot(e); if (!why) throw e; if (!(e instanceof CannotOpen)) out.push({ site: s.id, why }); }
-  }
-  return out;
-}
+export const stillOpen = async (run: Run, tools: () => Promise<Look>, signal: AbortSignal, pauses = ASK_AGAIN): Promise<NotVisited[]> =>
+  await each(openSites(run).filter((s) => !s.own), tools, signal, pauses, async (s) => { try { await look(s, await tools(), signal, async () => {}); } catch (e) { if (!(e instanceof CannotOpen)) throw e; } });
