@@ -30,6 +30,8 @@ test("a click selects it too, and a second click puts the caret where it was", a
   expect(picked()).toBe("2000");
   await mouse("mousedown"); field().setSelectionRange(2, 2); await mouse("mouseup");
   expect(field().selectionStart).toBe(2); expect(picked()).toBe("");
+  // Safari still has all of it selected here, and puts its caret in once the mouse is let go, unless it is told not to.
+  await leave(); await mouse("mousedown"); await enter(); expect(picked()).toBe("2000"); const up = new MouseEvent("mouseup", { bubbles: true, cancelable: true }); await act(async () => { field().dispatchEvent(up); }); expect(up.defaultPrevented).toBe(true);
 });
 test("a number above the most is said and never taken", async () => {
   const told = vi.fn(), wrong = vi.fn(); await draw(<Limit told={told} onWrong={wrong} />);

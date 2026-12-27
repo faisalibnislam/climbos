@@ -95,8 +95,8 @@ export function NumberField({ label, value, onChange, min, max, prefix, classNam
   const done = () => { if (!now) return setTyped(null); if (tooMuch(now.text)) return setTyped({ text: now.text, left: value }); const n = readNumber(now.text); if (n !== null) onChange(Math.max(min, n)); setTyped(null); };
   const field = <Field label={label} inputMode="decimal" aria-invalid={wrong ? true : undefined} value={now?.text ?? said(value)} onChange={change} onBlur={done}
     onFocus={(e) => { input.current = e.currentTarget; before.current = value; setTyped({ text: now?.text ?? String(value) }); setEntered((n) => n + 1); }}
-    // The mouse puts its caret in only after the field was entered, so the click that enters it selects once more. The next one is for a place in the number.
-    onMouseDown={(e) => { byMouse.current = document.activeElement !== e.currentTarget; }} onMouseUp={(e) => { const f = e.currentTarget; if (byMouse.current && f.selectionStart === f.selectionEnd) { e.preventDefault(); f.select(); } byMouse.current = false; }}
+    // The mouse puts its caret in only after the field was entered, and Safari as late as when the button is let go, so the click that enters it selects once more. The next one is for a place in the number.
+    onMouseDown={(e) => { byMouse.current = document.activeElement !== e.currentTarget; }} onMouseUp={(e) => { const f = e.currentTarget, some = f.selectionEnd! - f.selectionStart!; if (byMouse.current && (!some || some === f.value.length)) { e.preventDefault(); f.select(); } byMouse.current = false; }}
     onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} className={cx("!w-24 text-right tabular-nums", wrong && "!border-amber", className)} />;
   return <span className="inline-flex flex-col items-end gap-1">{field}{wrong && <span role="alert" className="max-w-44 text-right text-meta text-amber">{wrong}{now!.left !== undefined && !onWrong && `. It is still ${said(value)}.`}</span>}</span>;
 }
