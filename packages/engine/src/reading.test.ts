@@ -344,6 +344,20 @@ describe("how a visit ends", () => {
     expect([v.steps.length, v.leaveReason, v.steps[1]!.act.action, v.steps[1]!.act.count]).toEqual([2, "bored", "leave", 1]);
     expect(last).toContain("You closed the book. The visit is over.");
   });
+  it("by leaving without a reason only when they say so twice, and then without praise", async () => {
+    const slip = { ...leave, leave_reason: "not_leaving" };
+    let asked = 0;
+    const put = await end(5, (a) => (a.part === 2 ? (asked++ ? leave : slip) : undefined));
+    expect([put.v.steps.length, put.v.leaveReason, put.asked.filter((a) => a.part === 2).length]).toEqual([2, "bored", 2]);
+    expect(E.readingBlocks(put.asked[2]!.r)!.question).toContain("act.leave_reason is not_leaving, but act.action is leave");
+    // They may have meant to go on.
+    asked = 0;
+    const stayed = await end(3, (a) => (a.part === 2 && !asked++ ? slip : undefined));
+    expect([stayed.v.steps.length, stayed.v.steps[1]!.act.action]).toEqual([3, "go_on"]);
+    const again = await end(5, (a) => (a.part === 2 ? slip : undefined));
+    expect([again.v.steps.length, again.v.leaveReason, again.v.status, again.asked.filter((a) => a.part === 2).length]).toEqual([2, "seen_enough", { finished: {} }, 2]);
+    expect(again.last).toContain("You closed the book.");
+  });
   it("by running out of patience, which is counted in code", async () => {
     const { v, last } = await end(40, () => ({ ...go, mood: "frustrated" }), { patience: 10, attention: 20, curiosity: 20, frustrationTolerance: 10 });
     expect(v.leaveReason).toBe("ran_out_of_patience");

@@ -178,10 +178,10 @@ export async function readTogether(list: Visit[], t: ReadTools): Promise<{ fatal
 
   // Asking one person
 
-  /** A wrong answer is asked for again in the same single message, so none of Claude's own thinking has to go back to it. */
-  const ask = async <T>(v: Visit, { key, tools, blocks: shared }: Start, tool: { name: string; input_schema: unknown }, question: string, signal: AbortSignal): Promise<T> => {
+  /** A wrong answer is asked for again in the same single message, so none of Claude's own thinking has to go back to it. `slip` finds what is wrong with one that can be read: that is asked about once, and then taken as it is. */
+  const ask = async <T>(v: Visit, { key, tools, blocks: shared }: Start, tool: { name: string; input_schema: unknown }, question: string, signal: AbortSignal, slip?: (said: T) => string | null): Promise<T> => {
     const p = v.persona, who = `The work stops here for now. From here on the study speaks to you again.\n\n${person(p, v.device, kind.wants, kind, t.topics).replace(PAGE_NEED, () => { const need = watched && p.need === "screenReader" ? UNSEEN : NEEDS[p.need]; return need ? `\n${need}` : ""; })}${workplace(setup, p)}${speaksOwn(setup, p) ? thinking(p, kind) : ""}${key ? `\n\n${kind.opening(setup, v.situation)}${circumstance(setup, t.purpose)}${recall(setup, p)}` : ""}`;
-    let limit = 6000, wrong = 0, again = "";
+    let limit = 6000, wrong = 0, again = "", slipped = false;
     for (let tries = 0; tries < 4 + wrong; tries++) {
       const { known, over } = key ? await gate(key, signal) : { known: null, over: () => {} };
       let reply: Reply;
@@ -204,6 +204,8 @@ export async function readTogether(list: Visit[], t: ReadTools): Promise<{ fatal
       if (use?.name !== tool.name) { again = `\n\nYou have to answer with the ${tool.name} tool. Use it now.`; continue; }
       const why = problem(use.input, tool.input_schema as Schema, tool.name);
       if (why) { if (++wrong > MOST_AGAIN) throw unreadable(); again = `\n\nYour last answer couldn't be read: ${cutUnits(why, 300)} Use the ${tool.name} tool again.`; continue; }
+      const odd = slipped ? null : slip?.(use.input as T);
+      if (odd) { slipped = true; tries--; again = `\n\nYour last answer couldn't be read: ${odd} Use the ${tool.name} tool again.`; continue; }
       return use.input as T;
     }
     throw unreadable();
@@ -228,10 +230,12 @@ export async function readTogether(list: Visit[], t: ReadTools): Promise<{ fatal
   const step = (n: number) => async (v: Visit) => {
     const piece = material.pieces[n - 1]!, turn = turnAt(n), through = Math.round((piece.to / material.length) * 100), over = n === material.pieces.length;
     const where = over ? "It ends here." : through > 0 && through < 100 ? `You are about ${through}% of the way through.` : "";
-    const said = await ask<Said>(v, await startOf(v, n, true), turn, `You have just reached part ${n}, the last one above. ${[where, patienceOf(v, kind).words, turn.description].filter(Boolean).join(" ")} Use the ${turn.name} tool once.`, turns.signal);
+    const said = await ask<Said>(v, await startOf(v, n, true), turn, `You have just reached part ${n}, the last one above. ${[where, patienceOf(v, kind).words, turn.description].filter(Boolean).join(" ")} Use the ${turn.name} tool once.`, turns.signal,
+      (a) => (a.action === "leave" && a.leave_reason === "not_leaving" ? `${turn.name}.leave_reason is not_leaving, but ${turn.name}.action is leave. Say why they leave, or go_on if they don't.` : null));
     const leaves = said.action === "leave", { act } = write(v, n, piece.title, stillsFor(piece, v)[0] ?? "", said, leaves ? {} : { action: "go_on", leave_reason: "not_leaving" }), patience = patienceOf(v, kind);
     v.patienceLeft = Math.trunc(patience.left);
-    if (leaves) v.leaveReason = act.leave_reason === "not_leaving" ? "satisfied" : act.leave_reason;
+    // Without a reason even when asked again, leaving is no praise.
+    if (leaves) v.leaveReason = act.leave_reason === "not_leaving" ? "seen_enough" : act.leave_reason;
     // Whoever got to the end wasn't driven away by it.
     else if (over) v.leaveReason = "seen_enough";
     else if (patience.isGone) v.leaveReason = patience.wornOut ? "ran_out_of_patience" : "seen_enough";
