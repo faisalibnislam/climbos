@@ -13,6 +13,15 @@ import WebKit
         return Paper(size: NSSize(width: (w * 72).rounded(), height: (h * 72).rounded()), margin: 0, own: true)
     }
 
+    /// Where a PDF is made before the person says where it goes: `climbos-`, a name of its own, `.pdf`.
+    static func file(within: URL = .temporaryDirectory) -> URL { within.appending(path: "climbos-\(UUID().uuidString).pdf") }
+    /// What a crash in the middle of a print left behind: a whole report. Asked for at launch, when nothing prints yet.
+    static func clear(within: URL = .temporaryDirectory) {
+        for f in (try? FileManager.default.contentsOfDirectory(at: within, includingPropertiesForKeys: nil)) ?? [] {
+            if let name = f.lastPathComponent.wholeMatch(of: /climbos-(.+)\.pdf/), UUID(uuidString: String(name.1)) != nil { try? FileManager.default.removeItem(at: f) }
+        }
+    }
+
     /// Prints it to a file that doesn't exist yet. Throws after a minute, and the page asks the server instead.
     static func pdf(_ html: String, to file: URL, seconds: Double = 60) async throws {
         let one = Printing()

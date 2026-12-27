@@ -20,6 +20,16 @@ import Testing
         for (word, x) in [("one", 36.0), ("two", 261), ("three", 486)] { let found = try at(word, d).minX; #expect(abs(found - x) < 1, "\(word) is at \(found)") }
     }
 
+    @Test func aCrashsLeftoversGoAtLaunchAndNothingElse() throws {
+        let dir = URL.temporaryDirectory.appending(path: "printing-\(UUID().uuidString)", directoryHint: .isDirectory), files = FileManager.default
+        try files.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: dir) }
+        let left = Printing.file(within: dir), others = ["climbos-report.pdf", "climbos-hear-old", "\(UUID().uuidString).pdf"]
+        for f in [left] + others.map({ dir.appending(path: $0) }) { try Data("x".utf8).write(to: f) }
+        Printing.clear(within: dir)
+        #expect(try files.contentsOfDirectory(atPath: dir.path(percentEncoded: false)).sorted() == others.sorted())
+    }
+
     @Test func slidesKeepTheirOwnPaper() async throws {
         let html = "<!doctype html><style>@page{size:13.333in 7.5in;margin:0}body{margin:0}.slide{width:13.333in;height:7.5in;break-after:page}.slide:last-child{break-after:auto}</style><div class=slide>first</div><div class=slide>second</div>"
         #expect(Printing.paper(for: html) == .init(size: NSSize(width: 960, height: 540), margin: 0, own: true))

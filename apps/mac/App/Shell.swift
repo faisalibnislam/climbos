@@ -38,6 +38,7 @@ final class Shell: NSObject {
         choices.follow(c)
         view = PageView(frame: .zero, configuration: c)
         super.init()
+        Printing.clear()
         c.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "climbos")
         c.userContentController.add(Drag(view: view), contentWorld: .defaultClient, name: "drag")
         c.userContentController.addUserScript(WKUserScript(source: Self.drag, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
@@ -170,7 +171,7 @@ final class Shell: NSObject {
 
     /// The PDF first, and then where it goes, as with a file from the server. False when the person thinks better of it.
     private func savePDF(_ html: String, name: String) async throws -> Bool {
-        let made = URL.temporaryDirectory.appending(path: "climbos-\(UUID().uuidString).pdf")
+        let made = Printing.file()
         defer { try? FileManager.default.removeItem(at: made) }
         try await Printing.pdf(html, to: made)
         guard let url = await place(for: name) else { return false }
