@@ -8,7 +8,7 @@ import { clear, draw, find, said } from "./dom.fixture";
 vi.hoisted(() => { process.env.CLIMBOS_COMING = "1"; });
 const USE = Object.fromEntries(["people", "visitors", "report", "prepare", "situations", "check"].map((k) => [k, "claude-opus-5-5"]));
 const ALL = { version: "9", pages: true, emails: true, ads: true, social: true, docs: true, more: true, screenReader: true, confirm: true, panels: true, reads: true, battle: true, carriesOn: true };
-const at = vi.hoisted(() => ({ q: "step=3", mac: true, info: null as unknown, local: undefined as unknown, status: null as unknown, words: 0, call: vi.fn(), asked: [] as { fn: string; args: Record<string, unknown> }[], played: [] as string[] }));
+const at = vi.hoisted(() => ({ q: "step=3", mac: true, info: null as unknown, local: undefined as unknown, status: null as unknown, words: 0, film: false, call: vi.fn(), asked: [] as { fn: string; args: Record<string, unknown> }[], played: [] as string[] }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), useSearchParams: () => new URLSearchParams(at.q), usePathname: () => "/app/new" }));
 vi.mock("@/lib/mac", async (original) => ({ ...(await original<object>()), useMac: () => at.mac, useMacInfo: () => (at.mac ? at.info : null), useMacSignIns: () => ({ hosts: [], again: () => {} }), playHere: async (_: string, uuid: string) => { at.played.push(uuid); }, askMac: async (name: string) => { if (name === "chatStatus" && at.status) return at.status; throw new Error(`The app doesn't know ${name}`); } }));
@@ -17,8 +17,8 @@ vi.mock("@/lib/call", async (original) => ({
   useData: (fn: string, args: Record<string, unknown> | null) => {
     if (args) at.asked.push({ fn, args });
     const a = args as never as { type: "story"; form: string; looks: boolean; works: { bytes: number }[][]; mac?: boolean };
-    const data = args && ({ "projects.names": () => ({ names: [], last: { any: null, types: [] } }), "teams.get": () => ({ defaults: { spendLimit: 20_000_000, visitorCount: 10, parallel: 2 }, use: USE, models: false, pays: "credit", costs: costsOf(USE as never), macCosts: costsOf(USE as never, true) }), "credits.balance": () => ({ balance: 90_000_000, held: 0 }), "assets.mayTest": () => ({ on: true }), "localMcp.status": () => at.local,
-      "tests.readingCost": () => a.works.map((parts) => readingOf(USE as never, { type: a.type, form: a.form, looks: a.looks, parts, mac: a.mac })) } as Record<string, () => unknown>)[fn]?.();
+    const data = args && ({ "projects.names": () => ({ names: [], last: { any: null, types: [] } }), "teams.get": () => ({ defaults: { spendLimit: 20_000_000, visitorCount: 10, parallel: 2 }, use: USE, models: false, pays: "credit", costs: costsOf(USE as never), macCosts: costsOf(USE as never, true) }), "credits.balance": () => ({ balance: 90_000_000, held: 0 }), "assets.mayTest": () => ({ on: true }), "media.about": () => ({ ready: true, links: true }), "localMcp.status": () => at.local,
+      "tests.readingCost": () => a.works.map((parts) => readingOf(USE as never, { type: a.type, form: a.form, looks: a.looks, parts, mac: a.mac, ...(at.film ? { listen: { seconds: 600 } } : {}) })) } as Record<string, () => unknown>)[fn]?.();
     return { data: data ?? undefined, error: undefined };
   },
   useAct: () => ({ busy: false, error: null, setError: () => {}, act: async (work: () => Promise<void>) => { await work(); return true; } }),
@@ -31,6 +31,7 @@ vi.mock("@/lib/writing-draft", async (original) => {
     costAsked: (d: { type?: string; versions?: object[] }) => (d.type === "story" ? { type: "story", form: "novel", looks: false, works: [{}, ...(d.versions ?? [])].map(() => [part, part]) } : null),
     sendWorks: async () => ({ url: "", subject: { type: "story", title: "", files: ["m"], fields: { form: "novel" } } }) };
 });
+vi.mock("@/lib/media-draft", async (original) => ({ ...(await original<object>()), mediaWhy: () => null, mediaCost: (d: { type?: string }) => (d.type === "video" ? { type: "video", form: "youtube", looks: false, works: [[{ bytes: 900 }]], seconds: [600] } : null) }));
 const { blank, draft } = await import("./app"), { NewTest } = await import("./new-test"), { afterStart, pickType } = await import("./new-test-types");
 
 const ON = { on: true, canStart: true, seen: null, waiting: 0 }, claude = { version: "9", helper: "", apps: [{ app: "Claude Desktop", at: 5, tool: "next", version: "9", busy: false }], connected: ["Claude Desktop", "ChatGPT"], test: null };
@@ -40,7 +41,7 @@ const site = () => ({ ...blank(), address: "https://shop.com" }), story = (more:
 const shows = (label: string) => document.querySelector(`[aria-label="${label}"]`)?.textContent ?? null;
 const start = () => find("button", /^Start (test|\d tests|quick check|both tests)$/) as HTMLButtonElement;
 const sent = async () => { at.call.mockClear(); await act(async () => { start().click(); await new Promise((r) => setTimeout(r, 10)); }); return at.call.mock.calls.find(([fn]) => String(fn).startsWith("tests.start"))![1] as Record<string, unknown>; };
-beforeEach(() => { Object.assign(at, { mac: true, info: ALL, local: ON, status: claude, words: 2000 }); at.asked.length = at.played.length = 0; at.call.mockReset(); at.call.mockResolvedValue({ uuid: "r1", status: "queued" }); draft.now = blank(); vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} }); });
+beforeEach(() => { Object.assign(at, { mac: true, info: ALL, local: ON, status: claude, words: 2000, film: false }); at.asked.length = at.played.length = 0; at.call.mockReset(); at.call.mockResolvedValue({ uuid: "r1", status: "queued" }); draft.now = blank(); vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} }); });
 afterEach(clear);
 
 describe("a new test in the Mac app", () => {
@@ -87,6 +88,11 @@ describe("a new test in the Mac app", () => {
     expect(shows("AI")).toBeNull();
     expect(said()).toMatch(/A chat app reads up to 40,000 words, and this text has 52,310\. climbOS’s own Claude reads it, for about \d+ credits\./);
     const p = await sent(); expect([p.place, p.chat]).toEqual(["mac", undefined]);
+  });
+  test("takes credits for listening alone when a chat app plays a film, and asks for no limit", async () => {
+    at.film = true; await open({ ...pickType(blank(), "video"), limit: 1 });
+    expect(shows("AI")).toContain("Claude Desktop"); expect(said()).toContain("Only listening takes credits."); expect(said()).toContain("The viewersNo credits, on your Claude Desktop plan");
+    expect(said()).not.toContain("Pause and ask at"); expect(said()).not.toContain("Set the limit to"); expect(said()).not.toContain("$0");
   });
   test("leaves a chat app out where it can't play: signed in, a quick check, or on the servers", async () => {
     await open({ ...site(), signedIn: true }); expect(shows("AI")).not.toContain("Claude Desktop");
