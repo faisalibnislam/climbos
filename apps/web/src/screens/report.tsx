@@ -96,7 +96,7 @@ export function Report({ run, info, again = () => {}, testAgain, testFully }: { 
       </div>
       <TextComments root={body} tab={tab} />
       {sheet === "language" && <Translate uuid={info.uuid} host={info.host} onClose={() => setSheet(null)} />}
-      {sheet === "export" && <ExportSheet uuid={info.uuid} host={info.host} onClose={() => setSheet(null)} />}
+      {sheet === "export" && <ExportSheet uuid={info.uuid} host={info.host} battle={run.setup.battle !== undefined} onClose={() => setSheet(null)} />}
       {shares && <Share uuid={info.uuid} battle={run.setup.battle !== undefined} onClose={() => setShares(false)} />}
       {files && <DeleteFiles info={info} onClose={() => setFiles(false)} onDone={again} />}
       <Confirm open={deletes} title="Delete this report?" text="It goes away for the whole team, and shared links stop working. It can’t be brought back." actions={[{ title: "Delete", danger: true, onClick: () => void act(async () => { await call("runs.remove", { team, uuid: info.uuid }); refresh("runs.list"); router.push("/app"); }) }]} onClose={() => setDeletes(false)} />
@@ -122,7 +122,7 @@ function Share({ uuid, battle, onClose }: { uuid: string; battle: boolean; onClo
       <div className="flex flex-col gap-4">
         {data === undefined ? (lost ? <Notice text={lost.message} /> : <Waiting text="Looking for the link" />) : <div className="flex items-center justify-between gap-4"><div><p>Anyone with the link</p><p className="text-meta text-fg-2">They see the report, without its cost or your team.</p></div><Switch label="Share with a link" disabled={busy} on={Boolean(data)} onChange={(on) => void act(async () => { await call(on ? "shares.create" : "shares.remove", { team, uuid }); refresh("shares.of"); })} /></div>}
         {link && <div className="flex gap-2"><Field label="Link" value={link} onChange={() => {}} readOnly onFocus={(e) => e.currentTarget.select()} /><Copy text={link} label="Copy link" kind="primary" /></div>}
-        {data && <ShareParts key={data.share} uuid={uuid} parts={data.parts} />}
+        {data && <ShareParts key={data.share} uuid={uuid} battle={battle} parts={data.parts} />}
         {data && battle && <HideNames uuid={uuid} on={data.hidesNames} />}
         {error && <Notice text={error} />}
         <p className="text-meta text-fg-2">{t?.branding?.on ? `The page carries the ${t.branding.company} branding.` : "You can put your own logo and address on shared reports."} <ButtonLinkText href="/app/settings/branding">Branding</ButtonLinkText></p>

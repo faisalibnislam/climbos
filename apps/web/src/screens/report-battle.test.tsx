@@ -8,7 +8,7 @@ vi.mock("next/navigation", async () => { const { useSyncExternalStore } = await 
 const at = vi.hoisted(() => ({ view: null as unknown, asked: [] as string[] }));
 vi.mock("@/server/cloud", () => ({ CloudError: class CloudError extends Error { constructor(public code: string, message: string) { super(message); } }, env: () => "https://runner.test", site: () => "https://climbos.test", cloud: async (name: string, a: { name?: string }) => { if (name === "shares.view") return at.view; if (name === "shares.image") { at.asked.push(a.name!); return null; } throw new Error(name); } }));
 const { clear, click, draw, find } = await import("./dom.fixture"), { server, Team } = await import("./audit.fixture");
-const { Report } = await import("./report"), { LiveDetail, stageOf } = await import("./live"), { liveNews } = await import("./live-hill"), { GET } = await import("@/app/r/[share]/[[...image]]/route"), { summaryOf } = await import("@/server/tests"), { kindOf } = await import("@/lib/test-name"), { picturesShown } = await import("@/server/share-images");
+const { Report } = await import("./report"), { ExportSheet } = await import("./report-sharing"), { LiveDetail, stageOf } = await import("./live"), { liveNews } = await import("./live-hill"), { GET } = await import("@/app/r/[share]/[[...image]]/route"), { summaryOf } = await import("@/server/tests"), { kindOf } = await import("@/lib/test-name"), { picturesShown } = await import("@/server/share-images");
 type Run = import("@climbos/engine").Run; type Stored = import("./test").Stored;
 for (const how of ["pushState", "replaceState"] as const) { const real = history[how].bind(history); history[how] = (...a) => { real(...a); dispatchEvent(new Event("moved")); }; }
 
@@ -43,6 +43,19 @@ describe("the report in the app", () => {
 });
 
 describe("the share dialog", () => {
+  test("offers only the parts a battle has, on the link and in an export, and all of them are every part", async () => {
+    server.answer = (fn: string) => (fn === "shares.of" ? { share: "s".repeat(24), host: null, parts: null, hidesNames: false } : null);
+    const four = "Overview and charts and 3 more", offered = async (label: string) => { await click("combobox", label); return [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent); }, PARTS = ["Overview and charts", "Findings and what works", "Buyers and their steps", "Questions and unsure findings"];
+    await report(six()); await click("button", "Share");
+    expect(find("combobox", "What the link shows")!.textContent).toContain(four);
+    expect(await offered("What the link shows")).toEqual(PARTS);
+    await click("option", "Questions and unsure findings");
+    expect(server.asked).toContainEqual(expect.objectContaining({ fn: "shares.setParts", args: expect.objectContaining({ parts: ["overview", "findings", "visitors"] }) }));
+    await click("option", "Questions and unsure findings");
+    expect(server.asked).toContainEqual(expect.objectContaining({ fn: "shares.setParts", args: expect.objectContaining({ parts: [] }) }));
+    await clear(); await draw(<Team><ExportSheet uuid="me" host="larkmoor.example" battle onClose={() => {}} /></Team>);
+    expect(find("combobox", "Parts")!.textContent).toContain(four); expect(shown()).toContain("Every part");
+  });
   test("offers to hide the competitors' names, and saves it at once", async () => {
     server.answer = (fn: string) => (fn === "shares.of" ? { share: "s".repeat(24), host: null, parts: null, hidesNames: false } : null);
     await report(six()); await click("button", "Share");

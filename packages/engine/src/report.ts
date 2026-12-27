@@ -44,6 +44,8 @@ export const FROM_AD = "These visitors came from an ad. In a simulated test of a
 /** Parts of a report that can be left out of a shared link or an export. */
 export const REPORT_PARTS = ["overview", "findings", "compare", "groups", "visitors", "technical", "questions"] as const;
 export type ReportPart = (typeof REPORT_PARTS)[number];
+/** The parts a report can be shared or exported with. A battle has no groups, no checks of its own and nothing to compare with. */
+export const partsOffered = (battle: boolean): ReportPart[] => REPORT_PARTS.filter((p) => !battle || !["compare", "groups", "technical"].includes(p));
 /** A part's title, with the people named in the kind's words: "Readers and their steps" for an email. */
 export const partTitle = (p: ReportPart, People = "Visitors") => (p === "visitors" ? `${People} and their steps` : partTitles[p]);
 export const partTitles: Record<ReportPart, string> = { overview: "Overview and charts", findings: "Findings and what works", compare: "Since the last test", groups: "Groups", visitors: "Visitors and their steps", technical: "Technical checks", questions: "Questions and unsure findings" };
