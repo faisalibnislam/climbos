@@ -138,7 +138,7 @@ export const setListen = internalMutation({
     const me = await platformOwner(ctx, token);
     if (model !== undefined && !Object.hasOwn(LISTENERS, model)) fail("invalid", "Choose one of the listed models.");
     if (dollars !== undefined && (!Number.isFinite(dollars) || dollars < 1 || dollars > 100_000)) fail("invalid", "Use an amount from $1 to $100,000.");
-    await change(ctx, me.user._id, { listen: { ...(await ctx.db.query("settings").first())?.listen, ...(model !== undefined ? { model } : {}), ...(links !== undefined ? { links } : {}), ...(dollars !== undefined ? { monthLimit: Math.round(dollars * DOLLAR) } : {}) } });
+    await change(ctx, me.user._id, { listen: { ...(await ctx.db.query("settings").first())?.listen, ...(model !== undefined ? { model } : {}), ...(links !== undefined ? { links } : {}), ...(dollars !== undefined ? { monthLimit: Math.round(dollars * DOLLAR), warned: undefined } : {}) } });
     const did = [model !== undefined && `chose ${LISTENERS[model]!.title} to listen`, links !== undefined && `turned YouTube links ${links ? "on" : "off"}`, dollars !== undefined && `set the monthly limit at Google to $${Math.round(dollars * 100) / 100}`].filter(Boolean);
     if (did.length) await note(ctx, `climbOS staff (${me.user.email}) ${did.join(", ")}`, { user: me.user._id });
   },
@@ -181,8 +181,17 @@ export async function warnLow(ctx: MutationCtx) {
   const link = `${process.env.SITE_URL ?? "https://climbos.app"}/app/admin`;
   for (const to of platformOwners()) await send(ctx, to, w[1], `${w[2]}\n\nOpen Admin: ${link}`, { html: letter({ title: w[1], art: "credit", peek: w[2], body: p(w[2]) + button("Open Admin", link) }) });
 }
+/** The part of Google's limit after which the owner hears of it, once a month. */
+const NEARLY = 0.8;
+async function warnListening(ctx: MutationCtx) {
+  const month = monthNow(), s = await ctx.db.query("settings").first(), now = await spentIn(ctx, listeningNow());
+  if (!s || !now || s.listen?.warned === month || now.cost < listenOf(s).monthLimit * NEARLY) return;
+  await ctx.db.patch(s._id, { listen: { ...s.listen, warned: month } });
+  const title = "80% of Google’s budget for this month is used", text = "At the limit new videos and recordings can’t be listened to until next month. All other tests go on. Raise the limit in Admin if climbOS should go on listening.", link = `${process.env.SITE_URL ?? "https://climbos.app"}/app/admin`;
+  for (const to of platformOwners()) await send(ctx, to, title, `${text}\n\nOpen Admin: ${link}`, { html: letter({ title, art: "credit", peek: text, body: p(text) + button("Open Admin", link) }) });
+}
 /** Every minute: the month's total, and a word to the owner when a line is crossed. */
-export const addUpMonth = internalMutation({ args: {}, handler: async (ctx) => { await addUp(ctx); await warnLow(ctx); } });
+export const addUpMonth = internalMutation({ args: {}, handler: async (ctx) => { await addUp(ctx); await warnLow(ctx); await warnListening(ctx); } });
 /** What has to be there before strangers may sign up. */
 const missing = (s: Doc<"settings"> | null) => [!selling() && ("polar" as const), !siteKey() && ("bot" as const), !s?.key && ("claude" as const), !process.env.RESEND_API_KEY && ("mail" as const)].filter((x) => x !== false);
 export const signUpOpen = async (ctx: QueryCtx | MutationCtx) => Boolean((await ctx.db.query("settings").first())?.openSignUp);

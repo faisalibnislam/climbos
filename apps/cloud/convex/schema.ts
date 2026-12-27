@@ -68,7 +68,7 @@ export default defineSchema({
     /** The most that key may spend in a calendar month (UTC), in micro-dollars. */
     monthLimit: v.optional(v.number()),
     /** Google, which listens and watches, since Claude can't: its key, sealed, the model, whether YouTube links are taken, and the most it may spend in a calendar month (UTC), in micro-dollars. */
-    listen: v.optional(v.object({ key: v.optional(v.object({ sealed: v.string(), tail: v.string(), addedAt: v.number() })), model: v.optional(v.string()), links: v.optional(v.boolean()), monthLimit: v.optional(v.number()) })),
+    listen: v.optional(v.object({ key: v.optional(v.object({ sealed: v.string(), tail: v.string(), addedAt: v.number() })), model: v.optional(v.string()), links: v.optional(v.boolean()), monthLimit: v.optional(v.number()), /** The month its owner was told that little of the limit is left. */ warned: v.optional(v.string()) })),
     /** Who sees a running test step by step: everyone (the default), only climbOS staff, or nobody. */
     liveView: v.optional(v.union(v.literal("everyone"), v.literal("staff"), v.literal("nobody"))),
     /** The accounts teams may connect. Each also needs its keys in the cloud's settings. */
@@ -362,7 +362,11 @@ export default defineSchema({
     date: v.number(),
     updatedAt: v.number(),
     deletedAt: v.optional(v.number()),
-  }).index("by_uuid", ["uuid"]).index("by_team_date", ["team", "deletedAt", "date"]).index("by_team_updated", ["team", "updatedAt"])
+    /** Of a test of writing, media, looks or ideas: when what was sent for it is deleted, 30 days after its end, and since when it is (see workFiles.ts). */
+    filesUntil: v.optional(v.number()), filesGone: v.optional(v.number()),
+    /** The pictures its report shows, by name or id, worked out by the engine at its end. They stay. */ shown: v.optional(v.array(v.string())),
+    /** The YouTube film it is about, by its id there. */ link: v.optional(v.string()),
+  }).index("by_files_until", ["filesUntil"]).index("by_team_link", ["team", "link"]).index("by_uuid", ["uuid"]).index("by_team_date", ["team", "deletedAt", "date"]).index("by_team_updated", ["team", "updatedAt"])
     .index("by_status", ["place", "status", "date"]).index("by_team_status", ["team", "place", "status"]).index("by_deleted", ["deletedAt"])
     .index("by_pair", ["pair"]).index("by_folder", ["folder", "date"]).index("by_schedule", ["schedule", "date"]).index("by_team_host", ["team", "host", "deletedAt", "date"]).index("by_site_side", ["team", "host", "deletedAt", "side", "by"]).index("by_study", ["study"]).index("by_panel", ["panel"]).index("by_watch", ["watch", "date"]).index("by_host", ["host"]),
 
@@ -426,7 +430,9 @@ export default defineSchema({
   /** Which tests use which uploaded file. A file with no test after a day is removed; erasing the last test that uses it removes it too. */
   runAssets: defineTable({ run: v.id("runs"), asset: v.id("assets") }).index("by_run", ["run"]).index("by_asset", ["asset"]),
   /** What Google wrote down of one clip, or of a stretch of a link, so it is never paid for twice (listen.ts). Without a `body`, `run` is listening to it until `until`. */
-  heard: defineTable({ team: v.id("teams"), /** The clip's row in `assets`, or a link and its seconds. */ key: v.string(), /** Moments as JSON. */ body: v.optional(v.string()), run: v.id("runs"), until: v.number(), /** When it was last needed. */ at: v.number() })
+  heard: defineTable({ team: v.id("teams"), /** The clip's row in `assets`, or a link and its seconds. */ key: v.string(), /** Moments as JSON. */ body: v.optional(v.string()), run: v.id("runs"), until: v.number(), /** When it was last needed. */ at: v.number(),
+    /** How often `run` has asked Google about it, from host to host, and what of that has no answer yet: it is booked as `guess` when none comes. */ tries: v.optional(v.number()), asked: v.optional(v.object({ ref: v.string(), model: v.string(), guess: usage })),
+    /** Why nobody can listen to it, in the customer's words, and until when that is taken as it is. */ no: v.optional(v.object({ why: v.string(), until: v.number() })) })
     .index("by_key", ["team", "key"]).index("by_run", ["run"]).index("by_time", ["at"]),
   // What really happened after a test: a rate, or which side won. Kept next to the readers' grade, never turned into a forecast.
   outcomes: defineTable({

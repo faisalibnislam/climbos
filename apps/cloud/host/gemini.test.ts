@@ -1,6 +1,6 @@
 // The one request that listens, against a stand-in for Google that keeps files and answers what a test tells it to. Nothing here leaves this computer.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { Away, describeClip, Refused, Unfit, type Ask, type Clip } from "./gemini";
+import { Away, Cut, describeClip, Refused, Silent, TRY, Unfit, type Ask, type Clip } from "./gemini";
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const KEY = "AIza-a-stand-in-that-is-secret", BASE = "https://google.test", FILE = "https://files.test/clip";
@@ -35,7 +35,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-const clip: Clip = { url: FILE, mime: "video/mp4", seconds: 20, fps: 10, low: true }, ask: Ask = { kind: "video", needsWords: true, steps: [[0, 3], [3, 8], [8, 20]] };
+const clip: Clip = { url: FILE, mime: "video/mp4", seconds: 20, fps: 10, low: true }, ask: Ask = { kind: "video", needsWords: true, steps: [[0, 3], [3, 8], [8, 20]], guess: { input: 7000, output: 900, cacheRead: 0, cacheWrite: 0 } };
 const google = { key: KEY, base: BASE, model: "gemini-3.8-flash", pause: async () => {} };
 const listen = (c: Clip = clip, a: Partial<Ask> = {}, signal = new AbortController().signal) => describeClip(google, c, { ...ask, ...a }, signal);
 const asked = () => calls.filter((c) => c.url.endsWith("/interactions")).map((c) => c.body!);
@@ -93,7 +93,7 @@ describe("the file at Google", () => {
   test("and when the test is stopped while it listens", async () => {
     const stop = new AbortController();
     answers = [async () => { stop.abort(new Error("Stopped")); stop.signal.throwIfAborted(); return new Response(); }];
-    expect((await failed(listen(clip, {}, stop.signal))).message).toBe("Stopped"); gone();
+    const e = await failed(listen(clip, {}, stop.signal)); expect(e).toBeInstanceOf(Cut); expect(e.lost).toEqual(ask.guess); gone();
   });
   test("one that can't be deleted doesn't spoil the answer", async () => {
     const was = fetch; vi.stubGlobal("fetch", async (u: string, i?: RequestInit) => (i?.method === "DELETE" ? new Response("{}", { status: 500 }) : was(u, i)));
@@ -164,9 +164,25 @@ describe("Google away", () => {
     const was = fetch; let n = 0; vi.stubGlobal("fetch", async (u: string, i?: RequestInit) => (u.includes("session") && !n++ ? new Response("{}", { status: 503 }) : was(u, i)));
     expect((await listen()).moments).toEqual(good); expect(calls.filter((c) => c.url.endsWith("/upload/v1beta/files"))).toHaveLength(2); expect(calls.filter((c) => c.url === FILE)).toHaveLength(1);
   });
-  test("without a word, after a long wait: asked once more and not again, as each may be paid for", async () => {
-    answers = [() => { throw new DOMException("Timed out", "TimeoutError"); }];
-    expect(await failed(listen())).toBeInstanceOf(Away); expect(asked()).toHaveLength(2);
+  test("without a word: the try is over, and what it likely took is booked, as it may be billed", async () => {
+    answers = [says([moment(0, 45)]), () => { throw new TypeError("The connection broke"); }];
+    const e = await failed(listen()); expect(e).toBeInstanceOf(Silent); expect(asked()).toHaveLength(2); expect(e.lost).toEqual({ input: 12_000, output: 1900, cacheRead: 0, cacheWrite: 0 });
+  });
+  test("for five minutes: one try takes no longer, whatever it was waiting for", async () => {
+    vi.useFakeTimers(); answers = [says([moment(0, 45)]), () => new Promise<Response>(() => {})];
+    const was = fetch; vi.stubGlobal("fetch", (u: string, i?: RequestInit) => Promise.race([was(u, i), new Promise<Response>((_, no) => i?.signal?.addEventListener("abort", () => no(i.signal!.reason as Error)))]));
+    let e: unknown; const work = failed(listen()).then((x) => { e = x; }); await vi.advanceTimersByTimeAsync(TRY - 1000); expect(e).toBeUndefined(); await vi.advanceTimersByTimeAsync(1000); await work; vi.useRealTimers();
+    expect(e).toBeInstanceOf(Silent); expect(files.size).toBe(0); expect(3 * TRY).toBeLessThan(17 * 60_000);
+  });
+  test("before anything was asked costs nothing, and neither does an error's answer", async () => {
+    states = ["PROCESSING"]; const stop = new AbortController(), was = fetch; vi.stubGlobal("fetch", async (u: string, i?: RequestInit) => { if (u.endsWith("/files/abc") && !i?.method) { stop.abort(); } return await was(u, i); });
+    expect((await failed(listen(clip, {}, stop.signal))).lost).toBeNull(); vi.stubGlobal("fetch", was);
+    states = ["ACTIVE"]; answers = [() => Response.json({ error: { code: "service_unavailable" } }, { status: 503 })]; expect((await failed(listen())).lost).toBeNull();
+  });
+  test("an answer that doesn't say what it took counts as what it likely took", async () => { answers = [says(good, { usage: undefined })]; expect((await listen()).usage).toEqual(ask.guess); });
+  test("only what the clip itself is to blame for is taken as final", async () => {
+    answers = [blocks("jailbreak")]; expect(await failed(listen())).toMatchObject({ lasts: true }); answers = [says("no json")]; expect(await failed(listen())).toMatchObject({ lasts: true });
+    answers = [() => Response.json({ error: { code: "invalid_request" } }, { status: 400 })]; expect(await failed(listen())).toMatchObject({ lasts: false });
   });
   test("for longer, or for the day, isn't the clip's fault", async () => {
     answers = [() => Response.json({ error: { code: "service_unavailable" } }, { status: 503 })]; const busy = await failed(listen()) as Away; expect(busy).toBeInstanceOf(Away); expect(asked()).toHaveLength(4);

@@ -168,6 +168,22 @@ export class RunEngine {
     }
   }
 
+  /**
+   * For what a host pays for by itself before anybody visits, such as listening to a film. Out of credit or at its limit, the test waits as it does for Claude,
+   * and then it is asked for again: the host keeps what it had by then.
+   */
+  private async paid<T>(work: () => Promise<T>, signal: AbortSignal): Promise<T> {
+    for (;;) {
+      if (this.pause) { while (this.pause) await new Promise<void>((go) => this.waiters.push(go)); signal.throwIfAborted(); }
+      try { return await work(); } catch (e) {
+        signal.throwIfAborted();
+        // Finish with nobody through has nothing to report on, so it doesn't wait again.
+        if (!(e instanceof ClaudeError) || !e.needs || this.ending) throw e;
+        if (!this.pause) this.setPause(e.needs);
+      }
+    }
+  }
+
   // Work
 
   /** Plays the test to its end. Throws only when results couldn't be stored. */
@@ -257,7 +273,7 @@ export class RunEngine {
       const kind = kindOf(run.setup);
       await this.at({ stage: "checking", detail: run.setup.battle ? "Opening the websites" : kind.type === "website" ? "Opening the site" : `Opening the ${kind.noun}` });
       await this.fillBlanks(signal);
-      const found = await this.tools.audit(run.setup, (detail) => void this.at({ stage: "checking", detail }), signal);
+      const found = await this.paid(() => this.tools.audit(run.setup, (detail) => void this.at({ stage: "checking", detail }), signal), signal);
       run.audit = found.audit;
       for (const [name, jpeg] of [["home-desktop.jpg", found.homeDesktop], ["home-phone.jpg", found.homePhone]] as const) if (jpeg) void this.queue(() => this.tools.store.image(name, jpeg));
       if (run.setup.battle) { this.enough(); run.site = battleSite(run.setup.battle); }
@@ -357,8 +373,9 @@ export class RunEngine {
   /** Sends everyone through a work part by part, without a browser. Finish only ends the reading, so those who had begun still answer the closing questions. */
   private async readers(list: Visit[], put: (v: Visit) => void) {
     const { run } = this, { setup } = run, { signal } = this.all, { store } = this.tools;
-    if (!this.tools.material) throw new Error("This test can’t be played here.");
-    const material = (this.material ??= await this.tools.material(signal));
+    const { material: get } = this.tools;
+    if (!get) throw new Error("This test can’t be played here.");
+    const material = (this.material ??= await this.paid(() => get(signal), signal));
     run.work ??= workOf(material);
     const picture = async (name: string) => {
       const url = await store.link?.(name), jpeg = url ? null : await store.picture?.(name);

@@ -32,11 +32,13 @@ import { audience, command, memory, pauseReason, relation, runKind, runStatus, s
 import * as signIns from "./signIns";
 import { eraseRun, payer } from "./teams";
 import { noteAfter } from "./watches";
+import { roomToListen } from "./listen";
 import { mayPlayOnMac } from "./localMcp";
 import { fitsTraffic, sameMix } from "./trafficRules";
 import { CLIPS, EMAILS as EMAIL_MIMES, FETCHED_MIMES, FETCHED_SIZE, MATERIAL, MOST_ASKERS, MOST_CLIP, MOST_FETCHED, MOST_FILES, MOST_MEDIA_FILES, MOST_PICTURE, MOST_SHELF_FILES, OFFICE, PREPARED, SERIES } from "./uploads";
 import { MOST_BODY } from "./sizes";
 import { wakeFor } from "./wake";
+import { eraseFiles, untilGone } from "./workFiles";
 import { checked, over as askOver } from "./intake";
 import { tally } from "./days";
 import { brokeAgain } from "./alerts";
@@ -102,7 +104,7 @@ export const get = internalQuery({
   args: { token: v.string(), team: teamArg, uuid: v.string(), since: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const { run, user, program } = await find(ctx, args.token, args.team, args.uuid, "runs:read");
-    return { ...(await whole(ctx, run, args.since)), ...costOf(run, { user, program }), mine: Boolean(user && run.by === user._id), /** Its site is a competitor's: the team only watches it. */ competitor: Boolean(run.watch) && (await isCompetitor(ctx, run.team, run.host)), /** Show each visitor step by step while it runs. */ detail: await liveViewFor(ctx, user), /** Something is playing it right now. */ held: Boolean(run.lease && (run.leaseUntil ?? 0) > Date.now()) };
+    return { ...(await whole(ctx, run, args.since)), ...costOf(run, { user, program }), /** When what was sent for it is deleted, and since when it is. */ filesUntil: run.filesUntil ?? null, filesGone: run.filesGone ?? null, mine: Boolean(user && run.by === user._id), /** Its site is a competitor's: the team only watches it. */ competitor: Boolean(run.watch) && (await isCompetitor(ctx, run.team, run.host)), /** Show each visitor step by step while it runs. */ detail: await liveViewFor(ctx, user), /** Something is playing it right now. */ held: Boolean(run.lease && (run.leaseUntil ?? 0) > Date.now()) };
   },
 });
 /** The place of a test that waits for a free spot on climbOS's servers, or null when it doesn't. `more` when the line was too long to read to its end. */
@@ -214,9 +216,10 @@ function subjectType(body: string): string | undefined {
   try { const t = (JSON.parse(body) as { setup?: { subject?: { type?: unknown } } }).setup?.subject?.type; return typeof t === "string" ? t.slice(0, 40) : undefined; } catch { return undefined; }
 }
 /** Whether what is watched or heard is given as a link, which nothing was prepared of. */
-function hasLink(body: string): boolean {
-  try { return typeof (JSON.parse(body) as { setup?: { subject?: { fields?: { link?: unknown } } } }).setup?.subject?.fields?.link === "string"; } catch { return false; }
-}
+const linkIn = (body: string): unknown => { try { return (JSON.parse(body) as { setup?: { subject?: { fields?: { link?: unknown } } } }).setup?.subject?.fields?.link; } catch { return undefined; } };
+const hasLink = (body: string) => typeof linkIn(body) === "string";
+/** The YouTube film such a test is about, by its id there: what was written down of it is kept under that (listen.ts). */
+const filmOf = (body: string) => (MEDIA.includes(subjectType(body) ?? "") ? /[?&]v=([\w-]{11})(?:&|$)/.exec(String(linkIn(body) ?? ""))?.[1] : undefined);
 /** What a subject test is called, read from its body. Only used when a test starts and by the `titles` backfill; lists read the `title` field. */
 export function subjectTitle(r: { subject?: string; body: string }): string | null {
   if (!r.subject) return null;
@@ -333,6 +336,8 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
   for (const r of news) {
     const files = subjectFiles(r.body), type = subjectType(r.body) ?? "";
     const media = MEDIA.includes(type);
+    // The files of such a test are deleted 30 days after it, or when somebody asks, and a page that was open since then still names them.
+    if (isRead(type)) for (const a of uniqueAssets(files)) { const id = ctx.db.normalizeId("assets", a), row = id ? await ctx.db.get(id) : null; if (!row || row.team !== team._id) fail("invalid", "The files of that test were deleted, so add the file again."); }
     let videos = 0, emails = 0, works = 0, prepared = 0, clips = 0, unseen = false;
     for (const a of uniqueAssets(files)) {
       const asset = ctx.db.normalizeId("assets", a), row = asset ? await ctx.db.get(asset) : null;
@@ -372,11 +377,12 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
   if (news.some((r) => r.watch !== undefined) && !watches.size) fail("invalid", "Neither test is of the website that is watched.");
   if (news[0]!.place === "cloud" || news[0]!.source !== "chat") {
     await hasRoom(ctx, team, user, news.length);
+    await roomToListen(ctx, team, user, news);
     for (const _ of news) await limit(ctx, `runs:${team._id}`, MOST_A_DAY, DAY, TOO_MANY_TODAY);
   }
   const now = Date.now(), ids: Id<"runs">[] = [];
   for (const { date, limit: most, signedIn, body, watch: _, ...r } of news) ids.push(await ctx.db.insert("runs", {
-    ...r, watch: watches.get(r.uuid), subject: subjectType(body), translated: has(body, "translated") || undefined, polite: has(body, "polite") || undefined, ...titleOf(body), second: secondOf(body), team: team._id, by: user, host: r.host.slice(0, 253), status: "queued", kind: r.kind === "quick" ? "quick" : undefined,
+    ...r, watch: watches.get(r.uuid), subject: subjectType(body), translated: has(body, "translated") || undefined, polite: has(body, "polite") || undefined, link: filmOf(body), ...titleOf(body), second: secondOf(body), team: team._id, by: user, host: r.host.slice(0, 253), status: "queued", kind: r.kind === "quick" ? "quick" : undefined,
     signedIn: signedIn || undefined, done: 0, charged: 0, held: 0, limit: Math.min(500 * DOLLAR, Math.max(DOLLAR / 10, Math.round(most))), attempts: 0, date: Math.min(date, now), updatedAt: now,
   }));
   await tally(ctx, { tests: ids.length });
@@ -598,10 +604,10 @@ export const control = internalMutation({
     if (over) {
       // Finishing a stopped test writes its report from the visitors who got through.
       if (args.command !== "finish" || run.status !== "interrupted" || run.done === 0) return await summed(ctx, run);
-      Object.assign(change, { status: "queued", command: "finish", pause: undefined, attempts: 0 });
+      Object.assign(change, { status: "queued", command: "finish", pause: undefined, attempts: 0, filesUntil: undefined });
     } else if (live) change.command = args.command;
     else if (args.command === "pause") Object.assign(change, { status: "paused", pause: "owner" });
-    else if (args.command === "cancel") Object.assign(change, { status: run.done ? "interrupted" : "failed", pause: undefined });
+    else if (args.command === "cancel") Object.assign(change, { status: run.done ? "interrupted" : "failed", pause: undefined, ...untilGone(run) });
     else Object.assign(change, { status: "queued", pause: undefined, command: args.command === "finish" ? "finish" : undefined });
     await ctx.db.patch(run._id, change);
     if (change.status === "queued" && run.place === "cloud") await wakeFor(ctx, [run.subject]);
@@ -610,15 +616,30 @@ export const control = internalMutation({
   },
 });
 
+/** A test this caller may delete, or its files. Deleting someone else's is for the owner and admins, also through an app a person connected. A team's own key acts for the team. */
+async function deletable(ctx: MutationCtx, args: { token: string; team: Id<"teams"> | null; uuid: string }, what: string) {
+  const { run, team, user } = await find(ctx, args.token, args.team, args.uuid, "runs:write");
+  if (user && run.by !== user._id) {
+    const m = await membership(ctx, user._id, team._id);
+    if (!m || !atLeast(m.role, "admin")) fail("forbidden", `Only the owner or an admin can delete ${what}.`);
+  }
+  return run;
+}
+/** Deletes at once what was sent for a test, which would go 30 days after its end. The report stays. */
+export const deleteFiles = internalMutation({
+  args: { token: v.string(), team: teamArg, uuid: v.string() }, returns: v.null(),
+  handler: async (ctx, args) => {
+    const run = await deletable(ctx, args, "the files of someone else’s test");
+    if (!isRead(run.subject)) fail("invalid", "This test keeps no files of that kind.");
+    if (!["finished", "failed", "interrupted"].includes(run.status)) fail("invalid", "This test is still going. Stop it first, or wait until it is done.");
+    await eraseFiles(ctx, run);
+    return null;
+  },
+});
 export const remove = internalMutation({
   args: { token: v.string(), team: teamArg, uuid: v.string() },
   handler: async (ctx, args) => {
-    const { run, team, user } = await find(ctx, args.token, args.team, args.uuid, "runs:write");
-    // Deleting someone else's test is for the owner and admins, also through an app a person connected. A team's own key acts for the team.
-    if (user && run.by !== user._id) {
-      const m = await membership(ctx, user._id, team._id);
-      if (!m || !atLeast(m.role, "admin")) fail("forbidden", "Only the owner or an admin can delete someone else’s test.");
-    }
+    const run = await deletable(ctx, args, "someone else’s test");
     const now = Date.now();
     await ctx.db.patch(run._id, { deletedAt: now, updatedAt: now, command: "cancel" });
     if (["queued", "running", "paused"].includes(run.status)) await freeMonth(ctx, run);
@@ -663,6 +684,8 @@ export const save = internalMutation({
     body: v.optional(v.string()), status: v.optional(runStatus), stage: v.optional(v.string()), pause: v.optional(v.union(pauseReason, v.null())),
     done: v.optional(v.number()), score: v.optional(v.number()), scale: v.optional(v.number()), headline: v.optional(v.string()),
     signals: v.optional(signals), model: v.optional(v.string()),
+    /** With the save that ends it: the pictures its report shows, which stay when its files go. */
+    shown: v.optional(v.array(v.string())),
     /** For a panel: what each person who finished remembers, with the finished report. */
     memories: v.optional(v.array(memory)),
     visits: v.array(v.object({ visit: v.string(), body: v.string() })),
@@ -693,7 +716,8 @@ export const save = internalMutation({
     if (args.model !== undefined) change.model = args.model.slice(0, 80);
     if (args.status !== undefined) change.status = args.status;
     const over = args.status && ["finished", "failed", "interrupted"].includes(args.status);
-    if (over) Object.assign(change, { lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined });
+    if (over) Object.assign(change, { lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined, ...untilGone(run, now) });
+    if (over && isRead(run.subject) && args.shown) change.shown = args.shown.slice(0, 200).map((n) => n.slice(0, 200));
     // Every visitor saves every step, and every request to Claude counts on this same row. When only visits changed, its time may lag a moment:
     // whoever follows the test asks for a few seconds more than that anyway.
     if (Object.keys(change).length > 1 || now - run.updatedAt >= FRESH) await ctx.db.patch(run._id, change);
@@ -963,7 +987,7 @@ async function endPage(ctx: MutationCtx, run: Doc<"runs">, why: string, spent: S
   count(spent, { body }, { body });
   await ctx.db.patch(run._id, {
     status, body: undefined, headline: why,
-    lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined, updatedAt: Date.now(),
+    lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined, updatedAt: Date.now(), ...untilGone(run),
   });
   spent.read += await tellPerson(ctx, { ...run, status, pause: undefined, stage: undefined });
 }
@@ -1074,7 +1098,7 @@ export async function dropLostMacs(ctx: MutationCtx) {
   for (const status of ["running", "queued"] as const) for (const run of await some(budget(4_000_000), ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "mac").eq("status", status)), 200)) {
     // A chat app's test waits for the chat app as long as it takes. It never moves to the paid API.
     if (run.source === "chat") continue;
-    if (run.updatedAt < before && (run.leaseUntil ?? 0) < before) await ctx.db.patch(run._id, { status: run.done ? "interrupted" : "failed", lease: undefined, leaseUntil: undefined, updatedAt: Date.now() });
+    if (run.updatedAt < before && (run.leaseUntil ?? 0) < before) await ctx.db.patch(run._id, { status: run.done ? "interrupted" : "failed", lease: undefined, leaseUntil: undefined, updatedAt: Date.now(), ...untilGone(run) });
   }
 }
 

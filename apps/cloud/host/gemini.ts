@@ -4,30 +4,37 @@ import { checkMoments, type MediaKind, type Moment } from "@climbos/engine/media
 import { mostWritten, type Usage } from "../convex/money";
 
 /** `base` is for climbOS's own tests, and `pause` for not waiting in them. `one` lets a single clip at a time into memory: a Convex action has 64 MB, and a clip may have 16. */
-export type Google = { key: string; model: string; base?: string; pause?: (ms: number) => Promise<void>; one?: <T>(work: () => Promise<T>) => Promise<T> };
+export type Google = { key: string; model: string; base?: string; pause?: (ms: number) => Promise<void>; /** Whether this host is about to hand the test over, so nothing more is asked. */ leaving?: () => boolean; one?: <T>(work: () => Promise<T>) => Promise<T> };
 /** `fps` is how often a second is looked at, and `low` makes each look a small one (`looksAt` in money.ts). A link is watched at Google itself, from one second to another. */
 export type Clip = { fps: number; low?: boolean } & ({ url: string; mime: string; seconds: number } | { /** The video's id. */ youtube: string; from: number; to: number });
 /** `steps` are the parts visitors get, in seconds from the start of the clip. Without `needsWords`, speech and lyrics are described and not written out. */
-export type Ask = { kind: MediaKind; needsWords: boolean; steps: [number, number][] };
+export type Ask = { kind: MediaKind; needsWords: boolean; steps: [number, number][]; /** What this likely takes. It is booked for a request that got no answer. */ guess: Usage };
 /** `usage` is for the answer that counts, `lost` for those nobody could use: climbOS pays for them. `wordless` says that the words were refused and the rest wasn't. */
 export type Described = { moments: Moment[]; /** A code such as en, or nothing. */ language: string; usage: Usage; lost: Usage | null; wordless: boolean };
 
 /** Its messages are for the customer: they say "listening" and never who does it. What a failed try cost goes with each. */
-class Failed extends Error { constructor(message: string, public lost: Usage | null = null) { super(message); this.name = new.target.name; } }
+class Failed extends Error { lost: Usage | null = null; constructor(message: string, /** The next try would end the same way. */ readonly lasts = false) { super(message); this.name = new.target.name; } }
 /** The service won't describe what is in it. Asking again changes nothing. */
 export class Refused extends Failed {}
 /** No answer that can be used, though it was asked for twice, or a file that can't be read. */
 export class Unfit extends Failed {}
 /** The service can't be reached, is busy or doesn't take climbOS's key. It has nothing to do with the clip. */
 export class Away extends Failed {}
+/** No answer came in the time one try has. The next may bring one. */
+export class Silent extends Failed {}
+/** It was stopped, or this host leaves: whoever goes on asks again. */
+export class Cut extends Failed {}
+export const failed = (e: unknown): e is Failed => e instanceof Failed;
 
 const REFUSED = "This can’t be tested: the service that listens to it declined what is in it.", NOT_PUBLIC = "This video couldn’t be opened. Only public YouTube videos can be tested, not private or unlisted ones.";
-const UNREADABLE = "This file couldn’t be listened to. Try it as another file, such as an MP4 or an MP3.", UNUSABLE = "Listening didn’t work: what came back doesn’t fit the length of this. Try again in a few minutes.", BUSY = "climbOS can’t listen to anything right now. Try again in a few minutes.";
+const UNREADABLE = "This file couldn’t be listened to. Try it as another file, such as an MP4 or an MP3.", UNUSABLE = "Listening didn’t work: what was written down doesn’t fit the length of this. Try another file, or this one again tomorrow.", BUSY = "climbOS can’t listen to anything right now. Try again in a few minutes.";
 /** Google blocked the request itself, so leaving the words out of the answer wouldn't help. */
 const INPUT = new Set(["jailbreak", "prohibited_content", "blocklist"]);
 const BLOCKED = new Set([...INPUT, "safety", "recitation", "language", "spii", "content_blocked"]);
 
-const WAITS = [3000, 10_000, 30_000], POLL = 2000, POLLS = 90, ANSWER = 9 * 60_000, SHORTLY = 60_000;
+/** The longest one try may take, sending the clip, waiting for Google and a second question included. Three of them have to fit well inside a host's turn (convex/play.ts). */
+export const TRY = 5 * 60_000;
+const WAITS = [3000, 10_000, 30_000], POLL = 2000, POLLS = 90, SHORTLY = 60_000;
 const sleep = (ms: number) => new Promise<void>((go) => { setTimeout(go, ms); });
 const sum = (a: Usage | null, b: Usage | null): Usage | null => (a && b ? { input: a.input + b.input, output: a.output + b.output, cacheRead: a.cacheRead + b.cacheRead, cacheWrite: 0 } : a ?? b);
 
@@ -82,19 +89,19 @@ const moved = (moments: Moment[], by: number) => moments.map((m) => ({ ...m, fro
  * One call to Google, waited for when it is busy. Answers with the status, the headers and what came as JSON. What Google says in words is never kept or
  * written down: it may repeat what is in the clip, or the key.
  */
-async function call(g: Google, path: string, init: RequestInit, signal: AbortSignal, most: number, again = true): Promise<{ ok: boolean; status: number; code: string; headers: Headers; json: Value }> {
+async function call(g: Google, path: string, init: RequestInit, signal: AbortSignal, most: number, /** `never` for what can't be sent twice, and `told` for what is only sent again after an answer: without one it may be paid for. */ again: "twice" | "told" | "never" = "twice"): Promise<{ ok: boolean; status: number; code: string; headers: Headers; json: Value }> {
   for (let n = 0; ; n++) {
     let status = 0, code = "offline";
     try {
-      const own = path.startsWith("/"), r = await fetch(own ? `${g.base ?? "https://generativelanguage.googleapis.com"}${path}` : path, { ...init, headers: { ...(own ? { "x-goog-api-key": g.key } : {}), ...(init.headers as Record<string, string>) }, signal: AbortSignal.any([signal, AbortSignal.timeout(most)]) });
+      const own = path.startsWith("/"), r = await fetch(own ? `${g.base ?? "https://generativelanguage.googleapis.com"}${path}` : path, { ...init, headers: { ...(own ? { "x-goog-api-key": g.key } : {}), ...(init.headers as Record<string, string>) }, signal: most === Infinity ? signal : AbortSignal.any([signal, AbortSignal.timeout(most)]) });
       const json = object(await r.json().catch(() => null));
       status = r.status; code = String(object(json.error).code ?? "").toLowerCase();
       if (r.ok || (status < 500 && status !== 429)) return { ok: r.ok, status, code, headers: r.headers, json };
     } catch { signal.throwIfAborted(); }
     console.error("listen", status, /^[a-z_]{1,40}$/.test(code) ? code : "");
     // What is used up for the day isn't back in a minute.
-    // One that ended without a word may be paid for all the same, so it is sent once more and that's it.
-    if (!again || n === (status ? WAITS.length : 1) || code === "quota_exceeded") throw new Away(BUSY);
+    if (!status && again === "told") throw new Silent(BUSY);
+    if (again === "never" || n === (status ? WAITS.length : 1) || code === "quota_exceeded" || g.leaving?.()) throw new Away(BUSY);
     await (g.pause ?? sleep)(WAITS[n]!);
     signal.throwIfAborted();
   }
@@ -118,7 +125,7 @@ async function withFile<T>(g: Google, clip: { url: string; mime: string }, signa
       const start = await call(g, "/upload/v1beta/files", { method: "POST", headers: { "content-type": "application/json", "x-goog-upload-protocol": "resumable", "x-goog-upload-command": "start", "x-goog-upload-header-content-length": String(bytes.byteLength), "x-goog-upload-header-content-type": clip.mime }, body: JSON.stringify({ file: { display_name: "clip" } }) }, signal, SHORTLY);
       const to = start.headers.get("x-goog-upload-url");
       if (!start.ok || !to?.startsWith("https://") && !(g.base && to?.startsWith(g.base))) throw turnedDown(start, UNREADABLE);
-      const sent = await call(g, to!, { method: "POST", headers: { "x-goog-upload-offset": "0", "x-goog-upload-command": "upload, finalize" }, body: bytes }, signal, 3 * SHORTLY, false), made = object(sent.json.file);
+      const sent = await call(g, to!, { method: "POST", headers: { "x-goog-upload-offset": "0", "x-goog-upload-command": "upload, finalize" }, body: bytes }, signal, 3 * SHORTLY, "never"), made = object(sent.json.file);
       if (typeof made.name === "string" && /^files\/[\w-]+$/.test(made.name)) name = made.name;
       if (!sent.ok || !name) throw turnedDown(sent, UNREADABLE);
       return made;
@@ -135,46 +142,58 @@ async function withFile<T>(g: Google, clip: { url: string; mime: string }, signa
     return await work(String(file.uri));
   } finally {
     // With a signal of its own: a test that was stopped leaves nothing behind either.
-    if (name) await call(g, `/v1beta/${name}`, { method: "DELETE" }, new AbortController().signal, 15_000, false).catch(() => {});
+    if (name) await call(g, `/v1beta/${name}`, { method: "DELETE" }, new AbortController().signal, 15_000, "never").catch(() => {});
   }
 }
 
 /**
- * Has one clip described. Times are seconds from its start. It is asked once more when the times don't fit, and once more without the words when those are refused,
- * as lyrics may be. Throws `Refused`, `Unfit` or `Away`, each with what was paid for nothing.
+ * Has one clip described, in one try of at most `TRY`. Times are seconds from its start. It is asked once more when the times don't fit, and once more without the
+ * words when those are refused, as lyrics may be. Throws a `Failed` with what was paid for nothing, a request that got no answer included.
  */
-export async function describeClip(g: Google, clip: Clip, ask: Ask, signal: AbortSignal): Promise<Described> {
+export async function describeClip(g: Google, clip: Clip, ask: Ask, stop: AbortSignal): Promise<Described> {
   const link = "youtube" in clip, seconds = link ? clip.to - clip.from : clip.seconds, processing = { type: "static", fps: clip.fps }, size = clip.low ? { resolution: "low" } : {};
+  // A timer of our own rather than AbortSignal.timeout, so climbOS's own tests can move the clock.
+  const late = new AbortController(), timer = setTimeout(() => late.abort(new Silent(BUSY)), TRY), signal = AbortSignal.any([stop, late.signal]);
+  let lost: Usage | null = null, out = false;
   const listen = async (part: Value): Promise<Described> => {
-    let words = ask.needsWords, wrong: string | undefined, lost: Usage | null = null;
-    for (;;) {
+    for (let words = ask.needsWords, wrong: string | undefined; ;) {
+      out = true;
       const r = await call(g, "/v1beta/interactions", { method: "POST", headers: { "content-type": "application/json", "api-revision": "2026-05-20" }, body: JSON.stringify({
         model: g.model, store: false, system_instruction: SYSTEM, input: [part, { type: "text", text: question(seconds, { ...ask, needsWords: words }, wrong) }],
         response_format: { type: "text", mime_type: "application/json", schema: SCHEMA }, generation_config: { thinking_level: "low", max_output_tokens: mostWritten(seconds) },
         safety_settings: ["hate_speech", "dangerous_content", "harassment", "sexually_explicit"].map((type) => ({ type, threshold: "off" })),
-      }) }, signal, ANSWER).catch((e: unknown) => { if (e instanceof Failed) e.lost = lost; throw e; });
-      const usage = usageOf(r.json), code = r.ok ? list(r.json.errors).map((e) => String(e.code).toLowerCase()).find((c) => BLOCKED.has(c)) : BLOCKED.has(r.code) ? r.code : undefined;
+      }) }, signal, Infinity, "told").catch((e: unknown) => { if (e instanceof Away) out = false; throw e; });
+      out = false;
+      // An answer that doesn't say what it took is booked as what it likely took. A refusal with an error's status isn't billed.
+      const usage = usageOf(r.json) ?? (r.ok ? ask.guess : null), code = r.ok ? list(r.json.errors).map((e) => String(e.code).toLowerCase()).find((c) => BLOCKED.has(c)) : BLOCKED.has(r.code) ? r.code : undefined;
       if (code) {
         lost = sum(lost, usage);
         // Lyrics are often refused where the rest of a song isn't.
-        if (!words || INPUT.has(code)) throw new Refused(REFUSED, lost);
+        if (!words || INPUT.has(code)) throw new Refused(REFUSED, true);
         words = false;
-        continue;
-      }
-      if (!r.ok) {
+      } else if (!r.ok) {
         const e = turnedDown(r, UNREADABLE);
-        throw link && [400, 403, 404].includes(r.status) ? new Refused(NOT_PUBLIC, lost) : Object.assign(e, { lost });
+        // Whoever made it private may make it public in a minute.
+        throw link && [400, 403, 404].includes(r.status) ? new Refused(NOT_PUBLIC) : e;
+      } else {
+        const got = r.json.status === "completed" ? read(r.json, words) : null;
+        let moments = got?.moments ?? [], why = got ? checkMoments(moments, seconds) : "It was cut off.";
+        // Of a stretch of a link, the times may come from the start of the whole film.
+        if (why && link && clip.from > 0 && got && !checkMoments(moved(moments, -clip.from), seconds)) { moments = moved(moments, -clip.from); why = null; }
+        if (!why && got) return { moments, language: got.language, usage: usage!, lost, wordless: ask.needsWords && !words };
+        lost = sum(lost, usage);
+        if (wrong) throw new Unfit(UNUSABLE, true);
+        wrong = why!;
       }
-      const got = r.json.status === "completed" ? read(r.json, words) : null;
-      let moments = got?.moments ?? [], why = got ? checkMoments(moments, seconds) : "It was cut off.";
-      // Of a stretch of a link, the times may come from the start of the whole film.
-      if (why && link && clip.from > 0 && got && !checkMoments(moved(moments, -clip.from), seconds)) { moments = moved(moments, -clip.from); why = null; }
-      if (!why && got) return { moments, language: got.language, usage: usage ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, lost, wordless: ask.needsWords && !words };
-      lost = sum(lost, usage);
-      if (wrong) throw new Unfit(UNUSABLE, lost);
-      wrong = why!;
+      if (g.leaving?.()) throw new Cut("");
     }
   };
-  if (link) return await listen({ type: "video", uri: `https://www.youtube.com/watch?v=${encodeURIComponent(clip.youtube)}`, ...size, processing: { ...processing, start_offset: `${at(clip.from)}s`, end_offset: `${at(clip.to)}s` } });
-  return await withFile(g, clip, signal, (uri) => listen(ask.kind === "video" ? { type: "video", uri, mime_type: clip.mime, ...size, processing } : { type: "audio", uri, mime_type: clip.mime }));
+  try {
+    if (link) return await listen({ type: "video", uri: `https://www.youtube.com/watch?v=${encodeURIComponent(clip.youtube)}`, ...size, processing: { ...processing, start_offset: `${at(clip.from)}s`, end_offset: `${at(clip.to)}s` } });
+    return await withFile(g, clip, signal, (uri) => listen(ask.kind === "video" ? { type: "video", uri, mime_type: clip.mime, ...size, processing } : { type: "audio", uri, mime_type: clip.mime }));
+  } catch (e) {
+    const said = stop.aborted ? new Cut("") : e;
+    if (said instanceof Failed) said.lost = sum(lost, out ? ask.guess : null);
+    throw said;
+  } finally { clearTimeout(timer); }
 }

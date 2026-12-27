@@ -10,6 +10,7 @@ import { DAY, env, fail, MINUTE, unseal } from "./lib";
 import { listenOf, monthLimit, SEALED_FOR, runningLow, warnLow } from "./models";
 import { charge, cost, CREDIT, creditsOf, LISTENERS, MODELS, PACKS, saysCredits, sold } from "./money";
 import { addTo, listeningNow, monthNow, roomy, spentIn } from "./months";
+import { freeHold } from "./listen";
 import { job, usage } from "./schema";
 import { payer } from "./teams";
 import { topUpIfLow, topUpPaid } from "./topUp";
@@ -157,32 +158,38 @@ export const settle = internalMutation({
   },
 });
 
-/** Gives back what listening took for a test that ended because the rest couldn't be listened to. climbOS keeps the cost, and a second time finds nothing. */
+/**
+ * Gives back what listening took for a test that ended because the rest couldn't be listened to. climbOS keeps the cost, and a second time finds nothing.
+ * What the team has had back already, when the test ended by climbOS's fault before (`giveBack` in runs.ts), stays as it is. Says what the test has cost besides.
+ */
 export const unheard = internalMutation({
   args: { uuid: v.string(), lease: v.string() },
-  returns: v.null(),
+  returns: v.object({ charged: v.number() }),
   handler: async (ctx, args) => {
     const run = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
     if (!run || run.lease !== args.lease) fail("lost_lease", "Another runner has this test.");
-    let back = 0, counted = 0;
+    let back = 0, counted = 0, refunded = 0;
+    // Such a refund is of everything paid until then.
+    for (const e of await ctx.db.query("ledger").withIndex("by_ref", (q) => q.gte("ref", `unplayed:${run.uuid}`).lt("ref", `unplayed:${run.uuid};`)).take(100)) refunded = Math.max(refunded, e._creationTime);
     // Listening comes before anybody visits, so few calls stand before the last of it.
     for (const u of await ctx.db.query("usage").withIndex("by_run", (q) => q.eq("run", run._id)).take(200)) {
-      if (u.job !== "listen" || u.lost) continue;
+      if (u.job !== "listen" || u.lost || u._creationTime < refunded) continue;
       await untally(ctx, u);
       await ctx.db.patch(u._id, { charge: 0, lost: true });
       back += u.charge; counted += charge(u.cost);
     }
     const team = await ctx.db.get(run.team);
     if (team && back) await ctx.db.patch(team._id, { balance: team.balance + back });
-    if (counted) await ctx.db.patch(run._id, { charged: Math.max(0, run.charged - counted) });
-    return null;
+    const charged = Math.max(0, run.charged - counted);
+    if (counted) await ctx.db.patch(run._id, { charged });
+    return { charged };
   },
 });
 
 export const expireHolds = internalMutation({
   args: {},
   handler: async (ctx) => {
-    for (const h of await ctx.db.query("holds").withIndex("by_expiry", (q) => q.lt("expiresAt", Date.now())).take(100)) await release(ctx, h);
+    for (const h of await ctx.db.query("holds").withIndex("by_expiry", (q) => q.lt("expiresAt", Date.now())).take(100)) await (h.job === "listen" ? freeHold(ctx, h) : release(ctx, h));
   },
 });
 

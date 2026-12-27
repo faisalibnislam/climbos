@@ -80,11 +80,14 @@ const SOUND = 32, LOOK = { low: 66, full: 258 }, ASKED = 1500, THOUGHT = 2000, W
 export const mostWritten = (seconds: number) => 9000 + Math.ceil(seconds) * 50;
 const readFor = (seconds: number, kind: MediaKind, whole: number) => { const { fps, low } = looksAt(whole); return ASKED + seconds * (SOUND + (kind === "video" ? fps * (low ? LOOK.low : LOOK.full) : 0)); };
 type Asks = { model?: string; at?: number };
+/** What one clip likely takes of Google. It stands in the books when a request went out and no answer came: such a request may be billed all the same. */
+export const likelyHeard = (seconds: number, kind: MediaKind, whole: number): Usage => ({ input: Math.round(readFor(seconds, kind, whole)), output: Math.round(THOUGHT + seconds * WRITTEN), cacheRead: 0, cacheWrite: 0 });
+const clipsIn = (seconds: number) => Array.from({ length: clipsOf(seconds) }, (_, n) => Math.max(0, Math.min(CLIP, seconds - n * CLIP)));
 /** What it likely costs to listen to something once, in micro-dollars before the markup. */
 export function listening(seconds: number, kind: MediaKind, { model = LISTENER, at }: Asks = {}): number {
-  let sum = 0;
-  for (let n = 0; n < clipsOf(seconds); n++) { const s = Math.max(0, Math.min(CLIP, seconds - n * CLIP)); sum += cost(model, { input: readFor(s, kind, seconds), output: THOUGHT + s * WRITTEN, cacheRead: 0, cacheWrite: 0 }, at); }
-  return sum;
+  return clipsIn(seconds).reduce((sum, s) => sum + cost(model, { input: readFor(s, kind, seconds), output: THOUGHT + s * WRITTEN, cacheRead: 0, cacheWrite: 0 }, at), 0);
 }
 /** What is set aside for one clip of something this long. Twice the usual answer, as a talk can be all words. What it really takes is charged either way. */
 export const heldFor = (seconds: number, kind: MediaKind, whole: number, { model = LISTENER, at }: Asks = {}): number => cost(model, { input: readFor(seconds, kind, whole) * 1.1, output: 2 * (THOUGHT + seconds * WRITTEN), cacheRead: 0, cacheWrite: 0 }, at);
+/** The credits, in the books' units, that have to be free before any of it is listened to: all clips are set aside at once, and what isn't used comes back. */
+export const setAside = (seconds: number, kind: MediaKind, asks: Asks = {}): number => clipsIn(seconds).reduce((sum, s) => sum + charge(heldFor(s, kind, seconds, asks)), 0);

@@ -118,6 +118,19 @@ describe("Google's limit for the month", () => {
   });
 });
 
+describe("before Google's limit is reached", () => {
+  test("the owner gets one email a month at 80% of it, and another when a new limit is nearly used too", async () => {
+    const t = start(), boss = await setUp(t), mails = () => t.run(async (c) => (await c.db.query("outbox").collect()).map((m) => [m.to, m.subject])), spend = (dollars: number) => t.run((c) => c.db.insert("monthParts", { month: "2027-01:listening", slot: 0, cost: dollars * DOLLAR, held: 0 })), minute = () => t.mutation(i.models.addUpMonth, {});
+    const NEAR = ["boss@climbos.test", "80% of Google’s budget for this month is used"];
+    await spend(39.9); await minute(); expect(await mails()).toEqual([]);
+    await spend(0.1); await minute(); await minute(); expect(await mails()).toEqual([NEAR]);
+    // Changing something else says nothing again. A higher limit starts anew.
+    await t.mutation(i.models.setListen, { token: boss.token, links: false }); await minute(); expect(await mails()).toHaveLength(1);
+    await t.mutation(i.models.setListen, { token: boss.token, dollars: 60 }); await minute(); expect(await mails()).toHaveLength(1); await spend(10); await minute(); expect(await mails()).toEqual([NEAR, NEAR]);
+    vi.setSystemTime(Date.UTC(2027, 1, 2)); await minute(); expect(await mails()).toHaveLength(2);
+  });
+});
+
 describe("the settings", () => {
   test("start with the cheaper model, YouTube links on and no key, so nothing can be listened to", async () => {
     const t = start(), boss = await person(t, "boss@climbos.test");

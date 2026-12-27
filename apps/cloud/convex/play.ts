@@ -4,7 +4,7 @@ import { v } from "convex/values";
 import { CloudError } from "../client";
 import { calls, tools, type Hear } from "../host/here";
 import { host, steady, type Claimed } from "../host/hosted";
-import { listenTo } from "../host/listen";
+import { listenTo, Turn } from "../host/listen";
 import { internal } from "./_generated/api";
 import { internalAction, type ActionCtx } from "./_generated/server";
 import { MINUTE } from "./lib";
@@ -14,7 +14,7 @@ import { books } from "./listen";
 export const HERE = 8, EACH = 8;
 /** How long one action plays before it hands the test to the next. Convex ends an action after 30 minutes. */
 export const TURN = 18 * MINUTE;
-/** Then, how long it waits for what Claude is answering, which is paid for. A long report takes minutes. */
+/** Then, how long it waits for what Claude or Google is answering, which is paid for. A long report takes minutes. */
 const LANDS = 9 * MINUTE;
 /** How long a test that waits for its owner keeps its place here. */
 export const WAITS = MINUTE;
@@ -25,7 +25,7 @@ const SHOWN = 6_000_000;
 async function play(ctx: ActionCtx, claim: Claimed) {
   const cloud = calls(ctx), { uuid, lease } = claim, from = Date.now();
   // The address is only another one for climbOS's own checks on a computer of its own.
-  const hear: Hear = (...a) => listenTo({ cloud, books: books(ctx), uuid, lease, base: process.env.GOOGLE_AI_BASE_URL }, ...a);
+  const listening = new Turn(), hear: Hear = (...a) => listenTo({ cloud, books: books(ctx), turn: listening, uuid, lease, base: process.env.GOOGLE_AI_BASE_URL }, ...a);
   const played = host(claim, { cloud, gateway: { cloud, key: process.env.ANTHROPIC_API_KEY, baseURL: process.env.ANTHROPIC_BASE_URL }, parallel: EACH, pauseLimit: Infinity, links: true, shown: SHOWN }, (at) => tools(at, hear));
   // The test is read by now. Fifty visits as text beside the same visits as objects would be memory for nothing.
   Object.assign(claim, { body: "", visits: [], previous: null });
@@ -40,7 +40,10 @@ async function play(ctx: ActionCtx, claim: Claimed) {
   const goesOn = await Promise.race([played.done.then(() => false), turn]);
   clearInterval(clock);
   if (!goesOn) return;
-  const waits = await played.handOver(LANDS);
+  // Google's answers are paid for like Claude's, so they are waited for too, in the same time.
+  const ends = Date.now() + LANDS;
+  await listening.land(LANDS);
+  const waits = await played.handOver(Math.max(1000, ends - Date.now()));
   // It may have ended in the meantime. Then there is nothing to give back.
   await steady(() => cloud("runs.letGo", { uuid, lease, paused: waits })).catch((e: unknown) => { if (!(e instanceof CloudError) || e.code !== "lost_lease") throw e; });
 }
