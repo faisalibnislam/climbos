@@ -74,19 +74,20 @@ async function jobOf(ctx: Ctx, team: Id<"teams">, uuid: string) {
   return j;
 }
 
-/** Whether local MCP shows here at all, and the chat app last seen. Never fails, so the page can simply hide it. */
+/** Whether local MCP shows here at all, and the chat app last seen. `mac` says whether this person's Mac may play this team's tests. Never fails, so the page can simply hide it. */
 export const status = internalQuery({
   args: { token: v.string(), team: teamArg },
   handler: async (ctx, args) => {
-    const off = { on: false as const };
+    const off = { on: false as const, mac: false };
     if (!args.team) return off;
     const found = await person(ctx, args.token).catch(() => null);
     if (!found || found.session.client !== "mac") return off;
     const team = await ctx.db.get(args.team), m = await membership(ctx, found.user._id, args.team);
-    if (!team || team.deletedAt || !m || !(await localMcpIn(ctx, found.user, team, m))) return off;
+    if (!team || team.deletedAt || !m) return off;
+    if (!(await localMcpIn(ctx, found.user, team, m))) return { ...off, mac: await macAppIn(ctx, found.user, team, m) };
     const open = await ctx.db.query("chatJobs").withIndex("by_by", (q) => q.eq("by", found.user._id).eq("team", args.team!).eq("status", "waiting")).take(50);
     const tests = (await waitingTests(ctx, found.user._id, args.team)).length;
-    return { on: true as const, canStart: atLeast(m.role, "member"), seen: found.user.chatSeen ?? null, waiting: open.length + tests };
+    return { on: true as const, mac: true, canStart: atLeast(m.role, "member"), seen: found.user.chatSeen ?? null, waiting: open.length + tests };
   },
 });
 

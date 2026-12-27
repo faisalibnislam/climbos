@@ -63,7 +63,7 @@ describe("a new test in the Mac app", () => {
   });
   test("starts nothing paid while it isn't known whether one is connected", async () => {
     at.local = undefined; await open(site());
-    expect(start().disabled).toBe(true); expect(said()).toContain("Checking which chat app is connected.");
+    expect(start().disabled).toBe(true); expect(said()).toContain("Checking what this Mac can play.");
   });
   test("knows a chat app by its last call when the app is too old to say which are set up", async () => {
     at.status = { ...claude, connected: undefined, apps: [{ ...claude.apps[0], app: "ChatGPT", at: 9 }, claude.apps[0]] };
@@ -88,6 +88,11 @@ describe("a new test in the Mac app", () => {
     expect(shows("AI")).toBeNull();
     expect(said()).toMatch(/A chat app reads up to 40,000 words, and this text has 52,310\. climbOS’s own Claude reads it, for about \d+ credits\./);
     const p = await sent(); expect([p.place, p.chat]).toEqual(["mac", undefined]);
+  });
+  test("starts on climbOS servers in a team where this person's Mac can't play", async () => {
+    at.local = { on: false, mac: false }; await open(site());
+    expect(shows("Runs on")).toBeNull(); expect((await sent()).place).toBeUndefined();
+    at.local = { on: false, mac: true }; await open(site()); expect(shows("Runs on")).toContain("This Mac"); expect((await sent()).place).toBe("mac");
   });
   test("takes credits for listening alone when a chat app plays a film, and asks for no limit", async () => {
     at.film = true; await open({ ...pickType(blank(), "video"), limit: 1 });

@@ -63,8 +63,8 @@ describe("who has local MCP and the Mac app", () => {
     expect(await mac(t, sue)).toBeNull();
     // Everyone else: no Mac app at all, and nothing shows in the browser either.
     expect(await mac(t, ann)).toBeNull();
-    expect(await t.query(i.localMcp.status, at(ann))).toEqual({ on: false });
-    expect(await t.query(i.localMcp.status, at(boss))).toEqual({ on: false }); // the browser never shows it, even to the owner
+    expect(await t.query(i.localMcp.status, at(ann))).toEqual({ on: false, mac: false });
+    expect(await t.query(i.localMcp.status, at(boss))).toEqual({ on: false, mac: false }); // the browser never shows it, even to the owner
   });
 
   test("the Mac app is for the owner's own teams, where local MCP can be turned off for all or one, and it ends with leaving the team", async () => {
@@ -81,12 +81,12 @@ describe("who has local MCP and the Mac app", () => {
     const maxMac = (await mac(t, max))!;
     expect(await t.query(i.localMcp.status, at(maxMac))).toMatchObject({ on: true });
     await set({ user: max.user, on: false });
-    expect(await t.query(i.localMcp.status, at(maxMac))).toEqual({ on: false });
+    expect(await t.query(i.localMcp.status, at(maxMac))).toEqual({ on: false, mac: true });
     expect(await code(t.mutation(i.localMcp.create, job(maxMac)))).toBe("forbidden");
     await set({ user: max.user, on: null });
     expect(await t.query(i.localMcp.status, at(maxMac))).toMatchObject({ on: true });
     await prove(t, boss); await set({ on: false });
-    expect(await t.query(i.localMcp.status, at(maxMac))).toEqual({ on: false });
+    expect(await t.query(i.localMcp.status, at(maxMac))).toEqual({ on: false, mac: true });
     const view = await t.query(i.localMcp.adminOf, { token: boss.token, team: boss.team });
     expect(view).toMatchObject({ localMcp: false });
     expect(view.people.find((p) => p.id === max.user)).toMatchObject({ localMcp: null, has: false });

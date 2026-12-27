@@ -25,7 +25,7 @@ export function useLocalMcp() {
 /** The same, and whether it is known yet: in a browser at once, in the Mac app once the backend answered. */
 export function useLocalMcpKnown() {
   const mac = useMac(), { team } = useApp(), { data, error } = useData("localMcp.status", mac ? { team } : null, 30_000);
-  return { mcp: mac && data?.on ? data : null, known: !mac || data !== undefined || error !== undefined };
+  return { mcp: mac && data?.on ? data : null, known: !mac || data !== undefined || error !== undefined, /** Whether this Mac may play the team’s tests. */ here: mac && data?.mac !== false };
 }
 /** The chat app the person last chose, kept on this Mac. */
 export function useChatApp(): [string, (app: string) => void] {
