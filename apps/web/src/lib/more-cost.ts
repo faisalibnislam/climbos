@@ -12,14 +12,19 @@ export type Costs = {
 };
 export type Cost = { likely: number; most: number };
 /** What a test takes whose people go through one work part by part: a part that is always there, and the same again for each person. The server works it out for the very work (`readingOf` in costs.ts). */
-export type Reading = Record<keyof Cost, { base: number; each: number }> & { /** How much of the part that is always there writes down what is seen and heard. Only for something watched or heard. */ listening?: number };
+export type Reading = Record<keyof Cost, { base: number; each: number }> & { /** How much of the part that is always there writes down what is seen and heard. Only for something watched or heard. */ listening?: number; /** What has to be free for that before the test starts. More than it takes: the rest comes back. */ aside?: number };
 export const readingCost = ({ likely, most }: Reading, people: number): Cost => ({ likely: likely.base + people * likely.each, most: most.base + people * most.each });
 /** For versions, which may differ in length: what one takes on average, so that times their number it is all of them. */
-export const meanReading = (all: Reading[]): Reading => { const mean = (of: keyof Cost) => ({ base: all.reduce((n, r) => n + r[of].base, 0) / all.length, each: all.reduce((n, r) => n + r[of].each, 0) / all.length }); return { likely: mean("likely"), most: mean("most"), ...(all.some((r) => r.listening !== undefined) ? { listening: all.reduce((n, r) => n + (r.listening ?? 0), 0) / all.length } : {}) }; };
+export const meanReading = (all: Reading[]): Reading => { const mean = (of: keyof Cost) => ({ base: all.reduce((n, r) => n + r[of].base, 0) / all.length, each: all.reduce((n, r) => n + r[of].each, 0) / all.length }); return { likely: mean("likely"), most: mean("most"), ...(all.some((r) => r.listening !== undefined) ? { listening: all.reduce((n, r) => n + (r.listening ?? 0), 0) / all.length } : {}), ...(all.some((r) => r.aside !== undefined) ? { aside: all.reduce((n, r) => n + (r.aside ?? 0), 0) / all.length } : {}) }; };
 /** What the second group of three that confirms findings adds: the work is read, and written down, already. `prepare` is what reading it took. */
 export const confirmReading = (r: Reading, prepare: number) => readingCost(r, 3).likely - prepare - (r.listening ?? 0);
-/** The least a test's usual limit is when the work is long: a quarter over what is likely, since a request is held for more than it takes. Never over the most a test may spend. */
-export const roomFor = (likely: number) => Math.min(500, Math.ceil(likely * 1.25) + 2);
+/**
+ * The least a test's usual limit is when the work is long: a quarter over what is likely, since a request is held for more than it takes. Never over the most a test may spend.
+ * `aside` is what listening sets aside in the longest of `tests` that share the limit evenly: with less each of them would wait before it began.
+ */
+export const roomFor = (likely: number, aside = 0, tests = 1) => Math.min(500, Math.max(Math.ceil(likely * 1.25) + 2, Math.ceil(aside * 100) / 100 * tests));
+/** What the team is short of before `films` different ones can be listened to, or nothing. `credit` is what the page knows of its credits, in the books' units: what other tests hold isn't free. */
+export const shortOf = (credit: { balance: number; held: number }, aside: number | undefined, films = 1): number => Math.max(0, (aside ?? 0) * films - (credit.balance - credit.held) / 1_000_000);
 
 /** A test of a website, or of anything whose visits are this long. */
 export const siteCost = (c: Costs, people: number, visit?: LikelyVisit) => c.base + people * c.each[Math.min(visit?.steps ?? USUAL_VISIT, c.each.length) - 1]!;

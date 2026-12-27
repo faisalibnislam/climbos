@@ -27,7 +27,7 @@ export const eachShown = (type: string | undefined, t: Pays | undefined, total: 
  * Each is rounded down to the cent, so together they never pass the limit. Every audience gets at least MIN_LIMIT, which the caller has checked there is room for.
  */
 export function audienceShares(costs: Costs, total: number, people: number[], { type, emails, reading, writing = 0 }: { type?: string; emails?: number; /** What the work itself takes, for a test of writing. */ reading?: Reading; writing?: number } = {}): number[] {
-  const cents = (dollars: number) => Math.floor(dollars * 100 + 1e-9), all = cents(splitLimit(total - writing, people.length) >= MIN_LIMIT ? total - writing : total), least = cents(MIN_LIMIT);
+  const cents = (dollars: number) => Math.floor(dollars * 100 + 1e-9), all = cents(splitLimit(total - writing, people.length) >= MIN_LIMIT ? total - writing : total), /* Each of them may be the one that listens first, and with less than it sets aside it would wait at once. */ aside = Math.ceil((reading?.aside ?? 0) * 100 - 1e-9), least = aside * people.length <= all ? Math.max(cents(MIN_LIMIT), aside) : cents(MIN_LIMIT);
   const weights = people.map((n) => testCost(costs, n, { type, emails, reading }).likely), sum = weights.reduce((a, b) => a + b, 0), out = weights.map((w) => Math.floor((all * w) / sum + 1e-9));
   let spare = all - out.reduce((a, b) => a + b, 0);
   // A tiny audience is topped up to the least with the cents left over, then by the largest.

@@ -1,5 +1,5 @@
 // From Claude's prices to credits. Only the server may import this: a page gets the finished amounts (`Costs`), so its code holds neither the prices nor how a credit is made up. `apps/web/src/lib/costs.test.ts` watches over that.
-import { clipsOf, DOLLAR, inCredit, listening } from "@climbos/cloud/money";
+import { clipsOf, DOLLAR, inCredit, listening, setAside } from "@climbos/cloud/money";
 import { estimate, estimateJob, estimateReading, estimateText, inTest, jobs, kindOf, likelyVisit, models, MOST_SEARCHES, priceOf, type Job, type ModelUse, type Price, type ReadPart, type Subject } from "@climbos/engine";
 import type { MediaKind } from "@climbos/engine/media";
 import type { Costs, Reading } from "./more-cost";
@@ -32,6 +32,8 @@ export function costsOf(chosen: Partial<ModelUse>): Costs {
 
 /** What writing down a film or a recording this long takes, before anybody meets it. Each clip is a request of its own. It always takes credits, whoever plays the test. `model` is climbOS's own choice, and no page is told of it. */
 export const listeningOf = (seconds: number, kind: MediaKind, model?: string) => inCredit(listening(seconds, kind, model ? { model } : {}) / DOLLAR, clipsOf(seconds));
+/** What has to be free for it before the test starts, and what the test's limit has to be at least: all of it is set aside at once, and what it doesn't take comes back. */
+export const asideOf = (seconds: number, kind: MediaKind, model?: string) => setAside(seconds, kind, model ? { model } : {}) / DOLLAR;
 
 /** What a test of one work takes with these models: likely when people read as far as people do in this kind, and at most when everyone reads to its last step. `looks`: they first meet it among others. `listen`: it has to be written down first, once for everyone. */
 export function readingOf(chosen: Partial<ModelUse>, { type, form, looks, parts, listen }: { type: Subject["type"]; form?: string; looks?: boolean; parts: readonly ReadPart[]; listen?: { seconds: number; model?: string } }): Reading {
@@ -39,7 +41,7 @@ export function readingOf(chosen: Partial<ModelUse>, { type, form, looks, parts,
   const whole = (readers: number, steps: number) => { const e = estimateReading(use, readers, parts, { steps, looks }); return inCredit(e.dollars, e.requests + OTHERS); };
   const heard = listen ? listeningOf(listen.seconds, type as MediaKind, listen.model) : 0;
   const line = (steps: number) => { const one = whole(1, steps), each = whole(2, steps) - one; return { base: one - each + heard, each }; };
-  return { likely: line(Math.min(likelyVisit({ subject })?.steps ?? most, most)), most: line(most), ...(listen ? { listening: heard } : {}) };
+  return { likely: line(Math.min(likelyVisit({ subject })?.steps ?? most, most)), most: line(most), ...(listen ? { listening: heard, aside: asideOf(listen.seconds, type as MediaKind, listen.model) } : {}) };
 }
 
 /** What the platform owner sees in Admin: dollars at Anthropic for each job, each starting point and each model. */
