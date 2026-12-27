@@ -1,5 +1,5 @@
 // One buyer's browser in a battle: a list of our own, and one website at a time beside it. Every website gets the same careful rules, the team's own too: no form and no script's
-// post is sent, so nothing favours one or hints at whose it is. Only robots.txt is asked of the others alone. Each is opened in a browser context of its own. Whatever leads from one website to another (a link, a redirect, a popup) ends the
+// post is sent, so nothing favours one or hints at whose it is. Only robots.txt is asked of the others alone. Each website takes one buyer at a time, or the team's own would get everybody who finds a competitor taken. Each is opened in a browser context of its own. Whatever leads from one website to another (a link, a redirect, a popup) ends the
 // one context and begins the other, so no rule can follow someone to the wrong place. A page of nobody's, such as a checkout elsewhere, stays in the context that opened it.
 import { CHOICES, CHOICE_PATH, cutUnits, namesOf, openSites, sameTwice, siteAt, type Around, type Auditor, type Browser, type Device, type Need, type NotVisited, type OpenSite, type Page, type Point, type Run } from "@climbos/engine";
 import { REFUSES } from "@climbos/cloud/robots";
@@ -13,7 +13,7 @@ import { UNSURE, type Manners } from "./polite.ts";
 
 /** How often in a row opening a website may lead on to another one. */
 const MOST_HOPS = 4;
-/** How long a battle is paused before the buyers on a competitor's website give their turn back, and how often that is looked at, in milliseconds. */
+/** How long a battle is paused before the buyers on a website give their turn back, and how often that is looked at, in milliseconds. */
 const REST_AFTER = 60_000, LOOKS = 500;
 /** The team's own website may be opened wherever its owner sends people. */
 const OWN = { may: async () => "yes" as const };
@@ -77,7 +77,7 @@ export class BattleBrowser implements Browser {
     if (!this.o.paused?.()) { this.pausedAt = null; if (this.resting && !this.waking) this.wake(); return; }
     this.pausedAt ??= Date.now();
     const { on } = this;
-    if (!on || on.site.own || this.doing || this.resting || this.waking || on.b.crashed || on.b.died || Date.now() - this.pausedAt < (this.o.restAfter ?? REST_AFTER)) return;
+    if (!on || this.doing || this.resting || this.waking || on.b.crashed || on.b.died || Date.now() - this.pausedAt < (this.o.restAfter ?? REST_AFTER)) return;
     const rest = { way: { site: on.site, url: on.b.tab.url(), from: on.from } as Way, y: 0, ready: Promise.resolve() };
     this.resting = rest;
     rest.ready = (async () => { rest.y = (await on.b.state()).y; await this.leave(); })();
@@ -126,7 +126,7 @@ export class BattleBrowser implements Browser {
       await this.leave();
       this.list.away = false;
       if (hops > MOST_HOPS) { this.failed = "The site kept sending the visit elsewhere."; break; }
-      const free = site.own ? () => {} : await o.turns.take(hostOf(site), o.most ?? MOST_WAIT, signal);
+      const free = await o.turns.take(hostOf(site), o.most ?? MOST_WAIT, signal);
       if (!free) { this.busy = site.id; break; }
       let b: CloudBrowser | null = null, engine: Engine | null = null;
       try {
@@ -208,7 +208,7 @@ export class BattleBrowser implements Browser {
 /** An action that is left out has nothing to say. */
 const NOTHING = { is: undefined };
 
-/** How long the look at a competitor waits for its turn. After that it goes ahead: one page is no visit, and a test shouldn't stand still for another one. */
+/** How long the look at a website waits for its turn. After that it goes ahead: one page is no visit, and a test shouldn't stand still for another one. */
 const LOOK_WAIT = 120_000;
 /** The most letters kept of a website's first page. The report's writer gets the start of it. */
 const MOST_TEXT = 6000;
@@ -219,7 +219,7 @@ type Look = { engine: Engine; proxy: Proxy; manners: Manners; turns: Turns };
 async function look<T>(s: OpenSite, { engine, proxy, manners, turns }: Look, signal: AbortSignal, seen: (b: CloudBrowser, seconds: number) => Promise<T>): Promise<T> {
   const careful = s.own ? undefined : manners, rules = careful ?? OWN;
   if (careful) { const said = await careful.may(s.url, signal); if (said !== "yes") throw new Error(said === "no" ? REFUSES : UNSURE); }
-  const free = s.own ? null : await turns.take(hostOf(s), LOOK_WAIT, signal);
+  const free = await turns.take(hostOf(s), LOOK_WAIT, signal);
   try {
     const b = await CloudBrowser.open(engine, "desktop", "none", proxy, signal, null, undefined, undefined, undefined, rules);
     try {

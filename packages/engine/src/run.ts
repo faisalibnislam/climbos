@@ -2,7 +2,7 @@
 import { Analyst, type Known, problemId } from "./analyst.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
 import { askAssistant, NoAnswer } from "./answer.ts";
-import { battleSite, openSites, tooFew } from "./battle.ts";
+import { battleSite, buyersAtOnce, openSites, tooFew } from "./battle.ts";
 import { type Brain, BUSY_PAUSE, chatApp, ClaudeError, NOT_BY_CHAT, Waited, type Waits, type Reply, type Request } from "./claude.ts";
 import { dollars } from "./prices.ts";
 import { workOf } from "./staying.ts";
@@ -371,7 +371,8 @@ export class RunEngine {
         }
       }
     };
-    await Promise.all(Array.from({ length: Math.max(1, Math.min(run.setup.parallelVisitors, waiting.length)) }, worker));
+    const { parallelVisitors: asked } = run.setup, atOnce = run.setup.battle ? buyersAtOnce(openSites(run).length, asked) : asked;
+    await Promise.all(Array.from({ length: Math.max(1, Math.min(atOnce, waiting.length)) }, worker));
     if (fatal) throw fatal;
   }
 

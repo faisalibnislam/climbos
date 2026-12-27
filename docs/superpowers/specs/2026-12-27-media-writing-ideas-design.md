@@ -39,7 +39,7 @@ This would make it a failure: a report that sounds sure about music nobody heard
 | Where in the Mac app | On the Mac by default, for every test it can play |
 | Mac closed midway | The test waits and carries on by itself. It never moves to the cloud |
 | Long books with the chat app | Up to 40,000 words. Above that, paid Claude, with the credits shown first |
-| Competitor Battle | 10 buyers, at most 25. One at a time on each competitor's site |
+| Competitor Battle | 10 buyers, at most 25. One at a time on each site, yours too, and one buyer fewer at once than there are sites |
 | Convex | On the Professional plan (as the owner says; confirm in the dashboard before step 1 ends) |
 | Release | Everything at once, for all customers |
 

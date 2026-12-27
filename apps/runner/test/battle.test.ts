@@ -185,7 +185,7 @@ describe("rules for each website, in one visit", () => {
 });
 
 describe("two buyers", () => {
-  test("never have the same competitor open at once, and the second gets the list back when it takes too long", async () => {
+  test("never have the same website open at once, the team's own neither, and the second gets the list back when it takes too long", async () => {
     const theirs = await shop("Mill Lane"), mine = await shop("Larkfield"), sites = [site("a", "Mill Lane", theirs.base), site("own", "Larkfield", mine.base, true)], turns = new Turns();
     const [one, two] = [await buyer(sites, { turns, most: 400 }), await buyer(sites, { turns, most: 400 })];
     await click(one, 'a[href="/go/1"]');
@@ -193,9 +193,9 @@ describe("two buyers", () => {
     await click(two, 'a[href="/go/1"]');
     expect([...await where(two), two.takeEvents().busy]).toEqual([null, "/", "a"]);
     expect(theirs.requests.length).toBe(from);
-    // The team's own takes any number of them.
+    // The team's own is no easier to get into.
     await click(two, 'a[href="/go/2"]'); await one.open(CHOICES); await click(one, 'a[href="/go/2"]');
-    expect([(await where(one))[0], (await where(two))[0]]).toEqual(["own", "own"]);
+    expect([(await where(two))[0], ...await where(one), one.takeEvents().busy]).toEqual(["own", null, "/", "own"]);
     await two.open(CHOICES); await click(two, 'a[href="/go/1"]');
     expect([(await where(two))[0], two.takeEvents().busy]).toEqual(["a", null]);
   }, 90_000);
@@ -268,6 +268,19 @@ describe("a paused battle", () => {
     expect(one.takeEvents()).toMatchObject({ busy: null, loadError: null });
     await click(one, "#deep");
     expect(await where(one)).toEqual(["a", "/deep"]);
+  }, 60_000);
+
+  test("gives the turn on the team's own website back as well", async () => {
+    let paused = false;
+    const mine = await shop("Larkfield"), sites = [site("a", "Mill Lane", (await shop("Mill Lane")).base), site("own", "Larkfield", mine.base, true)], turns = new Turns(), one = await buyer(sites, { turns, paused: () => paused, restAfter: 300 });
+    await click(one, 'a[href="/go/2"]');
+    expect(await turns.take(new URL(mine.base).host, 10)).toBeNull();
+    paused = true;
+    await pause(3500);
+    const free = (await turns.take(new URL(mine.base).host, 10))!;
+    expect(free).toBeTypeOf("function");
+    free(); paused = false;
+    expect((await one.state()).site).toBe("own");
   }, 60_000);
 
   test("waits for its turn like anyone else when it goes on, and what was meant for the page never lands on the list", async () => {

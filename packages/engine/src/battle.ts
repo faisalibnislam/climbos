@@ -80,6 +80,11 @@ export function placed<T extends BattleSite>(sites: readonly T[], visitor: numbe
   if (n % 2 && round % 2) turns.reverse();
   return turns.map((t) => dealt[(t + shift) % n]!);
 }
+/**
+ * How many buyers go at once, when `asked` could. Every website takes one buyer at a time, the team's own too, or people would drift to it whenever a competitor is taken. One buyer
+ * fewer than there are websites means that one is always free, and the waits stay short. With two websites that is one buyer after another.
+ */
+export const buyersAtOnce = (sites: number, asked: number) => Math.max(1, Math.min(asked, sites - 1));
 /** Which buyer a visit is, counted from 0, from its id such as V03. */
 export const buyerNo = (visit: Pick<Visit, "id">) => Math.max(0, Number(/\d+$/.exec(visit.id)?.[0] ?? 1) - 1);
 

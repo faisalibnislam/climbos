@@ -54,10 +54,10 @@ export class Doors {
 /** One for the whole machine, over every test it plays. */
 export const doors = new Doors();
 
-/** How long a buyer waits for a competitor's website that another buyer is on, before they get their list back instead. */
-export const MOST_WAIT = 60_000;
+/** How long a buyer waits for a website that another buyer is on, before they get their list back instead: as long as a usual visit to one takes, so whoever is there has mostly left by then. */
+export const MOST_WAIT = 180_000;
 /**
- * One buyer at a time on each competitor's website, over every battle this machine plays. Nobody asks for a turn while they hold one: a buyer gives back the
+ * One buyer at a time on each website, the team's own too, over every battle this machine plays. Two shops on one marketplace share a host, and so a turn. Nobody asks for a turn while they hold one: a buyer gives back the
  * website they leave before they wait for the next (see battle.ts). So whoever holds a turn waits for nobody, and nothing can lock up.
  */
 export class Turns {
