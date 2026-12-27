@@ -27,7 +27,7 @@ const workLine = (w: Work) => `- Work: ${w.level === "owner" ? `You own a busine
 const mediaLine = (m: Media) => `- Media: ${m.networks.length ? `You use ${list(m.networks.map((n) => networks[n]))}.` : "You don't use social networks."} ${inboxes[m.inbox]} ${m.adBlocker ? "You use an ad blocker, so you see few ads." : "You don't block ads."}`;
 
 /** Kinds of test where it matters where people live and how they pay. How they get online isn't told: every page loads at the study's own speed, so someone told of a slow connection would only blame the website for it. */
-const HOME = new Set(["website", "page", "prototype", "appListing", "productEmail", "searchAd", "look"]);
+const HOME = new Set(["website", "page", "prototype", "appListing", "productEmail", "searchAd", "look", "idea"]);
 const places: Record<Life["place"], string> = { metropolis: "a very large city", city: "a city", town: "a small town", village: "a village" };
 const either = (words: string[]) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} or ${words.at(-1)}` : words[0] ?? "");
 const homeLine = (l: Life) => `- Home: You live in ${l.region}${/^an? /.test(l.region) ? "" : `, in ${places[l.place]}`}, ${l.home}.${l.pays.length ? ` Online, you pay with ${either(l.pays)}.` : ""}${l.speaks?.length ? ` You also speak ${list(l.speaks)}.` : ""}`;

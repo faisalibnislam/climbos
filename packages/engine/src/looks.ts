@@ -32,10 +32,10 @@ export function lookMaterial(subject: Subject, stills: string[] = []): Material 
 
 /** What somebody answered to a kind's own questions, all parts together. A later answer of the same name counts. */
 export const answersOf = (v: Pick<Visit, "steps">): OwnAnswers => Object.assign({}, ...v.steps.map((s) => s.act.answers ?? {})) as OwnAnswers;
-const texts = (x: OwnAnswers[string] | undefined): string[] => (Array.isArray(x) ? x.filter((y): y is string => typeof y === "string").map((y) => y.trim()).filter(Boolean) : []);
-const said = (x: OwnAnswers[string] | undefined): string => (typeof x === "string" ? x.trim() : "");
+export const texts = (x: OwnAnswers[string] | undefined): string[] => (Array.isArray(x) ? x.filter((y): y is string => typeof y === "string").map((y) => y.trim()).filter(Boolean) : []);
+export const said = (x: OwnAnswers[string] | undefined): string => (typeof x === "string" ? x.trim() : "");
 /** Whoever said the same, together, most of them first. */
-function together(all: { said: string; visitor: string }[]): { said: string; visitors: string[] }[] {
+export function together(all: { said: string; visitor: string }[]): { said: string; visitors: string[] }[] {
   const by = new Map<string, { said: string; visitors: string[] }>();
   for (const x of all) { const key = x.said.toLowerCase(), one = by.get(key); if (!one) by.set(key, { said: x.said, visitors: [x.visitor] }); else if (!one.visitors.includes(x.visitor)) one.visitors.push(x.visitor); }
   return [...by.values()].sort((a, b) => b.visitors.length - a.visitors.length || (a.said < b.said ? -1 : 1));

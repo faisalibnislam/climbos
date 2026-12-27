@@ -1195,6 +1195,14 @@
       {
         "id" : "screen",
         "title" : "First screen"
+      },
+      {
+        "id" : "idea",
+        "title" : "Business idea"
+      },
+      {
+        "id" : "pricing",
+        "title" : "Pricing"
       }
     ],
     "group" : [

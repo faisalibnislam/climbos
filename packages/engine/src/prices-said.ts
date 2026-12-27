@@ -1,0 +1,60 @@
+// The four prices people name for a thing, as ranges. Every currency stays by itself: a rate of exchange says nothing of what something is worth to somebody there.
+import { answersOf, said } from "./looks.ts";
+import { completed, type Run } from "./types.ts";
+
+/** So cheap that they'd doubt it, good value, getting expensive, and too expensive. */
+export type FourPrices = { cheap: number; good: number; dear: number; tooDear: number };
+const FOUR = ["cheap", "good", "dear", "tooDear"] as const;
+/** The middle answer, and between which two prices half of the answers lie. */
+type Spread = { low: number; middle: number; high: number };
+/** `of` answers were given and `used` are in the figures. In `reordered` of those two neighbouring prices were swapped. `left` were a muddle, and `never` would pay nothing at all. */
+export type Range = { currency: string; of: number; used: number; reordered: number; left: number; never: number } & Record<(typeof FOUR)[number], Spread>;
+
+/** Fewer answers than this make no range. */
+const LEAST = 5;
+/** Nobody finds a price good and only a hundred times as much too dear. That is cents for one and dollars for the other. */
+const APART = 100;
+
+/** The four prices in order, or null when nobody could say what was meant. Two neighbours that changed places were only written down the wrong way round. */
+function inOrder(p: FourPrices): { all: number[]; swapped: boolean } | null {
+  const all = FOUR.map((k) => Number(p[k]));
+  if (all.some((x) => !Number.isFinite(x) || x < 0)) return null;
+  const wrong = all.flatMap((x, i) => all.slice(i + 1).filter((y) => y < x)).length, sorted = [...all].sort((a, b) => a - b), least = sorted.find((x) => x > 0) ?? 0;
+  return wrong > 1 || sorted[3]! > Math.max(sorted[1]!, least) * APART ? null : { all: sorted, swapped: wrong === 1 };
+}
+const at = (sorted: number[], share: number) => { const n = (sorted.length - 1) * share, low = Math.floor(n); return sorted[low]! + ((sorted[low + 1] ?? sorted[low]!) - sorted[low]!) * (n - low); };
+const cents = (n: number) => Math.round(n * 100) / 100;
+
+/** What a group of people said in one currency. Null when fewer than five answers can be used. */
+export function ranges(said: FourPrices[], currency: string): Range | null {
+  const never = said.filter((p) => FOUR.every((k) => Number(p[k]) === 0)).length, read = said.filter((p) => !FOUR.every((k) => Number(p[k]) === 0)).map(inOrder), used = read.filter((r) => r !== null);
+  if (used.length < LEAST) return null;
+  const spread = (i: number): Spread => { const all = used.map((r) => r.all[i]!).sort((a, b) => a - b); return { low: cents(at(all, 0.25)), middle: cents(at(all, 0.5)), high: cents(at(all, 0.75)) }; };
+  return { currency, of: said.length, used: used.length, reordered: used.filter((r) => r.swapped).length, left: read.length - used.length, never, cheap: spread(0), good: spread(1), dear: spread(2), tooDear: spread(3) };
+}
+
+/** What a price can be for, as people are asked. `fields.per` names one when the test settles it for everybody. */
+export const PRICE_PER = ["once", "month", "year", "use"] as const;
+export type PricePer = (typeof PRICE_PER)[number];
+export const pricePer = (per: string | undefined): PricePer | undefined => PRICE_PER.find((p) => p === per);
+
+/** `few` are those whose currency has too few answers for a range, `unread` those whose currency nobody can read, and `worth` is what people say it is worth to them, in a sentence. */
+export type PricesSaid = { ranges: (Range & { per: PricePer })[]; few: { currency: string; per: PricePer; visitors: string[] }[]; unread: string[]; worth: { visitor: string; said: string }[] };
+/** The prices of a whole test, most answers first. Null when nobody was asked for any. */
+export function pricesSaid(run: Run): PricesSaid | null {
+  if (run.setup.subject?.type !== "idea") return null;
+  const fixed = pricePer(run.setup.subject.fields.per), by = new Map<string, { currency: string; per: PricePer; all: { visitor: string; prices: FourPrices }[] }>(), unread: string[] = [], worth: PricesSaid["worth"] = [];
+  for (const v of completed(run)) {
+    const a = answersOf(v);
+    if (a.cheap === undefined) continue;
+    if (said(a.worth)) worth.push({ visitor: v.id, said: said(a.worth) });
+    const currency = said(a.currency).toUpperCase(), per = fixed ?? pricePer(said(a.per)) ?? "once";
+    if (!/^[A-Z]{3}$/.test(currency)) { unread.push(v.id); continue; }
+    const key = `${currency} ${per}`, one = by.get(key) ?? { currency, per, all: [] };
+    by.set(key, one);
+    one.all.push({ visitor: v.id, prices: Object.fromEntries(FOUR.map((k) => [k, Number(a[k])])) as FourPrices });
+  }
+  if (!by.size && !unread.length) return null;
+  const all = [...by.values()].sort((a, b) => b.all.length - a.all.length || (`${a.currency} ${a.per}` < `${b.currency} ${b.per}` ? -1 : 1)), read = all.map((g) => ({ g, range: ranges(g.all.map((x) => x.prices), g.currency) }));
+  return { ranges: read.flatMap(({ g, range }) => (range ? [{ ...range, per: g.per }] : [])), few: read.flatMap(({ g, range }) => (range ? [] : [{ currency: g.currency, per: g.per, visitors: g.all.map((x) => x.visitor) }])), unread, worth };
+}
