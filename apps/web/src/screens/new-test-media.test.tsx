@@ -92,6 +92,10 @@ describe("a link", () => {
     await act(async () => { draft.now = { ...draft.now, subject: { ...draft.now.subject!, fields: { ...draft.now.subject!.fields, min: "12", sec: "34" } } }; }); await clear(); await step(3);
     expect(start().disabled).toBe(false); expect(said()).toContain("One hour, 12:34");
   });
+  test("nothing starts while nobody can listen, and the form says so", async () => {
+    at.about = { ready: false, links: true }; await open(); await add(); await until(() => said().includes("The small copy has arrived"));
+    expect(said()).toContain("Video and sound can’t be tested at the moment. Try again later."); await step(3); expect(start().disabled).toBe(true);
+  });
   test("isn't offered while links are off, nor for sound", async () => {
     at.about = { ready: true, links: false }; await open(); expect(said()).not.toContain("YouTube link");
     at.about = { ready: true, links: true }; await clear(); await open("song"); expect(said()).not.toContain("YouTube link");

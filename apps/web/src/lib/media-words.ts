@@ -32,6 +32,6 @@ export const thingOf = (type: MediaKind): string => ({ video: "video", song: "so
 export const noMedia = (type: MediaKind) => `Add the ${thingOf(type)} to test.`;
 /** Said of an ad without one: at the end people are asked whose it was, and somebody has to know. */
 export const NO_BRAND = "Type whose ad it is.";
-export const SAME_MEDIA = "Make the versions different.", MAC_MEDIA = "A test of video or sound runs on climbOS servers.", NO_LINK = "Paste the address of a YouTube video, such as youtube.com/watch?v=…", NO_LENGTH = "Type how long the video is.", LONG_LINK = `A test takes up to ${MOST_MINUTES} minutes, so choose a shorter video.`, NO_LINKS = "YouTube links can’t be tested at the moment, so add the video file.";
+export const SAME_MEDIA = "Make the versions different.", MAC_MEDIA = "A test of video or sound runs on climbOS servers.", NO_LINK = "Paste the address of a YouTube video, such as youtube.com/watch?v=…", NO_LENGTH = "Type how long the video is.", LONG_LINK = `A test takes up to ${MOST_MINUTES} minutes, so choose a shorter video.`, NOT_NOW = "Video and sound can’t be tested at the moment.", NO_LINKS = "YouTube links can’t be tested at the moment, so add the video file.";
 /** A length as people read it, such as 1:05 and 1:02:05. */
 export const lengthSaid = (seconds: number) => { const s = Math.round(seconds), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), two = (n: number) => String(n).padStart(2, "0"); return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`; };

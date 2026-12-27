@@ -75,7 +75,7 @@ export function StepPicture({ run, visit, step, className, point = true }: { run
       <div className={cx("relative grid place-items-center overflow-hidden bg-surface-2", className)} style={{ aspectRatio: "16/10" }}>
         {still
           // eslint-disable-next-line @next/next/no-img-element
-          ? <img src={`/api/images/${run}/${step.screenshot}?team=${team}`} alt={name} className="size-full object-contain" onError={() => setMissing(step.screenshot)} />
+          ? <img src={`/api/images/${run}/${step.screenshot}?team=${team}`} alt={name} /* Apart from the grid, whose row would grow with an upright picture and cut it off. */ className="absolute inset-0 size-full object-contain" onError={() => setMissing(step.screenshot)} />
           : <p className="line-clamp-3 max-w-full px-4 text-center font-display text-[20px] leading-[1.2] text-balance break-words">{name}</p>}
       </div>
     );

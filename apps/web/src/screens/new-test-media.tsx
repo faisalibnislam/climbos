@@ -9,7 +9,7 @@ import { genresOf, lookOf } from "@/lib/first-look";
 import { plural } from "@/lib/format";
 import { addCover, addMedia, allowSending, backFrom, clearMedia, dropMedia, isBusy, isSent, isStale, keptOf, mediaOf, newMedia, removeCover, sendAgain, typeLink, useMedia } from "@/lib/media";
 import { byLink, typedLength } from "@/lib/media-draft";
-import { ASKS, isMedia, kindOfMedia, lengthSaid, mediaForm, metAs, MOST_MINUTES, mostOf, NO_LINKS, thingOf, typedOf, type MediaForm as Form, type MediaKind } from "@/lib/media-words";
+import { ASKS, isMedia, kindOfMedia, lengthSaid, mediaForm, metAs, MOST_MINUTES, mostOf, NO_LINKS, NOT_NOW, thingOf, typedOf, type MediaForm as Form, type MediaKind } from "@/lib/media-words";
 import { versionsOf } from "@/lib/social-draft";
 import { keepWorks, keptWorks, placeOf, type KeptWork } from "@/lib/works";
 import { MOST_TITLE } from "@/lib/writing-words";
@@ -230,7 +230,7 @@ function MediaForm({ d, set, team }: FormProps & { team: TeamId }) {
   return (
     <>
       <LeaveAsks />
-      {about?.ready === false && <Notice tone="amber" text="Video and sound can’t be tested at the moment. Try again later." />}
+      {about?.ready === false && <Notice tone="amber" text={`${NOT_NOW} Try again later.`} />}
       <section className="flex flex-col gap-2">
         <h2 className="text-section-title">What is it?</h2>
         <Segmented<Form> label="What it is" value={form} options={forms.map((id) => ({ id, title: FORMS[id].title }))} onChange={(id) => field("form", id, { template: undefined })} />
@@ -242,13 +242,13 @@ function MediaForm({ d, set, team }: FormProps & { team: TeamId }) {
         <MayTest what={s.type === "video" ? "videos" : "recordings"} />
       </section>
       <section className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1"><h2 className="text-section-title">{f.others ? "How people first meet it" : form === "other" ? "What comes with it" : "What it is for"}</h2>
+        <div className="flex flex-col gap-1"><h2 className="text-section-title">{f.others ? "How people first meet it" : form === "other" ? "What comes with it" : s.type === "audioAd" ? "What it is for" : "Its name"}</h2>
           <Note>{f.others ? `With ${form === "chapter" ? "the name of the book" : "a title"}, ${readers} first pick among eight ${f.others}.` : s.type === "audioAd" ? "It plays between two songs, and nobody is told what it is." : `${capital(readers)} ${f.told}`}</Note></div>
         <AboutOf {...one} />
         {genres.length > 1 && <div className="flex min-w-0 flex-col gap-1"><span aria-hidden="true" className="text-ui font-medium">{topicOf(form)} (optional)</span><Select<string> label={topicOf(form)} className="w-full" value={genres.some((g) => g.title === s.fields?.genre) ? s.fields!.genre! : ""} options={["", ...genres.map((g) => g.title)]} title={(g) => g || "Not chosen"} onChange={(g) => field("genre", g)} /><Note>The made-up ones around it are of the same kind.</Note></div>}
         {f.others && <SeeFirst form={form} title={title} line={met.line} genre={s.fields?.genre} cover={m.cover ?? (linked ? m.tube?.picture : undefined)} others={f.others} team={team} />}
       </section>
-      {any && <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-3 gap-y-1"><Note>What you type is kept in this browser until you start.</Note><Button size="small" kind="ghost" onClick={() => setClearing(true)}>Clear the form</Button></div>}
+      {any && <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-3 gap-y-1"><Note>Kept in this browser until you start.</Note><Button size="small" kind="ghost" onClick={() => setClearing(true)}>Clear the form</Button></div>}
       <Confirm open={clearing} title="Clear the form?" text={`The ${what} and what you typed about it are taken out. The file on your computer stays as it is.`} actions={[{ title: "Clear", danger: true, onClick: clear }]} onClose={() => setClearing(false)} />
       <Versions d={d} set={set} note="The same people get every version.">
         {(v, n, edit) => { const p: OneProps = { s: v as OneProps["s"], form, team, of: ` of version ${"BC"[n]}`, change: edit }; return <><MediaOf {...p} links={links} /><AboutOf {...p} /></>; }}

@@ -6,7 +6,7 @@ import { partsAhead, readPrepared, watchPage, type PreparedFile } from "@climbos
 import { cut } from "@climbos/cloud/cut";
 import { CLIPS, MOST_CLIP, PREPARED } from "@climbos/cloud/uploads";
 import { oneLine } from "@/lib/subject-lines";
-import { isMedia, kindOfMedia, LONG_LINK, mediaForm, MOST_MINUTES, NO_BRAND, NO_LENGTH, noMedia, SAME_MEDIA, thingOf, typedOf, type MediaKind } from "@/lib/media-words";
+import { isMedia, kindOfMedia, LONG_LINK, mediaForm, MOST_MINUTES, NO_BRAND, NO_LENGTH, noMedia, NOT_NOW, SAME_MEDIA, thingOf, typedOf, type MediaKind } from "@/lib/media-words";
 import { MOST_TITLE, ORDERS } from "@/lib/writing-words";
 import { cloud, CloudError } from "./cloud";
 import { filesOf, readFiles, scenePicture, type Here } from "./files";
@@ -83,7 +83,7 @@ async function mediaOf(here: Here, { s, ids }: Shape): Promise<Work> {
 }
 /** What a test is of, or every version of it. The first one's trouble is told first, whichever was read soonest. */
 export async function mediaOfAll(here: Here, shapes: Shape[]): Promise<Work[]> {
-  if (!(await listener()).ready) return bad("Video and sound can’t be tested at the moment, so nothing was started or charged.");
+  if (!(await listener()).ready) return bad(`${NOT_NOW} Nothing was started or charged.`);
   const got = (await Promise.allSettled(shapes.map((s) => mediaOf(here, s)))).map((r) => { if (r.status === "rejected") throw r.reason; return r.value; });
   if (got.some((w) => w.form !== got[0]!.form)) return bad(`Every version must be the same kind of ${thingOf(got[0]!.subject.type as MediaKind)}.`);
   // What people get decides, so another file name doesn't make a version different.

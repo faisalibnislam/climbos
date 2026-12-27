@@ -45,7 +45,11 @@ function lines(ctx: CanvasRenderingContext2D, text: string, width: number, most:
 function draw(ctx: CanvasRenderingContext2D, frames: Frame[], n: number, ms: number, images: Map<string, HTMLImageElement>, glide: boolean) {
   const f = frames[n]!, b = box(f), img = images.get(`${f.uuid}/${f.step.screenshot}`);
   ctx.fillStyle = COLORS.back; ctx.fillRect(0, 0, W, H);
-  if (img?.complete && img.naturalWidth) ctx.drawImage(img, b.x, b.y, b.w, b.h);
+  if (img?.complete && img.naturalWidth) {
+    // A still of a film has a shape of its own, so it is fitted in whole. A screenshot has that of the device.
+    const by = f.step.part === undefined ? 0 : Math.min(W / img.naturalWidth, SHOT / img.naturalHeight), w = img.naturalWidth * by, h = img.naturalHeight * by;
+    if (by) ctx.drawImage(img, (W - w) / 2, (SHOT - h) / 2, w, h); else ctx.drawImage(img, b.x, b.y, b.w, b.h);
+  }
   else { ctx.fillStyle = COLORS.soft; ctx.font = `500 22px ${FONT}`; ctx.textAlign = "center"; ctx.fillText(!f.step.screenshot || img?.dataset.failed ? "No screenshot" : "Loading the screenshot", W / 2, SHOT / 2); ctx.textAlign = "left"; }
   // The pointer glides from where it was on the step before, or from the middle.
   const prev = n > 0 && frames[n - 1]!.visit === f.visit ? pointOf(frames[n - 1]) : null, to = pointOf(f), from = prev ?? (to ? [b.x + b.w / 2, b.y + b.h / 2] as [number, number] : null);

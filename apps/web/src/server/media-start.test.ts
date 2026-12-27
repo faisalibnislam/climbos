@@ -109,7 +109,7 @@ describe("a file", () => {
   });
   test("starts nothing while nobody can listen", async () => {
     can.ready = false;
-    expect(await failure(prepare(who, asked("video", store(short(), [["clip-1.mp4", "video/mp4", film]]), { form: "short" }), start))).toBe("Video and sound can’t be tested at the moment, so nothing was started or charged.");
+    expect(await failure(prepare(who, asked("video", store(short(), [["clip-1.mp4", "video/mp4", film]]), { form: "short" }), start))).toBe("Video and sound can’t be tested at the moment. Nothing was started or charged.");
   });
 });
 describe("a YouTube link", () => {

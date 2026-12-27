@@ -43,7 +43,7 @@ import { isWriting } from "@/lib/writing-words";
 import { useWorks } from "@/lib/works";
 import { useMedia } from "@/lib/media";
 import { forgetSent, mediaCost, sendMedia, wordsOfMedia } from "@/lib/media-draft";
-import { isMedia, thingOf } from "@/lib/media-words";
+import { isMedia, NOT_NOW, thingOf } from "@/lib/media-words";
 import { forgetMedia, listeningTo, MEDIA_PAGES, mediaSaid } from "./new-test-media";
 import { ANSWER_LINE, MORE_FORMS, moreDoing, peopleNote, TranslatedSection } from "./new-test-kinds";
 import { confirmCost, confirmReading, meanReading, readingCost, roomFor, siteCost, testCost } from "@/lib/more-cost";
@@ -151,7 +151,7 @@ function Starting() {
   const versions = page ? versionsOf(d).length + 1 : 1, compared = versions > 1, plays = playsOn(d);
   // A novel, a script or an article: its text is in this browser, and what it takes is worked out on the server from how long its parts are.
   useWorks(); useMedia();
-  const parts = media ? mediaCost(d) : written ? costAsked(d) : null, { data: readings } = useData("tests.readingCost", parts && { team, ...parts }), reading = readings && meanReading(readings), { data: may } = useData("assets.mayTest", written ? {} : null), [sending, setSending] = useState<number | null>(null);
+  const parts = media ? mediaCost(d) : written ? costAsked(d) : null, { data: readings } = useData("tests.readingCost", parts && { team, ...parts }), reading = readings && meanReading(readings), { data: may } = useData("assets.mayTest", written ? {} : null), { data: ears } = useData("media.about", media ? { team } : null), /* Nobody can listen now, so nothing of it could start. */ deaf = ears?.ready === false, [sending, setSending] = useState<number | null>(null);
   const canChat = Boolean(mcp?.canStart) && !compared && !two && !scheduled && !quick && macPages && type !== "aiAnswer", chat = canChat && byChat ? chatApp : null, mac = useMac();
   const ticked = (d.sets.length ? d.sets : [d.set]).flatMap((id) => sets.filter((x) => x.id === id)), whole = ticked.length ? ticked : [sets[0]!], /* Only people whose first language it is read a translated page. */ picked = language ? whole.map((g) => ({ ...g, people: readersOf(g.people, language) })) : whole;
   // The website's panel, when it has one: the same people as last time, who remember. It plays one test at a time.
@@ -204,9 +204,10 @@ function Starting() {
   const byAudience = () => { const all = t ? audienceShares(t.costs, limit, counts, { type, emails, reading, writing: writingAhead(type, t, ahead) }) : [eachShown(type, t, limit, picked.length, ahead)], [low, high] = [Math.min(...all), Math.max(...all)].map(limitSaid); return low === high ? `For all audiences together: ${low} each` : `For all audiences together, shared by size: ${low} to ${high} each`; };
   const url = webAddress(placed.address), macSignIns = useMacSignIns(), local = !page && url !== null && isPrivate(url) && !here, broke = credit !== undefined && credit.balance <= 0 && (media ? /* Somebody has to listen first, and that always takes credits. */ t?.pays !== "climbos" : !own && !chat);
   const credits = useMoreCredit(broke && !me.staff);
-  const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && !page && d.signedIn && !saved && !chat, typedWhy = subjectWhy(placed, type === "aiAnswer" ? Math.max(...counts) + (confirm ? 3 : 0) : Math.min(...counts)), subject = typedWhy ?? translatedWhy(d, picked), empty = panel || late ? undefined : (many ? picked : [people]).find((g) => !g.people.length), held = late || empty !== undefined || (page ? !home : !url) || local || needs || asking || subject !== null || (written && !may?.on) || (chat !== null && unheard !== null) || (two && (!second || isPrivate(second) || second === url)) || (typed.length > 0 && extraWrong) || site.waits || (!page && d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
+  const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && !page && d.signedIn && !saved && !chat, typedWhy = subjectWhy(placed, type === "aiAnswer" ? Math.max(...counts) + (confirm ? 3 : 0) : Math.min(...counts)), subject = typedWhy ?? translatedWhy(d, picked), empty = panel || late ? undefined : (many ? picked : [people]).find((g) => !g.people.length), held = late || deaf || empty !== undefined || (page ? !home : !url) || local || needs || asking || subject !== null || (written && !may?.on) || (chat !== null && unheard !== null) || (two && (!second || isPrivate(second) || second === url)) || (typed.length > 0 && extraWrong) || site.waits || (!page && d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
   // Everything Start waits for, and the step where each is put right. One is said at a time.
   const reasons = ([
+    deaf && { text: NOT_NOW, step: null },
     late && { text: "Loading the group you added.", step: null },
     subject && { text: subject, ...(typedWhy === null ? { step: 3, at: "options" } : /* Too few people for it, or something in its own form. */ subjectWhy(placed) === null ? { step: 2, at: "count" } : { step: 1 }) },
     written && subject === null && !may?.on && { text: may ? `Confirm that you may test this ${thing}.` : "Looking up your answer.", step: may ? 1 : null, at: "may" },

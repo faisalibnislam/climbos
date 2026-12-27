@@ -149,7 +149,7 @@ describe("a film and a song", () => {
   test("the line runs along the time, with a still under each part", () => {
     expect(bare(drawn).match(/<img[^>]+src="[^"]+"/g)!.map((x) => /src="([^"]+)"/.exec(x)![1])).toEqual(film.work!.parts.map((p) => `/pictures/${p.still}`));
     // Times and not the numbers of parts, each where its part begins, and the end.
-    const axis = [.../<div class=rf-under[^>]*>(.*?)<\/div>/s.exec(bare(drawn))![1]!.matchAll(/<span[^>]*>([^<]*)<\/span>/g)].map((m) => m[1]);
+    const axis = [.../<div class="rf-under[^>]*>(.*?)<\/div>/s.exec(bare(drawn))![1]!.matchAll(/<span[^>]*>([^<]*)<\/span>/g)].map((m) => m[1]);
     expect(axis).toEqual(["0:00", "0:03", "0:08", "0:18", "0:28", "0:38", "0:42"]);
     expect(text(drawn)).toContain("The first seconds are drawn wider");
     // A song has nothing to show, and a page that can't show pictures leaves no hole.
@@ -158,13 +158,13 @@ describe("a film and a song", () => {
     expect(bare(E.stayingFigure(film, undefined, false, false, () => undefined))).not.toContain("rf-stills");
   });
   test("loudness is a quiet band beside how much they wanted to go on, and says that it was measured", () => {
-    for (const html of [drawn, heard]) { expect(text(html)).toContain("Loudness, measured"); expect(bare(html).match(/<i class=rf-loud /g)!.length).toBe(html === drawn ? 6 : 24); }
+    for (const html of [drawn, heard]) { expect(text(html)).toContain("Loudness, measured"); expect(/<polygon class=rf-loud points="([^"]+)"/.exec(html)![1]!.split(" ")).toHaveLength(2 * (html === drawn ? 6 : 24) + 2); }
     expect(text(heard)).toMatch(/Loudness, measured: \d of 5/);
     const { run: book } = novel();
-    expect(E.stayingFigure(book)).not.toMatch(/<i class=rf-loud |Loudness/);
+    expect(E.stayingFigure(book)).not.toMatch(/<polygon class=rf-loud|Loudness/);
   });
   test("twenty-four parts have no more times under them than fit", () => {
-    const axis = [.../<div class=rf-under[^>]*>(.*?)<\/div>/s.exec(bare(heard))![1]!.matchAll(/<span[^>]*>([^<]*)<\/span>/g)].map((m) => m[1]);
+    const axis = [.../<div class="rf-under[^>]*>(.*?)<\/div>/s.exec(bare(heard))![1]!.matchAll(/<span[^>]*>([^<]*)<\/span>/g)].map((m) => m[1]);
     expect(axis[0]).toBe("0:00"); expect(axis.at(-1)).toBe("4:00"); expect(axis.length).toBeLessThanOrEqual(10);
   });
   test("the report says once that nobody heard it", () => {
