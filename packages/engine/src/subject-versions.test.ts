@@ -87,8 +87,8 @@ describe("a website comparison is unchanged", () => {
     expect(sha(versusFigures(base, other, "versions"))).toBe("605a4548c890a9524dcf2d36b1ddd73b2b9080ec523cb377fcac7eb31fb0f853");
     expect(sha(versusFigures(base, other, "competitor"))).toBe("84572c39d58aab03168a9d7ac0b46101f3911e8daf7e41f800dc4c55d71ef8d3");
     expect(sha(versusManyFigures([base, other, base]))).toBe("ac49e069e4ace1a607677dbf6022e63085fe058e8f57c845208b580f8b680cf1");
-    expect(sha(versusHtml(base, other, "versions").replace(/© \d+/, ""))).toBe("cec271dfee8969296c6cdbf0dac9ea07706b22bea67321f9c97abff27d84fdab");
-    expect(sha(versusHtml(base, other, "competitor", { more: [base] }).replace(/© \d+/, ""))).toBe("5348e483da7796fbea7e79744a59f417a5f5151d3d9a105cc417d960ea1a956c");
+    expect(sha(versusHtml(base, other, "versions").replace(/© \d+/, ""))).toBe("be6f710e4c70db86c7543e7830062269419db1b806f9dc1ae8aec772f442424f");
+    expect(sha(versusHtml(base, other, "competitor", { more: [base] }).replace(/© \d+/, ""))).toBe("d90da64814796532452addba6f53f391520f7837946cbf9b09d73562c48a1f7c");
   });
 });
 

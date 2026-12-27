@@ -113,6 +113,19 @@ describe("what the report’s writer is asked", () => {
   });
 });
 
+describe("what it is called", () => {
+  const typed = structuredClone(novel().run); typed.setup.subject!.title = "The Salt Road"; typed.site!.name = "A tale of salt";
+  test("the page, the PDF and the slides say the name that was typed, and the AI's only when none was", () => {
+    for (const html of [E.reportHtml(typed), E.reportHtml(typed, { pdf: true }), E.slidesHtml(typed)]) { expect(html).toContain("The Salt Road"); expect(html).not.toContain("A tale of salt"); }
+    const bare = structuredClone(typed); bare.setup.subject!.title = " ";
+    for (const html of [E.reportHtml(bare), E.slidesHtml(bare)]) expect(html).toContain("A tale of salt");
+  });
+  test("a chat app passes on the name of the work and who read it, and no address of the study's own", () => {
+    const said = E.chatSummary(typed).text;
+    expect(said).toContain("Novel: The Salt Road"); expect(said).toMatch(/From \d+ simulated readers/); expect(said).not.toMatch(/climbos\.invalid|Website:/);
+  });
+});
+
 describe("the page and the PDF", () => {
   test.each(works)("%s: nothing that only a website has, on the page, the PDF, in the app and on slides", (_name, r) => {
     for (const html of [E.reportHtml(r), E.reportHtml(r, { pdf: true }), E.overview(r), E.slidesHtml(r)]) {

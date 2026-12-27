@@ -9,7 +9,7 @@ export type CampaignState = "playing" | "nobody" | "stopped" | "alone" | "done";
 /** What each part is called in a sentence. */
 const CALLED = ["ad", "page", "email"] as const;
 export const PART_NAMES = ["The ad", "The landing page", "The emails"] as const;
-const PAUSED: Record<string, string> = { limit: "is paused at its limit", credit: "is paused because the team is out of credits", month: "is paused because climbOS has reached its limit for this month" };
+const PAUSED: Record<string, string> = { limit: "is paused at its limit", credit: "is paused because the team doesn’t have enough credits left", month: "is paused because climbOS has reached its limit for this month" };
 const FREE = "Nothing was charged for this part.";
 /** It ended without a report, and not because nobody came. */
 const broke = (s: CampaignSide) => isOver(s) && s.status !== "finished" && ![NOBODY, NOBODY_CAME, NOBODY_SIGNED].includes(s.headline ?? "");

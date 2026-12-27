@@ -120,7 +120,7 @@ describe("what it will take", () => {
 describe("a link", () => {
   test("is one public YouTube video with its length, and only for a video", async () => {
     const of = (more: object) => ({ url: "https://saltroad.example", subject: { type: "video", link: "https://youtu.be/dQw4w9WgXcQ", ...more } });
-    expect(await refused(of({}))).toBe("Type how long the video is.");
+    expect(await refused(of({}))).toBe("Say how long the video is, as a whole number of seconds in fields.seconds.");
     expect(await refused(of({ type: "song", fields: { seconds: "240" } }))).toBe("Only a video can be tested from a link, so add the file.");
     expect((await api("tests", of({ fields: { seconds: "754" } }))).status).toBe(201);
     expect(made().subject).toMatchObject({ title: "Five dinners, one hour", files: [], fields: { form: "youtube", seconds: "754" } });

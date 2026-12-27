@@ -11,13 +11,13 @@ import { inboxPart } from "./inbox.ts";
 import { contents, contentsHtml, hillside, MARK, pageLook } from "./look.ts";
 import { adPart, noticedAd } from "./ad.ts";
 import { checkedWhat, howPlayed, socialPart } from "./social.ts";
-import { battleHow, placeOf } from "./battle-report.ts";
+import { battleHow, placeOf, UNMET, unmet } from "./battle-report.ts";
 import { namesOf } from "./battle.ts";
 import { kindOf } from "./kinds/index.ts";
 import { answersAt, countedHow, countedIn, countedSides, countedVersus, MARKS, mainCount, withoutRivals } from "./counted.ts";
 import { stopsSaid, stopsSince } from "./stops.ts";
 import { byParts, endTitle, inParts, NOT_FOR_PARTS, partName, partsOf, stayingFigure, stepDid } from "./staying.ts";
-import { about, addressOf, completed, ids, missedSound, nameOf, title, viewport, type CheckArea, type Run, type Step, type Visit, madeSince } from "./types.ts";
+import { about, addressOf, completed, ids, missedSound, headName, title, viewport, type CheckArea, type Run, type Step, type Visit, madeSince } from "./types.ts";
 
 /** A team's own name and look on its reports, instead of climbOS's. */
 export type Brand = { company: string; color: string; website: string; footer: string; /** The logo as a data: address. */ logo?: string };
@@ -67,7 +67,7 @@ export function reportPage(named: Run, o: ReportOptions = {}) {
   // A report as a page or a file can go anywhere, so it names no other business somebody put on the shelf.
   const run = withoutRivals(named), counted = countedIn(run);
   const { brand } = o, shows = (p: ReportPart) => !o.parts || o.parts.includes(p), a = run.analysis, done = completed(run), maker = brand?.company ?? "climbOS", still = Boolean(o.pdf), w = reportWords(run);
-  const visit = (id: string) => run.visits.find((v) => v.id === id), name = run.site?.name || nameOf(run);
+  const visit = (id: string) => run.visits.find((v) => v.id === id), name = headName(run);
   const day = (iso: string, time: boolean) => new Intl.DateTimeFormat("en-US", { dateStyle: "long", ...(time ? { timeStyle: "short" as const } : {}), timeZone: o.timeZone ?? "UTC" }).format(new Date(iso));
   let b = "";
   const section = (heading: string, body: string, note = "") => {
@@ -104,7 +104,7 @@ export function reportPage(named: Run, o: ReportOptions = {}) {
     section("Findings", a.findings.length ? a.findings.map((f, i) => {
       const quotes = f.evidence.flatMap((ev) => { const v = visit(ev.visitor), step = v?.steps[ev.step]; return v && step ? [{ v, step }] : []; }), shot = quotes[0] ? picture(quotes[0].step, quotes[0].v, "finding") : "";
       return `<article id="${e(f.id)}" class="finding${shot ? ` with ${quotes[0]!.v.device}` : ""}"><div><h3>${badge(f, i)}<span>${e(f.title)}</span></h3><p class=muted>${title("severity", f.severity)} · ${seenTag(run, f) && `${seenTag(run, f)} · `}${e(title("finding", f.area))} · ${f.effort[0]!.toUpperCase()}${f.effort.slice(1)} fix · ${f.visitors.length} of ${plural(done.length, w.one)}: ${e(names(f.visitors))}</p>${w.parts && partsOf(run, f).length ? `<p class=muted>In ${e(inParts(partsOf(run, f)))}</p>` : ""}<p>${e(f.detail)}</p>${whyHtml(run, f)}<p class=fix><b>Fix</b> ${e(f.recommendation)}</p>${quotes.map((q) => `<blockquote>“${e(q.step.act.comment)}” <span class=muted>${portrait(q.v.persona, o.face, "rf-small-face")}${e(q.v.persona.name)}, ${q.v.persona.age}, ${q.step.part ? `at “${e(partName(q.step))}”` : `step ${q.step.index + 1}`}</span>${inTheWay(run, q.step)}</blockquote>`).join("")}${f.evidence.flatMap((x) => (x.quote ? [`<p class=muted>In the ${e(w.thing)}: “${e(x.quote)}”</p>`] : x.on ? [`<p class=muted>What was on: ${e(x.on)}</p>`] : [])).join("")}</div>${shot}</article>`;
-    }).join("") : "<p>No problems stood out.</p>", seenNote(run) ?? "");
+    }).join("") : `<p>${unmet(run) ? UNMET : "No problems stood out."}</p>`, seenNote(run) ?? "");
     b += strengths(run);
   }
   const battle = run.setup.battle, called = battle && namesOf(battle.sites), c = o.previous && !battle ? compare(run, o.previous) : null;
@@ -196,5 +196,5 @@ table{border-collapse:collapse;width:100%;margin:4px 0 12px}th,td{text-align:lef
 .rf .steps{padding-left:22px;list-style:decimal;margin-top:10px}.steps li{margin:0 0 14px;scroll-margin-top:84px}.steps li:target{background:var(--tint);outline:10px solid var(--tint);border-radius:2px}.steps li div{margin-top:6px}.steps .shot{max-width:420px}.steps .phone{max-width:200px}summary{cursor:pointer;color:var(--accent)}details{margin-top:12px}
 footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);font-size:12px}.brand{margin-bottom:22px;font-size:17px}.brand img{max-height:44px;max-width:220px;display:block}
 @media(max-width:720px){.finding,.visit{padding:18px}.finding.with,.finding.phone{grid-template-columns:minmax(0,1fr)}.finding.phone .shot{max-width:220px}.rp-groups,.rp-visits{grid-template-columns:minmax(0,1fr)}}
-@media print{main{max-width:none;padding:0}.part h3,.finding h3{font-size:12.5px}.part h3{break-after:avoid}.shot,tr,li,.rp-groups>div{break-inside:avoid}.shot img{max-height:260px}.finding,.visit{padding:14px 16px}.finding.with{grid-template-columns:minmax(0,1fr) 230px;gap:18px}.finding.phone{grid-template-columns:minmax(0,1fr) 110px}.rp-visits{grid-template-columns:minmax(0,1fr)}}}
+@media print{main{max-width:none;padding:0}.part h3,.finding h3{font-size:12.5px}.part h3{break-after:avoid}.shot,tr,li,.rp-groups>div,.finding{break-inside:avoid}footer{margin-top:24px;break-before:avoid}.shot img{max-height:260px}.finding,.visit{padding:14px 16px}.finding.with{grid-template-columns:minmax(0,1fr) 230px;gap:18px}.finding.phone{grid-template-columns:minmax(0,1fr) 110px}.rp-visits{grid-template-columns:minmax(0,1fr)}}}
 @media print{body.rp{font-size:11px;-webkit-print-color-adjust:exact;print-color-adjust:exact}}`;

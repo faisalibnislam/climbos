@@ -121,8 +121,12 @@ describe("words for every type", () => {
 });
 
 test("the Stop dialog says that nothing is given back, but not of a chat app's test", async () => {
-  const { stopText } = await import("./test");
+  const { earlyTitle, stopText } = await import("./test");
   expect(stopText(example.setup, false)).toBe("Visitors who are still browsing are left out. Finished visits are kept. What it has cost so far isn’t given back."); expect(stopText(example.setup, true)).not.toContain("cost");
+  // Read together, part by part, those on their way are asked the last questions and count.
+  const novel = { ...example.setup, subject: { type: "story" as const, title: "x", files: [], fields: { form: "novel" } } }, said = stopText(novel, false);
+  expect(said).toBe("If you write the report, readers who are still reading stop there, answer the last questions and count too. What it has cost so far isn’t given back, and the questions and the report take a few more credits.");
+  expect(stopText(novel, true)).not.toMatch(/cost|credits/); expect([earlyTitle(novel, 2), earlyTitle(example.setup, 2)]).toEqual(["Write the report now", "Write report from 2 finished"]);
   // Listening is paid for from the moment it is asked for, also with a chat app, whose visitors cost nothing.
   for (const chat of [false, true]) expect(stopText(example.setup, chat, true)).toContain("The listening that is under way is charged too.");
 });

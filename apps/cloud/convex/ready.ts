@@ -67,7 +67,7 @@ async function groupOf(ctx: MutationCtx, run: Doc<"runs">, room: Budget) {
 /** Why it paused, when that is something its person has to know. A person's own pause isn't. */
 function whyPaused(r: Doc<"runs">): { reason: string; said: string } | null {
   if (r.pause === "limit") return { reason: "limit", said: `It reached its limit of ${saysCredits(r.limit)}. The team’s owner or an admin can let it spend more.` };
-  if (r.pause === "credit") return { reason: "credit", said: "The team is out of credits. Once it has some again, someone can continue the test." };
+  if (r.pause === "credit") return { reason: "credit", said: "The team doesn’t have enough credits left. Once it has more, someone can continue the test." };
   if (r.pause === "month") return { reason: "month", said: "climbOS has reached its own limit for this month. You can continue the test once climbOS has raised it." };
   return r.stage === BUSY ? { reason: "busy", said: "The AI service was too busy, so the test paused itself. Resume it in a few minutes." } : null;
 }

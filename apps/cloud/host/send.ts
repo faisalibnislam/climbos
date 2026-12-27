@@ -39,7 +39,7 @@ function weigh(r: Asked): { input: number; held: number } {
 }
 
 const problems: Record<string, string> = {
-  credit: "The team is out of credits.", month: "climbOS has reached its limit for this month.", limit: "This test reached its limit.",
+  credit: "The team doesn’t have enough credits left.", month: "climbOS has reached its limit for this month.", limit: "This test reached its limit.",
   search: "Web search is turned off for the team’s own Claude account, so the assistant can’t be asked. Turn it on in the Claude Console.",
   key: "Anthropic didn’t accept the team’s own API key. Check it in Team settings.", service: "climbOS can’t reach Claude right now. Try again in a few minutes.",
 };

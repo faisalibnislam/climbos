@@ -213,13 +213,14 @@ const NOTHING = { is: undefined };
 const LOOK_WAIT = 120_000;
 /** The most letters kept of a website's first page. The report's writer gets the start of it. */
 const MOST_TEXT = 6000;
+const SILENT = "silent";
 /** Why nobody gets a website, in a sentence, from what looking at it ended with. */
-const whyNot = (e: unknown) => (e instanceof CannotOpen ? `It didn’t open. ${e.why}` : (e as Error).message === REFUSES ? "It refuses automated visits." : (e as Error).message === UNSURE ? "climbOS couldn’t read its robots.txt, so it left it alone." : null);
+const whyNot = (e: unknown) => (e instanceof CannotOpen ? `It didn’t open. ${e.why}` : (e as Error).message === REFUSES ? "It refuses automated visits." : (e as Error).message === UNSURE ? ((e as Error).cause === SILENT ? "It didn’t answer." : "Its rules for automated visits (robots.txt) couldn’t be read, so climbOS left it alone.") : null);
 type Look = { engine: Engine; proxy: Proxy; manners: Manners; turns: Turns };
 /** Opens a website once, as a buyer would get it, and ends with an error when it can't be visited. */
 async function look<T>(s: OpenSite, { engine, proxy, manners, turns }: Look, signal: AbortSignal, seen: (b: CloudBrowser, seconds: number) => Promise<T>): Promise<T> {
   const careful = s.own ? undefined : manners, rules = careful ?? OWN;
-  if (careful) { const said = await careful.may(s.url, signal); if (said !== "yes") throw new Error(said === "no" ? REFUSES : UNSURE); }
+  if (careful) { const said = await careful.may(s.url, signal); if (said !== "yes") throw said === "no" ? new Error(REFUSES) : new Error(UNSURE, { cause: (await careful.silent(s.url)) ? SILENT : undefined }); }
   const free = await turns.take(hostOf(s), LOOK_WAIT, signal);
   try {
     const b = await CloudBrowser.open(engine, "desktop", "none", proxy, signal, null, undefined, undefined, undefined, rules);
@@ -277,7 +278,7 @@ export const battleAuditor = (tools: () => Promise<Look>, pauses = ASK_AGAIN): A
     });
     const at = { ...s, landed: page.url }, same = sameTwice([...landed, at]).find((x) => x.site === s.id);
     if (same) out.push(same); else { landed.push(at); pages.push(page); }
-  }, (later) => progress(`Asking ${new Intl.ListFormat("en-US").format(later.map((s) => names.get(s.id)!))} again shortly, because climbOS couldn’t read ${later.length > 1 ? "their" : "its"} robots.txt`)));
+  }, (later) => progress(`Asking ${new Intl.ListFormat("en-US").format(later.map((s) => names.get(s.id)!))} again shortly, because climbOS couldn’t read ${later.length > 1 ? "their" : "its"} rules for automated visits`)));
   return { audit: { pages, checks: [], ...(out.length ? { notVisited: out } : {}) }, ...(homeDesktop ? { homeDesktop } : {}) };
 };
 /** Asks the competitors again, for a battle that goes on after a restart: who refuses by now. One that only doesn't open is left to the visits, as it always is. */

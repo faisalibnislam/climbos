@@ -6,7 +6,7 @@ import { partsAhead, readPrepared, watchPage, type PreparedFile } from "@climbos
 import { cut } from "@climbos/cloud/cut";
 import { CLIPS, MOST_CLIP, PREPARED } from "@climbos/cloud/uploads";
 import { oneLine } from "@/lib/subject-lines";
-import { isMedia, kindOfMedia, LONG_LINK, mediaForm, MOST_MINUTES, NO_BRAND, NO_LENGTH, noMedia, NOT_NOW, thingOf, typedOf, type MediaKind } from "@/lib/media-words";
+import { isMedia, kindOfMedia, LONG_LINK, mediaForm, MOST_MINUTES, NO_BRAND, NO_SECONDS, noMedia, NOT_NOW, thingOf, typedOf, type MediaKind } from "@/lib/media-words";
 import { sameVersions } from "@/lib/same-versions";
 import { MOST_TITLE, ORDERS } from "@/lib/writing-words";
 import { cloud, CloudError } from "./cloud";
@@ -74,7 +74,7 @@ async function mediaOf(here: Here, { s, ids }: Shape): Promise<Work> {
   if (type === "audioAd" && !typedOf(form, given).brand) return bad(NO_BRAND);
   // What the person says it is, since YouTube doesn't tell. Listening stops there too.
   const said = Number(given.seconds);
-  if (link && !(given.seconds?.trim() && Number.isInteger(said) && said >= 1)) return bad(NO_LENGTH);
+  if (link && !(given.seconds?.trim() && Number.isInteger(said) && said >= 1)) return bad(NO_SECONDS);
   if (link && said > MOST_MINUTES * 60) return bad(LONG_LINK);
   const files = await filesOf(here, ids), p = await preparedOf(here, files, type, link !== ""), video = link ? await videoAt(link) : null, seconds = video ? said : Math.ceil(p!.seconds - 0.01);
   return {

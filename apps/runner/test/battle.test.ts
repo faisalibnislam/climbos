@@ -397,7 +397,7 @@ describe("a whole battle", () => {
     const { run, asked, pages } = await play(proxy, setupOf(sites), { script: [leave], choose: choice("none") });
     expect(run.failure).toBeUndefined();
     expect(Object.fromEntries(run.audit!.notVisited!.map((x) => [x.site, x.why]))).toEqual({
-      b: "It refuses automated visits.", c: "It refuses automated visits.", d: "climbOS couldn’t read its robots.txt, so it left it alone.", e: "It refuses automated visits.", f: "It didn’t open. The server answered with error 500.", g: "It is the same website as Larkfield.",
+      b: "It refuses automated visits.", c: "It refuses automated visits.", d: "It didn’t answer.", e: "It refuses automated visits.", f: "It didn’t open. The server answered with error 500.", g: "It is the same website as Larkfield.",
     });
     expect(closed.got()).toEqual(["GET /robots.txt"]);
     expect(openSites(run).map((s) => s.id)).toEqual(["own", "a"]);
@@ -446,7 +446,7 @@ describe("a whole battle", () => {
     expect([run.failure, run.audit!.notVisited, asked()]).toEqual([undefined, undefined, 7]);
     bad = Infinity;
     const gone = (await play(proxy, setup, { stored: { audit: whole.audit, site: whole.site }, choose: choice("none") })).run;
-    expect([gone.failure, gone.audit!.notVisited, asked()]).toEqual([undefined, [{ site: "b", why: "climbOS couldn’t read its robots.txt, so it left it alone." }], 11]);
+    expect([gone.failure, gone.audit!.notVisited, asked()]).toEqual([undefined, [{ site: "b", why: "Its rules for automated visits (robots.txt) couldn’t be read, so climbOS left it alone." }], 11]);
   }, 120_000);
 
   test("several buyers at once take turns on one competitor, in lists of their own, and all of them finish", async () => {

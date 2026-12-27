@@ -146,6 +146,8 @@ describe("an idea", () => {
     const per = () => document.querySelector('[role=combobox][aria-label="The price is for"]')!.textContent, sent = async () => { at.call.mockClear(); await step(3); await click("button", /^Start test$/); await until(() => at.call.mock.calls.some(([fn]) => fn === "tests.start")); return asked().subject.fields.per; };
     await open("idea"); expect(per()).toBe("One payment"); await click("radio", "Pricing"); expect(per()).toBe("One payment");
     for (const [text, says] of [["Pro: $12 a month", "A month"], ["Pro: $12/mo", "A month"], ["Pro: $120, billed monthly", "A month"], ["The Works: $90 for good", "One payment"]] as const) { await box("The plans", text); expect([text, per()]).toEqual([text, says]); }
+    // Nothing is read from a picture, so the form says that somebody has to look.
+    const CHECK = "climbOS can’t take this from a picture"; expect(said()).not.toContain(CHECK); await click("radio", "Pictures or PDF"); expect(said()).toContain(CHECK); await click("radio", "Type the plans"); expect(said()).not.toContain(CHECK);
     await box("The plans", "Pro: $12 a month"); expect(await sent()).toBe("month");
     await clear(); await open("idea"); await click("radio", "Pricing"); await box("The plans", "Pro: $12 a month"); expect(said()).not.toContain("takes more people");
     await click("combobox", "The price is for"); await until(() => all("option").length > 0); await click("option", "Each says for themselves");

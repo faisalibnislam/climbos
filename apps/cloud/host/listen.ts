@@ -91,7 +91,7 @@ export async function listenTo(o: Hearing, run: Pick<Run, "setup">, download: At
     const held = await cloud("credits.reserve", { by: { lease }, run: uuid, ref, model: set.model, estimate: aside(p), pastLimit: false, job: "listen" });
     if (held.ok) { p.ref = ref; return; }
     // Without credits, or at its own limit, the test waits for its owner as it does for Claude.
-    throw held.reason === "month" ? new Ends(MONTH) : new ClaudeError(held.reason === "credit" ? "The team is out of credits." : "This test reached its limit.", { needs: held.reason });
+    throw held.reason === "month" ? new Ends(MONTH) : new ClaudeError(held.reason === "credit" ? "The team doesn’t have enough credits left." : "This test reached its limit.", { needs: held.reason });
   };
   /** Gives back what was set aside for a part, books what was spent on it for nothing, and lets others listen to it or says why nobody can. */
   const letGo = async (p: Part, spent: Spent = {}, ended: Ended = {}, own = false) => {

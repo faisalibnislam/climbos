@@ -44,7 +44,7 @@ describe("before the page is tested", () => {
     expect(html).toContain('aria-label="Progress of The ad test"');
     expect(said).not.toContain("Clicked the ad");
   });
-  test.each([["limit", "is paused at its limit"], ["owner", "is paused."], ["credit", "is paused because the team is out of credits"], ["month", "climbOS has reached its limit"]])("a paused ad test says why the page waits: %s", (pause, words) => {
+  test.each([["limit", "is paused at its limit"], ["owner", "is paused."], ["credit", "is paused because the team doesn’t have enough credits left"], ["month", "climbOS has reached its limit"]])("a paused ad test says why the page waits: %s", (pause, words) => {
     const { said, state } = card(bare(0, "paused", { done: 2, pause }), bare(1, "queued"));
     expect(state).toBe("waiting");
     expect(said).toContain(words);

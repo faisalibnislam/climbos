@@ -36,6 +36,11 @@ describe("the report in the app", () => {
     for (const s of ["On Larkmoor Tea", "Chose", "Quillbeck", "Came close", "Larkmoor Tea"]) expect([s, said.includes(s)]).toEqual([s, true]);
     expect(said).not.toMatch(/Clarity \d|scene\.climbos/);
   });
+  test("Findings says that nobody opened it, and doesn't praise a website nobody saw", async () => {
+    const none = pair(); for (const v of none.visits) { v.steps = v.steps.slice(0, 1); v.chose = { site: null, why: "No." }; } delete none.analysis!.battle; none.analysis!.findings = [];
+    await report(none, "?tab=findings"); expect(shown()).toContain("Nobody opened your website"); expect(shown()).not.toContain("without trouble");
+    const fine = pair(); fine.analysis!.findings = []; await report(fine, "?tab=findings"); expect(shown()).toContain("Buyers got around without trouble.");
+  });
   test("a problem opens under Findings", async () => {
     await report(six()); await act(async () => { (document.querySelector('a[href="#F1"]') as HTMLElement).click(); });
     expect(location.search).toBe("?tab=findings"); expect(shown()).toContain("Nothing says when it arrives or what delivery costs");

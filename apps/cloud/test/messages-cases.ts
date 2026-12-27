@@ -75,7 +75,7 @@ export const cases: [string, (p: Place) => Promise<void>][] = [
   ["asks nobody when the team has no credit", async (p) => {
     p.claude(answer);
     await p.poor();
-    expect(await refused(await p.post(p.person, JSON.stringify(request)))).toEqual([402, { code: "credit", message: "The team is out of credits." }]);
+    expect(await refused(await p.post(p.person, JSON.stringify(request)))).toEqual([402, { code: "credit", message: "The team doesn’t have enough credits left." }]);
     expect(p.asked()).toEqual([]);
   }],
   ["wants somebody who pays", async (p) => {

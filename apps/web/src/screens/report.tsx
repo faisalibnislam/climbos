@@ -1,7 +1,7 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { adSummary, answersAt, groupOf, byParts, countedIn, mainCount, MARKS, chatApp, checkedWhat, checks as squares, colorsOn, contents, contentsHtml, CONTEXT, completed, describe, onPlace, placeOf, docPart, endTitle, faceUrl, figureCss, overview, groupKinds, inboxSummary, inParts, leaveTitle, lookedAt, mainAct, missedSound, morePart, NOT_FOR_PARTS, overviewCaution, partName, partsOf, stepDid, reportWords, groupRows, ids, isComplete, kindOf, isFriction, isSmall, needsCaution, noGrade, noticedAd, one, scorecard, stats, stopsSaid, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, scenePage, unsureNote, whyMissing } from "@climbos/engine";
+import { adSummary, unmet, answersAt, groupOf, byParts, countedIn, mainCount, MARKS, chatApp, checkedWhat, checks as squares, colorsOn, contents, contentsHtml, CONTEXT, completed, describe, onPlace, placeOf, docPart, endTitle, faceUrl, figureCss, overview, groupKinds, inboxSummary, inParts, leaveTitle, lookedAt, mainAct, missedSound, morePart, NOT_FOR_PARTS, overviewCaution, partName, partsOf, stepDid, reportWords, groupRows, ids, isComplete, kindOf, isFriction, isSmall, needsCaution, noGrade, noticedAd, one, scorecard, stats, stopsSaid, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, scenePage, unsureNote, whyMissing } from "@climbos/engine";
 import { calm } from "@/lib/calm";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { underPage } from "@/lib/headings";
@@ -198,6 +198,7 @@ export function Parts({ html, run, info, go }: { html: string; run: Run; info: S
 function Findings({ run, id, go }: { run: Run; id: string; go: Go }) {
   const all = run.analysis?.findings ?? [];
   useEffect(() => { if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView(); }, []); // a link from the Problems page
+  if (!all.length && unmet(run)) return <><Empty icon="circle-question" title="Nobody opened your website" text="So there is nothing to go by here. Why they went elsewhere is under Overview." /><Unsure run={run} id={id} /></>;
   if (!all.length) return <><Empty icon="circle-check" title="No problems stood out" text={`${wordsOf(run.setup).Many} ${countedIn(run) ? "had no trouble with it" : `got ${byParts(run) ? "through it" : "around"} without trouble`}.`} /><Unsure run={run} id={id} /></>;
   return <div className="flex flex-col gap-3"><FindingsView run={run} id={id} all={all} card={(f) => <FindingCard key={f.id} run={run} id={id} finding={f} go={go} />} /><Unsure run={run} id={id} /></div>;
 }

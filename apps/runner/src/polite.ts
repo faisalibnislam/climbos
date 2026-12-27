@@ -1,6 +1,6 @@
 // A site that isn't the team's own is tested as its robots.txt asks. Every page is asked about before it is opened, redirects included, and no form is
 // sent. In place of a page that stays closed, and of a form that isn't sent, visitors get a short page of the study's own, so they know to go back.
-import { text } from "@climbos/engine";
+import { CLOSED_TITLE, text } from "@climbos/engine";
 import { robotsSay } from "@climbos/cloud/robots";
 import { fetchText, until, type Reach } from "./net.ts";
 
@@ -22,6 +22,8 @@ export class Manners {
     if (!answer) this.sites.set(url.origin, (answer = fetchText(`${url.origin}/robots.txt`, text.agents.desktop, { ...this.reach, may: undefined }, 500_000, this.seconds)));
     return robotsSay(await until(signal, answer), url.pathname + url.search);
   }
+  /** Whether a site gave no answer at all when asked for its robots.txt, as one that is down does. */
+  async silent(address: string): Promise<boolean> { return (await this.sites.get(new URL(address).origin)) === null; }
   /** Drops the answers that couldn't be read, so that the next one who asks has them fetched again. */
   async forget() { for (const [origin, answer] of this.sites) if (robotsSay(await answer, "/") === "unknown") this.sites.delete(origin); }
 }
@@ -29,7 +31,7 @@ export class Manners {
 /** Marks the address of the page shown in place of a form's answer. Nothing is asked of the site there. */
 export const NOT_SENT = "?climbos=form-not-sent";
 const page = (title: string, words: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><style>body{font:18px/1.5 system-ui,sans-serif;max-width:560px;margin:80px auto;padding:0 20px;color:#1d1f23}</style></head><body><p>${words}</p></body></html>`;
-export const CLOSED_PAGE = page("Not opened by the study", "The study doesn’t open this page. Go back to go on.");
+export const CLOSED_PAGE = page(CLOSED_TITLE, "The study doesn’t open this page. Go back to go on.");
 export const FORM_PAGE = page("Not sent by the study", "The study doesn’t send forms on this website. Go back to go on.");
 /** WebKit can't be handed a redirect, so a page of one line goes on to where it leads. Each address on the way is then asked about like any other. */
 export const onward = (to: string) => `<!doctype html><meta charset="utf-8"><script>location.replace(${JSON.stringify(to).replaceAll("<", "\\u003c")})</script>`;

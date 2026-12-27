@@ -134,7 +134,7 @@ describe("a YouTube link", () => {
   test("is refused with its reason", async () => {
     const no = (i: Input) => failure(prepare(who, i, start));
     expect(await no(link("https://vimeo.com/123"))).toBe("Paste the address of a YouTube video, such as youtube.com/watch?v=…");
-    expect([await no(link(`youtu.be/${ID}`, "")), await no(link(`youtu.be/${ID}`, "0")), await no(link(`youtu.be/${ID}`, "12.5"))]).toEqual(Array(3).fill("Type how long the video is."));
+    expect([await no(link(`youtu.be/${ID}`, "")), await no(link(`youtu.be/${ID}`, "0")), await no(link(`youtu.be/${ID}`, "12.5"))]).toEqual(Array(3).fill("Say how long the video is, as a whole number of seconds in fields.seconds."));
     expect(await no(link(`youtu.be/${ID}`, "3601"))).toBe("A test takes up to 60 minutes, so choose a shorter video.");
     expect(await no({ ...link(`youtu.be/${ID}`), subject: { type: "song", title: "x", files: [], fields: { seconds: "60" }, link: `youtu.be/${ID}` } })).toBe("Only a video can be tested from a link, so add the file.");
     for (const [status, says] of [[401, "This video is private or may not be shown elsewhere, so add the video file."], [403, "This video is private or may not be shown elsewhere, so add the video file."], [404, "There is no public video at this address."], [undefined, "YouTube couldn’t be reached. Try again in a minute."], [500, "YouTube couldn’t be reached. Try again in a minute."]] as const) {

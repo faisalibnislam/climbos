@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { NOBODY, NOBODY_CAME, NOBODY_SIGNED } from "@climbos/cloud/journeys";
-import { BUSY_PAUSE, chatApp, LISTEN_PAUSE, completed, endTitle, everyVisit, is, isFriction, noClicks, noSignups, partName, title, viewport, type Mood, type Run, type Setup, type Step, type Visit, whyMissing } from "@climbos/engine";
+import { BUSY_PAUSE, byParts, chatApp, LISTEN_PAUSE, completed, endTitle, everyVisit, is, isFriction, noClicks, noSignups, partName, title, viewport, type Mood, type Run, type Setup, type Step, type Visit, whyMissing } from "@climbos/engine";
 import { call, first, Problem, refresh, useAct, type Answer, useData } from "@/lib/call";
 import { called, headed } from "@/lib/called";
 import { heldPage, pageLine, togetherName } from "@/lib/journey";
@@ -99,7 +99,11 @@ export const moodIcon: Record<Mood, IconName> = { delighted: "star", interested:
 export const isNegative = (m: Mood) => ["confused", "frustrated", "suspicious", "bored"].includes(m);
 
 /** What the Stop dialog says. A chat app plays on the person's own plan, so it cost the team nothing. */
-export const stopText = (setup: Setup, chat: boolean, listening = false) => `${wordsOf(setup).Many} who are still ${liveWords(setup).doing} are left out. Finished visits are kept.${chat ? "" : " What it has cost so far isn’t given back."}${listening ? " The listening that is under way is charged too." : ""}`;
+export const stopText = (setup: Setup, chat: boolean, listening = false) => { const { Many } = wordsOf(setup), still = `${Many} who are still ${liveWords(setup).doing}`, parts = byParts({ setup });
+  // Everybody is at the same part, so leaving out whoever is still there would leave only those it lost.
+  return `${parts ? `If you write the report, ${still.charAt(0).toLowerCase()}${still.slice(1)} stop there, answer the last questions and count too.` : `${still} are left out. Finished visits are kept.`}${chat ? "" : ` What it has cost so far isn’t given back${parts ? ", and the questions and the report take a few more credits" : ""}.`}${listening ? " The listening that is under way is charged too." : ""}`; };
+/** The button that ends a test early with a report. */
+export const earlyTitle = (setup: Setup, done: number) => (byParts({ setup }) ? "Write the report now" : `Write report from ${done} finished`);
 export function Live({ run, info, again }: { run: Run; info: Stored; again: () => void }) {
   const { team, me, role } = useApp(), runs = spends(role), [asks, setAsks] = useState(false), [ending, setEnding] = useState(false), [extra, setExtra] = useState(10), { busy, error, act } = useAct();
   // A command reaches the runner within a few seconds. Until then the screen says what was asked.
@@ -134,8 +138,8 @@ export function Live({ run, info, again }: { run: Run; info: Stored; again: () =
   const pausedCard = (
     <div className="flex flex-wrap items-center gap-3 rounded-card bg-amber-soft px-4 py-3">
       <Icon name={info.pause === "owner" ? "circle-pause" : "circle-dollar"} size={18} className="text-amber" />
-      <div className="min-w-0 flex-1 basis-50"><p className="font-semibold">{{ owner: deaf ? "Waiting to listen" : aiBusy ? "The AI service is busy" : "Paused", limit: "The limit is reached", credit: "The team is out of credits", month: "climbOS has reached its limit for this month" }[info.pause ?? "owner"]}</p><p className="text-fg-2">{{ owner: deaf ? LISTEN_PAUSE : aiBusy ? `The test paused itself. ${rest} Resume it in a few minutes.` : held ? `${rest} The test won’t start until someone resumes it.` : rest, limit: held ? rest : `${done} of ${plural(all, who.one)} are done. The report itself takes a few more credits.`, credit: `${credit.ask}, then continue. ${rest}`, month: me.staff ? `Raise the limit in Admin, then continue. ${rest}` : `${rest} Continue when climbOS has raised its limit.` }[info.pause ?? "owner"]}</p></div>
-      {runs && info.pause === "limit" && done > 0 && <Button disabled={busy} onClick={() => void control("finish")}>Finish with {done}</Button>}
+      <div className="min-w-0 flex-1 basis-50"><p className="font-semibold">{{ owner: deaf ? "Waiting to listen" : aiBusy ? "The AI service is busy" : "Paused", limit: "The limit is reached", credit: "Not enough credits to go on", month: "climbOS has reached its limit for this month" }[info.pause ?? "owner"]}</p><p className="text-fg-2">{{ owner: deaf ? LISTEN_PAUSE : aiBusy ? `The test paused itself. ${rest} Resume it in a few minutes.` : held ? `${rest} The test won’t start until someone resumes it.` : rest, limit: held ? rest : `${done} of ${plural(all, who.one)} are done. The report itself takes a few more credits.`, credit: `${credit.ask}, then continue. ${rest}`, month: me.staff ? `Raise the limit in Admin, then continue. ${rest}` : `${rest} Continue when climbOS has raised its limit.` }[info.pause ?? "owner"]}</p></div>
+      {runs && info.pause === "limit" && done > 0 && <Button disabled={busy} onClick={() => void control("finish")}>{byParts(run) ? "Finish now" : `Finish with ${done}`}</Button>}
       {info.pause === "limit" && !manages(role) ? <p className="text-meta text-fg-2">An owner or admin can let it use more.</p> : runs && <>
       {info.pause === "limit" && <Select label="Add" value={extra} options={[5, 10, 20, 50]} title={(n) => `${(n * 100).toLocaleString("en-US")} more`} onChange={setExtra} className="w-34" />}
       {info.pause === "credit" && credit.buys && <ButtonLink href="/app/settings/credits">Buy credits</ButtonLink>}
@@ -163,7 +167,7 @@ export function Live({ run, info, again }: { run: Run; info: Stored; again: () =
         <div className={cx("mx-auto w-full", WIDE)}>{held ? <p className="text-fg-2">{info.side === 2 ? "The people who sign up on the page appear here." : "The people who click the ad appear here."}</p> : info.detail ? <LiveDetail run={run} info={info} picked={picked} onPick={setPicked} /> : <ul id="live-people" className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3.5">{run.visits.map((v) => <VisitorCard key={v.id} run={info.uuid} test={run} visit={v} />)}</ul>}</div>
         </div>
       </div>
-      <Confirm open={asks} title="Stop the test?" text={stopText(run.setup, chat !== null, isMedia(run.setup.subject?.type) && run.visits.every((v) => !v.steps.length))} cancel="Keep testing" onClose={() => setAsks(false)} actions={[{ title: "Stop without a report", danger: true, onClick: () => void control("cancel") }, ...(done ? [{ title: `Write report from ${done} finished`, onClick: () => void control("finish") }] : [])]} />
+      <Confirm open={asks} title="Stop the test?" text={stopText(run.setup, chat !== null, isMedia(run.setup.subject?.type) && run.visits.every((v) => !v.steps.length))} cancel="Keep testing" onClose={() => setAsks(false)} actions={[{ title: "Stop without a report", danger: true, onClick: () => void control("cancel") }, ...(done ? [{ title: earlyTitle(run.setup, done), onClick: () => void control("finish") }] : [])]} />
     </>
   );
 }
@@ -195,7 +199,7 @@ export function Unfinished({ run, info, again, testAgain }: { run: Run; info: St
         {info.pair && togetherName(info.relation) && <ButtonLink icon="arrow-right" href={`/app/compare/${info.pair}`}>{togetherName(info.relation)}</ButtonLink>}
         {spends(role) && !none && <Button onClick={testAgain}>Test again</Button>}
         {canDeleteFiles && <Button onClick={() => setFiles(true)}>Delete files…</Button>}
-        {can && <Button kind="primary" disabled={busy} onClick={() => void act(async () => { const old = info.place === "mac" ? macTooOld(info, macPlays(macInfo)) : null; if (old) throw new Problem("mac", old); await call("runs.control", { team, uuid: info.uuid, command: "finish" }); if (info.place === "mac") await playHere(team, info.uuid); again(); refresh("runs.list"); })}>Write report from {done} finished</Button>}
+        {can && <Button kind="primary" disabled={busy} onClick={() => void act(async () => { const old = info.place === "mac" ? macTooOld(info, macPlays(macInfo)) : null; if (old) throw new Problem("mac", old); await call("runs.control", { team, uuid: info.uuid, command: "finish" }); if (info.place === "mac") await playHere(team, info.uuid); again(); refresh("runs.list"); })}>{earlyTitle(run.setup, done)}</Button>}
       </Empty>
       {error && <div className="px-gutter"><Notice text={error} /></div>}
       {files && <DeleteFiles info={info} onClose={() => setFiles(false)} onDone={again} />}

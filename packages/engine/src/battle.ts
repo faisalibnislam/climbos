@@ -11,6 +11,8 @@ export const CHOICES = "https://scene.climbos.invalid/";
 export const CHOICE_PATH = "/go/";
 /** The most actions one buyer takes in all, over every website and the list. */
 export const BATTLE_STEPS = 60;
+/** The title of the page a buyer meets where a website keeps one closed to automated visits. */
+export const CLOSED_TITLE = "Not opened by the study";
 /** Stands for choosing nothing in `results`. */
 export const NOTHING = "";
 /** A website of a battle as it can be visited. `landed` is where its address really leads, such as a country's own page. */

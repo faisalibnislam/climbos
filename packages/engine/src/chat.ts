@@ -2,13 +2,13 @@
 import shared from "../shared/engine.json" with { type: "json" };
 import { noGrade, unnoticed } from "./ad.ts";
 import { ClaudeError, NOT_BY_CHAT, type Block, type Brain, type ChatReader, type Reply, type Request } from "./claude.ts";
-import { plural } from "./figures.ts";
+import { plural, reportWords } from "./figures.ts";
 import { fnv1a } from "./hash.ts";
 import { readingBlocks, STOPS } from "./reading.ts";
 import { problem, type Schema } from "./schema.ts";
 import { scorecard } from "./scoring.ts";
 import { stopsLine } from "./stops.ts";
-import { completed, title, type Run } from "./types.ts";
+import { addressOf, completed, headName, title, type Run } from "./types.ts";
 
 type Value = Record<string, unknown>;
 /** One answer of the MCP server: words, and pictures as JPEG in base64. */
@@ -215,10 +215,10 @@ function paged(units: Unit[], number: number): ChatPage[] {
 export function chatSummary(run: Run): { text: string; failed: boolean } {
   const a = run.analysis;
   if (!a) return { text: `The test ended without a report. ${run.failure ?? "It was stopped in climbOS."}`, failed: true };
-  const card = scorecard(run);
+  const card = scorecard(run), w = reportWords(run), { battle } = run.setup;
   return { failed: false, text: [
     "THE TEST IS FINISHED. Call next_job once: climbOS may have more work waiting, such as the next audience. When nothing is waiting, tell the person the result in a few plain sentences. The full report, with every step, is open in climbOS.",
-    `Website: ${run.setup.url}`, `From ${plural(completed(run).length, "simulated visitor")}`, a.headline, a.summary,
+    battle ? `Competitor battle for ${battle.sites.find((s) => s.own)!.name.trim() || run.setup.url}` : run.setup.subject ? `${w.Thing}: ${headName(run)}${addressOf(run) ? ` (${addressOf(run)})` : ""}` : `Website: ${run.setup.url}`, `From ${plural(completed(run).length, w.simulated)}`, a.headline, a.summary,
     ...(card ? [`Grade: ${card.letter} (${Math.round(card.overall)} of 100). ${card.scores.map((s) => `${s.title} ${s.letter}`).join(", ")}`] : []),
     ...(noGrade(run) ? [noGrade(run)!] : []), ...(unnoticed(run) ? [`What to try: ${unnoticed(run)!.advice}`] : []),
     ...a.findings.slice(0, 8).map((f) => `- ${f.title} (${title("severity", f.severity)}). ${f.recommendation}`),

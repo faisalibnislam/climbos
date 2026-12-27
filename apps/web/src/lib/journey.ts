@@ -10,7 +10,7 @@ export type JourneyState = "waiting" | "nobody" | "unfinished" | "playing" | "st
 export type JourneyNow = { state: JourneyState; text: string; more?: string };
 
 export const isOver = (s: { status: string }) => ["finished", "failed", "interrupted"].includes(s.status);
-const PAUSED: Record<string, string> = { owner: "is paused", limit: "is paused at its limit", credit: "is paused because the team is out of credits", month: "is paused because climbOS has reached its limit for this month" };
+const PAUSED: Record<string, string> = { owner: "is paused", limit: "is paused at its limit", credit: "is paused because the team doesn’t have enough credits left", month: "is paused because climbOS has reached its limit for this month" };
 const resumes = "The landing page test is paused, so it won’t start until someone resumes it.";
 const paused = (s: JourneySide) => PAUSED[s.pause ?? "owner"] ?? PAUSED.owner!;
 

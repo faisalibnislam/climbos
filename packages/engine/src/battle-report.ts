@@ -1,6 +1,6 @@
 // The report of a battle: who was chosen, why it wasn't the team's own website, what the others did better, what to change first and how each buyer decided. Counted in battle.ts and drawn here,
 // the same for the app, a shared page, the PDF and the slides. It has no grade, and none of the parts that ask whether one website was understood.
-import { choicesIn, namesOf, neverMet, NOTHING, results, siteOf, tooFew as stopped, type Row } from "./battle.ts";
+import { choicesIn, CLOSED_TITLE, namesOf, neverMet, NOTHING, results, siteOf, tooFew as stopped, type Row } from "./battle.ts";
 import { badge, block, escapeHtml as e, pct, plural, portrait, type FaceSource } from "./figures.ts";
 import { title, type Finding, type Run, type Step, type Visit } from "./types.ts";
 
@@ -52,6 +52,11 @@ export function betterAt(run: Run): { site: string; what: { text: string; visito
     return site !== NOTHING && what.length ? [{ site, what }] : [];
   }).sort((a, b) => Number(a.site === own) - Number(b.site === own));
 }
+export const UNMET = "Nobody opened your website, so there is nothing to go by. Why they went elsewhere says more.";
+/** Whether nobody who chose had opened the team's own website. Then nothing can be said of it, good or bad. False for any other test. */
+export const unmet = (run: Run): boolean => { if (!run.setup.battle) return false; const own = ownOf(run), all = choicesIn(run); return all.length > 0 && all.every((x) => !x.saw.has(own)); };
+/** How many buyers who chose met a page of this website that it keeps closed to automated visits. */
+const shutOut = (run: Run, site: string) => choicesIn(run).filter(({ v }) => v.steps.some((s) => s.pageTitle === CLOSED_TITLE && siteOf(s, run.setup) === site)).length;
 const closedAfter = (n: number) => `closed after the first ${n === 1 ? "buyer" : `${n} buyers`}.`;
 /** When a website of the table closed and why, or nothing. */
 export const closedSaid = ({ closed }: Row) => (closed ? `It ${closedAfter(closed.after)} ${closed.why}` : "");
@@ -75,16 +80,18 @@ function quotes(run: Run, all: { visitor: string; words: string; step?: number }
 function table(run: Run, rows: Row[], n: number): string {
   const own = ownOf(run), call = nameIn(run), told = new Set(run.analysis?.battle?.reasons.map((r) => r.site ?? NOTHING));
   const row = (r: Row) => {
-    const mine = r.site === own, reason = r.reasons[0], busy = r.busy ? `${r.busy === 1 ? "One buyer" : `${r.busy} buyers`} never got in, because another buyer was on it. That says nothing about the website.` : "";
-    return `<tr${mine ? " class=rf-yours" : ""}><th scope=row><b>${e(call(r.site))}</b>${mine ? " <em>yours</em>" : ""}${reason ? `<p>${told.has(r.site) ? e(reason) : `“${e(reason)}”`}</p>` : ""}${r.site === NOTHING ? "" : `<small>Opened by ${r.visited}.${busy ? ` ${busy}` : ""}${r.closed ? ` ${e(closedSaid(r))}` : ""}</small>`}</th><td class=rf-long-cell aria-hidden=true><span class=rf-length><i style="width:${pct((r.chosen / Math.max(n, 1)) * 100)}"></i></span></td><td>${r.chosen} of ${n}</td></tr>`;
+    const mine = r.site === own, reason = r.reasons[0], busy = r.busy ? `${r.busy === 1 ? "One buyer" : `${r.busy} buyers`} never got in, because another buyer was on it. That says nothing about the website.` : "", shut = r.site === NOTHING ? 0 : shutOut(run, r.site);
+    return `<tr${mine ? " class=rf-yours" : ""}><th scope=row><b>${e(call(r.site))}</b>${mine ? " <em>yours</em>" : ""}${reason ? `<p>${told.has(r.site) ? e(reason) : `“${e(reason)}”`}</p>` : ""}${r.site === NOTHING ? "" : `<small>Opened by ${r.visited}.${busy ? ` ${busy}` : ""}${shut ? ` It keeps some pages closed to automated visits, so ${plural(shut, "buyer")} went without them.` : ""}${r.closed ? ` ${e(closedSaid(r))}` : ""}</small>`}</th><td class=rf-long-cell aria-hidden=true><span class=rf-length><i style="width:${pct((r.chosen / Math.max(n, 1)) * 100)}"></i></span></td><td>${r.chosen} of ${n}</td></tr>`;
   };
   return `<table class=rf-battle><tr><th scope=col>Business</th><td aria-hidden=true></td><th scope=col>Chose it</th></tr>${rows.map(row).join("")}</table>`;
 }
+/** The same trouble in the same words, from several buyers, is one entry. The most common comes first. */
+const together = <T extends { issue: string }>(all: T[]): T[][] => [...Map.groupBy(all, (x) => x.issue.toLowerCase().replace(/[\s.!…]+$/, "").replace(/\s+/g, " ")).values()].sort((a, b) => b.length - a.length);
 function whyNot(run: Run, from: FaceSource | undefined, still: boolean): string {
   const w = whyNotYou(run), call = nameIn(run);
   if (w.won) return block("Why not you", "", "<p>Every buyer chose yours.</p>");
   const others = w.others.map((r) => `<li>${r.text ? `<b>${e(r.text)}</b>` : ""}<small>${e(r.site ? call(r.site) : "Chose nothing")}, ${r.said.length} of ${w.of}</small>${quotes(run, r.said, from, still, 2)}</li>`).join("");
-  const against = w.against.length ? `<ul class=rf-whys>${w.against.map((x) => `<li><b>${e(x.issue)}</b>${quotes(run, [x], from, still, 1)}</li>`).join("")}</ul>` : `<p class=rf-none-said>${w.lost ? "Those who opened yours and went elsewhere named nothing in their way." : "Nobody opened yours and then went elsewhere."}</p>`;
+  const against = w.against.length ? `<ul class=rf-whys>${together(w.against).map((g) => `<li><b>${e(g[0]!.issue)}</b>${g.length > 1 ? `<small>${g.length} of ${w.of} buyers</small>` : ""}${quotes(run, g, from, still, g.length > 1 ? 2 : 1)}</li>`).join("")}</ul>` : `<p class=rf-none-said>${w.lost ? "Those who opened yours and went elsewhere named nothing in their way." : "Nobody opened yours and then went elsewhere."}</p>`;
   return block("Why not you", w.unopened ? `${w.unopened} of ${w.of} never opened yours.` : "Every buyer opened yours.", `<div class=rf-sides><div><h3>Why they went another way</h3><ul class=rf-whys>${others}</ul></div><div><h3>What got in the way on yours</h3>${against}</div></div>`);
 }
 function better(run: Run): string {
@@ -95,7 +102,7 @@ function better(run: Run): string {
 const where = (f: Finding, i: number, still: boolean) => (still ? `${badge(f, i)}<b>${e(f.title)}</b>` : `<a href="#${e(f.id)}">${badge(f, i)}<b>${e(f.title)}</b></a>`);
 function changeFirst(run: Run, n: number, still: boolean): string {
   const all = run.analysis?.findings ?? [];
-  return block("What to change first", all.length ? "On your website only, the change that would win the most buyers first." : "", all.length ? `<ol class=rf-first>${all.slice(0, 5).map((f, i) => `<li><h3>${where(f, i, still)}</h3><p>${e(f.recommendation)}</p><small>${e(title("severity", f.severity))}, ${f.visitors.length} of ${plural(n, "buyer")}, ${f.effort} fix</small></li>`).join("")}</ol>` : "<p>Nothing on your website held these buyers back.</p>");
+  return block("What to change first", all.length ? "On your website only, the change that would win the most buyers first." : "", all.length ? `<ol class=rf-first>${all.slice(0, 5).map((f, i) => `<li><h3>${where(f, i, still)}</h3><p>${e(f.recommendation)}</p><small>${e(title("severity", f.severity))}, ${f.visitors.length} of ${plural(n, "buyer")}, ${f.effort} fix</small></li>`).join("")}</ol>` : `<p>${unmet(run) ? UNMET : "Nothing on your website held these buyers back."}</p>`);
 }
 function decided(run: Run, from: FaceSource | undefined, still: boolean): string {
   const own = ownOf(run), call = nameIn(run);
@@ -126,7 +133,7 @@ export function battleSlides(run: Run): { heading: string; body: string }[] {
   if (!run.setup.battle || !n) return [];
   const own = ownOf(run), call = nameIn(run), w = whyNotYou(run), more = betterAt(run).filter((x) => x.site !== own);
   return [
-    { heading: "Who they chose", body: `<table class="grades battle">${rows.map((r) => `<tr><th>${e(call(r.site))}${r.site === own ? " (yours)" : ""}</th><td><span class=bar><i style="width:${pct((r.chosen / n) * 100)}${r.site === own ? "" : ";background:#8d8f88"}"></i></span></td><td class=num>${r.chosen} of ${n}</td></tr>`).join("")}</table><p class=note>${e([`They wanted: ${wanted(run)}`, ...rows.flatMap((r) => (r.closed ? [`${call(r.site)} ${closedAfter(r.closed.after)}`] : [])), endedEarly(run), tooFew(n)].filter(Boolean).join(" "))}</p>` },
+    { heading: "Who they chose", body: `<table class="grades battle">${rows.map((r) => `<tr><th>${e(call(r.site))}${r.site === own ? " (yours)" : ""}</th><td><span class=bar><i style="width:${pct((r.chosen / n) * 100)}${r.site === own ? "" : ";background:#8d8f88"}"></i></span></td><td class=num>${r.chosen} of ${n}</td></tr>`).join("")}</table><p class=note>${e([`They wanted: ${wanted(run)}`, ...rows.flatMap((r) => (r.closed ? [`${call(r.site)} ${closedAfter(r.closed.after)}`] : [])), ...neverMet(run).map((x) => `${call(x.site)} couldn’t be visited. ${x.why}`), endedEarly(run), tooFew(n)].filter(Boolean).join(" "))}</p>` },
     { heading: "Why not you", body: !w.won ? `<ul class=works>${w.others.slice(0, 5).map((r) => `<li><b>${e(r.text || `“${r.said[0]!.words}”`)}</b><p>${e(r.site ? call(r.site) : "Chose nothing")}, ${r.said.length} of ${n}</p></li>`).join("")}</ul>` : "<p>Every buyer chose yours.</p>" },
     ...(more.length ? [{ heading: "What the others did better", body: `<ul class=works>${more.slice(0, 5).map((x) => `<li><b>${e(call(x.site))}</b><p>${e(x.what.slice(0, 3).map((b) => b.text).join("; "))}</p></li>`).join("")}</ul>` }] : []),
   ];
@@ -167,7 +174,7 @@ export function withoutCompetitors(run: Run): Run {
   const all = new RegExp(names.map((n) => `(${n.find})`).join("|"), "giu");
   const swap = (t: string) => firsts.reduce((x, [find, to]) => x.replace(find, to), t.replace(all, (hit, ...groups) => names[groups.slice(0, names.length).findIndex((g) => g !== undefined)]!.to ?? hit));
   const clean = <T,>(x: T): T => (typeof x === "string" ? (swap(x) as T) : Array.isArray(x) ? (x.map((y) => clean(y)) as T) : x && typeof x === "object" ? (Object.fromEntries(Object.entries(x).map(([k, v]) => [k, KEPT.has(k) ? v : clean(v)])) as T) : x);
-  const visits = run.visits.map((v) => ({ ...v, steps: v.steps.map((s) => { const at = siteOf(s, run.setup); return at === own.id ? s : { ...s, screenshot: "", pageTitle: at ? called.get(at) ?? "" : s.pageTitle, ...(at ? { url: asks.get(at) ?? "", site: at } : {}) }; }) }));
+  const visits = run.visits.map((v) => ({ ...v, steps: v.steps.map((s) => { const at = siteOf(s, run.setup); return at === own.id ? s : { ...s, screenshot: "", pageTitle: at && s.pageTitle !== CLOSED_TITLE ? called.get(at) ?? "" : s.pageTitle, ...(at ? { url: asks.get(at) ?? "", site: at } : {}) }; }) }));
   const pages = run.audit?.pages.filter((p) => p.site === own.id);
   return clean({ ...run, visits, setup: { ...run.setup, battle: { ...battle, sites: battle.sites.map((s) => (s.own ? s : { ...s, name: called.get(s.id)!, url: asks.get(s.id)! })) } }, ...(run.audit ? { audit: { ...run.audit, pages: pages! } } : {}) });
 }
@@ -178,7 +185,7 @@ const battleCss = `.rf-battle{border-collapse:collapse;width:100%;font-variant-n
 .rf .rf-sides{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 40px}.rf-sides h3,.rf-betters h3{font-size:15px;line-height:1.35;font-weight:650;margin:0 0 10px}.rf .rf-whys{display:grid;gap:18px}.rf-whys b,.rf-whys>li>small{display:block;overflow-wrap:anywhere}.rf .rf-heard{display:grid;gap:10px;margin-top:8px}.rf-heard li{display:flex;gap:4px;align-items:flex-start}.rf-heard li>div{min-width:0}.rf-heard p{overflow-wrap:anywhere}.rf-heard a{text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:2px}.rf-rest summary{display:inline-block;cursor:pointer;color:var(--accent);margin-top:8px;list-style:none}.rf-rest summary::-webkit-details-marker{display:none}.rf-rest summary:hover{text-decoration:underline;text-underline-offset:2px}.rf-rest[open] summary{display:none}.rf .rf-none-said{color:var(--muted)}
 .rf .rf-betters{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}.rf-betters>div{border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0;break-inside:avoid}.rf-betters>.rf-yours{background:color-mix(in oklab,var(--wash) 14%,var(--bg))}.rf .rf-betters h3{margin-bottom:6px;overflow-wrap:anywhere}.rf-betters li+li{margin-top:6px}
 .rf .rf-first{display:grid;gap:18px;margin-top:16px}.rf-first h3{font-size:14px;font-weight:600;margin:0}.rf-first h3 a,.rf-first li>h3{display:flex;gap:10px;align-items:flex-start}.rf-first h3 a:hover b{text-decoration:underline;text-underline-offset:2px}.rf-first p,.rf-first small{display:block;margin-left:34px!important;max-width:72ch}
-.rf .rf-ways{border:1px solid var(--line);border-radius:12px}.rf-ways>li{display:grid;grid-template-columns:172px minmax(0,1fr);gap:8px 20px;padding:14px 18px;break-inside:avoid}.rf-ways>li+li{border-top:1px solid var(--line)}.rf-ways .rf-who{align-items:flex-start}.rf-ways>li>div:last-child>p{margin-top:8px;overflow-wrap:anywhere}.rf .rf-way{display:flex;flex-wrap:wrap;gap:6px 0}.rf-way li{display:flex;align-items:center;min-width:0}.rf-way li+li::before{content:"→";content:"→"/"";color:var(--muted);padding:0 7px}.rf-way li>:is(a,span){border:1px solid var(--line);border-radius:8px;padding:2px 8px;overflow-wrap:anywhere;min-width:0}.rf-way a:hover{border-color:var(--muted)}.rf-way .rf-yours>:is(a,span){background:color-mix(in oklab,var(--wash) 24%,var(--bg))}
+.rf .rf-ways{border:1px solid var(--line);border-radius:12px}.rf-ways>li{display:grid;grid-template-columns:172px minmax(0,1fr);gap:8px 20px;padding:14px 18px;break-inside:avoid}.rf-ways>li+li{border-top:1px solid var(--line)}.rf-ways .rf-who{align-items:flex-start}.rf-ways>li>div:last-child>p{margin-top:8px;overflow-wrap:anywhere}.rf .rf-way{display:flex;flex-wrap:wrap;gap:6px 0}.rf-way li{display:flex;align-items:center;min-width:0}.rf-way li+li::before{content:"→";content:"→"/"";color:var(--muted);padding:0 7px}.rf-way li>:is(a,span){border:1px solid var(--line);border-radius:8px;padding:2px 8px;overflow-wrap:anywhere;min-width:0}.rf-way a:hover{border-color:var(--muted)}.rf-way .rf-yours>:is(a,span){background:color-mix(in oklab,var(--wash) 24%,var(--bg))}.rf .rf-way .rf-yours small{color:inherit}
 .rf .rf-away{display:grid;gap:10px;margin-top:16px}.rf-away dt{font-weight:600}.rf-away dd{color:var(--muted)}
 .rf-block{container-type:inline-size}@container (max-width:640px){.rf .rf-sides{grid-template-columns:minmax(0,1fr)}.rf-ways>li{grid-template-columns:minmax(0,1fr);padding:14px}.rf .rf-battle th:first-child{width:62%}.rf .rf-battle .rf-long-cell{width:18%}.rf .rf-battle th,.rf .rf-battle td{padding-right:10px}}
 @media print{.rf-battle tr,.rf-first li,.rf-whys>li,.rf-heard li{break-inside:avoid}.rf-sides h3{break-after:avoid}}`;

@@ -7,7 +7,7 @@ import { scorecard, stats, technical } from "./scoring.ts";
 import { countedIn, countedSlides, factsOf, withoutRivals } from "./counted.ts";
 import { battleFacts, battleSlides } from "./battle-report.ts";
 import { stayingFigure } from "./staying.ts";
-import { addressOf, completed, nameOf, title, type Run, type Severity } from "./types.ts";
+import { addressOf, completed, headName, title, type Run, type Severity } from "./types.ts";
 
 export type SlideOptions = { brand?: Brand | null; face?: FaceSource; timeZone?: string; parts?: readonly ReportPart[]; /** The visitors came from an ad: the first slide says so. */ fromAd?: boolean;
   /** A data: address for a finding's screenshot, or "" without one. */ picture?: (name: string) => string };
@@ -17,7 +17,7 @@ const SEVERITY: Record<Severity, number> = { critical: 0, high: 1, medium: 2, lo
 export function slidesHtml(named: Run, o: SlideOptions = {}): string {
   // Slides are shown to others, so they name no other business.
   const run = withoutRivals(named), counted = countedIn(run);
-  const { brand } = o, a = run.analysis, done = completed(run), n = done.length, name = run.site?.name || nameOf(run), maker = brand?.company ?? "climbOS";
+  const { brand } = o, a = run.analysis, done = completed(run), n = done.length, name = headName(run), maker = brand?.company ?? "climbOS";
   const shows = (p: ReportPart) => !o.parts || o.parts.includes(p), card = scorecard(run), s = stats(run);
   const day = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: o.timeZone ?? "UTC" }).format(new Date(run.date));
   const slides: string[] = [], w = reportWords(run), battle = run.setup.battle !== undefined, who = w.hides || w.inbox || w.parts || battle ? w.many : "visitors";
@@ -66,13 +66,13 @@ const LIGHT = ":root{color-scheme:light}";
 const css = `*{box-sizing:border-box}html{scroll-snap-type:y mandatory;background:#2b2d29}body{margin:0;font:16px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#161815}
 .slide{position:relative;width:min(100vw,177.78vh);aspect-ratio:16/9;margin:0 auto 2vh;padding:5.5% 6% 8%;background:#fff;scroll-snap-align:center;overflow:hidden;display:flex;flex-direction:column;font-size:min(1.6vw,2.85vh)}
 .slide h1{font-size:3.4em;line-height:1.08;margin:.2em 0 .3em;letter-spacing:-.02em}.slide h2{font-size:2em;line-height:1.15;margin:0 0 .7em;letter-spacing:-.01em}.body{flex:1;min-height:0}.slide p{margin:0 0 .7em;max-width:62ch}
-.cover{justify-content:center}.cover .kicker{color:var(--accent);font-weight:650;text-transform:uppercase;letter-spacing:.08em;font-size:.85em}.cover .meta{color:#62635f}.cover .rf-dial{position:absolute;right:7%;top:50%;transform:translateY(-50%);width:9em}
+.cover{justify-content:center}.cover .kicker{color:var(--accent);font-weight:650;text-transform:uppercase;letter-spacing:.08em;font-size:.85em}.cover .meta{color:#62635f}.cover .rf-dial{position:absolute;right:7%;top:50%;transform:translateY(-50%);width:9em}.cover h1{overflow-wrap:anywhere}.cover:has(.rf-dial)>:is(h1,p){max-width:76%}
 .logo{display:block;max-height:3em;max-width:14em;margin-bottom:1.5em;font-size:1.2em}
 .lead{font-size:1.45em;font-weight:600;line-height:1.3}.muted,.note{color:#62635f}.note{font-size:.85em}
 .figures{display:flex;gap:3em;margin-top:1.5em}.figures b{display:block;font-size:2.6em;line-height:1.1;color:var(--accent)}.figures span{color:#62635f}
 .grades{width:100%;border-collapse:collapse}.grades th{text-align:left;font-weight:600;padding:.45em 1em .45em 0;width:22%}.grades td{padding:.45em 0}.grades .num{text-align:right;white-space:nowrap;width:9em;font-variant-numeric:tabular-nums}.bar{display:block;height:.7em;background:#eef0ea;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent)}
 .fixes{margin:0;padding-left:1.3em;display:grid;gap:.8em}.fixes b{display:block}.fixes span{display:block;font-size:.85em}.fixes p{margin:.2em 0 0}
-.split{display:grid;grid-template-columns:minmax(0,1fr) 38%;gap:2.5em;align-items:start;height:100%}.split.alone{grid-template-columns:1fr}.shot{width:100%;max-height:100%;object-fit:contain;object-position:top;border:1px solid #dededc;border-radius:8px}.shot.phone{max-width:55%;justify-self:center}
+.split{display:grid;grid-template-columns:minmax(0,1fr) 38%;grid-template-rows:minmax(0,1fr);gap:2.5em;align-items:start;height:100%}.split.alone{grid-template-columns:1fr}.shot{width:100%;max-height:100%;object-fit:contain;object-position:top;border:1px solid #dededc;border-radius:8px}.shot.phone{max-width:55%;justify-self:center}
 .fix{background:#f4f5f1;border-radius:8px;padding:.6em .9em}blockquote{margin:1em 0 0;padding-left:1em;border-left:3px solid var(--accent);font-size:1.05em}blockquote span{display:flex;align-items:center;gap:.5em;margin-top:.4em;font-size:.8em;color:#62635f}
 .face{width:1.8em;height:1.8em;border-radius:50%;object-fit:cover;display:inline-grid;place-items:center;background:#eef0ea;font-size:.8em}
 .quotes{display:grid;grid-template-columns:1fr 1fr;gap:1.2em 2.5em}.works{margin:0;padding-left:1.2em;display:grid;gap:.7em}.works p{margin:.15em 0 0;color:#62635f}

@@ -99,6 +99,35 @@ describe("the report of a battle", () => {
     expect(plain(E.battleFigures(none))).toContain("4 of 4 never opened yours.");
     expect(plain(E.battleFigures(none))).toContain("Looked at the list only");
   });
+  it("says that nobody opened yours, and never that nothing was wrong with it", () => {
+    const none = pair();
+    for (const v of none.visits) { v.steps = v.steps.slice(0, 1); v.chose = { site: null, why: "No." }; }
+    delete none.analysis!.battle; none.analysis!.findings = [];
+    const change = part(E.battleFigures(none), "what-to-change-first");
+    expect(change).toContain("Nobody opened your website, so there is nothing to go by."); expect(change).not.toContain("held these buyers back"); expect(part(E.reportHtml(none), "findings")).toContain("Nobody opened your website, so there is nothing to go by.");
+    expect([E.unmet(none), E.unmet(pair()), E.unmet({ ...none, setup: { ...none.setup, battle: undefined } })]).toEqual([true, false, false]);
+  });
+  it("says how many buyers couldn't take part, and why", () => {
+    const run = pair();
+    run.visits.push(...run.visits.slice(0, 2).map((v, i) => ({ ...structuredClone(v), id: `V0${i + 5}`, chose: undefined, interview: undefined, status: { failed: { _0: "Claude’s answer couldn’t be read." } } })));
+    for (const html of [E.overview(run), E.reportHtml(run), E.slidesHtml(run)]) expect(plain(html)).toContain("2 of the 6 buyers chosen couldn’t take part and aren’t counted");
+    expect(plain(E.overview(pair()))).not.toContain("take part");
+  });
+  it("puts the same words of several buyers under one heading", () => {
+    const run = pair(), lost = run.visits.filter((v) => v.chose!.site !== "own" && v.steps.some((s) => E.siteOf(s, run.setup) === "own"));
+    expect(lost.length).toBeGreaterThan(1);
+    lost.forEach((v, i) => { v.steps.findLast((s) => E.siteOf(s, run.setup) === "own")!.act.issue = i ? "Delivery shows up only in the basket." : "Delivery shows up only in the basket"; });
+    const why = part(E.battleFigures(run), "why-not-you");
+    expect(why.split("Delivery shows up only in the basket").length - 1).toBe(1);
+    expect(why).toContain(`${lost.length} of 4 buyers`);
+  });
+  it("says beside a business that some of its pages were closed to the study, also without its name", () => {
+    const run = six(), seen = run.visits.filter((v) => v.steps.some((s) => E.siteOf(s, run.setup) === "a")).slice(0, 2);
+    for (const v of seen) v.steps.find((s) => E.siteOf(s, run.setup) === "a")!.pageTitle = E.CLOSED_TITLE;
+    for (const r of [run, E.withoutCompetitors(run)]) expect(part(E.battleFigures(r), "who-they-chose")).toContain("It keeps some pages closed to automated visits, so 2 buyers went without them.");
+    expect(part(E.battleFigures(six()), "who-they-chose")).not.toContain("keeps some pages closed");
+  });
+  it("names on the slides who couldn't be visited", () => expect(plain(E.slidesHtml(six()))).toContain("Oldacre & Sons couldn’t be visited. It refuses automated visits."));
   it("escapes what websites and people say", () => {
     const bad = pair();
     bad.setup.battle!.sites[1]!.name = "<img src=x>"; bad.visits[0]!.chose!.why = "<script>alert(1)</script>"; bad.visits[0]!.steps[4]!.act.issue = "<b onclick=x>";

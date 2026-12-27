@@ -124,7 +124,7 @@ function IdeaForm({ d, p }: { d: Draft; p: OneProps }) {
     </Section>
     <Card title="What they would pay" note={money === OWN_MONEY ? "A range takes five answers in one money, which mixed groups seldom give." : "At the end everybody names four prices, from too cheap to too expensive."}>
       <Row title="Currency"><FindSelect label="Currency" value={money} options={[...CURRENCIES, OWN_MONEY]} title={(c) => currencyTitle(c === OWN_MONEY ? "" : c)} find={(typed) => [...findCurrency(typed), ...(OWN_WORDS.some((w) => w.startsWith(typed.trim().toLowerCase())) ? [OWN_MONEY] : [])]} placeholder="Find a currency or country" onChange={set("currency")} /></Row>
-      <Row title="The price is for" note={per === "" ? "They may price it in different ways, so a range takes more people." : undefined}><Select<PricePer | ""> label="The price is for" value={per} options={["once", "month", "year", "use", ""]} title={(x) => PER[x]} onChange={set("per")} /></Row>
+      <Row title="The price is for" note={per === "" ? "They may price it in different ways, so a range takes more people." : plans && pictures && s.fields?.per === undefined ? "climbOS can’t take this from a picture, so check that it fits your prices." : undefined}><Select<PricePer | ""> label="The price is for" value={per} options={["once", "month", "year", "use", ""]} title={(x) => PER[x]} onChange={set("per")} /></Row>
     </Card>
   </>;
 }

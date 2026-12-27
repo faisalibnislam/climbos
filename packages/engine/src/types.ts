@@ -252,6 +252,8 @@ export const madeSince = (r: Pick<Run, "engine">, version: number) => (r.engine?
 export const hostOf = (url: string) => new URL(url).hostname.replace(/^www\./, "");
 /** What a report calls what was tested: a website's host, or a page's title, or what a work without one is, such as “Short story”. A page is played on the scene's address, which nobody should see. */
 export const nameOf = (run: Pick<Run, "setup">) => (run.setup.subject ? run.setup.subject.title.trim() || (NAMED_BY_WHAT.includes(run.setup.subject.type) ? Itself(run.setup.subject.type, run.setup.subject.fields.form) : "Untitled page") : hostOf(run.setup.url));
+/** What a report is headed with: the name somebody typed, or else what the AI took it to be called. */
+export const headName = (run: Pick<Run, "setup" | "site">) => run.setup.subject?.title.trim() || run.site?.name || nameOf(run);
 /** The address a report shows beside that name: the website's, the link a page came from, or none. */
 export const addressOf = (run: Pick<Run, "setup">) => (run.setup.subject ? (run.setup.subject.link ?? "") : run.setup.url);
 export const pagesSeen = (v: Visit) => new Set(v.steps.map((s) => s.url.split("#")[0])).size;

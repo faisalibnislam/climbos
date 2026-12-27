@@ -195,7 +195,7 @@ describe("a paused test", () => {
     const who = await setUp(), uuid = await run(who); await save(who, uuid, { status: "paused", pause: "owner", stage: LISTEN_PAUSE }); expect(await mails(who)).toEqual([]); expect(WAITING).toBe(LISTEN_PAUSE);
   });
   test("says why, and that it waits", async () => {
-    for (const [pause, stage, words] of [["limit", "", "500 credits"], ["credit", "", "out of credit"], ["month", "", "this month"], ["owner", BUSY_PAUSE, "busy"]] as const) {
+    for (const [pause, stage, words] of [["limit", "", "500 credits"], ["credit", "", "enough credits"], ["month", "", "this month"], ["owner", BUSY_PAUSE, "busy"]] as const) {
       const who = await setUp(), uuid = await run(who);
       await save(who, uuid, { status: "paused", pause, stage });
       const [mail, ...rest] = await mails(who);

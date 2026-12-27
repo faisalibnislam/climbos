@@ -157,7 +157,7 @@ describe("a chat app that plays the visitors", () => {
     const { text, failed } = E.chatSummary(run);
     expect([failed, text.startsWith("THE TEST IS FINISHED")]).toEqual([false, true]);
     expect(text).toContain(run.analysis!.findings[0]!.title);
-    expect(text).toContain("don’t predict sales");
+    expect(text).toContain("don’t predict sales"); expect(text).toContain(`Website: ${run.setup.url}`);
     expect(E.chatSummary({ ...run, analysis: undefined }).failed).toBe(true);
   });
 });

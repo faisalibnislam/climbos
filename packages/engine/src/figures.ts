@@ -20,7 +20,7 @@ import { boardSummary } from "./docActs.ts";
 import { mainAct } from "./social.ts";
 import { stopsPart } from "./stops.ts";
 import { fileOrder, scenePage } from "./pages.ts";
-import { completed, hostOf, ids, isComplete, madeSince, nameOf, isFriction, title, type Act, type CheckArea, type Finding, type Leave, type Mood, type Persona, type Run, type Visit } from "./types.ts";
+import { completed, hostOf, ids, isComplete, madeSince, headName, isFriction, title, type Act, type CheckArea, type Finding, type Leave, type Mood, type Persona, type Run, type Visit } from "./types.ts";
 
 export const escapeHtml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 const e = escapeHtml;
@@ -39,7 +39,7 @@ export function missingSaid(run: Pick<Run, "setup" | "visits">): string | null {
   return `${why.length} of the ${run.visits.length} ${run.visits.length === 1 ? reader : readers} chosen couldn’t take part and ${why.length === 1 ? "isn’t" : "aren’t"} counted: ${reasons.join(", or ")}.`;
 }
 /** The kind's caveat, after who is missing, so every report and every page of it says that once. */
-const withMissing = (run: Run, caveat: string | undefined) => { const gone = kindOf(run.setup).reads && missingSaid(run); return gone ? [gone, caveat].filter(Boolean).join(" ") : caveat; };
+const withMissing = (run: Run, caveat: string | undefined) => { const gone = (kindOf(run.setup).reads || run.setup.battle) && missingSaid(run); return gone ? [gone, caveat].filter(Boolean).join(" ") : caveat; };
 export const reportWords = (run: Run) => {
   const k = kindOf(run.setup), battle = run.setup.battle !== undefined, site = k.type === "website" && !battle, it = hiddenAs(k), feed = k.scene === "feed", article = k.scene === "article", board = k.scene === "board", parts = k.reads !== undefined, /* Asked questions of its own, so its ratings have names of their own. */ marks = countedIn(run) && MARKS[countedIn(run)!];
   return {
@@ -72,7 +72,7 @@ export const reportWords = (run: Run) => {
     /** The fourth rating, the one on coming back. */
     again: k.inbox ? "Would open the next one" : k.serp ? "Would click its ads again" : feed ? "Would stop on its next one" : article ? "Would notice its next ad" : board ? "Would open its next post" : marks ? marks.again : parts ? "Would want more" : "Worth returning to",
     /** When words were refused to whoever listened, that stands here too, so every report and every page of it says it once. */
-    caveat: battle ? BATTLE_CAVEAT : withMissing(run, run.work?.soundless ? k.caveat?.replace(HEARD, `This ${k.noun} has no sound. ${k.readers.charAt(0).toUpperCase()}${k.readers.slice(1)} read what is ${k.type === "video" ? "on the screen" : "written of it"}.`) : run.work?.wordless ? `${k.caveat} ${k.type === "song" ? "Not all of its lyrics" : "Not all that is said in it"} could be written out. There visitors read what it is about.` : k.caveat),
+    caveat: battle ? withMissing(run, BATTLE_CAVEAT) : withMissing(run, run.work?.soundless ? k.caveat?.replace(HEARD, `This ${k.noun} has no sound. ${k.readers.charAt(0).toUpperCase()}${k.readers.slice(1)} read what is ${k.type === "video" ? "on the screen" : "written of it"}.`) : run.work?.wordless ? `${k.caveat} ${k.type === "song" ? "Not all of its lyrics" : "Not all that is said in it"} could be written out. There visitors read what it is about.` : k.caveat),
   };
 };
 /** "of 10", or for an ad that some never noticed, "of the 4 who noticed it". */
@@ -327,7 +327,7 @@ export const metHow = (run: Run) => (byParts(run) || run.setup.battle ? reportWo
 /** The first thing anyone reads: the verdict, why, and the grade. */
 export function hero(run: Run, meta: string, caution: string, land = "") {
   const a = run.analysis, card = scorecard(run), read = translatedLine(run);
-  return `<header id="result" class=rf-hero><div class=rf-open><div><p class=rf-meta>${meta}</p><h1>${e(a?.headline ?? (run.site?.name || nameOf(run)))}</h1>${a ? `<p class=rf-lead>${e(a.summary)}</p>` : ""}${run.setup.mode === "task" ? `<p><b>Their task:</b> ${e(run.setup.task)}</p>` : ""}<p class=rf-note>${e(caution)}</p></div>${card ? dial(card.letter, card.overall) : noGrade(run) ? `<p style="flex:none;max-width:11em;font-weight:600">${noGrade(run)}</p>` : ""}</div>${run.analysis ? land : ""}</header>${read ? `<p style="margin:14px 0 0">${e(read)}</p>` : ""}${run.setup.condition ? `<p class=rf-trial><b>Trial conditions, no grade.</b> ${e(conditions[run.setup.condition].says)} Don’t compare this test with ordinary ones.</p>` : ""}`;
+  return `<header id="result" class=rf-hero><div class=rf-open><div><p class=rf-meta>${meta}</p><h1>${e(a?.headline ?? (headName(run)))}</h1>${a ? `<p class=rf-lead>${e(a.summary)}</p>` : ""}${run.setup.mode === "task" ? `<p><b>Their task:</b> ${e(run.setup.task)}</p>` : ""}<p class=rf-note>${e(caution)}</p></div>${card ? dial(card.letter, card.overall) : noGrade(run) ? `<p style="flex:none;max-width:11em;font-weight:600">${noGrade(run)}</p>` : ""}</div>${run.analysis ? land : ""}</header>${read ? `<p style="margin:14px 0 0">${e(read)}</p>` : ""}${run.setup.condition ? `<p class=rf-trial><b>Trial conditions, no grade.</b> ${e(conditions[run.setup.condition].says)} Don’t compare this test with ordinary ones.</p>` : ""}`;
 }
 
 /** The charts every version of the report shows, in reading order. `still` is for paper, where nothing can be pointed at. */
@@ -372,7 +372,7 @@ const coreCss = `${insightCss}${summaryCss}.rf .rf-trial{margin-top:14px;padding
 .rf-works li{display:flex;gap:12px;padding:10px 0}.rf-works .rf-mark{margin-top:5px}.rf-works li+li,.rf-ask li+li{border-top:1px solid var(--line)}.rf-ask li{padding:10px 0}
 @media(max-width:720px){.rf-hero{flex-direction:column-reverse;align-items:flex-start;padding:22px;gap:18px}.rf .rf-hero h1{font-size:25px}.rf-dial{width:116px;height:116px}.rf-dial b{font-size:38px}.rf-dial span{font-size:10px;margin-top:2px}.rf-facts,.rf-two,.rf-pair{grid-template-columns:minmax(0,1fr)}.rf-plain,.rf-ratings{grid-template-columns:repeat(2,minmax(0,1fr))}.rf-plain div{padding:0}.rf-row{grid-template-columns:1fr auto;gap:6px 12px}.rf-path{grid-row:2;grid-column:1/3;margin:6px 0}.rf-pages>div{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}.rf-stack{grid-row:2;grid-column:1/3}.rf-grades>div{grid-template-columns:1fr auto;gap:6px 12px}.rf-grades .rf-scale{grid-row:2;grid-column:1/3}.rf-grades .rf-axis{display:none}.rf-changes>div,.rf-since>div{grid-template-columns:1fr auto;gap:6px 12px}.rf-changes .rf-scale{grid-row:2;grid-column:1/3}.rf-matrix>div{grid-template-columns:minmax(0,7.5em) repeat(var(--n),minmax(12px,1fr)) 1.6em}.rf-tip{display:none}}
 @media(prefers-reduced-motion:reduce){.rf-tip{transition:none}}
-@media print{.rf{font-size:11px}.rf-block{margin-top:26px}.rf-hero{padding:20px}.rf .rf-hero h1{font-size:22px}.rf .rf-lead{font-size:12.5px}.rf-big{font-size:26px}.rf-row,.rf-facts,.rf-list li,.rf-grid,.rf-pages>div,.rf-grades>div,.rf-ratings,.rf-matrix,.rf-units>div,.rf-works li{break-inside:avoid}.rf-block h2{break-after:avoid;font-size:16px}.rf-row{padding:8px 14px}.rf-path{height:32px}.rf-cell{min-height:36px}}`;
+@media print{.rf{font-size:11px}.rf-block{margin-top:26px}.rf-hero{padding:20px}.rf .rf-hero h1{font-size:22px}.rf .rf-lead{font-size:12.5px}.rf-big{font-size:26px}.rf-row,.rf-facts,.rf-list li,.rf-grid,.rf-pages>div,.rf-grades>div,.rf-ratings,.rf-matrix,.rf-units>div,.rf-works li{break-inside:avoid}.rf-block :is(h2,h2+p,h3,h3+p){break-after:avoid;break-inside:avoid}.rf-block h2{font-size:16px}.rf-two>*,.rf-glance>*,.rf-grades,.rf-breakdown{break-inside:avoid}.rf-row{padding:8px 14px}.rf-path{height:32px}.rf-cell{min-height:36px}}`;
 export const figureCss = `${coreCss}${lookCss}`;
 /** A table of figures, and one wide enough to scroll by itself. A panel's figures use both. */
 export const tableCss = `.rf-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.rf-table th,.rf-table td{text-align:left;padding:9px 14px 9px 0;border-bottom:1px solid var(--line);vertical-align:top;font-weight:400}.rf-table th:first-child{width:44%}.rf-table tr:first-child th{color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}.rf-table small{display:block;color:var(--muted)}.rf-table b{font-weight:500}.rf-table .rf-more b{font-weight:750}.rf-table .rf-who{display:flex;gap:10px;align-items:center}`;

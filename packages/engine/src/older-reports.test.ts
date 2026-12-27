@@ -31,12 +31,12 @@ async function everything(type: E.SubjectType, version: number): Promise<string>
 }
 /** The first 16 letters of each kind's mark. */
 const MARKS: Record<string, string> = {
-  aiAnswer: "ae52ad65292ddbb8", appListing: "5f876c4e55e6f93e", banner: "0bdc753c32236dce", brandVoice: "47822f270b629c03",
-  coldEmail: "9600f33e28b1e0fc", deck: "d48312e1ad753d47", jobPost: "cc9e7139e9ed964f", newsletter: "ac6c3ad3a721c3f4",
-  onePager: "b715bde25a6765ff", page: "da19b155e7ab69fa", pressRelease: "ff5911bcc3dd639a", productEmail: "a9619cf16f686d8c",
-  profile: "61320137802d3487", proposal: "ef5a11ef085a7ca2", prototype: "e81439d72f2ff5c5", searchAd: "f2fbe2355ddb3085",
-  sequence: "cb617e4b05f57bb9", socialAd: "4945f2d063606911", socialPost: "47b0f6be969e5a57", support: "9f0f7c669ae18d9c",
-  website: "5bc45d25f372eaea", youtube: "1597158825e8d30b",
+  aiAnswer: "57bce75190fce781", appListing: "a01c291c817195bd", banner: "a9219a2030e41d6c", brandVoice: "8fd30195a566f49d",
+  coldEmail: "670e4c2b20356553", deck: "3eea5458eddb34ce", jobPost: "82842b4eeed6e90f", newsletter: "0ec05d409d795504",
+  onePager: "16ec60af8ebf8755", page: "805ea105c5aebf0a", pressRelease: "9f6b4f2790166f19", productEmail: "dae9c64eb025c862",
+  profile: "b5406d5578e50ddb", proposal: "171533f428b1ff4f", prototype: "bc91922dd4b72c71", searchAd: "2241510d88d7b9df",
+  sequence: "23ef4ad550d2c8c9", socialAd: "214fddb79d794a97", socialPost: "dca601a05e0d023a", support: "2e1a7d21d8e7551f",
+  website: "d7143ad539b22300", youtube: "d59fa5e4045cac82",
 };
 const OLDER = (Object.keys(KINDS) as E.SubjectType[]).filter((t) => !KINDS[t]!.reads);
 
