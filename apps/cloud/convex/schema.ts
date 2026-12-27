@@ -53,6 +53,8 @@ export const commentAnchor = v.object({
 export const job = v.union(v.literal("people"), v.literal("prepare"), v.literal("visitors"), v.literal("report"), v.literal("situations"), v.literal("check"), v.literal("questions"), v.literal("translate"),
   /** Writing down what is in a film or a recording. Not Claude: `LISTENERS` in money.ts. */ v.literal("listen"));
 /** What a request read and wrote, in tokens. */
+/** How listening for a Mac ended: the clips that are written down, or why it stopped, in the words of whoever listened. `needs` and `busy` are the engine's own for a test that waits. */
+export const heardOver = v.object({ keys: v.optional(v.array(v.string())), why: v.optional(v.string()), needs: v.optional(v.union(v.literal("credit"), v.literal("limit"), v.literal("month"))), busy: v.optional(v.boolean()), ours: v.optional(v.boolean()) });
 export const usage = v.object({ input: v.number(), output: v.number(), cacheRead: v.number(), cacheWrite: v.number(), /** From phase 6. A runner from before it never sends it. */ searches: v.optional(v.number()) });
 export const modelUse = v.object({
   people: v.string(), prepare: v.string(), visitors: v.string(), report: v.string(),
@@ -247,6 +249,7 @@ export default defineSchema({
     customKey: v.boolean(),
     /** climbOS paid. */
     house: v.optional(v.boolean()),
+    /** Asked by a test on a Mac, so it has no servers' part. */ mac: v.optional(v.boolean()),
     /** Listening nobody could use. climbOS carries its cost, and the team sees nothing of it. */
     lost: v.optional(v.boolean()),
     job: v.optional(job),
@@ -318,6 +321,8 @@ export default defineSchema({
     /** Tests of one website with several audiences share a study (its uuid). Every test records its audience. */
     study: v.optional(v.string()), audience: v.optional(audience),
     /** The panel that plays it: the same people as in its earlier tests. */ panel: v.optional(v.id("panels")),
+    /** Of a film or a recording tested on a Mac: climbOS listens to it here for that Mac (`wanted` in listen.ts). `until` is when whoever does counts as gone, and `over` how it ended. */
+    hearing: v.optional(v.object({ lease: v.string(), until: v.number(), said: v.optional(v.string()), over: v.optional(heardOver) })),
     status: runStatus,
     /** A chat app on the person's Mac plays it and writes the report, on their own plan: its name, such as Claude Desktop. */
     chat: v.optional(v.string()),

@@ -5,6 +5,7 @@ import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 import type { ReadableStream } from "node:stream/web";
 import { CloudError } from "@climbos/cloud/client";
+import { heardFor } from "@climbos/cloud/host/heard";
 import { MOST_ASKED } from "@climbos/cloud/sizes";
 import { ChatBrain, chatApp, chatSummary, ClaudeError, StreamReader, WrongAnswer, type Brain, type Run, type Subject } from "@climbos/engine";
 import { clean, parseEml } from "@climbos/email";
@@ -121,7 +122,7 @@ export class Helper {
       return this.say({ event: "refused", uuid, message: "This Mac is busy with another test. Wait for it to finish." });
     }
     const app = chatApp(setup.visitorModel), chat = app ? new ChatBrain(7 * 24 * 60 * 60_000) : null, reach = await reachFor(setup.url), proxy = await startProxy(reach);
-    const worker = new Worker({ cloud, proxy, reach, atOnce: 1, parallel: chat ? 1 : 4, beat: this.beat });
+    const worker = new Worker({ cloud, proxy, reach, atOnce: 1, parallel: chat ? 1 : 4, beat: this.beat, hear: (c) => heardFor(cloud, c.uuid, c.lease) });
     const done = worker.play({ ...test, signIn: signIn ?? null }, chat ?? paid(gateway, test)), run = worker.engine(uuid)!.run;
     this.ended = null;
     this.now = { uuid, host, run, worker, chat, done };

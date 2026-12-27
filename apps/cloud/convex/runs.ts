@@ -37,6 +37,7 @@ import { mayPlayOnMac } from "./localMcp";
 import { fitsTraffic, sameMix } from "./trafficRules";
 import { CLIPS, EMAILS as EMAIL_MIMES, FETCHED_MIMES, FETCHED_SIZE, MATERIAL, MOST_ASKERS, MOST_CLIP, MOST_FETCHED, MOST_FILES, MOST_MEDIA_FILES, MOST_PICTURE, MOST_SHELF_FILES, OFFICE, PREPARED, SERIES } from "./uploads";
 import { MOST_BODY } from "./sizes";
+import { isRead, MEDIA, READS, WORKS } from "./reads";
 import { wakeFor } from "./wake";
 import { eraseFiles, untilGone } from "./workFiles";
 import { checked, over as askOver } from "./intake";
@@ -181,17 +182,6 @@ export const fetchedFiles = (body: string): string[] => uniqueAssets(subjectFile
 const EMAILS = ["newsletter", "coldEmail", "pressRelease", "sequence", "productEmail"];
 /** The kinds of test about one document. */
 const DOCUMENTS = ["deck", "proposal", "onePager"];
-/** The kinds of test about a written work, whose one text is a file of the type MATERIAL. */
-export const WORKS = ["story", "script", "videoScript", "article"];
-/** The kinds of test about something watched or heard: what a browser prepared of it, as one file of the type PREPARED with its clips, or a link to it. */
-export const MEDIA = ["video", "song", "spoken", "audioAd"];
-/**
- * The kinds met part by part, without a browser. An action here plays them (play.ts) and never a runner. It is the engine's READ_KINDS, which a test compares:
- * the engine itself is too big to load with every function. The engine lists them in COMING until the release, and until then `canBePlayed` refuses them
- * wherever CLIMBOS_COMING isn't "1". Whoever takes them out of COMING takes that line out too.
- */
-export const READS = [...WORKS, ...MEDIA, "look", "idea", "shelf"];
-export const isRead = (subject: string | undefined) => READS.includes(subject ?? "");
 /** The kinds of test whose versions may be compared three at a time: "Fix and test again" tries two new subject lines, headlines or texts beside the first. A video and an app listing are compared by hand. */
 const THREE_VERSIONS = ["newsletter", "coldEmail", "pressRelease", "searchAd", "socialAd", "socialPost", "banner", "youtube", "appListing", ...WORKS, ...MEDIA];
 /** The kinds of test whose versions are all of that kind. */
@@ -590,7 +580,10 @@ export const take = internalMutation({
     if (run.place !== "mac" || !user || run.by !== user._id) fail("forbidden", "Only the person who started this test can play it on their Mac.");
     await mayPlayOnMac(ctx, args.token, user, team, run.source === "chat");
     if (!["queued", "running", "paused"].includes(run.status) || (run.lease && (run.leaseUntil ?? 0) > now)) fail("invalid", "This test isn’t waiting for a Mac.");
-    return await hand(ctx, run);
+    // Versions play one after another, and everybody comes for the same reason as in the first.
+    const situations = run.side ? await reasons(ctx, run, { read: 0 }) : null;
+    if (situations === "wait") fail("invalid", "The version before this one plays first.");
+    return await hand(ctx, run, situations);
   },
 });
 
@@ -723,7 +716,7 @@ export const save = internalMutation({
     if (args.model !== undefined) change.model = args.model.slice(0, 80);
     if (args.status !== undefined) change.status = args.status;
     const over = args.status && ["finished", "failed", "interrupted"].includes(args.status);
-    if (over) Object.assign(change, { lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined, ...untilGone(run, now) });
+    if (over) Object.assign(change, { lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined, hearing: undefined, ...untilGone(run, now) });
     if (over && isRead(run.subject) && args.shown) change.shown = args.shown.slice(0, 200).map((n) => n.slice(0, 200));
     // Every visitor saves every step, and every request to Claude counts on this same row. When only visits changed, its time may lag a moment:
     // whoever follows the test asks for a few seconds more than that anyway.

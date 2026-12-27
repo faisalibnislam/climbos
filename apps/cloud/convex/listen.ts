@@ -9,11 +9,13 @@ import type { Books } from "../host/listen";
 import { caller } from "./access";
 import { settleHold } from "./credits";
 import { raise } from "./alerts";
+import { bodyOf } from "./bodies";
 import { dayOf } from "./days";
 import { DAY, fail, MINUTE, unseal } from "./lib";
 import { listenOf, SEALED_TO_LISTEN } from "./models";
 import { CLIP, clipsOf, CREDIT, saysCredits, setAside } from "./money";
-import { usage } from "./schema";
+import { MEDIA } from "./reads";
+import { heardOver, usage } from "./schema";
 import { payer } from "./teams";
 import { CLIPS } from "./uploads";
 import { wakeFor } from "./wake";
@@ -101,7 +103,7 @@ export const goOn = internalMutation({
     const o = await ctx.db.query("outages").first(), now = Date.now(), most = o?.until ? 1 : FEW;
     if (o?.until && (o.until > now || (o.probe && o.probe.until > now))) return null;
     // What its team pressed meanwhile counts for more than going on.
-    const next = await waiting(ctx).filter((q) => q.and(q.eq(q.field("place"), "cloud"), q.eq(q.field("deletedAt"), undefined), q.eq(q.field("command"), undefined))).take(most);
+    const next = await waiting(ctx).filter((q) => q.and(/* One on a Mac that is asleep goes on when that Mac is back. */ q.or(q.eq(q.field("place"), "cloud"), q.gt(q.field("leaseUntil"), now)), q.eq(q.field("deletedAt"), undefined), q.eq(q.field("command"), undefined))).take(most);
     for (const r of next) {
       // An action that still holds it hears of it with its next beat.
       if (r.lease && (r.leaseUntil ?? 0) > now) await ctx.db.patch(r._id, { command: "resume", updatedAt: now });
@@ -224,6 +226,56 @@ export const cut = internalMutation({
   handler: async (ctx, { uuid, key, ref, model, guess, lost }) => {
     const run = await runOf(ctx, uuid), row = run && (await rowOf(ctx, run.team, key)), google = (await ctx.db.query("outages").first()) !== null || (row?.tries ?? 1) > 1;
     await settleHold(ctx, { ref, model, usage: null, ...(lost ? { lost } : {}), [google ? "guessed" : "cut"]: guess });
+    return null;
+  },
+});
+
+// For a test on a Mac. Its helper asks with the test's lease until it has what was written down, and `play.hear` listens here meanwhile, whether the Mac stays awake or not.
+
+/** How long whoever listens for a Mac may be silent before it counts as gone. It says every ten seconds that it is there. */
+const SILENT = MINUTE;
+const mine = async (ctx: QueryCtx | MutationCtx, { uuid, lease }: { uuid: string; lease: string }) => { const run = await runOf(ctx, uuid); if (!run || run.lease !== lease) fail("lost_lease", "Another runner has this test."); return run; };
+/**
+ * What was written down of a Mac test's film, or how far it is. The `first` time somebody asks, or when whoever listened is gone, listening begins. While another
+ * lease's is still at it, that one is waited for: what Google is answering is paid for and kept.
+ */
+export const wanted = internalMutation({
+  args: { uuid: v.string(), lease: v.string(), first: v.boolean() },
+  returns: v.union(v.object({ said: v.union(v.string(), v.null()) }), v.object({ kept: v.array(v.object({ key: v.string(), body: v.string() })) }), v.object({ why: v.string(), needs: heardOver.fields.needs, busy: v.optional(v.boolean()), ours: v.optional(v.boolean()) })),
+  handler: async (ctx, { uuid, lease, first }) => {
+    const run = await mine(ctx, { uuid, lease }), now = Date.now(), h = run.hearing;
+    if (run.place !== "mac" || !MEDIA.includes(run.subject ?? "")) fail("invalid", "climbOS listens for a Mac only to a film or a recording.");
+    if (h && !h.over && h.until > now) return { said: h.said ?? null };
+    if (h?.over?.keys) {
+      const rows = await Promise.all(h.over.keys.map((key) => rowOf(ctx, run.team, key)));
+      if (rows.every((row) => row?.body !== undefined)) return { kept: rows.map((row) => ({ key: row!.key, body: row!.body! })) };
+    } else if (h?.over && !first && h.lease === lease) { const { why = "", needs, busy, ours } = h.over; return { why, ...(needs ? { needs } : {}), ...(busy ? { busy } : {}), ...(ours ? { ours } : {}) }; }
+    await ctx.db.patch(run._id, { hearing: { lease, until: now + SILENT } });
+    await ctx.scheduler.runAfter(0, internal.play.hear, { uuid, lease });
+    return { said: null };
+  },
+});
+/** What such a test is about, as JSON: all that listening needs of it. */
+export const workOf = internalQuery({
+  args: { uuid: v.string(), lease: v.string() }, returns: v.string(),
+  handler: async (ctx, a) => { const { setup } = JSON.parse(await bodyOf(ctx, await mine(ctx, a))) as { setup: { subject: unknown } }; return JSON.stringify({ setup: { subject: setup.subject } }); },
+});
+/** Whoever listens for a Mac is still there. "lost" when that Mac gave the test back, and "stopped" when its owner ended it. */
+export const stands = internalMutation({
+  args: { uuid: v.string(), lease: v.string(), said: v.optional(v.string()) }, returns: v.union(v.literal("go"), v.literal("lost"), v.literal("stopped")),
+  handler: async (ctx, { uuid, lease, said }) => {
+    const run = await runOf(ctx, uuid);
+    if (!run || run.deletedAt || ["finished", "failed", "interrupted"].includes(run.status)) return "stopped";
+    if (run.hearing?.lease === lease && !run.hearing.over) await ctx.db.patch(run._id, { hearing: { lease, until: Date.now() + SILENT, ...(said ? { said: said.slice(0, 200) } : {}) } });
+    return run.lease === lease ? "go" : "lost";
+  },
+});
+/** Whoever listened for a Mac is done. Without `over` it left in the middle, and the next to ask begins again after what is written down. */
+export const ended = internalMutation({
+  args: { uuid: v.string(), lease: v.string(), over: v.optional(heardOver) }, returns: v.null(),
+  handler: async (ctx, { uuid, lease, over }) => {
+    const run = await runOf(ctx, uuid);
+    if (run?.hearing?.lease === lease) await ctx.db.patch(run._id, { hearing: over ? { lease, until: 0, over } : undefined });
     return null;
   },
 });

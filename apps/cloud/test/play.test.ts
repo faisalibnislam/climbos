@@ -3,7 +3,8 @@ import { convexTest } from "convex-test";
 import { COMING, kindOf, newRun, pieces, READ_KINDS, readingBlocks, readShelf, sections, type Material, type Request, type Run, type Setup, type Subject, type Visit } from "@climbos/engine";
 import raw from "@climbos/engine/shared/examples.json" with { type: "json" };
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { calls, ROOM, tools } from "../host/here";
+import { calls } from "../host/calls";
+import { ROOM, tools } from "../host/here";
 import { host as hosted } from "../host/hosted";
 import type { Doc, Id } from "../convex/_generated/dataModel";
 import { internal as i } from "../convex/_generated/api";
@@ -11,7 +12,7 @@ import { b64url, DAY, MINUTE, randomToken, seal, sha256 } from "../convex/lib";
 import { SEALED_FOR } from "../convex/models";
 import { CREDIT, DOLLAR } from "../convex/money";
 import { EACH, HERE, TURN, WAITS } from "../convex/play";
-import { READS } from "../convex/runs";
+import { READS } from "../convex/reads";
 import schema from "../convex/schema";
 import { closePicture, MATERIAL, shelfPicture } from "../convex/uploads";
 

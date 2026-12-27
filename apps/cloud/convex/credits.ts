@@ -96,7 +96,7 @@ export const reserve = internalMutation({
 
     const pays = await payer(ctx, team, person, !listens), spend = Math.ceil(args.estimate);
     // Everyone's limits and tests count credits, also when climbOS or the team's own key pays and none are taken.
-    const counted = charge(spend);
+    const mac = run?.place === "mac" && !listens, counted = charge(spend, !mac);
     if (pays === "credit" && (team.balance <= 0 || team.balance - team.held < counted)) return { ok: false as const, reason: "credit" as const };
     if (run && !args.pastLimit && run.charged + run.held + counted > run.limit) return { ok: false as const, reason: "limit" as const };
     const settings = pays === "key" ? null : await ctx.db.query("settings").first(), month = pays === "key" ? undefined : listens ? listeningNow() : monthNow();
@@ -142,9 +142,11 @@ export async function settleHold(ctx: MutationCtx, args: ObjectType<typeof settl
   const hold = await ctx.db.query("holds").withIndex("by_ref", (q) => q.eq("ref", args.ref)).unique();
   if (!hold) return null; // settled already, or the hold ran out and the call is ours to pay
   await release(ctx, hold);
+  // Its visitors' steps keep no server of climbOS's busy. Listening for it does.
+  const mac = (hold.run && hold.job !== "listen" && (await ctx.db.get(hold.run))?.place === "mac") || undefined;
   for (const [name, used] of [["lost", args.lost], ["guessed", args.guessed]] as const) {
     if (!used) continue;
-    const spent = cost(args.model, used), row = { team: hold.team, cost: spent, charge: 0, customKey: hold.customKey, house: hold.house, lost: true, job: hold.job }, run = hold.run ? await ctx.db.get(hold.run) : null;
+    const spent = cost(args.model, used), row = { team: hold.team, cost: spent, charge: 0, customKey: hold.customKey, house: hold.house, lost: true, job: hold.job, mac }, run = hold.run ? await ctx.db.get(hold.run) : null;
     if (hold.month) { await addTo(ctx, hold.month, spent, 0); if (name === "guessed") await addTo(ctx, guessedIn(hold.month), spent, 0); }
     await ctx.db.insert("usage", { ...row, run: hold.run, ref: `${args.ref}:${name}`, model: args.model, ...used, act: hold.act, label: hold.label, kind: hold.kind, by: hold.by, at: Date.now() });
     await tallyCall(ctx, row);
@@ -152,10 +154,10 @@ export async function settleHold(ctx: MutationCtx, args: ObjectType<typeof settl
   }
   const used = args.usage ?? args.cut;
   if (!used) return null;
-  const spent = cost(args.model, used), counted = args.usage ? charge(spent) : Math.min(charge(spent), hold.amount), free = hold.customKey || hold.house, paid = free ? 0 : counted;
+  const spent = cost(args.model, used), counted = args.usage ? charge(spent, !mac) : Math.min(charge(spent, !mac), hold.amount), free = hold.customKey || hold.house, paid = free ? 0 : counted;
   if (hold.month) { await addTo(ctx, hold.month, spent, 0); if (hold.job !== "listen" && !(await roomy(ctx, hold.month, monthLimit(await ctx.db.query("settings").first())))) await warnLow(ctx); }
-  await ctx.db.insert("usage", { team: hold.team, run: hold.run, ref: args.ref, model: args.model, ...used, cost: spent, charge: paid, customKey: hold.customKey, house: hold.house, job: hold.job, act: hold.act, label: hold.label, kind: hold.kind, by: hold.by, at: Date.now() });
-  await tallyCall(ctx, { team: hold.team, cost: spent, charge: paid, customKey: hold.customKey, house: hold.house, job: hold.job });
+  await ctx.db.insert("usage", { team: hold.team, run: hold.run, ref: args.ref, model: args.model, ...used, cost: spent, charge: paid, customKey: hold.customKey, house: hold.house, job: hold.job, mac, act: hold.act, label: hold.label, kind: hold.kind, by: hold.by, at: Date.now() });
+  await tallyCall(ctx, { team: hold.team, cost: spent, charge: paid, customKey: hold.customKey, house: hold.house, job: hold.job, mac });
   const team = await ctx.db.get(hold.team);
   if (team && paid) { await ctx.db.patch(team._id, { balance: team.balance - paid }); await topUpIfLow(ctx, { ...team, balance: team.balance - paid }); }
   const run = hold.run ? await ctx.db.get(hold.run) : null;

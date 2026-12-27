@@ -22,10 +22,10 @@ export async function tally(ctx: MutationCtx, add: Adds, at = Date.now(), slot =
 }
 
 /** A request to Claude: in the day's totals, and in what its team used that day and that month. */
-export async function tallyCall(ctx: MutationCtx, u: Pick<Doc<"usage">, "team" | "cost" | "charge" | "customKey" | "house" | "lost" | "job">) {
+export async function tallyCall(ctx: MutationCtx, u: Pick<Doc<"usage">, "team" | "cost" | "charge" | "customKey" | "house" | "lost" | "job" | "mac">) {
   // On a team's own key it costs climbOS nothing, and takes no credits.
   if (u.customKey) return;
-  await tally(ctx, { used: u.charge, cost: u.cost, server: SERVER, free: u.house || u.lost ? u.cost : 0, calls: 1, job: u.job ?? "other" });
+  await tally(ctx, { used: u.charge, cost: u.cost, server: u.mac ? 0 : SERVER, free: u.house || u.lost ? u.cost : 0, calls: 1, job: u.job ?? "other" });
   const today = dayOf(Date.now());
   for (const period of [today, today.slice(0, 7)]) {
     const row = await ctx.db.query("spends").withIndex("by_team", (q) => q.eq("team", u.team).eq("period", period)).unique();
@@ -79,7 +79,7 @@ export const fill = internalMutation({
       if (at === "usage" && x.customKey) continue;
       const add: Adds = at === "users" ? { people: 1 } : at === "teams" ? { teams: 1 } : at === "runs" ? { tests: 1 }
         : at === "orders" ? { orders: 1, paid: x.paid, refunded: await refundedBy(ctx, x.order, before), sold: x.credit }
-        : { used: x.charge, cost: x.cost, server: SERVER, free: x.house || x.lost ? x.cost : 0, calls: 1, job: x.job ?? "other" };
+        : { used: x.charge, cost: x.cost, server: x.mac ? 0 : SERVER, free: x.house || x.lost ? x.cost : 0, calls: 1, job: x.job ?? "other" };
       days.set(dayOf(when), [...(days.get(dayOf(when)) ?? []), add]);
     }
     // One write for each day and job of the page.

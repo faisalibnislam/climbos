@@ -5,7 +5,8 @@ import { internalAction, internalMutation, type MutationCtx } from "./_generated
 import { DAY, env, HOUR, MINUTE } from "./lib";
 import { budget, some } from "./bodies";
 import { anybodyWaits } from "./listen";
-import { isRead, runnersQuietSince } from "./runs";
+import { isRead } from "./reads";
+import { runnersQuietSince } from "./runs";
 
 /** A test that has waited this long waits for something else, such as its owner or the test before it, so the runner looks in once an hour. */
 const FRESH = 30 * MINUTE;

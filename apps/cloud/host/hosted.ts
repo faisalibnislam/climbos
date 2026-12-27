@@ -48,6 +48,20 @@ export class Kept {
   }
 }
 
+/** Loads the files of the test this lease plays. */
+export const filesOf = (cloud: Cloud, uuid: string, lease: string): At["download"] => async (asset, signal) => {
+  // A file the cloud won't hand out is missing and the test goes on. Only a lost lease ends it.
+  const url = await steady(() => cloud("runs.asset", { uuid, lease, asset })).catch((e: unknown) => { if (e instanceof CloudError && e.code === "lost_lease") throw e; return null; });
+  if (!url) return null;
+  return await steady(async () => {
+    signal.throwIfAborted();
+    try {
+      const r = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]) });
+      if (r.ok) return new Uint8Array(await r.arrayBuffer());
+    } catch { signal.throwIfAborted(); }
+    throw new CloudError("offline", "A file couldn’t be read.");
+  }).catch(() => null);
+};
 /** How long after its last answers a test that is handed over may take to be stored. */
 const STORED = 10_000;
 /** Builds the run a claim describes, plays it with `tools`, saves as it goes, beats, and obeys commands. */
@@ -68,19 +82,7 @@ export function host(c: Claimed, o: Hosting, tools: (at: At) => Playing): { engi
       return { ...reader.reply, ...(charge ? { cost: charge.charged / DOLLAR } : {}) };
     },
   };
-  const download = async (asset: string, signal: AbortSignal) => {
-    // A file the cloud won't hand out is missing and the test goes on. Only a lost lease ends it.
-    const url = await steady(() => cloud("runs.asset", { uuid, lease: c.lease, asset })).catch((e: unknown) => { if (e instanceof CloudError && e.code === "lost_lease") throw e; return null; });
-    if (!url) return null;
-    return await steady(async () => {
-      signal.throwIfAborted();
-      try {
-        const r = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]) });
-        if (r.ok) return new Uint8Array(await r.arrayBuffer());
-      } catch { signal.throwIfAborted(); }
-      throw new CloudError("offline", "A file couldn’t be read.");
-    }).catch(() => null);
-  };
+  const download = filesOf(cloud, uuid, c.lease);
   // The second look at the findings needs the screens again. The cloud gives out the ones from before a restart.
   const kept = new Kept(run.setup.quick ? 0 : (o.kept ?? KEPT));
   /**

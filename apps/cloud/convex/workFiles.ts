@@ -7,7 +7,7 @@ import { internalMutation, type MutationCtx } from "./_generated/server";
 import { changeBody } from "./bodies";
 import { DAY } from "./lib";
 import { forgetClip } from "./listen";
-import { isRead } from "./runs";
+import { isRead } from "./reads";
 
 /** How long they are kept after a test ended, as the privacy page says. */
 export const KEEP_FILES = 30 * DAY;

@@ -1,6 +1,7 @@
 // Takes waiting tests from the cloud and plays them.
+import { tools as readTools, type Hear } from "@climbos/cloud/host/here";
 import { host, steady, type At, type Claimed, type Playing } from "@climbos/cloud/host/hosted";
-import { kindOf, Stopped, type Brain, type Run, type RunEngine } from "@climbos/engine";
+import { chatApp, kindOf, Stopped, type Brain, type Run, type RunEngine } from "@climbos/engine";
 import { nodeDns, type Dns } from "@climbos/email/node";
 import { reportError } from "@climbos/errors/node";
 import type { Scene } from "@climbos/scenes";
@@ -49,7 +50,7 @@ async function seated(scene: Scene, signal: AbortSignal | undefined, open: (scen
 export class Worker {
   private playing = new Map<string, ReturnType<typeof host> & { lease: string }>();
   private stopping = false;
-  constructor(private o: { cloud: Cloud; /** Pays for and sends requests to Claude. The Mac app gives a brain with each test instead. */ gateway?: Gateway; proxy: Proxy; reach?: Reach; atOnce: number; parallel: number; pauseLimit?: number; /** How long a test that is given back waits for the answers on their way. Without it they are given up at once, as on a Mac, where the app is about to close. */ handOver?: number; beat?: number; /** At least this long between two saves of what the second group is doing. */ second?: number; /** Where an email's sender is looked up. Tests give a fake one. */ dns?: Dns; /** Tests watch the browser start here. */ launch?: () => ReturnType<typeof launch> }) {}
+  constructor(private o: { cloud: Cloud; /** Pays for and sends requests to Claude. The Mac app gives a brain with each test instead. */ gateway?: Gateway; proxy: Proxy; reach?: Reach; atOnce: number; parallel: number; pauseLimit?: number; /** How long a test that is given back waits for the answers on their way. Without it they are given up at once, as on a Mac, where the app is about to close. */ handOver?: number; beat?: number; /** At least this long between two saves of what the second group is doing. */ second?: number; /** On a Mac: how the film or the recording of a test is listened to. */ hear?: (c: Claimed) => Hear; /** Where an email's sender is looked up. Tests give a fake one. */ dns?: Dns; /** Tests watch the browser start here. */ launch?: () => ReturnType<typeof launch> }) {}
 
   get busy() { return this.playing.size; }
   /** Takes tests while there is room. Returns how many it took. */
@@ -82,10 +83,12 @@ export class Worker {
     let over = false;
     const engineOf = async () => { if (over) throw new Stopped(); return await browser.get(); };
     const played = host(c, {
-      cloud, gateway, brain: other, parallel, pauseLimit, handOver, beat, second,
+      cloud, gateway, brain: other, parallel, pauseLimit, handOver, beat, second, ...(reads && !chatApp(setup.visitorModel) ? { links: true } : {}),
+    // What is met part by part needs no browser: a Mac plays it with the very code of the cloud, and no runner is ever handed one. Claude fetches its pictures itself. A chat app can't.
+    const { setup } = JSON.parse(c.body) as Run, reads = kindOf(setup).reads !== undefined;
       failed: (e) => reportError(e, { run: uuid }),
       over: async () => { this.playing.delete(uuid); over = true; await browser.close(); },
-    }, (at) => this.tools(c, at, engineOf));
+    }, (at) => (reads ? readTools(at, this.o.hear?.(c)) : this.tools(c, at, engineOf)));
     this.playing.set(uuid, { ...played, lease: c.lease });
     return played.done;
   }

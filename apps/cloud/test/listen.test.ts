@@ -6,7 +6,7 @@ import { stepsFor } from "@climbos/engine/media";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Id } from "../convex/_generated/dataModel";
 import { internal as i } from "../convex/_generated/api";
-import { calls } from "../host/here";
+import { calls } from "../host/calls";
 import { listenTo, Turn } from "../host/listen";
 import { b64url, DAY, MINUTE, seal, sha256 } from "../convex/lib";
 import { books, roomToListen, tryAgain } from "../convex/listen";

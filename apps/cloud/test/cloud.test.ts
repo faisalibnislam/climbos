@@ -437,12 +437,12 @@ describe("credit", () => {
     expect((await t.query(i.models.account, { token: await signedIn(t, boss.secret) })).spent).toBe(0);
   });
   test("holds money, then charges the real cost once", async () => {
-    const t = start(), x = await macRun(t, 5);
+    const t = start(), x = await macRun(t, 5); // on a Mac, so without the servers' part
     expect(await x.reserve("1", 1_000_000)).toEqual({ ok: true, key: null, own: false });
-    expect(await x.balance()).toEqual({ balance: 5 * DOLLAR, held: charge(1_000_000) });
+    expect(await x.balance()).toEqual({ balance: 5 * DOLLAR, held: charge(1_000_000, false) });
     await t.mutation(i.credits.settle, { ref: "1", model: "claude-opus-5-5", usage });
     await t.mutation(i.credits.settle, { ref: "1", model: "claude-opus-5-5", usage });
-    expect(await x.balance()).toEqual({ balance: 5 * DOLLAR - charge(600_000), held: 0 });
+    expect(await x.balance()).toEqual({ balance: 5 * DOLLAR - charge(600_000, false), held: 0 });
     expect(await code(x.reserve("1"))).toBe("invalid"); // a ref is good for one call
   });
   test("no credit, no call", async () => {

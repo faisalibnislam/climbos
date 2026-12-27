@@ -6,7 +6,7 @@ import type { Id } from "../convex/_generated/dataModel";
 import { internal as i } from "../convex/_generated/api";
 import { b64url, totpAt } from "../convex/lib";
 import { DOLLAR } from "../convex/money";
-import { WORKS } from "../convex/runs";
+import { WORKS } from "../convex/reads";
 import schema from "../convex/schema";
 import { MATERIAL, MATERIAL_SIZE, MIMES } from "../convex/uploads";
 

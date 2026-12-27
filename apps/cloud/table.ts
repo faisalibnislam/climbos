@@ -25,7 +25,7 @@ export const web = {
   "keys.register": ["mutation", i.keys.register], "keys.client": ["query", i.keys.client], "keys.approve": ["mutation", i.keys.approve], "keys.exchange": ["mutation", i.keys.exchange], "keys.disconnect": ["mutation", i.keys.disconnect],
   "hooks.add": ["mutation", i.hooks.add], "hooks.remove": ["mutation", i.hooks.remove], "hooks.list": ["query", i.hooks.list],
   "models.current": ["query", i.models.current], "models.setSignUp": ["mutation", i.models.setSignUp], "bots.check": ["action", i.bots.check], "auth.openings": ["query", i.auth.openings], "requests.ask": ["mutation", i.requests.ask], "requests.add": ["mutation", i.requests.add], "requests.list": ["query", i.requests.list], "requests.remove": ["mutation", i.requests.remove], "models.ofTeam": ["query", i.models.ofTeam], "models.get": ["query", i.models.get], "models.set": ["mutation", i.models.set], "models.account": ["query", i.models.account], "models.setKey": ["mutation", i.models.setKey], "models.removeKey": ["mutation", i.models.removeKey], "models.setMonthLimit": ["mutation", i.models.setMonthLimit], "models.setLiveView": ["mutation", i.models.setLiveView], "models.setForTeam": ["mutation", i.models.setForTeam],
-  "models.listening": ["query", i.models.listening], "listen.known": ["query", i.listen.known], "models.listenAccount": ["query", i.models.listenAccount], "models.setListenKey": ["mutation", i.models.setListenKey], "models.removeListenKey": ["mutation", i.models.removeListenKey], "models.setListen": ["mutation", i.models.setListen],
+  "models.listening": ["query", i.models.listening], "listen.known": ["query", i.listen.known], "listen.wanted": ["mutation", i.listen.wanted], "models.listenAccount": ["query", i.models.listenAccount], "models.setListenKey": ["mutation", i.models.setListenKey], "models.removeListenKey": ["mutation", i.models.removeListenKey], "models.setListen": ["mutation", i.models.setListen],
   "topUp.set": ["action", i.topUp.set], "topUp.stop": ["mutation", i.topUp.stop], "topUp.again": ["mutation", i.topUp.again],
   "folders.list": ["query", i.folders.list], "folders.save": ["mutation", i.folders.save], "folders.remove": ["mutation", i.folders.remove], "folders.sendReport": ["mutation", i.folders.sendReport],
   "folders.mailing": ["query", i.folders.mailing], "folders.stopMail": ["mutation", i.folders.stopMail],
@@ -69,7 +69,7 @@ export const web = {
 export const runner = {
   "runs.claim": ["mutation", i.runs.claim], "runs.beat": ["mutation", i.runs.beat], "runs.letGo": ["mutation", i.runs.letGo], "runs.picture": ["query", i.runs.picture], "runs.save": ["mutation", i.runs.save],
   "runs.uploadUrl": ["mutation", i.runs.uploadUrl], "runs.addImage": ["mutation", i.runs.addImage], "runs.asset": ["query", i.runs.asset], "problems.known": ["query", i.problems.known],
-  "credits.reserve": ["mutation", i.credits.reserve], "credits.settle": ["mutation", i.credits.settle],
+  "credits.reserve": ["mutation", i.credits.reserve], "credits.settle": ["mutation", i.credits.settle], "listen.wanted": ["mutation", i.listen.wanted],
 } as const;
 
 export type Web = typeof web;

@@ -167,7 +167,7 @@ function readerQuestion(number: number, r: Request, a: ChatReader, held: Held): 
   for (const p of fresh) once([a.intro.text, p.blocks], () => units.push(unitOf(p.blocks)));
   if (fresh.length) say(STOPS.trim());
   const same = held.visit === a.visit, who = `VISITOR ${a.place} OF ${a.people}, ${a.name.toUpperCase()}.`;
-  say(`${same ? `STILL ${who}` : `NOW ANSWER AS ${who} This is another person than before. They know nothing of what anybody else in this chat thought, said or felt, so use none of it, and don't make them different on purpose either.`}${a.part ? ` Of the work they know ${partsNamed(numbered.map((p) => p.n))} and nothing after ${a.part === 1 ? "it" : "that"}.` : ""}`);
+  say(`${same ? `STILL ${who}` : `NOW ANSWER AS ${who}${held.visit === null ? "" : " This is another person than before."} They know nothing of what anybody else in this chat thought, said or felt, so use none of it, and don't make them different on purpose either.`}${a.part ? ` Of the work they know ${partsNamed(numbered.map((p) => p.n))} and nothing after ${a.part === 1 ? "it" : "that"}.` : ""}`);
   const earlier = common.filter((p) => !fresh.includes(p)).map((p) => p.n), gone = numbered.filter((p) => p.gone).map((p) => p.n), named = (all: number[]) => partsNamed(all).replace("p", "P");
   if (earlier.length) say(`${named(earlier)} ${earlier.length === 1 ? "is" : "are"} further up in this chat. If you can't see ${earlier.length === 1 ? "it" : "them"} there any more, call next, and all of it is given to you again.`);
   if (gone.length) say(`${named(gone)} ${gone.length === 1 ? "is" : "are"} gone. What this person still has of ${gone.length === 1 ? "it" : "them"} is in their notes.`);

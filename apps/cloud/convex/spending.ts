@@ -23,7 +23,7 @@ const KINDS = new Set<Kind>(["test", "visitors", "questions", "translate", "assi
 const CREDIT: Record<Doc<"ledger">["kind"], string> = { purchase: "Bought credit", refund: "Refund", grant: "Credit from climbOS" };
 
 /** In credit, also for a call that took none because climbOS or the team's own key paid. */
-const shown = (u: Pick<Doc<"usage">, "cost" | "charge" | "customKey" | "house">) => (u.customKey || u.house ? charge(u.cost) : u.charge);
+const shown = (u: Pick<Doc<"usage">, "cost" | "charge" | "customKey" | "house" | "mac">) => (u.customKey || u.house ? charge(u.cost, !u.mac) : u.charge);
 /** Tests from before 2026-12-24 that took no credit counted Anthropic's price. */
 const usedBy = (r: Pick<Doc<"runs">, "cost" | "charged">) => (r.cost !== undefined && r.charged === r.cost ? charge(r.cost) : r.charged);
 
