@@ -3,7 +3,8 @@
 import "server-only";
 import { isPicture, MOST_CLOSE, readShelf, type Subject, type SubjectFile } from "@climbos/engine";
 import { closePicture, MOST_PICTURE, shelfPicture } from "@climbos/cloud/uploads";
-import { CLOSE, fieldsSent, formsOf, IDEA_SIDE, ideasForm, ideaTrouble, isIdeas, isTyped, LOOK_SIDE, partsOf, SAME_IDEAS, SHELF, versionsIn, type Given } from "@/lib/idea-words";
+import { CLOSE, fieldsSent, formsOf, IDEA_SIDE, ideasForm, ideaTrouble, isIdeas, isTyped, LOOK_SIDE, partsOf, SHELF, versionsIn, type Given } from "@/lib/idea-words";
+import { sameVersions } from "@/lib/same-versions";
 import { oneLine } from "@/lib/subject-lines";
 import { CloudError } from "./cloud";
 import { filesOf, readFiles, scenePicture, type Here, type Size } from "./files";
@@ -49,5 +50,6 @@ export async function ideasOf(here: Here, shapes: Shape[]): Promise<Work[]> {
   if (got.some((w) => fields.some((k) => w.subject.fields[k] !== got[0]!.subject.fields[k]))) return bad(why);
   // What people get decides, so another file name doesn't make a version different.
   const seen = got.map((w) => JSON.stringify([w.subject.title, w.subject.text, w.subject.fields, w.subject.files.map((f) => f.size)]));
-  return new Set(seen).size < seen.length ? bad(SAME_IDEAS) : got;
+  const same = sameVersions(seen);
+  return same ? bad(same) : got;
 }

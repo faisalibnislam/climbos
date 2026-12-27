@@ -117,7 +117,7 @@ describe("versions", () => {
   });
   test("are refused when they are the same, differ in kind or in what is around them, or are of a listing", async () => {
     const no = (a: object, b: object) => failure(prepare(who, asked(a as never, { versions: [b] }), start));
-    expect(await no(OAT, OAT)).toBe("Make the versions different.");
+    expect(await no(OAT, OAT)).toBe("Versions A and B are the same. Change one of them.");
     expect(await no(OAT, { ...OAT, fields: { ...OAT.fields, what: "tea" } })).toBe("Every version must stand among the same things.");
     expect(await no(LOGO(), { type: "look", text: "Brisa", fields: { form: "name", what: "A bakery" } })).toBe("Every version must be the same kind of thing.");
     expect(await no(IDEA, { ...IDEA, text: "Other", fields: { ...IDEA.fields, currency: "EUR" } })).toBe("Every version must be asked about in the same way.");

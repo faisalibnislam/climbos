@@ -72,7 +72,7 @@ describe("why a start waits", () => {
   test("each version has its own text, and two alike are no comparison", async () => {
     const a = await read(book), b = await read(book), c = await read(`${book} More.`), v = (work?: string, title = "Salt Road"): DraftSubject => ({ type: "story", title, text: "", files: [], work });
     expect(D.writingWhy(of(a, {}, { versions: [v()] }))).toBe("Version B: Add the text to test.");
-    expect(D.writingWhy(of(a, {}, { versions: [v(b)] }))).toBe("Make the versions different.");
+    expect(D.writingWhy(of(a, {}, { versions: [v(b)] }))).toBe("Versions A and B are the same. Change one of them.");
     expect(D.writingWhy(of(a, {}, { versions: [v(b, "The Yard")] }))).toBeNull();
     expect(D.writingWhy(of(a, {}, { versions: [v(c)] }))).toBeNull();
     // Another type's versions stay out of it.

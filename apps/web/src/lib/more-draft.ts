@@ -5,6 +5,7 @@ import { exchangesText, hostOf, isMore, isVideo, languages, linesOf, piecesOf, p
 import { cut } from "@climbos/cloud/cut";
 import type { Draft, DraftFile, DraftSubject } from "@/screens/app";
 import { ADDRESS, BAD_SENDER, kept, moreTrouble, NO_SENDER, noReaders, noSubject } from "./more-words";
+import { sameVersions } from "./same-versions";
 import { LETTERS, versionsOf } from "./social-draft";
 import { oneLine } from "./subject-lines";
 
@@ -114,7 +115,8 @@ export function moreWhy(d: Draft, people?: number): string | null {
   for (const [n, v] of all.entries()) { const why = contentWhy(v, people); if (why) return more.length ? `Version ${LETTERS[n]}: ${why}` : why; }
   const sender = s.type === "sequence" ? senderWhy(s) : null;
   if (sender) return sender;
-  if (new Set(all.map((v) => JSON.stringify([v.title.trim(), filesOf(v).map((f) => f.id ?? f.key)]))).size < all.length) return "Make the versions different.";
+  const same = sameVersions(all.map((v) => JSON.stringify([v.title.trim(), filesOf(v).map((f) => f.id ?? f.key)])));
+  if (same) return same;
   if (d.campaign && !webAddress(d.address)) return "Type the website this is for.";
   return all.some((v) => filesOf(v).some((f) => !f.id)) ? "Wait for the files to finish uploading." : null;
 }

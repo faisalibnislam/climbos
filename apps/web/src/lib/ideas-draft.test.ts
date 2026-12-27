@@ -29,7 +29,7 @@ describe("a quick look", () => {
     expect([got.subject, ...got.versions!]).toEqual(["Brisa", "Tidy Tin"].map((text) => ({ type: "look", title: text, text, files: [], fields: { form: "name", what: "A cleaning spray" } })));
     expect(sent.files).toEqual([]);
     expect(ideasWhy(d(draft.subject!, [s("look", { text: "" })]))).toBe("Version B: Type the name.");
-    expect(ideasWhy(d(draft.subject!, [s("look", { text: "Brisa " })]))).toBe("Make the versions different.");
+    expect(ideasWhy(d(draft.subject!, [s("look", { text: "Brisa " })]))).toBe("Versions A and B are the same. Change one of them.");
   });
   test("says when only people who see can take part", () => { expect([unseenIn(d(s("look", { fields: { form: "logo" } }))), unseenIn(d(s("look", { fields: { form: "name" } })))]).toEqual([true, false]); });
 });

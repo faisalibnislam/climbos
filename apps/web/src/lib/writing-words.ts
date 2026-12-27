@@ -16,7 +16,7 @@ export const ORDERS = 6;
 /** The longest title, line under it and genre a test is told. */
 export const MOST_TITLE = 200, MOST_LINE = 300, MOST_GENRE = 60;
 
-export const NO_WORK = "Add the text to test.", SAME_WORKS = "Make the versions different.";
+export const NO_WORK = "Add the text to test.";
 /** The longest text a chat app reads: more doesn't stay whole in one chat, beside everybody's answers. */
 export const MOST_BY_CHAT = 40_000;
 export const TOO_LONG_FOR_CHAT = (words: number) => `A chat app reads up to ${MOST_BY_CHAT.toLocaleString("en-US")} words, and this text has ${words.toLocaleString("en-US")}. Let climbOS’s own Claude read it, on credits.`;

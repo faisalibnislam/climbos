@@ -102,7 +102,7 @@ export function Versions({ d, set, note, children }: Pick<FormProps, "d" | "set"
     set({ versions: [...(now.versions ?? []), { type, /* A video’s title is part of what is compared, and the video itself is shared. */ title: type === "youtube" ? s.title : "", text: s.text, files: type === "youtube" ? files.filter((f) => !f.mime.startsWith("video/")) : files, fields: { headline, button, captions, speech } }], place: "cloud" });
   };
   return inCampaign(d) ? null : (
-    <Card title="Compare versions" note={more.length > 0 && "Compared on climbOS servers, with one group and without Confirm findings."}>
+    <Card title="Compare versions" note={more.length > 0 && "One group meets them all, and Confirm findings is off."}>
       {more.map((v, n) => (
         <Pad key={n} className="flex flex-col gap-4">
           <div className="flex items-center justify-between gap-3"><h3 className="font-medium">Version {LETTERS[n + 1]}</h3><IconButton name="xmark" kind="ghost" title={`Remove version ${LETTERS[n + 1]}`} className="!h-7 !w-7" onClick={() => { dropWork(v.work); dropMedia(v.work); dropPictures(v.work); dropVersion(n); }} /></div>

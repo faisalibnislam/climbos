@@ -126,7 +126,7 @@ describe("versions", () => {
     expect(d.place).toBe("cloud");
     expect(versionsOf(d)[0]).toMatchObject({ type: "socialAd", text: "Dry feet all winter", files: [{ id: "pic1" }], fields: { headline: "Stay dry", button: "Shop now" } });
     expect(versionsOf(d)[0]!.files[0]!.key).not.toBe("p1");
-    expect(socialWhy(d)).toBe("Make the versions different.");
+    expect(socialWhy(d)).toBe("Versions A and B are the same. Change one of them.");
     expect(form(d)).toContain("Add a version");
     press();
     const out = form(d);
@@ -141,7 +141,7 @@ describe("versions", () => {
     expect(socialWhy(make("socialAd", {}, { versions: [version({ files: [] })] }))).toBe("Version B: An ad needs a picture or a video.");
     expect(socialWhy(make("socialAd", { files: [] }, { versions: [version()] }))).toBe("Version A: An ad needs a picture or a video.");
     expect(socialWhy(make("socialAd", {}, { versions: [version(), version({ text: "Third" })] }))).toBeNull();
-    expect(socialWhy(make("socialAd", {}, { versions: [version(), version()] }))).toBe("Make the versions different.");
+    expect(socialWhy(make("socialAd", {}, { versions: [version(), version()] }))).toBe("Versions B and C are the same. Change one of them.");
   });
   test("are sent with the first one's feed, name and address, in a form the server takes", () => {
     const d = make("socialAd", { fields: { name: "Larkfield", handle: "@lark", headline: "Stay dry", captions: "left over" } }, { kind: "quick", versions: [version({ fields: { headline: "New boots", button: "Shop now" } })] });

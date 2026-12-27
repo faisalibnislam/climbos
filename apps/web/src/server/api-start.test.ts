@@ -82,7 +82,7 @@ describe("pasted text", () => {
     const [a, b] = [`${BOOK} The cat sat.`, `${BOOK} The dog sat.`];
     expect((await api("tests", { url: "https://saltroad.example", subject: story(a), versions: [story(b)] })).status).toBe(201);
     expect(uploads.size).toBe(2); uploads.clear();
-    expect(await refused({ url: "https://saltroad.example", subject: story(a), versions: [story(a)] })).toBe("Make the versions different.");
+    expect(await refused({ url: "https://saltroad.example", subject: story(a), versions: [story(a)] })).toBe("Versions A and B are the same. Change one of them.");
     expect(uploads.size).toBe(0);
   });
 });

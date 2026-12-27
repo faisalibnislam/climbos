@@ -106,7 +106,7 @@ describe("a social ad, a post, banners, a profile and a prototype", () => {
     const out = page(3);
     opened.options = null;
     expect(out).toContain("Start 2 tests");
-    expect(out).toContain("Estimate for all 2 versions");
+    expect(out).toContain("Estimate for both versions");
     expect(out).toContain("For all versions together: 250 credits each");
     expect(out).toContain("A comparison of versions runs on climbOS servers.");
     expect(out).not.toContain("This Mac");

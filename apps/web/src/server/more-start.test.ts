@@ -188,7 +188,7 @@ describe("an app listing", () => {
     for (const k of ["seed", "shelf", "term"]) expect(new Set(all.map((s) => s.subject!.fields[k])).size).toBe(1);
     expect(all[1]!.personas).toEqual(all[0]!.personas);
     expect(shelf).toHaveBeenCalledTimes(1);
-    await refuses(listing({}, { versions: [subject] }), "Make the versions different.");
+    await refuses(listing({}, { versions: [subject] }), "Versions A and B are the same. Change one of them.");
   });
 });
 

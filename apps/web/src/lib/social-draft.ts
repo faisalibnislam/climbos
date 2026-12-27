@@ -7,6 +7,7 @@ import { siteOf } from "./home";
 import { ideasForm, isIdeas, versionsIn as ideaVersions } from "./idea-words";
 import { isMedia } from "./media-words";
 import { isWriting } from "./writing-words";
+import { sameVersions } from "./same-versions";
 
 /** The scene of a social ad, a post, a banner, a profile or a prototype. Undefined for anything else, documents included. */
 export const sceneOf = socialScene;
@@ -110,7 +111,8 @@ export function socialWhy(d: Draft): string | null {
     if (brand && host !== brand && !host.endsWith(`.${brand}`)) return `The ${s.type === "banner" ? "banner" : "ad"}’s address must be on ${brand} or one of its subdomains.`;
   }
   if (missing) return missing;
-  if (new Set(all.map((v) => shownBy(v, s))).size < all.length) return "Make the versions different.";
+  const same = sameVersions(all.map((v) => shownBy(v, s)));
+  if (same) return same;
   if (s.type === "banner" && sharedFits(d)?.length === 0) return "These versions have no size for the same device. Give each one a size for phones, or each one a size for computers.";
   return all.some((v) => usedFiles(v).some((f) => !f.id)) ? "Wait for the files to finish uploading." : null;
 }

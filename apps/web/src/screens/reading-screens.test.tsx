@@ -68,7 +68,7 @@ test("the four types all draw every tab", async () => {
 test("while it runs, it counts parts and shows the part they are at", async () => {
   const { run } = novel(), going = { ...run, status: "running", analysis: undefined, visits: run.visits.map((v, i) => (i ? { ...v, status: { waiting: {} }, steps: [], interview: undefined } : { ...v, status: { browsing: {} }, interview: undefined, leaveReason: "not_leaving", steps: v.steps.slice(0, 3) })) } as unknown as Run;
   await draw(<Team><LiveDetail run={going} info={info} /></Team>);
-  for (const w of ["Reading the novel", "Reasons to read", "Parts read", "Reading now", "Chapter 1: The Weighbridge"]) expect(shown()).toContain(w);
+  for (const w of ["Getting the novel ready", "Reasons to read", "Parts read", "Reading now", "Chapter 1: The Weighbridge"]) expect(shown()).toContain(w);
   expect(shown()).not.toMatch(WEBSITE);
 });
 test("a part’s name is its title everywhere, and a printed card speaks of parts", () => {

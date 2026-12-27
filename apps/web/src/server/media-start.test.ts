@@ -177,7 +177,7 @@ describe("the limit and several", () => {
     const made = calls.find((x) => x.name === "runs.create")!.args as { body: string; other: { relation: string }; more: unknown[] };
     expect([made.other.relation, made.more.length]).toEqual(["versions", 1]);
     expect(await failure(prepare(who, { ...asked("video", [], {}), subject: files("a", "A"), versions: [{ ...files("b", "B"), fields: { form: "short" } }] }, start))).toBe("Every version must be the same kind of video.");
-    expect(await failure(prepare(who, { ...asked("video", [], {}), subject: files("a", "A"), versions: [files("b", "A")] }, start))).toBe("Make the versions different.");
+    expect(await failure(prepare(who, { ...asked("video", [], {}), subject: files("a", "A"), versions: [files("b", "A")] }, start))).toBe("Versions A and B are the same. Change one of them.");
   });
   test("several groups watch one film, which is read once", async () => {
     const [x, y] = await prepareAudiences(who, { ...asked("video", store(short(), [["clip-1.mp4", "video/mp4", film]]), { form: "short" }), sets: ["built-in", "us-professionals"], spendLimit: 60 }, start, ["built-in", "us-professionals"]);

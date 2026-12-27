@@ -119,7 +119,7 @@ describe("a name", () => {
     expect(said()).not.toContain("blind");
     await click("button", "Add a version"); await step(3); expect(said()).toContain("Version B: Type the name.");
     await step(1); await box("The name of version B", "Tidy Tin");
-    await step(3); expect(said()).toContain("Estimate for all 2 versions");
+    await step(3); expect(said()).toContain("Estimate for both versions");
     await click("button", /^Start 2 tests$/); await until(() => at.call.mock.calls.some(([fn]) => fn === "tests.start"));
     expect(asked().versions).toEqual([{ type: "look", title: "Tidy Tin", text: "Tidy Tin", files: [], fields: { form: "name", what: "A cleaning spray" } }]);
   });

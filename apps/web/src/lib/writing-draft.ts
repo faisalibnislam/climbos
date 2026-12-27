@@ -3,11 +3,12 @@ import { fnv1a, readMaterial, type Material, type ReadPart, type Subject } from 
 import { cut } from "@climbos/cloud/cut";
 import { MATERIAL, MATERIAL_SIZE } from "@climbos/cloud/uploads";
 import type { Draft, DraftSubject, TeamId } from "@/screens/app";
+import { sameVersions } from "./same-versions";
 import { LETTERS, versionsOf } from "./social-draft";
 import { oneLine } from "./subject-lines";
 import { drawLook, lookOf, type Cover } from "./first-look";
 import { uploadAsset } from "./uploads";
-import { COVER_FILE, formOf, isWriting, MOST_GENRE, MOST_LINE, MOST_TITLE, NO_WORK, SAME_WORKS, WORK_FILE, type WritingType } from "./writing-words";
+import { COVER_FILE, formOf, isWriting, MOST_GENRE, MOST_LINE, MOST_TITLE, NO_WORK, WORK_FILE, type WritingType } from "./writing-words";
 import { laidOut, workOf, type Laid, type Work } from "./works";
 
 type WritingSubject = DraftSubject & { type: WritingType };
@@ -36,7 +37,7 @@ export function writingWhy(d: Draft): string | null {
     if (why) return all.length > 1 ? `Version ${LETTERS[n]}: ${why}` : why;
   }
   const seen = all.map((v) => JSON.stringify([saidOf(v.s, all[0]!.s, v.form), v.work.cover?.size, v.laid!.parts.map((p) => [p.title, p.text])]));
-  return new Set(seen).size < seen.length ? SAME_WORKS : null;
+  return sameVersions(seen);
 }
 /** What the server needs to say what this takes: how long the parts are, never a word of them. Null until every version is there. */
 export function costAsked(d: Draft): { type: WritingType; form: string; looks: boolean; works: ReadPart[][] } | null {

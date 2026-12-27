@@ -106,7 +106,7 @@ describe("why Start waits, one thing at a time", () => {
     expect(why(of("youtube", VIDEO))).toBeNull();
     const same = { type: "youtube" as const, title: VIDEO.title, text: "", files: [file("x", { id: "thumb" })] };
     expect(why(of("youtube", VIDEO, { versions: [{ ...same, title: "" }] }))).toBe("Version B: Type the video’s title.");
-    expect(why(of("youtube", VIDEO, { versions: [same] }))).toBe("Make the versions different.");
+    expect(why(of("youtube", VIDEO, { versions: [same] }))).toBe("Versions A and B are the same. Change one of them.");
     expect(why(of("youtube", VIDEO, { versions: [{ ...same, title: "Dinner, sorted" }] }))).toBeNull();
   });
   test("an AI answer, a voice and support replies", () => {

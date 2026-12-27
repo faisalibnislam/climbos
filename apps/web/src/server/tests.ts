@@ -4,6 +4,7 @@ import "server-only";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { DOLLAR } from "@climbos/cloud/money";
 import { limitSaid } from "@/lib/format";
+import { sameVersions } from "@/lib/same-versions";
 import { costsOf, readingOf } from "@/lib/costs";
 import { confirmCost, confirmReading, meanReading, readingCost, roomFor, siteCost, type Reading } from "@/lib/more-cost";
 import { adSummary, sheetText, stopsSummary, unsorted, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isMore, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit, likelyVisit, NETS, PLACES, SCHOOLING, TOPICS, type Topic, takesBlanks, fillAd, withoutRivals, type Where } from "@climbos/engine";
@@ -245,7 +246,8 @@ async function socialStart(who: Who, input: StartInput, gate: Gate | undefined, 
   // The first version's trouble is told first, whichever was read soonest.
   const subjects = checked.map((c) => { if (c.status === "rejected") throw c.reason; return c.value; });
   // What people see decides, so another title or file name doesn't make a version different.
-  if (new Set(subjects.map((v) => JSON.stringify({ ...v, title: "", files: v.files.map((f) => f.asset) }))).size < subjects.length) return bad("Make the versions different.");
+  const same = sameVersions(subjects.map((v) => JSON.stringify({ ...v, title: "", files: v.files.map((f) => f.asset) })));
+  if (same) return bad(same);
   const devices = sharedDevices(subjects, input.devices ?? "mixed");
   // The gate says no when this start's test exists already: `create` then answers with that one.
   if (gate && !(await gate.ready(at))) return { subjects, devices };
@@ -265,7 +267,8 @@ async function moreStart(who: Who, input: StartInput, gate: Gate | undefined, at
   const shared = Object.fromEntries(["term", "topic"].flatMap((k) => (first.fields[k] ? [[k, first.fields[k]!]] : []))), subjects = own.map((v) => ({ ...v, fields: { ...v.fields, ...shared } }));
   // What people see decides, so another file name doesn't make a version different.
   const seen = (v: Subject) => JSON.stringify([v.title, v.text, Object.entries(v.fields).filter(([k]) => k !== "icon").sort(), v.files.map((f) => [f.asset, f.name === v.fields.icon])]);
-  if (new Set(subjects.map(seen)).size < subjects.length) return bad("Make the versions different.");
+  const same = sameVersions(subjects.map(seen));
+  if (same) return bad(same);
   // The gate says no when this start's test exists already: `create` then answers with that one.
   if (gate && !(await gate.ready({ ...at, needs: [first.type] }))) return { subjects, devices };
   const got = await moreWritten(here, subjects, { model, kept: gate, from, seed: asked });

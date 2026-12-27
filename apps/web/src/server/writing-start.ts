@@ -6,7 +6,8 @@ import { isPicture, pieces, onlyWritten, readMaterial, WORK_FORMS, workFormOf, t
 import { cut } from "@climbos/cloud/cut";
 import { MATERIAL } from "@climbos/cloud/uploads";
 import { oneLine } from "@/lib/subject-lines";
-import { bytesOf, fairParts, formOf, isWriting, kindOfWork, MOST_GENRE, MOST_LINE, MOST_TITLE, NO_WORK, ORDERS, SAME_WORKS, WORK_FILE, workTrouble } from "@/lib/writing-words";
+import { bytesOf, fairParts, formOf, isWriting, kindOfWork, MOST_GENRE, MOST_LINE, MOST_TITLE, NO_WORK, ORDERS, WORK_FILE, workTrouble } from "@/lib/writing-words";
+import { sameVersions } from "@/lib/same-versions";
 import { CloudError } from "./cloud";
 import { filesOf, readFiles, scenePicture, type Here } from "./files";
 import type { Shape } from "./social-start";
@@ -57,6 +58,7 @@ async function workOf(here: Here, { s, ids, text }: Shape): Promise<Read> {
 export async function worksOf(here: Here, shapes: Shape[], keep?: (file: { bytes: Uint8Array; mime: string; name: string }) => Promise<string>): Promise<Work[]> {
   const got = (await Promise.allSettled(shapes.map((s) => workOf(here, s)))).map((r) => { if (r.status === "rejected") throw r.reason; return r.value; });
   if (got.some(({ work }) => work.form !== got[0]!.work.form)) return bad("Every version must be the same kind of text.");
-  if (new Set(got.map((w) => w.own)).size < got.length) return bad(SAME_WORKS);
+  const same = sameVersions(got.map((w) => w.own));
+  if (same) return bad(same);
   return await Promise.all(got.map(async ({ work, file }) => (file && keep ? { ...work, subject: { ...work.subject, files: [{ ...work.subject.files[0]!, asset: await keep({ bytes: file, mime: MATERIAL, name: WORK_FILE }) }] } } : work)));
 }

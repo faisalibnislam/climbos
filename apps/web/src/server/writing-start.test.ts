@@ -103,7 +103,7 @@ describe("several", () => {
     expect([made.body, made.other.body, made.more[0]!.body].map((x) => of(x).subject!.files[0]!.asset)).toEqual([a, b, c]);
     expect(of(made.other.body).personas).toEqual(of(made.body).personas);
     expect(await failure(prepare(who, { ...asked([a]), versions: [one(b, "shortStory")] }, start))).toBe("Every version must be the same kind of text.");
-    expect(await failure(prepare(who, { ...asked([a]), versions: [one(put("same", work(text(900))))] }, start))).toBe("Make the versions different.");
+    expect(await failure(prepare(who, { ...asked([a]), versions: [one(put("same", work(text(900))))] }, start))).toBe("Versions A and B are the same. Change one of them.");
   });
   test("several groups read one work, and it is read once", async () => {
     const files = [put("m", work(text(20_000)))], [x, y] = await prepareAudiences(who, { ...asked(files), sets: ["built-in", "us-professionals"], spendLimit: 60 }, start, ["built-in", "us-professionals"]);

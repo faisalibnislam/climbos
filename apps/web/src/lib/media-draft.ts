@@ -5,8 +5,9 @@ import { cut } from "@climbos/cloud/cut";
 import { PREPARED } from "@climbos/cloud/uploads";
 import type { Draft, DraftSubject, TeamId } from "@/screens/app";
 import { drawLook, lookOf, type Cover } from "./first-look";
-import { isMedia, LONG_LINK, mediaForm, metAs, MOST_MINUTES, NO_BRAND, NO_LENGTH, NO_LINK, noMedia, PREPARED_FILE, SAME_MEDIA, thingOf, typedOf, type MediaForm, type MediaKind } from "./media-words";
+import { isMedia, LONG_LINK, mediaForm, metAs, MOST_MINUTES, NO_BRAND, NO_LENGTH, NO_LINK, noMedia, PREPARED_FILE, thingOf, typedOf, type MediaForm, type MediaKind } from "./media-words";
 import { isSent, isStale, maySend, mediaOf, type Media } from "./media";
+import { sameVersions } from "./same-versions";
 import { LETTERS, versionsOf } from "./social-draft";
 import { oneLine } from "./subject-lines";
 import { uploadAsset } from "./uploads";
@@ -53,7 +54,7 @@ export function mediaWhy(d: Draft): string | null {
   const all = versionsIn(d);
   for (const [n, v] of all.entries()) { const why = whyOf(v); if (why) return all.length > 1 ? `Version ${LETTERS[n]}: ${why}` : why; }
   const seen = all.map((v) => JSON.stringify([v.title, v.typed, v.link ? v.m.tube!.id : /* The same file added twice comes out the same. */ v.m.ready!.bits.map((b) => b.size), v.m.cover?.size]));
-  return new Set(seen).size < seen.length ? SAME_MEDIA : null;
+  return sameVersions(seen);
 }
 /** What the server needs to say what this takes: how long it is and how many stills its parts have. Null until every version is there. */
 export function mediaCost(d: Draft): { type: MediaKind; form: string; looks: boolean; works: { bytes: number; stills: number }[][]; seconds: number[] } | null {

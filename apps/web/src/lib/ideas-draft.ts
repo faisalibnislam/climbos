@@ -1,9 +1,10 @@
 // What the New test form for a quick look, an idea or a shelf holds and sends: why a test can't start yet, what its estimate is asked for, and the pictures a start stores.
 import { readShelf, type ReadPart, type Subject } from "@climbos/engine";
 import type { Draft, DraftSubject, TeamId } from "@/screens/app";
-import { fieldsSent, ideasForm, ideaTrouble, isIdeas, isTyped, onlySeen, partsOf, SAME_IDEAS, type AnyForm, type Given, type IdeaKind } from "./idea-words";
+import { fieldsSent, ideasForm, ideaTrouble, isIdeas, isTyped, onlySeen, partsOf, type AnyForm, type Given, type IdeaKind } from "./idea-words";
 import { picturesOf, type Held, type Pic } from "./ideas";
 import type { Pictures } from "./shelf-picture";
+import { sameVersions } from "./same-versions";
 import { LETTERS, versionsOf } from "./social-draft";
 import { uploadAsset } from "./uploads";
 
@@ -32,7 +33,7 @@ export function ideasWhy(d: Draft): string | null {
   const all = versionsIn(d);
   for (const [n, v] of all.entries()) { const why = v.held.opening ? "Opening the picture." : ideaTrouble({ ...v.given, fields: { ...v.given.fields, /* A name that is still missing has to be said. */ ...(v.raw.rivals ? { rivals: v.raw.rivals } : {}), ...(v.raw.rating ? { rating: v.raw.rating } : {}) } }); if (why) return all.length > 1 ? `Version ${LETTERS[n]}: ${why}` : why; }
   const seen = all.map((v) => JSON.stringify([v.given.title, v.given.text, v.given.fields, Object.entries(v.held.at).filter(([k]) => k === "own" || k === "close").map(([k, x]) => [k, x.map((p) => [p.width, p.height, p.blob.size])])]));
-  return new Set(seen).size < seen.length ? SAME_IDEAS : null;
+  return sameVersions(seen);
 }
 /** Whether anybody who is blind has nothing to go by in one of the versions, so they are left out of all. An idea is no picture before there is one: most are typed. */
 export const unseenIn = (d: Draft): boolean => versionsIn(d).some((v) => onlySeen(v.given) && (v.given.type !== "idea" || v.own.length > 0));

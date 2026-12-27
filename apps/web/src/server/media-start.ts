@@ -6,7 +6,8 @@ import { partsAhead, readPrepared, watchPage, type PreparedFile } from "@climbos
 import { cut } from "@climbos/cloud/cut";
 import { CLIPS, MOST_CLIP, PREPARED } from "@climbos/cloud/uploads";
 import { oneLine } from "@/lib/subject-lines";
-import { isMedia, kindOfMedia, LONG_LINK, mediaForm, MOST_MINUTES, NO_BRAND, NO_LENGTH, noMedia, NOT_NOW, SAME_MEDIA, thingOf, typedOf, type MediaKind } from "@/lib/media-words";
+import { isMedia, kindOfMedia, LONG_LINK, mediaForm, MOST_MINUTES, NO_BRAND, NO_LENGTH, noMedia, NOT_NOW, thingOf, typedOf, type MediaKind } from "@/lib/media-words";
+import { sameVersions } from "@/lib/same-versions";
 import { MOST_TITLE, ORDERS } from "@/lib/writing-words";
 import { cloud, CloudError } from "./cloud";
 import { filesOf, readFiles, scenePicture, type Here } from "./files";
@@ -88,6 +89,7 @@ export async function mediaOfAll(here: Here, shapes: Shape[]): Promise<Work[]> {
   if (got.some((w) => w.form !== got[0]!.form)) return bad(`Every version must be the same kind of ${thingOf(got[0]!.subject.type as MediaKind)}.`);
   // What people get decides, so another file name doesn't make a version different.
   const seen = got.map((w) => JSON.stringify([w.subject.title, w.subject.fields, w.subject.files.map((f) => [f.mime, f.size])]));
-  if (new Set(seen).size < seen.length) return bad(SAME_MEDIA);
+  const same = sameVersions(seen);
+  if (same) return bad(same);
   return got;
 }

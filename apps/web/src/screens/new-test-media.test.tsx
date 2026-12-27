@@ -117,6 +117,10 @@ describe("each kind", () => {
   });
 });
 const credits = (units: number) => `${Math.ceil(units * 100 - 1e-9).toLocaleString("en-US")} credits`;
+test("versions are compared without a word of servers, which a browser has no other choice than", async () => {
+  await open(); await click("button", "Add a version");
+  expect(said()).toContain("One group meets them all, and Confirm findings is off."); expect(said()).not.toContain("climbOS servers");
+});
 describe("the credits", () => {
   test("that listening sets aside have to be free, without what other tests hold, unless climbOS pays", async () => {
     prep.made = film(1200); const need = asideOf(1200, "video"); Object.assign(at, { balance: Math.round(need * 1_000_000), held: 200_000 });

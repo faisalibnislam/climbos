@@ -69,7 +69,7 @@ const BATTLE_WORDS: typeof WEBSITE_WORDS = { steps: ["Opening the websites", "Ge
 /** What is read, watched or heard part by part, whatever it is. */
 function partWords(setup: Pick<Setup, "subject">): typeof WEBSITE_WORDS {
   const { thing, doing } = reportWords({ setup: setup as Setup, visits: [] } as unknown as Run), verb = { reading: "read", watching: "watch", listening: "listen" }[doing], Doing = `${doing[0]!.toUpperCase()}${doing.slice(1)}`;
-  return { steps: [`Reading the ${thing}`, `Reasons to ${verb}`, Doing], seen: `Parts ${{ reading: "read", watching: "seen", listening: "heard" }[doing]}`, now: `${Doing} now`, arriving: `Starting the ${thing}.`, left: "Stopped here", doing };
+  return { steps: [/* A song is heard and a film is seen. */ `Getting the ${thing} ready`, `Reasons to ${verb}`, Doing], seen: `Parts ${{ reading: "read", watching: "seen", listening: "heard" }[doing]}`, now: `${Doing} now`, arriving: `Starting the ${thing}.`, left: "Stopped here", doing };
 }
 export const liveWords = (setup: Pick<Setup, "subject" | "battle">) => setup.battle ? BATTLE_WORDS : LIVE_WORDS[kindOf(setup as Setup).type] ?? (byParts({ setup: setup as Setup }) ? partWords(setup) : WEBSITE_WORDS);
 /** What the runner says it is doing. Its fixed texts are a website's, so a test of something else puts them in its own words. */
