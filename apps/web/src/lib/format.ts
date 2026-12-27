@@ -3,7 +3,7 @@ export const DOLLAR = 1_000_000;
 export const money = (micro: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(micro / DOLLAR);
 export const when = (at: number | string) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(at));
 export const day = (at: number | string) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(at));
-export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+export const plural = (n: number, one: string, many = /\bperson$/.test(one) ? one.replace(/person$/, "people") : `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 export const initials = (name: string) => name.split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 

@@ -15,7 +15,7 @@ const info = { uuid: "me", host: "norrland.example", status: "finished", pause: 
 const report = async (r: Run, search = "") => { history.replaceState(null, "", `/app/tests/me${search}`); await draw(<Team><Report run={r} info={{ ...info, subject: r.setup.subject!.type } as Stored} testAgain={() => {}} testFully={() => {}} /></Team>); await act(async () => {}); };
 const shown = () => { const page = document.body.cloneNode(true) as HTMLElement; page.querySelectorAll("style").forEach((s) => s.remove()); return page.textContent.replace(/\s+/g, " "); };
 /** What only a website's or a story's report says. */
-const OTHERS = /\bclick|Pages? seen|Safari|\bvisitors?\b|website|Desktop|page speed|other sites|undefined|NaN|part:|\[object|[Pp]ut off|got to the end|Who stayed|Ended|ended|Wanted to go on|Would act|had seen enough|Had seen enough|Went on\b|Problem exits|what the .{3,20} is about/i;
+const OTHERS = /\bclick|Pages? seen|Safari|\bvisitors?\b|website|Desktop|page speed|other sites|undefined|NaN|part:|\[object|[Pp]ut off|got to the end|Who stayed|Ended|ended|Wanted to go on|Would act|had seen enough|Had seen enough|Went on\b|Problem exits|simulated persons|what the .{3,20} is about/i;
 beforeEach(() => { server.asked = []; server.answer = () => null; localStorage.clear(); });
 afterEach(clear);
 
