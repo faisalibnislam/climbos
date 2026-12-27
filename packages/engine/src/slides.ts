@@ -5,6 +5,7 @@ import { dial, escapeHtml as e, ofJudged, plural, portrait, reportWords, vars, w
 import { FROM_AD, method, type Brand, type ReportPart } from "./report.ts";
 import { scorecard, stats, technical } from "./scoring.ts";
 import { countedIn, countedSlides, factsOf, withoutRivals } from "./counted.ts";
+import { battleFacts, battleSlides } from "./battle-report.ts";
 import { stayingFigure } from "./staying.ts";
 import { addressOf, completed, nameOf, title, type Run, type Severity } from "./types.ts";
 
@@ -19,25 +20,25 @@ export function slidesHtml(named: Run, o: SlideOptions = {}): string {
   const { brand } = o, a = run.analysis, done = completed(run), n = done.length, name = run.site?.name ?? nameOf(run), maker = brand?.company ?? "climbOS";
   const shows = (p: ReportPart) => !o.parts || o.parts.includes(p), card = scorecard(run), s = stats(run);
   const day = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: o.timeZone ?? "UTC" }).format(new Date(run.date));
-  const slides: string[] = [], w = reportWords(run), who = w.hides || w.inbox || w.parts ? w.many : "visitors";
+  const slides: string[] = [], w = reportWords(run), battle = run.setup.battle !== undefined, who = w.hides || w.inbox || w.parts || battle ? w.many : "visitors";
   const slide = (heading: string, body: string, cls = "") => slides.push(`<section class="slide ${cls}"><h2>${e(heading)}</h2><div class=body>${body}</div></section>`);
   const logo = brand ? (brand.logo ? `<img class=logo alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b class=logo>${e(brand.company)}</b>`) : "";
 
-  slides.push(`<section class="slide cover">${logo}<p class=kicker>${w.Thing} test</p><h1>${e(name)}</h1><p class=meta>${addressOf(run) ? `${e(addressOf(run))}<br>` : ""}${day} · ${plural(n, w.simulated)}</p>${card ? dial(card.letter, card.overall) : noGrade(run) ? `<p class=meta>${noGrade(run)}</p>` : ""}${o.fromAd ? `<p class=meta>${e(FROM_AD)}</p>` : ""}</section>`);
+  slides.push(`<section class="slide cover">${logo}<p class=kicker>${w.Thing}${battle ? "" : " test"}</p><h1>${e(name)}</h1><p class=meta>${addressOf(run) ? `${e(addressOf(run))}<br>` : ""}${day} · ${plural(n, w.simulated)}</p>${card ? dial(card.letter, card.overall) : noGrade(run) ? `<p class=meta>${noGrade(run)}</p>` : ""}${o.fromAd ? `<p class=meta>${e(FROM_AD)}</p>` : ""}</section>`);
 
   if (a && shows("overview")) {
     const left = s.friction, able = judged(run), few = unnoticed(run), returning = able.filter((v) => (v.interview?.would_return ?? 0) >= 4).length;
-    slide("The verdict", `<p class=lead>${e(a.headline)}</p><p>${e(a.summary)}</p>${few ? `<p><b>${e(few.advice)}</b></p>` : ""}<div class=figures>${(counted ? factsOf(run).map((f) => [`${f.n} of ${f.of}`, f.says]) : [...(able.length ? [[`${grasped(run).length} ${ofJudged(run)}`, w.got]] : []), [`${left} of ${n}`, w.parts ? "stopped because something put them off" : "left because of a problem"], ...(able.length ? [[`${returning} ${ofJudged(run)}`, w.back]] : [])]).map(([v, t]) => `<div><b>${v}</b><span>${t}</span></div>`).join("")}</div>`);
+    slide("The verdict", `<p class=lead>${e(a.headline)}</p><p>${e(a.summary)}</p>${few ? `<p><b>${e(few.advice)}</b></p>` : ""}<div class=figures>${(battle ? battleFacts(run).map(([v, t]) => [v, e(t)]) : counted ? factsOf(run).map((f) => [`${f.n} of ${f.of}`, f.says]) : [...(able.length ? [[`${grasped(run).length} ${ofJudged(run)}`, w.got]] : []), [`${left} of ${n}`, w.parts ? "stopped because something put them off" : "left because of a problem"], ...(able.length ? [[`${returning} ${ofJudged(run)}`, w.back]] : [])]).map(([v, t]) => `<div><b>${v}</b><span>${t}</span></div>`).join("")}</div>`);
     const stayed = stayingFigure(run, o.face, true, true, (name) => o.picture?.(name) || undefined);
     if (stayed) slide("Who stayed", `<div class=rf>${stayed}</div>`);
-    for (const s of countedSlides(run, "shared")) slide(s.heading, s.body);
+    for (const s of battle ? battleSlides(run) : countedSlides(run, "shared")) slide(s.heading, s.body);
     if (card) slide("Grade by area", `<table class=grades>${card.scores.map((x) => `<tr><th>${e(x.title)}</th><td><span class=bar><i style="width:${Math.round(x.value)}%"></i></span></td><td class=num>${x.letter} · ${whole(x.value)}</td></tr>`).join("")}</table><p class=note>${e(maker)} counts the numbers from what ${who} did and said.</p>`);
   }
   if (a && shows("findings")) {
     const top = [...a.findings].sort((x, y) => (SEVERITY[x.severity] ?? 9) - (SEVERITY[y.severity] ?? 9) || y.visitors.length - x.visitors.length).slice(0, 5);
-    if (top.length) slide("Fix these first", `<ol class=fixes>${top.map((f) => `<li><b>${e(f.title)}</b><span class=muted>${title("severity", f.severity)} · ${f.visitors.length} of ${n} ${who} · ${f.effort} fix</span><p>${e(f.recommendation)}</p></li>`).join("")}</ol>`);
+    if (top.length) slide(battle ? "What to change first" : "Fix these first", `<ol class=fixes>${top.map((f) => `<li><b>${e(f.title)}</b><span class=muted>${title("severity", f.severity)} · ${f.visitors.length} of ${n} ${who} · ${f.effort} fix</span><p>${e(f.recommendation)}</p></li>`).join("")}</ol>`);
     for (const f of top.slice(0, 3)) {
-      const ev = f.evidence[0], v = ev && run.visits.find((x) => x.id === ev.visitor), step = v?.steps[ev!.step], src = step && !(step.part !== undefined && !step.screenshot) ? o.picture?.(step.screenshot) ?? "" : "";
+      const ev = f.evidence[0], v = ev && run.visits.find((x) => x.id === ev.visitor), step = v?.steps[ev!.step], src = step?.screenshot ? o.picture?.(step.screenshot) ?? "" : "";
       const quote = step && v ? `<blockquote>“${e(step.act.comment)}”<span>${portrait(v.persona, o.face, "face")}${e(v.persona.name)}, ${v.persona.age}</span></blockquote>` : "";
       slide(f.title, `<div class="split${src ? "" : " alone"}"><div><p class=muted>${title("severity", f.severity)} · ${e(title("finding", f.area))} · ${f.visitors.length} of ${n} ${who}</p><p>${e(f.detail)}</p><p class=fix><b>Fix</b> ${e(f.recommendation)}</p>${quote}</div>${src ? `<img class="shot ${v!.device}" alt="${e(`What ${v!.persona.name} saw`)}" src="${e(src)}">` : ""}</div>`);
     }
@@ -47,7 +48,7 @@ export function slidesHtml(named: Run, o: SlideOptions = {}): string {
     const quotes = done.flatMap((v) => (v.interview ? [{ v, text: v.interview.worst }, { v, text: v.interview.best }] : [])).filter((q) => q.text && q.text.length > 20 && q.text.length < 220).slice(0, 4);
     if (quotes.length) slide("In their words", `<div class=quotes>${quotes.map((q) => `<blockquote>“${e(q.text)}”<span>${portrait(q.v.persona, o.face, "face")}${e(q.v.persona.name)}, ${q.v.persona.age}</span></blockquote>`).join("")}</div>`);
   }
-  if (run.audit && shows("technical") && !(w.parts && !run.audit.checks.some((c) => c.result !== "pass" && c.weight > 0))) {
+  if (run.audit && !battle && shows("technical") && !(w.parts && !run.audit.checks.some((c) => c.result !== "pass" && c.weight > 0))) {
     const score = technical(run.audit), bad = run.audit.checks.filter((c) => c.result === "fail" || (c.result === "warning" && c.weight > 0)).sort((x, y) => (x.result === "fail" ? 0 : 1) - (y.result === "fail" ? 0 : 1) || y.weight - x.weight).slice(0, 6);
     slide(w.parts ? "Checks" : "Technical checks", `${score === null ? "" : `<p class=lead>${whole(score)} of 100${w.serp || w.scene || w.parts ? "" : ` on ${plural(run.audit.pages.length, "page")}`}</p>`}${bad.length ? `<ul class=checks>${bad.map((c) => `<li class=${c.result}><b>${e(c.title)}</b> ${e(c.detail)}</li>`).join("")}</ul>` : "<p>Every graded check passed.</p>"}`);
   }

@@ -85,11 +85,13 @@ export const buyerNo = (visit: Pick<Visit, "id">) => Math.max(0, Number(/\d+$/.e
 
 // Who can take part
 
-/** Websites that are given twice, by address or by where they lead, also when one is a part of another. The first one stays, and the team's own before any. */
+/** The part of an address that says which website it is: the same one in another language isn't a second one. */
+const pathOf = (u: URL) => pathAt(u).replace(/^\/[a-z]{2}(?:[-_][a-z]{2})?(?=\/|$)/i, "");
+/** Websites that are given twice, by address or by where they lead, also when one is a part of another or the same one in another language. The first one stays, and the team's own before any. */
 export function sameTwice(sites: readonly OpenSite[]): NotVisited[] {
   const kept: OpenSite[] = [], out: NotVisited[] = [];
   for (const s of [...sites].sort((a, b) => Number(b.own) - Number(a.own))) {
-    const twin = kept.find((k) => homes(k).some((x) => homes(s).some((y) => hostAt(x) === hostAt(y) && `${pathAt(y)}/`.startsWith(`${pathAt(x)}/`))));
+    const twin = kept.find((k) => homes(k).some((x) => homes(s).some((y) => hostAt(x) === hostAt(y) && `${pathOf(y)}/`.startsWith(`${pathOf(x)}/`))));
     if (twin) out.push({ site: s.id, why: `It is the same website as ${namesOf(sites).get(twin.id)}.` }); else kept.push(s);
   }
   return out;
@@ -161,7 +163,7 @@ export const battleKind: Kind = {
 export type Row = { site: string; chosen: number; /** Opened it. In the row for nothing, everyone who chose. */ visited: number; reasons: string[]; better: string[]; /** Tried to open it, never did, and was told that it was busy. That is the study's doing. */ busy?: number };
 const once = (all: string[]) => [...new Set(all.map((t) => t.trim()).filter(Boolean))];
 /** Who chose, and the websites each of them opened. */
-const chose = (run: Run) => completed(run).flatMap((v) => (v.chose ? [{ v, chose: v.chose, saw: openedBy(run.setup, v) }] : []));
+export const choicesIn = (run: Run) => completed(run).flatMap((v) => (v.chose ? [{ v, chose: v.chose, saw: openedBy(run.setup, v) }] : []));
 /** The websites someone really opened. */
 export const openedBy = (setup: Pick<Setup, "battle">, v: Pick<Visit, "steps">): Set<string> => new Set(v.steps.flatMap((s) => siteOf(s, setup) ?? []));
 /** The writer's groups for one website, the largest first. */
@@ -169,7 +171,7 @@ const grouped = (all: readonly Reason[] | undefined, site: string | null) => (al
 /** Who was chosen, how often and why: one row for each website that could be visited, the most chosen first, and one for nothing. The numbers are counted here from the visits. Only the words of the reasons are the writer's, once there is a report. */
 export function results(run: Run): Row[] {
   if (!run.setup.battle) return [];
-  const all = chose(run), told = run.analysis?.battle, reasons = (id: string | null) => { const g = grouped(told?.reasons, id); return g.length ? g : once(all.filter((x) => x.chose.site === id).map((x) => x.chose.why)); };
+  const all = choicesIn(run), told = run.analysis?.battle, reasons = (id: string | null) => { const g = grouped(told?.reasons, id); return g.length ? g : once(all.filter((x) => x.chose.site === id).map((x) => x.chose.why)); };
   const rows = openSites(run).map((s): Row => {
     const g = grouped(told?.better, s.id), busy = all.filter((x) => !x.saw.has(s.id) && x.v.steps.some((y) => y.busy === s.id)).length;
     return { site: s.id, chosen: all.filter((x) => x.chose.site === s.id).length, visited: all.filter((x) => x.saw.has(s.id)).length, reasons: reasons(s.id), better: g.length ? g : once(all.flatMap((x) => (x.chose.better ?? []).filter((b) => b.site === s.id).map((b) => b.what))), ...(busy ? { busy } : {}) };
@@ -179,7 +181,7 @@ export function results(run: Run): Row[] {
 
 /** The groups the writer made, kept only for buyers whose record bears them out: a reason for a website comes from who chose it, and what it did better from who opened it and went elsewhere. Each buyer has one reason for their choice. */
 export function reasonsOf(run: Run, said: { reasons: { site: string; reason: string; buyers: string[] }[]; better: { site: string; what: string; buyers: string[] }[] }): { reasons: Reason[]; better: Reason[] } {
-  const { sites } = run.setup.battle!, all = new Map(chose(run).map((x) => [x.v.id, x])), counted = new Set<string>();
+  const { sites } = run.setup.battle!, all = new Map(choicesIn(run).map((x) => [x.v.id, x])), counted = new Set<string>();
   const keep = (site: string, words: string, buyers: string[], fits: (id: string, site: string | null) => boolean): Reason[] => {
     const id = meant(sites, site), who = id === undefined ? [] : [...new Set(buyers)].filter((b) => all.has(b) && fits(b, id)).sort();
     return who.length && words.trim() ? [{ site: id!, text: words.trim(), visitors: who }] : [];

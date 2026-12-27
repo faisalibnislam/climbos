@@ -7,6 +7,7 @@ import { quickFigures } from "./quick.ts";
 import { compare, groupRows, scorecard, stats, technical, type GroupKind } from "./scoring.ts";
 import { faceOf } from "./faces.ts";
 import { conditions } from "./prompts.ts";
+import { BATTLE_CAVEAT, battleFigures } from "./battle-report.ts";
 import { countedFigures, countedIn, MARKS, type Where } from "./counted.ts";
 import { anyClickLeadsOn, hiddenAs, kindOf, leaveTitle } from "./kinds/index.ts";
 import { hillside, lookCss } from "./look.ts";
@@ -22,15 +23,15 @@ export const escapeHtml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("
 const e = escapeHtml;
 /** The words a report uses for what was tested and who tested it. A website keeps the words it always had. */
 export const reportWords = (run: Run) => {
-  const k = kindOf(run.setup), site = k.type === "website", it = hiddenAs(k), feed = k.scene === "feed", article = k.scene === "article", board = k.scene === "board", parts = k.reads !== undefined, /* Asked questions of its own, so its ratings have names of their own. */ marks = countedIn(run) && MARKS[countedIn(run)!];
+  const k = kindOf(run.setup), battle = run.setup.battle !== undefined, site = k.type === "website" && !battle, it = hiddenAs(k), feed = k.scene === "feed", article = k.scene === "article", board = k.scene === "board", parts = k.reads !== undefined, /* Asked questions of its own, so its ratings have names of their own. */ marks = countedIn(run) && MARKS[countedIn(run)!];
   return {
-    thing: site ? "site" : k.noun, Thing: site ? "Website" : k.noun.charAt(0).toUpperCase() + k.noun.slice(1),
+    thing: site ? "site" : k.noun, Thing: battle ? "Competitor battle" : site ? "Website" : k.noun.charAt(0).toUpperCase() + k.noun.slice(1),
     simulated: site ? "simulated visitor" : `simulated ${k.reader}`, People: site ? "Visitors" : k.readers.charAt(0).toUpperCase() + k.readers.slice(1),
     /** Rated 4 or 5 on coming back. For an email, that is opening the sender's next one. */
     back: k.inbox ? "would open the next one" : k.serp ? "would click its ads again" : feed ? "would stop on its next one" : article ? "would notice its next ad" : board ? "would open its company’s next post" : marks ? marks.back : parts ? "would want more" : "would come back",
     /** What the people who got it could do. Someone who never noticed an ad can't say what it offers, which isn't the same as not understanding it. */
     got: it ? (it === "ad" ? "could say what the ad offers" : board ? "could say what the job is" : `could say what the ${it} was for`) : marks ? marks.got : parts ? `could say what the ${k.noun} is about` : `understood what the ${site ? "site" : k.noun} is for`,
-    /** A website test, whose words never change. */
+    /** A website test, whose words never change. A battle has a buyer's. */
     site,
     /** Read in an inbox, where the one stopped button is a reply's Send. */
     inbox: Boolean(k.inbox),
@@ -49,11 +50,11 @@ export const reportWords = (run: Run) => {
       : completed(run).some((v) => v.interview!.noticed === undefined && !actedOnIt(v)) ? `${k.readers[0]!.toUpperCase()}${k.readers.slice(1)} who didn’t notice the ${it} give a 3, so a 3 can mean they missed it, not that it was unclear.` : null,
     one: site ? "visitor" : k.reader, many: site ? "visitors" : k.readers,
     /** A step that ends the visit. An email's readers leave the inbox it sits in. */
-    left: site ? "Left the site" : k.inbox ? "Left the inbox" : k.serp ? "Left the results page" : parts ? "Stopped here" : `Left the ${k.place ?? k.noun}`,
+    left: battle ? "Stopped looking" : site ? "Left the site" : k.inbox ? "Left the inbox" : k.serp ? "Left the results page" : parts ? "Stopped here" : `Left the ${k.place ?? k.noun}`,
     /** The fourth rating, the one on coming back. */
     again: k.inbox ? "Would open the next one" : k.serp ? "Would click its ads again" : feed ? "Would stop on its next one" : article ? "Would notice its next ad" : board ? "Would open its next post" : marks ? marks.again : parts ? "Would want more" : "Worth returning to",
     /** When words were refused to whoever listened, that stands here too, so every report and every page of it says it once. */
-    caveat: run.work?.wordless ? `${k.caveat} ${k.type === "song" ? "Not all of its lyrics" : "Not all that is said in it"} could be written out. There visitors read what it is about.` : k.caveat,
+    caveat: battle ? BATTLE_CAVEAT : run.work?.wordless ? `${k.caveat} ${k.type === "song" ? "Not all of its lyrics" : "Not all that is said in it"} could be written out. There visitors read what it is about.` : k.caveat,
   };
 };
 /** "of 10", or for an ad that some never noticed, "of the 4 who noticed it". */
@@ -304,7 +305,7 @@ export function questions(run: Run) {
 }
 
 /** How it was met, in a word or two. A novel or a film is only ever met one way, so its report says what it was. */
-export const metHow = (run: Run) => (byParts(run) ? reportWords(run).Thing : title("mode", run.setup.mode));
+export const metHow = (run: Run) => (byParts(run) || run.setup.battle ? reportWords(run).Thing : title("mode", run.setup.mode));
 /** The first thing anyone reads: the verdict, why, and the grade. */
 export function hero(run: Run, meta: string, caution: string, land = "") {
   const a = run.analysis, card = scorecard(run), read = translatedLine(run);
@@ -312,10 +313,10 @@ export function hero(run: Run, meta: string, caution: string, land = "") {
 }
 
 /** The charts every version of the report shows, in reading order. `still` is for paper, where nothing can be pointed at. */
-export const figures = (run: Run, still = false, from?: FaceSource, picture: PictureSource = () => undefined, where: Where = "team") => (run.analysis && completed(run).length ? [stayingFigure(run, from, still, false, picture), executiveHtml(run), CONTEXT, countedFigures(run, from, still, where), glance(run), fixFirst(run), whoFor(run, from), goal(run, from), maps(run, picture, { still, most: still ? 4 : 12 }), journeys(run, still, from), endings(run), pages(run), wordsAndTrust(run), grades(run), breakdownHtml(run), ratings(run), discovery(run, from)].join("") : "");
+export const figures = (run: Run, still = false, from?: FaceSource, picture: PictureSource = () => undefined, where: Where = "team") => (run.setup.battle ? battleFigures(run, from, still) : run.analysis && completed(run).length ? [stayingFigure(run, from, still, false, picture), executiveHtml(run), CONTEXT, countedFigures(run, from, still, where), glance(run), fixFirst(run), whoFor(run, from), goal(run, from), maps(run, picture, { still, most: still ? 4 : 12 }), journeys(run, still, from), endings(run), pages(run), wordsAndTrust(run), grades(run), breakdownHtml(run), ratings(run), discovery(run, from)].join("") : "");
 
 /** The whole overview for the web and Mac apps, which have pages of their own for everything else. `caution` takes the place of the kind's caveat, from `overviewCaution`. */
-export const overview = (run: Run, from?: FaceSource, picture?: PictureSource, caution?: string) => `<div class=rf>${hero(run, `${e(metHow(run))}, ${plural(completed(run).length, reportWords(run).simulated)}${run.setup.signedIn ? ", signed in" : ""}`, caution ?? reportWords(run).caveat ?? "Good for finding problems, not for predicting sales or sign-ups.", byParts(run) ? "" : hillside(run, from))}${run.setup.quick ? `${stayingFigure(run, from, false, false, picture)}${quickFigures(run, from)}` : `${figures(run, false, from, picture)}<div class=rf-pair>${strengths(run)}${questions(run)}</div>${unsure(run)}`}</div>`;
+export const overview = (run: Run, from?: FaceSource, picture?: PictureSource, caution?: string) => `<div class=rf>${hero(run, `${e(metHow(run))}, ${plural(completed(run).length, reportWords(run).simulated)}${run.setup.signedIn ? ", signed in" : ""}`, caution ?? reportWords(run).caveat ?? "Good for finding problems, not for predicting sales or sign-ups.", byParts(run) || run.setup.battle ? "" : hillside(run, from))}${run.setup.quick ? `${stayingFigure(run, from, false, false, picture)}${quickFigures(run, from)}` : `${figures(run, false, from, picture)}<div class=rf-pair>${strengths(run)}${questions(run)}</div>${unsure(run)}`}</div>`;
 /** The overview as a page of its own, for the Mac app. */
 export const overviewPage = (run: Run, from?: FaceSource, picture?: PictureSource) => `<!DOCTYPE html><html lang=en><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>Overview</title><style>${vars}${figureCss}body{margin:0;padding:24px 24px 48px;background:var(--bg);font:14px/1.5 Inter,-apple-system,sans-serif;color:var(--text)}.rf{max-width:980px}</style>${overview(run, from, picture)}`;
 

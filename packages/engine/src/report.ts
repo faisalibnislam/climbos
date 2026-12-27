@@ -11,6 +11,8 @@ import { inboxPart } from "./inbox.ts";
 import { contents, contentsHtml, hillside, MARK, pageLook } from "./look.ts";
 import { adPart, noticedAd } from "./ad.ts";
 import { checkedWhat, howPlayed, socialPart } from "./social.ts";
+import { battleHow, placeOf } from "./battle-report.ts";
+import { namesOf } from "./battle.ts";
 import { kindOf } from "./kinds/index.ts";
 import { answersAt, countedHow, countedIn, countedSides, countedVersus, MARKS, mainCount, withoutRivals } from "./counted.ts";
 import { byParts, endTitle, inParts, NOT_FOR_PARTS, partName, partsOf, stayingFigure, stepDid } from "./staying.ts";
@@ -74,8 +76,8 @@ export function reportPage(named: Run, o: ReportOptions = {}) {
     return n.length <= 4 ? n.join(", ") : `${n.slice(0, 3).join(", ")} and ${n.length - 3} more`;
   };
   const picture = (step: Step, v: Visit, use: "finding" | "step") => {
-    // What was read has no picture.
-    if (step.part !== undefined && !step.screenshot) return "";
+    // What was read has no picture, nor has a competitor's page where competitors have no names.
+    if (!step.screenshot) return "";
     const src = o.picture?.(step.screenshot, use, v);
     if (!src) return "";
     if (step.part !== undefined) return `<span class="shot desktop"><img loading=lazy alt="${e(step.part ? `From “${partName(step)}”` : "The first look, among others")}" src="${e(src)}"></span>`;
@@ -102,10 +104,10 @@ export function reportPage(named: Run, o: ReportOptions = {}) {
     }).join("") : "<p>No problems stood out.</p>", seenNote(run) ?? "");
     b += strengths(run);
   }
-  const c = o.previous ? compare(run, o.previous) : null;
+  const battle = run.setup.battle, called = battle && namesOf(battle.sites), c = o.previous && !battle ? compare(run, o.previous) : null;
   if (c && !quick && shows("compare")) section("Since the last test", `${c.differences.length ? `<p class=caution>Not like for like: this test had ${e(list.format(c.differences))}.</p>` : ""}${c.regraded ? `<p class=muted>${REGRADED}</p>` : ""}${changes(run, o.previous!)}${c.gone.length ? `<p><b>Not seen this time:</b> ${e(c.gone.join("; "))}</p>` : ""}${c.still.length ? `<p><b>Still there:</b> ${e(c.still.join("; "))}</p>` : ""}`, `Compared with ${day(c.previousDate, false)}.`);
   if (counted && o.previous && !quick && shows("compare") && countedSides([o.previous, run])) b += countedVersus([o.previous, run], ["Before", "Now"], () => -1, "Since the last test");
-  if (a && !quick && shows("groups")) {
+  if (a && !quick && !battle && shows("groups")) {
     let h = a.groupNotes.length ? `<ul class=dots>${a.groupNotes.map((n) => `<li>${e(n)}</li>`).join("")}</ul>` : "";
     const notes = h; h = "";
     const main = mainCount(run);
@@ -120,12 +122,13 @@ export function reportPage(named: Run, o: ReportOptions = {}) {
   if (!quick && shows("visitors") && done.length) section(w.People, `<div class=rp-visits>${done.map((v) => {
     const p = v.persona, i = v.interview!;
     let h = `<article class=visit><h3 class=who>${portrait(p, o.face, "rf-big-face")}<span>${e(p.name)} <span class=muted>${e(about(p))}${w.parts ? "" : ` · ${title("device", v.device)}`}${p.need === "none" ? "" : ` · ${e(title("need", p.need))}`}${missedSound(v) ? " · Sound off" : ""}</span></span></h3>${v.situation ? `<p class=muted>${e(v.situation)}</p>` : ""}`;
-    h += `<p>“${e(i.purpose)}”</p><dl class=marks>${(w.hides && !noticedAd(v, run) ? [[`Noticed the ${w.it}`, "No"], ["Left", endTitle(run, v)]] as const : [[counted ? MARKS[counted].clarity : "Clarity", `${i.clarity} of 5`], [counted ? MARKS[counted].ease : "Ease", `${i.ease} of 5`], [counted ? MARKS[counted].trust : "Trust", `${i.trust} of 5`], [w.hides || w.parts ? w.again : "Would return", `${i.would_return} of 5`], [w.parts ? "Would act on it" : "Would act", title("intent", i.intent)], [w.parts ? "Ended" : "Left", endTitle(run, v)]] as const).filter(([k]) => !counted || !["Ended", "Would act on it"].includes(k)).map(([k, x]) => `<div><dt>${k}</dt><dd>${e(x)}</dd></div>`).join("")}</dl>`;
+    if (called) h += `<p>“${e(v.chose?.why ?? i.best)}”</p><dl class=marks><div><dt>Chose</dt><dd>${e(v.chose?.site ? called.get(v.chose.site) ?? "" : "Nothing")}</dd></div>${v.chose?.almost ? `<div><dt>Came close</dt><dd>${e(called.get(v.chose.almost) ?? "")}</dd></div>` : ""}<div><dt>Would go ahead</dt><dd>${e(title("intent", i.intent))}</dd></div></dl>`;
+    else h += `<p>“${e(i.purpose)}”</p><dl class=marks>${(w.hides && !noticedAd(v, run) ? [[`Noticed the ${w.it}`, "No"], ["Left", endTitle(run, v)]] as const : [[counted ? MARKS[counted].clarity : "Clarity", `${i.clarity} of 5`], [counted ? MARKS[counted].ease : "Ease", `${i.ease} of 5`], [counted ? MARKS[counted].trust : "Trust", `${i.trust} of 5`], [w.hides || w.parts ? w.again : "Would return", `${i.would_return} of 5`], [w.parts ? "Would act on it" : "Would act", title("intent", i.intent)], [w.parts ? "Ended" : "Left", endTitle(run, v)]] as const).filter(([k]) => !counted || !["Ended", "Would act on it"].includes(k)).map(([k, x]) => `<div><dt>${k}</dt><dd>${e(x)}</dd></div>`).join("")}</dl>`;
     h += `<p><b>Best:</b> ${e(i.best)} <b>Worst:</b> ${e(i.worst)} <b>Would change:</b> ${e(i.one_change)}</p>`;
-    const steps = v.steps.map((x, n) => `<li id="${v.id}-${n + 1}">${still ? "" : picture(x, v, "step")}<div><b>${e(x.part ? `${partName(x)}${x.act.action === "leave" ? `. ${w.left}` : ""}` : stepDid(v, x, w.left))}</b> “${e(x.act.comment)}”${x.act.own_words ? ` <span class=muted lang="und">${e(x.act.own_words)}</span>` : ""}${answersAt(run, x, "shared").map((y) => ` <span class=muted>${e(`${y.label}: ${y.text}`.replace(/[.\s]+$/, ""))}.</span>`).join("")}${x.nothingHappened ? " <span class=muted>Nothing happened.</span>" : ""}${x.stoppedAt != null ? ` <span class=muted>${e(maker)} stopped “${e(x.stoppedAt)}” before it was sent.</span>` : ""}</div></li>`).join("");
+    const steps = v.steps.map((x, n) => `<li id="${v.id}-${n + 1}">${still ? "" : picture(x, v, "step")}<div><b>${e(x.part ? `${partName(x)}${x.act.action === "leave" ? `. ${w.left}` : ""}` : `${battle ? `${placeOf(run, x)}: ` : ""}${stepDid(v, x, w.left)}`)}</b> “${e(x.act.comment)}”${x.act.own_words ? ` <span class=muted lang="und">${e(x.act.own_words)}</span>` : ""}${answersAt(run, x, "shared").map((y) => ` <span class=muted>${e(`${y.label}: ${y.text}`.replace(/[.\s]+$/, ""))}.</span>`).join("")}${x.nothingHappened ? " <span class=muted>Nothing happened.</span>" : ""}${x.stoppedAt != null ? ` <span class=muted>${e(maker)} stopped “${e(x.stoppedAt)}” before it was sent.</span>` : ""}</div></li>`).join("");
     return `${h}${still ? `<ol class=steps>${steps}</ol>` : `<details><summary>${counted ? plural(v.steps.length, "question") : w.parts ? plural(v.steps.filter((x) => x.part).length, "part") : plural(v.steps.length, "step")}</summary><ol class=steps>${steps}</ol></details>`}</article>`;
   }).join("")}</div>`);
-  if (run.audit && !quick && shows("technical") && !(w.parts && !run.audit.checks.length)) {
+  if (run.audit && !quick && !battle && shows("technical") && !(w.parts && !run.audit.checks.length)) {
     const score = technical(run.audit), checked = checkedWhat(run), worst = { fail: 0, warning: 1, notChecked: 2, pass: 3 };
     // Some checks name climbOS, which a branded report never does. A website's are left as they always were.
     const own = (t: string) => (w.site ? t : t.replaceAll("climbOS", () => maker));
@@ -139,7 +142,7 @@ export function reportPage(named: Run, o: ReportOptions = {}) {
   section("How this was made", `<p>${method(run, brand).map(e).join(" ")}</p>`);
 
   const logo = brand ? (brand.logo ? `<img alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b>${e(brand.company)}</b>`) : "";
-  const top = `${brand && still ? `<div class=brand>${logo}</div>` : ""}${hero(run, `<b>${e(name)}</b>${addressOf(run) ? ` · ${e(addressOf(run))}` : ""}<br>${day(run.date, true)} · ${plural(done.length, w.simulated)} · ${e(metHow(run))}${!brand && chatApp(run.setup.visitorModel) ? ` · Made with ${e(chatApp(run.setup.visitorModel)!)}` : ""}`, `The ${w.People.toLowerCase()} are simulations played by ${brand ? "an AI model" : chatApp(run.setup.visitorModel) ?? "Claude"}. ${(more && moreCaveat(run)) ?? w.caveat ?? "They are good at finding problems and poor at predicting how many real people will sign up or buy."} Check important decisions with real people.`, still || w.parts ? "" : hillside(run, o.face))}${o.fromAd ? `<p class=caution>${e(FROM_AD)}</p>` : ""}`;
+  const top = `${brand && still ? `<div class=brand>${logo}</div>` : ""}${hero(run, `<b>${e(name)}</b>${addressOf(run) ? ` · ${e(addressOf(run))}` : ""}<br>${day(run.date, true)} · ${plural(done.length, w.simulated)} · ${e(metHow(run))}${!brand && chatApp(run.setup.visitorModel) ? ` · Made with ${e(chatApp(run.setup.visitorModel)!)}` : ""}`, `The ${w.People.toLowerCase()} are simulations played by ${brand ? "an AI model" : chatApp(run.setup.visitorModel) ?? "Claude"}. ${(more && moreCaveat(run)) ?? w.caveat ?? "They are good at finding problems and poor at predicting how many real people will sign up or buy."} Check important decisions with real people.`, still || w.parts || battle ? "" : hillside(run, o.face))}${o.fromAd ? `<p class=caution>${e(FROM_AD)}</p>` : ""}`;
   const changed = o.panel && shows("overview") ? panelFigures(o.panel, run, o.face) : "";
   const foot = brand ? [brand.footer || brand.company, brand.website].filter(Boolean).map(e).join(" · ") : `Made with climbOS · © ${new Date(run.date).getUTCFullYear()} Space Cherries LLC. All rights reserved.`;
   const color = brandCss(brand);
@@ -163,14 +166,14 @@ export function method(run: Run, brand?: Brand | null): string[] {
   return [
     `${completed(run).length} of ${run.visits.length} ${w.many} finished.`,
     brand ? `AI models played the ${w.many} and wrote the analysis.` : `${app} played the ${w.many}, and ${chatApp(run.setup.reportModel) ?? "Claude"} wrote the analysis.`,
-    inbox ? `The inbox ran in Safari’s engine. ${maker} stopped every Send button, so no email was sent.` : countedIn(run) ? countedHow(run, maker) : w.parts ? `The ${w.thing} was given to ${w.many} in ${run.work ? plural(run.work.parts.length, "part") : "parts"}, one after another, and nobody knew what came later.${run.work?.unit === "seconds" ? " What is heard was written down for them, and what is seen was shown as still pictures." : ""}` : w.serp ? "The results page ran in Safari’s engine, with other ads and results that are made up. No real search was made and no real ad was clicked." : howPlayed(run, maker) ?? `Pages ran in Safari’s engine. ${maker} stopped every final button, so nothing was bought, sent or signed up for.`,
+    inbox ? `The inbox ran in Safari’s engine. ${maker} stopped every Send button, so no email was sent.` : run.setup.battle ? battleHow(maker) : countedIn(run) ? countedHow(run, maker) : w.parts ? `The ${w.thing} was given to ${w.many} in ${run.work ? plural(run.work.parts.length, "part") : "parts"}, one after another, and nobody knew what came later.${run.work?.unit === "seconds" ? " What is heard was written down for them, and what is seen was shown as still pictures." : ""}` : w.serp ? "The results page ran in Safari’s engine, with other ads and results that are made up. No real search was made and no real ad was clicked." : howPlayed(run, maker) ?? `Pages ran in Safari’s engine. ${maker} stopped every final button, so nothing was bought, sent or signed up for.`,
     ...unseen(run, w),
     "Their pictures are portraits made by AI, not photos of real people.",
     ...(run.setup.ownLanguage ? [`${w.People} thought in their own languages. Their words are shown in English, with the original beside each step.`] : []),
     ...(run.setup.quick ? [`This was a quick check. Three ${w.many} find the obvious problems and miss others.`] : []),
     ...(run.setup.signedIn ? [w.site ? "Visitors used the site signed in." : `${w.People} were signed in.`] : []),
-    `${maker} counted the numbers${countedIn(run) ? "" : " and worked out the grades"}. ${brand ? "AI" : app} judged what ${w.many} understood and wrote the findings.`,
-    ...(gradeScale(run) >= 2 && !countedIn(run) ? ["A rating of 3 of 5 counts as a C, 4 as a B and 5 as an A."] : []),
+    run.setup.battle ? `${maker} counted the choices. ${brand ? "AI" : app} grouped the reasons and wrote the findings.` : `${maker} counted the numbers${countedIn(run) ? "" : " and worked out the grades"}. ${brand ? "AI" : app} judged what ${w.many} understood and wrote the findings.`,
+    ...(gradeScale(run) >= 2 && !countedIn(run) && !run.setup.battle ? ["A rating of 3 of 5 counts as a C, 4 as a B and 5 as an A."] : []),
   ];
 }
 

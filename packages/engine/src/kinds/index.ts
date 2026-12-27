@@ -131,6 +131,9 @@ export const startable = (type: string): type is SubjectType => Object.hasOwn(KI
 
 /** What readers call what they may or may not have noticed. Null for a kind that hides nothing. */
 export const hiddenAs = (k: Kind): Hidden | null => k.hidden ?? null;
+/** Whether a Competitor Battle can be started. It is a website test, so it isn't in COMING itself: it opens with the shelf, in the same release, as its public page does. */
+export const battleReady = (): boolean => startable("shelf");
+
 
 /** Whether a visit can end at climbOS's own limit on steps without being told as giving up: a battle, a document or any other text without a clock of its own, a job site, a shelf, an inbox met over several days, or a work met part by part. */
 export const byLimit = (kind: Kind): boolean => !kind.timeUp && (kind.scene === "slides" || kind.scene === "paper" || kind.scene === "board" || kind.scene === "shelf" || kind.daySteps !== undefined || kind.reads !== undefined || kind.choose !== undefined);
