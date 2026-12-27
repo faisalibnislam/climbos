@@ -1,6 +1,7 @@
 // What the kinds met part by part have in common: how people's habits are told where there is nothing to press, why people stop, and one tool with the words of each form.
 import { cutWords } from "../post.ts";
-import type { Subject } from "../types.ts";
+import { object, string, type Schema } from "../schema.ts";
+import { text, type Subject } from "../types.ts";
 import type { Kind } from "./index.ts";
 import { reworded } from "./words.ts";
 
@@ -39,3 +40,13 @@ export function forms(all: [form: string, kind: Kind][]): Kind {
   const [first, ...others] = all, by = new Map<string | undefined, Kind>(others);
   return { ...first![1], as: (subject: Subject) => by.get(subject.fields.form) ?? null };
 }
+
+/** One of a kind's own questions: what somebody mutters, how they feel, and what this question asks. Nobody can leave at it. `mood` says what the feeling is about. */
+export const question = (asked: string, mood: string, own: Record<string, Schema> = {}, comment = "What goes through their head, in plain words, one or two short sentences") => ({ name: "act", description: asked, strict: true, input_schema: object({ comment: string(comment), mood: { ...(text.act.input_schema.properties.mood as unknown as Schema), description: mood }, ...own }) }) as unknown as typeof text.act;
+/** What the kinds with questions of their own say about honesty, after what is theirs. `voice` is whom people sound like, `unlike` whom not. */
+export const honest = (first: string, voice: string, unlike: string, more: string[] = []) => `Being honest
+- ${first}
+- Never make up a fault. When something works for them, say that just as plainly.
+- When something simply isn't for this person, that is their taste and no fault of it. Say it as taste.
+${more.map((m) => `- ${m}\n`).join("")}- comment is what they'd mutter, in plain words, in one or two short sentences, in English. They talk like ${voice}, not like ${unlike}.
+- Let the behaviour described below decide what happens. Don't let the person's country, job or age stand in for it.`;

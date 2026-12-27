@@ -1175,6 +1175,26 @@
       {
         "id" : "voiceover",
         "title" : "Voice-over"
+      },
+      {
+        "id" : "logo",
+        "title" : "Logo"
+      },
+      {
+        "id" : "name",
+        "title" : "Name"
+      },
+      {
+        "id" : "slogan",
+        "title" : "Slogan"
+      },
+      {
+        "id" : "poster",
+        "title" : "Poster"
+      },
+      {
+        "id" : "screen",
+        "title" : "First screen"
       }
     ],
     "group" : [

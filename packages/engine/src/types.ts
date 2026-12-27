@@ -101,7 +101,7 @@ export type Setup = {
   polite?: boolean;
 };
 /** What a test can be about. Only some have a kind module so far, see kinds/. */
-export type SubjectType = "website" | "page" | "newsletter" | "coldEmail" | "sequence" | "productEmail" | "searchAd" | "socialAd" | "banner" | "adToPage" | "socialPost" | "profile" | "deck" | "proposal" | "onePager" | "pressRelease" | "jobPost" | "appListing" | "youtube" | "aiAnswer" | "brandVoice" | "support" | "campaign" | "prototype" | "story" | "script" | "videoScript" | "article" | "video" | "song" | "spoken" | "audioAd";
+export type SubjectType = "website" | "page" | "newsletter" | "coldEmail" | "sequence" | "productEmail" | "searchAd" | "socialAd" | "banner" | "adToPage" | "socialPost" | "profile" | "deck" | "proposal" | "onePager" | "pressRelease" | "jobPost" | "appListing" | "youtube" | "aiAnswer" | "brandVoice" | "support" | "campaign" | "prototype" | "story" | "script" | "videoScript" | "article" | "video" | "song" | "spoken" | "audioAd" | "look";
 /** An uploaded file. `asset` is its id in the cloud. */
 export type SubjectFile = { name: string; mime: string; size: number; asset: string; /** The remote address a fetched picture came from. */ source?: string };
 export type Subject = { type: Exclude<SubjectType, "website">; title: string; text?: string; files: SubjectFile[]; link?: string; fields: Record<string, string> };

@@ -144,7 +144,8 @@ export async function readTogether(list: Visit[], t: ReadTools): Promise<{ fatal
   const blocksOf = async (v: Visit, n: number, gone: boolean): Promise<Block[]> => {
     if (gone) return [textBlock(`Part ${n} ${material.unit === "seconds" ? "has been played and is gone" : "was shown once and has been taken away"}. What this person still has of it is in their notes.`)];
     const p = material.pieces[n - 1]!, mute = muted(v), stills = stillsFor(p, v), note = extra(p, v)?.note;
-    const all = [p.title.trim() && `Title: ${line(p.title)}`, mute ? p.silent?.trim() && p.silent : p.text.trim() && p.text, note?.trim() && note, !mute && p.heard && `What is heard: ${p.heard}`].filter(Boolean);
+    // What a question is called is for the report. It would give the question away.
+    const all = [p.ask === undefined && p.title.trim() && `Title: ${line(p.title)}`, mute ? p.silent?.trim() && p.silent : p.text.trim() && p.text, note?.trim() && note, !mute && p.heard && `What is heard: ${p.heard}`].filter(Boolean);
     if (!all.length && !stills.length) return [textBlock(`Part ${n} is only a question.`)];
     const said = `<${mark} part="${n}">\n${all.join("\n\n")}`;
     return stills.length ? [textBlock(`${said}\n\nWhat is seen:`), ...(await Promise.all(stills.map(imageOf))), textBlock(`</${mark}>`)] : [textBlock(`${said}\n</${mark}>`)];
@@ -233,9 +234,10 @@ export async function readTogether(list: Visit[], t: ReadTools): Promise<{ fatal
   const looks = new Map<string, Promise<Block>>(), seen = (name: string) => { let b = looks.get(name); if (!b) looks.set(name, (b = imageOf(name))); return b.catch((e: unknown) => { end(e); throw e; }); };
 
   const step = (n: number) => async (v: Visit) => {
-    const piece = material.pieces[n - 1]!, turn = turnAt(n), through = Math.round((piece.to / material.length) * 100), over = n === material.pieces.length;
-    const where = over ? "It ends here." : through > 0 && through < 100 ? `You are about ${through}% of the way through.` : "";
-    const said = await ask<Said>(v, await startOf(v, n, true), turn, `You have just reached part ${n}, the last one above. ${[where, patienceOf(v, kind).words, turn.description].filter(Boolean).join(" ")} Use the ${turn.name} tool once.`, turns.signal,
+    const piece = material.pieces[n - 1]!, turn = turnAt(n), through = Math.round((piece.to / material.length) * 100), over = n === material.pieces.length, free = "action" in turn.input_schema.properties;
+    // Nobody can leave at a question, so how far they are and how patient is nothing to them.
+    const where = !free ? "" : over ? "It ends here." : through > 0 && through < 100 ? `You are about ${through}% of the way through.` : "";
+    const said = await ask<Said>(v, await startOf(v, n, true), turn, `You have just reached part ${n}, the last one above. ${[where, free && patienceOf(v, kind).words, turn.description].filter(Boolean).join(" ")} Use the ${turn.name} tool once.`, turns.signal,
       (a) => (a.action === "leave" && a.leave_reason === "not_leaving" ? `${turn.name}.leave_reason is not_leaving, but ${turn.name}.action is leave. Say why they leave, or go_on if they don't.` : null));
     const leaves = said.action === "leave", { act } = write(v, n, piece.title, stillsFor(piece, v)[0] ?? "", said, leaves ? {} : { action: "go_on", leave_reason: "not_leaving" }), patience = patienceOf(v, kind);
     v.patienceLeft = Math.trunc(patience.left);
@@ -243,7 +245,7 @@ export async function readTogether(list: Visit[], t: ReadTools): Promise<{ fatal
     if (leaves) v.leaveReason = act.leave_reason === "not_leaving" ? "seen_enough" : act.leave_reason;
     // Whoever got to the end wasn't driven away by it.
     else if (over) v.leaveReason = "seen_enough";
-    else if (patience.isGone) v.leaveReason = patience.wornOut ? "ran_out_of_patience" : "seen_enough";
+    else if (free && patience.isGone) v.leaveReason = patience.wornOut ? "ran_out_of_patience" : "seen_enough";
     else if (n >= reads.steps) v.leaveReason = "time_up";
     if (v.leaveReason !== "not_leaving") v.status = { interview: {} };
     await keep(v);

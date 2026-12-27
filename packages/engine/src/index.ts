@@ -74,6 +74,7 @@ export * from "./kinds/writing.ts";
 export * from "./writingChecks.ts";
 export { MEDIA_FORMS, type MediaForm } from "./kinds/media.ts";
 export * from "./keptName.ts";
+export * from "./looks.ts";
 export * from "./more.ts";
 export * from "./moreChecks.ts";
 export * from "./scrub.ts";
