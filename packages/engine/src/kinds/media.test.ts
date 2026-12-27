@@ -194,6 +194,10 @@ describe("an audio ad", () => {
 describe("a name somebody kept", () => {
   it("is right when it is the name, however it is written, and wrong when it is another", () => {
     for (const [said, name] of [["norrland", "Norrland"], ["Norland", "Norrland"], ["it was Café Müller, I think", "Cafe Muller"], ["Bright Leaf", "Brightleaf"], ["ООО Ромашка", "ромашка"], ["Go", "Go"], ["three seconds is all you get", "Three seconds. That's all you get."]] as const) expect([said, E.keptName(said, name)]).toEqual([said, true]);
+    // A slip is forgiven in a long name that isn't made of ordinary words.
+    for (const [said, name] of [["Pattagonia", "Patagonia"], ["Norrlan", "Norrland"], ["Tidy Pots", "Tidy Pots"], ["Levis", "Levi's"], ["Not Aldi, Tidy Pots", "Tidy Pots"], ["It was Tidy Pots, not Aldi", "Tidy Pots"], ["Not sure, but Tidy Pots", "Tidy Pots"], ["I'm not sure it was Tidy Pots", "Tidy Pots"], ["I don't know, maybe Tidy Pots", "Tidy Pots"], ["I dont know I think Tidy Pots", "Tidy Pots"], ["No Frills", "No Frills"], ["shell", "Shell"]] as const) expect([said, E.keptName(said, name)]).toEqual([said, true]);
+    for (const [said, name] of [["roots", "Boots"], ["Roots", "Boots"], ["apply", "Apple"], ["Aple", "Apple"], ["she'll be back", "Shell"], ["she’ll", "Shell"], ["Gorrland", "Norrland"], ["Tiny Pots", "Tidy Pots"], ["discover", "Discovery"],
+      ["I can't recall, not Tidy Pots", "Tidy Pots"], ["It wasn't Tidy Pots", "Tidy Pots"], ["It wasn’t Tidy Pots", "Tidy Pots"], ["never heard of Tidy Pots", "Tidy Pots"], ["Tidy Pots it was not", "Tidy Pots"], ["I don't think it was Tidy Pots", "Tidy Pots"], ["anything except Tidy Pots", "Tidy Pots"], ["not three seconds that's all you get", "Three seconds. That's all you get."]] as const) expect([said, E.keptName(said, name)]).toEqual([said, false]);
     for (const [said, name] of [["", "Norrland"], ["Google", "Go"], ["Bike", "Nike"], ["some oat drink", "Norrland"], ["seconds", "Three seconds. That's all you get."], ["x", ""], ["!!", "!!"]] as const) expect([said, E.keptName(said, name)]).toEqual([said, false]);
   });
 });
