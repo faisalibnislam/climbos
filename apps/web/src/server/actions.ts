@@ -121,9 +121,13 @@ async function listens(key: string) {
   if (!r?.ok) throw new CloudError("offline", "Google couldn’t be reached. Try again in a minute.");
 }
 
+/** What newer Mac apps said they play besides: what is met part by part with versions of it, and battles. */
+type OnMac = { macReads?: boolean; macBattles?: boolean };
+const readsOn = (p: OnMac): OnMac => ({ macReads: p.macReads === true, macBattles: p.macBattles === true });
+
 export const custom = {
   /** The team, with what tests take in credits. Which models play is said only to a team that may choose them, and what anything costs at Anthropic to nobody. */
-  "teams.get": async (a: Ask, p: { team: Team }) => await teamFor(signedIn(a), p.team),
+  "teams.get": async (a: Ask, p: { team: Team }) => await teamFor(signedIn(a), p.team, isMacApp(a.request.headers)),
   /** Anthropic's prices and what each job costs with these models. The backend answers only the platform's people. */
   "models.figures": async (a: Ask, p: { use: ModelUse }) => { await cloud("models.get", { token: signedIn(a) }); return figuresOf(p.use, 10); },
   /** The public key of the check that a person asks. */
@@ -141,17 +145,17 @@ export const custom = {
 
   /** Someone's yes to an audit asked for on another website. Its test starts once this has answered. */
   "intake.approve": async (a: Ask, p: { team: Team; id: string }) => { beginAudit(await cloud("intake.approve", { token: signedIn(a), team: p.team, id: p.id as never })); },
-  "tests.start": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; /** "mac" plays it in the Mac app, with `chat` by a chat app on that Mac. The backend lets only staff do that. */ place?: "cloud" | "mac"; chat?: string; /** The Mac app said it plays Page tests. */ macPages?: boolean; /** And newsletter and cold email tests. */ macEmails?: boolean; /** And search ad tests. */ macAds?: boolean; /** And social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** And document tests. */ macDocs?: boolean; /** And the types in MORE, with translated pages. */ macMore?: boolean; /** And people who use a screen reader. */ macScreenReader?: boolean; /** And the second group that confirms findings. */ macConfirm?: boolean; /** And panel tests. */ macPanels?: boolean }) => {
+  "tests.start": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; /** "mac" plays it in the Mac app, with `chat` by a chat app on that Mac. The backend lets only staff do that. */ place?: "cloud" | "mac"; chat?: string; /** The Mac app said it plays Page tests. */ macPages?: boolean; /** And newsletter and cold email tests. */ macEmails?: boolean; /** And search ad tests. */ macAds?: boolean; /** And social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** And document tests. */ macDocs?: boolean; /** And the types in MORE, with translated pages. */ macMore?: boolean; /** And people who use a screen reader. */ macScreenReader?: boolean; /** And the second group that confirms findings. */ macConfirm?: boolean; /** And panel tests. */ macPanels?: boolean } & OnMac) => {
     const token = signedIn(a), start = await cloud("teams.get", { token, team: p.team });
     const mac = p.place === "mac", chat = mac && p.chat ? String(p.chat).slice(0, 40) : undefined;
-    return await startTest({ token, team: p.team, source: chat ? "chat" : mac ? "mac" : "web", place: mac ? "mac" : "cloud", chat, signedIn: p.signedIn === true, macPages: p.macPages === true, macEmails: p.macEmails === true, macAds: p.macAds === true, macSocial: p.macSocial === true, macDocs: p.macDocs === true, macMore: p.macMore === true, macScreenReader: p.macScreenReader === true, macConfirm: p.macConfirm === true, macPanels: p.macPanels === true }, p, start);
+    return await startTest({ token, team: p.team, source: chat ? "chat" : mac ? "mac" : "web", place: mac ? "mac" : "cloud", chat, signedIn: p.signedIn === true, macPages: p.macPages === true, macEmails: p.macEmails === true, macAds: p.macAds === true, macSocial: p.macSocial === true, macDocs: p.macDocs === true, macMore: p.macMore === true, macScreenReader: p.macScreenReader === true, macConfirm: p.macConfirm === true, macPanels: p.macPanels === true, ...readsOn(p) }, p, start);
   },
   /** What a novel, a script, a video or a song takes, for each of the works given: how long their parts are, never their words. The page works out any number of readers from it. */
-  "tests.readingCost": async (a: Ask, p: { team: Team; type: SubjectType; form: string; looks: boolean; works: { bytes: number; stills?: number; own?: number }[][]; /** How long each is, for something watched or heard. */ seconds?: number[] }) => {
+  "tests.readingCost": async (a: Ask, p: { team: Team; type: SubjectType; form: string; looks: boolean; works: { bytes: number; stills?: number; own?: number }[][]; /** How long each is, for something watched or heard. */ seconds?: number[]; /** It would play on a Mac. */ mac?: boolean }) => {
     const part = z.object({ bytes: z.number().min(0).max(5e6), stills: z.number().int().min(0).max(6).optional(), own: z.number().min(0).max(5e6).optional() }), of = z.object({ type: z.custom<SubjectType>((t) => typeof t === "string" && (isWriting(t) || isMedia(t) || isIdeas(t))), form: z.string().max(40), looks: z.boolean(), works: z.array(z.array(part).max(200)).min(1).max(3), seconds: z.array(z.number().min(1).max(MOST_MINUTES * 60)).optional() }).refine((x) => (isMedia(x.type) ? x.seconds?.length === x.works.length : x.seconds === undefined)).safeParse(p);
     if (!of.success) throw new CloudError("invalid", "The cost of this test can’t be worked out.");
     const { use } = await cloud("teams.get", { token: signedIn(a), team: p.team }), { type, form, looks, works, seconds } = of.data, model = seconds && (await listener()).model;
-    return works.map((parts, n) => readingOf(use, { type: type as Exclude<SubjectType, "website">, form, looks, parts, ...(seconds ? { listen: { seconds: seconds[n]!, model } } : {}) }));
+    return works.map((parts, n) => readingOf(use, { type: type as Exclude<SubjectType, "website">, form, looks, parts, mac: p.mac === true, ...(seconds ? { listen: { seconds: seconds[n]!, model } } : {}) }));
   },
   /** Whether video and sound can be tested now, and whether from a YouTube link too. */
   "media.about": async (a: Ask, _: { team: Team }) => { signedIn(a); const { ready, links } = await listener(); return { ready, links }; },
@@ -181,10 +185,10 @@ export const custom = {
   /** How many of its people remember an earlier test. */
   "panels.remember": async (a: Ask, p: { team: Team; panel: string }) => await panelRemembers({ token: signedIn(a), team: p.team }, String(p.panel)),
   /** An audience test: the same choices as a test, with two groups or more in `sets`. One linked test per audience. */
-  "tests.startAudiences": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; /** A chat app on the Mac plays every audience, one after another. */ chat?: string; /** The Mac app said it plays Page tests. */ macPages?: boolean; /** And newsletter and cold email tests. */ macEmails?: boolean; /** And search ad tests. */ macAds?: boolean; /** And social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** And document tests. */ macDocs?: boolean; /** And the types in MORE, with translated pages. */ macMore?: boolean; /** And people who use a screen reader. */ macScreenReader?: boolean }) => {
+  "tests.startAudiences": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; /** A chat app on the Mac plays every audience, one after another. */ chat?: string; /** It plays what is met part by part. */ macReads?: boolean; /** The Mac app said it plays Page tests. */ macPages?: boolean; /** And newsletter and cold email tests. */ macEmails?: boolean; /** And search ad tests. */ macAds?: boolean; /** And social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** And document tests. */ macDocs?: boolean; /** And the types in MORE, with translated pages. */ macMore?: boolean; /** And people who use a screen reader. */ macScreenReader?: boolean }) => {
     const token = signedIn(a), sets = audiencesOf(p), chat = p.chat ? String(p.chat).slice(0, 40) : undefined;
     if (!sets) throw new CloudError("invalid", "Choose two groups of visitors or more.");
-    return await startAudiences({ token, team: p.team, source: "web", signedIn: p.signedIn === true, ...(chat ? { place: "mac" as const, chat, macPages: p.macPages === true, macEmails: p.macEmails === true, macAds: p.macAds === true, macSocial: p.macSocial === true, macDocs: p.macDocs === true, macMore: p.macMore === true, macScreenReader: p.macScreenReader === true } : {}) }, p, await cloud("teams.get", { token, team: p.team }), sets);
+    return await startAudiences({ token, team: p.team, source: "web", signedIn: p.signedIn === true, ...(chat ? { place: "mac" as const, chat, macPages: p.macPages === true, macEmails: p.macEmails === true, macAds: p.macAds === true, macSocial: p.macSocial === true, macDocs: p.macDocs === true, macMore: p.macMore === true, macScreenReader: p.macScreenReader === true, ...readsOn(p) } : {}) }, p, await cloud("teams.get", { token, team: p.team }), sets);
   },
   /** The same choices as a test, started by the clock or by an update. */
   "schedules.create": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; every: "week" | "month" | "update"; firstAt: number; drop: number }) => {

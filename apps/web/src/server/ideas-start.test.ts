@@ -124,8 +124,8 @@ describe("versions", () => {
 
 describe("the start", () => {
   test("is never on a Mac or in a chat app yet", async () => {
-    expect(await failure(prepare({ ...who, place: "mac", macMore: true } as never, asked(IDEA), start))).toBe("A test of this kind runs on climbOS servers.");
-    expect(await failure(prepare({ ...who, chat: "Claude", macMore: true } as never, asked(IDEA), start))).toBe("A test of this kind runs on climbOS servers.");
+    expect(await failure(prepare({ ...who, place: "mac", macMore: true } as never, asked(IDEA), start))).toBe("This Mac can’t play this kind of test yet. Update climbOS, or run the test on climbOS servers.");
+    expect(await failure(prepare({ ...who, chat: "Claude", macMore: true } as never, asked(IDEA), start))).toBe("This Mac can’t play this kind of test yet. Update climbOS, or run the test on climbOS servers.");
   });
   test("makes one test, or one for each group", async () => {
     await startTest({ ...who, source: "web" } as never, asked(IDEA), start as never);

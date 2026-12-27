@@ -7,10 +7,10 @@ import { costsOf } from "@/lib/costs";
 import { cloud } from "./cloud";
 
 type Team = Me["teams"][number]["id"];
-/** What a team page shows of the team: its models only when it may choose them, and what tests cost with the ones in use. */
-export async function teamFor(token: string, team: Team) {
+/** What a team page shows of the team: its models only when it may choose them, and what tests cost with the ones in use. The Mac app hears besides what they cost when they play there. */
+export async function teamFor(token: string, team: Team, mac = false) {
   const { use, ...t } = await cloud("teams.get", { token, team });
-  return { ...t, use: t.models ? use : null, costs: costsOf(use) };
+  return { ...t, use: t.models ? use : null, costs: costsOf(use), ...(mac ? { macCosts: costsOf(use, true) } : {}) };
 }
 const SHELL = ["projects.list", "teams.get", "credits.balance", "comments.inbox"] as const;
 /** What each page asks besides, in the words its screen uses: an answer is found by the exact question. */
@@ -18,11 +18,11 @@ const PAGES: Record<string, readonly string[]> = {
   "/app": ["problems.list"], "/app/problems": ["problems.list", "projects.names"], "/app/visitors": ["runs.sets"], "/app/new": ["runs.sets", "projects.names", "signIns.list"], "/app/schedules": ["schedules.list", "watches.list"],
 };
 
-export function early(token: string, me: Me, address: string): Early {
+export function early(token: string, me: Me, address: string, mac = false): Early {
   const known: Early = [{ fn: "auth.me", args: {}, value: Promise.resolve({ value: me }) }], team = (me.teams.find((t) => t.id === me.team) ?? me.teams[0])?.id;
   if (!team) return known;
   const path = address.split("?")[0]!, report = /^\/app\/tests\/([\w-]{1,64})$/.exec(path)?.[1];
-  const ask = (fn: string, args: object) => known.push({ fn: fn as never, args, value: (fn === "teams.get" ? teamFor(token, team) : (cloud as (fn: string, args: object) => Promise<unknown>)(fn, { ...args, token })).then((value) => ({ value: value ?? null }), () => null) });
+  const ask = (fn: string, args: object) => known.push({ fn: fn as never, args, value: (fn === "teams.get" ? teamFor(token, team, mac) : (cloud as (fn: string, args: object) => Promise<unknown>)(fn, { ...args, token })).then((value) => ({ value: value ?? null }), () => null) });
   for (const fn of SHELL) ask(fn, { team });
   if (report) { ask("runs.get", { team, uuid: report }); ask("projects.names", { team }); }
   for (const fn of (Object.hasOwn(PAGES, path) && PAGES[path]) || []) ask(fn, { team });

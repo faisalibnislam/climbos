@@ -26,7 +26,7 @@ export const MOST_WORDS = 1000, MOST_WHAT = 60, MOST_ABOUT = 80, MOST_PRICE = 40
 export const LOOK_SIDE = 640, IDEA_SIDE = 1200, SHELF_SIDE = 900;
 /** The size of a drawn shelf, and of one thing close up. */
 export const SHELF = { width: 1200, height: 960 }, CLOSE = { width: 720, height: 720 };
-export const MAC_IDEAS = "A test of this kind runs on climbOS servers.", SAME_IDEAS = "Make the versions different.", ALL_BLIND = (group: string) => `Everyone in “${group}” is blind, and there is only a picture. Choose another group.`;
+export const SAME_IDEAS = "Make the versions different.", ALL_BLIND = (group: string) => `Everyone in “${group}” is blind, and there is only a picture. Choose another group.`;
 /** Said where quick checks are offered elsewhere. */
 export const NO_QUICK = "A test like this counts answers, so it takes a full test.";
 

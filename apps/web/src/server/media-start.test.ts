@@ -105,7 +105,7 @@ describe("a file", () => {
   });
   test("is never played on a Mac or by a chat app yet", async () => {
     const input = asked("video", store(short(), [["clip-1.mp4", "video/mp4", film]]), { form: "short" });
-    for (const by of [{ place: "mac" as const, macPages: true, macMore: true }, { place: "mac" as const, chat: "Claude", macPages: true }]) expect(await failure(prepare({ ...who, ...by }, input, start))).toBe("A test of video or sound runs on climbOS servers.");
+    for (const by of [{ place: "mac" as const, macPages: true, macMore: true }, { place: "mac" as const, chat: "Claude", macPages: true }]) expect(await failure(prepare({ ...who, ...by }, input, start))).toBe("This Mac can’t play this kind of test yet. Update climbOS, or run the test on climbOS servers.");
   });
   test("starts nothing while nobody can listen", async () => {
     can.ready = false;

@@ -29,11 +29,11 @@ import { address, fetchLink, fetchPublic, namesOffice, SHOWN, shownFor } from ".
 import { lookOf, moreChecked, moreSubject, moreWritten } from "./more-start";
 import { sharedDevices, socialChecked, socialFetched, socialSubject } from "./social-start";
 import { worksOf, type Work } from "./writing-start";
-import { isWriting, MAC_WRITING, NO_WORK } from "@/lib/writing-words";
-import { isMedia, MAC_MEDIA } from "@/lib/media-words";
+import { isWriting, MOST_BY_CHAT, NO_WORK, TOO_LONG_FOR_CHAT } from "@/lib/writing-words";
+import { isMedia } from "@/lib/media-words";
 import { mediaOfAll } from "./media-start";
 import { ideasOf } from "./ideas-start";
-import { ALL_BLIND, isIdeas, MAC_IDEAS, NO_QUICK, onlySeen, sees } from "@/lib/idea-words";
+import { ALL_BLIND, isIdeas, NO_QUICK, onlySeen, sees } from "@/lib/idea-words";
 import { listener } from "./youtube";
 import { addressWhy, canRewrite, charCount, filled, HIDDEN, MIN_LIMIT, MOST_PREVIEW, MOST_SUBJECT, NOT_REWRITABLE, oneLine, rewritable, same, sideLimit, splitLimit } from "@/lib/subject-lines";
 
@@ -144,7 +144,7 @@ export type StartInput = z.input<typeof startInput>;
 export type Start = Pick<Result<"web", "teams.get">, "defaults" | "use" | "models"> & Partial<Pick<Result<"web", "teams.get">, "pays" | "role">>;
 const ONE_GROUP = "Confirming findings works with one test of one group.";
 /** What a second group adds to the usual limit, rounded up to a hundred credits. */
-const confirmLimit = (start: Pick<Start, "use" | "pays">, setup: { subject?: Pick<Subject, "type"> }) => Math.ceil(confirmCost(costsOf(start.use), likelyVisit(setup)));
+const confirmLimit = (start: Pick<Start, "use" | "pays">, setup: { subject?: Pick<Subject, "type"> }, mac = false) => Math.ceil(confirmCost(costsOf(start.use, mac), likelyVisit(setup)));
 /** Everyone a test sends, the second group included. */
 export const peopleIn = (setup: Setup) => setup.personas.length + (setup.confirm?.personas.length ?? 0);
 type TeamId = Args<"web", "runs.create">["team"];
@@ -195,10 +195,10 @@ const WORKS = Object.keys(KINDS).filter((k) => isRead(k));
 /** The types whose versions can be started together. The others are compared from their report, or as websites. */
 const VERSIONED = ["socialAd", "socialPost", "banner", "appListing", "youtube", ...WORKS];
 /** What the Mac app said its helper plays, one word for each kind of scene. */
-type MacPlays = { /** Page tests. */ macPages?: boolean; /** Newsletter and cold email tests. */ macEmails?: boolean; /** Search ad tests. */ macAds?: boolean; /** Social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** Deck, proposal, one-pager, press release and job post tests. */ macDocs?: boolean; /** The types in MORE, and a translated page. */ macMore?: boolean; /** People who use a screen reader, in any test. */ macScreenReader?: boolean };
+type MacPlays = { /** Page tests. */ macPages?: boolean; /** Newsletter and cold email tests. */ macEmails?: boolean; /** Search ad tests. */ macAds?: boolean; /** Social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** Deck, proposal, one-pager, press release and job post tests. */ macDocs?: boolean; /** The types in MORE, and a translated page. */ macMore?: boolean; /** People who use a screen reader, in any test. */ macScreenReader?: boolean; /** What is met part by part: writing, video and sound, quick looks, ideas and shelves, with versions one after another. */ macReads?: boolean; /** A Competitor Battle. Whoever takes one in here asks this first. */ macBattles?: boolean };
 /** Why a Mac or a chat app can't play this kind of test, or null when the Mac app said it can. */
-const macRefuses = (kind: Pick<Kind, "type" | "inbox" | "serp" | "scene"> | undefined, by: MacPlays) =>
-  isIdeas(kind?.type) ? MAC_IDEAS : isWriting(kind?.type) ? MAC_WRITING : isMedia(kind?.type) ? MAC_MEDIA : isMore(kind?.type) ? (by.macMore ? null : NO_MORE) : isDocument(kind?.type) ? (by.macDocs ? null : NO_DOCS) : kind?.scene ? (by.macSocial ? null : NO_SOCIAL) : kind?.serp ? (by.macAds ? null : NO_ADS) : kind?.inbox ? (by.macEmails ? null : NO_EMAILS) : by.macPages ? null : NO_PAGES;
+const macRefuses = (kind: Pick<Kind, "type" | "inbox" | "serp" | "scene" | "reads"> | undefined, by: MacPlays) =>
+  kind?.reads ? NO_SOCIAL : isMore(kind?.type) ? (by.macMore ? null : NO_MORE) : isDocument(kind?.type) ? (by.macDocs ? null : NO_DOCS) : kind?.scene ? (by.macSocial ? null : NO_SOCIAL) : kind?.serp ? (by.macAds ? null : NO_ADS) : kind?.inbox ? (by.macEmails ? null : NO_EMAILS) : by.macPages ? null : NO_PAGES;
 /** Why a Mac can't play these people, or null. An older one would show the page to someone who is blind. */
 const macMisses = (people: Persona[], by: MacPlays) => (!by.macScreenReader && people.some((p) => p.need === "screenReader") ? NO_SCREEN_READER : null);
 /** What an email test may be told besides its subject line, text, files and link. `seed` and `brand` are set here when it starts. */
@@ -266,12 +266,15 @@ async function moreStart(who: Who, input: StartInput, gate: Gate | undefined, at
   return { subjects: got.subjects, devices, note: said || undefined, called: got.called };
 }
 /** What the works of one start take with this team's models, one after the other: a version may be longer than the first. */
-async function readingsOf(start: Pick<Start, "use">, works: Work[]): Promise<Reading[]> {
+async function readingsOf(start: Pick<Start, "use">, works: Work[], mac: boolean): Promise<Reading[]> {
   const model = works.some((w) => w.seconds !== undefined) ? (await listener()).model : undefined;
-  return works.map((w) => readingOf(start.use, { type: w.subject.type, form: w.form, looks: w.looks, parts: w.parts, ...(w.seconds === undefined ? {} : { listen: { seconds: w.seconds, model } }) }));
+  return works.map((w) => readingOf(start.use, { type: w.subject.type, form: w.form, looks: w.looks, parts: w.parts, mac, ...(w.seconds === undefined ? {} : { listen: { seconds: w.seconds, model } }) }));
 }
 /** The works of a start, read from their own files: what was written, or what was prepared of a video or a recording. All of them are of one type. */
-const readWorks = async (who: Pick<Who, "token" | "team">, shapes: NonNullable<ReturnType<typeof subjectShape>>[]): Promise<Work[]> => (isMedia(shapes[0]!.s.type) ? mediaOfAll : isIdeas(shapes[0]!.s.type) ? ideasOf : worksOf)({ token: who.token, team: await teamOf(who) }, shapes);
+const readWorks = async (who: Pick<Who, "token" | "team" | "chat">, shapes: NonNullable<ReturnType<typeof subjectShape>>[]): Promise<Work[]> => {
+  const works = await (isMedia(shapes[0]!.s.type) ? mediaOfAll : isIdeas(shapes[0]!.s.type) ? ideasOf : worksOf)({ token: who.token, team: await teamOf(who) }, shapes), long = who.chat ? Math.max(...works.map((w) => Number(w.subject.fields.words) || 0)) : 0;
+  return long > MOST_BY_CHAT ? bad(TOO_LONG_FOR_CHAT(long)) : works;
+};
 const sceneStart = (who: Who, input: StartInput, gate: Gate | undefined, at: { host: string; tests: number }, model?: string): Promise<Started> =>
   isMore(input.subject?.type) ? moreStart(who, input, gate, at, model) : docScene(input.subject?.type as Subject["type"]) ? docStart(who, input, gate, at, model) : socialStart(who, input, gate, at);
 /** Puts a subject into its test. A live prototype is played at its own address, everything else on the scene's. */
@@ -449,7 +452,7 @@ const isWritten = (type?: string) => type === "searchAd" || type === "jobPost" |
 /** One test's share of such a test's limit (lib/ad-limits.ts). A chat app has nothing written, so its tests share all of it. */
 export const shareOf = (who: Who, start: Pick<Start, "use" | "pays">, total: number, tests: number, type?: string): { each: number; model?: string } => {
   if (who.chat) return { each: splitLimit(total, tests) };
-  const t = { costs: costsOf(start.use) }, { each, writes } = adShare(t, total, tests, writingCost(type, t));
+  const t = { costs: costsOf(start.use, who.place === "mac") }, { each, writes } = adShare(t, total, tests, writingCost(type, t));
   return writes ? { each, model: start.use.prepare } : { each };
 };
 const isAd = (type?: string) => KINDS[type as Subject["type"]]?.serp === true;
@@ -483,7 +486,7 @@ async function panelOf(who: Who, id: string, host: string) {
 export async function prepare(who: Who, input: StartInput, start: Start, resolved?: Subject, gate?: Gate) {
   const found = startInput.safeParse(input);
   if (!found.success) return bad(readable(found.error));
-  const { defaults, use, models: chooses, pays } = start, i = found.data, url = i.subject && isNamed(i.url) ? i.url : address(i.url, who.place === "mac"), social = isSocial(i.subject?.type), others = i.versions ?? [];
+  const { defaults, use, models: chooses, pays } = start, i = found.data, url = i.subject && isNamed(i.url) ? i.url : address(i.url, who.place === "mac"), social = isSocial(i.subject?.type), others = i.versions ?? [], mac = who.place === "mac";
   if (i.panel) {
     if (i.sets?.length || i.confirm || i.other || others.length || i.landing) return bad(PANEL_ALONE);
     if (i.quick) return bad("A panel test uses everyone on the panel. Turn off Quick check.");
@@ -492,7 +495,7 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   if (others.length) {
     if (!VERSIONED.includes(i.subject?.type ?? "")) return bad("Only social ads, social posts, banners, app listings and videos can be compared as versions here.");
     if (others.some((v) => v.type !== i.subject!.type)) return bad("Each version must be the same kind of test.");
-    if (who.place === "mac" || who.chat) return bad("A comparison of versions runs on climbOS servers.");
+    if ((who.place === "mac" || who.chat) && !(who.macReads && KINDS[i.subject!.type as Subject["type"]]?.reads)) return bad("A comparison of versions runs on climbOS servers.");
     if (i.confirm || i.landing || new Set(i.sets).size > 1) return bad(VERSIONS_ONE_GROUP);
   }
   if (social && start.role === "viewer") throw new CloudError("forbidden", "Viewers can’t start tests. Ask a member to do it.");
@@ -518,7 +521,7 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   if (i.confirm && i.other) return bad(ONE_GROUP);
   if (i.subject && i.other) return bad("Only a website can be compared with another.");
   // A Mac app's helper plays a page only when that app says so; a 1.7.1 build without it exists. Emails and ads need their own word.
-  const refused = i.subject && (who.place === "mac" || who.chat) ? macRefuses(KINDS[i.subject.type as Subject["type"]], who) : null;
+  const refused = i.subject && (who.place === "mac" || who.chat) && !(who.macReads && KINDS[i.subject.type as Subject["type"]]?.reads) ? macRefuses(KINDS[i.subject.type as Subject["type"]], who) : null;
   if (refused) return bad(refused);
   if ((i.translated || (i.polite && !i.subject)) && (who.place === "mac" || who.chat) && !who.macMore) return bad(NO_MORE);
   // Free to check, so it comes before anything is looked up.
@@ -550,10 +553,10 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   // Known without the subject, so nothing is fetched or stored for people this Mac can't play.
   const missed = who.place === "mac" || who.chat ? macMisses(faced, who) : null;
   if (missed) return bad(missed);
-  const works = isRead(i.subject?.type) && !resolved ? await readWorks(who, [i.subject!, ...others].map((s) => subjectShape(s)!)) : null, readings = works && (await readingsOf(start, works));
+  const works = isRead(i.subject?.type) && !resolved ? await readWorks(who, [i.subject!, ...others].map((s) => subjectShape(s)!)) : null, readings = works && (await readingsOf(start, works, mac));
   const subject = i.subject ? (resolved ?? ad ?? works?.[0]!.subject ?? (social ? standIn(i.subject) : await subjectOf(who, input))) : undefined;
   const audience = { set: group.id, name: cut(group.name, 80) };
-  const usual = defaults.spendLimit / DOLLAR, plain = i.quick ? Math.min(usual, quickLimit(i.subject?.type, i.subject?.fields?.form) * (1 + others.length)) : usual, /* A long book takes more than most tests, so the usual limit makes room for it, as on the form. */ base = readings ? Math.max(plain, roomFor(readings.reduce((n, r) => n + readingCost(r, first.length).likely, 0), Math.max(...readings.map((r) => r.aside ?? 0)), readings.length)) : plain, /* An ad and its landing page share one limit, so the usual one counts twice, as on the form. */ total = i.spendLimit ?? (i.landing ? Math.min(500, base * 2) : base) + (i.confirm ? readings ? Math.ceil(confirmReading(readings[0]!, costsOf(use).prepare)) : confirmLimit({ use, pays }, { subject }) : 0);
+  const usual = defaults.spendLimit / DOLLAR, plain = i.quick ? Math.min(usual, quickLimit(i.subject?.type, i.subject?.fields?.form) * (1 + others.length)) : usual, /* A long book takes more than most tests, so the usual limit makes room for it, as on the form. */ base = readings ? Math.max(plain, roomFor(readings.reduce((n, r) => n + readingCost(r, first.length).likely, 0), Math.max(...readings.map((r) => r.aside ?? 0)), readings.length)) : plain, /* An ad and its landing page share one limit, so the usual one counts twice, as on the form. */ total = i.spendLimit ?? (i.landing ? Math.min(500, base * 2) : base) + (i.confirm ? readings ? Math.ceil(confirmReading(readings[0]!, costsOf(use, mac).prepare)) : confirmLimit({ use, pays }, { subject }, mac) : 0);
   if (i.landing && !(splitLimit(total, 2) >= MIN_LIMIT)) return bad(`A limit of ${limitSaid(total)} is too low for an ad and its landing page. Each needs at least ${limitSaid(MIN_LIMIT)}.`);
   const tests = i.landing ? 2 : 1 + others.length, share = isWritten(i.subject?.type) && !resolved ? shareOf(who, { use, pays }, total, tests, i.subject!.type) : null;
   if (others.length && !(splitLimit(total, tests) >= MIN_LIMIT)) return bad(`A limit of ${limitSaid(total)} is too low for ${tests} versions. Each needs at least ${limitSaid(MIN_LIMIT)}.`);
@@ -624,7 +627,7 @@ export async function prepareAudiences(who: Who, input: StartInput, start: Start
   const parts: Awaited<ReturnType<typeof prepare>>[] = [];
   for (const set of sets) parts.push(await prepare(who, { ...input, sets: undefined, counts: undefined, set, count: input.counts?.[set] ?? input.count, spendLimit: each }, start, stand));
   // Known only now: a group can have fewer people than were asked for. `writing` is what writing something for all of them can cost.
-  const share = (writing: number, reading?: Reading) => audienceShares(costsOf(start.use), input.spendLimit === undefined && reading?.aside ? Math.max(total, roomFor(0, reading.aside + MIN_LIMIT * (sets.length - 1))) : total, parts.map((p) => p.setup.personas.length), { type: input.subject?.type, reading, emails: input.subject?.type === "sequence" ? input.subject.files?.length : undefined, writing }).forEach((limit, n) => { const p = parts[n]!; p.setup.spendLimit = limit; p.limit = Math.round(limit * DOLLAR); });
+  const share = (writing: number, reading?: Reading) => audienceShares(costsOf(start.use, who.place === "mac"), input.spendLimit === undefined && reading?.aside ? Math.max(total, roomFor(0, reading.aside + MIN_LIMIT * (sets.length - 1))) : total, parts.map((p) => p.setup.personas.length), { type: input.subject?.type, reading, emails: input.subject?.type === "sequence" ? input.subject.files?.length : undefined, writing }).forEach((limit, n) => { const p = parts[n]!; p.setup.spendLimit = limit; p.limit = Math.round(limit * DOLLAR); });
   share(model ? writingCost(input.subject?.type, { costs: costsOf(start.use) }) : 0);
   if (stand && isSocial(stand.type)) {
     const { subjects: [own], devices, note, called } = await sceneStart(who, input, gate, { host: parts[0]!.host, tests: parts.length }, model);
@@ -637,7 +640,7 @@ export async function prepareAudiences(who: Who, input: StartInput, start: Start
   } else if (stand && isRead(stand.type)) {
     const works = await readWorks(who, [shape!]);
     for (const p of parts) p.setup.subject = works[0]!.subject;
-    share(0, meanReading(await readingsOf(start, works)));
+    share(0, meanReading(await readingsOf(start, works, who.place === "mac")));
   } else if (stand) {
     if (ad) await gate?.ready({ host: parts[0]!.host, tests: parts.length });
     const got = ad ? await adStart(who, input, model, gate) : { subject: (await subjectOf(who, input))!, called: false, unread: false };

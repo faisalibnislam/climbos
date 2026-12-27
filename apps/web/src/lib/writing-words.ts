@@ -16,7 +16,10 @@ export const ORDERS = 6;
 /** The longest title, line under it and genre a test is told. */
 export const MOST_TITLE = 200, MOST_LINE = 300, MOST_GENRE = 60;
 
-export const NO_WORK = "Add the text to test.", SAME_WORKS = "Make the versions different.", MAC_WRITING = "A test of writing runs on climbOS servers.";
+export const NO_WORK = "Add the text to test.", SAME_WORKS = "Make the versions different.";
+/** The longest text a chat app reads: more doesn't stay whole in one chat, beside everybody's answers. */
+export const MOST_BY_CHAT = 40_000;
+export const TOO_LONG_FOR_CHAT = (words: number) => `A chat app reads up to ${MOST_BY_CHAT.toLocaleString("en-US")} words, and this text has ${words.toLocaleString("en-US")}. Let climbOS’s own Claude read it, on credits.`;
 /** How long a work is, and why it can't be tested, or null. Asked of the parts that people will read, which put together are the text. The page asks while it is written, and the server again when it starts. */
 export function workTrouble(parts: readonly { text: string }[], type: WritingType, form: string): { words: number; why: string | null } {
   const text = parts.map((p) => p.text).join(""), words = countWords(text), as = workFormOf({ type, fields: { form } })!, most = kindOfWork(type, form).reads!.steps;

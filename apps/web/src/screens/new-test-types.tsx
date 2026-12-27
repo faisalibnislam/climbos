@@ -26,11 +26,14 @@ export { refuseFile };
 export { pickType } from "@/lib/pick-type";
 export * from "@/lib/mac-says";
 import { pickType } from "@/lib/pick-type";
-import { macPlaysAds, macPlaysDocs, macPlaysEmails, macPlaysMore, macPlaysPages, macPlaysSocial, type MacInfo } from "@/lib/mac-says";
+import { macPlaysAds, macPlaysDocs, macPlaysEmails, macPlaysMore, macPlaysPages, macPlaysReads, macPlaysSocial, type MacInfo } from "@/lib/mac-says";
 
+/** Whether everyone goes through it part by part: writing, video and sound, quick looks, ideas and shelves. */
+export const metByPart = (type: SubjectType) => KINDS[type as Exclude<SubjectType, "website">]?.reads !== undefined;
 /** Whether the Mac app plays this type of test: a website always, anything else only when it says so, and anything newer not yet. */
 export function macPlays(type: SubjectType, info: MacInfo): boolean {
   if (type === "website") return true;
+  if (metByPart(type)) return macPlaysReads(info);
   if (type === "page") return macPlaysPages(info);
   // Before the scenes and the inbox: these and a document have one of those too.
   if (isMore(type)) return macPlaysMore(info);
@@ -104,6 +107,8 @@ export function fromLink(d: Draft, live: string, preview: string): Draft {
 
 /** The form after a test starts. Starting can take half a minute, so another type may be shown by then: the one that was started is cleared, and the one shown stays as it is. */
 export function afterStart(d: Draft, started: SubjectType = d.type ?? "website"): Draft {
+  // Where it played, and who answered, was chosen for that test.
+  d = { ...d, place: undefined, by: undefined };
   if ((d.type ?? "website") === started) return cleared(d);
   if (started === "website") return { ...d, other: "", more: [], task: "", translated: undefined };
   const { [started as DraftSubject["type"]]: _, ...others } = d.others ?? {};
@@ -195,7 +200,7 @@ export function againOf(s: Setup, host: string, uuid?: string): Pick<Draft, "add
 export function againDraft(run: Pick<Run, "setup">, info: { uuid: string; host: string; relation: string | null; side: number; place: "cloud" | "mac"; filesGone?: number | null }): Draft {
   // What was deleted has to be added again.
   const s = info.filesGone && run.setup.subject ? { ...run.setup, subject: { ...run.setup.subject, files: [] } } : run.setup, landing = info.relation === "adToPage" && !info.side;
-  return { ...blank(), kind: s.quick ? "quick" : "full", ownLanguage: s.ownLanguage === true, ...againOf(s, info.host, info.uuid), ...(s.subject ? { again: info.uuid } : {}), mode: s.mode, task: s.task, devices: s.devices, ...(s.remembers ? { panel: "again" } : {}), set: (s.remembers ? undefined : s.audience?.set) ?? builtIn.find((b) => b.people.some((p) => p.id === s.personas[0]?.id))?.id ?? EVERYDAY, sets: [], count: s.personas.length, /* An ad and its landing page shared one limit, half each. */ limit: landing ? Math.min(500, s.spendLimit * 2) : s.spendLimit, ...(landing ? { landing } : {}), signedIn: s.signedIn, place: info.place, goalPage: s.goal?.page ?? "", goalText: s.goal?.text ?? "", condition: s.condition ?? "", ...(s.ready ? { ready: s.ready } : {}) };
+  return { ...blank(), kind: s.quick ? "quick" : "full", ownLanguage: s.ownLanguage === true, ...againOf(s, info.host, info.uuid), ...(s.subject ? { again: info.uuid } : {}), mode: s.mode, task: s.task, devices: s.devices, ...(s.remembers ? { panel: "again" } : {}), set: (s.remembers ? undefined : s.audience?.set) ?? builtIn.find((b) => b.people.some((p) => p.id === s.personas[0]?.id))?.id ?? EVERYDAY, sets: [], count: s.personas.length, /* An ad and its landing page shared one limit, half each. */ limit: landing ? Math.min(500, s.spendLimit * 2) : s.spendLimit, ...(landing ? { landing } : {}), signedIn: s.signedIn, ...(info.place === "mac" ? { place: "mac" as const } : {}), goalPage: s.goal?.page ?? "", goalText: s.goal?.text ?? "", condition: s.condition ?? "", ...(s.ready ? { ready: s.ready } : {}) };
 }
 
 const LIMITS = "PDFs and pictures (PNG, JPEG, WebP or GIF), up to 25 MB each and 10 in all";

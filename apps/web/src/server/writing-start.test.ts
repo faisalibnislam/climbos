@@ -74,7 +74,7 @@ describe("a work", () => {
   });
   test("is never played on a Mac or by a chat app yet, whatever that Mac says it plays", async () => {
     const input = asked([put("m", work(text(900)))]);
-    for (const by of [{ place: "mac" as const, macPages: true, macMore: true }, { place: "mac" as const, chat: "Claude", macPages: true }]) expect(await failure(prepare({ ...who, ...by }, input, start))).toBe("A test of writing runs on climbOS servers.");
+    for (const by of [{ place: "mac" as const, macPages: true, macMore: true }, { place: "mac" as const, chat: "Claude", macPages: true }]) expect(await failure(prepare({ ...who, ...by }, input, start))).toBe("This Mac can’t play this kind of test yet. Update climbOS, or run the test on climbOS servers.");
   });
 });
 describe("what it costs", () => {
