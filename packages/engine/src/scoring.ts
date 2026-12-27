@@ -9,6 +9,10 @@ import { ageBand, completed, ids, madeSince, overProblem, pagesSeen, patienceBan
 export type Score = { id: string; title: string; value: number; weight: number; basis: string; letter: string };
 export type Scorecard = { scores: Score[]; overall: number; letter: string };
 const average = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0);
+/** How much one person wanted to go on while they were there, from 1 to 5. 0 when nobody asked them. */
+export const wish = (v: Pick<Visit, "steps">): number => average(v.steps.flatMap((s) => (s.act.want ? [s.act.want] : [])));
+/** How much people wanted to go on. Each counts once: over all their answers, whoever finished 40 parts would count 40 times as much as whoever left at the first, and losing people early would look like holding them. */
+export const wishToGoOn = (visits: Pick<Visit, "steps">[]): number => average(visits.map(wish).filter(Boolean));
 /** Which scale a report's grades are on. 2 since engine 4: people are told that the middle of a scale is a normal answer, and the first scale graded it F. 3 since engine 6: ratings count the same, but come from visitors who are harder to please. Two scales are never compared as they are. */
 export const gradeScale = (run: Pick<Run, "engine">): 1 | 2 | 3 => (madeSince(run, 6) ? 3 : madeSince(run, 4) ? 2 : 1);
 /** A 1 to 5 rating as 0 to 100. Since the second scale 3 is a C, 4 a B and 5 an A. */
@@ -51,8 +55,8 @@ export function scorecard(run: Run): Scorecard | null {
   ];
   // A work met part by part is there to hold people. Whoever it isn't for says nothing about that, and whoever got to the end or was cut off wasn't put off.
   if (kind.reads) {
-    const meant = done.filter((v) => v.leaveReason !== "not_for_me"), stayed = meant.length ? (1 - meant.filter((v) => overProblem(run, v)).length / meant.length) * 100 : 100, wants = meant.flatMap((v) => v.steps.flatMap((x) => (x.act.want ? [x.act.want] : [])));
-    scores.splice(1, scores.findIndex((x) => x.id === "trust") - 1, score("staying", "Holding them", wants.length ? stayed * 0.5 + percent(average(wants)) * 0.5 : stayed, 0.3, `${wants.length ? "Half: " : ""}${who} it didn’t put off, leaving out those it isn’t for.${wants.length ? " Half: how much they wanted to go on." : ""}`));
+    const meant = done.filter((v) => v.leaveReason !== "not_for_me"), stayed = meant.length ? (1 - meant.filter((v) => overProblem(run, v)).length / meant.length) * 100 : 100, wants = wishToGoOn(meant);
+    scores.splice(1, scores.findIndex((x) => x.id === "trust") - 1, score("staying", "Holding them", wants ? stayed * 0.5 + percent(wants) * 0.5 : stayed, 0.3, `${wants ? "Half: " : ""}${who} it didn’t put off, leaving out those it isn’t for.${wants ? " Half: how much they wanted to go on." : ""}`));
     Object.assign(scores.at(-1)!, score("ease", "Ease of following", ease, 0.2, "Their ease rating."));
   }
   const measured = run.audit ? technical(run.audit, "accessibility") : null;

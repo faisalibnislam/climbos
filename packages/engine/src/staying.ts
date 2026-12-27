@@ -6,7 +6,7 @@ import { kindOf, leaveTitle } from "./kinds/index.ts";
 import type { PictureSource } from "./insight.ts";
 import type { Material } from "./material.ts";
 import { clock } from "./media.ts";
-import { groupKinds, groupOf, isSmall, groupRows, needsCaution } from "./scoring.ts";
+import { groupKinds, groupOf, isSmall, groupRows, needsCaution, wish, wishToGoOn } from "./scoring.ts";
 import { completed, title, type Finding, type Mood, type Run, type Step, type Visit } from "./types.ts";
 
 /** One part: how many reached it, the visits that stopped at it, and how those who were there felt, both from 1 to 5. 0 when nobody was asked or nobody was there. */
@@ -129,7 +129,7 @@ export function stayingFigure(run: Run, from?: FaceSource, still = false, /** On
 // Whom it is for
 
 /** How much somebody liked it: how much they wanted to go on while it lasted, and whether they'd want more of it after. */
-const liking = (v: Visit): number => mean([mean(v.steps.flatMap((s) => (s.act.want ? [s.act.want] : []))) || v.interview!.would_return, v.interview!.would_return]);
+const liking = (v: Visit): number => mean([wish(v) || v.interview!.would_return, v.interview!.would_return]);
 /** Two groups closer than this differ by a person or two on another day. */
 const APART = 0.7;
 /** Traits that say nothing about a work: which screen somebody has, and how well they know computers. */
@@ -168,7 +168,7 @@ export function stayingVersus(runs: Run[], names: string[]): string {
   if (!n) return "";
   const sides = runs.map((r) => {
     const cut = { ...r, visits: r.visits.filter((v) => same.includes(v.persona.id)) }, all = staying({ ...cut, ...(r.work ? {} : { work: { unit: "words" as const, length: known(r).parts, parts: staying(r).map((s, i) => ({ title: s.title, from: i, to: i + 1 })) } }) }), work = r.work;
-    return { all, ended: toTheEnd(cut).length, ends: all.map((_, i) => (work && work.length ? (work.parts[i]!.to / work.length) * 100 : ((i + 1) / all.length) * 100)), want: mean(completed(cut).flatMap((v) => v.steps.flatMap((s) => (s.act.want ? [s.act.want] : [])))) };
+    return { all, ended: toTheEnd(cut).length, ends: all.map((_, i) => (work && work.length ? (work.parts[i]!.to / work.length) * 100 : ((i + 1) / all.length) * 100)), want: wishToGoOn(completed(cut)) };
   });
   if (sides.some((s) => !s.all.length)) return "";
   const w = reportWords(runs[0]!), level = (k: number) => (1 - k / n) * 100;

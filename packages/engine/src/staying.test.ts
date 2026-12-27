@@ -1,6 +1,6 @@
 // The line of who is still there, for works read, watched or heard part by part.
 import { describe, expect, test } from "vitest";
-import { ads, article, film, novel, sized } from "../test/reading-reports.ts";
+import { ads, article, film, finished, novel, sized } from "../test/reading-reports.ts";
 import { short, song } from "../test/media-reports.ts";
 import { mediaMaterial } from "./media.ts";
 import * as E from "./index.ts";
@@ -115,6 +115,31 @@ describe("whom it is for", () => {
     expect(text(E.whoFor(same))).toContain("No group liked it clearly more than another.");
   });
   test("without a first look nothing is said of picking", () => expect(text(E.whoFor(article().run))).not.toContain("picked"));
+});
+
+describe("how much they wanted to go on", () => {
+  const after = { purpose: "A book.", best: "The start", worst: "The middle", would_return: 3 }, PARTS = 40;
+  const leaver = (who: number, wants = [1]) => ({ who, ends: "bored" as const, feels: "b".repeat(wants.length), wants, says: {}, after }), stayer = (who: number, want: number) => ({ who, ends: "seen_enough" as const, feels: "i".repeat(PARTS), wants: Array<number>(PARTS).fill(want), says: {}, after });
+  const made = (id: string, ways: Parameters<typeof finished>[1]["ways"]) => finished(id, { title: "Salt Road", type: "story", fields: { form: "novel" }, parts: Array.from({ length: PARTS }, (_, i) => ({ title: `Chapter ${i + 1}`, text: `Text number ${i + 1} stands here.` })), site: { name: "Salt Road", purpose: "b", audience: "c", features: [] }, ways,
+    analysis: { headline: "h", summary: "s", understood: [], features: [], findings: [], strengths: [], groupNotes: [], earlier: [], checkWithPeople: [] } }).run;
+  // Nine of ten put the first down at once. Everyone finishes the second, and likes it well enough.
+  const lost = made("lost", [...Array.from({ length: 9 }, (_, i) => leaver(i)), stayer(9, 5)]), kept = made("kept", Array.from({ length: 10 }, (_, i) => stayer(i, 3)));
+  const holding = (r: E.Run) => Math.round(E.scorecard(r)!.scores.find((s) => s.id === "staying")!.value);
+  test("everyone counts once, however far they got, so losing people early never looks better", () => {
+    expect(E.wishToGoOn(lost.visits)).toBeCloseTo((9 * 1 + 5) / 10);
+    expect(E.wishToGoOn(kept.visits)).toBe(3);
+    // Someone who stopped halfway counts as much as someone who stopped at once.
+    expect(E.wishToGoOn(made("both", [leaver(0), leaver(1, [4, 4, 4, 2])]).visits)).toBeCloseTo((1 + 3.5) / 2);
+    expect(E.wishToGoOn([])).toBe(0);
+  });
+  test("the glance, the grade and the comparison of versions all use that", () => {
+    expect(text(E.figures(lost))).toContain("wanted to go on, on average 1.4 of 5");
+    expect(text(E.figures(kept))).toContain("wanted to go on, on average 3.0 of 5");
+    expect([holding(lost), holding(kept)]).toEqual([23, 88]);
+    const versus = text(E.stayingVersus([lost, kept], ["Version A", "Version B"]));
+    expect(versus).toMatch(/Version A 1 of 10 got to the end, wanted to go on 1\.4 of 5/);
+    expect(versus).toMatch(/Version B 10 of 10 got to the end, wanted to go on 3\.0 of 5/);
+  });
 });
 
 describe("versions", () => {

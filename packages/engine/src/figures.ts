@@ -4,7 +4,7 @@ import { goal, insightCss, maps, unsure, wordsAndTrust, type PictureSource } fro
 import { translatedLine } from "./languages.ts";
 import { breakdownHtml, CONTEXT, executiveHtml, summaryCss } from "./summary.ts";
 import { quickFigures } from "./quick.ts";
-import { compare, groupRows, scorecard, stats, technical, type GroupKind } from "./scoring.ts";
+import { compare, groupRows, scorecard, stats, technical, wishToGoOn, type GroupKind } from "./scoring.ts";
 import { faceOf } from "./faces.ts";
 import { conditions } from "./prompts.ts";
 import { BATTLE_CAVEAT, battleFigures } from "./battle-report.ts";
@@ -142,8 +142,8 @@ function people(n: number, of: number, label: string, tone: Tone, said = `of ${o
 export const hasFinal = (run: Run) => { const { scene, type, reads } = kindOf(run.setup); return !reads && scene !== "shelf" && type !== "aiAnswer" && type !== "brandVoice" && type !== "support"; };
 /** The same for a work met part by part: how far people got and how much they wanted to, since nobody clicks or opens a page. */
 function glanceParts(run: Run) {
-  const done = completed(run), n = done.length, w = reportWords(run), wants = done.flatMap((v) => v.steps.flatMap((s) => (s.act.want ? [s.act.want] : []))), looked = done.filter((v) => v.picked !== undefined), mean = (all: number[]) => all.reduce((a, b) => a + b, 0) / Math.max(all.length, 1);
-  const plain: [string, string][] = [[one(mean(done.map((v) => v.steps.filter((s) => s.part).length))), `${run.work ? `of ${plural(run.work.parts.length, "part")}` : "parts"}, on average`], ...(wants.length ? [[`${one(mean(wants))} of 5`, "wanted to go on, on average"] as [string, string]] : []), [`${stats(run).friction} of ${n}`, "stopped because something put them off"], ...(looked.length ? [[`${looked.filter((v) => v.picked).length} of ${looked.length}`, "would have picked it among others"] as [string, string]] : [])];
+  const done = completed(run), n = done.length, w = reportWords(run), wants = wishToGoOn(done), looked = done.filter((v) => v.picked !== undefined), mean = (all: number[]) => all.reduce((a, b) => a + b, 0) / Math.max(all.length, 1);
+  const plain: [string, string][] = [[one(mean(done.map((v) => v.steps.filter((s) => s.part).length))), `${run.work ? `of ${plural(run.work.parts.length, "part")}` : "parts"}, on average`], ...(wants ? [[`${one(wants)} of 5`, "wanted to go on, on average"] as [string, string]] : []), [`${stats(run).friction} of ${n}`, "stopped because something put them off"], ...(looked.length ? [[`${looked.filter((v) => v.picked).length} of ${looked.length}`, "would have picked it among others"] as [string, string]] : [])];
   return `<section class="rf-block rf-glance" aria-label="At a glance"><div class=rf-facts>${people(toTheEnd(run).length, n, "got to the end", "good")}${people(grasped(run).length, n, w.got, "good")}${people(done.filter((v) => v.interview!.would_return >= 4).length, n, w.back, "good")}</div><dl class=rf-plain${plain.length === 4 ? "" : ` style="grid-template-columns:repeat(${plain.length},minmax(0,1fr))"`}>${plain.map(([v, l]) => `<div><dt>${e(l)}</dt><dd>${v}</dd></div>`).join("")}</dl></section>`;
 }
 function glance(run: Run) {
