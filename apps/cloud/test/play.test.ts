@@ -444,7 +444,7 @@ describe("the other kinds", () => {
   test("a video, a song and the rest that somebody has to listen to first are refused before anything is paid", async () => {
     const p = await setUp();
     for (const type of ["video", "song", "spoken", "audioAd"] as const) {
-      const uuid = await start(p, p, { type, title: "Salt Road", files: [], fields: {} });
+      const uuid = await start(p, p, { type, title: "Salt Road", files: [], fields: { link: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" } });
       await until(() => over(p, uuid));
       const r = await stored(p, p, uuid);
       expect([r.status, r.headline, r.charged]).toEqual(["failed", `climbOS can’t play a ${kindOf({ subject: r.run.setup.subject }).noun} yet, so this test ended before it began.`, 0]);

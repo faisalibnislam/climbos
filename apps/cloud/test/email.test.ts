@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Id } from "../convex/_generated/dataModel";
 import { internal as i } from "../convex/_generated/api";
 import schema from "../convex/schema";
+import { MOST_MEDIA_FILES } from "../convex/uploads";
 import { b64url, totpAt } from "../convex/lib";
 import { DOLLAR } from "../convex/money";
 import { fetchedFiles, ownFiles } from "../convex/runs";
@@ -97,10 +98,10 @@ describe("email files", () => {
     expect(await code(t.query(i.assets.sources, { ...viewer, ids: [eml] }))).toBe("forbidden");
   });
 
-  test("sources reads at most 10 ids", async () => {
+  test("sources reads at most as many ids as an hour of film has files", async () => {
     const t = start(), ann = await join(t, "ann@x.test"), ids: Id<"assets">[] = [];
-    for (let n = 0; n < 11; n++) ids.push(await upload(t, ann, `e${n}.eml`, "message/rfc822"));
-    expect(await t.query(i.assets.sources, { ...ann, ids })).toHaveLength(10);
+    for (let n = 0; n <= MOST_MEDIA_FILES; n++) ids.push(await upload(t, ann, `e${n}.eml`, "message/rfc822"));
+    expect(await t.query(i.assets.sources, { ...ann, ids })).toHaveLength(MOST_MEDIA_FILES);
   });
 
   test("the web server may call sources", async () => {

@@ -7,19 +7,23 @@ import type { Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { caller, limit, member, person } from "./access";
 import { DAY, fail, HOUR } from "./lib";
-import { DOCS, EMAILS, FETCHED_MIMES, MATERIAL, MATERIAL_SIZE, MAX_SIZE, MIMES, mimeOf, NOTES, UNKNOWN } from "./uploads";
+import { CLIPS, DOCS, EMAILS, FETCHED_MIMES, MATERIAL, MATERIAL_SIZE, MAX_SIZE, MIMES, mimeOf, MOST_MEDIA_FILES, NOTES, PREPARED, PREPARED_SIZE, UNKNOWN } from "./uploads";
 
 export { MAX_SIZE, MIMES };
 /** What the web server reads itself before a test starts. */
-const READ_AT_START = [...EMAILS, ...DOCS, ...FETCHED_MIMES, "video/mp4", "video/quicktime", MATERIAL];
+const READ_AT_START = [...EMAILS, ...DOCS, ...FETCHED_MIMES, "video/quicktime", MATERIAL, PREPARED, ...CLIPS];
+/** The most files one question may name. An hour of film has more than any other test. */
+const ASKED = MOST_MEDIA_FILES;
+const CONFIRM = "Confirm first that you may test this work.", MANY = "That’s a lot of files in an hour. Wait a while, then go on.";
 
 /** A place to send one file. Whoever may start a test: members and up, or a key or app with runs:write. */
 export const uploadUrl = internalMutation({
-  args: { token: v.string(), team: v.id("teams") },
+  args: { token: v.string(), team: v.id("teams"), /** It is for one of the many small files made of a film or a recording, which have a limit of their own. */ pieces: v.optional(v.boolean()) },
   returns: v.string(),
   handler: async (ctx, args) => {
-    const { team } = await caller(ctx, args.token, args.team, "runs:write");
-    await limit(ctx, `upload:${team._id}`, 200, HOUR, "That’s a lot of files in an hour. Wait a while, then go on.");
+    const { team, user } = await caller(ctx, args.token, args.team, "runs:write");
+    if (args.pieces && user && !user.mayTest) fail("invalid", CONFIRM);
+    if (args.pieces) await limit(ctx, `pieces:${team._id}`, 1500, HOUR, MANY); else await limit(ctx, `upload:${team._id}`, 200, HOUR, MANY);
     return await ctx.storage.generateUploadUrl();
   },
 });
@@ -40,8 +44,9 @@ export const add = internalMutation({
     if (sent && sent !== mime && !(UNKNOWN.includes(sent) && mimeOf(args.name, sent) === mime)) await refuse("invalid", "That file isn’t the kind it says it is.");
     if (!MIMES.includes(mime)) await refuse("invalid", "climbOS can’t read that kind of file.");
     if (mime === MATERIAL && stored.size > MATERIAL_SIZE) await refuse("too_big", "This text is over 5 MB, so use a shorter part of it.");
+    if (mime === PREPARED && stored.size > PREPARED_SIZE) await refuse("too_big", "This file is too long to prepare, so add a shorter part of it.");
     // Asked here too, so no work arrives before the person has answered. A key acts for a team, and nobody asks it.
-    if (mime === MATERIAL && user && !user.mayTest) await refuse("invalid", "Confirm first that you may test this work.");
+    if ((mime === MATERIAL || mime === PREPARED) && user && !user.mayTest) await refuse("invalid", CONFIRM);
     return await ctx.db.insert("assets", { team: args.team, file: args.file, name: cut(args.name, 200), mime, size: stored.size, by: user?._id ?? team.owner, at: Date.now(), linked: false });
   },
 });
@@ -68,7 +73,7 @@ export const info = internalQuery({
   handler: async (ctx, args) => {
     await caller(ctx, args.token, args.team, "runs:write");
     const found = [];
-    for (const raw of new Set(args.ids.slice(0, 10))) {
+    for (const raw of new Set(args.ids.slice(0, ASKED))) {
       const id = ctx.db.normalizeId("assets", raw), row = id ? await ctx.db.get(id) : null;
       if (row && row.team === args.team) found.push({ id: row._id as string, name: row.name, mime: row.mime, size: row.size });
     }
@@ -87,7 +92,7 @@ export const sources = internalQuery({
   handler: async (ctx, args) => {
     await caller(ctx, args.token, args.team, "runs:write");
     const found = [];
-    for (const raw of new Set(args.ids.slice(0, 10))) {
+    for (const raw of new Set(args.ids.slice(0, ASKED))) {
       const id = ctx.db.normalizeId("assets", raw), row = id ? await ctx.db.get(id) : null;
       if (!row || row.team !== args.team || !READ_AT_START.includes(row.mime)) continue;
       const url = await ctx.storage.getUrl(row.file);

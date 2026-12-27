@@ -34,7 +34,7 @@ import { eraseRun, payer } from "./teams";
 import { noteAfter } from "./watches";
 import { mayPlayOnMac } from "./localMcp";
 import { fitsTraffic, sameMix } from "./trafficRules";
-import { EMAILS as EMAIL_MIMES, FETCHED_MIMES, FETCHED_SIZE, MATERIAL, MOST_ASKERS, MOST_FETCHED, MOST_FILES, MOST_PICTURE, MOST_SHELF_FILES, OFFICE, SERIES } from "./uploads";
+import { CLIPS, EMAILS as EMAIL_MIMES, FETCHED_MIMES, FETCHED_SIZE, MATERIAL, MOST_ASKERS, MOST_CLIP, MOST_FETCHED, MOST_FILES, MOST_MEDIA_FILES, MOST_PICTURE, MOST_SHELF_FILES, OFFICE, PREPARED, SERIES } from "./uploads";
 import { MOST_BODY } from "./sizes";
 import { wakeFor } from "./wake";
 import { checked, over as askOver } from "./intake";
@@ -181,15 +181,17 @@ const EMAILS = ["newsletter", "coldEmail", "pressRelease", "sequence", "productE
 const DOCUMENTS = ["deck", "proposal", "onePager"];
 /** The kinds of test about a written work, whose one text is a file of the type MATERIAL. */
 export const WORKS = ["story", "script", "videoScript", "article"];
+/** The kinds of test about something watched or heard: what a browser prepared of it, as one file of the type PREPARED with its clips, or a link to it. */
+export const MEDIA = ["video", "song", "spoken", "audioAd"];
 /**
  * The kinds met part by part, without a browser. An action here plays them (play.ts) and never a runner. It is the engine's READ_KINDS, which a test compares:
  * the engine itself is too big to load with every function. The engine lists them in COMING until the release, and until then `canBePlayed` refuses them
  * wherever CLIMBOS_COMING isn't "1". Whoever takes them out of COMING takes that line out too.
  */
-export const READS = [...WORKS, "video", "song", "spoken", "audioAd", "look", "idea", "shelf"];
+export const READS = [...WORKS, ...MEDIA, "look", "idea", "shelf"];
 export const isRead = (subject: string | undefined) => READS.includes(subject ?? "");
 /** The kinds of test whose versions may be compared three at a time: "Fix and test again" tries two new subject lines, headlines or texts beside the first. A video and an app listing are compared by hand. */
-const THREE_VERSIONS = ["newsletter", "coldEmail", "pressRelease", "searchAd", "socialAd", "socialPost", "banner", "youtube", "appListing", ...WORKS];
+const THREE_VERSIONS = ["newsletter", "coldEmail", "pressRelease", "searchAd", "socialAd", "socialPost", "banner", "youtube", "appListing", ...WORKS, ...MEDIA];
 /** The kinds of test whose versions are all of that kind. */
 const ONE_KIND = [...THREE_VERSIONS, "sequence", "productEmail", "aiAnswer", "brandVoice", "support"];
 /** The kinds of test that can show a video. */
@@ -210,6 +212,10 @@ function isWebsite(body: string): boolean {
 }
 function subjectType(body: string): string | undefined {
   try { const t = (JSON.parse(body) as { setup?: { subject?: { type?: unknown } } }).setup?.subject?.type; return typeof t === "string" ? t.slice(0, 40) : undefined; } catch { return undefined; }
+}
+/** Whether what is watched or heard is given as a link, which nothing was prepared of. */
+function hasLink(body: string): boolean {
+  try { return typeof (JSON.parse(body) as { setup?: { subject?: { fields?: { link?: unknown } } } }).setup?.subject?.fields?.link === "string"; } catch { return false; }
 }
 /** What a subject test is called, read from its body. Only used when a test starts and by the `titles` backfill; lists read the `title` field. */
 export function subjectTitle(r: { subject?: string; body: string }): string | null {
@@ -311,7 +317,7 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
   for (const r of news) if (!subjectType(r.body)) needsAddress(r.host, "A website test");
   for (const host of new Set(news.map((r) => r.host))) await mustExist(ctx, team._id, host);
   for (const r of news) if (DOCUMENTS.includes(subjectType(r.body) ?? "") && subjectFiles(r.body).length > 1) fail("invalid", "A document test takes one file.");
-  for (const r of news) { const most = subjectType(r.body) === "shelf" ? MOST_SHELF_FILES : MOST_FILES; if (ownFiles(r.body).length > most) fail("invalid", `A test can have at most ${most} files.`); }
+  for (const r of news) { const type = subjectType(r.body) ?? "", most = type === "shelf" ? MOST_SHELF_FILES : MEDIA.includes(type) ? MOST_MEDIA_FILES : MOST_FILES; if (ownFiles(r.body).length > most) fail("invalid", `A test can have at most ${most} files.`); }
   for (const r of news) if (fetchedFiles(r.body).length > MOST_FETCHED) fail("invalid", `A test can have at most ${MOST_FETCHED} pictures from the email.`);
   for (const r of news) if (fetchedFiles(r.body).length && !EMAILS.includes(subjectType(r.body) ?? "")) fail("invalid", "Only an email test can use pictures fetched from an email.");
   for (const r of news) if (subjectType(r.body) === "aiAnswer") {
@@ -326,12 +332,19 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
   // What a file is comes from its upload, not from what the test says it is.
   for (const r of news) {
     const files = subjectFiles(r.body), type = subjectType(r.body) ?? "";
-    let videos = 0, emails = 0, works = 0, unseen = false;
+    const media = MEDIA.includes(type);
+    let videos = 0, emails = 0, works = 0, prepared = 0, clips = 0, unseen = false;
     for (const a of uniqueAssets(files)) {
       const asset = ctx.db.normalizeId("assets", a), row = asset ? await ctx.db.get(asset) : null;
       const named = files.filter((f) => f.asset === a), mime = row && row.team === team._id ? row.mime : named[0]!.mime;
       if (typeof mime === "string" && EMAIL_MIMES.includes(mime)) emails += named.filter((f) => f.source == null).length;
       if (mime === MATERIAL) works += named.length;
+      if (mime === PREPARED) prepared += named.length;
+      if (typeof mime === "string" && CLIPS.includes(mime)) {
+        clips += named.length;
+        if (!media && mime.endsWith("/webm")) fail("invalid", "Only a test of video or sound can use this file.");
+        if (media && row && row.size > MOST_CLIP) fail("invalid", "A clip can be 16 MB at most.");
+      }
       if (row && row.team === team._id && OFFICE.includes(row.mime) && !DOCUMENTS.includes(type)) fail("invalid", "Only a deck, proposal or one-pager can use a PowerPoint or Word file.");
       // The pictures of an email are fetched from it, and have a source.
       if (row && row.team === team._id && row.mime.startsWith("image/") && (ONLY_WORDS.includes(type) || (EMAILS.includes(type) && named.some((f) => f.source == null)))) unseen = true;
@@ -339,10 +352,13 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
     }
     if (works && !WORKS.includes(type)) fail("invalid", "Only a test of writing can use this file.");
     if (WORKS.includes(type) && works !== 1) fail("invalid", "A test of writing takes one text.");
+    if (prepared && !media) fail("invalid", "Only a test of video or sound can use this file.");
+    if (media && (hasLink(r.body) ? clips > 0 || prepared > 1 : !clips || prepared !== 1)) fail("invalid", "Add the video or recording to test.");
+    if (media && type !== "video" && videos) fail("invalid", "A test of sound can’t use a video.");
     if (type === "sequence" && (emails < SERIES.least || emails > SERIES.most)) fail("invalid", `A sequence has ${SERIES.least} to ${SERIES.most} emails.`);
     if (unseen) fail("invalid", "This kind of test can’t show an uploaded picture.");
-    if (videos && !PLAYS_VIDEO.includes(type)) fail("invalid", "Only a social ad, a social post or a video test can show a video.");
-    if (videos > 1) fail("invalid", "A test can show one video.");
+    if (videos && !media && !PLAYS_VIDEO.includes(type)) fail("invalid", "Only a social ad, a social post or a video test can show a video.");
+    if (videos > 1 && !media) fail("invalid", "A test can show one video.");
   }
   for (const r of news) if (r.audience) r.audience = { set: r.audience.set.slice(0, 64), name: cut(r.audience.name, 80) };
   for (const r of news) if (r.chat !== undefined) r.chat = r.chat.trim().slice(0, 40) || "Chat app";
