@@ -25,9 +25,10 @@ const STEPS: { name: string; say: string; art: ReactNode }[] = [
   { name: "Fix the worst first", say: "You get a grade and a list of problems, each with its fix.", art: <div className="p-4"><div className="flex items-center gap-2.5"><Grade letter="C" size={34} /><p className="font-display text-[20px]">71 of 100</p></div><ul className="mt-3 divide-y divide-line border-t border-line text-ui">{([["Dead button", "Critical", "red"], ["Wrong price", "Critical", "red"], ["Delivery charge", "High", "amber"]] as const).map(([t, l, c]) => <li key={t} className="flex items-center justify-between py-2">{t}<Tag text={l} tone={c} /></li>)}</ul></div> },
 ];
 const LIFT = ["xl:mt-[132px]", "xl:mt-[88px]", "xl:mt-[44px]", ""];
-export const Steps = () => (
+/** `more`: videos, songs and writing can be tested too. */
+export const Steps = ({ more }: { more: boolean }) => (
   <div className="relative overflow-clip rounded-panel bg-[#dcecee] p-4 pt-10 sm:p-8 sm:pt-14 xl:pb-12"><Hill tone="mist" className="max-xl:top-auto max-xl:h-[760px]" />
-    <ol className="relative grid gap-4 sm:grid-cols-2 xl:grid-cols-4 xl:items-start">{STEPS.map((x, n) => <li key={x.name} className={cx("climb-in lifted flex flex-col p-2.5", LIFT[n])} style={{ "--d": `${n * 44 + 24}px` } as CSSProperties}><InView at={0.7} className="h-[218px] overflow-hidden rounded-control border border-line bg-surface-2"><div aria-hidden="true" className="h-full">{x.art}</div></InView><div className="px-3 pb-3.5 pt-5"><h3 className="flex items-center gap-2.5 font-display text-[26px] leading-8 tracking-[-0.02em]"><span className="grid size-6 place-items-center rounded-full bg-lime-soft font-sans text-[12px] font-semibold tracking-normal text-sage">{n + 1}</span>{x.name}</h3><p className="mt-1.5 text-[15px] leading-6 text-[#5c6058]">{x.say}</p></div></li>)}</ol>
+    <ol className="relative grid gap-4 sm:grid-cols-2 xl:grid-cols-4 xl:items-start">{STEPS.map((x, n) => <li key={x.name} className={cx("climb-in lifted flex flex-col p-2.5", LIFT[n])} style={{ "--d": `${n * 44 + 24}px` } as CSSProperties}><InView at={0.7} className="h-[218px] overflow-hidden rounded-control border border-line bg-surface-2"><div aria-hidden="true" className="h-full">{x.art}</div></InView><div className="px-3 pb-3.5 pt-5"><h3 className="flex items-center gap-2.5 font-display text-[26px] leading-8 tracking-[-0.02em]"><span className="grid size-6 place-items-center rounded-full bg-lime-soft font-sans text-[12px] font-semibold tracking-normal text-sage">{n + 1}</span>{x.name}</h3><p className="mt-1.5 text-[15px] leading-6 text-[#5c6058]">{more && !n ? "Paste a link, or drop in the email, video, song or manuscript." : x.say}</p></div></li>)}</ol>
   </div>
 );
 
@@ -78,7 +79,8 @@ const MORE: { icon: IconName; name: string; say: string; to: Path }[] = [
 ];
 const GRADES = [["Dec", 71], ["Jan", 75], ["Feb", 73], ["Mar", 82], ["Apr", 88], ["May", 94]] as const;
 /** What happens after the first test: the grade climbing, and the ways to keep it there. */
-export const After = () => (
+const BATTLE: (typeof MORE)[number] = { icon: "code-compare", name: "Battle your competitors", say: "Buyers visit your site and up to five others, then go with one or none.", to: "/test/competitors" };
+export const After = ({ battles }: { battles: boolean }) => (
   <div className="grid gap-4 lg:grid-cols-[1.05fr_1fr]">
     <div aria-hidden="true" className="relative min-h-[470px] overflow-clip rounded-panel p-5 sm:p-10"><Hill tone="dawn" />
       <div className="lifted relative p-5 sm:p-7"><div className="flex items-center justify-between gap-3"><p><span className="block text-ui text-[#5c6058]">larkmoor.example</span><span className="font-display text-[26px] leading-8 tracking-[-0.02em]">From C to A in six months</span></p><Grade letter="A" size={44} /></div>
@@ -86,7 +88,7 @@ export const After = () => (
       </div>
       <p className="lifted relative -mt-3 ml-auto flex w-fit items-center gap-2.5 px-4 py-3 text-[15px] sm:-mr-4"><Icon name="circle-check" size={16} className="text-[#6fa02f]" />“The main button does nothing” is gone</p>
     </div>
-    <ul className="divide-y divide-line-2 rounded-panel border border-line-2 bg-surface shadow-xs">{MORE.map((m) => <li key={m.name}><Link href={m.to} className="group flex items-center gap-4 rounded-panel px-5 py-[17px] hover:bg-surface-2 sm:px-6"><span className="grid size-11 shrink-0 place-items-center rounded-control bg-lime-soft text-sage"><Icon name={m.icon} size={18} /></span><span className="min-w-0 flex-1"><span className="block text-[17px] font-medium leading-6">{m.name}</span><span className="block text-[15px] leading-[22px] text-fg-2">{m.say}</span></span>{go}</Link></li>)}</ul>
+    <ul className="divide-y divide-line-2 rounded-panel border border-line-2 bg-surface shadow-xs">{MORE.map((m) => (battles && m.icon === BATTLE.icon ? BATTLE : m)).map((m) => <li key={m.name}><Link href={m.to} className="group flex items-center gap-4 rounded-panel px-5 py-[17px] hover:bg-surface-2 sm:px-6"><span className="grid size-11 shrink-0 place-items-center rounded-control bg-lime-soft text-sage"><Icon name={m.icon} size={18} /></span><span className="min-w-0 flex-1"><span className="block text-[17px] font-medium leading-6">{m.name}</span><span className="block text-[15px] leading-[22px] text-fg-2">{m.say}</span></span>{go}</Link></li>)}</ul>
   </div>
 );
 

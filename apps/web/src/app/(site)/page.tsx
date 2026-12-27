@@ -1,15 +1,17 @@
 import Link from "next/link";
 import { card, post } from "@/site/blog/posts";
 import { Tile } from "@/site/blog/shelf";
+import { arrived, HEARD } from "@/site/coming";
 import { Hill, Step } from "@/site/hill";
 import { Hero } from "@/site/home/hero";
 import { Prices } from "@/site/home/play";
 import { After, Eyes, Head, Limits, Reading, Results, Steps, Teams, Words } from "@/site/home/sections";
 import { Tests } from "@/site/home/tests";
 import { pictures } from "@/site/made/page";
+import type { Path } from "@/site/pages";
 import { Closing, link, MadeUp, Questions, quiet, Start, wrap } from "@/site/parts";
 import { Player } from "@/site/player";
-import { prices, SMALLEST } from "@/site/prices";
+import { dollarsOf, prices, SMALLEST, workPrices } from "@/site/prices";
 import { Report } from "@/site/report";
 import { asked, Facts, meta, organization, software } from "@/site/seo";
 import { btn } from "@/site/look";
@@ -18,16 +20,19 @@ import { Icon } from "@/ui/kit";
 
 export const metadata = meta("/");
 /** The questions, with what the usual test costs now. */
-const askedAt = (dollars: string) => [
+const askedAt = (dollars: string, more: boolean): (readonly [string, string])[] => [
   ["What does it cost?", `A website test with 10 visitors costs about ${dollars}, and less with a larger package. Packages start at $${SMALLEST}, and there’s no subscription. You see an estimate before you start, and the test pauses if it reaches the limit you set.`],
-  ["Are the visitors real people?", "No. An AI plays each one, with an age, a job, habits, patience and sometimes poor eyesight. You can also add people who use a screen reader. They all use a real browser and see the same page your customers see."],
+  ["Are the visitors real people?", `No. An AI plays each one, with an age, a job, habits, patience and sometimes poor eyesight. You can also add people who use a screen reader. ${more ? "On a website they use a real browser and see" : "They all use a real browser and see"} the same page your customers see.`],
+  ...(more ? [HEARD] : []),
   ["Can they tell me how many people will buy?", "No, and every report says so. Simulated visitors are good at finding what is confusing, broken or off-putting. For how many people will buy, measure real ones."],
   ["Will they order something or fill my inbox?", "No. They can fill in a form, but climbOS stops every send, purchase and sign-up before it leaves the browser."],
   ["How long does a test take?", "Usually 10 to 40 minutes, depending on the number of visitors and the size of the site. You can close the tab and come back."],
-] as const;
+];
+/** One work from each page about a later kind, for the prices: what most people would bring. */
+const ONE: Partial<Record<Path, number>> = { "/test/videos": 1, "/test/music-and-audio": 1, "/test/ideas-and-names": 1 };
 
 export default async function Home() {
-  const [{ buying }, sizes] = await Promise.all([openings(), prices()]), drawn = pictures(), ten = sizes[1]!, ASKED = askedAt(ten.dollars);
+  const [{ buying }, sizes] = await Promise.all([openings(), prices()]), drawn = pictures(), later = arrived(), more = later.length > 0, ten = sizes[1]!, ASKED = askedAt(ten.dollars, more), works = more ? await workPrices() : {};
   return (
     <>
       <Facts data={[organization, software, asked(ASKED)]} />
@@ -35,7 +40,7 @@ export default async function Home() {
         <Hero>
           <div className={`${wrap} pt-21 text-center md:pt-26 min-[1100px]:max-[1279px]:pt-20! min-[1100px]:text-left`}>
             <h1 className="font-display text-[44px] leading-[46px] tracking-[-0.04em] text-balance md:text-[60px] md:leading-[63px] min-[1280px]:text-[68px] min-[1280px]:leading-[70px] min-[1440px]:text-[78px] min-[1440px]:leading-[80px] min-[1720px]:text-[96px] min-[1720px]:leading-[98px]">See where people give up,<br className="max-md:hidden" /> before real people do</h1>
-            <p className="mx-auto mt-4 max-w-[31rem] text-[16px] min-[1280px]:max-w-[36rem] leading-6 text-pretty md:mt-5 md:text-[18px] md:leading-7 min-[1100px]:mx-0">climbOS sends simulated visitors to your website, email or ad. You see where they give up, why, and what to fix first.</p>
+            <p className="mx-auto mt-4 max-w-[31rem] text-[16px] min-[1100px]:max-w-[34rem] min-[1280px]:max-w-[37rem] leading-6 text-pretty md:mt-5 md:text-[18px] md:leading-7 min-[1100px]:mx-0">climbOS sends simulated visitors to your {more ? "website, email, video or song" : "website, email or ad"}. You see where they give up, why, and what to fix first.</p>
             <div className="mt-5 max-md:[&_a.h-11]:px-2.5 md:mt-7 min-[1100px]:max-[1279px]:mt-4! min-[1100px]:max-[1279px]:[&_form]:max-w-[420px] min-[1100px]:[&_div]:justify-start min-[1100px]:[&_form]:mx-0"><Start center onLime brief /><p className="mt-1.5 text-ui">A website test with 10 visitors costs about {ten.dollars}. <Link href="/pricing" className="whitespace-nowrap rounded-tiny underline underline-offset-3">See all prices</Link></p></div>
           </div>
         </Hero>
@@ -44,7 +49,7 @@ export default async function Home() {
 
       <section className={`${wrap} py-20 sm:py-28`}>
         <Head title="Put it in front of people today">There’s nobody to recruit and no traffic to wait for. A test usually takes 10 to 40 minutes.</Head>
-        <div className="mt-14"><Steps /></div>
+        <div className="mt-14"><Steps more={more} /></div>
       </section>
 
       <section className={`${wrap} pb-20 sm:pb-32`}>
@@ -79,7 +84,7 @@ export default async function Home() {
 
       <section className="grain-soft bg-shell py-20 sm:py-32"><div className={wrap}>
         <Head title="Keep testing as things change">climbOS remembers every problem it found, and tells you when one is gone or back.</Head>
-        <div className="mt-14"><After /></div>
+        <div className="mt-14"><After battles={later.includes("/test/competitors")} /></div>
       </div></section>
 
       <section className={`${wrap} py-20 sm:py-32`}><Limits /></section>
@@ -91,6 +96,8 @@ export default async function Home() {
 
       <section className={`${wrap} pb-20 sm:pb-32`}>
         <Prices sizes={sizes.map(({ visitors, credits, dollars }) => ({ visitors, credits, dollars }))}><h2 className="huge">Pay for tests, when you test</h2><p className="mt-6 max-w-[30rem] text-[18px] leading-7">There’s no subscription. You buy credits from ${SMALLEST}, and each test takes some as it runs. You see an estimate before you start.{!buying && " Credits aren’t on sale yet, because climbOS is still opening up."}</p><div className="mt-8"><Link href="/pricing" className={quiet}>See all prices</Link></div></Prices>
+        {more && <div className="mt-12"><h3 className="font-display text-[32px] leading-9 tracking-[-0.025em]">Other tests, with 10 people</h3>
+          <ul className="mt-6 grid gap-x-8 border-t border-line-3 lg:grid-cols-2">{later.map((path) => { const w = works[path]![ONE[path] ?? 0]!; return <li key={path} className="border-b border-line-2"><Link href={path} className="flex items-baseline justify-between gap-6 py-4 hover:text-sage"><span className="text-[17px] leading-6">{w.what}</span><span className="whitespace-nowrap text-ui text-fg-2">about <span className="font-display text-[24px] leading-7 text-fg tabular-nums">{dollarsOf(w.credits[0])}</span></span></Link></li>; })}</ul></div>}
       </section>
 
       <section className={`${wrap} pb-10`}>

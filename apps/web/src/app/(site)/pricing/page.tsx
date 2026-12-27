@@ -1,6 +1,10 @@
+import Link from "next/link";
 import { creditsOf, PACKS } from "@climbos/cloud/money";
 import { big, Closing, Facets, lede, More, Questions, Top, wrap } from "@/site/parts";
-import { LARGEST, LESS, prices, SMALLEST } from "@/site/prices";
+import { arrived } from "@/site/coming";
+import { Works } from "@/site/made/page";
+import { page } from "@/site/pages";
+import { LARGEST, LESS, prices, SMALLEST, workPrices } from "@/site/prices";
 import { asked, crumbs, Facts, meta } from "@/site/seo";
 import { openings } from "@/site/state";
 
@@ -15,7 +19,7 @@ const ASKED = [
   ["What costs nothing extra?", "Team members, reports, sharing, your own branding, and the checks that don’t use AI."],
 ] as const;
 export default async function Pricing() {
-  const [{ buying }, sizes] = await Promise.all([openings(), prices()]), ten = sizes[1]!;
+  const [{ buying }, sizes] = await Promise.all([openings(), prices()]), ten = sizes[1]!, later = arrived(), works = later.length ? await workPrices() : {};
   return (
     <>
       <Facts data={[crumbs([["Pricing", "/pricing"]]), asked(ASKED)]} />
@@ -27,6 +31,7 @@ export default async function Pricing() {
           <tbody className="border-t border-line-3">{sizes.map((s) => <tr key={s.visitors} className="border-b border-line-2 align-baseline"><th scope="row" className="py-6 pr-6 font-display text-[24px] font-normal leading-8 sm:text-[32px] sm:leading-10">{s.visitors} visitors</th><td className="hidden py-6 pr-6 text-site-lede text-fg-2 sm:table-cell">{s.note}</td><td className="whitespace-nowrap py-6 text-right font-display text-[24px] leading-8 tabular-nums sm:text-[32px] sm:leading-10"><span className="mr-2 font-sans text-[15px] text-fg-2">about</span>{s.dollars}<span className="block font-sans text-[15px] leading-6 text-fg-2">{s.credits.toLocaleString("en-US")} credits</span></td></tr>)}</tbody>
         </table>
         <p className="mt-5 max-w-[44rem] text-[15px] leading-6 text-fg-2">These are the prices with the ${SMALLEST} package. With the ${LARGEST} package, tests cost {LESS}% less: about {ten.least} for 10 visitors. A long or slow site takes more. Emails, ads, documents and the other kinds have their own estimate, which you see before you start.</p>
+        {later.length > 0 && <div className="mt-20"><h2 className="font-display text-site-headline">What the other tests are likely to cost</h2><div className="mt-9 space-y-14">{later.map((path) => <section key={path}><h3 className="mb-4 font-display text-site-title"><Link href={path} className="rounded-tiny hover:text-sage">{page(path).name}</Link></h3><Works rows={works[path]!} /></section>)}</div></div>}
       </section>
       <section className="grain bg-lime-soft py-20 sm:py-28">
         <div className={`${wrap} grid gap-x-16 gap-y-10 lg:grid-cols-2`}>

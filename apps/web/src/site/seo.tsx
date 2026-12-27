@@ -22,6 +22,6 @@ export function Facts({ data }: { data: Record<string, unknown>[] }) {
 }
 export const absolute = (path: string) => new URL(path, home).href;
 export const organization = { "@type": "Organization", "@id": `${home}/#company`, name: "climbOS", legalName: COMPANY, url: home, logo: absolute("/icon.png"), address: { "@type": "PostalAddress", streetAddress: "5242 Elbetee Lane", addressLocality: "Alexandria", addressRegion: "VA", postalCode: "22312", addressCountry: "US" } };
-export const software = { "@type": "SoftwareApplication", name: "climbOS", url: home, applicationCategory: "BusinessApplication", operatingSystem: "Web", description: page("/").description, publisher: { "@id": `${home}/#company` } };
+export const software = { "@type": "SoftwareApplication", name: "climbOS", url: home, applicationCategory: "BusinessApplication", operatingSystem: "Web", description: now("/").description, publisher: { "@id": `${home}/#company` } };
 export const crumbs = (trail: [string, string][]) => ({ "@type": "BreadcrumbList", itemListElement: [["Home", "/"], ...trail].map(([name, path], n) => ({ "@type": "ListItem", position: n + 1, name, item: absolute(path!) })) });
 export const asked = (list: readonly (readonly [string, string])[]) => ({ "@type": "FAQPage", mainEntity: list.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) });

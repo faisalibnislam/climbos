@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { arrived, HEARD } from "@/site/coming";
 import { Closing, link, Top, wrap } from "@/site/parts";
 import { LARGEST, prices, SMALLEST } from "@/site/prices";
 import { asked, crumbs, Facts, meta } from "@/site/seo";
@@ -42,7 +43,7 @@ const INVITED: [string, string] = ["What happens after I request an invitation?"
 const API = "Can I use it from my own tools?";
 export default async function All() {
   const [{ api, buying, signUp }, sizes] = await Promise.all([openings(), prices()]);
-  const groups = [["cost", "What it costs", costAt(sizes[1]!, sizes.at(-1)!, buying)] as const, ...GROUPS.map(([id, name, list]) => [id, name, [...(id === "using" && !signUp ? [INVITED] : []), ...list.filter(([q]) => api || q !== API)]] as const)];
+  const groups = [["cost", "What it costs", costAt(sizes[1]!, sizes.at(-1)!, buying)] as const, ...GROUPS.map(([id, name, list]) => [id, name, [...(id === "using" && !signUp ? [INVITED] : []), ...(id === "accuracy" && arrived().length ? [HEARD] : []), ...list.filter(([q]) => api || q !== API)]] as const)];
   return (
     <>
       <Facts data={[crumbs([["Questions", "/questions"]]), asked(groups.flatMap(([, , list]) => list))]} />
