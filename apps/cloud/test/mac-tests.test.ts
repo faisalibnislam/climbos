@@ -218,9 +218,17 @@ describe("a test that waits for its Mac", () => {
     later(0.2 * DAY); await drop(t); expect(await run(t, a)).toMatchObject({ status: "failed", headline: "This test waited 7 days for its Mac, so it ended." });
     expect((await run(t, b)).status).toBe("queued");
   });
-  test("isn't taken up when its owner paused it, when it waits for credits, or in the minute it is started", async () => {
+  test("counts as somebody's for its first day when no Mac has said that it is theirs, as an older app never does", async () => {
+    const t = start(), w = await boss(t), [a, b] = ids(2) as [string, string];
+    await begin(t, w, [a]); await go(t, w, a); later(1000); await begin(t, w, [b]);
+    later(0.9 * DAY); expect((await mine(t, w)).next).toBeNull();
+    later(0.2 * DAY); expect((await mine(t, w)).next).toMatchObject({ uuid: a });
+    // Refused at its start, it is still that Mac's to try.
+    await t.mutation(i.runs.take, { ...w.me, plays, uuid: b, mac: "mac-b" }); await end(t, a); later(2 * MINUTE); expect((await mine(t, w, "mac-b")).next).toMatchObject({ uuid: b });
+  });
+  test("isn't taken up when its owner paused it or when it waits for credits", async () => {
     const t = start(), w = await boss(t), [a] = ids(1) as [string];
-    await begin(t, w, [a]); expect((await mine(t, w)).next).toBeNull();
+    await begin(t, w, [a]); await go(t, w, a, "mac-a"); expect((await mine(t, w)).next).toBeNull();
     later(2 * MINUTE); expect((await mine(t, w)).next).toMatchObject({ uuid: a });
     const set = async (more: object) => { const r = await run(t, a); await t.run((c) => c.db.patch(r._id, more as never)); return (await mine(t, w)).next; };
     expect(await set({ status: "paused", pause: "owner" })).toBeNull(); expect(await set({ status: "paused", pause: "credit" })).toBeNull();

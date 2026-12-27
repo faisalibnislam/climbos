@@ -609,10 +609,9 @@ export const near = internalMutation({
   handler: async (ctx, args) => { const run = await writer(ctx, { uuid: args.uuid, by: { lease: args.lease } }); await ctx.db.patch(run._id, { ...(await begun(ctx, run)), near: true }); return null; },
 });
 
-/** How long a start may take to reach its own Mac before that counts as lost. */
-const STARTING = MINUTE;
 /**
  * What the Mac app goes on with when it opens or wakes: the oldest of this person's tests that waits for a Mac. For a day after it stopped that is only the Mac that had it, and for good when no other can have what it needs (`onlyThere`).
+ * One that no Mac has said is theirs, as an app from before that never does, is somebody's all the same for that day.
  * Null while this Mac plays one. `chat` is a test that waits for a chat app, which nobody can call for them, so they are only told.
  */
 export const forMac = internalQuery({
@@ -626,7 +625,7 @@ export const forMac = internalQuery({
     const going = await some(budget(), ctx.db.query("runs").withIndex("by_team_status", (q) => q.eq("team", team._id).eq("place", "mac").eq("status", "running")), 100);
     if (going.some((r) => r.mac === args.mac && r.lease && (r.leaseUntil ?? 0) > now)) return none;
     const called = async (r: Doc<"runs">) => r.name ?? r.title ?? (await calledIn(ctx, team._id, r.host));
-    const next = (await waitingOnMac(ctx, found.user._id, team._id, false)).find((r) => { if (macTooOld(r, args.plays)) return false; const whose = r.mac ?? r.taking?.mac; return whose === args.mac || (!onlyThere(r) && (whose ? lastPlayed(r) < now - DAY : r._creationTime < now - STARTING)); });
+    const next = (await waitingOnMac(ctx, found.user._id, team._id, false)).find((r) => { if (macTooOld(r, args.plays)) return false; return (r.mac ?? r.taking?.mac) === args.mac || (!onlyThere(r) && lastPlayed(r) < now - DAY); });
     const chat = (await waitingOnMac(ctx, found.user._id, team._id, true))[0];
     return { next: next ? { uuid: next.uuid, what: await called(next) } : null, chat: chat ? { uuid: chat.uuid, what: await called(chat), app: chat.chat ?? "Chat app" } : null };
   },
