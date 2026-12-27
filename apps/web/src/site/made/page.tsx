@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { arrived, isOpen } from "../coming";
 import { page } from "../pages";
 import { big, Closing, Facets, lede, link, More, Questions, Top, wrap } from "../parts";
-import { workPrices } from "../prices";
+import { dollarsOf, SMALLEST, workPrices } from "../prices";
 import { asked, crumbs, Facts } from "../seo";
 import { PEOPLE } from "./credits";
 import { PICTURE } from "./pictures";
@@ -44,14 +44,14 @@ export async function MadePage({ of: m }: { of: Made }) {
       <section className="theme-dark grain bg-ink py-20 text-fg"><div className={`${wrap} grid gap-x-16 gap-y-5 lg:grid-cols-2`}><h2 className={big}>{m.limit.title}</h2><p className={lede}>{m.limit.text}</p></div></section>
 
       <section className={`${wrap} grid gap-x-16 gap-y-9 pt-20 sm:pt-28 lg:grid-cols-[360px_1fr]`}>
-        <div><h2 className={big}>What it’s likely to take</h2><p className="mt-5 text-[16px] leading-[26px] text-fg-2">{m.takes}</p></div>
+        <div><h2 className={big}>What it’s likely to cost</h2><p className="mt-5 text-[16px] leading-[26px] text-fg-2">{m.takes}</p></div>
         <div>
           <table className="w-full text-left">
-            <caption className="sr-only">Likely credits</caption>
+            <caption className="sr-only">Likely prices</caption>
             <thead><tr className="align-bottom text-ui text-fg-2"><th scope="col" className="pb-3 font-normal"><span className="sr-only">What is tested</span></th>{PEOPLE.map((n) => <th key={n} scope="col" className="pb-3 pl-4 text-right font-normal">{n} people</th>)}</tr></thead>
-            <tbody className="border-t border-line-3">{rows.map((r) => <tr key={r.what} className="border-b border-line-2 align-baseline"><th scope="row" className="py-5 font-display text-[20px] font-normal leading-7 sm:text-[26px] sm:leading-8">{r.what}</th>{r.credits.map((c, n) => <td key={PEOPLE[n]} className="whitespace-nowrap py-5 pl-4 text-right font-display text-[20px] leading-7 tabular-nums sm:text-[26px] sm:leading-8">{c.toLocaleString("en-US")}</td>)}</tr>)}</tbody>
+            <tbody className="border-t border-line-3">{rows.map((r) => <tr key={r.what} className="border-b border-line-2 align-baseline"><th scope="row" className="py-5 font-display text-[20px] font-normal leading-7 sm:text-[26px] sm:leading-8">{r.what}</th>{r.credits.map((c, n) => <td key={PEOPLE[n]} className="whitespace-nowrap py-5 pl-4 text-right font-display text-[20px] leading-7 tabular-nums sm:text-[26px] sm:leading-8">{dollarsOf(c)}<span className="block font-sans text-[13px] leading-5 text-fg-2 max-[374px]:whitespace-normal sm:text-[15px] sm:leading-6">{c.toLocaleString("en-US")} credits</span></td>)}</tr>)}</tbody>
           </table>
-          <p className="mt-5 text-[15px] leading-6 text-fg-2">In credits, as an estimate. You see the figure for your own test before you start, and it pauses at the limit you set. <Link href="/pricing" className={link}>What credits cost</Link>. If you have an account already, <Link href="/app/new" className={link}>open New test</Link>.</p>
+          <p className="mt-5 text-[15px] leading-6 text-fg-2">These are estimates with the ${SMALLEST} package, and larger packages cost less per test. You see the figure for your own test before you start, and it pauses at the limit you set. <Link href="/pricing" className={link}>See all prices</Link>. If you have an account already, <Link href="/app/new" className={link}>open New test</Link>.</p>
         </div>
       </section>
 

@@ -78,9 +78,9 @@ export function Header({ open, api, arrived }: { open: boolean; /** Developers m
                 <Dialog.Popup className="fixed inset-0 z-50 overflow-y-auto bg-surface text-fg">
                   <div className={`${wrap} sticky top-0 z-10 bg-surface`}><div className="flex h-15 items-center rounded-b-panel border border-t-0 border-line-2 pl-4 pr-2.5 shadow-sm"><Logo size={22} /><Dialog.Title className="sr-only">Menu</Dialog.Title><Dialog.Close aria-label="Close the menu" className="ml-auto flex size-11 items-center justify-center rounded-control border border-line-2 shadow-xs"><Icon name="xmark" size={15} /></Dialog.Close></div></div>
                   <nav aria-label="Site" className={`${wrap} pb-16`}>
+                    <Link href="/pricing" onClick={() => setMenu(false)} className="mt-5 flex items-center justify-between gap-4 rounded-panel border border-line-2 p-4"><span><span className="block font-display text-site-title">Pricing</span><span className="mt-0.5 block text-ui text-fg-2">{page("/pricing").note}</span></span><Icon name="arrow-right" size={13} /></Link>
                     {menus.map((m) => <div key={m.name} className="pt-8"><h2 className="font-display text-site-headline">{m.name}</h2>{m.groups ? <div className="-mx-2 mt-1 grid gap-x-4 sm:grid-cols-2">{m.groups.map(([name, all]) => <div key={name}><h3 className="px-2 pb-1 pt-4 text-ui text-fg-2">{name}</h3><ul>{all.map((i) => <li key={i.path}><To to={i.path} onClick={() => setMenu(false)} className={line}><Line item={i} /></To></li>)}</ul></div>)}</div>
                       : <ul className="-mx-2 mt-2 grid grid-cols-2 gap-1 sm:grid-cols-3">{m.items.map((i) => <li key={i.path}><To to={i.path} onClick={() => setMenu(false)} className={tile}><Tile item={i} /></To></li>)}</ul>}</div>)}
-                    <Link href="/pricing" onClick={() => setMenu(false)} className="mt-6 flex items-center justify-between rounded-panel border border-line-2 p-4 font-display text-site-title">Pricing<Icon name="arrow-right" size={13} /></Link>
                   </nav>
                 </Dialog.Popup>
               </Dialog.Portal>

@@ -9,7 +9,7 @@ import { Tests } from "@/site/home/tests";
 import { pictures } from "@/site/made/page";
 import { Closing, link, MadeUp, Questions, quiet, Start, wrap } from "@/site/parts";
 import { Player } from "@/site/player";
-import { prices } from "@/site/prices";
+import { prices, SMALLEST } from "@/site/prices";
 import { Report } from "@/site/report";
 import { asked, Facts, meta, organization, software } from "@/site/seo";
 import { btn } from "@/site/look";
@@ -17,25 +17,26 @@ import { openings } from "@/site/state";
 import { Icon } from "@/ui/kit";
 
 export const metadata = meta("/");
-const ASKED = [
+/** The questions, with what the usual test costs now. */
+const askedAt = (dollars: string) => [
+  ["What does it cost?", `A website test with 10 visitors costs about ${dollars}, and less with a larger package. Packages start at $${SMALLEST}, and there’s no subscription. You see an estimate before you start, and the test pauses if it reaches the limit you set.`],
   ["Are the visitors real people?", "No. An AI plays each one, with an age, a job, habits, patience and sometimes poor eyesight. You can also add people who use a screen reader. They all use a real browser and see the same page your customers see."],
   ["Can they tell me how many people will buy?", "No, and every report says so. Simulated visitors are good at finding what is confusing, broken or off-putting. For how many people will buy, measure real ones."],
   ["Will they order something or fill my inbox?", "No. They can fill in a form, but climbOS stops every send, purchase and sign-up before it leaves the browser."],
   ["How long does a test take?", "Usually 10 to 40 minutes, depending on the number of visitors and the size of the site. You can close the tab and come back."],
-  ["What does it cost?", "You pay per test, from a balance your team shares. You see an estimate before you start, and the test pauses if it reaches the limit you set."],
 ] as const;
 
 export default async function Home() {
-  const [{ buying }, sizes] = await Promise.all([openings(), prices()]), drawn = pictures();
+  const [{ buying }, sizes] = await Promise.all([openings(), prices()]), drawn = pictures(), ten = sizes[1]!, ASKED = askedAt(ten.dollars);
   return (
     <>
       <Facts data={[organization, software, asked(ASKED)]} />
       <section className="grain relative -mt-15 overflow-clip bg-lime text-lime-ink">
         <Hero>
-          <div className={`${wrap} pt-21 text-center md:pt-26 min-[1100px]:text-left`}>
+          <div className={`${wrap} pt-21 text-center md:pt-26 min-[1100px]:max-[1279px]:pt-20! min-[1100px]:text-left`}>
             <h1 className="font-display text-[44px] leading-[46px] tracking-[-0.04em] text-balance md:text-[60px] md:leading-[63px] min-[1280px]:text-[68px] min-[1280px]:leading-[70px] min-[1440px]:text-[78px] min-[1440px]:leading-[80px] min-[1720px]:text-[96px] min-[1720px]:leading-[98px]">See where people give up,<br className="max-md:hidden" /> before real people do</h1>
             <p className="mx-auto mt-4 max-w-[31rem] text-[16px] min-[1280px]:max-w-[36rem] leading-6 text-pretty md:mt-5 md:text-[18px] md:leading-7 min-[1100px]:mx-0">climbOS sends simulated visitors to your website, email or ad. You see where they give up, why, and what to fix first.</p>
-            <div className="mt-5 max-md:[&_a.h-11]:px-2.5 md:mt-7 min-[1100px]:[&_div]:justify-start min-[1100px]:[&_form]:mx-0"><Start center onLime /></div>
+            <div className="mt-5 max-md:[&_a.h-11]:px-2.5 md:mt-7 min-[1100px]:max-[1279px]:mt-4! min-[1100px]:max-[1279px]:[&_form]:max-w-[420px] min-[1100px]:[&_div]:justify-start min-[1100px]:[&_form]:mx-0"><Start center onLime brief /><p className="mt-1.5 text-ui">A website test with 10 visitors costs about {ten.dollars}. <Link href="/pricing" className="whitespace-nowrap rounded-tiny underline underline-offset-3">See all prices</Link></p></div>
           </div>
         </Hero>
         <Step className="md:max-[1099px]:hidden" />
@@ -89,7 +90,7 @@ export default async function Home() {
       </section>
 
       <section className={`${wrap} pb-20 sm:pb-32`}>
-        <Prices sizes={sizes.map(({ visitors, credits }) => ({ visitors, credits }))}><h2 className="huge">Pay for tests, when you test</h2><p className="mt-6 max-w-[30rem] text-[18px] leading-7">There’s no subscription. Tests take credits as they run, and you see an estimate before you start.{!buying && " Credits aren’t on sale yet, because climbOS is still opening up."}</p><div className="mt-8"><Link href="/pricing" className={quiet}>See pricing</Link></div></Prices>
+        <Prices sizes={sizes.map(({ visitors, credits, dollars }) => ({ visitors, credits, dollars }))}><h2 className="huge">Pay for tests, when you test</h2><p className="mt-6 max-w-[30rem] text-[18px] leading-7">There’s no subscription. You buy credits from ${SMALLEST}, and each test takes some as it runs. You see an estimate before you start.{!buying && " Credits aren’t on sale yet, because climbOS is still opening up."}</p><div className="mt-8"><Link href="/pricing" className={quiet}>See all prices</Link></div></Prices>
       </section>
 
       <section className={`${wrap} pb-10`}>
