@@ -27,7 +27,8 @@ const brainOf = (change: (r: E.Request, n: number) => unknown = () => undefined)
     return reply(r, [{ type: "tool_use", id: `t${++id}`, name: over ? "interview" : "act", input: over ? { ...interview } : leave }]);
   } };
 };
-const unfinished = (): E.Run => ({ ...structuredClone(example), analysis: undefined, visits: structuredClone(example.visits).map((v, n) => (n ? v : E.newVisit(v.id, v.persona, v.device))) });
+/** Everyone has their reason to visit already, and the first one is still to come. */
+const unfinished = (): E.Run => ({ ...structuredClone(example), analysis: undefined, visits: structuredClone(example.visits).map((v, n) => (n ? v : { ...E.newVisit(v.id, v.persona, v.device), situation: "You need a tent." })) });
 function engineOf(run: E.Run, brain: E.Brain, more: { busy?: { most: number; waits: number[] }; browsers?: E.Browsers } = {}) {
   const saves: { run: E.Run; pause: unknown; detail?: string }[] = [];
   const engine = new E.RunEngine(run, { brain, browsers: more.browsers ?? browsers(), busy: more.busy, audit: async () => { throw new Error("already checked"); },

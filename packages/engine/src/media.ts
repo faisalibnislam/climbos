@@ -1,0 +1,109 @@
+// A film, a song or a recording as a list of parts. Nobody here hears or sees it: a listening service wrote down its moments, and the browser that
+// prepared the file took the stills and measured the sound. What that service wrote is somebody else's text, so it only ever becomes material.
+import { MOST_STILLS, type Material, type Piece } from "./material.ts";
+
+export type MediaKind = "video" | "song" | "spoken" | "audioAd";
+/**
+ * A stretch of it, in seconds. `said` is word for word, lyrics too. `seen` is all that is on the screen, with any words shown there, such as captions,
+ * and nothing that can only be heard: it is what someone with their sound off gets. `heard` is music, voices and other sounds.
+ */
+export type Moment = { from: number; to: number; said: string; seen: string; heard: string; energy: 1 | 2 | 3 | 4 | 5; change: string };
+/** `loudness` has a number for each second, from 0 for silence to 1 for as loud as it gets, and is empty when there is no sound at all. `quiet` is every longer silence, from and to. */
+export type Measured = { loudness: number[]; quiet: [number, number][]; bpm: number | null };
+
+/** Up to here a film counts as short. Longer ones get longer steps, and at most `MOST_LONG` of them. */
+const SHORT = 180, MOST_LONG = 24, STEP = 10;
+/** A cut this soon after a step begins is where it really begins. The stills are taken by the same rule. */
+const NEAR = 0.5;
+/** Nobody is asked about less than this at the end. It belongs to the step before. */
+const CRUMB = 2;
+
+/** From and to of every step, in seconds, without gaps. People decide in the first moments, so those get steps of their own. */
+export function stepsFor(seconds: number, cuts: number[]): [number, number][] {
+  const rest = seconds - 30, even = Math.min(MOST_LONG - 3, Math.max(1, Math.round(rest / STEP)));
+  const plan = seconds <= SHORT ? [3, ...Array.from({ length: 18 }, (_, i) => 8 + i * STEP)] : [5, 15, ...Array.from({ length: even }, (_, i) => 30 + (rest * i) / even)];
+  const starts = [0, ...plan.map((s) => cuts.filter((c) => c >= s && c <= s + NEAR).sort((a, b) => a - b)[0] ?? s).filter((s) => seconds - s >= CRUMB)];
+  return starts.map((from, i) => [from, starts[i + 1] ?? seconds]);
+}
+
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+/** On one line, so nothing in it can pass for a line of ours. */
+const line = (s: string) => s.trim().replace(/\s*[\n\r\u2028\u2029]\s*/g, " / ").replace(/\s+/g, " ");
+const segments = new Intl.Segmenter("en", { granularity: "word" });
+/** The words between two shares of a text, as if they were spoken evenly. Stretches that meet share an edge, so no word is lost or said twice. */
+function between(text: string, from: number, to: number): string {
+  const starts = [...segments.segment(text)].flatMap((s) => (s.isWordLike ? [s.index] : [])), edge = (share: number) => (share <= 0 ? 0 : share >= 1 ? text.length : starts[Math.round(share * starts.length)] ?? text.length);
+  return text.slice(edge(from), edge(to)).trim();
+}
+const overlap = (a: readonly [number, number], b: readonly [number, number]) => Math.min(a[1], b[1]) - Math.max(a[0], b[0]);
+
+type Stretch = { m: Moment; first: boolean; said: string };
+/** What of each moment falls in each step. Its description comes where it begins; its words come only as far as they have been said by then. */
+function spread(moments: Moment[], steps: [number, number][]): Stretch[][] {
+  const out: Stretch[][] = steps.map(() => []);
+  for (const m of moments) {
+    // Times are written to the second at best, so a blink of a moment at the edge of a step isn't in that step.
+    const least = Math.min(NEAR, (m.to - m.from) / 2), at = steps.flatMap((s, n) => { const o = overlap(s, [m.from, m.to]); return o > 0 && o >= least ? [n] : []; });
+    if (!at.length) at.push(Math.max(0, steps.findLastIndex(([from]) => m.from >= from)));
+    const from = Math.max(m.from, steps[at[0]!]![0]), long = Math.min(m.to, steps[at.at(-1)!]![1]) - from, said = line(m.said);
+    for (const n of at) out[n]!.push({ m, first: n === at[0], said: at.length > 1 ? between(said, n === at[0] ? 0 : (steps[n]![0] - from) / long, n === at.at(-1) ? 1 : (steps[n]![1] - from) / long) : said });
+  }
+  return out;
+}
+
+/** At most as many as a part may have, spread over it, with the first and the last. */
+const some = <T>(all: T[]): T[] => (all.length <= MOST_STILLS ? all : Array.from({ length: MOST_STILLS }, (_, i) => all[Math.round((i * (all.length - 1)) / (MOST_STILLS - 1))]!));
+
+/**
+ * The parts visitors meet. `text` is what is seen and said, `heard` what is heard, and `silent`, in anything with a picture, what is left with the sound off.
+ * `measured` is missing for a link, which nobody could measure. Where it is there it is believed over what the listening service wrote.
+ */
+export function mediaMaterial(moments: Moment[], p: { seconds: number; measured?: Measured; stills: { at: number; name: string }[] }, first?: Material["first"]): Material {
+  const { seconds, measured } = p, stills = [...p.stills].sort((a, b) => a.at - b.at), steps = stepsFor(seconds, stills.map((s) => s.at));
+  if (measured?.loudness.some((x) => !(x >= 0 && x <= 1))) throw new RangeError("Loudness has to be a number from 0 to 1 for each second.");
+  // A service that is asked for words finds some in a film without sound too.
+  const mute = measured?.loudness.every((x) => x === 0) ?? false, watched = stills.length > 0 || moments.some((m) => m.seen.trim());
+  const pieces = spread(moments, steps).map((all, n): Piece => {
+    const [from, to] = steps[n]!, last = n === steps.length - 1, shown = some(stills.filter((s) => s.at >= from && (last || s.at < to)).map((s) => s.name));
+    const seen = (s: Stretch) => (s.m.seen.trim() ? [`${s.first ? "On" : "Still on"} screen: ${line(s.m.seen)}`] : []);
+    const text = all.flatMap((s) => [...seen(s), ...(!mute && s.said ? [`Words: “${s.said}”`] : [])]).join("\n"), silent = all.flatMap(seen).join("\n");
+    const heard = mute ? (n ? "" : "It has no sound.") : [
+      ...all.flatMap(({ m, first }) => (first ? [line(m.heard), m.change.trim() && `What changes: ${line(m.change)}`] : m.heard.trim() ? [`Still: ${line(m.heard)}`] : [])),
+      ...level(all.map((s) => s.m), [from, to], measured),
+      !n && measured?.bpm ? `Tempo: ${Math.round(measured.bpm)} beats a minute.` : "",
+    ].filter(Boolean).join("\n");
+    return { title: `${clock(from)} to ${clock(to)}`, from, to, text: text || heard || shown.length ? text : "Nothing new is described here.", ...(heard ? { heard } : {}), ...(watched ? { silent: silent || (shown.length ? "" : "Nothing new is described on the screen.") } : {}), ...(shown.length ? { stills: shown } : {}) };
+  });
+  return { v: 1, unit: "seconds", length: seconds, pieces, ...(first ? { first } : {}) };
+}
+
+/** How strong a part is, and where it is silent. What was measured is called loudness and not energy, since a calm voice can be recorded loud. */
+function level(moments: Moment[], [from, to]: [number, number], measured?: Measured): string[] {
+  const quiet = (measured?.quiet ?? []).map(([a, b]): [number, number] => [Math.max(a, from), Math.min(b, to)]).filter(([a, b]) => b - a >= 1);
+  if (quiet.reduce((sum, [a, b]) => sum + b - a, 0) >= (to - from) * 0.95) return ["Silence all the way through."];
+  const part = measured?.loudness.slice(Math.floor(from), Math.ceil(to)) ?? [], loud = part.length ? 1 + Math.round((part.reduce((a, b) => a + b, 0) / part.length) * 4) : null;
+  const shares = moments.map((m) => Math.max(0.1, overlap([m.from, m.to], [from, to]))), all = shares.reduce((a, b) => a + b, 0), energy = all ? Math.round(moments.reduce((sum, m, i) => sum + m.energy * shares[i]!, 0) / all) : null;
+  return [energy !== null && (loud === null || Math.abs(energy - loud) < 2) ? `Energy: ${energy} of 5.` : loud !== null ? `Loudness, as measured: ${loud} of 5.` : "", ...quiet.map(([a, b]) => `Silent from ${clock(a)} to ${clock(b)}.`)];
+}
+
+const TEXTS = ["said", "seen", "heard", "change"] as const;
+/**
+ * Why these moments can't be used, or null. They have to be in order and cover the whole length. Times come rounded to seconds, so one second too far is
+ * fine. A gap may be a twentieth of the length, but no more than 10 seconds; 2 seconds always pass, or no short ad would.
+ */
+export function checkMoments(m: Moment[], seconds: number): string | null {
+  if (!Array.isArray(m) || !m.length) return "There are no moments.";
+  const ROUNDED = 1, most = Math.min(10, Math.max(2, seconds * 0.05)), gap = (from: number, to: number) => (to - from > most ? `Nothing is described from ${clock(from)} to ${clock(to)}.` : null);
+  let end = 0;
+  for (const [i, x] of m.entries()) {
+    const n = `Moment ${i + 1}`;
+    if (!x || !(Number.isFinite(x.from) && x.from >= 0 && Number.isFinite(x.to)) || TEXTS.some((t) => typeof x[t] !== "string") || ![1, 2, 3, 4, 5].includes(x.energy)) return `${n} is broken.`;
+    if (x.to < x.from) return `${n} ends before it starts.`;
+    if (x.to > seconds + ROUNDED) return `${n} runs past the end.`;
+    if (x.from < end - ROUNDED) return `${n} starts before the one it follows has ended.`;
+    const missing = gap(end, x.from);
+    if (missing) return missing;
+    end = Math.max(end, x.to);
+  }
+  return gap(end, seconds);
+}

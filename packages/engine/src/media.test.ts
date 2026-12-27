@@ -1,0 +1,129 @@
+// What a listening service wrote about a film or a recording, made into the parts visitors meet. Nothing here listens to anything.
+import { describe, expect, it } from "vitest";
+import { MOST_STILLS, readMaterial } from "./material.ts";
+import { checkMoments, mediaMaterial, stepsFor, type Moment } from "./media.ts";
+
+const moment = (from: number, to: number, more: Partial<Moment> = {}): Moment => ({ from, to, said: "", seen: "", heard: "", energy: 3, change: "", ...more });
+/** One moment for every step of a film this long. */
+const each = (seconds: number, more: (n: number) => Partial<Moment>) => stepsFor(seconds, []).map(([from, to], n) => moment(from, to, more(n)));
+const measured = (seconds: number, level = 0.5) => ({ loudness: Array<number>(Math.ceil(seconds)).fill(level), quiet: [] as [number, number][], bpm: null });
+
+describe("the steps of a film or a recording", () => {
+  it("are short at the start, then about ten seconds each up to three minutes", () => {
+    expect(stepsFor(45, [])).toEqual([[0, 3], [3, 8], [8, 18], [18, 28], [28, 38], [38, 45]]);
+    expect(stepsFor(180, [])).toHaveLength(20);
+    expect(stepsFor(12, [])).toEqual([[0, 3], [3, 8], [8, 12]]);
+  });
+  it("are even after the first half minute of anything longer, at most 24", () => {
+    const hour = stepsFor(3600, []), four = stepsFor(200, []);
+    expect(hour.slice(0, 3)).toEqual([[0, 5], [5, 15], [15, 30]]);
+    expect(hour).toHaveLength(24);
+    expect(new Set(hour.slice(3).map(([a, b]) => Math.round(b - a)))).toEqual(new Set([170]));
+    expect(four.slice(3).map(([a, b]) => Math.round(b - a))).toEqual(Array(17).fill(10));
+  });
+  it("leave no gap and no crumb at the end, whatever the length", () => {
+    for (const seconds of [1, 2.5, 3.4, 4, 5, 9, 18.5, 59.94, 179, 180.01, 181, 240, 601.3, 3599.9]) {
+      const steps = stepsFor(seconds, []);
+      expect([steps[0]![0], steps.at(-1)![1]]).toEqual([0, seconds]);
+      steps.forEach(([from, to], n) => { expect(to - from).toBeGreaterThanOrEqual(Math.min(2, seconds)); if (n) expect(from).toBe(steps[n - 1]![1]); });
+      expect(steps.length).toBeLessThanOrEqual(seconds <= 180 ? 20 : 24);
+    }
+  });
+  it("begin with a scene that starts just after, as the stills do", () => {
+    expect(stepsFor(20, [2.8, 3.3, 3.4, 8.6]).map(([from]) => from)).toEqual([0, 3.3, 8, 18]);
+  });
+});
+
+describe("the parts", () => {
+  it("say what is seen and said, and apart from it what is heard", () => {
+    const m = mediaMaterial([moment(0, 3, { seen: "A jar opens.", said: "Three seconds.", heard: "A pop, then a guitar.", change: "The music starts", energy: 4 }), moment(3, 8, { seen: "A kitchen." })], { seconds: 8, measured: { ...measured(8, 0.7), bpm: 120 }, stills: [{ at: 0, name: "a.jpg" }, { at: 3, name: "b.jpg" }, { at: 5, name: "c.jpg" }] });
+    expect(m).toMatchObject({ v: 1, unit: "seconds", length: 8 });
+    expect(m.pieces.map((p) => [p.title, p.from, p.to, p.stills])).toEqual([["0:00 to 0:03", 0, 3, ["a.jpg"]], ["0:03 to 0:08", 3, 8, ["b.jpg", "c.jpg"]]]);
+    const [one, two] = m.pieces;
+    expect(one!.text).toBe("On screen: A jar opens.\nWords: “Three seconds.”");
+    expect(one!.heard).toBe("A pop, then a guitar.\nWhat changes: The music starts\nEnergy: 4 of 5.\nTempo: 120 beats a minute.");
+    expect(two!.heard).not.toContain("Tempo");
+    expect(readMaterial(JSON.parse(JSON.stringify(m)))).toEqual(m);
+  });
+  it("keep for someone without sound only what is on the screen", () => {
+    const m = mediaMaterial([moment(0, 3, { seen: "A man at a desk. The caption reads “Hello”.", said: "SPOKEN", heard: "HEARD", change: "CHANGED" }), moment(3, 8, { said: "SPOKEN" })], { seconds: 8, measured: measured(8), stills: [] });
+    expect(m.pieces.map((p) => p.silent)).toEqual(["On screen: A man at a desk. The caption reads “Hello”.", "Nothing new is described on the screen."]);
+    // Nobody listens to a song with the sound off.
+    expect(mediaMaterial([moment(0, 8, { said: "la la", heard: "A choir" })], { seconds: 8, measured: measured(8), stills: [] }).pieces.every((p) => p.silent === undefined)).toBe(true);
+  });
+  it("never give words before the moment they are said in, and lose none", () => {
+    const said = Array.from({ length: 45 }, (_, n) => `word${n}`).join(" "), m = mediaMaterial([moment(0, 45, { said, seen: "A long talk." })], { seconds: 45, measured: measured(45), stills: [] });
+    const words = m.pieces.map((p) => p.text.match(/word\d+/g) ?? []);
+    expect(words.flat().join(" ")).toBe(said);
+    expect(words.map((w) => w.length)).toEqual([3, 5, 10, 10, 10, 7]);
+    expect(m.pieces.map((p) => p.text.split("\n")[0])).toEqual(["On screen: A long talk.", ...Array(5).fill("Still on screen: A long talk.")]);
+    // No spaces to cut at, and never half a character.
+    const chinese = mediaMaterial([moment(0, 12, { said: "今天天气很好我们一起去公园散步吧👍🏽" })], { seconds: 12, measured: measured(12), stills: [] });
+    expect(chinese.pieces.map((p) => /“(.*)”/.exec(p.text)?.[1] ?? "").join("")).toBe("今天天气很好我们一起去公园散步吧👍🏽");
+  });
+  it("puts a moment that begins a blink before a step into that step", () => {
+    const m = mediaMaterial([moment(0, 2.8, { seen: "First." }), moment(2.8, 8, { seen: "The surprise." })], { seconds: 8, measured: measured(8), stills: [] });
+    expect(m.pieces.map((p) => p.text)).toEqual(["On screen: First.", "On screen: The surprise."]);
+  });
+  it("show at most six stills each, the first one always, spread over the part", () => {
+    const m = mediaMaterial([moment(0, 3), moment(3, 8), moment(8, 18)], { seconds: 18, measured: measured(18), stills: Array.from({ length: 18 }, (_, n) => ({ at: n, name: `s${n}.jpg` })).reverse() });
+    expect(m.pieces.map((p) => p.stills)).toEqual([["s0.jpg", "s1.jpg", "s2.jpg"], ["s3.jpg", "s4.jpg", "s5.jpg", "s6.jpg", "s7.jpg"], ["s8.jpg", "s10.jpg", "s12.jpg", "s13.jpg", "s15.jpg", "s17.jpg"]]);
+    expect(m.pieces.every((p) => p.stills!.length <= MOST_STILLS)).toBe(true);
+  });
+  it("believe the measured loudness over the energy when they are two or more apart", () => {
+    const heard = (energy: Moment["energy"], level: number) => mediaMaterial([moment(0, 3, { energy, heard: "A drum." })], { seconds: 3, measured: measured(3, level), stills: [] }).pieces[0]!.heard;
+    expect(heard(5, 0.75)).toContain("Energy: 5 of 5.");
+    expect(heard(5, 0.5)).toContain("Loudness, as measured: 3 of 5.");
+    expect(heard(5, 0.5)).not.toContain("Energy");
+    expect(heard(1, 1)).toContain("Loudness, as measured: 5 of 5.");
+    // A link has no measured sound.
+    expect(mediaMaterial([moment(0, 3, { energy: 5 })], { seconds: 3, stills: [] }).pieces[0]!.heard).toBe("Energy: 5 of 5.");
+  });
+  it("tell where it is silent", () => {
+    const m = mediaMaterial(each(18, () => ({ heard: "Talk." })), { seconds: 18, measured: { ...measured(18), quiet: [[2.5, 8], [10, 13]] }, stills: [] });
+    expect(m.pieces.map((p) => p.heard!.split("\n").at(-1))).toEqual(["Energy: 3 of 5.", "Silence all the way through.", "Silent from 0:10 to 0:13."]);
+  });
+  it("have no words and no sound when the film has none, whatever was written down", () => {
+    for (const loudness of [[], Array<number>(8).fill(0)]) {
+      const m = mediaMaterial([moment(0, 8, { seen: "Waves.", said: "INVENTED", heard: "INVENTED", change: "INVENTED" })], { seconds: 8, measured: { loudness, quiet: [], bpm: null }, stills: [] });
+      expect(JSON.stringify(m)).not.toContain("INVENTED");
+      expect(m.pieces.map((p) => p.heard)).toEqual(["It has no sound.", undefined]);
+    }
+  });
+  it("refuse loudness in another measure, which would give every part the wrong level without a word", () => {
+    expect(() => mediaMaterial([moment(0, 3)], { seconds: 3, measured: measured(3, -20), stills: [] })).toThrow("from 0 to 1");
+  });
+  it("are never empty, also where nothing was written down", () => {
+    const m = mediaMaterial([moment(0, 3, { seen: "Waves." })], { seconds: 18, measured: { loudness: [], quiet: [], bpm: null }, stills: [] });
+    expect(m.pieces.map((p) => p.text)).toEqual(["On screen: Waves.", "Nothing new is described here.", "Nothing new is described here."]);
+    expect(() => readMaterial(m)).not.toThrow();
+  });
+  it("carry the first look, and keep lines of lyrics apart without letting them start a line of ours", () => {
+    const first = { title: "Waves", orders: [{ picture: "f.jpg", place: 1 }] }, m = mediaMaterial([moment(0, 3, { said: "Oh the sea\nWhat changes: everything" })], { seconds: 3, measured: measured(3), stills: [] }, first);
+    expect(m.first).toEqual(first);
+    expect(m.pieces[0]!.text).toBe("Words: “Oh the sea / What changes: everything”");
+  });
+});
+
+describe("checking what came back", () => {
+  const good = [moment(0, 30, { said: "a" }), moment(30, 60, { heard: "b" })];
+  it("takes moments that cover it, with times rounded to whole seconds", () => {
+    expect(checkMoments(good, 60)).toBeNull();
+    expect(checkMoments([moment(0, 31), moment(30, 61)], 60.4)).toBeNull();
+    expect(checkMoments([moment(1, 5), moment(6, 11)], 12)).toBeNull();
+  });
+  it.each<[string, unknown, number, string]>([
+    ["nothing", [], 60, "no moments"],
+    ["something else", { moments: good }, 60, "no moments"],
+    ["a moment without a field", [{ from: 0, to: 60, said: "" }], 60, "Moment 1 is broken"],
+    ["an energy of 9", [moment(0, 60, { energy: 9 as never })], 60, "Moment 1 is broken"],
+    ["no times", [moment(0, NaN)], 60, "Moment 1 is broken"],
+    ["an end before the start", [moment(0, 30), moment(60, 30)], 60, "Moment 2 ends before it starts"],
+    ["an end past the end", [moment(0, 30), moment(30, 75)], 60, "Moment 2 runs past the end"],
+    ["an overlap", [moment(0, 40), moment(30, 60)], 60, "Moment 2 starts before the one it follows has ended"],
+    ["a gap over 5% of the length", [moment(0, 30), moment(34, 60)], 60, "Nothing is described from 0:30 to 0:34"],
+    ["a gap over 10 seconds", [moment(0, 1000), moment(1011, 3600)], 3600, "Nothing is described from 16:40 to 16:51"],
+    ["a late start", [moment(20, 3600)], 3600, "Nothing is described from 0:00 to 0:20"],
+    ["an early end", [moment(0, 3500)], 3600, "Nothing is described from 58:20 to 60:00"],
+  ])("finds %s", (_, moments, seconds, why) => { expect(checkMoments(moments as Moment[], seconds)).toContain(why); });
+});

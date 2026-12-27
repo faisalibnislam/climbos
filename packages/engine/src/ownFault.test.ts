@@ -10,7 +10,7 @@ const draft = { headline: "h", summary: "s", understood: [], features: [], findi
 /** Plays three visitors. `fail` says what goes wrong as the nth browser opens its page. */
 async function play(fail: (opened: number) => Error | null, crash: (opened: number) => boolean = () => false) {
   let opened = 0, id = 0, told = 0;
-  const run: E.Run = { ...structuredClone(example), analysis: undefined, visits: structuredClone(example.visits).slice(0, 3).map((v) => E.newVisit(v.id, v.persona, v.device)) };
+  const run: E.Run = { ...structuredClone(example), analysis: undefined, visits: structuredClone(example.visits).slice(0, 3).map((v) => ({ ...E.newVisit(v.id, v.persona, v.device), situation: "You need a tent." })) };
   run.setup.parallelVisitors = 1;
   const brain: E.Brain = { async send(r) {
     const over = JSON.stringify(r.messages.at(-1)).includes("closed the");

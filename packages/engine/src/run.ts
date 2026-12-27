@@ -178,8 +178,8 @@ export class RunEngine {
       delete run.failure;
       run.engine = { version: ENGINE_VERSION, prompts: promptsMark(run.setup), models: { visitors: run.setup.visitorModel, report: run.setup.reportModel, prepare: run.setup.prepareModel ?? run.setup.reportModel } };
       // A report that was begun by another host has everyone it needs.
-      if (!run.analysis && run.reached !== "site") delete run.reached;
-      if (!run.reached || run.reached === "site") {
+      if (!run.analysis) delete run.reached;
+      if (!run.reached) {
         if (!this.ending) await this.visit();
         // Finished before a restart: whoever had read a part is still asked the closing questions.
         else if (kindOf(run.setup).reads && run.site && run.audit && run.visits.some((v) => v.steps.length && !isComplete(v))) await this.sendVisitors(run.visits, (v) => this.keep(v));
@@ -247,7 +247,7 @@ export class RunEngine {
   }
 
   private async visit() {
-    const { run } = this, { signal } = this.all;
+    const { run } = this, { signal } = this.all, fresh = !run.audit || !run.site;
     if (kindOf(run.setup).asks && [run.setup.visitorModel, run.setup.reportModel, run.setup.prepareModel ?? ""].some(chatApp)) throw new ClaudeError(NOT_BY_CHAT);
     if (!run.audit || !run.site) {
       const kind = kindOf(run.setup);
@@ -259,15 +259,14 @@ export class RunEngine {
       await this.at({ stage: "understanding" });
       const prepares = run.setup.prepareModel ?? run.setup.reportModel, site = await new Analyst(this.brain, prepares, signal).profile(found.audit, found.homeDesktop, found.homePhone, kind, run.setup.subject, [...run.setup.personas, ...(run.setup.confirm?.personas ?? [])].some((p) => p.life?.habits));
       run.site = site;
-      if (run.setup.mode === "motivation") run.reached = "site";
     }
     else this.asks = true;
-    // Asked apart from the site, so a test that changes hosts in between pays for neither again.
-    if (run.reached === "site") {
+    // Asked apart from the site, so a test that changes hosts in between pays for neither again, and one that failed here asks for them when it is played again. Whoever has played already needs none.
+    const without = run.setup.mode === "motivation" ? run.visits.filter((v) => !v.situation.trim() && (fresh || !(isComplete(v) || "failed" in v.status))) : [];
+    if (without.length) {
       const { situationModel, prepareModel, reportModel, situations: ready } = run.setup, kind = kindOf(run.setup);
-      const reasons = ready && run.visits.every((v) => ready[v.id]) ? new Map(Object.entries(ready)) : await new Analyst(this.brain, situationModel ?? prepareModel ?? reportModel, signal).situations(run.visits, run.site, kind, run.setup.subject, run.setup.ready);
-      for (const v of run.visits) { v.situation = reasons.get(v.id) ?? usualReason(kind, run.setup.subject); this.keep(v); }
-      delete run.reached;
+      const reasons = ready && without.every((v) => ready[v.id]) ? new Map(Object.entries(ready)) : /* Everyone is named, since their place in the group decides their frame of mind. */ await new Analyst(this.brain, situationModel ?? prepareModel ?? reportModel, signal).situations(run.visits, run.site, kind, run.setup.subject, run.setup.ready);
+      for (const v of without) { v.situation = reasons.get(v.id) || usualReason(kind, run.setup.subject); this.keep(v); }
     }
     await this.askFor(run.visits);
     await this.at({ stage: "visiting" });
@@ -369,7 +368,7 @@ export class RunEngine {
     }
     await this.at({ stage: "writing" });
     const { previous, store } = this.tools;
-    if (!run.reached || run.reached === "site") {
+    if (!run.reached) {
       run.analysis = await new Analyst(this.brain, run.setup.reportModel, this.all.signal, true).analyse(run, run.site, run.audit, previous?.analysis as Analysis | undefined, this.tools.leanings);
       run.reached = "drafted";
     }

@@ -1,7 +1,7 @@
 // What a test without a browser is made of: a book, a script, a song or a video as a list of parts, in order.
 
 /** One part of what is watched, heard or read. `from` and `to` are seconds for media and words for writing. */
-export type Piece = { title: string; from: number; to: number; text: string; /** What is heard while it plays, written down. */ heard?: string; /** Names of still pictures, in order. */ stills?: string[] };
+export type Piece = { title: string; from: number; to: number; text: string; /** What is heard while it plays, written down. */ heard?: string; /** What someone with their sound off gets in place of `text` and `heard`. Either every part has it or none has. */ silent?: string; /** Names of still pictures, in order. */ stills?: string[] };
 /** `first`: pictures of the title and cover among made-up others, one for each order, and the place the tested one has in it, counted from 1. */
 export type Material = { v: 1; unit: "seconds" | "words"; length: number; language?: string; pieces: Piece[]; first?: { title: string; line?: string; orders: { picture: string; place: number }[] } };
 
@@ -38,8 +38,11 @@ export function readMaterial(json: unknown): Material {
     if (!Array.isArray(stills) || !stills.every(named)) return no(`${n} has a picture climbOS can’t use.`);
     if (stills.length > MOST_STILLS) return no(`${n} has more than ${MOST_STILLS} pictures.`);
     if (!words(p.text) && !words(p.heard) && !stills.length) return no(`${n} is empty.`);
-    return { title: p.title, from: p.from, to: p.to, text: p.text, ...(words(p.heard) ? { heard: p.heard } : {}), ...(stills.length ? { stills } : {}) };
+    return { title: p.title, from: p.from, to: p.to, text: p.text, ...(words(p.heard) ? { heard: p.heard } : {}), ...(typeof p.silent === "string" ? { silent: p.silent } : {}), ...(stills.length ? { stills } : {}) };
   });
+  // Or somebody without sound would get the words of the others.
+  const loud = parts.findIndex((p) => p.silent === undefined);
+  if (loud >= 0 && parts.some((p) => p.silent !== undefined)) return no(`Part ${loud + 1} doesn’t say what is left of it without sound.`);
   const look = (): Material["first"] => {
     if (!object(first) || !words(first.title) || !Array.isArray(first.orders) || !first.orders.length) return no("its first look is broken.");
     const orders = first.orders.map((o: unknown) => (object(o) && named(o.picture) && Number.isInteger(o.place) && (o.place as number) > 0 ? { picture: o.picture, place: o.place as number } : no("its first look is broken.")));

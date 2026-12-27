@@ -24,6 +24,7 @@ describe("reading material", () => {
     ["too many stills", having((m) => { m.pieces[0]!.stills = Array(7).fill("a.jpg") as string[]; }), "more than 6 pictures"],
     ["a still that is an address", having((m) => { m.pieces[0]!.stills = ["https://a.example/x.jpg"]; }), "picture climbOS can’t use"],
     ["a still that leaves its folder", having((m) => { m.pieces[0]!.stills = [".."]; }), "picture climbOS can’t use"],
+    ["a part that would tell someone without sound what is said", having((m) => { m.pieces[1]!.silent = "A street"; }), "Part 1 doesn’t say what is left of it without sound"],
     ["a first look without a place", having((m) => { m.first!.orders[0]!.place = 0; }), "first look"],
   ])("refuses %s with a plain reason", (_, json, why) => { expect(() => readMaterial(json)).toThrow(why); });
 });
