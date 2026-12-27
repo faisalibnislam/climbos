@@ -8,6 +8,7 @@ import { isPaper, ONE_FILE } from "./doc-words";
 import { HEIC } from "./look";
 import { typeLook } from "./type-looks";
 import { CLIP_FILES, LISTING_FILES } from "./more-words";
+import { emptyFile } from "./empty-file";
 
 export { typeLook };
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -43,7 +44,7 @@ export function refuseFile(file: { name: string; size: number; type: string }, c
     if (type === "sequence" && count >= SERIES.most) return `A sequence takes up to ${SERIES.most} emails.`;
     if (type !== "sequence" && count >= 1) return "An email test takes one file. Remove the other one first.";
     if (file.size > MOST_EMAIL) return `${file.name} is over 10 MB. An email can be 10 MB at most.`;
-    return null;
+    return emptyFile(file);
   }
   if (isPaper(type)) {
     if (count >= 1) return `${ONE_FILE} Remove the other one first.`;
@@ -60,7 +61,7 @@ export function refuseFile(file: { name: string; size: number; type: string }, c
   if (count >= MOST_FILES) return `A test can have at most ${MOST_FILES} files.`;
   if (!KINDS[type]?.shows(mime)) return notShown(type);
   if (file.size > MAX_SIZE) return `${file.name} is over 25 MB. Files can be 25 MB at most.`;
-  return null;
+  return emptyFile(file);
 }
 
 /** Who takes part, in the type's own words: visitors for a website, readers for a page. */

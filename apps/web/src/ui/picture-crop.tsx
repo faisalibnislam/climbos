@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import { useAct } from "@/lib/call";
 import { type Crop, MOST_ZOOM, moved, sideOf, turned, whole, zoomed } from "@/lib/crop";
 import { Button, cx, Sheet, Slider, Waiting } from "./kit";
+import { emptyFile } from "@/lib/empty-file";
 
 const TYPES = ["image/png", "image/jpeg", "image/webp"];
 /** What is kept of the longest side while cropping, and the square that is sent. The server draws it again, smaller. */
@@ -17,6 +18,8 @@ function canvasOf(width: number, height: number) {
 }
 async function opened(file: File): Promise<View> {
   if (!TYPES.includes(file.type)) throw new Error("Use a PNG, JPEG or WebP picture.");
+  const none = emptyFile(file);
+  if (none) throw new Error(none);
   if (file.size > 20_000_000) throw new Error("Use a picture under 20 MB.");
   const bitmap = await createImageBitmap(file).catch(() => { throw new Error("That picture can’t be opened. Try another."); });
   const by = Math.min(1, LONGEST / Math.max(bitmap.width, bitmap.height)), { canvas, ctx } = canvasOf(bitmap.width * by, bitmap.height * by);

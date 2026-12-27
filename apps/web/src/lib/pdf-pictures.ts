@@ -1,11 +1,14 @@
 // The pages of a PDF as pictures, drawn in the person's own browser by the pdf.js that reads their texts. Only loaded when somebody adds one: a price list is mostly a PDF.
 import { jpeg, type Picture } from "./picture";
+import { emptyFile } from "./empty-file";
 
 const DAMAGED = "This PDF is damaged or didn’t arrive whole, so save it again and add the new copy.", LOCKED = "This PDF has a password, so save it without one and add it again.";
 /** Where the web app keeps pdf.js's character maps, see read-work.ts. */
 const MAPS = "/pdfjs/cmaps/";
 /** Every page as a JPEG whose longest side is `side`. Refuses more than `most` pages, in one sentence. */
 export async function pdfPictures(file: File, { side, most, progress }: { side: number; most: number; progress?: (share: number) => void }): Promise<Picture[]> {
+  const none = emptyFile(file);
+  if (none) throw new Error(none);
   if (file.size > 25 * 1024 * 1024) throw new Error("This PDF is over 25 MB, so save a smaller one.");
   const lib = await import("pdfjs-dist/legacy/build/pdf.mjs");
   let worker: Worker | null = null;

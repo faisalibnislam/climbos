@@ -11,6 +11,7 @@ import { FileDrop, type DropFile } from "@/ui/file-drop";
 import { Button, Field, Icon, IconButton, Notice, NumberField, Select, Sheet, TextArea, Waiting } from "@/ui/kit";
 import { useApp, type Set, type TeamId } from "./app";
 import { ChatJob, queueChat, useChatChoice } from "./chat-app";
+import { emptyFile } from "@/lib/empty-file";
 
 /** The most files at once, and the most bytes in one. */
 export const MOST_FILES = 3, MOST_SIZE = 2 * 1024 * 1024;
@@ -37,7 +38,7 @@ export function trafficFiles(changed: () => void) {
     async add(files: File[]) {
       let count = list.filter((f) => !f.error).length;
       const added = files.map((file) => {
-        const error = file.size > MOST_SIZE ? "This file is over 2 MB. Export a summary by country or by device instead." : count >= MOST_FILES ? `Add at most ${MOST_FILES} files.` : undefined;
+        const error = file.size > MOST_SIZE ? "This file is over 2 MB. Export a summary by country or by device instead." : count >= MOST_FILES ? `Add at most ${MOST_FILES} files.` : emptyFile(file) ?? undefined;
         if (!error) count++;
         return { file, row: { key: crypto.randomUUID(), name: file.name, mime: "text/csv", size: file.size, progress: 0, done: false, ...(error ? { error } : { looking: true }) } as TrafficFile };
       });

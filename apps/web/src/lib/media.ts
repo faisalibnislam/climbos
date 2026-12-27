@@ -10,6 +10,7 @@ import type { Heard } from "./mac";
 import { clipFile, NO_LINK, stillFile, type MediaKind } from "./media-words";
 import { alsoStop } from "./upload-stop";
 import { uploadAsset, uploadError, type Job } from "./uploads";
+import { emptyFile } from "./empty-file";
 
 /** One small file made of it. `blob` is there until it has been sent, and `asset` is climbOS's name for it from then on. */
 type Bit = { name: string; mime: string; size: number; blob?: Blob; asset?: string };
@@ -54,6 +55,8 @@ const withMusic = (m: Measured, heard: Heard | null): Measured => { const { bpm,
 /** Prepares a file somebody added, and sends it once they said that they may test it. It takes the place of any before. */
 export function addMedia(team: TeamId, key: string, file: File, kind: MediaKind) {
   halt(key);
+  const none = emptyFile(file), { cover, own } = mediaOf(key);
+  if (none) { all.set(key, { name: file.name, refused: none, ...(cover && own !== false ? { cover } : {}) }); return tell(); }
   const w = { stop: new AbortController(), jobs: new Set<Job>() }, old = mediaOf(key), mine = () => work.get(key) === w && all.has(key), { signal } = w.stop;
   work.set(key, w); teams.set(key, team);
   all.set(key, { name: file.name, preparing: { p: 0, what: "" }, waits: true, ...(old.cover && old.own !== false ? { cover: old.cover } : {}) }); tell();

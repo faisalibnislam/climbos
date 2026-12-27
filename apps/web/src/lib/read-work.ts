@@ -3,6 +3,7 @@
 // belong to no page, nothing in them runs, and nothing they name is loaded.
 import { countWords, MOST_LETTERS, sections, sectionsAt, tooLong, type Mark, type Section, type WorkForm } from "@climbos/engine";
 import { isOle, isPdf, MOST_PART, MOST_UNPACKED, officeInfo, zipParts, type ZipPart } from "@climbos/scenes/office";
+import { emptyFile } from "./empty-file";
 
 /** `wordless` is how many pages of a PDF have no words on them, such as pictures, when there are any: nobody reads those, so the person should know. */
 export type Work = { text: string; sections: Section[]; wordless?: number };
@@ -436,6 +437,8 @@ export async function readWork(work: File | string, { form, progress }: ReadOpti
     const text = work.length > MOST_BYTES ? refuse(LONG) : trimmed(tidy(work));
     return countWords(text.slice(0, 100_000)) || countWords(text) ? done(text, form) : refuse(NO_TEXT);
   }
+  const none = emptyFile(work);
+  if (none) refuse(none);
   if (work.size > MOST_BYTES) refuse(LARGE);
   try {
     const bytes = new Uint8Array(await work.arrayBuffer()), name = work.name.toLowerCase();

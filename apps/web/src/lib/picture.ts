@@ -1,4 +1,5 @@
 // A picture somebody adds, opened and made small in their own browser: what a test shows never has to be larger than Claude sees it, and the original stays on their computer.
+import { emptyFile } from "./empty-file";
 export type Picture = { blob: Blob; width: number; height: number; /** A pale picture with holes in it got a dark ground, or nobody could see it. */ dark?: true };
 export const CANT_OPEN = "This picture can’t be opened, so try another one.";
 export async function jpeg(canvas: HTMLCanvasElement, wrong: string): Promise<Blob> {
@@ -16,6 +17,8 @@ export function groundOf(pixels: Uint8ClampedArray): "#ffffff" | "#24282b" {
 export async function readPicture(file: File, side: number): Promise<Picture> {
   if (/^image\/hei[cf]/.test(file.type) || /\.hei[cf]$/i.test(file.name)) throw new Error("This is a HEIC photo, so save it as a JPEG and add that.");
   if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) throw new Error("Use a PNG, JPEG, WebP or GIF picture.");
+  const none = emptyFile(file);
+  if (none) throw new Error(none);
   if (file.size > 25 * 1024 * 1024) throw new Error("This picture is over 25 MB, so save a smaller one.");
   const bitmap = await createImageBitmap(file).catch(() => { throw new Error(CANT_OPEN); });
   const by = Math.min(1, side / Math.max(bitmap.width, bitmap.height)), canvas = document.createElement("canvas"), c = canvas.getContext("2d")!;

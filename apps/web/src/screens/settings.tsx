@@ -21,6 +21,7 @@ import { Connections as Accounts, problemIn, useAccounts, useCameBack } from "./
 import { Authenticator, CodeField, Codes } from "./sign-in";
 import { DigestCard } from "./settings-digest";
 import { PublicLinks } from "./settings-public";
+import { emptyFile } from "@/lib/empty-file";
 
 type Team = Answer<"teams.get">;
 const SECTIONS: { id: string; title: string; icon: IconName; subtitle: string; page: (p: { t: Team }) => ReactNode }[] = [
@@ -305,6 +306,8 @@ function Branding({ t }: { t: Team }) {
     saved.later({ ...n, color: good.current.color, company: n.on && !n.company.trim() ? good.current.company : n.company });
   };
   const logo = (f: File | undefined) => f && void act(async () => {
+    const none = emptyFile(f);
+    if (none) throw new Problem("empty", none);
     if (f.size > 3_000_000) throw new Problem("big", "Use a picture under 3 MB.");
     const picture = await new Promise<string>((done, fail) => { const r = new FileReader(); r.onload = () => done(String(r.result).split(",")[1] ?? ""); r.onerror = fail; r.readAsDataURL(f); });
     await call("logo.save", { team, picture }); refresh("teams.get");

@@ -7,6 +7,7 @@ import { call } from "@/lib/call";
 import type { TeamId } from "@/screens/app";
 import type { DropFile } from "@/ui/file-drop";
 import { type Job, uploadAsset, uploadError } from "./uploads";
+import { emptyFile } from "./empty-file";
 
 /** At most this many files, as on the server. */
 export const MOST_NOTE_FILES = 10;
@@ -46,7 +47,7 @@ export function noteFiles(team: TeamId, changed: () => void) {
       let count = list.filter((f) => !f.error || f.retry).length;
       const added = files.map((file) => {
         const mime = mimeOf(file.name);
-        const error = !mime ? "climbOS reads customer notes from .txt, .csv and .pdf files." : count >= MOST_NOTE_FILES ? `Add at most ${MOST_NOTE_FILES} files of notes.` : file.size > MAX_SIZE ? `${file.name} is over 25 MB. Files can be 25 MB at most.` : undefined;
+        const error = !mime ? "climbOS reads customer notes from .txt, .csv and .pdf files." : count >= MOST_NOTE_FILES ? `Add at most ${MOST_NOTE_FILES} files of notes.` : file.size > MAX_SIZE ? `${file.name} is over 25 MB. Files can be 25 MB at most.` : emptyFile(file) ?? undefined;
         if (!error) count++;
         return { file, mime: mime ?? file.type, row: { key: `${Date.now()}-${Math.random().toString(36).slice(2)}`, name: file.name, mime: mime ?? file.type, size: file.size, progress: 0, done: false, ...(error ? { error } : {}) } as NoteFile };
       });

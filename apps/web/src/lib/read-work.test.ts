@@ -240,7 +240,7 @@ describe("files that can't be read, each with one sentence on what to do", () =>
     for (const [body, name] of [["{\\rtf1 Rain}", "a.rtf"], ["<!DOCTYPE html><p>Rain", "a.html"], ["a\0b\0c", "a.bin"], [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3]), "a.txt"], [zipOf([part("ppt/presentation.xml")]), "a.pptx"], [zipOf([part("a.txt", "Rain")]), "a.epub"]] as const) expect(await why(body, name)).toBe(UNKNOWN);
     const docx = zipOf([part("[Content_Types].xml"), part("word/document.xml", `<w:document xmlns:w="w"><w:body/></w:document>`)]);
     for (const [body, name] of [[docx.slice(0, -30), "a.docx"], [zipOf([part("[Content_Types].xml"), part("word/document.xml", "<w:p>")]), "a.docx"], ["%PDF-1.7 and nothing more", "a.pdf"], ["<FinalDraft><Content>", "a.fdx"], [epub(part("OEBPS/other.opf")), "a.epub"]] as const) expect(await why(body, name)).toBe(DAMAGED);
-    for (const [body, name] of [["", "a.txt"], [" \n\u200b", "a.md"], ["—", "a.txt"], [docx, "a.docx"], [epub(opf(item("c", "c.xhtml"), ref("c")), xhtml("c.xhtml", `<img src="c.jpg"/>`)), "a.epub"]] as const) expect(await why(body, name)).toBe(NOTHING);
+    for (const [body, name] of [[" \n\u200b", "a.md"], ["—", "a.txt"], [docx, "a.docx"], [epub(opf(item("c", "c.xhtml"), ref("c")), xhtml("c.xhtml", `<img src="c.jpg"/>`)), "a.epub"]] as const) expect(await why(body, name)).toBe(NOTHING);
     await expect(readWork(" ")).rejects.toThrow("There are no words in this text yet, so paste the work or add its file.");
   });
   test("a book with copy protection, though not one that only hides its fonts", async () => {
