@@ -27,6 +27,7 @@ import { pictures } from "./import";
 import { textsOf } from "./report";
 import { deviceName, forget, ipOf, isMacApp, keep } from "./session";
 import type { CampaignInput } from "./campaign-start";
+import { siteNamed } from "./battle-start";
 import { assemble, audiencesOf, groupPeople, people, prepare, prepareAudiences, retest, startAudiences, startTest, adVersions, subjectVersions, type StartInput } from "./tests";
 import { createPanel, panelRemembers } from "./panel";
 import { suggest, suggestedMade, suggestion, type SuggestAsk } from "./suggest";
@@ -52,7 +53,7 @@ export const direct = [
   "admin.deleteTeam",
   "insights.site", "insights.addNote", "insights.removeNote", "digest.of", "digest.set", "ready.of", "ready.set",
   "comments.of", "comments.start", "comments.reply", "comments.edit", "comments.remove", "comments.resolve", "comments.assign", "comments.inbox", "comments.read",
-  "checks.history", "shares.setParts",
+  "checks.history", "shares.setParts", "shares.setNames",
   "savedSearches.list", "savedSearches.save", "savedSearches.change", "savedSearches.remove", "savedSearches.results",
   "channels.list", "channels.add", "channels.change", "channels.remove", "channels.test",
   "votes.set", "votes.mine",
@@ -161,6 +162,11 @@ export const custom = {
     const mac = p.place === "mac", chat = mac && p.chat ? String(p.chat).slice(0, 40) : undefined;
     return await startTest({ token, team: p.team, source: chat ? "chat" : mac ? "mac" : "web", place: mac ? "mac" : "cloud", chat, signedIn: p.signedIn === true, macPages: p.macPages === true, macEmails: p.macEmails === true, macAds: p.macAds === true, macSocial: p.macSocial === true, macDocs: p.macDocs === true, macMore: p.macMore === true, macScreenReader: p.macScreenReader === true, macConfirm: p.macConfirm === true, macPanels: p.macPanels === true, ...readsOn(p) }, p, start);
   },
+  /** What a website calls itself and where its address leads, for the form of a battle. Only its own robots.txt lets it be opened. */
+  "tests.siteName": async (a: Ask, p: { team: Team; url: string }) => {
+    if ((await cloud("teams.get", { token: signedIn(a), team: p.team })).role === "viewer") throw new CloudError("forbidden", "Viewers can’t start tests. Ask a member to do it.");
+    return await siteNamed(String(p.url).slice(0, 2000), a.request.signal);
+  },
   /** What a novel, a script, a video or a song takes, for each of the works given: how long their parts are, never their words. The page works out any number of readers from it. */
   "tests.readingCost": async (a: Ask, p: { team: Team; type: SubjectType; form: string; looks: boolean; works: { bytes: number; stills?: number; own?: number }[][]; /** How long each is, for something watched or heard. */ seconds?: number[]; /** It would play on a Mac. */ mac?: boolean }) => {
     const part = z.object({ bytes: z.number().min(0).max(5e6), stills: z.number().int().min(0).max(6).optional(), own: z.number().min(0).max(5e6).optional() }), of = z.object({ type: z.custom<SubjectType>((t) => typeof t === "string" && (isWriting(t) || isMedia(t) || isIdeas(t))), form: z.string().max(40), looks: z.boolean(), works: z.array(z.array(part).max(200)).min(1).max(3), seconds: z.array(z.number().min(1).max(MOST_MINUTES * 60)).optional() }).refine((x) => (isMedia(x.type) ? x.seconds?.length === x.works.length : x.seconds === undefined)).safeParse(p);
@@ -205,6 +211,7 @@ export const custom = {
   "schedules.create": async (a: Ask, p: StartInput & { team: Team; signedIn?: boolean; every: "week" | "month" | "update"; firstAt: number; drop: number }) => {
     if (p.subject) throw new CloudError("invalid", "A test of something other than a website can’t be scheduled yet.");
     if (p.panel) throw new CloudError("invalid", "A panel test can’t be scheduled yet.");
+    if (p.battle) throw new CloudError("invalid", "A battle can’t be scheduled.");
     // The second group would be left out of the schedule's count of people, and the New test page doesn't offer it.
     if (p.confirm) throw new CloudError("invalid", "Confirming findings works with a test started now.");
     const token = signedIn(a), who = { token, team: p.team, signedIn: p.signedIn === true }, start = await cloud("teams.get", { token, team: p.team }), sets = audiencesOf(p);

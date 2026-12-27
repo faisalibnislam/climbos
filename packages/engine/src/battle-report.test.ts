@@ -137,6 +137,7 @@ it("a website twice in two languages is one website", () => {
   const s = (id: string, url: string, own = false) => ({ id, name: id, url, own });
   expect(E.sameTwice([s("own", "https://shop.example/en/", true), s("a", "https://www.shop.example/de")]).map((x) => x.site)).toEqual(["a"]);
   expect(E.sameTwice([s("own", "https://shop.example/", true), s("a", "https://shop.example/pt-br/")]).map((x) => x.site)).toEqual(["a"]);
+  expect(E.sameTwice([s("own", "https://shop.example/tea", true), s("a", "https://shop.example")]).map((x) => x.site)).toEqual(["a"]);
   // Two shops on one market aren't.
   expect(E.sameTwice([s("own", "https://market.example/shop/ada", true), s("a", "https://market.example/shop/ben")])).toEqual([]);
 });

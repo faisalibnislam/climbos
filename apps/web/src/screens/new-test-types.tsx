@@ -16,6 +16,7 @@ import { mediaAgain } from "@/lib/media-draft";
 import { isMedia } from "@/lib/media-words";
 import { ideasAgain } from "@/lib/ideas-draft";
 import { isIdeas } from "@/lib/idea-words";
+import { battleAgain } from "@/lib/battle-form";
 import { startIn } from "@/lib/home";
 import { usualReaders } from "@/lib/readers";
 import { FileDrop } from "@/ui/file-drop";
@@ -66,10 +67,10 @@ const WITH_CAMPAIGN = "Ads and social";
 export const tabOf = (type: SubjectType) => TYPE_TABS.find((g) => g.types.some((t) => t.id === type))!.title;
 /**
  * What do you want to test? One group of types at a time, so the page's first question isn't a wall of choices. The arrow keys go through the tabs, and through the types of one tab.
- * `children` is the whole campaign, which stands with the ads.
+ * `children` is the whole campaign, which stands with the ads, and `websites` a Competitor battle, which stands with the websites.
  */
-export function TypeChooser({ value, onChange, children }: { /** Null when none is chosen, as while a whole campaign is shown. */ value: SubjectType | null; onChange: (t: SubjectType) => void; children?: ReactNode }) {
-  const [tab, setTab] = useState(() => (opened.tab && TYPE_TABS.some((g) => g.title === opened.tab) ? opened.tab : value ? tabOf(value) : WITH_CAMPAIGN)), id = useId();
+export function TypeChooser({ value, onChange, children, websites, start = WITH_CAMPAIGN }: { /** Null when none is chosen, as while a whole campaign is shown. */ value: SubjectType | null; onChange: (t: SubjectType) => void; children?: ReactNode; websites?: ReactNode; /** The tab that opens while none is chosen. */ start?: string }) {
+  const [tab, setTab] = useState(() => (opened.tab && TYPE_TABS.some((g) => g.title === opened.tab) ? opened.tab : value ? tabOf(value) : start)), id = useId();
   // Another type was chosen elsewhere, such as from an import: its tab opens.
   const [seen, setSeen] = useState(value), here = TYPE_TABS.find((g) => g.title === tab)!;
   if (value !== seen) { setSeen(value); if (value && !here.types.some((t) => t.id === value)) setTab((opened.tab = tabOf(value))); }
@@ -90,7 +91,7 @@ export function TypeChooser({ value, onChange, children }: { /** Null when none 
         <div role="radiogroup" aria-label="Type of test" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {here.types.map((t) => <TypeTile key={t.id} type={t.id} on={t.id === value} first={!shown && t.id === all[0]} onChange={onChange} move={move} take={(e) => { refs.current.set(t.id, e); }} />)}
         </div>
-        {tab === WITH_CAMPAIGN && children}
+        {tab === WITH_CAMPAIGN && children}{tab === "Websites" && websites}
       </div>
     </div>
   );
@@ -102,7 +103,7 @@ export const pageOf = (d: Draft): DraftSubject | undefined => (d.type && d.type 
 /** A link that asks to compare two versions opens the Website form; whatever was typed for other types is cleared. */
 export function fromLink(d: Draft, live: string, preview: string): Draft {
   if (d.subject || d.others || d.versions) stopUploads();
-  return { ...d, type: "website", campaign: undefined, again: undefined, subject: undefined, others: undefined, versions: undefined, kind: "versions", address: live.slice(0, 2000), other: preview.slice(0, 2000), more: [] };
+  return { ...d, type: "website", campaign: undefined, battling: undefined, again: undefined, subject: undefined, others: undefined, versions: undefined, kind: "versions", address: live.slice(0, 2000), other: preview.slice(0, 2000), more: [] };
 }
 
 /** The form after a test starts. Starting can take half a minute, so another type may be shown by then: the one that was started is cleared, and the one shown stays as it is. */
@@ -178,7 +179,8 @@ export function subjectStart(d: Draft & { subject: DraftSubject }): SubjectStart
  * pictures fetched from it are left out, and so is the page its link was read from: both are fetched anew when it starts.
  * A search ad keeps what was typed and names the earlier test (`uuid`), so searchers meet it among the same other results.
  */
-export function againOf(s: Setup, host: string, uuid?: string): Pick<Draft, "address" | "project" | "type" | "subject" | "translated"> {
+export function againOf(s: Setup, host: string, uuid?: string): Pick<Draft, "address" | "project" | "type" | "subject" | "translated" | "battle" | "battling"> {
+  if (s.battle) return battleAgain(s);
   if (!s.subject) return { address: s.url, type: undefined, subject: undefined, ...(s.translated ? { translated: { language: s.translated.language, from: s.translated.from ?? "" } } : {}) };
   if (isWriting(s.subject.type)) return { ...startIn(host), type: s.subject.type, subject: writingAgain(s.subject) };
   if (isMedia(s.subject.type)) return { ...startIn(host), type: s.subject.type, subject: mediaAgain(s.subject) };

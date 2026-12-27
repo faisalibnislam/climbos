@@ -25,7 +25,7 @@ export function liveNews(run: Run, info: Pick<Stored, "status">, halt: Halt): { 
   if (halt.away) return { title: halt.away, text: halt.how ?? "The test goes on as soon as it is there." };
   if (info.status === "queued") return { title: "Waiting to start", text: "" };
   if (!run.site) return { title: words.steps[0]!, text: `${w.Many} start right after this.` };
-  if (wait === all.length) return { title: `Getting ${all.length === 1 ? `the ${w.one}` : "everyone"} ready`, text: `Each ${w.one} gets a reason of their own first.` };
+  if (wait === all.length) return { title: `Getting ${all.length === 1 ? `the ${w.one}` : "everyone"} ready`, text: run.setup.battle ? `Each ${w.one} gets the list in an order of their own.` : `Each ${w.one} gets a reason of their own first.` };
   if (there) return { title: `${count(there)} ${there === 1 ? "is" : "are"} still ${words.doing === "browsing" ? "looking around" : words.doing}`, text: `${second ? "A second group is checking what the first one found. " : ""}${done}${asked ? ` ${count(asked)} ${asked === 1 ? "is" : "are"} answering questions.` : ""}${later}`.trim() };
   if (asked) return { title: `${count(asked)} ${asked === 1 ? "is" : "are"} answering questions`, text: `${done}${later}`.trim() };
   if (wait) return { title: `${count(wait)} still to go`, text: done };

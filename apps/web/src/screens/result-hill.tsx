@@ -137,7 +137,7 @@ const FIRST = 3, RANK = ["critical", "high", "medium", "low"];
 export const fixFirst = (run: Run): Finding[] => { const all = run.analysis?.findings ?? []; return (run.setup.quick ? all : [...all].sort((a, b) => RANK.indexOf(a.severity) - RANK.indexOf(b.severity) || b.visitors.length - a.visitors.length)).slice(0, FIRST); };
 
 /** What a report opens with: the verdict in a few lines, and the first fixes, ready to copy. */
-export function ResultTop({ run, id, onFix }: { run: Run; id: string; /** Opens every problem with its evidence. Missing when there is no such tab, or no problem. */ onFix?: () => void }) {
+export function ResultTop({ run, id, onFix, fixes: lists = true }: { run: Run; id: string; /** Left out where the report itself says what to change first. */ fixes?: boolean; /** Opens every problem with its evidence. Missing when there is no such tab, or no problem. */ onFix?: () => void }) {
   const a = run.analysis!, w = reportWords(run), n = completed(run).length, caution = overviewCaution(run) ?? w.caveat ?? "Good for finding problems, not for predicting sales or sign-ups.", fixes = fixFirst(run), all = a.findings.length, own = findingsTab(run);
   return (
     <div id="result" className="mx-auto w-full max-w-[1080px]">
@@ -150,13 +150,13 @@ export function ResultTop({ run, id, onFix }: { run: Run; id: string; /** Opens 
         </div>
         <Grade run={run} />
       </div>
-      <section aria-label="Fix these first" className="mt-4">
+      {lists && <section aria-label="Fix these first" className="mt-4">
         <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-4"><h2 className="text-section-title">{fixes.length ? "Fix these first" : "Nothing to fix"}</h2>{onFix && <button type="button" onClick={onFix} className={cx(textLink, "min-h-6 text-meta font-medium")}>{all > FIRST ? `All ${all} problems` : "See the evidence"}</button>}</div>
         {fixes.length ? <ul className="divide-y divide-line rounded-card border border-line-2 bg-surface">{fixes.map((f, i) => { const look = severity[f.severity]; return (
           <Item key={f.id} tight icon={look.icon} tone={look.tone} name={f.title} href={own ? `/app/tests/${id}?tab=findings#${f.id}` : undefined} tag={<Tag text={title("severity", f.severity)} tone={look.tone} />} where={`${f.visitors.length} of ${n} ${w.many} hit it, ${f.effort} fix`}
             actions={<Copy text={`${f.title}\n\n${f.recommendation}`} label="Copy the fix" kind={i ? undefined : "primary"} />}><p><span className="font-medium">Fix:</span> {f.recommendation}</p></Item>
         ); })}</ul> : <p className="text-fg-2">No problems stood out in this test.</p>}
-      </section>
+      </section>}
       <p className="mt-3 text-meta text-fg-2">{caution}</p>
     </div>
   );

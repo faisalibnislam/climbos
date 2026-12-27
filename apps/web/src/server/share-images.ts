@@ -1,26 +1,26 @@
 // Which screenshots a shared link may serve: only those its visible parts show. A link that hides the visitors
 // must not hand out every step's screenshot to anyone who guesses the names.
-import { cleanParts, reportHtml, type Run } from "@climbos/engine";
+import { cleanParts, reportHtml, withoutCompetitors, type Run } from "@climbos/engine";
 
-/** The pictures a report shows with these parts, or null when every part shows (every picture may be served). */
-export function picturesShown(run: Run, parts: readonly string[] | null | undefined): Set<string> | null {
+/** The pictures a report shows with these parts, or null when every part shows (every picture may be served). With `hidesNames` no picture of a battle's competitors, or of the list they stand on, is among them. */
+export function picturesShown(run: Run, parts: readonly string[] | null | undefined, hidesNames = false): Set<string> | null {
   const shown = cleanParts(parts);
-  if (!shown) return null;
+  if (!shown && !hidesNames) return null;
   const names = new Set<string>();
-  reportHtml(run, { parts: shown, picture: (name) => { names.add(name); return "#"; } });
+  reportHtml(hidesNames ? withoutCompetitors(run) : run, { parts: shown, picture: (name) => { names.add(name); return "#"; } });
   return names;
 }
 
 const KEPT = 60_000, MOST = 200, seen = new Map<string, { at: number; names: Set<string> | null }>();
 /** Remembers a link's pictures for a minute, so a page of screenshots doesn't read the report once per picture. */
-export async function mayServe(key: string, name: string, load: () => Promise<{ run: Run; parts: readonly string[] | null } | "all" | null>) {
+export async function mayServe(key: string, name: string, load: () => Promise<{ run: Run; parts: readonly string[] | null; hidesNames?: boolean } | "all" | null>) {
   const now = Date.now(), hit = seen.get(key);
   let names: Set<string> | null;
   if (hit && hit.at > now - KEPT) names = hit.names;
   else {
     const found = await load();
     if (!found) return false;
-    names = found === "all" ? null : picturesShown(found.run, found.parts);
+    names = found === "all" ? null : picturesShown(found.run, found.parts, found.hidesNames);
     if (seen.size >= MOST) seen.delete(seen.keys().next().value!);
     seen.set(key, { at: now, names });
   }

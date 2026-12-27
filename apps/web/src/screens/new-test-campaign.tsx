@@ -17,6 +17,7 @@ import { addFiles, removeFile, retryFile } from "@/lib/uploads";
 import { Button, Card, cx, Field, Icon, Notice, NumberField, Pad, Row, Segmented, Select, Switch, PageHeader } from "@/ui/kit";
 import { draft, useApp, type Draft, type DraftSubject } from "./app";
 import { BlanksCard, fillsOf } from "./blanks-card";
+import { ToBattle } from "./new-test-battle";
 import { AdForm, adWhy, StartState } from "./new-test-ad";
 import { SeriesForm } from "./new-test-kinds";
 import { Website, type FormProps } from "./new-test-parts";
@@ -126,7 +127,7 @@ export function CampaignForm({ d, set }: { d: Draft; set: (part: Partial<Draft>)
             {broke && <Notice tone="amber" text={me.staff ? "This team has no credits. Give it some in Admin, or choose that climbOS pays." : "This team has no credits left."}>{me.staff && <Link href="/app/admin" className="font-medium underline underline-offset-2">Open Admin</Link>}</Notice>}
             <section className="flex flex-col gap-2">
               <h2 className="text-section-title">What to test</h2>
-              <TypeChooser value={null} onChange={(type: SubjectType) => change(pickType(draft.now, type))}><CampaignEntry on onChoose={() => {}} /></TypeChooser>
+              <TypeChooser value={null} onChange={(type: SubjectType) => change(pickType(draft.now, type))} websites={<ToBattle set={change} />}><CampaignEntry on onChoose={() => {}} /></TypeChooser>
               <p>{CAMPAIGN_LINE}</p>
             </section>
             <Part n={1} name="The ad">

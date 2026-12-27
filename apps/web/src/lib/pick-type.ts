@@ -10,7 +10,7 @@ function readersFor(d: Draft, type: SubjectType): Pick<Draft, "set" | "sets"> {
 }
 /** The draft with another type of test. Each type keeps what was typed for it while the person looks at the others and comes back. */
 export function pickType(d: Draft, type: SubjectType): Draft {
-  if (type === "website") return { ...d, ...readersFor(d, type), type: "website", campaign: undefined, again: undefined };
+  if (type === "website") return { ...d, ...readersFor(d, type), type: "website", campaign: undefined, battling: undefined, again: undefined };
   const id = type as DraftSubject["type"], kept = d.subject && d.subject.type !== id ? { ...d.others, [d.subject.type]: d.subject } : { ...d.others };
   const subject: DraftSubject = d.subject?.type === id ? d.subject : (kept[id] ?? { type: id, title: "", text: "", files: [] });
   delete kept[id];
@@ -18,5 +18,5 @@ export function pickType(d: Draft, type: SubjectType): Draft {
   // And the counts of a quick look, an idea or a shelf need more than three.
   const whole = id === "aiAnswer" || id === "support" || isIdeas(id);
   // Only a website can be compared with another, or visited signed in.
-  return { ...d, ...readersFor(d, type), campaign: undefined, type, subject, again: d.type === type ? d.again : undefined, others: Object.keys(kept).length ? kept : undefined, kind: whole || d.kind === "competitor" || d.kind === "versions" ? "full" : d.kind, signedIn: false };
+  return { ...d, ...readersFor(d, type), campaign: undefined, battling: undefined, type, subject, again: d.type === type ? d.again : undefined, others: Object.keys(kept).length ? kept : undefined, kind: whole || d.kind === "competitor" || d.kind === "versions" ? "full" : d.kind, signedIn: false };
 }

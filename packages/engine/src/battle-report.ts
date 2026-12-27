@@ -18,6 +18,8 @@ const dot = (t: string) => (/[.!?…]$/.test(t.trim()) ? t.trim() : `${t.trim()}
 export const wanted = ({ setup: { battle } }: Pick<Run, "setup">): string => (battle ? [dot(battle.goal), battle.budget?.trim() && `Budget: ${dot(battle.budget)}`, battle.deadline?.trim() && `Needed by: ${dot(battle.deadline)}`].filter(Boolean).join(" ") : "");
 /** Where a step was: the website's name, or the list. Null for any other test. */
 export const placeOf = (run: Pick<Run, "setup">, s: Pick<Step, "url" | "site">): string | null => { const { battle } = run.setup, id = battle && siteOf(s, run.setup); return !battle ? null : id ? namesOf(battle.sites).get(id) ?? id : "The list"; };
+/** The same as a place somebody is at: “On Quillbeck”, “On the list”. Null for any other test. */
+export const onPlace = (run: Pick<Run, "setup">, s: Pick<Step, "url" | "site">): string | null => { const at = placeOf(run, s); return at && `On ${siteOf(s, run.setup) ? at : "the list"}`; };
 /** One stretch of a buyer's way: the website or the list, from which step, and how many steps they spent there. `busy` is one they pressed and couldn't get into. */
 export type Stop = { site: string | null; first: number; steps: number; busy?: true };
 export function wayOf(run: Pick<Run, "setup">, v: Pick<Visit, "steps">): Stop[] {

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition, type ComponentProps } from "react";
-import { conditions, confirmPeople, MOST_ASKERS, hostOf, isDocument, isMore, testPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode, READY, type Ready, likelyVisit, untimed } from "@climbos/engine";
+import { conditions, confirmPeople, MOST_ASKERS, hostOf, isDocument, isMore, testPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode, READY, type Ready, likelyVisit, untimed, battleReady } from "@climbos/engine";
 import { quickLimit } from "@/lib/doc-words";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { firstTime, hourName } from "@/lib/first-time";
@@ -32,6 +32,7 @@ import { afterStart, fromLink, fromWatch, macPlaysMore, macPlaysConfirm, macPlay
 import { importedOf, originsToKeep } from "@/lib/import";
 import { edited } from "@/lib/templates";
 import { noteStart } from "./start-note";
+import { BattleForm, ToBattle } from "./new-test-battle";
 import { asCampaign, CampaignEntry, CampaignForm, ELSEWHERE } from "./new-test-campaign";
 import { isInbox, SubjectForm, subjectWhy } from "./new-test-email";
 import { AdForm, isSerp, StartState, testsLanding } from "./new-test-ad";
@@ -277,7 +278,7 @@ function Starting() {
   // Who fits this test, asked for once the website is known, so it is ready when the person gets to who goes.
   const [typedIt, setTypedIt] = useState(false), testing: Tested | null = page ? (home ? { host: home.project, type, words: (media ? wordsOfMedia(page) : ideas ? wordsOfIdeas(page) : written ? wordsAbout(page) : [page.title, ...Object.values(page.fields ?? {}), page.text]).filter((x) => x.trim()).join("\n").slice(0, 6000) } : null) : url && !local ? { host, type: "website", url } : null;
   // A quick check, a panel and a translation bring their own people. With a chat app chosen, it says who fits too.
-  const suggests = !quick && !panel && !translated && !d.campaign && Boolean(t) && !broke, { got: suggestion, ask: askAgain, done: suggested } = useSuggestion(team, testing, suggests && (step > 1 || (typedIt && !page)), chat);
+  const suggests = !quick && !panel && !translated && !d.campaign && !d.battling && Boolean(t) && !broke, { got: suggestion, ask: askAgain, done: suggested } = useSuggestion(team, testing, suggests && (step > 1 || (typedIt && !page)), chat);
   const mixes = (!page || type === "page") && (page ? true : d.mode === "motivation");
   /** A suggested group takes the place of the usual one. Where several can be tested, the next one is added beside it. */
   const takeGroup = (id: string, written = false) => {
@@ -286,6 +287,7 @@ function Starting() {
     if (next.length) set({ set: next[0]!, sets: next.length > 1 ? next : [] });
   };
   if (d.campaign) return <CampaignForm d={d} set={set} />;
+  if (d.battling && d.battle && battleReady()) return <BattleForm d={d} set={set} />;
   // The words beside Start, on the hill and in the list of what was chosen.
   const all = two ? (sites > 2 ? ` for all ${sites}` : " for both") : landing ? " for both" : compared ? ` for all ${versions} versions` : many ? " for all audiences" : "", price = chat ? (listens ?? "$0") : written && !parts ? "No estimate yet" : `${priced(cost)}${all}${scheduled ? " each time" : ""}`;
   const who = many ? `${picked.length} audiences, ${allSame ? `${counts[0]} ${words.many} each` : `${counts.reduce((a, b) => a + b, 0)} ${words.many}`}` : `${count} from ${panel ? panel.name : people.name}`, given = page && (media ? mediaSaid(page) : ideas ? ideasSaid(page) : written ? workSaid(page) : page.title.trim() || [page.text.trim() && (scene ? "Text" : "Pasted text"), page.files.length && plural(page.files.length, "file")].filter(Boolean).join(", "));
@@ -322,7 +324,7 @@ function Starting() {
           {/* The first step stays drawn while another is open: a file or a link being read there goes on. */}
           <div hidden={step !== 1} className="flex flex-col gap-7">
             <StepHead step={1} text={says} />
-          <section data-at="type" className="flex flex-col gap-2"><h2 className="text-section-title">What do you want to test?</h2><TypeChooser value={page?.type ?? "website"} onChange={(type) => set(pickType(draft.now, type))}>
+          <section data-at="type" className="flex flex-col gap-2"><h2 className="text-section-title">What do you want to test?</h2><TypeChooser value={page?.type ?? "website"} onChange={(type) => set(pickType(draft.now, type))} websites={<ToBattle set={set} />}>
             <CampaignEntry on={false} why={chat && d.by ? ELSEWHERE.chat : onMac && d.place === "mac" ? ELSEWHERE.mac : null} onChoose={() => set(asCampaign(draft.now))} /></TypeChooser></section>
             {!page && <section data-at="address" className="flex flex-col gap-2">
             <h2 className="text-section-title">{d.kind === "competitor" ? "Your website" : d.kind === "versions" ? "Version A" : "Which website?"}</h2>

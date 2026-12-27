@@ -1,5 +1,5 @@
 // A shared report: one page without scripts. On a team's own address it lives at the root (see proxy.ts).
-import { cleanParts, inLanguage, languages, reportHtml } from "@climbos/engine";
+import { cleanParts, inLanguage, languages, reportHtml, withoutCompetitors } from "@climbos/engine";
 import { cloud } from "@/server/cloud";
 import { brandOf, facesOf } from "@/server/report";
 import { mayServe } from "@/server/share-images";
@@ -26,7 +26,7 @@ async function answer(request: Request, { params }: At) {
       const found = await cloud("shares.view", { share, host });
       if (!found) return null;
       if ("study" in found && found.study) return "all"; // a combined link shows every part; the cloud checks each test is the study's
-      return "body" in found ? { run: assemble(found), parts: found.parts ?? null } : null;
+      return "body" in found ? { run: assemble(found), parts: found.parts ?? null, hidesNames: found.hidesNames } : null;
     });
     if (!shown) return new Response(null, { status: 404 });
     const url = await cloud("shares.image", { share, host, name: image[0]! }), file = url ? await fetch(url, { cache: "no-store" }).catch(() => null) : null;
@@ -42,7 +42,7 @@ async function answer(request: Request, { params }: At) {
     return page(studyHtml(parts, { host: called(study), weight: study.weight, matching: study.matching, brand: await brandOf(found.brand), date: new Date(study.createdAt).toISOString() }));
   }
   if (!("body" in found)) return missing();
-  const base = host ? `/${share}` : `/r/${share}`, run = assemble(found), [brand, face] = await Promise.all([brandOf(found.brand), facesOf(run)]), html = reportHtml(run, { brand, face, fromAd: found.fromAd, picture: (name) => `${base}/${name}`, ...(found.words ? { timeZone: "UTC" } : {}), parts: cleanParts(found.parts) })
+  const base = host ? `/${share}` : `/r/${share}`, run = found.hidesNames ? withoutCompetitors(assemble(found)) : assemble(found), [brand, face] = await Promise.all([brandOf(found.brand), facesOf(run)]), html = reportHtml(run, { brand, face, fromAd: found.fromAd, picture: (name) => `${base}/${name}`, ...(found.words ? { timeZone: "UTC" } : {}), parts: cleanParts(found.parts) })
     // A saved report carries its pictures inside, so its own rule allows nothing else. Here they come from this address.
     .replace("img-src data:", "img-src 'self' data:"), shown = found.words ? inLanguage(html, JSON.parse(found.words) as Record<string, string>, language!) : html;
   return page(shown);

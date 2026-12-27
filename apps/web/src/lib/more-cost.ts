@@ -1,7 +1,7 @@
 // What a test is likely to cost before it starts, and the most, in credit: 1 is 100 credits, whoever pays. The amounts come from the server (lib/costs.ts), worked out for the team's models,
 // so a page knows neither Claude's prices nor how a credit is made up. A plain test is likely to cost `likely`, and at most what it would if everyone took every action their visit allows;
 // a sequence's visits follow its emails, and an AI answer is searched for. The one writing call before some tests is apart (`writingCost` in ad-limits.ts). The spending limit is the hard stop either way.
-import { kindOf, likelyVisit, SERIES, seriesSteps, USUAL_VISIT, untimed, type LikelyVisit, type Subject } from "@climbos/engine";
+import { BATTLE_STEPS, kindOf, likelyVisit, SERIES, seriesSteps, USUAL_VISIT, untimed, type LikelyVisit, type Subject } from "@climbos/engine";
 
 export type Costs = {
   /** A test without anyone in it, and what each person adds by how many steps their visit has: the first is for one step. */ base: number; each: number[];
@@ -28,6 +28,8 @@ export const shortOf = (credit: { balance: number; held: number }, aside: number
 
 /** A test of a website, or of anything whose visits are this long. */
 export const siteCost = (c: Costs, people: number, visit?: LikelyVisit) => c.base + people * c.each[Math.min(visit?.steps ?? USUAL_VISIT, c.each.length) - 1]!;
+/** A Competitor battle: buyers who visit several websites, the team's own included. At most they take every step a battle allows. */
+export const battleCost = (c: Costs, buyers: number, sites: number): Cost => ({ likely: siteCost(c, buyers, likelyVisit({ battle: { sites: Array.from({ length: sites }) } })), most: siteCost(c, buyers, { steps: BATTLE_STEPS }) });
 /** The second group of three that confirms findings. */
 export const confirmCost = (c: Costs, visit?: LikelyVisit) => siteCost(c, 3, visit) - c.prepare;
 

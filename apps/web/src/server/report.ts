@@ -2,7 +2,7 @@
 import "server-only";
 import { landing } from "@climbos/cloud/same";
 import type { Result } from "@climbos/cloud/client";
-import { accessHtml, campaign, campaignHtml, faceOf, faceUrl, inLanguage, journey, journeyHtml, languages, phrases, reportHtml, slidesHtml, versusHtml, type Brand, type ReportPart, type Run } from "@climbos/engine";
+import { accessHtml, campaign, campaignHtml, faceOf, faceUrl, inLanguage, journey, journeyHtml, languages, phrases, reportHtml, slidesHtml, versusHtml, withoutCompetitors, type Brand, type ReportPart, type Run } from "@climbos/engine";
 import { AD_UNFINISHED } from "@climbos/cloud/journeys";
 import { brokenParts } from "@/lib/campaign";
 import { isOver, journeyNow } from "@/lib/journey";
@@ -80,9 +80,11 @@ export async function textsOf(who: Who, uuid: string, language: string) {
   if (stored.status !== "finished") throw new CloudError("invalid", "The report is ready when the test has finished.");
   const run = assemble(stored);
   const [brand, previous, kept, panel] = await Promise.all([cloud("shares.brand", { ...who, report: true }).then((b) => b && { ...b, logo: undefined }), previousOf(who, uuid), cloud("afterwards.text", { ...who, uuid, key: `language:${language}` }), panelBefore(who, uuid, run)]);
+  // A link that hides the competitors' names says some things in other words.
+  const hides = run.setup.battle !== undefined && (await cloud("shares.of", { token: who.token, team: await teamOf(who), uuid }))?.hidesNames === true;
   const known = kept ? (JSON.parse(kept) as Record<string, string>) : {};
   const names = [...run.setup.personas.flatMap((p) => [p.name, p.name.split(" ")[0]!]), run.site?.name ?? "", brand?.company ?? "", "climbOS"], picture = () => "";
-  const all = new Set([{ previous, panel, pdf: true }, { previous, panel, pdf: false }, {}].flatMap((o) => phrases(reportHtml(run, { brand, timeZone: "UTC", picture, fromAd: landing(stored), ...o }), names)));
+  const all = new Set([{ previous, panel, pdf: true }, { previous, panel, pdf: false }, {}].flatMap((o) => phrases(reportHtml(run, { brand, timeZone: "UTC", picture, fromAd: landing(stored), ...o }), names)).concat(hides ? phrases(reportHtml(withoutCompetitors(run), { brand, timeZone: "UTC", picture }), names) : []));
   return { known, missing: [...all].filter((t) => !Object.hasOwn(known, t)) };
 }
 /** Both sides of a comparison. An ad and its page are ready once the ad test has finished and the page’s test is over, with or without a report: when nobody clicked, that is the result. */

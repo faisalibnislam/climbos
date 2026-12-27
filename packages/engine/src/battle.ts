@@ -91,7 +91,7 @@ const pathOf = (u: URL) => pathAt(u).replace(/^\/[a-z]{2}(?:[-_][a-z]{2})?(?=\/|
 export function sameTwice(sites: readonly OpenSite[]): NotVisited[] {
   const kept: OpenSite[] = [], out: NotVisited[] = [];
   for (const s of [...sites].sort((a, b) => Number(b.own) - Number(a.own))) {
-    const twin = kept.find((k) => homes(k).some((x) => homes(s).some((y) => hostAt(x) === hostAt(y) && `${pathOf(y)}/`.startsWith(`${pathOf(x)}/`))));
+    const twin = kept.find((k) => homes(k).some((x) => homes(s).some((y) => hostAt(x) === hostAt(y) && (`${pathOf(y)}/`.startsWith(`${pathOf(x)}/`) || `${pathOf(x)}/`.startsWith(`${pathOf(y)}/`)))));
     if (twin) out.push({ site: s.id, why: `It is the same website as ${namesOf(sites).get(twin.id)}.` }); else kept.push(s);
   }
   return out;

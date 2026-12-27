@@ -103,10 +103,10 @@ export function findingsAt(run: Run, people: Visit[]): Finding[] {
 
 // Since last time
 
-type Listed = { uuid: string; status: string; date: number; kind: string; subject: string | null; title: string | null; audienceSet: string | null; condition: string | null; visitors: number };
+type Listed = { uuid: string; status: string; date: number; kind: string; subject: string | null; title: string | null; audienceSet: string | null; condition: string | null; /** Buyers chose between websites, so nobody stood on this one's hill. */ battle?: boolean; visitors: number };
 /** The test before this one that could have had the same people. Whether it did is known once it is read. One that isn't of a website follows only the test it was started again from. */
 export function testBefore(tests: Listed[], now: { uuid: string; date: number; kind: string; subject: string | null; title: string | null; again?: string | null; visitors: number; audience: { set: string } | null }): string | null {
-  return tests.filter((t) => t.uuid !== now.uuid && t.status === "finished" && t.date < now.date && t.kind === now.kind && t.subject === now.subject && (!now.subject || t.uuid === now.again) && !t.condition && t.audienceSet === (now.audience?.set ?? null) && t.visitors === now.visitors).sort((a, b) => b.date - a.date)[0]?.uuid ?? null;
+  return tests.filter((t) => t.uuid !== now.uuid && t.status === "finished" && t.date < now.date && t.kind === now.kind && t.subject === now.subject && (!now.subject || t.uuid === now.again) && !t.condition && !t.battle && t.audienceSet === (now.audience?.set ?? null) && t.visitors === now.visitors).sort((a, b) => b.date - a.date)[0]?.uuid ?? null;
 }
 export type Move = { visit: Visit; before: Visit; from: number; to: number };
 export type Since = { moves: Move[]; further: number; sooner: number; both: number };

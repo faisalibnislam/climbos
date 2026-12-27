@@ -1,10 +1,11 @@
 "use client";
 // A running test, step by step: one visitor on the stage, everyone else in the roster.
 import { useEffect, useMemo, useState } from "react";
-import { byParts, completed, countedIn, endTitle, is, isComplete, isFriction, kindOf, overProblem, reportWords, stepDid, stepPage, title, viewport, type Act, type Run, type Setup, type SubjectType, type Visit } from "@climbos/engine";
+import { byParts, completed, countedIn, endTitle, is, isComplete, isFriction, kindOf, onPlace, siteOf, overProblem, reportWords, stepDid, stepPage, title, viewport, type Act, type Run, type Setup, type SubjectType, type Visit } from "@climbos/engine";
 import { wordsOf } from "@/lib/test-types";
 import { lower, plural } from "@/lib/format";
 import { cx, Icon, type IconName, Meter } from "@/ui/kit";
+import { choseSaid } from "./report-battle";
 import { isNegative, moodIcon, StepPicture, type Stored } from "./test";
 import { Badge } from "./visitors";
 
@@ -24,6 +25,7 @@ export function did(a: Act, /** Leaving, in the kind’s words. */ left = "Left 
     case "escape": return "Pressed Escape";
     case "wait": return "Waited for the page";
     case "leave": return left;
+    case "list": return "Went back to the list";
     case "go_on": return "Went on";
   }
 }
@@ -62,15 +64,17 @@ export const LIVE_WORDS: Partial<Record<SubjectType, typeof WEBSITE_WORDS>> = {
   shelf: { steps: ["Getting it ready", "Who is shopping", "Choosing"], seen: "Questions asked", now: "Choosing now", arriving: "Walking up to it.", left: "Done", doing: "choosing" },
   support: { steps: ["Reading the replies", "What they had asked", "Reading the reply"], seen: "Replies seen", now: "Reading now", arriving: "Opening the reply.", left: "Left the support reply", doing: "reading" },
 };
+/** Buyers who compare several websites, starting from a list of them. */
+const BATTLE_WORDS: typeof WEBSITE_WORDS = { steps: ["Opening the websites", "Getting the lists ready", "Choosing"], seen: "Websites opened", now: "Comparing now", arriving: "Reading the list.", left: "Stopped looking", doing: "comparing" };
 /** What is read, watched or heard part by part, whatever it is. */
 function partWords(setup: Pick<Setup, "subject">): typeof WEBSITE_WORDS {
   const { thing, doing } = reportWords({ setup: setup as Setup, visits: [] } as unknown as Run), verb = { reading: "read", watching: "watch", listening: "listen" }[doing], Doing = `${doing[0]!.toUpperCase()}${doing.slice(1)}`;
   return { steps: [`Reading the ${thing}`, `Reasons to ${verb}`, Doing], seen: `Parts ${{ reading: "read", watching: "seen", listening: "heard" }[doing]}`, now: `${Doing} now`, arriving: `Starting the ${thing}.`, left: "Stopped here", doing };
 }
-export const liveWords = (setup: Pick<Setup, "subject">) => LIVE_WORDS[kindOf(setup as Setup).type] ?? (byParts({ setup: setup as Setup }) ? partWords(setup) : WEBSITE_WORDS);
+export const liveWords = (setup: Pick<Setup, "subject" | "battle">) => setup.battle ? BATTLE_WORDS : LIVE_WORDS[kindOf(setup as Setup).type] ?? (byParts({ setup: setup as Setup }) ? partWords(setup) : WEBSITE_WORDS);
 /** What the runner says it is doing. Its fixed texts are a website's, so a test of something else puts them in its own words. */
-export function stageOf(setup: Pick<Setup, "subject">, stage: string | null): string | null {
-  if (!setup.subject || !stage) return stage;
+export function stageOf(setup: Pick<Setup, "subject" | "battle">, stage: string | null): string | null {
+  if (!(setup.subject || setup.battle) || !stage) return stage;
   const w = liveWords(setup), first = w.steps[0]!;
   return ({ "Checking the site": first, "Reading the site": first, "Visitors are browsing": `${wordsOf(setup).Many} are ${w.doing}` } as Record<string, string>)[stage] ?? stage;
 }
@@ -107,7 +111,7 @@ export function LiveDetail({ run, info, picked = null, onPick: setPicked = () =>
       <Counters run={run} />
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div id="live-stage" className="flex min-w-0 scroll-mt-4 flex-col gap-4">
-          {watched && <Stage run={info.uuid} called={(s) => stepPage(run, s)} words={liveWords(run.setup)} visit={watched} following={!picked} onFollow={() => setPicked(null)} />}
+          {watched && <Stage run={info.uuid} called={(s) => onPlace(run, s) ?? stepPage(run, s)} words={liveWords(run.setup)} visit={watched} following={!picked} onFollow={() => setPicked(null)} />}
           <Impressions run={run} onPick={setPicked} />
         </div>
         <div id="live-people" className="flex min-w-0 scroll-mt-4 flex-col gap-4 lg:sticky lg:top-0 lg:max-h-[calc(100dvh-200px)]">
@@ -137,15 +141,15 @@ function Phases({ run, info }: { run: Run; info: Stored }) {
 
 export function Counters({ run }: { run: Run }) {
   const steps = run.visits.flatMap((v) => v.steps), done = completed(run), w = liveWords(run.setup);
-  const parts = byParts(run), counted = countedIn(run) !== null, stats: [string, number, IconName][] = [
-    [w.seen, parts ? Math.max(0, ...steps.map((s) => s.part ?? 0)) : new Set(steps.map((s) => s.url.split("#")[0])).size, parts ? "file-lines" : "globe"],
+  const parts = byParts(run), /* Nobody leaves over a problem where people only answer, nor where a buyer who gives up gives up on several websites. */ counted = countedIn(run) !== null || run.setup.battle !== undefined, stats: [string, number, IconName][] = [
+    [w.seen, parts ? Math.max(0, ...steps.map((s) => s.part ?? 0)) : run.setup.battle ? new Set(steps.flatMap((s) => siteOf(s, run.setup) ?? [])).size : new Set(steps.map((s) => s.url.split("#")[0])).size, parts ? "file-lines" : "globe"],
     ...(parts ? [] : [["Clicks and typing", steps.filter((s) => ["click", "type", "choose"].includes(s.act.action)).length, "arrow-pointer"] as [string, number, IconName]]),
     [w.now, run.visits.filter((v) => is(v.status, "browsing")).length, "users"],
     ...(counted ? [] : [[parts ? "Put off by something" : "Left over a problem", done.filter((v) => overProblem(run, v)).length, "triangle-exclamation"] as [string, number, IconName]]),
     ["Done", done.length, "circle-check"],
   ];
   return (
-    <dl className={cx("grid grid-cols-2 gap-2.5", counted ? "sm:grid-cols-3" : parts ? "sm:grid-cols-4" : "sm:grid-cols-3 lg:grid-cols-5")}>
+    <dl className={cx("grid grid-cols-2 gap-2.5", run.setup.battle ? "sm:grid-cols-4" : counted ? "sm:grid-cols-3" : parts ? "sm:grid-cols-4" : "sm:grid-cols-3 lg:grid-cols-5")}>
       {stats.map(([k, n, icon]) => (
         // Each name comes before its figure, straight in the list, so a screen reader pairs them. The figure is drawn on top.
         <div key={k} className="relative flex min-w-0 flex-col-reverse justify-center rounded-card border border-line-2 bg-surface py-2.5 pr-3.5 pl-10">
@@ -221,7 +225,7 @@ function Roster({ run, visits, name, watched, onPick }: { run: Run; visits: Visi
       <ul className="min-h-0 flex-1 overflow-y-auto p-1.5">
         {list.map((v) => {
           const s = v.status, step = v.steps.at(-1), on = v.id === watched;
-          const state = is(s, "waiting") ? "Waiting" : is(s, "browsing") ? (step ? (step.part ? stepPage(run, step) : `${stepName(step, v.steps.length)} · ${doneAt(v, step, words.left)}`) : "Arriving") : is(s, "interview") ? "Answering questions" : is(s, "finished") ? countedIn(run) ? "Done" : `${byParts(run) ? "Ended" : "Left"}: ${lower(endTitle(run, v))}` : is(s, "stopped") ? "Stopped" : "Couldn’t finish";
+          const state = is(s, "waiting") ? "Waiting" : is(s, "browsing") ? (step ? (step.part ? stepPage(run, step) : `${onPlace(run, step) ?? stepName(step, v.steps.length)} · ${doneAt(v, step, words.left)}`) : "Arriving") : is(s, "interview") ? "Answering questions" : is(s, "finished") ? choseSaid(run, v) ?? (countedIn(run) ? "Done" : `${byParts(run) ? "Ended" : "Left"}: ${lower(endTitle(run, v))}`) : is(s, "stopped") ? "Stopped" : "Couldn’t finish";
           return (
             <li key={v.id}>
               <button type="button" aria-current={on || undefined} onClick={() => onPick(v.id)} className={cx("flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left", on ? "bg-lime-soft/50" : "hover:bg-hover")}>

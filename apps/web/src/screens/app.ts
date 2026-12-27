@@ -2,6 +2,7 @@
 import { createContext, useContext } from "react";
 import type { Condition, Persona, Setup, SubjectType } from "@climbos/engine";
 import type { Answer } from "@/lib/call";
+import type { BattleDraft } from "@/lib/battle-form";
 import type { Origin } from "@/lib/connect";
 
 export type Me = Extract<Answer<"auth.me">, { stage: "full" }>;
@@ -57,6 +58,7 @@ export type Draft = Pick<Setup, "mode" | "task" | "devices" | "ready"> & { addre
   /** Set when the website's panel tests it instead of a group. The panel the website has now is the one used. */ panel?: string;
   /** Set when the website is a translation: its language, empty until chosen, and the address of the original. Only people who read it take part. */ translated?: { language: string; from: string };
   /** Set while the form of a whole campaign is shown: its kind of ad, its one spending limit as typed, and what was last asked for with the key it was asked with. The ad and the emails are kept as their own types. */ campaign?: { ad: "searchAd" | "socialAd"; limit: string; asked?: { body: string; key: string } };
+  /** What was typed for a Competitor battle, kept while another type is shown, and whether its form is the one shown (new-test-battle.tsx). The team's own website is `address`. */ battle?: BattleDraft; battling?: true;
   /** The test this one was started again from, which is the only one a test of anything but a website is compared with. Gone once another type is chosen. */ again?: string;
   /** The competitor watch this test was opened from, and the website it watches. */ watch?: { id: string; host: string } };
 /** Whether 3 more people confirm the findings when the form doesn't say: only a quick check of an email, where three readers are few to go on. */
