@@ -3,7 +3,7 @@
 // A picture somebody adds is trimmed to its content and stands as high as the others, so nobody is told apart by a white frame.
 import { fnv1a, shelfOrders, type OnShelf, type Shelf, type ShelfForm } from "@climbos/engine";
 import { closePicture, shelfPicture } from "@climbos/cloud/uploads";
-import { art, artOf, dice, SANS, write, type Box, type Cover, type Ctx } from "./first-look";
+import { art, artOf, coloursOf, dice, SANS, write, type Box, type Cover, type Ctx } from "./first-look";
 import { CLOSE, SHELF } from "./idea-words";
 import { CANT_OPEN, jpeg } from "./picture";
 
@@ -90,13 +90,40 @@ function pack(c: Ctx, t: OnShelf, b: Box, drawn: string) {
   c.restore();
   if (roof) { c.fillStyle = p[1]; c.beginPath(); c.moveTo(x, y + 1); c.lineTo(x + w * 0.1, b.y + roof * 0.35); c.lineTo(x + w * 0.9, b.y + roof * 0.35); c.lineTo(x + w, y + 1); c.fill(); c.fillStyle = p[2]; c.fillRect(x + w * 0.1, b.y, w * 0.8, roof * 0.4); }
 }
+/** What is sold in a pack and seen in it: food and drink, and little else. The last word of what people search for says it, so a coffee table is a table. */
+const PACKED = /^(?:drinks?|beverages?|milks?|juices?|smoothies?|water|sodas?|lemonades?|coffees?|espresso|teas?|cocoa|beers?|ales?|lagers?|ciders?|wines?|gins?|whisk(?:e?y|ies)|vodkas?|rums?|kombucha|foods?|snacks?|crisps|chips|crackers?|popcorn|pretzels|nuts|almonds|cashews|peanuts|chocolates?|cand(?:y|ies)|sweets|gum|cookies?|biscuits?|cakes?|brownies?|breads?|buns|bagels?|cereals?|granola|muesli|porridge|oats|oatmeal|rice|pasta|noodles|spaghetti|flour|sugar|salt|pepper|spices?|herbs|seasonings?|sauces?|ketchup|mustard|mayonnaise|mayo|dressings?|vinegar|oils?|butter|margarine|cheeses?|yogh?urts?|creams?|ice-cream|eggs|honey|jams?|marmalades?|syrups?|spreads?|hummus|soups?|broths?|beans|lentils|chickpeas|tofu|tuna|sausages?|bacon|ham|jerky|pizzas?|meals?|supplements?|vitamins?|gumm(?:y|ies)|kibble|treats?)$/i;
+/** Those that are food only when another word says so: a protein bar, but not a pull-up bar. */
+const MAYBE = /^(?:bars?|powders?|mix(?:es)?|balls?|bites?|capsules|pods|sticks?|rolls?|drops|shots?)$/i, FOOD = /\b(?:protein|snack|energy|chocolate|cereal|granola|oat|fruit|nut|coffee|tea|cocoa|milk|baking|cake|pancake|soup|spice|collagen|electrolyte|cheese|vegan|ginger|vitamin)s?\b/i;
+export function inPack(what: string): boolean {
+  const last = what.split(/\s+(?:for|with|without|from|in|to|near)\s+|[,;(]/i)[0]!.split(/\s+of\s+/i).at(-1)!.trim().split(/\s+/).at(-1) ?? "", word = last.replace(/[^\p{L}\p{M}-]/gu, "");
+  return PACKED.test(word) || (MAYBE.test(word) && FOOD.test(what));
+}
+const GROUND = "#f1f1ed";
+/** A thing of any other kind, on a results page: a plain tile with one simple shape on it. It shows nothing of what the thing looks like, and is never a carton that nobody searched for. */
+function tile(c: Ctx, b: Box, drawn: string) {
+  const [, one, two] = coloursOf(drawn), { picture } = artOf(drawn), s = Math.min(b.w, b.h), cx = b.x + b.w / 2, cy = b.y + b.h / 2, r = s * 0.27;
+  const shape = (fill: string, path: () => void) => { c.fillStyle = fill; c.beginPath(); path(); c.fill(); };
+  c.save(); round(c, b, 8, GROUND);
+  if (picture === 0) { shape(one, () => c.arc(cx, cy, r, 0, 7)); shape(two, () => c.arc(cx + r * 0.35, cy + r * 0.35, r * 0.45, 0, 7)); }
+  else if (picture === 1) shape(one, () => c.roundRect(cx - r, cy - r, r * 2, r * 2, r * 0.35));
+  else if (picture === 2) { shape(one, () => c.arc(cx, cy + r * 0.1, r, Math.PI, 0)); shape(two, () => c.roundRect(cx - r, cy + r * 0.25, r * 2, r * 0.4, r * 0.2)); }
+  else if (picture === 3) { shape(one, () => c.arc(cx, cy, r, 0, 7)); shape(GROUND, () => c.arc(cx, cy, r * 0.52, 0, 7)); }
+  else if (picture === 4) for (const [fill, y] of [[one, -0.75], [two, -0.2], [one, 0.35]] as const) shape(fill, () => c.roundRect(cx - r * 1.15, cy + r * y, r * 2.3, r * 0.4, r * 0.2));
+  else if (picture === 5) { shape(one, () => c.arc(cx - r * 0.45, cy, r * 0.75, 0, 7)); shape(two, () => c.arc(cx + r * 0.55, cy, r * 0.75, 0, 7)); }
+  else if (picture === 6) shape(one, () => { c.moveTo(cx, cy - r * 1.1); c.lineTo(cx + r * 1.1, cy); c.lineTo(cx, cy + r * 1.1); c.lineTo(cx - r * 1.1, cy); });
+  else { shape(one, () => c.roundRect(cx - r * 0.95, cy - r, r * 0.85, r * 2, r * 0.42)); shape(two, () => c.roundRect(cx + r * 0.1, cy - r * 0.4, r * 0.85, r * 1.4, r * 0.42)); }
+  c.restore();
+}
 /** Somebody's own picture, standing where a drawn one would. */
 function own(c: Ctx, picture: Cover, b: Box, ground: boolean) {
   const at = fitted(picture, { x: b.x + b.w * 0.05, y: b.y, w: b.w * 0.9, h: b.h });
   if (ground) { c.save(); c.fillStyle = "rgba(30,30,20,.22)"; c.beginPath(); c.ellipse(at.x + at.w / 2, at.y + at.h, at.w * 0.54, b.h * 0.022, 0, 0, 7); c.fill(); c.restore(); }
   c.drawImage(picture, at.x, at.y, at.w, at.h);
 }
-const thing = (c: Ctx, p: Paint, b: Box) => (p.picture ? own(c, p.picture, b, true) : pack(c, p.thing, b, p.drawn ?? p.thing.name));
+/** One thing in its place. Among tiles a picture somebody added stands on the same ground as the rest. */
+const thing = (c: Ctx, p: Paint, b: Box, packed: boolean) => (p.picture ? (packed || round(c, b, 8, GROUND), own(c, p.picture, packed ? b : { ...b, y: b.y + 6, h: b.h - 12 }, packed)) : packed ? pack(c, p.thing, b, p.drawn ?? p.thing.name) : tile(c, b, p.drawn ?? p.thing.name));
+/** On a shop’s shelf everything stands in a pack. On a results page only what is sold in one does. */
+const packs = (s: Pick<Shelf, "form" | "what">) => s.form === "packaging" || inPack(s.what);
 /** A business has no pack: its picture fills a square, and so does the drawing of one that has none. */
 function sign(c: Ctx, p: Paint, b: Box) {
   c.save(); c.beginPath(); c.roundRect(b.x, b.y, b.w, b.h, 10); c.clip();
@@ -115,7 +142,7 @@ function shop(c: Ctx, here: Paint[], places: Box[]) {
     if (t.price) write(c, t.price, { x: x + 56, y: y + 8, w: w - 68, h: 34 }, { size: 27, least: 16, most: 1, font: SANS, color: INK, bold: true });
     const at = t.price ? y + 45 : y + 14, inset = t.price ? 14 : 56, end = write(c, t.name, { x: x + inset, y: at, w: w - inset - 12, h: 22 }, { size: 18, least: 14, most: 1, font: SANS, color: INK, bold: true });
     if (t.line) write(c, t.line, { x: x + inset, y: end, w: w - inset - 12, h: 20 }, { size: 15, least: 12, most: 1, font: SANS, color: SOFT });
-    thing(c, p, { x: b.x, y: floor - high, w: b.w, h: high });
+    thing(c, p, { x: b.x, y: floor - high, w: b.w, h: high }, true);
   });
 }
 /** The line over what came up: what they had searched for. */
@@ -131,7 +158,7 @@ function results(c: Ctx, s: Shelf, here: Paint[], places: Box[]) {
   here.forEach((p, i) => {
     const b = places[i]!, t = p.thing, card = { x: b.x + 14, y: b.y + 4, w: b.w - 28, h: b.h - 18 }, x = card.x + 16, w = card.w - 32, high = 208;
     round(c, card, 12, "#ffffff"); c.fillStyle = "#e9eae5"; c.fillRect(card.x + 16, card.y + high + 24, card.w - 32, 1);
-    thing(c, p, { x: card.x + 20, y: card.y + 16, w: card.w - 40, h: high }); letter(c, t, card.x + 30, card.y + 30);
+    thing(c, p, { x: card.x + 20, y: card.y + 16, w: card.w - 40, h: high }, packs(s)); letter(c, t, card.x + 30, card.y + 30);
     let y = write(c, t.name, { x, y: card.y + high + 36, w, h: 46 }, { size: 20, least: 16, most: t.line ? 1 : 2, font: SANS, color: INK, bold: true });
     if (t.line) y = write(c, t.line, { x, y: y + 1, w, h: 22 }, { size: 16, least: 13, most: 1, font: SANS, color: SOFT });
     if (t.rating) { stars(c, t.rating, x, y + 17, 17); y += 32; }
@@ -169,11 +196,11 @@ export function scene(c: Ctx, s: Shelf, here: Paint[]) {
   if (s.form === "packaging") shop(c, here, places); else if (s.form === "listing") results(c, s, here, places); else nearby(c, s, here, places);
 }
 /** One thing by itself, large, with its letter and name under it. */
-function closer(c: Ctx, form: ShelfForm, p: Paint, whole: boolean) {
+function closer(c: Ctx, s: Shelf, p: Paint, whole: boolean) {
   const { width: w, height: h } = CLOSE, foot = 78;
   c.fillStyle = "#f3f2ed"; c.fillRect(0, 0, w, h); c.fillStyle = "#ffffff"; c.fillRect(0, h - foot, w, foot);
   if (whole && p.picture) { const at = fitted(p.picture, { x: 20, y: 20, w: w - 40, h: h - foot - 40 }); c.drawImage(p.picture, at.x, 20 + (h - foot - 40 - at.h) / 2, at.w, at.h); }
-  else if (form === "local") sign(c, p, { x: 20, y: 20, w: w - 40, h: h - foot - 40 }); else thing(c, p, { x: 60, y: 28, w: w - 120, h: h - foot - 60 });
+  else if (s.form === "local") sign(c, p, { x: 20, y: 20, w: w - 40, h: h - foot - 40 }); else thing(c, p, { x: 60, y: 28, w: w - 120, h: h - foot - 60 }, packs(s));
   letter(c, p.thing, 44, h - foot / 2, 20); write(c, p.thing.name, { x: 80, y: h - foot / 2 - 17, w: w - 110, h: 34 }, { size: 26, least: 16, most: 1, font: SANS, color: INK, bold: true });
 }
 
@@ -206,7 +233,7 @@ export async function drawClose(s: Shelf, pictures: Record<string, Pictures>): P
   const out: File[] = [], drawn = drawings(s);
   for (const t of s.things) {
     const { front, close = [] } = pictures[t.id] ?? {}, shown: { blob?: Blob; whole: boolean }[] = close.length ? close.map((blob) => ({ blob, whole: true })) : [{ blob: front, whole: false }];
-    for (const [n, { blob, whole }] of shown.entries()) { const { canvas, c } = canvasOf(CLOSE.width, CLOSE.height); closer(c, s.form, { thing: t, drawn: drawn[t.id], ...(blob ? { picture: whole || s.form === "local" ? await opened(blob) : await cutOut(blob) } : {}) }, whole); out.push(new File([await jpeg(canvas, DRAWN)], closePicture(t.id, n + 1), { type: "image/jpeg" })); }
+    for (const [n, { blob, whole }] of shown.entries()) { const { canvas, c } = canvasOf(CLOSE.width, CLOSE.height); closer(c, s, { thing: t, drawn: drawn[t.id], ...(blob ? { picture: whole || s.form === "local" ? await opened(blob) : await cutOut(blob) } : {}) }, whole); out.push(new File([await jpeg(canvas, DRAWN)], closePicture(t.id, n + 1), { type: "image/jpeg" })); }
   }
   return out;
 }

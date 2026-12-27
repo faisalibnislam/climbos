@@ -18,7 +18,7 @@ export type Shelf = { form: ShelfForm; /** What people are after, such as "oat d
 export const MOST_ADDED = 5;
 export const LETTERS = ["A", "B", "C", "D", "E", "F"] as const;
 
-type MadeUp = { name: string; price: number; rating?: number; place?: number; line: string; text: string };
+type MadeUp = { name: string; /** Its name before what it is, where that differs: “Plainday Services” and “Plainday Plumbing”. */ short?: string; price: number; rating?: number; place?: number; line: string; text: string };
 /** Somebody's words on one line of ours, short, and unable to close the quotes around them. */
 const clean = (t: unknown, most = 80) => (typeof t === "string" ? [...unseen(t.replace(/[“”"„«»]/g, "")).trim()].slice(0, most).join("").trim() : "");
 const FIGURE = /\d(?:[\d.,'’ \u00a0\u202f]*\d)?/;
@@ -52,6 +52,31 @@ function added(subject: Subject): OnShelf[] {
 /** The names of the rivals somebody added. Outside the team they are left out, see `onShelf`. */
 export const rivalNames = (subject: Subject): string[] => added(subject).map((r) => r.name);
 
+/** Words that say nothing of what a thing is. */
+const LITTLE = new Set(["a", "an", "the", "of", "for", "with", "and", "or", "in", "on", "to", "near", "me", "my", "new", "good", "best"]);
+const wordsOf = (t: string) => t.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+/** Whether two words name the same thing: “stand” and “stands”, “plumber” and “plumbing”. */
+function akin(a: string, b: string): boolean {
+  let same = 0;
+  while (same < a.length && a[same] === b[same]) same++;
+  return a === b || (same >= 4 && same >= Math.max(a.length, b.length) * 0.6);
+}
+/**
+ * The words with which a name or a line of the tested one says what the thing is, as they are written there: “laptop stand” in “Fold-flat laptop stand”.
+ * Empty when it doesn't say it. Its rivals then say it with the same words in the same place, or shoppers would find only one that is what they came for.
+ */
+function saysWhat(t: string, what: string): string {
+  const at = t.toLowerCase().indexOf(what.toLowerCase());
+  // Where words aren't set apart by spaces, all of it is one word.
+  if (what && at >= 0) return tidy(t, t.slice(at, at + what.length));
+  const sought = wordsOf(what.toLowerCase()).filter((w) => w.length > 1 && !LITTLE.has(w));
+  return tidy(t, wordsOf(t).filter((w) => sought.some((s) => akin(w.toLowerCase(), s))).join(" "));
+}
+/** A capital that is only there because the name begins with it goes, when the next word has none. */
+const tidy = (t: string, said: string) => (said.includes(" ") && t.startsWith(said.split(" ")[0]!) && !/^\p{Lu}/u.test(said.split(" ")[1]!) ? lower(said) : said);
+const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1), upper = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+const ARTICLE = /^(?:an?|the|some)\s+/i;
+
 /** Everything that stands there, read from the test alone, so it is the same each time. With rivals of its own a test has no made-up ones. */
 export function readShelf(subject: Subject): Shelf {
   const form = shelfForm(subject), name = clean(subject.fields.name) || clean(subject.title);
@@ -59,11 +84,12 @@ export function readShelf(subject: Subject): Shelf {
   const real = added(subject).filter((r) => r.name.toLowerCase() !== name.toLowerCase()), made = (shared[form] as MadeUp[]).filter((r) => !r.name.toLowerCase().startsWith(name.toLowerCase()));
   // A shop's shelf has no stars on it, and only a business is somewhere.
   const price = clean(subject.fields.price, 40), prices = real.length ? null : around(price, made.map((r) => r.price)), star = form === "packaging" ? null : stars(subject.fields.rating), place = form === "local" ? clean(subject.fields.place, 40) : "", places = real.length ? null : around(place, made.map((r) => r.place ?? 1.5)), line = clean(subject.fields.line, 120), text = subject.text?.trim();
+  const what = clean(subject.fields.what, 60), thing = what.replace(ARTICLE, ""), inName = saysWhat(name, thing), inLine = saysWhat(line, thing);
   const own: OnShelf = { id: "", name, ...(price && (real.length || prices) ? { price } : {}), ...(star ? { rating: star.toFixed(1) } : {}), ...(line ? { line } : {}), ...(place && (real.length || places) ? { place } : {}), ...(text ? { text } : {}), own: true };
   const others: OnShelf[] = real.length ? real.map((r) => { const { rating, place: far, ...rest } = r; return { ...rest, ...(rating && form !== "packaging" ? { rating } : {}), ...(far && form === "local" ? { place: far } : {}) }; })
-    : made.map((r, i) => ({ id: "", name: r.name, ...(prices ? { price: prices[i]! } : {}), ...(star ? { rating: Math.min(4.9, Math.max(3, star + (r.rating ?? 0))).toFixed(1) } : {}), ...(line ? { line: r.line } : {}), ...(places ? { place: places[i]! } : {}), text: r.text }));
+    : made.map((r, i) => ({ id: "", name: inName ? `${r.short ?? r.name} ${inName}` : r.name, ...(prices ? { price: prices[i]! } : {}), ...(star ? { rating: Math.min(4.9, Math.max(3, star + (r.rating ?? 0))).toFixed(1) } : {}), ...(line ? { line: inLine ? `${upper(inLine)}, ${lower(r.line)}` : r.line } : {}), ...(places ? { place: places[i]! } : {}), text: r.text }));
   const key = (t: OnShelf) => t.name.toLowerCase();
-  return { form, what: clean(subject.fields.what, 60), things: [own, ...others].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)).map((t, i) => ({ ...t, id: LETTERS[i]! })) };
+  return { form, what, things: [own, ...others].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)).map((t, i) => ({ ...t, id: LETTERS[i]! })) };
 }
 
 /** How many orders there are. The pictures are drawn in these too, and a visitor gets the one at their place in the group. */

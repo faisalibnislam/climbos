@@ -80,6 +80,8 @@ const BRIGHT: Palette[] = [["#ffd45e", "#e9573f", "#3b8fb5", "#3a2512"], ["#a9dc
 
 /** Which of the eight pictures a title gives, and in which colours. */
 export const artOf = (title: string, bright = false): { colours: number; picture: number } => { const roll = dice(fnv1a(title)); return { colours: Math.floor(roll() * (bright ? BRIGHT : PALETTES).length), picture: Math.floor(roll() * 8) }; };
+/** The colours a drawing is made in: its ground, two that go with it and one for words. */
+export const coloursOf = (title: string): Palette => PALETTES[artOf(title).colours]!;
 /** One of eight simple pictures. What is drawn and in which colours comes from the title alone. */
 export function art(c: Ctx, b: Box, title: string, bright: boolean): Palette {
   const roll = dice(fnv1a(title)), set = bright ? BRIGHT : PALETTES, p = set[Math.floor(roll() * set.length)]!, { x, y, w, h } = b, s = Math.min(w, h), pick = Math.floor(roll() * 8), low = y + h;

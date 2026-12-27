@@ -14,7 +14,7 @@
     { "name": "Quillmere", "price": 1.1, "rating": 0.3, "line": "For every day", "text": "Five pictures of it in use and one with its measurements. Comes in two days, 30 days to send it back. Reviews say that it is just as described." }
   ],
   "local": [
-    { "name": "Plainday Services", "price": 0.7, "rating": -0.4, "place": 1.8, "line": "Fair prices, no fuss", "text": "Open Monday to Saturday from 7 to 19. No pictures. Reviews praise the price, and two say that nobody rang back." },
+    { "name": "Plainday Services", "short": "Plainday", "price": 0.7, "rating": -0.4, "place": 1.8, "line": "Fair prices, no fuss", "text": "Open Monday to Saturday from 7 to 19. No pictures. Reviews praise the price, and two say that nobody rang back." },
     { "name": "Fennimoor & Daughter", "price": 1.22, "rating": 0.2, "place": 1.3, "line": "In the town for three generations", "text": "Open Monday to Friday from 8 to 17. Pictures of the two owners. Reviews say they are friendly and careful, and that you wait a week or two." },
     { "name": "Taviso", "price": 0.86, "rating": -0.2, "place": 0.6, "line": "There within the hour", "text": "Open day and night. A form in place of a phone number. Reviews are mixed: quick, but some paid more than they were told." },
     { "name": "Ostrand & Lane", "price": 1.45, "rating": 0.1, "place": 2.2, "line": "Done properly, or not at all", "text": "Open Tuesday to Friday, by appointment. Pictures of finished work. Only a few reviews, nearly all of them kind." },

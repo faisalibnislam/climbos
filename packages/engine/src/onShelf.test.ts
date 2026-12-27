@@ -49,6 +49,23 @@ describe("a shelf", () => {
     expect(E.readShelf(subject("listing", { fields: { rating: "" } })).things.every((t) => t.rating === undefined)).toBe(true);
     expect(E.readShelf(subject("listing", { fields: { line: "" } })).things.every((t) => t.line === undefined)).toBe(true);
   });
+  it("has rivals that say what they are with the words and in the place the tested one does, so it isn't the only one that is what people came for", () => {
+    const of = (form: string, what: string, title: string, line = "") => { const { things } = E.readShelf(subject(form, { title, fields: { what, line, name: "" } })); return things.filter((t) => !t.own).map((t) => [t.name, t.line ?? ""] as const); };
+    for (const [name] of of("listing", "a laptop stand", "Fold-flat laptop stand")) expect(name).toMatch(/^\S.* laptop stand$/);
+    for (const [name, line] of of("listing", "laptop stands", "Laptop stand, foldable", "Folds flat")) { expect(name).toMatch(/ laptop stand$/); expect(line).not.toMatch(/stand/i); }
+    for (const [name, line] of of("packaging", "oat drink", "Norrland", "Oat drink for coffee")) { expect(name).not.toMatch(/oat/i); expect(line).toMatch(/^Oat drink, [a-z]/); }
+    // Only as much as the tested one says, and in the form it says it.
+    for (const [name] of of("packaging", "oat drink", "Norrland Oat")) expect(name).toMatch(/ Oat$/);
+    expect(of("local", "a plumber", "Harris Plumbing").map(([name]) => name).sort()).toEqual(["Fennimoor & Daughter Plumbing", "Ostrand & Lane Plumbing", "Plainday Plumbing", "Quillmere Road Plumbing", "Taviso Plumbing"]);
+    for (const [name] of of("listing", "ノートパソコンスタンド", "折りたたみノートパソコンスタンド")) expect(name).toMatch(/ノートパソコンスタンド$/);
+    // One that says it nowhere has rivals that don't either, or it would be told apart by saying less.
+    for (const [name, line] of of("listing", "a laptop stand", "Foldy", "Folds flat")) expect(`${name} ${line}`).not.toMatch(/laptop|stand/i);
+    for (const form of E.SHELF_FORMS) for (const what of ["", "for the", "a b"]) expect(of(form, what, "Foldy", "Made for the road").map(([name]) => name)).toContain("Taviso");
+  });
+  it("tells it in words the same way, so whoever sees no picture knows what each of them is", () => {
+    const s = subject("listing", { title: "Fold-flat laptop stand", fields: { what: "a laptop stand", line: "", name: "" } }), note = E.shelfMaterial(s).pieces[0]!.byPlace![0]!.note;
+    expect(note.match(/laptop stand”/g)).toHaveLength(6);
+  });
   it("takes rivals somebody added in place of made-up ones, at most five, and reads them as a stranger's file", () => {
     const rivals = JSON.stringify([{ name: "Oatly", price: "£2.10", text: "THEIRS" }, { name: "Alpro", rating: "4.1" }, { name: "" }, 7, ...Array.from({ length: 9 }, (_, i) => ({ name: `R${i}` }))]), { things } = E.readShelf(subject("listing", { fields: { rivals } }));
     expect(things.filter((t) => !t.own).map((t) => t.name).sort()).toEqual(["Alpro", "Oatly", "R0", "R1", "R2"]);

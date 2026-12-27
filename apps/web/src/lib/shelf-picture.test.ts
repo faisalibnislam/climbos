@@ -2,7 +2,7 @@
 import { describe, expect, test } from "vitest";
 import { readShelf, SHELF_FORMS, shelfOrders } from "@climbos/engine";
 import { artOf } from "./first-look";
-import { contentBox, clearedEdges, drawings, fitted, placesOf, scene, type Paint } from "./shelf-picture";
+import { contentBox, clearedEdges, drawings, fitted, inPack, placesOf, scene, type Paint } from "./shelf-picture";
 
 const shelf = (form: string, fields: Record<string, string> = {}) => readShelf({ type: "shelf", title: "Norrland", files: [], fields: { form, what: "oat drink", price: "£2.49", rating: "4.5", line: "From one valley", place: "0.6 miles", ...fields } });
 /** Pixels of a picture: `at` gives red, green, blue and alpha of each. */
@@ -56,9 +56,19 @@ describe("the made-up ones", () => {
   });
 });
 
+/** A canvas that only remembers what was written on it. */
+const paper = () => { const written: { text: string; x: number; y: number }[] = [], known: Record<string, unknown> = { measureText: (s: string) => ({ width: s.length * 8 }), fillText: (text: string, x: number, y: number) => written.push({ text, x, y }), createLinearGradient: () => ({ addColorStop: () => {} }) }; return { written, c: new Proxy(known, { get: (t, k: string) => t[k] ?? (() => {}), set: (t, k: string, v) => { if (typeof t[k] !== "function") t[k] = v; return true; } }) as unknown as CanvasRenderingContext2D }; };
+describe("what stands in a pack", () => {
+  test("food and drink, and nothing whose name only begins with one", () => {
+    for (const what of ["oat drink", "a bag of coffee beans", "dark chocolate", "gluten-free crackers for kids", "protein bars", "Olive oil", "green tea with mint"]) expect([what, inPack(what)]).toEqual([what, true]);
+    for (const what of ["a laptop stand", "coffee table", "a tea towel", "water bottle", "a pull-up bar", "bread maker", "a lamp for the kitchen", "", "wine glasses", "a bag"]) expect([what, inPack(what)]).toEqual([what, false]);
+  });
+  test("so on a results page a laptop stand has no carton with a name on it, and an oat drink has one", () => {
+    const names = (what: string) => { const { c, written } = paper(), s = shelf("listing", { what, line: "" }); scene(c, s, s.things.map((thing) => ({ thing }))); return written.filter((w) => w.text.includes("Taviso")).length; };
+    expect([names("a laptop stand"), names("oat drink")]).toEqual([1, 2]);
+  });
+});
 describe("what is drawn", () => {
-  /** A canvas that only remembers what was written on it. */
-  const paper = () => { const written: { text: string; x: number; y: number }[] = [], known: Record<string, unknown> = { measureText: (s: string) => ({ width: s.length * 8 }), fillText: (text: string, x: number, y: number) => written.push({ text, x, y }), createLinearGradient: () => ({ addColorStop: () => {} }) }; return { written, c: new Proxy(known, { get: (t, k: string) => t[k] ?? (() => {}), set: (t, k: string, v) => { if (typeof t[k] !== "function") t[k] = v; return true; } }) as unknown as CanvasRenderingContext2D }; };
   test("each has its letter, name, price, and what else is known of it, in every order and every form", () => {
     for (const form of SHELF_FORMS) {
       const s = shelf(form);
