@@ -1,5 +1,6 @@
 // What the Mac app said it can play. Small and on its own: the assistant asks it on every page.
 import type { Persona } from "@climbos/engine";
+import { MAC_SINCE } from "@climbos/cloud/reads";
 
 /**
  * What the Mac app says of itself. `pages` is set only by builds whose helper plays Page tests, `emails` by those that play newsletters
@@ -29,6 +30,8 @@ export const macPlaysBattles = (info: MacInfo) => info?.battle === true;
 export const macUnheard = (info: MacInfo, people: Persona[]) => (info?.screenReader !== true && people.some((p) => p.need === "screenReader") ? "Update the climbOS app to play people who use a screen reader here." : null);
 /** What the Mac app said it plays, as every way to start a test on it passes on. The server refuses what is missing. */
 export const macSays = (info: MacInfo) => ({ macPages: macPlaysPages(info), macEmails: macPlaysEmails(info), macAds: macPlaysAds(info), macSocial: macPlaysSocial(info), macDocs: macPlaysDocs(info), macScreenReader: info?.screenReader === true, ...(macPlaysMore(info) ? { macMore: true } : {}), ...(macPlaysReads(info) ? { macReads: true } : {}), ...(macPlaysBattles(info) ? { macBattles: true } : {}) });
+/** The same for a test that exists already, by the names the backend has for what came after 1.7.9 (cloud/convex/reads.ts). It refuses a test that needs a missing one. */
+export const macPlays = (info: MacInfo) => Object.keys(MAC_SINCE).filter((k) => (info as Record<string, unknown> | null | undefined)?.[k] === true);
 /** What this Mac lacks for a test that waits for the Mac it was on, or null. Somebody may play it here all the same: nobody but them knows which websites this Mac reaches. `hosts` are the sign-ins here, null while they are asked for. */
 export const macLacks = (info: MacInfo, t: { host: string; mac: string | null; only: "signIn" | "network" | null }, hosts: string[] | null) =>
   t.only === "signIn" ? (hosts && !hosts.includes(t.host) ? `This test starts signed in to ${t.host}, and this Mac has no sign-in for it. Sign in here first, then play it.` : null)

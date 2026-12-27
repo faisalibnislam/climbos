@@ -37,7 +37,7 @@ import { lastPlayed, macAppIn, mayPlayOnMac, onlyThere, waitingOnMac } from "./l
 import { fitsTraffic, sameMix } from "./trafficRules";
 import { CLIPS, EMAILS as EMAIL_MIMES, FETCHED_MIMES, FETCHED_SIZE, MATERIAL, MOST_ASKERS, MOST_CLIP, MOST_FETCHED, MOST_FILES, MOST_MEDIA_FILES, MOST_PICTURE, MOST_SHELF_FILES, OFFICE, PREPARED, SERIES } from "./uploads";
 import { MOST_BODY } from "./sizes";
-import { isRead, MEDIA, READS, WORKS } from "./reads";
+import { isRead, macTooOld, MEDIA, READS, WORKS } from "./reads";
 import { wakeFor } from "./wake";
 import { eraseFiles, untilGone } from "./workFiles";
 import { checked, over as askOver } from "./intake";
@@ -577,7 +577,7 @@ export const file = internalMutation({
 
 /** Gives a Mac test to the Mac app of the person who started it: a new one, or one whose Mac went to sleep. */
 export const take = internalMutation({
-  args: { token: v.string(), team: teamArg, uuid: v.string(), /** Which Mac asks. An older app doesn't say. */ mac: v.optional(v.string()) },
+  args: { token: v.string(), team: teamArg, uuid: v.string(), /** Which Mac asks, and what its app plays beyond what 1.7.9 did. An older app says neither. */ mac: v.optional(v.string()), plays: v.optional(v.array(v.string())) },
   handler: async (ctx, args) => {
     const { run, user, team } = await find(ctx, args.token, args.team, args.uuid, "runs:write"), now = Date.now();
     if (run.relation === "adToPage") fail("invalid", "An ad-to-page test plays on climbOS servers.");
@@ -585,6 +585,8 @@ export const take = internalMutation({
     if (run.place !== "mac" || !user || run.by !== user._id) fail("forbidden", "Only the person who started this test can play it on their Mac.");
     await mayPlayOnMac(ctx, args.token, user, team, run.source === "chat");
     if (!["queued", "running", "paused"].includes(run.status) || (run.lease && (run.leaseUntil ?? 0) > now)) fail("invalid", "This test isn’t waiting for a Mac.");
+    const old = macTooOld(run, args.plays);
+    if (old) fail("invalid", old);
     // Versions play one after another, and everybody comes for the same reason as in the first.
     const situations = run.side ? await reasons(ctx, run, { read: 0 }) : null;
     if (situations === "wait") fail("invalid", "The version before this one plays first.");
@@ -614,7 +616,7 @@ const STARTING = MINUTE;
  * Null while this Mac plays one. `chat` is a test that waits for a chat app, which nobody can call for them, so they are only told.
  */
 export const forMac = internalQuery({
-  args: { token: v.string(), team: teamArg, mac: v.string() },
+  args: { token: v.string(), team: teamArg, mac: v.string(), plays: v.optional(v.array(v.string())) },
   returns: v.object({ next: v.union(v.object({ uuid: v.string(), what: v.string() }), v.null()), chat: v.union(v.object({ uuid: v.string(), what: v.string(), app: v.string() }), v.null()) }),
   handler: async (ctx, args) => {
     const none = { next: null, chat: null };
@@ -624,7 +626,7 @@ export const forMac = internalQuery({
     const going = await some(budget(), ctx.db.query("runs").withIndex("by_team_status", (q) => q.eq("team", team._id).eq("place", "mac").eq("status", "running")), 100);
     if (going.some((r) => r.mac === args.mac && r.lease && (r.leaseUntil ?? 0) > now)) return none;
     const called = async (r: Doc<"runs">) => r.name ?? r.title ?? (await calledIn(ctx, team._id, r.host));
-    const next = (await waitingOnMac(ctx, found.user._id, team._id, false)).find((r) => { const whose = r.mac ?? r.taking?.mac; return whose === args.mac || (!onlyThere(r) && (whose ? lastPlayed(r) < now - DAY : r._creationTime < now - STARTING)); });
+    const next = (await waitingOnMac(ctx, found.user._id, team._id, false)).find((r) => { if (macTooOld(r, args.plays)) return false; const whose = r.mac ?? r.taking?.mac; return whose === args.mac || (!onlyThere(r) && (whose ? lastPlayed(r) < now - DAY : r._creationTime < now - STARTING)); });
     const chat = (await waitingOnMac(ctx, found.user._id, team._id, true))[0];
     return { next: next ? { uuid: next.uuid, what: await called(next) } : null, chat: chat ? { uuid: chat.uuid, what: await called(chat), app: chat.chat ?? "Chat app" } : null };
   },

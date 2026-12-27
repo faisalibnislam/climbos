@@ -7,7 +7,7 @@ vi.mock("server-only", () => ({}));
 type Job = { uuid: string; kind: string; label: string; app: string; status: string; input: string; answers: string; question: string | null; result: string | null; error: string | null; step: number; steps: number; answering?: boolean };
 /** Uploaded customer notes, by id. */
 const notes = new Map<string, string>();
-const db = { jobs: new Map<string, Job>(), calls: [] as { fn: string; args: Record<string, unknown> }[], sets: [] as { id: string; name: string; people: string; count: number }[], next: null as null | { test: string; host: string } };
+const db = { jobs: new Map<string, Job>(), calls: [] as { fn: string; args: Record<string, unknown> }[], sets: [] as { id: string; name: string; people: string; count: number }[], next: null as null | { test: string; host: string } | { none: true; old: string } };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const example = (raw as any).run as Run;
 const run: Run = { ...example, visits: example.visits.map((v) => ({ ...v, persona: { ...v.persona, gender: "Zorgender", income: "high" as const } })) };
@@ -83,6 +83,11 @@ describe("chat-app jobs", () => {
     expect(texts.join("\n")).not.toMatch(/income/i);
     expect(fetched).toBe(0);
     expect(await chatTool(who, "Claude Desktop", "next_job", {})).toMatchObject({ text: expect.stringContaining("Nothing is waiting") });
+  });
+
+  test("a test that this version of climbOS can't play is named, with what the person has to do", async () => {
+    db.next = { none: true, old: "This test needs climbOS for Mac 1.8.0 or later." };
+    expect((await chatTool(who, "Claude Desktop", "next_job", {})).text).toBe("A test is waiting, but not for this version of climbOS. Tell the person: This test needs climbOS for Mac 1.8.0 or later.");
   });
 
   test("Create visitors: the chat app writes them with the same schema, and they land in a new group", async () => {

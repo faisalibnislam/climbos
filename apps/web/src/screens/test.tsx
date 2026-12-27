@@ -9,7 +9,8 @@ import { lineSays } from "@/lib/waiting-line";
 import { DOLLAR, lower, money, plural, when } from "@/lib/format";
 import { isMedia } from "@/lib/media-words";
 import { askMac, playHere, useMac, useMacInfo, useMacSignIns } from "@/lib/mac";
-import { macLacks } from "@/lib/mac-says";
+import { macLacks, macPlays } from "@/lib/mac-says";
+import { macTooOld } from "@climbos/cloud/reads";
 import { Button, ButtonLink, Confirm, cx, Empty, Icon, type IconName, Meter, Notice, PageHeader, Select, Tip, Waiting } from "@/ui/kit";
 import { ChatLink, useChatStatus } from "./chat-app";
 import { describeChatTest } from "@/lib/chat-link";
@@ -106,7 +107,9 @@ export function Live({ run, info, again }: { run: Run; info: Stored; again: () =
   // Nothing is playing it: its Mac is off, asleep or hasn’t started yet.
   const idle = info.place === "mac" && !info.held && !paused && Date.now() - info.updatedAt > 10_000;
   const credit = useMoreCredit(paused && info.pause === "credit" && !me.staff);
-  const control = (command: "pause" | "resume" | "finish" | "cancel", limit?: number) => act(async () => { await call("runs.control", { team, uuid: info.uuid, command, limit }); if (info.place === "mac" && !info.held && command !== "cancel" && command !== "pause" && mac && info.mine) await playHere(team, info.uuid); if (command === "finish" || command === "cancel") setEnding(true); else if (info.status !== "queued") setWaiting({ word: command === "pause" ? "Pausing…" : "Resuming…", from: info.status }); again(); refresh("runs.list"); });
+  // An older app would play it as another kind of test, so nothing is asked of it. Null while the app is asked, which is a moment.
+  const macInfo = useMacInfo(), old = info.place === "mac" && mac && macInfo !== undefined ? macTooOld(info, macPlays(macInfo)) : null;
+  const control = (command: "pause" | "resume" | "finish" | "cancel", limit?: number) => act(async () => { if (old && info.mine && !info.held && (command === "resume" || command === "finish")) throw new Problem("mac", old); await call("runs.control", { team, uuid: info.uuid, command, limit }); if (info.place === "mac" && !info.held && command !== "cancel" && command !== "pause" && mac && info.mine) await playHere(team, info.uuid); if (command === "finish" || command === "cancel") setEnding(true); else if (info.status !== "queued") setWaiting({ word: command === "pause" ? "Pausing…" : "Resuming…", from: info.status }); again(); refresh("runs.list"); });
   // A chat test on this person's Mac: what the chat app is doing, read from the Mac app. While climbOS waits for the chat app, the header says so.
   const watch = Boolean(chat && mac && info.mine && !ending), { status: chatNow, now } = useChatStatus(watch);
   const link = watch && chatNow !== undefined ? describeChatTest({ app: chat!, uuid: info.uuid, status: chatNow, now, waitingSince: info.updatedAt, held: info.held }) : null, forChat = Boolean(link?.waiting) && !paused;
@@ -115,13 +118,13 @@ export function Live({ run, info, again }: { run: Run; info: Stored; again: () =
   const visiting = run.site !== undefined && run.visits.some((v) => !is(v.status, "waiting")), stage = ending ? "Finishing" : (idle || forChat) && chat ? `Waiting for ${chat}` : idle ? "Waiting for the Mac that started it" : info.status === "queued" && pageLine(info, done) ? pageLine(info, done) : info.status === "queued" && info.place === "cloud" ? lineSays(line) : visiting && done < all ? `${done} of ${plural(all, who.one)} done` : stageOf(run.setup, info.stage) || "Getting ready";
   const [picked, setPicked] = useState<string | null>(null), below = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start", behavior: calm() ? "auto" : "smooth" }));
   const follow = (id: string) => { setPicked(id); below(info.detail ? "live-stage" : `live-${id}`); };
-  const macInfo = useMacInfo(), signIns = useMacSignIns(), lacks = idle && mac && info.mine ? macLacks(macInfo, info, signIns.hosts) : null;
+  const signIns = useMacSignIns(), lacks = idle && mac && info.mine && !old ? macLacks(macInfo, info, signIns.hosts) : null;
   // In a browser, a test that a Mac plays can't be started again. It says where, and since when it has waited.
-  const whose = info.mine ? "your" : "a teammate’s", how = idle && !mac ? `It has been waiting since ${when(info.updatedAt)}. ${chat ? `To go on, open this test in climbOS on ${whose} Mac and follow the steps for ${chat} there.` : `To go on, open climbOS on ${whose} Mac. It waits up to 7 days.`}${runs ? " If you don’t need it, stop it." : ""}` : lacks;
+  const whose = info.mine ? "your" : "a teammate’s", how = idle && !mac ? `It has been waiting since ${when(info.updatedAt)}. ${chat ? `To go on, open this test in climbOS on ${whose} Mac and follow the steps for ${chat} there.` : `To go on, open climbOS on ${whose} Mac. It waits up to 7 days.`}${runs ? " If you don’t need it, stop it." : ""}` : idle && info.mine && old ? old : lacks;
   const halt: Halt = { ending, held, how, away: (idle || forChat) && !paused ? (chat ? `Waiting for ${chat}` : "Waiting for the Mac that started it") : null, paused: paused ? (info.pause === "owner" && !aiBusy ? "The test is paused" : "The test paused itself") : null };
   const controls = <>
     {lacks && info.only === "signIn" && <button type="button" className={cx(hillButton, hillDark, "disabled:opacity-45")} disabled={busy} onClick={() => void act(async () => { if (await askMac("signIn", { url: run.setup.url, host: info.host })) signIns.again(); })}><Icon name="user" size={13} />Sign in…</button>}
-    {idle && mac && info.mine && <button type="button" className={cx(hillButton, hillDark, "disabled:opacity-45")} disabled={busy} onClick={() => void act(async () => { await playHere(team, info.uuid); again(); })}><Icon name="play" size={13} />Play on this Mac</button>}
+    {idle && mac && info.mine && !old && <button type="button" className={cx(hillButton, hillDark, "disabled:opacity-45")} disabled={busy} onClick={() => void act(async () => { await playHere(team, info.uuid); again(); })}><Icon name="play" size={13} />Play on this Mac</button>}
     {runs && !idle && !paused && <button type="button" className={cx(hillButton, hillLight, "disabled:opacity-60")} disabled={busy || ending || on !== null} onClick={() => void control("pause")}><Icon name="pause" size={13} />{on ?? "Pause"}</button>}
     {runs && <button type="button" className={cx(hillButton, "border border-current/40 hover:bg-white/10 disabled:opacity-60")} disabled={busy || ending} onClick={() => setAsks(true)}><Icon name="stop" size={13} />Stop</button>}
   </>;
@@ -178,7 +181,7 @@ function VisitorCard({ run, test, visit: v }: { run: string; test: Run; visit: V
 }
 
 export function Unfinished({ run, info, again, testAgain }: { run: Run; info: Stored; again: () => void; testAgain: () => void }) {
-  const { team, role } = useApp(), done = completed(run).length, { busy, error, act } = useAct(), mac = useMac(), can = spends(role) && done > 0 && run.site && run.audit && (info.place === "cloud" || mac) && (!chatApp(run.setup.visitorModel) || (mac && info.mine)) && info.status === "interrupted", unread = run.failure === NOBODY_CAME, unclicked = unread || run.failure === NOBODY, unsigned = run.failure === NOBODY_SIGNED, none = unclicked || unsigned;
+  const { team, role } = useApp(), done = completed(run).length, { busy, error, act } = useAct(), mac = useMac(), macInfo = useMacInfo(), can = spends(role) && done > 0 && run.site && run.audit && (info.place === "cloud" || mac) && (!chatApp(run.setup.visitorModel) || (mac && info.mine)) && info.status === "interrupted", unread = run.failure === NOBODY_CAME, unclicked = unread || run.failure === NOBODY, unsigned = run.failure === NOBODY_SIGNED, none = unclicked || unsigned;
   const [files, setFiles] = useState(false), canDeleteFiles = useCanDeleteFiles(info);
   return (
     <>
@@ -188,7 +191,7 @@ export function Unfinished({ run, info, again, testAgain }: { run: Run; info: St
         {info.pair && togetherName(info.relation) && <ButtonLink icon="arrow-right" href={`/app/compare/${info.pair}`}>{togetherName(info.relation)}</ButtonLink>}
         {spends(role) && !none && <Button onClick={testAgain}>Test again</Button>}
         {canDeleteFiles && <Button onClick={() => setFiles(true)}>Delete files…</Button>}
-        {can && <Button kind="primary" disabled={busy} onClick={() => void act(async () => { await call("runs.control", { team, uuid: info.uuid, command: "finish" }); if (info.place === "mac") await playHere(team, info.uuid); again(); refresh("runs.list"); })}>Write report from {done} finished</Button>}
+        {can && <Button kind="primary" disabled={busy} onClick={() => void act(async () => { const old = info.place === "mac" ? macTooOld(info, macPlays(macInfo)) : null; if (old) throw new Problem("mac", old); await call("runs.control", { team, uuid: info.uuid, command: "finish" }); if (info.place === "mac") await playHere(team, info.uuid); again(); refresh("runs.list"); })}>Write report from {done} finished</Button>}
       </Empty>
       {error && <div className="px-gutter"><Notice text={error} /></div>}
       {files && <DeleteFiles info={info} onClose={() => setFiles(false)} onDone={again} />}

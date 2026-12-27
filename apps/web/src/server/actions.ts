@@ -71,6 +71,8 @@ export type Direct = (typeof direct)[number];
 /** Refuses unless the check says a person asks. */
 const person = (answer: unknown, ip: string) => cloud("bots.check", { answer: typeof answer === "string" ? answer : null, ip });
 type Ask = { token: string | null; request: Request };
+/** What a Mac app said it plays. A page from before that says nothing. */
+const playsOf = (x: unknown) => (Array.isArray(x) ? x.slice(0, 50).map((k) => String(k).slice(0, 40)) : []);
 const signedIn = (a: Ask): string => a.token ?? (() => { throw new CloudError("signed_out", "Sign in to continue."); })();
 type Team = Args<"web", "teams.get">["team"];
 type User = Args<"web", "pictures.set">["user"];
@@ -353,13 +355,13 @@ export const custom = {
   "chat.queue": async (a: Ask, p: { team: Team; app: string; job: Record<string, unknown> }) => await queueJob({ token: signedIn(a), team: p.team }, p.job, String(p.app ?? "").slice(0, 40)),
   "chat.assistant": async (a: Ask, p: { team: Team; app: string; id: string | null; text?: string; yes?: boolean; asked?: string; page: string; /** The Mac app said it plays Page tests. */ macPages?: boolean; /** And newsletter and cold email tests. */ macEmails?: boolean; /** And search ad tests. */ macAds?: boolean; /** And social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** And document tests. */ macDocs?: boolean; /** And the types in MORE, with translated pages. */ macMore?: boolean; /** And people who use a screen reader. */ macScreenReader?: boolean }) =>
     await queueAssistant({ token: signedIn(a), team: p.team }, String(p.app ?? "").slice(0, 40), { id: p.id ? String(p.id) : null, ...(p.text !== undefined ? { text: String(p.text) } : { yes: p.yes === true, asked: String(p.asked) }), page: String(p.page ?? "").slice(0, 300), macPages: p.macPages === true, macEmails: p.macEmails === true, macAds: p.macAds === true, macSocial: p.macSocial === true, macDocs: p.macDocs === true, macMore: p.macMore === true, macScreenReader: p.macScreenReader === true }),
-  "chat.tool": async (a: Ask, p: { team: Team; app: string; tool: string; args: Record<string, unknown>; /** Which Mac asks. */ mac?: string }) => await chatTool({ token: signedIn(a), team: p.team }, String(p.app ?? "").slice(0, 40), String(p.tool), p.args ?? {}, p.mac ? { mac: String(p.mac) } : {}),
+  "chat.tool": async (a: Ask, p: { team: Team; app: string; tool: string; args: Record<string, unknown>; /** Which Mac asks, and what its app plays. */ mac?: string; plays?: string[] }) => await chatTool({ token: signedIn(a), team: p.team }, String(p.app ?? "").slice(0, 40), String(p.tool), p.args ?? {}, { ...(p.mac ? { mac: String(p.mac) } : {}), plays: playsOf(p.plays) }),
   "chat.job": async (a: Ask, p: { team: Team; uuid: string }) => { const { input: _, answers: __, ...job } = await cloud("localMcp.get", { token: signedIn(a), team: p.team, uuid: String(p.uuid) }); return job; },
   /**
    * Hands a test to the Mac app, with the address it sends requests to Claude. From here on the test's lease is all it needs.
    * `gateway` is the runner's, the only one older apps know. The cloud's own goes with the test, which every app passes on to its helper as it is.
    */
-  "runs.take": async (a: Ask, p: { team: Team; uuid: string; /** Which Mac asks. */ mac?: string }) => { const test = await cloud("runs.take", { token: signedIn(a), team: p.team, uuid: String(p.uuid), ...(p.mac ? { mac: String(p.mac) } : {}) }), claude = claudeInCloud(); return { test: { ...test, ...(claude ? { claude } : {}) }, gateway: env("RUNNER_URL") }; },
+  "runs.take": async (a: Ask, p: { team: Team; uuid: string; /** Which Mac asks, and what its app plays. */ mac?: string; plays?: string[] }) => { const test = await cloud("runs.take", { token: signedIn(a), team: p.team, uuid: String(p.uuid), ...(p.mac ? { mac: String(p.mac) } : {}), plays: playsOf(p.plays) }), claude = claudeInCloud(); return { test: { ...test, ...(claude ? { claude } : {}) }, gateway: env("RUNNER_URL") }; },
 
   /** climbOS's assistant: a message, a yes or no to what it proposes, or an old chat to read. */
   "assistant.say": async (a: Ask, p: { team: Team; id: string | null; text: string; page: string }) => await say({ token: signedIn(a), team: p.team, signal: a.request.signal }, p.id ? String(p.id) : null, String(p.text ?? ""), String(p.page ?? "").slice(0, 300)),

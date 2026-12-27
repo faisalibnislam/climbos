@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { hostOf, type Run } from "@climbos/engine";
 import type { MediaKind, Spoken } from "@climbos/engine/media";
 import { call, Problem } from "./call";
+import { macPlays } from "./mac-says";
 import type { TeamId } from "@/screens/app";
 import type { MacChatStatus } from "./chat-link";
 
@@ -93,7 +94,7 @@ export async function hear(kind: MediaKind, seconds: number, clips: { from: numb
 
 /** Plays a test on this Mac: a new one, or one that stopped when a Mac went to sleep. climbOS notes which Mac has it once it plays. When the app refuses it, it goes back at once, so it can be tried again without waiting a minute. */
 export async function playHere(team: TeamId, uuid: string) {
-  const mac = (await askInfo())?.mac, { test, gateway } = await call("runs.take", { team, uuid, ...(mac ? { mac } : {}) }), { setup } = JSON.parse(test.body) as Run;
+  const info = await askInfo(), mac = info?.mac, { test, gateway } = await call("runs.take", { team, uuid, plays: macPlays(info), ...(mac ? { mac } : {}) }), { setup } = JSON.parse(test.body) as Run;
   try { await askMac("play", { server: location.origin, gateway, test, signInHost: setup.signedIn ? hostOf(setup.url) : null }); } catch (e) {
     await fetch("/api/lease", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ fn: "runs.letGo", args: { uuid, lease: test.lease, paused: false } }) }).catch(() => {});
     throw e;
@@ -133,7 +134,7 @@ export type ChatAnswer = { text: string; images?: string[]; isError?: boolean; /
 /** next_job and submit_job from a chat app, as the Mac app passes them on. A waiting test is played here. */
 export async function chatTool(team: TeamId, app: string, tool: string, args: Record<string, unknown>): Promise<ChatAnswer> {
   try {
-    const mac = (await askInfo())?.mac, r = await call("chat.tool", { team, app, tool, args, ...(mac ? { mac } : {}) });
+    const info = await askInfo(), mac = info?.mac, r = await call("chat.tool", { team, app, tool, args, plays: macPlays(info), ...(mac ? { mac } : {}) });
     if (!r.play) return r;
     await playHere(team, r.play);
     return { text: r.text, played: r.play };

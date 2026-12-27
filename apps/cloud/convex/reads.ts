@@ -11,3 +11,15 @@ export const MEDIA = ["video", "song", "spoken", "audioAd"];
  */
 export const READS = [...WORKS, ...MEDIA, "look", "idea", "shelf"];
 export const isRead = (subject: string | undefined) => READS.includes(subject ?? "");
+
+/** The kinds of test a Mac played with climbOS 1.7.9, the last app from before a Mac says what it plays when it takes a test. An unknown kind would play there as a test of the team's own website, on credits. */
+const MAC_FIRST = ["website", "page", "newsletter", "coldEmail", "sequence", "productEmail", "searchAd", "socialAd", "banner", "adToPage", "socialPost", "profile", "deck", "proposal", "onePager", "pressRelease", "jobPost", "appListing", "youtube", "aiAnswer", "brandVoice", "support", "campaign", "prototype"];
+/** From which app on a Mac plays what came later, by the name the app has for it. The release that brings it isn't numbered lower: a test compares the app's own number. */
+export const MAC_SINCE: Record<string, string> = { reads: "1.8.0", battle: "1.8.0" };
+/** What an app has to say it plays before it is given this test. Null for what 1.7.9 played, and any other kind goes by its own name. */
+export const macNeeds = (t: { subject?: string | null; battle?: boolean }) => (t.battle ? "battle" : isRead(t.subject ?? undefined) ? "reads" : !t.subject || MAC_FIRST.includes(t.subject) ? null : t.subject);
+/** Why an app that plays these can't play this test, or null. */
+export function macTooOld(t: Parameters<typeof macNeeds>[0], plays: readonly string[] = []): string | null {
+  const needs = macNeeds(t);
+  return !needs || plays.includes(needs) ? null : `This test needs ${MAC_SINCE[needs] ? `climbOS for Mac ${MAC_SINCE[needs]} or later` : "a newer climbOS for Mac"}. Update climbOS on this Mac, then play it here.`;
+}

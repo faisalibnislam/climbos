@@ -243,7 +243,7 @@ describe("tests a chat app plays", () => {
       await credits(2000);
       const uuid = crypto.randomUUID();
       expect(await code(t.mutation(i.runs.create, { ...chatTest(boss, uuid), body: JSON.stringify(film), limit: 20 * DOLLAR }))).toBe("ok");
-      const { lease } = await t.mutation(i.runs.take, { token: boss.token, team: boss.team, uuid }), ask = (more: object) => t.mutation(i.credits.reserve, { by: { lease }, run: uuid, ref: crypto.randomUUID(), model: "gemini-3.8-flash", estimate: 1000, pastLimit: false, ...more } as never);
+      const { lease } = await t.mutation(i.runs.take, { token: boss.token, team: boss.team, uuid, plays: ["reads"] }), ask = (more: object) => t.mutation(i.credits.reserve, { by: { lease }, run: uuid, ref: crypto.randomUUID(), model: "gemini-3.8-flash", estimate: 1000, pastLimit: false, ...more } as never);
       expect(await ask({ job: "listen" })).toMatchObject({ ok: true, key: null });
       expect(await code(ask({ job: "visitors", model: "claude-opus-5-6" }))).toBe("chat");
     } finally { delete process.env.CLIMBOS_COMING; }

@@ -13,13 +13,13 @@ const { CarryOn } = await import("./carry-on");
 
 const paused = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const open = async () => { await draw(<CarryOn />); await paused(10); };
-beforeEach(() => { vi.useFakeTimers(); Object.assign(at, { mac: true, info: { version: "9", carriesOn: true, mac: "mac-a" }, playing: null, fails: false, waits: { next: { uuid: "u1", what: "Salt Road" }, chat: null } }); at.played.length = at.asked.length = 0; });
+beforeEach(() => { vi.useFakeTimers(); Object.assign(at, { mac: true, info: { version: "9", carriesOn: true, mac: "mac-a", reads: true, battle: true }, playing: null, fails: false, waits: { next: { uuid: "u1", what: "Salt Road" }, chat: null } }); at.played.length = at.asked.length = 0; });
 afterEach(async () => { await clear(); vi.useRealTimers(); });
 
 describe("a test that waited for this Mac", () => {
   test("goes on when the app opens, and one line says so", async () => {
     await open();
-    expect(at.asked).toEqual([{ team: "t1", mac: "mac-a" }]); expect(at.played).toEqual(["u1"]);
+    expect(at.asked).toEqual([{ team: "t1", mac: "mac-a", plays: ["reads", "battle"] }]); expect(at.played).toEqual(["u1"]);
     expect(said()).toContain("Going on with “Salt Road” on this Mac.");
     expect(document.querySelector("a")!.getAttribute("href")).toBe("/app/tests/u1");
   });

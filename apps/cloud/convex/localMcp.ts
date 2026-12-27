@@ -11,6 +11,7 @@ import { fail, MINUTE } from "./lib";
 import { internal } from "./_generated/api";
 import { calledIn } from "./named";
 import { WAITING } from "./listen";
+import { macTooOld } from "./reads";
 
 type Ctx = QueryCtx | MutationCtx;
 const teamArg = v.union(v.id("teams"), v.null());
@@ -208,11 +209,11 @@ export const lastPlayed = (r: Pick<Doc<"runs">, "taking" | "leaseUntil" | "updat
  * A job held by a chat app that went quiet is handed out again; nothing ever moves to the paid API.
  */
 export const next = internalMutation({
-  args: { token: v.string(), team: teamArg, app: v.string(), /** Which Mac it runs on. An older app doesn't say. */ mac: v.optional(v.string()) },
+  args: { token: v.string(), team: teamArg, app: v.string(), /** Which Mac it runs on, and what the app there plays beyond what 1.7.9 did. An older app says neither. */ mac: v.optional(v.string()), plays: v.optional(v.array(v.string())) },
   handler: async (ctx, args) => {
     const { team, user } = await macPerson(ctx, args.token, args.team), now = Date.now(), app = args.app.trim().slice(0, 40) || "Chat app";
     await seenBy(ctx, user, app);
-    const test = (await waitingTests(ctx, user._id, team._id)).find((r) => { const whose = r.mac ?? r.taking?.mac; return !onlyThere(r) || !whose || whose === args.mac; });
+    const tests = await waitingTests(ctx, user._id, team._id), test = tests.find((r) => { if (macTooOld(r, args.plays)) return false; const whose = r.mac ?? r.taking?.mac; return !onlyThere(r) || !whose || whose === args.mac; });
     if (test) return { test: test.uuid, host: await calledIn(ctx, team._id, test.host) };
     for (const status of ["working", "waiting"] as const) {
       for (const j of await ctx.db.query("chatJobs").withIndex("by_by", (q) => q.eq("by", user._id).eq("team", team._id).eq("status", status)).take(50)) {
@@ -222,7 +223,9 @@ export const next = internalMutation({
         return { job: shown((await ctx.db.get(j._id))!) };
       }
     }
-    return { none: true as const };
+    // Otherwise the person would wait for a test that this app never takes.
+    const old = tests.map((r) => macTooOld(r, args.plays)).find((why) => why !== null);
+    return { none: true as const, ...(old ? { old } : {}) };
   },
 });
 

@@ -125,8 +125,9 @@ test("its other states", async () => {
   await live(going(2), { status: "paused", pause: "owner", stage: BUSY_PAUSE }); expect(said()).toContain("The AI service is busy"); expect(find("button", "Resume")).toBeTruthy();
   await live(going(2), { place: "mac", held: false, updatedAt: 0 }); expect(said()).toContain("Waiting for the Mac that started it"); expect(find("button", "Pause")).toBeUndefined();
   // On another Mac than the one that had it, whoever wants to press the button is told what this one lacks.
+  let app: object = { version: "9", mac: "mac-b", reads: true, battle: true };
   const sent: { name: string; args: unknown }[] = [], w = window as unknown as { webkit?: unknown }; let signedIn: string[] = [];
-  w.webkit = { messageHandlers: { climbos: { postMessage: async (m: { name: string; args: unknown }) => { sent.push(m); if (m.name === "signIn") signedIn = ["shop.example"]; return m.name === "info" ? { version: "9", mac: "mac-b", reads: true, battle: true } : m.name === "signIns" ? signedIn : true; } } } };
+  w.webkit = { messageHandlers: { climbos: { postMessage: async (m: { name: string; args: unknown }) => { sent.push(m); if (m.name === "signIn") signedIn = ["shop.example"]; return m.name === "info" ? app : m.name === "signIns" ? signedIn : true; } } } };
   try {
     const away = { place: "mac", held: false, updatedAt: 0, mine: true, mac: "mac-a" };
     await live(going(2), { ...away, only: "network" }); await wait(); expect(said()).toContain("shop.example is on the network of the Mac that had this test."); expect(find("button", "Play on this Mac")).toBeTruthy();
@@ -134,6 +135,12 @@ test("its other states", async () => {
     await live(going(2), { ...away, only: null }); await wait(); expect(said()).toContain("The test goes on as soon as it is there."); expect(find("button", "Sign in…")).toBeUndefined();
     await live(going(2), { ...away, only: "signIn" }); await wait(); expect(said()).toContain("This test starts signed in to shop.example, and this Mac has no sign-in for it."); expect(find("button", "Play on this Mac")).toBeTruthy();
     await click("button", "Sign in…"); await wait(); expect(sent.find((m) => m.name === "signIn")!.args).toEqual({ url: base.setup.url, host: "shop.example" }); expect(said()).not.toContain("has no sign-in for it");
+    // An app from before battles isn't asked to play one: the page says which version is.
+    await clear(); vi.resetModules(); app = { version: "1.7.9", mac: "mac-b", more: true };
+    const { Live: Older } = await import("./test"), { Team: T } = await import("./audit.fixture"), older = (o: object) => draw(<T><Older run={going(2)} info={info({ status: "running", ...away, only: null, ...o })} again={() => {}} /></T>), NEEDS = "This test needs climbOS for Mac 1.8.0 or later.";
+    await older({ battle: true }); await wait(); expect(said()).toContain(NEEDS); expect(find("button", "Play on this Mac")).toBeUndefined();
+    await older({ status: "paused", pause: "limit", subject: "story" }); await wait(); await click("button", "Finish with 3"); expect(said()).toContain(NEEDS); expect(askedFor("runs.control")).toEqual([]);
+    await older({}); await wait(); expect(find("button", "Play on this Mac")).toBeTruthy();
   } finally { delete w.webkit; }
   await live(going(2), {}, "viewer"); expect(find("button", "Pause")).toBeUndefined(); expect(find("button", "Stop")).toBeUndefined();
 });

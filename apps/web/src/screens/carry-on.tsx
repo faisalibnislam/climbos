@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { call, refresh } from "@/lib/call";
 import { askMac, playHere, useMacInfo } from "@/lib/mac";
+import { macPlays } from "@/lib/mac-says";
 import { IconButton, textLink } from "@/ui/kit";
 import { useApp } from "./app";
 
@@ -19,7 +20,7 @@ export function CarryOn() {
     try {
       // Asked of the app first: after a sleep climbOS may think that nobody plays a test which this Mac is still at.
       if (await askMac("playing", {})) return;
-      const { next, chat } = await call("runs.forMac", { team, mac });
+      const { next, chat } = await call("runs.forMac", { team, mac, plays: macPlays(info) });
       if (next && (rests.current.get(next.uuid) ?? 0) <= Date.now()) {
         rests.current.set(next.uuid, Date.now() + RESTS);
         await playHere(team, next.uuid);
@@ -31,7 +32,7 @@ export function CarryOn() {
         setLine({ text: `“${chat.what}” waits for ${chat.app}.`, uuid: chat.uuid });
       }
     } catch { /* Its page says what is wrong and has a button. */ } finally { busy.current = false; }
-  }, [team, mac]);
+  }, [team, mac, info]);
   useEffect(() => {
     if (!mac) return;
     const now = () => void look(), t = setInterval(now, LOOKS);

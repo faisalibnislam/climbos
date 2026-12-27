@@ -76,3 +76,12 @@ test("a test the app refuses goes back at once, so it can be tried again after a
   expect(sent).toEqual([["/api/lease", { fn: "runs.letGo", args: { uuid: "r1", lease: "L".repeat(16), paused: false } }]]);
   vi.unstubAllGlobals();
 });
+test("what the app plays goes along when a test is taken and when a chat app asks for work", async () => {
+  vi.stubGlobal("location", { origin: "https://climbos.app" });
+  for (const [info, plays] of [[{ version: "1.8.0", mac: "mac-a", reads: true, battle: true }, ["reads", "battle"]], [{ version: "1.7.9", more: true }, []]] as const) {
+    asked.length = 0; const { mac } = await inside(info, () => null);
+    await mac.playHere("t1" as never, "r1"); await mac.chatTool("t1" as never, "Claude Desktop", "next_job", {});
+    expect(asked.map(([name, a]) => [name, a.plays])).toEqual([["runs.take", plays], ["chat.tool", plays]]);
+  }
+  vi.unstubAllGlobals();
+});
