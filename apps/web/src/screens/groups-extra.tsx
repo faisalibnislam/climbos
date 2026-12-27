@@ -22,7 +22,7 @@ export function GroupsExtra({ run, kinds, named }: { run: Run; kinds: GroupKind[
 
 function TwoWay({ run, kinds, named }: { run: Run; kinds: GroupKind[]; named?: string[] }) {
   const w = wordsOf(run.setup);
-  const [rows, setRows] = useState<GroupKind>(kinds.includes("device") ? "device" : kinds[0]!), [columns, setColumns] = useState<GroupKind>(kinds.includes("age") ? "age" : kinds[1] ?? kinds[0]!);
+  const [rows, setRows] = useState<GroupKind>(kinds.includes("device") ? "device" : byParts(run) ? kinds.find((k) => k !== "age")! : kinds[0]!), [columns, setColumns] = useState<GroupKind>(kinds.includes("age") ? "age" : kinds[1] ?? kinds[0]!);
   const c = useMemo(() => crossed(run, rows, columns, (k) => (k === "audience" ? (named ?? []) : (ORDER[k] ?? []))), [run, rows, columns, named]);
   return (
     <section className="flex flex-col gap-3">
@@ -46,7 +46,7 @@ function TwoWay({ run, kinds, named }: { run: Run; kinds: GroupKind[]; named?: s
 
 const STEP = 5, LOW = 10;
 function HighLow({ run }: { run: Run }) {
-  const w = wordsOf(run.setup), { hides, it } = reportWords(run), sure = (t: Tally) => t.noticed ?? t.count;
+  const w = wordsOf(run.setup), { hides, it, parts } = reportWords(run), sure = (t: Tally) => t.noticed ?? t.count;
   const [trait, setTrait] = useState<Trait>("patience"), [at, setAt] = useState(50), { low, high } = useMemo(() => split(run, trait, at), [run, trait, at]);
   const row = (label: string, t: Tally) => <tr className={cx("[&>td]:pt-2", sure(t) < FEW && "text-fg-2")}><td>{label}</td>{[t.count, ...(hides ? [t.noticed] : []), t.understood, t.friction, percent(t.friction, t.count), sure(t) ? one(t.clarity) : "–", sure(t) ? one(t.ease) : "–", sure(t) ? one(t.trust) : "–"].map((v, n) => <td key={n} className="pl-4.5 text-right">{v}</td>)}</tr>;
   return (
@@ -56,7 +56,7 @@ function HighLow({ run }: { run: Run }) {
         <Select label="Trait" value={trait} options={TRAITS} title={(t) => TRAIT_NAMES[t]} onChange={setTrait} />
         <div className="flex min-w-60 flex-1 items-center gap-3"><span className="text-fg-2">Split at</span><Slider label="Split at" value={(at - LOW) / STEP} max={(90 - LOW) / STEP} valueText={String(at)} onChange={(n) => setAt(LOW + n * STEP)} className="flex-1" /><span className="w-8 text-right tabular-nums">{at}</span></div>
       </div>
-      <div tabIndex={0} role="group" aria-label="Table" className="overflow-x-auto rounded-card border border-line-2 p-4"><table className="w-full tabular-nums"><thead><tr><th className={cx(head, "text-left")}>{TRAIT_NAMES[trait]}</th>{[w.Many, ...(hides ? [`Noticed the ${it}`, `Could say what it ${it === "ad" ? "offers" : "was for"}`] : ["Understood"]), "Problem exits", "Share", "Clarity", "Ease", "Trust"].map((h) => <th key={h} className={cx(head, "pl-4.5 text-right")}>{h}</th>)}</tr></thead>
+      <div tabIndex={0} role="group" aria-label="Table" className="overflow-x-auto rounded-card border border-line-2 p-4"><table className="w-full tabular-nums"><thead><tr><th className={cx(head, "text-left")}>{TRAIT_NAMES[trait]}</th>{[w.Many, ...(hides ? [`Noticed the ${it}`, `Could say what it ${it === "ad" ? "offers" : "was for"}`] : [parts ? "Could say what it is about" : "Understood"]), parts ? "Put off" : "Problem exits", "Share", "Clarity", "Ease", "Trust"].map((h) => <th key={h} className={cx(head, "pl-4.5 text-right")}>{h}</th>)}</tr></thead>
         <tbody>{row(`Below ${at}`, low)}{row(`${at} and above`, high)}</tbody></table></div>
       <p className="text-meta text-fg-2">Ratings are out of 5{hides && ` and come only from ${w.many} who noticed the ${it}`}.{(sure(low) < FEW || sure(high) < FEW) ? ` One side has fewer than ${FEW} ${w.many}${hides ? ` who noticed the ${it}` : ""}, so it describes individuals.` : ""} The traits are the ones each {w.one} was given, not measured.</p>
     </section>
@@ -64,17 +64,17 @@ function HighLow({ run }: { run: Run }) {
 }
 
 function Struggled({ run }: { run: Run }) {
-  const w = wordsOf(run.setup);
+  const w = wordsOf(run.setup), parts = byParts(run);
   const links = useMemo(() => struggled(run), [run]), shown = links.filter((l) => l.gap > 0).slice(0, 6), ranked = shown.filter((l) => !l.small);
   return (
     <section className="flex flex-col gap-3">
-      <Heading title="Who struggled most" note="Traits where one side left because something was hard more often than the other." />
-      {!shown.length ? <p className="text-fg-2">No trait stood out: problem exits were spread evenly, or there were none.</p> : (
+      <Heading title={parts ? "Who was put off most" : "Who struggled most"} note={`Traits where one side ${parts ? "stopped because something put them off" : "left because something was hard"} more often than the other.`} />
+      {!shown.length ? <p className="text-fg-2">No trait stood out: {parts ? "those it put off" : "problem exits"} were spread evenly, or there were none.</p> : (
         <ol className="flex flex-col divide-y divide-line-2 rounded-card border border-line-2">
           {shown.map((l) => (
             <li key={l.id} className={cx("flex flex-wrap items-baseline gap-x-4 gap-y-1 p-3", l.small && "text-fg-2")}>
               <span className="min-w-44 font-semibold">{l.name}</span>
-              <span className="min-w-0 flex-1 basis-72 tabular-nums">{percent(l.highFriction, l.highCount)} of those {l.high} left over a problem ({l.highFriction} of {l.highCount}), against {percent(l.lowFriction, l.lowCount)} of those {l.low} ({l.lowFriction} of {l.lowCount}).</span>
+              <span className="min-w-0 flex-1 basis-72 tabular-nums">{percent(l.highFriction, l.highCount)} of those {l.high} {parts ? "were put off" : "left over a problem"} ({l.highFriction} of {l.highCount}), against {percent(l.lowFriction, l.lowCount)} of those {l.low} ({l.lowFriction} of {l.lowCount}).</span>
               <span className="text-meta">{l.small ? `Too few to say: fewer than ${TOO_FEW} on one side` : l.clear ? "A clear gap" : "Could be chance"}</span>
             </li>
           ))}

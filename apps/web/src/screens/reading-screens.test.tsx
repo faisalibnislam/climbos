@@ -55,7 +55,9 @@ test("the first look says whether they would have picked it", async () => {
 });
 test("groups leave out the device, and checks leave out pages and speed", async () => {
   await report(novel().run, "?tab=groups");
-  expect(shown()).toContain("Could say what it is about"); expect(shown()).not.toMatch(WEBSITE);
+  expect(shown()).toContain("Could say what it is about"); expect(shown()).toContain("Who was put off most"); expect(shown()).not.toMatch(WEBSITE); expect(shown()).not.toMatch(/Problem exits|left over a problem|Technology/);
+  // Two different traits are crossed from the start.
+  expect(document.querySelectorAll("table").length).toBeGreaterThan(2);
   await clear();
   await report(novel().run, "?tab=technical");
   expect(shown()).toContain("Counted by climbOS in the novel itself"); expect(shown()).not.toMatch(WEBSITE);
