@@ -80,14 +80,17 @@ function runsOf(values: number[], x: (i: number) => number): string[] {
   return out.filter((r) => r.length).map((r) => r.join(" "));
 }
 
+/** How many were at a part when the test was finished early or met its limit. They neither stopped there nor went on. */
+const cutAt = (run: Run, part: number) => { const ended = new Set(toTheEnd(run)); return completed(run).filter((v) => last(v) === part && !ended.has(v) && CUT.includes(v.leaveReason)).length; };
 /** Everyone who stopped at one part, with what they muttered there. */
 function moment(run: Run, s: Stay, from: FaceSource | undefined, still: boolean): string {
+  const w = reportWords(run), final = s.part === known(run).parts, cut = cutAt(run, s.part), on = s.here - s.left.length - cut, after = [on || !cut ? `${on} ${final ? "got to the end" : "went on"}` : "", cut ? `${cut} ${cut === 1 ? "was" : "were"} still ${w.doing}` : ""].filter(Boolean).join(", ");
   const FEW = 3, who = s.left.map((id) => run.visits.find((v) => v.id === id)!), rest = who.slice(FEW);
   const row = (v: Visit) => {
     const at = v.steps.findIndex((x) => x.part === s.part), act = v.steps[at]!.act, name = `${e(v.persona.name)}, ${v.persona.age}`;
     return `<li>${portrait(v.persona, from, "rf-small-face")}<div><p>“${e(act.comment)}”</p><small>${still ? name : `<a href="#${v.id}-${at + 1}">${name}</a>`} · ${mark(endTone(run, v))} ${e(endTitle(run, v))}</small></div></li>`;
   };
-  return `<li><p class=rf-at><b>${e(s.title)}</b><small>${plural(who.length, reportWords(run).one)} stopped here, ${s.here - who.length} ${s.part === known(run).parts ? "got to the end" : "went on"}</small></p><ul>${who.slice(0, FEW).map(row).join("")}${rest.length ? `<li class=rf-also><small>And ${e(new Intl.ListFormat("en-US").format(rest.map((v) => v.persona.name)))}.</small></li>` : ""}</ul></li>`;
+  return `<li><p class=rf-at><b>${e(s.title)}</b><small>${plural(who.length, w.one)} stopped here, ${after}</small></p><ul>${who.slice(0, FEW).map(row).join("")}${rest.length ? `<li class=rf-also><small>And ${e(new Intl.ListFormat("en-US").format(rest.map((v) => v.persona.name)))}.</small></li>` : ""}</ul></li>`;
 }
 
 /**

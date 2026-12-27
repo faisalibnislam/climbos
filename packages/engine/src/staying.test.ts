@@ -86,6 +86,14 @@ describe("its picture", () => {
     expect(said).toContain("Four pages about salt pans and nobody has said a word.");
     expect(said).toContain("Still driving. I’m off.");
   });
+  test("whoever was cut off when the test was finished early didn’t go on, and is said to have been at it still", () => {
+    const at = (reason: E.Leave, only = ["V01", "V03", "V05", "V10"]) => text(E.stayingFigure({ ...run, visits: run.visits.filter((v) => only.includes(v.id)).map((v) => (v.id === "V01" ? v : { ...v, leaveReason: reason, steps: v.steps.slice(0, v.id === "V05" ? 6 : v.steps.findIndex((s) => s.part === 4) + 1) })) }));
+    expect(at("cut_short")).toContain("1 reader stopped here, 1 went on, 2 were still reading");
+    expect(at("time_up", ["V01", "V03"])).toContain("1 reader stopped here, 1 was still reading");
+    expect(at("cut_short", ["V01", "V03"])).not.toContain("went on");
+    // With nobody cut off it says what it always said.
+    expect(said).toContain("2 readers stopped here, 6 went on");
+  });
   test("escapes what people and works say", () => {
     const evil = { ...run, work: { ...run.work!, parts: run.work!.parts.map((p) => ({ ...p, title: `<img src=x onerror=a>${p.title}` })) }, visits: run.visits.map((v) => ({ ...v, steps: v.steps.map((s) => ({ ...s, pageTitle: "<script>x", act: { ...s.act, comment: "<b onclick=x>" } })) })) };
     expect(E.stayingFigure(evil)).not.toMatch(/<img|<script|<b onclick/);
