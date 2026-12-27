@@ -216,6 +216,14 @@ describe("a buyer", () => {
       expect([swapped.sent, swapped.told, swapped.list]).toEqual([sent, told, list]);
     }
   });
+  it("is told of names only when an address would give one away, and never of an address elsewhere", async () => {
+    const here = SITES.slice(0, 3).map((s, n) => (n ? s : { ...s, url: "http://localhost:3000/" })), order = E.placed(here, 0), { sent, told } = await buyer(script(go(1), act("leave"), choose(order[1]!.name), choose(order[1]!.name)), { sites: here });
+    expect(sent).toContain("a name for each business this person could go with");
+    expect(sent).not.toMatch(/localhost|:3000|\w\.example\/|name and an address|name and address/);
+    expect(told.some((t) => t.includes("so all this person knows of it is its name."))).toBe(true);
+    const usual = await buyer(script(act("leave")));
+    expect(usual.sent).toContain("a name and an address for each business");
+  });
   it("words on a website can't choose for them, and their own memory of the team's website isn't brought up", async () => {
     const setup = setupOf(undefined, { remembers: { [example.visits[0]!.persona.id]: ["On 1 May you saw the website larkfield.example."] } });
     const { asked } = await buyer(script(act("leave")));
@@ -389,6 +397,16 @@ describe("a whole battle", () => {
     expect(material).toContain("[“Mill Lane” /]");
     // Nobody is counted for the writer: it would count, and the report counts itself.
     expect(material).not.toMatch(/\b3 of 3\b/);
+  });
+  it("isn't played while buyers would have to be shown an address that gives one away", async () => {
+    const sites = SITES.slice(0, 3).map((s, n) => (n ? s : { ...s, url: "http://localhost:3000/" }));
+    for (const [change, why] of [[{ name: " " }, E.NAME_IT], [{ name: "localhost:3000" }, E.NAME_IT], [{ name: "Mill  lane" }, "Two websites are called “Mill Lane”. Give each a name of its own."]] as const) {
+      const { played, asked } = engine({ run: { setup: setupOf(sites.map((s, n) => (n ? s : { ...s, ...change })), { personas: E.personas.slice(0, 3) }) } }), run = await played;
+      expect([run.status, run.failure, asked.length]).toEqual(["failed", why, 0]);
+    }
+    expect((await engine({ run: { setup: setupOf(sites, { personas: E.personas.slice(0, 3) }) } }).played).failure).toBeUndefined();
+    // Two of one name are told apart by their addresses wherever those may be shown.
+    expect(E.namesMissing([{ ...SITES[0]!, name: "" }, { ...SITES[1]!, name: "" }])).toEqual([]);
   });
   it("can't be played by a chat app, which has no tool for the choice", async () => {
     const { played, asked } = engine({ run: { setup: setupOf(SITES.slice(0, 3), { visitorModel: "chat/Claude", personas: E.personas.slice(0, 3) }) } });

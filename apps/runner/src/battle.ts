@@ -6,7 +6,7 @@ import { REFUSES } from "@climbos/cloud/robots";
 import { choicesScene } from "@climbos/scenes";
 import type { Browser as Engine } from "playwright";
 import { pastCheck, turnedAway } from "./audit.ts";
-import { CannotOpen, CloudBrowser, type Border } from "./browser.ts";
+import { CannotOpen, CloudBrowser, NO_ANSWER, PRIVATE, type Border } from "./browser.ts";
 import { MOST_WAIT, type Turns } from "./doors.ts";
 import { until, type Proxy } from "./net.ts";
 import { UNSURE, type Manners } from "./polite.ts";
@@ -173,9 +173,10 @@ export class BattleBrowser implements Browser {
     return true;
   }, { is: true });
   takeEvents() {
-    const now = this.now.takeEvents(), { last, busy, failed } = this;
+    const now = this.now.takeEvents(), { last, busy, failed } = this, error = failed ?? now.loadError;
     this.last = this.busy = this.failed = null;
-    return { stopped: last?.stopped ?? now.stopped, dialog: last?.dialog ?? now.dialog, loadError: failed ?? now.loadError, sound: now.sound, busy };
+    // Only the team has a website on a private network, so a buyer isn't told that it is on one.
+    return { stopped: last?.stopped ?? now.stopped, dialog: last?.dialog ?? now.dialog, loadError: error === PRIVATE ? NO_ANSWER : error, sound: now.sound, busy };
   }
   // Looking works on whatever is on screen. Acting is only for the page it was meant for.
   picture() { return this.use((b) => b.picture()); }

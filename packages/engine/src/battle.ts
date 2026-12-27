@@ -2,7 +2,7 @@
 // and choose one or none. It is one website test with one visit for each buyer. Nobody may be steered: buyers never learn which website is the team's,
 // each one has the list in an order of their own, and choosing nothing counts as much as any choice.
 import { fnv1a } from "./hash.ts";
-import { completed, text, type Act, type Battle, type BattleSite, type Interview, type NotVisited, type Reason, type Run, type Setup, type Site, type Step, type Visit } from "./types.ts";
+import { completed, isPrivate, text, webAddress, type Act, type Battle, type BattleSite, type Interview, type NotVisited, type Reason, type Run, type Setup, type Site, type Step, type Visit } from "./types.ts";
 import type { Kind } from "./kinds/index.ts";
 
 /** Where the list is served: the scenes' private host, which is on no network. The same address as SCENE_URL in @climbos/scenes. */
@@ -59,6 +59,23 @@ export const battlePage = (setup: Pick<Setup, "battle">) => (s: Step): string | 
 
 /** An address as people see it, for a list that has no other way to tell two names apart. */
 const bare = (url: string) => (URL.canParse(url) ? `${hostAt(new URL(url))}${pathAt(new URL(url))}` : url);
+/** An address nobody else has, or a bare number. Beside a rival's own domain it says whose website that is. */
+const givesAway = (url: string) => URL.canParse(url) && (isPrivate(url) || /^(?:[\d.]+|\[.*)$/.test(new URL(url).hostname));
+/** Whether buyers see names and no address at all, because one of them would give its website away. */
+export const namesOnly = (sites: readonly BattleSite[]) => sites.some((s) => givesAway(s.url));
+export const NAME_IT = "Give every website a name. Buyers see no addresses in this battle, because one of them would show whose website it is.";
+/** What still keeps a battle from having a list of names only, each with the website where it is put right. Nothing where addresses may be shown. */
+export function namesMissing(sites: readonly BattleSite[]): { site: string; why: string }[] {
+  if (!namesOnly(sites)) return [];
+  const seen = new Set<string>();
+  return sites.flatMap((s) => {
+    const name = s.name.replace(/\s+/g, " ").trim(), key = name.toLowerCase(), as = webAddress(name);
+    if (!name || (as && givesAway(as))) return [{ site: s.id, why: NAME_IT }];
+    if (seen.has(key)) return [{ site: s.id, why: `Two websites are called “${name}”. Give each a name of its own.` }];
+    seen.add(key);
+    return [];
+  });
+}
 /** The longest name on the list, in characters. */
 const MOST_NAME = 80;
 /** What each website is called on the list: its name, or its address when it has none. Two of the same name have their address behind it. */
@@ -141,7 +158,8 @@ export const busyNow = "That website is busy for a moment. That says nothing abo
 /** What ends the search, when they didn't. */
 export const searchOver = "Your time for looking is over.";
 export const chooseNow = "The search is over. Now use the choose tool once and say, as the same person, which one they go with. Go by what they actually saw. One of them or none: both are normal answers.";
-export const neverOpened = (name: string) => `You never opened “${name}”, so all this person knows of it is its name and address. Use the choose tool again and say which one they go with. It can be the same one, another one or none.`;
+/** `bare` is for a list without addresses. */
+export const neverOpened = (name: string, bare = false) => `You never opened “${name}”, so all this person knows of it is its name${bare ? "" : " and address"}. Use the choose tool again and say which one they go with. It can be the same one, another one or none.`;
 export const notListed = (name: string) => `“${name}” isn't on the list. Use the choose tool again, with a name exactly as on the list, or none.`;
 export const decided = "They have decided.";
 

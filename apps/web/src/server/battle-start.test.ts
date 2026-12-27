@@ -1,6 +1,6 @@
 // Starting a Competitor battle: the server checks the websites, the people and the texts again, whoever sends them. Nothing here reaches the internet, the cloud or Claude.
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { likelyVisit, type Setup } from "@climbos/engine";
+import { likelyVisit, NAME_IT, type Setup } from "@climbos/engine";
 import { NO_CHAT } from "@/lib/battle-form";
 import { costsOf } from "@/lib/costs";
 import { roomFor, siteCost } from "@/lib/more-cost";
@@ -67,7 +67,11 @@ describe("a battle", () => {
     const PRIVATE = "That address is only reachable from your own computer or network. climbOS can only test websites that are open to the internet.";
     expect(await failure(prepare(who, asked({ others: [{ url: "192.168.0.2" }] }), start))).toBe(PRIVATE);
     expect(await failure(prepare(who, { ...asked(), url: "localhost:3000" }, start))).toBe(PRIVATE);
-    expect((await setup({ ...asked(), url: "localhost:3000" }, mac)).url).toContain("localhost:3000");
+    const both = { others: [{ url: "quillbeck.example", name: "Quillbeck" }] };
+    expect((await setup({ ...asked(both), url: "localhost:3000" }, mac)).url).toContain("localhost:3000");
+    // Buyers would see an address that only this Mac has beside one that everybody has.
+    expect(await failure(prepare(mac, { ...asked(), url: "localhost:3000" }, start))).toBe(NAME_IT);
+    expect(await failure(prepare(who, asked({ others: [{ url: "93.184.216.34" }] }), start))).toBe(NAME_IT);
   });
   test("refuses the same website twice, also when an address only leads there", async () => {
     const no = (url: string) => failure(prepare(who, asked({ others: [{ url: "quillbeck.example" }, { url }] }), start));

@@ -2,7 +2,7 @@
 import { Analyst, type Known, problemId } from "./analyst.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
 import { askAssistant, NoAnswer } from "./answer.ts";
-import { battleSite, buyersAtOnce, choicesIn, openSites, tooFew } from "./battle.ts";
+import { battleSite, buyersAtOnce, choicesIn, namesMissing, openSites, tooFew } from "./battle.ts";
 import { type Brain, BUSY_PAUSE, chatApp, ClaudeError, NOT_BY_CHAT, Waited, type Waits, type Reply, type Request } from "./claude.ts";
 import { dollars } from "./prices.ts";
 import { workOf } from "./staying.ts";
@@ -274,6 +274,9 @@ export class RunEngine {
     if (kindOf(run.setup).asks && [run.setup.visitorModel, run.setup.reportModel, run.setup.prepareModel ?? ""].some(chatApp)) throw new ClaudeError(NOT_BY_CHAT);
     // A chat app answers with the two tools of a website test, and a buyer needs a third.
     if (run.setup.battle && chatApp(run.setup.visitorModel)) throw new ClaudeError("A chat app can’t play a battle. Run it on climbOS servers or on this Mac.");
+    // The form asks for the names. Whatever comes past it is stopped before anyone sees an address that gives its website away.
+    const unnamed = run.setup.battle && namesMissing(run.setup.battle.sites)[0];
+    if (unnamed) throw new Error(unnamed.why);
     if (!run.audit || !run.site) {
       const kind = kindOf(run.setup);
       await this.at({ stage: "checking", detail: run.setup.battle ? "Opening the websites" : kind.type === "website" ? "Opening the site" : `Opening the ${kind.noun}` });

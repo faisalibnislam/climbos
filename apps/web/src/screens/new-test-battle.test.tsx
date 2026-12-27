@@ -69,6 +69,14 @@ describe("the websites", () => {
     await type("Name of competitor 1", "Quill"); await leave("Competitor 1");
     expect(name()).toBe("Quill"); expect(at.call).toHaveBeenCalledTimes(1);
   });
+  test("asks for a name for every website once an address would show whose it is", async () => {
+    const holder = () => document.querySelector<HTMLInputElement>('input[aria-label="Name of competitor 1"]')!.placeholder;
+    filled(); await open(); expect(holder()).toBe("Name (optional)");
+    await type("Competitor 1", "93.184.216.34");
+    expect(holder()).toBe("Name"); expect(said()).toContain("Give every website a name.");
+    await type("Name of competitor 1", "Quillbeck"); await type("Name of your website", "Larkmoor");
+    expect(said()).not.toContain("Give every website a name."); expect(said()).toContain("Buyers see names only, because one of the addresses would show whose website it is.");
+  });
   test("a page that can't be read leaves the name to the person", async () => {
     draft.now = asBattle(blank()); await open(); at.call.mockRejectedValueOnce(new Error("offline"));
     await type("Competitor 1", "quillbeck.com"); await leave("Competitor 1"); await settle();

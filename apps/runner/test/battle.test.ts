@@ -184,6 +184,14 @@ describe("rules for each website, in one visit", () => {
   }, 60_000);
 });
 
+test("a website on a private network isn't called one to the buyer, who would know then whose it is", async () => {
+  const closed = await startProxy({}), shut = await launch(closed), b = await BattleBrowser.open({ engine: async () => shut, device: "desktop", need: "none", proxy: closed, sites: [site("own", "Larkfield", "http://127.0.0.1:9", true), site("a", "Mill Lane", "https://milllane.invalid")], manners: new Manners({}), turns: new Turns() });
+  open.push(closed, shut, b);
+  await b.open(CHOICES);
+  await click(b, 'a[href="/go/1"]');
+  expect(b.takeEvents().loadError).toBe("The server couldn’t be reached.");
+}, 60_000);
+
 describe("two buyers", () => {
   test("never have the same website open at once, the team's own neither, and the second gets the list back when it takes too long", async () => {
     const theirs = await shop("Mill Lane"), mine = await shop("Larkfield"), sites = [site("a", "Mill Lane", theirs.base), site("own", "Larkfield", mine.base, true)], turns = new Turns();
@@ -360,7 +368,7 @@ describe("a whole battle", () => {
 
   test("someone who hears the page finds the names on the list, and the way back to it", async () => {
     const mine = await shop("Larkfield"), theirs = await shop("Mill Lane"), sites = [site("own", "Larkfield", mine.base, true), site("a", "Mill Lane", theirs.base)], names = placed(sites, 0).map((s) => s.id);
-    const { run } = await play(proxy, setupOf(sites, 1, { personas: [{ ...desktop[0]!, need: "screenReader" }] }), { script: [act("click", "That one", { count: 4 }), act("list", "Back"), act("click", "And that one", { count: 6 }), leave], choose: choice("Mill Lane") });
+    const { run } = await play(proxy, setupOf(sites, 1, { personas: [{ ...desktop[0]!, need: "screenReader" }] }), { script: [act("click", "That one", { count: 4 }), act("list", "Back"), /* These addresses are private, so nothing is read between the two names. */ act("click", "And that one", { count: 5 }), leave], choose: choice("Mill Lane") });
     expect(run.failure).toBeUndefined();
     const v = run.visits[0]!;
     expect(v.steps.map((s) => s.site ?? null)).toEqual([null, names[0], null, names[1]]);

@@ -14,6 +14,8 @@ const s = scripts;
 /** What a page's script gave back. The scripts cut long texts, which can leave half an emoji. */
 const clean = <T>(v: T): T => (typeof v === "string" ? noHalves(v) : Array.isArray(v) ? v.map(clean) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, clean(x)])) : v) as T;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Two of the reasons why a page didn't open. A battle tells buyers the second in place of the first. */
+export const PRIVATE = "The address is on a private network, which climbOS can’t open.", NO_ANSWER = "The server couldn’t be reached.";
 export class CannotOpen extends Error { constructor(readonly why: string) { super(`The website didn’t open. ${why}`); this.name = "CannotOpen"; } }
 
 /** An engine script that asks for the element with the focus, asking inside components (open shadow roots) too. Without one it is the same element. */
@@ -295,10 +297,10 @@ export class CloudBrowser implements Browser {
   }
   private explain(url: string, why: string) {
     const host = URL.canParse(url) ? new URL(url).hostname : "";
-    if (this.proxy.refused.has(host)) return "The address is on a private network, which climbOS can’t open.";
+    if (this.proxy.refused.has(host)) return PRIVATE;
     if (/certificate|ssl|tls/i.test(why)) return "The site’s security certificate has a problem.";
     if (/time/i.test(why)) return "The site took too long to answer.";
-    return "The server couldn’t be reached.";
+    return NO_ANSWER;
   }
 
   /** Runs one of the engine's scripts, whose words are the names of its inputs. */

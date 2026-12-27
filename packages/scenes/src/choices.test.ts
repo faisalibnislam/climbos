@@ -22,6 +22,12 @@ describe("the list of a battle", () => {
     expect(html).not.toMatch(/own-1|rival|\bown\b|yours|competitor/i);
     expect(choicesScene(SITES.map((s, n) => ({ ...s, id: String(n), own: n === 1 }))).html).toBe(html);
   });
+  test("shows names only once any address is private or a bare number, or it would give away whose that one is", () => {
+    for (const url of ["http://localhost:3000/", "http://192.168.1.4/", "http://shop.local/", "https://93.184.216.34/", "http://[2001:db8::1]/"]) {
+      const { html } = choicesScene([site("own-1", "Larkfield", url, true), site("rival-1", "Quillbeck", "https://quillbeck.example/shop")]);
+      expect([url, text(html)]).toEqual([url, ["Your list", "Larkfield", "Quillbeck"]]);
+    }
+  });
   test("every row looks alike, however long its words are, and calls a website what the buyer is asked for", () => {
     const long = [...SITES.slice(0, 2), site("x", "Bread ".repeat(60), `https://long.example/${"a".repeat(300)}`), site("y", "Larkfield", "https://larkfield.shop/")], { html } = choicesScene(long), rows = html.match(/<li>.*?<\/li>/gs)!;
     expect(new Set(rows.map((r) => r.replace(/href="[^"]+"/, "").replace(/>[^<]+</g, "><"))).size).toBe(1);

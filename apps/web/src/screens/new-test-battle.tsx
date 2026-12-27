@@ -4,7 +4,7 @@ import { battleReady, ids, isPrivate, testPeople, title, webAddress, type Device
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { afterBattle, asBattle, BUYERS, battleSent, battleWhy, CANT_TELL, EXAMPLES, MANNERS, MOST_GOAL, MOST_OTHERS, MOST_SITE_NAME, MOST_TERMS, newSite, said, WHAT, withName, type BattleDraft, type SiteDraft } from "@/lib/battle-form";
+import { afterBattle, asBattle, BUYERS, battleSent, battleWhy, byName, CANT_TELL, EXAMPLES, MANNERS, MOST_GOAL, MOST_OTHERS, MOST_SITE_NAME, MOST_TERMS, newSite, said, WHAT, withName, type BattleDraft, type SiteDraft } from "@/lib/battle-form";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { About, DOLLAR, limitSaid, mostSaid, plural } from "@/lib/format";
 import { playHere, useMac, useMacInfo } from "@/lib/mac";
@@ -59,14 +59,14 @@ function useSteps() {
 const devicesSaid = (id: Devices) => title("devices", id).replace("visitor", "buyer");
 const Wrong = ({ text }: { text: string | null }) => text && <p className="text-meta text-amber">{text}</p>;
 /** An address and the name buyers see for it. */
-function SiteFields({ n, site, address, reading, big, onAddress, onName, onDone, onRemove }: { /** 0 is the team's own. */ n: number; site: Pick<SiteDraft, "key" | "name">; address: string; reading: boolean; big?: boolean; onAddress: (v: string) => void; onName: (v: string) => void; onDone: () => void; onRemove?: () => void }) {
+function SiteFields({ n, site, address, reading, big, needed, onAddress, onName, onDone, onRemove }: { /** 0 is the team's own. */ n: number; site: Pick<SiteDraft, "key" | "name">; address: string; reading: boolean; big?: boolean; /** Buyers see no address, so the name isn't optional. */ needed: boolean; onAddress: (v: string) => void; onName: (v: string) => void; onDone: () => void; onRemove?: () => void }) {
   const what = n ? `Competitor ${n}` : "Website";
   return (
     <div data-at={n ? site.key : "address"} className="flex flex-col gap-1.5">
       <div className="flex items-start gap-2">
         <div className="grid min-w-0 flex-1 gap-2 @min-[640px]/page:grid-cols-[minmax(0,1fr)_220px]">
           <div className="relative min-w-0"><Icon name="globe" size={big ? 16 : 14} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-fg-3" /><Field label={what} inputMode="url" enterKeyHint="next" placeholder={n ? `competitor${n > 1 ? n : ""}.com` : "example.com"} height={big ? "h-13" : "h-11"} className={cx("!pl-11", big ? "text-[17px]" : "text-[15px]")} maxLength={2000} value={address} onChange={onAddress} onBlur={onDone} autoCapitalize="none" spellCheck={false} /></div>
-          <Field label={n ? `Name of competitor ${n}` : "Name of your website"} placeholder="Name (optional)" height={big ? "h-13" : "h-11"} className="text-[15px]" maxLength={MOST_SITE_NAME} value={site.name} onChange={onName} />
+          <Field label={n ? `Name of competitor ${n}` : "Name of your website"} placeholder={needed ? "Name" : "Name (optional)"} height={big ? "h-13" : "h-11"} className="text-[15px]" maxLength={MOST_SITE_NAME} value={site.name} onChange={onName} />
         </div>
         {onRemove && <IconButton name="xmark" kind="ghost" title={`Remove competitor ${n}`} className="mt-1" onClick={onRemove} />}
       </div>
@@ -99,7 +99,7 @@ export function BattleForm({ d, set }: { d: Draft; set: Change }) {
   const asking = mac && info === undefined, able = mac && macPlaysBattles(info), unheard = able ? macUnheard(info, using) : null, here = able && !unheard && (d.place ?? "mac") === "mac";
   const sites = 1 + b.others.filter((o) => o.address.trim()).length, costs = t && ((here && t.macCosts) || t.costs), cost = costs ? battleCost(costs, count, Math.max(2, sites)) : null, usual = t ? t.defaults.spendLimit / DOLLAR : 20, room = cost ? roomFor(cost.likely) : 0, limit = d.limit ?? Math.max(usual, room), raised = d.limit === null && room > usual;
   const pauses = cost !== null && cost.likely > limit ? "With this limit the battle is likely to pause and ask before it is done." : null, own = t !== undefined && t.pays !== "credit", broke = credit !== undefined && !own && credit.balance <= 0, credits = useMoreCredit(broke && !me.staff);
-  const missing = battleWhy(d, here), reasons: Reason[] = [...missing.map((m) => ({ text: m.text, step: 1 as const, at: m.at })), ...(few ? [{ text: `“${group.name}” has fewer than ${BUYERS.least} people.`, step: 2 as const, at: "group" }] : []), ...(asking ? [{ text: "Checking what this Mac can play.", step: null }] : []), ...(broke ? [{ text: "The team has no credits.", step: null }] : [])], reason = reasons[0] ?? null;
+  const bare = byName(d), missing = battleWhy(d, here), reasons: Reason[] = [...missing.map((m) => ({ text: m.text, step: 1 as const, at: m.at })), ...(few ? [{ text: `“${group.name}” has fewer than ${BUYERS.least} people.`, step: 2 as const, at: "group" }] : []), ...(asking ? [{ text: "Checking what this Mac can play.", step: null }] : []), ...(broke ? [{ text: "The team has no credits.", step: null }] : [])], reason = reasons[0] ?? null;
   const wrong = (at: string) => { const m = missing.find((x) => x.at === at); return m && (at === "address" ? d.address.trim() : b.others.some((o) => o.key === at && o.address.trim())) ? m.text : null; };
   const next = () => { const left = missing[0]; if (step === 1 && left) open(1, left.at); else if (step < 3) open((step + 1) as Step); };
   const start = () => act(async () => {
@@ -130,12 +130,12 @@ export function BattleForm({ d, set }: { d: Draft; set: Change }) {
             <section data-at="type" className="flex flex-col gap-2"><h2 className="text-section-title">What do you want to test?</h2>
               <TypeChooser value={null} start="Websites" onChange={(type) => change(pickType(draft.now, type))} websites={<BattleEntry on onChoose={() => {}} />}><CampaignEntry on={false} onChoose={() => change(asCampaign(draft.now))} /></TypeChooser></section>
             <section className="flex flex-col gap-2"><h2 className="text-section-title">Your website</h2>
-              <SiteFields n={0} big site={b.own} address={d.address} reading={reading.includes("own")} onAddress={(address) => change({ address })} onName={(name) => edit((x) => ({ own: { ...x.own, name } }))} onDone={() => void read("own", d.address, b.own.at)} />
-              {wrong("address") ? <Wrong text={wrong("address")} /> : <p className="text-meta text-fg-2">Buyers see the name, or the address when there is none. Nobody tells them which one is yours.</p>}
+              <SiteFields n={0} big needed={bare} site={b.own} address={d.address} reading={reading.includes("own")} onAddress={(address) => change({ address })} onName={(name) => edit((x) => ({ own: { ...x.own, name } }))} onDone={() => void read("own", d.address, b.own.at)} />
+              {wrong("address") ? <Wrong text={wrong("address")} /> : <p className="text-meta text-fg-2">{bare ? "Buyers see names only, because one of the addresses would show whose website it is." : "Buyers see the name, or the address when there is none."} Nobody tells them which one is yours.</p>}
             </section>
             <section data-at="add" className="flex flex-col gap-2.5"><h2 className="text-section-title">Competitors</h2>
               <div className="flex flex-col gap-6 @min-[640px]/page:gap-2.5">{b.others.map((o, i) => <div key={o.key} className="flex flex-col gap-1">
-                <SiteFields n={i + 1} site={o} address={o.address} reading={reading.includes(o.key)} onAddress={(address) => other(o.key, (x) => ({ ...x, address }))} onName={(name) => other(o.key, (x) => ({ ...x, name }))} onDone={() => void read(o.key, o.address, o.at)} onRemove={b.others.length > 1 ? () => edit((x) => ({ others: x.others.filter((y) => y.key !== o.key) })) : undefined} />
+                <SiteFields n={i + 1} needed={bare} site={o} address={o.address} reading={reading.includes(o.key)} onAddress={(address) => other(o.key, (x) => ({ ...x, address }))} onName={(name) => other(o.key, (x) => ({ ...x, name }))} onDone={() => void read(o.key, o.address, o.at)} onRemove={b.others.length > 1 ? () => edit((x) => ({ others: x.others.filter((y) => y.key !== o.key) })) : undefined} />
                 <Wrong text={wrong(o.key)} /></div>)}</div>
               {b.others.length < MOST_OTHERS && <Button kind="ghost" size="small" icon="plus" className="-ml-2.5 self-start" onClick={() => edit((x) => ({ others: [...x.others, newSite()] }))}>Add another competitor</Button>}
               <p className="text-meta text-fg-2">{MANNERS}</p>

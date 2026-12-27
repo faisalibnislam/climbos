@@ -1,7 +1,7 @@
 // Starting a Competitor battle: the websites, the wish and the buyers are checked here again, whoever sends them, and each address is opened once to see where it leads.
 import "server-only";
 import { DOLLAR } from "@climbos/cloud/money";
-import { battleReady, hostOf, isPrivate, likelyVisit, testPeople, webAddress, withFaces, type Devices, type Persona, type Setup } from "@climbos/engine";
+import { battleReady, hostOf, isPrivate, likelyVisit, namesMissing, testPeople, webAddress, withFaces, type Devices, type Persona, type Setup } from "@climbos/engine";
 import { cut } from "@climbos/cloud/cut";
 import { decodeHtml, htmlInCharset, pageFacts } from "@climbos/email";
 import { z } from "zod";
@@ -59,6 +59,8 @@ export async function battlePrepared(who: Who, i: StartInput & { battle: z.infer
   if (count < BUYERS.least || count > BUYERS.most) return bad(`A battle has ${BUYERS.least} to ${BUYERS.most} buyers.`);
   const sites = battleSites({ url: address(i.url ?? "", mac), name: b.name }, b.others.map((o) => ({ url: address(o.url, mac), name: o.name }))), plain = twice(sites);
   if (plain) return bad(plain);
+  const unnamed = namesMissing(sites)[0];
+  if (unnamed) return bad(unnamed.why);
   const from = await group(i.set ?? everyday);
   if (from.people.length < BUYERS.least) return bad(`“${from.name}” has fewer than ${BUYERS.least} people. Choose a bigger group.`);
   const people = withFaces(testPeople(from.people, count, false)), missed = mac ? misses(people) : null;

@@ -1,7 +1,7 @@
 // Plays one visitor from the first screen to the closing questions.
 import { ClaudeError } from "./claude.ts";
 import { workplace } from "./blanks.ts";
-import { busyNow, buyerNo, CHOICES, chooseNow, choiceOf, decided, FRESH, hadEnough, listed, meant, namesOf, neverOpened, nothingRead, notListed, onYourList, openedBy, placed, searchOver, SECOND_LOOK, siteAt, type Choice, type OpenSite } from "./battle.ts";
+import { busyNow, buyerNo, CHOICES, chooseNow, choiceOf, decided, FRESH, hadEnough, listed, meant, namesOf, namesOnly, neverOpened, nothingRead, notListed, onYourList, openedBy, placed, searchOver, SECOND_LOOK, siteAt, type Choice, type OpenSite } from "./battle.ts";
 import { type Block, type Brain, type Message, declined, unreadable } from "./claude.ts";
 import { localeOf } from "./locale.ts";
 import { otherWay, sayWhat, type Around, heardAct, heardAway, heardStudy, MOST_HEARD_KEPT, Reader, type HeardDone } from "./heard.ts";
@@ -204,6 +204,8 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
   const p = visit.persona, kind = kindOf(t.setup), place = kind.place ?? kind.noun, own = speaksOwn(t.setup, p), locale = own ? localeOf(p) : undefined;
   // Only a kind with a look or a version per reader says so, so a website or page browser is opened exactly as before.
   const { battle } = t.setup, sites = battle && placed(t.sites ?? battle.sites, buyerNo(visit));
+  // The list has no addresses then, and nobody is told of any.
+  const bare = !!sites && namesOnly(sites), study = bare ? kind.study.replace("a name and an address for each", "a name for each") : kind.study;
   const seenAs = { ...(kind.dark ? { dark: prefersDark(p) } : {}), ...(kind.rotates ? { reader: p.id } : {}), ...(sites ? { sites } : {}) };
   const b = await (kind.dark || kind.rotates || sites ? t.browsers(visit.device, p.need, t.signal, locale, seenAs) : t.browsers(visit.device, p.need, t.signal, locale));
   const show = () => t.update(structuredClone(visit));
@@ -246,7 +248,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
     /** The screen in words: their list, with how much of it is on screen when it goes on below, or how far down a page they are and how much patience they have for it. */
     const tell = (wait: number | null) => (sites && here === null ? [onYourList, ...(!reader && page.height > page.view + 20 ? [position(page)] : [])].join(" ") : describe(page, wait, patience, !!reader));
     // The first block is the same for every visitor, so they share its cached copy.
-    const system: Block[] = [{ ...textBlock(reader ? heardStudy(kind.study) : kind.study), cache_control: { type: "ephemeral" } }, textBlock(person(p, visit.device, kind.wants, kind, t.topics) + workplace(t.setup, p) + (own ? thinking(p, kind) : "") + (visit.soundOff ? "\n\nYour sound is off, so you hear nothing a page plays." : ""))];
+    const system: Block[] = [{ ...textBlock(reader ? heardStudy(study) : study), cache_control: { type: "ephemeral" } }, textBlock(person(p, visit.device, kind.wants, kind, t.topics) + workplace(t.setup, p) + (own ? thinking(p, kind) : "") + (visit.soundOff ? "\n\nYour sound is off, so you hear nothing a page plays." : ""))];
     const tool = !reader ? kind.act : sites ? listed(heardAct(text.act)) : heardAct(kind.act), acts = own ? ownWords(tool) : tool, tools = [acts, ...(kind.choose ? [kind.choose] : []), kind.interview] as unknown as Schema[];
     // The page as they get it: a picture, or what is read out and never both.
     const shown = (words: string): Json => (reader ? [textBlock(`${words}\n\n${reader.said}`)] : [textBlock(words), imageBlock(picture.jpeg)]) as Json;
@@ -425,7 +427,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       let { id, input } = await choice();
       const unseen = meant(sites, input.site);
       // Once: it may be a slip, and it may be what they'd really do.
-      if (unseen && !opened.has(unseen)) { answer(id, neverOpened(names.get(unseen)!)); ({ id, input } = await choice()); }
+      if (unseen && !opened.has(unseen)) { answer(id, neverOpened(names.get(unseen)!, bare)); ({ id, input } = await choice()); }
       visit.chose = choiceOf(sites, opened, input);
       answer(id, over(decided));
     } else answer(pending, over(ending) + byStudy + (about ? `\n\n${about}` : "") + (kind.expects ? closingAsks(visit.steps[0]?.act.expects) : ""));

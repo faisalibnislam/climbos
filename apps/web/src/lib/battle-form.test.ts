@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { Setup } from "@climbos/engine";
+import { NAME_IT, type Setup } from "@climbos/engine";
 import { blank, type Draft } from "@/screens/app";
 import { asBattle, battleAgain, battleSent, battleSites, battleWhy, newSite, twice, withName, type SiteDraft } from "./battle-form";
 import { pickType } from "./pick-type";
@@ -18,7 +18,17 @@ describe("what is missing", () => {
   test("an address nobody can open is named, and one on this network only a Mac opens", () => {
     expect(why(filled(["not a site"]))).toEqual(["“not a site” isn’t a web address."]);
     expect(why(filled(["192.168.1.4"], { address: "localhost:3000" }))).toEqual(["Your address isn’t open to the internet.", "192.168.1.4 isn’t open to the internet."]);
-    expect(why(filled(["192.168.1.4"], { address: "localhost:3000" }), true)).toEqual([]);
+    expect(why(filled(["192.168.1.4"], { address: "localhost:3000" }), true).filter((t) => t !== NAME_IT)).toEqual([]);
+  });
+  test("a name for every website once an address would show buyers whose it is", () => {
+    const own = (name: string, others: (string | SiteDraft)[]) => { const d = filled(others, { address: "localhost:3000" }); return { ...d, battle: { ...d.battle!, own: { ...d.battle!.own, name } } }; };
+    const d = own("", ["quillbeck.com", other("umberfield.com", { name: "Umberfield" })]);
+    expect(battleWhy(d, true)).toEqual([{ text: NAME_IT, at: "address" }, { text: NAME_IT, at: d.battle!.others[0]!.key }]);
+    expect(why(own("Larkmoor", [other("quillbeck.com", { name: "Quillbeck" })]), true)).toEqual([]);
+    expect(why(own("Larkmoor", [other("quillbeck.com", { name: "larkmoor" })]), true)).toEqual(["Two websites are called “larkmoor”. Give each a name of its own."]);
+    expect(why(filled(["93.184.216.34"]))).toEqual([NAME_IT, NAME_IT]);
+    // Nobody is asked for a name otherwise.
+    expect(why(filled(["quillbeck.com"]))).toEqual([]);
   });
   test("the same website twice, however it is written", () => {
     expect(why(filled(["https://www.larkmoor.com/de/"]))).toEqual(["larkmoor.com/de is your own website. Choose another competitor."]);

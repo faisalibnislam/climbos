@@ -1,5 +1,5 @@
 // What New test's form for a Competitor battle holds, what is missing in it, and what it sends. The server (server/battle-start.ts) checks the same things in the same words.
-import { hostOf, isPrivate, sameTwice, webAddress, type BattleSite, type Setup } from "@climbos/engine";
+import { hostOf, isPrivate, namesMissing, namesOnly, sameTwice, webAddress, type BattleSite, type Setup } from "@climbos/engine";
 import type { Draft } from "@/screens/app";
 
 /** The most competitors, and buyers: how many to start with, the fewest and the most. */
@@ -46,11 +46,16 @@ export function battleWhy(d: Draft, mac = false): { text: string; at: string }[]
   for (const { o, url } of all) if (!url) out.push({ text: `“${o.address.trim().slice(0, 60)}” isn’t a web address.`, at: o.key }); else if (!mac && isPrivate(url)) out.push({ text: `${said(url)} isn’t open to the internet.`, at: o.key });
   if (own && all.every((x) => x.url)) {
     const sites = battleSites({ url: own }, all.map((x) => ({ url: x.url! }))), leads = new Map(sites.flatMap((s, i) => { const from = i ? typed[i - 1]! : { ...b.own, address: d.address }; return from.leads && from.at === s.url ? [[s.id, from.leads] as const] : []; })), same = twice(sites, leads);
+    const named = battleSites({ url: own, name: b.own.name }, all.map((x) => ({ url: x.url!, name: x.o.name })));
+    // An address that has to change anyway comes first.
+    if (!out.length) for (const { site, why } of namesMissing(named)) out.push({ text: why, at: typed[Number(site.slice(1)) - 1]?.key ?? "address" });
     if (same) { const at = sameTwice(sites.map((s) => ({ ...s, ...(leads.has(s.id) ? { landed: leads.get(s.id)! } : {}) })))[0]!.site; out.push({ text: same, at: typed[Number(at.slice(1)) - 1]?.key ?? "address" }); }
   }
   if (!b.goal.trim()) out.push({ text: "Say what the buyer wants.", at: "goal" });
   return out;
 }
+/** Whether buyers will see names only, as far as the addresses typed so far say. */
+export const byName = (d: Draft): boolean => namesOnly(battleSites({ url: webAddress(d.address) ?? "" }, d.battle!.others.map((o) => ({ url: webAddress(o.address) ?? "" }))));
 /** What a start sends of the form. */
 export function battleSent(d: Draft): { name?: string; others: { url: string; name?: string }[]; goal: string; budget?: string; deadline?: string } {
   const b = d.battle!, named = (n: string) => (n.trim() ? { name: n.trim() } : {});
