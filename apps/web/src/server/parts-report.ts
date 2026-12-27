@@ -20,7 +20,7 @@ const range = (r: { low: number; middle: number; high: number }) => ({ low: r.lo
 /** Half of the answers lie between `low` and `high`. */
 const prices = (p: PricesSaid | null) => p && {
   note: UNSURE_PRICES,
-  ranges: p.ranges.map((r) => ({ currency: r.currency, for: r.per, answers: r.used, of: r.of, too_cheap_to_trust: range(r.cheap), good_value: range(r.good), getting_expensive: range(r.dear), too_expensive: range(r.tooDear), would_never_pay: r.never })),
+  ranges: p.ranges.map((r) => ({ currency: r.currency, for: r.per, answers: r.used, of: r.of, ...(r.turned ? { turned_from: { for: r.turned.from, answers: r.turned.answers } } : {}), too_cheap_to_trust: range(r.cheap), good_value: range(r.good), getting_expensive: range(r.dear), too_expensive: range(r.tooDear), would_never_pay: r.never })),
   too_few_for_a_range: p.few.map((f) => ({ currency: f.currency, for: f.per, answers: f.visitors.length })), in_their_words: p.worth,
 };
 function counts(run: Run, where: Where) {

@@ -70,8 +70,32 @@ describe("an idea and its price", () => {
     const { run } = T.idea(), five = ["USD", "EUR", "GBP", "MXN"];
     run.visits.forEach((v, i) => { Object.assign(v.steps[2]!.act.answers!, { currency: five[i % 4] }); });
     const t = plain(E.overview(run));
-    expect(t).toContain("too few for a range, which takes five.");
     expect(t).not.toContain("Each bar is where half");
+    expect(t).toMatch(/3 answers in \w+, 3 in \w+, 2 in \w+ and 2 in \w+ are too few for a range, which takes five in one currency\./);
+  });
+  /** The idea's report with what each person's price was for, and in which money. */
+  const priced = (per: string[], currency: (i: number) => string = () => "USD") => { const { run } = T.idea(); delete run.setup.subject!.fields.per; run.visits.forEach((v, i) => { Object.assign(v.steps[2]!.act.answers!, { currency: currency(i), per: per[i]!, cheap: 6, good: 12, dear: 24, tooDear: 48 }); }); return run; };
+  it("never adds up answers for different periods and calls the sum too few", () => {
+    const t = plain(E.overview(priced(["once", "once", "once", "once", "month", "month", "month", "year", "use", "use"])));
+    expect(t).toContain("The 10 answers in USD are for different periods, and none has the five a range takes: 4 paid once, 3 for one month, 2 for one use, and 1 for one year.");
+    expect(t).not.toContain("too few for a range, which takes five");
+    // Three of four in one money, two in another: each is said by itself.
+    const two = plain(E.overview(priced(Array(10).fill("month"), (i) => (i < 6 ? "USD" : i < 9 ? "EUR" : "GBP"))));
+    expect(two).toContain("From 6 of 6 answers in USD, for one month."); expect(two).toContain("3 answers in EUR and 1 in GBP are too few for a range, which takes five in one currency.");
+  });
+  it("reads a price for a year by the month when most of them can be read so, and says how many it turned", () => {
+    const run = priced(["month", "month", "month", "month", "year", "year", "year", "once", "once", "use"]), r = E.pricesSaid(run)!.ranges[0]!, t = plain(E.overview(run));
+    expect(r).toMatchObject({ per: "month", used: 7, turned: { from: "year", answers: 3 }, good: { low: 1, high: 12 } });
+    expect(t).toContain("From 7 of 7 answers in USD, for one month. 3 of them named a price for one year, which counts here by the month.");
+    expect(t).toContain("3 more answers in USD are for something else and in no range: 2 paid once and 1 for one use.");
+    // Not when they are the smaller part, and not when one period has five by itself.
+    expect(E.pricesSaid(priced(["month", "month", "month", "year", "year", "once", "once", "once", "use", "use"]))!.ranges).toEqual([]);
+    expect(E.pricesSaid(priced(["month", "month", "month", "month", "month", "year", "year", "year", "once", "use"]))!.ranges.map((x) => [x.per, x.used, x.turned])).toEqual([["month", 5, undefined]]);
+  });
+  it("says what each price is for when two versions were priced for different periods", () => {
+    const [a, b] = [priced(Array(10).fill("month")), priced(Array(10).fill("year"))], good = E.countedSides([a, b])!.lines.find((l) => l.title === "Good value")!;
+    expect(good.values).toEqual(["$12, for one month", "$12, for one year"]);
+    expect(E.countedSides([a, a])!.lines.find((l) => l.title === "Good value")!.values).toEqual(["$12", "$12"]);
   });
   it("counts plans, none of them, and what is unclear, for a price list", () => {
     const t = plain(E.overview(T.pricing().run));

@@ -4,7 +4,7 @@ import { block, escapeHtml as e, mark, pct, plural, portrait, share, type FaceSo
 import { ideaForm, ideaSaid } from "./ideas.ts";
 import { answersOf, glance, lookForm, said } from "./looks.ts";
 import { onShelf, readShelf, rivalNames, shelfForm } from "./onShelf.ts";
-import { pricesSaid, type PricePer, type PricesSaid, type Range } from "./prices-said.ts";
+import { LEAST, pricesSaid, type PricePer, type PricesSaid, type Range } from "./prices-said.ts";
 import { completed, type Run, type Step, type Visit } from "./types.ts";
 
 export type Counted = "look" | "idea" | "pricing" | "shelf";
@@ -79,14 +79,26 @@ const between = (r: Range, k: "cheap" | "good" | "dear" | "tooDear") => { const 
 /** A round number at the end of the axis, so its middle is one too. */
 const nice = (top: number) => { const unit = 10 ** Math.floor(Math.log10(Math.max(top, 0.01))); return ([1, 2, 4, 5, 8, 10].find((x) => x * unit >= top) ?? 10) * unit; };
 const LINES = [["cheap", "Too cheap to trust"], ["good", "Good value"], ["dear", "Getting expensive"], ["tooDear", "Too expensive"]] as const;
+/**
+ * Why some answers are in no range, for each money by itself: people named prices for different periods, or too few of them did. Answers for different periods are never added up as if they were for one,
+ * because nine of them wouldn't be “too few for a range, which takes five”.
+ */
+function tooFew(p: PricesSaid): string[] {
+  const list = new Intl.ListFormat("en-US"), all = [...Map.groupBy(p.few, (f) => f.currency)].map(([currency, few]) => ({ currency, few, n: few.reduce((n, f) => n + f.visitors.length, 0), has: p.ranges.some((r) => r.currency === currency) }));
+  const lone = all.filter((x) => !x.has && x.few.length === 1 && x.n < LEAST);
+  return [
+    ...all.filter((x) => !lone.includes(x)).map(({ currency, few, n, has }) => { const parts = list.format(few.map((f) => `${f.visitors.length} ${PER[f.per]}`)); return has ? `${n === 1 ? "1 more answer" : `${n} more answers`} in ${currency} ${n === 1 ? "is" : "are"} for something else and in no range: ${parts}.` : few.length > 1 ? `The ${n} answers in ${currency} are for different periods, and none has the five a range takes: ${parts}.` : `Fewer than five of the ${n} answers in ${currency} could be used, and a range takes five.`; }),
+    ...(lone.length ? [`${lone.map((x, i) => (i ? `${x.n} in ${x.currency}` : `${plural(x.n, "answer")} in ${x.currency}`)).reduce((a, b, i, l) => `${a}${i === l.length - 1 ? " and " : ", "}${b}`)} ${lone.length === 1 && lone[0]!.n === 1 ? "is" : "are"} too few for a range, which takes five${lone.length > 1 ? " in one currency" : ""}.`] : []),
+  ];
+}
 function prices(run: Run, from: FaceSource | undefined, still: boolean): string {
   const p = pricesSaid(run);
   if (!p) return "";
-  const one = (r: Range & { per: PricePer }) => {
-    const top = nice(r.tooDear.high), at = (n: number) => pct((n / top) * 100), notes = [`From ${r.used} of ${plural(r.of, "answer")} in ${r.currency}, ${PER[r.per]}.`, r.never ? `${r.never} would never pay for it.` : "", r.reordered ? `${r.reordered} had two of the prices swapped, which were put in order.` : "", r.left ? `${r.left} made no sense and ${r.left === 1 ? "was" : "were"} left out.` : ""].filter(Boolean).join(" ");
+  const one = (r: PricesSaid["ranges"][number]) => {
+    const top = nice(r.tooDear.high), at = (n: number) => pct((n / top) * 100), notes = [`From ${r.used} of ${plural(r.of, "answer")} in ${r.currency}, ${PER[r.per]}.`, r.turned ? `${r.turned.answers} of them named a price ${PER[r.turned.from]}, which counts here by the ${r.per}.` : "", r.never ? `${r.never} would never pay for it.` : "", r.reordered ? `${r.reordered} had two of the prices swapped, which were put in order.` : "", r.left ? `${r.left} made no sense and ${r.left === 1 ? "was" : "were"} left out.` : ""].filter(Boolean).join(" ");
     return `<div class=rf-prices><p><small>${e(notes)}</small></p>${LINES.map(([k, title]) => `<div class="rf-price${k === "good" ? " rf-fair" : ""}"><span>${title}</span><span class=rf-money aria-hidden=true><i style="left:${at(r[k].low)};width:${at(r[k].high - r[k].low)}"></i><u style="left:${at(r[k].middle)}"></u></span><b>${e(between(r, k))}<small>middle ${e(money(r[k].middle, r.currency))}</small></b></div>`).join("")}<div class="rf-price rf-scaled" aria-hidden=true><span></span><span class=rf-money>${[0, 0.5, 1].map((x) => `<em style="left:${x * 100}%">${e(money(top * x, r.currency))}</em>`).join("")}</span><b></b></div></div>`;
   };
-  const few = p.few.reduce((n, x) => n + x.visitors.length, 0), rest = [few ? `${plural(few, "answer")} in ${new Intl.ListFormat("en-US").format([...new Set(p.few.map((x) => x.currency))])} ${few === 1 ? "is" : "are"} too few for a range, which takes five.` : "", p.unread.length ? `${plural(p.unread.length, "answer")} named no money anybody knows.` : ""].filter(Boolean).join(" ");
+  const rest = [...tooFew(p), p.unread.length ? `${plural(p.unread.length, "answer")} named no money anybody knows.` : ""].filter(Boolean).join(" ");
   return block(countedIn(run) === "pricing" ? "What the plan is worth to them" : "What they would pay", `${UNSURE_PRICES}${p.ranges.length ? " Each bar is where half of the answers lie, and the line in it is the one in the middle." : ""}`, `${p.ranges.map(one).join("")}${rest ? `<p class=rf-taste>${e(rest)}</p>` : ""}${p.worth.length ? `<h3>In their words</h3>${words(run, p.worth, "worth", from, still, 3)}` : ""}`);
 }
 
@@ -190,7 +202,7 @@ export function countedSides(runs: Run[]): { people: number; counts: SideCount[]
     if (kind === "idea") add("Would maybe change to it", i.map((x) => x.switches.maybe.length), i.map((x) => x.of));
     else add("Found something unclear", i.map((x) => new Set(x.unclear.map((u) => u.visitor)).size), i.map((x) => x.of), true);
     const p = cut.map((r) => pricesSaid(r)?.ranges[0]);
-    if (p.some(Boolean)) for (const k of ["good", "tooDear"] as const) lines.push({ title: LINES.find(([x]) => x === k)![1], values: p.map((r) => (r ? between(r, k) : "Too few answers")) });
+    if (p.some(Boolean)) { /* A price for a month beside one for a year says which it is. */ const apart = new Set(p.flatMap((r) => (r ? [r.per] : []))).size > 1; for (const k of ["good", "tooDear"] as const) lines.push({ title: LINES.find(([x]) => x === k)![1], values: p.map((r) => (r ? `${between(r, k)}${apart ? `, ${PER[r.per]}` : ""}` : "Too few answers")) }); }
   }
   return { people: same.length, counts, lines };
 }
