@@ -8,7 +8,7 @@ import { Away, Cut, describeClip, failed, Silent, Unreached, type Clip } from ".
 import type { At } from "./hosted";
 import type { Cloud } from "./send";
 
-/** What is kept of one clip. Its times count from its own start. */
+/** What is kept of one clip. Its times count from its own start. `wordless` when its words aren't in it: they were refused, or a Mac had them already. */
 type Kept = { moments: Moment[]; language: string; wordless: boolean };
 /** Why a clip can't be listened to, in the customer's words, and for how long that is so. */
 type No = { why: string; ms: number };
@@ -113,14 +113,15 @@ export async function listenTo(o: Hearing, run: Pick<Run, "setup">, download: At
   const one = <T>(work: () => Promise<T>): Promise<T> => { const mine = first.then(work); first = mine.catch(() => {}); return mine; };
   /** One try at a clip. False when it brought nothing and there may be another. */
   const tryOnce = async (p: Part): Promise<boolean> => {
-    const ref = p.ref!, guess = likelyHeard(p.to - p.from, kind, seconds);
+    // Words that a Mac wrote down aren't paid for again.
+    const ref = p.ref!, guess = likelyHeard(p.to - p.from, kind, seconds), needsWords = !prepared?.words;
     const may = await books.begin({ uuid, lease, key: p.key, ref, model: set.model, guess });
     if (may === "never") { await letGo(p, {}, { no: { why: TOO_SLOW, ms: HOUR } }); throw new Ends(TOO_SLOW); }
     // Nobody holds money while Google is out of reach. The test waits in a pause that ends by itself.
     if (may === "wait") { await letGo(p); throw new ClaudeError(LISTEN_PAUSE, { busy: true }); }
     if (may === "soon") return false;
     try {
-      const { moments, language, wordless, usage, lost } = await describeClip({ key: set.key!, model: set.model, base: o.base, pause: o.pause, one, leaving: () => turn.leaving }, await p.clip(), { kind, needsWords: true, steps: stepsIn(stepsFor(seconds, (prepared?.stills ?? []).map((s) => s.at)), p.from, p.to), guess }, signal), kept = { moments, language, wordless };
+      const { moments, language, wordless, usage, lost } = await describeClip({ key: set.key!, model: set.model, base: o.base, pause: o.pause, one, leaving: () => turn.leaving }, await p.clip(), { kind, needsWords, steps: stepsIn(stepsFor(seconds, (prepared?.stills ?? []).map((s) => s.at)), p.from, p.to), guess }, signal), kept = { moments, language, wordless: wordless || !needsWords };
       await surely(() => books.keep({ uuid, key: p.key, body: JSON.stringify(kept), ref, model: set.model, usage, ...(lost ? { lost } : {}) }), pause);
       p.kept = kept; p.ref = undefined;
       return true;
@@ -203,9 +204,10 @@ export async function listenTo(o: Hearing, run: Pick<Run, "setup">, download: At
     });
   }
 
-  const all = parts.map((p) => p.kept!), words = (k: Kept) => k.moments.reduce((n, m) => n + m.said.length, 0), language = [...all].sort((a, b) => words(b) - words(a)).find((k) => k.language)?.language;
+  const all = parts.map((p) => p.kept!), words = (k: Kept) => k.moments.reduce((n, m) => n + m.said.length, 0), language = [...all].sort((a, b) => words(b) - words(a)).find((k) => k.language)?.language, spoken = prepared?.words;
   const stills = (prepared?.stills ?? []).flatMap(({ name, at }) => { const id = idOf(name); return id ? [{ name: id, at }] : []; }), look = prepared?.first;
-  const material = mediaMaterial(parts.flatMap((p, n) => all[n]!.moments.map((m) => ({ ...m, from: m.from + p.from, to: m.to + p.from }))), { seconds, stills, ...(prepared?.measured ? { measured: prepared.measured } : {}) },
+  const material = mediaMaterial(parts.flatMap((p, n) => all[n]!.moments.map((m) => ({ ...m, from: m.from + p.from, to: m.to + p.from }))), { seconds, stills, ...(prepared?.measured ? { measured: prepared.measured } : {}), ...(spoken ? { words: spoken } : {}) },
     look && { ...look, orders: look.orders.flatMap((x) => { const id = idOf(x.picture); return id ? [{ ...x, picture: id }] : []; }) });
-  return { ...material, ...(language ? { language } : {}), ...(all.some((k) => k.wordless) ? { wordless: true as const } : {}) };
+  const tongue = (spoken && prepared?.language) || language;
+  return { ...material, ...(tongue ? { language: tongue } : {}), ...(!spoken && all.some((k) => k.wordless) ? { wordless: true as const } : {}) };
 }

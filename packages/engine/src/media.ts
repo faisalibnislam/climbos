@@ -8,8 +8,10 @@ export type MediaKind = "video" | "song" | "spoken" | "audioAd";
  * and nothing that can only be heard: it is what someone with their sound off gets. `heard` is music, voices and other sounds.
  */
 export type Moment = { from: number; to: number; said: string; seen: string; heard: string; energy: 1 | 2 | 3 | 4 | 5; change: string };
-/** `loudness` has a number for each second, from 0 for silence to 1 for as loud as it gets, and is empty when there is no sound at all. `quiet` is every longer silence, from and to. */
-export type Measured = { loudness: number[]; quiet: [number, number][]; bpm: number | null };
+/** `loudness` has a number for each second, from 0 for silence to 1 for as loud as it gets, and is empty when there is no sound at all. `quiet` is every longer silence, from and to. A Mac also hears the `key`, such as "A minor", and the `sections` of the music. */
+export type Measured = { loudness: number[]; quiet: [number, number][]; bpm: number | null; key?: string; sections?: [number, number][] };
+/** A few words that a Mac wrote down, with their times in seconds from the start of the whole. */
+export type Spoken = { from: number; to: number; text: string };
 
 /** Up to here a film counts as short, and up to `BRIEF` it is over in a moment. */
 const SHORT = 180, BRIEF = 60;
@@ -53,27 +55,43 @@ function spread(moments: Moment[], steps: [number, number][]): Stretch[][] {
   return out;
 }
 
+/** Words with their own times, each in the step and the stretch it is said in. What falls where nothing is described comes back apart, one text for each step. */
+function lay(words: Spoken[], pieces: Stretch[][], steps: [number, number][]): string[] {
+  const loose = steps.map((): string[] => []), into = new Map<Stretch, string[]>();
+  for (const w of words) {
+    // The middle decides, since times at an edge are a little off.
+    const mid = (w.from + w.to) / 2, n = Math.max(0, steps.findLastIndex(([from]) => mid >= from)), here = pieces[n]!, s = here.findLast((x) => mid >= x.m.from) ?? here[0];
+    if (s) into.set(s, [...(into.get(s) ?? []), line(w.text)]); else loose[n]!.push(line(w.text));
+  }
+  for (const s of pieces.flat()) s.said = (into.get(s) ?? []).join(" ");
+  return loose.map((x) => x.join(" "));
+}
+
 /** At most as many as a part may have, spread over it, with the first and the last. */
 const some = <T>(all: T[]): T[] => (all.length <= MOST_STILLS ? all : Array.from({ length: MOST_STILLS }, (_, i) => all[Math.round((i * (all.length - 1)) / (MOST_STILLS - 1))]!));
 
 /**
  * The parts visitors meet. `text` is what is seen and said, `heard` what is heard, and `silent`, in anything with a picture, what is left with the sound off.
  * `measured` is missing for a link, which nobody could measure. Where it is there it is believed over what the listening service wrote.
+ * So are `words`, which a Mac wrote down.
  */
-export function mediaMaterial(moments: Moment[], p: { seconds: number; measured?: Measured; stills: { at: number; name: string }[] }, first?: Material["first"]): Material {
+export function mediaMaterial(moments: Moment[], p: { seconds: number; measured?: Measured; stills: { at: number; name: string }[]; words?: Spoken[] }, first?: Material["first"]): Material {
   const { seconds, measured } = p, stills = [...p.stills].sort((a, b) => a.at - b.at), steps = stepsFor(seconds, stills.map((s) => s.at));
   if (measured?.loudness.some((x) => !(x >= 0 && x <= 1))) throw new RangeError("Loudness has to be a number from 0 to 1 for each second.");
   // A service that is asked for words finds some in a film without sound too.
   const mute = measured?.loudness.every((x) => x === 0) ?? false, watched = stills.length > 0 || moments.some((m) => m.seen.trim());
-  const pieces = spread(moments, steps).map((all, n): Piece => {
+  const parts = spread(moments, steps), loose = p.words ? lay(p.words, parts, steps) : [];
+  const pieces = parts.map((all, n): Piece => {
     const [from, to] = steps[n]!, last = n === steps.length - 1, shown = some(stills.filter((s) => s.at >= from && (last || s.at < to)).map((s) => s.name));
     const part = measured?.loudness.slice(Math.floor(from), Math.ceil(to)) ?? [], loud = part.length ? Math.round((part.reduce((a, b) => a + b, 0) / part.length) * 100) / 100 : null;
     const seen = (s: Stretch) => (s.m.seen.trim() ? [`${s.first ? "On" : "Still on"} screen: ${line(s.m.seen)}`] : []);
-    const text = all.flatMap((s) => [...seen(s), ...(!mute && s.said ? [`Words: “${s.said}”`] : [])]).join("\n"), silent = all.flatMap(seen).join("\n");
+    const text = [...all.flatMap((s) => [...seen(s), ...(!mute && s.said ? [`Words: “${s.said}”`] : [])]), ...(!mute && loose[n] ? [`Words: “${loose[n]}”`] : [])].join("\n"), silent = all.flatMap(seen).join("\n");
     const heard = mute ? (n ? "" : "It has no sound.") : [
       ...all.flatMap(({ m, first }) => (first ? [line(m.heard), m.change.trim() && `What changes: ${line(m.change)}`] : m.heard.trim() ? [`Still: ${line(m.heard)}`] : [])),
       ...level(all.map((s) => s.m), [from, to], measured),
       !n && measured?.bpm ? `Tempo: ${Math.round(measured.bpm)} beats a minute.` : "",
+      !n && measured?.key ? `Key: ${measured.key}.` : "",
+      ...(measured?.sections ?? []).flatMap(([at]) => (at >= 1 && at >= from && (last || at < to) ? [`A new section of the music begins at ${clock(at)}.`] : [])),
     ].filter(Boolean).join("\n");
     return { title: `${clock(from)} to ${clock(to)}`, from, to, text: text || heard || shown.length ? text : "Nothing new is described here.", ...(heard ? { heard } : {}), ...(watched ? { silent: silent || (shown.length ? "" : "Nothing new is described on the screen.") } : {}), ...(shown.length ? { stills: shown } : {}), ...(loud === null || mute ? {} : { loud }) };
   });
@@ -115,11 +133,14 @@ export function checkMoments(m: Moment[], seconds: number): string | null {
 
 /** The longest film or recording, the longest clip of one, both in seconds, and the most clips and stills one has. */
 export const LONGEST = 3600, LONGEST_CLIP = 600, MOST_CLIPS = 6, MOST_STILLS_OF_ALL = 120;
+/** The most pieces of words, their letters each and together, and the most sections: more than anybody says in an hour. */
+const MOST_SPOKEN = 6000, MOST_LETTERS = 400, MOST_LETTERS_OF_ALL = 200_000, MOST_SECTIONS = 500;
 /**
  * What is in the file called prepared.json. `clips` cover it from 0 to `seconds` without a gap, but for less than a second at the end. A link has no clips, no stills
  * and nothing measured, and such a file only for its first look. `first` goes into the material as it is.
+ * `words` and their `language` are there when a Mac wrote them down. Then nobody is paid for that.
  */
-export type PreparedFile = { v: 1; seconds: number; width?: number; height?: number; clips: { name: string; from: number; to: number }[]; stills: { name: string; at: number }[]; measured?: Measured; first?: Material["first"] };
+export type PreparedFile = { v: 1; seconds: number; width?: number; height?: number; clips: { name: string; from: number; to: number }[]; stills: { name: string; at: number }[]; measured?: Measured; words?: Spoken[]; language?: string; first?: Material["first"] };
 
 /** Reads it. It was made in somebody's browser, so it is checked like a stranger's file, and what climbOS doesn't know is dropped. Throws with a plain reason. */
 export function readPrepared(json: unknown): PreparedFile {
@@ -128,7 +149,7 @@ export function readPrepared(json: unknown): PreparedFile {
   const object = (v: unknown): v is Value => typeof v === "object" && v !== null && !Array.isArray(v), within = (v: unknown, from: number, to: number): v is number => typeof v === "number" && v >= from && v <= to;
   if (!object(json) || !("v" in json)) return no("it isn’t a file climbOS made.");
   if (json.v !== 1) return no("it was made by a newer version of climbOS.");
-  const { seconds, width, height, clips, stills, measured, first } = json;
+  const { seconds, width, height, clips, stills, measured, words, language, first } = json;
   if (!within(seconds, 1, LONGEST)) return no(`it isn’t between a second and ${LONGEST / 60} minutes long.`);
   const side = (v: unknown) => within(v, 1, 100_000);
   if ((width != null || height != null) && !(side(width) && side(height))) return no("its picture has no size.");
@@ -139,15 +160,23 @@ export function readPrepared(json: unknown): PreparedFile {
   if (clips.length && (!fits || end > seconds + SAME || seconds - end >= 1)) return no("its clips don’t cover all of it.");
   if (!Array.isArray(stills) || !stills.every((s: unknown, n): s is PreparedFile["stills"][number] => object(s) && named(s.name) && within(s.at, n ? (stills[n - 1] as { at: number }).at : 0, seconds)) || stills.length > MOST_STILLS_OF_ALL || !apart(stills)) return no("its stills are broken.");
   if (clips.length ? measured == null : measured != null || stills.length > 0) return no(clips.length ? "nothing about its sound was measured." : "its clips are missing.");
+  if (words != null) {
+    const all = Array.isArray(words) ? (words as unknown[]) : [];
+    if (!clips.length || !all.length || all.length > MOST_SPOKEN || !all.every((w, n): w is Spoken => object(w) && typeof w.text === "string" && w.text.trim() !== "" && w.text.length <= MOST_LETTERS && within(w.from, n ? (all[n - 1] as Spoken).from : 0, seconds) && within(w.to, w.from, seconds + 1))
+      || all.reduce((n: number, w) => n + (w as Spoken).text.length, 0) > MOST_LETTERS_OF_ALL || (language != null && !(typeof language === "string" && /^[A-Za-z]{2,3}(-[A-Za-z\d]{2,8}){0,3}$/.test(language)))) return no("the words in it are broken.");
+  }
   const sound = (): Measured => {
-    const { loudness, quiet, bpm } = object(measured) ? measured : ({} as Value), bad = "what was measured about its sound is broken.";
+    const { loudness, quiet, bpm, key, sections } = object(measured) ? measured : ({} as Value), bad = "what was measured about its sound is broken.";
     if (!Array.isArray(loudness) || !loudness.every((x) => within(x, 0, 1)) || (loudness.length > 0 && Math.abs(loudness.length - seconds) > 1.5)) return no(bad);
     if (!Array.isArray(quiet) || !quiet.every((q: unknown) => Array.isArray(q) && q.length === 2 && within(q[0], 0, seconds) && within(q[1], q[0], seconds + 1))) return no(bad);
-    return { loudness: loudness as number[], quiet: quiet.map((q) => [q[0], q[1]] as [number, number]), bpm: bpm === null || within(bpm, 20, 400) ? bpm : no(bad) };
+    if (key != null && !(typeof key === "string" && /^[A-G]( sharp| flat)? (major|minor)$/.test(key))) return no(bad);
+    if (sections != null && !(Array.isArray(sections) && sections.length <= MOST_SECTIONS && sections.every((q: unknown) => Array.isArray(q) && q.length === 2 && within(q[0], 0, seconds) && within(q[1], q[0], seconds + 1)))) return no(bad);
+    const pairs = (all: unknown) => (all as [number, number][]).map((q): [number, number] => [q[0], q[1]]);
+    return { loudness: loudness as number[], quiet: pairs(quiet), bpm: bpm === null || within(bpm, 20, 400) ? bpm : no(bad), ...(key != null ? { key: key as string } : {}), ...(sections != null ? { sections: pairs(sections) } : {}) };
   };
   return {
     v: 1, seconds, ...(side(width) ? { width: width as number, height: height as number } : {}), clips: clips.map(({ name, from, to }) => ({ name, from, to })), stills: stills.map(({ name, at }) => ({ name, at })),
-    ...(measured == null ? {} : { measured: sound() }), ...(first == null ? {} : { first: readLook(first, no) }),
+    ...(measured == null ? {} : { measured: sound() }), ...(words == null ? {} : { words: (words as Spoken[]).map(({ from, to, text }) => ({ from, to, text })), ...(language != null ? { language: language as string } : {}) }), ...(first == null ? {} : { first: readLook(first, no) }),
   };
 }
 

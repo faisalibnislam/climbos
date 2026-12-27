@@ -147,6 +147,15 @@ describe("something that is listened to", () => {
     const p = await setUp(), a = await addRun(p, "u1", "song", await made(p, "Tune", "song", 60)), m = await listen(p, a);
     expect(m.wordless).toBe(true); expect(m.pieces.some((x) => x.text.includes("Words:"))).toBe(false); expect((await listen(p, a)).wordless).toBe(true);
   });
+  test("that a Mac wrote the words of is only described, and never loses them to a service that adds its own", async () => {
+    const words = [{ from: 0.2, to: 2.6, text: "Good morning." }, { from: 9, to: 11, text: "Water them." }], p = await setUp(), list = await made(p, "Film", "video", 20, { words, language: "en-GB" }), a = await addRun(p, "u1", "video", list), m = await listen(p, a);
+    expect(asked[0]!.text).toContain("- said: leave this empty."); expect(asked[0]!.text).not.toContain("word for word what is said");
+    expect(m.pieces.map((x) => /Words: .+/.exec(x.text)?.[0])).toEqual(["Words: “Good morning.”", undefined, "Words: “Water them.”", undefined]);
+    expect(m.language).toBe("en-GB"); expect(m).not.toHaveProperty("wordless");
+    // The same clip without those words: nobody is paid to listen again, so the report says that they are missing.
+    const bare = await put(p, "prepared.json", PREPARED, JSON.stringify({ ...JSON.parse(new TextDecoder().decode([...files.values()].find((f) => new TextDecoder().decode(f).startsWith('{"v":1'))!)), words: undefined, language: undefined }));
+    expect((await listen(p, await addRun(p, "u2", "video", [bare, ...list.slice(1)]))).wordless).toBe(true); expect(asked).toHaveLength(1);
+  });
   test("two versions are described apart", async () => {
     const p = await setUp(), one = await addRun(p, "u1", "song", await made(p, "First", "song", 60)), two = await addRun(p, "u2", "song", await made(p, "Second", "song", 60));
     const [a, b] = await Promise.all([listen(p, one), listen(p, two)]);
