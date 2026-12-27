@@ -4,7 +4,7 @@ import { battleReady, ids, isPrivate, testPeople, title, webAddress, type Device
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { afterBattle, asBattle, BUYERS, battleSent, battleWhy, byName, CANT_TELL, EXAMPLES, MANNERS, MOST_GOAL, MOST_OTHERS, MOST_SITE_NAME, MOST_TERMS, newSite, said, WHAT, withName, type BattleDraft, type SiteDraft } from "@/lib/battle-form";
+import { afterBattle, asBattle, BUYERS, battleSent, battleTime, battleWhy, byName, CANT_TELL, EXAMPLES, MANNERS, MOST_GOAL, MOST_OTHERS, MOST_SITE_NAME, MOST_TERMS, newSite, said, WHAT, withName, type BattleDraft, type SiteDraft } from "@/lib/battle-form";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { About, DOLLAR, limitSaid, mostSaid, plural } from "@/lib/format";
 import { playHere, useMac, useMacInfo } from "@/lib/mac";
@@ -116,7 +116,7 @@ export function BattleForm({ d, set }: { d: Draft; set: Change }) {
     { name: "Test", value: "Competitor battle", step: 1, at: "type" }, { name: "Your website", value: d.address.trim() ? named({ address: d.address, name: b.own.name }) : "Not chosen yet", missing: !webAddress(d.address), step: 1, at: "address" },
     { name: others.length === 1 ? "Competitor" : "Competitors", value: others.length ? new Intl.ListFormat("en-US").format(others) : "Nobody yet", missing: !others.length, step: 1, at: b.others[0]?.key },
     { name: "They want", value: b.goal.trim() || "Nothing said yet", missing: !b.goal.trim(), step: 1, at: "goal" }, ...(b.budget.trim() ? [{ name: "Budget", value: b.budget.trim(), step: 1 as const, at: "budget" }] : []), ...(b.deadline.trim() ? [{ name: "Needed by", value: b.deadline.trim(), step: 1 as const, at: "deadline" }] : []),
-    { name: "Buyers", value: who, step: 2, at: "group" }, { name: "Devices", value: devicesSaid(d.devices), step: 2, at: "devices" }, ...(d.ownLanguage ? [{ name: "Language", value: "They think in their own language", step: 2 as const, at: "language" }] : []), { name: "When", value: now, ...(able ? { step: 3 as const, at: "when" } : {}) },
+    { name: "Buyers", value: who, step: 2, at: "group" }, { name: "Devices", value: devicesSaid(d.devices), step: 2, at: "devices" }, ...(d.ownLanguage ? [{ name: "Language", value: "They think in their own language", step: 2 as const, at: "language" }] : []), { name: "When", value: now, ...(able ? { step: 3 as const, at: "when" } : {}) }, { name: "How long", value: battleTime(sites, count) },
   ];
   return (
     <>

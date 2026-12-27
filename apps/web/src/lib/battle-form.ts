@@ -13,6 +13,8 @@ export type BattleDraft = { own: Omit<SiteDraft, "address">; others: SiteDraft[]
 export const EXAMPLES = ["A birthday present for a friend who loves to cook. It should feel personal.", "An accountant for a small shop who answers quickly and explains things."];
 export const MANNERS = "Competitors’ sites are visited gently: one buyer at a time, no forms, and only where they allow it.";
 export const CANT_TELL = "It shows why people choose, but it can’t tell how many real customers would. Nobody can use a search box.";
+/** How long it will take, to ten minutes. One buyer at a time on each website means that others wait, most of all with only two. */
+export const battleTime = (sites: number, buyers: number) => `About ${Math.max(1, Math.round((buyers * (sites < 3 ? 3.7 : 3.1)) / 10)) * 10} minutes`;
 export const NO_CHAT = "A chat app can’t play a battle. Run it on climbOS servers, or on this Mac with climbOS’s own Claude.";
 export const WHAT = "Buyers choose between you and rivals";
 

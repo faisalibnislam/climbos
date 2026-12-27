@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { NAME_IT, type Setup } from "@climbos/engine";
 import { blank, type Draft } from "@/screens/app";
-import { asBattle, battleAgain, battleSent, battleSites, battleWhy, newSite, twice, withName, type SiteDraft } from "./battle-form";
+import { asBattle, battleAgain, battleTime, battleSent, battleSites, battleWhy, newSite, twice, withName, type SiteDraft } from "./battle-form";
 import { pickType } from "./pick-type";
 
 const other = (address: string, more: Partial<SiteDraft> = {}): SiteDraft => ({ ...newSite(), address, ...more });
@@ -69,4 +69,9 @@ test("another type puts the form away and keeps what was typed", () => {
   expect([d.battling, d.battle!.goal]).toEqual([undefined, "A present"]);
   expect(asBattle(d).battle!.goal).toBe("A present");
   expect(asBattle({ ...blank(), signedIn: true }).signedIn).toBe(false);
+});
+
+test("how long a battle takes, since every website gets one buyer at a time", () => {
+  // Counted with the real turns, at eight seconds a step: 37, 91, 32 and 75 minutes.
+  expect([battleTime(2, 10), battleTime(2, 25), battleTime(6, 10), battleTime(6, 25), battleTime(2, 3)]).toEqual(["About 40 minutes", "About 90 minutes", "About 30 minutes", "About 80 minutes", "About 10 minutes"]);
 });
