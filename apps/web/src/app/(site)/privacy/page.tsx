@@ -91,7 +91,7 @@ export default function Privacy() {
       <h2>How long we keep it</h2>
       <ul>
         <li>Your account, team and reports: until you delete them.</li>
-        <li>Works you test: the text, the small copies, the description and pictures the report doesn’t show are deleted 30 days after the test, or at once when you press Delete files. The report keeps short quotes and the pictures it shows until you delete the test.</li>
+        <li>Works you test: the text, the small copies, the description and pictures the report doesn’t show are deleted 30 days after the test, or at once when you press Delete files. The report keeps short quotes, the pictures it shows and, for a name, an idea or a product, the title and words you typed for it, until you delete the test.</li>
         <li>A deleted test or team: erased for good after 30 days.</li>
         <li>A connected account: until someone disconnects it, then deleted within the hour. One that Google or Meta ended stays listed, without its tokens, for up to 30 days.</li>
         <li>Codes for setting a password: 10 minutes, then removed within hours. Webhook deliveries: 30 days.</li>
