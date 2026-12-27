@@ -19,7 +19,5 @@ export const prices = unstable_cache(async () => {
   const costs = costsOf(await cloud("models.current", {}).catch(() => USUAL));
   return SIZES.map(([visitors, note]) => ({ visitors, note, credits: rounded(siteCost(costs, visitors)) })).map((s) => ({ ...s, dollars: dollarsOf(s.credits), least: dollarsOf(s.credits, LARGEST) }));
 }, ["site-prices-dollars"], { revalidate: 300 });
-/** The size a new test starts with, which stands for all of them where there is room for one price. */
-export const usual = async () => (await prices())[1]!;
 /** The same for the works on the pages about videos, sound, writing, ideas and competitors, by page. */
 export const workPrices = unstable_cache(async () => creditRows(await cloud("models.current", {}).catch(() => USUAL), (await cloud("models.listening", {}).catch(() => null))?.model), ["site-prices-works"], { revalidate: 300 });
