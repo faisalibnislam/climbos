@@ -231,18 +231,29 @@ export function answersAt(run: Pick<Run, "setup">, step: Pick<Step, "act">, wher
   return a.cheap === undefined ? out : [{ label: "Prices", text: PRICES.every((k) => Number(a[k]) === 0) ? "Would never pay" : PRICES.map((k) => money(Number(a[k]), currency)).join(", ") }, ...out];
 }
 
-/** Whoever reads a report outside the team finds no other business in it: what visitors said and what was written of it calls a real rival by its letter too. Any other test comes back as it is. */
-export function withoutRivals(run: Run): Run {
-  const s = run.setup.subject;
-  if (s?.type !== "shelf" || !rivalNames(s).length) return run;
+/** Whether a test has rivals on its shelf that somebody added, so real businesses. */
+export const hasRivals = (run: Pick<Run, "setup">) => run.setup.subject?.type === "shelf" && rivalNames(run.setup.subject).length > 0;
+/** Gives a text the letters of the real rivals in it in place of their names. A text of any other test stays as it is. */
+export function rivalsOut(run: Pick<Run, "setup">): (text: string) => string {
+  if (!hasRivals(run)) return (text) => text;
+  const s = run.setup.subject!;
   const { things } = readShelf(s), quote = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+").replace(/['’]/g, "['’]"), ours = things.filter((t) => t.own).flatMap((t) => [t.name, t.line, t.text]).concat(s.fields.what).join(" ").toLowerCase();
   // People shorten a name of several words to its first one. That counts only as it is written, and only when it says nothing of the tested thing.
   const swaps = things.filter((t) => t.real).sort((a, b) => b.name.length - a.name.length).flatMap((t) => { const first = t.name.split(" ")[0]!, to = `Rival ${t.id}`; return [[new RegExp(`(?<![\\p{L}\\p{N}])${quote(t.name)}(?![\\p{L}\\p{N}])`, "giu"), to] as const, ...(first !== t.name && first.length > 3 && !ours.includes(first.toLowerCase()) ? [[new RegExp(`(?<![\\p{L}\\p{N}])${quote(first)}(?![\\p{L}\\p{N}])`, "gu"), to] as const] : [])]; });
-  const clean = <T,>(x: T, key = ""): T => (typeof x === "string" ? (swaps.reduce((t, [find, to]) => t.replace(find, to), x as string) as T) : Array.isArray(x) ? (x.map((y) => clean(y)) as T) : x && typeof x === "object" ? (Object.fromEntries(Object.entries(x).map(([k, v]) => [k, KEPT.has(k) ? v : clean(v, k)])) as T) : x);
+  return (text) => swaps.reduce((t, [find, to]) => t.replace(find, to), text);
+}
+/**
+ * Whoever reads a report outside the team finds no other business in it: what visitors said and what was written of it calls a real rival by its letter too, and the pictures with one on them are gone.
+ * climbOS drew their names on those: the whole shelf, in every order, and each rival close up. Any other test comes back as it is.
+ */
+export function withoutRivals(run: Run): Run {
+  if (!hasRivals(run)) return run;
+  const swap = rivalsOut(run), own = readShelf(run.setup.subject!).things.find((t) => t.own)!.id, alone = new RegExp(`^close-${own}-\\d+\\.jpg$`);
+  const clean = <T,>(x: T, key = ""): T => (key === "screenshot" ? ((alone.test(String(x)) ? x : "") as T) : typeof x === "string" ? (swap(x) as T) : Array.isArray(x) ? (x.map((y) => clean(y)) as T) : x && typeof x === "object" ? (Object.fromEntries(Object.entries(x).map(([k, v]) => [k, KEPT.has(k) ? v : clean(v, k)])) as T) : x);
   return { ...run, visits: clean(run.visits), ...(run.analysis ? { analysis: clean(run.analysis) } : {}), ...(run.confirm ? { confirm: clean(run.confirm) } : {}) };
 }
-/** What names a person, a step or a picture, and no business. */
-const KEPT = new Set(["id", "persona", "screenshot", "url", "visitor", "visitors", "understood", "situation"]);
+/** What names a person or a step, and no business. */
+const KEPT = new Set(["id", "persona", "url", "visitor", "visitors", "understood", "situation"]);
 
 // How it was done, in a sentence
 

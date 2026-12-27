@@ -10,7 +10,7 @@ import { promises as dns } from "node:dns";
 import sharp from "sharp";
 import type { Args, Result } from "@climbos/cloud/client";
 import { inCredit } from "@climbos/cloud/money";
-import { estimateQuestion, estimateTranslation, fixTask, fixTitle, hostOf, isComplete, withFaces, type Brain, type ModelUse, type Persona, type Run, type SubjectType } from "@climbos/engine";
+import { estimateQuestion, estimateTranslation, fixTask, fixTitle, hostOf, isComplete, withFaces, withoutRivals, type Brain, type ModelUse, type Persona, type Run, type SubjectType } from "@climbos/engine";
 import { costsOf, figuresOf, readingOf } from "@/lib/costs";
 import { isWriting } from "@/lib/writing-words";
 import { isMedia, MOST_MINUTES } from "@/lib/media-words";
@@ -342,7 +342,7 @@ export const custom = {
     return { ready: true, cost: 0 };
   },
   "fixes.send": async (a: Ask, p: { team: Team; uuid: string; finding: string; tracker: string }) => {
-    const token = signedIn(a), which = { token, team: p.team, uuid: String(p.uuid) }, run = assemble(await cloud("runs.get", which)), finding = run.analysis?.findings.find((f) => f.id === p.finding);
+    const token = signedIn(a), which = { token, team: p.team, uuid: String(p.uuid) }, /* A task is read outside the team, by whoever sees that repository or project. */ run = withoutRivals(assemble(await cloud("runs.get", which))), finding = run.analysis?.findings.find((f) => f.id === p.finding);
     if (!finding) throw new CloudError("not_found", "That finding doesn’t exist.");
     return await cloud("fixes.send", { ...which, finding: finding.id, tracker: p.tracker as Args<"web", "fixes.send">["tracker"], title: fixTitle(finding), markdown: fixTask(run, finding, `${site()}/app/tests/${which.uuid}?tab=findings`) });
   },

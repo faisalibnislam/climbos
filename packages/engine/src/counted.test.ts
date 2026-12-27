@@ -96,6 +96,23 @@ describe("a shelf", () => {
     expect(E.withoutRivals(T.packaging().run).setup).toEqual(T.packaging().run.setup);
     expect(E.reportHtml(T.packaging().run)).toContain("Plainday");
   });
+  it("leaves out every picture a real rival is on, and keeps those of the tested one alone", () => {
+    // The whole shelf in somebody's order has every name on it, and so has the close-up of each rival.
+    const shot = (run: E.Run) => ({ ...run, visits: run.visits.map((v) => ({ ...v, steps: v.steps.map((s, n) => ({ ...s, screenshot: n === 1 ? `close-${"ABCDEF"[Number(v.id.slice(1)) % 6]}-1.jpg` : `shelf-${(Number(v.id.slice(1)) % 6) + 1}.jpg` })) })) });
+    const asked = (run: E.Run) => { const got = new Set<string>(); for (const html of [E.reportHtml, E.slidesHtml]) html(run, { picture: (name: string) => { got.add(name); return "#"; } }); return [...got].sort(); };
+    const real = shot(T.rivals().run), own = E.readShelf(real.setup.subject!).things.find((t) => t.own)!.id;
+    expect(asked(real)).toEqual([`close-${own}-1.jpg`]);
+    // The team still sees them, and nothing made-up is anybody's business.
+    expect(E.shownPictures(real).length).toBeGreaterThan(6); expect(asked(shot(T.packaging().run)).length).toBeGreaterThan(6);
+  });
+  it("names none of them beside an earlier test either", () => {
+    const { run } = T.rivals(), previous: E.Run = { ...T.rivals().run, id: "before", date: "2020-01-01T00:00:00.000Z" };
+    for (const pdf of [false, true]) { const html = E.reportHtml(run, { previous, pdf }); expect(html).not.toMatch(/Oatsworth|Dale/i); expect(html.length).toBeGreaterThan(E.reportHtml(run, { pdf }).length); }
+  });
+  it("cleans one text as it cleans the report", () => {
+    const { run } = T.rivals(), name = E.rivalNames(run.setup.subject!)[0]!;
+    expect(E.rivalsOut(run)(`I took ${name} instead.`)).toMatch(/^I took Rival [A-F] instead\.$/); expect(E.rivalsOut(T.packaging().run)("Plainday and Oatsworth")).toBe("Plainday and Oatsworth");
+  });
 });
 
 describe("versions beside each other", () => {

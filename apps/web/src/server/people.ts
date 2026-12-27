@@ -50,7 +50,7 @@ export async function plainly<T>(work: () => Promise<T>): Promise<T> {
     throw e;
   }
 }
-export const answerOf = (token: string, team: string, model: string, run: Run, visit: Visit, before: AskedBefore[], question: string, signal: AbortSignal) => plainly(() => askVisitor(gateway(token, team, act("questions", "Asked a visitor a question")), model, run, visit, before, question, signal));
+export const answerOf = (token: string, team: string, model: string, run: Run, visit: Visit, before: AskedBefore[], question: string, signal: AbortSignal, out?: (text: string) => string) => plainly(() => askVisitor(gateway(token, team, act("questions", "Asked a visitor a question")), model, run, visit, before, question, signal, out));
 /** Four requests at a time. `keep` is called after each, so a cut-off translation goes on from there. */
 export async function translateAll(token: string, team: string, model: string, texts: string[], language: string, signal: AbortSignal, keep: (words: Record<string, string>) => Promise<void>) {
   const waiting = batches(texts), done: Record<string, string> = {}, what = act("translate", `Translated a report into ${language}`);

@@ -3,7 +3,7 @@ import "server-only";
 import { CREDIT, DOLLAR } from "@climbos/cloud/money";
 import type { Result } from "@climbos/cloud/client";
 import { cloud, CloudError, site } from "./cloud";
-import { builtIn, isComplete, journey, journeySteps, KINDS, messageMatch, sideNames, noGrade, startable, versionLabels, versionsVerdict, versus, versusMany, withoutRivals, type Analysis, type Run } from "@climbos/engine";
+import { builtIn, isComplete, journey, journeySteps, KINDS, messageMatch, sideNames, noGrade, rivalsOut, startable, versionLabels, versionsVerdict, versus, versusMany, withoutRivals, type Analysis, type Run } from "@climbos/engine";
 import { journeyNow } from "@/lib/journey";
 import { answerOf } from "./people";
 import { pairOf } from "./report";
@@ -68,9 +68,10 @@ export async function ask(w: Who, uuid: string, visitor: string, question: strin
   const asked = question.trim();
   if (!asked || asked.length > 500) throw new CloudError("invalid", "Send a question of 1 to 500 characters.");
   const which = { ...all(w), uuid }, [stored, before, { use, team }] = await Promise.all([cloud("runs.get", which), cloud("afterwards.questions", which), cloud("models.ofTeam", all(w))]);
-  const run = assemble(stored), name = visitor.trim().toLowerCase(), visit = run.visits.find((v) => v.id.toLowerCase() === name || v.persona.name.toLowerCase() === name);
+  // A program reads it as it leaves the app: no real rival on a shelf is named, neither by the visit, nor by what the team asked before, nor in the answer.
+  const run = withoutRivals(assemble(stored)), name = visitor.trim().toLowerCase(), visit = run.visits.find((v) => v.id.toLowerCase() === name || v.persona.name.toLowerCase() === name);
   if (!visit || !isComplete(visit)) throw new CloudError("not_found", "No visitor of this test with that name finished the visit.");
-  const answer = await answerOf(w.token, team, use.questions, run, visit, before.filter((q) => q.visit === visit.id), asked, signal);
+  const answer = await answerOf(w.token, team, use.questions, run, visit, before.filter((q) => q.visit === visit.id), asked, signal, rivalsOut(run));
   await cloud("afterwards.answered", { ...which, visit: visit.id, question: asked, answer });
   return { visitor: visit.persona.name, answer };
 }

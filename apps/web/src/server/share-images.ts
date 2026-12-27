@@ -1,11 +1,11 @@
 // Which screenshots a shared link may serve: only those its visible parts show. A link that hides the visitors
 // must not hand out every step's screenshot to anyone who guesses the names.
-import { cleanParts, reportHtml, withoutCompetitors, type Run } from "@climbos/engine";
+import { cleanParts, hasRivals, reportHtml, withoutCompetitors, type Run } from "@climbos/engine";
 
-/** The pictures a report shows with these parts, or null when every part shows (every picture may be served). With `hidesNames` no picture of a battle's competitors, or of the list they stand on, is among them. */
+/** The pictures a report shows with these parts, or null when every part shows (every picture may be served). Of a shelf with real rivals only those of the tested thing alone: the names are drawn on all others. With `hidesNames` no picture of a battle's competitors, or of the list they stand on, is among them. */
 export function picturesShown(run: Run, parts: readonly string[] | null | undefined, hidesNames = false): Set<string> | null {
   const shown = cleanParts(parts);
-  if (!shown && !hidesNames) return null;
+  if (!shown && !hidesNames && !hasRivals(run)) return null;
   const names = new Set<string>();
   reportHtml(hidesNames ? withoutCompetitors(run) : run, { parts: shown, picture: (name) => { names.add(name); return "#"; } });
   return names;

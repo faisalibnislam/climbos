@@ -20,7 +20,7 @@ import { isNamed } from "./namedRules";
 import { liveViewFor, runningLow } from "./models";
 import { CREDIT, DOLLAR } from "./money";
 import { checkPanel, forgetMemories, keepMemories } from "./panels";
-import { shortNow, tidyName } from "./names";
+import { outside, shortNow, tidyName } from "./names";
 import * as problems from "./problems";
 import { climbosFault, OUR_SIDE, tellBroken, tellPerson } from "./ready";
 import { isCompetitor } from "./projects";
@@ -82,7 +82,7 @@ async function saidOf(ctx: QueryCtx, r: Doc<"runs">) { const project = await nam
 /** A test as the calls that change it answer. */
 const summed = async (ctx: QueryCtx, r: Doc<"runs">) => ({ ...summary(r), project: await nameOf(ctx, r.team, r.host) });
 /** What a webhook says of a test, in the API's words for credits. */
-const told = (r: Doc<"runs">) => { const { charged, limit, ...rest } = summary(r); return { ...rest, id: r.uuid, credits_used: Math.ceil(charged / CREDIT), credits_limit: Math.round(limit / CREDIT) }; };
+const told = async (ctx: QueryCtx, r: Doc<"runs">) => { const { charged, limit, ...rest } = summary(r); return { ...rest, ...(await outside(ctx, r)), id: r.uuid, credits_used: Math.ceil(charged / CREDIT), credits_limit: Math.round(limit / CREDIT) }; };
 
 /** What Anthropic charged, for the platform owner alone, and whether climbOS paid. */
 const costOf = (r: Doc<"runs">, who: { user?: Doc<"users">; program: boolean }) => ({ cost: !who.program && who.user && isPlatformOwner(who.user.email) ? (r.cost ?? 0) : null, house: Boolean(r.house) });
@@ -204,6 +204,10 @@ function isWebsite(body: string): boolean {
 }
 function subjectType(body: string): string | undefined {
   try { const t = (JSON.parse(body) as { setup?: { subject?: { type?: unknown } } }).setup?.subject?.type; return typeof t === "string" ? t.slice(0, 40) : undefined; } catch { return undefined; }
+}
+/** Whether somebody put rivals of their own on a shelf, as the engine's `rivalNames` reads them. Made-up ones belong to nobody. */
+function hasRivals(body: string): boolean {
+  try { const s = (JSON.parse(body) as { setup?: { subject?: { type?: unknown; fields?: { rivals?: string } } } }).setup?.subject, all: unknown = s?.type === "shelf" ? JSON.parse(s.fields?.rivals ?? "null") : null; return Array.isArray(all) && all.some((r: { name?: unknown } | null) => typeof r?.name === "string" && r.name.trim() !== ""); } catch { return false; }
 }
 /** Whether what is watched or heard is given as a link, which nothing was prepared of. */
 const linkIn = (body: string): unknown => { try { return (JSON.parse(body) as { setup?: { subject?: { fields?: { link?: unknown } } } }).setup?.subject?.fields?.link; } catch { return undefined; } };
@@ -380,7 +384,7 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
   const now = Date.now(), ids: Id<"runs">[] = [];
   for (const { date, limit: most, signedIn, body, watch: _, ...r } of news) ids.push(await ctx.db.insert("runs", {
     ...r, watch: watches.get(r.uuid), subject: subjectType(body), translated: has(body, "translated") || undefined, polite: has(body, "polite") || undefined, battle: has(body, "battle") || undefined, link: filmOf(body), ...titleOf(body), second: secondOf(body), team: team._id, by: user, host: r.host.slice(0, 253), status: "queued", kind: r.kind === "quick" ? "quick" : undefined,
-    signedIn: signedIn || undefined, done: 0, charged: 0, held: 0, limit: Math.min(500 * DOLLAR, Math.max(DOLLAR / 10, Math.round(most))), attempts: 0, date: Math.min(date, now), updatedAt: now,
+    signedIn: signedIn || undefined, ...(hasRivals(body) ? { rivals: true } : {}), done: 0, charged: 0, held: 0, limit: Math.min(500 * DOLLAR, Math.max(DOLLAR / 10, Math.round(most))), attempts: 0, date: Math.min(date, now), updatedAt: now,
   }));
   await tally(ctx, { tests: ids.length });
   for (const [n, id] of ids.entries()) await keepBody(ctx, id, news[n]!.body);
@@ -778,7 +782,7 @@ export const save = internalMutation({
     }
     if (args.status && args.status !== run.status && !run.deletedAt && !run.asked) {
       const event = args.status === "finished" ? "run.finished" : args.status === "paused" ? "run.paused" : args.status === "failed" || args.status === "interrupted" ? "run.failed" : null;
-      if (event) await announce(ctx, run.team, event, { ...told({ ...run, ...change }), ...(await saidOf(ctx, run)) });
+      if (event) await announce(ctx, run.team, event, { ...(await told(ctx, { ...run, ...change })), ...(await saidOf(ctx, run)) });
       if (event === "run.finished") await problems.note(ctx, { ...run, ...change });
       if (event && event !== "run.finished") await noteAfter(ctx, { ...run, ...change });
       if (event === "run.finished") await tellAfter(ctx, { ...run, ...change });
@@ -977,7 +981,7 @@ async function nextIn(ctx: MutationCtx, kinds: Set<string>, here: number | null)
       await tellBroken(ctx, ended, said);
       if (waits(run)) continue;
       if (ended.asked) await askOver(ctx, ended);
-      else await announce(ctx, run.team, "run.failed", { ...told(ended), ...(await saidOf(ctx, run)) });
+      else await announce(ctx, run.team, "run.failed", { ...(await told(ctx, ended)), ...(await saidOf(ctx, run)) });
       await noteAfter(ctx, ended);
       continue;
     }

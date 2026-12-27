@@ -1,7 +1,7 @@
 // What a list calls a test: the name a person gave it, else its worst problem in a few words. The report's own headline is a whole sentence, too long for a list.
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalMutation, type MutationCtx } from "./_generated/server";
+import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { bodyOf } from "./bodies";
 import { cut } from "./cut";
@@ -23,6 +23,15 @@ export function shortOf(body: string): string | undefined {
   } catch { return undefined; }
 }
 export const shortNow = async (ctx: MutationCtx, run: Doc<"runs">, body?: string) => { try { return shortOf(body ?? (await bodyOf(ctx, run))); } catch { return undefined; } };
+
+/**
+ * The words of a report as they may leave the team beside its link: in a client's email, on a client page, in a webhook. None of a shelf with real rivals, nor of a battle whose link hides its competitors' names:
+ * they can name those businesses, and only the report itself is cleaned of them. Why a test failed names nobody.
+ */
+export async function outside(ctx: QueryCtx, run: Doc<"runs">): Promise<{ headline: string | null; short: string | null }> {
+  const hides = run.status === "finished" && (run.rivals || (run.battle && (await ctx.db.query("shares").withIndex("by_run", (q) => q.eq("run", run._id)).take(20)).some((s) => !s.study && s.hidesNames)));
+  return hides ? { headline: null, short: null } : { headline: run.headline ?? null, short: run.short ?? null };
+}
 
 /** Gives the reports from before their short names. Run once by hand; it can run again. */
 export const shorten = internalMutation({

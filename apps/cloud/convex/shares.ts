@@ -188,7 +188,8 @@ export const image = internalQuery({
     if (found.study) {
       if (!named) return null;
       const r = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", named[1]!)).unique();
-      return r && r.study === found.study && !r.deletedAt ? await imageUrl(ctx, r._id, named[2]!) : null;
+      /* A combined report shows none, and on those of a shelf with real rivals stand their names. */
+      return r && r.study === found.study && !r.deletedAt && !r.rivals ? await imageUrl(ctx, r._id, named[2]!) : null;
     }
     return await imageUrl(ctx, found.run._id, args.name);
   },
