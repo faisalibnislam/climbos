@@ -2,6 +2,7 @@
 // The Mac app shows this same web app in a window of its own. This is all the page can ask of it. In a browser `useMac` is false and nothing here runs.
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { hostOf, type Run } from "@climbos/engine";
+import type { MediaKind, Spoken } from "@climbos/engine/media";
 import { call, Problem } from "./call";
 import type { TeamId } from "@/screens/app";
 import type { MacChatStatus } from "./chat-link";
@@ -12,7 +13,11 @@ type Asks = {
   signIns: { args: object; answer: string[] };
   removeSignIn: { args: { host: string }; answer: null };
   /** `pages` only from builds whose helper plays Page tests. */
-  info: { args: object; answer: { version: string; chatHelper: string; pages?: boolean; /** Its helper plays newsletter and cold email tests. */ emails?: boolean; /** And search ad tests. */ ads?: boolean; /** And deck, proposal, one-pager, press release and job post tests. */ docs?: boolean; /** And email sequences, product emails, app listings, videos, AI answers, brand voices, support replies and translated pages. */ more?: boolean; /** It plays people who use a screen reader. */ screenReader?: boolean; /** It plays the second group that confirms findings. */ confirm?: boolean; /** The people of a panel are told what they remember, and leave a memory. */ panels?: boolean; /** The app has a Go menu with Back and Forward, so the page leaves ⌘[ and ⌘] to it. */ goMenu?: boolean; /** It opens a provider’s consent page in a system window. */ connect?: boolean } };
+  info: { args: object; answer: { version: string; chatHelper: string; pages?: boolean; /** And what is met part by part: writing, video and sound, quick looks, ideas and shelves, and versions of them. */ reads?: boolean; /** And a Competitor Battle. */ battle?: boolean; /** It tells which Mac this is, whether a test plays on it now, and when it wakes, so the page goes on with a test that waits for it. */ carriesOn?: boolean; /** Its helper plays newsletter and cold email tests. */ emails?: boolean; /** And search ad tests. */ ads?: boolean; /** And deck, proposal, one-pager, press release and job post tests. */ docs?: boolean; /** And email sequences, product emails, app listings, videos, AI answers, brand voices, support replies and translated pages. */ more?: boolean; /** It plays people who use a screen reader. */ screenReader?: boolean; /** It plays the second group that confirms findings. */ confirm?: boolean; /** The people of a panel are told what they remember, and leave a memory. */ panels?: boolean; /** The app has a Go menu with Back and Forward, so the page leaves ⌘[ and ⌘] to it. */ goMenu?: boolean; /** It opens a provider’s consent page in a system window. */ connect?: boolean; /** It listens to films and recordings with Apple’s own recognizer. */ hear?: boolean; /** It makes the PDF of a report. */ print?: boolean } };
+  /** The sound of a film or a recording, in pieces, and at the end what was heard of it. `hear` below does all of it. */
+  hear: { args: { do: "begin"; id: string; kind: MediaKind; seconds: number } | { do: "piece"; id: string; clip: number; from: number; data: string } | { do: "end" | "stop"; id: string }; answer: Heard | null };
+  /** Makes a PDF of this page and asks where to save it. False when the person decides against it. */
+  print: { args: { html: string; name: string }; answer: boolean };
   /** Opens the page where Google or Meta asks for access to an account in a system window, since Google refuses one inside an app. Answers when that window closes: null when the person closed it, or else where a browser would go next, /link/finish or Settings with a problem. lib/connecting.ts does the rest. */
   connect: { args: { url: string }; answer: string | null };
   /** Adds climbOS to a chat app's own settings on this Mac. 1.7.0 answers true and knows only `{ app: "claude" }`. */
@@ -30,6 +35,8 @@ type Asks = {
 };
 export type ChatTarget = { id: string; app: string; label: string; path: string; state: "connected" | "outdated" | "missing" | "unreadable"; note: string | null; snippet: string; /** That Claude Desktop is open now. */ running?: boolean };
 export type ChatCheck = { helper: string; helperOk: boolean; helperVersion?: string; tools?: string[]; problem?: string; listening: boolean; otherApp: string | null };
+/** What a Mac heard. Words come in short pieces with their times in seconds, `loudness` in LUFS. Whatever it wasn't sure of is null. */
+export type Heard = { speech: { words: Spoken[]; language: string } | null; music: { bpm: number | null; key: string | null; sections: [number, number][]; loudness: number | null } | null };
 type Handler = { postMessage(m: object): Promise<unknown> };
 const handler = () => (window as unknown as { webkit?: { messageHandlers?: { climbos?: Handler } } }).webkit?.messageHandlers?.climbos;
 const never = () => () => {};
@@ -49,6 +56,39 @@ export async function askMac<K extends keyof Asks>(name: K, args: Asks[K]["args"
   if (!mac) throw new Problem("mac", "Open climbOS on your Mac for this.");
   try { return (await mac.postMessage({ name, args })) as Asks[K]["answer"]; } catch (e) { throw new Problem("mac", e instanceof Error ? e.message : String(e)); }
 }
+/** Whether the Mac app around this page does something. An older one never said so, and a browser has no say. */
+export const macDoes = async (what: "hear" | "print"): Promise<boolean> => typeof window !== "undefined" && handler() !== undefined && (await askInfo())?.[what] === true;
+
+/** One message to the app holds this many letters: 384 kB of sound. */
+const PIECE = 512 * 1024;
+const base64 = (b: Blob) => new Promise<string>((done, no) => { const r = new FileReader(); r.onload = () => { const s = r.result as string; done(s.slice(s.indexOf(",") + 1)); }; r.onerror = () => no(r.error); r.readAsDataURL(b); });
+/** Has this Mac listen to the clips of one file. Null in a browser, in an older app, and when it can’t: then the paid service does it all, as before. Stopping it by the signal throws the signal’s reason. */
+export async function hear(kind: MediaKind, seconds: number, clips: { from: number; blob: Blob }[], on: { signal: AbortSignal; progress(p: number, what: string): void }): Promise<Heard | null> {
+  if (!(await macDoes("hear"))) return null;
+  const { signal } = on, id = crypto.randomUUID(), stop = () => void askMac("hear", { do: "stop", id }).catch(() => {});
+  // It counts for the last nine tenths. Handing over takes no time to speak of.
+  const told = (e: Event) => { const { id: of, p, what } = (e as CustomEvent<{ id: string; p: number; what: string }>).detail; if (of === id && !signal.aborted) on.progress(0.1 + 0.9 * p, what); };
+  signal.throwIfAborted();
+  const over = new Promise<never>((_, no) => signal.addEventListener("abort", () => { stop(); no(signal.reason); }, { once: true }));
+  over.catch(() => {});
+  addEventListener("climbos-hear", told);
+  try {
+    return await Promise.race([over, (async () => {
+      on.progress(0, "Listening on this Mac");
+      const { soundOf } = await import("./prepare/sound");
+      await askMac("hear", { do: "begin", id, kind, seconds });
+      for (const [clip, { from, blob }] of clips.entries()) {
+        const sound = await soundOf(blob);
+        if (!sound) throw new Error("A clip has no sound");
+        const data = await base64(sound);
+        for (let at = 0; at < data.length; at += PIECE) { signal.throwIfAborted(); await askMac("hear", { do: "piece", id, clip, from, data: data.slice(at, at + PIECE) }); }
+        on.progress((0.1 * (clip + 1)) / clips.length, "Listening on this Mac");
+      }
+      return await askMac("hear", { do: "end", id });
+    })()]);
+  } catch { signal.throwIfAborted(); stop(); return null; } finally { removeEventListener("climbos-hear", told); }
+}
+
 /** Plays a test on this Mac: a new one, or one that stopped when a Mac went to sleep. */
 export async function playHere(team: TeamId, uuid: string) {
   const { test, gateway } = await call("runs.take", { team, uuid }), { setup } = JSON.parse(test.body) as Run;

@@ -77,7 +77,7 @@ async function store(team: TeamId, v: Version, say: (share: number) => void): Pr
   const looks = picked ? await drawLook(form, { ...met, cover: picture as Cover | undefined }, { genre: typed.genre, seed: seedOf(team) }) : [];
   picture?.close();
   const first: Material["first"] = looks.length ? { title: met.title, ...(met.line ? { line: met.line } : {}), orders: looks.map((l) => ({ picture: l.file.name, place: l.place })) } : undefined;
-  const file: PreparedFile = readPrepared({ v: 1, seconds: v.seconds, ...(ready ? { width: ready.width, height: ready.height, clips: ready.clips, stills: ready.stills, measured: ready.measured } : { clips: [], stills: [] }), ...(first ? { first } : {}) });
+  const file: PreparedFile = readPrepared({ v: 1, seconds: v.seconds, ...(ready ? { width: ready.width, height: ready.height, clips: ready.clips, stills: ready.stills, measured: ready.measured, words: ready.words, language: ready.language } : { clips: [], stills: [] }), ...(first ? { first } : {}) });
   // A link has nothing to prepare, so without a first look there is nothing to say of it.
   const files = [...(ready || first ? [new File([JSON.stringify(file)], PREPARED_FILE, { type: PREPARED })] : []), ...looks.map((l) => l.file), ...(m.cover && picked ? [new File([m.cover], COVER_FILE, { type: "image/jpeg" })] : [])], all = files.reduce((n, f) => n + f.size, 0) || 1, gone = files.map(() => 0);
   const ids = Object.fromEntries(await Promise.all(files.map(async (f, i) => [f.name, (await uploadAsset(team, { file: f, cancelled: false }, f.type, (share) => { gone[i] = share * f.size; say(gone.reduce((a, b) => a + b, 0) / all); }, true))!] as const)));

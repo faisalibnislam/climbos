@@ -27,6 +27,8 @@ vi.mock("./prepare/media", () => ({ CannotPrepare: class extends Error {}, prepa
   prep.asked.push({ name: file.name, kind: want.kind, signal: on.signal, progress: on.progress, done, fail });
   if (prep.made) done(prep.made);
 }) }));
+const mac = vi.hoisted(() => ({ hears: false, heard: null as unknown, asked: [] as { kind: string; seconds: number; clips: number; signal: AbortSignal }[], wait: null as Promise<unknown> | null }));
+vi.mock("./mac", () => ({ macDoes: async () => mac.hears, hear: async (kind: string, seconds: number, clips: object[], on: { signal: AbortSignal; progress(p: number, what: string): void }) => { mac.asked.push({ kind, seconds, clips: clips.length, signal: on.signal }); on.progress(0.5, "Writing down what is said"); await mac.wait; return mac.heard; } }));
 const tube = vi.hoisted(() => ({ says: null as unknown }));
 vi.mock("./call", async (original) => ({ ...(await original<object>()), call: async (fn: string) => { if (fn !== "media.link") throw new Error(fn); if (tube.says instanceof Error) throw tube.says; return tube.says; } }));
 const drawn = vi.hoisted(() => ({ asked: [] as unknown[][] }));
@@ -42,7 +44,7 @@ const add = (key = M.newMedia(), name?: string) => { M.addMedia(T, key, file(nam
 const settled = (key: string) => vi.waitFor(() => { const m = M.mediaOf(key); if (!m.ready || !M.isSent(m)) throw new Error(JSON.stringify({ ...m, ready: Boolean(m.ready) })); });
 const online = (on: boolean) => { vi.spyOn(navigator, "onLine", "get").mockReturnValue(on); window.dispatchEvent(new Event(on ? "online" : "offline")); };
 
-beforeEach(() => { M.allowSending(true); Object.assign(up, { going: 0, most: 0, fails: [], hold: null, wrong: null }); up.sent.length = 0; up.files.clear(); prep.asked.length = 0; prep.made = film(); drawn.asked.length = 0; tube.says = { id: "dQw4w9WgXcQ", title: "One hour", by: "Ann", picture: null }; });
+beforeEach(() => { Object.assign(mac, { hears: false, heard: null, wait: null }); mac.asked.length = 0; M.allowSending(true); Object.assign(up, { going: 0, most: 0, fails: [], hold: null, wrong: null }); up.sent.length = 0; up.files.clear(); prep.asked.length = 0; prep.made = film(); drawn.asked.length = 0; tube.says = { id: "dQw4w9WgXcQ", title: "One hour", by: "Ann", picture: null }; });
 afterEach(() => { M.stopAll(); vi.restoreAllMocks(); });
 
 describe("preparing", () => {
@@ -55,6 +57,25 @@ describe("preparing", () => {
     prep.asked[0]!.done(film()); await vi.waitFor(() => expect(prep.asked).toHaveLength(2)); expect(M.mediaOf(b).waits).toBeUndefined();
     prep.asked[1]!.done(film()); await settled(a); await settled(b);
     expect(M.isBusy()).toBe(false);
+  });
+  test("a Mac that listens gets the clips, and what it heard goes into what a start stores", async () => {
+    let go = () => {};
+    Object.assign(mac, { hears: true, heard: { speech: { words: [{ from: 0, to: 1.5, text: "Five dinners." }], language: "en-US" }, music: { bpm: 104.2, key: "A minor", sections: [[0, 42.4]], loudness: -14.2 } }, wait: new Promise<void>((r) => { go = r; }) });
+    prep.made = null; const key = add(); await vi.waitFor(() => expect(prep.asked).toHaveLength(1));
+    prep.asked[0]!.progress(0.5, "Making a small copy"); expect(M.mediaOf(key).preparing).toEqual({ p: 0.4, what: "Making a small copy" });
+    prep.asked[0]!.done(film({ measured: { loudness: Array(43).fill(0.5), quiet: [], bpm: null } }));
+    await vi.waitFor(() => expect(M.mediaOf(key).preparing).toEqual({ p: 0.9, what: "Writing down what is said" })); expect(mac.asked).toMatchObject([{ kind: "video", seconds: 42.4, clips: 1 }]);
+    go(); await settled(key);
+    await D.sendMedia(T, of(key), () => {});
+    expect(readPrepared(JSON.parse(await up.files.get("prepared.json")!.text()))).toMatchObject({ words: [{ from: 0, to: 1.5, text: "Five dinners." }], language: "en-US", measured: { bpm: 104.2, key: "A minor", sections: [[0, 42.4]] } });
+    // It is still there after the page was loaded again.
+    expect(M.keptOf(M.mediaOf(key))).toMatchObject({ words: [{ text: "Five dinners." }], language: "en-US" });
+  });
+  test("a Mac that heard nothing it is sure of changes nothing, and a film without sound isn't listened to", async () => {
+    Object.assign(mac, { hears: true, heard: { speech: null, music: null } });
+    prep.made = film({ measured: { loudness: Array(43).fill(0.5), quiet: [], bpm: 98 } }); const key = add(); await settled(key);
+    expect(M.mediaOf(key).ready!.measured.bpm).toBe(98); expect(M.mediaOf(key).ready).not.toHaveProperty("words");
+    prep.made = film({ measured: { loudness: [], quiet: [], bpm: null } }); await settled(add()); expect(mac.asked).toHaveLength(1);
   });
   test("can be stopped, and nothing half-made is left", async () => {
     prep.made = null; const key = add(); await vi.waitFor(() => expect(prep.asked).toHaveLength(1));

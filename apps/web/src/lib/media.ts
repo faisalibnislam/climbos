@@ -6,13 +6,14 @@ import type { Measured, PreparedFile } from "@climbos/engine/media";
 import { youtubeOf } from "@climbos/engine/media";
 import { call, Problem } from "@/lib/call";
 import type { TeamId } from "@/screens/app";
+import type { Heard } from "./mac";
 import { clipFile, NO_LINK, stillFile, type MediaKind } from "./media-words";
 import { alsoStop } from "./upload-stop";
 import { uploadAsset, uploadError, type Job } from "./uploads";
 
 /** One small file made of it. `blob` is there until it has been sent, and `asset` is climbOS's name for it from then on. */
 type Bit = { name: string; mime: string; size: number; blob?: Blob; asset?: string };
-export type Ready = Pick<PreparedFile, "seconds" | "width" | "height" | "clips" | "stills"> & { measured: Measured; bits: Bit[]; /** About how many seconds of the file can't be used. */ missing?: number };
+export type Ready = Pick<PreparedFile, "seconds" | "width" | "height" | "clips" | "stills" | "words" | "language"> & { measured: Measured; bits: Bit[]; /** About how many seconds of the file can't be used. */ missing?: number };
 export type Tube = { id: string; title: string; by: string; picture?: Blob };
 export type Media = {
   /** The file's name. */ name: string; /** One that was here before this page was loaded again, and has to be added anew. */ gone?: string;
@@ -47,6 +48,9 @@ function halt(key: string) { const w = work.get(key); work.delete(key); w?.stop.
 /** Preparing takes all the computer has, so the files take turns. */
 let turn: Promise<unknown> = Promise.resolve();
 
+/** What was measured here, with what the Mac heard in its place where it heard something. */
+const withMusic = (m: Measured, heard: Heard | null): Measured => { const { bpm, key, sections } = heard?.music ?? {}; return { ...m, ...(bpm ? { bpm } : {}), ...(key ? { key } : {}), ...(sections?.length ? { sections } : {}) }; };
+
 /** Prepares a file somebody added, and sends it once they said that they may test it. It takes the place of any before. */
 export function addMedia(team: TeamId, key: string, file: File, kind: MediaKind) {
   halt(key);
@@ -58,16 +62,21 @@ export function addMedia(team: TeamId, key: string, file: File, kind: MediaKind)
     if (!mine()) return;
     patch(key, { waits: undefined });
     try {
-      const { prepareMedia } = await import("./prepare/media");
+      const [{ prepareMedia }, { hear, macDoes }] = await Promise.all([import("./prepare/media"), import("./mac")]);
       let shown = -1, saying = "";
-      const got = await prepareMedia(file, { kind }, { signal, progress: (p, what) => { if (mine() && (p - shown >= 0.005 || what !== saying)) { shown = p; saying = what; patch(key, { preparing: { p, what } }); } } });
+      const tell = (p: number, what: string) => { if (mine() && (p - shown >= 0.005 || what !== saying)) { shown = Math.max(p, shown); saying = what; patch(key, { preparing: { p: shown, what } }); } };
+      // In the Mac app the last fifth is for listening. What the Mac writes down, nobody is paid for.
+      const share = (await macDoes("hear")) ? 0.8 : 1;
+      const got = await prepareMedia(file, { kind }, { signal, progress: (p, what) => tell(p * share, what) });
+      if (!mine()) return;
+      const heard = share < 1 && got.measured.loudness.some((x) => x > 0) ? await hear(kind, got.seconds, got.clips, { signal, progress: (p, what) => tell(share + (1 - share) * p, what) }) : null;
       if (!mine()) return;
       // Three digits of loudness are more than anybody hears, and an hour of them stays small.
       const { seconds, width, height, measured, missing } = got, short = (x: number) => Math.round(x * 1000) / 1000, { cover } = mediaOf(key), first = got.stills[0]?.jpeg;
       const clips = got.clips.map((c, n) => ({ name: clipFile(n, c.mime), from: c.from, to: c.to })), stills = got.stills.map((s, n) => ({ name: stillFile(n), at: s.at }));
       patch(key, {
         preparing: undefined, ...(!cover && first ? { cover: first, own: false as const } : {}),
-        ready: { seconds, ...(width && height ? { width, height } : {}), clips, stills, measured: { ...measured, loudness: measured.loudness.map(short) }, ...(missing ? { missing: missing.seconds } : {}),
+        ready: { seconds, ...(width && height ? { width, height } : {}), clips, stills, measured: withMusic({ ...measured, loudness: measured.loudness.map(short) }, heard), ...(heard?.speech ? heard.speech : {}), ...(missing ? { missing: missing.seconds } : {}),
           bits: [...got.clips.map((c, n) => ({ name: clips[n]!.name, mime: c.mime, size: c.blob.size, blob: c.blob })), ...got.stills.map((s, n) => ({ name: stills[n]!.name, mime: "image/jpeg", size: s.jpeg.size, blob: s.jpeg }))] },
       });
       void send(key);
