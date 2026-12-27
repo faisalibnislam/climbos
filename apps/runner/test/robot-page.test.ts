@@ -1,9 +1,10 @@
 // A site that shows climbOS a check for robots says nothing about what its visitors see. The test ends before anyone is played, and nobody gets a bad grade for it.
 import type { Browser } from "playwright";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { auditor } from "../src/audit.ts";
-import { launch } from "../src/browser.ts";
+import { auditor, turnedAway } from "../src/audit.ts";
+import { CloudBrowser, launch } from "../src/browser.ts";
 import { startProxy, type Proxy } from "../src/net.ts";
+import { Manners } from "../src/polite.ts";
 import { server, type Answer } from "./site.ts";
 
 let proxy: Proxy, engine: Browser;
@@ -25,3 +26,21 @@ test("a short page with a check for its form, or that only writes about one, is 
   expect(await check(page("Studio", `<h1>We build shops</h1><iframe src="https://challenges.cloudflare.com/x" title="Check"></iframe><form><input aria-label="Email"><button>Ask</button></form>`))).toBe("read 1");
   expect(await check(page("Lockwell", "<h1>A security check for your office</h1><p>We test locks.</p>"))).toBe("read 1");
 }, 90_000);
+
+test("a rival's check is taken for a no at its first answer, and never run, even when it would clear by itself", async () => {
+  // One real site's check cleared and loaded the page again, with half of its scripts missing: buyers saw no headline and held it against the site.
+  for (const headers of [{ "x-vercel-mitigated": "challenge" }, { "cf-mitigated": "challenge" }, { "x-amzn-waf-action": "captcha" }] as Record<string, string>[]) {
+    const asked: string[] = [], web = await server((r) => {
+      asked.push(r.path);
+      if (r.path === "/robots.txt") return { type: "text/plain", body: "User-agent: *\nAllow: /" };
+      return r.path === "/" && asked.filter((p) => p === "/").length === 1 ? { status: 403, headers, body: `<!doctype html><title>Security Checkpoint</title><script>fetch("/solve").then(() => location.reload())</script>` } : page("Shop", "<h1>Tea in tins</h1>");
+    });
+    const b = await CloudBrowser.open(engine, "desktop", "none", proxy, undefined, null, "en-US", undefined, undefined, new Manners({ allowPrivate: true }));
+    try {
+      await b.open(web.base);
+      expect(b.said).toBe("no");
+      await expect(turnedAway(b)).rejects.toThrow();
+      expect(asked).toEqual(["/robots.txt", "/"]);
+    } finally { await b.close(); web.close(); }
+  }
+}, 60_000);

@@ -43,7 +43,7 @@ export function factsOf(run: Run): Fact[] {
   const m = marksOf(run)!, fact = (who: string[], of: number, says: string): Fact => ({ title: says.charAt(0).toUpperCase() + says.slice(1), who, n: who.length, of, says }), got = (run.analysis?.understood ?? []).filter((id) => done.some((v) => v.id === id));
   if (kind === "look") {
     const g = glance(run)!, slogan = lookForm(run.setup.subject!) === "slogan";
-    return [...(g.understood ? [fact(g.understood, g.of, m.got)] : []), ...(g.name ? [fact(g.name.kept, g.of, slogan ? "still had most of it after three other things" : "still had the name after three other things")] : []), fact(back, done.length, m.back)];
+    return [...(g.understood ? [fact(g.understood, g.of, m.got)] : []), ...(g.name ? [fact(g.name.kept, g.of, slogan ? "still had most of it after three other things" : "still had the name after three other things")] : []), ...(!g.name ? [fact(back, done.length, m.back)] : [g.name.caught ? fact(g.name.caught, g.of, "caught the name at a glance") : fact(done.filter((v) => v.interview!.ease >= 4).map((v) => v.id), done.length, slogan ? "found it easy to take in" : "found it easy to read and say")])];
   }
   if (kind === "shelf") {
     const s = onShelf(run)!, own = s.things.find((t) => t.own)!;

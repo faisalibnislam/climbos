@@ -43,7 +43,7 @@ describe("a report of any of them", () => {
 describe("a quick look", () => {
   it("counts who told rightly what it is, who kept the name, and the words used most, and says what stands in for five seconds", () => {
     const { run } = T.logo(), text = plain(E.overview(run));
-    expect(E.factsOf(run).map((f) => [f.n, f.says])).toEqual([[2, "told rightly what it is"], [7, "still had the name after three other things"], [6, "would know it again next week"]]);
+    expect(E.factsOf(run).map((f) => [f.n, f.says])).toEqual([[2, "told rightly what it is"], [7, "still had the name after three other things"], [0, "caught the name at a glance"]]);
     for (const t of ["What they took it for", "“An airline”", "cold 4", "calm 4", "A model has no seconds."]) expect(text).toContain(t);
     expect(text).not.toContain("Meanings to know about");
   });

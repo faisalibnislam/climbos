@@ -46,7 +46,7 @@ const speaks = (p: Persona, language: string) => { const l = language.trim().toL
 /** `of` is everyone who finished and could take it in. Everyone else is named by their visit. */
 export type Glance = {
   of: number; /** Who told rightly what it is, as the report's writer judged it. Null before there is a report. */ understood: string[] | null;
-  /** Who still had the name after three other things, or most of the slogan, and which other names were said. Null when climbOS wasn't told the name. */ name: { kept: string[]; other: string[] } | null;
+  /** Who still had the name after three other things, or most of the slogan, and which other names were said. Null when climbOS wasn't told the name. */ name: { kept: string[]; /** Whose eye caught it at the first look. Not for a name or a slogan, which is all there is to see. */ caught?: string[]; other: string[] } | null;
   /** The words used by at least two people, most used first. */ words: { word: string; visitors: string[] }[];
   /** What it means in a language of theirs that would put people off. */ warnings: { language: string; meaning: string; visitor: string }[];
   /** How a name is said, or a slogan in people's own words. */ said: { as: string; visitors: string[] }[]; reminds: { of: string; visitor: string }[];
@@ -59,7 +59,7 @@ export function glance(run: Run): Glance | null {
   const name = (isWords(form) ? text : subject.fields.name ?? "").trim(), kept = all.filter(({ a }) => keptName(said(a.name), name)).map((x) => x.id);
   return {
     of: saw.length, understood: run.analysis ? saw.filter((v) => run.analysis!.understood.includes(v.id)).map((v) => v.id) : null,
-    name: name ? { kept, other: [...new Set(all.filter((x) => !kept.includes(x.id)).map((x) => said(x.a.name)).filter(Boolean))] } : null,
+    name: name ? { kept, ...(isWords(form) ? {} : { caught: all.filter(({ a }) => { const caught = texts(a.caught); return caught.some((c) => keptName(c, name)) || keptName(caught.join(" "), name); }).map((x) => x.id) }), other: [...new Set(all.filter((x) => !kept.includes(x.id)).map((x) => said(x.a.name)).filter(Boolean))] } : null,
     words: together(all.flatMap(({ id, a }) => texts(a.words).map((w) => ({ said: w.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""), visitor: id })))).filter((w) => w.said && w.visitors.length > 1).map((w) => ({ word: w.said, visitors: w.visitors })),
     warnings: saw.flatMap((v) => { const m = answersOf(v).meanings; return (Array.isArray(m) ? m : []).flatMap((x) => (typeof x === "object" && x.bad === true && speaks(v.persona, String(x.language)) && String(x.meaning).trim() ? [{ language: titled(String(x.language)), meaning: String(x.meaning).trim(), visitor: v.id }] : [])); }),
     said: together(all.flatMap(({ id, a }) => (said(a.says) ? [{ said: said(a.says), visitor: id }] : []))).map((x) => ({ as: x.said, visitors: x.visitors })),

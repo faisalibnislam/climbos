@@ -488,7 +488,7 @@ export class Analyst {
     const schema = object({
       headline: string("The most important result in one plain sentence"),
       summary: string(`Three to five sentences for the ${w.site}'s ${w.owner}: what ${w.readers} understood, where they struggled, what to fix first. No counts or percentages; the report adds them`),
-      understood: array(NAMES, counted === "shelf" ? "Always empty: nobody was asked what one of them is for" : `IDs of ${w.readers} whose own description of the ${w.key}'s purpose matches the answer key${given.whole ? `. Other words, and another thing put first, still match. Whoever stopped early is judged by the parts they reached` : ""}`),
+      understood: array(NAMES, counted === "shelf" ? "Always empty: nobody was asked what one of them is for" : `IDs of ${w.readers} whose own description of the ${w.key}'s purpose matches the answer key${given.whole ? `. Other words, and another thing put first, still match. Whoever stopped early is judged by the parts they reached` : counted === "look" ? `. Telling only the wider kind doesn't match: “A market” isn't enough for a food market` : ""}`),
       features: array(object({ feature: string("The feature's name, word for word as listed"), visitors: who }), `Every listed feature, with the ${w.readers} who noticed it`),
       findings: array(object({
         title: string("The problem in a few words"), area: counted ? { type: "string", enum: [...PART_AREAS, "pricing"], description: ASKED[counted].areas } : kind.reads ? { type: "string", enum: [...PART_AREAS], description: "Area. clarity: people lose the thread. trust: they don't believe it. content: what happens, what is said, its pace and length. visual: what is seen" } : choice("finding", "Area"),

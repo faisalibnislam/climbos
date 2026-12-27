@@ -94,6 +94,8 @@ async function serveScene(route: Route, at: Showing, blocked: string[]) {
   return await route.fulfill({ status: 200, contentType: file.mime, headers, body: Buffer.from(file.bytes) });
 }
 
+/** Whether a firewall answered with a check for robots in place of the page. Each names it in a header of its own. */
+const challenged = (headers: Record<string, string>): boolean => /challenge|captcha/i.test([headers["x-vercel-mitigated"], headers["cf-mitigated"], headers["x-amzn-waf-action"]].join(" "));
 /**
  * Waits for the fades and slides that are running to end, three seconds at most, and then takes them to their end, where a person would see them. A server without a graphics chip draws them late, so a popup
  * that was closed can still be on the screen, whole, a second later. What never ends or takes long, such as a spinner or a slow banner, isn't waited for.
@@ -247,6 +249,8 @@ export class CloudBrowser implements Browser {
     let answer;
     try { answer = await route.fetch({ headers: { ...r.headers(), "accept-language": this.speaks }, maxRedirects: 0, timeout: 45_000 }); }
     catch (e) { if (main) { this.loadError = this.explain(url, e instanceof Error ? e.message : ""); this.explained = r; } return await route.abort("failed"); }
+    // Its firewall asks for proof of a person. That is a no to climbOS, so the check isn't run: one that clears by itself can leave a page with half of its parts, which nobody else would see.
+    if (main && challenged(answer.headers())) { this.said = "no"; this.hops = 0; return await show(CLOSED_PAGE); }
     const status = answer.status(), to = answer.headers().location;
     if (status < 300 || status > 399) { if (main) this.hops = 0; return await route.fulfill({ response: answer }); }
     if (!to || !URL.canParse(to, url) || ++this.hops > 10) { this.hops = 0; if (main) { this.loadError = "The site kept sending the visit elsewhere."; this.explained = r; } return await route.abort("failed"); }

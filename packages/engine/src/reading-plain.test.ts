@@ -237,3 +237,20 @@ describe("what the calls around a test cost", () => {
     }
   });
 });
+
+describe("what a quick look counts", () => {
+  test("whoever misses what kind of thing it is hasn't told what it is", async () => {
+    const { run } = T.poster(), asked: string[] = [];
+    await new E.Analyst({ async send(r) { asked.push(said(r)); throw new Error("enough"); } }, "claude-opus-5-5", signal).analyse(run, run.site!, run.audit!).catch(() => {});
+    expect(asked[0]).toContain("“A market” isn't enough for a food market");
+  });
+  test("the name is counted where it was seen, and nobody's guess about next week stands beside what they kept", () => {
+    const { run } = T.poster(), name = run.setup.subject!.fields.name!, facts = E.factsOf(run);
+    expect(name).toBeTruthy();
+    expect(facts.map((f) => f.says).join()).toContain("caught the name at a glance");
+    for (const r of [T.poster().run, T.logo().run, T.slogan().run]) expect(E.factsOf(r).map((f) => f.says).join()).not.toContain("next week");
+    const seen = E.completed(run).filter((v) => v.steps.some((s) => Array.isArray(s.act.answers?.caught) && (s.act.answers.caught as string[]).some((c) => E.keptName(c, name))));
+    expect(facts.find((f) => f.says.includes("caught"))!.who).toEqual(seen.map((v) => v.id));
+  });
+});
+
