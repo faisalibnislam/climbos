@@ -14,7 +14,7 @@ export const EXAMPLES = ["A birthday present for a friend who loves to cook. It 
 export const MANNERS = "Competitors’ sites are visited gently: one buyer at a time, no forms, and only where they allow it.";
 export const CANT_TELL = "It shows why people choose, but it can’t tell how many real customers would. Nobody can use a search box.";
 export const NO_CHAT = "A chat app can’t play a battle. Run it on climbOS servers, or on this Mac with climbOS’s own Claude.";
-export const WHAT = "Buyers visit you and your competitors, then choose";
+export const WHAT = "Buyers choose between you and rivals";
 
 let made = 0;
 export const newSite = (): SiteDraft => ({ key: `s${++made}`, address: "", name: "" });

@@ -19,7 +19,7 @@ export const onNow = (run: Run): Visit[] => { const second = run.confirm?.visits
 /** The headline of a running test and a line under it, in the words of what is tested. */
 export function liveNews(run: Run, info: Pick<Stored, "status">, halt: Halt): { title: string; text: string } {
   const w = wordsOf(run.setup), words = liveWords(run.setup), all = onNow(run), at = (s: "waiting" | "browsing" | "interview") => all.filter((v) => is(v.status, s)).length, there = at("browsing"), asked = at("interview"), wait = at("waiting"), over = all.length - there - asked - wait;
-  const done = over > 0 ? `${over} of ${all.length} ${over === 1 ? "has" : "have"} left.` : "", later = wait > 0 ? ` ${count(wait)} ${wait === 1 ? "hasn’t" : "haven’t"} started yet.` : "", second = all !== run.visits;
+  const done = over > 0 ? `${over} of ${all.length} ${over === 1 ? "has" : "have"} ${run.setup.battle ? "chosen" : "left"}.` : "", later = wait > 0 ? ` ${count(wait)} ${wait === 1 ? "hasn’t" : "haven’t"} started yet.` : "", second = all !== run.visits;
   if (halt.ending) return { title: "Finishing up", text: "This takes a moment." };
   if (halt.paused) return { title: halt.paused, text: halt.held ? "" : `${done}${later}`.trim() };
   if (halt.away) return { title: halt.away, text: halt.how ?? "The test goes on as soon as it is there." };

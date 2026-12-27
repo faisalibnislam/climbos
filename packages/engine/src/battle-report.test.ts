@@ -27,7 +27,7 @@ describe("the report of a battle", () => {
     // The website that refused isn't a row with no choices: nobody could choose it.
     expect(rows.some((r) => r.startsWith("Oldacre"))).toBe(false);
     expect(part(html, "not-visited")).toContain("Oldacre & Sons It refuses automated visits.");
-    expect(table).toContain("1 buyer never got in, because another buyer was on it.");
+    expect(table).toContain("One buyer never got in, because another buyer was on it.");
     expect(table).toContain("under $40");
     expect(table).not.toContain("too few");
   });
@@ -101,6 +101,8 @@ describe("the same as a page, a PDF and slides", () => {
     expect(headings(html).slice(0, 5)).toEqual(["The verdict", "Who they chose", "Why not you", "What the others did better", "What to change first"]);
     for (const s of ["Competitor battle", "10 simulated buyers", "2 of 10 chose yours", "Quillbeck 3 of 10", "Nothing 2 of 10"]) expect([s, said.includes(s)]).toEqual([s, true]);
     expect(said).not.toMatch(/visitors|understood/);
+    // White slides keep the light colors on a dark screen: after the look every page shares, theirs decides.
+    expect(html.lastIndexOf("color-scheme:light}*{")).toBeGreaterThan(html.indexOf("color-scheme:light dark"));
   });
 });
 

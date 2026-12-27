@@ -61,7 +61,8 @@ export function slidesHtml(named: Run, o: SlideOptions = {}): string {
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(`${maker} slides: ${name}`)}</title><style>${vars}${css}${color}</style></head><body>${numbered}</body></html>`;
 }
 
-const css = `*{box-sizing:border-box}html{scroll-snap-type:y mandatory;background:#2b2d29}body{margin:0;font:16px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#161815}
+/** A slide is white paper, so its colors stay the light ones on a dark screen too. */
+const css = `:root{color-scheme:light}*{box-sizing:border-box}html{scroll-snap-type:y mandatory;background:#2b2d29}body{margin:0;font:16px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#161815}
 .slide{position:relative;width:min(100vw,177.78vh);aspect-ratio:16/9;margin:0 auto 2vh;padding:5.5% 6% 8%;background:#fff;scroll-snap-align:center;overflow:hidden;display:flex;flex-direction:column;font-size:min(1.6vw,2.85vh)}
 .slide h1{font-size:3.4em;line-height:1.08;margin:.2em 0 .3em;letter-spacing:-.02em}.slide h2{font-size:2em;line-height:1.15;margin:0 0 .7em;letter-spacing:-.01em}.body{flex:1;min-height:0}.slide p{margin:0 0 .7em;max-width:62ch}
 .cover{justify-content:center}.cover .kicker{color:var(--accent);font-weight:650;text-transform:uppercase;letter-spacing:.08em;font-size:.85em}.cover .meta{color:#62635f}.cover .rf-dial{position:absolute;right:7%;top:50%;transform:translateY(-50%);width:9em}

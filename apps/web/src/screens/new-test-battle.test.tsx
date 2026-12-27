@@ -34,7 +34,7 @@ afterEach(async () => { await clear(); vi.unstubAllEnvs(); });
 describe("where it is", () => {
   test("under Websites, with a line of its own, and only when it can be started", async () => {
     await open(); await click("tab", "Websites");
-    expect(find("button", /^Competitor battle/)!.textContent).toContain("Buyers visit you and your competitors, then choose");
+    expect(find("button", /^Competitor battle/)!.textContent).toContain("Buyers choose between you and rivals");
     await click("button", /^Competitor battle/);
     expect(said()).toContain("What the buyer wants"); expect(find("button", /^Competitor battle/)!.getAttribute("aria-pressed")).toBe("true");
     // The comparison with a competitor is still a kind of website test.

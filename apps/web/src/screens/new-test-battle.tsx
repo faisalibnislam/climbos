@@ -55,6 +55,8 @@ function useSteps() {
   return { step: at.step, open, box, body };
 }
 
+/** “Each buyer’s own”: here nobody is called a visitor. */
+const devicesSaid = (id: Devices) => title("devices", id).replace("visitor", "buyer");
 const Wrong = ({ text }: { text: string | null }) => text && <p className="text-meta text-amber">{text}</p>;
 /** An address and the name buyers see for it. */
 function SiteFields({ n, site, address, reading, big, onAddress, onName, onDone, onRemove }: { /** 0 is the team's own. */ n: number; site: Pick<SiteDraft, "key" | "name">; address: string; reading: boolean; big?: boolean; onAddress: (v: string) => void; onName: (v: string) => void; onDone: () => void; onRemove?: () => void }) {
@@ -64,7 +66,7 @@ function SiteFields({ n, site, address, reading, big, onAddress, onName, onDone,
       <div className="flex items-start gap-2">
         <div className="grid min-w-0 flex-1 gap-2 @min-[640px]/page:grid-cols-[minmax(0,1fr)_220px]">
           <div className="relative min-w-0"><Icon name="globe" size={big ? 16 : 14} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-fg-3" /><Field label={what} inputMode="url" enterKeyHint="next" placeholder={n ? `competitor${n > 1 ? n : ""}.com` : "example.com"} height={big ? "h-13" : "h-11"} className={cx("!pl-11", big ? "text-[17px]" : "text-[15px]")} maxLength={2000} value={address} onChange={onAddress} onBlur={onDone} autoCapitalize="none" spellCheck={false} /></div>
-          <Field label={n ? `Name of competitor ${n}` : "Name of your website"} placeholder={`Name${webAddress(address) ? `, or ${said(address)}` : ""}`} height={big ? "h-13" : "h-11"} className="text-[15px]" maxLength={MOST_SITE_NAME} value={site.name} onChange={onName} />
+          <Field label={n ? `Name of competitor ${n}` : "Name of your website"} placeholder="Name (optional)" height={big ? "h-13" : "h-11"} className="text-[15px]" maxLength={MOST_SITE_NAME} value={site.name} onChange={onName} />
         </div>
         {onRemove && <IconButton name="xmark" kind="ghost" title={`Remove competitor ${n}`} className="mt-1" onClick={onRemove} />}
       </div>
@@ -114,33 +116,33 @@ export function BattleForm({ d, set }: { d: Draft; set: Change }) {
     { name: "Test", value: "Competitor battle", step: 1, at: "type" }, { name: "Your website", value: d.address.trim() ? named({ address: d.address, name: b.own.name }) : "Not chosen yet", missing: !webAddress(d.address), step: 1, at: "address" },
     { name: others.length === 1 ? "Competitor" : "Competitors", value: others.length ? new Intl.ListFormat("en-US").format(others) : "Nobody yet", missing: !others.length, step: 1, at: b.others[0]?.key },
     { name: "They want", value: b.goal.trim() || "Nothing said yet", missing: !b.goal.trim(), step: 1, at: "goal" }, ...(b.budget.trim() ? [{ name: "Budget", value: b.budget.trim(), step: 1 as const, at: "budget" }] : []), ...(b.deadline.trim() ? [{ name: "Needed by", value: b.deadline.trim(), step: 1 as const, at: "deadline" }] : []),
-    { name: "Buyers", value: who, step: 2, at: "group" }, { name: "Devices", value: title("devices", d.devices), step: 2, at: "devices" }, ...(d.ownLanguage ? [{ name: "Language", value: "They think in their own language", step: 2 as const, at: "language" }] : []), { name: "When", value: now, ...(able ? { step: 3 as const, at: "when" } : {}) },
+    { name: "Buyers", value: who, step: 2, at: "group" }, { name: "Devices", value: devicesSaid(d.devices), step: 2, at: "devices" }, ...(d.ownLanguage ? [{ name: "Language", value: "They think in their own language", step: 2 as const, at: "language" }] : []), { name: "When", value: now, ...(able ? { step: 3 as const, at: "when" } : {}) },
   ];
   return (
     <>
       <div ref={box} className="relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto">
-        <StepsRow step={step} names={NAMES} text="Two addresses and what the buyer wants are enough." onStep={(n) => open(n)}
+        <StepsRow step={step} names={NAMES} text="Two addresses and a wish are enough." onStep={(n) => open(n)}
           told={{ 1: { answer: others.length ? `${sites} websites` : "No competitor yet", done: !missing.length }, 2: { answer: who, done: !few }, 3: { answer: price, done: !reasons.length } }} />
         <form ref={body} id={FORM} className="mx-auto flex w-full max-w-[calc(760px+2*var(--spacing-gutter))] flex-col gap-7 px-gutter pb-12 pt-7" onSubmit={(e) => { e.preventDefault(); next(); }}>
           {broke && <Notice tone="amber" text={me.staff ? "This team has no credits. Give it some in Admin, or choose that climbOS pays." : `This team has no credits left. ${credits.ask}.`}>{me.staff && <Link href="/app/admin" className="font-medium underline underline-offset-2">Open Admin</Link>}{!me.staff && credits.buys && <ButtonLink size="small" href="/app/settings/credits">Buy credits</ButtonLink>}</Notice>}
           {step === 1 && <>
-            <StepHead step={1} text="Simulated buyers visit you and your competitors, and choose one or nobody." />
+            <StepHead step={1} text="Simulated buyers visit you and your competitors, and choose one or none." />
             <section data-at="type" className="flex flex-col gap-2"><h2 className="text-section-title">What do you want to test?</h2>
               <TypeChooser value={null} start="Websites" onChange={(type) => change(pickType(draft.now, type))} websites={<BattleEntry on onChoose={() => {}} />}><CampaignEntry on={false} onChoose={() => change(asCampaign(draft.now))} /></TypeChooser></section>
             <section className="flex flex-col gap-2"><h2 className="text-section-title">Your website</h2>
               <SiteFields n={0} big site={b.own} address={d.address} reading={reading.includes("own")} onAddress={(address) => change({ address })} onName={(name) => edit((x) => ({ own: { ...x.own, name } }))} onDone={() => void read("own", d.address, b.own.at)} />
-              {wrong("address") ? <Wrong text={wrong("address")} /> : <p className="text-meta text-fg-2">Buyers see the name and the address, and nobody tells them which one is yours.</p>}
+              {wrong("address") ? <Wrong text={wrong("address")} /> : <p className="text-meta text-fg-2">Buyers see the name, or the address when there is none. Nobody tells them which one is yours.</p>}
             </section>
             <section data-at="add" className="flex flex-col gap-2.5"><h2 className="text-section-title">Competitors</h2>
-              {b.others.map((o, i) => <div key={o.key} className="flex flex-col gap-1">
+              <div className="flex flex-col gap-6 @min-[640px]/page:gap-2.5">{b.others.map((o, i) => <div key={o.key} className="flex flex-col gap-1">
                 <SiteFields n={i + 1} site={o} address={o.address} reading={reading.includes(o.key)} onAddress={(address) => other(o.key, (x) => ({ ...x, address }))} onName={(name) => other(o.key, (x) => ({ ...x, name }))} onDone={() => void read(o.key, o.address, o.at)} onRemove={b.others.length > 1 ? () => edit((x) => ({ others: x.others.filter((y) => y.key !== o.key) })) : undefined} />
-                <Wrong text={wrong(o.key)} /></div>)}
+                <Wrong text={wrong(o.key)} /></div>)}</div>
               {b.others.length < MOST_OTHERS && <Button kind="ghost" size="small" icon="plus" className="-ml-2.5 self-start" onClick={() => edit((x) => ({ others: [...x.others, newSite()] }))}>Add another competitor</Button>}
               <p className="text-meta text-fg-2">{MANNERS}</p>
             </section>
             <section className="flex flex-col gap-2.5"><h2 className="text-section-title">What the buyer wants</h2>
               <div data-at="goal"><TextArea label="What the buyer wants" rows={3} maxLength={MOST_GOAL} placeholder="In one or two sentences, without naming a business" value={b.goal} onChange={(goal) => edit({ goal })} /></div>
-              <div className="flex flex-col items-start gap-1.5"><p className="text-meta text-fg-2">Or start from one of these:</p>{EXAMPLES.map((x) => <button key={x} type="button" onClick={() => edit({ goal: x })} className="min-h-9 rounded-control border border-line-2 bg-surface px-3 py-1.5 text-left hover:border-line-3 hover:bg-surface-2">{x}</button>)}</div>
+              {(!b.goal.trim() || EXAMPLES.includes(b.goal)) && <div className="flex flex-col items-start gap-1.5"><p className="text-meta text-fg-2">Or start from one of these:</p>{EXAMPLES.map((x) => <button key={x} type="button" onClick={() => edit({ goal: x })} className="min-h-9 rounded-control border border-line-2 bg-surface px-3 py-1.5 text-left hover:border-line-3 hover:bg-surface-2">{x}</button>)}</div>}
               <div className="grid gap-3 @min-[640px]/page:grid-cols-2">
                 <div data-at="budget"><Labelled title="Budget"><Field label="Budget" placeholder="Optional, such as under $40" maxLength={MOST_TERMS} value={b.budget} onChange={(budget) => edit({ budget })} /></Labelled></div>
                 <div data-at="deadline"><Labelled title="Needed by"><Field label="Needed by" placeholder="Optional, such as Friday" maxLength={MOST_TERMS} value={b.deadline} onChange={(deadline) => edit({ deadline })} /></Labelled></div>
@@ -157,7 +159,7 @@ export function BattleForm({ d, set }: { d: Draft; set: Change }) {
                 : <Row title="Number of buyers" note={count < 5 ? "Fewer than 5 choices show reasons, not shares." : `${BUYERS.least} to ${most}. More buyers show more reasons.`}>{(custom || !COUNTS.includes(count)) && <NumberField label="Number of buyers" min={BUYERS.least} max={most} value={count} onChange={(n) => change({ count: Math.round(n) })} />}<Select label={custom || !COUNTS.includes(count) ? "How many" : "Number of buyers"} value={custom || !COUNTS.includes(count) ? CUSTOM : count} options={[...COUNTS.filter((n) => n <= most), CUSTOM]} title={(n) => (n === CUSTOM ? "Custom" : String(n))} onChange={(n) => { setCustom(n === CUSTOM); if (n !== CUSTOM) change({ count: n }); }} /></Row>}
             </Card>
             <Card title="Devices and language">
-              <div data-at="devices"><Row title="Devices"><Select label="Devices" value={d.devices} options={ids<Devices>("devices")} title={(id) => title("devices", id)} onChange={(devices) => change({ devices })} /></Row></div>
+              <div data-at="devices"><Row title="Devices"><Select label="Devices" value={d.devices} options={ids<Devices>("devices")} title={devicesSaid} onChange={(devices) => change({ devices })} /></Row></div>
               <div data-at="language"><Row title="Think in their own language" note="Buyers who grew up with another language think in it, and get a website in it if it has one. Reports stay in English."><Switch label="Think in their own language" on={d.ownLanguage} onChange={(ownLanguage) => change({ ownLanguage })} /></Row></div>
             </Card>
           </>}

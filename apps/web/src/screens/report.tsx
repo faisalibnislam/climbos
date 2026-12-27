@@ -169,14 +169,15 @@ function Overview({ run, id: uuid, info, go, at, testFully }: { run: Run; id: st
         {/* The line of who stayed, first in what follows, takes the hill’s place for a book or a film. */}
         {rest !== null && hill && <div className="mb-9"><ResultHill run={run} since={since} picked={picked} onPick={setPicked} onStep={(n) => { fromHill.current = true; show(n, "pushState"); }} watch={watch} /></div>}
         {drawn && <div onClick={jump}>
-          <SamenessNotice run={run} />
+          {/* Whoever chose means to go ahead, so in a battle that is no sign of buyers who all think alike. */}
+          {!battle && <SamenessNotice run={run} />}
           <SeenNote run={run} />
           <div className="grid grid-cols-[minmax(0,1fr)] gap-8 min-[1180px]:grid-cols-[168px_minmax(0,1fr)]">
             <aside aria-label="Contents" className="sticky top-6 -ml-2.5 max-h-[calc(100dvh-160px)] self-start overflow-y-auto [scrollbar-width:none] max-[1179px]:hidden"><Chart html={toc} /></aside>
             <div className="min-w-0"><Parts html={rest ?? html} run={run} info={info} go={go} /></div>
           </div>
         </div>}
-        <RealResults uuid={info.uuid} pair={info.pair ?? null} title={run.setup.subject?.title} />{run.setup.quick && <QuickNext run={run} onClick={testFully} />}
+        {!battle && <RealResults uuid={info.uuid} pair={info.pair ?? null} title={run.setup.subject?.title} />}{run.setup.quick && <QuickNext run={run} onClick={testFully} />}
       </div></div>
     </div>
   );

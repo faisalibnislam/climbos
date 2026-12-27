@@ -23,5 +23,5 @@ export function choseSaid(run: Pick<Run, "setup"> | undefined, v: Visit): string
 /** What a buyer said when the search was over, for the list under their steps. */
 export function battleAnswers(run: Run, v: Visit): [string, string][] {
   const { sites } = run.setup.battle!, c = v.chose, a = v.interview!, call = (id: string) => namesOf(sites).get(id) ?? id;
-  return [["Chose", c?.site ? call(c.site) : "Nothing"], ["Why", c?.why ?? ""], ["Came close", c?.almost ? call(c.almost) : ""], ["Better elsewhere", c?.better?.map((b) => `${call(b.site)}: ${b.what}`).join("; ") ?? ""], ["Would go ahead", title("intent", a.intent)], ["Best", a.best], ["Worst", a.worst], ["Trust", a.trust_reason], ["Confusing words", a.confusing_words.join(", ")], ["Would change", a.one_change]];
+  return [["Chose", c?.site ? call(c.site) : "Nothing"], ["Why", c?.why ?? ""], ["Came close", c?.almost ? call(c.almost) : ""], ["Better elsewhere", c?.better?.map((b) => `${call(b.site)}: ${b.what.replace(/\.$/, "")}`).join("; ") ?? ""], ["Would go ahead", title("intent", a.intent)], ["Best", a.best], ["Worst", a.worst], ["Trust", a.trust_reason], ["Confusing words", a.confusing_words.join(", ")], ["Would change", a.one_change]];
 }
