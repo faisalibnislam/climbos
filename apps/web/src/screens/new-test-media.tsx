@@ -275,5 +275,5 @@ export function forgetMedia(d: Draft, user: string, team: string) {
   for (const v of [s, ...versionsOf(d)]) dropMedia(v.work);
   void keepWorks(placeOf(user, team, s.type), []);
 }
-/** How many versions there are, in words, for the line about listening. */
-export const listeningTo = (versions: number) => (versions > 1 ? `Listening to ${plural(versions, "version")}` : "Listening to it");
+/** How many versions there are, in words, for the line about listening. A film is watched too, and may have no sound at all. */
+export const listeningTo = (versions: number, film = false) => `${film ? "Describing" : "Listening to"} ${versions > 1 ? plural(versions, "version") : "it"}`;

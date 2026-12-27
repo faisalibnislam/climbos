@@ -55,7 +55,7 @@ describe("the file", () => {
     await open();
     for (const says of ["YouTube video", "Short", "Other video", "Add a file", "YouTube link", "MP4, MOV or WebM, up to 60 minutes", "Your file stays on this computer. Only a small copy of it is sent.", "With a title, viewers first pick among eight videos.", "Compare versions"]) expect(said()).toContain(says);
     expect(document.querySelectorAll("select, input[type=checkbox], input[type=radio]")).toHaveLength(0);
-    await step(3); expect([start().disabled, said().includes("Add the video to test."), said().includes("Listening to it")]).toEqual([true, true, true]);
+    await step(3); expect([start().disabled, said().includes("Add the video to test."), said().includes("Describing it")]).toEqual([true, true, true]);
   });
   test("while it is prepared a bar says how far and what, and it can be stopped", async () => {
     prep.made = null; await open(); await add();

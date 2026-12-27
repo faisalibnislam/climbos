@@ -104,7 +104,7 @@ export function SuggestedAudiences({ team, of, got, ask, sets, chosen, onChoose,
       <Pad className="flex flex-col gap-1.5">
         <label className="font-medium" htmlFor="customers">Who are your customers? <span className="font-normal text-fg-2">Optional</span></label>
         <Field id="customers" label="Who are your customers?" maxLength={300} placeholder="Such as parents in Texas who order for school teams" disabled={looking} value={typed} onChange={setLine} onBlur={say} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); say(); } }} />
-        <p className="text-meta text-fg-2">This counts more than what the page says. climbOS remembers it for this project and suggests {many} again.</p>
+        <p className="text-meta text-fg-2">This counts more than what climbOS makes of it alone. climbOS remembers it for this project and suggests {many} again.</p>
       </Pad>
     </Card>
   );
