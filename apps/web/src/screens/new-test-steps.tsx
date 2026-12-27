@@ -9,6 +9,25 @@ export const STEPS: Record<Step, string> = { 1: "What to test", 2: "Who goes", 3
 const ALL: Step[] = [1, 2, 3];
 /** The step an address asks for. Anything else is the first. */
 export const stepOf = (asked: string | null): Step => (asked === "2" ? 2 : asked === "3" ? 3 : 1);
+/** Going back takes a moment. What is asked for meanwhile waits for it, or two quick presses would go back too far and leave the form. */
+let going = false, after: (() => void) | null = null;
+/**
+ * Puts the step in the address, so the browser's Back, and the one in the Mac window, goes one step back before it leaves the form.
+ * Each entry knows the steps behind it. A step that is behind is gone back to, so nobody meets it twice; one that comes later is added; an earlier one that was never opened takes the place of this one.
+ */
+export function stepInAddress(from: Step, to: Step) {
+  if (going) { after = () => stepInAddress(from, to); return; }
+  const u = new URL(window.location.href), behind: Step[] = (window.history.state as { steps?: Step[] } | null)?.steps ?? [], at = behind.lastIndexOf(to);
+  if (from !== to && at >= 0) {
+    going = true;
+    const done = () => { if (!going) return; going = false; clearTimeout(late); window.removeEventListener("popstate", done); const next = after; after = null; next?.(); }, late = setTimeout(done, 1000);
+    window.addEventListener("popstate", done);
+    return window.history.go(at - behind.length);
+  }
+  if (to === 1) u.searchParams.delete("step"); else u.searchParams.set("step", String(to));
+  if (u.href === window.location.href) return;
+  if (to > from) window.history.pushState({ steps: [...behind, from] }, "", u); else window.history.replaceState({ steps: behind }, "", u);
+}
 /** Why Start waits: the words, the step where it is put right (null when it passes by itself or isn't on this page), and the part of that step. */
 export type Reason = { text: string; step: Step | null; at?: string };
 /** What a step says of itself in the row. */

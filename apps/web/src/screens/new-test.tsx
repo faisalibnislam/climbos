@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useTransition, type ComponentProps } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition, type ComponentProps } from "react";
 import { conditions, confirmPeople, MOST_ASKERS, hostOf, isDocument, isMore, testPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode, READY, type Ready, likelyVisit, untimed, battleReady } from "@climbos/engine";
 import { quickLimit } from "@/lib/doc-words";
 import { call, refresh, useAct, useData } from "@/lib/call";
@@ -16,7 +16,7 @@ import { askMac, playHere, useMac, useMacInfo, useMacSignIns } from "@/lib/mac";
 import { Button, ButtonLink, Card, cx, Field, Icon, IconButton, NumberField, Pad, Picks, Row, Select, Sheet, Switch, TextArea, Tiles, textLink, Notice, type IconName, Empty } from "@/ui/kit";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { colorOf } from "@/lib/study";
-import { blank, confirmDefault, draft, type Draft, type Kind, type Repeat, useApp, spends, VIEWER_NOTE } from "./app";
+import { blank, confirmDefault, draft, type Draft, type Kind, type Repeat, untouched, useApp, spends, VIEWER_NOTE } from "./app";
 import { useMoreCredit } from "./more-credit";
 import { REPEATS } from "./schedules";
 import { useSets } from "./sets";
@@ -31,6 +31,7 @@ import { audienceShares, eachShown, writingAhead } from "@/lib/ad-limits";
 import { afterStart, fromLink, fromWatch, macPlaysMore, macPlaysConfirm, macPlaysPanels, macSays, macUnheard, metByPart, opened, offersConfirm, offersMac, waitsForMac, pageOf, pickType, subjectStart, TypeChooser } from "./new-test-types";
 import { importedOf, originsToKeep } from "@/lib/import";
 import { edited } from "@/lib/templates";
+import { keepDraft, keptDraft } from "@/lib/draft-kept";
 import { noteStart } from "./start-note";
 import { BattleForm, ToBattle } from "./new-test-battle";
 import { ReadyTasks } from "./ready-tasks";
@@ -60,7 +61,7 @@ import { addFiles, removeFile, retryFile, useDraftChanges } from "@/lib/uploads"
 import { typeLook, wordsOf } from "@/lib/test-types";
 import { WorldSheet } from "./world-sheet";
 import { SuggestedAudiences, useSuggestion, type Tested } from "./new-test-suggest";
-import { Chosen, Disclosure, StepBar, StepHead, stepOf, STEPS, StepsRow, type Line, type Reason, type Step } from "./new-test-steps";
+import { Chosen, Disclosure, StepBar, StepHead, stepInAddress, stepOf, STEPS, StepsRow, type Line, type Reason, type Step } from "./new-test-steps";
 
 const KINDS: { id: Kind; title: string; note: string; icon: IconName }[] = [
   { id: "full", title: "Full test", note: "A graded report with problems, replays and groups", icon: "users" },
@@ -106,9 +107,13 @@ export function NewTest() {
 }
 function Starting() {
   const { team, me } = useApp(), router = useRouter(), q = useSearchParams(), { sets } = useSets(), { data: teamNow } = useData("teams.get", { team }), { data: credit } = useData("credits.balance", { team });
-  const [d, setD] = useState<Draft>(() => {
-    const live = q.get("versions"), preview = q.get("with"), asked = q.get("repeat") === "week" && draft.now.repeat === "once" ? { ...draft.now, repeat: "week" as const, campaign: undefined } : draft.now;
-    const now = fromWatch(live && preview ? fromLink(asked, live, preview) : asked, { watch: q.get("watch"), type: q.get("type"), site: q.get("site") });
+  /** The form with what this page's link asks for. */
+  const asLinked = (d: Draft) => {
+    const live = q.get("versions"), preview = q.get("with"), asked = q.get("repeat") === "week" && d.repeat === "once" ? { ...d, repeat: "week" as const, campaign: undefined } : d;
+    return fromWatch(live && preview ? fromLink(asked, live, preview) : asked, { watch: q.get("watch"), type: q.get("type"), site: q.get("site") });
+  }, link = [...q].filter(([k]) => k !== "step").join();
+  const [fresh] = useState(untouched), [d, setD] = useState<Draft>(() => {
+    const now = asLinked(draft.now);
     // The server draws this page for everyone, so what one person's link asks for is never kept there.
     if (typeof window !== "undefined") draft.now = now;
     return now;
@@ -119,12 +124,15 @@ function Starting() {
   // The step is in the address too, so a reload or a link opens the same one. A schedule asked for with its website already there only needs checking.
   const inUrl = stepOf(q.get("step")), [seen, setSeen] = useState(inUrl), [at, setAt] = useState<{ step: Step; to?: string; n: number }>(() => ({ step: !q.get("step") && q.get("repeat") === "week" && webAddress(d.address) ? 3 : inUrl, n: 0 })), step = at.step;
   if (inUrl !== seen) { setSeen(inUrl); if (inUrl !== step) setAt((x) => ({ step: inUrl, n: x.n + 1 })); }
+  // After a reload the form is the one the person was in. Not while it is first drawn: the server draws it too, and knows nothing of it.
+  useLayoutEffect(() => { const was = fresh ? keptDraft(me.id, team) : null; if (was) setD((draft.now = was.link === link || !link ? was.draft : asLinked(was.draft))); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, before anything is typed
+  // Not at every letter. What was typed last is kept as the page goes, and so is the empty form after a start.
+  useEffect(() => { const t = setTimeout(() => keepDraft(me.id, team, link, draft.now), 300); return () => clearTimeout(t); }, [d, me.id, team, link]);
+  useEffect(() => { const keep = () => keepDraft(me.id, team, link, draft.now); window.addEventListener("pagehide", keep); return () => { window.removeEventListener("pagehide", keep); keep(); }; }, [me.id, team, link]);
   const box = useRef<HTMLDivElement>(null), body = useRef<HTMLFormElement>(null), [spread, setSpread] = useState(opened.people);
   /** Opens a step, or one part of it. */
   const open = (to: Step, part?: string) => {
-    const u = new URL(window.location.href);
-    if (to === 1) u.searchParams.delete("step"); else u.searchParams.set("step", String(to));
-    if (u.href !== window.location.href) window.history.replaceState(null, "", u);
+    stepInAddress(step, to);
     if (part === "options") setAsked((opened.options = true));
     setAt((x) => ({ step: to, to: part, n: x.n + 1 }));
   };

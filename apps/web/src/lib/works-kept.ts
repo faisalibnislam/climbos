@@ -12,6 +12,11 @@ export async function store(mode: IDBTransactionMode): Promise<{ s: IDBObjectSto
 /** Whose and which: another person on the same computer, another team and another type never see it. */
 export const placeOf = (user: string, team: string, type: string) => `${user}:${team}:${type}`;
 
+/** Where this tab keeps the rest of the form (draft-kept.ts). */
+const TAB = "climbos-draft:";
+export const draftPlace = (user: string, team: string) => `${TAB}${user}:${team}`;
+const forgetDrafts = (user?: string) => { try { for (const k of Object.keys(sessionStorage)) if (k.startsWith(user ? draftPlace(user, "") : TAB)) sessionStorage.removeItem(k); } catch { /* a browser that keeps nothing */ } };
+
 /** Who signed out on this page. It stays open for a moment, and nothing of theirs may be kept again in that time. */
 const left = new Set<string>();
 export const hasLeft = (place: string) => left.has(place.split(":")[0]!);
@@ -23,6 +28,7 @@ const PATIENCE = 2000;
  */
 export async function forgetWorks(user?: string): Promise<void> {
   if (user) left.add(user);
+  forgetDrafts(user);
   const all = async () => {
     const { s, done, close } = await store("readwrite");
     for (const k of await asked(s.getAllKeys())) if (!user || String(k).startsWith(placeOf(user, "", "").slice(0, -1))) s.delete(k);

@@ -171,7 +171,7 @@ const back = (type: MediaKind, k: KeptWork): DraftSubject => ({ type, title: k.t
 /** Keeps what was typed in this browser's own database, and brings it back when the page was closed or loaded again. */
 function useKept(d: Draft, set: FormProps["set"], place: string) {
   const s = pageOf(d)!, type = s.type as MediaKind, changes = useMedia(), [looked, setLooked] = useState(false), said = JSON.stringify([s.title, s.fields, versionsOf(d).map((v) => [v.title, v.fields])]);
-  const first = useRef({ set, skip: Boolean(s.work || d.again) });
+  const first = useRef({ set, skip: Boolean(s.work || (d.again && !d.reloaded)) });
   first.current.set = set;
   useEffect(() => {
     if (first.current.skip) return setLooked(true);

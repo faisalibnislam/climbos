@@ -206,7 +206,7 @@ const back = (type: WritingType, k: KeptWork): DraftSubject => { const { title, 
 /** Keeps the texts in this browser's own database, and brings them back when the page was closed or loaded again. Gives whether they are kept: null until that is known. */
 function useKept(d: Draft, set: FormProps["set"], place: string): boolean | null {
   const s = pageOf(d)!, type = s.type as WritingType, changes = useWorks(), [looked, setLooked] = useState(false), [kept, setKept] = useState<boolean | null>(null), more = versionsOf(d), said = JSON.stringify([s.title, s.fields, more.map((v) => [v.title, v.fields])]);
-  const first = useRef({ set, skip: Boolean(s.work || d.again) });
+  const first = useRef({ set, skip: Boolean(s.work || (d.again && !d.reloaded)) });
   first.current.set = set;
   useEffect(() => {
     if (first.current.skip) return setLooked(true);

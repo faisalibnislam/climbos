@@ -233,7 +233,7 @@ const back = (type: IdeaKind, k: KeptWork): DraftSubject => ({ type, title: k.ti
 /** Keeps what was typed in this browser's own database, and brings it back when the page was closed or loaded again. Gives whether it is kept: null until that is known. */
 function useKept(d: Draft, set: FormProps["set"], place: string): boolean | null {
   const s = pageOf(d)!, type = s.type as IdeaKind, changes = usePictures(), [looked, setLooked] = useState(false), [on, setOn] = useState<boolean | null>(null), said = JSON.stringify([s.title, s.text, s.fields, versionsOf(d).map((v) => [v.title, v.text, v.fields])]);
-  const first = useRef({ set, skip: Boolean(s.work || s.text || s.title || d.again) });
+  const first = useRef({ set, skip: Boolean(s.work || s.text || s.title || (d.again && !d.reloaded)) });
   first.current.set = set;
   useEffect(() => {
     if (first.current.skip) return setLooked(true);

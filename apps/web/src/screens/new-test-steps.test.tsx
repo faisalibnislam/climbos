@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Walking through the three steps of New test in a pretend browser: what starts a test, what never does, and where a person is taken. Nothing here reaches the cloud.
 import { costsOf } from "@/lib/costs";
-import { act } from "react";
+import { act, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { clear, click, draw, find, said, type } from "./dom.fixture";
 
@@ -10,7 +10,7 @@ Object.defineProperty(TEAM, "costs", { enumerable: true, get: () => costsOf(TEAM
 const at = vi.hoisted(() => ({ balance: 5_000_000, sets: [] as unknown[], call: vi.fn(async (fn: string, _args: unknown): Promise<unknown> => (fn === "people.suggest" ? { unread: true, about: "" } : { uuid: "r1", status: "queued" })) }));
 vi.mock("server-only", () => ({}));
 // The address bar is the real one of the pretend browser, as Next reads it after history.replaceState.
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), useSearchParams: () => new URLSearchParams(window.location.search), usePathname: () => "/app/new" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), useSearchParams: () => { useSyncExternalStore((l) => { window.addEventListener("popstate", l); return () => window.removeEventListener("popstate", l); }, () => window.location.search); return new URLSearchParams(window.location.search); }, usePathname: () => "/app/new" }));
 vi.mock("@/lib/mac", async (original) => ({ ...(await original<object>()), useMac: () => false, useMacInfo: () => null, useMacSignIns: () => ({ hosts: [], again: () => {} }) }));
 vi.mock("@/lib/call", async (original) => ({
   ...(await original<object>()), call: at.call, refresh: () => {},
@@ -125,6 +125,33 @@ describe("moving between steps", () => {
     await click("button", "Change website"); expect(step()).toBe(1);
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Website");
     await click("button", /Check and send/); await click("button", "Change visitors"); expect(step()).toBe(2);
+  });
+});
+
+describe("the browser’s Back", () => {
+  /** Home, then New test opened from there. */
+  const fromHome = async () => { draft.now = { ...blank(), address: "larkmoor.example" }; window.history.pushState(null, "", "/app"); window.history.pushState(null, "", "/app/new"); await draw(<NewTest />); };
+  const press = async (go: () => void) => { await act(async () => { go(); await new Promise((r) => setTimeout(r, 30)); }); };
+  const back = () => press(() => window.history.back());
+  test("goes one step back in the form before it leaves it, and Forward goes on", async () => {
+    await fromHome(); await click("button", "Next"); await click("button", "Next"); expect(step()).toBe(3);
+    await back(); expect([step(), heading()]).toEqual([2, "2"]);
+    await press(() => window.history.forward()); expect(step()).toBe(3);
+    await back(); await back(); expect([step(), window.location.pathname]).toEqual([1, "/app/new"]);
+    await back(); expect(window.location.pathname).toBe("/app");
+  });
+  test("has nothing twice after the form’s own Back, or after a step was chosen in the row", async () => {
+    await fromHome(); await click("button", "Next"); await click("button", "Next");
+    await press(() => find("button", "Back")!.click()); expect([step(), window.location.search]).toEqual([2, "?step=2"]);
+    await back(); expect(step()).toBe(1); await back(); expect(window.location.pathname).toBe("/app");
+    await clear(); await fromHome(); await click("button", "Next"); await click("button", "Next");
+    await press(() => find("button", /What to test/)!.click()); expect([step(), window.location.search]).toEqual([1, ""]);
+    await back(); expect(window.location.pathname).toBe("/app");
+  });
+  test("two quick presses on the form’s Back end at the first step, not outside", async () => {
+    await fromHome(); await click("button", "Next"); await click("button", "Next");
+    await press(() => { find("button", "Back")!.click(); find("button", /What to test/)!.click(); });
+    expect([step(), window.location.pathname, window.location.search]).toEqual([1, "/app/new", ""]);
   });
 });
 

@@ -60,11 +60,15 @@ export type Draft = Pick<Setup, "mode" | "task" | "devices" | "ready"> & { addre
   /** Set while the form of a whole campaign is shown: its kind of ad, its one spending limit as typed, and what was last asked for with the key it was asked with. The ad and the emails are kept as their own types. */ campaign?: { ad: "searchAd" | "socialAd"; limit: string; asked?: { body: string; key: string } };
   /** What was typed for a Competitor battle, kept while another type is shown, and whether its form is the one shown (new-test-battle.tsx). The team's own website is `address`. */ battle?: BattleDraft; battling?: true;
   /** The test this one was started again from, which is the only one a test of anything but a website is compared with. Gone once another type is chosen. */ again?: string;
+  /** The page was loaded again since: what this browser's database keeps of it is asked for once more. */ reloaded?: true;
   /** The competitor watch this test was opened from, and the website it watches. */ watch?: { id: string; host: string } };
 /** Whether 3 more people confirm the findings when the form doesn't say: only a quick check of an email, where three readers are few to go on. */
 export const confirmDefault = (type: SubjectType, kind: Kind) => kind === "quick" && (type === "newsletter" || type === "coldEmail");
 export const blank = (): Draft => ({ address: "", mode: "motivation", task: "", devices: "mixed", set: EVERYDAY, count: null, limit: null, signedIn: false, kind: "full", other: "", more: [], ownLanguage: false, repeat: "once", day: 1, hour: 9, drop: 10, goalPage: "", goalText: "", condition: "", sets: [], counts: {} });
-export const draft = { now: blank() };
+const first = blank();
+export const draft = { now: first };
+/** Nothing was typed or asked for since this page was loaded, so what was kept before may come back. */
+export const untouched = () => draft.now === first;
 let drafted: TeamId | null = null;
 /** Starts the test over when the team changes: its people, files and accounts belong to the team it was typed in. True when it did. */
 export function draftFor(team: TeamId) {

@@ -15,7 +15,7 @@ import { draft, useApp, type Draft } from "./app";
 import { useMoreCredit } from "./more-credit";
 import { Labelled, StartState } from "./new-test-ad";
 import { asCampaign, CampaignEntry } from "./new-test-campaign";
-import { Chosen, StepBar, StepHead, stepOf, STEPS, StepsRow, type Line, type Reason, type Step } from "./new-test-steps";
+import { Chosen, StepBar, StepHead, stepInAddress, stepOf, STEPS, StepsRow, type Line, type Reason, type Step } from "./new-test-steps";
 import { pickType, TypeChooser } from "./new-test-types";
 import { useSets } from "./sets";
 import { noteStart } from "./start-note";
@@ -39,9 +39,7 @@ function useSteps() {
   const inUrl = stepOf(useSearchParams().get("step")), [seen, setSeen] = useState(inUrl), [at, setAt] = useState<{ step: Step; to?: string; n: number }>({ step: inUrl, n: 0 }), box = useRef<HTMLDivElement>(null), body = useRef<HTMLFormElement>(null);
   if (inUrl !== seen) { setSeen(inUrl); if (inUrl !== at.step) setAt((x) => ({ step: inUrl, n: x.n + 1 })); }
   const open = (step: Step, to?: string) => {
-    const u = new URL(window.location.href);
-    if (step === 1) u.searchParams.delete("step"); else u.searchParams.set("step", String(step));
-    if (u.href !== window.location.href) window.history.replaceState(null, "", u);
+    stepInAddress(at.step, step);
     setAt((x) => ({ step, to, n: x.n + 1 }));
   };
   useEffect(() => {

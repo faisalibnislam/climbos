@@ -41,7 +41,7 @@ function whyOf({ s, m, link, seconds, typed }: Version): string | null {
   if (link) return !s.fields?.link?.trim() ? NO_LINK : m.linkRefused ?? (!m.tube ? "Looking up the video." : seconds === null ? NO_LENGTH : seconds > MOST_MINUTES * 60 ? LONG_LINK : null);
   if (m.refused) return "Choose another file.";
   if (m.preparing) return `Preparing the ${what}.`;
-  if (!m.ready) return noMedia(type);
+  if (!m.ready) return m.gone ? `Add ${m.gone} again.` : noMedia(type);
   if (isStale(m)) return `Add the ${what} again. Its copy was kept for a day.`;
   if (type === "audioAd" && !typed.brand) return NO_BRAND;
   // Whether they may test it is asked apart, and nothing is sent before.
