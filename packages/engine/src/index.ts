@@ -76,6 +76,7 @@ export { MEDIA_FORMS, type MediaForm } from "./kinds/media.ts";
 export * from "./keptName.ts";
 export { glance, LOOK_FORMS, lookForm, lookMaterial, type Glance, type LookForm } from "./looks.ts";
 export * from "./ideas.ts";
+export * from "./onShelf.ts";
 export * from "./prices-said.ts";
 export * from "./more.ts";
 export * from "./moreChecks.ts";

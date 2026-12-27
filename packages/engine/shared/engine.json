@@ -1203,6 +1203,18 @@
       {
         "id" : "pricing",
         "title" : "Pricing"
+      },
+      {
+        "id" : "packaging",
+        "title" : "Packaging"
+      },
+      {
+        "id" : "listing",
+        "title" : "Marketplace listing"
+      },
+      {
+        "id" : "local",
+        "title" : "Local business"
       }
     ],
     "group" : [

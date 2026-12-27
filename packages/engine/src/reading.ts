@@ -3,7 +3,7 @@ import { workplace } from "./blanks.ts";
 import { ClaudeError, declined, unreadable, Waited, type Block, type Brain, type Reply, type Request } from "./claude.ts";
 import { fnv1a } from "./hash.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
-import type { Material, Piece } from "./material.ts";
+import { MOST_PICKED, type Material, type Piece } from "./material.ts";
 import { recall } from "./panel.ts";
 import { cutUnits } from "./post.ts";
 import { circumstance, over, person, thinking } from "./prompts.ts";
@@ -140,12 +140,16 @@ export async function readTogether(list: Visit[], t: ReadTools): Promise<{ fatal
   const watched = material.pieces.some((p) => p.silent !== undefined), muted = (v: Visit) => watched && Boolean(v.soundOff);
   const introOf = (mute: boolean) => textBlock(`What follows is the work, part by part, as far as this person has got. ${rule}${mute ? " This person has their sound off, so what is said and heard in it isn't here." : material.pieces.some((p) => p.heard) ? " What is heard is written down, because it can't be played here." : ""}`);
   const imageOf = async (name: string): Promise<Block> => { const p = await t.picture(name).catch(() => t.picture(name)); return "url" in p ? { type: "image", source: { type: "url", url: p.url } } : imageBlock(p); };
-  const spot = (v: Visit) => people.indexOf(v), extra = (p: Piece, v: Visit) => p.byPlace?.[spot(v) % p.byPlace.length], stillsFor = (p: Piece, v: Visit) => [...(p.stills ?? []), ...(extra(p, v)?.stills ?? [])];
+  const spot = (v: Visit) => people.indexOf(v);
+  /** What this person picked before this part, of what it has something for: each once, in the order of the list and not of their answer, so those who picked the same begin with the same bytes. */
+  const picksOf = (p: Piece, n: number, v: Visit): string[] => { const all = new Set(v.steps.flatMap((s) => { const x = (s.part ?? 0) < n ? s.act.answers?.picked : undefined; return Array.isArray(x) ? [...new Set(x.filter((y) => typeof y === "string"))].slice(0, MOST_PICKED) : []; })), picked = Object.keys(p.byPick!).filter((k) => k !== "none" && all.has(k)); return picked.length ? picked : ["none"]; };
+  /** What a part has for this person beyond what everybody gets, by their place in the group and by what they picked. */
+  const extras = (p: Piece, n: number, v: Visit) => [...(p.byPlace ? [p.byPlace[spot(v) % p.byPlace.length]!] : []), ...(p.byPick ? picksOf(p, n, v).map((k) => p.byPick![k]!) : [])], stillsFor = (p: Piece, n: number, v: Visit) => [...(p.stills ?? []), ...extras(p, n, v).flatMap((x) => x.stills)];
   const blocksOf = async (v: Visit, n: number, gone: boolean): Promise<Block[]> => {
     if (gone) return [textBlock(`Part ${n} ${material.unit === "seconds" ? "has been played and is gone" : "was shown once and has been taken away"}. What this person still has of it is in their notes.`)];
-    const p = material.pieces[n - 1]!, mute = muted(v), stills = stillsFor(p, v), note = extra(p, v)?.note;
+    const p = material.pieces[n - 1]!, mute = muted(v), stills = stillsFor(p, n, v), notes = extras(p, n, v).map((x) => x.note);
     // What a question is called is for the report. It would give the question away.
-    const all = [p.ask === undefined && p.title.trim() && `Title: ${line(p.title)}`, mute ? p.silent?.trim() && p.silent : p.text.trim() && p.text, note?.trim() && note, !mute && p.heard && `What is heard: ${p.heard}`].filter(Boolean);
+    const all = [p.ask === undefined && p.title.trim() && `Title: ${line(p.title)}`, mute ? p.silent?.trim() && p.silent : p.text.trim() && p.text, ...notes.map((note) => note.trim() && note), !mute && p.heard && `What is heard: ${p.heard}`].filter(Boolean);
     if (!all.length && !stills.length) return [textBlock(`Part ${n} is only a question.`)];
     const said = `<${mark} part="${n}">\n${all.join("\n\n")}`;
     return stills.length ? [textBlock(`${said}\n\nWhat is seen:`), ...(await Promise.all(stills.map(imageOf))), textBlock(`</${mark}>`)] : [textBlock(`${said}\n</${mark}>`)];
@@ -159,7 +163,7 @@ export async function readTogether(list: Visit[], t: ReadTools): Promise<{ fatal
    * sound is off, what has been taken away, and the place in the group from the first part that differs by it.
    */
   const startOf = async (v: Visit, n: number, now: boolean): Promise<Start> => {
-    const mute = muted(v) ? "muted" : "", how = material.pieces.slice(0, n).map((p, i) => ((p.once && !(now && i === n - 1)) || (reads.fades && !now) ? "gone" : p.byPlace ? String(spot(v) % p.byPlace.length) : ""));
+    const mute = muted(v) ? "muted" : "", how = material.pieces.slice(0, n).map((p, i) => ((p.once && !(now && i === n - 1)) || (reads.fades && !now) ? "gone" : [...(p.byPlace ? [spot(v) % p.byPlace.length] : []), ...(p.byPick ? picksOf(p, i + 1, v) : [])].join("+")));
     const parts = how.map((h, i) => { const key = [i, mute, h].join(); let b = made.get(key); if (!b) made.set(key, (b = blocksOf(v, i + 1, h === "gone"))); return b; });
     return { key: [n, mute, reads.late && !now ? "over" : "", ...how].join(), tools: toolsWith(turnAt(n), !now), blocks: cached([introOf(muted(v)), ...(await Promise.all(parts)).flat()]) };
   };
@@ -239,7 +243,7 @@ export async function readTogether(list: Visit[], t: ReadTools): Promise<{ fatal
     const where = !free ? "" : over ? "It ends here." : through > 0 && through < 100 ? `You are about ${through}% of the way through.` : "";
     const said = await ask<Said>(v, await startOf(v, n, true), turn, `You have just reached part ${n}, the last one above. ${[where, free && patienceOf(v, kind).words, turn.description].filter(Boolean).join(" ")} Use the ${turn.name} tool once.`, turns.signal,
       (a) => (a.action === "leave" && a.leave_reason === "not_leaving" ? `${turn.name}.leave_reason is not_leaving, but ${turn.name}.action is leave. Say why they leave, or go_on if they don't.` : null));
-    const leaves = said.action === "leave", { act } = write(v, n, piece.title, stillsFor(piece, v)[0] ?? "", said, leaves ? {} : { action: "go_on", leave_reason: "not_leaving" }), patience = patienceOf(v, kind);
+    const leaves = said.action === "leave", { act } = write(v, n, piece.title, stillsFor(piece, n, v)[0] ?? "", said, leaves ? {} : { action: "go_on", leave_reason: "not_leaving" }), patience = patienceOf(v, kind);
     v.patienceLeft = Math.trunc(patience.left);
     // Without a reason even when asked again, leaving is no praise.
     if (leaves) v.leaveReason = act.leave_reason === "not_leaving" ? "seen_enough" : act.leave_reason;
