@@ -24,6 +24,7 @@ export function did(a: Act, /** Leaving, in the kind’s words. */ left = "Left 
     case "escape": return "Pressed Escape";
     case "wait": return "Waited for the page";
     case "leave": return left;
+    case "go_on": return "Went on";
   }
 }
 const ACTION_ICON: Partial<Record<Act["action"], IconName>> = { click: "arrow-pointer", hover: "eye", type: "envelope", choose: "check", back: "chevron-left", leave: "arrow-right-from-bracket" };

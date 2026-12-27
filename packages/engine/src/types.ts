@@ -8,7 +8,7 @@ export type Need = "none" | "lowVision" | "colorBlind" | "dyslexia" | "limitedMo
 export type Mode = "blind" | "motivation" | "task";
 export type Devices = "mixed" | "desktop" | "phone";
 export type Mood = "delighted" | "interested" | "neutral" | "confused" | "frustrated" | "suspicious" | "bored";
-export type Action = "click" | "hover" | "type" | "choose" | "scroll_down" | "scroll_up" | "back" | "tab" | "enter" | "escape" | "wait" | "leave";
+export type Action = "click" | "hover" | "type" | "choose" | "scroll_down" | "scroll_up" | "back" | "tab" | "enter" | "escape" | "wait" | "leave" | /** On to the next part, in a kind that is read, watched or heard part by part. */ "go_on";
 export type Leave = "not_leaving" | "satisfied" | "task_done" | "not_for_me" | "confused" | "lost_trust" | "too_expensive" | "bored" | "frustrated" | "too_slow" | "broken" | "bot_check" | "ran_out_of_patience" | /** Said by climbOS when a kind's own clock ended the visit. Nobody can choose it. */ "time_up" | /** Said by climbOS when a visit had lasted as long as this person's visits do and no problem wore them out. Nobody can choose it. */ "seen_enough";
 export type Intent = "act_now" | "maybe_later" | "unlikely" | "no";
 export type TaskOutcome = "not_applicable" | "completed" | "partly" | "gave_up";
@@ -106,7 +106,7 @@ export type SubjectType = "website" | "page" | "newsletter" | "coldEmail" | "seq
 export type SubjectFile = { name: string; mime: string; size: number; asset: string; /** The remote address a fetched picture came from. */ source?: string };
 export type Subject = { type: Exclude<SubjectType, "website">; title: string; text?: string; files: SubjectFile[]; link?: string; fields: Record<string, string> };
 export type Condition = "slow" | "largeText" | "returning" | "interrupted";
-export type Act = { comment: string; mood: Mood; issue: string; action: Action; target: string; x: number; y: number; text: string; count: number; /** The comment in the visitor’s own language. */ own_words?: string; leave_reason: Leave };
+export type Act = { comment: string; mood: Mood; issue: string; action: Action; target: string; x: number; y: number; text: string; count: number; /** The comment in the visitor’s own language. */ own_words?: string; leave_reason: Leave; /** Part by part: how much they want to go on, from 1 to 5. */ want?: number; /** Part by part: what they liked in it. */ works?: string };
 export type Step = {
   index: number; url: string; pageTitle: string; act: Act; screenshot: string; point?: [number, number]; nothingHappened: boolean; stoppedAt?: string; /** The page started or stopped playing sound after this step. Visitors can't hear it, so those with their sound on are told. */ sound?: "on" | "off"; loadSeconds?: number;
   /** Where the page was when they acted: how far down, how tall it is and how much of it their window shows, in the page's own pixels. */
@@ -119,6 +119,8 @@ export type Step = {
   maybeOutOfReach?: boolean;
   /** What that was, as the screen reader said it: button “Send”. Only with one of the two above. */
   pressed?: string;
+  /** Which part of the work this was, counted from 1, in a kind that is read, watched or heard part by part. 0 is the first look at it among others. */
+  part?: number;
 };
 export type Interview = {
   purpose: string; could_do: string[]; clarity: number; ease: number; trust: number; would_return: number; intent: Intent; task_outcome: TaskOutcome;
@@ -128,7 +130,7 @@ export type Interview = {
 };
 type None = Record<string, never>;
 export type VisitStatus = { waiting: None } | { browsing: None } | { interview: None } | { finished: None } | { stopped: None } | { failed: { _0: string } };
-export type Visit = { id: string; persona: Persona; device: Device; situation: string; status: VisitStatus; /** They browsed with their sound off, so a website that played any didn't bother them. Since engine 8. */ soundOff?: boolean; steps: Step[]; leaveReason: Leave; interview?: Interview; patienceLeft: number; /** How many steps it took to reach what counts as success. 0 is the first screen. */ reachedAt?: number; /** In a feed and on a job site, whether the tested post was ever on their screen. Missing when that wasn't looked at. */ onScreen?: boolean;
+export type Visit = { id: string; persona: Persona; device: Device; situation: string; status: VisitStatus; /** They browsed with their sound off, so a website that played any didn't bother them. Since engine 8. */ soundOff?: boolean; steps: Step[]; leaveReason: Leave; interview?: Interview; patienceLeft: number; /** How many steps it took to reach what counts as success. 0 is the first screen. */ reachedAt?: number; /** In a feed and on a job site, whether the tested post was ever on their screen. Missing when that wasn't looked at. */ onScreen?: boolean; /** At the first look, whether they would have picked the tested one among the others. Missing when there was none. */ picked?: boolean;
   /** In a combined report of several audiences: whose visit this was. Never stored. */ audience?: string };
 
 export type Site = { name: string; purpose: string; audience: string; features: { name: string; primary: boolean }[]; /** What it is about, asked only when someone in the test has habits for it. */ topics?: Topic[] };
@@ -210,7 +212,7 @@ export const completed = (r: Run) => r.visits.filter(isComplete);
  * The report counts these visits and never quotes them, and the run's body has to stay under the cloud's size limit.
  */
 export function slimVisit(v: Visit): Visit {
-  return { ...v, steps: v.steps.map(({ heard: _heard, pressed: _pressed, ...s }) => { const { own_words: _, ...act } = s.act; return { ...s, act: { ...act, comment: "", issue: "", target: "", text: "" } }; }) };
+  return { ...v, steps: v.steps.map(({ heard: _heard, pressed: _pressed, ...s }) => { const { own_words: _, works: _works, ...act } = s.act; return { ...s, act: { ...act, comment: "", issue: "", target: "", text: "" } }; }) };
 }
 /** True for a report made by this version of the engine or a later one. Older reports have no version. */
 export const madeSince = (r: Pick<Run, "engine">, version: number) => (r.engine?.version ?? 0) >= version;

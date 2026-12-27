@@ -1,0 +1,49 @@
+// What a test without a browser is made of: a book, a script, a song or a video as a list of parts, in order.
+
+/** One part of what is watched, heard or read. `from` and `to` are seconds for media and words for writing. */
+export type Piece = { title: string; from: number; to: number; text: string; /** What is heard while it plays, written down. */ heard?: string; /** Names of still pictures, in order. */ stills?: string[] };
+/** `first`: pictures of the title and cover among made-up others, one for each order, and the place the tested one has in it, counted from 1. */
+export type Material = { v: 1; unit: "seconds" | "words"; length: number; language?: string; pieces: Piece[]; first?: { title: string; line?: string; orders: { picture: string; place: number }[] } };
+
+/** The most still pictures one part may have. */
+export const MOST_STILLS = 6;
+
+type Value = Record<string, unknown>;
+const object = (v: unknown): v is Value => typeof v === "object" && v !== null && !Array.isArray(v);
+const words = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
+const amount = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
+/** The name of a stored picture. Never an address or a path: a file somebody made decides nothing about where climbOS looks. */
+const named = (v: unknown): v is string => typeof v === "string" && /^[\w-][\w.-]{0,119}$/.test(v);
+
+/**
+ * Reads a stored material file. It was made in somebody's browser, so it is checked like a stranger's file, and what climbOS doesn't know is dropped.
+ * Throws with a plain reason.
+ */
+export function readMaterial(json: unknown): Material {
+  const no = (why: string): never => { throw new Error(`This work can’t be read: ${why}`); };
+  if (!object(json) || !("v" in json)) return no("it isn’t a file climbOS made.");
+  if (json.v !== 1) return no("it was made by a newer version of climbOS.");
+  const { unit, length, language, pieces, first } = json;
+  if (unit !== "seconds" && unit !== "words") return no("it isn’t measured in seconds or words.");
+  if (!amount(length) || length === 0) return no("it has no length.");
+  if (!Array.isArray(pieces) || !pieces.length) return no("there is nothing in it.");
+  let before = 0;
+  const parts = pieces.map((p: unknown, i): Piece => {
+    const n = `Part ${i + 1}`;
+    if (!object(p) || typeof p.title !== "string" || typeof p.text !== "string") return no(`${n} is broken.`);
+    if (!amount(p.from) || !amount(p.to) || p.to < p.from) return no(`${n} doesn’t say where it starts and ends.`);
+    if (p.from < before) return no(`${n} comes before the part it follows.`);
+    before = p.from;
+    const stills = p.stills ?? [];
+    if (!Array.isArray(stills) || !stills.every(named)) return no(`${n} has a picture climbOS can’t use.`);
+    if (stills.length > MOST_STILLS) return no(`${n} has more than ${MOST_STILLS} pictures.`);
+    if (!words(p.text) && !words(p.heard) && !stills.length) return no(`${n} is empty.`);
+    return { title: p.title, from: p.from, to: p.to, text: p.text, ...(words(p.heard) ? { heard: p.heard } : {}), ...(stills.length ? { stills } : {}) };
+  });
+  const look = (): Material["first"] => {
+    if (!object(first) || !words(first.title) || !Array.isArray(first.orders) || !first.orders.length) return no("its first look is broken.");
+    const orders = first.orders.map((o: unknown) => (object(o) && named(o.picture) && Number.isInteger(o.place) && (o.place as number) > 0 ? { picture: o.picture, place: o.place as number } : no("its first look is broken.")));
+    return { title: first.title, ...(words(first.line) ? { line: first.line } : {}), orders };
+  };
+  return { v: 1, unit, length, ...(words(language) ? { language } : {}), pieces: parts, ...(first == null ? {} : { first: look() }) };
+}

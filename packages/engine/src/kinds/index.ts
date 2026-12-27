@@ -56,6 +56,8 @@ export type Kind = {
   timeUp?: string;
   /** Where a reader who closes the place goes next instead, as a path in the scene, and what they are told there. Null ends the visit. */
   next?(setup: Setup, visit: Visit): { path: string; told: string } | null;
+  /** Met part by part, without a browser: the most parts one visit takes, the tool a reader answers each part with, and what they are asked when they first see it among others. The tool's `action` is go_on or leave; it may ask for `want` and `works`. */
+  reads?: { steps: number; turn: typeof text.act; first?: string };
   /** The most actions before `next` is tried without the reader closing anything. */
   daySteps?: number;
   /** Each person's reason to come is a question, put to an AI assistant before their visit. */
@@ -113,8 +115,8 @@ export const startable = (type: string): type is SubjectType => Object.hasOwn(KI
 /** What readers call what they may or may not have noticed. Null for a kind that hides nothing. */
 export const hiddenAs = (k: Kind): Hidden | null => k.hidden ?? null;
 
-/** Whether a visit can end at climbOS's own limit on steps without being told as giving up: a document or any other text without a clock of its own, a job site, a shelf, or an inbox met over several days. */
-export const byLimit = (kind: Kind): boolean => !kind.timeUp && (kind.scene === "slides" || kind.scene === "paper" || kind.scene === "board" || kind.scene === "shelf" || kind.daySteps !== undefined);
+/** Whether a visit can end at climbOS's own limit on steps without being told as giving up: a document or any other text without a clock of its own, a job site, a shelf, an inbox met over several days, or a work met part by part. */
+export const byLimit = (kind: Kind): boolean => !kind.timeUp && (kind.scene === "slides" || kind.scene === "paper" || kind.scene === "board" || kind.scene === "shelf" || kind.daySteps !== undefined || kind.reads !== undefined);
 /** Why a visit ended, in a few words. A limit of the study's own never reads as someone being in a hurry. */
 export const leaveTitle = (setup: Setup, reason: Leave): string => (reason === "time_up" && byLimit(kindOf(setup)) ? "The study’s step limit ended the visit" : title("leave", reason));
 /** A setup with no subject is a website test, so older tests keep working. */

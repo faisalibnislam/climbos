@@ -192,14 +192,14 @@ export class Analyst {
   }
 
   /** The answer key that visitors' understanding is compared with. `subject` tells a results page's own ad from the others on it. */
-  async profile(audit: Audit, desktop: Uint8Array, phone: Uint8Array, kind: Kind, subject?: Subject, /** Someone in the test has habits that one of the topics would bring up. */ topics?: boolean): Promise<Site> {
+  async profile(audit: Audit, desktop: Uint8Array | undefined, phone: Uint8Array | undefined, kind: Kind, subject?: Subject, /** Someone in the test has habits that one of the topics would bring up. */ topics?: boolean): Promise<Site> {
     // What a brand is for is the team's to say. The page only holds what an assistant answered, so it isn't read.
     if (subject && kind.type === "aiAnswer") { const { brand, category } = readAsk(subject); return { name: brand, purpose: category, audience: category ? `People choosing ${category}` : "", features: [] }; }
     const w = wordsOf(kind);
     // Only the usual first pages: a longer crawl measures more, but reading it all would cost more and say little new.
     const read = audit.pages.slice(0, USUAL_PAGES), pages = read.map((p) => `PAGE ${p.url}\nTitle: ${p.title}\n${p.text}`).join("\n\n---\n\n");
     const site = await this.ask<Site>(`${kind.describe} Your description is the answer key that ${w.readers}' understanding is compared with. Use only what the pages show. ${underTest(kind, subject)}${w.rule}`,
-      [imageBlock(desktop), imageBlock(phone), textBlock(`The home page on a laptop and a phone, then the text of ${read.length} pages.\n\n${pages}`)],
+      [...[desktop, phone].flatMap((p) => (p ? [imageBlock(p)] : [])), textBlock(`${desktop && phone ? "The home page on a laptop and a phone, then the" : "The"} text of ${read.length} pages.\n\n${pages}`)],
       object({
         name: string(`The ${w.site}'s name`), purpose: string(`What the ${w.site} is for, in one sentence`), audience: string("Who it is for, in one sentence"),
         features: array(object({ name: string("A short name, such as 'Compare plans'"), primary: boolean(`True for the one to three things the ${w.site} most wants ${w.readers} to find`) }), `The 4 to 8 things a ${w.reader} can do or learn on the ${w.site}, most important first`),
@@ -447,7 +447,7 @@ ${completed(run).map((v) => transcript(v, odd.get(v.id), kind.inbox && !kind.day
     for (const f of all) {
       content.push(textBlock(`FINDING ${f.id}: ${f.title}\n${f.detail}\nThe steps it names:`));
       for (const ev of f.evidence) {
-        const v = run.visits.find((x) => x.id === ev.visitor), s = v?.steps[ev.step], jpeg = s && (await picture(s.screenshot).catch(() => null));
+        const v = run.visits.find((x) => x.id === ev.visitor), s = v?.steps[ev.step], jpeg = s?.screenshot ? await picture(s.screenshot).catch(() => null) : null;
         if (!v || !s) continue;
         const next = v.steps[ev.step + 1], after = s.nothingHappened && next ? await picture(next.screenshot).catch(() => null) : null;
         content.push(textBlock(transcript({ ...v, situation: "", steps: [s], interview: undefined }, undefined, undefined, undefined, undefined, pageTold(run.setup, v)).split("\n").slice(1, 2).join("")));

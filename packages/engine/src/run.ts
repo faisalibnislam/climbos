@@ -11,6 +11,8 @@ import { cutText } from "./post.ts";
 import { settle } from "./settle.ts";
 import { countryCode } from "./traffic.ts";
 import { completed, deviceFor, isComplete, newVisit, OwnFault, slimVisit, type Analysis, type Audit, type Leaning, type Run, type Setup, type Subject, type Visit } from "./types.ts";
+import type { Material } from "./material.ts";
+import { readTogether } from "./reading.ts";
 import { playVisit, type Browsers } from "./visitor.ts";
 
 export type Pause = "owner" | Waits;
@@ -22,11 +24,14 @@ export type Store = {
   image(name: string, jpeg: Uint8Array): Promise<void>;
   /** A stored picture, for the second look at the findings. Without it that step is left out. */
   picture?(name: string): Promise<Uint8Array | null>;
+  /** Where Claude can fetch a stored picture itself, for a host without room for the pictures of a whole video. Null sends the picture. */
+  link?(name: string): Promise<string | null>;
   /** The problems other tests of this website found and that are still open, asked for when the report is written: other groups may have finished meanwhile. */
   known?(): Promise<Known[]>;
 };
-/** Checks what is tested before anyone sees it. A website auditor reads `setup.url`. */
-export type Auditor = (setup: Setup, progress: (text: string) => void, signal: AbortSignal) => Promise<{ audit: Audit; homeDesktop: Uint8Array; homePhone: Uint8Array }>;
+type HomePictures = { homeDesktop: Uint8Array; homePhone: Uint8Array };
+/** Checks what is tested before anyone sees it. A website auditor reads `setup.url`. What is met part by part may have none of the pictures. */
+export type Auditor<Pictures = HomePictures> = (setup: Setup, progress: (text: string) => void, signal: AbortSignal) => Promise<{ audit: Audit } & Pictures>;
 export class Stopped extends Error {}
 /** Waits, or ends the moment `signal` does. */
 const quiet = (ms: number, signal: AbortSignal) => new Promise<void>((go, no) => {
@@ -41,7 +46,7 @@ export const usualReason = (kind: Kind, subject?: Subject) => kind.usual?.(subje
 export const BUSY = { most: 4 * 60_000, waits: [5000, 10_000, 20_000, 30_000] };
 
 /** What a host gives the engine to work with. */
-export type EngineTools = { brain: Brain; browsers: Browsers; audit: Auditor; /** Told when climbOS's own machine cut a visit short, so somebody hears of it. */ ours?: (e: OwnFault) => void; /** For a test that goes on after its page was checked: throws when nobody may be sent there any more. */ again?: (setup: Setup, signal: AbortSignal) => Promise<void>; store: Store; /** The blanks only the sender could fill in, and the text they are in. */ blanks?: (signal: AbortSignal) => Promise<{ blanks: Blank[]; text: string }>; previous?: Run; /** What the team found useful, by finding area. */ leanings?: Leaning[]; /** Shorter in climbOS's own tests. */ busy?: typeof BUSY };
+export type EngineTools = { brain: Brain; browsers: Browsers; audit: Auditor<Partial<HomePictures>>; /** Told when climbOS's own machine cut a visit short, so somebody hears of it. */ ours?: (e: OwnFault) => void; /** For a test that goes on after its page was checked: throws when nobody may be sent there any more. */ again?: (setup: Setup, signal: AbortSignal) => Promise<void>; store: Store; /** The blanks only the sender could fill in, and the text they are in. */ blanks?: (signal: AbortSignal) => Promise<{ blanks: Blank[]; text: string }>; previous?: Run; /** What the team found useful, by finding area. */ leanings?: Leaning[]; /** The parts of a work that is met without a browser. */ material?: (signal: AbortSignal) => Promise<Material>; /** Shorter in climbOS's own tests. */ busy?: typeof BUSY };
 export class RunEngine {
   pause: Pause | null = null;
   progress: Progress | null = null;
@@ -56,6 +61,7 @@ export class RunEngine {
   private broken: unknown = null;
   /** Set when the page was checked before a restart, until it is looked at again. */
   private asks = false;
+  private material: Material | null = null;
 
   private playing = false;
 
@@ -129,6 +135,8 @@ export class RunEngine {
       delete run.failure;
       run.engine = { version: ENGINE_VERSION, prompts: promptsMark(run.setup), models: { visitors: run.setup.visitorModel, report: run.setup.reportModel, prepare: run.setup.prepareModel ?? run.setup.reportModel } };
       if (!this.ending) await this.visit();
+      // Finished before a restart: whoever had read a part is still asked the closing questions.
+      else if (kindOf(run.setup).reads && run.site && run.audit && run.visits.some((v) => v.steps.length && !isComplete(v))) await this.sendVisitors(run.visits, (v) => this.keep(v));
       await this.report();
       run.status = "finished";
       // Compared now, so the second group's steps are only counted from here on.
@@ -198,8 +206,7 @@ export class RunEngine {
       await this.fillBlanks(signal);
       const found = await this.tools.audit(run.setup, (detail) => void this.at({ stage: "checking", detail }), signal);
       run.audit = found.audit;
-      void this.queue(() => this.tools.store.image("home-desktop.jpg", found.homeDesktop));
-      void this.queue(() => this.tools.store.image("home-phone.jpg", found.homePhone));
+      for (const [name, jpeg] of [["home-desktop.jpg", found.homeDesktop], ["home-phone.jpg", found.homePhone]] as const) if (jpeg) void this.queue(() => this.tools.store.image(name, jpeg));
       await this.at({ stage: "understanding" });
       const prepares = run.setup.prepareModel ?? run.setup.reportModel, site = await new Analyst(this.brain, prepares, signal).profile(found.audit, found.homeDesktop, found.homePhone, kind, run.setup.subject, [...run.setup.personas, ...(run.setup.confirm?.personas ?? [])].some((p) => p.life?.habits));
       if (run.setup.mode === "motivation") {
@@ -252,8 +259,9 @@ export class RunEngine {
     // After a restart, visitors who finished or failed stay as they are.
     settleSound(list, run.setup);
     const waiting = list.filter((v) => !isComplete(v) && !("failed" in v.status));
-    if (this.asks && waiting.length) { await this.tools.again?.(run.setup, signal); this.asks = false; }
     const put = (v: Visit) => { const n = list.findIndex((x) => x.id === v.id); list[n] = v; keep(v); };
+    if (kindOf(run.setup).reads) { if (waiting.length) await this.readers(list, put); return; }
+    if (this.asks && waiting.length) { await this.tools.again?.(run.setup, signal); this.asks = false; }
     let fatal: unknown = null;
     const again = new Set<string>();
     const worker = async () => {
@@ -276,6 +284,24 @@ export class RunEngine {
     };
     await Promise.all(Array.from({ length: Math.max(1, Math.min(run.setup.parallelVisitors, waiting.length)) }, worker));
     if (fatal) throw fatal;
+  }
+
+  /** Sends everyone through a work part by part, without a browser. Finish only ends the reading, so those who had begun still answer the closing questions. */
+  private async readers(list: Visit[], put: (v: Visit) => void) {
+    const { run } = this, { setup } = run, { signal } = this.all, { store } = this.tools;
+    if (!this.tools.material) throw new Error("This test can’t be played here.");
+    const material = (this.material ??= await this.tools.material(signal));
+    const picture = async (name: string) => {
+      const url = await store.link?.(name), jpeg = url ? null : await store.picture?.(name);
+      if (url) return { url };
+      if (!jpeg) throw new OwnFault("A picture of this test couldn’t be loaded.");
+      return jpeg;
+    };
+    // A chat app plays everyone in one conversation, so it is asked one question at a time.
+    const { fatal } = await readTogether(list, { setup, brain: this.brain, signal, finish: this.visitors.signal, material, picture, atOnce: chatApp(setup.visitorModel) ? 1 : setup.parallelVisitors, update: put, kept: async (v) => { put(v); await this.save(); }, topics: run.site?.topics, purpose: run.site?.purpose });
+    if (!fatal) return;
+    if (fatal instanceof OwnFault) this.tools.ours?.(fatal);
+    throw fatal;
   }
 
   private async report() {

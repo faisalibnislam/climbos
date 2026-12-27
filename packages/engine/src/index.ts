@@ -75,3 +75,7 @@ export * from "./scrub.ts";
 export * from "./moreActs.ts";
 export * from "./answer.ts";
 export * from "./campaign.ts";
+// A set of pieces for brand voice has a Piece too, see more.ts.
+export { MOST_STILLS, readMaterial, type Material, type Piece as WorkPiece } from "./material.ts";
+export * from "./reading.ts";
+export * from "./writing.ts";
