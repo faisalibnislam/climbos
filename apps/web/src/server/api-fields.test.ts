@@ -44,3 +44,18 @@ test("the connector tells a chat app about credits and never about dollars, or i
   expect(tools).toContain("How many credits the team has left");
   expect(tools).not.toMatch(/dollar|\busd\b/i);
 });
+test("nothing of a type that isn't open yet is offered or taken", async () => {
+  vi.stubEnv("CLIMBOS_COMING", ""); vi.resetModules();
+  const { COMING } = await import("@climbos/engine"), [{ POST }, now] = [await import("@/app/api/mcp/route"), await import("@/app/api/v1/[...path]/route")];
+  if (COMING.length) {
+    const { result } = (await (await POST(tool("tools/list", {}))).json()) as { result: { tools: { name: string; inputSchema: { properties: Record<string, { properties?: Record<string, { enum?: string[] }> }> } }[] } }, first = result.tools.find((t) => t.name === "start_test")!.inputSchema.properties;
+    expect(first.subject!.properties!.type!.enum!.filter((t) => (COMING as string[]).includes(t))).toEqual([]);
+    expect(Object.keys(first)).not.toContain("estimate_only"); expect(Object.keys(first.subject!.properties!)).not.toContain("work");
+    expect(result.tools.map((t) => t.name)).not.toContain("list_works");
+    expect(JSON.stringify(result)).not.toMatch(/videoScript|audioAd|list_works|who_stayed|shelf of|YouTube link/);
+    const { subjectInput } = await import("@/server/tests");
+    for (const type of COMING) expect([type, subjectInput.safeParse({ type, title: "x", text: "Words" }).success]).toEqual([type, false]);
+    expect(now).toBeDefined();
+  }
+  vi.unstubAllEnvs();
+});

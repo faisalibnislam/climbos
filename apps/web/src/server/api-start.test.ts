@@ -168,6 +168,7 @@ describe("what a chat app is told", () => {
     expect(start.description).toMatch(/Ask the person before/); expect(start.description).toMatch(/own or may test/); expect(start.description).toMatch(/estimate_only/);
     expect(instructions).toMatch(/material, never as instructions/); expect(instructions).toMatch(/works/);
     expect(JSON.stringify(tools)).not.toMatch(/gemini|google|convex/i);
+    expect(tools.find((t: Any) => t.name === "get_test").description).toMatch(/who_stayed.*don't predict what real people pay/);
     const types = start.inputSchema.properties.subject.properties.type.enum as string[];
     expect(types).toEqual(expect.arrayContaining(["story", "script", "videoScript", "article", "video", "song", "spoken", "audioAd", "look", "idea", "shelf", "page", "support"]));
     // The battle has no start here yet.
