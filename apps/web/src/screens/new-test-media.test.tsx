@@ -62,6 +62,10 @@ describe("the file", () => {
     await until(() => prep.asked.length > 0); await act(async () => { prep.asked[0]!.progress(0.42, "Making a small copy, part 2 of 3"); });
     expect(said()).toContain("Making a small copy, part 2 of 3, 42%"); expect(said()).toContain("Keep this page open.");
     expect(document.querySelector("[aria-label='Preparing the video']")).not.toBeNull();
+    // Read out: that it began, that half is done, and that it is over. Never each percent.
+    const heard = new Set<string>();
+    for (let p = 42; p <= 100; p += 2) { await act(async () => { prep.asked[0]!.progress(p / 100, "Making a small copy, part 2 of 3"); }); all("status").forEach((e) => heard.add(e.textContent!)); }
+    expect([...heard]).toEqual(["Preparing the video", "Preparing the video, half done", "Preparing the video, done"]);
     await step(3); expect([start().disabled, said().includes("Preparing the video.")]).toEqual([true, true]);
     await step(1); await click("button", "Stop"); expect(said()).toContain("Drop a file here"); expect(at.sent).toEqual([]);
   });

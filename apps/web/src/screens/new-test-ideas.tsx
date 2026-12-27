@@ -12,7 +12,7 @@ import { versionsOf } from "@/lib/social-draft";
 import { keepWorks, keptWorks, placeOf, type KeptWork } from "@/lib/works";
 import { FileDrop } from "@/ui/file-drop";
 import { FindSelect } from "@/ui/find-select";
-import { Button, Card, Confirm, cx, Field, IconButton, Meter, Notice, Pad, Row, Segmented, Select, TextArea, Waiting } from "@/ui/kit";
+import { Button, Card, Confirm, cx, Field, IconButton, Notice, Pad, Row, Segmented, Select, Share, TextArea, Waiting } from "@/ui/kit";
 import { draft, type App, type Draft, type DraftSubject, useApp } from "./app";
 import { Labelled } from "./new-test-ad";
 import { Count, edits, NO_HEIC, PICTURES, Versions, type FormProps } from "./new-test-parts";
@@ -57,7 +57,7 @@ function PicturesOf({ s, change, of = "", place, label, side, most, pdf, limits 
     <div className="flex flex-col gap-2">
       {all.length > 0 && <ul aria-label={`${label}${of}`} className="divide-y divide-line rounded-card border border-line-2 bg-surface">{all.map((p, n) => <Shown key={p.key} blob={p.blob} name={p.name} of={of} dark={p.dark} onRemove={() => removePicture(s.work!, place, n)} />)}</ul>}
       {all.length < most && !opening && <FileDrop one={one} label={`${label}${of}`} files={[]} accept={[...PICTURES, ...(pdf ? ["application/pdf"] : [])]} limits={`${limits} ${NO_HEIC}`} onRemove={() => {}} onAdd={(files) => void addPictures(keyIn({ s, change }), place, one ? files.slice(0, 1) : files, { side, most, pdf })} />}
-      {opening && (opening.share === undefined ? <Waiting text="Opening the picture" /> : <div role="status" className="flex flex-col gap-1.5"><Meter value={Math.round(opening.share * 100)} /><Note>Drawing the pages, {Math.round(opening.share * 100)}%</Note></div>)}
+      {opening && (opening.share === undefined ? <Waiting text="Opening the picture" /> : <Share value={Math.round(opening.share * 100)} text="Drawing the pages" />)}
       {refused && <Notice text={refused} tone={all.length ? "amber" : "red"} />}
     </div>
   );

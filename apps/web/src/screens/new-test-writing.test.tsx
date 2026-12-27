@@ -61,7 +61,9 @@ describe("the text", () => {
   test("while a file is read a bar says so, and Start waits", async () => {
     let go = () => {}; at.slow = new Promise<void>((r) => { go = r; });
     await open(); await add(book(3));
-    await until(() => waits().some((w) => w === "Reading the text, 42%"));
+    await until(() => said().includes("Reading the text, 42%"));
+    // A screen reader is told that it began, and not each percent.
+    expect(waits()).toContain("Reading the text"); expect(waits().join()).not.toContain("%");
     expect(said()).toContain("salt-road.txt");
     await step(3); expect([start().disabled, said().includes("Reading the text.")]).toEqual([true, true]);
     go(); at.slow = null; await until(() => !start().disabled);
@@ -107,6 +109,24 @@ describe("the chapters", () => {
     await act(async () => { find("button", "Split here")!.closest("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
     expect(parts()).toEqual(["Chapter 1", "Chapter 3", "Chapter 3, continued"]);
     await click("button", "Undo my changes"); expect(parts()).toEqual(["Chapter 1", "Chapter 2", "Chapter 3"]);
+  });
+});
+describe("with the keyboard alone", () => {
+  test("Enter in a name goes back to the button it was changed from", async () => {
+    await open(); await add(book(3)); await until(() => said().includes("3 chapters"));
+    await pick(2, "Rename"); await typeIn("Name of chapter 2", "The yard");
+    await act(async () => { document.querySelector("input[aria-label='Name of chapter 2']")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+    await paused(20);
+    expect(document.activeElement).toBe(find("button", "Change chapter 2"));
+  });
+  test("the paragraphs to split at are one stop, and the arrows, Home and End move in them", async () => {
+    await open(); await add(book(2)); await until(() => said().includes("2 chapters"));
+    await pick(1, "Split…");
+    const rows = () => all("radio").filter((e) => e.closest("[aria-label='The first paragraph of the new chapter']")), stops = () => rows().flatMap((e, n) => (e.tabIndex === 0 ? [n] : [])), chosen = () => rows().findIndex((e) => e.getAttribute("aria-checked") === "true");
+    const press = async (key: string) => { await act(async () => { rows()[stops()[0]!]!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); }); return [chosen(), stops(), rows().indexOf(document.activeElement as HTMLElement)]; };
+    const last = rows().length - 1;
+    expect([last > 5, chosen(), stops()]).toEqual([true, -1, [0]]);
+    for (const [key, n] of [["ArrowDown", 0], ["ArrowDown", 1], ["End", last], ["ArrowUp", last - 1], ["Home", 0], ["ArrowUp", last]] as const) expect([key, await press(key)]).toEqual([key, [n, [n], n]]);
   });
 });
 describe("before the start", () => {

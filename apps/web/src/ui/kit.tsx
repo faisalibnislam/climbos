@@ -247,6 +247,12 @@ export function Meter({ value, total = 100, className, label }: { value: number;
   const share = total > 0 ? Math.min(1, Math.max(0, value / total)) * 100 : 0;
   return <div role={label ? "meter" : undefined} aria-label={label} aria-valuenow={label ? Math.round(share) : undefined} aria-hidden={label ? undefined : true} className={cx("h-1.5 overflow-hidden rounded-full bg-press", className)}><div className="h-full rounded-full bg-leaf transition-[width] duration-500" style={{ width: `${share}%` }} /></div>;
 }
+/** What is read out of a wait whose share is known: that it began, that half is done, and that it is over. At every percent nobody could listen to anything else. */
+export const saidOf = (text: string, value: number): string => (value >= 100 ? `${text}, done` : value >= 50 ? `${text}, half done` : text);
+/** Such a wait, from 0 to 100. Whoever looks sees every percent. `says` is what stays the same while it goes on, when the line itself changes. */
+export function Share({ value, text, says = text, label = says, children }: { value: number; text: string; says?: string; label?: string; /** Beside the line, such as a button to stop it. */ children?: ReactNode }) {
+  return <div className="flex flex-col gap-1.5"><Meter value={value} label={label} /><div className="flex min-h-5 items-center justify-between gap-3"><p className="text-meta text-fg-2 tabular-nums">{text}, {value}%</p>{children}</div><p role="status" className="sr-only">{saidOf(says, value)}</p></div>;
+}
 /** For any wait over half a second: a moving bar and what is happening. */
 export function Waiting({ text, className, now }: { text: string; className?: string; now?: boolean }) {
   return <div role="status" className={cx(!now && "wait", "flex flex-col gap-1.5", className)}><div className="h-1.5 overflow-hidden rounded-full bg-press"><div className="slide h-full w-[35%] rounded-full bg-leaf" /></div><p className="text-meta text-fg-2">{text}</p></div>;

@@ -11,7 +11,7 @@ import { seedOf } from "@/lib/writing-draft";
 import { formOf, isWriting, kindOfWork, MOST_LINE, MOST_TITLE, type WritingType } from "@/lib/writing-words";
 import { addCover, addWork, clearWork, dropWork, findAgain, joinPart, keepWorks, keptWorks, laidOut, newWork, partSaid, placeOf, removeCover, renamePart, splitPart, splitsOf, typeWork, useWorks, workOf, type KeptWork, type Ready, type Work } from "@/lib/works";
 import { FileDrop } from "@/ui/file-drop";
-import { Button, Card, Check, Confirm, cx, Field, Icon, IconButton, Menu, Meter, Notice, Segmented, Select, Sheet, TextArea, Waiting } from "@/ui/kit";
+import { Button, Card, Check, Confirm, cx, Field, Icon, IconButton, Menu, Notice, Segmented, segmentTo, Select, Share, Sheet, TextArea, Waiting } from "@/ui/kit";
 import { draft, type App, type Draft, type DraftSubject, useApp } from "./app";
 import { Labelled } from "./new-test-ad";
 import { edits, NO_HEIC, PICTURES, Versions, type FormProps } from "./new-test-parts";
@@ -46,14 +46,16 @@ const LISTED = 8;
 
 /** Where one part is split: before the paragraph the person picks. */
 function SplitSheet({ title, text, unit, onSplit, onClose }: { title: string; text: string; unit: string; onSplit: (at: number) => void; onClose: () => void }) {
-  const [all] = useState(() => splitsOf(text)), [at, setAt] = useState<number | null>(null), [shown, setShown] = useState(60);
+  const [all] = useState(() => splitsOf(text)), [at, setAt] = useState<number | null>(null), [shown, setShown] = useState(60), refs = useRef<(HTMLButtonElement | null)[]>([]), here = all.slice(0, shown), on = here.findIndex((p) => p.at === at);
+  // One stop for the Tab key, and the arrows move in it: a chapter can have hundreds of paragraphs.
+  const move = (e: React.KeyboardEvent) => { const to = on < 0 && /^Arrow(?:Up|Left)$/.test(e.key) ? here.length - 1 : segmentTo(e.key, on, here.length); if (to === null) return; e.preventDefault(); setAt(here[to]!.at); refs.current[to]?.focus(); };
   return (
     <Sheet open title={`Split ${title || `this ${unit}`}`} width="max-w-[620px]" onClose={onClose} onSubmit={() => at !== null && onSplit(at)} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={at === null}>Split here</Button></>}>
       <div className="flex flex-col gap-3">
         <p className="text-fg-2">Choose the paragraph the new {unit} starts with.</p>
         <div role="radiogroup" aria-label={`The first paragraph of the new ${unit}`} className="divide-y divide-line rounded-card border border-line-2">
-          {all.slice(0, shown).map((p) => (
-            <button key={p.at} type="button" role="radio" aria-checked={p.at === at} onClick={() => setAt(p.at)} className={cx("flex w-full items-start gap-2.5 px-3 py-2 text-left first:rounded-t-card last:rounded-b-card", p.at === at ? "bg-lime-soft/60" : "hover:bg-hover")}>
+          {here.map((p, n) => (
+            <button key={p.at} ref={(e) => { refs.current[n] = e; }} type="button" role="radio" aria-checked={p.at === at} tabIndex={n === Math.max(on, 0) ? 0 : -1} onKeyDown={move} onClick={() => setAt(p.at)} className={cx("flex w-full items-start gap-2.5 px-3 py-2 text-left first:rounded-t-card last:rounded-b-card", p.at === at ? "bg-lime-soft/60" : "hover:bg-hover")}>
               <span className={cx("mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border", p.at === at ? "border-leaf bg-leaf" : "border-line-3 bg-surface")}>{p.at === at && <span className="size-1.5 rounded-full bg-white" />}</span>
               <span dir="auto" className="line-clamp-2 min-w-0 break-words">{p.says}</span>
             </button>
@@ -68,6 +70,8 @@ function SplitSheet({ title, text, unit, onSplit, onClose }: { title: string; te
 /** The chapters or scenes that were found, to rename, join and split. */
 function PartList({ work, ready, type, of }: { work: string; ready: Ready; type: WritingType; /** Named in the labels of an added version. */ of: string }) {
   const all = ready.sections, [one, many] = PARTS[type], [open, setOpen] = useState(false), [naming, setNaming] = useState<number | null>(null), [splitting, setSplitting] = useState<number | null>(null), split = splitting === null ? undefined : all[splitting];
+  // The field goes away with Enter, so the focus goes back to the button it was opened from. Without that it is lost, and Tab starts at the top of the page.
+  const named = (e: React.KeyboardEvent) => onEnter(() => { const row = e.currentTarget.closest("li"); setNaming(null); setTimeout(() => row?.querySelector("button")?.focus()); })(e);
   return (
     <div className="flex flex-col gap-2">
       <div className="flex min-h-7 items-center justify-between gap-3">
@@ -78,7 +82,7 @@ function PartList({ work, ready, type, of }: { work: string; ready: Ready; type:
         {(open ? all : all.slice(0, LISTED)).map((s, n) => (
           <li key={n} className="flex min-h-11 items-center gap-3 py-1 pl-3 pr-1.5">
             <span aria-hidden className="w-6 shrink-0 text-right tabular-nums text-fg-3">{n + 1}</span>
-            {naming === n ? <Field focus label={`Name of ${one} ${n + 1}`} height="h-8" maxLength={120} value={s.title} onChange={(title) => renamePart(work, n, title)} onKeyDown={onEnter(() => setNaming(null))} onBlur={() => setNaming(null)} />
+            {naming === n ? <Field focus label={`Name of ${one} ${n + 1}`} height="h-8" maxLength={120} value={s.title} onChange={(title) => renamePart(work, n, title)} onKeyDown={named} onBlur={() => setNaming(null)} />
               : <span dir="auto" className="min-w-0 flex-1 truncate">{s.title.trim() || `${one.charAt(0).toUpperCase()}${one.slice(1)} ${n + 1}`}</span>}
             <span className="shrink-0 text-meta tabular-nums text-fg-2 @max-[480px]/page:hidden">{wordsSaid(partSaid(s).words)}</span>
             <Menu trigger={<IconButton name="ellipsis" kind="ghost" title={`Change ${one} ${n + 1}`} className="!h-8 !w-8" />} items={[
@@ -96,7 +100,7 @@ function PartList({ work, ready, type, of }: { work: string; ready: Ready; type:
 
 /** What became of the text: being read, refused, or read with what to know about it. */
 function TextState({ w, type, form }: { w: Work; type: WritingType; form: Form }) {
-  if (w.reading !== undefined) return w.reading > 0.02 ? <div role="status" className="flex flex-col gap-1.5"><Meter value={Math.round(w.reading * 100)} /><Note>Reading the text, {Math.round(w.reading * 100)}%</Note></div> : <Waiting text="Reading the text" />;
+  if (w.reading !== undefined) return w.reading > 0.02 ? <Share value={Math.round(w.reading * 100)} text="Reading the text" /> : <Waiting text="Reading the text" />;
   if (w.refused) return <Notice text={w.refused} />;
   if (!w.ready) return null;
   const { words, parts, why } = laidOut(w.ready.sections, type, form), { readers } = kindOfWork(type, form);

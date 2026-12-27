@@ -14,7 +14,7 @@ import { versionsOf } from "@/lib/social-draft";
 import { keepWorks, keptWorks, placeOf, type KeptWork } from "@/lib/works";
 import { MOST_TITLE } from "@/lib/writing-words";
 import { FileDrop } from "@/ui/file-drop";
-import { Button, Confirm, cx, Field, Icon, IconButton, Meter, Notice, NumberField, Segmented, Select, Waiting } from "@/ui/kit";
+import { Button, Confirm, cx, Field, Icon, IconButton, Notice, NumberField, Segmented, Select, Share, Waiting } from "@/ui/kit";
 import { draft, type App, type Draft, type DraftSubject, useApp } from "./app";
 import { Labelled } from "./new-test-ad";
 import { edits, NO_HEIC, PICTURES, Versions, type FormProps } from "./new-test-parts";
@@ -63,23 +63,22 @@ function FileState({ s, form, of = "" }: OneProps) {
   if (m.refused) return <Notice text={m.refused} />;
   if (m.waits) return <Waiting now text="Waiting until the other file is ready" />;
   if (m.preparing) { const p = Math.round(m.preparing.p * 100); return (
-    <div role="status" className="flex flex-col gap-1.5">
-      <Meter value={p} label={`Preparing the ${what}${of}`} />
-      <div className="flex min-h-7 items-center justify-between gap-3"><Note>{m.preparing.what || "Opening the file"}, {p}%</Note><Button size="small" kind="ghost" onClick={() => clearMedia(key)}>Stop</Button></div>
+    <div className="flex flex-col gap-1.5">
+      <Share value={p} text={m.preparing.what || "Opening the file"} says={`Preparing the ${what}${of}`}><Button size="small" kind="ghost" onClick={() => clearMedia(key)}>Stop</Button></Share>
       <Note>Keep this page open. A long file takes a few minutes.</Note>
     </div>
   ); }
   if (!m.ready) return null;
   const parts = partsAhead(m.ready.seconds, m.ready.stills.map((x) => x.at)).length, late = Math.round(m.ready.missing ?? 0);
   return (
-    <div role="status" className="flex flex-col gap-2">
-      <p><span className="font-medium">{lengthSaid(m.ready.seconds)}.</span> <span className="text-fg-2">{capital(readers)} get it in {parts === 1 ? "one part" : `${parts} parts, and can stop after any`}.</span></p>
+    <div className="flex flex-col gap-2">
+      <p role="status"><span className="font-medium">{lengthSaid(m.ready.seconds)}.</span> <span className="text-fg-2">{capital(readers)} get it in {parts === 1 ? "one part" : `${parts} parts, and can stop after any`}.</span></p>
       {late > 0 && <Note tone="amber">About {late === 1 ? "one second" : `${late.toLocaleString("en-US")} seconds`} of this file can’t be used. Go on with the rest, or choose another file.</Note>}
       {isStale(m) ? <Notice tone="amber" text={`Add the ${what} again. Its copy was kept for a day.`} />
         : m.lost ? <Notice tone="amber" text="There is no connection. Sending goes on by itself." />
         : m.failed ? <Notice text={m.failed}><Button size="small" onClick={() => sendAgain(key)}>Try again</Button></Notice>
-        : m.sending !== undefined ? <div className="flex flex-col gap-1.5"><Meter value={Math.round(m.sending * 100)} label={`Sending the ${what}${of}`} /><Note>Sending the small copy, {Math.round(m.sending * 100)}%</Note></div>
-        : isSent(m) ? <p className="flex items-center gap-1.5 text-meta text-fg-2"><Icon name="check" size={12} className="text-sage" />The small copy has arrived</p>
+        : m.sending !== undefined ? <Share value={Math.round(m.sending * 100)} text="Sending the small copy" label={`Sending the ${what}${of}`} />
+        : isSent(m) ? <p role="status" className="flex items-center gap-1.5 text-meta text-fg-2"><Icon name="check" size={12} className="text-sage" />The small copy has arrived</p>
         : <Note>It is sent once you have said below that you may test it.</Note>}
     </div>
   );
