@@ -128,7 +128,7 @@ describe("tests of a page", () => {
 
   test("a Mac's helper may make every cloud call the worker makes", async () => {
     // The Mac app plays tests through the website's lease route, which only passes the calls in LEASED.
-    const source = await readFile(new URL("../src/worker.ts", import.meta.url), "utf8");
+    const source = (await Promise.all(["../src/worker.ts", "../../cloud/host/hosted.ts"].map((f) => readFile(new URL(f, import.meta.url), "utf8")))).join("\n");
     const calls = new Set([...source.matchAll(/\bcloud\("([\w.]+)"/g)].map((m) => m[1]!));
     expect(calls.has("runs.asset")).toBe(true);
     expect([...calls].filter((f) => !(LEASED as readonly string[]).includes(f))).toEqual([]);

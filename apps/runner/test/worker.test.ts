@@ -77,11 +77,11 @@ const open: { close(): void }[] = [];
 beforeAll(async () => { web = await server(site); proxy = await startProxy({ allowPrivate: true }); });
 afterAll(async () => { await proxy.close(); web.close(); });
 afterEach(() => { for (const o of open.splice(0)) o.close(); });
-async function setUp(o: Partial<Parameters<typeof fakeCloud>[0]> & { claude?: Parameters<typeof fakeClaude>[0]; pauseLimit?: number; second?: number } = {}) {
+async function setUp(o: Partial<Parameters<typeof fakeCloud>[0]> & { claude?: Parameters<typeof fakeClaude>[0]; pauseLimit?: number; second?: number; handOver?: number } = {}) {
   const claude = await server(fakeClaude(o.claude)), { db, call } = await fakeCloud({ url: web.base, ...o });
   open.push(claude, db.files);
   const gateway: Gateway = { cloud: call, key: "good-key", baseURL: claude.base };
-  const worker = () => new Worker({ cloud: call, gateway, proxy, reach: { allowPrivate: true }, atOnce: 2, parallel: 4, beat: 100, pauseLimit: o.pauseLimit, second: o.second });
+  const worker = () => new Worker({ cloud: call, gateway, proxy, reach: { allowPrivate: true }, atOnce: 2, parallel: 4, beat: 100, pauseLimit: o.pauseLimit, second: o.second, handOver: o.handOver });
   return { claude, db, gateway, worker };
 }
 const until = async (ok: () => boolean, seconds = 30) => { const end = Date.now() + seconds * 1000; while (!ok()) { if (Date.now() > end) throw new Error("Waited too long"); await new Promise((r) => setTimeout(r, 20)); } };
@@ -329,6 +329,24 @@ describe("cloud tests", () => {
     const asked: unknown[] = [], cloud = (async (fn: string, a: unknown) => { asked.push([fn, a]); return null; }) as unknown as Cloud;
     expect(await new Worker({ cloud, proxy, atOnce: 1, parallel: 1 }).look()).toBe(0);
     expect(asked).toEqual([["runs.claim", { kinds: [...PLAYS, "panel", "polite", "translated"] }]]);
+  });
+
+  test("a machine that stops waits for the report being written, and the next one doesn't pay for it again", async () => {
+    const answer = fakeClaude(), reports = () => claude.requests.filter((r) => r.body.includes('"findings":{')).length;
+    // The first request with findings in its schema writes the report. It takes a while.
+    const { db, worker, claude } = await setUp({ handOver: 20_000, claude: { before: (r) => (reports() === 1 && r.body.includes('"findings":{') ? { ...answer(r), wait: 1500 } : null) } }), w = worker();
+    await w.look();
+    await until(() => reports() === 1);
+    const before = claude.requests.length;
+    await w.stop();
+    expect([db.status, db.held, claude.requests.length, db.run().reached]).toEqual(["queued", 0, before, "drafted"]);
+    const drafted = db.run().analysis!.headline, next = worker();
+    await next.look();
+    await next.idle();
+    expect([db.status, db.leases, db.run().analysis!.headline]).toEqual(["finished", 2, drafted]);
+    // Only the second look and whatever else comes after the draft. The visitor and the writer aren't asked again.
+    expect(claude.requests.slice(before).every((r) => !(JSON.parse(r.body) as Any).tools)).toBe(true);
+    expect(claude.requests.length - before).toBeLessThan(3);
   });
 
   test("puts a long pause down", async () => {

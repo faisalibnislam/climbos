@@ -49,7 +49,7 @@ const brief = (r: Doc<"runs"> | null) => r && ({
 });
 /**
  * What the backend knows of a study's grade: every audience's grade, combined as the study is weighted.
- * A test's `done` is what its runner counted with the engine's `completed()` (visits finished with an interview, apps/runner/src/worker.ts),
+ * A test's `done` is what its runner counted with the engine's `completed()` (visits finished with an interview, apps/cloud/host/hosted.ts),
  * the same count the web's `overallOf` weighs, so the sidebar and the report agree.
  */
 /** `known` are tests read already, by uuid. `cut` says that some couldn't be read; the grade is null then. */

@@ -137,13 +137,15 @@ export function serve(g: Gateway, worker: Worker | null, secret: string, port: n
   return new Promise((done) => server.listen(port, () => done(server)));
 }
 
+/** How long a test waits for Claude's answers when this machine stops. With the last save that is 35 seconds at most, and Fly kills it after 60 (kill_timeout in fly.toml). */
+const LEAVING = 25_000;
 async function main() {
   carryOn();
   startErrors({ app: "runner" }); // off until SENTRY_DSN is set
   const need = (name: string) => { const v = process.env[name]; if (!v) throw new Error(`${name} is not set`); return v; };
   const c = cloud("runner", need("CLOUD_URL"), need("RUNNER_SECRET")), reach: Reach = { allowPrivate: process.env.ALLOW_PRIVATE === "for-tests-only" && process.env.NODE_ENV !== "production" };
   const gateway: Gateway = { cloud: c, key: process.env.ANTHROPIC_API_KEY, baseURL: process.env.ANTHROPIC_BASE_URL };
-  const proxy = await startProxy(reach), worker = new Worker({ cloud: c, gateway, proxy, reach, atOnce: Number(process.env.RUNS_AT_ONCE ?? 2), parallel: Number(process.env.VISITORS_AT_ONCE ?? 4) });
+  const proxy = await startProxy(reach), worker = new Worker({ cloud: c, gateway, proxy, reach, atOnce: Number(process.env.RUNS_AT_ONCE ?? 2), parallel: Number(process.env.VISITORS_AT_ONCE ?? 4), handOver: LEAVING });
   const windows = new Windows(proxy), rest = new Rest(sleepAfter(process.env.SLEEP_AFTER)), server = await serve(gateway, worker, need("RENDER_SECRET"), Number(process.env.PORT ?? 8080), windows, { rest, secret: need("RUNNER_SECRET") });
   let on = true;
   const stop = async () => {
