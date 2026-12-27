@@ -86,7 +86,7 @@ This happens in the person's own browser, or in the Mac app's window, which runs
 - **Writing:** Word, PDF, EPUB, plain text, Markdown, Fountain and Final Draft files, or pasted text. Chapters and scenes are found by their headings, and the person can correct them. A scanned PDF without text is refused with that reason.
 - **Library:** Mediabunny (MPL-2.0) with the browser's own decoder. If a browser can't open a format, the page says which format works, and that Safari, Chrome and Edge on a computer are best.
 - **API and MCP** can't open files this way. They take pasted text, YouTube links, and files already prepared in the app. First contact is left out there.
-- **Upload:** the small copy goes to climbOS's storage in pieces of at most 16 MB, because one upload may take 2 minutes. A Convex action passes the pieces to Google one at a time.
+- **Upload:** the small copy is cut into clips of at most 10 minutes and 16 MB, because one upload to climbOS's storage may take 2 minutes and Google documents only whole uploads. A Convex action passes each clip to Google by itself, and Gemini describes each clip in a call of its own.
 
 Files are opened as data. Scripts, links and pictures from outside inside an EPUB or Word file are never run or loaded.
 
