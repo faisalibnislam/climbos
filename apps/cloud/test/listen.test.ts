@@ -1,6 +1,6 @@
 // Listening to a film or a recording, clip by clip: nothing is paid twice, nothing is paid for a test that ends there, and no clip stays longer than it is needed. Google is a stand-in.
 import { convexTest } from "convex-test";
-import { newRun, type Run } from "@climbos/engine";
+import { LISTEN_PAUSE, newRun, Stopped, StoppedByOwner, type Run } from "@climbos/engine";
 import raw from "@climbos/engine/shared/examples.json" with { type: "json" };
 import { stepsFor } from "@climbos/engine/media";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -12,7 +12,7 @@ import { b64url, DAY, MINUTE, seal, sha256 } from "../convex/lib";
 import { books, roomToListen } from "../convex/listen";
 import { SEALED_FOR } from "../convex/models";
 import { TURN } from "../convex/play";
-import { charge, cost, CREDIT, DOLLAR, likelyHeard, setAside } from "../convex/money";
+import { charge, cost, CREDIT, DOLLAR, heldFor, likelyHeard, setAside } from "../convex/money";
 import schema from "../convex/schema";
 import { eraseRun } from "../convex/teams";
 import { PREPARED } from "../convex/uploads";
@@ -97,10 +97,10 @@ async function addRun(p: Place, uuid: string, type: string, list: File[], fields
   return { uuid, run };
 }
 type Test = Awaited<ReturnType<typeof addRun>>;
-const listen = (p: Place, a: Test, signal = new AbortController().signal, said: string[] = [], lease = `L-${a.uuid}`, turn = new Turn()) => {
+const listen = (p: Place, a: Test, signal = new AbortController().signal, said: string[] = [], lease = `L-${a.uuid}`, turn = new Turn(), rests: (ms: number) => void = () => {}) => {
   const ctx = { runQuery: p.t.query, runMutation: p.t.mutation } as never, cloud = calls(ctx);
   const download = async (asset: string) => { const url = await cloud("runs.asset", { uuid: a.uuid, lease, asset }); const r = url ? await fetch(url) : null; return r?.ok ? new Uint8Array(await r.arrayBuffer()) : null; };
-  return listenTo({ cloud, books: books(ctx), uuid: a.uuid, lease, turn, base: BASE, pause: () => breath(1) }, a.run, download, signal, (s) => { said.push(s); });
+  return listenTo({ cloud, books: books(ctx), uuid: a.uuid, lease, turn, base: BASE, pause: (ms) => { rests(ms); return breath(1); } }, a.run, download, signal, (s) => { said.push(s); });
 };
 const why = async (work: Promise<unknown>) => await work.then(() => "it worked", (e: Error) => e.message);
 const all = <N extends "usage" | "holds" | "heard" | "assets">(p: Place, table: N) => p.t.run((c) => c.db.query(table).collect());
@@ -198,7 +198,7 @@ describe("a restart", () => {
     // Enough for the film once, and not for what the dead one holds beside it.
     const p = await setUp(600 * CREDIT), a = await addRun(p, "u1", "video", await made(p, "Film", "video", 3600)); before = () => new Promise<void>(() => {});
     void listen(p, a).catch(() => {}); while (asked.length < 3) await breath(2);
-    await p.t.run(async (c) => { const r = (await c.db.query("runs").first())!; await c.db.patch(r._id, { lease: "L2" }); });
+    vi.setSystemTime(Date.now() + MINUTE); await p.t.run(async (c) => { const r = (await c.db.query("runs").first())!; await c.db.patch(r._id, { lease: "L2" }); });
     before = () => {};
     expect((await listen(p, a, undefined, [], "L2")).length).toBe(3600);
     expect((await all(p, "usage")).filter((u) => u.lost).map((u) => [u.charge, u.cost])).toEqual(Array(3).fill([0, FILM])); await balanced(p, 6 * charge(PRICE));
@@ -207,7 +207,7 @@ describe("a restart", () => {
     let go = () => {}, n = 0; before = () => (n++ ? undefined : new Promise<void>((ok) => { go = ok; }));
     const p = await setUp(), a = await addRun(p, "u1", "song", await made(p, "Tune", "song", 60)), dead = why(listen(p, a));
     while (!asked.length) await breath(2);
-    await listen(p, a); go(); await dead;
+    vi.setSystemTime(Date.now() + MINUTE); await listen(p, a); go(); await dead;
     expect((await all(p, "usage")).map((u) => [u.charge, u.lost ?? false])).toEqual([[0, true], [charge(PRICE), false]]); await balanced(p, charge(PRICE));
   });
   test("that nobody comes back for: its request is booked when what was set aside runs out", async () => {
@@ -263,18 +263,6 @@ describe("a turn that ends while it listens", () => {
     for (let n = 1; n <= 3; n++) { const stop = new AbortController(), w = why(listen(p, a, stop.signal)); while (asked.length < n) await breath(2); stop.abort(new Error("Handed over")); await w; }
     expect(await why(listen(p, a))).toMatch(/^Listening took too long, three times in a row\./); expect(asked).toHaveLength(3); await balanced(p, 0);
     vi.setSystemTime(Date.now() + 61 * MINUTE); before = () => {}; expect((await listen(p, await addRun(p, "u2", "song", list))).length).toBe(60);
-  });
-});
-
-describe("a test stopped by its owner while it listens", () => {
-  test("has what Google was at in climbOS's books, the month's limit sees it, and the team pays nothing", async () => {
-    before = () => new Promise<void>(() => {}); const p = await setUp(undefined, { monthLimit: 5 * DOLLAR }); let told = "";
-    for (let k = 0; k < 9 && !told.includes("this month"); k++) {
-      const n = asked.length, stop = new AbortController(), w = why(listen(p, await addRun(p, `u${k}`, "video", await made(p, `Film${k}`, "video", 3600)), stop.signal));
-      await Promise.race([w, (async () => { while (asked.length < n + 3 && !stop.signal.aborted) await breath(2); })()]); stop.abort(new Error("Stopped")); told = await w;
-    }
-    expect(told).toContain("this month"); expect(asked.length * FILM).toBeLessThan(5 * DOLLAR);
-    expect((await all(p, "usage")).map((u) => [u.charge, u.cost, u.lost])).toEqual(Array(asked.length).fill([0, FILM, true])); await balanced(p, 0);
   });
 });
 
@@ -427,9 +415,10 @@ describe("what has to be free before a test starts", () => {
     // What other tests hold isn't free.
     await p.t.run((c) => c.db.patch(p.team, { held: 1 })); expect(await told(enter(p, [{ body: film }]))).toMatch(/^credit/);
   });
-  test("counts two versions apart, and one film for several groups once", async () => {
+  test("counts two versions apart, and one film for several groups once, where one of them has the room", async () => {
     const p = await setUp(NEED), one = { body: body(await made(p, "One", "video", 3600), { seconds: "3600" }) }, two = { body: body(await made(p, "Two", "video", 3600), { seconds: "3600" }) };
-    expect(await told(enter(p, [one, one, one]))).toBe("ok"); expect(await told(enter(p, [one, two]))).toContain(`up to ${n(2 * NEED)} credits`);
+    expect(await told(enter(p, [one, one, one]))).toBe("ok"); expect(await told(enter(p, [{ ...one, limit: NEED }, { ...one, limit: CREDIT }, { ...one, limit: CREDIT }]))).toBe("ok");
+    expect(await told(enter(p, [{ ...one, limit: NEED - 1 }, { ...one, limit: CREDIT }]))).toBe(`invalid: Listening to this sets aside up to ${n(NEED)} credits until it is done, and no group’s share of the limit has room for that. Raise the limit, so that one group gets as much.`); expect(await told(enter(p, [one, two]))).toContain(`up to ${n(2 * NEED)} credits`);
   });
   test("is nothing for what was listened to before, for writing, and in credits for a team climbOS pays for", async () => {
     const p = await setUp(5000 * CREDIT), list = await made(p, "Tune", "song", 60); await listen(p, await addRun(p, "u1", "song", list)); await listen(p, await addRun(p, "u2", "video", [], { link: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", seconds: "900" }));
@@ -450,5 +439,108 @@ describe("what has to be free before a test starts", () => {
     const p = await setUp(CREDIT), list = await made(p, "Film", "video", 3600), token = "t-ann"; vi.stubEnv("CLIMBOS_COMING", "1");
     await p.t.run(async (c) => { await c.db.patch(p.user, { mayTest: 1, totp: "sealed" } as never); await c.db.insert("members", { team: p.team, user: p.user, role: "owner", joinedAt: 1 }); await c.db.insert("sessions", { user: p.user, hash: await sha256(token), client: "web", device: "T", stage: "full", createdAt: Date.now(), seenAt: Date.now(), expiresAt: Date.now() * 2 }); });
     expect(await told(p.t.mutation(i.runs.create, { token, team: p.team, uuid: crypto.randomUUID(), body: body(list, { seconds: "3600" }), host: "saltroad.example", visitors: 3, limit: 50 * DOLLAR, date: Date.now(), source: "web", place: "cloud" } as never))).toMatch(/^credit: Listening/); vi.unstubAllEnvs();
+  });
+});
+
+describe("Google out of reach", () => {
+  /** Nothing gets through: every request to Google fails at once. */
+  const cutOff = () => { const was = fetch; let sent = 0, on = true; vi.stubGlobal("fetch", async (u: string, o?: RequestInit) => { if (on && String(u).startsWith(BASE)) { sent++; throw new TypeError("fetch failed"); } return await was(u, o); }); return { sent: () => sent, mend: () => { on = false; } }; };
+  const outage = (p: Place) => p.t.run(async (c) => await c.db.query("outages").first());
+  const link = (k: number) => ({ link: `https://www.youtube.com/watch?v=aaaaaaaaa${String(k).padStart(2, "0")}`, seconds: "3600" }), waits = async (work: Promise<unknown>) => await work.then(() => "worked", (e: { busy?: boolean; message: string }) => (e.busy ? "waits" : e.message));
+  test("books nothing, stops asking after five in a row, and has every test wait instead of failing", async () => {
+    const p = await setUp(100_000 * CREDIT), google = cutOff();
+    for (let k = 0; k < 30; k++) expect(await waits(listen(p, await addRun(p, `u${k}`, "video", [], link(k))))).toBe("waits");
+    // What was on its way when the fifth failed still ends, and after that nobody asks.
+    expect(google.sent()).toBeLessThanOrEqual(7); expect(await all(p, "usage")).toEqual([]); await balanced(p, 0);
+    expect(await outage(p)).toMatchObject({ until: Date.now() + 10 * MINUTE });
+  });
+  test("waits five seconds, then twenty, before it asks again, and a request that never got there is no try", async () => {
+    const p = await setUp(), google = cutOff(), rests: number[] = [], a = await addRun(p, "u1", "song", await made(p, "Tune", "song", 60));
+    expect(await waits(listen(p, a, undefined, [], undefined, undefined, (ms) => { rests.push(ms); if (ms === 20_000) google.mend(); }))).toBe("worked");
+    expect(rests.filter((ms) => ms >= 5000)).toEqual([5000, 20_000]); await balanced(p, charge(PRICE)); expect(await outage(p)).toBeNull();
+  });
+  test("after ten minutes one test tries for all, the next one waits for it, and once it gets through everybody goes on", async () => {
+    // Nothing scheduled runs by itself here, so no action takes the tests away.
+    stopClock(); const p = await setUp(100_000 * CREDIT), google = cutOff(), LINE = LISTEN_PAUSE, song = async (u: string) => await addRun(p, u, "song", await made(p, u, "song", 60)), one = await song("u1"), two = await song("u2"), three = await song("u3");
+    for (const a of [one, two, three]) expect(await waits(listen(p, a))).toBe("waits");
+    // As the action gives them back: paused, with the sentence.
+    await p.t.run(async (c) => { for (const r of await c.db.query("runs").collect()) await c.db.patch(r._id, { status: "paused", pause: "owner", stage: LINE, lease: undefined }); });
+    const states = async () => (await p.t.run((c) => c.db.query("runs").collect())).map((r) => r.status);
+    await p.t.mutation(i.listen.goOn, {}); expect(await states()).toEqual(["paused", "paused", "paused"]);
+    vi.setSystemTime(Date.now() + 10 * MINUTE); await p.t.mutation(i.listen.goOn, {}); expect(await states()).toEqual(["queued", "paused", "paused"]);
+    const lease = (uuid: string) => p.t.run(async (c) => { const r = (await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", uuid)).unique())!; await c.db.patch(r._id, { status: "running", lease: `L-${uuid}` }); });
+    // Still out: the probe alone asked, and it is ten minutes again.
+    await lease("u1"); const before1 = google.sent(); expect(await waits(listen(p, one))).toBe("waits"); /* One try: a clip is sent twice, and each time asked for twice. */ expect(google.sent() - before1).toBe(4); expect((await outage(p))!.until).toBe(Date.now() + 10 * MINUTE);
+    // Back: while the probe is under way somebody else waits, and when it is through all go on.
+    vi.setSystemTime(Date.now() + 10 * MINUTE); google.mend(); let go = () => {}; before = () => new Promise<void>((ok) => { go = ok; });
+    const probe = listen(p, one); while (!asked.length) await breath(2);
+    await lease("u2"); expect(await waits(listen(p, two))).toBe("waits"); expect(asked).toHaveLength(1);
+    await p.t.run(async (c) => { const r = (await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", "u2")).unique())!; await c.db.patch(r._id, { status: "paused", pause: "owner", stage: LINE, lease: "alive", leaseUntil: Date.now() + MINUTE }); });
+    go(); await probe; expect(await outage(p)).toBeNull(); await p.t.mutation(i.listen.goOn, {});
+    // One is still held by its action, so it is told there. The other is back in the line.
+    const [, b, c] = await p.t.run((x) => x.db.query("runs").collect()); expect([b!.command, c!.status, c!.pause]).toEqual(["resume", "queued", undefined]); vi.unstubAllEnvs();
+  });
+  test("a probe whose test is stopped leaves its place to the next", async () => {
+    const p = await setUp(100_000 * CREDIT), google = cutOff(); for (const u of ["u1"]) await waits(listen(p, await addRun(p, u, "video", [], link(1))));
+    google.mend(); vi.setSystemTime(Date.now() + 11 * MINUTE); before = () => new Promise<void>(() => {});
+    const stop = new AbortController(), w = why(listen(p, await addRun(p, "u2", "song", await made(p, "Two", "song", 60)), stop.signal)); while (!asked.length) await breath(2); stop.abort(new Error("Handed over")); await w;
+    before = () => {}; expect(await waits(listen(p, await addRun(p, "u3", "song", await made(p, "Three", "song", 60))))).toBe("worked");
+    // That is news for everybody who waits, which is told right after.
+    await breath(10); await p.t.finishInProgressScheduledFunctions();
+  });
+  test("is told on the test's page while it lasts, and the test goes on by itself", async () => {
+    stopClock(); const p = await setUp(), google = cutOff(); await inLine(p, "u1", [], { link: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", seconds: "60" }); await p.t.mutation(i.wake.tick, {});
+    await pass(4); expect(await runOf(p, "u1")).toMatchObject({ status: "paused", pause: "owner", stage: LISTEN_PAUSE, charged: 0 }); expect((await runOf(p, "u1")).lease).toBeUndefined();
+    google.mend(); await pass(10); expect((await runOf(p, "u1")).status).toBe("failed"); expect(claude.length).toBeGreaterThan(0); expect(asked).toHaveLength(1); await balanced(p, charge(PRICE)); await pass(1); await goOn(p);
+  }, 60_000);
+});
+
+describe("Google hanging for everybody", () => {
+  test("takes a fifth of the month at most: guesses past that stop nobody, and still stand in the books", async () => {
+    const p = await setUp(undefined, { monthLimit: 10 * DOLLAR }), month = (key: string, cost: number) => p.t.run((c) => c.db.insert("months", { month: `2027-01:${key}`, cost, held: 0 })), a = await addRun(p, "u1", "video", await made(p, "Film", "video", 3600));
+    const need = setAside(3600, "video", { at: Date.now() }) / 2; expect(need).toBeLessThan(3 * DOLLAR);
+    // $9.90 used, all of it guesses: only two dollars of them count.
+    await month("listening", 9.9 * DOLLAR); expect(await why(listen(p, a))).toContain("this month");
+    await month("guessed", 9.9 * DOLLAR); expect((await listen(p, a)).length).toBe(3600);
+  });
+});
+
+describe("stopped by its team while it listens", () => {
+  const begun = async (p: Place, uuid: string, seconds = 3600) => { const n = asked.length, stop = new AbortController(), work = why(listen(p, await addRun(p, uuid, "video", await made(p, uuid, "video", seconds)), stop.signal)); while (asked.length < n + Math.min(3, Math.ceil(seconds / 600))) await breath(2); return { stop, work }; };
+  test("the team pays for what Google was at, as for an answer of Claude's that broke off, and never more than was set aside", async () => {
+    before = () => new Promise<void>(() => {}); const p = await setUp(), { stop, work } = await begun(p, "u1"); vi.setSystemTime(Date.now() + 6000);
+    stop.abort(new StoppedByOwner()); await work;
+    expect((await all(p, "usage")).map((u) => [u.charge, u.cost, u.lost ?? false])).toEqual(Array(3).fill([charge(FILM), FILM, false])); await balanced(p, 3 * charge(FILM));
+    expect(charge(FILM)).toBeLessThanOrEqual(charge(heldFor(600, "video", 3600, { at: Date.now() }))); expect((await runOf(p, "u1")).charged).toBe(3 * charge(FILM));
+  });
+  test("within five seconds nothing is booked: the request hardly got there", async () => {
+    before = () => new Promise<void>(() => {}); const p = await setUp(), { stop, work } = await begun(p, "u1"); stop.abort(new StoppedByOwner()); await work; expect(await all(p, "usage")).toEqual([]); await balanced(p, 0);
+  });
+  test("handed over or lost to another host, the team pays nothing", async () => {
+    before = () => new Promise<void>(() => {}); const p = await setUp(), { stop, work } = await begun(p, "u1"); vi.setSystemTime(Date.now() + 6000); stop.abort(new Stopped("abandoned")); await work;
+    expect((await all(p, "usage")).map((u) => [u.charge, u.cost, u.lost])).toEqual(Array(3).fill([0, FILM, true])); await balanced(p, 0);
+    expect((await p.t.run((c) => c.db.query("monthParts").collect())).filter((m) => m.month === "2027-01:guessed").reduce((n, m) => n + m.cost, 0)).toBe(3 * FILM);
+  });
+  test("with the Stop button or by deleting it, through the action that plays it", async () => {
+    for (const how of ["stop", "delete"] as const) {
+      stopClock(); asked = []; before = () => new Promise<void>(() => {}); const p = await setUp(), token = "t-ann"; await inLine(p, "u1", [], { link: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", seconds: "60" });
+      await p.t.run(async (c) => { await c.db.insert("members", { team: p.team, user: p.user, role: "owner", joinedAt: 1 }); await c.db.insert("sessions", { user: p.user, hash: await sha256(token), client: "web", device: "T", stage: "full", createdAt: Date.now(), seenAt: Date.now(), provedAt: Date.now() * 2, expiresAt: Date.now() * 2 }); });
+      await p.t.mutation(i.wake.tick, {}); await pass(1); expect(asked).toHaveLength(1);
+      if (how === "stop") await p.t.mutation(i.runs.control, { token, team: p.team, uuid: "u1", command: "cancel" }); else await p.t.mutation(i.runs.remove, { token, team: p.team, uuid: "u1" });
+      await pass(1); const [row] = await all(p, "usage"); expect([row!.charge, row!.lost ?? false]).toEqual([charge(row!.cost), false]); await balanced(p, charge(row!.cost)); await goOn(p);
+    }
+  }, 60_000);
+});
+
+describe("several groups that share a limit", () => {
+  const FILM_ROOM = setAside(3600, "video", { at: Date.UTC(2027, 0, 11) });
+  test("only the one with room listens, whoever comes first, and the others wait for it", async () => {
+    const p = await setUp(), list = await made(p, "Film", "video", 3600), poor = await addRun(p, "u1", "video", list, {}, { study: "s1", limit: FILM_ROOM / 4 }), rich = await addRun(p, "u2", "video", list, {}, { study: "s1", limit: FILM_ROOM });
+    const first = listen(p, poor); await breath(30); expect(asked).toEqual([]); const got = await Promise.all([first, listen(p, rich)]); expect(got[0]).toEqual(got[1]); expect(asked).toHaveLength(6);
+    expect([(await runOf(p, "u1")).charged, (await runOf(p, "u2")).charged]).toEqual([0, 6 * charge(PRICE)]);
+  });
+  test("when that one is over, another says that its own limit is reached", async () => {
+    const p = await setUp(), list = await made(p, "Film", "video", 3600), poor = await addRun(p, "u1", "video", list, {}, { study: "s1", limit: FILM_ROOM / 4 }); await addRun(p, "u2", "video", list, {}, { study: "s1", limit: FILM_ROOM, status: "failed", lease: undefined });
+    expect(await listen(p, poor).then(() => null, (e: { needs?: string }) => e.needs)).toBe("limit"); expect(asked).toEqual([]);
   });
 });

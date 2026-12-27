@@ -131,6 +131,13 @@ describe("before Google's limit is reached", () => {
   });
 });
 
+describe("requests that Google left without an answer", () => {
+  test("are told to the owner once a month when they take a fifth of the limit", async () => {
+    const t = start(); await setUp(t); const mails = () => t.run(async (c) => (await c.db.query("outbox").collect()).map((m) => m.subject)), spend = (dollars: number) => t.run((c) => c.db.insert("monthParts", { month: "2027-01:guessed", slot: 0, cost: dollars * DOLLAR, held: 0 })), minute = () => t.mutation(i.models.addUpMonth, {});
+    await spend(9.9); await minute(); expect(await mails()).toEqual([]); await spend(0.1); await minute(); await minute(); expect(await mails()).toEqual(["Google often leaves climbOS without an answer"]);
+  });
+});
+
 describe("the settings", () => {
   test("start with the cheaper model, YouTube links on and no key, so nothing can be listened to", async () => {
     const t = start(), boss = await person(t, "boss@climbos.test");

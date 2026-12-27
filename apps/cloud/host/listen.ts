@@ -1,10 +1,10 @@
 // Has a film or a recording listened to, once: its clips go to Google a few at a time, and what comes back becomes the parts visitors meet. Every clip's
 // description is kept as soon as it is paid for, so a test that changes hosts, another group or a retest never pays again. Nothing in it is paid for when the test can't go on.
-import { ClaudeError, OwnFault, type Material, type Run } from "@climbos/engine";
+import { ClaudeError, LISTEN_PAUSE, OwnFault, StoppedByOwner, type Material, type Run } from "@climbos/engine";
 import { mediaMaterial, readPrepared, stepsFor, youtubeOf, type MediaKind, type Moment, type PreparedFile } from "@climbos/engine/media";
-import { CLIP, heldFor, likelyHeard, looksAt, type Usage } from "../convex/money";
+import { charge, CLIP, heldFor, likelyHeard, looksAt, type Usage } from "../convex/money";
 import { PREPARED } from "../convex/uploads";
-import { Cut, describeClip, failed, Silent, type Clip } from "./gemini";
+import { Away, Cut, describeClip, failed, Silent, Unreached, type Clip } from "./gemini";
 import type { At } from "./hosted";
 import type { Cloud } from "./send";
 
@@ -12,14 +12,17 @@ import type { Cloud } from "./send";
 type Kept = { moments: Moment[]; language: string; wordless: boolean };
 /** Why a clip can't be listened to, in the customer's words, and for how long that is so. */
 type No = { why: string; ms: number };
+type Ended = { no?: No; google?: "reached" | "missed"; free?: boolean };
+/** What a request cost that brought nothing: `lost` is known. The others are a guess, which climbOS pays, or the team when it broke the request off itself (`cut`). */
+type Spent = { lost?: Usage | null; guessed?: Usage | null; cut?: Usage | null };
 /** Listening's own calls to the cloud (convex/listen.ts). They are made inside Convex only: no runner and no Mac can reach them. */
 export type Books = {
   /** Google's key, unsealed, and what the platform owner chose. */ settings(): Promise<{ key: string | null; model: string; links: boolean }>;
   /** Frees what a host that died had set aside for this test's listening, and books what it had asked. */ fresh(a: { uuid: string; lease: string }): Promise<unknown>;
-  /** What is kept of a clip, why it can't be had, or whether this test may listen to it now. It may not while another test does. */ take(a: { uuid: string; lease: string; key: string }): Promise<{ kept: string } | { no: string } | { mine: boolean }>;
-  /** Counts a try before it is made. False when this test has had all of its tries at this clip. */ begin(a: { uuid: string; lease: string; key: string; ref: string; model: string; guess: Usage }): Promise<boolean>;
+  /** What is kept of a clip, why it can't be had, or whether this test may listen to it now. It may not while another test does. */ take(a: { uuid: string; lease: string; key: string; needs: number }): Promise<{ kept: string } | { no: string } | { mine: boolean }>;
+  /** Counts a try before it is made. "never" when this test has had all of its tries at this clip, "wait" while Google is out of reach, and "soon" while another clip of this test finds out. */ begin(a: { uuid: string; lease: string; key: string; ref: string; model: string; guess: Usage }): Promise<"go" | "never" | "soon" | "wait">;
   /** Keeps a description and charges for it in one step, and lets go of the clip's file. */ keep(a: { uuid: string; key: string; body: string; ref: string; model: string; usage: Usage; lost?: Usage }): Promise<unknown>;
-  /** Lets others listen to it, or says why nobody can. */ drop(a: { uuid: string; key: string; no?: No }): Promise<unknown>;
+  /** Lets others listen to it, or says why nobody can, whether Google answered at all, and that a try that never got there doesn't count. */ drop(a: { uuid: string; key: string } & Ended): Promise<unknown>;
   /** Gives back what this test paid for listening, and says what it has paid for other things. */ unheard(a: { uuid: string; lease: string }): Promise<{ charged: number }>;
 };
 export type Hearing = { cloud: Cloud; books: Books; turn: Turn; uuid: string; lease: string; /** For climbOS's own tests. */ base?: string; pause?: (ms: number) => Promise<void> };
@@ -28,6 +31,8 @@ export type Hearing = { cloud: Cloud; books: Books; turn: Turn; uuid: string; le
 const AT_ONCE = 3;
 /** How often a test asks whether another one is done with the clip both need. */
 const ASKS = 5000;
+/** How long a clip rests after a try that brought no answer, the first time and from then on. */
+const RESTS = [5000, 20_000];
 const HOUR = 60 * 60_000;
 const sleep = (ms: number) => new Promise<void>((go) => { setTimeout(go, ms); });
 const MONTH = "climbOS can’t listen to more videos and recordings this month. Other tests go on as usual.", NOTHING_YET = "climbOS can’t listen to anything yet.", GONE = "The file of this test isn’t kept any more. Add it again to test it.";
@@ -69,30 +74,33 @@ function stepsIn(steps: [number, number][], from: number, to: number): [number, 
 
 export async function listenTo(o: Hearing, run: Pick<Run, "setup">, download: At["download"], signal: AbortSignal, say: (what: string) => void): Promise<Material> {
   const { books, uuid, lease, cloud, turn } = o, pause = o.pause ?? sleep, subject = run.setup.subject!, kind = subject.type as MediaKind, link = subject.fields.link, sent = subject.files.find((f) => f.mime === PREPARED), idOf = (name: string) => subject.files.find((f) => f.name === name)?.asset;
-  type Part = { key: string; from: number; to: number; clip: () => Promise<Clip>; /** What is set aside for it. */ ref?: string; kept?: Kept };
+  type Part = { key: string; from: number; to: number; clip: () => Promise<Clip>; /** What is set aside for it. */ ref?: string; kept?: Kept; /** Tries here that brought no answer. */ silent?: number };
   const parts: Part[] = [];
-  let set: Awaited<ReturnType<Books["settings"]>>, prepared: PreparedFile | null = null, seconds = 0, over: unknown = null;
+  let set: Awaited<ReturnType<Books["settings"]>>, prepared: PreparedFile | null = null, seconds = 0, needs = 0, over: unknown = null;
 
   /** Once this host leaves, nothing goes on here. The hand-over ends it. */
   const stay = async () => { signal.throwIfAborted(); if (turn.leaving) await new Promise<never>((_, no) => signal.addEventListener("abort", () => no(signal.reason as Error), { once: true })); };
+  /** Waits, or until the test ends or changes hosts. */
+  const rest = (ms: number) => Promise.race([pause(ms), new Promise<void>((go) => { if (signal.aborted) go(); else signal.addEventListener("abort", () => go(), { once: true }); })]);
+  const aside = (p: Part) => heldFor(p.to - p.from, kind, seconds, { model: set.model });
   /** Sets money aside for a part that is this test's to listen to. */
   const reserve = async (p: Part) => {
     const no = !set.key ? NOTHING_YET : link && !set.links ? NO_LINKS : null, ref = crypto.randomUUID();
     if (no) throw new Ends(no);
-    const held = await cloud("credits.reserve", { by: { lease }, run: uuid, ref, model: set.model, estimate: heldFor(p.to - p.from, kind, seconds, { model: set.model }), pastLimit: false, job: "listen" });
+    const held = await cloud("credits.reserve", { by: { lease }, run: uuid, ref, model: set.model, estimate: aside(p), pastLimit: false, job: "listen" });
     if (held.ok) { p.ref = ref; return; }
     // Without credits, or at its own limit, the test waits for its owner as it does for Claude.
     throw held.reason === "month" ? new Ends(MONTH) : new ClaudeError(held.reason === "credit" ? "The team is out of credits." : "This test reached its limit.", { needs: held.reason });
   };
   /** Gives back what was set aside for a part, books what was spent on it for nothing, and lets others listen to it or says why nobody can. */
-  const letGo = async (p: Part, lost?: Usage | null, no?: No) => {
+  const letGo = async (p: Part, spent: Spent = {}, ended: Ended = {}) => {
     if (!p.ref) return;
     const ref = p.ref; p.ref = undefined;
-    await surely(() => cloud("credits.settle", { ref, model: set.model, usage: null, ...(lost ? { lost } : {}) }), pause);
-    await surely(() => books.drop({ uuid, key: p.key, ...(no ? { no } : {}) }), pause);
+    await surely(() => cloud("credits.settle", { ref, model: set.model, usage: null, ...Object.fromEntries(Object.entries(spent).filter(([, u]) => u)) }), pause);
+    await surely(() => books.drop({ uuid, key: p.key, ...ended }), pause);
   };
   const take = async (p: Part): Promise<boolean> => {
-    const got = await surely(() => books.take({ uuid, lease, key: p.key }), pause);
+    const got = await surely(() => books.take({ uuid, lease, key: p.key, needs }), pause);
     if ("no" in got) throw new Ends(got.no);
     if ("kept" in got) p.kept = JSON.parse(got.kept) as Kept;
     return "kept" in got || got.mine;
@@ -100,26 +108,34 @@ export async function listenTo(o: Hearing, run: Pick<Run, "setup">, download: At
   let first: Promise<unknown> = Promise.resolve();
   /** One clip's bytes in memory at a time. */
   const one = <T>(work: () => Promise<T>): Promise<T> => { const mine = first.then(work); first = mine.catch(() => {}); return mine; };
-  /** One try at a clip. False when no answer came and there may be another try. */
+  /** One try at a clip. False when it brought nothing and there may be another. */
   const tryOnce = async (p: Part): Promise<boolean> => {
     const ref = p.ref!, guess = likelyHeard(p.to - p.from, kind, seconds);
-    if (!(await books.begin({ uuid, lease, key: p.key, ref, model: set.model, guess }))) { await letGo(p, null, { why: TOO_SLOW, ms: HOUR }); throw new Ends(TOO_SLOW); }
+    const may = await books.begin({ uuid, lease, key: p.key, ref, model: set.model, guess });
+    if (may === "never") { await letGo(p, {}, { no: { why: TOO_SLOW, ms: HOUR } }); throw new Ends(TOO_SLOW); }
+    // Nobody holds money while Google is out of reach. The test waits in a pause that ends by itself.
+    if (may === "wait") { await letGo(p); throw new ClaudeError(LISTEN_PAUSE, { busy: true }); }
+    if (may === "soon") return false;
     try {
       const { moments, language, wordless, usage, lost } = await describeClip({ key: set.key!, model: set.model, base: o.base, pause: o.pause, one, leaving: () => turn.leaving }, await p.clip(), { kind, needsWords: true, steps: stepsIn(stepsFor(seconds, (prepared?.stills ?? []).map((s) => s.at)), p.from, p.to), guess }, signal), kept = { moments, language, wordless };
       await surely(() => books.keep({ uuid, key: p.key, body: JSON.stringify(kept), ref, model: set.model, usage, ...(lost ? { lost } : {}) }), pause);
       p.kept = kept; p.ref = undefined;
       return true;
     } catch (e) {
-      await letGo(p, failed(e) ? e.lost : null, failed(e) && e.lasts ? { why: e.message, ms: 24 * HOUR } : undefined);
-      if (e instanceof Silent || (e instanceof Cut && !signal.aborted)) return false;
+      const nothing = e instanceof Silent || e instanceof Unreached, own = signal.reason instanceof StoppedByOwner;
+      await letGo(p, failed(e) ? { lost: e.lost, [own ? "cut" : "guessed"]: e.guess } : {}, nothing ? { google: "missed", free: e instanceof Unreached } : failed(e) && !(e instanceof Cut) && !(e instanceof Away) ? { google: "reached", ...(e.lasts ? { no: { why: e.message, ms: 24 * HOUR } } : {}) } : {});
+      if (nothing) p.silent = (p.silent ?? 0) + 1;
+      if (nothing || (e instanceof Cut && !signal.aborted)) return false;
       throw e;
     }
   };
   const hear = async (p: Part) => {
     while (!p.kept && !over) {
       await stay();
-      if (!p.ref) { if (!(await take(p))) { await pause(ASKS); continue; } if (p.kept) return; await reserve(p); }
+      if (!p.ref) { if (!(await take(p))) { await rest(ASKS); continue; } if (p.kept) return; await reserve(p); }
+      const silent = p.silent ?? 0;
       if (await turn.at(() => tryOnce(p))) return;
+      if (!over && !turn.leaving) await rest(p.silent && p.silent > silent ? RESTS[Math.min(p.silent, RESTS.length) - 1]! : ASKS);
     }
   };
   /** One of the test's own files, which every host needs again. */
@@ -161,6 +177,7 @@ export async function listenTo(o: Hearing, run: Pick<Run, "setup">, download: At
       }
     }
     // First what is kept, which needs neither the key nor the switch for links. Then money for all the rest is set aside before any of it is spent, so nobody pays for half a film.
+    needs = parts.reduce((n, p) => n + charge(aside(p)), 0);
     const mine: Part[] = [];
     for (const p of parts) if ((await take(p)) && !p.kept) mine.push(p);
     for (const p of mine) await reserve(p);

@@ -13,15 +13,17 @@ export type Ask = { kind: MediaKind; needsWords: boolean; steps: [number, number
 export type Described = { moments: Moment[]; /** A code such as en, or nothing. */ language: string; usage: Usage; lost: Usage | null; wordless: boolean };
 
 /** Its messages are for the customer: they say "listening" and never who does it. What a failed try cost goes with each. */
-class Failed extends Error { lost: Usage | null = null; constructor(message: string, /** The next try would end the same way. */ readonly lasts = false) { super(message); this.name = new.target.name; } }
+class Failed extends Error { lost: Usage | null = null; /** What a request likely cost that ran for a while and got no answer. */ guess: Usage | null = null; constructor(message: string, /** The next try would end the same way. */ readonly lasts = false) { super(message); this.name = new.target.name; } }
 /** The service won't describe what is in it. Asking again changes nothing. */
 export class Refused extends Failed {}
 /** No answer that can be used, though it was asked for twice, or a file that can't be read. */
 export class Unfit extends Failed {}
-/** The service can't be reached, is busy or doesn't take climbOS's key. It has nothing to do with the clip. */
+/** The service doesn't take climbOS's key or has no more for it today, or the clip can't be loaded. It has nothing to do with what is in it. */
 export class Away extends Failed {}
-/** No answer came in the time one try has. The next may bring one. */
+/** No answer came in the time one try has, or it broke off on the way. The next may bring one. */
 export class Silent extends Failed {}
+/** Google can't be reached, or says that it is too busy (`told`). */
+export class Unreached extends Failed { constructor(message: string, readonly told = false) { super(message); } }
 /** It was stopped, or this host leaves: whoever goes on asks again. */
 export class Cut extends Failed {}
 export const failed = (e: unknown): e is Failed => e instanceof Failed;
@@ -34,6 +36,8 @@ const BLOCKED = new Set([...INPUT, "safety", "recitation", "language", "spii", "
 
 /** The longest one try may take, sending the clip, waiting for Google and a second question included. Three of them have to fit well inside a host's turn (convex/play.ts). */
 export const TRY = 5 * 60_000;
+/** How long a request has to run before it may well be billed without an answer. */
+const COUNTS = 5000;
 const WAITS = [3000, 10_000, 30_000], POLL = 2000, POLLS = 90, SHORTLY = 60_000;
 const sleep = (ms: number) => new Promise<void>((go) => { setTimeout(go, ms); });
 const sum = (a: Usage | null, b: Usage | null): Usage | null => (a && b ? { input: a.input + b.input, output: a.output + b.output, cacheRead: a.cacheRead + b.cacheRead, cacheWrite: 0 } : a ?? b);
@@ -100,8 +104,8 @@ async function call(g: Google, path: string, init: RequestInit, signal: AbortSig
     } catch { signal.throwIfAborted(); }
     console.error("listen", status, /^[a-z_]{1,40}$/.test(code) ? code : "");
     // What is used up for the day isn't back in a minute.
-    if (!status && again === "told") throw new Silent(BUSY);
-    if (again === "never" || n === (status ? WAITS.length : 1) || code === "quota_exceeded" || g.leaving?.()) throw new Away(BUSY);
+    if (code === "quota_exceeded") throw new Away(BUSY);
+    if (again === "never" || (!status && again === "told") || n === (status ? WAITS.length : 1) || g.leaving?.()) throw new Unreached(BUSY, status > 0);
     await (g.pause ?? sleep)(WAITS[n]!);
     signal.throwIfAborted();
   }
@@ -119,7 +123,7 @@ async function withFile<T>(g: Google, clip: { url: string; mime: string }, signa
       if (!r?.ok) throw new Away("A part of this file couldn’t be loaded. Try again in a few minutes.");
       const bytes = await r.arrayBuffer();
       // An upload that broke off can't be gone on with, so it is begun anew, once.
-      return await send(bytes).catch((e: unknown) => { if (!(e instanceof Away)) throw e; signal.throwIfAborted(); return send(bytes); });
+      return await send(bytes).catch((e: unknown) => { if (!(e instanceof Unreached)) throw e; signal.throwIfAborted(); return send(bytes); });
     });
     async function send(bytes: ArrayBuffer): Promise<Value> {
       const start = await call(g, "/upload/v1beta/files", { method: "POST", headers: { "content-type": "application/json", "x-goog-upload-protocol": "resumable", "x-goog-upload-command": "start", "x-goog-upload-header-content-length": String(bytes.byteLength), "x-goog-upload-header-content-type": clip.mime }, body: JSON.stringify({ file: { display_name: "clip" } }) }, signal, SHORTLY);
@@ -132,7 +136,7 @@ async function withFile<T>(g: Google, clip: { url: string; mime: string }, signa
     }
     for (let n = 0; file.state !== "ACTIVE"; n++) {
       if (file.state === "FAILED") throw new Unfit(UNREADABLE);
-      if (n === POLLS) throw new Away(BUSY);
+      if (n === POLLS) throw new Unreached(BUSY);
       await (g.pause ?? sleep)(POLL);
       signal.throwIfAborted();
       const now = await call(g, `/v1beta/${name}`, {}, signal, SHORTLY);
@@ -154,16 +158,16 @@ export async function describeClip(g: Google, clip: Clip, ask: Ask, stop: AbortS
   const link = "youtube" in clip, seconds = link ? clip.to - clip.from : clip.seconds, processing = { type: "static", fps: clip.fps }, size = clip.low ? { resolution: "low" } : {};
   // A timer of our own rather than AbortSignal.timeout, so climbOS's own tests can move the clock.
   const late = new AbortController(), timer = setTimeout(() => late.abort(new Silent(BUSY)), TRY), signal = AbortSignal.any([stop, late.signal]);
-  let lost: Usage | null = null, out = false;
+  let lost: Usage | null = null, out = 0;
   const listen = async (part: Value): Promise<Described> => {
     for (let words = ask.needsWords, wrong: string | undefined; ;) {
-      out = true;
+      out = Date.now();
       const r = await call(g, "/v1beta/interactions", { method: "POST", headers: { "content-type": "application/json", "api-revision": "2026-05-20" }, body: JSON.stringify({
         model: g.model, store: false, system_instruction: SYSTEM, input: [part, { type: "text", text: question(seconds, { ...ask, needsWords: words }, wrong) }],
         response_format: { type: "text", mime_type: "application/json", schema: SCHEMA }, generation_config: { thinking_level: "low", max_output_tokens: mostWritten(seconds) },
         safety_settings: ["hate_speech", "dangerous_content", "harassment", "sexually_explicit"].map((type) => ({ type, threshold: "off" })),
-      }) }, signal, Infinity, "told").catch((e: unknown) => { if (e instanceof Away) out = false; throw e; });
-      out = false;
+      }) }, signal, Infinity, "told");
+      out = 0;
       // An answer that doesn't say what it took is booked as what it likely took. A refusal with an error's status isn't billed.
       const usage = usageOf(r.json) ?? (r.ok ? ask.guess : null), code = r.ok ? list(r.json.errors).map((e) => String(e.code).toLowerCase()).find((c) => BLOCKED.has(c)) : BLOCKED.has(r.code) ? r.code : undefined;
       if (code) {
@@ -192,8 +196,9 @@ export async function describeClip(g: Google, clip: Clip, ask: Ask, stop: AbortS
     if (link) return await listen({ type: "video", uri: `https://www.youtube.com/watch?v=${encodeURIComponent(clip.youtube)}`, ...size, processing: { ...processing, start_offset: `${at(clip.from)}s`, end_offset: `${at(clip.to)}s` } });
     return await withFile(g, clip, signal, (uri) => listen(ask.kind === "video" ? { type: "video", uri, mime_type: clip.mime, ...size, processing } : { type: "audio", uri, mime_type: clip.mime }));
   } catch (e) {
-    const said = stop.aborted ? new Cut("") : e;
-    if (said instanceof Failed) said.lost = sum(lost, out ? ask.guess : null);
+    // Broken off after a while, by whomever, it may be billed. An answer that says Google is busy isn't.
+    const ran = out > 0 && Date.now() - out >= COUNTS && !(e instanceof Unreached && e.told) && !(e instanceof Away), said = stop.aborted ? new Cut("") : ran && e instanceof Unreached ? new Silent(BUSY) : e;
+    if (said instanceof Failed) { said.lost = lost; said.guess = ran ? ask.guess : null; }
     throw said;
   } finally { clearTimeout(timer); }
 }

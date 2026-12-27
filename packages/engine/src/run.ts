@@ -35,6 +35,8 @@ type HomePictures = { homeDesktop: Uint8Array; homePhone: Uint8Array };
 /** Checks what is tested before anyone sees it. A website auditor reads `setup.url`. What is met part by part may have none of the pictures. */
 export type Auditor<Pictures = HomePictures> = (setup: Setup, progress: (text: string) => void, signal: AbortSignal) => Promise<{ audit: Audit } & Pictures>;
 export class Stopped extends Error {}
+/** Its team ended it, by Stop or by deleting it, and not a host that broke or left. */
+export class StoppedByOwner extends Stopped {}
 /** Waits, or ends the moment `signal` does. */
 const quiet = (ms: number, signal: AbortSignal) => new Promise<void>((go, no) => {
   const stop = () => { clearTimeout(timer); no(signal.reason as Error); }, timer = setTimeout(() => { signal.removeEventListener("abort", stop); go(); }, ms);
@@ -91,7 +93,7 @@ export class RunEngine {
     return this.playing ? this.save() : this.saved;
   }
   /** Ends everything without a report. Finished visits are kept. */
-  cancel() { this.ending = true; this.all.abort(new Stopped()); this.visitors.abort(new Stopped()); this.resume(); }
+  cancel() { this.ending = true; this.all.abort(this.broken ? new Stopped() : new StoppedByOwner()); this.visitors.abort(new Stopped()); this.resume(); }
   /** Ends everything and writes nothing more, because another runner will go on with this test. `play` then throws. */
   abandon() { this.broken = new Stopped("abandoned"); this.cancel(); }
   /**
@@ -170,7 +172,7 @@ export class RunEngine {
 
   /**
    * For what a host pays for by itself before anybody visits, such as listening to a film. Out of credit or at its limit, the test waits as it does for Claude,
-   * and then it is asked for again: the host keeps what it had by then.
+   * and when whoever does it is away, it waits too. Then it is asked for again: the host keeps what it had by then.
    */
   private async paid<T>(work: () => Promise<T>, signal: AbortSignal): Promise<T> {
     for (;;) {
@@ -178,8 +180,11 @@ export class RunEngine {
       try { return await work(); } catch (e) {
         signal.throwIfAborted();
         // Finish with nobody through has nothing to report on, so it doesn't wait again.
-        if (!(e instanceof ClaudeError) || !e.needs || this.ending) throw e;
-        if (!this.pause) this.setPause(e.needs);
+        if (!(e instanceof ClaudeError) || !(e.needs || e.busy) || this.ending) throw e;
+        if (this.pause) continue;
+        // Nobody's fault: it says what it waits for, as when Claude is busy.
+        if (e.busy) { this.busyBefore = this.progress; this.progress = { stage: this.progress?.stage ?? "checking", detail: e.message }; }
+        this.setPause(e.needs ?? "owner");
       }
     }
   }

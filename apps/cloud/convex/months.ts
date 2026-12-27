@@ -9,6 +9,8 @@ export const SLOTS = 8;
 export const monthNow = () => new Date().toISOString().slice(0, 7);
 /** Google's books beside Claude's, so that neither limit stops the other. */
 export const listeningNow = () => `${monthNow()}:listening`;
+/** What of Google's is only a guess, for requests that got no answer. */
+export const guessedIn = (listening: string) => listening.replace(":listening", ":guessed");
 const total = (ctx: Ctx, month: string) => ctx.db.query("months").withIndex("by_month", (q) => q.eq("month", month)).unique();
 const parts = (ctx: Ctx, month: string) => ctx.db.query("monthParts").withIndex("by_month", (q) => q.eq("month", month)).take(SLOTS);
 

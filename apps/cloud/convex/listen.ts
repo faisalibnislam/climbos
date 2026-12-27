@@ -7,12 +7,15 @@ import { internalMutation, internalQuery, type ActionCtx, type MutationCtx, type
 import type { MediaKind } from "@climbos/engine/media";
 import type { Books } from "../host/listen";
 import { caller } from "./access";
+import { settleHold } from "./credits";
+import { budget, some } from "./bodies";
 import { DAY, fail, MINUTE, unseal } from "./lib";
 import { listenOf, SEALED_TO_LISTEN } from "./models";
 import { CLIP, clipsOf, CREDIT, saysCredits, setAside } from "./money";
 import { usage } from "./schema";
 import { payer } from "./teams";
 import { CLIPS } from "./uploads";
+import { wakeFor } from "./wake";
 
 /** How long a test may be at a clip before another takes it over: longer than any answer takes. */
 const CLAIM = 25 * MINUTE;
@@ -22,6 +25,13 @@ const KEPT = 30 * DAY;
 const MOST_TRIES = 3;
 /** Rows read in one step: a description may have hundreds of thousands of letters. */
 const FEW = 20;
+
+/** How many requests in a row, of all tests, may stay without an answer before nobody asks for a while, how long that is, and how long the one that then tries for all may take. */
+const MISSES = 5, REST = 10 * MINUTE, PROBE = 6 * MINUTE;
+/** How long a request has to run before it may well be billed without an answer. The same as in host/gemini.ts. */
+const COUNTS = 5000;
+/** The engine's LISTEN_PAUSE, which a test compares: the engine is too big to load with every function. */
+export const WAITING = "climbOS can’t listen to anything right now, so the test waits. It goes on by itself.";
 
 const runOf = (ctx: QueryCtx | MutationCtx, uuid: string) => ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", uuid)).unique();
 const rowOf = (ctx: QueryCtx | MutationCtx, team: Id<"teams">, key: string) => ctx.db.query("heard").withIndex("by_key", (q) => q.eq("team", team).eq("key", key)).unique();
@@ -44,12 +54,48 @@ export const known = internalQuery({
 
 /** Books a request that never got an answer. The team pays nothing for it, but Google may well bill it, so the month's limit has to see it. */
 async function unanswered(ctx: MutationCtx, row: Doc<"heard"> | null) {
-  if (row?.asked) await ctx.runMutation(internal.credits.settle, { ref: row.asked.ref, model: row.asked.model, usage: null, lost: row.asked.guess });
+  if (row?.asked) await settleHold(ctx, { ref: row.asked.ref, model: row.asked.model, usage: null, ...(Date.now() - (row.asked.at ?? 0) >= COUNTS ? { guessed: row.asked.guess } : {}) });
 }
+
+// Google out of reach, for all tests together
+
+/** Google answered, whatever it said. After an outage everybody who waited goes on. */
+async function reached(ctx: MutationCtx) {
+  const o = await ctx.db.query("outages").first();
+  if (!o) return;
+  await ctx.db.delete(o._id);
+  if (o.until) await ctx.scheduler.runAfter(0, internal.listen.goOn, {});
+}
+/** A request got no answer. After a few in a row nobody asks for a while, and when the one that tried for all got none either, for as long again. */
+async function missed(ctx: MutationCtx, run: Id<"runs">, key: string) {
+  const o = await ctx.db.query("outages").first(), misses = (o?.misses ?? 0) + 1, probed = o?.probe?.run === run && o.probe.key === key;
+  // What was still on its way when the rest began says nothing new.
+  if (o?.until && !probed) return;
+  const rests = probed || misses >= MISSES, next = { misses, probe: undefined, ...(rests ? { until: Date.now() + REST } : {}) };
+  if (o) await ctx.db.patch(o._id, next); else await ctx.db.insert("outages", next);
+  if (rests) await ctx.scheduler.runAfter(REST, internal.listen.goOn, {});
+}
+/** Lets tests go on that wait for Google: all of them when it is back, and one while nobody knows, to try for all. It asks for itself again as long as somebody waits. */
+export const goOn = internalMutation({
+  args: {}, returns: v.null(),
+  handler: async (ctx) => {
+    const o = await ctx.db.query("outages").first(), now = Date.now(), most = o ? 1 : FEW;
+    if (o && (!o.until || o.until > now || (o.probe && o.probe.until > now))) return null;
+    const paused = await some(budget(4_000_000), ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "paused")), 500), waiting = paused.filter((r) => r.stage === WAITING && !r.deletedAt && r.command !== "resume"), next = waiting.slice(0, most);
+    for (const r of next) {
+      // An action that still holds it hears of it with its next beat.
+      if (r.lease && (r.leaseUntil ?? 0) > now) await ctx.db.patch(r._id, { command: "resume", updatedAt: now });
+      else await ctx.db.patch(r._id, { status: "queued", pause: undefined, stage: undefined, command: undefined, updatedAt: now });
+    }
+    if (next.length) await wakeFor(ctx, next.map((r) => r.subject));
+    if (o ? waiting.length : waiting.length > most) await ctx.scheduler.runAfter(o ? REST : 0, internal.listen.goOn, {});
+    return null;
+  },
+});
 /** Frees what was set aside for listening by whoever isn't coming back, with what it had asked. */
 export async function freeHold(ctx: MutationCtx, hold: Doc<"holds">) {
   const rows = hold.run ? await ctx.db.query("heard").withIndex("by_run", (q) => q.eq("run", hold.run!)).take(FEW) : [], row = rows.find((r) => r.asked?.ref === hold.ref);
-  if (!row) return void (await ctx.runMutation(internal.credits.settle, { ref: hold.ref, model: "", usage: null }));
+  if (!row) return void (await settleHold(ctx, { ref: hold.ref, model: "", usage: null }));
   await unanswered(ctx, row);
   await ctx.db.patch(row._id, { asked: undefined });
 }
@@ -66,14 +112,19 @@ export const fresh = internalMutation({
 
 /** `key` is a clip's file, or a stretch of a link. A test that took it before, on a host that died, has it at once. */
 export const take = internalMutation({
-  args: { uuid: v.string(), lease: v.string(), key: v.string() }, returns: v.union(v.object({ kept: v.string() }), v.object({ no: v.string() }), v.object({ mine: v.boolean() })),
-  handler: async (ctx, { uuid, lease, key }) => {
+  args: { uuid: v.string(), lease: v.string(), key: v.string(), /** What listening to all of it sets aside, in the books' units. */ needs: v.optional(v.number()) }, returns: v.union(v.object({ kept: v.string() }), v.object({ no: v.string() }), v.object({ mine: v.boolean() })),
+  handler: async (ctx, { uuid, lease, key, needs }) => {
     const run = await runOf(ctx, uuid), now = Date.now();
     if (!run || run.lease !== lease) fail("lost_lease", "Another runner has this test.");
     const row = await rowOf(ctx, run.team, key);
     if (row?.body !== undefined) { await ctx.db.patch(row._id, { at: now }); return { kept: row.body }; }
     if (row?.no && row.no.until > now) return { no: row.no.why };
     if (row && row.run !== run._id && row.until > now) return { mine: false };
+    // Groups that share a limit: the one whose share has room for it listens for all, and the others wait for that one.
+    if (run.study && needs !== undefined && run.limit < needs && row?.run !== run._id) {
+      const others = await ctx.db.query("runs").withIndex("by_study", (q) => q.eq("study", run.study)).take(FEW);
+      if (others.some((r) => r.team === run.team && !r.deletedAt && ["queued", "running", "paused"].includes(r.status) && r.limit >= needs)) return { mine: false };
+    }
     const claim = { run: run._id, until: now + CLAIM, at: now };
     // Another test has all of its own tries.
     if (row && row.run !== run._id) { await unanswered(ctx, row); await ctx.db.patch(row._id, { ...claim, tries: undefined, asked: undefined, no: undefined }); }
@@ -82,16 +133,25 @@ export const take = internalMutation({
   },
 });
 
-/** Written down before each try, so one whose host dies with it counts and is booked too. */
+/**
+ * Written down before each try, so one whose host dies with it counts and is booked too. "never" when the test has had all of its tries. While Google is out of
+ * reach only one test asks, for all: "wait" for the others, and "soon" for the other clips of that one.
+ */
 export const begin = internalMutation({
-  args: { uuid: v.string(), lease: v.string(), key: v.string(), ref: v.string(), model: v.string(), guess: usage }, returns: v.boolean(),
+  args: { uuid: v.string(), lease: v.string(), key: v.string(), ref: v.string(), model: v.string(), guess: usage }, returns: v.union(v.literal("go"), v.literal("never"), v.literal("soon"), v.literal("wait")),
   handler: async (ctx, { uuid, lease, key, ref, model, guess }) => {
     const run = await runOf(ctx, uuid);
     if (!run || run.lease !== lease) fail("lost_lease", "Another runner has this test.");
     const row = await rowOf(ctx, run.team, key), tries = row?.tries ?? 0, now = Date.now();
-    if (!row || row.run !== run._id || tries >= MOST_TRIES) return false;
-    await ctx.db.patch(row._id, { tries: tries + 1, asked: { ref, model, guess }, until: now + CLAIM, at: now });
-    return true;
+    if (!row || row.run !== run._id || tries >= MOST_TRIES) return "never";
+    const o = await ctx.db.query("outages").first();
+    if (o?.until) {
+      if (o.until > now) return "wait";
+      if (o.probe && o.probe.until > now) return o.probe.run === run._id ? "soon" : "wait";
+      await ctx.db.patch(o._id, { probe: { run: run._id, key, until: now + PROBE } });
+    }
+    await ctx.db.patch(row._id, { tries: tries + 1, asked: { ref, model, guess, at: now }, until: now + CLAIM, at: now });
+    return "go";
   },
 });
 
@@ -104,7 +164,8 @@ export const keep = internalMutation({
   handler: async (ctx, { uuid, key, body, ref, model, usage: used, lost }) => {
     const run = await runOf(ctx, uuid), row = run && (await rowOf(ctx, run.team, key)), late = !run || !row || row.body !== undefined || row.asked?.ref !== ref;
     const add = (a: typeof used, b?: typeof used) => (b ? { input: a.input + b.input, output: a.output + b.output, cacheRead: a.cacheRead + b.cacheRead, cacheWrite: a.cacheWrite + b.cacheWrite } : a);
-    await ctx.runMutation(internal.credits.settle, late ? { ref, model, usage: null, lost: add(used, lost) } : { ref, model, usage: used, ...(lost ? { lost } : {}) });
+    await settleHold(ctx, late ? { ref, model, usage: null, lost: add(used, lost) } : { ref, model, usage: used, ...(lost ? { lost } : {}) });
+    await reached(ctx);
     if (late) return null;
     await ctx.db.patch(row._id, { body, run: run._id, until: 0, at: Date.now(), tries: undefined, asked: undefined, no: undefined });
     const id = ctx.db.normalizeId("assets", key), clip = id ? await ctx.db.get(id) : null;
@@ -113,14 +174,21 @@ export const keep = internalMutation({
   },
 });
 
-/** Gives up a claim, so whoever waits for it needn't wait until it runs out. The tries of a test that goes on elsewhere stay counted. `no` is for a clip nobody can listen to, for the next `ms`. */
+/**
+ * Gives up a claim, so whoever waits for it needn't wait until it runs out. The tries of a test that goes on elsewhere stay counted. `no` is for a clip nobody can
+ * listen to, for the next `ms`. `google` says whether Google answered at all, and `free` that the try never got there, so it doesn't count.
+ */
 export const drop = internalMutation({
-  args: { uuid: v.string(), key: v.string(), no: v.optional(v.object({ why: v.string(), ms: v.number() })) }, returns: v.null(),
-  handler: async (ctx, { uuid, key, no }) => {
+  args: { uuid: v.string(), key: v.string(), no: v.optional(v.object({ why: v.string(), ms: v.number() })), google: v.optional(v.union(v.literal("reached"), v.literal("missed"))), free: v.optional(v.boolean()) }, returns: v.null(),
+  handler: async (ctx, { uuid, key, no, google, free }) => {
     const run = await runOf(ctx, uuid), row = run && (await rowOf(ctx, run.team, key));
+    if (google === "reached") await reached(ctx);
+    else if (run && google === "missed") await missed(ctx, run._id, key);
+    // Stopped while it tried for all: the next one may.
+    else if (run) { const o = await ctx.db.query("outages").first(); if (o?.probe?.run === run._id && o.probe.key === key) await ctx.db.patch(o._id, { probe: undefined }); }
     if (!row || row.body !== undefined || row.run !== run._id) return null;
     if (no) await ctx.db.patch(row._id, { until: 0, asked: undefined, tries: undefined, no: { why: no.why, until: Date.now() + no.ms } });
-    else if (row.tries || row.no) await ctx.db.patch(row._id, { until: 0, asked: undefined }); else await ctx.db.delete(row._id);
+    else if ((row.tries ?? 0) > (free ? 1 : 0) || row.no) await ctx.db.patch(row._id, { until: 0, asked: undefined, tries: Math.max(0, (row.tries ?? 0) - (free ? 1 : 0)) }); else await ctx.db.delete(row._id);
     return null;
   },
 });
@@ -139,11 +207,10 @@ export const forget = internalMutation({
 type Told = { type?: unknown; files?: { asset?: unknown; mime?: unknown }[]; fields?: { link?: unknown; seconds?: unknown } };
 /**
  * Refuses tests that would have to wait at once. Listening sets money aside for all clips before the first, and that is more than it takes in the end: so
- * the team needs that much free, and each test a limit of that much. One film for several groups is listened to once. What was listened to before needs nothing.
+ * the team needs that much free, and the test a limit of that much. One film for several groups is listened to once, by one that has the room. What was listened to before needs nothing.
  */
 export async function roomToListen(ctx: QueryCtx | MutationCtx, team: Doc<"teams">, user: Id<"users"> | undefined, tests: { body: string; limit: number }[]) {
-  const seen = new Set<string>();
-  let need = 0;
+  const films = new Map<string, { aside: number; limits: number[] }>();
   for (const t of tests) {
     let s: Told = {};
     try { s = (JSON.parse(t.body) as { setup?: { subject?: Told } }).setup?.subject ?? {}; } catch { /* Told by whoever reads the body for good. */ }
@@ -152,10 +219,10 @@ export async function roomToListen(ctx: QueryCtx | MutationCtx, team: Doc<"teams
     const keys = id ? Array.from({ length: clipsOf(seconds) }, (_, n) => `youtube:${id}:${n * CLIP}-${Math.min(seconds, (n + 1) * CLIP)}`) : (s.files ?? []).flatMap((f) => (CLIPS.includes(String(f.mime)) ? [String(f.asset)] : []));
     if (keys.length && (await Promise.all(keys.map((k) => rowOf(ctx, team._id, k)))).every((row) => row?.body !== undefined)) continue;
     const aside = setAside(seconds, kind, { model: listenOf(await ctx.db.query("settings").first()).model });
-    if (t.limit < aside) fail("invalid", `Listening to this sets aside up to ${whole(aside)} until it is done, so give the test a limit of at least that.`);
-    if (!seen.has(keys.join())) need += aside;
-    seen.add(keys.join());
+    films.set(keys.join(), { aside, limits: [...(films.get(keys.join())?.limits ?? []), t.limit] });
   }
+  for (const { aside, limits } of films.values()) if (Math.max(...limits) < aside) fail("invalid", `Listening to this sets aside up to ${whole(aside)} until it is done, ${limits.length > 1 ? "and no group’s share of the limit has room for that. Raise the limit, so that one group gets as much." : "so give the test a limit of at least that."}`);
+  const need = [...films.values()].reduce((n, f) => n + f.aside, 0);
   if (need && team.balance - team.held < need && (await payer(ctx, team, user, false)) === "credit") fail("credit", `Listening to this sets aside up to ${whole(need)} until it is done, and the team has ${Math.max(0, Math.floor((team.balance - team.held) / CREDIT)).toLocaleString("en-US")} free. What it doesn’t take comes back. Add credits first.`);
 }
 /** In whole credits, rounded up: nobody should fall short of it by a part of one. */

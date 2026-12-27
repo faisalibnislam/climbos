@@ -33,6 +33,8 @@ export interface Brain { send(request: Request, signal: AbortSignal): Promise<Re
 
 /** Said when the service stayed busy. Here and not beside the engine that says it, since a page reads it too. */
 export const BUSY_PAUSE = "The AI service is busy, so the test is paused. Resume it to try again.";
+/** Said while nobody can listen to films and recordings. The test goes on by itself once somebody can. */
+export const LISTEN_PAUSE = "climbOS can’t listen to anything right now, so the test waits. It goes on by itself.";
 export const replyText = (r: Reply) => r.content.filter((b) => b.type === "text").map((b) => String(b.text ?? "")).join("");
 
 /** More credit, a higher limit for the test, or a higher monthly limit at climbOS. */

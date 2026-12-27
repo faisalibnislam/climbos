@@ -1,6 +1,6 @@
 // The one request that listens, against a stand-in for Google that keeps files and answers what a test tells it to. Nothing here leaves this computer.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { Away, Cut, describeClip, Refused, Silent, TRY, Unfit, type Ask, type Clip } from "./gemini";
+import { Away, Cut, describeClip, Refused, Silent, TRY, Unfit, Unreached, type Ask, type Clip } from "./gemini";
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const KEY = "AIza-a-stand-in-that-is-secret", BASE = "https://google.test", FILE = "https://files.test/clip";
@@ -40,7 +40,7 @@ const google = { key: KEY, base: BASE, model: "gemini-3.8-flash", pause: async (
 const listen = (c: Clip = clip, a: Partial<Ask> = {}, signal = new AbortController().signal) => describeClip(google, c, { ...ask, ...a }, signal);
 const asked = () => calls.filter((c) => c.url.endsWith("/interactions")).map((c) => c.body!);
 const words = (body: Any) => (body.input as Any[]).filter((p) => p.type === "text").map((p) => p.text).join("\n");
-const failed = async (work: Promise<unknown>) => await work.then(() => { throw new Error("It worked"); }, (e: unknown) => e as Error & { lost?: unknown });
+const failed = async (work: Promise<unknown>) => await work.then(() => { throw new Error("It worked"); }, (e: unknown) => e as Error & { lost?: unknown; guess?: unknown });
 
 describe("what Google is sent", () => {
   test("the clip as a file, one question about it, and the shape of the answer", async () => {
@@ -93,7 +93,7 @@ describe("the file at Google", () => {
   test("and when the test is stopped while it listens", async () => {
     const stop = new AbortController();
     answers = [async () => { stop.abort(new Error("Stopped")); stop.signal.throwIfAborted(); return new Response(); }];
-    const e = await failed(listen(clip, {}, stop.signal)); expect(e).toBeInstanceOf(Cut); expect(e.lost).toEqual(ask.guess); gone();
+    const e = await failed(listen(clip, {}, stop.signal)); expect(e).toBeInstanceOf(Cut); expect(e).toMatchObject({ lost: null, guess: null }); gone();
   });
   test("one that can't be deleted doesn't spoil the answer", async () => {
     const was = fetch; vi.stubGlobal("fetch", async (u: string, i?: RequestInit) => (i?.method === "DELETE" ? new Response("{}", { status: 500 }) : was(u, i)));
@@ -164,9 +164,16 @@ describe("Google away", () => {
     const was = fetch; let n = 0; vi.stubGlobal("fetch", async (u: string, i?: RequestInit) => (u.includes("session") && !n++ ? new Response("{}", { status: 503 }) : was(u, i)));
     expect((await listen()).moments).toEqual(good); expect(calls.filter((c) => c.url.endsWith("/upload/v1beta/files"))).toHaveLength(2); expect(calls.filter((c) => c.url === FILE)).toHaveLength(1);
   });
-  test("without a word: the try is over, and what it likely took is booked, as it may be billed", async () => {
-    answers = [says([moment(0, 45)]), () => { throw new TypeError("The connection broke"); }];
-    const e = await failed(listen()); expect(e).toBeInstanceOf(Silent); expect(asked()).toHaveLength(2); expect(e.lost).toEqual({ input: 12_000, output: 1900, cacheRead: 0, cacheWrite: 0 });
+  test("broken off after five seconds: the try is over, and what it likely took is told apart from what is known", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] }); const breaks = (ms: number) => () => { vi.setSystemTime(Date.now() + ms); throw new TypeError("The connection broke"); };
+    answers = [says([moment(0, 45)]), breaks(5000)];
+    const e = await failed(listen()); expect(e).toBeInstanceOf(Silent); expect(asked()).toHaveLength(2); expect(e).toMatchObject({ lost: { input: 5000, output: 1000 }, guess: ask.guess });
+    // Sooner than that it hardly got there.
+    answers = [breaks(4999)]; const soon = await failed(listen()); expect(soon).toBeInstanceOf(Unreached); expect(soon).toMatchObject({ lost: null, guess: null }); vi.useRealTimers();
+  });
+  test("stopped after five seconds, with what it likely took", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] }); const stop = new AbortController(); answers = [() => { vi.setSystemTime(Date.now() + 5000); stop.abort(new Error("Stopped")); stop.signal.throwIfAborted(); return new Response(); }];
+    expect(await failed(listen(clip, {}, stop.signal))).toMatchObject({ name: "Cut", lost: null, guess: ask.guess }); vi.useRealTimers();
   });
   test("for five minutes: one try takes no longer, whatever it was waiting for", async () => {
     vi.useFakeTimers(); answers = [says([moment(0, 45)]), () => new Promise<Response>(() => {})];
@@ -185,7 +192,7 @@ describe("Google away", () => {
     answers = [() => Response.json({ error: { code: "invalid_request" } }, { status: 400 })]; expect(await failed(listen())).toMatchObject({ lasts: false });
   });
   test("for longer, or for the day, isn't the clip's fault", async () => {
-    answers = [() => Response.json({ error: { code: "service_unavailable" } }, { status: 503 })]; const busy = await failed(listen()) as Away; expect(busy).toBeInstanceOf(Away); expect(asked()).toHaveLength(4);
+    answers = [() => Response.json({ error: { code: "service_unavailable" } }, { status: 503 })]; expect(await failed(listen())).toBeInstanceOf(Unreached); expect(asked()).toHaveLength(4);
     calls = []; answers = [() => Response.json({ error: { code: "quota_exceeded" } }, { status: 429 })]; expect(await failed(listen())).toBeInstanceOf(Away); expect(asked()).toHaveLength(1);
     calls = []; answers = [() => Response.json({ error: { code: "authentication" } }, { status: 401 })]; expect(await failed(listen())).toBeInstanceOf(Away); expect(asked()).toHaveLength(1);
   });

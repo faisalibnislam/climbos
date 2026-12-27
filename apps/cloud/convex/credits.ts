@@ -1,15 +1,15 @@
 // The ledger, and the gate in front of every call to Claude.
 // The books always balance: balance = sum(ledger.amount) - sum(usage.charge).
-import { v } from "convex/values";
+import { v, type ObjectType } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { budget, some } from "./bodies";
 import { caller, limit, member, note } from "./access";
 import { DAY, env, fail, MINUTE, unseal } from "./lib";
-import { listenOf, monthLimit, SEALED_FOR, runningLow, warnLow } from "./models";
+import { GUESSES, listenOf, monthLimit, SEALED_FOR, runningLow, warnLow } from "./models";
 import { charge, cost, CREDIT, creditsOf, LISTENERS, MODELS, PACKS, saysCredits, sold } from "./money";
-import { addTo, listeningNow, monthNow, roomy, spentIn } from "./months";
+import { addTo, guessedIn, listeningNow, monthNow, roomy, spentIn } from "./months";
 import { freeHold } from "./listen";
 import { job, usage } from "./schema";
 import { payer } from "./teams";
@@ -104,7 +104,9 @@ export const reserve = internalMutation({
       // The last part of the budget is for tests that run, so nothing else starts in it.
       if (!("lease" in args.by) && (await runningLow(ctx))) return { ok: false as const, reason: "month" as const };
       const most = (listens ? listenOf(settings).monthLimit : monthLimit(settings)) - spend, now = (await roomy(ctx, month, most)) ? null : await spentIn(ctx, month);
-      if (now && now.cost + now.held > most) return { ok: false as const, reason: "month" as const };
+      // When Google hangs, guesses about what it may bill mustn't stop every customer: past their part of the limit they only stand in the books.
+      const guessed = now && listens && now.cost + now.held > most ? ((await spentIn(ctx, guessedIn(month)))?.cost ?? 0) - listenOf(settings).monthLimit * GUESSES : 0;
+      if (now && now.cost + now.held - Math.max(0, guessed) > most) return { ok: false as const, reason: "month" as const };
       if (!now && most < 0) return { ok: false as const, reason: "month" as const };
       await addTo(ctx, month, 0, spend);
     }
@@ -130,33 +132,37 @@ async function release(ctx: MutationCtx, hold: Doc<"holds">) {
   if (run) await ctx.db.patch(run._id, { held: Math.max(0, run.held - hold.amount) });
 }
 
-/** Charges what the call really cost and frees the rest. `usage: null` when the call failed and cost nothing. `lost` is what answers cost that nobody could use: climbOS pays for those. */
-export const settle = internalMutation({
-  args: { ref: v.string(), model: v.string(), usage: v.union(usage, v.null()), lost: v.optional(usage) },
-  handler: async (ctx, args) => {
-    const hold = await ctx.db.query("holds").withIndex("by_ref", (q) => q.eq("ref", args.ref)).unique();
-    if (!hold) return null; // settled already, or the hold ran out and the call is ours to pay
-    await release(ctx, hold);
-    if (args.lost) {
-      const spent = cost(args.model, args.lost), row = { team: hold.team, cost: spent, charge: 0, customKey: hold.customKey, house: hold.house, lost: true, job: hold.job }, run = hold.run ? await ctx.db.get(hold.run) : null;
-      if (hold.month) await addTo(ctx, hold.month, spent, 0);
-      await ctx.db.insert("usage", { ...row, run: hold.run, ref: `${args.ref}:lost`, model: args.model, ...args.lost, act: hold.act, label: hold.label, kind: hold.kind, by: hold.by, at: Date.now() });
-      await tallyCall(ctx, row);
-      if (run) await ctx.db.patch(run._id, { cost: (run.cost ?? 0) + spent });
-    }
-    if (!args.usage) return null;
-    const spent = cost(args.model, args.usage), free = hold.customKey || hold.house, paid = free ? 0 : charge(spent);
-    if (hold.month) { await addTo(ctx, hold.month, spent, 0); if (hold.job !== "listen" && !(await roomy(ctx, hold.month, monthLimit(await ctx.db.query("settings").first())))) await warnLow(ctx); }
-    await ctx.db.insert("usage", { team: hold.team, run: hold.run, ref: args.ref, model: args.model, ...args.usage, cost: spent, charge: paid, customKey: hold.customKey, house: hold.house, job: hold.job, act: hold.act, label: hold.label, kind: hold.kind, by: hold.by, at: Date.now() });
-    await tallyCall(ctx, { team: hold.team, cost: spent, charge: paid, customKey: hold.customKey, house: hold.house, job: hold.job });
-    const team = await ctx.db.get(hold.team);
-    if (team && paid) { await ctx.db.patch(team._id, { balance: team.balance - paid }); await topUpIfLow(ctx, { ...team, balance: team.balance - paid }); }
-    const run = hold.run ? await ctx.db.get(hold.run) : null;
-    const counted = charge(spent);
-    if (run) await ctx.db.patch(run._id, { charged: run.charged + counted, cost: (run.cost ?? 0) + spent, ...(hold.house ? { house: true } : {}) });
-    return { charged: counted, total: (run?.charged ?? 0) + counted };
-  },
-});
+/**
+ * Charges what the call really cost and frees the rest. `usage: null` when the call failed and cost nothing. `lost` is what answers cost that nobody could use,
+ * and `guessed` what a request likely cost that got no answer: climbOS pays for both. `cut` is such a guess for a request the team itself broke off. The team
+ * pays for that, as for an answer of Claude's that broke off, and never more than was set aside.
+ */
+const settled = { ref: v.string(), model: v.string(), usage: v.union(usage, v.null()), lost: v.optional(usage), guessed: v.optional(usage), cut: v.optional(usage) };
+export async function settleHold(ctx: MutationCtx, args: ObjectType<typeof settled>) {
+  const hold = await ctx.db.query("holds").withIndex("by_ref", (q) => q.eq("ref", args.ref)).unique();
+  if (!hold) return null; // settled already, or the hold ran out and the call is ours to pay
+  await release(ctx, hold);
+  for (const [name, used] of [["lost", args.lost], ["guessed", args.guessed]] as const) {
+    if (!used) continue;
+    const spent = cost(args.model, used), row = { team: hold.team, cost: spent, charge: 0, customKey: hold.customKey, house: hold.house, lost: true, job: hold.job }, run = hold.run ? await ctx.db.get(hold.run) : null;
+    if (hold.month) { await addTo(ctx, hold.month, spent, 0); if (name === "guessed") await addTo(ctx, guessedIn(hold.month), spent, 0); }
+    await ctx.db.insert("usage", { ...row, run: hold.run, ref: `${args.ref}:${name}`, model: args.model, ...used, act: hold.act, label: hold.label, kind: hold.kind, by: hold.by, at: Date.now() });
+    await tallyCall(ctx, row);
+    if (run) await ctx.db.patch(run._id, { cost: (run.cost ?? 0) + spent });
+  }
+  const used = args.usage ?? args.cut;
+  if (!used) return null;
+  const spent = cost(args.model, used), counted = args.usage ? charge(spent) : Math.min(charge(spent), hold.amount), free = hold.customKey || hold.house, paid = free ? 0 : counted;
+  if (hold.month) { await addTo(ctx, hold.month, spent, 0); if (hold.job !== "listen" && !(await roomy(ctx, hold.month, monthLimit(await ctx.db.query("settings").first())))) await warnLow(ctx); }
+  await ctx.db.insert("usage", { team: hold.team, run: hold.run, ref: args.ref, model: args.model, ...used, cost: spent, charge: paid, customKey: hold.customKey, house: hold.house, job: hold.job, act: hold.act, label: hold.label, kind: hold.kind, by: hold.by, at: Date.now() });
+  await tallyCall(ctx, { team: hold.team, cost: spent, charge: paid, customKey: hold.customKey, house: hold.house, job: hold.job });
+  const team = await ctx.db.get(hold.team);
+  if (team && paid) { await ctx.db.patch(team._id, { balance: team.balance - paid }); await topUpIfLow(ctx, { ...team, balance: team.balance - paid }); }
+  const run = hold.run ? await ctx.db.get(hold.run) : null;
+  if (run) await ctx.db.patch(run._id, { charged: run.charged + counted, cost: (run.cost ?? 0) + spent, ...(hold.house ? { house: true } : {}) });
+  return { charged: counted, total: (run?.charged ?? 0) + counted };
+}
+export const settle = internalMutation({ args: settled, handler: settleHold });
 
 /**
  * Gives back what listening took for a test that ended because the rest couldn't be listened to. climbOS keeps the cost, and a second time finds nothing.

@@ -68,7 +68,7 @@ export default defineSchema({
     /** The most that key may spend in a calendar month (UTC), in micro-dollars. */
     monthLimit: v.optional(v.number()),
     /** Google, which listens and watches, since Claude can't: its key, sealed, the model, whether YouTube links are taken, and the most it may spend in a calendar month (UTC), in micro-dollars. */
-    listen: v.optional(v.object({ key: v.optional(v.object({ sealed: v.string(), tail: v.string(), addedAt: v.number() })), model: v.optional(v.string()), links: v.optional(v.boolean()), monthLimit: v.optional(v.number()), /** The month its owner was told that little of the limit is left. */ warned: v.optional(v.string()) })),
+    listen: v.optional(v.object({ key: v.optional(v.object({ sealed: v.string(), tail: v.string(), addedAt: v.number() })), model: v.optional(v.string()), links: v.optional(v.boolean()), monthLimit: v.optional(v.number()), /** The month its owner was told that little of the limit is left, and the one they were told how often Google left without an answer. */ warned: v.optional(v.string()), warnedGuess: v.optional(v.string()) })),
     /** Who sees a running test step by step: everyone (the default), only climbOS staff, or nobody. */
     liveView: v.optional(v.union(v.literal("everyone"), v.literal("staff"), v.literal("nobody"))),
     /** The accounts teams may connect. Each also needs its keys in the cloud's settings. */
@@ -97,7 +97,7 @@ export default defineSchema({
     text: v.string(), at: v.number(), /** When someone, or the payment itself, settled it. */ done: v.optional(v.number()), by: v.optional(v.id("users")),
   }).index("by_key", ["key"]).index("by_open", ["done", "at"]).index("by_team", ["team", "done"]),
   /** What climbOS's own key spent in a month, added up once a minute (months.ts). */
-  months: defineTable({ /** Such as 2026-12, or 2026-12:listening for Google's. */ month: v.string(), cost: v.number(), held: v.number() }).index("by_month", ["month"]),
+  months: defineTable({ /** Such as 2026-12, 2026-12:listening for Google's, or 2026-12:guessed for what of that is a guess. */ month: v.string(), cost: v.number(), held: v.number() }).index("by_month", ["month"]),
   /** What came since, in a few rows, so that many requests at once don't wait for the same one. */
   monthParts: defineTable({ month: v.string(), slot: v.number(), cost: v.number(), held: v.number() }).index("by_month", ["month", "slot"]),
 
@@ -431,9 +431,11 @@ export default defineSchema({
   runAssets: defineTable({ run: v.id("runs"), asset: v.id("assets") }).index("by_run", ["run"]).index("by_asset", ["asset"]),
   /** What Google wrote down of one clip, or of a stretch of a link, so it is never paid for twice (listen.ts). Without a `body`, `run` is listening to it until `until`. */
   heard: defineTable({ team: v.id("teams"), /** The clip's row in `assets`, or a link and its seconds. */ key: v.string(), /** Moments as JSON. */ body: v.optional(v.string()), run: v.id("runs"), until: v.number(), /** When it was last needed. */ at: v.number(),
-    /** How often `run` has asked Google about it, from host to host, and what of that has no answer yet: it is booked as `guess` when none comes. */ tries: v.optional(v.number()), asked: v.optional(v.object({ ref: v.string(), model: v.string(), guess: usage })),
+    /** How often `run` has asked Google about it, from host to host, and what of that has no answer yet: it is booked as `guess` when none comes. */ tries: v.optional(v.number()), asked: v.optional(v.object({ ref: v.string(), model: v.string(), guess: usage, at: v.optional(v.number()) })),
     /** Why nobody can listen to it, in the customer's words, and until when that is taken as it is. */ no: v.optional(v.object({ why: v.string(), until: v.number() })) })
     .index("by_key", ["team", "key"]).index("by_run", ["run"]).index("by_time", ["at"]),
+  /** While Google can't be reached: how many requests in a row, of all tests, got no answer. With `until` nobody asks before then, and after it one test at a time tries for all. One row, or none while all is well (listen.ts). */
+  outages: defineTable({ misses: v.number(), until: v.optional(v.number()), probe: v.optional(v.object({ run: v.id("runs"), key: v.string(), until: v.number() })) }),
   // What really happened after a test: a rate, or which side won. Kept next to the readers' grade, never turned into a forecast.
   outcomes: defineTable({
     team: v.id("teams"), run: v.id("runs"),

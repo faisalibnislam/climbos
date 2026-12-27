@@ -3,11 +3,12 @@ import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Doc, Id } from "../convex/_generated/dataModel";
 import { internal as i } from "../convex/_generated/api";
+import { WAITING } from "../convex/listen";
 import schema from "../convex/schema";
 import { b64url, DAY, randomToken, sha256 } from "../convex/lib";
 import { DOLLAR } from "../convex/money";
 import { BUSY } from "../convex/ready";
-import { BUSY_PAUSE } from "../../../packages/engine/src/claude";
+import { BUSY_PAUSE, LISTEN_PAUSE } from "../../../packages/engine/src/claude";
 
 const modules = import.meta.glob("../convex/**/*.ts");
 beforeEach(() => {
@@ -130,6 +131,9 @@ test("an email reads little: tests too large to read whole send none, and the re
 });
 
 describe("a paused test", () => {
+  test("that waits until climbOS can listen again tells nobody by email: it goes on by itself, and finds the pause by the engine's words", async () => {
+    const who = await setUp(), uuid = await run(who); await save(who, uuid, { status: "paused", pause: "owner", stage: LISTEN_PAUSE }); expect(await mails(who)).toEqual([]); expect(WAITING).toBe(LISTEN_PAUSE);
+  });
   test("says why, and that it waits", async () => {
     for (const [pause, stage, words] of [["limit", "", "500 credits"], ["credit", "", "out of credit"], ["month", "", "this month"], ["owner", BUSY_PAUSE, "busy"]] as const) {
       const who = await setUp(), uuid = await run(who);
