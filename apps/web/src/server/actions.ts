@@ -35,7 +35,7 @@ import { type Act, actIn, closeWindow, keepWindow, lookAt, openWindow } from "./
 import { begin as beginAudit } from "./intake";
 
 export const direct = [
-  "auth.changePassword", "auth.beginTotp", "auth.confirmTotp", "auth.checkSecond", "auth.renewRecovery", "auth.me", "auth.seen", "auth.sessions", "auth.endSession", "auth.rename", "auth.chooseTeam",
+  "auth.changePassword", "auth.finish", "auth.beginTotp", "auth.confirmTotp", "auth.turnOffTotp", "auth.proveByPassword", "auth.sendProof", "auth.proveByCode", "auth.checkSecond", "auth.renewRecovery", "auth.me", "auth.seen", "auth.sessions", "auth.endSession", "auth.rename", "auth.chooseTeam",
   "teams.create", "teams.rename", "teams.setDefaults", "teams.invite", "teams.cancelInvite", "teams.answerInvite", "teams.setRole", "teams.remove", "teams.handOver", "teams.destroy",
   "teams.setBranding", "teams.setDomain", "teams.history", "credits.history", "credits.balance", "credits.checkout", "spending.list", "spending.steps",
   "runs.list", "runs.get", "runs.line", "runs.pair", "runs.file", "runs.control", "runs.remove", "runs.rename", "runs.sets",

@@ -1,5 +1,5 @@
 // Sign-in with Google, in place of the password. Google only proves the address; the backend still decides who may enter,
-// and the authenticator code still follows. The secret never leaves this server.
+// and the authenticator code still follows for those who turned it on. The secret never leaves this server.
 import "server-only";
 import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { site } from "./cloud";

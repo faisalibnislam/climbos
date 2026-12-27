@@ -1,5 +1,5 @@
 "use client";
-// Talks to this site's own server, keeps answers for a moment, and asks for a fresh authenticator code when a change needs one.
+// Talks to this site's own server, keeps answers for a moment, and asks who is there when a change needs to be sure.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Calls } from "@/server/actions";
 

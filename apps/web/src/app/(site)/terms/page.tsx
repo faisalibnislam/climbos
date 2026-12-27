@@ -6,13 +6,13 @@ export const metadata = meta("/terms");
 
 export default function Terms() {
   return (
-    <Legal title="Terms of service" date="23 December 2026">
+    <Legal title="Terms of service" date="28 December 2026">
       <p>These terms cover climbos.app, the API and the MCP connection, provided by Space Cherries LLC, a Virginia limited liability company, 5242 Elbetee Lane, Alexandria, VA 22312, United States (“we”). By creating an account you agree to them. If you use climbOS for a business, you agree on its behalf.</p>
 
       <h2>Your account</h2>
       <ul>
         <li>You must be at least 18 and able to agree to these terms.</li>
-        <li>Keep your authenticator app and recovery codes safe. You are responsible for what happens in your account and with your API keys.</li>
+        <li>Keep your password safe, and your authenticator app and recovery codes if you use two-factor authentication. You are responsible for what happens in your account and with your API keys.</li>
         <li>The owner of a team decides who is in it and can see its reports, its balance and its members.</li>
       </ul>
 

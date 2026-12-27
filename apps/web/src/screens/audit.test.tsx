@@ -240,14 +240,6 @@ test("a comparison that couldn’t load doesn’t claim it was deleted", async (
   expect(said()).toContain("climbOS had a problem."); expect(said()).not.toContain("deleted");
 });
 
-test("setting up the authenticator can be tried again", async () => {
-  const { SignIn } = await import("./sign-in"); let n = 0;
-  server.answer = (fn) => (fn === "auth.me" ? { stage: "setup", needsName: false } : fn === "auth.beginTotp" ? (n++ ? { secret: "ABCD", uri: "otpauth://totp/x?secret=ABCD" } : refuse("Try later.", "server")) : null);
-  await draw(<SignIn next="/app" isNew={false} start={{ stage: "setup", email: "a@example.com", needsName: false }} />); await wait();
-  expect(said()).toContain("Try later."); await click("button", "Try again"); await wait();
-  expect(find("img", "QR code for your authenticator app")).toBeDefined();
-});
-
 test("a real rate is typed before it can be added", async () => {
   const { RealResults } = await import("./real-results"); let added: unknown;
   server.answer = (fn, a) => { if (fn === "outcomes.add") added = a; return fn === "outcomes.forRun" ? { subject: "website", sides: 0, side: 0, outcomes: [], grade: null, signals: {}, canRemoveAny: false } : null; };

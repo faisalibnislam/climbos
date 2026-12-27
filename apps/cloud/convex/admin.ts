@@ -46,7 +46,7 @@ export const totals = internalQuery({
   },
 });
 
-const userRow = (u: Doc<"users">) => ({ id: u._id, email: u.email, name: u.name, picture: pictureOf(u), staff: u.staff, suspended: Boolean(u.suspended), customKeyAllowed: Boolean(u.customKeyAllowed), fixesAllowed: Boolean(u.fixesAllowed), house: Boolean(u.house), createdAt: u.createdAt });
+const userRow = (u: Doc<"users">) => ({ id: u._id, email: u.email, name: u.name, picture: pictureOf(u), staff: u.staff, suspended: Boolean(u.suspended), customKeyAllowed: Boolean(u.customKeyAllowed), fixesAllowed: Boolean(u.fixesAllowed), house: Boolean(u.house), twoFactor: Boolean(u.totp), createdAt: u.createdAt });
 const teamRow = async (ctx: QueryCtx, t: Doc<"teams">) => ({
   id: t._id, name: t.name, owner: (await ctx.db.get(t.owner))?.email ?? "", balance: t.balance, customKeyAllowed: Boolean(t.customKeyAllowed), fixesAllowed: Boolean(t.fixesAllowed), house: Boolean(t.house), hasKey: Boolean(t.customKey), createdAt: t.createdAt, /** One of the owner's own teams, which have the Mac app. */ mac: await ownersTeam(ctx, t),
 });
@@ -190,7 +190,7 @@ export const resetSecond = internalMutation({
     for (const s of await ctx.db.query("sessions").withIndex("by_user", (q) => q.eq("user", args.user)).take(200)) await ctx.db.delete(s._id);
     await note(ctx, `${me.user.email} reset the authenticator app`, { user: args.user });
     const them = await ctx.db.get(args.user);
-    if (them) await send(ctx, them.email, "Your climbOS authenticator was reset", `climbOS staff reset the authenticator app of your account. You were signed out everywhere, and you set up a new one the next time you sign in.\n\nIf you didn’t ask for this, change your password now and reply to this email.`);
+    if (them) await send(ctx, them.email, "Your climbOS authenticator was reset", `climbOS staff reset the authenticator app of your account. You were signed out everywhere, and signing in no longer takes a code. You can turn two-factor authentication on again in Settings.\n\nIf you didn’t ask for this, change your password now and reply to this email.`);
   },
 });
 
