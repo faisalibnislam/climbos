@@ -7,6 +7,7 @@ import { call, first, Problem, refresh, useAct, type Answer, useData } from "@/l
 import { heldPage, pageLine, togetherName } from "@/lib/journey";
 import { lineSays } from "@/lib/waiting-line";
 import { DOLLAR, lower, money, plural, when } from "@/lib/format";
+import { isMedia } from "@/lib/media-words";
 import { playHere, useMac } from "@/lib/mac";
 import { Button, ButtonLink, Confirm, cx, Empty, Icon, type IconName, Meter, Notice, PageHeader, Select, Tip, Waiting } from "@/ui/kit";
 import { ChatLink, useChatStatus } from "./chat-app";
@@ -94,7 +95,7 @@ export const moodIcon: Record<Mood, IconName> = { delighted: "star", interested:
 export const isNegative = (m: Mood) => ["confused", "frustrated", "suspicious", "bored"].includes(m);
 
 /** What the Stop dialog says. A chat app plays on the person's own plan, so it cost the team nothing. */
-export const stopText = (setup: Setup, chat: boolean) => `${wordsOf(setup).Many} who are still ${liveWords(setup).doing} are left out. Finished visits are kept.${chat ? "" : " What it has cost so far isn’t given back."}`;
+export const stopText = (setup: Setup, chat: boolean, listening = false) => `${wordsOf(setup).Many} who are still ${liveWords(setup).doing} are left out. Finished visits are kept.${chat ? "" : " What it has cost so far isn’t given back."}${listening ? " The listening that is under way is charged too." : ""}`;
 export function Live({ run, info, again }: { run: Run; info: Stored; again: () => void }) {
   const { team, me, role } = useApp(), runs = spends(role), [asks, setAsks] = useState(false), [ending, setEnding] = useState(false), [extra, setExtra] = useState(10), { busy, error, act } = useAct();
   // A command reaches the runner within a few seconds. Until then the screen says what was asked.
@@ -152,7 +153,7 @@ export function Live({ run, info, again }: { run: Run; info: Stored; again: () =
         <div className={cx("mx-auto w-full", WIDE)}>{held ? <p className="text-fg-2">{info.side === 2 ? "The people who sign up on the page appear here." : "The people who click the ad appear here."}</p> : info.detail ? <LiveDetail run={run} info={info} picked={picked} onPick={setPicked} /> : <ul id="live-people" className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3.5">{run.visits.map((v) => <VisitorCard key={v.id} run={info.uuid} test={run} visit={v} />)}</ul>}</div>
         </div>
       </div>
-      <Confirm open={asks} title="Stop the test?" text={stopText(run.setup, chat !== null)} cancel="Keep testing" onClose={() => setAsks(false)} actions={[{ title: "Stop without a report", danger: true, onClick: () => void control("cancel") }, ...(done ? [{ title: `Write report from ${done} finished`, onClick: () => void control("finish") }] : [])]} />
+      <Confirm open={asks} title="Stop the test?" text={stopText(run.setup, chat !== null, isMedia(run.setup.subject?.type) && run.visits.every((v) => !v.steps.length))} cancel="Keep testing" onClose={() => setAsks(false)} actions={[{ title: "Stop without a report", danger: true, onClick: () => void control("cancel") }, ...(done ? [{ title: `Write report from ${done} finished`, onClick: () => void control("finish") }] : [])]} />
     </>
   );
 }

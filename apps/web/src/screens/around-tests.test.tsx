@@ -123,4 +123,6 @@ describe("words for every type", () => {
 test("the Stop dialog says that nothing is given back, but not of a chat app's test", async () => {
   const { stopText } = await import("./test");
   expect(stopText(example.setup, false)).toBe("Visitors who are still browsing are left out. Finished visits are kept. What it has cost so far isn’t given back."); expect(stopText(example.setup, true)).not.toContain("cost");
+  // Listening is paid for from the moment it is asked for, also with a chat app, whose visitors cost nothing.
+  for (const chat of [false, true]) expect(stopText(example.setup, chat, true)).toContain("The listening that is under way is charged too.");
 });
