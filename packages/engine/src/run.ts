@@ -4,6 +4,7 @@ import { kindOf, type Kind } from "./kinds/index.ts";
 import { askAssistant, NoAnswer } from "./answer.ts";
 import { type Brain, BUSY_PAUSE, chatApp, ClaudeError, NOT_BY_CHAT, Waited, type Waits, type Reply, type Request } from "./claude.ts";
 import { dollars } from "./prices.ts";
+import { workOf } from "./staying.ts";
 import { ENGINE_VERSION, promptsMark } from "./prompts.ts";
 import { settleSound } from "./sound.ts";
 import type { Blank } from "./blanks.ts";
@@ -343,6 +344,7 @@ export class RunEngine {
     const { run } = this, { setup } = run, { signal } = this.all, { store } = this.tools;
     if (!this.tools.material) throw new Error("This test can’t be played here.");
     const material = (this.material ??= await this.tools.material(signal));
+    run.work ??= workOf(material);
     const picture = async (name: string) => {
       const url = await store.link?.(name), jpeg = url ? null : await store.picture?.(name);
       if (url) return { url };
@@ -367,18 +369,21 @@ export class RunEngine {
       throw new Error(`No visitor finished, so there is nothing to report.${why ? ` The first problem was: ${why}` : ""}`);
     }
     await this.at({ stage: "writing" });
-    const { previous, store } = this.tools;
+    const { previous, store } = this.tools, parts = kindOf(run.setup).reads !== undefined;
+    // The report quotes the work and goes back to its parts. A test that goes on here after its reading ended elsewhere hasn't got it yet. Without it, the report rests on what people said.
+    const work = parts ? (this.material ??= (await this.tools.material?.(this.all.signal).catch((e: unknown) => { this.all.signal.throwIfAborted(); console.error("the work", e instanceof Error ? e.message : e); return null; })) ?? null) ?? undefined : undefined;
+    if (work) run.work ??= workOf(work);
     if (!run.reached) {
-      run.analysis = await new Analyst(this.brain, run.setup.reportModel, this.all.signal, true).analyse(run, run.site, run.audit, previous?.analysis as Analysis | undefined, this.tools.leanings);
+      run.analysis = await new Analyst(this.brain, run.setup.reportModel, this.all.signal, true).analyse(run, run.site, run.audit, previous?.analysis as Analysis | undefined, this.tools.leanings, work);
       run.reached = "drafted";
     }
     if (previous) run.previousRun = previous.id;
     if (run.reached === "drafted") {
       let analysis = run.analysis!;
       if (store.picture && !run.setup.quick) {
-        await this.at({ stage: "writing", detail: "Checking the findings against the screens" });
+        await this.at({ stage: "writing", detail: `Checking the findings against ${parts ? "the parts they name" : "the screens"}` });
         // The report is already there. A second look that fails takes nothing away from it.
-        try { analysis = await new Analyst(this.brain, run.setup.checkModel ?? run.setup.reportModel, this.all.signal, true).secondLook(run, analysis, (name) => store.picture!(name), previous, (await store.known?.().catch(() => [])) ?? []); }
+        try { analysis = await new Analyst(this.brain, run.setup.checkModel ?? run.setup.reportModel, this.all.signal, true).secondLook(run, analysis, (name) => store.picture!(name), previous, (await store.known?.().catch(() => [])) ?? [], work); }
         catch (e) { this.all.signal.throwIfAborted(); console.error("second look", e instanceof Error ? e.message : e); }
       }
       // Findings backed by neither a quote with a screen nor a failed check move to "Check with people". The rest get their severity from what happened, once: it starts from what the writer said.

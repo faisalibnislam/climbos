@@ -473,6 +473,16 @@ describe("a whole test", () => {
     // Each part is stored before the next is paid for.
     expect(t.saved.filter((v) => v.id === "V01" && "browsing" in v.status).map((v) => v.steps.length)).toEqual(expect.arrayContaining([0, 1, 2]));
   });
+  it("gives the report's writer the work, and keeps its parts' titles and never its text", async () => {
+    const t = engineOf(newRun(2), brainOf()), run = await t.engine.play(), asked = JSON.stringify(t.other.find((r) => r.job === "report"));
+    expect(asked).toContain("SECRET1");
+    expect(run.work).toMatchObject({ unit: "words", parts: work(3).pieces.map(({ title, from, to }) => ({ title, from, to })) });
+    expect(JSON.stringify(run.work)).not.toContain("SECRET");
+    // Without it, the report is written from what people said.
+    let given = false;
+    const lost = engineOf(newRun(2), brainOf(), { material: async () => { if (given) throw new Error("gone"); given = true; return work(3); } });
+    expect((await lost.engine.play()).status).toBe("finished");
+  });
   it("asks one at a time when a chat app answers", async () => {
     const b = brainOf();
     await engineOf(newRun(3, { visitorModel: "chat/ChatGPT" }), b).engine.play();
@@ -589,7 +599,7 @@ describe("a whole test", () => {
     it.each(["prepare", "situations", "report", "check"] as const)("keeps the answer of the %s call that was on its way", async (job) => {
       let engine: E.RunEngine, handed: Promise<void> | undefined;
       const run = newRun(2, { mode: "motivation" }), answers = (r: E.Request) => (r.job === "situations" ? { items: run.visits.map((v) => ({ visitor: v.id, situation: `Because ${v.id}` })) }
-        : r.job === "report" ? { ...draft, findings: [{ title: "Slow", area: "content", severity: "high", detail: "d", recommendation: "r", effort: "small", visitors: ["V01"], evidence: [{ visitor: "V01", step: 0 }] }] } : r.job === "check" ? { items: [{ finding: "F1", shown: "yes", why: "w", cause: "real", same_as: 0 }] } : undefined);
+        : r.job === "report" ? { ...draft, findings: [{ title: "Slow", area: "content", severity: "high", detail: "d", recommendation: "r", effort: "small", visitors: ["V01"], evidence: [{ visitor: "V01", step: 0 }] }] } : r.job === "check" ? { items: [{ finding: "F1", shown: "yes", why: "w", cause: "real", quote: "", same_as: 0 }] } : undefined);
       const t = hosted(run, brainOf(), async (r) => { if (r.job === job) { handed ??= engine.handOver(); await new Promise((go) => setTimeout(go, 5)); } return answers(r); });
       engine = t.engine;
       const played = engine.play().then((r) => r.status, (e: unknown) => e);
