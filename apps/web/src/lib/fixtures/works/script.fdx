@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<FinalDraft DocumentType="Script" Template="No" Version="5">
+  <Content>
+    <Paragraph Type="Action"><Text>FADE IN:</Text></Paragraph>
+    <Paragraph Number="1" Type="Scene Heading"><SceneProperties Length="1/8" Page="1" Title=""/><Text>INT. KITCHEN - DAY</Text></Paragraph>
+    <Paragraph Type="Action"><Text>Ada waits by </Text><Text Style="Bold">the kettle</Text><Text>.</Text><ScriptNote ID="1"><Paragraph><Text>Ask the props team for a red one.</Text></Paragraph></ScriptNote></Paragraph>
+    <Paragraph Type="Character"><Text>ADA</Text></Paragraph>
+    <Paragraph Type="Parenthetical"><Text>(not turning round)</Text></Paragraph>
+    <Paragraph Type="Dialogue"><Text>You’re late.</Text></Paragraph>
+    <Paragraph Number="2" Type="Scene Heading"><Text>EXT. YARD - NIGHT</Text></Paragraph>
+    <Paragraph><DualDialogue>
+      <Paragraph Type="Character"><Text>TOM</Text></Paragraph><Paragraph Type="Dialogue"><Text>I know &amp; I’m sorry.</Text></Paragraph>
+      <Paragraph Type="Character"><Text>ADA</Text></Paragraph><Paragraph Type="Dialogue"><Text>Don’t be.</Text></Paragraph>
+    </DualDialogue></Paragraph>
+  </Content>
+  <TitlePage><Content><Paragraph><Text>Ada Lark, 12 Mill Lane, +1 555 0100</Text></Paragraph></Content></TitlePage>
+</FinalDraft>

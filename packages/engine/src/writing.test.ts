@@ -1,0 +1,214 @@
+import { describe, expect, it } from "vitest";
+import { countWords, MOST_IN_PIECE, MOST_WORDS, pieces, sections, sectionsAt, tooLong, type Section, type WorkForm } from "./writing.ts";
+
+const SAID = ["The rain came early that year.", "Nobody in the valley had seen the like of it.", "Ada put the kettle on and waited for the van.", "“You’re late,” she said.", "He took off his hat and said nothing at all."];
+/** Prose of about this many words, in paragraphs of about 40. */
+const prose = (n: number, end = "\n\n") => { let out = "", had = 0; for (let i = 0; had < n; i++) { const s = SAID[i % 5]!; out += `${s}${i % 5 === 4 ? end : " "}`; had += countWords(s); } return `${out.trimEnd()}\n\n`; };
+const titles = (text: string, form: WorkForm) => sections(text, form).map((s) => s.title);
+const joined = (all: { text: string }[]) => all.map((s) => s.text).join("");
+const sizes = (s: Section[], form: WorkForm) => pieces(s, form).map((p) => countWords(p.text));
+const book = (chapters: number, words: number) => Array.from({ length: chapters }, (_, i) => `Chapter ${i + 1}\n\n${prose(words)}`).join("");
+/** What holds for every text: nothing is lost, nobody gets too much at once, and the numbers follow on. */
+function sound(s: Section[], form: WorkForm) {
+  const all = pieces(s, form), whole = joined(s);
+  if (!countWords(whole)) { expect(all).toEqual([]); return all; }
+  expect(joined(all)).toBe(whole);
+  let at = 0;
+  for (const p of all) {
+    expect(p.from).toBe(at);
+    expect(p.to).toBeGreaterThan(p.from);
+    expect(countWords(p.text)).toBeLessThanOrEqual(MOST_IN_PIECE);
+    expect(p.title.trim()).not.toBe("");
+    expect(p.text.isWellFormed()).toBe(true);
+    at = p.to;
+  }
+  expect(at).toBe(countWords(whole));
+  return all;
+}
+
+describe("counting words", () => {
+  it("counts them as people do, also where nobody writes spaces", () => {
+    expect([countWords(""), countWords(" — … "), countWords("Don’t stop, wörld")]).toEqual([0, 0, 3]);
+    expect(countWords("我们在图书馆看书")).toBeGreaterThan(3);
+    expect(countWords("我们在图书馆看书")).toBeLessThan(8);
+    expect(countWords("আমি বাংলায় গান গাই")).toBe(4);
+    expect(countWords("كتب الولد الدرس")).toBe(3);
+  });
+});
+
+describe("finding the parts of a text", () => {
+  it("knows chapters by number, in digits, letters and words", () => {
+    expect(titles("My Book\n\nChapter 1\n\nIt began.\n\nCHAPTER TWO\nIt went on.\n\nChapter III: The End\n\nIt ended.\n\nChapter twenty-one. After\n\nQuiet.", "novel")).toEqual(["Opening", "Chapter 1", "CHAPTER TWO", "Chapter III: The End", "Chapter twenty-one. After"]);
+    expect(titles("Prologue\n\nCold.\n\n1.\n\nWarm.\n\n2.\n\nHot.\n\nEpilogue\n\nCold again.", "novel")).toEqual(["Prologue", "1.", "2.", "Epilogue"]);
+    expect(titles("I\n\nOne thing.\n\nII\n\nAnother.\n\nIII\n\nThe last.", "story")).toEqual(["I", "II", "III"]);
+    expect(titles("Preface\n\nWhy.\n\nChapter 1\n\nRain.\n\nAbout the author\n\nAda.", "novel")).toEqual(["Preface", "Chapter 1", "About the author"]);
+    expect(titles("One\n\nA thing.\n\nTwo\n\nAnother.", "novel")).toEqual(["One", "Two"]);
+  });
+  it("knows chapters in other languages", () => {
+    expect(titles("第一章 雨\n\n下雨了。\n\n第二章\n\n天晴了。", "novel")).toEqual(["第一章 雨", "第二章"]);
+    expect(titles("অধ্যায় ১\n\nবৃষ্টি এল।\n\nঅধ্যায় ২\n\nরোদ উঠল।", "novel")).toEqual(["অধ্যায় ১", "অধ্যায় ২"]);
+    expect(titles("Kapitel 1\n\nEs regnete.\n\nKapitel 2\n\nEs war still.", "novel")).toEqual(["Kapitel 1", "Kapitel 2"]);
+    expect(titles("الفصل الأول\n\nجاء المطر.\n\nالفصل الثاني\n\nطلعت الشمس.", "novel")).toEqual(["الفصل الأول", "الفصل الثاني"]);
+  });
+  it("puts a part's name before its first chapter, and starts the numbers again in each part", () => {
+    expect(titles("Part One\n\nChapter 1\n\nRain.\n\nChapter 2\n\nSun.\n\nPart Two\n\nChapter 3\n\nSnow.", "novel")).toEqual(["Part One, Chapter 1", "Chapter 2", "Part Two, Chapter 3"]);
+    expect(titles("PART ONE\n\n1\n\nRain.\n\n2\n\nSun.\n\nPART TWO\n\n1\n\nSnow.\n\n2\n\nIce.", "novel")).toEqual(["PART ONE, 1", "2", "PART TWO, 1", "2"]);
+  });
+  it("doesn't take a sentence, a list or page numbers for headings", () => {
+    const none = (text: string) => expect(titles(text, "novel")).toEqual(["The whole text"]);
+    none("Part two of the plan was simple.\n\nChapter one was over before it began.\n\nPart one ended there.");
+    none("She wrote a list.\n\n1. milk\n2. bread\n3. rope\n\nThen she left.");
+    none("7\n\nthat was the number on the door.\n\nIntroductions were made all round.");
+    none(Array.from({ length: 6 }, (_, i) => `and then the road went on past the\n\n${i + 1}\n\nmill and over the hill`).join("\n\n"));
+  });
+  it("keeps a list of contents in one part, so it isn't forty chapters without words", () => {
+    const text = `My Book\n\nContents\n${Array.from({ length: 9 }, (_, i) => `Chapter ${i + 1} ..... ${i * 12 + 3}`).join("\n")}\n\nChapter 1\n\nRain.\n\nChapter 2\n\nSun.`;
+    expect(titles(text, "novel")).toEqual(["Opening", "Contents", "Chapter 1", "Chapter 2"]);
+    expect(joined(sections(text, "novel"))).toBe(text);
+  });
+  it("reads Markdown headings, at the level that parts the work", () => {
+    expect(titles("# How to brew\n\nHot water.\n\n## Beans\n\nFresh.\n\n## Water\n\nSoft.\n\n### Note\n\nNot too hot.", "article")).toEqual(["How to brew", "Beans", "Water"]);
+    expect(titles("# Part One\n\n## The *Boy*\n\nRain.\n\n## The Girl\n\nSun.\n\n# Part Two\n\n## The Dog\n\nSnow.", "novel")).toEqual(["Part One, The Boy", "The Girl", "Part Two, The Dog"]);
+    expect(titles("**Chapter 1**\n\nRain.\n\n**Chapter 2**\n\nSun.", "novel")).toEqual(["Chapter 1", "Chapter 2"]);
+    expect(titles("The title\n=========\n\nWords.\n\n```\n# not a heading\n# nor this\n```\n\nMore.", "article")).toEqual(["The title"]);
+  });
+  it("parts a story at its breaks when it has no chapters", () => {
+    expect(titles("Rain.\n\n***\n\nSun.\n\n* * *\n\nSnow.", "story")).toEqual(["Scene 1", "Scene 2", "Scene 3"]);
+    expect(titles("Chapter 1\n\nRain.\n\n***\n\nSun.\n\nChapter 2\n\nSnow.", "novel")).toEqual(["Chapter 1", "Chapter 2"]);
+  });
+  it("knows scenes, forced ones too", () => {
+    const text = "FADE IN:\n\nINT. KITCHEN - DAY\n\nAda waits.\n\nEXT. YARD - NIGHT\n\nRain.\n\nint./ext. van - moving\n\nHe drives.\n\n.THE ROOF, LATER #4A#\n\nWind.\n\n...and then nothing.\n\n12 INT. HALL - DAY 12\n\nQuiet.";
+    expect(titles(text, "script")).toEqual(["Opening", "INT. KITCHEN - DAY", "EXT. YARD - NIGHT", "int./ext. van - moving", "THE ROOF, LATER", "INT. HALL - DAY"]);
+    expect(titles("ACT I\n\nSCENE 1. A kitchen. Night.\n\nADA. You’re late.\n\nSCENE 2. The yard.\n\nTOM. I know.", "script")).toEqual(["ACT I, SCENE 1. A kitchen. Night.", "SCENE 2. The yard."]);
+    expect(titles("[HOOK]\nStop scrolling.\n\nINTRO:\nHi, I’m Ada.\n\nOutro (0:50)\nBye.", "videoScript")).toEqual(["HOOK", "INTRO", "Outro (0:50)"]);
+  });
+  it("gives one part when there is nothing to go by, and none for no words", () => {
+    for (const form of ["novel", "story", "script", "videoScript", "article"] as const) {
+      expect(sections("Just words.\n\nAnd more of them.", form)).toEqual([{ title: "The whole text", text: "Just words.\n\nAnd more of them." }]);
+      expect([sections("", form), sections(" \n\u200b\n ", form), pieces([], form)]).toEqual([[], [], []]);
+    }
+  });
+  it("loses nothing, whatever ends a line", () => {
+    for (const end of ["\n", "\r\n", "\r"]) {
+      const text = `\n\n  My Book\n\nChapter 1\n\n${prose(90)}\n\n***\n\nChapter 2\n\nSun.\n\n\n`.replaceAll("\n", end), found = sections(text, "novel");
+      expect(joined(found)).toBe(text);
+      expect(found.map((s) => s.title)).toEqual(["Opening", "Chapter 1", "Chapter 2"]);
+    }
+  });
+  it("takes headings a file marks itself", () => {
+    const text = "Rain\n\nIt rained.\n\nSun\n\nIt shone.";
+    expect(sectionsAt(text, [{ at: 0, end: 4, title: "Rain", level: 1 }, { at: text.indexOf("Sun"), end: text.indexOf("Sun") + 3, title: "Sun", level: 1 }], "novel")).toEqual([{ title: "Rain", text: "Rain\n\nIt rained.\n\n" }, { title: "Sun", text: "Sun\n\nIt shone." }]);
+  });
+  it("isn't slowed down by a text made to do that", () => {
+    const start = Date.now();
+    for (const bad of ["\n".repeat(300_000), " ".repeat(300_000), `Chapter 1${" ".repeat(300_000)}x`, "#".repeat(300_000), "* ".repeat(150_000), "1\n".repeat(100_000), "INT. A\n".repeat(50_000), "I".repeat(300_000), "[".repeat(300_000)]) for (const form of ["novel", "script", "article"] as const) sound(sections(bad, form), form);
+    expect(Date.now() - start).toBeLessThan(20_000);
+  }, 60_000);
+});
+
+describe("an article or a short story", () => {
+  it("starts with the headline and first lines, then goes on in steps of about 400 words", () => {
+    const s = sections(`# Rain in the valley\n\n${prose(2000)}`, "article"), all = sound(s, "article");
+    expect(all[0]!.title).toBe("Headline and first lines");
+    expect(all[0]!.text.startsWith("# Rain in the valley")).toBe(true);
+    expect(countWords(all[0]!.text)).toBeLessThanOrEqual(150);
+    expect(all).toHaveLength(6);
+    for (const p of all.slice(1)) expect(Math.abs(countWords(p.text) - 400)).toBeLessThan(110);
+    expect(pieces(sections(prose(900), "story"), "story")[0]!.title).toBe("First lines");
+  });
+  it("has 24 steps at most, and a short one has one", () => {
+    expect(sound(sections(prose(30_000), "article"), "article")).toHaveLength(24);
+    expect(sound(sections(prose(90_000), "story"), "story")).toHaveLength(24);
+    expect(sound(sections(prose(100), "article"), "article")).toHaveLength(1);
+  });
+  it("turns at a heading where one is near, and never right after it", () => {
+    const text = `# Rain\n\n${prose(80)}${Array.from({ length: 5 }, (_, i) => `## Day ${i + 1}\n\n${prose(380)}`).join("")}`, all = sound(sections(text, "article"), "article");
+    expect(all.slice(1).map((p) => p.text.slice(0, 8))).toEqual([1, 2, 3, 4, 5].map((n) => `## Day ${n}`));
+    expect(all.slice(1).map((p) => p.title)).toEqual([1, 2, 3, 4, 5].map((n) => `Day ${n}`));
+    for (let words = 300; words < 500; words += 20) for (const p of pieces(sections(`# Rain\n\n${Array.from({ length: 6 }, (_, i) => `## Day ${i + 1}\n\n${prose(words)}`).join("")}`, "article"), "article")) expect(p.text.trimEnd()).not.toMatch(/## Day \d$/);
+  });
+  it("is told apart from a book by its length", () => {
+    expect([tooLong(90_000, "story"), tooLong(MOST_WORDS, "novel"), tooLong(MOST_WORDS, "script")]).toEqual([null, null, null]);
+    expect(tooLong(95_300, "story")).toBe("This story has about 95,000 words, so choose Novel, which takes up to 150,000.");
+    expect(tooLong(95_300, "article")).toBe("This article has about 95,000 words and a test takes up to 90,000, so use a shorter part of it.");
+    expect(tooLong(162_400, "novel")).toBe("This text has about 162,000 words and a test takes up to 150,000, so use a shorter part of it.");
+    // One word over isn't called the limit itself.
+    expect(tooLong(150_001, "novel")).toContain("about 150,001 words");
+  });
+});
+
+describe("a script", () => {
+  const scenes = (n: number, words: number) => sections(Array.from({ length: n }, (_, i) => `INT. ROOM ${i + 1} - DAY\n\n${prose(words)}`).join(""), "script");
+  it("joins whole scenes up to about 1,500 words", () => {
+    const s = scenes(12, 480), all = sound(s, "script");
+    expect(all).toHaveLength(4);
+    expect(all[0]!.title).toBe("INT. ROOM 1 - DAY to INT. ROOM 3 - DAY");
+    for (const p of all) expect(p.text.startsWith("INT. ROOM")).toBe(true);
+  });
+  it("makes no step of a part without a word", () => {
+    const s = [{ title: "A", text: "* * *\n\n" }, { title: "B", text: "Rain fell.\n\n" }, { title: "C", text: "* * *\n\n" }, { title: "D", text: "Sun rose." }];
+    for (const form of ["novel", "script", "article"] as const) sound(s, form);
+    expect(sound(s, "novel").map((p) => p.title)).toEqual(["First page", "D"]);
+  });
+  it("has 45 steps at most", () => {
+    for (const s of [scenes(200, 600), scenes(60, 2400), scenes(1, 90_000), scenes(1000, 140), scenes(50, 2990)]) for (const form of ["script", "videoScript"] as const) expect(sound(s, form).length).toBeLessThanOrEqual(45);
+  });
+  it("parts a long scene, or a script without any", () => {
+    const [one] = scenes(1, 6000), all = sound([one!], "script");
+    expect(all.map((p) => p.title)).toEqual(["Part 1", "Part 2", "Part 3", "Part 4"]);
+    expect(sound(scenes(2, 3000), "script").map((p) => p.title)).toEqual(["INT. ROOM 1 - DAY, part 1", "INT. ROOM 1 - DAY, part 2", "INT. ROOM 2 - DAY, part 1", "INT. ROOM 2 - DAY, part 2"]);
+  });
+});
+
+describe("a novel", () => {
+  it("opens with the first 300 words, the rest of chapter 1, and then a chapter each", () => {
+    const all = sound(sections(book(5, 2000), "novel"), "novel");
+    expect(all.map((p) => p.title)).toEqual(["First page", "Rest of Chapter 1", "Chapter 2", "Chapter 3", "Chapter 4", "Chapter 5"]);
+    expect(countWords(all[0]!.text)).toBeLessThanOrEqual(300);
+    expect(countWords(all[0]!.text)).toBeGreaterThan(230);
+    expect(all[0]!.text).toMatch(/[.”]\s*$/);
+  });
+  it("doesn't spend the first page on a title page or a list of contents", () => {
+    const list = Array.from({ length: 30 }, (_, i) => `Chapter ${i + 1}: The long way home ${i + 1}`).join("\n");
+    const all = sound(sections(`MY BOOK\n\nby Ada Lark\n\n${list}\n\n${book(3, 1500)}`, "novel"), "novel");
+    expect(all.map((p) => p.title)).toEqual(["First page", "Rest of Chapter 1", "Chapter 2", "Chapter 3"]);
+    expect(all[0]!.text).toContain("The rain came early");
+  });
+  it("shows a short prologue whole, then chapter 1", () => {
+    expect(sound(sections(`Prologue\n\n${prose(250)}${book(2, 1500)}`, "novel"), "novel").map((p) => p.title)).toEqual(["First page", "Chapter 1", "Chapter 2"]);
+  });
+  it("parts a chapter of over 4,000 words where a paragraph ends", () => {
+    const all = sound(sections(`${book(2, 1000)}Chapter 3\n\n${prose(9000)}`, "novel"), "novel");
+    expect(all.map((p) => p.title)).toEqual(["First page", "Rest of Chapter 1", "Chapter 2", "Chapter 3, part 1", "Chapter 3, part 2", "Chapter 3, part 3"]);
+    for (const p of all.slice(0, -1)) expect(p.text).toMatch(/\n\n$/);
+  });
+  it("joins short chapters after the tenth step, and only as many as it must", () => {
+    const all = sound(sections(book(100, 900), "novel"), "novel");
+    expect(all.length).toBeLessThanOrEqual(45);
+    expect(all.slice(0, 10).map((p) => p.title)).toEqual(["First page", "Rest of Chapter 1", ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => `Chapter ${n}`)]);
+    expect(all[10]!.title).toBe("Chapter 10 to Chapter 12");
+    for (const p of all.slice(10)) expect(p.text.startsWith("Chapter ")).toBe(true);
+    expect(sound(sections(book(30, 200), "novel"), "novel")).toHaveLength(30);
+  });
+  it("keeps both limits whatever a book of 150,000 words looks like", () => {
+    for (const text of [prose(149_000), prose(149_000, "\n"), prose(149_000, " "), book(60, 2450), book(38, 3900), `${book(20, 40)}Chapter 21\n\n${prose(147_000)}`, book(1200, 120)]) expect(sound(sections(text, "novel"), "novel").length).toBeLessThanOrEqual(45);
+  }, 60_000);
+  it("parts a text without a single space or line end between whole characters", () => {
+    for (const [text, form] of [["我们在图书馆看书，天下着雨。".repeat(6000), "novel"], ["雨很大".repeat(9000), "novel"], ["বৃষ্টি এল। আমরা ক্ষুধার্ত ছিলাম। ".repeat(4000), "story"], ["👩‍👩‍👧 rain ".repeat(9000), "novel"]] as const) {
+      const all = sound(sections(text, form), form), letters = new Intl.Segmenter("en", { granularity: "grapheme" });
+      expect(all.length).toBeGreaterThan(3);
+      const edges = new Set([...letters.segment(text)].map((s) => s.index));
+      let at = 0;
+      for (const p of all) { expect(edges.has(at)).toBe(true); at += p.text.length; }
+    }
+    expect(sizes(sections("我们在图书馆看书，天下着雨。".repeat(6000), "novel"), "novel").every((n) => n <= MOST_IN_PIECE)).toBe(true);
+  }, 60_000);
+  it("keeps parts someone typed without a line between them apart", () => {
+    const all = pieces([{ title: "One", text: "Rain fell" }, { title: "Two", text: "Sun rose" }], "script");
+    expect(all).toEqual([{ title: "One to Two", from: 0, to: 4, text: "Rain fell\n\nSun rose" }]);
+  });
+  it("goes over the number of steps, not over the words, when nobody checked the length", () => {
+    expect(sound(sections(prose(200_000), "novel"), "novel").length).toBeGreaterThan(45);
+    expect(sound(sections(prose(120_000), "article"), "article").length).toBeGreaterThan(24);
+  }, 60_000);
+});
