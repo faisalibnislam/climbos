@@ -1,7 +1,7 @@
 import localFont from "next/font/local";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { cloud } from "@/server/cloud";
+import { cloud, CloudError } from "@/server/cloud";
 import { googleOn } from "@/server/google";
 import { isMacApp, macTakesGoogle, token } from "@/server/session";
 import { SignIn } from "@/screens/sign-in";
@@ -24,10 +24,11 @@ const GOOGLE = {
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ next?: string; new?: string; google?: string }> }) {
   const p = await searchParams, t = await token(), next = safe(p.next);
-  const me = t ? await cloud("auth.me", { token: t }).catch(() => null) : null;
+  let over = !t;
+  const me = t ? await cloud("auth.me", { token: t }).catch((e: unknown) => { over = e instanceof CloudError && e.code === "signed_out"; return null; }) : null;
   if (me?.stage === "full") redirect(next);
   const h = await headers(), mac = isMacApp(h), google = googleOn() && (!mac || macTakesGoogle(h));
   const problem = p.google && Object.hasOwn(GOOGLE, p.google) ? GOOGLE[p.google as keyof typeof GOOGLE] : null;
   const { signUp } = await cloud("auth.openings", {}).catch(() => ({ signUp: false }));
-  return <div className={`contents ${reckless.variable}`}><SignIn signUp={signUp && !mac} mac={mac} next={next} isNew={p.new !== undefined} google={google} problem={problem} start={me ? { stage: me.stage as "setup" | "second", email: me.email, needsName: me.needsName! } : null} /></div>;
+  return <div className={`contents ${reckless.variable}`}><SignIn signUp={signUp && !mac} mac={mac} next={next} isNew={p.new !== undefined} google={google} problem={problem} over={over} start={me ? { stage: me.stage as "setup" | "second", email: me.email, needsName: me.needsName! } : null} /></div>;
 }

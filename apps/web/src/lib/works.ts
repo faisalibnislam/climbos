@@ -5,7 +5,10 @@ import { countWords, pieces, workFormOf, type ReadPart, type Section, type WorkP
 import { useSyncExternalStore } from "react";
 import type { KeptPictures } from "./ideas";
 import type { KeptMedia } from "./media";
+import { asked, hasLeft, store } from "./works-kept";
 import { bytesOf, workTrouble, type WritingType } from "./writing-words";
+
+export { placeOf } from "./works-kept";
 
 /** A text that was read. `found` are the parts as climbOS found them, for the way back after the person changed the list. */
 export type Ready = { sections: Section[]; found: Section[]; /** Pages of a PDF without words. */ wordless?: number };
@@ -108,24 +111,16 @@ export function laidOut(sections: Section[], type: WritingType, form: string): L
 export type KeptWork = { title: string; fields: Record<string, string>; name: string; typed?: string; ready?: Ready; cover?: Blob; /** What climbOS has already of a film or a recording. The file itself is never kept. */ media?: KeptMedia | null; /** The small pictures of a quick look, an idea or a shelf, and the text typed for it. */ pictures?: KeptPictures; text?: string };
 /** A cover is kept as its bytes: Safari’s private windows keep everything but a file. */
 type Row = { at: number; works: (Omit<KeptWork, "cover" | "pictures"> & { cover?: ArrayBuffer; pictures?: Record<string, (Omit<KeptPictures[string][number], "blob"> & { bytes: ArrayBuffer })[]> })[] };
-const DB = "climbos-works", STORE = "works";
 /** A text nobody came back to for this long is thrown away, as climbOS does with those of its tests. */
 const KEEP = 30 * 24 * 60 * 60 * 1000;
-const asked = <T>(r: IDBRequest<T>) => new Promise<T>((done, no) => { r.onsuccess = () => done(r.result); r.onerror = () => no(r.error ?? new Error("The browser’s database failed.")); });
-async function store(mode: IDBTransactionMode): Promise<{ s: IDBObjectStore; done: Promise<void>; close(): void }> {
-  const open = indexedDB.open(DB, 1);
-  open.onupgradeneeded = () => { open.result.createObjectStore(STORE); };
-  const db = await asked(open), t = db.transaction(STORE, mode);
-  return { s: t.objectStore(STORE), done: new Promise((ok, no) => { t.oncomplete = () => ok(); t.onerror = t.onabort = () => no(t.error ?? new Error("The browser’s database failed.")); }), close: () => db.close() };
-}
-/** Whose and which: another person on the same computer, another team and another type never see it. */
-export const placeOf = (user: string, team: string, type: string) => `${user}:${team}:${type}`;
 /** Keeps the texts of one type of test. Gives false where the browser keeps nothing, such as in a private window. */
 export async function keepWorks(place: string, all: KeptWork[]): Promise<boolean> {
+  if (hasLeft(place)) return false;
   try {
     // Before the database is opened: it closes by itself as soon as something else is waited for.
     const rows = await Promise.all(all.map(async ({ cover, pictures, ...w }) => ({ ...w, ...(cover ? { cover: await cover.arrayBuffer() } : {}), ...(pictures ? { pictures: Object.fromEntries(await Promise.all(Object.entries(pictures).map(async ([k, x]) => [k, await Promise.all(x.map(async ({ blob, ...p }) => ({ ...p, bytes: await blob.arrayBuffer() })))] as const))) } : {}) }))), { s, done, close } = await store("readwrite");
-    if (rows.some((w) => w.ready || w.typed || w.cover || w.media !== undefined || w.pictures || w.text !== undefined)) s.put({ at: Date.now(), works: rows } satisfies Row, place); else s.delete(place);
+    // They may have signed out while the pictures were read.
+    if (!hasLeft(place) && rows.some((w) => w.ready || w.typed || w.cover || w.media !== undefined || w.pictures || w.text !== undefined)) s.put({ at: Date.now(), works: rows } satisfies Row, place); else s.delete(place);
     await done; close();
     return true;
   } catch { return false; }

@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { call, type Early, Problem, proof, refresh, seed, useAct, useData, whileRunning } from "@/lib/call";
 import { creditNumber } from "@/lib/format";
+import { forgetWorks } from "@/lib/works-kept";
 import { useMac } from "@/lib/mac";
 import { Button, ButtonLink, cx, Field, Grade, Icon, IconButton, Menu, Notice, Search, Select, Sheet, textLink, type IconName, Empty } from "@/ui/kit";
 import { Logo } from "@/ui/logo";
@@ -72,7 +73,7 @@ function Sidebar() {
           ...me.teams.map((t) => ({ title: t.name, icon: (t.id === team ? "check" : "users") as IconName, onClick: () => void act(() => switchTeam(t.id)) })),
           ...(me.openSignUp && !me.staff ? [{ title: "New team…", icon: "plus" as IconName, onClick: () => setNaming(true) }] : []), ...(me.staff ? [{ title: "New team…", icon: "plus" as IconName, onClick: () => setNaming(true) }, null, { title: "Admin", icon: "shield-exclamation" as IconName, onClick: () => router.push("/app/admin") }] : []), null,
           ...THEMES.map((t) => ({ title: themeTitle[t], icon: ({ light: "sun", dark: "moon", system: "laptop" } as const)[t] as IconName, on: look === t, onClick: () => { setTheme(t); setLook(t); } })), null,
-          { title: "Sign out", icon: "arrow-right-from-bracket", onClick: () => void act(async () => { await call("auth.signOut", {}); location.assign("/sign-in"); }) },
+          { title: "Sign out", icon: "arrow-right-from-bracket", onClick: () => void act(async () => { await call("auth.signOut", {}); await forgetWorks(me.id); location.assign("/sign-in"); }) },
         ]} />
       </div>
       {naming && <NewTeam onClose={() => setNaming(false)} onDone={async (id) => { setNaming(false); await switchTeam(id, "/app/settings/team"); }} />}
@@ -167,7 +168,7 @@ function Dark() {
 }
 /** Someone who left or was removed from every team, or hasn’t answered an invitation yet. */
 function NoTeam({ me }: { me: Me }) {
-  const [naming, setNaming] = useState(false), { busy, error, act } = useAct(), out = () => void call("auth.signOut", {}).then(() => location.assign("/sign-in"));
+  const [naming, setNaming] = useState(false), { busy, error, act } = useAct(), out = () => void call("auth.signOut", {}).then(() => forgetWorks(me.id)).then(() => location.assign("/sign-in"));
   return (
     <div className="grid h-dvh place-items-center bg-shell">
       <Empty icon="users" title="You aren’t in a team" text={me.invites.length ? "Join a team to see its tests." : me.staff || me.openSignUp ? "Make a team to run tests and invite people." : "climbOS is invite only. Ask the person who runs your team to invite you."}>

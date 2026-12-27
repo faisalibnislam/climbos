@@ -2,6 +2,7 @@
 import { renderSVG } from "uqr";
 import { useCallback, useEffect, useState } from "react";
 import { call, Problem, useAct } from "@/lib/call";
+import { forgetWorks } from "@/lib/works-kept";
 import { Button, ButtonLink, Check, Copy, cx, Field, Notice, textLink, Waiting } from "@/ui/kit";
 import { ASKED } from "./asked";
 import { usePersonCheck } from "@/ui/person-check";
@@ -48,7 +49,7 @@ const GoogleMark = () => (
   </svg>
 );
 
-export function SignIn({ next, isNew, start, signUp = false, google = false, mac = false, problem = null }: { next: string; isNew: boolean; /** Anyone may make an account, not only invited people. */ signUp?: boolean; start: Start; google?: boolean; /** In the Mac app, where nobody makes an account. */ mac?: boolean; problem?: string | null }) {
+export function SignIn({ next, isNew, start, signUp = false, google = false, mac = false, problem = null, over = false }: { /** Nobody is signed in on this browser, for certain: not that climbOS couldn't be asked. */ over?: boolean; next: string; isNew: boolean; /** Anyone may make an account, not only invited people. */ signUp?: boolean; start: Start; google?: boolean; /** In the Mac app, where nobody makes an account. */ mac?: boolean; problem?: string | null }) {
   const [step, setStep] = useState<Step>(start?.stage ?? (isNew ? (signUp ? "ask" : "invite") : "enter")), [fresh, setFresh] = useState(isNew && signUp);
   const [email, setEmail] = useState(start?.email ?? ""), [password, setPassword] = useState(""), [code, setCode] = useState(""), [name, setName] = useState(""), [needsName, setNeedsName] = useState(start?.needsName ?? true);
   const [secret, setSecret] = useState<{ secret: string; uri: string } | null>(null), [recovery, setRecovery] = useState<string[]>([]), [kept, setKept] = useState(false), [usesRecovery, setUsesRecovery] = useState(false), [sent, setSent] = useState(false);
@@ -56,6 +57,8 @@ export function SignIn({ next, isNew, start, signUp = false, google = false, mac
   // Where the cursor starts is decided when a step opens. Deciding it while they type would move them to the password after one letter.
   const [known, setKnown] = useState(Boolean(start?.email));
   const { busy, error, setError, act } = useAct(), human = usePersonCheck(step === "ask" || step === "invite" || step === "choose");
+  // A session can end without anybody pressing Sign out here, and a manuscript would wait in this browser for whoever opens it next.
+  useEffect(() => { if (over) void forgetWorks(); }, [over]);
   const go = (s: Step) => { setCode(""); setPassword(""); setError(null); setSent(false); setUsesRecovery(false); setKnown(Boolean(email)); setStep(s); };
   const enter = () => location.assign(next);
   const wrong = (message: string): never => { setCode(""); throw new Problem("wrong", message); };
@@ -141,7 +144,7 @@ export function SignIn({ next, isNew, start, signUp = false, google = false, mac
           {step === "choose" && <div className="flex justify-between"><button type="button" className={textLink} onClick={() => go("ask")}>Use another address</button><button type="button" className={textLink} disabled={busy || !human.ready} onClick={() => void sendCode(true)}>Send a new code</button></div>}
           {(step === "second" || step === "setup") && <div className={cx("flex", step === "second" ? "justify-between" : "justify-center")}>
             {step === "second" && <button type="button" className={textLink} onClick={() => { setUsesRecovery(!usesRecovery); setCode(""); setError(null); }}>{usesRecovery ? "Use your authenticator app" : "Use a recovery code"}</button>}
-            <button type="button" className={textLink} onClick={() => void act(async () => { await call("auth.signOut", {}); setEmail(""); setSecret(null); go("enter"); })}>Use another address</button>
+            <button type="button" className={textLink} onClick={() => void act(async () => { await call("auth.signOut", {}); await forgetWorks(); setEmail(""); setSecret(null); go("enter"); })}>Use another address</button>
           </div>}
         </form>
       </main>
