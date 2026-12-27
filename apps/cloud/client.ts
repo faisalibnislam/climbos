@@ -11,7 +11,8 @@ export type Result<S extends keyof Table, F extends keyof Table[S]> = FunctionRe
 export const LEASED = ["runs.save", "runs.uploadUrl", "runs.addImage", "runs.beat", "runs.near", "runs.letGo", "runs.picture", "runs.asset", "problems.known", "listen.wanted"] as const satisfies readonly (keyof Web & keyof Runner)[];
 
 export class CloudError extends Error {
-  constructor(public code: string, message: string) { super(message); this.name = "CloudError"; }
+  /** `answered` is set when the backend itself said it, and not something on the way. A change it calls broken was undone whole. */
+  constructor(public code: string, message: string, public answered = false) { super(message); this.name = "CloudError"; }
 }
 
 export function cloud<S extends keyof Table>(service: S, base: string, secret: string) {
@@ -23,7 +24,7 @@ export function cloud<S extends keyof Table>(service: S, base: string, secret: s
       });
     } catch { throw new CloudError("offline", "climbOS couldn’t be reached. Try again in a minute."); }
     const body = (await response.json().catch(() => null)) as { value?: unknown; error?: { code: string; message: string } } | null;
-    if (!response.ok || !body || body.error) throw new CloudError(body?.error?.code ?? "server", body?.error?.message ?? "climbOS had a problem. Try again in a minute.");
+    if (!response.ok || !body || body.error) throw new CloudError(body?.error?.code ?? "server", body?.error?.message ?? "climbOS had a problem. Try again in a minute.", Boolean(body?.error));
     return body.value as Result<S, F>;
   };
 }
