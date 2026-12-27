@@ -2,7 +2,7 @@
 // The file is read piece by piece, so an hour of video needs little more memory than a minute.
 // Mediabunny takes files apart and puts them together; the browser's own decoders and encoders do the rest. It is loaded only once somebody chooses a file.
 import type { AudioSample, Conversion, InputAudioTrack, InputVideoTrack, OutputFormat, VideoSample } from "mediabunny";
-import { clipsFor, copyOf, cutsIn, lowerRates, MOST_BYTES, MOST_SECONDS, ratesFor, stillsAt } from "./cuts";
+import { clipsFor, copyOf, cutsIn, evenly, lowerRates, MOST_BYTES, MOST_SECONDS, ratesFor, stillsAt, type Rates } from "./cuts";
 import { soundMeter } from "./measure";
 import type { Measured, MediaKind } from "@climbos/engine/media";
 
@@ -130,13 +130,15 @@ export async function prepareHere(file: File, want: { kind: MediaKind }, on: { p
     };
 
     const plan = clipsFor(seconds), clips: Prepared["clips"] = [], share = video ? 0.9 : 1;
+    // Kept from clip to clip: an encoder that overspends does it every time, and each clip made twice takes twice as long.
+    let rates = first;
     for (const [n, [from, to]] of plan.entries()) {
       const what = `${video ? "Making a small copy" : "Listening and making a small copy"}${plan.length > 1 ? `, part ${n + 1} of ${plan.length}` : ""}`;
-      let rates = first, blob: Blob | null = null;
+      let size = 1, blob: Blob | null = null;
       for (let tries = 0; !blob; tries++) {
         const way = ways[0]!;
         try {
-          blob = await clip(way, from, to, rates, (p) => progress(((from + p * (to - from)) / seconds) * share, what));
+          blob = await clip(way, from, to, rates, size, (p) => progress(((from + p * (to - from)) / seconds) * share, what));
         } catch (e) {
           // A browser may promise an encoder and then fail with it. Later clips are packed like the first.
           if (signal.aborted || clips.length || ways.length < 2) throw e;
@@ -146,6 +148,8 @@ export async function prepareHere(file: File, want: { kind: MediaKind }, on: { p
         if (blob.size <= MOST_BYTES) break;
         if (tries > 4) refuse(HEAVY);
         rates = lowerRates(rates, blob.size);
+        // Grain, rain or confetti can stay too large however little an encoder is allowed. A smaller picture has less of it.
+        if (tries) size *= 0.7;
         blob = null;
       }
       clips.push({ from, to, blob, mime: ways[0]!.mime });
@@ -171,11 +175,11 @@ export async function prepareHere(file: File, want: { kind: MediaKind }, on: { p
     progress(1, "Done");
     return { seconds, ...(video ? { width, height } : {}), stills, clips, measured: sound ? meter.end(seconds) : { loudness: [], quiet: [], bpm: null } };
 
-    async function clip(way: Way, from: number, to: number, rates: { video: number; audio: number }, onProgress: (p: number) => void): Promise<Blob> {
+    async function clip(way: Way, from: number, to: number, rates: Rates, size: number, onProgress: (p: number) => void): Promise<Blob> {
       const target = new bunny.BufferTarget();
       const conversion: Conversion = await bunny.Conversion.init({
         input, output: new bunny.Output({ format: way.format(), target }), trim: { start: zero + from, end: zero + to }, copy: false, tags: {}, showWarnings: false,
-        video: (t: InputVideoTrack) => (t.id !== video?.id ? { discard: true } : { codec: way.video, width: copy!.width, height: copy!.height, fit: "contain", frameRate: copy!.fps, quality: new bunny.Quality({ bitrate: rates.video }), allowTransformationMetadata: false, process: look(from) }),
+        video: (t: InputVideoTrack) => (t.id !== video?.id ? { discard: true } : { codec: way.video, width: evenly(copy!.width * size), height: evenly(copy!.height * size), fit: "contain", frameRate: copy!.fps, quality: new bunny.Quality({ bitrate: rates.video }), allowTransformationMetadata: false, process: look(from) }),
         audio: (t: InputAudioTrack) => (t.id !== sound?.id ? { discard: true } : { codec: way.audio, numberOfChannels: 1, sampleRate: SOUND_RATE, quality: new bunny.Quality({ bitrate: rates.audio }), process: listen(from) }),
       });
       if (conversion.utilizedTracks.length !== tracks.length) throw new Error(`Left out: ${conversion.discardedTracks.map((d) => d.reason).join(", ")}`);

@@ -175,7 +175,7 @@ async function small() {
       expect(ps.every((p, i) => p >= 0 && p <= 1 && (!i || p >= ps[i - 1])), "the progress went back or out of its range");
       return r;
     };
-    const good = async (...a) => { const r = await run(...a); if ("refused" in r) { no(`didn’t work: ${r.refused ?? r.name} ${r.why}`); return null; } expect(r.said.at(-1)[0] === 1, "the progress didn’t reach the end"); r.inside = await Promise.all(r.clips.map(inside)); expect(r.clips.every((c) => c.bytes > 0 && c.bytes <= 16 * 1024 * 1024 && c.type === c.mime), "a clip has no size, is over 16 MB or has another type"); return r; };
+    const good = async (...a) => { const r = await run(...a); if ("refused" in r) { no(`didn’t work: ${r.refused ?? r.name} ${r.why}`); return null; } expect(r.said.at(-1)[0] === 1, "the progress didn’t reach the end"); r.inside = await Promise.all(r.clips.map(inside)); expect(r.clips.every((c) => c.bytes > 0 && c.bytes <= 16_000_000 && c.type === c.mime), "a clip has no size, is over 16 MB or has another type"); return r; };
     const refused = async (title, file, kind, says) => { const r = await run(title, file, kind); expect(r.refused && says.test(r.refused), `should have said ${says}, and said ${r.refused ?? (r.clips ? `nothing, it worked for ${r.seconds} s` : r.why)}`); };
     const lit = (p, hex) => near(p[0], parseInt(hex.slice(0, 2), 16), 40) && near(p[1], parseInt(hex.slice(2, 4), 16), 40) && near(p[2], parseInt(hex.slice(4), 16), 40);
 

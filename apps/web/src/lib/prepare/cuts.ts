@@ -4,7 +4,7 @@ import { stepsFor } from "@climbos/engine/media";
 
 /** Longest file, and longest clip of it, in seconds. Google looks at a clip in one go, and one upload may take two minutes. */
 export const MOST_SECONDS = 3600, CLIP_SECONDS = 600;
-export const MOST_BYTES = 16 * 1024 * 1024;
+export const MOST_BYTES = 16_000_000;
 /** Up to here a film counts as short: more pictures a second, and shorter steps. */
 const SHORT = 180;
 const MOST_STILLS = 120;
@@ -61,11 +61,13 @@ export function clipsFor(seconds: number): [number, number][] {
   for (let from = 0; from < seconds && (!from || seconds - from >= 1); from += CLIP_SECONDS) clips.push([from, Math.min(seconds, from + CLIP_SECONDS)]);
   return clips;
 }
+/** Encoders take even numbers only. */
+export const evenly = (n: number) => Math.max(2, Math.round(n / 2) * 2);
 export type Copy = { width: number; height: number; fps: number };
-/** The size of the small copy, by its short side, so an upright film is as sharp as a wide one. Encoders take even numbers only. */
+/** The size of the small copy, by its short side, so an upright film is as sharp as a wide one. */
 export function copyOf(seconds: number, width: number, height: number): Copy {
-  const short = seconds <= SHORT, scale = Math.min(1, (short ? 480 : 360) / Math.min(width, height)), even = (n: number) => Math.max(2, Math.round((n * scale) / 2) * 2);
-  return { width: even(width), height: even(height), fps: short ? 24 : 2 };
+  const short = seconds <= SHORT, scale = Math.min(1, (short ? 480 : 360) / Math.min(width, height));
+  return { width: evenly(width * scale), height: evenly(height * scale), fps: short ? 24 : 2 };
 }
 export type Rates = { video: number; audio: number };
 /** Bits a second. An encoder may go over what it is asked for, so both leave room under what a clip may weigh. */
