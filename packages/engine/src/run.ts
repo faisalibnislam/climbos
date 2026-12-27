@@ -2,7 +2,7 @@
 import { Analyst, type Known, problemId } from "./analyst.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
 import { askAssistant, NoAnswer } from "./answer.ts";
-import { type Brain, BUSY_PAUSE, chatApp, ClaudeError, NOT_BY_CHAT, type Waits, type Reply, type Request } from "./claude.ts";
+import { type Brain, BUSY_PAUSE, chatApp, ClaudeError, NOT_BY_CHAT, Waited, type Waits, type Reply, type Request } from "./claude.ts";
 import { dollars } from "./prices.ts";
 import { ENGINE_VERSION, promptsMark } from "./prompts.ts";
 import { settleSound } from "./sound.ts";
@@ -42,6 +42,8 @@ const USUAL = { feed: "You have a few minutes to yourself.", article: "You are c
 /** The reason a visitor gets when none was written for them. Nobody who searched, scrolls or reads is told of a link, an ad or a post. */
 export const usualReason = (kind: Kind, subject?: Subject) => kind.usual?.(subject) ?? (kind.scene ? USUAL[kind.scene] : kind.inbox && kind.reason ? "You have a few minutes for your email before your next deadline." : kind.arrives ? "You need an answer to this today." : `A link to this ${kind.noun} caught your eye while you were online.`);
 
+/** How long a test that is handed over waits for the answers that are on their way. */
+export const HAND_OVER = 60_000;
 /** How long a test tries again while Claude can't answer, before it waits for its owner, and the pauses between the tries. */
 export const BUSY = { most: 4 * 60_000, waits: [5000, 10_000, 20_000, 30_000] };
 
@@ -64,6 +66,13 @@ export class RunEngine {
   private material: Material | null = null;
 
   private playing = false;
+  /** Set when `play` has stored its last word. */
+  private over = false;
+  /** Set once the test is being handed over: nobody asks Claude anything new. */
+  private leaving: Promise<void> | null = null;
+  /** The requests Claude is answering now, and who waits for the last of them. */
+  private flying = 0;
+  private landed: (() => void)[] = [];
 
   constructor(readonly run: Run, private tools: EngineTools) { if (run.ending) { this.ending = true; this.visitors.abort(new Stopped()); } }
 
@@ -83,6 +92,31 @@ export class RunEngine {
   cancel() { this.ending = true; this.all.abort(new Stopped()); this.visitors.abort(new Stopped()); this.resume(); }
   /** Ends everything and writes nothing more, because another runner will go on with this test. `play` then throws. */
   abandon() { this.broken = new Stopped("abandoned"); this.cancel(); }
+  /**
+   * For a host that has to stop while the test goes on elsewhere. What Claude is answering now is waited for and stored, since it is paid for, and nothing new is asked.
+   * Then the test ends here as `abandon` ends it. An answer that hasn't come after `most` milliseconds is given up. A test that ends meanwhile just ends.
+   */
+  handOver(most = HAND_OVER): Promise<void> { return (this.leaving ??= this.settleUp(most)); }
+  private async settleUp(most: number) {
+    const tick = () => new Promise<void>((go) => setTimeout(go));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<void>((go) => { timer = setTimeout(go, most); });
+    await Promise.race([late, (async () => {
+      for (let before: unknown = null; before !== this.saved || this.flying;) {
+        while (this.flying) await new Promise<void>((go) => this.landed.push(go));
+        // Whoever got an answer writes it down first, and that may take more than one save.
+        await tick();
+        before = this.saved;
+        await this.saved;
+        await tick();
+      }
+    })()]);
+    clearTimeout(timer);
+    if (this.over) return;
+    // With the answers that only the test's own body holds, such as a drafted report.
+    if (this.playing) await this.save();
+    if (!this.over) this.abandon();
+  }
   private setPause(p: Pause | null) { if (p !== this.pause) { this.pause = p; this.save(); } }
 
   /** Writes in order, one at a time. A failed write stops the test: work nobody can see shouldn't cost money. */
@@ -100,10 +134,17 @@ export class RunEngine {
   private async send(request: Request, signal: AbortSignal, waits: boolean): Promise<Reply> {
     const { most, waits: pauses } = this.tools.busy ?? BUSY;
     for (let since = 0, tries = 0; ;) {
-      if (this.pause) { while (this.pause) await new Promise<void>((go) => this.waiters.push(go)); since = tries = 0; }
+      const paused = Boolean(this.pause);
+      if (paused) { while (this.pause) await new Promise<void>((go) => this.waiters.push(go)); since = tries = 0; }
       signal.throwIfAborted();
+      // Ends with the hand-over, which stops everything.
+      if (this.leaving) await new Promise<never>((_, no) => signal.addEventListener("abort", () => no(signal.reason as Error), { once: true }));
+      if (request.shared && (paused || Date.now() >= (request.shared.until ?? Infinity))) throw new Waited("Claude may no longer hold what this request said it does.");
+      // Finish is also how a test at its limit gets its report. So the closing questions may pass it, as the report does. Asked at each try: Finish may come while one waits.
+      const pastLimit = request.pastLimit || (this.ending && request.job === "visitors");
       try {
-        const reply = await this.tools.brain.send(request, signal);
+        this.flying++;
+        const reply = await this.tools.brain.send(pastLimit && !request.pastLimit ? { ...request, pastLimit } : request, signal).finally(() => { if (!--this.flying) for (const go of this.landed.splice(0)) go(); });
         this.run.spent += reply.cost ?? dollars(reply.model, reply.usage);
         return reply;
       } catch (e) {
@@ -118,6 +159,8 @@ export class RunEngine {
           continue;
         }
         if (!(e instanceof ClaudeError) || !e.needs || !waits) throw e;
+        // Finish was pressed while this one was out.
+        if (e.needs === "limit" && !pastLimit && this.ending && request.job === "visitors") continue;
         if (!this.pause) this.setPause(e.needs);
       }
     }
@@ -134,9 +177,13 @@ export class RunEngine {
       // What an earlier runner stopped on isn't why this one may stop.
       delete run.failure;
       run.engine = { version: ENGINE_VERSION, prompts: promptsMark(run.setup), models: { visitors: run.setup.visitorModel, report: run.setup.reportModel, prepare: run.setup.prepareModel ?? run.setup.reportModel } };
-      if (!this.ending) await this.visit();
-      // Finished before a restart: whoever had read a part is still asked the closing questions.
-      else if (kindOf(run.setup).reads && run.site && run.audit && run.visits.some((v) => v.steps.length && !isComplete(v))) await this.sendVisitors(run.visits, (v) => this.keep(v));
+      // A report that was begun by another host has everyone it needs.
+      if (!run.analysis && run.reached !== "site") delete run.reached;
+      if (!run.reached || run.reached === "site") {
+        if (!this.ending) await this.visit();
+        // Finished before a restart: whoever had read a part is still asked the closing questions.
+        else if (kindOf(run.setup).reads && run.site && run.audit && run.visits.some((v) => v.steps.length && !isComplete(v))) await this.sendVisitors(run.visits, (v) => this.keep(v));
+      }
       await this.report();
       run.status = "finished";
       // Compared now, so the second group's steps are only counted from here on.
@@ -151,8 +198,10 @@ export class RunEngine {
     this.pause = null;
     this.progress = null;
     delete run.ending;
+    delete run.reached;
     await this.save();
     if (this.broken) throw this.broken;
+    this.over = true;
     return run;
   }
   private keep(v: Visit) { const copy = structuredClone(v); void this.queue(() => this.tools.store.visit(copy)); }
@@ -209,13 +258,17 @@ export class RunEngine {
       for (const [name, jpeg] of [["home-desktop.jpg", found.homeDesktop], ["home-phone.jpg", found.homePhone]] as const) if (jpeg) void this.queue(() => this.tools.store.image(name, jpeg));
       await this.at({ stage: "understanding" });
       const prepares = run.setup.prepareModel ?? run.setup.reportModel, site = await new Analyst(this.brain, prepares, signal).profile(found.audit, found.homeDesktop, found.homePhone, kind, run.setup.subject, [...run.setup.personas, ...(run.setup.confirm?.personas ?? [])].some((p) => p.life?.habits));
-      if (run.setup.mode === "motivation") {
-        const ready = run.setup.situations, reasons = ready && run.visits.every((v) => ready[v.id]) ? new Map(Object.entries(ready)) : await new Analyst(this.brain, run.setup.situationModel ?? prepares, signal).situations(run.visits, site, kind, run.setup.subject, run.setup.ready);
-        for (const v of run.visits) { v.situation = reasons.get(v.id) ?? usualReason(kind, run.setup.subject); this.keep(v); }
-      }
       run.site = site;
+      if (run.setup.mode === "motivation") run.reached = "site";
     }
     else this.asks = true;
+    // Asked apart from the site, so a test that changes hosts in between pays for neither again.
+    if (run.reached === "site") {
+      const { situationModel, prepareModel, reportModel, situations: ready } = run.setup, kind = kindOf(run.setup);
+      const reasons = ready && run.visits.every((v) => ready[v.id]) ? new Map(Object.entries(ready)) : await new Analyst(this.brain, situationModel ?? prepareModel ?? reportModel, signal).situations(run.visits, run.site, kind, run.setup.subject, run.setup.ready);
+      for (const v of run.visits) { v.situation = reasons.get(v.id) ?? usualReason(kind, run.setup.subject); this.keep(v); }
+      delete run.reached;
+    }
     await this.askFor(run.visits);
     await this.at({ stage: "visiting" });
     signal.throwIfAborted();
@@ -298,7 +351,9 @@ export class RunEngine {
       return jpeg;
     };
     // A chat app plays everyone in one conversation, so it is asked one question at a time.
-    const { fatal } = await readTogether(list, { setup, brain: this.brain, signal, finish: this.visitors.signal, material, picture, atOnce: chatApp(setup.visitorModel) ? 1 : setup.parallelVisitors, update: put, kept: async (v) => { put(v); await this.save(); }, topics: run.site?.topics, purpose: run.site?.purpose });
+    // Finish ends the second group at once: a group that didn't get through is compared with nobody.
+    const second = list !== run.visits, how = second ? { signal: this.visitors.signal } : { signal, finish: this.visitors.signal };
+    const { fatal } = await readTogether(list, { setup, brain: this.brain, ...how, material, picture, atOnce: chatApp(setup.visitorModel) ? 1 : setup.parallelVisitors, update: put, kept: async (v) => { put(v); await (second || isComplete(v) ? this.save() : this.saved); }, topics: run.site?.topics, purpose: run.site?.purpose });
     if (!fatal) return;
     if (fatal instanceof OwnFault) this.tools.ours?.(fatal);
     throw fatal;
@@ -313,18 +368,25 @@ export class RunEngine {
       throw new Error(`No visitor finished, so there is nothing to report.${why ? ` The first problem was: ${why}` : ""}`);
     }
     await this.at({ stage: "writing" });
-    run.analysis = await new Analyst(this.brain, run.setup.reportModel, this.all.signal, true).analyse(run, run.site, run.audit, this.tools.previous?.analysis as Analysis | undefined, this.tools.leanings);
     const { previous, store } = this.tools;
-    if (previous) run.previousRun = previous.id;
-    if (store.picture && !run.setup.quick) {
-      await this.at({ stage: "writing", detail: "Checking the findings against the screens" });
-      // The report is already there. A second look that fails takes nothing away from it.
-      try { run.analysis = await new Analyst(this.brain, run.setup.checkModel ?? run.setup.reportModel, this.all.signal, true).secondLook(run, run.analysis, (name) => store.picture!(name), previous, (await store.known?.().catch(() => [])) ?? []); }
-      catch (e) { this.all.signal.throwIfAborted(); console.error("second look", e instanceof Error ? e.message : e); }
+    if (!run.reached || run.reached === "site") {
+      run.analysis = await new Analyst(this.brain, run.setup.reportModel, this.all.signal, true).analyse(run, run.site, run.audit, previous?.analysis as Analysis | undefined, this.tools.leanings);
+      run.reached = "drafted";
     }
-    // Findings backed by neither a quote with a screen nor a failed check move to "Check with people". The rest get their severity from what happened.
-    run.analysis = settle(run, run.analysis);
-    for (const f of run.analysis.findings) f.problem ??= problemId(run, f);
+    if (previous) run.previousRun = previous.id;
+    if (run.reached === "drafted") {
+      let analysis = run.analysis!;
+      if (store.picture && !run.setup.quick) {
+        await this.at({ stage: "writing", detail: "Checking the findings against the screens" });
+        // The report is already there. A second look that fails takes nothing away from it.
+        try { analysis = await new Analyst(this.brain, run.setup.checkModel ?? run.setup.reportModel, this.all.signal, true).secondLook(run, analysis, (name) => store.picture!(name), previous, (await store.known?.().catch(() => [])) ?? []); }
+        catch (e) { this.all.signal.throwIfAborted(); console.error("second look", e instanceof Error ? e.message : e); }
+      }
+      // Findings backed by neither a quote with a screen nor a failed check move to "Check with people". The rest get their severity from what happened, once: it starts from what the writer said.
+      run.analysis = settle(run, analysis);
+      for (const f of run.analysis.findings) f.problem ??= problemId(run, f);
+      run.reached = "checked";
+    }
     if (run.confirm) await this.compare(run.confirm);
   }
 
@@ -338,12 +400,15 @@ export class RunEngine {
     if (this.ending) { confirm.failed = "The test was finished before the groups could be compared."; return; }
     await this.at({ stage: "writing", detail: "Comparing with the second group" });
     try {
-      const second: Run = { ...run, visits: confirm.visits, setup: { ...run.setup, quick: true } };
-      if (!completed(second).length) throw new Error("Nobody in the second group finished.");
-      // Without the measured problems, so a failed check, which both groups share, can't confirm itself. Only what the second group's own steps show counts.
-      const audit = { ...run.audit!, checks: run.audit!.checks.filter((c) => c.result !== "fail" && c.result !== "warning") }, finished = new Set(completed(second).map((v) => v.id));
-      const theirs = (await new Analyst(this.once, run.setup.reportModel, signal).analyse(second, run.site!, audit)).findings;
-      confirm.findings = theirs.filter((f) => f.evidence.some((e) => finished.has(e.visitor)));
+      if (run.reached !== "second") {
+        const second: Run = { ...run, visits: confirm.visits, setup: { ...run.setup, quick: true } };
+        if (!completed(second).length) throw new Error("Nobody in the second group finished.");
+        // Without the measured problems, so a failed check, which both groups share, can't confirm itself. Only what the second group's own steps show counts.
+        const audit = { ...run.audit!, checks: run.audit!.checks.filter((c) => c.result !== "fail" && c.result !== "warning") }, finished = new Set(completed(second).map((v) => v.id));
+        const theirs = (await new Analyst(this.once, run.setup.reportModel, signal).analyse(second, run.site!, audit)).findings;
+        confirm.findings = theirs.filter((f) => f.evidence.some((e) => finished.has(e.visitor)));
+        run.reached = "second";
+      }
       const seen = await new Analyst(this.once, run.setup.checkModel ?? run.setup.reportModel, signal).sameProblems(a.findings, confirm.findings);
       run.analysis = { ...a, findings: a.findings.map((f) => ({ ...f, seen: seen.has(f.id) ? 2 : 1 })) };
     } catch (e) {

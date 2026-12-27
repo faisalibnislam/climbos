@@ -1,5 +1,5 @@
 // Reading together: everyone goes through the parts of a work side by side, without a browser. No real kind does yet, so the kind here is made up.
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import raw from "../shared/examples.json" with { type: "json" };
 import * as E from "./index.ts";
 
@@ -8,13 +8,16 @@ const example = (raw as any).run as E.Run, interview = example.visits.find((v) =
 const words = E.text.act.input_schema.properties, all = new AbortController().signal;
 const turn = { ...E.text.act, description: "Say what this person thinks of the part they just read.", input_schema: { ...E.text.act.input_schema, required: ["action", "comment", "issue", "leave_reason", "mood", "want", "works"],
   properties: { action: { type: "string", enum: ["go_on", "leave"], description: "go_on or leave" }, comment: words.comment, issue: words.issue, leave_reason: words.leave_reason, mood: words.mood, want: { type: "integer", enum: [1, 2, 3, 4, 5], description: "How much they want to go on" }, works: { type: "string", description: "What works" } } } } as unknown as typeof E.text.act;
-const tale = { ...E.KINDS.onePager!, type: "tale", noun: "tale", plural: "tales", place: "book", as: undefined, closing: undefined, recalls: false, scene: undefined, steps: undefined, timeUp: undefined, pace: 0.2, study: "You are playing one ordinary person reading a tale.",
+const tale = { ...E.KINDS.onePager!, type: "tale", noun: "tale", plural: "tales", place: "book", as: undefined, closing: undefined, recalls: false, parts: undefined, scene: undefined, steps: undefined, timeUp: undefined, pace: 0.2, study: "You are playing one ordinary person reading a tale.",
   opening: (_: E.Setup, situation: string) => `${situation} A friend lent you this book.`, reads: { steps: 45, turn, first: "Which of these would you pick up?" } } as unknown as E.Kind;
 const kinds = E.KINDS as Record<string, E.Kind>;
 kinds.tale = tale;
 afterAll(() => { delete kinds.tale; });
+afterEach(() => vi.restoreAllMocks());
 
 const NAMES = ["Ada Quist", "Bo Renner", "Cy Falk", "Di Marsh", "Ed Torr"];
+/** Everyone who can be in a test here. */
+const ALL = [...NAMES, "Fay Olsen", "Gus Pike", "Hal Voss", "Ivy Rook", "Jo Stark"];
 const people = (n: number, change: Partial<E.Persona> = {}): E.Visit[] => NAMES.slice(0, n).map((name, i) => E.newVisit(`V0${i + 1}`, { ...example.visits[0]!.persona, id: `p${i}`, name, english: "native", language: "English", patience: 60, attention: 60, curiosity: 60, frustrationTolerance: 60, need: "none", life: undefined, ...change }, "phone"));
 const work = (n: number, more: Partial<E.Material> = {}): E.Material => ({ v: 1, unit: "words", length: n * 100, pieces: Array.from({ length: n }, (_, i) => ({ title: `Chapter ${i + 1}`, from: i * 100, to: (i + 1) * 100, text: `SECRET${i + 1} happened.` })), ...more });
 const setup = (visits: E.Visit[], more: Partial<E.Setup> = {}): E.Setup => ({ ...example.setup, mode: "blind", ownLanguage: false, condition: undefined, goal: undefined, remembers: undefined, personas: visits.map((v) => v.persona), subject: { type: "tale" as never, title: "The tale", files: [], fields: {} }, ...more });
@@ -26,11 +29,11 @@ function brainOf(say: (a: Asked, n: number) => object | "refuse" | undefined | P
   const asked: Asked[] = [], log: string[] = [];
   let now = 0, most = 0;
   const brain: E.Brain = { async send(r, signal) {
-    const b = E.readingBlocks(r)!, a: Asked = { who: NAMES.find((n) => b.person.includes(n))!, part: Number(/just reached part (\d+)/.exec(b.question)?.[1] ?? 0), tool: b.question.includes("The visit is over.") ? "interview" : b.question.includes("pick tool") ? "pick" : "act", r: structuredClone(r) };
+    const b = E.readingBlocks(r)!, a: Asked = { who: ALL.find((n) => b.person.includes(n))!, part: Number(/just reached part (\d+)/.exec(b.question)?.[1] ?? 0), tool: b.question.includes("The visit is over.") ? "interview" : b.question.includes("pick tool") ? "pick" : "act", r: structuredClone(r) };
     asked.push(a); log.push(`? ${a.who} ${a.tool} ${a.part}`);
     most = Math.max(most, ++now);
     try {
-      const said = await say(a, asked.length);
+      const said = await Promise.race([say(a, asked.length), new Promise<never>((_, no) => signal.addEventListener("abort", () => no(signal.reason as Error), { once: true }))]);
       await new Promise((done) => setTimeout(done, 2));
       signal.throwIfAborted();
       const content = said === "refuse" ? [] : [{ type: "thinking", thinking: "THOUGHT", signature: "s" }, { type: "tool_use", id: "t", name: a.tool, input: said ?? (a.tool === "interview" ? { ...interview } : a.tool === "pick" ? { comment: "That one", mood: "interested", place: 2 } : go) }];
@@ -133,10 +136,25 @@ describe("the order of asking", () => {
       const requests = b.asked.filter((a) => a.tool === "act" && a.part === n).map((a) => a.r);
       expect(requests.map((r) => Boolean(r.shared))).toEqual([false, true, true, true]);
       const { shared } = E.readingBlocks(requests[1]!)!;
-      expect(requests[1]!.shared).toEqual({ letters: tale.study.length + shared.reduce((sum, x) => sum + String(x.text ?? "").length, 0), pictures: 0 });
+      expect(requests[1]!.shared).toMatchObject({ letters: tale.study.length + shared.reduce((sum, x) => sum + String(x.text ?? "").length, 0), pictures: 0 });
     }
     // Everyone is through part 1 before anyone gets part 2.
     expect(b.log.findIndex((l) => l === `? ${NAMES[0]} act 2`)).toBeGreaterThan(Math.max(...b.log.flatMap((l, i) => (l.endsWith("act 1") ? [i] : []))));
+  });
+  it("lets one go first again once Claude may have let go of the work", async () => {
+    let late = 0;
+    const now = Date.now.bind(Date);
+    vi.spyOn(Date, "now").mockImplementation(() => now() + late);
+    const b = brainOf();
+    // Storing the second one's step takes five minutes.
+    await read(people(5), b.brain, work(1), { atOnce: 1, kept: async (v) => { if (v.id === "V02" && !v.interview) late += 5 * 60_000; } });
+    expect(b.asked.filter((a) => a.tool === "act").map((a) => Boolean(a.r.shared))).toEqual([false, true, false, true, true]);
+  });
+  it("marks itself what Claude keeps, so nobody's own notes are paid for as if they were read again", async () => {
+    const b = brainOf();
+    await read(people(1), b.brain, work(1));
+    for (const { r } of b.asked) expect(E.body(r)).not.toHaveProperty("cache_control");
+    expect(E.body({ ...b.asked[0]!.r, marked: undefined })).toMatchObject({ cache_control: { type: "ephemeral" } });
   });
   it("claims nothing when Claude kept nothing", async () => {
     const b = brainOf(undefined, { input: 5, output: 1, cacheRead: 0, cacheWrite: 0 });
@@ -251,13 +269,12 @@ describe("when Claude doesn't answer as asked", () => {
 });
 
 describe("Finish", () => {
-  it("asks everyone with at least one part the closing questions, past the test's own limit", async () => {
+  it("asks everyone with at least one part the closing questions", async () => {
     const finish = new AbortController(), b = brainOf((a) => { if (a.part === 3) finish.abort(new E.Stopped()); return undefined; });
     const { fatal, now } = await read(people(3), b.brain, work(6), { finish: finish.signal });
     expect(fatal).toBeNull();
-    expect(now.map((v) => [v.steps.length, v.leaveReason, Boolean(v.interview)])).toEqual([[2, "time_up", true], [2, "time_up", true], [2, "time_up", true]]);
-    expect(b.asked.filter((a) => a.tool === "interview").every((a) => a.r.pastLimit)).toBe(true);
-    expect(b.asked.filter((a) => a.tool === "act").some((a) => a.r.pastLimit)).toBe(false);
+    expect(now.map((v) => [v.steps.length, v.leaveReason, Boolean(v.interview)])).toEqual([[2, "cut_short", true], [2, "cut_short", true], [2, "cut_short", true]]);
+    expect(E.readingBlocks(b.asked.at(-1)!.r)!.question).toContain("The study was stopped early, and you closed the book.");
   });
   it("asks nothing of someone who hasn't read a part", async () => {
     const b = brainOf(), { now } = await read(people(2), b.brain, work(2), { finish: AbortSignal.abort(new E.Stopped()) });
@@ -324,6 +341,140 @@ describe("a whole test", () => {
     const again = brainOf(), played = await engineOf(half, again).engine.play();
     expect(again.asked.map((a) => a.tool)).toEqual(["interview", "interview"]);
     expect(played.status).toBe("finished");
+  });
+  const limit = () => new E.ClaudeError("Limit", { stopsRun: true, needs: "limit" });
+  const until = async (ok: () => boolean) => { for (let n = 0; !ok(); n++) { if (n > 400) throw new Error("Waited too long"); await new Promise((go) => setTimeout(go, 5)); } };
+  it("ends by Finish when it had paused at its limit during a closing question, also one still on its way", async () => {
+    const past: (boolean | undefined)[] = [];
+    const b = brainOf((a) => { if (a.tool !== "interview") return undefined; past.push(a.r.pastLimit); if (!a.r.pastLimit) throw limit(); return undefined; }), { engine } = engineOf(newRun(2), b), played = engine.play();
+    await until(() => engine.pause === "limit");
+    void engine.finishNow();
+    expect((await played).status).toBe("finished");
+    expect(past.slice(-2)).toEqual([true, true]);
+    // Finish is pressed while the question is out, and the refusal comes back after it.
+    let later: E.RunEngine;
+    const c = brainOf(async (a) => { if (a.tool !== "interview" || a.r.pastLimit) return undefined; void later.finishNow(); await new Promise((go) => setTimeout(go, 5)); throw limit(); }), t = engineOf(newRun(1), c);
+    later = t.engine;
+    expect((await later.play()).status).toBe("finished");
+  });
+  it("asks the second group nothing more once it is finished, since their answers wouldn't be used", async () => {
+    let engine: E.RunEngine, at = -1;
+    const run = newRun(1), confirm = people(3).slice(1).map((v) => v.persona);
+    run.setup.confirm = { personas: confirm };
+    const b = brainOf((a) => { if (a.who === NAMES[1] && a.part === 2) { at = b.asked.length; void engine.finishNow(); } return undefined; });
+    engine = engineOf(run, b).engine;
+    const done = await engine.play();
+    expect([done.status, at > 0, b.asked.length]).toEqual(["finished", true, at]);
+    expect(done.confirm!.visits.some((v) => v.interview)).toBe(false);
+  });
+  it("sends one reader first again after a pause, without counting on what Claude held before it", async () => {
+    let late = 0, full = true;
+    const now = Date.now.bind(Date);
+    vi.spyOn(Date, "now").mockImplementation(() => now() + late);
+    const b = brainOf((a) => { if (full && a.part === 2 && a.r.shared) throw limit(); return undefined; }), { engine } = engineOf(newRun(5, { parallelVisitors: 8 }), b), played = engine.play();
+    await until(() => engine.pause === "limit" && b.asked.length >= 5 + 5);
+    const before = b.asked.length, log = b.log.length;
+    full = false; late = 10 * 60_000;
+    engine.resume();
+    await played;
+    const after = b.asked.slice(before).filter((a) => a.part === 2);
+    expect(after.map((a) => Boolean(a.r.shared))).toEqual([false, true, true, true]);
+    expect(b.log.slice(log, log + 3).map((l) => l[0])).toEqual(["?", "!", "?"]);
+  });
+  it("stores a step with the visit alone, and the test's own body when a visit ends", async () => {
+    let bodies = 0;
+    const b = brainOf(), t = engineOf(newRun(2), b, { store: { run: async (r) => { if (r.site && !r.analysis) bodies++; }, visit: async () => {}, image: async () => {} } });
+    await t.engine.play();
+    // On its way to visiting (2), one for each finished visit (2) and one for the report (1).
+    expect(bodies).toBeLessThanOrEqual(6);
+  });
+
+  describe("handed over to another host", () => {
+    /** What the next host is given: the last saved body and the last saved visit of everyone. */
+    const hosted = (run: E.Run, b: ReturnType<typeof brainOf>, analyst?: (r: E.Request) => Promise<object | undefined>) => {
+      let body = structuredClone({ ...run, visits: [] as E.Visit[] });
+      const visits = new Map<string, E.Visit>(), other: string[] = [];
+      const t = engineOf(run, b, { store: { run: async (r) => { body = structuredClone(r); }, visit: async (v) => { visits.set(v.id, structuredClone(v)); }, image: async () => {}, picture: async () => null, link: async (name) => `https://files.example/${name}` },
+        // With pictures, since a finding without a screen isn't kept.
+        material: async () => { const m = work(3); for (const p of m.pieces) p.stills = ["a.jpg"]; return m; } });
+      const inner = (t.engine as unknown as { tools: E.EngineTools }).tools, send = inner.brain.send;
+      inner.brain = { send: async (r, signal) => { if (r.job !== "visitors") { other.push(r.job!); const said = await analyst?.(r); if (said) return { content: [{ type: "text", text: JSON.stringify(said) }], stopReason: "end_turn", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, model: r.model }; } return send(r, signal); } };
+      return { engine: t.engine, other, next: (): E.Run => ({ ...structuredClone(body), visits: E.everyVisit(run.setup, visits.values()) }) };
+    };
+    const crowd = (n: number) => { const run = newRun(1, { parallelVisitors: 8 }), p = run.setup.personas[0]!; run.setup.personas = ALL.slice(0, n).map((name, i) => ({ ...p, id: `p${i}`, name })); run.visits = E.everyVisit(run.setup); return run; };
+    it("finishes and stores what 8 readers are answering, and asks nobody else", async () => {
+      let engine: E.RunEngine, handed: Promise<void> | undefined;
+      const asked: number[] = [];
+      const b = brainOf((a) => { asked.push(a.part); if (a.part === 2 && asked.filter((n) => n === 2).length === 9) handed ??= engine.handOver(); return undefined; }), t = hosted(crowd(10), b);
+      engine = t.engine;
+      const played = engine.play().then(() => "ended", (e: unknown) => e);
+      await until(() => Boolean(handed));
+      await handed;
+      expect(await played).toBeInstanceOf(E.Stopped);
+      const next = t.next(), sent = asked.length;
+      // One went first, and the 8 after it were out together.
+      expect(next.visits.map((v) => v.steps.length).sort()).toEqual([1, 2, 2, 2, 2, 2, 2, 2, 2, 2]);
+      expect([next.status, next.visits.some((v) => "failed" in v.status || "stopped" in v.status)]).toEqual(["running", false]);
+      await new Promise((go) => setTimeout(go, 20));
+      expect(asked).toHaveLength(sent);
+      // The next host asks only what nobody had answered.
+      const c = brainOf(), again = hosted(next, c), run = await again.engine.play();
+      expect([run.status, c.asked.filter((a) => a.tool === "act").length, again.other.includes("prepare")]).toEqual(["finished", 1 + 10, false]);
+    });
+    it.each(["prepare", "situations", "report", "check"] as const)("keeps the answer of the %s call that was on its way", async (job) => {
+      let engine: E.RunEngine, handed: Promise<void> | undefined;
+      const run = newRun(2, { mode: "motivation" }), answers = (r: E.Request) => (r.job === "situations" ? { items: run.visits.map((v) => ({ visitor: v.id, situation: `Because ${v.id}` })) }
+        : r.job === "report" ? { ...draft, findings: [{ title: "Slow", area: "content", severity: "high", detail: "d", recommendation: "r", effort: "small", visitors: ["V01"], evidence: [{ visitor: "V01", step: 0 }] }] } : r.job === "check" ? { items: [{ finding: "F1", shown: "yes", why: "w", cause: "real", same_as: 0 }] } : undefined);
+      const t = hosted(run, brainOf(), async (r) => { if (r.job === job) { handed ??= engine.handOver(); await new Promise((go) => setTimeout(go, 5)); } return answers(r); });
+      engine = t.engine;
+      const played = engine.play().then((r) => r.status, (e: unknown) => e);
+      await until(() => Boolean(handed));
+      await handed;
+      const end = await played, next = t.next();
+      if (job === "check") { expect([end, next.status]).toEqual(["finished", "finished"]); expect(next).not.toHaveProperty("reached"); return; }
+      expect(end).toBeInstanceOf(E.Stopped);
+      const again = hosted(next, brainOf(), async (r) => answers(r)), done = await again.engine.play();
+      expect([done.failure, done.status, again.other.includes(job), done.visits[0]!.situation]).toEqual([undefined, "finished", false, "Because V01"]);
+      expect(done).not.toHaveProperty("reached");
+    });
+    it("keeps the second group's own report, which only the comparison is still to come after", async () => {
+      let engine: E.RunEngine, handed: Promise<void> | undefined, reports = 0;
+      const run = newRun(1), finding = { title: "Slow", area: "content", severity: "high", detail: "d", recommendation: "r", effort: "small" };
+      run.setup.confirm = { personas: people(2).slice(1).map((v) => v.persona) };
+      const answers = (r: E.Request) => { if (r.job !== "report") return undefined; const id = JSON.stringify(r.messages).includes("C01") ? "C01" : "V01"; return { ...draft, findings: [{ ...finding, visitors: [id], evidence: [{ visitor: id, step: 0 }] }] }; };
+      const t = hosted(run, brainOf(), async (r) => { if (r.job === "report" && ++reports === 2) { handed ??= engine.handOver(); await new Promise((go) => setTimeout(go, 5)); } return answers(r); });
+      engine = t.engine;
+      const played = engine.play().catch((e: unknown) => e);
+      await until(() => Boolean(handed));
+      await handed;
+      expect(await played).toBeInstanceOf(E.Stopped);
+      const next = t.next();
+      expect([next.reached, next.confirm!.findings.length]).toEqual(["second", 1]);
+      const again = hosted(next, brainOf(), async (r) => answers(r)), done = await again.engine.play();
+      expect([done.status, [...new Set(again.other)]]).toEqual(["finished", ["check"]]);
+    });
+    it("cuts off an answer that never comes, after a minute", async () => {
+      vi.useFakeTimers();
+      try {
+        const b = brainOf((a) => (a.who === NAMES[1] ? new Promise<undefined>(() => {}) : undefined)), t = hosted(newRun(3), b), played = t.engine.play().then(() => "ended", (e: unknown) => e);
+        await vi.advanceTimersByTimeAsync(100);
+        const handed = t.engine.handOver();
+        let done = false;
+        void handed.then(() => { done = true; });
+        await vi.advanceTimersByTimeAsync(59_000);
+        expect(done).toBe(false);
+        await vi.advanceTimersByTimeAsync(2_000);
+        expect(done).toBe(true);
+        expect(await played).toBeInstanceOf(E.Stopped);
+        expect(t.next().visits.map((v) => v.steps.length)).toEqual([1, 0, 1]);
+      } finally { vi.useRealTimers(); }
+    });
+    it("does no harm to a test that is over", async () => {
+      const t = hosted(newRun(1), brainOf());
+      expect((await t.engine.play()).status).toBe("finished");
+      await t.engine.handOver();
+      expect(t.next().status).toBe("finished");
+    });
   });
   it("uses links to stills where the store has them, and the pictures themselves elsewhere", async () => {
     const m = work(1); m.pieces[0]!.stills = ["a.jpg"];

@@ -1,6 +1,6 @@
 // The other way to play a visit: no browser, and everyone goes through a list of parts together. A book, a script, a song or a video is met like this.
 import { workplace } from "./blanks.ts";
-import { ClaudeError, declined, unreadable, type Block, type Brain, type Reply, type Request } from "./claude.ts";
+import { ClaudeError, declined, unreadable, Waited, type Block, type Brain, type Reply, type Request } from "./claude.ts";
 import { fnv1a } from "./hash.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
 import type { Material, Piece } from "./material.ts";
@@ -25,6 +25,16 @@ export type ReadTools = {
   /** The owner wants the report now: nobody reads on, and whoever has read a part is asked the closing questions. */
   finish?: AbortSignal;
 };
+
+/** How long after an answer Claude still counts as holding what it read. It lets go after five minutes, and an answer takes a while. */
+const HOLDS = 4 * 60_000;
+/** Waits for `work`, or ends the moment `signal` does. */
+const unless = (signal: AbortSignal, work: Promise<void>) => new Promise<void>((go, no) => {
+  const stop = () => no(signal.reason as Error);
+  if (signal.aborted) return stop();
+  signal.addEventListener("abort", stop, { once: true });
+  void work.then(() => { signal.removeEventListener("abort", stop); go(); });
+});
 
 /** How many parts someone has read. A first look isn't one. */
 export const partsRead = (v: Pick<Visit, "steps">) => v.steps.filter((s) => s.part).length;
@@ -124,19 +134,46 @@ export async function readTogether(list: Visit[], t: ReadTools): Promise<{ fatal
   /** Closes the shared part of a request, which Claude keeps for the next person. */
   const cached = (blocks: Block[]) => blocks.map((b, i) => (i === blocks.length - 1 ? { ...b, cache_control: { type: "ephemeral" } } : b));
   const upTo = async (n: number) => cached([intro, ...(await Promise.all(Array.from({ length: n }, (_, i) => part(i + 1)))).flat()]);
-  /** The parts up to which somebody was answered, and whether Claude said it kept them. */
-  const led = new Map<number, boolean>();
+  /** The parts up to which somebody was answered: when that last was, and whether Claude said it kept them. */
+  const held = new Map<number, { at: number; kept: boolean }>();
+  /** Who is being asked first at a part. It ends with their answer, or without one. */
+  const leading = new Map<number, Promise<void>>();
+  /** Lets one go first at each part, until somebody has been answered there: Claude can only read from its cache what it has begun to answer. Null means this one goes first and calls `over` after. */
+  const gate = async (n: number, signal: AbortSignal): Promise<{ known: { at: number; kept: boolean } | null; over(): void }> => {
+    for (;;) {
+      const known = held.get(n), other = leading.get(n);
+      if (known && (!known.kept || Date.now() - known.at < HOLDS)) return { known, over: () => {} };
+      if (!other) { let go = () => {}; leading.set(n, new Promise<void>((done) => { go = done; })); return { known: null, over: () => { leading.delete(n); go(); } }; }
+      await unless(signal, other);
+    }
+  };
   const size = (blocks: Block[]) => ({ letters: [...system, ...blocks].reduce((sum, b) => sum + (typeof b.text === "string" ? b.text.length : 0), 0), pictures: blocks.filter((b) => b.type === "image").length });
+
+  /** Whoever goes first and got no answer. The next one goes only once it is known whether that ends the test for everyone. */
+  const unanswered = new Map<Visit, () => void>();
 
   // Asking one person
 
   /** A wrong answer is asked for again in the same single message, so none of Claude's own thinking has to go back to it. */
-  const ask = async <T>(v: Visit, n: number, shared: Block[], tool: { name: string; input_schema: unknown }, question: string, signal: AbortSignal, more: Partial<Request> = {}): Promise<T> => {
+  const ask = async <T>(v: Visit, n: number, shared: Block[], tool: { name: string; input_schema: unknown }, question: string, signal: AbortSignal): Promise<T> => {
     const p = v.persona, who = `The work stops here for now. From here on the study speaks to you again.\n\n${person(p, v.device, kind.wants, kind, t.topics).replace(PAGE_NEED, () => (NEEDS[p.need] ? `\n${NEEDS[p.need]}` : ""))}${workplace(setup, p)}${speaksOwn(setup, p) ? thinking(p, kind) : ""}${n ? `\n\n${kind.opening(setup, v.situation)}${circumstance(setup, t.purpose)}${recall(setup, p)}` : ""}`;
     let limit = 6000, wrong = 0, again = "";
     for (let tries = 0; tries < 4 + wrong; tries++) {
-      const reply: Reply = await t.brain.send({ model: setup.visitorModel, job: "visitors", system, messages: [{ role: "user", content: [...shared, textBlock(who), textBlock(notesOf(v)), textBlock(`${question}${again}`)] as Json }], tools, schema: null, effort: "low", maxTokens: limit, ...(led.get(n) ? { shared: size(shared) } : {}), ...more }, signal);
-      if (n) led.set(n, led.get(n) || reply.usage.cacheRead + reply.usage.cacheWrite > 0);
+      const { known, over } = n ? await gate(n, signal) : { known: null, over: () => {} };
+      let reply: Reply;
+      try {
+        reply = await t.brain.send({ model: setup.visitorModel, job: "visitors", system, messages: [{ role: "user", content: [...shared, textBlock(who), textBlock(notesOf(v)), textBlock(`${question}${again}`)] as Json }], tools, schema: null, effort: "low", maxTokens: limit, marked: true, ...(known?.kept ? { shared: { ...size(shared), until: known.at + HOLDS } } : {}) }, signal);
+        const kept = reply.usage.cacheRead + reply.usage.cacheWrite > 0;
+        // Someone who was declined says nothing about the others.
+        if (n && (kept || (reply.stopReason !== "refusal" && !held.get(n)?.kept))) held.set(n, { at: Date.now(), kept });
+      } catch (e) {
+        if (!(e instanceof Waited)) { unanswered.set(v, over); throw e; }
+        // Not a try: nothing was asked.
+        if (held.get(n) === known) held.delete(n);
+        tries--;
+        continue;
+      }
+      over();
       if (reply.stopReason === "refusal") throw declined();
       if (reply.stopReason === "max_tokens") { limit *= 2; continue; }
       const use = reply.content.find((c) => c.type === "tool_use");
@@ -179,12 +216,11 @@ export async function readTogether(list: Visit[], t: ReadTools): Promise<{ fatal
     await keep(v);
   };
   /** How it ended, in words. Told from the saved visit, because the questions may be asked after a restart. */
-  const ending = (v: Visit) => (v.steps.at(-1)?.act.action === "leave" ? `You closed the ${place}.` : v.leaveReason === "time_up" ? kind.timeUp ?? `You have to stop here, and you closed the ${place}.`
+  const ending = (v: Visit) => (v.steps.at(-1)?.act.action === "leave" ? `You closed the ${place}.` : v.leaveReason === "cut_short" ? `The study was stopped early, and you closed the ${place}.` : v.leaveReason === "time_up" ? kind.timeUp ?? `You have to stop here, and you closed the ${place}.`
     : v.leaveReason === "ran_out_of_patience" ? `You've had enough and closed the ${place}.` : partsRead(v) >= material.pieces.length ? `You got to the end and closed the ${place}.` : `You've seen enough and closed the ${place}.`);
   const question = async (v: Visit) => {
     const about = setup.subject && kind.closing?.(setup.subject), n = partsRead(v);
-    // Finish is also how a test that reached its limit gets its report, so these questions may pass it, as the report does.
-    v.interview = await ask<Interview>(v, n, await upTo(n), kind.interview, `${over(ending(v))}${about ? `\n\n${about}` : ""}`, stop.signal, t.finish?.aborted ? { pastLimit: true } : {});
+    v.interview = await ask<Interview>(v, n, await upTo(n), kind.interview, `${over(ending(v))}${about ? `\n\n${about}` : ""}`, stop.signal);
     v.status = { finished: {} };
     await keep(v);
   };
@@ -201,15 +237,14 @@ export async function readTogether(list: Visit[], t: ReadTools): Promise<{ fatal
       v.status = { failed: { _0: e instanceof Error ? e.message : String(e) } };
       show(v);
       if (v.status.failed._0 === declined().message && ++refused * 2 > people.length) end(new ClaudeError(`Claude declined this ${kind.noun} for more than half of the ${kind.readers}, so the test stopped.`, { stopsRun: true }));
-    }
+    } finally { unanswered.get(v)?.(); unanswered.delete(v); }
   };
-  /** Everyone at the same part. One goes first until somebody has been answered there: Claude can only read from its cache what it has begun to answer. */
+  /** Everyone at the same part. */
   const wave = async (who: Visit[], n: number, signal: AbortSignal, work: (v: Visit) => Promise<void>) => {
     const left = [...who];
     if (!left.length || signal.aborted) return;
     // Pictures are everyone's, so one that can't be had is nobody's own failure.
     if (n) await upTo(n).catch(end);
-    while (n && left.length && !led.has(n) && !signal.aborted) await attempt(left.shift()!, signal, work);
     await Promise.all(Array.from({ length: Math.min(Math.max(1, t.atOnce), left.length) }, async () => { for (let v = left.shift(); v && !signal.aborted; v = left.shift()) await attempt(v, signal, work); }));
   };
   const questions = async () => {
@@ -226,7 +261,7 @@ export async function readTogether(list: Visit[], t: ReadTools): Promise<{ fatal
       await questions();
     }
     // Still reading: the owner pressed Finish.
-    if (!stop.signal.aborted) for (const v of people) if (reading(v) && partsRead(v)) { v.leaveReason = "time_up"; v.status = { interview: {} }; show(v); }
+    if (!stop.signal.aborted) for (const v of people) if (reading(v) && partsRead(v)) { v.leaveReason = "cut_short"; v.status = { interview: {} }; show(v); }
     await questions();
   } finally {
     t.signal.removeEventListener("abort", onStop);

@@ -9,7 +9,7 @@ export type Mode = "blind" | "motivation" | "task";
 export type Devices = "mixed" | "desktop" | "phone";
 export type Mood = "delighted" | "interested" | "neutral" | "confused" | "frustrated" | "suspicious" | "bored";
 export type Action = "click" | "hover" | "type" | "choose" | "scroll_down" | "scroll_up" | "back" | "tab" | "enter" | "escape" | "wait" | "leave" | /** On to the next part, in a kind that is read, watched or heard part by part. */ "go_on";
-export type Leave = "not_leaving" | "satisfied" | "task_done" | "not_for_me" | "confused" | "lost_trust" | "too_expensive" | "bored" | "frustrated" | "too_slow" | "broken" | "bot_check" | "ran_out_of_patience" | /** Said by climbOS when a kind's own clock ended the visit. Nobody can choose it. */ "time_up" | /** Said by climbOS when a visit had lasted as long as this person's visits do and no problem wore them out. Nobody can choose it. */ "seen_enough";
+export type Leave = "not_leaving" | "satisfied" | "task_done" | "not_for_me" | "confused" | "lost_trust" | "too_expensive" | "bored" | "frustrated" | "too_slow" | "broken" | "bot_check" | "ran_out_of_patience" | /** Said by climbOS when a kind's own clock ended the visit. Nobody can choose it. */ "time_up" | /** Said by climbOS when a visit had lasted as long as this person's visits do and no problem wore them out. Nobody can choose it. */ "seen_enough" | /** Said by climbOS when the owner finished the test while they were still reading. Nobody can choose it. */ "cut_short";
 export type Intent = "act_now" | "maybe_later" | "unlikely" | "no";
 export type TaskOutcome = "not_applicable" | "completed" | "partly" | "gave_up";
 /** Sending, content and rules are an email's own checks; copy, policy and landing are a search ad's; creative and words are a social ad's, a post's, a banner's or a profile's; layout and substance are a document's, a press release's or a job post's; voice is a set of pieces' or a support reply's; language is a translated page's. */
@@ -174,6 +174,8 @@ export type Run = {
   spent: number;
   /** The person asked for the report now. Kept with the test, so a restart doesn't send the visitors out again. Gone when the test is over. */
   ending?: true;
+  /** The last answer from Claude that is stored while others are still to come: what the site is for, before anyone has a reason to visit; then the report, drafted, checked against the screens, or with the second group's own findings. Another host goes on from there and doesn't pay for it again. Gone when the test is over. */
+  reached?: "site" | "drafted" | "checked" | "second";
   /** What played this test, so two tests can be told apart by more than their results. */
   engine?: { version: number; prompts: string; models: Record<string, string> };
   /** The second group's visits (C01…) and its own findings. Kept here rather than in `visits`, so every count, grade and group is the first group's. `failed` says why the two couldn't be compared. */

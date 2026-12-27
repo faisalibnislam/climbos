@@ -24,7 +24,7 @@ export const inTest: Job[] = ["prepare", "situations", "visitors", "report", "ch
 
 export type Block = { type: string; [key: string]: Json | undefined };
 export type Message = { role: "user" | "assistant"; content: Json };
-export type Request = { model: string; system: Block[]; messages: Message[]; tools: Schema[]; schema: Schema | null; effort: "low" | "medium" | "high"; maxTokens: number; /** The report may pass the test's spending limit. */ pastLimit?: boolean; /** For the books. Claude never sees it. */ job?: Job; /** Lets Claude search the web, at most this often, as someone in this country (two letters). */ search?: { most: number; country?: string }; /** How much of the start of this request Claude is known to hold in its cache, for the credit set aside. Claude never sees it. */ shared?: { letters: number; pictures: number } };
+export type Request = { model: string; system: Block[]; messages: Message[]; tools: Schema[]; schema: Schema | null; effort: "low" | "medium" | "high"; maxTokens: number; /** The report may pass the test's spending limit. */ pastLimit?: boolean; /** For the books. Claude never sees it. */ job?: Job; /** Lets Claude search the web, at most this often, as someone in this country (two letters). */ search?: { most: number; country?: string }; /** How much of the start of this request Claude is known to hold in its cache, for the credit set aside. Claude never sees it. */ shared?: { letters: number; pictures: number; /** When Claude may have let go of it, as a Date.now(). A request that couldn't be sent by then ends in `Waited`. */ until?: number }; /** Its blocks say themselves what Claude should keep in its cache. Without it the whole request is kept, for a conversation that goes on from there. */ marked?: true };
 export type Reply = { content: Block[]; stopReason: string; usage: Usage; model: string; /** Dollars charged for it, when that isn't Anthropic's price. */ cost?: number };
 /** Whoever answers for the visitors and the analyst. */
 export interface Brain { send(request: Request, signal: AbortSignal): Promise<Reply> }
@@ -40,6 +40,8 @@ export class ClaudeError extends Error {
   stopsRun: boolean; needs: Waits | null; busy: boolean;
   constructor(message: string, how: { stopsRun?: boolean; needs?: Waits; busy?: boolean } = {}) { super(message); this.name = "ClaudeError"; this.stopsRun = how.stopsRun ?? false; this.needs = how.needs ?? null; this.busy = how.busy ?? false; }
 }
+/** A request that said Claude holds its start had to wait, so that may no longer be true. Whoever sent it decides anew who goes first. */
+export class Waited extends Error {}
 export const declined = () => new ClaudeError("Claude declined this request.");
 export const cutOff = () => new ClaudeError("Claude’s answer was cut off.");
 /** What an admin has to do before the assistant can be asked, and why a chat app can't. */
@@ -55,7 +57,7 @@ export function body(r: Request): Record<string, Json> {
   if (r.schema) output.format = { type: "json_schema", schema: r.schema };
   const web: Json[] = r.search ? [{ type: "web_search_20250305", name: "web_search", max_uses: r.search.most, ...(r.search.country ? { user_location: { type: "approximate", country: r.search.country } } : {}) }] : [];
   return whole({
-    model: r.model, max_tokens: r.maxTokens, stream: true, ...(r.search && !r.system.length ? {} : { system: r.system as Json }), messages: r.messages as Json, output_config: output, cache_control: { type: "ephemeral" },
+    model: r.model, max_tokens: r.maxTokens, stream: true, ...(r.search && !r.system.length ? {} : { system: r.system as Json }), messages: r.messages as Json, output_config: output, ...(r.marked ? {} : { cache_control: { type: "ephemeral" } }),
     ...(r.tools.length ? { tools: [...(r.tools as Json[]), ...web] as Json, tool_choice: { type: "auto", disable_parallel_tool_use: true } } : web.length ? { tools: web } : {}),
     ...(r.model === "claude-haiku-5-5" ? {} : { fallbacks: "default" }),
   }) as Record<string, Json>;
