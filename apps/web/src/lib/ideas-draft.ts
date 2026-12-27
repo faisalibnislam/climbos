@@ -1,5 +1,5 @@
 // What the New test form for a quick look, an idea or a shelf holds and sends: why a test can't start yet, what its estimate is asked for, and the pictures a start stores.
-import { readShelf, type ReadPart, type Subject } from "@climbos/engine";
+import { readShelf, type PricePer, type ReadPart, type Subject } from "@climbos/engine";
 import type { Draft, DraftSubject, TeamId } from "@/screens/app";
 import { fieldsSent, ideasForm, ideaTrouble, isIdeas, isTyped, onlySeen, partsOf, type AnyForm, type Given, type IdeaKind } from "./idea-words";
 import { picturesOf, type Held, type Pic } from "./ideas";
@@ -14,6 +14,11 @@ const SHARED = ["form", "what", "about", "currency", "per", "rivals"];
 export const byPictures = (s: Pick<DraftSubject, "type" | "fields">) => s.type === "idea" && s.fields?.by === "pictures";
 /** Everybody answers in the money they use at home. */
 export const OWN_MONEY = "own";
+/** What a price is for until somebody chooses: one kind for everybody, since ten answers in four kinds give no range. A price list that speaks of months is asked about by the month. Empty where each says for themselves. */
+export const perOf = (d: Pick<Draft, "subject" | "versions">): PricePer | "" => {
+  const s = d.subject!, monthly = ideasForm(s) === "pricing" && !byPictures(s) && [s, ...versionsOf(d as Draft)].some((v) => /\bmonth(?:s|ly)?\b|\/\s?mo\b/i.test(v.text));
+  return (s.fields?.per as PricePer | "" | undefined) ?? (monthly ? "month" : "once");
+};
 /** One version as it stands in the form. */
 export type Version = { given: Given; form: AnyForm; held: Held; own: Pic[]; key: string | undefined; raw: Record<string, string> };
 /** What is being prepared and its versions, or nothing when the form shows something else. */
@@ -22,7 +27,7 @@ export function versionsIn(d: Draft): Version[] {
   if (!first || !isIdeas(d.type) || first.type !== d.type) return [];
   const type = d.type, form = ideasForm(first), typed = isTyped(form);
   return [first, ...versionsOf(d)].map((v) => {
-    const shared = Object.fromEntries(SHARED.flatMap((k) => (first.fields?.[k] ? [[k, first.fields[k]!]] : []))), raw: Record<string, string> = { ...v.fields, ...shared, form, /* Prices are asked in dollars until another money is chosen: mixed groups seldom give five answers in one of their own. */ ...(type === "idea" ? { currency: shared.currency === OWN_MONEY ? "" : shared.currency ?? "USD" } : {}), /* What was typed of rivals stays while the made-up ones are chosen. */ ...(type === "shelf" && first.fields?.others !== "own" ? { rivals: "" } : {}), /* In pictures each version may be something else. */ ...(type === "idea" && v.fields?.what ? { what: v.fields.what } : {}), ...(type === "look" && !v.fields?.name && first.fields?.name ? { name: first.fields.name } : {}) };
+    const shared = Object.fromEntries(SHARED.flatMap((k) => (first.fields?.[k] ? [[k, first.fields[k]!]] : []))), raw: Record<string, string> = { ...v.fields, ...shared, form, /* Prices are asked in dollars until another money is chosen: mixed groups seldom give five answers in one of their own. */ ...(type === "idea" ? { currency: shared.currency === OWN_MONEY ? "" : shared.currency ?? "USD", per: perOf(d) } : {}), /* What was typed of rivals stays while the made-up ones are chosen. */ ...(type === "shelf" && first.fields?.others !== "own" ? { rivals: "" } : {}), /* In pictures each version may be something else. */ ...(type === "idea" && v.fields?.what ? { what: v.fields.what } : {}), ...(type === "look" && !v.fields?.name && first.fields?.name ? { name: first.fields.name } : {}) };
     const held = picturesOf(v.work), pictures = type === "look" ? !typed : type === "idea" ? byPictures(first) : false, own = pictures || type === "shelf" ? held.at.own ?? [] : [], text = type === "look" ? (typed ? v.text.trim() : "") : pictures ? "" : v.text.trim();
     const { form: _, ...kept } = fieldsSent({ type, fields: raw }), title = type === "look" ? (typed ? text : kept.name || own[0]?.name || "") : v.title.trim();
     return { given: { type, title: title.slice(0, 200), text, pictures: own.length, fields: { form, ...kept } }, form, held, own, key: v.work, raw };
@@ -93,5 +98,5 @@ export const forgetSentIdeas = (d: Draft) => { for (const v of versionsIn(d)) if
 /** "Test again": what was typed about it. Its pictures were made for that test and aren't here any more, so the form asks for them. */
 export function ideasAgain(s: Subject): DraftSubject {
   const type = s.type as IdeaKind, form = ideasForm(s), fields = fieldsSent({ type, fields: s.fields }), rivals = fields.rivals && JSON.stringify((JSON.parse(fields.rivals) as object[]).map((r, i) => ({ ...r, key: `r${i + 1}` })));
-  return { type, title: type === "look" ? "" : s.title, text: s.text ?? (isTyped(form) ? s.title : ""), files: [], fields: { ...fields, ...(rivals ? { rivals, others: "own" } : {}), ...(type === "idea" ? { currency: fields.currency ?? OWN_MONEY, ...(s.text ? {} : { by: "pictures" }) } : {}) } };
+  return { type, title: type === "look" ? "" : s.title, text: s.text ?? (isTyped(form) ? s.title : ""), files: [], fields: { ...fields, ...(rivals ? { rivals, others: "own" } : {}), ...(type === "idea" ? { currency: fields.currency ?? OWN_MONEY, per: fields.per ?? "", ...(s.text ? {} : { by: "pictures" }) } : {}) } };
 }

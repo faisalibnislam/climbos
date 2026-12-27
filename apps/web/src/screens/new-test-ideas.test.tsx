@@ -135,12 +135,22 @@ describe("an idea", () => {
     await step(2); expect(said()).toContain("A price range takes five answers or more");
     await step(3); expect(said()).toContain("Warm box, 6 words");
     await click("button", /^Start test$/); await until(() => at.call.mock.calls.some(([fn]) => fn === "tests.start"));
-    expect(asked().subject).toEqual({ type: "idea", title: "Warm box", text: "A warm lunch, brought to school.", files: [], fields: { form: "idea", about: "lunch on weekdays", currency: "USD" } });
+    expect(asked().subject).toEqual({ type: "idea", title: "Warm box", text: "A warm lunch, brought to school.", files: [], fields: { form: "idea", about: "lunch on weekdays", currency: "USD", per: "once" } });
   });
   test("of 1,200 words is refused with what to do", async () => {
     await open("idea"); await box("What part of life is it about?", "lunch"); await box("The idea", "word ".repeat(1200));
     expect(said()).toContain("1,200/1,000");
     await step(3); expect(said()).toContain("This is 1,200 words. A test takes up to 1,000, so use a shorter version.");
+  });
+  test("asks for one kind of price unless each is to say for themselves, which it says takes more people", async () => {
+    const per = () => document.querySelector('[role=combobox][aria-label="The price is for"]')!.textContent, sent = async () => { at.call.mockClear(); await step(3); await click("button", /^Start test$/); await until(() => at.call.mock.calls.some(([fn]) => fn === "tests.start")); return asked().subject.fields.per; };
+    await open("idea"); expect(per()).toBe("One payment"); await click("radio", "Pricing"); expect(per()).toBe("One payment");
+    for (const [text, says] of [["Pro: $12 a month", "A month"], ["Pro: $12/mo", "A month"], ["Pro: $120, billed monthly", "A month"], ["The Works: $90 for good", "One payment"]] as const) { await box("The plans", text); expect([text, per()]).toEqual([text, says]); }
+    await box("The plans", "Pro: $12 a month"); expect(await sent()).toBe("month");
+    await clear(); await open("idea"); await click("radio", "Pricing"); await box("The plans", "Pro: $12 a month"); expect(said()).not.toContain("takes more people");
+    await click("combobox", "The price is for"); await until(() => all("option").length > 0); await click("option", "Each says for themselves");
+    expect(per()).toBe("Each says for themselves"); expect(said()).toContain("They may price it in different ways, so a range takes more people.");
+    expect(await sent()).toBeUndefined();
   });
   test("finds a currency by typing, or everybody's own", async () => {
     await open("idea"); await click("combobox", "Currency"); await until(() => Boolean(document.querySelector('[aria-label="Find a currency or country"]')));
@@ -157,7 +167,7 @@ describe("an idea", () => {
     await step(3); expect(said()).toContain("Say in one line what is sold.");
     await step(1); await box("What is sold, in one line", "An appointment book"); await step(3);
     await click("button", /^Start test$/); await until(() => at.call.mock.calls.some(([fn]) => fn === "tests.start"));
-    expect([asked().subject.files.length, asked().subject.fields, asked().subject.text]).toEqual([2, { form: "pricing", what: "An appointment book", currency: "USD" }, undefined]);
+    expect([asked().subject.files.length, asked().subject.fields, asked().subject.text]).toEqual([2, { form: "pricing", what: "An appointment book", currency: "USD", per: "once" }, undefined]);
   });
 });
 

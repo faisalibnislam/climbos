@@ -7,7 +7,7 @@ import { CURRENCIES, currencyTitle, findCurrency } from "@/lib/currencies";
 import { plural } from "@/lib/format";
 import { aboutTold, formsOf, IDEA_SIDE, ideasForm, ideaTrouble, isIdeas, isTyped, kindOfIdeas, LOOK_SIDE, MOST_ABOUT, MOST_CLOSE_TEXT, MOST_IDEA_PICTURES, MOST_NAME, MOST_PLANS, MOST_PRICE, MOST_SHELF_LINE, MOST_SLOGAN, MOST_WHAT, MOST_WORDS, SHELF_SIDE, versionsIn as hasVersions, type AnyForm as Form, type IdeaKind } from "@/lib/idea-words";
 import { addPictures, backFrom, dropPictures, keptOf, newPictures, picturesOf, removePicture, usePictures } from "@/lib/ideas";
-import { byPictures, OWN_MONEY, shelfPictures, unseenIn, versionsIn, type Version } from "@/lib/ideas-draft";
+import { byPictures, OWN_MONEY, perOf, shelfPictures, unseenIn, versionsIn, type Version } from "@/lib/ideas-draft";
 import { versionsOf } from "@/lib/social-draft";
 import { keepWorks, keptWorks, placeOf, type KeptWork } from "@/lib/works";
 import { FileDrop } from "@/ui/file-drop";
@@ -105,7 +105,7 @@ function IdeaOf(p: OneProps & { pictures: boolean }) {
   </div>;
 }
 function IdeaForm({ d, p }: { d: Draft; p: OneProps }) {
-  const { s, form } = p, plans = form === "pricing", set = setter(p), pictures = byPictures(s), gives = plans ? null : aboutTold({ title: s.title, text: s.text, fields: s.fields ?? {} }), money = s.fields?.currency ?? CURRENCIES[0]!, per = (s.fields?.per ?? "") as PricePer | "";
+  const { s, form } = p, plans = form === "pricing", set = setter(p), pictures = byPictures(s), gives = plans ? null : aboutTold({ title: s.title, text: s.text, fields: s.fields ?? {} }), money = s.fields?.currency ?? CURRENCIES[0]!, per = perOf(d);
   return <>
     {!plans && <Section title="What part of life is it about?" note="People talk about this first, before they hear your idea.">
       <Field label="What part of life is it about?" placeholder="Such as what children eat at school" maxLength={MOST_ABOUT} height="h-11" className="text-[15px]" value={s.fields?.about ?? ""} onChange={set("about")} />
@@ -124,7 +124,7 @@ function IdeaForm({ d, p }: { d: Draft; p: OneProps }) {
     </Section>
     <Card title="What they would pay" note={money === OWN_MONEY ? "A range takes five answers in one money, which mixed groups seldom give." : "At the end everybody names four prices, from too cheap to too expensive."}>
       <Row title="Currency"><FindSelect label="Currency" value={money} options={[...CURRENCIES, OWN_MONEY]} title={(c) => currencyTitle(c === OWN_MONEY ? "" : c)} find={(typed) => [...findCurrency(typed), ...(OWN_WORDS.some((w) => w.startsWith(typed.trim().toLowerCase())) ? [OWN_MONEY] : [])]} placeholder="Find a currency or country" onChange={set("currency")} /></Row>
-      <Row title="The price is for"><Select<PricePer | ""> label="The price is for" value={per} options={["", "once", "month", "year", "use"]} title={(x) => PER[x]} onChange={set("per")} /></Row>
+      <Row title="The price is for" note={per === "" ? "They may price it in different ways, so a range takes more people." : undefined}><Select<PricePer | ""> label="The price is for" value={per} options={["once", "month", "year", "use", ""]} title={(x) => PER[x]} onChange={set("per")} /></Row>
     </Card>
   </>;
 }

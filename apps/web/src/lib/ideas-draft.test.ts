@@ -42,7 +42,9 @@ describe("an idea", () => {
   test("is asked for in dollars until another money is chosen, or everybody's own", async () => {
     const money = async (currency?: string) => { const { currency: _, ...rest } = idea().fields!; return (await sendIdeas("t" as never, d({ ...idea(), fields: { ...rest, ...(currency === undefined ? {} : { currency }) } }), () => {})).subject.fields!.currency; };
     expect([await money(), await money("EUR"), await money("own")]).toEqual(["USD", "EUR", undefined]);
-    expect([ideasAgain({ type: "idea", title: "", text: "x", files: [], fields: { form: "idea", about: "y" } }).fields!.currency]).toEqual(["own"]);
+    const before = (per?: string) => { const { currency, per: p } = ideasAgain({ type: "idea", title: "", text: "x", files: [], fields: { form: "idea", about: "y", ...(per ? { per } : {}) } }).fields!; return [currency, p]; };
+    // As it was asked before, though the form would now begin with something else.
+    expect([before(), before("year")]).toEqual([["own", ""], ["own", "year"]]);
   });
   test("in pictures sends them in order, and never the text that was typed before", async () => {
     const draft = d(idea({ work: held({ own: [pic("a", 1200, 800), pic("b", 900, 1200)] }), fields: { by: "pictures", what: "Bread at the door" } }));
