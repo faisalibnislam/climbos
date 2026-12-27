@@ -4,7 +4,7 @@
 // Files upload as soon as they are added (lib/uploads.ts), so Start only waits for the ones still on their way.
 import { cut } from "@climbos/cloud/cut";
 import { builtIn, hostOf, isDocument, isMore, KINDS, linesOf, startable, webAddress, type Persona, type Run, type Setup, type SubjectType } from "@climbos/engine";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { sceneOf, socialAgain, socialStart, type SocialStart } from "@/lib/social-draft";
 import { refuseFile, TYPE_TABS, typeLook } from "@/lib/test-types";
 import { hasMoreForm, moreAgain, moreStart } from "@/lib/more-draft";
@@ -22,6 +22,7 @@ import { usualReaders } from "@/lib/readers";
 import { FileDrop } from "@/ui/file-drop";
 import { Button, Card, cx, Field, Icon, Row, Switch, TextArea, tileStep } from "@/ui/kit";
 import { blank, type Draft, type DraftFile, type DraftSubject, EVERYDAY } from "./app";
+import { TypeSearch } from "./type-search";
 
 export { refuseFile };
 export { pickType } from "@/lib/pick-type";
@@ -78,8 +79,11 @@ export function TypeChooser({ value, onChange, children, websites, start = WITH_
   const open = (title: string) => setTab((opened.tab = title));
   const turn = (by: number) => { const to = TYPE_TABS[tileStep(TYPE_TABS.findIndex((g) => g.title === tab), by, TYPE_TABS.length)]!.title; open(to); tabs.current.get(to)?.focus(); };
   const move = (by: number) => { const to = all[tileStep(shown ? all.indexOf(value) : -1, by, all.length)]!; onChange(to); refs.current.get(to)?.focus(); };
+  // What the search found is chosen, and shown where it stands. The keyboard goes with it.
+  const [picked, setPicked] = useState<SubjectType | null>(null), found = (t: SubjectType) => { onChange(t); if (!all.includes(t)) open(tabOf(t)); setPicked(t); };
+  useEffect(() => { if (picked) { refs.current.get(picked)?.focus(); setPicked(null); } }, [picked]);
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-2.5"><TypeSearch value={value} onPick={found} battle={websites} campaign={children}>
       <div role="tablist" aria-label="Kinds of things to test" className="flex flex-wrap gap-1">
         {TYPE_TABS.map((g) => (
           <button key={g.title} ref={(e) => { tabs.current.set(g.title, e); }} type="button" role="tab" id={`${id}-${g.title}`} aria-selected={g.title === tab} aria-controls={`${id}-types`} tabIndex={g.title === tab ? 0 : -1} onClick={() => open(g.title)}
@@ -93,7 +97,7 @@ export function TypeChooser({ value, onChange, children, websites, start = WITH_
         </div>
         {tab === WITH_CAMPAIGN && children}{tab === "Websites" && websites}
       </div>
-    </div>
+    </TypeSearch></div>
   );
 }
 

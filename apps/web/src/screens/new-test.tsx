@@ -33,6 +33,7 @@ import { importedOf, originsToKeep } from "@/lib/import";
 import { edited } from "@/lib/templates";
 import { noteStart } from "./start-note";
 import { BattleForm, ToBattle } from "./new-test-battle";
+import { ReadyTasks } from "./ready-tasks";
 import { asCampaign, CampaignEntry, CampaignForm, ELSEWHERE } from "./new-test-campaign";
 import { isInbox, SubjectForm, subjectWhy } from "./new-test-email";
 import { AdForm, isSerp, StartState, testsLanding } from "./new-test-ad";
@@ -373,7 +374,8 @@ function Starting() {
           </section>
           {d.mode === "task" && <div data-at="task"><Card title="Task">
             <Pad className="flex flex-col gap-3">
-              {d.mode === "task" && <TextArea label="Task" rows={2} maxLength={1000} placeholder="Find out what delivery to Spain costs" value={d.task} onChange={(task) => set({ task })} />}
+              {d.mode === "task" && <TextArea label="Task" rows={3} maxLength={1000} placeholder="Find out what delivery to Spain costs" value={d.task} onChange={(task) => set({ task })} />}
+              <ReadyTasks d={d} set={set} />
               {d.mode === "task" && <div className="flex flex-col gap-2">
                 <p><span className="font-medium">What counts as success</span> <span className="text-fg-2">Optional. climbOS then sees for itself who got there, and doesn’t rely on what visitors say. Nobody gets past the last button, so for a thank-you page, pressing that button counts.</span></p>
                 <div className="grid gap-2 @min-[640px]/page:grid-cols-2"><Field label="Page they reach" placeholder="Page they reach, such as /delivery" maxLength={500} value={d.goalPage} onChange={(goalPage) => set({ goalPage })} autoCapitalize="none" spellCheck={false} /><Field label="Words on the screen" placeholder="Words on the screen, such as €12" maxLength={200} value={d.goalText} onChange={(goalText) => set({ goalText })} /></div>
