@@ -4,10 +4,11 @@ import { useEffect, useRef } from "react";
 import { refresh } from "@/lib/call";
 import { chatCheck, chatSeen, chatTool, onCommand, startForChat } from "@/lib/mac";
 import { useApp } from "./app";
+import { CarryOn } from "./carry-on";
 import { findNow } from "./find-now";
 import { useSets } from "./sets";
 
-/** What only the Mac app needs: its menus. */
+/** What only the Mac app needs: its menus, and going on with a test that waited for it. */
 export function MacApp() {
   const { team } = useApp(), router = useRouter(), { sets } = useSets(), now = useRef({ team, sets });
   useEffect(() => { now.current = { team, sets }; }, [team, sets]);
@@ -24,5 +25,5 @@ export function MacApp() {
       else if (/^\/app\/tests\//.test(location.pathname) && c !== "export" && c !== "again") history.replaceState(null, "", `${location.pathname}${c === "overview" ? "" : `?tab=${c}`}`);
     });
   }, [router]);
-  return null;
+  return <CarryOn />;
 }

@@ -148,10 +148,10 @@ describe("before the start", () => {
     await act(async () => start().click()); await until(() => at.call.mock.calls.filter(([fn]) => fn === "tests.start").length === 2);
     expect(at.sent).toHaveLength(1);
   });
-  test("a Mac plays none of it yet, and says where it runs", async () => {
+  test("an older Mac app doesn't play it, and says so", async () => {
     Object.assign(at, { mac: true, info: { version: "2.0.0" } });
     await open(); await step(3);
-    expect(said()).toContain("climbOS servers"); expect(said()).not.toContain("Update climbOS to play"); expect(said()).not.toContain("This Mac");
+    expect(said()).toContain("Update climbOS to play"); expect(said()).not.toContain("This Mac");
   });
 });
 describe("this browser", () => {

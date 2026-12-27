@@ -10,6 +10,7 @@ import { atLeast, isPlatformOwner, limit, membership, note, onlyOwner, person, p
 import { fail, MINUTE } from "./lib";
 import { internal } from "./_generated/api";
 import { calledIn } from "./named";
+import { WAITING } from "./listen";
 
 type Ctx = QueryCtx | MutationCtx;
 const teamArg = v.union(v.id("teams"), v.null());
@@ -173,15 +174,22 @@ export const hold = internalMutation({
 });
 
 /** Chat tests of this person in this team that wait for a chat app: new, or given back when it went quiet. */
-async function waitingTests(ctx: Ctx, user: Id<"users">, team: Id<"teams">) {
+const waitingTests = (ctx: Ctx, user: Id<"users">, team: Id<"teams">) => waitingOnMac(ctx, user, team, true);
+/**
+ * Tests of this person in this team that nobody plays and that a Mac may go on with, the oldest first: for a chat app, or for the app's own Claude.
+ * Not those that wait for their owner, and no version before the one it follows is done.
+ */
+export async function waitingOnMac(ctx: Ctx, user: Id<"users">, team: Id<"teams">, chat: boolean) {
   const out: Doc<"runs">[] = [], room = budget();
   for (const status of ["queued", "running", "paused"] as const) {
     for (const r of await some(room, ctx.db.query("runs").withIndex("by_team_status", (q) => q.eq("team", team).eq("place", "mac").eq("status", status)), 100)) {
-      if (r.source !== "chat" || r.by !== user || r.deletedAt || r.pause === "owner" || (r.lease && (r.leaseUntil ?? 0) > Date.now())) continue;
+      // Without a chat app a pause is somebody's to end, but for one: when Google can't be reached, the test goes on by itself.
+      if ((r.source === "chat") !== chat || r.by !== user || r.deletedAt || (r.pause === "owner" && r.stage !== WAITING) || (!chat && r.pause && r.stage !== WAITING) || (r.lease && (r.leaseUntil ?? 0) > Date.now())) continue;
+      if (r.pair && r.side && (await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", r.pair)).take(4)).some((x) => (x.side ?? 0) < r.side! && !x.deletedAt && ["queued", "running", "paused"].includes(x.status))) continue;
       out.push(r);
     }
   }
-  return out.sort((a, b) => a.date - b.date);
+  return out.sort((a, b) => a.date - b.date || (a.side ?? 0) - (b.side ?? 0));
 }
 
 /**

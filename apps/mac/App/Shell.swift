@@ -19,6 +19,7 @@ final class Shell: NSObject {
     @ObservationIgnored private var session = Session()
     @ObservationIgnored private let choices = Choices()
     @ObservationIgnored private var watchers: [NSKeyValueObservation] = []
+    @ObservationIgnored private var waking: (any NSObjectProtocol)?
     @ObservationIgnored private var signIn: SignInWindow?
     @ObservationIgnored private let google = GoogleSignIn()
     @ObservationIgnored private let connecting = ConnectWindow()
@@ -57,6 +58,10 @@ final class Shell: NSObject {
             view.observe(\.url) { [weak self] v, _ in MainActor.assumeIsolated { self?.showsTest = v.url?.path().hasPrefix("/app/tests/") == true } }]
         listening.tell = { [weak self] id, p, what in self?.view.callAsyncJavaScript("window.dispatchEvent(new CustomEvent('climbos-hear', { detail: { id, p, what } }))", arguments: ["id": id, "p": p, "what": what], in: nil, in: .page) }
         player.ended = { [weak self] in self?.announce($0, status: $1) }
+        // A test that waited for this Mac goes on when it wakes. The page looks for one, as it does when it opens.
+        waking = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.view.evaluateJavaScript("window.dispatchEvent(new Event('climbos-wake'))") }
+        }
     }
 
     /// The web app leaves room for the window buttons.
@@ -110,6 +115,7 @@ final class Shell: NSObject {
         case "signIns": return SignIns.hosts
         case "removeSignIn": SignIns.remove(a["host"]?.string ?? ""); return NSNull()
         case "info": return Self.info
+        case "playing": return player.playing ?? NSNull()
         case "connect":
             guard let url = a["url"]?.string.flatMap(URL.init(string:)) else { throw Problem("That isn’t a web address.") }
             let from = pages
@@ -187,8 +193,8 @@ final class Shell: NSObject {
     /// `emails` that it plays newsletter and cold email tests in an inbox, `ads` that it plays search ad tests on a results page,
     /// `social` that it plays social ad, social post, banner, profile and prototype tests,
     /// `docs` that it plays deck, proposal, one-pager, press release and job post tests,
-    /// `more` that it plays email sequences, product emails, app listings, videos, AI answers, brand voices, support replies and translated pages, `screenReader` that it plays people who use a screen reader, `confirm` that it plays the second group that confirms a test's findings, `hear` that it listens to films and recordings, `print` that it makes the PDF of a report. The web offers This Mac and chat apps for them only when the key is true, whatever the version says.
-    static var info: [String: Any] { ["version": AboutView.version, "chatHelper": chatHelper, "pages": true, "emails": true, "ads": true, "social": true, "docs": true, "more": true, "screenReader": true, "confirm": true, "panels": true, "goMenu": true, "connect": true, "hear": true, "print": true] }
+    /// `more` that it plays email sequences, product emails, app listings, videos, AI answers, brand voices, support replies and translated pages, `screenReader` that it plays people who use a screen reader, `confirm` that it plays the second group that confirms a test's findings, `hear` that it listens to films and recordings, `print` that it makes the PDF of a report, `reads` that it plays what is met part by part (writing, video and sound, quick looks, ideas and shelves) and versions of it, `battle` that it plays a Competitor Battle, `carriesOn` that it answers `playing`, says when this Mac wakes and has a name in `mac`. The web offers This Mac and chat apps for them only when the key is true, whatever the version says.
+    static var info: [String: Any] { ["version": AboutView.version, "chatHelper": chatHelper, "pages": true, "emails": true, "ads": true, "social": true, "docs": true, "more": true, "screenReader": true, "confirm": true, "panels": true, "goMenu": true, "connect": true, "hear": true, "print": true, "reads": true, "battle": true, "carriesOn": true, "mac": Player.mac()] }
     static var chatHelper: String { Bundle.main.bundleURL.appending(path: "Contents/Helpers/climbos-mcp").path(percentEncoded: false) }
     @ObservationIgnored private var lastSeen = Date.distantPast
     /// The last call from each chat app since climbOS opened, and how many of its calls are being answered now.
@@ -202,8 +208,19 @@ final class Shell: NSObject {
              "checked": c.checked.map { ($0.timeIntervalSince1970 * 1000).rounded() } ?? NSNull()] as [String: Any]
         }
         let test = await player.status()
-        return ["version": AboutView.version, "helper": Self.chatHelper, "apps": apps, "test": test?.any ?? NSNull()]
+        return ["version": AboutView.version, "helper": Self.chatHelper, "apps": apps, "test": test?.any ?? NSNull(), "connected": await connectedChatApps()]
     }
+
+    /// The chat apps that have climbOS in their settings on this Mac. Their files are read every ten seconds at most, since the page asks for this status all the time.
+    private func connectedChatApps() async -> [String] {
+        if let known = connected, Date.now.timeIntervalSince(known.at) < 10 { return known.apps }
+        let helper = Self.chatHelper
+        let apps = await Task.detached { ChatApps.targets().filter { ChatApps.state(of: $0, helper: helper) == .connected }.map(\.app) }.value
+        let once = apps.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        connected = (.now, once)
+        return once
+    }
+    @ObservationIgnored private var connected: (at: Date, apps: [String])?
 
     /// Proves what climbOS can prove by itself: the helper a chat app starts answers, and this copy of climbOS is the one that listens.
     private func checkChat() async -> [String: Any] {

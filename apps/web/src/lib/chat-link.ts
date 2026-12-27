@@ -7,7 +7,7 @@ export type ChatCall = {
 };
 /** A test that a chat app plays on this Mac, as the test helper sees it. */
 export type ChatTestNow = { uuid: string; host: string; chat: boolean; question: number | null; since: number | null; researcher: boolean; visitor: number | null; visitors: number; paused: boolean; called: number | null };
-export type MacChatStatus = { version: string; helper: string; apps: ChatCall[]; test: { test: ChatTestNow | null; back: boolean } | null };
+export type MacChatStatus = { version: string; helper: string; apps: ChatCall[]; /** The chat apps on this Mac that have climbOS in their settings. Missing from older Mac apps. */ connected?: string[]; test: { test: ChatTestNow | null; back: boolean } | null };
 
 /** A chat app that hasn't called this long after climbOS started waiting for it is probably not connected. */
 export const NOT_CONNECTED_AFTER = 45_000;
@@ -42,6 +42,8 @@ export function lastCall(status: MacChatStatus | null, app?: string | null) {
   const apps = (status?.apps ?? []).filter((c) => !app || c.app === app);
   return [...apps].sort((a, b) => b.at - a.at)[0] ?? null;
 }
+/** The chat apps that can play a test here: those that called since climbOS opened, the latest first, then those that are set up for it. */
+export const connectedIn = (status: MacChatStatus | null): string[] => [...new Set([...[...(status?.apps ?? [])].sort((a, b) => b.at - a.at).map((c) => c.app), ...(status?.connected ?? [])])];
 const what = (t: ChatTestNow) => (t.researcher ? "the researcher’s question" : t.visitor ? `visitor ${t.visitor} of ${t.visitors}` : "the next step");
 const link = (l: Omit<Link, "waiting" | "notConnected"> & Partial<Pick<Link, "waiting" | "notConnected">>): Link => ({ waiting: false, notConnected: false, ...l });
 

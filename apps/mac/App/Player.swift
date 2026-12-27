@@ -14,6 +14,16 @@ import Foundation
     private var goodbye: Task<Void, Never>?
     private let folder: URL
 
+    /// A name this Mac makes up for itself, so climbOS can tell it from the person's other Macs: for a day, only the Mac that had a test goes on with it unasked.
+    nonisolated static func mac(in kept: UserDefaults = .standard) -> String {
+        if let name = kept.string(forKey: "macName") { return name }
+        let name = UUID().uuidString
+        kept.set(name, forKey: "macName")
+        return name
+    }
+    /// The test that plays here, or that is about to.
+    var playing: String? { test?.uuid ?? (starting == nil ? nil : "starting") }
+
     init(folder: URL = Bundle.main.resourceURL!.appending(path: "player")) { self.folder = folder }
 
     /// What the helper needs to send its errors to Sentry: nothing unless this build has a Sentry address (ClimbOSErrorsDSN, set in Config).

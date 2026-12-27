@@ -561,7 +561,11 @@ describe("tests in the cloud", () => {
     const again = await t.mutation(i.runs.take, at);
     expect(again.visits).toHaveLength(1);
     expect(await code(t.mutation(i.runs.save, { uuid: r.uuid, by, visits: [] }))).toBe("lost_lease");
+    // It waits a week for its Mac.
     later(25 * 60 * 60_000);
+    await t.mutation(i.crons.sweep, {});
+    expect(await t.query(i.runs.get, at)).toMatchObject({ status: "running" });
+    later(6 * 24 * 60 * 60_000);
     await t.mutation(i.crons.sweep, {});
     expect(await t.query(i.runs.get, at)).toMatchObject({ status: "interrupted" });
   });

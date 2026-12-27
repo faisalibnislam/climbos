@@ -115,7 +115,7 @@ export function Live({ run, info, again }: { run: Run; info: Stored; again: () =
   const [picked, setPicked] = useState<string | null>(null), below = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start", behavior: calm() ? "auto" : "smooth" }));
   const follow = (id: string) => { setPicked(id); below(info.detail ? "live-stage" : `live-${id}`); };
   // In a browser, a test that a Mac plays can't be started again. It says where, and since when it has waited.
-  const whose = info.mine ? "your" : "a teammate’s", how = idle && !mac ? `It has been waiting since ${when(info.updatedAt)}. ${chat ? `To go on, open this test in climbOS on ${whose} Mac and follow the steps for ${chat} there.` : `To go on, open climbOS on ${whose} Mac.`}${runs ? " If you don’t need it, stop it." : ""}` : null;
+  const whose = info.mine ? "your" : "a teammate’s", how = idle && !mac ? `It has been waiting since ${when(info.updatedAt)}. ${chat ? `To go on, open this test in climbOS on ${whose} Mac and follow the steps for ${chat} there.` : `To go on, open climbOS on ${whose} Mac. It waits up to 7 days.`}${runs ? " If you don’t need it, stop it." : ""}` : null;
   const halt: Halt = { ending, held, how, away: (idle || forChat) && !paused ? (chat ? `Waiting for ${chat}` : "Waiting for the Mac that started it") : null, paused: paused ? (info.pause === "owner" && !aiBusy ? "The test is paused" : "The test paused itself") : null };
   const controls = <>
     {idle && mac && info.mine && <button type="button" className={cx(hillButton, hillDark, "disabled:opacity-45")} disabled={busy} onClick={() => void act(async () => { await playHere(team, info.uuid); again(); })}><Icon name="play" size={13} />Play on this Mac</button>}

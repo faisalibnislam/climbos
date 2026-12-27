@@ -30,10 +30,13 @@ beforeEach(() => {
   vi.stubGlobal("fetch", outside); vi.spyOn(console, "error").mockImplementation(() => {});
 });
 type T = ReturnType<typeof convexTest>;
-let current: T;
-afterEach(async () => { for (let n = 0; n < 4; n++) { await breath(5); await current.finishInProgressScheduledFunctions(); } vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); delete process.env.GOOGLE_AI_BASE_URL; });
+let current: T | null = null;
+/** Lets what was scheduled run to its end. convex-test holds one backend at a time, so this comes before the next one too. */
+const settled = async () => { if (current) for (let n = 0; n < 4; n++) { await breath(5); await current.finishInProgressScheduledFunctions(); } current = null; };
+afterEach(async () => { await settled(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); delete process.env.GOOGLE_AI_BASE_URL; });
 
 async function setUp(balance = 5000 * CREDIT, more: object = {}) {
+  await settled();
   const t = (current = convexTest(schema, modules)), key = { sealed: await seal("AIzaSyA-stand-in-that-nobody-has-1234567", "climbos:listening"), tail: "4567", addedAt: 1 };
   const film = { setup: { subject: { type: "video", title: "Salt Road", files: [], fields: { link: "https://www.youtube.com/watch?v=abcdefghijk", seconds: "20" } } } } as unknown as Run;
   const ids = await t.run(async (c) => {

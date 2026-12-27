@@ -3,7 +3,7 @@
 // Only the Mac app shows any of it, and only to people staff switched it on for. In a browser every part here renders nothing.
 import { useEffect, useState } from "react";
 import { call, refresh, useAct, useData } from "@/lib/call";
-import { describeConnection, type Link, type MacChatStatus } from "@/lib/chat-link";
+import { connectedIn, describeConnection, type Link, type MacChatStatus } from "@/lib/chat-link";
 import { askMac, useMac, type ChatCheck, type ChatTarget } from "@/lib/mac";
 import { Button, ButtonLink, Card, Copy, cx, Icon, Menu, Meter, Notice, Row, Select, Tip, Waiting } from "@/ui/kit";
 import { useApp } from "./app";
@@ -23,7 +23,7 @@ export function useLocalMcp() {
   return useLocalMcpKnown().mcp;
 }
 /** The same, and whether it is known yet: in a browser at once, in the Mac app once the backend answered. */
-function useLocalMcpKnown() {
+export function useLocalMcpKnown() {
   const mac = useMac(), { team } = useApp(), { data, error } = useData("localMcp.status", mac ? { team } : null, 30_000);
   return { mcp: mac && data?.on ? data : null, known: !mac || data !== undefined || error !== undefined };
 }
@@ -77,6 +77,14 @@ export function useChatStatus(on = true) {
   }, [mac, on]);
   return { status, now };
 }
+
+/** The chat apps that are connected to this Mac, the one to use first. Undefined while the Mac app is asked, and none in a browser. */
+export function useConnected(on = true): string[] | undefined {
+  const mac = useMac(), [apps, setApps] = useState<string[] | undefined>(undefined);
+  useEffect(() => { if (mac && on) void askMac("chatStatus", {}).then((s) => setApps(connectedIn(s)), () => setApps([])); }, [mac, on]);
+  return mac && on ? apps : NONE;
+}
+const NONE: string[] = [];
 
 type Opener = { id: string; name: string; best: boolean };
 /**

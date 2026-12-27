@@ -27,6 +27,8 @@ import WebKit
         #expect(info["goMenu"] as? Bool == true)
         #expect(info["connect"] as? Bool == true)
         #expect(info["hear"] as? Bool == true && info["print"] as? Bool == true)
+        #expect(info["reads"] as? Bool == true && info["battle"] as? Bool == true && info["carriesOn"] as? Bool == true)
+        #expect(info["mac"] as? String == Player.mac())
     }
 
     @Test func aSavedFrameOnAMissingDisplayComesBackToTheMainScreen() {
@@ -456,6 +458,15 @@ import WebKit
         let cookie = try #require(Session.cookie("secret", .now + 1000))
         #expect(cookie.isHTTPOnly && cookie.isSecure && cookie.name == "__Host-climbos" && cookie.path == "/")
     }
+
+    @Test func aMacKeepsTheNameItMadeUpForItselfAndTwoMacsDiffer() throws {
+        let one = try #require(UserDefaults(suiteName: "climbos-test-\(UUID().uuidString)")), two = try #require(UserDefaults(suiteName: "climbos-test-\(UUID().uuidString)"))
+        let name = Player.mac(in: one)
+        #expect(UUID(uuidString: name) != nil)
+        #expect(Player.mac(in: one) == name && Player.mac(in: two) != name)
+    }
+
+    @Test @MainActor func aPlayerThatPlaysNothingSaysSo() { #expect(Player().playing == nil) }
 
     @Test func theHelperAnswersAndAFailedStartIsSaid() async throws {
         let player = Player()

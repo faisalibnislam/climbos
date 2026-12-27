@@ -23,9 +23,10 @@ The owner decided on 2026-12-20: no native screens, one code base for web and Ma
 
 The page's side is `apps/web/src/lib/mac.ts`. Change both together. Older app versions stay in use for a while, so add messages and don't change what existing ones mean.
 
-- Page to app, `webkit.messageHandlers.climbos.postMessage({ name, args })`: `play`, `signIn`, `signIns`, `removeSignIn`, `info`, `connectChat`, from the version whose `info` says `connect: true` `connect`, and from the versions whose `info` says `hear` and `print` those two, and from 1.7.1 `chatTargets`, `chatStatus` (calls per chat app and what a chat test waits for), `openChat` and `checkChat`. Only the main frame of the app's own server is answered.
-- App to page: `window.climbOS.startForChat`, `chatTool`, `chatSeen`, `chatCheck` (from 1.7.1), `window.climbOS.open`, a `climbos` event for each menu item, and `climbos-hear` events with how far listening is.
-- The page never gets a saved sign-in, and the helper never gets the climbOS session: only the lease of the test it plays, which `/api/lease` accepts for six calls.
+- Page to app, `webkit.messageHandlers.climbos.postMessage({ name, args })`: `play`, `signIn`, `signIns`, `removeSignIn`, `info`, `connectChat`, from the version whose `info` says `connect: true` `connect`, and from the versions whose `info` says `hear` and `print` those two, from those that say `carriesOn` `playing` (the test this Mac plays now), and from 1.7.1 `chatTargets`, `chatStatus` (calls per chat app and what a chat test waits for), `openChat` and `checkChat`. Only the main frame of the app's own server is answered.
+- App to page: `window.climbOS.startForChat`, `chatTool`, `chatSeen`, `chatCheck` (from 1.7.1), `window.climbOS.open`, a `climbos` event for each menu item, `climbos-hear` events with how far listening is, and `climbos-wake` when the Mac wakes: the page then goes on with a test that waited for this Mac (`apps/web/src/screens/carry-on.tsx`), which it knows by `info.mac`.
+- The page never gets a saved sign-in, and the helper never gets the climbOS session: only the lease of the test it plays, which `/api/lease` accepts for the calls in `LEASED` (`apps/cloud/client.ts`).
+- What is met part by part (writing, video and sound, quick looks, ideas, shelves) is played without a browser, by the cloud's own code (`apps/cloud/host/here.ts`). Google's key never reaches a Mac: climbOS listens to a film for it, on credits (`apps/cloud/host/heard.ts`).
 
 ## Decisions (owner, December 2026)
 

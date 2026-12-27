@@ -109,7 +109,8 @@ export const goOn = internalMutation({
       if (r.lease && (r.leaseUntil ?? 0) > now) await ctx.db.patch(r._id, { command: "resume", updatedAt: now });
       else await ctx.db.patch(r._id, { status: "queued", pause: undefined, stage: undefined, updatedAt: now });
     }
-    if (next.length) await wakeFor(ctx, next.map((r) => r.subject));
+    const cold = next.filter((r) => !(r.lease && (r.leaseUntil ?? 0) > now));
+    if (cold.length) await wakeFor(ctx, cold.map((r) => r.subject));
     if (o?.until && next[0]) await ctx.db.patch(o._id, { probe: { run: next[0]._id, key: CALLED, until: now + PROBE } });
     if (!o?.until && next.length === most) await ctx.scheduler.runAfter(0, internal.listen.goOn, {});
     return null;

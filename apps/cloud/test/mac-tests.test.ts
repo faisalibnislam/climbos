@@ -78,3 +78,59 @@ describe("versions on a Mac", () => {
     expect(await t.mutation(i.runs.take, { ...w.me, uuid: b })).toMatchObject({ situations: { V01: "You need one.", V02: "A friend has one." } });
   });
 });
+
+describe("a test that waits for its Mac", () => {
+  const mine = (t: T, w: Who, mac = "mac-a") => t.query(i.runs.forMac, { ...w.me, mac });
+  const drop = (t: T) => t.run(async (c) => { const { dropLostMacs } = await import("../convex/runs"); await dropLostMacs(c); });
+  test("is taken up by the Mac that had it, and by another only after a day", async () => {
+    const t = start(), w = await boss(t), [a] = ids(1) as [string];
+    await begin(t, w, [a]); await t.mutation(i.runs.take, { ...w.me, uuid: a, mac: "mac-a" });
+    // Its Mac went to sleep: nothing says so, but the lease runs out.
+    expect((await mine(t, w)).next).toBeNull();
+    later(2 * MINUTE);
+    expect((await mine(t, w)).next).toMatchObject({ uuid: a, what: "Idea" });
+    expect((await mine(t, w, "mac-b")).next).toBeNull();
+    later(DAY);
+    expect((await mine(t, w, "mac-b")).next).toMatchObject({ uuid: a });
+    // Whoever is first has it, and the other hears so.
+    await t.mutation(i.runs.take, { ...w.me, uuid: a, mac: "mac-b" });
+    expect(await code(t.mutation(i.runs.take, { ...w.me, uuid: a, mac: "mac-a" }))).toBe("invalid");
+    expect([(await mine(t, w)).next, (await mine(t, w, "mac-b")).next]).toEqual([null, null]);
+    // A person may always press the button, on any Mac.
+    later(2 * MINUTE); expect(await code(t.mutation(i.runs.take, { ...w.me, uuid: a, mac: "mac-a" }))).toBe("ok");
+  });
+  test("waits for seven days and then counts as stopped, unless a chat app plays it", async () => {
+    const t = start(), w = await boss(t), [a, b] = ids(2) as [string, string];
+    await begin(t, w, [a]); await begin(t, w, [b], { source: "chat", chat: "Claude Desktop" });
+    later(6.9 * DAY); await drop(t); expect((await run(t, a)).status).toBe("queued");
+    later(0.2 * DAY); await drop(t); expect(await run(t, a)).toMatchObject({ status: "failed", headline: "This test waited 7 days for its Mac, so it ended." });
+    expect((await run(t, b)).status).toBe("queued");
+  });
+  test("isn't taken up when its owner paused it, when it waits for credits, or in the minute it is started", async () => {
+    const t = start(), w = await boss(t), [a] = ids(1) as [string];
+    await begin(t, w, [a]); expect((await mine(t, w)).next).toBeNull();
+    later(2 * MINUTE); expect((await mine(t, w)).next).toMatchObject({ uuid: a });
+    const set = async (more: object) => { const r = await run(t, a); await t.run((c) => c.db.patch(r._id, more as never)); return (await mine(t, w)).next; };
+    expect(await set({ status: "paused", pause: "owner" })).toBeNull(); expect(await set({ status: "paused", pause: "credit" })).toBeNull();
+    expect(await set({ status: "paused", pause: "owner", stage: "climbOS can’t listen to anything right now, so the test waits. It goes on by itself." })).toMatchObject({ uuid: a });
+  });
+  test("lets versions follow each other by themselves, on the same Mac", async () => {
+    const t = start(), w = await boss(t), [a, b] = ids(2) as [string, string];
+    await begin(t, w, [a, b]); await t.mutation(i.runs.take, { ...w.me, uuid: a, mac: "mac-a" });
+    expect((await mine(t, w)).next).toBeNull(); await end(t, a);
+    expect([(await mine(t, w)).next?.uuid, (await mine(t, w, "mac-b")).next]).toEqual([b, null]);
+  });
+  test("is named to its owner when it waits for a chat app, which nobody calls for them, and versions wait in line there too", async () => {
+    const t = start(), w = await boss(t), [a, b] = ids(2) as [string, string];
+    await begin(t, w, [a, b], { source: "chat", chat: "Claude Desktop" }); later(2 * MINUTE);
+    expect(await mine(t, w)).toMatchObject({ next: null, chat: { uuid: a, app: "Claude Desktop" } });
+    const next = () => t.mutation(i.localMcp.next, { ...w.me, app: "Claude Desktop" });
+    await t.run(async (c) => { const r = (await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", a)).unique())!; await c.db.patch(r._id, { status: "paused", pause: "owner" }); });
+    expect(await next()).toEqual({ none: true }); await end(t, a, { pause: undefined }); expect(await next()).toMatchObject({ test: b });
+  });
+  test("is nobody else's, and no browser hears of it", async () => {
+    const t = start(), w = await boss(t), [a] = ids(1) as [string]; await begin(t, w, [a]); later(2 * MINUTE);
+    await t.run(async (c) => { const s = (await c.db.query("sessions").first())!; await c.db.patch(s._id, { client: "web" }); });
+    expect(await mine(t, w)).toEqual({ next: null, chat: null });
+  });
+});

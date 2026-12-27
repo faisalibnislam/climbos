@@ -9,11 +9,13 @@ import type { MacChatStatus } from "./chat-link";
 
 type Asks = {
   play: { args: { server: string; gateway: string; test: unknown; signInHost: string | null }; answer: null };
+  /** The test this Mac plays now, or null. From the apps whose `info` says `carriesOn`. */
+  playing: { args: object; answer: string | null };
   signIn: { args: { url: string; host: string }; answer: boolean };
   signIns: { args: object; answer: string[] };
   removeSignIn: { args: { host: string }; answer: null };
   /** `pages` only from builds whose helper plays Page tests. */
-  info: { args: object; answer: { version: string; chatHelper: string; pages?: boolean; /** And what is met part by part: writing, video and sound, quick looks, ideas and shelves, and versions of them. */ reads?: boolean; /** And a Competitor Battle. */ battle?: boolean; /** It tells which Mac this is, whether a test plays on it now, and when it wakes, so the page goes on with a test that waits for it. */ carriesOn?: boolean; /** Its helper plays newsletter and cold email tests. */ emails?: boolean; /** And search ad tests. */ ads?: boolean; /** And deck, proposal, one-pager, press release and job post tests. */ docs?: boolean; /** And email sequences, product emails, app listings, videos, AI answers, brand voices, support replies and translated pages. */ more?: boolean; /** It plays people who use a screen reader. */ screenReader?: boolean; /** It plays the second group that confirms findings. */ confirm?: boolean; /** The people of a panel are told what they remember, and leave a memory. */ panels?: boolean; /** The app has a Go menu with Back and Forward, so the page leaves ⌘[ and ⌘] to it. */ goMenu?: boolean; /** It opens a provider’s consent page in a system window. */ connect?: boolean; /** It listens to films and recordings with Apple’s own recognizer. */ hear?: boolean; /** It makes the PDF of a report. */ print?: boolean } };
+  info: { args: object; answer: { version: string; chatHelper: string; pages?: boolean; /** And what is met part by part: writing, video and sound, quick looks, ideas and shelves, and versions of them. */ reads?: boolean; /** And a Competitor Battle. */ battle?: boolean; /** It tells which Mac this is, whether a test plays on it now, and when it wakes, so the page goes on with a test that waits for it. */ carriesOn?: boolean; /** The name this Mac made up for itself, which tells it from the person’s others. */ mac?: string; /** Its helper plays newsletter and cold email tests. */ emails?: boolean; /** And search ad tests. */ ads?: boolean; /** And deck, proposal, one-pager, press release and job post tests. */ docs?: boolean; /** And email sequences, product emails, app listings, videos, AI answers, brand voices, support replies and translated pages. */ more?: boolean; /** It plays people who use a screen reader. */ screenReader?: boolean; /** It plays the second group that confirms findings. */ confirm?: boolean; /** The people of a panel are told what they remember, and leave a memory. */ panels?: boolean; /** The app has a Go menu with Back and Forward, so the page leaves ⌘[ and ⌘] to it. */ goMenu?: boolean; /** It opens a provider’s consent page in a system window. */ connect?: boolean; /** It listens to films and recordings with Apple’s own recognizer. */ hear?: boolean; /** It makes the PDF of a report. */ print?: boolean } };
   /** The sound of a film or a recording, in pieces, and at the end what was heard of it. `hear` below does all of it. */
   hear: { args: { do: "begin"; id: string; kind: MediaKind; seconds: number } | { do: "piece"; id: string; clip: number; from: number; data: string } | { do: "end" | "stop"; id: string }; answer: Heard | null };
   /** Makes a PDF of this page and asks where to save it. False when the person decides against it. */
@@ -89,9 +91,9 @@ export async function hear(kind: MediaKind, seconds: number, clips: { from: numb
   } catch { signal.throwIfAborted(); stop(); return null; } finally { removeEventListener("climbos-hear", told); }
 }
 
-/** Plays a test on this Mac: a new one, or one that stopped when a Mac went to sleep. */
+/** Plays a test on this Mac: a new one, or one that stopped when a Mac went to sleep. climbOS notes which Mac has it. */
 export async function playHere(team: TeamId, uuid: string) {
-  const { test, gateway } = await call("runs.take", { team, uuid }), { setup } = JSON.parse(test.body) as Run;
+  const mac = (await askInfo())?.mac, { test, gateway } = await call("runs.take", { team, uuid, ...(mac ? { mac } : {}) }), { setup } = JSON.parse(test.body) as Run;
   await askMac("play", { server: location.origin, gateway, test, signInHost: setup.signedIn ? hostOf(setup.url) : null });
 }
 /** Websites the person signed in to on this Mac. Null outside the Mac app. */

@@ -8,7 +8,7 @@ import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from
 import { soundSignals } from "./agreement";
 import { leaningsOf } from "./votes";
 import { bodyOf, budget, changeBody, eraseBody, keepBody, some } from "./bodies";
-import { atLeast, caller, isPlatformOwner, limit, member, membership, type Scope } from "./access";
+import { atLeast, caller, isPlatformOwner, limit, member, membership, person, type Scope } from "./access";
 import { folderOf } from "./folders";
 import { post, selling } from "./credits";
 import { announce } from "./hooks";
@@ -33,7 +33,7 @@ import * as signIns from "./signIns";
 import { eraseRun, payer } from "./teams";
 import { noteAfter } from "./watches";
 import { roomToListen } from "./listen";
-import { mayPlayOnMac } from "./localMcp";
+import { macAppIn, mayPlayOnMac, waitingOnMac } from "./localMcp";
 import { fitsTraffic, sameMix } from "./trafficRules";
 import { CLIPS, EMAILS as EMAIL_MIMES, FETCHED_MIMES, FETCHED_SIZE, MATERIAL, MOST_ASKERS, MOST_CLIP, MOST_FETCHED, MOST_FILES, MOST_MEDIA_FILES, MOST_PICTURE, MOST_SHELF_FILES, OFFICE, PREPARED, SERIES } from "./uploads";
 import { MOST_BODY } from "./sizes";
@@ -572,7 +572,7 @@ export const file = internalMutation({
 
 /** Gives a Mac test to the Mac app of the person who started it: a new one, or one whose Mac went to sleep. */
 export const take = internalMutation({
-  args: { token: v.string(), team: teamArg, uuid: v.string() },
+  args: { token: v.string(), team: teamArg, uuid: v.string(), /** Which Mac asks. An older app doesn't say. */ mac: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const { run, user, team } = await find(ctx, args.token, args.team, args.uuid, "runs:write"), now = Date.now();
     if (run.relation === "adToPage") fail("invalid", "An ad-to-page test plays on climbOS servers.");
@@ -583,7 +583,36 @@ export const take = internalMutation({
     // Versions play one after another, and everybody comes for the same reason as in the first.
     const situations = run.side ? await reasons(ctx, run, { read: 0 }) : null;
     if (situations === "wait") fail("invalid", "The version before this one plays first.");
+    const mac = args.mac?.slice(0, 64);
+    if (mac) {
+      await ctx.db.patch(run._id, { mac });
+      // The versions after it follow here.
+      if (run.pair) for (const r of await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", run.pair)).take(4)) if (r._id !== run._id && r.place === "mac" && !r.mac) await ctx.db.patch(r._id, { mac });
+    }
     return await hand(ctx, run, situations);
+  },
+});
+
+/** How long a start may take to reach its own Mac before that counts as lost. */
+const STARTING = MINUTE;
+/**
+ * What the Mac app goes on with when it opens or wakes: the oldest of this person's tests that waits for a Mac. For a day after it stopped that is only the Mac that had it.
+ * Null while this Mac plays one. `chat` is a test that waits for a chat app, which nobody can call for them, so they are only told.
+ */
+export const forMac = internalQuery({
+  args: { token: v.string(), team: teamArg, mac: v.string() },
+  returns: v.object({ next: v.union(v.object({ uuid: v.string(), what: v.string() }), v.null()), chat: v.union(v.object({ uuid: v.string(), what: v.string(), app: v.string() }), v.null()) }),
+  handler: async (ctx, args) => {
+    const none = { next: null, chat: null };
+    if (args.token.startsWith("cos_") || !args.team) return none;
+    const found = await person(ctx, args.token), team = await ctx.db.get(args.team), m = await membership(ctx, found.user._id, args.team), now = Date.now();
+    if (found.session.client !== "mac" || !team || team.deletedAt || !(await macAppIn(ctx, found.user, team, m))) return none;
+    const going = await some(budget(), ctx.db.query("runs").withIndex("by_team_status", (q) => q.eq("team", team._id).eq("place", "mac").eq("status", "running")), 100);
+    if (going.some((r) => r.mac === args.mac && r.lease && (r.leaseUntil ?? 0) > now)) return none;
+    const called = async (r: Doc<"runs">) => r.name ?? r.title ?? (await calledIn(ctx, team._id, r.host));
+    const next = (await waitingOnMac(ctx, found.user._id, team._id, false)).find((r) => (r.mac ? r.mac === args.mac || Math.max(r.leaseUntil ?? 0, r.updatedAt) < now - DAY : r._creationTime < now - STARTING));
+    const chat = (await waitingOnMac(ctx, found.user._id, team._id, true))[0];
+    return { next: next ? { uuid: next.uuid, what: await called(next) } : null, chat: chat ? { uuid: chat.uuid, what: await called(chat), app: chat.chat ?? "Chat app" } : null };
   },
 });
 
@@ -1092,13 +1121,18 @@ export const letGo = internalMutation({
   },
 });
 
-/** A Mac that went to sleep or broke off never said so. Its test waits for that Mac for a day, then counts as stopped. */
+/** How long a test waits for its Mac, which goes on with it by itself. */
+const FOR_A_MAC = 7 * DAY, LOST_MAC = "This test waited 7 days for its Mac, so it ended.";
+/** A Mac that went to sleep or broke off never said so. Its test waits for a week, then counts as stopped. */
 export async function dropLostMacs(ctx: MutationCtx) {
-  const before = Date.now() - DAY;
+  const before = Date.now() - FOR_A_MAC;
   for (const status of ["running", "queued"] as const) for (const run of await some(budget(4_000_000), ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "mac").eq("status", status)), 200)) {
     // A chat app's test waits for the chat app as long as it takes. It never moves to the paid API.
     if (run.source === "chat") continue;
-    if (run.updatedAt < before && (run.leaseUntil ?? 0) < before) await ctx.db.patch(run._id, { status: run.done ? "interrupted" : "failed", lease: undefined, leaseUntil: undefined, updatedAt: Date.now(), ...untilGone(run) });
+    if (run.updatedAt >= before || (run.leaseUntil ?? 0) >= before) continue;
+    const status = run.done ? ("interrupted" as const) : ("failed" as const);
+    await changeBody(ctx, run, (old) => JSON.stringify({ ...(JSON.parse(old) as object), status, failure: LOST_MAC }));
+    await ctx.db.patch(run._id, { status, body: undefined, headline: LOST_MAC, lease: undefined, leaseUntil: undefined, updatedAt: Date.now(), ...untilGone(run) });
   }
 }
 

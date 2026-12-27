@@ -42,7 +42,7 @@ export const direct = [
   "auth.changePassword", "auth.beginTotp", "auth.confirmTotp", "auth.checkSecond", "auth.renewRecovery", "auth.me", "auth.seen", "auth.sessions", "auth.endSession", "auth.rename", "auth.chooseTeam",
   "teams.create", "teams.rename", "teams.setDefaults", "teams.invite", "teams.cancelInvite", "teams.answerInvite", "teams.setRole", "teams.remove", "teams.handOver", "teams.destroy",
   "teams.setBranding", "teams.setDomain", "teams.history", "credits.history", "credits.balance", "credits.checkout", "spending.list", "spending.steps",
-  "runs.list", "runs.get", "runs.line", "runs.pair", "runs.file", "runs.control", "runs.remove", "runs.deleteFiles", "runs.rename", "runs.sets",
+  "runs.list", "runs.get", "runs.forMac", "runs.line", "runs.pair", "runs.file", "runs.control", "runs.remove", "runs.deleteFiles", "runs.rename", "runs.sets",
   "projects.list", "projects.names", "projects.rename", "projects.tests", "projects.set", "projects.reorder", "projects.remove", "projects.setAudiences",
   "studies.get", "studies.ofHost", "studies.setWeight", "shares.createStudy", "shares.removeStudy", "shares.ofStudy",
   "schedules.list", "schedules.change", "schedules.remove", "watches.list", "watches.tests", "topUp.set", "topUp.stop", "topUp.again",
@@ -338,7 +338,7 @@ export const custom = {
    * Hands a test to the Mac app, with the address it sends requests to Claude. From here on the test's lease is all it needs.
    * `gateway` is the runner's, the only one older apps know. The cloud's own goes with the test, which every app passes on to its helper as it is.
    */
-  "runs.take": async (a: Ask, p: { team: Team; uuid: string }) => { const test = await cloud("runs.take", { token: signedIn(a), team: p.team, uuid: String(p.uuid) }), claude = claudeInCloud(); return { test: { ...test, ...(claude ? { claude } : {}) }, gateway: env("RUNNER_URL") }; },
+  "runs.take": async (a: Ask, p: { team: Team; uuid: string; /** Which Mac asks. */ mac?: string }) => { const test = await cloud("runs.take", { token: signedIn(a), team: p.team, uuid: String(p.uuid), ...(p.mac ? { mac: String(p.mac) } : {}) }), claude = claudeInCloud(); return { test: { ...test, ...(claude ? { claude } : {}) }, gateway: env("RUNNER_URL") }; },
 
   /** climbOS's assistant: a message, a yes or no to what it proposes, or an old chat to read. */
   "assistant.say": async (a: Ask, p: { team: Team; id: string | null; text: string; page: string }) => await say({ token: signedIn(a), team: p.team, signal: a.request.signal }, p.id ? String(p.id) : null, String(p.text ?? ""), String(p.page ?? "").slice(0, 300)),

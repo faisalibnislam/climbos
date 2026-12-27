@@ -321,6 +321,7 @@ export default defineSchema({
     /** Tests of one website with several audiences share a study (its uuid). Every test records its audience. */
     study: v.optional(v.string()), audience: v.optional(audience),
     /** The panel that plays it: the same people as in its earlier tests. */ panel: v.optional(v.id("panels")),
+    /** The Mac that plays it, or had it last: an id the app made up for itself. For a day nobody but that Mac goes on with it unasked. */ mac: v.optional(v.string()),
     /** Of a film or a recording tested on a Mac: climbOS listens to it here for that Mac (`wanted` in listen.ts). `until` is when whoever does counts as gone, and `over` how it ended. */
     hearing: v.optional(v.object({ lease: v.string(), until: v.number(), said: v.optional(v.string()), over: v.optional(heardOver) })),
     status: runStatus,
