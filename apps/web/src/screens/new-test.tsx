@@ -41,8 +41,12 @@ import { forgetWorks, WRITING_FORMS, workSaid } from "./new-test-writing";
 import { costAsked, forgetStored, sendWorks, wordsAbout } from "@/lib/writing-draft";
 import { isWriting } from "@/lib/writing-words";
 import { useWorks } from "@/lib/works";
+import { useMedia } from "@/lib/media";
+import { forgetSent, mediaCost, sendMedia, wordsOfMedia } from "@/lib/media-draft";
+import { isMedia, thingOf } from "@/lib/media-words";
+import { forgetMedia, listeningTo, MEDIA_PAGES, mediaSaid } from "./new-test-media";
 import { ANSWER_LINE, MORE_FORMS, moreDoing, peopleNote, TranslatedSection } from "./new-test-kinds";
-import { confirmCost, meanReading, readingCost, roomFor, siteCost, testCost } from "@/lib/more-cost";
+import { confirmCost, confirmReading, meanReading, readingCost, roomFor, siteCost, testCost } from "@/lib/more-cost";
 import { emailsOf, readersOf, translatedOf, translatedWhy, watchOf } from "@/lib/more-draft";
 import { usePanel, WhoTests } from "./panel-card";
 import { opensPage, playsOn, sceneOf, versionsOf } from "@/lib/social-draft";
@@ -142,12 +146,12 @@ function Starting() {
   const page = pageOf(d), home = page ? homeOf(d, known) : null, /* The form as its checks read it: a project that is only a name has no address. */ placed: Draft = page ? { ...d, project: home?.project, address: home?.site ? `https://${home.site}` : "" } : d, words = wordsOf({ subject: page && { type: page.type, title: "", files: [], fields: {} } });
   const macInfo = useMacInfo(), quick = d.kind === "quick", two = !page && (d.kind === "competitor" || d.kind === "versions"), repeat = two || page ? "once" : d.repeat, scheduled = repeat !== "once", usual = t ? t.defaults.spendLimit / DOLLAR : 20;
   // Only a Mac app that says it plays Page tests (or emails, or search ads) offers This Mac or a chat app for one. Until it has answered, such a test waits.
-  const type = page?.type ?? "website", inbox = isInbox(type), serp = isSerp(type), scene = sceneOf(page?.type), written = isWriting(type), more = MORE_FORMS[type] ?? WRITING_FORMS[type], looks = scene ? SCENES[scene] : DOCS[type] ?? more, translated = translatedOf(d), language = translated?.language, docs = isDocument(type), macPages = offersMac(type, macInfo) && (!language || macPlaysMore(macInfo)), asking = waitsForMac(type, macInfo) || (Boolean(language) && macInfo === undefined);
+  const type = page?.type ?? "website", inbox = isInbox(type), serp = isSerp(type), scene = sceneOf(page?.type), media = isMedia(type) ? type : null, /* Met part by part, from a file that this browser made ready. */ written = isWriting(type) || media !== null, thing = media ? thingOf(media) : "text", more = MORE_FORMS[type] ?? WRITING_FORMS[type] ?? MEDIA_PAGES[type], looks = scene ? SCENES[scene] : DOCS[type] ?? more, translated = translatedOf(d), language = translated?.language, docs = isDocument(type), macPages = offersMac(type, macInfo) && (!language || macPlaysMore(macInfo)), asking = waitsForMac(type, macInfo) || (Boolean(language) && macInfo === undefined);
   // A social ad, a post or a banner set can be tested beside up to two more versions: one test each, on climbOS servers, with one group.
   const versions = page ? versionsOf(d).length + 1 : 1, compared = versions > 1, plays = playsOn(d);
   // A novel, a script or an article: its text is in this browser, and what it takes is worked out on the server from how long its parts are.
-  useWorks();
-  const parts = written ? costAsked(d) : null, { data: readings } = useData("tests.readingCost", parts && { team, ...parts }), reading = readings && meanReading(readings), { data: may } = useData("assets.mayTest", written ? {} : null), [sending, setSending] = useState<number | null>(null);
+  useWorks(); useMedia();
+  const parts = media ? mediaCost(d) : written ? costAsked(d) : null, { data: readings } = useData("tests.readingCost", parts && { team, ...parts }), reading = readings && meanReading(readings), { data: may } = useData("assets.mayTest", written ? {} : null), [sending, setSending] = useState<number | null>(null);
   const canChat = Boolean(mcp?.canStart) && !compared && !two && !scheduled && !quick && macPages && type !== "aiAnswer", chat = canChat && byChat ? chatApp : null, mac = useMac();
   const ticked = (d.sets.length ? d.sets : [d.set]).flatMap((id) => sets.filter((x) => x.id === id)), whole = ticked.length ? ticked : [sets[0]!], /* Only people whose first language it is read a translated page. */ picked = language ? whole.map((g) => ({ ...g, people: readersOf(g.people, language) })) : whole;
   // The website's panel, when it has one: the same people as last time, who remember. It plays one test at a time.
@@ -179,31 +183,33 @@ function Starting() {
   // And only when the group has 3 people left who aren't in the test, whom this Mac can play too.
   const others = confirmPeople(people.people, using);
   // An AI answer test has room for ten questions, theirs included.
-  const confirms = !panel && !two && !compared && !landing && !many && !scheduled && !chat && offersConfirm(here, macInfo) && (type !== "aiAnswer" || count + 3 <= MOST_ASKERS) && others.length > 0 && !(here && macUnheard(macInfo, others)), confirm = confirms && (d.confirm ?? confirmDefault(type, d.kind)), form = page?.fields?.form, visit = likelyVisit(page ? { subject: { type: page.type, fields: untimed(form) } } : {}), extra = !t ? 0 : written ? (reading ? readingCost(reading, 3).likely - t.costs.prepare : 0) : confirmCost(t.costs, visit);
+  const confirms = !panel && !two && !compared && !landing && !many && !scheduled && !chat && offersConfirm(here, macInfo) && (type !== "aiAnswer" || count + 3 <= MOST_ASKERS) && others.length > 0 && !(here && macUnheard(macInfo, others)), confirm = confirms && (d.confirm ?? confirmDefault(type, d.kind)), form = page?.fields?.form, visit = likelyVisit(page ? { subject: { type: page.type, fields: untimed(form) } } : {}), extra = !t ? 0 : written ? (reading ? confirmReading(reading, t.costs.prepare) : 0) : confirmCost(t.costs, visit);
   // What one side costs, and all of it: a landing page test costs at most as much as the ad's, when everyone clicks.
   // The one written call before some tests is counted once, however many tests share it. `likely` and `most` say what the visits cost, and what they would if everyone took every action.
   const ahead = { chat: chat !== null, fields: page?.fields }, emails = type === "sequence" && page?.files.length ? emailsOf(page).length : undefined, writing = t ? writingAhead(type, t, ahead) : 0, each = t && (!written || reading) ? counts.map((n) => testCost(t.costs, n, { type, emails, form, reading })) : [], sum = (of: "likely" | "most") => each.reduce((all, c) => all + c[of], 0), times = landing ? 2 : compared ? versions : sites, side = each.length ? sum("likely") : null, cost = t && side !== null ? side * times + (confirm ? extra : 0) + writing : null;
   const priced = (units: number | null) => (units === null ? "…" : About(units));
+  // Writing down what is seen and heard comes before anybody meets it, once for each test, and stands on a line of its own.
+  const listens = !media ? null : reading?.listening === undefined ? (parts ? "…" : `Once the ${thing} is in`) : About(reading.listening * (many ? picked.length : versions)), listenNote = `Once${many ? " for each audience" : ""}, before the ${words.many} begin. The estimate has it too.`;
   // A long book takes more than most tests, so the usual limit makes room for it, as on the server.
   const room = written && side !== null ? roomFor(side * times) : 0;
   // The usual limit makes room for the second group.
   // An ad and its landing page share one limit, and so do versions, so the usual one is taken once for each.
   const plain = Math.min(500, (quick ? Math.min(usual, quickLimit(type, form)) : usual) * (landing ? 2 : versions)), limit = d.limit ?? Math.max(plain, room) + (confirm ? Math.ceil(extra) : 0), raised = d.limit === null && room > plain;
   // The most it can cost: every visit at its longest (a landing page's visit is a website's), and never past the limit, where the test pauses and asks.
-  const longest = t && side !== null ? (landing ? sum("most") + counts.reduce((all, n) => all + testCost(t.costs, n).most, 0) : sum("most") * times) + (confirm ? extra + testCost(t.costs, 3, { type, form, reading }).most - (written ? extra + t.costs.prepare : siteCost(t.costs, 3, visit)) : 0) + writing : 0;
+  const longest = t && side !== null ? (landing ? sum("most") + counts.reduce((all, n) => all + testCost(t.costs, n).most, 0) : sum("most") * times) + (confirm ? extra + testCost(t.costs, 3, { type, form, reading }).most - (written ? extra + t.costs.prepare + (reading?.listening ?? 0) : siteCost(t.costs, 3, visit)) : 0) + writing : 0;
   const cap = limit * (two ? sites : 1), mostLine = cost === null || !t ? null : `At most ${mostSaid(longest, cap)}`, pauses = cost !== null && cost > cap ? "With this limit the test is likely to pause and ask before it is done." : null;
   /** What each test may spend, the way the server shares the limit out: writing an ad's results page, or a job post's other posts, comes off first. */
   const eachOf = (tests: number) => limitSaid(eachShown(type, t, limit, tests, ahead));
   /** The same for audiences, whose shares follow their size: one amount when they are alike, else the smallest and the largest. */
   const byAudience = () => { const all = t ? audienceShares(t.costs, limit, counts, { type, emails, reading, writing: writingAhead(type, t, ahead) }) : [eachShown(type, t, limit, picked.length, ahead)], [low, high] = [Math.min(...all), Math.max(...all)].map(limitSaid); return low === high ? `For all audiences together: ${low} each` : `For all audiences together, shared by size: ${low} to ${high} each`; };
-  const url = webAddress(placed.address), macSignIns = useMacSignIns(), local = !page && url !== null && isPrivate(url) && !here, broke = credit !== undefined && !own && credit.balance <= 0 && !chat;
+  const url = webAddress(placed.address), macSignIns = useMacSignIns(), local = !page && url !== null && isPrivate(url) && !here, broke = credit !== undefined && credit.balance <= 0 && (media ? /* Somebody has to listen first, and that always takes credits. */ t?.pays !== "climbos" : !own && !chat);
   const credits = useMoreCredit(broke && !me.staff);
   const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && !page && d.signedIn && !saved && !chat, typedWhy = subjectWhy(placed, type === "aiAnswer" ? Math.max(...counts) + (confirm ? 3 : 0) : Math.min(...counts)), subject = typedWhy ?? translatedWhy(d, picked), empty = panel || late ? undefined : (many ? picked : [people]).find((g) => !g.people.length), held = late || empty !== undefined || (page ? !home : !url) || local || needs || asking || subject !== null || (written && !may?.on) || (chat !== null && unheard !== null) || (two && (!second || isPrivate(second) || second === url)) || (typed.length > 0 && extraWrong) || site.waits || (!page && d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
   // Everything Start waits for, and the step where each is put right. One is said at a time.
   const reasons = ([
     late && { text: "Loading the group you added.", step: null },
     subject && { text: subject, ...(typedWhy === null ? { step: 3, at: "options" } : /* Too few people for it, or something in its own form. */ subjectWhy(placed) === null ? { step: 2, at: "count" } : { step: 1 }) },
-    written && subject === null && !may?.on && { text: may ? "Confirm that you may test this text." : "Looking up your answer.", step: may ? 1 : null, at: "may" },
+    written && subject === null && !may?.on && { text: may ? `Confirm that you may test this ${thing}.` : "Looking up your answer.", step: may ? 1 : null, at: "may" },
     empty && { text: `Nobody is in “${empty.name}” yet.`, step: 2 },
     asking && { text: "Checking what this Mac can play.", step: null },
     chat && unheard && { text: unheard, step: 3, at: "when" },
@@ -227,7 +233,7 @@ function Starting() {
   const watch = watchOf(placed), { data: watches } = useData("watches.list", watch ? { team } : null), watched = watch && (watches?.find((w) => w.id === watch.id)?.name ?? watch.host);
   const start = () => act(async () => {
     // Only now does the text leave this browser. What was sent stays known, so a second try sends nothing twice.
-    const works: ReturnType<typeof subjectStart> | null = written ? await sendWorks(team, draft.now, setSending).finally(() => setSending(null)) : null, started = draft.now;
+    const works: ReturnType<typeof subjectStart> | null = written ? await (media ? sendMedia : sendWorks)(team, draft.now, setSending).finally(() => setSending(null)) : null, started = draft.now;
     const fills = page && !chat ? fillsOf(d) : undefined, test = { team, url: d.address, mode: d.mode, task: d.task, devices: d.devices, ...(mixes && d.ready ? { ready: d.ready } : {}), ...(panel ? { panel: panel.id } : { set: people.id, count }), spendLimit: limit, signedIn: !two && d.signedIn, quick: quick || undefined, ownLanguage: d.ownLanguage || undefined, ...(translated ? { translated: { language: translated.language, from: translated.from.trim() || undefined } } : {}), ...(watch && !scheduled ? { watch: watch.id } : {}), confirm: confirm || undefined,
       goal: d.mode === "task" && (d.goalPage.trim() || d.goalText.trim()) ? { page: d.goalPage.trim() || undefined, text: d.goalText.trim() || undefined } : undefined, condition: d.kind === "full" && !scheduled && !many ? d.condition || undefined : undefined,
       ...(many ? { sets: picked.map((x) => x.id), counts: Object.fromEntries(picked.map((x) => [x.id, countOf(x)])) } : {}), ...(!quick && !page && (d.pages ?? 5) !== 5 ? { pages: d.pages } : {}),
@@ -238,7 +244,7 @@ function Starting() {
     // Where the ad or email came from, so a report can fetch its real numbers. The test has started, so a failure here is no reason to say it hasn't.
     const from = importedOf(page);
     if (from) for (const uuid of originsToKeep(run)) void call("origins.remember", { team, uuid, origin: from }).catch(() => undefined);
-    if (written) { forgetStored(started); forgetWorks(started, me.id, team); }
+    if (media) { forgetSent(started); forgetMedia(started, me.id, team); } else if (written) { forgetStored(started); forgetWorks(started, me.id, team); }
     draft.now = afterStart(draft.now, type);
     refresh("runs.list", "schedules.list", "projects.list", "projects.names", "panels.ofHost");
     if (run && "runs" in run) { if (chat) await playHere(team, run.runs[0]!).catch(() => undefined); noteStart(run, `/app/studies/${run.study}`); go(`/app/studies/${run.study}`); return; }
@@ -249,12 +255,12 @@ function Starting() {
     go(next);
   });
   const files = scene && page!.files.length > 0, opens = scene && (opensPage(type) || Boolean(page!.link && page!.fields?.from === "link"));
-  const doing = written ? (sending === null ? "Starting the test" : sending ? `Sending the text, ${Math.round(sending * 100)}%` : "Getting the text ready") : more ? moreDoing(type, chat !== null) : type === "jobPost" ? (chat ? "Starting the test" : page!.fields?.boardOf?.trim() ? "Getting the earlier test’s other posts. This can take half a minute." : "Writing the other posts. This can take half a minute.") : docs ? (page!.files.length || page!.link ? "Checking the file. This can take half a minute." : "Starting the test") : scene ? (files && opens ? "Checking the files and the page it opens. This can take half a minute." : files ? "Checking the files. This can take half a minute." : opens ? "Opening the link" : "Starting the test") : undefined;
+  const doing = written ? (sending === null ? "Starting the test" : sending ? `Sending ${media ? "the last of it" : "the text"}, ${Math.round(sending * 100)}%` : `Getting the ${thing} ready`) : more ? moreDoing(type, chat !== null) : type === "jobPost" ? (chat ? "Starting the test" : page!.fields?.boardOf?.trim() ? "Getting the earlier test’s other posts. This can take half a minute." : "Writing the other posts. This can take half a minute.") : docs ? (page!.files.length || page!.link ? "Checking the file. This can take half a minute." : "Starting the test") : scene ? (files && opens ? "Checking the files and the page it opens. This can take half a minute." : files ? "Checking the files. This can take half a minute." : opens ? "Opening the link" : "Starting the test") : undefined;
   // A search ad can take half a minute to start, and so can reading a video or a document, or opening a landing page.
   const slow = Boolean(serp || scene || docs || more);
   const label = busy ? (scheduled ? "Saving…" : "Starting…") : scheduled ? "Schedule tests" : two ? (sites > 2 ? `Start ${sites} tests` : "Start both tests") : landing ? "Start both tests" : compared ? `Start ${versions} tests` : quick ? "Start quick check" : many ? `Start ${picked.length} tests` : "Start test";
   // Who fits this test, asked for once the website is known, so it is ready when the person gets to who goes.
-  const [typedIt, setTypedIt] = useState(false), testing: Tested | null = page ? (home ? { host: home.project, type, words: (written ? wordsAbout(page) : [page.title, ...Object.values(page.fields ?? {}), page.text]).filter((x) => x.trim()).join("\n").slice(0, 6000) } : null) : url && !local ? { host, type: "website", url } : null;
+  const [typedIt, setTypedIt] = useState(false), testing: Tested | null = page ? (home ? { host: home.project, type, words: (media ? wordsOfMedia(page) : written ? wordsAbout(page) : [page.title, ...Object.values(page.fields ?? {}), page.text]).filter((x) => x.trim()).join("\n").slice(0, 6000) } : null) : url && !local ? { host, type: "website", url } : null;
   // A chat app does its own work on the person's plan, and a quick check, a panel and a translation bring their own people.
   const suggests = !chat && !quick && !panel && !translated && !d.campaign && Boolean(t) && !broke, { got: suggestion, ask: askAgain } = useSuggestion(team, testing, suggests && (step > 1 || (typedIt && !page)));
   const mixes = (!page || type === "page") && (page ? true : d.mode === "motivation");
@@ -267,7 +273,7 @@ function Starting() {
   if (d.campaign) return <CampaignForm d={d} set={set} />;
   // The words beside Start, on the hill and in the list of what was chosen.
   const all = two ? (sites > 2 ? ` for all ${sites}` : " for both") : landing ? " for both" : compared ? ` for all ${versions} versions` : many ? " for all audiences" : "", price = chat ? "$0" : written && !parts ? "No estimate yet" : `${priced(cost)}${all}${scheduled ? " each time" : ""}`;
-  const who = many ? `${picked.length} audiences, ${allSame ? `${counts[0]} ${words.many} each` : `${counts.reduce((a, b) => a + b, 0)} ${words.many}`}` : `${count} from ${panel ? panel.name : people.name}`, given = page && (written ? workSaid(page) : page.title.trim() || [page.text.trim() && (scene ? "Text" : "Pasted text"), page.files.length && plural(page.files.length, "file")].filter(Boolean).join(", "));
+  const who = many ? `${picked.length} audiences, ${allSame ? `${counts[0]} ${words.many} each` : `${counts.reduce((a, b) => a + b, 0)} ${words.many}`}` : `${count} from ${panel ? panel.name : people.name}`, given = page && (media ? mediaSaid(page) : written ? workSaid(page) : page.title.trim() || [page.text.trim() && (scene ? "Text" : "Pasted text"), page.files.length && plural(page.files.length, "file")].filter(Boolean).join(", "));
   const others2 = [second, ...extras].map((x) => (x ? hostOf(x) : "…")).join(", "), now = repeat === "once" ? (chat ? `Now, with ${chat}` : here ? "Now, on this Mac" : "Now") : REPEATS[repeat as Exclude<Repeat, "once">], hasWhen = !two && (!page || canChat || (mac && (!many || compared)));
   const told = {
     1: { answer: page ? given || `${typeLook(page.type).title}, nothing added yet` : url ? (two ? `${host} and ${second ? others2 : "…"}` : host) : "No address yet", done: ready(1) },
@@ -385,11 +391,12 @@ function Starting() {
             </Row>}
             {scheduled && <Row title="Email me when the grade drops by"><NumberField label="Points the grade drops" min={1} max={50} value={d.drop} onChange={(drop) => set({ drop })} /><span className="text-fg-2">points</span></Row>}
           </Card></div>}
-          {chat ? <Card title="Cost"><Row title="Estimate"><span className="text-fg-2">No credits, on your {chat} plan</span></Row></Card> : <Card title="Cost" note={t && <>{t.pays === "key" ? "Your team’s own key pays, so no credits are taken." : t.pays === "climbos" ? "climbOS pays for this test, so no credits are taken." : "A test takes the credits it used, not the estimate."}{t.use && <> Visitors play on {model(t.use.visitors).title}; change that in <Link href="/app/settings/testing" className={textLink}>Settings</Link>.</>}</>}>
+          {chat ? <Card title="Cost">{listens !== null && <Row title={listeningTo(times)} note={listenNote}><span className="tabular-nums text-fg-2">{listens}</span></Row>}<Row title="Estimate"><span className="text-fg-2">No credits, on your {chat} plan</span></Row></Card> : <Card title="Cost" note={t && <>{t.pays === "key" ? (media ? `Your team’s own key pays for the ${words.many}. Listening takes credits.` : "Your team’s own key pays, so no credits are taken.") : t.pays === "climbos" ? "climbOS pays for this test, so no credits are taken." : "A test takes the credits it used, not the estimate."}{t.use && <> Visitors play on {model(t.use.visitors).title}; change that in <Link href="/app/settings/testing" className={textLink}>Settings</Link>.</>}</>}>
             {landing && <><Row title="The ad"><span className="tabular-nums text-fg-2">{priced(side)}</span></Row><Row title="The landing page" note="Less when fewer people click"><span className="tabular-nums text-fg-2">{side === null ? "…" : `Up to ${mostSaid(side)}`}</span></Row></>}
-            <Row title={scheduled ? (many ? "Estimate for each run of all audiences" : "Estimate for each test") : two || landing ? "Estimate for both" : compared ? `Estimate for all ${versions} versions` : many ? "Estimate for all audiences" : "Estimate"} note={mostLine ?? undefined}><span className="tabular-nums text-fg-2">{written && !parts ? "Once the text is in" : priced(cost)}</span></Row>
+            {listens !== null && <Row title={listeningTo(times)} note={listenNote}><span className="tabular-nums text-fg-2">{listens}</span></Row>}
+            <Row title={scheduled ? (many ? "Estimate for each run of all audiences" : "Estimate for each test") : two || landing ? "Estimate for both" : compared ? `Estimate for all ${versions} versions` : many ? "Estimate for all audiences" : "Estimate"} note={mostLine ?? undefined}><span className="tabular-nums text-fg-2">{written && !parts ? `Once the ${thing} is in` : priced(cost)}</span></Row>
             {pauses && <div className="px-4 py-2.5 text-meta text-amber">{pauses}</div>}
-            <Row title="Pause and ask at" note={two ? "For each website" : landing ? `For the ad and its landing page together: ${eachOf(2)} each` : compared ? `For all versions together: ${eachOf(versions)} each` : many ? byAudience() : raised ? `Higher than your usual ${limitSaid(plain)}, because this text is long` : undefined}><NumberField label="Credits to pause and ask at" min={100} max={50_000} value={Math.round(limit * 100)} onChange={(n) => set({ limit: Math.round(n) / 100 })} /><span className="text-fg-2">credits</span></Row>
+            <Row title="Pause and ask at" note={two ? "For each website" : landing ? `For the ad and its landing page together: ${eachOf(2)} each` : compared ? `For all versions together: ${eachOf(versions)} each` : many ? byAudience() : raised ? `Higher than your usual ${limitSaid(plain)}, because this ${thing} is long` : undefined}><NumberField label="Credits to pause and ask at" min={100} max={50_000} value={Math.round(limit * 100)} onChange={(n) => set({ limit: Math.round(n) / 100 })} /><span className="text-fg-2">credits</span></Row>
           </Card>}
           {hasOptions && <Disclosure title="More options" note={changed.length ? `Changed: ${changed.join(", ")}` : inside ? `${inside.charAt(0).toUpperCase()}${inside.slice(1)}` : "Confirming findings"} open={optionsOpen} onToggle={() => setAsked((opened.options = !optionsOpen))} />}
           {hasOptions && optionsOpen && <div data-at="options" className="flex flex-col gap-7">

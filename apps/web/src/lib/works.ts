@@ -3,6 +3,7 @@
 // Nothing here is sent anywhere. What a start sends is made in writing-draft.ts, once the person presses Start.
 import { countWords, pieces, workFormOf, type ReadPart, type Section, type WorkPiece } from "@climbos/engine";
 import { useSyncExternalStore } from "react";
+import type { KeptMedia } from "./media";
 import { bytesOf, workTrouble, type WritingType } from "./writing-words";
 
 /** A text that was read. `found` are the parts as climbOS found them, for the way back after the person changed the list. */
@@ -103,7 +104,7 @@ export function laidOut(sections: Section[], type: WritingType, form: string): L
 // This browser's own database
 
 /** One version as it is kept: what was typed about it, and its text and cover. */
-export type KeptWork = { title: string; fields: Record<string, string>; name: string; typed?: string; ready?: Ready; cover?: Blob };
+export type KeptWork = { title: string; fields: Record<string, string>; name: string; typed?: string; ready?: Ready; cover?: Blob; /** What climbOS has already of a film or a recording. The file itself is never kept. */ media?: KeptMedia | null };
 /** A cover is kept as its bytes: Safari’s private windows keep everything but a file. */
 type Row = { at: number; works: (Omit<KeptWork, "cover"> & { cover?: ArrayBuffer })[] };
 const DB = "climbos-works", STORE = "works";
@@ -123,7 +124,7 @@ export async function keepWorks(place: string, all: KeptWork[]): Promise<boolean
   try {
     // Before the database is opened: it closes by itself as soon as something else is waited for.
     const rows = await Promise.all(all.map(async ({ cover, ...w }) => ({ ...w, ...(cover ? { cover: await cover.arrayBuffer() } : {}) }))), { s, done, close } = await store("readwrite");
-    if (rows.some((w) => w.ready || w.typed || w.cover)) s.put({ at: Date.now(), works: rows } satisfies Row, place); else s.delete(place);
+    if (rows.some((w) => w.ready || w.typed || w.cover || w.media !== undefined)) s.put({ at: Date.now(), works: rows } satisfies Row, place); else s.delete(place);
     await done; close();
     return true;
   } catch { return false; }

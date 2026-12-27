@@ -160,8 +160,8 @@ function AboutOf(p: OneProps) {
   </>;
 }
 /** What people see first, drawn once the person asks for it. */
-function LookOf({ s, form, team }: { s: DraftSubject; form: Form; team: TeamId }) {
-  const [open, setOpen] = useState(false), [url, setUrl] = useState<string | null>(null), [wrong, setWrong] = useState<string | null>(null), { cover } = workOf(s.work), title = s.title.trim(), line = s.fields?.line ?? "", genre = s.fields?.genre;
+export function SeeFirst({ form, title, line, genre, cover, others, team }: { form: string; title: string; line: string; genre?: string; cover?: Blob; /** Several of its kind, in “seven made-up books”. */ others: string; team: TeamId }) {
+  const [open, setOpen] = useState(false), [url, setUrl] = useState<string | null>(null), [wrong, setWrong] = useState<string | null>(null);
   useEffect(() => {
     if (!open || !title) return;
     let on = true, made: string | undefined;
@@ -175,8 +175,8 @@ function LookOf({ s, form, team }: { s: DraftSubject; form: Form; team: TeamId }
   }, [open, title, line, genre, cover, form, team]);
   return title ? (
     <div className="flex flex-col gap-2">
-      <Disclosure title="See what they see first" note={`Yours among seven made-up ${FORMS[form].others}`} open={open} onToggle={() => setOpen(!open)} />
-      {open && (wrong ? <Notice text={wrong} /> : url ? <img src={url} alt={`“${title}” among seven made-up ${FORMS[form].others}`} width={1200} height={960} className="h-auto w-full rounded-card border border-line-2" /> : <Waiting text="Drawing the picture" />)}
+      <Disclosure title="See what they see first" note={`Yours among seven made-up ${others}`} open={open} onToggle={() => setOpen(!open)} />
+      {open && (wrong ? <Notice text={wrong} /> : url ? <img src={url} alt={`“${title}” among seven made-up ${others}`} width={1200} height={960} className="h-auto w-full rounded-card border border-line-2" /> : <Waiting text="Drawing the picture" />)}
     </div>
   ) : null;
 }
@@ -184,12 +184,12 @@ function LookOf({ s, form, team }: { s: DraftSubject; form: Form; team: TeamId }
 /** Whether the question was open when this page was first drawn. It stays in sight then, so an answer can be taken back at once. */
 const asked = { here: false };
 /** Asked once: the person's account remembers it. */
-export function MayTest() {
+export function MayTest({ what = "texts" }: { /** What the person adds here. The one answer counts for all of it. */ what?: string }) {
   const { data: may } = useData("assets.mayTest", {}), { busy, error, act } = useAct();
   if (may && !may.on) asked.here = true;
   return may && asked.here ? (
     <div data-at="may" className="flex flex-col gap-2 rounded-card border border-line-2 bg-surface px-4 py-2.5">
-      <Check label="I may test the texts I add" note="I wrote them or have permission. Asked once." on={may.on} onChange={(on) => { if (!busy) void act(async () => { await call("assets.setMayTest", { on }); refresh("assets.mayTest"); }); }} />
+      <Check label={`I may test the ${what} I add`} note={`I ${what === "texts" ? "wrote" : "made"} them or have permission. Asked once.`} on={may.on} onChange={(on) => { if (!busy) void act(async () => { await call("assets.setMayTest", { on }); refresh("assets.mayTest"); }); }} />
       {busy && <Waiting text="Saving" />}
       {error && <Notice text={error} />}
     </div>
@@ -254,7 +254,7 @@ function WritingForm({ d, set, team }: FormProps & { team: TeamId }) {
         {picked ? <Note>With a title, {readers} first pick among eight {f.others}.</Note> : <Note>{Readers} aren’t told it. It names the test in your lists.</Note>}</div>
         <AboutOf s={s} form={form} change={change} />
         {genres.length > 1 && <div className="flex min-w-0 flex-col gap-1"><span aria-hidden="true" className="text-ui font-medium">{s.type === "story" || s.type === "script" ? "Genre" : "Topic"} (optional)</span><Select<string> label={s.type === "story" || s.type === "script" ? "Genre" : "Topic"} className="w-full" value={genres.some((g) => g.title === s.fields?.genre) ? s.fields!.genre! : ""} options={["", ...genres.map((g) => g.title)]} title={(g) => g || "Not chosen"} onChange={(g) => field("genre", g)} /><Note>The made-up ones around it are of the same kind.</Note></div>}
-        <LookOf s={s} form={form} team={team} />
+        <SeeFirst form={form} title={s.title.trim()} line={s.fields?.line ?? ""} genre={s.fields?.genre} cover={own.cover} others={f.others} team={team} />
       </section>
       {any && <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-3 gap-y-1"><Note>{kept === false ? "Kept until you close this page." : "Kept in this browser only, until you start the test."}</Note><Button size="small" kind="ghost" onClick={() => setClearing(true)}>Clear the text</Button></div>}
       <Confirm open={clearing} title="Clear the text?" text="The text and what you typed about it are taken out of this browser. The file on your computer stays as it is." actions={[{ title: "Clear", danger: true, onClick: clear }]} onClose={() => setClearing(false)} />

@@ -12,6 +12,8 @@ import { docAgain, docStart, hasDocForm } from "@/lib/doc-draft";
 import { canRetry, stopUploads } from "@/lib/uploads";
 import { writingAgain } from "@/lib/writing-draft";
 import { isWriting } from "@/lib/writing-words";
+import { mediaAgain } from "@/lib/media-draft";
+import { isMedia } from "@/lib/media-words";
 import { startIn } from "@/lib/home";
 import { usualReaders } from "@/lib/readers";
 import { FileDrop } from "@/ui/file-drop";
@@ -172,6 +174,7 @@ export function subjectStart(d: Draft & { subject: DraftSubject }): SubjectStart
 export function againOf(s: Setup, host: string, uuid?: string): Pick<Draft, "address" | "project" | "type" | "subject" | "translated"> {
   if (!s.subject) return { address: s.url, type: undefined, subject: undefined, ...(s.translated ? { translated: { language: s.translated.language, from: s.translated.from ?? "" } } : {}) };
   if (isWriting(s.subject.type)) return { ...startIn(host), type: s.subject.type, subject: writingAgain(s.subject) };
+  if (isMedia(s.subject.type)) return { ...startIn(host), type: s.subject.type, subject: mediaAgain(s.subject) };
   if (hasMoreForm(s.subject.type)) return { ...startIn(host), type: s.subject.type, subject: moreAgain(s.subject, uuid) };
   if (KINDS[s.subject.type]?.serp) {
     const typed = Object.fromEntries(Object.entries(s.subject.fields).filter(([k]) => !AD_ADDED.includes(k)));

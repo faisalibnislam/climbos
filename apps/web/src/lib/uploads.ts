@@ -39,8 +39,8 @@ export function useDraftChanges(changed: () => void) {
  * One file to the cloud: a place to put it, the file itself with its progress, then the cloud keeps it for the team.
  * Gives the cloud's id, or null once the job is cancelled: then nothing more is sent, and a file that had already arrived is removed by the daily clean-up.
  */
-export async function uploadAsset(team: TeamId, job: Job, mime: string, progress: (share: number) => void): Promise<string | null> {
-  const where = await call("assets.uploadUrl", { team });
+export async function uploadAsset(team: TeamId, job: Job, mime: string, progress: (share: number) => void, /** One of the many small files made of a film or a recording. */ pieces?: true): Promise<string | null> {
+  const where = await call("assets.uploadUrl", { team, ...(pieces ? { pieces } : {}) });
   if (job.cancelled) return null;
   const stored = await new Promise<string | null>((done, failed) => {
     const x = new XMLHttpRequest();
