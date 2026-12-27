@@ -91,6 +91,8 @@ export function cutText(s: string, n: number): string {
   }
   return out;
 }
+/** What nobody can see, as one space. But the joiners inside a word or an emoji belong to it: without them a cook falls apart into a woman and a pan, and Persian and Bengali words into pieces. */
+export const unseen = (t: string) => t.replace(/(?<=[\p{L}\p{M}\p{Extended_Pictographic}\p{Emoji_Modifier}])([\u200C\u200D])(?=[\p{L}\p{Extended_Pictographic}])|[\s\p{C}]+/gu, (_, joiner?: string) => joiner ?? " ");
 /** At most `most` characters, ending on a whole word where one is near, with … in place of the rest. */
 export function cutWords(text: string, most: number): string {
   const all = [...text];

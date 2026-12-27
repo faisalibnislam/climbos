@@ -4,6 +4,7 @@ import shared from "../shared/onShelf.json" with { type: "json" };
 import { answersOf, said, texts } from "./looks.ts";
 import type { Material } from "./material.ts";
 import { amountOf } from "./pay.ts";
+import { unseen } from "./post.ts";
 import { completed, type OwnAnswers, type Run, type Subject } from "./types.ts";
 
 /** Where the thing stands, as `fields.form` says it. The first is used when that is missing. */
@@ -19,7 +20,7 @@ export const LETTERS = ["A", "B", "C", "D", "E", "F"] as const;
 
 type MadeUp = { name: string; price: number; rating?: number; place?: number; line: string; text: string };
 /** Somebody's words on one line of ours, short, and unable to close the quotes around them. */
-const clean = (t: unknown, most = 80) => (typeof t === "string" ? [...t.replace(/[“”"„«»]/g, "").replace(/[\s\p{C}]+/gu, " ").trim()].slice(0, most).join("").trim() : "");
+const clean = (t: unknown, most = 80) => (typeof t === "string" ? [...unseen(t.replace(/[“”"„«»]/g, "")).trim()].slice(0, most).join("").trim() : "");
 const FIGURE = /\d(?:[\d.,'’ \u00a0\u202f]*\d)?/;
 /**
  * A figure as each rival has it, written the way the tested one's is: £2.49 becomes £1.79 and £3.59. They lie on both sides of it, all of them differ,

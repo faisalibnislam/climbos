@@ -4,6 +4,7 @@ import raw from "../../shared/examples.json" with { type: "json" };
 import * as E from "../index.ts";
 import { mediaMaterial, type MediaKind } from "../media.ts";
 import { COMING, READS } from "./index.ts";
+import { quoted } from "./parts.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const example = (raw as any).run as E.Run;
@@ -33,6 +34,10 @@ describe("the four kinds that are watched or heard", () => {
     expect(new Set(ALL.map(([t, f]) => E.promptsMark(setup(subject(t, f))))).size).toBe(ALL.length);
   });
 
+  it("tell a title as it is written, with the joiners that hold an emoji or a word together, and nothing else that can't be seen", () => {
+    for (const t of ["👩‍🍳 Kitchen", "🏳️‍🌈 Night", "👩🏽‍🚀 Up", "می‌خواهم بروم", "ক্‌ষ রাত"]) expect(quoted(t)).toBe(`“${t}”.`);
+    expect(quoted("a\u200D b\u200C\u202E\n“c”\u200Bd \u200De")).toBe("“a b c d e”.");
+  });
   it("have groups written for them by what people do with such things, and nobody reads a song or a logo", async () => {
     const uses = async (k: E.Kind) => {
       let asked = "";

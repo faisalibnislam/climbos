@@ -1,12 +1,12 @@
 // What the kinds met part by part have in common: how people's habits are told where there is nothing to press, why people stop, and one tool with the words of each form.
-import { cutWords } from "../post.ts";
+import { cutWords, unseen } from "../post.ts";
 import { object, string, type Schema } from "../schema.ts";
 import { text, type Subject } from "../types.ts";
 import type { Kind } from "./index.ts";
 import { reworded } from "./words.ts";
 
 /** Somebody's title or cover line on one line of ours, short, and unable to close the quotes around it. It ends the sentence it stands in. */
-export const quoted = (t: string | undefined, most = 120) => { const s = (t ?? "").replace(/[“”"„«»]/g, "").replace(/[\s\p{C}]+/gu, " ").trim(); const q = cutWords(s, most); return q ? `“${q}”${/[.!?…。！？]$/.test(q) ? "" : "."}` : ""; };
+export const quoted = (t: string | undefined, most = 120) => { const s = unseen((t ?? "").replace(/[“”"„«»]/g, "")).trim(); const q = cutWords(s, most); return q ? `“${q}”${/[.!?…。！？]$/.test(q) ? "" : "."}` : ""; };
 
 // ---- Habits, in words that fit someone who reads, watches or listens
 
