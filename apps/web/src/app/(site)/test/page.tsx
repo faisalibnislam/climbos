@@ -26,7 +26,7 @@ export default function Everything() {
               </div>
             ))}
           </div>
-          <p className={`${lede} mt-10 max-w-[44rem]`}>You can also send the same people through <Link href="/for/marketing-teams" className={link}>a whole campaign</Link>: the ad, then its page, then the emails.</p>
+          <p className={`${lede} mt-10 max-w-[44rem]`}>You can also send the same people through <Link href="/for/marketing-teams" className={link}>a whole campaign</Link>: the ad, then its page, then the emails.{arrived().includes("/test/competitors") && <> Or let buyers <Link href="/test/competitors" className={link}>choose between you and your competitors</Link>.</>}</p>
         </div>
       </section>
       <section className={`${wrap} py-20 sm:py-28`}>
