@@ -1,9 +1,10 @@
 // What a program reads of a test that was met part by part: who stayed, what was counted, and prices with what they can't tell. Nothing here reaches the cloud or Claude.
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import * as T from "../../../../packages/engine/test/idea-reports";
-import { film, novel } from "../../../../packages/engine/test/reading-reports";
+import { article, film, novel } from "../../../../packages/engine/test/reading-reports";
 import { short, song } from "../../../../packages/engine/test/media-reports";
-import type { Run } from "@climbos/engine";
+import { READ_KINDS, type Run, type SubjectType } from "@climbos/engine";
+import { API_EXAMPLES } from "@/lib/api-examples";
 
 const cloud = vi.hoisted(() => ({ row: null as object | null }));
 vi.mock("server-only", () => ({}));
@@ -79,4 +80,22 @@ test("an older kind of test reads as before", async () => {
   const run = (await import("@climbos/engine/shared/examples.json", { with: { type: "json" } })).default.run as unknown as Run;
   cloud.row = { ...row({ ...run, setup: { ...run.setup, subject: { type: "page", title: "x", files: [], fields: {} } } }), subject: null, body: JSON.stringify({ ...run, visits: [] }) };
   expect(Object.keys((await get(who, "u1")).result)).toEqual(["site", "quick_check", "mode", "task", "visitors", "finished", "analysis", "technical", "failure"]);
+});
+
+describe("the answers in the documentation", () => {
+  /** Whether both have the same fields of the same kind all the way down. A list is compared by its first of each. */
+  const fits = (said: any, real: any, at = ""): string[] => { // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (said === null || real === null || said === undefined) return [];
+    if (Array.isArray(said) || Array.isArray(real)) return Array.isArray(said) && Array.isArray(real) ? (said.length && real.length ? fits(said[0], real.find((x) => !(x?.stopped && !x.stopped.length)) ?? real[0], `${at}[]`) : []) : [`${at} is no list`];
+    if (typeof said !== "object" || typeof real !== "object") return typeof said === typeof real ? [] : [`${at} is a ${typeof real}`];
+    return [...new Set([...Object.keys(said), ...Object.keys(real)])].flatMap((k) => (k === "first_look" ? [] : !(k in said) ? [`${at}.${k} isn't told`] : !(k in real) ? [`${at}.${k} isn't in the answer`] : fits(said[k], real[k], `${at}.${k}`)));
+  };
+  /** A finished test of each. Where nobody made one by hand, another that reads the same way stands for it. */
+  const REAL: Record<string, () => { run: Run }> = { story: novel, script: film, videoScript: film, article, video: short, song, spoken: song, audioAd: song, look: T.name, idea: T.idea, shelf: T.rivals };
+  test.each(Object.entries(API_EXAMPLES))("%s: has every field that the API gives, and no other", async (type, { answer }) => {
+    const { run } = REAL[type]!(), form = type === run.setup.subject!.type ? run.setup.subject!.fields.form! : "", r = await of({ ...run, setup: { ...run.setup, subject: { ...run.setup.subject!, type: type as Exclude<SubjectType, "website">, fields: { ...run.setup.subject!.fields, form } } } });
+    const own = Object.fromEntries(Object.entries(r).filter(([k]) => !["site", "quick_check", "mode", "task", "visitors", "finished", "analysis", "technical", "failure", "no_grade", "note"].includes(k)));
+    expect(fits(answer, own)).toEqual([]);
+  });
+  test("there is one for each type that is met part by part", () => { expect(Object.keys(API_EXAMPLES).sort()).toEqual([...READ_KINDS].sort()); });
 });

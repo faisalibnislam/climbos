@@ -77,7 +77,7 @@ export const fieldsInput = z.record(z.string().max(60), z.string()).superRefine(
   }
 });
 export const subjectInput = z.object({
-  type: z.enum(subjectTypes), title: z.string().trim().max(200).optional(), text: z.string().refine((t) => t.length <= MOST_TEXT, "The text is over 100,000 characters.").optional(), link: z.string().trim().max(2000).optional(),
+  type: z.enum(subjectTypes), title: z.string().trim().max(200).optional(), text: z.string().optional(), link: z.string().trim().max(2000).optional(),
   files: z.array(z.string().min(1).max(100)).max(MOST_MEDIA_FILES, `A test can have at most ${MOST_FILES} files.`).default([]),
   fields: fieldsInput.default({}),
 }).superRefine((s, ctx) => {
@@ -86,6 +86,8 @@ export const subjectInput = z.object({
   const kind = KINDS[s.type as Subject["type"]];
   const most = mostFiles(s.type);
   if (most !== null && s.files.length > most) ctx.addIssue({ code: "custom", path: ["files"], message: `A test can have at most ${most} files.` });
+  // A novel says itself when it is too long, and in words.
+  if (!isWriting(s.type) && (s.text?.length ?? 0) > MOST_TEXT) ctx.addIssue({ code: "custom", path: ["text"], message: "The text is over 100,000 characters." });
   if (kind?.inbox || kind?.serp || kind?.scene === "board" || isMore(s.type) || isRead(s.type)) return;
   const t = line(200).safeParse(s.title);
   if (!t.success) for (const issue of t.error.issues) ctx.addIssue({ ...issue, path: ["title", ...issue.path] } as never);
@@ -173,7 +175,7 @@ export function subjectShape(asked: StartInput["subject"]) {
   const ids = [...new Set(s.files)], text = s.text?.trim();
   // A search ad is all in its fields, and the feed, article, profile and prototype say in their own words what they need.
   const kind = KINDS[s.type as Subject["type"]];
-  if (isWriting(s.type) && !ids.length) return bad(NO_WORK);
+  if (isWriting(s.type) && !text && !ids.length) return bad(NO_WORK);
   if (!kind?.serp && !kind?.scene && !isMedia(s.type) && !isIdeas(s.type) && !text && !ids.length && !s.link) return bad("Add some text, a file or a link to test.");
   if (isIdeas(s.type) && s.link) return bad("Add the picture or the text itself. An address isn’t opened here.");
   const most = mostFiles(s.type);
@@ -272,8 +274,14 @@ async function readingsOf(start: Pick<Start, "use">, works: Work[], mac: boolean
   return works.map((w) => readingOf(start.use, { type: w.subject.type, form: w.form, looks: w.looks, parts: w.parts, mac, ...(w.seconds === undefined ? {} : { listen: { seconds: w.seconds, model } }) }));
 }
 /** The works of a start, read from their own files: what was written, or what was prepared of a video or a recording. All of them are of one type. */
-const readWorks = async (who: Pick<Who, "token" | "team" | "chat">, shapes: NonNullable<ReturnType<typeof subjectShape>>[]): Promise<Work[]> => {
-  const works = await (isMedia(shapes[0]!.s.type) ? mediaOfAll : isIdeas(shapes[0]!.s.type) ? ideasOf : worksOf)({ token: who.token, team: await teamOf(who) }, shapes), long = who.chat ? Math.max(...works.map((w) => Number(w.subject.fields.words) || 0)) : 0;
+const readWorks = async (who: Pick<Who, "token" | "team" | "chat" | "dry">, shapes: NonNullable<ReturnType<typeof subjectShape>>[]): Promise<Work[]> => {
+  const here = { token: who.token, team: await teamOf(who) }, works = isMedia(shapes[0]!.s.type) ? await mediaOfAll(here, shapes) : isIdeas(shapes[0]!.s.type) ? await ideasOf(here, shapes) : await worksOf(here, shapes, who.dry ? undefined : (file) => keep(here, file)), long = who.chat ? Math.max(...works.map((w) => Number(w.subject.fields.words) || 0)) : 0;
+/** What a test will take, in whole credits, all versions together. `aside` has to be free before listening starts, and what listening doesn't take of it comes back. It never takes more than its limit. */
+export type Takes = { credits: number; credits_at_most: number; listening?: number; aside?: number };
+function takesOf(readings: Reading[], people: number, limit: number): Takes {
+  const credits = (of: (r: Reading) => number) => Math.ceil(readings.reduce((n, r) => n + of(r), 0) * 100 - 1e-6);
+  return { credits: credits((r) => readingCost(r, people).likely), credits_at_most: Math.min(credits((r) => readingCost(r, people).most), Math.round(limit * 100)), ...(readings.some((r) => r.aside !== undefined) ? { listening: credits((r) => r.listening ?? 0), aside: credits((r) => r.aside ?? 0) } : {}) };
+}
   return long > MOST_BY_CHAT ? bad(TOO_LONG_FOR_CHAT(long)) : works;
 };
 const sceneStart = (who: Who, input: StartInput, gate: Gate | undefined, at: { host: string; tests: number }, model?: string): Promise<Started> =>
@@ -433,7 +441,7 @@ export async function emailOfTest(here: { token: string; team: NonNullable<TeamI
   return { preview: previewOf(email), text: email.text ?? textOf(email.html ?? "") };
 }
 /** Checks what was asked for and turns it into the engine's setup. */
-export type Who = { token: string; team: TeamId; signedIn?: boolean; /** Played by the Mac app, which can also reach websites on its own network. */ place?: "cloud" | "mac"; /** The chat app that plays the visitors. */ chat?: string; /** The Mac app said it plays the second group that confirms findings. */ macConfirm?: boolean; /** And that the people of a panel are told what they remember there, and leave a memory. */ macPanels?: boolean } & MacPlays;
+export type Who = { token: string; team: TeamId; /** Only what it would take is asked, so nothing is stored. */ dry?: boolean; signedIn?: boolean; /** Played by the Mac app, which can also reach websites on its own network. */ place?: "cloud" | "mac"; /** The chat app that plays the visitors. */ chat?: string; /** The Mac app said it plays the second group that confirms findings. */ macConfirm?: boolean; /** And that the people of a panel are told what they remember there, and leave a memory. */ macPanels?: boolean } & MacPlays;
 /** `ready` is asked once every other check on a search ad, a social or a document test has passed, before anything is fetched or paid for. False when its test exists already. */
 type Gate = Kept & { ready(test: { host: string; tests: number; /** What a climbOS server has to play for it, beyond a website. */ needs?: string[] }): Promise<boolean> };
 /** Said before “Fix and test again” starts, and with its answer, when the stored results page can't be shown again. */
@@ -593,7 +601,7 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   }
   const beside = i.landing ? { url: opens!, relation: "adToPage" as const, more: [] as string[] } : other ? { url: other, relation: i.other!.relation, more } : undefined;
   // A typed test is played on the scene address, but belongs to a website or a project.
-  return { setup, host: homeOf(url), limit: Math.round(limit * DOLLAR), kind: i.quick ? ("quick" as const) : ("full" as const), other: beside, versions, audience, note, panel: i.panel as PanelId | undefined, watch: i.watch, again: subject && i.again };
+  return { setup, host: homeOf(url), limit: Math.round(limit * DOLLAR), kind: i.quick ? ("quick" as const) : ("full" as const), other: beside, versions, audience, note, ...(readings ? { takes: takesOf(readings, first.length, total) } : {}), panel: i.panel as PanelId | undefined, watch: i.watch, again: subject && i.again };
 }
 /** Holds a subject's place while only the free checks run. */
 export const standIn = (s: { type: string; title?: string }): Subject => ({ type: s.type as Subject["type"], title: s.title ?? "", files: [], fields: {} });
@@ -713,7 +721,7 @@ export class AdRun implements Gate {
 /** Whether a start asks something outside first, so a second identical one within two minutes is refused rather than made. */
 const guarded = (input: StartInput) => isAd(input.subject?.type) || isSocial(input.subject?.type);
 /** Something the person should know about how their test was started. */
-export type Noted = { note?: string };
+export type Noted = { note?: string; /** For what is met part by part, whose parts say how much there is. */ takes?: Takes };
 /** The input as it came, once it has the right shape: nothing is looked up or made for one that hasn't. */
 function checkedInput(input: StartInput): StartInput {
   const found = startInput.safeParse(input);
@@ -744,7 +752,7 @@ function studyOf(who: Who & { source: "web" | "api" | "mcp" | "chat" }, parts: A
 export async function startTest(who: Who & { source: Source; key?: string }, input: StartInput | CampaignInput, start: Start): Promise<Result<"web", "runs.create"> & Noted> {
   if ("emails" in input) return await campaignStart(who, input, start);
   input = await homed(who, checkedInput(input));
-  if (!guarded(input)) return await cloud("runs.create", testOf(who, await prepareOne(who, input, start)));
+  if (!guarded(input)) { const p = await prepareOne(who, input, start), made = await cloud("runs.create", testOf(who, p)); return "takes" in p && p.takes ? { ...made, takes: p.takes } : made; }
   const run = new AdRun(who, input);
   return await run.whole(async () => {
     const p = await prepareOne(who, input, start, run), args = testOf(who, p);
@@ -758,6 +766,16 @@ const prepareOne = (who: Who, input: StartInput, start: Start, gate?: Gate) =>
 /** What the backend is sent for a test, or for two that belong together. */
 function testOf(who: Who & { source: Source; key?: string }, { setup, host, limit, kind, other, versions, panel, watch, again }: Awaited<ReturnType<typeof prepare>>): Args<"web", "runs.create"> {
   // The page an ad opens is an ordinary website test: it has no subject.
+/** Only its parts say what a test takes before it starts, so nothing else is estimated here. */
+const NO_ESTIMATE = "An estimate can be asked for writing, video, sound, looks, ideas and shelves. Any other test of 10 visitors usually takes about 300 credits.";
+/** What a start would take, with every check of a real one. Nothing is started or stored, and no project is made. */
+export async function estimateTest(who: Who, input: StartInput, start: Start): Promise<Takes> {
+  const { project: _, ...asked } = checkedInput(input);
+  if (!isRead(asked.subject?.type)) return bad(NO_ESTIMATE);
+  // Where it belongs doesn't change what it takes.
+  const p = await prepareOne({ ...who, dry: true }, { ...asked, url: asked.url?.trim() || "https://example.com" }, start);
+  return ("takes" in p && p.takes) || bad(NO_ESTIMATE);
+}
   const { subject: _, ...site } = setup, beside: Setup = other?.relation === "adToPage" ? site : setup;
   const body = (url: string, of = beside) => { const uuid = randomUUID(); return { uuid, host: url === setup.url ? host : hostOf(url), body: JSON.stringify({ ...newRun(uuid, { ...of, url }), visits: [] }) }; };
   // Versions share the whole setup and differ only in what is tested.

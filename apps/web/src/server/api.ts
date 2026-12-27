@@ -3,12 +3,12 @@ import "server-only";
 import { CREDIT, DOLLAR } from "@climbos/cloud/money";
 import type { Result } from "@climbos/cloud/client";
 import { cloud, CloudError, site } from "./cloud";
-import { builtIn, isComplete, journey, journeySteps, KINDS, messageMatch, sideNames, noGrade, versionLabels, versionsVerdict, versus, versusMany, withoutRivals, type Analysis } from "@climbos/engine";
+import { builtIn, isComplete, journey, journeySteps, KINDS, messageMatch, sideNames, noGrade, startable, versionLabels, versionsVerdict, versus, versusMany, withoutRivals, type Analysis, type Run } from "@climbos/engine";
 import { journeyNow } from "@/lib/journey";
 import { answerOf } from "./people";
 import { pairOf } from "./report";
 import { chatReport } from "./chat-report";
-import { assemble, resultOf, retest, startTest, type StartInput } from "./tests";
+import { assemble, estimateTest, resultOf, retest, startTest, type StartInput } from "./tests";
 
 export type Who = { token: string; source: "api" | "mcp" };
 type Summary = Omit<Result<"web", "runs.list">[number], "cost" | "house" | "more">;
@@ -33,11 +33,35 @@ export const shape = (r: Summary) => ({
 });
 const all = (w: Who) => ({ token: w.token, team: null });
 
-export async function start(w: Who, input: StartInput, key?: string) {
+/** What the API and chat apps send to start a test. `estimateOnly` starts nothing. */
+export type ApiStart = Omit<StartInput, "subject" | "versions"> & { subject?: Asked; versions?: Asked[]; estimateOnly?: boolean };
+type Asked = NonNullable<StartInput["subject"]> & { /** The id of a work from `works`, in place of a text, a link or files. */ work?: string };
+/** A work that was prepared in the app, as its last test had it. A program can't open a file, so this is how it tests one. */
+async function prepared(w: Who, s: Asked): Promise<NonNullable<StartInput["subject"]>> {
+  if (!s || typeof s !== "object" || s.work === undefined) return s;
+  const { work, type, ...more } = s;
+  if (typeof work !== "string" || !work) throw new CloudError("invalid", "work: use an id from the list of works.");
+  // Its pictures and its splitting were made for these words, so another title or price would no longer fit them.
+  if (Object.values(more).some((v) => v !== undefined)) throw new CloudError("invalid", "A prepared work is tested as it was prepared, so send only its type and its id.");
+  // The visits of that test aren't needed, only its setup.
+  const r = await cloud("runs.get", { ...all(w), uuid: work, since: Number.MAX_SAFE_INTEGER }), was = (JSON.parse(r.body) as Run).setup.subject;
+  if (!was?.files.length || r.filesGone || !KINDS[was.type]?.reads) throw new CloudError("invalid", "The files of that work were deleted, so prepare it in climbOS again.");
+  if (was.type !== type) throw new CloudError("invalid", `That work’s type is ${was.type}, so send that.`);
+  return { type, title: was.title, ...(was.text ? { text: was.text } : {}), files: was.files.map((f) => f.asset), fields: was.fields };
+}
+/** The works that can be tested again by their id, the newest first. */
+export const works = async (w: Who) => (await cloud("works.list", all(w))).filter((x) => startable(x.type)).map((x) => ({ id: x.uuid, type: x.type, title: x.title || null, form: x.form, words: x.words, seconds: x.seconds, /** When its files are deleted, or null while its test goes on. */ until: x.until && new Date(x.until).toISOString() }));
+
+export async function start(w: Who, { estimateOnly, ...asked }: ApiStart, key?: string) {
+  // Anything else than yes or no would start a test somebody only asked about.
+  if (estimateOnly !== undefined && typeof estimateOnly !== "boolean") throw new CloudError("invalid", "estimate_only: use true or false.");
+  const input: StartInput = { ...asked, ...(asked.subject ? { subject: await prepared(w, asked.subject) } : {}), ...(Array.isArray(asked.versions) ? { versions: await Promise.all(asked.versions.map((v) => prepared(w, v))) } : {}) };
   // Left out in silence, it would be a test with a group, on the team's credit.
   if (input.panel !== undefined) throw new CloudError("invalid", "Panel tests start in climbOS, not here. Leave panel out.");
-  const t = await startTest({ ...all(w), source: w.source, key }, input, await cloud("models.ofTeam", all(w)));
-  return { ...shape(t), ...(t.note ? { note: t.note } : {}) };
+  const team = await cloud("models.ofTeam", all(w));
+  if (estimateOnly) return { started: false as const, estimate: await estimateTest(all(w), input, team) };
+  const t = await startTest({ ...all(w), source: w.source, key }, input, team);
+  return { ...shape(t), ...(t.takes ? { estimate: t.takes } : {}), ...(t.note ? { note: t.note } : {}) };
 }
 /** One question to one visitor of a finished test. */
 export async function ask(w: Who, uuid: string, visitor: string, question: string, signal: AbortSignal) {

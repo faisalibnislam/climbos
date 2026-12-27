@@ -3,7 +3,7 @@ import { ZodError } from "zod";
 import * as api from "@/server/api";
 import { CloudError } from "@/server/cloud";
 import { exportHtml, exportPair, pdfOf, reportResponse } from "@/server/report";
-import { readable, type StartInput } from "@/server/tests";
+import { readable } from "@/server/tests";
 import { lost } from "@/server/lost";
 import * as intake from "@/server/intake";
 
@@ -30,9 +30,9 @@ async function answer(request: Request, path: string[]): Promise<Response> {
     }
     if (m === "POST") {
       const b = await bodyOf(request);
-      const input = { url: b.url, project: b.project, subject: b.subject, versions: b.versions, mode: b.mode, task: b.task, devices: b.devices, set: b.visitor_set, count: b.visitors, spendLimit: api.limitFrom(b), visitorModel: b.visitor_model, reportModel: b.report_model, parallel: b.parallel, quick: b.quick_check, goal: b.goal, condition: b.trial_condition, ownLanguage: b.own_language, translated: b.translated, panel: b.panel, landing: b.landing_page,
-        other: b.compare_with === undefined ? undefined : { url: b.compare_with, relation: b.compare_as ?? "competitor" } } as StartInput;
-      return json(await api.start(who, input, request.headers.get("idempotency-key") ?? undefined), 201);
+      const input = { url: b.url, project: b.project, subject: b.subject, versions: b.versions, mode: b.mode, task: b.task, devices: b.devices, set: b.visitor_set, count: b.visitors, spendLimit: api.limitFrom(b), visitorModel: b.visitor_model, reportModel: b.report_model, parallel: b.parallel, quick: b.quick_check, goal: b.goal, condition: b.trial_condition, ownLanguage: b.own_language, translated: b.translated, panel: b.panel, landing: b.landing_page, estimateOnly: b.estimate_only,
+        other: b.compare_with === undefined ? undefined : { url: b.compare_with, relation: b.compare_as ?? "competitor" } } as api.ApiStart, made = await api.start(who, input, request.headers.get("idempotency-key") ?? undefined);
+      return json(made, "started" in made ? 200 : 201);
     }
   }
   if (kind === "tests" && id && !action) {
@@ -75,6 +75,7 @@ async function answer(request: Request, path: string[]): Promise<Response> {
   }
   if (path.length === 1 && m === "GET") {
     if (kind === "credit") return json(await api.balance(who));
+    if (kind === "works") return json({ data: await api.works(who) });
     if (kind === "visitor-sets") return json({ data: await api.sets(who) });
     if (kind === "branding") return json(await api.branding(who));
   }

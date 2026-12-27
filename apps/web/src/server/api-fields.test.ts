@@ -2,6 +2,8 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, expect, test, vi } from "vitest";
 
+// With the types that aren't open yet, whose starts have a field of their own.
+vi.hoisted(() => { process.env.CLIMBOS_COMING = "1"; });
 vi.mock("server-only", () => ({}));
 const start = vi.hoisted(() => vi.fn(async (_who: unknown, _input: Record<string, unknown>) => ({ id: "r1" })));
 vi.mock("@/server/api", async (original) => ({ ...(await original<object>()), start, signedIn: async () => "t", scopes: async () => ["runs:write"], balance: async () => ({}) }));
@@ -13,7 +15,7 @@ const tool = (name: string, args: object) => post("/api/mcp", { jsonrpc: "2.0", 
 /** Something for every field of a start, one of each. */
 const ALL = {
   url: "https://larkfield.example/de", project: "Job search", subject: { type: "page", title: "Brief", text: "Hello" }, versions: [{ type: "page", title: "Brief", text: "Hi" }], mode: "task", task: "Find the price", visitors: 5, devices: "phone", credits_limit: 300, visitor_set: "g1", quick_check: false,
-  compare_with: "https://pellowick.example", compare_as: "versions", own_language: true, translated: { language: "de", from: "https://larkfield.example" }, goal: { page: "/prices" }, trial_condition: "slow", panel: "p1", landing_page: true,
+  compare_with: "https://pellowick.example", compare_as: "versions", own_language: true, translated: { language: "de", from: "https://larkfield.example" }, goal: { page: "/prices" }, trial_condition: "slow", panel: "p1", landing_page: true, estimate_only: false,
 };
 /** Only the API lets a program choose these. */
 const API_ONLY = ["visitorModel", "reportModel", "parallel"];
