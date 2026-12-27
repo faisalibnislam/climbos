@@ -24,7 +24,7 @@ type Input = Parameters<typeof prepare>[1];
 const MODEL = "claude-opus-5-6", use = { visitors: MODEL, report: MODEL, prepare: MODEL, situations: MODEL, check: MODEL } as never, who = { token: "t", team: "team1" as never };
 const start = { defaults: { spendLimit: 20 * DOLLAR, visitorCount: 10, parallel: 2 }, use, models: false } as unknown as Parameters<typeof prepare>[2];
 const failure = async (work: Promise<unknown>) => work.then(() => null, (e: Error) => e.message);
-const uploads = new Map<string, { name: string; mime: string; bytes: Uint8Array; size?: number }>(), calls: { name: string; args: Record<string, unknown> }[] = [], can = { ready: true, links: true };
+const uploads = new Map<string, { name: string; mime: string; bytes: Uint8Array; size?: number }>(), calls: { name: string; args: Record<string, unknown> }[] = [], can = { ready: true, links: true, heard: [] as string[] };
 const put = (name: string, mime: string, bytes: Uint8Array | string, id = name, size?: number) => { uploads.set(id, { name, mime, bytes: typeof bytes === "string" ? new TextEncoder().encode(bytes) : bytes, size }); return id; };
 let film: Uint8Array, sound: Uint8Array, upright: Uint8Array;
 beforeAll(async () => { [film, sound, upright] = await Promise.all([clip(42, "video/mp4"), clip(240, "audio/webm"), clip(42, "video/webm")]); });
@@ -39,7 +39,7 @@ const asked = (type: string, files: string[], fields: Record<string, string>, mo
 const setup = async (input: Input) => (await prepare(who, input, start)).setup as Setup;
 
 beforeEach(() => {
-  uploads.clear(); calls.length = 0; tube.asked.length = 0; Object.assign(can, { ready: true, links: true });
+  uploads.clear(); calls.length = 0; tube.asked.length = 0; Object.assign(can, { ready: true, links: true, heard: [] });
   tube.says = { title: "Five dinners, one hour", author_name: "Ann Cooks", thumbnail_url: `https://i.ytimg.com/vi/${ID}/hqdefault.jpg` };
   vi.stubGlobal("fetch", async (url: string | URL) => { const id = decodeURIComponent(/^https:\/\/files\.invalid\/(.+)$/.exec(String(url))![1]!); return new Response(uploads.get(id)!.bytes as BodyInit); });
   vi.mocked(cloud).mockImplementation((async (name: string, args: Record<string, unknown>) => {
@@ -47,9 +47,10 @@ beforeEach(() => {
     if (name === "runs.sets") return [];
     if (name === "teams.get") return { ...start, role: "member", pays: "credit" };
     if (name === "models.ofTeam") return { team: "team1", use };
-    if (name === "models.listening") return { ...can, model: "gemini-3.8-flash" };
+    if (name === "models.listening") return { ready: can.ready, links: can.links, model: "gemini-3.8-flash" };
     if (name === "projects.names") return { names: [], last: { any: null, types: [] } };
     if (name === "assets.info") return (args.ids as string[]).flatMap((id) => { const u = uploads.get(id); return u ? [{ id, name: u.name, mime: u.mime, size: u.size ?? u.bytes.byteLength }] : []; });
+    if (name === "listen.known") return (args.ids as string[]).filter((id) => can.heard.includes(id));
     if (name === "assets.sources") return (args.ids as string[]).flatMap((id) => { const u = uploads.get(id); return u ? [{ id, mime: u.mime, url: `https://files.invalid/${encodeURIComponent(id)}` }] : []; });
     if (name === "runs.create") return { uuid: args.uuid, status: "queued" };
     throw new Error(`${name} isn't asked`);
@@ -65,6 +66,13 @@ describe("a file", () => {
     expect(heard.subject!.fields).toEqual({ form: "vocals", artist: "Ana Reyes", genre: "A party", seconds: "240" });
     // YouTube has nothing to do with it.
     expect(tube.asked).toEqual([]);
+  });
+  test("that was listened to before is tested again, though its clip is no longer stored", async () => {
+    const files = store(short(), [["clip-1.mp4", "video/mp4", film]]), of = asked("video", files, { form: "short" });
+    uploads.get("clip-1.mp4")!.bytes = new Uint8Array([0]);
+    expect(await failure(prepare(who, of, start))).toMatch(/clip/);
+    can.heard = ["clip-1.mp4"];
+    expect((await setup(of)).subject!.files.map((f) => f.name)).toContain("clip-1.mp4");
   });
   test("made by Firefox is taken as well, and a cover beside it", async () => {
     const files = [...store(short({ clips: [{ name: "clip-1.webm", from: 0, to: 42 }] }), [["clip-1.webm", "video/webm", upright]]), put("cover.jpg", "image/jpeg", png(320, 180))];

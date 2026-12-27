@@ -8,7 +8,7 @@ import type { Id } from "../convex/_generated/dataModel";
 import { internal as i } from "../convex/_generated/api";
 import { calls } from "../host/here";
 import { listenTo } from "../host/listen";
-import { b64url, DAY, MINUTE, seal } from "../convex/lib";
+import { b64url, DAY, MINUTE, seal, sha256 } from "../convex/lib";
 import { books } from "../convex/listen";
 import { SEALED_FOR } from "../convex/models";
 import { charge, CREDIT, DOLLAR } from "../convex/money";
@@ -257,6 +257,13 @@ describe("what is kept", () => {
     await addRun(p, "u2", "video", list); await listen(p, a);
     await erase(p, "u1"); expect(await all(p, "heard")).toHaveLength(1);
     await erase(p, "u2"); expect([await all(p, "heard"), await all(p, "assets"), await stored(p)]).toEqual([[], [], 0]);
+  });
+  test("is known to the team it belongs to, so the web server needn't measure a clip that is gone", async () => {
+    const p = await setUp(), list = await made(p, "Tune", "song", 60), a = await addRun(p, "u1", "song", list), clip = list[1]!.asset, token = "t-ann";
+    await p.t.run(async (c) => { await c.db.insert("members", { team: p.team, user: p.user, role: "member", joinedAt: 1 }); await c.db.insert("sessions", { user: p.user, hash: await sha256(token), client: "web", device: "T", stage: "full", createdAt: Date.now(), seenAt: Date.now(), expiresAt: Date.now() * 2 }); });
+    const known = () => p.t.query(i.listen.known, { token, team: p.team, ids: [clip, list[0]!.asset, "nonsense"] });
+    expect(await known()).toEqual([]); await listen(p, a); expect(await known()).toEqual([clip]);
+    await expect(p.t.query(i.listen.known, { token: "t-someone", team: p.team, ids: [clip] })).rejects.toThrow();
   });
   test("of a link goes with the test that paid for it", async () => {
     const p = await setUp(); await listen(p, await addRun(p, "u1", "video", [], { link: "https://youtu.be/dQw4w9WgXcQ", seconds: "60" })); expect(await all(p, "heard")).toHaveLength(1);

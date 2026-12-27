@@ -1,10 +1,11 @@
 // What was written down of films and recordings, one row for each clip, so nobody listens to the same one twice (host/listen.ts does the listening).
-// None of these can be called from outside: they hand out Google's key and give credits back.
+// Only `known` can be called from outside. The others hand out Google's key and give credits back.
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { internalMutation, internalQuery, type ActionCtx, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Books } from "../host/listen";
+import { caller } from "./access";
 import { DAY, fail, MINUTE, unseal } from "./lib";
 import { listenOf, SEALED_TO_LISTEN } from "./models";
 import { usage } from "./schema";
@@ -23,6 +24,17 @@ const rowOf = (ctx: QueryCtx | MutationCtx, team: Id<"teams">, key: string) => c
 export const settings = internalQuery({
   args: {}, returns: v.object({ key: v.union(v.string(), v.null()), model: v.string(), links: v.boolean() }),
   handler: async (ctx) => { const s = await ctx.db.query("settings").first(), { model, links } = listenOf(s), key = s?.listen?.key; return { key: key ? await unseal(key.sealed, SEALED_TO_LISTEN) : null, model, links }; },
+});
+
+/** Which of these clips were listened to already. Their files are gone, so the web server takes them as they are when they are tested again: it measured them the first time. */
+export const known = internalQuery({
+  args: { token: v.string(), team: v.id("teams"), ids: v.array(v.string()) }, returns: v.array(v.string()),
+  handler: async (ctx, { token, team, ids }) => {
+    await caller(ctx, token, team, "runs:write");
+    const found: string[] = [];
+    for (const id of new Set(ids.slice(0, FEW))) if ((await rowOf(ctx, team, id))?.body !== undefined) found.push(id);
+    return found;
+  },
 });
 
 /** `key` is a clip's file, or a stretch of a link. A test that took it before, on a host that died, has it at once. */

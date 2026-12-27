@@ -8,7 +8,7 @@ import { CLIPS, MOST_CLIP, PREPARED } from "@climbos/cloud/uploads";
 import { oneLine } from "@/lib/subject-lines";
 import { isMedia, kindOfMedia, LONG_LINK, mediaForm, MOST_MINUTES, NO_BRAND, NO_LENGTH, noMedia, SAME_MEDIA, thingOf, typedOf, type MediaKind } from "@/lib/media-words";
 import { MOST_TITLE, ORDERS } from "@/lib/writing-words";
-import { CloudError } from "./cloud";
+import { cloud, CloudError } from "./cloud";
 import { filesOf, readFiles, scenePicture, type Here } from "./files";
 import type { Shape } from "./social-start";
 import type { Work } from "./writing-start";
@@ -49,7 +49,8 @@ async function preparedOf(here: Here, files: SubjectFile[], type: MediaKind, lin
   const stills = new Set(p.stills.map((s) => s.name));
   pictures.forEach((f, i) => { const { width, height } = scenePicture(f, drawn[i]!); if (stills.has(f.name) && Math.max(width, height) > STILL) unread("a still is too large."); });
   // Two at a time: together they can be a hundred megabytes, and only their times are wanted.
-  const left = [...p.clips];
+  // One that was listened to before was measured then, and its file is gone since.
+  const known = clips.length ? await cloud("listen.known", { ...here, ids: clips.map((f) => f.asset) }) : [], left = p.clips.filter((c) => !known.includes(clipAt.get(c.name)!.asset));
   await Promise.all([0, 1].map(async () => {
     for (let c = left.shift(); c; c = left.shift()) {
       const [bytes] = await readFiles(here, [clipAt.get(c.name)!]), is = await measured(bytes!);
