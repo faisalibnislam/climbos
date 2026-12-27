@@ -2,6 +2,7 @@
 // who dropped out on the way to a goal, and where a site stands against the team's own other sites. Counted, never asked of Claude.
 import { byOpeners, grasped, judged, noGrade, unnoticed } from "./ad.ts";
 import { block, escapeHtml as e, gradeTone, ofJudged, pct, plural, reportWords, whole } from "./figures.ts";
+import { countedIn, countedLine } from "./counted.ts";
 import type { GoalPath } from "./insight.ts";
 import { scorecard, stats } from "./scoring.ts";
 import { byParts, staying, toTheEnd } from "./staying.ts";
@@ -38,7 +39,7 @@ export function executive(run: Run): Executive | null {
     problems: a.findings.slice(0, 3).map((x) => ({ id: x.id, title: x.title, reach: x.visitors.length })),
     best: a.strengths[0] ? { title: a.strengths[0].title, detail: a.strengths[0].detail } : null,
     first: f && { id: f.id, title: f.title, fix: f.recommendation },
-    people: { of: done.length, understood: grasped(run).length, friction: s.friction, back: judged(run).filter((v) => v.interview!.would_return >= 4).length, ...(reportWords(run).hides ? { noticed: judged(run).length } : {}), ...(byParts(run) ? { ended: toTheEnd(run).length } : {}) },
+    people: { of: done.length, understood: grasped(run).length, friction: s.friction, back: judged(run).filter((v) => v.interview!.would_return >= 4).length, ...(reportWords(run).hides ? { noticed: judged(run).length } : {}), ...(byParts(run) && !countedIn(run) ? { ended: toTheEnd(run).length } : {}) },
   };
 }
 /** The part that lost the most people, when one did. */
@@ -55,7 +56,7 @@ export function executiveHtml(run: Run) {
     ["Top problems", x.problems.length ? `<ol>${x.problems.map((p) => `<li>${link(p.id, p.title)} <small>${p.reach} of ${n}</small></li>`).join("")}</ol>` : "No problems stood out."],
     ["Best thing", x.best ? `${e(x.best.title)}. <small>${e(x.best.detail)}</small>` : "Nothing stood out."],
     ["Do first", few ? few.advice : x.first ? `${link(x.first.id, x.first.title)}. <small>${e(x.first.fix)}</small>` : "Nothing urgent."],
-    [w.People, x.people.ended !== undefined ? `${x.people.ended} of ${n} got to the end${farthest(run)}, ${x.people.understood} ${w.got}, and ${x.people.back} ${w.back}.` : saw < n ? `${saw ? `${x.people.understood} ${ofJudged(run)} ${w.got}, and ${x.people.back} ${w.back}.` : byOpeners(run) ? "Nobody opened it." : `Nobody noticed the ${w.it}.`} ${x.people.friction} of all ${n} ${hard}.` : `${x.people.understood} of ${n} ${w.got}, ${x.people.friction} ${hard}, and ${x.people.back} ${w.back}.`],
+    [w.People, countedIn(run) ? e(countedLine(run)) : x.people.ended !== undefined ? `${x.people.ended} of ${n} got to the end${farthest(run)}, ${x.people.understood} ${w.got}, and ${x.people.back} ${w.back}.` : saw < n ? `${saw ? `${x.people.understood} ${ofJudged(run)} ${w.got}, and ${x.people.back} ${w.back}.` : byOpeners(run) ? "Nobody opened it." : `Nobody noticed the ${w.it}.`} ${x.people.friction} of all ${n} ${hard}.` : `${x.people.understood} of ${n} ${w.got}, ${x.people.friction} ${hard}, and ${x.people.back} ${w.back}.`],
   ];
   return `<section id="in-five-lines" class="rf-block rf-exec" aria-label="Summary"><h2>In five lines</h2><dl>${rows.map(([k, v]) => `<div${k === "Do first" ? " class=rf-do" : ""}><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl></section>`;
 }

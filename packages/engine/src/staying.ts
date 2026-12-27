@@ -1,6 +1,7 @@
 // Who was still there at each part of a story, a script, a song or a film, how much they wanted to go on, and where people stopped.
 // The first picture of such a report. Counted from the visits, never asked of Claude, and drawn the same for the app, a shared page and the PDF.
 import { block, escapeHtml as e, leaveTone, mark, one, pct, plural, portrait, reportWords, describe, type FaceSource } from "./figures.ts";
+import { countedIn } from "./counted.ts";
 import { kindOf, leaveTitle } from "./kinds/index.ts";
 import type { PictureSource } from "./insight.ts";
 import type { Material } from "./material.ts";
@@ -28,7 +29,7 @@ function known(run: Run): { parts: number; end: boolean } {
 /** Who got to the end. Someone who gave up at the very last part didn't. */
 export function toTheEnd(run: Run): Visit[] {
   const { parts, end } = known(run);
-  return byParts(run) && end && parts ? completed(run).filter((v) => last(v) === parts && v.leaveReason === "seen_enough" && v.steps.at(-1)!.act.action !== "leave") : [];
+  return byParts(run) && !countedIn(run) && end && parts ? completed(run).filter((v) => last(v) === parts && v.leaveReason === "seen_enough" && v.steps.at(-1)!.act.action !== "leave") : [];
 }
 /** Why a visit ended, in a few words. Whoever got to the end of a work did just that, which "had seen enough" would hide. */
 export const endTitle = (run: Run, v: Visit): string => (v.leaveReason === "seen_enough" && toTheEnd(run).includes(v) ? "Got to the end" : leaveTitle(run.setup, v.leaveReason));
@@ -45,9 +46,9 @@ export const stepDid = (v: Visit, s: Step, left?: string): string => (s.part ===
 const FEELS: Record<Mood, number> = { delighted: 5, interested: 4, neutral: 3, bored: 2, confused: 2, suspicious: 2, frustrated: 1 };
 const mean = (all: number[]) => (all.length ? all.reduce((a, b) => a + b, 0) / all.length : 0);
 
-/** Who was still there at each part. Empty for a test on pages. */
+/** Who was still there at each part. Empty for a test on pages, and for one whose people only answer questions, which nobody can leave. */
 export function staying(run: Run): Stay[] {
-  if (!byParts(run)) return [];
+  if (!byParts(run) || countedIn(run)) return [];
   const done = completed(run), ended = new Set(toTheEnd(run));
   return Array.from({ length: known(run).parts }, (_, i): Stay => {
     const part = i + 1, at = done.flatMap((v) => { const s = v.steps.find((x) => x.part === part); return s ? [s] : []; });
@@ -143,7 +144,7 @@ export function likedBy(run: Run): Liked[] {
 }
 export function whoFor(run: Run, from?: FaceSource): string {
   const done = completed(run), n = done.length, w = reportWords(run);
-  if (!byParts(run) || n < 2) return "";
+  if (!byParts(run) || countedIn(run) || n < 2) return "";
   const groups = likedBy(run), top = groups[0], low = groups.at(-1), apart = top && low && top.liking - low.liking >= APART, order = [...done].sort((a, b) => liking(b) - liking(a)), each = Math.min(3, Math.floor(n / 2));
   const ended = new Set(toTheEnd(run)), taste = done.filter((v) => v.leaveReason === "not_for_me").length, looked = done.filter((v) => v.picked !== undefined), picked = looked.filter((v) => v.picked);
   const group = (g: Liked | undefined) => (apart && g ? `<p class=rf-group-of><b>${e(g.group)}</b><small>${plural(g.people.length, w.one)}, ${one(g.liking)} of 5, ${g.people.filter((v) => ended.has(v)).length || "none"} got to the end</small></p>` : "");

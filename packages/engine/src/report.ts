@@ -3,7 +3,7 @@ import { chatApp } from "./claude.ts";
 import { badge, changes, checks as squares, escapeHtml, figureCss, figures, hero, metHow, one, plural, portrait, questions, reportWords, seenNote, seenTag, share, slug, strengths, vars, whole, type FaceSource } from "./figures.ts";
 import { unsure, whyHtml } from "./insight.ts";
 import { panelCss, panelFigures } from "./panel.ts";
-import { compare, gradeScale, groupKinds, groupRows, isSmall, needsCaution, REGRADED, technical } from "./scoring.ts";
+import { compare, gradeScale, groupKinds, groupOf, groupRows, isSmall, needsCaution, REGRADED, technical } from "./scoring.ts";
 import { quickFigures } from "./quick.ts";
 import { docPart } from "./docActs.ts";
 import { moreCaveat, moreCss, morePart } from "./moreActs.ts";
@@ -12,6 +12,7 @@ import { contents, contentsHtml, hillside, MARK, pageLook } from "./look.ts";
 import { adPart, noticedAd } from "./ad.ts";
 import { checkedWhat, howPlayed, socialPart } from "./social.ts";
 import { kindOf } from "./kinds/index.ts";
+import { answersAt, countedHow, countedIn, countedSides, countedVersus, MARKS, mainCount, withoutRivals } from "./counted.ts";
 import { byParts, endTitle, inParts, NOT_FOR_PARTS, partName, partsOf, stayingFigure, stepDid } from "./staying.ts";
 import { about, addressOf, completed, ids, missedSound, nameOf, title, viewport, type CheckArea, type Run, type Step, type Visit, madeSince } from "./types.ts";
 
@@ -57,7 +58,9 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(r.title)}</title><style>${r.css}</style></head><body class=rp>${r.bar}${r.page}</body></html>`;
 }
 /** A report in pieces, for a page that has a bar and a foot of its own. */
-export function reportPage(run: Run, o: ReportOptions = {}) {
+export function reportPage(named: Run, o: ReportOptions = {}) {
+  // A report as a page or a file can go anywhere, so it names no other business somebody put on the shelf.
+  const run = withoutRivals(named), counted = countedIn(run);
   const { brand } = o, shows = (p: ReportPart) => !o.parts || o.parts.includes(p), a = run.analysis, done = completed(run), maker = brand?.company ?? "climbOS", still = Boolean(o.pdf), w = reportWords(run);
   const visit = (id: string) => run.visits.find((v) => v.id === id), name = run.site?.name ?? nameOf(run);
   const day = (iso: string, time: boolean) => new Intl.DateTimeFormat("en-US", { dateStyle: "long", ...(time ? { timeStyle: "short" as const } : {}), timeZone: o.timeZone ?? "UTC" }).format(new Date(iso));
@@ -101,23 +104,25 @@ export function reportPage(run: Run, o: ReportOptions = {}) {
   }
   const c = o.previous ? compare(run, o.previous) : null;
   if (c && !quick && shows("compare")) section("Since the last test", `${c.differences.length ? `<p class=caution>Not like for like: this test had ${e(list.format(c.differences))}.</p>` : ""}${c.regraded ? `<p class=muted>${REGRADED}</p>` : ""}${changes(run, o.previous!)}${c.gone.length ? `<p><b>Not seen this time:</b> ${e(c.gone.join("; "))}</p>` : ""}${c.still.length ? `<p><b>Still there:</b> ${e(c.still.join("; "))}</p>` : ""}`, `Compared with ${day(c.previousDate, false)}.`);
+  if (counted && o.previous && !quick && shows("compare") && countedSides([o.previous, run])) b += countedVersus([o.previous, run], ["Before", "Now"], () => -1, "Since the last test");
   if (a && !quick && shows("groups")) {
     let h = a.groupNotes.length ? `<ul class=dots>${a.groupNotes.map((n) => `<li>${e(n)}</li>`).join("")}</ul>` : "";
     const notes = h; h = "";
+    const main = mainCount(run);
     for (const kind of groupKinds) {
       const rows = kind === "job" || (w.parts && NOT_FOR_PARTS.includes(kind)) ? [] : groupRows(kind, run);
       if (rows.length < 2) continue;
       h += `<div><h3>${e(title("group", kind))}</h3>${needsCaution(kind) ? "<p class=muted>Read with care. Differences here can come from the AI’s assumptions about people.</p>" : ""}`;
-      h += `<div class=wide><table><tr><th></th><th>${w.hides ? `Could say what it ${w.it === "ad" ? "offers" : "was for"}` : w.parts ? "Could say what it is about" : "Understood"}</th><th>${w.parts ? "Put off by something" : "Left over a problem"}</th><th>Clarity</th><th>Ease</th><th>Trust</th></tr>${rows.map((r) => `<tr${isSmall(r) ? " class=small" : ""}><th>${e(r.name)}</th><td>${share(r.understood, r.noticed ?? r.count, "good")}</td><td>${share(r.friction, r.count, "bad")}</td>${[r.clarity, r.ease, r.trust].map((x) => `<td>${r.noticed === 0 ? "–" : one(x)}</td>`).join("")}</tr>`).join("")}</table></div></div>`;
+      h += `<div class=wide><table><tr><th></th><th>${w.hides ? `Could say what it ${w.it === "ad" ? "offers" : "was for"}` : counted ? w.got[0]!.toUpperCase() + w.got.slice(1) : w.parts ? "Could say what it is about" : "Understood"}</th><th>${main ? main.title : w.parts ? "Put off by something" : "Left over a problem"}</th><th>Clarity</th><th>Ease</th><th>Trust</th></tr>${rows.map((r) => `<tr${isSmall(r) ? " class=small" : ""}><th>${e(r.name)}</th><td>${share(r.understood, r.noticed ?? r.count, "good")}</td><td>${main ? share(done.filter((v) => main.who.includes(v.id) && groupOf(kind, v) === r.name).length, r.count, "good") : share(r.friction, r.count, "bad")}</td>${[r.clarity, r.ease, r.trust].map((x) => `<td>${r.noticed === 0 ? "–" : one(x)}</td>`).join("")}</tr>`).join("")}</table></div></div>`;
     }
     section("By age and other groups", h || notes ? `${notes}${h && `<div class=rp-groups>${h}</div>`}` : "", `Ratings are out of 5${w.hides ? ` and come only from ${w.many} who noticed the ${w.it}` : ""}. Groups ${w.hides ? "where fewer than 3 noticed it" : `of one or two ${w.many}`} are gray: they describe those individuals, not a group.`);
   }
   if (!quick && shows("visitors") && done.length) section(w.People, `<div class=rp-visits>${done.map((v) => {
     const p = v.persona, i = v.interview!;
     let h = `<article class=visit><h3 class=who>${portrait(p, o.face, "rf-big-face")}<span>${e(p.name)} <span class=muted>${e(about(p))}${w.parts ? "" : ` · ${title("device", v.device)}`}${p.need === "none" ? "" : ` · ${e(title("need", p.need))}`}${missedSound(v) ? " · Sound off" : ""}</span></span></h3>${v.situation ? `<p class=muted>${e(v.situation)}</p>` : ""}`;
-    h += `<p>“${e(i.purpose)}”</p><dl class=marks>${(w.hides && !noticedAd(v, run) ? [[`Noticed the ${w.it}`, "No"], ["Left", endTitle(run, v)]] as const : [["Clarity", `${i.clarity} of 5`], ["Ease", `${i.ease} of 5`], ["Trust", `${i.trust} of 5`], [w.hides || w.parts ? w.again : "Would return", `${i.would_return} of 5`], [w.parts ? "Would act on it" : "Would act", title("intent", i.intent)], [w.parts ? "Ended" : "Left", endTitle(run, v)]] as const).map(([k, x]) => `<div><dt>${k}</dt><dd>${e(x)}</dd></div>`).join("")}</dl>`;
+    h += `<p>“${e(i.purpose)}”</p><dl class=marks>${(w.hides && !noticedAd(v, run) ? [[`Noticed the ${w.it}`, "No"], ["Left", endTitle(run, v)]] as const : [[counted ? MARKS[counted].clarity : "Clarity", `${i.clarity} of 5`], [counted ? MARKS[counted].ease : "Ease", `${i.ease} of 5`], [counted ? MARKS[counted].trust : "Trust", `${i.trust} of 5`], [w.hides || w.parts ? w.again : "Would return", `${i.would_return} of 5`], [w.parts ? "Would act on it" : "Would act", title("intent", i.intent)], [w.parts ? "Ended" : "Left", endTitle(run, v)]] as const).filter(([k]) => !counted || !["Ended", "Would act on it"].includes(k)).map(([k, x]) => `<div><dt>${k}</dt><dd>${e(x)}</dd></div>`).join("")}</dl>`;
     h += `<p><b>Best:</b> ${e(i.best)} <b>Worst:</b> ${e(i.worst)} <b>Would change:</b> ${e(i.one_change)}</p>`;
-    const steps = v.steps.map((x, n) => `<li id="${v.id}-${n + 1}">${still ? "" : picture(x, v, "step")}<div><b>${e(x.part ? `${partName(x)}${x.act.action === "leave" ? `. ${w.left}` : ""}` : stepDid(v, x, w.left))}</b> “${e(x.act.comment)}”${x.act.own_words ? ` <span class=muted lang="und">${e(x.act.own_words)}</span>` : ""}${x.nothingHappened ? " <span class=muted>Nothing happened.</span>" : ""}${x.stoppedAt != null ? ` <span class=muted>${e(maker)} stopped “${e(x.stoppedAt)}” before it was sent.</span>` : ""}</div></li>`).join("");
+    const steps = v.steps.map((x, n) => `<li id="${v.id}-${n + 1}">${still ? "" : picture(x, v, "step")}<div><b>${e(x.part ? `${partName(x)}${x.act.action === "leave" ? `. ${w.left}` : ""}` : stepDid(v, x, w.left))}</b> “${e(x.act.comment)}”${x.act.own_words ? ` <span class=muted lang="und">${e(x.act.own_words)}</span>` : ""}${answersAt(run, x, "shared").map((y) => ` <span class=muted>${e(`${y.label}: ${y.text}`.replace(/[.\s]+$/, ""))}.</span>`).join("")}${x.nothingHappened ? " <span class=muted>Nothing happened.</span>" : ""}${x.stoppedAt != null ? ` <span class=muted>${e(maker)} stopped “${e(x.stoppedAt)}” before it was sent.</span>` : ""}</div></li>`).join("");
     return `${h}${still ? `<ol class=steps>${steps}</ol>` : `<details><summary>${w.parts ? plural(v.steps.filter((x) => x.part).length, "part") : plural(v.steps.length, "step")}</summary><ol class=steps>${steps}</ol></details>`}</article>`;
   }).join("")}</div>`);
   if (run.audit && !quick && shows("technical") && !(w.parts && !run.audit.checks.length)) {
@@ -138,7 +143,7 @@ export function reportPage(run: Run, o: ReportOptions = {}) {
   const changed = o.panel && shows("overview") ? panelFigures(o.panel, run, o.face) : "";
   const foot = brand ? [brand.footer || brand.company, brand.website].filter(Boolean).map(e).join(" · ") : `Made with climbOS · © ${new Date(run.date).getUTCFullYear()} Space Cherries LLC. All rights reserved.`;
   const color = brandCss(brand);
-  const main = `${top}${!shows("overview") ? "" : quick ? `${stayingFigure(run, o.face, still, false, (name) => o.picture?.(name, "map") || undefined)}${quickFigures(run, o.face)}` : figures(run, still, o.face, (name) => o.picture?.(name, "map") || undefined)}${changed}${b}`;
+  const main = `${top}${!shows("overview") ? "" : quick ? `${stayingFigure(run, o.face, still, false, (name) => o.picture?.(name, "map") || undefined)}${quickFigures(run, o.face)}` : figures(run, still, o.face, (name) => o.picture?.(name, "map") || undefined, "shared")}${changed}${b}`;
   const nav = still ? "" : contentsHtml(contents(main, { Findings: a?.findings.length ?? 0, [w.People]: done.length }));
   const css = `${vars}${figureCss}${pageCss}${still ? "" : pageLook}${changed && panelCss}${more ? moreCss : ""}${color}`;
   const page = still ? `<main class=rf>${main}<footer>${foot}</footer></main>` : `<div class="rp-page rf-has-toc"><div class=rp-side>${nav}</div><main class=rf>${main}<footer>${foot}</footer></main></div>`;
@@ -158,14 +163,14 @@ export function method(run: Run, brand?: Brand | null): string[] {
   return [
     `${completed(run).length} of ${run.visits.length} ${w.many} finished.`,
     brand ? `AI models played the ${w.many} and wrote the analysis.` : `${app} played the ${w.many}, and ${chatApp(run.setup.reportModel) ?? "Claude"} wrote the analysis.`,
-    inbox ? `The inbox ran in Safari’s engine. ${maker} stopped every Send button, so no email was sent.` : w.parts ? `The ${w.thing} was given to ${w.many} in ${run.work ? plural(run.work.parts.length, "part") : "parts"}, one after another, and nobody knew what came later.${run.work?.unit === "seconds" ? " What is heard was written down for them, and what is seen was shown as still pictures." : ""}` : w.serp ? "The results page ran in Safari’s engine, with other ads and results that are made up. No real search was made and no real ad was clicked." : howPlayed(run, maker) ?? `Pages ran in Safari’s engine. ${maker} stopped every final button, so nothing was bought, sent or signed up for.`,
+    inbox ? `The inbox ran in Safari’s engine. ${maker} stopped every Send button, so no email was sent.` : countedIn(run) ? countedHow(run, maker) : w.parts ? `The ${w.thing} was given to ${w.many} in ${run.work ? plural(run.work.parts.length, "part") : "parts"}, one after another, and nobody knew what came later.${run.work?.unit === "seconds" ? " What is heard was written down for them, and what is seen was shown as still pictures." : ""}` : w.serp ? "The results page ran in Safari’s engine, with other ads and results that are made up. No real search was made and no real ad was clicked." : howPlayed(run, maker) ?? `Pages ran in Safari’s engine. ${maker} stopped every final button, so nothing was bought, sent or signed up for.`,
     ...unseen(run, w),
     "Their pictures are portraits made by AI, not photos of real people.",
     ...(run.setup.ownLanguage ? [`${w.People} thought in their own languages. Their words are shown in English, with the original beside each step.`] : []),
     ...(run.setup.quick ? [`This was a quick check. Three ${w.many} find the obvious problems and miss others.`] : []),
     ...(run.setup.signedIn ? [w.site ? "Visitors used the site signed in." : `${w.People} were signed in.`] : []),
-    `${maker} counted the numbers and worked out the grades. ${brand ? "AI" : app} judged what ${w.many} understood and wrote the findings.`,
-    ...(gradeScale(run) >= 2 ? ["A rating of 3 of 5 counts as a C, 4 as a B and 5 as an A."] : []),
+    `${maker} counted the numbers${countedIn(run) ? "" : " and worked out the grades"}. ${brand ? "AI" : app} judged what ${w.many} understood and wrote the findings.`,
+    ...(gradeScale(run) >= 2 && !countedIn(run) ? ["A rating of 3 of 5 counts as a C, 4 as a B and 5 as an A."] : []),
   ];
 }
 

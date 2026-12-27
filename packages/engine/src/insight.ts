@@ -5,6 +5,7 @@ import { judged } from "./ad.ts";
 import { anyClickLeadsOn, kindOf, leaveTitle } from "./kinds/index.ts";
 import { outOfCharacter } from "./character.ts";
 import { fileOrder, scenePage } from "./pages.ts";
+import { countedIn, MARKS } from "./counted.ts";
 import { byParts } from "./staying.ts";
 import { dropOffs, dropText } from "./summary.ts";
 import { completed, hostOf, isFriction, madeSince, title, viewport, type Audit, type Check, type CheckArea, type Device, type Finding, type FindingArea, type Leave, type Run, type Step, type Visit } from "./types.ts";
@@ -191,18 +192,21 @@ export function why(run: Run, f: Finding): Why {
   const left = [[who.filter((v) => isFriction(v.leaveReason)).length, parts ? "because something put them off" : "because something was hard"] as const, ...LEFT_OVER.map(([l, how]) => [who.filter((v) => v.leaveReason === l).length, how] as const)].filter(([count]) => count);
   const [first, ...others] = left.map(([count, how], i) => i ? `${count} ${how}` : `${who.length === 1 ? "They" : `${count === who.length ? "All" : count} of them`} left ${how}`), last = others.pop();
   const points = [`${who.length} of ${plural(n, w.one)} hit it.`, first ? `${[first, ...others].join(", ")}${last ? ` and ${last}` : ""}.` : quiet ?? ""].filter(Boolean);
+  // Nobody can leave a test that only asks, so that says nothing here.
+  if (countedIn(run)) points.splice(1);
   if (f.before?.length) points.push(`It was there in ${plural(f.before.length, "earlier test")} too.`);
   const at = f.evidence.flatMap((x) => { const s = run.visits.find((v) => v.id === x.visitor)?.steps[x.step]; return s ? [s] : []; }), page = (s: Step) => (parts ? s.url : pathOf(s.url, home)), pages = new Set(at.map(page));
   const saw = done.filter((v) => v.steps.some((s) => pages.has(page(s)))).length;
   // The steps are examples. When fewer opened those pages than hit the problem, it's on other pages too.
-  if (pages.size && saw >= who.length) { const all = `${saw === n && n > 1 ? `all ${n}` : `${saw} of ${n}`} ${n === 1 ? w.one : w.many} ${parts ? "reached" : "opened"}`, [on, one] = parts ? ["in", "part"] : ["on", "page"]; points.push(pages.size > 1 ? `It’s ${on} ${pages.size} ${one}s, and ${all} at least one of them.` : `It’s ${on} a ${one} ${all}.`); }
+  if (pages.size && saw >= who.length && !countedIn(run)) { const all = `${saw === n && n > 1 ? `all ${n}` : `${saw} of ${n}`} ${n === 1 ? w.one : w.many} ${parts ? "reached" : "opened"}`, [on, one] = parts ? ["in", "part"] : ["on", "page"]; points.push(pages.size > 1 ? `It’s ${on} ${pages.size} ${one}s, and ${all} at least one of them.` : `It’s ${on} a ${one} ${all}.`); }
   const check = measuredBy(run, f), dead = at.some((s) => s.nothingHappened), proof = dead ? "a recorded click that did nothing" : check ? `a measurement: ${check.title.toLowerCase()}` : null;
   // Reports since engine 3 rank a finding by what happened. Older ones have no `measured`, so their text is as it was.
   if (m) {
     const odd = new Set(outOfCharacter(run).map((o) => o.visit)), few = who.filter((v) => odd.has(v.id)).length;
     if (few) points.push(few === 1 ? "1 of them acted out of character and counts half." : `${few} of them acted out of character and count half.`);
   }
-  if (m) points.push(`Severity comes from what happened: ${m.hit} hit it and ${m.stopped} ${parts ? "stopped over it" : "couldn’t go on"}.${m.writer !== f.severity ? ` The report’s writer rated it ${title("severity", m.writer).toLowerCase()}.` : ""}`);
+  if (m && countedIn(run)) points.push(`Severity comes from how many hit it.${m.writer !== f.severity ? ` The report’s writer rated it ${title("severity", m.writer).toLowerCase()}.` : ""}`);
+  else if (m) points.push(`Severity comes from what happened: ${m.hit} hit it and ${m.stopped} ${parts ? "stopped over it" : "couldn’t go on"}.${m.writer !== f.severity ? ` The report’s writer rated it ${title("severity", m.writer).toLowerCase()}.` : ""}`);
   return { points, confidence: `Seen by ${plural(who.length, w.one)}${proof ? ` and confirmed by ${proof}` : ""}.` };
 }
 
@@ -249,10 +253,10 @@ export function foundOnPages(audit: Audit): string[] {
 export function wordsAndTrust(run: Run) {
   // A story has no signs of who runs it. What people doubted in it stands with the words that lost them.
   if (byParts(run)) {
-    const lost = confusingWords(run).slice(0, 12), doubts = completed(run).filter((v) => v.interview!.trust <= 2 && v.interview!.trust_reason).slice(0, 3);
+    const counted = countedIn(run), lost = confusingWords(run).slice(0, 12), doubts = completed(run).filter((v) => v.interview!.trust <= 2 && v.interview!.trust_reason).slice(0, 3);
     const words = lost.length ? `<div><h3>Words that lost people</h3><table class=rf-words><tr><th>Word</th><th>${reportWords(run).People}</th></tr>${lost.map((x) => `<tr><td><b>${e(x.word)}</b></td><td>${x.who.length}</td></tr>`).join("")}</table></div>` : "";
-    const doubted = doubts.length ? `<div><h3>What they didn’t believe</h3>${doubts.map((v) => `<blockquote>“${e(v.interview!.trust_reason)}” <small>${e(v.persona.name)}, believed it ${v.interview!.trust} of 5</small></blockquote>`).join("")}</div>` : "";
-    return words || doubted ? block("Words and belief", "", `<div class=rf-two>${words}${doubted}</div>`) : "";
+    const doubted = doubts.length ? `<div><h3>${counted ? MARKS[counted].doubted : "What they didn’t believe"}</h3>${doubts.map((v) => `<blockquote>“${e(v.interview!.trust_reason)}” <small>${e(v.persona.name)}, ${counted ? "" : "believed it "}${v.interview!.trust} of 5</small></blockquote>`).join("")}</div>` : "";
+    return words || doubted ? block(counted ? "Words and doubts" : "Words and belief", "", `<div class=rf-two>${words}${doubted}</div>`) : "";
   }
   const words = confusingWords(run).slice(0, 12), trust = run.audit?.trust, w = reportWords(run);
   // Words inside a picture are never read, so a scene only says that they weren't in the text.

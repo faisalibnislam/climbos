@@ -4,6 +4,7 @@ import { grasped, judged, noGrade, unnoticed } from "./ad.ts";
 import { dial, escapeHtml as e, ofJudged, plural, portrait, reportWords, vars, whole, type FaceSource } from "./figures.ts";
 import { FROM_AD, method, type Brand, type ReportPart } from "./report.ts";
 import { scorecard, stats, technical } from "./scoring.ts";
+import { countedIn, countedSlides, factsOf, withoutRivals } from "./counted.ts";
 import { stayingFigure } from "./staying.ts";
 import { addressOf, completed, nameOf, title, type Run, type Severity } from "./types.ts";
 
@@ -12,7 +13,9 @@ export type SlideOptions = { brand?: Brand | null; face?: FaceSource; timeZone?:
 
 const SEVERITY: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3 };
 
-export function slidesHtml(run: Run, o: SlideOptions = {}): string {
+export function slidesHtml(named: Run, o: SlideOptions = {}): string {
+  // Slides are shown to others, so they name no other business.
+  const run = withoutRivals(named), counted = countedIn(run);
   const { brand } = o, a = run.analysis, done = completed(run), n = done.length, name = run.site?.name ?? nameOf(run), maker = brand?.company ?? "climbOS";
   const shows = (p: ReportPart) => !o.parts || o.parts.includes(p), card = scorecard(run), s = stats(run);
   const day = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: o.timeZone ?? "UTC" }).format(new Date(run.date));
@@ -24,9 +27,10 @@ export function slidesHtml(run: Run, o: SlideOptions = {}): string {
 
   if (a && shows("overview")) {
     const left = s.friction, able = judged(run), few = unnoticed(run), returning = able.filter((v) => (v.interview?.would_return ?? 0) >= 4).length;
-    slide("The verdict", `<p class=lead>${e(a.headline)}</p><p>${e(a.summary)}</p>${few ? `<p><b>${e(few.advice)}</b></p>` : ""}<div class=figures>${[...(able.length ? [[`${grasped(run).length} ${ofJudged(run)}`, w.got]] : []), [`${left} of ${n}`, w.parts ? "stopped because something put them off" : "left because of a problem"], ...(able.length ? [[`${returning} ${ofJudged(run)}`, w.back]] : [])].map(([v, t]) => `<div><b>${v}</b><span>${t}</span></div>`).join("")}</div>`);
+    slide("The verdict", `<p class=lead>${e(a.headline)}</p><p>${e(a.summary)}</p>${few ? `<p><b>${e(few.advice)}</b></p>` : ""}<div class=figures>${(counted ? factsOf(run).map((f) => [`${f.n} of ${f.of}`, f.says]) : [...(able.length ? [[`${grasped(run).length} ${ofJudged(run)}`, w.got]] : []), [`${left} of ${n}`, w.parts ? "stopped because something put them off" : "left because of a problem"], ...(able.length ? [[`${returning} ${ofJudged(run)}`, w.back]] : [])]).map(([v, t]) => `<div><b>${v}</b><span>${t}</span></div>`).join("")}</div>`);
     const stayed = stayingFigure(run, o.face, true, true, (name) => o.picture?.(name) || undefined);
     if (stayed) slide("Who stayed", `<div class=rf>${stayed}</div>`);
+    for (const s of countedSlides(run, "shared")) slide(s.heading, s.body);
     if (card) slide("Grade by area", `<table class=grades>${card.scores.map((x) => `<tr><th>${e(x.title)}</th><td><span class=bar><i style="width:${Math.round(x.value)}%"></i></span></td><td class=num>${x.letter} · ${whole(x.value)}</td></tr>`).join("")}</table><p class=note>${e(maker)} counts the numbers from what ${who} did and said.</p>`);
   }
   if (a && shows("findings")) {

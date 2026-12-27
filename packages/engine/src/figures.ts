@@ -7,6 +7,7 @@ import { quickFigures } from "./quick.ts";
 import { compare, groupRows, scorecard, stats, technical, type GroupKind } from "./scoring.ts";
 import { faceOf } from "./faces.ts";
 import { conditions } from "./prompts.ts";
+import { countedFigures, countedIn, MARKS, type Where } from "./counted.ts";
 import { anyClickLeadsOn, hiddenAs, kindOf, leaveTitle } from "./kinds/index.ts";
 import { hillside, lookCss } from "./look.ts";
 import { byParts, endTitle, endTone, inParts, partName, partsOf, stayingFigure, toTheEnd, whoFor } from "./staying.ts";
@@ -21,14 +22,14 @@ export const escapeHtml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("
 const e = escapeHtml;
 /** The words a report uses for what was tested and who tested it. A website keeps the words it always had. */
 export const reportWords = (run: Run) => {
-  const k = kindOf(run.setup), site = k.type === "website", it = hiddenAs(k), feed = k.scene === "feed", article = k.scene === "article", board = k.scene === "board", parts = k.reads !== undefined;
+  const k = kindOf(run.setup), site = k.type === "website", it = hiddenAs(k), feed = k.scene === "feed", article = k.scene === "article", board = k.scene === "board", parts = k.reads !== undefined, /* Asked questions of its own, so its ratings have names of their own. */ marks = countedIn(run) && MARKS[countedIn(run)!];
   return {
     thing: site ? "site" : k.noun, Thing: site ? "Website" : k.noun.charAt(0).toUpperCase() + k.noun.slice(1),
     simulated: site ? "simulated visitor" : `simulated ${k.reader}`, People: site ? "Visitors" : k.readers.charAt(0).toUpperCase() + k.readers.slice(1),
     /** Rated 4 or 5 on coming back. For an email, that is opening the sender's next one. */
-    back: k.inbox ? "would open the next one" : k.serp ? "would click its ads again" : feed ? "would stop on its next one" : article ? "would notice its next ad" : board ? "would open its company’s next post" : parts ? "would want more" : "would come back",
+    back: k.inbox ? "would open the next one" : k.serp ? "would click its ads again" : feed ? "would stop on its next one" : article ? "would notice its next ad" : board ? "would open its company’s next post" : marks ? marks.back : parts ? "would want more" : "would come back",
     /** What the people who got it could do. Someone who never noticed an ad can't say what it offers, which isn't the same as not understanding it. */
-    got: it ? (it === "ad" ? "could say what the ad offers" : board ? "could say what the job is" : `could say what the ${it} was for`) : parts ? `could say what the ${k.noun} is about` : `understood what the ${site ? "site" : k.noun} is for`,
+    got: it ? (it === "ad" ? "could say what the ad offers" : board ? "could say what the job is" : `could say what the ${it} was for`) : marks ? marks.got : parts ? `could say what the ${k.noun} is about` : `understood what the ${site ? "site" : k.noun} is for`,
     /** A website test, whose words never change. */
     site,
     /** Read in an inbox, where the one stopped button is a reply's Send. */
@@ -50,7 +51,7 @@ export const reportWords = (run: Run) => {
     /** A step that ends the visit. An email's readers leave the inbox it sits in. */
     left: site ? "Left the site" : k.inbox ? "Left the inbox" : k.serp ? "Left the results page" : parts ? "Stopped here" : `Left the ${k.place ?? k.noun}`,
     /** The fourth rating, the one on coming back. */
-    again: k.inbox ? "Would open the next one" : k.serp ? "Would click its ads again" : feed ? "Would stop on its next one" : article ? "Would notice its next ad" : board ? "Would open its next post" : parts ? "Would want more" : "Worth returning to",
+    again: k.inbox ? "Would open the next one" : k.serp ? "Would click its ads again" : feed ? "Would stop on its next one" : article ? "Would notice its next ad" : board ? "Would open its next post" : marks ? marks.again : parts ? "Would want more" : "Worth returning to",
     /** When words were refused to whoever listened, that stands here too, so every report and every page of it says it once. */
     caveat: run.work?.wordless ? `${k.caveat} ${k.type === "song" ? "Not all of its lyrics" : "Not all that is said in it"} could be written out. There visitors read what it is about.` : k.caveat,
   };
@@ -145,6 +146,8 @@ function glanceParts(run: Run) {
   return `<section class="rf-block rf-glance" aria-label="At a glance"><div class=rf-facts>${people(toTheEnd(run).length, n, "got to the end", "good")}${people(grasped(run).length, n, w.got, "good")}${people(done.filter((v) => v.interview!.would_return >= 4).length, n, w.back, "good")}</div><dl class=rf-plain${plain.length === 4 ? "" : ` style="grid-template-columns:repeat(${plain.length},minmax(0,1fr))"`}>${plain.map(([v, l]) => `<div><dt>${e(l)}</dt><dd>${v}</dd></div>`).join("")}</dl></section>`;
 }
 function glance(run: Run) {
+  // What is counted there opens with numbers of its own.
+  if (countedIn(run)) return "";
   if (byParts(run)) return glanceParts(run);
   const t = stats(run), n = t.visitors, done = completed(run), w = reportWords(run);
   // An email's readers see one inbox, not pages, and the only button stopped is a reply's Send.
@@ -187,6 +190,8 @@ function journey(run: Run, v: Visit, most: number, still: boolean, from: FaceSou
 }
 /** Every visit as a line that rises and falls with the visitor's mood. */
 function journeys(run: Run, still: boolean, from?: FaceSource) {
+  // Everybody answered the same questions, so their lines would say nothing.
+  if (countedIn(run)) return "";
   const w = reportWords(run), site = w.site, done = completed(run).filter((v) => v.steps.length), most = Math.max(1, ...done.map((v) => (w.parts ? v.steps.at(-1)!.part ?? 1 : v.steps.length)));
   if (!done.length) return "";
   const rows = done.map((v) => journey(run, v, most, still, from, w.left, endTitle(run, v))), more = rows.slice(12);
@@ -200,6 +205,7 @@ function units(rows: [string, number, Tone][], of: number) {
   return `<div class=rf-units>${rows.map(([name, n, tone]) => `<div><span>${e(name)}</span><span class=rf-marks aria-hidden=true>${of <= 25 ? mark(tone).repeat(n) : `<i class="rf-bar rf-${tone}" style="width:${pct((n / of) * 100)}"></i>`}</span><b>${n}</b></div>`).join("")}</div>`;
 }
 function endings(run: Run) {
+  if (countedIn(run)) return "";
   const t = stats(run), m = judged(run).length, note = m === t.visitors ? "" : m ? `${ofJudged(run)[0]!.toUpperCase()}${ofJudged(run).slice(1)}.` : byOpeners(run) ? "Nobody opened it." : `Nobody noticed the ${reportWords(run).it}.`;
   // Whoever got to the end of a work isn't one of those who had seen enough of it.
   if (byParts(run)) {
@@ -239,7 +245,7 @@ function grades(run: Run) {
 }
 
 function ratings(run: Run) {
-  const done = judged(run), w = reportWords(run), kinds = [["clarity", "Clear"], ["ease", w.hides ? "Easy to take in" : w.parts ? "Easy to follow" : "Easy to use"], ["trust", w.parts ? "Believable" : "Trustworthy"], ["would_return", w.again]] as const;
+  const done = judged(run), w = reportWords(run), marks = countedIn(run) && MARKS[countedIn(run)!], kinds = marks ? ([["clarity", marks.clarity], ["ease", marks.ease], ["trust", marks.trust], ["would_return", marks.again]] as const) : [["clarity", "Clear"], ["ease", w.hides ? "Easy to take in" : w.parts ? "Easy to follow" : "Easy to use"], ["trust", w.parts ? "Believable" : "Trustworthy"], ["would_return", w.again]] as const;
   if (!done.length) return "";
   const each = kinds.map(([key, name]) => {
     const all = done.map((v) => v.interview![key]), counts = [1, 2, 3, 4, 5].map((r) => all.filter((x) => x === r).length), top = Math.max(...counts, 1);
@@ -249,6 +255,8 @@ function ratings(run: Run) {
 }
 
 function discovery(run: Run, from?: FaceSource) {
+  // Of a glance and a shelf the counts say it already.
+  if (countedIn(run) === "look" || countedIn(run) === "shelf") return "";
   const { hides } = reportWords(run), done = judged(run), ids = new Set(done.map((v) => v.id));
   // An ad's or a post's features count only the people who noticed it.
   const all = (run.analysis?.features ?? []).map((f) => (hides || byOpeners(run) ? { ...f, visitors: f.visitors.filter((id) => ids.has(id)) } : f));
@@ -304,7 +312,7 @@ export function hero(run: Run, meta: string, caution: string, land = "") {
 }
 
 /** The charts every version of the report shows, in reading order. `still` is for paper, where nothing can be pointed at. */
-export const figures = (run: Run, still = false, from?: FaceSource, picture: PictureSource = () => undefined) => (run.analysis && completed(run).length ? [stayingFigure(run, from, still, false, picture), executiveHtml(run), CONTEXT, glance(run), fixFirst(run), whoFor(run, from), goal(run, from), maps(run, picture, { still, most: still ? 4 : 12 }), journeys(run, still, from), endings(run), pages(run), wordsAndTrust(run), grades(run), breakdownHtml(run), ratings(run), discovery(run, from)].join("") : "");
+export const figures = (run: Run, still = false, from?: FaceSource, picture: PictureSource = () => undefined, where: Where = "team") => (run.analysis && completed(run).length ? [stayingFigure(run, from, still, false, picture), executiveHtml(run), CONTEXT, countedFigures(run, from, still, where), glance(run), fixFirst(run), whoFor(run, from), goal(run, from), maps(run, picture, { still, most: still ? 4 : 12 }), journeys(run, still, from), endings(run), pages(run), wordsAndTrust(run), grades(run), breakdownHtml(run), ratings(run), discovery(run, from)].join("") : "");
 
 /** The whole overview for the web and Mac apps, which have pages of their own for everything else. `caution` takes the place of the kind's caveat, from `overviewCaution`. */
 export const overview = (run: Run, from?: FaceSource, picture?: PictureSource, caution?: string) => `<div class=rf>${hero(run, `${e(metHow(run))}, ${plural(completed(run).length, reportWords(run).simulated)}${run.setup.signedIn ? ", signed in" : ""}`, caution ?? reportWords(run).caveat ?? "Good for finding problems, not for predicting sales or sign-ups.", byParts(run) ? "" : hillside(run, from))}${run.setup.quick ? `${stayingFigure(run, from, false, false, picture)}${quickFigures(run, from)}` : `${figures(run, false, from, picture)}<div class=rf-pair>${strengths(run)}${questions(run)}</div>${unsure(run)}`}</div>`;

@@ -44,6 +44,7 @@ export * from "./evidence.ts";
 export * from "./sameness.ts";
 export * from "./settle.ts";
 export * from "./staying.ts";
+export * from "./counted.ts";
 export * from "./character.ts";
 export * from "./inbox.ts";
 export * from "./pages.ts";
