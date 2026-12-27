@@ -69,6 +69,13 @@ describe("every form", () => {
   });
 });
 
+test("an idea or prices name nobody who is left out before there is a picture", async () => {
+  await open("idea");
+  for (const f of ["Business idea", "Pricing"]) { await click("radio", f); expect([f, said().includes("nobody who is blind")]).toEqual([f, false]); }
+  await click("radio", "Pictures or PDF"); expect(said()).not.toContain("nobody who is blind");
+  await drop("The prices", png()); expect(said()).toContain("There are only pictures, so nobody who is blind takes part.");
+});
+
 describe("a logo", () => {
   test("is started blind, with its small picture, by people who can see it", async () => {
     await open("look");

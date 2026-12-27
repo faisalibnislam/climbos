@@ -34,8 +34,8 @@ export function ideasWhy(d: Draft): string | null {
   const seen = all.map((v) => JSON.stringify([v.given.title, v.given.text, v.given.fields, Object.entries(v.held.at).filter(([k]) => k === "own" || k === "close").map(([k, x]) => [k, x.map((p) => [p.width, p.height, p.blob.size])])]));
   return new Set(seen).size < seen.length ? SAME_IDEAS : null;
 }
-/** Whether anybody who is blind has nothing to go by in one of the versions, so they are left out of all. */
-export const unseenIn = (d: Draft): boolean => versionsIn(d).some((v) => onlySeen(v.given));
+/** Whether anybody who is blind has nothing to go by in one of the versions, so they are left out of all. An idea is no picture before there is one: most are typed. */
+export const unseenIn = (d: Draft): boolean => versionsIn(d).some((v) => onlySeen(v.given) && (v.given.type !== "idea" || v.own.length > 0));
 const subjectOf = ({ given: { type, title, text, fields } }: Version): Subject => ({ type, title, ...(text ? { text } : {}), files: [], fields });
 /** Bytes of text. A few hundred make no difference to an estimate. */
 const STEP = 250;
