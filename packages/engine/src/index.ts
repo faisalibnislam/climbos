@@ -18,6 +18,7 @@ export * from "./extra.ts";
 export * from "./report.ts";
 export * from "./look.ts";
 export * from "./run.ts";
+export * from "./sound.ts";
 export * from "./locale.ts";
 export * from "./language.ts";
 export * from "./quick.ts";

@@ -62,8 +62,6 @@ export const READY: Ready[] = ["curious", "mix", "ready"];
 /** In what order frames of mind repeat down a group, so the same person has the same one in every test. */
 const MINDS: Record<Ready, ("ready" | "deciding" | "curious")[]> = { mix: ["deciding", "ready", "curious", "deciding", "deciding"], ready: ["ready", "deciding", "ready", "deciding", "ready"], curious: ["curious", "deciding", "curious", "deciding", "curious"] };
 export const mindOf = (n: number, ready: Ready = "mix") => MINDS[ready][n % 5]!;
-/** Whether someone browses with their sound off, as many people do. Every second place in a group does, so the same person has it off in every test, and frames of mind, which repeat after five, are split evenly. A screen reader needs the sound. */
-export const soundOff = (id: string, need: Need): boolean => need !== "screenReader" && Number(id.replace(/\D/g, "")) % 2 === 0;
 /** Someone who missed the sound a website played, so nobody wonders why they said nothing of it. */
 export const missedSound = (v: Pick<Visit, "soundOff" | "steps">): boolean => !!v.soundOff && v.steps.some((s) => s.sound === "on");
 
@@ -79,6 +77,8 @@ export type Setup = {
   situations?: Record<string, string>;
   /** How ready they are to buy when they arrive. Only for people with a reason to visit. */
   ready?: Ready;
+  /** Whose sound is off, by persona id, when that is settled already: a retest sends the same people with the sound they had. Missing: `soundOffIn` decides. */
+  soundOff?: string[];
   /** What counts as success in a task: a page or words on one. climbOS then sees for itself who got there. */
   goal?: { page?: string; text?: string };
   /** One thing made harder on purpose, for every visitor. Experimental: such a test gets no grade. */

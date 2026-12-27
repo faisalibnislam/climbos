@@ -10,7 +10,7 @@ import { recall } from "./panel.ts";
 import { cutText, cutUnits } from "./post.ts";
 import { CALLED_AWAY_AFTER, calledAway, circumstance, over, stoppedByRobots, stoppedByStudy, person, SLOWER, thinking } from "./prompts.ts";
 import { problem, type Json, type Schema } from "./schema.ts";
-import { OwnFault, type Act, type Device, type Interview, type Mood, type Need, type Persona, type Setup, type Step, type Topic, type Visit, imageScale, soundOff, speaksOwn, text, viewport } from "./types.ts";
+import { OwnFault, type Act, type Device, type Interview, type Mood, type Need, type Persona, type Setup, type Step, type Topic, type Visit, imageScale, speaksOwn, text, viewport } from "./types.ts";
 
 /** How long a visitor lasts. climbOS counts this itself, because language models keep going long after people would stop. */
 export class Patience {
@@ -187,8 +187,6 @@ const ourCrash = () => new OwnFault("The page crashed in climbOS’s browser.");
 export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
   // A visit cut short by a restart begins again: its browser is gone.
   const visit: Visit = { ...start, steps: [], leaveReason: "not_leaving", interview: undefined, reachedAt: undefined, onScreen: undefined, patienceLeft: 100, status: { browsing: {} } };
-  delete visit.soundOff;
-  if (kindOf(t.setup).type === "website" && soundOff(visit.id, visit.persona.need)) visit.soundOff = true;
   const p = visit.persona, kind = kindOf(t.setup), place = kind.place ?? kind.noun, own = speaksOwn(t.setup, p), locale = own ? localeOf(p) : undefined;
   // Only a kind with a look or a version per reader says so, so a website or page browser is opened exactly as before.
   const seenAs = { ...(kind.dark ? { dark: prefersDark(p) } : {}), ...(kind.rotates ? { reader: p.id } : {}) };
@@ -217,7 +215,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
     await passed();
     let patience = new Patience(p, kind.pace);
     // The first block is the same for every visitor, so they share its cached copy.
-    const system: Block[] = [{ ...textBlock(reader ? heardStudy(kind.study) : kind.study), cache_control: { type: "ephemeral" } }, textBlock(person(p, visit.device, kind.wants, kind, t.topics) + workplace(t.setup, p) + (own ? thinking(p, kind) : ""))];
+    const system: Block[] = [{ ...textBlock(reader ? heardStudy(kind.study) : kind.study), cache_control: { type: "ephemeral" } }, textBlock(person(p, visit.device, kind.wants, kind, t.topics) + workplace(t.setup, p) + (own ? thinking(p, kind) : "") + (visit.soundOff ? "\n\nYour sound is off, so you hear nothing a page plays." : ""))];
     const tool = reader ? heardAct(kind.act) : kind.act, acts = own ? ownWords(tool) : tool, tools = [acts, kind.interview] as unknown as Schema[];
     // The page as they get it: a picture, or what is read out and never both.
     const shown = (words: string): Json => (reader ? [textBlock(`${words}\n\n${reader.said}`)] : [textBlock(words), imageBlock(picture.jpeg)]) as Json;

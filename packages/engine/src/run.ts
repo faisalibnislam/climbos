@@ -5,6 +5,7 @@ import { askAssistant, NoAnswer } from "./answer.ts";
 import { type Brain, BUSY_PAUSE, chatApp, ClaudeError, NOT_BY_CHAT, type Waits, type Reply, type Request } from "./claude.ts";
 import { dollars } from "./prices.ts";
 import { ENGINE_VERSION, promptsMark } from "./prompts.ts";
+import { settleSound } from "./sound.ts";
 import type { Blank } from "./blanks.ts";
 import { cutText } from "./post.ts";
 import { settle } from "./settle.ts";
@@ -247,6 +248,7 @@ export class RunEngine {
   private async sendVisitors(list: Visit[], keep: (v: Visit) => void) {
     const { run } = this, { signal } = this.visitors;
     // After a restart, visitors who finished or failed stay as they are.
+    settleSound(list, run.setup);
     const waiting = list.filter((v) => !isComplete(v) && !("failed" in v.status));
     if (this.asks && waiting.length) { await this.tools.again?.(run.setup, signal); this.asks = false; }
     const put = (v: Visit) => { const n = list.findIndex((x) => x.id === v.id); list[n] = v; keep(v); };

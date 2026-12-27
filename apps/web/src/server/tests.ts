@@ -765,7 +765,9 @@ export async function retest(who: { token: string; team: TeamId; source: Source;
   const models = chat ? { visitorModel: `chat/${chat}`, reportModel: `chat/${chat}`, prepareModel: `chat/${chat}`, parallelVisitors: 1 }
     : use && { visitorModel: use.visitors, reportModel: use.report, situationModel: use.situations, checkModel: use.check, prepareModel: use.prepare };
   // A retest looks for one problem, so it has no second group. It isn't the panel's test either: whoever plays it remembers nothing.
-  const setup: Setup = { ...before.setup, ...models, quick: undefined, condition: undefined, situations: undefined, confirm: undefined, remembers: undefined, personas: chosen.map((v) => v.persona) }, id = randomUUID(), limit = stored.limit;
+  const setup: Setup = { ...before.setup, ...models, quick: undefined, condition: undefined, situations: undefined, confirm: undefined, remembers: undefined, personas: chosen.map((v) => v.persona),
+    // Whoever was bothered by a sound has theirs on again, or a problem that is still there would look solved.
+    ...(before.setup.subject ? {} : { soundOff: chosen.filter((v) => v.soundOff).map((v) => v.persona.id) }) }, id = randomUUID(), limit = stored.limit;
   return await cloud("runs.create", {
     token: who.token, team: who.team, uuid: id, host: stored.host, body: JSON.stringify({ ...newRun(id, setup), visits: [] }), visitors: setup.personas.length, limit, date: Date.now(),
     // A website only a Mac can reach is tested from a Mac again; a chat app always plays on the Mac.

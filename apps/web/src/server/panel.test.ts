@@ -151,6 +151,12 @@ describe("after a panel test", () => {
     expect(setupSent()).not.toHaveProperty("remembers");
     expect(called("runs.create")[0]!.args).not.toHaveProperty("panel");
   });
+  test("a retest sends the same people with the sound they had, so a sound that still plays is still noticed", async () => {
+    const finding = example.run.analysis!.findings[0]!, [a, b] = finding.visitors, quiet = example.run.visits.find((v) => v.id === (b ?? a))!;
+    runs = { r1: stored("r1", { ...example.run, visits: example.run.visits.map((v) => (v === quiet ? { ...v, soundOff: true } : v)) }) };
+    await retest({ ...who, source: "web" }, "r1", finding.id);
+    expect(setupSent().soundOff).toEqual([quiet.persona.id]);
+  });
   test("the export and its translation say what changed since the panel’s last test, and nothing without one", async () => {
     runs = { new: stored("new", example.run, {}), old: stored("old", example.previous), plain: stored("plain", example.run) };
     earlier = "old";
