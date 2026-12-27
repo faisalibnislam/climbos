@@ -104,7 +104,8 @@ export const cases: [string, (p: Place) => Promise<void>][] = [
     expect(p.asked().map((b) => "cache_control" in b)).toEqual([false, true]);
   }],
   ["sets less aside for what a test says Claude holds, takes nobody else's word for it, and never tells Claude", async (p) => {
-    p.claude(answer);
+    // The first call puts nearly all it sends into Claude's cache. Without that a Mac's word that Claude holds it counts for little, see `believed` in credits.ts.
+    p.claude(sse([{ ...START, message: { ...START.message, usage: { input_tokens: 20, output_tokens: 1, cache_creation_input_tokens: 980 } } }, ...all().slice(1)]));
     const long = { ...request, messages: [{ role: "user", content: [{ type: "text", text: "word ".repeat(40_000) }] }], marked: true }, shared = { letters: 190_000, pictures: 0, until: Date.now() + 60_000 };
     for (const [who, o] of [[p.test, {}], [p.test, { shared }], [p.test, { shared: { letters: "all", pictures: null } }], [p.person, {}], [p.person, { shared }]] as const) await (await p.post(who, JSON.stringify({ ...long, ...o }))).text();
     const [whole, less, odd, person, asserted] = await p.held();

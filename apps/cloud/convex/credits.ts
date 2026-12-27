@@ -70,7 +70,10 @@ function cachedBy(run: Doc<"runs">, hold: Doc<"holds">, model: string, used: { i
   const kept = used.cacheRead + used.cacheWrite, c = run.cached;
   if (run.place !== "mac" || !hold.input || !kept) return {};
   const tokens = hold.input * (kept / (kept + used.input));
-  return c && c.model === model && c.tokens > tokens && Date.now() - c.at < HOLDS ? {} : { cached: { model, tokens, at: Date.now() } };
+  const larger = c && c.model === model && c.tokens > tokens && Date.now() - c.at < HOLDS;
+  // Reading it keeps it for another while. Nearly all is all: each person's own words beside it differ in length.
+  if (larger) return tokens >= c.tokens * 0.9 ? { cached: { ...c, at: Date.now() } } : {};
+  return { cached: { model, tokens, at: Date.now() } };
 }
 /**
  * Sets money aside before a call. `estimate` is a cautious guess at its Claude cost.

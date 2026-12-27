@@ -87,6 +87,9 @@ describe("what is set aside for a question on a Mac", () => {
     // Somebody at an earlier part reads less, and that takes nothing from the others.
     const early = await ask(t, lease, uuid, 10_000); await settle(t, early.ref, { input: 40_000, cacheRead: 10_000, cacheWrite: 0 });
     expect((await ask(t, lease, uuid, 90_000)).held).toBe(LESS);
+    // Whoever reads nearly all of it renews it, though a longer note of their own makes the share a little smaller.
+    later(3 * MINUTE); const next = await ask(t, lease, uuid, 90_000); await settle(t, next.ref, { input: 6000, cacheRead: 45_000, cacheWrite: 0 });
+    later(3 * MINUTE); expect((await ask(t, lease, uuid, 90_000)).held).toBe(LESS);
     // Claude lets go of it after five minutes without a call.
     later(5 * MINUTE); expect((await ask(t, lease, uuid, 90_000)).held).toBe(WHOLE);
   });
