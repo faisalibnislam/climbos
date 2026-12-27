@@ -102,7 +102,7 @@ describe("the same as a page, a PDF and slides", () => {
     for (const s of ["Competitor battle", "10 simulated buyers", "2 of 10 chose yours", "Quillbeck 3 of 10", "Nothing 2 of 10"]) expect([s, said.includes(s)]).toEqual([s, true]);
     expect(said).not.toMatch(/visitors|understood/);
     // White slides keep the light colors on a dark screen: after the look every page shares, theirs decides.
-    expect(html.lastIndexOf("color-scheme:light}*{")).toBeGreaterThan(html.indexOf("color-scheme:light dark"));
+    expect(html.lastIndexOf(":root{color-scheme:light}")).toBeGreaterThan(html.lastIndexOf("color-scheme:light dark"));
   });
 });
 
