@@ -24,7 +24,7 @@ export const inTest: Job[] = ["prepare", "situations", "visitors", "report", "ch
 
 export type Block = { type: string; [key: string]: Json | undefined };
 export type Message = { role: "user" | "assistant"; content: Json };
-export type Request = { model: string; system: Block[]; messages: Message[]; tools: Schema[]; schema: Schema | null; effort: "low" | "medium" | "high"; maxTokens: number; /** The report may pass the test's spending limit. */ pastLimit?: boolean; /** For the books. Claude never sees it. */ job?: Job; /** Lets Claude search the web, at most this often, as someone in this country (two letters). */ search?: { most: number; country?: string } };
+export type Request = { model: string; system: Block[]; messages: Message[]; tools: Schema[]; schema: Schema | null; effort: "low" | "medium" | "high"; maxTokens: number; /** The report may pass the test's spending limit. */ pastLimit?: boolean; /** For the books. Claude never sees it. */ job?: Job; /** Lets Claude search the web, at most this often, as someone in this country (two letters). */ search?: { most: number; country?: string }; /** How much of the start of this request Claude is known to hold in its cache, for the credit set aside. Claude never sees it. */ shared?: { letters: number; pictures: number } };
 export type Reply = { content: Block[]; stopReason: string; usage: Usage; model: string; /** Dollars charged for it, when that isn't Anthropic's price. */ cost?: number };
 /** Whoever answers for the visitors and the analyst. */
 export interface Brain { send(request: Request, signal: AbortSignal): Promise<Reply> }
