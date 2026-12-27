@@ -276,8 +276,8 @@ function Starting() {
   const label = busy ? (scheduled ? "Saving…" : "Starting…") : scheduled ? "Schedule tests" : two ? (sites > 2 ? `Start ${sites} tests` : "Start both tests") : landing ? "Start both tests" : compared ? `Start ${versions} tests` : quick ? "Start quick check" : many ? `Start ${picked.length} tests` : "Start test";
   // Who fits this test, asked for once the website is known, so it is ready when the person gets to who goes.
   const [typedIt, setTypedIt] = useState(false), testing: Tested | null = page ? (home ? { host: home.project, type, words: (media ? wordsOfMedia(page) : ideas ? wordsOfIdeas(page) : written ? wordsAbout(page) : [page.title, ...Object.values(page.fields ?? {}), page.text]).filter((x) => x.trim()).join("\n").slice(0, 6000) } : null) : url && !local ? { host, type: "website", url } : null;
-  // A chat app does its own work on the person's plan, and a quick check, a panel and a translation bring their own people.
-  const suggests = !chat && !quick && !panel && !translated && !d.campaign && Boolean(t) && !broke, { got: suggestion, ask: askAgain } = useSuggestion(team, testing, suggests && (step > 1 || (typedIt && !page)));
+  // A quick check, a panel and a translation bring their own people. With a chat app chosen, it says who fits too.
+  const suggests = !quick && !panel && !translated && !d.campaign && Boolean(t) && !broke, { got: suggestion, ask: askAgain, done: suggested } = useSuggestion(team, testing, suggests && (step > 1 || (typedIt && !page)), chat);
   const mixes = (!page || type === "page") && (page ? true : d.mode === "motivation");
   /** A suggested group takes the place of the usual one. Where several can be tested, the next one is added beside it. */
   const takeGroup = (id: string, written = false) => {
@@ -347,7 +347,7 @@ function Starting() {
           </div>
           {step === 2 && <>
           <StepHead step={2} name={names[2]} text={page ? `The ${words.many} who take part.` : "The people who visit, and what they are told."} />
-          {suggests && testing && <SuggestedAudiences key={testing.host + type} team={team} of={testing} got={suggestion} ask={askAgain} sets={sets} chosen={picked.map((x) => x.id)} onChoose={takeGroup} onMade={(id) => { setComing(id); takeGroup(id, true); }} cost={t ? (n) => t.costs.traffic.base + n * t.costs.traffic.each : null} many={words.many} />}
+          {suggests && testing && <SuggestedAudiences key={testing.host + type} team={team} of={testing} got={suggestion} ask={askAgain} chat={chat} done={suggested} sets={sets} chosen={picked.map((x) => x.id)} onChoose={takeGroup} onMade={(id) => { setComing(id); takeGroup(id, true); }} cost={t ? (n) => t.costs.traffic.base + n * t.costs.traffic.each : null} many={words.many} />}
           <Card title={words.Many} note={quick ? "Three people who know technology poorly, fairly well and well. They find the obvious problems and miss others." : undefined}>
             {(site.panel || site.gone || site.lost) && <WhoTests panel={site.panel} gone={site.gone} lost={site.lost} on={panel !== null} why={panelWhy} host={host} type={type} onChange={(on) => set(on ? { panel: site.panel!.id, ...(quick ? { kind: "full" as const, limit: null } : {}) } : { panel: undefined })} />}
             {!panel && <><Row title={serp ? "Who searches" : looks ? looks.who : page ? "Who reads" : "Who visits"} note={!many && people.id === fitting.set && !quick ? fitting.why : landing ? "An ad and its landing page use one group." : compared ? "Every version meets the same group." : single ? "Quick checks and comparisons use one group." : "Tick several groups to test each as its own audience."}>

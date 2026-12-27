@@ -29,12 +29,12 @@ import { deviceName, forget, ipOf, isMacApp, keep } from "./session";
 import type { CampaignInput } from "./campaign-start";
 import { assemble, audiencesOf, groupPeople, people, prepare, prepareAudiences, retest, startAudiences, startTest, adVersions, subjectVersions, type StartInput } from "./tests";
 import { createPanel, panelRemembers } from "./panel";
-import { suggest, suggestedMade, type SuggestAsk } from "./suggest";
+import { suggest, suggestedMade, suggestion, type SuggestAsk } from "./suggest";
 import { subjectOptions } from "./rewrite";
 import { adOptions } from "./rewrite-ad";
 import { socialOptions, socialVersions } from "./rewrite-social";
 import { looseFindings, MATCH_LABEL, matchFindings } from "./match";
-import { chatTool, queue as queueJob, queueAssistant, readNotes } from "./chat-jobs";
+import { chatTool, queue as queueJob, queueAssistant, readNotes, rewrittenBy } from "./chat-jobs";
 import { type Act, actIn, closeWindow, keepWindow, lookAt, openWindow } from "./window";
 import { begin as beginAudit } from "./intake";
 
@@ -124,6 +124,17 @@ async function listens(key: string) {
 /** What newer Mac apps said they play besides: what is met part by part with versions of it, and battles. */
 type OnMac = { macReads?: boolean; macBattles?: boolean };
 const readsOn = (p: OnMac): OnMac => ({ macReads: p.macReads === true, macBattles: p.macBattles === true });
+
+/** Who plays the versions of "Fix and test again", when the person chose a chat app on their Mac, and what its app said it plays. */
+type OnThisMac = { chat?: string | null; macEmails?: boolean; macAds?: boolean; macSocial?: boolean; macMore?: boolean; macDocs?: boolean; macScreenReader?: boolean };
+const playedBy = (p: OnThisMac) => (p.chat ? { chat: String(p.chat).slice(0, 40), macEmails: p.macEmails === true, macAds: p.macAds === true, macSocial: p.macSocial === true, macMore: p.macMore === true, macDocs: p.macDocs === true, macScreenReader: p.macScreenReader === true } : {});
+
+/** What is asked for in "Suggested for this test". */
+function askedOf(p: SuggestAsk): SuggestAsk {
+  const text = (most: number) => z.string().max(most).optional(), type = p.type === "website" ? "website" as const : testType(p.type);
+  if (!type) throw new CloudError("invalid", "Choose what to test first.");
+  return { host: String(p.host ?? ""), type, url: text(2000).parse(p.url), words: text(20_000).parse(p.words), about: text(300).parse(p.about), again: p.again === true };
+}
 
 export const custom = {
   /** The team, with what tests take in credits. Which models play is said only to a team that may choose them, and what anything costs at Anthropic to nobody. */
@@ -249,28 +260,31 @@ export const custom = {
   "tests.retest": async (a: Ask, p: { team: Team; uuid: string; finding: string; chat?: string | null; credit?: boolean; macPages?: boolean; macEmails?: boolean; macAds?: boolean; macSocial?: boolean; macDocs?: boolean; /** And the types in MORE, with translated pages. */ macMore?: boolean; macScreenReader?: boolean }) =>
     await retest({ token: signedIn(a), team: p.team, source: "web" }, String(p.uuid), String(p.finding), { ...(p.chat ? { chat: String(p.chat).slice(0, 40) } : {}), credit: p.credit === true, macPages: p.macPages === true, macEmails: p.macEmails === true, macAds: p.macAds === true, macSocial: p.macSocial === true, macDocs: p.macDocs === true, macMore: p.macMore === true, macScreenReader: p.macScreenReader === true }),
   /** Fix and test again: two subject lines climbOS writes for a subject-line or preview finding, with what testing them would cost. Members and up. */
-  "tests.subjectOptions": async (a: Ask, p: { team: Team; uuid: string; finding: string; /** The `set` to write others than. */ fresh?: string; /** Only wait for ones being written. */ wait?: boolean }) =>
-    await subjectOptions({ token: signedIn(a), team: p.team }, String(p.uuid), String(p.finding), a.request.signal, typeof p.fresh === "string" ? p.fresh.slice(0, 40) : undefined, p.wait === true),
+  "tests.subjectOptions": async (a: Ask, p: { team: Team; uuid: string; finding: string; /** The `set` to write others than. */ fresh?: string; /** Only wait for ones being written. */ wait?: boolean; /** The chat app's job that wrote them. */ job?: string }) =>
+    await subjectOptions({ token: signedIn(a), team: p.team }, String(p.uuid), String(p.finding), a.request.signal, typeof p.fresh === "string" ? p.fresh.slice(0, 40) : undefined, p.wait === true,
+      p.job ? await rewrittenBy({ token: signedIn(a), team: p.team }, String(p.job), { what: "subject", uuid: String(p.uuid), finding: String(p.finding) }) : undefined),
   /** Tests the original subject line beside one or two the person chose, with the same people. `credit` for a report a chat app made. */
-  "tests.compareSubjects": async (a: Ask, p: { team: Team; uuid: string; finding: string; options: { subject: string; preview: string }[]; credit?: boolean }) =>
+  "tests.compareSubjects": async (a: Ask, p: { team: Team; uuid: string; finding: string; options: { subject: string; preview: string }[]; credit?: boolean } & OnThisMac) =>
     await subjectVersions({ token: signedIn(a), team: p.team, source: "web" }, String(p.uuid), Array.isArray(p.options) ? p.options.map((o) => ({ subject: String(o?.subject ?? ""), preview: String(o?.preview ?? "") })) : [],
-      { finding: String(p.finding), credit: p.credit === true }),
+      { finding: String(p.finding), credit: p.credit === true, ...playedBy(p) }),
   /** Fix and test again for a search ad: two sets of headlines and descriptions climbOS writes for a finding about them, with what testing them may spend. Members and up. */
-  "tests.adOptions": async (a: Ask, p: { team: Team; uuid: string; finding: string; /** The `set` to write others than. */ fresh?: string; /** Only wait for ones being written. */ wait?: boolean }) =>
-    await adOptions({ token: signedIn(a), team: p.team }, String(p.uuid), String(p.finding), a.request.signal, typeof p.fresh === "string" ? p.fresh.slice(0, 40) : undefined, p.wait === true),
+  "tests.adOptions": async (a: Ask, p: { team: Team; uuid: string; finding: string; /** The `set` to write others than. */ fresh?: string; /** Only wait for ones being written. */ wait?: boolean; /** The chat app's job that wrote them. */ job?: string }) =>
+    await adOptions({ token: signedIn(a), team: p.team }, String(p.uuid), String(p.finding), a.request.signal, typeof p.fresh === "string" ? p.fresh.slice(0, 40) : undefined, p.wait === true,
+      p.job ? await rewrittenBy({ token: signedIn(a), team: p.team }, String(p.job), { what: "ad", uuid: String(p.uuid), finding: String(p.finding) }) : undefined),
   /** Tests the original ad beside one or two sets the person chose, with the same searchers and results page. `credit` for a report a chat app made. */
-  "tests.compareAds": async (a: Ask, p: { team: Team; uuid: string; finding: string; options: { headlines: string[]; descriptions: string[] }[]; credit?: boolean }) => {
+  "tests.compareAds": async (a: Ask, p: { team: Team; uuid: string; finding: string; options: { headlines: string[]; descriptions: string[] }[]; credit?: boolean } & OnThisMac) => {
     const list = (v: unknown) => (Array.isArray(v) ? v.slice(0, 50).map((t) => String(t).slice(0, 1000)) : []);
     return await adVersions({ token: signedIn(a), team: p.team, source: "web" }, String(p.uuid), Array.isArray(p.options) ? p.options.slice(0, 3).map((o) => ({ headlines: list(o?.headlines), descriptions: list(o?.descriptions) })) : [],
-      { finding: String(p.finding), credit: p.credit === true });
+      { finding: String(p.finding), credit: p.credit === true, ...playedBy(p) });
   },
   /** Fix and test again for a social ad or a post: two versions of its words for a finding about them, with what testing them may spend. Members and up. */
-  "tests.socialOptions": async (a: Ask, p: { team: Team; uuid: string; finding: string; /** The `set` to write others than. */ fresh?: string; /** Only wait for ones being written. */ wait?: boolean }) =>
-    await socialOptions({ token: signedIn(a), team: p.team }, String(p.uuid), String(p.finding), a.request.signal, typeof p.fresh === "string" ? p.fresh.slice(0, 40) : undefined, p.wait === true),
+  "tests.socialOptions": async (a: Ask, p: { team: Team; uuid: string; finding: string; /** The `set` to write others than. */ fresh?: string; /** Only wait for ones being written. */ wait?: boolean; /** The chat app's job that wrote them. */ job?: string }) =>
+    await socialOptions({ token: signedIn(a), team: p.team }, String(p.uuid), String(p.finding), a.request.signal, typeof p.fresh === "string" ? p.fresh.slice(0, 40) : undefined, p.wait === true,
+      p.job ? await rewrittenBy({ token: signedIn(a), team: p.team }, String(p.job), { what: "social", uuid: String(p.uuid), finding: String(p.finding) }) : undefined),
   /** Tests the original words beside one or two versions the person chose, with the same viewers, files and feed. `credit` for a report a chat app made. */
-  "tests.compareSocial": async (a: Ask, p: { team: Team; uuid: string; finding: string; options: { text: string; headline: string }[]; credit?: boolean }) =>
+  "tests.compareSocial": async (a: Ask, p: { team: Team; uuid: string; finding: string; options: { text: string; headline: string }[]; credit?: boolean } & OnThisMac) =>
     await socialVersions({ token: signedIn(a), team: p.team, source: "web" }, String(p.uuid), Array.isArray(p.options) ? p.options.slice(0, 3).map((o) => ({ text: String(o?.text ?? "").slice(0, 100_000), headline: String(o?.headline ?? "").slice(0, 2000) })) : [],
-      { finding: String(p.finding), credit: p.credit === true }),
+      { finding: String(p.finding), credit: p.credit === true, ...playedBy(p) }),
   "visitor.ask": async (a: Ask, p: { team: Team; uuid: string; visit: string; question: string }) => {
     const token = signedIn(a), which = { token, team: p.team, uuid: String(p.uuid) }, question = z.string().trim().min(1, "Type a question.").max(500, "Keep the question under 500 characters.").safeParse(p.question);
     if (!question.success) throw new CloudError("invalid", question.error.issues[0]!.message);
@@ -356,11 +370,9 @@ export const custom = {
     return await writePeople(token, p.team, audience, count, use.people, a.request.signal, notes, testType(p.type), country);
   },
   /** Which groups fit what is about to be tested, and one new one described for it. Kept, so it is asked once. */
-  "people.suggest": async (a: Ask, p: { team: Team } & SuggestAsk) => {
-    const text = (most: number) => z.string().max(most).optional(), type = p.type === "website" ? "website" as const : testType(p.type);
-    if (!type) throw new CloudError("invalid", "Choose what to test first.");
-    return await suggest({ token: signedIn(a), team: p.team, signal: a.request.signal }, { host: String(p.host ?? ""), type, url: text(2000).parse(p.url), words: text(20_000).parse(p.words), about: text(300).parse(p.about), again: p.again === true });
-  },
+  "people.suggest": async (a: Ask, p: { team: Team } & SuggestAsk) => await suggest({ token: signedIn(a), team: p.team, signal: a.request.signal }, askedOf(p)),
+  /** What needs nobody to be asked: an answer that was kept, or that it can't be read. Null when a chat app has to be asked (`chat.queue`). */
+  "people.suggestion": async (a: Ask, p: { team: Team } & SuggestAsk) => await suggestion({ token: signedIn(a), team: p.team }, askedOf(p)),
   "people.suggested": async (a: Ask, p: { team: Team; host: string; type: string; id: string }) => await suggestedMade({ token: signedIn(a), team: p.team }, { host: String(p.host), type: String(p.type), id: z.string().max(64).parse(p.id) }),
   /** Countries with people of their own, whether the team has them already, and every other country. */
   "world.list": async (a: Ask, p: { team: Team }) => {

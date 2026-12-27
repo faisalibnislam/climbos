@@ -11,7 +11,7 @@ import { CONTROL, MIN_LIMIT, sideLimit } from "@/lib/subject-lines";
 import { cloud, CloudError } from "./cloud";
 import { act, gateway } from "./people";
 import { linked, material } from "./results";
-import { cleanWhy, quotesOf, writtenOnce } from "./rewrite";
+import { cleanWhy, quotesOf, setOf, writtenOnce } from "./rewrite";
 import { assemble, OTHER_PAGE_VERSIONS, pageCost, pageFits, sideCost } from "./tests";
 
 export { canRewriteAd, NOT_REWRITABLE_AD } from "@/lib/ad-lines";
@@ -165,7 +165,18 @@ type Team = Args<"web", "teams.get">["team"];
  * `fresh` is the `set` of options the person has and wants others than: only that set is replaced, so the same ask twice still pays once.
  * `kept` says these were written before, and `more` is the most two others can cost.
  */
-export async function adOptions(who: { token: string; team: Team }, uuid: string, findingId: string, signal: AbortSignal, fresh?: string, wait?: boolean) {
+export async function adOptions(who: { token: string; team: Team }, uuid: string, findingId: string, signal: AbortSignal, fresh?: string, wait?: boolean, /** What a chat app wrote. */ made?: AdOption[]) {
+  const { t, team, stored, run, subject, ad, people, write } = await adAsk(who, uuid, findingId);
+  const { options, set, kept } = made ? { options: made, set: setOf(made), kept: true } : await writtenOnce<AdOption>({ token: who.token, team }, { uuid, finding: findingId, host: stored.host }, { signal, fresh, wait }, (late, before) => write(gateway(who.token, team, act("rewrite", "Wrote ad headlines")), before, late));
+  // The original and each option is a whole test with the same people. Each may spend what `adVersions` will give it.
+  const sides = options.length + 1, cost = sideCost(t, people, run.setup), each = sideLimit(stored.limit / DOLLAR, sides, cost), page = pageFits(subject) ? 0 : pageCost({ costs: costsOf(t.use) });
+  return {
+    original: { headlines: ad.headlines, descriptions: ad.descriptions }, options, set, kept, more: made ? 0 : writingCost(t), people, limit: { each, total: Math.ceil((each * sides + page) * 100 - 1e-6) / 100, low: !(each >= MIN_LIMIT) }, estimate: sides * cost + page,
+    ...(page ? { page, note: OTHER_PAGE_VERSIONS } : {}),
+  };
+}
+/** What there is to write, for the team's own model or for a chat app. */
+export async function adAsk(who: { token: string; team: Team }, uuid: string, findingId: string) {
   const t = await cloud("teams.get", { token: who.token, team: who.team });
   if (t.role === "viewer") throw new CloudError("forbidden", "Viewers can’t write headlines. Ask a member to do it.");
   const team = who.team ?? (await cloud("models.ofTeam", { token: who.token, team: null })).team;
@@ -173,13 +184,8 @@ export async function adOptions(who: { token: string; team: Team }, uuid: string
   const f = run.analysis?.findings.find((x) => x.id === findingId);
   if (!f || !canRewriteAd(run, f)) throw new CloudError("invalid", NOT_REWRITABLE_AD);
   const subject = run.setup.subject!, ad = readAd(subject), people = run.setup.personas.length;
-  const { options, set, kept } = await writtenOnce<AdOption>({ token: who.token, team }, { uuid, finding: findingId, host: stored.host }, { signal, fresh, wait }, (late, before) => writeAds(gateway(who.token, team, act("rewrite", "Wrote ad headlines")), t.use.prepare, {
+  const write = (brain: Brain, before: AdOption[] | null, stop: AbortSignal) => writeAds(brain, t.use.prepare, {
     ad, landingText: [subject.fields.landingTitle, subject.fields.landingText].filter(Boolean).join("\n"), finding: f, quotes: quotesOf(run, f), audience: run.setup.audience?.name ?? "", ...(before ? { before } : {}),
-  }, late));
-  // The original and each option is a whole test with the same people. Each may spend what `adVersions` will give it.
-  const sides = options.length + 1, cost = sideCost(t, people, run.setup), each = sideLimit(stored.limit / DOLLAR, sides, cost), page = pageFits(subject) ? 0 : pageCost({ costs: costsOf(t.use) });
-  return {
-    original: { headlines: ad.headlines, descriptions: ad.descriptions }, options, set, kept, more: writingCost(t), people, limit: { each, total: Math.ceil((each * sides + page) * 100 - 1e-6) / 100, low: !(each >= MIN_LIMIT) }, estimate: sides * cost + page,
-    ...(page ? { page, note: OTHER_PAGE_VERSIONS } : {}),
-  };
+  }, stop);
+  return { t, team, stored, run, subject, ad, people, write };
 }

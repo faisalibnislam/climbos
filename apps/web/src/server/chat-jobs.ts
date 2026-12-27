@@ -5,13 +5,18 @@ import { cut } from "@climbos/cloud/cut";
 import { fitsTraffic } from "@climbos/cloud/traffic";
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { Analyst, askVisitor, isComplete, groupLine, jobQuestion, onDevices, replay, replyFor, withFaces, WrongAnswer, type Answers, type Brain, type Persona, type Reply, type Request, type Shape, type SubjectType } from "@climbos/engine";
+import { Analyst, askVisitor, batches, isComplete, languages, groupLine, jobQuestion, onDevices, replay, replyFor, translate, withFaces, WrongAnswer, type Answers, type Brain, type Persona, type Reply, type Request, type Shape, type SubjectType } from "@climbos/engine";
 import type { Args } from "@climbos/cloud/client";
 import { cloud, CloudError } from "./cloud";
 import { askEveryone, askLabel, MOST_ROUNDS } from "./ask-all";
 import { plan as planSearch, rank as rankSearch } from "./ask";
 import { looseFindings, MATCH_LABEL, matchFindings } from "./match";
 import { assemble, readPeople } from "./tests";
+import { textsOf } from "./report";
+import { subjectAsk } from "./rewrite";
+import { adAsk } from "./rewrite-ad";
+import { socialAsk } from "./rewrite-social";
+import { askSuggested, keepSuggested, readFor, suggestLabel, type SuggestAsk, type Suggested } from "./suggest";
 import { goOn, sayOrDecide } from "./assistant";
 import { FROM_NOTES, gatherEvidence, MOST_PASTED, type Notes } from "./evidence";
 import { fitPeople, kindArgs, testType } from "./people";
@@ -32,8 +37,14 @@ export type JobInput =
   | { kind: "askAll"; uuid: string; question: string }
   | { kind: "search"; query: string; today: string }
   | { kind: "match"; study: string }
+  | ({ kind: "suggest" } & SuggestAsk)
+  | { kind: "translate"; uuid: string; language: string }
+  | { kind: "rewrite"; what: Rewritten; uuid: string; finding: string; /** Options written before, to write others than. */ before?: unknown[] }
   | { kind: "assistant"; chat: string; page: string; /** The Mac app said it plays Page tests. */ macPages?: boolean; /** The Mac app said it plays newsletter and cold email tests. */ macEmails?: boolean; /** The Mac app said it plays search ad tests. */ macAds?: boolean; /** And social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** And document tests. */ macDocs?: boolean; /** And the types in MORE. */ macMore?: boolean; /** And people who use a screen reader. */ macScreenReader?: boolean };
 type Kind = JobInput["kind"];
+/** Whose words "Fix and test again" writes anew: an email's subject line, a search ad's, or a post's. */
+type Rewritten = "subject" | "ad" | "social";
+const ASKS = { subject: subjectAsk, ad: adAsk, social: socialAsk }, WROTE: Record<Rewritten, string> = { subject: "Wrote subject lines", ad: "Wrote ad headlines", social: "Wrote post text" };
 const MOST_PEOPLE = 50;
 /** The longest answer a chat app may submit at once, as JSON. The biggest real one, 50 written visitors, is well under it. */
 export const MOST_ANSWER = 200_000;
@@ -79,6 +90,14 @@ async function work(who: Who, input: JobInput, brain: Brain, signal: AbortSignal
       const parts = await Promise.all(study.audiences.filter((x) => x.test?.status === "finished").map(async (x) => ({ uuid: x.run, run: assemble(await cloud("runs.get", { ...at, uuid: x.run })) })));
       return await matchFindings(brain, looseFindings(parts), signal);
     }
+    case "suggest": return await askSuggested({ ...at, signal }, input, brain);
+    case "translate": {
+      const { missing } = await textsOf(at, input.uuid, input.language), { use } = await cloud("teams.get", at), words: Record<string, string> = {};
+      // One piece after the other: a chat app answers one question at a time.
+      for (const b of batches(missing)) Object.assign(words, await translate(brain, use.translate, b, input.language, signal));
+      return words;
+    }
+    case "rewrite": return await (await ASKS[input.what](at, input.uuid, input.finding)).write(brain, (input.before ?? null) as never, signal);
     case "assistant": throw new Error("The assistant keeps its own turns.");
   }
 }
@@ -90,7 +109,7 @@ async function apply(who: Who, uuid: string, input: JobInput, value: unknown): P
     case "visitors": {
       const shape = input.traffic && !input.set ? (JSON.parse(input.traffic) as Shape) : null, fresh = shape ? onDevices(value as Persona[], shape) : (value as Persona[]), all = await cloud("runs.sets", at), into = input.set ? all.find((s) => s.id === input.set) : undefined;
       const people = withFaces([...(into ? readPeople(into.people) : []), ...fresh].slice(0, MOST_PEOPLE)), /* The job’s own id, so work that arrives twice stays one group. */ id = into?.id ?? uuid, name = into?.name || cut(input.name ?? "", 60) || "New group";
-      await cloud("runs.saveSet", { ...at, id, name, people: JSON.stringify(people), count: people.length, ...(input.basedOn ? { basedOn: input.basedOn } : {}), /* New people weren’t matched to the group’s traffic. */ ...(into ? { traffic: "" } : {}),
+      await cloud("runs.saveSet", { ...at, id, name, people: JSON.stringify(people), count: people.length, ...(input.basedOn ? { basedOn: input.basedOn } : {}), /* New people weren’t matched to the group’s traffic. */ ...(into ? { traffic: "" } : input.about ? { about: input.about } : {}),
         ...(shape ? { traffic: input.traffic, basedOn: groupLine(people, shape), about: input.about ?? "" } : {}) });
       return { result: { set: id, name, added: fresh.length }, text: `Wrote ${fresh.length} visitors into “${name}” in climbOS.` };
     }
@@ -111,6 +130,13 @@ async function apply(who: Who, uuid: string, input: JobInput, value: unknown): P
     case "match":
       await cloud("studies.saveMatching", { ...at, uuid: input.study, groups: value as string[][] });
       return { result: { groups: value }, text: "The audiences’ findings are matched in climbOS." };
+    case "suggest": return { result: await keepSuggested(at, input, value as Suggested), text: "The suggested groups are in climbOS." };
+    case "translate": {
+      const key = `language:${input.language}`, kept = await cloud("afterwards.text", { ...at, uuid: input.uuid, key });
+      await cloud("afterwards.keep", { ...at, uuid: input.uuid, key, body: JSON.stringify({ ...parse<Record<string, string>>(kept, {}), ...(value as Record<string, string>) }) });
+      return { result: { ready: true }, text: "The translated report is in climbOS." };
+    }
+    case "rewrite": return { result: { options: value }, text: "The new words are in climbOS, for the person to change and test." };
     case "assistant": return { result: value, text: "The assistant’s answer is in climbOS." };
   }
 }
@@ -128,6 +154,14 @@ async function describeJob(who: Who, input: JobInput): Promise<{ label: string; 
     }
     case "search": return { label: `Searched: ${input.query.length > 70 ? `${cut(input.query, 70)}…` : input.query}`, steps: 2 };
     case "match": return { label: MATCH_LABEL, steps: 1 };
+    case "suggest": return { label: suggestLabel(input), steps: 1 };
+    case "translate": {
+      const { missing } = await textsOf({ token: who.token, team: who.team }, input.uuid, input.language);
+      if (!missing.length) throw new CloudError("invalid", "The report is ready in this language already.");
+      return { label: `Translated a report into ${languages.find((l) => l.id === input.language)!.title}`, steps: batches(missing).length };
+    }
+    // Everything the chat app would be asked for in vain is refused here.
+    case "rewrite": await ASKS[input.what](who, input.uuid, input.finding); return { label: WROTE[input.what], steps: 1 };
     case "assistant": return { label: "Asked the assistant", steps: 1 };
   }
 }
@@ -148,13 +182,24 @@ export function readInput(raw: unknown): JobInput {
       // With customer notes the description may be left empty: the people are like the customers in them.
       const audience = notes && !(typeof i.audience === "string" && i.audience.trim()) ? "" : str(i.audience, 2000, "who the visitors are");
       if (i.traffic !== undefined && !fitsTraffic(String(i.traffic))) throw new CloudError("invalid", "That traffic summary can’t be read.");
-      return { kind: "visitors", audience, count, ...(i.traffic ? { traffic: String(i.traffic), about: cut(String(i.about ?? "").trim(), 200) } : {}), ...(i.set ? { set: String(i.set).slice(0, 64) } : {}), ...(i.name ? { name: cut(String(i.name), 60) } : {}), ...(notes ? { notes } : {}), ...typeOf(i.type) };
+      return { kind: "visitors", audience, count, ...(i.traffic ? { traffic: String(i.traffic) } : {}), ...(i.traffic || i.about ? { about: cut(String(i.about ?? "").trim(), 200) } : {}), ...(i.set ? { set: String(i.set).slice(0, 64) } : {}), ...(i.name ? { name: cut(String(i.name), 60) } : {}), ...(notes ? { notes } : {}), ...typeOf(i.type) };
     }
     case "describe": return { kind: "describe", set: str(i.set, 64, "the group"), ...typeOf(i.type) };
     case "ask": return { kind: "ask", uuid: str(i.uuid, 64, "the test"), visit: str(i.visit, 64, "the visitor"), question: str(i.question, 500, "a question") };
     case "askAll": return { kind: "askAll", uuid: str(i.uuid, 64, "the test"), question: str(i.question, 500, "a question") };
     case "search": return { kind: "search", query: str(i.query, 300, "what you’re looking for"), today: new Date().toISOString().slice(0, 10) };
     case "match": return { kind: "match", study: str(i.study, 64, "the audience test") };
+    case "suggest": {
+      const type = i.type === "website" ? "website" as const : testType(i.type), text = (v: unknown, most: number) => (typeof v === "string" ? { v: v.slice(0, most) } : null), url = text(i.url, 2000), words = text(i.words, 20_000), about = text(i.about, 300);
+      if (!type) throw new CloudError("invalid", "climbOS can’t suggest anyone for that.");
+      return { kind: "suggest", host: str(i.host, 300, "what is tested"), type, ...(url ? { url: url.v } : {}), ...(words ? { words: words.v } : {}), ...(about ? { about: about.v } : {}), ...(i.again === true ? { again: true } : {}) };
+    }
+    case "translate": return { kind: "translate", uuid: str(i.uuid, 64, "the test"), language: str(i.language, 10, "a language") };
+    case "rewrite": {
+      const what = (["subject", "ad", "social"] as const).find((x) => x === i.what);
+      if (!what) throw new CloudError("invalid", "climbOS can’t rewrite that.");
+      return { kind: "rewrite", what, uuid: str(i.uuid, 64, "the test"), finding: str(i.finding, 64, "the finding"), ...(Array.isArray(i.before) && JSON.stringify(i.before).length < 50_000 ? { before: i.before.slice(0, 2) } : {}) };
+    }
     case "assistant": return { kind: "assistant", chat: str(i.chat, 64, "the chat"), page: String(i.page ?? "/app").slice(0, 300), ...(i.macPages === true ? { macPages: true } : {}), ...(i.macEmails === true ? { macEmails: true } : {}), ...(i.macAds === true ? { macAds: true } : {}), ...(i.macSocial === true ? { macSocial: true } : {}), ...(i.macDocs === true ? { macDocs: true } : {}), ...(i.macMore === true ? { macMore: true } : {}), ...(i.macScreenReader === true ? { macScreenReader: true } : {}) };
     default: throw new CloudError("invalid", "climbOS can’t hand that to a chat app.");
   }
@@ -172,6 +217,13 @@ export function readNotes(text: unknown, files: unknown): Notes | undefined {
 }
 
 const getJob = (who: Who, uuid: string) => cloud("localMcp.get", { ...who, uuid });
+/** What a chat app wrote for "Fix and test again". Only this person's own job, done, and for this very finding. */
+export async function rewrittenBy<O>(who: Who, uuid: string, of: { what: Rewritten; uuid: string; finding: string }): Promise<O[]> {
+  const j = await getJob(who, uuid), input = parse<Partial<Extract<JobInput, { kind: "rewrite" }>>>(j.input, {}), { options } = parse<{ options?: O[] }>(j.result, {});
+  if (j.kind !== "rewrite" || input.what !== of.what || input.uuid !== of.uuid || input.finding !== of.finding) throw new CloudError("invalid", "That was written for something else.");
+  if (j.status !== "done" || !options?.length) throw new CloudError("invalid", `${j.app} hasn’t finished writing these.`);
+  return options;
+}
 const parse = <T>(s: string | null, fallback: T): T => { try { return s ? (JSON.parse(s) as T) : fallback; } catch { return fallback; } };
 
 /**
@@ -206,6 +258,8 @@ export async function queue(who: Who, raw: unknown, app: string) {
     const { notes, ...rest } = input, from = await gatherEvidence(who, notes);
     input = { ...rest, evidence: from.text, basedOn: from.basedOn };
   }
+  // Read once, so every piece of the answer is about the same page.
+  if (input.kind === "suggest") input = { ...input, read: await readFor(input) };
   if (input.kind === "askAll") {
     const before = await cloud("afterwards.questions", { ...who, uuid: input.uuid });
     if (new Set(before.flatMap((q) => (q.batch ? [q.batch] : []))).size >= MOST_ROUNDS) throw new CloudError("invalid", `This report has had ${MOST_ROUNDS} questions to everyone, the most it can take.`);

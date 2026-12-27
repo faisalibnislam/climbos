@@ -197,10 +197,10 @@ const VERSIONED = ["socialAd", "socialPost", "banner", "appListing", "youtube", 
 /** What the Mac app said its helper plays, one word for each kind of scene. */
 type MacPlays = { /** Page tests. */ macPages?: boolean; /** Newsletter and cold email tests. */ macEmails?: boolean; /** Search ad tests. */ macAds?: boolean; /** Social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** Deck, proposal, one-pager, press release and job post tests. */ macDocs?: boolean; /** The types in MORE, and a translated page. */ macMore?: boolean; /** People who use a screen reader, in any test. */ macScreenReader?: boolean; /** What is met part by part: writing, video and sound, quick looks, ideas and shelves, with versions one after another. */ macReads?: boolean; /** A Competitor Battle. Whoever takes one in here asks this first. */ macBattles?: boolean };
 /** Why a Mac or a chat app can't play this kind of test, or null when the Mac app said it can. */
-const macRefuses = (kind: Pick<Kind, "type" | "inbox" | "serp" | "scene" | "reads"> | undefined, by: MacPlays) =>
+export const macRefuses = (kind: Pick<Kind, "type" | "inbox" | "serp" | "scene" | "reads"> | undefined, by: MacPlays) =>
   kind?.reads ? NO_SOCIAL : isMore(kind?.type) ? (by.macMore ? null : NO_MORE) : isDocument(kind?.type) ? (by.macDocs ? null : NO_DOCS) : kind?.scene ? (by.macSocial ? null : NO_SOCIAL) : kind?.serp ? (by.macAds ? null : NO_ADS) : kind?.inbox ? (by.macEmails ? null : NO_EMAILS) : by.macPages ? null : NO_PAGES;
 /** Why a Mac can't play these people, or null. An older one would show the page to someone who is blind. */
-const macMisses = (people: Persona[], by: MacPlays) => (!by.macScreenReader && people.some((p) => p.need === "screenReader") ? NO_SCREEN_READER : null);
+export const macMisses = (people: Persona[], by: MacPlays) => (!by.macScreenReader && people.some((p) => p.need === "screenReader") ? NO_SCREEN_READER : null);
 /** What an email test may be told besides its subject line, text, files and link. `seed` and `brand` are set here when it starts. */
 const EMAIL_FIELDS = ["preview", "fromName", "fromAddress", "format", "seed", "brand"], PRODUCT_FIELDS = [...EMAIL_FIELDS, "moment", "company"], SERIES_FIELDS = ["fromName", "fromAddress", "gaps", "inbox", "subjects", "seed", "brand"];
 /** An email from a link may be this big, like an uploaded one. */
@@ -822,7 +822,7 @@ export const sideCost = (t: Pick<Result<"web", "teams.get">, "use" | "pays">, pe
  * Each side may spend its share of the original's limit, or more when one side is expected to cost more (`sideLimit`). A report a chat app made is tested again only on the team's credit.
  * The same choice started twice, by a double click or because an answer was lost, gives the comparison there is, unless that was deleted, stopped or failed.
  */
-export async function subjectVersions(who: { token: string; team: NonNullable<TeamId>; source: Source }, uuid: string, options: { subject: string; preview: string }[], by: { finding?: string; credit?: boolean } = {}) {
+export async function subjectVersions(who: { token: string; team: NonNullable<TeamId>; source: Source }, uuid: string, options: { subject: string; preview: string }[], by: { finding?: string } & VersionsBy = {}) {
   // A subject line and preview the person chose, from climbOS's options or typed: one line each, with single spaces,
   // and nothing hidden that would make it read differently from what it says.
   // Checked before the spaces are tidied, which would turn a byte order mark into a space.
@@ -846,12 +846,12 @@ export async function subjectVersions(who: { token: string; team: NonNullable<Te
   if (asked.data.some((o) => same(previewOnly ? o.preview : o.subject, was))) return bad(previewOnly ? "Change the preview in each option." : "Change the subject line in each option.");
   const [a, b] = asked.data;
   if (b && same(a!.subject, b.subject) && same(a!.preview, b.preview)) return bad("Make the two options different.");
-  const base = await versionsBase(who, before, t, stored.limit, asked.data.length + 1, "new subject lines", by.credit);
+  const base = await versionsBase(who, before, t, stored.limit, asked.data.length + 1, "new subject lines", by);
   const sides: Setup[] = [base, ...asked.data.map((o) => ({ ...base, subject: { ...base.subject!, title: o.subject, fields: { ...base.subject!.fields, preview: o.preview } } }))];
   // Only the subject line and preview differ, so every side is the same kind of email.
   if (sides.some((s) => s.subject?.type !== subject.type)) return bad(NOT_REWRITABLE);
   return await startedOnce(who, [uuid, by.finding ?? null, asked.data], async (key) => {
-    const args = versionsArgs(who, stored.host, sides, key);
+    const args = versionsArgs(who, stored.host, sides, key, by.chat);
     return { made: await cloud("runs.create", args), sent: args.uuid };
   });
 }
@@ -872,29 +872,35 @@ async function startedOnce(who: { token: string; team: NonNullable<TeamId> }, ch
  * What every side of "Fix and test again" shares: the stored setup with its share of the spending limit, one seed, and the original
  * visits' reasons, without a second group or a condition. `count` is how many sides there are. Refuses a chat app's report unless credit was chosen.
  */
-async function versionsBase(who: { token: string; team: NonNullable<TeamId> }, before: Run, t: Pick<Result<"web", "teams.get">, "use" | "pays">, limit: number, count: number, what: string, credit?: boolean): Promise<Setup> {
+async function versionsBase(who: { token: string; team: NonNullable<TeamId> }, before: Run, t: Pick<Result<"web", "teams.get">, "use" | "pays">, limit: number, count: number, what: string, by: VersionsBy = {}): Promise<Setup> {
   const subject = before.setup.subject!, made = chatApp(before.setup.visitorModel);
-  if (made && !credit) return bad(`${made} made this report. Choose the team’s credit to test ${what}.`);
-  const use = made ? (await cloud("models.ofTeam", { token: who.token, team: who.team })).use : null;
-  const models = use && { visitorModel: use.visitors, reportModel: use.report, situationModel: use.situations, checkModel: use.check, prepareModel: use.prepare };
+  const refused = by.chat ? macRefuses(KINDS[subject.type], by) ?? macMisses(before.setup.personas, by) : null;
+  if (refused) return bad(refused);
+  if (made && !by.chat && !by.credit) return bad(`${made} made this report. Choose the team’s credit to test ${what}.`);
+  const use = made && !by.chat ? (await cloud("models.ofTeam", { token: who.token, team: who.team })).use : null;
+  const models = by.chat ? byChat(by.chat) : use && { visitorModel: use.visitors, reportModel: use.report, situationModel: use.situations, checkModel: use.check, prepareModel: use.prepare };
   const total = limit / DOLLAR, each = sideLimit(total, count, sideCost(t, before.setup.personas.length, before.setup));
-  if (!(each >= MIN_LIMIT)) return bad(`This test’s limit of ${limitSaid(total)} is too low for ${count} versions. Each needs at least ${limitSaid(MIN_LIMIT)}.`);
+  if (!by.chat && !(each >= MIN_LIMIT)) return bad(`This test’s limit of ${limitSaid(total)} is too low for ${count} versions. Each needs at least ${limitSaid(MIN_LIMIT)}.`);
   // Every side gets the same others in the same places, and the same reasons to come.
   const seed = subject.fields.seed ?? randomBytes(4).toString("hex");
   // Someone who never got a reason has the engine's own fallback on every side, so no side writes new ones.
   const situations = Object.fromEntries(before.visits.map((v) => [v.id, v.situation || usualReason(kindOf(before.setup))]));
   return { ...before.setup, ...models, spendLimit: each, condition: undefined, confirm: undefined, remembers: undefined, situations, subject: { ...subject, fields: { ...subject.fields, seed } } };
 }
+/** Who plays the versions: a chat app on the person's Mac, whose app says what it plays, or climbOS's own Claude on the team's credit. A report a chat app made isn't tested again on credit unasked. */
+export type VersionsBy = { credit?: boolean; chat?: string } & MacPlays;
+/** A chat app answers for everyone, one after the other. */
+export const byChat = (chat: string) => ({ visitorModel: `chat/${chat}`, reportModel: `chat/${chat}`, prepareModel: `chat/${chat}`, situationModel: undefined, checkModel: undefined, parallelVisitors: 1 });
 /** A side as people see it: an ad stored before its codes were filled in still has them. */
 export const asShown = (setup: Setup): Setup => (setup.subject ? { ...setup, subject: fillAd(setup.subject).subject } : setup);
 /** What the backend is sent for the sides of "Fix and test again", the original first. */
-function versionsArgs(who: { token: string; team: NonNullable<TeamId>; source: Source }, host: string, sides: Setup[], key?: string): Args<"web", "runs.create"> {
+function versionsArgs(who: { token: string; team: NonNullable<TeamId>; source: Source }, host: string, sides: Setup[], key?: string, chat?: string): Args<"web", "runs.create"> {
   const base = sides[0]!, body = (setup: Setup) => { const id = randomUUID(); return { uuid: id, host, body: JSON.stringify({ ...newRun(id, setup), visits: [] }) }; };
   const [first, other, ...more] = sides.map(asShown).map(body);
-  // Always on climbOS servers, unlike a retest, which goes back to where the test was played: the inbox or results page is climbOS's own scene,
+  // On climbOS servers but for a chat app, unlike a retest, which goes back to where the test was played: the inbox or results page is climbOS's own scene,
   // so no side needs a Mac's network, and every side must be played the same way to be compared.
   return {
-    token: who.token, team: who.team, ...first!, visitors: peopleIn(base), limit: Math.round(base.spendLimit * DOLLAR), date: Date.now(), source: who.source, place: "cloud",
+    token: who.token, team: who.team, ...first!, visitors: peopleIn(base), limit: Math.round(base.spendLimit * DOLLAR), date: Date.now(), ...(chat ? { source: "chat" as const, place: "mac" as const, chat } : { source: who.source, place: "cloud" as const }),
     kind: base.quick ? "quick" : "full", audience: base.audience, other: { ...other!, relation: "versions" }, more: more.length ? more : undefined, ...(key ? { key } : {}),
   };
 }
@@ -904,7 +910,7 @@ function versionsArgs(who: { token: string; team: NonNullable<TeamId>; source: S
  * unless the stored one can't be read: then one new page is written for every side, and the answer says so.
  * The same choice started twice, by a double click or because an answer was lost, gives the comparison there is, unless that was deleted, stopped or failed.
  */
-export async function adVersions(who: { token: string; team: NonNullable<TeamId>; source: Source }, uuid: string, options: AdLines[], by: { finding?: string; credit?: boolean } = {}): Promise<Result<"web", "runs.create"> & Noted> {
+export async function adVersions(who: { token: string; team: NonNullable<TeamId>; source: Source }, uuid: string, options: AdLines[], by: { finding?: string } & VersionsBy = {}): Promise<Result<"web", "runs.create"> & Noted> {
   if (!options.length) return bad("Choose a set of headlines to test.");
   if (options.length > 2) return bad("Test at most two new sets of headlines.");
   const t = await cloud("teams.get", { token: who.token, team: who.team });
@@ -916,7 +922,7 @@ export async function adVersions(who: { token: string; team: NonNullable<TeamId>
   const trouble = options.map((o, n) => adTrouble(o, ad, part, options[n - 1])).find((x) => x !== null);
   if (trouble) return bad(trouble);
   const chosen = options.map((o) => ({ headlines: adLines(o.headlines).join("\n"), descriptions: adLines(o.descriptions).join("\n") }));
-  const base = await versionsBase(who, before, t, stored.limit, chosen.length + 1, "new headlines", by.credit), fits = pageFits(subject);
+  const base = await versionsBase(who, before, t, stored.limit, chosen.length + 1, "new headlines", by), fits = pageFits(subject);
   const start = async (key: string) => {
     const run = new AdRun({ ...who, key }, null);
     return await run.whole(async () => {
@@ -924,11 +930,12 @@ export async function adVersions(who: { token: string; team: NonNullable<TeamId>
       if (!fits) {
         delete fields.results;
         // Not when this choice has its comparison already: `create` answers with that one.
-        const page = (await run.ready({ host: stored.host, tests: chosen.length + 1 })) ? await anotherPage({ token: who.token, team: who.team }, t.use.prepare, subject, run) : null;
+        // A chat app pays for nothing, so then the built-in results stand around every version.
+        const page = !by.chat && (await run.ready({ host: stored.host, tests: chosen.length + 1 })) ? await anotherPage({ token: who.token, team: who.team }, t.use.prepare, subject, run) : null;
         if (page) fields.results = page;
       }
       const same = { ...base, subject: { ...base.subject!, fields } };
-      const args = versionsArgs(who, stored.host, [same, ...chosen.map((o) => ({ ...same, subject: { ...same.subject, fields: { ...fields, ...o } } }))], key);
+      const args = versionsArgs(who, stored.host, [same, ...chosen.map((o) => ({ ...same, subject: { ...same.subject, fields: { ...fields, ...o } } }))], key, by.chat);
       return { made: await run.create(() => cloud("runs.create", args)), sent: args.uuid };
     });
   };

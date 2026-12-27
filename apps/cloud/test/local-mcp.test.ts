@@ -271,6 +271,13 @@ describe("tests a chat app plays", () => {
     expect(lines.map((l) => ({ label: l.label, amount: l.amount, chat: l.chat }))).toEqual(expect.arrayContaining([
       { label: "Tested shop.com", amount: 0, chat: "Claude Desktop" }, { label: "Created 3 visitors", amount: 0, chat: "Claude Desktop" },
     ]));
+    // The rest of its work too, each under its own kind.
+    for (const [kind, as] of [["suggest", "visitors"], ["translate", "translate"], ["rewrite", "rewrite"]] as const) {
+      const other = await t.mutation(i.localMcp.create, { ...job(boss, `Did ${kind}`), kind });
+      await t.mutation(i.localMcp.save, { ...at(boss), uuid: other, answers: "{}", step: 1, result: "{}" });
+      const { lines: all } = await t.query(i.spending.list, { token: boss.token, team: boss.team, from: Date.now() - 86_400_000, to: Date.now() + 1000 });
+      expect(all.find((l) => l.label === `Did ${kind}`)).toMatchObject({ kind: as, amount: 0, chat: "Claude Desktop" });
+    }
     expect(lines.some((l) => l.label === "Asked 4 visitors")).toBe(false);
     expect(await t.run(async (c) => (await c.db.query("usage").collect()).length)).toBe(0);
   });

@@ -14,7 +14,7 @@ import { WAITING } from "./listen";
 
 type Ctx = QueryCtx | MutationCtx;
 const teamArg = v.union(v.id("teams"), v.null());
-const kind = v.union(v.literal("visitors"), v.literal("describe"), v.literal("ask"), v.literal("askAll"), v.literal("search"), v.literal("match"), v.literal("assistant"));
+const kind = v.union(v.literal("visitors"), v.literal("describe"), v.literal("ask"), v.literal("askAll"), v.literal("search"), v.literal("match"), v.literal("assistant"), v.literal("suggest"), v.literal("translate"), v.literal("rewrite"));
 /** A chat app that took a job and went quiet for this long lets another take it over. The job itself never times out. */
 export const CLAIM = 30 * MINUTE;
 /** An answer being worked through holds its question this long, so the same answer sent twice counts once. */
@@ -286,8 +286,8 @@ export const seen = internalMutation({
 
 // Spending
 
-export type ChatLine = { id: string; kind: "test" | "visitors" | "questions" | "search" | "assistant"; label: string; by: Id<"users">; at: number; chat: string; run: string | null };
-const LINE_KIND: Record<Doc<"chatJobs">["kind"], ChatLine["kind"]> = { visitors: "visitors", describe: "visitors", ask: "questions", askAll: "questions", search: "search", match: "test", assistant: "assistant" };
+export type ChatLine = { id: string; kind: "test" | "visitors" | "questions" | "search" | "assistant" | "translate" | "rewrite"; label: string; by: Id<"users">; at: number; chat: string; run: string | null };
+const LINE_KIND: Record<Doc<"chatJobs">["kind"], ChatLine["kind"]> = { visitors: "visitors", describe: "visitors", ask: "questions", askAll: "questions", search: "search", match: "test", assistant: "assistant", suggest: "visitors", translate: "translate", rewrite: "rewrite" };
 /** Work chat apps finished for the team: no credit, shown as $0 so the team sees what happened. */
 export async function chatLines(ctx: QueryCtx, team: Id<"teams">, from: number, to: number): Promise<ChatLine[]> {
   const jobs = await ctx.db.query("chatJobs").withIndex("by_team", (q) => q.eq("team", team).gte("createdAt", from).lt("createdAt", to)).take(2000);

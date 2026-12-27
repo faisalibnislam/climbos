@@ -7,12 +7,13 @@ import { About, limitSaid, mostSaid } from "@/lib/format";
 import { canRewriteAd } from "@/lib/ad-lines";
 import { canRewriteSocial } from "@/lib/post-words";
 import { call, refresh, type Answer } from "@/lib/call";
+import { playHere } from "@/lib/mac";
 import { canRewrite, charCount, HIDDEN, MIN_LIMIT, MOST_PREVIEW, MOST_SUBJECT, oneLine, same } from "@/lib/subject-lines";
 import { Button, Field, Icon, Notice, Waiting } from "@/ui/kit";
 import { spends, useApp } from "./app";
 import { FixAgainAd } from "./fix-again-ad";
 import { FixAgainSocial } from "./fix-again-social";
-import { FixAgainSheet, keeper, LETTERS, SIDES, type Starting } from "./fix-again-sheet";
+import { FixAgainSheet, keeper, LETTERS, playedBy, SIDES, type Starting } from "./fix-again-sheet";
 
 export { FixAgainFooter, STUCK_AFTER } from "./fix-again-sheet";
 
@@ -49,7 +50,8 @@ export const written = keeper<Got, Draft>();
  * Opened again within half an hour, the sheet shows the options as they were written, and others can be asked for.
  */
 export async function startComparison(w: Starting<Draft>, go: (to: string) => void) {
-  const r = await call("tests.compareSubjects", { team: w.team as never, uuid: w.uuid, finding: w.finding, options: w.drafts.map((d) => ({ subject: oneLine(d.subject), preview: oneLine(d.preview) })), credit: Boolean(w.chat) });
+  const r = await call("tests.compareSubjects", { team: w.team as never, uuid: w.uuid, finding: w.finding, options: w.drafts.map((d) => ({ subject: oneLine(d.subject), preview: oneLine(d.preview) })), ...playedBy(w) });
+  if (w.by) await playHere(w.team as never, r.uuid).catch(() => undefined); // its page has a button
   written.drop(w.team, w.uuid, w.finding);
   refresh("runs.list");
   go(`/app/compare/${r.pair ?? r.uuid}`);
@@ -59,7 +61,7 @@ export async function startComparison(w: Starting<Draft>, go: (to: string) => vo
 export function FixAgain({ uuid, finding, chat, onClose }: { uuid: string; finding: Finding; chat?: string | null; onClose: () => void }) {
   const part: Part = finding.part === "preview" ? "preview" : "subject";
   return (
-    <FixAgainSheet<Got, Draft> uuid={uuid} finding={finding.id} chat={chat} onClose={onClose} width="max-w-[560px]" kept={written} sorry="climbOS couldn’t write subject lines. Try again."
+    <FixAgainSheet<Got, Draft> uuid={uuid} finding={finding.id} what="subject" chat={chat} onClose={onClose} width="max-w-[560px]" kept={written} sorry="climbOS couldn’t write subject lines. Try again."
       ask={(team, signal, more) => call("tests.subjectOptions", { team, uuid, finding: finding.id, ...more }, signal)} draftsOf={(g) => g.options.map(({ subject, preview }) => ({ subject, preview }))}
       ready={(got, drafts) => startable(got, drafts, part)} start={startComparison}>
       {(v) => <FixAgainView part={part} chat={chat} {...v} />}
@@ -69,7 +71,7 @@ export function FixAgain({ uuid, finding, chat, onClose }: { uuid: string; findi
 /** Whether the comparison can start: the options are written, every one can be tested, and the limit splits between the sides. */
 export const startable = (got: Got | null, drafts: Draft[], part: Part) => Boolean(got && !got.limit.low && drafts.length && drafts.every((d, n) => !optionTrouble(d, part, got.original, drafts[n - 1])));
 /** The dialog's body: a progress bar until the options come, then the original and each option to edit. */
-export function FixAgainView({ part, got, drafts, edit, busy, chat, writeMore }: { part: Part; got: Got | null; drafts: Draft[]; edit: (n: number, d: Partial<Draft>) => void; busy: boolean; chat?: string | null; writeMore: () => void }) {
+export function FixAgainView({ part, got, drafts, edit, busy, chat, by, writeMore }: { part: Part; got: Got | null; drafts: Draft[]; edit: (n: number, d: Partial<Draft>) => void; busy: boolean; chat?: string | null; /** The chat app that writes and plays them on the person’s own plan. */ by?: string | null; writeMore: () => void }) {
   if (!got) return <Waiting text="Writing two subject lines" />;
   const sides = drafts.length + 1;
   return (
@@ -90,10 +92,10 @@ export function FixAgainView({ part, got, drafts, edit, busy, chat, writeMore }:
           </section>
         );
       })}
-      {got.kept && <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line-2 pt-5"><Button size="small" icon="pen" disabled={busy} onClick={writeMore}>Write two more</Button><p className="text-meta text-fg-2">Takes up to {mostSaid(got.more)} and replaces {drafts.length > 1 ? "these two" : "this one"}.</p></div>}
+      {got.kept && <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line-2 pt-5"><Button size="small" icon="pen" disabled={busy} onClick={writeMore}>Write two more</Button><p className="text-meta text-fg-2">{by ? "Takes no credits" : `Takes up to ${mostSaid(got.more)}`} and replaces {drafts.length > 1 ? "these two" : "this one"}.</p></div>}
       <div className="flex flex-col gap-1 border-t border-line-2 pt-5">
-        <p>The same {got.people} people read {sides > 2 ? "all three" : "both"}, in the same inbox. {About(got.estimate)}.</p>
-        <p className="text-meta text-fg-2">Each can use up to {limitSaid(got.limit.each)}, {limitSaid(got.limit.total)} in all.{chat ? ` ${chat} made this report, so these take the team’s credits.` : ""}</p>
+        <p>The same {got.people} people read {sides > 2 ? "all three" : "both"}, in the same inbox. {by ? `${by} plays them on this Mac, one after another.` : `${About(got.estimate)}.`}</p>
+        <p className="text-meta text-fg-2">{by ? "It is on your own plan, so no credits are used." : `Each can use up to ${limitSaid(got.limit.each)}, ${limitSaid(got.limit.total)} in all.${chat ? ` ${chat} made this report, so these take the team’s credits.` : ""}`}</p>
       </div>
       {got.limit.low && <Notice tone="amber" text={`This test’s limit of ${limitSaid(got.limit.total)} is too low for ${SIDES[sides]} versions. Each needs at least ${limitSaid(MIN_LIMIT)}.`} />}
       {busy && <Waiting text={`Starting ${sides > 2 ? "the three tests" : "both tests"}`} />}

@@ -5,9 +5,10 @@ import { AD_LIMITS, adLength, type Finding } from "@climbos/engine";
 import { About, limitSaid, mostSaid } from "@/lib/format";
 import { adLines, adTrouble } from "@/lib/ad-lines";
 import { call, refresh, type Answer } from "@/lib/call";
+import { playHere } from "@/lib/mac";
 import { MIN_LIMIT } from "@/lib/subject-lines";
 import { Button, Icon, Notice, Waiting } from "@/ui/kit";
-import { FixAgainSheet, keeper, LETTERS, SIDES, type Starting } from "./fix-again-sheet";
+import { FixAgainSheet, keeper, LETTERS, playedBy, SIDES, type Starting } from "./fix-again-sheet";
 import { LinesField } from "./new-test-ad";
 
 type Got = Answer<"tests.adOptions">;
@@ -24,7 +25,8 @@ export const startableAd = (got: Got | null, drafts: Draft[], part: Part) => Boo
 
 /** Starts the comparison, forgets the kept options, then goes to it. A start that fails keeps them to try again. */
 export async function startAds(w: Starting<Draft>, go: (to: string) => void) {
-  const r = await call("tests.compareAds", { team: w.team as never, uuid: w.uuid, finding: w.finding, options: w.drafts.map((d) => ({ headlines: adLines([d.headlines]), descriptions: adLines([d.descriptions]) })), credit: Boolean(w.chat) });
+  const r = await call("tests.compareAds", { team: w.team as never, uuid: w.uuid, finding: w.finding, options: w.drafts.map((d) => ({ headlines: adLines([d.headlines]), descriptions: adLines([d.descriptions]) })), ...playedBy(w) });
+  if (w.by) await playHere(w.team as never, r.uuid).catch(() => undefined); // its page has a button
   writtenAds.drop(w.team, w.uuid, w.finding);
   refresh("runs.list");
   go(`/app/compare/${r.pair ?? r.uuid}`);
@@ -34,7 +36,7 @@ export async function startAds(w: Starting<Draft>, go: (to: string) => void) {
 export function FixAgainAd({ uuid, finding, chat, onClose }: { uuid: string; finding: Finding; chat?: string | null; onClose: () => void }) {
   const part: Part = finding.part === "description" ? "description" : "headline";
   return (
-    <FixAgainSheet<Got, Draft> uuid={uuid} finding={finding.id} chat={chat} onClose={onClose} width="max-w-[1040px]" kept={writtenAds} sorry="climbOS couldn’t write new headlines. Try again."
+    <FixAgainSheet<Got, Draft> uuid={uuid} finding={finding.id} what="ad" chat={chat} onClose={onClose} width="max-w-[1040px]" kept={writtenAds} sorry="climbOS couldn’t write new headlines. Try again."
       ask={(team, signal, more) => call("tests.adOptions", { team, uuid, finding: finding.id, ...more }, signal)}
       draftsOf={(g) => g.options.map((o) => ({ headlines: o.headlines.join("\n"), descriptions: o.descriptions.join("\n") }))}
       ready={(got, drafts) => startableAd(got, drafts, part)} start={startAds}>
@@ -44,7 +46,7 @@ export function FixAgainAd({ uuid, finding, chat, onClose }: { uuid: string; fin
 }
 
 /** The dialog's body: a progress bar until the options come, then the original and each option side by side. */
-export function AdOptionsView({ part, got, drafts, edit, busy, chat, writeMore }: { part: Part; got: Got | null; drafts: Draft[]; edit: (n: number, d: Partial<Draft>) => void; busy: boolean; chat?: string | null; writeMore: () => void }) {
+export function AdOptionsView({ part, got, drafts, edit, busy, chat, by, writeMore }: { part: Part; got: Got | null; drafts: Draft[]; edit: (n: number, d: Partial<Draft>) => void; busy: boolean; chat?: string | null; /** The chat app that writes and plays them on the person’s own plan. */ by?: string | null; writeMore: () => void }) {
   if (!got) return <Waiting text={`Writing two sets of ${part}s`} />;
   const sides = drafts.length + 1;
   return (
@@ -68,12 +70,12 @@ export function AdOptionsView({ part, got, drafts, edit, busy, chat, writeMore }
           );
         })}
       </div>
-      {got.kept && <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line-2 pt-5"><Button size="small" icon="pen" disabled={busy} onClick={writeMore}>Write two more</Button><p className="text-meta text-fg-2">Takes up to {mostSaid(got.more)} and replaces {drafts.length > 1 ? "these two" : "this one"}.</p></div>}
+      {got.kept && <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line-2 pt-5"><Button size="small" icon="pen" disabled={busy} onClick={writeMore}>Write two more</Button><p className="text-meta text-fg-2">{by ? "Takes no credits" : `Takes up to ${mostSaid(got.more)}`} and replaces {drafts.length > 1 ? "these two" : "this one"}.</p></div>}
       <div className="flex flex-col gap-1 border-t border-line-2 pt-5">
-        <p>The same {got.people} searchers see {sides > 2 ? "all three" : "both"}, among the same other results. {About(got.estimate)}.</p>
-        <p className="text-meta text-fg-2">Each can use up to {limitSaid(got.limit.each)}, {limitSaid(got.limit.total)} in all.{chat ? ` ${chat} made this report, so these take the team’s credits.` : ""}</p>
+        <p>The same {got.people} searchers see {sides > 2 ? "all three" : "both"}, among the same other results. {by ? `${by} plays them on this Mac, one after another.` : `${About(got.estimate)}.`}</p>
+        <p className="text-meta text-fg-2">{by ? "It is on your own plan, so no credits are used." : `Each can use up to ${limitSaid(got.limit.each)}, ${limitSaid(got.limit.total)} in all.${chat ? ` ${chat} made this report, so these take the team’s credits.` : ""}`}</p>
       </div>
-      {got.note && <Notice tone="amber" text={`${got.note}${got.page ? ` Writing it costs up to ${limitSaid(got.page)}, which is in the amounts above.` : ""}`} />}
+      {got.note && <Notice tone="amber" text={`${got.note}${got.page && !by ? ` Writing it costs up to ${limitSaid(got.page)}, which is in the amounts above.` : ""}`} />}
       {got.limit.low && <Notice tone="amber" text={`This test’s limit is too low for ${SIDES[sides]} versions. Each version needs at least ${limitSaid(MIN_LIMIT)}.`} />}
       {busy && <Waiting text={`Starting ${sides > 2 ? "the three tests" : "both tests"}`} />}
     </div>

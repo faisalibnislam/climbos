@@ -127,7 +127,7 @@ const WRITING_SECONDS = 240;
 /** For how long their place is held at most: longer than writing can take, with time to keep them, and as long as the request itself can last. */
 const HOLD_SECONDS = 300;
 /** A name for a set of options, so asking for others says which set they replace. */
-const setOf = (options: unknown[]) => createHash("sha256").update(JSON.stringify(options)).digest("hex").slice(0, 16);
+export const setOf = (options: unknown[]) => createHash("sha256").update(JSON.stringify(options)).digest("hex").slice(0, 16);
 /** The options an earlier press had written and paid for, whose answer may never have arrived. */
 function keptOptions<O>(page: string | null): O[] | null {
   try { const { options } = JSON.parse(page ?? "null") as { options: O[] }; return options.length ? options : null; } catch { return null; }
@@ -163,7 +163,16 @@ type Team = Args<"web", "teams.get">["team"];
  * what each side and all of them together may spend, and about what the comparison costs where 1 is 100 credits. Written on the team's prepare model and charged as "Subject lines, headlines and post text" in Spending. Members and up.
  * They are written once, as `writtenOnce` says, and `more` is the most two others can cost.
  */
-export async function subjectOptions(who: { token: string; team: Team }, uuid: string, findingId: string, signal: AbortSignal, fresh?: string, wait?: boolean) {
+export async function subjectOptions(who: { token: string; team: Team }, uuid: string, findingId: string, signal: AbortSignal, fresh?: string, wait?: boolean, /** What a chat app wrote. */ made?: SubjectOption[]) {
+  const { t, team, stored, run, subject, email, people, write } = await subjectAsk(who, uuid, findingId);
+  const { options, set, kept } = made ? { options: made, set: setOf(made), kept: true } : await writtenOnce<SubjectOption>({ token: who.token, team }, { uuid, finding: findingId, host: stored.host }, { signal, fresh, wait }, (late, before) => write(gateway(who.token, team, act("rewrite", "Wrote subject lines")), before, late));
+  // The original and each option is a whole test with the same people. Each may spend what `subjectVersions` will give it,
+  // and `total` is what they may spend together, which the dialog says before anything starts.
+  const sides = options.length + 1, cost = sideCost(t, people, run.setup), each = sideLimit(stored.limit / DOLLAR, sides, cost);
+  return { original: { subject: subject.title, preview: email.preview }, options, set, kept, more: made ? 0 : writingCost(t), people, limit: { each, total: Math.round(each * sides * 100) / 100, low: !(each >= MIN_LIMIT) }, estimate: sides * cost };
+}
+/** What there is to write, for the team's own model or for a chat app. */
+export async function subjectAsk(who: { token: string; team: Team }, uuid: string, findingId: string) {
   const t = await cloud("teams.get", { token: who.token, team: who.team });
   if (t.role === "viewer") throw new CloudError("forbidden", "Viewers can’t write subject lines. Ask a member to do it.");
   const team = who.team ?? (await cloud("models.ofTeam", { token: who.token, team: null })).team;
@@ -171,11 +180,8 @@ export async function subjectOptions(who: { token: string; team: Team }, uuid: s
   const f = run.analysis?.findings.find((x) => x.id === findingId);
   if (!f || !canRewrite(run, f)) throw new CloudError("invalid", NOT_REWRITABLE);
   const subject = run.setup.subject!, email = await emailOfTest({ token: who.token, team }, subject), people = run.setup.personas.length;
-  const { options, set, kept } = await writtenOnce<SubjectOption>({ token: who.token, team }, { uuid, finding: findingId, host: stored.host }, { signal, fresh, wait }, (late, before) => writeSubjects(gateway(who.token, team, act("rewrite", "Wrote subject lines")), t.use.prepare, {
+  const write = (brain: Brain, before: SubjectOption[] | null, stop: AbortSignal) => writeSubjects(brain, t.use.prepare, {
     subject: subject.title, preview: email.preview, text: email.text, finding: f, quotes: quotesOf(run, f), audience: run.setup.audience?.name ?? "", ...(before ? { before } : {}),
-  }, late));
-  // The original and each option is a whole test with the same people. Each may spend what `subjectVersions` will give it,
-  // and `total` is what they may spend together, which the dialog says before anything starts.
-  const sides = options.length + 1, cost = sideCost(t, people, run.setup), each = sideLimit(stored.limit / DOLLAR, sides, cost);
-  return { original: { subject: subject.title, preview: email.preview }, options, set, kept, more: writingCost(t), people, limit: { each, total: Math.round(each * sides * 100) / 100, low: !(each >= MIN_LIMIT) }, estimate: sides * cost };
+  }, stop);
+  return { t, team, stored, run, subject, email, people, write };
 }

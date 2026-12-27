@@ -2,7 +2,7 @@
 // edits them and tests them beside the original with the same viewers in the same feed. A picture or a video is never sent or changed.
 import "server-only";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { chatApp, ClaudeError, declined, graphemes, kindOf, newRun, object, POST_LIMITS, problem, readPost, replyText, socialChecks, string, unreadable, usualReason, type Brain, type Finding, type Json, type Message, type Post, type Run, type Setup, type Subject } from "@climbos/engine";
+import { chatApp, ClaudeError, declined, graphemes, KINDS, kindOf, newRun, object, POST_LIMITS, problem, readPost, replyText, socialChecks, string, unreadable, usualReason, type Brain, type Finding, type Json, type Message, type Post, type Run, type Setup, type Subject } from "@climbos/engine";
 import type { Args, Result } from "@climbos/cloud/client";
 import { DOLLAR } from "@climbos/cloud/money";
 import { limitSaid } from "@/lib/format";
@@ -13,9 +13,9 @@ import { CONTROL, MIN_LIMIT, sideLimit } from "@/lib/subject-lines";
 import { cloud, CloudError } from "./cloud";
 import { act, gateway } from "./people";
 import { linked, material } from "./results";
-import { cleanWhy, quotesOf, writtenOnce } from "./rewrite";
+import { cleanWhy, quotesOf, setOf, writtenOnce } from "./rewrite";
 import { invented, WHO } from "./rewrite-ad";
-import { AdRun, asShown, assemble, peopleIn, sideCost } from "./tests";
+import { AdRun, asShown, assemble, byChat, macMisses, macRefuses, peopleIn, sideCost, type VersionsBy } from "./tests";
 
 export { canRewriteSocial, NOT_REWRITABLE_SOCIAL } from "@/lib/post-words";
 export type TextOption = PostWords & { why: string };
@@ -143,23 +143,29 @@ const readRun = (stored: Stored): Run => ({ ...assemble(stored), status: stored.
  * Written on the team's prepare model and charged as "Subject lines, headlines and post text" in Spending. Members and up. Asked twice at once, it
  * pays once, and options already written come back for half an hour. `fresh`, `set`, `kept` and `more` work as in `adOptions`.
  */
-export async function socialOptions(who: { token: string; team: Team }, uuid: string, findingId: string, signal: AbortSignal, fresh?: string, wait?: boolean) {
+export async function socialOptions(who: { token: string; team: Team }, uuid: string, findingId: string, signal: AbortSignal, fresh?: string, wait?: boolean, /** What a chat app wrote. */ made?: TextOption[]) {
+  const { t, team, stored, run, post, people, write } = await socialAsk(who, uuid, findingId);
+  const { options, set, kept } = made ? { options: made, set: setOf(made), kept: true } : await writtenOnce<TextOption>({ token: who.token, team }, { uuid, finding: findingId, host: stored.host }, { signal, fresh, wait }, (late, before) => write(gateway(who.token, team, act("rewrite", "Wrote post text")), before, late));
+  // The original and each option is a whole test with the same people. Each may spend what `socialVersions` will give it.
+  const sides = options.length + 1, cost = sideCost(t, people, run.setup), each = sideLimit(stored.limit / DOLLAR, sides, cost);
+  return {
+    original: { text: post.text, headline: post.headline }, options, set, kept, more: made ? 0 : writingCost(t), people, feed: post.style, ad: post.sponsored,
+    shows: post.video ? "video" as const : post.pictures.length > 1 ? "pictures" as const : post.pictures.length ? "picture" as const : null,
+    limit: { each, total: Math.ceil(each * sides * 100 - 1e-6) / 100, low: !(each >= MIN_LIMIT) }, estimate: sides * cost,
+  };
+}
+/** What there is to write, for the team's own model or for a chat app. */
+export async function socialAsk(who: { token: string; team: Team }, uuid: string, findingId: string) {
   const t = await cloud("teams.get", { token: who.token, team: who.team });
   if (t.role === "viewer") throw new CloudError("forbidden", "Viewers can’t write post text. Ask a member to do it.");
   const team = who.team ?? (await cloud("models.ofTeam", { token: who.token, team: null })).team;
   const stored = await cloud("runs.get", { token: who.token, team, uuid }), run = readRun(stored), f = run.analysis?.findings.find((x) => x.id === findingId);
   if (!f || !canRewriteSocial(run, f)) return bad(NOT_REWRITABLE_SOCIAL);
   const post = readPost(run.setup.subject!), people = run.setup.personas.length;
-  const { options, set, kept } = await writtenOnce<TextOption>({ token: who.token, team }, { uuid, finding: findingId, host: stored.host }, { signal, fresh, wait }, (late, before) => writeTexts(gateway(who.token, team, act("rewrite", "Wrote post text")), t.use.prepare, {
+  const write = (brain: Brain, before: TextOption[] | null, stop: AbortSignal) => writeTexts(brain, t.use.prepare, {
     post, finding: f, quotes: quotesOf(run, f), audience: run.setup.audience?.name ?? "", ...(before ? { before } : {}),
-  }, late));
-  // The original and each option is a whole test with the same people. Each may spend what `socialVersions` will give it.
-  const sides = options.length + 1, cost = sideCost(t, people, run.setup), each = sideLimit(stored.limit / DOLLAR, sides, cost);
-  return {
-    original: { text: post.text, headline: post.headline }, options, set, kept, more: writingCost(t), people, feed: post.style, ad: post.sponsored,
-    shows: post.video ? "video" as const : post.pictures.length > 1 ? "pictures" as const : post.pictures.length ? "picture" as const : null,
-    limit: { each, total: Math.ceil(each * sides * 100 - 1e-6) / 100, low: !(each >= MIN_LIMIT) }, estimate: sides * cost,
-  };
+  }, stop);
+  return { t, team, stored, run, post, people, write };
 }
 
 type Starter = { token: string; team: NonNullable<Team>; source: Args<"web", "runs.create">["source"] };
@@ -169,7 +175,7 @@ type Starter = { token: string; team: NonNullable<Team>; source: Args<"web", "ru
  * Nothing is written or paid for here but the tests themselves. The same choice started twice, by a double click or because an answer was lost,
  * gives the comparison there is, unless that was deleted, stopped or failed. A report a chat app made is tested again only on the team's credit.
  */
-export async function socialVersions(who: Starter, uuid: string, options: PostWords[], by: { finding?: string; credit?: boolean } = {}): Promise<Result<"web", "runs.create">> {
+export async function socialVersions(who: Starter, uuid: string, options: PostWords[], by: { finding?: string } & VersionsBy = {}): Promise<Result<"web", "runs.create">> {
   if (!options.length) return bad("Choose a version of the words to test.");
   if (options.length > 2) return bad("Test at most two new versions of the words.");
   const t = await cloud("teams.get", { token: who.token, team: who.team });
@@ -180,9 +186,9 @@ export async function socialVersions(who: Starter, uuid: string, options: PostWo
   const post = readPost(before.setup.subject!), ad = post.sponsored, rules = { feed: post.style, ad, part: partOf(f, ad) };
   const trouble = options.map((o, n) => wordsTrouble(o, post, rules, options[n - 1])).find((x) => x !== null);
   if (trouble) return bad(trouble);
-  const chosen = options.map((o) => tidyWords(o, ad)), base = await sharedSetup(who, before, t, stored.limit, chosen.length + 1, by.credit), subject = base.subject!;
+  const chosen = options.map((o) => tidyWords(o, ad)), base = await sharedSetup(who, before, t, stored.limit, chosen.length + 1, by), subject = base.subject!;
   const sides: Setup[] = [base, ...chosen.map((o) => ({ ...base, subject: { ...subject, text: o.text, fields: { ...subject.fields, ...(o.headline || subject.fields.headline ? { headline: o.headline } : {}) } } }))];
-  return await startedOnce(who, [uuid, by.finding ?? null, chosen], (key) => startSides(who, stored.host, sides, key));
+  return await startedOnce(who, [uuid, by.finding ?? null, chosen], (key) => startSides(who, stored.host, sides, key, by.chat));
 }
 
 // How `adVersions` in tests.ts prepares and starts its sides, for a post.
@@ -190,23 +196,25 @@ export async function socialVersions(who: Starter, uuid: string, options: PostWo
  * What every side shares: the stored setup with its share of the spending limit, one seed, and the original visits' reasons, without a second group
  * a condition or what a panel remembers. Refuses a chat app's report unless credit was chosen.
  */
-async function sharedSetup(who: Starter, before: Run, t: Pick<Result<"web", "teams.get">, "use" | "pays">, limit: number, count: number, credit?: boolean): Promise<Setup> {
+async function sharedSetup(who: Starter, before: Run, t: Pick<Result<"web", "teams.get">, "use" | "pays">, limit: number, count: number, by: VersionsBy = {}): Promise<Setup> {
   const subject = before.setup.subject!, made = chatApp(before.setup.visitorModel);
-  if (made && !credit) return bad(`${made} made this report. Choose the team’s credit to test new words.`);
-  const use = made ? (await cloud("models.ofTeam", { token: who.token, team: who.team })).use : null;
-  const models = use && { visitorModel: use.visitors, reportModel: use.report, situationModel: use.situations, checkModel: use.check, prepareModel: use.prepare };
+  const refused = by.chat ? macRefuses(KINDS[subject.type], by) ?? macMisses(before.setup.personas, by) : null;
+  if (refused) return bad(refused);
+  if (made && !by.chat && !by.credit) return bad(`${made} made this report. Choose the team’s credit to test new words.`);
+  const use = made && !by.chat ? (await cloud("models.ofTeam", { token: who.token, team: who.team })).use : null;
+  const models = by.chat ? byChat(by.chat) : use && { visitorModel: use.visitors, reportModel: use.report, situationModel: use.situations, checkModel: use.check, prepareModel: use.prepare };
   const total = limit / DOLLAR, each = sideLimit(total, count, sideCost(t, before.setup.personas.length, before.setup));
-  if (!(each >= MIN_LIMIT)) return bad(`This test’s limit of ${limitSaid(total)} is too low for ${count} versions. Each needs at least ${limitSaid(MIN_LIMIT)}.`);
+  if (!by.chat && !(each >= MIN_LIMIT)) return bad(`This test’s limit of ${limitSaid(total)} is too low for ${count} versions. Each needs at least ${limitSaid(MIN_LIMIT)}.`);
   // The seed places the post and the others around it, so every side has them alike. Someone who never got a reason has the engine's own on every side.
   const seed = subject.fields.seed || randomBytes(4).toString("hex"), situations = Object.fromEntries(before.visits.map((v) => [v.id, v.situation || usualReason(kindOf(before.setup))]));
   return { ...before.setup, ...models, spendLimit: each, condition: undefined, confirm: undefined, remembers: undefined, situations, subject: { ...subject, fields: { ...subject.fields, seed } } };
 }
 /** Starts every side as one comparison, the original first. Sent once more when no answer came: the ids and the key are the same, so it is made once. */
-async function startSides(who: Starter, host: string, sides: Setup[], key: string) {
+async function startSides(who: Starter, host: string, sides: Setup[], key: string, chat?: string) {
   const base = sides[0]!, [first, other, ...more] = sides.map(asShown).map((setup) => { const id = randomUUID(); return { uuid: id, host, body: JSON.stringify({ ...newRun(id, setup), visits: [] }) }; });
   const args: Args<"web", "runs.create"> = {
-    // Always on climbOS servers: the feed is climbOS's own scene, and every side has to be played the same way to be compared.
-    token: who.token, team: who.team, ...first!, visitors: peopleIn(base), limit: Math.round(base.spendLimit * DOLLAR), date: Date.now(), source: who.source, place: "cloud",
+    // On climbOS servers but for a chat app: the feed is climbOS's own scene, and every side has to be played the same way to be compared.
+    token: who.token, team: who.team, ...first!, visitors: peopleIn(base), limit: Math.round(base.spendLimit * DOLLAR), date: Date.now(), ...(chat ? { source: "chat" as const, place: "mac" as const, chat } : { source: who.source, place: "cloud" as const }),
     kind: base.quick ? "quick" : "full", audience: base.audience, other: { ...other!, relation: "versions" }, more: more.length ? more : undefined, key,
   };
   return { made: await new AdRun({ ...who, key }, null).create(() => cloud("runs.create", args)), sent: args.uuid };

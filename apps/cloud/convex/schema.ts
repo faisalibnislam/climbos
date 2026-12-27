@@ -607,7 +607,7 @@ export default defineSchema({
    */
   chatJobs: defineTable({
     team: v.id("teams"), by: v.id("users"), uuid: v.string(),
-    kind: v.union(v.literal("visitors"), v.literal("describe"), v.literal("ask"), v.literal("askAll"), v.literal("search"), v.literal("match"), v.literal("assistant")),
+    kind: v.union(v.literal("visitors"), v.literal("describe"), v.literal("ask"), v.literal("askAll"), v.literal("search"), v.literal("match"), v.literal("assistant"), v.literal("suggest"), v.literal("translate"), v.literal("rewrite")),
     /** For Spending and the waiting line, such as "Created 10 visitors". */
     label: v.string(),
     /** The chat app it was meant for, then the one that took it. */
