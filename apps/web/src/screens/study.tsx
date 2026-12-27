@@ -9,7 +9,7 @@ import { calm } from "@/lib/calm";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { download as fetchFile } from "@/lib/download";
 import { plural, when } from "@/lib/format";
-import { colorOf, differences, everyone, findingsOf, gradeOf, lead, leaving, leftWords, manyOf, matrix, mergedRun, onlyOne, overallOf, type MergedFinding, type Part } from "@/lib/study";
+import { colorOf, differences, everyone, findingsOf, gradeOf, insteadOfGrade, lead, leaving, leftWords, manyOf, matrix, mergedRun, noGradeSaid, onlyOne, overallOf, type MergedFinding, type Part } from "@/lib/study";
 import { ChatJob, queueChat, useLocalMcp } from "./chat-app";
 import { StudySummary } from "./study-summary";
 import { UsefulVote } from "./useful-vote";
@@ -20,6 +20,7 @@ import { KindWords, reportTabs, RunHost, typeLook, wordsOf, type Tab as ReportTa
 import { severity } from "./problems";
 import { ButtonLinkText, Chart, Groups, Point, Section, Technical, type Entry, type Go } from "./report";
 import { VisitorsTab } from "./visitors-extra";
+import { stageOf } from "./live";
 import { StepPicture } from "./test";
 import { CommentButton, CommentsPanel, CommentsProvider, CommentsToggle, type Anchor } from "./comments";
 import { Badge } from "./visitors";
@@ -87,7 +88,7 @@ function Combined({ study, running }: { study: Study; running: boolean }) {
   const [chosen, setChosen] = useState<Weight | null>(null), weight = chosen ?? study.weight;
   const over = !running, loading = parts.length < finished.length, done = over && !loading && study.audiences.every((a) => !a.test || a.test.status === "finished");
   const matching = useMatching(study, over && !loading && parts.length > 1);
-  const setup = parts[0]?.run.setup, subject = setup?.subject, tabs = reportTabs({ subject }), words = wordsOf({ subject });
+  const setup = parts[0]?.run.setup, subject = setup?.subject ?? asSubject(study.subject), tabs = reportTabs({ subject }), words = wordsOf({ subject });
   const asked = q.get("tab") as Tab, tab = tabs.some((t) => t.id === asked) ? asked : "overview";
   const go: Go = (t, visitor, step) => { const p = new URLSearchParams(t === "overview" ? {} : { tab: t }); if (visitor) { p.set("visitor", visitor); p.set("step", String(step ?? 0)); } history.replaceState(null, "", `${location.pathname}${p.size ? `?${p}` : ""}`); };
   const weigh = (w: Weight) => { setChosen(w); if (spends(role)) void call("studies.setWeight", { team, uuid: study.uuid, weight: w }).then(() => { setError(null); refresh("studies.get", "projects.list"); }, (e: Error) => { setChosen(null); setError(`The weighting wasn’t saved. ${e.message}`); }); };
@@ -164,14 +165,17 @@ function useMatching(study: Study, ready: boolean) {
   };
 }
 
+/** What the test is of, from the list, before the first report is there to say it. */
+const asSubject = (s: Study["subject"]) => (s ? ({ type: s.type, title: s.title, files: [], fields: s.form ? { form: s.form } : {} } as unknown as NonNullable<Setup["subject"]>) : undefined);
 function Progress({ study }: { study: Study }) {
+  const setup = { subject: asSubject(study.subject) }, who = wordsOf(setup);
   return (
     <section aria-label="Progress of each audience" className="flex flex-col gap-2.5 rounded-card border border-line-2 p-4">
       <h2 className="text-section-title">Audiences</h2>
       {study.audiences.map((a, n) => (
         <div key={a.run} className="grid items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,200px)_minmax(0,1fr)_auto]">
           <span className="flex min-w-0 items-center gap-2"><span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: colorOf(n) }} /><span className="truncate font-medium">{a.name}</span></span>
-          {a.test ? <span className="flex min-w-0 items-center gap-3"><Meter className="flex-1" value={a.test.status === "finished" ? a.test.visitors : a.test.done} total={a.test.visitors} label={`Progress of ${a.name}`} /><span className="shrink-0 text-meta tabular-nums text-fg-2">{a.test.status === "running" ? (a.test.done ? `${a.test.done} of ${plural(a.test.visitors, "visitor")} done` : (a.test.stage ?? "Getting ready")) : STATUS[a.test.status]}</span></span> : <span className="text-fg-2">Deleted</span>}
+          {a.test ? <span className="flex min-w-0 items-center gap-3"><Meter className="flex-1" value={a.test.status === "finished" ? a.test.visitors : a.test.done} total={a.test.visitors} label={`Progress of ${a.name}`} /><span className="shrink-0 text-meta tabular-nums text-fg-2">{a.test.status === "running" ? (a.test.done ? `${a.test.done} of ${plural(a.test.visitors, who.one, who.many)} done` : (stageOf(setup, a.test.stage) ?? "Getting ready")) : STATUS[a.test.status]}</span></span> : <span className="text-fg-2">Deleted</span>}
           {a.test && <Link href={`/app/tests/${a.run}`} className="text-meta text-sage hover:underline">{LIVE.includes(a.test.status) ? "Watch" : "Open"}</Link>}
         </div>
       ))}
@@ -185,21 +189,21 @@ function Reach({ parts, m, color }: { parts: Part[]; m: MergedFinding; color: (p
 }
 
 function Overview({ parts, color, weight, weigh, merged }: { parts: Part[]; color: (p: Part) => string; weight: Weight; weigh: (w: Weight) => void; merged: MergedFinding[] }) {
-  const overall = overallOf(parts, weight), gaps = differences(parts), agree = parts.length > 1 ? merged.filter(everyone) : [], rows = matrix(parts), leave = leaving(parts);
+  const overall = overallOf(parts, weight), gaps = differences(parts), agree = parts.length > 1 ? merged.filter(everyone) : [], rows = matrix(parts), leave = leaving(parts), counted = insteadOfGrade(parts);
   return (
     <div className="flex flex-col gap-8">
       <section className="grid gap-6 rounded-card border border-line-2 p-5 md:grid-cols-[270px_minmax(0,1fr)]">
         <div className="flex flex-col gap-3">
-          <p className="text-meta text-fg-2">Combined grade</p>
-          {overall === null ? <p className="text-fg-2">No audience has a grade yet.</p> : <div className="flex items-center gap-3"><Grade letter={letter(overall)} size={44} /><span className="text-figure tabular-nums">{whole(overall)}</span></div>}
+          <p className="text-meta text-fg-2">{counted ? counted.title : "Combined grade"}</p>
+          {counted ? <><p className="text-figure tabular-nums">{counted.n} of {counted.of}</p><p className="text-meta text-fg-2">{counted.why}</p></> : overall === null ? <p className="text-fg-2">{noGradeSaid(parts)}</p> : <div className="flex items-center gap-3"><Grade letter={letter(overall)} size={44} /><span className="text-figure tabular-nums">{whole(overall)}</span></div>}
           <Select label="Weighting" className="w-full" value={weight} options={WEIGHTS} title={(w) => weightName(w, manyOf(parts))} onChange={weigh} />
         </div>
-        <ul className="flex flex-col justify-center gap-3" aria-label="Each audience’s grade">
-          {parts.map((p) => { const g = gradeOf(p); return (
+        <ul className="flex flex-col justify-center gap-3" aria-label={counted ? "Each audience by itself" : "Each audience’s grade"}>
+          {parts.map((p, n) => { const g = gradeOf(p), c = counted?.each[n]; return (
             <li key={p.uuid} className="grid grid-cols-[minmax(0,150px)_minmax(0,1fr)_64px] items-center gap-3">
               <Link href={`/app/tests/${p.uuid}`} className="flex min-w-0 items-center gap-2 hover:underline"><span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: color(p) }} /><span className="truncate">{p.name}</span></Link>
-              <span className="h-2 overflow-hidden rounded-full bg-press"><span className="block h-full rounded-full" style={{ width: `${g ?? 0}%`, background: color(p) }} /></span>
-              <span className="text-right tabular-nums">{g === null ? <span className="text-fg-2">No grade</span> : <>{whole(g)} <span className="text-fg-2">{letter(g)}</span></>}</span>
+              <span className="h-2 overflow-hidden rounded-full bg-press"><span className="block h-full rounded-full" style={{ width: `${c ? (c.n / Math.max(1, c.of)) * 100 : g ?? 0}%`, background: color(p) }} /></span>
+              <span className="text-right tabular-nums">{c ? `${c.n} of ${c.of}` : g === null ? <span className="text-fg-2">No grade</span> : <>{whole(g)} <span className="text-fg-2">{letter(g)}</span></>}</span>
             </li>
           ); })}
         </ul>

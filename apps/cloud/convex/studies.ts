@@ -58,9 +58,10 @@ export async function gradeOf(ctx: QueryCtx | MutationCtx, s: Doc<"studies">, ro
   return { tests, cut, score: tests.every((r) => r && r.status === "finished") ? combined(parts, s.weight) : null };
 }
 async function shape(ctx: QueryCtx, s: Doc<"studies">, user?: Doc<"users">, room?: Budget) {
-  const { tests, score } = await gradeOf(ctx, s, room);
+  const { tests, score } = await gradeOf(ctx, s, room), one = tests.find((r) => r !== null);
   return {
     uuid: s.uuid, host: s.host, project: await nameOf(ctx, s.team, s.host), weight: s.weight as Weight, createdAt: s.createdAt, score, mine: Boolean(user && s.by === user._id),
+    /** What every audience got, for the words of a page none of whose reports is there yet. */ subject: one?.subject ? { type: one.subject, title: one.title ?? "", form: one.form ?? null } : null,
     matching: s.matching ? (JSON.parse(s.matching) as string[][]) : null, matchingFailed: s.matchingFailed === true,
     audiences: s.audiences.map((a, n) => ({ set: a.set, name: a.name, run: a.run, test: brief(tests[n]!) })),
   };

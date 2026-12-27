@@ -154,7 +154,10 @@ describe("what an email calls a test that isn't of a website", () => {
   test("one that paused, alone and in two groups", async () => {
     const who = await named(); await save(who, await run(who, story), { status: "paused", pause: "limit" });
     expect((await only(who)).subject).toBe("Your test of your short story is paused");
-    const other = await named(), [a] = await two(other, podcast); await save(other, a, { status: "paused", pause: "limit" });
+    const other = await named(), [a] = await two(other, podcast), { study: uuid } = (await other.t.run((c) => c.db.query("runs").first()))!;
+    // The page of the two groups knows what they get before the first report is there.
+    expect(await other.t.query(i.studies.get, { token: other.token, team: other.team, uuid: uuid! })).toMatchObject({ project: "My tests", subject: { type: "spoken", title: "", form: "episode" } });
+    await save(other, a, { status: "paused", pause: "limit" });
     expect((await only(other)).subject).toBe("Your test of two groups on your podcast episode is paused");
   });
   test("the email to a client, and the words of a mention, a week and a channel", async () => {

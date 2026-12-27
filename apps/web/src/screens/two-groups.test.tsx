@@ -10,12 +10,14 @@ const { EVERY, twoOf } = await import("./two-groups.fixture"), { StudyReport } =
 const plain = (html: string) => html.replace(/<style>.*?<\/style>/gs, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 const file = (run: Run) => plain(studyHtml(twoOf(run), { host: "Norrland", weight: "visitors", matching: null, brand: null, date: "2026-12-27T00:00:00Z" }));
 const shown = () => { const page = document.body.cloneNode(true) as HTMLElement; page.querySelectorAll("style").forEach((s) => s.remove()); return page.textContent.replace(/\s+/g, " "); };
-const study = (run: Run, more: object = {}, test: object = {}) => ({ uuid: "s", host: "~key", project: "Norrland", weight: "visitors", createdAt: 1, matching: [], matchingFailed: false, subject: run.setup.subject?.type ?? null, ...more, audiences: ["Students", "Parents"].map((n) => ({ name: n, set: n, run: n, test: { status: "finished", visitors: run.visits.length, done: run.visits.length, chat: null, stage: null, ...test } })) });
-/** The page itself, on one of its tabs. */
+const study = (run: Run, more: object = {}, test: object = {}) => ({ uuid: "s", host: "~key", project: "Norrland", weight: "visitors", createdAt: 1, matching: [], matchingFailed: false, subject: run.setup.subject ? { type: run.setup.subject.type, title: run.setup.subject.title, form: run.setup.subject.fields.form ?? null } : null, ...more, audiences: ["Students", "Parents"].map((n) => ({ name: n, set: n, run: n, test: { status: "finished", visitors: run.visits.length, done: run.visits.length, chat: null, stage: null, ...test } })) });
+let opened = 0;
+/** The page itself, on one of its tabs. Each time under another id, since the app shows what it knew of one first. */
 async function page(run: Run, search = "", data: object = study(run)) {
   history.replaceState(null, "", `/app/studies/s${search}`);
   server.answer = (fn) => (fn === "studies.get" ? data : fn === "runs.get" ? { body: JSON.stringify({ ...run, visits: [] }), visits: run.visits.map((v) => ({ body: JSON.stringify(v) })), date: 1 } : fn === "studies.ofHost" ? [] : null);
-  await draw(<Team><StudyReport id="s" /></Team>); await wait(20);
+  await draw(<Team team={`t${++opened}`}><StudyReport id={`s${opened}`} /></Team>);
+  for (let n = 0; n < 20 && /Opening the/.test(shown() || "Opening the"); n++) await wait(20);
   const text = shown(); await clear(); return text;
 }
 /** What only fits some types. Two of them, a job site and the profile people come back to, say it in their own reports too. */
@@ -43,9 +45,28 @@ test("a report without a title is headed with what was tested, alone, for two gr
     await draw(<Team><Report run={run} info={info as never} testAgain={() => {}} testFully={() => {}} /></Team>); expect([name, heading()]).toEqual([name, says]); await clear();
     await draw(<Team><Report run={run} info={{ ...info, name: "Third draft" } as never} testAgain={() => {}} testFully={() => {}} /></Team>); expect([name, heading()]).toEqual([name, "Third draft"]); await clear();
     history.replaceState(null, "", "/app/studies/s"); server.answer = (fn) => (fn === "studies.get" ? study(run) : fn === "runs.get" ? { body: JSON.stringify({ ...run, visits: [] }), visits: run.visits.map((v) => ({ body: JSON.stringify(v) })), date: 1 } : null);
-    await draw(<Team><StudyReport id="s" /></Team>); await wait(20); expect([name, heading()]).toEqual([name, says]); await clear();
+    await draw(<Team team={name}><StudyReport id={name} /></Team>); await wait(20); expect([name, heading()]).toEqual([name, says]); await clear();
     // An older kind's exported report stays as it was.
     if (!["page", "newsletter"].includes(name)) for (const html of [reportHtml({ ...run, site: undefined }), slidesHtml({ ...run, site: undefined })]) expect(/<title>(.*?)<\/title>/.exec(html)![1]).toContain(says);
+  }
+});
+test("what nobody grades says why, and shows the number that counts instead", async () => {
+  for (const [name, title, why] of [["look name", "Kept the name", "a passing look is counted, not graded"], ["idea idea", "Would change to it", "whether people would change to it says more"], ["shelf packaging", "Took it", "people chose between several things"]] as const) {
+    const run = EVERY.find(([n]) => n === name)![2]();
+    for (const all of [await page(run), file(run)]) { expect([name, all.includes("No audience has a grade yet")]).toEqual([name, false]); expect(all).toContain(why); expect(all).toContain(title); expect(all).toMatch(/\d+ of 20/); }
+  }
+  // One that can be graded and has no grade still says so.
+  const { setup, ...rest } = EVERY.find(([n]) => n === "website")![2](), none = { ...rest, setup: { ...setup, condition: "slow" } } as Run;
+  expect(file(none)).toContain("No audience has a grade yet.");
+});
+test("while both groups are still at it, the page speaks of what they are doing", async () => {
+  for (const [name, says] of [["story shortStory", "Readers are reading"], ["song vocals", "Listeners are listening"], ["idea idea", "People are answering"], ["shelf listing", "Shoppers are choosing"], ["newsletter", "Readers are reading"], ["website", "Visitors are browsing"]] as const) {
+    const run = EVERY.find(([n]) => n === name)![2](" "), now = study(run, {}, { status: "running", done: 0, visitors: 8, stage: "Visitors are browsing" });
+    now.audiences[1]!.test.done = 3;
+    const part = await page(run, "", now);
+    expect(part).toContain(says);
+    if (name === "website") continue;
+    expect(strays(run, part)).toEqual([]); expect(part).toMatch(/3 of 8 (?:readers|listeners|people|shoppers) done/);
   }
 });
 test("a song is counted by who got to the end, and by why the others stopped", () => {

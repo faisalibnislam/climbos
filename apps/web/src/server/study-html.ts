@@ -3,7 +3,7 @@ import "server-only";
 import type { Weight } from "@climbos/cloud/audiences";
 import { reachOf } from "@climbos/cloud/audiences";
 import { escapeHtml as e, letter, pageCss, title, vars, whole, withoutRivals, type Brand } from "@climbos/engine";
-import { AUDIENCE_HEX, differences, findingsOf, gradeOf, lead, leaving, leftWords, manyOf, matrix, overallOf, type Part } from "@/lib/study";
+import { AUDIENCE_HEX, differences, findingsOf, gradeOf, insteadOfGrade, lead, leaving, leftWords, manyOf, matrix, noGradeSaid, overallOf, type Part } from "@/lib/study";
 import { studySummary } from "@/lib/study-summary";
 
 const css = `${vars}${pageCss}
@@ -23,7 +23,7 @@ function five(parts: Part[], merged: ReturnType<typeof findingsOf>, overall: num
   const x = studySummary(parts, merged);
   if (!x) return "";
   const rows: [string, string][] = [
-    ["Grade", overall === null ? "No audience has a grade yet." : `<b>${letter(overall)}</b>, ${whole(overall)} of 100 for all audiences.${x.weakest ? ` Lowest: ${e(x.weakest.name)}, ${whole(x.weakest.grade)}.` : ""}`],
+    ["Grade", overall === null ? e(noGradeSaid(parts)) : `<b>${letter(overall)}</b>, ${whole(overall)} of 100 for all audiences.${x.weakest ? ` Lowest: ${e(x.weakest.name)}, ${whole(x.weakest.grade)}.` : ""}`],
     ["Top problems", x.problems.length ? `<ol>${x.problems.map((p) => `<li>${e(p.title)} <span class=muted>${p.hit} of ${p.of}</span></li>`).join("")}</ol>` : "No problems stood out."],
     ["Best thing", x.best ? `${e(x.best.title)}. <span class=muted>${e(x.best.detail)}${x.best.audience ? ` (${e(x.best.audience)})` : ""}</span>` : "Nothing stood out."],
     ["Do first", x.first ? `${e(x.first.title)}${x.first.fix === null ? "" : ` <span class=muted>${e(x.first.fix)}</span>`}` : "Nothing urgent."],
@@ -36,14 +36,14 @@ export function studyHtml(named: Part[], o: { host: string; weight: Weight; matc
   // A file or a shared page can go anywhere, so it names no other business.
   const parts = named.map((p) => ({ ...p, run: withoutRivals(p.run) }));
   const color = (n: number) => AUDIENCE_HEX[n % AUDIENCE_HEX.length]!, dot = (n: number) => `<span class=dot style="background:${color(n)}"></span>`;
-  const overall = overallOf(parts, o.weight), merged = findingsOf(parts, o.weight, o.matching), gaps = differences(parts), rows = matrix(parts), leave = leaving(parts), who = manyOf(parts);
+  const overall = overallOf(parts, o.weight), merged = findingsOf(parts, o.weight, o.matching), gaps = differences(parts), rows = matrix(parts), leave = leaving(parts), who = manyOf(parts), counted = insteadOfGrade(parts);
   const when = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: o.timeZone ?? "UTC" }).format(new Date(o.date));
   const head = (first: string) => `<tr><th>${first}</th>${parts.map((p, n) => `<th>${dot(n)}${e(p.name)}</th>`).join("")}</tr>`;
   const reach = (m: (typeof merged)[number]) => `<p class=reach>${parts.map((p, n) => `<span>${dot(n)}${e(p.name)} ${m.reach[n]!.hit}/${m.reach[n]!.of}</span>`).join("")}</p>`;
   const body = [
     o.brand ? `<div class=brand>${o.brand.logo ? `<img alt="" src="${o.brand.logo}">` : ""}<b>${e(o.brand.company)}</b></div>` : "",
     `<h1>${e(o.host)}: ${parts.length} audiences</h1><p class=sub>${e(when)} · ${o.weight === "equal" ? "Each audience counts the same" : `Weighted by number of ${who}`}</p>`,
-    `<section><div class=grade>${overall === null ? "<span>No grade</span>" : `<b>${whole(overall)}</b><span>${letter(overall)}</span>`}</div><div class=bars>${parts.map((p, n) => { const g = gradeOf(p); return `<div class=bar><span>${dot(n)}${e(p.name)}</span><i><s style="width:${g ?? 0}%;background:${color(n)}"></s></i><em>${g === null ? "No grade" : `${whole(g)} ${letter(g)}`}</em></div>`; }).join("")}</div></section>`,
+    `<section><div class=grade>${counted ? `<b>${counted.n} of ${counted.of}</b><span>${e(counted.title)}</span>` : overall === null ? "<span>No grade</span>" : `<b>${whole(overall)}</b><span>${letter(overall)}</span>`}</div><div class=bars>${parts.map((p, n) => { const g = gradeOf(p), c = counted?.each[n]; return `<div class=bar><span>${dot(n)}${e(p.name)}</span><i><s style="width:${c ? Math.round((c.n / Math.max(1, c.of)) * 100) : g ?? 0}%;background:${color(n)}"></s></i><em>${c ? `${c.n} of ${c.of}` : g === null ? "No grade" : `${whole(g)} ${letter(g)}`}</em></div>`; }).join("")}</div></section>`,
     five(parts, merged, overall),
     `<section><h2>Where they differ</h2>${gaps.length ? `<ul class=plain>${gaps.map((d) => `<li>${e(d.text)}<span class=tag>${d.gap.likely ? "Likely real" : "Could be chance"}</span></li>`).join("")}</ul>` : `<p class=muted>No gaps big enough to show. A gap shows when both audiences have at least 5 ${who} who finished and are more than 5 points apart.</p>`}</section>`,
     `<section><h2>Audiences side by side</h2><table>${head("Measure")}${rows.map((r) => `<tr><td>${e(r.measure.title)}</td>${r.cells.map((c) => `<td>${e(c.text)}</td>`).join("")}</tr>`).join("")}</table></section>`,

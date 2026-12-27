@@ -1,6 +1,6 @@
 // The combined report of an audience test, counted from each audience's visits. The page and the exported file share it.
 import { combined, gap, merge, reached, type Gap, type Merged, type Weight } from "@climbos/cloud/audiences";
-import { byParts, completed, countedIn, factsOf, grasped, ids, judged, leaveTitle, MARKS, overProblem, reportWords, scorecard, toTheEnd, type Finding, type Leave, type Run, type Visit } from "@climbos/engine";
+import { byParts, completed, countedIn, factsOf, mainCount, NO_MARK, grasped, ids, judged, leaveTitle, MARKS, overProblem, reportWords, scorecard, toTheEnd, type Finding, type Leave, type Run, type Visit } from "@climbos/engine";
 
 export type Part = { name: string; set: string; uuid: string; run: Run };
 /** Each audience's colour, in the order it was added. Always shown with its name. */
@@ -9,6 +9,15 @@ export const AUDIENCE_HEX = ["#4d6043", "#2f6670", "#a3470b", "#94c256", "#2f3c2
 export const colorOf = (n: number) => AUDIENCE_COLORS[n % AUDIENCE_COLORS.length]!;
 
 export const gradeOf = (p: Part) => scorecard(p.run)?.overall ?? null;
+/** What the top of a combined report says in place of a grade when nobody gets one: the number each audience is told apart by. Null for everything that is graded. */
+export function insteadOfGrade(parts: Part[]): { title: string; why: string; n: number; of: number; each: { n: number; of: number }[] } | null {
+  const kind = parts[0] && countedIn(parts[0].run);
+  if (!kind) return null;
+  const each = parts.map((p) => ({ n: mainCount(p.run)!.who.length, of: completed(p.run).length }));
+  return { title: mainCount(parts[0]!.run)!.title, why: NO_MARK[kind], n: each.reduce((t, x) => t + x.n, 0), of: each.reduce((t, x) => t + x.of, 0), each };
+}
+/** What the line of the grade says without one. */
+export const noGradeSaid = (parts: Part[]): string => insteadOfGrade(parts)?.why ?? "No audience has a grade yet.";
 export const overallOf = (parts: Part[], weight: Weight) => combined(parts.map((p) => ({ score: gradeOf(p), visitors: completed(p.run).length })), weight);
 
 /** Whether there is no end anybody could get to: everything but a work met part by part. */
