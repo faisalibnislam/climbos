@@ -238,7 +238,7 @@ function MediaForm({ d, set, team }: FormProps & { team: TeamId }) {
       <section className="flex flex-col gap-3">
         <h2 className="text-section-title">{HEADING[s.type]}</h2>
         <MediaOf {...one} links={links} />
-        {!linked && <Note>Your file stays on this computer. Only a small copy of it is sent.</Note>}
+        <Note>{linked ? "What climbOS writes down of it is deleted 30 days after the test." : "Your file stays on this computer. Only a small copy of it is sent. That copy is deleted 30 days after the test."}</Note>
         <MayTest what={s.type === "video" ? "videos" : "recordings"} />
       </section>
       <section className="flex flex-col gap-4">

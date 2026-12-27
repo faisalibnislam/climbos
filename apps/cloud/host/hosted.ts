@@ -1,6 +1,6 @@
 // What whoever plays a test does around the engine: builds the test from its claim, saves it as it goes, passes its pictures and files,
 // keeps its lease and obeys its owner. The runner, the Mac app's helper and a Convex action are such hosts.
-import { campaignSetup, completed, everyVisit, gradeScale, HAND_OVER, isComplete, landingSetup, RunEngine, scorecard, Stopped, type Brain, type EngineTools, type Leaning, type Progress, type Run, type Store, type Visit } from "@climbos/engine";
+import { campaignSetup, completed, everyVisit, gradeScale, HAND_OVER, isComplete, kindOf, landingSetup, RunEngine, scorecard, shownPictures, Stopped, type Brain, type EngineTools, type Leaning, type Progress, type Run, type Store, type Visit } from "@climbos/engine";
 import { CloudError, type Result } from "../client";
 import { bodyOf, memoriesOf, signalsOf } from "./body";
 import { send, type Cloud, type Gateway } from "./send";
@@ -115,6 +115,8 @@ export function host(c: Claimed, o: Hosting, tools: (at: At) => Playing): { engi
         uuid, by, body: bodyOf(r), status: r.status === "running" && pause ? "paused" : r.status, pause,
         stage: progress ? (progress.detail ?? words[progress.stage]) : "", done: doneIn(full), visits: [],
         ...(card ? { score: card.overall, scale: gradeScale(full) } : {}), ...counts, ...(r.analysis ? { headline: r.analysis.headline } : r.failure ? { headline: r.failure } : {}),
+        // What was sent for such a test is deleted 30 days later, but for the pictures its report shows.
+        ...(["finished", "interrupted", "failed"].includes(r.status) && kindOf(r.setup).reads ? { shown: shownPictures(full) } : {}),
         ...memoriesOf({ ...r, visits: full.visits }),
       }));
     },

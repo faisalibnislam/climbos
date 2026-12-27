@@ -1,0 +1,69 @@
+// What people send of a work that may not be out yet: the text, small copies, stills, and what was written down of its sound. It is deleted 30 days after the
+// test, or at once when somebody asks. The report stays, with its short quotes and the pictures it shows, and so do the visitors' own notes.
+import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internal } from "./_generated/api";
+import { internalMutation, type MutationCtx } from "./_generated/server";
+import { changeBody } from "./bodies";
+import { DAY } from "./lib";
+import { forgetClip } from "./listen";
+import { isRead } from "./runs";
+
+/** How long they are kept after a test ended, as the privacy page says. */
+export const KEEP_FILES = 30 * DAY;
+/** What the end of a test adds to its row. Counted anew when one that was stopped writes its report after all. */
+export const untilGone = (run: Pick<Doc<"runs">, "subject">, now = Date.now()) => (isRead(run.subject) ? { filesUntil: now + KEEP_FILES } : {});
+
+/** Deletes an uploaded file and what was written down of it. */
+export async function eraseAsset(ctx: MutationCtx, asset: Doc<"assets">) {
+  await forgetClip(ctx, asset);
+  // A clip goes from storage as soon as it was listened to, and only its row is left.
+  if (await ctx.db.system.get(asset.file)) await ctx.storage.delete(asset.file);
+  await ctx.db.delete(asset._id);
+}
+/** Whether another test of the team still needs a file. One whose files are gone has let go of all but the pictures its report shows. */
+async function needed(ctx: MutationCtx, asset: Id<"assets">, by: Id<"runs">) {
+  for await (const link of ctx.db.query("runAssets").withIndex("by_asset", (q) => q.eq("asset", asset))) {
+    if (link.run === by) continue;
+    const other = await ctx.db.get(link.run);
+    if (other && !other.deletedAt) return true;
+  }
+  return false;
+}
+/** The opening of the work, which the answer key was written from, stands in the stored test. The report never shows it. */
+function withoutText(body: string): string {
+  try {
+    const run = JSON.parse(body) as { audit?: { pages?: { text?: string }[] } };
+    return run.audit?.pages?.some((p) => p.text) ? JSON.stringify({ ...run, audit: { ...run.audit, pages: run.audit.pages.map((p) => ({ ...p, text: "" })) } }) : body;
+  } catch { return body; }
+}
+
+/** Deletes what was sent for a test that is over, but for what its own report shows and what another test still needs. That goes with the other test's. */
+export async function eraseFiles(ctx: MutationCtx, run: Doc<"runs">) {
+  const shown = new Set(run.shown ?? []);
+  for (const link of await ctx.db.query("runAssets").withIndex("by_run", (q) => q.eq("run", run._id)).take(200)) { // an hour of film has 134
+    const asset = await ctx.db.get(link.asset);
+    if (asset?.mime.startsWith("image/") && (shown.has(asset.name) || shown.has(asset._id))) continue;
+    await ctx.db.delete(link._id);
+    if (asset && !(await needed(ctx, asset._id, run._id))) await eraseAsset(ctx, asset);
+  }
+  if (run.link) {
+    const { team, link } = run, others = await ctx.db.query("runs").withIndex("by_team_link", (q) => q.eq("team", team).eq("link", link)).take(200);
+    // ";" comes right after ":", so these are all the stretches of that film.
+    if (!others.some((r) => r._id !== run._id && !r.deletedAt && !r.filesGone)) for (const h of await ctx.db.query("heard").withIndex("by_key", (q) => q.eq("team", team).gte("key", `youtube:${link}:`).lt("key", `youtube:${link};`)).take(20)) await ctx.db.delete(h._id);
+  }
+  await changeBody(ctx, run, withoutText);
+  await ctx.db.patch(run._id, { body: undefined, filesUntil: undefined, filesGone: run.filesGone ?? Date.now() });
+}
+
+/** Every day: the tests whose 30 days are over, one in each step. */
+export const round = internalMutation({
+  args: {}, returns: v.null(),
+  handler: async (ctx) => {
+    const run = await ctx.db.query("runs").withIndex("by_files_until", (q) => q.gt("filesUntil", 0).lte("filesUntil", Date.now())).first();
+    if (!run) return null;
+    await eraseFiles(ctx, run);
+    await ctx.scheduler.runAfter(0, internal.workFiles.round, {});
+    return null;
+  },
+});

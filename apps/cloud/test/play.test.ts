@@ -383,6 +383,23 @@ describe("a test that waits for its owner", () => {
   });
 });
 
+test("a stopped test whose files were deleted still gets its report, from what people said", async () => {
+  // The last of them never gets through the closing questions.
+  before = async (a) => { if (a.tool === "interview" && asked.filter((b) => b.tool === "interview").length === 3) await new Promise(() => {}); };
+  stopClock();
+  const p = await setUp(), uuid = await start(p, p, await story(p));
+  await until(async () => (await rowOf(p, uuid)).done === 2, true);
+  await p.t.mutation(i.runs.control, { ...p.me, uuid, command: "cancel" });
+  await pass(6000);
+  expect((await rowOf(p, uuid)).status).toBe("interrupted");
+  await p.t.mutation(i.runs.deleteFiles, { ...p.me, uuid });
+  before = () => {};
+  await p.t.mutation(i.runs.control, { ...p.me, uuid, command: "finish" });
+  await until(() => over(p, uuid), true);
+  const r = await stored(p, p, uuid);
+  expect([r.status, r.run.analysis!.headline, r.done]).toEqual(["finished", "Fine words", 2]);
+});
+
 describe("the other kinds", () => {
   const pictures = async (p: Place, uuid: string) => { const link = await p.t.query(i.runs.image, { ...p.me, uuid, name: "nothing.jpg" }); expect(link).toBeNull(); return (name: string) => p.t.query(i.runs.image, { ...p.me, uuid, name }); };
   const linked = (all = asked) => [...new Set(all.flatMap((a) => [...a.text.matchAll(/"type":"image","source":\{"type":"(\w+)","url":"([^"]+)"/g)].map((m) => m[2]!)))];
@@ -398,6 +415,10 @@ describe("the other kinds", () => {
     expect(linked()).toEqual([await of("first-1.jpg"), await of("first-2.jpg"), await of("first-3.jpg")]);
     // The work itself is no picture, so it is never given out as one.
     expect(await of("material.json")).toBeNull();
+    // Its host says which pictures the report shows, so the rest can be deleted with the text (deleting.test.ts).
+    expect((await rowOf(p, uuid)).shown).toEqual(["first-1.jpg", "first-2.jpg", "first-3.jpg"]);
+    await p.t.mutation(i.runs.deleteFiles, { ...p.me, uuid });
+    expect([await of("first-1.jpg"), await of("first-4.jpg")]).toEqual([expect.stringMatching(/^https:/), null]);
     expect(await p.t.run((c) => c.db.query("images").collect())).toEqual([]);
   });
   test("a logo, an idea and a shelf are built from what the subject says and its pictures", async () => {

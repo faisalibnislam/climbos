@@ -336,8 +336,6 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
   for (const r of news) {
     const files = subjectFiles(r.body), type = subjectType(r.body) ?? "";
     const media = MEDIA.includes(type);
-    // The files of such a test are deleted 30 days after it, or when somebody asks, and a page that was open since then still names them.
-    if (isRead(type)) for (const a of uniqueAssets(files)) { const id = ctx.db.normalizeId("assets", a), row = id ? await ctx.db.get(id) : null; if (!row || row.team !== team._id) fail("invalid", "The files of that test were deleted, so add the file again."); }
     let videos = 0, emails = 0, works = 0, prepared = 0, clips = 0, unseen = false;
     for (const a of uniqueAssets(files)) {
       const asset = ctx.db.normalizeId("assets", a), row = asset ? await ctx.db.get(asset) : null;
@@ -364,6 +362,8 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
     if (unseen) fail("invalid", "This kind of test can’t show an uploaded picture.");
     if (videos && !media && !PLAYS_VIDEO.includes(type)) fail("invalid", "Only a social ad, a social post or a video test can show a video.");
     if (videos > 1 && !media) fail("invalid", "A test can show one video.");
+    // The files of such a test are deleted 30 days after it, or when somebody asks, and a page that was open since then still names them.
+    if (isRead(type)) for (const a of uniqueAssets(files)) { const id = ctx.db.normalizeId("assets", a), row = id ? await ctx.db.get(id) : null; if (!row || row.team !== team._id) fail("invalid", "The files of that test were deleted, so add the file again."); }
   }
   for (const r of news) if (r.audience) r.audience = { set: r.audience.set.slice(0, 64), name: cut(r.audience.name, 80) };
   for (const r of news) if (r.chat !== undefined) r.chat = r.chat.trim().slice(0, 40) || "Chat app";

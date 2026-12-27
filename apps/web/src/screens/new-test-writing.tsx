@@ -246,7 +246,7 @@ function WritingForm({ d, set, team }: FormProps & { team: TeamId }) {
       <section className="flex flex-col gap-3">
         <h2 className="text-section-title">The text</h2>
         <TextOf s={s} form={form} change={change} />
-        <Note>Nothing is sent until you start, and never your file.</Note>
+        <Note>Nothing is sent until you start, and never your file. What was sent is deleted 30 days after the test.</Note>
         <MayTest />
       </section>
       <section className="flex flex-col gap-4">

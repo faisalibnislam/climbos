@@ -8,6 +8,8 @@ Accounts, teams, credit, tests and sync, on Convex. Every function is internal. 
 
 Two lines of tests wait in the cloud. What needs a browser is for the runner, which `wake.ts` wakes. What is read, watched, heard or looked at part by part is played by an action, `internal.play.look`, with what `host/here.ts` gives it. It plays for 18 minutes, then hands the test to the next action. `wake.tick` starts one for a test whose action died.
 
+What people send of a work (its text, clips, stills, and what was written down of its sound) is deleted 30 days after the test ended, or when somebody presses Delete files (`convex/workFiles.ts`). The report keeps its quotes and the pictures it shows, which the engine lists when the test ends (`shownPictures`). A file another test still needs goes with that test's.
+
     npx convex dev                  # local
     npx tsc --noEmit -p convex
     pnpm test

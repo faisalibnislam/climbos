@@ -375,7 +375,13 @@ export class RunEngine {
     const { run } = this, { setup } = run, { signal } = this.all, { store } = this.tools;
     const { material: get } = this.tools;
     if (!get) throw new Error("This test can’t be played here.");
-    const material = (this.material ??= await this.paid(() => get(signal), signal));
+    const material = (this.material ??= await this.paid(() => get(signal), signal).catch((e: unknown) => {
+      // The files of a stopped test may be deleted by the time its report is asked for. Then it is written from those who got through.
+      if (signal.aborted || !this.ending || !completed(run).length) throw e;
+      console.error("the work", e instanceof Error ? e.message : e);
+      return null;
+    }));
+    if (!material) return;
     run.work ??= workOf(material);
     const picture = async (name: string) => {
       const url = await store.link?.(name), jpeg = url ? null : await store.picture?.(name);

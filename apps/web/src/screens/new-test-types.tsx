@@ -189,8 +189,9 @@ export function againOf(s: Setup, host: string, uuid?: string): Pick<Draft, "add
 }
 
 /** The whole draft of "Test again": the same type, content, people and settings as a test there is. */
-export function againDraft(run: Pick<Run, "setup">, info: { uuid: string; host: string; relation: string | null; side: number; place: "cloud" | "mac" }): Draft {
-  const s = run.setup, landing = info.relation === "adToPage" && !info.side;
+export function againDraft(run: Pick<Run, "setup">, info: { uuid: string; host: string; relation: string | null; side: number; place: "cloud" | "mac"; filesGone?: number | null }): Draft {
+  // What was deleted has to be added again.
+  const s = info.filesGone && run.setup.subject ? { ...run.setup, subject: { ...run.setup.subject, files: [] } } : run.setup, landing = info.relation === "adToPage" && !info.side;
   return { ...blank(), kind: s.quick ? "quick" : "full", ownLanguage: s.ownLanguage === true, ...againOf(s, info.host, info.uuid), ...(s.subject ? { again: info.uuid } : {}), mode: s.mode, task: s.task, devices: s.devices, ...(s.remembers ? { panel: "again" } : {}), set: (s.remembers ? undefined : s.audience?.set) ?? builtIn.find((b) => b.people.some((p) => p.id === s.personas[0]?.id))?.id ?? EVERYDAY, sets: [], count: s.personas.length, /* An ad and its landing page shared one limit, half each. */ limit: landing ? Math.min(500, s.spendLimit * 2) : s.spendLimit, ...(landing ? { landing } : {}), signedIn: s.signedIn, place: info.place, goalPage: s.goal?.page ?? "", goalText: s.goal?.text ?? "", condition: s.condition ?? "", ...(s.ready ? { ready: s.ready } : {}) };
 }
 

@@ -19,7 +19,8 @@ import { clear, eraseBody, room } from "./bodies";
 import { erasePanels, forgetMemories } from "./panels";
 import { endIfEmpty, keepStudyTalk } from "./studyEnd";
 import { doorsOf } from "./doors";
-import { forgetClip, forgetLinks } from "./listen";
+import { forgetLinks } from "./listen";
+import { eraseAsset } from "./workFiles";
 import { tally } from "./days";
 
 const grantable = v.union(v.literal("admin"), v.literal("member"), v.literal("viewer"));
@@ -389,11 +390,7 @@ export async function eraseRun(ctx: MutationCtx, run: Doc<"runs">) {
     await ctx.db.delete(link._id);
     if (await ctx.db.query("runAssets").withIndex("by_asset", (q) => q.eq("asset", link.asset)).first()) continue; // another test still uses it
     const asset = await ctx.db.get(link.asset);
-    if (!asset) continue;
-    await forgetClip(ctx, asset);
-    // A clip goes from storage as soon as it was listened to, and only its row is left.
-    if (await ctx.db.system.get(asset.file)) await ctx.storage.delete(asset.file);
-    await ctx.db.delete(asset._id);
+    if (asset) await eraseAsset(ctx, asset);
   }
   await forgetLinks(ctx, run._id);
   // In a step of its own, since this one may have read all it can. A deleted team's problems go with its rows.

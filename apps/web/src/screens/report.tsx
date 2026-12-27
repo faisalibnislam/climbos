@@ -38,15 +38,16 @@ import { MoreCard } from "./more-card";
 import { PanelChange } from "./panel-card";
 import { FixAgainButton } from "./fix-again";
 import { isNegative, moodIcon, StepPicture, type Stored } from "./test";
+import { DeleteFiles, FilesGone, useCanDeleteFiles } from "./work-files";
 import { KindWords, reportTabs, RunHost, typeLook, wordsOf, type Tab as ReportTab } from "@/lib/test-types";
 import { called } from "@/lib/called";
 
 type Tab = ReportTab;
 export type Go = (tab: Tab, visitor?: string, step?: number, /** Leaves the place it came from in the history, so Back returns there. */ keep?: boolean) => void;
 
-export function Report({ run, info, testAgain, testFully }: { run: Run; info: Stored; testAgain: () => void; testFully: () => void }) {
+export function Report({ run, info, again = () => {}, testAgain, testFully }: { run: Run; info: Stored; /** Reads the test again. */ again?: () => void; testAgain: () => void; testFully: () => void }) {
   const tabs = reportTabs(run.setup), subject = run.setup.subject, [sheet, setSheet] = useState<"language" | "export" | null>(null);
-  const { team, role } = useApp(), router = useRouter(), q = useSearchParams(), [shares, setShares] = useState(false), [deletes, setDeletes] = useState(false), { busy, error, act } = useAct(), [exporting, setExporting] = useState(false);
+  const { team, role } = useApp(), router = useRouter(), q = useSearchParams(), [shares, setShares] = useState(false), [deletes, setDeletes] = useState(false), [files, setFiles] = useState(false), canDeleteFiles = useCanDeleteFiles(info), { busy, error, act } = useAct(), [exporting, setExporting] = useState(false);
   const asked = q.get("tab") as Tab, tab = tabs.some((t) => t.id === asked) ? asked : "overview";
   const go: Go = (t, visitor, step, keep) => { const p = new URLSearchParams(t === "overview" ? {} : { tab: t }); if (visitor) { p.set("visitor", visitor); p.set("step", String(step ?? 0)); } history[keep ? "pushState" : "replaceState"](null, "", `${location.pathname}${p.size ? `?${p}` : ""}`); };
   const body = useRef<HTMLDivElement>(null);
@@ -79,9 +80,10 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
         <Menu trigger={<Button data-command="export" icon="arrow-up-from-bracket" disabled={busy}>Export</Button>} items={[{ title: "PDF", onClick: () => void download("pdf") }, { title: "Web page", onClick: () => void download("html") }, { title: "Slides or chosen parts…", onClick: () => setSheet("export") }, { title: "In another language…", onClick: () => setSheet("language") }]} />
         {info.pair && <ButtonLink icon={togetherName(info.relation) ? "arrow-right" : "code-compare"} href={`/app/compare/${info.pair}`}>{togetherName(info.relation) ?? "Comparison"}</ButtonLink>}
         {spends(role) && <Button data-command="again" icon="arrows-rotate" onClick={testAgain}>Test again</Button>}
-        {spends(role) && <Menu trigger={<IconButton name="ellipsis" title="More" />} items={[...(info.mine || manages(role) ? [{ title: "Delete report…", danger: true, onClick: () => setDeletes(true) }] : [])]} />}
+        {spends(role) && <Menu trigger={<IconButton name="ellipsis" title="More" />} items={[...(canDeleteFiles ? [{ title: "Delete files…", onClick: () => setFiles(true) }] : []), ...(info.mine || manages(role) ? [{ title: "Delete report…", danger: true, onClick: () => setDeletes(true) }] : [])]} />}
       </PageHeader>
       {info.study && <AudienceBar study={info.study} current={info.uuid} />}
+      <FilesGone info={info} />
       {(exporting || error) && <div className="shrink-0 px-gutter pt-4">{exporting ? <Waiting text="Preparing the file" /> : <Notice text={error!} />}</div>}
       <div className="flex min-h-0 flex-1">
         <div ref={body} className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -95,6 +97,7 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
       {sheet === "language" && <Translate uuid={info.uuid} host={info.host} onClose={() => setSheet(null)} />}
       {sheet === "export" && <ExportSheet uuid={info.uuid} host={info.host} onClose={() => setSheet(null)} />}
       {shares && <Share uuid={info.uuid} onClose={() => setShares(false)} />}
+      {files && <DeleteFiles info={info} onClose={() => setFiles(false)} onDone={again} />}
       <Confirm open={deletes} title="Delete this report?" text="It goes away for the whole team, and shared links stop working. It can’t be brought back." actions={[{ title: "Delete", danger: true, onClick: () => void act(async () => { await call("runs.remove", { team, uuid: info.uuid }); refresh("runs.list"); router.push("/app"); }) }]} onClose={() => setDeletes(false)} />
     </CommentsProvider>
     </KindWords.Provider></RunHost.Provider></TestAgain.Provider>
