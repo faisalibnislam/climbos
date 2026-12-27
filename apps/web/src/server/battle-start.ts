@@ -33,14 +33,14 @@ function nameIn(title: string, host: string): string {
   const parts = title.split(BETWEEN).map((x) => x.trim()).filter(Boolean), flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""), label = flat(host.split(".").at(-2) ?? host);
   return parts.find((x) => flat(x) && (flat(x) === label || (x.length <= 40 && (flat(x).includes(label) || (flat(x).length > 3 && label.includes(flat(x))))))) ?? (parts.length === 1 && title.length <= 30 && !/^(?:home|welcome|index)\b/i.test(title) ? title : "");
 }
-/** What a website calls itself, and where its address leads when that is somewhere else. Its robots.txt is asked first, and it is opened once. Whatever goes wrong, the name is left to the person. */
+/** What a website calls itself, and where its address leads when that is somewhere else. Its robots.txt is asked before each address on the way, and it is opened once. Whatever goes wrong, the name is left to the person. */
 export async function siteNamed(typed: string, signal: AbortSignal): Promise<{ name: string; leads: string | null }> {
   const none = { name: "", leads: null }, from = webAddress(typed);
   if (!from || isPrivate(from)) return none;
   let at = from;
   try {
     if (!(await robotsAllow(from, signal))) return none;
-    const page = await fetchPublic(from, { allowed: (m) => m === "text/html", most: MOST_PAGE, seconds: SECONDS, accept: "text/html", signal, before: async (next) => { at = next; if (hostOf(next) !== hostOf(from) && !(await robotsAllow(next, signal))) throw new CloudError("invalid", ""); } });
+    const page = await fetchPublic(from, { allowed: (m) => m === "text/html", most: MOST_PAGE, seconds: SECONDS, accept: "text/html", signal, before: async (next) => { at = next; if (!(await robotsAllow(next, signal))) throw new CloudError("invalid", ""); } });
     const { title, meta } = pageFacts(decodeHtml(htmlInCharset(page.bytes, page.charset)));
     return { name: cut((meta["og:site_name"] ?? meta["application-name"] ?? nameIn(title.replace(/\s+/g, " ").trim(), hostOf(at))).replace(/\s+/g, " ").trim(), MOST_SITE_NAME), leads: at === from ? null : at };
   } catch { return at === from ? none : { name: "", leads: at }; }

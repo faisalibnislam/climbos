@@ -124,6 +124,11 @@ describe("the name of a website", () => {
     expect(await name("https://old.example/")).toEqual({ name: "Quillbeck", leads: "https://quillbeck.example/en" });
     pages["https://shy.example/robots.txt"] = () => new Response("User-agent: *\nDisallow: /", { headers: { "content-type": "text/plain" } });
     expect(await name("https://shy.example/")).toEqual({ name: "", leads: null });
+    // Its front page may be read, and the page that one leads to may not.
+    pages["https://part.example/robots.txt"] = () => new Response("User-agent: *\nDisallow: /en", { headers: { "content-type": "text/plain" } });
+    pages["https://part.example/"] = () => new Response(null, { status: 302, headers: { location: "/en" } }); pages["https://part.example/en"] = html("<title>Part</title>");
+    expect(await name("https://part.example/")).toEqual({ name: "", leads: "https://part.example/en" });
+    expect(opened).not.toContain("https://part.example/en");
     for (const url of ["https://inside.example/", "http://10.0.0.1/", "not one"]) expect([url, await name(url)]).toEqual([url, { name: "", leads: null }]);
     expect(opened.some((u) => u.includes("inside") || u.includes("10.0.0.1"))).toBe(false);
   });
