@@ -21,6 +21,8 @@ const STEPS: Record<WorkForm, number> = { article: 24, story: 24, script: 45, vi
 const ARTICLE_STEP = 400, SCRIPT_STEP = 1500, VIDEO_STEP = 400, FIRST_PAGE = 300;
 /** The steps of a novel in which no chapters are joined, as long as the book fits. */
 const ALONE = 10;
+/** From this many words on, what stands before the first heading is a part of its own. */
+const FEW = 30;
 const OPENING = "Opening", CONTENTS = "Contents", WHOLE = "The whole text";
 
 /** How much of a text is looked at at once: a little over this many letters. Firefox takes four times as long for twice as much Chinese, so a novel in one go would take minutes. */
@@ -74,8 +76,8 @@ const ONES = "one two three four five six seven eight nine ten eleven twelve thi
 const FIRSTS = "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth".split(" ");
 const NAMED = [...FIRSTS, ...TENS.map((t) => `${t}(?:[- ](?:${ONES.slice(0, 9).join("|")}))?`), ...[...ONES].sort((a, b) => b.length - a.length)].join("|");
 const NUMBER = `(?:\\d{1,4}|[ivxlcdm]{1,9}|(?:the )?(?:${NAMED}))(?![\\p{L}\\p{N}])`;
-/** The number something is written as, or null. */
-function numberOf(s: string): number | null {
+/** The number something is written as, in digits, Roman numerals or English words, or null. */
+export function numberOf(s: string): number | null {
   const t = s.toLowerCase().replace(/^the /, "");
   if (/^\d+$/.test(t)) return Number(t);
   const one = ONES.indexOf(t), first = FIRSTS.indexOf(t), [ten, unit] = t.split(/[- ]/), tens = TENS.indexOf(ten!);
@@ -182,7 +184,8 @@ export function sectionsAt(text: string, given: Mark[], form: WorkForm): Section
   }
   if (!marks.length) return [{ title: WHOLE, text }];
   let parts = marks.map((m, i) => ({ title: cutWords(m.title.replace(/\s+/g, " ").trim(), LONGEST), at: m.at, head: m.end, end: marks[i + 1]?.at ?? text.length, bare: !/[\p{L}]/u.test(text.slice(m.end, marks[i + 1]?.at ?? text.length)) }));
-  if (visible(text.slice(0, parts[0]!.at))) parts.unshift({ title: OPENING, at: 0, head: 0, end: parts[0]!.at, bare: false });
+  // A few words above the first chapter, such as the book's title, are read with it.
+  if (countWords(text.slice(0, parts[0]!.at)) >= FEW) parts.unshift({ title: OPENING, at: 0, head: 0, end: parts[0]!.at, bare: false });
   parts[0]!.at = 0;
   if (isBook(form)) {
     // A list of contents can have its titles on lines of their own, so its chapters look like very short ones. What gives it away is that the numbers start again after it.
@@ -223,7 +226,7 @@ export function sections(text: string, form: WorkForm): Section[] {
     marked = head !== null;
     if (head) marks.push({ at: l.at, end: l.end, ...head });
   }
-  if (isBook(form)) marks.push(...numbered(lines, marks));
+  if (isBook(form)) for (const m of numbered(lines, marks)) marks.push(m);
   if (marks.length || !isBook(form)) return sectionsAt(text, marks, form);
   const out: Section[] = [];
   // `worded` says whether anything but breaks stands since the last cut, so nothing is looked at twice.

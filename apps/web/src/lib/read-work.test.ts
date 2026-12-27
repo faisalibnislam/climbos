@@ -39,7 +39,7 @@ describe("files people have", () => {
   test("plain text, Markdown, Word and pasted text give the same words in order", async () => {
     for (const got of [await work("story.txt"), await work("story.docx"), await readWork(`\uFEFF${STORY.replaceAll("\n", "\r\n")}  \n`)]) {
       expect(got.text).toBe(STORY);
-      expect(got.sections.map((s) => s.title)).toEqual(["Opening", "Chapter 1", "Chapter 2"]);
+      expect(got.sections.map((s) => s.title)).toEqual(["Chapter 1", "Chapter 2"]);
       expect(got.sections.map((s) => s.text).join("")).toBe(got.text);
     }
     const tea = await readWork(file(bytesOf("article.md"), "article.md"), { form: "article" });
@@ -56,18 +56,18 @@ describe("files people have", () => {
     const docx = zipOf([part("[Content_Types].xml"), part("word/styles.xml", `<w:styles ${W}><w:style w:styleId="berschrift1"><w:name w:val="heading 1"/></w:style><w:style w:styleId="Mine"><w:name w:val="Mine"/><w:basedOn w:val="berschrift1"/></w:style><w:style w:styleId="Verzeichnis1"><w:name w:val="toc 1"/></w:style></w:styles>`),
       part("word/document.xml", `<w:document ${W}><w:body>${p("The Late Van", "Title")}${p("The Kettle ... 3", "Verzeichnis1")}${p("The Kettle", "berschrift1")}${p("Rain.")}<w:p/>${p("secret", "", "<w:rPr><w:vanish/></w:rPr>")}<w:p><w:r><w:t>One</w:t><w:br/><w:t>two</w:t><w:tab/><w:t>three</w:t></w:r><w:del><w:r><w:delText>gone</w:delText></w:r></w:del><w:ins><w:r><w:t> four</w:t></w:r></w:ins><w:r><w:instrText>PAGE</w:instrText></w:r></w:p>${p("The Van", "Mine")}<w:tbl><w:tr><w:tc>${p("Tea")}</w:tc><w:tc>${p("Milk")}${p("Sugar")}</w:tc></w:tr></w:tbl><w:sdt><w:sdtContent>${p("The end.")}</w:sdtContent></w:sdt><w:sectPr/></w:body></w:document>`)]);
     expect(await readWork(file(docx, "a.docx"))).toEqual({ text: "The Late Van\n\nThe Kettle\n\nRain.\n\nOne\ntwo three four\n\nThe Van\n\nTea\n\nMilk\n\nSugar\n\nThe end.", sections: [
-      { title: "Opening", text: "The Late Van\n\n" }, { title: "The Kettle", text: "The Kettle\n\nRain.\n\nOne\ntwo three four\n\n" }, { title: "The Van", text: "The Van\n\nTea\n\nMilk\n\nSugar\n\nThe end." }] });
+      { title: "The Kettle", text: "The Late Van\n\nThe Kettle\n\nRain.\n\nOne\ntwo three four\n\n" }, { title: "The Van", text: "The Van\n\nTea\n\nMilk\n\nSugar\n\nThe end." }] });
   });
   test("a Fountain script loses its author's notes, and its scenes are found", async () => {
     const { text, sections } = await work("script.fountain");
     expect(text).toContain("ADA\nYou’re late.");
     for (const left of ["props team", "older ending", "EXT. SEA", "explains himself"]) expect(text).not.toContain(left);
-    expect(sections.map((s) => s.title)).toEqual(["Opening", "INT. KITCHEN - DAY", "THE YARD, LATER"]);
+    expect(sections.map((s) => s.title)).toEqual(["INT. KITCHEN - DAY", "THE YARD, LATER"]);
   });
   test("a Final Draft script gives its scenes, without notes or the writer's address", async () => {
     const { text, sections } = await work("script.fdx");
     expect(text).toBe("FADE IN:\n\nINT. KITCHEN - DAY\n\nAda waits by the kettle.\n\nADA\n(not turning round)\nYou’re late.\n\nEXT. YARD - NIGHT\n\nTOM\nI know & I’m sorry.\n\nADA\nDon’t be.");
-    expect(sections.map((s) => s.title)).toEqual(["Opening", "INT. KITCHEN - DAY", "EXT. YARD - NIGHT"]);
+    expect(sections.map((s) => s.title)).toEqual(["INT. KITCHEN - DAY", "EXT. YARD - NIGHT"]);
   });
   test("an EPUB is read in the order of its spine, with its own names for the chapters", async () => {
     const got = await readWork(file(epub(...BOOK), "van.epub"));

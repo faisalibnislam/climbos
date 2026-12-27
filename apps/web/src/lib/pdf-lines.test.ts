@@ -70,6 +70,48 @@ test("letters that lean a little, as in a scan with its words under it, are read
   // One that is on a single page may be part of the work.
   expect(pdfText([linesOn([bit("Rain fell.", 50, 700, 10, 0), bit("SOLD OUT", 100, 300, 20, 20)])])).toContain("SOLD OUT");
 });
+/** A book as printers set it: a chapter starts lower on its page without a head, left pages carry the book's title and right ones the chapter. */
+const printedBook = (chapters: number, long: number, name = (n: number) => `Chapter ${n}`, top = name) => Array.from({ length: chapters * long }, (_, i) => {
+  const n = Math.floor(i / long) + 1, first = i % long === 0;
+  return [...(first ? [line(top(n), 660, 120, 16)] : [line(i % 2 ? "THE LATE VAN" : name(n), 760)]), ...page(ACTS.map((a, k) => `${a} ${n}${"abcdefgh"[k]}`), first ? 620 : 720)];
+});
+test("a book of short chapters has each chapter's heading once, and its own title never", () => {
+  for (const long of [3, 4, 5, 6, 7]) {
+    const text = pdfText(printedBook(8, long));
+    expect(text.match(/Chapter \d/g), `${long} pages each`).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map((n) => `Chapter ${n}`));
+    expect(text, `${long} pages each`).not.toContain("LATE VAN");
+    expect(has(text, "He turns the key.")).toBe(8 * long);
+  }
+  // The head can write the number in another way than the heading does.
+  expect(pdfText(printedBook(8, 6, undefined, (n) => `CHAPTER ${["ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT"][n - 1]}`))).not.toMatch(/Chapter \d/);
+});
+test("a chapter whose number comes again in the next part keeps its heading, and so does one that only the head names", () => {
+  const parts = [1, 2, 3, 1, 2, 3].flatMap((n) => [[line(`Chapter ${n}`, 760), ...page(ACTS)], page(ACTS, 720)]);
+  expect(pdfText(parts).match(/Chapter \d/g)).toEqual([1, 2, 3, 1, 2, 3].map((n) => `Chapter ${n}`));
+  const heads = [1, 2, 3].flatMap((n) => Array.from({ length: 4 }, () => [line(`Chapter ${n}`, 760), ...page(ACTS)]));
+  expect(pdfText(heads).match(/Chapter \d/g)).toEqual([1, 2, 3].map((n) => `Chapter ${n}`));
+});
+test("a page's own number and the marks of a scene that goes on leave a script, however near the text they stand", () => {
+  const near = ACTS.map((a, n) => page([`${n + 2}.`, "CONTINUED:", "MAYA", a, "", "JAMES", "Forty two.", "", "MAYA", "42", "", "(CONTINUED)"])), text = pdfText(near);
+  expect([has(text, "MAYA"), has(text, "JAMES"), has(text, "CONTINUED"), has(text, "42")]).toEqual([16, 8, 0, 8]);
+  expect(text).not.toMatch(/\d\./);
+  expect(pdfText(ACTS.map((a, n) => page([`${n + 7}   CONTINUED: (${n + 2})   ${n + 7}`, a, "", ...ACTS])))).not.toContain("CONTINUED");
+  // Inside a page the word is one of the text's own, and a number that isn't the page's stays.
+  expect(pdfText([page(["Rain.", "", "It said", "", "CONTINUED", "", "on the door.", "", "Sun."])])).toContain("CONTINUED");
+  expect(has(pdfText(ACTS.map((a, n) => page([String([7, 3, 90, 14, 2, 61, 5, 33][n]), a, "", ...ACTS]))).replace(/\D+/g, " "), "33")).toBe(1);
+});
+test("a page number beside the first line is taken off it, and any other number there stays", () => {
+  const bit = (str: string, x: number, y: number, hasEOL = false) => ({ str, width: str.length * 5, transform: [10, 0, 0, 10, x, y], hasEOL });
+  const pages = (beside: (n: number) => string, left = false) => ACTS.map((a, n) => linesOn([...(left ? [bit(beside(n), 20, 700), bit(" ", 30, 700)] : []), bit(n % 2 ? "JAMES" : "MAYA", 150, 700, left), ...(left ? [] : [bit(" ", 180, 700), bit(beside(n), 400 - beside(n).length * 5, 700, true)]), ...ACTS.map((b, k) => bit(k ? b : a, 50, 688 - k * 12, true))]));
+  for (const left of [false, true]) {
+    const text = pdfText(pages((n) => `${n + 3}.`, left));
+    expect(text).not.toMatch(/\d/);
+    expect([has(text, "JAMES"), has(text, "MAYA")]).toEqual([4, 4]);
+  }
+  for (const [n, kept] of [["7", "61"], ["3", "14"]].entries()) expect(pdfText(pages((i) => String([7, 3, 90, 14, 2, 61, 5, 33][i]), n > 0))).toContain(kept[1]!);
+  // On two pages of eight it isn't a column of page numbers.
+  expect(has(pdfText(pages((n) => (n < 2 ? `${n + 3}.` : "x"))), "3.")).toBe(1);
+});
 test("a long PDF is put together in good time", () => {
   for (const said of ["Rain fell on the valley and nobody said a word", "extraordi-", "雨很大雨很大雨很大", "x", ").).).).).)."]) {
     const lines = Math.floor(1_500_000 / said.length), pages = Array.from({ length: Math.ceil(lines / 40) }, () => Array.from({ length: 40 }, (_, i) => line(said, 700 - i * 12))), start = performance.now();

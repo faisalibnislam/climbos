@@ -51,7 +51,7 @@ describe("counting words", () => {
 
 describe("finding the parts of a text", () => {
   it("knows chapters by number, in digits, letters and words", () => {
-    expect(titles("My Book\n\nChapter 1\n\nIt began.\n\nCHAPTER TWO\nIt went on.\n\nChapter III: The End\n\nIt ended.\n\nChapter twenty-one. After\n\nQuiet.", "novel")).toEqual(["Opening", "Chapter 1", "CHAPTER TWO", "Chapter III: The End", "Chapter twenty-one. After"]);
+    expect(titles("My Book\n\nChapter 1\n\nIt began.\n\nCHAPTER TWO\nIt went on.\n\nChapter III: The End\n\nIt ended.\n\nChapter twenty-one. After\n\nQuiet.", "novel")).toEqual(["Chapter 1", "CHAPTER TWO", "Chapter III: The End", "Chapter twenty-one. After"]);
     expect(titles("Prologue\n\nCold.\n\n1.\n\nWarm.\n\n2.\n\nHot.\n\nEpilogue\n\nCold again.", "novel")).toEqual(["Prologue", "1.", "2.", "Epilogue"]);
     expect(titles("I\n\nOne thing.\n\nII\n\nAnother.\n\nIII\n\nThe last.", "story")).toEqual(["I", "II", "III"]);
     expect(titles("Preface\n\nWhy.\n\nChapter 1\n\nRain.\n\nAbout the author\n\nAda.", "novel")).toEqual(["Preface", "Chapter 1", "About the author"]);
@@ -76,8 +76,15 @@ describe("finding the parts of a text", () => {
   });
   it("keeps a list of contents in one part, so it isn't forty chapters without words", () => {
     const text = `My Book\n\nContents\n${Array.from({ length: 9 }, (_, i) => `Chapter ${i + 1} ..... ${i * 12 + 3}`).join("\n")}\n\nChapter 1\n\nRain.\n\nChapter 2\n\nSun.`;
-    expect(titles(text, "novel")).toEqual(["Opening", "Contents", "Chapter 1", "Chapter 2"]);
+    expect(titles(text, "novel")).toEqual(["Contents", "Chapter 1", "Chapter 2"]);
     expect(joined(sections(text, "novel"))).toBe(text);
+  });
+  it("puts a few words before the first chapter into it, and makes a part of them from 30 words on", () => {
+    const front = (n: number) => `${"rain ".repeat(n).trim()}\n\nChapter 1\n\nIt began.\n\nChapter 2\n\nIt ended.`;
+    expect(sections(front(29), "novel")[0]).toEqual({ title: "Chapter 1", text: `${"rain ".repeat(29).trim()}\n\nChapter 1\n\nIt began.\n\n` });
+    expect(titles(front(29), "novel")).toEqual(["Chapter 1", "Chapter 2"]);
+    expect(titles(front(30), "novel")).toEqual(["Opening", "Chapter 1", "Chapter 2"]);
+    for (const n of [0, 5, 29, 30]) expect(joined(sections(front(n), "novel"))).toBe(front(n));
   });
   it("knows a list of contents with its titles on lines of their own, by its numbers starting again", () => {
     const names = ["The Van", "The Road", "The Sea", "Home"], list = names.map((n, i) => `Chapter ${i + 1}\n${n}`).join("\n"), body = names.map((n, i) => `Chapter ${i + 1}\n${n}\n\n${prose(120)}`).join("");
@@ -107,7 +114,7 @@ describe("finding the parts of a text", () => {
   });
   it("knows scenes, forced ones too", () => {
     const text = "FADE IN:\n\nINT. KITCHEN - DAY\n\nAda waits.\n\nEXT. YARD - NIGHT\n\nRain.\n\nint./ext. van - moving\n\nHe drives.\n\n.THE ROOF, LATER #4A#\n\nWind.\n\n...and then nothing.\n\n12 INT. HALL - DAY 12\n\nQuiet.";
-    expect(titles(text, "script")).toEqual(["Opening", "INT. KITCHEN - DAY", "EXT. YARD - NIGHT", "int./ext. van - moving", "THE ROOF, LATER", "INT. HALL - DAY"]);
+    expect(titles(text, "script")).toEqual(["INT. KITCHEN - DAY", "EXT. YARD - NIGHT", "int./ext. van - moving", "THE ROOF, LATER", "INT. HALL - DAY"]);
     expect(titles("ACT I\n\nSCENE 1. A kitchen. Night.\n\nADA. You’re late.\n\nSCENE 2. The yard.\n\nTOM. I know.", "script")).toEqual(["ACT I, SCENE 1. A kitchen. Night.", "SCENE 2. The yard."]);
     expect(titles("[HOOK]\nStop scrolling.\n\nINTRO:\nHi, I’m Ada.\n\nOutro (0:50)\nBye.", "videoScript")).toEqual(["HOOK", "INTRO", "Outro (0:50)"]);
   });
@@ -121,7 +128,7 @@ describe("finding the parts of a text", () => {
     for (const end of ["\n", "\r\n", "\r"]) {
       const text = `\n\n  My Book\n\nChapter 1\n\n${prose(90)}\n\n***\n\nChapter 2\n\nSun.\n\n\n`.replaceAll("\n", end), found = sections(text, "novel");
       expect(joined(found)).toBe(text);
-      expect(found.map((s) => s.title)).toEqual(["Opening", "Chapter 1", "Chapter 2"]);
+      expect(found.map((s) => s.title)).toEqual(["Chapter 1", "Chapter 2"]);
     }
   });
   it("takes headings a file marks itself", () => {
@@ -330,7 +337,7 @@ describe("a text made to be slow", () => {
   // Each is as long as a work may be. Anything that grows faster than its text would take minutes with one of them.
   const TEXTS: Record<string, string> = {
     breaks: full("***\n"), "breaks and a word": full("***\n", "Rain."), "breaks between words": full("Rain.\n***\n"), "empty lines": full("\n", "x"), spaces: full(" ", "x"), "lines of spaces": full(`${" ".repeat(99)}\n`, "x"), "a heading and spaces": `Chapter 1${full(" ", "x").slice(20)}`,
-    hashes: full("#"), headings: full("# a\n"), "chapters without words": full("Chapter 1\n"), "short chapters": full("Chapter 1\nRain\n"), "chapters, then none": `${"Chapter 1\n\nRain fell.\n\n".repeat(30_000)}${full("Rain fell on.\n\n").slice(0, 800_000)}`, numbers: full("1\n"), "numbers in order": Array.from({ length: 200_000 }, (_, i) => `${i + 1}\n`).join(""),
+    hashes: full("#"), headings: full("# a\n"), "chapters without words": full("Chapter 1\n"), "short chapters": full("Chapter 1\nRain\n"), "chapters, then none": `${"Chapter 1\n\nRain fell.\n\n".repeat(30_000)}${full("Rain fell on.\n\n").slice(0, 800_000)}`, numbers: full("1\n"), "numbers that start again": full("1\n2\n"), "numbers in order": Array.from({ length: 200_000 }, (_, i) => `${i + 1}\n`).join(""),
     scenes: full("INT. A\n"), "scenes with words": full("INT. A\n\nRain.\n\n"), dots: full("."), "dots and spaces": full(". "), "dots, then spaces": ".".repeat(700_000) + " ".repeat(700_000), brackets: full("["), links: full("[a]("), stars: full("*a"), fences: full("```\n"), underlined: full("a\n===\n\n"),
     "one word": full("a"), sentences: full("Rain fell. "), lines: full("Rain fell\n"), chinese: full("我们在图书馆看书"), thai: full("ฝนตกในหุบเขา"), marks: full("e\u0301\u0323"), families: full("👩‍👩‍👧‍👦"), quotes: full("”"), returns: full("\r"), "both returns": full("\r\n"),
   };
