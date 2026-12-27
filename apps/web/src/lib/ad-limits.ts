@@ -24,13 +24,18 @@ export const eachShown = (type: string | undefined, t: Pays | undefined, total: 
 /**
  * What each audience may spend: more people, a larger share. The shares follow what each is likely to cost, since a part of that, such as the report, is
  * the same for a small audience. `writing` is the one call before them all and comes off first, if that leaves enough. `emails` is how many a sequence has.
+ * A film or a recording is listened to once, by the first of them: its share has what that takes, and room for what it sets aside.
  * Each is rounded down to the cent, so together they never pass the limit. Every audience gets at least MIN_LIMIT, which the caller has checked there is room for.
  */
 export function audienceShares(costs: Costs, total: number, people: number[], { type, emails, reading, writing = 0 }: { type?: string; emails?: number; /** What the work itself takes, for a test of writing. */ reading?: Reading; writing?: number } = {}): number[] {
-  const cents = (dollars: number) => Math.floor(dollars * 100 + 1e-9), all = cents(splitLimit(total - writing, people.length) >= MIN_LIMIT ? total - writing : total), /* Each of them may be the one that listens first, and with less than it sets aside it would wait at once. */ aside = Math.ceil((reading?.aside ?? 0) * 100 - 1e-9), least = aside * people.length <= all ? Math.max(cents(MIN_LIMIT), aside) : cents(MIN_LIMIT);
-  const weights = people.map((n) => testCost(costs, n, { type, emails, reading }).likely), sum = weights.reduce((a, b) => a + b, 0), out = weights.map((w) => Math.floor((all * w) / sum + 1e-9));
+  const cents = (dollars: number) => Math.floor(dollars * 100 + 1e-9), all = cents(splitLimit(total - writing, people.length) >= MIN_LIMIT ? total - writing : total), least = cents(MIN_LIMIT), aside = Math.ceil((reading?.aside ?? 0) * 100 - 1e-9), floor = people.map((_, n) => (n === 0 && aside + least * (people.length - 1) <= all ? Math.max(least, aside) : least));
+  const weights = people.map((n, i) => testCost(costs, n, { type, emails, reading }).likely - (i ? (reading?.listening ?? 0) : 0)), sum = weights.reduce((a, b) => a + b, 0), out = weights.map((w) => Math.floor((all * w) / sum + 1e-9));
   let spare = all - out.reduce((a, b) => a + b, 0);
   // A tiny audience is topped up to the least with the cents left over, then by the largest.
-  for (let n = 0; n < out.length; n++) while (out[n]! < least && Math.max(...out) + spare > least) { if (spare > 0) spare--; else out[out.indexOf(Math.max(...out))]!--; out[n]!++; }
+  for (let n = 0; n < out.length; n++) while (out[n]! < floor[n]!) {
+    const over = out.map((c, i) => c - floor[i]!), most = Math.max(...over);
+    if (spare > 0) spare--; else if (most > 0) out[over.indexOf(most)]!--; else break;
+    out[n]!++;
+  }
   return out.map((c) => c / 100);
 }

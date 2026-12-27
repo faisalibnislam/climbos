@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AD_DELETED, AD_UNFINISHED, NOBODY, NOBODY_CAME, NOBODY_SIGNED, PAGE_LOST } from "@climbos/cloud/journeys";
-import { BUSY_PAUSE, type Run } from "@climbos/engine";
+import { BUSY_PAUSE, LISTEN_PAUSE, type Run } from "@climbos/engine";
 import type { Stored } from "./test";
 
 const app = vi.hoisted(() => ({ role: "member" }));
@@ -52,6 +52,9 @@ describe("while it waits", () => {
     expect(busy).toContain("The AI service is busy");
     expect(busy).toContain("Visitors wait where they are.");
     expect(text(live(page(1), info("paused", { pause: "owner", stage: "Visitors are browsing", done: 1 })))).not.toContain("busy");
+  });
+  test("waiting until climbOS can listen, it says that it goes on by itself", () => {
+    const waits = text(live(page(1), info("paused", { pause: "owner", stage: LISTEN_PAUSE, done: 1 }))); expect(waits).toContain("Waiting to listen"); expect(waits).toContain("It goes on by itself."); expect(waits).not.toContain("busy");
   });
   test("another test in line keeps its words and has no link", () => {
     const html = live(page(0), info("queued", { pair: null, relation: null, side: 0 }));

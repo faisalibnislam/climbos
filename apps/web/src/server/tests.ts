@@ -613,7 +613,7 @@ export async function prepareAudiences(who: Who, input: StartInput, start: Start
   const parts: Awaited<ReturnType<typeof prepare>>[] = [];
   for (const set of sets) parts.push(await prepare(who, { ...input, sets: undefined, counts: undefined, set, count: input.counts?.[set] ?? input.count, spendLimit: each }, start, stand));
   // Known only now: a group can have fewer people than were asked for. `writing` is what writing something for all of them can cost.
-  const share = (writing: number, reading?: Reading) => audienceShares(costsOf(start.use), input.spendLimit === undefined && reading?.aside ? Math.max(total, roomFor(0, reading.aside, sets.length)) : total, parts.map((p) => p.setup.personas.length), { type: input.subject?.type, reading, emails: input.subject?.type === "sequence" ? input.subject.files?.length : undefined, writing }).forEach((limit, n) => { const p = parts[n]!; p.setup.spendLimit = limit; p.limit = Math.round(limit * DOLLAR); });
+  const share = (writing: number, reading?: Reading) => audienceShares(costsOf(start.use), input.spendLimit === undefined && reading?.aside ? Math.max(total, roomFor(0, reading.aside + MIN_LIMIT * (sets.length - 1))) : total, parts.map((p) => p.setup.personas.length), { type: input.subject?.type, reading, emails: input.subject?.type === "sequence" ? input.subject.files?.length : undefined, writing }).forEach((limit, n) => { const p = parts[n]!; p.setup.spendLimit = limit; p.limit = Math.round(limit * DOLLAR); });
   share(model ? writingCost(input.subject?.type, { costs: costsOf(start.use) }) : 0);
   if (stand && isSocial(stand.type)) {
     const { subjects: [own], devices, note, called } = await sceneStart(who, input, gate, { host: parts[0]!.host, tests: parts.length }, model);

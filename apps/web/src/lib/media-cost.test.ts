@@ -47,11 +47,13 @@ describe("what has to be free before it starts", () => {
     // Of writing, and where the test takes more anyway, nothing changes.
     expect([roomFor(10), roomFor(10, 2)]).toEqual([15, 15]);
   });
-  test("is left to the smallest of several groups, as each of them may be the one that listens", () => {
+  test("is left to the first of several groups, which listens for all, and the rest is shared by size", () => {
     const costs = costsOf(use), least = Math.ceil(film.aside! * 100) / 100;
-    for (const total of [least * 2, 60]) { const shares = audienceShares(costs, total, [3, 50], { type: "video", reading: film }); expect(Math.min(...shares)).toBeGreaterThanOrEqual(film.aside!); expect(shares.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(total + 1e-9); }
-    // Too little for all of them: shared by size as before, and the start says why it can't go on.
-    expect(audienceShares(costs, least, [3, 50], { type: "video", reading: film }).length).toBe(2);
+    for (const total of [least + 0.5, least * 2, 60]) { const shares = audienceShares(costs, total, [3, 50], { type: "video", reading: film }); expect(shares[0]).toBeGreaterThanOrEqual(film.aside!); expect(shares[1]).toBeGreaterThanOrEqual(0.1); expect(shares.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(total + 1e-9); }
+    // Two of a size: the first has the listening on top.
+    const [a, b] = audienceShares(costs, 60, [10, 10], { type: "video", reading: film }); expect(a! / b!).toBeCloseTo(readingCost(film, 10).likely / (readingCost(film, 10).likely - film.listening!), 1);
+    // Too little for that: shared by size, and the start says why it can't go on.
+    expect(audienceShares(costs, least, [3, 50], { type: "video", reading: film })[0]).toBeLessThan(film.aside!);
   });
 });
 test("longer costs more, and stills are counted", () => {
