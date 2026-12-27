@@ -15,14 +15,14 @@ export const big = "font-display text-[36px] leading-[38px] tracking-[-0.03em] t
 export const solid = `${btn} bg-fg text-surface hover:opacity-90`, quiet = `${btn} border border-line-2 bg-surface text-fg hover:border-line-3 hover:bg-surface-2`, limeButton = `${btn} bg-lime text-lime-ink hover:bg-lime-hover`;
 
 /** The two buttons every page leads to. They follow the switch in Admin: people sign up when it's on, and request an invitation when it's off. */
-export async function Start({ center = false, onLime = false, sample = true }: { center?: boolean; onLime?: boolean; /** Off on the example report itself. */ sample?: boolean }) {
+export async function Start({ center = false, onLime = false, sample = true, brief = false }: { center?: boolean; onLime?: boolean; /** Off on the example report itself. */ sample?: boolean; /** One short line under the form, beside the faces on the home page’s hill. */ brief?: boolean }) {
   const { signUp } = await openings(), first = onLime ? `${btn} bg-lime-ink text-white hover:bg-[#2f3c29]` : limeButton, second = onLime ? `${btn} border border-line-2 bg-white text-lime-ink hover:bg-white/80` : quiet, note = onLime ? "text-lime-ink" : "text-fg-2";
   if (signUp) return <div className={cx("flex flex-wrap gap-2.5", center && "justify-center")}><Link href="/sign-in?new=1" className={first}>Sign up</Link>{sample && <Link href="/sample" className={second}>Read an example report</Link>}</div>;
   const plain = onLime ? "rounded-tiny underline underline-offset-3" : link;
   return (
     <div>
       <Request onLime={onLime} center={center} />
-      <p className={cx("mt-3 text-ui", note)}>We’re opening climbOS to a few teams at a time.{sample && <> Meanwhile, <Link href="/sample" className={plain}>read an example report</Link>.</>}</p>
+      <p className={cx("mt-3 text-ui", note)}>{brief ? "We’ll write when there’s a place." : "We’re opening climbOS to a few teams at a time. We’ll write to you when there’s a place."}{sample && <> {brief ? "Or" : "Meanwhile,"} <Link href="/sample" className={plain}>read an example report</Link>.</>}</p>
     </div>
   );
 }
