@@ -37,6 +37,8 @@ export function ranges(said: FourPrices[], currency: string): Range | null {
 export const PRICE_PER = ["once", "month", "year", "use"] as const;
 export type PricePer = (typeof PRICE_PER)[number];
 export const pricePer = (per: string | undefined): PricePer | undefined => PRICE_PER.find((p) => p === per);
+/** The money a test asks everybody for, as three letters. Without it each person answers in their own, and a worldwide group seldom gives five answers in one. */
+export const priceIn = (currency: string | undefined): string | undefined => (/^[a-z]{3}$/i.test(currency ?? "") ? currency!.toUpperCase() : undefined);
 
 /** `few` are those whose currency has too few answers for a range, `unread` those whose currency nobody can read, and `worth` is what people say it is worth to them, in a sentence. */
 export type PricesSaid = { ranges: (Range & { per: PricePer })[]; few: { currency: string; per: PricePer; visitors: string[] }[]; unread: string[]; worth: { visitor: string; said: string }[] };

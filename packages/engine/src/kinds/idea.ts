@@ -26,7 +26,7 @@ const idea = question("This person has now read about something new. Say what th
 });
 const HOW = "They go by what they pay for such things now, by what it is worth to them and by what they can spare, and never by what would be kind. The four go up from the first to the last. Somebody who would never pay for it says so, and then all four are 0.";
 const prices = {
-  currency: string("The money this person uses every day, as its three letters, such as USD. All four prices are in it"), per: one(PRICE_PER, "What the prices are for: once, a month, a year or one use. When it says above what they are for, that"),
+  currency: string("The money the four prices are in, as its three letters, such as USD. When it says above which money that is, that one. Otherwise the money this person uses every day"), per: one(PRICE_PER, "What the prices are for: once, a month, a year or one use. When it says above what they are for, that"),
   cheap: price("So cheap that they'd doubt it is any good"), good: price("Good value: they'd be glad to pay this"), dear: price("Getting expensive: they'd have to think about it"), tooDear: price("Too expensive: they wouldn't consider it"),
   worth: string("In one sentence, what it is worth to them and why. Say if they'd never pay for it"),
 };

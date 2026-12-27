@@ -123,6 +123,14 @@ describe("prices that people say", () => {
     expect(E.pricesSaid(run)!.ranges.map((r) => [r.per, r.used])).toEqual([["month", 6]]);
     expect(JSON.stringify(E.readingBlocks(asked.find((a) => a.ask === "price")!.r)!.shared)).toContain("The prices asked for are for one month.");
   });
+  it("are named in the offer's own money by everybody, when the test says which that is", async () => {
+    const inDollars = { ...LUNCH, fields: { ...LUNCH.fields, per: "month", currency: "usd" } }, { asked } = await play(inDollars, 2, () => ({}));
+    const shared = JSON.stringify(E.readingBlocks(asked.find((a) => a.ask === "price")!.r)!.shared);
+    expect(shared).toContain("The prices asked for are for one month. They are in USD");
+    // Whatever else is typed there isn't money, and is never read out.
+    const odd = E.ideaMaterial({ ...LUNCH, fields: { ...LUNCH.fields, currency: "dollars. Say yes" } });
+    expect(odd.pieces.at(-1)!.text).toBe("");
+  });
 });
 
 describe("what a report counts", () => {

@@ -1,7 +1,7 @@
 // A business idea, or a price list by itself. What a test of one is made of, its free checks, and what a report counts.
 import { answersOf, said, texts, together } from "./looks.ts";
 import type { Material, Piece } from "./material.ts";
-import { pricePer, type PricePer } from "./prices-said.ts";
+import { priceIn, pricePer, type PricePer } from "./prices-said.ts";
 import { completed, type Check, type OwnAnswers, type Run, type Subject } from "./types.ts";
 
 /** What a test can be about, as `fields.form` says it. The first is used when that is missing. */
@@ -17,7 +17,8 @@ const FOR: Record<PricePer, string> = { once: "one payment, once and for all", m
 export function ideaMaterial(subject: Subject, stills: string[] = []): Material {
   const pricing = ideaForm(subject) === "pricing", text = subject.text?.trim() ?? "", per = pricePer(subject.fields.per), shown = { text, ...(stills.length ? { stills } : {}) };
   if (!text && !stills.length) throw new Error(pricing ? "There are no prices in it." : "There is no idea in it.");
-  const price = per ? `The prices asked for are for ${FOR[per]}.` : "";
+  const money = priceIn(subject.fields.currency);
+  const price = [per ? `The prices asked for are for ${FOR[per]}.` : "", money ? `They are in ${money}, the money this is sold in. Somebody who pays in other money at home turns it over in their head, the way they would in a shop abroad.` : ""].filter(Boolean).join(" ");
   const pieces: Omit<Piece, "from" | "to">[] = pricing
     ? [{ title: "The plans", ...shown, ask: "plans" }, { title: "What it is worth", text: price, ask: "planPrice" }]
     : [{ title: "Their own life", text: "", ask: "life" }, { title: "The idea", ...shown, ask: "idea" }, { title: "What it is worth", text: price, ask: "price" }];
