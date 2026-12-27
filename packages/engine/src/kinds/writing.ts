@@ -186,7 +186,7 @@ const stage: Form = {
 - They aren't in the business. The directions only tell them where they are. They judge what happens and what people say.
 - A play is mostly talk, so they notice when a speech goes on after its point is made, and when everyone talks alike.
 - In a theatre people seldom walk out. Their mind does, and some go home at the interval. That is a normal result, and so is staying to the end.
-- They paid for an evening out in their head, and they make no allowances because it hasn't been staged yet.
+- They measure it against evenings they have paid for, and they make no allowances because it hasn't been staged yet.
 - They don't stay to be polite, and they don't try to help the study.`,
   asked: "Say what this person thinks now that they have seen this part in their head, what held them and what dragged, and whether they stay or have had enough.",
   want: more("to see what happens next", "they are on the edge of their seat"), on: "stay in their seat", stop: "stop following it, and go home at the interval",
@@ -223,7 +223,7 @@ ${HEARD}
   asked: "Say what this person thinks now that they have heard this part, what held them and what didn't, and whether they stay or leave the video. After the first part, start with its opening lines: would they have been enough to make them stay?",
   want: more("to see the rest", "nothing could make them leave now"), on: "keep watching", stop: "leave the video for good",
   asks: says("video", "How likely they are to watch another video from the same people. 1 is never, 3 is maybe, 5 is certainly", "Whether they would do something with it, such as like it, send it to someone or subscribe: now, maybe later, unlikely or no"),
-  told: (s) => `You picked this video out of a list.${cover(s, "Its title is", "Under it stood", "It stood under")} It hasn't been filmed yet, so you get in writing what will be said and shown. Take it in as if it were playing, and stop where you would have left.`,
+  told: (s) => `You picked this video out of a list.${cover(s, "Its title is", "Under it stood", "It was suggested under")} It hasn't been filmed yet, so you get in writing what will be said and shown. Take it in as if it were playing, and stop where you would have left.`,
   first: "You have a few minutes and want to watch something. The picture shows what is suggested to you. Which video would you play? Playing none of them is a normal answer.",
   reason: "to be watching a video right now", usual: "You have a few minutes to yourself.",
   arrives: "Each of them has just picked a video. Give each a moment in their own day for it, how much time they have, and how much they already know about its subject, which can be nothing at all. Don't mention this video or what is said in it, and don't say whether they will like it.",
@@ -241,7 +241,7 @@ ${HEARD}
   asked: "Say what this person thinks now that they have heard this part, what held them and what didn't, and whether they keep listening or switch it off. After the first part, start with its opening lines: would they have been enough to make them stay?",
   want: more("to hear the rest", "nothing could make them switch it off"), on: "keep listening", stop: "switch it off for good",
   asks: says("episode", "How likely they are to put on another episode. 1 is never, 3 is maybe, 5 is certainly", "Whether they would follow the show or tell someone about it: now, maybe later, unlikely or no"),
-  told: (s) => `You put on this podcast episode.${cover(s, "It is called", "Under it stood", "It stood under")} It hasn't been recorded yet, so you get in writing what will be said. Take it in as if it were in your ears while you do something else, and stop where you would have switched it off.`,
+  told: (s) => `You put on this podcast episode.${cover(s, "It is called", "Under it stood", "It was listed under")} It hasn't been recorded yet, so you get in writing what will be said. Take it in as if it were in your ears while you do something else, and stop where you would have switched it off.`,
   first: "You want something to listen to, and the picture shows a list of episodes. Which one would you put on? Putting on none of them is a normal answer.",
   reason: "to be putting on a podcast right now", usual: "You have half an hour of housework ahead of you and want something to listen to.",
   arrives: "Each of them has just put on a podcast they don't know. Give each what they are doing meanwhile, how long that takes, and how much they already know about its subject, which can be nothing at all. Don't mention this podcast or what is said in it, and don't say whether they will like it.",
@@ -360,7 +360,7 @@ function kindFor(type: Writing, f: Form): Kind {
     says: { ...f.says, it: `this ${thing}` }, wants: f.media ? ["media"] : [],
     opening: (setup, situation) => situated(setup.mode, situation, f.told(setup.subject)),
     describe: `You describe ${f.plural} for ${a(f.studyName)}.`, reason: f.reason, arrives: () => f.arrives, usual: () => f.usual, caveat: f.caveat,
-    made: () => `People were asked after each part of the ${thing}. The study cut some of the parts itself, so don't report that one starts or breaks off in an odd place.${f.study ? ` ${f.study}` : ""} Say where something is by the title of its part, such as “${f.part}”, and never by a step's number. When someone stopped because it isn't their kind of ${f.noun}, say so in the group notes and don't call it a fault. `
+    made: () => `People were asked after each part of the ${thing}. The study cut some of the parts itself, so don't report that one starts or breaks off in an odd place.${f.study ? ` ${f.study}` : ""} Say where something is by the title of its part, such as “${f.part}”, and never by a step's number. When someone stopped because it isn't their kind of ${f.noun.replace(" script", "")}, say so in the group notes and don't call it a fault. `
       + "Write findings as notes to the writer: what happened to people, where, and what to try. Never write a finding like a review: no stars, no verdict on the writer's talent, and nothing about what critics or other people think, also when you know the work.",
     checks: (subject) => writingChecks(subject), shows: () => false,
   };
