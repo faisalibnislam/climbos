@@ -19,7 +19,13 @@ const SEARCH = { cost: 10_000, tokens: 15_000 };
 /** A picture Claude fetches itself. It costs as much as one sent whole, whatever its link's length. */
 const linked = (v: object) => { const b = v as { type?: unknown; source?: { type?: unknown } | null }; return b.type === "image" && b.source?.type === "url"; };
 /** A cautious guess at what a call costs, in micro-dollars before the markup. Cached text is counted at full price, unless the request says how much of it Claude is known to hold: that part is counted at one and a half times the cache's price. A test's own calls never write near their maximum; anyone else's are held for all they may write, or many at once could use more than the team has. */
-export function estimate(r: Pick<Request, "model" | "system" | "messages" | "tools" | "schema" | "maxTokens" | "search" | "shared">, ours = true): number {
+export function estimate(r: Asked, ours = true): number {
+  const p = MODELS[r.model]!, searches = r.search?.most ?? 0, { input, held } = weigh(r), times = p.long && input > p.long.over ? p.long.times : 1;
+  return Math.ceil(times * ((input - held) * p.input * 1.25 + held * p.cacheRead * 1.5 + (ours ? Math.min(r.maxTokens, 8000) : r.maxTokens) * p.output) + searches * SEARCH.cost);
+}
+type Asked = Pick<Request, "model" | "system" | "messages" | "tools" | "schema" | "maxTokens" | "search" | "shared">;
+/** What a call sends, in tokens as they are guessed here, and how much of that it says Claude holds. */
+function weigh(r: Asked): { input: number; held: number } {
   let letters = 0, pictures = 0;
   const count = (v: unknown): void => {
     if (typeof v === "string") letters += v.length;
@@ -27,10 +33,9 @@ export function estimate(r: Pick<Request, "model" | "system" | "messages" | "too
     else if (v && typeof v === "object") { if ((v as { type?: string }).type === "base64") pictures++; else for (const [k, x] of Object.entries(v)) if (k === "source" && linked(v)) pictures++; else if (!SEALED.has(k)) count(x); }
   };
   count([r.system, r.messages, r.tools, r.schema]);
-  const p = MODELS[r.model]!, searches = r.search?.most ?? 0, input = letters / 2.5 + pictures * 2500 + searches * SEARCH.tokens, times = p.long && input > p.long.over ? p.long.times : 1;
   // Never more than the request has: whoever says it may have counted differently.
-  const part = (said: number | undefined, all: number) => Math.min(Math.max(said ?? 0, 0), all), held = part(r.shared?.letters, letters) / 2.5 + part(r.shared?.pictures, pictures) * 2500;
-  return Math.ceil(times * ((input - held) * p.input * 1.25 + held * p.cacheRead * 1.5 + (ours ? Math.min(r.maxTokens, 8000) : r.maxTokens) * p.output) + searches * SEARCH.cost);
+  const part = (said: number | undefined, all: number) => Math.min(Math.max(said ?? 0, 0), all);
+  return { input: letters / 2.5 + pictures * 2500 + (r.search?.most ?? 0) * SEARCH.tokens, held: part(r.shared?.letters, letters) / 2.5 + part(r.shared?.pictures, pictures) * 2500 };
 }
 
 const problems: Record<string, string> = {
@@ -95,9 +100,11 @@ export async function send(g: Gateway, r: Request, by: Payer, run: string | null
  * that is given back first and a new ref is used, so nothing is held twice.
  */
 async function reserve(g: Gateway, r: Request, by: Payer, run: string | null, signal: AbortSignal) {
+  // A Mac says itself what Claude holds. So the books get what the call would take without that, and believe a Mac only as far as its test's last calls bear it out.
+  const { input, held } = weigh(r), reads = "lease" in by && r.job === "visitors" ? { reads: { input, ...(held ? { held, whole: estimate({ ...r, shared: undefined }) } : {}) } } : {};
   for (let n = 0; ; n++) {
     const ref = crypto.randomUUID();
-    try { return { ref, held: await g.cloud("credits.reserve", { by: by as never, run, ref, model: r.model, estimate: estimate(r, "lease" in by), pastLimit: r.pastLimit ?? false, job: r.job }) }; }
+    try { return { ref, held: await g.cloud("credits.reserve", { by: by as never, run, ref, model: r.model, estimate: estimate(r, "lease" in by), pastLimit: r.pastLimit ?? false, job: r.job, ...reads }) }; }
     catch (e) {
       if (n === 4 || !(e instanceof CloudError) || !["offline", "server"].includes(e.code)) { if (n === 4) void settle(g, ref, r.model, null); throw e; }
       await new Promise((go) => setTimeout(go, 500 * 2 ** n));

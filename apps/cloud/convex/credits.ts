@@ -54,6 +54,24 @@ export const balance = internalQuery({
 
 // The gate
 
+/** How long Claude holds what it was sent, after the last call that read it. */
+const HOLDS = 5 * MINUTE;
+/**
+ * What to set aside for a call of a Mac's, which says itself how much of it Claude holds. That is believed only up to what this test's calls of the last
+ * minutes really wrote to Claude's cache or read from it, or a changed app could have less set aside than its calls take, and pass its limit.
+ */
+function believed(run: Doc<"runs">, { model, estimate, reads }: { model: string; estimate: number; reads?: { held?: number; whole?: number } }): number {
+  if (!reads?.held || !reads.whole || !(reads.whole > estimate)) return estimate;
+  const c = run.cached, known = c && c.model === model && Date.now() - c.at < HOLDS ? c.tokens : 0;
+  return reads.whole - (reads.whole - estimate) * Math.min(1, known / reads.held);
+}
+/** What a visitor's question on a Mac shows of Claude's cache, in the tokens that `estimate` counts in. The largest of the last minutes stays: whoever is asked about an earlier part takes nothing out of it. */
+function cachedBy(run: Doc<"runs">, hold: Doc<"holds">, model: string, used: { input: number; cacheRead: number; cacheWrite: number }): Pick<Doc<"runs">, "cached"> {
+  const kept = used.cacheRead + used.cacheWrite, c = run.cached;
+  if (run.place !== "mac" || !hold.input || !kept) return {};
+  const tokens = hold.input * (kept / (kept + used.input));
+  return c && c.model === model && c.tokens > tokens && Date.now() - c.at < HOLDS ? {} : { cached: { model, tokens, at: Date.now() } };
+}
 /**
  * Sets money aside before a call. `estimate` is a cautious guess at its Claude cost.
  * Answers with the key to use when the team has its own, or why the call must wait.
@@ -66,6 +84,8 @@ export const reserve = internalMutation({
     /** The report may go past the run's limit: the person chose to finish, and the visits are paid for. */
     pastLimit: v.boolean(),
     job: v.optional(job),
+    /** Of a visitor's question: the tokens it sends, as guessed for `estimate`. When it says that Claude holds some of them already, how many, and the estimate without that. */
+    reads: v.optional(v.object({ input: v.number(), held: v.optional(v.number()), whole: v.optional(v.number()) })),
   },
   handler: async (ctx, args) => {
     // One of Google's models listens and does nothing else, and only it listens.
@@ -94,7 +114,7 @@ export const reserve = internalMutation({
     const owner = await ctx.db.get(team.owner);
     if (!owner || owner.suspended) fail("suspended", "This account is suspended. Contact climbOS support.");
 
-    const pays = await payer(ctx, team, person, !listens), spend = Math.ceil(args.estimate);
+    const pays = await payer(ctx, team, person, !listens), spend = Math.ceil(run?.place === "mac" ? believed(run, args) : args.estimate);
     // Everyone's limits and tests count credits, also when climbOS or the team's own key pays and none are taken.
     const mac = run?.place === "mac" && !listens, counted = charge(spend, !mac);
     if (pays === "credit" && (team.balance <= 0 || team.balance - team.held < counted)) return { ok: false as const, reason: "credit" as const };
@@ -111,7 +131,7 @@ export const reserve = internalMutation({
       await addTo(ctx, month, 0, spend);
     }
 
-    await ctx.db.insert("holds", { team: team._id, run: run?._id, ref: args.ref, amount: counted, customKey: pays === "key", house: pays === "climbos" || undefined, job: args.job, ...("act" in args.by && args.by.act ? { act: args.by.act.id.slice(0, 80), label: args.by.act.label.slice(0, 160), kind: args.by.act.kind.slice(0, 20) } : {}), by: person, month, cost: month ? spend : undefined, expiresAt: Date.now() + 35 * MINUTE }); // a reply may stream for 30
+    await ctx.db.insert("holds", { team: team._id, run: run?._id, ref: args.ref, amount: counted, customKey: pays === "key", house: pays === "climbos" || undefined, job: args.job, ...(mac && args.reads ? { input: args.reads.input } : {}), ...("act" in args.by && args.by.act ? { act: args.by.act.id.slice(0, 80), label: args.by.act.label.slice(0, 160), kind: args.by.act.kind.slice(0, 20) } : {}), by: person, month, cost: month ? spend : undefined, expiresAt: Date.now() + 35 * MINUTE }); // a reply may stream for 30
     if (pays === "credit") await ctx.db.patch(team._id, { held: team.held + counted });
     if (run) await ctx.db.patch(run._id, { held: run.held + counted });
     // Google's key never leaves Convex: whoever listens there reads it itself (listen.ts), and a runner or a Mac that asks gets none.
@@ -161,7 +181,7 @@ export async function settleHold(ctx: MutationCtx, args: ObjectType<typeof settl
   const team = await ctx.db.get(hold.team);
   if (team && paid) { await ctx.db.patch(team._id, { balance: team.balance - paid }); await topUpIfLow(ctx, { ...team, balance: team.balance - paid }); }
   const run = hold.run ? await ctx.db.get(hold.run) : null;
-  if (run) await ctx.db.patch(run._id, { charged: run.charged + counted, cost: (run.cost ?? 0) + spent, ...(hold.house ? { house: true } : {}) });
+  if (run) await ctx.db.patch(run._id, { charged: run.charged + counted, cost: (run.cost ?? 0) + spent, ...(hold.house ? { house: true } : {}), ...(args.usage ? cachedBy(run, hold, args.model, args.usage) : {}) });
   return { charged: counted, total: (run?.charged ?? 0) + counted };
 }
 export const settle = internalMutation({ args: settled, handler: settleHold });

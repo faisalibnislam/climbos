@@ -259,7 +259,7 @@ export default defineSchema({
   }).index("by_ref", ["ref"]).index("by_team", ["team", "at"]).index("by_time", ["at"]).index("by_team_run", ["team", "run", "at"]).index("by_run", ["run", "at"]),
 
   holds: defineTable({
-    team: v.id("teams"), run: v.optional(v.id("runs")), ref: v.string(), amount: v.number(), customKey: v.boolean(), house: v.optional(v.boolean()), job: v.optional(job),
+    team: v.id("teams"), run: v.optional(v.id("runs")), ref: v.string(), amount: v.number(), customKey: v.boolean(), house: v.optional(v.boolean()), job: v.optional(job), /** What it sends in all, in guessed tokens. Only of a visitor's question on a Mac, see `believed` in credits.ts. */ input: v.optional(v.number()),
     act: v.optional(v.string()), label: v.optional(v.string()), kind: v.optional(v.string()), by: v.optional(v.id("users")),
     /** Set aside in `months` too: the month and the cost, when it is climbOS's own key. */ month: v.optional(v.string()), cost: v.optional(v.number()), expiresAt: v.number(),
   }).index("by_ref", ["ref"]).index("by_expiry", ["expiresAt"]).index("by_run", ["run"]),
@@ -370,6 +370,8 @@ export default defineSchema({
     date: v.number(),
     updatedAt: v.number(),
     deletedAt: v.optional(v.number()),
+    /** Of a test on a Mac: how much Claude's cache really held of its last questions, in guessed tokens, and when. */
+    cached: v.optional(v.object({ model: v.string(), tokens: v.number(), at: v.number() })),
     /** Of a test of writing, media, looks or ideas: when what was sent for it is deleted, 30 days after its end, and since when it is (see workFiles.ts). */
     filesUntil: v.optional(v.number()), filesGone: v.optional(v.number()),
     /** The pictures its report shows, by name or id, worked out by the engine at its end. They stay. */ shown: v.optional(v.array(v.string())),

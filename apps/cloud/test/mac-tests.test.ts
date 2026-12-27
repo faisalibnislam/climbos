@@ -66,6 +66,32 @@ describe("what a test on a Mac takes", () => {
   });
 });
 
+describe("what is set aside for a question on a Mac", () => {
+  const INPUT = 100_000, WHOLE = 1_000_000, LESS = 100_000;
+  const ask = async (t: T, lease: string, uuid: string, held?: number) => { const ref = crypto.randomUUID(), before = (await run(t, uuid)).held; expect(await t.mutation(i.credits.reserve, { by: { lease }, run: uuid, ref, model, estimate: held ? LESS : WHOLE, pastLimit: false, job: "visitors", reads: { input: INPUT, ...(held ? { held, whole: WHOLE } : {}) } })).toMatchObject({ ok: true }); return { ref, held: ((await run(t, uuid)).held - before) / 2 }; };
+  const settle = (t: T, ref: string, usage: { input: number; cacheRead: number; cacheWrite: number }) => t.mutation(i.credits.settle, { ref, model, usage: { output: 100, ...usage } });
+  const begun = async () => { const t = start(), w = await boss(t), [uuid] = ids(1) as [string]; await begin(t, w, [uuid], { limit: 50 * DOLLAR }); return { t, uuid, lease: (await t.mutation(i.runs.take, { ...w.me, uuid })).lease }; };
+  test("is the whole of it while nothing shows that Claude holds any", async () => {
+    const { t, uuid, lease } = await begun(), one = await ask(t, lease, uuid, 90_000);
+    expect(one.held).toBe(WHOLE);
+    // A call that kept nothing in the cache shows nothing either.
+    await settle(t, one.ref, { input: 50_000, cacheRead: 0, cacheWrite: 0 });
+    expect((await ask(t, lease, uuid, 90_000)).held).toBe(WHOLE);
+  });
+  test("is less as far as the calls before it really wrote to the cache or read from it", async () => {
+    const { t, uuid, lease } = await begun(), first = await ask(t, lease, uuid);
+    // Nine tenths of what was sent went into the cache, whatever Claude counts as a token.
+    await settle(t, first.ref, { input: 5000, cacheRead: 0, cacheWrite: 45_000 });
+    expect((await ask(t, lease, uuid, 90_000)).held).toBe(LESS);
+    expect((await ask(t, lease, uuid, 180_000)).held).toBe((WHOLE + LESS) / 2);
+    // Somebody at an earlier part reads less, and that takes nothing from the others.
+    const early = await ask(t, lease, uuid, 10_000); await settle(t, early.ref, { input: 40_000, cacheRead: 10_000, cacheWrite: 0 });
+    expect((await ask(t, lease, uuid, 90_000)).held).toBe(LESS);
+    // Claude lets go of it after five minutes without a call.
+    later(5 * MINUTE); expect((await ask(t, lease, uuid, 90_000)).held).toBe(WHOLE);
+  });
+});
+
 describe("versions on a Mac", () => {
   test("play one after another, and all their people come for the same reasons", async () => {
     const t = start(), w = await boss(t), [a, b] = ids(2) as [string, string];

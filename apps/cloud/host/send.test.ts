@@ -73,6 +73,9 @@ describe("a request to Claude", () => {
     expect(calls.map(([fn]) => fn)).toEqual(["credits.reserve", "credits.settle"]);
     expect(calls[0]![1]).toMatchObject({ run: "run1", model: "claude-opus-5-6", job: "visitors", estimate: estimate(r) });
     expect(calls[0]![1].ref).toBe(calls[1]![1].ref);
+    // And of what it would take if Claude held none of it, for a Mac whose word isn't enough.
+    expect(calls[0]![1].reads).toMatchObject({ held: 390_000 / 2.5, whole: estimate({ ...r, shared: undefined }) });
+    expect((calls[0]![1].reads as { input: number }).input).toBeGreaterThanOrEqual(400_000 / 2.5);
   });
 });
 
