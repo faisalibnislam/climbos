@@ -237,13 +237,21 @@ const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
 const MOST_QUOTE = 280;
 /** Text as it is compared: one space between words, and quote marks and dashes alike, whichever kind they are. */
 const same = (t: string) => t.replace(/[“”„«»]/g, '"').replace(/[‘’]/g, "'").replace(/[–—]/g, "-").replace(/\s+/g, " ").trim().toLowerCase();
-/** The evidence with one sentence of the work beside the first step whose part really has it. Claude can misremember a line, and nobody should read in a report what they never wrote. */
+/** What is said or sung in one part, as the listening service heard it. Everything else in the part is that service's own description. */
+const saidIn = (p: Piece) => p.text.split("\n").flatMap((l) => /^Words: “(.*)”$/.exec(l)?.[1] ?? []).join(" ");
+/**
+ * The evidence with one sentence of the work beside the first step whose part really has it. Claude can misremember a line, and nobody should read in a report what they never wrote.
+ * Of something watched or heard only what is said in it are its own words. The rest is kept as a description, which a report never puts in quotation marks.
+ */
 function quotedIn(run: Run, f: Finding, quote: string, m: Material): Finding["evidence"] {
   // What is said or sung stands in marks behind a word of the study's own, and a line of a song ends where the next begins. A report has one line of it at most.
-  const words = m.unit === "seconds" ? quote.trim().replace(/^>\s*/, "").replace(/^(?:Words|On screen|Still on screen|What is heard|What changes):\s*/i, "").split(/\s*[\n/]\s*/)[0]!.replace(/^[“"]|[”"]$/g, "") : quote;
+  const media = m.unit === "seconds", bare = quote.trim().replace(/^(?:>\s*)?(?:(?:Words|On screen|Still on screen|What is heard|What changes|Still):\s*)*/i, "").split(/\s*\n\s*|\s+\/(?:\s+|$)/)[0]!;
+  // Only marks around all of it are the study's. A caption at the end of a description has marks of its own.
+  const words = media ? (/^[“"]/.test(bare) ? bare.replace(/^[“"]|[”"]$/g, "") : bare) : quote;
   const first = [...sentences.segment(words.replace(/\s+/g, " ").trim().replace(/^>\s*/, ""))].map((s) => s.segment.trim()).find(Boolean) ?? "", one = first.length > MOST_QUOTE ? `${cutUnits(first, MOST_QUOTE - 1).replace(/\s+\S*$/, "")}` : first;
-  const at = one.length < 3 ? -1 : f.evidence.findIndex((x) => { const n = run.visits.find((v) => v.id === x.visitor)?.steps[x.step]?.part, p = n ? m.pieces[n - 1] : undefined; return p !== undefined && same(`${p.text}\n${p.heard ?? ""}`).includes(same(one)); });
-  return at < 0 ? f.evidence : f.evidence.map((x, i) => (i === at ? { ...x, quote: one === first ? one : `${one}…` } : x));
+  const where = (has: (p: Piece) => string) => (one.length < 3 ? -1 : f.evidence.findIndex((x) => { const n = run.visits.find((v) => v.id === x.visitor)?.steps[x.step]?.part, p = n ? m.pieces[n - 1] : undefined; return p !== undefined && same(has(p)).includes(same(one)); }));
+  const all = (p: Piece) => `${p.text}\n${p.heard ?? ""}`, own = where(media ? saidIn : all), at = own < 0 && media ? where(all) : own;
+  return at < 0 ? f.evidence : f.evidence.map((x, i) => (i === at ? { ...x, [own < 0 ? "on" : "quote"]: one === first ? one : `${one}…` } : x));
 }
 
 export class Analyst {

@@ -1,11 +1,12 @@
 // The report of a work read part by part: it points to parts by their titles, quotes in place of pictures, and leaves out what only a website has.
 import { describe, expect, test } from "vitest";
-import { ads, article, film, novel, sized } from "../test/reading-reports.ts";
+import { ads, article, film, finding, finished, novel, sized } from "../test/reading-reports.ts";
 import { short, song } from "../test/media-reports.ts";
 import raw from "../shared/examples.json" with { type: "json" };
 import type { Block, Request } from "./claude.ts";
 import * as E from "./index.ts";
 import type { Material } from "./material.ts";
+import { mediaMaterial } from "./media.ts";
 
 const signal = new AbortController().signal, text = (html: string) => html.replace(/<style>.*?<\/style>/gs, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 const { run, material } = novel(), F = run.analysis!.findings;
@@ -91,6 +92,18 @@ describe("what the report’s writer is asked", () => {
     for (const q of [`${LINE} / ${NEXT}`, `Words: “${LINE} / ${NEXT}”`, `“${LINE} /`, `${LINE}\n${NEXT}`, LINE]) expect([q, await quotes(q)]).toEqual([q, [LINE]]);
     // What only the study wrote about it is no line of the song.
     expect(await quotes("Something nobody sings")).toEqual([]);
+  });
+  test("what a listening service wrote about a film is never printed as the film’s own words", async () => {
+    const said = "Our helpline is open 24/7 for every customer.", m = mediaMaterial([{ from: 0, to: 3, said, seen: "A woman in a red coat stands in front of a bakery. The caption reads “Fresh”.", heard: "A slow piano.", energy: 3, change: "" }, { from: 3, to: 10, said: "", seen: "A till.", heard: "", energy: 3, change: "" }], { seconds: 10, stills: [], measured: { loudness: Array(10).fill(0.5), quiet: [], bpm: null } });
+    const { run: clip } = finished("clip", { title: "Bakery", type: "video", fields: { form: "other" }, parts: [], material: m, unit: "seconds", site: { name: "Bakery", purpose: "b", audience: "c", features: [] }, ways: [{ who: 0, ends: "seen_enough", feels: "ii", wants: [3, 3], says: {}, after: { purpose: "p", best: "b", worst: "w" } }],
+      analysis: { headline: "h", summary: "s", understood: [], features: [], findings: [finding("F1", "The helpline comes first", { detail: "d", recommendation: "r", visitors: ["V01"], evidence: [{ visitor: "V01", step: 0 }] })], strengths: [], groupNotes: [], earlier: [], checkWithPeople: [] } });
+    const shown = async (quote: string) => (await look(clip, m, { items: [{ finding: "F1", shown: "yes", why: "w", cause: "real", quote, same_as: 0 }] })).a!.findings[0]!;
+    // A slash without spaces is part of what was said.
+    for (const q of [said, `Words: “${said}”`]) expect((await shown(q)).evidence).toEqual([{ visitor: "V01", step: 0, quote: said }]);
+    for (const [q, on] of [["On screen: A woman in a red coat stands in front of a bakery.", "A woman in a red coat stands in front of a bakery."], ["What is heard: A slow piano.", "A slow piano."], ["The caption reads “Fresh”.", "The caption reads “Fresh”."]] as const) expect((await shown(q)).evidence).toEqual([{ visitor: "V01", step: 0, on }]);
+    const page = text(E.reportHtml({ ...clip, analysis: { ...clip.analysis!, findings: [await shown("What is heard: A slow piano.")] } }));
+    expect(page).toContain("What was on: A slow piano.");
+    expect(page).not.toContain("“A slow piano");
   });
   test("stills and what is heard take the same places for a film or a song", async () => {
     const heard: Material = { ...material, unit: "seconds", pieces: material.pieces.map((p) => ({ ...p, text: "", heard: `Drums at ${p.title}` })) }, seen = { ...run, visits: run.visits.map((v) => ({ ...v, steps: v.steps.map((s) => ({ ...s, screenshot: s.part ? `still-${s.part}.jpg` : "" })) })) }, brain = new Brain(), asked: string[] = [];
