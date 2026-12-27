@@ -8,7 +8,7 @@ import { COMING, READS } from "./index.ts";
 const example = (raw as any).run as E.Run;
 /** The marks of the kinds there were before these, taken from them on 2026-12-27. */
 const marks = {
-  website: "d220f3ae306956de", page: "b48ff97d34013529", newsletter: "b1ba01842ec1fdfc", coldEmail: "7053e3b683490416", searchAd: "45769c41ff138ce1", socialAd: "4e68c7940c23a7d0",
+  website: "f3c9bfdaa77107fe", page: "b48ff97d34013529", newsletter: "b1ba01842ec1fdfc", coldEmail: "7053e3b683490416", searchAd: "45769c41ff138ce1", socialAd: "4e68c7940c23a7d0",
   socialPost: "c5a328994b280289", banner: "071beea38f08dbe3", profile: "1e66d5c99df4784d", prototype: "be2a271b46adee43", deck: "b86ceb362a5f777e", proposal: "814d6516543c3af6",
   onePager: "1505d812f73592d2", pressRelease: "243e9e1c598f49c8", jobPost: "47829602ae4b4a36", sequence: "35e8ba631a6cbb3f", productEmail: "094547cb3fb56a5b", appListing: "f58e31b363019743",
   youtube: "69f1689681b20952", aiAnswer: "89a5eb1ab00a12c2", brandVoice: "653993a695bbd87a", support: "307ea98e71eb5cde",

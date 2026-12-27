@@ -48,7 +48,7 @@ describe("sound a page plays", () => {
     expect(by(6)).toContain("The sound was off");
     expect(by(7)).toContain("Visitors were told when a page played sound, but couldn’t hear it");
     expect(by(8)).toContain("About half of the visitors had their sound on. They were told when a page played sound");
-    expect(E.ENGINE_VERSION).toBe(8);
+    expect(E.ENGINE_VERSION).toBe(9);
   });
   it("a stopped button is one press done, not a visit that went well", async () => {
     expect((await played({ stopped: "Next" })).told[0]).toContain("The study stops it here, so count that press as done.");

@@ -85,8 +85,8 @@ describe("the words a buyer gets", () => {
   it("is a website test with words of its own, and an ordinary website test keeps its mark", () => {
     expect([kind.type, kind.steps, E.kindOf(example.setup) === E.KINDS.website]).toEqual(["website", 60, true]);
     const mark = E.promptsMark(setupOf());
-    expect([E.promptsMark(), E.promptsMark({ ...setupOf(), battle: undefined })]).toEqual(["d220f3ae306956de", "d220f3ae306956de"]);
-    expect(mark).not.toBe("d220f3ae306956de");
+    expect([E.promptsMark(), E.promptsMark({ ...setupOf(), battle: undefined })]).toEqual(["f3c9bfdaa77107fe", "f3c9bfdaa77107fe"]);
+    expect(mark).not.toBe("f3c9bfdaa77107fe");
     // It names the words, not the test.
     expect(E.promptsMark(setupOf(SITES.slice(1, 5).map((s, n) => ({ ...s, own: n === 0 })), { battle: { sites: SITES.slice(0, 2), goal: "Something else" } }))).toBe(mark);
   });

@@ -6,7 +6,7 @@ import { DOLLAR } from "@climbos/cloud/money";
 import { limitSaid } from "@/lib/format";
 import { costsOf, readingOf } from "@/lib/costs";
 import { confirmCost, confirmReading, meanReading, readingCost, roomFor, siteCost, type Reading } from "@/lib/more-cost";
-import { adSummary, sheetText, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isMore, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit, likelyVisit, NETS, PLACES, SCHOOLING, TOPICS, type Topic, takesBlanks, fillAd, withoutRivals, type Where } from "@climbos/engine";
+import { adSummary, sheetText, stopsSummary, unsorted, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isMore, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit, likelyVisit, NETS, PLACES, SCHOOLING, TOPICS, type Topic, takesBlanks, fillAd, withoutRivals, type Where } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
 import { EMAILS, MOST_FILES, MOST_MEDIA_FILES, MOST_SHELF_FILES, mimeOf } from "@climbos/cloud/uploads";
 import { decodeHtml, emailOf, htmlInCharset, previewOf, textOf, titleOf, TOO_BIG, type Email, type EmailFile } from "@climbos/email";
@@ -990,10 +990,10 @@ export const resultOf = (stored: Parameters<typeof assemble>[0] & { competitor?:
 /** How far people got in a deck or a proposal, in the report's own words. Null for every other test. */
 const sheetsOf = (run: Run) => { const t = sheetText(run); return t && { readers: t.readers, reached_the_last: t.finished, [`${t.one}s`]: t.sheets.map((s) => ({ number: s.n, title: s.title || null, says: s.says })), notes: t.notes }; };
 export function summaryOf(run: Run, where: Where = "team") {
-  const kind = kindOf(run.setup), note = kind.caveat ?? null;
+  const kind = kindOf(run.setup), note = kind.caveat ?? null, stops = stopsSummary(run);
   return {
     site: run.site ?? null, quick_check: run.setup.quick === true, mode: title("mode", run.setup.mode), task: run.setup.task || null, visitors: run.setup.personas.length, finished: completed(run).length,
-    analysis: run.analysis ?? null, technical: run.audit?.checks ?? null, failure: run.failure ?? null,
+    analysis: run.analysis ? unsorted(run.analysis) : null, technical: run.audit?.checks ?? null, failure: run.failure ?? null, ...(stops ?? {}),
     ...(kind.serp ? { searchers: adSummary(run), headlines: headlineTable(run), no_grade: noGrade(run), note } : kind.inbox ? { readers: inboxSummary(run), note } : kind.scene ? { ...(sheetsOf(run) ? { how_far_readers_got: sheetsOf(run) } : {}), no_grade: noGrade(run), note } : kind.reads ? { ...partsReport(run, where), no_grade: noGrade(run), note } : {}),
   };
 }

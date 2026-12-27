@@ -7,6 +7,7 @@ import { fnv1a } from "./hash.ts";
 import { readingBlocks, STOPS } from "./reading.ts";
 import { problem, type Schema } from "./schema.ts";
 import { scorecard } from "./scoring.ts";
+import { stopsLine } from "./stops.ts";
 import { completed, title, type Run } from "./types.ts";
 
 type Value = Record<string, unknown>;
@@ -221,6 +222,7 @@ export function chatSummary(run: Run): { text: string; failed: boolean } {
     ...(card ? [`Grade: ${card.letter} (${Math.round(card.overall)} of 100). ${card.scores.map((s) => `${s.title} ${s.letter}`).join(", ")}`] : []),
     ...(noGrade(run) ? [noGrade(run)!] : []), ...(unnoticed(run) ? [`What to try: ${unnoticed(run)!.advice}`] : []),
     ...a.findings.slice(0, 8).map((f) => `- ${f.title} (${title("severity", f.severity)}). ${f.recommendation}`),
+    ...(stopsLine(run) ? [stopsLine(run)!] : []),
     "Simulated visitors point to problems. They don’t predict sales, and a few visitors can’t show how common a problem is.",
   ].join("\n") };
 }

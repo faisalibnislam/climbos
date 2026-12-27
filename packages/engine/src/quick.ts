@@ -2,6 +2,7 @@
 import { badge, block, escapeHtml as e, mark, portrait, reportWords, seenNote, seenTag, type FaceSource } from "./figures.ts";
 import { namedTo, neverReached, noticedAd, unnoticed } from "./ad.ts";
 import { endTitle, byParts } from "./staying.ts";
+import { stopsPart } from "./stops.ts";
 import { completed, title, type Run } from "./types.ts";
 
 export function quickFigures(run: Run, from?: FaceSource) {
@@ -16,5 +17,5 @@ export function quickFigures(run: Run, from?: FaceSource) {
   const asked = a.unsure?.length ?? 0, ask = asked ? `<p class=rf-note>${asked} more ${asked === 1 ? "needs" : "need"} a full test to confirm.</p>` : "";
   const fixes = top.length ? `<ol>${top.map((f, i) => `<li>${badge(f, i)}<div><b>${e(f.title)}</b><p>${e(f.recommendation)}</p><small>${f.visitors.length} of ${n} ${reportWords(run).many}, ${f.effort} fix${seenTag(run, f) && ` · ${seenTag(run, f)}`}</small></div></li>`).join("")}</ol>${more > 0 ? `<p class=rf-note>${more} smaller ${more === 1 ? "problem was" : "problems were"} noticed too. A full test shows how many ${w.hides || w.parts ? w.many : "visitors"} run into them.</p>` : ""}${ask}` : asked ? `<p>Nothing was sure enough to fix yet.</p>${ask}` : "<p>No problems stood out.</p>";
   const good = a.strengths[0], few = unnoticed(run);
-  return `${block("What they made of it", w.middle ?? "", `<ul>${who}</ul>`, "rf-quick")}${block("Fix these first", seenNote(run) ?? "", few ? `<p><b>${e(few.advice)}</b></p>${top.length ? fixes : ""}` : fixes, "rf-quick rf-fixes")}${good ? block("Keep this", "", `<p>${mark("good")} <b>${e(good.title)}.</b> ${e(good.detail)}</p>`, "rf-quick") : ""}`;
+  return `${block("What they made of it", w.middle ?? "", `<ul>${who}</ul>`, "rf-quick")}${block("Fix these first", seenNote(run) ?? "", few ? `<p><b>${e(few.advice)}</b></p>${top.length ? fixes : ""}` : fixes, "rf-quick rf-fixes")}${stopsPart(run, from)}${good ? block("Keep this", "", `<p>${mark("good")} <b>${e(good.title)}.</b> ${e(good.detail)}</p>`, "rf-quick") : ""}`;
 }

@@ -7,8 +7,10 @@ import { localeOf } from "./locale.ts";
 import { otherWay, sayWhat, type Around, heardAct, heardAway, heardStudy, MOST_HEARD_KEPT, Reader, type HeardDone } from "./heard.ts";
 import { byLimit, kindOf, MOST_STEPS } from "./kinds/index.ts";
 import { prefersDark } from "./inbox.ts";
+import { closingAsks, tidied } from "./objections.ts";
 import { recall } from "./panel.ts";
 import { cutText, cutUnits } from "./post.ts";
+import { expected } from "./promises.ts";
 import { CALLED_AWAY_AFTER, calledAway, circumstance, over, stoppedByRobots, stoppedByStudy, person, SLOWER, thinking } from "./prompts.ts";
 import { problem, type Json, type Schema } from "./schema.ts";
 import { OwnFault, type Act, type Device, type Interview, type Mood, type Need, type Persona, type Setup, type Step, type Topic, type Visit, imageScale, speaksOwn, text, viewport } from "./types.ts";
@@ -254,6 +256,8 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
     const messages: Message[] = [{ role: "user", content: shown(`${opening}${setting}${/* What they remember is the team's own website. */ sites ? "" : recall(t.setup, p)}\n\n${tell(load)}`) }];
     const answer = (id: string, content: Json, wrong = false) => messages.push({ role: "user", content: [{ type: "tool_result", tool_use_id: id, ...(wrong ? { is_error: true } : {}), content }] });
 
+    // What would stop them and what they expected are extras: Claude always answers them, and an answer without them, from a chat app, is no reason to lose the visit.
+    const closing = kind.expects ? { input_schema: { ...kind.interview.input_schema, required: text.interview.input_schema.required } } : kind.interview;
     const ask = async <T>(tool: "act" | "choose" | "interview", wrongly: (input: T) => string | null = () => null): Promise<{ id: string; input: T }> => {
       let limit = 6000, wrong = 0;
       for (let n = 0; n < 4 + wrong; n++) {
@@ -265,7 +269,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
         const use = reply.content.find((c) => c.type === "tool_use");
         if (!use) { messages.push({ role: "user", content: `Use the ${tool} tool now.` }); continue; }
         if (use.name !== tool) { answer(String(use.id), `Use the ${tool} tool now.`, true); continue; }
-        const why = problem(use.input, (tool === "act" ? acts : tool === "choose" ? kind.choose! : kind.interview).input_schema as unknown as Schema, tool), said = why ? null : wrongly(use.input as T);
+        const why = problem(use.input, (tool === "act" ? acts : tool === "choose" ? kind.choose! : closing).input_schema as unknown as Schema, tool), said = why ? null : wrongly(use.input as T);
         // One bad answer isn't worth a visit that is paid for already.
         if (why) { if (++wrong > MOST_AGAIN) throw unreadable(); answer(String(use.id), `That can't be read: ${cutUnits(why, 300)} Use the ${tool} tool again.`, true); continue; }
         if (said) { if (++wrong > MOST_AGAIN) throw unreadable(); answer(String(use.id), said, true); continue; }
@@ -304,13 +308,13 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
 
     let ending = "", pending = "", playing = false;
     while (!ending) {
-      const { id, input: act } = await ask<Act>("act");
+      const { id, input: { expects, ...act } } = await ask<Act>("act");
       pending = id;
-      const index = visit.steps.length, file = `${visit.id}-${String(index).padStart(2, "0")}.jpg`;
+      const index = visit.steps.length, first = kind.expects && !index ? expected(expects) : undefined, file = `${visit.id}-${String(index).padStart(2, "0")}.jpg`;
       // It goes up while they act. The step is only told of once it is there.
       const kept = t.save(picture.jpeg, file);
       kept.catch(() => {});
-      const step: Step = { index, url: page.url, pageTitle: page.title, act, screenshot: file, nothingHappened: false, ...(here !== null ? { site: here } : {}), ...(reader ? { heard: cutText(reader.said, MOST_HEARD_KEPT) } : page.height > 0 ? { scrolled: page.y, pageHeight: page.height, windowHeight: page.view } : {}) };
+      const step: Step = { index, url: page.url, pageTitle: page.title, act: first ? { ...act, expects: first } : act, screenshot: file, nothingHappened: false, ...(here !== null ? { site: here } : {}), ...(reader ? { heard: cutText(reader.said, MOST_HEARD_KEPT) } : page.height > 0 ? { scrolled: page.y, pageHeight: page.height, windowHeight: page.view } : {}) };
       if (act.action === "leave") {
         await kept;
         visit.steps.push(step);
@@ -424,8 +428,8 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       if (unseen && !opened.has(unseen)) { answer(id, neverOpened(names.get(unseen)!)); ({ id, input } = await choice()); }
       visit.chose = choiceOf(sites, opened, input);
       answer(id, over(decided));
-    } else answer(pending, over(ending) + byStudy + (about ? `\n\n${about}` : ""));
-    visit.interview = (await ask<Interview>("interview")).input;
+    } else answer(pending, over(ending) + byStudy + (about ? `\n\n${about}` : "") + (kind.expects ? closingAsks(visit.steps[0]?.act.expects) : ""));
+    visit.interview = tidied((await ask<Interview>("interview")).input);
     visit.status = { finished: {} };
     show();
     return visit;

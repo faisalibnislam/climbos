@@ -122,10 +122,11 @@ describe("a page test speaks of pages", () => {
     expect(page.studyName).toBe("reading study");
     expect(E.KINDS.website!.studyName).toBe("usability study");
   });
-  it("the website kind's words are the engine's own", () => {
+  it("the website kind's words are the engine's own, with what engine 9 asks more", () => {
     const site = E.KINDS.website!;
-    expect(site.act).toBe(E.text.act);
-    expect(site.interview).toBe(E.text.interview);
+    const { expects, ...act } = site.act.input_schema.properties as Record<string, unknown>, { for_them, objections, kept_promise, ...interview } = site.interview.input_schema.properties as Record<string, unknown>;
+    expect([{ ...site.act, input_schema: { ...site.act.input_schema, properties: act } }, interview]).toEqual([E.text.act, E.text.interview.input_schema.properties]);
+    expect([expects, for_them, objections, kept_promise].every(Boolean)).toBe(true);
     for (const p of E.personas) {
       expect(E.person(p, "desktop", [], site)).toBe(E.person(p, "desktop"));
       expect(E.thinking(p, site)).toBe(E.thinking(p));

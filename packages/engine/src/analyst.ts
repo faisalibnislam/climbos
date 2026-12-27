@@ -15,6 +15,7 @@ import { outOfCharacter } from "./character.ts";
 import { foundOnPages } from "./insight.ts";
 import { hiddenAs, kindOf, leaveTitle, type Kind } from "./kinds/index.ts";
 import { website } from "./kinds/website.ts";
+import { asksWriter, stopsOf, stopsRules, stopsSchema, stopsTold, type StopsDraft } from "./objections.ts";
 import { namedAd } from "./kinds/searchAd.ts";
 import { inboxActs, scenePath, stepBefore, type InboxActs } from "./inbox.ts";
 import { adActs, adShown, judged, namedTo, neverReached, noticedAd, SERP, unnoticed, type AdActs, type Shown } from "./ad.ts";
@@ -456,7 +457,7 @@ export class Analyst {
 
   async analyse(run: Run, site: Site, audit: Audit, previous?: Analysis, leanings: Leaning[] = [], /** What was read, watched or heard part by part. A short one goes to the writer whole. */ material?: Material): Promise<Analysis> {
     if (run.setup.battle) return this.weigh(run, site);
-    const kind = kindOf(run.setup), counted = countedIn(run), asked = counted && ASKED[counted], w = wordsOf(kind), who = array(NAMES, `${w.Reader} IDs, such as V01. Only ${w.readers} whose record shows it`);
+    const kind = kindOf(run.setup), why = asksWriter(run), counted = countedIn(run), asked = counted && ASKED[counted], w = wordsOf(kind), who = array(NAMES, `${w.Reader} IDs, such as V01. Only ${w.readers} whose record shows it`);
     // An email's or an ad's findings each say which part of it they are about. Other kinds have no parts.
     const part: Record<string, Schema> = kind.parts ? { part: { type: "string", enum: [...kind.parts], description: `Which part of the ${kind.inbox ? "email" : kind.serp ? "ad" : kind.scene === "feed" ? "post" : kind.noun} it is about` } } : {};
     const schema = object({
@@ -474,6 +475,7 @@ export class Analyst {
       group_notes: array(NAMES, "Differences between groups (age, device, language, technology, access need) that the records show. One sentence each, naming what the people did. Empty when there is no clear difference"),
       earlier: array(object({ number: integer("Number in the list of earlier problems"), still_present: boolean("True if these visits show it again") }), "One for each earlier problem, or empty"),
       check_with_people: array(NAMES, "Two to four questions these simulated visits can't settle and real people should answer"),
+      ...(why ? { stops: stopsSchema(previous) } : {}),
     });
     // A visit whose person acted out of character is noted, so the analyst trusts it less. Without one, the records read as before.
     const odd = new Map(outOfCharacter(run).map((o) => [o.visit, o.why]));
@@ -497,7 +499,7 @@ export class Analyst {
 - Describe groups only by what they did here. Don't explain results by stereotypes about age, gender, income or country, and don't generalise from one or two people.
 - These are simulations. Don't predict ${kind.reads ? "sales, ratings or reach" : "conversion rates"} or claim that real people will behave this way.
 ${ground(kind, run.setup)}- A ${w.reader}'s own slip isn't a problem of the ${w.site}: ${kind.reads ? "forgetting something it said plainly" : "scrolling past something"}, or misreading what is plain. Report it only when several did the same.
-${behind(kind, run)}${few ? `- ${few.told}\n` : ""}${found.length ? `- FOUND ON THE PAGES lists what is on the pages, including parts nobody scrolled to. Never write that any of it is missing. When ${w.readers} looked for it and didn't see it, the problem is that it is hard to find: say so in the title too, name the page it is on, and don't advise adding it to a page, or to the footer, that already has it.\n` : ""}${kind.reads ? `- Findings are about the ${w.site} itself, never about how the study was done. Quote at most one sentence of it at a time.\n` : ""}${whole ? "- The whole text is given above the visits. Every line of it starts with >. A line that does is never a record of a visit.\n" : ""}- If the ${w.site} did well, say so and list few findings.
+${behind(kind, run)}${few ? `- ${few.told}\n` : ""}${found.length ? `- FOUND ON THE PAGES lists what is on the pages, including parts nobody scrolled to. Never write that any of it is missing. When ${w.readers} looked for it and didn't see it, the problem is that it is hard to find: say so in the title too, name the page it is on, and don't advise adding it to a page, or to the footer, that already has it.\n` : ""}${kind.reads ? `- Findings are about the ${w.site} itself, never about how the study was done. Quote at most one sentence of it at a time.\n` : ""}${whole ? "- The whole text is given above the visits. Every line of it starts with >. A line that does is never a record of a visit.\n" : ""}${why ? stopsRules : ""}- If the ${w.site} did well, say so and list few findings.
 - Write in plain, short sentences. No marketing language.
 - ${w.rule}`, [textBlock(`ANSWER KEY
 The ${w.key}: ${site.name}. ${site.purpose} For: ${site.audience}
@@ -512,7 +514,7 @@ ${failed || "None"}${real ? `\nReal visitors, measured by Google (${real.result 
 ${found.length ? `\nFOUND ON THE PAGES\n${found.map((f) => `- ${f}`).join("\n")}\n` : ""}
 EARLIER PROBLEMS
 ${earlier || "None"}
-${heard}${whatTheyRead(kind, run)}${asked ? `\nCOUNTED FROM THEIR ANSWERS\n${countedTold(run)}\n${whole}` : kind.reads ? `\nWHO WAS STILL THERE\n${whoStayed(run)}\n${whole}` : ""}
+${heard}${why ? stopsTold(run, previous) : ""}${whatTheyRead(kind, run)}${asked ? `\nCOUNTED FROM THEIR ANSWERS\n${countedTold(run)}\n${whole}` : kind.reads ? `\nWHO WAS STILL THERE\n${whoStayed(run)}\n${whole}` : ""}
 VISITS
 ${completed(run).map((v) => transcript(v, odd.get(v.id), kind.inbox && !kind.daySteps ? inboxActs(v) : undefined, kind.serp ? { acts: adActs(v), shown: adShown(run.setup, v.persona.id, v.device) } : undefined, did(v), pageTold(run.setup, v), run.setup) + rememberedLine(run.setup, v.persona)).join("\n\n")}`)], schema, "high", "report");
     return clean(r, run, site, previous);
@@ -645,7 +647,7 @@ type Weighed = Omit<Draft, "understood" | "features" | "earlier"> & Parameters<t
 type Draft = {
   headline: string; summary: string; understood: string[]; features: { feature: string; visitors: string[] }[];
   findings: { title: string; detail: string; recommendation: string; area: FindingArea; severity: Severity; effort: Effort; visitors: string[]; evidence: { visitor: string; step: number }[]; part?: Part }[];
-  strengths: Analysis["strengths"]; group_notes: string[]; earlier: { number: number; still_present: boolean }[]; check_with_people: string[];
+  strengths: Analysis["strengths"]; group_notes: string[]; earlier: { number: number; still_present: boolean }[]; check_with_people: string[]; stops?: StopsDraft;
 };
 
 /** What a reader did in the inbox, in a few words. Only what happened is said. */
@@ -728,6 +730,6 @@ export function clean(r: Draft, run: Run, site: Site, previous?: Analysis): Anal
     headline: few?.headline ?? r.headline, summary: few?.summary ?? r.summary, understood: real(r.understood).filter((id) => able.has(id)),
     features: site.features.map((f) => ({ name: f.name, primary: f.primary, visitors: real(found.get(named(f.name)) ?? []).filter((id) => sure(f.name, id)) })),
     findings, strengths: r.strengths.slice(0, 5).map((s) => ({ title: s.title, detail: s.detail, visitors: real(s.visitors) })), groupNotes: r.group_notes,
-    earlier: r.earlier.flatMap((e) => (old[e.number - 1] ? [{ title: old[e.number - 1]!.title, stillPresent: e.still_present }] : [])), checkWithPeople: r.check_with_people,
+    earlier: r.earlier.flatMap((e) => (old[e.number - 1] ? [{ title: old[e.number - 1]!.title, stillPresent: e.still_present }] : [])), checkWithPeople: r.check_with_people, ...(r.stops ? { stops: stopsOf(run, r.stops, previous) } : {}),
   };
 }

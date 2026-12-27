@@ -2,7 +2,7 @@
 // Compare beyond "since the last test": any two tests of a site, what the team changed in between, more competitors, and a preview against the live site.
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { countedIn, countedVersus, REGRADED, changes, colorsOn, compare, everyVisit, figureCss, NOISE, type Finding, type Run, type Visit } from "@climbos/engine";
+import { countedIn, countedVersus, REGRADED, changes, colorsOn, compare, everyVisit, figureCss, NOISE, stopsSince, type Finding, type Run, type Visit } from "@climbos/engine";
 import { earlierOf } from "@climbos/cloud/same";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { underPage } from "@/lib/headings";
@@ -110,7 +110,7 @@ export function CompareTab({ run, info, testAgain }: { run: Run; info: Stored; t
           <ButtonLink kind="ghost" size="small" href={`/app/tests/${other}`} className="-ml-2.5 !text-sage">Open the other report</ButtonLink></div>
         {offered.length > 1 && <div className="flex items-center gap-2.5"><span className="text-fg-2">Compare with</span><Select label="Compare with" value={other} options={offered.map((t) => t.uuid)} title={(u) => label(offered.find((t) => t.uuid === u)!)} onChange={setPicked} /></div>}
       </div>
-      {c ? <div className="rounded-card border border-line-2 p-4"><Chart html={`<div class=rf>${changes(newer, older)}</div>`} /></div> : counts ? <div className="rounded-card border border-line-2 p-4"><Chart html={`<div class=rf>${counts}</div>`} /></div> : <Notice tone="amber" text="One of these tests has no grade, so only its problems are compared." />}
+      {c ? <div className="rounded-card border border-line-2 p-4"><Chart html={`<div class=rf>${changes(newer, older)}${stopsSince(newer, older)}</div>`} /></div> : counts ? <div className="rounded-card border border-line-2 p-4"><Chart html={`<div class=rf>${counts}</div>`} /></div> : <Notice tone="amber" text="One of these tests has no grade, so only its problems are compared." />}
       <section className="flex min-w-0 flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-section-title">What changed in between</h2><p className="text-meta text-fg-2">Changes your team marked on {called(info)} between the two tests.</p></div>{spends(role) && <Button size="small" icon="plus" onClick={() => setMarking(true)}>Mark a change</Button>}</div>
         {between.length ? <NoteList notes={between} /> : <p className="text-fg-2">Nothing marked. Mark what changed, such as a new pricing page, and it shows here and on the grade over time.</p>}

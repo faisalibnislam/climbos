@@ -115,7 +115,7 @@ export type SubjectType = "website" | "page" | "newsletter" | "coldEmail" | "seq
 export type SubjectFile = { name: string; mime: string; size: number; asset: string; /** The remote address a fetched picture came from. */ source?: string };
 export type Subject = { type: Exclude<SubjectType, "website">; title: string; text?: string; files: SubjectFile[]; link?: string; fields: Record<string, string> };
 export type Condition = "slow" | "largeText" | "returning" | "interrupted";
-export type Act = { comment: string; mood: Mood; issue: string; action: Action; target: string; x: number; y: number; text: string; count: number; /** The comment in the visitor’s own language. */ own_words?: string; leave_reason: Leave; /** Part by part: how much they want to go on, from 1 to 5. */ want?: number; /** Part by part: what they liked in it. */ works?: string; /** Part by part: what they answered to the questions only their kind asks, by name. */ answers?: OwnAnswers };
+export type Act = { comment: string; mood: Mood; issue: string; action: Action; target: string; x: number; y: number; text: string; count: number; /** The comment in the visitor’s own language. */ own_words?: string; /** What they expect to find or be able to do on a website, said with their first action. Since engine 9. */ expects?: string; leave_reason: Leave; /** Part by part: how much they want to go on, from 1 to 5. */ want?: number; /** Part by part: what they liked in it. */ works?: string; /** Part by part: what they answered to the questions only their kind asks, by name. */ answers?: OwnAnswers };
 /** Answers to a kind's own questions, such as what somebody remembers, a price, or what they picked up. */
 export type OwnAnswers = Record<string, string | number | string[] | Record<string, string | number | boolean>[]>;
 export type Step = {
@@ -144,7 +144,10 @@ export type Interview = {
   noticed?: boolean;
   /** Whose ad it was, as they still had it in their head. Only an audio ad asks, before anything else. Empty when no name stuck. */
   brand?: string;
+  /** Only a website asks these three, since engine 9. Whether they are the kind of person it is for, what would keep them from buying, signing up or getting in touch, and whether it was what they expected at first. */
+  for_them?: boolean; objections?: { what: string; page: string }[]; kept_promise?: KeptPromise;
 };
+export type KeptPromise = { answer: "kept" | "partly" | "broken" | "never_checked"; different: string; page: string };
 type None = Record<string, never>;
 export type VisitStatus = { waiting: None } | { browsing: None } | { interview: None } | { finished: None } | { stopped: None } | { failed: { _0: string } };
 export type Visit = { id: string; persona: Persona; device: Device; situation: string; status: VisitStatus; /** They browsed with their sound off, so a website that played any didn't bother them. Since engine 8. */ soundOff?: boolean; steps: Step[]; leaveReason: Leave; interview?: Interview; patienceLeft: number; /** How many steps it took to reach what counts as success. 0 is the first screen. */ reachedAt?: number; /** In a feed and on a job site, whether the tested post was ever on their screen. Missing when that wasn't looked at. */ onScreen?: boolean; /** At the first look, whether they would have picked the tested one among the others. Missing when there was none. */ picked?: boolean;
@@ -186,7 +189,11 @@ export type Analysis = {
   unsure?: Finding[];
   /** In a battle, why people chose each website or none, and what each did better, as the writer grouped it. */
   battle?: { reasons: Reason[]; better: Reason[] };
+  /** Of a website, what stops people as the writer grouped it. Who said what is counted from the visits, see objections.ts. Older reports have none. */
+  stops?: Stops;
 };
+/** `said` names each thing by who said it and its place among theirs, from 0. `was` is what the same reason was called in the test before, `study` what only the study caused, and `foundAt` the step at which someone found that it wasn't as expected. */
+export type Stops = { wants: "buying" | "signing up" | "getting in touch" | "going further"; groups: { what: string; said: { visitor: string; n: number }[]; was?: string }[]; study?: { visitor: string; n: number }[]; foundAt?: { visitor: string; step: number }[] };
 /** What an AI assistant was asked by one person and answered, with the pages it named, how often it searched, when, and which model it was. */
 export type Asked = { question: string; answer: string; sources: { host: string; title: string }[]; searches: number; at: string; model: string };
 export type Run = {

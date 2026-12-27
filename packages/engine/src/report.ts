@@ -15,6 +15,7 @@ import { battleHow, placeOf } from "./battle-report.ts";
 import { namesOf } from "./battle.ts";
 import { kindOf } from "./kinds/index.ts";
 import { answersAt, countedHow, countedIn, countedSides, countedVersus, MARKS, mainCount, withoutRivals } from "./counted.ts";
+import { stopsSaid, stopsSince } from "./stops.ts";
 import { byParts, endTitle, inParts, NOT_FOR_PARTS, partName, partsOf, stayingFigure, stepDid } from "./staying.ts";
 import { about, addressOf, completed, ids, missedSound, nameOf, title, viewport, type CheckArea, type Run, type Step, type Visit, madeSince } from "./types.ts";
 
@@ -105,7 +106,7 @@ export function reportPage(named: Run, o: ReportOptions = {}) {
     b += strengths(run);
   }
   const battle = run.setup.battle, called = battle && namesOf(battle.sites), c = o.previous && !battle ? compare(run, o.previous) : null;
-  if (c && !quick && shows("compare")) section("Since the last test", `${c.differences.length ? `<p class=caution>Not like for like: this test had ${e(list.format(c.differences))}.</p>` : ""}${c.regraded ? `<p class=muted>${REGRADED}</p>` : ""}${changes(run, o.previous!)}${c.gone.length ? `<p><b>Not seen this time:</b> ${e(c.gone.join("; "))}</p>` : ""}${c.still.length ? `<p><b>Still there:</b> ${e(c.still.join("; "))}</p>` : ""}`, `Compared with ${day(c.previousDate, false)}.`);
+  if (c && !quick && shows("compare")) section("Since the last test", `${c.differences.length ? `<p class=caution>Not like for like: this test had ${e(list.format(c.differences))}.</p>` : ""}${c.regraded ? `<p class=muted>${REGRADED}</p>` : ""}${changes(run, o.previous!)}${c.gone.length ? `<p><b>Not seen this time:</b> ${e(c.gone.join("; "))}</p>` : ""}${c.still.length ? `<p><b>Still there:</b> ${e(c.still.join("; "))}</p>` : ""}${stopsSince(run, o.previous!)}`, `Compared with ${day(c.previousDate, false)}.`);
   if (counted && o.previous && !quick && shows("compare") && countedSides([o.previous, run])) b += countedVersus([o.previous, run], ["Before", "Now"], () => -1, "Since the last test");
   if (a && !quick && !battle && shows("groups")) {
     let h = a.groupNotes.length ? `<ul class=dots>${a.groupNotes.map((n) => `<li>${e(n)}</li>`).join("")}</ul>` : "";
@@ -124,7 +125,7 @@ export function reportPage(named: Run, o: ReportOptions = {}) {
     let h = `<article class=visit><h3 class=who>${portrait(p, o.face, "rf-big-face")}<span>${e(p.name)} <span class=muted>${e(about(p))}${w.parts ? "" : ` · ${title("device", v.device)}`}${p.need === "none" ? "" : ` · ${e(title("need", p.need))}`}${missedSound(v) ? " · Sound off" : ""}</span></span></h3>${v.situation ? `<p class=muted>${e(v.situation)}</p>` : ""}`;
     if (called) h += `<p>“${e(v.chose?.why ?? i.best)}”</p><dl class=marks><div><dt>Chose</dt><dd>${e(v.chose?.site ? called.get(v.chose.site) ?? "" : "Nothing")}</dd></div>${v.chose?.almost ? `<div><dt>Came close</dt><dd>${e(called.get(v.chose.almost) ?? "")}</dd></div>` : ""}<div><dt>Would go ahead</dt><dd>${e(title("intent", i.intent))}</dd></div></dl>`;
     else h += `<p>“${e(i.purpose)}”</p><dl class=marks>${(w.hides && !noticedAd(v, run) ? [[`Noticed the ${w.it}`, "No"], ["Left", endTitle(run, v)]] as const : [[counted ? MARKS[counted].clarity : "Clarity", `${i.clarity} of 5`], [counted ? MARKS[counted].ease : "Ease", `${i.ease} of 5`], [counted ? MARKS[counted].trust : "Trust", `${i.trust} of 5`], [w.hides || w.parts ? w.again : "Would return", `${i.would_return} of 5`], [w.parts ? "Would act on it" : "Would act", title("intent", i.intent)], [w.parts ? "Ended" : "Left", endTitle(run, v)]] as const).filter(([k]) => !counted || !["Ended", "Would act on it"].includes(k)).map(([k, x]) => `<div><dt>${k}</dt><dd>${e(x)}</dd></div>`).join("")}</dl>`;
-    h += `<p><b>Best:</b> ${e(i.best)} <b>Worst:</b> ${e(i.worst)} <b>Would change:</b> ${e(i.one_change)}</p>`;
+    h += `<p><b>Best:</b> ${e(i.best)} <b>Worst:</b> ${e(i.worst)} <b>Would change:</b> ${e(i.one_change)}</p>${stopsSaid(v).length ? `<p>${stopsSaid(v).map(([k, x]) => `<b>${k}${k.endsWith("?") ? "" : ":"}</b> ${e(x)}`).join(" ")}</p>` : ""}`;
     const steps = v.steps.map((x, n) => `<li id="${v.id}-${n + 1}">${still ? "" : picture(x, v, "step")}<div><b>${e(x.part ? `${partName(x)}${x.act.action === "leave" ? `. ${w.left}` : ""}` : `${battle ? `${placeOf(run, x)}: ` : ""}${stepDid(v, x, w.left)}`)}</b> “${e(x.act.comment)}”${x.act.own_words ? ` <span class=muted lang="und">${e(x.act.own_words)}</span>` : ""}${answersAt(run, x, "shared").map((y) => ` <span class=muted>${e(`${y.label}: ${y.text}`.replace(/[.\s]+$/, ""))}.</span>`).join("")}${x.nothingHappened ? " <span class=muted>Nothing happened.</span>" : ""}${x.stoppedAt != null ? ` <span class=muted>${e(maker)} stopped “${e(x.stoppedAt)}” before it was sent.</span>` : ""}</div></li>`).join("");
     return `${h}${still ? `<ol class=steps>${steps}</ol>` : `<details><summary>${counted ? plural(v.steps.length, "question") : w.parts ? plural(v.steps.filter((x) => x.part).length, "part") : plural(v.steps.length, "step")}</summary><ol class=steps>${steps}</ol></details>`}</article>`;
   }).join("")}</div>`);

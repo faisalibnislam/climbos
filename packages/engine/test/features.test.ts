@@ -26,10 +26,10 @@ async function play(persona: E.Persona, own?: boolean) {
 describe("own language", () => {
   test("nothing changes for anyone unless it is asked for", async () => {
     const plain = await play(hana), english = await play(maya, true);
-    expect(plain.first.tools[0]).toEqual(E.text.act);
+    expect(plain.first.tools[0]).toEqual(E.KINDS.website!.act);
     expect(plain.first.system.map((b) => b.text)).toEqual([E.study, E.person(hana, plain.visit.device)]);
     expect([plain.locale, english.locale]).toEqual([undefined, undefined]);
-    expect(english.first.tools[0]).toEqual(E.text.act);
+    expect(english.first.tools[0]).toEqual(E.KINDS.website!.act);
   });
   test("a visitor thinks in their language, and the shared first block stays the same", async () => {
     const { visit, first, locale } = await play(hana, true);
