@@ -100,7 +100,7 @@ const versusWords = (r: Run, relation: Relation = "versions") => {
     note: (sides: number) => {
       const each = `${sides > 2 ? "every" : "both"} ${versions ? "version" : w.inbox ? "email" : "side"}${sides > 2 ? "" : "s"}`, tie = "They are simulated, and grades move a few points between tests, so treat a small gap as a tie.";
       if (scene) return `The same ${w.many} met ${each}, ${article ? "in the same article" : board ? "in the same place in the list. The other posts are made to fit each version, so they can differ" : "in the same place among the same posts"}. They are simulated, and what they do and their grades move a little between tests, so treat a small gap as a tie.${article ? ` ${w.caveat}` : ""}`;
-      if (w.parts) return `The same ${w.many} got ${each}, part by part. ${tie} This shows where each one loses people. It doesn’t predict what real people will do.`;
+      if (w.parts) return `The same ${w.many} went through ${each}, part by part. ${tie} This shows where each one loses people. It doesn’t predict what real people will do.`;
       return w.site ? null : w.serp ? `The same ${w.many} met ${each}, among the same other results. They are simulated, and their clicks and grades move a little between tests, so treat a small gap as a tie.` : w.inbox ? `The same ${w.many} read ${each}. ${tie}` : `The same ${w.many} tried ${each}. ${tie} This shows what each side makes hard. It doesn’t predict what real people will do.`;
     },
   };
@@ -299,7 +299,7 @@ export function versusManyFigures(all: Run[], from?: FaceSource, relation: Relat
   if (!v) return "";
   const w = versusWords(all[0]!, relation), versions = relation === "versions";
   const said = verdictWords(all, v.names, versions, o.counted), none = ungraded(all, v.names), n = v.people.length, best = (values: number[], fewer = false) => { const top = fewer ? Math.min(...values) : Math.max(...values); return values.filter((x) => x === top).length === 1 ? values.indexOf(top) : -1; };
-  const verdict = said?.title ?? (v.close ? "Too close to call" : `${versions ? called(all, v.names, v.best) : v.names[v.best]!} graded highest`), read = w.hides ? `noticed the ${w.it} on` : w.inbox ? "read" : w.parts ? "got" : "tried";
+  const verdict = said?.title ?? (v.close ? "Too close to call" : `${versions ? called(all, v.names, v.best) : v.names[v.best]!} graded highest`), read = w.hides ? `noticed the ${w.it} on` : w.inbox ? "read" : w.parts ? "went through" : "tried";
   const rated = !n ? (w.hides ? unrated(all, w, { every: "every side", any: "any" }) : w.site ? "No visitor finished every site." : `No ${w.one} finished every side.`) : v.favourite.every((f) => !f) ? `None of the ${n} ${w.many} who ${read} all ${all.length} rated one clearly highest.` : `Of ${n} ${w.many} who ${read} all ${all.length}: ${v.names.flatMap((name, i) => (v.favourite[i] ? [`${v.favourite[i]} rated ${name} highest`] : [])).join(", ")}.`;
   const lead = [said?.text, rated, all.some((r) => otherHabits(all[0]!, r)) ? HABITS_DIFFER : ""].filter(Boolean).join(" ");
   const heads = `<tr><th></th>${v.names.map((x, i) => `<th>${e(x)}${i || versions ? "" : " <small>yours</small>"}</th>`).join("")}</tr>`;

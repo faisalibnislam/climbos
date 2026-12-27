@@ -3,7 +3,7 @@
 // Everything is counted from the visit records. Nothing here claims a cause.
 import { someCount, grasped, judged } from "./ad.ts";
 import { scenePage } from "./pages.ts";
-import { partName } from "./staying.ts";
+import { byParts, partName } from "./staying.ts";
 import { groupOf, type GroupKind } from "./scoring.ts";
 import { completed, isComplete, isFriction, overProblem, TRAITS, type Finding, type Mood, type Run, type Step, type Trait, type Visit } from "./types.ts";
 
@@ -63,7 +63,8 @@ export function struggled(run: Run): TraitLink[] {
     { id: "need", name: "Access need", high: "with an access need", low: "without one", is: (v) => v.persona.need !== "none" },
     { id: "age", name: "Age", high: "45 and over", low: "under 45", is: (v) => v.persona.age >= 45 },
   ];
-  return sides.flatMap((s): TraitLink[] => {
+  // Neither says anything about a book or a film.
+  return sides.filter((s) => !byParts(run) || (s.id !== "device" && s.id !== "techSkill")).flatMap((s): TraitLink[] => {
     const yes = done.filter(s.is), no = done.filter((v) => !s.is(v));
     if (!yes.length || !no.length) return [];
     const a = yes.filter((v) => overProblem(run, v)).length, b = no.filter((v) => overProblem(run, v)).length;

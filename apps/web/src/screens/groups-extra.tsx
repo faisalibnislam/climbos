@@ -2,7 +2,7 @@
 // More of the Groups tab: two traits crossed, high against low on one trait, and the traits most linked to problem exits.
 // Counts come from the visits. Small samples are greyed and said to be small, and nothing here claims a cause.
 import { useMemo, useState } from "react";
-import { cellKey, crossed, FEW, ids, needsCaution, one, reportWords, split, struggled, title, TOO_FEW, TRAIT_NAMES, TRAITS, type GroupKind, type Run, type Tally, type Trait } from "@climbos/engine";
+import { byParts, cellKey, crossed, FEW, ids, needsCaution, one, reportWords, split, struggled, title, TOO_FEW, TRAIT_NAMES, TRAITS, type GroupKind, type Run, type Tally, type Trait } from "@climbos/engine";
 import { cx, Select, Slider } from "@/ui/kit";
 import { wordsOf } from "@/lib/test-types";
 
@@ -26,7 +26,7 @@ function TwoWay({ run, kinds, named }: { run: Run; kinds: GroupKind[]; named?: s
   const c = useMemo(() => crossed(run, rows, columns, (k) => (k === "audience" ? (named ?? []) : (ORDER[k] ?? []))), [run, rows, columns, named]);
   return (
     <section className="flex flex-col gap-3">
-      <Heading title="Two traits at once" note={`Each cell: ${w.many}, and how many left because something was hard.`} />
+      <Heading title="Two traits at once" note={`Each cell: ${w.many}, and how many ${byParts(run) ? "stopped because something put them off" : "left because something was hard"}.`} />
       <div className="flex flex-wrap items-center gap-2.5"><Select label="Rows" value={rows} options={kinds} title={name} onChange={(k) => { setRows(k); if (k === columns) setColumns(kinds.find((x) => x !== k)!); }} /><span className="text-fg-2">by</span><Select label="Columns" value={columns} options={kinds.filter((k) => k !== rows)} title={name} onChange={setColumns} /></div>
       {rows === columns ? null : (
         <div tabIndex={0} role="group" aria-label="Table" className="overflow-x-auto rounded-card border border-line-2 p-4">

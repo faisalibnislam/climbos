@@ -2,7 +2,7 @@
 // The Overview's view past this one test: the site's grade over time with what the team changed on it, and how it stands against the team's other sites.
 import Link from "next/link";
 import { useLayoutEffect, useRef, useState } from "react";
-import { gradeScale, benchmark, kindOf, letter, scorecard, type Run } from "@climbos/engine";
+import { byParts, gradeScale, benchmark, kindOf, letter, scorecard, type Run } from "@climbos/engine";
 import { useData } from "@/lib/call";
 import { useWords } from "@/lib/test-types";
 import { day } from "@/lib/format";
@@ -29,7 +29,8 @@ export function SiteContext({ run, info }: { run: Run; info: Stored }) {
         {data.more && <p className="text-meta text-fg-2">There are older tests that aren’t shown.</p>}
         {data.notes.length > 0 && <NoteList numbered notes={[...data.notes].sort((a, b) => a.at - b.at)} />}
       </Block>
-      <Benchmarks host={called(info)} grade={card.overall} others={data.others} cut={data.othersMore} ad={ad} />
+      {/* A novel isn’t measured against a website, nor one story against another. */}
+      {!byParts(run) && <Benchmarks host={called(info)} grade={card.overall} others={data.others} cut={data.othersMore} ad={ad} />}
       {marking && <NoteSheet host={info.host} onClose={() => setMarking(false)} />}
     </div>
   );

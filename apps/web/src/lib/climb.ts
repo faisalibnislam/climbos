@@ -1,5 +1,5 @@
 // Who stands where on the hill of a test: a finished report's, one step of it, and a test that still runs. Only counting, nothing drawn.
-import { completed, hostOf, is, isFriction, leaveTitle, leaveTone, overProblem, scenePage, type Finding, type Run, type Setup, type Step, type Visit } from "@climbos/engine";
+import { completed, hostOf, is, isFriction, leaveTitle, leaveTone, overProblem, partName, scenePage, type Finding, type Run, type Setup, type Step, type Visit } from "@climbos/engine";
 import { lower } from "./format";
 
 /** A running test's hill has six terraces, by the steps taken so far. */
@@ -36,7 +36,8 @@ export function pageKey(url: string): string {
 }
 const tested = (url: string) => { try { return hostOf(url); } catch { return ""; } };
 /** What to call a page in a few characters: climbOS's own name for a made-up page, or the website's title or path without its brand. */
-export function pageName(run: Pick<Run, "setup" | "site">, s: Pick<Step, "url" | "pageTitle">): string {
+export function pageName(run: Pick<Run, "setup" | "site">, s: Pick<Step, "url" | "pageTitle" | "part">): string {
+  if (s.part) return short(partName(s));
   const scene = scenePage(run.setup, s.url);
   if (scene) return short(scene);
   let u: URL;

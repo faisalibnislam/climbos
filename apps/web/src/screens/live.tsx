@@ -1,7 +1,7 @@
 "use client";
 // A running test, step by step: one visitor on the stage, everyone else in the roster.
 import { useEffect, useMemo, useState } from "react";
-import { completed, is, isComplete, isFriction, kindOf, leaveTitle, overProblem, stepPage, title, viewport, type Act, type Run, type Setup, type SubjectType, type Visit } from "@climbos/engine";
+import { byParts, completed, endTitle, is, isComplete, isFriction, kindOf, overProblem, reportWords, stepDid, stepPage, title, viewport, type Act, type Run, type Setup, type SubjectType, type Visit } from "@climbos/engine";
 import { wordsOf } from "@/lib/test-types";
 import { lower, plural } from "@/lib/format";
 import { cx, Icon, type IconName, Meter } from "@/ui/kit";
@@ -27,6 +27,10 @@ export function did(a: Act, /** Leaving, in the kind’s words. */ left = "Left 
     case "go_on": return "Went on";
   }
 }
+/** What a step was. At a first look among others it is what they would have picked. */
+const doneAt = (v: Visit, s: Visit["steps"][number], left: string) => (s.part === 0 ? stepDid(v, s) : did(s.act, left));
+/** Which step it is. In a work met part by part, the part. */
+const stepName = (s: Visit["steps"][number], n: number) => (s.part ? `Part ${s.part}` : s.part === 0 ? "First look" : `Step ${n}`);
 const ACTION_ICON: Partial<Record<Act["action"], IconName>> = { click: "arrow-pointer", hover: "eye", type: "envelope", choose: "check", back: "chevron-left", leave: "arrow-right-from-bracket" };
 
 /** What the screen calls the steps and counts of each type of test. `doing` finishes "still …". */
@@ -55,7 +59,12 @@ export const LIVE_WORDS: Partial<Record<SubjectType, typeof WEBSITE_WORDS>> = {
   brandVoice: { steps: ["Reading the pieces", "Reasons to read", "Reading them side by side"], seen: "Pages seen", now: "Reading now", arriving: "Opening the first piece.", left: "Left the page", doing: "reading" },
   support: { steps: ["Reading the replies", "What they had asked", "Reading the reply"], seen: "Replies seen", now: "Reading now", arriving: "Opening the reply.", left: "Left the support reply", doing: "reading" },
 };
-export const liveWords = (setup: Pick<Setup, "subject">) => LIVE_WORDS[kindOf(setup as Setup).type] ?? WEBSITE_WORDS;
+/** What is read, watched or heard part by part, whatever it is. */
+function partWords(setup: Pick<Setup, "subject">): typeof WEBSITE_WORDS {
+  const { thing, doing } = reportWords({ setup: setup as Setup, visits: [] } as unknown as Run), verb = { reading: "read", watching: "watch", listening: "listen" }[doing], Doing = `${doing[0]!.toUpperCase()}${doing.slice(1)}`;
+  return { steps: [`Reading the ${thing}`, `Reasons to ${verb}`, Doing], seen: `Parts ${{ reading: "read", watching: "seen", listening: "heard" }[doing]}`, now: `${Doing} now`, arriving: `Starting the ${thing}.`, left: "Stopped here", doing };
+}
+export const liveWords = (setup: Pick<Setup, "subject">) => LIVE_WORDS[kindOf(setup as Setup).type] ?? (byParts({ setup: setup as Setup }) ? partWords(setup) : WEBSITE_WORDS);
 /** What the runner says it is doing. Its fixed texts are a website's, so a test of something else puts them in its own words. */
 export function stageOf(setup: Pick<Setup, "subject">, stage: string | null): string | null {
   if (!setup.subject || !stage) return stage;
@@ -125,15 +134,15 @@ function Phases({ run, info }: { run: Run; info: Stored }) {
 
 export function Counters({ run }: { run: Run }) {
   const steps = run.visits.flatMap((v) => v.steps), done = completed(run), w = liveWords(run.setup);
-  const stats: [string, number, IconName][] = [
-    [w.seen, new Set(steps.map((s) => s.url.split("#")[0])).size, "globe"],
-    ["Clicks and typing", steps.filter((s) => ["click", "type", "choose"].includes(s.act.action)).length, "arrow-pointer"],
+  const parts = byParts(run), stats: [string, number, IconName][] = [
+    [w.seen, parts ? Math.max(0, ...steps.map((s) => s.part ?? 0)) : new Set(steps.map((s) => s.url.split("#")[0])).size, parts ? "file-lines" : "globe"],
+    ...(parts ? [] : [["Clicks and typing", steps.filter((s) => ["click", "type", "choose"].includes(s.act.action)).length, "arrow-pointer"] as [string, number, IconName]]),
     [w.now, run.visits.filter((v) => is(v.status, "browsing")).length, "users"],
-    ["Left over a problem", done.filter((v) => overProblem(run, v)).length, "triangle-exclamation"],
+    [parts ? "Put off by something" : "Left over a problem", done.filter((v) => overProblem(run, v)).length, "triangle-exclamation"],
     ["Done", done.length, "circle-check"],
   ];
   return (
-    <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+    <dl className={cx("grid grid-cols-2 gap-2.5", parts ? "sm:grid-cols-4" : "sm:grid-cols-3 lg:grid-cols-5")}>
       {stats.map(([k, n, icon]) => (
         // Each name comes before its figure, straight in the list, so a screen reader pairs them. The figure is drawn on top.
         <div key={k} className="relative flex min-w-0 flex-col-reverse justify-center rounded-card border border-line-2 bg-surface py-2.5 pr-3.5 pl-10">
@@ -146,14 +155,14 @@ export function Counters({ run }: { run: Run }) {
 }
 
 export function Stage({ run, called, words, visit: v, following, onFollow }: { run: string; /** What the page of a step is called. */ called: (step: Visit["steps"][number]) => string; words: typeof WEBSITE_WORDS; visit: Visit; following: boolean; onFollow: () => void }) {
-  const step = v.steps.at(-1), size = viewport(v.device), phone = v.device === "phone";
+  const step = v.steps.at(-1), size = viewport(v.device), phone = v.device === "phone" && step?.part === undefined;
   return (
     <section aria-label={`Watching ${v.persona.name}`} className="@container/card overflow-hidden rounded-panel border border-line-2 bg-surface">
       <header className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
         <Badge person={v.persona} size={36} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2"><span className="truncate font-semibold">{v.persona.name}</span>{is(v.status, "browsing") && <span className="flex items-center gap-1.5 text-meta text-sage"><span className="breathe size-1.5 rounded-full bg-leaf" />Live</span>}</div>
-          <div className="truncate text-meta text-fg-2">{v.persona.age}, {lower(v.persona.occupation)}, {v.persona.country} · {phone ? "Phone" : "Desktop"}</div>
+          <div className="truncate text-meta text-fg-2">{v.persona.age}, {lower(v.persona.occupation)}, {v.persona.country}{step?.part === undefined && ` · ${phone ? "Phone" : "Desktop"}`}</div>
         </div>
         {is(v.status, "browsing") && <Meter value={v.patienceLeft} className="w-24" label="Patience left" />}
         {!following && <button type="button" onClick={onFollow} className="rounded-control border border-line-2 px-2.5 py-1 text-meta hover:bg-hover">Follow whoever is active</button>}
@@ -170,7 +179,7 @@ export function Stage({ run, called, words, visit: v, following, onFollow }: { r
                 </span>
               )}
             </div>
-            <div className="mt-2 w-full truncate text-center text-meta text-fg-2">{called(step)}</div>
+            {(step.part === undefined || step.screenshot) && <div className="mt-2 w-full truncate text-center text-meta text-fg-2">{called(step)}</div>}
           </div>
         ) : (
           <div className="flex flex-col items-center gap-3 p-8 text-center">
@@ -181,15 +190,15 @@ export function Stage({ run, called, words, visit: v, following, onFollow }: { r
         {step && (
           <div className="flex min-w-0 flex-col">
             <div key={step.index} className="rise flex flex-col gap-2 border-b border-line p-4">
-              <div className="flex items-center gap-2 text-meta text-fg-2"><Icon name={ACTION_ICON[step.act.action] ?? "arrow-right"} size={12} />Step {v.steps.length} · {did(step.act, words.left)}</div>
+              <div className="flex items-center gap-2 text-meta text-fg-2"><Icon name={ACTION_ICON[step.act.action] ?? "arrow-right"} size={12} />{stepName(step, v.steps.length)} · {doneAt(v, step, words.left)}</div>
               <p className="relative rounded-card bg-hover/70 px-3.5 py-2.5 text-pretty">“{step.act.comment}”</p>
               <div className={cx("flex items-center gap-1.5 text-meta", isNegative(step.act.mood) ? "text-amber" : "text-fg-2")}><Icon name={moodIcon[step.act.mood]} size={12} /><span className="shrink-0">Feels {lower(title("mood", step.act.mood))}</span>{step.act.issue && <span className="truncate text-amber"> · {step.act.issue}</span>}</div>
             </div>
             <ol aria-label="Earlier steps" tabIndex={0} className="max-h-[300px] min-h-0 flex-1 overflow-y-auto px-4 py-2">
               {v.steps.slice(0, -1).reverse().map((s) => (
                 <li key={s.index} className="flex gap-2.5 py-1.5 text-meta">
-                  <span className="w-5 shrink-0 text-right tabular-nums text-fg-2">{s.index + 1}</span>
-                  <div className="min-w-0 break-words"><div className="font-medium">{did(s.act, words.left)}</div><div className="text-fg-2">{s.act.comment}</div></div>
+                  <span className="w-5 shrink-0 text-right tabular-nums text-fg-2">{s.part === 0 ? "" : s.part ?? s.index + 1}</span>
+                  <div className="min-w-0 break-words"><div className="font-medium">{s.part ? called(s) : doneAt(v, s, words.left)}</div><div className="text-fg-2">{s.act.comment}</div></div>
                 </li>
               ))}
             </ol>
@@ -209,7 +218,7 @@ function Roster({ run, visits, name, watched, onPick }: { run: Run; visits: Visi
       <ul className="min-h-0 flex-1 overflow-y-auto p-1.5">
         {list.map((v) => {
           const s = v.status, step = v.steps.at(-1), on = v.id === watched;
-          const state = is(s, "waiting") ? "Waiting" : is(s, "browsing") ? (step ? `Step ${v.steps.length} · ${did(step.act, words.left)}` : "Arriving") : is(s, "interview") ? "Answering questions" : is(s, "finished") ? `Left: ${lower(leaveTitle(run.setup, v.leaveReason))}` : is(s, "stopped") ? "Stopped" : "Couldn’t finish";
+          const state = is(s, "waiting") ? "Waiting" : is(s, "browsing") ? (step ? (step.part ? stepPage(run, step) : `${stepName(step, v.steps.length)} · ${doneAt(v, step, words.left)}`) : "Arriving") : is(s, "interview") ? "Answering questions" : is(s, "finished") ? `${byParts(run) ? "Ended" : "Left"}: ${lower(endTitle(run, v))}` : is(s, "stopped") ? "Stopped" : "Couldn’t finish";
           return (
             <li key={v.id}>
               <button type="button" aria-current={on || undefined} onClick={() => onPick(v.id)} className={cx("flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left", on ? "bg-lime-soft/50" : "hover:bg-hover")}>

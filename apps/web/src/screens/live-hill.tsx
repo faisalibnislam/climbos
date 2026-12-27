@@ -1,10 +1,10 @@
 "use client";
 // The top of a running test: everyone climbs as they take steps, with what is happening in words, what it has cost, and Pause and Stop.
 import { useMemo, type ReactNode } from "react";
-import { chatApp, completed, is, type Run, type Visit } from "@climbos/engine";
+import { byParts, chatApp, completed, endTitle, is, type Run, type Visit } from "@climbos/engine";
 import { climbing, count, faces, leftWords, speakers } from "@/lib/climb";
 import { useData } from "@/lib/call";
-import { creditNumber, plural, used } from "@/lib/format";
+import { creditNumber, lower, plural, used } from "@/lib/format";
 import { wordsOf } from "@/lib/test-types";
 import { HillScene, HillText, Stand } from "@/ui/hill";
 import { cx } from "@/ui/kit";
@@ -58,7 +58,7 @@ export function LiveHill({ run, info, halt, stage, picked, onPick, onMore, contr
   const groups = useMemo(() => climbing(people), [people]), stood = faces(groups, (n) => (n < 3 ? 4 : 3)), talk = new Set(speakers(stood.map((s) => s.shown)).map((v) => v.id));
   const away = useAway(run, info, !halt.ending && !halt.paused && !halt.away && info.status !== "queued"), order = stood.flatMap((s) => s.shown), tab = order.find((v) => v.id === picked) ?? order[0];
   const place = new Map(stood.flatMap((s, n) => s.shown.map((v, i) => [v.id, { n, i, k: s.shown.length + (s.more ? 1 : 0) }] as const)));
-  const says = (v: Visit) => { const s = v.steps.at(-1); return is(v.status, "waiting") ? "waiting to start" : is(v.status, "browsing") ? (s ? `step ${v.steps.length}: ${s.act.comment}` : "arriving") : is(v.status, "interview") ? "answering questions" : is(v.status, "finished") ? leftWords(run.setup, v) : is(v.status, "stopped") ? "stopped" : "couldn’t finish"; };
+  const says = (v: Visit) => { const s = v.steps.at(-1); return is(v.status, "waiting") ? "waiting to start" : is(v.status, "browsing") ? (s ? `${s.part ? `part ${s.part}` : `step ${v.steps.length}`}: ${s.act.comment}` : "arriving") : is(v.status, "interview") ? "answering questions" : is(v.status, "finished") ? (byParts(run) ? lower(endTitle(run, v)) : leftWords(run.setup, v)) : is(v.status, "stopped") ? "stopped" : "couldn’t finish"; };
   // One person after another on a terrace: side by side with room, on top of each other without.
   // Side by side, the first and last terrace are close to an edge, so a group there moves in until everyone is whole.
   const spot = (n: number, i: number, k: number) => ({ "--x": `clamp(${i * 54 + 34}px - ${((n + 0.5) / TOPS.length) * 100}cqw, ${(i - (k - 1) / 2) * 54}px, ${(1 - (n + 0.5) / TOPS.length) * 100}cqw - ${(k - 1 - i) * 54 + 34}px)`, "--y": `${-i * 46}px` }) as React.CSSProperties;
@@ -87,7 +87,7 @@ export function LiveHill({ run, info, halt, stage, picked, onPick, onMore, contr
         })}
         {stood.map((s, n) => s.more > 0 && <Stand key={`more${n}`} tops={TOPS} n={n}><span className={shift} style={spot(n, s.shown.length, s.shown.length + 1)}><More n={s.more} label={`${s.more} more here. See everyone below`} tab={-1} onClick={onMore} /></span></Stand>)}
       </div>}
-      {people.length > 0 && <p className="absolute bottom-3 right-gutter hidden rounded-chip bg-[#0e1408]/85 px-2 py-1 text-meta text-white @min-[1180px]:block">The higher someone stands, the more steps they have taken. Faded people have left.</p>}
+      {people.length > 0 && <p className="absolute bottom-3 right-gutter hidden rounded-chip bg-[#0e1408]/85 px-2 py-1 text-meta text-white @min-[1180px]:block">The higher someone stands, {byParts(run) ? "the further they have got" : "the more steps they have taken"}. Faded people have {byParts(run) ? "finished or stopped" : "left"}.</p>}
     </HillScene>
   );
 }

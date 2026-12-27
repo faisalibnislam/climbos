@@ -202,7 +202,7 @@ export function why(run: Run, f: Finding): Why {
     const odd = new Set(outOfCharacter(run).map((o) => o.visit)), few = who.filter((v) => odd.has(v.id)).length;
     if (few) points.push(few === 1 ? "1 of them acted out of character and counts half." : `${few} of them acted out of character and count half.`);
   }
-  if (m) points.push(`Severity comes from what happened: ${m.hit} hit it and ${m.stopped} couldn’t go on.${m.writer !== f.severity ? ` The report’s writer rated it ${title("severity", m.writer).toLowerCase()}.` : ""}`);
+  if (m) points.push(`Severity comes from what happened: ${m.hit} hit it and ${m.stopped} ${parts ? "stopped over it" : "couldn’t go on"}.${m.writer !== f.severity ? ` The report’s writer rated it ${title("severity", m.writer).toLowerCase()}.` : ""}`);
   return { points, confidence: `Seen by ${plural(who.length, w.one)}${proof ? ` and confirmed by ${proof}` : ""}.` };
 }
 

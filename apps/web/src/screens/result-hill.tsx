@@ -2,7 +2,7 @@
 // The opening of a finished report in the app: the grade, the headline and what to fix first. Then a hill where everyone stands by how their visit ended, and picking someone shows what they said and why they left.
 // Shared links, exports and PDFs keep the engine's own drawing. When there is nothing true to draw, so does the app.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { completed, everyVisit, gradeTone, leaveTitle, leaveTone, noGrade, overviewCaution, reportWords, scorecard, title, whole, type Finding, type Run, type Visit } from "@climbos/engine";
+import { completed, everyVisit, gradeTone, leaveTitle, leaveTone, metHow, noGrade, overviewCaution, reportWords, scorecard, title, whole, type Finding, type Run, type Visit } from "@climbos/engine";
 import { climbable, ENDS, faces, firstPick, lastWords, ledges, leftWords, movedSince, pageName, short, sinceWords, testBefore, type Since } from "@/lib/climb";
 import { useData } from "@/lib/call";
 import { lower, plural } from "@/lib/format";
@@ -143,7 +143,7 @@ export function ResultTop({ run, id, onFix }: { run: Run; id: string; /** Opens 
     <div id="result" className="mx-auto w-full max-w-[1080px]">
       <div className="flex flex-wrap items-start gap-x-10 gap-y-4">
         <div className="min-w-0 flex-1 basis-[420px]">
-          <p className="text-meta text-fg-2">{title("mode", run.setup.mode)}, {plural(n, w.simulated)}{run.setup.signedIn ? ", signed in" : ""}</p>
+          <p className="text-meta text-fg-2">{metHow(run)}, {plural(n, w.simulated)}{run.setup.signedIn ? ", signed in" : ""}</p>
           <h2 className={cx("mt-1 text-pretty break-words font-display leading-[1.12] tracking-[-0.015em]", a.headline.length > 110 ? "text-[24px]" : "text-[30px]")}>{a.headline}</h2>
           <Summary text={a.summary} />
           {run.setup.mode === "task" && <p className="mt-2 max-w-[72ch] break-words"><b>Their task:</b> {run.setup.task}</p>}

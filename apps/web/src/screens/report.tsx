@@ -1,7 +1,7 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { adSummary, chatApp, checkedWhat, checks as squares, colorsOn, contents, contentsHtml, CONTEXT, completed, describe, docPart, faceUrl, figureCss, overview, groupKinds, inboxSummary, leaveTitle, mainAct, missedSound, morePart, overviewCaution, reportWords, groupRows, ids, isComplete, kindOf, isFriction, isSmall, needsCaution, noGrade, noticedAd, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, scenePage, unsureNote } from "@climbos/engine";
+import { adSummary, byParts, chatApp, checkedWhat, checks as squares, colorsOn, contents, contentsHtml, CONTEXT, completed, describe, docPart, endTitle, faceUrl, figureCss, overview, groupKinds, inboxSummary, inParts, leaveTitle, lookedAt, mainAct, missedSound, morePart, NOT_FOR_PARTS, overviewCaution, partName, partsOf, stepDid, reportWords, groupRows, ids, isComplete, kindOf, isFriction, isSmall, needsCaution, noGrade, noticedAd, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, scenePage, unsureNote } from "@climbos/engine";
 import { calm } from "@/lib/calm";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { underPage } from "@/lib/headings";
@@ -139,13 +139,13 @@ export const Chart = ({ html }: { html: string }) => <><style>{look}</style><div
 /** The verdict and the first fixes, the hill, then the same charts a shared report shows. Their marks and findings open the tab that explains them. */
 function Overview({ run, id: uuid, info, go, at, testFully }: { run: Run; id: string; info: Stored; go: Go; /** One step of the hill. */ at: number | null; testFully: () => void }) {
   const { team } = useApp(), html = useMemo(() => overview(run, (id) => faceUrl(id), (name) => `/api/images/${uuid}/${name}?team=${team}`, overviewCaution(run)), [run, uuid, team]);
-  const drawn = Boolean(run.analysis && (scorecard(run) || run.setup.condition || noGrade(run))), rest = useMemo(() => { const own = drawn && drawsHill(run) ? withoutHeader(html) : null; return own === null ? null : withoutFixes(own, Boolean(run.setup.quick)); }, [drawn, run, html]), [picked, setPicked] = useState<string | null>(null), since = useSince(run, info), fromHill = useRef(false);
-  const toc = useMemo(() => { const [result, ...parts] = contents(rest ?? html); return `<div class=rf>${contentsHtml(rest === null ? [result!, ...parts] : [result!, { id: "where-people-stopped", name: "Where they stopped" }, ...parts])}</div>`; }, [rest, html]);
+  const drawn = Boolean(run.analysis && (scorecard(run) || run.setup.condition || noGrade(run))), rest = useMemo(() => { const own = drawn && drawsHill(run) ? withoutHeader(html) : null; return own === null ? null : withoutFixes(own, Boolean(run.setup.quick)); }, [drawn, run, html]), hill = !byParts(run), [picked, setPicked] = useState<string | null>(null), since = useSince(run, info), fromHill = useRef(false);
+  const toc = useMemo(() => { const [result, ...parts] = contents(rest ?? html); return `<div class=rf>${contentsHtml(rest === null || !hill ? [result!, ...parts] : [result!, { id: "where-people-stopped", name: "Where they stopped" }, ...parts])}</div>`; }, [rest, html, hill]);
   const visits = reportTabs(run.setup).some((t) => t.id === "visitors"), watch = visits ? (visitor: string, step: number) => go("visitors", visitor, step, true) : undefined;
   const show = (n: number | null, how: "pushState" | "replaceState") => history[how](null, "", `${location.pathname}${n === null ? "" : `?at=${n}`}`);
   const toFinding = (f: string) => { go("findings", undefined, undefined, true); setTimeout(() => document.getElementById(f)?.scrollIntoView({ block: "start" }), 120); };
   const fix = findingsTab(run) && hasFindings(run) ? () => go("findings", undefined, undefined, true) : undefined;
-  if (rest !== null && at !== null) return <div key="step" data-report data-selectable className="relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto"><StepPage run={run} id={uuid} at={at} onAt={(n) => show(n, "replaceState")} onBack={() => { if (fromHill.current) { fromHill.current = false; history.back(); } else show(null, "replaceState"); }} watch={watch} onFinding={findingsTab(run) ? (f) => toFinding(f.id) : undefined} /></div>;
+  if (rest !== null && at !== null && hill) return <div key="step" data-report data-selectable className="relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto"><StepPage run={run} id={uuid} at={at} onAt={(n) => show(n, "replaceState")} onBack={() => { if (fromHill.current) { fromHill.current = false; history.back(); } else show(null, "replaceState"); }} watch={watch} onFinding={findingsTab(run) ? (f) => toFinding(f.id) : undefined} /></div>;
   const jump = (e: React.MouseEvent) => {
     const id = (e.target as HTMLElement).closest("a[href^='#']")?.getAttribute("href")?.slice(1);
     if (!id) return;
@@ -158,10 +158,11 @@ function Overview({ run, id: uuid, info, go, at, testFully }: { run: Run; id: st
   return (
     <div key="hill" data-report data-selectable className="rf-has-toc relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto">
       <div className="px-gutter pb-12 pt-6"><div className="mx-auto w-full max-w-[1080px]">
-        {rest !== null && <div className="mb-9"><ResultTop run={run} id={uuid} onFix={fix} /></div>}
+        {rest !== null && <div className={hill ? "mb-9" : "mb-4"}><ResultTop run={run} id={uuid} onFix={fix} /></div>}
         {info.retest && <><Retested run={run} info={info} /><BeforeAfter run={run} info={info} /></>}
         <PanelChange run={run} uuid={info.uuid} />
-        {rest !== null && <div className="mb-9"><ResultHill run={run} since={since} picked={picked} onPick={setPicked} onStep={(n) => { fromHill.current = true; show(n, "pushState"); }} watch={watch} /></div>}
+        {/* The line of who stayed, first in what follows, takes the hill’s place for a book or a film. */}
+        {rest !== null && hill && <div className="mb-9"><ResultHill run={run} since={since} picked={picked} onPick={setPicked} onStep={(n) => { fromHill.current = true; show(n, "pushState"); }} watch={watch} /></div>}
         {drawn && <div onClick={jump}>
           <SamenessNotice run={run} />
           <SeenNote run={run} />
@@ -191,7 +192,7 @@ export function Parts({ html, run, info, go }: { html: string; run: Run; info: S
 function Findings({ run, id, go }: { run: Run; id: string; go: Go }) {
   const all = run.analysis?.findings ?? [];
   useEffect(() => { if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView(); }, []); // a link from the Problems page
-  if (!all.length) return <><Empty icon="circle-check" title="No problems stood out" text={`${wordsOf(run.setup).Many} got around without trouble.`} /><Unsure run={run} id={id} /></>;
+  if (!all.length) return <><Empty icon="circle-check" title="No problems stood out" text={`${wordsOf(run.setup).Many} got ${byParts(run) ? "through it" : "around"} without trouble.`} /><Unsure run={run} id={id} /></>;
   return <div className="flex flex-col gap-3"><FindingsView run={run} id={id} all={all} card={(f) => <FindingCard key={f.id} run={run} id={id} finding={f} go={go} />} /><Unsure run={run} id={id} /></div>;
 }
 /** Findings a second look at the screens couldn't confirm, or that no quote and screen back up. */
@@ -201,7 +202,7 @@ export function Unsure({ run, id }: { run: Run; id: string }) {
 }
 function Why({ run, finding: f }: { run: Run; finding: Finding }) {
   const w = why(run, f);
-  return <p className="text-meta text-fg-2"><span className="font-semibold text-fg">Why it ranks here</span> {w.points.join(" ")} {w.confidence}{f.shown === "yes" ? " A second look at the screens agreed." : f.shown === "partly" ? ` A second look agreed in part${f.shownWhy ? `: ${f.shownWhy}` : "."}` : ""}</p>;
+  return <p className="text-meta text-fg-2"><span className="font-semibold text-fg">Why it ranks here</span> {w.points.join(" ")} {w.confidence}{f.shown === "yes" ? ` A second look at ${lookedAt(run)} agreed.` : f.shown === "partly" ? ` A second look agreed in part${f.shownWhy ? `: ${f.shownWhy}` : "."}` : ""}</p>;
 }
 /** The answer to a retest, before everything else the visitors found. */
 function Retested({ run, info }: { run: Run; info: Stored }) {
@@ -212,14 +213,15 @@ function Retested({ run, info }: { run: Run; info: Stored }) {
   return <div className={cx("mb-8 flex items-start gap-3 rounded-card p-4", box)}><Icon name={icon} size={18} className="mt-0.5" /><div className="min-w-0"><p className="font-semibold">{head}</p><p>{p ? `“${p.title}” ` : ""}{text}</p></div><ButtonLink size="small" href="/app/problems" className="ml-auto">Problems</ButtonLink></div>;
 }
 function FindingCard({ run, id, finding: f, go }: { run: Run; id: string; finding: Finding; go: Go }) {
-  const evidence = f.evidence.flatMap((e) => { const visit = run.visits.find((v) => v.id === e.visitor), step = visit?.steps[e.step]; return visit && step ? [{ visit, step }] : []; }), first = evidence[0], look = severity[f.severity];
+  const evidence = f.evidence.flatMap((e) => { const visit = run.visits.find((v) => v.id === e.visitor), step = visit?.steps[e.step]; return visit && step ? [{ visit, step }] : []; }), first = evidence.find((e) => e.step.part === undefined || e.step.screenshot), look = severity[f.severity], places = partsOf(run, f), quotes = f.evidence.flatMap((e) => e.quote ?? []);
   return (
     <article id={f.id} className="flex flex-wrap items-start gap-4.5 rounded-card border border-line-2 bg-surface p-5">
       <div className="flex min-w-0 flex-1 basis-80 flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2"><Tag text={title("severity", f.severity)} icon={look.icon} tone={look.tone} /><SeenFor run={run} finding={f} /><span className="text-meta text-fg-2">{title("finding", f.area)} · {f.visitors.length} of {plural(completed(run).length, wordsOf(run.setup).one)}</span><span className="ml-auto flex items-center gap-1"><UsefulVote uuid={id} finding={f.id} /><CommentButton anchor={{ kind: "finding", key: f.id }} /></span></div>
-        <h2 className="text-title">{f.title}</h2><p className="text-fg-2">{f.detail}</p><Why run={run} finding={f} />
+        <h2 className="text-title">{f.title}</h2>{places.length > 0 && <p className="text-meta font-medium">In {inParts(places)}</p>}<p className="text-fg-2">{f.detail}</p><Why run={run} finding={f} />
         <div className="my-1 rounded-control bg-lime-soft p-3.5"><p className="font-semibold">Fix ({f.effort} effort)</p><p>{f.recommendation}</p><Fix run={run} id={id} finding={f} /><FixAgainButton run={{ ...run, status: "finished" }} uuid={id} finding={f} /><Follow run={run} id={id} finding={f} /></div>
-        {evidence.map((e, n) => <button key={n} type="button" onClick={() => go("visitors", e.visit.id, e.step.index)} className="flex items-start gap-2 rounded-chip text-left hover:bg-hover"><Badge person={e.visit.persona} size={24} /><span>{e.step.act.comment} <span className="text-fg-2">{e.visit.persona.name}, {e.visit.persona.age}</span></span></button>)}
+        {evidence.map((e, n) => <button key={n} type="button" onClick={() => go("visitors", e.visit.id, e.step.index)} className="flex items-start gap-2 rounded-chip text-left hover:bg-hover"><Badge person={e.visit.persona} size={24} /><span>{e.step.act.comment} <span className="text-fg-2">{e.visit.persona.name}, {e.visit.persona.age}{e.step.part ? `, at “${partName(e.step)}”` : ""}</span></span></button>)}
+        {quotes.map((q) => <p key={q} dir="auto" className="text-fg-2">In the {reportWords(run).thing}: “{q}”</p>)}
       </div>
       {first && <button type="button" aria-label="See this step" onClick={() => go("visitors", first.visit.id, first.step.index)} className={first.visit.device === "phone" ? "w-28" : "w-60"}><StepPicture run={id} visit={first.visit} step={first.step} className="rounded-control border border-line-2" /></button>}
     </article>
@@ -253,12 +255,13 @@ export function Replay({ run, id, visitor, step, go, entries, only }: { run?: Ru
   return (
     <div className="flex min-h-0 flex-1 max-md:flex-col [@media(max-height:600px)]:min-h-[440px] [@media(max-height:600px)]:shrink-0">
       <ul ref={list} className="flex shrink-0 gap-0.5 overflow-auto border-line-2 bg-surface-2 p-3 max-md:border-b md:w-54 md:flex-col md:border-r">
-        {visits.map(({ key, visit: x, audience, run: from }) => <li key={key} className="shrink-0"><button type="button" aria-current={x === v || undefined} onClick={() => go("visitors", key, 0)} className={cx("flex min-h-11 w-full items-center gap-2 rounded-control px-2 py-1 text-left", x === v ? "bg-press" : "hover:bg-hover")}><Badge person={x.persona} size={30} /><span className="flex min-w-0 flex-1 flex-col"><span className="flex w-full min-w-0 items-center gap-1.5"><span className={cx("min-w-0 truncate", x === v && "font-medium")}>{x.persona.name}, {x.persona.age}</span>{odd(x, from)}</span>{audience && <span className="flex w-full items-center gap-1.5 truncate text-caption text-fg-2"><span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: audience.color }} />{audience.name}</span>}<span className={cx("w-full truncate text-caption font-normal", isFriction(x.leaveReason) ? "text-amber" : "text-fg-2")}>{isComplete(x) ? (from ?? run ? leaveTitle((from ?? run)!.setup, x.leaveReason) : title("leave", x.leaveReason)) : "Didn’t finish"}</span></span>{!entries && counts.get(x.id) ? <Tip text={plural(counts.get(x.id)!, "open thread")}><span className="flex items-center gap-1 text-caption tabular-nums text-sage"><Icon name="message" size={10} />{counts.get(x.id)}<span className="sr-only"> open {counts.get(x.id) === 1 ? "thread" : "threads"}</span></span></Tip> : null}</button></li>)}
+        {visits.map(({ key, visit: x, audience, run: from }) => <li key={key} className="shrink-0"><button type="button" aria-current={x === v || undefined} onClick={() => go("visitors", key, 0)} className={cx("flex min-h-11 w-full items-center gap-2 rounded-control px-2 py-1 text-left", x === v ? "bg-press" : "hover:bg-hover")}><Badge person={x.persona} size={30} /><span className="flex min-w-0 flex-1 flex-col"><span className="flex w-full min-w-0 items-center gap-1.5"><span className={cx("min-w-0 truncate", x === v && "font-medium")}>{x.persona.name}, {x.persona.age}</span>{odd(x, from)}</span>{audience && <span className="flex w-full items-center gap-1.5 truncate text-caption text-fg-2"><span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: audience.color }} />{audience.name}</span>}<span className={cx("w-full truncate text-caption font-normal", isFriction(x.leaveReason) ? "text-amber" : "text-fg-2")}>{isComplete(x) ? (from ?? run ? endTitle((from ?? run)!, x) : title("leave", x.leaveReason)) : "Didn’t finish"}</span></span>{!entries && counts.get(x.id) ? <Tip text={plural(counts.get(x.id)!, "open thread")}><span className="flex items-center gap-1 text-caption tabular-nums text-sage"><Icon name="message" size={10} />{counts.get(x.id)}<span className="sr-only"> open {counts.get(x.id) === 1 ? "thread" : "threads"}</span></span></Tip> : null}</button></li>)}
       </ul>
       <div className="relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto">
         <div className="mx-auto flex max-w-[808px] flex-col gap-3.5 p-gutter">
-          <div className="flex items-start gap-3.5"><Badge person={v.persona} size={56} /><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h2 className="text-title">{v.persona.name}</h2>{odd(v, e.run ?? run)}</div><p className="text-fg-2">{e.audience ? `${e.audience.name} · ` : ""}{summary(v.persona)} · {title("device", v.device)}{v.persona.need !== "none" && ` · ${title("need", v.persona.need)}`}{missedSound(v) && " · Sound off"}</p>{v.situation && <p className="pt-1 text-fg-2">{v.situation}</p>}<div className="pt-2"><SessionVideo uuid={uuid} visit={v} who={`${v.persona.name}, ${v.persona.age}`} /></div></div></div>
-          <StepPicture run={uuid} visit={v} step={s} className={cx("mx-auto rounded-control border border-line-3", v.device === "phone" ? "h-115" : "w-full max-w-[672px]")} />
+          <div className="flex items-start gap-3.5"><Badge person={v.persona} size={56} /><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h2 className="text-title">{v.persona.name}</h2>{odd(v, e.run ?? run)}</div><p className="text-fg-2">{e.audience ? `${e.audience.name} · ` : ""}{summary(v.persona)}{s.part === undefined && ` · ${title("device", v.device)}`}{v.persona.need !== "none" && ` · ${title("need", v.persona.need)}`}{missedSound(v) && " · Sound off"}</p>{v.situation && <p className="pt-1 text-fg-2">{v.situation}</p>}{(s.part === undefined || v.steps.some((x) => x.part && x.screenshot)) && <div className="pt-2"><SessionVideo uuid={uuid} visit={v} who={`${v.persona.name}, ${v.persona.age}`} /></div>}</div></div>
+          {s.part !== undefined && !s.screenshot ? <p className="rounded-card bg-surface-2 px-5 py-6 font-display text-[24px] leading-[1.2] text-balance break-words">{s.part ? partName(s) : "The first look, among others"}</p>
+            : <StepPicture run={uuid} visit={v} step={s} className={cx("mx-auto rounded-control border border-line-3", v.device === "phone" && s.part === undefined ? "h-115" : "w-full max-w-[672px]")} />}
           {marks.length > 0 && <StepMarks marks={marks} count={v.steps.length} at={i} pick={(n) => go("visitors", e.key, n)} />}
           <div className="flex items-center gap-2.5">
             <IconButton name="chevron-left" title="Previous step (←)" disabled={i === 0} onClick={() => go("visitors", e.key, i - 1)} />
@@ -267,13 +270,14 @@ export function Replay({ run, id, visitor, step, go, entries, only }: { run?: Ru
             <span className="min-w-14 text-right tabular-nums text-fg-2">{i + 1} of {v.steps.length}</span>
           </div>
           <div className="flex flex-col gap-2 rounded-card border border-line-2 p-4">
-            <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1"><p className="min-w-0 flex-1 basis-40 break-words font-semibold">{describe(s.act, left)}</p><div className="flex shrink-0 items-center gap-1"><CommentButton anchor={{ kind: "step", visit: v.id, step: i }} /><Tag text={title("mood", s.act.mood)} icon={moodIcon[s.act.mood]} tone={sad ? "amber" : "gray"} /></div></div>
+            <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1"><p className="min-w-0 flex-1 basis-40 break-words font-semibold">{stepDid(v, s, left)}</p><div className="flex shrink-0 items-center gap-1"><CommentButton anchor={{ kind: "step", visit: v.id, step: i }} /><Tag text={title("mood", s.act.mood)} icon={moodIcon[s.act.mood]} tone={sad ? "amber" : "gray"} /></div></div>
             <p>“{s.act.comment}”</p>
             {s.act.own_words && <p dir="auto" className="text-fg-2">{s.act.own_words}</p>}
+            {s.act.works?.trim() && <p className="flex gap-2 text-fg-2"><Icon name="circle-check" size={14} className="mt-0.5 text-sage" />{s.act.works}</p>}
             {s.act.issue && <p className="flex gap-2 text-amber"><Icon name="circle-exclamation" size={14} className="mt-0.5" />{s.act.issue}</p>}
             {s.nothingHappened && <p className="flex gap-2 text-fg-2"><Icon name="arrow-pointer" size={14} className="mt-0.5" />Nothing seemed to happen.</p>}
             {s.stoppedAt && <p className="flex gap-2 text-fg-2"><Icon name="hand" size={14} className="mt-0.5" />climbOS stopped “{s.stoppedAt}” before anything was sent.</p>}
-            <p className="truncate text-meta text-fg-2">{(owner && scenePage(owner.setup, s.url)) ?? s.url}</p>
+            {s.part === undefined ? <p className="truncate text-meta text-fg-2">{(owner && scenePage(owner.setup, s.url)) ?? s.url}</p> : s.act.want ? <p className="text-meta tabular-nums text-fg-2">Wanted to go on {s.act.want} of 5</p> : null}
           </div>
           <Answers visit={v} of={owner} />
           <Ask key={e.key} id={uuid} visit={v} type={run && kindOf(run.setup).type} />
@@ -298,25 +302,25 @@ function StepMarks({ marks, count, at, pick }: { marks: ReturnType<typeof useSte
 function Answers({ visit: v, of }: { visit: Visit; /** The test the questions were about. */ of?: Run }) {
   const a = v.interview, w = of && reportWords(of), missed = Boolean(w?.hides && !noticedAd(v, of));
   if (!a) return null;
-  const about = w?.hides ? (w.it === "ad" ? "What the ad offers" : `What the ${w.it} was for`) : `What the ${w?.scene ? w.thing : "site"} is for`;
-  const rows: [string, string][] = [[about, a.purpose], ...(missed ? [[`Noticed the ${w!.it}`, "No"] as [string, string]] : []), ["Ratings", `Clarity ${a.clarity} · Ease ${a.ease} · Trust ${a.trust} · ${w?.hides || w?.scene ? w.again : "Would return"} ${a.would_return}, out of 5`], ["Would act", title("intent", a.intent)], ["Best", a.best], ["Worst", a.worst], ["Trust", a.trust_reason], ["Confusing words", a.confusing_words.join(", ")], ["Would change", a.one_change], ["Left", of ? leaveTitle(of.setup, v.leaveReason) : title("leave", v.leaveReason)]];
+  const about = w?.parts ? `What the ${w.thing} is about` : w?.hides ? (w.it === "ad" ? "What the ad offers" : `What the ${w.it} was for`) : `What the ${w?.scene ? w.thing : "site"} is for`;
+  const rows: [string, string][] = [[about, a.purpose], ...(missed ? [[`Noticed the ${w!.it}`, "No"] as [string, string]] : []), ["Ratings", `Clarity ${a.clarity} · Ease ${a.ease} · Trust ${a.trust} · ${w?.hides || w?.scene || w?.parts ? w.again : "Would return"} ${a.would_return}, out of 5`], ...(w?.parts && a.could_do.length ? [["Remembers", a.could_do.join(", ")] as [string, string]] : []), [w?.parts ? "Would act on it" : "Would act", title("intent", a.intent)], ["Best", a.best], ["Worst", a.worst], ["Trust", a.trust_reason], ["Confusing words", a.confusing_words.join(", ")], ["Would change", a.one_change], [w?.parts ? "Ended" : "Left", of ? endTitle(of, v) : title("leave", v.leaveReason)]];
   // Someone who never noticed the ad or post didn't judge it.
   const empty = missed ? ["Ratings", "Would act", "Trust"] : [];
-  return <div className="pt-2"><Section heading="After the visit"><dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">{rows.filter(([k, x]) => x && !empty.includes(k)).map(([k, x]) => <div key={k} className="contents"><dt className="text-fg-2">{k}</dt><dd>{x}</dd></div>)}</dl></Section></div>;
+  return <div className="pt-2"><Section heading={w?.parts ? "What they said after" : "After the visit"}><dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">{rows.filter(([k, x]) => x && !empty.includes(k)).map(([k, x]) => <div key={k} className="contents"><dt className="text-fg-2">{k}</dt><dd>{x}</dd></div>)}</dl></Section></div>;
 }
 
 const head = "border-b border-line-2 pb-2 text-meta font-medium text-fg-2";
 const groupName = (k: GroupKind) => (k === "audience" ? "Audience" : title("group", k));
 /** In a combined report `kinds` starts with "audience", and `named` keeps the audiences in their order. */
-export function Groups({ run, kinds = groupKinds, named }: { run: Run; kinds?: GroupKind[]; named?: string[] }) {
-  const w = wordsOf(run.setup), { hides, it } = reportWords(run), [kind, setKind] = useState<GroupKind>(kinds[0]!), rows = groupRows(kind, run, kind === "audience" ? named : undefined), notes = run.analysis?.groupNotes ?? [];
+export function Groups({ run, kinds: every = groupKinds, named }: { run: Run; kinds?: GroupKind[]; named?: string[] }) {
+  const w = wordsOf(run.setup), { hides, it, parts } = reportWords(run), kinds = useMemo(() => (parts ? every.filter((k) => !NOT_FOR_PARTS.includes(k)) : every), [parts, every]), [kind, setKind] = useState<GroupKind>(kinds[0]!), rows = groupRows(kind, run, kind === "audience" ? named : undefined), notes = run.analysis?.groupNotes ?? [];
   return (
     <div className="flex flex-col gap-5">
       {notes.length > 0 && <Section heading="Differences that stood out"><ul className="flex flex-col gap-2">{notes.map((n) => <Point key={n} icon="arrow-right-arrow-left">{n}</Point>)}</ul></Section>}
       <div className="flex items-center gap-2.5"><span className="text-fg-2">Compare by</span><Select label="Compare by" value={kind} options={kinds} title={groupName} onChange={setKind} /></div>
-      <div tabIndex={0} role="group" aria-label="Table" className="overflow-x-auto rounded-card border border-line-2 p-4"><table className="w-full tabular-nums"><thead><tr><th className={cx(head, "text-left")}>{groupName(kind)}</th>{[w.Many, ...(hides ? [`Noticed the ${it}`, `Could say what it ${it === "ad" ? "offers" : "was for"}`] : ["Understood"]), "Problem exits", "Clarity", "Ease", "Trust"].map((h) => <th key={h} className={cx(head, "pl-4.5 text-right")}>{h}</th>)}</tr></thead>
+      <div tabIndex={0} role="group" aria-label="Table" className="overflow-x-auto rounded-card border border-line-2 p-4"><table className="w-full tabular-nums"><thead><tr><th className={cx(head, "text-left")}>{groupName(kind)}</th>{[w.Many, ...(hides ? [`Noticed the ${it}`, `Could say what it ${it === "ad" ? "offers" : "was for"}`] : [parts ? "Could say what it is about" : "Understood"]), parts ? "Put off" : "Problem exits", "Clarity", "Ease", "Trust"].map((h) => <th key={h} className={cx(head, "pl-4.5 text-right")}>{h}</th>)}</tr></thead>
         <tbody>{rows.map((r) => <tr key={r.name} className={cx("[&>td]:pt-2", isSmall(r) && "text-fg-2")}><td>{r.name}</td>{[r.count, ...(hides ? [r.noticed] : []), r.understood, r.friction, ...[r.clarity, r.ease, r.trust].map((x) => (r.noticed === 0 ? "–" : one(x)))].map((v, n) => <td key={n} className="text-right">{v}</td>)}</tr>)}</tbody></table></div>
-      <div className="flex flex-col gap-1 text-meta text-fg-2"><p>Ratings are out of 5{hides && ` and come only from ${w.many} who noticed the ${it}`}. Problem exits are {w.many} who left because something was hard, slow or broken.</p>{rows.some(isSmall) && <p>{hides ? `In gray rows, fewer than 3 noticed the ${it}.` : `Gray rows have one or two ${w.many}.`} They describe those individuals, not a group.</p>}{needsCaution(kind) && <p>Read this one with care: differences here can come from the AI model’s assumptions about people.</p>}</div>
+      <div className="flex flex-col gap-1 text-meta text-fg-2"><p>Ratings are out of 5{hides && ` and come only from ${w.many} who noticed the ${it}`}. {parts ? `Put off are ${w.many} who stopped because something in it lost them, not those it isn’t for.` : `Problem exits are ${w.many} who left because something was hard, slow or broken.`}</p>{rows.some(isSmall) && <p>{hides ? `In gray rows, fewer than 3 noticed the ${it}.` : `Gray rows have one or two ${w.many}.`} They describe those individuals, not a group.</p>}{needsCaution(kind) && <p>Read this one with care: differences here can come from the AI model’s assumptions about people.</p>}</div>
       {kinds.length > 1 && <GroupsExtra run={run} kinds={kinds} named={named} />}
     </div>
   );
@@ -325,13 +329,13 @@ export function Groups({ run, kinds = groupKinds, named }: { run: Run; kinds?: G
 const results: Record<Check["result"], [IconName, string, string]> = { pass: ["circle-check", "text-sage", "Pass"], warning: ["circle-exclamation", "text-amber", "Could be better"], fail: ["circle-xmark", "text-red", "Problem"], notChecked: ["circle-minus", "text-fg-3", "Not checked"] };
 export function Technical({ run, place, uuid, file }: { run: Run; place: string; /** Shows the site's check history. */ uuid?: string; /** Whose accessibility report can be saved here. */ file?: AccessFile }) {
   const a = run.audit, score = a ? technical(a) : null, checked = checkedWhat(run) ?? (reportWords(run).serp ? "the ad’s words, the rules for ads and the landing page" : null);
-  if (!a) return <Empty icon="circle-minus" title="No technical checks" />;
+  if (!a || (byParts(run) && !a.checks.length)) return <Empty icon="circle-minus" title={byParts(run) ? "No checks" : "No technical checks"} />;
   return (
     <div className="flex flex-col gap-6">
-      <p className="text-fg-2">{checked ? `Checked by climbOS: ${checked}.` : `Measured by climbOS on ${plural(a.pages.length, "page")} with Safari’s engine, from ${place === "mac" ? "a Mac" : "a server in the United States"}.`}{score !== null && ` Technical score: ${whole(score)} of 100. ${checked ? "These checks don’t count toward the grade." : "Only the accessibility checks count toward the grade."}`}</p>
+      <p className="text-fg-2">{byParts(run) ? `Counted by climbOS in the ${reportWords(run).thing} itself.` : checked ? `Checked by climbOS: ${checked}.` : `Measured by climbOS on ${plural(a.pages.length, "page")} with Safari’s engine, from ${place === "mac" ? "a Mac" : "a server in the United States"}.`}{score !== null && ` Technical score: ${whole(score)} of 100. ${checked ? "These checks don’t count toward the grade." : "Only the accessibility checks count toward the grade."}`}</p>
       <div className="rounded-card border border-line-2 p-4"><Chart html={`<div class=rf>${squares(run)}</div>`} /></div>
       {ids<CheckArea>("check").map((area) => { const checks = a.checks.filter((c) => c.area === area); return checks.length > 0 && <Card key={area} title={title("check", area)} action={area === "accessibility" && file && <AccessReport run={run} file={file} />}>{checks.map((c) => { const [icon, color, word] = results[c.result]; return <Pad key={c.id} className="flex items-start gap-2.5"><Icon name={icon} label={word} className={cx("mt-0.5", color)} /><div className="min-w-0"><p className="font-semibold">{c.title}{c.weight === 0 && <span className="font-normal text-fg-2"> · Not graded</span>}</p><p className="text-fg-2">{c.detail}</p>{c.examples.length > 0 && <details className="group pt-1"><summary className="flex w-fit list-none items-center gap-1.5 rounded-tiny text-sage [&::-webkit-details-marker]:hidden"><Icon name="chevron-right" size={9} className="transition-transform group-open:rotate-90" />Examples</summary><ul className="flex flex-col gap-1 pt-1 text-meta text-fg-2">{c.examples.map((x) => <li key={x} className="line-clamp-3 break-all">{x}</li>)}</ul></details>}</div></Pad>; })}</Card>; })}
-      <TechnicalExtra run={run} uuid={uuid} />
+      {!byParts(run) && <TechnicalExtra run={run} uuid={uuid} />}
     </div>
   );
 }

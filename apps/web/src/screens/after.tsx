@@ -2,7 +2,7 @@
 // What people do with a finished report: ask a visitor, read it in another language, send a problem to be fixed.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { fixPrompt, isComplete, languages, type Finding, type Run, type SubjectType, type Visit } from "@climbos/engine";
+import { byParts, fixPrompt, isComplete, languages, type Finding, type Run, type SubjectType, type Visit } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { download } from "@/lib/download";
 import { about } from "@/lib/format";
@@ -14,6 +14,8 @@ import { useCalled } from "@/lib/use-called";
 
 type Three = [string, string, string];
 const EMAIL: Three = ["What made you open it, or leave it?", "What did you think it wanted from you?", "What would have made you reply or click?"];
+/** For anything met part by part, whatever it is. */
+const PARTS: Three = ["Where did your mind wander?", "Who would you tell about it, and what would you say?", "What would have kept you going?"];
 /** Three questions to start with, for each type of test. Nobody who read a proposal or a job post is asked what they would have bought. */
 export const IDEAS: Partial<Record<SubjectType, Three>> = {
   website: ["What would have made you buy?", "What almost made you leave?", "What were you looking for and didn’t find?"],
@@ -42,6 +44,7 @@ export function Ask({ id, visit: v, type = "website" }: { id: string; visit: Vis
   const { team, role } = useApp(), { data } = useData("afterwards.questions", { team, uuid: id }), [text, setText] = useState(""), [asked, setAsked] = useState(""), { busy, error, setError, act } = useAct(), mine = (data ?? []).filter((q) => q.visit === v.id), first = v.persona.name.split(" ")[0]!;
   const { chat, picker } = useChatChoice(), [job, setJob] = useState<string | null>(null);
   if (!isComplete(v)) return null;
+  const parts = v.steps.some((s) => s.part);
   const ask = (question: string) => { if (busy || job || !question.trim()) return; setAsked(question.trim());
     // The field is free for the next question while this one is answered. If it fails, the question comes back.
     setText((now) => (now === question ? "" : now));
@@ -51,14 +54,14 @@ export function Ask({ id, visit: v, type = "website" }: { id: string; visit: Vis
     }).then((ok) => { if (!ok) setText((now) => now || question); }); };
   return (
     <section className="flex flex-col gap-3 pt-2">
-      <div><h2 className="text-section-title">Ask {first}</h2><p className="text-meta text-fg-2">{first} answers from this visit. Each question takes a few credits.</p></div>
+      <div><h2 className="text-section-title">Ask {first}</h2><p className="text-meta text-fg-2">{first} answers from {parts ? "what they said along the way" : "this visit"}. Each question takes a few credits.</p></div>
       {mine.length > 0 && <ul className="flex flex-col gap-4">{mine.map((q) => <li key={q.id} className="flex flex-col gap-1.5"><p className="font-semibold">{q.question}</p><div className="flex items-start gap-2.5"><Badge person={v.persona} size={26} /><p className="min-w-0 whitespace-pre-wrap">{q.answer}</p></div></li>)}</ul>}
       {!spends(role) ? <p className="text-meta text-fg-2">{VIEWER_NOTE} Ask a member to put your question.</p> : <>
       {busy && <div className="flex flex-col gap-2"><p className="font-semibold">{asked}</p><Waiting text={`${first} is thinking. This usually takes a few seconds.`} /></div>}
       {job && <div className="flex flex-col gap-2"><p className="font-semibold">{asked}</p><ChatJob uuid={job} done={(j) => { setJob(null); if (j.status === "done") return refresh("afterwards.questions"); setText((now) => now || asked); setError(j.status === "cancelled" ? "Cancelled." : j.error ?? "The chat app couldn’t answer."); }} /></div>}
       {picker && <div className="flex items-center gap-3"><span className="text-meta text-fg-2">Done by</span>{picker}</div>}
-      {!mine.length && !busy && !job && <div className="flex flex-wrap gap-2">{(IDEAS[type] ?? IDEAS.page!).map((q) => <Button key={q} size="small" className="!h-auto min-h-7 max-w-full !shrink !whitespace-normal py-[3px] text-left" onClick={() => ask(q)}>{q}</Button>)}</div>}
-      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); ask(text); }}><Field label={`Question for ${first}`} placeholder={`Ask ${first} anything about the visit`} maxLength={500} value={text} onChange={setText} /><Button kind="primary" type="submit" disabled={busy || !text.trim()}>Ask</Button></form>
+      {!mine.length && !busy && !job && <div className="flex flex-wrap gap-2">{(IDEAS[type] ?? (parts ? PARTS : IDEAS.page!)).map((q) => <Button key={q} size="small" className="!h-auto min-h-7 max-w-full !shrink !whitespace-normal py-[3px] text-left" onClick={() => ask(q)}>{q}</Button>)}</div>}
+      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); ask(text); }}><Field label={`Question for ${first}`} placeholder={`Ask ${first} anything about ${parts ? "it" : "the visit"}`} maxLength={500} value={text} onChange={setText} /><Button kind="primary" type="submit" disabled={busy || !text.trim()}>Ask</Button></form>
       </>}
       {error && <Notice text={error} />}
     </section>
@@ -94,7 +97,7 @@ export function Fix({ run, id, finding: f }: { run: Run; id: string; finding: Fi
     <div className="flex flex-col gap-2 pt-1">
       <div className="flex flex-wrap items-center gap-3">
         <Menu align="start" trigger={<Button size="small" icon="wrench" disabled={busy}>{busy ? "Sending…" : copied ? "Prompt copied" : "Send the fix"}</Button>} items={[
-          { title: "Copy a prompt for Claude Code or Cursor", icon: "copy", onClick: () => void navigator.clipboard.writeText(fixPrompt(run, f)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }) },
+          { title: byParts(run) ? "Copy a prompt for a chat app" : "Copy a prompt for Claude Code or Cursor", icon: "copy", onClick: () => void navigator.clipboard.writeText(fixPrompt(run, f)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }) },
           ...left.map((x) => ({ title: `New ${named[x.kind]} task in ${x.label}`, onClick: () => void act(async () => { await call("fixes.send", { team, uuid: id, finding: f.id, tracker: x.id }); refresh("fixes.of"); }) })),
           null, { title: t.fixes.length ? "Connect another tracker…" : "Connect GitHub, Linear or Jira…", onClick: () => router.push("/app/settings/connections") },
         ]} />

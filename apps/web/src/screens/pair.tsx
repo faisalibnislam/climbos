@@ -21,8 +21,8 @@ const look = colorsOn(".rf") + figureCss + versusCss + versusManyCss;
 const inInbox = (s: Pick<Side, "subject">) => Boolean(s.subject && KINDS[s.subject as SubjectType]?.inbox);
 /** A search ad test: its versions are its original headlines and the options tested beside them. */
 const onResults = (s: Pick<Side, "subject">) => Boolean(s.subject && KINDS[s.subject as SubjectType]?.serp);
-/** A test met in a scene of its own, such as a feed or an article, and what its people are called. */
-const sceneOf = (s: Pick<Side, "subject">) => { const kind = s.subject ? KINDS[s.subject as SubjectType] : undefined; return kind?.scene ? kind : undefined; };
+/** A test met in a scene of its own, such as a feed or an article, or part by part, such as a story, and what its people are called. */
+const sceneOf = (s: Pick<Side, "subject">) => { const kind = s.subject ? KINDS[s.subject as SubjectType] : undefined; return kind?.scene || kind?.reads ? kind : undefined; };
 export const pairName = (a: Pick<Side, "host" | "relation" | "subject"> & { project?: string | null }, b?: Pick<Side, "host"> & { project?: string | null }, sides = 2) => (a.relation === "campaign" ? `${called(a)}, whole campaign` : a.relation === "adToPage" ? `${called(a)}, ad to page` : a.relation === "versions" ? (inInbox(a) ? `${called(a)}, subject lines` : onResults(a) ? `${called(a)}, headlines` : sceneOf(a) ? `${called(a)}, versions` : `${called(a)}, two versions`) : sides > 2 ? `${called(a)} and ${sides - 1} competitors` : `${called(a)} and ${b ? called(b) : "a competitor"}`);
 /** What side `n` is called, the way the comparison names it. */
 export const sideName = (s: Pick<Side, "host" | "relation" | "subject"> & { project?: string | null }, n: number) => (s.relation === "campaign" ? (["The ad", "The landing page", "The emails"][n] ?? called(s)) : s.relation === "adToPage" ? (n ? "The landing page" : "The ad") : s.relation !== "versions" ? called(s) : inInbox(s) || onResults(s) ? (n ? `Option ${"AB"[n - 1]}` : "Original") : `Version ${"ABC"[n] ?? n + 1}`);

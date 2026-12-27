@@ -129,6 +129,12 @@ describe("the page and the PDF", () => {
     expect(E.stepDid(run.visits[1]!, run.visits[1]!.steps[0]!, "x")).toBe("Would have picked another one");
     expect(E.stepDid(run.visits[0]!, run.visits[0]!.steps[4]!, "Stopped here")).toBe("Stopped here");
   });
+  test("every kind met part by part has a report in its own words, whatever it is", () => {
+    for (const type of E.READ_KINDS) {
+      const r = { ...run, setup: { ...run.setup, subject: { ...run.setup.subject!, type, fields: {} } } } as E.Run, said = [E.reportHtml(r), E.slidesHtml(r), E.versusHtml(r, r, "versions")].map(text).join(" ").replaceAll(E.reportWords(r).caveat ?? "-", "");
+      expect(said).not.toMatch(/undefined|NaN|\bvisitors?\b|Safari|page speed/i);
+    }
+  });
   test("a report without findings, checks or a finished list of parts still draws", () => {
     const { run: small } = sized(2, 3), { work: _, audit: __, ...bare } = small;
     expect(() => [E.reportHtml(bare), E.overview(bare), E.slidesHtml(bare), E.reportHtml({ ...bare, setup: { ...bare.setup, quick: true } })]).not.toThrow();

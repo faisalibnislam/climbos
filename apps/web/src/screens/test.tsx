@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { NOBODY, NOBODY_CAME, NOBODY_SIGNED } from "@climbos/cloud/journeys";
-import { BUSY_PAUSE, chatApp, completed, everyVisit, is, isFriction, leaveTitle, noClicks, noSignups, title, viewport, type Mood, type Run, type Setup, type Step, type Visit } from "@climbos/engine";
+import { BUSY_PAUSE, chatApp, completed, endTitle, everyVisit, is, isFriction, noClicks, noSignups, partName, title, viewport, type Mood, type Run, type Setup, type Step, type Visit } from "@climbos/engine";
 import { call, first, Problem, refresh, useAct, type Answer, useData } from "@/lib/call";
 import { heldPage, pageLine, togetherName } from "@/lib/journey";
 import { lineSays } from "@/lib/waiting-line";
@@ -68,6 +68,18 @@ export function Test({ id }: { id: string }) {
 
 export function StepPicture({ run, visit, step, className, point = true }: { run: string; visit: Visit; step: Step; className?: string; point?: boolean }) {
   const { team } = useApp(), size = viewport(visit.device), [missing, setMissing] = useState("");
+  // Part of a book or a film: its still when it has one, and otherwise its title, since nobody saw a screen.
+  if (step.part !== undefined) {
+    const name = step.part ? partName(step) : "The first look, among others", still = step.screenshot && missing !== step.screenshot;
+    return (
+      <div className={cx("relative grid place-items-center overflow-hidden bg-surface-2", className)} style={{ aspectRatio: "16/10" }}>
+        {still
+          // eslint-disable-next-line @next/next/no-img-element
+          ? <img src={`/api/images/${run}/${step.screenshot}?team=${team}`} alt={name} className="size-full object-contain" onError={() => setMissing(step.screenshot)} />
+          : <p className="line-clamp-3 max-w-full px-4 text-center font-display text-[20px] leading-[1.2] text-balance break-words">{name}</p>}
+      </div>
+    );
+  }
   return (
     <div className={cx("relative overflow-hidden bg-surface-2", className)} style={{ aspectRatio: `${size.width}/${size.height}` }}>
       {missing === step.screenshot || !step.screenshot ? <div className="grid size-full place-items-center text-fg-3"><Icon name="image" size={18} label="No screenshot" /></div>
@@ -136,7 +148,7 @@ export function Live({ run, info, again }: { run: Run; info: Stored; again: () =
           {info.detail && visiting ? null : visiting && done < all ? <Meter value={done} total={all} label="Test progress" /> : paused || idle || forChat ? null : <div className="h-1.5 overflow-hidden rounded-full bg-press" role="progressbar" aria-label="Test progress"><div className="slide h-full w-[35%] rounded-full bg-leaf" /></div>}
           {watch && !forChat && (link ? <ChatLink app={chat!} link={link} /> : <Waiting text={`Checking whether ${chat} is connected…`} />)}
         </div>
-        <div className={cx("mx-auto w-full", WIDE)}>{held ? <p className="text-fg-2">{info.side === 2 ? "The people who sign up on the page appear here." : "The people who click the ad appear here."}</p> : info.detail ? <LiveDetail run={run} info={info} picked={picked} onPick={setPicked} /> : <ul id="live-people" className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3.5">{run.visits.map((v) => <VisitorCard key={v.id} run={info.uuid} setup={run.setup} visit={v} />)}</ul>}</div>
+        <div className={cx("mx-auto w-full", WIDE)}>{held ? <p className="text-fg-2">{info.side === 2 ? "The people who sign up on the page appear here." : "The people who click the ad appear here."}</p> : info.detail ? <LiveDetail run={run} info={info} picked={picked} onPick={setPicked} /> : <ul id="live-people" className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3.5">{run.visits.map((v) => <VisitorCard key={v.id} run={info.uuid} test={run} visit={v} />)}</ul>}</div>
         </div>
       </div>
       <Confirm open={asks} title="Stop the test?" text={stopText(run.setup, chat !== null)} cancel="Keep testing" onClose={() => setAsks(false)} actions={[{ title: "Stop without a report", danger: true, onClick: () => void control("cancel") }, ...(done ? [{ title: `Write report from ${done} finished`, onClick: () => void control("finish") }] : [])]} />
@@ -144,9 +156,10 @@ export function Live({ run, info, again }: { run: Run; info: Stored; again: () =
   );
 }
 
-function VisitorCard({ run, setup, visit: v }: { run: string; setup: Setup; visit: Visit }) {
+const pageLineOf = (s: Step) => (s.part ? `At “${partName(s)}”` : "At the first look");
+function VisitorCard({ run, test, visit: v }: { run: string; test: Run; visit: Visit }) {
   const step = v.steps.at(-1), s = v.status, quiet = is(s, "waiting") || is(s, "stopped");
-  const state = is(s, "waiting") ? "Waiting" : is(s, "browsing") ? (step ? `Step ${v.steps.length}` : "Arriving") : is(s, "interview") ? "Answering questions" : is(s, "finished") ? `Left: ${lower(leaveTitle(setup, v.leaveReason))}` : is(s, "stopped") ? "Stopped" : "Couldn’t finish";
+  const state = is(s, "waiting") ? "Waiting" : is(s, "browsing") ? (step ? (step.part !== undefined ? pageLineOf(step) : `Step ${v.steps.length}`) : "Arriving") : is(s, "interview") ? "Answering questions" : is(s, "finished") ? `${step?.part ? "Ended" : "Left"}: ${lower(endTitle(test, v))}` : is(s, "stopped") ? "Stopped" : "Couldn’t finish";
   return (
     <li id={`live-${v.id}`} className={cx("flex scroll-mt-4 flex-col overflow-hidden rounded-card border border-line-2 bg-surface", quiet && "opacity-60")}>
       <div className="grid h-36 place-items-center overflow-hidden border-b border-line bg-surface-2">{step ? <StepPicture run={run} visit={v} step={step} className={v.device === "phone" ? "h-32" : "w-full self-start"} /> : <Badge person={v.persona} size={80} />}</div>

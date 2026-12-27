@@ -9,7 +9,7 @@ import { faceOf } from "./faces.ts";
 import { conditions } from "./prompts.ts";
 import { anyClickLeadsOn, hiddenAs, kindOf, leaveTitle } from "./kinds/index.ts";
 import { hillside, lookCss } from "./look.ts";
-import { byParts, endTitle, endTone, inParts, partsOf, stayingFigure, stepDid, toTheEnd, whoFor } from "./staying.ts";
+import { byParts, endTitle, endTone, inParts, partName, partsOf, stayingFigure, toTheEnd, whoFor } from "./staying.ts";
 import { inboxActs, inboxSummary } from "./inbox.ts";
 import { byOpeners, actedOnIt, adActs, adSummary, grasped, judged, noGrade, noticedAd } from "./ad.ts";
 import { boardSummary } from "./docActs.ts";
@@ -171,11 +171,13 @@ function fixFirst(run: Run) {
 const LEVEL: Record<Mood, number> = { delighted: 0, interested: 0.5, neutral: 1.5, bored: 2.2, confused: 2.5, suspicious: 2.6, frustrated: 3 };
 const stepLink = (v: Visit, i: number) => `#${v.id}-${i + 1}`;
 function journey(run: Run, v: Visit, most: number, still: boolean, from: FaceSource | undefined, left: string, why: string) {
-  const x = (i: number) => ((i + 0.5) / most) * 100, y = (m: Mood) => (LEVEL[m] / 3) * 100, p = v.persona;
-  const line = v.steps.map((s, i) => `${one(x(i))},${one(y(s.act.mood))}`).join(" ");
+  const x = (i: number) => (((v.steps[i]!.part ?? i + 1) - 0.5) / most) * 100, y = (m: Mood) => (LEVEL[m] / 3) * 100, p = v.persona;
+  // A first look among others comes before the first part, and is told where people picked.
+  const line = v.steps.flatMap((s, i) => (s.part === 0 ? [] : [`${one(x(i))},${one(y(s.act.mood))}`])).join(" ");
   const beads = v.steps.map((s, i) => {
+    if (s.part === 0) return "";
     const inside = `${mark(toneOf(s.act.mood))}${s.stoppedAt != null ? "<i class=rf-flag></i>" : ""}${s.nothingHappened ? "<i class=rf-dead>×</i>" : ""}`, at = `left:${pct(x(i))};top:${pct(y(s.act.mood))}`;
-    const says = s.part ? s.pageTitle : s.part === 0 ? stepDid(v, s) : `Step ${i + 1}: ${describe(s.act, left)}`;
+    const says = s.part ? partName(s) : `Step ${i + 1}: ${describe(s.act, left)}`;
     return still ? `<span class=rf-bead style="${at}">${inside}</span>` : `<a class="rf-bead${i >= most / 2 ? " rf-late" : ""}" href="${stepLink(v, i)}" style="${at}" aria-label="${e(`${p.name}, ${says}, ${s.act.mood}`)}">${inside}<span class=rf-tip><b>${e(says)}</b>${e(s.act.comment)}${s.nothingHappened ? "<em>Nothing visible happened.</em>" : ""}${s.stoppedAt != null ? "<em>Stopped before it was sent.</em>" : ""}</span></a>`;
   }).join("");
   const tone = endTone(run, v);
@@ -183,7 +185,7 @@ function journey(run: Run, v: Visit, most: number, still: boolean, from: FaceSou
 }
 /** Every visit as a line that rises and falls with the visitor's mood. */
 function journeys(run: Run, still: boolean, from?: FaceSource) {
-  const done = completed(run).filter((v) => v.steps.length), most = Math.max(1, ...done.map((v) => v.steps.length)), w = reportWords(run), site = w.site;
+  const w = reportWords(run), site = w.site, done = completed(run).filter((v) => v.steps.length), most = Math.max(1, ...done.map((v) => (w.parts ? v.steps.at(-1)!.part ?? 1 : v.steps.length)));
   if (!done.length) return "";
   const rows = done.map((v) => journey(run, v, most, still, from, w.left, endTitle(run, v))), more = rows.slice(12);
   const key = `<ul class=rf-key><li>${mark("good")}Interested or delighted</li><li>${mark("mid")}Neutral</li><li>${mark("bad")}Confused, annoyed, bored or suspicious</li>${done.some((v) => v.steps.some((s) => s.nothingHappened)) ? "<li><i class=rf-dead>×</i>A click that did nothing</li>" : ""}${done.some((v) => v.steps.some((s) => s.stoppedAt != null)) ? `<li><span class=rf-bead>${mark("good")}<i class=rf-flag></i></span>${w.pressed}</li>` : ""}</ul>`;
@@ -200,7 +202,7 @@ function endings(run: Run) {
   // Whoever got to the end of a work isn't one of those who had seen enough of it.
   if (byParts(run)) {
     const why = [...Map.groupBy(completed(run), (v) => endTitle(run, v))].sort((a, b) => b[1].length - a[1].length);
-    return `<div class="rf-pair">${block("How it ended for them", "", units(why.map(([name, who]) => [name, who.length, endTone(run, who[0]!)]), t.visitors))}${block("What they would do next", "Buy, watch, share or come back, whatever fits it.", units(t.intents.map((r) => [title("intent", r.intent), r.count, r.intent === "act_now" ? "good" : r.intent === "no" ? "bad" : "mid"]), t.visitors))}</div>`;
+    return `<div class="rf-pair">${block("How it ended for them", "", units(why.map(([name, who]) => [name, who.length, endTone(run, who[0]!)]), t.visitors))}${block("Would they act on it?", "Such as buying, watching or sharing it.", units(t.intents.map((r) => [title("intent", r.intent), r.count, r.intent === "act_now" ? "good" : r.intent === "no" ? "bad" : "mid"]), t.visitors))}</div>`;
   }
   return `<div class="rf-pair">${block("Why they left", "", units(t.leaveReasons.map((r) => [leaveTitle(run.setup, r.reason), r.count, leaveTone(r.reason)]), t.visitors))}${block("Would they act?", note, m ? units(t.intents.map((r) => [title("intent", r.intent), r.count, r.intent === "act_now" ? "good" : r.intent === "no" ? "bad" : "mid"]), t.visitors) : "")}</div>`;
 }

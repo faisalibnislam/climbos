@@ -2,7 +2,7 @@
 // The Visitors tab: filters, and five ways to look at the visitors who match them: replays, a reel of the hardest
 // moments, a wall of quotes, one question to everyone, and printable cards.
 import { useMemo, useState } from "react";
-import { hardest, isComplete, leaveTitle, quotesOf, title, type Leave, type Mood, type Need, type QuoteKind, type Run, type TaskOutcome, type Visit } from "@climbos/engine";
+import { byParts, hardest, isComplete, leaveTitle, quotesOf, title, type Leave, type Mood, type Need, type QuoteKind, type Run, type TaskOutcome, type Visit } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { useWords } from "@/lib/test-types";
 import { about, plural, when } from "@/lib/format";
@@ -37,9 +37,9 @@ export function VisitorsTab({ run, id, entries: given, visitor, step, go }: { ru
       need: uniq(vs.map((v) => v.persona.need)), task: uniq(vs.flatMap((v) => (v.interview && v.interview.task_outcome !== "not_applicable" ? [v.interview.task_outcome] : []))),
     };
   }, [all]);
-  const setup = (run ?? all.find((e) => e.run)?.run)?.setup;
+  const setup = (run ?? all.find((e) => e.run)?.run)?.setup, parts = setup !== undefined && byParts({ setup }), pictures = !parts || all.some((e) => e.visit.steps.some((s) => s.part && s.screenshot));
   const pick = <K extends keyof Filters>(k: K, values: string[], name: (x: string) => string, any: string) => values.length > 1 && <Select label={any} value={f[k]} options={["", ...values]} title={(x) => (x ? name(x) : any)} onChange={(x) => setF({ ...f, [k]: x })} className="w-52" />;
-  const MODES: [Mode, string][] = [["replays", "Replays"], ["reel", "Hardest moments"], ["quotes", "Quotes"], ...(run && id ? [["ask", "Ask everyone"] as [Mode, string]] : []), ["cards", "Cards"]];
+  const MODES: [Mode, string][] = [["replays", parts ? "One by one" : "Replays"], ...(pictures ? [["reel", "Hardest moments"] as [Mode, string]] : []), ["quotes", "Quotes"], ...(run && id ? [["ask", "Ask everyone"] as [Mode, string]] : []), ["cards", "Cards"]];
   const openReplay = (key: string, at: number) => { setMode("replays"); go("visitors", key, at); };
   return (
     <div className="flex min-h-0 flex-1 flex-col [@media(max-height:600px)]:overflow-y-auto">
@@ -48,7 +48,7 @@ export function VisitorsTab({ run, id, entries: given, visitor, step, go }: { ru
           {MODES.map(([m, name]) => <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => setMode(m)} className={cx("h-7 shrink-0 rounded-control px-2.5", mode === m ? "bg-press font-medium" : "text-fg-2 hover:bg-hover hover:text-fg")}>{name}</button>)}
         </div>
         <div className="flex flex-wrap items-center gap-2 @max-[768px]/page:-mx-gutter @max-[768px]/page:w-[calc(100%+2*var(--page-gutter))] @max-[768px]/page:flex-nowrap @max-[768px]/page:overflow-x-auto @max-[768px]/page:px-gutter @max-[768px]/page:py-0.5 @max-[768px]/page:[scrollbar-width:none] @max-[768px]/page:*:shrink-0">
-          {pick("device", options.device, (x) => title("device", x as Visit["device"]), "Any device")}
+          {!parts && pick("device", options.device, (x) => title("device", x as Visit["device"]), "Any device")}
           {pick("leave", options.leave, (x) => (setup ? leaveTitle(setup, x as Leave) : title("leave", x as Leave)), "Any reason to leave")}
           {pick("mood", options.mood, (x) => `Felt ${title("mood", x as Mood).toLowerCase()}`, "Any feeling")}
           {pick("need", options.need, (x) => title("need", x as Need), "Any access need")}
