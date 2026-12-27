@@ -60,13 +60,15 @@ export const unreadable = () => new ClaudeError("Claude’s answer couldn’t be
 
 /** Every text without half an emoji, which a page can hold and Claude refuses the whole request for. */
 const whole = (v: Json): Json => (typeof v === "string" ? v.toWellFormed() : Array.isArray(v) ? v.map(whole) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, whole(x)])) : v);
+/** Jobs whose question is asked once. Keeping it for a next one would cost a quarter more, and there is none. */
+const ONCE: ReadonlySet<Job> = new Set<Job>(["people", "prepare", "situations", "report", "check", "translate"]);
 /** The body of a Messages API request. Both gateways send exactly this. */
 export function body(r: Request): Record<string, Json> {
   const output: Record<string, Json> = { effort: r.effort };
   if (r.schema) output.format = { type: "json_schema", schema: r.schema };
   const web: Json[] = r.search ? [{ type: "web_search_20250305", name: "web_search", max_uses: r.search.most, ...(r.search.country ? { user_location: { type: "approximate", country: r.search.country } } : {}) }] : [];
   return whole({
-    model: r.model, max_tokens: r.maxTokens, stream: true, ...(r.search && !r.system.length ? {} : { system: r.system as Json }), messages: r.messages as Json, output_config: output, ...(r.marked ? {} : { cache_control: { type: "ephemeral" } }),
+    model: r.model, max_tokens: r.maxTokens, stream: true, ...(r.search && !r.system.length ? {} : { system: r.system as Json }), messages: r.messages as Json, output_config: output, ...(r.marked || (r.job && ONCE.has(r.job)) ? {} : { cache_control: { type: "ephemeral" } }),
     ...(r.tools.length ? { tools: [...(r.tools as Json[]), ...web] as Json, tool_choice: { type: "auto", disable_parallel_tool_use: true } } : web.length ? { tools: web } : {}),
     ...(r.model === "claude-haiku-5-5" ? {} : { fallbacks: "default" }),
   }) as Record<string, Json>;

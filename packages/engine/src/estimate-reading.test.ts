@@ -12,7 +12,7 @@ test("the second reader finds in the cache what the first one brought", () => {
   // Nobody else pays for bringing the text: the difference is a cached reading at the part and one at the closing questions, with their own words.
   const others = 2 * (tokens + READING.brief) * p.cacheRead / 1e6, fresh = tokens * p.input * 1.25 / 1e6;
   expect(two - one).toBeGreaterThan(others);
-  expect(two - one).toBeLessThan(others + 0.05);
+  expect(two - one).toBeLessThan(others + 0.06);
   expect(one - (two - one)).toBeGreaterThan(fresh);
 });
 test("it grows by the same with each reader, so a page can work it out from two amounts", () => {

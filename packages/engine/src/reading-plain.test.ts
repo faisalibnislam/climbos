@@ -219,3 +219,21 @@ describe("an idea", () => {
     expect(text(E.reportHtml({ ...run, visits: all.map((v) => set(v, 9)) } as E.Run))).not.toContain("so it isn’t for them");
   });
 });
+
+describe("what the calls around a test cost", () => {
+  test("a question asked once is never stored for a next one, which costs a quarter more", async () => {
+    const { run, material } = article(), asked: E.Request[] = [], analyst = new E.Analyst({ async send(r) { asked.push(r); throw new Error("enough"); } }, "claude-opus-5-5", signal), kind = E.kindOf(run.setup);
+    for (const ask of [() => analyst.profile(run.audit!, undefined, undefined, kind, run.setup.subject), () => analyst.situations(run.visits, run.site!, kind, run.setup.subject), () => analyst.wholeKey(run, material), () => analyst.analyse(run, run.site!, run.audit!), () => analyst.secondLook(run, run.analysis!, async () => null)]) await ask().catch(() => {});
+    expect(asked).toHaveLength(5);
+    for (const r of asked) expect(E.body(r)).not.toHaveProperty("cache_control");
+  });
+  test("an estimate is near what the first real tests took: at most a third over, and never under", () => {
+    // Dollars at Anthropic on 2026-12-27, with five readers who mostly went to the end: two stories, two articles, a film script.
+    const opus = "claude-opus-5-5", use = { people: opus, prepare: "claude-sonnet-5-5", situations: opus, visitors: opus, report: opus, check: opus, questions: opus, translate: opus } as E.ModelUse;
+    for (const [parts, took] of [[[600, 2300], 0.44], [[500, 1500], 0.39], [[2600], 0.36]] as const) {
+      const { dollars } = E.estimateReading(use, 5, parts.map((bytes) => ({ bytes })), { steps: 24 });
+      expect(dollars).toBeGreaterThan(took);
+      expect(dollars).toBeLessThan(took * 1.34);
+    }
+  });
+});

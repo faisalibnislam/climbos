@@ -40,7 +40,7 @@ export const estimateConfirm = (use: ModelUse, visit?: LikelyVisit) => (["situat
 export type ReadPart = { bytes: number; stills?: number; /** What only this one person gets at it, such as a shelf in their own order, in bytes like the text. Nobody else has brought it to Claude. */ own?: number };
 /**
  * What the estimate of such a test takes for granted, in tokens unless it says otherwise. The study, the tools and a person's own words were measured on requests
- * for a novel, an article and a film script (2026-12-27). Answers are a guess on the high side until real tests have been played.
+ * for a novel, an article and a film script, and the answers and the report on the first 20 real tests of ten kinds (2026-12-27), a little on the high side.
  */
 export const READING = {
   /** Bytes of text to a token, and letters. Anthropic says a million tokens are about 555,000 words or 2.5 million letters. Bytes count where they come to more, because a letter in Chinese or Bengali is close to a token of its own. */
@@ -52,9 +52,11 @@ export const READING = {
   /** What is one reader's alone and never cached: who they are, why they came and the question. Then their own note on each part before. */
   own: 650, note: 70,
   /** What they answer at a part, and to the closing questions. */
-  reply: 350, closing: 900,
-  /** What the report reads of each reader at each part, and of each reader besides. */
-  told: 120, reader: 1000,
+  reply: 450, closing: 600,
+  /** What the report reads of each reader at each part, and of each reader besides. Then what it reads and writes anyway, and what it writes for each reader. */
+  told: 150, reader: 600, report: 6000, written: 2500, more: 750,
+  /** The most of a work that is read again to say what it is about as a whole, see `wholeKey`. */
+  whole: 20_000,
 };
 /** How long a text is for an estimate, in bytes that are `READING.bytes` to a token: as many as its letters come to, or its own when those are more. */
 export const textSize = (text: string): number => Math.max(new TextEncoder().encode(text).length, Math.ceil((text.length * READING.bytes) / READING.letters));
@@ -73,8 +75,10 @@ export function estimateReading(use: ModelUse, readers: number, parts: readonly 
     before += part + alone;
   }
   sum += readers * said(R.own + last * R.note, { cacheRead: before, output: R.closing });
-  const m = priceOf(use.report), report = ((readers * (R.reader + R.told * last) + 8000) * m.input + 9000 * m.output) / 1_000_000;
-  return { dollars: sum + report + (blind ? (["prepare", "check"] as const) : (["prepare", "situations", "check"] as const)).reduce<number>((n, j) => n + estimateJob(j, use, readers), 0), requests: readers * (last + 1 + (looks ? 1 : 0)) };
+  const m = priceOf(use.report), report = ((readers * (R.reader + R.told * last) + R.report) * m.input + (R.written + R.more * readers) * m.output) / 1_000_000, all = parts.slice(0, last).reduce((n, p) => n + (p.bytes + (p.own ?? 0)) / R.bytes, 0);
+  // Its opening is described before anybody reads it, and all of it when they are through.
+  const around = estimateText(use.prepare, 2500 + Math.min(all, R.whole), 1500) + estimateText(use.check, 3000 + readers * 1300 + Math.min(all, R.whole), 1200) + (blind ? 0 : estimateJob("situations", use, readers));
+  return { dollars: sum + report + around, requests: readers * (last + 1 + (looks ? 1 : 0)) };
 }
 
 export const estimateText = (id: string, input: number, output: number) => { const m = priceOf(id); return (input * m.input + output * m.output) / 1_000_000; };
