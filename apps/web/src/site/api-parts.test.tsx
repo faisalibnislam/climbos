@@ -6,7 +6,7 @@ import { COMING, READ_KINDS } from "@climbos/engine";
 vi.mock("server-only", () => ({}));
 vi.mock("next/link", () => ({ default: ({ children, ...p }: { children: React.ReactNode; href: string }) => <a {...p}>{children}</a> }));
 vi.mock("@/site/state", () => ({ openings: async () => ({ api: true }) }));
-const { default: Docs } = await import("@/app/(site)/docs/page"), { API_EXAMPLES, shown } = await import("@/lib/api-examples");
+const { default: Docs } = await import("@/app/(site)/docs/page"), { API_EXAMPLES, shown, STOPS_EXAMPLE } = await import("@/lib/api-examples");
 const page = async () => renderToStaticMarkup(await Docs()).replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
 afterEach(() => { vi.unstubAllEnvs(); });
 
@@ -14,7 +14,7 @@ test("nothing of it is told while the types are coming", async () => {
   vi.stubEnv("CLIMBOS_COMING", "");
   if (!COMING.length) return;
   const html = await page();
-  expect(html).toContain("Developer documentation");
+  expect(html).toContain("Developer documentation"); expect(html).toContain(shown(STOPS_EXAMPLE));
   expect(html).not.toMatch(/estimate_only|\/works|videoScript|audioAd|Writing, video/);
 });
 test("each type has its request and its answer, and the page says what it takes and what it can’t tell", async () => {

@@ -1,6 +1,6 @@
 // One request and one answer for each type of test that is met part by part, for the documentation. Everything in them is made up.
 // server/api-start.test.ts starts each request, and server/api-parts.test.ts holds each answer to what the API really says, so neither can go stale.
-import type { SubjectType } from "@climbos/engine";
+import type { stopsSummary, SubjectType } from "@climbos/engine";
 
 /** `answer` is what stands in `result` for this type, beside the findings that every test has. */
 export type ApiExample = { name: string; ask: { subject: object; [field: string]: unknown }; answer: object };
@@ -84,6 +84,11 @@ export const API_EXAMPLES: Partial<Record<SubjectType, ApiExample>> = {
     },
   },
 };
+/** What `result` holds of a website test besides its findings: why people wouldn't go on, and what they expected and didn't find. */
+export const STOPS_EXAMPLE = {
+  what_stops_people: { from: "buying", visitors_counted: 9, site_not_for_them: 1, nothing_against_it: 2, reasons: [{ reason: "Delivery costs show up only at the end", visitors: 4, said: [{ visitor: "Maya Thompson", words: "I only saw the delivery price after I typed everything in", page: "Checkout" }] }] },
+  promises: { visitors_counted: 9, kept: 6, partly: 1, broken: 1, never_checked: 1, not_as_expected: [{ visitor: "Maya Thompson", expected: "Bread at my door tomorrow", found: "Only in two days", page: "Delivery", kept: "no" }] },
+} satisfies NonNullable<ReturnType<typeof stopsSummary>>;
 /** JSON the way a person would write it: what is short stays on one line. */
 export function shown(value: unknown, room = 92, indent = ""): string {
   const flat = JSON.stringify(value, null, 1).replace(/\n\s*/g, " ");

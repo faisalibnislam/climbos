@@ -4,6 +4,7 @@ import { cloud } from "@/server/cloud";
 import { token } from "@/server/session";
 import { openings } from "@/site/state";
 import { meta } from "@/site/seo";
+import { shown, STOPS_EXAMPLE } from "@/lib/api-examples";
 import { partsOpen, PartsDocs } from "@/site/api-parts";
 import { C, Code, P, Section, Table } from "@/site/docs-parts";
 
@@ -159,6 +160,8 @@ export default async function Docs() {
     }
   }
 }`}</Code>
+          <P>A website test also has what keeps people from going on, by how many said it, and what they expected at the first screen but didn’t find. Neither counts toward the score, and older tests don’t have them.</P>
+          <Code label="What stops people, and what they expected">{shown(STOPS_EXAMPLE)}</Code>
           <P>Visitors are simulations. Show your own readers that too: they find problems well and predict sales badly.</P>
         </Section>
 
