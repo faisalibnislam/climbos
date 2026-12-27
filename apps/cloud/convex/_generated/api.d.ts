@@ -63,6 +63,7 @@ import type * as outcomes from "../outcomes.js";
 import type * as panelRules from "../panelRules.js";
 import type * as panels from "../panels.js";
 import type * as pictures from "../pictures.js";
+import type * as play from "../play.js";
 import type * as portals from "../portals.js";
 import type * as problems from "../problems.js";
 import type * as projects from "../projects.js";
@@ -153,6 +154,7 @@ declare const fullApi: ApiFromModules<{
   panelRules: typeof panelRules;
   panels: typeof panels;
   pictures: typeof pictures;
+  play: typeof play;
   portals: typeof portals;
   problems: typeof problems;
   projects: typeof projects;

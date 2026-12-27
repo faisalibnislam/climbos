@@ -19,6 +19,11 @@ export const SERIES = { least: 3, most: 7 } as const;
 export const MOST_ASKERS = 10;
 /** Files one test can have, besides pictures fetched from an email. */
 export const MOST_FILES = 10;
+/** The pictures of a shelf, drawn in the person's browser: the whole shelf in six orders, and up to two of one thing close up, by its letter. Their names say which is which. */
+export const shelfPicture = (order: number) => `shelf-${order}.jpg`, closePicture = (letter: string, n: number) => `close-${letter}-${n}.jpg`;
+export const MOST_SHELF_FILES = 6 + 6 * 2;
+/** The largest picture a test without a browser shows its people, and the largest a test keeps, in bytes. */
+export const MOST_PICTURE = 3_000_000;
 /** Pictures the web server may fetch from one email's own links, what they may be and how big. */
 export const MOST_FETCHED = 20;
 export const FETCHED_MIMES = ["image/png", "image/jpeg", "image/gif", "image/webp"];

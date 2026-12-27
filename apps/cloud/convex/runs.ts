@@ -34,9 +34,9 @@ import { eraseRun, payer } from "./teams";
 import { noteAfter } from "./watches";
 import { mayPlayOnMac } from "./localMcp";
 import { fitsTraffic, sameMix } from "./trafficRules";
-import { EMAILS as EMAIL_MIMES, FETCHED_MIMES, FETCHED_SIZE, MATERIAL, MOST_ASKERS, MOST_FETCHED, MOST_FILES, OFFICE, SERIES } from "./uploads";
+import { EMAILS as EMAIL_MIMES, FETCHED_MIMES, FETCHED_SIZE, MATERIAL, MOST_ASKERS, MOST_FETCHED, MOST_FILES, MOST_PICTURE, MOST_SHELF_FILES, OFFICE, SERIES } from "./uploads";
 import { MOST_BODY } from "./sizes";
-import { wakeRunner } from "./wake";
+import { wakeFor } from "./wake";
 import { checked, over as askOver } from "./intake";
 import { tally } from "./days";
 import { brokeAgain } from "./alerts";
@@ -114,7 +114,7 @@ export const line = internalQuery({
     const b = budget(2_000_000), going = await some(b, ctx.db.query("runs").withIndex("by_team_status", (q) => q.eq("team", team._id).eq("place", "cloud").eq("status", "running")), AT_ONCE);
     const ahead = await some(b, ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "queued").lt("date", run.date)), 100), teams = new Map<Id<"teams">, number>();
     // A step after an ad or a page waits for that first. Another team's tests past its own limit wait too, so they don't hold this one up.
-    for (const r of ahead) if (!r.deletedAt && !((r.relation === "adToPage" || r.relation === "campaign") && r.side)) teams.set(r.team, (teams.get(r.team) ?? 0) + 1);
+    for (const r of ahead) if (!r.deletedAt && isRead(r.subject) === isRead(run.subject) && !((r.relation === "adToPage" || r.relation === "campaign") && r.side)) teams.set(r.team, (teams.get(r.team) ?? 0) + 1);
     return { before: [...teams].reduce((n, [id, tests]) => n + (id === team._id ? tests : Math.min(tests, AT_ONCE)), 0), /** The team has as many tests going as it may. */ full: going.length >= AT_ONCE, more: b.more };
   },
 });
@@ -179,11 +179,15 @@ export const fetchedFiles = (body: string): string[] => uniqueAssets(subjectFile
 const EMAILS = ["newsletter", "coldEmail", "pressRelease", "sequence", "productEmail"];
 /** The kinds of test about one document. */
 const DOCUMENTS = ["deck", "proposal", "onePager"];
-/**
- * The kinds of test about a written work, whose one text is a file of the type MATERIAL. The engine lists them in COMING until the release, and so does this:
- * `canBePlayed` refuses them wherever CLIMBOS_COMING isn't "1". Whoever takes them out of COMING takes that line out too, and a test compares the two.
- */
+/** The kinds of test about a written work, whose one text is a file of the type MATERIAL. */
 export const WORKS = ["story", "script", "videoScript", "article"];
+/**
+ * The kinds met part by part, without a browser. An action here plays them (play.ts) and never a runner. It is the engine's READ_KINDS, which a test compares:
+ * the engine itself is too big to load with every function. The engine lists them in COMING until the release, and until then `canBePlayed` refuses them
+ * wherever CLIMBOS_COMING isn't "1". Whoever takes them out of COMING takes that line out too.
+ */
+export const READS = [...WORKS, "video", "song", "spoken", "audioAd", "look", "idea", "shelf"];
+export const isRead = (subject: string | undefined) => READS.includes(subject ?? "");
 /** The kinds of test whose versions may be compared three at a time: "Fix and test again" tries two new subject lines, headlines or texts beside the first. A video and an app listing are compared by hand. */
 const THREE_VERSIONS = ["newsletter", "coldEmail", "pressRelease", "searchAd", "socialAd", "socialPost", "banner", "youtube", "appListing", ...WORKS];
 /** The kinds of test whose versions are all of that kind. */
@@ -236,7 +240,7 @@ async function hear(ctx: MutationCtx, kinds: string[]) {
 }
 /** Refuses a cloud test that no runner has said it can play within the last day. */
 export async function canBePlayed(ctx: QueryCtx | MutationCtx, needs: string[]) {
-  if (process.env.CLIMBOS_COMING !== "1" && needs.some((k) => WORKS.includes(k))) fail("invalid", NOT_YET);
+  if (process.env.CLIMBOS_COMING !== "1" && needs.some(isRead)) fail("invalid", NOT_YET);
   const asked = needs.filter((k) => LEARNED.includes(k));
   if (!asked.length) return;
   const at = lastSaid((await runnersRow(ctx))?.page);
@@ -249,7 +253,14 @@ export const needsOf = (bodies: string[]): string[] => bodies.flatMap((b) => [su
 const titleOf = (body: string) => { const title = subjectTitle({ subject: subjectType(body), body }); return title === null ? {} : { title }; };
 export async function imageUrl(ctx: QueryCtx, run: Id<"runs">, name: string) {
   const row = await ctx.db.query("images").withIndex("by_run", (q) => q.eq("run", run).eq("name", name)).unique();
-  return row ? await ctx.storage.getUrl(row.file) : null;
+  if (row) return await ctx.storage.getUrl(row.file);
+  // A still, a first look or a shelf is a file somebody added, so it isn't stored a second time. It goes by its name or its id.
+  if (!isRead((await ctx.db.get(run))?.subject)) return null;
+  for (const { asset } of await ctx.db.query("runAssets").withIndex("by_run", (q) => q.eq("run", run)).take(200)) {
+    const file = await ctx.db.get(asset);
+    if (file && (file.name === name || file._id === name) && file.mime.startsWith("image/") && file.size <= MOST_PICTURE) return await ctx.storage.getUrl(file.file);
+  }
+  return null;
 }
 
 type New = {
@@ -300,7 +311,7 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
   for (const r of news) if (!subjectType(r.body)) needsAddress(r.host, "A website test");
   for (const host of new Set(news.map((r) => r.host))) await mustExist(ctx, team._id, host);
   for (const r of news) if (DOCUMENTS.includes(subjectType(r.body) ?? "") && subjectFiles(r.body).length > 1) fail("invalid", "A document test takes one file.");
-  for (const r of news) if (ownFiles(r.body).length > MOST_FILES) fail("invalid", `A test can have at most ${MOST_FILES} files.`);
+  for (const r of news) { const most = subjectType(r.body) === "shelf" ? MOST_SHELF_FILES : MOST_FILES; if (ownFiles(r.body).length > most) fail("invalid", `A test can have at most ${most} files.`); }
   for (const r of news) if (fetchedFiles(r.body).length > MOST_FETCHED) fail("invalid", `A test can have at most ${MOST_FETCHED} pictures from the email.`);
   for (const r of news) if (fetchedFiles(r.body).length && !EMAILS.includes(subjectType(r.body) ?? "")) fail("invalid", "Only an email test can use pictures fetched from an email.");
   for (const r of news) if (subjectType(r.body) === "aiAnswer") {
@@ -359,7 +370,7 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
     const asset = ctx.db.normalizeId("assets", a), row = asset ? await ctx.db.get(asset) : null;
     if (row && row.team === team._id) { await ctx.db.insert("runAssets", { run: id, asset: row._id }); if (!row.linked) await ctx.db.patch(row._id, { linked: true }); }
   }
-  if (news.some((r) => r.place === "cloud")) await wakeRunner(ctx);
+  await wakeFor(ctx, news.filter((r) => r.place === "cloud").map((r) => subjectType(r.body)));
   return (await ctx.db.get(ids[0]!))!;
 }
 
@@ -577,7 +588,7 @@ export const control = internalMutation({
     else if (args.command === "cancel") Object.assign(change, { status: run.done ? "interrupted" : "failed", pause: undefined });
     else Object.assign(change, { status: "queued", pause: undefined, command: args.command === "finish" ? "finish" : undefined });
     await ctx.db.patch(run._id, change);
-    if (change.status === "queued" && run.place === "cloud") await wakeRunner(ctx);
+    if (change.status === "queued" && run.place === "cloud") await wakeFor(ctx, [run.subject]);
     if (!over && args.command === "cancel") { await freeMonth(ctx, run); if (change.status) await tellPerson(ctx, { ...run, ...change }); }
     return await summed(ctx, (await ctx.db.get(run._id))!);
   },
@@ -671,6 +682,8 @@ export const save = internalMutation({
     // whoever follows the test asks for a few seconds more than that anyway.
     if (Object.keys(change).length > 1 || now - run.updatedAt >= FRESH) await ctx.db.patch(run._id, change);
     if (args.status === "failed" && run.status !== "failed" && !run.deletedAt) await brokeAgain(ctx, { ...run, ...change });
+    // A team's places are for both lines, and the runner may be asleep while a website waits for the one that is free now. For an action, `tick` looks every minute.
+    if (over && isRead(run.subject)) await wakeFor(ctx, (await some(budget(2_000_000), ctx.db.query("runs").withIndex("by_team_status", (q) => q.eq("team", run.team).eq("place", "cloud").eq("status", "queued")), MOST_WAITING)).map((r) => r.subject).filter((s) => !isRead(s)));
     if (over && args.memories) await keepMemories(ctx, run, args.memories);
     if (run.asked && !run.deletedAt) {
       const now = { ...run, ...change };
@@ -707,7 +720,7 @@ export const addImage = internalMutation({
   handler: async (ctx, args) => {
     const run = await writer(ctx, args);
     const file = await ctx.db.system.get(args.file);
-    if (!file || file.size > 3_000_000 || !/^([VC]\d\d-\d\d|home-(desktop|phone))\.jpg$/.test(args.name)) { if (file) await ctx.storage.delete(args.file); fail("invalid", "That picture can’t be kept."); }
+    if (!file || file.size > MOST_PICTURE || !/^([VC]\d\d-\d\d|home-(desktop|phone))\.jpg$/.test(args.name)) { if (file) await ctx.storage.delete(args.file); fail("invalid", "That picture can’t be kept."); }
     const old = await ctx.db.query("images").withIndex("by_run", (q) => q.eq("run", run._id).eq("name", args.name)).unique();
     if (old) { await ctx.storage.delete(old.file); await ctx.db.patch(old._id, { file: args.file }); }
     else await ctx.db.insert("images", { run: run._id, name: args.name, file: args.file });
@@ -828,93 +841,101 @@ const FIRST_KINDS = ["website", "page", "newsletter", "coldEmail", "searchAd"];
  */
 export const claim = internalMutation({
   args: { kinds: v.optional(v.array(v.string())) },
-  handler: async (ctx, args) => {
-    const kinds = new Set(args.kinds ?? FIRST_KINDS), plays = (run: Doc<"runs">) => kinds.has(run.subject ?? "website") && (!run.panel || kinds.has("panel")) && (run.relation !== "campaign" || !run.side || kinds.has("sequence")) && (!(byWatch(run) || run.polite) || kinds.has("polite")) && (!run.translated || kinds.has("translated"));
-    await hear(ctx, args.kinds ?? []);
-    const now = Date.now(), spent: Spent = { read: 0 }, MOST = 200;
-    const all = async (status: "running" | "paused") => {
-      const rows: Doc<"runs">[] = [];
-      for await (const run of within(ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", status)), spent, READ[status], (n) => hiddenInLine(ctx, `${status} tests`, n, spent), MOST)) rows.push(run);
-      return rows;
-    };
-    const busy = await all("running"), allBusy = busy.length < MOST && spent.read <= READ.running, paused = await all("paused");
-    const lost = [...busy, ...paused].filter((r) => r.lease && (r.leaseUntil ?? 0) < now);
-    // Sides known to be unfinished, so the step after one of them waits without another read. A side is in line before the step after it.
-    const step = (run: Doc<"runs">, back = 0) => `${run.pair}/${(run.side ?? 0) - back}`;
-    const open = new Set([...busy, ...paused].filter((r) => r.pair && !r.deletedAt).map((r) => step(r)));
-    /** Whether no runner has said within a day that it plays what a test needs. */
-    let said: Record<string, number> | null = null, low: boolean | undefined;
-    const unheard = async (run: Doc<"runs">) => { const needs = neededBy(run); if (!needs.length) return false; said ??= lastSaid((await runnersRow(ctx))?.page); return needs.some((k) => (said![k] ?? 0) < now - DAY); };
-    // The step after a side that ends here ends in the same claim.
-    const end = async (run: Doc<"runs">, why: string) => { await endPage(ctx, run, why, spent); open.delete(step(run)); };
-    // When `busy` may have left some out, a team below its limit there is asked about once by itself.
-    const full = new Map<Id<"teams">, boolean>();
-    const atLimit = async (team: Id<"teams">) => {
-      if (busy.filter((b) => b.team === team).length >= AT_ONCE) return true;
-      if (allBusy) return false;
-      if (!full.has(team)) {
-        const own = await ctx.db.query("runs").withIndex("by_team_status", (q) => q.eq("team", team).eq("place", "cloud").eq("status", "running")).take(AT_ONCE);
-        count(spent, ...own);
-        full.set(team, own.length >= AT_ONCE);
-      }
-      return full.get(team)!;
-    };
-    for await (const run of inLine(ctx, lost, spent)) {
-      if (run.deletedAt) { await ctx.db.patch(run._id, { status: "failed", lease: undefined }); continue; }
-      if (run.status === "paused") { await ctx.db.patch(run._id, { lease: undefined, leaseUntil: undefined }); continue; } // waits for its owner, not for a runner
-      if (run.attempts >= 4) {
-        // Nobody but climbOS is to blame, so the team gets back what it cost.
-        const back = await giveBack(ctx, run, spent), money = back ? ` ${BACK}` : run.charged || run.done || waits(run) ? "" : " It cost nothing.";
-        const said = (waits(run) ? endingsOf(run).lost : KEPT_BREAKING) + money + (!waits(run) && run.done ? " You can still finish the report from the visitors who got through." : "");
-        await end(run, said);
-        const ended = (await ctx.db.get(run._id))!;
-        await tellBroken(ctx, ended, said);
-        if (waits(run)) continue;
-        if (ended.asked) await askOver(ctx, ended);
-        else await announce(ctx, run.team, "run.failed", { ...told(ended), ...(await saidOf(ctx, run)) });
-        await noteAfter(ctx, ended);
-        continue;
-      }
-      if (run.status === "queued" && run.pair) open.add(step(run));
-      // The last part of Claude's budget is for tests that have begun. One that hasn't stays in line, unless the team's own key pays.
-      if (run.status === "queued" && !run.attempts && (low ??= await runningLow(ctx))) { const team = await ctx.db.get(run.team); if (team && (await payer(ctx, team, run.by)) !== "key") continue; }
-      if (!plays(run)) {
-        // A lost one waits in line again, so it doesn't hold one of its team's places until a runner that can play it comes.
-        if (run.status === "running") {
-          await ctx.db.patch(run._id, { status: "queued", lease: undefined, leaseUntil: undefined, updatedAt: now });
-          busy.splice(busy.indexOf(run), 1);
-        } else if (run.updatedAt < now - DAY && (byWatch(run) || (await unheard(run)))) {
-          const back = await giveBack(ctx, run, spent), free = !run.charged && !run.done;
-          await end(run, byWatch(run) ? DAY_IN_LINE + (free ? "didn’t start. It cost nothing." : back ? `stopped. ${BACK}` : "stopped.") : NO_LONGER + (back ? ` ${BACK}` : free ? " It cost nothing." : ""));
-          if (!byWatch(run)) await tellBroken(ctx, (await ctx.db.get(run._id))!, NO_LONGER + (back ? ` ${BACK}` : free ? " It cost nothing." : ""));
-          await noteAfter(ctx, run);
-        }
-        continue;
-      }
-      // A landing page waits for its ad side, and a campaign's emails for its page. Each ends with the side before even while its team is at its limit.
-      if (waits(run) && run.pair && open.has(step(run, 1))) continue;
-      const first = await stageBefore(ctx, run, (row) => count(spent, row));
-      if (first?.says === "wait") continue;
-      if (first?.says === "end") { const { deleted, unfinished } = endingsOf(run); await end(run, run.done ? deleted : /* A page nobody reached didn’t fail. */ run.side === 2 && first.before?.headline === NOBODY ? NOBODY_CAME : unfinished); continue; }
-      if (run.status === "queued" && (await atLimit(run.team))) continue;
-      if (first?.says === "play") {
-        // A lost page asks again, so its next runner gets the same people.
-        const body = await bodyOf(ctx, first.before), { side, went } = run.side === 2
-          ? await whoWentOn(ctx, first.before, body).then((x) => ({ side: x.page, went: x.went }))
-          : await whoClicked(ctx, first.before, body).then((x) => ({ side: x.ad, went: x.clicked }));
-        for (const body of [side.body, ...side.visits]) count(spent, { body });
-        if (!went) { await end(run, endingsOf(run).nobody); continue; }
-        const people = { visitors: went, second: undefined };
-        await ctx.db.patch(run._id, people);
-        return await hand(ctx, { ...run, ...people }, null, run.relation === "campaign" ? { before: side } : { ad: side }, spent);
-      }
-      const situations = (run.side ?? 0) >= 1 ? await reasons(ctx, run, spent) : null;
-      if (situations === "wait") continue;
-      return await hand(ctx, run, situations, {}, spent);
-    }
-    return null;
-  },
+  handler: async (ctx, args) => { await hear(ctx, args.kinds ?? []); return await nextIn(ctx, new Set(args.kinds ?? FIRST_KINDS), null); },
 });
+/** The same for an action here, which plays what is met part by part and nothing else. Null while `most` of them are being played: counted by their leases, so one that died is off the count within a minute. */
+export const claimHere = internalMutation({
+  args: { most: v.number() },
+  handler: async (ctx, { most }) => await nextIn(ctx, new Set([...READS, "panel"]), most),
+});
+/** The next test of a line: the actions' own when `here` says how many of those may play at once, else the runner's. Neither touches a test of the other. */
+async function nextIn(ctx: MutationCtx, kinds: Set<string>, here: number | null) {
+  const mine = (run: Doc<"runs">) => isRead(run.subject) === (here !== null), plays = (run: Doc<"runs">) => kinds.has(run.subject ?? "website") && (!run.panel || kinds.has("panel")) && (run.relation !== "campaign" || !run.side || kinds.has("sequence")) && (!(byWatch(run) || run.polite) || kinds.has("polite")) && (!run.translated || kinds.has("translated"));
+  const now = Date.now(), spent: Spent = { read: 0 }, MOST = 200;
+  const all = async (status: "running" | "paused") => {
+    const rows: Doc<"runs">[] = [];
+    for await (const run of within(ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", status)), spent, READ[status], (n) => hiddenInLine(ctx, `${status} tests`, n, spent), MOST)) rows.push(run);
+    return rows;
+  };
+  const busy = await all("running"), allBusy = busy.length < MOST && spent.read <= READ.running, paused = await all("paused");
+  if (here !== null && [...busy, ...paused].filter((r) => mine(r) && r.lease && (r.leaseUntil ?? 0) >= now).length >= here) return null;
+  const lost = [...busy, ...paused].filter((r) => mine(r) && r.lease && (r.leaseUntil ?? 0) < now);
+  // Sides known to be unfinished, so the step after one of them waits without another read. A side is in line before the step after it.
+  const step = (run: Doc<"runs">, back = 0) => `${run.pair}/${(run.side ?? 0) - back}`;
+  const open = new Set([...busy, ...paused].filter((r) => r.pair && !r.deletedAt).map((r) => step(r)));
+  /** Whether no runner has said within a day that it plays what a test needs. */
+  let said: Record<string, number> | null = null, low: boolean | undefined;
+  const unheard = async (run: Doc<"runs">) => { const needs = neededBy(run); if (!needs.length) return false; said ??= lastSaid((await runnersRow(ctx))?.page); return needs.some((k) => (said![k] ?? 0) < now - DAY); };
+  // The step after a side that ends here ends in the same claim.
+  const end = async (run: Doc<"runs">, why: string) => { await endPage(ctx, run, why, spent); open.delete(step(run)); };
+  // When `busy` may have left some out, a team below its limit there is asked about once by itself.
+  const full = new Map<Id<"teams">, boolean>();
+  const atLimit = async (team: Id<"teams">) => {
+    if (busy.filter((b) => b.team === team).length >= AT_ONCE) return true;
+    if (allBusy) return false;
+    if (!full.has(team)) {
+      const own = await ctx.db.query("runs").withIndex("by_team_status", (q) => q.eq("team", team).eq("place", "cloud").eq("status", "running")).take(AT_ONCE);
+      count(spent, ...own);
+      full.set(team, own.length >= AT_ONCE);
+    }
+    return full.get(team)!;
+  };
+  for await (const run of inLine(ctx, lost, spent)) {
+    if (!mine(run)) continue;
+    if (run.deletedAt) { await ctx.db.patch(run._id, { status: "failed", lease: undefined }); continue; }
+    if (run.status === "paused") { await ctx.db.patch(run._id, { lease: undefined, leaseUntil: undefined }); continue; } // waits for its owner, not for a runner
+    if (run.attempts >= 4) {
+      // Nobody but climbOS is to blame, so the team gets back what it cost.
+      const back = await giveBack(ctx, run, spent), money = back ? ` ${BACK}` : run.charged || run.done || waits(run) ? "" : " It cost nothing.";
+      const said = (waits(run) ? endingsOf(run).lost : KEPT_BREAKING) + money + (!waits(run) && run.done ? " You can still finish the report from the visitors who got through." : "");
+      await end(run, said);
+      const ended = (await ctx.db.get(run._id))!;
+      await tellBroken(ctx, ended, said);
+      if (waits(run)) continue;
+      if (ended.asked) await askOver(ctx, ended);
+      else await announce(ctx, run.team, "run.failed", { ...told(ended), ...(await saidOf(ctx, run)) });
+      await noteAfter(ctx, ended);
+      continue;
+    }
+    if (run.status === "queued" && run.pair) open.add(step(run));
+    // The last part of Claude's budget is for tests that have begun. One that hasn't stays in line, unless the team's own key pays.
+    if (run.status === "queued" && !run.attempts && (low ??= await runningLow(ctx))) { const team = await ctx.db.get(run.team); if (team && (await payer(ctx, team, run.by)) !== "key") continue; }
+    if (!plays(run)) {
+      // A lost one waits in line again, so it doesn't hold one of its team's places until a runner that can play it comes.
+      if (run.status === "running") {
+        await ctx.db.patch(run._id, { status: "queued", lease: undefined, leaseUntil: undefined, updatedAt: now });
+        busy.splice(busy.indexOf(run), 1);
+      } else if (run.updatedAt < now - DAY && (byWatch(run) || (await unheard(run)))) {
+        const back = await giveBack(ctx, run, spent), free = !run.charged && !run.done;
+        await end(run, byWatch(run) ? DAY_IN_LINE + (free ? "didn’t start. It cost nothing." : back ? `stopped. ${BACK}` : "stopped.") : NO_LONGER + (back ? ` ${BACK}` : free ? " It cost nothing." : ""));
+        if (!byWatch(run)) await tellBroken(ctx, (await ctx.db.get(run._id))!, NO_LONGER + (back ? ` ${BACK}` : free ? " It cost nothing." : ""));
+        await noteAfter(ctx, run);
+      }
+      continue;
+    }
+    // A landing page waits for its ad side, and a campaign's emails for its page. Each ends with the side before even while its team is at its limit.
+    if (waits(run) && run.pair && open.has(step(run, 1))) continue;
+    const first = await stageBefore(ctx, run, (row) => count(spent, row));
+    if (first?.says === "wait") continue;
+    if (first?.says === "end") { const { deleted, unfinished } = endingsOf(run); await end(run, run.done ? deleted : /* A page nobody reached didn’t fail. */ run.side === 2 && first.before?.headline === NOBODY ? NOBODY_CAME : unfinished); continue; }
+    if (run.status === "queued" && (await atLimit(run.team))) continue;
+    if (first?.says === "play") {
+      // A lost page asks again, so its next runner gets the same people.
+      const body = await bodyOf(ctx, first.before), { side, went } = run.side === 2
+        ? await whoWentOn(ctx, first.before, body).then((x) => ({ side: x.page, went: x.went }))
+        : await whoClicked(ctx, first.before, body).then((x) => ({ side: x.ad, went: x.clicked }));
+      for (const body of [side.body, ...side.visits]) count(spent, { body });
+      if (!went) { await end(run, endingsOf(run).nobody); continue; }
+      const people = { visitors: went, second: undefined };
+      await ctx.db.patch(run._id, people);
+      return await hand(ctx, { ...run, ...people }, null, run.relation === "campaign" ? { before: side } : { ad: side }, spent);
+    }
+    const situations = (run.side ?? 0) >= 1 ? await reasons(ctx, run, spent) : null;
+    if (situations === "wait") continue;
+    return await hand(ctx, run, situations, {}, spent);
+  }
+  return null;
+}
 
 /**
  * Ends a watch's test that waited too long, or a landing page or a campaign's emails that nobody will play, or play on, and says why. No webhook is told: the side before has said what happened. Its person gets the email about the whole test (ready.ts).
@@ -1025,7 +1046,9 @@ export const letGo = internalMutation({
   args: { uuid: v.string(), lease: v.string(), paused: v.boolean() },
   handler: async (ctx, args) => {
     const run = await writer(ctx, { uuid: args.uuid, by: { lease: args.lease } });
-    await ctx.db.patch(run._id, { lease: undefined, leaseUntil: undefined, status: args.paused ? "paused" : "queued", attempts: Math.max(0, run.attempts - 1), updatedAt: Date.now() });
+    // What its owner asked for since the last beat is for the next host: a test left paused would never hear of it.
+    const paused = args.paused && (!run.command || run.command === "pause");
+    await ctx.db.patch(run._id, { lease: undefined, leaseUntil: undefined, status: paused ? "paused" : "queued", ...(paused ? { command: undefined } : {}), attempts: Math.max(0, run.attempts - 1), updatedAt: Date.now() });
   },
 });
 

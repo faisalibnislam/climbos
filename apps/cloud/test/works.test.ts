@@ -12,7 +12,8 @@ import { MATERIAL, MATERIAL_SIZE, MIMES } from "../convex/uploads";
 
 const modules = import.meta.glob("../convex/**/*.ts");
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
+  // Nothing that is scheduled runs: play.test.ts plays them.
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
   vi.setSystemTime(Date.UTC(2027, 0, 11, 9));
   Object.assign(process.env, { MAIL: "off", SEAL_KEY: b64url(new Uint8Array(32).fill(7)), SITE_URL: "https://climbos.test" });
   vi.stubEnv("CLIMBOS_COMING", "1");

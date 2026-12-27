@@ -1,0 +1,61 @@
+// Plays the tests that need no browser: what is read, watched, heard or looked at part by part. An action here does what the runner does for a website:
+// it takes a test from the line, holds its lease, saves every step and pays through the same two calls. It never uses Node, and it has 64 MB and 30 minutes.
+import { v } from "convex/values";
+import { CloudError } from "../client";
+import { calls, tools } from "../host/here";
+import { host, steady, type Claimed } from "../host/hosted";
+import { internal } from "./_generated/api";
+import { internalAction, type ActionCtx } from "./_generated/server";
+import { MINUTE } from "./lib";
+
+/** Tests played here at once, for all customers together, and visitors of one test at once: 64 requests to Claude at most, so other scheduled jobs always have room. */
+export const HERE = 8, EACH = 8;
+/** How long one action plays before it hands the test to the next. Convex ends an action after 30 minutes. */
+export const TURN = 18 * MINUTE;
+/** Then, how long it waits for what Claude is answering, which is paid for. A long report takes minutes. */
+const LANDS = 9 * MINUTE;
+/** How long a test that waits for its owner keeps its place here. */
+export const WAITS = MINUTE;
+/** The most bytes of pictures one action hands to the second look at the findings. Visitors get theirs as links. */
+const SHOWN = 6_000_000;
+
+/** Plays one test until it ends, waits for its owner or this action's turn is over. Then it is given back, and the next action goes on after its last saved step. */
+async function play(ctx: ActionCtx, claim: Claimed) {
+  const cloud = calls(ctx), { uuid, lease } = claim, from = Date.now();
+  const played = host(claim, { cloud, gateway: { cloud, key: process.env.ANTHROPIC_API_KEY, baseURL: process.env.ANTHROPIC_BASE_URL }, parallel: EACH, pauseLimit: Infinity, links: true, shown: SHOWN }, tools);
+  // The test is read by now. Fifty visits as text beside the same visits as objects would be memory for nothing.
+  Object.assign(claim, { body: "", visits: [], previous: null });
+  let clock: ReturnType<typeof setInterval> | undefined, paused: number | null = null;
+  const turn = new Promise<true>((end) => {
+    clock = setInterval(() => {
+      const now = Date.now();
+      paused = played.engine.pause ? (paused ?? now) : null;
+      if (now - from >= TURN || (paused !== null && now - paused >= WAITS)) end(true);
+    }, 1000);
+  });
+  const goesOn = await Promise.race([played.done.then(() => false), turn]);
+  clearInterval(clock);
+  if (!goesOn) return;
+  const waits = await played.handOver(LANDS);
+  // It may have ended in the meantime. Then there is nothing to give back.
+  await steady(() => cloud("runs.letGo", { uuid, lease, paused: waits })).catch((e: unknown) => { if (!(e instanceof CloudError) || e.code !== "lost_lease") throw e; });
+}
+
+/**
+ * Takes one test from the line and plays it. It asks for another look at once, for the next test in line, and again when it is done, for whoever waited for
+ * its place or for this very test, handed over. The one that finds nothing asks for none. When an action dies, `wake.tick` starts another.
+ */
+export const look = internalAction({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx): Promise<null> => {
+    const claim: Claimed | null = await ctx.runMutation(internal.runs.claimHere, { most: HERE });
+    if (!claim) return null;
+    const { uuid } = claim, next = () => ctx.scheduler.runAfter(0, internal.play.look, {});
+    try { await next(); await play(ctx, claim); }
+    // Its lease runs out within a minute, and it counts as an action that died.
+    catch (e) { console.error("play", uuid, e instanceof Error ? e.message : e); }
+    await next();
+    return null;
+  },
+});

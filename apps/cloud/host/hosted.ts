@@ -10,6 +10,7 @@ export type Claimed = NonNullable<Result<"runner", "runs.claim">>;
 export type Hosting = {
   cloud: Cloud; /** Answers for the visitors and the analyst instead of the gateway. */ brain?: Brain; /** Pays for and sends requests to Claude. */ gateway?: Gateway; /** The most visitors at once. */ parallel: number;
   /** How long a paused test stays here before it goes back to the cloud to wait. */ pauseLimit?: number; /** Then, how long the answers on their way are waited for. Without it they are given up at once. */ handOver?: number; beat?: number; /** At least this long between two saves of what the second group is doing. */ second?: number; /** The most bytes of pictures kept in memory. */ kept?: number;
+  /** Pictures go to Claude as addresses it fetches itself, for a host without room for them. */ links?: boolean; /** The most bytes of pictures handed to the second look at the findings, which goes on without the rest. */ shown?: number;
   /** Told when the test's results couldn't be stored. */ failed?: (e: unknown) => void;
   /** Puts away what the host opened for the test, before `done` and before a paused test is given back. */ over?: () => Promise<void>;
 };
@@ -92,13 +93,20 @@ export function host(c: Claimed, o: Hosting, tools: (at: At) => Playing): { engi
     toldAt = Date.now();
     await steady(() => cloud("runs.save", { uuid, by, body: bodyOf(engine.run), done: doneIn(engine.run), visits: [] }));
   };
+  /** An address is asked for once: Claude keeps what it has read by its exact words, so it has to stay the same. */
+  const links = new Map<string, Promise<string | null>>();
+  const linkTo = (name: string) => { let l = links.get(name); if (!l) links.set(name, (l = steady(() => cloud("runs.picture", { uuid, lease: c.lease, name })).catch((e: unknown) => { links.delete(name); throw e; }))); return l; };
+  let shown = 0;
   const store: Store = {
     picture: async (name) => {
       const here = kept.get(name);
       if (here) return here;
       const url = await steady(() => cloud("runs.picture", { uuid, lease: c.lease, name })), r = url ? await fetch(url, { signal: AbortSignal.timeout(30_000) }) : null;
-      return r?.ok ? new Uint8Array(await r.arrayBuffer()) : null;
+      const picture = r?.ok ? new Uint8Array(await r.arrayBuffer()) : null;
+      return picture && (shown += picture.length) <= (o.shown ?? Infinity) ? picture : null;
     },
+    // Claude can't reach a developer's own computer, so there the picture itself goes.
+    ...(o.links ? { link: async (name: string) => { const url = await linkTo(name); return url?.startsWith("https://") ? url : null; } } : {}),
     // Not tried again when it fails: the report is fine without it and shouldn't wait.
     known: async () => await cloud("problems.known", { uuid, lease: c.lease }),
     run: async (r, pause, progress) => {
