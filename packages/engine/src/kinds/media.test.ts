@@ -100,7 +100,8 @@ describe("the four kinds that are watched or heard", () => {
 
   it("tell where they are and what stands on the cover, and nothing about an ad or a short", () => {
     const cover = { title: " Salt  Road ", fields: { line: "Two sisters, one lorry.", artist: "Ida Moor", show: "Long Way Home", book: "The Pans" } }, open = (type: E.Subject["type"], form: string) => kind(type, form).opening(setup(subject(type, form, cover), "motivation"), "You have an hour.");
-    for (const [type, form] of ALL) expect([form, open(type, form).startsWith("Your situation: You have an hour.\n\n"), open(type, form).includes("“Salt Road”")]).toEqual([form, true, !(type === "audioAd" || form === "short")]);
+    // Whoever writes reasons knows what an ad sells, so nobody waiting for the next song is given one.
+    for (const [type, form] of ALL) expect([form, open(type, form).startsWith("Your situation: You have an hour.\n\n"), open(type, form).includes("“Salt Road”")]).toEqual([form, type !== "audioAd", !(type === "audioAd" || form === "short")]);
     expect(open("song", "vocals")).toContain("“Ida Moor”");
     expect(open("spoken", "episode")).toContain("“Long Way Home”");
     expect(open("spoken", "chapter")).toContain("“The Pans”");

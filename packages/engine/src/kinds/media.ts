@@ -302,7 +302,8 @@ function kindFor(type: MediaKind, f: Form): Kind {
     act: turn, reads: { steps: STEPS, turn, off: f.off, ...(f.first ? { first: f.first } : {}), ...(ends ? { late: true as const, fades: true as const, notes: { kept: "What stuck" } } : {}) }, steps: STEPS, pace: f.pace,
     interview: ends ? withField(interview, "brand", BRAND) : interview,
     says: { ...f.says, it: `this ${f.noun}` }, wants: f.media ? ["media"] : [], ...(f.mute ? { mute: f.mute } : {}),
-    opening: (setup, situation) => situated(setup.mode, situation, f.told(setup.subject)),
+    // Whoever writes people's reasons knows what an ad sells and for whom, and told not to say it they still choose moments that fit. So listeners to an ad get none.
+    opening: (setup, situation) => (ends ? f.told(setup.subject) : situated(setup.mode, situation, f.told(setup.subject))),
     describe: `You describe ${f.plural} for ${a(f.studyName)}.`, reason: f.reason, arrives: () => f.arrives, usual: () => f.usual, caveat: `${HEARD} ${f.caveat}`,
     made: () => `Nobody played the ${f.noun}. People got ${film ? "still pictures of it and " : ""}a written description of what is ${film ? "seen and " : ""}heard, and were asked after each part. So say nothing about sound quality, stereo or mastering${film ? ", nor about the sharpness of the picture" : ""}, and don't report anything that rests on the description's own words. `
       + `The study cut the parts by the clock, so don't report that one starts or breaks off in an odd place.${f.mute ? ` About ${f.mute === 2 ? "half" : `one in ${f.mute}`} had their sound off and got only what is on the screen, as many people watch. Missing the sound is no problem of the ${f.noun}. What nobody could follow without it is one, and then say that it was without sound.` : ""}${f.sung ? " Quote at most one line of the lyrics at a time, and never two that follow each other." : ""}${f.study ? ` ${f.study}` : ""} `

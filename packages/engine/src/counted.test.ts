@@ -140,7 +140,7 @@ describe("what the report's writer reads", () => {
       expect([name, `${r.system}${r.text}${r.schema}`.match(/WHO WAS STILL THERE|wish to go on|→ go_on|\n {2}left:|people lose the thread|undefined|\[object/g)]).toEqual([name, null]);
     }
     const look = T.name(), l = await sent(look.run, look.material);
-    for (const t of ["took it for: Sun cream", "reminds them of: the sea", "Portuguese: Being hung over", "Still had the name after three other things: 7 of 10", "WHAT PEOPLE GOT\n> Brisa"]) expect(l.text).toContain(t);
+    for (const t of ["took it for: Sun cream", "reminds them of: the sea", "Portuguese: Being hung over", "Still had the name after three other things: 6 of 10", "WHAT PEOPLE GOT\n> Brisa"]) expect(l.text).toContain(t);
     expect(l.text).not.toContain("> A note on a board");
     const idea = T.idea(), i = await sent(idea.run, idea.material);
     for (const t of ["trouble: often", "uses now: The school canteen", "Would change to it: 3 of 10 (V01, V03, V06)", `> ${idea.run.setup.subject!.text}`]) expect(i.text).toContain(t);

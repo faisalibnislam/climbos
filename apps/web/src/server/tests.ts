@@ -34,7 +34,7 @@ import { isWriting, MOST_BY_CHAT, NO_WORK, TOO_LONG_FOR_CHAT } from "@/lib/writi
 import { isMedia } from "@/lib/media-words";
 import { mediaOfAll } from "./media-start";
 import { ideasOf } from "./ideas-start";
-import { ALL_BLIND, isIdeas, NO_QUICK, onlySeen, sees } from "@/lib/idea-words";
+import { ALL_BLIND, isIdeas, NO_QUICK, noReason, onlySeen, sees } from "@/lib/idea-words";
 import { listener } from "./youtube";
 import { addressWhy, canRewrite, charCount, filled, HIDDEN, MIN_LIMIT, MOST_PREVIEW, MOST_SUBJECT, NOT_REWRITABLE, oneLine, rewritable, same, sideLimit, splitLimit } from "@/lib/subject-lines";
 
@@ -573,7 +573,7 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   // Page tests use reasons to read; a task and a goal are for websites, and blind mode for those and documents.
   // A customer who gets a reply has asked for it already, and people come to a store, a video app or an assistant for something.
   const asIs = isDocument(subject?.type) || (isMore(subject?.type) && lookOf(subject?.type) === null && subject?.type !== "aiAnswer");
-  const mode = subject?.type === "support" || /* Whoever wrote them a reason would know what is tested, so nobody is told one. */ isIdeas(subject?.type) ? "blind" : subject && !screens && !asIs ? "motivation" : i.mode;
+  const mode = subject?.type === "support" || noReason(subject?.type) ? "blind" : subject && !screens && !asIs ? "motivation" : i.mode;
   const page = i.goal?.page, text = i.goal?.text, goal = !subject && mode === "task" && (page || text) ? { ...(page ? { page } : {}), ...(text ? { text } : {}) } : undefined;
   if (i.confirm && !second.length) return bad("Confirming findings needs 3 more people from this group who aren’t in the test already. Choose fewer visitors or a bigger group.");
   const setup: Setup = {

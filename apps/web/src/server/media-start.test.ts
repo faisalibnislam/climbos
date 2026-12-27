@@ -74,6 +74,12 @@ describe("a file", () => {
     can.heard = ["clip-1.mp4"];
     expect((await setup(of)).subject!.files.map((f) => f.name)).toContain("clip-1.mp4");
   });
+  test("with an ad between songs is played without reasons to come, which are neither written nor paid for", async () => {
+    const s = await setup(asked("audioAd", store(tune(), [["clip-1.webm", "audio/webm", sound]]), { form: "ad", brand: "Tidy Pots" }));
+    expect(s.mode).toBe("blind");
+    const parts = partsAhead(240, []), cost = (type: string) => readingCost(readingOf(use, { type, form: type === "audioAd" ? "ad" : "episode", parts } as never), 10).likely;
+    expect(cost("audioAd")).toBeLessThan(cost("spoken"));
+  });
   test("made by Firefox is taken as well, and a cover beside it", async () => {
     const files = [...store(short({ clips: [{ name: "clip-1.webm", from: 0, to: 42 }] }), [["clip-1.webm", "video/webm", upright]]), put("cover.jpg", "image/jpeg", png(320, 180))];
     expect((await setup(asked("video", files, { form: "youtube" }))).subject!.files).toHaveLength(9);
