@@ -1,7 +1,7 @@
 /* The hillside beside the sign-in form. Its sheet always covers the panel, so a place on it is a place in the picture. */
 .hillside-in { container-type: size; }
 .hillside-in > .sheet-in { position: absolute; left: 50%; bottom: 0; width: max(100cqw, 100cqh * var(--shape)); aspect-ratio: var(--shape); translate: -50% 0; }
-@media (max-width: 1023px) { .hillside-in > .sheet-in { bottom: -8cqh; translate: -50% calc(var(--at) * 13cqh); transition: translate 900ms var(--ease-in-out-quart); } }
+@media (max-width: 1023px) { .hillside-in > .sheet-in { bottom: -8cqh; translate: -50% calc(var(--at) * 13cqh + max(0px, 100cqw - 640px) * var(--drop)); transition: translate 900ms var(--ease-in-out-quart); } }
 .rises { transition: transform 1600ms var(--ease-in-out-quart); }
 .climbs { transition: transform 900ms var(--ease-in-out-quart); }
 .hops { animation: hops 900ms both; }

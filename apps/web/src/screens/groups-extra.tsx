@@ -29,7 +29,7 @@ function TwoWay({ run, kinds, named }: { run: Run; kinds: GroupKind[]; named?: s
       <Heading title="Two traits at once" note={`Each cell: ${w.many}, and how many left because something was hard.`} />
       <div className="flex flex-wrap items-center gap-2.5"><Select label="Rows" value={rows} options={kinds} title={name} onChange={(k) => { setRows(k); if (k === columns) setColumns(kinds.find((x) => x !== k)!); }} /><span className="text-fg-2">by</span><Select label="Columns" value={columns} options={kinds.filter((k) => k !== rows)} title={name} onChange={setColumns} /></div>
       {rows === columns ? null : (
-        <div className="overflow-x-auto rounded-card border border-line-2 p-4">
+        <div tabIndex={0} role="group" aria-label="Table" className="overflow-x-auto rounded-card border border-line-2 p-4">
           <table className="w-full tabular-nums">
             <thead><tr><th className={cx(head, "text-left")}>{name(rows)}</th>{c.columns.map((col) => <th key={col} className={cx(head, "pl-4.5 text-right")}>{col}</th>)}</tr></thead>
             <tbody>{c.rows.map((r) => <tr key={r} className="[&>td]:pt-2"><td className="pr-3">{r}</td>{c.columns.map((col) => { const t = c.cells.get(cellKey(r, col))!; return <td key={col} className={cx("pl-4.5 text-right", t.count < FEW && "text-fg-2")}>{t.count ? <>{t.count}<span className="text-fg-2"> · {t.friction} left</span></> : "–"}</td>; })}</tr>)}</tbody>
@@ -56,7 +56,7 @@ function HighLow({ run }: { run: Run }) {
         <Select label="Trait" value={trait} options={TRAITS} title={(t) => TRAIT_NAMES[t]} onChange={setTrait} />
         <div className="flex min-w-60 flex-1 items-center gap-3"><span className="text-fg-2">Split at</span><Slider label="Split at" value={(at - LOW) / STEP} max={(90 - LOW) / STEP} valueText={String(at)} onChange={(n) => setAt(LOW + n * STEP)} className="flex-1" /><span className="w-8 text-right tabular-nums">{at}</span></div>
       </div>
-      <div className="overflow-x-auto rounded-card border border-line-2 p-4"><table className="w-full tabular-nums"><thead><tr><th className={cx(head, "text-left")}>{TRAIT_NAMES[trait]}</th>{[w.Many, ...(hides ? [`Noticed the ${it}`, `Could say what it ${it === "ad" ? "offers" : "was for"}`] : ["Understood"]), "Problem exits", "Share", "Clarity", "Ease", "Trust"].map((h) => <th key={h} className={cx(head, "pl-4.5 text-right")}>{h}</th>)}</tr></thead>
+      <div tabIndex={0} role="group" aria-label="Table" className="overflow-x-auto rounded-card border border-line-2 p-4"><table className="w-full tabular-nums"><thead><tr><th className={cx(head, "text-left")}>{TRAIT_NAMES[trait]}</th>{[w.Many, ...(hides ? [`Noticed the ${it}`, `Could say what it ${it === "ad" ? "offers" : "was for"}`] : ["Understood"]), "Problem exits", "Share", "Clarity", "Ease", "Trust"].map((h) => <th key={h} className={cx(head, "pl-4.5 text-right")}>{h}</th>)}</tr></thead>
         <tbody>{row(`Below ${at}`, low)}{row(`${at} and above`, high)}</tbody></table></div>
       <p className="text-meta text-fg-2">Ratings are out of 5{hides && ` and come only from ${w.many} who noticed the ${it}`}.{(sure(low) < FEW || sure(high) < FEW) ? ` One side has fewer than ${FEW} ${w.many}${hides ? ` who noticed the ${it}` : ""}, so it describes individuals.` : ""} The traits are the ones each {w.one} was given, not measured.</p>
     </section>
@@ -74,7 +74,7 @@ function Struggled({ run }: { run: Run }) {
           {shown.map((l) => (
             <li key={l.id} className={cx("flex flex-wrap items-baseline gap-x-4 gap-y-1 p-3", l.small && "text-fg-2")}>
               <span className="min-w-44 font-semibold">{l.name}</span>
-              <span className="min-w-0 flex-1 tabular-nums">{percent(l.highFriction, l.highCount)} of those {l.high} left over a problem ({l.highFriction} of {l.highCount}), against {percent(l.lowFriction, l.lowCount)} of those {l.low} ({l.lowFriction} of {l.lowCount}).</span>
+              <span className="min-w-0 flex-1 basis-72 tabular-nums">{percent(l.highFriction, l.highCount)} of those {l.high} left over a problem ({l.highFriction} of {l.highCount}), against {percent(l.lowFriction, l.lowCount)} of those {l.low} ({l.lowFriction} of {l.lowCount}).</span>
               <span className="text-meta">{l.small ? `Too few to say: fewer than ${TOO_FEW} on one side` : l.clear ? "A clear gap" : "Could be chance"}</span>
             </li>
           ))}

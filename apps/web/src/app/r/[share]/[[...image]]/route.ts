@@ -8,10 +8,10 @@ import { assemble } from "@/server/tests";
 import { lost } from "@/server/lost";
 import { called } from "@/lib/called";
 
-const missing = () => new Response("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Not found</title><body style='font:16px system-ui;display:grid;place-items:center;min-height:90vh;margin:0;color:#333'><p>This report isn’t here. The link may have been turned off.", { status: 404, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
+const missing = () => new Response("<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Not found</title><body style='font:16px system-ui;display:grid;place-items:center;min-height:90vh;margin:0;padding:0 20px;color:#333'><main><h1 style='font:inherit;margin:0'>This report isn’t here. The link may have been turned off.</h1></main>", { status: 404, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
 
 /** climbOS's own trouble. The page belongs to the team whose link it is, so it names nobody. */
-const later = () => new Response("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Not available right now</title><body style='font:16px system-ui;display:grid;place-items:center;min-height:90vh;margin:0;color:#333'><p>This page can’t be loaded right now. Try again in a minute.", { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "retry-after": "60", "x-robots-tag": "noindex, nofollow" } });
+const later = () => new Response("<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Not available right now</title><body style='font:16px system-ui;display:grid;place-items:center;min-height:90vh;margin:0;padding:0 20px;color:#333'><main><h1 style='font:inherit;margin:0'>This page can’t be loaded right now. Try again in a minute.</h1></main>", { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "retry-after": "60", "x-robots-tag": "noindex, nofollow" } });
 
 type At = { params: Promise<{ share: string; image?: string[] }> };
 export async function GET(request: Request, at: At) {

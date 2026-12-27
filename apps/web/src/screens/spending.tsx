@@ -49,7 +49,7 @@ export function Spending() {
   const shown = data?.lines.filter((l) => type === "all" || l.kind === type) ?? [];
   const thisMonth = span("month"), lastMonth = span("last");
   return (
-    <section aria-label="Spending" className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4">
       <div className="grid grid-cols-2 gap-3">
         {[["Used this month", thisMonth], ["Last month", lastMonth]].map(([k, s]) => (
           <div key={k as string} className="rounded-card border border-line-2 bg-surface p-4">
@@ -71,7 +71,7 @@ export function Spending() {
         {shown.map((l) => <Item key={l.id} line={l} open={open === l.id} onToggle={() => setOpen(open === l.id ? null : l.id)} />)}
         {data?.more && <Row title={<span className="text-fg-2">Some older tests aren’t listed, so these dates used more than this. Choose fewer days to see them.</span>} />}
       </Card>
-    </section>
+    </div>
   );
 }
 

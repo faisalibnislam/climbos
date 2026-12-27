@@ -31,12 +31,12 @@ export function Admin() {
     <>
       <header className="flex h-14 shrink-0 items-center gap-4 border-b sm:gap-6 border-line-2 px-gutter in-data-mac:pl-[84px]">
         <span className="flex shrink-0 items-center gap-2"><span className="hidden sm:contents"><Logo size={16} /></span><span className="rounded-control bg-red px-1.5 py-0.5 text-meta font-semibold text-surface">Admin</span></span>
-        <nav ref={tabs} className="-mb-px flex h-full min-w-0 flex-1 gap-5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] sm:flex-none">{TABS.filter(([id]) => id !== "claude" || me.platformOwner).map(([id, name]) => <button key={id} type="button" aria-current={id === tab ? "page" : undefined} onClick={() => go(id)} className={cx("flex h-full items-center border-b-2 outline-offset-[-2px]", id === tab ? "border-fg font-medium" : "border-transparent text-fg-2 hover:text-fg")}>{name}</button>)}</nav>
-        <span className="hidden flex-1 sm:block" />
-        <Search value={typed} onChange={(v) => { setTyped(v); go("accounts"); }} placeholder="Name, email or website" className="hidden w-64 md:block" />
-        <Link href="/app" aria-label="Back to climbOS" className="flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-control border border-line px-2.5 hover:bg-hover sm:px-3"><Icon name="chevron-left" size={12} /><span className="hidden sm:inline">Back to climbOS</span></Link>
+        <nav ref={tabs} className="-mb-px flex h-full min-w-0 flex-1 gap-5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] sm:flex-initial min-[68.75rem]:flex-none">{TABS.filter(([id]) => id !== "claude" || me.platformOwner).map(([id, name]) => <button key={id} type="button" aria-current={id === tab ? "page" : undefined} onClick={() => go(id)} className={cx("flex h-full items-center border-b-2 outline-offset-[-2px]", id === tab ? "border-fg font-medium" : "border-transparent text-fg-2 hover:text-fg")}>{name}</button>)}</nav>
+        <span className="hidden flex-1 min-[1100px]:block" />
+        <Search value={typed} onChange={(v) => { setTyped(v); go("accounts"); }} placeholder="Name, email or website" className="hidden w-64 min-[1100px]:block" />
+        <Link href="/app" aria-label="Back to climbOS" className="ml-auto flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-control border border-line px-2.5 hover:bg-hover sm:px-3"><Icon name="chevron-left" size={12} /><span className="hidden sm:inline">Back to climbOS</span></Link>
       </header>
-      <Scroll width="max-w-[1080px]">
+      <main className="flex min-h-0 flex-1 flex-col"><Scroll width="max-w-[1080px]">
         <div className="flex flex-col gap-6">
           {!team && <div><h1 className="text-page-title">{TABS.find(([id]) => id === tab)![1]}</h1><p className="text-fg-2">{{ overview: "What needs you, and how climbOS is doing", accounts: "Everyone using climbOS, and who pays for their tests", invites: "Add people to climbOS by email", claude: "climbOS’s Anthropic key, its limit and the model for each job", connections: "Which accounts teams can connect", developers: "Who may use climbOS from their own programs, chat apps and websites" }[tab]}</p></div>}
           {account && !account.key && tab === "overview" && <Notice tone="amber" text="Tests can’t run until you add climbOS’s Anthropic key."><button type="button" className="font-medium underline underline-offset-2" onClick={() => go("claude")}>Add it</button></Notice>}
@@ -53,10 +53,10 @@ export function Admin() {
           {tab === "invites" && <Invites />}
           {tab === "connections" && <AdminConnections />}
           {tab === "overview" && <><AdminOverview onTeam={open} />{o && <p className="text-meta text-fg-2">{plural(o.running, "test")} running, {o.queued} waiting{o.more && ", and more"}</p>}</>}
-          {tab === "accounts" && !team && <Search value={typed} onChange={setTyped} placeholder="Name, email or website" className="md:hidden" />}
+          {tab === "accounts" && !team && <Search value={typed} onChange={setTyped} placeholder="Name, email or website" className="min-[1100px]:hidden" />}
           {tab === "accounts" && (team ? <TeamPage id={team} onBack={() => setTeam(null)} onCredits={setCredit} onLocalMcp={setAccess} /> : <Lists text={text} waiting={typed.trim() !== text} onOpen={open} />)}
         </div>
-      </Scroll>
+      </Scroll></main>
       {access && <MacAccess team={access} onClose={() => setAccess(null)} />}
       {credit && <Grant team={credit} most={me.platformOwner ? OWNER_GRANT_MOST : STAFF_GRANT_MOST} onClose={() => setCredit(null)} onDone={() => { setCredit(null); refresh("admin.search", "admin.page", "admin.team", "credits.balance"); }} />}
     </>
@@ -117,7 +117,7 @@ export function teamFor(email: string, site = "") {
 
 /** Invite someone to a team that exists, or make a team for them that they'll own. */
 function Invites() {
-  const { platformOwner } = useApp().me, most = platformOwner ? OWNER_GRANT_MOST : STAFF_GRANT_MOST, { data: teams } = useData("admin.teams", {}), { data: open } = useData("admin.invites", {}, 30_000), { data: asked } = useData("requests.list", {}, 30_000), { busy, error, act } = useAct();
+  const { platformOwner } = useApp().me, most = platformOwner ? OWNER_GRANT_MOST : STAFF_GRANT_MOST, { data: teams } = useData("admin.teams", {}), { data: open, error: lost } = useData("admin.invites", {}, 30_000), { data: asked } = useData("requests.list", {}, 30_000), { busy, error, act } = useAct();
   const [email, setEmail] = useState(""), [where, setWhere] = useState<"new" | "team">("new"), [name, setName] = useState(""), [team, setTeam] = useState(""), [role, setRole] = useState<"admin" | "member" | "viewer">("member"), [starting, setStarting] = useState(0), [sent, setSent] = useState(""), [cancels, setCancels] = useState<Answer<"admin.invites">[number] | null>(null);
   const chosen = team || teams?.[0]?.id || "", again = () => refresh("admin.invites", "requests.list", "admin.teams", "admin.search");
   const ready = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim()) && (where === "new" ? name.trim().length > 0 : Boolean(chosen));
@@ -130,7 +130,7 @@ function Invites() {
       {platformOwner && <SignUpRule />}
       {asked && asked.length > 0 && <Card title={asked.length === 1 ? "1 request" : `${asked.length} requests`} note="People who asked for an invitation on the website. Inviting someone takes them off this list.">
         {asked.map((r) => (
-          <Row key={r.id} title={<span className="flex flex-wrap items-center gap-2">{r.email}{r.has && <Tag text={r.has === "account" ? "Has an account" : "Invited"} />}</span>} note={<>{[r.site, r.wants].filter(Boolean).map((x) => <span key={x} className="block break-words">{x}</span>)}Asked {day(r.createdAt)}</>}>
+          <Row key={r.id} title={<span className="flex flex-wrap items-center gap-2"><span className="min-w-0 break-words">{r.email}</span>{r.has && <Tag text={r.has === "account" ? "Has an account" : "Invited"} />}</span>} note={<>{[r.site, r.wants].filter(Boolean).map((x) => <span key={x} className="block break-words">{x}</span>)}Asked {day(r.createdAt)}</>}>
             <Button disabled={busy} onClick={() => { setEmail(r.email); setName(teamFor(r.email, r.site)); setWhere("new"); setSent(""); document.getElementById("invite-someone")?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" }); }}>Invite…</Button>
             <Button disabled={busy} onClick={() => void act(async () => { await call("requests.remove", { id: r.id }); again(); })}>Remove</Button>
           </Row>
@@ -153,8 +153,8 @@ function Invites() {
         </Pad>
       </Card>
       <Card title="Open invitations" note="Sent and not yet accepted. Each lasts 14 days; sending it again restarts the 14 days.">
-        {!open ? <Waiting text="Loading invitations" /> : !open.length ? <Row title={<span className="text-fg-2">No open invitations</span>} /> : open.map((i) => (
-          <Row key={i.id} title={<span className="flex items-center gap-2">{i.email}<Tag text={roleName[i.role]} /></span>} note={`${i.team}. Sent by ${i.by || "climbOS"}, ends ${day(i.expiresAt)}`}>
+        {!open ? (lost ? <Notice text={lost.message} /> : <Waiting text="Loading invitations" />) : !open.length ? <Row title={<span className="text-fg-2">No open invitations</span>} /> : open.map((i) => (
+          <Row key={i.id} title={<span className="flex flex-wrap items-center gap-2"><span className="min-w-0 break-words">{i.email}</span><Tag text={roleName[i.role]} /></span>} note={`${i.team}. Sent by ${i.by || "climbOS"}, ends ${day(i.expiresAt)}`}>
             <Button disabled={busy} onClick={() => void act(async () => { await call("admin.resendInvite", { id: i.id }); again(); })}>Send again</Button>
             <Button disabled={busy} onClick={() => setCancels(i)}>Cancel…</Button>
           </Row>

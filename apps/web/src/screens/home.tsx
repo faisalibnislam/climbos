@@ -57,7 +57,7 @@ const ROWS = 8;
 export function Home() {
   const { team } = useApp(), { data, error } = useData("projects.list", { team }, whileRunning), [sort] = useSort(), ours = sortSites((data ?? []).filter((s) => !s.archived), sort), more = ours.length - ROWS;
   return (
-    <div className="relative min-h-0 flex-1 overflow-y-auto">
+    <div className="relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto">
       {error && !data ? <div className="p-gutter"><Notice text={error.message} /></div> : !data ? <div className="p-gutter"><Waiting text="Loading Home" /></div> : !data.length ? <FirstHill /> : <>
         <NeedsYou sites={data} />
         <div className="mx-auto w-full max-w-[1080px] px-gutter pb-28 pt-9">

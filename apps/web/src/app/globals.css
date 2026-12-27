@@ -27,6 +27,9 @@ body { background: var(--shell); color: var(--fg); font-family: var(--font-sans)
   ::selection { background: color-mix(in srgb, var(--leaf) 35%, transparent); }
 }
 
+/* An iPhone zooms the page into any field whose words are smaller than 16 pixels, and leaves it there. Only iPhones and iPads know this property. */
+@supports (-webkit-touch-callout: none) { :is(input, textarea):not(.text-\[17px\]) { font-size: 16px; } }
+
 @keyframes fade { from { opacity: 0; } }
 @keyframes slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(290%); } }
 /* Waits under half a second show nothing. */

@@ -40,7 +40,7 @@ export function Header({ open, api }: { open: boolean; /** Developers may use th
       <div className={wrap}>
         <div ref={bar} className="pointer-events-auto relative flex h-15 items-center rounded-b-panel border border-t-0 border-line-2 bg-surface pl-4 pr-2 shadow-sm sm:pl-5">
           <span aria-hidden="true" className="absolute inset-x-3 -bottom-px h-0.5 overflow-hidden rounded-full"><span className="progress block size-full origin-left bg-leaf" /></span>
-          <Link href="/" className="rounded-tiny" aria-label="climbOS home"><Logo size={22} /></Link>
+          <Link href="/" className="min-w-0 rounded-tiny" aria-label="climbOS home"><Logo size={22} /></Link>
           <Nav.Root className="mx-auto hidden lg:block" aria-label="Site" delay={40}>
             <Nav.List className="flex items-center gap-1">
               {menus.map((m) => (
@@ -56,7 +56,7 @@ export function Header({ open, api }: { open: boolean; /** Developers may use th
             </Nav.List>
             <Nav.Portal><Nav.Positioner anchor={bar} sideOffset={8} align="center" collisionPadding={8} className="z-50 h-(--positioner-height) w-(--positioner-width) max-w-(--available-width)"><Nav.Popup className="pop h-(--popup-height) w-(--popup-width) overflow-hidden rounded-panel border border-line-2 bg-surface text-fg shadow-lg"><Nav.Viewport className="relative size-full" /></Nav.Popup></Nav.Positioner></Nav.Portal>
           </Nav.Root>
-          <div className="ml-auto flex items-center gap-2 lg:ml-0">
+          <div className="ml-auto flex shrink-0 items-center gap-2 pl-2 lg:ml-0 lg:pl-0">
             <Link href="/sign-in" className={cx(btn, "border border-line-2 bg-surface hover:border-line-3 hover:bg-surface-2")}>Sign in</Link>
             <Link href="/sign-in?new=1" className={cx(btn, "bg-lime text-lime-ink hover:bg-lime-hover", open ? "max-sm:hidden" : "max-md:hidden lg:max-[1140px]:hidden")}>{open ? "Sign up" : "Request an invitation"}</Link>
             <Dialog.Root open={menu} onOpenChange={setMenu}>

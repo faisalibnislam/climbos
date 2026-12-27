@@ -2,6 +2,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { adSummary, chatApp, checkedWhat, checks as squares, colorsOn, contents, contentsHtml, CONTEXT, completed, describe, docPart, faceUrl, figureCss, overview, groupKinds, inboxSummary, leaveTitle, mainAct, missedSound, morePart, overviewCaution, reportWords, groupRows, ids, isComplete, kindOf, isFriction, isSmall, needsCaution, noGrade, noticedAd, one, scorecard, stats, technical, why, title, whole, about as summary, type Check, type CheckArea, type Finding, type GroupKind, type Run, type Severity, type Visit, characterTag, scenePage, unsureNote } from "@climbos/engine";
+import { calm } from "@/lib/calm";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { underPage } from "@/lib/headings";
 import { download as fetchFile } from "@/lib/download";
@@ -21,7 +22,7 @@ import { AudienceBar } from "./study";
 import { CompareTab } from "./compare-extra";
 import { SiteContext } from "./report-overview-extra";
 import { SamenessNotice } from "./sameness-notice";
-import { calm, drawsHill, findingsTab, hasFindings, ResultHill, ResultTop, useSince, withoutFixes, withoutHeader } from "./result-hill";
+import { drawsHill, findingsTab, hasFindings, ResultHill, ResultTop, useSince, withoutFixes, withoutHeader } from "./result-hill";
 import { stepAsked, StepPage } from "./step-page";
 import { AccessReport, TechnicalExtra, type AccessFile } from "./report-technical-extra";
 import { ExportSheet, ShareParts } from "./report-sharing";
@@ -58,7 +59,7 @@ export function Report({ run, info, testAgain, testFully }: { run: Run; info: St
   // Opens the part of the report a comment is about. The tab draws first, then the problem or the quote is found.
   const jump = useCallback((a: Anchor) => {
     if (a.kind === "step" && a.visit) return go("visitors", a.visit, a.step);
-    if (a.kind === "finding") { go("findings"); setTimeout(() => document.getElementById(a.key ?? "")?.scrollIntoView({ block: "start", behavior: "smooth" }), 120); }
+    if (a.kind === "finding") { go("findings"); setTimeout(() => document.getElementById(a.key ?? "")?.scrollIntoView({ block: "start", behavior: calm() ? "auto" : "smooth" }), 120); }
     if (a.kind === "text") { go((a.tab as Tab) ?? "overview"); setTimeout(() => showQuote(body.current, a.quote ?? ""), 350); }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- `go` only writes the address
   const download = (format: "pdf" | "html") => act(async () => {
@@ -110,12 +111,12 @@ function QuickNext({ run, onClick }: { run: Run; onClick: () => void }) {
   return <div className="mt-8 flex flex-wrap items-center gap-4 rounded-card bg-lime-soft p-4"><div className="min-w-0 flex-1 basis-72"><p className="font-semibold">Want the full picture?</p><p>A full test has more {w.many}, grades for five areas, replays, groups and {site ? "technical checks" : "checks"}.</p></div><Button kind="primary" icon="play" onClick={onClick}>Set up a full test</Button></div>;
 }
 function Share({ uuid, onClose }: { uuid: string; onClose: () => void }) {
-  const { team } = useApp(), { data } = useData("shares.of", { team, uuid }), { data: t } = useData("teams.get", { team }), { busy, error, act } = useAct();
+  const { team } = useApp(), { data, error: lost } = useData("shares.of", { team, uuid }), { data: t } = useData("teams.get", { team }), { busy, error, act } = useAct();
   const link = data ? (data.host ? `https://${data.host}/${data.share}` : `${location.origin}/r/${data.share}`) : null;
   return (
     <Sheet open title="Share this report" onClose={onClose} footer={<Button kind="primary" onClick={onClose}>Done</Button>}>
       <div className="flex flex-col gap-4">
-        {data === undefined ? <Waiting text="Looking for the link" /> : <div className="flex items-center justify-between gap-4"><div><p>Anyone with the link</p><p className="text-meta text-fg-2">They see the report, without its cost or your team.</p></div><Switch label="Share with a link" disabled={busy} on={Boolean(data)} onChange={(on) => void act(async () => { await call(on ? "shares.create" : "shares.remove", { team, uuid }); refresh("shares.of"); })} /></div>}
+        {data === undefined ? (lost ? <Notice text={lost.message} /> : <Waiting text="Looking for the link" />) : <div className="flex items-center justify-between gap-4"><div><p>Anyone with the link</p><p className="text-meta text-fg-2">They see the report, without its cost or your team.</p></div><Switch label="Share with a link" disabled={busy} on={Boolean(data)} onChange={(on) => void act(async () => { await call(on ? "shares.create" : "shares.remove", { team, uuid }); refresh("shares.of"); })} /></div>}
         {link && <div className="flex gap-2"><Field label="Link" value={link} onChange={() => {}} readOnly onFocus={(e) => e.currentTarget.select()} /><Copy text={link} label="Copy link" kind="primary" /></div>}
         {data && <ShareParts key={data.share} uuid={uuid} parts={data.parts} />}
         {error && <Notice text={error} />}
@@ -144,7 +145,7 @@ function Overview({ run, id: uuid, info, go, at, testFully }: { run: Run; id: st
   const show = (n: number | null, how: "pushState" | "replaceState") => history[how](null, "", `${location.pathname}${n === null ? "" : `?at=${n}`}`);
   const toFinding = (f: string) => { go("findings", undefined, undefined, true); setTimeout(() => document.getElementById(f)?.scrollIntoView({ block: "start" }), 120); };
   const fix = findingsTab(run) && hasFindings(run) ? () => go("findings", undefined, undefined, true) : undefined;
-  if (rest !== null && at !== null) return <div key="step" data-report data-selectable className="relative min-h-0 flex-1 overflow-y-auto"><StepPage run={run} id={uuid} at={at} onAt={(n) => show(n, "replaceState")} onBack={() => { if (fromHill.current) { fromHill.current = false; history.back(); } else show(null, "replaceState"); }} watch={watch} onFinding={findingsTab(run) ? (f) => toFinding(f.id) : undefined} /></div>;
+  if (rest !== null && at !== null) return <div key="step" data-report data-selectable className="relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto"><StepPage run={run} id={uuid} at={at} onAt={(n) => show(n, "replaceState")} onBack={() => { if (fromHill.current) { fromHill.current = false; history.back(); } else show(null, "replaceState"); }} watch={watch} onFinding={findingsTab(run) ? (f) => toFinding(f.id) : undefined} /></div>;
   const jump = (e: React.MouseEvent) => {
     const id = (e.target as HTMLElement).closest("a[href^='#']")?.getAttribute("href")?.slice(1);
     if (!id) return;
@@ -155,7 +156,7 @@ function Overview({ run, id: uuid, info, go, at, testFully }: { run: Run; id: st
     if (step) go("visitors", step[1], Number(step[2]) - 1); else { go("findings"); requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView()); }
   };
   return (
-    <div key="hill" data-report data-selectable className="rf-has-toc relative min-h-0 flex-1 overflow-y-auto">
+    <div key="hill" data-report data-selectable className="rf-has-toc relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto">
       <div className="px-gutter pb-12 pt-6"><div className="mx-auto w-full max-w-[1080px]">
         {rest !== null && <div className="mb-9"><ResultTop run={run} id={uuid} onFix={fix} /></div>}
         {info.retest && <><Retested run={run} info={info} /><BeforeAfter run={run} info={info} /></>}
@@ -165,7 +166,7 @@ function Overview({ run, id: uuid, info, go, at, testFully }: { run: Run; id: st
           <SamenessNotice run={run} />
           <SeenNote run={run} />
           <div className="grid grid-cols-[minmax(0,1fr)] gap-8 min-[1180px]:grid-cols-[168px_minmax(0,1fr)]">
-            <aside className="sticky top-6 -ml-2.5 max-h-[calc(100dvh-160px)] self-start overflow-y-auto [scrollbar-width:none] max-[1179px]:hidden"><Chart html={toc} /></aside>
+            <aside aria-label="Contents" className="sticky top-6 -ml-2.5 max-h-[calc(100dvh-160px)] self-start overflow-y-auto [scrollbar-width:none] max-[1179px]:hidden"><Chart html={toc} /></aside>
             <div className="min-w-0"><Parts html={rest ?? html} run={run} info={info} go={go} /></div>
           </div>
         </div>}
@@ -250,11 +251,11 @@ export function Replay({ run, id, visitor, step, go, entries, only }: { run?: Ru
   const odd = (x: Visit, from = run) => { const why = from && characterTag(from, x); return why ? <CharacterTag why={why} /> : null; };
   const s = v.steps[i]!, sad = isNegative(s.act.mood), uuid = e.uuid;
   return (
-    <div className="flex min-h-0 flex-1 max-md:flex-col">
+    <div className="flex min-h-0 flex-1 max-md:flex-col [@media(max-height:600px)]:min-h-[440px] [@media(max-height:600px)]:shrink-0">
       <ul ref={list} className="flex shrink-0 gap-0.5 overflow-auto border-line-2 bg-surface-2 p-3 max-md:border-b md:w-54 md:flex-col md:border-r">
         {visits.map(({ key, visit: x, audience, run: from }) => <li key={key} className="shrink-0"><button type="button" aria-current={x === v || undefined} onClick={() => go("visitors", key, 0)} className={cx("flex min-h-11 w-full items-center gap-2 rounded-control px-2 py-1 text-left", x === v ? "bg-press" : "hover:bg-hover")}><Badge person={x.persona} size={30} /><span className="flex min-w-0 flex-1 flex-col"><span className="flex w-full min-w-0 items-center gap-1.5"><span className={cx("min-w-0 truncate", x === v && "font-medium")}>{x.persona.name}, {x.persona.age}</span>{odd(x, from)}</span>{audience && <span className="flex w-full items-center gap-1.5 truncate text-caption text-fg-2"><span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: audience.color }} />{audience.name}</span>}<span className={cx("w-full truncate text-caption font-normal", isFriction(x.leaveReason) ? "text-amber" : "text-fg-2")}>{isComplete(x) ? (from ?? run ? leaveTitle((from ?? run)!.setup, x.leaveReason) : title("leave", x.leaveReason)) : "Didn’t finish"}</span></span>{!entries && counts.get(x.id) ? <Tip text={plural(counts.get(x.id)!, "open thread")}><span className="flex items-center gap-1 text-caption tabular-nums text-sage"><Icon name="message" size={10} />{counts.get(x.id)}<span className="sr-only"> open {counts.get(x.id) === 1 ? "thread" : "threads"}</span></span></Tip> : null}</button></li>)}
       </ul>
-      <div className="relative min-h-0 flex-1 overflow-y-auto">
+      <div className="relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto">
         <div className="mx-auto flex max-w-[808px] flex-col gap-3.5 p-gutter">
           <div className="flex items-start gap-3.5"><Badge person={v.persona} size={56} /><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h2 className="text-title">{v.persona.name}</h2>{odd(v, e.run ?? run)}</div><p className="text-fg-2">{e.audience ? `${e.audience.name} · ` : ""}{summary(v.persona)} · {title("device", v.device)}{v.persona.need !== "none" && ` · ${title("need", v.persona.need)}`}{missedSound(v) && " · Sound off"}</p>{v.situation && <p className="pt-1 text-fg-2">{v.situation}</p>}<div className="pt-2"><SessionVideo uuid={uuid} visit={v} who={`${v.persona.name}, ${v.persona.age}`} /></div></div></div>
           <StepPicture run={uuid} visit={v} step={s} className={cx("mx-auto rounded-control border border-line-3", v.device === "phone" ? "h-115" : "w-full max-w-[672px]")} />
@@ -266,7 +267,7 @@ export function Replay({ run, id, visitor, step, go, entries, only }: { run?: Ru
             <span className="min-w-14 text-right tabular-nums text-fg-2">{i + 1} of {v.steps.length}</span>
           </div>
           <div className="flex flex-col gap-2 rounded-card border border-line-2 p-4">
-            <div className="flex items-start justify-between gap-3"><p className="min-w-0 break-words font-semibold">{describe(s.act, left)}</p><div className="flex shrink-0 items-center gap-1"><CommentButton anchor={{ kind: "step", visit: v.id, step: i }} /><Tag text={title("mood", s.act.mood)} icon={moodIcon[s.act.mood]} tone={sad ? "amber" : "gray"} /></div></div>
+            <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1"><p className="min-w-0 flex-1 basis-40 break-words font-semibold">{describe(s.act, left)}</p><div className="flex shrink-0 items-center gap-1"><CommentButton anchor={{ kind: "step", visit: v.id, step: i }} /><Tag text={title("mood", s.act.mood)} icon={moodIcon[s.act.mood]} tone={sad ? "amber" : "gray"} /></div></div>
             <p>“{s.act.comment}”</p>
             {s.act.own_words && <p dir="auto" className="text-fg-2">{s.act.own_words}</p>}
             {s.act.issue && <p className="flex gap-2 text-amber"><Icon name="circle-exclamation" size={14} className="mt-0.5" />{s.act.issue}</p>}
@@ -313,7 +314,7 @@ export function Groups({ run, kinds = groupKinds, named }: { run: Run; kinds?: G
     <div className="flex flex-col gap-5">
       {notes.length > 0 && <Section heading="Differences that stood out"><ul className="flex flex-col gap-2">{notes.map((n) => <Point key={n} icon="arrow-right-arrow-left">{n}</Point>)}</ul></Section>}
       <div className="flex items-center gap-2.5"><span className="text-fg-2">Compare by</span><Select label="Compare by" value={kind} options={kinds} title={groupName} onChange={setKind} /></div>
-      <div className="overflow-x-auto rounded-card border border-line-2 p-4"><table className="w-full tabular-nums"><thead><tr><th className={cx(head, "text-left")}>{groupName(kind)}</th>{[w.Many, ...(hides ? [`Noticed the ${it}`, `Could say what it ${it === "ad" ? "offers" : "was for"}`] : ["Understood"]), "Problem exits", "Clarity", "Ease", "Trust"].map((h) => <th key={h} className={cx(head, "pl-4.5 text-right")}>{h}</th>)}</tr></thead>
+      <div tabIndex={0} role="group" aria-label="Table" className="overflow-x-auto rounded-card border border-line-2 p-4"><table className="w-full tabular-nums"><thead><tr><th className={cx(head, "text-left")}>{groupName(kind)}</th>{[w.Many, ...(hides ? [`Noticed the ${it}`, `Could say what it ${it === "ad" ? "offers" : "was for"}`] : ["Understood"]), "Problem exits", "Clarity", "Ease", "Trust"].map((h) => <th key={h} className={cx(head, "pl-4.5 text-right")}>{h}</th>)}</tr></thead>
         <tbody>{rows.map((r) => <tr key={r.name} className={cx("[&>td]:pt-2", isSmall(r) && "text-fg-2")}><td>{r.name}</td>{[r.count, ...(hides ? [r.noticed] : []), r.understood, r.friction, ...[r.clarity, r.ease, r.trust].map((x) => (r.noticed === 0 ? "–" : one(x)))].map((v, n) => <td key={n} className="text-right">{v}</td>)}</tr>)}</tbody></table></div>
       <div className="flex flex-col gap-1 text-meta text-fg-2"><p>Ratings are out of 5{hides && ` and come only from ${w.many} who noticed the ${it}`}. Problem exits are {w.many} who left because something was hard, slow or broken.</p>{rows.some(isSmall) && <p>{hides ? `In gray rows, fewer than 3 noticed the ${it}.` : `Gray rows have one or two ${w.many}.`} They describe those individuals, not a group.</p>}{needsCaution(kind) && <p>Read this one with care: differences here can come from the AI model’s assumptions about people.</p>}</div>
       {kinds.length > 1 && <GroupsExtra run={run} kinds={kinds} named={named} />}

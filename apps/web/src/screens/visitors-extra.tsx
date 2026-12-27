@@ -42,12 +42,12 @@ export function VisitorsTab({ run, id, entries: given, visitor, step, go }: { ru
   const MODES: [Mode, string][] = [["replays", "Replays"], ["reel", "Hardest moments"], ["quotes", "Quotes"], ...(run && id ? [["ask", "Ask everyone"] as [Mode, string]] : []), ["cards", "Cards"]];
   const openReplay = (key: string, at: number) => { setMode("replays"); go("visitors", key, at); };
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col [@media(max-height:600px)]:overflow-y-auto">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line-2 px-gutter py-2">
         <div role="radiogroup" aria-label="Show" className="mr-2 flex gap-1 overflow-x-auto">
           {MODES.map(([m, name]) => <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => setMode(m)} className={cx("h-7 shrink-0 rounded-control px-2.5", mode === m ? "bg-press font-medium" : "text-fg-2 hover:bg-hover hover:text-fg")}>{name}</button>)}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 @max-[768px]/page:-mx-gutter @max-[768px]/page:w-[calc(100%+2*var(--page-gutter))] @max-[768px]/page:flex-nowrap @max-[768px]/page:overflow-x-auto @max-[768px]/page:px-gutter @max-[768px]/page:py-0.5 @max-[768px]/page:[scrollbar-width:none] @max-[768px]/page:*:shrink-0">
           {pick("device", options.device, (x) => title("device", x as Visit["device"]), "Any device")}
           {pick("leave", options.leave, (x) => (setup ? leaveTitle(setup, x as Leave) : title("leave", x as Leave)), "Any reason to leave")}
           {pick("mood", options.mood, (x) => `Felt ${title("mood", x as Mood).toLowerCase()}`, "Any feeling")}
@@ -131,7 +131,7 @@ function Quotes({ entries, open }: { entries: Entry[]; open: (key: string, step:
 /** One question to everyone who finished, charged as one line of Spending, and the answers together. */
 function AskEveryone({ uuid, entries, filtered }: { uuid: string; entries: Entry[]; filtered: boolean }) {
   const w = useWords();
-  const { team, role } = useApp(), { data: asked } = useData("afterwards.questions", { team, uuid }), { data: quote } = useData("visitor.askAll", { team, uuid, question: "", go: false });
+  const { team, role } = useApp(), { data: asked, error: lost } = useData("afterwards.questions", { team, uuid }), { data: quote } = useData("visitor.askAll", { team, uuid, question: "", go: false });
   const [text, setText] = useState(""), [pending, setPending] = useState(""), [note, setNote] = useState(""), { busy, error, setError, act } = useAct(), { chat, picker } = useChatChoice(), [job, setJob] = useState<string | null>(null);
   const byVisit = useMemo(() => new Map(entries.map((e) => [e.visit.id, e])), [entries]), rounds = useMemo(() => {
     const groups = Map.groupBy((asked ?? []).filter((q) => q.batch), (q) => q.batch!);
@@ -153,7 +153,7 @@ function AskEveryone({ uuid, entries, filtered }: { uuid: string; entries: Entry
       {job && <div className="flex flex-col gap-2"><p className="font-semibold">{pending}</p><ChatJob uuid={job} done={(j) => { setJob(null); if (j.status === "done") return refresh("afterwards.questions"); setText((now) => now || pending); setError(j.status === "cancelled" ? "Cancelled." : j.error ?? "The chat app couldn’t answer."); }} /></div>}
       {error && <Notice text={error} />}
       {note && <Notice tone="amber" text={note} />}
-      {!asked ? <Waiting text="Loading earlier answers" /> : !rounds.length ? (!busy && <p className="text-fg-2">Nothing asked of everyone yet. Try “What would have made you stay?” or “What did you expect to find first?”</p>) : rounds.map((r) => (
+      {!asked ? (lost ? <Notice text={lost.message} /> : <Waiting text="Loading earlier answers" />) : !rounds.length ? (!busy && <p className="text-fg-2">Nothing asked of everyone yet. Try “What would have made you stay?” or “What did you expect to find first?”</p>) : rounds.map((r) => (
         <section key={`${r.at}-${r.question}`} className="flex flex-col gap-3 rounded-card border border-line-2 p-4">
           <div className="flex items-start gap-3"><div className="min-w-0 flex-1"><p className="font-semibold">{r.question}</p><p className="text-meta text-fg-2">{when(r.at)} · {plural(r.answers.length, "answer")}{filtered ? ` from ${w.many} shown` : ""}</p></div><Copy text={r.answers.map((a) => `${who(byVisit.get(a.visit)!.visit)}: ${a.answer}`).join("\n\n")} label="Copy answers" /></div>
           <ul className="flex flex-col gap-3">{r.answers.map((a) => { const e = byVisit.get(a.visit)!; return <li key={a.id} className="flex items-start gap-2.5"><Badge person={e.visit.persona} size={26} /><div className="min-w-0"><p className="text-meta font-medium">{who(e.visit)}</p><p className="whitespace-pre-wrap">{a.answer}</p></div></li>; })}</ul>

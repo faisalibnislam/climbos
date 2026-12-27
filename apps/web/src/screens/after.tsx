@@ -57,7 +57,7 @@ export function Ask({ id, visit: v, type = "website" }: { id: string; visit: Vis
       {busy && <div className="flex flex-col gap-2"><p className="font-semibold">{asked}</p><Waiting text={`${first} is thinking. This usually takes a few seconds.`} /></div>}
       {job && <div className="flex flex-col gap-2"><p className="font-semibold">{asked}</p><ChatJob uuid={job} done={(j) => { setJob(null); if (j.status === "done") return refresh("afterwards.questions"); setText((now) => now || asked); setError(j.status === "cancelled" ? "Cancelled." : j.error ?? "The chat app couldn’t answer."); }} /></div>}
       {picker && <div className="flex items-center gap-3"><span className="text-meta text-fg-2">Done by</span>{picker}</div>}
-      {!mine.length && !busy && !job && <div className="flex flex-wrap gap-2">{(IDEAS[type] ?? IDEAS.page!).map((q) => <Button key={q} size="small" onClick={() => ask(q)}>{q}</Button>)}</div>}
+      {!mine.length && !busy && !job && <div className="flex flex-wrap gap-2">{(IDEAS[type] ?? IDEAS.page!).map((q) => <Button key={q} size="small" className="!h-auto min-h-7 max-w-full !shrink !whitespace-normal py-[3px] text-left" onClick={() => ask(q)}>{q}</Button>)}</div>}
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); ask(text); }}><Field label={`Question for ${first}`} placeholder={`Ask ${first} anything about the visit`} maxLength={500} value={text} onChange={setText} /><Button kind="primary" type="submit" disabled={busy || !text.trim()}>Ask</Button></form>
       </>}
       {error && <Notice text={error} />}

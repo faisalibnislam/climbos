@@ -11,7 +11,7 @@
 /* Larkmoor Tea, a made-up shop, with its real faults. */
 .shop { font: calc(17*var(--u))/1.55 "Avenir Next", Avenir, "Segoe UI", sans-serif; color: #2b2a26; background: #fffaf0; min-height: 100%; }
 .shop header { display: flex; gap: calc(26*var(--u)); align-items: center; padding: calc(18*var(--u)) calc(44*var(--u)); border-bottom: 1px solid #e9dfca; }
-.shop main { padding: calc(44*var(--u)) calc(80*var(--u)) calc(56*var(--u)); }
+.shop .main { padding: calc(44*var(--u)) calc(80*var(--u)) calc(56*var(--u)); }
 .shop h3 { font: 500 calc(52*var(--u))/1.1 Georgia, serif; letter-spacing: -0.01em; margin: 0 0 calc(18*var(--u)); }
 .shop h4 { font: 500 calc(30*var(--u))/1.2 Georgia, serif; margin: 0 0 calc(12*var(--u)); }
 .shop p { margin: 0 0 calc(18*var(--u)); max-width: calc(560*var(--u)); }
@@ -27,7 +27,7 @@
 .shop .row { display: flex; justify-content: space-between; max-width: calc(440*var(--u)); border-top: 1px solid #eadfc8; padding: calc(11*var(--u)) 0; }
 .shop .field { max-width: calc(440*var(--u)); margin: calc(12*var(--u)) 0 0; } .shop .field span { display: flex; align-items: center; height: calc(46*var(--u)); margin-top: calc(5*var(--u)); padding: 0 calc(12*var(--u)); border: 1px solid #cfc3a8; border-radius: calc(10*var(--u)); background: #fff; overflow: hidden; }
 .phone .shop header { padding: calc(14*var(--u)) calc(18*var(--u)); gap: calc(2*var(--u)) calc(16*var(--u)); font-size: calc(15*var(--u)); flex-wrap: wrap; } .phone .shop header { row-gap: calc(8*var(--u)); } .phone .shop header svg { margin-right: 55% !important; }
-.phone .shop main { padding: calc(24*var(--u)) calc(18*var(--u)) calc(40*var(--u)); } .phone .shop h3 { font-size: calc(36*var(--u)); }
+.phone .shop .main { padding: calc(24*var(--u)) calc(18*var(--u)) calc(40*var(--u)); } .phone .shop h3 { font-size: calc(36*var(--u)); }
 .phone .shop .hero { flex-direction: column; align-items: stretch; gap: calc(24*var(--u)); padding: calc(4*var(--u)) 0 calc(26*var(--u)); } .phone .shop .teas { grid-template-columns: 1fr; }
 .phone .shop .art { flex: none; width: 100%; height: calc(230*var(--u)); }
 .shop .hot { outline: 3px solid #a12f4b; outline-offset: 3px; box-shadow: 0 0 0 3px #fff; }
@@ -35,7 +35,7 @@
 @container (max-width: 600px) {
   .fluid .shop header { padding: calc(14*var(--u)) calc(18*var(--u)); gap: calc(2*var(--u)) calc(16*var(--u)); font-size: calc(15*var(--u)); flex-wrap: wrap; }
   .fluid .shop header { row-gap: calc(8*var(--u)); }   .fluid .shop header svg { margin-right: 55% !important; }
-  .fluid .shop main { padding: calc(24*var(--u)) calc(18*var(--u)) calc(40*var(--u)); }
+  .fluid .shop .main { padding: calc(24*var(--u)) calc(18*var(--u)) calc(40*var(--u)); }
   .fluid .shop h3 { font-size: calc(36*var(--u)); }
   .fluid .shop .hero { flex-direction: column; align-items: stretch; gap: calc(24*var(--u)); padding: calc(4*var(--u)) 0 calc(26*var(--u)); }
   .fluid .shop .teas { grid-template-columns: 1fr; }

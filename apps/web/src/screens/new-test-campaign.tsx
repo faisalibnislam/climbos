@@ -119,7 +119,7 @@ export function CampaignForm({ d, set }: { d: Draft; set: (part: Partial<Draft>)
   ];
   return (
     <>
-      <div className="relative min-h-0 flex-1 overflow-y-auto">
+      <div className="relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto">
         <PageHeader title="Send a whole campaign" subtitle="The same people, from the ad to the last email" />
           {/* Enter in a field never starts a paid campaign. */}
           <form id={FORM} className="mx-auto flex w-full max-w-[calc(760px+2*var(--spacing-gutter))] flex-col gap-7 px-gutter pb-12 pt-7" onSubmit={(e) => e.preventDefault()}>

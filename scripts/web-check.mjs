@@ -109,6 +109,19 @@ async function main() {
       await page.waitForTimeout(50);
     }
   };
+  /** No page may be wider than its window. Parts that are meant to slide, such as a row of tabs, do so inside it. In 2026-12 Admin was 330 pixels too wide on a tablet, and a report 98 on a phone. */
+  const fits = async (name) => {
+    for (const width of [320, 390, 768, 1024, 1100]) {
+      await page.setViewportSize({ width, height: 860 });
+      await page.waitForTimeout(40);
+      const over = await page.evaluate(() => {
+        const wide = [document.documentElement, ...document.querySelectorAll("main *:not(.overflow-x-auto)")].filter((e) => { const s = getComputedStyle(e); return e.scrollWidth > e.clientWidth + 1 && (e === document.documentElement || (s.overflowY === "auto" && s.overflowX === "auto" && e.clientHeight > innerHeight / 3)); });
+        return wide.length ? Math.max(...wide.map((e) => e.scrollWidth - e.clientWidth)) : 0;
+      });
+      if (over) fail(name, `is ${over} pixels wider than a window of ${width}`);
+    }
+    await page.setViewportSize({ width: 1180, height: 860 });
+  };
   /** Opens a page, checks that it came with the security header, and waits for what it shows to load. */
   const visit = async (name, path, shows) => {
     where = name;
@@ -119,6 +132,7 @@ async function main() {
     await shows().first().waitFor().catch(() => fail(name, "the page didn’t show what it should"));
     await settled(name);
     await shot(name);
+    await fits(name);
   };
 
   // The types stand under tabs, the popular ones first.
@@ -163,6 +177,9 @@ async function main() {
   await visit("Problems", "/app/problems", () => page.getByRole("heading", { name: "Problems" }));
   await visit("Schedules", "/app/schedules", () => page.getByRole("heading", { name: "Schedules" }));
   await visit("Settings", "/app/settings/account", () => page.getByRole("heading", { name: "Settings" }));
+  await visit("Settings, branding", "/app/settings/branding", () => page.getByRole("heading", { name: "Your own address" }));
+  await visit("The home page", "/", () => page.getByRole("heading", { level: 1 }));
+  await visit("The example report", "/sample", () => page.getByText("This is an example."));
 }
 
 let broke;

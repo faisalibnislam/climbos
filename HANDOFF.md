@@ -2,7 +2,7 @@
 
 The owner's own notes on climbOS: what it does, where everything is and what is left. Not for customers. After every change, update "Current state", "Next steps" and "Change log", and commit it.
 
-Last updated: 2026-12-24
+Last updated: 2026-12-27
 
 ## What climbOS is
 
@@ -242,6 +242,7 @@ There is one engine, in TypeScript. Prompts, people and prices are in `packages/
 
 ## Current state
 
+- **In the working tree, not committed and not live: the interface polish of 2026-12-27** (the owner asked for fixes only, no commit or release). About 50 files in `apps/web`, `packages/engine/src/figures.ts` and `scripts/web-check.mjs`. The design is unchanged. The report, with pictures, is in `~/Downloads/climbOS UI polish 2026-12-27/REPORT.md`. A release needs the runner and the website (report styles changed), and the next Mac build. Convex can stay.
 - **Live since 2026-12-27: runner and website at 261ba268 (engine 8), Convex at ae4fb038 (nothing changed there since), runner image `fair-261ba268`** (to go back: 372be50d on Vercel and the runner image `sound-372be50d`, since ae4fb038 splits the sound unfairly; Convex can stay, and must stay once a problem is joined, because an older version refuses the state `joined`), with sales and sign-up still off: credits and the four packages in the backend, app, API, MCP, assistant, docs, pricing page and terms; the Mac app for the owner and the owner's teams only; an Admin that holds thousands (Overview, lists by 50, a page for each team, what needs a person); a check against scripts (Cloudflare Turnstile); sign-up that opens only when payments, the check, Claude's key and mail are there; and a pause of new tests and sales at the last 5% of Claude's monthly limit. Looked at on localhost, desktop, phone and dark. Not tried with Polar's sandbox or a real Turnstile key. In the API `spend_limit_usd`, `charged_usd` and `balance_usd` became `credits_limit`, `credits_used` and `credits`; the old limit is refused with an explanation. Checked live: 93 public pages, the pricing page in credits, Admin (Overview, Teams, Invites, Claude and cost, API and MCP), Credits and New test signed in, no runtime errors; `days:fill` was run once and its totals match the tables (1 person, 1 team, 13 tests, 813 calls). To go back: redeploy 12765f82 on Vercel and the image `audits-5a7cfcb3` on Fly; the backend only gained tables and indexes. One real test ran on the new image: airly.io, 5 visitors, under 5 minutes, C 77, 39 calls, $0.87 at Anthropic, which is 178 credits against an estimate of 220.
 - Polar: organization `space-cherries-llc` with four private products, one for each package. Private matters: bought in Polar's own portal, an order would not name a team. Still to do by the owner: payout account, the checkout key, and sending it for review. Then `POLAR_TOKEN`, `POLAR_WEBHOOK_SECRET`, `POLAR_ORG` and `POLAR_PRODUCTS` (`{"10":"…","30":"…","50":"…","100":"…"}`) go on Convex. Nothing is on sale until all four products are there.
 - hello@climbos.app receives and sends through Resend since 2026-12-24 (a test message arrived). climbos.app's DNS is at Cloudflare, not Vercel.
@@ -307,6 +308,8 @@ To bring email verification back, revert the commit that removed it.
 
 ## Next steps
 
+- Release the interface polish once the owner says yes.
+- For the owner to decide (polish): the quote card that covers "Picking a tea" on the home page at 768 to 850 px; the "Last tested" date that is cut short on phones; the narrow setting and schedule rows on phones.
 - After the next test with two groups: see that it is quick now. The trial of `doors.ts` on the server was without Claude.
 - One real test each of an email and a proposal: their words to the writer and the readers changed on 2026-12-26 and weren't tried with the real Claude.
 - Left open from the security review of 2026-12-25, none urgent: a site that isn't the team's own can still send a very large page through `route.fetch` (`politely` in `browser.ts`); each test in a process of its own, so that a crash ends only that test; `intake.spentIn` reads whole requests, so split `input` off before audit requests open to others; panels and projects per team have no ceiling.
@@ -376,6 +379,7 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-27: Interface polish, not released. Fixed: pages wider than the window; step titles squeezed to one letter per line at 768; the sidebar and the Visitors tab in low windows; iPhones zooming into fields (16 px there only, in `globals.css`); waits that never ended after an error; focus that did not go back when a dialog closed; tables the keyboard could not scroll; sliding rows and the assistant's button hiding what the keyboard is on; smooth scrolling despite "reduce motion" (`lib/calm.ts`). `web-check.mjs` now fails when a page is wider than its window. Five report fingerprints in the engine's tests were renewed, for style changes only.
 - 2026-12-27: Who has their sound on is split fairly (live the same day, 261ba268). The first full test on engine 8 showed the fault: women and men take turns in the owner's group, so every second place gave sound to 13 women and 0 men. `sound.ts` now makes two halves that are as alike as possible (gender, phone or computer, access need, age, frame of mind, skill, patience) by swapping people between them; the same group is always split the same way. The 25 people: 7 women and 6 men on, 6 and 6 off. `settleSound` notes it on each visit before anyone sets off, in the second group too. A retest sends the people who hit the problem, so half of those bothered by a sound would have been deaf to it: `Setup.soundOff` now names whose is off. Someone with the sound off is told so, because two of them took the site's sound icon for music starting.
 - 2026-12-27: Second full test after the sound choice: evileyeremedy.com, the same 25 people (1c9b485e, engine 8). 79 (C) again. The music went from first Critical (25 people) to third, High (13, all with their sound on). The hidden price (20) and the form that asks for contact details first (17) are the Critical ones.
 - 2026-12-27: Released ae4fb038: Convex (no change to the tables), runner (`half-ae4fb038`, switched while no test played), website. Checked live: 93 public pages, no runtime errors, engine 8 on the server.

@@ -85,7 +85,7 @@ export function Pair({ id }: { id: string }) {
         {!isTrip && all.map((s) => s && <ButtonLink key={s.uuid} href={`/app/tests/${s.uuid}`}>{name(s, s.side)}</ButtonLink>)}
         {((data?.every((d) => d.mine) ?? false) || manages(role)) && <Menu trigger={<IconButton name="ellipsis" title="More" />} items={[{ title: all.length > 2 ? `Delete all ${all.length} reports…` : all.length < 2 ? "Delete this report…" : "Delete both reports…", danger: true, onClick: () => setDeletes(true) }]} />}
       </PageHeader>
-      <Scroll width="max-w-[1080px]">
+      <Scroll reach width="max-w-[1080px]">
         <div className="flex flex-col gap-6">
           {failed && <Notice text={failed} />}{busy && <Waiting text={doing} />}
           {isCampaign ? <CampaignCard ad={ad} page={page} emails={emails} open={(uuid) => `/app/tests/${uuid}`} /> : isTrip ? <JourneyCard ad={ad} page={page} /> : html ? <><style>{look}</style><div className="rf" dangerouslySetInnerHTML={{ __html: underPage(html) }} /></> : ready && data ? (data.length < 2 ? <Empty icon="code-compare" title="Only one side is left" text="The other report was deleted, so there is nothing to compare." /> : <Empty icon="code-compare" title="These reports can’t be compared" text="One of them has no grade or no written findings. Open each report on its own instead." />)

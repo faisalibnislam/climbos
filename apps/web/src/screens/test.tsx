@@ -14,7 +14,7 @@ import { describeChatTest } from "@/lib/chat-link";
 import { draft, type TeamId, useApp, manages, spends } from "./app";
 import { LiveDetail, liveWords, stageOf, unfinishedText } from "./live";
 import { type Halt, LiveHill } from "./live-hill";
-import { calm } from "./result-hill";
+import { calm } from "@/lib/calm";
 import { hillButton, hillDark, hillLight } from "@/ui/hill";
 import { wordsOf } from "@/lib/test-types";
 import { Report } from "./report";
@@ -114,7 +114,7 @@ export function Live({ run, info, again }: { run: Run; info: Stored; again: () =
       <div className="min-w-0 flex-1 basis-50"><p className="font-semibold">{{ owner: aiBusy ? "The AI service is busy" : "Paused", limit: "The limit is reached", credit: "The team is out of credits", month: "climbOS has reached its limit for this month" }[info.pause ?? "owner"]}</p><p className="text-fg-2">{{ owner: aiBusy ? `The test paused itself. ${rest} Resume it in a few minutes.` : held ? `${rest} The test won’t start until someone resumes it.` : rest, limit: held ? rest : `${done} of ${plural(all, who.one)} are done. The report itself takes a few more credits.`, credit: `${credit.ask}, then continue. ${rest}`, month: me.staff ? `Raise the limit in Admin, then continue. ${rest}` : `${rest} Continue when climbOS has raised its limit.` }[info.pause ?? "owner"]}</p></div>
       {runs && info.pause === "limit" && done > 0 && <Button disabled={busy} onClick={() => void control("finish")}>Finish with {done}</Button>}
       {info.pause === "limit" && !manages(role) ? <p className="text-meta text-fg-2">An owner or admin can let it use more.</p> : runs && <>
-      {info.pause === "limit" && <Select label="Add" value={extra} options={[5, 10, 20, 50]} title={(n) => `${(n * 100).toLocaleString("en-US")} more`} onChange={setExtra} className="w-28" />}
+      {info.pause === "limit" && <Select label="Add" value={extra} options={[5, 10, 20, 50]} title={(n) => `${(n * 100).toLocaleString("en-US")} more`} onChange={setExtra} className="w-34" />}
       {info.pause === "credit" && credit.buys && <ButtonLink href="/app/settings/credits">Buy credits</ButtonLink>}
       {(info.pause === "credit" || info.pause === "month") && me.staff && <ButtonLink href="/app/admin">Open Admin</ButtonLink>}
       <Button kind="primary" disabled={busy || ending || on !== null} onClick={() => void control("resume", info.pause === "limit" ? Math.max(info.limit, info.charged) + extra * DOLLAR : undefined)}>{on ?? (info.pause === "owner" ? "Resume" : "Continue")}</Button>
@@ -127,7 +127,7 @@ export function Live({ run, info, again }: { run: Run; info: Stored; again: () =
         {info.cost !== null && !chat && <Tip text="What Anthropic charged so far. Only you see this"><span className="tabular-nums text-fg-2" tabIndex={0}>{money(info.cost)} at Anthropic</span></Tip>}
         {info.pair && togetherName(info.relation) && <ButtonLink icon="arrow-right" href={`/app/compare/${info.pair}`}>{togetherName(info.relation)}</ButtonLink>}
       </PageHeader>
-      <div className="relative min-h-0 flex-1 overflow-y-auto">
+      <div className="relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto">
         {/* Whatever waits for the person comes before the hill. */}
         {(paused || error || forChat) && <div className="px-gutter py-4"><div className={cx("mx-auto flex flex-col gap-3", WIDE)}>{error && <Notice text={error} />}{paused && pausedCard}{forChat && link && <ChatLink app={chat!} link={link} />}</div></div>}
         <LiveHill run={run} info={info} halt={halt} stage={stage ?? ""} picked={picked} onPick={follow} onMore={() => below("live-people")} controls={controls} />

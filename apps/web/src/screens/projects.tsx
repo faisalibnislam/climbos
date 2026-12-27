@@ -110,7 +110,7 @@ export function Project({ host }: { host: string }) {
     <>
       {sheet === "rename" && data.project !== null && <RenameProject host={data.host} name={data.project} onClose={() => setSheet(null)} />}
       {sheet === "preview" && <PreviewSheet live={`https://${data.host}`} onClose={() => setSheet(null)} />}
-      <div className="relative min-h-0 flex-1 overflow-y-auto">
+      <div className="relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto">
         <WebsiteTop host={data.host} about={data.about} graded={graded} move={data.move} report={report} elsewhere={Boolean(data.tests[0]?.subject)} running={running} tags={tags} actions={actions} />
         <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-8 px-gutter pb-28 pt-7">
           {failed && <Notice text={failed} />}
@@ -129,13 +129,13 @@ export function Project({ host }: { host: string }) {
 const TOP = 3;
 /** The three problems of this website to fix first, each with its fix and buttons, and the way to all of them. */
 function OpenProblems({ host, quiet }: { host: string; /** The newest test isn't of the website, so without a problem there is nothing to say here. */ quiet: boolean }) {
-  const { team } = useApp(), { data } = useData("problems.list", { team }), { mark, told } = useMarked(), open = data?.filter((p) => p.state === "open" && bare(p.host) === bare(host)).sort(worstFirst);
+  const { team } = useApp(), { data, error: lost } = useData("problems.list", { team }), { mark, told } = useMarked(), open = data?.filter((p) => p.state === "open" && bare(p.host) === bare(host)).sort(worstFirst);
   if (quiet && !open?.length) return told;
   return (
     <div>
       {told}
       <Card title={open?.length ? (quiet ? (isNamed(host) ? "Open problems" : "Open problems on the website") : "Fix these first") : "Open problems"} action={open && open.length > TOP ? <Link href={`/app/problems?site=${encodeURIComponent(host)}`} className={cx(textLink, "text-meta font-medium")}>All {open.length} open problems</Link> : undefined}>
-        {!open ? <Pad><Waiting text="Loading problems" /></Pad> : !open.length ? <Row title="Nothing to fix right now" note="What the next full test finds is listed here, the worst first." /> : <ul className="divide-y divide-line">{open.slice(0, TOP).map((p, n) => <ProblemItem key={p.key} p={p} first={n === 0} here onFixed={(x) => mark(x, true)} />)}</ul>}
+        {!open ? <Pad>{lost ? <Notice text={lost.message} /> : <Waiting text="Loading problems" />}</Pad> : !open.length ? <Row title="Nothing to fix right now" note="What the next full test finds is listed here, the worst first." /> : <ul className="divide-y divide-line">{open.slice(0, TOP).map((p, n) => <ProblemItem key={p.key} p={p} first={n === 0} here onFixed={(x) => mark(x, true)} />)}</ul>}
       </Card>
     </div>
   );

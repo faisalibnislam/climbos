@@ -15,7 +15,7 @@ export function Shop({ page, hot, mark, onFind, onOrder, typed }: Props) {
   return (
     <div className="shop">
       <header><Larkmoor style={{ height: "calc(34 * var(--u))", width: "auto", marginRight: "auto" }} /><span {...at("teas")}>Teas</span><span {...at("subscribe")}>{say("subscribe", "Subscribe")}</span><span {...at("about")}>About</span><span>Basket</span></header>
-      <main>
+      <div className="main">
         {page === "home" && <>
           <div className="hero">
             <div><h3>Loose tea, posted to you in tins</h3><p>Twelve teas from <span {...at("farms")}>{say("farms", "four family farms")}</span>. Order one tin, or have a new one arrive each month.</p>
@@ -35,7 +35,7 @@ export function Shop({ page, hot, mark, onFind, onOrder, typed }: Props) {
           <h3>Your basket</h3><div {...at("tin", "row")}><span>1 tin</span><span>$14.00</span></div><div {...at("delivery", "row")}><span>Delivery and handling</span><span>$9.50</span></div><div className="row"><b>Total</b><b>$23.50</b></div>
           <div {...at("email", "field")}>Email<span>{typed}</span></div><div className="field">Address<span /></div><div style={{ marginTop: "calc(18 * var(--u))" }}>{onOrder ? <button type="button" onClick={onOrder} {...at("place", "btn")}>Place order</button> : <span {...at("place", "btn")}>Place order</span>}</div>
         </>}
-      </main>
+      </div>
     </div>
   );
 }

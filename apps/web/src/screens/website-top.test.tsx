@@ -12,7 +12,8 @@ const draw = (scores: number[], running?: string) => renderToStaticMarkup(<Websi
 
 test("the latest grade leads to its report, and says how it moved since the test before", () => {
   const out = draw([74, 84, 66]);
-  expect(out).toMatch(/aria-label="Grade C, 74 of 100\. Read the latest report"[^>]*href="\/app\/tests\/t0"/);
+  // What a screen reader says holds every word that is shown, so someone can also ask for the link by saying them.
+  expect(out.match(/<a[^>]*href="\/app\/tests\/t0".*?<\/a>/)![0].replace(/<span aria-hidden.*?<\/span><\/span>/, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).toBe("Grade C, 74 of 100 Tested Dec 20, 2026 Read the latest report");
   expect(out).toContain("Down 10 points"); expect(out).toContain("Grades: 66, 84, 74"); expect(out).toContain("Last 3 grades");
   expect(draw([84, 74])).toContain("Up 10 points"); expect(draw([84.2, 80])).toContain("About the same");
 });

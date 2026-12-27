@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { reachOf, type Weight } from "@climbos/cloud/audiences";
 import { REGRADED, changes, compare, completed, everyVisit, groupKinds, letter, title, whole, type GroupKind, type Run, type Setup, type Visit } from "@climbos/engine";
+import { calm } from "@/lib/calm";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { download as fetchFile } from "@/lib/download";
 import { plural, when } from "@/lib/format";
@@ -107,7 +108,7 @@ function Combined({ study, running }: { study: Study; running: boolean }) {
   // Comments on the combined report sit with its first remaining test, apart from that test's own threads.
   const home = study.audiences.find((a) => a.test)?.run;
   const label = useCallback((a: Anchor) => a.kind === "finding" ? parts.flatMap((p) => p.run.analysis?.findings ?? []).find((f) => (f.problem ?? f.id) === a.key || f.id === a.key)?.title ?? "A problem" : a.kind === "text" ? "A highlight" : "The combined report", [parts]);
-  const jump = useCallback((a: Anchor) => { if (a.kind === "finding") { go("findings"); setTimeout(() => document.getElementById(`m-${a.key}`)?.scrollIntoView({ block: "start", behavior: "smooth" }), 120); } }, []); // eslint-disable-line react-hooks/exhaustive-deps -- `go` only writes the address
+  const jump = useCallback((a: Anchor) => { if (a.kind === "finding") { go("findings"); setTimeout(() => document.getElementById(`m-${a.key}`)?.scrollIntoView({ block: "start", behavior: calm() ? "auto" : "smooth" }), 120); } }, []); // eslint-disable-line react-hooks/exhaustive-deps -- `go` only writes the address
   const page = (
     <>
       <PageHeader width={WIDTH} title={subject?.title ?? called(study)} subtitle={`${subject ? `${typeLook(subject.type).title} for ${called(study)} · ` : ""}${plural(study.audiences.length, "audience")} · ${when(study.createdAt)}`} tabs={<Tabs tabs={tabs} value={tab} onChange={(t) => go(t)} />}>
@@ -214,7 +215,7 @@ function Overview({ parts, color, weight, weigh, merged }: { parts: Part[]; colo
       </Section>
 
       <Section heading="Audiences side by side" note="Darker cells did better. Ratings are out of 5.">
-        <div className="overflow-x-auto rounded-card border border-line-2 p-4">
+        <div tabIndex={0} role="group" aria-label="Table" className="overflow-x-auto rounded-card border border-line-2 p-4">
           <table className="w-full tabular-nums">
             <thead><tr><th className="border-b border-line-2 pb-2 text-left text-meta font-medium text-fg-2">Measure</th>{parts.map((p) => <th key={p.uuid} className="border-b border-line-2 pb-2 pl-3 text-left text-meta font-medium text-fg-2"><span className="flex items-center gap-1.5"><span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: color(p) }} />{p.name}</span></th>)}</tr></thead>
             <tbody>{rows.map((r) => <tr key={r.measure.id}><td className="py-1.5 pr-3">{r.measure.title}</td>{r.cells.map((c, n) => <td key={parts[n]!.uuid} className="py-1 pl-3"><span className="block rounded-chip px-2 py-1" style={{ background: c.good === null ? undefined : `color-mix(in srgb, var(--leaf) ${Math.round(c.good * 55)}%, transparent)` }}>{c.text}</span></td>)}</tr>)}</tbody>
@@ -223,7 +224,7 @@ function Overview({ parts, color, weight, weigh, merged }: { parts: Part[]; colo
       </Section>
 
       {leave.length > 0 && <Section heading="Why visitors left" note="How many in each audience left for each reason.">
-        <div className="overflow-x-auto rounded-card border border-line-2 p-4">
+        <div tabIndex={0} role="group" aria-label="Table" className="overflow-x-auto rounded-card border border-line-2 p-4">
           <table className="w-full tabular-nums">
             <thead><tr><th className="border-b border-line-2 pb-2 text-left text-meta font-medium text-fg-2">Reason</th>{parts.map((p) => <th key={p.uuid} className="border-b border-line-2 pb-2 pl-3 text-right text-meta font-medium text-fg-2"><span className="inline-flex items-center gap-1.5"><span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: color(p) }} />{p.name}</span></th>)}</tr></thead>
             <tbody>{leave.map((r) => <tr key={r.reason} className="[&>td]:pt-2"><td>{r.title}</td>{r.counts.map((c, n) => <td key={parts[n]!.uuid} className={cx("pl-3 text-right", !c && "text-fg-2")}>{c} of {completed(parts[n]!.run).length}</td>)}</tr>)}</tbody>
@@ -317,12 +318,12 @@ function Compare({ study, parts, color }: { study: Study; parts: Part[]; color: 
 }
 
 function ShareStudy({ uuid, onClose }: { uuid: string; onClose: () => void }) {
-  const { team } = useApp(), { data } = useData("shares.ofStudy", { team, uuid }), { data: t } = useData("teams.get", { team }), { busy, error, act } = useAct();
+  const { team } = useApp(), { data, error: lost } = useData("shares.ofStudy", { team, uuid }), { data: t } = useData("teams.get", { team }), { busy, error, act } = useAct();
   const link = data ? (data.host ? `https://${data.host}/${data.share}` : `${location.origin}/r/${data.share}`) : null;
   return (
     <Sheet open title="Share the combined report" onClose={onClose} footer={<Button kind="primary" onClick={onClose}>Done</Button>}>
       <div className="flex flex-col gap-4">
-        {data === undefined ? <Waiting text="Looking for the link" /> : <div className="flex items-center justify-between gap-4"><div><p>Anyone with the link</p><p className="text-meta text-fg-2">They see every audience’s results, without the cost or your team.</p></div><Switch label="Share with a link" disabled={busy} on={Boolean(data)} onChange={(on) => void act(async () => { await call(on ? "shares.createStudy" : "shares.removeStudy", { team, uuid }); refresh("shares.ofStudy"); })} /></div>}
+        {data === undefined ? (lost ? <Notice text={lost.message} /> : <Waiting text="Looking for the link" />) : <div className="flex items-center justify-between gap-4"><div><p>Anyone with the link</p><p className="text-meta text-fg-2">They see every audience’s results, without the cost or your team.</p></div><Switch label="Share with a link" disabled={busy} on={Boolean(data)} onChange={(on) => void act(async () => { await call(on ? "shares.createStudy" : "shares.removeStudy", { team, uuid }); refresh("shares.ofStudy"); })} /></div>}
         {link && <div className="flex gap-2"><Field label="Link" value={link} onChange={() => {}} readOnly onFocus={(e) => e.currentTarget.select()} /><Copy text={link} label="Copy link" kind="primary" /></div>}
         {error && <Notice text={error} />}
         <p className="text-meta text-fg-2">{t?.branding?.on ? `The page carries the ${t.branding.company} branding.` : "You can put your own logo and address on shared reports."} <ButtonLinkText href="/app/settings/branding">Branding</ButtonLinkText></p>

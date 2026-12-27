@@ -15,14 +15,14 @@ const MANY = 8;
 
 /** Asks which problem this one is. The likeliest come first, and nothing is chosen for the person. */
 export function SameAs({ p, onClose }: { p: Problem; onClose: () => void }) {
-  const { team } = useApp(), { data } = useData("problems.list", { team }), { busy, error, act } = useAct(), [to, setTo] = useState<string | null>(null), [find, setFind] = useState("");
+  const { team } = useApp(), { data, error: lost } = useData("problems.list", { team }), { busy, error, act } = useAct(), [to, setTo] = useState<string | null>(null), [find, setFind] = useState("");
   const all = data ? likeliest(p, data.filter((x) => x.host === p.host && x.state === "open")) : [], text = find.trim().toLowerCase(), found = text ? all.filter((x) => x.title.toLowerCase().includes(text)) : all, one = all.find((x) => x.key === to);
   const join = () => act(async () => { await call("problems.join", { team, key: p.key, into: to! }); reread(); onClose(); });
   return (
     <Sheet open title="The same as which problem?" onClose={onClose} onSubmit={() => { if (one && !busy) void join(); }} footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={!one || busy}>{busy ? "Joining…" : "Join them"}</Button></>}>
       <div className="flex flex-col gap-3">
         <p><span className="font-medium">“{p.title}”</span> joins the one you choose. You can separate them again.</p>
-        {!data ? <Waiting text="Loading problems" /> : !all.length ? <p className="text-fg-2">There is no other open problem on this website.</p> : <>
+        {!data ? (lost ? <Notice text={lost.message} /> : <Waiting text="Loading problems" />) : !all.length ? <p className="text-fg-2">There is no other open problem on this website.</p> : <>
           {all.length > MANY && <Search value={find} onChange={setFind} placeholder="Find a problem" />}
           <div role="radiogroup" aria-label="Problems on this website" className="flex max-h-80 flex-col gap-1.5 overflow-y-auto">
             {found.map((x) => <button key={x.key} type="button" role="radio" aria-checked={to === x.key} disabled={busy} onClick={() => setTo(x.key)} className={cx("flex items-start gap-2.5 rounded-control border px-3 py-2.5 text-left", to === x.key ? "border-leaf bg-lime-soft" : "border-line-2 hover:bg-hover")}>

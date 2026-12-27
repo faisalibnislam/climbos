@@ -93,7 +93,7 @@ export function SpeedTable({ speed }: { speed: PageSpeed[] }) {
   const cell = "px-3 py-2 text-right tabular-nums";
   return (
     <Card title="Speed per page" note={`Measured once in the test’s browser, not by real visitors.${noShift ? " Safari’s engine doesn’t report layout shift." : ""}`}>
-      <div className="overflow-x-auto">
+      <div tabIndex={0} role="group" aria-label="Table" className="overflow-x-auto">
         <table className="w-full min-w-[560px] text-meta">
           <thead className="text-fg-2"><tr><th className="px-3 py-2 text-left font-normal">Page</th><th className={cx(cell, "font-normal")}>Loaded</th><th className={cx(cell, "font-normal")}>Largest paint, desktop</th><th className={cx(cell, "font-normal")}>Largest paint, phone</th>{!noShift && <th className={cx(cell, "font-normal")}>Layout shift</th>}</tr></thead>
           <tbody>{pages.map((url) => { const d = at(url, "desktop"), p = at(url, "phone"); return (
@@ -125,7 +125,7 @@ export function CheckHistory({ host, uuid }: { host: string; uuid: string }) {
   return (
     <Card title="Check history" note={`The last ${data.tests.length} tests of ${host}, oldest first.`} action={<Select label="Show" value={show} options={["changed", "all"] as const} title={(s) => (s === "changed" ? "Checks that changed" : "Every check")} onChange={setShow} />}>
       {!rows.length ? <Pad><p className="text-fg-2">No check has changed across these tests.</p></Pad> : (
-        <div className="overflow-x-auto">
+        <div tabIndex={0} role="group" aria-label="Table" className="overflow-x-auto">
           <table className="w-full text-meta">
             <thead><tr><th className="px-3 py-2 text-left font-normal text-fg-2">Check</th>{data.tests.map((t) => <th key={t.uuid} className="px-1 py-2 font-normal"><Tip text={`${when(t.date)} · ${plural(t.pages, "page")}`}><a href={`/app/tests/${t.uuid}?tab=technical`} className={cx(textLink, "whitespace-nowrap", t.uuid === uuid && "font-semibold")}>{new Date(t.date).toLocaleDateString("en", { month: "short", day: "numeric" })}</a></Tip></th>)}</tr></thead>
             <tbody>{rows.map((c) => (

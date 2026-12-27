@@ -115,7 +115,7 @@ function Phases({ run, info }: { run: Run; info: Stored }) {
       {phases.map((p, n) => (
         <li key={p} aria-current={n === at ? "step" : undefined} className="flex min-w-0 flex-col gap-1.5">
           <div className={cx("h-1.5 overflow-hidden rounded-full", n < at ? "bg-leaf" : "bg-press")}>{n === at && <div className="slide h-full w-[35%] rounded-full bg-leaf" />}</div>
-          <span className={cx("text-meta leading-tight text-balance", n === at ? "font-medium text-fg" : "text-fg-2")}>{n < at && <Icon name="check" size={10} className="mr-1 inline text-sage" />}<span>{p}</span>{n === at && left !== null ? ` · about ${plural(left, "minute")} left` : ""}</span>
+          <span className={cx("text-meta leading-tight text-balance @max-[340px]/page:text-[11px]", n === at ? "font-medium text-fg" : "text-fg-2")}>{n < at && <Icon name="check" size={10} className="mr-1 inline text-sage" />}<span>{p}</span>{n === at && left !== null ? ` · about ${plural(left, "minute")} left` : ""}</span>
         </li>
       ))}
     </ol>
@@ -147,7 +147,7 @@ export function Counters({ run }: { run: Run }) {
 export function Stage({ run, called, words, visit: v, following, onFollow }: { run: string; /** What the page of a step is called. */ called: (step: Visit["steps"][number]) => string; words: typeof WEBSITE_WORDS; visit: Visit; following: boolean; onFollow: () => void }) {
   const step = v.steps.at(-1), size = viewport(v.device), phone = v.device === "phone";
   return (
-    <section aria-label={`Watching ${v.persona.name}`} className="overflow-hidden rounded-panel border border-line-2 bg-surface">
+    <section aria-label={`Watching ${v.persona.name}`} className="@container/card overflow-hidden rounded-panel border border-line-2 bg-surface">
       <header className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
         <Badge person={v.persona} size={36} />
         <div className="min-w-0 flex-1">
@@ -157,9 +157,9 @@ export function Stage({ run, called, words, visit: v, following, onFollow }: { r
         {is(v.status, "browsing") && <Meter value={v.patienceLeft} className="w-24" label="Patience left" />}
         {!following && <button type="button" onClick={onFollow} className="rounded-control border border-line-2 px-2.5 py-1 text-meta hover:bg-hover">Follow whoever is active</button>}
       </header>
-      <div className={cx("grid gap-0", step && "md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]")}>
+      <div className={cx("grid gap-0", step && "@min-[440px]/card:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]")}>
         {step ? (
-          <div className="relative grid place-items-center border-b border-line bg-surface-2 p-3 md:border-r md:border-b-0">
+          <div className="relative grid place-items-center border-b border-line bg-surface-2 p-3 @min-[440px]/card:border-r @min-[440px]/card:border-b-0">
             <div className={cx("relative overflow-hidden rounded-control shadow-sm", phone ? "w-[220px]" : "w-full")}>
               <StepPicture run={run} visit={v} step={step} point={false} className="w-full" />
               {step.point && (
@@ -182,13 +182,13 @@ export function Stage({ run, called, words, visit: v, following, onFollow }: { r
             <div key={step.index} className="rise flex flex-col gap-2 border-b border-line p-4">
               <div className="flex items-center gap-2 text-meta text-fg-2"><Icon name={ACTION_ICON[step.act.action] ?? "arrow-right"} size={12} />Step {v.steps.length} · {did(step.act, words.left)}</div>
               <p className="relative rounded-card bg-hover/70 px-3.5 py-2.5 text-pretty">“{step.act.comment}”</p>
-              <div className={cx("flex items-center gap-1.5 text-meta", isNegative(step.act.mood) ? "text-amber" : "text-fg-2")}><Icon name={moodIcon[step.act.mood]} size={12} />Feels {lower(title("mood", step.act.mood))}{step.act.issue && <span className="truncate text-amber"> · {step.act.issue}</span>}</div>
+              <div className={cx("flex items-center gap-1.5 text-meta", isNegative(step.act.mood) ? "text-amber" : "text-fg-2")}><Icon name={moodIcon[step.act.mood]} size={12} /><span className="shrink-0">Feels {lower(title("mood", step.act.mood))}</span>{step.act.issue && <span className="truncate text-amber"> · {step.act.issue}</span>}</div>
             </div>
-            <ol aria-label="Earlier steps" className="max-h-[300px] min-h-0 flex-1 overflow-y-auto px-4 py-2">
+            <ol aria-label="Earlier steps" tabIndex={0} className="max-h-[300px] min-h-0 flex-1 overflow-y-auto px-4 py-2">
               {v.steps.slice(0, -1).reverse().map((s) => (
                 <li key={s.index} className="flex gap-2.5 py-1.5 text-meta">
                   <span className="w-5 shrink-0 text-right tabular-nums text-fg-2">{s.index + 1}</span>
-                  <div className="min-w-0"><div className="font-medium">{did(s.act, words.left)}</div><div className="text-fg-2">{s.act.comment}</div></div>
+                  <div className="min-w-0 break-words"><div className="font-medium">{did(s.act, words.left)}</div><div className="text-fg-2">{s.act.comment}</div></div>
                 </li>
               ))}
             </ol>

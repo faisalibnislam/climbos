@@ -241,4 +241,4 @@ const WHY_BEFORE = [
   { points: ["1 of 5 visitors hit it.", "They didn’t leave over it."], confidence: "Seen by 1 visitor." },
   { points: ["1 of 5 visitors hit it.", "They didn’t leave over it."], confidence: "Seen by 1 visitor." },
 ];
-const HTML_BEFORE = "b5a5e99410d410ed8f1f53005201acc65d95b4eba65e99c65ba89b5594076a55";
+const HTML_BEFORE = "ca3739bbb1e88371eef3ff018e84ea361c8cabe5664cd545efaa5aa8518b943e";

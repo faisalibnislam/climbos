@@ -5,6 +5,7 @@ import { cut } from "@climbos/cloud/cut";
 import { Popover } from "@base-ui/react/popover";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { calm } from "@/lib/calm";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { plural, when } from "@/lib/format";
 import { Avatar } from "@/ui/avatar";
@@ -152,7 +153,7 @@ export function useTextComments(root: RefObject<HTMLElement | null>, tab: string
 export function showQuote(root: HTMLElement | null, quote: string) {
   const range = root && findQuote(root, quote);
   if (!range) return false;
-  (range.startContainer.parentElement)?.scrollIntoView({ block: "center", behavior: "smooth" });
+  (range.startContainer.parentElement)?.scrollIntoView({ block: "center", behavior: calm() ? "auto" : "smooth" });
   return true;
 }
 
@@ -196,7 +197,7 @@ export function CommentsPanel() {
 function Where({ anchor }: { anchor: Anchor }) {
   const c = useComments()!;
   return (
-    <button type="button" onClick={() => c.jump(anchor)} className="flex min-w-0 items-center gap-1.5 rounded-tiny text-left text-meta text-fg-2 hover:text-fg">
+    <button type="button" onClick={() => c.jump(anchor)} className="flex min-w-0 max-w-full items-center gap-1.5 rounded-tiny text-left text-meta text-fg-2 hover:text-fg">
       <Icon name={KIND_ICON[anchor.kind]} size={11} className="shrink-0" /><span className="truncate">{c.label(anchor)}</span>
     </button>
   );
@@ -222,7 +223,7 @@ function NewThread({ anchor, people, quiet }: { anchor: Anchor; people: Person[]
 function ThreadCard({ thread: t, data, focused }: { thread: Thread; data: Data; focused: boolean }) {
   const c = useComments()!, { team } = useApp(), ref = useRef<HTMLElement>(null), { busy, error, act } = useAct(), [unfolded, setUnfolded] = useState(false);
   const person = (id: string | null) => data.people.find((p) => p.id === id), live = t.comments.filter((x) => !x.deleted), folded = Boolean(t.resolvedAt) && !focused && !unfolded;
-  useEffect(() => { if (focused) ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [focused]);
+  useEffect(() => { if (focused) ref.current?.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" }); }, [focused]);
   const change = (work: () => Promise<unknown>) => void act(async () => { await work(); refresh("comments.of"); });
   const assignee = person(t.assignee);
   return (

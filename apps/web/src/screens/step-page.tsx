@@ -27,15 +27,15 @@ export function StepPage({ run, id, at, onAt, onBack, watch, onFinding }: { run:
   const pages = !label || run.setup.subject || at === ENDS - 1 || (!same && /^\d+ pages$/.test(label)) ? "" : `${people.length === 1 ? "They were" : same ? "They were all" : "Most were"} on “${label}”.`;
   return (
     <div>
-      <header className="mx-auto w-full max-w-[1080px] px-gutter pt-6">
+      <header className="px-gutter pt-6"><div className="mx-auto w-full max-w-[1080px]">
         <Button size="large" icon="chevron-left" className="@max-[768px]/page:h-11" onClick={onBack}>Back to the report</Button>
         <h2 ref={heading} tabIndex={-1} className="mt-4 text-balance font-display text-[30px] leading-[1.1] tracking-[-0.015em] outline-none">{stepTitle(run, at, people)}</h2>
         {people.length > 0 && at < ENDS - 1 && <p className="mt-1.5 max-w-[72ch] text-pretty text-fg-2">{pages && `${pages} `}Why they left: {why.map((r) => `${lower(r.why)}${why.length > 1 ? ` (${r.n})` : ""}`).join(", ")}.</p>}
         <nav aria-label="How visits ended" className="mt-4 flex flex-wrap gap-1.5">
           {all.map((l) => <button key={l.n} type="button" aria-current={l.n === at ? "page" : undefined} disabled={!l.people.length} onClick={() => onAt(l.n)} className={cx("h-10 rounded-control border px-3 font-medium disabled:opacity-50 @max-[768px]/page:h-11", l.n === at ? "border-leaf bg-lime-soft text-fg" : "border-line-2 text-fg-2 enabled:hover:bg-hover enabled:hover:text-fg")}>{l.label} <span className="font-normal tabular-nums">{l.people.length}</span></button>)}
         </nav>
-      </header>
-      <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-10 px-gutter pb-12 pt-8">
+      </div></header>
+      <div className="px-gutter pb-12 pt-8"><div className="mx-auto flex w-full max-w-[1080px] flex-col gap-10">
         {people.length > 0 && <section className="flex flex-col gap-3">
           <h2 className="text-title">{at === ENDS - 1 ? "What they said at the end" : "What they saw last"}</h2>
           <ul className="grid gap-3.5 @min-[640px]/page:grid-cols-2 @min-[1024px]/page:grid-cols-3">{shown.map((v) => <Last key={v.id} run={run} id={id} visit={v} watch={watch} />)}</ul>
@@ -47,7 +47,7 @@ export function StepPage({ run, id, at, onAt, onBack, watch, onFinding }: { run:
           {!every && found.length > FIRST && <Button size="large" className="self-start @max-[768px]/page:h-11" onClick={() => setEvery(true)}>Show all {found.length} problems</Button>}
         </section>
         <Button size="large" icon="chevron-left" className="self-start @max-[768px]/page:h-11" onClick={onBack}>Back to the report</Button>
-      </div>
+      </div></div>
     </div>
   );
 }

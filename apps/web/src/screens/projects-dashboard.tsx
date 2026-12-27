@@ -49,7 +49,7 @@ export function Dashboard({ sites }: { sites: Site[] }) {
       </section>}
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-section-title">Every project</h2><Select label="Order" value={order} options={ORDERS} title={(o) => ORDER_NAME[o]} onChange={setOrder} className="w-48" /></div>
-        <div className="overflow-x-auto rounded-card border border-line-2">
+        <div tabIndex={0} role="group" aria-label="Table" className="overflow-x-auto rounded-card border border-line-2">
           <table className="w-full min-w-[860px] border-collapse text-left">
             <thead><tr className="text-meta text-fg-2 [&>th]:px-4 [&>th]:py-2.5 [&>th]:font-medium [&>th]:whitespace-nowrap"><th>Project</th><th>Grade</th><th>Change</th><th>Trend</th><th className="text-right">Open problems</th><th>Last test</th><th>Next test</th></tr></thead>
             <tbody>{rows.map((s) => <tr key={s.host} className="border-t border-line [&>td]:whitespace-nowrap [&>td]:px-4 [&>td]:py-2.5">

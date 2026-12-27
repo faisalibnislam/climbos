@@ -54,7 +54,7 @@ export function ProjectList({ find }: { find: string }) {
   const lines = (list: Site[]) => <ul>{list.map((s) => <SiteLine key={s.host} s={s} moves={moves} active={active(s)} dragging={dragging !== null && !q} onDragStart={() => setDragging(s.host)} onDrop={() => dropOn(s)} />)}</ul>;
   const here = path === "/app/projects";
   return (
-    <div className="flex min-h-0 flex-1 flex-col" onDragEnd={() => setDragging(null)}>
+    <div className="flex min-h-0 flex-1 flex-col [@media(max-height:600px)]:min-h-52 [@media(max-height:600px)]:shrink-0" onDragEnd={() => setDragging(null)}>
       <div className="group relative pb-1">
         <Link href="/app/projects" aria-current={here ? "page" : undefined} className={cx("flex h-8 items-center gap-2.5 rounded-control pl-2.5 pr-9 text-ui", here ? "bg-press font-medium text-fg" : "text-fg-2 hover:bg-hover hover:text-fg")}>
           <Icon name="globe" size={14} /><span className="flex-1">Projects</span>{sites && <span className="tabular-nums text-caption font-normal text-fg-2">{sites.filter((s) => !s.archived).length}</span>}

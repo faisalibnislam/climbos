@@ -48,7 +48,7 @@ function Sidebar() {
   const { data: credit } = useData("credits.balance", { team }, 20_000), { data: t } = useData("teams.get", { team }), free = t && t.pays !== "credit";
   const here = me.teams.find((t) => t.id === team)!;
   return (
-    <div className="flex h-full flex-col gap-3 px-3 pb-3">
+    <div className="flex h-full flex-col gap-3 px-3 pb-3 [@media(max-height:600px)]:overflow-y-auto">
       <div className="px-2.5 pb-1 pt-5 in-data-mac:pt-11"><Link href="/app" aria-label="climbOS, Home" className="inline-block rounded-tiny"><Logo size={18} /></Link></div>
       <div ref={field} data-find><SmartFind value={find} onChange={setFind} /></div>
       {spends(role) && <ButtonLink kind="primary" icon="plus" href="/app/new" aria-current={path === "/app/new" ? "page" : undefined} className="w-full">New test</ButtonLink>}
@@ -142,10 +142,11 @@ export function Shell({ first, early, children }: { first: Me; early?: Early; ch
   return (
     <AppContext value={app}><Tooltip.Provider delay={400}>
       <div className="flex h-dvh bg-shell">
-        <aside className="relative hidden shrink-0 md:block" style={{ width }}>{mac && <MacNav />}<Sidebar /><SidebarResizer width={width} onChange={setWidth} /></aside>
+        <aside aria-label="Sidebar" className="relative hidden shrink-0 md:block" style={{ width }}>{mac && <MacNav />}<Sidebar /><SidebarResizer width={width} onChange={setWidth} /></aside>
         <div className="flex min-w-0 flex-1 flex-col md:py-2 md:pr-2">
-          <div className="flex h-12 shrink-0 items-center gap-2 px-2.5 in-data-mac:pl-[76px] md:hidden"><IconButton name="bars" title="Menu" kind="ghost" onClick={() => setMenu(true)} /><Link href="/app" aria-label="climbOS, Home" className="rounded-tiny"><Logo size={16} /></Link>{spends(team.role) && <ButtonLink kind="primary" icon="plus" size="small" href="/app/new" className="ml-auto">New test</ButtonLink>}</div>
-          <main className="@container/page flex min-h-0 flex-1 flex-col overflow-hidden border-line-2 bg-surface max-md:border-t md:rounded-panel md:border"><Invites /><StartNote /><ConnectNote /><div key={team.id} className="flex min-h-0 flex-1 flex-col">{children}</div></main>
+          <header className="flex h-12 shrink-0 items-center gap-2 px-2.5 in-data-mac:pl-[76px] md:hidden"><IconButton name="bars" title="Menu" kind="ghost" onClick={() => setMenu(true)} /><Link href="/app" aria-label="climbOS, Home" className="rounded-tiny"><Logo size={16} /></Link>{spends(team.role) && <ButtonLink kind="primary" icon="plus" size="small" href="/app/new" className="ml-auto">New test</ButtonLink>}</header>
+          {/* A browser is content when a sliver of a focused control shows. In a row that slides sideways that hides which one it is. */}
+          <main onFocus={(e) => { if (e.target.matches(":focus-visible")) e.target.scrollIntoView({ block: "nearest", inline: "nearest" }); }} className="@container/page flex min-h-0 flex-1 flex-col overflow-hidden border-line-2 bg-surface max-md:border-t md:rounded-panel md:border"><Invites /><StartNote /><ConnectNote /><div key={team.id} className="flex min-h-0 flex-1 flex-col">{children}</div></main>
         </div>
       </div>
       <Dialog.Root open={menu} onOpenChange={setMenu}><Dialog.Portal><Dialog.Backdrop className="fixed inset-0 z-30 bg-scrim" /><Dialog.Popup aria-label="Menu" className="fixed inset-y-0 left-0 z-30 w-68 bg-shell shadow-lg outline-none" onClick={(e) => { if ((e.target as Element).closest("a")) setMenu(false); /* also the page already open */ }}><Sidebar /></Dialog.Popup></Dialog.Portal></Dialog.Root>

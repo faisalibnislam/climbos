@@ -15,6 +15,7 @@ import { Item } from "./problem-item";
 import { severity } from "./problems";
 import type { Stored } from "./test";
 import { Badge } from "./visitors";
+import { calm } from "@/lib/calm";
 
 /** The hill of a running test. The lowest terraces lie flat, so the words above them have room, and the right side climbs. */
 export const TOPS = [0.88, 0.82, 0.75, 0.62, 0.5, 0.4];
@@ -41,7 +42,6 @@ export function withoutFixes(report: string, quick: boolean): string {
 /** Whether the app draws the hill itself. */
 export const drawsHill = (run: Run) => climbable(run);
 export const first = (v: Visit) => v.persona.name.trim().split(/\s+/)[0]!;
-export const calm = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const RING = { good: "bg-[#5c8f2c]", mid: "bg-[#8d8f88]", bad: "bg-[#c8385a]" };
 /** A person on a hill: a button with a name. */

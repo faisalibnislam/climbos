@@ -1,6 +1,7 @@
 "use client";
 // Plays the six visits of the example report on the coded shop. The clicks and the patience come from a real run of the engine: apps/runner/sample.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { calm } from "@/lib/calm";
 import { cx, IconButton } from "@/ui/kit";
 import { Hill } from "./hill";
 import { Patience, Pointer } from "./mock/people";
@@ -53,7 +54,7 @@ export function Player() {
     return () => clearTimeout(t);
   }, [playing, at, who, last]);
   // On a phone the names scroll sideways. Moving only that row keeps the page where it is.
-  useEffect(() => { const row = tabs.current!, tab = row.children[who] as HTMLElement; row.scrollTo({ left: tab.offsetLeft - row.offsetLeft - 8, behavior: "smooth" }); }, [who]);
+  useEffect(() => { const row = tabs.current!, tab = row.children[who] as HTMLElement; row.scrollTo({ left: tab.offsetLeft - row.offsetLeft - 8, behavior: calm() ? "auto" : "smooth" }); }, [who]);
   const use = (next: () => void) => { touched.current = true; setPlaying(false); next(); };
 
   return (

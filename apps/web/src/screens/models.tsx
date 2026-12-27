@@ -46,7 +46,7 @@ const cell = "px-4 py-3 text-right tabular-nums align-top";
 export function ModelPrices({ prices }: { prices: Figures["models"] }) {
   return (
     <Card title="All the models" note="Anthropic’s prices for a million tokens, checked on December 24, 2026. A new model can notice other things, so compare grades within one model. Older ones than these cost the same or more and aren’t offered.">
-      <div className="overflow-x-auto"><table className="w-full min-w-160 text-left text-ui">
+      <div tabIndex={0} role="group" aria-label="Table" className="overflow-x-auto"><table className="w-full min-w-160 text-left text-ui">
         <thead><tr className="border-b border-line-2 text-meta text-fg-2"><th className="px-4 py-2.5 font-medium">Model</th>{["Speed", "Input", "Read again", "Output", "10 visits"].map((h) => <th key={h} className="px-4 py-2.5 text-right font-medium">{h}</th>)}</tr></thead>
         <tbody>{models.flatMap((m) => { const c = prices.find((x) => x.id === m.id); return c ? [{ ...m, ...c }] : []; }).map((m) => <tr key={m.id} className="border-b border-line last:border-0"><th scope="row" className="px-4 py-3 align-top font-medium">{m.title}<span className="block max-w-84 font-normal text-fg-2">{m.note}</span></th><td className={cell}>{m.speed}</td><td className={cell}>{perMillion(m.input)}</td><td className={cell}>{perMillion(m.cacheRead)}</td><td className={cell}>{perMillion(m.output)}</td><td className={cell}>{usd(m.visits)}</td></tr>)}</tbody>
       </table></div>

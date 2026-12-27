@@ -2,6 +2,7 @@
 // What you can test, picked the way the app asks: a tile with an icon for each, and below it the screen its visitors meet it on.
 // The tiles take turns while the section is on screen, until somebody picks one.
 import { Tabs } from "@base-ui/react/tabs";
+import { calm } from "@/lib/calm";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Icon, IconButton, type IconName } from "@/ui/kit";
@@ -24,7 +25,7 @@ export function Tests() {
     const o = new IntersectionObserver(([e]) => setSeen(e!.isIntersecting), { rootMargin: "-30% 0px" }); o.observe(box.current!); return () => o.disconnect();
   }, []);
   // On a phone the tiles are in a row that scrolls. Moving only that row keeps the page where it is.
-  useEffect(() => { const r = row.current!, t = r.children[at] as HTMLElement | undefined; if (t && r.scrollWidth > r.clientWidth) r.scrollTo({ left: t.offsetLeft - r.offsetLeft - 20, behavior: "smooth" }); }, [at]);
+  useEffect(() => { const r = row.current!, t = r.children[at] as HTMLElement | undefined; if (t && r.scrollWidth > r.clientWidth) r.scrollTo({ left: t.offsetLeft - r.offsetLeft - 20, behavior: calm() ? "auto" : "smooth" }); }, [at]);
   return (
     <Tabs.Root ref={box} value={on} onValueChange={(v) => { setPlaying(false); setOn(v as SceneId); }}>
       <Tabs.List ref={row} onPointerEnter={(e) => { if (e.pointerType === "mouse") setHeld(true); }} onPointerLeave={() => setHeld(false)} className="-mx-5 flex gap-2.5 overflow-x-auto px-5 pb-2 pt-1 sm:-mx-8 sm:px-8 lg:mx-0 lg:grid lg:grid-cols-3 lg:px-0">

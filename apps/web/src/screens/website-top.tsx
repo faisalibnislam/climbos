@@ -30,8 +30,8 @@ export function WebsiteTop({ host, about, graded, move, report, elsewhere, runni
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-x-8 gap-y-3">
-          {last ? <Link href={hrefOf(last)} aria-label={`Grade ${letter(last.score!)}, ${Math.round(last.score!)} of 100. Read the latest report`} className="group flex items-center gap-3 rounded-control">
-            <Grade letter={letter(last.score!)} size={44} /><span className="leading-tight"><span className="block font-semibold tabular-nums group-hover:underline">{Math.round(last.score!)} of 100</span><span className="text-meta text-fg-2">Tested {day(last.date)}</span></span>
+          {last ? <Link href={hrefOf(last)} className="group flex items-center gap-3 rounded-control">
+            <span aria-hidden className="contents"><Grade letter={letter(last.score!)} size={44} /></span><span className="leading-tight"><span className="block font-semibold tabular-nums group-hover:underline"><span className="sr-only">Grade {letter(last.score!)}, </span>{Math.round(last.score!)} of 100</span><span className="text-meta text-fg-2">Tested {day(last.date)}</span></span><span className="sr-only">Read the latest report</span>
           </Link> : report ? <Link href={`/app/tests/${report.uuid}`} className="group flex items-center gap-3 rounded-control">
             {report.score !== null && <Grade letter={letter(report.score)} size={44} />}<span className="leading-tight"><span className="block font-semibold tabular-nums group-hover:underline">{gradeOf(report)}</span><span className="text-meta text-fg-2">{calledReport(report)}, tested {day(report.date)}</span></span>
           </Link> : <p className="text-fg-2">{isNamed(host) ? "Each test here has a grade of its own." : elsewhere ? "A finished test of the website gives it a grade." : "No grade yet. A finished test of the website gives it one."}</p>}

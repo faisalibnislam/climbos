@@ -280,7 +280,7 @@ function Starting() {
   return (
     <>
       {world && <WorldSheet onClose={() => setWorld(false)} onDone={(id) => { setWorld(false); setComing(id); set(!single && d.sets.length > 1 ? { sets: [...d.sets.filter((x) => x !== id), id].slice(-MOST_AUDIENCES) } : { set: id, sets: [] }); }} />}
-      <div ref={box} className="relative min-h-0 flex-1 overflow-y-auto">
+      <div ref={box} className="relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto">
         <StepsRow step={step} told={told} names={names} text={page ? "Add it here. The rest is filled in for you." : two ? "Two addresses are enough. The rest is filled in for you." : "An address is enough. The rest is filled in for you."} onStep={(n) => open(n)} />
         <form ref={body} id={FORM} className="mx-auto flex w-full max-w-[calc(760px+2*var(--spacing-gutter))] flex-col gap-7 px-gutter pb-12 pt-7" onSubmit={(e) => { e.preventDefault(); /* A dialog's own form isn't this one. */ if (e.target === e.currentTarget) next(); }}>
           {broke && <Notice tone="amber" text={me.staff ? "This team has no credits. Give it some in Admin, or choose that climbOS pays." : `This team has no credits left. ${credits.ask}.`}>{me.staff && <Link href="/app/admin" className="font-medium underline underline-offset-2">Open Admin</Link>}{!me.staff && credits.buys && <ButtonLink size="small" href="/app/settings/credits">Buy credits</ButtonLink>}</Notice>}

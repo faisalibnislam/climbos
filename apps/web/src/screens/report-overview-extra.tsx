@@ -1,7 +1,7 @@
 "use client";
 // The Overview's view past this one test: the site's grade over time with what the team changed on it, and how it stands against the team's other sites.
 import Link from "next/link";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { gradeScale, benchmark, kindOf, letter, scorecard, type Run } from "@climbos/engine";
 import { useData } from "@/lib/call";
 import { useWords } from "@/lib/test-types";
@@ -38,12 +38,14 @@ export function SiteContext({ run, info }: { run: Run; info: Stored }) {
 type Point = { uuid: string; date: number; score: number };
 /** One axis: grade from the lowest band shown to 100. Dates are spaced by time, so a long gap looks long. */
 function Trend({ points, notes, current }: { points: Point[]; notes: Note[]; current: string }) {
-  const w = useWords(), W = 720, H = 210, left = 34, right = 16, top = 26, bottom = 30, low = Math.max(0, Math.min(60, Math.floor((Math.min(...points.map((p) => p.score)) - 5) / 10) * 10));
+  const box = useRef<HTMLElement>(null), [W, setW] = useState(720);
+  useLayoutEffect(() => { const el = box.current!, fit = () => setW(Math.max(260, Math.min(720, el.clientWidth - 24))), seen = new ResizeObserver(fit); fit(); seen.observe(el); return () => seen.disconnect(); }, []);
+  const w = useWords(), H = 210, left = 34, right = 16, top = 26, bottom = 30, low = Math.max(0, Math.min(60, Math.floor((Math.min(...points.map((p) => p.score)) - 5) / 10) * 10));
   const sorted = [...notes].sort((a, b) => a.at - b.at), first = Math.min(points[0]!.date, ...sorted.map((n) => n.at)), last = Math.max(points.at(-1)!.date, ...sorted.map((n) => n.at)), span = Math.max(1, last - first);
   const x = (t: number) => left + ((t - first) / span) * (W - left - right), y = (g: number) => top + (1 - (g - low) / (100 - low)) * (H - top - bottom);
   const lines = [low, ...[60, 70, 80, 90].filter((g) => g > low), 100];
   return (
-    <figure className="m-0 rounded-card border border-line-2 p-3">
+    <figure ref={box} className="m-0 rounded-card border border-line-2 p-3">
       <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full overflow-visible" role="group" aria-label={`Grades, oldest first: ${points.map((p) => `${Math.round(p.score)} on ${day(p.date)}`).join(", ")}`} style={{ fontVariantNumeric: "tabular-nums" }}>
         {lines.map((g) => <g key={g} className="text-fg-3"><line x1={left} x2={W - right} y1={y(g)} y2={y(g)} stroke="currentColor" strokeOpacity={0.25} /><text x={left - 6} y={y(g) + 4} textAnchor="end" fontSize={11} fill="currentColor">{g}</text></g>)}
         {sorted.map((n, i) => <g key={n.id} className="text-fg-2"><line x1={x(n.at)} x2={x(n.at)} y1={top - 6} y2={H - bottom} stroke="currentColor" strokeDasharray="3 3" strokeOpacity={0.6} /><circle cx={x(n.at)} cy={top - 14} r={8} fill="currentColor" fillOpacity={0.15} /><text x={x(n.at)} y={top - 10} textAnchor="middle" fontSize={10.5} fontWeight={600} fill="currentColor">{i + 1}</text><title>{`${day(n.at)}: ${n.text}`}</title></g>)}

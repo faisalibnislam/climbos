@@ -60,7 +60,8 @@ export function LiveHill({ run, info, halt, stage, picked, onPick, onMore, contr
   const place = new Map(stood.flatMap((s, n) => s.shown.map((v, i) => [v.id, { n, i, k: s.shown.length + (s.more ? 1 : 0) }] as const)));
   const says = (v: Visit) => { const s = v.steps.at(-1); return is(v.status, "waiting") ? "waiting to start" : is(v.status, "browsing") ? (s ? `step ${v.steps.length}: ${s.act.comment}` : "arriving") : is(v.status, "interview") ? "answering questions" : is(v.status, "finished") ? leftWords(run.setup, v) : is(v.status, "stopped") ? "stopped" : "couldn’t finish"; };
   // One person after another on a terrace: side by side with room, on top of each other without.
-  const spot = (i: number, k: number) => ({ "--x": `${(i - (k - 1) / 2) * 54}px`, "--y": `${-i * 46}px` }) as React.CSSProperties;
+  // Side by side, the first and last terrace are close to an edge, so a group there moves in until everyone is whole.
+  const spot = (n: number, i: number, k: number) => ({ "--x": `clamp(${i * 54 + 34}px - ${((n + 0.5) / TOPS.length) * 100}cqw, ${(i - (k - 1) / 2) * 54}px, ${(1 - (n + 0.5) / TOPS.length) * 100}cqw - ${(k - 1 - i) * 54 + 34}px)`, "--y": `${-i * 46}px` }) as React.CSSProperties;
   const shift = "block transition-transform duration-[900ms] ease-in-out motion-reduce:transition-none translate-y-(--y) @min-[1180px]:translate-x-(--x) @min-[1180px]:translate-y-0";
   return (
     <HillScene flow night label="How far everyone is" tops={TOPS} words={<>
@@ -77,14 +78,14 @@ export function LiveHill({ run, info, halt, stage, picked, onPick, onMore, contr
           const there = !is(v.status, "finished") && !is(v.status, "stopped") && !("failed" in v.status), said = talk.has(v.id) ? v.steps.at(-1)!.act.comment : null;
           return (
             <Stand key={v.id} tops={TOPS} n={p.n} className={cx(said && "z-[1]")}>
-              <span className={shift} style={spot(p.i, p.k)}>
+              <span className={shift} style={spot(p.n, p.i, p.k)}>
                 {said && <span aria-hidden className="absolute bottom-full left-1/2 mb-2.5 hidden w-[min(200px,15cqw)] -translate-x-[calc(50%+var(--x))] rounded-control bg-white px-2.5 py-1.5 text-meta text-[#171f13] shadow-[0_6px_18px_rgb(0_0_0/0.25)] @min-[1180px]:block"><b className="font-semibold">{first(v)}</b> <span dir="auto" className="line-clamp-2">“{said}”</span></span>}
                 <Face visit={v} label={`${v.persona.name}, ${says(v)}`} on={v.id === picked} dim={!there} plain={there} tab={v === tab ? 0 : -1} onClick={() => onPick(v.id)} />
               </span>
             </Stand>
           );
         })}
-        {stood.map((s, n) => s.more > 0 && <Stand key={`more${n}`} tops={TOPS} n={n}><span className={shift} style={spot(s.shown.length, s.shown.length + 1)}><More n={s.more} label={`${s.more} more here. See everyone below`} tab={-1} onClick={onMore} /></span></Stand>)}
+        {stood.map((s, n) => s.more > 0 && <Stand key={`more${n}`} tops={TOPS} n={n}><span className={shift} style={spot(n, s.shown.length, s.shown.length + 1)}><More n={s.more} label={`${s.more} more here. See everyone below`} tab={-1} onClick={onMore} /></span></Stand>)}
       </div>}
       {people.length > 0 && <p className="absolute bottom-3 right-gutter hidden rounded-chip bg-[#0e1408]/85 px-2 py-1 text-meta text-white @min-[1180px]:block">The higher someone stands, the more steps they have taken. Faded people have left.</p>}
     </HillScene>

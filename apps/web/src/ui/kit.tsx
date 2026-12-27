@@ -51,7 +51,7 @@ export const textLink = "rounded-tiny text-sage hover:underline underline-offset
 /** A link inside a sentence, where color alone doesn't set it apart. */
 export const inlineLink = "rounded-tiny text-sage underline underline-offset-2";
 
-const frame = "w-full rounded-control border border-line-3 bg-surface px-3 text-ui text-fg outline-none placeholder:text-fg-3 focus:border-sage focus:ring-3 focus:ring-sage/20 disabled:opacity-55";
+const frame = "w-full max-w-full rounded-control border border-line-3 bg-surface px-3 text-ui text-fg outline-none placeholder:text-fg-3 focus:border-sage focus:ring-3 focus:ring-sage/20 disabled:opacity-55";
 /** On a slow connection people type before the page's code has loaded. This picks up what is already there. */
 function useTypedEarly(ref: { current: HTMLInputElement | HTMLTextAreaElement | null }, value: string, onChange: (v: string) => void) {
   const first = useRef({ value, onChange });
@@ -88,7 +88,7 @@ export function Search({ value, onChange, placeholder, className, ...p }: { valu
     <div className={cx("relative", className)}>
       <Icon name="magnifying-glass" size={13} className="pointer-events-none absolute left-2.5 top-2.5 text-fg-3" />
       <Field label={placeholder} placeholder={placeholder} value={value} onChange={onChange} className="!border-line-2 !pl-8 !pr-8 placeholder:text-fg-2" onKeyDown={(e) => { if (e.key === "Escape") onChange(""); }} {...p} />
-      {value && <button type="button" aria-label="Clear search" onClick={() => onChange("")} className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-tiny text-fg-2 hover:bg-hover"><Icon name="xmark" size={11} /></button>}
+      {value && <button type="button" aria-label="Clear search" onClick={() => onChange("")} className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-tiny text-fg-2 after:absolute after:-inset-1.5 hover:bg-hover"><Icon name="xmark" size={11} /></button>}
     </div>
   );
 }
@@ -103,7 +103,7 @@ export function Select<T extends string | number>({ label, value, options, title
       </BaseSelect.Trigger>
       <BaseSelect.Portal>
         <BaseSelect.Positioner sideOffset={4} alignItemWithTrigger={false} className="z-50">
-          <BaseSelect.Popup className={cx(popup, "min-w-(--anchor-width) max-h-[min(360px,var(--available-height))] overflow-y-auto", note && "w-80")}>
+          <BaseSelect.Popup aria-label={label} className={cx(popup, "min-w-(--anchor-width) max-h-[min(360px,var(--available-height))] overflow-y-auto", note && "w-80")}>
             {options.map((o) => <BaseSelect.Item key={o} value={o} className={cx(item, note && "!h-auto py-1.5")}>{note ? <span className="min-w-0 flex-1"><BaseSelect.ItemText className="block">{title(o)}</BaseSelect.ItemText><span className="block text-caption text-fg-2">{note(o)}</span></span> : <BaseSelect.ItemText className="flex-1">{title(o)}</BaseSelect.ItemText>}<BaseSelect.ItemIndicator><Icon name="check" size={12} className="text-sage" /></BaseSelect.ItemIndicator></BaseSelect.Item>)}
           </BaseSelect.Popup>
         </BaseSelect.Positioner>
@@ -121,7 +121,7 @@ export function Picks<T extends string>({ label, value, options, title, note, on
       </BaseSelect.Trigger>
       <BaseSelect.Portal>
         <BaseSelect.Positioner sideOffset={4} alignItemWithTrigger={false} className="z-50">
-          <BaseSelect.Popup className={cx(popup, "min-w-(--anchor-width) max-h-[min(360px,var(--available-height))] overflow-y-auto", note && "w-80")}>
+          <BaseSelect.Popup aria-label={label} className={cx(popup, "min-w-(--anchor-width) max-h-[min(360px,var(--available-height))] overflow-y-auto", note && "w-80")}>
             {options.map((o) => {
               const on = value.includes(o), full = Boolean(most && !on && value.length >= most);
               return (
@@ -196,7 +196,7 @@ export function Tiles<T extends string>({ label, value, options, onChange, colum
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const move = (by: number) => { const n = tileStep(options.findIndex((o) => o.id === value), by, options.length); onChange(options[n]!.id); refs.current[n]?.focus(); };
   return (
-    <div role="radiogroup" aria-label={label} className={cx("grid gap-2.5", columns === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
+    <div role="radiogroup" aria-label={label} className={cx("grid gap-2.5", columns === 3 ? "sm:grid-cols-3 @max-[640px]/page:grid-cols-1" : "sm:grid-cols-2")}>
       {options.map((o, n) => {
         const on = o.id === value;
         return (
@@ -310,8 +310,8 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: 
 }
 const WIDTH = "max-w-[920px]";
 /** A centred column that lines up with the page title. With center, an empty state sits in the middle of the panel instead. */
-export function Scroll({ children, width = WIDTH, center }: { children: ReactNode; width?: string; center?: boolean }) {
-  return <div className="relative min-h-0 flex-1 overflow-y-auto"><div className={center ? "grid min-h-full place-items-center p-gutter" : "px-gutter pb-28 pt-6"}>{center ? children : <div className={cx("mx-auto w-full", width)}>{children}</div>}</div></div>;
+export function Scroll({ children, width = WIDTH, center, reach }: { children: ReactNode; width?: string; center?: boolean; /** Nothing in it takes the keyboard, so it has to itself. */ reach?: boolean }) {
+  return <div tabIndex={reach ? 0 : undefined} className="relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto outline-offset-[-2px]"><div className={center ? "grid min-h-full place-items-center p-gutter" : "px-gutter pb-28 pt-6"}>{center ? children : <div className={cx("mx-auto w-full", width)}>{children}</div>}</div></div>;
 }
 export function Card({ title, note, children, action }: { title?: string; note?: ReactNode; children: ReactNode; action?: ReactNode }) {
   const id = useId();
@@ -333,11 +333,16 @@ export const Pad = ({ children, className }: { children: ReactNode; className?: 
 const scrim = "fixed inset-0 z-40 bg-scrim transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0";
 const sheet = "pop fixed left-1/2 top-1/2 z-40 flex max-h-[calc(100dvh-32px)] w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-panel bg-surface shadow-lg outline-none";
 export function Sheet({ title, open, onClose, width = "max-w-[500px]", footer, children, onSubmit }: { title: string; open: boolean; onClose: () => void; width?: string; footer: ReactNode; children: ReactNode; onSubmit?: () => void }) {
+  // Noted while drawing, before a field inside takes the focus: closing gives it back to whatever opened this.
+  const opener = useRef<Element | null>(null), was = useRef(false);
+  if (open && !was.current && typeof document !== "undefined") opener.current = document.activeElement;
+  was.current = open;
+  const back = () => (opener.current instanceof HTMLElement && opener.current.isConnected && opener.current !== document.body ? opener.current : true);
   return (
     <Dialog.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <Dialog.Portal><Dialog.Backdrop className={scrim} /><Dialog.Popup className={cx(sheet, width)} render={<form onSubmit={(e) => { e.preventDefault(); onSubmit?.(); }} />}>
+      <Dialog.Portal><Dialog.Backdrop className={scrim} /><Dialog.Popup finalFocus={back} className={cx(sheet, width)} render={<form onSubmit={(e) => { e.preventDefault(); onSubmit?.(); }} />}>
         <Dialog.Title className="flex h-13 shrink-0 items-center border-b border-line-2 px-gutter text-title">{title}</Dialog.Title>
-        <div className="relative min-h-0 flex-1 overflow-y-auto p-gutter">{children}</div>
+        <div className="relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto p-gutter">{children}</div>
         <div className="flex h-15 shrink-0 items-center justify-end gap-2 border-t border-line-2 px-gutter">{footer}</div>
       </Dialog.Popup></Dialog.Portal>
     </Dialog.Root>

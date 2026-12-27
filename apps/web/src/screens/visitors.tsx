@@ -47,9 +47,9 @@ export function Visitors() {
   const put = (p: Persona) => save(set, { people: (now) => (now.some((x) => x.id === p.id) ? now.map((x) => (x.id === p.id ? p : x)) : [...now, p]) });
   return (
     <>
-      <div className="relative min-h-0 flex-1 overflow-y-auto">
+      <div className="relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto">
       <PageHeader title="People" subtitle="Who visits when you test" width="max-w-[1180px]" />
-      <div className="mx-auto w-full max-w-[1180px] px-gutter pb-28 pt-5">
+      <div className="px-gutter pb-28 pt-5"><div className="mx-auto w-full max-w-[1180px]">
       <div className="flex flex-wrap items-center gap-2">
         <Groups sets={sets} value={set.id} onChange={(id) => { setChosen(id); setFind(""); setError(null); }} />
         {loaded && <>
@@ -91,7 +91,7 @@ export function Visitors() {
           ))}
         </ul>
       </div>
-      </div></div>
+      </div></div></div>
       {editing && <Editor person={editing} others={set.people.filter((p) => p.id !== editing.id).flatMap((p) => p.face ?? [])} canSave={loaded} error={error} isNew={!set.people.some((p) => p.id === editing.id)} onClose={() => setEditing(null)} onSave={async (p) => { if (await put(p)) setEditing(null); }} />}
       {writing && <Write set={set} onClose={() => setWriting(false)} onDone={(id) => { setWriting(false); setChosen(id); }} />}
       {about && <Sheet open title="Edit group" width="max-w-[560px]" onClose={() => setAbout(false)} footer={<><span className="mr-auto text-meta text-fg-2">Saved as you go.</span><Button kind="primary" onClick={() => setAbout(false)}>Done</Button></>}><Details key={set.id} set={set} ready={loaded} onSave={(name, text) => save(set, { name, about: text })} /></Sheet>}

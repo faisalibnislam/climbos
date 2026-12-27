@@ -5,6 +5,7 @@ export { statusLine } from "./problem-looks";
 import { severity } from "./problem-looks";
 import { useMemo, type ReactNode } from "react";
 import { completed, everyVisit, quadrantOf, title, WIDE_REACH, type Finding, type Quadrant, type Run, type Visit } from "@climbos/engine";
+import { calm } from "@/lib/calm";
 import { useData, type Answer } from "@/lib/call";
 import { useWords, useRunHost } from "@/lib/test-types";
 import { findingsCsv, groupFindings, pairOf, type By, type Pair } from "@/lib/findings";
@@ -24,7 +25,7 @@ export function FindingsView({ run, id, all, card }: { run: Run; id: string; all
   const [view, setView] = usePref<View>("climbos.findings.view", "list"), [by, setBy] = usePref<By>("climbos.findings.by", "rank"), { team } = useApp(), w = useWords();
   const host = useRunHost(run), { data: problems } = useData("problems.list", host ? { team, host } : null), { data: t } = useData("teams.get", { team });
   const groups = useMemo(() => groupFindings(run, all, by), [run, all, by]);
-  const open = (f: Finding) => { setView("list"); requestAnimationFrame(() => document.getElementById(f.id)?.scrollIntoView({ block: "start", behavior: "smooth" })); };
+  const open = (f: Finding) => { setView("list"); requestAnimationFrame(() => document.getElementById(f.id)?.scrollIntoView({ block: "start", behavior: calm() ? "auto" : "smooth" })); };
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2.5">

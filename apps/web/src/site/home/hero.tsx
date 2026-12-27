@@ -87,7 +87,7 @@ export function Hero({ children }: { children: ReactNode }) {
   return (
     <div ref={box} className="relative flow-root">
       <div className="relative z-10 min-[1100px]:absolute min-[1100px]:inset-x-0 min-[1100px]:top-0">{children}</div>
-      <Hillside shape={CLIMB.wide} picture="climb" {...same} className="max-md:hidden md:max-[1099px]:-mt-[190px] min-[1720px]:-mt-16" />
+      <Hillside shape={CLIMB.wide} picture="climb" {...same} className="max-md:hidden md:max-[1099px]:mt-[calc(max(0px,(930px-100vw)*0.5)-190px)] min-[1720px]:-mt-16" />
       <Hillside shape={CLIMB.tall} picture="climb-tall" {...same} className="md:hidden" />
       {/* What they say has a place of its own on the dark hill, so it never covers anyone or anything. */}
       <div className="absolute inset-x-4 bottom-3 z-10 md:left-auto md:right-8 md:w-[430px] min-[1100px]:bottom-6 min-[1100px]:w-[380px] min-[1280px]:right-[max(2rem,calc(50%-40rem))] min-[1280px]:w-[400px]">

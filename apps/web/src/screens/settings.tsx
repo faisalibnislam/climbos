@@ -156,7 +156,7 @@ function TeamPage({ t }: { t: Team }) {
         {can && <Pad><form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); change(async () => { await call("teams.invite", { team, email, role: as }); setEmail(""); }); }}><Field label="Email to invite" type="email" placeholder="colleague@example.com" value={email} onChange={setEmail} className="!w-auto min-w-50 flex-1" /><Select label="Role" className="w-28" value={as} options={grantableBy(role)} title={(r) => roleName[r]} note={(r) => roleNote[r]} onChange={setAs} /><Button type="submit" kind="primary" disabled={busy || !email.includes("@")}>Invite</Button></form></Pad>}
       </Card>
       <PublicLinks />
-      {log && log.length > 0 && <Card title="History"><ul className="max-h-72 divide-y divide-line overflow-y-auto">{log.map((l, n) => <li key={n} className="flex flex-wrap justify-between gap-x-4 px-4 py-2.5"><span>{logged(l.what)}</span><span className="text-meta text-fg-2">{l.who}, {when(l.at)}</span></li>)}</ul></Card>}
+      {log && log.length > 0 && <Card title="History"><ul aria-label="History" tabIndex={0} className="max-h-72 divide-y divide-line overflow-y-auto">{log.map((l, n) => <li key={n} className="flex flex-wrap justify-between gap-x-4 px-4 py-2.5"><span className="min-w-0 break-words">{logged(l.what)}</span><span className="text-meta text-fg-2">{l.who}, {when(l.at)}</span></li>)}</ul></Card>}
       {role === "owner" && <Card><Row title="Delete this team" note={me.teams.length > 1 ? "Its reports and credit go with it." : "This is your only team."}><Button onClick={() => setAsks({ kind: "delete" })}>Delete…</Button></Row></Card>}
       <Confirm open={Boolean(asks)} title={words?.title ?? ""} text={words?.text ?? ""} actions={[{ title: words?.go ?? "", danger: asks?.kind !== "hand", onClick: () => change(go) }]} onClose={() => setAsks(null)} />
       {pictures && <Sheet open title={`Picture of ${pictures.name || pictures.email}`} width="max-w-[420px]" onClose={() => setPictures(null)} footer={<Button kind="primary" onClick={() => setPictures(null)}>Done</Button>}>
@@ -173,10 +173,10 @@ const grantableBy = (r: Role): readonly Grantable[] => (r === "owner" ? ["admin"
 
 const entryName = { purchase: "Credit pack", grant: "From climbOS", refund: "Refund", dispute: "Payment dispute" } as Record<string, string>;
 function Credits({ t }: { t: Team }) {
-  const { team, role } = useApp(), q = useSearchParams(), paid = q.has("paid"), { data: c } = useData("credits.history", { team }, paid ? 3000 : undefined), [pack, setPack] = useState<number | null>(null), { busy, error, act } = useAct();
+  const { team, role } = useApp(), q = useSearchParams(), paid = q.has("paid"), { data: c, error: lost } = useData("credits.history", { team }, paid ? 3000 : undefined), [pack, setPack] = useState<number | null>(null), { busy, error, act } = useAct();
   const first = useRef<number | null>(null);
   useEffect(() => { if (c && first.current === null) first.current = c.entries.length; }, [c]);
-  if (!c) return <Waiting text="Adding up your credits" />;
+  if (!c) return lost ? <Notice text={lost.message} /> : <Waiting text="Adding up your credits" />;
   const arrived = paid && ((first.current !== null && c.entries.length > first.current) || (c.entries[0] && Date.now() - c.entries[0].at < 120_000)), chosen = c.packs.find((p) => p.price === pack) ?? c.packs[1]!;
   return (
     <>
@@ -247,7 +247,7 @@ function Testing({ t }: { t: Team }) {
     <>
       {!can && <OnlyAdmins what="these" />}
       {saved.error && <Notice text={saved.error} />}
-      <fieldset disabled={!can} className="flex flex-col gap-6">
+      <fieldset disabled={!can} className="flex min-w-0 flex-col gap-6">
         <Card title="New tests" note="For the whole team.">
           <Row title="Number of visitors"><NumberField label="Number of visitors" min={1} max={50} value={d.visitorCount} onChange={(v) => set({ visitorCount: Math.round(v) })} /></Row>
           <Row title="Visitors at once" note="More finish sooner, but load the website harder."><Select label="Visitors at once" className="w-24" disabled={!can} value={d.parallel} options={[1, 2, 3, 4, 5, 6]} title={String} onChange={(parallel) => set({ parallel })} /></Row>
@@ -313,7 +313,7 @@ function Branding({ t }: { t: Team }) {
     <>
       {!can && <OnlyAdmins what="branding" />}
       {(error ?? saved.error) && <Notice text={(error ?? saved.error)!} />}
-      <fieldset disabled={!can} className="flex flex-col gap-6">
+      <fieldset disabled={!can} className="flex min-w-0 flex-col gap-6">
         <Card title="Reports" note="Shared pages, PDFs and the API then show your name and never mention climbOS. They still say the visitors are simulated.">
           <Row title="Use our branding"><Switch label="Use our branding" disabled={!can} on={b.on} onChange={(on) => set({ on })} /></Row>
           <Row title="Company" note={noCompany && <span className="text-red">Type a name to show on your reports.</span>}><Field aria-invalid={noCompany} label="Company" maxLength={60} value={b.company} onChange={(company) => set({ company })} className="!w-70" /></Row>
