@@ -1,10 +1,23 @@
 // What a test without a browser is made of is written by a page in somebody's browser, so it is read as a stranger's file.
 import { describe, expect, it } from "vitest";
-import { readMaterial, type Material } from "./material.ts";
+import { MOST_PART_TITLE, onlyWritten, readMaterial, type Material } from "./material.ts";
 
 const good: Material = { v: 1, unit: "words", length: 30, language: "en", pieces: [{ title: "Chapter 1", from: 0, to: 10, text: "It rained." }, { title: "Chapter 2", from: 10, to: 30, text: "It stopped.", heard: "Rain", stills: ["still-02-1.jpg"] }],
   first: { title: "The rain", line: "A wet book", orders: [{ picture: "first-1.jpg", place: 2 }] } };
 const having = (change: (m: Record<string, never> & typeof good) => void) => { const m = structuredClone(good); change(m as never); return m; };
+
+describe("a written work", () => {
+  it("is only its titles, its places and its words, whatever else its file holds", () => {
+    const m = having((x) => { x.pieces[0] = { ...x.pieces[0]!, title: `  Chapter\n1 ${"x".repeat(2000)}`, silent: "Hidden.", byPick: { none: { stills: [], note: "Hidden words. ".repeat(1000) } }, byPlace: [{ stills: [], note: "Hidden." }], ask: "recall", once: true, loud: 1 }; }), clean = onlyWritten(readMaterial({ ...m, pieces: m.pieces.map((p) => ({ silent: "", ...p })) }));
+    expect(clean.pieces.map((p) => Object.keys(p))).toEqual(m.pieces.map(() => ["title", "from", "to", "text"]));
+    expect(JSON.stringify(clean)).not.toContain("Hidden");
+    expect(clean.pieces[0]!.title).toMatch(/^Chapter 1 x+$/);
+    expect(clean.pieces[0]!.title).toHaveLength(MOST_PART_TITLE);
+    expect([clean.length, clean.unit, clean.first]).toEqual([good.length, "words", good.first]);
+    // Half an emoji would make Claude refuse the request.
+    expect(onlyWritten({ ...good, pieces: [{ ...good.pieces[0]!, title: `${"x".repeat(MOST_PART_TITLE - 1)}🚚` }] }).pieces[0]!.title.isWellFormed()).toBe(true);
+  });
+});
 
 describe("reading material", () => {
   it("gives back what it knows and drops the rest", () => {

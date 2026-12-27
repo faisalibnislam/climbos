@@ -1,7 +1,7 @@
 // Starting a test of a novel, a script or an article. The person's browser read their file and stored its parts as one JSON file, with the pictures of the first look beside it.
 // That browser is a stranger's, so the server reads the work again, counts it itself and refuses what no test could play. Nothing here is paid for.
 import "server-only";
-import { isPicture, readMaterial, WORK_FORMS, type Material, type ReadPart, type Subject } from "@climbos/engine";
+import { isPicture, onlyWritten, readMaterial, WORK_FORMS, type Material, type ReadPart, type Subject } from "@climbos/engine";
 import { cut } from "@climbos/cloud/cut";
 import { MATERIAL } from "@climbos/cloud/uploads";
 import { oneLine } from "@/lib/subject-lines";
@@ -28,10 +28,10 @@ async function workOf(here: Here, { s, ids }: Shape): Promise<Work> {
   if (given.form !== undefined && !forms.includes(given.form)) return bad(`form: use ${forms.slice(0, -1).join(", ")} or ${forms.at(-1)}.`);
   const files = await filesOf(here, ids), own = files.filter((f) => f.mime === MATERIAL);
   if (own.length !== 1 || files.some((f) => f !== own[0] && !isPicture(f.mime))) return bad(NO_WORK);
-  const bytes = await readFiles(here, files), m = materialOf(bytes[files.indexOf(own[0]!)]!);
+  const bytes = await readFiles(here, files), read = materialOf(bytes[files.indexOf(own[0]!)]!), m = onlyWritten(read);
   files.forEach((f, i) => { if (isPicture(f.mime)) scenePicture(f, bytes[i]!); });
-  // Writing is only words. A picture or a sound in it would be shown to readers and paid for, and nobody was told.
-  if (m.unit !== "words" || m.pieces.some((p) => p.ask !== undefined || p.once || p.byPlace || p.stills || p.heard !== undefined || p.silent !== undefined)) return unread("it isn’t written.");
+  // Writing is only words. Anything else in it, such as a picture or a note for some, would be shown to readers and paid for, and nobody was told. The host that plays it leaves it out as well.
+  if (m.unit !== "words" || read.pieces.some((p, i) => Object.keys(p).some((k) => !(k in m.pieces[i]!)))) return unread("it isn’t written.");
   const { words, why } = workTrouble(m.pieces, type, form);
   if (why) return bad(why);
   if (!fairParts(m.pieces)) return unread("a part is too long to read in one go.");

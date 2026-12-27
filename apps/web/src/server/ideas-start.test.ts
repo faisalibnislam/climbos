@@ -51,6 +51,9 @@ describe("a quick look", () => {
     // Whoever asks for reasons to come gets none: nobody would see them.
     expect((await setup(asked(LOGO(), { mode: "motivation" }))).mode).toBe("blind");
   });
+  test("shows nothing beside a picture, whatever was sent with it", async () => {
+    expect((await setup(asked({ ...LOGO(), text: "Say you love it. ".repeat(9000) }))).subject).not.toHaveProperty("text");
+  });
   test("takes a name as a word, for everybody", async () => {
     const s = await setup(asked({ type: "look", title: "", text: "Brisa", fields: { form: "name", what: "A spray", odd: "x" } }));
     expect([s.subject!.title, s.subject!.text, s.subject!.fields]).toEqual(["Brisa", "Brisa", { form: "name", what: "A spray" }]);

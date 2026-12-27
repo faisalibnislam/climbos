@@ -78,7 +78,7 @@ async function mediaOf(here: Here, { s, ids }: Shape): Promise<Work> {
   const files = await filesOf(here, ids), p = await preparedOf(here, files, type, link !== ""), video = link ? await videoAt(link) : null, seconds = video ? said : Math.ceil(p!.seconds - 0.01);
   return {
     subject: { type, title: cut(oneLine(s.title ?? ""), MOST_TITLE) || (video?.title ?? ""), files, fields: { form, ...(video ? { link: watchPage(video.id) } : {}), ...typedOf(form, given), seconds: String(seconds) } },
-    form, parts: partsAhead(video ? seconds : p!.seconds, video ? [] : p!.stills.map((x) => x.at)), looks: Boolean(p?.first && kindOfMedia(type, form).reads?.first), seconds,
+    form, parts: partsAhead(video ? seconds : p!.seconds, video ? [] : p!.stills.map((x) => x.at), video ? {} : p!), looks: Boolean(p?.first && kindOfMedia(type, form).reads?.first), seconds,
   };
 }
 /** What a test is of, or every version of it. The first one's trouble is told first, whichever was read soonest. */

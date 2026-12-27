@@ -91,7 +91,7 @@ export * from "./campaign.ts";
 export { READS } from "./more.ts";
 export { READS as READ_KINDS } from "./kinds/index.ts";
 // A set of pieces for brand voice has a Piece too, see more.ts.
-export { MOST_STILLS, readMaterial, type Material, type Piece as WorkPiece } from "./material.ts";
+export { MOST_STILLS, onlyWritten, readMaterial, type Material, type Piece as WorkPiece } from "./material.ts";
 export * from "./reading.ts";
 export * from "./kept.ts";
 export * from "./writing.ts";

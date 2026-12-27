@@ -200,6 +200,11 @@ describe("how much there will be to read of it", () => {
     expect(short).toHaveLength(stepsFor(30, []).length);
     expect(hour).toHaveLength(20);
     expect(hour[5]!.bytes).toBeGreaterThan(hour[0]!.bytes * 2);
+    // What the file already holds is counted where it is more than anybody says in that time.
+    const loudness = Array<number>(30).fill(0.5), much = partsAhead(30, [], { words: [{ from: 9, to: 10, text: "é".repeat(5000) }] }), marks = partsAhead(30, [], { measured: { loudness, bpm: null, quiet: [], sections: Array.from({ length: 400 }, (): [number, number] => [20, 21]) } });
+    expect(much.map((p) => p.bytes > 10_000)).toEqual([false, false, true, false, false]);
+    expect(marks.map((p) => p.bytes > 10_000)).toEqual([false, false, false, true, false]);
+    expect(partsAhead(30, [0, 3, 8, 9, 18, 28], { words: [{ from: 1, to: 2, text: "Hello." }], measured: { loudness, bpm: null, quiet: [] } })).toEqual(short);
     // Fast cuts never show more than a part can hold.
     expect(partsAhead(8, Array.from({ length: 16 }, (_, n) => n / 2)).every((p) => p.stills <= MOST_STILLS)).toBe(true);
   });

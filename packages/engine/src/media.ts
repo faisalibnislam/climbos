@@ -183,9 +183,10 @@ export function readPrepared(json: unknown): PreparedFile {
 /** What a second of it takes to write down, and what each part is given besides, in bytes: somebody who talks says about 15 letters a second, and the rest says what is seen and heard. A guess for the estimate, until real tests have been played. */
 const SAID = 18, DESCRIBED = 420;
 /** The parts people will meet, before anybody has listened: how long the text of each will be, about, and how many stills it shows. */
-export const partsAhead = (seconds: number, stills: number[]): { bytes: number; stills: number }[] => {
-  const steps = stepsFor(seconds, stills);
-  return steps.map(([from, to], n) => ({ bytes: Math.round(DESCRIBED + (to - from) * SAID), stills: Math.min(MOST_STILLS, stills.filter((s) => s >= from && (n === steps.length - 1 || s < to)).length) }));
+export const partsAhead = (seconds: number, stills: number[], /** What its file holds already. People are told that too, so it counts where it is more than the guess: a file made by hand can hold more than anybody says in the time. */ given: Pick<PreparedFile, "words" | "measured"> = {}): { bytes: number; stills: number }[] => {
+  const steps = stepsFor(seconds, stills), bytes = (t = "") => new TextEncoder().encode(t).length;
+  const known = given.words || given.measured ? mediaMaterial([{ from: 0, to: seconds, said: "", seen: "", heard: "", energy: 3, change: "" }], { seconds, stills: stills.map((at) => ({ at, name: "still" })), ...given }).pieces.map((p) => bytes(p.text) + bytes(p.heard)) : [];
+  return steps.map(([from, to], n) => ({ bytes: Math.round(DESCRIBED + Math.max((to - from) * SAID, known[n] ?? 0)), stills: Math.min(MOST_STILLS, stills.filter((s) => s >= from && (n === steps.length - 1 || s < to)).length) }));
 };
 
 // YouTube

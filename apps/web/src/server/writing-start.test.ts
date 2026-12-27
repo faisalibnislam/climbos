@@ -61,7 +61,7 @@ describe("a work", () => {
     expect(await no("{")).toBe("This work can’t be read: it isn’t a file climbOS made.");
     expect(await no({ ...good, v: 2 })).toBe("This work can’t be read: it was made by a newer version of climbOS.");
     expect(await no({ ...good, unit: "seconds" })).toBe("This work can’t be read: it isn’t written.");
-    for (const odd of [{ ask: "recall" }, { heard: "a car" }, { stills: ["a.jpg"] }, { once: true }]) expect(await no({ ...good, pieces: good.pieces.map((p) => ({ ...p, ...odd })) })).toBe("This work can’t be read: it isn’t written.");
+    for (const odd of [{ ask: "recall" }, { heard: "a car" }, { stills: ["a.jpg"] }, { once: true }, { silent: "x" }, { loud: 1 }, { byPlace: [{ stills: [], note: "x" }] }, { byPick: { none: { stills: [], note: "Hidden words. ".repeat(200_000) } } }]) expect(await no({ ...good, pieces: good.pieces.map((p) => ({ ...p, ...odd })) })).toBe("This work can’t be read: it isn’t written.");
     expect(await no({ ...good, first: { title: "Salt Road", orders: LOOKS } })).toBe("This work can’t be read: a picture of its first look is missing.");
     // One part with a whole book in it, which the page never makes.
     expect(await no({ ...good, pieces: [{ title: "All", from: 0, to: 9, text: text(9000) }] })).toBe("This work can’t be read: a part is too long to read in one go.");

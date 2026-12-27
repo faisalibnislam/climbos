@@ -195,6 +195,14 @@ describe("a story, from New test to its report", () => {
     await until(() => over(p, uuid));
     expect([EACH, most]).toEqual([8, 8]);
   });
+  test("nobody is read anything that its file holds beside titles and words", async () => {
+    const p = await setUp(), m = work(2);
+    m.pieces = m.pieces.map((x) => ({ ...x, title: `${x.title} ${"x".repeat(5000)}`, silent: "HIDDEN", heard: "HIDDEN", byPick: { none: { stills: [], note: "HIDDEN ".repeat(2000) } } }));
+    const uuid = await start(p, p, await story(p, p, m));
+    await until(() => over(p, uuid));
+    expect(asked.some((a) => a.text.includes("SECRET2"))).toBe(true);
+    expect(asked.filter((a) => /HIDDEN|x{200}/.test(a.text))).toEqual([]);
+  });
   test("a text that is gone, or can't be read, ends the test before anything is paid", async () => {
     const p = await setUp(), broken = await start(p, p, { ...(await story(p)), files: [await put(p, p, "material.json", MATERIAL, { v: 1, unit: "words", length: 3, pieces: [] })] });
     await until(() => over(p, broken));

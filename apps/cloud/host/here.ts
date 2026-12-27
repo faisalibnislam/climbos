@@ -1,6 +1,6 @@
 // What a test needs from its host when it is played inside Convex, without a browser: the way to the cloud's own functions, its parts, and its free checks.
 // Apart from convex/play.ts, because the types of a Convex function can't rest on the list of all of them.
-import { cutUnits, ideaMaterial, kindOf, lookMaterial, MOST_CLOSE, MOST_STILLS, OwnFault, readMaterial, readShelf, shelfMaterial, writingChecks, type AuditPage, type Material, type Run, type Subject } from "@climbos/engine";
+import { cutUnits, ideaMaterial, kindOf, lookMaterial, MOST_CLOSE, MOST_STILLS, onlyWritten, OwnFault, readMaterial, readShelf, shelfMaterial, writingChecks, type AuditPage, type Material, type Run, type Subject } from "@climbos/engine";
 import { MEDIA, WORKS } from "../convex/reads";
 import { closePicture, MATERIAL, MOST_PICTURE, shelfPicture } from "../convex/uploads";
 import type { At, Playing } from "./hosted";
@@ -31,7 +31,8 @@ export async function materialOf(run: Run, download: At["download"], signal: Abo
     if (!bytes) throw new OwnFault("The work of this test couldn’t be loaded.");
     let json: unknown;
     try { json = JSON.parse(new TextDecoder().decode(bytes)); } catch { json = null; }
-    return readMaterial(json);
+    // The file is a browser's. Only what was counted when the test started is ever read to anybody.
+    return onlyWritten(readMaterial(json));
   }
   if (hear && MEDIA.includes(subject.type)) return await hear(run, download, signal, say);
   if (subject.type === "look") return lookMaterial(subject, stills());

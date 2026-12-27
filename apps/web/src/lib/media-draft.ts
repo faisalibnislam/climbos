@@ -59,7 +59,7 @@ export function mediaWhy(d: Draft): string | null {
 export function mediaCost(d: Draft): { type: MediaKind; form: string; looks: boolean; works: { bytes: number; stills: number }[][]; seconds: number[] } | null {
   const all = versionsIn(d);
   if (!all.length || !all.every((v) => v.seconds !== null && v.seconds >= 1 && v.seconds <= MOST_MINUTES * 60)) return null;
-  return { type: all[0]!.s.type, form: all[0]!.form, looks: all.some(looksOf), works: all.map((v) => partsAhead(v.seconds!, v.link ? [] : v.m.ready!.stills.map((x) => x.at))), seconds: all.map((v) => v.seconds!) };
+  return { type: all[0]!.s.type, form: all[0]!.form, looks: all.some(looksOf), works: all.map((v) => partsAhead(v.seconds!, v.link ? [] : v.m.ready!.stills.map((x) => x.at), v.link ? {} : v.m.ready!)), seconds: all.map((v) => v.seconds!) };
 }
 /** What fits which viewers or listeners, in words. */
 export const wordsOfMedia = (s: DraftSubject): string[] => { const form = mediaForm(s); return [s.title.trim() || mediaOf(s.work).tube?.title || "", ...Object.values(typedOf(form, s.fields)), form]; };

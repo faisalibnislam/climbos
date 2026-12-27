@@ -25,7 +25,7 @@ function checkShelf(subject: Subject, files: SubjectFile[], sizes: Size[]) {
 async function ideaOf(here: Here, { s, ids, text }: Shape): Promise<Work> {
   const type = s.type as Subject["type"], given = s.fields ?? {};
   if (!isIdeas(type)) return bad("Choose what to test.");
-  const form = ideasForm({ type, fields: given }), typed = isTyped(form), files = await filesOf(here, ids), title = oneLine(s.title ?? "").slice(0, 200), g: Given = { type, title: typed ? title || oneLine(text ?? "") : title, text: typed ? oneLine(text || title) : text ?? "", pictures: type === "shelf" ? 0 : files.length, fields: given };
+  const form = ideasForm({ type, fields: given }), typed = isTyped(form), files = await filesOf(here, ids), title = oneLine(s.title ?? "").slice(0, 200), g: Given = { type, title: typed ? title || oneLine(text ?? "") : title, text: typed ? oneLine(text || title) : /* A logo, a poster or a screen is only its picture. */ type === "look" ? "" : text ?? "", pictures: type === "shelf" ? 0 : files.length, fields: given };
   if (typed && files.length) return bad(`A ${form} is typed, so leave the picture out.`);
   if (files.some((f) => !isPicture(f.mime))) return bad("Use a PNG, JPEG, WebP or GIF picture.");
   const why = ideaTrouble(g);

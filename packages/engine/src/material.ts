@@ -1,4 +1,5 @@
 // What a test without a browser is made of: a book, a script, a song or a video as a list of parts, in order.
+import { cutUnits } from "./post.ts";
 
 /** One part of what is watched, heard or read. `from` and `to` are seconds for media and words for writing. */
 export type Piece = { title: string; from: number; to: number; text: string; /** What is heard while it plays, written down. */ heard?: string; /** What someone with their sound off gets in place of `text` and `heard`. Either every part has it or none has. */ silent?: string; /** Names of still pictures, in order. */ stills?: string[];
@@ -14,6 +15,11 @@ export type Material = { v: 1; unit: "seconds" | "words"; length: number; langua
 export const MOST_PICKED = 3;
 /** The most still pictures one part may have. */
 export const MOST_STILLS = 6;
+
+/** The most letters of a part's title that people are told. */
+export const MOST_PART_TITLE = 120;
+/** A written work with nothing in it but titles, places and words. Its file was made in somebody's browser, and anything else in it would be read to people without ever being counted. */
+export const onlyWritten = (m: Material): Material => ({ ...m, pieces: m.pieces.map(({ title, from, to, text }) => ({ title: cutUnits(title.replace(/\s+/g, " ").trim(), MOST_PART_TITLE), from, to, text })) });
 
 type Value = Record<string, unknown>;
 const object = (v: unknown): v is Value => typeof v === "object" && v !== null && !Array.isArray(v);
