@@ -8,6 +8,12 @@ const FORMS = Object.entries(T.FORMS), plain = (html: string) => html.replace(/<
 const ways = (run: E.Run): [string, string][] => [["app", E.overview(run)], ["page", E.reportHtml(run)], ["pdf", E.reportHtml(run, { pdf: true })], ["slides", E.slidesHtml(run)]];
 
 describe("a report of any of them", () => {
+  it.each(FORMS)("%s: is nowhere in a pair that a report’s look hides, and speaks of people", (_, make) => {
+    const { run } = make();
+    // A pair without a block of its own in it is taken for an empty one and isn’t shown.
+    expect(E.countedFigures(run)).not.toMatch(/class="?rf-pair/);
+    for (const [where, html] of ways(run)) expect([where, /\bpersons\b/.test(plain(html))]).toEqual([where, false]);
+  });
   it.each(FORMS)("%s: says nothing of staying, of ends or of a grade", (_, make) => {
     const { run } = make();
     expect(E.scorecard(run)).toBeNull();
@@ -69,7 +75,7 @@ describe("an idea and its price", () => {
   });
   it("counts plans, none of them, and what is unclear, for a price list", () => {
     const t = plain(E.overview(T.pricing().run));
-    for (const x of ["Pro 4 of 10", "Team 2 of 10", "Starter 2 of 10", "None of them 2 of 10", "What they can’t tell", "What a credit is", "What the plan is worth to them", E.UNSURE_PRICES]) expect(t).toContain(x);
+    for (const x of ["Pro 4 of 10", "Team 2 of 10", "Starter 2 of 10", "None of them 2 of 10", "What they can’t tell", "What a credit is” Daniel Brooks, Aisha Bello, and 2 more", "What the plan is worth to them", E.UNSURE_PRICES]) expect(t).toContain(x);
     expect(t).not.toContain("Before they heard of it");
   });
 });
@@ -156,7 +162,7 @@ describe("what the report's writer reads", () => {
 
 describe("the groups", () => {
   it("are told apart by the count that says most, and never by who was put off", () => {
-    expect(plain(E.reportHtml(T.idea().run))).toContain("Could say what it is Would change to it Clear what it is");
+    expect(plain(E.reportHtml(T.idea().run))).toContain("Could say what it is Would change to it Clear Fits Believed");
     expect(E.mainCount(T.packaging().run)).toEqual({ title: "Took it", who: ["V01", "V03", "V07"] });
     expect(E.mainCount(T.logo().run)!.title).toBe("Kept the name");
   });

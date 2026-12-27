@@ -85,7 +85,7 @@ const decimal = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maxim
 export const one = (v: number) => decimal.format(v);
 /** Rounds halves away from zero, as Swift does. */
 export const whole = (v: number) => String(Math.sign(v) * Math.round(Math.abs(v)) || 0);
-export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+export const plural = (n: number, word: string) => `${n} ${n === 1 ? word : /\bperson$/.test(word) ? word.replace(/person$/, "people") : `${word}s`}`;
 
 /** A step in words. `left` names leaving in the kind's words: a website's by default. */
 export function describe(a: Act, left = "Left the site"): string {
