@@ -109,8 +109,8 @@ function LinkOf(p: OneProps) {
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <span className="font-medium">How long is it?</span>
-          <span className="flex items-center gap-2"><NumberField label={`Minutes${of}`} min={0} max={MOST_MINUTES} value={number(s.fields?.min)} onChange={(n) => set({ min: String(n) })} /><span className="text-fg-2">minutes</span></span>
-          <span className="flex items-center gap-2"><NumberField label={`Seconds${of}`} min={0} max={59} value={number(s.fields?.sec)} onChange={(n) => set({ sec: String(n) })} /><span className="text-fg-2">seconds</span></span>
+          <span className="flex items-center gap-2"><NumberField label={`Minutes${of}`} min={0} max={MOST_MINUTES} value={number(s.fields?.min)} onChange={(n) => set({ min: String(n) })} live /><span className="text-fg-2">minutes</span></span>
+          <span className="flex items-center gap-2"><NumberField label={`Seconds${of}`} min={0} max={59} value={number(s.fields?.sec)} onChange={(n) => set({ sec: String(n) })} live /><span className="text-fg-2">seconds</span></span>
         </div>
         {(typedLength(s.fields) ?? 0) > MOST_MINUTES * 60 && <Note tone="amber">A test takes up to {MOST_MINUTES} minutes, so choose a shorter video.</Note>}
       </>}

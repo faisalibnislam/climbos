@@ -92,7 +92,10 @@ describe("a link", () => {
     await open(); await click("radio", "YouTube link"); await typeIn("YouTube link", "youtu.be/dQw4w9WgXcQ"); await until(() => said().includes("Ann Cooks"));
     for (const says of ["One hour", "How long is it?", "The file gives a better test, because viewers also get stills from it."]) expect(said()).toContain(says);
     expect(said()).not.toContain("Your file stays on this computer");
-    await step(3); expect(said()).toContain("Type how long the video is.");
+    // While the field still has the focus: a reason that goes only as the field is left moves Next away from under the finger.
+    await act(async () => document.querySelector<HTMLInputElement>("input[aria-label='Seconds']")!.focus()); expect(said()).toContain("Type how long the video is.");
+    await typeIn("Seconds", "34"); expect(document.activeElement?.getAttribute("aria-label")).toBe("Seconds"); expect(said()).not.toContain("Type how long the video is.");
+    await typeIn("Seconds", ""); await typeIn("Seconds", "0"); await step(3); expect(said()).toContain("Type how long the video is.");
     await act(async () => { draft.now = { ...draft.now, subject: { ...draft.now.subject!, fields: { ...draft.now.subject!.fields, min: "12", sec: "34" } } }; }); await clear(); await step(3);
     expect(start().disabled).toBe(false); expect(said()).toContain("One hour, 12:34");
   });
