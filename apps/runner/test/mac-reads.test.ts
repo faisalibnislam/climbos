@@ -85,7 +85,7 @@ describe("a story on a Mac", () => {
     let r = await m.tool("next", {}, { from: "Claude Desktop", fresh: true });
     expect(m.helper.status().test).toMatchObject({ researcher: true, visitor: null });
     for (; !r.text.startsWith("THE TEST IS FINISHED") && told.length < 40; r = await m.tool("answer", reply(r.text))) { expect(r.isError).toBe(false); told.push(r.text); if (/VISITOR 2 OF 2/.test(r.text)) expect(m.helper.status().test).toMatchObject({ researcher: false, visitor: 2 }); }
-    expect(told.filter((t) => t.includes("SECRET3."))).toHaveLength(2); // the part, and the report's writer, who reads the work
+    expect(told.filter((t) => t.includes("SECRET3."))).toHaveLength(4); // the part, what the whole work is about, the report's writer, and the check of the findings
     expect(told.filter((t) => /ANSWER AS VISITOR|STILL VISITOR/.test(t))).toHaveLength(8);
     await until(() => !m.helper.busy);
     expect([m.db.status, m.db.claude.length, m.db.fly]).toEqual(["finished", 0, 0]);
