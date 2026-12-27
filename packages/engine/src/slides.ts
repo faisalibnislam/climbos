@@ -17,7 +17,7 @@ const SEVERITY: Record<Severity, number> = { critical: 0, high: 1, medium: 2, lo
 export function slidesHtml(named: Run, o: SlideOptions = {}): string {
   // Slides are shown to others, so they name no other business.
   const run = withoutRivals(named), counted = countedIn(run);
-  const { brand } = o, a = run.analysis, done = completed(run), n = done.length, name = run.site?.name ?? nameOf(run), maker = brand?.company ?? "climbOS";
+  const { brand } = o, a = run.analysis, done = completed(run), n = done.length, name = run.site?.name || nameOf(run), maker = brand?.company ?? "climbOS";
   const shows = (p: ReportPart) => !o.parts || o.parts.includes(p), card = scorecard(run), s = stats(run);
   const day = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: o.timeZone ?? "UTC" }).format(new Date(run.date));
   const slides: string[] = [], w = reportWords(run), battle = run.setup.battle !== undefined, who = w.hides || w.inbox || w.parts || battle ? w.many : "visitors";

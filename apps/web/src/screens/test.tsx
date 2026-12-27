@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { NOBODY, NOBODY_CAME, NOBODY_SIGNED } from "@climbos/cloud/journeys";
 import { BUSY_PAUSE, chatApp, LISTEN_PAUSE, completed, endTitle, everyVisit, is, isFriction, noClicks, noSignups, partName, title, viewport, type Mood, type Run, type Setup, type Step, type Visit } from "@climbos/engine";
 import { call, first, Problem, refresh, useAct, type Answer, useData } from "@/lib/call";
+import { called, headed } from "@/lib/called";
 import { heldPage, pageLine, togetherName } from "@/lib/journey";
 import { lineSays } from "@/lib/waiting-line";
 import { DOLLAR, lower, money, plural, when } from "@/lib/format";
@@ -143,7 +144,7 @@ export function Live({ run, info, again }: { run: Run; info: Stored; again: () =
   );
   return (
     <>
-      <PageHeader width={WIDE} project={info.host} title={run.setup.subject?.title ?? info.host} subtitle={stage}>
+      <PageHeader width={WIDE} project={info.host} title={run.setup.subject ? headed(run.setup.subject, info.name) : called(info)} subtitle={stage}>
         {info.cost !== null && !chat && <Tip text="What Anthropic charged so far. Only you see this"><span className="tabular-nums text-fg-2" tabIndex={0}>{money(info.cost)} at Anthropic</span></Tip>}
         {info.pair && togetherName(info.relation) && <ButtonLink icon="arrow-right" href={`/app/compare/${info.pair}`}>{togetherName(info.relation)}</ButtonLink>}
       </PageHeader>
@@ -185,7 +186,7 @@ export function Unfinished({ run, info, again, testAgain }: { run: Run; info: St
   const [files, setFiles] = useState(false), canDeleteFiles = useCanDeleteFiles(info);
   return (
     <>
-      <PageHeader project={info.host} title={run.setup.subject?.title ?? info.host} subtitle={when(info.date)} />
+      <PageHeader project={info.host} title={run.setup.subject ? headed(run.setup.subject, info.name) : called(info)} subtitle={when(info.date)} />
       <FilesGone info={info} />
       <Empty icon={none ? "arrow-pointer" : "circle-exclamation"} title={unclicked ? "Nobody clicked the ad" : unsigned ? "Nobody signed up on the page" : "This test didn’t finish"} text={unclicked ? `So nobody ${unread ? "got these emails" : "reached this page"}. ${noClicks(null)}` : unsigned ? `So nobody got these emails. ${noSignups(null, null)}` : unfinishedText(run, done)}>
         {info.pair && togetherName(info.relation) && <ButtonLink icon="arrow-right" href={`/app/compare/${info.pair}`}>{togetherName(info.relation)}</ButtonLink>}

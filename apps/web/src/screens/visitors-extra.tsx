@@ -4,6 +4,7 @@
 import { useMemo, useState } from "react";
 import { byParts, hardest, isComplete, leaveTitle, quotesOf, title, type Leave, type Mood, type Need, type QuoteKind, type Run, type TaskOutcome, type Visit } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
+import { headed } from "@/lib/called";
 import { useWords } from "@/lib/test-types";
 import { about, plural, when } from "@/lib/format";
 import { useMac } from "@/lib/mac";
@@ -62,7 +63,7 @@ export function VisitorsTab({ run, id, entries: given, visitor, step, go }: { ru
             : mode === "reel" ? <Reel entries={shown} open={openReplay} />
             : mode === "quotes" ? <Quotes entries={shown} open={openReplay} />
             : mode === "ask" ? <AskEveryone uuid={id!} entries={shown} filtered={on > 0} />
-            : <Cards entries={shown} site={run?.setup.subject?.title ?? run?.site?.name ?? (run ? new URL(run.setup.url).hostname : "Visitors")} asked={askedOf(run ?? shown[0]?.run)} />}
+            : <Cards entries={shown} site={(run?.setup.subject && headed(run.setup.subject)) ?? run?.site?.name ?? (run ? new URL(run.setup.url).hostname : "Visitors")} asked={askedOf(run ?? shown[0]?.run)} />}
         </Scroll>}
     </div>
   );

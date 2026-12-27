@@ -23,7 +23,7 @@ import { VisitorsTab } from "./visitors-extra";
 import { StepPicture } from "./test";
 import { CommentButton, CommentsPanel, CommentsProvider, CommentsToggle, type Anchor } from "./comments";
 import { Badge } from "./visitors";
-import { called } from "@/lib/called";
+import { called, headed } from "@/lib/called";
 
 type Study = Answer<"studies.get">;
 type Tab = ReportTab;
@@ -111,7 +111,7 @@ function Combined({ study, running }: { study: Study; running: boolean }) {
   const jump = useCallback((a: Anchor) => { if (a.kind === "finding") { go("findings"); setTimeout(() => document.getElementById(`m-${a.key}`)?.scrollIntoView({ block: "start", behavior: calm() ? "auto" : "smooth" }), 120); } }, []); // eslint-disable-line react-hooks/exhaustive-deps -- `go` only writes the address
   const page = (
     <>
-      <PageHeader width={WIDTH} title={subject?.title ?? called(study)} subtitle={`${subject ? `${typeLook(subject.type).title} for ${called(study)} · ` : ""}${plural(study.audiences.length, "audience")} · ${when(study.createdAt)}`} tabs={<Tabs tabs={tabs} value={tab} onChange={(t) => go(t)} />}>
+      <PageHeader width={WIDTH} title={subject ? headed(subject) : called(study)} subtitle={`${subject ? `${typeLook(subject.type).title} for ${called(study)} · ` : ""}${plural(study.audiences.length, "audience")} · ${when(study.createdAt)}`} tabs={<Tabs tabs={tabs} value={tab} onChange={(t) => go(t)} />}>
         {home && <CommentsToggle />}
         {done && <Button icon="globe" onClick={() => setShares(true)}>Share</Button>}
         {done && <Menu trigger={<Button icon="arrow-up-from-bracket" disabled={busy}>Export</Button>} items={[{ title: "PDF", onClick: () => void download("pdf") }, { title: "Web page", onClick: () => void download("html") }]} />}

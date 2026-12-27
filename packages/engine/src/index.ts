@@ -48,7 +48,7 @@ export * from "./evidence.ts";
 export * from "./sameness.ts";
 export * from "./settle.ts";
 export * from "./staying.ts";
-export { itself } from "./itself.ts";
+export { Itself, itself } from "./itself.ts";
 export * from "./counted.ts";
 export * from "./character.ts";
 export * from "./inbox.ts";

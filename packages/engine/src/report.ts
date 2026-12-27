@@ -67,7 +67,7 @@ export function reportPage(named: Run, o: ReportOptions = {}) {
   // A report as a page or a file can go anywhere, so it names no other business somebody put on the shelf.
   const run = withoutRivals(named), counted = countedIn(run);
   const { brand } = o, shows = (p: ReportPart) => !o.parts || o.parts.includes(p), a = run.analysis, done = completed(run), maker = brand?.company ?? "climbOS", still = Boolean(o.pdf), w = reportWords(run);
-  const visit = (id: string) => run.visits.find((v) => v.id === id), name = run.site?.name ?? nameOf(run);
+  const visit = (id: string) => run.visits.find((v) => v.id === id), name = run.site?.name || nameOf(run);
   const day = (iso: string, time: boolean) => new Intl.DateTimeFormat("en-US", { dateStyle: "long", ...(time ? { timeStyle: "short" as const } : {}), timeZone: o.timeZone ?? "UTC" }).format(new Date(iso));
   let b = "";
   const section = (heading: string, body: string, note = "") => {

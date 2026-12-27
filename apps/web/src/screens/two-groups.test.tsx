@@ -35,6 +35,19 @@ describe.each(EVERY)("two groups on %s", (_, __, make) => {
   test("the exported file and the shared page", () => { const run = make(); expect(strays(run, file(run))).toEqual([]); });
   test("the page", async () => { const run = make(); expect(strays(run, await page(run))).toEqual([]); });
 });
+test("a report without a title is headed with what was tested, alone, for two groups and in the file", async () => {
+  const { Report } = await import("./report"), { reportHtml, slidesHtml } = await import("@climbos/engine"), heading = () => document.querySelector("h1")?.textContent ?? "";
+  for (const [name, says] of [["story shortStory", "Short story"], ["spoken episode", "Podcast episode"], ["video short", "Short video"], ["look poster", "Poster"], ["idea pricing", "Price list"], ["page", "Page"], ["newsletter", "Newsletter"]] as const) {
+    const run = EVERY.find(([n]) => n === name)![2](" "), info = { uuid: "me", host: "~key", project: "My tests", status: "finished", subject: run.setup.subject!.type, title: " ", name: null, date: 9e12, kind: "full", done: 8, visitors: 8, charged: 1, limit: 2 };
+    server.answer = () => null; history.replaceState(null, "", "/app/tests/me");
+    await draw(<Team><Report run={run} info={info as never} testAgain={() => {}} testFully={() => {}} /></Team>); expect([name, heading()]).toEqual([name, says]); await clear();
+    await draw(<Team><Report run={run} info={{ ...info, name: "Third draft" } as never} testAgain={() => {}} testFully={() => {}} /></Team>); expect([name, heading()]).toEqual([name, "Third draft"]); await clear();
+    history.replaceState(null, "", "/app/studies/s"); server.answer = (fn) => (fn === "studies.get" ? study(run) : fn === "runs.get" ? { body: JSON.stringify({ ...run, visits: [] }), visits: run.visits.map((v) => ({ body: JSON.stringify(v) })), date: 1 } : null);
+    await draw(<Team><StudyReport id="s" /></Team>); await wait(20); expect([name, heading()]).toEqual([name, says]); await clear();
+    // An older kind's exported report stays as it was.
+    if (!["page", "newsletter"].includes(name)) for (const html of [reportHtml({ ...run, site: undefined }), slidesHtml({ ...run, site: undefined })]) expect(/<title>(.*?)<\/title>/.exec(html)![1]).toContain(says);
+  }
+});
 test("a song is counted by who got to the end, and by why the others stopped", () => {
   const run = EVERY.find(([name]) => name === "song vocals")![2](), all = file(run), { line } = studySummary(twoOf(run), [])!.people;
   expect(line).toMatch(/^\d+ of \d+ got to the end, \d+ could say what the song is about, and \d+ would want more\.$/);

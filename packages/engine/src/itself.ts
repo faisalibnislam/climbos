@@ -12,4 +12,8 @@ const FORM: Record<string, Record<string, string>> = {
   video: { short: "short video" }, song: { instrumental: "instrumental" }, spoken: { episode: "podcast episode", chapter: "audiobook chapter" }, audioAd: { jingle: "jingle", voiceover: "voice-over" },
   look: { logo: "logo", name: "new name", slogan: "slogan", poster: "poster", screen: "first screen" }, idea: { idea: "business idea", pricing: "price list" }, shelf: { packaging: "package", listing: "listing", local: "business listing" },
 };
+/** The types that came with the works read part by part. A report of an older type without a title says “Untitled page”, and stays as it was. */
+export const NAMED_BY_WHAT = Object.keys(FORM);
 export const itself = (type: string, form?: string | null): string => (form && Object.hasOwn(FORM, type) && Object.hasOwn(FORM[type]!, form) ? FORM[type]![form]! : Object.hasOwn(PLAIN, type) ? PLAIN[type]! : "test");
+/** The same where a line or a heading starts with it. */
+export const Itself = (type: string, form?: string | null): string => { const t = itself(type, form); return t.charAt(0).toUpperCase() + t.slice(1); };
