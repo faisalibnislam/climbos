@@ -287,7 +287,10 @@ describe("a page that replaces the browser's own functions", () => {
         await c.addInitScript(guard("desktop", false));
         const p = await c.newPage(); await p.goto(`${web.base}/`);
         const n = web.requests.length;
-        await p.mouse.click(100, 30); await wait(350);
+        await p.mouse.click(100, 30);
+        // A press on a link is reported 200 ms later, and on a busy computer later still. What the page would send gets its time after it.
+        const t0 = Date.now(); while (!said.length && Date.now() - t0 < 5000) await wait(25);
+        await wait(350);
         if (said[0] !== words || since(n).length) failed.push(`${words}: said ${said[0]}, sent ${since(n)}`);
       } finally { await c.close(); }
     }
