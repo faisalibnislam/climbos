@@ -52,7 +52,7 @@ const tells = (thing: string, again: string, intent: string): Asks => ({
   clarity: "How clear it was who was who and what was going on. 1 is they were lost, 3 is so-so, 5 is always clear", ease: "How easily it read. 1 is hard work, 3 is so-so, 5 is they forgot they were reading",
   trust: "How much they believed in the people and in what happens to them. 1 is not at all, 3 is on and off, 5 is fully", trust_reason: "What made them believe in it, or stop believing",
   best: `The moment that held them most, and in which part, ${NOTHING}`, worst: `The moment they were closest to putting it down, or did, and in which part, ${NOTHING}`,
-  confusing_words: "Names, words or sentences they stumbled over. Empty when none", one_change: "The one thing they would want to be different, said the way a reader would, or 'Nothing'", would_return: again, intent,
+  confusing_words: "Names, words or sentences they stumbled over. Each as it stands there, without saying why. Empty when none", one_change: "The one thing they would want to be different, said the way a reader would, or 'Nothing'", would_return: again, intent,
 });
 
 const novel: Form = {
@@ -106,7 +106,7 @@ const children: Form = {
     ...tells("story", "How likely they are to read it aloud a second time when a child asks for it. 1 is never, 3 is maybe, 5 is certainly", "Whether they would buy it for a child: now, maybe later, unlikely or no"),
     could_do: "The moments and people they think a child would remember or ask about. Empty when there were none", clarity: "How clear the story would be to the child they had in mind. 1 is not at all, 3 is so-so, 5 is completely", ease: "How well it reads aloud. 1 is hard work, 3 is so-so, 5 is it reads itself",
     trust: "How right it felt for a child of the age they had in mind. 1 is not at all, 3 is unsure, 5 is fully", trust_reason: "What made it feel right or wrong for a child, and which age they think it suits",
-    confusing_words: "Words or sentences a child wouldn't follow, or that they stumbled over themselves. Empty when none", one_change: "The one thing they would want to be different before they read it to a child, or 'Nothing'",
+    confusing_words: "Words or sentences a child wouldn't follow, or that they stumbled over themselves. Each as it stands there, without saying why. Empty when none", one_change: "The one thing they would want to be different before they read it to a child, or 'Nothing'",
   },
   told: (s) => `You are looking for a story to read aloud to a child you know, and picked this one.${cover(s, "It is called", "The cover says", "It was among the books under")} Read it for yourself first, with that child in mind, and put it back when you normally would.`,
   first: "You are looking for a story to read aloud to a child you know, and the picture shows several children’s books. Look at the covers the way you do in a shop. Which one would you pick? Picking none of them is a normal answer.",
@@ -131,7 +131,7 @@ const shown = (what: string, again: string, intent: string): Asks => ({
   could_do: "The people, scenes and lines they still remember, in their own words. Only what stuck. Empty when nothing did", ease: "How well it kept moving. 1 is it dragged most of the time, 3 is it had slow stretches, 5 is it never dragged",
   trust: "How real the people and what people say to each other sounded. 1 is nobody talks like that, 3 is on and off, 5 is they could hear them", trust_reason: "What sounded real, or a line that didn't",
   best: `The scene that held them most, by its title, ${NOTHING}`, worst: `The scene that dragged most, or where they stopped, by its title, ${NOTHING}`,
-  confusing_words: "Names they mixed up, and words or lines they didn't understand. Empty when none", one_change: "The one thing they would want to be different, said the way someone in the audience would, or 'Nothing'",
+  confusing_words: "Names they mixed up, and words or lines they didn't understand. Each as it stands there, without saying why. Empty when none", one_change: "The one thing they would want to be different, said the way someone in the audience would, or 'Nothing'",
 });
 const film: Form = {
   ...played, noun: "film script", plural: "film scripts", reader: "viewer", place: "script", doing: "taking in a film that exists only as a script so far", voice: "someone watching at home",
@@ -197,7 +197,7 @@ const says = (what: string, again: string, intent: string): Asks => ({
   clarity: "How clear it was what they would get out of it. 1 is not at all, 3 is so-so, 5 is completely", ease: "How well it kept moving. 1 is it dragged most of the time, 3 is it had slow stretches, 5 is it never dragged",
   trust: "How much they trust whoever is talking. 1 is not at all, 3 is unsure, 5 is fully", trust_reason: "What raised or lowered their trust",
   best: `The moment that held them most, and in which part, ${NOTHING}`, worst: `The moment they were closest to leaving, or did, and in which part, ${NOTHING}`,
-  confusing_words: "Sentences that nobody would say out loud like that, quoted, and words they didn't understand. Empty when none", one_change: "The one thing they would want to be different, or 'Nothing'", would_return: again, intent,
+  confusing_words: "Sentences that nobody would say out loud like that, quoted, and words they didn't understand. Each as it stands there, without saying why. Empty when none", one_change: "The one thing they would want to be different, or 'Nothing'", would_return: again, intent,
 });
 const video: Form = {
   ...spoken, noun: "video script", plural: "video scripts", reader: "viewer", place: "video", studyName: "viewing study", doing: "taking in a video that exists only as a script so far", take: "watch", voice: "someone watching on their own", says: { ...watches, trust: ["You trust what people in videos say easily.", "You trust someone who seems to know the subject.", "You want to know who is talking and why before you trust them.", "You are suspicious of everyone in a video until they prove themselves."], price: SOLD, media: socialHabit }, part: "Part 2",
@@ -272,7 +272,7 @@ const argues = (thing: string, again: string, intent: string): Asks => ({
   clarity: "How clear it was what the writer wants to say. 1 is not at all, 3 is so-so, 5 is completely", ease: "How easily it read. 1 is hard work, 3 is so-so, 5 is it read itself",
   trust: "How much they trust the writer to be right and honest. 1 is not at all, 3 is unsure, 5 is fully", trust_reason: "What raised or lowered their trust",
   best: `What was most worth reading, and in which part, ${NOTHING}`, worst: `Where they were closest to stopping, or did, and in which part, ${NOTHING}`,
-  confusing_words: "Words or sentences they didn't understand. Empty when none", one_change: "The one thing they would want to be different, or 'Nothing'", would_return: again, intent,
+  confusing_words: "Words or sentences they didn't understand. Each as it stands there, without saying why. Empty when none", one_change: "The one thing they would want to be different, or 'Nothing'", would_return: again, intent,
 });
 const article: Form = {
   ...online, noun: "article", plural: "articles", doing: "reading an article", voice: "someone reading on their own", says: { ...reads, trust: TRUST("an article"), price: SOLD },

@@ -259,7 +259,7 @@ function Findings({ parts, color, weight, merged, matching, go }: { parts: Part[
 }
 function MergedCard({ parts, m, color, weight, go }: { parts: Part[]; m: MergedFinding; color: (p: Part) => string; weight: Weight; go: Go }) {
   const top = lead(m), f = top.finding, part = parts[top.audience]!, look = severity[m.severity as keyof typeof severity];
-  const evidence = m.members.flatMap((x) => x.finding.evidence.slice(0, 2).flatMap((e) => { const p = parts[x.audience]!, visit = p.run.visits.find((v) => v.id === e.visitor), step = visit?.steps[e.step]; return visit && step ? [{ p, n: x.audience, visit, step }] : []; })).slice(0, 4), first = evidence[0];
+  const evidence = m.members.flatMap((x) => x.finding.evidence.slice(0, 2).flatMap((e) => { const p = parts[x.audience]!, visit = p.run.visits.find((v) => v.id === e.visitor), step = visit?.steps[e.step]; return visit && step ? [{ p, n: x.audience, visit, step, words: e.words ?? step.act.comment }] : []; })).slice(0, 4), first = evidence[0];
   return (
     <article id={`m-${m.key}`} className="flex flex-wrap items-start gap-4.5 rounded-card border border-line-2 p-4">
       <div className="flex min-w-0 flex-1 basis-80 flex-col gap-2">
@@ -268,7 +268,7 @@ function MergedCard({ parts, m, color, weight, go }: { parts: Part[]; m: MergedF
         <Reach parts={parts} m={m} color={color} />
         <p className="text-fg-2">{f.detail}</p>
         <div className="py-0.5"><p className="font-semibold">Fix ({f.effort} effort)</p><p>{f.recommendation}</p></div>
-        {evidence.map((e, n) => <button key={n} type="button" onClick={() => go("visitors", `${e.n + 1}-${e.visit.id}`, e.step.index)} className="flex items-start gap-2 rounded-chip text-left hover:bg-hover"><Badge person={e.visit.persona} size={24} /><span>{e.step.act.comment} <span className="text-fg-2">{e.visit.persona.name}, {e.p.name}</span></span></button>)}
+        {evidence.map((e, n) => <button key={n} type="button" onClick={() => go("visitors", `${e.n + 1}-${e.visit.id}`, e.step.index)} className="flex items-start gap-2 rounded-chip text-left hover:bg-hover"><Badge person={e.visit.persona} size={24} /><span>{e.words} <span className="text-fg-2">{e.visit.persona.name}, {e.p.name}</span></span></button>)}
         {m.members.length > 1 && <p className="text-meta text-fg-2">Found in {plural(new Set(m.members.map((x) => x.audience)).size, "report")}. <Link href={`/app/tests/${part.uuid}?tab=findings`} className={inlineLink}>Open {part.name}’s report</Link></p>}
       </div>
       {first && <button type="button" aria-label="See this step" onClick={() => go("visitors", `${first.n + 1}-${first.visit.id}`, first.step.index)} className={first.visit.device === "phone" ? "w-28" : "w-60"}><StepPicture run={first.p.uuid} visit={first.visit} step={first.step} className="rounded-control border border-line-2" /></button>}

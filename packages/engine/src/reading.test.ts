@@ -455,11 +455,13 @@ describe("the first look", () => {
 describe("a whole test", () => {
   const draft = { headline: "h", summary: "s", understood: [], features: [], findings: [], strengths: [], group_notes: [], earlier: [], check_with_people: [] };
   const site: E.Site = { name: "The tale", purpose: "To entertain", audience: "Everyone", features: [] };
+  /** What a work is about as a whole, asked when everyone has read it. */
+  const isKey = (r: E.Request) => r.job === "prepare" && JSON.stringify(r.schema).includes('"about"');
   /** Plays a run, and answers for the analyst too. */
   const engineOf = (run: E.Run, b: ReturnType<typeof brainOf>, more: Partial<E.EngineTools> = {}) => {
     const saved: E.Visit[] = [], images: string[] = [], other: E.Request[] = [];
     const engine = new E.RunEngine(run, { browsers: async () => { throw new Error("No browser here"); }, material: async () => work(3), audit: async () => ({ audit: { pages: [{ url: "part:1", title: "The tale", text: "SECRET1", loadSeconds: 0 }], checks: [] } }),
-      brain: { send: async (r, signal) => { if (r.job === "visitors") return b.brain.send(r, signal); other.push(structuredClone(r)); return { content: [{ type: "text", text: JSON.stringify(r.job === "prepare" ? site : draft) }], stopReason: "end_turn", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, model: r.model }; } },
+      brain: { send: async (r, signal) => { if (r.job === "visitors") return b.brain.send(r, signal); other.push(structuredClone(r)); return { content: [{ type: "text", text: JSON.stringify(isKey(r) ? { about: "To entertain", points: [] } : r.job === "prepare" ? site : draft) }], stopReason: "end_turn", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, model: r.model }; } },
       store: { run: async () => {}, visit: async (v) => { saved.push(v); }, image: async (name) => { images.push(name); } }, ...more });
     return { engine, saved, images, other };
   };
@@ -573,7 +575,7 @@ describe("a whole test", () => {
         // With pictures, since a finding without a screen isn't kept.
         material: async () => { const m = work(3); for (const p of m.pieces) p.stills = ["a.jpg"]; return m; } });
       const inner = (t.engine as unknown as { tools: E.EngineTools }).tools, send = inner.brain.send;
-      inner.brain = { send: async (r, signal) => { if (r.job !== "visitors") { other.push(r.job!); const said = await analyst?.(r); if (said) return { content: [{ type: "text", text: JSON.stringify(said) }], stopReason: "end_turn", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, model: r.model }; } return send(r, signal); } };
+      inner.brain = { send: async (r, signal) => { if (r.job !== "visitors") { other.push(isKey(r) ? "key" : r.job!); const said = await analyst?.(r); if (said) return { content: [{ type: "text", text: JSON.stringify(said) }], stopReason: "end_turn", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, model: r.model }; } return send(r, signal); } };
       return { engine: t.engine, other, next: (): E.Run => ({ ...structuredClone(body), visits: E.everyVisit(run.setup, visits.values()) }) };
     };
     const crowd = (n: number) => { const run = newRun(1, { parallelVisitors: 8 }), p = run.setup.personas[0]!; run.setup.personas = ALL.slice(0, n).map((name, i) => ({ ...p, id: `p${i}`, name })); run.visits = E.everyVisit(run.setup); return run; };
@@ -596,11 +598,11 @@ describe("a whole test", () => {
       const c = brainOf(), again = hosted(next, c), run = await again.engine.play();
       expect([run.status, c.asked.filter((a) => a.tool === "act").length, again.other.includes("prepare")]).toEqual(["finished", 1 + 10, false]);
     });
-    it.each(["prepare", "situations", "report", "check"] as const)("keeps the answer of the %s call that was on its way", async (job) => {
+    it.each(["prepare", "situations", "key", "report", "check"] as const)("keeps the answer of the %s call that was on its way", async (job) => {
       let engine: E.RunEngine, handed: Promise<void> | undefined;
       const run = newRun(2, { mode: "motivation" }), answers = (r: E.Request) => (r.job === "situations" ? { items: run.visits.map((v) => ({ visitor: v.id, situation: `Because ${v.id}` })) }
-        : r.job === "report" ? { ...draft, findings: [{ title: "Slow", area: "content", severity: "high", detail: "d", recommendation: "r", effort: "small", visitors: ["V01"], evidence: [{ visitor: "V01", step: 0 }] }] } : r.job === "check" ? { items: [{ finding: "F1", shown: "yes", why: "w", cause: "real", quote: "", same_as: 0 }] } : undefined);
-      const t = hosted(run, brainOf(), async (r) => { if (r.job === job) { handed ??= engine.handOver(); await new Promise((go) => setTimeout(go, 5)); } return answers(r); });
+        : r.job === "report" ? { ...draft, findings: [{ title: "Slow", area: "content", severity: "high", detail: "d", recommendation: "r", effort: "small", visitors: ["V01"], evidence: [{ visitor: "V01", step: 0, words: "" }] }] } : r.job === "check" ? { items: [{ finding: "F1", shown: "yes", why: "w", cause: "real", quote: "", same_as: 0 }] } : undefined);
+      const t = hosted(run, brainOf(), async (r) => { if ((isKey(r) ? "key" : r.job) === job) { handed ??= engine.handOver(); await new Promise((go) => setTimeout(go, 5)); } return answers(r); });
       engine = t.engine;
       const played = engine.play().then((r) => r.status, (e: unknown) => e);
       await until(() => Boolean(handed));
@@ -616,7 +618,7 @@ describe("a whole test", () => {
       let engine: E.RunEngine, handed: Promise<void> | undefined, reports = 0;
       const run = newRun(1), finding = { title: "Slow", area: "content", severity: "high", detail: "d", recommendation: "r", effort: "small" };
       run.setup.confirm = { personas: people(2).slice(1).map((v) => v.persona) };
-      const answers = (r: E.Request) => { if (r.job !== "report") return undefined; const id = JSON.stringify(r.messages).includes("C01") ? "C01" : "V01"; return { ...draft, findings: [{ ...finding, visitors: [id], evidence: [{ visitor: id, step: 0 }] }] }; };
+      const answers = (r: E.Request) => { if (r.job !== "report") return undefined; const id = JSON.stringify(r.messages).includes("C01") ? "C01" : "V01"; return { ...draft, findings: [{ ...finding, visitors: [id], evidence: [{ visitor: id, step: 0, words: "" }] }] }; };
       const t = hosted(run, brainOf(), async (r) => { if (r.job === "report" && ++reports === 2) { handed ??= engine.handOver(); await new Promise((go) => setTimeout(go, 5)); } return answers(r); });
       engine = t.engine;
       const played = engine.play().catch((e: unknown) => e);

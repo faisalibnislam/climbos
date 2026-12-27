@@ -44,7 +44,7 @@ const seen = (again: string, intent: string): Asks => ({
   clarity: "How clear the first seconds made what they would get out of it. 1 is not at all, 3 is so-so, 5 is completely", ease: "How well it kept moving. 1 is it dragged most of the time, 3 is it had slow stretches, 5 is it never dragged",
   trust: "How much they trust whoever made it. 1 is not at all, 3 is unsure, 5 is fully", trust_reason: "What raised or lowered their trust",
   best: `The moment that held them most, and at which time, ${NOTHING}`, worst: `The moment they were closest to leaving or skipping ahead, or did, and at which time, ${NOTHING}`,
-  confusing_words: "Words, captions or moments they didn't understand. Empty when none", one_change: "The one thing they would want to be different, or 'Nothing'", would_return: again, intent,
+  confusing_words: "Words, captions or moments they didn't understand. Each as it stands there, without saying why. Empty when none", one_change: "The one thing they would want to be different, or 'Nothing'", would_return: again, intent,
 });
 const youtube: Form = {
   ...watched, noun: "video", plural: "videos", doing: "watching a video they picked from a list", voice: "someone watching on their own", pace: 0.6, mute: 5,
@@ -121,7 +121,7 @@ const tune = (over: Partial<Asks>): Asks => ({
   clarity: "How soon they could tell what kind of song it is. 1 is never, 3 is after a while, 5 is at once", ease: "How well it held them all the way. 1 is their mind was elsewhere, 3 is on and off, 5 is they stayed with it",
   trust: "How real it felt to them. 1 is put on, 3 is unsure, 5 is they believed every bit of it", trust_reason: "What made it feel real, or put on",
   best: `The moment they liked most, and at which time, ${NOTHING}`, worst: `The moment they were closest to skipping it, or did, and at which time, ${NOTHING}`,
-  confusing_words: "Moments that didn't fit or that they couldn't make sense of. Empty when none", one_change: "The one thing they would want to be different, said the way a listener would, or 'Nothing'",
+  confusing_words: "Moments that didn't fit or that they couldn't make sense of. Each as it stands there, without saying why. Empty when none", one_change: "The one thing they would want to be different, said the way a listener would, or 'Nothing'",
   would_return: "How likely they are to play it again. 1 is never, 3 is if it comes on, 5 is certainly", intent: "Whether they would save it or put it on a list of their own: now, maybe later, unlikely or no", ...over,
 });
 const vocals: Form = {
@@ -135,7 +135,7 @@ const vocals: Form = {
 ${POLITE("listen on")}`,
   asked: "Say what this person thinks now that they have heard this part, what caught them and what didn't, and whether they keep listening or skip it. After the first part, start with those first seconds: would they have been enough?",
   why: "not_for_me: it isn't their kind of music. confused: they can't tell what it wants to be. lost_trust: it sounds put on. bored: nothing happens, or they have heard it all before.",
-  asks: tune({ could_do: "What is still in their ear: a sound, a mood, a few words that came back. At most one line of the lyrics. Empty when nothing stuck", confusing_words: "Words or lines they couldn't make sense of, each at most one line long. Empty when none" }),
+  asks: tune({ could_do: "What is still in their ear: a sound, a mood, a few words that came back. At most one line of the lyrics. Empty when nothing stuck", confusing_words: "Words or lines they couldn't make sense of, each at most one line long. Each as it stands there, without saying why. Empty when none" }),
   told: (s) => `You had a playlist on, and this song came up. You have never heard it before.${known(["It is called", s?.title], ["It is by", s?.fields.artist, 80], ["The playlist is for", s?.fields.genre, 60])} Listen the way you normally would, and skip it when you normally would.`,
   arrives: "Each of them has music on, and a song they don't know has just come up. Give each what they are doing meanwhile, how they listen (headphones, a speaker, the car), and what they have been playing lately. Let their tastes differ: some usually play other kinds of music. Don't mention this song or who made it, and don't say whether they will like it.",
 };
@@ -176,7 +176,7 @@ ${POLITE("stay")}`,
     clarity: "How clear the opening made what they would get out of it. 1 is not at all, 3 is so-so, 5 is completely", ease: "How the pace was for them. 1 is far too slow or too hurried, 3 is so-so, 5 is just right all the way",
     trust: "How much they liked spending time with whoever talks, and believed them. 1 is not at all, 3 is so-so, 5 is very much", trust_reason: "What made them like and believe whoever talks, or not: what is said, how it is said, or the voice as far as it is described",
     best: `The moment that held them most, and at which time, ${NOTHING}`, worst: `The moment they were closest to switching off or skipping ahead, or did, and at which time, ${NOTHING}`,
-    confusing_words: "Words, names or moments they couldn't follow. Empty when none", one_change: "The one thing they would want to be different, or 'Nothing'",
+    confusing_words: "Words, names or moments they couldn't follow. Each as it stands there, without saying why. Empty when none", one_change: "The one thing they would want to be different, or 'Nothing'",
     would_return: "How likely they are to put on another episode. 1 is never, 3 is maybe, 5 is certainly", intent: "Whether they would follow the show or tell someone about it: now, maybe later, unlikely or no",
   },
   told: (s) => `You put on an episode of a podcast you don't know.${known(["It is called", s?.title], ["The show is called", s?.fields.show, 80], ["Under it stood", s?.fields.line, 300])} You have it in your ears while you do something else. Listen the way you normally would, and switch it off when you normally would.`,
@@ -202,7 +202,7 @@ ${POLITE("listen on")}`,
     clarity: "How clear it was what was going on, and who was who. 1 is they were lost, 3 is so-so, 5 is always clear", ease: "How the pace was for them. 1 is far too slow or too hurried, 3 is so-so, 5 is just right all the way",
     trust: "How much they were in the book while they listened. 1 is not at all, 3 is on and off, 5 is all the way", trust_reason: "What kept them in it or took them out of it: what is told, or how it is read as far as that is described",
     best: `The moment that held them most, and at which time, ${NOTHING}`, worst: `The moment they were closest to switching off, or did, and at which time, ${NOTHING}`,
-    confusing_words: "Names, words or sentences they couldn't follow by ear. Empty when none", one_change: "The one thing they would want to be different, said the way a listener would, or 'Nothing'",
+    confusing_words: "Names, words or sentences they couldn't follow by ear. Each as it stands there, without saying why. Empty when none", one_change: "The one thing they would want to be different, said the way a listener would, or 'Nothing'",
     would_return: "How likely they are to go on to the next chapter. 1 is never, 3 is maybe, 5 is certainly", intent: "Whether they would get the whole audiobook after this: now, maybe later, unlikely or no",
   },
   told: (s) => `You wanted something to listen to and put on this audiobook.${known(["The book is called", s?.fields.book], ["The chapter is called", s?.title], ["Under it stood", s?.fields.line, 300])} This chapter is all you hear of it. Listen the way you normally would, and switch it off when you normally would.`,
@@ -234,7 +234,7 @@ const sold = (over: Partial<Asks>): Asks => ({
   clarity: "How clear it was what is on offer. 1 is not at all, 3 is so-so, 5 is completely", ease: "How it was to have it on. 1 is it got on their nerves, 3 is they put up with it, 5 is they didn't mind it at all",
   trust: "How much they believe what it says. 1 is not at all, 3 is unsure, 5 is fully", trust_reason: "What made them believe it or doubt it",
   best: `What held them most, ${NOTHING}`, worst: `What annoyed them most, or where they stopped listening, ${NOTHING}`,
-  confusing_words: "Words or moments they didn't understand. Empty when none", one_change: "The one thing they would want to be different, or 'Nothing'",
+  confusing_words: "Words or moments they didn't understand. Each as it stands there, without saying why. Empty when none", one_change: "The one thing they would want to be different, or 'Nothing'",
   would_return: "What they'd do when it comes on again. 1 is turn it off at once, 3 is let it run without listening, 5 is listen again", intent: "Whether they would do something about it, such as look it up or buy it: now, maybe later, unlikely or no", ...over,
 });
 const jingle: Form = {

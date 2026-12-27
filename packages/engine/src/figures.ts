@@ -8,7 +8,7 @@ import { compare, groupRows, scorecard, stats, technical, wishToGoOn, type Group
 import { faceOf } from "./faces.ts";
 import { conditions } from "./prompts.ts";
 import { BATTLE_CAVEAT, battleFigures } from "./battle-report.ts";
-import { countedFigures, countedIn, MARKS, type Where } from "./counted.ts";
+import { countedFigures, countedIn, marksOf, type Where } from "./counted.ts";
 import { declined } from "./claude.ts";
 import { HEARD } from "./kinds/media.ts";
 import { anyClickLeadsOn, doingOf, hiddenAs, kindOf, leaveTitle } from "./kinds/index.ts";
@@ -41,7 +41,7 @@ export function missingSaid(run: Pick<Run, "setup" | "visits">): string | null {
 /** The kind's caveat, after who is missing, so every report and every page of it says that once. */
 const withMissing = (run: Run, caveat: string | undefined) => { const gone = (kindOf(run.setup).reads || run.setup.battle) && missingSaid(run); return gone ? [gone, caveat].filter(Boolean).join(" ") : caveat; };
 export const reportWords = (run: Run) => {
-  const k = kindOf(run.setup), battle = run.setup.battle !== undefined, site = k.type === "website" && !battle, it = hiddenAs(k), feed = k.scene === "feed", article = k.scene === "article", board = k.scene === "board", parts = k.reads !== undefined, /* Asked questions of its own, so its ratings have names of their own. */ marks = countedIn(run) && MARKS[countedIn(run)!];
+  const k = kindOf(run.setup), battle = run.setup.battle !== undefined, site = k.type === "website" && !battle, it = hiddenAs(k), feed = k.scene === "feed", article = k.scene === "article", board = k.scene === "board", parts = k.reads !== undefined, /* Asked questions of its own, so its ratings have names of their own. */ marks = marksOf(run);
   return {
     thing: site ? "site" : k.noun, Thing: battle ? "Competitor battle" : site ? "Website" : k.noun.charAt(0).toUpperCase() + k.noun.slice(1),
     simulated: site ? "simulated visitor" : `simulated ${k.reader}`, People: site ? "Visitors" : k.readers.charAt(0).toUpperCase() + k.readers.slice(1),
@@ -264,7 +264,7 @@ function grades(run: Run) {
 }
 
 function ratings(run: Run) {
-  const done = judged(run), w = reportWords(run), marks = countedIn(run) && MARKS[countedIn(run)!], kinds = marks ? ([["clarity", marks.clarity], ["ease", marks.ease], ["trust", marks.trust], ["would_return", marks.again]] as const) : [["clarity", "Clear"], ["ease", w.hides ? "Easy to take in" : w.parts ? "Easy to follow" : "Easy to use"], ["trust", w.parts ? "Believable" : "Trustworthy"], ["would_return", w.again]] as const;
+  const done = judged(run), w = reportWords(run), marks = marksOf(run), kinds = marks ? ([["clarity", marks.clarity], ["ease", marks.ease], ["trust", marks.trust], ["would_return", marks.again]] as const) : [["clarity", "Clear"], ["ease", w.hides ? "Easy to take in" : w.parts ? "Easy to follow" : "Easy to use"], ["trust", w.parts ? "Believable" : "Trustworthy"], ["would_return", w.again]] as const;
   if (!done.length) return "";
   const each = kinds.map(([key, name]) => {
     const all = done.map((v) => v.interview![key]), counts = [1, 2, 3, 4, 5].map((r) => all.filter((x) => x === r).length), top = Math.max(...counts, 1);
@@ -282,10 +282,10 @@ function discovery(run: Run, from?: FaceSource) {
   if (!all.length || !done.length) return "";
   const rows = [...all].sort((a, b) => Number(b.primary) - Number(a.primary) || b.visitors.length - a.visitors.length), name = (f: (typeof all)[number]) => `<span>${e(f.name)}${f.primary ? " <small>main</small>" : ""}</span>`;
   const body = done.length <= 12
-    ? `<div class=rf-matrix style="--n:${done.length}"><div class=rf-cols><span></span>${done.map((v) => `<span><i>${e(v.persona.name.split(" ")[0]!)}</i>${portrait(v.persona, from, "rf-small-face")}</span>`).join("")}<span></span></div>${rows.map((f) => `<div>${name(f)}${done.map((v) => { const seen = f.visitors.includes(v.id); return `<span class=rf-seen>${mark(seen ? "good" : "mid")}<span class=rf-sr>${e(v.persona.name)} ${seen ? "noticed" : "missed"} it</span></span>`; }).join("")}<b>${f.visitors.length}</b></div>`).join("")}</div>`
+    ? `<div class=rf-matrix style="--n:${done.length}"><div class=rf-cols><span></span>${done.map((v) => `<span><i>${e(v.persona.name.split(" ")[0]!)}</i>${portrait(v.persona, from, "rf-small-face")}</span>`).join("")}<span></span></div>${rows.map((f) => `<div>${name(f)}${done.map((v) => { const seen = f.visitors.includes(v.id), short = !seen && f.part !== undefined && !v.steps.some((s) => (s.part ?? 0) >= f.part!); return `<span class=rf-seen>${short ? "<span aria-hidden=true>–</span>" : mark(seen ? "good" : "mid")}<span class=rf-sr>${e(v.persona.name)} ${seen ? "noticed it" : short ? "didn’t get there" : "missed it"}</span></span>`; }).join("")}<b>${f.visitors.length}</b></div>`).join("")}</div>`
     : `<div class=rf-units>${rows.map((f) => `<div>${name(f)}<span class=rf-marks><i class="rf-bar rf-good" style="width:${pct((f.visitors.length / done.length) * 100)}"></i></span><b>${f.visitors.length}</b></div>`).join("")}</div>`;
   const w = reportWords(run);
-  if (w.parts) return block("What stuck", `What is in the ${w.thing}, and which of the ${plural(done.length, w.one)} took it in.`, body);
+  if (w.parts) return block("What stuck", `What is in the ${w.thing}, and which of the ${plural(done.length, w.one)} took it in.${rows.some((f) => f.part !== undefined && done.some((v) => !f.visitors.includes(v.id) && !v.steps.some((s) => (s.part ?? 0) >= f.part!))) ? " A dash means they had stopped before it came." : ""}`, body);
   return block("Who noticed what", hides ? `What the ${w.it} offers, and which of the ${plural(done.length, w.one)} who noticed the ${w.it} picked it up.` : `What the ${w.thing} offers, and which of the ${done.length} ${w.many} noticed it.`, body);
 }
 

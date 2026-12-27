@@ -362,6 +362,8 @@ function articleEnds(text: string, r: Ruler, heads: number[]): number[] {
   return [first, ...parted(text, r, first, text.length, Math.max(1, Math.min(Math.round(rest / ARTICLE_STEP), STEPS.article - 1), enough(rest)), heads)];
 }
 
+/** Names climbOS gives a part that has none. */
+const isOurs = (title: string) => [WHOLE, OPENING, CONTENTS].includes(title) || /^(?:Scene|Part) \d+$/.test(title);
 /**
  * The steps people read a work in. No step has over 4,000 words or 30,000 letters. An article or a story has 24 at most, anything else 45, unless the work is longer than
  * `tooLong` allows: then there are more steps, because leaving words out would be worse.
@@ -404,6 +406,8 @@ export function pieces(given: Section[], form: WorkForm): Piece[] {
     else if (i === 0 && form === "videoScript") title = steps.length > 1 ? OPENING : title;
     else if (i === 0 && !isScript(form)) title = form === "article" ? "Headline and first lines" : "First lines";
     else if (i === 1 && form === "novel" && here.length === 1 && kept.length > 1 && shown[one]!.length === 2 && shown[one]![0] === 0) title = `Rest of ${cutWords(kept[one]!.title, 70)}`;
-    return { title, from: words.before(at), to: words.before(to), text: text.slice(at, to) };
+    // Whoever wrote it has called it nothing, or the name stands in the text already: then nobody is told one.
+    const body = text.slice(at, to), flat = body.replace(/\s+/g, " "), told = here.filter((s) => heads[s]! >= at).map((s) => kept[s]!.title.trim()).filter((t) => t && !isOurs(t) && !flat.includes(t.replace(/\s+/g, " "))).join(", ");
+    return { title, ...(told === title ? {} : { told }), from: words.before(at), to: words.before(to), text: body };
   });
 }

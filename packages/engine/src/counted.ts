@@ -26,6 +26,8 @@ export const MARKS: Record<Counted, Marks> = {
   pricing: { short: ["Clear", "Easy", "Sure"], purpose: "What is sold, in their words", clarity: "Clear what each plan has", ease: "Easy to find their plan", trust: "Sure of what they’d pay", again: "Would still pay after half a year", back: "would still pay after half a year", got: "could say what is sold", doubted: "Why they weren’t sure what they’d pay" },
   shelf: { short: ["Clear", "Easy", "Sure"], purpose: "What decided it", clarity: "Easy to tell apart", ease: "Easy to choose", trust: "Sure they chose right", again: "Would choose the same again", back: "would choose the same again", got: "knew what they were after", doubted: "Why they weren’t sure of their choice" },
 };
+/** The same for one test: a slogan has no maker in sight, so people were asked whether they believed it. */
+export const marksOf = (run: Pick<Run, "setup">): Marks | null => { const kind = countedIn(run); return !kind ? null : kind === "look" && lookForm(run.setup.subject!) === "slogan" ? { ...MARKS.look, short: ["Clear", "Easy", "Believed"], trust: "Believed it", doubted: "What they didn’t believe" } : MARKS[kind]; };
 /** What picking something up is called where it stands. */
 const PICKED = { packaging: ["Picked it up", "picked it up", "Picked up"], listing: ["Opened it", "opened it", "Opened"], local: ["Tapped it", "tapped it", "Tapped"] } as const;
 const TOOK = { packaging: ["Took it", "took it", "took nothing"], listing: ["Would order it", "would order it", "would order nothing"], local: ["Would get in touch", "would get in touch with it", "would get in touch with none"] } as const;
@@ -38,7 +40,7 @@ export type Fact = { title: string; /** The visits it is true of, and how many i
 export function factsOf(run: Run): Fact[] {
   const kind = countedIn(run), done = completed(run), back = done.filter((v) => v.interview!.would_return >= 4).map((v) => v.id);
   if (!kind || !done.length) return [];
-  const m = MARKS[kind], fact = (who: string[], of: number, says: string): Fact => ({ title: says.charAt(0).toUpperCase() + says.slice(1), who, n: who.length, of, says }), got = (run.analysis?.understood ?? []).filter((id) => done.some((v) => v.id === id));
+  const m = marksOf(run)!, fact = (who: string[], of: number, says: string): Fact => ({ title: says.charAt(0).toUpperCase() + says.slice(1), who, n: who.length, of, says }), got = (run.analysis?.understood ?? []).filter((id) => done.some((v) => v.id === id));
   if (kind === "look") {
     const g = glance(run)!, slogan = lookForm(run.setup.subject!) === "slogan";
     return [...(g.understood ? [fact(g.understood, g.of, m.got)] : []), ...(g.name ? [fact(g.name.kept, g.of, slogan ? "still had most of it after three other things" : "still had the name after three other things")] : []), fact(back, done.length, m.back)];
@@ -63,7 +65,7 @@ export function mainCount(run: Run): { title: string; who: string[] } | null {
   const kind = countedIn(run);
   if (!kind) return null;
   if (kind === "shelf") return { title: tookAs(run)[0], who: onShelf(run)!.things.find((t) => t.own)!.chosen };
-  if (kind === "look") { const g = glance(run)!; return g.name ? { title: "Kept the name", who: g.name.kept } : { title: "Would know it again", who: completed(run).filter((v) => v.interview!.would_return >= 4).map((v) => v.id) }; }
+  if (kind === "look") { const g = glance(run)!; return g.name ? { title: lookForm(run.setup.subject!) === "slogan" ? "Kept the line" : "Kept the name", who: g.name.kept } : { title: "Would know it again", who: completed(run).filter((v) => v.interview!.would_return >= 4).map((v) => v.id) }; }
   const i = ideaSaid(run)!;
   return kind === "idea" ? { title: "Would change to it", who: i.switches.yes } : { title: "Would take a plan", who: i.plans.flatMap((p) => p.visitors) };
 }
@@ -136,9 +138,9 @@ function lookFigures(run: Run, from: FaceSource | undefined, still: boolean): st
     + warned + (aloud || reminds ? block(slogan ? "What it says to them" : "How the name works", "Asked at the end, with it in front of them again.", `<div class=rf-lists-of>${aloud}${reminds}</div>`) : "");
 }
 function ideaFigures(run: Run, from: FaceSource | undefined, still: boolean): string {
-  const i = ideaSaid(run)!, { trouble: t, switches: s } = i, about = run.setup.subject!.fields.about?.trim();
+  const i = ideaSaid(run)!, { trouble: t, switches: s } = i, never = s.no.filter((id) => t.never.includes(id)).length, about = run.setup.subject!.fields.about?.trim();
   return block("Before they heard of it", `${about ? `They were asked about “${about}” in their own life.` : "They were asked about their own life."} Nobody knew why.`, `<div class=rf-lists-of><div><h3>Does it give them trouble?</h3>${tally([["Often", t.often.length, "good"], ["Sometimes", t.sometimes.length, "mid"], ["Never", t.never.length, "mid"]], i.of)}</div><div><h3>What they use now</h3>${words(run, i.uses, "uses", from, still, 3)}</div></div>`)
-    + block("Would they change to it?", "From what they do now, at a price that is fair to them.", `<div class=rf-lists-of><div>${tally([["Yes", s.yes.length, "good"], ["Maybe", s.maybe.length, "mid"], ["No", s.no.length, "bad"]], i.of)}</div><div><h3>What decides it</h3>${words(run, saidAt(run, "why"), "switches", from, still, 3)}</div></div>`)
+    + block("Would they change to it?", "From what they do now, at a price that is fair to them.", `<div class=rf-lists-of><div>${tally([["Yes", s.yes.length, "good"], ["Maybe", s.maybe.length, "mid"], ["No", s.no.length, "bad"]], i.of)}${never ? `<p class=muted>${never === s.no.length ? "All" : never} of those who said no never have this trouble, so it isn’t for them.</p>` : ""}</div><div><h3>What decides it</h3>${words(run, saidAt(run, "why"), "switches", from, still, 3)}</div></div>`)
     + prices(run, from, still)
     + block("What holds them back", "", beside(run, [["What worries them", i.worries, "worries", "Nobody named a worry."], ["What is missing", i.missing, "missing", "Nobody missed anything."]], from, still));
 }

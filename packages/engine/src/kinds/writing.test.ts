@@ -14,7 +14,7 @@ const marks = {
   youtube: "69f1689681b20952", aiAnswer: "89a5eb1ab00a12c2", brandVoice: "653993a695bbd87a", support: "307ea98e71eb5cde",
 };
 /** Those of the forms here, taken when what they share moved to parts.ts. */
-const written = { novel: "c142326a9101a026", shortStory: "74ab7a7fd474b687", children: "50058562c60773ca", film: "dd22d01e76f65f9a", tv: "368fce16c8f9e3ce", stage: "4fd88b1ff4ea2387", video: "70f2f7d72735319f", podcast: "3a79042278551862", ad: "9335a796c419dd5a", article: "43ee252a0151534e", essay: "ad38a0ce7695600e", post: "be8548d49cbea4a0" };
+const written = { novel: "067d44280f08e190", shortStory: "2be8857d98234611", children: "a54af6201b80f044", film: "708db47cf01f911c", tv: "bd75d244668fb71c", stage: "e1feeaed2ce7f2a5", video: "766c4d65a5ab9785", podcast: "c6f65bc081a5461c", ad: "146fd8d4f978e094", article: "48c4da183d0fd5a4", essay: "b4e5b93c54d3f1fc", post: "c0579af69b56d05e" };
 const FOUR = ["story", "script", "videoScript", "article"] as const;
 const ALL = FOUR.flatMap((type) => E.WORK_FORMS[type].map((form) => [type, form] as const));
 const subject = (type: E.Subject["type"], form: string, over: Partial<E.Subject> = {}): E.Subject => ({ type, title: "", files: [], ...over, fields: { form, ...over.fields } });

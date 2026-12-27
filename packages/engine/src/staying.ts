@@ -7,7 +7,7 @@ import type { PictureSource } from "./insight.ts";
 import type { Material } from "./material.ts";
 import { clock } from "./media.ts";
 import { groupKinds, groupOf, isSmall, groupRows, needsCaution, wish, wishToGoOn } from "./scoring.ts";
-import { completed, title, type Finding, type Mood, type Run, type Step, type Visit } from "./types.ts";
+import { completed, overProblem, title, type Finding, type Mood, type Run, type Step, type Visit } from "./types.ts";
 
 /** One part: how many reached it, the visits that stopped at it, and how those who were there felt, both from 1 to 5. 0 when nobody was asked or nobody was there. */
 export type Stay = { part: number; title: string; here: number; left: string[]; want: number; mood: number };
@@ -88,7 +88,7 @@ function moment(run: Run, s: Stay, from: FaceSource | undefined, still: boolean)
   const FEW = 3, who = s.left.map((id) => run.visits.find((v) => v.id === id)!), rest = who.slice(FEW);
   const row = (v: Visit) => {
     const at = v.steps.findIndex((x) => x.part === s.part), act = v.steps[at]!.act, name = `${e(v.persona.name)}, ${v.persona.age}`;
-    return `<li>${portrait(v.persona, from, "rf-small-face")}<div><p>“${e(act.comment)}”</p><small>${still ? name : `<a href="#${v.id}-${at + 1}">${name}</a>`} · ${mark(endTone(run, v))} ${e(endTitle(run, v))}</small></div></li>`;
+    return `<li>${portrait(v.persona, from, "rf-small-face")}<div>${act.comment.trim() ? `<p>“${e(act.comment)}”</p>` : ""}<small>${still ? name : `<a href="#${v.id}-${at + 1}">${name}</a>`} · ${mark(endTone(run, v))} ${e(endTitle(run, v))}</small></div></li>`;
   };
   return `<li><p class=rf-at><b>${e(s.title)}</b><small>${plural(who.length, w.one)} stopped here, ${after}</small></p><ul>${who.slice(0, FEW).map(row).join("")}${rest.length ? `<li class=rf-also><small>And ${e(new Intl.ListFormat("en-US").format(rest.map((v) => v.persona.name)))}.</small></li>` : ""}</ul></li>`;
 }
@@ -133,6 +133,8 @@ export function stayingFigure(run: Run, from?: FaceSource, still = false, /** On
 
 /** How much somebody liked it: how much they wanted to go on while it lasted, and whether they'd want more of it after. */
 const liking = (v: Visit): number => mean([wish(v) || v.interview!.would_return, v.interview!.would_return]);
+/** Marks closer than this are one mark: a single answer moves somebody by more. */
+const SAME = 0.5;
 /** Two groups closer than this differ by a person or two on another day. */
 const APART = 0.7;
 /** Traits that say nothing about a work: which screen somebody has, and how well they know computers. */
@@ -148,17 +150,19 @@ export function likedBy(run: Run): Liked[] {
 export function whoFor(run: Run, from?: FaceSource): string {
   const done = completed(run), n = done.length, w = reportWords(run);
   if (!byParts(run) || countedIn(run) || n < 2) return "";
-  const groups = likedBy(run), top = groups[0], low = groups.at(-1), apart = top && low && top.liking - low.liking >= APART, order = [...done].sort((a, b) => liking(b) - liking(a)), each = Math.min(3, Math.floor(n / 2));
+  const groups = likedBy(run), top = groups[0], low = groups.at(-1), apart = top && low && top.liking - low.liking >= APART, /* Somebody whom a problem drove away early never got to the parts that would have cost the work more. */ order = [...done].sort((a, b) => liking(b) - liking(a) || Number(overProblem(run, a)) - Number(overProblem(run, b))), each = Math.min(3, Math.floor(n / 2));
+  const best = liking(order[0]!), alike = best - liking(order.at(-1)!) < SAME, cold = best < 3;
   const ended = new Set(toTheEnd(run)), taste = done.filter((v) => v.leaveReason === "not_for_me").length, looked = done.filter((v) => v.picked !== undefined), picked = looked.filter((v) => v.picked);
   const group = (g: Liked | undefined) => (apart && g ? `<p class=rf-group-of><b>${e(g.group)}</b><small>${plural(g.people.length, w.one)}, ${one(g.liking)} of 5, ${g.people.filter((v) => ended.has(v)).length || "none"} got to the end</small></p>` : "");
   const person = (v: Visit, said: string) => `<li>${portrait(v.persona, from, "rf-small-face")}<div><b>${e(v.persona.name)}</b> <small>${v.persona.age}, ${e(v.persona.occupation)}, ${one(liking(v))} of 5</small>${said.trim() ? `<p>“${e(said)}”</p>` : ""}</div></li>`;
   const side = (heading: string, g: Liked | undefined, all: Visit[], said: (v: Visit) => string) => `<div><h3>${heading}</h3>${group(g)}<ul class=rf-likes>${all.map((v) => person(v, said(v))).join("")}</ul></div>`;
   const notes = [
     looked.length ? `${picked.length} of ${looked.length} would have picked it among others${picked.length ? `, and ${picked.filter((v) => ended.has(v)).length} of those got to the end` : ""}.` : "",
+    alike ? `They all liked it about as much, ${one(mean(done.map(liking)))} of 5, so nobody is ranked.` : cold ? `Nobody liked it: the best mark was ${one(best)} of 5.` : "",
     groups.length && !apart ? "No group liked it clearly more than another." : "",
     taste ? `${plural(taste, w.one)} stopped because it isn’t for them. That is no fault of the ${w.thing}.` : "",
   ].filter(Boolean).join(" ");
-  return block("Who it is for", "How much each one wanted to go on, and whether they would want more, as one mark out of 5.", `<div class=rf-two>${side("Liked it most", top, order.slice(0, each), (v) => v.interview!.best)}${side("Liked it least", low, order.slice(-each).reverse(), (v) => v.interview!.worst)}</div>${notes ? `<p class=rf-taste>${e(notes)}</p>` : ""}`);
+  return block("Who it is for", "How much each one wanted to go on, and whether they would want more, as one mark out of 5.", `<div class=rf-two>${side(alike ? "What spoke for it" : cold ? "Closest to liking it" : "Liked it most", top, order.slice(0, each), (v) => v.interview!.best)}${side(alike ? "What spoke against it" : "Liked it least", low, order.slice(-each).reverse(), (v) => v.interview!.worst)}</div>${notes ? `<p class=rf-taste>${e(notes)}</p>` : ""}`);
 }
 
 // Versions of one work

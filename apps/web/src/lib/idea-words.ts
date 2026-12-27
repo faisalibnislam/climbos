@@ -50,6 +50,8 @@ function asksOf(form: AnyForm): Record<string, number> {
   if (form === "idea" || form === "pricing") return { about: MOST_ABOUT, what: 120, currency: 3, per: 5 };
   return { what: MOST_WHAT, price: MOST_PRICE, ...(form === "packaging" ? {} : { rating: 10 }), line: MOST_SHELF_LINE, ...(form === "local" ? { place: MOST_PRICE } : {}) };
 }
+/** The money prices are asked in when nobody says: the one that stands in the text, or dollars, as in the form. A mixed group seldom gives five answers in one of its own. */
+export const usualMoney = (text: string): string => ([["€", "EUR"], ["£", "GBP"], ["₹", "INR"]] as const).find(([sign]) => text.includes(sign))?.[1] ?? "USD";
 /** What is stored of what was typed: on one line each, and only what this form asks. */
 export function fieldsSent({ type, fields }: Pick<Given, "type" | "fields">): Record<string, string> {
   const form = ideasForm({ type, fields }), typed = Object.entries(asksOf(form)).flatMap(([k, most]) => { const v = cut(oneLine(fields[k] ?? ""), most); return v ? [[k, k === "currency" ? v.toUpperCase() : v] as const] : []; }), rivals = type === "shelf" ? rivalsIn(fields.rivals) : [];

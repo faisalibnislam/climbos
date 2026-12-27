@@ -65,7 +65,8 @@ describe("what the report’s writer is asked", () => {
     expect(words(await draft(run, long))).not.toContain("A long chapter goes on.");
   });
   test("the second look gets the parts the findings point to, once each, and no picture where there is none", async () => {
-    const { asked } = await look(run, material), said = words(asked);
+    // Longer than what goes along whole.
+    const long = { ...material, pieces: material.pieces.map((p) => ({ ...p, text: `${p.text}\n${"and so on ".repeat(300)}` })) }, { asked } = await look(run, long), said = words(asked);
     expect(said.match(/> Salt was won in three ways/g)!.length).toBe(6);
     expect(said).toContain("> The pans lay white to the edge of the sky");
     expect(said).not.toContain("> It had never been about salt.");

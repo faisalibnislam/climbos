@@ -5,7 +5,7 @@ import { judged } from "./ad.ts";
 import { anyClickLeadsOn, kindOf, leaveTitle } from "./kinds/index.ts";
 import { outOfCharacter } from "./character.ts";
 import { fileOrder, scenePage } from "./pages.ts";
-import { countedIn, MARKS } from "./counted.ts";
+import { countedIn, marksOf } from "./counted.ts";
 import { byParts } from "./staying.ts";
 import { dropOffs, dropText } from "./summary.ts";
 import { completed, hostOf, isFriction, madeSince, title, viewport, type Audit, type Check, type CheckArea, type Device, type Finding, type FindingArea, type Leave, type Run, type Step, type Visit } from "./types.ts";
@@ -213,16 +213,25 @@ export function why(run: Run, f: Finding): Why {
 // Words and trust
 
 export type Word = { word: string; who: Visit[]; pages: string[] };
+/** The word alone, without what somebody said about it: `"skeg": no idea what that is` is “skeg”. */
+function wordAlone(raw: string): string {
+  const t = raw.trim().replace(/\s+/g, " "), inside = /^[“"'‘]([^”"’]{2,60})[”"'’]/.exec(t)?.[1] ?? /^([^:–—]{2,60}?)\s*(?::\s|\s[–—-]\s)/.exec(t)?.[1];
+  return (inside ?? t).replace(/^[“"'‘]+|[”"'’.]+$/g, "").replace(/\s*\(.*\)$/, "").trim();
+}
+/** How two people's words for the same thing are told to be one: without case and an article in front. */
+const wordKey = (word: string) => word.toLowerCase().replace(/^(?:the|a|an)\s+(?=\S)/, "");
 export function confusingWords(run: Run): Word[] {
   const found = new Map<string, Word>();
   for (const v of completed(run)) for (const raw of v.interview!.confusing_words) {
-    const word = raw.trim().replace(/^[“"'‘]+|[”"'’.]+$/g, "").replace(/\s*\(.*\)$/, "");
+    const word = wordAlone(raw), own = wordKey(word);
     if (!word || word.length > 60) continue;
-    const w = found.get(word.toLowerCase()) ?? { word, who: [], pages: (run.audit?.pages ?? []).filter((p) => p.text.toLowerCase().includes(word.toLowerCase())).map((p) => p.title || p.url) };
+    // Of a few words together, the shorter one says it: “the cake corner” and “the cake corner at the end”.
+    const key = [...found.keys()].find((k) => { const [short, long] = k.length < own.length ? [k, own] : [own, k]; return short === long || (long.startsWith(`${short} `) && short.split(" ").length > 2); }) ?? own;
+    const w = found.get(key) ?? { word, who: [], pages: (run.audit?.pages ?? []).filter((p) => p.text.toLowerCase().includes(word.toLowerCase())).map((p) => p.title || p.url) };
     if (!w.who.includes(v)) w.who.push(v);
     // The checked text has only what a page showed when it opened. The visitor may have met the word later and said so.
     if (!w.pages.length) w.pages = [...new Set(v.steps.filter((s) => `${s.act.comment} ${s.act.issue}`.toLowerCase().includes(word.toLowerCase())).map((s) => s.pageTitle || s.url))];
-    found.set(word.toLowerCase(), w);
+    found.set(key, w);
   }
   return [...found.values()].sort((a, b) => b.who.length - a.who.length || b.pages.length - a.pages.length);
 }
@@ -255,7 +264,7 @@ export function wordsAndTrust(run: Run) {
   if (byParts(run)) {
     const counted = countedIn(run), lost = confusingWords(run).slice(0, 12), doubts = completed(run).filter((v) => v.interview!.trust <= 2 && v.interview!.trust_reason).slice(0, 3);
     const words = lost.length ? `<div><h3>Words that lost people</h3><table class=rf-words><tr><th>Word</th><th>${reportWords(run).People}</th></tr>${lost.map((x) => `<tr><td><b>${e(x.word)}</b></td><td>${x.who.length}</td></tr>`).join("")}</table></div>` : "";
-    const doubted = doubts.length ? `<div><h3>${counted ? MARKS[counted].doubted : "What they didn’t believe"}</h3>${doubts.map((v) => `<blockquote>“${e(v.interview!.trust_reason)}” <small>${e(v.persona.name)}, ${counted ? "" : "believed it "}${v.interview!.trust} of 5</small></blockquote>`).join("")}</div>` : "";
+    const doubted = doubts.length ? `<div><h3>${counted ? marksOf(run)!.doubted : "What they didn’t believe"}</h3>${doubts.map((v) => `<blockquote>“${e(v.interview!.trust_reason)}” <small>${e(v.persona.name)}, ${counted ? "" : "believed it "}${v.interview!.trust} of 5</small></blockquote>`).join("")}</div>` : "";
     return words || doubted ? block(counted ? "Words and doubts" : "Words and belief", "", `<div class=rf-two>${words}${doubted}</div>`) : "";
   }
   const words = confusingWords(run).slice(0, 12), trust = run.audit?.trust, w = reportWords(run);

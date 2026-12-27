@@ -13,6 +13,7 @@ import { cutText } from "./post.ts";
 import { settle } from "./settle.ts";
 import { countryCode } from "./traffic.ts";
 import { completed, deviceFor, isComplete, newVisit, OwnFault, slimVisit, type Analysis, type Audit, type Leaning, type NotVisited, type Run, type Setup, type Subject, type Visit } from "./types.ts";
+import { countedIn } from "./counted.ts";
 import type { Material } from "./material.ts";
 import { readTogether } from "./reading.ts";
 import { playVisit, type Browsers } from "./visitor.ts";
@@ -429,6 +430,9 @@ export class RunEngine {
     const work = parts ? (this.material ??= (await this.tools.material?.(this.all.signal).catch((e: unknown) => { this.all.signal.throwIfAborted(); console.error("the work", e instanceof Error ? e.message : e); return null; })) ?? null) ?? undefined : undefined;
     if (work) run.work ??= workOf(work);
     if (!run.reached) {
+      // People are compared with all they could have read. What was written before they started rests on the opening.
+      if (work && run.site && !run.site.whole && !countedIn(run)) try { run.site = { ...run.site, whole: await new Analyst(this.brain, run.setup.prepareModel ?? run.setup.reportModel, this.all.signal, true).wholeKey(run, work) }; await this.save(); }
+        catch (e) { this.all.signal.throwIfAborted(); if (e instanceof ClaudeError && e.stopsRun) throw e; console.error("the work’s key", e instanceof Error ? e.message : e); }
       run.analysis = await new Analyst(this.brain, run.setup.reportModel, this.all.signal, true).analyse(run, run.site, run.audit, previous?.analysis as Analysis | undefined, this.tools.leanings, work);
       run.reached = "drafted";
     }

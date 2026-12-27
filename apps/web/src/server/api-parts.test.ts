@@ -9,12 +9,20 @@ import { API_EXAMPLES } from "@/lib/api-examples";
 const cloud = vi.hoisted(() => ({ row: null as object | null }));
 vi.mock("server-only", () => ({}));
 vi.mock("./cloud", async (orig) => ({ ...(await orig<typeof import("./cloud")>()), cloud: async (fn: string) => (fn === "runs.get" ? cloud.row : fn === "runs.list" ? [cloud.row] : null) }));
-const { get, list, read } = await import("./api"), { resultOf } = await import("./tests");
+const { get, list, read, withMoney } = await import("./api"), { resultOf } = await import("./tests");
 const who = { token: "t", source: "mcp" as const };
 const row = (run: Run) => ({ uuid: "u1", host: "larkfield.example", status: "finished", subject: run.setup.subject!.type, headline: run.analysis!.headline, done: run.visits.length, visitors: run.visits.length, date: 1, updatedAt: 1, charged: 0, limit: 0, score: null, body: JSON.stringify({ ...run, visits: [] }), visits: run.visits.map((v) => ({ visit: v.id, body: JSON.stringify(v) })) });
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const of = async (run: Run): Promise<Any> => { cloud.row = row(run); return (await get(who, "u1")).result; };
 beforeEach(() => { cloud.row = null; });
+
+describe("the money an idea is priced in", () => {
+  test("is dollars or the money on the list unless a program names one, as in the form, and everybody's own only when it asks", () => {
+    const money = (text: string, currency?: string) => withMoney({ type: "idea", text, files: [], fields: { form: "pricing", ...(currency === undefined ? {} : { currency }) } }).fields!.currency;
+    expect([money("Solo: $12 a month"), money("Bread at your door"), money("Solo: 12 € a month"), money("£9 each"), money("Solo: $12", "EUR"), money("Solo: $12", "own"), money("Solo: $12", "Own ")]).toEqual(["USD", "USD", "EUR", "GBP", "EUR", undefined, undefined]);
+    expect(withMoney({ type: "look", files: [], fields: { form: "slogan" } }).fields).toEqual({ form: "slogan" });
+  });
+});
 
 describe("a story, a film or a song", () => {
   test("says who was still there at each part, and why the others stopped, in their words", async () => {

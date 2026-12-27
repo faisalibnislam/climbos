@@ -3,7 +3,7 @@ import { workplace } from "./blanks.ts";
 import { ClaudeError, declined, unreadable, Waited, type Block, type Brain, type ChatReader, type Reply, type Request } from "./claude.ts";
 import { fnv1a } from "./hash.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
-import { MOST_PICKED, type Material, type Piece } from "./material.ts";
+import { MOST_PICKED, toldAs, type Material, type Piece } from "./material.ts";
 import { recall } from "./panel.ts";
 import { cutUnits } from "./post.ts";
 import { circumstance, over, person, thinking } from "./prompts.ts";
@@ -86,6 +86,17 @@ type Start = { key: string; tools: Schema[]; blocks: Block[]; /** The same in pi
 /** One more field for everyone when some think in their own language: a tool that differs between people would cost each of them the shared cache. */
 const ownWords = (tool: Tool): Tool => ({ ...tool, input_schema: { ...tool.input_schema, properties: { own_words: { type: "string", description: "What they mutter, in their own language. An empty string when they think in English" }, ...tool.input_schema.properties }, required: ["own_words", ...tool.input_schema.required] } }) as Tool;
 
+/** What Claude now and then writes in place of an answer. A report would print it as somebody's words. */
+const STAND_IN = /^[\s"“'.\[(<]*(?:placeholder|lorem ipsum.*|to ?do|tbd|string|text here)[\s"”'.\])>]*$/is;
+/** What is wrong with an answer that has the right shape and says nothing. Null when it is one. */
+function standIn(input: Json, tool: string): string | null {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return null;
+  const all = Object.entries(input), empty = all.find(([k, x]) => k === "comment" && typeof x === "string" && !x.trim()), made = all.find(([, x]) => typeof x === "string" && STAND_IN.test(x));
+  return made ? `${tool}.${made[0]} holds a stand-in and no answer. Write what this person really says.` : empty ? `${tool}.comment is empty. Write what this person says.` : null;
+}
+/** The same answer with nothing where a stand-in stood. */
+const withoutStandIns = (input: Json): Json => (typeof input !== "object" || input === null || Array.isArray(input) ? input : Object.fromEntries(Object.entries(input).map(([k, x]) => [k, typeof x === "string" && (STAND_IN.test(x) || !x.trim()) ? "" : x])));
+
 const line = (s: string) => s.replace(/\s+/g, " ").trim();
 /** What every step can hold. Anything else a turn asks for is an answer to its kind's own question. */
 const STEP = new Set(["comment", "own_words", "mood", "want", "works", "action", ...Object.keys(text.actDefaults)]);
@@ -154,7 +165,7 @@ export async function readTogether(list: Visit[], t: ReadTools): Promise<{ fatal
     if (gone) return [textBlock(`Part ${n} ${material.unit === "seconds" ? "has been played and is gone" : "was shown once and has been taken away"}. What this person still has of it is in their notes.`)];
     const p = material.pieces[n - 1]!, mute = muted(v), stills = stillsFor(p, n, v), notes = extras(p, n, v).map((x) => x.note);
     // What a question is called is for the report. It would give the question away.
-    const all = [p.ask === undefined && p.title.trim() && `Title: ${line(p.title)}`, mute ? p.silent?.trim() && p.silent : p.text.trim() && p.text, ...notes.map((note) => note.trim() && note), !mute && p.heard && `What is heard: ${p.heard}`].filter(Boolean);
+    const all = [p.ask === undefined && toldAs(p) && `${material.unit === "seconds" ? "Time" : "Title"}: ${line(toldAs(p))}`, mute ? p.silent?.trim() && p.silent : p.text.trim() && p.text, ...notes.map((note) => note.trim() && note), !mute && p.heard && `What is heard: ${p.heard}`].filter(Boolean);
     if (!all.length && !stills.length) return [textBlock(`Part ${n} is only a question.`)];
     const said = `<${mark} part="${n}">\n${all.join("\n\n")}`;
     return stills.length ? [textBlock(`${said}\n\nWhat is seen:`), ...(await Promise.all(stills.map(imageOf))), textBlock(`</${mark}>`)] : [textBlock(`${said}\n</${mark}>`)];
@@ -220,9 +231,9 @@ export async function readTogether(list: Visit[], t: ReadTools): Promise<{ fatal
       if (use?.name !== tool.name) { again = `\n\nYou have to answer with the ${tool.name} tool. Use it now.`; continue; }
       const why = problem(use.input, tool.input_schema as Schema, tool.name);
       if (why) { if (++wrong > MOST_AGAIN) throw unreadable(); again = `\n\nYour last answer couldn't be read: ${cutUnits(why, 300)} Use the ${tool.name} tool again.`; continue; }
-      const odd = slipped ? null : slip?.(use.input as T);
+      const odd = slipped ? null : slip?.(use.input as T) ?? standIn(use.input as Json, tool.name);
       if (odd) { slipped = true; tries--; again = `\n\nYour last answer couldn't be read: ${odd} Use the ${tool.name} tool again.`; continue; }
-      return use.input as T;
+      return withoutStandIns(use.input as Json) as T;
     }
     throw unreadable();
   };

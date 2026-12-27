@@ -156,7 +156,8 @@ export type Visit = { id: string; persona: Persona; device: Device; situation: s
   chose?: { site: string | null; why: string; almost?: string; better?: { site: string; what: string }[]; unseen?: true };
   /** In a combined report of several audiences: whose visit this was. Never stored. */ audience?: string };
 
-export type Site = { name: string; purpose: string; audience: string; features: { name: string; primary: boolean }[]; /** What it is about, asked only when someone in the test has habits for it. */ topics?: Topic[] };
+export type Site = { name: string; purpose: string; audience: string; features: { name: string; primary: boolean }[]; /** Of a work read, watched or heard part by part: what it is about as a whole, as far as anybody got, and its points with the part each comes in. The report compares people with this. `purpose` and `features` rest on the opening, because `purpose` is told to people before they start. */ whole?: WorkKey; /** What it is about, asked only when someone in the test has habits for it. */ topics?: Topic[] };
+export type WorkKey = { purpose: string; features: { name: string; primary: boolean; part: number }[] };
 export type Check = { id: string; area: CheckArea; title: string; result: CheckResult; detail: string; examples: string[]; /** 0 for checks that are shown but never graded. */ weight: number;
   /** Where a failed check was seen: the page, a CSS selector for the element and its HTML. Older reports have none. */ places?: Place[] };
 export type Place = { page: string; selector: string; snippet: string };
@@ -169,7 +170,7 @@ export type AuditPage = { url: string; title: string; text: string; loadSeconds:
 export type AccessRule = { id: string; help: string; impact: string; criteria: string[]; places: number; pages: number; examples: Place[] };
 export type Audit = { pages: AuditPage[]; checks: Check[]; trust?: TrustSign[]; /** Speed per page on desktop and phone. Older reports have none. */ speed?: PageSpeed[]; /** The accessibility rules it breaks. Older reports have none. */ access?: AccessRule[]; /** The rules couldn't be tried on this website, which isn't the same as a report from before they were kept. */ accessMissed?: boolean; /** In a battle, the websites that couldn't be visited. */ notVisited?: NotVisited[] };
 export type Finding = {
-  id: string; title: string; area: FindingArea; /** Every area it was found in, when several audiences' findings were joined. */ areas?: FindingArea[]; severity: Severity; detail: string; recommendation: string; effort: Effort; visitors: string[]; evidence: { visitor: string; step: number; /** One sentence of the work at that part, word for word. Only for what is read, watched or heard part by part. */ quote?: string; /** What was seen or heard there, as climbOS's own description has it. Never the work's words. */ on?: string }[];
+  id: string; title: string; area: FindingArea; /** Every area it was found in, when several audiences' findings were joined. */ areas?: FindingArea[]; severity: Severity; detail: string; recommendation: string; effort: Effort; visitors: string[]; evidence: { visitor: string; step: number; /** The sentence of theirs that shows it, word for word, from that part or from what they said after. Only for what is read, watched or heard part by part. */ words?: string; /** One sentence of the work at that part, word for word. Only for what is read, watched or heard part by part. */ quote?: string; /** What was seen or heard there, as climbOS's own description has it. Never the work's words. */ on?: string }[];
   /** A second look at the screens this finding names: do they show it? */
   shown?: "yes" | "partly" | "no"; shownWhy?: string;
   /** The problem this is, across tests of the same site, and the dates of the tests that saw it before. */
@@ -184,7 +185,7 @@ export type Finding = {
   seen?: 1 | 2;
 };
 export type Analysis = {
-  headline: string; summary: string; understood: string[]; features: { name: string; primary: boolean; visitors: string[] }[]; findings: Finding[];
+  headline: string; summary: string; understood: string[]; features: { name: string; primary: boolean; visitors: string[]; /** The part of a work it first comes in, so nobody who stopped before counts as having missed it. */ part?: number }[]; findings: Finding[];
   strengths: { title: string; detail: string; visitors: string[] }[]; groupNotes: string[]; earlier: { title: string; stillPresent: boolean }[]; checkWithPeople: string[];
   /** Findings whose own screens didn’t show the problem. Kept, so nobody has to wonder what was left out. */
   unsure?: Finding[];

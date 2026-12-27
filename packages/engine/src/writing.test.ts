@@ -279,7 +279,7 @@ describe("a novel", () => {
   }, 60_000);
   it("keeps parts someone typed without a line between them apart", () => {
     const all = pieces([{ title: "One", text: "Rain fell" }, { title: "Two", text: "Sun rose" }], "script");
-    expect(all).toEqual([{ title: "One to Two", from: 0, to: 4, text: "Rain fell\n\nSun rose" }]);
+    expect(all).toEqual([{ title: "One to Two", told: "One, Two", from: 0, to: 4, text: "Rain fell\n\nSun rose" }]);
   });
   it("goes over the number of steps, not over the words, when nobody checked the length", () => {
     expect(sound(sections(prose(200_000), "novel"), "novel").length).toBeGreaterThan(45);
@@ -323,7 +323,7 @@ describe("a step is also held to a number of letters", () => {
     expect(sound(sections(text, "script"), "script").length).toBeLessThanOrEqual(45);
   }, 60_000);
   it("changes nothing for ordinary English", () => {
-    const mark = (text: string, form: WorkForm) => { const all = pieces(sections(text, form), form); return [all.length, fnv1a(JSON.stringify(all))]; };
+    const mark = (text: string, form: WorkForm) => { const all = pieces(sections(text, form), form); return [all.length, fnv1a(JSON.stringify(all.map(({ told: _, ...p }) => p)))]; };
     // The steps as they were before there was a limit in letters.
     expect(mark(book(60, 2450), "novel")).toEqual([45, 2094011501]);
     expect(mark(book(5, 9000), "novel")).toEqual([16, 2739336886]);

@@ -21,7 +21,7 @@ function proof(run: Run, f: Finding) {
 }
 
 /** What each person of the evidence said, and at which part. */
-const said = (run: Run, f: Finding): string[] => f.evidence.flatMap((x) => { const v = run.visits.find((y) => y.id === x.visitor), s = v?.steps[x.step]; return v && s ? [`${v.persona.name}, ${v.persona.age}, at ${s.part ? `“${partName(s)}”` : "the first look"}: “${s.act.comment.replace(/\s+/g, " ")}”`] : []; });
+const said = (run: Run, f: Finding): string[] => f.evidence.flatMap((x) => { const v = run.visits.find((y) => y.id === x.visitor), s = v?.steps[x.step]; return v && s && (x.words ?? s.act.comment).trim() ? [`${v.persona.name}, ${v.persona.age}, at ${s.part ? `“${partName(s)}”` : "the first look"}: “${(x.words ?? s.act.comment).replace(/\s+/g, " ")}”`] : []; });
 export const fixTitle = (f: Finding) => quiet(f.title).slice(0, 200);
 /** Headings, lists and paragraphs only, with an empty line between them: the backend turns the same text into Jira's format. */
 export function fixTask(run: Run, f: Finding, link: string): string {

@@ -1,6 +1,6 @@
 // Visitors as printable cards: who they are, what they did and what they said. One self-contained web page, so it prints
 // and opens anywhere. Everything from the test is escaped. Gender and income are left off, as everywhere a visitor is described.
-import { byParts, countedIn, endTitle, faceOf, faceUrl, isComplete, leaveTitle, MARKS, namedTo, neverReached, noticedAd, pagesSeen, reportWords, title, TRAIT_NAMES, TRAITS, type Run, type Setup, type Visit, whyMissing } from "@climbos/engine";
+import { byParts, countedIn, endTitle, faceOf, faceUrl, isComplete, leaveTitle, marksOf, namedTo, neverReached, noticedAd, pagesSeen, reportWords, title, TRAIT_NAMES, TRAITS, type Run, type Setup, type Visit, whyMissing } from "@climbos/engine";
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
@@ -10,7 +10,7 @@ const SITE: Asked = { one: "visitor", about: "Thought the site was for", back: "
 export function askedOf(run?: Run): Asked {
   const w = run && reportWords(run);
   const counted = run && countedIn(run);
-  if (run && counted) return { one: w!.one, about: MARKS[counted].purpose, back: MARKS[counted].again, missed: null, setup: run.setup, run };
+  if (run && counted) return { one: w!.one, about: marksOf(run)!.purpose, back: marksOf(run)!.again, missed: null, setup: run.setup, run };
   if (run && w?.parts) return { one: w.one, about: `Thought the ${w.thing} was about`, back: w.back, missed: null, setup: run.setup, run };
   if (!w || !(w.hides || w.scene)) return SITE;
   return { one: w.one, about: !w.hides ? `Thought the ${w.thing} was for` : w.it === "ad" ? "What the ad offers" : `What the ${w.it} was for`, back: w.back, missed: w.hides ? `Didn’t notice the ${w.it}.` : null, setup: run.setup, run };
@@ -24,7 +24,7 @@ export function cardOf(v: Visit, asked = SITE) {
     situation: v.situation, traits: TRAITS.map((t) => ({ name: TRAIT_NAMES[t], value: p[t] })),
     did: of && countedIn(of) && isComplete(v) ? `Answered ${v.steps.length} questions.` : of && byParts(of) && isComplete(v) ? `${{ reading: "Read", watching: "Saw", listening: "Heard" }[reportWords(of).doing as "reading"]} ${v.steps.filter((s) => s.part).length}${of.work ? ` of ${of.work.parts.length}` : ""} parts. Ended: ${endTitle(of, v).toLowerCase()}.` : isComplete(v) ? `${v.steps.length} ${v.steps.length === 1 ? "step" : "steps"} on ${pagesSeen(v)} ${pagesSeen(v) === 1 ? "page" : "pages"}. Left: ${(asked.setup ? leaveTitle(asked.setup, v.leaveReason) : title("leave", v.leaveReason)).toLowerCase()}.` : whyMissing(v) ? `Couldn’t take part. ${whyMissing(v)}.` : "Didn’t finish the visit.",
     task: i && i.task_outcome !== "not_applicable" ? title("task", i.task_outcome) : "",
-    ratings: missed ?? (i ? of && countedIn(of) ? (([["clarity", "clarity"], ["ease", "ease"], ["trust", "trust"], ["again", "would_return"]] as const).map(([m, k], n) => { const t = MARKS[countedIn(of)!][m]; return `${n ? t[0]!.toLowerCase() + t.slice(1) : t} ${i[k]}`; }).join(", ") + ", out of 5") : `Clarity ${i.clarity}, ease ${i.ease}, trust ${i.trust}, ${asked.back} ${i.would_return}, out of 5` : ""),
+    ratings: missed ?? (i ? of && countedIn(of) ? (([["clarity", "clarity"], ["ease", "ease"], ["trust", "trust"], ["again", "would_return"]] as const).map(([m, k], n) => { const t = marksOf(of)![m]; return `${n ? t[0]!.toLowerCase() + t.slice(1) : t} ${i[k]}`; }).join(", ") + ", out of 5") : `Clarity ${i.clarity}, ease ${i.ease}, trust ${i.trust}, ${asked.back} ${i.would_return}, out of 5` : ""),
     said: i ? [[asked.about, i.purpose], ["Best", i.best], ["Worst", i.worst], ["Would change", i.one_change]].filter(([, x]) => x) as [string, string][] : [],
   };
 }

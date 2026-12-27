@@ -118,7 +118,7 @@ const writingCost = (t: { use: { prepare: string }; pays: string | null }) => 2 
 
 /** What readers said at the steps a finding points to, at most five. */
 export const quotesOf = (run: Run, f: Finding) => f.evidence.flatMap((e) => {
-  const said = run.visits.find((v) => v.id === e.visitor)?.steps[e.step]?.act.comment?.trim();
+  const said = e.words ?? run.visits.find((v) => v.id === e.visitor)?.steps[e.step]?.act.comment?.trim();
   return said ? [said.slice(0, 300)] : [];
 }).slice(0, 5);
 

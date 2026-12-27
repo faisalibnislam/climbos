@@ -2,7 +2,7 @@
 import { cutUnits } from "./post.ts";
 
 /** One part of what is watched, heard or read. `from` and `to` are seconds for media and words for writing. */
-export type Piece = { title: string; from: number; to: number; text: string; /** What is heard while it plays, written down. */ heard?: string; /** What someone with their sound off gets in place of `text` and `heard`. Either every part has it or none has. */ silent?: string; /** Names of still pictures, in order. */ stills?: string[];
+export type Piece = { title: string; /** What its readers are told it is called, where that isn't the title. A name climbOS made up, such as “First lines”, is for the report alone: readers took it for the work's own. Empty when they are told nothing. */ told?: string; from: number; to: number; text: string; /** What is heard while it plays, written down. */ heard?: string; /** What someone with their sound off gets in place of `text` and `heard`. Either every part has it or none has. */ silent?: string; /** Names of still pictures, in order. */ stills?: string[];
   /** How loud it is on average, from 0 to 1, as it was measured. For the report alone: nobody is told this number. */ loud?: number;
   /** Shown at its own step only, as a glance is. Nothing of it is in any later request, so all that stays is what the person said of it. */ once?: true;
   /** Which of its kind's own questions it is answered with, see `Kind.reads.turns`. Such a part may have nothing to show. */ ask?: string;
@@ -16,10 +16,12 @@ export const MOST_PICKED = 3;
 /** The most still pictures one part may have. */
 export const MOST_STILLS = 6;
 
+/** What a part is called to those who read it. */
+export const toldAs = (p: Pick<Piece, "title" | "told">): string => (p.told ?? p.title).trim();
 /** The most letters of a part's title that people are told. */
 export const MOST_PART_TITLE = 120;
 /** A written work with nothing in it but titles, places and words. Its file was made in somebody's browser, and anything else in it would be read to people without ever being counted. */
-export const onlyWritten = (m: Material): Material => ({ ...m, pieces: m.pieces.map(({ title, from, to, text }) => ({ title: cutUnits(title.replace(/\s+/g, " ").trim(), MOST_PART_TITLE), from, to, text })) });
+export const onlyWritten = (m: Material): Material => ({ ...m, pieces: m.pieces.map(({ title, told, from, to, text }) => { const short = (t: string) => cutUnits(t.replace(/\s+/g, " ").trim(), MOST_PART_TITLE); return { title: short(title), ...(told === undefined ? {} : { told: short(told) }), from, to, text }; }) });
 
 type Value = Record<string, unknown>;
 const object = (v: unknown): v is Value => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -66,7 +68,7 @@ export function readMaterial(json: unknown): Material {
     if (!something && !places && picks && Object.values(picks).some((o) => !words(o.note) && !o.stills.length)) return no(`${n} is empty for some.`);
     if (!something && places?.some((o) => !words(o.note) && !o.stills.length)) return no(`${n} is empty for some.`);
     if (!something && !places && !picks && p.ask == null) return no(`${n} is empty.`);
-    return { title: p.title, from: p.from, to: p.to, text: p.text, ...(words(p.heard) ? { heard: p.heard } : {}), ...(typeof p.silent === "string" ? { silent: p.silent } : {}), ...(stills.length ? { stills } : {}), ...(amount(p.loud) && p.loud <= 1 ? { loud: p.loud } : {}),
+    return { title: p.title, ...(typeof p.told === "string" && p.told !== p.title ? { told: p.told } : {}), from: p.from, to: p.to, text: p.text, ...(words(p.heard) ? { heard: p.heard } : {}), ...(typeof p.silent === "string" ? { silent: p.silent } : {}), ...(stills.length ? { stills } : {}), ...(amount(p.loud) && p.loud <= 1 ? { loud: p.loud } : {}),
       ...(p.once === true ? { once: true as const } : {}), ...(p.ask != null ? { ask: p.ask as string } : {}), ...(places ? { byPlace: places } : {}), ...(picks ? { byPick: picks } : {}) };
   });
   // Or somebody without sound would get the words of the others.

@@ -5,6 +5,7 @@ import type { Result } from "@climbos/cloud/client";
 import { cloud, CloudError, site } from "./cloud";
 import { builtIn, isComplete, journey, journeySteps, KINDS, messageMatch, sideNames, noGrade, rivalsOut, startable, versionLabels, versionsVerdict, versus, versusMany, withoutRivals, type Analysis, type Run } from "@climbos/engine";
 import { journeyNow } from "@/lib/journey";
+import { usualMoney } from "@/lib/idea-words";
 import { answerOf } from "./people";
 import { pairOf } from "./report";
 import { chatReport } from "./chat-report";
@@ -36,9 +37,16 @@ const all = (w: Who) => ({ token: w.token, team: null });
 /** What the API and chat apps send to start a test. `estimateOnly` starts nothing. */
 export type ApiStart = Omit<StartInput, "subject" | "versions"> & { subject?: Asked; versions?: Asked[]; estimateOnly?: boolean };
 type Asked = NonNullable<StartInput["subject"]> & { /** The id of a work from `works`, in place of a text, a link or files. */ work?: string };
+/** An idea or a price list with the money its prices are asked in. `own` leaves everybody their own, as the form's last choice does. */
+export function withMoney(s: Asked): Asked {
+  if (s.type !== "idea") return s;
+  const { currency, ...fields } = s.fields ?? {}, asked = typeof currency === "string" ? currency.trim() : "";
+  return { ...s, fields: asked.toLowerCase() === "own" ? fields : { ...fields, currency: asked || usualMoney(String(s.text ?? "")) } };
+}
 /** A work that was prepared in the app, as its last test had it. A program can't open a file, so this is how it tests one. */
 async function prepared(w: Who, s: Asked): Promise<NonNullable<StartInput["subject"]>> {
-  if (!s || typeof s !== "object" || s.work === undefined) return s;
+  if (!s || typeof s !== "object") return s;
+  if (s.work === undefined) return withMoney(s);
   const { work, type, ...more } = s;
   if (typeof work !== "string" || !work) throw new CloudError("invalid", "work: use an id from the list of works.");
   // Its pictures and its splitting were made for these words, so another title or price would no longer fit them.

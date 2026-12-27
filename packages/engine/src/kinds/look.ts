@@ -56,9 +56,11 @@ const again = (asked: string, says: string) => question(`${asked} They can look 
 });
 const AGAIN: Partial<Record<LookForm, ReturnType<typeof question>>> = {
   name: again("The name is in front of this person again.", "How they'd say it out loud, written the way it sounds to them, with a hyphen between the syllables. When they aren't sure, the way they'd try first"),
-  slogan: again("The line is in front of this person again.", "How they'd say the same thing in their own words, to a friend. When they don't read that language, or can't tell what it means, say so"),
+  slogan: again("The line is in front of this person again, by itself. In real life the name of whoever says it stands beside it. It was left out here, so that isn't held against it.", "How they'd say the same thing in their own words, to a friend. When they don't read that language, or can't tell what it means, say so"),
 };
 
+/** Shown without what surrounds it in real life. A poster or a screen is the whole thing, so what is missing there is missing. */
+const BARE: LookForm[] = ["logo", "name", "slogan"];
 const MOOD = "How they feel about it";
 function kindFor(form: LookForm): Kind {
   const f = FORMS[form], turn = asking(text.reading.turn, { mood: MOOD, leave_reason: stops("not_for_me: it isn't for people like them. confused: they can't tell what it is. lost_trust: they don't trust it. bored: it tells them nothing.") }, "Say what this person makes of what is in front of them.") as unknown as typeof text.act;
@@ -72,7 +74,7 @@ function kindFor(form: LookForm): Kind {
       purpose: "What it was and what it is for, as far as they could tell. Say if they never knew", could_do: "What they'd expect from it. Empty when they have no idea",
       clarity: "How clear it was in a passing look what it is. 1 is not at all, 3 is so-so, 5 is completely", ease: "How easy it was to take in. 1 is too much at once or hard to make out, 3 is so-so, 5 is at once",
       trust: "What they think of whoever is behind it. 1 is they'd stay away, 3 is they can't tell, 5 is they'd trust them", trust_reason: "What gave them that feeling",
-      best: `What caught their eye most, ${NOTHING}`, worst: `What put them off or got in the way, ${NOTHING}`, confusing_words: "Words or signs they couldn't read or didn't understand. Empty when none",
+      best: `What caught their eye most, ${NOTHING}`, worst: `What put them off or got in the way, ${NOTHING}`, confusing_words: "Words or signs they couldn't read or didn't understand. Each as it stands there, without saying why. Empty when none",
       one_change: "The one thing they would want to be different, or 'Nothing'", would_return: "How likely they are to know it again when they see it next week. 1 is never, 3 is maybe, 5 is certainly", intent: `${f.intent}: now, maybe later, unlikely or no`, ...f.asks, task_outcome: NO_TASK,
     }),
     says: {
@@ -88,7 +90,7 @@ function kindFor(form: LookForm): Kind {
     arrives: () => "None of them is looking for anything. Give each a moment in their own day when they are on their way or waiting. Don't mention anything they might see.", usual: () => "You are waiting for something, with your mind elsewhere.",
     caveat: `A model has no seconds. People got the ${f.noun} once and then answered without it, which stands in for a look of about five seconds. They are good at finding what a passing look gets wrong. They don’t predict how many real people would remember it.`,
     made: () => `People got the ${f.noun} once, as in a look of about five seconds, and answered from their own notes after that. The study then showed them three short notes of its own, about a lost glove, a bus stop and the weather, before it asked what was left. Say nothing about those. `
-      + `What people took it for matters most: say how many took it for something else, and what in it led them there. Forgetting is normal, and so is missing small things in five seconds, so report that something was missed only when people needed it to know what this is. ${own ? `After that they had the ${f.noun} back, to say what it means to them. Report a meaning in another language with that language and who said it, never as something about a people. ` : ""}`
+      + `${BARE.includes(form) ? `It was shown by itself. That no maker, price, address or way to get it stood beside it is how the test is made: never a finding, nor advice to add them. Write about the ${f.noun} itself: what it promises, what people took it for, what in it is plain, fresh, flat or hard to believe, and what to try in its place. ` : ""}What people took it for matters most: say how many took it for something else, and what in it led them there. Forgetting is normal, and so is missing small things in five seconds, so report that something was missed only when people needed it to know what this is. ${own ? `After that they had the ${f.noun} back, to say what it means to them. Report a meaning in another language with that language and who said it, never as something about a people. ` : ""}`
       + `When something isn't for them, say so in the group notes and don't call it a fault. Write findings as notes to whoever made it: what people saw, what they made of it, and what to try. Never write a finding like a design review.`,
     checks: () => [], shows: (mime) => mime.startsWith("image/"),
   };

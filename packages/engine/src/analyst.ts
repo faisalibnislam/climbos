@@ -5,7 +5,7 @@ import type { Row } from "./world.ts";
 import { LOOKS, withFaces, type Look } from "./faces.ts";
 import { type Block, type Brain, type Job, type Message, cutOff, declined, replyText, unreadable } from "./claude.ts";
 import { array, boolean, choice, integer, object, problem, string, type Schema } from "./schema.ts";
-import { completed, madeSince, mindOf, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Leaning, type Media, type Need, type Part, type Persona, type Ready, type Run, type Setup, type Severity, type Site, type Step, type Subject, type Visit, type Work, BUYS, COMPANY_SIZES, ids, hostOf, INBOXES, NETWORKS, patienceBand, skillBand, title, TRAITS, webAddress, WORK_LEVELS, TOPICS } from "./types.ts";
+import { completed, madeSince, mindOf, type Analysis, type Audit, type Effort, type Finding, type FindingArea, type Leaning, type Media, type Interview, type Need, type Part, type Persona, type Ready, type Run, type Setup, type Severity, type Site, type Step, type Subject, type Visit, type Work, type WorkKey, BUYS, COMPANY_SIZES, ids, hostOf, INBOXES, NETWORKS, patienceBand, skillBand, title, TRAITS, webAddress, WORK_LEVELS, TOPICS } from "./types.ts";
 import { imageBlock, MOST_AGAIN, textBlock } from "./visitor.ts";
 import { BATTLE_STEPS, battlePage, choiceLine, metSites, namesOf, neverMet, reasonsOf } from "./battle.ts";
 import { companyOf, type Blank, type Fills } from "./blanks.ts";
@@ -200,6 +200,11 @@ const wordsIn = (p: Piece) => [p.text.trim(), p.heard?.trim() && `What is heard:
 const called = (m: Material, n: number) => `“${oneLine(m.pieces[n - 1]?.title ?? "") || `Part ${n}`}”`;
 /** The most letters of a work that go to the report's writer whole: an article, an ad, a short story. A book would cost more than the visits did. */
 const MOST_WHOLE = 24_000;
+/** All of a work that is short enough, for whoever checks the findings. Empty when it is longer, or when nothing of it is in words. */
+function allOfIt(run: Run, m: Material): string {
+  const kind = countedIn(run), own = kind ? ASKED[kind].given(run, m) : "";
+  return kind ? own && `WHAT PEOPLE GOT\n${own}` : wholeWork(m).trim();
+}
 function wholeWork(m: Material): string {
   const all = m.pieces.map((p, i) => ({ n: i + 1, text: wordsIn(p) })).filter((p) => p.text);
   return all.length && all.reduce((sum, p) => sum + p.text.length, 0) <= MOST_WHOLE ? `\nWHAT PEOPLE GOT\n${all.map((p) => `${called(m, p.n)}\n${marked(p.text)}`).join("\n\n")}\n` : "";
@@ -218,19 +223,20 @@ const ASKED: Record<Counted, { counts: string; areas: string; severity: string; 
 const whoStayed = (run: Run) => staying(run).map((s) => `- “${s.title}”: ${s.here} of ${completed(run).length} there${s.left.length ? `, ${s.left.join(", ")} stopped` : ""}${s.want ? `, wanted to go on ${s.want.toFixed(1)}/5` : ""}`).join("\n");
 /** The most letters of one part, and of all parts together, that the second look reads. */
 const MOST_PART = 12_000, MOST_PARTS = 48_000;
-/** The parts that findings point to, once each and in order. A long one keeps its start and its end, and says that its middle is missing. */
+/** A long text keeps its start and its end, and says that its middle is missing. */
+const shortened = (t: string, most: number): string => { if (t.length <= most) return t; const head = cutUnits(t, Math.floor(most * 0.6)), tail = t.slice(-Math.floor(most * 0.4)); return `${head.replace(/\s+\S*$/, "")}\n[…]\n${tail.replace(/^\S*\s+/, "")}`; };
+/** The parts that findings point to, once each and in order. */
 function partsFor(run: Run, findings: Finding[], m: Material): string {
   const named = [...new Set(findings.flatMap((f) => f.evidence.flatMap((x) => run.visits.find((v) => v.id === x.visitor)?.steps[x.step]?.part || [])))].sort((a, b) => a - b).filter((n) => m.pieces[n - 1]), most = Math.min(MOST_PART, Math.floor(MOST_PARTS / Math.max(1, named.length)));
-  const cut = (t: string) => { if (t.length <= most) return t; const head = cutUnits(t, Math.floor(most * 0.6)), tail = t.slice(-Math.floor(most * 0.4)); return `${head.replace(/\s+\S*$/, "")}\n[…]\n${tail.replace(/^\S*\s+/, "")}`; };
-  return `THE PARTS THAT FINDINGS POINT TO\n${named.map((n) => `${called(m, n)}\n${marked(cut(wordsIn(m.pieces[n - 1]!))) || "(nothing in words)"}`).join("\n\n")}`;
+  return `THE PARTS THAT FINDINGS POINT TO\n${named.map((n) => `${called(m, n)}\n${marked(shortened(wordsIn(m.pieces[n - 1]!), most)) || "(nothing in words)"}`).join("\n\n")}`;
 }
 /** What the second look of such a report is told. */
-const checksParts = (kind: Kind, w: ReturnType<typeof wordsOf>, given: boolean) => `You check a report on a ${kind.noun} before its ${w.owner} reads it. Each finding names the parts it rests on, by step, with what the ${w.reader} said there.${given ? ` The text of those parts is given first. Every line of it starts with >, and […] stands where some of it was left out.` : ""}
+const checksParts = (kind: Kind, w: ReturnType<typeof wordsOf>, given: boolean, whole: boolean) => `You check a report on a ${kind.noun} before its ${w.owner} reads it. Each finding names the parts it rests on, by step, with what the ${w.reader} said there.${whole ? ` The whole ${kind.noun} is given first. Every line of it starts with >.` : given ? ` The text of those parts is given first. Every line of it starts with >, and […] stands where some of it was left out.` : ""} What the ${w.readers} said when it was over counts as much as what they said at a part.
 
 - yes: ${given ? "the parts or the records" : "the records"} show the problem. Several people whose minds wandered at the same part are proof that it lost them.
 - partly: they show some of it, or a milder form.
 - no: they contradict it, or have nothing to do with it.
-- What nobody could see in the text given may stand elsewhere in the ${kind.noun}. Say partly, unless the ${w.reader} looked for it at that part and it isn't there.
+${whole ? `- What isn't in the text given isn't in the ${kind.noun}, so a finding that calls it missing is right.` : `- What nobody could see in the text given may stand elsewhere in the ${kind.noun}. Say partly, unless the ${w.reader} looked for it at that part and it isn't there.`}
 - Not liking this kind of ${kind.noun} is nobody's fault. A finding that rests only on that isn't shown, and its cause is person.
 - The study cut the ${kind.noun} into parts. Where a part starts or ends is the study's doing.
 - Say whose doing it was. real: the ${kind.noun} itself. person: the ${w.reader}'s own taste or slip. study: something the study did.
@@ -283,11 +289,11 @@ export class Analyst {
     if (subject && kind.type === "aiAnswer") { const { brand, category } = readAsk(subject); return { name: brand, purpose: category, audience: category ? `People choosing ${category}` : "", features: [] }; }
     const w = wordsOf(kind), counted = subject && countedIn({ setup: { subject } as Setup });
     // Only the usual first pages: a longer crawl measures more, but reading it all would cost more and say little new.
-    const read = audit.pages.slice(0, USUAL_PAGES), pages = read.map((p) => `${kind.reads ? "PART" : `PAGE ${p.url}`}\nTitle: ${p.title}\n${p.text}`).join("\n\n---\n\n");
-    const site = await this.ask<Site>(`${kind.describe} Your description is the answer key that ${w.readers}' understanding is compared with. Use only what the ${kind.reads ? "text shows" : "pages show"}. ${underTest(kind, subject)}${w.rule}`,
+    const read = audit.pages.slice(0, USUAL_PAGES), pages = read.map((p) => `${kind.reads ? "PART" : `PAGE ${p.url}`}\n${kind.reads && !p.title.trim() ? "" : `Title: ${p.title}\n`}${p.text}`).join("\n\n---\n\n");
+    const site = await this.ask<Site>(kind.reads ? `${kind.describe} Use only what the text shows. ${underTest(kind, subject)}${w.rule}` : `${kind.describe} Your description is the answer key that ${w.readers}' understanding is compared with. Use only what the pages show. ${underTest(kind, subject)}${w.rule}`,
       [...[desktop, phone].flatMap((p) => (p ? [imageBlock(p)] : [])), textBlock(kind.reads ? `The text of the ${kind.noun}, or as much of it as fits.\n\n${pages}` : `${desktop && phone ? "The home page on a laptop and a phone, then the" : "The"} text of ${read.length} pages.\n\n${pages}`)],
       object({
-        name: string(`The ${w.site}'s name`), purpose: string(`What the ${w.site} is for, in one sentence`), audience: string("Who it is for, in one sentence"),
+        name: string(`The ${w.site}'s name`), purpose: string(kind.reads && !counted ? `What the ${w.site} is about, in one sentence` : `What the ${w.site} is for, in one sentence`), audience: string(kind.reads ? "Who it is for, in one sentence: the people who would come to it by themselves. Never the people of this study" : "Who it is for, in one sentence"),
         features: kind.reads ? array(object({ name: string(`A short name, such as ${counted ? "'Made for families'" : "'The sisters are in debt'"}`), primary: boolean(`True for the one to three things that ${w.readers} have to take in for the ${w.site} to work`) }), `The 4 to 8 things ${w.readers} should take in from the ${w.site}: ${counted ? "what it is, whom it is for, what it promises" : "its people, what happens, its points"}. Most important first`)
           : array(object({ name: string("A short name, such as 'Compare plans'"), primary: boolean(`True for the one to three things the ${w.site} most wants ${w.readers} to find`) }), `The 4 to 8 things a ${w.reader} can do or learn on the ${w.site}, most important first`),
         ...(topics ? { topics: array({ type: "string", enum: [...TOPICS] }, `Which of these the ${w.site} is really about, usually none. food: what people eat or drink. faith: religious practice or holidays. money: loans, saving, insurance or investing. family: children, marriage or care. public: politics, government, rights, charity or public services`) } : {}),
@@ -296,6 +302,18 @@ export class Analyst {
     // What the writer hoped would stick is what to look for in people's answers, so it takes the place of what the pages show.
     const points = subject && kind.recalls ? readDoc(subject).points.map(oneLine) : [];
     return points.length ? { ...site, features: points.map((name) => ({ name, primary: true })) } : site;
+  }
+
+  /** What a work is about as far as anybody got in it, and its points, which people are compared with when it is over. Never told to anybody who is still to read it. */
+  async wholeKey(run: Run, m: Material): Promise<WorkKey> {
+    const kind = kindOf(run.setup), w = wordsOf(kind), reached = Math.max(1, ...completed(run).flatMap((v) => v.steps.map((s) => s.part ?? 0))), read = m.pieces.slice(0, reached), most = Math.min(MOST_PART, Math.floor(MOST_PARTS / read.length)), title = run.setup.subject?.title.trim();
+    const r = await this.ask<{ about: string; points: { name: string; main: boolean; part: number }[] }>(`${kind.describe} You write down what is in ${/^[aeiou]/i.test(kind.noun) ? "an" : "a"} ${kind.noun}, to compare with what ${w.readers} say of it. Use only what the text shows. ${w.rule}`,
+      [textBlock(`The ${kind.noun}${title ? ` “${oneLine(title)}”` : ""}, part by part${reached < m.pieces.length ? ", as far as anybody got in it" : ""}. Every line of it starts with >, and […] stands where some of it was left out.\n\n${read.map((p, i) => `PART ${i + 1}\n${marked(shortened(wordsIn(p), most)) || "(nothing in words)"}`).join("\n\n")}`)],
+      object({
+        about: string(`What the ${kind.noun} is about as a whole, in one or two sentences: what anybody who took it in could tell somebody else`),
+        points: array(object({ name: string("A short name, such as 'The sisters are in debt'"), main: boolean(`True for the one to three things that ${w.readers} have to take in for the ${kind.noun} to work`), part: { type: "integer", enum: read.map((_, i) => i + 1), description: "The part where it first comes" } }), "The 4 to 8 things to take in: its people, what happens, its points. From all of it, not from its beginning alone. Most important first"),
+      }), "medium", "prepare");
+    return { purpose: r.about.trim(), features: r.points.filter((p) => p.name.trim()).slice(0, 8).map((p) => ({ name: oneLine(p.name).trim(), primary: p.main, part: p.part })) };
   }
 
   /** A personal reason to visit, by visitor. With a `subject` of a kind with a `reason` of its own, they are reasons for that, and never mention an ad or a post. */
@@ -316,7 +334,9 @@ export class Analyst {
       + (reason ? "" : "They come as strangers. Someone may have mentioned the subject, but nobody they know has used it, recommends it or asks them to order from it. "
         + `Each reason is about what the ${w.site} really offers. Nobody comes for something it doesn't offer, and no ad, post, link or person has promised them something else. `
         + "Follow each person's frame of mind. Ready: they want exactly this now and mean to go ahead today, unless something puts them off. Deciding: they have a real need for it, and are comparing or not sure yet. Curious: the subject interests them, and they don't plan to pay, order or sign up. ")
-      + (kind.inbox && reason ? "Vary how busy they are and what is on their mind, and never give a reason to open or skip an email." : !reason ? "Everyone has a reason of their own to look at it." : `Vary how strong the need is. For some people the ${w.site} should be only loosely relevant${by ? `, and one or two should be ${by}` : ", but everyone has a reason of their own to look at it"}.`)),
+      + (kind.inbox && reason ? "Vary how busy they are and what is on their mind, and never give a reason to open or skip an email." : !reason ? "Everyone has a reason of their own to look at it." : `Vary how strong the need is. For some people the ${w.site} should be only loosely relevant${by ? `, and one or two should be ${by}` : ", but everyone has a reason of their own to look at it"}.`)
+      // Somebody who came for a study reads like a paid tester, and no reader of a story is one.
+      + (kind.reads ? " They know nothing of a study: never mention one, nor being asked or paid to take part." : "")),
       // What the email is for isn't told to whoever writes their day, or it would find its way in.
       [textBlock(words?.about ?? `${kind.inbox && reason ? "" : `The ${w.site}: ${site.purpose} It is meant for: ${site.audience}\n\n`}The ${w.readers}:\n${people}${arrives ? `\n\n${arrives}` : ""}`)],
       object({ items: array(object({ visitor: string(`The ${w.reader}'s ID, such as V01`), situation: string(words?.each ?? `Two or three sentences addressed to the ${w.reader} as 'you'`) }), `One for every ${w.reader}`) }), "low", "situations");
@@ -457,21 +477,22 @@ export class Analyst {
     };
   }
 
-  async analyse(run: Run, site: Site, audit: Audit, previous?: Analysis, leanings: Leaning[] = [], /** What was read, watched or heard part by part. A short one goes to the writer whole. */ material?: Material): Promise<Analysis> {
-    if (run.setup.battle) return this.weigh(run, site);
+  async analyse(run: Run, given: Site, audit: Audit, previous?: Analysis, leanings: Leaning[] = [], /** What was read, watched or heard part by part. A short one goes to the writer whole. */ material?: Material): Promise<Analysis> {
+    if (run.setup.battle) return this.weigh(run, given);
+    const site: Site = given.whole ? { ...given, ...given.whole } : given;
     const kind = kindOf(run.setup), why = asksWriter(run), counted = countedIn(run), asked = counted && ASKED[counted], w = wordsOf(kind), who = array(NAMES, `${w.Reader} IDs, such as V01. Only ${w.readers} whose record shows it`);
     // An email's or an ad's findings each say which part of it they are about. Other kinds have no parts.
     const part: Record<string, Schema> = kind.parts ? { part: { type: "string", enum: [...kind.parts], description: `Which part of the ${kind.inbox ? "email" : kind.serp ? "ad" : kind.scene === "feed" ? "post" : kind.noun} it is about` } } : {};
     const schema = object({
       headline: string("The most important result in one plain sentence"),
       summary: string(`Three to five sentences for the ${w.site}'s ${w.owner}: what ${w.readers} understood, where they struggled, what to fix first. No counts or percentages; the report adds them`),
-      understood: array(NAMES, counted === "shelf" ? "Always empty: nobody was asked what one of them is for" : `IDs of ${w.readers} whose own description of the ${w.key}'s purpose matches the answer key`),
+      understood: array(NAMES, counted === "shelf" ? "Always empty: nobody was asked what one of them is for" : `IDs of ${w.readers} whose own description of the ${w.key}'s purpose matches the answer key${given.whole ? `. Other words, and another thing put first, still match. Whoever stopped early is judged by the parts they reached` : ""}`),
       features: array(object({ feature: string("The feature's name, word for word as listed"), visitors: who }), `Every listed feature, with the ${w.readers} who noticed it`),
       findings: array(object({
         title: string("The problem in a few words"), area: counted ? { type: "string", enum: [...PART_AREAS, "pricing"], description: ASKED[counted].areas } : kind.reads ? { type: "string", enum: [...PART_AREAS], description: "Area. clarity: people lose the thread. trust: they don't believe it. content: what happens, what is said, its pace and length. visual: what is seen" } : choice("finding", "Area"),
         severity: choice("severity", counted ? ASKED[counted].severity : "critical: stops people. high: many struggle or leave. medium: slows people down. low: small annoyance"),
         detail: string("What happens and why, in two or three sentences"), recommendation: string("A specific change to make"), effort: choice("effort", "Likely effort to fix"), visitors: who,
-        evidence: array(object({ visitor: string(`${w.Reader} ID`), step: integer("Step number") }), "One to three steps that show it best"), ...part,
+        evidence: array(object({ visitor: string(`${w.Reader} ID`), step: integer("Step number"), ...(kind.reads ? { words: string("The one sentence of theirs that shows exactly this problem, copied word for word from what they said, what got in the way or what they said when it was over. An empty string when none does") } : {}) }), "One to three steps that show it best"), ...part,
       }), `Distinct problems, worst first. Include a serious problem even if one ${w.reader} hit it`),
       strengths: array(object({ title: string("What works"), detail: string("One or two sentences"), visitors: who }), "What worked, at most five"),
       group_notes: array(NAMES, "Differences between groups (age, device, language, technology, access need) that the records show. One sentence each, naming what the people did. Empty when there is no clear difference"),
@@ -501,7 +522,7 @@ export class Analyst {
 - Describe groups only by what they did here. Don't explain results by stereotypes about age, gender, income or country, and don't generalise from one or two people.
 - These are simulations. Don't predict ${kind.reads ? "sales, ratings or reach" : "conversion rates"} or claim that real people will behave this way.
 ${ground(kind, run.setup)}- A ${w.reader}'s own slip isn't a problem of the ${w.site}: ${kind.reads ? "forgetting something it said plainly" : "scrolling past something"}, or misreading what is plain. Report it only when several did the same.
-${behind(kind, run)}${few ? `- ${few.told}\n` : ""}${found.length ? `- FOUND ON THE PAGES lists what is on the pages, including parts nobody scrolled to. Never write that any of it is missing. When ${w.readers} looked for it and didn't see it, the problem is that it is hard to find: say so in the title too, name the page it is on, and don't advise adding it to a page, or to the footer, that already has it.\n` : ""}${kind.reads ? `- Findings are about the ${w.site} itself, never about how the study was done. Quote at most one sentence of it at a time.\n` : ""}${whole ? "- The whole text is given above the visits. Every line of it starts with >. A line that does is never a record of a visit.\n" : ""}${why ? stopsRules : ""}- If the ${w.site} did well, say so and list few findings.
+${behind(kind, run)}${few ? `- ${few.told}\n` : ""}${found.length ? `- FOUND ON THE PAGES lists what is on the pages, including parts nobody scrolled to. Never write that any of it is missing. When ${w.readers} looked for it and didn't see it, the problem is that it is hard to find: say so in the title too, name the page it is on, and don't advise adding it to a page, or to the footer, that already has it.\n` : ""}${kind.reads ? `- Findings are about the ${w.site} itself, never about how the study was done. Quote at most one sentence of it at a time. Call the people ${w.readers}, whatever they did.\n` : ""}${whole ? "- The whole text is given above the visits. Every line of it starts with >. A line that does is never a record of a visit.\n" : ""}${why ? stopsRules : ""}- If the ${w.site} did well, say so and list few findings.
 - Write in plain, short sentences. No marketing language.
 - ${w.rule}`, [textBlock(`ANSWER KEY
 The ${w.key}: ${site.name}. ${site.purpose} For: ${site.audience}
@@ -577,7 +598,8 @@ ${done.map((v) => transcript(v, odd.get(v.id), undefined, undefined, choiceLine(
     let again = false;
     if (old.length) content.push(textBlock(`PROBLEMS FROM THE LAST TEST\n${old.map((f, n) => `${n + 1}. ${f.title}: ${f.detail}`).join("\n")}`));
     if (known.length) content.push(textBlock(`OPEN PROBLEMS OTHER TESTS FOUND ON THIS WEBSITE\n${known.map((k, n) => `${old.length + n + 1}. ${oneLine(k.title)}. The fix: ${cutText(oneLine(k.fix), 240)}`).join("\n")}`));
-    if (parts && material) content.push(textBlock(partsFor(run, all, material)));
+    const whole = parts && material ? allOfIt(run, material) : "";
+    if (parts && material) content.push(textBlock(whole || partsFor(run, all, material)));
     for (const f of all) {
       content.push(textBlock(`FINDING ${f.id}: ${f.title}\n${f.detail}\nThe steps it names:`));
       for (const ev of f.evidence) {
@@ -593,11 +615,15 @@ ${done.map((v) => transcript(v, odd.get(v.id), undefined, undefined, choiceLine(
         if (later) { again = true; content.push(textBlock(`The same place one step later, after they did this: ${s.act.action.replaceAll("_", " ")}${s.act.target ? ` “${s.act.target}”` : ""}`), imageBlock(later)); }
       }
     }
+    if (parts) {
+      const after = run.visits.filter((v) => v.interview && all.some((f) => f.visitors.includes(v.id) || f.evidence.some((x) => x.visitor === v.id))).map((v) => `${v.id} ${saidAfter(v.interview!)}`);
+      if (after.length) content.push(textBlock(`WHAT THEY SAID WHEN IT WAS OVER\n${after.join("\n")}`));
+    }
     const ids = all.map((f) => f.id), kind = kindOf(run.setup), failed = (run.audit?.checks ?? []).filter((c) => c.weight > 0 && c.result === "fail");
     if (failed.length) content.push(textBlock(`FAILED CHECKS\n${failed.map((c) => `${c.id}: ${c.title}. ${c.detail}`).join("\n")}`));
     const found = run.audit ? foundOnPages(run.audit) : [];
     if (found.length) content.push(textBlock(`FOUND ON THE PAGES\n${found.map((f) => `- ${f}`).join("\n")}`));
-    const r = await this.ask<{ items: { finding: string; shown: "yes" | "partly" | "no"; why: string; cause?: "real" | "person" | "study"; quote?: string; check?: string; same_as: number }[] }>(parts ? checksParts(kind, w, Boolean(material)) : `You check a usability report before its owner reads it. Each finding names the steps it rests on, with the screen the ${w.reader} saw and what the recorder wrote down.
+    const r = await this.ask<{ items: { finding: string; shown: "yes" | "partly" | "no"; why: string; cause?: "real" | "person" | "study"; quote?: string; check?: string; same_as: number }[] }>(parts ? checksParts(kind, w, Boolean(material), Boolean(whole)) : `You check a usability report before its owner reads it. Each finding names the steps it rests on, with the screen the ${w.reader} saw and what the recorder wrote down.
 
 - yes: the screens or the recorded steps show the problem. A recorded "nothing happened" is proof that an action did nothing.
 - partly: they show some of it, or a milder form.
@@ -648,7 +674,7 @@ const MOST_SAID_BY_ONE = 2500;
 type Weighed = Omit<Draft, "understood" | "features" | "earlier"> & Parameters<typeof reasonsOf>[1];
 type Draft = {
   headline: string; summary: string; understood: string[]; features: { feature: string; visitors: string[] }[];
-  findings: { title: string; detail: string; recommendation: string; area: FindingArea; severity: Severity; effort: Effort; visitors: string[]; evidence: { visitor: string; step: number }[]; part?: Part }[];
+  findings: { title: string; detail: string; recommendation: string; area: FindingArea; severity: Severity; effort: Effort; visitors: string[]; evidence: { visitor: string; step: number; words?: string }[]; part?: Part }[];
   strengths: Analysis["strengths"]; group_notes: string[]; earlier: { number: number; still_present: boolean }[]; check_with_people: string[]; stops?: StopsDraft;
 };
 
@@ -707,20 +733,31 @@ export function transcript(v: Visit, note?: string, inbox?: InboxActs, ad?: { ac
   if (did) out.push(did);
   if (note) out.push(`  note: acted out of character (${note}) Trust this visit less.`);
   const i = v.interview;
-  if (i) out.push(`  interview: purpose “${i.purpose}”; could do: ${i.could_do.join(", ")}; clarity ${i.clarity}/5, ease ${i.ease}/5, trust ${i.trust}/5 (${i.trust_reason}), return ${i.would_return}/5, intent ${i.intent}, task ${i.task_outcome}; worst: ${i.worst}; best: ${i.best}; confusing words: ${i.confusing_words.join(", ")}; would change: ${i.one_change}${i.brand === undefined ? "" : `; whose ad they think it was: ${i.brand.trim() ? `“${i.brand.trim()}”` : "no idea"}`}`);
+  if (i) out.push(`  ${saidAfter(i)}`);
   return out.join("\n");
+}
+/** What somebody said when it was over. */
+function saidAfter(i: Interview): string {
+  return `interview: purpose “${i.purpose}”; could do: ${i.could_do.join(", ")}; clarity ${i.clarity}/5, ease ${i.ease}/5, trust ${i.trust}/5 (${i.trust_reason}), return ${i.would_return}/5, intent ${i.intent}, task ${i.task_outcome}; worst: ${i.worst}; best: ${i.best}; confusing words: ${i.confusing_words.join(", ")}; would change: ${i.one_change}${i.brand === undefined ? "" : `; whose ad they think it was: ${i.brand.trim() ? `“${i.brand.trim()}”` : "no idea"}`}`;
 }
 
 /** A feature's name as it is compared: without case, extra spaces, quotes, a dash in front or a “(main)” that the writer added. */
 const named = (name: string) => name.toLowerCase().replace(/\s+/g, " ").replace(/\s*\((primary|main)\)\s*$/, "").replace(/^[-•\s“"'‘]+|[”"'’\s]+$/g, "");
 
+/** What the writer copied from somebody's record, as long as they said it at that step or when it was over. Null when they didn't. */
+function theirWords(run: Run, visitor: string, step: number, words: string): string | null {
+  const v = run.visits.find((x) => x.id === visitor), a = v?.steps[step]?.act, i = v?.interview, w = words.replace(/\s+/g, " ").trim().replace(/^[“"]|[”"]$/g, "").trim();
+  if (!a || w.length < 3) return null;
+  const all = [a.comment, a.issue, a.works, ...Object.values(a.answers ?? {}).flatMap((x) => (typeof x === "string" ? [x] : Array.isArray(x) ? x.map((y) => (typeof y === "string" ? y : Object.values(y).join(" "))) : [])), ...(i ? [i.worst, i.best, i.one_change, i.trust_reason, i.purpose] : [])];
+  return all.some((t) => t && same(t).includes(same(w))) ? w : null;
+}
 /** Keeps only references that exist, so every count and quote in the report comes from a real record. */
 export function clean(r: Draft, run: Run, site: Site, previous?: Analysis): Analysis {
   const steps = new Map(completed(run).map((v) => [v.id, v.steps.length])), rank = ids<Severity>("severity"), parts: readonly string[] = kindOf(run.setup).parts ?? [];
   const real = (list: string[]) => [...new Set(list.filter((v) => steps.has(v)))].sort();
   const findings = r.findings.flatMap((f): Finding[] => {
     const evidence = f.evidence.filter((e) => e.step >= 0 && e.step < (steps.get(e.visitor) ?? 0)), visitors = real([...f.visitors, ...evidence.map((e) => e.visitor)]);
-    return visitors.length ? [{ id: "", title: f.title, area: f.area, severity: f.severity, detail: f.detail, recommendation: f.recommendation, effort: f.effort, visitors, evidence: evidence.slice(0, 3).map((e) => ({ visitor: e.visitor, step: e.step })), ...(f.part && parts.includes(f.part) ? { part: f.part } : {}) }] : [];
+    return visitors.length ? [{ id: "", title: f.title, area: f.area, severity: f.severity, detail: f.detail, recommendation: f.recommendation, effort: f.effort, visitors, evidence: evidence.slice(0, 3).map((e) => { const words = e.words && theirWords(run, e.visitor, e.step, e.words); return { visitor: e.visitor, step: e.step, ...(words ? { words } : {}) }; }), ...(f.part && parts.includes(f.part) ? { part: f.part } : {}) }] : [];
   }).sort((a, b) => rank.indexOf(a.severity) - rank.indexOf(b.severity) || b.visitors.length - a.visitors.length).map((f, n) => ({ ...f, id: `F${n + 1}` }));
   const found = new Map<string, string[]>();
   for (const f of r.features) found.set(named(f.feature), [...(found.get(named(f.feature)) ?? []), ...f.visitors]);
@@ -730,7 +767,7 @@ export function clean(r: Draft, run: Run, site: Site, previous?: Analysis): Anal
   return {
     // When most searchers never noticed the ad, the report leads with that in counted words, whatever the writer wrote.
     headline: few?.headline ?? r.headline, summary: few?.summary ?? r.summary, understood: real(r.understood).filter((id) => able.has(id)),
-    features: site.features.map((f) => ({ name: f.name, primary: f.primary, visitors: real(found.get(named(f.name)) ?? []).filter((id) => sure(f.name, id)) })),
+    features: site.features.map((f) => { const part = site.whole?.features.find((x) => x.name === f.name)?.part; return { name: f.name, primary: f.primary, visitors: real(found.get(named(f.name)) ?? []).filter((id) => sure(f.name, id)), ...(part ? { part } : {}) }; }),
     findings, strengths: r.strengths.slice(0, 5).map((s) => ({ title: s.title, detail: s.detail, visitors: real(s.visitors) })), groupNotes: r.group_notes,
     earlier: r.earlier.flatMap((e) => (old[e.number - 1] ? [{ title: old[e.number - 1]!.title, stillPresent: e.still_present }] : [])), checkWithPeople: r.check_with_people, ...(r.stops ? { stops: stopsOf(run, r.stops, previous) } : {}),
   };
