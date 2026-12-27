@@ -1,40 +1,16 @@
 // What a test needs from its host when it is played inside Convex, without a browser: the way to the cloud's own functions, its parts, and its free checks.
 // Apart from convex/play.ts, because the types of a Convex function can't rest on the list of all of them.
 import { cutUnits, ideaMaterial, kindOf, lookMaterial, MOST_CLOSE, MOST_STILLS, OwnFault, readMaterial, readShelf, shelfMaterial, writingChecks, type AuditPage, type Material, type Run, type Subject } from "@climbos/engine";
-import { ConvexError } from "convex/values";
-import { CloudError } from "../client";
-import type { ActionCtx } from "../convex/_generated/server";
 import { MEDIA, WORKS } from "../convex/runs";
 import { closePicture, MATERIAL, MOST_PICTURE, shelfPicture } from "../convex/uploads";
-import { runner } from "../table";
 import type { At, Playing } from "./hosted";
-import type { Cloud } from "./send";
+
+export { calls } from "./calls";
 
 /** The most letters on their way to Claude at once, all visitors of a test together. A long book goes out whole with every request, and an action has 64 MB for everything. */
 export const ROOM = 8_000_000;
 /** How much whoever writes the answer key reads, in letters and in parts. */
 const OPENING = 6000, FIRST_PARTS = 5;
-
-/**
- * The runner's calls to the cloud, made from inside it. They fail the way they do for a runner, so `host` needs to know no difference. Changes go one after the
- * other: a test's visitors all write to its own row and its team's, and Convex refuses changes that meet there. Each takes a few thousandths of a second.
- */
-export function calls(ctx: Pick<ActionCtx, "runQuery" | "runMutation">): Cloud {
-  let last: Promise<unknown> = Promise.resolve();
-  return (async (fn: keyof typeof runner, args: never) => {
-    const [kind, ref] = runner[fn];
-    try {
-      if (kind === "query") return await ctx.runQuery(ref as never, args);
-      const change = last.then(() => ctx.runMutation(ref as never, args));
-      last = change.catch(() => {});
-      return await change;
-    } catch (e) {
-      if (e instanceof ConvexError) { const d = (typeof e.data === "string" ? JSON.parse(e.data) : e.data) as { code: string; message: string }; throw new CloudError(d.code, d.message); }
-      console.error(fn, e instanceof Error ? e.message : e);
-      throw new CloudError("server", "climbOS had a problem. Try again in a minute.");
-    }
-  }) as unknown as Cloud;
-}
 
 /** Has a film or a recording listened to (listen.ts). `say` tells the person what is being waited for. */
 export type Hear = (run: Run, download: At["download"], signal: AbortSignal, say: (what: string) => void) => Promise<Material>;

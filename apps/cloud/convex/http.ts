@@ -3,6 +3,7 @@ import { ConvexError } from "convex/values";
 import { internal } from "./_generated/api";
 import { httpAction, type ActionCtx } from "./_generated/server";
 import { env, same, signWebhook } from "./lib";
+import { messages } from "./messages";
 import { runner, web } from "../table";
 
 const http = httpRouter();
@@ -31,6 +32,9 @@ async function call(ctx: ActionCtx, request: Request, secret: string, table: Tab
 
 http.route({ path: "/rpc/web", method: "POST", handler: httpAction((ctx, r) => call(ctx, r, env("WEB_SECRET"), web)) });
 http.route({ path: "/rpc/runner", method: "POST", handler: httpAction((ctx, r) => call(ctx, r, env("RUNNER_SECRET"), runner)) });
+
+/** Requests to Claude, for a person or for a test on a Mac. The caller's own token or lease is what lets it in, not a secret of ours. */
+http.route({ path: "/v1/messages", method: "POST", handler: messages });
 
 /** Orders from Polar. https://polar.sh/docs/integrate/webhooks/delivery */
 http.route({

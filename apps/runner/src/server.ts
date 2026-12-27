@@ -1,8 +1,8 @@
 // The runner: plays cloud tests, passes the Mac app's requests on to Claude, and prints reports as PDF.
 import { createHash, timingSafeEqual } from "node:crypto";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
-import { cloud, CloudError } from "@climbos/cloud/client";
-import { ClaudeError, jobs, MOST_SEARCHES, type Request } from "@climbos/engine";
+import { cloud } from "@climbos/cloud/client";
+import { Bad, broke, charged, line, parse, payerOf, TOO_LARGE, wentWrong } from "@climbos/cloud/host/gate";
 import { carryOn, reportError, startErrors } from "@climbos/errors/node";
 import { chromium } from "playwright";
 import { browserEnv, Shared } from "./browser.ts";
@@ -14,18 +14,17 @@ import { type Act, WindowError, Windows } from "./windows.ts";
 import { Worker } from "./worker.ts";
 
 const same = (a: string, b: string) => { const h = (x: string) => createHash("sha256").update(x).digest(); return b.length > 0 && timingSafeEqual(h(a), h(b)); };
-class Bad extends Error { constructor(readonly status: number, readonly code: string, message: string) { super(message); } }
 const json = (res: ServerResponse, status: number, value: unknown) => { res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(value)); };
 async function read(req: IncomingMessage, most: number, room?: Room): Promise<string> {
   const parts: Buffer[] = [];
   let size = 0;
-  if (Number(req.headers["content-length"] ?? 0) > most) throw new Bad(413, "too_large", "That request is too large.");
+  if (Number(req.headers["content-length"] ?? 0) > most) throw TOO_LARGE();
   try {
     for await (const p of req) {
       const n = (p as Buffer).length;
       size += n;
       if (room) room.used += n;
-      if (size > most) throw new Bad(413, "too_large", "That request is too large.");
+      if (size > most) throw TOO_LARGE();
       if (room && room.used > room.most) throw new Bad(503, "server", "climbOS is busy. Try again in a minute.");
       parts.push(p as Buffer);
     }
@@ -36,46 +35,18 @@ async function read(req: IncomingMessage, most: number, room?: Room): Promise<st
 export type Room = { used: number; most: number };
 export const incoming: Room = { used: 0, most: 200_000_000 };
 
-/** Only what climbOS's own engine asks for. The gateway isn't a general way to use Claude. */
-function parse(raw: string, test: boolean): Request {
-  let b: Partial<Request>;
-  try { b = JSON.parse(raw) as Partial<Request>; } catch { throw new Bad(400, "invalid", "That request can’t be read."); }
-  // Only a test may search the web, with a plain question and nothing else.
-  const s = b?.search, asks = test && typeof s === "object" && s !== null && Number.isInteger(s.most) && s.most > 0 && s.most <= MOST_SEARCHES && (s.country === undefined || /^[A-Z]{2}$/.test(s.country)) && !b.system?.length && !b.tools?.length && !b.schema;
-  if (b?.search && !asks) throw new Bad(400, "invalid", "That request can’t be read.");
-  const ok = b && typeof b.model === "string" && Array.isArray(b.system) && Array.isArray(b.messages) && b.messages.length > 0 && Array.isArray(b.tools) && ["low", "medium", "high"].includes(b.effort ?? "")
-    && Number.isInteger(b.maxTokens) && b.maxTokens! > 0 && b.maxTokens! <= 96_000 && (b.schema === null || typeof b.schema === "object") && (b.tools.length > 0 || b.schema || asks);
-  if (!ok) throw new Bad(400, "invalid", "That request can’t be read.");
-  return { model: b.model!, system: b.system!, messages: b.messages!, tools: b.tools!, schema: b.schema ?? null, effort: b.effort!, maxTokens: b.maxTokens!, pastLimit: b.pastLimit === true, job: jobs.some((j) => j.id === b.job) ? b.job : undefined, ...(asks ? { search: { most: s.most, ...(s.country ? { country: s.country } : {}) } } : {}) };
-}
-
-/** What the person is doing, such as one Create visitors, so its calls show as one line in Spending. */
-function action(header: string | string[] | undefined) {
-  try {
-    const a = JSON.parse(decodeURIComponent(String(header ?? ""))) as Record<string, unknown>;
-    return typeof a.id === "string" && typeof a.label === "string" && typeof a.kind === "string" ? { act: { id: a.id.slice(0, 80), label: a.label.slice(0, 160), kind: a.kind.slice(0, 20) } } : {};
-  } catch { return {}; }
-}
-
 async function messages(g: Gateway, req: IncomingMessage, res: ServerResponse) {
-  const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1], team = String(req.headers["x-climbos-team"] ?? ""), run = String(req.headers["x-climbos-run"] ?? "") || null;
-  // A test played on a Mac pays with its lease. The web server pays for a person, and then there is no test.
-  const by = run ? { lease: token ?? "" } : { token: token ?? "", team, ...action(req.headers["x-climbos-act"]) };
-  if (!token || (!run && !team)) throw new Bad(401, "signed_out", "Sign in to climbOS first.");
+  const { by, run } = payerOf((name) => req.headers[name] as string | undefined);
   const request = parse(await read(req, 32_000_000, incoming), run !== null), gone = new AbortController();
   res.on("close", () => { if (!res.writableEnded) gone.abort(); });
-  const line = (v: { type: string }) => `event: ${v.type}\ndata: ${JSON.stringify(v)}\n\n`;
   const ready = () => { if (!res.headersSent) res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", "x-accel-buffering": "no" }); };
   try {
     const { charge } = await send(g, request, by, run, gone.signal, (e) => { ready(); res.write(line(e)); });
-    res.end(line({ type: "climbos_charge", ...(charge ?? {}) } as { type: string }));
+    res.end(charged(charge));
   } catch (e) {
     if (gone.signal.aborted) return;
-    const error = e instanceof ClaudeError ? { code: e.needs ?? (e.busy ? "claude_busy" : e.stopsRun ? "claude_down" : "claude"), message: e.message } : e instanceof CloudError ? { code: e.code, message: e.message } : null;
-    if (!error) { console.error("gateway", e instanceof Error ? e.message : e); }
-    const shown = error ?? { code: "server", message: "climbOS had a problem. Try again in a minute." };
-    if (res.headersSent) res.end(line({ type: "climbos_error", ...shown } as { type: string }));
-    else json(res, { credit: 402, limit: 402, month: 402, signed_out: 401, forbidden: 403, suspended: 403, not_found: 404, invalid: 400, slow_down: 429 }[shown.code] ?? 503, { error: shown });
+    const { status, error } = wentWrong(e);
+    if (res.headersSent) res.end(broke(error)); else json(res, status, { error });
   }
 }
 

@@ -1,5 +1,6 @@
-// Writes visitors for an audience. The runner's gateway makes the call, so it is charged like any other.
+// Writes visitors for an audience. climbOS's own address for Claude makes the call, so it is charged like any other.
 import { cut } from "@climbos/cloud/cut";
+import { MOST_ASKED } from "@climbos/cloud/sizes";
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { Analyst, askVisitor, batches, ClaudeError, KINDS, startable, StreamReader, translate, type AskedBefore, type Brain, type Persona, type Run, type SubjectType, type Visit } from "@climbos/engine";
@@ -10,11 +11,15 @@ import { FROM_NOTES, gatherEvidence, hasNotes, type Notes } from "./evidence";
 /** `what` groups the calls of one thing a person did, for the Spending list. */
 export type Act = { id: string; label: string; kind: "visitors" | "questions" | "translate" | "assistant" | "search" | "matching" | "rewrite" | "results" };
 export const act = (kind: Act["kind"], label: string): Act => ({ id: randomUUID(), label, kind });
+/** The cloud's own address for Claude, which answers without waking the runner. Null while CLAUDE_BY=runner sends everything to the runner again. */
+export const claudeInCloud = () => (process.env.CLAUDE_BY === "runner" ? null : env("CLOUD_URL"));
 export function gateway(token: string, team: string, what?: Act): Brain {
   return {
     async send(request, signal) {
-      const response = await fetch(`${env("RUNNER_URL")}/v1/messages`, {
-        method: "POST", signal, body: JSON.stringify(request), headers: { authorization: `Bearer ${token}`, "x-climbos-team": team, "content-type": "application/json", ...(what ? { "x-climbos-act": encodeURIComponent(JSON.stringify(what)) } : {}) },
+      // The runner still takes what is too large for the cloud.
+      const body = JSON.stringify(request), to = (Buffer.byteLength(body) <= MOST_ASKED && claudeInCloud()) || env("RUNNER_URL");
+      const response = await fetch(`${to}/v1/messages`, {
+        method: "POST", signal, body, headers: { authorization: `Bearer ${token}`, "x-climbos-team": team, "content-type": "application/json", ...(what ? { "x-climbos-act": encodeURIComponent(JSON.stringify(what)) } : {}) },
       }).catch((e: unknown) => { if (signal.aborted) throw e; throw new CloudError("offline", "climbOS couldn’t be reached. Try again in a minute."); });
       if (!response.ok || !response.body) {
         const e = ((await response.json().catch(() => null)) as { error?: { code: string; message: string } } | null)?.error;

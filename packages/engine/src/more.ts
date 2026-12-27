@@ -85,8 +85,8 @@ export function readClip(subject: Subject): Clip {
 }
 
 // What an AI assistant answers when buyers ask it.
-/** The most people who ask, searches per answer, characters of an answer and rivals to look for. */
-export const MOST_ASKERS = 10, MOST_SEARCHES = 3, MOST_ANSWER = 6000, MOST_RIVALS = 5;
+/** The most people who ask, characters of an answer and rivals to look for. How many searches an answer may take is in claude.ts. */
+export const MOST_ASKERS = 10, MOST_ANSWER = 6000, MOST_RIVALS = 5;
 /** `given` is how many rivals were typed, so a start can refuse more than are looked for. */
 export type Ask = { brand: string; category: string; host: string; rivals: string[]; given: number };
 export function readAsk(subject: Subject): Ask {

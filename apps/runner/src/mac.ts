@@ -5,6 +5,7 @@ import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 import type { ReadableStream } from "node:stream/web";
 import { CloudError } from "@climbos/cloud/client";
+import { MOST_ASKED } from "@climbos/cloud/sizes";
 import { ChatBrain, chatApp, chatSummary, ClaudeError, StreamReader, WrongAnswer, type Brain, type Run, type Subject } from "@climbos/engine";
 import { clean, parseEml } from "@climbos/email";
 import { scene, SCENE_URL, type Scene } from "@climbos/scenes";
@@ -17,7 +18,9 @@ import { pdfPages } from "./subject.ts";
 import { tinyFrames } from "./video.ts";
 import { Worker, type Claimed } from "./worker.ts";
 
-export type Play = { do: "play"; /** https://climbos.app */ server: string; gateway: string; test: Claimed; /** Cookies of a website the person signed in to on this Mac, as Playwright keeps them. */ signIn?: string };
+/** The cloud's own address for requests to Claude, which wakes no runner. It comes with the test, since the app hands that on whole. A website set back to the runner leaves it out. */
+type Near = { claude?: string };
+export type Play = { do: "play"; /** https://climbos.app */ server: string; /** The runner's address for requests to Claude. */ gateway: string; test: Claimed & Near; /** Cookies of a website the person signed in to on this Mac, as Playwright keeps them. */ signIn?: string };
 export type Told = Play | { do: "chat"; id: number; tool: string; arguments: Record<string, unknown> } | { do: "status"; id: number };
 /** What the Mac app shows about a test a chat app plays: the open question, how long it has waited, and when the chat app last called. */
 export type ChatStatus = {
@@ -39,10 +42,11 @@ export const leased = (server: string): Cloud => (async (fn: string, args: unkno
   return b.value;
 }) as Cloud;
 
-/** Claude through climbOS's gateway, paid for by the test. */
-export const paid = (gateway: string, test: Pick<Claimed, "uuid" | "lease">): Brain => ({
+/** Claude through climbOS, paid for by the test. What is too large for the cloud goes to the runner. */
+export const paid = (gateway: string, test: Pick<Claimed, "uuid" | "lease"> & Near): Brain => ({
   async send(request, signal) {
-    const r = await fetch(`${gateway}/v1/messages`, { method: "POST", signal, body: JSON.stringify(request), headers: { authorization: `Bearer ${test.lease}`, "x-climbos-run": test.uuid, "content-type": "application/json" } })
+    const body = JSON.stringify(request), to = (Buffer.byteLength(body) <= MOST_ASKED && test.claude) || gateway;
+    const r = await fetch(`${to}/v1/messages`, { method: "POST", signal, body, headers: { authorization: `Bearer ${test.lease}`, "x-climbos-run": test.uuid, "content-type": "application/json" } })
       .catch((e: unknown) => { signal.throwIfAborted(); throw new ClaudeError("climbOS couldn’t be reached. Check this Mac’s internet connection.", { stopsRun: true }); });
     const fail = (e?: { code: string; message: string }) => new ClaudeError(e?.message ?? "climbOS had a problem. Try again in a minute.", e?.code === "credit" || e?.code === "limit" || e?.code === "month" ? { needs: e.code } : { stopsRun: e?.code !== "claude", busy: e?.code === "claude_busy" });
     if (!r.ok || !r.body) throw fail(((await r.json().catch(() => null)) as { error?: { code: string; message: string } } | null)?.error);

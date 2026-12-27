@@ -7,8 +7,9 @@ The public site, the web app, Admin, shared reports, the API at `/api/v1` and th
 
 | Variable | For |
 |---|---|
-| `CLOUD_URL`, `WEB_SECRET` | Reaching Convex |
-| `RUNNER_URL`, `RENDER_SECRET` | Writing visitors, PDFs and the sign-in window |
+| `CLOUD_URL`, `WEB_SECRET` | Reaching Convex, and Claude through it |
+| `RUNNER_URL`, `RENDER_SECRET` | PDFs, the sign-in window, and requests to Claude over 16 MB |
+| `CLAUDE_BY` | `runner` sends every request to Claude through the runner again. Leave it out otherwise |
 | `SITE_URL` | The public address |
 | `VERCEL_TOKEN`, `VERCEL_PROJECT`, `VERCEL_TEAM` | Customers' own domains for reports |
 

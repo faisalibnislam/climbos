@@ -1,7 +1,8 @@
 // The only place that talks to Claude. It sets money aside, sends the request, and charges what the call really used.
-// The runner and a Convex action both use it, so nothing in this folder may need Node.
+// The runner and a Convex action both use it, so nothing in this folder may need Node. Every call to Convex's HTTP address loads this file with it (convex/messages.ts),
+// so it takes the engine's one file about Claude and not all of the engine.
 import Anthropic from "@anthropic-ai/sdk";
-import { body, ClaudeError, SEARCH_OFF, StreamReader, type Request, type Usage } from "@climbos/engine";
+import { body, ClaudeError, SEARCH_OFF, StreamReader, type Request, type Usage } from "@climbos/engine/claude";
 import { CloudError, type cloud } from "../client";
 import { MODELS } from "../convex/money";
 

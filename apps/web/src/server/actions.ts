@@ -17,7 +17,7 @@ import { isMedia, MOST_MINUTES } from "@/lib/media-words";
 import { listener, pictureOf, videoAt } from "./youtube";
 import { z } from "zod";
 import { cloud, CloudError, env, site } from "./cloud";
-import { act, answerOf, describePeople, gateway, plainly, testType, translateAll, writePeople } from "./people";
+import { act, answerOf, claudeInCloud, describePeople, gateway, plainly, testType, translateAll, writePeople } from "./people";
 import { others, ready, readyGroup } from "./world";
 import { plan as planSearch, rank as rankSearch, type Plan } from "./ask";
 import { askEveryone, askLabel, MOST_ROUNDS } from "./ask-all";
@@ -329,8 +329,11 @@ export const custom = {
     await queueAssistant({ token: signedIn(a), team: p.team }, String(p.app ?? "").slice(0, 40), { id: p.id ? String(p.id) : null, ...(p.text !== undefined ? { text: String(p.text) } : { yes: p.yes === true, asked: String(p.asked) }), page: String(p.page ?? "").slice(0, 300), macPages: p.macPages === true, macEmails: p.macEmails === true, macAds: p.macAds === true, macSocial: p.macSocial === true, macDocs: p.macDocs === true, macMore: p.macMore === true, macScreenReader: p.macScreenReader === true }),
   "chat.tool": async (a: Ask, p: { team: Team; app: string; tool: string; args: Record<string, unknown> }) => await chatTool({ token: signedIn(a), team: p.team }, String(p.app ?? "").slice(0, 40), String(p.tool), p.args ?? {}),
   "chat.job": async (a: Ask, p: { team: Team; uuid: string }) => { const { input: _, answers: __, ...job } = await cloud("localMcp.get", { token: signedIn(a), team: p.team, uuid: String(p.uuid) }); return job; },
-  /** Hands a test to the Mac app, with the address it sends requests to Claude. From here on the test's lease is all it needs. */
-  "runs.take": async (a: Ask, p: { team: Team; uuid: string }) => ({ test: await cloud("runs.take", { token: signedIn(a), team: p.team, uuid: String(p.uuid) }), gateway: env("RUNNER_URL") }),
+  /**
+   * Hands a test to the Mac app, with the address it sends requests to Claude. From here on the test's lease is all it needs.
+   * `gateway` is the runner's, the only one older apps know. The cloud's own goes with the test, which every app passes on to its helper as it is.
+   */
+  "runs.take": async (a: Ask, p: { team: Team; uuid: string }) => { const test = await cloud("runs.take", { token: signedIn(a), team: p.team, uuid: String(p.uuid) }), claude = claudeInCloud(); return { test: { ...test, ...(claude ? { claude } : {}) }, gateway: env("RUNNER_URL") }; },
 
   /** climbOS's assistant: a message, a yes or no to what it proposes, or an old chat to read. */
   "assistant.say": async (a: Ask, p: { team: Team; id: string | null; text: string; page: string }) => await say({ token: signedIn(a), team: p.team, signal: a.request.signal }, p.id ? String(p.id) : null, String(p.text ?? ""), String(p.page ?? "").slice(0, 300)),

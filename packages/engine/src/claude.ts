@@ -25,6 +25,8 @@ export const inTest: Job[] = ["prepare", "situations", "visitors", "report", "ch
 export type Block = { type: string; [key: string]: Json | undefined };
 export type Message = { role: "user" | "assistant"; content: Json };
 export type Request = { model: string; system: Block[]; messages: Message[]; tools: Schema[]; schema: Schema | null; effort: "low" | "medium" | "high"; maxTokens: number; /** The report may pass the test's spending limit. */ pastLimit?: boolean; /** For the books. Claude never sees it. */ job?: Job; /** Lets Claude search the web, at most this often, as someone in this country (two letters). */ search?: { most: number; country?: string }; /** How much of the start of this request Claude is known to hold in its cache, for the credit set aside. Claude never sees it. */ shared?: { letters: number; pictures: number; /** When Claude may have let go of it, as a Date.now(). A request that couldn't be sent by then ends in `Waited`. */ until?: number }; /** Its blocks say themselves what Claude should keep in its cache. Without it the whole request is kept, for a conversation that goes on from there. */ marked?: true };
+/** The most web searches one answer may take. */
+export const MOST_SEARCHES = 3;
 export type Reply = { content: Block[]; stopReason: string; usage: Usage; model: string; /** Dollars charged for it, when that isn't Anthropic's price. */ cost?: number };
 /** Whoever answers for the visitors and the analyst. */
 export interface Brain { send(request: Request, signal: AbortSignal): Promise<Reply> }

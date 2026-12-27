@@ -41,6 +41,30 @@ The report comes from `packages/engine` too, for the web app, shared links, expo
 - A $5 pack covers $3.33 of Claude usage. Polar takes 5% + $0.50, so about $0.92 is left, or $0.84 with a card from outside the US. Packs: $5, $10, $25, $50, $100. Larger packs lose less to fees.
 - Refunds through Polar take the credit back. A balance can go below zero, and then nothing runs.
 
+### Where requests to Claude go in
+
+`POST /v1/messages` exists twice with the same rules (`apps/cloud/host/gate.ts`): in Convex (`convex/messages.ts`) and at the runner.
+
+- The website's own calls (visitors, suggestions, questions, translations, the assistant) go to Convex, so none of them wakes Fly. So do the paid calls of a test on a Mac, in apps from this version on. Older Mac apps only know the runner's address.
+- The runner still calls Claude itself for the tests it plays, and `convex/play.ts` for its own.
+- Convex takes 16 MB. A larger request goes to the runner, which takes 32 MB.
+- `CLAUDE_BY=runner` on Vercel sends everything back to the runner. It needs a redeploy, no new version.
+- When whoever asked leaves, both stop Claude and charge what was written until then.
+
+The largest requests, measured on 2026-12-27 by `apps/runner/test/request-sizes.test.ts` with pictures of a page that is one large photograph:
+
+| Request | Size |
+|---|---|
+| Visit of 30 steps, laptop (208 KB a picture) | 8.4 MB |
+| Visit of 30 steps, phone (153 KB a picture) | 6.2 MB |
+| Second look at 10 findings with 3 screens each | 8.4 MB |
+| Second look at 15 findings with 4 screens each | 16.7 MB, goes to the runner |
+| Report on 50 visitors of 30 steps | 0.14 MB |
+| Create 50 visitors from the most customer notes | 0.08 MB |
+| A question to a visitor, a part of a translation | under 0.03 MB |
+
+Only a test on a Mac sends pictures here. A sequence of emails and a comparison of websites can have about 60 steps, so they may go over 16 MB too and then finish at the runner. In a real local Convex backend a body of 15.9 MB passed within the 64 MB an action has, the first words of a small answer came about 30 ms after Claude's, and the other calls to Convex took 2 ms longer than before, because its HTTP address now loads Anthropic's library. Convex's own servers weren't tried.
+
 ## Security
 
 - Email codes: 6 digits, 10 minutes, 5 tries, stored as an HMAC. Limits per address and per IP. The reply is the same whether or not the address has an account.

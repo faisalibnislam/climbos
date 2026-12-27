@@ -1,8 +1,8 @@
 // Asks an AI assistant one buyer's question, the way the buyer would: nothing about the study, web search on. What comes back holds text
 // from the open web. It is kept as plain words with the names of its sources, and no address in it is ever opened.
-import { chatApp, ClaudeError, NOT_BY_CHAT, type Block, type Brain, type Message, type Request } from "./claude.ts";
+import { chatApp, ClaudeError, MOST_SEARCHES, NOT_BY_CHAT, type Block, type Brain, type Message, type Request } from "./claude.ts";
 import type { Json } from "./schema.ts";
-import { MOST_ANSWER, MOST_SEARCHES } from "./more.ts";
+import { MOST_ANSWER } from "./more.ts";
 import { cutText } from "./post.ts";
 import type { Asked } from "./types.ts";
 
