@@ -33,6 +33,19 @@ describe("the four kinds that are watched or heard", () => {
     expect(new Set(ALL.map(([t, f]) => E.promptsMark(setup(subject(t, f))))).size).toBe(ALL.length);
   });
 
+  it("have groups written for them by what people do with such things, and nobody reads a song or a logo", async () => {
+    const uses = async (k: E.Kind) => {
+      let asked = "";
+      await new E.Analyst({ send: async (r) => { asked = JSON.stringify([r.system, r.schema, r.messages]); throw new Error("enough"); } } as E.Brain, "m", new AbortController().signal).people("Runners", 3, () => "x", undefined, k).catch(() => {});
+      return /on how they (.*?) and what they care about/.exec(asked)![1]!;
+    };
+    const looked = [...E.LOOK_FORMS.map((f) => ["look", f] as const), ...E.IDEA_FORMS.map((f) => ["idea", f] as const), ...E.SHELF_FORMS.map((f) => ["shelf", f] as const)];
+    for (const [type, form] of [...ALL, ...looked]) expect([form, await uses(kind(type, form))]).toEqual([form, expect.not.stringMatching(/^read /)]);
+    expect([await uses(E.KINDS.song!), await uses(E.KINDS.shelf!), await uses(kind("story", "novel"))]).toEqual(["listen to music", "shop for everyday things", "read novels"]);
+    // An ad is never what anybody listens for, so nothing says there will be one.
+    expect(await uses(E.KINDS.audioAd!)).not.toMatch(/\bads?\b|jingle/);
+  });
+
   it("never say that they are made up, nor what the test hopes for", () => {
     for (const [type, form] of ALL) for (const w of told(kind(type, form), subject(type, form, { text: "SECRET", fields: { brand: "HOPE", hopes: "HOPE" } }))) expect(w).not.toMatch(/\bAI\b|simulat|language model|Claude|climbOS|Gemini|being tested|under test|SECRET|HOPE/);
   });

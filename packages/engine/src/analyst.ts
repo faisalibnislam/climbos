@@ -34,7 +34,8 @@ import { panelLine, rememberedLine } from "./panel.ts";
 
 const USES = { feed: "scroll social feeds", article: "read articles online", profile: "look up profiles", screens: "try out designs", slides: "read decks they are sent", paper: "read proposals and short documents", board: "look for jobs", shelf: "look for apps" } as const;
 /** Kinds that share a scene with others and have habits of their own. */
-const USES_OF: Partial<Record<Kind["type"], string>> = { youtube: "pick videos to watch", aiAnswer: "ask an AI assistant for advice", brandVoice: "read what companies write", support: "write to customer support", script: "watch films, series and plays", videoScript: "watch videos and listen to podcasts" };
+const USES_OF: Partial<Record<Kind["type"], string>> = { youtube: "pick videos to watch", aiAnswer: "ask an AI assistant for advice", brandVoice: "read what companies write", support: "write to customer support", script: "watch films, series and plays", videoScript: "watch videos and listen to podcasts",
+  video: "watch videos", song: "listen to music", spoken: "listen to podcasts and audiobooks", audioAd: "listen to music and the radio", look: "take in what they pass in the street and online", idea: "try new things and decide what to pay for", shelf: "shop for everyday things" };
 /** What somebody wrote themselves. Everything else that is met part by part was made: a film, a song. */
 const WRITTEN: readonly string[] = ["story", "script", "videoScript", "article"];
 /** Which of the things on the page is under test, so the answer key leaves the rest out. Empty when the page is the thing itself. */
