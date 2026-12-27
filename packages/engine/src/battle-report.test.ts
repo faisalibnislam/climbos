@@ -48,6 +48,19 @@ describe("the report of a battle", () => {
     expect(why).not.toContain("wrapped, with a card");
     expect(why).toContain("3 of 10 never opened yours.");
   });
+  it("never says that everyone chose yours when the writer kept reasons for yours only, and quotes the buyers it forgot", () => {
+    const run = pair();
+    run.analysis!.battle = { reasons: [{ site: "own", text: "They wrap it and add a card", visitors: ["V02"] }], better: [] };
+    const why = part(E.battleFigures(run), "why-not-you"), slides = plain(E.slidesHtml(run));
+    expect(why).not.toContain("Every buyer chose yours."); expect(slides).not.toContain("Every buyer chose yours.");
+    for (const s of ["“It said $4 delivery before I’d even picked a tea.”", "“It told me the day it would arrive.”", "Chose nothing, 1 of 4"]) expect([s, why.includes(s)]).toEqual([s, true]);
+    // The table quotes them too, since these aren't the writer's words.
+    expect(part(E.battleFigures(run), "who-they-chose")).toContain("Quillbeck “It said $4 delivery before I’d even picked a tea.”");
+    // One that is left out of a group stands beside it.
+    run.analysis!.battle.reasons.push({ site: "a", text: "The day is on the page", visitors: ["V03"] });
+    const both = part(E.battleFigures(run), "why-not-you");
+    expect(both).toContain("The day is on the page Quillbeck, 1 of 4"); expect(both).toContain("“It said $4 delivery before I’d even picked a tea.”");
+  });
   it("counts what others did better only from buyers who opened both", () => {
     const better = part(html, "what-the-others-did-better");
     expect(better).toContain("Coppervane More teas to choose from"); expect(better).toContain("Quillbeck Says when it arrives"); expect(better).toContain("What yours did better Nicer tins");

@@ -34,15 +34,15 @@ export function wayOf(run: Pick<Run, "setup">, v: Pick<Visit, "steps">): Stop[] 
 type Said = { visitor: string; words: string };
 /** A reason, a website's or for nothing, with whoever had it and what each of them said. */
 export type Reasoned = { site: string | null; text: string; said: Said[] };
-/** Why buyers didn't go with the team's own: the reasons for others and for nothing, what got in the way on it for people who opened it and left it, and how many never did. */
-export function whyNotYou(run: Run): { others: Reasoned[]; against: { visitor: string; issue: string; words: string; step: number }[]; unopened: number; lost: number; of: number } {
-  const own = ownOf(run), all = choicesIn(run), by = new Map(all.map((x) => [x.v.id, x])), told = run.analysis?.battle?.reasons;
-  const others: Reasoned[] = (told?.length ? told.map((r) => ({ site: r.site, text: r.text, said: r.visitors.flatMap((id) => { const x = by.get(id); return x ? [{ visitor: id, words: x.chose.why }] : []; }) }))
-    // The writer grouped nothing, so each stands in the buyer's own words.
-    : all.map((x) => ({ site: x.chose.site, text: "", said: [{ visitor: x.v.id, words: x.chose.why }] }))).filter((r) => r.site !== own && r.said.length).sort((a, b) => b.said.length - a.said.length);
+/** Why buyers didn't go with the team's own: the reasons for others and for nothing, what got in the way on it for people who opened it and left it, and how many never did. `won` is counted from the choices, never from the reasons. */
+export function whyNotYou(run: Run): { won: boolean; others: Reasoned[]; against: { visitor: string; issue: string; words: string; step: number }[]; unopened: number; lost: number; of: number } {
+  const own = ownOf(run), all = choicesIn(run), by = new Map(all.map((x) => [x.v.id, x])), told = run.analysis?.battle?.reasons ?? [], named = new Set(told.flatMap((r) => r.visitors));
+  const others: Reasoned[] = [...told.map((r) => ({ site: r.site, text: r.text, said: r.visitors.flatMap((id) => { const x = by.get(id); return x ? [{ visitor: id, words: x.chose.why }] : []; }) })),
+    // Whoever the writer left out stands in their own words.
+    ...all.filter((x) => !named.has(x.v.id)).map((x) => ({ site: x.chose.site, text: "", said: [{ visitor: x.v.id, words: x.chose.why }] }))].filter((r) => r.site !== own && r.said.length).sort((a, b) => b.said.length - a.said.length);
   const lost = all.filter((x) => x.saw.has(own) && x.chose.site !== own);
   const against = lost.flatMap(({ v }) => { const s = v.steps.findLast((x) => siteOf(x, run.setup) === own && x.act.issue.trim()); return s ? [{ visitor: v.id, issue: s.act.issue.trim(), words: s.act.comment, step: s.index }] : []; });
-  return { others, against, unopened: all.filter((x) => !x.saw.has(own)).length, lost: lost.length, of: all.length };
+  return { won: results(run).every((r) => r.site === own || !r.chosen), others, against, unopened: all.filter((x) => !x.saw.has(own)).length, lost: lost.length, of: all.length };
 }
 /** What each website did better. For the others, only from buyers who opened the team's own too: nobody else can compare them. */
 export function betterAt(run: Run): { site: string; what: { text: string; visitors: string[] }[] }[] {
@@ -73,16 +73,16 @@ function quotes(run: Run, all: { visitor: string; words: string; step?: number }
   return still || !rest.length ? one(all) : `${one(all.slice(0, most))}<details class=rf-rest><summary>${rest.length} more</summary>${one(rest)}</details>`;
 }
 function table(run: Run, rows: Row[], n: number): string {
-  const own = ownOf(run), call = nameIn(run), told = run.analysis?.battle?.reasons.length;
+  const own = ownOf(run), call = nameIn(run), told = new Set(run.analysis?.battle?.reasons.map((r) => r.site ?? NOTHING));
   const row = (r: Row) => {
     const mine = r.site === own, reason = r.reasons[0], busy = r.busy ? `${r.busy === 1 ? "One buyer" : `${r.busy} buyers`} never got in, because another buyer was on it. That says nothing about the website.` : "";
-    return `<tr${mine ? " class=rf-yours" : ""}><th scope=row><b>${e(call(r.site))}</b>${mine ? " <em>yours</em>" : ""}${reason ? `<p>${told ? e(reason) : `“${e(reason)}”`}</p>` : ""}${r.site === NOTHING ? "" : `<small>Opened by ${r.visited}.${busy ? ` ${busy}` : ""}${r.closed ? ` ${e(closedSaid(r))}` : ""}</small>`}</th><td class=rf-long-cell aria-hidden=true><span class=rf-length><i style="width:${pct((r.chosen / Math.max(n, 1)) * 100)}"></i></span></td><td>${r.chosen} of ${n}</td></tr>`;
+    return `<tr${mine ? " class=rf-yours" : ""}><th scope=row><b>${e(call(r.site))}</b>${mine ? " <em>yours</em>" : ""}${reason ? `<p>${told.has(r.site) ? e(reason) : `“${e(reason)}”`}</p>` : ""}${r.site === NOTHING ? "" : `<small>Opened by ${r.visited}.${busy ? ` ${busy}` : ""}${r.closed ? ` ${e(closedSaid(r))}` : ""}</small>`}</th><td class=rf-long-cell aria-hidden=true><span class=rf-length><i style="width:${pct((r.chosen / Math.max(n, 1)) * 100)}"></i></span></td><td>${r.chosen} of ${n}</td></tr>`;
   };
   return `<table class=rf-battle><tr><th scope=col>Business</th><td aria-hidden=true></td><th scope=col>Chose it</th></tr>${rows.map(row).join("")}</table>`;
 }
 function whyNot(run: Run, from: FaceSource | undefined, still: boolean): string {
   const w = whyNotYou(run), call = nameIn(run);
-  if (!w.others.length) return block("Why not you", "", "<p>Every buyer chose yours.</p>");
+  if (w.won) return block("Why not you", "", "<p>Every buyer chose yours.</p>");
   const others = w.others.map((r) => `<li>${r.text ? `<b>${e(r.text)}</b>` : ""}<small>${e(r.site ? call(r.site) : "Chose nothing")}, ${r.said.length} of ${w.of}</small>${quotes(run, r.said, from, still, 2)}</li>`).join("");
   const against = w.against.length ? `<ul class=rf-whys>${w.against.map((x) => `<li><b>${e(x.issue)}</b>${quotes(run, [x], from, still, 1)}</li>`).join("")}</ul>` : `<p class=rf-none-said>${w.lost ? "Those who opened yours and went elsewhere named nothing in their way." : "Nobody opened yours and then went elsewhere."}</p>`;
   return block("Why not you", w.unopened ? `${w.unopened} of ${w.of} never opened yours.` : "Every buyer opened yours.", `<div class=rf-sides><div><h3>Why they went another way</h3><ul class=rf-whys>${others}</ul></div><div><h3>What got in the way on yours</h3>${against}</div></div>`);
@@ -127,7 +127,7 @@ export function battleSlides(run: Run): { heading: string; body: string }[] {
   const own = ownOf(run), call = nameIn(run), w = whyNotYou(run), more = betterAt(run).filter((x) => x.site !== own);
   return [
     { heading: "Who they chose", body: `<table class="grades battle">${rows.map((r) => `<tr><th>${e(call(r.site))}${r.site === own ? " (yours)" : ""}</th><td><span class=bar><i style="width:${pct((r.chosen / n) * 100)}${r.site === own ? "" : ";background:#8d8f88"}"></i></span></td><td class=num>${r.chosen} of ${n}</td></tr>`).join("")}</table><p class=note>${e([`They wanted: ${wanted(run)}`, ...rows.flatMap((r) => (r.closed ? [`${call(r.site)} ${closedAfter(r.closed.after)}`] : [])), endedEarly(run), tooFew(n)].filter(Boolean).join(" "))}</p>` },
-    { heading: "Why not you", body: w.others.length ? `<ul class=works>${w.others.slice(0, 5).map((r) => `<li><b>${e(r.text || `“${r.said[0]!.words}”`)}</b><p>${e(r.site ? call(r.site) : "Chose nothing")}, ${r.said.length} of ${n}</p></li>`).join("")}</ul>` : "<p>Every buyer chose yours.</p>" },
+    { heading: "Why not you", body: !w.won ? `<ul class=works>${w.others.slice(0, 5).map((r) => `<li><b>${e(r.text || `“${r.said[0]!.words}”`)}</b><p>${e(r.site ? call(r.site) : "Chose nothing")}, ${r.said.length} of ${n}</p></li>`).join("")}</ul>` : "<p>Every buyer chose yours.</p>" },
     ...(more.length ? [{ heading: "What the others did better", body: `<ul class=works>${more.slice(0, 5).map((x) => `<li><b>${e(call(x.site))}</b><p>${e(x.what.slice(0, 3).map((b) => b.text).join("; "))}</p></li>`).join("")}</ul>` }] : []),
   ];
 }
