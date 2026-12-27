@@ -1,5 +1,5 @@
 // The combined report's five lines, counted from every audience's test. The web page and the shared page both use this.
-import { completed, grasped, judged, reportWords, stats, unnoticed, type Effort, type Severity } from "@climbos/engine";
+import { completed, countedIn, factsOf, grasped, judged, reportWords, stats, unnoticed, type Effort, type Severity } from "@climbos/engine";
 import { gradeOf, lead, type MergedFinding, type Part } from "./study";
 
 const SEVERITY: Record<Severity, number> = { critical: 4, high: 3, medium: 2, low: 1 };
@@ -9,6 +9,7 @@ export const shareOf = (m: MergedFinding) => ({ hit: m.reach.reduce((t, r) => t 
 /** Who the people are and what they could do, for the last line. When an ad or a post could go unnoticed, it counts only those who noticed it. */
 function wordsFor(parts: Part[]) {
   const w = reportWords(parts[0]!.run);
+  if (countedIn(parts[0]!.run)) return { who: w.People, noticed: null, got: w.got, again: w.back, it: w.it };
   if (!w.hides && !w.scene) return { who: "Visitors", noticed: null, got: "understood what the site is for", again: "would come back", it: w.it };
   return { who: w.People, noticed: w.hides ? parts.reduce((t, p) => t + judged(p.run).length, 0) : null, got: w.got, again: w.back, it: w.it };
 }
@@ -18,6 +19,13 @@ function lineOf(p: { of: number; understood: number; friction: number; back: num
   const hard = "left because something was hard";
   if (p.noticed === null) return `${p.understood} of ${p.of} ${p.got}, ${p.friction} ${hard}, and ${p.back} ${p.again}.`;
   return `${p.noticed ? `${p.understood} of the ${p.noticed} who noticed it ${p.got}, and ${p.back} ${p.again}.` : `Nobody noticed the ${p.it}.`} ${p.friction} of all ${p.of} ${hard}.`;
+}
+
+/** The same for what is only counted: each number over all audiences. Null for any other test. */
+function countsOf(parts: Part[]): string | null {
+  if (!countedIn(parts[0]!.run)) return null;
+  const all = parts.map((p) => factsOf(p.run)), first = all[0]!, sum = (title: string, of: "n" | "of") => all.reduce((n, f) => n + (f.find((x) => x.title === title)?.[of] ?? 0), 0);
+  return `${new Intl.ListFormat("en-US").format(first.map((f, i) => `${sum(f.title, "n")}${i && sum(f.title, "of") === sum(first[0]!.title, "of") ? "" : ` of ${sum(f.title, "of")}`} ${f.says}`))}.`;
 }
 
 export function studySummary(parts: Part[], merged: MergedFinding[]) {
@@ -34,6 +42,6 @@ export function studySummary(parts: Part[], merged: MergedFinding[]) {
     problems: merged.slice(0, 3).map((m) => ({ key: m.key, title: lead(m).finding.title, ...shareOf(m) })),
     best: strength ? { title: strength.title, detail: strength.detail, audience: parts.length > 1 ? best.name : null } : null,
     first: missed ? { title: missed, fix: null } : first ? { title: `${lead(first).finding.title}.`, fix: lead(first).finding.recommendation } : null,
-    people: { ...people, line: lineOf(people) },
+    people: { ...people, line: countsOf(parts) ?? lineOf(people) },
   };
 }

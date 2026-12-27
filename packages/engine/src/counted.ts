@@ -19,12 +19,12 @@ export function countedIn({ setup: { subject, battle } }: Pick<Run, "setup">): C
 export const NO_MARK: Record<Counted, string> = { look: "No grade: a passing look is counted, not graded.", idea: "No grade: whether people would change to it says more.", pricing: "No grade: which plan people take says more.", shelf: "No grade: people chose between several things." };
 
 /** What the closing questions were about, since each of these asks its own: the four ratings, the last one in a sentence, who could say what it is, and what a low mark for trust means. */
-type Marks = { clarity: string; ease: string; trust: string; again: string; back: string; got: string; doubted: string };
+type Marks = { /** What they were asked it was. */ purpose: string; clarity: string; ease: string; trust: string; again: string; back: string; got: string; doubted: string };
 export const MARKS: Record<Counted, Marks> = {
-  look: { clarity: "Clear what it is", ease: "Easy to take in", trust: "Trusted who is behind it", again: "Would know it again", back: "would know it again next week", got: "told rightly what it is", doubted: "What made them wary" },
-  idea: { clarity: "Clear what it is", ease: "Would fit into their life", trust: "Believed that it works", again: "Would still use it after half a year", back: "would still use it after half a year", got: "could say what it is", doubted: "What they didn’t believe" },
-  pricing: { clarity: "Clear what each plan has", ease: "Easy to find their plan", trust: "Sure of what they’d pay", again: "Would still pay after half a year", back: "would still pay after half a year", got: "could say what is sold", doubted: "Why they weren’t sure what they’d pay" },
-  shelf: { clarity: "Easy to tell apart", ease: "Easy to choose", trust: "Sure they chose right", again: "Would choose the same again", back: "would choose the same again", got: "knew what they were after", doubted: "Why they weren’t sure of their choice" },
+  look: { purpose: "What they took it for", clarity: "Clear what it is", ease: "Easy to take in", trust: "Trusted who is behind it", again: "Would know it again", back: "would know it again next week", got: "told rightly what it is", doubted: "What made them wary" },
+  idea: { purpose: "What it is, in their words", clarity: "Clear what it is", ease: "Would fit into their life", trust: "Believed that it works", again: "Would still use it after half a year", back: "would still use it after half a year", got: "could say what it is", doubted: "What they didn’t believe" },
+  pricing: { purpose: "What is sold, in their words", clarity: "Clear what each plan has", ease: "Easy to find their plan", trust: "Sure of what they’d pay", again: "Would still pay after half a year", back: "would still pay after half a year", got: "could say what is sold", doubted: "Why they weren’t sure what they’d pay" },
+  shelf: { purpose: "What decided it", clarity: "Easy to tell apart", ease: "Easy to choose", trust: "Sure they chose right", again: "Would choose the same again", back: "would choose the same again", got: "knew what they were after", doubted: "Why they weren’t sure of their choice" },
 };
 /** What picking something up is called where it stands. */
 const PICKED = { packaging: ["Picked it up", "picked it up", "Picked up"], listing: ["Opened it", "opened it", "Opened"], local: ["Tapped it", "tapped it", "Tapped"] } as const;
@@ -33,23 +33,23 @@ const pickedAs = (run: Run) => PICKED[shelfForm(run.setup.subject!)], tookAs = (
 
 // The numbers, each once
 
-export type Fact = { title: string; n: number; of: number; /** The same after a number, such as “4 still had the name”. */ says: string; bad?: true };
+export type Fact = { title: string; /** The visits it is true of, and how many it could be true of. */ who: string[]; n: number; of: number; /** The same after a number, such as “4 still had the name”. */ says: string };
 /** The three numbers a report opens with. */
 export function factsOf(run: Run): Fact[] {
-  const kind = countedIn(run), done = completed(run), back = done.filter((v) => v.interview!.would_return >= 4).length;
+  const kind = countedIn(run), done = completed(run), back = done.filter((v) => v.interview!.would_return >= 4).map((v) => v.id);
   if (!kind || !done.length) return [];
-  const m = MARKS[kind], fact = (n: number, of: number, says: string, title = says.charAt(0).toUpperCase() + says.slice(1)): Fact => ({ title, n, of, says }), got = (run.analysis?.understood ?? []).length;
+  const m = MARKS[kind], fact = (who: string[], of: number, says: string): Fact => ({ title: says.charAt(0).toUpperCase() + says.slice(1), who, n: who.length, of, says }), got = (run.analysis?.understood ?? []).filter((id) => done.some((v) => v.id === id));
   if (kind === "look") {
     const g = glance(run)!, slogan = lookForm(run.setup.subject!) === "slogan";
-    return [...(g.understood ? [fact(g.understood.length, g.of, m.got)] : []), ...(g.name ? [fact(g.name.kept.length, g.of, slogan ? "still had most of it after three other things" : "still had the name after three other things")] : []), fact(back, done.length, m.back)];
+    return [...(g.understood ? [fact(g.understood, g.of, m.got)] : []), ...(g.name ? [fact(g.name.kept, g.of, slogan ? "still had most of it after three other things" : "still had the name after three other things")] : []), fact(back, done.length, m.back)];
   }
   if (kind === "shelf") {
     const s = onShelf(run)!, own = s.things.find((t) => t.own)!;
-    return [fact(own.noticed.length, s.of, "saw it first"), fact(own.picked.length, s.of, pickedAs(run)[1]), fact(own.chosen.length, s.of, tookAs(run)[1])];
+    return [fact(own.noticed, s.of, "saw it first"), fact(own.picked, s.of, pickedAs(run)[1]), fact(own.chosen, s.of, tookAs(run)[1])];
   }
   const i = ideaSaid(run)!;
-  if (kind === "pricing") return [fact(i.of - i.none.length, i.of, "would take a plan"), fact(got, i.of, m.got), fact(back, i.of, m.back)];
-  return [fact(i.trouble.sometimes.length + i.trouble.often.length, i.of, "have this trouble at least sometimes"), fact(got, i.of, m.got), fact(i.switches.yes.length, i.of, "would change to it")];
+  if (kind === "pricing") return [fact(i.plans.flatMap((p) => p.visitors), i.of, "would take a plan"), fact(got, i.of, m.got), fact(back, i.of, m.back)];
+  return [fact([...i.trouble.often, ...i.trouble.sometimes], i.of, "have this trouble at least sometimes"), fact(got, i.of, m.got), fact(i.switches.yes, i.of, "would change to it")];
 }
 /** The numbers in one sentence, for the five lines a report starts with. */
 export function countedLine(run: Run): string {

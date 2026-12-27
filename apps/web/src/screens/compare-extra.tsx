@@ -2,7 +2,7 @@
 // Compare beyond "since the last test": any two tests of a site, what the team changed in between, more competitors, and a preview against the live site.
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { REGRADED, changes, colorsOn, compare, everyVisit, figureCss, NOISE, type Finding, type Run, type Visit } from "@climbos/engine";
+import { countedIn, countedVersus, REGRADED, changes, colorsOn, compare, everyVisit, figureCss, NOISE, type Finding, type Run, type Visit } from "@climbos/engine";
 import { earlierOf } from "@climbos/cloud/same";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { underPage } from "@/lib/headings";
@@ -81,7 +81,7 @@ export function CompareTab({ run, info, testAgain }: { run: Run; info: Stored; t
   const { team, role } = useApp(), w = useWords(), { data: site, error: lost } = useData("projects.tests", { team, host: info.host }), { data: runs } = useData("runs.list", { team, limit: 200 });
   const { data: context } = useData("insights.site", { team, host: info.host, subject: info.subject ?? undefined }), [picked, setPicked] = useState<string | null>(null), [marking, setMarking] = useState(false);
   const usual = runs ? (earlierOf(info, runs)?.uuid ?? null) : undefined;
-  const choices = useMemo(() => ((site?.tests ?? []) as Test[]).filter((t) => t.uuid !== info.uuid && t.status === "finished" && t.score !== null && !t.condition && !t.retest && t.relation !== "versions" && t.kind === (info.kind ?? "full") && (t.subject ?? null) === (info.subject ?? null)
+  const choices = useMemo(() => ((site?.tests ?? []) as Test[]).filter((t) => t.uuid !== info.uuid && t.status === "finished" && (t.score !== null || /* These have no grade, and are held against each other by their counts. */ countedIn(run) !== null) && !t.condition && !t.retest && t.relation !== "versions" && t.kind === (info.kind ?? "full") && (t.subject ?? null) === (info.subject ?? null)
     && sameAudience(info.audience, t)), [site, info]);
   // Two emails of one company aren't before and after, so without a test it came from, someone has to pick the other one.
   const other = picked ?? usual ?? (info.subject ? null : choices.find((t) => t.date < info.date)?.uuid) ?? null;
@@ -91,7 +91,7 @@ export function CompareTab({ run, info, testAgain }: { run: Run; info: Stored; t
   if (!site || usual === undefined || (other && !them)) return <Waiting text="Finding the tests of this website" />;
   const label = (t: Pick<Test, "uuid" | "date" | "score" | "audience" | "title" | "name">) => `${info.subject && (t.name ?? t.title) ? `${t.name ?? t.title} · ` : ""}${day(t.date)}${t.score === null ? "" : ` · ${Math.round(t.score)}`}${t.audience ? ` · ${t.audience}` : ""}${t.uuid === usual ? (info.subject ? " · the version before" : " · the last test") : t.date > info.date ? " · later" : ""}`;
   if (!other || !them) return <Empty icon="arrow-right-arrow-left" title="Nothing to compare yet" text={info.subject ? `Press Test again and put the new version in, with the same ${w.many}.${choices.length ? " You can also pick another test yourself." : ""}` : `Fix something, then test this website again with the same ${w.many}.`}>{choices.length > 0 && <Select label="Compare with" value="" options={["", ...choices.map((t) => t.uuid)]} title={(u) => (u ? label(choices.find((t) => t.uuid === u)!) : "Pick a test")} onChange={(u) => setPicked(u || null)} />}{spends(role) && <Button kind="primary" onClick={testAgain}>Test again</Button>}</Empty>;
-  const later = data!.date > info.date, [newer, older] = later ? [them, run] : [run, them], [newDate, oldDate] = later ? [data!.date, info.date] : [info.date, data!.date], c = compare(newer, older);
+  const later = data!.date > info.date, [newer, older] = later ? [them, run] : [run, them], [newDate, oldDate] = later ? [data!.date, info.date] : [info.date, data!.date], c = compare(newer, older), counts = countedVersus([older, newer], ["Before", "Now"], () => -1, "Since the test before");
   // The report's own list is Claude's reading of the test it was compared with; for any other pair, problems are matched by their key.
   const own = other === usual && !later, was = new Set((older.analysis?.findings ?? []).map(key)), now = new Set((newer.analysis?.findings ?? []).map(key));
   const gone = own ? (run.analysis?.earlier.filter((e) => !e.stillPresent).map((e) => e.title) ?? []) : (older.analysis?.findings ?? []).filter((f) => !now.has(key(f))).map((f) => f.title);
@@ -105,11 +105,12 @@ export function CompareTab({ run, info, testAgain }: { run: Run; info: Stored; t
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-col items-start gap-1.5"><h2 className="text-title">{later ? `From this test to ${day(newDate)}` : `Since ${when(oldDate)}`}</h2>
           {c && <p className="text-fg-2">{c.differences.length ? `Not like for like: ${later ? "the later" : "this"} test had ${new Intl.ListFormat("en").format(c.differences)}.` : `Same ${w.many} and settings. AI models don’t behave identically twice, so changes of up to ${NOISE} points are within normal variation.`}</p>}
+          {counts && <p className="text-fg-2">AI models don’t behave identically twice, so one or two people more or less are normal.</p>}
           {c?.regraded && <p className="text-meta text-fg-2">{REGRADED}</p>}
           <ButtonLink kind="ghost" size="small" href={`/app/tests/${other}`} className="-ml-2.5 !text-sage">Open the other report</ButtonLink></div>
         {offered.length > 1 && <div className="flex items-center gap-2.5"><span className="text-fg-2">Compare with</span><Select label="Compare with" value={other} options={offered.map((t) => t.uuid)} title={(u) => label(offered.find((t) => t.uuid === u)!)} onChange={setPicked} /></div>}
       </div>
-      {c ? <div className="rounded-card border border-line-2 p-4"><Chart html={`<div class=rf>${changes(newer, older)}</div>`} /></div> : <Notice tone="amber" text="One of these tests has no grade, so only its problems are compared." />}
+      {c ? <div className="rounded-card border border-line-2 p-4"><Chart html={`<div class=rf>${changes(newer, older)}</div>`} /></div> : counts ? <div className="rounded-card border border-line-2 p-4"><Chart html={`<div class=rf>${counts}</div>`} /></div> : <Notice tone="amber" text="One of these tests has no grade, so only its problems are compared." />}
       <section className="flex min-w-0 flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-section-title">What changed in between</h2><p className="text-meta text-fg-2">Changes your team marked on {called(info)} between the two tests.</p></div>{spends(role) && <Button size="small" icon="plus" onClick={() => setMarking(true)}>Mark a change</Button>}</div>
         {between.length ? <NoteList notes={between} /> : <p className="text-fg-2">Nothing marked. Mark what changed, such as a new pricing page, and it shows here and on the grade over time.</p>}

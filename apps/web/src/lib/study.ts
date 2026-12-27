@@ -1,6 +1,6 @@
 // The combined report of an audience test, counted from each audience's visits. The page and the exported file share it.
 import { combined, gap, merge, reached, type Gap, type Merged, type Weight } from "@climbos/cloud/audiences";
-import { completed, grasped, ids, judged, leaveTitle, overProblem, reportWords, scorecard, title, type Finding, type Leave, type Run, type Visit } from "@climbos/engine";
+import { completed, countedIn, factsOf, grasped, ids, judged, leaveTitle, MARKS, overProblem, reportWords, scorecard, title, type Finding, type Leave, type Run, type Visit } from "@climbos/engine";
 
 export type Part = { name: string; set: string; uuid: string; run: Run };
 /** Each audience's colour, in the order it was added. Always shown with its name. */
@@ -31,7 +31,16 @@ export function said(m: Measure, values: number[]) {
 }
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** An ad, a post, a profile and a design are asked about by name, so two measures are called by what was asked. */
+/** The counts of a quick look, an idea, prices or a shelf, and its ratings by their own names. */
+function countsFor(run: Run): Measure[] | null {
+  const kind = countedIn(run);
+  if (!kind) return null;
+  const { clarity, ease, trust, again } = MARKS[kind], counts = factsOf(run).map(({ title }): Measure => ({ id: title, title, rating: false, values: (r) => { const f = factsOf(r).find((x) => x.title === title); return f ? Array.from({ length: f.of }, (_, i) => (i < f.n ? 100 : 0)) : []; } }));
+  return [...counts, ...([["clarity", clarity], ["ease", ease], ["trust", trust], ["would_return", again]] as const).map(([key, title]): Measure => ({ id: key, title, rating: true, values: rating(key) }))];
+}
 export const measuresFor = (parts: Part[]) => {
+  const counts = parts[0] && countsFor(parts[0].run);
+  if (counts) return counts;
   const all = MEASURES.filter((m) => !m.applies || parts.every((p) => m.applies!(p.run)));
   const w = parts[0] && reportWords(parts[0].run);
   if (!w || !(w.hides || w.scene)) return all;
@@ -70,6 +79,8 @@ export const onlyOne = (m: MergedFinding) => reached(m) === 1;
 
 /** Why visitors left, counted per audience. */
 export function leaving(parts: Part[]) {
+  // Nobody can leave a test that only asks.
+  if (parts[0] && countedIn(parts[0].run)) return [];
   return ids<Leave>("leave").map((reason) => ({ reason, title: parts[0] ? leaveTitle(parts[0].run.setup, reason) : title("leave", reason), counts: parts.map((p) => completed(p.run).filter((v) => v.leaveReason === reason).length) })).filter((r) => r.counts.some(Boolean)).sort((a, b) => b.counts.reduce((x, y) => x + y, 0) - a.counts.reduce((x, y) => x + y, 0));
 }
 

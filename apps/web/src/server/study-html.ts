@@ -2,7 +2,7 @@
 import "server-only";
 import type { Weight } from "@climbos/cloud/audiences";
 import { reachOf } from "@climbos/cloud/audiences";
-import { escapeHtml as e, letter, pageCss, title, vars, whole, type Brand } from "@climbos/engine";
+import { escapeHtml as e, letter, pageCss, title, vars, whole, withoutRivals, type Brand } from "@climbos/engine";
 import { AUDIENCE_HEX, differences, findingsOf, gradeOf, lead, leaving, matrix, overallOf, type Part } from "@/lib/study";
 import { studySummary } from "@/lib/study-summary";
 
@@ -32,7 +32,9 @@ function five(parts: Part[], merged: ReturnType<typeof findingsOf>, overall: num
   return `<section><h2>In five lines</h2><table class=five>${rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join("")}</table></section>`;
 }
 
-export function studyHtml(parts: Part[], o: { host: string; weight: Weight; matching: string[][] | null; brand: Brand | null; date: string; timeZone?: string }) {
+export function studyHtml(named: Part[], o: { host: string; weight: Weight; matching: string[][] | null; brand: Brand | null; date: string; timeZone?: string }) {
+  // A file or a shared page can go anywhere, so it names no other business.
+  const parts = named.map((p) => ({ ...p, run: withoutRivals(p.run) }));
   const color = (n: number) => AUDIENCE_HEX[n % AUDIENCE_HEX.length]!, dot = (n: number) => `<span class=dot style="background:${color(n)}"></span>`;
   const overall = overallOf(parts, o.weight), merged = findingsOf(parts, o.weight, o.matching), gaps = differences(parts), rows = matrix(parts), leave = leaving(parts);
   const when = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: o.timeZone ?? "UTC" }).format(new Date(o.date));

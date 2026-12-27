@@ -156,7 +156,7 @@ describe("what the report's writer reads", () => {
 
 describe("the groups", () => {
   it("are told apart by the count that says most, and never by who was put off", () => {
-    expect(plain(E.reportHtml(T.idea().run))).toContain("Would change to it Clarity");
+    expect(plain(E.reportHtml(T.idea().run))).toContain("Could say what it is Would change to it Clear what it is");
     expect(E.mainCount(T.packaging().run)).toEqual({ title: "Took it", who: ["V01", "V03", "V07"] });
     expect(E.mainCount(T.logo().run)!.title).toBe("Kept the name");
   });

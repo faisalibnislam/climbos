@@ -1,7 +1,7 @@
 "use client";
 // A running test, step by step: one visitor on the stage, everyone else in the roster.
 import { useEffect, useMemo, useState } from "react";
-import { byParts, completed, endTitle, is, isComplete, isFriction, kindOf, overProblem, reportWords, stepDid, stepPage, title, viewport, type Act, type Run, type Setup, type SubjectType, type Visit } from "@climbos/engine";
+import { byParts, completed, countedIn, endTitle, is, isComplete, isFriction, kindOf, overProblem, reportWords, stepDid, stepPage, title, viewport, type Act, type Run, type Setup, type SubjectType, type Visit } from "@climbos/engine";
 import { wordsOf } from "@/lib/test-types";
 import { lower, plural } from "@/lib/format";
 import { cx, Icon, type IconName, Meter } from "@/ui/kit";
@@ -57,6 +57,9 @@ export const LIVE_WORDS: Partial<Record<SubjectType, typeof WEBSITE_WORDS>> = {
   youtube: { steps: ["Checking the video", "Reasons to watch", "In the video app"], seen: "Screens seen", now: "In the video app now", arriving: "Opening the video app.", left: "Left the video app", doing: "looking around" },
   aiAnswer: { steps: ["Getting ready to ask", "Writing the questions", "Reading the answers"], seen: "Answers seen", now: "Reading now", arriving: "Opening the assistant.", left: "Left the assistant", doing: "reading" },
   brandVoice: { steps: ["Reading the pieces", "Reasons to read", "Reading them side by side"], seen: "Pages seen", now: "Reading now", arriving: "Opening the first piece.", left: "Left the page", doing: "reading" },
+  look: { steps: ["Getting it ready", "Who is on their way", "Looking"], seen: "Questions asked", now: "Answering now", arriving: "On their way.", left: "Done", doing: "looking" },
+  idea: { steps: ["Getting it ready", "Who is asked", "Asking"], seen: "Questions asked", now: "Answering now", arriving: "Sitting down.", left: "Done", doing: "answering" },
+  shelf: { steps: ["Getting it ready", "Who is shopping", "Choosing"], seen: "Questions asked", now: "Choosing now", arriving: "Walking up to it.", left: "Done", doing: "choosing" },
   support: { steps: ["Reading the replies", "What they had asked", "Reading the reply"], seen: "Replies seen", now: "Reading now", arriving: "Opening the reply.", left: "Left the support reply", doing: "reading" },
 };
 /** What is read, watched or heard part by part, whatever it is. */
@@ -134,15 +137,15 @@ function Phases({ run, info }: { run: Run; info: Stored }) {
 
 export function Counters({ run }: { run: Run }) {
   const steps = run.visits.flatMap((v) => v.steps), done = completed(run), w = liveWords(run.setup);
-  const parts = byParts(run), stats: [string, number, IconName][] = [
+  const parts = byParts(run), counted = countedIn(run) !== null, stats: [string, number, IconName][] = [
     [w.seen, parts ? Math.max(0, ...steps.map((s) => s.part ?? 0)) : new Set(steps.map((s) => s.url.split("#")[0])).size, parts ? "file-lines" : "globe"],
     ...(parts ? [] : [["Clicks and typing", steps.filter((s) => ["click", "type", "choose"].includes(s.act.action)).length, "arrow-pointer"] as [string, number, IconName]]),
     [w.now, run.visits.filter((v) => is(v.status, "browsing")).length, "users"],
-    [parts ? "Put off by something" : "Left over a problem", done.filter((v) => overProblem(run, v)).length, "triangle-exclamation"],
+    ...(counted ? [] : [[parts ? "Put off by something" : "Left over a problem", done.filter((v) => overProblem(run, v)).length, "triangle-exclamation"] as [string, number, IconName]]),
     ["Done", done.length, "circle-check"],
   ];
   return (
-    <dl className={cx("grid grid-cols-2 gap-2.5", parts ? "sm:grid-cols-4" : "sm:grid-cols-3 lg:grid-cols-5")}>
+    <dl className={cx("grid grid-cols-2 gap-2.5", counted ? "sm:grid-cols-3" : parts ? "sm:grid-cols-4" : "sm:grid-cols-3 lg:grid-cols-5")}>
       {stats.map(([k, n, icon]) => (
         // Each name comes before its figure, straight in the list, so a screen reader pairs them. The figure is drawn on top.
         <div key={k} className="relative flex min-w-0 flex-col-reverse justify-center rounded-card border border-line-2 bg-surface py-2.5 pr-3.5 pl-10">
@@ -164,7 +167,7 @@ export function Stage({ run, called, words, visit: v, following, onFollow }: { r
           <div className="flex items-center gap-2"><span className="truncate font-semibold">{v.persona.name}</span>{is(v.status, "browsing") && <span className="flex items-center gap-1.5 text-meta text-sage"><span className="breathe size-1.5 rounded-full bg-leaf" />Live</span>}</div>
           <div className="truncate text-meta text-fg-2">{v.persona.age}, {lower(v.persona.occupation)}, {v.persona.country}{step?.part === undefined && ` · ${phone ? "Phone" : "Desktop"}`}</div>
         </div>
-        {is(v.status, "browsing") && <Meter value={v.patienceLeft} className="w-24" label="Patience left" />}
+        {is(v.status, "browsing") && !words.seen.startsWith("Questions") && <Meter value={v.patienceLeft} className="w-24" label="Patience left" />}
         {!following && <button type="button" onClick={onFollow} className="rounded-control border border-line-2 px-2.5 py-1 text-meta hover:bg-hover">Follow whoever is active</button>}
       </header>
       <div className={cx("grid gap-0", step && "@min-[440px]/card:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]")}>
@@ -190,7 +193,7 @@ export function Stage({ run, called, words, visit: v, following, onFollow }: { r
         {step && (
           <div className="flex min-w-0 flex-col">
             <div key={step.index} className="rise flex flex-col gap-2 border-b border-line p-4">
-              <div className="flex items-center gap-2 text-meta text-fg-2"><Icon name={ACTION_ICON[step.act.action] ?? "arrow-right"} size={12} />{stepName(step, v.steps.length)} · {doneAt(v, step, words.left)}</div>
+              <div className="flex items-center gap-2 text-meta text-fg-2"><Icon name={ACTION_ICON[step.act.action] ?? "arrow-right"} size={12} />{words.seen.startsWith("Questions") ? called(step) : <>{stepName(step, v.steps.length)} · {doneAt(v, step, words.left)}</>}</div>
               <p className="relative rounded-card bg-hover/70 px-3.5 py-2.5 text-pretty">“{step.act.comment}”</p>
               <div className={cx("flex items-center gap-1.5 text-meta", isNegative(step.act.mood) ? "text-amber" : "text-fg-2")}><Icon name={moodIcon[step.act.mood]} size={12} /><span className="shrink-0">Feels {lower(title("mood", step.act.mood))}</span>{step.act.issue && <span className="truncate text-amber"> · {step.act.issue}</span>}</div>
             </div>
@@ -218,7 +221,7 @@ function Roster({ run, visits, name, watched, onPick }: { run: Run; visits: Visi
       <ul className="min-h-0 flex-1 overflow-y-auto p-1.5">
         {list.map((v) => {
           const s = v.status, step = v.steps.at(-1), on = v.id === watched;
-          const state = is(s, "waiting") ? "Waiting" : is(s, "browsing") ? (step ? (step.part ? stepPage(run, step) : `${stepName(step, v.steps.length)} · ${doneAt(v, step, words.left)}`) : "Arriving") : is(s, "interview") ? "Answering questions" : is(s, "finished") ? `${byParts(run) ? "Ended" : "Left"}: ${lower(endTitle(run, v))}` : is(s, "stopped") ? "Stopped" : "Couldn’t finish";
+          const state = is(s, "waiting") ? "Waiting" : is(s, "browsing") ? (step ? (step.part ? stepPage(run, step) : `${stepName(step, v.steps.length)} · ${doneAt(v, step, words.left)}`) : "Arriving") : is(s, "interview") ? "Answering questions" : is(s, "finished") ? countedIn(run) ? "Done" : `${byParts(run) ? "Ended" : "Left"}: ${lower(endTitle(run, v))}` : is(s, "stopped") ? "Stopped" : "Couldn’t finish";
           return (
             <li key={v.id}>
               <button type="button" aria-current={on || undefined} onClick={() => onPick(v.id)} className={cx("flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left", on ? "bg-lime-soft/50" : "hover:bg-hover")}>
