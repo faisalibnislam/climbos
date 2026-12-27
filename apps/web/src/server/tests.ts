@@ -85,9 +85,9 @@ export const subjectInput = z.object({
   // So do a job post (lib/doc-words.ts) and the types of lib/more-words.ts, and a written work can do without one. Anything else needs a title, refused in the same words as always.
   const kind = KINDS[s.type as Subject["type"]];
   const most = mostFiles(s.type);
-  if (most !== null && s.files.length > most) ctx.addIssue({ code: "custom", path: ["files"], message: `A test can have at most ${most} files.` });
   // A novel says itself when it is too long, and in words.
   if (!isWriting(s.type) && (s.text?.length ?? 0) > MOST_TEXT) ctx.addIssue({ code: "custom", path: ["text"], message: "The text is over 100,000 characters." });
+  if (most !== null && s.files.length > most) ctx.addIssue({ code: "custom", path: ["files"], message: `A test can have at most ${most} files.` });
   if (kind?.inbox || kind?.serp || kind?.scene === "board" || isMore(s.type) || isRead(s.type)) return;
   const t = line(200).safeParse(s.title);
   if (!t.success) for (const issue of t.error.issues) ctx.addIssue({ ...issue, path: ["title", ...issue.path] } as never);
@@ -273,15 +273,15 @@ async function readingsOf(start: Pick<Start, "use">, works: Work[], mac: boolean
   const model = works.some((w) => w.seconds !== undefined) ? (await listener()).model : undefined;
   return works.map((w) => readingOf(start.use, { type: w.subject.type, form: w.form, looks: w.looks, parts: w.parts, mac, ...(w.seconds === undefined ? {} : { listen: { seconds: w.seconds, model } }) }));
 }
-/** The works of a start, read from their own files: what was written, or what was prepared of a video or a recording. All of them are of one type. */
-const readWorks = async (who: Pick<Who, "token" | "team" | "chat" | "dry">, shapes: NonNullable<ReturnType<typeof subjectShape>>[]): Promise<Work[]> => {
-  const here = { token: who.token, team: await teamOf(who) }, works = isMedia(shapes[0]!.s.type) ? await mediaOfAll(here, shapes) : isIdeas(shapes[0]!.s.type) ? await ideasOf(here, shapes) : await worksOf(here, shapes, who.dry ? undefined : (file) => keep(here, file)), long = who.chat ? Math.max(...works.map((w) => Number(w.subject.fields.words) || 0)) : 0;
 /** What a test will take, in whole credits, all versions together. `aside` has to be free before listening starts, and what listening doesn't take of it comes back. It never takes more than its limit. */
 export type Takes = { credits: number; credits_at_most: number; listening?: number; aside?: number };
 function takesOf(readings: Reading[], people: number, limit: number): Takes {
   const credits = (of: (r: Reading) => number) => Math.ceil(readings.reduce((n, r) => n + of(r), 0) * 100 - 1e-6);
   return { credits: credits((r) => readingCost(r, people).likely), credits_at_most: Math.min(credits((r) => readingCost(r, people).most), Math.round(limit * 100)), ...(readings.some((r) => r.aside !== undefined) ? { listening: credits((r) => r.listening ?? 0), aside: credits((r) => r.aside ?? 0) } : {}) };
 }
+/** The works of a start, read from their own files: what was written, or what was prepared of a video or a recording. All of them are of one type. */
+const readWorks = async (who: Pick<Who, "token" | "team" | "chat" | "dry">, shapes: NonNullable<ReturnType<typeof subjectShape>>[]): Promise<Work[]> => {
+  const here = { token: who.token, team: await teamOf(who) }, works = isMedia(shapes[0]!.s.type) ? await mediaOfAll(here, shapes) : isIdeas(shapes[0]!.s.type) ? await ideasOf(here, shapes) : await worksOf(here, shapes, who.dry ? undefined : (file) => keep(here, file)), long = who.chat ? Math.max(...works.map((w) => Number(w.subject.fields.words) || 0)) : 0;
   return long > MOST_BY_CHAT ? bad(TOO_LONG_FOR_CHAT(long)) : works;
 };
 const sceneStart = (who: Who, input: StartInput, gate: Gate | undefined, at: { host: string; tests: number }, model?: string): Promise<Started> =>
@@ -760,12 +760,6 @@ export async function startTest(who: Who & { source: Source; key?: string }, inp
     return { ...made, ...(p.note ? { note: p.note } : {}) };
   });
 }
-const prepareOne = (who: Who, input: StartInput, start: Start, gate?: Gate) =>
-  // One group, so `sets` is left out; an ad-to-page test, a comparison of versions and a panel test keep it, to say why they can't have several.
-  prepare(who, { ...input, sets: input.landing || input.versions?.length || input.panel ? input.sets : undefined, counts: undefined }, start, undefined, gate);
-/** What the backend is sent for a test, or for two that belong together. */
-function testOf(who: Who & { source: Source; key?: string }, { setup, host, limit, kind, other, versions, panel, watch, again }: Awaited<ReturnType<typeof prepare>>): Args<"web", "runs.create"> {
-  // The page an ad opens is an ordinary website test: it has no subject.
 /** Only its parts say what a test takes before it starts, so nothing else is estimated here. */
 const NO_ESTIMATE = "An estimate can be asked for writing, video, sound, looks, ideas and shelves. Any other test of 10 visitors usually takes about 300 credits.";
 /** What a start would take, with every check of a real one. Nothing is started or stored, and no project is made. */
@@ -776,6 +770,12 @@ export async function estimateTest(who: Who, input: StartInput, start: Start): P
   const p = await prepareOne({ ...who, dry: true }, { ...asked, url: asked.url?.trim() || "https://example.com" }, start);
   return ("takes" in p && p.takes) || bad(NO_ESTIMATE);
 }
+const prepareOne = (who: Who, input: StartInput, start: Start, gate?: Gate) =>
+  // One group, so `sets` is left out; an ad-to-page test, a comparison of versions and a panel test keep it, to say why they can't have several.
+  prepare(who, { ...input, sets: input.landing || input.versions?.length || input.panel ? input.sets : undefined, counts: undefined }, start, undefined, gate);
+/** What the backend is sent for a test, or for two that belong together. */
+function testOf(who: Who & { source: Source; key?: string }, { setup, host, limit, kind, other, versions, panel, watch, again }: Awaited<ReturnType<typeof prepare>>): Args<"web", "runs.create"> {
+  // The page an ad opens is an ordinary website test: it has no subject.
   const { subject: _, ...site } = setup, beside: Setup = other?.relation === "adToPage" ? site : setup;
   const body = (url: string, of = beside) => { const uuid = randomUUID(); return { uuid, host: url === setup.url ? host : hostOf(url), body: JSON.stringify({ ...newRun(uuid, { ...of, url }), visits: [] }) }; };
   // Versions share the whole setup and differ only in what is tested.
