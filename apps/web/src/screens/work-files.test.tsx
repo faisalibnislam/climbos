@@ -36,7 +36,7 @@ describe("a report whose files are still there", () => {
 });
 test("a report whose files are gone says since when, in one line", async () => {
   await report({ filesUntil: null, filesGone: UNTIL });
-  expect(shown()).toMatch(/The files of this test were deleted on .*2027\. Testing it again takes the file\./);
+  expect(shown()).toMatch(/The files of this test were deleted on .*2027\. A file another test uses goes with that test’s\. Testing it again takes the file\./);
   await expect(pick("More", "Delete files…")).rejects.toThrow("in the menu");
 });
 test("a test that didn’t finish has the same", async () => {

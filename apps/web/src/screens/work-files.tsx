@@ -18,4 +18,4 @@ export function DeleteFiles({ info, onClose, onDone }: { info: Stored; onClose: 
   );
 }
 /** One line in the report once they are gone. */
-export const FilesGone = ({ info }: { info: Stored }) => (info.filesGone ? <p className="shrink-0 px-gutter pt-4 text-meta text-fg-2">The files of this test were deleted on {day(info.filesGone)}. Testing it again takes the file.</p> : null);
+export const FilesGone = ({ info }: { info: Stored }) => (info.filesGone ? <p className="shrink-0 px-gutter pt-4 text-meta text-fg-2">The files of this test were deleted on {day(info.filesGone)}. A file another test uses goes with that test’s. Testing it again takes the file.</p> : null);
