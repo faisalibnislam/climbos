@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { words } from "./doc.ts";
 import { fnv1a } from "./hash.ts";
 import { countWords, MOST_IN_PIECE, MOST_LETTERS, MOST_LETTERS_IN_PIECE, MOST_WORDS, pieces, sections, sectionsAt, tooLong, type Section, type WorkForm } from "./writing.ts";
 
@@ -39,6 +40,13 @@ describe("counting words", () => {
     expect(countWords("আমি বাংলায় গান গাই")).toBe(4);
     expect(countWords("كتب الولد الدرس")).toBe(3);
   });
+  it("counts a long text in stretches as it would in one go", () => {
+    const texts = [prose(20_000), prose(5000, " "), "Don’t stop-start; 3.14 or 1,000 — “no”. ".repeat(900), "👩‍👩‍👧 rain, e\u0301t\u0301 ".repeat(2000), "আমি বাংলায় গান গাই ".repeat(2000), "a".repeat(50_000), `${"b".repeat(9000)} ${"Straßenbahn".repeat(3000)}`, "雨。".repeat(5000), "Rain\r\n".repeat(5000), "𝒜𝒷".repeat(9000)];
+    for (const text of texts) expect(countWords(text)).toBe(words(text));
+    const chinese = "我们在图书馆看书，天下着雨。".repeat(2000);
+    expect(Math.abs(countWords(chinese) - words(chinese))).toBeLessThan(5);
+    expect(Math.abs(countWords("我们在图书馆看书".repeat(4000)) - words("我们在图书馆看书".repeat(4000)))).toBeLessThan(20);
+  });
 });
 
 describe("finding the parts of a text", () => {
@@ -70,6 +78,22 @@ describe("finding the parts of a text", () => {
     const text = `My Book\n\nContents\n${Array.from({ length: 9 }, (_, i) => `Chapter ${i + 1} ..... ${i * 12 + 3}`).join("\n")}\n\nChapter 1\n\nRain.\n\nChapter 2\n\nSun.`;
     expect(titles(text, "novel")).toEqual(["Opening", "Contents", "Chapter 1", "Chapter 2"]);
     expect(joined(sections(text, "novel"))).toBe(text);
+  });
+  it("knows a list of contents with its titles on lines of their own, by its numbers starting again", () => {
+    const names = ["The Van", "The Road", "The Sea", "Home"], list = names.map((n, i) => `Chapter ${i + 1}\n${n}`).join("\n"), body = names.map((n, i) => `Chapter ${i + 1}\n${n}\n\n${prose(120)}`).join("");
+    for (const text of [`My Book\n\nContents\n\n${list}\n\n${body}`, `Contents\n\nPrologue\n${list}\n\nPrologue\n\n${prose(90)}${body}`, `Contents\n${names.map((n, i) => `${i + 1}\n${n}`).join("\n")}\n\n${names.map((n, i) => `${i + 1}\n\n${n}\n\n${prose(120)}`).join("")}`]) {
+      const found = sections(text, "novel"), said = found.map((s) => s.title);
+      expect(joined(found)).toBe(text);
+      expect(said.filter((t) => t === "Contents")).toHaveLength(1);
+      expect(said.slice(-4)).toEqual(text.includes("Chapter") ? ["Chapter 1", "Chapter 2", "Chapter 3", "Chapter 4"] : ["1", "2", "3", "4"]);
+      expect(said.length).toBeLessThanOrEqual(6);
+    }
+    // Short chapters that only come once are chapters.
+    expect(titles("Chapter 1\n\nRain.\n\nChapter 2\n\nSun.\n\nChapter 3\n\nSnow.", "novel")).toHaveLength(3);
+  });
+  it("doesn't take what someone says in a script for a scene", () => {
+    for (const line of [".45 caliber, he said.", "ext. 4512, please.", "INTRO", "Hook", ".hidden files, mostly."]) expect(titles(`INT. SHOP - DAY\n\nTOM\n${line}\n\nEXT. YARD - DAY\n\nRain.`, "script"), line).toEqual(["INT. SHOP - DAY", "EXT. YARD - DAY"]);
+    for (const line of [".45 caliber, he said.", "ext. 4512, please.", "TOM\n\nINTRO"]) expect(titles(`INT. SHOP - DAY\n\n${line}\n\nRain.`, "script"), line).toEqual(["INT. SHOP - DAY"]);
   });
   it("reads Markdown headings, at the level that parts the work", () => {
     expect(titles("# How to brew\n\nHot water.\n\n## Beans\n\nFresh.\n\n## Water\n\nSoft.\n\n### Note\n\nNot too hot.", "article")).toEqual(["How to brew", "Beans", "Water"]);
@@ -104,11 +128,6 @@ describe("finding the parts of a text", () => {
     const text = "Rain\n\nIt rained.\n\nSun\n\nIt shone.";
     expect(sectionsAt(text, [{ at: 0, end: 4, title: "Rain", level: 1 }, { at: text.indexOf("Sun"), end: text.indexOf("Sun") + 3, title: "Sun", level: 1 }], "novel")).toEqual([{ title: "Rain", text: "Rain\n\nIt rained.\n\n" }, { title: "Sun", text: "Sun\n\nIt shone." }]);
   });
-  it("isn't slowed down by a text made to do that", () => {
-    const start = Date.now();
-    for (const bad of ["\n".repeat(300_000), " ".repeat(300_000), `Chapter 1${" ".repeat(300_000)}x`, "#".repeat(300_000), "* ".repeat(150_000), "1\n".repeat(100_000), "INT. A\n".repeat(50_000), "I".repeat(300_000), "[".repeat(300_000)]) for (const form of ["novel", "script", "article"] as const) sound(sections(bad, form), form);
-    expect(Date.now() - start).toBeLessThan(20_000);
-  }, 60_000);
 });
 
 describe("an article or a short story", () => {
@@ -164,6 +183,47 @@ describe("a script", () => {
     const [one] = scenes(1, 6000), all = sound([one!], "script");
     expect(all.map((p) => p.title)).toEqual(["Part 1", "Part 2", "Part 3", "Part 4"]);
     expect(sound(scenes(2, 3000), "script").map((p) => p.title)).toEqual(["INT. ROOM 1 - DAY, part 1", "INT. ROOM 1 - DAY, part 2", "INT. ROOM 2 - DAY, part 1", "INT. ROOM 2 - DAY, part 2"]);
+  });
+});
+
+describe("a video script", () => {
+  const counts = (text: string) => sound(sections(text, "videoScript"), "videoScript").map((p) => p.to - p.from);
+  it("starts with an opening of its own, so someone can leave a one-minute ad in it", () => {
+    for (const words of [130, 150, 170, 200, 250]) for (const end of ["\n\n", "\n", " "]) {
+      const all = sound(sections(prose(words, end), "videoScript"), "videoScript");
+      expect(all.length, `${words} words`).toBeGreaterThanOrEqual(3);
+      expect(all.length, `${words} words`).toBeLessThanOrEqual(4);
+      expect(all[0]!.title).toBe("Opening");
+      expect(all[0]!.to).toBeGreaterThanOrEqual(30);
+      expect(all[0]!.to).toBeLessThanOrEqual(75);
+      // It ends where a sentence or a line does.
+      expect(all[0]!.text).toMatch(/[.”]\s*$/);
+    }
+    expect(counts(prose(40))).toHaveLength(1);
+  });
+  it("goes on to about 200 words, and then in steps of up to about 400", () => {
+    const [first, second, ...rest] = counts(prose(3000));
+    expect(first).toBeLessThanOrEqual(75);
+    expect(first! + second!).toBeGreaterThanOrEqual(150);
+    expect(first! + second!).toBeLessThanOrEqual(250);
+    expect(rest.length).toBeGreaterThanOrEqual(6);
+    for (const n of rest) expect(n).toBeLessThanOrEqual(500);
+  });
+  it("keeps its parts whole after that, joined where they are short", () => {
+    const all = sound(sections(`[HOOK]\n${prose(45)}[INTRO]\n${prose(140)}${Array.from({ length: 8 }, (_, i) => `Scene ${i + 1}\n\n${prose(180)}`).join("")}`, "videoScript"), "videoScript");
+    expect(all.map((p) => p.title)).toEqual(["Opening", "INTRO", "Scene 1 to Scene 2", "Scene 3 to Scene 4", "Scene 5 to Scene 6", "Scene 7 to Scene 8"]);
+  });
+  it("has 45 steps at most, of about the same size in a long one", () => {
+    for (const text of [prose(30_000), prose(140_000), Array.from({ length: 300 }, (_, i) => `Scene ${i + 1}\n\n${prose(150)}`).join("")]) {
+      const all = counts(text), later = all.slice(2, -1);
+      expect(all.length).toBeLessThanOrEqual(45);
+      expect(all.length).toBeGreaterThan(35);
+      expect(all[0]).toBeLessThanOrEqual(75);
+      expect(Math.max(...later) / Math.min(...later)).toBeLessThan(1.7);
+    }
+  }, 60_000);
+  it("leaves scripts for film, TV and the stage as they were", () => {
+    expect(sound(sections(prose(150), "script"), "script")).toHaveLength(1);
   });
 });
 
@@ -263,4 +323,30 @@ describe("a step is also held to a number of letters", () => {
     expect(mark(prose(60_000), "script")).toEqual([40, 1577552817]);
     expect(mark(prose(5000), "article")).toEqual([13, 73074334]);
   }, 60_000);
+});
+
+describe("a text made to be slow", () => {
+  const MOST = MOST_LETTERS, full = (bit: string, end = "") => bit.repeat(Math.floor((MOST - end.length) / bit.length)) + end;
+  // Each is as long as a work may be. Anything that grows faster than its text would take minutes with one of them.
+  const TEXTS: Record<string, string> = {
+    breaks: full("***\n"), "breaks and a word": full("***\n", "Rain."), "breaks between words": full("Rain.\n***\n"), "empty lines": full("\n", "x"), spaces: full(" ", "x"), "lines of spaces": full(`${" ".repeat(99)}\n`, "x"), "a heading and spaces": `Chapter 1${full(" ", "x").slice(20)}`,
+    hashes: full("#"), headings: full("# a\n"), "chapters without words": full("Chapter 1\n"), "short chapters": full("Chapter 1\nRain\n"), "chapters, then none": `${"Chapter 1\n\nRain fell.\n\n".repeat(30_000)}${full("Rain fell on.\n\n").slice(0, 800_000)}`, numbers: full("1\n"), "numbers in order": Array.from({ length: 200_000 }, (_, i) => `${i + 1}\n`).join(""),
+    scenes: full("INT. A\n"), "scenes with words": full("INT. A\n\nRain.\n\n"), dots: full("."), "dots and spaces": full(". "), "dots, then spaces": ".".repeat(700_000) + " ".repeat(700_000), brackets: full("["), links: full("[a]("), stars: full("*a"), fences: full("```\n"), underlined: full("a\n===\n\n"),
+    "one word": full("a"), sentences: full("Rain fell. "), lines: full("Rain fell\n"), chinese: full("我们在图书馆看书"), thai: full("ฝนตกในหุบเขา"), marks: full("e\u0301\u0323"), families: full("👩‍👩‍👧‍👦"), quotes: full("”"), returns: full("\r"), "both returns": full("\r\n"),
+  };
+  it.each(Object.keys(TEXTS))("%s: no call takes over two seconds", (name) => {
+    const text = TEXTS[name]!;
+    for (const form of ["novel", "article", "script"] as const) {
+      const start = performance.now(), found = sections(text, form), middle = performance.now(), steps = pieces(found, form), end = performance.now();
+      expect(middle - start, `sections, ${form}`).toBeLessThan(2000);
+      expect(end - middle, `pieces, ${form}`).toBeLessThan(2000);
+      if (steps.length) expect(joined(steps) === text).toBe(true);
+    }
+  }, 60_000);
+  it("headings at a thousand depths, and one heading as long as a book", () => {
+    const text = full("Rain fell. "), start = performance.now();
+    sectionsAt(text, Array.from({ length: 50_000 }, (_, i) => ({ at: i * 11, end: i * 11, title: `T${i}`, level: 1 + (i % 1000) })), "novel");
+    sectionsAt(text, [{ at: 0, end: text.length, title: text, level: 1 }, { at: 5, end: 5, title: full("["), level: 1 }], "novel");
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
 });

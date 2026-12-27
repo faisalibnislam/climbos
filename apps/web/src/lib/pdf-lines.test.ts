@@ -6,9 +6,11 @@ import { linesOn, pdfText, type PdfLine } from "./pdf-lines";
 const line = (text: string, y: number, x = 50, size = 10): PdfLine => ({ text, x, end: x + text.length * 5, y, size });
 const full = (start: string, y: number, x = 50) => line(start.padEnd((300 - x) / 5, " words"), y, x);
 
+const body = (from: number) => ["rain", "and", "more", "of", "it", "still", "fell", "there"].map((w, i) => full(w, from - i * 12));
+
 test("bits on one line are one line, and a stamp across the page isn't text", () => {
   const bit = (str: string, x: number, y: number, more = {}) => ({ str, width: str.length * 5, transform: [10, 0, 0, 10, x, y], hasEOL: false, ...more });
-  expect(linesOn([bit("The ", 50, 700), bit("rain", 70, 700), bit("1", 90, 704, { transform: [6, 0, 0, 6, 90, 704] }), bit("came.", 50, 688), bit("DRAFT", 100, 300, { transform: [30, 30, -30, 30, 100, 300] })]).map((l) => l.text)).toEqual(["The rain1", "came."]);
+  expect(linesOn([bit("The ", 50, 700), bit("rain", 70, 700), bit("1", 90, 704, { transform: [6, 0, 0, 6, 90, 704] }), bit("came.", 50, 688), bit("DRAFT", 100, 300, { transform: [30, 30, -30, 30, 100, 300] })]).map((l) => [l.text, l.tilted])).toEqual([["The rain1", undefined], ["came.", undefined], ["DRAFT", true]]);
   // Arabic runs from the right, so a line starts where it is furthest right.
   expect(linesOn([bit("جاء المطر", 200, 700, { dir: "rtl" })])[0]).toMatchObject({ x: -245, end: -200 });
 });
@@ -20,10 +22,10 @@ test("a paragraph goes on over the page, without running heads and page numbers"
   expect(text).toMatch(/^Ada .* Tom .* Eve .* Sam /);
 });
 test("chapters that each start a page keep their headings, also where the same words run above the pages after", () => {
-  const pages = [1, 2, 3].flatMap((n) => [[line(`Chapter ${n}`, 700, 120, 16), full("rain", 650), full("and", 638)], ...[0, 1, 2].map(() => [line(`Chapter ${n}`, 780), full("more", 700), full("still", 688)])]);
+  const pages = [1, 2, 3].flatMap((n) => [[line(`Chapter ${n}`, 700, 120, 16), ...body(650)], ...[0, 1, 2].map(() => [line(`Chapter ${n}`, 780), ...body(700)])]);
   expect(pdfText(pages).match(/Chapter \d/g)).toEqual(["Chapter 1", "Chapter 2", "Chapter 3"]);
   // A chapter that is only a number stays too, as it isn't the number of its page.
-  expect(pdfText([1, 2, 3].flatMap((n) => [[line(String(n), 700, 150), full("rain", 650), full("and", 638)], [full("more", 700), full("still", 688)]])).match(/\d/g)).toEqual(["1", "2", "3"]);
+  expect(pdfText([1, 2, 3].flatMap((n) => [[line(String(n), 700, 150), ...body(650)], body(700)])).match(/\d/g)).toEqual(["1", "2", "3"]);
 });
 test("a new paragraph starts after a gap, at an indent, and where a line had room for more", () => {
   expect(pdfText([[full("one", 700), full("two", 688), full("three", 660), full("four", 648), full("five", 636, 65), full("six", 624), line("the end.", 612), full("Seven", 600), full("eight", 588)]]).split("\n\n").map((p) => p.split(" ")[0])).toEqual(["one", "three", "five", "Seven"]);
@@ -36,3 +38,45 @@ test("Chinese lines are put together without spaces", () => {
   expect(pdfText([[line("下雨了，她在等着那辆", 700), line("总是迟到的车。", 688)]])).toBe("下雨了，她在等着那辆总是迟到的车。");
   expect(pdfText([])).toBe("");
 });
+
+/** A page on a grid of lines 12 apart, as scripts and typed books are. An empty string is an empty line. */
+const page = (lines: string[], top = 700, x = 50) => lines.flatMap((t, i) => (t ? [line(t, top - i * 12, x)] : []));
+const ACTS = ["He turns the key.", "The rain gets louder.", "Nobody moves.", "A van goes by.", "She pours the tea.", "The light goes out.", "He finds a candle.", "They both laugh."];
+const has = (text: string, word: string) => text.split(word).length - 1;
+
+test("who speaks and where a scene is stay, though they stand at the same height on every page", () => {
+  const text = pdfText(ACTS.map((a, n) => page(["INT. KITCHEN - DAY", "MAYA", "Say that again.", "", a, "", ACTS[(n + 3) % 8]!, "", "JAMES", "No."])));
+  expect([has(text, "INT. KITCHEN - DAY"), has(text, "MAYA"), has(text, "JAMES"), has(text, "No.")]).toEqual([8, 8, 8, 8]);
+});
+test("a chapter's heading at the top of each page stays, set apart or not", () => {
+  for (const gap of [1, 3, 6]) for (const name of ["Chapter", "Day", "Kapitel"]) expect(has(pdfText(ACTS.map((a, n) => page([`${name} ${n + 1}`, ...new Array<string>(gap).fill(""), ...ACTS, a]))), name)).toBe(8);
+});
+test("a line set far apart stays when most pages have another one there", () => {
+  const text = pdfText(ACTS.map((a, n) => page([n < 3 ? "Dear Ada," : a, "", "", "", "", ...ACTS])));
+  expect(has(text, "Dear Ada,")).toBe(3);
+});
+test("two lines above every page go, and so do those that change with the page's number, but not on a page where something else stands there", () => {
+  const pages = ACTS.map((a, n) => [line(n % 2 ? "ADA LARK" : "THE LATE VAN", 780), line(`Lark / VAN / ${n + 5}`, 768), ...page([...ACTS, a]), line(`- ${n + 5} -`, 30, 150)]);
+  pages.push([line("A letter found later", 780), ...page(ACTS)]);
+  const text = pdfText(pages);
+  expect(text).not.toMatch(/LATE VAN|LARK|Lark|- \d/);
+  expect(text).toContain("A letter found later");
+});
+test("letters that lean a little, as in a scan with its words under it, are read; a stamp across every page isn't", () => {
+  const bit = (str: string, x: number, y: number, a: number, b: number) => ({ str, width: str.length * 5, transform: [a, b, -b, a, x, y], hasEOL: true });
+  const text = pdfText(ACTS.map((a) => linesOn([bit(a, 50, 700, 10, 0.3), bit("DRAFT", 100, 300, 30, 30), bit("and more words", 50, 688, 10, -0.3)])));
+  for (const a of ACTS) expect(text).toContain(a);
+  expect(text).not.toContain("DRAFT");
+  // One that is on a single page may be part of the work.
+  expect(pdfText([linesOn([bit("Rain fell.", 50, 700, 10, 0), bit("SOLD OUT", 100, 300, 20, 20)])])).toContain("SOLD OUT");
+});
+test("a long PDF is put together in good time", () => {
+  for (const said of ["Rain fell on the valley and nobody said a word", "extraordi-", "雨很大雨很大雨很大", "x", ").).).).).)."]) {
+    const lines = Math.floor(1_500_000 / said.length), pages = Array.from({ length: Math.ceil(lines / 40) }, () => Array.from({ length: 40 }, (_, i) => line(said, 700 - i * 12))), start = performance.now();
+    pdfText(pages);
+    expect(performance.now() - start, said).toBeLessThan(2000);
+  }
+  const start = performance.now();
+  linesOn(Array.from({ length: 300_000 }, (_, i) => ({ str: "rain ", width: 5, transform: [10, 0, 0, 10, i, 700] })));
+  expect(performance.now() - start).toBeLessThan(2000);
+}, 60_000);

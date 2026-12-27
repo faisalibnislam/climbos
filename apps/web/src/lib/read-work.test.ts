@@ -94,6 +94,17 @@ describe("files people have", () => {
     expect(share.at(-1)).toBe(1);
     expect(share).toEqual([...share].sort((a, b) => a - b));
   });
+  test("scripts and books typed on a grid of lines keep every speaker, scene and chapter", async () => {
+    const grid = await work("script-grid.pdf"), cues = await work("script-cues.pdf"), has = (text: string, word: string) => text.split(word).length - 1;
+    expect(["INT. KITCHEN - DAY", "MAYA", "JAMES", "I heard you.", "Then say so."].map((w) => has(grid.text, w))).toEqual([8, 16, 16, 8, 8]);
+    expect(grid.sections).toHaveLength(8);
+    expect(["MAYA", "ADA", "JAMES", "Say that again."].map((w) => has(cues.text, w))).toEqual([8, 8, 8, 8]);
+    expect((await work("chapters.pdf")).sections.map((s) => s.title)).toEqual([1, 2, 3, 4, 5, 6].map((n) => `Chapter ${n}`));
+    const headed = await work("headed.pdf");
+    expect(headed.sections.map((s) => s.title)).toEqual(["Chapter 1", "Chapter 2", "Chapter 3"]);
+    expect(headed.text).not.toContain("Lark");
+    expect(has(headed.text, "The rain came early")).toBe(54);
+  });
   test("an older Chinese, Japanese or Korean PDF is read with the character maps the web app keeps, and only those", async () => {
     const maps: string[] = [];
     vi.stubGlobal("fetch", async (url: string) => { const name = /^http:\/\/localhost:3000\/pdfjs\/cmaps\/([\w-]+\.bcmap)$/.exec(url)?.[1]; if (!name) { asked(url); throw new Error("blocked"); } maps.push(name); return new Response(new Uint8Array(readFileSync(join(import.meta.dirname, "../../public/pdfjs/cmaps", name)))); });
@@ -128,6 +139,74 @@ describe("files people have", () => {
     expect(text).toBe("INT. KITCHEN - DAY\n\nAda waits by the kettle. It has been on for longer than any kettle should be.\n\nADA\nYou’re late, and the tea is cold.\n\nEXT. YARD - NIGHT\n\nRain.");
     expect(sections.map((s) => s.title)).toEqual(["INT. KITCHEN - DAY", "EXT. YARD - NIGHT"]);
   });
+});
+
+describe("nothing is left out without a word", () => {
+  const W = `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"`, t = (text: string) => `<w:r><w:t>${text}</w:t></w:r>`;
+  test("a Fountain title page is left out, as it is for whoever films it, and nothing that only looks like one", async () => {
+    const fountain = async (text: string) => (await readWork(file(text, "a.fountain"))).text;
+    expect(await fountain("Title:\n    _**THE LATE VAN**_\nCredit: Written by\nAuthor: Ada Lark\nContact:\n\t12 Mill Lane\n\t+1 555 0100\n\nINT. KITCHEN - DAY\n\nRain.")).toBe("INT. KITCHEN - DAY\n\nRain.");
+    for (const kept of ["FADE IN:\n\nRain.", "Ada: Rain.\nTom: Sun.\n\nThey stop.", "Title: Rain\nand then Ada came in.\n\nShe sat."]) expect(await fountain(kept)).toBe(kept);
+    // A note ends at an empty line, so one that was never closed takes nothing with it.
+    expect(await fountain("Rain. [[a note\nof two lines]] Sun.\n\nShe [[ left.\n\nTOM\nWait ]] here.\n\nAn open /* mark.")).toBe("Rain.  Sun.\n\nShe [[ left.\n\nTOM\nWait ]] here.\n\nAn open /* mark.");
+  });
+  test("a Markdown text that starts with a line of its own keeps what follows", async () => {
+    const story = "---\nRain fell.\n\nAda left.\n\n---\n\nSun rose.";
+    expect((await readWork(file(story, "a.md"))).text).toBe(story);
+    expect((await readWork(file("---\ntitle: Rain\ntags:\n  - a\n  - b\n\n# note\n---\nSun rose.", "a.md"))).text).toBe("Sun rose.");
+  });
+  test("Word's notes, numbers and symbols are read where they stand", async () => {
+    const num = (id: number, level = 0) => `<w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="${id}"/></w:numPr>`, lvl = (at: number, how: string, text: string) => `<w:lvl w:ilvl="${at}"><w:start w:val="1"/><w:numFmt w:val="${how}"/><w:lvlText w:val="${text}"/></w:lvl>`;
+    const docx = zipOf([part("[Content_Types].xml"), part("word/styles.xml", `<w:styles ${W}><w:style w:styleId="H1"><w:name w:val="heading 1"/><w:pPr>${num(1)}</w:pPr></w:style></w:styles>`),
+      part("word/numbering.xml", `<w:numbering ${W}><w:abstractNum w:abstractNumId="7">${lvl(0, "upperRoman", "Chapter %1")}</w:abstractNum><w:abstractNum w:abstractNumId="8">${lvl(0, "decimal", "%1.")}${lvl(1, "lowerLetter", "%1%2)")}</w:abstractNum><w:abstractNum w:abstractNumId="9">${lvl(0, "bullet", "\uF0B7")}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="7"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="8"/></w:num><w:num w:numId="3"><w:abstractNumId w:val="9"/></w:num></w:numbering>`),
+      part("word/footnotes.xml", `<w:footnotes ${W}><w:footnote w:type="separator" w:id="-1"><w:p>${t("line")}</w:p></w:footnote><w:footnote w:id="2"><w:p>${t(" In March.")}</w:p></w:footnote></w:footnotes>`),
+      part("word/document.xml", `<w:document ${W}><w:body><w:p><w:pPr><w:pStyle w:val="H1"/></w:pPr></w:p><w:p>${t("Rain")}<w:r><w:footnoteReference w:id="2"/></w:r>${t(" fell.")}<w:r><w:sym w:font="Symbol" w:char="F0B7"/><w:sym w:font="Arial" w:char="2014"/></w:r></w:p><w:p><w:pPr><w:pStyle w:val="H1"/></w:pPr>${t("The Van")}</w:p>${[[2, 0, "Tea"], [2, 1, "Milk"], [2, 1, "Sugar"], [2, 0, "Cups"], [2, 1, "Two"], [3, 0, "Done"]].map(([id, level, s]) => `<w:p><w:pPr>${num(id as number, level as number)}</w:pPr>${t(s as string)}</w:p>`).join("")}</w:body></w:document>`)]);
+    const got = await readWork(file(docx, "a.docx"));
+    expect(got.text).toBe("Chapter I\n\nRain fell.•—\n\nIn March.\n\nChapter II The Van\n\n1. Tea\n\n1a) Milk\n\n1b) Sugar\n\n2. Cups\n\n2a) Two\n\n• Done");
+    expect(got.sections.map((s) => s.title)).toEqual(["Chapter I", "Chapter II The Van"]);
+  });
+  test("a book's drawn letters, formulas and words in pictures of its own are read", async () => {
+    const got = await readWork(file(epub(opf(item("a", "a.xhtml"), ref("a")), xhtml("a.xhtml", `<p><img src="t.png" alt="T"/>he rain fell.</p><p>So <math><mi>x</mi><mo>=</mo><mn>2</mn></math>.</p><svg><title>Cover</title><text>The Late Van</text></svg><img src="v.png" alt="A van in the rain"/>`)), "a.epub"));
+    expect(got.text).toBe("The rain fell.\n\nSo x=2.\n\nThe Late Van");
+  });
+  test("a book with a chapter missing from its file isn't read as if it were whole", async () => {
+    const gone = "Part of this book is missing from its file, so save it again or paste the text.", a = xhtml("a.xhtml", "<p>Rain.</p>");
+    for (const href of ["b.xhtml", "../../../etc/passwd", "http://evil.example/b.xhtml", "%E0%A4%A", "javascript:alert(1)"]) expect(await why(epub(opf(item("a", "a.xhtml") + item("b", href), ref("a") + ref("b")), a), "a.epub")).toBe(gone);
+    // A name written with other capitals, or with its accents apart, is still that name.
+    expect((await readWork(file(epub(opf(item("a", "A.xhtml") + item("b", "cafe\u0301.xhtml"), ref("a") + ref("b")), a, xhtml("caf\u00e9.xhtml", "<p>Sun.</p>")), "a.epub"))).text).toBe("Rain.\n\nSun.");
+  });
+  test("a PDF says how many of its pages have no words, and one whose letters mean nothing is refused", async () => {
+    const pdf = (pages: string[], font = "/BaseFont /Helvetica") => { const objs = ["<< /Type /Catalog /Pages 2 0 R >>", `<< /Type /Pages /Kids [${pages.map((_, n) => `${4 + 2 * n} 0 R`).join(" ")}] /Count ${pages.length} >>`, `<< /Type /Font /Subtype /Type1 ${font} >>`, ...pages.flatMap((s, n) => { const c = s ? `BT /F1 12 Tf 50 500 Td (${s}) Tj ET` : ""; return [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 900 600] /Contents ${5 + 2 * n} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`, `<< /Length ${c.length} >>\nstream\n${c}\nendstream`]; })]; return `%PDF-1.4\n${objs.map((o, i) => `${i + 1} 0 obj\n${o}\nendobj\n`).join("")}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\n%%EOF`; };
+    const said = "The rain came early that year and stayed until the harvest was over";
+    expect((await readWork(file(pdf([said, "", said, ""]), "a.pdf"))).wordless).toBe(2);
+    expect((await readWork(file(pdf([said]), "a.pdf"))).wordless).toBeUndefined();
+    expect(await why(pdf([said, said], `/BaseFont /AAAAAA+Odd /Encoding << /Type /Encoding /Differences [32 ${Array.from({ length: 95 }, (_, i) => `/uni${(0xe100 + i).toString(16).toUpperCase()}`).join(" ")}] >>`), "a.pdf")).toBe("The letters of this PDF can’t be read, so add the Word file or paste the text.");
+  });
+});
+
+describe("files made to be slow", () => {
+  const MOST = 1_500_000, full = (bit: string, end = "") => bit.repeat(Math.floor((MOST - end.length) / bit.length)) + end;
+  const quick = async (name: string, body: Uint8Array | string, as: string, more = 0) => { const start = performance.now(); await readWork(file(body, as)).catch(() => {}); expect(performance.now() - start, name).toBeLessThan(2000 + more); };
+  test("text of every kind", async () => {
+    const texts = { spaces: full(" ", "x"), "spaces and lines": full("  \n", "x"), notes: full("[["), "closed notes": full("[[a]]", "x"), "open cuts": full("/*"), "open and one close": full("[[", "]]"), summaries: full("= a\n"), keys: `Title: a\n${full("b: c\n")}`.slice(0, MOST), rules: `---\n${full("a: b\n")}`.slice(0, MOST), "rules only": full("---\n"), numbers: full("1 \n"), scenes: full("INT. \n"), "scenes and spaces": `INT. ${full(" ", "x").slice(10)}`, tags: full("<a"), returns: full("\r"), feeds: full("\f"), odd: full("\u00AD", "x") };
+    for (const [name, text] of Object.entries(texts)) for (const as of ["a.txt", "a.md", "a.fountain", "a.fdx"]) await quick(`${name} as ${as}`, text, as);
+  }, 120_000);
+  test("a file of 25 MB is refused before it is worked on", async () => {
+    for (const [name, text] of Object.entries({ notes: "[[".repeat(12_000_000), spaces: `${" ".repeat(24_000_000)}x`, words: "rain ".repeat(4_800_000) })) for (const as of ["a.txt", "a.md", "a.fountain"]) await quick(`${name} as ${as}`, text, as);
+  }, 120_000);
+  test("pages and lists of a book", async () => {
+    const one = (body: string) => epub(opf(item("a", "a.xhtml"), ref("a")), xhtml("a.xhtml", body));
+    await quick("an open tag", one(`<${"a".repeat(MOST)}`), "a.epub");
+    await quick("open tags", one(full("<a ")), "a.epub");
+    await quick("names", one(full("<a:")), "a.epub");
+    await quick("many small bits", one(`<p>${"<b>a</b>".repeat(60_000)}</p>`), "a.epub", 2000);
+    await quick("a long name", epub(opf(item("a", `${"a".repeat(60_000)}/b.xhtml`), ref("a"))), "a.epub");
+    await quick("document types", epub(opf(item("a", "a.xhtml"), ref("a")), part("META-INF/encryption.xml", full("<!DOCTYPE "))), "a.epub");
+    // The pretend browser itself needs a while for a long list, which isn't counted.
+    const list = `<ncx><navMap>${Array.from({ length: 60_000 }, (_, i) => `<navPoint><navLabel><text>T${i}</text></navLabel><content src="a.xhtml#p${i}"/></navPoint>`).join("")}</navMap></ncx>`, start = performance.now();
+    new DOMParser().parseFromString(list, "application/xml");
+    await quick("a list of 60,000 names", epub(opf(item("a", "a.xhtml") + item("n", "toc.ncx", "", "application/x-dtbncx+xml"), ref("a")), part("OEBPS/toc.ncx", list), xhtml("a.xhtml", "<p>Rain.</p>")), "a.epub", 2 * (performance.now() - start));
+  }, 120_000);
 });
 
 describe("files that can't be read, each with one sentence on what to do", () => {
@@ -186,9 +265,9 @@ describe("files that can't be read, each with one sentence on what to do", () =>
 
 test("an EPUB with a script, an outside picture and names that climb out of it loads nothing and stays inside", async () => {
   const bad = `<script>globalThis.ran = 1</script><script src="http://evil.example/a.js"/><style>@import url(http://evil.example/a.css);</style><p onclick="globalThis.ran = 1">Rain.</p><img src="http://evil.example/a.png" onerror="globalThis.ran = 1"/><iframe src="http://evil.example/"></iframe><svg onload="globalThis.ran = 1"><text>drawn</text></svg><object data="http://evil.example/o">Object</object><link rel="stylesheet" href="http://evil.example/b.css"/><p>Sun.</p>`;
-  const items = item("a", "a.xhtml") + item("up", "../../../etc/passwd") + item("far", "http://evil.example/b.xhtml") + item("root", "//evil.example/c.xhtml") + item("odd", "%E0%A4%A") + item("code", "javascript:alert(1)");
-  const got = await readWork(file(epub(opf(items, ["a", "up", "far", "root", "odd", "code", "none"].map((id) => ref(id)).join("")), xhtml("a.xhtml", bad, `<title/><base href="http://evil.example/"/><script>globalThis.ran = 1</script>`)), "a.epub"));
-  expect(got.text).toBe("Rain.\n\nSun.");
+  const items = item("a", "a.xhtml") + item("up", "../../../etc/passwd") + item("far", "http://evil.example/b.xhtml") + item("root", "//evil.example/c.xhtml") + item("code", "javascript:alert(1)");
+  const got = await readWork(file(epub(opf(items, ref("a")), xhtml("a.xhtml", bad, `<title/><base href="http://evil.example/"/><script>globalThis.ran = 1</script>`)), "a.epub"));
+  expect(got.text).toBe("Rain.\n\ndrawn\n\nSun.");
   // A name in the zip itself that leads out of it refuses the whole file, as for Word files.
   expect(await why(epub(...BOOK, part("../../evil.xhtml", "<p>Out</p>")), "a.epub")).toMatch(/^This file is damaged/);
 });

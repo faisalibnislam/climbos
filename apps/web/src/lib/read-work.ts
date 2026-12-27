@@ -4,7 +4,8 @@
 import { countWords, MOST_LETTERS, sections, sectionsAt, tooLong, type Mark, type Section, type WorkForm } from "@climbos/engine";
 import { isOle, isPdf, MOST_PART, MOST_UNPACKED, officeInfo, zipParts, type ZipPart } from "@climbos/scenes/office";
 
-export type Work = { text: string; sections: Section[] };
+/** `wordless` is how many pages of a PDF have no words on them, such as pictures, when there are any: nobody reads those, so the person should know. */
+export type Work = { text: string; sections: Section[]; wordless?: number };
 /** `form` is what the person says it is; without it a text with scenes is a script and any other a book. `progress` is told how much of a long file is read, from 0 to 1. */
 export type ReadOptions = { form?: WorkForm; progress?: (share: number) => void };
 
@@ -16,6 +17,7 @@ const UNKNOWN = "This kind of file can’t be read here, so use Word, PDF, EPUB,
 const SCAN = "This PDF is a scan without any text in it, so add the Word file or paste the text.", PROTECTED = "This book is copy-protected, so add the author’s own file or paste the text.";
 const NOTHING = "There are no words in this file, so choose another one or paste the text.", NO_TEXT = "There are no words in this text yet, so paste the work or add its file.";
 const UNLETTERED = "The letters of this PDF couldn’t be loaded, so check your connection and add it again.";
+const GARBLED = "The letters of this PDF can’t be read, so add the Word file or paste the text.", MISSING = "Part of this book is missing from its file, so save it again or paste the text.";
 /** Said as soon as a file has given more letters than any work may have, before the rest is read. */
 const LONG = tooLong(0, "novel", MOST_LETTERS + 1)!;
 /** A refusal the person reads. Anything else that goes wrong while reading means a damaged file. */
@@ -35,9 +37,10 @@ type Par = { text: string; near?: boolean; head?: number; named?: { title: strin
 const SCENE_LINE = /^[^\S\n]*(?:\d+[A-Z]?\.?\s+)?(?:INT|EXT|INT\.?\/EXT|EXT\.?\/INT|I\/E)[. ]\s*\S/gm;
 const formOf = (text: string): WorkForm => ((text.match(SCENE_LINE)?.length ?? 0) > 1 ? "script" : "novel");
 function done(text: string, form?: WorkForm, marks?: Mark[][]): Work {
-  const why = text.length > MOST_LETTERS ? LONG : tooLong(countWords(text), "novel", text.length);
+  if (text.length > MOST_LETTERS) refuse(LONG);
+  const count = countWords(text), why = tooLong(count, "novel");
   if (why) refuse(why);
-  if (!countWords(text)) refuse(NOTHING);
+  if (!count) refuse(NOTHING);
   const as = form ?? formOf(text), own = marks?.find((m) => m.length > 1), found = sections(text, as);
   if (!own) return { text, sections: found };
   const given = sectionsAt(text, own, as);
@@ -66,9 +69,10 @@ function decode(b: Uint8Array): string {
   const wide = b[0] === 0xff && b[1] === 0xfe ? "utf-16le" : b[0] === 0xfe && b[1] === 0xff ? "utf-16be" : null;
   if (wide) return new TextDecoder(wide).decode(b);
   try { return new TextDecoder("utf-8", { fatal: true }).decode(b); } catch { /* not UTF-8 */ }
-  const old = new TextDecoder("windows-1252").decode(b), odd = old.match(/[\u0080-\uFFFF]/g)?.length ?? 0;
+  let odd = 0;
+  for (const byte of b) if (byte > 0x7f) odd++;
   // Another alphabet saved the old way would come out as nonsense.
-  return odd > old.length * 0.2 ? refuse(UNKNOWN) : old;
+  return odd > b.length * 0.2 ? refuse(UNKNOWN) : new TextDecoder("windows-1252").decode(b);
 }
 
 // ---- Zips and XML
@@ -78,10 +82,11 @@ function opened(file: Uint8Array) {
   const list = zipParts(file) ?? refuse(DAMAGED);
   // The directory can lie, so what comes out is counted too.
   if (list.reduce((sum, p) => sum + p.size, 0) > MOST_UNPACKED) refuse(BIG);
-  const parts = new Map<string, ZipPart>(list.map((p) => [p.name, p]));
+  const parts = new Map<string, ZipPart>(list.map((p) => [p.name, p])), folded = new Map(list.map((p) => [p.name.normalize().toLowerCase(), p]));
   let left = MOST_UNPACKED;
   const bytes = async (name: string): Promise<Uint8Array | null> => {
-    const p = parts.get(name);
+    // Some programs write a name with other capitals, or its accents apart, in the zip and in the list of what is in it.
+    const p = parts.get(name) ?? folded.get(name.normalize().toLowerCase());
     if (!p) return null;
     if (p.locked) refuse(LOCKED);
     const raw = file.subarray(p.at, p.at + p.packed), most = Math.min(left, MOST_PART);
@@ -111,7 +116,10 @@ type Zip = ReturnType<typeof opened>;
 /** An XML document that belongs to no page, or null when it can't be read. One that defines words of its own is never parsed: a few letters of it can stand for gigabytes. */
 function xml(bytes: Uint8Array | string | null): Element | null {
   if (!bytes) return null;
-  const text = (typeof bytes === "string" ? bytes : decode(bytes)).replace(/^\uFEFF/, "").replace(/<!DOCTYPE[^>[]{0,1000}>/i, "");
+  let text = (typeof bytes === "string" ? bytes : decode(bytes)).replace(/^\uFEFF/, "");
+  // The one a file may start with only says what kind it is.
+  const type = text.search(/<!DOCTYPE/i), after = type < 0 ? null : /^[^>[]*>/.exec(text.slice(type, type + 1000));
+  if (after) text = text.slice(0, type) + text.slice(type + after[0].length);
   if (/<!(?:DOCTYPE|ENTITY)/i.test(text)) return null;
   const doc = new DOMParser().parseFromString(text, "application/xml");
   return doc.getElementsByTagName("parsererror").length ? null : doc.documentElement;
@@ -119,7 +127,7 @@ function xml(bytes: Uint8Array | string | null): Element | null {
 /** A name without the letters its file puts in front of it, which differ from writer to writer. */
 const nameOf = (e: Element) => e.localName.replace(/^.*:/, "");
 const attr = (e: Element | undefined, name: string) => { for (const a of e?.attributes ?? []) if (a.name.replace(/^.*:/, "") === name) return a.value; return ""; };
-const all = (e: Element, name: string): Element[] => [...e.children].flatMap((c) => [...(nameOf(c) === name ? [c] : []), ...all(c, name)]);
+const all = (e: Element, name: string): Element[] => [...e.getElementsByTagName("*")].filter((c) => nameOf(c) === name);
 
 // ---- Word
 
@@ -127,20 +135,55 @@ const all = (e: Element, name: string): Element[] => [...e.children].flatMap((c)
 const inner = (e: Element): Element[] => [...e.children].flatMap((c) => { if (nameOf(c) !== "AlternateContent") return [c]; const one = [...c.children].find((x) => nameOf(x) === "Choice") ?? c.children[0]; return one ? inner(one) : []; });
 const kid = (e: Element | undefined, ...path: string[]) => path.reduce<Element | undefined>((at, name) => at && inner(at).find((c) => nameOf(c) === name), e);
 /** Text that was deleted, moved away, hidden or is only a code isn't on the page. A box of text is read after its paragraph. */
-const UNSAID = new Set(["pPr", "rPr", "del", "moveFrom", "delText", "instrText", "delInstrText", "rt", "drawing", "pict", "object", "sectPr", "sdtPr", "sdtEndPr", "tblPr", "tblGrid", "trPr", "tcPr"]);
+const UNSAID = new Set(["pPr", "rPr", "del", "moveFrom", "delText", "instrText", "delInstrText", "rt", "drawing", "pict", "object", "footnoteRef", "endnoteRef", "sectPr", "sdtPr", "sdtEndPr", "tblPr", "tblGrid", "trPr", "tcPr"]);
 const hidden = (r: Element) => { const v = kid(r, "rPr", "vanish"); return Boolean(v) && !["0", "false", "off"].includes(attr(v, "val")); };
+/** A symbol is written as a number in a font. One that only means something in that font is shown as a dot. */
+function symbol(e: Element): string {
+  const code = parseInt(attr(e, "char"), 16);
+  return !(code >= 0x20 && code <= 0x10ffff) || (code >= 0xd800 && code <= 0xdfff) ? "" : code >= 0xe000 && code <= 0xf8ff ? "•" : String.fromCodePoint(code);
+}
 function said(e: Element): string {
   let s = "";
   for (const c of inner(e)) {
     const n = nameOf(c);
     if (UNSAID.has(n) || (n === "r" && hidden(c))) continue;
-    s += n === "t" ? c.textContent ?? "" : n === "tab" ? " " : n === "br" || n === "cr" ? "\n" : n === "noBreakHyphen" ? "-" : said(c);
+    s += n === "t" ? c.textContent ?? "" : n === "tab" || n === "ptab" ? " " : n === "sym" ? symbol(c) : n === "br" || n === "cr" ? "\n" : n === "noBreakHyphen" ? "-" : said(c);
   }
   return s;
 }
+const roman = (n: number) => { let left = n, s = ""; for (const [v, r] of [[1000, "M"], [900, "CM"], [500, "D"], [400, "CD"], [100, "C"], [90, "XC"], [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]] as const) while (left >= v) { s += r; left -= v; } return s; };
+const ONES = "Zero One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen Fourteen Fifteen Sixteen Seventeen Eighteen Nineteen Twenty".split(" ");
+/** A number the way Word's own list writes it. */
+function numeral(n: number, how: string): string {
+  if (n > 3999 || n < 1) return String(n);
+  if (/Roman$/.test(how)) return how === "lowerRoman" ? roman(n).toLowerCase() : roman(n);
+  if (/Letter$/.test(how)) { const s = String.fromCharCode(65 + ((n - 1) % 26)).repeat(Math.min(5, Math.ceil(n / 26))); return how === "lowerLetter" ? s.toLowerCase() : s; }
+  return how === "cardinalText" ? ONES[n] ?? String(n) : String(n);
+}
+/** What Word writes in front of a paragraph in a list, which isn't in the paragraph itself. Many books have "Chapter 1" only there. */
+function numbering(root: Element | null) {
+  type Level = { start: number; how: string; text: string };
+  const kids = (e: Element, name: string) => inner(e).filter((c) => nameOf(c) === name), levels = new Map<string, Map<number, Level>>(), lists = new Map<string, { base: string; again: Map<number, number> }>(), counts = new Map<string, (number | undefined)[]>();
+  const val = (e: Element, name: string) => attr(kid(e, name), "val");
+  for (const a of root ? kids(root, "abstractNum") : []) levels.set(attr(a, "abstractNumId"), new Map(kids(a, "lvl").map((l) => [Number(attr(l, "ilvl")), { start: Number(val(l, "start") || 1), how: val(l, "numFmt"), text: val(l, "lvlText") }])));
+  for (const n of root ? kids(root, "num") : []) lists.set(attr(n, "numId"), { base: val(n, "abstractNumId"), again: new Map(kids(n, "lvlOverride").flatMap((o) => (kid(o, "startOverride") ? [[Number(attr(o, "ilvl")), Number(val(o, "startOverride"))] as const] : []))) });
+  return (id: string, at: number): string => {
+    const list = lists.get(id), own = list && levels.get(list.base), level = own?.get(at);
+    if (!list || !level || at < 0 || at > 8) return "";
+    const now = counts.get(list.base) ?? [], again = list.again.get(at);
+    counts.set(list.base, now);
+    // A list that starts again does so once, where it is first used.
+    if (again !== undefined) { now[at] = again; list.again.delete(at); } else now[at] = (now[at] ?? level.start - 1) + 1;
+    now.length = at + 1;
+    if (level.how === "bullet") return "•";
+    return level.how === "none" ? "" : level.text.slice(0, 100).replace(/%([1-9])/g, (_, n: string) => { const l = own!.get(Number(n) - 1); return numeral(now[Number(n) - 1] ?? l?.start ?? 1, l?.how ?? ""); }).trim();
+  };
+}
 async function wordPars(zip: Zip, main: string): Promise<Par[]> {
   const body = kid(xml(await zip.bytes(main)) ?? refuse(DAMAGED), "body"), sheet = [...zip.parts.keys()].find((n) => /^word\/styles\d*\.xml$/.test(n)), styles = sheet ? xml(await zip.bytes(sheet)) : null;
-  const looks = new Map([...(styles?.children ?? [])].filter((s) => nameOf(s) === "style").map((s) => [attr(s, "styleId"), { name: attr(kid(s, "name"), "val"), based: attr(kid(s, "basedOn"), "val") }]));
+  const label = numbering(xml(await zip.bytes("word/numbering.xml"))), notes = new Map<string, string>();
+  for (const kind of ["footnote", "endnote"]) { const root = xml(await zip.bytes(`word/${kind}s.xml`)); for (const n of root?.children ?? []) if (nameOf(n) === kind) notes.set(kind + attr(n, "id"), inner(n).map(said).join("\n")); }
+  const looks = new Map([...(styles?.children ?? [])].filter((s) => nameOf(s) === "style").map((s) => [attr(s, "styleId"), { name: attr(kid(s, "name"), "val"), based: attr(kid(s, "basedOn"), "val"), list: kid(s, "pPr", "numPr") }]));
   // A heading is known by its style's name, which Word writes in English whatever language it speaks, or by the style that one is based on. So is a list of contents, which nobody reads.
   const look = (id: string) => {
     for (let i = 0; id && i < 10; i++) {
@@ -151,15 +194,25 @@ async function wordPars(zip: Zip, main: string): Promise<Par[]> {
     }
     return 0;
   };
-  const out: Par[] = [];
+  /** The number a paragraph has, from itself or from its style. */
+  const numbered = (p: Element, style: string) => {
+    let list = kid(p, "pPr", "numPr");
+    for (let i = 0, id = style; !list && id && i < 10; i++) { const s = looks.get(id); list = s?.list; id = s?.based ?? ""; }
+    const id = attr(kid(list, "numId"), "val");
+    return id && id !== "0" ? label(id, Number(attr(kid(list, "ilvl"), "val") || 0)) : "";
+  };
+  const out: Par[] = [], clean = (s: string) => s.replace(/[ \t]+/g, " ").split("\n").map((l) => l.trim()).join("\n");
   const boxes = (e: Element) => { for (const c of inner(e)) { const n = nameOf(c); if (n === "txbxContent") flow(c); else if (!["del", "moveFrom", "pPr", "rPr"].includes(n) && !(n === "r" && hidden(c))) boxes(c); } };
   const flow = (e: Element) => {
     for (const c of inner(e)) {
       if (nameOf(c) !== "p") { if (!UNSAID.has(nameOf(c)) && !kid(c, "trPr", "del")) flow(c); continue; }
-      const level = look(attr(kid(c, "pPr", "pStyle"), "val"));
+      const style = attr(kid(c, "pPr", "pStyle"), "val"), level = look(style);
       if (level < 0) continue;
-      out.push({ text: said(c).replace(/[ \t]+/g, " ").replace(/ ?\n ?/g, "\n"), ...(level ? { head: level } : {}) });
+      const own = clean(said(c)), number = own.trim() || level ? numbered(c, style) : "";
+      out.push({ text: number ? `${number} ${own}` : own, ...(level ? { head: level } : {}) });
       boxes(c);
+      // A note at the foot of the page is read right after the paragraph that points to it.
+      for (const kind of ["footnote", "endnote"]) for (const r of notes.size ? all(c, `${kind}Reference`) : []) { const note = notes.get(kind + attr(r, "id")); if (note) out.push({ text: clean(note) }); }
     }
   };
   if (body) flow(body);
@@ -174,37 +227,41 @@ function inside(from: string, href: string): string | null {
   if (/^(?:[a-z][\w+.-]*:|\/\/)/i.test(to)) return null;
   try { to = decodeURIComponent(to); } catch { return null; }
   const path: string[] = [];
-  for (const bit of (to.startsWith("/") ? to : to ? from.replace(/[^/]*$/, "") + to : from).split("/")) { if (bit === "..") path.pop(); else if (bit && bit !== ".") path.push(bit); }
+  for (const bit of (to.startsWith("/") ? to : to ? from.slice(0, from.lastIndexOf("/") + 1) + to : from).split("/")) { if (bit === "..") path.pop(); else if (bit && bit !== ".") path.push(bit); }
   return path.join("/");
 }
 const VOID = /^(?:area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/i;
 /** A page of a book as a document that belongs to no page. It is read as HTML, which knows every named letter and forgives mistakes; but HTML takes <title/> for one that never ends. */
-const pageOf = (bytes: Uint8Array): HTMLElement => new DOMParser().parseFromString(decode(bytes).replace(/<([a-z][\w:.-]*)([^<>]*)\/>/gi, (tag, name: string, rest: string) => (VOID.test(name) ? tag : `<${name}${rest}></${name}>`)), "text/html").body;
-const UNREAD = new Set("script style noscript template svg math iframe object embed audio video canvas select textarea head title link meta base rt rp".split(" "));
-const BLOCKS = new Set("address article aside blockquote body center dd details div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr li main nav ol p pre section summary table tbody td tfoot th thead tr ul".split(" "));
+const pageOf = (bytes: Uint8Array): HTMLElement => new DOMParser().parseFromString(decode(bytes).replace(/<([a-z][\w:.-]*)(?![\w:.-])([^<>]*)\/>/gi, (tag, name: string, rest: string) => (VOID.test(name) ? tag : `<${name}${rest}></${name}>`)), "text/html").body;
+/** What is no text of the page, or says a thing a second time. */
+const UNREAD = new Set("script style noscript template desc metadata defs annotation annotation-xml iframe object embed audio video canvas select textarea head title link meta base rt rp".split(" "));
+const BLOCKS = new Set("address article aside blockquote body center dd details div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr li main nav ol p pre section summary table tbody td text tfoot th thead tr ul".split(" "));
 type Name = { title: string; level: number; frag: string };
 
 /** A page's paragraphs. A name from the list of contents goes to the first words after the place it points to. */
 function pagePars(body: HTMLElement, names: Name[]): Par[] {
   const out: Par[] = [], waiting = new Map(names.map((n) => [n.frag, n]));
-  let line = "", next: Name | undefined = waiting.get("");
+  // `gap` says whether the line ends in a space. Asking the line itself would take longer the longer it gets.
+  let line = "", gap = false, next: Name | undefined = waiting.get("");
   const end = (head = 0) => {
     const text = line.split("\n").map((l) => l.trim()).join("\n").trim();
-    line = "";
+    line = ""; gap = false;
     if (!text) return;
     out.push({ text, ...(head ? { head } : {}), ...(next ? { named: { title: next.title, level: next.level } } : {}) });
     next = undefined;
   };
   const walk = (e: Element) => {
     for (const c of e.childNodes) {
-      if (c.nodeType === 3) { line += (c.nodeValue ?? "").replace(/[ \t\r\n\f]+/g, line.endsWith(" ") ? "" : " "); continue; }
+      if (c.nodeType === 3) { const text = (c.nodeValue ?? "").replace(/[ \t\r\n\f]+/g, " "), more = gap && text.startsWith(" ") ? text.slice(1) : text; if (more) { line += more; gap = more.endsWith(" "); } continue; }
       if (c.nodeType !== 1) continue;
       const tag = c as Element, n = tag.localName, own = waiting.get(tag.id) ?? waiting.get(tag.getAttribute("name") ?? "");
       if (UNREAD.has(n) || tag.hasAttribute("hidden")) continue;
       const block = BLOCKS.has(n);
       if (block) end();
       if (own?.frag) { if (!block) end(); next = own; waiting.delete(own.frag); }
-      if (n === "br") line += "\n";
+      if (n === "br") { line += "\n"; gap = true; }
+      // A chapter's first letter is often drawn, and only its name says which it is.
+      else if (n === "img") { const letter = tag.getAttribute("alt") ?? ""; if (/^\p{L}{1,2}$/u.test(letter)) { line += letter; gap = false; } }
       else if (n === "hr") line = "* * *";
       else walk(tag);
       if (block) end(Number(/^h([1-6])$/.exec(n)?.[1] ?? 0));
@@ -220,7 +277,7 @@ function pagePars(body: HTMLElement, names: Name[]): Par[] {
 /** The book's own list of contents, by the part each name leads to. */
 async function contents(zip: Zip, opf: string, items: Map<string, Element>, spine: Element | undefined): Promise<Map<string, Name[]>> {
   const out = new Map<string, Name[]>();
-  const add = (from: string, href: string, title: string, level: number) => { const to = inside(from, href); if (to && title.trim()) out.set(to, [...(out.get(to) ?? []), { title: title.replace(/\s+/g, " ").trim(), level, frag: /#(.*)$/s.exec(href)?.[1] ?? "" }]); };
+  const add = (from: string, href: string, title: string, level: number) => { const to = inside(from, href); if (!to || !title.trim()) return; const own = out.get(to) ?? []; own.push({ title: title.replace(/\s+/g, " ").trim(), level, frag: /#(.*)$/s.exec(href)?.[1] ?? "" }); out.set(to, own); };
   const page = [...items.values()].find((i) => attr(i, "properties").split(/\s+/).includes("nav")), older = items.get(attr(spine, "toc")) ?? [...items.values()].find((i) => attr(i, "media-type") === "application/x-dtbncx+xml");
   const nav = page && inside(opf, attr(page, "href")), ncx = older && inside(opf, attr(older, "href"));
   const bytes = nav ? await zip.bytes(nav) : null;
@@ -242,12 +299,13 @@ async function bookPars(zip: Zip, progress?: (share: number) => void): Promise<P
   if (zip.parts.has("META-INF/encryption.xml")) { const locks = xml(await zip.bytes("META-INF/encryption.xml")); if (!locks || all(locks, "EncryptionMethod").some((m) => !FONTS.has(attr(m, "Algorithm")))) refuse(PROTECTED); }
   const box = xml(await zip.bytes("META-INF/container.xml")), opf = attr(box ? all(box, "rootfile")[0] : undefined, "full-path"), root = xml(await zip.bytes(opf)) ?? refuse(DAMAGED);
   const items = new Map(all(root, "item").map((i) => [attr(i, "id"), i])), spine = kid(root, "spine"), names = await contents(zip, opf, items, spine);
-  const pages = (spine ? all(spine, "itemref") : []).flatMap((r) => { const i = items.get(attr(r, "idref")); return i && attr(r, "linear") !== "no" && /html/i.test(attr(i, "media-type")) && !attr(i, "properties").split(/\s+/).includes("nav") ? [inside(opf, attr(i, "href"))] : []; });
+  const pages = (spine ? all(spine, "itemref") : []).flatMap((r) => { if (attr(r, "linear") === "no") return []; const i = items.get(attr(r, "idref")); return !i ? [null] : /^image\//i.test(attr(i, "media-type")) || attr(i, "properties").split(/\s+/).includes("nav") ? [] : [inside(opf, attr(i, "href"))]; });
   const out: Par[] = [];
   let letters = 0;
   for (const [i, path] of [...new Set(pages)].entries()) {
     const bytes = path ? await zip.bytes(path) : null;
-    if (!path || !bytes) continue;
+    // A book without one of its chapters would be judged as if it were whole.
+    if (!path || !bytes) return refuse(MISSING);
     // One at a time without a pause would freeze the page.
     await new Promise((next) => setTimeout(next));
     const pars = pagePars(pageOf(bytes), names.get(path) ?? []);
@@ -276,8 +334,36 @@ function draftPars(text: string): Par[] {
   if (content) walk(content);
   return out;
 }
-/** A Fountain script without what its writer only wrote for themselves: notes, cut scenes and summaries. */
-const printed = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\[\[[\s\S]*?\]\]/g, "").replace(/^=(?!=).*$/gm, "").replace(/[^\S\n]+$/gm, "").replace(/\n{3,}/g, "\n\n");
+/** A text without what stands between two marks, the marks included. One that is never closed stays, and with `near` so does one that would reach over an empty line. */
+function without(text: string, open: string, close: string, near = false): string {
+  const out: string[] = [];
+  let from = 0, end = 0, gap = -1;
+  for (let at = text.indexOf(open); at >= 0; at = text.indexOf(open, at)) {
+    // Each of these only ever moves on, so a text full of open marks is gone through once.
+    if (end < at + open.length) end = text.indexOf(close, at + open.length);
+    if (end < 0) break;
+    if (near && gap < at) { gap = text.indexOf("\n\n", at); if (gap < 0) gap = Infinity; }
+    if (near && gap < end) { at = gap; continue; }
+    out.push(text.slice(from, at));
+    from = at = end + close.length;
+  }
+  return out.join("") + text.slice(from);
+}
+const KEY = /^[\p{L}][\p{L}\p{N} _-]{0,40}:/u, TITLE_KEY = /^(?:title|credit|authors?|written by|source|contact|copyright|draft(?: date)?|date|notes?|revision|format|episode)\s*:/i;
+/** A Fountain script without its title page, which has the writer's address, and without what its writer only wrote for themselves: notes, cut scenes and summaries. */
+function printed(text: string): string {
+  const lines = trimmed(text).split("\n");
+  // The page is keys with their values, on the same line or indented under it, up to the first empty line. "FADE IN:" looks like a key too, so the first must be one a title page has.
+  if (TITLE_KEY.test(lines[0]!)) { let to = 0; while (to < lines.length && (KEY.test(lines[to]!) || (to > 0 && /^(?:\t| {2,})\s*\S/.test(lines[to]!)))) to++; if (to === lines.length || !lines[to]!.trim()) lines.splice(0, to); }
+  return without(without(lines.join("\n"), "/*", "*/"), "[[", "]]", true).split("\n").filter((l) => !/^=(?!=)/.test(l)).map((l) => l.trimEnd()).join("\n").replace(/\n{3,}/g, "\n\n");
+}
+/** A Markdown text without the settings between two lines of --- at its top, which are for the program that publishes it. A line of --- can also start a story, so everything between must look like settings. */
+function unset(text: string): string {
+  const lines = trimmed(text).split("\n");
+  if (lines[0]!.trimEnd() !== "---" || !/^[\p{L}"'][^:]{0,60}:(?:\s|$)/u.test(lines[1] ?? "")) return text;
+  const end = lines.findIndex((l, i) => i > 0 && /^(?:---|\.\.\.)\s*$/.test(l));
+  return end < 0 || !lines.slice(1, end).every((l) => /^(?:$|#|\s|- |[\p{L}"'][^:]{0,60}:(?:\s|$))/u.test(l)) ? text : lines.slice(end + 1).join("\n");
+}
 
 // ---- PDF
 
@@ -286,7 +372,7 @@ class NoWorker extends Error {}
 /** Where the web app keeps pdf.js's character maps (public/pdfjs/cmaps, the same as in the installed pdfjs-dist, which a test checks). */
 const MAPS = "/pdfjs/cmaps/";
 /** The text of a PDF, read by pdf.js, which is only loaded when someone adds one. */
-async function pdfWork(bytes: Uint8Array, worker: Worker | null, progress?: (share: number) => void): Promise<string> {
+async function pdfWork(bytes: Uint8Array, worker: Worker | null, progress?: (share: number) => void): Promise<{ text: string; wordless: number }> {
   const lib = await import("pdfjs-dist/legacy/build/pdf.mjs"), { linesOn, pdfText } = await import("./pdf-lines");
   // Without a worker of its own pdf.js looks for one here before it tries to load it.
   // @ts-expect-error pdf.js ships no types for its worker.
@@ -309,20 +395,24 @@ async function pdfWork(bytes: Uint8Array, worker: Worker | null, progress?: (sha
   const task = lib.getDocument({ data: bytes.slice(), ...(own ? { worker: own } : {}), cMapUrl: MAPS, cMapPacked: true, BinaryDataFactory: Maps, useWorkerFetch: false, useSystemFonts: false, disableFontFace: true, enableXfa: false, verbosity: 0 });
   const read = async () => {
     const doc = await task.promise, pages = [];
-    let letters = 0;
+    let letters = 0, odd = 0, wordless = 0;
     for (let n = 1; n <= doc.numPages; n++) {
       const page = await doc.getPage(n), lines = linesOn((await page.getTextContent()).items as Parameters<typeof linesOn>[0]);
       page.cleanup();
       pages.push(lines);
-      for (const l of lines) letters += l.text.length;
+      if (!lines.some((l) => /\p{L}/u.test(l.text))) wordless++;
+      // A font can leave out which letter each of its shapes is. What comes then means nothing to anyone, and part of it would vanish as marks nobody sees.
+      // eslint-disable-next-line no-control-regex
+      for (const l of lines) { letters += l.text.length; odd += l.text.match(/[\u0000-\u0008\u000E-\u001F\u007F-\u009F\uE000-\uF8FF\uFFFD]/g)?.length ?? 0; }
       // Running heads are still among them, so the exact count comes at the end.
       if (letters > 2 * MOST_LETTERS) refuse(LONG);
       progress?.(n / doc.numPages);
     }
     if (missed) refuse(UNLETTERED);
+    if (odd > letters * 0.05) refuse(GARBLED);
     // A page number or a scanner's own name on each page is no text.
     const text = pdfText(pages);
-    return countWords(text) < 5 * pages.length ? refuse(SCAN) : text;
+    return countWords(text) < 5 * pages.length ? refuse(SCAN) : { text, wordless };
   };
   try { return await Promise.race([read(), broke]); } catch (e) {
     if ((e as Error)?.name === "PasswordException") refuse(LOCKED);
@@ -333,7 +423,7 @@ async function pdfWork(bytes: Uint8Array, worker: Worker | null, progress?: (sha
     if (worker) setTimeout(() => { own?.destroy(); worker.terminate(); }, 100);
   }
 }
-async function pdfOf(bytes: Uint8Array, progress?: (share: number) => void): Promise<string> {
+async function pdfOf(bytes: Uint8Array, progress?: (share: number) => void): Promise<{ text: string; wordless: number }> {
   let worker: Worker | null = null;
   try { worker = new Worker(new URL("./pdf.worker.ts", import.meta.url), { type: "module" }); } catch { /* read by the page itself */ }
   try { return await pdfWork(bytes, worker, progress); } catch (e) { if (!(e instanceof NoWorker)) throw e; }
@@ -349,7 +439,7 @@ export async function readWork(work: File | string, { form, progress }: ReadOpti
   if (work.size > MOST_BYTES) refuse(LARGE);
   try {
     const bytes = new Uint8Array(await work.arrayBuffer()), name = work.name.toLowerCase();
-    if (isPdf(bytes)) return done(trimmed(tidy(await pdfOf(bytes, progress))), form);
+    if (isPdf(bytes)) { const { text, wordless } = await pdfOf(bytes, progress); return { ...done(trimmed(tidy(text)), form), ...(wordless ? { wordless } : {}) }; }
     if (isOle(bytes)) return refuse(new TextDecoder("utf-16le").decode(bytes).includes("EncryptedPackage") ? LOCKED : OLD);
     if (bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4) {
       const zip = opened(bytes), info = officeInfo(bytes);
@@ -360,10 +450,10 @@ export async function readWork(work: File | string, { form, progress }: ReadOpti
     if (name.endsWith(".fdx") || /<FinalDraft[\s>]/.test(text.slice(0, 1000))) return joined(draftPars(text), form ?? "script");
     // A picture, a web page or a file of another writer opens as text too, but as text nobody wrote.
     if (text.includes("\0") || /^\uFEFF?\s*(?:\{\\rtf|<!doctype html|<html|<\?xml|%PDF-)/i.test(text)) refuse(UNKNOWN);
-    const plain = tidy(text);
+    const plain = trimmed(tidy(text));
+    if (plain.length > MOST_LETTERS) refuse(LONG);
     if (/\.(?:fountain|spmd)$/.test(name)) return done(trimmed(printed(plain)), form ?? "script");
-    // What stands between two lines of --- at the top of a Markdown file is for the program that publishes it.
-    return done(trimmed(/\.(?:md|markdown|mdown)$/.test(name) ? plain.replace(/^\s*---\n(?:[^\n]*\n){0,200}?(?:---|\.\.\.)(?:\n|$)/, "") : plain), form);
+    return done(/\.(?:md|markdown|mdown)$/.test(name) ? trimmed(unset(plain)) : plain, form);
   } catch (e) {
     throw e instanceof Refused ? e : new Refused(DAMAGED, { cause: e });
   }
