@@ -121,11 +121,12 @@ describe("the credits", () => {
   test("that listening sets aside have to be free, without what other tests hold, unless climbOS pays", async () => {
     prep.made = film(1200); const need = asideOf(1200, "video"); Object.assign(at, { balance: Math.round(need * 1_000_000), held: 200_000 });
     await open(); await add(); await until(() => said().includes("The small copy has arrived")); await step(3);
-    expect(start().disabled).toBe(true); expect(said()).toContain("20 credits are missing."); expect(said()).toContain(`Listening to this sets aside up to ${credits(need)}, and 20 credits are missing.`);
-    // A team's own key is Claude's, so listening needs credits all the same.
-    at.pays = "key"; await clear(); await step(3); expect(start().disabled).toBe(true);
+    expect(start().disabled).toBe(true); const whole = said().match(/Estimate(?:At most [\d,]+ credits)?About ([\d,]+) credits/)![1], says = `The whole test is likely to take about ${whole} credits, and listening needs ${credits(need)} free now.`;
+    expect(find("button", "Start test")!.closest("[role=group]")!.textContent).toContain(says); expect(said()).toContain(`${says} The team has ${Math.floor((need - 0.2) * 100 + 1e-6).toLocaleString("en-US")} credits free.`); expect(said()).not.toContain("missing");
+    // A team's own key is Claude's, so listening needs credits all the same, and only those.
+    at.pays = "key"; await clear(); await step(3); expect(start().disabled).toBe(true); expect(said()).toContain(`Listening needs ${credits(need)} free now.`); expect(said()).not.toContain("The whole test is likely");
     at.pays = "climbos"; await clear(); await step(3); expect(start().disabled).toBe(false);
-    Object.assign(at, { pays: "credit", held: 0 }); await clear(); await step(3); expect([start().disabled, said().includes("are missing")]).toEqual([false, false]);
+    Object.assign(at, { pays: "credit", held: 0 }); await clear(); await step(3); expect([start().disabled, said().includes("free now")]).toEqual([false, false]);
   });
   test("a limit under what is set aside is asked to be higher, and the usual one never is", async () => {
     prep.made = film(3600); const need = asideOf(3600, "video"); await open(); await add(); await until(() => said().includes("The small copy has arrived")); await step(3);

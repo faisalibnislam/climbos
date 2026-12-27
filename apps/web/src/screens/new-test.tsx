@@ -6,7 +6,7 @@ import { conditions, confirmPeople, MOST_ASKERS, hostOf, isDocument, isMore, tes
 import { quickLimit } from "@/lib/doc-words";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { firstTime, hourName } from "@/lib/first-time";
-import { About, about, day, DOLLAR, limitSaid, mostSaid, plural } from "@/lib/format";
+import { About, about, credits as creditsOf, day, DOLLAR, limitSaid, mostSaid, plural } from "@/lib/format";
 import { homeOf, NO_PROJECTS, projectsFor } from "@/lib/home";
 import { usualReaders } from "@/lib/readers";
 import { BlanksCard, fillsOf } from "./blanks-card";
@@ -226,6 +226,8 @@ function Starting() {
   // A test whose limit is under what listening sets aside would wait before it began.
   const tight = media !== null && t !== undefined && asideMost > 0 && /* One of several groups listens for all of them, so one with the room is enough. */ Math.max(...(many ? audienceShares(t.costs, limit, counts, { type, reading }) : [eachShown(type, t, limit, versions, ahead)])) + 1e-9 < asideMost, least = up(asideMost) * (many ? picked.length : versions);
   const url = webAddress(placed.address), macSignIns = useMacSignIns(), local = !page && url !== null && isPrivate(url) && !here, /* Somebody has to listen first, and that always takes credits, whoever plays the test: they have to be free before it starts. */ short = media && credit && t && t.pays !== "climbos" ? shortOf(credit, aside, many ? 1 : versions) : 0, broke = media ? short > 0 : credit !== undefined && credit.balance <= 0 && !own && !chat;
+  /** Both amounts, or somebody with none left would buy the few that listening needs and find the test at its end. Where Claude is paid for otherwise, listening is all there is to say. */
+  const lacks = short > 0 ? `${cost === null || own || chat ? "Listening needs" : `The whole test is likely to take ${about(cost)}, and listening needs`} ${limitSaid(up(aside * (many ? 1 : versions)))} free now.` : "";
   const credits = useMoreCredit(broke && !me.staff);
   const host = url ? hostOf(url) : "", { data: kept } = useData("signIns.list", { team }), saved = here ? Boolean(macSignIns.hosts?.includes(host)) : Boolean(kept?.some((k) => k.host === host)), needs = !two && !page && d.signedIn && !saved && !chat, typedWhy = subjectWhy(placed, type === "aiAnswer" ? Math.max(...counts) + (confirm ? 3 : 0) : Math.min(...counts)), subject = typedWhy ?? translatedWhy(d, picked), empty = panel || late ? undefined : (many ? picked : [people]).find((g) => !g.people.length), held = Boolean(over.count || over.limit || over.drop) || late || deaf || finding || tight || empty !== undefined || (page ? !home : !url) || local || needs || asking || subject !== null || (written && !may?.on) || (chat !== null && unheard !== null) || (two && (!second || isPrivate(second) || second === url)) || (typed.length > 0 && extraWrong) || site.waits || (!page && d.mode === "task" && !d.task.trim()), [signing, setSigning] = useState(false);
   // Everything Start waits for, and the step where each is put right. One is said at a time.
@@ -250,7 +252,7 @@ function Starting() {
     over.limit && { text: `The limit can be a${over.limit.slice(1)} credits.`, step: 3, at: "limit" },
     over.drop && { text: `The grade can drop by a${over.drop.slice(1)} points.`, step: 3, at: "drop" },
     tight && { text: `Set the limit to ${limitSaid(least)} or more.`, step: 3, at: "limit" },
-    broke && !scheduled && { text: media ? `${limitSaid(up(short))} are missing.` : "The team has no credit.", step: null },
+    broke && !scheduled && { text: media ? lacks : "The team has no credit.", step: null },
   ] as (Reason | false | null)[]).filter((x): x is Reason => Boolean(x)), reason = reasons[0] ?? null, ready = (n: Step) => !reasons.some((x) => x.step === n);
   /** Next, and Enter in a field. Something left out on this step is shown first, when it is one field; it never starts a test. */
   const next = () => { const left = reasons.find((x) => x.step === step && x.at); if (left) open(step, left.at); else if (step < 3) open((step + 1) as Step); };
@@ -331,7 +333,7 @@ function Starting() {
       <div ref={box} className="relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto">
         <StepsRow step={step} told={told} names={names} text={page ? "Add it here. The rest is filled in for you." : two ? "Two addresses are enough. The rest is filled in for you." : "An address is enough. The rest is filled in for you."} onStep={(n) => open(n)} />
         <form ref={body} id={FORM} className="mx-auto flex w-full max-w-[calc(760px+2*var(--spacing-gutter))] flex-col gap-7 px-gutter pb-12 pt-7" onSubmit={(e) => { e.preventDefault(); /* A dialog's own form isn't this one. */ if (e.target === e.currentTarget) next(); }}>
-          {broke && <Notice tone="amber" text={media ? `Listening to this sets aside up to ${limitSaid(up(aside * (many ? 1 : versions)))}, and ${limitSaid(up(short))} are missing. ${me.staff ? "Give the team some in Admin." : `${credits.ask}.`}` : me.staff ? "This team has no credits. Give it some in Admin, or choose that climbOS pays." : `This team has no credits left. ${credits.ask}.`}>{me.staff && <Link href="/app/admin" className="font-medium underline underline-offset-2">Open Admin</Link>}{!me.staff && credits.buys && <ButtonLink size="small" href="/app/settings/credits">Buy credits</ButtonLink>}</Notice>}
+          {broke && <Notice tone="amber" text={media ? `${lacks} The team has ${creditsOf(Math.max(0, credit!.balance - credit!.held))} free. ${me.staff ? "Give the team some in Admin." : `${credits.ask}.`}` : me.staff ? "This team has no credits. Give it some in Admin, or choose that climbOS pays." : `This team has no credits left. ${credits.ask}.`}>{me.staff && <Link href="/app/admin" className="font-medium underline underline-offset-2">Open Admin</Link>}{!me.staff && credits.buys && <ButtonLink size="small" href="/app/settings/credits">Buy credits</ButtonLink>}</Notice>}
           {watch && <div className="flex items-center justify-between gap-3 rounded-card border border-line-2 bg-surface px-4 py-2"><p>For your watch on {watched}.</p><IconButton name="xmark" kind="ghost" title="Leave it out of the watch" className="!h-7 !w-7" onClick={() => set({ watch: undefined })} /></div>}
           {/* The first step stays drawn while another is open: a file or a link being read there goes on. */}
           <div hidden={step !== 1} className="flex flex-col gap-7">
