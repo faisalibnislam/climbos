@@ -2,7 +2,9 @@
 
 Accounts, teams, credit, tests and sync, on Convex. Every function is internal. The web server and the runner reach them through `POST /rpc/web` and `/rpc/runner`, each with its own secret; `table.ts` lists what each may call.
 
-`host/` is what plays a test around the engine: it pays for each request to Claude (`send.ts`), saves the test as it goes, keeps its lease and obeys its owner (`hosted.ts`). The runner and the Mac app's helper use it, and a Convex action can, so nothing in it may need Node.
+`host/` is what plays a test around the engine: it pays for each request to Claude (`send.ts`), saves the test as it goes, keeps its lease and obeys its owner (`hosted.ts`). The runner and the Mac app's helper use it, and so does `convex/play.ts`, so nothing in it may need Node.
+
+Two lines of tests wait in the cloud. What needs a browser is for the runner, which `wake.ts` wakes. What is read, watched, heard or looked at part by part is played by an action, `internal.play.look`, with what `host/here.ts` gives it. It plays for 18 minutes, then hands the test to the next action. `wake.tick` starts one for a test whose action died.
 
     npx convex dev                  # local
     npx tsc --noEmit -p convex

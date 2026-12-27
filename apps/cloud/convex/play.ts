@@ -2,11 +2,13 @@
 // it takes a test from the line, holds its lease, saves every step and pays through the same two calls. It never uses Node, and it has 64 MB and 30 minutes.
 import { v } from "convex/values";
 import { CloudError } from "../client";
-import { calls, tools } from "../host/here";
+import { calls, tools, type Hear } from "../host/here";
 import { host, steady, type Claimed } from "../host/hosted";
+import { listenTo } from "../host/listen";
 import { internal } from "./_generated/api";
 import { internalAction, type ActionCtx } from "./_generated/server";
 import { MINUTE } from "./lib";
+import { books } from "./listen";
 
 /** Tests played here at once, for all customers together, and visitors of one test at once: 64 requests to Claude at most, so other scheduled jobs always have room. */
 export const HERE = 8, EACH = 8;
@@ -22,7 +24,9 @@ const SHOWN = 6_000_000;
 /** Plays one test until it ends, waits for its owner or this action's turn is over. Then it is given back, and the next action goes on after its last saved step. */
 async function play(ctx: ActionCtx, claim: Claimed) {
   const cloud = calls(ctx), { uuid, lease } = claim, from = Date.now();
-  const played = host(claim, { cloud, gateway: { cloud, key: process.env.ANTHROPIC_API_KEY, baseURL: process.env.ANTHROPIC_BASE_URL }, parallel: EACH, pauseLimit: Infinity, links: true, shown: SHOWN }, tools);
+  // The address is only another one for climbOS's own checks on a computer of its own.
+  const hear: Hear = (...a) => listenTo({ cloud, books: books(ctx), uuid, lease, base: process.env.GOOGLE_AI_BASE_URL }, ...a);
+  const played = host(claim, { cloud, gateway: { cloud, key: process.env.ANTHROPIC_API_KEY, baseURL: process.env.ANTHROPIC_BASE_URL }, parallel: EACH, pauseLimit: Infinity, links: true, shown: SHOWN }, (at) => tools(at, hear));
   // The test is read by now. Fifty visits as text beside the same visits as objects would be memory for nothing.
   Object.assign(claim, { body: "", visits: [], previous: null });
   let clock: ReturnType<typeof setInterval> | undefined, paused: number | null = null;

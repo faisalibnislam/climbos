@@ -4,7 +4,7 @@ import { cutUnits, ideaMaterial, kindOf, lookMaterial, MOST_CLOSE, MOST_STILLS, 
 import { ConvexError } from "convex/values";
 import { CloudError } from "../client";
 import type { ActionCtx } from "../convex/_generated/server";
-import { WORKS } from "../convex/runs";
+import { MEDIA, WORKS } from "../convex/runs";
 import { closePicture, MATERIAL, MOST_PICTURE, shelfPicture } from "../convex/uploads";
 import { runner } from "../table";
 import type { At, Playing } from "./hosted";
@@ -15,17 +15,29 @@ export const ROOM = 8_000_000;
 /** How much whoever writes the answer key reads, in letters and in parts. */
 const OPENING = 6000, FIRST_PARTS = 5;
 
-/** The runner's calls to the cloud, made from inside it. They fail the way they do for a runner, so `host` needs to know no difference. */
-export const calls = (ctx: Pick<ActionCtx, "runQuery" | "runMutation">): Cloud => (async (fn: keyof typeof runner, args: never) => {
-  const [kind, ref] = runner[fn];
-  try { return kind === "query" ? await ctx.runQuery(ref as never, args) : await ctx.runMutation(ref as never, args); }
-  catch (e) {
-    if (e instanceof ConvexError) { const d = (typeof e.data === "string" ? JSON.parse(e.data) : e.data) as { code: string; message: string }; throw new CloudError(d.code, d.message); }
-    console.error(fn, e instanceof Error ? e.message : e);
-    throw new CloudError("server", "climbOS had a problem. Try again in a minute.");
-  }
-}) as unknown as Cloud;
+/**
+ * The runner's calls to the cloud, made from inside it. They fail the way they do for a runner, so `host` needs to know no difference. Changes go one after the
+ * other: a test's visitors all write to its own row and its team's, and Convex refuses changes that meet there. Each takes a few thousandths of a second.
+ */
+export function calls(ctx: Pick<ActionCtx, "runQuery" | "runMutation">): Cloud {
+  let last: Promise<unknown> = Promise.resolve();
+  return (async (fn: keyof typeof runner, args: never) => {
+    const [kind, ref] = runner[fn];
+    try {
+      if (kind === "query") return await ctx.runQuery(ref as never, args);
+      const change = last.then(() => ctx.runMutation(ref as never, args));
+      last = change.catch(() => {});
+      return await change;
+    } catch (e) {
+      if (e instanceof ConvexError) { const d = (typeof e.data === "string" ? JSON.parse(e.data) : e.data) as { code: string; message: string }; throw new CloudError(d.code, d.message); }
+      console.error(fn, e instanceof Error ? e.message : e);
+      throw new CloudError("server", "climbOS had a problem. Try again in a minute.");
+    }
+  }) as unknown as Cloud;
+}
 
+/** Has a film or a recording listened to (listen.ts). `say` tells the person what is being waited for. */
+export type Hear = (run: Run, download: At["download"], signal: AbortSignal, say: (what: string) => void) => Promise<Material>;
 const isWork = (s: Subject) => WORKS.includes(s.type);
 /** The pictures of a subject by the id of their file: two uploads may have the same name, and a name can hold anything. */
 function picturesOf(s: Subject): Subject["files"] {
@@ -35,9 +47,9 @@ function picturesOf(s: Subject): Subject["files"] {
 }
 /**
  * What a test's people go through, part by part. A written work was made into parts in the person's own browser. A quick look, an idea and a shelf are
- * built from the subject. What has to be listened to first isn't yet: whoever builds the listening service puts it here, and keeps what it made, so a test that changes hosts doesn't pay twice.
+ * built from the subject. A film or a recording has to be listened to first, which `hear` does: it keeps what it made, so a test that changes hosts doesn't pay twice.
  */
-export async function materialOf(run: Run, download: At["download"], signal: AbortSignal): Promise<Material> {
+export async function materialOf(run: Run, download: At["download"], signal: AbortSignal, hear?: Hear, say: (what: string) => void = () => {}): Promise<Material> {
   const subject = run.setup.subject!, stills = () => picturesOf(subject).slice(0, MOST_STILLS).map((f) => f.asset);
   if (isWork(subject)) {
     const file = subject.files.find((f) => f.mime === MATERIAL), bytes = file && (await download(file.asset, signal));
@@ -47,6 +59,7 @@ export async function materialOf(run: Run, download: At["download"], signal: Abo
     try { json = JSON.parse(new TextDecoder().decode(bytes)); } catch { json = null; }
     return readMaterial(json);
   }
+  if (hear && MEDIA.includes(subject.type)) return await hear(run, download, signal, say);
   if (subject.type === "look") return lookMaterial(subject, stills());
   if (subject.type === "idea") return ideaMaterial(subject, stills());
   if (subject.type === "shelf") {
@@ -65,11 +78,12 @@ const TOLD = ["name", "brand", "what", "about", "line", "price", "rating", "plac
  */
 export function openingOf(work: Material, subject: Subject): AuditPage[] {
   const page = (n: number, title: string, text: string): AuditPage => ({ url: `part:${n}`, title, text, loadSeconds: 0 });
-  if (!isWork(subject)) return [page(1, subject.title, [subject.text?.trim(), ...TOLD.flatMap((k) => (subject.fields[k]?.trim() ? [`${k}: ${subject.fields[k]!.trim()}`] : []))].filter(Boolean).join("\n").slice(0, OPENING))];
+  if (!isWork(subject) && !MEDIA.includes(subject.type)) return [page(1, subject.title, [subject.text?.trim(), ...TOLD.flatMap((k) => (subject.fields[k]?.trim() ? [`${k}: ${subject.fields[k]!.trim()}`] : []))].filter(Boolean).join("\n").slice(0, OPENING))];
   const { pieces } = work, pages: AuditPage[] = [];
   let left = OPENING;
   for (const [i, p] of pieces.slice(0, Math.max(1, Math.min(FIRST_PARTS, pieces.length - 1))).entries()) {
-    const text = cutUnits(p.text, pieces.length === 1 ? Math.min(left, p.text.length >> 1) : left);
+    // What is heard counts as much as what is said. Writing has none of it.
+    const whole = [p.text, p.heard].filter(Boolean).join("\n"), text = cutUnits(whole, pieces.length === 1 ? Math.min(left, whole.length >> 1) : left);
     if (text.trim()) pages.push(page(i + 1, p.title, text));
     if ((left -= text.length) <= 0) break;
   }
@@ -77,10 +91,10 @@ export function openingOf(work: Material, subject: Subject): AuditPage[] {
 }
 
 /** The part of a test that depends on being played here: no browser, no pictures of pages, and checks that only count words. */
-export function tools({ run, download }: At): Playing {
-  let got: Promise<Material> | null = null;
+export function tools({ run, download }: At, hear?: Hear): Playing {
+  let got: Promise<Material> | null = null, say: (what: string) => void = () => {};
   // Read once. One that couldn't be had is asked for again by whoever needs it next.
-  const material = (signal: AbortSignal) => (got ??= materialOf(run, download, signal).then((m) => {
+  const material = (signal: AbortSignal) => (got ??= materialOf(run, download, signal, hear, (what) => say(what)).then((m) => {
     const letters = m.pieces.reduce((n, p) => n + p.text.length + (p.heard?.length ?? 0), 0);
     run.setup.parallelVisitors = Math.min(run.setup.parallelVisitors, Math.max(1, Math.floor(ROOM / Math.max(1, letters))));
     return m;
@@ -90,7 +104,8 @@ export function tools({ run, download }: At): Playing {
     ours: (e) => console.error("play", run.id, e.message),
     browsers: async () => { throw new Error("This kind of test needs no browser."); },
     // Before anything is paid: a work that can't be read ends the test here.
-    audit: async (setup, _, signal) => {
+    audit: async (setup, tell, signal) => {
+      say = tell;
       const work = await material(signal), subject = setup.subject!;
       return { audit: { pages: openingOf(work, subject), checks: isWork(subject) ? writingChecks(subject, work.pieces) : kindOf(setup).checks(subject) } };
     },

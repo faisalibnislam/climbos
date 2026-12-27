@@ -427,6 +427,17 @@ describe("the other kinds", () => {
     expect(new Set(linked())).toEqual(new Set(await Promise.all([shelfPicture(1), shelfPicture(2), shelfPicture(3), closePicture(letter, 1)].map(of))));
     expect(asked.find((a) => a.job === "other")!.text).toContain("oat drink");
   });
+  test("a picture that is lost ends the test and gives its credit back, and one too big for it is refused before anything is paid", async () => {
+    const p = await setUp(), logo = await put(p, p, "logo.png", "image/png", picture(9)), fields = { form: "logo" };
+    before = async (a) => { if (a.job === "other") await p.t.run(async (c) => { const f = (await c.db.get(logo.asset as Id<"assets">))!; await c.storage.delete(f.file); }); };
+    const lost = await start(p, p, { type: "look", title: "Larkfield", files: [logo], fields });
+    await until(() => over(p, lost));
+    const r = await rowOf(p, lost), team = await p.t.run((c) => c.db.get(p.team));
+    expect([asked.length, r.headline, team!.balance]).toEqual([1, "A picture of this test couldn’t be loaded. The credits it had used are back.", 500 * DOLLAR]);
+    const big = await start(p, p, { type: "look", title: "Larkfield", files: [{ ...logo, size: 3_000_001 }], fields });
+    await until(() => over(p, big));
+    expect([asked.length, (await rowOf(p, big)).headline]).toEqual([1, "logo.png is over 3 MB, so nobody could be shown it."]);
+  });
   test("a picture Claude can't fetch, on a developer's own computer, is sent whole", async () => {
     const p = await setUp(), logo = await put(p, p, "logo.png", "image/png", picture(9));
     const query = p.t.query, link = `http://127.0.0.1:9/${logo.asset}`, cloud = calls({ runMutation: p.t.mutation, runQuery: async (f: never, a: Any) => { const url = await query(f, a as never); return typeof url === "string" && url.includes("/api/storage/") ? link : url; } } as never);
@@ -441,18 +452,25 @@ describe("the other kinds", () => {
     expect(asked.find((a) => a.part === 1)!.text).toContain('"type":"base64"');
     expect(linked()).toEqual([]);
   });
-  test("a video, a song and the rest that somebody has to listen to first are refused before anything is paid", async () => {
+  test("a video, a song and the rest that somebody has to listen to first end before anything is paid while nobody can listen", async () => {
     const p = await setUp();
     for (const type of ["video", "song", "spoken", "audioAd"] as const) {
-      const uuid = await start(p, p, { type, title: "Salt Road", files: [], fields: { link: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" } });
+      const uuid = await start(p, p, { type, title: "Salt Road", files: [], fields: { link: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", seconds: "60" } });
       await until(() => over(p, uuid));
       const r = await stored(p, p, uuid);
-      expect([r.status, r.headline, r.charged]).toEqual(["failed", `climbOS can’t play a ${kindOf({ subject: r.run.setup.subject }).noun} yet, so this test ended before it began.`, 0]);
+      expect([r.status, r.headline, r.charged]).toEqual(["failed", "climbOS can’t listen to anything yet. It cost nothing.", 0]);
     }
     expect(asked).toEqual([]);
   });
 });
 
+test("one test's changes reach the database one after the other, and one that failed doesn't hold up the next", async () => {
+  // Eight visitors write to the same test and the same team. At once, Convex would refuse most of them time and again.
+  let now = 0, top = 0, n = 0;
+  const cloud = calls({ runQuery: async () => "address", runMutation: async () => { top = Math.max(top, ++now); await breath(2); now--; if (++n === 3) throw new Error("changed while it was being run"); return n; } } as never), beat = () => cloud("runs.beat", { uuid: "u", lease: "l" }).then(Number, (e: { code: string }) => e.code);
+  expect(await Promise.all([beat(), beat(), beat(), cloud("runs.picture", { uuid: "u", lease: "l", name: "n" }), beat()])).toEqual([1, 2, "server", "address", 4]);
+  expect(top).toBe(1);
+});
 test("fifty people with a book of 150,000 words: requests, saves and what is held stay small", async () => {
   const words = Array.from({ length: 150_000 / 15 }, () => LINE).join(""), parts = pieces(sections(words, "novel"), "novel"), book: Material = { v: 1, unit: "words", length: parts.at(-1)!.to, pieces: parts };
   const p = await setUp(100_000 * DOLLAR), subject = await story(p, p, book), last = parts.length, saves: number[] = [];
