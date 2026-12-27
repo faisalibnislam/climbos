@@ -2,6 +2,7 @@ import { title, type Check, type Leave, type Part, type Setup, type Subject, typ
 import type { LikelyVisit } from "../claude.ts";
 import type { Says, Want } from "../prompts.ts";
 import { website } from "./website.ts";
+import { BATTLE_STEPS, battleKind, FRESH } from "../battle.ts";
 import { page } from "./page.ts";
 import { coldEmail, newsletter, pressRelease, productEmail, sequence } from "./email.ts";
 import { searchAd } from "./searchAd.ts";
@@ -35,6 +36,8 @@ export type Kind = {
   studyName: string;
   /** The tool a reader acts with, and the closing questions. A website's are the engine's own. */
   act: typeof text.act; interview: typeof text.interview;
+  /** What a buyer answers when the search is over, before the closing questions. Only a battle has it. */
+  choose?: typeof text.battle.choose;
   /** A reader's habits in this kind's words. Without them, a website's. */
   says?: Says;
   /** What a reader is told about their work and media habits, beyond who they are. */
@@ -129,12 +132,12 @@ export const startable = (type: string): type is SubjectType => Object.hasOwn(KI
 /** What readers call what they may or may not have noticed. Null for a kind that hides nothing. */
 export const hiddenAs = (k: Kind): Hidden | null => k.hidden ?? null;
 
-/** Whether a visit can end at climbOS's own limit on steps without being told as giving up: a document or any other text without a clock of its own, a job site, a shelf, an inbox met over several days, or a work met part by part. */
-export const byLimit = (kind: Kind): boolean => !kind.timeUp && (kind.scene === "slides" || kind.scene === "paper" || kind.scene === "board" || kind.scene === "shelf" || kind.daySteps !== undefined || kind.reads !== undefined);
+/** Whether a visit can end at climbOS's own limit on steps without being told as giving up: a battle, a document or any other text without a clock of its own, a job site, a shelf, an inbox met over several days, or a work met part by part. */
+export const byLimit = (kind: Kind): boolean => !kind.timeUp && (kind.scene === "slides" || kind.scene === "paper" || kind.scene === "board" || kind.scene === "shelf" || kind.daySteps !== undefined || kind.reads !== undefined || kind.choose !== undefined);
 /** Why a visit ended, in a few words. A limit of the study's own never reads as someone being in a hurry. */
 export const leaveTitle = (setup: Setup, reason: Leave): string => (reason === "time_up" && byLimit(kindOf(setup)) ? "The study’s step limit ended the visit" : title("leave", reason));
-/** A setup with no subject is a website test, so older tests keep working. */
-export const kindOf = ({ subject }: Pick<Setup, "subject">): Kind => { const kind = subject && KINDS[subject.type]; return kind ? kind.as?.(subject) ?? kind : website; };
+/** A setup with no subject is a website test, so older tests keep working. A battle is one too, with words of its own. */
+export const kindOf = ({ subject, battle }: Pick<Setup, "subject" | "battle">): Kind => { if (battle) return battleKind; const kind = subject && KINDS[subject.type]; return kind ? kind.as?.(subject) ?? kind : website; };
 
 /** The most actions one visit takes when its kind doesn't say. */
 export const MOST_STEPS = 30;
@@ -146,7 +149,9 @@ const EMAIL_STEPS = 4, EMAILS = ["coldEmail", "newsletter", "productEmail"];
  * How long a visit is likely to be, for the cost shown before a test: what patience allows at the kind's pace, up to its limit on steps.
  * Undefined for a kind that sets neither, whose cost is a website's.
  */
-export function likelyVisit({ subject }: { subject?: Pick<Subject, "type"> & Partial<Pick<Subject, "fields">> }): LikelyVisit | undefined {
+export function likelyVisit({ subject, battle }: { subject?: Pick<Subject, "type"> & Partial<Pick<Subject, "fields">>; /** How many websites its buyers have to choose from. */ battle?: { sites: readonly unknown[] } }): LikelyVisit | undefined {
+  // Each website with the patience left for it, and the look at the list before it.
+  if (battle) return { steps: Math.min(BATTLE_STEPS, battle.sites.reduce<number>((n, _, i) => n + 1 + Math.round((PATIENT_STEPS * FRESH[Math.min(i, FRESH.length - 1)]!) / 100), 0)) };
   if (subject && EMAILS.includes(subject.type)) return { steps: EMAIL_STEPS };
   const { steps, pace } = kindOf({ subject: subject && { title: "", files: [], ...subject, fields: subject.fields ?? {} } });
   return steps || pace ? { steps: Math.min(steps ?? MOST_STEPS, Math.round(PATIENT_STEPS / (pace ?? 1))) } : undefined;

@@ -7,6 +7,7 @@ export * from "./claude.ts";
 export * from "./prices.ts";
 export * from "./prompts.ts";
 export * from "./visitor.ts";
+export * from "./battle.ts";
 export * from "./analyst.ts";
 export * from "./scoring.ts";
 export * from "./audit.ts";

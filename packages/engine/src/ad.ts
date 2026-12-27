@@ -120,6 +120,7 @@ function rarelyNamed(run: Run): string | null {
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** Why a test has no grade, when too few people noticed the ad or post to judge it: under 3, or under half. For an email, when fewer than 3 opened it. Null for anything else. */
 export function noGrade(run: Run): string | null {
+  if (run.setup.battle) return "No grade: buyers chose between websites.";
   const kind = kindOf(run.setup), it = hiddenAs(kind), of = completed(run).length, saw = judged(run).length;
   // Most emails are never opened, so that alone is no reason. Under three opinions are too few.
   if (of && byOpeners(run)) return saw >= 3 ? null : `No grade: too few ${kind.readers} opened the ${kind.noun}.`;

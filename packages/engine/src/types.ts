@@ -8,7 +8,7 @@ export type Need = "none" | "lowVision" | "colorBlind" | "dyslexia" | "limitedMo
 export type Mode = "blind" | "motivation" | "task";
 export type Devices = "mixed" | "desktop" | "phone";
 export type Mood = "delighted" | "interested" | "neutral" | "confused" | "frustrated" | "suspicious" | "bored";
-export type Action = "click" | "hover" | "type" | "choose" | "scroll_down" | "scroll_up" | "back" | "tab" | "enter" | "escape" | "wait" | "leave" | /** On to the next part, in a kind that is read, watched or heard part by part. */ "go_on";
+export type Action = "click" | "hover" | "type" | "choose" | "scroll_down" | "scroll_up" | "back" | "tab" | "enter" | "escape" | "wait" | "leave" | /** Back to the list of websites, in a battle. */ "list" | /** On to the next part, in a kind that is read, watched or heard part by part. */ "go_on";
 export type Leave = "not_leaving" | "satisfied" | "task_done" | "not_for_me" | "confused" | "lost_trust" | "too_expensive" | "bored" | "frustrated" | "too_slow" | "broken" | "bot_check" | "ran_out_of_patience" | /** Said by climbOS when a kind's own clock ended the visit. Nobody can choose it. */ "time_up" | /** Said by climbOS when a visit had lasted as long as this person's visits do and no problem wore them out. Nobody can choose it. */ "seen_enough" | /** Said by climbOS when the owner finished the test while they were still reading. Nobody can choose it. */ "cut_short";
 export type Intent = "act_now" | "maybe_later" | "unlikely" | "no";
 export type TaskOutcome = "not_applicable" | "completed" | "partly" | "gave_up";
@@ -99,7 +99,16 @@ export type Setup = {
   translated?: { language: string; from?: string };
   /** The site isn't the team's own: robots.txt is respected from the first page, and a refusal ends the test. */
   polite?: boolean;
+  /** Buyers choose between the team's own website and its competitors, or none of them. `url` is then the team's own. */
+  battle?: Battle;
 };
+/** One website of a battle. `own` is the team's. Buyers are never told an id or whose it is. */
+export type BattleSite = { id: string; name: string; url: string; own: boolean };
+export type Battle = { sites: BattleSite[]; goal: string; budget?: string; deadline?: string };
+/** A website that no buyer got, and why, in a sentence. It never counts as losing. */
+export type NotVisited = { site: string; why: string };
+/** One reason and the buyers who had it. `site` is null for choosing nothing. */
+export type Reason = { site: string | null; text: string; visitors: string[] };
 /** What a test can be about. Only some have a kind module so far, see kinds/. */
 export type SubjectType = "website" | "page" | "newsletter" | "coldEmail" | "sequence" | "productEmail" | "searchAd" | "socialAd" | "banner" | "adToPage" | "socialPost" | "profile" | "deck" | "proposal" | "onePager" | "pressRelease" | "jobPost" | "appListing" | "youtube" | "aiAnswer" | "brandVoice" | "support" | "campaign" | "prototype" | "story" | "script" | "videoScript" | "article" | "video" | "song" | "spoken" | "audioAd" | "look" | "idea" | "shelf";
 /** An uploaded file. `asset` is its id in the cloud. */
@@ -121,6 +130,10 @@ export type Step = {
   maybeOutOfReach?: boolean;
   /** What that was, as the screen reader said it: button “Send”. Only with one of the two above. */
   pressed?: string;
+  /** In a battle, the id of the website this was on. A page of nobody's, such as a checkout elsewhere, belongs to the one that opened it. Missing on the list. */
+  site?: string;
+  /** In a battle, the website they pressed on the list when another buyer was still on it. The study keeps to one at a time, so it says nothing about the website. */
+  busy?: string;
   /** Which part of the work this was, counted from 1, in a kind that is read, watched or heard part by part. 0 is the first look at it among others. */
   part?: number;
 };
@@ -135,6 +148,8 @@ export type Interview = {
 type None = Record<string, never>;
 export type VisitStatus = { waiting: None } | { browsing: None } | { interview: None } | { finished: None } | { stopped: None } | { failed: { _0: string } };
 export type Visit = { id: string; persona: Persona; device: Device; situation: string; status: VisitStatus; /** They browsed with their sound off, so a website that played any didn't bother them. Since engine 8. */ soundOff?: boolean; steps: Step[]; leaveReason: Leave; interview?: Interview; patienceLeft: number; /** How many steps it took to reach what counts as success. 0 is the first screen. */ reachedAt?: number; /** In a feed and on a job site, whether the tested post was ever on their screen. Missing when that wasn't looked at. */ onScreen?: boolean; /** At the first look, whether they would have picked the tested one among the others. Missing when there was none. */ picked?: boolean;
+  /** In a battle, the id of the website they chose, or null for none of them. `almost` is the one that came closest, `better` what others did better, and `unseen` says that they never opened the one they chose. */
+  chose?: { site: string | null; why: string; almost?: string; better?: { site: string; what: string }[]; unseen?: true };
   /** In a combined report of several audiences: whose visit this was. Never stored. */ audience?: string };
 
 export type Site = { name: string; purpose: string; audience: string; features: { name: string; primary: boolean }[]; /** What it is about, asked only when someone in the test has habits for it. */ topics?: Topic[] };
@@ -145,10 +160,10 @@ export type Place = { page: string; selector: string; snippet: string };
 export type PageSpeed = { url: string; device: Device; load: number | null; fcp: number | null; lcp: number | null; cls: number | null };
 /** What gives people a reason to trust a site, and where it was seen. An empty page means it wasn't found. */
 export type TrustSign = { id: "contact" | "company" | "prices" | "returns" | "reviews"; page: string; example: string };
-export type AuditPage = { url: string; title: string; text: string; loadSeconds: number };
+export type AuditPage = { url: string; title: string; text: string; loadSeconds: number; /** In a battle, the website whose first page this is. */ site?: string };
 /** One accessibility rule a website breaks: the WCAG criteria it belongs to, how often it is broken, and where. */
 export type AccessRule = { id: string; help: string; impact: string; criteria: string[]; places: number; pages: number; examples: Place[] };
-export type Audit = { pages: AuditPage[]; checks: Check[]; trust?: TrustSign[]; /** Speed per page on desktop and phone. Older reports have none. */ speed?: PageSpeed[]; /** The accessibility rules it breaks. Older reports have none. */ access?: AccessRule[]; /** The rules couldn't be tried on this website, which isn't the same as a report from before they were kept. */ accessMissed?: boolean };
+export type Audit = { pages: AuditPage[]; checks: Check[]; trust?: TrustSign[]; /** Speed per page on desktop and phone. Older reports have none. */ speed?: PageSpeed[]; /** The accessibility rules it breaks. Older reports have none. */ access?: AccessRule[]; /** The rules couldn't be tried on this website, which isn't the same as a report from before they were kept. */ accessMissed?: boolean; /** In a battle, the websites that couldn't be visited. */ notVisited?: NotVisited[] };
 export type Finding = {
   id: string; title: string; area: FindingArea; /** Every area it was found in, when several audiences' findings were joined. */ areas?: FindingArea[]; severity: Severity; detail: string; recommendation: string; effort: Effort; visitors: string[]; evidence: { visitor: string; step: number; /** One sentence of the work at that part, word for word. Only for what is read, watched or heard part by part. */ quote?: string }[];
   /** A second look at the screens this finding names: do they show it? */
@@ -169,6 +184,8 @@ export type Analysis = {
   strengths: { title: string; detail: string; visitors: string[] }[]; groupNotes: string[]; earlier: { title: string; stillPresent: boolean }[]; checkWithPeople: string[];
   /** Findings whose own screens didn’t show the problem. Kept, so nobody has to wonder what was left out. */
   unsure?: Finding[];
+  /** In a battle, why people chose each website or none, and what each did better, as the writer grouped it. */
+  battle?: { reasons: Reason[]; better: Reason[] };
 };
 /** What an AI assistant was asked by one person and answered, with the pages it named, how often it searched, when, and which model it was. */
 export type Asked = { question: string; answer: string; sources: { host: string; title: string }[]; searches: number; at: string; model: string };

@@ -1,5 +1,6 @@
 // What each visitor is told. Behaviour traits lead, and gender and income are never mentioned. The wording is tested against ClimbOSKit's.
 import { text, type Condition, type Device, type Media, type Life, type Persona, type Setup, type Topic, type Work } from "./types.ts";
+import { busyNow, chooseNow, decided, hadEnough, neverOpened, nothingRead, notListed, onYourList, searchOver } from "./battle.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
 
 const level = (value: number, words: string[]) => words[Math.min(words.length - 1, Math.floor((Math.max(0, value) * words.length) / 101))]!;
@@ -108,9 +109,11 @@ const SAMPLE: Persona = { id: "builtin-01", name: "Maya Thompson", age: 22, gend
 export function promptsMark(setup?: Setup): string {
   const everyone = SAMPLE, kind = setup && kindOf(setup), blind = { mode: "blind" } as Setup;
   const busy: Persona = { ...everyone, work: { level: "director", industry: "retail", companySize: "51-200", buys: "decides" }, media: { networks: ["linkedin", "x"], inbox: "busy", adBlocker: true } };
-  const words = !kind || kind.type === "website"
+  const words = !kind || (kind.type === "website" && !kind.choose)
     ? JSON.stringify([text.study, text.act, text.interview, person(everyone, "desktop"), thinking(everyone), opening(blind, ""), over("")])
-    : JSON.stringify([kind.study, kind.act, kind.interview, person(busy, "desktop", kind.wants, kind), thinking(everyone, kind), kind.opening(blind, ""), over(""),
+    : JSON.stringify([kind.study, kind.act, kind.interview, person(busy, "desktop", kind.wants, kind), thinking(everyone, kind), kind.opening(kind.choose ? { ...blind, battle: { sites: [], goal: "Example", budget: "Example", deadline: "Example" } } : blind, ""), over(""),
+      // What a buyer is told on the way to their choice.
+      ...(kind.choose ? [kind.choose, onYourList, busyNow, nothingRead, hadEnough(true), hadEnough(false), searchOver, chooseNow, neverOpened("Example"), notListed("Example"), decided] : []),
       // Only a kind with closing words of its own marks them, so the others keep their mark. What was tested is a fixed one, with the names each kind reads: the mark names the words, not the test.
       // What people answer a part with, and what they are asked at the first look. Only what is met part by part has them, so the others keep their mark.
       ...(kind.reads ? [kind.reads.turn, kind.reads.first ?? "", ...(kind.reads.turns ? [kind.reads.turns] : []), ...(kind.reads.notes ? [kind.reads.notes] : []), ...(kind.reads.off ? [kind.reads.off] : [])] : []),

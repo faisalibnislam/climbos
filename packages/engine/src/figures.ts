@@ -101,6 +101,7 @@ export function describe(a: Act, left = "Left the site"): string {
     case "escape": return "Pressed Escape";
     case "wait": return "Waited";
     case "leave": return left;
+    case "list": return "Went back to the list";
     case "go_on": return "Went on";
   }
 }

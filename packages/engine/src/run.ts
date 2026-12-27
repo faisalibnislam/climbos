@@ -2,6 +2,7 @@
 import { Analyst, type Known, problemId } from "./analyst.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
 import { askAssistant, NoAnswer } from "./answer.ts";
+import { battleSite, openSites, tooFew } from "./battle.ts";
 import { type Brain, BUSY_PAUSE, chatApp, ClaudeError, NOT_BY_CHAT, Waited, type Waits, type Reply, type Request } from "./claude.ts";
 import { dollars } from "./prices.ts";
 import { workOf } from "./staying.ts";
@@ -11,7 +12,7 @@ import type { Blank } from "./blanks.ts";
 import { cutText } from "./post.ts";
 import { settle } from "./settle.ts";
 import { countryCode } from "./traffic.ts";
-import { completed, deviceFor, isComplete, newVisit, OwnFault, slimVisit, type Analysis, type Audit, type Leaning, type Run, type Setup, type Subject, type Visit } from "./types.ts";
+import { completed, deviceFor, isComplete, newVisit, OwnFault, slimVisit, type Analysis, type Audit, type Leaning, type NotVisited, type Run, type Setup, type Subject, type Visit } from "./types.ts";
 import type { Material } from "./material.ts";
 import { readTogether } from "./reading.ts";
 import { playVisit, type Browsers } from "./visitor.ts";
@@ -49,7 +50,7 @@ export const HAND_OVER = 60_000;
 export const BUSY = { most: 4 * 60_000, waits: [5000, 10_000, 20_000, 30_000] };
 
 /** What a host gives the engine to work with. */
-export type EngineTools = { brain: Brain; browsers: Browsers; audit: Auditor<Partial<HomePictures>>; /** Told when climbOS's own machine cut a visit short, so somebody hears of it. */ ours?: (e: OwnFault) => void; /** For a test that goes on after its page was checked: throws when nobody may be sent there any more. */ again?: (setup: Setup, signal: AbortSignal) => Promise<void>; store: Store; /** The blanks only the sender could fill in, and the text they are in. */ blanks?: (signal: AbortSignal) => Promise<{ blanks: Blank[]; text: string }>; previous?: Run; /** What the team found useful, by finding area. */ leanings?: Leaning[]; /** The parts of a work that is met without a browser. */ material?: (signal: AbortSignal) => Promise<Material>; /** Shorter in climbOS's own tests. */ busy?: typeof BUSY };
+export type EngineTools = { brain: Brain; browsers: Browsers; audit: Auditor<Partial<HomePictures>>; /** Told when climbOS's own machine cut a visit short, so somebody hears of it. */ ours?: (e: OwnFault) => void; /** For a test that goes on after its page was checked: throws when nobody may be sent there any more. A battle says instead who can't be visited by now. */ again?: (setup: Setup, signal: AbortSignal) => Promise<NotVisited[] | void>; store: Store; /** The blanks only the sender could fill in, and the text they are in. */ blanks?: (signal: AbortSignal) => Promise<{ blanks: Blank[]; text: string }>; previous?: Run; /** What the team found useful, by finding area. */ leanings?: Leaning[]; /** The parts of a work that is met without a browser. */ material?: (signal: AbortSignal) => Promise<Material>; /** Shorter in climbOS's own tests. */ busy?: typeof BUSY };
 export class RunEngine {
   pause: Pause | null = null;
   progress: Progress | null = null;
@@ -250,20 +251,26 @@ export class RunEngine {
   private async visit() {
     const { run } = this, { signal } = this.all, fresh = !run.audit || !run.site;
     if (kindOf(run.setup).asks && [run.setup.visitorModel, run.setup.reportModel, run.setup.prepareModel ?? ""].some(chatApp)) throw new ClaudeError(NOT_BY_CHAT);
+    // A chat app answers with the two tools of a website test, and a buyer needs a third.
+    if (run.setup.battle && chatApp(run.setup.visitorModel)) throw new ClaudeError("A chat app can’t play a battle. Run it on climbOS servers or on this Mac.");
     if (!run.audit || !run.site) {
       const kind = kindOf(run.setup);
-      await this.at({ stage: "checking", detail: kind.type === "website" ? "Opening the site" : `Opening the ${kind.noun}` });
+      await this.at({ stage: "checking", detail: run.setup.battle ? "Opening the websites" : kind.type === "website" ? "Opening the site" : `Opening the ${kind.noun}` });
       await this.fillBlanks(signal);
       const found = await this.tools.audit(run.setup, (detail) => void this.at({ stage: "checking", detail }), signal);
       run.audit = found.audit;
       for (const [name, jpeg] of [["home-desktop.jpg", found.homeDesktop], ["home-phone.jpg", found.homePhone]] as const) if (jpeg) void this.queue(() => this.tools.store.image(name, jpeg));
-      await this.at({ stage: "understanding" });
-      const prepares = run.setup.prepareModel ?? run.setup.reportModel, site = await new Analyst(this.brain, prepares, signal).profile(found.audit, found.homeDesktop, found.homePhone, kind, run.setup.subject, [...run.setup.personas, ...(run.setup.confirm?.personas ?? [])].some((p) => p.life?.habits));
-      run.site = site;
+      if (run.setup.battle) { this.enough(); run.site = battleSite(run.setup.battle); }
+      else {
+        await this.at({ stage: "understanding" });
+        const prepares = run.setup.prepareModel ?? run.setup.reportModel, site = await new Analyst(this.brain, prepares, signal).profile(found.audit, found.homeDesktop, found.homePhone, kind, run.setup.subject, [...run.setup.personas, ...(run.setup.confirm?.personas ?? [])].some((p) => p.life?.habits));
+        run.site = site;
+      }
     }
     else this.asks = true;
     // Asked apart from the site, so a test that changes hosts in between pays for neither again, and one that failed here asks for them when it is played again. Whoever has played already needs none.
-    const without = run.setup.mode === "motivation" ? run.visits.filter((v) => !v.situation.trim() && (fresh || !(isComplete(v) || "failed" in v.status))) : [];
+    // Buyers in a battle have their goal instead. A reason written from the team's own website would lead them to it.
+    const without = run.setup.mode === "motivation" && !run.setup.battle ? run.visits.filter((v) => !v.situation.trim() && (fresh || !(isComplete(v) || "failed" in v.status))) : [];
     if (without.length) {
       const { situationModel, prepareModel, reportModel, situations: ready } = run.setup, kind = kindOf(run.setup);
       const reasons = ready && without.every((v) => ready[v.id]) ? new Map(Object.entries(ready)) : /* Everyone is named, since their place in the group decides their frame of mind. */ await new Analyst(this.brain, situationModel ?? prepareModel ?? reportModel, signal).situations(run.visits, run.site, kind, run.setup.subject, run.setup.ready);
@@ -273,8 +280,12 @@ export class RunEngine {
     await this.at({ stage: "visiting" });
     signal.throwIfAborted();
     try { await this.sendVisitors(run.visits, (v) => this.keep(v)); } catch (e) { if (!(e instanceof Stopped) || signal.aborted) throw e; }
-    if (run.setup.confirm && !this.ending) await this.confirmPass();
+    // A second group would have a battle of its own, with nothing to compare finding by finding.
+    if (run.setup.confirm && !run.setup.battle && !this.ending) await this.confirmPass();
   }
+
+  /** Ends a battle that has too few websites left, before anyone is paid for. */
+  private enough() { const why = this.run.setup.battle && tooFew(this.run.setup.battle, this.run.audit?.notVisited ?? []); if (why) throw new Error(why); }
 
   /**
    * A second group of three plays the same test, so the report can say which findings came up again. Its visits stay in `run.confirm`, out of every count.
@@ -314,7 +325,11 @@ export class RunEngine {
     const waiting = list.filter((v) => !isComplete(v) && !("failed" in v.status));
     const put = (v: Visit) => { const n = list.findIndex((x) => x.id === v.id); list[n] = v; keep(v); };
     if (kindOf(run.setup).reads) { if (waiting.length) await this.readers(list, put); return; }
-    if (this.asks && waiting.length) { await this.tools.again?.(run.setup, signal); this.asks = false; }
+    if (this.asks && waiting.length) {
+      const gone = await this.tools.again?.(run.setup, signal);
+      if (gone?.length) { run.audit!.notVisited = [...(run.audit!.notVisited ?? []), ...gone]; this.enough(); await this.save(); }
+      this.asks = false;
+    }
     let fatal: unknown = null;
     const again = new Set<string>();
     const worker = async () => {
@@ -322,7 +337,7 @@ export class RunEngine {
         const visit = v;
         try {
           signal.throwIfAborted();
-          const done = await playVisit(visit, { setup: run.setup, brain: this.brain, browsers: this.tools.browsers, signal, save: (jpeg, name) => this.queue(() => this.tools.store.image(name, jpeg)), update: put, topics: run.site?.topics, purpose: run.site?.purpose, crashIsOurs: !again.has(visit.id) });
+          const done = await playVisit(visit, { setup: run.setup, brain: this.brain, browsers: this.tools.browsers, signal, save: (jpeg, name) => this.queue(() => this.tools.store.image(name, jpeg)), update: put, topics: run.site?.topics, purpose: run.site?.purpose, crashIsOurs: !again.has(visit.id), ...(run.setup.battle ? { sites: openSites(run) } : {}) });
           list[list.findIndex((x) => x.id === done.id)] = done;
           await this.save();
         } catch (e) {

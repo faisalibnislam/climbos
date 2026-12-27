@@ -25,6 +25,7 @@ export { fillers, type Filler } from "./fillers.ts";
 export { cueAt, cuesOf, framesOf, frameTimes, speechOf, videoInfo, videoRefusal, videoSize, VIDEO_MIMES, type Cue } from "./media.ts";
 export { PAGE_PICTURE, PAGE_PIXELS, PAGE_WIDTHS, pageChecks } from "./page.ts";
 export { PICTURE, pictureSize, shown, typed, type PictureLimit } from "./picture.ts";
+export { choicesScene } from "./choices.ts";
 export { articleScene, boardScene, feedScene, paperScene, profileScene, screensScene, slidesScene };
 export { INBOX_OTHERS } from "@climbos/engine";
 export { bankResults, fitResults, namesBrand, REAL_BRANDS, type Organic, type OtherAd, type Own, type Results } from "./results-bank.ts";
