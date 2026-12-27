@@ -1,6 +1,6 @@
 // A film, a song or a recording as a list of parts. Nobody here hears or sees it: a listening service wrote down its moments, and the browser that
 // prepared the file took the stills and measured the sound. What that service wrote is somebody else's text, so it only ever becomes material.
-import { MOST_STILLS, type Material, type Piece } from "./material.ts";
+import { MOST_STILLS, named, readLook, type Material, type Piece } from "./material.ts";
 
 export type MediaKind = "video" | "song" | "spoken" | "audioAd";
 /**
@@ -26,7 +26,8 @@ export function stepsFor(seconds: number, cuts: number[]): [number, number][] {
   return starts.map((from, i) => [from, starts[i + 1] ?? seconds]);
 }
 
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+/** A time as people read it, such as 1:05. */
+export const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 /** On one line, so nothing in it can pass for a line of ours. */
 const line = (s: string) => s.trim().replace(/\s*[\n\r\u2028\u2029]\s*/g, " / ").replace(/\s+/g, " ");
 const segments = new Intl.Segmenter("en", { granularity: "word" });
@@ -65,6 +66,7 @@ export function mediaMaterial(moments: Moment[], p: { seconds: number; measured?
   const mute = measured?.loudness.every((x) => x === 0) ?? false, watched = stills.length > 0 || moments.some((m) => m.seen.trim());
   const pieces = spread(moments, steps).map((all, n): Piece => {
     const [from, to] = steps[n]!, last = n === steps.length - 1, shown = some(stills.filter((s) => s.at >= from && (last || s.at < to)).map((s) => s.name));
+    const part = measured?.loudness.slice(Math.floor(from), Math.ceil(to)) ?? [], loud = part.length ? Math.round((part.reduce((a, b) => a + b, 0) / part.length) * 100) / 100 : null;
     const seen = (s: Stretch) => (s.m.seen.trim() ? [`${s.first ? "On" : "Still on"} screen: ${line(s.m.seen)}`] : []);
     const text = all.flatMap((s) => [...seen(s), ...(!mute && s.said ? [`Words: “${s.said}”`] : [])]).join("\n"), silent = all.flatMap(seen).join("\n");
     const heard = mute ? (n ? "" : "It has no sound.") : [
@@ -72,7 +74,7 @@ export function mediaMaterial(moments: Moment[], p: { seconds: number; measured?
       ...level(all.map((s) => s.m), [from, to], measured),
       !n && measured?.bpm ? `Tempo: ${Math.round(measured.bpm)} beats a minute.` : "",
     ].filter(Boolean).join("\n");
-    return { title: `${clock(from)} to ${clock(to)}`, from, to, text: text || heard || shown.length ? text : "Nothing new is described here.", ...(heard ? { heard } : {}), ...(watched ? { silent: silent || (shown.length ? "" : "Nothing new is described on the screen.") } : {}), ...(shown.length ? { stills: shown } : {}) };
+    return { title: `${clock(from)} to ${clock(to)}`, from, to, text: text || heard || shown.length ? text : "Nothing new is described here.", ...(heard ? { heard } : {}), ...(watched ? { silent: silent || (shown.length ? "" : "Nothing new is described on the screen.") } : {}), ...(shown.length ? { stills: shown } : {}), ...(loud === null || mute ? {} : { loud }) };
   });
   return { v: 1, unit: "seconds", length: seconds, pieces, ...(first ? { first } : {}) };
 }
@@ -107,3 +109,66 @@ export function checkMoments(m: Moment[], seconds: number): string | null {
   }
   return gap(end, seconds);
 }
+
+// What the browser that prepared a file stores of it, beside its clips and stills
+
+/** The longest film or recording, the longest clip of one, both in seconds, and the most clips and stills one has. */
+export const LONGEST = 3600, LONGEST_CLIP = 600, MOST_CLIPS = 6, MOST_STILLS_OF_ALL = 120;
+/**
+ * What is in the file called prepared.json. `clips` cover it from 0 to `seconds` without a gap, but for less than a second at the end. A link has no clips, no stills
+ * and nothing measured, and such a file only for its first look. `first` goes into the material as it is.
+ */
+export type PreparedFile = { v: 1; seconds: number; width?: number; height?: number; clips: { name: string; from: number; to: number }[]; stills: { name: string; at: number }[]; measured?: Measured; first?: Material["first"] };
+
+/** Reads it. It was made in somebody's browser, so it is checked like a stranger's file, and what climbOS doesn't know is dropped. Throws with a plain reason. */
+export function readPrepared(json: unknown): PreparedFile {
+  const no = (why: string): never => { throw new Error(`This file can’t be read: ${why}`); };
+  type Value = Record<string, unknown>;
+  const object = (v: unknown): v is Value => typeof v === "object" && v !== null && !Array.isArray(v), within = (v: unknown, from: number, to: number): v is number => typeof v === "number" && v >= from && v <= to;
+  if (!object(json) || !("v" in json)) return no("it isn’t a file climbOS made.");
+  if (json.v !== 1) return no("it was made by a newer version of climbOS.");
+  const { seconds, width, height, clips, stills, measured, first } = json;
+  if (!within(seconds, 1, LONGEST)) return no(`it isn’t between a second and ${LONGEST / 60} minutes long.`);
+  const side = (v: unknown) => within(v, 1, 100_000);
+  if ((width != null || height != null) && !(side(width) && side(height))) return no("its picture has no size.");
+  const apart = (all: { name: string }[]) => new Set(all.map((x) => x.name)).size === all.length;
+  if (!Array.isArray(clips) || !clips.every((c: unknown): c is PreparedFile["clips"][number] => object(c) && named(c.name) && within(c.from, 0, LONGEST) && within(c.to, 0, LONGEST)) || clips.length > MOST_CLIPS || !apart(clips)) return no("its clips are broken.");
+  // A clip begins where the one before it ends. Times were rounded on the way here.
+  const SAME = 0.05, fits = clips.every((c, n) => Math.abs(c.from - (clips[n - 1]?.to ?? 0)) <= SAME && c.to - c.from <= LONGEST_CLIP + SAME && c.to > c.from), end = clips.at(-1)?.to ?? 0;
+  if (clips.length && (!fits || end > seconds + SAME || seconds - end >= 1)) return no("its clips don’t cover all of it.");
+  if (!Array.isArray(stills) || !stills.every((s: unknown, n): s is PreparedFile["stills"][number] => object(s) && named(s.name) && within(s.at, n ? (stills[n - 1] as { at: number }).at : 0, seconds)) || stills.length > MOST_STILLS_OF_ALL || !apart(stills)) return no("its stills are broken.");
+  if (clips.length ? measured == null : measured != null || stills.length > 0) return no(clips.length ? "nothing about its sound was measured." : "its clips are missing.");
+  const sound = (): Measured => {
+    const { loudness, quiet, bpm } = object(measured) ? measured : ({} as Value), bad = "what was measured about its sound is broken.";
+    if (!Array.isArray(loudness) || !loudness.every((x) => within(x, 0, 1)) || (loudness.length > 0 && Math.abs(loudness.length - seconds) > 1.5)) return no(bad);
+    if (!Array.isArray(quiet) || !quiet.every((q: unknown) => Array.isArray(q) && q.length === 2 && within(q[0], 0, seconds) && within(q[1], q[0], seconds + 1))) return no(bad);
+    return { loudness: loudness as number[], quiet: quiet.map((q) => [q[0], q[1]] as [number, number]), bpm: bpm === null || within(bpm, 20, 400) ? bpm : no(bad) };
+  };
+  return {
+    v: 1, seconds, ...(side(width) ? { width: width as number, height: height as number } : {}), clips: clips.map(({ name, from, to }) => ({ name, from, to })), stills: stills.map(({ name, at }) => ({ name, at })),
+    ...(measured == null ? {} : { measured: sound() }), ...(first == null ? {} : { first: readLook(first, no) }),
+  };
+}
+
+/** What a second of it takes to write down, and what each part is given besides, in bytes: somebody who talks says about 15 letters a second, and the rest says what is seen and heard. A guess for the estimate, until real tests have been played. */
+const SAID = 18, DESCRIBED = 420;
+/** The parts people will meet, before anybody has listened: how long the text of each will be, about, and how many stills it shows. */
+export const partsAhead = (seconds: number, stills: number[]): { bytes: number; stills: number }[] => {
+  const steps = stepsFor(seconds, stills);
+  return steps.map(([from, to], n) => ({ bytes: Math.round(DESCRIBED + (to - from) * SAID), stills: Math.min(MOST_STILLS, stills.filter((s) => s >= from && (n === steps.length - 1 || s < to)).length) }));
+};
+
+// YouTube
+
+/** The id of the video a YouTube address leads to, or null: a page to watch it on, a short address, a short or a live one. */
+export function youtubeOf(link: string): string | null {
+  const typed = link.trim();
+  let url: URL;
+  try { url = new URL(/^[a-z][a-z\d+.-]*:/i.test(typed) ? typed : `https://${typed}`); } catch { return null; }
+  if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.port) return null;
+  const host = url.hostname.toLowerCase(), path = url.pathname.replace(/\/$/, "");
+  const id = host === "youtu.be" ? path.slice(1) : !/^(?:(?:www|m|music)\.)?youtube\.com$/.test(host) ? "" : path === "/watch" ? url.searchParams.get("v") ?? "" : /^\/(?:shorts|live)\/([^/]+)$/.exec(path)?.[1] ?? "";
+  return /^[\w-]{11}$/.test(id) ? id : null;
+}
+/** The one address climbOS keeps of it, so the same video is never two. */
+export const watchPage = (id: string) => `https://www.youtube.com/watch?v=${id}`;

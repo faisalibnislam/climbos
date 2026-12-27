@@ -1,7 +1,7 @@
 // What a listening service wrote about a film or a recording, made into the parts visitors meet. Nothing here listens to anything.
 import { describe, expect, it } from "vitest";
 import { MOST_STILLS, readMaterial } from "./material.ts";
-import { checkMoments, mediaMaterial, stepsFor, type Moment } from "./media.ts";
+import { checkMoments, mediaMaterial, partsAhead, readPrepared, stepsFor, watchPage, youtubeOf, type Moment } from "./media.ts";
 
 const moment = (from: number, to: number, more: Partial<Moment> = {}): Moment => ({ from, to, said: "", seen: "", heard: "", energy: 3, change: "", ...more });
 /** One moment for every step of a film this long. */
@@ -126,4 +126,60 @@ describe("checking what came back", () => {
     ["a late start", [moment(20, 3600)], 3600, "Nothing is described from 0:00 to 0:20"],
     ["an early end", [moment(0, 3500)], 3600, "Nothing is described from 58:20 to 60:00"],
   ])("finds %s", (_, moments, seconds, why) => { expect(checkMoments(moments as Moment[], seconds)).toContain(why); });
+});
+
+describe("what the browser prepared", () => {
+  const film = (over: object = {}) => ({ v: 1, seconds: 30.4, width: 1080, height: 1920, clips: [{ name: "clip-1.mp4", from: 0, to: 30.4 }], stills: [{ name: "still-1.jpg", at: 0 }, { name: "still-2.jpg", at: 3 }], measured: { loudness: Array<number>(31).fill(0.5), quiet: [[4, 7]], bpm: 96 }, ...over });
+  const why = (over: object) => { try { readPrepared(film(over)); return null; } catch (e) { return (e as Error).message; } };
+  it("is read as it was made, and what climbOS doesn't know is dropped", () => {
+    const first = { title: "Five dinners", orders: [{ picture: "first-1.jpg", place: 3 }] }, made = readPrepared({ ...film({ first }), extra: 1 });
+    expect(made).toEqual(film({ first }));
+    // It goes into the material as it is.
+    expect(readMaterial(mediaMaterial([moment(0, 30.4, { seen: "A pan." })], made, made.first)).first).toEqual(first);
+    // An hour in seven clips, and a last clip that leaves out less than a second.
+    const six = Array.from({ length: 6 }, (_, n) => ({ name: `clip-${n + 1}.webm`, from: n * 600, to: (n + 1) * 600 }));
+    expect(readPrepared(film({ seconds: 3600, clips: six, measured: { loudness: Array(3600).fill(0), quiet: [], bpm: null } })).clips).toHaveLength(6);
+    expect(why({ seconds: 600.4, clips: six.slice(0, 1), measured: { loudness: Array(601).fill(0), quiet: [], bpm: null } })).toBeNull();
+  });
+  it("has nothing measured for a link, and only then", () => {
+    const link = { v: 1, seconds: 754, clips: [], stills: [] };
+    expect(readPrepared(link)).toEqual(link);
+    expect(why({ clips: [], stills: [], measured: film().measured })).toContain("can’t be read");
+    expect(why({ measured: undefined })).toContain("can’t be read");
+    expect(why({ clips: [] })).toContain("can’t be read");
+  });
+  it("is refused when its clips don't cover it, a name is no name, or a number is out of place", () => {
+    const clip = (from: number, to: number, name = "clip-1.mp4") => ({ name, from, to });
+    for (const over of [
+      { v: 2 }, { seconds: 0.5 }, { seconds: 3700 }, { seconds: Number.NaN }, { seconds: "30" }, { width: 1080, height: undefined }, { width: -1 },
+      { clips: [clip(1, 30.4)] }, { clips: [clip(0, 12)] }, { clips: [clip(0, 10), clip(12, 30.4, "b.mp4")] }, { clips: [clip(0, 40)] }, { clips: [clip(0, 15), clip(15, 30.4)] }, { clips: [clip(0, 30.4, "../x.mp4")] },
+      { seconds: 900, clips: [clip(0, 900)] }, { stills: [{ name: "a.jpg", at: 5 }, { name: "b.jpg", at: 2 }] }, { stills: [{ name: "a.jpg", at: 31 }] }, { stills: [{ name: "https://x.test/a.jpg", at: 1 }] }, { stills: Array.from({ length: 121 }, (_, n) => ({ name: `s-${n}.jpg`, at: n / 10 })) },
+      { measured: { loudness: [2], quiet: [], bpm: null } }, { measured: { loudness: Array(12).fill(0.5), quiet: [], bpm: null } }, { measured: { loudness: Array(31).fill(0.5), quiet: [[9, 4]], bpm: null } }, { measured: { loudness: Array(31).fill(0.5), quiet: [], bpm: 9000 } },
+      { first: { title: "", orders: [] } },
+    ]) expect([JSON.stringify(over).slice(0, 80), why(over)]).toEqual([JSON.stringify(over).slice(0, 80), expect.stringMatching(/^This file can’t be read: .+\.$/)]);
+    expect(() => readPrepared("x")).toThrow("it isn’t a file climbOS made.");
+  });
+});
+
+describe("how much there will be to read of it", () => {
+  it("has the parts people meet, with their stills, and more words where a part is longer", () => {
+    const short = partsAhead(30, [0, 3, 8, 9, 18, 28]), hour = partsAhead(3600, []);
+    expect(short.map((p) => p.stills)).toEqual([1, 1, 2, 1, 1]);
+    expect(short).toHaveLength(stepsFor(30, []).length);
+    expect(hour).toHaveLength(24);
+    expect(hour[5]!.bytes).toBeGreaterThan(hour[0]!.bytes * 2);
+    // Fast cuts never show more than a part can hold.
+    expect(partsAhead(8, Array.from({ length: 16 }, (_, n) => n / 2)).every((p) => p.stills <= MOST_STILLS)).toBe(true);
+  });
+});
+
+describe("a YouTube address", () => {
+  const ID = "dQw4w9WgXcQ";
+  it("is known however it is written", () => {
+    for (const link of [`https://www.youtube.com/watch?v=${ID}`, `youtube.com/watch?list=PL1&v=${ID}&t=42s`, `https://youtu.be/${ID}?si=abc`, `http://m.youtube.com/watch?v=${ID}`, `https://www.youtube.com/shorts/${ID}`, `https://youtube.com/live/${ID}?feature=share`, ` https://music.youtube.com/watch?v=${ID} `]) expect([link, youtubeOf(link)]).toEqual([link, ID]);
+    expect(watchPage(ID)).toBe(`https://www.youtube.com/watch?v=${ID}`);
+  });
+  it("is nothing else", () => {
+    for (const link of ["", "climbos.app", "https://www.youtube.com/", "https://www.youtube.com/@somebody", "https://www.youtube.com/playlist?list=PL1", "https://www.youtube.com/watch?v=short", `https://youtube.com.evil.test/watch?v=${ID}`, `https://evil.test/watch?v=${ID}`, `https://notyoutube.com/watch?v=${ID}`, `https://youtu.be/${ID}/more`, `https://user@youtu.be@evil.test/${ID}`, `javascript:alert("${ID}")`, `ftp://youtu.be/${ID}`, "https://vimeo.com/123456789"]) expect([link, youtubeOf(link)]).toEqual([link, null]);
+  });
 });

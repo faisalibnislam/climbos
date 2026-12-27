@@ -1,6 +1,8 @@
 // The line of who is still there, for works read, watched or heard part by part.
 import { describe, expect, test } from "vitest";
 import { ads, article, film, novel, sized } from "../test/reading-reports.ts";
+import { short, song } from "../test/media-reports.ts";
+import { mediaMaterial } from "./media.ts";
 import * as E from "./index.ts";
 
 const text = (html: string) => html.replace(/<style>.*?<\/style>/gs, "").replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/g, " ").replace(/\s+/g, " ");
@@ -128,4 +130,53 @@ describe("versions", () => {
     expect(text(E.stayingVersus(less, names))).toContain("Version A 2 of 4");
   });
   test("a website’s comparison has none", () => expect(E.stayingVersus(runs.map((r) => ({ ...r, setup: { ...r.setup, subject: undefined } })), names)).toBe(""));
+});
+
+describe("a film and a song", () => {
+  const { run: film, material } = short(), { run: tune } = song(), picture = (name: string) => `/pictures/${name}`, drawn = E.stayingFigure(film, undefined, false, false, picture), heard = E.stayingFigure(tune, undefined, false, false, picture), bare = (html: string) => html.replace(/<style>.*?<\/style>/gs, "");
+  test("a report keeps one still and the loudness of each part, never what was said in it", () => {
+    expect(film.work!.unit).toBe("seconds");
+    expect(film.work!.parts.map((p) => p.still)).toEqual(["still-1.jpg", "still-2.jpg", "still-3.jpg", "still-5.jpg", "still-6.jpg", "still-8.jpg"]);
+    for (const p of film.work!.parts) expect(p.loud).toBeGreaterThan(0.3);
+    expect(film.work!.parts[3]!.loud!).toBeLessThan(film.work!.parts[0]!.loud!);
+    expect(JSON.stringify(film.work)).not.toContain("onions");
+    // The stored work can be read again, with its loudness.
+    expect(E.readMaterial(JSON.parse(JSON.stringify(material))).pieces.map((p) => p.loud)).toEqual(material.pieces.map((p) => p.loud));
+    // A film without sound has none, and neither has a link, which nobody measured.
+    expect(mediaMaterial([{ from: 0, to: 8, said: "", seen: "A cat.", heard: "", energy: 1, change: "" }], { seconds: 8, measured: { loudness: Array(8).fill(0), quiet: [], bpm: null }, stills: [] }).pieces.every((p) => p.loud === undefined)).toBe(true);
+    expect(mediaMaterial([{ from: 0, to: 8, said: "", seen: "A cat.", heard: "", energy: 1, change: "" }], { seconds: 8, stills: [] }).pieces.every((p) => p.loud === undefined)).toBe(true);
+  });
+  test("the line runs along the time, with a still under each part", () => {
+    expect(bare(drawn).match(/<img[^>]+src="[^"]+"/g)!.map((x) => /src="([^"]+)"/.exec(x)![1])).toEqual(film.work!.parts.map((p) => `/pictures/${p.still}`));
+    // Times and not the numbers of parts, each where its part begins, and the end.
+    const axis = [.../<div class=rf-under[^>]*>(.*?)<\/div>/s.exec(bare(drawn))![1]!.matchAll(/<span[^>]*>([^<]*)<\/span>/g)].map((m) => m[1]);
+    expect(axis).toEqual(["0:00", "0:03", "0:08", "0:18", "0:28", "0:38", "0:42"]);
+    expect(text(drawn)).toContain("The first seconds are drawn wider");
+    // A song has nothing to show, and a page that can't show pictures leaves no hole.
+    expect(bare(heard)).not.toContain("<img");
+    expect(bare(E.stayingFigure(film))).not.toContain("rf-stills");
+    expect(bare(E.stayingFigure(film, undefined, false, false, () => undefined))).not.toContain("rf-stills");
+  });
+  test("loudness is a quiet band beside how much they wanted to go on, and says that it was measured", () => {
+    for (const html of [drawn, heard]) { expect(text(html)).toContain("Loudness, measured"); expect(bare(html).match(/<i class=rf-loud /g)!.length).toBe(html === drawn ? 6 : 24); }
+    expect(text(heard)).toMatch(/Loudness, measured: \d of 5/);
+    const { run: book } = novel();
+    expect(E.stayingFigure(book)).not.toMatch(/<i class=rf-loud |Loudness/);
+  });
+  test("twenty-four parts have no more times under them than fit", () => {
+    const axis = [.../<div class=rf-under[^>]*>(.*?)<\/div>/s.exec(bare(heard))![1]!.matchAll(/<span[^>]*>([^<]*)<\/span>/g)].map((m) => m[1]);
+    expect(axis[0]).toBe("0:00"); expect(axis.at(-1)).toBe("4:00"); expect(axis.length).toBeLessThanOrEqual(10);
+  });
+  test("the report says once that nobody heard it", () => {
+    for (const r of [film, tune]) for (const html of [E.reportHtml(r, { picture }), E.overview(r, undefined, picture)]) expect(text(html).split("They didn’t hear it").length).toBe(2);
+  });
+  test("a report’s pictures are the stills its line shows, so a shared link may serve them", () => {
+    const names = new Set<string>();
+    E.reportHtml(film, { parts: ["overview"], picture: (name) => { names.add(name); return "#"; } });
+    for (const p of film.work!.parts) expect(names).toContain(p.still);
+  });
+  test("a paper copy and slides draw it too, escaped", () => {
+    const evil = { ...film, work: { ...film.work!, parts: film.work!.parts.map((p) => ({ ...p, title: "<script>x", still: "\"><script>.jpg" })) } };
+    for (const html of [E.stayingFigure(evil, undefined, false, false, picture), E.stayingFigure(evil, undefined, true, false, picture), E.stayingFigure(evil, undefined, true, true, picture)]) expect(bare(html)).not.toMatch(/<script/);
+  });
 });

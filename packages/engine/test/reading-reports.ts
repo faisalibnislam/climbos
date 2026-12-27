@@ -6,16 +6,16 @@ import type { Material, Piece } from "../src/material.ts";
 
 const PEOPLE = everyday as unknown as Persona[];
 /** One person's way through: how far, why they stopped, and per part how they felt (d, i, n, b, c, s, f), how much they wanted to go on, and what they muttered. */
-type Way = { who: number; ends: Leave; feels: string; wants: number[]; says: Record<number, [comment: string, works?: string, issue?: string]>; picked?: boolean; after: Partial<Interview> & { purpose: string; best: string; worst: string }; left?: boolean };
+export type Way = { who: number; ends: Leave; feels: string; wants: number[]; says: Record<number, [comment: string, works?: string, issue?: string]>; picked?: boolean; after: Partial<Interview> & { purpose: string; best: string; worst: string }; left?: boolean };
 const MOODS: Record<string, Mood> = { d: "delighted", i: "interested", n: "neutral", b: "bored", c: "confused", s: "suspicious", f: "frustrated" };
 const PLAIN: Record<Mood, string> = { delighted: "I can’t stop now.", interested: "All right, I want to see where this goes.", neutral: "It’s fine. Nothing grabbed me here.", bored: "My mind wandered twice on this page.", confused: "Wait, who is this again?", suspicious: "I don’t quite buy that.", frustrated: "Oh, get on with it." };
 
-export type Work = { title: string; type: Subject["type"]; fields: Record<string, string>; unit?: Material["unit"]; parts: { title: string; text: string; stills?: string[]; heard?: string }[]; ways: Way[]; analysis: Analysis; site: Run["site"]; date?: string };
+export type Work = { title: string; type: Subject["type"]; fields: Record<string, string>; unit?: Material["unit"]; parts: { title: string; text: string; stills?: string[]; heard?: string }[]; ways: Way[]; analysis: Analysis; site: Run["site"]; date?: string; /** In place of `parts`. */ material?: Material };
 /** A finished test, as the engine leaves it. */
 export function finished(id: string, w: Work): { run: Run; material: Material } {
   let at = 0;
-  const pieces: Piece[] = w.parts.map((p) => { const size = w.unit === "seconds" ? 10 : p.text.split(/\s+/).length * 40, from = at; at += size; return { title: p.title, from, to: at, text: p.text, ...(p.heard ? { heard: p.heard } : {}), ...(p.stills ? { stills: p.stills } : {}) }; });
-  const material: Material = { v: 1, unit: w.unit ?? "words", length: at, pieces }, personas = w.ways.map((x) => PEOPLE[x.who]!);
+  const pieces: Piece[] = w.material?.pieces ?? w.parts.map((p) => { const size = w.unit === "seconds" ? 10 : p.text.split(/\s+/).length * 40, from = at; at += size; return { title: p.title, from, to: at, text: p.text, ...(p.heard ? { heard: p.heard } : {}), ...(p.stills ? { stills: p.stills } : {}) }; });
+  const material: Material = w.material ?? { v: 1, unit: w.unit ?? "words", length: at, pieces }, personas = w.ways.map((x) => PEOPLE[x.who]!);
   const subject = { type: w.type, title: w.title, files: [], fields: w.fields } as unknown as Subject;
   const setup: Setup = { url: "https://scene.climbos.invalid/", mode: "motivation", task: "", devices: "mixed", personas, signedIn: false, spendLimit: 10, visitorModel: "claude-opus-5-6", reportModel: "claude-opus-5-6", parallelVisitors: 8, subject };
   const visits = w.ways.map((x, n): Visit => {
@@ -33,7 +33,7 @@ export function finished(id: string, w: Work): { run: Run; material: Material } 
   run.analysis = settle(run, w.analysis);
   return { run, material };
 }
-const finding = (id: string, title: string, f: Partial<Finding> & Pick<Finding, "detail" | "recommendation" | "visitors" | "evidence">): Finding => ({ id, title, area: "content", severity: "medium", effort: "small", shown: "yes", ...f });
+export const finding = (id: string, title: string, f: Partial<Finding> & Pick<Finding, "detail" | "recommendation" | "visitors" | "evidence">): Finding => ({ id, title, area: "content", severity: "medium", effort: "small", shown: "yes", ...f });
 
 // ---- A novel
 

@@ -25,7 +25,7 @@ export function slidesHtml(run: Run, o: SlideOptions = {}): string {
   if (a && shows("overview")) {
     const left = s.friction, able = judged(run), few = unnoticed(run), returning = able.filter((v) => (v.interview?.would_return ?? 0) >= 4).length;
     slide("The verdict", `<p class=lead>${e(a.headline)}</p><p>${e(a.summary)}</p>${few ? `<p><b>${e(few.advice)}</b></p>` : ""}<div class=figures>${[...(able.length ? [[`${grasped(run).length} ${ofJudged(run)}`, w.got]] : []), [`${left} of ${n}`, w.parts ? "stopped because something put them off" : "left because of a problem"], ...(able.length ? [[`${returning} ${ofJudged(run)}`, w.back]] : [])].map(([v, t]) => `<div><b>${v}</b><span>${t}</span></div>`).join("")}</div>`);
-    const stayed = stayingFigure(run, o.face, true, true);
+    const stayed = stayingFigure(run, o.face, true, true, (name) => o.picture?.(name) || undefined);
     if (stayed) slide("Who stayed", `<div class=rf>${stayed}</div>`);
     if (card) slide("Grade by area", `<table class=grades>${card.scores.map((x) => `<tr><th>${e(x.title)}</th><td><span class=bar><i style="width:${Math.round(x.value)}%"></i></span></td><td class=num>${x.letter} · ${whole(x.value)}</td></tr>`).join("")}</table><p class=note>${e(maker)} counts the numbers from what ${who} did and said.</p>`);
   }

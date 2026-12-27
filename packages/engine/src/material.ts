@@ -2,6 +2,7 @@
 
 /** One part of what is watched, heard or read. `from` and `to` are seconds for media and words for writing. */
 export type Piece = { title: string; from: number; to: number; text: string; /** What is heard while it plays, written down. */ heard?: string; /** What someone with their sound off gets in place of `text` and `heard`. Either every part has it or none has. */ silent?: string; /** Names of still pictures, in order. */ stills?: string[];
+  /** How loud it is on average, from 0 to 1, as it was measured. For the report alone: nobody is told this number. */ loud?: number;
   /** Shown at its own step only, as a glance is. Nothing of it is in any later request, so all that stays is what the person said of it. */ once?: true;
   /** Which of its kind's own questions it is answered with, see `Kind.reads.turns`. Such a part may have nothing to show. */ ask?: string;
   /** What is added for whom, such as the same shelf in another order. Someone gets the one at their place in the group, counted round, as at the first look. */ byPlace?: { stills: string[]; note: string }[];
@@ -19,7 +20,14 @@ const object = (v: unknown): v is Value => typeof v === "object" && v !== null &
 const words = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
 const amount = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 /** The name of a stored picture. Never an address or a path: a file somebody made decides nothing about where climbOS looks. */
-const named = (v: unknown): v is string => typeof v === "string" && /^[\w-][\w.-]{0,119}$/.test(v);
+export const named = (v: unknown): v is string => typeof v === "string" && /^[\w-][\w.-]{0,119}$/.test(v);
+
+/** Reads the pictures of a first look, or says through `no` that they are broken. */
+export function readLook(first: unknown, no: (why: string) => never): NonNullable<Material["first"]> {
+  if (!object(first) || !words(first.title) || !Array.isArray(first.orders) || !first.orders.length) return no("its first look is broken.");
+  const orders = first.orders.map((o: unknown) => (object(o) && named(o.picture) && Number.isInteger(o.place) && (o.place as number) > 0 ? { picture: o.picture, place: o.place as number } : no("its first look is broken.")));
+  return { title: first.title, ...(words(first.line) ? { line: first.line } : {}), orders };
+}
 
 /**
  * Reads a stored material file. It was made in somebody's browser, so it is checked like a stranger's file, and what climbOS doesn't know is dropped.
@@ -52,16 +60,11 @@ export function readMaterial(json: unknown): Material {
     if (!something && !places && picks && Object.values(picks).some((o) => !words(o.note) && !o.stills.length)) return no(`${n} is empty for some.`);
     if (!something && places?.some((o) => !words(o.note) && !o.stills.length)) return no(`${n} is empty for some.`);
     if (!something && !places && !picks && p.ask == null) return no(`${n} is empty.`);
-    return { title: p.title, from: p.from, to: p.to, text: p.text, ...(words(p.heard) ? { heard: p.heard } : {}), ...(typeof p.silent === "string" ? { silent: p.silent } : {}), ...(stills.length ? { stills } : {}),
+    return { title: p.title, from: p.from, to: p.to, text: p.text, ...(words(p.heard) ? { heard: p.heard } : {}), ...(typeof p.silent === "string" ? { silent: p.silent } : {}), ...(stills.length ? { stills } : {}), ...(amount(p.loud) && p.loud <= 1 ? { loud: p.loud } : {}),
       ...(p.once === true ? { once: true as const } : {}), ...(p.ask != null ? { ask: p.ask as string } : {}), ...(places ? { byPlace: places } : {}), ...(picks ? { byPick: picks } : {}) };
   });
   // Or somebody without sound would get the words of the others.
   const loud = parts.findIndex((p) => p.silent === undefined);
   if (loud >= 0 && parts.some((p) => p.silent !== undefined)) return no(`Part ${loud + 1} doesn’t say what is left of it without sound.`);
-  const look = (): Material["first"] => {
-    if (!object(first) || !words(first.title) || !Array.isArray(first.orders) || !first.orders.length) return no("its first look is broken.");
-    const orders = first.orders.map((o: unknown) => (object(o) && named(o.picture) && Number.isInteger(o.place) && (o.place as number) > 0 ? { picture: o.picture, place: o.place as number } : no("its first look is broken.")));
-    return { title: first.title, ...(words(first.line) ? { line: first.line } : {}), orders };
-  };
-  return { v: 1, unit, length, ...(words(language) ? { language } : {}), pieces: parts, ...(first == null ? {} : { first: look() }) };
+  return { v: 1, unit, length, ...(words(language) ? { language } : {}), pieces: parts, ...(first == null ? {} : { first: readLook(first, no) }) };
 }

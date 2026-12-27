@@ -138,7 +138,7 @@ export function reportPage(run: Run, o: ReportOptions = {}) {
   const changed = o.panel && shows("overview") ? panelFigures(o.panel, run, o.face) : "";
   const foot = brand ? [brand.footer || brand.company, brand.website].filter(Boolean).map(e).join(" · ") : `Made with climbOS · © ${new Date(run.date).getUTCFullYear()} Space Cherries LLC. All rights reserved.`;
   const color = brandCss(brand);
-  const main = `${top}${!shows("overview") ? "" : quick ? `${stayingFigure(run, o.face, still)}${quickFigures(run, o.face)}` : figures(run, still, o.face, (name) => o.picture?.(name, "map") || undefined)}${changed}${b}`;
+  const main = `${top}${!shows("overview") ? "" : quick ? `${stayingFigure(run, o.face, still, false, (name) => o.picture?.(name, "map") || undefined)}${quickFigures(run, o.face)}` : figures(run, still, o.face, (name) => o.picture?.(name, "map") || undefined)}${changed}${b}`;
   const nav = still ? "" : contentsHtml(contents(main, { Findings: a?.findings.length ?? 0, [w.People]: done.length }));
   const css = `${vars}${figureCss}${pageCss}${still ? "" : pageLook}${changed && panelCss}${more ? moreCss : ""}${color}`;
   const page = still ? `<main class=rf>${main}<footer>${foot}</footer></main>` : `<div class="rp-page rf-has-toc"><div class=rp-side>${nav}</div><main class=rf>${main}<footer>${foot}</footer></main></div>`;

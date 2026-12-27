@@ -1,6 +1,7 @@
 // The report of a work read part by part: it points to parts by their titles, quotes in place of pictures, and leaves out what only a website has.
 import { describe, expect, test } from "vitest";
 import { ads, article, film, novel, sized } from "../test/reading-reports.ts";
+import { short, song } from "../test/media-reports.ts";
 import raw from "../shared/examples.json" with { type: "json" };
 import type { Block, Request } from "./claude.ts";
 import * as E from "./index.ts";
@@ -8,7 +9,7 @@ import type { Material } from "./material.ts";
 
 const signal = new AbortController().signal, text = (html: string) => html.replace(/<style>.*?<\/style>/gs, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 const { run, material } = novel(), F = run.analysis!.findings;
-const works = [["novel", novel().run], ["article", article().run], ["film", film().run], ["ad", ads()[0]!.run]] as const;
+const works = [["novel", novel().run], ["article", article().run], ["film", film().run], ["ad", ads()[0]!.run], ["short", short().run], ["song", song().run]] as const;
 
 describe("proof", () => {
   const bare = { ...F[0]!, check: undefined, evidence: [{ visitor: "V01", step: 4 }] };
@@ -83,6 +84,14 @@ describe("what the report’s writer is asked", () => {
     // Without the text nobody can say whether it is.
     expect((await look(clean, undefined, { items: [item("F1", "Salt was won in three ways, and their grandfather had known all of them."), item("F2", ""), item("F3", "")] })).a!.findings[0]!.evidence[0]).not.toHaveProperty("quote");
   });
+  test("of a song, or of anything said, one line is quoted at most, without the words that tell what it is", async () => {
+    const { run: tune, material: m } = song(), item = (finding: string, quote: string) => ({ finding, shown: "yes", why: "w", cause: "real", quote, same_as: 0 }), clean = { ...tune, analysis: { ...tune.analysis!, findings: tune.analysis!.findings.map((f) => ({ ...f, evidence: f.evidence.map(({ quote: _, ...e }) => e) })) } };
+    const quotes = async (q: string) => (await look(clean, m, { items: [item("F1", ""), item("F2", ""), item("F3", q)] })).a!.findings[2]!.evidence.flatMap((e) => (e.quote ? [e.quote] : []));
+    const LINE = "The kitchen light is on again", NEXT = "I count the cars from ten";
+    for (const q of [`${LINE} / ${NEXT}`, `Words: “${LINE} / ${NEXT}”`, `“${LINE} /`, `${LINE}\n${NEXT}`, LINE]) expect([q, await quotes(q)]).toEqual([q, [LINE]]);
+    // What only the study wrote about it is no line of the song.
+    expect(await quotes("Something nobody sings")).toEqual([]);
+  });
   test("stills and what is heard take the same places for a film or a song", async () => {
     const heard: Material = { ...material, unit: "seconds", pieces: material.pieces.map((p) => ({ ...p, text: "", heard: `Drums at ${p.title}` })) }, seen = { ...run, visits: run.visits.map((v) => ({ ...v, steps: v.steps.map((s) => ({ ...s, screenshot: s.part ? `still-${s.part}.jpg` : "" })) })) }, brain = new Brain(), asked: string[] = [];
     await new E.Analyst(brain, "m", signal).secondLook(seen, seen.analysis!, async (n) => { asked.push(n); return new Uint8Array([1]); }, undefined, [], heard).catch(() => {});
@@ -94,7 +103,8 @@ describe("what the report’s writer is asked", () => {
 describe("the page and the PDF", () => {
   test.each(works)("%s: nothing that only a website has, on the page, the PDF, in the app and on slides", (_name, r) => {
     for (const html of [E.reportHtml(r), E.reportHtml(r, { pdf: true }), E.overview(r), E.slidesHtml(r)]) {
-      const said = text(html);
+      // The one sentence every report of something heard has to say.
+      const said = text(html).replace("Visitors read a description of the sound.", "");
       expect(said).not.toMatch(/\bclick(?!s or sales)|\bscreen|page speed|\bpages? (?:seen|visited|checked)|Safari|button|\bvisitors?\b|website|Technical|Phone layout|[,·] (?:phone|desktop)|’s owner|Mood on each page|scroll|sign up|Motivation/i);
       expect(html).not.toMatch(/NaN|undefined|<img[^>]*src=""/);
       expect(said).not.toMatch(/\$|Claude (?:Opus|Sonnet|Haiku|Fable)|opus|Convex/);

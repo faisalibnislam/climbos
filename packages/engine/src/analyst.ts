@@ -219,7 +219,9 @@ const MOST_QUOTE = 280;
 const same = (t: string) => t.replace(/[“”„«»]/g, '"').replace(/[‘’]/g, "'").replace(/[–—]/g, "-").replace(/\s+/g, " ").trim().toLowerCase();
 /** The evidence with one sentence of the work beside the first step whose part really has it. Claude can misremember a line, and nobody should read in a report what they never wrote. */
 function quotedIn(run: Run, f: Finding, quote: string, m: Material): Finding["evidence"] {
-  const first = [...sentences.segment(quote.replace(/\s+/g, " ").trim().replace(/^>\s*/, ""))].map((s) => s.segment.trim()).find(Boolean) ?? "", one = first.length > MOST_QUOTE ? `${cutUnits(first, MOST_QUOTE - 1).replace(/\s+\S*$/, "")}` : first;
+  // What is said or sung stands in marks behind a word of the study's own, and a line of a song ends where the next begins. A report has one line of it at most.
+  const words = m.unit === "seconds" ? quote.trim().replace(/^>\s*/, "").replace(/^(?:Words|On screen|Still on screen|What is heard|What changes):\s*/i, "").split(/\s*[\n/]\s*/)[0]!.replace(/^[“"]|[”"]$/g, "") : quote;
+  const first = [...sentences.segment(words.replace(/\s+/g, " ").trim().replace(/^>\s*/, ""))].map((s) => s.segment.trim()).find(Boolean) ?? "", one = first.length > MOST_QUOTE ? `${cutUnits(first, MOST_QUOTE - 1).replace(/\s+\S*$/, "")}` : first;
   const at = one.length < 3 ? -1 : f.evidence.findIndex((x) => { const n = run.visits.find((v) => v.id === x.visitor)?.steps[x.step]?.part, p = n ? m.pieces[n - 1] : undefined; return p !== undefined && same(`${p.text}\n${p.heard ?? ""}`).includes(same(one)); });
   return at < 0 ? f.evidence : f.evidence.map((x, i) => (i === at ? { ...x, quote: one === first ? one : `${one}…` } : x));
 }

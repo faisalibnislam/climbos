@@ -184,8 +184,8 @@ export type Run = {
   engine?: { version: number; prompts: string; models: Record<string, string> };
   /** The second group's visits (C01…) and its own findings. Kept here rather than in `visits`, so every count, grade and group is the first group's. `failed` says why the two couldn't be compared. */
   confirm?: { visits: Visit[]; findings: Finding[]; failed?: string };
-  /** What was read, watched or heard part by part: how long it is and what its parts are called, never its text, which is deleted long before the report. */
-  work?: { unit: "seconds" | "words"; length: number; parts: { title: string; from: number; to: number }[] };
+  /** What was read, watched or heard part by part: how long it is, what its parts are called, one still of each and how loud it was measured to be, from 0 to 1. Never its text, which is deleted long before the report. */
+  work?: { unit: "seconds" | "words"; length: number; parts: { title: string; from: number; to: number; still?: string; loud?: number }[] };
   /** In a test of AI answers, what each person was answered, by visit id. */
   answers?: Record<string, Asked>;
 };
