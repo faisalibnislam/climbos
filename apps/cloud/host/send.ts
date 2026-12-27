@@ -15,13 +15,15 @@ export type Gateway = { cloud: Cloud; key?: string; baseURL?: string };
 const SEALED = new Set(["encrypted_content", "encrypted_index"]);
 /** What one web search costs, in micro-dollars, and the tokens of what it finds, which Claude reads as input. */
 const SEARCH = { cost: 10_000, tokens: 15_000 };
+/** A picture Claude fetches itself. It costs as much as one sent whole, whatever its link's length. */
+const linked = (v: object) => { const b = v as { type?: unknown; source?: { type?: unknown } | null }; return b.type === "image" && b.source?.type === "url"; };
 /** A cautious guess at what a call costs, in micro-dollars before the markup. Cached text is counted at full price, unless the request says how much of it Claude is known to hold: that part is counted at one and a half times the cache's price. A test's own calls never write near their maximum; anyone else's are held for all they may write, or many at once could use more than the team has. */
 export function estimate(r: Pick<Request, "model" | "system" | "messages" | "tools" | "schema" | "maxTokens" | "search" | "shared">, ours = true): number {
   let letters = 0, pictures = 0;
   const count = (v: unknown): void => {
     if (typeof v === "string") letters += v.length;
     else if (Array.isArray(v)) v.forEach(count);
-    else if (v && typeof v === "object") { if ((v as { type?: string }).type === "base64") pictures++; else for (const [k, x] of Object.entries(v)) if (!SEALED.has(k)) count(x); }
+    else if (v && typeof v === "object") { if ((v as { type?: string }).type === "base64") pictures++; else for (const [k, x] of Object.entries(v)) if (k === "source" && linked(v)) pictures++; else if (!SEALED.has(k)) count(x); }
   };
   count([r.system, r.messages, r.tools, r.schema]);
   const p = MODELS[r.model]!, searches = r.search?.most ?? 0, input = letters / 2.5 + pictures * 2500 + searches * SEARCH.tokens, times = p.long && input > p.long.over ? p.long.times : 1;

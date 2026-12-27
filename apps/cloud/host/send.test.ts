@@ -31,6 +31,14 @@ describe("the credit set aside", () => {
     expect(estimate({ ...r, shared: { letters: 0, pictures: 2 } })).toBe(Math.ceil((letters / 2.5 + 2500) * input * 1.25 + 2 * 2500 * cacheRead * 1.5 + 3000 * output));
   });
 
+  test("counts a picture sent as a link like one sent whole, and not the letters of the link", () => {
+    const link = { type: "image", source: { type: "url", url: `https://store.test/${"a".repeat(3000)}` } }, of = (...content: unknown[]) => ask(8, { messages: [{ role: "user", content: content as never }] });
+    expect(estimate(of(link, link, link))).toBe(estimate(of(picture, picture, picture)));
+    expect(estimate({ ...of(link, link, link), shared: { letters: 0, pictures: 2 } })).toBe(estimate({ ...of(picture, picture, picture), shared: { letters: 0, pictures: 2 } }));
+    // Only a picture's link. Any other address is text that Claude reads.
+    expect(estimate(of({ type: "text", text: "", url: "a".repeat(5000) }))).toBeGreaterThan(estimate(of({ type: "text", text: "" })));
+  });
+
   test("never counts more as held than the request has, nor less than nothing", () => {
     const all = estimate(ask(1000, { shared: { letters: 1000, pictures: 0 } }));
     expect(estimate(ask(1000, { shared: { letters: 9_000_000, pictures: 50 } }))).toBe(all);
