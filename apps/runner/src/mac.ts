@@ -127,6 +127,8 @@ export class Helper {
     this.ended = null;
     this.now = { uuid, host, run, worker, chat, done };
     this.say({ event: "started", uuid, host });
+    // Then no other Mac goes on with it unasked. A cloud that can't be told now is no reason to stop.
+    if (reach.host) void cloud("runs.near", { uuid, lease: test.lease }).catch(() => {});
     this.heard = Date.now(); this.back = false; this.called = null; this.from = undefined;
     const watch = chat ? setInterval(() => { if (chat.question && Date.now() - this.heard > this.quiet) { this.back = true; void this.stop(); } }, Math.min(5000, this.quiet / 4)) : null;
     void done.finally(async () => {

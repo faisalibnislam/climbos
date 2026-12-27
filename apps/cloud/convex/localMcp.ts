@@ -193,16 +193,26 @@ export async function waitingOnMac(ctx: Ctx, user: Id<"users">, team: Id<"teams"
   return out.sort((a, b) => a.date - b.date || (a.side ?? 0) - (b.side ?? 0));
 }
 
+/** Names and addresses that only somebody's own computer or network reaches, as the engine's `isPrivate` knows them (a test compares the two). */
+export function privateHost(host: string) {
+  const h = host.toLowerCase().replace(/^(\[.*\]|[^:]*):\d+$/, "$1").replace(/\.$/, "");
+  return h === "localhost" || /\.(localhost|local|internal|home|lan|test)$/.test(h) || h.includes(":") || /^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01]))\.[\d.]+$/.test(h);
+}
+/** What only the Mac that had a test may have for it: the person's sign-in, which never leaves that Mac, or its network. Null when any Mac can play it: whatever was made ready for a test is in the cloud before it starts. */
+export const onlyThere = (r: Pick<Doc<"runs">, "signedIn" | "near" | "subject" | "host">) => (r.signedIn ? ("signIn" as const) : r.near || (!r.subject && privateHost(r.host)) ? ("network" as const) : null);
+/** When a test was last really played on a Mac, or somebody last did something to it. A Mac that took it and was refused by its app doesn't count. */
+export const lastPlayed = (r: Pick<Doc<"runs">, "taking" | "leaseUntil" | "updatedAt">) => Math.max(r.taking ? r.taking.until : (r.leaseUntil ?? 0), r.updatedAt);
+
 /**
  * What the chat app should do next: a test to play (the Mac app then takes it), or the oldest open job, which it now holds.
  * A job held by a chat app that went quiet is handed out again; nothing ever moves to the paid API.
  */
 export const next = internalMutation({
-  args: { token: v.string(), team: teamArg, app: v.string() },
+  args: { token: v.string(), team: teamArg, app: v.string(), /** Which Mac it runs on. An older app doesn't say. */ mac: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const { team, user } = await macPerson(ctx, args.token, args.team), now = Date.now(), app = args.app.trim().slice(0, 40) || "Chat app";
     await seenBy(ctx, user, app);
-    const test = (await waitingTests(ctx, user._id, team._id))[0];
+    const test = (await waitingTests(ctx, user._id, team._id)).find((r) => { const whose = r.mac ?? r.taking?.mac; return !onlyThere(r) || !whose || whose === args.mac; });
     if (test) return { test: test.uuid, host: await calledIn(ctx, team._id, test.host) };
     for (const status of ["working", "waiting"] as const) {
       for (const j of await ctx.db.query("chatJobs").withIndex("by_by", (q) => q.eq("by", user._id).eq("team", team._id).eq("status", status)).take(50)) {

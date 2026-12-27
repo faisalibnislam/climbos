@@ -8,7 +8,8 @@ import { heldPage, pageLine, togetherName } from "@/lib/journey";
 import { lineSays } from "@/lib/waiting-line";
 import { DOLLAR, lower, money, plural, when } from "@/lib/format";
 import { isMedia } from "@/lib/media-words";
-import { playHere, useMac } from "@/lib/mac";
+import { askMac, playHere, useMac, useMacInfo, useMacSignIns } from "@/lib/mac";
+import { macLacks } from "@/lib/mac-says";
 import { Button, ButtonLink, Confirm, cx, Empty, Icon, type IconName, Meter, Notice, PageHeader, Select, Tip, Waiting } from "@/ui/kit";
 import { ChatLink, useChatStatus } from "./chat-app";
 import { describeChatTest } from "@/lib/chat-link";
@@ -114,10 +115,12 @@ export function Live({ run, info, again }: { run: Run; info: Stored; again: () =
   const visiting = run.site !== undefined && run.visits.some((v) => !is(v.status, "waiting")), stage = ending ? "Finishing" : (idle || forChat) && chat ? `Waiting for ${chat}` : idle ? "Waiting for the Mac that started it" : info.status === "queued" && pageLine(info, done) ? pageLine(info, done) : info.status === "queued" && info.place === "cloud" ? lineSays(line) : visiting && done < all ? `${done} of ${plural(all, who.one)} done` : stageOf(run.setup, info.stage) || "Getting ready";
   const [picked, setPicked] = useState<string | null>(null), below = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start", behavior: calm() ? "auto" : "smooth" }));
   const follow = (id: string) => { setPicked(id); below(info.detail ? "live-stage" : `live-${id}`); };
+  const macInfo = useMacInfo(), signIns = useMacSignIns(), lacks = idle && mac && info.mine ? macLacks(macInfo, info, signIns.hosts) : null;
   // In a browser, a test that a Mac plays can't be started again. It says where, and since when it has waited.
-  const whose = info.mine ? "your" : "a teammate’s", how = idle && !mac ? `It has been waiting since ${when(info.updatedAt)}. ${chat ? `To go on, open this test in climbOS on ${whose} Mac and follow the steps for ${chat} there.` : `To go on, open climbOS on ${whose} Mac. It waits up to 7 days.`}${runs ? " If you don’t need it, stop it." : ""}` : null;
+  const whose = info.mine ? "your" : "a teammate’s", how = idle && !mac ? `It has been waiting since ${when(info.updatedAt)}. ${chat ? `To go on, open this test in climbOS on ${whose} Mac and follow the steps for ${chat} there.` : `To go on, open climbOS on ${whose} Mac. It waits up to 7 days.`}${runs ? " If you don’t need it, stop it." : ""}` : lacks;
   const halt: Halt = { ending, held, how, away: (idle || forChat) && !paused ? (chat ? `Waiting for ${chat}` : "Waiting for the Mac that started it") : null, paused: paused ? (info.pause === "owner" && !aiBusy ? "The test is paused" : "The test paused itself") : null };
   const controls = <>
+    {lacks && info.only === "signIn" && <button type="button" className={cx(hillButton, hillDark, "disabled:opacity-45")} disabled={busy} onClick={() => void act(async () => { if (await askMac("signIn", { url: run.setup.url, host: info.host })) signIns.again(); })}><Icon name="user" size={13} />Sign in…</button>}
     {idle && mac && info.mine && <button type="button" className={cx(hillButton, hillDark, "disabled:opacity-45")} disabled={busy} onClick={() => void act(async () => { await playHere(team, info.uuid); again(); })}><Icon name="play" size={13} />Play on this Mac</button>}
     {runs && !idle && !paused && <button type="button" className={cx(hillButton, hillLight, "disabled:opacity-60")} disabled={busy || ending || on !== null} onClick={() => void control("pause")}><Icon name="pause" size={13} />{on ?? "Pause"}</button>}
     {runs && <button type="button" className={cx(hillButton, "border border-current/40 hover:bg-white/10 disabled:opacity-60")} disabled={busy || ending} onClick={() => setAsks(true)}><Icon name="stop" size={13} />Stop</button>}

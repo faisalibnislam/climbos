@@ -5,6 +5,8 @@ import type { Id } from "../convex/_generated/dataModel";
 import { internal as i } from "../convex/_generated/api";
 import { b64url, DAY, MINUTE, sha256 } from "../convex/lib";
 import { charge, cost, CREDIT, DOLLAR, SERVER } from "../convex/money";
+import { isPrivate } from "@climbos/engine";
+import { privateHost } from "../convex/localMcp";
 import schema from "../convex/schema";
 
 const modules = import.meta.glob("../convex/**/*.ts"), NOW = Date.UTC(2027, 0, 11, 9), start = () => convexTest(schema, modules), model = "claude-opus-5-5";
@@ -95,6 +97,9 @@ describe("what is set aside for a question on a Mac", () => {
   });
 });
 
+/** Takes a test for a Mac, whose helper then says its first word: only that shows that it plays. */
+const go = async (t: T, w: Who, uuid: string, mac?: string) => { const { lease } = await t.mutation(i.runs.take, { ...w.me, uuid, ...(mac ? { mac } : {}) }); await t.mutation(i.runs.beat, { uuid, lease }); return lease; };
+
 describe("versions on a Mac", () => {
   test("play one after another, and all their people come for the same reasons", async () => {
     const t = start(), w = await boss(t), [a, b] = ids(2) as [string, string];
@@ -113,7 +118,7 @@ describe("a test that waits for its Mac", () => {
   const drop = (t: T) => t.run(async (c) => { const { dropLostMacs } = await import("../convex/runs"); await dropLostMacs(c); });
   test("is taken up by the Mac that had it, and by another only after a day", async () => {
     const t = start(), w = await boss(t), [a] = ids(1) as [string];
-    await begin(t, w, [a]); await t.mutation(i.runs.take, { ...w.me, uuid: a, mac: "mac-a" });
+    await begin(t, w, [a]); await go(t, w, a, "mac-a");
     // Its Mac went to sleep: nothing says so, but the lease runs out.
     expect((await mine(t, w)).next).toBeNull();
     later(2 * MINUTE);
@@ -122,11 +127,56 @@ describe("a test that waits for its Mac", () => {
     later(DAY);
     expect((await mine(t, w, "mac-b")).next).toMatchObject({ uuid: a });
     // Whoever is first has it, and the other hears so.
-    await t.mutation(i.runs.take, { ...w.me, uuid: a, mac: "mac-b" });
+    await go(t, w, a, "mac-b");
     expect(await code(t.mutation(i.runs.take, { ...w.me, uuid: a, mac: "mac-a" }))).toBe("invalid");
     expect([(await mine(t, w)).next, (await mine(t, w, "mac-b")).next]).toEqual([null, null]);
     // A person may always press the button, on any Mac.
     later(2 * MINUTE); expect(await code(t.mutation(i.runs.take, { ...w.me, uuid: a, mac: "mac-a" }))).toBe("ok");
+  });
+  /** A website test, which a Mac with the sign-in or on the right network alone can play. */
+  const site = (more: object) => ({ body: JSON.stringify({ setup: { mode: "motivation", personas: [{}, {}] } }), ...more });
+  test("never moves to another Mac by itself when only its own can play it: it starts from a sign-in there, or its website is on that Mac's network", async () => {
+    for (const only of [{ signedIn: true }, { host: "localhost" }, { host: "192.168.1.20" }, { host: "shop.local" }, { host: "[::1]" }, { host: "10.0.0.4:3000" }]) {
+      const t = start(), w = await boss(t), [a] = ids(1) as [string];
+      await begin(t, w, [a], site(only)); await go(t, w, a, "mac-a"); later(2 * DAY);
+      expect([(await mine(t, w)).next?.uuid, (await mine(t, w, "mac-b")).next], JSON.stringify(only)).toEqual([a, null]);
+      // A person may press the button there, and is told what is missing.
+      expect(await t.query(i.runs.get, { ...w.me, uuid: a })).toMatchObject({ mac: "mac-a", only: "signedIn" in only ? "signIn" : "network" });
+      expect(await code(t.mutation(i.runs.take, { ...w.me, uuid: a, mac: "mac-b" }))).toBe("ok");
+    }
+    const t = start(), w = await boss(t), [a] = ids(1) as [string];
+    await begin(t, w, [a], site({ host: "10downingstreet.com" })); await go(t, w, a, "mac-a"); later(2 * DAY);
+    expect((await mine(t, w, "mac-b")).next?.uuid).toBe(a); expect((await t.query(i.runs.get, { ...w.me, uuid: a })).only).toBeNull();
+  });
+  test("knows such addresses as the engine does", () => {
+    for (const h of ["localhost", "app.localhost", "shop.local", "nas.home", "a.lan", "b.internal", "c.test", "0.0.0.0", "10.1.2.3", "127.0.0.1", "169.254.1.1", "192.168.0.9", "172.16.0.1", "172.31.0.1", "172.32.0.1", "[::1]", "shop.com", "local.shop.com", "11.1.2.3", "192.169.0.1"]) {
+      expect([h, privateHost(h)]).toEqual([h, isPrivate(`http://${h}/`)]); expect([h, privateHost(`${h}:3000`)]).toEqual([h, isPrivate(`http://${h}:3000/`)]);
+    }
+  });
+  test("nor when its address only turned out to be on that Mac's network, as with a company's own names", async () => {
+    const t = start(), w = await boss(t), [a] = ids(1) as [string];
+    await begin(t, w, [a], site({ host: "intranet.shop.com" })); const lease = await go(t, w, a, "mac-a");
+    await t.mutation(i.runs.near, { uuid: a, lease }); later(2 * DAY);
+    expect([(await mine(t, w)).next?.uuid, (await mine(t, w, "mac-b")).next]).toEqual([a, null]);
+    expect(await code(t.mutation(i.runs.near, { uuid: a, lease: "another".repeat(4) }))).toBe("lost_lease");
+  });
+  test("belongs to a Mac only once it really plays there, and a try that is refused changes neither whose it is nor how long it has waited", async () => {
+    const t = start(), w = await boss(t), [a] = ids(1) as [string];
+    await begin(t, w, [a]); await go(t, w, a, "mac-a"); const was = await run(t, a);
+    // The other Mac tries every few minutes and is refused by its app each time, which nobody hears of here.
+    for (later(2 * DAY); Date.now() < NOW + 6 * DAY; later(DAY / 2)) await t.mutation(i.runs.take, { ...w.me, uuid: a, mac: "mac-b" });
+    expect(await run(t, a)).toMatchObject({ mac: "mac-a", updatedAt: was.updatedAt });
+    expect((await mine(t, w)).next).toMatchObject({ uuid: a });
+    // Busy with another test: its helper gives it back at once, which is a refusal too.
+    const { lease } = await t.mutation(i.runs.take, { ...w.me, uuid: a, mac: "mac-b" }); await t.mutation(i.runs.letGo, { uuid: a, lease, paused: false });
+    expect(await run(t, a)).toMatchObject({ mac: "mac-a", updatedAt: was.updatedAt, status: "queued" });
+    later(1.1 * DAY); await drop(t); expect(await run(t, a)).toMatchObject({ status: "failed", headline: "This test waited 7 days for its Mac, so it ended." });
+  });
+  test("starts to wait anew when it did play, or when its owner did something to it", async () => {
+    const t = start(), w = await boss(t), [a, b] = ids(2) as [string, string];
+    await begin(t, w, [a]); await begin(t, w, [b]); await go(t, w, a, "mac-a"); await t.mutation(i.runs.take, { ...w.me, uuid: b, mac: "mac-a" });
+    later(5 * DAY); await go(t, w, a, "mac-b"); await t.mutation(i.runs.control, { ...w.me, uuid: b, command: "resume" });
+    later(3 * DAY); await drop(t); expect([(await run(t, a)).status, (await run(t, a)).mac, (await run(t, b)).status]).toEqual(["running", "mac-b", "queued"]);
   });
   test("waits for seven days and then counts as stopped, unless a chat app plays it", async () => {
     const t = start(), w = await boss(t), [a, b] = ids(2) as [string, string];
@@ -145,7 +195,7 @@ describe("a test that waits for its Mac", () => {
   });
   test("lets versions follow each other by themselves, on the same Mac", async () => {
     const t = start(), w = await boss(t), [a, b] = ids(2) as [string, string];
-    await begin(t, w, [a, b]); await t.mutation(i.runs.take, { ...w.me, uuid: a, mac: "mac-a" });
+    await begin(t, w, [a, b]); await go(t, w, a, "mac-a");
     expect((await mine(t, w)).next).toBeNull(); await end(t, a);
     expect([(await mine(t, w)).next?.uuid, (await mine(t, w, "mac-b")).next]).toEqual([b, null]);
   });
@@ -156,6 +206,13 @@ describe("a test that waits for its Mac", () => {
     const next = () => t.mutation(i.localMcp.next, { ...w.me, app: "Claude Desktop" });
     await t.run(async (c) => { const r = (await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", a)).unique())!; await c.db.patch(r._id, { status: "paused", pause: "owner" }); });
     expect(await next()).toEqual({ none: true }); await end(t, a, { pause: undefined }); expect(await next()).toMatchObject({ test: b });
+  });
+  test("isn't given to a chat app on another Mac either, when its website is on the network of its own", async () => {
+    const t = start(), w = await boss(t), [a, b] = ids(2) as [string, string], chat = { source: "chat", chat: "Claude Desktop" }, next = (mac?: string) => t.mutation(i.localMcp.next, { ...w.me, app: "Claude Desktop", ...(mac ? { mac } : {}) });
+    await begin(t, w, [a], { ...site({ host: "localhost" }), ...chat }); expect(await next()).toMatchObject({ test: a }); await go(t, w, a, "mac-a"); later(2 * DAY);
+    expect([await next("mac-b"), await next()]).toEqual([{ none: true }, { none: true }]); expect(await next("mac-a")).toMatchObject({ test: a });
+    // What waits behind it isn't held up.
+    await begin(t, w, [b], chat); expect(await next("mac-b")).toMatchObject({ test: b });
   });
   test("is nobody else's, and no browser hears of it", async () => {
     const t = start(), w = await boss(t), [a] = ids(1) as [string]; await begin(t, w, [a]); later(2 * MINUTE);

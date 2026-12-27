@@ -33,7 +33,7 @@ import * as signIns from "./signIns";
 import { eraseRun, payer } from "./teams";
 import { noteAfter } from "./watches";
 import { roomToListen } from "./listen";
-import { macAppIn, mayPlayOnMac, waitingOnMac } from "./localMcp";
+import { lastPlayed, macAppIn, mayPlayOnMac, onlyThere, waitingOnMac } from "./localMcp";
 import { fitsTraffic, sameMix } from "./trafficRules";
 import { CLIPS, EMAILS as EMAIL_MIMES, FETCHED_MIMES, FETCHED_SIZE, MATERIAL, MOST_ASKERS, MOST_CLIP, MOST_FETCHED, MOST_FILES, MOST_MEDIA_FILES, MOST_PICTURE, MOST_SHELF_FILES, OFFICE, PREPARED, SERIES } from "./uploads";
 import { MOST_BODY } from "./sizes";
@@ -105,7 +105,7 @@ export const get = internalQuery({
   args: { token: v.string(), team: teamArg, uuid: v.string(), since: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const { run, user, program } = await find(ctx, args.token, args.team, args.uuid, "runs:read");
-    return { ...(await whole(ctx, run, args.since)), ...costOf(run, { user, program }), /** When what was sent for it is deleted, and since when it is. */ filesUntil: run.filesUntil ?? null, filesGone: run.filesGone ?? null, mine: Boolean(user && run.by === user._id), /** Its site is a competitor's: the team only watches it. */ competitor: Boolean(run.watch) && (await isCompetitor(ctx, run.team, run.host)), /** Show each visitor step by step while it runs. */ detail: await liveViewFor(ctx, user), /** Something is playing it right now. */ held: Boolean(run.lease && (run.leaseUntil ?? 0) > Date.now()) };
+    return { ...(await whole(ctx, run, args.since)), ...costOf(run, { user, program }), /** When what was sent for it is deleted, and since when it is. */ filesUntil: run.filesUntil ?? null, filesGone: run.filesGone ?? null, mine: Boolean(user && run.by === user._id), /** Of the person's own test on a Mac: which Mac had it last, and what only that Mac may have for it. */ ...(user && run.by === user._id && run.place === "mac" ? { mac: run.mac ?? null, only: onlyThere(run) } : { mac: null, only: null }), /** Its site is a competitor's: the team only watches it. */ competitor: Boolean(run.watch) && (await isCompetitor(ctx, run.team, run.host)), /** Show each visitor step by step while it runs. */ detail: await liveViewFor(ctx, user), /** Something is playing it right now. */ held: Boolean(run.lease && (run.leaseUntil ?? 0) > Date.now()) };
   },
 });
 /** The place of a test that waits for a free spot on climbOS's servers, or null when it doesn't. `more` when the line was too long to read to its end. */
@@ -588,20 +588,29 @@ export const take = internalMutation({
     // Versions play one after another, and everybody comes for the same reason as in the first.
     const situations = run.side ? await reasons(ctx, run, { read: 0 }) : null;
     if (situations === "wait") fail("invalid", "The version before this one plays first.");
-    const mac = args.mac?.slice(0, 64);
-    if (mac) {
-      await ctx.db.patch(run._id, { mac });
-      // The versions after it follow here.
-      if (run.pair) for (const r of await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", run.pair)).take(4)) if (r._id !== run._id && r.place === "mac" && !r.mac) await ctx.db.patch(r._id, { mac });
-    }
+    // Its app may still refuse it, so it isn't this Mac's before the first word from there.
+    await ctx.db.patch(run._id, { taking: { ...(args.mac ? { mac: args.mac.slice(0, 64) } : {}), until: run.taking?.until ?? run.leaseUntil ?? 0 } });
     return await hand(ctx, run, situations);
   },
+});
+
+/** The first word from a Mac that took a test says that it really plays there. Only now is it that Mac's, and the versions after it follow. What there is to change on the test itself. */
+async function begun(ctx: MutationCtx, run: Doc<"runs">): Promise<Partial<Doc<"runs">>> {
+  if (!run.taking) return {};
+  const { mac } = run.taking;
+  if (mac && run.pair) for (const r of await ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", run.pair)).take(4)) if (r._id !== run._id && r.place === "mac" && !r.mac) await ctx.db.patch(r._id, { mac });
+  return { taking: undefined, updatedAt: Date.now(), ...(mac ? { mac } : {}) };
+}
+/** The Mac that plays a test found its website at an address of its own or of its network. */
+export const near = internalMutation({
+  args: { uuid: v.string(), lease: v.string() }, returns: v.null(),
+  handler: async (ctx, args) => { const run = await writer(ctx, { uuid: args.uuid, by: { lease: args.lease } }); await ctx.db.patch(run._id, { ...(await begun(ctx, run)), near: true }); return null; },
 });
 
 /** How long a start may take to reach its own Mac before that counts as lost. */
 const STARTING = MINUTE;
 /**
- * What the Mac app goes on with when it opens or wakes: the oldest of this person's tests that waits for a Mac. For a day after it stopped that is only the Mac that had it.
+ * What the Mac app goes on with when it opens or wakes: the oldest of this person's tests that waits for a Mac. For a day after it stopped that is only the Mac that had it, and for good when no other can have what it needs (`onlyThere`).
  * Null while this Mac plays one. `chat` is a test that waits for a chat app, which nobody can call for them, so they are only told.
  */
 export const forMac = internalQuery({
@@ -615,7 +624,7 @@ export const forMac = internalQuery({
     const going = await some(budget(), ctx.db.query("runs").withIndex("by_team_status", (q) => q.eq("team", team._id).eq("place", "mac").eq("status", "running")), 100);
     if (going.some((r) => r.mac === args.mac && r.lease && (r.leaseUntil ?? 0) > now)) return none;
     const called = async (r: Doc<"runs">) => r.name ?? r.title ?? (await calledIn(ctx, team._id, r.host));
-    const next = (await waitingOnMac(ctx, found.user._id, team._id, false)).find((r) => (r.mac ? r.mac === args.mac || Math.max(r.leaseUntil ?? 0, r.updatedAt) < now - DAY : r._creationTime < now - STARTING));
+    const next = (await waitingOnMac(ctx, found.user._id, team._id, false)).find((r) => { const whose = r.mac ?? r.taking?.mac; return whose === args.mac || (!onlyThere(r) && (whose ? lastPlayed(r) < now - DAY : r._creationTime < now - STARTING)); });
     const chat = (await waitingOnMac(ctx, found.user._id, team._id, true))[0];
     return { next: next ? { uuid: next.uuid, what: await called(next) } : null, chat: chat ? { uuid: chat.uuid, what: await called(chat), app: chat.chat ?? "Chat app" } : null };
   },
@@ -733,7 +742,7 @@ export const save = internalMutation({
       if (old) await ctx.db.patch(old._id, { body: x.body, updatedAt: now });
       else await ctx.db.insert("visits", { run: run._id, visit: x.visit, body: x.body, updatedAt: now });
     }
-    const change: Partial<Doc<"runs">> = { updatedAt: now };
+    const change: Partial<Doc<"runs">> = { ...(await begun(ctx, run)), updatedAt: now };
     // Ended by something of climbOS's own, without a report: the team gets its credit back, and the test says so. A person's Stop never gives anything back.
     const broke = args.status !== undefined && ["failed", "interrupted"].includes(args.status) && run.place === "cloud" && run.command !== "cancel" && !run.deletedAt && climbosFault(args.headline);
     const money = broke ? ((await giveBack(ctx, run, { read: 0 })) ? ` ${BACK}` : run.charged ? "" : " It cost nothing.") : "";
@@ -838,7 +847,7 @@ type Side = { body: string; visits: string[] };
 /** `ad` is for the landing page of an ad-to-page test: the ad side. `before` is the same for a campaign: the ad for its page, the page for its emails. Never both. */
 async function hand(ctx: MutationCtx, run: Doc<"runs">, situations: Record<string, string> | null = null, { ad = null, before = null }: { ad?: Side | null; before?: Side | null } = {}, spent: Spent = { read: 0 }) {
   const lease = randomToken(16), now = Date.now();
-  await ctx.db.patch(run._id, { status: "running", lease, leaseUntil: now + LEASE, attempts: run.attempts + 1, updatedAt: now });
+  await ctx.db.patch(run._id, { status: "running", lease, leaseUntil: now + LEASE, attempts: run.attempts + 1, /* A Mac may still refuse it: `begun` says when it plays. */ ...(run.place === "mac" ? {} : { updatedAt: now }) });
   // The test itself comes first. The report to compare it with gets what is left.
   const test = await whole(ctx, run);
   count(spent, { body: test.body }, ...test.visits);
@@ -1110,7 +1119,7 @@ export const beat = internalMutation({
     // "finish" stays until the test's own body says that it is ending (see save), so it isn't lost with a runner that goes away. A runner from before that never says so, and is told each time,
     // which changes nothing for it. A paused test is told once, because "finish" also resumes.
     const again = run.command === "finish" && !run.pause;
-    await ctx.db.patch(run._id, { leaseUntil: Date.now() + LEASE, command: again ? "finish" : undefined });
+    await ctx.db.patch(run._id, { ...(await begun(ctx, run)), leaseUntil: Date.now() + LEASE, command: again ? "finish" : undefined });
     return { command: run.deletedAt ? ("cancel" as const) : (run.command ?? null), limit: run.limit, charged: run.charged };
   },
 });
@@ -1122,7 +1131,7 @@ export const letGo = internalMutation({
     const run = await writer(ctx, { uuid: args.uuid, by: { lease: args.lease } });
     // What its owner asked for since the last beat is for the next host: a test left paused would never hear of it.
     const paused = args.paused && (!run.command || run.command === "pause");
-    await ctx.db.patch(run._id, { lease: undefined, leaseUntil: undefined, status: paused ? "paused" : "queued", ...(paused ? { command: undefined } : {}), attempts: Math.max(0, run.attempts - 1), updatedAt: Date.now() });
+    await ctx.db.patch(run._id, { lease: undefined, leaseUntil: undefined, status: paused ? "paused" : "queued", ...(paused ? { command: undefined } : {}), attempts: Math.max(0, run.attempts - 1), /* A Mac that was busy gives it back without having played it. */ ...(run.taking ? {} : { updatedAt: Date.now() }) });
   },
 });
 
@@ -1134,7 +1143,7 @@ export async function dropLostMacs(ctx: MutationCtx) {
   for (const status of ["running", "queued"] as const) for (const run of await some(budget(4_000_000), ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "mac").eq("status", status)), 200)) {
     // A chat app's test waits for the chat app as long as it takes. It never moves to the paid API.
     if (run.source === "chat") continue;
-    if (run.updatedAt >= before || (run.leaseUntil ?? 0) >= before) continue;
+    if (lastPlayed(run) >= before || (run.leaseUntil ?? 0) >= Date.now()) continue;
     const status = run.done ? ("interrupted" as const) : ("failed" as const);
     await changeBody(ctx, run, (old) => JSON.stringify({ ...(JSON.parse(old) as object), status, failure: LOST_MAC }));
     await ctx.db.patch(run._id, { status, body: undefined, headline: LOST_MAC, lease: undefined, leaseUntil: undefined, updatedAt: Date.now(), ...untilGone(run) });

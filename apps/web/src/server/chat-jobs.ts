@@ -294,10 +294,10 @@ const said = (j: { uuid: string; label: string; step: number; steps: number }, q
   return { text: `JOB ${j.uuid}: ${j.label}. Question ${n}${j.steps > 1 ? ` of about ${j.steps}` : ""}.\n\n${asked.text}\n\nCall submit_job with job "${j.uuid}" and question ${n}.`, images: asked.images };
 };
 /** next_job and submit_job. Errors come back as words the chat app can act on, never as a switch to the paid API. */
-export async function chatTool(who: Who, app: string, tool: string, args: Record<string, unknown>): Promise<ToolAnswer> {
+export async function chatTool(who: Who, app: string, tool: string, args: Record<string, unknown>, /** The Mac it runs on. */ here: { mac?: string } = {}): Promise<ToolAnswer> {
   try {
     if (tool === "next_job") {
-      const n = await cloud("localMcp.next", { ...who, app });
+      const n = await cloud("localMcp.next", { ...who, app, ...here });
       if ("test" in n) return { text: `A test of ${n.host} is waiting.`, play: n.test };
       if ("none" in n) return { text: "Nothing is waiting in climbOS. Tell the person what you did, or ask what to test." };
       return said(n.job, parse<Request>(n.job.question, null as never));

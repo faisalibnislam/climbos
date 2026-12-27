@@ -23,7 +23,7 @@ async function fakeCloud(o: { /** The ad side of an ad-to-page test, as the clou
   const who = o.model ?? "claude-opus-5-5", run = newRun("0D9F2C4E-1111-4222-8333-000000000001", { url: o.url, mode: "blind", task: "", devices: "desktop", personas: people, signedIn: false, spendLimit: 5, visitorModel: who, reportModel: who, prepareModel: o.model, parallelVisitors: 2, ...(second.length ? { confirm: { personas: second } } : {}) });
   const files = await server(() => ({ type: "application/json", body: '{"storageId":"f1"}' }));
   const db = {
-    body: JSON.stringify({ ...run, visits: [] }), visits: new Map<string, string>(), status: "queued", pause: null as string | null, lease: "", command: null as string | null, stage: "", score: null as number | null, done: 0, images: [] as string[],
+    body: JSON.stringify({ ...run, visits: [] }), visits: new Map<string, string>(), status: "queued", pause: null as string | null, lease: "", command: null as string | null, stage: "", score: null as number | null, done: 0, images: [] as string[], near: 0,
     balance: o.balance ?? 10_000_000, held: 0, charged: 0, limit: o.limit ?? 10_000_000, holds: new Map<string, number>(), calls: [] as string[], saves: [] as Any[], statuses: [] as string[], leases: 0, files,
     run: () => ({ ...(JSON.parse(db.body) as Run), visits: everyVisit((JSON.parse(db.body) as Run).setup, [...db.visits.values()].map((v) => JSON.parse(v) as Visit)) }),
   };
@@ -36,6 +36,7 @@ async function fakeCloud(o: { /** The ad side of an ad-to-page test, as the clou
       return { lease: db.lease, uuid: run.id, body: db.body, visits: [...db.visits].map(([visit, body]) => ({ visit, body })), command, previous: null, ad: o.ad ?? null, before: o.before ?? null, leanings: o.leanings ?? [] };
     },
     "runs.beat": () => { const command = db.command; db.command = null; return { command, limit: db.limit, charged: db.charged }; },
+    "runs.near": () => { db.near++; },
     "runs.letGo": (a) => { Object.assign(db, { status: a.paused ? "paused" : "queued", lease: "" }); },
     "runs.save": (a) => {
       db.saves.push(a);
@@ -535,6 +536,8 @@ describe("tests on a Mac", () => {
     expect(m.db.run().analysis!.findings).toHaveLength(1);
     expect(m.db.charged).toBe(m.claude.requests.length * (1000 * 4 + 100 * 20) * 1.5);
     expect(m.said.map((s) => s.event)).toEqual(["started", "ended"]);
+    // The website is on this Mac, so climbOS hears that no other can go on with it.
+    expect(m.db.near).toBe(1);
     expect(new Set(m.secrets)).toEqual(new Set([""])); // no sign-in ever reaches the helper
   }, 90_000);
   test("a Page test is named by its title in the Mac app and the chat app, never by the scene's address", async () => {

@@ -5,7 +5,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 const asked = vi.hoisted(() => [] as [string, Record<string, unknown>][]);
 vi.mock("./call", async (original) => ({ ...(await original<object>()), call: async (name: string, args: Record<string, unknown>) => {
   asked.push([name, args]);
-  if (name === "runs.take") return { test: { body: JSON.stringify({ setup: { url: "https://larkfield.example/" } }) }, gateway: "g" };
+  if (name === "runs.take") return { test: { lease: "L".repeat(16), body: JSON.stringify({ setup: { url: "https://larkfield.example/" } }) }, gateway: "g" };
   return name === "tests.startAudiences" ? { runs: ["r1", "r2"] } : { uuid: "r1" };
 } }));
 const sets = [{ id: "a", name: "A" }, { id: "b", name: "B" }];
@@ -68,4 +68,11 @@ test("stopping it stops the Mac too, at once", async () => {
   const stop = new AbortController(), { got, mac } = await inside({ hear: true }, (m) => { if (m.args.do !== "end") return null; stop.abort(new Error("Another file")); return new Promise(() => {}); });
   await expect(mac.hear("video", 900, clips, { signal: stop.signal, progress: () => {} })).rejects.toThrow("Another file");
   expect(got.at(-1)!.args).toEqual({ do: "stop", id: got[0]!.args.id });
+});
+test("a test the app refuses goes back at once, so it can be tried again after a sign-in", async () => {
+  const sent: unknown[] = []; vi.stubGlobal("location", { origin: "https://climbos.app" }); vi.stubGlobal("fetch", async (to: string, o: { body: string }) => { sent.push([to, JSON.parse(o.body)]); return new Response("{}"); });
+  const { mac } = await inside({ mac: "mac-b" }, () => { throw new Error("Sign in to the website on this Mac first."); });
+  await expect(mac.playHere("t1" as never, "r1")).rejects.toThrow("Sign in to the website on this Mac first.");
+  expect(sent).toEqual([["/api/lease", { fn: "runs.letGo", args: { uuid: "r1", lease: "L".repeat(16), paused: false } }]]);
+  vi.unstubAllGlobals();
 });

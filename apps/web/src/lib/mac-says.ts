@@ -8,7 +8,7 @@ import type { Persona } from "@climbos/engine";
  * `reads` by those that play what is met part by part (writing, video and sound, quick looks, ideas and shelves) and versions of it one after another, `battle` by those that play a Competitor Battle,
  * `screenReader` by those that play people who use a screen reader, `confirm` by those that play the second group that confirms findings.
  */
-export type MacInfo = { version?: string; pages?: boolean; emails?: boolean; ads?: boolean; social?: boolean; docs?: boolean; more?: boolean; screenReader?: boolean; confirm?: boolean; panels?: boolean; reads?: boolean; battle?: boolean; carriesOn?: boolean } | null | undefined;
+export type MacInfo = { version?: string; pages?: boolean; emails?: boolean; ads?: boolean; social?: boolean; docs?: boolean; more?: boolean; screenReader?: boolean; confirm?: boolean; panels?: boolean; reads?: boolean; battle?: boolean; carriesOn?: boolean; /** The name this Mac made up for itself. */ mac?: string } | null | undefined;
 /** Whether the Mac app plays Page tests, on this Mac or with a chat app. Only its own word counts: missing, older or still asking is no. */
 export const macPlaysPages = (info: MacInfo) => info?.pages === true;
 /** Whether the Mac app plays newsletter and cold email tests, in the same way. */
@@ -29,6 +29,10 @@ export const macPlaysBattles = (info: MacInfo) => info?.battle === true;
 export const macUnheard = (info: MacInfo, people: Persona[]) => (info?.screenReader !== true && people.some((p) => p.need === "screenReader") ? "Update the climbOS app to play people who use a screen reader here." : null);
 /** What the Mac app said it plays, as every way to start a test on it passes on. The server refuses what is missing. */
 export const macSays = (info: MacInfo) => ({ macPages: macPlaysPages(info), macEmails: macPlaysEmails(info), macAds: macPlaysAds(info), macSocial: macPlaysSocial(info), macDocs: macPlaysDocs(info), macScreenReader: info?.screenReader === true, ...(macPlaysMore(info) ? { macMore: true } : {}), ...(macPlaysReads(info) ? { macReads: true } : {}), ...(macPlaysBattles(info) ? { macBattles: true } : {}) });
+/** What this Mac lacks for a test that waits for the Mac it was on, or null. Somebody may play it here all the same: nobody but them knows which websites this Mac reaches. `hosts` are the sign-ins here, null while they are asked for. */
+export const macLacks = (info: MacInfo, t: { host: string; mac: string | null; only: "signIn" | "network" | null }, hosts: string[] | null) =>
+  t.only === "signIn" ? (hosts && !hosts.includes(t.host) ? `This test starts signed in to ${t.host}, and this Mac has no sign-in for it. Sign in here first, then play it.` : null)
+  : t.only === "network" && info && info.mac !== t.mac ? `${t.host} is on the network of the Mac that had this test. Play it here only when this Mac can open it too.` : null;
 /** Whether the Mac app plays the second group that confirms a test's findings. 1.7.2 and older ignore it. */
 export const macPlaysConfirm = (info: MacInfo) => info?.confirm === true;
 /** Whether the Mac app said its helper plays panel tests. */
