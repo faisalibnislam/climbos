@@ -77,11 +77,28 @@ export function readNumber(typed: string): number | null {
   const n = Number(t.replace(/,/g, ""));
   return Number.isFinite(n) ? n : null;
 }
-/** A whole or decimal number, kept in range when the person leaves it. */
-export function NumberField({ label, value, onChange, min, max, prefix, className }: { label: string; value: number; onChange: (v: number) => void; min: number; max: number; prefix?: string; className?: string }) {
-  const [typed, setTyped] = useState<string | null>(null);
-  const done = () => { if (typed !== null) { const n = readNumber(typed); if (n !== null) onChange(Math.min(max, Math.max(min, n))); setTyped(null); } };
-  return <Field label={label} inputMode="decimal" value={typed ?? `${prefix ?? ""}${value.toLocaleString("en-US", { maximumFractionDigits: 6 })}`} onFocus={() => setTyped(String(value))} onChange={setTyped} onBlur={done} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} className={cx("!w-24 text-right tabular-nums", className)} />;
+/**
+ * A whole or decimal number. The whole of it is selected when the field is entered, so typing replaces it. A number under the least becomes the least when the person leaves.
+ * One above the most is never taken: a limit that nobody typed could cost a lot. The field says so and keeps what was typed until it is changed.
+ */
+export function NumberField({ label, value, onChange, min, max, prefix, className, live, onWrong }: { label: string; value: number; onChange: (v: number) => void; min: number; max: number; prefix?: string; className?: string; /** Tells each number that fits while it is typed, where the page around it changes with it: a button that moves as the field is left is missed by the finger. */ live?: boolean; /** Told why the number can't be taken, and null once it can. For a form whose button waits for it. */ onWrong?: (why: string | null) => void }) {
+  const [typed, setTyped] = useState<{ text: string; /** What stood when the field was left with a number that isn't taken. */ left?: number } | null>(null), [entered, setEntered] = useState(0), input = useRef<HTMLInputElement | null>(null), before = useRef(value), byMouse = useRef(false);
+  const said = (n: number) => `${prefix ?? ""}${n.toLocaleString("en-US", { maximumFractionDigits: 6 })}`, tooMuch = (text: string) => (readNumber(text) ?? 0) > max;
+  // Set from elsewhere meanwhile, such as with another kind of test: what was refused is out of date.
+  const now = typed?.left !== undefined && typed.left !== value ? null : typed, wrong = now && tooMuch(now.text) ? `At most ${said(max)}` : null, tell = useRef(onWrong);
+  tell.current = onWrong;
+  useEffect(() => { tell.current?.(wrong); }, [wrong]);
+  useEffect(() => () => tell.current?.(null), []);
+  // After the comma is gone from it: a changed text loses its selection, except in Safari.
+  useLayoutEffect(() => { if (entered) input.current?.select(); }, [entered]);
+  const change = (text: string) => { setTyped({ text }); const n = readNumber(text); if (live && n !== null && n >= min) { const to = n > max ? before.current : n; if (to !== value) onChange(to); } };
+  const done = () => { if (!now) return setTyped(null); if (tooMuch(now.text)) return setTyped({ text: now.text, left: value }); const n = readNumber(now.text); if (n !== null) onChange(Math.max(min, n)); setTyped(null); };
+  const field = <Field label={label} inputMode="decimal" aria-invalid={wrong ? true : undefined} value={now?.text ?? said(value)} onChange={change} onBlur={done}
+    onFocus={(e) => { input.current = e.currentTarget; before.current = value; setTyped({ text: now?.text ?? String(value) }); setEntered((n) => n + 1); }}
+    // The mouse puts its caret in only after the field was entered, so the click that enters it selects once more. The next one is for a place in the number.
+    onMouseDown={(e) => { byMouse.current = document.activeElement !== e.currentTarget; }} onMouseUp={(e) => { const f = e.currentTarget; if (byMouse.current && f.selectionStart === f.selectionEnd) { e.preventDefault(); f.select(); } byMouse.current = false; }}
+    onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} className={cx("!w-24 text-right tabular-nums", wrong && "!border-amber", className)} />;
+  return <span className="inline-flex flex-col items-end gap-1">{field}{wrong && <span role="alert" className="max-w-44 text-right text-meta text-amber">{wrong}{now!.left !== undefined && !onWrong && `. It is still ${said(value)}.`}</span>}</span>;
 }
 export function Search({ value, onChange, placeholder, className, ...p }: { value: string; onChange: (v: string) => void; placeholder: string } & Omit<ComponentProps<"input">, "value" | "onChange" | "height">) {
   return (

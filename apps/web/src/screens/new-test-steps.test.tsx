@@ -149,3 +149,21 @@ describe("the address of the page", () => {
   });
   test("anything else opens the first step", async () => { await open("?step=9"); expect(step()).toBe(1); });
 });
+
+describe("a number above the most", () => {
+  const over = async (label: string, text: string) => { await act(async () => document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!.focus()); await type(label, text); await act(async () => document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!.blur()); };
+  test("is never made the limit, and Start waits until it is put right", async () => {
+    draft.now = { ...blank(), address: "larkmoor.example" };
+    await open("?step=3"); await over("Credits to pause and ask at", "2000500");
+    expect(draft.now.limit ?? 20).toBe(20); expect(start().disabled).toBe(true);
+    expect(find("button", "The limit can be at most 50,000 credits.")).toBeDefined();
+    await over("Credits to pause and ask at", "500");
+    expect(start().disabled).toBe(false); await click("button", "Start test");
+    expect(starts()[0]![1]).toMatchObject({ spendLimit: 5 });
+  });
+  test("of visitors keeps the step until it is put right", async () => {
+    draft.now = { ...blank(), address: "larkmoor.example", count: 7 };
+    await open("?step=2"); await over("Number of visitors", "700"); await click("button", "Next");
+    expect(step()).toBe(2); expect(draft.now.count).toBe(7); expect(document.activeElement?.getAttribute("aria-label")).toBe("Number of visitors");
+  });
+});

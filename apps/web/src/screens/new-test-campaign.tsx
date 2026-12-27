@@ -75,7 +75,7 @@ const CostRow = ({ id, name, note, price }: { id: string; name: string; note?: s
 export function CampaignForm({ d, set }: { d: Draft; set: (part: Partial<Draft>) => void }) {
   const { team, me } = useApp(), router = useRouter(), { sets } = useSets(), { data: t } = useData("teams.get", { team }), { data: credit } = useData("credits.balance", { team }), { busy: working, error, setError, act } = useAct();
   // Still busy while the next page opens, so a second press can't start it twice.
-  const [leaving, leave] = useTransition(), busy = working || leaving, [custom, setCustom] = useState(false);
+  const [leaving, leave] = useTransition(), busy = working || leaving, [custom, setCustom] = useState(false), /* A number of people above the most isn’t taken, and Start waits for another. */ [over, setOver] = useState<string | null>(null);
   const c = d.campaign!, ad = partOf(d, c.ad), emails = partOf(d, "sequence"), social = c.ad === "socialAd";
   const change = (part: Partial<Draft>) => { setError(null); set(part); };
   const form = (type: AdType | "sequence", part: PartDraft): FormProps => ({
@@ -97,7 +97,7 @@ export function CampaignForm({ d, set }: { d: Draft; set: (part: Partial<Draft>)
   const total = prices && { likely: cent(prices.reduce((a, p) => a + p.likely, 0)), most: cent(prices.reduce((a, p) => a + p.most, 0)) };
   const pauses = prices?.some((p) => p.likely > p.most) ? "With this limit the campaign is likely to pause and ask before it is done." : null;
   const usual = Math.min(MOST_LIMIT, Math.round(((t?.defaults.spendLimit ?? 20 * DOLLAR) / DOLLAR) * 3)), broke = credit !== undefined && !own && credit.balance <= 0;
-  const why = d.place === "mac" ? SERVERS : adWhy(ad) ?? socialWhy(ad) ?? moreWhy(emails, count) ?? (few ? FEW : noLimit ?? (broke ? "The team has no credits." : null)), held = !t || why !== null;
+  const why = d.place === "mac" ? SERVERS : adWhy(ad) ?? socialWhy(ad) ?? moreWhy(emails, count) ?? (few ? FEW : over ? `${over} people can take part.` : noLimit ?? (broke ? "The team has no credits." : null)), held = !t || why !== null;
 
   const start = () => act(async () => {
     const same = { mode: "motivation" as const, task: "", set: group.id, count, devices: plays.devices, ownLanguage: d.ownLanguage || undefined };
@@ -145,7 +145,7 @@ export function CampaignForm({ d, set }: { d: Draft; set: (part: Partial<Draft>)
                 <Row title="Who takes part" note="A campaign uses one group."><Select label="Who takes part" value={group.id} options={sets.map((s) => s.id)} title={(id) => sets.find((s) => s.id === id)?.name ?? ""} onChange={(id) => change({ set: id, sets: [] })} /></Row>
                 <Pad><Glance set={group} /></Pad>
                 {few ? <Row title="Number of people" note={FEW}><span className="text-fg-2">{plural(most, "person", "people")} in this group</span></Row>
-                  : <Row title="Number of people" note={`At least ${LEAST_PEOPLE}, so some reach the emails. Up to ${most} in this group.`}>{(custom || !COUNTS.includes(count)) && <NumberField label="Number of people" min={LEAST_PEOPLE} max={most} value={count} onChange={(n) => change({ count: Math.round(n) })} />}<Select label="Number of people" value={custom || !COUNTS.includes(count) ? CUSTOM : count} options={[...COUNTS.filter((n) => n <= most), CUSTOM]} title={(n) => (n === CUSTOM ? "Custom" : String(n))} onChange={(n) => { setCustom(n === CUSTOM); if (n !== CUSTOM) change({ count: n }); }} /></Row>}
+                  : <Row title="Number of people" note={`At least ${LEAST_PEOPLE}, so some reach the emails. Up to ${most} in this group.`}>{(custom || !COUNTS.includes(count)) && <NumberField label="Number of people" min={LEAST_PEOPLE} max={most} value={count} onChange={(n) => change({ count: Math.round(n) })} onWrong={setOver} />}<Select label="Number of people" value={custom || !COUNTS.includes(count) ? CUSTOM : count} options={[...COUNTS.filter((n) => n <= most), CUSTOM]} title={(n) => (n === CUSTOM ? "Custom" : String(n))} onChange={(n) => { setCustom(n === CUSTOM); if (n !== CUSTOM) change({ count: n }); }} /></Row>}
                 <Row title="Devices" note={plays.why}>{plays.why ? <span className="text-fg-2">{title("devices", plays.devices)}</span> : <Select label="Devices" value={d.devices} options={ids<Devices>("devices")} title={(id) => title("devices", id)} onChange={(devices) => change({ devices })} />}</Row>
                 <Row title="Think in their own language" note="People who grew up with another language think in it. Reports stay in English."><Switch label="Think in their own language" on={d.ownLanguage} onChange={(ownLanguage) => change({ ownLanguage })} /></Row>
               </Card>
