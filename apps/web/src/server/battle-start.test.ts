@@ -121,6 +121,22 @@ describe("the name of a website", () => {
     pages["https://plain.example/"] = html("<title>Welcome to the best place for everything you could ever want to brew at home</title>");
     expect((await name("https://plain.example/")).name).toBe("");
   });
+  test("is read with www in front when nothing answers without it, and buyers are sent there too", async () => {
+    const dead = () => { throw new TypeError("fetch failed"); };
+    pages = { "https://quillbeck.example/robots.txt": dead, "https://quillbeck.example/": dead, "https://www.quillbeck.example/": html("<title>Quillbeck</title>") };
+    expect(await name("https://quillbeck.example/")).toEqual({ name: "Quillbeck", leads: "https://www.quillbeck.example/", instead: true });
+    const { battle } = await setup(asked());
+    expect(battle!.sites.map((s) => s.url)).toEqual(["https://larkmoor.example", "https://www.quillbeck.example/", "https://umberfield.example/shop"]);
+    // An answer that says no is an answer, and another subdomain has no www of its own.
+    pages["https://quillbeck.example/robots.txt"] = () => new Response("User-agent: *\nDisallow: /");
+    expect(await name("https://quillbeck.example/")).toEqual({ name: "", leads: null });
+    pages["https://shop.quillbeck.example/robots.txt"] = dead; opened = [];
+    expect(await name("https://shop.quillbeck.example/")).toEqual({ name: "", leads: null });
+    expect(opened.some((u) => u.includes("www."))).toBe(false);
+    // Neither answers: the address stays as it was typed.
+    pages = { "https://quillbeck.example/robots.txt": dead, "https://www.quillbeck.example/robots.txt": dead };
+    expect(await name("https://quillbeck.example/")).toEqual({ name: "", leads: null });
+  });
   test("is a name and never a claim, whatever the page says of itself", async () => {
     const called = async (host: string, head: string) => { pages[`https://${host}/`] = html(head); return (await name(`https://${host}/`)).name; }, says = (t: string) => `<meta property="og:site_name" content="${t}">`;
     for (const [t, want] of [["Quill, rated #1", "Quill"], ["Quill – the best pens", "Quill"], ["Quill - trusted by 5000 shops", "Quill"], ["Quill | Official Site", "Quill"], ["Quill: pens", "Quill"], ["Quill Official", "Quill"], ["Quill #1 in feathers", "Quill"], ["Quill (best of 2026)", "Quill"], ["The best pens", ""], ["Official Quill", ""], ["#1 pens", ""], ["Quill\n  and   Ink", "Quill and Ink"], ["Coca-Cola", "Coca-Cola"]] as const)

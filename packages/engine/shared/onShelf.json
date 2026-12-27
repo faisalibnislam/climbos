@@ -1,10 +1,10 @@
 {
   "packaging": [
-    { "name": "Plainday", "price": 0.7, "line": "Does what it says", "text": "A plain pack in one colour. The back says what is in it and how to use it, in small print, with a number to call." },
-    { "name": "Fennimoor", "price": 1.22, "line": "Made the old way", "text": "A drawing of a workshop on the front. The back tells the story of the family who started it, and only the last line says what is in it." },
+    { "name": "Plainday", "price": 0.7, "line": "Good, and costs less", "text": "A plain pack in one colour. The back lists all that is in it in clear, large print, says how to use it, and gives a number to call. It doesn’t say where it comes from." },
+    { "name": "Fennimoor", "price": 1.22, "line": "Made the old way", "text": "A drawing of a workshop on the front. The back says who makes it and where, and carries a quality mark with a number to look up. What is in it stands at the bottom." },
     { "name": "Taviso", "price": 0.86, "line": "New and improved", "text": "Bright, with a large star that says “new”. The back lists five promises and doesn’t say what was improved." },
-    { "name": "Ostrand & Lane", "price": 1.45, "line": "For those who notice", "text": "Heavy paper and very few words. The back says where it was made and that it is made in small numbers." },
-    { "name": "Quillmere", "price": 1.1, "line": "For every day", "text": "The front shows it in use on a kitchen table. The back has three short steps with pictures, and says which parts of the pack can be recycled." }
+    { "name": "Ostrand & Lane", "price": 1.45, "line": "For those who notice", "text": "Heavy paper and very few words. The back says that it is made in small numbers, what is in it, and that you get your money back if you don’t like it." },
+    { "name": "Quillmere", "price": 1.1, "line": "Liked better by 8 in 10", "text": "The front says that 8 in 10 people liked it better in a blind comparison, and the back says who asked them and when. Under that, in clear print, what is in it and three short steps with pictures." }
   ],
   "listing": [
     { "name": "Plainday", "price": 0.7, "rating": -0.4, "line": "Simple and cheap", "text": "Two pictures on white. Comes in four to six days. Sending it back costs extra. Many reviews call it good for the money, and some say that it came badly packed." },

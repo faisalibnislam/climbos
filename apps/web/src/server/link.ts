@@ -140,11 +140,14 @@ export const namesOffice = (typed: string): boolean => { const url = webAddress(
  * Whether a website's robots.txt lets climbOS open this address: a file that allows it, or none at all. Anything that can't be read, such as a
  * server error or a file over 500 KB, isn't permission. Never throws.
  */
-export async function robotsAllow(address: string, signal: AbortSignal): Promise<boolean> {
+export const robotsAllow = async (address: string, signal: AbortSignal): Promise<boolean> => (await robotsAt(address, signal)) === "yes";
+/** The same, with whether nothing answered there at all, as at a bare address whose website only lives behind www. */
+export async function robotsAt(address: string, signal: AbortSignal): Promise<"yes" | "no" | "silent"> {
   try {
     const url = new URL(address), path = url.pathname + url.search;
+    let inside = false;
     const answer = await fetchPublic(new URL("/robots.txt", url).href, { allowed: (m) => !m || m.startsWith("text/"), most: 500 * 1024, seconds: 5, accept: "text/plain", signal })
-      .then((r) => ({ status: 200, text: new TextDecoder().decode(r.bytes) }), (e: Refused) => (e.status ? { status: e.status, text: "" } : null));
-    return robotsSay(answer, path) === "yes";
-  } catch { return false; }
+      .then((r) => ({ status: 200, text: new TextDecoder().decode(r.bytes) }), (e: Refused) => { inside = Boolean(e.inside); return e.status ? { status: e.status, text: "" } : null; });
+    return answer === null && !inside ? "silent" : robotsSay(answer, path) === "yes" ? "yes" : "no";
+  } catch { return "no"; }
 }

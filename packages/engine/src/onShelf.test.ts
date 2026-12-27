@@ -171,3 +171,13 @@ describe("what shoppers are told", () => {
     }
   });
 });
+
+describe("the made-up packages around it", () => {
+  it("are rivals somebody could well choose: most say plainly what is in them, and one or more has proof", () => {
+    const all = E.readShelf({ type: "shelf", title: "Norrland", files: [], fields: { form: "packaging", what: "oat drink", price: "£2.49" } }).things.filter((t) => !t.own);
+    expect(all).toHaveLength(5);
+    expect(all.filter((t) => /what is in it|all that is in it/i.test(t.text!)).length).toBeGreaterThanOrEqual(4);
+    expect(all.filter((t) => /look up|who asked them|money back/.test(t.text!)).length).toBeGreaterThanOrEqual(3);
+    expect(all.filter((t) => /small print|doesn’t say what/.test(t.text!)).length).toBeLessThanOrEqual(1);
+  });
+});

@@ -9,7 +9,7 @@ import { BUYERS, battleSites, MOST_GOAL, MOST_OTHERS, MOST_SITE_NAME, MOST_TERMS
 import { costsOf } from "@/lib/costs";
 import { roomFor, siteCost } from "@/lib/more-cost";
 import { CloudError } from "./cloud";
-import { address, fetchPublic, robotsAllow } from "./link";
+import { address, fetchPublic, robotsAllow, robotsAt } from "./link";
 import type { Start, StartInput, Who } from "./tests";
 
 const bad = (message: string): never => { throw new CloudError("invalid", message); };
@@ -47,13 +47,23 @@ function plainName(said: string, host: string): string {
   if (/^(?:the|an?|our|your)?$/i.test(name)) return "";
   return letters.length <= MOST_SITE_NAME ? name : letters.slice(0, MOST_SITE_NAME + 1).join("").replace(/\s+\S*$|\S$/, "");
 }
+/** A name and its ending, such as quill.com or quill.co.uk, without anything in front. */
+const BARE = /^[^.]+\.(?:[^.]{2,}|(?:co|com|org|net|gov|edu|ac)\.[^.]{2})$/i;
 /** What a website calls itself, and where its address leads when that is somewhere else. Its robots.txt is asked before each address on the way, and it is opened once. Whatever goes wrong, the name is left to the person. */
-export async function siteNamed(typed: string, signal: AbortSignal): Promise<{ name: string; leads: string | null }> {
+export async function siteNamed(typed: string, signal: AbortSignal): Promise<{ name: string; leads: string | null; /** Nothing answers at the typed address, and the website is found with www in front. */ instead?: true }> {
   const none = { name: "", leads: null }, from = webAddress(typed);
   if (!from || isPrivate(from)) return none;
   let at = from;
   try {
-    if (!(await robotsAllow(from, signal))) return none;
+    const says = await robotsAt(from, signal);
+    if (says === "silent" && BARE.test(new URL(from).hostname)) {
+      const url = new URL(from);
+      url.hostname = `www.${url.hostname}`;
+      if ((await robotsAt(url.href, signal)) === "silent") return none;
+      const { name, leads } = await siteNamed(url.href, signal);
+      return { name, leads: leads ?? url.href, instead: true };
+    }
+    if (says !== "yes") return none;
     const page = await fetchPublic(from, { allowed: (m) => m === "text/html", most: MOST_PAGE, seconds: SECONDS, accept: "text/html", signal, before: async (next) => { at = next; if (!(await robotsAllow(next, signal))) throw new CloudError("invalid", ""); } });
     const { title, meta } = pageFacts(decodeHtml(htmlInCharset(page.bytes, page.charset)));
     const host = hostOf(at), names = [meta["og:site_name"], meta["application-name"], nameIn(oneLine(title), host)].map((t) => plainName(t ?? "", host));
@@ -82,7 +92,8 @@ export async function battlePrepared(who: Who, i: StartInput & { battle: z.infer
   if (missed) return bad(missed);
   if (!start.models && (i.visitorModel || i.reportModel)) return bad("This team can’t choose the AI model. Leave visitor_model and report_model out.");
   // Last, since it opens the websites: two addresses can lead to one website. One that doesn't answer now is left to the check before the first buyer.
-  const signal = AbortSignal.timeout(12_000), led = new Map((await Promise.all(sites.map(async (s) => [s.id, (await siteNamed(s.url, signal)).leads] as const))).flatMap(([id, to]) => (to ? [[id, to] as const] : []))), same = twice(sites, led);
+  const signal = AbortSignal.timeout(12_000), found = await Promise.all(sites.map(async (s) => ({ s, at: await siteNamed(s.url, signal) }))), led = new Map(found.flatMap(({ s, at }) => (at.leads ? [[s.id, at.leads] as const] : []))), same = twice(sites, led);
+  for (const { s, at } of found) if (at.instead) s.url = at.leads!;
   if (same) return bad(same);
   // Several websites take more than one, so the usual limit makes room for it, as on the form.
   const limit = i.spendLimit ?? Math.max(defaults.spendLimit / DOLLAR, roomFor(siteCost(costsOf(use, mac), people.length, likelyVisit({ battle: { sites } })))), audience = { set: from.id, name: cut(from.name, 80) };
