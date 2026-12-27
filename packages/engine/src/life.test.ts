@@ -7,7 +7,8 @@ const plain = E.personas[0]!;
 const life: E.Life = { place: "village", region: "Sylhet", home: "with a partner and two children", net: "slow", schooling: "vocational", pays: ["bKash", "cash on delivery"], speaks: ["Hindi"], faith: "Muslim",
   habits: { food: "You don't eat pork or drink alcohol.", public: "You want better roads before new airports." } };
 const nadia: E.Persona = { ...plain, life };
-const HOMES = ["website", "page", "prototype", "appListing", "productEmail", "searchAd"];
+/** A quick look is among them for the languages people speak: a name can mean something else there. */
+const HOMES = ["website", "page", "prototype", "appListing", "productEmail", "searchAd", "look"];
 const kinds = Object.values(E.KINDS) as E.Kind[];
 
 describe("a person's life", () => {
