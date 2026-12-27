@@ -7,6 +7,7 @@ import { limitSaid } from "@/lib/format";
 import { costsOf, readingOf } from "@/lib/costs";
 import { confirmCost, confirmReading, meanReading, readingCost, roomFor, siteCost, type Reading } from "@/lib/more-cost";
 import { adSummary, sheetText, stopsSummary, unsorted, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isMore, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit, likelyVisit, NETS, PLACES, SCHOOLING, TOPICS, type Topic, takesBlanks, fillAd, withoutRivals, type Where } from "@climbos/engine";
+import { namesOf, NOTHING, results, wanted } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
 import { EMAILS, MOST_FILES, MOST_MEDIA_FILES, MOST_SHELF_FILES, mimeOf } from "@climbos/cloud/uploads";
 import { decodeHtml, emailOf, htmlInCharset, previewOf, textOf, titleOf, TOO_BIG, type Email, type EmailFile } from "@climbos/email";
@@ -16,6 +17,7 @@ import { isNamed } from "@climbos/cloud/named";
 import { homed, homeOf } from "./home";
 import { partsReport } from "./parts-report";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
+import { BATTLE_ONE_GROUP, battleInput, battlePrepared } from "./battle-start";
 import { adSubject, anotherPage, checkedAd, pageFits, type AdStart, type Kept } from "./ad-start";
 import { adShare, audienceShares, pageCost, writingCost } from "@/lib/ad-limits";
 import { NO_TASK, quickLimit } from "@/lib/doc-words";
@@ -122,6 +124,8 @@ export const startInput = z.object({
   /** Two or more groups: an audience test, one test per group. `count` is visitors for each, unless `counts` has its own. */
   sets: z.array(z.string().max(64)).max(MOST_AUDIENCES).optional(),
   counts: z.record(z.string().max(64), z.number().int().min(1).max(50)).optional(),
+  /** Buyers visit `url` and its competitors, and choose one or none (battle-start.ts). It is a test of its own. */
+  battle: battleInput.optional(),
   /** How many pages the site's own checks look at. Past five, robots.txt is respected. */
   pages: z.number().int().min(1).max(MOST_PAGES).optional(),
   /** A second group of 3 plays the same test, and the findings both groups hit are marked. */
@@ -495,6 +499,7 @@ async function panelOf(who: Who, id: string, host: string) {
 export async function prepare(who: Who, input: StartInput, start: Start, resolved?: Subject, gate?: Gate) {
   const found = startInput.safeParse(input);
   if (!found.success) return bad(readable(found.error));
+  if (found.data.battle) return await battlePrepared(who, { ...found.data, battle: found.data.battle }, start, (id) => groupOf(who, id), (people) => macMisses(people, who), EVERYDAY);
   const { defaults, use, models: chooses, pays } = start, i = found.data, url = i.subject && isNamed(i.url) ? i.url : address(i.url, who.place === "mac"), social = isSocial(i.subject?.type), others = i.versions ?? [], mac = who.place === "mac";
   if (i.panel) {
     if (i.sets?.length || i.confirm || i.other || others.length || i.landing) return bad(PANEL_ALONE);
@@ -612,6 +617,7 @@ export function audiencesOf(input: StartInput) {
   if (!asked.success) return bad(asked.error.issues[0]?.code === "too_big" ? `Choose at most ${MOST_AUDIENCES} audiences.` : readable(asked.error));
   const sets = [...new Set(asked.data ?? [])];
   if (sets.length < 2) return null;
+  if (input.battle) return bad(BATTLE_ONE_GROUP);
   if (input.panel) return bad(PANEL_ALONE);
   if (input.landing) return bad(LANDING_ONE_GROUP);
   if (input.versions?.length) return bad(VERSIONS_ONE_GROUP);
@@ -626,6 +632,7 @@ export function audiencesOf(input: StartInput) {
  */
 export async function prepareAudiences(who: Who, input: StartInput, start: Start, sets: string[], gate?: Gate) {
   const total = input.spendLimit ?? start.defaults.spendLimit / DOLLAR, ad = isAd(input.subject?.type);
+  if (input.battle) return bad(BATTLE_ONE_GROUP);
   if (input.panel) return bad(PANEL_ALONE);
   if (input.versions?.length) return bad(VERSIONS_ONE_GROUP);
   const { each, model } = isWritten(input.subject?.type) ? shareOf(who, start, total, sets.length, input.subject!.type) : { each: splitLimit(total, sets.length), model: undefined };
@@ -824,7 +831,8 @@ export async function retest(who: { token: string; team: TeamId; source: Source;
   // A retest looks for one problem, so it has no second group. It isn't the panel's test either: whoever plays it remembers nothing.
   const setup: Setup = { ...before.setup, ...models, quick: undefined, condition: undefined, situations: undefined, confirm: undefined, remembers: undefined, personas: chosen.map((v) => v.persona),
     // Whoever was bothered by a sound has theirs on again, or a problem that is still there would look solved.
-    ...(before.setup.subject ? {} : { soundOff: chosen.filter((v) => v.soundOff).map((v) => v.persona.id) }) }, id = randomUUID(), limit = stored.limit;
+    // Of a battle, the team's own website is visited by itself, by people with a reason to come.
+    ...(before.setup.battle ? { battle: undefined, mode: "motivation" as const } : {}), ...(before.setup.subject ? {} : { soundOff: chosen.filter((v) => v.soundOff).map((v) => v.persona.id) }) }, id = randomUUID(), limit = stored.limit;
   return await cloud("runs.create", {
     token: who.token, team: who.team, uuid: id, host: stored.host, body: JSON.stringify({ ...newRun(id, setup), visits: [] }), visitors: setup.personas.length, limit, date: Date.now(),
     // A website only a Mac can reach is tested from a Mac again; a chat app always plays on the Mac.
@@ -993,6 +1001,7 @@ export function summaryOf(run: Run, where: Where = "team") {
   const kind = kindOf(run.setup), note = kind.caveat ?? null, stops = stopsSummary(run);
   return {
     site: run.site ?? null, quick_check: run.setup.quick === true, mode: title("mode", run.setup.mode), task: run.setup.task || null, visitors: run.setup.personas.length, finished: completed(run).length,
+    ...(run.setup.battle ? { wanted: wanted(run), buyers_chose: results(run).map((r) => ({ business: r.site === NOTHING ? "Nothing" : (namesOf(run.setup.battle!.sites).get(r.site) ?? r.site), yours: run.setup.battle!.sites.some((s) => s.own && s.id === r.site), chosen_by: r.chosen, opened_by: r.site === NOTHING ? null : r.visited, reasons: r.reasons, did_better: r.better })), not_visited: run.audit?.notVisited?.map((x) => ({ business: namesOf(run.setup.battle!.sites).get(x.site) ?? x.site, why: x.why })) ?? [], no_grade: noGrade(run) } : {}),
     analysis: run.analysis ? unsorted(run.analysis) : null, technical: run.audit?.checks ?? null, failure: run.failure ?? null, ...(stops ?? {}),
     ...(kind.serp ? { searchers: adSummary(run), headlines: headlineTable(run), no_grade: noGrade(run), note } : kind.inbox ? { readers: inboxSummary(run), note } : kind.scene ? { ...(sheetsOf(run) ? { how_far_readers_got: sheetsOf(run) } : {}), no_grade: noGrade(run), note } : kind.reads ? { ...partsReport(run, where), no_grade: noGrade(run), note } : {}),
   };
