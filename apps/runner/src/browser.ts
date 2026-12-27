@@ -14,7 +14,7 @@ const s = scripts;
 /** What a page's script gave back. The scripts cut long texts, which can leave half an emoji. */
 const clean = <T>(v: T): T => (typeof v === "string" ? noHalves(v) : Array.isArray(v) ? v.map(clean) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, clean(x)])) : v) as T;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-export class CannotOpen extends Error { constructor(why: string) { super(`The website didn’t open. ${why}`); this.name = "CannotOpen"; } }
+export class CannotOpen extends Error { constructor(readonly why: string) { super(`The website didn’t open. ${why}`); this.name = "CannotOpen"; } }
 
 /** An engine script that asks for the element with the focus, asking inside components (open shadow roots) too. Without one it is the same element. */
 const FOCUSED = "(() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; })()";
@@ -70,6 +70,10 @@ export class Shared {
  */
 export const SCENE_HEADERS: Record<string, string> = { "cache-control": "no-store", "content-security-policy": "script-src 'none'; object-src 'none'; base-uri 'none'" };
 
+/** Asked before the page goes anywhere, in a battle: true when that address belongs to another website, which is then opened apart, by its own rules. */
+export type Border = (url: string) => boolean;
+/** What says which pages of a website may be opened. */
+type Rules = Pick<Manners, "may">;
 /** One browser's scene as it stands now, and the pages it has been on. */
 type Showing = { scene: Scene; seen: Set<string> };
 /** Answers a scene's requests from memory. Anything else it asks for is refused, so a scene never reaches the network. */
@@ -175,19 +179,23 @@ export class CloudBrowser implements Browser {
   private leads: { from: string; until: number } | null = null;
   private zoom: number;
   private closed = false;
+  /** In a battle, the page was on its way to another website. This one stays as it is until whoever has the browser moves on. */
+  away = false;
+  /** The last page that stood on the screen. On the way to another website a redirect of this one can come after it. */
+  stood = "";
   private readonly ears: Ears;
 
   private constructor(readonly device: Device, private need: Need, readonly context: BrowserContext, readonly tab: Tab, private proxy: Proxy, private scene: Scene | undefined,
-    /** In a scene: the addresses it asked for outside itself, all refused. */ readonly blocked: string[], /** Where a page keeps the runner's untouched copies of Function and JSON.stringify. */ private tools: string) { this.zoom = need === "lowVision" ? 1.5 : 1; this.ears = new Ears(tab); }
+    /** In a scene: the addresses it asked for outside itself, all refused. */ readonly blocked: string[], /** Where a page keeps the runner's untouched copies of Function and JSON.stringify. */ private tools: string, private border?: Border) { this.zoom = need === "lowVision" ? 1.5 : 1; this.ears = new Ears(tab); }
 
-  /** With a scene, the browser shows that page on its private host and nothing else. `colorScheme` is the screen's light or dark mode, when the test asks for one. `manners` is for a site that isn't the team's own. */
-  static async open(engine: Engine, device: Device, need: Need, proxy: Proxy, signal?: AbortSignal, signIn?: string | null, locale = "en-US", scene?: Scene, colorScheme?: "light" | "dark", manners?: Manners): Promise<CloudBrowser> {
+  /** With a scene, the browser shows that page on its private host and nothing else. `colorScheme` is the screen's light or dark mode, when the test asks for one. `manners` is for a site that isn't the team's own. In a battle, `border` watches for the way to another website, and `had` is what this one left with the buyer when they were here before. */
+  static async open(engine: Engine, device: Device, need: Need, proxy: Proxy, signal?: AbortSignal, signIn?: string | null, locale = "en-US", scene?: Scene, colorScheme?: "light" | "dark", manners?: Rules, { border, had }: { border?: Border; had?: string | null } = {}): Promise<CloudBrowser> {
     const size = viewport(device), zoom = need === "lowVision" ? 1.5 : 1;
     const context = await engine.newContext({
       // Zooming a browser makes the page's own window smaller and its pixels larger. This does the same.
       viewport: { width: Math.round(size.width / zoom), height: Math.round(size.height / zoom) }, deviceScaleFactor: imageScale(device) * zoom,
       userAgent: text.agents[device], locale, timezoneId: "America/New_York", acceptDownloads: false, serviceWorkers: "block", hasTouch: false,
-      ...(signIn ? { storageState: JSON.parse(signIn) as never } : {}), ...(colorScheme ? { colorScheme } : {}),
+      ...(signIn || had ? { storageState: JSON.parse((signIn || had)!) as never } : {}), ...(colorScheme ? { colorScheme } : {}),
     });
     try {
       let browser: CloudBrowser | null = null;
@@ -201,12 +209,12 @@ export class CloudBrowser implements Browser {
       if (scene) {
         // Before any other rule: a scene's requests never reach the proxy or the network.
         const showing: Showing = { scene, seen: new Set() };
-        await context.route("**/*", (route) => serveScene(route, showing, blocked));
+        await context.route("**/*", async (route) => { if (border && browser?.leaves(route.request())) await route.abort("aborted"); else await serveScene(route, showing, blocked); });
         await context.routeWebSocket(/.*/, (ws) => void ws.close());
       }
       if (manners && !scene) await context.route("**/*", async (route) => { if (browser) await browser.politely(route, manners).catch(() => {}); else await route.abort("blockedbyclient"); });
       const tab = await context.newPage();
-      browser = new CloudBrowser(device, need, context, tab, proxy, scene, blocked, tools);
+      browser = new CloudBrowser(device, need, context, tab, proxy, scene, blocked, tools, border);
       browser.listen();
       if (manners && !scene) {
         // WebKit makes de-DE of de, so it is asked rather than told.
@@ -223,8 +231,9 @@ export class CloudBrowser implements Browser {
    * Opens a page of a site that isn't the team's own only when its robots.txt lets it, asking again at every redirect, and never sends a form.
    * What a page is made of (pictures, scripts, other sites' frames) loads as it always does, and what its scripts send isn't sent.
    */
-  private async politely(route: Route, manners: Manners) {
+  private async politely(route: Route, manners: Rules) {
     const r = route.request(), url = r.url();
+    if (this.leaves(r)) return await route.abort("aborted");
     if (!r.isNavigationRequest()) return await (READS.has(r.method()) ? route.continue() : route.abort("blockedbyclient"));
     const main = r.frame() === this.tab.mainFrame(), show = (body: string, status = 200) => route.fulfill({ status, contentType: "text/html; charset=utf-8", body });
     if (main) { this.said = "yes"; this.going = false; }
@@ -245,6 +254,13 @@ export class CloudBrowser implements Browser {
     if (!next.hash) next.hash = new URL(url).hash;
     if (main) this.going = true;
     await show(onward(next.href));
+  }
+
+  /** Whether a request takes the page to another website of a battle. Then nothing is asked of that one here. */
+  private leaves(r: Request): boolean {
+    if (!this.border || !r.isNavigationRequest() || r.frame() !== this.tab.mainFrame() || !this.border(r.url())) return false;
+    this.pending = null; this.going = false; this.leads = null; this.hops = 0;
+    return (this.away = true);
   }
 
   private received(kind: string, label: string) {
@@ -316,19 +332,19 @@ export class CloudBrowser implements Browser {
   private async loading() { return this.pending !== null || this.going || (await this.run<string>("return document.readyState")) !== "complete"; }
   async settle(since: number, longest = 12): Promise<number> {
     await wait(350);
-    while (!this.closed && !this.crashed && !this.died && !this.loadError && Date.now() - since < longest * 1000 && (await this.loading())) await wait(100);
+    while (!this.closed && !this.crashed && !this.died && !this.away && !this.loadError && Date.now() - since < longest * 1000 && (await this.loading())) await wait(100);
     const loaded = (Date.now() - since) / 1000;
     // An app that changes its own pages can take a while on a busy machine. Someone who pressed a link waits for it, and that wait isn't told as the page's.
-    while (this.leads && !this.closed && !this.crashed && !this.died && !this.loadError && !this.stopped.length && this.dialog === null && Date.now() < this.leads.until && pageOf(this.tab.url()) === this.leads.from) await wait(100);
+    while (this.leads && !this.closed && !this.crashed && !this.died && !this.away && !this.loadError && !this.stopped.length && this.dialog === null && Date.now() < this.leads.until && pageOf(this.tab.url()) === this.leads.from) await wait(100);
     this.leads = null;
     // Pages built in the browser keep adding text after loading; wait until the amount stops changing.
-    for (let n = 0, last = -1; n < 8 && !this.closed && !this.crashed && !this.died; n++) {
+    for (let n = 0, last = -1; n < 8 && !this.closed && !this.crashed && !this.died && !this.away; n++) {
       const now = size(await this.run<number>("return document.body ? document.body.innerText.length : 0"));
       if (now === last && now > 0 && ![...this.asking.values()].some((at) => at >= since)) break;
       last = now;
       await wait(300);
     }
-    if (!this.closed && !this.crashed && !this.died && !this.loadError) { await this.run(STANDS); await this.run(FADES); }
+    if (!this.closed && !this.crashed && !this.died && !this.away && !this.loadError) { await this.run(STANDS); await this.run(FADES); this.stood = this.tab.url(); }
     return loaded;
   }
   async state(): Promise<Page> {
@@ -445,6 +461,9 @@ export class CloudBrowser implements Browser {
     }
     return now === goal || now !== first.now;
   }
+  /** What someone typed here so far, and the same told to the browser in which they come back. */
+  get details() { return [...this.typed]; }
+  async remember(words: string[]) { for (const w of words) await this.watch(w); }
   /** Made-up details never leave the browser: pages opened later know them too, and no address may carry them. */
   private async watch(words: string) {
     if (!this.typed.length) {
@@ -474,10 +493,12 @@ export class CloudBrowser implements Browser {
       window.scrollBy({top: innerHeight * pages, behavior: 'instant'}); return true;`, { ...this.at({ x: size.width / 2, y: size.height / 2 }), pages });
     await wait(500);
   }
-  async back(): Promise<boolean> {
+  /** `last`: there is a page before the first one, elsewhere. So the way back from that isn't undone, which would load it once more. */
+  async back(last = false): Promise<boolean> {
     const before = this.tab.url();
     try { await this.tab.goBack({ waitUntil: "commit", timeout: 10_000 }); } catch { /* look at where it ended up */ }
     const now = this.tab.url();
+    if (now === "about:blank" && last) return false;
     if (now === "about:blank") { await this.tab.goForward({ waitUntil: "commit", timeout: 10_000 }).catch(() => {}); return false; }
     return now !== before;
   }
@@ -487,6 +508,10 @@ export class CloudBrowser implements Browser {
     this.stopped = []; this.dialog = null; this.loadError = null;
     return events;
   }
+  /** Brings the page as far down as it was, for a buyer who comes back to it. */
+  async downTo(y: number) { await this.run("window.scrollTo({ top: y, behavior: 'instant' }); return true;", { y }); await wait(200); }
+  /** What the website keeps in this browser: its cookies and storage, for a buyer who comes back to it. Null when that couldn't be read. */
+  async keeps(): Promise<string | null> { return this.crashed || this.died ? null : await Promise.race([this.context.storageState().then((s) => JSON.stringify(s), () => null), wait(5000).then(() => null)]); }
   async close() { if (this.closed) return; this.closed = true; await this.context.close(); }
 }
 

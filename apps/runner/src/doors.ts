@@ -54,6 +54,33 @@ export class Doors {
 /** One for the whole machine, over every test it plays. */
 export const doors = new Doors();
 
+/** How long a buyer waits for a competitor's website that another buyer is on, before they get their list back instead. */
+export const MOST_WAIT = 60_000;
+/**
+ * One buyer at a time on each competitor's website, over every battle this machine plays. Nobody asks for a turn while they hold one: a buyer gives back the
+ * website they leave before they wait for the next (see battle.ts). So whoever holds a turn waits for nobody, and nothing can lock up.
+ */
+export class Turns {
+  /** Who waits for each website that somebody is on. One without an entry is free. */
+  private taken = new Map<string, (() => void)[]>();
+  /** Comes back with the way to give the turn back, or with null when it didn't come within `most` milliseconds. */
+  async take(host: string, most: number, signal?: AbortSignal): Promise<(() => void) | null> {
+    signal?.throwIfAborted();
+    const line = this.taken.get(host);
+    if (!line) this.taken.set(host, []);
+    else if (!(await new Promise<boolean>((yes, no) => {
+      const over = () => { clearTimeout(timer); signal?.removeEventListener("abort", stop); if (line.includes(mine)) line.splice(line.indexOf(mine), 1); };
+      const mine = () => { over(); yes(true); }, stop = () => { over(); no(signal!.reason as Error); }, timer = setTimeout(() => { over(); yes(false); }, most);
+      signal?.addEventListener("abort", stop, { once: true });
+      line.push(mine);
+    }))) return null;
+    let held = true;
+    return () => { if (!held) return; held = false; const next = this.taken.get(host)!.shift(); if (next) next(); else this.taken.delete(host); };
+  }
+}
+/** One for the whole machine, like the doors. */
+export const turns = new Turns();
+
 /** How often the machine looks at its own clock, and how late it may be, in milliseconds. */
 export const LOOKS = 5000;
 const LATE = 30_000;

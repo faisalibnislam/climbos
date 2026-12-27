@@ -58,10 +58,10 @@ const onWebsites = (setup: Setup) => `- What the study did to every visit, which
   + "Don't report any of this, and never write that someone submitted a form.\n"
   + "- Visitors can't hear the website, so they are told when it starts to play sound, and the records say when. About half browse with their sound off, as many people do. Their records say \"Sound: off\", and they know nothing of any sound, so never list someone whose sound was off under a problem with sound. Unless they pressed play or something like it, sound that nobody asked for is a problem of the website. Never judge what it sounds like.\n"
   + "- Waiting times in the records are that server's. Don't call a page slow because of them alone, and never when Google's figure from real visitors is good.\n";
-/** The same for a battle, where the study keeps other companies' websites from harm and buyers from staying for ever. */
+/** The same for a battle, where the study keeps other companies' websites from harm, treats the owner's the same, and keeps buyers from staying for ever. */
 const inBattles = "- The list of websites is the study's own, and each buyer had it in another order. Don't report problems with it. "
-  + "On every website but this owner's the study sends no form at all, the search box included, and leaves pages closed that the website asks robots to stay away from. A page of the study's own says so. "
-  + "One buyer at a time visits each of those, so someone may have been told that it was busy. "
+  + "On every website, this owner's too, the study sends no form at all, the search box included. On the others it also leaves pages closed that the website asks robots to stay away from. A page of the study's own says so. "
+  + "One buyer at a time visits each of the others, so someone may have been told that it was busy. "
   + `After as long on one website as such a person would stay, the study takes them back to their list, and after ${BATTLE_STEPS} steps in all it ends their search. `
   + "None of this is anybody's fault or a reason to choose.\n";
 /** What the analyst is told about the parts climbOS made, and what is normal there. Empty for an email. */

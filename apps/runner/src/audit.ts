@@ -32,12 +32,12 @@ export type SiteAuditor = (url: string, progress: (text: string) => void, signal
 /** Ends the test before anyone is played when the site turns visits away, or when nobody can tell. */
 const refused = (said: Said) => { if (said !== "yes") throw new Error(said === "no" ? REFUSES : UNSURE); };
 /** The same for the page a browser has just opened: closed by robots.txt after a redirect, refused by the server, or a check for robots. */
-async function turnedAway(b: CloudBrowser) {
+export async function turnedAway(b: CloudBrowser) {
   refused(b.said);
   if ([401, 403, 429].includes(b.status) || robotCheck(`${(await b.state()).title}\n${await b.text()}`, b.tab.frames().map((f) => f.url()))) refused("no");
 }
 /** Waits for a check for robots on the team's own site to clear by itself. When it stays, everyone would see it instead of the site, so the test ends here. */
-async function pastCheck(b: CloudBrowser, signal: AbortSignal) {
+export async function pastCheck(b: CloudBrowser, signal: AbortSignal) {
   const asks = async () => onlyACheck(`${(await b.state()).title}\n${await b.text()}`);
   for (let n = 0; await asks(); n++) {
     if (n === 5) throw new CannotOpen("It showed a check for robots instead of the page. Let climbOS through in your firewall or bot settings, then start again.");

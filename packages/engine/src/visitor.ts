@@ -241,8 +241,8 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       kept.set(site, patience);
       visit.patienceLeft = Math.trunc(patience.left);
     };
-    /** The screen in words: their list, or how far down a page they are and how much patience they have for it. */
-    const tell = (wait: number | null) => (sites && here === null ? onYourList : describe(page, wait, patience, !!reader));
+    /** The screen in words: their list, with how much of it is on screen when it goes on below, or how far down a page they are and how much patience they have for it. */
+    const tell = (wait: number | null) => (sites && here === null ? [onYourList, ...(!reader && page.height > page.view + 20 ? [position(page)] : [])].join(" ") : describe(page, wait, patience, !!reader));
     // The first block is the same for every visitor, so they share its cached copy.
     const system: Block[] = [{ ...textBlock(reader ? heardStudy(kind.study) : kind.study), cache_control: { type: "ephemeral" } }, textBlock(person(p, visit.device, kind.wants, kind, t.topics) + workplace(t.setup, p) + (own ? thinking(p, kind) : "") + (visit.soundOff ? "\n\nYour sound is off, so you hear nothing a page plays." : ""))];
     const tool = !reader ? kind.act : sites ? listed(heardAct(text.act)) : heardAct(kind.act), acts = own ? ownWords(tool) : tool, tools = [acts, ...(kind.choose ? [kind.choose] : []), kind.interview] as unknown as Schema[];

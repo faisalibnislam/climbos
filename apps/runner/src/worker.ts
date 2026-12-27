@@ -6,8 +6,9 @@ import { nodeDns, type Dns } from "@climbos/email/node";
 import { reportError } from "@climbos/errors/node";
 import type { Scene } from "@climbos/scenes";
 import { auditor, stillWelcome } from "./audit.ts";
+import { battleAuditor, BattleBrowser, stillOpen } from "./battle.ts";
 import { calm } from "./calm.ts";
-import { doors } from "./doors.ts";
+import { doors, turns } from "./doors.ts";
 import { heaviness, room, ROOM } from "./room.ts";
 import { CannotOpen, CloudBrowser, launch, Shared } from "./browser.ts";
 import type { Cloud, Gateway } from "./gateway.ts";
@@ -21,18 +22,19 @@ export { Kept, type Claimed } from "@climbos/cloud/host/hosted";
 /** The kinds of test this runner plays, "website" for one without a type. The cloud keeps any other in line for a runner that can. */
 export const PLAYS = ["website", "page", "newsletter", "coldEmail", "searchAd", "socialAd", "socialPost", "banner", "profile", "prototype", "deck", "proposal", "onePager", "pressRelease", "jobPost",
   "sequence", "productEmail", "appListing", "youtube", "aiAnswer", "brandVoice", "support"];
-/** "panel" says that the people of a panel are told what they remember here, and leave a memory. "polite" says that a site that isn't the team's own is visited as its robots.txt asks, and gets no form. "translated" says that a translated page is checked for its language. */
-const claim = (c: Cloud) => c("runs.claim", { kinds: [...PLAYS, "panel", "polite", "translated"] });
+/** "panel" says that the people of a panel are told what they remember here, and leave a memory. "polite" says that a site that isn't the team's own is visited as its robots.txt asks, and gets no form. "translated" says that a translated page is checked for its language, and "battle" that a buyer can go from website to website, each by its own rules. */
+const claim = (c: Cloud) => c("runs.claim", { kinds: [...PLAYS, "panel", "polite", "translated", "battle"] });
 
 /** Room for huge pictures, shared by every test on this machine. */
 const seat = room(ROOM);
 /** Opens a page when the machine has room for it, and gives the room back when it is closed. */
-async function throughDoors(signal: AbortSignal | undefined, open: () => Promise<CloudBrowser>): Promise<CloudBrowser> {
+async function throughDoors<B extends CloudBrowser | BattleBrowser>(signal: AbortSignal | undefined, open: () => Promise<B>): Promise<B> {
   await calm.enter(signal);
   const place = await doors.enter(signal);
   try {
     const b = await open(), close = b.close.bind(b), picture = b.picture.bind(b);
-    b.picture = async () => { try { return await picture(); } finally { place.drawn(); } };
+    // A buyer's list is nothing to draw. What takes the memory is the first website.
+    b.picture = async () => { try { return await picture(); } finally { if (!(b instanceof BattleBrowser) || b.visiting) place.drawn(); } };
     b.close = async () => { try { await close(); } finally { place.leave(); } };
     return b;
   } catch (e) { place.leave(); throw e; }
@@ -82,10 +84,10 @@ export class Worker {
     const browser = new Shared(this.o.launch ?? (() => launch(proxy)));
     let over = false;
     const engineOf = async () => { if (over) throw new Stopped(); return await browser.get(); };
-    const played = host(c, {
-      cloud, gateway, brain: other, parallel, pauseLimit, handOver, beat, second, ...(reads && !chatApp(setup.visitorModel) ? { links: true } : {}),
     // What is met part by part needs no browser: a Mac plays it with the very code of the cloud, and no runner is ever handed one. Claude fetches its pictures itself. A chat app can't.
     const { setup } = JSON.parse(c.body) as Run, reads = kindOf(setup).reads !== undefined;
+    const played = host(c, {
+      cloud, gateway, brain: other, parallel, pauseLimit, handOver, beat, second, ...(reads && !chatApp(setup.visitorModel) ? { links: true } : {}),
       failed: (e) => reportError(e, { run: uuid }),
       over: async () => { this.playing.delete(uuid); over = true; await browser.close(); },
     }, (at) => (reads ? readTools(at, this.o.hear?.(c)) : this.tools(c, at, engineOf)));
@@ -110,12 +112,15 @@ export class Worker {
     })().catch((e: unknown) => { drawn = null; throw e; }));
 
     // One for the whole test, so each robots.txt is read once.
-    const manners = run.setup.polite ? new Manners(reach) : undefined;
+    const { battle } = run.setup, manners = run.setup.polite || battle ? new Manners(reach) : undefined;
+    const looking = async () => ({ engine: await engineOf(), proxy, manners: manners!, turns });
     // A prototype's share link is played where it is, on the open web, and never with a saved sign-in.
     const live = subject !== undefined && kindOf(run.setup).live?.(subject) === true;
     return {
       ours: (e) => reportError(e, { run: c.uuid }),
       audit: async (setup, progress, signal) => {
+        // Nobody is signed in to the team's own website in a battle: buyers would see whose it is.
+        if (battle) return await battleAuditor(looking)(setup, progress, signal);
         if (subject && live) return await liveAuditor(await engineOf(), proxy, kindOf(setup), subject)(setup, progress, signal);
         if (subject) {
           progress("Getting the files");
@@ -129,9 +134,11 @@ export class Worker {
       },
       // Written once the files are read and before anyone sees them. A page is drawn when it is first asked for, so it has them.
       blanks: subject && !live ? async (signal) => { const s = await sceneOf(signal); return { blanks: s.open(), text: s.words }; } : undefined,
-      again: manners ? async (setup, signal) => await stillWelcome(await engineOf(), proxy, manners, setup.url, signal) : undefined,
+      again: battle ? async (_, signal) => await stillOpen(engine().run, looking, signal) : manners ? async (setup, signal) => await stillWelcome(await engineOf(), proxy, manners, setup.url, signal) : undefined,
       // `look` says whether an email reader's screen is dark, and which searcher this is.
-      browsers: async (device, need, signal, locale, look) => await throughDoors(signal, async () => live
+      browsers: async (device, need, signal, locale, look) => battle
+        ? await throughDoors(signal, async () => await BattleBrowser.open({ engine: engineOf, device, need, proxy, signal, locale, sites: look!.sites!, manners: manners!, turns, paused: () => engine().pause !== null }))
+        : await throughDoors(signal, async () => live
         ? await openLive(await engineOf(), device, need, proxy, signal, locale)
         : subject
         ? await seated((await sceneOf(signal))(device, look?.reader), signal, async (scene) => CloudBrowser.open(await engineOf(), device, need, proxy, signal, null, locale, scene, look?.dark === undefined ? undefined : look.dark ? "dark" : "light"))

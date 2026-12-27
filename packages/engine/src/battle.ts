@@ -85,11 +85,11 @@ export const buyerNo = (visit: Pick<Visit, "id">) => Math.max(0, Number(/\d+$/.e
 
 // Who can take part
 
-/** Websites that are given twice, by address or by where they lead. The first one stays, and the team's own before any. */
+/** Websites that are given twice, by address or by where they lead, also when one is a part of another. The first one stays, and the team's own before any. */
 export function sameTwice(sites: readonly OpenSite[]): NotVisited[] {
   const kept: OpenSite[] = [], out: NotVisited[] = [];
   for (const s of [...sites].sort((a, b) => Number(b.own) - Number(a.own))) {
-    const twin = kept.find((k) => homes(k).some((x) => homes(s).some((y) => hostAt(x) === hostAt(y) && pathAt(x) === pathAt(y))));
+    const twin = kept.find((k) => homes(k).some((x) => homes(s).some((y) => hostAt(x) === hostAt(y) && `${pathAt(y)}/`.startsWith(`${pathAt(x)}/`))));
     if (twin) out.push({ site: s.id, why: `It is the same website as ${namesOf(sites).get(twin.id)}.` }); else kept.push(s);
   }
   return out;
@@ -111,11 +111,11 @@ export const battleSite = ({ sites, goal }: Battle): Site => ({ name: namesOf(si
 
 // What buyers are told
 
-/** The act tool with the way back to the list. It works on the tool of someone who hears the page too. */
+/** The act tool with the way back to the list, which is then the only thing called a list. It works on the tool of someone who hears the page too. */
 export const listed = (act: typeof text.act): typeof text.act => {
   const p = act.input_schema.properties, words = text.battle.act;
   return { ...act, description: words.description, input_schema: { ...act.input_schema, properties: { ...p,
-    action: { ...p.action, description: p.action.description.replace(/ leave: [^.]*/, () => ` ${words.action}`), enum: [...p.action.enum, "list"] },
+    action: { ...p.action, description: p.action.description.replace("from the list at", "from the menu at").replace(/ leave: [^.]*/, () => ` ${words.action}`), enum: [...p.action.enum, "list"] },
     leave_reason: { ...p.leave_reason, description: words.leave_reason },
   } } };
 };
