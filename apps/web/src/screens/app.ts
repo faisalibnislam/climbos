@@ -39,6 +39,7 @@ export type DraftFile = { key: string; name: string; mime: string; size: number;
 /** What a test is about when it isn't a website. The brand's website stays in `address`. */
 export type DraftSubject = { type: Exclude<SubjectType, "website">; title: string; text: string; files: DraftFile[];
   /** An email's other parts, such as its sender and preview text. */ fields?: Record<string, string>; /** The web version of an email, fetched when it starts. */ link?: string;
+  /** A novel, script or article: which text of lib/works.ts is its own. The text itself never stands in the draft, and this never leaves with the start. */ work?: string;
   /** The ad, post or email of a connected account this was filled from, so its real numbers can be fetched later. It belongs to one type of test, and never leaves with the start. */ origin?: Origin;
   /** What that import put in, so the next one can take it out again where the person left it as it was. */ filled?: { title?: string; text?: string; fields?: Record<string, string> } };
 /** The test being prepared. It stays while the person looks at other pages. */

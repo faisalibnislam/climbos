@@ -11,7 +11,8 @@ import sharp from "sharp";
 import type { Args, Result } from "@climbos/cloud/client";
 import { inCredit } from "@climbos/cloud/money";
 import { estimateQuestion, estimateTranslation, fixTask, fixTitle, hostOf, isComplete, withFaces, type Brain, type ModelUse, type Persona, type Run, type SubjectType } from "@climbos/engine";
-import { costsOf, figuresOf } from "@/lib/costs";
+import { costsOf, figuresOf, readingOf } from "@/lib/costs";
+import { isWriting } from "@/lib/writing-words";
 import { z } from "zod";
 import { cloud, CloudError, env, site } from "./cloud";
 import { act, answerOf, describePeople, gateway, plainly, testType, translateAll, writePeople } from "./people";
@@ -52,7 +53,7 @@ export const direct = [
   "savedSearches.list", "savedSearches.save", "savedSearches.change", "savedSearches.remove", "savedSearches.results",
   "channels.list", "channels.add", "channels.change", "channels.remove", "channels.test",
   "votes.set", "votes.mine",
-  "outcomes.add", "outcomes.remove", "outcomes.forRun", "outcomes.score", "outcomes.byType", "outcomes.models", "assets.uploadUrl", "assets.add", "assets.drop", "localMcp.status", "localMcp.list", "localMcp.cancel", "localMcp.seen", "localMcp.adminOf", "localMcp.adminSet",
+  "outcomes.add", "outcomes.remove", "outcomes.forRun", "outcomes.score", "outcomes.byType", "outcomes.models", "assets.mayTest", "assets.setMayTest", "assets.uploadUrl", "assets.add", "assets.drop", "localMcp.status", "localMcp.list", "localMcp.cancel", "localMcp.seen", "localMcp.adminOf", "localMcp.adminSet",
   "panels.ofHost", "panels.retire", "panels.previous",
   // connections.finish is called by the server alone, when a provider sends the person back.
   "connections.on", "connections.begin", "connections.list", "connections.remove", "connections.switches", "connections.setSwitch",
@@ -133,6 +134,13 @@ export const custom = {
     const token = signedIn(a), start = await cloud("teams.get", { token, team: p.team });
     const mac = p.place === "mac", chat = mac && p.chat ? String(p.chat).slice(0, 40) : undefined;
     return await startTest({ token, team: p.team, source: chat ? "chat" : mac ? "mac" : "web", place: mac ? "mac" : "cloud", chat, signedIn: p.signedIn === true, macPages: p.macPages === true, macEmails: p.macEmails === true, macAds: p.macAds === true, macSocial: p.macSocial === true, macDocs: p.macDocs === true, macMore: p.macMore === true, macScreenReader: p.macScreenReader === true, macConfirm: p.macConfirm === true, macPanels: p.macPanels === true }, p, start);
+  },
+  /** What a novel, a script or an article takes, for each of the works given: how long their parts are, never their words. The page works out any number of readers from it. */
+  "tests.readingCost": async (a: Ask, p: { team: Team; type: SubjectType; form: string; looks: boolean; works: { bytes: number; stills?: number }[][] }) => {
+    const part = z.object({ bytes: z.number().min(0).max(5e6), stills: z.number().int().min(0).max(6).optional() }), of = z.object({ type: z.custom<SubjectType>((t) => typeof t === "string" && isWriting(t)), form: z.string().max(40), looks: z.boolean(), works: z.array(z.array(part).max(200)).min(1).max(3) }).safeParse(p);
+    if (!of.success) throw new CloudError("invalid", "The cost of this text can’t be worked out.");
+    const { use } = await cloud("teams.get", { token: signedIn(a), team: p.team }), { type, form, looks, works } = of.data;
+    return works.map((parts) => readingOf(use, { type: type as Exclude<SubjectType, "website">, form, looks, parts }));
   },
   /** An ad, the page it opens and the emails that follow, met by the same people. `key` is the form's own, kept until what it asks for changes, so a second press or a lost answer never starts another. */
   "tests.startCampaign": async (a: Ask, p: CampaignInput & { team: Team; key: string; /** What the Mac app and chat apps send for a test. A campaign is refused there. */ place?: "cloud" | "mac"; chat?: string }) => {

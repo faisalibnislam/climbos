@@ -11,6 +11,13 @@ export type Costs = {
   /** Writing ten people, and writing a group that matches real traffic: a fixed part and one for each person. */ people: number; traffic: { base: number; each: number };
 };
 export type Cost = { likely: number; most: number };
+/** What a test takes whose people go through one work part by part: a part that is always there, and the same again for each person. The server works it out for the very work (`readingOf` in costs.ts). */
+export type Reading = Record<keyof Cost, { base: number; each: number }>;
+export const readingCost = ({ likely, most }: Reading, people: number): Cost => ({ likely: likely.base + people * likely.each, most: most.base + people * most.each });
+/** For versions, which may differ in length: what one takes on average, so that times their number it is all of them. */
+export const meanReading = (all: Reading[]): Reading => { const mean = (of: keyof Cost) => ({ base: all.reduce((n, r) => n + r[of].base, 0) / all.length, each: all.reduce((n, r) => n + r[of].each, 0) / all.length }); return { likely: mean("likely"), most: mean("most") }; };
+/** The least a test's usual limit is when the work is long: a quarter over what is likely, since a request is held for more than it takes. Never over the most a test may spend. */
+export const roomFor = (likely: number) => Math.min(500, Math.ceil(likely * 1.25) + 2);
 
 /** A test of a website, or of anything whose visits are this long. */
 export const siteCost = (c: Costs, people: number, visit?: LikelyVisit) => c.base + people * c.each[Math.min(visit?.steps ?? USUAL_VISIT, c.each.length) - 1]!;
@@ -19,8 +26,9 @@ export const confirmCost = (c: Costs, visit?: LikelyVisit) => siteCost(c, 3, vis
 
 /** The most actions of a visit to a type that doesn’t say. */
 const USUAL_STEPS = 30;
-/** `emails` is how many a sequence has; its most when that isn't known yet. `form` is what a one-pager is: a case study is read for longer. */
-export function testCost(c: Costs, people: number, of: { type?: string; emails?: number; form?: string } = {}): Cost {
+/** `emails` is how many a sequence has; its most when that isn't known yet. `form` is what a one-pager is: a case study is read for longer. `reading` is what the work itself takes, for a novel, a script or an article. */
+export function testCost(c: Costs, people: number, of: { type?: string; emails?: number; form?: string; reading?: Reading } = {}): Cost {
+  if (of.reading) return readingCost(of.reading, people);
   if (of.type === "sequence") {
     const { likely, most } = seriesSteps(Math.min(SERIES.most, Math.max(SERIES.least, of.emails ?? SERIES.most)));
     return { likely: siteCost(c, people, { steps: likely }), most: siteCost(c, people, { steps: most }) };

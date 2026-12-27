@@ -1,7 +1,7 @@
 // From Claude's prices to credits. Only the server may import this: a page gets the finished amounts (`Costs`), so its code holds neither the prices nor how a credit is made up. `apps/web/src/lib/costs.test.ts` watches over that.
 import { inCredit } from "@climbos/cloud/money";
-import { estimate, estimateJob, estimateText, inTest, jobs, likelyVisit, models, MOST_SEARCHES, priceOf, type Job, type ModelUse, type Price } from "@climbos/engine";
-import type { Costs } from "./more-cost";
+import { estimate, estimateJob, estimateReading, estimateText, inTest, jobs, kindOf, likelyVisit, models, MOST_SEARCHES, priceOf, type Job, type ModelUse, type Price, type ReadPart, type Subject } from "@climbos/engine";
+import type { Costs, Reading } from "./more-cost";
 import { allOn, PRESETS } from "./presets";
 
 /** Every step of a visit is one request, and so is each other job of a test. The servers' part counts for each. */
@@ -27,6 +27,14 @@ export function costsOf(chosen: Partial<ModelUse>): Costs {
     page: textCost(use.prepare, MOST_IN, MOST_OUT), board: textCost(use.prepare, MOST_IN, BOARD_OUT),
     people: jobCost("people", use, 10), traffic: { base: group(0), each: group(1) - group(0) },
   };
+}
+
+/** What a test of one work takes with these models: likely when people read as far as people do in this kind, and at most when everyone reads to its last step. `looks`: they first meet it among others. */
+export function readingOf(chosen: Partial<ModelUse>, { type, form, looks, parts }: { type: Subject["type"]; form?: string; looks?: boolean; parts: readonly ReadPart[] }): Reading {
+  const use = { ...allOn(""), ...chosen }, subject: Subject = { type, title: "", files: [], fields: form ? { form } : {} }, most = kindOf({ subject }).reads?.steps ?? parts.length;
+  const whole = (readers: number, steps: number) => { const e = estimateReading(use, readers, parts, { steps, looks }); return inCredit(e.dollars, e.requests + OTHERS); };
+  const line = (steps: number) => { const one = whole(1, steps), each = whole(2, steps) - one; return { base: one - each, each }; };
+  return { likely: line(Math.min(likelyVisit({ subject })?.steps ?? most, most)), most: line(most) };
 }
 
 /** What the platform owner sees in Admin: dollars at Anthropic for each job, each starting point and each model. */

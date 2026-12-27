@@ -6,6 +6,8 @@ import { LETTERS, MOST_VERSIONS, opensPage, sizeName, versionsOf, withVersion } 
 import { applyTemplate, templatesFor } from "@/lib/templates";
 import { typeLook } from "@/lib/test-types";
 import { canRetry, dropVersion, type Into } from "@/lib/uploads";
+import { isWriting } from "@/lib/writing-words";
+import { dropWork } from "@/lib/works";
 import { FileDrop } from "@/ui/file-drop";
 import { Button, Card, cx, Field, Icon, IconButton, Pad, Row, Switch, Tiles } from "@/ui/kit";
 import { draft, type Draft, type DraftFile, type DraftSubject } from "./app";
@@ -74,8 +76,8 @@ export function HowThorough({ d, set }: Pick<FormProps, "d" | "set">) {
   return (
     <section data-at="thorough" className="flex flex-col gap-2"><h2 className="text-section-title">How thorough?</h2>
       <Tiles<"full" | "quick"> label="How thorough?" value={d.kind === "quick" ? "quick" : "full"} onChange={(kind) => set({ kind, limit: null })} options={[
-        { id: "full", title: "Full test", note: "A graded report with problems and replays", icon: "users" },
-        { id: "quick", title: "Quick check", note: `Three ${readers} and a one-page answer, usually ${quickLimit(s.type, s.fields?.form) > 6 ? "a few hundred credits" : "under 200 credits"}`, icon: "bolt" }]} />
+        { id: "full", title: "Full test", note: isWriting(s.type) ? "A graded report on where people stay and where they stop" : "A graded report with problems and replays", icon: "users" },
+        { id: "quick", title: "Quick check", note: isWriting(s.type) ? `Three ${readers} and a one-page answer` : `Three ${readers} and a one-page answer, usually ${quickLimit(s.type, s.fields?.form) > 6 ? "a few hundred credits" : "under 200 credits"}`, icon: "bolt" }]} />
     </section>
   );
 }
@@ -86,6 +88,7 @@ export function Versions({ d, set, note, children }: Pick<FormProps, "d" | "set"
   const latest = () => (pageOf(draft.now)?.type === type ? draft.now : d);
   // A copy of the first one, so only what differs has to change. Files still on their way stay with the first.
   const add = () => {
+    if (isWriting(type)) { const now = latest(), s = pageOf(now)!; return set({ versions: [...(now.versions ?? []), { type, title: s.title, text: "", files: [], fields: s.fields?.line ? { line: s.fields.line } : {} }], place: "cloud" }); }
     const now = latest(), s = pageOf(now)!, { headline = "", button = "", captions = "", speech = "" } = s.fields ?? {};
     const files = s.files.filter((f) => f.id).map((f) => ({ ...f, key: `${f.key}-${LETTERS[more.length + 1]}-${Math.random().toString(36).slice(2)}` }));
     set({ versions: [...(now.versions ?? []), { type, /* A video’s title is part of what is compared, and the video itself is shared. */ title: type === "youtube" ? s.title : "", text: s.text, files: type === "youtube" ? files.filter((f) => !f.mime.startsWith("video/")) : files, fields: { headline, button, captions, speech } }], place: "cloud" });
@@ -94,7 +97,7 @@ export function Versions({ d, set, note, children }: Pick<FormProps, "d" | "set"
     <Card title="Compare versions" note={more.length > 0 && "Compared on climbOS servers, with one group and without Confirm findings."}>
       {more.map((v, n) => (
         <Pad key={n} className="flex flex-col gap-4">
-          <div className="flex items-center justify-between gap-3"><h3 className="font-medium">Version {LETTERS[n + 1]}</h3><IconButton name="xmark" kind="ghost" title={`Remove version ${LETTERS[n + 1]}`} className="!h-7 !w-7" onClick={() => dropVersion(n)} /></div>
+          <div className="flex items-center justify-between gap-3"><h3 className="font-medium">Version {LETTERS[n + 1]}</h3><IconButton name="xmark" kind="ghost" title={`Remove version ${LETTERS[n + 1]}`} className="!h-7 !w-7" onClick={() => { dropWork(v.work); dropVersion(n); }} /></div>
           {children(v, n, (part) => set({ versions: withVersion(latest(), type, n, (x) => ({ ...x, ...part, ...(part.fields ? { fields: { ...x.fields, ...part.fields } } : {}) })) }))}
         </Pad>
       ))}

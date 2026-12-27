@@ -4,11 +4,12 @@ import { BANNER_SIZES, bannersShown, cutText, FEED_STYLES, fillAd, graphemes, ho
 import { cut } from "@climbos/cloud/cut";
 import type { Draft, DraftFile, DraftSubject } from "@/screens/app";
 import { siteOf } from "./home";
+import { isWriting } from "./writing-words";
 
 /** The scene of a social ad, a post, a banner, a profile or a prototype. Undefined for anything else, documents included. */
 export const sceneOf = socialScene;
 /** The types whose versions can be compared in one start, as on the server. */
-export const canCompare = (type: SubjectType) => ["socialAd", "socialPost", "banner", "youtube"].includes(type);
+export const canCompare = (type: SubjectType) => ["socialAd", "socialPost", "banner", "youtube"].includes(type) || isWriting(type);
 /** The types that open an address on the website, which then names the website by itself. */
 export const opensPage = (type: SubjectType) => Boolean(KINDS[type]?.serp) || type === "socialAd" || type === "banner";
 export const LETTERS = ["A", "B", "C"] as const;

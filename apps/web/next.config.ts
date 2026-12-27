@@ -5,7 +5,8 @@ const config: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   transpilePackages: ["@climbos/engine", "@climbos/cloud", "@climbos/scenes", "@climbos/errors", "@climbos/email"],
   // Which copy this is (production or staging), for error reports from the browser too.
-  env: { CLIMBOS_ENV: process.env.CLIMBOS_ENV ?? "" },
+  // CLIMBOS_COMING=1 shows the types of test that aren't open yet, on a developer's own computer. It is written into the browser's code, so it stays empty in every other build.
+  env: { CLIMBOS_ENV: process.env.CLIMBOS_ENV ?? "", CLIMBOS_COMING: process.env.CLIMBOS_COMING ?? "" },
   poweredByHeader: false,
   devIndicators: false,
   // pdf.js reads customer notes in PDFs; it loads its own worker file, so it stays a package of its own.
