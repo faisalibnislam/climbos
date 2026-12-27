@@ -64,9 +64,11 @@ export function clipsFor(seconds: number): [number, number][] {
 /** Encoders take even numbers only. */
 export const evenly = (n: number) => Math.max(2, Math.round(n / 2) * 2);
 export type Copy = { width: number; height: number; fps: number };
+/** The longest side of a copy. Safari stops without a word at a picture 5,120 wide, and nobody needs one. */
+const LONGEST = 1280;
 /** The size of the small copy, by its short side, so an upright film is as sharp as a wide one. */
 export function copyOf(seconds: number, width: number, height: number): Copy {
-  const short = seconds <= SHORT, scale = Math.min(1, (short ? 480 : 360) / Math.min(width, height));
+  const short = seconds <= SHORT, scale = Math.min(1, (short ? 480 : 360) / Math.min(width, height), LONGEST / Math.max(width, height));
   return { width: evenly(width * scale), height: evenly(height * scale), fps: short ? 24 : 2 };
 }
 export type Rates = { video: number; audio: number };

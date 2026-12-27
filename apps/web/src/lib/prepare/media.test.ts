@@ -1,7 +1,8 @@
 // What is refused before any work begins, each with a sentence that says what to do. The work itself needs a browser: apps/web/scripts/prepare-check.mjs does it in three.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { MediaKind } from "@climbos/engine/media";
-import { CannotPrepare, prepareMedia } from "./media";
+import { CannotPrepare, prepareMedia, type Prepared } from "./media";
+import type { MediaAnswer } from "./work";
 
 /** Plain samples, eight bits each. `says` is the length its header gives, when that isn't true. */
 function wav(seconds: number, rate = 8000, says = seconds): File {
@@ -32,7 +33,7 @@ test("a file that isn't one is told what works, by what it was given as", async 
 test("an old browser and a file that has gone are said", async () => {
   const gone = wav(5), lost = () => { throw new DOMException("The file could not be read", "NotReadableError"); };
   Object.assign(gone, { slice: lost, stream: lost });
-  expect(await why(gone, "song")).toMatch(/can’t be read any more/);
+  expect(await why(gone, "song")).toMatch(/deleted, moved or changed/);
   vi.stubGlobal("AudioEncoder", undefined);
   expect(await why(wav(5), "song")).toMatch(/^This browser is too old/);
 });
@@ -42,4 +43,39 @@ test("stopping gives the reason of the stop, not a sentence about the file", asy
   await expect(why(wav(5), "song", before.signal)).rejects.toMatchObject({ name: "AbortError" });
   await expect(prepareMedia(wav(5), { kind: "song" }, { signal: during.signal, progress: (_, what) => { told.push(what); during.abort(new Error("Left the page")); } })).rejects.toThrow("Left the page");
   expect(told).toEqual(["Opening the file"]);
+});
+
+/** A worker that does what a test tells it to. */
+function worker(act: (say: (a: MediaAnswer) => void) => void) {
+  let ended = false;
+  vi.stubGlobal("Worker", class { onmessage?: (e: { data: MediaAnswer }) => void; postMessage() { act((data) => { if (!ended) this.onmessage?.({ data }); }); } terminate() { ended = true; } });
+  return () => ended;
+}
+test("a worker that says nothing for a minute is given up, whether it ever began or stopped halfway", async () => {
+  vi.useFakeTimers();
+  try {
+    for (const act of [() => {}, (say: (a: MediaAnswer) => void) => say({ p: 0.16, what: "Making a small copy" })]) {
+      const ended = worker(act), said = why(wav(5), "video");
+      let over = "";
+      void said.then((w) => { over = w; });
+      await vi.advanceTimersByTimeAsync(54_000);
+      expect(over).toBe("");
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect(over).toMatch(/^This browser got stuck/);
+      expect(ended()).toBe(true);
+    }
+  } finally { vi.useRealTimers(); }
+});
+test("a slow worker that still says something has all the time it needs, and a computer that slept isn't a stuck one", async () => {
+  vi.useFakeTimers();
+  try {
+    const done: Prepared = { seconds: 5, stills: [], clips: [], measured: { loudness: [], quiet: [], bpm: null } };
+    worker((say) => { for (let i = 1; i < 10; i++) setTimeout(() => say({ p: i / 10, what: "Making a small copy" }), i * 50_000); setTimeout(() => say({ done }), 500_000); });
+    const got = prepareMedia(wav(5), { kind: "video" }, { progress: () => {}, signal: new AbortController().signal });
+    await vi.advanceTimersByTimeAsync(20_000);
+    // Hours pass on the clock, and no timer runs meanwhile.
+    vi.setSystemTime(Date.now() + 8 * 3_600_000);
+    await vi.advanceTimersByTimeAsync(490_000);
+    expect(await got).toEqual(done);
+  } finally { vi.useRealTimers(); }
 });

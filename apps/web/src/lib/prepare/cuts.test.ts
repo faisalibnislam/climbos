@@ -62,6 +62,9 @@ test("copies are 480 at 24 pictures a second up to three minutes and 360 at 2 ab
   expect(copyOf(20, 1080, 1920)).toEqual({ width: 480, height: 854, fps: 24 });
   expect(copyOf(181, 3840, 2160)).toEqual({ width: 640, height: 360, fps: 2 });
   expect(copyOf(20, 321, 181)).toEqual({ width: 322, height: 182, fps: 24 });
+  // Some encoders stop without a word at a picture this long.
+  expect(copyOf(20, 5120, 320)).toEqual({ width: 1280, height: 80, fps: 24 });
+  expect(copyOf(200, 400, 6000)).toEqual({ width: 86, height: 1280, fps: 2 });
   expect(copyOf(20, 1, 1)).toEqual({ width: 2, height: 2, fps: 24 });
 });
 test("the rates fit a clip, and a clip that came out too large is made again with less, the sound never below 48", () => {

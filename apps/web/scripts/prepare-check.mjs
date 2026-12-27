@@ -1,12 +1,12 @@
 // Prepares small films and recordings in WebKit, Chromium and Firefox, the way New test does, and fails when what comes out isn't what a test needs.
 // The browsers' own decoders and encoders do the work, and each has others, so no test without a browser could tell.
-// Usage: node apps/web/scripts/prepare-check.mjs [webkit] [chromium] [firefox]    all three unless named, about a minute
+// Usage: node apps/web/scripts/prepare-check.mjs [webkit] [chromium] [firefox]    all three unless named, about two minutes
 //        node apps/web/scripts/prepare-check.mjs --minutes=60 [webkit] [chrome]   a long film in 1080p, with the time and memory it takes. Needs 2 GB of disk for a while.
 //        `chrome` is the Chrome on this computer, which decodes with its graphics chip. The Chromium that comes with Playwright can't, and takes far longer.
 //
 // Everything is local and nothing is downloaded: the films are drawn and the sound is made here. The page is the app's own code under the app's own security policy.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -21,14 +21,14 @@ const folder = mkdtempSync(join(tmpdir(), "climbos-prepare-")), wrong = [], runn
 const fail = (where, what) => { const line = `${where}: ${what}`; if (!wrong.includes(line)) { wrong.push(line); console.log(`  ✗ ${line}`); } };
 let closing = null, broken = false;
 const close = () => (closing ??= (async () => { clearTimeout(timer); server.close(); await Promise.all([...running].map((b) => Promise.race([b.close().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]))); rmSync(folder, { recursive: true, force: true }); })());
-const LIMIT = minutes ? 3_600_000 : 240_000, timer = setTimeout(() => void close().then(() => { console.error(`The check took over ${LIMIT / 1000} seconds.`); process.exit(1); }), LIMIT);
+const LIMIT = minutes ? 3_600_000 : 600_000, timer = setTimeout(() => void close().then(() => { console.error(`The check took over ${LIMIT / 1000} seconds.`); process.exit(1); }), LIMIT);
 for (const s of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(s, () => void close().then(() => process.exit(1)));
 
 // ---- The two pages: one makes films, the other is where a person adds them
 
 /** Runs in Chromium. Draws a film or plays a tune into a file. */
 const MAKER = `
-import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, Quality, WebMOutputFormat } from "mediabunny";
+import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, MpegTsOutputFormat, Output, Quality, WebMOutputFormat } from "mediabunny";
 /** Clicks at a tempo, with a silence in it when asked. */
 async function tune(seconds, bpm, still) {
   const rate = 48000, c = new OfflineAudioContext(2, Math.round(seconds * rate), rate), b = c.createBuffer(1, 1200, rate), d = b.getChannelData(0);
@@ -48,7 +48,7 @@ function draw(x, w, h, t, cuts, turned, busy) {
   x.restore();
 }
 window.make = async (o) => {
-  const target = new BufferTarget(), out = new Output({ format: o.webm ? new WebMOutputFormat() : new Mp4OutputFormat({ fastStart: "in-memory" }), target });
+  const target = new BufferTarget(), out = new Output({ format: o.webm ? new WebMOutputFormat() : o.ts ? new MpegTsOutputFormat() : new Mp4OutputFormat({ fastStart: o.fragments ? "fragmented" : "in-memory" }), target });
   let pictures, x, sound;
   if (o.size) {
     const canvas = new OffscreenCanvas(...o.size); x = canvas.getContext("2d", { alpha: false });
@@ -60,7 +60,7 @@ window.make = async (o) => {
   if (o.second) { o.second = new AudioBufferSource({ codec: "aac", quality: new Quality({ bitrate: 64000 }) }); out.addAudioTrack(o.second); }
   if (o.cover) { const c = new OffscreenCanvas(300, 300); c.getContext("2d").fillRect(0, 0, 300, 300); out.setMetadataTags({ title: "A song", images: [{ data: new Uint8Array(await (await c.convertToBlob({ type: "image/png" })).arrayBuffer()), mimeType: "image/png", kind: "coverFront" }] }); }
   await out.start();
-  const film = async () => { for (let t = 0, i = 0; pictures && t < o.seconds - 0.001; i++) { const long = (o.uneven ? [1, 1, 3, 1, 2, 6][i % 6] : 1) / o.fps; draw(x, ...o.size, t, o.cuts ?? [], o.turned, o.busy); await pictures.add(t, Math.min(long, o.seconds - t)); t += long; } pictures?.close(); };
+  const film = async () => { for (let t = 0, i = 0; pictures && t < o.seconds - 0.001; i++) { const long = (o.uneven ? [1, 1, 3, 1, 2, 6][i % 6] : 1) / o.fps; draw(x, ...o.size, t, o.cuts ?? [], o.turned, o.busy); await pictures.add(t + (o.late ?? 0), Math.min(long, o.seconds - t)); t += long; } pictures?.close(); };
   const play = async () => { if (sound) { await sound.add(await tune(o.sound, o.bpm ?? 120, o.still)); sound.close(); } if (o.second) { await o.second.add(await tune(5, 90)); o.second.close(); } };
   await Promise.all([film(), play()]);
   await out.finalize();
@@ -143,6 +143,10 @@ async function inside(clip) {
   const input = new Input({ formats: ALL_FORMATS, source: new BufferSource(Buffer.from(clip.data, "base64")) }), video = await input.getPrimaryVideoTrack(), audio = await input.getPrimaryAudioTrack(), stats = video && (await video.computePacketStats());
   return { seconds: await input.computeDuration(), tracks: (await input.getTracks()).length, video: video && { codec: await video.getCodec(), width: await video.getDisplayWidth(), height: await video.getDisplayHeight(), turned: await video.getRotation(), fps: stats.averagePacketRate }, audio: audio && { codec: await audio.getCodec(), channels: await audio.getNumberOfChannels(), rate: await audio.getSampleRate(), seconds: await audio.computeDuration() } };
 }
+/** Twenty seconds or so of an MP3 without a tune: 128 kbit/s at 48 kHz makes every frame 384 bytes, and one of zeros after its header is a silent one. */
+const mp3 = (seconds) => { const b = Buffer.alloc(Math.round((seconds * 48_000) / 1152) * 384); for (let i = 0; i < b.length; i += 384) b.writeUInt32BE(0xfffb94c4, i); return b; };
+/** The same file with something else where part of it was. */
+const spoilt = (b, from, to, fill) => { const c = Buffer.from(b); for (let i = Math.round(b.length * from); i < b.length * to; i++) c[i] = fill(i); return c; };
 const near = (a, b, by) => Math.abs(a - b) <= by;
 
 // ---- The small films, in each browser
@@ -155,22 +159,37 @@ async function small() {
     song: await make("song.m4a", { seconds: 20, sound: 20, bpm: 100, still: [9, 13], cover: true }),
     // Over ten minutes, so it is cut in two, and its sound stops before the second clip begins.
     long: await make("long.mp4", { size: [160, 90], fps: 2, seconds: 605, cuts: [100, 400.5, 602], sound: 595 }),
+    // The sound begins a moment before the picture, as in many recordings.
+    late: await make("late.mp4", { size: [320, 180], fps: 25, seconds: 20, sound: 20, late: 0.04 }), fragments: await make("fragments.mp4", { size: [320, 180], fps: 25, seconds: 20, sound: 20, late: 0.04, fragments: true }), ts: await make("late.ts", { size: [320, 180], fps: 25, seconds: 20, sound: 20, late: 0.04, ts: true }),
+    wide: await make("wide.webm", { webm: true, size: [5120, 320], fps: 24, seconds: 6, cuts: [3] }),
     talk: saved("talk.wav", wav(601)), over: saved("over.wav", wav(3605)), text: saved("notes.mp4", "Not a film at all. ".repeat(500)),
   };
   await maker.close();
   const whole = readFileSync(files.portrait);
   files.cut = saved("cut.mp4", whole.subarray(0, Math.round(whole.length * 0.5)));
+  const film = readFileSync(files.long), talk = readFileSync(files.talk);
+  files.ending = saved("ending.mp4", film.subarray(0, Math.round(film.length * 0.925)));
+  files.blank = saved("blank.mp4", spoilt(film, 0.9, 1, () => 0));
+  files.shortTalk = saved("short.wav", talk.subarray(0, Math.round(talk.length * 0.95)));
+  files.mp3 = saved("whole.mp3", mp3(120)); files.brokenMp3 = saved("broken.mp3", spoilt(mp3(120), 0.4, 0.5, (i) => (i * 7) % 251));
 
   for (const name of browsers) {
     const began = Date.now(), { page, asked, workers, version, close } = await open(name, "/");
     if (asked.some((a) => (scripts.get(a)?.length ?? 0) > 100_000)) fail(name, "Mediabunny was loaded before a file was chosen");
     let where = "", longest = 0;
     const no = (what) => fail(`${name}, ${where}`, what), expect = (ok, what) => { if (!ok) no(what); };
-    const run = async (title, file, kind, o) => {
+    /** `meanwhile` is what happens to the file on the disk: before the work begins at 0, or that far into it. The file is a copy, so the next browser has it whole. */
+    const run = async (title, file, kind, o, meanwhile) => {
       where = title;
-      await page.setInputFiles("input", files[file]);
-      const r = await page.evaluate(([k, o]) => window.prepare(k, o), [kind, o]);
-      if (r.held !== undefined) { longest = Math.max(longest, r.held); console.log(`  ${name}, ${title}: ${(r.took / 1000).toFixed(1)} s, page held up at most ${Math.round(r.held)} ms${r.slow?.length ? ` ${JSON.stringify(r.slow)}` : ""}`); }
+      const path = meanwhile ? join(folder, `changing-${name}${files[file].slice(files[file].lastIndexOf("."))}`) : files[file];
+      if (meanwhile) copyFileSync(files[file], path);
+      await page.setInputFiles("input", path);
+      if (meanwhile && !meanwhile.at) meanwhile.do(path);
+      const going = page.evaluate(([k, o]) => window.prepare(k, o), [kind, o]);
+      if (meanwhile?.at) { await page.waitForFunction((at) => window.at >= at, meanwhile.at, { polling: 5 }); meanwhile.do(path); }
+      const r = await going;
+      longest = Math.max(longest, r.held ?? 0);
+      console.log(`  ${name}, ${title}: ${(r.took / 1000).toFixed(1)} s${r.held === undefined ? "" : `, page held up at most ${Math.round(r.held)} ms`}${r.slow?.length ? ` ${JSON.stringify(r.slow)}` : ""}${r.missing ? `, ${r.missing.seconds} s missing` : ""}${r.refused ? `: ${r.refused}` : ""}`);
       const ps = r.said.map((s) => s[0]);
       expect(ps.every((p, i) => p >= 0 && p <= 1 && (!i || p >= ps[i - 1])), "the progress went back or out of its range");
       return r;
@@ -228,7 +247,31 @@ async function small() {
     await refused("a text with a film’s name", "text", "video", /MP4, MOV or WebM/);
     await refused("a song given as a video", "song", "video", /no video in this file/);
     await refused("a silent film given as a song", "silent", "song", /no sound in this file/);
-    await refused("half of a file", "cut", "video", /damaged/);
+    for (const [title, file] of [["a film whose sound starts first", "late"], ["the same in fragments", "fragments"], ["the same as a broadcast", "ts"]]) {
+      r = await good(title, file, "video");
+      if (r) expect(r.stills.map((s) => Math.round(s.at)).join() === "0,3,8,18" && r.missing === undefined, `the stills are at ${r.stills.map((s) => s.at)}, missing ${JSON.stringify(r.missing)}`);
+    }
+    r = await good("a very wide film", "wide", "video");
+    if (r) expect(r.inside[0].video.width <= 1280 && near(r.inside[0].video.width / r.inside[0].video.height, 16, 0.5) && r.stills.length === 2, `the copy is ${JSON.stringify(r.inside[0])}, the stills at ${r.stills.map((s) => s.at)}`);
+    /** Plays, but not to the end it promises. */
+    const ends = async (title, file, kind, gone, by) => { const r = await good(title, file, kind); if (r) expect(near(r.missing?.seconds ?? 0, gone, by), `missing is ${JSON.stringify(r.missing)} and not ${gone} s, and it is ${r.seconds} s long`); };
+    await ends("half of a film", "cut", "video", 11, 3);
+    await ends("a film without its ending", "ending", "video", 45, 25);
+    await ends("a recording without its ending", "shortTalk", "spoken", 30, 1);
+    await ends("a whole MP3", "mp3", "song", 0, 0);
+    // Mediabunny reads no further than the hole, so what comes after it is missing too.
+    await ends("an MP3 with a hole in it", "brokenMp3", "song", 72, 1);
+    r = await run("a film whose ending is blank", "blank", "video");
+    expect(r.refused || r.missing?.seconds > 2, `said nothing, and is ${r.seconds} s long`);
+    // The file on the disk changes or goes away while it is being read. Browsers complain about that in the console by themselves.
+    broken = true;
+    const other = (path) => copyFileSync(files.ending, path), away = (path) => rmSync(path), moved = (path) => renameSync(path, `${path}.moved`);
+    for (const [title, at, change, says] of [["another file in its place at 10%", 0.1, other, /changed/], ["another file in its place at 50%", 0.5, other, /changed/], ["a file deleted before", 0, away, /deleted, moved/], ["a file deleted at 30%", 0.3, away, /deleted, moved/], ["a file moved at 30%", 0.3, moved, /deleted, moved/]]) {
+      r = await run(title, "long", "video", {}, { at, do: change });
+      expect(r.refused && says.test(r.refused), `should have said ${says}, and said ${r.refused ?? (r.clips ? `nothing, it worked with ${r.stills.length} stills` : r.why)}`);
+    }
+    await page.waitForTimeout(500);
+    broken = false;
     r = await run("stopping in the middle", "long", "video", { stopAt: 0.3 });
     expect(r.name === "AbortError" && r.refused === null, `gave ${JSON.stringify(r).slice(0, 300)}`);
     // Whatever was still being decoded has a moment to complain.
