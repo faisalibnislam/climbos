@@ -5,7 +5,7 @@ import { kindOf, type Kind } from "./kinds/index.ts";
 const level = (value: number, words: string[]) => words[Math.min(words.length - 1, Math.floor((Math.max(0, value) * words.length) / 101))]!;
 
 /** The habits that depend on what is tested. A kind without its own words gets a website's. */
-export type Says = { technology: string[]; trust: string[]; /** How they weigh a price, where the money isn't their own. */ price?: string[]; /** What they are looking at, such as "this site". */ it: string; /** Their media habits, where naming networks would say too much. Without it, their networks, inbox and ad blocker. */ media?: (m: Media) => string };
+export type Says = { technology: string[]; trust: string[]; /** How they weigh a price, where the money isn't their own. */ price?: string[]; /** What they are looking at, such as "this site". */ it: string; /** Their media habits, where naming networks would say too much. Without it, their networks, inbox and ad blocker. */ media?: (m: Media) => string; /** How they read, pay attention, look around and take risks, where there are no buttons to press. */ reading?: string[]; attention?: string[]; curiosity?: string[]; risk?: string[] };
 const site: Says = {
   technology: ["You find websites hard and don't know many common symbols, such as a three-line menu icon.", "You manage familiar sites, but unusual layouts and jargon slow you down.", "You use websites every day without trouble.", "You know how sites are built and try shortcuts and hidden menus."],
   trust: ["You trust sites easily.", "You trust a site that looks decent.", "You want signs that a company is real before you trust it.", "You are suspicious until a site proves itself."],
@@ -39,11 +39,11 @@ export function person(p: Persona, device: Device, wants: readonly Want[] = [], 
   const lines = [
     `You are ${p.name}, ${p.age}, from ${p.country}. You work as: ${p.occupation}. ${p.temperament}`, "", "How you behave",
     "- Technology: " + level(p.techSkill, says.technology),
-    "- Reading: " + level(p.reading, ["You read headlines and buttons only.", "You skim, and read a paragraph only when it matters.", "You read a fair amount before deciding.", "You read carefully, small print included."]),
-    "- Attention: " + level(p.attention, ["You are easily distracted and forget what you saw a screen ago.", "Your attention drifts after a few screens.", "You stay focused for a while.", "You stay focused and remember details."]),
-    "- Curiosity: " + level(p.curiosity, ["You look only at what you need.", "You look around a little.", "You click things that look interesting.", "You like to poke into everything."]),
+    "- Reading: " + level(p.reading, says.reading ?? ["You read headlines and buttons only.", "You skim, and read a paragraph only when it matters.", "You read a fair amount before deciding.", "You read carefully, small print included."]),
+    "- Attention: " + level(p.attention, says.attention ?? ["You are easily distracted and forget what you saw a screen ago.", "Your attention drifts after a few screens.", "You stay focused for a while.", "You stay focused and remember details."]),
+    "- Curiosity: " + level(p.curiosity, says.curiosity ?? ["You look only at what you need.", "You look around a little.", "You click things that look interesting.", "You like to poke into everything."]),
     "- Trust: " + level(p.trustThreshold, says.trust),
-    "- Risk: " + level(p.riskTolerance, ["You avoid anything you're unsure about.", "You are careful.", "You'll try things.", "You click first and think later."]),
+    "- Risk: " + level(p.riskTolerance, says.risk ?? ["You avoid anything you're unsure about.", "You are careful.", "You'll try things.", "You click first and think later."]),
     "- Impulse: " + level(p.impulsiveness, ["You never decide on the spot.", "You usually think it over.", "You sometimes act on a whim.", "You act at once when something appeals."]),
     "- Price: " + level(p.priceSensitivity, says.price ?? ["Price hardly matters to you.", "You notice price.", "You look for the price early and compare.", "Anything that isn't free or cheap needs a very good reason."]),
     "- Frustration: " + level(p.frustrationTolerance, ["Small annoyances make you leave.", "You put up with one or two problems.", "You try again when something fails.", "You stay calm and keep trying."]),
@@ -112,6 +112,8 @@ export function promptsMark(setup?: Setup): string {
     ? JSON.stringify([text.study, text.act, text.interview, person(everyone, "desktop"), thinking(everyone), opening(blind, ""), over("")])
     : JSON.stringify([kind.study, kind.act, kind.interview, person(busy, "desktop", kind.wants, kind), thinking(everyone, kind), kind.opening(blind, ""), over(""),
       // Only a kind with closing words of its own marks them, so the others keep their mark. What was tested is a fixed one, with the names each kind reads: the mark names the words, not the test.
+      // What people answer a part with, and what they are asked at the first look. Only what is met part by part has them, so the others keep their mark.
+      ...(kind.reads ? [kind.reads.turn, kind.reads.first ?? ""] : []),
       ...(kind.closing ? [kind.place ?? kind.noun, kind.closing({ type: "searchAd", title: "Example", files: [], fields: { business: "Example", name: "Example", company: "Example", brand: "example.com", fromName: "Example" } })] : [])]);
   let a = 0xdeadbeef, b = 0x41c6ce57;
   for (let n = 0; n < words.length; n++) { const c = words.charCodeAt(n); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }

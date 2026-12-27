@@ -70,7 +70,7 @@ describe("every kind of visitor has to be won over", () => {
     }
   });
   it("leaves as done only with what they came for", () => {
-    for (const k of kinds) expect([k!.type, k!.act.input_schema.properties.leave_reason.description]).toEqual([k!.type, expect.stringContaining("Only someone who got what they came for picks satisfied or task_done")]);
+    for (const k of kinds) expect([k!.type, k!.act.input_schema.properties.leave_reason.description]).toEqual([k!.type, expect.stringContaining(`Only someone who got what they came for picks satisfied${k!.reads ? "." : " or task_done"}`)]);
     expect(E.text.study).toContain("Count that step as done, not the whole visit");
   });
   it("rates what they found, not what they hope comes later", () => {

@@ -37,7 +37,7 @@ describe("the document types", () => {
 
 test("the types of phase 6 have a name and an icon, and every way in takes them, New test too", () => {
   const seven = ["sequence", "productEmail", "appListing", "youtube", "aiAnswer", "brandVoice", "support"] as const;
-  expect(COMING).toEqual([]);
+  for (const type of seven) expect(COMING).not.toContain(type);
   expect(seven.map((t) => typeLook(t).title)).toEqual(["Email sequence", "Product email", "App listing", "Video title and thumbnail", "AI answer", "Brand voice", "Support replies"]);
   for (const type of seven) {
     expect(icons[typeLook(type).icon]).toHaveLength(2);
@@ -52,4 +52,9 @@ test("the types of phase 6 have a name and an icon, and every way in takes them,
 
 test("a team can give someone a screen reader", () => {
   expect(persona.safeParse({ ...personas[0], need: "screenReader" }).success).toBe(true);
+});
+
+test("stories, scripts and articles wait: nothing offers or takes them yet", () => {
+  expect(COMING).toEqual(["story", "script", "videoScript", "article"]);
+  for (const type of COMING) expect([type, start(type), testType(type), TYPES.some((t) => t.id === type)]).toEqual([type, false, undefined, false]);
 });

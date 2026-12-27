@@ -101,8 +101,10 @@ Headings: 5 “Pots: "small" ones”, 6 “Pricing”
 });
 
 describe("what they are told to do", () => {
+  // What is met part by part is played without a browser, so nothing in it is ever a snapshot.
+  const met = Object.values(KINDS).filter((k) => !k!.reads);
   it("keeps the act tool's name, fields and choices", () => {
-    for (const kind of Object.values(KINDS)) {
+    for (const kind of met) {
       const a = kind!.act, h = E.heardAct(a), choices = (t: typeof a) => Object.entries(t.input_schema.properties).map(([k, v]) => [k, (v as { enum?: unknown }).enum]);
       expect([h.name, h.input_schema.required, choices(h)]).toEqual([a.name, a.input_schema.required, choices(a)]);
       expect(h.input_schema.properties.count.description).toBe("The number of the item to act on");
@@ -110,7 +112,7 @@ describe("what they are told to do", () => {
     }
   });
   it("no kind's study tells them of a picture or of pixels", () => {
-    for (const kind of Object.values(KINDS)) {
+    for (const kind of met) {
       expect(kind!.study).toMatch(/picture of/);
       const said = E.heardStudy(kind!.study);
       expect([kind!.type, said.match(/a picture of|next picture|pixel|on the screen now|on this screen|glance|\beyes\b|the pictures?\b/gi)]).toEqual([kind!.type, null]);

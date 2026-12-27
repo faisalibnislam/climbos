@@ -7,7 +7,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: (to: string) => we
 const { draw, clear, said, find, click } = await import("./dom.fixture");
 const { server, askedFor, wait, Team } = await import("./audit.fixture");
 const { refresh } = await import("@/lib/call");
-const { KINDS, reportWords } = await import("@climbos/engine");
+const { COMING, KINDS, reportWords } = await import("@climbos/engine");
 type Run = import("@climbos/engine").Run; type Kind = import("@climbos/engine").SubjectType;
 const example = ((await import("@climbos/engine/shared/examples.json", { with: { type: "json" } })).default as unknown as { run: Run }).run;
 
@@ -106,7 +106,8 @@ describe("Compare", () => {
 });
 
 describe("words for every type", () => {
-  const types = Object.keys(KINDS) as Kind[];
+  // One that can't be started yet gets its words before it leaves COMING.
+  const types = (Object.keys(KINDS) as Kind[]).filter((t) => !COMING.includes(t));
   test("the live screen has its own for each, and leaves in the report's words", async () => {
     const { LIVE_WORDS } = await import("./live"), run = (type: Kind) => ({ setup: { subject: { type, title: "x", files: [], fields: {} } }, visits: [] }) as unknown as Run;
     expect(types.filter((t) => !LIVE_WORDS[t])).toEqual([]);

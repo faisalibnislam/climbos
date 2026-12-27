@@ -13,6 +13,7 @@ import { deck, onePager, proposal } from "./docs.ts";
 import { jobPost } from "./job.ts";
 import { aiAnswer, brandVoice, support } from "./said.ts";
 import { appListing, youtube } from "./shelf.ts";
+import { article, script, story, videoScript } from "./writing.ts";
 
 /** The scenes of social ads, posts, banners, profiles and prototypes, and those of documents and job posts. Each group has its own forms, start and report. */
 export type SocialScene = "feed" | "article" | "profile" | "screens";
@@ -92,7 +93,7 @@ export type Kind = {
   dark?: boolean;
 };
 
-export const KINDS: Partial<Record<SubjectType, Kind>> = { website, page, newsletter, coldEmail, searchAd, socialAd, socialPost, banner, profile, prototype, deck, proposal, onePager, pressRelease, jobPost, sequence, productEmail, appListing, youtube, aiAnswer, brandVoice, support };
+export const KINDS: Partial<Record<SubjectType, Kind>> = { website, page, newsletter, coldEmail, searchAd, socialAd, socialPost, banner, profile, prototype, deck, proposal, onePager, pressRelease, jobPost, sequence, productEmail, appListing, youtube, aiAnswer, brandVoice, support, story, script, videoScript, article };
 
 const SOCIAL_SCENES: readonly string[] = ["feed", "article", "profile", "screens"] satisfies SocialScene[];
 /** The scene of a document test. An AI answer, a set of pieces and a support reply are drawn on paper too, but aren't documents someone uploads. */
@@ -100,7 +101,11 @@ export const docScene = (type?: SubjectType): DocScene | undefined => (isDocumen
 export const socialScene = (type?: SubjectType): SocialScene | undefined => { const s = type && KINDS[type]?.scene; return s && SOCIAL_SCENES.includes(s) ? (s as SocialScene) : undefined; };
 
 /** Kinds that have their words but can't be started yet. New test, the API, the MCP and the assistant offer none of them. Whoever adds a kind's start takes it out of here. */
-export const COMING: readonly SubjectType[] = [];
+export const COMING: readonly SubjectType[] = ["story", "script", "videoScript", "article"];
+/** Set on a developer's own computer to start them anyway. Read each time, and never at all where there is no `process`, such as in some browsers. */
+const early = (): boolean => { try { return process.env.CLIMBOS_COMING === "1"; } catch { return false; } };
+/** The kinds met part by part. They need no browser, so the runner never plays them. The engine's index calls it READ_KINDS. */
+export const READS: readonly SubjectType[] = (Object.keys(KINDS) as SubjectType[]).filter((type) => KINDS[type]!.reads);
 /** The document tests. A Mac app plays them only when it says so, and none of them has a task. */
 export const DOCUMENTS: readonly SubjectType[] = ["deck", "proposal", "onePager", "pressRelease", "jobPost"];
 export const isDocument = (type?: string): boolean => DOCUMENTS.includes(type as SubjectType);
@@ -110,7 +115,7 @@ export const isMore = (type?: string): boolean => MORE.includes(type as SubjectT
 /** Uploaded screens of a design, where a click anywhere opens the next one: a click that did something, or a task that got done, says nothing about it. */
 export const anyClickLeadsOn = (setup: Pick<Setup, "subject">): boolean => Boolean(setup.subject) && kindOf(setup).scene === "screens" && !kindOf(setup).live?.(setup.subject!);
 /** Whether a test of this type can be started. */
-export const startable = (type: string): type is SubjectType => Object.hasOwn(KINDS, type) && !COMING.includes(type as SubjectType);
+export const startable = (type: string): type is SubjectType => Object.hasOwn(KINDS, type) && (!COMING.includes(type as SubjectType) || early());
 
 /** What readers call what they may or may not have noticed. Null for a kind that hides nothing. */
 export const hiddenAs = (k: Kind): Hidden | null => k.hidden ?? null;

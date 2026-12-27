@@ -69,12 +69,17 @@ export * from "./heard.ts";
 export * from "./access.ts";
 export * from "./kinds/shelf.ts";
 export * from "./kinds/said.ts";
+export * from "./kinds/writing.ts";
+export * from "./writingChecks.ts";
 export * from "./more.ts";
 export * from "./moreChecks.ts";
 export * from "./scrub.ts";
 export * from "./moreActs.ts";
 export * from "./answer.ts";
 export * from "./campaign.ts";
+// The languages climbOS can vouch for are called READS too, see more.ts.
+export { READS } from "./more.ts";
+export { READS as READ_KINDS } from "./kinds/index.ts";
 // A set of pieces for brand voice has a Piece too, see more.ts.
 export { MOST_STILLS, readMaterial, type Material, type Piece as WorkPiece } from "./material.ts";
 export * from "./reading.ts";
