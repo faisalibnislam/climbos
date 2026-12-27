@@ -6,7 +6,9 @@ export const PPTX = "application/vnd.openxmlformats-officedocument.presentationm
 export const OFFICE = [PPTX, DOCX];
 /** What a document test's file may be, besides a picture: the web server reads these when the test starts. */
 export const DOCS = ["application/pdf", ...OFFICE];
-export const MIMES = ["application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif", "video/mp4", "video/quicktime", "message/rfc822", "text/html", "text/plain", "text/csv", ...OFFICE];
+/** A novel, a script or an article as New test stores it: its parts as JSON (`Material` in the engine), made in the person's own browser. Their file itself never leaves their computer. */
+export const MATERIAL = "application/vnd.climbos.material+json", MATERIAL_SIZE = 5 * 1024 * 1024;
+export const MIMES = ["application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif", "video/mp4", "video/quicktime", "message/rfc822", "text/html", "text/plain", "text/csv", ...OFFICE, MATERIAL];
 /** What customer notes for Create visitors may be. Read as text, then deleted. */
 export const NOTES = ["text/plain", "text/csv", "application/pdf"];
 /** What an email file may be: the web server reads these when an email test starts. */

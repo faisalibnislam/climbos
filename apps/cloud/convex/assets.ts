@@ -5,13 +5,13 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
-import { caller, limit, member } from "./access";
+import { caller, limit, member, person } from "./access";
 import { DAY, fail, HOUR } from "./lib";
-import { DOCS, EMAILS, FETCHED_MIMES, MAX_SIZE, MIMES, mimeOf, NOTES, UNKNOWN } from "./uploads";
+import { DOCS, EMAILS, FETCHED_MIMES, MATERIAL, MATERIAL_SIZE, MAX_SIZE, MIMES, mimeOf, NOTES, UNKNOWN } from "./uploads";
 
 export { MAX_SIZE, MIMES };
 /** What the web server reads itself before a test starts. */
-const READ_AT_START = [...EMAILS, ...DOCS, ...FETCHED_MIMES, "video/mp4", "video/quicktime"];
+const READ_AT_START = [...EMAILS, ...DOCS, ...FETCHED_MIMES, "video/mp4", "video/quicktime", MATERIAL];
 
 /** A place to send one file. Whoever may start a test: members and up, or a key or app with runs:write. */
 export const uploadUrl = internalMutation({
@@ -39,7 +39,22 @@ export const add = internalMutation({
     const mime = mimeOf(args.name, args.mime), sent = stored.contentType;
     if (sent && sent !== mime && !(UNKNOWN.includes(sent) && mimeOf(args.name, sent) === mime)) await refuse("invalid", "That file isn’t the kind it says it is.");
     if (!MIMES.includes(mime)) await refuse("invalid", "climbOS can’t read that kind of file.");
+    if (mime === MATERIAL && stored.size > MATERIAL_SIZE) await refuse("too_big", "This text is over 5 MB, so use a shorter part of it.");
+    // Asked here too, so no work arrives before the person has answered. A key acts for a team, and nobody asks it.
+    if (mime === MATERIAL && user && !user.mayTest) await refuse("invalid", "Confirm first that you may test this work.");
     return await ctx.db.insert("assets", { team: args.team, file: args.file, name: cut(args.name, 200), mime, size: stored.size, by: user?._id ?? team.owner, at: Date.now(), linked: false });
+  },
+});
+
+/** Whether this person has said that they may test the works they add. Asked once, before their first one is sent. */
+export const mayTest = internalQuery({ args: { token: v.string() }, returns: v.object({ on: v.boolean() }), handler: async (ctx, args) => ({ on: Boolean((await person(ctx, args.token)).user.mayTest) }) });
+export const setMayTest = internalMutation({
+  args: { token: v.string(), on: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const { user } = await person(ctx, args.token);
+    await ctx.db.patch(user._id, { mayTest: args.on ? Date.now() : undefined });
+    return null;
   },
 });
 

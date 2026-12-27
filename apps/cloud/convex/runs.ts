@@ -34,7 +34,7 @@ import { eraseRun, payer } from "./teams";
 import { noteAfter } from "./watches";
 import { mayPlayOnMac } from "./localMcp";
 import { fitsTraffic, sameMix } from "./trafficRules";
-import { EMAILS as EMAIL_MIMES, FETCHED_MIMES, FETCHED_SIZE, MOST_ASKERS, MOST_FETCHED, MOST_FILES, OFFICE, SERIES } from "./uploads";
+import { EMAILS as EMAIL_MIMES, FETCHED_MIMES, FETCHED_SIZE, MATERIAL, MOST_ASKERS, MOST_FETCHED, MOST_FILES, OFFICE, SERIES } from "./uploads";
 import { MOST_BODY } from "./sizes";
 import { wakeRunner } from "./wake";
 import { checked, over as askOver } from "./intake";
@@ -179,8 +179,13 @@ export const fetchedFiles = (body: string): string[] => uniqueAssets(subjectFile
 const EMAILS = ["newsletter", "coldEmail", "pressRelease", "sequence", "productEmail"];
 /** The kinds of test about one document. */
 const DOCUMENTS = ["deck", "proposal", "onePager"];
+/**
+ * The kinds of test about a written work, whose one text is a file of the type MATERIAL. The engine lists them in COMING until the release, and so does this:
+ * `canBePlayed` refuses them wherever CLIMBOS_COMING isn't "1". Whoever takes them out of COMING takes that line out too, and a test compares the two.
+ */
+export const WORKS = ["story", "script", "videoScript", "article"];
 /** The kinds of test whose versions may be compared three at a time: "Fix and test again" tries two new subject lines, headlines or texts beside the first. A video and an app listing are compared by hand. */
-const THREE_VERSIONS = ["newsletter", "coldEmail", "pressRelease", "searchAd", "socialAd", "socialPost", "banner", "youtube", "appListing"];
+const THREE_VERSIONS = ["newsletter", "coldEmail", "pressRelease", "searchAd", "socialAd", "socialPost", "banner", "youtube", "appListing", ...WORKS];
 /** The kinds of test whose versions are all of that kind. */
 const ONE_KIND = [...THREE_VERSIONS, "sequence", "productEmail", "aiAnswer", "brandVoice", "support"];
 /** The kinds of test that can show a video. */
@@ -231,6 +236,7 @@ async function hear(ctx: MutationCtx, kinds: string[]) {
 }
 /** Refuses a cloud test that no runner has said it can play within the last day. */
 export async function canBePlayed(ctx: QueryCtx | MutationCtx, needs: string[]) {
+  if (process.env.CLIMBOS_COMING !== "1" && needs.some((k) => WORKS.includes(k))) fail("invalid", NOT_YET);
   const asked = needs.filter((k) => LEARNED.includes(k));
   if (!asked.length) return;
   const at = lastSaid((await runnersRow(ctx))?.page);
@@ -309,16 +315,19 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
   // What a file is comes from its upload, not from what the test says it is.
   for (const r of news) {
     const files = subjectFiles(r.body), type = subjectType(r.body) ?? "";
-    let videos = 0, emails = 0, unseen = false;
+    let videos = 0, emails = 0, works = 0, unseen = false;
     for (const a of uniqueAssets(files)) {
       const asset = ctx.db.normalizeId("assets", a), row = asset ? await ctx.db.get(asset) : null;
       const named = files.filter((f) => f.asset === a), mime = row && row.team === team._id ? row.mime : named[0]!.mime;
       if (typeof mime === "string" && EMAIL_MIMES.includes(mime)) emails += named.filter((f) => f.source == null).length;
+      if (mime === MATERIAL) works += named.length;
       if (row && row.team === team._id && OFFICE.includes(row.mime) && !DOCUMENTS.includes(type)) fail("invalid", "Only a deck, proposal or one-pager can use a PowerPoint or Word file.");
       // The pictures of an email are fetched from it, and have a source.
       if (row && row.team === team._id && row.mime.startsWith("image/") && (ONLY_WORDS.includes(type) || (EMAILS.includes(type) && named.some((f) => f.source == null)))) unseen = true;
       if (row && row.team === team._id && row.mime.startsWith("video/")) videos += named.length;
     }
+    if (works && !WORKS.includes(type)) fail("invalid", "Only a test of writing can use this file.");
+    if (WORKS.includes(type) && works !== 1) fail("invalid", "A test of writing takes one text.");
     if (type === "sequence" && (emails < SERIES.least || emails > SERIES.most)) fail("invalid", `A sequence has ${SERIES.least} to ${SERIES.most} emails.`);
     if (unseen) fail("invalid", "This kind of test can’t show an uploaded picture.");
     if (videos && !PLAYS_VIDEO.includes(type)) fail("invalid", "Only a social ad, a social post or a video test can show a video.");

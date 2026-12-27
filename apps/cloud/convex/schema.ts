@@ -121,6 +121,8 @@ export default defineSchema({
     digestOff: v.optional(v.boolean()),
     /** They asked not to get an email when their test is ready or paused. */
     readyOff: v.optional(v.boolean()),
+    /** When they said that they may test the novels, scripts and articles they add. */
+    mayTest: v.optional(v.number()),
     /** The chat app that last asked the Mac app's local MCP server for work, and when. */
     chatSeen: v.optional(v.object({ app: v.string(), at: v.number() })),
     createdAt: v.number(),
