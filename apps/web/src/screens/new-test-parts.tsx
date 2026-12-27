@@ -8,6 +8,8 @@ import { typeLook } from "@/lib/test-types";
 import { canRetry, dropVersion, type Into } from "@/lib/uploads";
 import { isWriting } from "@/lib/writing-words";
 import { isMedia } from "@/lib/media-words";
+import { ideasForm, isIdeas, isTyped } from "@/lib/idea-words";
+import { dropPictures } from "@/lib/ideas";
 import { dropMedia } from "@/lib/media";
 import { dropWork } from "@/lib/works";
 import { FileDrop } from "@/ui/file-drop";
@@ -71,8 +73,8 @@ export function Website({ d, set, note }: Pick<FormProps, "d" | "set"> & { /** S
   );
 }
 
-/** How thorough a test of something typed is. An AI answer and a support test are always whole. */
-export const canBeQuick = (type: string) => type !== "aiAnswer" && type !== "support";
+/** How thorough a test of something typed is. An AI answer and a support test are always whole, and so is whatever is only counted. */
+export const canBeQuick = (type: string) => type !== "aiAnswer" && type !== "support" && !isIdeas(type);
 export function HowThorough({ d, set }: Pick<FormProps, "d" | "set">) {
   const s = pageOf(d)!, { readers } = KINDS[s.type]!;
   return (
@@ -93,6 +95,8 @@ export function Versions({ d, set, note, children }: Pick<FormProps, "d" | "set"
     if (isWriting(type)) { const now = latest(), s = pageOf(now)!; return set({ versions: [...(now.versions ?? []), { type, title: s.title, text: "", files: [], fields: s.fields?.line ? { line: s.fields.line } : {} }], place: "cloud" }); }
     // What is said about it is the same until it is changed. The file, or the link, is what differs.
     if (isMedia(type)) { const now = latest(), s = pageOf(now)!, { line, artist, show, book, brand } = s.fields ?? {}; return set({ versions: [...(now.versions ?? []), { type, title: s.title, text: "", files: [], fields: Object.fromEntries(Object.entries({ line, artist, show, book, brand }).filter((x): x is [string, string] => Boolean(x[1]))) }], place: "cloud" }); }
+    // A package keeps its name and price: only what differs is typed. A look or an idea is something else each time.
+    if (isIdeas(type)) { const now = latest(), s = pageOf(now)!, { price, line } = s.fields ?? {}; return set({ versions: [...(now.versions ?? []), { type, title: type === "look" ? "" : s.title, text: type === "look" && isTyped(ideasForm(s)) ? "" : s.text, files: [], fields: type === "shelf" ? Object.fromEntries(Object.entries({ price, line }).filter((x): x is [string, string] => Boolean(x[1]))) : {} }], place: "cloud" }); }
     const now = latest(), s = pageOf(now)!, { headline = "", button = "", captions = "", speech = "" } = s.fields ?? {};
     const files = s.files.filter((f) => f.id).map((f) => ({ ...f, key: `${f.key}-${LETTERS[more.length + 1]}-${Math.random().toString(36).slice(2)}` }));
     set({ versions: [...(now.versions ?? []), { type, /* A video’s title is part of what is compared, and the video itself is shared. */ title: type === "youtube" ? s.title : "", text: s.text, files: type === "youtube" ? files.filter((f) => !f.mime.startsWith("video/")) : files, fields: { headline, button, captions, speech } }], place: "cloud" });
@@ -101,7 +105,7 @@ export function Versions({ d, set, note, children }: Pick<FormProps, "d" | "set"
     <Card title="Compare versions" note={more.length > 0 && "Compared on climbOS servers, with one group and without Confirm findings."}>
       {more.map((v, n) => (
         <Pad key={n} className="flex flex-col gap-4">
-          <div className="flex items-center justify-between gap-3"><h3 className="font-medium">Version {LETTERS[n + 1]}</h3><IconButton name="xmark" kind="ghost" title={`Remove version ${LETTERS[n + 1]}`} className="!h-7 !w-7" onClick={() => { dropWork(v.work); dropMedia(v.work); dropVersion(n); }} /></div>
+          <div className="flex items-center justify-between gap-3"><h3 className="font-medium">Version {LETTERS[n + 1]}</h3><IconButton name="xmark" kind="ghost" title={`Remove version ${LETTERS[n + 1]}`} className="!h-7 !w-7" onClick={() => { dropWork(v.work); dropMedia(v.work); dropPictures(v.work); dropVersion(n); }} /></div>
           {children(v, n, (part) => set({ versions: withVersion(latest(), type, n, (x) => ({ ...x, ...part, ...(part.fields ? { fields: { ...x.fields, ...part.fields } } : {}) })) }))}
         </Pad>
       ))}

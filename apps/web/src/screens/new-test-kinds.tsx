@@ -307,6 +307,7 @@ export const MORE_FORMS: Partial<Record<SubjectType, { who: string; does: string
 export function peopleNote(d: Draft): string | undefined {
   const s = pageOf(d);
   if (s?.type === "aiAnswer") return "Each person asks their own question. Every question is a paid web search.";
+  if (s?.type === "idea") return "A price range takes five answers or more";
   const n = s?.type === "support" ? begunOf(s).length : 0;
   return n ? `${n} ${n === 1 ? "exchange needs" : "exchanges need"} at least ${n * READERS_EACH} people` : undefined;
 }

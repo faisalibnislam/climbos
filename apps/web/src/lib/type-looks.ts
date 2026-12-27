@@ -34,6 +34,9 @@ const LOOKS: Partial<Record<SubjectType, Look>> = {
   song: { title: "Song", note: "Listeners meet it in a playlist, and skip it when they would", short: "Sung or instrumental", icon: "music" },
   spoken: { title: "Podcast or audiobook", note: "Listeners put on an episode or a chapter, and switch it off when they would", short: "Episode or chapter", icon: "headphones" },
   audioAd: { title: "Audio ad", note: "It plays between two songs, and listeners say whose ad it was", short: "Jingle, voice-over, ad", icon: "radio" },
+  look: { title: "Quick look", note: "Viewers get a logo, a name, a slogan, a poster or a first screen for a moment, and say what is left of it", short: "Logo, name, poster", icon: "eye" },
+  idea: { title: "Idea or pricing", note: "People tell about their own life, then hear the idea, and name what they would pay", short: "A business or prices", icon: "lightbulb" },
+  shelf: { title: "Shelf", note: "Shoppers meet a package, a listing or a local business among rivals, and choose one or none", short: "Among its rivals", icon: "basket-shopping" },
   support: { title: "Support replies", note: "The customer who asked reads the reply", short: "Read by customers", icon: "headset" },
 };
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

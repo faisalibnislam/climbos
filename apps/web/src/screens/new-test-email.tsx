@@ -12,6 +12,8 @@ import { writingWhy } from "@/lib/writing-draft";
 import { isWriting } from "@/lib/writing-words";
 import { mediaWhy } from "@/lib/media-draft";
 import { isMedia } from "@/lib/media-words";
+import { ideasWhy } from "@/lib/ideas-draft";
+import { isIdeas } from "@/lib/idea-words";
 import { hasMoreForm, moreWhy } from "@/lib/more-draft";
 import { readEml } from "@/lib/read-eml";
 import { ADDRESS, MOST_NAMED, moreTrouble } from "@/lib/more-words";
@@ -80,7 +82,7 @@ export function emailWhy(d: Draft): string | null {
 /** Why the test being prepared can't start because of its subject, or null. `people` is how many take part: an email's question for an email, an ad's for an ad, a page's for a page. */
 export function subjectWhy(d: Draft, people?: number): string | null {
   const s = pageOf(d);
-  return !s ? null : isWriting(s.type) ? writingWhy(d) : isMedia(s.type) ? mediaWhy(d) : hasMoreForm(s.type) ? moreWhy(d, people) : isInbox(s.type) ? emailWhy(d) : isSerp(s.type) ? adWhy(d) : sceneOf(s.type) ? socialWhy(d) : hasDocForm(s.type) ? docWhy(d) : pageWhy(d);
+  return !s ? null : isWriting(s.type) ? writingWhy(d) : isMedia(s.type) ? mediaWhy(d) : isIdeas(s.type) ? ideasWhy(d) : hasMoreForm(s.type) ? moreWhy(d, people) : isInbox(s.type) ? emailWhy(d) : isSerp(s.type) ? adWhy(d) : sceneOf(s.type) ? socialWhy(d) : hasDocForm(s.type) ? docWhy(d) : pageWhy(d);
 }
 
 type FormProps = { d: Draft; set: (part: Partial<Draft>) => void; add: (files: File[]) => void; remove: (key: string) => void; retry?: (key: string) => void };

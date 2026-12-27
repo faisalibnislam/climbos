@@ -45,8 +45,8 @@ test("a test that didn’t finish has the same", async () => {
   await click("button", "Delete files…"); await click("button", "Delete files"); await wait(20);
   expect(again).toHaveBeenCalledTimes(1);
 });
-test("Test again asks for the pictures of a look whose files are gone", () => {
+test("Test again asks for the picture of a look, whether its files are gone or not: the form keeps its own", () => {
   const run = novel().run, look = { ...run, setup: { ...run.setup, subject: { type: "look" as const, title: "Larkfield", files: [{ asset: "a1", name: "logo.png", mime: "image/png", size: 5 }], fields: { form: "logo" } } } };
-  expect(againDraft(look, info).subject!.files).toHaveLength(1);
+  expect(againDraft(look, info).subject).toMatchObject({ files: [], fields: { form: "logo" } });
   expect(againDraft(look, { ...info, filesGone: UNTIL }).subject!.files).toEqual([]);
 });

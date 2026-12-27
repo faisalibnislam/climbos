@@ -37,7 +37,7 @@ export const estimate = (use: ModelUse, visitors: number, visit?: LikelyVisit) =
 export const estimateConfirm = (use: ModelUse, visit?: LikelyVisit) => (["situations", "visitors", "report", "check"] as const).reduce((n, j) => n + estimateJob(j, use, 3, visit), 0);
 
 /** One part of a work that everyone goes through together: how long its text is in bytes (UTF-8), with what is heard in it, and how many stills it shows. */
-export type ReadPart = { bytes: number; stills?: number };
+export type ReadPart = { bytes: number; stills?: number; /** What only this one person gets at it, such as a shelf in their own order, in bytes like the text. Nobody else has brought it to Claude. */ own?: number };
 /**
  * What the estimate of such a test takes for granted, in tokens unless it says otherwise. The study, the tools and a person's own words were measured on requests
  * for a novel, an article and a film script (2026-12-27). Answers are a guess on the high side until real tests have been played.
@@ -61,18 +61,18 @@ export const READING = {
  * quarter over the usual price. The others find it in Claude's cache. Everyone is taken to read on for `steps` parts, or to the end when that comes first.
  * It grows by the same with each reader. `looks`: they first pick from a picture of several.
  */
-export function estimateReading(use: ModelUse, readers: number, parts: readonly ReadPart[], { steps, looks }: { steps: number; looks?: boolean }): { dollars: number; requests: number } {
+export function estimateReading(use: ModelUse, readers: number, parts: readonly ReadPart[], { steps, looks, blind }: { steps: number; looks?: boolean; /** Nobody writes them a reason to come. */ blind?: boolean }): { dollars: number; requests: number } {
   const id = use.visitors, last = Math.min(steps, parts.length), R = READING, said = (own: number, u: Partial<Usage>) => dollars(id, { input: own, output: R.reply, cacheRead: 0, cacheWrite: 0, ...u });
   let sum = 0, before = R.brief;
   if (looks) sum += readers * said(R.own, { cacheRead: R.brief, cacheWrite: R.look });
   for (let n = 0; n < last; n++) {
-    const part = parts[n]!.bytes / R.bytes + (parts[n]!.stills ?? 0) * R.still, own = R.own + n * R.note;
-    sum += said(own, n ? { cacheRead: before, cacheWrite: part } : { cacheWrite: before + part }) + (readers - 1) * said(own, { cacheRead: before + part });
-    before += part;
+    const part = parts[n]!.bytes / R.bytes + (parts[n]!.stills ?? 0) * R.still, alone = (parts[n]!.own ?? 0) / R.bytes, own = R.own + n * R.note;
+    sum += said(own, n ? { cacheRead: before, cacheWrite: part + alone } : { cacheWrite: before + part + alone }) + (readers - 1) * said(own, { cacheRead: before + part, ...(alone ? { cacheWrite: alone } : {}) });
+    before += part + alone;
   }
   sum += readers * said(R.own + last * R.note, { cacheRead: before, output: R.closing });
   const m = priceOf(use.report), report = ((readers * (R.reader + R.told * last) + 8000) * m.input + 9000 * m.output) / 1_000_000;
-  return { dollars: sum + report + (["prepare", "situations", "check"] as const).reduce((n, j) => n + estimateJob(j, use, readers), 0), requests: readers * (last + 1 + (looks ? 1 : 0)) };
+  return { dollars: sum + report + (blind ? (["prepare", "check"] as const) : (["prepare", "situations", "check"] as const)).reduce<number>((n, j) => n + estimateJob(j, use, readers), 0), requests: readers * (last + 1 + (looks ? 1 : 0)) };
 }
 
 export const estimateText = (id: string, input: number, output: number) => { const m = priceOf(id); return (input * m.input + output * m.output) / 1_000_000; };

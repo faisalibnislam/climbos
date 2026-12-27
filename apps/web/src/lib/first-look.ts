@@ -2,6 +2,7 @@
 // The others come from neighbors.json, whose titles are invented. Their covers are drawn from shapes and colours, and so is the tested one's when it has none, so all look equally finished.
 import { fnv1a, type WritingForm } from "@climbos/engine";
 import type { MediaForm } from "./media-words";
+import { jpeg, readPicture } from "./picture";
 import { lookFile, ORDERS } from "./writing-words";
 
 export type Neighbor = { title: string; line: string };
@@ -27,7 +28,7 @@ export const genresOf = (form: string): Genre[] => { const look = lookOf(form); 
 /** How many others there are. */
 export const OTHERS = 7;
 /** Steady choices from a number: the same one gives the same row each time. */
-function dice(seed: number) { let n = seed >>> 0; return () => { n = (n + 0x6d2b79f5) >>> 0; let t = n; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32; }; }
+export function dice(seed: number) { let n = seed >>> 0; return () => { n = (n + 0x6d2b79f5) >>> 0; let t = n; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32; }; }
 function shuffled<T>(all: readonly T[], roll: () => number): T[] { const out = [...all]; for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(roll() * (i + 1)); [out[i], out[j]] = [out[j]!, out[i]!]; } return out; }
 const same = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
@@ -63,12 +64,12 @@ export function wrapped(measure: (s: string) => number, text: string, width: num
 
 // ---- Drawing
 
-type Ctx = CanvasRenderingContext2D;
-type Box = { x: number; y: number; w: number; h: number };
+export type Ctx = CanvasRenderingContext2D;
+export type Box = { x: number; y: number; w: number; h: number };
 export type Cover = CanvasImageSource & { width: number; height: number };
 /** What stands in one place. A made-up one has no picture. */
 type Thing = { title: string; line?: string; cover?: Cover };
-const SERIF = "Georgia, 'Times New Roman', 'Noto Serif', serif", SANS = "'Helvetica Neue', Helvetica, Arial, 'Noto Sans', sans-serif";
+export const SERIF = "Georgia, 'Times New Roman', 'Noto Serif', serif", SANS = "'Helvetica Neue', Helvetica, Arial, 'Noto Sans', sans-serif";
 /** Background, two shapes and the title, for a cover. */
 type Palette = [string, string, string, string];
 const PALETTES: Palette[] = [
@@ -77,8 +78,10 @@ const PALETTES: Palette[] = [
 ];
 const BRIGHT: Palette[] = [["#ffd45e", "#e9573f", "#3b8fb5", "#3a2512"], ["#a9dcef", "#f28c38", "#fff6d8", "#17394a"], ["#c5e39a", "#e46a7c", "#fff9e0", "#24401b"], ["#f7b7c3", "#4c78b0", "#fff3d6", "#4a1a2c"], ["#29406e", "#f6c445", "#e98a9b", "#fffbe8"], ["#fbe3c0", "#3f9a86", "#e8693f", "#3b2a18"]];
 
+/** Which of the eight pictures a title gives, and in which colours. */
+export const artOf = (title: string, bright = false): { colours: number; picture: number } => { const roll = dice(fnv1a(title)); return { colours: Math.floor(roll() * (bright ? BRIGHT : PALETTES).length), picture: Math.floor(roll() * 8) }; };
 /** One of eight simple pictures. What is drawn and in which colours comes from the title alone. */
-function art(c: Ctx, b: Box, title: string, bright: boolean): Palette {
+export function art(c: Ctx, b: Box, title: string, bright: boolean): Palette {
   const roll = dice(fnv1a(title)), set = bright ? BRIGHT : PALETTES, p = set[Math.floor(roll() * set.length)]!, { x, y, w, h } = b, s = Math.min(w, h), pick = Math.floor(roll() * 8), low = y + h;
   const disc = (cx: number, cy: number, r: number, fill: string) => { c.fillStyle = fill; c.beginPath(); c.arc(cx, cy, r, 0, 7); c.fill(); };
   c.save();
@@ -128,7 +131,7 @@ function art(c: Ctx, b: Box, title: string, bright: boolean): Palette {
 }
 const RTL = /^[^\p{L}]*[\p{sc=Arabic}\p{sc=Hebrew}\p{sc=Syriac}\p{sc=Thaana}]/u;
 /** Writes a text from the top of a place, smaller when it has to be, and gives where it ends. */
-function write(c: Ctx, text: string, b: Box, o: { size: number; least?: number; most: number; font: string; color: string; bold?: boolean; center?: boolean; space?: number }): number {
+export function write(c: Ctx, text: string, b: Box, o: { size: number; least?: number; most: number; font: string; color: string; bold?: boolean; center?: boolean; space?: number }): number {
   let size = o.size, got: ReturnType<typeof wrapped>;
   for (;;) { c.font = `${o.bold ? "700 " : ""}${size}px ${o.font}`; got = wrapped((s) => c.measureText(s).width, text, b.w, o.most); if ((got.whole && !got.broken) || size <= (o.least ?? o.size)) break; size -= 1; }
   const rtl = RTL.test(text), step = size * (o.space ?? 1.22);
@@ -193,25 +196,8 @@ export async function drawLook(form: string, shown: Shown, { genre, seed, most =
   }
   return out;
 }
-async function jpeg(canvas: HTMLCanvasElement, wrong: string): Promise<Blob> {
-  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.88));
-  if (!blob) throw new Error(wrong);
-  return blob;
-}
 
 /** The longest side a cover keeps. A larger one only takes longer to send. */
-const COVER_SIDE = 900, CANT = "This picture can’t be opened, so try another one.";
+const COVER_SIDE = 900;
 /** Opens the picture someone chose as a cover and makes it a small JPEG. Refuses what can't be shown, in one sentence. */
-export async function readCover(file: File): Promise<Blob> {
-  if (/^image\/hei[cf]/.test(file.type) || /\.hei[cf]$/i.test(file.name)) throw new Error("This is a HEIC photo, so save it as a JPEG and add that.");
-  if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) throw new Error("Use a PNG, JPEG, WebP or GIF picture.");
-  if (file.size > 25 * 1024 * 1024) throw new Error("This picture is over 25 MB, so save a smaller one.");
-  const bitmap = await createImageBitmap(file).catch(() => { throw new Error(CANT); });
-  const by = Math.min(1, COVER_SIDE / Math.max(bitmap.width, bitmap.height)), canvas = document.createElement("canvas"), c = canvas.getContext("2d")!;
-  canvas.width = Math.max(1, Math.round(bitmap.width * by)); canvas.height = Math.max(1, Math.round(bitmap.height * by));
-  // A picture with holes in it gets paper behind it, not black.
-  c.fillStyle = "#fff"; c.fillRect(0, 0, canvas.width, canvas.height);
-  c.imageSmoothingQuality = "high"; c.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  return await jpeg(canvas, CANT);
-}
+export const readCover = async (file: File): Promise<Blob> => (await readPicture(file, COVER_SIDE)).blob;

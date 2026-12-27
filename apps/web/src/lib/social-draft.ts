@@ -4,13 +4,14 @@ import { BANNER_SIZES, bannersShown, cutText, FEED_STYLES, fillAd, graphemes, ho
 import { cut } from "@climbos/cloud/cut";
 import type { Draft, DraftFile, DraftSubject } from "@/screens/app";
 import { siteOf } from "./home";
+import { ideasForm, isIdeas, versionsIn as ideaVersions } from "./idea-words";
 import { isMedia } from "./media-words";
 import { isWriting } from "./writing-words";
 
 /** The scene of a social ad, a post, a banner, a profile or a prototype. Undefined for anything else, documents included. */
 export const sceneOf = socialScene;
 /** The types whose versions can be compared in one start, as on the server. */
-export const canCompare = (type: SubjectType) => ["socialAd", "socialPost", "banner", "youtube"].includes(type) || isWriting(type) || isMedia(type);
+export const canCompare = (type: SubjectType) => ["socialAd", "socialPost", "banner", "youtube"].includes(type) || isWriting(type) || isMedia(type) || isIdeas(type);
 /** The types that open an address on the website, which then names the website by itself. */
 export const opensPage = (type: SubjectType) => Boolean(KINDS[type]?.serp) || type === "socialAd" || type === "banner";
 export const LETTERS = ["A", "B", "C"] as const;
@@ -21,7 +22,7 @@ export const MOST_TEXT = 5000, MOST_LONG = 20_000;
 /** The draft's own subject when it is one of these types. */
 const own = (d: Draft) => (d.type && d.subject?.type === d.type && sceneOf(d.type) ? d.subject : undefined);
 /** The added versions of the type shown. Other types keep theirs in the same list. */
-export const versionsOf = (d: Draft): DraftSubject[] => (d.type && canCompare(d.type) ? (d.versions ?? []).filter((v) => v.type === d.type) : []);
+export const versionsOf = (d: Draft): DraftSubject[] => (d.type && canCompare(d.type) && (!isIdeas(d.type) || d.subject?.type !== d.type || ideaVersions(d.type, ideasForm(d.subject))) ? (d.versions ?? []).filter((v) => v.type === d.type) : []);
 /** The draft with version `n` of a type changed, or taken out when `change` gives null. */
 export function withVersion(d: Draft, type: DraftSubject["type"], n: number, change: (v: DraftSubject) => DraftSubject | null): DraftSubject[] {
   let at = -1;

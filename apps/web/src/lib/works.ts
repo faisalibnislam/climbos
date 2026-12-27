@@ -3,6 +3,7 @@
 // Nothing here is sent anywhere. What a start sends is made in writing-draft.ts, once the person presses Start.
 import { countWords, pieces, workFormOf, type ReadPart, type Section, type WorkPiece } from "@climbos/engine";
 import { useSyncExternalStore } from "react";
+import type { KeptPictures } from "./ideas";
 import type { KeptMedia } from "./media";
 import { bytesOf, workTrouble, type WritingType } from "./writing-words";
 
@@ -104,9 +105,9 @@ export function laidOut(sections: Section[], type: WritingType, form: string): L
 // This browser's own database
 
 /** One version as it is kept: what was typed about it, and its text and cover. */
-export type KeptWork = { title: string; fields: Record<string, string>; name: string; typed?: string; ready?: Ready; cover?: Blob; /** What climbOS has already of a film or a recording. The file itself is never kept. */ media?: KeptMedia | null };
+export type KeptWork = { title: string; fields: Record<string, string>; name: string; typed?: string; ready?: Ready; cover?: Blob; /** What climbOS has already of a film or a recording. The file itself is never kept. */ media?: KeptMedia | null; /** The small pictures of a quick look, an idea or a shelf, and the text typed for it. */ pictures?: KeptPictures; text?: string };
 /** A cover is kept as its bytes: Safari’s private windows keep everything but a file. */
-type Row = { at: number; works: (Omit<KeptWork, "cover"> & { cover?: ArrayBuffer })[] };
+type Row = { at: number; works: (Omit<KeptWork, "cover" | "pictures"> & { cover?: ArrayBuffer; pictures?: Record<string, (Omit<KeptPictures[string][number], "blob"> & { bytes: ArrayBuffer })[]> })[] };
 const DB = "climbos-works", STORE = "works";
 /** A text nobody came back to for this long is thrown away, as climbOS does with those of its tests. */
 const KEEP = 30 * 24 * 60 * 60 * 1000;
@@ -123,8 +124,8 @@ export const placeOf = (user: string, team: string, type: string) => `${user}:${
 export async function keepWorks(place: string, all: KeptWork[]): Promise<boolean> {
   try {
     // Before the database is opened: it closes by itself as soon as something else is waited for.
-    const rows = await Promise.all(all.map(async ({ cover, ...w }) => ({ ...w, ...(cover ? { cover: await cover.arrayBuffer() } : {}) }))), { s, done, close } = await store("readwrite");
-    if (rows.some((w) => w.ready || w.typed || w.cover || w.media !== undefined)) s.put({ at: Date.now(), works: rows } satisfies Row, place); else s.delete(place);
+    const rows = await Promise.all(all.map(async ({ cover, pictures, ...w }) => ({ ...w, ...(cover ? { cover: await cover.arrayBuffer() } : {}), ...(pictures ? { pictures: Object.fromEntries(await Promise.all(Object.entries(pictures).map(async ([k, x]) => [k, await Promise.all(x.map(async ({ blob, ...p }) => ({ ...p, bytes: await blob.arrayBuffer() })))] as const))) } : {}) }))), { s, done, close } = await store("readwrite");
+    if (rows.some((w) => w.ready || w.typed || w.cover || w.media !== undefined || w.pictures || w.text !== undefined)) s.put({ at: Date.now(), works: rows } satisfies Row, place); else s.delete(place);
     await done; close();
     return true;
   } catch { return false; }
@@ -135,7 +136,7 @@ export async function keptWorks(place: string): Promise<KeptWork[] | null> {
     const { s, done, close } = await store("readwrite");
     const [keys, rows] = await Promise.all([asked(s.getAllKeys()), asked(s.getAll() as IDBRequest<Row[]>)]), old = Date.now() - KEEP;
     let found: KeptWork[] | null = null;
-    keys.forEach((k, i) => { if (!(rows[i]!.at > old)) s.delete(k); else if (k === place) found = rows[i]!.works.map(({ cover, ...w }) => ({ ...w, ...(cover ? { cover: new Blob([cover], { type: "image/jpeg" }) } : {}) })); });
+    keys.forEach((k, i) => { if (!(rows[i]!.at > old)) s.delete(k); else if (k === place) found = rows[i]!.works.map(({ cover, pictures, ...w }) => ({ ...w, ...(cover ? { cover: new Blob([cover], { type: "image/jpeg" }) } : {}), ...(pictures ? { pictures: Object.fromEntries(Object.entries(pictures).map(([k, x]) => [k, x.map(({ bytes, ...p }) => ({ ...p, blob: new Blob([bytes], { type: "image/jpeg" }) }))])) } : {}) })); });
     await done; close();
     return found;
   } catch { return null; }

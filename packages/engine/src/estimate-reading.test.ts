@@ -1,7 +1,7 @@
 // What a work read together costs: one reader brings each part to Claude, and the others find it in its cache.
 import { expect, test } from "vitest";
 import type { ModelUse } from "./claude.ts";
-import { dollars, estimateReading, priceOf, READING, type ReadPart } from "./prices.ts";
+import { dollars, estimateJob, estimateReading, priceOf, READING, type ReadPart } from "./prices.ts";
 
 const on = (id: string) => Object.fromEntries(["people", "prepare", "situations", "visitors", "report", "check", "questions", "translate"].map((j) => [j, id])) as ModelUse;
 const opus = on("claude-opus-5-6"), text = (n: number, bytes: number, stills = 0): ReadPart[] => Array.from({ length: n }, () => ({ bytes, stills }));
@@ -42,3 +42,14 @@ test("Haiku costs more once a request is long, as its price says", () => {
 });
 test("a chat app's own plan costs nothing", () => { expect(of(on("chat/Claude"), 10, text(5, 4000)).dollars).toBe(0); });
 test("a text without parts is only the work around it", () => { expect(of(opus, 10, []).dollars).toBeGreaterThan(0); expect(of(opus, 10, []).requests).toBe(10); });
+test("what only one of them gets is paid in full by each, and what they share once", () => {
+  const cost = (n: number, part: ReadPart) => of(opus, n, [part]).dollars, shared = { bytes: 7000 }, alone = { bytes: 0, own: 7000 };
+  expect(cost(1, alone)).toBeCloseTo(cost(1, shared), 9);
+  expect(cost(10, alone) - cost(1, alone)).toBeGreaterThan(cost(10, shared) - cost(1, shared));
+  expect(cost(10, { ...shared, own: 0 })).toBe(cost(10, shared));
+});
+test("nobody pays for reasons to come that nobody writes", () => {
+  const parts = text(1, 100), whole = estimateReading(opus, 10, parts, { steps: 1 }), blind = estimateReading(opus, 10, parts, { steps: 1, blind: true });
+  expect(whole.dollars - blind.dollars).toBeCloseTo(estimateJob("situations", opus, 10), 9);
+  expect(blind.requests).toBe(whole.requests);
+});

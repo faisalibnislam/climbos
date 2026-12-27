@@ -2,6 +2,7 @@
 import { clipsOf, DOLLAR, inCredit, listening, setAside } from "@climbos/cloud/money";
 import { estimate, estimateJob, estimateReading, estimateText, inTest, jobs, kindOf, likelyVisit, models, MOST_SEARCHES, priceOf, type Job, type ModelUse, type Price, type ReadPart, type Subject } from "@climbos/engine";
 import type { MediaKind } from "@climbos/engine/media";
+import { isIdeas } from "./idea-words";
 import type { Costs, Reading } from "./more-cost";
 import { allOn, PRESETS } from "./presets";
 
@@ -38,7 +39,7 @@ export const asideOf = (seconds: number, kind: MediaKind, model?: string) => set
 /** What a test of one work takes with these models: likely when people read as far as people do in this kind, and at most when everyone reads to its last step. `looks`: they first meet it among others. `listen`: it has to be written down first, once for everyone. */
 export function readingOf(chosen: Partial<ModelUse>, { type, form, looks, parts, listen }: { type: Subject["type"]; form?: string; looks?: boolean; parts: readonly ReadPart[]; listen?: { seconds: number; model?: string } }): Reading {
   const use = { ...allOn(""), ...chosen }, subject: Subject = { type, title: "", files: [], fields: form ? { form } : {} }, most = kindOf({ subject }).reads?.steps ?? parts.length;
-  const whole = (readers: number, steps: number) => { const e = estimateReading(use, readers, parts, { steps, looks }); return inCredit(e.dollars, e.requests + OTHERS); };
+  const whole = (readers: number, steps: number) => { const e = estimateReading(use, readers, parts, { steps, looks, blind: isIdeas(type) }); return inCredit(e.dollars, e.requests + OTHERS); };
   const heard = listen ? listeningOf(listen.seconds, type as MediaKind, listen.model) : 0;
   const line = (steps: number) => { const one = whole(1, steps), each = whole(2, steps) - one; return { base: one - each + heard, each }; };
   return { likely: line(Math.min(likelyVisit({ subject })?.steps ?? most, most)), most: line(most), ...(listen ? { listening: heard, aside: asideOf(listen.seconds, type as MediaKind, listen.model) } : {}) };

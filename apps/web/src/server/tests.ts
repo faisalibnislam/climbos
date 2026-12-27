@@ -8,7 +8,7 @@ import { costsOf, readingOf } from "@/lib/costs";
 import { confirmCost, confirmReading, meanReading, readingCost, roomFor, siteCost, type Reading } from "@/lib/more-cost";
 import { adSummary, sheetText, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isMore, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit, likelyVisit, NETS, PLACES, SCHOOLING, TOPICS, type Topic, takesBlanks, fillAd } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
-import { EMAILS, MOST_FILES, MOST_MEDIA_FILES, mimeOf } from "@climbos/cloud/uploads";
+import { EMAILS, MOST_FILES, MOST_MEDIA_FILES, MOST_SHELF_FILES, mimeOf } from "@climbos/cloud/uploads";
 import { decodeHtml, emailOf, htmlInCharset, previewOf, textOf, titleOf, TOO_BIG, type Email, type EmailFile } from "@climbos/email";
 import { z } from "zod";
 import type { Args, Result } from "@climbos/cloud/client";
@@ -32,6 +32,8 @@ import { worksOf, type Work } from "./writing-start";
 import { isWriting, MAC_WRITING, NO_WORK } from "@/lib/writing-words";
 import { isMedia, MAC_MEDIA } from "@/lib/media-words";
 import { mediaOfAll } from "./media-start";
+import { ideasOf } from "./ideas-start";
+import { ALL_BLIND, isIdeas, MAC_IDEAS, NO_QUICK, onlySeen, sees } from "@/lib/idea-words";
 import { listener } from "./youtube";
 import { addressWhy, canRewrite, charCount, filled, HIDDEN, MIN_LIMIT, MOST_PREVIEW, MOST_SUBJECT, NOT_REWRITABLE, oneLine, rewritable, same, sideLimit, splitLimit } from "@/lib/subject-lines";
 
@@ -60,8 +62,10 @@ const MOST_TEXT = 100_000;
 /** What a test is about when it isn't a website. `files` are the ids of files already uploaded to the team. */
 const subjectTypes = Object.keys(KINDS).filter((t) => t !== "website" && startable(t)) as [string, ...string[]];
 /** The fields that hold more than a line or two, and how a refusal names each field. */
-/** Whether a type is met part by part from a file made in the person's browser: writing, video and sound. */
-const isRead = (type?: string) => isWriting(type) || isMedia(type);
+/** Whether a type is met part by part, without a browser: writing, video and sound, quick looks, ideas and shelves. */
+const isRead = (type?: string) => isWriting(type) || isMedia(type) || isIdeas(type);
+/** The most files one of this type can have, or null where its own check says so. */
+const mostFiles = (type: string) => (isMedia(type) ? null : type === "shelf" ? MOST_SHELF_FILES : MOST_FILES);
 const LONG_FIELDS = ["captions", "speech", "posts", "points", "wanted", "rules", "never"];
 const FIELD_CALLED: Record<string, string> = { captions: "The captions are", speech: "The words said are", posts: "The posts are", name: "The name is", handle: "The handle is", headline: "The headline is", category: "The category is", link: "The link is", finalUrl: "The address is", preview: "The preview is", headlines: "The headlines are", descriptions: "The descriptions are", sitelinks: "The sitelinks are", sender: "The sender is", company: "The company’s name is", place: "The place is", pay: "The pay is", term: "The search is", subtitle: "The subtitle is", maker: "The maker’s name is", price: "The price is", channel: "The channel’s name is", topic: "The channel’s topic is", rivals: "The competitors are", rules: "The rules are", never: "The words to avoid are" };
 /** What a subject is told besides its text and files. The same for the web app, the API and chat apps. */
@@ -79,7 +83,8 @@ export const subjectInput = z.object({
   // An email's subject line can come from its file, and an ad asks for its search term in its own words (ad-start.ts).
   // So do a job post (lib/doc-words.ts) and the types of lib/more-words.ts, and a written work can do without one. Anything else needs a title, refused in the same words as always.
   const kind = KINDS[s.type as Subject["type"]];
-  if (!isMedia(s.type) && s.files.length > MOST_FILES) ctx.addIssue({ code: "custom", path: ["files"], message: `A test can have at most ${MOST_FILES} files.` });
+  const most = mostFiles(s.type);
+  if (most !== null && s.files.length > most) ctx.addIssue({ code: "custom", path: ["files"], message: `A test can have at most ${most} files.` });
   if (kind?.inbox || kind?.serp || kind?.scene === "board" || isMore(s.type) || isRead(s.type)) return;
   const t = line(200).safeParse(s.title);
   if (!t.success) for (const issue of t.error.issues) ctx.addIssue({ ...issue, path: ["title", ...issue.path] } as never);
@@ -168,8 +173,10 @@ export function subjectShape(asked: StartInput["subject"]) {
   // A search ad is all in its fields, and the feed, article, profile and prototype say in their own words what they need.
   const kind = KINDS[s.type as Subject["type"]];
   if (isWriting(s.type) && !ids.length) return bad(NO_WORK);
-  if (!kind?.serp && !kind?.scene && !isMedia(s.type) && !text && !ids.length && !s.link) return bad("Add some text, a file or a link to test.");
-  if (!isMedia(s.type) && ids.length + (s.link ? 1 : 0) > MOST_FILES) return bad(`A test can have at most ${MOST_FILES} files.`);
+  if (!kind?.serp && !kind?.scene && !isMedia(s.type) && !isIdeas(s.type) && !text && !ids.length && !s.link) return bad("Add some text, a file or a link to test.");
+  if (isIdeas(s.type) && s.link) return bad("Add the picture or the text itself. An address isn’t opened here.");
+  const most = mostFiles(s.type);
+  if (most !== null && ids.length + (s.link ? 1 : 0) > most) return bad(`A test can have at most ${most} files.`);
   return { s, ids, text };
 }
 const NO_PAGES = "This Mac can’t play Page tests yet. Update climbOS, or run the test on climbOS servers.";
@@ -191,7 +198,7 @@ const VERSIONED = ["socialAd", "socialPost", "banner", "appListing", "youtube", 
 type MacPlays = { /** Page tests. */ macPages?: boolean; /** Newsletter and cold email tests. */ macEmails?: boolean; /** Search ad tests. */ macAds?: boolean; /** Social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** Deck, proposal, one-pager, press release and job post tests. */ macDocs?: boolean; /** The types in MORE, and a translated page. */ macMore?: boolean; /** People who use a screen reader, in any test. */ macScreenReader?: boolean };
 /** Why a Mac or a chat app can't play this kind of test, or null when the Mac app said it can. */
 const macRefuses = (kind: Pick<Kind, "type" | "inbox" | "serp" | "scene"> | undefined, by: MacPlays) =>
-  isWriting(kind?.type) ? MAC_WRITING : isMedia(kind?.type) ? MAC_MEDIA : isMore(kind?.type) ? (by.macMore ? null : NO_MORE) : isDocument(kind?.type) ? (by.macDocs ? null : NO_DOCS) : kind?.scene ? (by.macSocial ? null : NO_SOCIAL) : kind?.serp ? (by.macAds ? null : NO_ADS) : kind?.inbox ? (by.macEmails ? null : NO_EMAILS) : by.macPages ? null : NO_PAGES;
+  isIdeas(kind?.type) ? MAC_IDEAS : isWriting(kind?.type) ? MAC_WRITING : isMedia(kind?.type) ? MAC_MEDIA : isMore(kind?.type) ? (by.macMore ? null : NO_MORE) : isDocument(kind?.type) ? (by.macDocs ? null : NO_DOCS) : kind?.scene ? (by.macSocial ? null : NO_SOCIAL) : kind?.serp ? (by.macAds ? null : NO_ADS) : kind?.inbox ? (by.macEmails ? null : NO_EMAILS) : by.macPages ? null : NO_PAGES;
 /** Why a Mac can't play these people, or null. An older one would show the page to someone who is blind. */
 const macMisses = (people: Persona[], by: MacPlays) => (!by.macScreenReader && people.some((p) => p.need === "screenReader") ? NO_SCREEN_READER : null);
 /** What an email test may be told besides its subject line, text, files and link. `seed` and `brand` are set here when it starts. */
@@ -264,7 +271,7 @@ async function readingsOf(start: Pick<Start, "use">, works: Work[]): Promise<Rea
   return works.map((w) => readingOf(start.use, { type: w.subject.type, form: w.form, looks: w.looks, parts: w.parts, ...(w.seconds === undefined ? {} : { listen: { seconds: w.seconds, model } }) }));
 }
 /** The works of a start, read from their own files: what was written, or what was prepared of a video or a recording. All of them are of one type. */
-const readWorks = async (who: Pick<Who, "token" | "team">, shapes: NonNullable<ReturnType<typeof subjectShape>>[]): Promise<Work[]> => (isMedia(shapes[0]!.s.type) ? mediaOfAll : worksOf)({ token: who.token, team: await teamOf(who) }, shapes);
+const readWorks = async (who: Pick<Who, "token" | "team">, shapes: NonNullable<ReturnType<typeof subjectShape>>[]): Promise<Work[]> => (isMedia(shapes[0]!.s.type) ? mediaOfAll : isIdeas(shapes[0]!.s.type) ? ideasOf : worksOf)({ token: who.token, team: await teamOf(who) }, shapes);
 const sceneStart = (who: Who, input: StartInput, gate: Gate | undefined, at: { host: string; tests: number }, model?: string): Promise<Started> =>
   isMore(input.subject?.type) ? moreStart(who, input, gate, at, model) : docScene(input.subject?.type as Subject["type"]) ? docStart(who, input, gate, at, model) : socialStart(who, input, gate, at);
 /** Puts a subject into its test. A live prototype is played at its own address, everything else on the scene's. */
@@ -493,6 +500,7 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   // Free to say, so it comes before anything is looked up.
   if (isDocument(i.subject?.type) && i.mode === "task") return bad(NO_TASK);
   if (isMore(i.subject?.type) && i.mode === "task") return bad(NO_TASK_HERE);
+  if (isIdeas(i.subject?.type) && i.quick) return bad(NO_QUICK);
   // Before the Mac's own word, since no newer app could play it either.
   if (i.subject?.type === "aiAnswer" && who.chat) return bad(NOT_IN_CHAT);
   if (i.translated) {
@@ -528,7 +536,10 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   // A prototype is tried like a website, with a task when there is one. Everything else is met for a reason.
   const screens = KINDS[i.subject?.type as Subject["type"]]?.scene === "screens";
   if (i.mode === "task" && !i.task.trim() && (!i.subject || screens)) return bad("Type the task for the visitors.");
-  const panel = i.panel ? await panelOf(who, i.panel, homeOf(url)) : null, group = panel ?? (await groupOf(who, i.set ?? EVERYDAY)), language = i.translated?.language, all = language ? group.people.filter((p) => reads(p, language)) : group.people;
+  const panel = i.panel ? await panelOf(who, i.panel, homeOf(url)) : null, group = panel ?? (await groupOf(who, i.set ?? EVERYDAY)), language = i.translated?.language, read = language ? group.people.filter((p) => reads(p, language)) : group.people;
+  // Where there is only a picture, the next ones take the place of whoever is blind.
+  const seen = [i.subject, ...others].flatMap((s) => (isIdeas(s?.type) ? [{ type: s.type, text: s.text ?? "", fields: s.fields }] : [])).filter(onlySeen)[0], all = seen ? sees(seen, read) : read;
+  if (seen && !all.length) return bad(ALL_BLIND(group.name));
   if (language && !all.length) return bad(noReaders(language));
   // The second group is 3 others from the same set, with faces of their own.
   const first = panel ? all : testPeople(all, i.count ?? defaults.visitorCount, i.quick === true), second = i.confirm ? confirmPeople(all, first) : [], faced = withFaces([...first, ...second]);
@@ -550,7 +561,7 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   // Page tests use reasons to read; a task and a goal are for websites, and blind mode for those and documents.
   // A customer who gets a reply has asked for it already, and people come to a store, a video app or an assistant for something.
   const asIs = isDocument(subject?.type) || (isMore(subject?.type) && lookOf(subject?.type) === null && subject?.type !== "aiAnswer");
-  const mode = subject?.type === "support" ? "blind" : subject && !screens && !asIs ? "motivation" : i.mode;
+  const mode = subject?.type === "support" || /* Whoever wrote them a reason would know what is tested, so nobody is told one. */ isIdeas(subject?.type) ? "blind" : subject && !screens && !asIs ? "motivation" : i.mode;
   const page = i.goal?.page, text = i.goal?.text, goal = !subject && mode === "task" && (page || text) ? { ...(page ? { page } : {}), ...(text ? { text } : {}) } : undefined;
   if (i.confirm && !second.length) return bad("Confirming findings needs 3 more people from this group who aren’t in the test already. Choose fewer visitors or a bigger group.");
   const setup: Setup = {
