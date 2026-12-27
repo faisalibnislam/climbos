@@ -264,7 +264,9 @@ describe("what a start is given", () => {
 
 describe("the price before Start", () => {
   test("says the likely figure and the most, for every type, never past the limit", () => {
-    for (const type of ["page", "sequence", "appListing", "aiAnswer", "support"] as const) expect(stepped(3, of(type)), type).toMatch(/At most [\d,]+ credits/);
+    for (const type of ["page", "sequence", "appListing", "aiAnswer"] as const) expect(stepped(3, of(type)), type).toMatch(/At most [\d,]+ credits/);
+    // Its exchanges are all alike, so the likely number is the most as well and stands alone.
+    expect(stepped(3, of("support"))).toMatch(/About [\d,]+ credits/); expect(stepped(3, of("support"))).not.toContain("At most");
     expect(stepped(3, { ...blank(), address: "https://larkfield.example", limit: 3, count: 50 })).toMatch(/At most [\d,]+ credits/);
     const use = TEAM.use; TEAM.use = Object.fromEntries(Object.keys(use).map((k) => [k, "claude-opus-5-5"]));
     const most = (n: number) => Number(/At most ([\d,]+) credit/.exec(stepped(3, of("sequence", { files: Array.from({ length: n }, (_, i) => eml(i + 1)) }, { limit: 400 })))![1]!.replace(",", ""));

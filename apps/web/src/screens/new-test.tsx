@@ -6,7 +6,7 @@ import { conditions, confirmPeople, MOST_ASKERS, hostOf, isDocument, isMore, tes
 import { quickLimit } from "@/lib/doc-words";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { firstTime, hourName } from "@/lib/first-time";
-import { About, about, credits as creditsOf, day, DOLLAR, limitSaid, mostSaid, plural } from "@/lib/format";
+import { About, about, credits as creditsOf, day, DOLLAR, limitSaid, mostBeside, mostSaid, plural } from "@/lib/format";
 import { homeOf, NO_PROJECTS, projectsFor } from "@/lib/home";
 import { usualReaders } from "@/lib/readers";
 import { BlanksCard, fillsOf } from "./blanks-card";
@@ -218,7 +218,7 @@ function Starting() {
   const plain = Math.min(500, (quick ? Math.min(usual, quickLimit(type, form)) : usual) * (landing ? 2 : versions)), /* A chat app spends only what listening takes, and nobody is asked for a limit then. */ limit = (chat ? null : d.limit) ?? Math.max(plain, room) + (confirm ? Math.ceil(extra) : 0), raised = d.limit === null && room > plain;
   // The most it can cost: every visit at its longest (a landing page's visit is a website's), and never past the limit, where the test pauses and asks.
   const longest = t && side !== null ? (landing ? sum("most") + counts.reduce((all, n) => all + testCost(t.costs, n).most, 0) : (sum("most") - shared) * times) + (confirm ? extra + testCost(t.costs, 3, { type, form, reading }).most - (written ? extra + t.costs.prepare + (reading?.listening ?? 0) : siteCost(t.costs, 3, visit)) : 0) + writing : 0;
-  const cap = limit * (two ? sites : 1), mostLine = cost === null || !t ? null : `At most ${mostSaid(longest, cap)}`, pauses = cost !== null && cost > cap ? "With this limit the test is likely to pause and ask before it is done." : null;
+  const cap = limit * (two ? sites : 1), mostLine = cost === null || !t ? null : mostBeside(cost, longest, cap), pauses = cost !== null && cost > cap ? "With this limit the test is likely to pause and ask before it is done." : null;
   /** What each test may spend, the way the server shares the limit out: writing an ad's results page, or a job post's other posts, comes off first. */
   const eachOf = (tests: number) => limitSaid(eachShown(type, t, limit, tests, ahead));
   /** The same for audiences, whose shares follow their size: one amount when they are alike, else the smallest and the largest. */

@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { afterBattle, asBattle, BUYERS, battleSent, battleTime, battleWhy, byName, CANT_TELL, EXAMPLES, MANNERS, MOST_GOAL, MOST_OTHERS, MOST_SITE_NAME, MOST_TERMS, newSite, said, WHAT, withName, type BattleDraft, type SiteDraft } from "@/lib/battle-form";
 import { call, refresh, useAct, useData } from "@/lib/call";
-import { About, DOLLAR, limitSaid, mostSaid, plural } from "@/lib/format";
+import { About, DOLLAR, limitSaid, mostBeside, plural } from "@/lib/format";
 import { playHere, useMac, useMacInfo } from "@/lib/mac";
 import { macPlaysBattles, macSays, macUnheard } from "@/lib/mac-says";
 import { battleCost, roomFor } from "@/lib/more-cost";
@@ -168,7 +168,7 @@ export function BattleForm({ d, set }: { d: Draft; set: Change }) {
               {able ? <Row title="Runs on" note={unheard ?? undefined}><Select label="Runs on" value={here ? "mac" : "cloud"} disabled={unheard !== null} options={["cloud", "mac"] as const} title={(p) => (p === "mac" ? "This Mac" : "climbOS servers")} onChange={(place) => change({ place })} /></Row> : <Row title={<span className="text-fg-2">Update climbOS to play battles on this Mac.</span>} />}
             </Card></div>}
             <Card title="Cost" note={!t ? undefined : t.pays === "key" ? "Your team’s own key pays, so no credits are taken." : t.pays === "climbos" ? "climbOS pays for this battle, so no credits are taken." : "A battle takes the credits it used, not the estimate."}>
-              <Row title={`Estimate for ${plural(Math.max(2, sites), "website")}`} note={cost ? `At most ${mostSaid(cost.most, limit)}` : undefined}><span className="tabular-nums text-fg-2">{price}</span></Row>
+              <Row title={`Estimate for ${plural(Math.max(2, sites), "website")}`} note={(cost && mostBeside(cost.likely, cost.most, limit)) ?? undefined}><span className="tabular-nums text-fg-2">{price}</span></Row>
               {pauses && <div className="px-4 py-2.5 text-meta text-amber">{pauses}</div>}
               <div data-at="limit"><Row title="Pause and ask at" note={raised ? `Higher than your usual ${limitSaid(usual)}, because buyers visit several websites` : undefined}><NumberField label="Credits to pause and ask at" min={100} max={50_000} value={Math.round(limit * 100)} onChange={(n) => change({ limit: Math.round(n) / 100 })} live onWrong={(limit) => setOver((o) => ({ ...o, limit }))} /><span className="text-fg-2">credits</span></Row></div>
             </Card>

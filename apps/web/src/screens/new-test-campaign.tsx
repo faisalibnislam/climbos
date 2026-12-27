@@ -69,7 +69,7 @@ const Part = ({ n, name, note, children }: { n: number; name: string; note?: str
 const cent = (n: number) => Math.round(n * 100) / 100;
 type Price = { likely: number; most: number };
 const CostRow = ({ id, name, note, price }: { id: string; name: string; note?: string; price: Price | null }) => (
-  <div data-cost={id} data-likely={price?.likely.toFixed(2)} data-most={price?.most.toFixed(2)}><Row title={name} note={[price && `At most ${limitSaid(price.most)}.`, note].filter(Boolean).join(" ")}><span className="tabular-nums text-fg-2">{price ? `About ${limitSaid(price.likely)}` : "…"}</span></Row></div>
+  <div data-cost={id} data-likely={price?.likely.toFixed(2)} data-most={price?.most.toFixed(2)}><Row title={name} note={[price && limitSaid(price.most) !== limitSaid(price.likely) && `At most ${limitSaid(price.most)}.`, note].filter(Boolean).join(" ")}><span className="tabular-nums text-fg-2">{price ? `About ${limitSaid(price.likely)}` : "…"}</span></Row></div>
 );
 
 export function CampaignForm({ d, set }: { d: Draft; set: (part: Partial<Draft>) => void }) {
@@ -163,7 +163,7 @@ export function CampaignForm({ d, set }: { d: Draft; set: (part: Partial<Draft>)
             </div>
           </form>
       </div>
-      <StepBar form={FORM} price={total ? `About ${limitSaid(total.likely)} for all three` : "…"} warn={pauses !== null} limit={pauses ? "Likely to pause and ask" : total ? `At most ${limitSaid(total.most)}` : ""} reason={why && !busy && !error ? { text: why, step: null } : null}
+      <StepBar form={FORM} price={total ? `About ${limitSaid(total.likely)} for all three` : "…"} warn={pauses !== null} limit={pauses ? "Likely to pause and ask" : total && limitSaid(total.most) !== limitSaid(total.likely) ? `At most ${limitSaid(total.most)}` : ""} reason={why && !busy && !error ? { text: why, step: null } : null}
         state={(busy || error) && <StartState busy={busy} error={error} chat={false} doing={DOING} className="mb-3" />}
         start={<Button className="hill-go order-4 !h-11 min-w-0 !px-5 !text-[15px] max-md:flex-1 md:order-none" icon="play" aria-describedby={`${FORM}-why`} disabled={busy || held} onClick={() => void start()}>{busy ? "Starting…" : "Start campaign"}</Button>} />
     </>

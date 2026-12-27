@@ -177,6 +177,16 @@ describe("the address of the page", () => {
   test("anything else opens the first step", async () => { await open("?step=9"); expect(step()).toBe(1); });
 });
 
+describe("the estimate", () => {
+  test("isn’t followed by the most when both are the same number", async () => {
+    draft.now = { ...blank(), address: "larkmoor.example" }; await open("?step=3");
+    const [, likely] = said().match(/About ([\d,]+) credits/)!; expect(said()).toMatch(/At most [\d,]+ credits/);
+    // The test pauses there, so it is the most as well.
+    await clear(); draft.now = { ...draft.now, limit: Number(likely!.replace(",", "")) / 100 }; await open("?step=3");
+    expect(said()).toContain(`About ${likely} credits`); expect(said()).not.toContain("At most");
+  });
+});
+
 describe("a number above the most", () => {
   const over = async (label: string, text: string) => { await act(async () => document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!.focus()); await type(label, text); await act(async () => document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!.blur()); };
   test("is never made the limit, and Start waits until it is put right", async () => {

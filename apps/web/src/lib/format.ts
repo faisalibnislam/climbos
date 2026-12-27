@@ -25,5 +25,7 @@ export const rounded = (units: number) => { const n = units * 100, step = stepOf
 export const mostSaid = (units: number, limit = Infinity) => { const n = units * 100, step = stepOf(n); return limitSaid(Math.min(limit, Math.max(1, Math.ceil(n / step - 1e-9) * step) / 100)); };
 /** An estimate in words, to follow "It costs". */
 export const about = (units: number) => (units < 0.01 ? "less than 1 credit" : `about ${counted(rounded(units))}`);
+/** The most beside an estimate, or null where that is the same number and saying it twice would only make people look for a difference. */
+export const mostBeside = (likely: number, most: number, limit = Infinity) => { const said = mostSaid(most, limit); return about(likely) === `about ${said}` ? null : `At most ${said}`; };
 /** The same to stand alone. */
 export const About = (units: number) => { const s = about(units); return s.charAt(0).toUpperCase() + s.slice(1); };
