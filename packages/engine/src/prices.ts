@@ -36,15 +36,15 @@ export const estimate = (use: ModelUse, visitors: number, visit?: LikelyVisit) =
 /** A rough cost in dollars of a second group of three: their reasons, their visits, their own report and the comparison. */
 export const estimateConfirm = (use: ModelUse, visit?: LikelyVisit) => (["situations", "visitors", "report", "check"] as const).reduce((n, j) => n + estimateJob(j, use, 3, visit), 0);
 
-/** One part of a work that everyone goes through together: how long its text is in bytes (UTF-8), with what is heard in it, and how many stills it shows. */
+/** One part of a work that everyone goes through together: how long its text is as `textSize` counts it, with what is heard in it, and how many stills it shows. */
 export type ReadPart = { bytes: number; stills?: number; /** What only this one person gets at it, such as a shelf in their own order, in bytes like the text. Nobody else has brought it to Claude. */ own?: number };
 /**
  * What the estimate of such a test takes for granted, in tokens unless it says otherwise. The study, the tools and a person's own words were measured on requests
  * for a novel, an article and a film script (2026-12-27). Answers are a guess on the high side until real tests have been played.
  */
 export const READING = {
-  /** Bytes of text to a token. Counted in bytes because words say little in Chinese or Bengali. Anthropic says its newer models take up to 35% more tokens for a text than the 4.3 bytes English used to have. */
-  bytes: 3.5,
+  /** Bytes of text to a token, and letters. Anthropic says a million tokens are about 555,000 words or 2.5 million letters. Bytes count where they come to more, because a letter in Chinese or Bengali is close to a token of its own. */
+  bytes: 3.5, letters: 2.5,
   /** A still of 960 by 540, and the picture of a first look at 1200 by 960: a token for each 28 by 28 pixels. */
   still: 700, look: 1500,
   /** The study and the tools, which come first in every request and stay in the cache. */
@@ -56,6 +56,8 @@ export const READING = {
   /** What the report reads of each reader at each part, and of each reader besides. */
   told: 120, reader: 1000,
 };
+/** How long a text is for an estimate, in bytes that are `READING.bytes` to a token: as many as its letters come to, or its own when those are more. */
+export const textSize = (text: string): number => Math.max(new TextEncoder().encode(text).length, Math.ceil((text.length * READING.bytes) / READING.letters));
 /**
  * A rough cost in dollars of a test whose readers go through the parts together, and how many requests its readers make. At each part one reader goes first and brings the text to Claude, at a
  * quarter over the usual price. The others find it in Claude's cache. Everyone is taken to read on for `steps` parts, or to the end when that comes first.

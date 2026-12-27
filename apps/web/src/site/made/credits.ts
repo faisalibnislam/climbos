@@ -1,6 +1,6 @@
 // What the tests on these pages are likely to take, in credits. Worked out by the estimates New test uses, for works of a usual length, so no figure is typed by hand.
 import "server-only";
-import { likelyVisit, pieces, sections, workFormOf, type ModelUse, type ReadPart, type Subject, type SubjectType, type WorkForm } from "@climbos/engine";
+import { likelyVisit, pieces, sections, textSize, workFormOf, type ModelUse, type ReadPart, type Subject, type SubjectType, type WorkForm } from "@climbos/engine";
 import { partsAhead, type MediaKind } from "@climbos/engine/media";
 import { costsOf, readingOf } from "@/lib/costs";
 import { rounded } from "@/lib/format";
@@ -22,7 +22,7 @@ const heard = (type: MediaKind, form: string, seconds: number): Of[1] => { const
 /** A text of so many words, laid out in the steps people would read. The words are six letters long, as English ones are with their space. */
 const written = (type: "story" | "script" | "article", form: string, words: number, chapters = 1): Of[1] => {
   const each = Math.round(words / chapters), text = Array.from({ length: chapters }, (_, c) => `${chapters > 1 ? `Chapter ${c + 1}\n\n` : ""}${Array.from({ length: Math.ceil(each / 100) }, () => `${"words ".repeat(99)}ended.`).join("\n\n")}`).join("\n\n"), as = workFormOf({ type, fields: { form } }) as WorkForm;
-  return read(type, form, pieces(sections(text, as), as).map((p) => ({ bytes: p.text.length })), true);
+  return read(type, form, pieces(sections(text, as), as).map((p) => ({ bytes: textSize(p.text) })), true);
 };
 /** The questions of a look, an idea or a shelf, counted the way New test counts them. */
 const asked = (subject: Subject): Of[1] => read(subject.type, subject.fields.form!, partsOf(subject, []), false);

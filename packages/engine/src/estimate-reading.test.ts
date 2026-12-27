@@ -1,7 +1,7 @@
 // What a work read together costs: one reader brings each part to Claude, and the others find it in its cache.
 import { expect, test } from "vitest";
 import type { ModelUse } from "./claude.ts";
-import { dollars, estimateJob, estimateReading, priceOf, READING, type ReadPart } from "./prices.ts";
+import { dollars, estimateJob, estimateReading, priceOf, READING, textSize, type ReadPart } from "./prices.ts";
 
 const on = (id: string) => Object.fromEntries(["people", "prepare", "situations", "visitors", "report", "check", "questions", "translate"].map((j) => [j, id])) as ModelUse;
 const opus = on("claude-opus-5-6"), text = (n: number, bytes: number, stills = 0): ReadPart[] => Array.from({ length: n }, () => ({ bytes, stills }));
@@ -28,6 +28,16 @@ test("reading stops at the steps that are likely, and only so many requests are 
   // Every part and the closing questions, and the first look when there is one.
   expect([of(opus, 10, parts, 23).requests, of(opus, 10, parts, 23, true).requests]).toEqual([240, 250]);
   expect(of(opus, 10, parts, 23, true).dollars).toBeGreaterThan(of(opus, 10, parts, 23).dollars);
+});
+test("a long book is counted by its letters, at the 2.5 to a token that Anthropic gives, and other scripts by their bytes", () => {
+  const line = "The lorry left the yard before anyone was awake and nobody asked where it went. ", tokens = (t: string) => textSize(t) / READING.bytes;
+  expect(tokens(line.repeat(5000)) / (line.length * 5000 / 2.5)).toBeCloseTo(1, 4);
+  // 555,000 words are about a million tokens, so 150,000 are about 270,000. Counted too low, a test of a whole novel would end at its limit.
+  const book = line.repeat(150_000 / 15);
+  expect(tokens(book)).toBeGreaterThan(270_000);
+  // A Chinese or Bengali letter is three bytes, and close to a token of its own.
+  for (const t of ["我们在图书馆看书，天下着雨。", "বৃষ্টি পড়ছে আর আমরা পড়ছি।"]) expect(tokens(t)).toBeCloseTo(new TextEncoder().encode(t).length / 3.5, 5);
+  expect(textSize("")).toBe(0);
 });
 test("a still counts as a picture, for whoever brings it and for everyone after", () => {
   const plain = of(opus, 10, text(20, 2000)).dollars, seen = of(opus, 10, text(20, 2000, 3)).dollars, p = priceOf("claude-opus-5-6");

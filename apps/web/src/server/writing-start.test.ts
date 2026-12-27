@@ -1,6 +1,6 @@
 // Starting a test of a novel, a script or an article: the server reads the work the browser made, counts it itself, and refuses what a test couldn't play. Nothing here reaches the cloud or Claude.
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { countWords, personas, pieces, sections, type Material, type Setup } from "@climbos/engine";
+import { countWords, personas, pieces, sections, textSize, type Material, type Setup } from "@climbos/engine";
 import { MATERIAL } from "@climbos/cloud/uploads";
 import { png } from "../../../../packages/scenes/src/pictures.fixture";
 
@@ -79,7 +79,7 @@ describe("a work", () => {
 });
 describe("what it costs", () => {
   test("follows the work itself: the usual limit makes room for a long one, and one that was asked for stays", async () => {
-    const long = work(text(140_000)), files = [put("m", long)], likely = readingCost(readingOf(use, { type: "story", form: "novel", parts: long.pieces.map((p) => ({ bytes: new TextEncoder().encode(p.text).length })) }), 10).likely;
+    const long = work(text(140_000)), files = [put("m", long)], likely = readingCost(readingOf(use, { type: "story", form: "novel", parts: long.pieces.map((p) => ({ bytes: textSize(p.text) })) }), 10).likely;
     expect(likely).toBeGreaterThan(20);
     // Whatever the browser said its length was.
     const s = await setup(asked(files, { form: "novel", words: "5" }));

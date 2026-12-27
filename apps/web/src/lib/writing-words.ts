@@ -1,5 +1,5 @@
 // What New test and the web server both know of a written work: its limits, what its files are called, and the sentences that refuse one. No React here.
-import { countWords, KINDS, MOST_IN_PIECE, MOST_LETTERS_IN_PIECE, tooLong, WORK_FORMS, workFormOf, type Subject, type SubjectType, type WritingForm } from "@climbos/engine";
+import { countWords, KINDS, MOST_IN_PIECE, MOST_LETTERS_IN_PIECE, textSize, tooLong, WORK_FORMS, workFormOf, type Subject, type SubjectType, type WritingForm } from "@climbos/engine";
 
 export type WritingType = keyof typeof WORK_FORMS;
 /** Whether a type is a work read part by part. */
@@ -30,5 +30,5 @@ export function workTrouble(parts: readonly { text: string }[], type: WritingTyp
 /** Whether no part is larger than one step may be. The page lays them out itself, so only a work made some other way isn't. */
 export const fairParts = (parts: readonly { text: string }[]) => parts.every((p) => p.text.length <= MOST_LETTERS_IN_PIECE && countWords(p.text) <= MOST_IN_PIECE);
 /** How long a text is for an estimate. */
-export const bytesOf = (text: string) => new TextEncoder().encode(text).length;
+export const bytesOf = textSize;
 export type WorkSubject = Pick<Subject, "type" | "title" | "files" | "fields">;

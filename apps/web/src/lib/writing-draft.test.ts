@@ -1,6 +1,6 @@
 // The text of a novel, a script or an article on New test: how it is held and changed, why a start waits, and exactly what a start stores. Nothing here is uploaded.
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { countWords, readMaterial } from "@climbos/engine";
+import { countWords, readMaterial, textSize } from "@climbos/engine";
 import { MATERIAL } from "@climbos/cloud/uploads";
 import { blank, type Draft, type DraftSubject } from "@/screens/app";
 import { pickType } from "./pick-type";
@@ -82,7 +82,7 @@ describe("why a start waits", () => {
 test("the estimate is asked for with lengths alone", async () => {
   const key = await read(book), asked = D.costAsked(of(key))!;
   expect([asked.type, asked.form, asked.looks, asked.works.length]).toEqual(["story", "novel", true, 1]);
-  expect(asked.works[0]!.reduce((n, p) => n + p.bytes, 0)).toBe(new TextEncoder().encode(whole(key)).length);
+  expect(asked.works[0]!.reduce((n, p) => n + p.bytes, 0)).toBeCloseTo(textSize(whole(key)), -2);
   expect(JSON.stringify(asked)).not.toContain("lorry");
   expect([D.costAsked(of(key, { title: "  " }))!.looks, D.costAsked(of(undefined))]).toEqual([false, null]);
   expect(D.wordsAbout(of(key, { fields: { line: "Two sisters.", genre: "Romance" } }).subject!)).toEqual(["Salt Road", "Two sisters.", "Romance", "novel"]);

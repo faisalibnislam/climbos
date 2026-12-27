@@ -97,7 +97,8 @@ describe("what the estimate is asked", () => {
   test("each step of the test, with its words and its pictures", () => {
     const name = partsOf(subject(look("name", { text: "Norrland" })), []), logo = partsOf(subject(look("logo", { pictures: 1 })), [{ width: 640, height: 640 }]);
     expect([name.length, logo.length]).toEqual([7, 6]);
-    expect(name[0]!.bytes).toBe(8);
+    // Eight letters at 2.5 to a token, in bytes at 3.5 to a token.
+    expect(name[0]!.bytes).toBe(12);
     expect(logo[0]!.bytes).toBe(pictureBytes(640, 640));
     expect(partsOf(subject(idea()), []).map((p) => p.bytes > 0)).toEqual([false, true, false]);
   });

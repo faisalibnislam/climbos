@@ -1,6 +1,7 @@
 // A film, a song or a recording as a list of parts. Nobody here hears or sees it: a listening service wrote down its moments, and the browser that
 // prepared the file took the stills and measured the sound. What that service wrote is somebody else's text, so it only ever becomes material.
 import { MOST_STILLS, named, readLook, type Material, type Piece } from "./material.ts";
+import { textSize } from "./prices.ts";
 
 export type MediaKind = "video" | "song" | "spoken" | "audioAd";
 /**
@@ -184,8 +185,8 @@ export function readPrepared(json: unknown): PreparedFile {
 const SAID = 18, DESCRIBED = 420;
 /** The parts people will meet, before anybody has listened: how long the text of each will be, about, and how many stills it shows. */
 export const partsAhead = (seconds: number, stills: number[], /** What its file holds already. People are told that too, so it counts where it is more than the guess: a file made by hand can hold more than anybody says in the time. */ given: Pick<PreparedFile, "words" | "measured"> = {}): { bytes: number; stills: number }[] => {
-  const steps = stepsFor(seconds, stills), bytes = (t = "") => new TextEncoder().encode(t).length;
-  const known = given.words || given.measured ? mediaMaterial([{ from: 0, to: seconds, said: "", seen: "", heard: "", energy: 3, change: "" }], { seconds, stills: stills.map((at) => ({ at, name: "still" })), ...given }).pieces.map((p) => bytes(p.text) + bytes(p.heard)) : [];
+  const steps = stepsFor(seconds, stills);
+  const known = given.words || given.measured ? mediaMaterial([{ from: 0, to: seconds, said: "", seen: "", heard: "", energy: 3, change: "" }], { seconds, stills: stills.map((at) => ({ at, name: "still" })), ...given }).pieces.map((p) => textSize(p.text) + textSize(p.heard ?? "")) : [];
   return steps.map(([from, to], n) => ({ bytes: Math.round(DESCRIBED + Math.max((to - from) * SAID, known[n] ?? 0)), stills: Math.min(MOST_STILLS, stills.filter((s) => s >= from && (n === steps.length - 1 || s < to)).length) }));
 };
 
