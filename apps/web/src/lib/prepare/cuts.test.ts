@@ -38,10 +38,10 @@ test("clips start at multiples of ten minutes and none is longer", () => {
 
 test("a still at each step", () => {
   expect(stillsAt(20, [])).toEqual([0, 3, 8, 18]);
-  expect(stillsAt(180, [])).toHaveLength(20);
+  expect(stillsAt(180, [])).toHaveLength(11);
   const hour = stillsAt(3600, []);
-  expect(hour).toHaveLength(24);
-  expect(hour.slice(0, 5)).toEqual([0, 5, 15, 30, 200]);
+  expect(hour).toHaveLength(20);
+  expect(hour.slice(0, 5)).toEqual([0, 5, 15, 30, 240]);
   expect(stillsAt(2, [])).toEqual([0]);
 });
 test("a still at each cut, and one picture is enough where a cut comes with a step", () => {

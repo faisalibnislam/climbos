@@ -11,8 +11,8 @@ export type Moment = { from: number; to: number; said: string; seen: string; hea
 /** `loudness` has a number for each second, from 0 for silence to 1 for as loud as it gets, and is empty when there is no sound at all. `quiet` is every longer silence, from and to. */
 export type Measured = { loudness: number[]; quiet: [number, number][]; bpm: number | null };
 
-/** Up to here a film counts as short. Longer ones get longer steps, and at most `MOST_LONG` of them. */
-const SHORT = 180, MOST_LONG = 24, STEP = 10;
+/** Up to here a film counts as short, and up to `BRIEF` it is over in a moment. */
+const SHORT = 180, BRIEF = 60;
 /** A cut this soon after a step begins is where it really begins. The stills are taken by the same rule. */
 const NEAR = 0.5;
 /** Nobody is asked about less than this at the end. It belongs to the step before. */
@@ -20,8 +20,9 @@ const CRUMB = 2;
 
 /** From and to of every step, in seconds, without gaps. People decide in the first moments, so those get steps of their own. */
 export function stepsFor(seconds: number, cuts: number[]): [number, number][] {
-  const rest = seconds - 30, even = Math.min(MOST_LONG - 3, Math.max(1, Math.round(rest / STEP)));
-  const plan = seconds <= SHORT ? [3, ...Array.from({ length: 18 }, (_, i) => 8 + i * STEP)] : [5, 15, ...Array.from({ length: even }, (_, i) => 30 + (rest * i) / even)];
+  const evenly = (from: number, parts: number) => Array.from({ length: Math.max(1, Math.round(parts)) }, (_, i, all = Math.max(1, Math.round(parts))) => from + ((seconds - from) * i) / all);
+  // Ten seconds are long in a film of a minute and nothing in one of an hour. Each step is an answer from everyone, so a long film gets few more than a song.
+  const plan = seconds <= BRIEF ? [3, ...Array.from({ length: 5 }, (_, i) => 8 + i * 10)] : seconds <= SHORT ? [3, 8, ...evenly(20, (seconds - 20) / 20)] : [5, 15, ...evenly(30, Math.min((seconds - 30) / 30, 10 + (seconds - 30) / 510))];
   const starts = [0, ...plan.map((s) => cuts.filter((c) => c >= s && c <= s + NEAR).sort((a, b) => a - b)[0] ?? s).filter((s) => seconds - s >= CRUMB)];
   return starts.map((from, i) => [from, starts[i + 1] ?? seconds]);
 }

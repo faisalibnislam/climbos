@@ -158,12 +158,12 @@ describe("a film and a song", () => {
     expect(bare(E.stayingFigure(film, undefined, false, false, () => undefined))).not.toContain("rf-stills");
   });
   test("loudness is a quiet band beside how much they wanted to go on, and says that it was measured", () => {
-    for (const html of [drawn, heard]) { expect(text(html)).toContain("Loudness, measured"); expect(/<polygon class=rf-loud points="([^"]+)"/.exec(html)![1]!.split(" ")).toHaveLength(2 * (html === drawn ? 6 : 24) + 2); }
+    for (const html of [drawn, heard]) { expect(text(html)).toContain("Loudness, measured"); expect(/<polygon class=rf-loud points="([^"]+)"/.exec(html)![1]!.split(" ")).toHaveLength(2 * (html === drawn ? 6 : 10) + 2); }
     expect(text(heard)).toMatch(/Loudness, measured: \d of 5/);
     const { run: book } = novel();
     expect(E.stayingFigure(book)).not.toMatch(/<polygon class=rf-loud|Loudness/);
   });
-  test("twenty-four parts have no more times under them than fit", () => {
+  test("ten parts have no more times under them than fit", () => {
     const axis = [.../<div class="rf-under[^>]*>(.*?)<\/div>/s.exec(bare(heard))![1]!.matchAll(/<span[^>]*>([^<]*)<\/span>/g)].map((m) => m[1]);
     expect(axis[0]).toBe("0:00"); expect(axis.at(-1)).toBe("4:00"); expect(axis.length).toBeLessThanOrEqual(10);
   });

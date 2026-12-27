@@ -312,7 +312,7 @@ function kindFor(type: MediaKind, f: Form): Kind {
   };
 }
 /** The most parts `stepsFor` makes of anything. */
-const STEPS = 24;
+const STEPS = 20;
 const media = <T extends MediaKind>(type: T, by: Record<(typeof MEDIA_FORMS)[T][number], Form>): Kind => forms(MEDIA_FORMS[type].map((form) => [form, kindFor(type, by[form as keyof typeof by])]));
 /** A video on YouTube, a short one between others, or any other. */
 export const video = media("video", { youtube, short, other });

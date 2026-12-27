@@ -59,8 +59,9 @@ The owner asked for a suggestion and was given the first.
 
 | Material | Steps |
 |---|---|
-| Up to 3 minutes | 0 to 3 s, 3 to 8 s, then about every 10 s, at most 20 |
-| Up to 60 minutes | 0 to 5 s, 5 to 15 s, 15 to 30 s, then even parts, at most 24 |
+| Up to 1 minute | 0 to 3 s, 3 to 8 s, then every 10 s, at most 7 |
+| Up to 3 minutes | 0 to 3 s, 3 to 8 s, 8 to 20 s, then about every 20 s, at most 11 |
+| Up to 60 minutes | 0 to 5 s, 5 to 15 s, 15 to 30 s, then even parts: 10 steps for a 4-minute song, 15 for 20 minutes, 20 for an hour |
 | Article or story | Headline and first lines, then about 400 words each, at most 24 |
 | Script | Scene by scene, joined up to about 1,500 words, at most 45 |
 | Novel | First page, rest of chapter 1, then a chapter each. Chapters over 4,000 words are split. After the tenth step short chapters are joined, so there are at most 45 steps |

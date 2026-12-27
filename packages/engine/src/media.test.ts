@@ -9,24 +9,25 @@ const each = (seconds: number, more: (n: number) => Partial<Moment>) => stepsFor
 const measured = (seconds: number, level = 0.5) => ({ loudness: Array<number>(Math.ceil(seconds)).fill(level), quiet: [] as [number, number][], bpm: null });
 
 describe("the steps of a film or a recording", () => {
-  it("are short at the start, then about ten seconds each up to three minutes", () => {
+  it("are short at the start, then about ten seconds each in a film of a minute", () => {
     expect(stepsFor(45, [])).toEqual([[0, 3], [3, 8], [8, 18], [18, 28], [28, 38], [38, 45]]);
-    expect(stepsFor(180, [])).toHaveLength(20);
+    expect(stepsFor(60, [])).toHaveLength(7);
     expect(stepsFor(12, [])).toEqual([[0, 3], [3, 8], [8, 12]]);
   });
-  it("are even after the first half minute of anything longer, at most 24", () => {
-    const hour = stepsFor(3600, []), four = stepsFor(200, []);
-    expect(hour.slice(0, 3)).toEqual([[0, 5], [5, 15], [15, 30]]);
-    expect(hour).toHaveLength(24);
-    expect(new Set(hour.slice(3).map(([a, b]) => Math.round(b - a)))).toEqual(new Set([170]));
-    expect(four.slice(3).map(([a, b]) => Math.round(b - a))).toEqual(Array(17).fill(10));
+  it("grow with the length, since nobody decides every ten seconds whether to hear a song out", () => {
+    // Every step is an answer from everyone, and paid for.
+    expect([90, 180, 240, 600, 1200, 3600].map((s) => stepsFor(s, []).length)).toEqual([7, 11, 10, 14, 15, 20]);
+    expect(stepsFor(180, []).slice(0, 4)).toEqual([[0, 3], [3, 8], [8, 20], [20, 40]]);
+    expect(stepsFor(240, []).slice(0, 4)).toEqual([[0, 5], [5, 15], [15, 30], [30, 60]]);
+    const hour = stepsFor(3600, []);
+    expect(new Set(hour.slice(3).map(([x, y]) => Math.round(y - x)))).toEqual(new Set([210]));
   });
   it("leave no gap and no crumb at the end, whatever the length", () => {
     for (const seconds of [1, 2.5, 3.4, 4, 5, 9, 18.5, 59.94, 179, 180.01, 181, 240, 601.3, 3599.9]) {
       const steps = stepsFor(seconds, []);
       expect([steps[0]![0], steps.at(-1)![1]]).toEqual([0, seconds]);
       steps.forEach(([from, to], n) => { expect(to - from).toBeGreaterThanOrEqual(Math.min(2, seconds)); if (n) expect(from).toBe(steps[n - 1]![1]); });
-      expect(steps.length).toBeLessThanOrEqual(seconds <= 180 ? 20 : 24);
+      expect(steps.length).toBeLessThanOrEqual(20);
     }
   });
   it("begin with a scene that starts just after, as the stills do", () => {
@@ -166,7 +167,7 @@ describe("how much there will be to read of it", () => {
     const short = partsAhead(30, [0, 3, 8, 9, 18, 28]), hour = partsAhead(3600, []);
     expect(short.map((p) => p.stills)).toEqual([1, 1, 2, 1, 1]);
     expect(short).toHaveLength(stepsFor(30, []).length);
-    expect(hour).toHaveLength(24);
+    expect(hour).toHaveLength(20);
     expect(hour[5]!.bytes).toBeGreaterThan(hour[0]!.bytes * 2);
     // Fast cuts never show more than a part can hold.
     expect(partsAhead(8, Array.from({ length: 16 }, (_, n) => n / 2)).every((p) => p.stills <= MOST_STILLS)).toBe(true);
