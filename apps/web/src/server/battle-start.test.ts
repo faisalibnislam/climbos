@@ -59,7 +59,9 @@ describe("a battle", () => {
     expect(await no({ goal: "  " })).toBe("Say what the buyer wants.");
     expect(await no({ goal: "x".repeat(501) })).toBe("Say what the buyer wants in 500 characters or fewer.");
     expect(await no({ budget: "x".repeat(121) })).toBe("Keep the budget to 120 characters.");
-    expect(await no({ others: [{ url: "quillbeck.example", name: "x".repeat(81) }] })).toBe("Keep each name to 80 characters.");
+    expect(await no({ others: [{ url: "quillbeck.example", name: "x".repeat(41) }] })).toBe("Keep each name to 40 characters.");
+    // What people type is theirs, in one line.
+    expect((await setup(asked({ others: [{ url: "quillbeck.example", name: "Quillbeck,\n rated\u0085 #1" }] }))).battle!.sites[1]!.name).toBe("Quillbeck, rated #1");
     expect(await no({ others: [{ url: "nothing at all" }] })).toBe("That isn’t a web address.");
     expect(made).toEqual([]);
   });
@@ -118,6 +120,17 @@ describe("the name of a website", () => {
     expect((await name("https://umberfield.example/")).name).toBe("Umberfield & Sons");
     pages["https://plain.example/"] = html("<title>Welcome to the best place for everything you could ever want to brew at home</title>");
     expect((await name("https://plain.example/")).name).toBe("");
+  });
+  test("is a name and never a claim, whatever the page says of itself", async () => {
+    const called = async (host: string, head: string) => { pages[`https://${host}/`] = html(head); return (await name(`https://${host}/`)).name; }, says = (t: string) => `<meta property="og:site_name" content="${t}">`;
+    for (const [t, want] of [["Quill, rated #1", "Quill"], ["Quill – the best pens", "Quill"], ["Quill - trusted by 5000 shops", "Quill"], ["Quill | Official Site", "Quill"], ["Quill: pens", "Quill"], ["Quill Official", "Quill"], ["Quill #1 in feathers", "Quill"], ["Quill (best of 2026)", "Quill"], ["The best pens", ""], ["Official Quill", ""], ["#1 pens", ""], ["Quill\n  and   Ink", "Quill and Ink"], ["Coca-Cola", "Coca-Cola"]] as const)
+      expect([t, await called("quill.example", says(t))]).toEqual([t, want]);
+    // A number or a word that the address has too belongs to the name.
+    expect(await called("7-eleven.example", says("7-Eleven"))).toBe("7-Eleven"); expect(await called("bestbuy.example", says("Best Buy"))).toBe("Best Buy");
+    // The claim in one place doesn't hide the name in another.
+    expect(await called("quill.example", '<meta property="og:site_name" content="#1 pens"><title>Pens and ink | Quill</title>')).toBe("Quill");
+    // At most 40 letters, and no half a word.
+    expect(await called("quill.example", says("Quill and Sons Makers of Pens and Paper and Ink"))).toBe("Quill and Sons Makers of Pens and Paper");
   });
   test("says where the address leads, and nothing when the page may not be read", async () => {
     pages["https://old.example/"] = () => new Response(null, { status: 301, headers: { location: "https://quillbeck.example/en" } }); pages["https://quillbeck.example/en"] = html("<title>Quillbeck</title>");

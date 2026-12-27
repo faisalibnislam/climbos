@@ -5,7 +5,7 @@ import { battleReady, hostOf, isPrivate, likelyVisit, namesMissing, testPeople, 
 import { cut } from "@climbos/cloud/cut";
 import { decodeHtml, htmlInCharset, pageFacts } from "@climbos/email";
 import { z } from "zod";
-import { BUYERS, battleSites, MOST_GOAL, MOST_OTHERS, MOST_SITE_NAME, MOST_TERMS, NO_CHAT, twice } from "@/lib/battle-form";
+import { BUYERS, battleSites, MOST_GOAL, MOST_OTHERS, MOST_SITE_NAME, MOST_TERMS, NO_CHAT, oneLine, twice } from "@/lib/battle-form";
 import { costsOf } from "@/lib/costs";
 import { roomFor, siteCost } from "@/lib/more-cost";
 import { CloudError } from "./cloud";
@@ -33,6 +33,20 @@ function nameIn(title: string, host: string): string {
   const parts = title.split(BETWEEN).map((x) => x.trim()).filter(Boolean), flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""), label = flat(host.split(".").at(-2) ?? host);
   return parts.find((x) => flat(x) && (flat(x) === label || (x.length <= 40 && (flat(x).includes(label) || (flat(x).length > 3 && label.includes(flat(x))))))) ?? (parts.length === 1 && title.length <= 30 && !/^(?:home|welcome|index)\b/i.test(title) ? title : "");
 }
+/** Words that praise, and numbers: a claim, unless the website's address says the same, as with 7-eleven.com or bestbuy.com. */
+const CLAIMS = /#|№|\p{N}+|(?<!\p{L})(?:best|official|leading|rated|trusted|top|cheapest|award|number one)(?!\p{L})/giu;
+/** Where a slogan begins behind a name. A hyphen inside a word, as in Coca-Cola, isn't one. */
+const SLOGAN = /\s*[,|·•:–—]|\s+-|-\s/;
+/**
+ * What a page calls itself, cut down to a name: buyers read it on their list, so a rival's “Quill, rated #1” would steer them there. Only the part before a slogan or a claim stays,
+ * in at most 40 letters and without half a word. Nothing when no name is left. The person can still write another one.
+ */
+function plainName(said: string, host: string): string {
+  const flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""), first = oneLine(said).split(SLOGAN)[0]!, claim = [...first.matchAll(CLAIMS)].find((m) => !flat(m[0]) || !flat(host).includes(flat(m[0])));
+  const name = (claim ? first.slice(0, claim.index) : first).replace(/[^\p{L}\p{N}\p{M}.!?)+&’']+$/u, "").trim(), letters = [...name];
+  if (/^(?:the|an?|our|your)?$/i.test(name)) return "";
+  return letters.length <= MOST_SITE_NAME ? name : letters.slice(0, MOST_SITE_NAME + 1).join("").replace(/\s+\S*$|\S$/, "");
+}
 /** What a website calls itself, and where its address leads when that is somewhere else. Its robots.txt is asked before each address on the way, and it is opened once. Whatever goes wrong, the name is left to the person. */
 export async function siteNamed(typed: string, signal: AbortSignal): Promise<{ name: string; leads: string | null }> {
   const none = { name: "", leads: null }, from = webAddress(typed);
@@ -42,7 +56,8 @@ export async function siteNamed(typed: string, signal: AbortSignal): Promise<{ n
     if (!(await robotsAllow(from, signal))) return none;
     const page = await fetchPublic(from, { allowed: (m) => m === "text/html", most: MOST_PAGE, seconds: SECONDS, accept: "text/html", signal, before: async (next) => { at = next; if (!(await robotsAllow(next, signal))) throw new CloudError("invalid", ""); } });
     const { title, meta } = pageFacts(decodeHtml(htmlInCharset(page.bytes, page.charset)));
-    return { name: cut((meta["og:site_name"] ?? meta["application-name"] ?? nameIn(title.replace(/\s+/g, " ").trim(), hostOf(at))).replace(/\s+/g, " ").trim(), MOST_SITE_NAME), leads: at === from ? null : at };
+    const host = hostOf(at), names = [meta["og:site_name"], meta["application-name"], nameIn(oneLine(title), host)].map((t) => plainName(t ?? "", host));
+    return { name: names.find(Boolean) ?? "", leads: at === from ? null : at };
   } catch { return at === from ? none : { name: "", leads: at }; }
 }
 

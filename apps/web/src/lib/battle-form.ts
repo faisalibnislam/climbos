@@ -4,7 +4,7 @@ import type { Draft } from "@/screens/app";
 
 /** The most competitors, and buyers: how many to start with, the fewest and the most. */
 export const MOST_OTHERS = 5, BUYERS = { least: 3, usual: 10, most: 25 };
-export const MOST_GOAL = 500, MOST_TERMS = 120, MOST_SITE_NAME = 80;
+export const MOST_GOAL = 500, MOST_TERMS = 120, MOST_SITE_NAME = 40;
 /** A website as it is typed. `read` is the name found on its page and `leads` where its address leads, both for the address in `at`. */
 export type SiteDraft = { key: string; address: string; name: string; at?: string; read?: string; leads?: string };
 /** The team's own address is the draft's `address`, as for a test of a website. */
@@ -26,8 +26,10 @@ export const afterBattle = (d: Draft): Draft => ({ ...d, address: "", battle: un
 
 /** An address the way people say it. */
 export const said = (url: string) => { const u = webAddress(url); return u ? `${hostOf(u)}${new URL(u).pathname.replace(/\/+$/, "")}` : url.trim(); };
+/** A name as it stands on the buyers' list: one line, whatever was pasted. */
+export const oneLine = (name: string) => name.replace(/[\s\p{Cc}]+/gu, " ").trim();
 /** The websites of a battle, the team's own first. Their ids say nothing about them, since buyers' records carry them. */
-export const battleSites = (own: { url: string; name?: string }, others: readonly { url: string; name?: string }[]): BattleSite[] => [own, ...others].map((s, i) => ({ id: i ? `c${i}` : "own", name: (s.name ?? "").replace(/\s+/g, " ").trim(), url: s.url, own: i === 0 }));
+export const battleSites = (own: { url: string; name?: string }, others: readonly { url: string; name?: string }[]): BattleSite[] => [own, ...others].map((s, i) => ({ id: i ? `c${i}` : "own", name: oneLine(s.name ?? ""), url: s.url, own: i === 0 }));
 /** Which website is given twice, in one sentence, or null. `leads` is where an address really goes, by the website's id. */
 export function twice(sites: readonly BattleSite[], leads: ReadonlyMap<string, string> = new Map()): string | null {
   const as = sites.map((s) => ({ ...s, ...(leads.has(s.id) ? { landed: leads.get(s.id)! } : {}) })), hit = sameTwice(as)[0];
