@@ -52,6 +52,8 @@ export const commentAnchor = v.object({
 /** Every job Claude does. Choices stored before the last four existed follow the job they were part of; see models.ts. */
 export const job = v.union(v.literal("people"), v.literal("prepare"), v.literal("visitors"), v.literal("report"), v.literal("situations"), v.literal("check"), v.literal("questions"), v.literal("translate"),
   /** Writing down what is in a film or a recording. Not Claude: `LISTENERS` in money.ts. */ v.literal("listen"));
+/** What a request read and wrote, in tokens. */
+export const usage = v.object({ input: v.number(), output: v.number(), cacheRead: v.number(), cacheWrite: v.number(), /** From phase 6. A runner from before it never sends it. */ searches: v.optional(v.number()) });
 export const modelUse = v.object({
   people: v.string(), prepare: v.string(), visitors: v.string(), report: v.string(),
   situations: v.optional(v.string()), check: v.optional(v.string()), questions: v.optional(v.string()), translate: v.optional(v.string()),
@@ -423,6 +425,9 @@ export default defineSchema({
   }).index("by_team", ["team"]).index("by_linked_at", ["linked", "at"]).index("by_file", ["file"]),
   /** Which tests use which uploaded file. A file with no test after a day is removed; erasing the last test that uses it removes it too. */
   runAssets: defineTable({ run: v.id("runs"), asset: v.id("assets") }).index("by_run", ["run"]).index("by_asset", ["asset"]),
+  /** What Google wrote down of one clip, or of a stretch of a link, so it is never paid for twice (listen.ts). Without a `body`, `run` is listening to it until `until`. */
+  heard: defineTable({ team: v.id("teams"), /** The clip's row in `assets`, or a link and its seconds. */ key: v.string(), /** Moments as JSON. */ body: v.optional(v.string()), run: v.id("runs"), until: v.number(), /** When it was last needed. */ at: v.number() })
+    .index("by_key", ["team", "key"]).index("by_run", ["run"]).index("by_time", ["at"]),
   // What really happened after a test: a rate, or which side won. Kept next to the readers' grade, never turned into a forecast.
   outcomes: defineTable({
     team: v.id("teams"), run: v.id("runs"),

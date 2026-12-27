@@ -160,6 +160,14 @@ describe("Google away", () => {
     answers = [() => Response.json({ error: { code: "service_unavailable" } }, { status: 503 }), () => Response.json({ error: { code: "rate_limit_exceeded" } }, { status: 429 }), says(good)];
     expect((await listen()).moments).toEqual(good); expect((await listen()).lost).toBeNull();
   });
+  test("in the middle of an upload: the clip is sent once more", async () => {
+    const was = fetch; let n = 0; vi.stubGlobal("fetch", async (u: string, i?: RequestInit) => (u.includes("session") && !n++ ? new Response("{}", { status: 503 }) : was(u, i)));
+    expect((await listen()).moments).toEqual(good); expect(calls.filter((c) => c.url.endsWith("/upload/v1beta/files"))).toHaveLength(2); expect(calls.filter((c) => c.url === FILE)).toHaveLength(1);
+  });
+  test("without a word, after a long wait: asked once more and not again, as each may be paid for", async () => {
+    answers = [() => { throw new DOMException("Timed out", "TimeoutError"); }];
+    expect(await failed(listen())).toBeInstanceOf(Away); expect(asked()).toHaveLength(2);
+  });
   test("for longer, or for the day, isn't the clip's fault", async () => {
     answers = [() => Response.json({ error: { code: "service_unavailable" } }, { status: 503 })]; const busy = await failed(listen()) as Away; expect(busy).toBeInstanceOf(Away); expect(asked()).toHaveLength(4);
     calls = []; answers = [() => Response.json({ error: { code: "quota_exceeded" } }, { status: 429 })]; expect(await failed(listen())).toBeInstanceOf(Away); expect(asked()).toHaveLength(1);

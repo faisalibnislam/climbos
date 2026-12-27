@@ -180,3 +180,8 @@ describe("a film and a song", () => {
     for (const html of [E.stayingFigure(evil, undefined, false, false, picture), E.stayingFigure(evil, undefined, true, false, picture), E.stayingFigure(evil, undefined, true, true, picture)]) expect(bare(html)).not.toMatch(/<script/);
   });
 });
+
+test("a report knows when the words of a song were refused, and says nothing of it otherwise", () => {
+  const song = { v: 1 as const, unit: "seconds" as const, length: 3, pieces: [{ title: "0:00 to 0:03", from: 0, to: 3, text: "", heard: "A guitar" }] };
+  expect(E.workOf({ ...song, wordless: true }).wordless).toBe(true); expect(E.workOf(song)).not.toHaveProperty("wordless");
+});

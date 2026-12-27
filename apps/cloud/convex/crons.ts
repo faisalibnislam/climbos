@@ -24,6 +24,7 @@ crons.interval("forget customer notes chat apps never used", { hours: 1 }, inter
 crons.weekly("weekly digest", { dayOfWeek: "monday", hourUTC: 8, minuteUTC: 0 }, internal.digest.weekly, {});
 crons.interval("top-ups that had to wait", { minutes: 20 }, internal.topUp.look, {});
 crons.interval("teams that spend unusually fast", { hours: 1 }, internal.alerts.look, {});
+crons.interval("forget what films and recordings said", { hours: 1 }, internal.listen.forget, {});
 export default crons;
 
 /** Removes rows that have outlived their use. */

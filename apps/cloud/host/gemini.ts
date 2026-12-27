@@ -93,7 +93,8 @@ async function call(g: Google, path: string, init: RequestInit, signal: AbortSig
     } catch { signal.throwIfAborted(); }
     console.error("listen", status, /^[a-z_]{1,40}$/.test(code) ? code : "");
     // What is used up for the day isn't back in a minute.
-    if (!again || n === WAITS.length || code === "quota_exceeded") throw new Away(BUSY);
+    // One that ended without a word may be paid for all the same, so it is sent once more and that's it.
+    if (!again || n === (status ? WAITS.length : 1) || code === "quota_exceeded") throw new Away(BUSY);
     await (g.pause ?? sleep)(WAITS[n]!);
     signal.throwIfAborted();
   }
@@ -110,6 +111,10 @@ async function withFile<T>(g: Google, clip: { url: string; mime: string }, signa
       const r = await fetch(clip.url, { signal: AbortSignal.any([signal, AbortSignal.timeout(SHORTLY)]) }).catch(() => { signal.throwIfAborted(); return null; });
       if (!r?.ok) throw new Away("A part of this file couldn’t be loaded. Try again in a few minutes.");
       const bytes = await r.arrayBuffer();
+      // An upload that broke off can't be gone on with, so it is begun anew, once.
+      return await send(bytes).catch((e: unknown) => { if (!(e instanceof Away)) throw e; signal.throwIfAborted(); return send(bytes); });
+    });
+    async function send(bytes: ArrayBuffer): Promise<Value> {
       const start = await call(g, "/upload/v1beta/files", { method: "POST", headers: { "content-type": "application/json", "x-goog-upload-protocol": "resumable", "x-goog-upload-command": "start", "x-goog-upload-header-content-length": String(bytes.byteLength), "x-goog-upload-header-content-type": clip.mime }, body: JSON.stringify({ file: { display_name: "clip" } }) }, signal, SHORTLY);
       const to = start.headers.get("x-goog-upload-url");
       if (!start.ok || !to?.startsWith("https://") && !(g.base && to?.startsWith(g.base))) throw turnedDown(start, UNREADABLE);
@@ -117,7 +122,7 @@ async function withFile<T>(g: Google, clip: { url: string; mime: string }, signa
       if (typeof made.name === "string" && /^files\/[\w-]+$/.test(made.name)) name = made.name;
       if (!sent.ok || !name) throw turnedDown(sent, UNREADABLE);
       return made;
-    });
+    }
     for (let n = 0; file.state !== "ACTIVE"; n++) {
       if (file.state === "FAILED") throw new Unfit(UNREADABLE);
       if (n === POLLS) throw new Away(BUSY);

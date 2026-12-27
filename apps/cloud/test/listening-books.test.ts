@@ -37,9 +37,9 @@ const months = (t: T) => t.run(async (c) => { const out: Record<string, { cost: 
 const balanced = async (t: T, a: Who) => { const sum = (await t.run((c) => c.db.query("ledger").collect())).filter((l) => l.team === a.team).reduce((n, l) => n + l.amount, 0) - (await rows(t)).reduce((n, u) => n + u.charge, 0); expect((await team(t, a)).balance).toBe(sum); expect((await team(t, a)).held).toBe(0); };
 
 describe("who pays for listening", () => {
-  test("credits do, with climbOS's own key for it, which isn't Claude's", async () => {
+  test("credits do, and no key is handed out: Google's never leaves Convex", async () => {
     const t = start(); await setUp(t); const a = await person(t, "ann@x.test"); await addRun(t, a);
-    expect(await reserve(t, "r1")).toEqual({ ok: true, key: KEY, own: false });
+    expect(await reserve(t, "r1")).toEqual({ ok: true, key: null, own: false });
     expect(await t.mutation(i.credits.settle, { ref: "r1", model, usage: used })).toMatchObject({ charged: charge(spent) });
     expect((await team(t, a)).balance).toBe(1000 * CREDIT - charge(spent)); await balanced(t, a);
     expect(await months(t)).toEqual({ "2027-01:listening": { cost: spent, held: 0 } });
@@ -47,7 +47,7 @@ describe("who pays for listening", () => {
   test("credits do for a team with its own Claude key too, which is never handed out for it", async () => {
     const t = start(); await setUp(t); const a = await person(t, "ann@x.test"); await addRun(t, a);
     await t.run(async (c) => c.db.patch(a.team, { customKeyAllowed: true, customKey: { sealed: await seal("sk-own", a.team), tail: "own1", addedAt: 1 } } as never));
-    expect(await reserve(t, "r1")).toMatchObject({ ok: true, key: KEY, own: false }); await t.mutation(i.credits.settle, { ref: "r1", model, usage: used });
+    expect(await reserve(t, "r1")).toMatchObject({ ok: true, key: null, own: false }); await t.mutation(i.credits.settle, { ref: "r1", model, usage: used });
     expect((await rows(t))[0]).toMatchObject({ customKey: false, charge: charge(spent), job: "listen" }); await balanced(t, a);
     expect(await reserve(t, "r2", { model: "claude-opus-5-6", job: "visitors" })).toMatchObject({ ok: true, key: "sk-own", own: true });
   });

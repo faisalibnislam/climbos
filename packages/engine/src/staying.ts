@@ -14,7 +14,7 @@ export type Stay = { part: number; title: string; here: number; left: string[]; 
 /** Whether a test was read, watched or heard part by part, without a browser. */
 export const byParts = (run: Pick<Run, "setup">): boolean => kindOf(run.setup).reads !== undefined;
 /** What a report keeps of the work once its text is gone. */
-export const workOf = (m: Material): NonNullable<Run["work"]> => ({ unit: m.unit, length: m.length, parts: m.pieces.map(({ title, from, to, stills, loud }) => ({ title, from, to, ...(stills ? { still: stills[0]! } : {}), ...(loud === undefined ? {} : { loud }) })) });
+export const workOf = (m: Material): NonNullable<Run["work"]> => ({ unit: m.unit, length: m.length, parts: m.pieces.map(({ title, from, to, stills, loud }) => ({ title, from, to, ...(stills ? { still: stills[0]! } : {}), ...(loud === undefined ? {} : { loud }) })), ...(m.wordless ? { wordless: true as const } : {}) });
 
 const last = (v: Pick<Visit, "steps">) => v.steps.reduce((most, s) => Math.max(most, s.part ?? 0), 0);
 /** The study ended these, so nobody stopped of their own accord. */

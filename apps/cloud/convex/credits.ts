@@ -7,10 +7,10 @@ import { internal } from "./_generated/api";
 import { budget, some } from "./bodies";
 import { caller, limit, member, note } from "./access";
 import { DAY, env, fail, MINUTE, unseal } from "./lib";
-import { listenOf, monthLimit, SEALED_FOR, SEALED_TO_LISTEN, runningLow, warnLow } from "./models";
+import { listenOf, monthLimit, SEALED_FOR, runningLow, warnLow } from "./models";
 import { charge, cost, CREDIT, creditsOf, LISTENERS, MODELS, PACKS, saysCredits, sold } from "./money";
 import { addTo, listeningNow, monthNow, roomy, spentIn } from "./months";
-import { job } from "./schema";
+import { job, usage } from "./schema";
 import { payer } from "./teams";
 import { topUpIfLow, topUpPaid } from "./topUp";
 import { dayOf, tally, tallyCall, untally } from "./days";
@@ -52,8 +52,6 @@ export const balance = internalQuery({
 });
 
 // The gate
-
-const usage = v.object({ input: v.number(), output: v.number(), cacheRead: v.number(), cacheWrite: v.number(), /** From phase 6. A runner from before it never sends it. */ searches: v.optional(v.number()) });
 
 /**
  * Sets money aside before a call. `estimate` is a cautious guess at its Claude cost.
@@ -113,8 +111,8 @@ export const reserve = internalMutation({
     await ctx.db.insert("holds", { team: team._id, run: run?._id, ref: args.ref, amount: counted, customKey: pays === "key", house: pays === "climbos" || undefined, job: args.job, ...("act" in args.by && args.by.act ? { act: args.by.act.id.slice(0, 80), label: args.by.act.label.slice(0, 160), kind: args.by.act.kind.slice(0, 20) } : {}), by: person, month, cost: month ? spend : undefined, expiresAt: Date.now() + 35 * MINUTE }); // a reply may stream for 30
     if (pays === "credit") await ctx.db.patch(team._id, { held: team.held + counted });
     if (run) await ctx.db.patch(run._id, { held: run.held + counted });
-    const heard = listens ? settings?.listen?.key : undefined;
-    if (listens) return { ok: true as const, key: heard ? await unseal(heard.sealed, SEALED_TO_LISTEN) : null, own: false };
+    // Google's key never leaves Convex: whoever listens there reads it itself (listen.ts), and a runner or a Mac that asks gets none.
+    if (listens) return { ok: true as const, key: null, own: false };
     const key = pays === "key" ? await unseal(team.customKey!.sealed, team._id) : settings?.key ? await unseal(settings.key.sealed, SEALED_FOR) : null;
     return { ok: true as const, key, /** The team's own key, not climbOS's. */ own: pays === "key" };
   },

@@ -19,6 +19,7 @@ import { clear, eraseBody, room } from "./bodies";
 import { erasePanels, forgetMemories } from "./panels";
 import { endIfEmpty, keepStudyTalk } from "./studyEnd";
 import { doorsOf } from "./doors";
+import { forgetClip, forgetLinks } from "./listen";
 import { tally } from "./days";
 
 const grantable = v.union(v.literal("admin"), v.literal("member"), v.literal("viewer"));
@@ -384,12 +385,17 @@ export async function eraseRun(ctx: MutationCtx, run: Doc<"runs">) {
   for (const table of ["visits", "texts", "questions", "askRounds", "fixes", "comments", "threads", "notifications", "outcomes", "findingVotes", "shares"] as const)
     if (!(await clear(ctx, left, ctx.db.query(table).withIndex("by_run", (q) => q.eq("run", run._id))))) return;
   for (const i of await ctx.db.query("images").withIndex("by_run", (q) => q.eq("run", run._id)).take(2000)) { await ctx.storage.delete(i.file); await ctx.db.delete(i._id); }
-  for (const link of await ctx.db.query("runAssets").withIndex("by_run", (q) => q.eq("run", run._id)).take(50)) {
+  for (const link of await ctx.db.query("runAssets").withIndex("by_run", (q) => q.eq("run", run._id)).take(200)) { // an hour of film has 134
     await ctx.db.delete(link._id);
     if (await ctx.db.query("runAssets").withIndex("by_asset", (q) => q.eq("asset", link.asset)).first()) continue; // another test still uses it
     const asset = await ctx.db.get(link.asset);
-    if (asset) { await ctx.storage.delete(asset.file); await ctx.db.delete(asset._id); }
+    if (!asset) continue;
+    await forgetClip(ctx, asset);
+    // A clip goes from storage as soon as it was listened to, and only its row is left.
+    if (await ctx.db.system.get(asset.file)) await ctx.storage.delete(asset.file);
+    await ctx.db.delete(asset._id);
   }
+  await forgetLinks(ctx, run._id);
   // In a step of its own, since this one may have read all it can. A deleted team's problems go with its rows.
   if (run.deletedAt) await ctx.scheduler.runAfter(0, internal.problems.leaveRest, { team: run.team, host: run.host, uuid: run.uuid, cursor: null });
   await forgetMemories(ctx, [run.uuid]);
