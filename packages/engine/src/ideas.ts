@@ -39,6 +39,18 @@ export function ideaChecks(subject: Subject): Check[] {
   ];
 }
 
+/** What two people mean when they name the same plan: “the Pro plan”, “Pro” and “pro.” are one, “$9.99” and “$999” are two. Only for telling them apart, never shown. */
+const planKey = (t: string) => t.toLowerCase().replace(/[“”"'‘’]/g, "").replace(/\.(?!\d)/g, "").replace(/\s+/g, " ").trim().replace(/^the /, "").replace(/ (?:plan|package|tier)$/, "").trim();
+const PLAN = / (?:plan|package|tier)$/i;
+/** The plan as the offer writes it, with its “The”, its dots and its apostrophes. Where the offer is only a picture, as most people wrote it. */
+function planName(said: string[], offer: string): string {
+  const bare = said.map((t) => t.replace(/\s+/g, " ").trim().replace(/^[“”"'‘’]+|[“”"'‘’.]+$/g, "").trim()), often = [...Map.groupBy(bare, (t) => t).values()].sort((a, b) => b.length - a.length || b[0]!.length - a[0]!.length).map(([t]) => t!);
+  const find = (t: string, before: string, after: string) => new RegExp(`${before}${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+").replace(/['’]/g, "['’]")}${after}`, "imu").exec(offer)?.[0].replace(/\s+/g, " ").trim(), written = (t: string) => find(t, "(?<![\\p{L}\\p{N}])", "(?![\\p{L}\\p{N}])");
+  const found = [...often, ...often.map((t) => t.replace(PLAN, "")), ...often.map((t) => t.replace(/^the /i, "").replace(PLAN, ""))].flatMap((t) => written(t) || []);
+  // A name that opens a line of the offer with its “The” has it, also when people left it out.
+  return found.flatMap((t) => find(/^the /i.test(t) ? t : `The ${t}`, "^\\s*", "(?=\\s*(?:$|[:–—,(|$€£\\d-]))") || [])[0] ?? found[0] ?? often[0]!;
+}
+
 type Said = { visitor: string; said: string }[];
 /** Counted from what people answered, by visit. For an idea `plans`, `none` and `unclear` are empty, and for a price list `trouble`, `switches`, `missing` and `worries` are. */
 export type IdeaSaid = { of: number; trouble: Record<"never" | "sometimes" | "often", string[]>; uses: Said; switches: Record<"yes" | "maybe" | "no", string[]>; missing: Said; worries: Said; plans: { plan: string; visitors: string[] }[]; none: string[]; unclear: Said };
@@ -48,10 +60,9 @@ export function ideaSaid(run: Run): IdeaSaid | null {
   const all = completed(run).map((v) => ({ id: v.id, a: answersOf(v) }));
   const who = (key: string, answer: string) => all.filter((x) => x.a[key] === answer).map((x) => x.id);
   const each = (key: string): Said => all.flatMap(({ id, a }) => { const x: OwnAnswers[string] | undefined = a[key]; return (typeof x === "string" ? [said(x)] : texts(x)).filter(Boolean).map((t) => ({ visitor: id, said: t })); });
-  /** "Pro plan" and "pro" are the same plan. */
-  const plan = (t: string) => t.replace(/[“”"'‘’.]/g, "").replace(/^the /i, "").replace(/ (?:plan|package|tier)$/i, "").trim(), took = all.flatMap(({ id, a }) => (typeof a.plan === "string" ? [{ visitor: id, said: plan(a.plan) }] : [])), none = took.filter((x) => !x.said || /^(?:none|no|nothing)(?: of them)?$/i.test(x.said)).map((x) => x.visitor);
+  const raw = new Map(all.flatMap(({ id, a }) => (typeof a.plan === "string" ? [[id, a.plan] as const] : []))), took = [...raw].map(([visitor, t]) => ({ visitor, said: planKey(t) })), none = took.filter((x) => !x.said || /^(?:none|no|nothing)(?: of them)?$/i.test(x.said)).map((x) => x.visitor);
   return {
     of: all.length, trouble: { never: who("often", "never"), sometimes: who("often", "sometimes"), often: who("often", "often") }, uses: each("uses"), switches: { yes: who("switches", "yes"), maybe: who("switches", "maybe"), no: who("switches", "no") },
-    missing: each("missing"), worries: each("worries"), plans: together(took.filter((x) => !none.includes(x.visitor))).map((x) => ({ plan: x.said, visitors: x.visitors })), none, unclear: each("unclear"),
+    missing: each("missing"), worries: each("worries"), plans: together(took.filter((x) => !none.includes(x.visitor))).map((x) => ({ plan: planName(x.visitors.map((v) => raw.get(v)!), run.setup.subject!.text ?? ""), visitors: x.visitors })), none, unclear: each("unclear"),
   };
 }

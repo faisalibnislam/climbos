@@ -141,6 +141,14 @@ describe("what a report counts", () => {
   });
   it("is which plan people take, however they write it, and none", async () => {
     const { run } = await play(PLANS, 4, (ask, who) => (ask === "plans" ? { plan: ["Pro", "pro plan", "", "None"][who] } : {}));
+    const taken = async (text: string, ...said: string[]) => E.ideaSaid((await play({ ...PLANS, text }, said.length, (ask, who) => (ask === "plans" ? { plan: said[who] } : {}))).run)!.plans.map((p) => [p.plan, p.visitors.length]);
+    // Grouped by what is meant, and shown as the offer writes it.
+    expect(await taken("The Works: $49\nThe Founder’s Deal: $9", "the works", "Works", "The Works plan", "Founder's deal")).toEqual([["The Works", 3], ["The Founder’s Deal", 1]]);
+    expect(await taken("The $9.99 plan and the $999 plan", "$9.99 plan", "$9.99", "“$999 plan”")).toEqual([["$9.99 plan", 2], ["$999 plan", 1]]);
+    expect(await taken("Pro\n$20 a month, for up to 5 people. Pro is what most take.", "the Pro plan", "Pro.", "PRO")).toEqual([["Pro", 3]]);
+    expect(await taken("Team 2.0 for $30", "team 2.0", "Team 2.0.")).toEqual([["Team 2.0", 2]]);
+    // Nothing to read in a picture, so as most people wrote it.
+    expect(await taken("See the picture", "Dr. Green's", "Dr. Green's", "dr green’s")).toEqual([["Dr. Green's", 3]]);
     expect(E.ideaSaid(run)).toMatchObject({ plans: [{ plan: "Pro", visitors: ["V01", "V02"] }], none: ["V03", "V04"], unclear: [{ visitor: "V01", said: "What a team is" }, { visitor: "V02" }, { visitor: "V03" }, { visitor: "V04" }] });
   });
 });
