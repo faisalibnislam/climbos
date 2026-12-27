@@ -251,7 +251,8 @@ describe("a test that waits for its Mac", () => {
   test("isn't given to a chat app on another Mac either, when its website is on the network of its own", async () => {
     const t = start(), w = await boss(t), [a, b] = ids(2) as [string, string], chat = { source: "chat", chat: "Claude Desktop" }, next = (mac?: string) => t.mutation(i.localMcp.next, { ...w.me, plays, app: "Claude Desktop", ...(mac ? { mac } : {}) });
     await begin(t, w, [a], { ...site({ host: "localhost" }), ...chat }); expect(await next()).toMatchObject({ test: a }); await go(t, w, a, "mac-a"); later(2 * DAY);
-    expect([await next("mac-b"), await next()]).toEqual([{ none: true }, { none: true }]); expect(await next("mac-a")).toMatchObject({ test: a });
+    for (const mac of ["mac-b", undefined]) expect(await next(mac)).toEqual({ none: true, there: expect.stringMatching(/localhost.*only the Mac it was started on/) });
+    expect(await next("mac-a")).toMatchObject({ test: a });
     // What waits behind it isn't held up.
     await begin(t, w, [b], chat); expect(await next("mac-b")).toMatchObject({ test: b });
   });

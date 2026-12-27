@@ -45,9 +45,9 @@ const handler = () => (window as unknown as { webkit?: { messageHandlers?: { cli
 const never = () => () => {};
 export const useMac = () => useSyncExternalStore(never, () => handler() !== undefined, () => false);
 
-/** What the Mac app says of itself, asked once per page load. Undefined until it answers, null in a browser or when it can't say. */
+/** What the Mac app says of itself, asked once per page load, and again after it failed to answer. Undefined until it answers, null in a browser or when it can't say. */
 let infoAsked: Promise<Asks["info"]["answer"] | null> | null = null;
-const askInfo = () => (infoAsked ??= askMac("info", {}).then((i) => i, () => null));
+const askInfo = () => (infoAsked ??= askMac("info", {}).then((i) => i, () => { infoAsked = null; return null; }));
 export function useMacInfo() {
   const mac = useMac(), [info, setInfo] = useState<Asks["info"]["answer"] | null | undefined>(undefined);
   useEffect(() => { if (!mac) return; void askInfo().then(setInfo); }, [mac]);

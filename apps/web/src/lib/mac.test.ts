@@ -85,3 +85,12 @@ test("what the app plays goes along when a test is taken and when a chat app ask
   }
   vi.unstubAllGlobals();
 });
+
+test("an answer that failed once isn't kept, or a current app would be told that it is too old", async () => {
+  vi.resetModules();
+  let tries = 0;
+  vi.stubGlobal("window", { webkit: { messageHandlers: { climbos: { postMessage: async () => { if (!tries++) throw new Error("busy"); return { version: "1.8.0", hear: true }; } } } } });
+  const { macDoes } = await import("./mac");
+  expect([await macDoes("hear"), await macDoes("hear"), await macDoes("hear")]).toEqual([false, true, true]);
+  expect(tries).toBe(2);
+});

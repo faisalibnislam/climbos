@@ -247,6 +247,18 @@ describe("two buyers", () => {
 
 describe("a paused battle", () => {
   const LONG = `<div style="height:3000px"></div><a id=deep href="/deep">Deep</a><div style="height:900px"></div>`;
+  test("gives its turn back too when the page crashed meanwhile", async () => {
+    let paused = false;
+    const theirs = await shop("Mill Lane"), sites = [site("a", "Mill Lane", theirs.base), site("own", "Larkfield", (await shop("Larkfield")).base, true)], turns = new Turns();
+    const [one, two] = [await buyer(sites, { turns, paused: () => paused, restAfter: 300 }), await buyer(sites, { turns, most: 300 })];
+    await click(one, 'a[href="/go/1"]');
+    one.now.crashed = true;
+    paused = true;
+    await pause(2500);
+    expect(one.visiting).toBe(false);
+    await click(two, 'a[href="/go/1"]');
+    expect(two.takeEvents().busy).toBe(null);
+  }, 60_000);
   test("gives its turn back after a while and closes the page, and the buyer is back where they were when the test goes on", async () => {
     let paused = false;
     const theirs = await shop("Mill Lane", `<a id=menu href="/menu">Menu</a>`, { pages: { "/menu": page("Menu", LONG) } }), sites = [site("a", "Mill Lane", theirs.base), site("own", "Larkfield", (await shop("Larkfield")).base, true)], turns = new Turns();

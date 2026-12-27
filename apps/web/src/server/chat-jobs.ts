@@ -300,6 +300,7 @@ export async function chatTool(who: Who, app: string, tool: string, args: Record
       const n = await cloud("localMcp.next", { ...who, app, ...here });
       if ("test" in n) return { text: `A test of ${n.host} is waiting.`, play: n.test };
       if ("none" in n && n.old) return { text: `A test is waiting, but not for this version of climbOS. Tell the person: ${n.old}` };
+      if ("none" in n && n.there) return { text: `A test is waiting, but not for this Mac. Tell the person: ${n.there}` };
       if ("none" in n) return { text: "Nothing is waiting in climbOS. Tell the person what you did, or ask what to test." };
       return said(n.job, parse<Request>(n.job.question, null as never));
     }

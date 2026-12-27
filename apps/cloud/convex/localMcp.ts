@@ -225,7 +225,9 @@ export const next = internalMutation({
     }
     // Otherwise the person would wait for a test that this app never takes.
     const old = tests.map((r) => macTooOld(r, args.plays)).find((why) => why !== null);
-    return { none: true as const, ...(old ? { old } : {}) };
+    // Nor would they know why another Mac has nothing to do while a test of its neighbour's network waits.
+    const away = tests.find((r) => onlyThere(r) && !macTooOld(r, args.plays));
+    return { none: true as const, ...(old ? { old } : {}), ...(!old && away ? { there: `The test of ${await calledIn(ctx, team._id, away.host)} can be played by only the Mac it was started on.` } : {}) };
   },
 });
 

@@ -71,16 +71,16 @@ export class BattleBrowser implements Browser {
   private border(from: OpenSite): Border {
     return (url) => { const id = siteAt(url, this.o.sites, from.id), site = id === from.id ? undefined : this.o.sites.find((s) => s.id === id); if (!site) return false; this.way = { site, url }; return true; };
   }
-  /** A battle that waits for its owner gives its turns back, so that others can go on. The buyer waits for a new one when the test does. */
+  /** A battle that waits for its owner gives its turns back, so that others can go on, also when the page has crashed meanwhile. The buyer waits for a new one when the test does. */
   private look() {
     if (this.closed) return;
     if (!this.o.paused?.()) { this.pausedAt = null; if (this.resting && !this.waking) this.wake(); return; }
     this.pausedAt ??= Date.now();
     const { on } = this;
-    if (!on || this.doing || this.resting || this.waking || on.b.crashed || on.b.died || Date.now() - this.pausedAt < (this.o.restAfter ?? REST_AFTER)) return;
+    if (!on || this.doing || this.resting || this.waking || Date.now() - this.pausedAt < (this.o.restAfter ?? REST_AFTER)) return;
     const rest = { way: { site: on.site, url: on.b.tab.url(), from: on.from } as Way, y: 0, ready: Promise.resolve() };
     this.resting = rest;
-    rest.ready = (async () => { rest.y = (await on.b.state()).y; await this.leave(); })();
+    rest.ready = (async () => { if (!on.b.crashed && !on.b.died) rest.y = (await on.b.state().catch(() => ({ y: 0 }))).y; await this.leave(); })();
     rest.ready.catch(() => {});
   }
   private wake() {
