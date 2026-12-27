@@ -24,6 +24,12 @@ importers:
 
   apps/cloud:
     dependencies:
+      '@anthropic-ai/sdk':
+        specifier: 1.23.0
+        version: 1.23.0(zod@4.6.7)
+      '@climbos/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
       convex:
         specifier: 1.51.0
         version: 1.51.0(react@19.3.0)

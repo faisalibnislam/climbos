@@ -17,7 +17,8 @@
     "./named": "./convex/namedRules.ts",
     "./cut": "./convex/cut.ts",
     "./sizes": "./convex/sizes.ts",
-    "./robots": "./robots.ts"
+    "./robots": "./robots.ts",
+    "./host/*": "./host/*.ts"
   },
   "scripts": {
     "dev": "convex dev",
@@ -25,6 +26,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.23.0",
+    "@climbos/engine": "workspace:*",
     "convex": "1.51.0"
   },
   "devDependencies": {
