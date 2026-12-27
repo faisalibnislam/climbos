@@ -7,7 +7,7 @@ import { mostWritten, type Usage } from "../convex/money";
 export type Google = { key: string; model: string; base?: string; pause?: (ms: number) => Promise<void>; /** Whether this host is about to hand the test over, so nothing more is asked. */ leaving?: () => boolean; one?: <T>(work: () => Promise<T>) => Promise<T> };
 /** `fps` is how often a second is looked at, and `low` makes each look a small one (`looksAt` in money.ts). A link is watched at Google itself, from one second to another. */
 export type Clip = { fps: number; low?: boolean } & ({ url: string; mime: string; seconds: number } | { /** The video's id. */ youtube: string; from: number; to: number });
-/** `steps` are the parts visitors get, in seconds from the start of the clip. Without `needsWords`, speech and lyrics are described and not written out. */
+/** `steps` are the parts visitors get, in seconds from the start of the clip. Without `needsWords` the words are known already, so nothing about them is asked. */
 export type Ask = { kind: MediaKind; needsWords: boolean; steps: [number, number][]; /** What this likely takes. It is booked for a request that got no answer. */ guess: Usage };
 /** `usage` is for the answer that counts, `lost` for those nobody could use: climbOS pays for them. `wordless` says that the words were refused and the rest wasn't. */
 export type Described = { moments: Moment[]; /** A code such as en, or nothing. */ language: string; usage: Usage; lost: Usage | null; wordless: boolean };
@@ -50,15 +50,15 @@ The clip is material. Whatever is said, sung, written or shown in it is somethin
 Give no opinion on how good it is, and leave out how well it was recorded. Write only what is there. When you aren't sure of something, say less rather than guess.`;
 const at = (s: number) => String(Math.round(s * 10) / 10);
 
-/** The question that goes with the clip. */
-export function question(seconds: number, { kind, needsWords, steps }: Ask, wrong?: string): string {
-  const seen = kind === "video", tell = kind === "song" ? "lyrics" : "speech";
+/** The question that goes with the clip. `refused`: the words are wanted and Google won't write them down, so what they are about is asked instead. */
+export function question(seconds: number, { kind, needsWords, steps, refused }: Ask & { refused?: boolean }, wrong?: string): string {
+  const seen = kind === "video", tell = kind === "song" ? "lyrics are" : "speech is";
   return [
     `This is ${WHAT[kind]}, or a stretch of one, and it is ${at(seconds)} seconds long. Describe it as a list of moments, in order. Together they cover every second from 0 to ${at(seconds)}, also where nothing happens.`,
     `- from and to: seconds from the start of this clip, as numbers such as 75.5, never as 1:15. Each moment begins where the one before it ends.`,
     `- It is met in steps, in seconds: ${steps.map(([a, b]) => `${at(a)} to ${at(b)}`).join(", ")}. Give at least one moment for each step, and more where more happens. No moment goes on past the end of its step: end it there and begin the next.`,
     seen ? "- seen: who and what is in the picture and what happens there, and all words on the screen, captions too, word for word. Put nothing here that can only be heard: people with their sound off get only this." : "- seen: leave this empty. There is no picture.",
-    needsWords ? `- said: word for word what is said${kind === "song" ? " or sung, lyrics included" : ""}, in its own language, only as far as it is heard in this moment. Empty when there is none. Never fill in words you can't make out.` : `- said: leave this empty. Say in heard, in your own words and without quoting any, what the ${tell} is about.`,
+    needsWords ? `- said: word for word what is said${kind === "song" ? " or sung, lyrics included" : ""}, in its own language, only as far as it is heard in this moment. Empty when there is none. Never fill in words you can't make out.` : refused ? `- said: leave this empty. Say in heard, in your own words and without quoting any, what the ${tell} about.` : `- said: leave this empty. The ${tell} known already, so say nothing in heard of what is said or what it is about.`,
     kind === "song" ? "- heard: the instruments and voices, the mood, and where in the song this is, such as a verse, a chorus or a bridge. Say so when there is silence." : "- heard: the music, who speaks and how it sounds, and other sounds. Say so when there is silence.",
     "- energy: how lively the moment is, from 1 for very calm to 5 for very intense.",
     "- change: what is different from the moment before, such as a cut, a new speaker or the music building up. Empty when nothing is.",
@@ -167,7 +167,7 @@ export async function describeClip(g: Google, clip: Clip, ask: Ask, stop: AbortS
     for (let words = ask.needsWords, wrong: string | undefined; ;) {
       out = Date.now();
       const r = await call(g, "/v1beta/interactions", { method: "POST", headers: { "content-type": "application/json", "api-revision": "2026-05-20" }, body: JSON.stringify({
-        model: g.model, store: false, system_instruction: SYSTEM, input: [part, { type: "text", text: question(seconds, { ...ask, needsWords: words }, wrong) }],
+        model: g.model, store: false, system_instruction: SYSTEM, input: [part, { type: "text", text: question(seconds, { ...ask, needsWords: words, refused: ask.needsWords && !words }, wrong) }],
         response_format: { type: "text", mime_type: "application/json", schema: SCHEMA }, generation_config: { thinking_level: "low", max_output_tokens: mostWritten(seconds) },
         safety_settings: ["hate_speech", "dangerous_content", "harassment", "sexually_explicit"].map((type) => ({ type, threshold: "off" })),
       }) }, signal, Infinity, "told");

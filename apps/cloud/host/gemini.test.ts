@@ -1,6 +1,6 @@
 // The one request that listens, against a stand-in for Google that keeps files and answers what a test tells it to. Nothing here leaves this computer.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { Away, Cut, describeClip, Refused, Silent, TRY, Unfit, Unreached, type Ask, type Clip } from "./gemini";
+import { Away, Cut, describeClip, question, Refused, Silent, TRY, Unfit, Unreached, type Ask, type Clip } from "./gemini";
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const KEY = "AIza-a-stand-in-that-is-secret", BASE = "https://google.test", FILE = "https://files.test/clip";
@@ -65,6 +65,17 @@ describe("what Google is sent", () => {
     await listen({ url: FILE, mime: "audio/webm", seconds: 20, fps: 0 }, { kind: "song" });
     expect(asked()[0]!.input[0]).toEqual({ type: "audio", uri: `${BASE}/v1beta/files/abc`, mime_type: "audio/webm" });
     expect(words(asked()[0]!)).toMatch(/lyrics/); expect(words(asked()[0]!)).not.toMatch(/captions/);
+  });
+  test("of words that are known already, nothing is asked: not what they are, nor what they are about", async () => {
+    for (const kind of ["video", "song", "spoken"] as const) {
+      const text = question(20, { ...ask, kind, needsWords: false });
+      expect(text).toMatch(/said: leave this empty/); expect(text).toMatch(/known already/);
+      expect(text).not.toMatch(/what the (?:speech is|lyrics are) about|word for word what is said/);
+      for (const asks of ["- seen:", "- heard:", "- energy:", "- change:"]) expect(text).toContain(asks);
+      expect(text.length).toBeLessThan(question(20, { ...ask, kind }).length);
+    }
+    // Refused words are different: then what they are about is all that anybody gets.
+    expect(question(20, { ...ask, needsWords: false, refused: true })).toMatch(/Say in heard, in your own words and without quoting any, what the speech is about/);
   });
   test("a link needs no file, and only its stretch is watched", async () => {
     answers = [says([moment(0, 300), moment(300, 600)])];
@@ -149,7 +160,7 @@ describe("a refusal", () => {
       calls = []; answers = [no, says(good.map((m) => ({ ...m, said: "Slipped in anyway" })))];
       const got = await listen(clip, { kind: "song" });
       expect(got.wordless).toBe(true); expect(got.moments.map((m) => m.said)).toEqual(["", "", ""]);
-      expect(words(asked()[1]!)).toMatch(/said: leave this empty/); expect(words(asked()[1]!)).not.toMatch(/word for word what is said/);
+      expect(words(asked()[1]!)).toMatch(/said: leave this empty.*what the lyrics are about/); expect(words(asked()[1]!)).not.toMatch(/word for word what is said/);
     }
   });
   test("of the words and of the rest", async () => { answers = [blocks("safety")]; expect(await failed(listen())).toBeInstanceOf(Refused); expect(asked()).toHaveLength(2); });
