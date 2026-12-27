@@ -6,6 +6,7 @@ import { Hero } from "@/site/home/hero";
 import { Prices } from "@/site/home/play";
 import { After, Eyes, Head, Limits, Reading, Results, Steps, Teams, Words } from "@/site/home/sections";
 import { Tests } from "@/site/home/tests";
+import { pictures } from "@/site/made/page";
 import { Closing, link, MadeUp, Questions, quiet, Start, wrap } from "@/site/parts";
 import { Player } from "@/site/player";
 import { prices } from "@/site/prices";
@@ -25,7 +26,7 @@ const ASKED = [
 ] as const;
 
 export default async function Home() {
-  const [{ buying }, sizes] = await Promise.all([openings(), prices()]);
+  const [{ buying }, sizes] = await Promise.all([openings(), prices()]), drawn = pictures();
   return (
     <>
       <Facts data={[organization, software, asked(ASKED)]} />
@@ -46,8 +47,8 @@ export default async function Home() {
       </section>
 
       <section className={`${wrap} pb-20 sm:pb-32`}>
-        <Head title="Test the email, the ad and the pitch deck too">Your email sits in a full inbox, your ad in a feed and your app in a list of others.</Head>
-        <div className="mt-14"><Tests /></div>
+        {drawn ? <Head title="Test the email, the film and the novel too">Your email sits in a full inbox, your song in a playlist and your package on a shelf.</Head> : <Head title="Test the email, the ad and the pitch deck too">Your email sits in a full inbox, your ad in a feed and your app in a list of others.</Head>}
+        <div className="mt-14"><Tests drawn={drawn} />{drawn && <MadeUp className="mt-6" all />}</div>
       </section>
 
       <section className="relative overflow-clip bg-ink py-20 text-white sm:py-28"><Hill tone="night" className="h-[1000px]! opacity-65 [mask-image:linear-gradient(#000_60%,transparent)]" />

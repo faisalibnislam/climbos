@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
+import { now } from "./coming";
 import { page, picture, type Path } from "./pages";
 
 const home = process.env.SITE_URL ?? "https://climbos.app";
 export const COMPANY = "Space Cherries LLC";
 
 /** What search engines and shared links show for one page. */
-export function meta(path: Path): Metadata { return metaOf(page(path), picture(path), path.startsWith("/guides/")); }
+export function meta(path: Path): Metadata { return metaOf(now(path), picture(path), path.startsWith("/guides/")); }
 /** The same for a page that isn't in the list, such as a post. */
 export function metaOf(p: { path: string; title: string; description: string }, art: string, article = false): Metadata {
   const { path } = p, whole = path === "/", title = whole ? p.title : `${p.title} · climbOS`, image = { url: art, width: 1200, height: 630, alt: p.title };

@@ -1,4 +1,5 @@
 // What each "what you can test" page says. The facts come from HANDOFF.md, Features.
+import { startable, type SubjectType } from "@climbos/engine";
 import type { Path } from "./pages";
 import type { SceneId } from "./thoughts";
 
@@ -22,6 +23,14 @@ export const EVERYTHING: { group: string; types: [string, string][] }[] = [
   { group: "Stores and AI", types: [["App listing", "Among other apps for the same search"], ["AI answer", "What an assistant says when buyers ask"]] },
   { group: "Writing", types: [["Brand voice", "Which text sounds unlike the rest?"], ["Support replies", "Read by the customer who asked"]] },
 ];
+/** The types that came later, each shown once it can be started. */
+export const SOON: { group: string; types: [SubjectType, string, string][] }[] = [
+  { group: "Video and audio", types: [["video", "Video", "Watched part by part, until they leave"], ["song", "Song", "Met in a playlist, and skipped when they would"], ["spoken", "Podcast or audiobook", "An episode or a chapter, until they switch it off"], ["audioAd", "Audio ad", "Played between two songs. Do they know whose it was?"]] },
+  { group: "Stories, scripts and articles", types: [["story", "Story", "A novel, a short story or one for children"], ["script", "Script", "Film, TV or stage, scene by scene"], ["videoScript", "Video script", "For a video, a podcast or an ad, before it’s recorded"], ["article", "Article", "Who gets past the headline, and who finishes"]] },
+  { group: "Ideas, names and packages", types: [["idea", "Idea or pricing", "Do they have the problem, and what sounds fair?"], ["look", "Quick look", "A logo, name, slogan, poster or first screen, seen once"], ["shelf", "Shelf", "A package or a listing among its rivals"]] },
+];
+/** Every type that can be started now. */
+export const everything = (): typeof EVERYTHING => [...EVERYTHING, ...SOON.map((g) => ({ group: g.group, types: g.types.filter(([id]) => startable(id)).map(([, name, note]): [string, string] => [name, note]) })).filter((g) => g.types.length)];
 export const KINDS: Kind[] = [
   {
     path: "/test/websites", scene: "website", h1: "Watch people try to use your website",

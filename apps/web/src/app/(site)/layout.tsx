@@ -2,6 +2,7 @@ import "@fontsource-variable/inter";
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { Footer, Header } from "@/site/chrome";
+import { arrived } from "@/site/coming";
 import { openings } from "@/site/state";
 import "../globals.css";
 import "@/site/mock/mock.css";
@@ -20,7 +21,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
     <html suppressHydrationWarning lang="en" data-theme="light" className={`${reckless.variable}`}>
       <body className="flex min-h-dvh flex-col bg-surface!">
         <a href="#main" className="sr-only z-50 rounded-control bg-lime px-5 py-3 text-[15px] font-medium text-lime-ink focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to the page</a>
-        <Header open={signUp} api={api} /><main id="main" className="grain-soft flex-1">{children}</main><Footer api={api} />
+        <Header open={signUp} api={api} arrived={arrived()} /><main id="main" className="grain-soft flex-1">{children}</main><Footer api={api} arrived={arrived()} />
       </body>
     </html>
   );

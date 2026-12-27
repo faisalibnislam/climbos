@@ -1,16 +1,21 @@
 // The public site says only what holds: every link leads somewhere, search results show whole titles, and the list of tests is the app's own.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
-import { TYPES } from "@/lib/test-types";
+import { COMING } from "@climbos/engine";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { typeLook, TYPES } from "@/lib/test-types";
 import sitemap from "../app/sitemap";
 import { GUIDES } from "./guides";
 import { made } from "../../content/build.mjs";
 import { LISTS } from "./blog/lists";
 import posts from "./blog/posts.json";
 import { abSize, contrast, found, hex, nearest, rgb, testers } from "./blog/sums";
-import { EVERYTHING, KINDS } from "./kinds";
-import { PAGES, picture } from "./pages";
+import { arrived, isOpen, now, openPages } from "./coming";
+import { everything, KINDS, SOON } from "./kinds";
+import { creditRows, USUAL } from "./made/credits";
+import { sample } from "./made/sample";
+import { MADE } from "./made/words";
+import { page, PAGES, picture, type Path } from "./pages";
 import { asked, crumbs, meta as metaOf } from "./seo";
 // The lists are read as they are while the API is open to everyone.
 vi.mock("server-only", () => ({}));
@@ -35,10 +40,10 @@ describe("public pages", () => {
   });
   it("has a page for every address, and lists all of them for search engines", async () => {
     for (const { path } of PAGES) {
-      const made = path.startsWith("/guides/") ? GUIDES.some((g) => g.path === path) : path.startsWith("/test/") ? KINDS.some((k) => k.path === path) : path.startsWith("/tools/") ? readFileSync(join(web, "src/site/blog/toolbox.tsx"), "utf8").includes(`path: "${path}"`) : existsSync(join(web, "src/app/(site)", path, "page.tsx"));
+      const made = path.startsWith("/guides/") ? GUIDES.some((g) => g.path === path) : path.startsWith("/test/") ? [...KINDS, ...MADE].some((k) => k.path === path) : path.startsWith("/tools/") ? readFileSync(join(web, "src/site/blog/toolbox.tsx"), "utf8").includes(`path: "${path}"`) : existsSync(join(web, "src/app/(site)", path, "page.tsx"));
       expect(made, path).toBe(true);
     }
-    expect((await sitemap()).map((s) => new URL(s.url).pathname).sort()).toEqual([...PAGES.map((p) => p.path), ...more].sort());
+    expect((await sitemap()).map((s) => new URL(s.url).pathname).sort()).toEqual([...openPages().map((p) => p.path), ...more].sort());
   });
   it("links only to pages that exist", () => {
     let seen = 0;
@@ -46,14 +51,64 @@ describe("public pages", () => {
     expect(seen).toBeGreaterThan(40);
   });
   it("names every type of test the app has, and no other", () => {
-    expect(EVERYTHING.flatMap((g) => g.types.map(([n]) => n)).sort()).toEqual(TYPES.map((t) => t.title).sort());
+    expect(everything().flatMap((g) => g.types.map(([n]) => n)).sort()).toEqual(TYPES.map((t) => t.title).sort());
   });
   it("never mentions the Mac app, local MCP or a model by name", () => {
-    for (const [file, text] of source) for (const bad of [/mac app/i, /macOS/, /local MCP/i, /\b(Opus|Sonnet|Haiku|Fable)\b/, /webgrade/i, /Climbos|ClimbOS/]) expect(text.match(bad)?.[0], file).toBeUndefined();
+    for (const [file, text] of source) for (const bad of [/mac app/i, /macOS/, /local MCP/i, /\b(Opus|Sonnet|Haiku|Fable)\b/, /webgrade/i, /Climbos|ClimbOS/, ...(file.startsWith("src/site/made/") ? [/gemini|google|convex/i] : [])]) expect(text.match(bad)?.[0], file).toBeUndefined();
   });
   it("tells search engines the facts in the form they read", () => {
     expect(asked([["Q?", "A."]]).mainEntity[0]).toEqual({ "@type": "Question", name: "Q?", acceptedAnswer: { "@type": "Answer", text: "A." } });
     expect(crumbs([["Guides", "/guides"]]).itemListElement.map((i) => i.position)).toEqual([1, 2]);
+  });
+});
+
+describe("pages about types that aren't open yet", () => {
+  const FIVE = ["/test/videos", "/test/music-and-audio", "/test/writing", "/test/ideas-and-names", "/test/competitors"], address = async () => (await sitemap()).map((s) => new URL(s.url).pathname);
+  const params = async () => { vi.resetModules(); const { generateStaticParams } = await import("../app/(site)/test/[kind]/page"); return generateStaticParams().map((p) => `/test/${p.kind}`); };
+  afterEach(() => vi.unstubAllEnvs());
+  it("don't exist while a type they are about is coming, and the site is as it was", async () => {
+    vi.stubEnv("CLIMBOS_COMING", "");
+    // Once the types are out of COMING there is nothing left to hide.
+    if (!COMING.length) return;
+    expect(arrived()).toEqual([]);
+    for (const path of FIVE) expect([isOpen(page(path as Path)), (await address()).includes(path), (await params()).includes(path)], path).toEqual([false, false, false]);
+    expect(await params()).toEqual(KINDS.map((k) => k.path));
+    expect(everything()).toHaveLength(7);
+    expect(now("/test")).toBe(page("/test"));
+  });
+  it("are all there once the types can be started, with an address, a line in the sitemap and every type in the list", async () => {
+    vi.stubEnv("CLIMBOS_COMING", "1");
+    expect(arrived()).toEqual(FIVE);
+    for (const path of FIVE) expect([(await address()).includes(path), (await params()).includes(path)], path).toEqual([true, true]);
+    expect(now("/test").description).toBe(page("/test").later!.description);
+    expect(now("/test").description.length).toBeLessThanOrEqual(160);
+    // Every type that is still coming is named by the app's own name.
+    expect(SOON.flatMap((g) => g.types.map(([id]) => id)).sort()).toEqual(expect.arrayContaining([...COMING].sort()));
+    for (const [id, name] of SOON.flatMap((g) => g.types)) expect(name).toBe(typeLook(id).title);
+  });
+  it("are each reached from the menus, the list of kinds and the page about everything", () => {
+    for (const path of FIVE) for (const file of ["src/site/chrome.tsx", "src/site/home/tests.tsx"]) expect(source.find(([f]) => f === file)![1], `${file} leads to ${path}`).toContain(`"${path}"`);
+  });
+});
+
+describe("what the pages about new types show", () => {
+  it("are parts of real reports, with every part there", () => {
+    for (const m of MADE) for (const s of m.shown) {
+      const { html, run } = sample(s);
+      expect(html.length, m.path).toBeGreaterThan(800);
+      // Nothing leads to a report that isn't there, and nobody is a customer.
+      expect(html).not.toMatch(/href="#/);
+      expect(run.visits).toHaveLength(6);
+    }
+  });
+  it("say what the test can't tell, and that the work is made up", () => {
+    for (const m of MADE) { expect(m.limit.text.length, m.path).toBeGreaterThan(120); expect(m.madeUp).toMatch(/made up|we made/i); expect(m.asked.length).toBeGreaterThanOrEqual(3); expect(m.story.length).toBeGreaterThanOrEqual(3); }
+  });
+  it("take their credits from the estimates, never from a typed number", () => {
+    const rows = creditRows(USUAL);
+    expect(Object.keys(rows).sort()).toEqual(MADE.map((m) => m.path).sort());
+    for (const all of Object.values(rows)) for (const r of all) { expect(r.credits[0]).toBeGreaterThan(0); expect(r.credits[1]).toBeGreaterThan(r.credits[0]); }
+    for (const [file, text] of source) if (file.startsWith("src/site/made/")) expect(text.match(/\d+ credits/)?.[0], file).toBeUndefined();
   });
 });
 

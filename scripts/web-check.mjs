@@ -14,7 +14,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const root = resolve(import.meta.dirname, ".."), build = process.argv[2] ?? ".next-check", SITE = "climbos.test", PICTURES = "avatars.climbos.app", CLOUD = "some-deployment.convex.cloud", LIMIT = 60_000;
+const root = resolve(import.meta.dirname, ".."), build = process.argv[2] ?? ".next-check", SITE = "climbos.test", PICTURES = "avatars.climbos.app", CLOUD = "some-deployment.convex.cloud", LIMIT = 90_000;
 const { webkit } = createRequire(join(root, "apps/runner/package.json"))("playwright");
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 /** One second of green, 64 by 112. A real video, so the page can read its length. */
@@ -179,6 +179,9 @@ async function main() {
   await visit("Settings", "/app/settings/account", () => page.getByRole("heading", { name: "Settings" }));
   await visit("Settings, branding", "/app/settings/branding", () => page.getByRole("heading", { name: "Your own address" }));
   await visit("The home page", "/", () => page.getByRole("heading", { level: 1 }));
+  // Every page about a kind of test that is public in this build. Those of types that are still coming aren't linked, so they aren't opened either.
+  await visit("Everything you can test", "/test", () => page.getByRole("heading", { level: 1 }));
+  for (const path of await page.locator('main a[href^="/test/"]').evaluateAll((all) => [...new Set(all.map((a) => a.getAttribute("href")))])) await visit(path, path, () => page.getByRole("heading", { level: 1 }));
   await visit("The example report", "/sample", () => page.getByText("This is an example."));
 }
 

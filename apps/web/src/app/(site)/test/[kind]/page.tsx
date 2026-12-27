@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { isOpen } from "@/site/coming";
 import { KINDS } from "@/site/kinds";
+import { MadePage } from "@/site/made/page";
+import { MADE } from "@/site/made/words";
 import { page } from "@/site/pages";
 import { big, Closing, Facets, lede, MadeUp, More, Questions, Top, wrap } from "@/site/parts";
 import { Player } from "@/site/player";
@@ -9,12 +12,15 @@ import { Thoughts } from "@/site/thoughts";
 
 type Props = { params: Promise<{ kind: string }> };
 export const dynamicParams = false;
-export const generateStaticParams = () => KINDS.map((k) => ({ kind: k.path.split("/").pop()! }));
-const find = async ({ params }: Props) => { const { kind } = await params; return KINDS.find((k) => k.path === `/test/${kind}`) ?? notFound(); };
+/** The pages there are now. One about a type that can't be started yet isn't among them, so its address leads nowhere. */
+const made = () => MADE.filter((m) => isOpen(page(m.path)));
+export const generateStaticParams = () => [...KINDS, ...made()].map((k) => ({ kind: k.path.split("/").pop()! }));
+const find = async ({ params }: Props) => { const { kind } = await params; return [...KINDS, ...made()].find((k) => k.path === `/test/${kind}`) ?? notFound(); };
 export const generateMetadata = async (p: Props): Promise<Metadata> => meta((await find(p)).path);
 
 export default async function KindPage(p: Props) {
   const k = await find(p), name = page(k.path).name;
+  if (!("scene" in k)) return <MadePage of={k} />;
   return (
     <>
       <Facts data={[crumbs([["What you can test", "/test"], [name, k.path]]), asked(k.asked)]} />
