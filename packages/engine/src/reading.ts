@@ -8,7 +8,7 @@ import { recall } from "./panel.ts";
 import { cutUnits } from "./post.ts";
 import { circumstance, over, person, thinking } from "./prompts.ts";
 import { integer, object, problem, string, type Json, type Schema } from "./schema.ts";
-import { isComplete, speaksOwn, text, type Act, type Interview, type Mood, type Need, type Setup, type Step, type Topic, type Visit } from "./types.ts";
+import { isComplete, speaksOwn, text, type Act, type OwnAnswers, type Interview, type Mood, type Need, type Setup, type Step, type Topic, type Visit } from "./types.ts";
 import { imageBlock, MOST_AGAIN, Patience, textBlock } from "./visitor.ts";
 
 export type ReadTools = {
@@ -82,12 +82,16 @@ type Start = { key: string; tools: Schema[]; blocks: Block[] };
 const ownWords = (tool: Tool): Tool => ({ ...tool, input_schema: { ...tool.input_schema, properties: { own_words: { type: "string", description: "What they mutter, in their own language. An empty string when they think in English" }, ...tool.input_schema.properties }, required: ["own_words", ...tool.input_schema.required] } }) as Tool;
 
 const line = (s: string) => s.replace(/\s+/g, " ").trim();
-/** Their own words about what they have read, one line for each part. No titles: those belong to the work, and stay inside its marks. */
-function notesOf(v: Visit): string {
+/** What every step can hold. Anything else a turn asks for is an answer to its kind's own question. */
+const STEP = new Set(["comment", "own_words", "mood", "want", "works", "action", ...Object.keys(text.actDefaults)]);
+/** One answer in words, or nothing when there is none. */
+const answer = (a: OwnAnswers[string]): string => (typeof a === "string" ? line(a) : typeof a === "number" ? String(a) : a.map((x) => (typeof x === "string" ? line(x) : Object.values(x).filter((y) => y !== "" && typeof y !== "boolean").map((y) => line(String(y))).join(": "))).filter(Boolean).join("; "));
+/** Their own words about what they have read, one line for each part. No titles: those belong to the work, and stay inside its marks. `names` is what the answers to the kind's own questions are called. */
+function notesOf(v: Visit, names: Record<string, string> = {}): string {
   const lines = v.steps.map(({ part, act: a }) => {
     const said = `“${line(a.comment)}” You felt ${a.mood}.`;
     if (!part) return `- Before you started, among others: ${v.picked ? "you would have picked this one" : a.count ? "you would have picked another one" : "you would have picked none of them"}. ${said}`;
-    return `- Part ${part}: ${said}${a.want ? ` You wanted to go on ${a.want} out of 5.` : ""}${a.works?.trim() ? ` What worked: ${line(a.works)}` : ""}${a.issue.trim() ? ` What got in the way: ${line(a.issue)}` : ""}`;
+    return `- Part ${part}: ${said}${a.want ? ` You wanted to go on ${a.want} out of 5.` : ""}${a.works?.trim() ? ` What worked: ${line(a.works)}` : ""}${a.issue.trim() ? ` What got in the way: ${line(a.issue)}` : ""}${Object.entries(names).map(([k, name]) => { const said = a.answers?.[k], words = said === undefined ? "" : answer(said); return words && ` ${name}: ${words}${/[.!?…]$/.test(words) ? "" : "."}`; }).join("")}`;
   });
   return lines.length ? `Your own notes so far:\n${lines.join("\n")}` : "You have no notes yet.";
 }
@@ -127,7 +131,7 @@ export async function readTogether(list: Visit[], t: ReadTools): Promise<{ fatal
   // What is the same for everyone
 
   const own = [...setup.personas, ...people.map((v) => v.persona)].some((p) => speaksOwn(setup, p)), adapt = (x: Tool) => (own ? ownWords(x) : x), first = reads.first ? material.first : undefined;
-  const pick = adapt(PICK as unknown as Tool), toolsWith = (turn: Tool) => [turn, kind.interview, ...(first ? [pick] : [])] as unknown as Schema[];
+  const pick = adapt(PICK as unknown as Tool), toolsWith = (turn: Tool, open = false) => (reads.late ? (open ? [kind.interview] : [turn, ...(first ? [pick] : [])]) : [turn, kind.interview, ...(first ? [pick] : [])]) as unknown as Schema[];
   /** What a part is answered with. A question of its own isn't among the tools before its part: nobody may see at a glance that they'll be asked what they remember. Claude then reads the work so far anew there, which is little in the kinds that ask. */
   const turnAt = (n: number): Tool => { const { ask } = material.pieces[n - 1]!; return adapt(ask === undefined ? reads.turn : reads.turns![ask]!); };
   const system: Block[] = [{ ...textBlock(kind.study), cache_control: { type: "ephemeral" } }];
@@ -138,7 +142,7 @@ export async function readTogether(list: Visit[], t: ReadTools): Promise<{ fatal
   const imageOf = async (name: string): Promise<Block> => { const p = await t.picture(name).catch(() => t.picture(name)); return "url" in p ? { type: "image", source: { type: "url", url: p.url } } : imageBlock(p); };
   const spot = (v: Visit) => people.indexOf(v), extra = (p: Piece, v: Visit) => p.byPlace?.[spot(v) % p.byPlace.length], stillsFor = (p: Piece, v: Visit) => [...(p.stills ?? []), ...(extra(p, v)?.stills ?? [])];
   const blocksOf = async (v: Visit, n: number, gone: boolean): Promise<Block[]> => {
-    if (gone) return [textBlock(`Part ${n} was shown once and has been taken away. What this person still has of it is in their notes.`)];
+    if (gone) return [textBlock(`Part ${n} ${material.unit === "seconds" ? "has been played and is gone" : "was shown once and has been taken away"}. What this person still has of it is in their notes.`)];
     const p = material.pieces[n - 1]!, mute = muted(v), stills = stillsFor(p, v), note = extra(p, v)?.note;
     const all = [p.title.trim() && `Title: ${line(p.title)}`, mute ? p.silent?.trim() && p.silent : p.text.trim() && p.text, note?.trim() && note, !mute && p.heard && `What is heard: ${p.heard}`].filter(Boolean);
     if (!all.length && !stills.length) return [textBlock(`Part ${n} is only a question.`)];
@@ -154,9 +158,9 @@ export async function readTogether(list: Visit[], t: ReadTools): Promise<{ fatal
    * sound is off, what has been taken away, and the place in the group from the first part that differs by it.
    */
   const startOf = async (v: Visit, n: number, now: boolean): Promise<Start> => {
-    const mute = muted(v) ? "muted" : "", how = material.pieces.slice(0, n).map((p, i) => (p.once && !(now && i === n - 1) ? "gone" : p.byPlace ? String(spot(v) % p.byPlace.length) : ""));
+    const mute = muted(v) ? "muted" : "", how = material.pieces.slice(0, n).map((p, i) => ((p.once && !(now && i === n - 1)) || (reads.fades && !now) ? "gone" : p.byPlace ? String(spot(v) % p.byPlace.length) : ""));
     const parts = how.map((h, i) => { const key = [i, mute, h].join(); let b = made.get(key); if (!b) made.set(key, (b = blocksOf(v, i + 1, h === "gone"))); return b; });
-    return { key: [n, mute, ...how].join(), tools: toolsWith(turnAt(n)), blocks: cached([introOf(muted(v)), ...(await Promise.all(parts)).flat()]) };
+    return { key: [n, mute, reads.late && !now ? "over" : "", ...how].join(), tools: toolsWith(turnAt(n), !now), blocks: cached([introOf(muted(v)), ...(await Promise.all(parts)).flat()]) };
   };
   /** The starts somebody was answered on: when that last was, and whether Claude said it kept them. */
   const held = new Map<string, { at: number; kept: boolean }>();
@@ -186,7 +190,7 @@ export async function readTogether(list: Visit[], t: ReadTools): Promise<{ fatal
       const { known, over } = key ? await gate(key, signal) : { known: null, over: () => {} };
       let reply: Reply;
       try {
-        reply = await t.brain.send({ model: setup.visitorModel, job: "visitors", system, messages: [{ role: "user", content: [...shared, textBlock(who), textBlock(notesOf(v)), textBlock(`${question}${again}`)] as Json }], tools, schema: null, effort: "low", maxTokens: limit, marked: true, ...(known?.kept ? { shared: { ...size(shared), until: known.at + HOLDS } } : {}) }, signal);
+        reply = await t.brain.send({ model: setup.visitorModel, job: "visitors", system, messages: [{ role: "user", content: [...shared, textBlock(who), textBlock(notesOf(v, reads.notes)), textBlock(`${question}${again}`)] as Json }], tools, schema: null, effort: "low", maxTokens: limit, marked: true, ...(known?.kept ? { shared: { ...size(shared), until: known.at + HOLDS } } : {}) }, signal);
         const kept = reply.usage.cacheRead + reply.usage.cacheWrite > 0;
         // Someone who was declined says nothing about the others.
         if (key && (kept || (reply.stopReason !== "refusal" && !held.get(key)?.kept))) held.set(key, { at: Date.now(), kept });
@@ -213,7 +217,8 @@ export async function readTogether(list: Visit[], t: ReadTools): Promise<{ fatal
   type Said = Partial<Act> & { comment: string; mood: Mood };
   /** Writes down what they said as a step. A turn has only some of a website's fields, and the rest stay empty. */
   const write = (v: Visit, n: number, title: string, screenshot: string, said: Said, act: Partial<Act>) => {
-    const { own_words, ...rest } = said, step: Step = { index: v.steps.length, url: `part:${n}`, pageTitle: title, act: { ...text.actDefaults, ...rest, ...(own_words?.trim() ? { own_words } : {}), ...act } as Act, screenshot, nothingHappened: false, part: n };
+    const { own_words, ...all } = said, rest = Object.fromEntries(Object.entries(all).filter(([k]) => STEP.has(k))), own = Object.entries(all).filter(([k]) => !STEP.has(k)), answers = own.length ? { answers: Object.fromEntries(own) as OwnAnswers } : {};
+    const step: Step = { index: v.steps.length, url: `part:${n}`, pageTitle: title, act: { ...text.actDefaults, ...rest, ...(own_words?.trim() ? { own_words } : {}), ...answers, ...act } as Act, screenshot, nothingHappened: false, part: n };
     v.steps.push(step);
     return step;
   };
@@ -243,9 +248,11 @@ export async function readTogether(list: Visit[], t: ReadTools): Promise<{ fatal
     if (v.leaveReason !== "not_leaving") v.status = { interview: {} };
     await keep(v);
   };
+  /** What ending it is called. Only what can be closed is closed at the end too. */
+  const off = reads.off ?? `closed the ${place}`, and = reads.off ? "" : `, and you ${off}`;
   /** How it ended, in words. Told from the saved visit, because the questions may be asked after a restart. */
-  const ending = (v: Visit) => (v.steps.at(-1)?.act.action === "leave" ? `You closed the ${place}.` : v.leaveReason === "cut_short" ? `The study was stopped early, and you closed the ${place}.` : v.leaveReason === "time_up" ? kind.timeUp ?? `You have to stop here, and you closed the ${place}.`
-    : v.leaveReason === "ran_out_of_patience" ? `You've had enough and closed the ${place}.` : partsRead(v) >= material.pieces.length ? `You got to the end and closed the ${place}.` : `You've seen enough and closed the ${place}.`);
+  const ending = (v: Visit) => (v.steps.at(-1)?.act.action === "leave" ? `You ${off}.` : v.leaveReason === "cut_short" ? `The study was stopped early${and}.` : v.leaveReason === "time_up" ? kind.timeUp ?? `You have to stop here${and}.`
+    : v.leaveReason === "ran_out_of_patience" ? `You've had enough and ${off}.` : partsRead(v) >= material.pieces.length ? `You got to the end${reads.off ? "" : ` and ${off}`}.` : `You've seen enough and ${off}.`);
   const question = async (v: Visit) => {
     const about = setup.subject && kind.closing?.(setup.subject), n = partsRead(v);
     v.interview = await ask<Interview>(v, await startOf(v, n, false), kind.interview, `${over(ending(v))}${about ? `\n\n${about}` : ""}`, stop.signal);

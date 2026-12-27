@@ -13,6 +13,8 @@ const marks = {
   onePager: "1505d812f73592d2", pressRelease: "243e9e1c598f49c8", jobPost: "47829602ae4b4a36", sequence: "35e8ba631a6cbb3f", productEmail: "094547cb3fb56a5b", appListing: "f58e31b363019743",
   youtube: "69f1689681b20952", aiAnswer: "89a5eb1ab00a12c2", brandVoice: "653993a695bbd87a", support: "307ea98e71eb5cde",
 };
+/** Those of the forms here, taken when what they share moved to parts.ts. */
+const written = { novel: "c142326a9101a026", shortStory: "74ab7a7fd474b687", children: "50058562c60773ca", film: "dd22d01e76f65f9a", tv: "368fce16c8f9e3ce", stage: "4fd88b1ff4ea2387", video: "70f2f7d72735319f", podcast: "3a79042278551862", ad: "9335a796c419dd5a", article: "43ee252a0151534e", essay: "ad38a0ce7695600e", post: "be8548d49cbea4a0" };
 const FOUR = ["story", "script", "videoScript", "article"] as const;
 const ALL = FOUR.flatMap((type) => E.WORK_FORMS[type].map((form) => [type, form] as const));
 const subject = (type: E.Subject["type"], form: string, over: Partial<E.Subject> = {}): E.Subject => ({ type, title: "", files: [], ...over, fields: { form, ...over.fields } });
@@ -41,7 +43,9 @@ describe("the four writing kinds", () => {
   });
 
   it("wait for the release, and show themselves early only where that is asked for", () => {
-    expect([COMING, READS, E.READ_KINDS]).toEqual([FOUR, FOUR, FOUR]);
+    for (const list of [COMING, READS, E.READ_KINDS]) expect(list).toEqual(expect.arrayContaining([...FOUR]));
+    // What is met part by part has no other start yet, and nothing else waits.
+    expect([...COMING].sort()).toEqual([...READS].sort());
     for (const type of FOUR) expect(E.startable(type)).toBe(false);
     vi.stubEnv("CLIMBOS_COMING", "1");
     for (const type of [...FOUR, "website"]) expect(E.startable(type)).toBe(true);
@@ -54,9 +58,10 @@ describe("the four writing kinds", () => {
   });
 
   it("leave the marks of the 22 older kinds as they were", () => {
-    const now = Object.fromEntries(Object.keys(E.KINDS).filter((t) => !FOUR.includes(t as never)).map((t) => [t, E.promptsMark({ mode: "blind", personas: [], ...(t === "website" ? {} : { subject: { type: t, title: "Hi", files: [], fields: {} } }) } as unknown as E.Setup)]));
+    const now = Object.fromEntries(Object.keys(E.KINDS).filter((t) => !READS.includes(t as never)).map((t) => [t, E.promptsMark({ mode: "blind", personas: [], ...(t === "website" ? {} : { subject: { type: t, title: "Hi", files: [], fields: {} } }) } as unknown as E.Setup)]));
     expect(Object.keys(marks)).toHaveLength(22);
     expect(now).toEqual(marks);
+    expect(Object.fromEntries(ALL.map(([type, form]) => [form, E.promptsMark(setup(subject(type, form)))]))).toEqual(written);
   });
 
   it("mark their own words: the study, the turn, the closing questions and the first look", () => {

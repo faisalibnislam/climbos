@@ -1,10 +1,10 @@
 // Novels and stories, scripts, video scripts and articles: read part by part, without a browser. Each form, such as a play, is a kind of its own, because people come to it in another way.
-import { cutWords } from "../post.ts";
 import type { Says } from "../prompts.ts";
 import { text, type Subject, type SubjectType } from "../types.ts";
 import { writingChecks } from "../writingChecks.ts";
 import type { WorkForm } from "../writing.ts";
-import { reworded, situated, socialHabit } from "./words.ts";
+import { a, asking, CURIOSITY, fill, forms, known, more, NO_TASK, NOTHING, RISK, SOLD, stops, watches } from "./parts.ts";
+import { situated, socialHabit } from "./words.ts";
 import type { Kind } from "./index.ts";
 
 type Writing = Extract<SubjectType, "story" | "script" | "videoScript" | "article">;
@@ -28,28 +28,15 @@ type Form = {
   steps: number; pace: number; /** The title of a part, as an example for the report's writer. */ part: string; /** What the study did, beyond cutting it into parts. */ study?: string; caveat: string;
 };
 
-/** Somebody's title or cover line on one line of ours, short, and unable to close the quotes around it. It ends the sentence it stands in. */
-const quoted = (t: string | undefined, most = 120) => { const s = (t ?? "").replace(/[“”"„«»]/g, "").replace(/[\s\p{C}]+/gu, " ").trim(); const q = cutWords(s, most); return q ? `“${q}”${/[.!?…。！？]$/.test(q) ? "" : "."}` : ""; };
 /** What is known of it before the first part, each only when the writer gave it. */
-const cover = (s: Subject | undefined, title: string, line: string, genre: string) => [[title, s?.title], [line, s?.fields.line, 300], [genre, s?.fields.genre, 60]].map(([before, given, most]) => { const q = quoted(given as string | undefined, most as number | undefined); return q && ` ${before} ${q}`; }).join("");
+const cover = (s: Subject | undefined, title: string, line: string, genre: string) => known([title, s?.title], [line, s?.fields.line, 300], [genre, s?.fields.genre, 60]);
 
-// ---- Habits, in words that fit someone who reads, watches or listens
-
-const CURIOSITY = ["You go for what you already know you like.", "You look around a little.", "You give things that sound interesting a go.", "You like to get to the bottom of everything."], RISK = ["You avoid anything you're unsure about.", "You are careful with what you don't know.", "You'll try things.", "You start first and think later."];
 const PAPER = ["You find screens hard and would rather have paper.", "You manage to read on a screen, but not for long.", "You read on screens every day without trouble.", "You do most of your reading on screens."];
-const APPS = ["You find apps hard, and others put things on for you.", "You use the few apps you know.", "You find something to put on without trouble.", "You know how apps pick what they suggest to you."];
-const SOLD = ["Price hardly matters to you.", "You notice price.", "When something is being sold to you, you want to know early what it costs.", "Whatever is being sold to you needs a very good reason."];
 const reads = { technology: PAPER, curiosity: CURIOSITY, risk: RISK, attention: ["You are easily distracted and forget what you read a page ago.", "Your attention drifts after a few pages.", "You stay focused for a while.", "You stay focused and remember details."], reading: ["You seldom read anything long, and a full page of text puts you off.", "You skim, and read closely only when something holds you.", "You read a fair amount and give a text some time.", "You read closely and notice small things."] };
-const watches = { technology: APPS, curiosity: CURIOSITY, risk: RISK, attention: ["You are easily distracted and forget what was said a minute ago.", "Your attention drifts after a few minutes.", "You stay focused for a while.", "You stay focused and remember details."], reading: ["You catch the gist and miss the details.", "You half listen until something holds you.", "You follow most of what is said.", "You follow closely and notice small things."] };
 /** Whether they believe a story, which isn't the same as trusting its maker. */
 const BELIEF = ["You go along with a story easily.", "You go along with a story as long as it makes sense.", "Things in a story have to add up before you believe them.", "You notice every slip in a story, and each one costs it some of your belief."];
 const BOOKS = ["What a book costs hardly matters to you.", "You notice what a book costs.", "You think twice before you pay for a book, and often borrow one.", "You borrow books or read for free, and pay only for one you badly want."];
 const SEATS = ["What it costs to see something hardly matters to you.", "You notice what it costs to see something.", "You think twice before you pay to see something, and often wait until it is free.", "You pay to see something only when you badly want to."];
-
-/** The reasons to stop that mean the same everywhere, around the ones each form words itself. */
-const stops = (own: string) => `Why they stop, or not_leaving when they go on. Only someone who got what they came for picks satisfied. ${own} frustrated: something in it annoyed them. ran_out_of_patience: they had given it long enough`;
-const more = (what: string, most: string) => `How much they want ${what}. 1 is not at all, 3 is they'd go on if nothing better came along, 5 is ${most}. When it ends here, how much they'd want more of it`;
-const NOTHING = "or 'Nothing stood out'";
 
 // ---- Stories
 
@@ -339,16 +326,8 @@ const post: Form = {
 
 // ---- Kinds
 
-const fill = (t: string, words: Record<string, string>) => t.replace(/\{(\w+)\}/g, (all, name: string) => words[name] ?? all);
-/** The same tool with other descriptions, by field, and one for the tool itself. */
-function asking<T>(tool: T, descriptions: Record<string, string>, own?: string): T {
-  const out = reworded(tool, (t) => t) as unknown as { description: string; input_schema: { properties: Record<string, { description: string }> } };
-  for (const [name, description] of Object.entries(descriptions)) out.input_schema.properties[name]!.description = description;
-  if (own) out.description = own;
-  return out as T;
-}
 function kindFor(type: Writing, f: Form): Kind {
-  const thing = f.thing ?? f.noun, a = (w: string) => `${/^[aeio]/i.test(w) ? "an" : "a"} ${w}`;
+  const thing = f.thing ?? f.noun;
   // A part is answered with fewer things than a step on a website. The rest of what a step holds stays empty.
   const turn = asking(text.reading.turn, { want: f.want, action: `go_on: ${f.on}. leave: ${f.stop}. When it ends here, go_on`, leave_reason: stops(f.why) }, f.asked) as unknown as typeof text.act;
   return {
@@ -356,7 +335,7 @@ function kindFor(type: Writing, f: Form): Kind {
     study: fill(text.reading.study, { doing: f.doing, study: a(f.studyName), maker: f.maker, thing, take: f.take, voice: f.voice, habits: f.habits }),
     // The turn is the act too, so the mark of a test's words covers it.
     act: turn, reads: { steps: f.steps, turn, ...(f.first ? { first: f.first } : {}) }, steps: f.steps, pace: f.pace,
-    interview: asking(text.interview, { ...f.asks, task_outcome: "Always not_applicable, because nobody had a task" }),
+    interview: asking(text.interview, { ...f.asks, task_outcome: NO_TASK }),
     says: { ...f.says, it: `this ${thing}` }, wants: f.media ? ["media"] : [],
     opening: (setup, situation) => situated(setup.mode, situation, f.told(setup.subject)),
     describe: `You describe ${f.plural} for ${a(f.studyName)}.`, reason: f.reason, arrives: () => f.arrives, usual: () => f.usual, caveat: f.caveat,
@@ -366,9 +345,8 @@ function kindFor(type: Writing, f: Form): Kind {
   };
 }
 /** A type with its forms. The first is the type itself, and `as` swaps in another when the subject names one. */
-function writing<T extends Writing>(type: T, forms: Record<(typeof WORK_FORMS)[T][number], Form>): Kind {
-  const [first, ...others] = WORK_FORMS[type].map((form) => [form, kindFor(type, forms[form as keyof typeof forms])] as const), by = new Map<string | undefined, Kind>(others);
-  return { ...first![1], as: (subject) => by.get(subject.fields.form) ?? null };
+function writing<T extends Writing>(type: T, by: Record<(typeof WORK_FORMS)[T][number], Form>): Kind {
+  return forms(WORK_FORMS[type].map((form) => [form, kindFor(type, by[form as keyof typeof by])]));
 }
 /** A novel, a short story or a children's story. */
 export const story = writing("story", { novel, shortStory, children });

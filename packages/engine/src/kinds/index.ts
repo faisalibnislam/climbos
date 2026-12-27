@@ -14,6 +14,7 @@ import { jobPost } from "./job.ts";
 import { aiAnswer, brandVoice, support } from "./said.ts";
 import { appListing, youtube } from "./shelf.ts";
 import { article, script, story, videoScript } from "./writing.ts";
+import { audioAd, song, spoken, video } from "./media.ts";
 
 /** The scenes of social ads, posts, banners, profiles and prototypes, and those of documents and job posts. Each group has its own forms, start and report. */
 export type SocialScene = "feed" | "article" | "profile" | "screens";
@@ -58,7 +59,12 @@ export type Kind = {
   /** Where a reader who closes the place goes next instead, as a path in the scene, and what they are told there. Null ends the visit. */
   next?(setup: Setup, visit: Visit): { path: string; told: string } | null;
   /** Met part by part, without a browser: the most parts one visit takes, the tool a reader answers each part with, and what they are asked when they first see it among others. The tool's `action` is go_on or leave; it may ask for `want` and `works`. */
-  reads?: { steps: number; turn: typeof text.act; first?: string; /** Questions that single parts ask in place of `turn`, by the name in `Piece.ask`. Each asks for `comment` and `mood`; without an `action` nobody can leave at it. */ turns?: Record<string, typeof text.act> };
+  reads?: { steps: number; turn: typeof text.act; first?: string; /** What closing it is called, after "You", such as "skipped the song". Without it, that they closed the place. */ off?: string;
+    /** The closing questions aren't among the tools before the end, because they would tell what matters. */ late?: true; /** It has been played once it is over: the closing questions come without it, and people answer from their notes. */ fades?: true;
+    /** What someone's notes call the answers to this kind's own questions, by name. An answer without a name here isn't in their notes. */ notes?: Record<string, string>;
+    /** Questions that single parts ask in place of `turn`, by the name in `Piece.ask`. Each asks for `comment` and `mood`; without an `action` nobody can leave at it. */ turns?: Record<string, typeof text.act> };
+  /** One in how many has their sound off, such as 2 for half of them. Without it, everyone hears what there is to hear. */
+  mute?: number;
   /** The most actions before `next` is tried without the reader closing anything. */
   daySteps?: number;
   /** Each person's reason to come is a question, put to an AI assistant before their visit. */
@@ -93,7 +99,7 @@ export type Kind = {
   dark?: boolean;
 };
 
-export const KINDS: Partial<Record<SubjectType, Kind>> = { website, page, newsletter, coldEmail, searchAd, socialAd, socialPost, banner, profile, prototype, deck, proposal, onePager, pressRelease, jobPost, sequence, productEmail, appListing, youtube, aiAnswer, brandVoice, support, story, script, videoScript, article };
+export const KINDS: Partial<Record<SubjectType, Kind>> = { website, page, newsletter, coldEmail, searchAd, socialAd, socialPost, banner, profile, prototype, deck, proposal, onePager, pressRelease, jobPost, sequence, productEmail, appListing, youtube, aiAnswer, brandVoice, support, story, script, videoScript, article, video, song, spoken, audioAd };
 
 const SOCIAL_SCENES: readonly string[] = ["feed", "article", "profile", "screens"] satisfies SocialScene[];
 /** The scene of a document test. An AI answer, a set of pieces and a support reply are drawn on paper too, but aren't documents someone uploads. */
@@ -101,7 +107,7 @@ export const docScene = (type?: SubjectType): DocScene | undefined => (isDocumen
 export const socialScene = (type?: SubjectType): SocialScene | undefined => { const s = type && KINDS[type]?.scene; return s && SOCIAL_SCENES.includes(s) ? (s as SocialScene) : undefined; };
 
 /** Kinds that have their words but can't be started yet. New test, the API, the MCP and the assistant offer none of them. Whoever adds a kind's start takes it out of here. */
-export const COMING: readonly SubjectType[] = ["story", "script", "videoScript", "article"];
+export const COMING: readonly SubjectType[] = ["story", "script", "videoScript", "article", "video", "song", "spoken", "audioAd"];
 /** Set on a developer's own computer to start them anyway. Read each time, and never at all where there is no `process`, such as in some browsers. */
 const early = (): boolean => { try { return process.env.CLIMBOS_COMING === "1"; } catch { return false; } };
 /** The kinds met part by part. They need no browser, so the runner never plays them. The engine's index calls it READ_KINDS. */

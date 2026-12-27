@@ -101,12 +101,14 @@ export type Setup = {
   polite?: boolean;
 };
 /** What a test can be about. Only some have a kind module so far, see kinds/. */
-export type SubjectType = "website" | "page" | "newsletter" | "coldEmail" | "sequence" | "productEmail" | "searchAd" | "socialAd" | "banner" | "adToPage" | "socialPost" | "profile" | "deck" | "proposal" | "onePager" | "pressRelease" | "jobPost" | "appListing" | "youtube" | "aiAnswer" | "brandVoice" | "support" | "campaign" | "prototype" | "story" | "script" | "videoScript" | "article";
+export type SubjectType = "website" | "page" | "newsletter" | "coldEmail" | "sequence" | "productEmail" | "searchAd" | "socialAd" | "banner" | "adToPage" | "socialPost" | "profile" | "deck" | "proposal" | "onePager" | "pressRelease" | "jobPost" | "appListing" | "youtube" | "aiAnswer" | "brandVoice" | "support" | "campaign" | "prototype" | "story" | "script" | "videoScript" | "article" | "video" | "song" | "spoken" | "audioAd";
 /** An uploaded file. `asset` is its id in the cloud. */
 export type SubjectFile = { name: string; mime: string; size: number; asset: string; /** The remote address a fetched picture came from. */ source?: string };
 export type Subject = { type: Exclude<SubjectType, "website">; title: string; text?: string; files: SubjectFile[]; link?: string; fields: Record<string, string> };
 export type Condition = "slow" | "largeText" | "returning" | "interrupted";
-export type Act = { comment: string; mood: Mood; issue: string; action: Action; target: string; x: number; y: number; text: string; count: number; /** The comment in the visitor’s own language. */ own_words?: string; leave_reason: Leave; /** Part by part: how much they want to go on, from 1 to 5. */ want?: number; /** Part by part: what they liked in it. */ works?: string };
+export type Act = { comment: string; mood: Mood; issue: string; action: Action; target: string; x: number; y: number; text: string; count: number; /** The comment in the visitor’s own language. */ own_words?: string; leave_reason: Leave; /** Part by part: how much they want to go on, from 1 to 5. */ want?: number; /** Part by part: what they liked in it. */ works?: string; /** Part by part: what they answered to the questions only their kind asks, by name. */ answers?: OwnAnswers };
+/** Answers to a kind's own questions, such as what somebody remembers, a price, or what they picked up. */
+export type OwnAnswers = Record<string, string | number | string[] | Record<string, string | number | boolean>[]>;
 export type Step = {
   index: number; url: string; pageTitle: string; act: Act; screenshot: string; point?: [number, number]; nothingHappened: boolean; stoppedAt?: string; /** The page started or stopped playing sound after this step. Visitors can't hear it, so those with their sound on are told. */ sound?: "on" | "off"; loadSeconds?: number;
   /** Where the page was when they acted: how far down, how tall it is and how much of it their window shows, in the page's own pixels. */
@@ -127,6 +129,8 @@ export type Interview = {
   best: string; worst: string; trust_reason: string; confusing_words: string[]; one_change: string;
   /** Whether they noticed the ad under test. Only kinds that keep what they test to themselves ask (a search ad, a social ad or post, a banner, a job post, an app listing, a video, an AI answer), and older tests didn't. */
   noticed?: boolean;
+  /** Whose ad it was, as they still had it in their head. Only an audio ad asks, before anything else. Empty when no name stuck. */
+  brand?: string;
 };
 type None = Record<string, never>;
 export type VisitStatus = { waiting: None } | { browsing: None } | { interview: None } | { finished: None } | { stopped: None } | { failed: { _0: string } };
@@ -216,7 +220,7 @@ export const completed = (r: Run) => r.visits.filter(isComplete);
  * The report counts these visits and never quotes them, and the run's body has to stay under the cloud's size limit.
  */
 export function slimVisit(v: Visit): Visit {
-  return { ...v, steps: v.steps.map(({ heard: _heard, pressed: _pressed, ...s }) => { const { own_words: _, works: _works, ...act } = s.act; return { ...s, act: { ...act, comment: "", issue: "", target: "", text: "" } }; }) };
+  return { ...v, steps: v.steps.map(({ heard: _heard, pressed: _pressed, ...s }) => { const { own_words: _, works: _works, answers: _answers, ...act } = s.act; return { ...s, act: { ...act, comment: "", issue: "", target: "", text: "" } }; }) };
 }
 /** True for a report made by this version of the engine or a later one. Older reports have no version. */
 export const madeSince = (r: Pick<Run, "engine">, version: number) => (r.engine?.version ?? 0) >= version;

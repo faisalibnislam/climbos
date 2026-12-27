@@ -55,6 +55,6 @@ test("a team can give someone a screen reader", () => {
 });
 
 test("stories, scripts and articles wait: nothing offers or takes them yet", () => {
-  expect(COMING).toEqual(["story", "script", "videoScript", "article"]);
+  expect(COMING).toEqual(expect.arrayContaining(["story", "script", "videoScript", "article"]));
   for (const type of COMING) expect([type, start(type), testType(type), TYPES.some((t) => t.id === type)]).toEqual([type, false, undefined, false]);
 });

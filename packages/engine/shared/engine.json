@@ -1139,6 +1139,42 @@
       {
         "id" : "post",
         "title" : "Post"
+      },
+      {
+        "id" : "youtube",
+        "title" : "YouTube video"
+      },
+      {
+        "id" : "short",
+        "title" : "Short video"
+      },
+      {
+        "id" : "other",
+        "title" : "Other video"
+      },
+      {
+        "id" : "vocals",
+        "title" : "Song with vocals"
+      },
+      {
+        "id" : "instrumental",
+        "title" : "Instrumental"
+      },
+      {
+        "id" : "episode",
+        "title" : "Podcast episode"
+      },
+      {
+        "id" : "chapter",
+        "title" : "Audiobook chapter"
+      },
+      {
+        "id" : "jingle",
+        "title" : "Jingle"
+      },
+      {
+        "id" : "voiceover",
+        "title" : "Voice-over"
       }
     ],
     "group" : [
