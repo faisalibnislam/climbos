@@ -139,8 +139,10 @@ export const hiddenAs = (k: Kind): Hidden | null => k.hidden ?? null;
 
 /** Whether a visit can end at climbOS's own limit on steps without being told as giving up: a battle, a document or any other text without a clock of its own, a job site, a shelf, an inbox met over several days, or a work met part by part. */
 export const byLimit = (kind: Kind): boolean => !kind.timeUp && (kind.scene === "slides" || kind.scene === "paper" || kind.scene === "board" || kind.scene === "shelf" || kind.daySteps !== undefined || kind.reads !== undefined || kind.choose !== undefined);
-/** Why a visit ended, in a few words. A limit of the study's own never reads as someone being in a hurry. */
-export const leaveTitle = (setup: Setup, reason: Leave): string => (reason === "time_up" && byLimit(kindOf(setup)) ? "The study’s step limit ended the visit" : title("leave", reason));
+/** What people are doing with a work met part by part, by what they are called: a listener listens. */
+export const doingOf = (k: Kind): "reading" | "watching" | "listening" => (/listen/.test(k.reader) ? "listening" : /view|goer/.test(k.reader) ? "watching" : "reading");
+/** Why a visit ended, in a few words. A limit of the study's own never reads as someone being in a hurry, and nobody has seen enough of a song. */
+export const leaveTitle = (setup: Setup, reason: Leave): string => { const k = kindOf(setup); return reason === "time_up" && byLimit(k) ? "The study’s step limit ended the visit" : reason === "seen_enough" && k.reads ? { reading: "Had read enough", watching: "Had seen enough", listening: "Had heard enough" }[doingOf(k)] : title("leave", reason); };
 /** A setup with no subject is a website test, so older tests keep working. A battle is one too, with words of its own. */
 export const kindOf = ({ subject, battle }: Pick<Setup, "subject" | "battle">): Kind => { if (battle) return battleKind; const kind = subject && KINDS[subject.type]; return kind ? kind.as?.(subject) ?? kind : website; };
 

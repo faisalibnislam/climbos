@@ -1,22 +1,21 @@
 // The combined report's five lines, counted from every audience's test. The web page and the shared page both use this.
-import { completed, countedIn, factsOf, grasped, judged, reportWords, stats, unnoticed, type Effort, type Severity } from "@climbos/engine";
-import { gradeOf, lead, type MergedFinding, type Part } from "./study";
+import { completed, countedIn, factsOf, grasped, judged, reportWords, stats, toTheEnd, unnoticed, type Effort, type Severity } from "@climbos/engine";
+import { endless, gradeOf, lead, type MergedFinding, type Part } from "./study";
 
 const SEVERITY: Record<Severity, number> = { critical: 4, high: 3, medium: 2, low: 1 };
 const EFFORT: Record<Effort, number> = { small: 1, medium: 2, large: 3 };
 export const shareOf = (m: MergedFinding) => ({ hit: m.reach.reduce((t, r) => t + r.hit, 0), of: m.reach.reduce((t, r) => t + r.of, 0) });
 
-/** Who the people are and what they could do, for the last line. When an ad or a post could go unnoticed, it counts only those who noticed it. */
+/** Who the people are and what they could do, for the last line, in the words of a single report. When an ad or a post could go unnoticed, it counts only those who noticed it, and of a work met part by part who got to its end. */
 function wordsFor(parts: Part[]) {
-  const w = reportWords(parts[0]!.run);
-  if (countedIn(parts[0]!.run)) return { who: w.People, noticed: null, got: w.got, again: w.back, it: w.it };
-  if (!w.hides && !w.scene) return { who: "Visitors", noticed: null, got: "understood what the site is for", again: "would come back", it: w.it };
-  return { who: w.People, noticed: w.hides ? parts.reduce((t, p) => t + judged(p.run).length, 0) : null, got: w.got, again: w.back, it: w.it };
+  const w = reportWords(parts[0]!.run), sum = (n: (p: Part) => number) => parts.reduce((t, p) => t + n(p), 0);
+  return { who: w.People, noticed: w.hides ? sum((p) => judged(p.run).length) : null, ended: endless(parts) ? null : sum((p) => toTheEnd(p.run).length), got: w.got, again: w.back, it: w.it };
 }
 
 /** What the people did, in one or two sentences. When nobody noticed the ad or post, nothing is counted out of them. */
-function lineOf(p: { of: number; understood: number; friction: number; back: number; noticed: number | null; got: string; again: string; it: string }) {
+function lineOf(p: { of: number; understood: number; friction: number; back: number; noticed: number | null; ended: number | null; got: string; again: string; it: string }) {
   const hard = "left because something was hard";
+  if (p.ended !== null) return `${p.ended} of ${p.of} got to the end, ${p.understood} ${p.got}, and ${p.back} ${p.again}.`;
   if (p.noticed === null) return `${p.understood} of ${p.of} ${p.got}, ${p.friction} ${hard}, and ${p.back} ${p.again}.`;
   return `${p.noticed ? `${p.understood} of the ${p.noticed} who noticed it ${p.got}, and ${p.back} ${p.again}.` : `Nobody noticed the ${p.it}.`} ${p.friction} of all ${p.of} ${hard}.`;
 }

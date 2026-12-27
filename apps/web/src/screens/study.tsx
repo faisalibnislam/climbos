@@ -9,7 +9,7 @@ import { calm } from "@/lib/calm";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { download as fetchFile } from "@/lib/download";
 import { plural, when } from "@/lib/format";
-import { colorOf, differences, everyone, findingsOf, gradeOf, lead, leaving, matrix, mergedRun, onlyOne, overallOf, type MergedFinding, type Part } from "@/lib/study";
+import { colorOf, differences, everyone, findingsOf, gradeOf, lead, leaving, leftWords, manyOf, matrix, mergedRun, onlyOne, overallOf, type MergedFinding, type Part } from "@/lib/study";
 import { ChatJob, queueChat, useLocalMcp } from "./chat-app";
 import { StudySummary } from "./study-summary";
 import { UsefulVote } from "./useful-vote";
@@ -29,7 +29,7 @@ type Study = Answer<"studies.get">;
 type Tab = ReportTab;
 const LIVE = ["queued", "running", "paused"], WIDTH = "max-w-[1080px]";
 const WEIGHTS: Weight[] = ["equal", "visitors"];
-const WEIGHT_NAME: Record<Weight, string> = { equal: "Each audience counts the same", visitors: "By number of visitors" };
+const weightName = (w: Weight, many: string) => (w === "equal" ? "Each audience counts the same" : `By number of ${many}`);
 const STATUS: Record<string, string> = { queued: "Waiting to start", running: "Running", paused: "Paused. Open it to continue.", finished: "Finished", failed: "Didn’t finish", interrupted: "Stopped" };
 
 /** "Test again" on an audience study: the same audiences, and for a page, the same page for the brand's website. */
@@ -192,7 +192,7 @@ function Overview({ parts, color, weight, weigh, merged }: { parts: Part[]; colo
         <div className="flex flex-col gap-3">
           <p className="text-meta text-fg-2">Combined grade</p>
           {overall === null ? <p className="text-fg-2">No audience has a grade yet.</p> : <div className="flex items-center gap-3"><Grade letter={letter(overall)} size={44} /><span className="text-figure tabular-nums">{whole(overall)}</span></div>}
-          <Select label="Weighting" className="w-full" value={weight} options={WEIGHTS} title={(w) => WEIGHT_NAME[w]} onChange={weigh} />
+          <Select label="Weighting" className="w-full" value={weight} options={WEIGHTS} title={(w) => weightName(w, manyOf(parts))} onChange={weigh} />
         </div>
         <ul className="flex flex-col justify-center gap-3" aria-label="Each audience’s grade">
           {parts.map((p) => { const g = gradeOf(p); return (
@@ -210,7 +210,7 @@ function Overview({ parts, color, weight, weigh, merged }: { parts: Part[]; colo
         {agree.length ? <ul className="flex flex-col gap-3">{agree.slice(0, 6).map((m) => <li key={m.key} className="flex flex-col gap-1"><span className="font-semibold">{lead(m).finding.title}</span><Reach parts={parts} m={m} color={color} /></li>)}</ul> : <p className="text-fg-2">No problem reached every audience.</p>}
       </Section>
 
-      <Section heading="Where they differ" note="Shown when both audiences have at least 5 visitors who finished and the gap is more than 5 points out of 100.">
+      <Section heading="Where they differ" note={`Shown when both audiences have at least 5 ${manyOf(parts)} who finished and the gap is more than 5 points out of 100.`}>
         {gaps.length ? <ul className="flex flex-col gap-2.5">{gaps.map((d) => <li key={`${d.measure.id}-${d.a}-${d.b}`} className="flex flex-wrap items-start justify-between gap-2"><span className="min-w-0 flex-1 basis-80">{d.text}</span><Tag text={d.gap.likely ? "Likely real" : "Could be chance"} tone={d.gap.likely ? "green" : "gray"} /></li>)}</ul> : <p className="text-fg-2">No gaps big enough to show.</p>}
       </Section>
 
@@ -223,7 +223,7 @@ function Overview({ parts, color, weight, weigh, merged }: { parts: Part[]; colo
         </div>
       </Section>
 
-      {leave.length > 0 && <Section heading="Why visitors left" note="How many in each audience left for each reason.">
+      {leave.length > 0 && <Section {...leftWords(parts)}>
         <div tabIndex={0} role="group" aria-label="Table" className="overflow-x-auto rounded-card border border-line-2 p-4">
           <table className="w-full tabular-nums">
             <thead><tr><th className="border-b border-line-2 pb-2 text-left text-meta font-medium text-fg-2">Reason</th>{parts.map((p) => <th key={p.uuid} className="border-b border-line-2 pb-2 pl-3 text-right text-meta font-medium text-fg-2"><span className="inline-flex items-center gap-1.5"><span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: color(p) }} />{p.name}</span></th>)}</tr></thead>
@@ -243,7 +243,7 @@ function Findings({ parts, color, weight, merged, matching, go }: { parts: Part[
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-fg-2">{merged.length ? `${plural(merged.length, "problem")}, the widest first. ${weight === "equal" ? "Each audience counts the same." : "Counted by number of visitors."}` : "No problems stood out."}</p>
+        <p className="text-fg-2">{merged.length ? `${plural(merged.length, "problem")}, the widest first. ${weight === "equal" ? "Each audience counts the same." : `Counted by number of ${manyOf(parts)}.`}` : "No problems stood out."}</p>
         <Select label="Show" value={filter} options={options} title={name} onChange={setFilter} />
       </div>
       {matching.job ?? (matching.going && <Waiting text="Matching findings across audiences" />)}
@@ -278,7 +278,7 @@ function Visitors({ parts, color, go, visitor, step }: { parts: Part[]; color: (
   const chip = (on: boolean) => cx("flex h-7 shrink-0 items-center gap-1.5 rounded-control border px-2.5", on ? "border-leaf bg-lime-soft/50 font-medium" : "border-line-2 hover:bg-hover");
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div role="radiogroup" aria-label="Show visitors from" className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-line-2 px-gutter py-2">
+      <div role="radiogroup" aria-label={`Show ${manyOf(parts)} from`} className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-line-2 px-gutter py-2">
         <button type="button" role="radio" aria-checked={only === null} onClick={() => setOnly(null)} className={chip(only === null)}>All audiences</button>
         {parts.map((p) => <button key={p.uuid} type="button" role="radio" aria-checked={only === p.uuid} onClick={() => setOnly(p.uuid)} className={chip(only === p.uuid)}><span aria-hidden className="size-2 rounded-full" style={{ background: color(p) }} />{p.name}</button>)}
       </div>
@@ -294,7 +294,7 @@ function Compare({ study, parts, color }: { study: Study; parts: Part[]; color: 
   const pairs = useMemo(() => parts.map((p) => ({ p, old: before?.audiences.find((a) => a.set === p.set && a.test?.status === "finished") ?? null })), [parts, before]);
   const { runs, failed } = useRuns(team, pairs.flatMap((x) => (x.old ? [x.old.run] : [])));
   if (error ?? failed) return <Notice text={(error?.message ?? failed)!} />;
-  if (!all) return <Waiting text="Finding the last audience test of this website" />;
+  if (!all) return <Waiting text="Finding the last audience test" />;
   if (!before || !pairs.some((x) => x.old)) return <Empty icon="arrow-right-arrow-left" title="Nothing to compare yet" text="Test these audiences again to see what changed for each of them." />;
   return (
     <div className="flex flex-col gap-6">

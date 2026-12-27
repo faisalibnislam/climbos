@@ -3,7 +3,7 @@ import "server-only";
 import type { Weight } from "@climbos/cloud/audiences";
 import { reachOf } from "@climbos/cloud/audiences";
 import { escapeHtml as e, letter, pageCss, title, vars, whole, withoutRivals, type Brand } from "@climbos/engine";
-import { AUDIENCE_HEX, differences, findingsOf, gradeOf, lead, leaving, matrix, overallOf, type Part } from "@/lib/study";
+import { AUDIENCE_HEX, differences, findingsOf, gradeOf, lead, leaving, leftWords, manyOf, matrix, overallOf, type Part } from "@/lib/study";
 import { studySummary } from "@/lib/study-summary";
 
 const css = `${vars}${pageCss}
@@ -36,20 +36,20 @@ export function studyHtml(named: Part[], o: { host: string; weight: Weight; matc
   // A file or a shared page can go anywhere, so it names no other business.
   const parts = named.map((p) => ({ ...p, run: withoutRivals(p.run) }));
   const color = (n: number) => AUDIENCE_HEX[n % AUDIENCE_HEX.length]!, dot = (n: number) => `<span class=dot style="background:${color(n)}"></span>`;
-  const overall = overallOf(parts, o.weight), merged = findingsOf(parts, o.weight, o.matching), gaps = differences(parts), rows = matrix(parts), leave = leaving(parts);
+  const overall = overallOf(parts, o.weight), merged = findingsOf(parts, o.weight, o.matching), gaps = differences(parts), rows = matrix(parts), leave = leaving(parts), who = manyOf(parts);
   const when = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: o.timeZone ?? "UTC" }).format(new Date(o.date));
   const head = (first: string) => `<tr><th>${first}</th>${parts.map((p, n) => `<th>${dot(n)}${e(p.name)}</th>`).join("")}</tr>`;
   const reach = (m: (typeof merged)[number]) => `<p class=reach>${parts.map((p, n) => `<span>${dot(n)}${e(p.name)} ${m.reach[n]!.hit}/${m.reach[n]!.of}</span>`).join("")}</p>`;
   const body = [
     o.brand ? `<div class=brand>${o.brand.logo ? `<img alt="" src="${o.brand.logo}">` : ""}<b>${e(o.brand.company)}</b></div>` : "",
-    `<h1>${e(o.host)}: ${parts.length} audiences</h1><p class=sub>${e(when)} · ${o.weight === "equal" ? "Each audience counts the same" : "Weighted by number of visitors"}</p>`,
+    `<h1>${e(o.host)}: ${parts.length} audiences</h1><p class=sub>${e(when)} · ${o.weight === "equal" ? "Each audience counts the same" : `Weighted by number of ${who}`}</p>`,
     `<section><div class=grade>${overall === null ? "<span>No grade</span>" : `<b>${whole(overall)}</b><span>${letter(overall)}</span>`}</div><div class=bars>${parts.map((p, n) => { const g = gradeOf(p); return `<div class=bar><span>${dot(n)}${e(p.name)}</span><i><s style="width:${g ?? 0}%;background:${color(n)}"></s></i><em>${g === null ? "No grade" : `${whole(g)} ${letter(g)}`}</em></div>`; }).join("")}</div></section>`,
     five(parts, merged, overall),
-    `<section><h2>Where they differ</h2>${gaps.length ? `<ul class=plain>${gaps.map((d) => `<li>${e(d.text)}<span class=tag>${d.gap.likely ? "Likely real" : "Could be chance"}</span></li>`).join("")}</ul>` : "<p class=muted>No gaps big enough to show. A gap shows when both audiences have at least 5 visitors who finished and are more than 5 points apart.</p>"}</section>`,
+    `<section><h2>Where they differ</h2>${gaps.length ? `<ul class=plain>${gaps.map((d) => `<li>${e(d.text)}<span class=tag>${d.gap.likely ? "Likely real" : "Could be chance"}</span></li>`).join("")}</ul>` : `<p class=muted>No gaps big enough to show. A gap shows when both audiences have at least 5 ${who} who finished and are more than 5 points apart.</p>`}</section>`,
     `<section><h2>Audiences side by side</h2><table>${head("Measure")}${rows.map((r) => `<tr><td>${e(r.measure.title)}</td>${r.cells.map((c) => `<td>${e(c.text)}</td>`).join("")}</tr>`).join("")}</table></section>`,
-    leave.length ? `<section><h2>Why visitors left</h2><table>${head("Reason")}${leave.map((r) => `<tr><td>${e(r.title)}</td>${r.counts.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</table></section>` : "",
+    leave.length ? `<section><h2>${e(leftWords(parts).heading)}</h2><table>${head("Reason")}${leave.map((r) => `<tr><td>${e(r.title)}</td>${r.counts.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</table></section>` : "",
     `<section><h2>Problems</h2>${merged.length ? merged.map((m) => { const f = lead(m).finding; return `<article><p class=muted>${e(title("severity", m.severity))} · ${Math.round(reachOf(m.reach, o.weight) * 100)}% reached</p><h3>${e(f.title)}</h3>${reach(m)}<p>${e(f.detail)}</p><p class=fix><b>Fix</b>${e(f.recommendation)}</p></article>`; }).join("") : "<p class=muted>No problems stood out.</p>"}</section>`,
-    `<p class="caution">Visitors are simulated. They are good for finding problems, not for predicting sales or sign-ups, and differences between audiences can come from the AI model’s assumptions about people.</p>`,
+    `<p class="caution">${e(who.charAt(0).toUpperCase() + who.slice(1))} are simulated. They are good for finding problems, not for predicting sales or sign-ups, and differences between audiences can come from the AI model’s assumptions about people.</p>`,
     o.brand?.footer ? `<footer>${e(o.brand.footer)}</footer>` : "",
   ].join("");
   return `<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta http-equiv=Content-Security-Policy content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(o.host)}: ${parts.length} audiences</title><style>${css}</style><body class=rf><main>${body}</main>`;

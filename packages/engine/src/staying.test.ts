@@ -35,7 +35,7 @@ describe("who is still there", () => {
     // Patience that ends quietly halfway is leaving all the same.
     const visits = run.visits.map((v) => (v.id === "V08" ? { ...v, leaveReason: "seen_enough" as const, patienceLeft: 0 } : v));
     expect(E.staying({ ...run, visits })[4]!.left).toEqual(["V08"]);
-    expect(E.endTitle({ ...run, visits }, visits[7]!)).toBe("Had seen enough");
+    expect(E.endTitle({ ...run, visits }, visits[7]!)).toBe("Had read enough");
   });
   test("a test that the owner finished early, or that met its own limit, has nobody leaving there", () => {
     for (const reason of ["cut_short", "time_up"] as const) {

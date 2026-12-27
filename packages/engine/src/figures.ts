@@ -9,7 +9,7 @@ import { faceOf } from "./faces.ts";
 import { conditions } from "./prompts.ts";
 import { BATTLE_CAVEAT, battleFigures } from "./battle-report.ts";
 import { countedFigures, countedIn, MARKS, type Where } from "./counted.ts";
-import { anyClickLeadsOn, hiddenAs, kindOf, leaveTitle } from "./kinds/index.ts";
+import { anyClickLeadsOn, doingOf, hiddenAs, kindOf, leaveTitle } from "./kinds/index.ts";
 import { hillside, lookCss } from "./look.ts";
 import { byParts, endTitle, endTone, inParts, partName, partsOf, stayingFigure, toTheEnd, whoFor } from "./staying.ts";
 import { inboxActs, inboxSummary } from "./inbox.ts";
@@ -39,7 +39,7 @@ export const reportWords = (run: Run) => {
     /** Met on a results page, where the one stopped button is the search button. */
     serp: Boolean(k.serp),
     /** Read, watched or heard part by part, without a browser, and what its people are doing meanwhile. */
-    parts, doing: /listen/.test(k.reader) ? "listening" : /view|goer/.test(k.reader) ? "watching" : "reading",
+    parts, doing: doingOf(k),
     /** Met in a scene of its own: a feed, an article, a profile or a design's screens. Its checks read what was uploaded, and measure no page. */
     scene: Boolean(k.scene),
     /** What the one stopped button in the scene is called, once pressed. */
