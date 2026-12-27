@@ -1,5 +1,5 @@
 // Which earlier test a new one is compared with. The web app uses the same rule.
-type Like = { host: string; status: string; date: number; kind?: string | null; relation?: string | null; uuid?: string; retestOf?: string | null; condition?: string | null; study?: string | null; audience?: { set: string } | null; subject?: string | null; schedule?: string | null; watch?: string | null; /** The test this one was started again from. */ again?: string | null };
+type Like = { host: string; status: string; date: number; kind?: string | null; relation?: string | null; uuid?: string; retestOf?: string | null; condition?: string | null; /** Buyers chose between websites, so it has no grade to compare. */ battle?: boolean | null; study?: string | null; audience?: { set: string } | null; subject?: string | null; schedule?: string | null; watch?: string | null; /** The test this one was started again from. */ again?: string | null };
 /** Points a grade moves between two tests of an unchanged website. The report calls smaller changes normal variation. */
 export const NOISE = 5;
 /** The landing page of an ad-to-page test or a campaign: only the people who clicked the ad played it, so it is never a website's past. */
@@ -9,7 +9,7 @@ export const later = (r: Pick<Like, "relation" | "subject">) => landing(r) || (r
 /** A test a competitor watch started by itself, not one a person added to it. */
 export const byWatch = (r: Pick<Like, "schedule" | "watch">) => Boolean(r.watch) && r.schedule === r.watch;
 /** A test that is never compared with an earlier one, whatever came before it. */
-export const alone = (r: Pick<Like, "relation" | "subject" | "condition">) => r.relation === "versions" || r.relation === "campaign" || landing(r) || Boolean(r.condition);
+export const alone = (r: Pick<Like, "relation" | "subject" | "condition" | "battle">) => r.relation === "versions" || r.relation === "campaign" || landing(r) || Boolean(r.condition) || Boolean(r.battle);
 /**
  * The newest earlier report of the same kind on the same website. A draft of a design is never the website's past. `list` is newest first.
  * A test of a page, an email or anything else that isn't the website is compared only with the one it was started again from: two emails of one company have nothing to do with each other.
@@ -22,7 +22,7 @@ export function earlierOf<T extends Like>(run: Like, list: T[]): T | undefined {
   if (alone(run)) return undefined;
   if (run.retestOf) return list.find((r) => r.uuid === run.retestOf && r.status === "finished");
   if (run.subject) return run.again ? list.find((r) => r.uuid === run.again && r.host === run.host && r.status === "finished" && (r.kind ?? "full") === (run.kind ?? "full") && sameSubject(r.subject, run.subject) && !later(r) && !r.condition && ((r.audience?.set ?? null) === (run.audience?.set ?? null) || (!r.audience && !run.study))) : undefined;
-  const all = list.filter((r) => r.host === run.host && r.date < run.date && r.status === "finished" && (r.kind ?? "full") === (run.kind ?? "full") && !r.subject && r.relation !== "versions" && !later(r) && !r.retestOf && !r.condition && (byWatch(run) ? r.schedule === run.schedule : !byWatch(r)));
+  const all = list.filter((r) => r.host === run.host && r.date < run.date && r.status === "finished" && (r.kind ?? "full") === (run.kind ?? "full") && !r.subject && r.relation !== "versions" && !later(r) && !r.retestOf && !r.condition && !r.battle && (byWatch(run) ? r.schedule === run.schedule : !byWatch(r)));
   if (!run.audience) return all.find((r) => !r.audience);
   return all.find((r) => r.audience?.set === run.audience!.set) ?? (run.study ? undefined : all.find((r) => !r.audience));
 }

@@ -47,6 +47,18 @@ export const setParts = internalMutation({
     await ctx.db.patch(s._id, { parts: cleanParts(args.parts) });
   },
 });
+/** Whether a battle's link hides what the competitors are called. Anyone who may share it may change it. */
+export const setNames = internalMutation({
+  args: { token: v.string(), team: teamArg, uuid: v.string(), hide: v.boolean() },
+  handler: async (ctx, args) => {
+    const { team } = await caller(ctx, args.token, args.team, "runs:write", "viewer");
+    const run = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
+    if (!run || run.team !== team._id || run.deletedAt) fail("not_found", "That test doesn’t exist.");
+    const s = (await ctx.db.query("shares").withIndex("by_run", (q) => q.eq("run", run._id)).take(20)).find((x) => !x.study);
+    if (!s) fail("not_found", "Share the report first.");
+    await ctx.db.patch(s._id, { hidesNames: args.hide || undefined });
+  },
+});
 /** The link to a finished report. One report has one link. */
 export async function shareOf(ctx: MutationCtx, run: Doc<"runs">, by?: Id<"users">) {
   const old = (await ctx.db.query("shares").withIndex("by_run", (q) => q.eq("run", run._id)).take(20)).find((x) => !x.study);
@@ -100,7 +112,7 @@ export const of = internalQuery({
     const run = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
     if (!run || run.team !== team._id) return null;
     const s = (await ctx.db.query("shares").withIndex("by_run", (q) => q.eq("run", run._id)).take(20)).find((x) => !x.study);
-    return s ? { share: s.token, host: team.domain?.verified ? team.domain.host : null, parts: s.parts ?? null } : null;
+    return s ? { share: s.token, host: team.domain?.verified ? team.domain.host : null, parts: s.parts ?? null, hidesNames: s.hidesNames ?? false } : null;
   },
 });
 
@@ -130,7 +142,7 @@ async function open(ctx: QueryCtx, share: string, host: string | null) {
   const run = s ? await ctx.db.get(s.run) : null, team = s ? await ctx.db.get(s.team) : null;
   // A team's own address shows that team's reports and nobody else's.
   if (!s || !run || run.deletedAt || !team || team.deletedAt || (host && (team.domain?.host !== host || !team.domain.verified))) return null;
-  return { run, team, study: s.study ?? null, parts: s.parts ?? null };
+  return { run, team, study: s.study ?? null, parts: s.parts ?? null, hidesNames: s.hidesNames ?? false };
 }
 export const view = internalQuery({
   args: { share: v.string(), host: v.union(v.string(), v.null()), /** A language the team has had the report translated to. */ language: v.optional(v.string()) },
@@ -149,7 +161,7 @@ export const view = internalQuery({
     const words = args.language ? await textOf(ctx, found.run._id, `language:${args.language}`) : null;
     // Readers of a link see the report, not what it cost or who runs the team.
     const { charged: _c, limit: _l, source: _s, folder: _f, schedule: _t, pair: _p, side: _d, relation: _r, ...report } = await whole(ctx, found.run);
-    return { ...report, /** Its visitors are the people who clicked an ad under test. */ fromAd: landing(found.run), study: null, words, brand: await brandOf(ctx, found.team, Boolean(found.run.asked)), parts: found.parts };
+    return { ...report, /** Its visitors are the people who clicked an ad under test. */ fromAd: landing(found.run), study: null, words, brand: await brandOf(ctx, found.team, Boolean(found.run.asked)), parts: found.parts, hidesNames: found.hidesNames };
   },
 });
 /** One audience's finished report on a combined link. The link must be that study's, and the test one of its audiences. */

@@ -333,6 +333,8 @@ export default defineSchema({
     translated: v.optional(v.boolean()),
     /** robots.txt is asked first, which only a runner that says "polite" does. */
     polite: v.optional(v.boolean()),
+    /** Buyers choose between the team's website and its competitors, which only a runner that says "battle" plays. */
+    battle: v.optional(v.boolean()),
     /** The run as the engine writes it, without its visits: JSON text. Only older tests hold it here; see bodies.ts. */
     body: v.optional(v.string()),
     /** For lists: the report's grade and headline. */
@@ -513,7 +515,7 @@ export default defineSchema({
     .index("by_run", ["run", "finding"]),
 
   shares: defineTable({ team: v.id("teams"), run: v.id("runs"), token: v.string(), by: v.optional(v.id("users")), createdAt: v.number(), /** A link to the combined report of a study; `run` is its first test. */ study: v.optional(v.string()),
-    /** The report parts the link shows (see REPORT_PARTS in the engine). All of them when missing. */ parts: v.optional(v.array(v.string())) })
+    /** The report parts the link shows (see REPORT_PARTS in the engine). All of them when missing. */ parts: v.optional(v.array(v.string())), /** Of a battle: competitors are called “Competitor A” on the page, and no picture of them is shown. */ hidesNames: v.optional(v.boolean()) })
     .index("by_token", ["token"]).index("by_run", ["run"]).index("by_study", ["study"]).index("by_team", ["team", "createdAt"]),
 
   /** A client's page: every shared report in one folder, behind one revocable link. Branded like the reports. */
