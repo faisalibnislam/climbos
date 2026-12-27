@@ -9,6 +9,7 @@ import { faceOf } from "./faces.ts";
 import { conditions } from "./prompts.ts";
 import { BATTLE_CAVEAT, battleFigures } from "./battle-report.ts";
 import { countedFigures, countedIn, MARKS, type Where } from "./counted.ts";
+import { HEARD } from "./kinds/media.ts";
 import { anyClickLeadsOn, doingOf, hiddenAs, kindOf, leaveTitle } from "./kinds/index.ts";
 import { hillside, lookCss } from "./look.ts";
 import { byParts, endTitle, endTone, inParts, partName, partsOf, stayingFigure, toTheEnd, whoFor } from "./staying.ts";
@@ -55,7 +56,7 @@ export const reportWords = (run: Run) => {
     /** The fourth rating, the one on coming back. */
     again: k.inbox ? "Would open the next one" : k.serp ? "Would click its ads again" : feed ? "Would stop on its next one" : article ? "Would notice its next ad" : board ? "Would open its next post" : marks ? marks.again : parts ? "Would want more" : "Worth returning to",
     /** When words were refused to whoever listened, that stands here too, so every report and every page of it says it once. */
-    caveat: battle ? BATTLE_CAVEAT : run.work?.wordless ? `${k.caveat} ${k.type === "song" ? "Not all of its lyrics" : "Not all that is said in it"} could be written out. There visitors read what it is about.` : k.caveat,
+    caveat: battle ? BATTLE_CAVEAT : run.work?.soundless ? k.caveat?.replace(HEARD, `This ${k.noun} has no sound. ${k.readers.charAt(0).toUpperCase()}${k.readers.slice(1)} read what is ${k.type === "video" ? "on the screen" : "written of it"}.`) : run.work?.wordless ? `${k.caveat} ${k.type === "song" ? "Not all of its lyrics" : "Not all that is said in it"} could be written out. There visitors read what it is about.` : k.caveat,
   };
 };
 /** "of 10", or for an ad that some never noticed, "of the 4 who noticed it". */

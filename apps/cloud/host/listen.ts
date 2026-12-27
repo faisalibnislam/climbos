@@ -1,7 +1,7 @@
 // Has a film or a recording listened to, once: its clips go to Google a few at a time, and what comes back becomes the parts visitors meet. Every clip's
 // description is kept as soon as it is paid for, so a test that changes hosts, another group or a retest never pays again. Nothing in it is paid for when the test can't go on.
 import { ClaudeError, LISTEN_PAUSE, OwnFault, StoppedByOwner, type Material, type Run } from "@climbos/engine";
-import { mediaMaterial, readPrepared, stepsFor, youtubeOf, type MediaKind, type Moment, type PreparedFile } from "@climbos/engine/media";
+import { isSoundless, mediaMaterial, readPrepared, stepsFor, youtubeOf, type MediaKind, type Moment, type PreparedFile } from "@climbos/engine/media";
 import { charge, CLIP, heldFor, likelyHeard, looksAt, type Usage } from "../convex/money";
 import { PREPARED } from "../convex/uploads";
 import { Away, Cut, describeClip, failed, Silent, Unreached, type Clip } from "./gemini";
@@ -185,7 +185,7 @@ export async function listenTo(o: Hearing, run: Pick<Run, "setup">, download: At
     const mine: Part[] = [];
     for (const p of parts) if ((await take(p)) && !p.kept) mine.push(p);
     for (const p of mine) await reserve(p);
-    const doing = kind === "video" ? "Watching and listening to it" : "Listening to it", tell = () => { const n = parts.filter((p) => p.kept).length; if (n < parts.length) say(parts.length > 1 ? `${doing}: ${n} of ${parts.length} parts done` : doing); };
+    const doing = kind === "video" ? (isSoundless(prepared?.measured) ? "Watching it" : "Watching and listening to it") : "Listening to it", tell = () => { const n = parts.filter((p) => p.kept).length; if (n < parts.length) say(parts.length > 1 ? `${doing}: ${n} of ${parts.length} parts done` : doing); };
     tell();
     const line = [...parts];
     // After the first failure nothing new is begun. What Google is at already is paid for, so it is waited for and booked.

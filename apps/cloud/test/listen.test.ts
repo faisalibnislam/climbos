@@ -113,6 +113,12 @@ async function balanced(p: Place, charged: number) {
 }
 
 describe("something that is listened to", () => {
+  test("a film without sound is only watched, and its report will know", async () => {
+    const p = await setUp(), said: string[] = [], list = await made(p, "Film", "video", 20, { measured: { loudness: [], quiet: [], bpm: null } }), m = await listen(p, await addRun(p, "u1", "video", list), undefined, said);
+    expect(said).toEqual(["Watching it"]); expect(m.soundless).toBe(true); expect(m.pieces[0]!.heard).toBe("It has no sound.");
+    const loud = await listen(p, await addRun(p, "u2", "video", await made(p, "Other", "video", 20)));
+    expect(loud).not.toHaveProperty("soundless");
+  });
   test("becomes parts with their stills, is paid for once, and its clip goes", async () => {
     const p = await setUp(), list = await made(p, "Film", "video", 20), a = await addRun(p, "u1", "video", list), said: string[] = [], had = await stored(p);
     const m = await listen(p, a, undefined, said);

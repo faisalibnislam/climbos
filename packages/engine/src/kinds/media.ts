@@ -25,8 +25,8 @@ type Form = {
   /** What the report's writer is told beyond that nobody played it. */ study?: string; caveat: string;
 };
 
-/** The first two sentences of every report on something nobody heard. */
-const HEARD = "Visitors read a description of the sound. They didn’t hear it.";
+/** The first two sentences of every report on something nobody heard. One of a film without sound says that instead, see `reportWords`. */
+export const HEARD = "Visitors read a description of the sound. They didn’t hear it.";
 const FEELS = "How they feel about going on, and not about what happens in it. A sad, frightening or puzzling part can leave them delighted";
 const HELD = "What held them in this part: a person, a moment or a line, in a few words. An empty string when nothing did";
 const POLITE = (to: string) => `- They don't ${to} to be polite, and they don't try to help the study.`;

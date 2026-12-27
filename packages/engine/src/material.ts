@@ -9,7 +9,7 @@ export type Piece = { title: string; from: number; to: number; text: string; /**
   /** What is added for whom, such as the same shelf in another order. Someone gets the one at their place in the group, counted round, as at the first look. */ byPlace?: { stills: string[]; note: string }[];
   /** What is added for someone who picked these at an earlier part, by what they gave as `picked` in their answers. `none` is for whoever picked nothing. */ byPick?: Record<string, { stills: string[]; note: string }> };
 /** `first`: pictures of the title and cover among made-up others, one for each order, and the place the tested one has in it, counted from 1. */
-export type Material = { v: 1; unit: "seconds" | "words"; length: number; language?: string; /** Its words were refused, so what is said or sung in it is only described. */ wordless?: true; pieces: Piece[]; first?: { title: string; line?: string; orders: { picture: string; place: number }[] } };
+export type Material = { v: 1; unit: "seconds" | "words"; length: number; language?: string; /** Its words were refused, so what is said or sung in it is only described. */ wordless?: true; /** A film or a recording without any sound, as it was measured. Nobody missed any. */ soundless?: true; pieces: Piece[]; first?: { title: string; line?: string; orders: { picture: string; place: number }[] } };
 
 /** The most things one person can pick, which their part has to have room for. */
 export const MOST_PICKED = 3;

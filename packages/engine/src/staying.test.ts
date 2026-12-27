@@ -218,6 +218,13 @@ test("a report knows when the words of a song were refused, and says nothing of 
   const song = { v: 1 as const, unit: "seconds" as const, length: 3, pieces: [{ title: "0:00 to 0:03", from: 0, to: 3, text: "", heard: "A guitar" }] };
   expect(E.workOf({ ...song, wordless: true }).wordless).toBe(true); expect(E.workOf(song)).not.toHaveProperty("wordless");
 });
+test("a film without sound is said to have none, and nobody is said not to have heard it", () => {
+  const { run } = short(), silent = { ...run, work: E.workOf({ v: 1, unit: "seconds", length: 3, soundless: true, pieces: [{ title: "0:00 to 0:03", from: 0, to: 3, text: "Waves" }] }) }, plain = (html: string) => text(html).replaceAll("&#39;", "’");
+  expect(silent.work.soundless).toBe(true);
+  for (const html of [E.reportHtml(silent), E.overview(silent), E.slidesHtml(silent)]) expect(plain(html)).not.toMatch(/didn’t hear it|description of the sound/);
+  expect(plain(E.overview(silent))).toContain("has no sound. Viewers read what is on the screen. Of the picture they got stills.");
+  expect(plain(E.overview(run))).toContain("They didn’t hear it.");
+});
 test("a film whose words were refused says so once in the report and in the overview", () => {
   const { run } = film(), refused = { ...run, work: { ...run.work!, wordless: true as const } }, LINE = "Not all that is said in it could be written out. There visitors read what it is about.", plain = (html: string) => text(html).replaceAll("&#39;", "’"), count = (html: string) => plain(html).split(LINE).length - 1;
   expect([count(E.reportHtml(refused)), count(E.overview(refused)), count(E.reportHtml(run)), count(E.overview(run))]).toEqual([1, 1, 0, 0]);

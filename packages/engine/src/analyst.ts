@@ -91,6 +91,7 @@ const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 function behind(kind: Kind, run: Run): string {
   const { subject } = run.setup, rules: string[] = [];
   if (subject && kind.made) rules.push(kind.made(subject));
+  if (run.work?.soundless) rules.push(`This ${kind.noun} has no sound at all. Nobody had it turned off, so ignore what is said above about people without sound, and never call it a problem of theirs. That it has none may be a finding, when it got in somebody's way.`);
   const wanted = subject && kind.scene === "board" && oneLine(readJob(subject).wanted), points = subject && kind.recalls ? readDoc(subject).points.map(oneLine) : [];
   if (wanted) rules.push(`The employer hopes to hear from: “${wanted}”. In the group notes say whether the people who would apply look like that, and whether the others were right to pass. Judge by occupation and experience only.`);
   if (points.length) rules.push(`The writer hoped people would remember: ${points.map((p) => `“${p}”`).join("; ")}. Say who did, and name only people whose own words say the point: sharing only a year, a price or a number with it isn't enough. When you can't be sure, leave them out.`);

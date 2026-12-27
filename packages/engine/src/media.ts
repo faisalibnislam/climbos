@@ -11,6 +11,8 @@ export type MediaKind = "video" | "song" | "spoken" | "audioAd";
 export type Moment = { from: number; to: number; said: string; seen: string; heard: string; energy: 1 | 2 | 3 | 4 | 5; change: string };
 /** `loudness` has a number for each second, from 0 for silence to 1 for as loud as it gets, and is empty when there is no sound at all. `quiet` is every longer silence, from and to. A Mac also hears the `key`, such as "A minor", and the `sections` of the music. */
 export type Measured = { loudness: number[]; quiet: [number, number][]; bpm: number | null; key?: string; sections?: [number, number][] };
+/** Whether it was measured and nothing was heard. Of a link nobody knows. */
+export const isSoundless = (m?: Pick<Measured, "loudness">): boolean => m?.loudness.every((x) => x === 0) ?? false;
 /** A few words that a Mac wrote down, with their times in seconds from the start of the whole. */
 export type Spoken = { from: number; to: number; text: string };
 
@@ -80,7 +82,7 @@ export function mediaMaterial(moments: Moment[], p: { seconds: number; measured?
   const { seconds, measured } = p, stills = [...p.stills].sort((a, b) => a.at - b.at), steps = stepsFor(seconds, stills.map((s) => s.at));
   if (measured?.loudness.some((x) => !(x >= 0 && x <= 1))) throw new RangeError("Loudness has to be a number from 0 to 1 for each second.");
   // A service that is asked for words finds some in a film without sound too.
-  const mute = measured?.loudness.every((x) => x === 0) ?? false, watched = stills.length > 0 || moments.some((m) => m.seen.trim());
+  const mute = isSoundless(measured), watched = stills.length > 0 || moments.some((m) => m.seen.trim());
   const parts = spread(moments, steps), loose = p.words ? lay(p.words, parts, steps) : [];
   const pieces = parts.map((all, n): Piece => {
     const [from, to] = steps[n]!, last = n === steps.length - 1, shown = some(stills.filter((s) => s.at >= from && (last || s.at < to)).map((s) => s.name));
@@ -96,7 +98,7 @@ export function mediaMaterial(moments: Moment[], p: { seconds: number; measured?
     ].filter(Boolean).join("\n");
     return { title: `${clock(from)} to ${clock(to)}`, from, to, text: text || heard || shown.length ? text : "Nothing new is described here.", ...(heard ? { heard } : {}), ...(watched ? { silent: silent || (shown.length ? "" : "Nothing new is described on the screen.") } : {}), ...(shown.length ? { stills: shown } : {}), ...(loud === null || mute ? {} : { loud }) };
   });
-  return { v: 1, unit: "seconds", length: seconds, pieces, ...(first ? { first } : {}) };
+  return { v: 1, unit: "seconds", length: seconds, ...(mute ? { soundless: true as const } : {}), pieces, ...(first ? { first } : {}) };
 }
 
 /** How strong a part is, and where it is silent. What was measured is called loudness and not energy, since a calm voice can be recorded loud. */

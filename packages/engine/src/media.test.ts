@@ -89,6 +89,7 @@ describe("the parts", () => {
       const m = mediaMaterial([moment(0, 8, { seen: "Waves.", said: "INVENTED", heard: "INVENTED", change: "INVENTED" })], { seconds: 8, measured: { loudness, quiet: [], bpm: null }, stills: [] });
       expect(JSON.stringify(m)).not.toContain("INVENTED");
       expect(m.pieces.map((p) => p.heard)).toEqual(["It has no sound.", undefined]);
+      expect(m.soundless).toBe(true);
     }
   });
   it("refuse loudness in another measure, which would give every part the wrong level without a word", () => {
