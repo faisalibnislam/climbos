@@ -4,7 +4,7 @@
 import { useMemo, useState } from "react";
 import { byParts, hardest, isComplete, leaveTitle, quotesOf, title, type Leave, type Mood, type Need, type QuoteKind, type Run, type TaskOutcome, type Visit } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
-import { headed } from "@/lib/called";
+import { fileSafe, headed } from "@/lib/called";
 import { useWords } from "@/lib/test-types";
 import { about, plural, when } from "@/lib/format";
 import { useMac } from "@/lib/mac";
@@ -168,7 +168,7 @@ function AskEveryone({ uuid, entries, filtered }: { uuid: string; entries: Entry
 function Cards({ entries, site, asked }: { entries: Entry[]; site: string; asked: Asked }) {
   const w = useWords();
   const mac = useMac(), visits = entries.map((e) => e.visit);
-  const file = () => { const url = URL.createObjectURL(new Blob([cardsHtml(visits, site, asked)], { type: "text/html" })), a = document.createElement("a"); a.href = url; a.download = `${site} ${w.many}.html`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
+  const file = () => { const url = URL.createObjectURL(new Blob([cardsHtml(visits, site, asked)], { type: "text/html" })), a = document.createElement("a"); a.href = url; a.download = `${fileSafe(site)} ${w.many}.html`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
   const print = () => {
     const frame = document.createElement("iframe");
     frame.style.cssText = "position:fixed;width:0;height:0;border:0;visibility:hidden";

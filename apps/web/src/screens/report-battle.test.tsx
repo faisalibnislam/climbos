@@ -53,7 +53,7 @@ describe("the share dialog", () => {
     expect(server.asked).toContainEqual(expect.objectContaining({ fn: "shares.setParts", args: expect.objectContaining({ parts: ["overview", "findings", "visitors"] }) }));
     await click("option", "Questions and unsure findings");
     expect(server.asked).toContainEqual(expect.objectContaining({ fn: "shares.setParts", args: expect.objectContaining({ parts: [] }) }));
-    await clear(); await draw(<Team><ExportSheet uuid="me" host="larkmoor.example" battle onClose={() => {}} /></Team>);
+    await clear(); await draw(<Team><ExportSheet uuid="me" file="Larkmoor" battle onClose={() => {}} /></Team>);
     expect(find("combobox", "Parts")!.textContent).toContain(four); expect(shown()).toContain("Every part");
   });
   test("offers to hide the competitors' names, and saves it at once", async () => {

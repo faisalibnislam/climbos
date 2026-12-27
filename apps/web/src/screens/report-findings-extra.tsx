@@ -7,6 +7,7 @@ import { useMemo, type ReactNode } from "react";
 import { byParts, completed, everyVisit, quadrantOf, title, WIDE_REACH, type Finding, type Quadrant, type Run, type Visit } from "@climbos/engine";
 import { calm } from "@/lib/calm";
 import { useData, type Answer } from "@/lib/call";
+import { filedAs } from "@/lib/called";
 import { useWords, useRunHost } from "@/lib/test-types";
 import { findingsCsv, groupFindings, pairOf, type By, type Pair } from "@/lib/findings";
 import { day, plural } from "@/lib/format";
@@ -32,7 +33,7 @@ export function FindingsView({ run, id, all, card }: { run: Run; id: string; all
         <p className="mr-auto text-fg-2">{all.length === 1 ? "One problem." : `${all.length} problems.`} A problem only one {w.one} hit can still be real.</p>
         <Select label="View" value={view} options={["list", "board"] as View[]} title={(v) => (v === "list" ? "List" : "Impact vs effort")} onChange={setView} className="w-44" />
         {view === "list" && <Select label="Group by" value={by} options={Object.keys(BY) as By[]} title={(b) => (b === "rank" ? BY.rank : `By ${b === "page" && byParts(run) ? "part" : BY[b].toLowerCase()}`)} onChange={setBy} className="w-40" />}
-        <Button icon="arrow-up-from-bracket" onClick={() => saveCsv(`${host ?? run.setup.subject?.title ?? "Report"} findings.csv`, findingsCsv(run, id, all, problems ?? [], t?.people ?? [], location.origin))}>CSV</Button>
+        <Button icon="arrow-up-from-bracket" onClick={() => saveCsv(`${run.setup.subject ? filedAs({ host: host ?? "" }, run.setup.subject) : host ?? "Report"} findings.csv`, findingsCsv(run, id, all, problems ?? [], t?.people ?? [], location.origin))}>CSV</Button>
       </div>
       {view === "board" ? <Board run={run} all={all} open={open} /> : groups.map((g) => (
         <section key={g.name || "all"} className="flex flex-col gap-3">

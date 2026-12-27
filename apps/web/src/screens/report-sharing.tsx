@@ -7,7 +7,6 @@ import { download as fetchFile } from "@/lib/download";
 import { Button, Notice, Picks, Row, Select, Sheet, Waiting } from "@/ui/kit";
 import { useApp } from "./app";
 import { useWords } from "@/lib/test-types";
-import { useCalled } from "@/lib/use-called";
 
 const summary = (parts: readonly string[], all: readonly string[]) => (parts.length === all.length ? "Every part" : `${parts.length} of ${all.length} parts`);
 
@@ -34,12 +33,12 @@ const FORMAT_NOTES: Record<Format, string> = { pdf: "The whole report, for readi
 const EXTENSION: Record<Format, string> = { pdf: "pdf", html: "html", "slides-pdf": "pdf", slides: "html" };
 
 /** Export with a choice of format and parts. Branding follows the team's settings, as on shared links. */
-export function ExportSheet({ uuid, host, battle, onClose }: { uuid: string; host: string; battle: boolean; onClose: () => void }) {
-  const all = partsOffered(battle), name = useCalled();
+export function ExportSheet({ uuid, file, battle, onClose }: { uuid: string; /** What the file is called after. */ file: string; battle: boolean; onClose: () => void }) {
+  const all = partsOffered(battle);
   const { team } = useApp(), w = useWords(), [format, setFormat] = useState<Format>("slides-pdf"), [parts, setParts] = useState<ReportPart[]>(all), { busy, error, act } = useAct();
   const go = () => act(async () => {
     const chosen = parts.length === all.length ? "" : `&parts=${parts.join(",")}`, slides = format.startsWith("slides");
-    await fetchFile(`/api/export/${uuid}?team=${team}&format=${format}${chosen}&zone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`, `${name(host)} ${slides ? "slides" : "report"}.${EXTENSION[format]}`);
+    await fetchFile(`/api/export/${uuid}?team=${team}&format=${format}${chosen}&zone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`, `${file} ${slides ? "slides" : "report"}.${EXTENSION[format]}`);
     onClose();
   });
   return (

@@ -33,3 +33,9 @@ test("the deck of an ad's landing page says its visitors came from the ad, as it
   expect((await exportHtml(who, "page", { pdf: false })).html).toContain(FROM_AD);
   expect((await exportSlides(who, "new", {})).html).not.toContain("came from an ad");
 });
+
+test("each file of a project that is only a name is called after its own test", async () => {
+  const work = (title: string) => ({ ...example.run, setup: { ...example.run.setup, subject: { type: "newsletter", title, text: "Hello", files: [], fields: {} } } }) as unknown as Run, mine = { host: "~k3f9a2m7q1xz", project: "My tests", subject: "newsletter" };
+  Object.assign(at.runs, { one: stored("one", mine, work("Spring news")), two: stored("two", mine, work("Summer news")) });
+  expect([(await exportHtml(who, "one", { pdf: true })).host, (await exportSlides(who, "two", {})).host, (await exportHtml(who, "new", { pdf: false })).host]).toEqual(["Spring news", "Summer news", "shop.example"]);
+});

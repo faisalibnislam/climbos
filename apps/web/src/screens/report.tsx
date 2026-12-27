@@ -41,7 +41,7 @@ import { FixAgainButton } from "./fix-again";
 import { isNegative, moodIcon, StepPicture, type Stored } from "./test";
 import { DeleteFiles, FilesGone, useCanDeleteFiles } from "./work-files";
 import { KindWords, reportTabs, RunHost, typeLook, wordsOf, type Tab as ReportTab } from "@/lib/test-types";
-import { called, headed } from "@/lib/called";
+import { called, filedAs, headed } from "@/lib/called";
 
 type Tab = ReportTab;
 export type Go = (tab: Tab, visitor?: string, step?: number, /** Leaves the place it came from in the history, so Back returns there. */ keep?: boolean) => void;
@@ -67,7 +67,7 @@ export function Report({ run, info, again = () => {}, testAgain, testFully }: { 
   const download = (format: "pdf" | "html") => act(async () => {
     setExporting(true);
     try {
-      await fetchFile(`/api/export/${info.uuid}?team=${team}&format=${format}&zone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`, `${called(info)} report.${format}`);
+      await fetchFile(`/api/export/${info.uuid}?team=${team}&format=${format}&zone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`, `${filedAs(info, subject)} report.${format}`);
     } finally { setExporting(false); }
   });
   return (
@@ -95,8 +95,8 @@ export function Report({ run, info, again = () => {}, testAgain, testFully }: { 
         <CommentsPanel />
       </div>
       <TextComments root={body} tab={tab} />
-      {sheet === "language" && <Translate uuid={info.uuid} host={info.host} onClose={() => setSheet(null)} />}
-      {sheet === "export" && <ExportSheet uuid={info.uuid} host={info.host} battle={run.setup.battle !== undefined} onClose={() => setSheet(null)} />}
+      {sheet === "language" && <Translate uuid={info.uuid} file={filedAs(info, subject)} onClose={() => setSheet(null)} />}
+      {sheet === "export" && <ExportSheet uuid={info.uuid} file={filedAs(info, subject)} battle={run.setup.battle !== undefined} onClose={() => setSheet(null)} />}
       {shares && <Share uuid={info.uuid} battle={run.setup.battle !== undefined} onClose={() => setShares(false)} />}
       {files && <DeleteFiles info={info} onClose={() => setFiles(false)} onDone={again} />}
       <Confirm open={deletes} title="Delete this report?" text="It goes away for the whole team, and shared links stop working. It can’t be brought back." actions={[{ title: "Delete", danger: true, onClick: () => void act(async () => { await call("runs.remove", { team, uuid: info.uuid }); refresh("runs.list"); router.push("/app"); }) }]} onClose={() => setDeletes(false)} />

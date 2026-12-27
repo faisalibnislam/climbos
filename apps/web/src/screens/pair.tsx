@@ -13,7 +13,7 @@ import { Button, ButtonLink, Confirm, Empty, IconButton, Menu, Meter, Notice, Pa
 import { manages, useApp } from "./app";
 import { CampaignCard } from "./campaign-card";
 import { JourneyCard, type JourneyPart } from "./journey-card";
-import { called } from "@/lib/called";
+import { called, filedAs } from "@/lib/called";
 
 type Side = Answer<"runs.list">[number];
 const look = colorsOn(".rf") + figureCss + versusCss + versusManyCss;
@@ -70,7 +70,7 @@ export function Pair({ id }: { id: string }) {
   if (trouble) return <Empty fill icon="circle-exclamation" title={missing ? "This comparison isn’t here" : "This comparison can’t be opened"} text={missing ? "It was deleted, or it belongs to another team." : trouble.message}><ButtonLink href="/app/new">New test</ButtonLink></Empty>;
   const first = data?.[0] ?? sides[0], second = data?.[1] ?? sides[1], all = data ?? sides;
   if (!first) return <div className="p-gutter"><Waiting text="Opening the comparison" /></div>;
-  const save = (format: "pdf" | "html") => { setDoing("Preparing the file"); return act(() => download(`/api/export/${id}?pair=1&team=${team}&format=${format}`, `${called(first)} ${first.relation === "campaign" ? "whole campaign" : first.relation === "adToPage" ? "ad to page" : "comparison"}.${format}`)); }, name = sideName, mail = inInbox(first);
+  const save = (format: "pdf" | "html") => { setDoing("Preparing the file"); return act(() => download(`/api/export/${id}?pair=1&team=${team}&format=${format}`, `${first.relation === "campaign" ? `${called(first)} whole campaign` : first.relation === "adToPage" ? `${called(first)} ad to page` : `${filedAs(first, first.subject ? { type: first.subject, title: first.title } : null)} comparison`}.${format}`)); }, name = sideName, mail = inInbox(first);
   const isCampaign = first.relation === "campaign", isTrip = follows(first), part = (n: number): JourneyPart | null => {
     const at = data?.findIndex((d) => d.side === n) ?? -1, read = data?.[at], info = sides.find((s) => s.side === n) ?? read;
     // A run read before its test ended waits for the newer one.

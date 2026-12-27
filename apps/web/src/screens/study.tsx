@@ -24,7 +24,7 @@ import { stageOf } from "./live";
 import { StepPicture } from "./test";
 import { CommentButton, CommentsPanel, CommentsProvider, CommentsToggle, type Anchor } from "./comments";
 import { Badge } from "./visitors";
-import { called, headed } from "@/lib/called";
+import { called, filedAs, headed } from "@/lib/called";
 
 type Study = Answer<"studies.get">;
 type Tab = ReportTab;
@@ -99,7 +99,7 @@ function Combined({ study, running }: { study: Study; running: boolean }) {
   };
   const download = (format: "pdf" | "html") => act(async () => {
     setExporting(true);
-    try { await fetchFile(`/api/export/${study.uuid}?study=1&team=${team}&format=${format}&zone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`, `${called(study)} audiences.${format}`); } finally { setExporting(false); }
+    try { await fetchFile(`/api/export/${study.uuid}?study=1&team=${team}&format=${format}&zone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`, `${filedAs(study, subject)} audiences.${format}`); } finally { setExporting(false); }
   });
   const body = !parts.length ? null : tab === "overview" ? <Overview parts={parts} color={color} weight={weight} weigh={weigh} merged={findingsOf(parts, weight, matching.groups)} />
     : tab === "findings" ? <Findings parts={parts} color={color} weight={weight} merged={findingsOf(parts, weight, matching.groups)} matching={matching} go={go} />

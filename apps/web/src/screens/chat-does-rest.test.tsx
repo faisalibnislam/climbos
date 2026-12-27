@@ -51,7 +51,7 @@ describe("who fits a test", () => {
 
 test("a report is translated by the chat app, without credits", async () => {
   at.answers.translated = { ready: false, cost: 0.5 }; localStorage.setItem("climbos.chatApp", "Claude Desktop");
-  await draw(<Translate uuid="r1" host="shop.example" onClose={() => {}} />); await paused(); expect(said()).toContain("It takes about 50 credits.");
+  await draw(<Translate uuid="r1" file="shop" onClose={() => {}} />); await paused(); expect(said()).toContain("It takes about 50 credits.");
   await click("combobox", "Done by"); await act(async () => { await new Promise((r) => setTimeout(r, 40)); }); await click("option", /Claude Desktop/); await paused();
   expect(said()).toContain("Claude Desktop does it on your own plan. No credits are used."); await click("button", "Translate to Spanish"); await paused();
   expect(asked("chat.queue")[0]).toMatchObject({ job: { kind: "translate", uuid: "r1", language: "es" } }); expect(asked("report.translate")).toEqual([]);

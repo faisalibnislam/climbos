@@ -11,7 +11,7 @@ import { namesOfSides } from "@/lib/side-names";
 import { cloud, CloudError, env } from "./cloud";
 import { studyHtml } from "./study-html";
 import { assemble, teamOf } from "./tests";
-import { called } from "@/lib/called";
+import { called, filedAs } from "@/lib/called";
 
 type StoredBrand = Result<"web", "shares.brand">;
 const dataUrl = async (url: string | null, type: string) => {
@@ -49,13 +49,14 @@ async function panelBefore(who: Who, uuid: string, run: Run): Promise<Run | unde
   return before ? assemble(await cloud("runs.get", { ...who, uuid: before })) : undefined;
 }
 type Who = { token: string; team: Parameters<typeof cloud<"runs.get">>[1]["team"] };
+/** Every export gives back its page and, as `host`, what the file is called after: the website, or the title of anything else. */
 export async function exportHtml(who: Who, uuid: string, o: { pdf: boolean; timeZone?: string; language?: string; parts?: ReportPart[] }) {
   const stored = await cloud("runs.get", { ...who, uuid });
   if (stored.status !== "finished") throw new CloudError("invalid", "The report is ready when the test has finished.");
   const words = o.language ? await wordsOf(who, uuid, o.language) : null;
   const run = assemble(stored), [brand, face, previous, panel] = await Promise.all([cloud("shares.brand", { ...who, report: true }).then(brandOf), facesOf(run), previousOf(who, uuid), panelBefore(who, uuid, run)]);
   const html = await withPictures((pic) => reportHtml(run, { brand, face, previous, panel, fromAd: landing(stored), pdf: o.pdf, timeZone: words ? "UTC" : o.timeZone, parts: o.parts, picture: (name, use) => (o.pdf && use === "step" ? "" : (pic(name) ?? "")) }), (name) => cloud("runs.image", { ...who, uuid, name }));
-  return { html: words ? inLanguage(html, words, o.language!) : html, host: called(stored) };
+  return { html: words ? inLanguage(html, words, o.language!) : html, host: filedAs(stored, run.setup.subject) };
 }
 /** The report as a slide deck, with the team's branding. Each top finding brings its screenshot. */
 export async function exportSlides(who: Who, uuid: string, o: { timeZone?: string; parts?: ReportPart[] }) {
@@ -63,7 +64,7 @@ export async function exportSlides(who: Who, uuid: string, o: { timeZone?: strin
   if (stored.status !== "finished") throw new CloudError("invalid", "The report is ready when the test has finished.");
   const run = assemble(stored), [brand, face] = await Promise.all([cloud("shares.brand", { ...who, report: true }).then(brandOf), facesOf(run)]);
   const html = await withPictures((pic) => slidesHtml(run, { brand, face, fromAd: landing(stored), timeZone: o.timeZone, parts: o.parts, picture: (name) => pic(name) ?? "" }), (name) => cloud("runs.image", { ...who, uuid, name }));
-  return { html, host: called(stored) };
+  return { html, host: filedAs(stored, run.setup.subject) };
 }
 async function wordsOf(who: Who, uuid: string, language: string) {
   const stored = await cloud("afterwards.text", { ...who, uuid, key: `language:${language}` });
@@ -118,17 +119,19 @@ export async function exportPair(who: Who, pair: string) {
   const rows = await cloud("runs.pair", { ...who, pair });
   if (rows[0]?.relation === "campaign") return await exportCampaign(who, rows);
   const { a, b, more, relation, host, sides, counted, names } = await pairOf(who, pair, rows), [brand, face] = await Promise.all([cloud("shares.brand", { ...who, report: true }).then(brandOf), facesOf(a)]);
-  return { html: relation === "adToPage" ? journeyHtml(a, b, { host, brand, face, broke: brokeOff(a, b, sides) }) : versusHtml(a, b, relation, { brand, face, more, counted, names }), host };
+  return { html: relation === "adToPage" ? journeyHtml(a, b, { host, brand, face, broke: brokeOff(a, b, sides) }) : versusHtml(a, b, relation, { brand, face, more, counted, names }), host: relation === "adToPage" ? host : filedAs(sides[0], a.setup.subject) };
 }
 export async function pdfOf(html: string) {
   const r = await fetch(`${env("RUNNER_URL")}/pdf`, { method: "POST", headers: { authorization: `Bearer ${env("RENDER_SECRET")}`, "content-type": "text/html" }, body: html, signal: AbortSignal.timeout(90_000) }).catch(() => null);
   if (!r?.ok) throw new CloudError("server", "The PDF couldn’t be made. Try again in a minute.");
   return new Uint8Array(await r.arrayBuffer());
 }
-/** Safe in a download header, whatever the host contains. */
-export const fileName = (host: string, ext: string, what = "report") => `${host.replace(/[^\w.-]/g, "_")}-${what}.${ext}`;
+/** Safe in a download header, whatever the name contains. */
+export const fileName = (name: string, ext: string, what = "report") => `${name.replace(/[^\w.-]/g, "_")}-${what}.${ext}`;
+/** A name in other letters, or with spaces, is sent a second time as it is written. Older programs read the first one. */
+const written = (name: string, ext: string, what: string) => (/^[\w.-]*$/.test(name) ? "" : `; filename*=UTF-8''${encodeURIComponent(`${name} ${what}.${ext}`).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`);
 export function reportResponse(body: string | Uint8Array<ArrayBuffer>, host: string, format: "pdf" | "html", what = "report") {
-  return new Response(body, { headers: { "content-type": format === "pdf" ? "application/pdf" : "text/html; charset=utf-8", "content-disposition": `attachment; filename="${fileName(host, format, what)}"`, "cache-control": "private, no-store", "x-content-type-options": "nosniff" } });
+  return new Response(body, { headers: { "content-type": format === "pdf" ? "application/pdf" : "text/html; charset=utf-8", "content-disposition": `attachment; filename="${fileName(host, format, what)}"${written(host, format, what)}`, "cache-control": "private, no-store", "x-content-type-options": "nosniff" } });
 }
 /** The accessibility report of a website test, or of all audiences of a study at once. */
 export async function exportAccess(who: Who, uuid: string, study = false) {
@@ -150,5 +153,5 @@ async function studyParts(who: Who, uuid: string) {
 /** The combined report of an audience test, once every audience has finished. */
 export async function exportStudy(who: Who, uuid: string, timeZone?: string) {
   const [brand, { study, parts }] = await Promise.all([cloud("shares.brand", { ...who, report: true }).then(brandOf), studyParts(who, uuid)]);
-  return { html: studyHtml(parts, { host: called(study), weight: study.weight, matching: study.matching, brand, date: new Date(study.createdAt).toISOString(), timeZone }), host: called(study) };
+  return { html: studyHtml(parts, { host: called(study), weight: study.weight, matching: study.matching, brand, date: new Date(study.createdAt).toISOString(), timeZone }), host: filedAs(study, parts[0]!.run.setup.subject) };
 }
