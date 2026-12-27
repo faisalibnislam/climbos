@@ -7,7 +7,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: () => {}, push: () => {} }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/app/admin" }));
 vi.mock("@/lib/call", async (original) => ({ ...(await original<object>()), refresh: () => {}, useData: (fn: string, args: unknown) => { if (args) at.asked.push([fn, args]); return { data: args ? at.answers[fn] : undefined, error: undefined }; } }));
 vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: () => ({ team: "t1", role: "owner", me: { staff: true, platformOwner: at.owner, teams: [] } }) }));
-const { Admin } = await import("./admin"), { AdminOverview } = await import("./admin-overview"), { Lists, TeamPage } = await import("./admin-teams"), { DOLLAR } = await import("@/lib/format");
+const { Admin, Listening } = await import("./admin"), { AdminOverview } = await import("./admin-overview"), { Lists, TeamPage } = await import("./admin-teams"), { DOLLAR } = await import("@/lib/format");
 const draw = (el: React.ReactNode) => renderToStaticMarkup(el), said = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "’").replace(/\s+/g, " "), none = () => {};
 const team = (more: object = {}) => ({ id: "t9", name: "Bakers", owner: "ann@example.com", balance: 330_0000, customKeyAllowed: false, fixesAllowed: false, house: false, hasKey: false, createdAt: 1, mac: false, ...more });
 const person = (more: object = {}) => ({ id: "u9", email: "ann@example.com", name: "Ann", picture: null, staff: false, suspended: false, customKeyAllowed: false, fixesAllowed: false, house: false, createdAt: 1, ...more });
@@ -33,6 +33,18 @@ describe("the overview", () => {
     expect(said(draw(<Admin />))).toContain("What needs you, and how climbOS is doing"); expect(at.asked.map(([f]) => f)).not.toContain("admin.search");
   });
 });
+describe("listening", () => {
+  const account = (more: object = {}) => ({ key: { tail: "4567", addedAt: 1 }, model: "gemini-3.8-flash", links: true, monthLimit: 50 * DOLLAR, spent: 2 * DOLLAR, held: 0, models: [{ id: "gemini-3.8-flash", title: "Gemini 3.8 Flash", input: 0.75, output: 3.75 }, { id: "gemini-helium", title: "Gemini Helium", input: 1.5, output: 7.5 }], ...more });
+  test("shows the end of the key, what was spent of the month's limit, the model with today's price and the switch for links", () => {
+    at.answers["models.listenAccount"] = account(); const html = draw(<Listening />), out = said(html);
+    for (const x of ["Listening", "Key ending in 4567", "$2.00 of $50.00", "Gemini 3.8 Flash", "$0.75", "$3.75", "YouTube links"]) expect(out).toContain(x);
+    expect(html).toMatch(/aria-checked="true"[^>]*aria-label="YouTube links"|aria-label="YouTube links"[^>]*aria-checked="true"/);
+  });
+  test("without a key says what can't be tested and has a field that hides what is typed", () => {
+    at.answers["models.listenAccount"] = account({ key: null }); const html = draw(<Listening />);
+    expect(said(html)).toContain("Videos and recordings can’t be tested until Google’s key is added."); expect(html).toMatch(/type="password"/);
+  });
+});
 describe("the lists", () => {
   test("start with the newest teams and offer more only while there are more", () => {
     const out = said(draw(<Lists text="" waiting={false} onOpen={none} />)); for (const x of ["Bakers", "330 credits", "Show 50 more"]) expect(out).toContain(x);
@@ -48,7 +60,7 @@ describe("one team", () => {
   const show = () => said(draw(<TeamPage id="t9" onBack={none} onCredits={none} onLocalMcp={none} />));
   test("has its credits, people, purchases and tests", () => {
     at.answers["admin.team"] = page({ orders: [{ id: "o", at: 1, price: 30, paid: 3000, refunded: 1000, credit: 3300 * 10_000, auto: true }], entries: [{ id: "e", at: 1, kind: "refund", amount: -1100 * 10_000, note: "Refund" }], tests: [{ id: "r", at: 1, about: "shop.com", type: "website", status: "failed", visitors: 10, used: 25 * 10_000 }] });
-    const out = show(); for (const x of ["Bakers", "330 credits", "25 credits used this month, which cost $0.10 at Anthropic", "$30 for 3,300 credits", "$10.00 given back", "−1,100 credits", "shop.com", "10 people", "Didn’t work", "Bought automatically"]) expect(out).toContain(x);
+    const out = show(); for (const x of ["Bakers", "330 credits", "25 credits used this month, which cost $0.10", "$30 for 3,300 credits", "$10.00 given back", "−1,100 credits", "shop.com", "10 people", "Didn’t work", "Bought automatically"]) expect(out).toContain(x);
   });
   test("other staff don't see the cost, nor what only the owner changes", () => {
     at.owner = false; at.answers["admin.team"] = page({ month: { used: 0, cost: null } });

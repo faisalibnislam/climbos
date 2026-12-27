@@ -456,8 +456,8 @@ describe("the way in", () => {
     };
     for (const part of ["../convex/", "../../web/src/", "../../runner/src/"]) expect(Object.keys(files).filter((f) => f.startsWith(part)).length).toBeGreaterThan(5);
     const found = Object.entries(files).filter(([file, code]) => !file.includes(".test.")
-      // The runner asks Google's public page-speed records, which belong to no account.
-      && /googleapis\.com|graph\.facebook\.com/.test(file.endsWith("runner/src/extra.ts") ? code.replaceAll("chromeuxreport.googleapis.com", "") : code)).map(([file]) => file);
+      // The runner asks Google's public page-speed records, and Admin asks whether climbOS's own key for listening works. Neither belongs to a team's account.
+      && /googleapis\.com|graph\.facebook\.com/.test(file.endsWith("runner/src/extra.ts") ? code.replaceAll("chromeuxreport.googleapis.com", "") : file.endsWith("web/src/server/actions.ts") ? code.replaceAll("generativelanguage.googleapis.com", "") : code)).map(([file]) => file);
     expect(found.filter((f) => !/convex\/(providers|fake\/\w+)\.ts$/.test(f))).toEqual(["../../web/src/server/google.ts"]);
     expect(found).toContain("../convex/providers.ts");
   });

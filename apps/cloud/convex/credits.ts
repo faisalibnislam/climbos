@@ -7,13 +7,13 @@ import { internal } from "./_generated/api";
 import { budget, some } from "./bodies";
 import { caller, limit, member, note } from "./access";
 import { DAY, env, fail, MINUTE, unseal } from "./lib";
-import { monthLimit, SEALED_FOR, runningLow, warnLow } from "./models";
-import { charge, cost, CREDIT, creditsOf, MODELS, PACKS, saysCredits, sold } from "./money";
-import { addTo, monthNow, roomy, spentIn } from "./months";
+import { listenOf, monthLimit, SEALED_FOR, SEALED_TO_LISTEN, runningLow, warnLow } from "./models";
+import { charge, cost, CREDIT, creditsOf, LISTENERS, MODELS, PACKS, saysCredits, sold } from "./money";
+import { addTo, listeningNow, monthNow, roomy, spentIn } from "./months";
 import { job } from "./schema";
 import { payer } from "./teams";
 import { topUpIfLow, topUpPaid } from "./topUp";
-import { dayOf, tally, tallyCall } from "./days";
+import { dayOf, tally, tallyCall, untally } from "./days";
 import { raise } from "./alerts";
 
 /** Adds one line to the ledger. A repeated ref changes nothing. */
@@ -69,12 +69,14 @@ export const reserve = internalMutation({
     job: v.optional(job),
   },
   handler: async (ctx, args) => {
-    if (!MODELS[args.model]) fail("invalid", "That model isn’t available.");
+    // One of Google's models listens and does nothing else, and only it listens.
+    const listens = args.job === "listen";
+    if (!Object.hasOwn(listens ? LISTENERS : MODELS, args.model) || (listens && !("lease" in args.by))) fail("invalid", "That model isn’t available.");
     if (!Number.isFinite(args.estimate) || args.estimate < 0) fail("invalid", "Bad estimate.");
     const run = args.run ? await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.run!)).unique() : null;
     let team: Doc<"teams"> | null, person: Id<"users"> | undefined;
-    // A chat app plays these on the person's own plan. climbOS never calls Claude for them, whoever asks.
-    if (run?.source === "chat") fail("chat", "A chat app plays this test, so climbOS doesn’t call Claude for it.");
+    // A chat app plays these on the person's own plan. climbOS never calls Claude for them, whoever asks. A chat app can't hear either, so listening is climbOS's.
+    if (run?.source === "chat" && !listens) fail("chat", "A chat app plays this test, so climbOS doesn’t call Claude for it.");
     if ("lease" in args.by) {
       if (!run || run.lease !== args.by.lease) fail("lost_lease", "Another runner has this test.");
       team = await ctx.db.get(run.team);
@@ -93,16 +95,16 @@ export const reserve = internalMutation({
     const owner = await ctx.db.get(team.owner);
     if (!owner || owner.suspended) fail("suspended", "This account is suspended. Contact climbOS support.");
 
-    const pays = await payer(ctx, team, person), spend = Math.ceil(args.estimate);
+    const pays = await payer(ctx, team, person, !listens), spend = Math.ceil(args.estimate);
     // Everyone's limits and tests count credits, also when climbOS or the team's own key pays and none are taken.
     const counted = charge(spend);
     if (pays === "credit" && (team.balance <= 0 || team.balance - team.held < counted)) return { ok: false as const, reason: "credit" as const };
     if (run && !args.pastLimit && run.charged + run.held + counted > run.limit) return { ok: false as const, reason: "limit" as const };
-    const settings = pays === "key" ? null : await ctx.db.query("settings").first(), month = pays === "key" ? undefined : monthNow();
+    const settings = pays === "key" ? null : await ctx.db.query("settings").first(), month = pays === "key" ? undefined : listens ? listeningNow() : monthNow();
     if (month) {
       // The last part of the budget is for tests that run, so nothing else starts in it.
       if (!("lease" in args.by) && (await runningLow(ctx))) return { ok: false as const, reason: "month" as const };
-      const most = monthLimit(settings) - spend, now = (await roomy(ctx, month, most)) ? null : await spentIn(ctx, month);
+      const most = (listens ? listenOf(settings).monthLimit : monthLimit(settings)) - spend, now = (await roomy(ctx, month, most)) ? null : await spentIn(ctx, month);
       if (now && now.cost + now.held > most) return { ok: false as const, reason: "month" as const };
       if (!now && most < 0) return { ok: false as const, reason: "month" as const };
       await addTo(ctx, month, 0, spend);
@@ -111,6 +113,8 @@ export const reserve = internalMutation({
     await ctx.db.insert("holds", { team: team._id, run: run?._id, ref: args.ref, amount: counted, customKey: pays === "key", house: pays === "climbos" || undefined, job: args.job, ...("act" in args.by && args.by.act ? { act: args.by.act.id.slice(0, 80), label: args.by.act.label.slice(0, 160), kind: args.by.act.kind.slice(0, 20) } : {}), by: person, month, cost: month ? spend : undefined, expiresAt: Date.now() + 35 * MINUTE }); // a reply may stream for 30
     if (pays === "credit") await ctx.db.patch(team._id, { held: team.held + counted });
     if (run) await ctx.db.patch(run._id, { held: run.held + counted });
+    const heard = listens ? settings?.listen?.key : undefined;
+    if (listens) return { ok: true as const, key: heard ? await unseal(heard.sealed, SEALED_TO_LISTEN) : null, own: false };
     const key = pays === "key" ? await unseal(team.customKey!.sealed, team._id) : settings?.key ? await unseal(settings.key.sealed, SEALED_FOR) : null;
     return { ok: true as const, key, /** The team's own key, not climbOS's. */ own: pays === "key" };
   },
@@ -127,16 +131,23 @@ async function release(ctx: MutationCtx, hold: Doc<"holds">) {
   if (run) await ctx.db.patch(run._id, { held: Math.max(0, run.held - hold.amount) });
 }
 
-/** Charges what the call really cost and frees the rest. `usage: null` when the call failed and cost nothing. */
+/** Charges what the call really cost and frees the rest. `usage: null` when the call failed and cost nothing. `lost` is what answers cost that nobody could use: climbOS pays for those. */
 export const settle = internalMutation({
-  args: { ref: v.string(), model: v.string(), usage: v.union(usage, v.null()) },
+  args: { ref: v.string(), model: v.string(), usage: v.union(usage, v.null()), lost: v.optional(usage) },
   handler: async (ctx, args) => {
     const hold = await ctx.db.query("holds").withIndex("by_ref", (q) => q.eq("ref", args.ref)).unique();
     if (!hold) return null; // settled already, or the hold ran out and the call is ours to pay
     await release(ctx, hold);
+    if (args.lost) {
+      const spent = cost(args.model, args.lost), row = { team: hold.team, cost: spent, charge: 0, customKey: hold.customKey, house: hold.house, lost: true, job: hold.job }, run = hold.run ? await ctx.db.get(hold.run) : null;
+      if (hold.month) await addTo(ctx, hold.month, spent, 0);
+      await ctx.db.insert("usage", { ...row, run: hold.run, ref: `${args.ref}:lost`, model: args.model, ...args.lost, act: hold.act, label: hold.label, kind: hold.kind, by: hold.by, at: Date.now() });
+      await tallyCall(ctx, row);
+      if (run) await ctx.db.patch(run._id, { cost: (run.cost ?? 0) + spent });
+    }
     if (!args.usage) return null;
     const spent = cost(args.model, args.usage), free = hold.customKey || hold.house, paid = free ? 0 : charge(spent);
-    if (hold.month) { await addTo(ctx, hold.month, spent, 0); if (!(await roomy(ctx, hold.month, monthLimit(await ctx.db.query("settings").first())))) await warnLow(ctx); }
+    if (hold.month) { await addTo(ctx, hold.month, spent, 0); if (hold.job !== "listen" && !(await roomy(ctx, hold.month, monthLimit(await ctx.db.query("settings").first())))) await warnLow(ctx); }
     await ctx.db.insert("usage", { team: hold.team, run: hold.run, ref: args.ref, model: args.model, ...args.usage, cost: spent, charge: paid, customKey: hold.customKey, house: hold.house, job: hold.job, act: hold.act, label: hold.label, kind: hold.kind, by: hold.by, at: Date.now() });
     await tallyCall(ctx, { team: hold.team, cost: spent, charge: paid, customKey: hold.customKey, house: hold.house, job: hold.job });
     const team = await ctx.db.get(hold.team);
@@ -145,6 +156,28 @@ export const settle = internalMutation({
     const counted = charge(spent);
     if (run) await ctx.db.patch(run._id, { charged: run.charged + counted, cost: (run.cost ?? 0) + spent, ...(hold.house ? { house: true } : {}) });
     return { charged: counted, total: (run?.charged ?? 0) + counted };
+  },
+});
+
+/** Gives back what listening took for a test that ended because the rest couldn't be listened to. climbOS keeps the cost, and a second time finds nothing. */
+export const unheard = internalMutation({
+  args: { uuid: v.string(), lease: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const run = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
+    if (!run || run.lease !== args.lease) fail("lost_lease", "Another runner has this test.");
+    let back = 0, counted = 0;
+    // Listening comes before anybody visits, so few calls stand before the last of it.
+    for (const u of await ctx.db.query("usage").withIndex("by_run", (q) => q.eq("run", run._id)).take(200)) {
+      if (u.job !== "listen" || u.lost) continue;
+      await untally(ctx, u);
+      await ctx.db.patch(u._id, { charge: 0, lost: true });
+      back += u.charge; counted += charge(u.cost);
+    }
+    const team = await ctx.db.get(run.team);
+    if (team && back) await ctx.db.patch(team._id, { balance: team.balance + back });
+    if (counted) await ctx.db.patch(run._id, { charged: Math.max(0, run.charged - counted) });
+    return null;
   },
 });
 

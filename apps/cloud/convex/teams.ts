@@ -70,8 +70,8 @@ export async function customKeyAllowed(ctx: QueryCtx | MutationCtx, team: Doc<"t
 }
 
 /** Who pays for what this person does in the team: its own Anthropic key, climbOS, or its credit. Staff choose climbOS for a team or a person. */
-export async function payer(ctx: QueryCtx | MutationCtx, team: Doc<"teams">, user: Id<"users"> | undefined): Promise<"key" | "climbos" | "credit"> {
-  if (team.customKey && (await customKeyAllowed(ctx, team))) return "key";
+export async function payer(ctx: QueryCtx | MutationCtx, team: Doc<"teams">, user: Id<"users"> | undefined, /** Its own key is Claude's, so it pays for nobody else. */ claude = true): Promise<"key" | "climbos" | "credit"> {
+  if (claude && team.customKey && (await customKeyAllowed(ctx, team))) return "key";
   return team.house || (user && (await ctx.db.get(user))?.house) ? "climbos" : "credit";
 }
 

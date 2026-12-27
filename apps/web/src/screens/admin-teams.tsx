@@ -111,7 +111,7 @@ export function TeamPage({ id, onBack, onCredits, onLocalMcp }: { id: string; on
       {error && <Notice text={error} />}
       {t.topUp?.problem && <Notice tone="amber" text={`Automatic top-up failed: ${t.topUp.problem}`} />}
       <Card title="Credits">
-        <Row title={credits(t.balance)} note={`${used(t.month.used)} used this month${t.month.cost === null ? "" : `, which cost ${money(t.month.cost)} at Anthropic`}`}><Button onClick={() => onCredits(t)}>Give or take…</Button></Row>
+        <Row title={credits(t.balance)} note={`${used(t.month.used)} used this month${t.month.cost === null ? "" : `, which cost ${money(t.month.cost)}`}`}><Button onClick={() => onCredits(t)}>Give or take…</Button></Row>
         <Row title="Who pays for its tests"><Pays label={t.name} house={t.house} owner={me.platformOwner} onChange={(on) => change(() => call("admin.payFor", { team: t.id, on }))} /></Row>
         <Row title="Extras" note={t.hasKey && t.customKeyAllowed ? "It uses its own Anthropic key" : "Off until climbOS allows them"}><Extras label={t.name} of={t} owner={me.platformOwner} change={(fn, allowed) => change(() => call(fn, { team: t.id, allowed }))} /></Row>
         <Row title="Automatic top-up"><span className="text-fg-2">{t.topUp?.on ? `Buys the $${t.topUp.pack} package` : "Off"}</span></Row>

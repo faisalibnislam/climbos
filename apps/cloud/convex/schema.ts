@@ -50,7 +50,8 @@ export const commentAnchor = v.object({
 });
 
 /** Every job Claude does. Choices stored before the last four existed follow the job they were part of; see models.ts. */
-export const job = v.union(v.literal("people"), v.literal("prepare"), v.literal("visitors"), v.literal("report"), v.literal("situations"), v.literal("check"), v.literal("questions"), v.literal("translate"));
+export const job = v.union(v.literal("people"), v.literal("prepare"), v.literal("visitors"), v.literal("report"), v.literal("situations"), v.literal("check"), v.literal("questions"), v.literal("translate"),
+  /** Writing down what is in a film or a recording. Not Claude: `LISTENERS` in money.ts. */ v.literal("listen"));
 export const modelUse = v.object({
   people: v.string(), prepare: v.string(), visitors: v.string(), report: v.string(),
   situations: v.optional(v.string()), check: v.optional(v.string()), questions: v.optional(v.string()), translate: v.optional(v.string()),
@@ -64,6 +65,8 @@ export default defineSchema({
     key: v.optional(v.object({ sealed: v.string(), tail: v.string(), addedAt: v.number() })),
     /** The most that key may spend in a calendar month (UTC), in micro-dollars. */
     monthLimit: v.optional(v.number()),
+    /** Google, which listens and watches, since Claude can't: its key, sealed, the model, whether YouTube links are taken, and the most it may spend in a calendar month (UTC), in micro-dollars. */
+    listen: v.optional(v.object({ key: v.optional(v.object({ sealed: v.string(), tail: v.string(), addedAt: v.number() })), model: v.optional(v.string()), links: v.optional(v.boolean()), monthLimit: v.optional(v.number()) })),
     /** Who sees a running test step by step: everyone (the default), only climbOS staff, or nobody. */
     liveView: v.optional(v.union(v.literal("everyone"), v.literal("staff"), v.literal("nobody"))),
     /** The accounts teams may connect. Each also needs its keys in the cloud's settings. */
@@ -92,7 +95,7 @@ export default defineSchema({
     text: v.string(), at: v.number(), /** When someone, or the payment itself, settled it. */ done: v.optional(v.number()), by: v.optional(v.id("users")),
   }).index("by_key", ["key"]).index("by_open", ["done", "at"]).index("by_team", ["team", "done"]),
   /** What climbOS's own key spent in a month, added up once a minute (months.ts). */
-  months: defineTable({ /** Such as 2026-12. */ month: v.string(), cost: v.number(), held: v.number() }).index("by_month", ["month"]),
+  months: defineTable({ /** Such as 2026-12, or 2026-12:listening for Google's. */ month: v.string(), cost: v.number(), held: v.number() }).index("by_month", ["month"]),
   /** What came since, in a few rows, so that many requests at once don't wait for the same one. */
   monthParts: defineTable({ month: v.string(), slot: v.number(), cost: v.number(), held: v.number() }).index("by_month", ["month", "slot"]),
 
@@ -229,7 +232,7 @@ export default defineSchema({
     at: v.number(),
   }).index("by_ref", ["ref"]).index("by_team", ["team", "at"]),
 
-  /** One call to Claude. `charge` is what the team paid; 0 on its own key. Never edited. */
+  /** One call to Claude, or to Google for listening. `charge` is what the team paid; 0 on its own key. Never edited, but for listening that is given back (`unheard` in credits.ts). */
   usage: defineTable({
     team: v.id("teams"),
     run: v.optional(v.id("runs")),
@@ -242,6 +245,8 @@ export default defineSchema({
     customKey: v.boolean(),
     /** climbOS paid. */
     house: v.optional(v.boolean()),
+    /** Listening nobody could use. climbOS carries its cost, and the team sees nothing of it. */
+    lost: v.optional(v.boolean()),
     job: v.optional(job),
     /** The action a call belongs to, such as one Create visitors, and who started it. Older rows have none. */
     act: v.optional(v.string()), label: v.optional(v.string()), kind: v.optional(v.string()), by: v.optional(v.id("users")),

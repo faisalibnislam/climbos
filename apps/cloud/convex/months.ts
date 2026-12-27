@@ -7,6 +7,8 @@ import { DOLLAR } from "./money";
 type Ctx = QueryCtx | MutationCtx;
 export const SLOTS = 8;
 export const monthNow = () => new Date().toISOString().slice(0, 7);
+/** Google's books beside Claude's, so that neither limit stops the other. */
+export const listeningNow = () => `${monthNow()}:listening`;
 const total = (ctx: Ctx, month: string) => ctx.db.query("months").withIndex("by_month", (q) => q.eq("month", month)).unique();
 const parts = (ctx: Ctx, month: string) => ctx.db.query("monthParts").withIndex("by_month", (q) => q.eq("month", month)).take(SLOTS);
 

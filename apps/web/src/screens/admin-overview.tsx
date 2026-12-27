@@ -14,7 +14,7 @@ const cents = (n: number) => money(n * (DOLLAR / 100)), whole = (n: number) => n
 export function AdminOverview({ onTeam }: { onTeam: (id: string) => void }) {
   const [days, setDays] = useState<(typeof PERIODS)[number]>("30"), { data: needs, error: lostNeeds } = useData("admin.needs", {}, 30_000), { data: t, error: lost } = useData("admin.totals", { days: Number(days) }, 60_000), { busy, error, act } = useAct();
   const counts = t && ([["New people", t.now.people, t.before.people, whole], ["New teams", t.now.teams, t.before.teams, whole], ["Tests", t.now.tests, t.before.tests, whole], ["Credits sold", t.now.sold, t.before.sold, creditNumber], ["Credits used", t.now.used, t.before.used, creditNumber]] as const);
-  const m = t?.money, sums = m && ([["Paid by customers", cents(m.now.paid), cents(m.before.paid)], ["Given back", cents(m.now.refunded), cents(m.before.refunded)], ["Polar’s fees", cents(m.now.fees), cents(m.before.fees)], ["Claude", money(m.now.cost), money(m.before.cost)], ["Servers, estimated", money(m.now.server), money(m.before.server)], ["Left over", money(m.now.profit), money(m.before.profit)]] as const);
+  const m = t?.money, sums = m && ([["Paid by customers", cents(m.now.paid), cents(m.before.paid)], ["Given back", cents(m.now.refunded), cents(m.before.refunded)], ["Polar’s fees", cents(m.now.fees), cents(m.before.fees)], ["Claude and listening", money(m.now.cost), money(m.before.cost)], ["Servers, estimated", money(m.now.server), money(m.before.server)], ["Left over", money(m.now.profit), money(m.before.profit)]] as const);
   return (
     <>
       {(error ?? lostNeeds?.message ?? lost?.message) && <Notice text={(error ?? lostNeeds?.message ?? lost?.message)!} />}
@@ -31,7 +31,7 @@ export function AdminOverview({ onTeam }: { onTeam: (id: string) => void }) {
         {!t || !counts ? <Waiting text="Adding up the days" /> : <>
           <Figures list={counts.map(([name, now, before, say]) => [name, say(now), say(before)])} />
           {sums && <Figures list={sums} strong="Left over" />}
-          <p className="text-meta text-fg-2">Small figures are the {days} days before. {m && "Left over is what customers paid, less refunds, fees, Claude and servers."}</p>
+          <p className="text-meta text-fg-2">Small figures are the {days} days before. {m && "Left over is what customers paid, less refunds, fees, Claude, listening and servers."}</p>
         </>}
       </section>
     </>

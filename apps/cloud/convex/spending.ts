@@ -95,7 +95,7 @@ export const list = internalQuery({
   },
 });
 
-const JOB: Record<string, string> = { prepare: "Reading the website", situations: "Reasons to visit", visitors: "Visits", report: "Writing the report", check: "Checking the findings", questions: "Questions", translate: "Translations", people: "Visitors" };
+const JOB: Record<string, string> = { prepare: "Reading the website", situations: "Reasons to visit", visitors: "Visits", report: "Writing the report", check: "Checking the findings", questions: "Questions", translate: "Translations", people: "Visitors", listen: "Listening" };
 
 /** One test's cost, step by step. */
 export const steps = internalQuery({
@@ -107,6 +107,7 @@ export const steps = internalQuery({
     const rows = await ctx.db.query("usage").withIndex("by_run", (q) => q.eq("run", run._id)).take(8000);
     const by = new Map<string, { label: string; amount: number; calls: number }>();
     for (const u of rows) {
+      if (u.lost) continue;
       const k = u.job ?? "other", s = by.get(k) ?? { label: JOB[k] ?? "Other", amount: 0, calls: 0 };
       s.amount += shown(u); s.calls += 1; by.set(k, s);
     }

@@ -6,8 +6,8 @@ import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from
 import type { Doc, Id } from "./_generated/dataModel";
 import { caller, member, note, onlyOwner, platformOwner, platformOwners } from "./access";
 import { fail, seal } from "./lib";
-import { addUp, monthNow, roomy, spentIn } from "./months";
-import { DOLLAR, MODELS } from "./money";
+import { addUp, listeningNow, monthNow, roomy, spentIn } from "./months";
+import { DOLLAR, LISTENER, LISTENERS, MODELS } from "./money";
 import { modelUse } from "./schema";
 import { customKeyAllowed } from "./teams";
 import type { Infer } from "convex/values";
@@ -91,6 +91,56 @@ export const removeKey = internalMutation({
     const me = await platformOwner(ctx, token);
     await change(ctx, me.user._id, { key: undefined });
     await note(ctx, `climbOS staff (${me.user.email}) removed climbOS’s Anthropic key`, { user: me.user._id });
+  },
+});
+
+// Google's key, which listens and watches for everyone. Only the platform owner knows of it: customers read "listening".
+
+const LISTEN_MONTH = 50 * DOLLAR;
+/** Sealed for something else than Claude's key, so one can never be opened as the other. */
+export const SEALED_TO_LISTEN = "climbos:listening";
+export const listenOf = (s: Doc<"settings"> | null) => ({ model: s?.listen?.model ?? LISTENER, links: s?.listen?.links ?? true, monthLimit: s?.listen?.monthLimit ?? LISTEN_MONTH });
+/** For the website: whether something can be listened to at all, whether YouTube links are taken, and the model, for the price. The web server never sends the model on. */
+export const listening = internalQuery({
+  args: {}, returns: v.object({ ready: v.boolean(), links: v.boolean(), model: v.string() }),
+  handler: async (ctx) => { const s = await ctx.db.query("settings").first(), { model, links } = listenOf(s); return { ready: Boolean(s?.listen?.key), links, model }; },
+});
+export const listenAccount = internalQuery({
+  args: { token: v.string() },
+  handler: async (ctx, { token }) => {
+    await onlyOwner(ctx, token);
+    const s = await ctx.db.query("settings").first(), now = await spentIn(ctx, listeningNow()), key = s?.listen?.key;
+    return { key: key ? { tail: key.tail, addedAt: key.addedAt } : null, ...listenOf(s), spent: now?.cost ?? 0, held: now?.held ?? 0, /** What each costs today, in dollars per million tokens. */ models: Object.entries(LISTENERS).map(([id, p]) => { const { input, output } = p.later && Date.now() >= p.later.at ? p.later : p; return { id, title: p.title, input, output }; }) };
+  },
+});
+/** The web server has asked Google whether the key works. */
+export const setListenKey = internalMutation({
+  args: { token: v.string(), key: v.string() },
+  handler: async (ctx, args) => {
+    const me = await platformOwner(ctx, args.token), key = args.key.trim();
+    if (!/^[\w.-]{20,200}$/.test(key) || key.startsWith("sk-")) fail("invalid", "That isn’t a Google AI key.");
+    await change(ctx, me.user._id, { listen: { ...(await ctx.db.query("settings").first())?.listen, key: { sealed: await seal(key, SEALED_TO_LISTEN), tail: key.slice(-4), addedAt: Date.now() } } });
+    await note(ctx, `climbOS staff (${me.user.email}) changed climbOS’s Google AI key to one ending in ${key.slice(-4)}`, { user: me.user._id });
+  },
+});
+export const removeListenKey = internalMutation({
+  args: { token: v.string() },
+  handler: async (ctx, { token }) => {
+    const me = await platformOwner(ctx, token), { key: _, ...rest } = (await ctx.db.query("settings").first())?.listen ?? {};
+    await change(ctx, me.user._id, { listen: rest });
+    await note(ctx, `climbOS staff (${me.user.email}) removed climbOS’s Google AI key`, { user: me.user._id });
+  },
+});
+/** Which model listens, whether YouTube links are taken, and the month's limit: whatever of it is given. */
+export const setListen = internalMutation({
+  args: { token: v.string(), model: v.optional(v.string()), links: v.optional(v.boolean()), dollars: v.optional(v.number()) },
+  handler: async (ctx, { token, model, links, dollars }) => {
+    const me = await platformOwner(ctx, token);
+    if (model !== undefined && !Object.hasOwn(LISTENERS, model)) fail("invalid", "Choose one of the listed models.");
+    if (dollars !== undefined && (!Number.isFinite(dollars) || dollars < 1 || dollars > 100_000)) fail("invalid", "Use an amount from $1 to $100,000.");
+    await change(ctx, me.user._id, { listen: { ...(await ctx.db.query("settings").first())?.listen, ...(model !== undefined ? { model } : {}), ...(links !== undefined ? { links } : {}), ...(dollars !== undefined ? { monthLimit: Math.round(dollars * DOLLAR) } : {}) } });
+    const did = [model !== undefined && `chose ${LISTENERS[model]!.title} to listen`, links !== undefined && `turned YouTube links ${links ? "on" : "off"}`, dollars !== undefined && `set the monthly limit at Google to $${Math.round(dollars * 100) / 100}`].filter(Boolean);
+    if (did.length) await note(ctx, `climbOS staff (${me.user.email}) ${did.join(", ")}`, { user: me.user._id });
   },
 });
 export async function liveViewFor(ctx: QueryCtx, user?: Doc<"users">) {

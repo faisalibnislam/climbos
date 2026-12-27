@@ -45,7 +45,7 @@ export const direct = [
   "schedules.list", "schedules.change", "schedules.remove", "watches.list", "watches.tests", "topUp.set", "topUp.stop", "topUp.again",
   "problems.list", "problems.ofReport", "problems.mark", "problems.join", "problems.separate", "problems.assign", "afterwards.questions", "afterwards.languages", "fixes.connect", "fixes.disconnect", "fixes.of",
   "signIns.list", "signIns.remove", "shares.create", "shares.remove", "shares.of", "shares.listed", "intake.create", "intake.change", "intake.renew", "intake.remove", "intake.list", "intake.asks", "intake.refuse", "intake.forget", "doors.list", "doors.setAll", "doors.setTeam", "keys.create", "keys.remove", "keys.list", "keys.client", "keys.approve", "keys.disconnect", "hooks.add", "hooks.remove", "hooks.list",
-  "models.get", "models.set", "models.account", "models.removeKey", "models.setMonthLimit", "models.setLiveView", "models.setSignUp", "admin.payFor", "models.setForTeam", "admin.overview", "admin.totals", "admin.page", "admin.team", "admin.needs", "admin.dealtWith", "admin.search", "admin.allowCustomKey", "admin.allowFixes", "admin.grant", "admin.suspend", "admin.resetSecond", "admin.invite", "admin.invites", "requests.list", "requests.remove", "admin.teams", "admin.resendInvite", "admin.cancelInvite", "chats.list", "chats.remove",
+  "models.get", "models.set", "models.account", "models.removeKey", "models.setMonthLimit", "models.setLiveView", "models.setSignUp", "models.listenAccount", "models.removeListenKey", "models.setListen", "admin.payFor", "models.setForTeam", "admin.overview", "admin.totals", "admin.page", "admin.team", "admin.needs", "admin.dealtWith", "admin.search", "admin.allowCustomKey", "admin.allowFixes", "admin.grant", "admin.suspend", "admin.resetSecond", "admin.invite", "admin.invites", "requests.list", "requests.remove", "admin.teams", "admin.resendInvite", "admin.cancelInvite", "chats.list", "chats.remove",
   "admin.deleteTeam",
   "insights.site", "insights.addNote", "insights.removeNote", "digest.of", "digest.set", "ready.of", "ready.set",
   "comments.of", "comments.start", "comments.reply", "comments.edit", "comments.remove", "comments.resolve", "comments.assign", "comments.inbox", "comments.read",
@@ -108,6 +108,14 @@ async function works(key: string) {
   const r = await fetch("https://api.anthropic.com/v1/models?limit=1", { headers: { "x-api-key": key, "anthropic-version": "2023-06-01" }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
   if (!r) throw new CloudError("offline", "Anthropic couldn’t be reached. Try again in a minute.");
   if (r.status === 401 || r.status === 403) throw new CloudError("invalid", "Anthropic doesn’t accept this key.");
+}
+
+/** The same at Google, whose model listens. It is asked in a header: an address is written down in many places. */
+async function listens(key: string) {
+  if (!/^[\w.-]{20,200}$/.test(key) || key.startsWith("sk-")) throw new CloudError("invalid", "That isn’t a Google AI key.");
+  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", { headers: { "x-goog-api-key": key }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
+  if (r && [400, 401, 403].includes(r.status)) throw new CloudError("invalid", "Google doesn’t accept this key.");
+  if (!r?.ok) throw new CloudError("offline", "Google couldn’t be reached. Try again in a minute.");
 }
 
 export const custom = {
@@ -378,6 +386,13 @@ export const custom = {
     await cloud("models.account", { token });
     await works(key);
     await cloud("models.setKey", { token, key });
+  },
+  /** Google's key, for listening. The platform owner only. */
+  "models.saveListenKey": async (a: Ask, p: { key: string }) => {
+    const token = signedIn(a), key = String(p.key).trim();
+    await cloud("models.listenAccount", { token });
+    await listens(key);
+    await cloud("models.setListenKey", { token, key });
   },
 
   "logo.save": async (a: Ask, p: { team: Team; /** Base64. */ picture: string | null }) => {

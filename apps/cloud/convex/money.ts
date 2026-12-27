@@ -86,5 +86,5 @@ export function listening(seconds: number, kind: MediaKind, { model = LISTENER, 
   for (let n = 0; n < clipsOf(seconds); n++) { const s = Math.max(0, Math.min(CLIP, seconds - n * CLIP)); sum += cost(model, { input: readFor(s, kind, seconds), output: THOUGHT + s * WRITTEN, cacheRead: 0, cacheWrite: 0 }, at); }
   return sum;
 }
-/** What is set aside for one clip of something this long. Nothing cheaper than its longest answer would do: a talk can be all words. */
-export const heldFor = (seconds: number, kind: MediaKind, whole: number, { model = LISTENER, at }: Asks = {}): number => cost(model, { input: readFor(seconds, kind, whole) * 1.1, output: mostWritten(seconds), cacheRead: 0, cacheWrite: 0 }, at);
+/** What is set aside for one clip of something this long. Twice the usual answer, as a talk can be all words. What it really takes is charged either way. */
+export const heldFor = (seconds: number, kind: MediaKind, whole: number, { model = LISTENER, at }: Asks = {}): number => cost(model, { input: readFor(seconds, kind, whole) * 1.1, output: 2 * (THOUGHT + seconds * WRITTEN), cacheRead: 0, cacheWrite: 0 }, at);
