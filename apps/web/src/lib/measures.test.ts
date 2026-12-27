@@ -39,6 +39,16 @@ describe("the measures of each type", () => {
     expect([nothingYet("appListing", 0), nothingYet("youtube", 0)]).toEqual(["install rate", "click-through rate"].map((r) => `Add what happened once the real thing ran, such as the ${r}.`));
     for (const type of ["aiAnswer", "brandVoice", "support"] as const) { expect(measuresFor(type, 0)).toEqual(["other"]); expect(nothingYet(type, 0)).toBe("There is no number to enter for this type yet."); }
   });
+  test("a shelf, a quick look, an idea and a battle start with what people do there, and never with a conversion rate", () => {
+    expect([measuresFor("shelf", 0), measuresFor("look", 0), measuresFor("idea", 0), measuresFor("website", 0, true)]).toEqual([["soldRate", "clickRate", "chosenRate", "other"], ["chosenRate", "clickRate", "other"], ["chosenRate", "soldRate", "other"], ["chosenRate", "soldRate", "other"]]);
+    expect([measureName("soldRate", "shelf"), measureName("clickRate", "shelf"), measureName("chosenRate", "look")]).toEqual(["Sold", "Clicked", "Chosen by real people"]);
+    expect(nothingYet("shelf", 0)).toBe("Add what happened once the real thing ran, such as how many bought it.");
+    expect(nothingYet("website", 0, true)).toBe("Add what happened once the real thing ran, such as how many real people chose it.");
+    // No share of people who “would act now” stands beside a sale.
+    expect(simLine("soldRate", { people: 10, acted: 4 }, words("shelf"), "shelf")).toBeNull();
+    expect(simMissing("soldRate", { people: 10, acted: 4 }, words("shelf"))).toBe("What the simulated shoppers did is counted at the top of this report.");
+    expect(measuresFor("website", 0)).toEqual(["conversionRate", "other"]);
+  });
   test("a winner comes first, and only with sides to choose between", () => {
     expect(measuresFor("searchAd", 3)[0]).toBe("winner");
     expect(measuresFor("newsletter", 2)).toEqual(["winner", "openRate", "clickRate", "other"]);

@@ -214,6 +214,12 @@ describe("real results by test type", () => {
     expect(other).toMatchObject({ subject: "newsletter", model: "claude-a" });
     expect(other).not.toHaveProperty("sim");
   });
+  test("what was sold and what real people chose are kept as rates, and set against no simulated share", async () => {
+    const t = start(), owner = await join(t, "ann@example.com"), uuid = await typed(t, owner.team, { subject: "shelf", signals: { people: 10, acted: 4 } });
+    for (const measure of ["soldRate", "chosenRate"] as const) await t.mutation(i.outcomes.add, { ...owner, uuid, measure, value: 12, note: "" });
+    for (const [n, measure] of ["soldRate", "chosenRate"].entries()) { const row = (await stored(t))[n]!; expect(row).toMatchObject({ subject: "shelf", measure, value: 12 }); expect(row).not.toHaveProperty("sim"); }
+    expect(await code(t.mutation(i.outcomes.add, { ...owner, uuid, measure: "soldRate", value: 101, note: "" }))).toBe("invalid");
+  });
   test("a post takes an engagement rate, beside the share who engaged", async () => {
     const t = start(), owner = await join(t, "ann@example.com"), uuid = await typed(t, owner.team, { subject: "socialPost", signals: { people: 10, clicked: 1, engaged: 3, acted: 0 } });
     await t.mutation(i.outcomes.add, { ...owner, uuid, measure: "engagementRate", value: 4.5, note: "" });

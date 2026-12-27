@@ -13,7 +13,7 @@ import { later } from "./same";
 import type { Provider } from "./providers";
 import { provider, signals } from "./schema";
 
-const measure = v.union(v.literal("openRate"), v.literal("clickRate"), v.literal("replyRate"), v.literal("conversionRate"), v.literal("engagementRate"), v.literal("winner"), v.literal("other"));
+const measure = v.union(v.literal("openRate"), v.literal("clickRate"), v.literal("replyRate"), v.literal("conversionRate"), v.literal("engagementRate"), v.literal("soldRate"), v.literal("chosenRate"), v.literal("winner"), v.literal("other"));
 const FROM: Record<Provider, string> = { gmail: "Gmail", googleAds: "Google Ads", meta: "Meta" };
 const NOTE_LENGTH = 300, MOST = 50, MOST_PAIRS = 1000;
 /** Fewer compared tests than this say too little to show a score. */

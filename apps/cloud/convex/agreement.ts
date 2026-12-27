@@ -11,7 +11,7 @@ export const LEAST_RESULTS = 5;
 const NEWEST = 40;
 
 /** What the simulated people did that stands beside each real measure. */
-export const SIM_OF: Record<string, Signal | null> = { openRate: "opened", clickRate: "clicked", replyRate: "replied", conversionRate: "acted", engagementRate: "engaged", winner: null, other: null };
+export const SIM_OF: Record<string, Signal | null> = { openRate: "opened", clickRate: "clicked", replyRate: "replied", conversionRate: "acted", engagementRate: "engaged", soldRate: null, chosenRate: null, winner: null, other: null };
 
 /** Counts from 0 up to the number of people who finished, and people named once each, those who did it among those who count. */
 export function soundSignals(s: Signals): boolean {

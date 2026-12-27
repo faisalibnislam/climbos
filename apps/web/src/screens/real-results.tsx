@@ -25,10 +25,10 @@ function useSides(pair: string | null, sides: number) {
 }
 
 /** What really happened, beside what the simulated people did. Rates are listed, never turned into a forecast. */
-export function RealResults({ uuid, pair, title = "" }: { uuid: string; pair: string | null; /** What the test’s subject is called: an email’s subject line. */ title?: string }) {
+export function RealResults({ uuid, pair, title = "", battle = false }: { uuid: string; pair: string | null; /** Buyers chose between several websites, which no ad account knows of. */ battle?: boolean; /** What the test’s subject is called: an email’s subject line. */ title?: string }) {
   const { team, role } = useApp(), w = useWords(), { data, error } = useData("outcomes.forRun", { team, uuid }), compared = useSides(pair, data?.sides ?? 0), names = compared?.names;
   const [picked, setPicked] = useState<Measure | null>(null), [typed, setTyped] = useState(""), [gone, setGone] = useState<string | null>(null), [won, setWon] = useState<number | null>(null), [note, setNote] = useState("");
-  const { busy, error: failed, act } = useAct(), type = (data?.subject ?? "website") as SubjectType, options = measuresFor(type, names?.size ?? 0), measure = picked && options.includes(picked) ? picked : options[0]!;
+  const { busy, error: failed, act } = useAct(), type = (data?.subject ?? "website") as SubjectType, options = measuresFor(type, names?.size ?? 0, battle), measure = picked && options.includes(picked) ? picked : options[0]!;
   const sides = [...(names?.keys() ?? [])], side = won !== null && sides.includes(won) ? won : sides[0], called = (n: number) => names?.get(n) ?? `Side ${n + 1}`;
   // Nothing is a rate until someone types one: an empty field isn’t 0%.
   const rate = readNumber(typed), value = rate === null ? null : Math.min(100, rate);
@@ -49,9 +49,9 @@ export function RealResults({ uuid, pair, title = "" }: { uuid: string; pair: st
             </Row>
           ))}
           {data.grade !== null && <Row title={`${w.Many}’ grade: ${Math.round(data.grade)}`} note={`What the simulated ${w.many} said, beside what happened.`} />}
-          {!data.outcomes.length && <Row title="Nothing added yet" note={nothingYet(type, names.size)} />}
+          {!data.outcomes.length && <Row title="Nothing added yet" note={nothingYet(type, names.size, battle)} />}
         </>}
-        {data && compared && <FetchResults uuid={uuid} type={type} subject={title} sides={compared.tests} added={again} />}
+        {data && compared && !battle && <FetchResults uuid={uuid} type={type} subject={title} sides={compared.tests} added={again} />}
         {spends(role) && data && names && <div className="flex flex-wrap items-center gap-2 p-4">
           <Select label="What happened" value={measure} options={options} title={(m) => measureName(m, type)} onChange={setPicked} className="w-44" />
           {isRate(measure) && <span className="flex items-center gap-1.5"><Field label="Rate in percent" inputMode="decimal" placeholder="2.5" maxLength={6} value={typed} onChange={setTyped} onBlur={() => setTyped(value === null ? "" : String(value))} className="!w-20 text-right tabular-nums" /><span className="text-fg-2">%</span></span>}

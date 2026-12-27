@@ -177,7 +177,7 @@ function Overview({ run, id: uuid, info, go, at, testFully }: { run: Run; id: st
             <div className="min-w-0"><Parts html={rest ?? html} run={run} info={info} go={go} /></div>
           </div>
         </div>}
-        {!battle && <RealResults uuid={info.uuid} pair={info.pair ?? null} title={run.setup.subject?.title} />}{run.setup.quick && <QuickNext run={run} onClick={testFully} />}
+        <RealResults uuid={info.uuid} pair={info.pair ?? null} title={run.setup.subject?.title} battle={battle} />{run.setup.quick && <QuickNext run={run} onClick={testFully} />}
       </div></div>
     </div>
   );

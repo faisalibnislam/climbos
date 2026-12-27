@@ -454,7 +454,7 @@ export default defineSchema({
   // What really happened after a test: a rate, or which side won. Kept next to the readers' grade, never turned into a forecast.
   outcomes: defineTable({
     team: v.id("teams"), run: v.id("runs"),
-    measure: v.union(v.literal("openRate"), v.literal("clickRate"), v.literal("replyRate"), v.literal("conversionRate"), v.literal("engagementRate"), v.literal("winner"), v.literal("other")),
+    measure: v.union(v.literal("openRate"), v.literal("clickRate"), v.literal("replyRate"), v.literal("conversionRate"), v.literal("engagementRate"), v.literal("soldRate"), v.literal("chosenRate"), v.literal("winner"), v.literal("other")),
     /** A rate, in percent. */ value: v.optional(v.number()),
     /** For "winner": the side that really won. Side 0 is the team's own. */ winnerSide: v.optional(v.number()),
     note: v.string(), by: v.id("users"), at: v.number(),

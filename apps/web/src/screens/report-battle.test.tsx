@@ -43,6 +43,12 @@ describe("the report in the app", () => {
 });
 
 describe("the share dialog", () => {
+  test("its real results start with what real people chose, never with a conversion rate or an ad account", async () => {
+    server.answer = (fn) => (fn === "outcomes.forRun" ? { subject: "website", side: 0, sides: 0, signals: { people: 6, acted: 4 }, grade: null, outcomes: [], canRemoveAny: false } : null);
+    // A team of its own, since the app shows at once what it knew of a test before.
+    history.replaceState(null, "", "/app/tests/me"); await draw(<Team team="t9"><Report run={six()} info={info} testAgain={() => {}} testFully={() => {}} /></Team>); await act(async () => { await new Promise((r) => setTimeout(r, 40)); });
+    expect(shown()).toContain("such as how many real people chose it"); expect(find("combobox", "What happened")!.textContent).toContain("Chosen by real people"); expect(shown()).not.toMatch(/Conversion rate|Google Ads/);
+  });
   test("offers only the parts a battle has, on the link and in an export, and all of them are every part", async () => {
     server.answer = (fn: string) => (fn === "shares.of" ? { share: "s".repeat(24), host: null, parts: null, hidesNames: false } : null);
     const four = "Overview and charts and 3 more", offered = async (label: string) => { await click("combobox", label); return [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent); }, PARTS = ["Overview and charts", "Findings and what works", "Buyers and their steps", "Questions and unsure findings"];
