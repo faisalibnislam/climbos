@@ -42,7 +42,7 @@ export function forms(all: [form: string, kind: Kind][]): Kind {
 }
 
 /** One of a kind's own questions: what somebody mutters, how they feel, and what this question asks. Nobody can leave at it. `mood` says what the feeling is about. */
-export const question = (asked: string, mood: string, own: Record<string, Schema> = {}, comment = "What goes through their head, in plain words, one or two short sentences") => ({ name: "act", description: asked, strict: true, input_schema: object({ comment: string(comment), mood: { ...(text.act.input_schema.properties.mood as unknown as Schema), description: mood }, ...own }) }) as unknown as typeof text.act;
+export const question = (asked: string, mood: string, own: Record<string, Schema> = {}, comment = "What goes through their head, in plain words, one or two short sentences") => ({ name: "act", description: `${asked} Every answer is this person speaking, so they say “I” and never “he” or “she” of themselves.`, strict: true, input_schema: object({ comment: string(comment), mood: { ...(text.act.input_schema.properties.mood as unknown as Schema), description: mood }, ...own }) }) as unknown as typeof text.act;
 /** What the kinds with questions of their own say about honesty, after what is theirs. `voice` is whom people sound like, `unlike` whom not. */
 export const honest = (first: string, voice: string, unlike: string, more: string[] = []) => `Being honest
 - ${first}

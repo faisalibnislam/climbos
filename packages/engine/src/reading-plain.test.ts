@@ -144,6 +144,14 @@ describe("the words beside a finding", () => {
     expect((await write("I loved the boat words.")).findings[0]!.evidence[0]).not.toHaveProperty("words");
     expect((await write(step.act.comment)).findings[0]!.evidence[0]).toMatchObject({ words: step.act.comment });
   });
+  test("have no quotation mark that opens or closes nothing", async () => {
+    v.interview!.worst = "'Skeg' and \"chandler's\" I had to guess at. \"Seals,\" he said.";
+    expect((await write("\"chandler's\" I had to guess at.")).findings[0]!.evidence[0]!.words).toBe("\"chandler's\" I had to guess at.");
+    expect((await write("Skeg' and \"chandler's")).findings[0]!.evidence[0]!.words).toBe("Skeg' and chandler's");
+    const line = "\"He switched it off.", f = run.analysis!.findings[0]!, at = f.evidence[0]!, part = run.visits.find((x) => x.id === at.visitor)!.steps[at.step]!.part!, said = { ...material, pieces: material.pieces.map((p, i) => (i === part - 1 ? { ...p, text: `${p.text}\n"He switched it off. It ran like a clock."` } : p)) };
+    const a = await new E.Analyst({ async send() { return reply({ items: [{ finding: f.id, shown: "yes", why: "It does.", cause: "real", quote: line, same_as: 0 }] }); } }, "claude-opus-5-5", signal).secondLook(run, { ...run.analysis!, findings: [f] }, async () => null, undefined, [], said);
+    expect(a.findings[0]!.evidence.flatMap((x) => x.quote ?? [])).toEqual(["He switched it off."]);
+  });
   test("stand alone in the report, without everything else they said there", () => {
     const issue = "Three other things that got in the way.", said = { ...run, visits: run.visits.map((x) => (x.id === v.id ? { ...x, steps: x.steps.map((s) => ({ ...s, act: { ...s.act, issue } })) } : x)), analysis: { ...run.analysis!, findings: [{ ...finding("F1", "T", { detail: "D", recommendation: "R", visitors: [], evidence: [] }), visitors: [v.id], evidence: [{ visitor: v.id, step: 1, words: "The boat words, one after another." }] }] } } as E.Run;
     const html = E.reportHtml(said), found = html.slice(html.indexOf('id="F1"'), html.indexOf("</article>", html.indexOf('id="F1"')));
@@ -153,7 +161,7 @@ describe("the words beside a finding", () => {
 });
 
 describe("who liked it", () => {
-  const { run } = article();
+  const full = novel().run, run = { ...full, visits: E.completed(full) };
   const with_ = (marks: [number, E.Leave][]) => text(E.whoFor({ ...run, visits: run.visits.slice(0, marks.length).map((v, i) => ({ ...v, leaveReason: marks[i]![1], steps: v.steps.map((s) => ({ ...s, act: { ...s.act, want: marks[i]![0] } })), interview: { ...v.interview!, would_return: marks[i]![0] } })) } as E.Run));
   test("nobody is said to have liked a work that everybody disliked", () => {
     const t = with_([[1, "lost_trust"], [1, "seen_enough"], [2, "seen_enough"], [1, "seen_enough"]]);
@@ -169,6 +177,11 @@ describe("who liked it", () => {
     const t = with_([[2, "lost_trust"], [2, "seen_enough"], [2, "seen_enough"], [1, "seen_enough"]]), names = run.visits.map((v) => v.persona.name);
     expect(t.indexOf(names[1]!)).toBeLessThan(t.indexOf(names[0]!));
   });
+  test("nobody with the best mark stands among those who liked it least", () => {
+    const t = with_([[4, "seen_enough"], [4, "seen_enough"], [4, "seen_enough"], [2, "seen_enough"]]), least = t.slice(t.indexOf("Liked it least")), names = run.visits.map((v) => v.persona.name);
+    expect(least).toContain(names[3]!);
+    for (const n of names.slice(0, 3)) expect(least).not.toContain(n);
+  });
   test("a real difference is still shown as most and least", () => expect(with_([[5, "seen_enough"], [4, "seen_enough"], [2, "seen_enough"], [1, "bored"]])).toMatch(/Liked it most.*Liked it least/));
 });
 
@@ -177,6 +190,7 @@ describe("words that lost people", () => {
   test("are one line for the same word, however much was said around it", () => {
     expect(lost(["sound", "skeg"], ["the sound", "the cake corner"], ["\"the cake corner\" at the end", "Skeg: no idea"])).toEqual([["skeg", 2], ["sound", 2], ["the cake corner", 2]]);
   });
+  test("are one line for a sentence and the piece of it that somebody else named", () => expect(lost(["Seals,\" he said. \"He could never go past seals"], ["He could never go past seals"], ["go past seals"]).map(([, n]) => n)).toEqual([3]));
   test("two words that only share a piece stay two", () => expect(lost(["port"], ["support"])).toHaveLength(2));
 });
 
@@ -197,6 +211,7 @@ describe("a slogan by itself", () => {
 });
 
 describe("an idea", () => {
+  test("is answered by people as themselves, never about them", () => { for (const q of Object.values(E.kindOf(T.pricing().run.setup).reads!.turns!)) expect(q.description).toContain("say “I”"); });
   test("says how many of those who wouldn't change never had the trouble", () => {
     const { run } = T.idea(), all = E.completed(run), set = (v: E.Visit, i: number): E.Visit => ({ ...v, steps: v.steps.map((s) => ({ ...s, act: { ...s.act, answers: { ...s.act.answers, ...(s.act.answers?.often ? { often: i < 2 ? "never" : "often" } : {}), ...(s.act.answers?.switches ? { switches: "no" } : {}) } } })) });
     const html = text(E.reportHtml({ ...run, visits: all.map(set) } as E.Run));

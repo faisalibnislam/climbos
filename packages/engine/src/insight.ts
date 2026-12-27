@@ -219,14 +219,14 @@ function wordAlone(raw: string): string {
   return (inside ?? t).replace(/^[“"'‘]+|[”"'’.]+$/g, "").replace(/\s*\(.*\)$/, "").trim();
 }
 /** How two people's words for the same thing are told to be one: without case and an article in front. */
-const wordKey = (word: string) => word.toLowerCase().replace(/^(?:the|a|an)\s+(?=\S)/, "");
+const wordKey = (word: string) => word.toLowerCase().replace(/[“”"„«».,;:!?…]+/g, " ").replace(/\s+/g, " ").trim().replace(/^(?:the|a|an)\s+(?=\S)/, "") || word.toLowerCase();
 export function confusingWords(run: Run): Word[] {
   const found = new Map<string, Word>();
   for (const v of completed(run)) for (const raw of v.interview!.confusing_words) {
     const word = wordAlone(raw), own = wordKey(word);
     if (!word || word.length > 60) continue;
-    // Of a few words together, the shorter one says it: “the cake corner” and “the cake corner at the end”.
-    const key = [...found.keys()].find((k) => { const [short, long] = k.length < own.length ? [k, own] : [own, k]; return short === long || (long.startsWith(`${short} `) && short.split(" ").length > 2); }) ?? own;
+    // Of a few words together, the shorter one says it: “the cake corner left there” and “the cake corner left there at the end”.
+    const key = [...found.keys()].find((k) => { const [short, long] = k.length < own.length ? [k, own] : [own, k]; return short === long || (short.split(" ").length > 2 && ` ${long} `.includes(` ${short} `)); }) ?? own;
     const w = found.get(key) ?? { word, who: [], pages: (run.audit?.pages ?? []).filter((p) => p.text.toLowerCase().includes(word.toLowerCase())).map((p) => p.title || p.url) };
     if (!w.who.includes(v)) w.who.push(v);
     // The checked text has only what a page showed when it opened. The visitor may have met the word later and said so.

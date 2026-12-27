@@ -244,6 +244,8 @@ ${whole ? `- What isn't in the text given isn't in the ${kind.noun}, so a findin
 const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
 /** The most letters of a work that a report quotes at once. */
 const MOST_QUOTE = 280;
+/** Without a double quotation mark that has no other: a sentence cut out of somebody's speech keeps only one of the two. */
+const paired = (t: string): string => { const marks = t.match(/[“”"]/g) ?? []; return marks.length % 2 ? (marks.length === 1 ? t.replace(/[“”"]/, "") : /^[“"]/.test(t) ? t.slice(1) : /[”"]$/.test(t) ? t.slice(0, -1) : t).trim() : t; };
 /** Text as it is compared: one space between words, and quote marks and dashes alike, whichever kind they are. */
 const same = (t: string) => t.replace(/[“”„«»]/g, '"').replace(/[‘’]/g, "'").replace(/[–—]/g, "-").replace(/\s+/g, " ").trim().toLowerCase();
 /** What is said or sung in one part, as the listening service heard it. Everything else in the part is that service's own description. */
@@ -260,7 +262,7 @@ function quotedIn(run: Run, f: Finding, quote: string, m: Material): Finding["ev
   const first = [...sentences.segment(words.replace(/\s+/g, " ").trim().replace(/^>\s*/, ""))].map((s) => s.segment.trim()).find(Boolean) ?? "", one = first.length > MOST_QUOTE ? `${cutUnits(first, MOST_QUOTE - 1).replace(/\s+\S*$/, "")}` : first;
   const where = (has: (p: Piece) => string) => (one.length < 3 ? -1 : f.evidence.findIndex((x) => { const n = run.visits.find((v) => v.id === x.visitor)?.steps[x.step]?.part, p = n ? m.pieces[n - 1] : undefined; return p !== undefined && same(has(p)).includes(same(one)); }));
   const all = (p: Piece) => `${p.text}\n${p.heard ?? ""}`, own = where(media ? saidIn : all), at = own < 0 && media ? where(all) : own;
-  return at < 0 ? f.evidence : f.evidence.map((x, i) => (i === at ? { ...x, [own < 0 ? "on" : "quote"]: one === first ? one : `${one}…` } : x));
+  return at < 0 ? f.evidence : f.evidence.map((x, i) => (i === at ? { ...x, [own < 0 ? "on" : "quote"]: paired(one === first ? one : `${one}…`) } : x));
 }
 
 export class Analyst {
@@ -746,10 +748,11 @@ const named = (name: string) => name.toLowerCase().replace(/\s+/g, " ").replace(
 
 /** What the writer copied from somebody's record, as long as they said it at that step or when it was over. Null when they didn't. */
 function theirWords(run: Run, visitor: string, step: number, words: string): string | null {
-  const v = run.visits.find((x) => x.id === visitor), a = v?.steps[step]?.act, i = v?.interview, w = words.replace(/\s+/g, " ").trim().replace(/^[“"]|[”"]$/g, "").trim();
+  const v = run.visits.find((x) => x.id === visitor), a = v?.steps[step]?.act, i = v?.interview, w = words.replace(/\s+/g, " ")
+    .trim().replace(/^[“"]([^“”"]*)[”"]$/, "$1").trim();
   if (!a || w.length < 3) return null;
   const all = [a.comment, a.issue, a.works, ...Object.values(a.answers ?? {}).flatMap((x) => (typeof x === "string" ? [x] : Array.isArray(x) ? x.map((y) => (typeof y === "string" ? y : Object.values(y).join(" "))) : [])), ...(i ? [i.worst, i.best, i.one_change, i.trust_reason, i.purpose] : [])];
-  return all.some((t) => t && same(t).includes(same(w))) ? w : null;
+  return all.some((t) => t && same(t).includes(same(w))) ? paired(w) : null;
 }
 /** Keeps only references that exist, so every count and quote in the report comes from a real record. */
 export function clean(r: Draft, run: Run, site: Site, previous?: Analysis): Analysis {

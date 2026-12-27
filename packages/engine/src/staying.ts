@@ -162,7 +162,7 @@ export function whoFor(run: Run, from?: FaceSource): string {
     groups.length && !apart ? "No group liked it clearly more than another." : "",
     taste ? `${plural(taste, w.one)} stopped because it isn’t for them. That is no fault of the ${w.thing}.` : "",
   ].filter(Boolean).join(" ");
-  return block("Who it is for", "How much each one wanted to go on, and whether they would want more, as one mark out of 5.", `<div class=rf-two>${side(alike ? "What spoke for it" : cold ? "Closest to liking it" : "Liked it most", top, order.slice(0, each), (v) => v.interview!.best)}${side(alike ? "What spoke against it" : "Liked it least", low, order.slice(-each).reverse(), (v) => v.interview!.worst)}</div>${notes ? `<p class=rf-taste>${e(notes)}</p>` : ""}`);
+  return block("Who it is for", "How much each one wanted to go on, and whether they would want more, as one mark out of 5.", `<div class=rf-two>${side(alike ? "What spoke for it" : cold ? "Closest to liking it" : "Liked it most", top, order.slice(0, each), (v) => v.interview!.best)}${side(alike ? "What spoke against it" : "Liked it least", low, order.slice(-each).filter((v) => alike || cold || best - liking(v) >= SAME).reverse(), (v) => v.interview!.worst)}</div>${notes ? `<p class=rf-taste>${e(notes)}</p>` : ""}`);
 }
 
 // Versions of one work
