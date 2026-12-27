@@ -3,7 +3,7 @@ import "server-only";
 import { CREDIT, DOLLAR } from "@climbos/cloud/money";
 import type { Result } from "@climbos/cloud/client";
 import { cloud, CloudError, site } from "./cloud";
-import { builtIn, isComplete, journey, journeySteps, KINDS, messageMatch, sideNames, noGrade, versionLabels, versionsVerdict, versus, versusMany } from "@climbos/engine";
+import { builtIn, isComplete, journey, journeySteps, KINDS, messageMatch, sideNames, noGrade, versionLabels, versionsVerdict, versus, versusMany, withoutRivals, type Analysis } from "@climbos/engine";
 import { journeyNow } from "@/lib/journey";
 import { answerOf } from "./people";
 import { pairOf } from "./report";
@@ -28,7 +28,7 @@ export const shape = (r: Summary) => ({
   id: r.uuid, website: r.project ? null : r.host, /** Where it belongs: a website, or a project that is only a name. */ project: { id: r.host, name: r.project ?? r.host },
   /** The website itself, or a type such as coldEmail, which can belong to a website too. */ tested: r.subject ?? "website", name: r.name ?? r.title ?? null,
   /** Who was sent, and the audience test it is part of, whose tests share it. */ group: r.audience && { id: r.audience.set, name: r.audience.name }, study: r.study, status: r.status, paused_because: r.pause ?? null, created_at: new Date(r.date).toISOString(), updated_at: new Date(r.updatedAt).toISOString(),
-  visitors: r.visitors, visitors_done: r.done, score: r.score === null ? null : Math.round(r.score), headline: r.headline, credits_used: taken(r.charged), credits_limit: taken(r.limit),
+  visitors: r.visitors, visitors_done: r.done, score: r.score === null ? null : Math.round(r.score), /** A shelf's may name a real rival, so it is told only with the report, where that has its letter. */ headline: r.subject === "shelf" ? null : r.headline, credits_used: taken(r.charged), credits_limit: taken(r.limit),
   kind: r.kind, schedule: r.schedule, comparison: r.pair && { id: r.pair, side: r.relation === "campaign" ? (["ad", "page", "emails"][r.side ?? 0] ?? "other") : r.relation === "adToPage" ? (r.side === 0 ? "ad" : "landing_page") : r.side === 0 ? "yours" : "other", what: r.relation },
 });
 const all = (w: Who) => ({ token: w.token, team: null });
@@ -51,7 +51,7 @@ export async function ask(w: Who, uuid: string, visitor: string, question: strin
   return { visitor: visit.persona.name, answer };
 }
 export async function compare(w: Who, id: string) {
-  const { a, b, more, relation, sides, counted, names: named } = await pairOf(all(w), id), names = named ?? sideNames(a, b, relation, more), [first, second] = names;
+  const pair = await pairOf(all(w), id), { relation, sides, counted, names: named } = pair, a = withoutRivals(pair.a), b = withoutRivals(pair.b), more = pair.more.map(withoutRivals), names = named ?? sideNames(a, b, relation, more), [first, second] = names;
   if (relation === "adToPage") {
     const j = journey(a, b), now = j && journeyNow(sides[0], sides[1], { ...j, ad: a }), match = messageMatch(a);
     return j && now && {
@@ -89,13 +89,14 @@ export async function list(w: Who, o: { before?: number; limit?: number }) {
 }
 export async function get(w: Who, uuid: string) {
   const r = await cloud("runs.get", { ...all(w), uuid });
-  const { competitor, ...result } = resultOf(r);
-  return { ...shape(r), ...(competitor ? { competitor } : {}), result };
+  const { competitor, ...result } = resultOf(r, "shared");
+  return { ...shape(r), ...headlineOf(r, result), ...(competitor ? { competitor } : {}), result };
 }
+const headlineOf = (r: Summary, result: { analysis: Analysis | null }) => (r.subject === "shelf" && result.analysis ? { headline: result.analysis.headline } : {});
 /** The same for a chat app, which reads all of it: with the people, and without the checks that passed. */
 export async function read(w: Who, uuid: string) {
-  const r = await cloud("runs.get", { ...all(w), uuid }), { competitor, ...result } = resultOf(r);
-  return { ...shape(r), ...(competitor ? { competitor } : {}), link: `${site()}/app/tests/${r.uuid}`, result: { ...result, ...chatReport(assemble(r)) } };
+  const r = await cloud("runs.get", { ...all(w), uuid }), { competitor, ...result } = resultOf(r, "shared");
+  return { ...shape(r), ...headlineOf(r, result), ...(competitor ? { competitor } : {}), link: `${site()}/app/tests/${r.uuid}`, result: { ...result, ...chatReport(withoutRivals(assemble(r))) } };
 }
 export async function control(w: Who, uuid: string, command: "pause" | "resume" | "finish" | "cancel", limit?: number) {
   return shape(await cloud("runs.control", { ...all(w), uuid, command, limit: limit === undefined ? undefined : Math.round(limit * DOLLAR) }));

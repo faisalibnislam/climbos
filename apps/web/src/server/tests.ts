@@ -6,7 +6,7 @@ import { DOLLAR } from "@climbos/cloud/money";
 import { limitSaid } from "@/lib/format";
 import { costsOf, readingOf } from "@/lib/costs";
 import { confirmCost, confirmReading, meanReading, readingCost, roomFor, siteCost, type Reading } from "@/lib/more-cost";
-import { adSummary, sheetText, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isMore, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit, likelyVisit, NETS, PLACES, SCHOOLING, TOPICS, type Topic, takesBlanks, fillAd } from "@climbos/engine";
+import { adSummary, sheetText, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isMore, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit, likelyVisit, NETS, PLACES, SCHOOLING, TOPICS, type Topic, takesBlanks, fillAd, withoutRivals, type Where } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
 import { EMAILS, MOST_FILES, MOST_MEDIA_FILES, MOST_SHELF_FILES, mimeOf } from "@climbos/cloud/uploads";
 import { decodeHtml, emailOf, htmlInCharset, previewOf, textOf, titleOf, TOO_BIG, type Email, type EmailFile } from "@climbos/email";
@@ -14,6 +14,7 @@ import { z } from "zod";
 import type { Args, Result } from "@climbos/cloud/client";
 import { isNamed } from "@climbos/cloud/named";
 import { homed, homeOf } from "./home";
+import { partsReport } from "./parts-report";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { adSubject, anotherPage, checkedAd, pageFits, type AdStart, type Kept } from "./ad-start";
 import { adShare, audienceShares, pageCost, writingCost } from "@/lib/ad-limits";
@@ -965,16 +966,16 @@ export function assemble(stored: { body: string; visits: { visit: string; body: 
   run.visits = everyVisit(run.setup, stored.visits.map((v) => JSON.parse(v.body) as Visit));
   return run;
 }
-/** A stored test's result as the assistant and programs read it, with a word when the site is a competitor's. */
-export const resultOf = (stored: Parameters<typeof assemble>[0] & { competitor?: boolean }) => ({ ...summaryOf(assemble(stored)), ...(stored.competitor ? { competitor: "This is a competitor’s website that the team watches, not its own. The team can’t fix what is found here." } : {}) });
+/** A stored test's result as the assistant and programs read it, with a word when the site is a competitor's. Programs get it as it leaves the app (`shared`): no real rival is named in it. */
+export const resultOf = (stored: Parameters<typeof assemble>[0] & { competitor?: boolean }, where: Where = "team") => ({ ...summaryOf(where === "shared" ? withoutRivals(assemble(stored)) : assemble(stored), where), ...(stored.competitor ? { competitor: "This is a competitor’s website that the team watches, not its own. The team can’t fix what is found here." } : {}) });
 /** What the API and MCP answer for a finished test: the findings, without every step of every visit. A search ad and an email add what people did there and what that can't tell. */
 /** How far people got in a deck or a proposal, in the report's own words. Null for every other test. */
 const sheetsOf = (run: Run) => { const t = sheetText(run); return t && { readers: t.readers, reached_the_last: t.finished, [`${t.one}s`]: t.sheets.map((s) => ({ number: s.n, title: s.title || null, says: s.says })), notes: t.notes }; };
-export function summaryOf(run: Run) {
+export function summaryOf(run: Run, where: Where = "team") {
   const kind = kindOf(run.setup), note = kind.caveat ?? null;
   return {
     site: run.site ?? null, quick_check: run.setup.quick === true, mode: title("mode", run.setup.mode), task: run.setup.task || null, visitors: run.setup.personas.length, finished: completed(run).length,
     analysis: run.analysis ?? null, technical: run.audit?.checks ?? null, failure: run.failure ?? null,
-    ...(kind.serp ? { searchers: adSummary(run), headlines: headlineTable(run), no_grade: noGrade(run), note } : kind.inbox ? { readers: inboxSummary(run), note } : kind.scene ? { ...(sheetsOf(run) ? { how_far_readers_got: sheetsOf(run) } : {}), no_grade: noGrade(run), note } : {}),
+    ...(kind.serp ? { searchers: adSummary(run), headlines: headlineTable(run), no_grade: noGrade(run), note } : kind.inbox ? { readers: inboxSummary(run), note } : kind.scene ? { ...(sheetsOf(run) ? { how_far_readers_got: sheetsOf(run) } : {}), no_grade: noGrade(run), note } : kind.reads ? { ...partsReport(run, where), no_grade: noGrade(run), note } : {}),
   };
 }
