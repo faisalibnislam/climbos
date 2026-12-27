@@ -171,7 +171,8 @@ async function main() {
   // The hill in each of its places, and the lists beside it.
   await visit("Home", "/app", () => page.getByRole("region", { name: "What needs you" }));
   await visit("One website", "/app/projects/tidypots.example", () => page.locator("main").getByText("tidypots.example"));
-  await visit("New test, who goes", "/app/new?step=2", () => page.getByRole("heading", { name: "Who goes" }));
+  // The post from before is still in the form, so its own words stand here. An empty form would say “Who goes”.
+  await visit("New test, who goes", "/app/new?step=2", () => page.getByRole("heading", { name: "Who sees it" }));
   await visit("One step", `/app/tests/${backend.run}?at=0`, () => page.locator("main").getByText("tidypots.example"));
   await visit("People", "/app/visitors", () => page.getByRole("button", { name: "Edit group" }));
   await visit("Problems", "/app/problems", () => page.getByRole("heading", { name: "Problems" }));
