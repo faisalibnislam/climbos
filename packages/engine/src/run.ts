@@ -40,6 +40,8 @@ export const usualReason = (kind: Kind, subject?: Subject) => kind.usual?.(subje
 /** How long a test tries again while Claude can't answer, before it waits for its owner, and the pauses between the tries. */
 export const BUSY = { most: 4 * 60_000, waits: [5000, 10_000, 20_000, 30_000] };
 
+/** What a host gives the engine to work with. */
+export type EngineTools = { brain: Brain; browsers: Browsers; audit: Auditor; /** Told when climbOS's own machine cut a visit short, so somebody hears of it. */ ours?: (e: OwnFault) => void; /** For a test that goes on after its page was checked: throws when nobody may be sent there any more. */ again?: (setup: Setup, signal: AbortSignal) => Promise<void>; store: Store; /** The blanks only the sender could fill in, and the text they are in. */ blanks?: (signal: AbortSignal) => Promise<{ blanks: Blank[]; text: string }>; previous?: Run; /** What the team found useful, by finding area. */ leanings?: Leaning[]; /** Shorter in climbOS's own tests. */ busy?: typeof BUSY };
 export class RunEngine {
   pause: Pause | null = null;
   progress: Progress | null = null;
@@ -57,7 +59,7 @@ export class RunEngine {
 
   private playing = false;
 
-  constructor(readonly run: Run, private tools: { brain: Brain; browsers: Browsers; audit: Auditor; /** Told when climbOS's own machine cut a visit short, so somebody hears of it. */ ours?: (e: OwnFault) => void; /** For a test that goes on after its page was checked: throws when nobody may be sent there any more. */ again?: (setup: Setup, signal: AbortSignal) => Promise<void>; store: Store; /** The blanks only the sender could fill in, and the text they are in. */ blanks?: (signal: AbortSignal) => Promise<{ blanks: Blank[]; text: string }>; previous?: Run; /** What the team found useful, by finding area. */ leanings?: Leaning[]; /** Shorter in climbOS's own tests. */ busy?: typeof BUSY }) { if (run.ending) { this.ending = true; this.visitors.abort(new Stopped()); } }
+  constructor(readonly run: Run, private tools: EngineTools) { if (run.ending) { this.ending = true; this.visitors.abort(new Stopped()); } }
 
   // Control
 
