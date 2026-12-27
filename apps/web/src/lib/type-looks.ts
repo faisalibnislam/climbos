@@ -30,6 +30,10 @@ const LOOKS: Partial<Record<SubjectType, Look>> = {
   script: { title: "Script", note: "Viewers get it scene by scene and stop where it would have lost them", short: "Film, TV or stage", icon: "clapperboard" },
   videoScript: { title: "Video script", note: "Viewers hear it part by part, starting with the opening", short: "Video, podcast, ad", icon: "microphone-lines" },
   article: { title: "Article", note: "Readers meet the headline, then read on or leave", short: "Article, essay, post", icon: "memo" },
+  video: { title: "Video", note: "Viewers pick it, or it starts by itself, and leave when they would", short: "YouTube, short, other", icon: "film" },
+  song: { title: "Song", note: "Listeners meet it in a playlist, and skip it when they would", short: "Sung or instrumental", icon: "music" },
+  spoken: { title: "Podcast or audiobook", note: "Listeners put on an episode or a chapter, and switch it off when they would", short: "Episode or chapter", icon: "headphones" },
+  audioAd: { title: "Audio ad", note: "It plays between two songs, and listeners say whose ad it was", short: "Jingle, voice-over, ad", icon: "radio" },
   support: { title: "Support replies", note: "The customer who asked reads the reply", short: "Read by customers", icon: "headset" },
 };
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

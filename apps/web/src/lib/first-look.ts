@@ -1,14 +1,16 @@
-// The first look of a test of writing: the title and cover among seven made-up others, in six orders, so nobody's place in the picture decides. Drawn in the person's own browser.
+// The first look of a test of writing, video or sound: the title and cover among seven made-up others, in six orders, so nobody's place in the picture decides. Drawn in the person's own browser.
 // The others come from neighbors.json, whose titles are invented. Their covers are drawn from shapes and colours, and so is the tested one's when it has none, so all look equally finished.
 import { fnv1a, type WritingForm } from "@climbos/engine";
+import type { MediaForm } from "./media-words";
 import { lookFile, ORDERS } from "./writing-words";
 
 export type Neighbor = { title: string; line: string };
 export type Neighbors = Record<string, Neighbor[]>;
-/** How a form is met: books on a table, posters on a wall, videos or episodes in a list, or headlines in a list. */
-export type Look = "books" | "posters" | "videos" | "episodes" | "headlines";
-const LOOKS: Record<WritingForm, Look | null> = { novel: "books", shortStory: "books", children: "books", film: "posters", tv: "posters", stage: "posters", video: "videos", podcast: "episodes", /* Nobody picks an ad. */ ad: null, article: "headlines", essay: "headlines", post: "headlines" };
-export const lookOf = (form: string): Look | null => LOOKS[form as WritingForm] ?? null;
+/** How a form is met: books on a table, posters on a wall, videos, episodes or songs in a list, or headlines in a list. */
+export type Look = "books" | "posters" | "videos" | "episodes" | "songs" | "headlines";
+const LOOKS: Record<WritingForm | MediaForm, Look | null> = { novel: "books", shortStory: "books", children: "books", film: "posters", tv: "posters", stage: "posters", video: "videos", podcast: "episodes", /* Nobody picks an ad. */ ad: null, article: "headlines", essay: "headlines", post: "headlines",
+  youtube: "videos", /* It starts by itself. */ short: null, /* It was sent to them, or stood on a page. */ other: null, vocals: "songs", instrumental: "songs", episode: "episodes", chapter: "books", /* Nobody picks these either. */ jingle: null, voiceover: null };
+export const lookOf = (form: string): Look | null => LOOKS[form as keyof typeof LOOKS] ?? null;
 
 /** The genres a form offers. `id` is their list in neighbors.json, and `title` is what readers are told, such as “It was among the books under Romance”. The last is used when none is chosen. */
 type Genre = { id: string; title: string };
@@ -16,8 +18,10 @@ const BOOKS: Genre[] = [{ id: "book/crime", title: "Crime and thriller" }, { id:
 const SCREEN: Genre[] = [{ id: "screen/thriller", title: "Thriller" }, { id: "screen/comedy", title: "Comedy" }, { id: "screen/fantastic", title: "Fantasy and science fiction" }, { id: "screen/drama", title: "Drama" }];
 const TALK: Genre[] = [{ id: "talk/howto", title: "How-to" }, { id: "talk/work", title: "Work and money" }, { id: "talk/science", title: "Science and nature" }, { id: "talk/stories", title: "People and stories" }];
 const READ: Genre[] = [{ id: "read/work", title: "Work and money" }, { id: "read/living", title: "Health and living" }, { id: "read/technology", title: "Science and technology" }, { id: "read/culture", title: "Culture and opinion" }];
+/** Of a song it is what the playlist is for. */
+const SONGS: Genre[] = [{ id: "song/quiet", title: "A quiet evening" }, { id: "song/focus", title: "Working or studying" }, { id: "song/party", title: "A party" }, { id: "song/road", title: "A long drive" }];
 const CHILDREN: Genre[] = [{ id: "book/children", title: "Children’s books" }];
-const GENRES: Record<Look, Genre[]> = { books: BOOKS, posters: SCREEN, videos: TALK, episodes: TALK, headlines: READ };
+const GENRES: Record<Look, Genre[]> = { books: BOOKS, posters: SCREEN, videos: TALK, episodes: TALK, songs: SONGS, headlines: READ };
 export const genresOf = (form: string): Genre[] => { const look = lookOf(form); return form === "children" ? CHILDREN : look ? GENRES[look] : []; };
 
 /** How many others there are. */
@@ -158,9 +162,9 @@ function table(c: Ctx, all: Thing[], look: Look, lines: boolean, bright: boolean
     if (lines && t.line) write(c, t.line, { ...at, y: end + 4 }, { size: 16, most: 3, font: SANS, color: books ? "#5c5046" : "#c0c4c9", center: true });
   });
 }
-/** Eight rows under each other: videos and episodes with their picture, or headlines alone. */
+/** Eight rows under each other: videos, episodes and songs with their picture, or headlines alone. */
 function list(c: Ctx, all: Thing[], look: Look, lines: boolean) {
-  const row = HEIGHT / 8, pic = look === "videos" ? 178 : look === "episodes" ? 100 : 0, x = 60 + (pic ? pic + 26 : 0), w = WIDTH - 60 - x;
+  const row = HEIGHT / 8, pic = look === "videos" ? 178 : look === "episodes" || look === "songs" ? 100 : 0, x = 60 + (pic ? pic + 26 : 0), w = WIDTH - 60 - x;
   c.fillStyle = "#ffffff"; c.fillRect(0, 0, WIDTH, HEIGHT);
   all.forEach((t, i) => {
     const y = i * row, two = lines && Boolean(t.line);

@@ -17,7 +17,7 @@ export const TYPES = (Object.keys(KINDS) as SubjectType[]).filter((id) => starta
 /** The picker's groups, in the order people look for them. A type nobody has placed yet comes last, under More. */
 const GROUPS: [title: string, types: SubjectType[]][] = [
   ["Websites", ["website", "page", "prototype", "appListing"]], ["Email", ["newsletter", "coldEmail", "sequence", "productEmail"]], ["Ads and social", ["searchAd", "socialAd", "banner", "socialPost", "profile", "youtube"]],
-  ["Documents", ["deck", "proposal", "onePager", "pressRelease", "jobPost"]], ["Writing", ["story", "script", "videoScript", "article"]], ["Brand and support", ["brandVoice", "support", "aiAnswer"]],
+  ["Documents", ["deck", "proposal", "onePager", "pressRelease", "jobPost"]], ["Writing", ["story", "script", "videoScript", "article"]], ["Video and audio", ["video", "song", "spoken", "audioAd"]], ["Brand and support", ["brandVoice", "support", "aiAnswer"]],
 ];
 export const TYPE_GROUPS = [...GROUPS, ["More", TYPES.map((t) => t.id).filter((id) => !GROUPS.some(([, all]) => all.includes(id)))] as [string, SubjectType[]]]
   .map(([title, ids]) => ({ title, types: ids.flatMap((id) => TYPES.filter((t) => t.id === id)) })).filter((g) => g.types.length);

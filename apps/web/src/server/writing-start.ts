@@ -13,7 +13,7 @@ import type { Shape } from "./social-start";
 const bad = (message: string): never => { throw new CloudError("invalid", message); };
 const unread = (why: string) => bad(`This work can’t be read: ${why}`);
 /** A subject ready to start, and what an estimate needs to know of its parts. `looks`: its readers first meet it among others. */
-export type Work = { subject: Subject; form: string; parts: ReadPart[]; looks: boolean };
+export type Work = { subject: Subject; form: string; parts: ReadPart[]; looks: boolean; /** How long something watched or heard is. Somebody has to write it down first, which has a price of its own. */ seconds?: number };
 
 function materialOf(bytes: Uint8Array): Material {
   let json: unknown;

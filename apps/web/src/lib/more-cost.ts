@@ -12,10 +12,12 @@ export type Costs = {
 };
 export type Cost = { likely: number; most: number };
 /** What a test takes whose people go through one work part by part: a part that is always there, and the same again for each person. The server works it out for the very work (`readingOf` in costs.ts). */
-export type Reading = Record<keyof Cost, { base: number; each: number }>;
+export type Reading = Record<keyof Cost, { base: number; each: number }> & { /** How much of the part that is always there writes down what is seen and heard. Only for something watched or heard. */ listening?: number };
 export const readingCost = ({ likely, most }: Reading, people: number): Cost => ({ likely: likely.base + people * likely.each, most: most.base + people * most.each });
 /** For versions, which may differ in length: what one takes on average, so that times their number it is all of them. */
-export const meanReading = (all: Reading[]): Reading => { const mean = (of: keyof Cost) => ({ base: all.reduce((n, r) => n + r[of].base, 0) / all.length, each: all.reduce((n, r) => n + r[of].each, 0) / all.length }); return { likely: mean("likely"), most: mean("most") }; };
+export const meanReading = (all: Reading[]): Reading => { const mean = (of: keyof Cost) => ({ base: all.reduce((n, r) => n + r[of].base, 0) / all.length, each: all.reduce((n, r) => n + r[of].each, 0) / all.length }); return { likely: mean("likely"), most: mean("most"), ...(all.some((r) => r.listening !== undefined) ? { listening: all.reduce((n, r) => n + (r.listening ?? 0), 0) / all.length } : {}) }; };
+/** What the second group of three that confirms findings adds: the work is read, and written down, already. `prepare` is what reading it took. */
+export const confirmReading = (r: Reading, prepare: number) => readingCost(r, 3).likely - prepare - (r.listening ?? 0);
 /** The least a test's usual limit is when the work is long: a quarter over what is likely, since a request is held for more than it takes. Never over the most a test may spend. */
 export const roomFor = (likely: number) => Math.min(500, Math.ceil(likely * 1.25) + 2);
 

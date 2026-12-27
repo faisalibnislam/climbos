@@ -13,6 +13,8 @@ import { inCredit } from "@climbos/cloud/money";
 import { estimateQuestion, estimateTranslation, fixTask, fixTitle, hostOf, isComplete, withFaces, type Brain, type ModelUse, type Persona, type Run, type SubjectType } from "@climbos/engine";
 import { costsOf, figuresOf, readingOf } from "@/lib/costs";
 import { isWriting } from "@/lib/writing-words";
+import { isMedia, MOST_MINUTES } from "@/lib/media-words";
+import { listener, pictureOf, videoAt } from "./youtube";
 import { z } from "zod";
 import { cloud, CloudError, env, site } from "./cloud";
 import { act, answerOf, describePeople, gateway, plainly, testType, translateAll, writePeople } from "./people";
@@ -143,12 +145,21 @@ export const custom = {
     const mac = p.place === "mac", chat = mac && p.chat ? String(p.chat).slice(0, 40) : undefined;
     return await startTest({ token, team: p.team, source: chat ? "chat" : mac ? "mac" : "web", place: mac ? "mac" : "cloud", chat, signedIn: p.signedIn === true, macPages: p.macPages === true, macEmails: p.macEmails === true, macAds: p.macAds === true, macSocial: p.macSocial === true, macDocs: p.macDocs === true, macMore: p.macMore === true, macScreenReader: p.macScreenReader === true, macConfirm: p.macConfirm === true, macPanels: p.macPanels === true }, p, start);
   },
-  /** What a novel, a script or an article takes, for each of the works given: how long their parts are, never their words. The page works out any number of readers from it. */
-  "tests.readingCost": async (a: Ask, p: { team: Team; type: SubjectType; form: string; looks: boolean; works: { bytes: number; stills?: number }[][] }) => {
-    const part = z.object({ bytes: z.number().min(0).max(5e6), stills: z.number().int().min(0).max(6).optional() }), of = z.object({ type: z.custom<SubjectType>((t) => typeof t === "string" && isWriting(t)), form: z.string().max(40), looks: z.boolean(), works: z.array(z.array(part).max(200)).min(1).max(3) }).safeParse(p);
-    if (!of.success) throw new CloudError("invalid", "The cost of this text can’t be worked out.");
-    const { use } = await cloud("teams.get", { token: signedIn(a), team: p.team }), { type, form, looks, works } = of.data;
-    return works.map((parts) => readingOf(use, { type: type as Exclude<SubjectType, "website">, form, looks, parts }));
+  /** What a novel, a script, a video or a song takes, for each of the works given: how long their parts are, never their words. The page works out any number of readers from it. */
+  "tests.readingCost": async (a: Ask, p: { team: Team; type: SubjectType; form: string; looks: boolean; works: { bytes: number; stills?: number }[][]; /** How long each is, for something watched or heard. */ seconds?: number[] }) => {
+    const part = z.object({ bytes: z.number().min(0).max(5e6), stills: z.number().int().min(0).max(6).optional() }), of = z.object({ type: z.custom<SubjectType>((t) => typeof t === "string" && (isWriting(t) || isMedia(t))), form: z.string().max(40), looks: z.boolean(), works: z.array(z.array(part).max(200)).min(1).max(3), seconds: z.array(z.number().min(1).max(MOST_MINUTES * 60)).optional() }).refine((x) => (isMedia(x.type) ? x.seconds?.length === x.works.length : x.seconds === undefined)).safeParse(p);
+    if (!of.success) throw new CloudError("invalid", "The cost of this test can’t be worked out.");
+    const { use } = await cloud("teams.get", { token: signedIn(a), team: p.team }), { type, form, looks, works, seconds } = of.data, model = seconds && (await listener()).model;
+    return works.map((parts, n) => readingOf(use, { type: type as Exclude<SubjectType, "website">, form, looks, parts, ...(seconds ? { listen: { seconds: seconds[n]!, model } } : {}) }));
+  },
+  /** Whether video and sound can be tested now, and whether from a YouTube link too. */
+  "media.about": async (a: Ask, _: { team: Team }) => { signedIn(a); const { ready, links } = await listener(); return { ready, links }; },
+  /** What YouTube says of a public video, for the form: its title, who made it and its picture. Starts and stores nothing. */
+  "media.link": async (a: Ask, p: { team: Team; link: string }) => {
+    const t = await cloud("teams.get", { token: signedIn(a), team: p.team });
+    if (t.role === "viewer") throw new CloudError("forbidden", "Viewers can’t start tests. Ask a member to do it.");
+    const video = await videoAt(String(p.link ?? "").slice(0, 2000));
+    return { id: video.id, title: video.title, by: video.by, picture: await pictureOf(video) };
   },
   /** An ad, the page it opens and the emails that follow, met by the same people. `key` is the form's own, kept until what it asks for changes, so a second press or a lost answer never starts another. */
   "tests.startCampaign": async (a: Ask, p: CampaignInput & { team: Team; key: string; /** What the Mac app and chat apps send for a test. A campaign is refused there. */ place?: "cloud" | "mac"; chat?: string }) => {
