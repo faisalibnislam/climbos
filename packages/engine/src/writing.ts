@@ -13,6 +13,8 @@ export type Mark = { at: number; end: number; title: string; level: number };
 
 /** The most words of a work, and of one step. */
 export const MOST_WORDS = 150_000, MOST_IN_PIECE = 4000;
+/** The same in letters, as a computer counts them. Ordinary writing stays far below both; they are for a text with almost no spaces, whose few words would make one huge step. */
+export const MOST_LETTERS = 1_500_000, MOST_LETTERS_IN_PIECE = 30_000;
 /** The most words of an article or a short story, which has 24 steps at most. */
 const MOST_SHORT = 90_000;
 const STEPS: Record<WorkForm, number> = { article: 24, story: 24, script: 45, videoScript: 45, novel: 45 };
@@ -26,8 +28,9 @@ const OPENING = "Opening", CONTENTS = "Contents", WHOLE = "The whole text";
 export const countWords = (text: string): number => words(text);
 const isScript = (form: WorkForm) => form === "script" || form === "videoScript", isBook = (form: WorkForm) => form === "novel" || form === "story";
 
-/** Why a work is too long for its form, in one sentence, or null when it fits. */
-export function tooLong(count: number, form: WorkForm): string | null {
+/** Why a work of so many words, and letters, is too long for its form, in one sentence, or null when it fits. */
+export function tooLong(count: number, form: WorkForm, letters = 0): string | null {
+  if (letters > MOST_LETTERS) return `This text has over ${MOST_LETTERS.toLocaleString("en-US")} letters, which is more than a test takes, so use a shorter part of it.`;
   const most = form === "story" || form === "article" ? MOST_SHORT : MOST_WORDS, n = (v: number) => v.toLocaleString("en-US"), round = Math.round(count / 1000) * 1000;
   if (count <= most) return null;
   const about = `has about ${n(round > most ? round : count)} words`;
@@ -178,10 +181,35 @@ export function sections(text: string, form: WorkForm): Section[] {
 
 // ---- Steps
 
-/** Knows how many words stand before any place in a text, and where the nth starts. */
-function ruler(text: string) {
+/** Where each word of a text starts. */
+function wordStarts(text: string): number[] {
   const starts: number[] = [];
   for (const s of new Intl.Segmenter("en", { granularity: "word" }).segment(text)) if (s.isWordLike) starts.push(s.index);
+  return starts;
+}
+/** About how many letters one place of the finer measure stands for, so that 4,000 of them are under 30,000 letters. */
+const FINE = 7.4;
+/** A finer measure than words, for a text whose words are too long to go by. A word counts as one, or as many as it has times that number of letters. Each place is where a word starts, or inside one of over 200 letters between two whole characters. */
+function fineStarts(text: string, words: number[]): number[] {
+  const starts: number[] = [], clusters = new Intl.Segmenter("en", { granularity: "grapheme" });
+  let sum = 0;
+  const put = (at: number, weight: number) => { sum += weight; while (starts.length < sum) starts.push(at); };
+  for (let i = -1; i < words.length; i++) {
+    const from = i < 0 ? 0 : words[i]!, to = words[i + 1] ?? text.length, long = to - from;
+    if (!long) continue;
+    // A little over one for each word, so rounding never lets 4,001 of them through.
+    const weight = Math.max(i < 0 ? 0 : 1.0005, long / FINE);
+    if (long <= 200) { put(from, weight); continue; }
+    for (const { index, segment } of clusters.segment(text.slice(from, to))) {
+      // A character with over a hundred marks on it was made to be long, so it isn't kept whole.
+      let at = from + index;
+      for (const c of segment.length > 100 ? segment : [segment]) { put(at, (weight * c.length) / long); at += c.length; }
+    }
+  }
+  return starts;
+}
+/** Knows how many of these places stand before any other in a text, and where the nth is. */
+function ruler(text: string, starts: number[]) {
   const before = (at: number) => { let lo = 0, hi = starts.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (starts[mid]! < at) lo = mid + 1; else hi = mid; } return lo; };
   return { before, start: (n: number) => (n >= starts.length ? text.length : starts[Math.max(0, n)]!), total: starts.length };
 }
@@ -267,7 +295,7 @@ function articleEnds(text: string, r: Ruler, heads: number[]): number[] {
 }
 
 /**
- * The steps people read a work in. No step has over 4,000 words. An article or a story has 24 at most, anything else 45, unless the work is longer than
+ * The steps people read a work in. No step has over 4,000 words or 30,000 letters. An article or a story has 24 at most, anything else 45, unless the work is longer than
  * `tooLong` allows: then there are more steps, because leaving words out would be worse.
  */
 export function pieces(given: Section[], form: WorkForm): Piece[] {
@@ -281,9 +309,12 @@ export function pieces(given: Section[], form: WorkForm): Piece[] {
     text += s.text;
   }
   if (!visible(text)) return [];
-  const r = ruler(text);
-  if (r.total === 0) return [];
-  const all = form === "novel" ? novelEnds(text, r, kept, heads) : isScript(form) ? scriptEnds(text, r, heads) : articleEnds(text, r, heads);
+  const starts = wordStarts(text), words = ruler(text, starts);
+  if (words.total === 0) return [];
+  const parts = (by: Ruler) => (form === "novel" ? novelEnds(text, by, kept, heads) : isScript(form) ? scriptEnds(text, by, heads) : articleEnds(text, by, heads));
+  let r = words, all = parts(r);
+  // Only a text with a step of too many letters is measured the finer way, so every other keeps the steps its words give.
+  if (all.some((to, i) => to - (all[i - 1] ?? 0) > MOST_LETTERS_IN_PIECE)) all = parts(r = ruler(text, fineStarts(text, starts)));
   // A part without a word, such as a line of stars, is no step of its own.
   const ends = all.reduce<number[]>((out, to) => { if (r.before(to) > r.before(out.at(-1) ?? 0)) out.push(to); else if (out.length) out[out.length - 1] = to; return out; }, []);
   const steps = ends.map((to, i) => ({ at: ends[i - 1] ?? 0, to }));
@@ -303,6 +334,6 @@ export function pieces(given: Section[], form: WorkForm): Piece[] {
     if (i === 0 && form === "novel") title = "First page";
     else if (i === 0 && !isScript(form)) title = form === "article" ? "Headline and first lines" : "First lines";
     else if (i === 1 && form === "novel" && here.length === 1 && kept.length > 1 && shown[one]!.length === 2 && shown[one]![0] === 0) title = `Rest of ${cutWords(kept[one]!.title, 70)}`;
-    return { title, from: r.before(at), to: r.before(to), text: text.slice(at, to) };
+    return { title, from: words.before(at), to: words.before(to), text: text.slice(at, to) };
   });
 }

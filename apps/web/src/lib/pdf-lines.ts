@@ -55,7 +55,7 @@ export function pdfText(pages: PdfLine[][]): string {
       const gap = last.y - l.y, runs = page === lastPage && gap > 0, first = l.text.split(" ")[0]!, letter = (l.end - l.x) / l.text.length;
       // There was room for the next word, so the line ended because its writer ended it.
       const ended = last.end + letter * (first.length + 1) < right.get(column(last.x))!, inward = l.x - last.x;
-      const apart = Math.abs(l.size - last.size) > size * 0.15 || (runs ? gap > pitch * 1.3 || inward > size * 0.7 || (ended && ENDS.test(last.text)) : ended || column(l.x) > margin || (ENDS.test(last.text) && /^[^\p{Ll}]/u.test(l.text)));
+      const apart = Math.abs(l.size - last.size) > size * 0.15 || (runs ? gap > Math.min(pitch * 1.3, size * 3) || inward > size * 0.7 || (ended && ENDS.test(last.text)) : ended || column(l.x) > margin || (ENDS.test(last.text) && /^[^\p{Ll}]/u.test(l.text)));
       if (apart) text += "\n\n";
       else if (ended || inward < -4 * size) text += "\n";
       else if (/\p{L}[-\u00AD\u2010]$/u.test(text)) { if (/^\p{Ll}/u.test(l.text)) text = text.slice(0, -1); }

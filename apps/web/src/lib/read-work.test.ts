@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 // Reading a person's novel, script or article in their own browser: the words come out in order, and a file that is made to do harm does none.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { countWords } from "@climbos/engine";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { part, zipOf, type ZipEntry } from "../../../../packages/scenes/src/zip.fixture";
@@ -93,6 +94,27 @@ describe("files people have", () => {
     expect(share.at(-1)).toBe(1);
     expect(share).toEqual([...share].sort((a, b) => a - b));
   });
+  test("an older Chinese, Japanese or Korean PDF is read with the character maps the web app keeps, and only those", async () => {
+    const maps: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => { const name = /^http:\/\/localhost:3000\/pdfjs\/cmaps\/([\w-]+\.bcmap)$/.exec(url)?.[1]; if (!name) { asked(url); throw new Error("blocked"); } maps.push(name); return new Response(new Uint8Array(readFileSync(join(import.meta.dirname, "../../public/pdfjs/cmaps", name)))); });
+    const { text, sections } = await work("older-asian.pdf");
+    expect(text).toBe("第一章 雨\n\n下雨了，她在等着那辆总是迟到的车。\n\n第二章\n\n雨が降って、彼女は遅れたバンを待っていた。\n\n비가 와서 그녀는 늦은 차를 기다렸다.");
+    expect(sections.map((s) => s.title)).toEqual(["第一章 雨", "第二章"]);
+    expect([...new Set(maps)].sort()).toEqual(["90ms-RKSJ-H.bcmap", "Adobe-GB1-UCS2.bcmap", "Adobe-Japan1-UCS2.bcmap", "Adobe-Korea1-UCS2.bcmap", "GBK-EUC-H.bcmap", "KSCms-UHC-H.bcmap"]);
+    // No other PDF asks for any.
+    maps.length = 0;
+    for (const name of ["book.pdf", "script.pdf", "plain.pdf"]) await work(name);
+    expect(maps).toEqual([]);
+  });
+  test("words whose character map didn't come are never left out without a word", async () => {
+    vi.stubGlobal("fetch", async () => new Response("", { status: 404 }));
+    expect(await why(bytesOf("older-asian.pdf"), "a.pdf")).toBe("The letters of this PDF couldn’t be loaded, so check your connection and add it again.");
+  });
+  test("the character maps are those of the pdf.js in use", () => {
+    const own = join(import.meta.dirname, "../../public/pdfjs/cmaps"), theirs = join(dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json")), "cmaps");
+    expect(readdirSync(own).sort()).toEqual(readdirSync(theirs).sort());
+    for (const name of readdirSync(theirs)) expect(readFileSync(join(own, name)).equals(readFileSync(join(theirs, name))), name).toBe(true);
+  });
   test("a worker that can't be made, or breaks, leaves the PDF to the page", async () => {
     let ended = 0;
     vi.stubGlobal("Worker", class { fail?: () => void; addEventListener(type: string, f: () => void) { if (type === "error") setTimeout(f, 20); } removeEventListener() {} postMessage() {} terminate() { ended++; } });
@@ -112,6 +134,7 @@ describe("files that can't be read, each with one sentence on what to do", () =>
   const UNKNOWN = "This kind of file can’t be read here, so use Word, PDF, EPUB, Final Draft, Fountain, Markdown or plain text.";
   const DAMAGED = "This file is damaged or didn’t arrive whole, so save it again and add the new copy.", BIG = "This file is too large inside to open safely, so save it as a PDF or paste the text.";
   const NOTHING = "There are no words in this file, so choose another one or paste the text.", LOCKED = "This file has a password, so save it without one and add it again.";
+  const LETTERS = "This text has over 1,500,000 letters, which is more than a test takes, so use a shorter part of it.";
   const PDF_LOCKED = `%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n3 0 obj\n<< /Filter /Standard /V 1 /R 2 /P -4 /O <${"41".repeat(32)}> /U <${"42".repeat(32)}> >>\nendobj\ntrailer\n<< /Size 4 /Root 1 0 R /Encrypt 3 0 R /ID [<${"43".repeat(16)}> <${"43".repeat(16)}>] >>\n%%EOF`;
 
   test("a scan, a password, a size and a length", async () => {
@@ -126,7 +149,12 @@ describe("files that can't be read, each with one sentence on what to do", () =>
     await expect(readWork(huge)).rejects.toThrow("This file is over 25 MB, so save it without its pictures or paste the text.");
     expect(read).not.toHaveBeenCalled();
     expect(await why("rain ".repeat(150_400), "a.txt")).toBe("This text has about 150,400 words and a test takes up to 150,000, so use a shorter part of it.");
-    expect(await why("a".repeat(4_000_001), "a.txt")).toBe("This text is much longer than the 150,000 words a test takes, so use a shorter part of it.");
+    expect(await why("a".repeat(1_500_001), "a.txt")).toBe(LETTERS);
+    await expect(readWork("a".repeat(4_000_000))).rejects.toThrow(LETTERS);
+    expect(await why(`<FinalDraft><Content><Paragraph><Text>${"a".repeat(1_500_001)}</Text></Paragraph></Content></FinalDraft>`, "a.fdx")).toBe(LETTERS);
+    // The marks around the words of a file don't count.
+    expect((await readWork(file(`<FinalDraft><Content>${`<Paragraph Type="Action"><Text Style="Bold" Font="Courier Final Draft">Rain.</Text></Paragraph>`.repeat(20_000)}</Content></FinalDraft>`, "a.fdx"))).text.length).toBeLessThan(200_000);
+    expect((await readWork("a".repeat(1_500_000))).text).toHaveLength(1_500_000);
     expect((await readWork("rain ".repeat(150_000))).sections).toHaveLength(1);
   }, 30_000);
   test("a file of another kind, a broken one, and one without words", async () => {

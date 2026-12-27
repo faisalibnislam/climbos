@@ -1,7 +1,7 @@
 // A novel, a script or an article, read from its file in the person's own browser: the file itself is never sent anywhere.
 // It comes from someone nobody knows, so it is only ever data. Zips are unpacked part by part with limits, XML and web pages are read as documents that
 // belong to no page, nothing in them runs, and nothing they name is loaded.
-import { countWords, MOST_WORDS, sections, sectionsAt, tooLong, type Mark, type Section, type WorkForm } from "@climbos/engine";
+import { countWords, MOST_LETTERS, sections, sectionsAt, tooLong, type Mark, type Section, type WorkForm } from "@climbos/engine";
 import { isOle, isPdf, MOST_PART, MOST_UNPACKED, officeInfo, zipParts, type ZipPart } from "@climbos/scenes/office";
 
 export type Work = { text: string; sections: Section[] };
@@ -9,15 +9,15 @@ export type Work = { text: string; sections: Section[] };
 export type ReadOptions = { form?: WorkForm; progress?: (share: number) => void };
 
 const MOST_BYTES = 25 * 1024 * 1024;
-/** Far more letters than 150,000 words have in any language, so a longer text needs no counting. */
-const MOST_LETTERS = 4_000_000;
 // Each says what is wrong and what to do, and is shown as it is.
 const LARGE = "This file is over 25 MB, so save it without its pictures or paste the text.", BIG = "This file is too large inside to open safely, so save it as a PDF or paste the text.";
 const DAMAGED = "This file is damaged or didn’t arrive whole, so save it again and add the new copy.", LOCKED = "This file has a password, so save it without one and add it again.";
 const UNKNOWN = "This kind of file can’t be read here, so use Word, PDF, EPUB, Final Draft, Fountain, Markdown or plain text.", OLD = "This is an older kind of Word file, so save it as .docx or PDF and add that.";
 const SCAN = "This PDF is a scan without any text in it, so add the Word file or paste the text.", PROTECTED = "This book is copy-protected, so add the author’s own file or paste the text.";
 const NOTHING = "There are no words in this file, so choose another one or paste the text.", NO_TEXT = "There are no words in this text yet, so paste the work or add its file.";
-const LONG = `This text is much longer than the ${MOST_WORDS.toLocaleString("en-US")} words a test takes, so use a shorter part of it.`;
+const UNLETTERED = "The letters of this PDF couldn’t be loaded, so check your connection and add it again.";
+/** Said as soon as a file has given more letters than any work may have, before the rest is read. */
+const LONG = tooLong(0, "novel", MOST_LETTERS + 1)!;
 /** A refusal the person reads. Anything else that goes wrong while reading means a damaged file. */
 class Refused extends Error {}
 const refuse = (why: string): never => { throw new Refused(why); };
@@ -35,7 +35,7 @@ type Par = { text: string; near?: boolean; head?: number; named?: { title: strin
 const SCENE_LINE = /^[^\S\n]*(?:\d+[A-Z]?\.?\s+)?(?:INT|EXT|INT\.?\/EXT|EXT\.?\/INT|I\/E)[. ]\s*\S/gm;
 const formOf = (text: string): WorkForm => ((text.match(SCENE_LINE)?.length ?? 0) > 1 ? "script" : "novel");
 function done(text: string, form?: WorkForm, marks?: Mark[][]): Work {
-  const why = text.length > MOST_LETTERS ? LONG : tooLong(countWords(text), "novel");
+  const why = text.length > MOST_LETTERS ? LONG : tooLong(countWords(text), "novel", text.length);
   if (why) refuse(why);
   if (!countWords(text)) refuse(NOTHING);
   const as = form ?? formOf(text), own = marks?.find((m) => m.length > 1), found = sections(text, as);
@@ -283,6 +283,8 @@ const printed = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(
 
 /** Stands for a worker that didn't load, or broke: the page then reads the file itself. */
 class NoWorker extends Error {}
+/** Where the web app keeps pdf.js's character maps (public/pdfjs/cmaps, the same as in the installed pdfjs-dist, which a test checks). */
+const MAPS = "/pdfjs/cmaps/";
 /** The text of a PDF, read by pdf.js, which is only loaded when someone adds one. */
 async function pdfWork(bytes: Uint8Array, worker: Worker | null, progress?: (share: number) => void): Promise<string> {
   const lib = await import("pdfjs-dist/legacy/build/pdf.mjs"), { linesOn, pdfText } = await import("./pdf-lines");
@@ -292,8 +294,19 @@ async function pdfWork(bytes: Uint8Array, worker: Worker | null, progress?: (sha
   const broke = new Promise<never>((_, no) => { worker?.addEventListener("error", () => no(new NoWorker())); });
   broke.catch(() => {});
   const own = worker ? new lib.PDFWorker({ port: worker as never }) : undefined;
+  // An older Chinese, Japanese or Korean PDF only names the list that says which letter each of its numbers is. pdf.js asks for it here, and no other PDF makes it ask.
+  // Fonts are never asked for: the words don't need them. A list that doesn't come would leave words out unsaid, so it is remembered.
+  let missed = false;
+  class Maps {
+    async fetch({ kind, filename }: { kind: string; filename: string }): Promise<Uint8Array> {
+      if (kind !== "cMapUrl" || !/^[\w-]+\.bcmap$/.test(filename)) throw new Error("Not needed for the words");
+      const r = await fetch(new URL(MAPS + filename, location.origin).href).catch(() => null);
+      if (!r?.ok) { missed = true; throw new Error("The character map didn’t come"); }
+      return new Uint8Array(await r.arrayBuffer());
+    }
+  }
   // The bytes are handed over for good, so a copy goes: the page may have to read them after all.
-  const task = lib.getDocument({ data: bytes.slice(), ...(own ? { worker: own } : {}), useSystemFonts: false, disableFontFace: true, enableXfa: false, verbosity: 0 });
+  const task = lib.getDocument({ data: bytes.slice(), ...(own ? { worker: own } : {}), cMapUrl: MAPS, cMapPacked: true, BinaryDataFactory: Maps, useWorkerFetch: false, useSystemFonts: false, disableFontFace: true, enableXfa: false, verbosity: 0 });
   const read = async () => {
     const doc = await task.promise, pages = [];
     let letters = 0;
@@ -302,9 +315,11 @@ async function pdfWork(bytes: Uint8Array, worker: Worker | null, progress?: (sha
       page.cleanup();
       pages.push(lines);
       for (const l of lines) letters += l.text.length;
-      if (letters > MOST_LETTERS) refuse(LONG);
+      // Running heads are still among them, so the exact count comes at the end.
+      if (letters > 2 * MOST_LETTERS) refuse(LONG);
       progress?.(n / doc.numPages);
     }
+    if (missed) refuse(UNLETTERED);
     // A page number or a scanner's own name on each page is no text.
     const text = pdfText(pages);
     return countWords(text) < 5 * pages.length ? refuse(SCAN) : text;
@@ -328,7 +343,7 @@ async function pdfOf(bytes: Uint8Array, progress?: (share: number) => void): Pro
 /** The words of a work and the parts they are in. Fails with one plain sentence that says what to do, to be shown as it is. Whether an article or a story is too long for its own kind is for `tooLong` to say. */
 export async function readWork(work: File | string, { form, progress }: ReadOptions = {}): Promise<Work> {
   if (typeof work === "string") {
-    const text = work.length > 2 * MOST_LETTERS ? refuse(LONG) : trimmed(tidy(work));
+    const text = work.length > MOST_BYTES ? refuse(LONG) : trimmed(tidy(work));
     return countWords(text.slice(0, 100_000)) || countWords(text) ? done(text, form) : refuse(NO_TEXT);
   }
   if (work.size > MOST_BYTES) refuse(LARGE);
@@ -342,7 +357,6 @@ export async function readWork(work: File | string, { form, progress }: ReadOpti
       return zip.parts.has("META-INF/container.xml") ? joined(await bookPars(zip, progress), form) : refuse(UNKNOWN);
     }
     const text = decode(bytes);
-    if (text.length > 2 * MOST_LETTERS) refuse(LONG);
     if (name.endsWith(".fdx") || /<FinalDraft[\s>]/.test(text.slice(0, 1000))) return joined(draftPars(text), form ?? "script");
     // A picture, a web page or a file of another writer opens as text too, but as text nobody wrote.
     if (text.includes("\0") || /^\uFEFF?\s*(?:\{\\rtf|<!doctype html|<html|<\?xml|%PDF-)/i.test(text)) refuse(UNKNOWN);

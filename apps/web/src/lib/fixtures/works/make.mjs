@@ -1,4 +1,4 @@
-// Makes the files here that no editor writes by hand: story.docx with the Mac's own Word writer, and the PDFs with Chromium.
+// Makes the files here that no editor writes by hand: story.docx with the Mac's own Word writer, three PDFs with Chromium, and two as older programs wrote them.
 // Run it from apps/runner, where Playwright is: node ../web/src/lib/fixtures/works/make.mjs. Every word in them was written for these tests.
 import { execFileSync } from "node:child_process";
 import { writeFileSync, rmSync } from "node:fs";
@@ -22,3 +22,20 @@ for (const [name, html, more] of [
   ["script.pdf", script], ["scan.pdf", scan],
 ]) { const tab = await browser.newPage(); await tab.setContent(html); await tab.evaluate(() => { document.documentElement.lang = "en"; }); await tab.pdf({ path: at(name), format: "A5", ...more }); }
 await browser.close();
+
+/** A PDF whose fonts aren't in it. Each line is a font's number and its letters in that font's own encoding, as hex. */
+function older(name, fonts, lines) {
+  const text = `BT ${lines.map(([font, hex], i) => `/F${font} 12 Tf 1 0 0 1 60 ${500 - i * 40} Tm <${hex}> Tj`).join("\n")} ET`;
+  const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 420 595] /Contents 4 0 R /Resources << /Font << ${fonts.map((f, i) => `/F${i} ${5 + i} 0 R`).join(" ")} >> >> >>`, `<< /Length ${text.length} >>\nstream\n${text}\nendstream`, ...fonts], at = [];
+  let out = "%PDF-1.4\n";
+  objs.forEach((o, i) => { at.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = out.length;
+  writeFileSync(join(here, name), `${out}xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${at.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+}
+/** A font that names one of the character maps every PDF reader is expected to have. */
+const asian = (base, map, order) => `<< /Type /Font /Subtype /Type0 /BaseFont /${base} /Encoding /${map} /DescendantFonts [<< /Type /Font /Subtype /CIDFontType0 /BaseFont /${base} /CIDSystemInfo << /Registry (Adobe) /Ordering (${order}) /Supplement 2 >> /DW 1000 /FontDescriptor << /Type /FontDescriptor /FontName /${base} /Flags 4 /FontBBox [0 -200 1000 900] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 700 /StemV 80 >> >>] >>`;
+older("older-asian.pdf", [asian("STSong-Light", "GBK-EUC-H", "GB1"), asian("HeiseiMin-W3", "90ms-RKSJ-H", "Japan1"), asian("HYSMyeongJo-Medium", "KSCms-UHC-H", "Korea1")], [
+  [0, "b5dad2bbd5c220d3ea"], [0, "cfc2d3eac1cba3accbfdd4dab5c8d7c5c4c7c1bed7dccac7b3d9b5bdb5c4b3b5a1a3"], [0, "b5dab6fed5c2"],
+  [1, "894a82aa8d7e82c182c4814194de8f9782cd927882ea82bd836f839382f091d282c182c482a282bd8142"], [2, "baf1b0a120bfcdbcad20b1d7b3e0b4c220b4cac0ba20c2f7b8a620b1e2b4d9b7c8b4d92e"],
+]);
+older("plain.pdf", ["<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"], ["The rain came early that year.", "Ada put the kettle on and waited."].map((l) => [0, Buffer.from(l).toString("hex")]));

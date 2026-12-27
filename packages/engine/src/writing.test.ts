@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { countWords, MOST_IN_PIECE, MOST_WORDS, pieces, sections, sectionsAt, tooLong, type Section, type WorkForm } from "./writing.ts";
+import { fnv1a } from "./hash.ts";
+import { countWords, MOST_IN_PIECE, MOST_LETTERS, MOST_LETTERS_IN_PIECE, MOST_WORDS, pieces, sections, sectionsAt, tooLong, type Section, type WorkForm } from "./writing.ts";
 
 const SAID = ["The rain came early that year.", "Nobody in the valley had seen the like of it.", "Ada put the kettle on and waited for the van.", "“You’re late,” she said.", "He took off his hat and said nothing at all."];
 /** Prose of about this many words, in paragraphs of about 40. */
@@ -11,18 +12,22 @@ const book = (chapters: number, words: number) => Array.from({ length: chapters 
 /** What holds for every text: nothing is lost, nobody gets too much at once, and the numbers follow on. */
 function sound(s: Section[], form: WorkForm) {
   const all = pieces(s, form), whole = joined(s);
-  if (!countWords(whole)) { expect(all).toEqual([]); return all; }
+  const count = countWords(whole), long = whole.length > 20 * count;
+  if (!count) { expect(all).toEqual([]); return all; }
   expect(joined(all)).toBe(whole);
   let at = 0;
   for (const p of all) {
     expect(p.from).toBe(at);
-    expect(p.to).toBeGreaterThan(p.from);
+    // Only a word longer than a step goes on in the next one.
+    expect(p.to).toBeGreaterThanOrEqual(long ? p.from : p.from + 1);
+    expect(p.text.length).toBeLessThanOrEqual(MOST_LETTERS_IN_PIECE);
+    expect(p.text).not.toBe("");
     expect(countWords(p.text)).toBeLessThanOrEqual(MOST_IN_PIECE);
     expect(p.title.trim()).not.toBe("");
     expect(p.text.isWellFormed()).toBe(true);
     at = p.to;
   }
-  expect(at).toBe(countWords(whole));
+  expect(at).toBe(count);
   return all;
 }
 
@@ -132,6 +137,8 @@ describe("an article or a short story", () => {
     expect(tooLong(95_300, "story")).toBe("This story has about 95,000 words, so choose Novel, which takes up to 150,000.");
     expect(tooLong(95_300, "article")).toBe("This article has about 95,000 words and a test takes up to 90,000, so use a shorter part of it.");
     expect(tooLong(162_400, "novel")).toBe("This text has about 162,000 words and a test takes up to 150,000, so use a shorter part of it.");
+    expect(tooLong(10, "novel", MOST_LETTERS)).toBeNull();
+    expect(tooLong(10, "article", MOST_LETTERS + 1)).toBe("This text has over 1,500,000 letters, which is more than a test takes, so use a shorter part of it.");
     // One word over isn't called the limit itself.
     expect(tooLong(150_001, "novel")).toContain("about 150,001 words");
   });
@@ -210,5 +217,50 @@ describe("a novel", () => {
   it("goes over the number of steps, not over the words, when nobody checked the length", () => {
     expect(sound(sections(prose(200_000), "novel"), "novel").length).toBeGreaterThan(45);
     expect(sound(sections(prose(120_000), "article"), "article").length).toBeGreaterThan(24);
+  }, 60_000);
+});
+
+describe("a step is also held to a number of letters", () => {
+  const forms = ["novel", "story", "script", "videoScript", "article"] as const, letters = new Intl.Segmenter("en", { granularity: "grapheme" });
+  it("parts one word of four million letters", () => {
+    const word = "a".repeat(4_000_000);
+    for (const form of forms) {
+      const all = sound([{ title: "Word", text: word }], form);
+      expect(all.length).toBeGreaterThanOrEqual(Math.ceil(word.length / MOST_LETTERS_IN_PIECE));
+      expect(all.length).toBeLessThan(170);
+    }
+  }, 60_000);
+  it("never cuts inside a character, however long the row of them", () => {
+    for (const one of ["👩‍👩‍👧‍👦", "🇧🇩", "e\u0301\u0323", "ক্ষ", "😀"]) {
+      const text = `Rain ${one.repeat(Math.ceil(200_000 / one.length))}`, edges = new Set([...letters.segment(text)].map((s) => s.index));
+      for (const form of ["novel", "article"] as const) {
+        let at = 0;
+        for (const p of sound(sections(text, form), form)) { expect(edges.has(at)).toBe(true); at += p.text.length; }
+      }
+    }
+    // A single character with a hundred thousand marks on it is no character anyone wrote, so it is cut between two marks.
+    sound(sections(`Rain ${"e" + "\u0301".repeat(100_000)}`, "story"), "story");
+  }, 60_000);
+  it("leaves 100,000 Chinese characters to the limit in words", () => {
+    const text = "我们在图书馆看书，天下着雨。\n".repeat(7143);
+    expect(text.length).toBeGreaterThan(100_000);
+    for (const form of forms) for (const p of sound(sections(text, form), form)) expect(p.text.length).toBeLessThan(10_000);
+    expect(sound(sections(text, "novel"), "novel").length).toBeLessThanOrEqual(45);
+  }, 60_000);
+  it("still keeps to 45 steps in a language of long words", () => {
+    const text = "Epäjärjestelmällisyydestään huolimatta kirjastonhoitajatar odotti kärsivällisesti. ".repeat(14_000);
+    expect(text.length).toBeGreaterThan(1_100_000);
+    expect(countWords(text)).toBe(70_000);
+    for (const p of sound(sections(text, "novel"), "novel")) expect(p.text).toMatch(/^(?:Epä|huo|kir|odo|kär)/);
+    expect(sound(sections(text, "novel"), "novel").length).toBeLessThanOrEqual(45);
+    expect(sound(sections(text, "script"), "script").length).toBeLessThanOrEqual(45);
+  }, 60_000);
+  it("changes nothing for ordinary English", () => {
+    const mark = (text: string, form: WorkForm) => { const all = pieces(sections(text, form), form); return [all.length, fnv1a(JSON.stringify(all))]; };
+    // The steps as they were before there was a limit in letters.
+    expect(mark(book(60, 2450), "novel")).toEqual([45, 2094011501]);
+    expect(mark(book(5, 9000), "novel")).toEqual([16, 2739336886]);
+    expect(mark(prose(60_000), "script")).toEqual([40, 1577552817]);
+    expect(mark(prose(5000), "article")).toEqual([13, 73074334]);
   }, 60_000);
 });
