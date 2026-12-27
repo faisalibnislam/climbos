@@ -1,6 +1,6 @@
 # Video, audio, writing, ideas and Competitor Battle: design
 
-Asked for by the owner on 2026-12-27. Status: waiting for his approval.
+Asked for by the owner on 2026-12-27 and approved by him the same day.
 
 ## Why
 
@@ -69,7 +69,7 @@ A book may have 150,000 words. A longer one is refused with that reason before a
 
 **Cost.** The request starts with what is the same for everyone (the brief and the parts so far) and ends with the person and their own notes. Claude then reads the shared start from its cache at about 5% of the price. Claude can only read a cache once its first answer has begun, so one visitor starts each part and the others follow close behind. A test must show that people keep their character with this order; if they don't, the person goes first again and the cost is accepted.
 
-**In Convex.** One action plays one visitor, saves after each step, and hands over to a new action before 20 minutes. Each holds a 60-second lease that it renews. A scheduled check picks up a visitor whose lease lapsed, from their last saved step. Pause, resume, stop, limits and "finish now" work as today. Up to 8 visitors of a test play at once, and up to 64 for all customers together, so other scheduled jobs always have room (Professional allows 256). Both are settings. Tests above that wait in turn.
+**In Convex.** One action plays one test with the engine that exists today, saves after each step, and hands over to a new action after 18 minutes. It holds the 60-second lease that runners hold, so a test whose action dies is picked up again by the same rules. A visitor goes on from their last saved step. All visitors go through a part together: one first, so Claude has the shared text in its cache, then the others. Pause, resume, stop, limits and "finish now" work as today. Up to 8 visitors of a test play at once, and up to 64 for all customers together, so other scheduled jobs always have room (Professional allows 256). Both are settings. Tests above that wait in turn.
 
 **One way to Claude.** The code that reserves credit, calls Claude and settles moves from the runner into a shared package, used by the runner and by Convex. Convex gets the same `/v1/messages` address. The website's own calls and the Mac's paid calls use it, so they no longer wake Fly. The runner keeps calling Claude directly for its own tests. Pictures go to Claude as links to climbOS's storage, since a Convex action has 64 MB of memory. Before the address moves, the largest requests of today's Mac tests and reports are measured; if they don't fit, those stay on Fly and the rest moves.
 
