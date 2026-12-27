@@ -34,6 +34,7 @@ test("the overview opens with the verdict and why there is no grade, then what w
 });
 test("somebody's page has their answers at each step, and what the closing questions were about", async () => {
   await report(logo().run, "?tab=visitors&visitor=V02&step=1");
+  expect(shown()).toContain("What did you think it was, and why?"); expect(shown()).not.toContain("Where did your mind wander?");
   for (const t of ["Right after", "Took it for: An airline", "Meant for: People who fly", "What they took it for", "Easy to take in 4"]) expect(shown().replace(/ · /g, " ")).toContain(t);
   await clear();
   await report(packaging().run, "?tab=visitors&visitor=V01&step=0");

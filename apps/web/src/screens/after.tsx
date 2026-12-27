@@ -38,6 +38,9 @@ export const IDEAS: Partial<Record<SubjectType, Three>> = {
   youtube: ["Why did you pick the video you picked?", "What did you expect from the title?", "What would have made you press play?"],
   aiAnswer: ["Which company would you look at first?", "What did the answer leave out?", "Did you believe the answer?"],
   brandVoice: ["Did it sound like one company?", "Which piece stood out from the others?", "How would you describe the way they talk?"],
+  look: ["What did you think it was, and why?", "What made you look, or look away?", "Where would you expect to see it?"],
+  idea: ["What would you need to know before you say yes?", "What do you do about it today?", "What made you name that price?"],
+  shelf: ["Why did you take what you took?", "What did the others lack?", "What would have made you choose another one?"],
   support: ["Did the reply solve your problem?", "How did the reply make you feel?", "What would you write back?"],
 };
 export function Ask({ id, visit: v, type = "website" }: { id: string; visit: Visit; /** What the test was of. */ type?: SubjectType }) {
