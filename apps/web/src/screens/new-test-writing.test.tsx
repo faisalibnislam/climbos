@@ -53,7 +53,7 @@ afterEach(async () => { dropWork(draft.now.subject?.work); await clear(); });
 describe("the text", () => {
   test("an empty form says what it takes, that the file stays here, and what Start waits for", async () => {
     await open();
-    for (const says of ["Novel", "Short story", "Children’s story", "Add a file", "Paste the text", "Word, PDF, EPUB, Final Draft, Fountain, Markdown or plain text, up to 25 MB", "Your file stays on this computer. Its text is sent when you start the test.", "Compare versions"]) expect(said()).toContain(says);
+    for (const says of ["Novel", "Short story", "Children’s story", "Add a file", "Paste the text", "Word, PDF, EPUB, Final Draft, Fountain, Markdown or plain text, up to 25 MB", "Nothing is sent until you start, and never your file.", "Compare versions"]) expect(said()).toContain(says);
     expect(document.querySelectorAll("select, input[type=checkbox], input[type=radio]")).toHaveLength(0);
     await step(3);
     expect([start().disabled, said().includes("Add the text to test."), said().includes("Once the text is in")]).toEqual([true, true, true]);
@@ -76,7 +76,7 @@ describe("the text", () => {
   test("a text that is read shows its words, its chapters and in how many parts people get it", async () => {
     await open(); await add(book(12));
     await until(() => said().includes("12 chapters"));
-    expect(said()).toMatch(/1\d,\d{3} words\. Readers get it in 13 parts, and can stop after any of them\./);
+    expect(said()).toMatch(/1\d,\d{3} words\. Readers get it in 13 parts, and can stop after any\./);
     expect(parts()).toHaveLength(8);
     await click("button", "Show all 12 chapters"); expect(parts()).toHaveLength(12);
   });
@@ -184,5 +184,5 @@ test("an ad has no first look, no genre and no cover", async () => {
 });
 test("the four types stand in a group of their own", async () => {
   await open(); await click("tab", "Writing");
-  expect(all("radio").map((e) => e.textContent).filter((t) => /^(Story|Script|Video script|Article)(Novel|Film|Video|Article)/.test(t ?? ""))).toEqual(["StoryNovel or short story", "ScriptFilm, TV or stage", "Video scriptVideo, podcast or ad", "ArticleArticle, essay, post"]);
+  expect(all("radio").map((e) => e.textContent).filter((t) => /^(Story|Script|Video script|Article)(Novel|Film|Video|Article)/.test(t ?? ""))).toEqual(["StoryNovel, short story", "ScriptFilm, TV or stage", "Video scriptVideo, podcast, ad", "ArticleArticle, essay, post"]);
 });

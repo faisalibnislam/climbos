@@ -104,7 +104,8 @@ export function laidOut(sections: Section[], type: WritingType, form: string): L
 
 /** One version as it is kept: what was typed about it, and its text and cover. */
 export type KeptWork = { title: string; fields: Record<string, string>; name: string; typed?: string; ready?: Ready; cover?: Blob };
-type Row = { at: number; works: KeptWork[] };
+/** A cover is kept as its bytes: Safari’s private windows keep everything but a file. */
+type Row = { at: number; works: (Omit<KeptWork, "cover"> & { cover?: ArrayBuffer })[] };
 const DB = "climbos-works", STORE = "works";
 /** A text nobody came back to for this long is thrown away, as climbOS does with those of its tests. */
 const KEEP = 30 * 24 * 60 * 60 * 1000;
@@ -120,8 +121,9 @@ export const placeOf = (user: string, team: string, type: string) => `${user}:${
 /** Keeps the texts of one type of test. Gives false where the browser keeps nothing, such as in a private window. */
 export async function keepWorks(place: string, all: KeptWork[]): Promise<boolean> {
   try {
-    const { s, done, close } = await store("readwrite");
-    if (all.some((w) => w.ready || w.typed || w.cover)) s.put({ at: Date.now(), works: all } satisfies Row, place); else s.delete(place);
+    // Before the database is opened: it closes by itself as soon as something else is waited for.
+    const rows = await Promise.all(all.map(async ({ cover, ...w }) => ({ ...w, ...(cover ? { cover: await cover.arrayBuffer() } : {}) }))), { s, done, close } = await store("readwrite");
+    if (rows.some((w) => w.ready || w.typed || w.cover)) s.put({ at: Date.now(), works: rows } satisfies Row, place); else s.delete(place);
     await done; close();
     return true;
   } catch { return false; }
@@ -132,7 +134,7 @@ export async function keptWorks(place: string): Promise<KeptWork[] | null> {
     const { s, done, close } = await store("readwrite");
     const [keys, rows] = await Promise.all([asked(s.getAllKeys()), asked(s.getAll() as IDBRequest<Row[]>)]), old = Date.now() - KEEP;
     let found: KeptWork[] | null = null;
-    keys.forEach((k, i) => { if (!(rows[i]!.at > old)) s.delete(k); else if (k === place) found = rows[i]!.works; });
+    keys.forEach((k, i) => { if (!(rows[i]!.at > old)) s.delete(k); else if (k === place) found = rows[i]!.works.map(({ cover, ...w }) => ({ ...w, ...(cover ? { cover: new Blob([cover], { type: "image/jpeg" }) } : {}) })); });
     await done; close();
     return found;
   } catch { return null; }

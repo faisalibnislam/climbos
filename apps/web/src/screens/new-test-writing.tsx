@@ -102,7 +102,7 @@ function TextState({ w, type, form }: { w: Work; type: WritingType; form: Form }
   const { words, parts, why } = laidOut(w.ready.sections, type, form), { readers } = kindOfWork(type, form);
   return (
     <div role="status" className="flex flex-col gap-1">
-      <p><span className="font-medium">{wordsSaid(words)}.</span>{!why && <span className="text-fg-2"> {readers.charAt(0).toUpperCase() + readers.slice(1)} get it in {parts.length === 1 ? "one part" : `${parts.length} parts, and can stop after any of them`}.</span>}</p>
+      <p><span className="font-medium">{wordsSaid(words)}.</span>{!why && <span className="text-fg-2"> {readers.charAt(0).toUpperCase() + readers.slice(1)} get it in {parts.length === 1 ? "one part" : `${parts.length} parts, and can stop after any`}.</span>}</p>
       {why && <Notice tone="amber" text={why} />}
       {w.ready.wordless ? <Note tone="amber">{w.ready.wordless === 1 ? "1 page of this PDF has" : `${count(w.ready.wordless)} pages of this PDF have`} no words, such as a picture, so nobody reads {w.ready.wordless === 1 ? "it" : "them"}.</Note> : null}
     </div>
@@ -175,7 +175,7 @@ function LookOf({ s, form, team }: { s: DraftSubject; form: Form; team: TeamId }
   }, [open, title, line, genre, cover, form, team]);
   return title ? (
     <div className="flex flex-col gap-2">
-      <Disclosure title="See what they see first" note={`Yours among seven made-up ${FORMS[form].others}. Its place changes from person to person.`} open={open} onToggle={() => setOpen(!open)} />
+      <Disclosure title="See what they see first" note={`Yours among seven made-up ${FORMS[form].others}`} open={open} onToggle={() => setOpen(!open)} />
       {open && (wrong ? <Notice text={wrong} /> : url ? <img src={url} alt={`“${title}” among seven made-up ${FORMS[form].others}`} width={1200} height={960} className="h-auto w-full rounded-card border border-line-2" /> : <Waiting text="Drawing the picture" />)}
     </div>
   ) : null;
@@ -189,7 +189,7 @@ export function MayTest() {
   if (may && !may.on) asked.here = true;
   return may && asked.here ? (
     <div data-at="may" className="flex flex-col gap-2 rounded-card border border-line-2 bg-surface px-4 py-2.5">
-      <Check label="I may test the texts I add" note="I wrote them, or whoever did agreed. You are asked this once." on={may.on} onChange={(on) => { if (!busy) void act(async () => { await call("assets.setMayTest", { on }); refresh("assets.mayTest"); }); }} />
+      <Check label="I may test the texts I add" note="I wrote them or have permission. Asked once." on={may.on} onChange={(on) => { if (!busy) void act(async () => { await call("assets.setMayTest", { on }); refresh("assets.mayTest"); }); }} />
       {busy && <Waiting text="Saving" />}
       {error && <Notice text={error} />}
     </div>
@@ -230,7 +230,7 @@ function useKept(d: Draft, set: FormProps["set"], place: string): boolean | null
 /** A novel, a script, a video script or an article. */
 function WritingForm({ d, set, team }: FormProps & { team: TeamId }) {
   const { me } = useApp(), s = pageOf(d)! as OneProps["s"], form = formOf(s), f = FORMS[form], { change, field } = edits({ d, set }), place = placeOf(me.id, team, s.type), kept = useKept(d, set, place), [clearing, setClearing] = useState(false);
-  const genres = genresOf(form), picked = lookOf(form) !== null, forms = (Object.keys(FORMS) as Form[]).filter((x) => formOf({ type: s.type, fields: { form: x } }) === x), any = Boolean(workOf(s.work).name || workOf(s.work).typed || workOf(s.work).cover);
+  const genres = genresOf(form), picked = lookOf(form) !== null, forms = (Object.keys(FORMS) as Form[]).filter((x) => formOf({ type: s.type, fields: { form: x } }) === x), own = workOf(s.work), any = Boolean(own.ready || own.typed || own.cover);
   const clear = () => {
     for (const v of [s, ...versionsOf(d)]) dropWork(v.work);
     set({ subject: { type: s.type, title: "", text: "", files: [], fields: { form } }, versions: (d.versions ?? []).filter((v) => v.type !== s.type) });
@@ -239,23 +239,26 @@ function WritingForm({ d, set, team }: FormProps & { team: TeamId }) {
   const { readers } = kindOfWork(s.type, form), Readers = readers.charAt(0).toUpperCase() + readers.slice(1);
   return (
     <>
-      <section className="flex flex-col gap-4">
-        <h2 className="text-section-title">The text</h2>
+      <section className="flex flex-col gap-2">
+        <h2 className="text-section-title">What is it?</h2>
         <Segmented<Form> label="What it is" value={form} options={forms.map((id) => ({ id, title: FORMS[id].title }))} onChange={(id) => field("form", id, { template: undefined })} />
+      </section>
+      <section className="flex flex-col gap-3">
+        <h2 className="text-section-title">The text</h2>
         <TextOf s={s} form={form} change={change} />
-        <Note>Your file stays on this computer. Its text is sent when you start the test.</Note>
+        <Note>Nothing is sent until you start, and never your file.</Note>
         <MayTest />
       </section>
       <section className="flex flex-col gap-4">
-        <h2 className="text-section-title">{picked ? "How people first meet it" : "Its name"}</h2>
-        {picked ? <Note>With a title, {readers} first see it among seven made-up {f.others} and say which they’d pick. Without one, they start with the text.</Note> : <Note>{Readers} aren’t told it. It names the test in your lists.</Note>}
+        <div className="flex flex-col gap-1"><h2 className="text-section-title">{picked ? "How people first meet it" : "Its name"}</h2>
+        {picked ? <Note>With a title, {readers} first pick among eight {f.others}.</Note> : <Note>{Readers} aren’t told it. It names the test in your lists.</Note>}</div>
         <AboutOf s={s} form={form} change={change} />
         {genres.length > 1 && <div className="flex min-w-0 flex-col gap-1"><span aria-hidden="true" className="text-ui font-medium">{s.type === "story" || s.type === "script" ? "Genre" : "Topic"} (optional)</span><Select<string> label={s.type === "story" || s.type === "script" ? "Genre" : "Topic"} className="w-full" value={genres.some((g) => g.title === s.fields?.genre) ? s.fields!.genre! : ""} options={["", ...genres.map((g) => g.title)]} title={(g) => g || "Not chosen"} onChange={(g) => field("genre", g)} /><Note>The made-up ones around it are of the same kind.</Note></div>}
         <LookOf s={s} form={form} team={team} />
       </section>
       {any && <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-3 gap-y-1"><Note>{kept === false ? "Kept until you close this page." : "Kept in this browser only, until you start the test."}</Note><Button size="small" kind="ghost" onClick={() => setClearing(true)}>Clear the text</Button></div>}
       <Confirm open={clearing} title="Clear the text?" text="The text and what you typed about it are taken out of this browser. The file on your computer stays as it is." actions={[{ title: "Clear", danger: true, onClick: clear }]} onClose={() => setClearing(false)} />
-      <Versions d={d} set={set} note={`Another draft of the same ${s.type === "story" ? "story" : s.type === "article" ? "article" : "script"}. The same people get every version.`}>
+      <Versions d={d} set={set} note={"The same people get every version."}>
         {(v, n, edit) => { const p: OneProps = { s: v as OneProps["s"], form, of: ` of version ${"BC"[n]}`, change: edit }; return <><TextOf {...p} /><AboutOf {...p} /></>; }}
       </Versions>
     </>
@@ -272,7 +275,7 @@ export const WRITING_FORMS: Partial<Record<string, { who: string; does: string; 
 /** A text in a few words, for the list of what was chosen. */
 export function workSaid(s: DraftSubject): string {
   const w = workOf(s.work), name = s.title.trim() || w.name || (w.typed?.trim() ? "Pasted text" : ""), words = w.ready && isWriting(s.type) ? laidOut(w.ready.sections, s.type, formOf(s)).words : 0;
-  return words ? `${name}, ${wordsSaid(words)}` : "";
+  return words ? `${name}, ${wordsSaid(words)}` : w.refused ? "" : name;
 }
 /** Takes the started texts out of this browser. */
 export function forgetWorks(d: Draft, user: string, team: string) {

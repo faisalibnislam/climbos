@@ -26,9 +26,9 @@ const LOOKS: Partial<Record<SubjectType, Look>> = {
   youtube: { title: "Video title and thumbnail", note: "Viewers pick from a screen of videos", short: "On a video screen", icon: "circle-play", shows: "one picture and one MP4 or MOV video" },
   aiAnswer: { title: "AI answer", note: "What an AI assistant says when buyers ask", short: "When buyers ask it", icon: "message-bot" },
   brandVoice: { title: "Brand voice", note: "Customers read several pieces for a change of voice", short: "Pieces side by side", icon: "feather" },
-  story: { title: "Story", note: "Readers go chapter by chapter for as long as they want to", short: "Novel or short story", icon: "book-open" },
+  story: { title: "Story", note: "Readers go chapter by chapter for as long as they want to", short: "Novel, short story", icon: "book-open" },
   script: { title: "Script", note: "Viewers get it scene by scene and stop where it would have lost them", short: "Film, TV or stage", icon: "clapperboard" },
-  videoScript: { title: "Video script", note: "Viewers hear it part by part, starting with the opening", short: "Video, podcast or ad", icon: "microphone-lines" },
+  videoScript: { title: "Video script", note: "Viewers hear it part by part, starting with the opening", short: "Video, podcast, ad", icon: "microphone-lines" },
   article: { title: "Article", note: "Readers meet the headline, then read on or leave", short: "Article, essay, post", icon: "memo" },
   support: { title: "Support replies", note: "The customer who asked reads the reply", short: "Read by customers", icon: "headset" },
 };

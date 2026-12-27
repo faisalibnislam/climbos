@@ -39,22 +39,22 @@ export function ordersOf(seed: number): number[][] {
 }
 
 const words = new Intl.Segmenter(undefined, { granularity: "word" }), letters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-/** A text in lines no wider than `width`. Where there are more than `most`, the last one ends in “…” and `whole` is false. */
-export function wrapped(measure: (s: string) => number, text: string, width: number, most: number): { lines: string[]; whole: boolean } {
+/** A text in lines no wider than `width`. Where there are more than `most`, the last one ends in “…” and `whole` is false. `broken`: a word was wider than a line and goes on in the next. */
+export function wrapped(measure: (s: string) => number, text: string, width: number, most: number): { lines: string[]; whole: boolean; broken: boolean } {
   const lines: string[] = [];
-  let line = "";
+  let line = "", broken = false;
   const put = (bit: string) => { if (!line.trim() || measure((line + bit).trimEnd()) <= width) line += bit; else { lines.push(line.trimEnd()); line = bit.trimStart(); } };
   for (const { segment } of words.segment(text.replace(/\s+/g, " ").trim())) {
     // A sign that ends a word stays with it.
     if (/^\p{P}$/u.test(segment) && line && !/\s$/.test(line)) line += segment;
     else if (measure(segment) <= width) put(segment);
-    else for (const l of letters.segment(segment)) put(l.segment);
+    else { broken = true; for (const l of letters.segment(segment)) put(l.segment); }
   }
   if (line.trim()) lines.push(line.trimEnd());
-  if (lines.length <= most) return { lines, whole: true };
+  if (lines.length <= most) return { lines, whole: true, broken };
   let kept = [...letters.segment(lines[most - 1]!)].map((l) => l.segment);
   while (kept.length > 1 && measure(`${kept.join("").trimEnd()}…`) > width) kept = kept.slice(0, -1);
-  return { lines: [...lines.slice(0, most - 1), `${kept.join("").trimEnd()}…`], whole: false };
+  return { lines: [...lines.slice(0, most - 1), `${kept.join("").trimEnd()}…`], whole: false, broken };
 }
 
 // ---- Drawing
@@ -109,7 +109,7 @@ function art(c: Ctx, b: Box, title: string, bright: boolean): Palette {
     for (let i = 0; i < 5; i++) {
       const ww = w / 5, hh = h * (0.18 + roll() * 0.2), hx = x + i * ww;
       c.fillStyle = i % 2 ? p[1] : p[2]; c.fillRect(hx, low - hh, ww + 1, hh);
-      c.beginPath(); c.moveTo(hx, low - hh); c.lineTo(hx + ww / 2, low - hh - ww * 0.55); c.lineTo(hx + ww, low - hh); c.fill();
+      c.beginPath(); c.moveTo(hx, low - hh + 1); c.lineTo(hx + ww / 2, low - hh - ww * 0.55); c.lineTo(hx + ww + 1, low - hh + 1); c.fill();
       c.fillStyle = p[0]; c.fillRect(hx + ww * 0.36, low - hh * 0.72, ww * 0.28, ww * 0.34);
     }
   } else if (pick === 6) { // A path to a moon
@@ -126,7 +126,7 @@ const RTL = /^[^\p{L}]*[\p{sc=Arabic}\p{sc=Hebrew}\p{sc=Syriac}\p{sc=Thaana}]/u;
 /** Writes a text from the top of a place, smaller when it has to be, and gives where it ends. */
 function write(c: Ctx, text: string, b: Box, o: { size: number; least?: number; most: number; font: string; color: string; bold?: boolean; center?: boolean; space?: number }): number {
   let size = o.size, got: ReturnType<typeof wrapped>;
-  for (;;) { c.font = `${o.bold ? "700 " : ""}${size}px ${o.font}`; got = wrapped((s) => c.measureText(s).width, text, b.w, o.most); if (got.whole || size <= (o.least ?? o.size)) break; size -= 1; }
+  for (;;) { c.font = `${o.bold ? "700 " : ""}${size}px ${o.font}`; got = wrapped((s) => c.measureText(s).width, text, b.w, o.most); if ((got.whole && !got.broken) || size <= (o.least ?? o.size)) break; size -= 1; }
   const rtl = RTL.test(text), step = size * (o.space ?? 1.22);
   c.fillStyle = o.color; c.textBaseline = "alphabetic"; c.direction = rtl ? "rtl" : "ltr"; c.textAlign = o.center ? "center" : rtl ? "right" : "left";
   got.lines.forEach((l, i) => c.fillText(l, o.center ? b.x + b.w / 2 : rtl ? b.x + b.w : b.x, b.y + size + i * step));
@@ -150,7 +150,6 @@ const WIDTH = 1200, HEIGHT = 960;
 function table(c: Ctx, all: Thing[], look: Look, lines: boolean, bright: boolean) {
   const books = look === "books", cell = WIDTH / 4, w = 200, h = 292, under = lines ? 128 : 62, gap = (HEIGHT - 2 * (h + under)) / 3;
   c.fillStyle = books ? "#e8dcc9" : "#23262b"; c.fillRect(0, 0, WIDTH, HEIGHT);
-  if (books) { c.fillStyle = "#dfd0b9"; for (let y = 96; y < HEIGHT; y += 96) c.fillRect(0, y, WIDTH, 2); }
   all.forEach((t, i) => {
     const b = { x: (i % 4) * cell + (cell - w) / 2, y: gap + (i >> 2) * (h + under + gap), w, h };
     c.save(); c.shadowColor = "rgba(0,0,0,.35)"; c.shadowBlur = 14; c.shadowOffsetY = 6; c.fillStyle = "#888"; c.fillRect(b.x, b.y, w, h); c.restore();

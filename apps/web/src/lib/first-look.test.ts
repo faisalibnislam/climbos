@@ -16,7 +16,7 @@ describe("the made-up others", () => {
   test("each is said once, fits its place, and names no maker", () => {
     const every = Object.values(all).flat(), titles = every.map((n) => n.title.toLowerCase());
     expect(new Set(titles).size).toBe(titles.length); expect(new Set(every.map((n) => n.line)).size).toBe(every.length);
-    for (const n of every) expect([n.title, n.title.length <= 60 && n.line.length > 0 && n.line.length <= 70, /\bby [A-Z]\w+ [A-Z]|[™®@]|https?:/.test(`${n.title} ${n.line}`)]).toEqual([n.title, true, false]);
+    for (const n of every) expect([n.title, n.title.length <= 60 && n.line.length > 0 && n.line.length <= 70, /\bby [A-Z]\w+ [A-Z]|[™®@]|https?:/.test(`${n.title} | ${n.line}`)]).toEqual([n.title, true, false]);
   });
   test("seven are shown, the same ones each time, and never one called what is tested", () => {
     const some = othersFor(all, "novel", "Romance", 7, "Salt Road");
@@ -54,15 +54,15 @@ test("types and forms are told apart", () => {
 describe("a title in its place", () => {
   const wide = (s: string) => [...s].length * 10;
   test("breaks between words, and says when it was cut", () => {
-    expect(wrapped(wide, "The Lodger at Pennick Lock", 120, 4)).toEqual({ lines: ["The Lodger", "at Pennick", "Lock"], whole: true });
+    expect(wrapped(wide, "The Lodger at Pennick Lock", 120, 4)).toEqual({ lines: ["The Lodger", "at Pennick", "Lock"], whole: true, broken: false });
     const cut = wrapped(wide, "The Lodger at Pennick Lock", 120, 2);
     expect([cut.lines.length, cut.whole, cut.lines[1]!.endsWith("…"), wide(cut.lines[1]!) <= 120]).toEqual([2, false, true, true]);
   });
   test("a word wider than the place, or a language without spaces, breaks between characters and never inside one", () => {
-    expect(wrapped(wide, "Donaudampfschifffahrt", 100, 9).lines.join("")).toBe("Donaudampfschifffahrt");
+    expect(wrapped(wide, "Donaudampfschifffahrt", 100, 9)).toEqual({ lines: ["Donaudampf", "schifffahr", "t"], whole: true, broken: true });
     const zh = wrapped(wide, "盐路上的两姐妹和一辆卡车", 50, 9);
-    expect([zh.lines.join(""), zh.whole, zh.lines.every((l) => wide(l) <= 50)]).toEqual(["盐路上的两姐妹和一辆卡车", true, true]);
+    expect([zh.lines.join(""), zh.whole && !zh.broken, zh.lines.every((l) => wide(l) <= 50)]).toEqual(["盐路上的两姐妹和一辆卡车", true, true]);
     for (const l of wrapped(wide, "👩‍👩‍👧‍👦👩‍👩‍👧‍👦👩‍👩‍👧‍👦", 70, 9).lines) expect(l.replaceAll("👩‍👩‍👧‍👦", "")).toBe("");
-    expect(wrapped(wide, "", 50, 2)).toEqual({ lines: [], whole: true });
+    expect(wrapped(wide, "", 50, 2)).toEqual({ lines: [], whole: true, broken: false });
   });
 });
