@@ -18,6 +18,7 @@ import { describeChatTest } from "@/lib/chat-link";
 import { draft, type TeamId, useApp, manages, spends } from "./app";
 import { LiveDetail, liveWords, stageOf, unfinishedText } from "./live";
 import { type Halt, LiveHill } from "./live-hill";
+import { SlowAnswer, useSlow } from "./slow-answer";
 import { calm } from "@/lib/calm";
 import { hillButton, hillDark, hillLight } from "@/ui/hill";
 import { wordsOf } from "@/lib/test-types";
@@ -117,6 +118,7 @@ export function Live({ run, info, again }: { run: Run; info: Stored; again: () =
   const deaf = paused && info.stage === LISTEN_PAUSE, aiBusy = paused && (info.stage === BUSY_PAUSE || deaf), who = wordsOf(run.setup), held = heldPage(info, run.visits), rest = held ? (info.side === 2 ? "Nobody has the emails yet." : "Nobody is on the page yet.") : `${who.Many} wait where they are.`;
   const { data: line } = useData("runs.line", info.status === "queued" && info.place === "cloud" ? { team, uuid: info.uuid } : null, 15_000);
   const visiting = run.site !== undefined && run.visits.some((v) => !is(v.status, "waiting")), stage = ending ? "Finishing" : (idle || forChat) && chat ? `Waiting for ${chat}` : idle ? "Waiting for the Mac that started it" : info.status === "queued" && pageLine(info, done) ? pageLine(info, done) : info.status === "queued" && info.place === "cloud" ? lineSays(line) : visiting && done < all ? `${done} of ${plural(all, who.one)} done` : stageOf(run.setup, info.stage) || "Getting ready";
+  const slow = useSlow(run, info.stage, info.status === "running" && !ending && !idle && !chat && !held);
   const [picked, setPicked] = useState<string | null>(null), below = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start", behavior: calm() ? "auto" : "smooth" }));
   const follow = (id: string) => { setPicked(id); below(info.detail ? "live-stage" : `live-${id}`); };
   const signIns = useMacSignIns(), lacks = idle && mac && info.mine && !old ? macLacks(macInfo, info, signIns.hosts) : null;
@@ -155,6 +157,7 @@ export function Live({ run, info, again }: { run: Run; info: Stored; again: () =
         <div className="p-gutter">
         <div className={cx("mx-auto flex w-full flex-col gap-4 pb-4", WIDE)}>
           {info.detail && visiting ? null : visiting && done < all ? <Meter value={done} total={all} label="Test progress" /> : paused || idle || forChat ? null : <div className="h-1.5 overflow-hidden rounded-full bg-press" role="progressbar" aria-label="Test progress"><div className="slide h-full w-[35%] rounded-full bg-leaf" /></div>}
+          <SlowAnswer text={slow} />
           {watch && !forChat && (link ? <ChatLink app={chat!} link={link} /> : <Waiting text={`Checking whether ${chat} is connected…`} />)}
         </div>
         <div className={cx("mx-auto w-full", WIDE)}>{held ? <p className="text-fg-2">{info.side === 2 ? "The people who sign up on the page appear here." : "The people who click the ad appear here."}</p> : info.detail ? <LiveDetail run={run} info={info} picked={picked} onPick={setPicked} /> : <ul id="live-people" className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3.5">{run.visits.map((v) => <VisitorCard key={v.id} run={info.uuid} test={run} visit={v} />)}</ul>}</div>
