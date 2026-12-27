@@ -109,6 +109,7 @@ describe("sending", () => {
   test("a page that is loaded again finds what had arrived, and asks for the file when not all had", async () => {
     const key = add(); await settled(key); const kept = M.keptOf(M.mediaOf(key))!;
     expect(JSON.stringify(kept)).not.toContain("blob"); expect(JSON.parse(JSON.stringify(kept))).toEqual(kept);
+    const cover = blob(3, "image/jpeg"); expect([M.backFrom("dinners.mov", kept, cover).own, M.backFrom("dinners.mov", { ...kept, sentAt: 0 }, cover)]).toEqual([false, { name: "", gone: "dinners.mov" }]);
     const again = M.newMedia(M.backFrom("dinners.mov", kept)); expect([M.isSent(M.mediaOf(again)), D.mediaWhy(of(again))]).toEqual([true, null]);
     M.allowSending(false); const half = add(); await vi.waitFor(() => expect(M.mediaOf(half).ready).toBeDefined()); M.allowSending(true);
     expect(M.keptOf({ ...M.mediaOf(half) })).toBeNull(); expect(M.mediaOf(M.newMedia(M.backFrom("dinners.mov", undefined)))).toMatchObject({ name: "", gone: "dinners.mov" });
@@ -153,9 +154,9 @@ describe("a start", () => {
   test("waits for an ad's brand, and for versions that differ", async () => {
     const key = add(); await settled(key);
     expect([D.mediaWhy(of(key, { fields: { form: "jingle" } }, {}, "audioAd")), D.mediaWhy(of(key, { fields: { form: "jingle", brand: "Tidy Pots" } }, {}, "audioAd"))]).toEqual(["Type whose ad it is.", null]);
-    const b = add(); await settled(b); const v = (work: string, title = "Five dinners") => ({ type: "video" as const, title, text: "", files: [], fields: {}, work });
+    prep.made = film({ clips: [{ from: 0, to: 42.4, blob: blob(901, "video/mp4"), mime: "video/mp4" }] }); const b = add(); await settled(b); prep.made = film(); const c = add(); await settled(c); const v = (work: string, title = "Five dinners") => ({ type: "video" as const, title, text: "", files: [], fields: {}, work });
     expect(D.mediaWhy(of(key, {}, { versions: [v(M.newMedia())] }))).toBe("Version B: Add the video to test.");
-    expect(D.mediaWhy(of(key, {}, { versions: [v(b)] }))).toBeNull(); expect(D.mediaWhy(of(key, {}, { versions: [v(key)] }))).toBe("Make the versions different.");
+    expect(D.mediaWhy(of(key, {}, { versions: [v(b)] }))).toBeNull(); expect(D.mediaWhy(of(key, {}, { versions: [v(c)] }))).toBe("Make the versions different.");
     expect(D.mediaCost(of(key, {}, { versions: [v(b)] }))!.seconds).toEqual([42.4, 42.4]);
   });
   test("again brings back what was typed, and asks for the file, or knows the link", () => {

@@ -25,7 +25,7 @@ type TeamId = App["team"];
 const Note = ({ children, tone }: { children: React.ReactNode; tone?: "amber" }) => <p className={cx("text-meta", tone === "amber" ? "text-amber" : "text-fg-2")}>{children}</p>;
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-type Words = { title: string; /** What its title is called. */ name: string; named: string; /** What the title does. */ told: string; cover?: string; /** Several of them, in “seven made-up ones”. */ others?: string };
+type Words = { title: string; /** What its title is called. */ name: string; named: string; /** What the title does. */ told: string; cover?: string; /** Several of them, in “seven made-up ones”. */ others?: string; /** Another example of its line than a video’s. */ lined?: string };
 const UNTOLD = "aren’t told it. It names the test in your lists.";
 const FORMS: Record<Form, Words> = {
   youtube: { title: "YouTube video", name: "Title", named: "Such as Five dinners in one hour", told: "", cover: "Thumbnail", others: "videos" },
@@ -33,8 +33,8 @@ const FORMS: Record<Form, Words> = {
   other: { title: "Other video", name: "Title", named: "Such as How we make our bread", told: "get it as a video that somebody sent them." },
   vocals: { title: "With vocals", name: "Title", named: "Such as Kitchen Light", told: "", cover: "Cover", others: "songs" },
   instrumental: { title: "Instrumental", name: "Title", named: "Such as Early Ferry", told: "", cover: "Cover", others: "pieces" },
-  episode: { title: "Podcast episode", name: "Title of the episode", named: "Such as The night bakers", told: "", cover: "Cover", others: "episodes" },
-  chapter: { title: "Audiobook chapter", name: "Name of the chapter", named: "Such as Chapter 1", told: "", cover: "Cover of the book", others: "audiobooks" },
+  episode: { title: "Podcast episode", name: "Title of the episode", named: "Such as The night bakers", told: "", cover: "Cover", others: "episodes", lined: "Such as Who is awake at four in the morning" },
+  chapter: { title: "Audiobook chapter", name: "Name of the chapter", named: "Such as Chapter 1", told: "", cover: "Cover of the book", others: "audiobooks", lined: "Such as Two sisters, one lorry" },
   jingle: { title: "Jingle", name: "Name of this test", named: "Such as Spring jingle", told: UNTOLD }, voiceover: { title: "Voice-over", name: "Name of this test", named: "Such as Radio spot, voice B", told: UNTOLD }, ad: { title: "Whole ad", name: "Name of this test", named: "Such as Spring ad", told: UNTOLD },
 };
 /** What else is typed: its name, an example, and for whom it is. */
@@ -74,7 +74,7 @@ function FileState({ s, form, of = "" }: OneProps) {
   return (
     <div role="status" className="flex flex-col gap-2">
       <p><span className="font-medium">{lengthSaid(m.ready.seconds)}.</span> <span className="text-fg-2">{capital(readers)} get it in {parts === 1 ? "one part" : `${parts} parts, and can stop after any`}.</span></p>
-      {late > 0 && <Note tone="amber">{late === 1 ? "The last second of this file is" : `The last ${late.toLocaleString("en-US")} seconds of this file are`} missing. Go on with what is there, or choose another file.</Note>}
+      {late > 0 && <Note tone="amber">About {late === 1 ? "one second" : `${late.toLocaleString("en-US")} seconds`} of this file can’t be used. Go on with the rest, or choose another file.</Note>}
       {isStale(m) ? <Notice tone="amber" text={`Add the ${what} again. Its copy was kept for a day.`} />
         : m.lost ? <Notice tone="amber" text="There is no connection. Sending goes on by itself." />
         : m.failed ? <Notice text={m.failed}><Button size="small" onClick={() => sendAgain(key)}>Try again</Button></Notice>
@@ -157,7 +157,7 @@ function CoverOf(p: OneProps) {
 function AboutOf(p: OneProps) {
   const { s, form, of = "", change } = p, f = FORMS[form], tube = byLink(s) ? mediaOf(s.work).tube?.title : undefined, field = (k: string) => (v: string) => change({ fields: { ...s.fields, [k]: v } });
   const typed = ASKS[form].flatMap((k) => (k === "genre" ? [] : [[k, FIELDS[k]] as const])), first = typed.filter(([, x]) => x.must), rest = typed.filter(([, x]) => !x.must);
-  const box = ([k, x]: (typeof typed)[number]) => <div key={k} className="flex flex-col gap-1"><Labelled title={x.must ? x.name : `${x.name} (optional)`}><Field label={`${x.name}${of}`} placeholder={x.named} maxLength={mostOf(k)} height="h-10" value={s.fields?.[k] ?? ""} onChange={field(k)} /></Labelled>{x.note && <Note>{x.note}</Note>}</div>;
+  const box = ([k, x]: (typeof typed)[number]) => <div key={k} className="flex flex-col gap-1"><Labelled title={x.must ? x.name : `${x.name} (optional)`}><Field label={`${x.name}${of}`} placeholder={(k === "line" && f.lined) || x.named} maxLength={mostOf(k)} height="h-10" value={s.fields?.[k] ?? ""} onChange={field(k)} /></Labelled>{x.note && <Note>{x.note}</Note>}</div>;
   return <>
     {first.map(box)}
     <Labelled title={`${f.name} (optional)`}><Field label={`${f.name}${of}`} placeholder={tube || f.named} maxLength={MOST_TITLE} height="h-10" value={s.title} onChange={(title) => change({ title })} /></Labelled>
@@ -167,7 +167,7 @@ function AboutOf(p: OneProps) {
 }
 
 /** What is kept of the versions shown. The file itself is never among it. */
-const kept = (d: Draft): KeptWork[] => { const s = pageOf(d); return s ? [s, ...versionsOf(d)].map((v) => { const m = mediaOf(v.work), any = v.title.trim() || m.name || m.gone || m.cover || Object.entries(v.fields ?? {}).some(([k, x]) => k !== "form" && x.trim()); return { title: v.title, fields: v.fields ?? {}, name: m.name || m.gone || "", ...(m.cover && m.own !== false ? { cover: m.cover } : {}), ...(any ? { media: keptOf(m) } : {}) }; }) : []; };
+const kept = (d: Draft): KeptWork[] => { const s = pageOf(d); return s ? [s, ...versionsOf(d)].map((v) => { const m = mediaOf(v.work), any = v.title.trim() || m.name || m.gone || m.cover || Object.entries(v.fields ?? {}).some(([k, x]) => k !== "form" && x.trim()); return { title: v.title, fields: v.fields ?? {}, name: m.name || m.gone || "", ...(m.cover && (m.own !== false || keptOf(m)) ? { cover: m.cover } : {}), ...(any ? { media: keptOf(m) } : {}) }; }) : []; };
 const back = (type: MediaKind, k: KeptWork): DraftSubject => ({ type, title: k.title, text: "", files: [], fields: k.fields, work: newMedia(backFrom(k.name, k.media ?? undefined, k.cover)) });
 /** Keeps what was typed in this browser's own database, and brings it back when the page was closed or loaded again. */
 function useKept(d: Draft, set: FormProps["set"], place: string) {

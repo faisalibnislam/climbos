@@ -52,7 +52,7 @@ function whyOf({ s, m, link, seconds, typed }: Version): string | null {
 export function mediaWhy(d: Draft): string | null {
   const all = versionsIn(d);
   for (const [n, v] of all.entries()) { const why = whyOf(v); if (why) return all.length > 1 ? `Version ${LETTERS[n]}: ${why}` : why; }
-  const seen = all.map((v) => JSON.stringify([v.title, v.typed, v.link ? v.m.tube!.id : v.s.work, v.m.cover?.size]));
+  const seen = all.map((v) => JSON.stringify([v.title, v.typed, v.link ? v.m.tube!.id : /* The same file added twice comes out the same. */ v.m.ready!.bits.map((b) => b.size), v.m.cover?.size]));
   return new Set(seen).size < seen.length ? SAME_MEDIA : null;
 }
 /** What the server needs to say what this takes: how long it is and how many stills its parts have. Null until every version is there. */

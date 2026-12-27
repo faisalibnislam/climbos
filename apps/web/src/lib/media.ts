@@ -12,7 +12,7 @@ import { uploadAsset, uploadError, type Job } from "./uploads";
 
 /** One small file made of it. `blob` is there until it has been sent, and `asset` is climbOS's name for it from then on. */
 type Bit = { name: string; mime: string; size: number; blob?: Blob; asset?: string };
-export type Ready = Pick<PreparedFile, "seconds" | "width" | "height" | "clips" | "stills"> & { measured: Measured; bits: Bit[]; /** Seconds that the file promised and didn't have. */ missing?: number };
+export type Ready = Pick<PreparedFile, "seconds" | "width" | "height" | "clips" | "stills"> & { measured: Measured; bits: Bit[]; /** About how many seconds of the file can't be used. */ missing?: number };
 export type Tube = { id: string; title: string; by: string; picture?: Blob };
 export type Media = {
   /** The file's name. */ name: string; /** One that was here before this page was loaded again, and has to be added anew. */ gone?: string;
@@ -63,7 +63,7 @@ export function addMedia(team: TeamId, key: string, file: File, kind: MediaKind)
       const got = await prepareMedia(file, { kind }, { signal, progress: (p, what) => { if (mine() && (p - shown >= 0.005 || what !== saying)) { shown = p; saying = what; patch(key, { preparing: { p, what } }); } } });
       if (!mine()) return;
       // Three digits of loudness are more than anybody hears, and an hour of them stays small.
-      const { seconds, width, height, measured, missing } = got as typeof got & { missing?: { seconds: number } }, short = (x: number) => Math.round(x * 1000) / 1000, { cover } = mediaOf(key), first = got.stills[0]?.jpeg;
+      const { seconds, width, height, measured, missing } = got, short = (x: number) => Math.round(x * 1000) / 1000, { cover } = mediaOf(key), first = got.stills[0]?.jpeg;
       const clips = got.clips.map((c, n) => ({ name: clipFile(n, c.mime), from: c.from, to: c.to })), stills = got.stills.map((s, n) => ({ name: stillFile(n), at: s.at }));
       patch(key, {
         preparing: undefined, ...(!cover && first ? { cover: first, own: false as const } : {}),
@@ -173,12 +173,13 @@ async function fromData(data: string): Promise<Blob | undefined> {
 // ---- What this browser keeps
 
 /** What is kept of it when the page is closed: what climbOS already has. The file itself, its clips and its stills are never kept. */
-export type KeptMedia = Omit<Ready, "bits"> & { bits: Omit<Bit, "blob">[]; sentAt: number };
-export const keptOf = (m: Media): KeptMedia | null => (m.ready && m.sentAt !== undefined && isSent(m) ? { ...m.ready, bits: m.ready.bits.map(({ blob: _, ...b }) => b), sentAt: m.sentAt } : null);
+export type KeptMedia = Omit<Ready, "bits"> & { bits: Omit<Bit, "blob">[]; sentAt: number; /** The cover kept beside it is its first still. */ own?: false };
+export const keptOf = (m: Media): KeptMedia | null => (m.ready && m.sentAt !== undefined && isSent(m) ? { ...m.ready, bits: m.ready.bits.map(({ blob: _, ...b }) => b), sentAt: m.sentAt, ...(m.cover && m.own === false ? { own: false as const } : {}) } : null);
 /** The same after the page was loaded again. Without what had arrived, only the name is left, and the file has to be added anew. */
 export function backFrom(name: string, kept: KeptMedia | undefined, cover?: Blob): Media {
   const with_ = cover ? { cover } : {};
-  if (!kept || Date.now() - kept.sentAt > FRESH) return { name: "", ...(name ? { gone: name } : {}), ...with_ };
-  const { sentAt, ...ready } = kept;
-  return { name, ready, sentAt, ...with_ };
+  // Its own first still goes with it.
+  if (!kept || Date.now() - kept.sentAt > FRESH) return { name: "", ...(name ? { gone: name } : {}), ...(kept?.own === false ? {} : with_) };
+  const { sentAt, own, ...ready } = kept;
+  return { name, ready, sentAt, ...with_, ...(cover && own === false ? { own } : {}) };
 }

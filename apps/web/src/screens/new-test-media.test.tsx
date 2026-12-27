@@ -9,10 +9,10 @@ import { all, clear, click, draw, find, said, type as typeIn, waits } from "./do
 // These types aren't open yet; this is what a developer's own computer says.
 vi.hoisted(() => { process.env.CLIMBOS_COMING = "1"; });
 const USE = Object.fromEntries(["people", "visitors", "report", "prepare", "situations", "check"].map((k) => [k, "claude-opus-5-5"]));
-const at = vi.hoisted(() => ({ q: "", may: false, pays: "credit", about: { ready: true, links: true }, went: [] as string[], mac: false, info: null as unknown, slow: null as Promise<unknown> | null, call: vi.fn(), sent: [] as { name: string; type: string }[], kept: new Map<string, unknown>(), keeps: true }));
+const at = vi.hoisted(() => ({ q: "", may: false, pays: "credit", balance: 90_000_000, held: 0, about: { ready: true, links: true }, went: [] as string[], mac: false, info: null as unknown, slow: null as Promise<unknown> | null, call: vi.fn(), sent: [] as { name: string; type: string }[], kept: new Map<string, unknown>(), keeps: true }));
 const answer = (fn: string, args: never): unknown => {
   const a = args as { type: "video"; form: string; looks: boolean; works: { bytes: number }[][]; seconds: number[] };
-  return ({ "projects.names": () => ({ names: [], last: { any: null, types: [] } }), "teams.get": () => ({ defaults: { spendLimit: 20_000_000, visitorCount: 10, parallel: 2 }, use: USE, models: false, pays: at.pays, costs: costsOf(USE as never) }), "credits.balance": () => ({ balance: 90_000_000, held: 0 }), "assets.mayTest": () => ({ on: at.may }), "media.about": () => at.about,
+  return ({ "projects.names": () => ({ names: [], last: { any: null, types: [] } }), "teams.get": () => ({ defaults: { spendLimit: 20_000_000, visitorCount: 10, parallel: 2 }, use: USE, models: false, pays: at.pays, costs: costsOf(USE as never) }), "credits.balance": () => ({ balance: at.balance, held: at.held }), "assets.mayTest": () => ({ on: at.may }), "media.about": () => at.about,
     "tests.readingCost": () => a.works.map((parts, n) => readingOf(USE as never, { type: a.type, form: a.form, looks: a.looks, parts, listen: { seconds: a.seconds[n]! } })) } as Record<string, () => unknown>)[fn]?.();
 };
 vi.mock("server-only", () => ({}));
@@ -31,7 +31,7 @@ vi.mock("@/lib/first-look", async (original) => ({ ...(await original<object>())
 vi.mock("@/lib/works", async (original) => ({ ...(await original<object>()), keepWorks: async (place: string, works: { ready?: unknown; typed?: unknown }[]) => { if (!at.keeps) return false; if (works.some((w) => (w as { media?: unknown }).media !== undefined)) at.kept.set(place, works); else at.kept.delete(place); return true; }, keptWorks: async (place: string) => at.kept.get(place) ?? null }));
 const prep = vi.hoisted(() => ({ made: null as unknown, asked: [] as { progress(p: number, what: string): void; done(p: unknown): void; fail(e: Error): void }[] }));
 vi.mock("@/lib/prepare/media", () => ({ prepareMedia: (_: File, __: object, on: { signal: AbortSignal; progress(p: number, what: string): void }) => new Promise((done, fail) => { on.signal.addEventListener("abort", () => fail(on.signal.reason)); prep.asked.push({ progress: on.progress, done, fail }); if (prep.made) done(prep.made); }) }));
-const { blank, draft } = await import("./app"), { NewTest } = await import("./new-test"), { pickType, opened } = await import("./new-test-types"), { allowSending, stopAll } = await import("@/lib/media"), { listeningOf } = await import("@/lib/costs"), { About } = await import("@/lib/format");
+const { blank, draft } = await import("./app"), { NewTest } = await import("./new-test"), { pickType, opened } = await import("./new-test-types"), { allowSending, stopAll } = await import("@/lib/media"), { asideOf, listeningOf } = await import("@/lib/costs"), { About } = await import("@/lib/format");
 
 const blob = (n: number, type: string) => new Blob(["x".repeat(n)], { type });
 const film = (seconds = 42, more: object = {}) => ({ seconds, width: 1080, height: 1920, clips: [{ from: 0, to: seconds, blob: blob(90, "video/mp4"), mime: "video/mp4" }], stills: [0, 3].map((t) => ({ at: t, jpeg: blob(9, "image/jpeg") })), measured: { loudness: Array(Math.ceil(seconds)).fill(0.4), quiet: [], bpm: null }, ...more });
@@ -47,7 +47,7 @@ const add = async (name = "dinners.mov") => {
 };
 const step = async (n: 1 | 2 | 3) => { at.q = n === 1 ? "" : `step=${n}`; await draw(<NewTest />); await paused(5); };
 const start = () => find("button", /^Start (test|\d tests|quick check)$/) as HTMLButtonElement;
-beforeEach(() => { Object.assign(at, { q: "", may: true, pays: "credit", about: { ready: true, links: true }, mac: false, info: null, slow: null, keeps: true }); at.went.length = 0; at.sent.length = 0; at.kept.clear(); prep.asked.length = 0; prep.made = film(); at.call.mockReset(); at.call.mockImplementation(async (fn: string) => (fn === "media.link" ? { id: "dQw4w9WgXcQ", title: "One hour", by: "Ann Cooks", picture: null } : { uuid: "r1", status: "queued" })); opened.tab = null; vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} }); });
+beforeEach(() => { Object.assign(at, { q: "", may: true, pays: "credit", balance: 90_000_000, held: 0, about: { ready: true, links: true }, mac: false, info: null, slow: null, keeps: true }); at.went.length = 0; at.sent.length = 0; at.kept.clear(); prep.asked.length = 0; prep.made = film(); at.call.mockReset(); at.call.mockImplementation(async (fn: string) => (fn === "media.link" ? { id: "dQw4w9WgXcQ", title: "One hour", by: "Ann Cooks", picture: null } : { uuid: "r1", status: "queued" })); opened.tab = null; vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} }); });
 afterEach(async () => { await clear(); stopAll(); allowSending(false); });
 
 describe("the file", () => {
@@ -70,7 +70,7 @@ describe("the file", () => {
     await act(async () => { prep.asked[0]!.fail(new Error("This file is over 60 minutes long, so add a shorter part of it.")); }); await until(() => all("alert").length > 0);
     expect(said()).toContain("This file is over 60 minutes long"); await click("button", "Remove dinners.mov");
     prep.made = film(42, { missing: { seconds: 95 } }); await add(); await until(() => said().includes("The small copy has arrived"));
-    expect(said()).toContain("The last 95 seconds of this file are missing. Go on with what is there, or choose another file.");
+    expect(said()).toContain("About 95 seconds of this file can’t be used. Go on with the rest, or choose another file.");
     await step(3); expect(start().disabled).toBe(false);
   });
   test("nothing is sent before the person said that they may test it", async () => {
@@ -109,10 +109,31 @@ describe("each kind", () => {
     await clear(); await open("video"); await click("radio", "Short"); expect(said()).toContain("Viewers aren’t told it. It names the test in your lists."); expect(said()).not.toContain("Thumbnail");
   });
 });
+const credits = (units: number) => `${Math.ceil(units * 100 - 1e-9).toLocaleString("en-US")} credits`;
 describe("the credits", () => {
+  test("that listening sets aside have to be free, without what other tests hold, unless climbOS pays", async () => {
+    prep.made = film(1200); const need = asideOf(1200, "video"); Object.assign(at, { balance: Math.round(need * 1_000_000), held: 200_000 });
+    await open(); await add(); await until(() => said().includes("The small copy has arrived")); await step(3);
+    expect(start().disabled).toBe(true); expect(said()).toContain("20 credits are missing."); expect(said()).toContain(`Listening to this sets aside up to ${credits(need)}, and 20 credits are missing.`);
+    // A team's own key is Claude's, so listening needs credits all the same.
+    at.pays = "key"; await clear(); await step(3); expect(start().disabled).toBe(true);
+    at.pays = "climbos"; await clear(); await step(3); expect(start().disabled).toBe(false);
+    Object.assign(at, { pays: "credit", held: 0 }); await clear(); await step(3); expect([start().disabled, said().includes("are missing")]).toEqual([false, false]);
+  });
+  test("a limit under what is set aside is asked to be higher, and the usual one never is", async () => {
+    prep.made = film(3600); const need = asideOf(3600, "video"); await open(); await add(); await until(() => said().includes("The small copy has arrived")); await step(3);
+    expect(start().disabled).toBe(false);
+    draft.now = { ...draft.now, limit: 2 }; await clear(); await step(3);
+    expect(start().disabled).toBe(true); expect(said()).toContain(`Listening to this sets aside up to ${credits(need)}, so set the limit to ${credits(need)} or more.`);
+    draft.now = { ...draft.now, limit: Math.ceil(need * 100) / 100 }; await clear(); await step(3); expect(start().disabled).toBe(false);
+  });
+  test("are taken once when several groups meet the same song", async () => {
+    prep.made = tune; await open("song"); await add("light.mp3"); await until(() => said().includes("The small copy has arrived")); draft.now = { ...draft.now, set: "built-in", sets: ["built-in", "us-professionals"] }; await clear(); await step(3);
+    expect(said()).toContain("Once for all audiences, and part of the estimate."); expect(said()).toContain(About(listeningOf(240, "song")));
+  });
   test("say what listening takes on a line of its own, and the estimate has it too", async () => {
     prep.made = tune; await open("song"); await add("light.mp3"); await until(() => said().includes("The small copy has arrived")); await step(3);
-    expect(said()).toContain(`Listening to itOnce, before the listeners begin. The estimate has it too.${About(listeningOf(240, "song"))}`);
+    expect(said()).toContain(`Listening to itOnce, and part of the estimate.Up to ${credits(asideOf(240, "song"))} are set aside until it is done. What it doesn’t take comes back.${About(listeningOf(240, "song"))}`);
   });
   test("are taken for listening also when the team's own key pays for the rest", async () => {
     at.pays = "key"; await open(); await add(); await until(() => said().includes("The small copy has arrived")); await step(3);
