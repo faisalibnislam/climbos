@@ -58,3 +58,8 @@ test("stories, scripts and articles wait: nothing offers or takes them yet", () 
   expect(COMING).toEqual(expect.arrayContaining(["story", "script", "videoScript", "article"]));
   for (const type of COMING) expect([type, start(type), testType(type), TYPES.some((t) => t.id === type)]).toEqual([type, false, undefined, false]);
 });
+test("the assistant sends people to New test for them, once they can be started, and names none of them before", async () => {
+  const says = async (on: string) => { vi.stubEnv("CLIMBOS_COMING", on); vi.resetModules(); const { SYSTEM } = await import("./assistant"); vi.unstubAllEnvs(); return SYSTEM.includes("Stories, scripts, articles, videos, songs"); };
+  expect(await says("1")).toBe(true);
+  if (COMING.length) expect(await says("")).toBe(false);
+});
