@@ -1,6 +1,6 @@
 "use client";
 // Choosing what a shared link or an export shows, and the export sheet with slides.
-import { partsOf, partTitle, type ReportPart } from "@climbos/engine";
+import { partsOffered, partTitle, type ReportPart } from "@climbos/engine";
 import { useState } from "react";
 import { call, refresh, useAct } from "@/lib/call";
 import { download as fetchFile } from "@/lib/download";
@@ -13,7 +13,7 @@ const summary = (parts: readonly string[], all: readonly string[]) => (parts.len
 
 /** In the Share sheet: which parts the link shows. Saved as soon as it changes. */
 export function ShareParts({ uuid, battle, parts }: { uuid: string; battle: boolean; parts: string[] | null }) {
-  const all = partsOf(battle), { team } = useApp(), w = useWords(), [shown, setShown] = useState<ReportPart[]>(() => (parts?.length ? all.filter((p) => parts.includes(p)) : all)), { busy, error, act } = useAct();
+  const all = partsOffered(battle), { team } = useApp(), w = useWords(), [shown, setShown] = useState<ReportPart[]>(() => (parts?.length ? all.filter((p) => parts.includes(p)) : all)), { busy, error, act } = useAct();
   const save = (next: ReportPart[]) => {
     if (!next.length) return;
     setShown(next);
@@ -35,7 +35,7 @@ const EXTENSION: Record<Format, string> = { pdf: "pdf", html: "html", "slides-pd
 
 /** Export with a choice of format and parts. Branding follows the team's settings, as on shared links. */
 export function ExportSheet({ uuid, host, battle, onClose }: { uuid: string; host: string; battle: boolean; onClose: () => void }) {
-  const all = partsOf(battle), name = useCalled();
+  const all = partsOffered(battle), name = useCalled();
   const { team } = useApp(), w = useWords(), [format, setFormat] = useState<Format>("slides-pdf"), [parts, setParts] = useState<ReportPart[]>(all), { busy, error, act } = useAct();
   const go = () => act(async () => {
     const chosen = parts.length === all.length ? "" : `&parts=${parts.join(",")}`, slides = format.startsWith("slides");
