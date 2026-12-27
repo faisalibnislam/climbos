@@ -4,25 +4,14 @@ import { cloud } from "@/server/cloud";
 import { token } from "@/server/session";
 import { openings } from "@/site/state";
 import { meta } from "@/site/seo";
+import { partsOpen, PartsDocs } from "@/site/api-parts";
+import { C, Code, P, Section, Table } from "@/site/docs-parts";
 
 export const metadata = meta("/docs");
 
 const link = "rounded-tiny text-sage underline underline-offset-2 hover:text-fg";
-const Code = ({ children, label }: { children: string; label: string }) => <pre tabIndex={0} aria-label={label} className="theme-dark mt-4 overflow-x-auto rounded-card bg-[#171f13] p-5 font-mono text-[12.5px] leading-[20px] text-fg">{children}</pre>;
-const C = ({ children }: { children: React.ReactNode }) => <code className="rounded-tiny bg-hover px-1 py-0.5 font-mono text-[0.9em]">{children}</code>;
-const P = ({ children }: { children: React.ReactNode }) => <p className="mt-3 text-body text-fg-2 [&_code]:text-fg">{children}</p>;
-function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
-  return <section id={id} className="scroll-mt-6 border-t border-line-2 pb-14 pt-9"><h2 className="font-display text-site-headline">{title}</h2>{children}</section>;
-}
-function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
-  return (
-    <div className="mt-5 overflow-x-auto" tabIndex={0} role="region" aria-label="Table"><table className="w-full min-w-[34rem] text-left text-ui">
-      <thead><tr className="border-b border-line-2 text-fg-2">{head.map((h) => <th key={h} scope="col" className="py-2 pr-4 font-normal">{h}</th>)}</tr></thead>
-      <tbody>{rows.map((r, n) => <tr key={n} className="border-b border-line align-top">{r.map((c, i) => <td key={i} className={i ? "py-2.5 pr-4 text-fg-2 [&_code]:text-fg" : "whitespace-nowrap py-2.5 pr-6"}>{c}</td>)}</tr>)}</tbody>
-    </table></div>
-  );
-}
-const SECTIONS = [["keys", "API keys"], ["tests", "Tests"], ["subject", "Emails, ads and documents"], ["result", "The result"], ["problems", "Problems and retests"], ["compare", "Comparisons"], ["reports", "Reports and links"], ["errors", "Errors and limits"], ["webhooks", "Webhooks"], ["requests", "Audit requests"], ["mcp", "Chat apps (MCP)"], ["oauth", "Let your users connect"]] as const;
+/** What is met part by part has a section only while it can be started. */
+const SECTIONS = () => [["keys", "API keys"], ["tests", "Tests"], ["subject", "Emails, ads and documents"], ...(partsOpen() ? [["parts", "Writing, video, sound and ideas"]] : []), ["result", "The result"], ["problems", "Problems and retests"], ["compare", "Comparisons"], ["reports", "Reports and links"], ["errors", "Errors and limits"], ["webhooks", "Webhooks"], ["requests", "Audit requests"], ["mcp", "Chat apps (MCP)"], ["oauth", "Let your users connect"]] as [string, string][];
 
 /** Someone signed in whose team is let in reads it before it is public. */
 async function letIn() {
@@ -41,7 +30,7 @@ export default async function Docs() {
         <p className="mt-5 max-w-[42rem] pb-10 text-site-lede text-fg-2">Start tests, read reports and hear when they finish, from your own service. Everything uses your team’s credits and your team’s branding.</p>
       </div>
       <nav aria-label="On this page" className="mb-10 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mb-0 lg:pt-4">
-        <ul className="flex flex-wrap gap-x-5 gap-y-2 text-ui lg:sticky lg:top-8 lg:flex-col lg:gap-y-3">{SECTIONS.map(([id, name]) => <li key={id}><a href={`#${id}`} className="rounded-tiny text-fg-2 hover:text-fg">{name}</a></li>)}</ul>
+        <ul className="flex flex-wrap gap-x-5 gap-y-2 text-ui lg:sticky lg:top-8 lg:flex-col lg:gap-y-3">{SECTIONS().map(([id, name]) => <li key={id}><a href={`#${id}`} className="rounded-tiny text-fg-2 hover:text-fg">{name}</a></li>)}</ul>
       </nav>
       <div className="min-w-0 lg:col-start-2">
         <Section id="keys" title="API keys">
@@ -119,9 +108,11 @@ export default async function Docs() {
             [<C key="a">brandVoice</C>, <><C>company</C>, and every piece in <C>text</C>, each after a line such as <C>=== Home page ===</C></>],
             [<C key="a">support</C>, <><C>company</C>, and every exchange in <C>text</C> after a line such as <C>=== Exchange 1 ===</C>, with <C>--- reply ---</C> before the reply</>],
           ]} />
-          <P>Everything besides <C>type</C>, <C>title</C>, <C>text</C> and <C>link</C> goes in <C>fields</C>. The API can’t upload files yet, so tests of a deck, a banner, a social ad, an email sequence, an app listing or a video start in climbOS. You can read their results here.</P>
+          <P>Everything besides <C>type</C>, <C>title</C>, <C>text</C> and <C>link</C> goes in <C>fields</C>. The API can’t upload files yet, so tests of a deck, a banner, a social ad, an email sequence, an app listing or a video’s thumbnail start in climbOS. You can read their results here.</P>
           <P>These tests aren’t compared with earlier ones, and their findings stay in their own report instead of the list of problems.</P>
         </Section>
+
+        <PartsDocs />
 
         <Section id="result" title="The result">
           <Code label="A finished test">{`{
@@ -156,7 +147,16 @@ export default async function Docs() {
       }],
       "strengths": [ … ], "features": [ … ], "checkWithPeople": [ … ]
     },
-    "technical": [{ "title": "Text contrast", "area": "accessibility", "result": "warning", "detail": "…" }]
+    "technical": [{ "title": "Text contrast", "area": "accessibility", "result": "warning", "detail": "…" }],
+    "what_stops_people": {           // websites only, not part of the score
+      "from": "buying",              // or signing up, getting in touch, going further
+      "visitors_counted": 9, "site_not_for_them": 1, "nothing_against_it": 2,
+      "reasons": [{ "reason": "Shipping costs only show at the last step", "visitors": 4, "said": [{ "visitor": "…", "words": "…", "page": "Basket" }] }]
+    },
+    "promises": {                    // what visitors expected at the first screen, and found
+      "visitors_counted": 10, "kept": 6, "partly": 1, "broken": 2, "never_checked": 1,
+      "not_as_expected": [{ "visitor": "…", "expected": "Free delivery", "found": "Shipping costs $8", "page": "Basket", "kept": "no" }]
+    }
   }
 }`}</Code>
           <P>Visitors are simulations. Show your own readers that too: they find problems well and predict sales badly.</P>
@@ -254,7 +254,7 @@ export function verify(headers, rawBody, secret) {   // secret: whsec_…
         <Section id="mcp" title="Chat apps (MCP)">
           <P>Add this address to a chat app that supports remote MCP connections. It opens climbOS for you to sign in and choose a team.</P>
           <Code label="The MCP address">https://climbos.app/api/mcp</Code>
-          <P>The app can start, read, pause and end tests, compare two sites, ask visitors questions, follow problems and retest them, list your visitor sets, check your credits and make a report link. It’s told to ask you before raising a limit or sharing a report. Disconnect it in Settings whenever you like. You can also send an API key as the bearer token.</P>
+          <P>The app can start, read, pause and end tests, compare two sites, ask visitors questions, follow problems and retest them, list your visitor sets, check your credits and make a report link. It’s told to ask you before it starts a test, raises a limit or shares a report. Disconnect it in Settings whenever you like. You can also send an API key as the bearer token.</P>
         </Section>
 
         <Section id="oauth" title="Let your users connect">
