@@ -7,6 +7,8 @@ import { WAITING } from "../convex/listen";
 import schema from "../convex/schema";
 import { b64url, DAY, randomToken, sha256 } from "../convex/lib";
 import { DOLLAR } from "../convex/money";
+import { mailReport } from "../convex/folders";
+import { subjectCalled, testCalled } from "../convex/named";
 import { BUSY } from "../convex/ready";
 import { BUSY_PAUSE, LISTEN_PAUSE } from "../../../packages/engine/src/claude";
 
@@ -118,6 +120,61 @@ describe("tests that belong together", () => {
     expect(rest).toEqual([]);
     expect(mail!.text).toContain(`https://climbos.test/app/studies/${study}`);
     expect(mail!.text).toContain("70");
+  });
+});
+
+describe("what an email calls a test that isn't of a website", () => {
+  const KEY = "~k3f9a2m7q1xz", story = { subject: "story", form: "shortStory", title: "", host: KEY }, podcast = { subject: "spoken", form: "episode", title: "", host: KEY };
+  /** A team whose project is only a name. */
+  const named = async () => { const who = await setUp(); await who.t.run((c) => c.db.insert("projects", { team: who.team, host: KEY, name: "My tests", updatedAt: 1 } as never)); return who; };
+  const two = async (who: Who, more: Partial<Doc<"runs">>) => {
+    const study = crypto.randomUUID(), a = await run(who, { study, ...more }), b = await run(who, { study, ...more });
+    await who.t.run((c) => c.db.insert("studies", { team: who.team, uuid: study, host: more.host!, audiences: [{ set: "x", name: "X", run: a }, { set: "y", name: "Y", run: b }], weight: "equal", createdAt: 1 }));
+    return [a, b] as const;
+  };
+  const only = async (who: Who) => { const all = await mails(who); expect(all).toHaveLength(1); for (const words of [all[0]!.subject, all[0]!.text, all[0]!.html!]) expect(words).not.toMatch(/~k3f9|\b(?:on|for|of) {1,2}(?:is|stopped)\b/); return all[0]!; };
+  test("its own title, else the name somebody gave it, else what it is", async () => {
+    for (const [more, name] of [[{ title: "Salt Road" }, "Salt Road"], [{ name: "Third draft" }, "Third draft"], [{}, "your short story"], [{ form: undefined }, "your story"]] as const) {
+      const who = await named(); await finish(who, await run(who, { ...story, ...more }));
+      const mail = await only(who); expect(mail.subject).toBe(`Your report on ${name} is ready`); expect(mail.html).toContain(name);
+    }
+  });
+  test("two groups are said to be two groups, and a study's key is never shown", async () => {
+    for (const [more, name] of [[podcast, "two groups on your podcast episode"], [{ ...story, title: "Salt Road" }, "two groups on Salt Road"], [{ ...story, host: "larkfield.example" }, "two groups on your short story"]] as const) {
+      const who = await named(), [a, b] = await two(who, more);
+      await finish(who, a); await finish(who, b);
+      expect((await only(who)).subject).toBe(`Your report on ${name} is ready`);
+    }
+  });
+  test("versions without a title", async () => {
+    const who = await named(), a = await run(who, { ...story, pair: "p", side: 0, relation: "versions" }), b = await run(who, { ...story, pair: "p", side: 1, relation: "versions" });
+    await finish(who, a); await finish(who, b);
+    expect((await only(who)).subject).toBe("Your comparison for your short story is ready");
+  });
+  test("one that paused, alone and in two groups", async () => {
+    const who = await named(); await save(who, await run(who, story), { status: "paused", pause: "limit" });
+    expect((await only(who)).subject).toBe("Your test of your short story is paused");
+    const other = await named(), [a] = await two(other, podcast); await save(other, a, { status: "paused", pause: "limit" });
+    expect((await only(other)).subject).toBe("Your test of two groups on your podcast episode is paused");
+  });
+  test("the email to a client, and the words of a mention, a week and a channel", async () => {
+    const who = await named(), uuid = await run(who, { ...story, status: "finished", score: 71 }), get = (more: object = {}) => who.t.run(async (c) => ({ ...(await c.db.query("runs").collect()).find((r) => r.uuid === uuid)!, ...more }) as Doc<"runs">);
+    const row = await get(), site = await get({ subject: undefined, form: undefined, title: undefined, host: "larkfield.example" });
+    await who.t.run(async (c) => {
+      expect([await testCalled(c, row, "your"), await testCalled(c, row), await testCalled(c, site, "your")]).toEqual(["your short story", "short story", "larkfield.example"]);
+      const folder = await c.db.insert("folders", { team: who.team, name: "Client", send: true, by: who.user, createdAt: 1 } as never) as Id<"folders">;
+      await c.db.insert("clients", { team: who.team, folder, email: "client@example.com", token: "t" } as never);
+      expect(await mailReport(c as never, (await c.db.get(folder))!, row)).toBe(1);
+    });
+    const mail = await only(who);
+    expect(mail.subject).toBe("Report on the short story"); expect(mail.text).toContain("Team has a new report on the short story."); expect(mail.html).not.toContain("Website report");
+    expect([subjectCalled(row, "Start"), subjectCalled({ ...row, title: "iPhone stand" }, "Start")]).toEqual(["Short story", "iPhone stand"]);
+  });
+  test("a test keeps the form it was started with", async () => {
+    const who = await setUp(), uuid = crypto.randomUUID();
+    await who.t.run((c) => c.db.patch(who.team, { balance: 100 * DOLLAR }));
+    await who.t.mutation(i.runs.create, { token: who.token, team: who.team, uuid, host: "larkfield.example", visitors: 2, limit: 5 * DOLLAR, date: Date.now(), source: "web", place: "cloud", body: JSON.stringify({ setup: { subject: { type: "page", title: "", text: "Hello", files: [], fields: { form: "flyer" } }, personas: [], visitorModel: "claude-opus-5-6" } }) } as never);
+    expect(await who.t.run(async (c) => (await c.db.query("runs").collect())[0]!.form)).toBe("flyer");
   });
 });
 

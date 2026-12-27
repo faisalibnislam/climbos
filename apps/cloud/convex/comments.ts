@@ -13,7 +13,7 @@ import { commentAnchor } from "./schema";
 import { findStudy } from "./studies";
 import { hostOf } from "./studyEnd";
 import { tellChannels } from "./channels";
-import { calledIn, withProject } from "./named";
+import { testCalled, withProject } from "./named";
 
 type Ctx = QueryCtx | MutationCtx;
 type Anchor = Doc<"threads">["anchor"];
@@ -101,7 +101,7 @@ async function tell(ctx: MutationCtx, t: Doc<"threads">, run: Doc<"runs">, by: D
     return true;
   };
   if (mentioned.length) await limit(ctx, `mention:${by._id}`, 40, 10 * MINUTE, "That’s a lot of mentions. Wait a few minutes.");
-  const called = mentioned.length ? await calledIn(ctx, t.team, run.host) : "";
+  const called = mentioned.length ? await testCalled(ctx, run) : "";
   for (const user of mentioned) {
     if (!(await ring(user, "mention"))) continue;
     const to = await ctx.db.get(user);

@@ -10,7 +10,7 @@ import { DAY } from "./lib";
 import { button, letter, list, p, quiet, small } from "./letters";
 import { send } from "./mail";
 import { isNews, moveOf, NOISE } from "./same";
-import { calledAll } from "./named";
+import { calledAll, subjectCalled } from "./named";
 
 const MOST = 8;
 const CUT = "Some older tests weren’t looked at, so a grade that moved may be missing here.";
@@ -58,7 +58,7 @@ export async function weekOf(ctx: MutationCtx, team: Doc<"teams">, now: number):
     if (r.watch || r.asked) continue;
     const m = moveOf(r, recent);
     // An email's grade isn't its website's, so it goes by its own name.
-    if (isNews(m)) moved.push({ host: r.subject && r.title ? `${r.title} (${called(r.host)})` : called(r.host), before: m.before, after: m.after, uuid: r.uuid });
+    if (isNews(m)) moved.push({ host: r.subject ? `${subjectCalled(r, "Start")} (${called(r.host)})` : called(r.host), before: m.before, after: m.after, uuid: r.uuid });
   }
   const order = { critical: 0, high: 1, medium: 2, low: 3 } as Record<string, number>;
   const fresh = problems.filter((p) => p.state === "open" && p.first >= since).sort((a, b) => (order[a.severity] ?? 9) - (order[b.severity] ?? 9)).map((p) => ({ host: called(p.host), title: p.title, severity: p.severity }));

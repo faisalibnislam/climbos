@@ -15,7 +15,7 @@ import { announce } from "./hooks";
 import { endingsOf, NOBODY, NOBODY_CAME, stageBefore, waits, whoClicked, whoWentOn } from "./journeys";
 import { forget } from "./outcomes";
 import { DAY, fail, MINUTE, normHost, randomToken, text } from "./lib";
-import { calledAll, calledIn, mustExist, nameOf, needsAddress } from "./named";
+import { calledAll, calledIn, mustExist, nameOf, needsAddress, testCalled } from "./named";
 import { isNamed } from "./namedRules";
 import { liveViewFor, runningLow } from "./models";
 import { CREDIT, DOLLAR } from "./money";
@@ -255,7 +255,9 @@ export async function canBePlayed(ctx: QueryCtx | MutationCtx, needs: string[]) 
 const neededBy = (run: Doc<"runs">) => LEARNED.filter((k) => k === (run.subject ?? "") || (k === "polite" && (byWatch(run) || run.polite)) || (k === "translated" && run.translated) || (k === "battle" && run.battle) || (k === "sequence" && run.relation === "campaign" && Boolean(run.side)));
 /** What these tests need a runner to play. */
 export const needsOf = (bodies: string[]): string[] => bodies.flatMap((b) => [subjectType(b) ?? "", ...(["translated", "polite", "battle"] as const).filter((k) => has(b, k))]);
-const titleOf = (body: string) => { const title = subjectTitle({ subject: subjectType(body), body }); return title === null ? {} : { title }; };
+const formIn = (body: string): string | undefined => { try { const f = (JSON.parse(body) as { setup?: { subject?: { fields?: { form?: unknown } } } }).setup?.subject?.fields?.form; return typeof f === "string" && f ? f.slice(0, 40) : undefined; } catch { return undefined; } };
+/** What a list and an email call a test by: its title, which may be empty, and its form. */
+const titleOf = (body: string) => { const title = subjectTitle({ subject: subjectType(body), body }), form = formIn(body); return { ...(title === null ? {} : { title }), ...(form ? { form } : {}) }; };
 export async function imageUrl(ctx: QueryCtx, run: Id<"runs">, name: string) {
   const row = await ctx.db.query("images").withIndex("by_run", (q) => q.eq("run", run).eq("name", name)).unique();
   if (row) return await ctx.storage.getUrl(row.file);
@@ -628,7 +630,7 @@ export const forMac = internalQuery({
     if (found.session.client !== "mac" || !team || team.deletedAt || !(await macAppIn(ctx, found.user, team, m))) return none;
     const going = await some(budget(), ctx.db.query("runs").withIndex("by_team_status", (q) => q.eq("team", team._id).eq("place", "mac").eq("status", "running")), 100);
     if (going.some((r) => r.mac === args.mac && r.lease && (r.leaseUntil ?? 0) > now)) return none;
-    const called = async (r: Doc<"runs">) => r.name ?? r.title ?? (await calledIn(ctx, team._id, r.host));
+    const called = async (r: Doc<"runs">) => r.name ?? (await testCalled(ctx, r, "your"));
     const next = (await waitingOnMac(ctx, found.user._id, team._id, false)).find((r) => { if (macTooOld(r, args.plays)) return false; return (r.mac ?? r.taking?.mac) === args.mac || (!onlyThere(r) && lastPlayed(r) < now - DAY); });
     const chat = (await waitingOnMac(ctx, found.user._id, team._id, true))[0];
     return { next: next ? { uuid: next.uuid, what: await called(next) } : null, chat: chat ? { uuid: chat.uuid, what: await called(chat), app: chat.chat ?? "Chat app" } : null };

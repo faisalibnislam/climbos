@@ -9,7 +9,7 @@ import { clientLetter } from "./letters";
 import { send } from "./mail";
 import { letter } from "./schedules";
 import { linkOf, shareOf } from "./shares";
-import { calledIn } from "./named";
+import { calledIn, subjectCalled } from "./named";
 import { isNamed } from "./namedRules";
 import { outside } from "./names";
 
@@ -81,7 +81,8 @@ export async function mailReport(ctx: MutationCtx, folder: Doc<"folders">, run: 
   if (!clients.length || !team || !from) return 0;
   for (const _ of clients) await limit(ctx, `mail:${team._id}`, 100, DAY, "This team has emailed 100 reports today. Try again tomorrow.");
   const brand = team.branding?.on ? team.branding : null, name = brand?.company || team.name, color = brand && /^#[0-9a-f]{6}$/i.test(brand.color) ? brand.color : "#4d6043", site = process.env.SITE_URL ?? "https://climbos.app";
-  const called = await calledIn(ctx, team._id, run.host), title = isNamed(run.host) ? `Report for ${called}` : `Website report for ${called}`;
+  // What isn't a website goes by its own name, also when it is kept with one.
+  const called = run.subject ? subjectCalled(run, "the") : await calledIn(ctx, team._id, run.host), title = run.subject ? `Report on ${called}` : isNamed(run.host) ? `Report for ${called}` : `Website report for ${called}`;
   const link = linkOf(team, await shareOf(ctx, run, folder.by)), grade = run.score === undefined ? "" : `Grade ${letter(run.score)}, ${Math.round(run.score)} of 100`, headline = line((await outside(ctx, run)).headline ?? "");
   for (const c of clients) {
     // A team's own address also answers for this link, so the email names nobody else.

@@ -548,6 +548,13 @@ describe("tests on a Mac", () => {
     expect(m.helper.status().test?.host).toBe("Spring flyer");
     await m.helper.stop();
   }, 60_000);
+  test("a test without a title is called by what it is, never by its project's key", async () => {
+    const m = await mac({ visitors: 1 }), run = JSON.parse(m.play.test.body) as Run;
+    run.setup = { ...run.setup, url: SCENE_URL, subject: { type: "page", title: " ", text: "Come to the fair", files: [], fields: {} } };
+    await m.helper.tell({ ...m.play, test: { ...m.play.test, host: "~k3f9a2m7q1xz", body: JSON.stringify(run) } });
+    expect(m.said[0]).toMatchObject({ event: "started", host: "your page" });
+    await m.helper.stop();
+  }, 60_000);
   test("obeys a stop from the web, and takes one test at a time", async () => {
     const m = await mac({ visitors: 1 });
     await m.helper.tell(m.play);

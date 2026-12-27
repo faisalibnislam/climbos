@@ -7,7 +7,7 @@ import type { ReadableStream } from "node:stream/web";
 import { CloudError } from "@climbos/cloud/client";
 import { heardFor } from "@climbos/cloud/host/heard";
 import { MOST_ASKED } from "@climbos/cloud/sizes";
-import { ChatBrain, chatApp, chatSummary, ClaudeError, StreamReader, WrongAnswer, type Brain, type Run, type Subject } from "@climbos/engine";
+import { ChatBrain, chatApp, chatSummary, ClaudeError, itself, StreamReader, WrongAnswer, type Brain, type Run, type Subject } from "@climbos/engine";
 import { clean, parseEml } from "@climbos/email";
 import { scene, SCENE_URL, type Scene } from "@climbos/scenes";
 import { carryOn, startErrors } from "@climbos/errors/node";
@@ -116,7 +116,7 @@ export class Helper {
   private async play({ server, gateway, test, signIn }: Play) {
     // A page is played on the scene's address, so people see its title, or the brand's website it was kept under.
     const { uuid } = test, setup = (JSON.parse(test.body) as Run).setup, cloud = leased(server);
-    const host = setup.subject ? (setup.subject.title.trim() || test.host) : new URL(setup.url).hostname.replace(/^www\./, "");
+    const host = setup.subject ? (setup.subject.title.trim() || `your ${itself(setup.subject.type, setup.subject.fields.form)}`) : new URL(setup.url).hostname.replace(/^www\./, "");
     if (this.now) {
       await cloud("runs.letGo", { uuid, lease: test.lease, paused: false }).catch(() => {});
       return this.say({ event: "refused", uuid, message: "This Mac is busy with another test. Wait for it to finish." });

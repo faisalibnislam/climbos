@@ -318,6 +318,7 @@ export default defineSchema({
     pair: v.optional(v.string()), side: v.optional(v.number()), relation: v.optional(relation),
     /** What a subject test is called, copied from its body once so lists don't open the body. */
     title: v.optional(v.string()),
+    /** Which form of its type it is, such as a short story, copied the same way: a test without a title is called by it. */ form: v.optional(v.string()),
     /** Tests of one website with several audiences share a study (its uuid). Every test records its audience. */
     study: v.optional(v.string()), audience: v.optional(audience),
     /** The panel that plays it: the same people as in its earlier tests. */ panel: v.optional(v.id("panels")),

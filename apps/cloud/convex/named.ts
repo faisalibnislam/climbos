@@ -1,6 +1,8 @@
 // What a project is called wherever climbOS writes about it: a website by its address, any other by its name.
-import type { Id } from "./_generated/dataModel";
+import { itself } from "@climbos/engine/itself";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { cut } from "./cut";
 import { fail } from "./lib";
 import { isNamed } from "./namedRules";
 
@@ -21,6 +23,15 @@ export async function calledAll(ctx: Ctx, team: Id<"teams">, hosts: Iterable<str
   for (const h of new Set(hosts)) if (isNamed(h)) names.set(h, await calledIn(ctx, team, h));
   return (host) => names.get(host) ?? host;
 }
+/** How it is called when it has no name: “your song”, “the song”, “song”, or “Song” where a line starts with it. */
+type Whose = "your" | "the" | "" | "Start";
+/** What was tested when it isn't a website: its own name, else the one somebody gave the test, else what it is. */
+export function subjectCalled(r: Pick<Doc<"runs">, "subject" | "title" | "name" | "form">, whose: Whose = ""): string {
+  const name = (r.title ?? "").replace(/\s+/g, " ").trim() || r.name, what = itself(r.subject ?? "", r.form);
+  return cut(name || (whose === "Start" ? what.charAt(0).toUpperCase() + what.slice(1) : `${whose} ${what}`.trim()), 80);
+}
+/** What a test is called in words people read: a website by its address, anything else as above. Never a project's key. */
+export const testCalled = async (ctx: Ctx, r: Doc<"runs">, whose: Whose = ""): Promise<string> => (r.subject ? subjectCalled(r, whose) : cut(await calledIn(ctx, r.team, r.host), 80));
 /** Refuses a key that isn't one of the team's projects. */
 export async function mustExist(ctx: Ctx, team: Id<"teams">, host: string) {
   if (isNamed(host) && !(await rowOf(ctx, team, host))?.name) fail("not_found", "That project doesn’t exist any more. Choose another.");

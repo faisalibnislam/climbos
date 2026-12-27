@@ -129,7 +129,7 @@ export const listed = internalQuery({
     }
     const called = await calledAll(ctx, team._id, found.map(({ run }) => run.host)), people = new Map<string, string>();
     for (const { s } of found) if (s.by && !people.has(s.by)) { const u = await ctx.db.get(s.by); people.set(s.by, u?.name || u?.email || ""); }
-    return { more: b.more, links: found.map(({ s, run }) => ({ /** The test, or the study a combined report is of. */ id: s.study ?? run.uuid, kind: s.study ? "study" as const : "report" as const, title: run.name ?? run.title ?? run.short ?? null, on: called(run.host), url: linkOf(team, s.token), by: (s.by && people.get(s.by)) || null, at: s.createdAt, /** Whether the link shows only some parts. */ some: Boolean(s.parts) })) };
+    return { more: b.more, links: found.map(({ s, run }) => ({ /** The test, or the study a combined report is of. */ id: s.study ?? run.uuid, kind: s.study ? "study" as const : "report" as const, title: run.name || run.title || run.short || null, on: called(run.host), url: linkOf(team, s.token), by: (s.by && people.get(s.by)) || null, at: s.createdAt, /** Whether the link shows only some parts. */ some: Boolean(s.parts) })) };
   },
 });
 /** With `asked`, the report goes to someone who asked for an audit on the team's website, so it carries the team's name even without branding of its own. */

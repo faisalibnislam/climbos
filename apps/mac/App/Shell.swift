@@ -335,7 +335,8 @@ final class Shell: NSObject {
     private func announce(_ test: Player.Test, status: String) {
         guard !NSApp.isActive, let text = ["finished": "The report is ready.", "failed": "The test didn’t finish.", "interrupted": "The test stopped before the report was written."][status] else { return }
         let c = UNMutableNotificationContent()
-        c.title = test.host; c.body = text; c.sound = .default; c.userInfo = ["path": "/app/tests/\(test.uuid)"]
+        // One without a name comes as “your song”, which starts a notice with a capital.
+        c.title = test.host.hasPrefix("your ") ? "Y" + test.host.dropFirst() : test.host; c.body = text; c.sound = .default; c.userInfo = ["path": "/app/tests/\(test.uuid)"]
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: test.uuid, content: c, trigger: nil))
     }
 }

@@ -10,6 +10,7 @@ import { cut } from "./cut";
 import { button, letter as page, p, pair, quiet, small } from "./letters";
 import { send } from "./mail";
 import { saysCredits } from "./money";
+import { testCalled } from "./named";
 import { letter as letterOf } from "./schedules";
 import { gradeOf } from "./studies";
 
@@ -26,7 +27,6 @@ export const BUSY = "The AI service is busy, so the test is paused. Resume it to
 const site = () => process.env.SITE_URL ?? "https://climbos.app";
 const over = (r: Doc<"runs">) => ["finished", "failed", "interrupted"].includes(r.status);
 const line = (s: string | undefined) => cut((s ?? "").replace(/\s+/g, " ").trim(), 300);
-const nameOf = (r: Doc<"runs">) => cut(r.title ?? r.host, 80);
 
 /** The most one email reads of the tests it is about, in bytes. Tests of today are a few KB each; older ones hold their report and don't fit. */
 const READ = 300_000;
@@ -41,20 +41,27 @@ export async function tellPerson(ctx: MutationCtx, run: Doc<"runs">): Promise<nu
   return READ - room.left;
 }
 
+const SMALL = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+/** What an audience test is called. Of a website, that website. Of anything else, how many groups got it: “two groups on your podcast episode”. */
+async function studyCalled(ctx: MutationCtx, first: Doc<"runs">, groups: number) {
+  const name = await testCalled(ctx, first, "your");
+  return first.subject ? `${SMALL[groups] ?? groups} groups on ${name}` : name;
+}
+
 /** The tests one email is about, the first one first, with their name, their page and the grade they have together. */
 async function groupOf(ctx: MutationCtx, run: Doc<"runs">, room: Budget) {
   const study = run.study ? await ctx.db.query("studies").withIndex("by_uuid", (q) => q.eq("uuid", run.study!)).unique() : null;
   if (study && !study.deletedAt) {
     const { tests, score, cut: short } = await gradeOf(ctx, study, room), all = tests.filter((r) => r !== null);
-    return { all, whole: !short, name: study.host, what: "report", href: `/app/studies/${study.uuid}`, score, headline: "" };
+    return { all, whole: !short, name: await studyCalled(ctx, all[0] ?? run, study.audiences.length), what: "report", href: `/app/studies/${study.uuid}`, score, headline: "" };
   }
   if (run.pair) {
     const rows = await some(room, ctx.db.query("runs").withIndex("by_pair", (q) => q.eq("pair", run.pair)), 4);
     const all = rows.filter((r) => r.team === run.team && !r.deletedAt).sort((a, b) => (a.side ?? 0) - (b.side ?? 0));
     // An ad and its page, or a campaign, are one journey. The others are compared.
-    return { all, whole: !room.more, name: nameOf(all[0] ?? run), what: run.relation === "adToPage" || run.relation === "campaign" ? "report" : "comparison", href: `/app/compare/${run.pair}`, score: null, headline: "" };
+    return { all, whole: !room.more, name: await testCalled(ctx, all[0] ?? run, "your"), what: run.relation === "adToPage" || run.relation === "campaign" ? "report" : "comparison", href: `/app/compare/${run.pair}`, score: null, headline: "" };
   }
-  return { all: [run], whole: true, name: nameOf(run), what: "report", href: `/app/tests/${run.uuid}`, score: run.condition || run.retest ? null : (run.score ?? null), headline: line(run.headline) };
+  return { all: [run], whole: true, name: await testCalled(ctx, run, "your"), what: "report", href: `/app/tests/${run.uuid}`, score: run.condition || run.retest ? null : (run.score ?? null), headline: line(run.headline) };
 }
 
 /** Why it paused, when that is something its person has to know. A person's own pause isn't. */
