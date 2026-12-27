@@ -1,4 +1,5 @@
 // Amounts in the books are whole micro-units. For Claude's price 1,000,000 are one dollar; for credit 10,000 are one credit.
+import type { MediaKind } from "@climbos/engine/media";
 
 export const DOLLAR = 1_000_000;
 /** One credit, which stands for $0.005 of what climbOS pays: Claude and the servers. */
@@ -44,8 +45,46 @@ export type Usage = { input: number; output: number; cacheRead: number; cacheWri
 /** What Anthropic charges for one web search, whatever the model: $10 per 1,000. */
 export const SEARCH = 10_000;
 
-export function cost(model: string, u: Usage): number {
-  const p = MODELS[model] ?? FALLBACKS[model] ?? OTHER;
+/** `at` is when the request ran: a price may change with the date. */
+export function cost(model: string, u: Usage, at = Date.now()): number {
+  const p = MODELS[model] ?? listenerPrice(model, at) ?? FALLBACKS[model] ?? OTHER;
   const times = p.long && u.input + u.cacheRead + u.cacheWrite > p.long.over ? p.long.times : 1;
   return Math.ceil(times * (u.input * p.input + u.output * p.output + u.cacheRead * p.cacheRead + u.cacheWrite * p.input * 1.25)) + SEARCH * Math.max(0, Math.ceil(u.searches ?? 0));
 }
+
+// Listening. Claude can't hear or watch, so a Google model writes down what there is, once for each clip of a film or a recording.
+
+/**
+ * Who can listen. Never among `MODELS`: these can't be a visitor or write a report, and only the platform owner knows of them.
+ * Checked against aistudio.google.com/docs/pricing on 2026-12-27. Google says the day a price ends and no hour, so the new one counts from midnight in UTC, which is never too late.
+ */
+export const LISTENERS: Record<string, Price & { later?: { at: number } & Pick<Price, "input" | "output" | "cacheRead"> }> = {
+  "gemini-3.8-flash": { title: "Gemini 3.8 Flash", input: 0.75, output: 3.75, cacheRead: 0.075, later: { at: Date.UTC(2027, 0, 1), input: 1.5, output: 7.5, cacheRead: 0.15 } },
+  "gemini-helium": { title: "Gemini Helium", input: 1.5, output: 7.5, cacheRead: 0.075 },
+};
+export const LISTENER = "gemini-3.8-flash";
+function listenerPrice(model: string, at: number): Price | undefined {
+  const p = LISTENERS[model];
+  return p?.later && at >= p.later.at ? { ...p, ...p.later } : p;
+}
+
+/** The longest clip, in seconds, and up to where something counts as short. The browser cuts by the same numbers. */
+export const CLIP = 600, SHORT = 180;
+/** How many clips something is cut into. Less than a second at the end isn't one. */
+export const clipsOf = (seconds: number) => Math.max(1, Math.ceil(Math.floor(seconds) / CLIP));
+/** How often a second of film is looked at, by the length of the whole. Many small looks catch the movement of a short one; fewer large ones can still read the small print of a long one. */
+export const looksAt = (whole: number) => (whole <= SHORT ? { fps: 10, low: true } : { fps: 1, low: false });
+/** Google's tokens for a second of sound and for one look, small or not; what climbOS asks with each clip; and about what is thought and written, from the lengths of such answers. */
+const SOUND = 32, LOOK = { low: 66, full: 258 }, ASKED = 1500, THOUGHT = 2000, WRITTEN = 15;
+/** The most tokens one answer may have, thinking included: room for a fast rapper, and never more than the 65,536 Google allows. */
+export const mostWritten = (seconds: number) => 9000 + Math.ceil(seconds) * 50;
+const readFor = (seconds: number, kind: MediaKind, whole: number) => { const { fps, low } = looksAt(whole); return ASKED + seconds * (SOUND + (kind === "video" ? fps * (low ? LOOK.low : LOOK.full) : 0)); };
+type Asks = { model?: string; at?: number };
+/** What it likely costs to listen to something once, in micro-dollars before the markup. */
+export function listening(seconds: number, kind: MediaKind, { model = LISTENER, at }: Asks = {}): number {
+  let sum = 0;
+  for (let n = 0; n < clipsOf(seconds); n++) { const s = Math.max(0, Math.min(CLIP, seconds - n * CLIP)); sum += cost(model, { input: readFor(s, kind, seconds), output: THOUGHT + s * WRITTEN, cacheRead: 0, cacheWrite: 0 }, at); }
+  return sum;
+}
+/** What is set aside for one clip of something this long. Nothing cheaper than its longest answer would do: a talk can be all words. */
+export const heldFor = (seconds: number, kind: MediaKind, whole: number, { model = LISTENER, at }: Asks = {}): number => cost(model, { input: readFor(seconds, kind, whole) * 1.1, output: mostWritten(seconds), cacheRead: 0, cacheWrite: 0 }, at);
