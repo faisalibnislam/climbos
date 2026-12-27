@@ -24,6 +24,7 @@ export default function Privacy() {
         <li><strong>If you ask for an audit on another website:</strong> some companies let their visitors ask for an audit that climbOS runs. We keep your email address, what you ask us to look at, and your name, company or phone number if that company asks for them. That company decides what happens with them, and we send it the result. We forget who asked after 90 days.</li>
         <li><strong>Your team:</strong> its name, who belongs to it, their roles and the people you invite.</li>
         <li><strong>Your tests:</strong> the address you test, the task you write, pictures and text of the pages visitors see, what the simulated visitors did and said, the measurements and the report. If a page shows personal data, it can appear in those pictures.</li>
+        <li><strong>Works you test:</strong> videos, recordings, songs, books, scripts, articles, ideas and pictures. A video, recording or document is opened in your own browser, and the original file never leaves your computer. We get what your browser makes from it: for a video or recording, small copies, still pictures and measurements of the sound; for a document, its text. We also keep a written description of what is seen and heard.</li>
         <li><strong>Your visitors:</strong> the simulated people you write or have written. Don’t describe real people.</li>
         <li><strong>Websites you sign in to for a test:</strong> if you use the sign-in window on climbos.app, the website’s cookies and site data, encrypted, for 90 days or until you remove them. Only your own tests use them. What you type in that window passes through our server to the website and isn’t stored.</li>
         <li><strong>Your branding and connections:</strong> logo, company name, your own domain, webhook addresses, and API keys, which we store so we can check them but not read them back. If we have turned on an Anthropic key of your own, it is encrypted.</li>
@@ -43,6 +44,7 @@ export default function Privacy() {
 
       <h2>How AI is used</h2>
       <p>Claude, made by Anthropic, plays the visitors and writes the report. For each step we send it a picture of the page and a description of the simulated person. For the report we also send text from the pages and a record of the visits. Gender and income are left out of what the visitor is told, so they can’t steer how it behaves. Under Anthropic’s commercial terms, it doesn’t train its models on this data.</p>
+      <p>Claude can’t hear or watch. If you test a video or a recording, Google’s AI hears and watches the small copy once and describes it in words, and the visitors read that description. If you give a public YouTube link, Google opens the video itself and we don’t download it. The visitors get the text of a book, script or article part by part. Under Google’s terms for paid services, it doesn’t use this content to improve its products.</p>
       <p>If you connect a chat app, such as Claude or ChatGPT, that app plays the visitor under your own agreement with the company that makes it.</p>
 
       <h2 id="connected-accounts">Connected accounts</h2>
@@ -70,11 +72,12 @@ export default function Privacy() {
 
       <h2 id="subprocessors">Who processes data for us</h2>
       <ul>
-        <li><strong>Convex:</strong> database and file storage. Account, team and test data. United States.</li>
+        <li><strong>Convex:</strong> database and file storage, and the server that plays tests which need no browser. Account, team and test data. United States.</li>
         <li><strong>Fly.io:</strong> the browsers that visit the websites, and the server that passes requests to Claude. Test data while a test runs. United States.</li>
         <li><strong>Vercel:</strong> hosts climbos.app, the API and shared reports. The requests you make. Global network, with functions in the United States.</li>
         <li><strong>Anthropic:</strong> plays the visitors and writes reports. The data in each AI request. United States.</li>
-        <li><strong>Google:</strong> only if you choose to sign in with Google. For signing in, Google tells us your email address and that it has checked it. We don’t ask for anything else and keep only that address. An account your team connects is separate: see <a href="#connected-accounts">Connected accounts</a>. United States.</li>
+        <li><strong>Google, for videos and recordings:</strong> only if you test one. It gets the small copy, or the YouTube link, and nothing about you or your team. We delete the copy there as soon as the description is written, and Google deletes anything left after 48 hours. United States.</li>
+        <li><strong>Google, for signing in:</strong> only if you choose to sign in with Google. Google tells us your email address and that it has checked it. We don’t ask for anything else and keep only that address. An account your team connects is separate: see <a href="#connected-accounts">Connected accounts</a>. United States.</li>
         <li><strong>Resend:</strong> sends codes for setting a password, invitations and notices. Your email address and the message. United States.</li>
         <li><strong>Sentry:</strong> tells us when climbOS breaks. The error, the page or function it happened in, and your browser and its version. We remove email addresses, phone numbers, typed text and link details first, and don’t have IP addresses stored. No screen recordings. United States.</li>
         <li><strong>Cloudflare Turnstile:</strong> tells a person from a script when a code or an invitation is asked for. It gets your IP address and signals from your browser, and may set a cookie of its own for that. United States.</li>
@@ -88,6 +91,7 @@ export default function Privacy() {
       <h2>How long we keep it</h2>
       <ul>
         <li>Your account, team and reports: until you delete them.</li>
+        <li>Works you test: the text, the small copies, the description and pictures the report doesn’t show are deleted 30 days after the test, or at once when you press Delete files. The report keeps short quotes and the pictures it shows until you delete the test.</li>
         <li>A deleted test or team: erased for good after 30 days.</li>
         <li>A connected account: until someone disconnects it, then deleted within the hour. One that Google or Meta ended stays listed, without its tokens, for up to 30 days.</li>
         <li>Codes for setting a password: 10 minutes, then removed within hours. Webhook deliveries: 30 days.</li>

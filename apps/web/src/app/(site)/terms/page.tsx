@@ -24,8 +24,15 @@ export default function Terms() {
       </ul>
       <p>climbOS stops its visitors before they send a form, buy or sign up. No such check is perfect, so don’t test a page where one wrong click would do real harm.</p>
 
+      <h2 id="works">Videos, music, writing and ideas you may test</h2>
+      <ul>
+        <li>Test works that you made, or that you have permission to test. They stay yours, and we get no right to use or publish them.</li>
+        <li>A public YouTube link may be of someone else’s video if you only want to learn from it. Don’t pass its report off as that person’s, or as what real viewers said.</li>
+        <li>Some works can’t be tested, because the AI companies we use decline them. If that happens the test stops, and the credits it hadn’t used come back.</li>
+      </ul>
+
       <h2>What reports are</h2>
-      <p>Visitors are simulated by AI. They find problems well, but they can be wrong, miss things or describe something that isn’t there. They don’t show how many real people will buy or sign up. Check important decisions with real people.</p>
+      <p>Visitors are simulated by AI. They find problems well, but they can be wrong, miss things or describe something that isn’t there. They don’t show how many real people will buy, sign up, watch or listen. Visitors read a description of sound and moving pictures, so a report can’t judge how something was recorded or mixed. Check important decisions with real people.</p>
       <p>Reports belong to you. If you send one under your own brand, don’t tell people that its visitors were real.</p>
 
       <h2 id="credit">Credits and payment</h2>
@@ -45,9 +52,9 @@ export default function Terms() {
       <h2 id="dpa">Data processing terms</h2>
       <p>This section is the data processing agreement between you (the controller) and us (the processor) under Article 28 of the UK GDPR and the EU GDPR. It applies whenever we process personal data for you through climbOS.</p>
       <ul>
-        <li><strong>Subject and purpose:</strong> visiting the websites you choose, storing what was on screen, and writing, keeping and sharing reports about them.</li>
+        <li><strong>Subject and purpose:</strong> visiting the websites you choose, storing what was on screen, handling the works you upload, and writing, keeping and sharing reports about them.</li>
         <li><strong>Duration:</strong> while you use climbOS, and then until the data is deleted as described below.</li>
-        <li><strong>Types of data and people:</strong> any personal data visible on the pages you test, such as names, photos and contact details of the people shown there, and the details of the people on your team. Don’t test pages that show special category data, such as health records.</li>
+        <li><strong>Types of data and people:</strong> any personal data in the pages and works you test, such as names, photos and contact details of the people shown or heard there, and the details of the people on your team. Don’t test pages that show special category data, such as health records.</li>
       </ul>
       <p>We will:</p>
       <ul>
