@@ -3,8 +3,9 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
-import { internalMutation, type MutationCtx } from "./_generated/server";
-import { changeBody } from "./bodies";
+import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { caller } from "./access";
+import { bodyOf, budget, changeBody, some } from "./bodies";
 import { DAY } from "./lib";
 import { forgetClip } from "./listen";
 import { isRead } from "./reads";
@@ -67,3 +68,30 @@ export const round = internalMutation({
     return null;
   },
 });
+
+/** The most works a program is told of, and how far back it is looked for them. */
+const LISTED = 50, LOOKED = 1000;
+/**
+ * The team's works whose files are still there, the newest first, so a program that can't open a file can test one again. Each is named by the last test
+ * of it: what it is, its title and form, how long it is, and until when it stays. `until` is null while that test goes on.
+ */
+export const list = internalQuery({
+  args: { token: v.string(), team: v.union(v.id("teams"), v.null()) },
+  returns: v.array(v.object({ uuid: v.string(), type: v.string(), title: v.string(), form: v.union(v.string(), v.null()), words: v.union(v.number(), v.null()), seconds: v.union(v.number(), v.null()), until: v.union(v.number(), v.null()) })),
+  handler: async (ctx, args) => {
+    const { team } = await caller(ctx, args.token, args.team, "runs:read"), left = budget(), seen = new Set<string>(), found = [];
+    for (const run of await some(left, ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined)).order("desc"), LOOKED)) {
+      if (!isRead(run.subject) || run.filesGone) continue;
+      if (found.length === LISTED || left.left <= 0) break;
+      const body = await bodyOf(ctx, run), s = subjectOf(body), files = (s?.files ?? []).map((f) => String(f.asset)).sort().join();
+      left.left -= new TextEncoder().encode(body).length;
+      // Groups and later tests of one work share its files.
+      if (!files || seen.has(files)) continue;
+      seen.add(files);
+      const n = (k: string) => Number(s?.fields?.[k]) || null;
+      found.push({ uuid: run.uuid, type: run.subject!, title: s?.title ?? "", form: s?.fields?.form ?? null, words: n("words"), seconds: n("seconds"), until: run.filesUntil ?? null });
+    }
+    return found;
+  },
+});
+const subjectOf = (body: string) => { try { return (JSON.parse(body) as { setup?: { subject?: { title?: string; files?: { asset?: unknown }[]; fields?: Record<string, string> } } }).setup?.subject; } catch { return undefined; } };

@@ -4,7 +4,7 @@ import { COMING, READ_KINDS } from "@climbos/engine";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Id } from "../convex/_generated/dataModel";
 import { internal as i } from "../convex/_generated/api";
-import { b64url, totpAt } from "../convex/lib";
+import { b64url, sha256, totpAt } from "../convex/lib";
 import { DOLLAR } from "../convex/money";
 import { WORKS } from "../convex/reads";
 import schema from "../convex/schema";
@@ -40,6 +40,16 @@ async function ready(t: T): Promise<Who> {
   const team = (await t.query(i.auth.me, { token: r.token })).team as Id<"teams">;
   await t.run(async (c) => { await post(c, { team, ref: "t:1", kind: "grant", amount: 50 * DOLLAR, note: "test" }); });
   return { token: r.token, team };
+}
+/** A chat app that acts for her, with the doors of the API and MCP open. */
+async function connected(t: T, who: Who): Promise<Who> {
+  const token = "cos_at_ann", hash = await sha256(token);
+  await t.run(async (c) => {
+    const user = (await c.db.get(who.team))!.owner;
+    await c.db.patch(who.team, { doors: { api: true, mcp: true } });
+    if (!(await c.db.query("oauthGrants").withIndex("by_hash", (q) => q.eq("hash", hash)).unique())) await c.db.insert("oauthGrants", { kind: "access", hash, client: "c1", user, team: who.team, scopes: ["runs:read", "runs:write"], family: "f1", createdAt: Date.now(), expiresAt: Date.now() + 3_600_000 });
+  });
+  return { token, team: who.team };
 }
 const send = async (t: T, who: Who, mime = MATERIAL, size = 200, name = "material.json") => {
   const file = await t.run(async (c) => await c.storage.store(new Blob(["x".repeat(size)], { type: mime })));
@@ -99,4 +109,32 @@ test("nothing of it starts in production while the types are coming", async () =
     for (const type of WORKS) expect([type, await message(create(t, who, body(type, [file(a)])))]).toEqual([type, NOT_YET]);
     expect(await message(t.mutation(i.studies.create, { ...who, uuid: crypto.randomUUID(), host: "larkfield.example", date: Date.now(), source: "web", tests: ["a", "b"].map((set) => ({ uuid: crypto.randomUUID(), body: body("story", [file(a)]), visitors: 5, limit: DOLLAR, audience: { set, name: set } })) } as never))).toBe(NOT_YET);
   }
+});
+
+test("an app that starts tests for someone needs their yes as well, and says where to give it", async () => {
+  const t = start(), who = await ready(t), app = await connected(t, who);
+  expect(await message(send(t, app))).toBe("Before a chat app or another program may send a text, confirm once in climbOS, in New test, that you may test the works you add.");
+  await t.mutation(i.assets.setMayTest, { token: who.token, on: true });
+  expect(await message(send(t, app))).toBe("ok");
+});
+test("the works that still have their files are listed, each once, with what they are and how long they stay", async () => {
+  const t = start(), who = await ready(t), DAY = 86_400_000;
+  await t.mutation(i.assets.setMayTest, { token: who.token, on: true });
+  const [a, b, c] = [await send(t, who), await send(t, who), await send(t, who)], list = async () => await t.query(i.workFiles.list, who);
+  const subject = (type: string, title: string, files: unknown[], fields: object) => JSON.stringify({ status: "running", setup: { mode: "motivation", subject: { type, title, files, fields } } });
+  const began = async (b: string, end?: number) => { const r = await create(t, who, b); await t.run(async (x) => { const run = (await x.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", r.uuid)).unique())!; await x.db.patch(run._id, { status: end ? "finished" : "running", ...(end ? { filesUntil: end } : {}) }); }); vi.advanceTimersByTime(1000); return r.uuid; };
+  const novel = { form: "novel", words: "91200", line: "Two sisters." }, soon = Date.now() + 3 * DAY, later = Date.now() + 30 * DAY;
+  await began(subject("story", "Salt Road", [file(a)], novel), soon);
+  const again = await began(subject("story", "Salt Road", [file(a)], novel), later), essay = await began(subject("article", "On Salt", [file(b)], { form: "essay", words: "1200" }));
+  // A name is typed, so there is no file to test again, and a website has none either.
+  await began(subject("look", "Brisa", [], { form: "name", what: "A spray" })); await began(JSON.stringify({ status: "running", setup: { mode: "blind" } }));
+  const gone = await began(subject("story", "Old", [file(c)], { form: "novel", words: "10" }), later);
+  await t.run(async (x) => { const run = (await x.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", gone)).unique())!; await x.db.patch(run._id, { filesGone: 1, filesUntil: undefined }); });
+  expect(await list()).toEqual([
+    { uuid: essay, type: "article", title: "On Salt", form: "essay", words: 1200, seconds: null, until: null },
+    { uuid: again, type: "story", title: "Salt Road", form: "novel", words: 91200, seconds: null, until: later },
+  ]);
+  // A program reads its own team's and nobody else's.
+  expect(await t.query(i.workFiles.list, { ...(await connected(t, who)), team: null })).toHaveLength(2);
+  expect(await message(t.query(i.workFiles.list, { token: "t-nobody", team: who.team }))).not.toBe("ok");
 });

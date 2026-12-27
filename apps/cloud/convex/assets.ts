@@ -14,7 +14,7 @@ export { MAX_SIZE, MIMES };
 const READ_AT_START = [...EMAILS, ...DOCS, ...FETCHED_MIMES, "video/quicktime", MATERIAL, PREPARED, ...CLIPS];
 /** The most files one question may name. An hour of film has more than any other test. */
 const ASKED = MOST_MEDIA_FILES;
-const CONFIRM = "Confirm first that you may test this work.", MANY = "That’s a lot of files in an hour. Wait a while, then go on.";
+const CONFIRM = "Confirm first that you may test this work.", CONFIRM_THERE = "Before a chat app or another program may send a text, confirm once in climbOS, in New test, that you may test the works you add.", MANY = "That’s a lot of files in an hour. Wait a while, then go on.";
 
 /** A place to send one file. Whoever may start a test: members and up, or a key or app with runs:write. */
 export const uploadUrl = internalMutation({
@@ -34,7 +34,7 @@ export const add = internalMutation({
   returns: v.id("assets"),
   handler: async (ctx, args) => {
     // A key's upload is kept as the team owner's.
-    const { team, user } = await caller(ctx, args.token, args.team, "runs:write");
+    const { team, user, program } = await caller(ctx, args.token, args.team, "runs:write");
     const stored = await ctx.db.system.get(args.file);
     const refuse = async (code: string, message: string): Promise<never> => { if (stored) await ctx.storage.delete(args.file); return fail(code, message); };
     if (!stored) fail("not_found", "That file didn’t arrive. Try again.");
@@ -46,7 +46,7 @@ export const add = internalMutation({
     if (mime === MATERIAL && stored.size > MATERIAL_SIZE) await refuse("too_big", "This text is over 5 MB, so use a shorter part of it.");
     if (mime === PREPARED && stored.size > PREPARED_SIZE) await refuse("too_big", "This file is too long to prepare, so add a shorter part of it.");
     // Asked here too, so no work arrives before the person has answered. A key acts for a team, and nobody asks it.
-    if ((mime === MATERIAL || mime === PREPARED) && user && !user.mayTest) await refuse("invalid", CONFIRM);
+    if ((mime === MATERIAL || mime === PREPARED) && user && !user.mayTest) await refuse("invalid", program ? CONFIRM_THERE : CONFIRM);
     return await ctx.db.insert("assets", { team: args.team, file: args.file, name: cut(args.name, 200), mime, size: stored.size, by: user?._id ?? team.owner, at: Date.now(), linked: false });
   },
 });
