@@ -8,6 +8,7 @@ import { caller, member, note, onlyOwner, platformOwner, platformOwners } from "
 import { fail, seal } from "./lib";
 import { addUp, guessedIn, listeningNow, monthNow, roomy, spentIn } from "./months";
 import { DOLLAR, LISTENER, LISTENERS, MODELS } from "./money";
+import { tryAgain } from "./listen";
 import { modelUse } from "./schema";
 import { customKeyAllowed } from "./teams";
 import type { Infer } from "convex/values";
@@ -120,6 +121,8 @@ export const setListenKey = internalMutation({
     const me = await platformOwner(ctx, args.token), key = args.key.trim();
     if (!/^[\w.-]{20,200}$/.test(key) || key.startsWith("sk-")) fail("invalid", "That isn’t a Google AI key.");
     await change(ctx, me.user._id, { listen: { ...(await ctx.db.query("settings").first())?.listen, key: { sealed: await seal(key, SEALED_TO_LISTEN), tail: key.slice(-4), addedAt: Date.now() } } });
+    // Tests may be waiting because Google refused the old one.
+    await tryAgain(ctx);
     await note(ctx, `climbOS staff (${me.user.email}) changed climbOS’s Google AI key to one ending in ${key.slice(-4)}`, { user: me.user._id });
   },
 });

@@ -12,9 +12,9 @@ import type { Cloud } from "./send";
 type Kept = { moments: Moment[]; language: string; wordless: boolean };
 /** Why a clip can't be listened to, in the customer's words, and for how long that is so. */
 type No = { why: string; ms: number };
-type Ended = { no?: No; google?: "reached" | "missed"; free?: boolean };
-/** What a request cost that brought nothing: `lost` is known. The others are a guess, which climbOS pays, or the team when it broke the request off itself (`cut`). */
-type Spent = { lost?: Usage | null; guessed?: Usage | null; cut?: Usage | null };
+type Ended = { no?: No; google?: "reached" | "missed" | "key" | "quota"; free?: boolean };
+/** What a request cost that brought nothing: `lost` is known, and `guessed` a guess. climbOS pays for both, but for a guess when the team broke the request off itself (`cut` below). */
+type Spent = { lost?: Usage | null; guessed?: Usage | null };
 /** Listening's own calls to the cloud (convex/listen.ts). They are made inside Convex only: no runner and no Mac can reach them. */
 export type Books = {
   /** Google's key, unsealed, and what the platform owner chose. */ settings(): Promise<{ key: string | null; model: string; links: boolean }>;
@@ -22,6 +22,7 @@ export type Books = {
   /** What is kept of a clip, why it can't be had, or whether this test may listen to it now. It may not while another test does. */ take(a: { uuid: string; lease: string; key: string; needs: number }): Promise<{ kept: string } | { no: string } | { mine: boolean }>;
   /** Counts a try before it is made. "never" when this test has had all of its tries at this clip, "wait" while Google is out of reach, and "soon" while another clip of this test finds out. */ begin(a: { uuid: string; lease: string; key: string; ref: string; model: string; guess: Usage }): Promise<"go" | "never" | "soon" | "wait">;
   /** Keeps a description and charges for it in one step, and lets go of the clip's file. */ keep(a: { uuid: string; key: string; body: string; ref: string; model: string; usage: Usage; lost?: Usage }): Promise<unknown>;
+  /** Settles a request that the team itself broke off. The cloud knows whether Google was to blame all the same. */ cut(a: { uuid: string; key: string; ref: string; model: string; guess: Usage; lost?: Usage }): Promise<unknown>;
   /** Lets others listen to it, or says why nobody can, whether Google answered at all, and that a try that never got there doesn't count. */ drop(a: { uuid: string; key: string } & Ended): Promise<unknown>;
   /** Gives back what this test paid for listening, and says what it has paid for other things. */ unheard(a: { uuid: string; lease: string }): Promise<{ charged: number }>;
 };
@@ -93,10 +94,12 @@ export async function listenTo(o: Hearing, run: Pick<Run, "setup">, download: At
     throw held.reason === "month" ? new Ends(MONTH) : new ClaudeError(held.reason === "credit" ? "The team is out of credits." : "This test reached its limit.", { needs: held.reason });
   };
   /** Gives back what was set aside for a part, books what was spent on it for nothing, and lets others listen to it or says why nobody can. */
-  const letGo = async (p: Part, spent: Spent = {}, ended: Ended = {}) => {
+  const letGo = async (p: Part, spent: Spent = {}, ended: Ended = {}, own = false) => {
     if (!p.ref) return;
     const ref = p.ref; p.ref = undefined;
-    await surely(() => cloud("credits.settle", { ref, model: set.model, usage: null, ...Object.fromEntries(Object.entries(spent).filter(([, u]) => u)) }), pause);
+    const { lost, guessed } = spent;
+    if (own && guessed) await surely(() => books.cut({ uuid, key: p.key, ref, model: set.model, guess: guessed, ...(lost ? { lost } : {}) }), pause);
+    else await surely(() => cloud("credits.settle", { ref, model: set.model, usage: null, ...(lost ? { lost } : {}), ...(guessed ? { guessed } : {}) }), pause);
     await surely(() => books.drop({ uuid, key: p.key, ...ended }), pause);
   };
   const take = async (p: Part): Promise<boolean> => {
@@ -122,8 +125,8 @@ export async function listenTo(o: Hearing, run: Pick<Run, "setup">, download: At
       p.kept = kept; p.ref = undefined;
       return true;
     } catch (e) {
-      const nothing = e instanceof Silent || e instanceof Unreached, own = signal.reason instanceof StoppedByOwner;
-      await letGo(p, failed(e) ? { lost: e.lost, [own ? "cut" : "guessed"]: e.guess } : {}, nothing ? { google: "missed", free: e instanceof Unreached } : failed(e) && !(e instanceof Cut) && !(e instanceof Away) ? { google: "reached", ...(e.lasts ? { no: { why: e.message, ms: 24 * HOUR } } : {}) } : {});
+      const denied = e instanceof Away ? e.denied : null, nothing = e instanceof Silent || e instanceof Unreached || denied !== null;
+      await letGo(p, failed(e) ? { lost: e.lost, guessed: e.guess } : {}, nothing ? { google: denied ?? "missed", free: !(e instanceof Silent) } : failed(e) && !(e instanceof Cut) && !(e instanceof Away) ? { google: "reached", ...(e.lasts ? { no: { why: e.message, ms: 24 * HOUR } } : {}) } : {}, signal.reason instanceof StoppedByOwner);
       if (nothing) p.silent = (p.silent ?? 0) + 1;
       if (nothing || (e instanceof Cut && !signal.aborted)) return false;
       throw e;

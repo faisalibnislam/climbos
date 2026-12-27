@@ -93,7 +93,7 @@ export default defineSchema({
     .index("by_team", ["team", "period"]).index("by_used", ["period", "used"]).index("by_cost", ["period", "cost"]),
   /** What needs a person at climbOS (alerts.ts). */
   alerts: defineTable({
-    kind: v.union(v.literal("order"), v.literal("payment"), v.literal("refund"), v.literal("tests"), v.literal("fast")), key: v.string(), team: v.optional(v.id("teams")),
+    kind: v.union(v.literal("order"), v.literal("payment"), v.literal("refund"), v.literal("tests"), v.literal("fast"), /** Google doesn't take climbOS's key, or has no more for it today. */ v.literal("listening")), key: v.string(), team: v.optional(v.id("teams")),
     text: v.string(), at: v.number(), /** When someone, or the payment itself, settled it. */ done: v.optional(v.number()), by: v.optional(v.id("users")),
   }).index("by_key", ["key"]).index("by_open", ["done", "at"]).index("by_team", ["team", "done"]),
   /** What climbOS's own key spent in a month, added up once a minute (months.ts). */
@@ -367,7 +367,7 @@ export default defineSchema({
     /** The pictures its report shows, by name or id, worked out by the engine at its end. They stay. */ shown: v.optional(v.array(v.string())),
     /** The YouTube film it is about, by its id there. */ link: v.optional(v.string()),
   }).index("by_files_until", ["filesUntil"]).index("by_team_link", ["team", "link"]).index("by_uuid", ["uuid"]).index("by_team_date", ["team", "deletedAt", "date"]).index("by_team_updated", ["team", "updatedAt"])
-    .index("by_status", ["place", "status", "date"]).index("by_team_status", ["team", "place", "status"]).index("by_deleted", ["deletedAt"])
+    .index("by_status", ["place", "status", "date"]).index("by_team_status", ["team", "place", "status"]).index("by_stage", ["status", "stage"]).index("by_deleted", ["deletedAt"])
     .index("by_pair", ["pair"]).index("by_folder", ["folder", "date"]).index("by_schedule", ["schedule", "date"]).index("by_team_host", ["team", "host", "deletedAt", "date"]).index("by_site_side", ["team", "host", "deletedAt", "side", "by"]).index("by_study", ["study"]).index("by_panel", ["panel"]).index("by_watch", ["watch", "date"]).index("by_host", ["host"]),
 
   /** A test's report, apart from the test so lists stay small: the run as the engine writes it, without its visits. */

@@ -7,7 +7,7 @@ import { Button, Card, cx, Icon, Notice, Row, Select, Waiting } from "@/ui/kit";
 import type { IconName } from "@/ui/icons";
 
 type Need = Answer<"admin.needs">[number];
-const KINDS: Record<Need["kind"], [string, IconName]> = { order: ["Payment without credits", "triangle-exclamation"], payment: ["Card refused", "triangle-exclamation"], refund: ["Refund", "rotate-left"], tests: ["Tests keep breaking", "triangle-exclamation"], fast: ["Spends far more than usual", "bolt"] };
+const KINDS: Record<Need["kind"], [string, IconName]> = { order: ["Payment without credits", "triangle-exclamation"], payment: ["Card refused", "triangle-exclamation"], refund: ["Refund", "rotate-left"], tests: ["Tests keep breaking", "triangle-exclamation"], fast: ["Spends far more than usual", "bolt"], listening: ["Listening has stopped", "triangle-exclamation"] };
 const PERIODS = ["7", "30", "90"] as const;
 const cents = (n: number) => money(n * (DOLLAR / 100)), whole = (n: number) => n.toLocaleString("en-US");
 

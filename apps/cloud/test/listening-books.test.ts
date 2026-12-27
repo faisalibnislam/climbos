@@ -138,6 +138,13 @@ describe("requests that Google left without an answer", () => {
   });
 });
 
+describe("a new key", () => {
+  test("ends the rest after a refused one, so somebody tries it at once", async () => {
+    const t = start(), boss = await setUp(t); await t.run((c) => c.db.insert("outages", { misses: 5, until: Date.now() + 9e5 }));
+    await t.mutation(i.models.setListenKey, { token: boss.token, key: KEY }); expect((await t.run((c) => c.db.query("outages").first()))!.until).toBeLessThanOrEqual(Date.now());
+  });
+});
+
 describe("the settings", () => {
   test("start with the cheaper model, YouTube links on and no key, so nothing can be listened to", async () => {
     const t = start(), boss = await person(t, "boss@climbos.test");

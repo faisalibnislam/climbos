@@ -8,7 +8,8 @@ import type { MediaKind } from "@climbos/engine/media";
 import type { Books } from "../host/listen";
 import { caller } from "./access";
 import { settleHold } from "./credits";
-import { budget, some } from "./bodies";
+import { raise } from "./alerts";
+import { dayOf } from "./days";
 import { DAY, fail, MINUTE, unseal } from "./lib";
 import { listenOf, SEALED_TO_LISTEN } from "./models";
 import { CLIP, clipsOf, CREDIT, saysCredits, setAside } from "./money";
@@ -28,6 +29,8 @@ const FEW = 20;
 
 /** How many requests in a row, of all tests, may stay without an answer before nobody asks for a while, how long that is, and how long the one that then tries for all may take. */
 const MISSES = 5, REST = 10 * MINUTE, PROBE = 6 * MINUTE;
+/** In place of a clip: the test that is to try for all was called and hasn't asked yet. */
+const CALLED = "called";
 /** How long a request has to run before it may well be billed without an answer. The same as in host/gemini.ts. */
 const COUNTS = 5000;
 /** The engine's LISTEN_PAUSE, which a test compares: the engine is too big to load with every function. */
@@ -71,24 +74,42 @@ async function missed(ctx: MutationCtx, run: Id<"runs">, key: string) {
   const o = await ctx.db.query("outages").first(), misses = (o?.misses ?? 0) + 1, probed = o?.probe?.run === run && o.probe.key === key;
   // What was still on its way when the rest began says nothing new.
   if (o?.until && !probed) return;
-  const rests = probed || misses >= MISSES, next = { misses, probe: undefined, ...(rests ? { until: Date.now() + REST } : {}) };
+  const next = { misses, probe: undefined, ...(probed || misses >= MISSES ? { until: Date.now() + REST } : {}) };
   if (o) await ctx.db.patch(o._id, next); else await ctx.db.insert("outages", next);
-  if (rests) await ctx.scheduler.runAfter(REST, internal.listen.goOn, {});
 }
-/** Lets tests go on that wait for Google: all of them when it is back, and one while nobody knows, to try for all. It asks for itself again as long as somebody waits. */
+/** Google doesn't take climbOS's key, or has no more for it today. That is nobody's test's fault, so all of them wait at once, and the owner hears of it, once a day. */
+async function denied(ctx: MutationCtx, why: "key" | "quota") {
+  const o = await ctx.db.query("outages").first(), next = { misses: MISSES, probe: undefined, until: Date.now() + REST };
+  if (o) await ctx.db.patch(o._id, next); else await ctx.db.insert("outages", next);
+  const key = why === "key", rest = "Tests of videos and recordings wait, and climbOS tries again every ten minutes. All other tests go on.";
+  await raise(ctx, { kind: "listening", key: `listening:${why}:${dayOf(Date.now())}`, mail: key ? "Google doesn’t take climbOS’s key" : "Google’s quota for today is used up",
+    text: key ? `Google refuses climbOS’s key for listening, or its account has a problem with paying. ${rest} Check the account at Google, or save another key in Admin.` : `Google has no more requests for climbOS’s key today. ${rest} A higher quota can be asked for at Google.` });
+}
+/** Ends the rest, such as when there is a new key: the next test tries for all. */
+export async function tryAgain(ctx: MutationCtx) {
+  const o = await ctx.db.query("outages").first();
+  if (o?.until) await ctx.db.patch(o._id, { until: Date.now() - 1, probe: undefined });
+}
+/** Tests that wait for Google. One read of an index, which is empty nearly always. */
+const waiting = (ctx: MutationCtx) => ctx.db.query("runs").withIndex("by_stage", (q) => q.eq("status", "paused").eq("stage", WAITING));
+/** Asked every minute (wake.ts), so nobody waits for ever, whatever became of the test that tried for all. */
+export async function anybodyWaits(ctx: MutationCtx) { if (await waiting(ctx).first()) await ctx.scheduler.runAfter(0, internal.listen.goOn, {}); }
+/** Lets tests go on that wait for Google: all of them when it is back, and one while nobody knows, to try for all. That one's place is kept for as long as a try may take. */
 export const goOn = internalMutation({
   args: {}, returns: v.null(),
   handler: async (ctx) => {
-    const o = await ctx.db.query("outages").first(), now = Date.now(), most = o ? 1 : FEW;
-    if (o && (!o.until || o.until > now || (o.probe && o.probe.until > now))) return null;
-    const paused = await some(budget(4_000_000), ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", "paused")), 500), waiting = paused.filter((r) => r.stage === WAITING && !r.deletedAt && r.command !== "resume"), next = waiting.slice(0, most);
+    const o = await ctx.db.query("outages").first(), now = Date.now(), most = o?.until ? 1 : FEW;
+    if (o?.until && (o.until > now || (o.probe && o.probe.until > now))) return null;
+    // What its team pressed meanwhile counts for more than going on.
+    const next = await waiting(ctx).filter((q) => q.and(q.eq(q.field("place"), "cloud"), q.eq(q.field("deletedAt"), undefined), q.eq(q.field("command"), undefined))).take(most);
     for (const r of next) {
       // An action that still holds it hears of it with its next beat.
       if (r.lease && (r.leaseUntil ?? 0) > now) await ctx.db.patch(r._id, { command: "resume", updatedAt: now });
-      else await ctx.db.patch(r._id, { status: "queued", pause: undefined, stage: undefined, command: undefined, updatedAt: now });
+      else await ctx.db.patch(r._id, { status: "queued", pause: undefined, stage: undefined, updatedAt: now });
     }
     if (next.length) await wakeFor(ctx, next.map((r) => r.subject));
-    if (o ? waiting.length : waiting.length > most) await ctx.scheduler.runAfter(o ? REST : 0, internal.listen.goOn, {});
+    if (o?.until && next[0]) await ctx.db.patch(o._id, { probe: { run: next[0]._id, key: CALLED, until: now + PROBE } });
+    if (!o?.until && next.length === most) await ctx.scheduler.runAfter(0, internal.listen.goOn, {});
     return null;
   },
 });
@@ -147,7 +168,7 @@ export const begin = internalMutation({
     const o = await ctx.db.query("outages").first();
     if (o?.until) {
       if (o.until > now) return "wait";
-      if (o.probe && o.probe.until > now) return o.probe.run === run._id ? "soon" : "wait";
+      if (o.probe && o.probe.until > now && !(o.probe.run === run._id && o.probe.key === CALLED)) return o.probe.run === run._id ? "soon" : "wait";
       await ctx.db.patch(o._id, { probe: { run: run._id, key, until: now + PROBE } });
     }
     await ctx.db.patch(row._id, { tries: tries + 1, asked: { ref, model, guess, at: now }, until: now + CLAIM, at: now });
@@ -176,19 +197,33 @@ export const keep = internalMutation({
 
 /**
  * Gives up a claim, so whoever waits for it needn't wait until it runs out. The tries of a test that goes on elsewhere stay counted. `no` is for a clip nobody can
- * listen to, for the next `ms`. `google` says whether Google answered at all, and `free` that the try never got there, so it doesn't count.
+ * listen to, for the next `ms`. `google` says whether Google answered at all, or why it doesn't take climbOS's requests, and `free` that the try never got there, so it doesn't count.
  */
 export const drop = internalMutation({
-  args: { uuid: v.string(), key: v.string(), no: v.optional(v.object({ why: v.string(), ms: v.number() })), google: v.optional(v.union(v.literal("reached"), v.literal("missed"))), free: v.optional(v.boolean()) }, returns: v.null(),
+  args: { uuid: v.string(), key: v.string(), no: v.optional(v.object({ why: v.string(), ms: v.number() })), google: v.optional(v.union(v.literal("reached"), v.literal("missed"), v.literal("key"), v.literal("quota"))), free: v.optional(v.boolean()) }, returns: v.null(),
   handler: async (ctx, { uuid, key, no, google, free }) => {
     const run = await runOf(ctx, uuid), row = run && (await rowOf(ctx, run.team, key));
     if (google === "reached") await reached(ctx);
+    else if (google === "key" || google === "quota") await denied(ctx, google);
     else if (run && google === "missed") await missed(ctx, run._id, key);
     // Stopped while it tried for all: the next one may.
     else if (run) { const o = await ctx.db.query("outages").first(); if (o?.probe?.run === run._id && o.probe.key === key) await ctx.db.patch(o._id, { probe: undefined }); }
     if (!row || row.body !== undefined || row.run !== run._id) return null;
     if (no) await ctx.db.patch(row._id, { until: 0, asked: undefined, tries: undefined, no: { why: no.why, until: Date.now() + no.ms } });
     else if ((row.tries ?? 0) > (free ? 1 : 0) || row.no) await ctx.db.patch(row._id, { until: 0, asked: undefined, tries: Math.max(0, (row.tries ?? 0) - (free ? 1 : 0)) }); else await ctx.db.delete(row._id);
+    return null;
+  },
+});
+
+/**
+ * Settles a request that the team itself broke off. It pays for that, but not when Google was the one that left it waiting: while requests go without an
+ * answer, of whichever test, or when it had left this very clip without one before.
+ */
+export const cut = internalMutation({
+  args: { uuid: v.string(), key: v.string(), ref: v.string(), model: v.string(), guess: usage, lost: v.optional(usage) }, returns: v.null(),
+  handler: async (ctx, { uuid, key, ref, model, guess, lost }) => {
+    const run = await runOf(ctx, uuid), row = run && (await rowOf(ctx, run.team, key)), google = (await ctx.db.query("outages").first()) !== null || (row?.tries ?? 1) > 1;
+    await settleHold(ctx, { ref, model, usage: null, ...(lost ? { lost } : {}), [google ? "guessed" : "cut"]: guess });
     return null;
   },
 });
@@ -240,5 +275,5 @@ export async function forgetClip(ctx: MutationCtx, asset: Doc<"assets">) {
 /** These calls, for an action that listens. */
 export const books = (ctx: Pick<ActionCtx, "runQuery" | "runMutation">): Books => ({
   settings: () => ctx.runQuery(internal.listen.settings, {}), take: (a) => ctx.runMutation(internal.listen.take, a), keep: (a) => ctx.runMutation(internal.listen.keep, a),
-  drop: (a) => ctx.runMutation(internal.listen.drop, a), fresh: (a) => ctx.runMutation(internal.listen.fresh, a), begin: (a) => ctx.runMutation(internal.listen.begin, a), unheard: (a) => ctx.runMutation(internal.credits.unheard, a),
+  drop: (a) => ctx.runMutation(internal.listen.drop, a), fresh: (a) => ctx.runMutation(internal.listen.fresh, a), begin: (a) => ctx.runMutation(internal.listen.begin, a), cut: (a) => ctx.runMutation(internal.listen.cut, a), unheard: (a) => ctx.runMutation(internal.credits.unheard, a),
 });

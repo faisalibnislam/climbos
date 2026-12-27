@@ -9,7 +9,7 @@ import { internal as i } from "../convex/_generated/api";
 import { calls } from "../host/here";
 import { listenTo, Turn } from "../host/listen";
 import { b64url, DAY, MINUTE, seal, sha256 } from "../convex/lib";
-import { books, roomToListen } from "../convex/listen";
+import { books, roomToListen, tryAgain } from "../convex/listen";
 import { SEALED_FOR } from "../convex/models";
 import { TURN } from "../convex/play";
 import { charge, cost, CREDIT, DOLLAR, heldFor, likelyHeard, setAside } from "../convex/money";
@@ -491,7 +491,7 @@ describe("Google out of reach", () => {
   test("is told on the test's page while it lasts, and the test goes on by itself", async () => {
     stopClock(); const p = await setUp(), google = cutOff(); await inLine(p, "u1", [], { link: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", seconds: "60" }); await p.t.mutation(i.wake.tick, {});
     await pass(4); expect(await runOf(p, "u1")).toMatchObject({ status: "paused", pause: "owner", stage: LISTEN_PAUSE, charged: 0 }); expect((await runOf(p, "u1")).lease).toBeUndefined();
-    google.mend(); await pass(10); expect((await runOf(p, "u1")).status).toBe("failed"); expect(claude.length).toBeGreaterThan(0); expect(asked).toHaveLength(1); await balanced(p, charge(PRICE)); await pass(1); await goOn(p);
+    google.mend(); for (let n = 0; n < 10; n++) { await pass(1); await p.t.mutation(i.wake.tick, {}); } expect((await runOf(p, "u1")).status).toBe("failed"); expect(claude.length).toBeGreaterThan(0); expect(asked).toHaveLength(1); await balanced(p, charge(PRICE)); await pass(1); await goOn(p);
   }, 60_000);
 });
 
@@ -542,5 +542,74 @@ describe("several groups that share a limit", () => {
   test("when that one is over, another says that its own limit is reached", async () => {
     const p = await setUp(), list = await made(p, "Film", "video", 3600), poor = await addRun(p, "u1", "video", list, {}, { study: "s1", limit: FILM_ROOM / 4 }); await addRun(p, "u2", "video", list, {}, { study: "s1", limit: FILM_ROOM, status: "failed", lease: undefined });
     expect(await listen(p, poor).then(() => null, (e: { needs?: string }) => e.needs)).toBe("limit"); expect(asked).toEqual([]);
+  });
+});
+
+describe("waiting for Google, minute by minute", () => {
+  const LINK = (id: string) => ({ link: `https://www.youtube.com/watch?v=${id}`, seconds: "600" }), minutes = async (p: Place, n: number) => { for (let k = 0; k < n; k++) { await pass(1); await p.t.mutation(i.wake.tick, {}); } };
+  /** Ann with a session, for what is pressed on the page. */
+  const signedIn = async (p: Place) => { const token = "t-ann"; await p.t.run(async (c) => { await c.db.insert("members", { team: p.team, user: p.user, role: "owner", joinedAt: 1 }); await c.db.insert("sessions", { user: p.user, hash: await sha256(token), client: "web", device: "T", stage: "full", createdAt: Date.now(), seenAt: Date.now(), provedAt: Date.now() * 2, expiresAt: Date.now() * 2 }); }); return { token, team: p.team }; };
+  const out = (p: Place, more: object = {}) => p.t.run((c) => c.db.insert("outages", { misses: 5, until: Date.now() - 1, ...more })), never = () => new Promise<void>(() => {});
+  const waiting = (p: Place, uuid: string, more: object = {}) => addRun(p, uuid, "video", [], LINK("bbbbbbbbbbb"), { status: "paused", pause: "owner", stage: LISTEN_PAUSE, lease: undefined, ...more });
+  test("the one that tries for all is stopped: whoever waits tries next, though nothing was scheduled", async () => {
+    stopClock(); before = never; const p = await setUp(), me = await signedIn(p); await out(p);
+    await inLine(p, "n", [], LINK("aaaaaaaaaaa")); await p.t.mutation(i.wake.tick, {}); await pass(1); expect(asked).toHaveLength(1);
+    await inLine(p, "m", [], LINK("bbbbbbbbbbb")); await p.t.mutation(i.wake.tick, {}); await pass(1); expect((await runOf(p, "m")).status).toBe("paused");
+    await p.t.mutation(i.runs.control, { ...me, uuid: "n", command: "cancel" }); before = () => {}; await minutes(p, 4);
+    expect(asked).toHaveLength(2); expect((await runOf(p, "m")).status).toBe("failed"); expect(claude.length).toBeGreaterThan(0); expect(await p.t.run((c) => c.db.query("outages").first())).toBeNull(); await goOn(p);
+  }, 60_000);
+  test("one that began to wait just as Google came back goes on too", async () => {
+    stopClock(); const p = await setUp(); await waiting(p, "late"); await p.t.mutation(i.wake.tick, {}); await vi.advanceTimersByTimeAsync(1); await breath(5);
+    expect((await runOf(p, "late")).status).not.toBe("paused"); await pass(1); await goOn(p);
+  });
+  test("while nobody knows, one is called and no second one until it had its time", async () => {
+    stopClock(); const p = await setUp(); await out(p); for (const u of ["a", "b"]) await waiting(p, u);
+    const states = async () => (await p.t.run((c) => c.db.query("runs").collect())).map((r) => r.status);
+    for (let n = 0; n < 3; n++) await p.t.mutation(i.listen.goOn, {}); expect(await states()).toEqual(["queued", "paused"]);
+    vi.setSystemTime(Date.now() + 7 * MINUTE); await p.t.mutation(i.listen.goOn, {}); expect(await states()).toEqual(["queued", "queued"]); vi.unstubAllEnvs();
+  });
+  test("what its team pressed meanwhile is never written over", async () => {
+    stopClock(); const p = await setUp(), me = await signedIn(p), held = { lease: "l", leaseUntil: Date.now() + MINUTE };
+    for (const command of ["cancel", "finish", "pause"] as const) { await waiting(p, command, held); await p.t.mutation(i.runs.control, { ...me, uuid: command, command }); }
+    await waiting(p, "free", held); await p.t.mutation(i.listen.goOn, {});
+    expect((await p.t.run((c) => c.db.query("runs").collect())).map((r) => r.command)).toEqual(["cancel", "finish", "pause", "resume"]); vi.unstubAllEnvs();
+  });
+  test("costs one small read a minute while nobody waits", async () => {
+    const p = await setUp(); for (let n = 0; n < 3; n++) await addRun(p, `u${n}`, "video", [], LINK("aaaaaaaaaaa"), { status: "paused", pause: "owner", stage: "Watching", lease: undefined });
+    await p.t.mutation(i.wake.tick, {}); expect(await p.t.run(async (c) => (await c.db.system.query("_scheduled_functions").collect()).map((f) => f.name))).toEqual([]);
+  });
+});
+
+describe("a team that stops its test while Google hangs", () => {
+  const stopped = async (p: Place, a: Test) => { const n = asked.length, stop = new AbortController(), w = why(listen(p, a, stop.signal)); while (asked.length === n) await breath(2); vi.setSystemTime(Date.now() + MINUTE); stop.abort(new StoppedByOwner()); await w; }, last = async (p: Place) => { const u = (await all(p, "usage")).at(-1)!; return [u.charge, u.lost ?? false]; };
+  test("pays nothing while Google is known to leave requests without an answer", async () => {
+    before = () => new Promise<void>(() => {}); const p = await setUp(); await p.t.run((c) => c.db.insert("outages", { misses: 7, until: Date.now() - 1 }));
+    await stopped(p, await addRun(p, "u1", "song", await made(p, "Tune", "song", 60))); expect(await last(p)).toEqual([0, true]); await balanced(p, 0);
+    // Before it is an outage too: the last request of all tests got none.
+    await p.t.run(async (c) => { const o = (await c.db.query("outages").first())!; await c.db.replace(o._id, { misses: 1 }); }); await stopped(p, await addRun(p, "u2", "song", await made(p, "Two", "song", 60))); expect(await last(p)).toEqual([0, true]); await balanced(p, 0);
+  });
+  test("pays nothing for a clip that Google left without an answer before", async () => {
+    before = () => new Promise<void>(() => {}); const p = await setUp(), a = await addRun(p, "u1", "song", await made(p, "Tune", "song", 60)), gone = new AbortController(), w = why(listen(p, a, gone.signal)); while (!asked.length) await breath(2); gone.abort(new Stopped("abandoned")); await w;
+    await stopped(p, a); expect(await last(p)).toEqual([0, true]); await balanced(p, 0);
+  });
+});
+
+describe("climbOS's own account at Google", () => {
+  const says = (status: number, code: string, message = "") => () => Response.json({ error: { code, message } }, { status }), waits = async (work: Promise<unknown>) => await work.then(() => "worked", (e: { busy?: boolean; message: string }) => (e.busy ? "waits" : e.message));
+  const mails = (p: Place) => p.t.run(async (c) => (await c.db.query("outbox").collect()).map((m) => m.subject));
+  test("a key that is refused, or a day that is used up, has tests wait and the owner told at once, and once", async () => {
+    process.env.OWNER_EMAILS = "boss@climbos.test";
+    for (const [reply, subject] of [[says(401, "authentication"), "Google doesn’t take climbOS’s key"], [says(402, "payment_required"), "Google doesn’t take climbOS’s key"], [says(400, "invalid_request", "API key not valid. Please pass a valid API key."), "Google doesn’t take climbOS’s key"], [says(429, "quota_exceeded"), "Google’s quota for today is used up"]] as const) {
+      asked = []; before = reply; const p = await setUp(), songs = [await addRun(p, "u1", "song", await made(p, "One", "song", 60)), await addRun(p, "u2", "video", [], { link: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", seconds: "60" })];
+      for (const a of songs) expect(await waits(listen(p, a))).toBe("waits");
+      expect(asked).toHaveLength(1); expect(await mails(p)).toEqual([subject]); expect(await p.t.run(async (c) => (await c.db.query("alerts").collect()).map((a) => a.kind))).toEqual(["listening"]); await balanced(p, 0);
+      // A new key is tried at once, and then everybody goes on.
+      before = () => {}; await p.t.run(async (c) => { await tryAgain(c); }); expect(await waits(listen(p, songs[0]!))).toBe("worked"); expect(await p.t.run((c) => c.db.query("outages").first())).toBeNull();
+      await breath(10); await p.t.finishInProgressScheduledFunctions();
+    }
+    delete process.env.OWNER_EMAILS;
+  });
+  test("a video that isn't public is still the video's fault", async () => {
+    before = says(403, "permission_denied"); const p = await setUp(); expect(await waits(listen(p, await addRun(p, "u1", "video", [], { link: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", seconds: "60" })))).toMatch(/public/); expect(await p.t.run((c) => c.db.query("outages").first())).toBeNull();
   });
 });

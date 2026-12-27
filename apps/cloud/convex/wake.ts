@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import { internalAction, internalMutation, type MutationCtx } from "./_generated/server";
 import { DAY, env, HOUR, MINUTE } from "./lib";
 import { budget, some } from "./bodies";
+import { anybodyWaits } from "./listen";
 import { isRead, runnersQuietSince } from "./runs";
 
 /** A test that has waited this long waits for something else, such as its owner or the test before it, so the runner looks in once an hour. */
@@ -39,6 +40,7 @@ export const call = internalAction({
 export const tick = internalMutation({
   args: {},
   handler: async (ctx) => {
+    await anybodyWaits(ctx);
     const now = Date.now(), hourly = new Date(now).getUTCMinutes() === 0;
     const cloud = (status: "queued" | "running") => ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", "cloud").eq("status", status)).order("desc"), room = budget(4_000_000);
     const queued = await some(room, cloud("queued"), 500), lost = (await some(room, cloud("running"), 200)).filter((r) => (r.leaseUntil ?? 0) < now);

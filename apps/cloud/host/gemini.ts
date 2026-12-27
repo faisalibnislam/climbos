@@ -19,7 +19,7 @@ export class Refused extends Failed {}
 /** No answer that can be used, though it was asked for twice, or a file that can't be read. */
 export class Unfit extends Failed {}
 /** The service doesn't take climbOS's key or has no more for it today, or the clip can't be loaded. It has nothing to do with what is in it. */
-export class Away extends Failed {}
+export class Away extends Failed { constructor(message: string, /** Every test meets the same. */ readonly denied: "key" | "quota" | null = null) { super(message); } }
 /** No answer came in the time one try has, or it broke off on the way. The next may bring one. */
 export class Silent extends Failed {}
 /** Google can't be reached, or says that it is too busy (`told`). */
@@ -30,6 +30,8 @@ export const failed = (e: unknown): e is Failed => e instanceof Failed;
 
 const REFUSED = "This can’t be tested: the service that listens to it declined what is in it.", NOT_PUBLIC = "This video couldn’t be opened. Only public YouTube videos can be tested, not private or unlisted ones.";
 const UNREADABLE = "This file couldn’t be listened to. Try it as another file, such as an MP4 or an MP3.", UNUSABLE = "Listening didn’t work: what was written down doesn’t fit the length of this. Try another file, or this one again tomorrow.", BUSY = "climbOS can’t listen to anything right now. Try again in a few minutes.";
+/** Our own word for an answer that says climbOS's key or account isn't taken. */
+const REFUSES = "key_refused";
 /** Google blocked the request itself, so leaving the words out of the answer wouldn't help. */
 const INPUT = new Set(["jailbreak", "prohibited_content", "blocklist"]);
 const BLOCKED = new Set([...INPUT, "safety", "recitation", "language", "spii", "content_blocked"]);
@@ -100,18 +102,20 @@ async function call(g: Google, path: string, init: RequestInit, signal: AbortSig
       const own = path.startsWith("/"), r = await fetch(own ? `${g.base ?? "https://generativelanguage.googleapis.com"}${path}` : path, { ...init, headers: { ...(own ? { "x-goog-api-key": g.key } : {}), ...(init.headers as Record<string, string>) }, signal: most === Infinity ? signal : AbortSignal.any([signal, AbortSignal.timeout(most)]) });
       const json = object(await r.json().catch(() => null));
       status = r.status; code = String(object(json.error).code ?? "").toLowerCase();
+      // Google says it with several numbers. Its words are only looked at for this, and kept nowhere.
+      if (own && ([401, 402].includes(status) || (status === 400 && /\bapi[ _]?key\b/i.test(String(object(json.error).message ?? ""))))) code = REFUSES;
       if (r.ok || (status < 500 && status !== 429)) return { ok: r.ok, status, code, headers: r.headers, json };
     } catch { signal.throwIfAborted(); }
     console.error("listen", status, /^[a-z_]{1,40}$/.test(code) ? code : "");
     // What is used up for the day isn't back in a minute.
-    if (code === "quota_exceeded") throw new Away(BUSY);
+    if (code === "quota_exceeded") throw new Away(BUSY, "quota");
     if (again === "never" || (!status && again === "told") || n === (status ? WAITS.length : 1) || g.leaving?.()) throw new Unreached(BUSY, status > 0);
     await (g.pause ?? sleep)(WAITS[n]!);
     signal.throwIfAborted();
   }
 }
 /** An answer that no waiting changes: climbOS's key or account, or something about the clip. */
-const turnedDown = (r: { status: number; code: string }, otherwise: string) => { console.error("listen", r.status, /^[a-z_]{1,40}$/.test(r.code) ? r.code : ""); return [401, 402, 403].includes(r.status) ? new Away(BUSY) : new Unfit(otherwise); };
+const turnedDown = (r: { status: number; code: string }, otherwise: string) => { console.error("listen", r.status, /^[a-z_]{1,40}$/.test(r.code) ? r.code : ""); return r.code === REFUSES || r.status === 403 ? new Away(BUSY, "key") : new Unfit(otherwise); };
 
 /** Puts one clip at Google, for as long as `work` takes. It is deleted there whatever happens; anything left behind goes by itself after 48 hours. */
 async function withFile<T>(g: Google, clip: { url: string; mime: string }, signal: AbortSignal, work: (uri: string) => Promise<T>): Promise<T> {
@@ -178,7 +182,7 @@ export async function describeClip(g: Google, clip: Clip, ask: Ask, stop: AbortS
       } else if (!r.ok) {
         const e = turnedDown(r, UNREADABLE);
         // Whoever made it private may make it public in a minute.
-        throw link && [400, 403, 404].includes(r.status) ? new Refused(NOT_PUBLIC) : e;
+        throw link && r.code !== REFUSES && [400, 403, 404].includes(r.status) ? new Refused(NOT_PUBLIC) : e;
       } else {
         const got = r.json.status === "completed" ? read(r.json, words) : null;
         let moments = got?.moments ?? [], why = got ? checkMoments(moments, seconds) : "It was cut off.";
