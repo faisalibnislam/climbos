@@ -51,7 +51,8 @@ export const reportWords = (run: Run) => {
     left: site ? "Left the site" : k.inbox ? "Left the inbox" : k.serp ? "Left the results page" : parts ? "Stopped here" : `Left the ${k.place ?? k.noun}`,
     /** The fourth rating, the one on coming back. */
     again: k.inbox ? "Would open the next one" : k.serp ? "Would click its ads again" : feed ? "Would stop on its next one" : article ? "Would notice its next ad" : board ? "Would open its next post" : parts ? "Would want more" : "Worth returning to",
-    caveat: k.caveat,
+    /** When words were refused to whoever listened, that stands here too, so every report and every page of it says it once. */
+    caveat: run.work?.wordless ? `${k.caveat} ${k.type === "song" ? "Not all of its lyrics" : "Not all that is said in it"} could be written out. There visitors read what it is about.` : k.caveat,
   };
 };
 /** "of 10", or for an ad that some never noticed, "of the 4 who noticed it". */

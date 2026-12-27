@@ -185,3 +185,8 @@ test("a report knows when the words of a song were refused, and says nothing of 
   const song = { v: 1 as const, unit: "seconds" as const, length: 3, pieces: [{ title: "0:00 to 0:03", from: 0, to: 3, text: "", heard: "A guitar" }] };
   expect(E.workOf({ ...song, wordless: true }).wordless).toBe(true); expect(E.workOf(song)).not.toHaveProperty("wordless");
 });
+test("a film whose words were refused says so once in the report and in the overview", () => {
+  const { run } = film(), refused = { ...run, work: { ...run.work!, wordless: true as const } }, LINE = "Not all that is said in it could be written out. There visitors read what it is about.", plain = (html: string) => text(html).replaceAll("&#39;", "’"), count = (html: string) => plain(html).split(LINE).length - 1;
+  expect([count(E.reportHtml(refused)), count(E.overview(refused)), count(E.reportHtml(run)), count(E.overview(run))]).toEqual([1, 1, 0, 0]);
+  expect(E.reportWords({ ...song().run, work: { ...song().run.work!, wordless: true } }).caveat).toContain("Not all of its lyrics could be written out.");
+});
