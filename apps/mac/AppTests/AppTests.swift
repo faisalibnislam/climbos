@@ -26,6 +26,7 @@ import WebKit
         #expect(info["chatHelper"] as? String == Shell.chatHelper)
         #expect(info["goMenu"] as? Bool == true)
         #expect(info["connect"] as? Bool == true)
+        #expect(info["hear"] as? Bool == true && info["print"] as? Bool == true)
     }
 
     @Test func aSavedFrameOnAMissingDisplayComesBackToTheMainScreen() {

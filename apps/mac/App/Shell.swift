@@ -22,6 +22,7 @@ final class Shell: NSObject {
     @ObservationIgnored private var signIn: SignInWindow?
     @ObservationIgnored private let google = GoogleSignIn()
     @ObservationIgnored private let connecting = ConnectWindow()
+    @ObservationIgnored let listening = Listening()
     /// How many pages the window has loaded. Moving around inside the web app loads none.
     @ObservationIgnored private var pages = 0
     private static let home = Site.address.appending(path: "app")
@@ -54,6 +55,7 @@ final class Shell: NSObject {
             view.observe(\.canGoBack, options: [.initial, .new]) { [weak self] v, _ in MainActor.assumeIsolated { self?.canGoBack = v.canGoBack } },
             view.observe(\.canGoForward, options: [.initial, .new]) { [weak self] v, _ in MainActor.assumeIsolated { self?.canGoForward = v.canGoForward } },
             view.observe(\.url) { [weak self] v, _ in MainActor.assumeIsolated { self?.showsTest = v.url?.path().hasPrefix("/app/tests/") == true } }]
+        listening.tell = { [weak self] id, p, what in self?.view.callAsyncJavaScript("window.dispatchEvent(new CustomEvent('climbos-hear', { detail: { id, p, what } }))", arguments: ["id": id, "p": p, "what": what], in: nil, in: .page) }
         player.ended = { [weak self] in self?.announce($0, status: $1) }
     }
 
@@ -115,6 +117,10 @@ final class Shell: NSObject {
             // The page that asked finishes it and stays, with whatever is typed in it. If it was reloaded or left meanwhile, nobody would hear the answer.
             if pages != from { view.load(URLRequest(url: next)); return NSNull() }
             return ConnectWindow.answer(next)
+        case "hear": return try await listening.answer(a)
+        case "print":
+            guard let html = a["html"]?.string, !html.isEmpty, let name = a["name"]?.string else { throw Problem("There is nothing to print.") }
+            return try await savePDF(html, name: name)
         case "connectChat":
             // 1.7.0 and older pages ask for Claude Desktop's usual file only.
             let all = ChatApps.targets(), id = a["target"]?.string, helper = Self.chatHelper
@@ -156,14 +162,33 @@ final class Shell: NSObject {
         }
     }
 
+    /// The PDF first, and then where it goes, as with a file from the server. False when the person thinks better of it.
+    private func savePDF(_ html: String, name: String) async throws -> Bool {
+        let made = URL.temporaryDirectory.appending(path: "climbos-\(UUID().uuidString).pdf")
+        defer { try? FileManager.default.removeItem(at: made) }
+        try await Printing.pdf(html, to: made)
+        guard let url = await place(for: name) else { return false }
+        do { try FileManager.default.moveItem(at: made, to: url) } catch { throw Problem("The PDF couldn’t be saved there. Choose another folder.") }
+        return true
+    }
+    /// Asks where to save a file, and makes room for it there.
+    private func place(for name: String) async -> URL? {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = name
+        panel.canCreateDirectories = true
+        guard let window = view.window, await panel.beginSheetModal(for: window) == .OK, let url = panel.url else { return nil }
+        try? FileManager.default.removeItem(at: url)  // the panel has asked whether to replace it
+        return url
+    }
+
     // MARK: Chat apps
 
     /// What the page asks of this build. `pages` says its helper plays Page tests (a PDF, a picture or text drawn as a page),
     /// `emails` that it plays newsletter and cold email tests in an inbox, `ads` that it plays search ad tests on a results page,
     /// `social` that it plays social ad, social post, banner, profile and prototype tests,
     /// `docs` that it plays deck, proposal, one-pager, press release and job post tests,
-    /// `more` that it plays email sequences, product emails, app listings, videos, AI answers, brand voices, support replies and translated pages, `screenReader` that it plays people who use a screen reader, `confirm` that it plays the second group that confirms a test's findings. The web offers This Mac and chat apps for them only when the key is true, whatever the version says.
-    static var info: [String: Any] { ["version": AboutView.version, "chatHelper": chatHelper, "pages": true, "emails": true, "ads": true, "social": true, "docs": true, "more": true, "screenReader": true, "confirm": true, "panels": true, "goMenu": true, "connect": true] }
+    /// `more` that it plays email sequences, product emails, app listings, videos, AI answers, brand voices, support replies and translated pages, `screenReader` that it plays people who use a screen reader, `confirm` that it plays the second group that confirms a test's findings, `hear` that it listens to films and recordings, `print` that it makes the PDF of a report. The web offers This Mac and chat apps for them only when the key is true, whatever the version says.
+    static var info: [String: Any] { ["version": AboutView.version, "chatHelper": chatHelper, "pages": true, "emails": true, "ads": true, "social": true, "docs": true, "more": true, "screenReader": true, "confirm": true, "panels": true, "goMenu": true, "connect": true, "hear": true, "print": true] }
     static var chatHelper: String { Bundle.main.bundleURL.appending(path: "Contents/Helpers/climbos-mcp").path(percentEncoded: false) }
     @ObservationIgnored private var lastSeen = Date.distantPast
     /// The last call from each chat app since climbOS opened, and how many of its calls are being answered now.
@@ -336,7 +361,7 @@ extension Shell: WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy { response.canShowMIMEType ? .allow : .download }
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { download.delegate = self }
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = self }
-    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { pages += 1 }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { pages += 1; listening.stop() }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { state = .ready }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { failed(error) }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { failed(error) }
@@ -364,12 +389,7 @@ extension Shell: WKUIDelegate {
 
 extension Shell: WKDownloadDelegate {
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String) async -> URL? {
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = suggestedFilename
-        panel.canCreateDirectories = true
-        guard let window = view.window, await panel.beginSheetModal(for: window) == .OK, let url = panel.url else { return nil }
-        try? FileManager.default.removeItem(at: url)  // the panel has asked whether to replace it
-        return url
+        await place(for: suggestedFilename)
     }
 }
 

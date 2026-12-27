@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         shell.open()
         shell.listenForChatApps()
     }
+    func applicationWillTerminate(_ notification: Notification) { shell.listening.stop() }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

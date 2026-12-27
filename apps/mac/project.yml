@@ -43,6 +43,13 @@ targets:
         copy:
           destination: wrapper
           subpath: Contents/Helpers
+      - target: climbos-ear
+        embed: true
+        link: false
+        codeSign: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
     postBuildScripts:
       - name: Thin Frameworks to arm64
         script: '"$SRCROOT/Scripts/thin-frameworks.sh"'
@@ -78,11 +85,30 @@ targets:
         CREATE_INFOPLIST_SECTION_IN_BINARY: YES
         CODE_SIGN_ENTITLEMENTS: Helper/climbos-mcp.entitlements
         SKIP_INSTALL: YES
+  # Listens to a film or a recording and quits: what Apple's frameworks load for that goes with it.
+  climbos-ear:
+    type: tool
+    platform: macOS
+    sources:
+      - path: Ear
+        excludes: ["Info.plist", "*.entitlements"]
+      - path: Shared/Heard.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.climbos.climbOS.ear
+        PRODUCT_NAME: climbos-ear
+        INFOPLIST_FILE: Ear/Info.plist
+        CREATE_INFOPLIST_SECTION_IN_BINARY: YES
+        CODE_SIGN_ENTITLEMENTS: Ear/climbos-ear.entitlements
+        SKIP_INSTALL: YES
   ClimbOSTests:
     type: bundle.unit-test
     platform: macOS
     sources:
       - path: AppTests
+      # The website's example report. Tests can't read the repository itself: on an external disk macOS would ask first.
+      - path: ../web/src/site/sample-report.json
+        buildPhase: resources
     dependencies:
       - target: climbOS
     settings:
