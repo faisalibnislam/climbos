@@ -18,6 +18,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     if (asked === "access") { const f = await exportAccess(who, id, q.has("study")); return reportResponse(f.html, f.host, "html", "accessibility"); }
     const { html, host } = q.has("study") ? await exportStudy(who, id, zone) : q.has("pair") ? await exportPair(who, id)
       : slides ? await exportSlides(who, id, { timeZone: zone, parts }) : await exportHtml(who, id, { pdf, timeZone: zone, language: q.get("language") ?? undefined, parts });
+    // The Mac app prints this page itself.
+    if (pdf && q.has("print")) return reportResponse(html, host, "html", slides ? "slides" : "report");
     return reportResponse(pdf ? await pdfOf(html) : html, host, pdf ? "pdf" : "html", slides ? "slides" : "report");
   } catch (e) {
     if (e instanceof CloudError) return new Response(e.message, { status: statusOf(e), headers: { "cache-control": "no-store" } });
