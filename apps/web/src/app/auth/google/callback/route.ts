@@ -4,7 +4,7 @@ import { cloud, site } from "@/server/cloud";
 import { addressFor, COOKIE, googleOn, kept, MAC_RETURN, ticket } from "@/server/google";
 import { deviceName, ipOf, isMacApp, keep } from "@/server/session";
 
-/** Google sends the browser back here. A session opens only for an invited address, and only up to the authenticator step. */
+/** Google sends the browser back here. A session opens only for an invited address, and only up to the authenticator step of someone who has two-factor on. */
 export async function GET(request: NextRequest) {
   const jar = await cookies(), saved = kept(jar.get(COOKIE.name)?.value), p = request.nextUrl.searchParams;
   jar.set(COOKIE.name, "", { ...COOKIE.options, maxAge: 0 });

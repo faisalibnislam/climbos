@@ -7,7 +7,7 @@ export const metadata = meta("/privacy");
 // Every statement here describes what the code does. Change both together: apps/cloud/convex, apps/runner, apps/web/src/server.
 export default function Privacy() {
   return (
-    <Legal title="Privacy policy" date="24 December 2026">
+    <Legal title="Privacy policy" date="28 December 2026">
       <p>This policy explains what climbOS collects, why, who helps us run the service, how long we keep things and how to have them deleted. If anything is unclear, email privacy@climbos.app.</p>
 
       <h2>Who we are</h2>
@@ -19,7 +19,7 @@ export default function Privacy() {
 
       <h2>What we collect</h2>
       <ul>
-        <li><strong>Your account:</strong> name, email address, the secret your authenticator app uses (encrypted), your password and recovery codes (stored so we can check them but not read them), and the browsers you are signed in on.</li>
+        <li><strong>Your account:</strong> name, email address, your password (stored so we can check it but not read it), if you turn on two-factor authentication the secret your authenticator app uses (encrypted) and your recovery codes (stored like the password), and the browsers you are signed in on.</li>
         <li><strong>If you request an invitation:</strong> your email address, and your website and what you want to test if you tell us. We keep it until we have invited you or turned the request down, and for a year at most.</li>
         <li><strong>If you ask for an audit on another website:</strong> some companies let their visitors ask for an audit that climbOS runs. We keep your email address, what you ask us to look at, and your name, company or phone number if that company asks for them. That company decides what happens with them, and we send it the result. We forget who asked after 90 days.</li>
         <li><strong>Your team:</strong> its name, who belongs to it, their roles and the people you invite.</li>
@@ -104,7 +104,7 @@ export default function Privacy() {
       <p>You can also complain to the UK Information Commissioner’s Office (<a href="https://ico.org.uk">ico.org.uk</a>) or to the authority where you live. We’d like the chance to put things right first.</p>
 
       <h2>Security</h2>
-      <p>Data is encrypted on its way and where it is stored. Everyone signs in with a password or Google, and then an authenticator app. Authenticator secrets, Anthropic keys and the tokens of connected accounts are encrypted a second time by us. Our own access is limited and recorded.</p>
+      <p>Data is encrypted on its way and where it is stored. People sign in with a password or Google, and can add two-factor authentication with an authenticator app in Settings. Authenticator secrets, Anthropic keys and the tokens of connected accounts are encrypted a second time by us. Our own access is limited and recorded.</p>
 
       <h2>Children</h2>
       <p>climbOS is for businesses and isn’t meant for anyone under 18.</p>

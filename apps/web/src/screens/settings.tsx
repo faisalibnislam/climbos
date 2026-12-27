@@ -6,7 +6,7 @@ import type { ModelUse } from "@climbos/engine";
 import { call, Problem, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { logged } from "@/lib/connect";
 import { CREDIT } from "@climbos/cloud/money";
-import { credits, day, DOLLAR, limitSaid, money, plural, used, when } from "@/lib/format";
+import { credits, day, DOLLAR, limitSaid, money, used, when } from "@/lib/format";
 import { askMac, useMacSignIns } from "@/lib/mac";
 import { ChatApps, useLocalMcp } from "./chat-app";
 import { Button, Card, Check, Confirm, Copy, cx, Field, Icon, type IconName, Menu, Notice, NumberField, Pad, PageHeader, Row, Scroll, Select, Sheet, Switch, Tag, TextArea, useTabInView, textLink, Waiting, inlineLink } from "@/ui/kit";
@@ -18,7 +18,7 @@ import { Spending } from "./spending";
 import { currentTheme, setTheme, themeTitle, type Theme } from "@/ui/theme";
 import { Channels } from "./settings-channels";
 import { Connections as Accounts, problemIn, useAccounts, useCameBack } from "./settings-connections";
-import { Authenticator, CodeField, Codes } from "./sign-in";
+import { SignInCard } from "./settings-sign-in";
 import { DigestCard } from "./settings-digest";
 import { PublicLinks } from "./settings-public";
 import { emptyFile } from "@/lib/empty-file";
@@ -70,7 +70,7 @@ function useAutosave<T>(save: (v: T) => Promise<unknown>) {
 
 function Account() {
   const { me } = useApp(), { data: sessions } = useData("auth.sessions", {}), [name, setName] = useState(me.name), { busy, error, act } = useAct();
-  const [codes, setCodes] = useState<string[] | null>(null), [secret, setSecret] = useState<{ secret: string; uri: string } | null>(null), [deletes, setDeletes] = useState(false), [changes, setChanges] = useState(false), [theme, setLook] = useState<Theme>("system");
+  const [deletes, setDeletes] = useState(false), [theme, setLook] = useState<Theme>("system");
   const saved = useAutosave<string>(async (n) => { if (n.trim()) { await call("auth.rename", { name: n }); refresh("auth.me"); } });
   useEffect(() => setLook(currentTheme()), []);
   const look = (t: Theme) => { setLook(t); setTheme(t); };
@@ -83,41 +83,16 @@ function Account() {
         <Row title="Email"><span className="text-fg-2">{me.email}</span></Row>
         <Row title="Appearance"><Select label="Appearance" value={theme} options={["system", "light", "dark"] as Theme[]} title={(v) => themeTitle[v]} onChange={look} /></Row>
       </Card>
-      <Card title="Sign-in" note="You sign in with your password and a code from your authenticator app.">
-        <Row title="Password" note="A new one signs out your other devices."><Button onClick={() => setChanges(true)}>Change…</Button></Row>
-        <Row title="Authenticator app" note="A new one signs out your other devices."><Button disabled={busy} onClick={() => void act(async () => setSecret(await call("auth.beginTotp", {})))}>Change…</Button></Row>
-        <Row title="Recovery codes" note={<span className={me.recoveryLeft < 4 ? "text-amber" : undefined}>{plural(me.recoveryLeft, "code")} left</span>}><Button disabled={busy} onClick={() => void act(async () => { setCodes(await call("auth.renewRecovery", {})); refresh("auth.me"); })}>Make new codes…</Button></Row>
-      </Card>
+      <SignInCard />
       <Card title="Signed-in devices">
         {sessions?.map((s) => <Row key={s.id} title={s.device} note={s.current ? "This device" : `Last used ${when(s.seenAt)}`}>{!s.current && <Button disabled={busy} onClick={() => void act(async () => { await call("auth.endSession", { id: s.id }); refresh("auth.sessions"); })}>Sign out</Button>}</Row>)}
       </Card>
       <DigestCard />
       <Card><Row title="Delete your account" note="Teams you own must be handed over or deleted first."><Button onClick={() => setDeletes(true)}>Delete…</Button></Row></Card>
-      {changes && <NewPassword onClose={() => setChanges(false)} />}
-      {codes && <Sheet open title="Your new recovery codes" onClose={() => setCodes(null)} footer={<Button kind="primary" onClick={() => setCodes(null)}>I’ve saved them</Button>}><div className="flex flex-col gap-3"><p className="text-fg-2">The old codes no longer work. Each of these works once, and we won’t show them again.</p><Codes codes={codes} /></div></Sheet>}
-      {secret && <NewAuthenticator secret={secret} onClose={() => setSecret(null)} onDone={(c) => { setSecret(null); setCodes(c); refresh("auth.me", "auth.sessions"); }} />}
       <Confirm open={deletes} title="Delete your account?" text="You leave every team and can’t sign in any more. Reports stay with their teams. This can’t be undone." actions={[{ title: "Delete account", danger: true, onClick: () => void act(async () => { await call("auth.deleteAccount", {}); location.assign("/"); }) }]} onClose={() => setDeletes(false)} />
     </>
   );
 }
-function NewPassword({ onClose }: { onClose: () => void }) {
-  const { me } = useApp(), [password, setPassword] = useState(""), { busy, error, act } = useAct();
-  return (
-    <Sheet open title="Change your password" width="max-w-[420px]" onClose={onClose} onSubmit={() => void act(async () => { await call("auth.changePassword", { password }); refresh("auth.sessions"); onClose(); })} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || password.length < 10}>{busy ? "Saving…" : "Change"}</Button></>}>
-      <div className="flex flex-col gap-3"><input type="email" name="email" autoComplete="username" value={me.email} readOnly hidden /><Field focus label="New password" type="password" name="new-password" autoComplete="new-password" maxLength={200} height="h-10" value={password} onChange={setPassword} /><p className="text-meta text-fg-2">At least 10 characters. A few unrelated words work well.</p>{error && <Notice text={error} />}</div>
-    </Sheet>
-  );
-}
-function NewAuthenticator({ secret, onClose, onDone }: { secret: { secret: string; uri: string }; onClose: () => void; onDone: (codes: string[]) => void }) {
-  const [code, setCode] = useState(""), { busy, error, act } = useAct();
-  const confirm = (c: string) => act(async () => { const r = await call("auth.confirmTotp", { code: c }); if (!r.ok) { setCode(""); throw new Problem("wrong", r.message); } onDone(r.recovery); });
-  return (
-    <Sheet open title="Change your authenticator app" width="max-w-[420px]" onClose={onClose} onSubmit={() => void confirm(code)} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || code.length < 6}>{busy ? "Checking…" : "Change"}</Button></>}>
-      <div className="flex flex-col gap-4"><p className="text-fg-2">Scan this with the new app, then type the code it shows. The old app works until then.</p><Authenticator {...secret} /><CodeField label="Code from the new app" value={code} onChange={setCode} onDone={(c) => void confirm(c)} />{error && <Notice text={error} />}</div>
-    </Sheet>
-  );
-}
-
 // Team
 
 function TeamPage({ t }: { t: Team }) {

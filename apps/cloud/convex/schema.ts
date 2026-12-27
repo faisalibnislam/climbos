@@ -110,7 +110,7 @@ export default defineSchema({
     suspended: v.optional(v.boolean()),
     /** Made by hashPassword. Missing until the person has chosen one. */
     password: v.optional(v.string()),
-    /** The authenticator secret, sealed. Set once the first code has been accepted. */
+    /** The authenticator secret, sealed. Only for someone who turned two-factor authentication on, once the first code has been accepted. */
     totp: v.optional(v.string()),
     /** The last 30-second step whose code was used, so a code works once. */
     totpStep: v.optional(v.number()),
@@ -142,7 +142,7 @@ export default defineSchema({
   sessions: defineTable({
     hash: v.string(),
     user: v.id("users"),
-    /** "setup": must add an authenticator. "second": must type its code. "full": signed in. */
+    /** "setup": new, still has to give a name. "second": has an authenticator and must type its code. "full": signed in. */
     stage: v.union(v.literal("setup"), v.literal("second"), v.literal("full")),
     /** A new authenticator secret, sealed, until its first code is accepted. */
     pendingTotp: v.optional(v.string()),
@@ -150,7 +150,7 @@ export default defineSchema({
     device: v.string(),
     createdAt: v.number(),
     seenAt: v.number(),
-    /** When the second step was last passed. Sensitive changes ask for a recent one. */
+    /** When they last showed who they are. Sensitive changes ask for a recent one. */
     provedAt: v.optional(v.number()),
     expiresAt: v.number(),
   }).index("by_hash", ["hash"]).index("by_user", ["user"]).index("by_expiry", ["expiresAt"]),

@@ -46,7 +46,7 @@ function PersonRow({ u, role }: { u: Person; role?: string }) {
         <Pays label={u.email} house={u.house} owner={me.platformOwner} onChange={(on) => change(() => call("admin.payFor", { user: u.id, on }))} />
         <Extras label={u.email} of={u} owner={me.platformOwner} change={(fn, allowed) => change(() => call(fn, { user: u.id, allowed }))} />
         <Menu trigger={<button type="button" aria-label={`More for ${u.email}`} className="grid size-8 place-items-center rounded-control text-fg-2 hover:bg-hover"><Icon name="ellipsis" size={14} /></button>} items={[
-          { title: "Reset authenticator…", onClick: () => setAsks({ title: `Reset the authenticator for ${u.email}?`, text: "Check who they are first. They’re signed out everywhere and set up a new app the next time they sign in.", go: "Reset", run: () => call("admin.resetSecond", { user: u.id }) }) },
+          ...(u.twoFactor ? [{ title: "Turn off two-factor…", onClick: () => setAsks({ title: `Turn off two-factor authentication for ${u.email}?`, text: "For someone who lost their phone and recovery codes. Check who they are first. They’re signed out everywhere, and sign in without a code until they turn it on again.", go: "Turn off", run: () => call("admin.resetSecond", { user: u.id }) }) }] : []),
           u.suspended ? { title: "Restore", onClick: () => change(() => call("admin.suspend", { user: u.id, suspended: false })) } : { title: "Suspend…", danger: true, onClick: () => setAsks({ title: `Suspend ${u.email}?`, text: "They’re signed out and can’t sign in. Teams they own can’t run tests.", go: "Suspend", run: () => call("admin.suspend", { user: u.id, suspended: true }) }) },
         ]} />
       </Row>

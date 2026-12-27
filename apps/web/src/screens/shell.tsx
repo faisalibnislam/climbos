@@ -5,11 +5,11 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { call, type Early, Problem, proof, refresh, seed, useAct, useData, whileRunning } from "@/lib/call";
+import { call, type Early, refresh, seed, useAct, useData, whileRunning } from "@/lib/call";
 import { creditNumber } from "@/lib/format";
 import { forgetWorks } from "@/lib/works-kept";
 import { useMac } from "@/lib/mac";
-import { Button, ButtonLink, cx, Field, Grade, Icon, IconButton, Menu, Notice, Search, Select, Sheet, textLink, type IconName, Empty } from "@/ui/kit";
+import { Button, ButtonLink, cx, Field, Grade, Icon, IconButton, Menu, Notice, Search, Select, Sheet, type IconName, Empty } from "@/ui/kit";
 import { Logo } from "@/ui/logo";
 import { currentTheme, setTheme, THEMES, themeTitle, type Theme } from "@/ui/theme";
 import { Avatar, TeamAvatar } from "@/ui/avatar";
@@ -17,7 +17,7 @@ import { AppContext, type App, type Me, type TeamId, draftFor, roleName, spends,
 import { findNow } from "./find-now";
 import { Bell } from "./comments";
 import { ConnectNote, StartNote } from "./start-note";
-import { CodeField } from "./sign-in";
+import { Proof } from "./proof";
 import { MacNav } from "./mac-nav";
 import { stopUploads } from "@/lib/upload-stop";
 import { SmartFind } from "./find";
@@ -86,25 +86,6 @@ function NewTeam({ onClose, onDone }: { onClose: () => void; onDone: (id: TeamId
   return (
     <Sheet open title="New team" onClose={onClose} onSubmit={() => void act(async () => onDone(await call("teams.create", { name })))} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || !name.trim()}>Create team</Button></>}>
       <div className="flex flex-col gap-3"><Field focus label="Team name" placeholder="Team name" value={name} onChange={setName} maxLength={60} /><p className="text-meta text-fg-2">A team has its own reports, visitors, people and credit.</p>{error && <Notice text={error} />}</div>
-    </Sheet>
-  );
-}
-
-/** Asks for a fresh code before a sensitive change, then carries on with it. */
-function Proof() {
-  const [open, setOpen] = useState(false), [code, setCode] = useState(""), [byRecovery, setByRecovery] = useState(false), answer = useRef<(ok: boolean) => void>(() => {});
-  const { busy, error, setError, act } = useAct();
-  useEffect(() => { proof.ask = () => new Promise((done) => { answer.current = done; setCode(""); setByRecovery(false); setError(null); setOpen(true); }); return () => { proof.ask = null; }; }, [setError]);
-  const finish = (ok: boolean) => { setOpen(false); answer.current(ok); };
-  const check = (c: string) => act(async () => { const r = await call("auth.checkSecond", { code: c }); if (!r.ok) { setCode(""); throw new Problem("wrong", r.message); } finish(true); });
-  return (
-    <Sheet open={open} title="Confirm it’s you" width="max-w-[380px]" onClose={() => finish(false)} onSubmit={() => void check(code)} footer={<><Button onClick={() => finish(false)}>Cancel</Button><Button kind="primary" type="submit" disabled={busy || code.length < 6}>{busy ? "Checking…" : "Confirm"}</Button></>}>
-      <div className="flex flex-col gap-3">
-        <p className="text-fg-2">{byRecovery ? "Type one of your recovery codes. Each works once." : "Type the code from your authenticator app."}</p>
-        {byRecovery ? <Field focus label="Recovery code" value={code} onChange={setCode} height="h-11" className="!text-center font-mono" /> : <CodeField label="Code from your authenticator app" value={code} onChange={setCode} onDone={(c) => void check(c)} />}
-        {error && <Notice text={error} />}
-        <button type="button" className={cx(textLink, "self-center")} onClick={() => { setByRecovery(!byRecovery); setCode(""); }}>{byRecovery ? "Use your authenticator app" : "Use a recovery code"}</button>
-      </div>
     </Sheet>
   );
 }

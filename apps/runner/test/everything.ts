@@ -52,14 +52,16 @@ async function choose(p: Page, address: string) {
 }
 async function signUp(p: Page, address: string, name: string) {
   await choose(p, address);
+  await field(p, "Your name").fill(name); await button(p, "Open climbOS").click(); await p.waitForURL(/\/app/);
+  // Two-factor is a choice, made in Settings.
+  await p.goto(`${base}/app/settings/account`); await button(p, "Turn on…").click();
   await button(p, /Type a key instead/).click(); const key = await p.locator("code").innerText();
-  await field(p, "Your name").fill(name); await field(p, "Code from the app").fill("000000");
+  await field(p, "Code from the app").fill("000000");
   await p.waitForFunction(() => (document.querySelector("[aria-label='Code from the app']") as HTMLInputElement).value === "");
   must(await p.getByText("Save your recovery codes").count() === 0, "a wrong code was accepted");
   await field(p, "Code from the app").fill(await totp(key));
-  await p.getByText("Save your recovery codes").waitFor(); const codes = await p.locator("ul li").allInnerTexts();
-  must(await button(p, "Open climbOS").isDisabled(), "the codes can be skipped");
-  await p.getByRole("checkbox", { name: /saved these codes/ }).click(); await button(p, "Open climbOS").click(); await p.waitForURL(/\/app/);
+  await p.getByText("Save your recovery codes").waitFor(); const codes = await p.getByRole("dialog").locator("ul li").allInnerTexts();
+  await button(p, "I’ve saved them").click(); await button(p, "Turn off…").waitFor();
   return { key, codes };
 }
 
@@ -80,7 +82,7 @@ await step("staff sign in, make a team and invite its admin", async () => {
   await staff.getByRole("textbox", { name: "Email to invite" }).fill(a); await staff.getByRole("combobox", { name: "Role" }).click(); await staff.getByRole("option", { name: "Admin" }).click(); await button(staff, "Invite").click(); await staff.getByText(/Invited as/).waitFor();
   must(letter(a).includes("invite only") || letter(a).includes("password"), "the invitation doesn’t say how to get in");
 });
-await step("signs up with the invitation, a password and an authenticator app", async () => { mine = await signUp(owner, a, "Ada Owner"); must(mine.codes.length >= 8, "too few recovery codes"); });
+await step("signs up with the invitation and a password, then turns two-factor on", async () => { mine = await signUp(owner, a, "Ada Owner"); must(mine.codes.length >= 8, "too few recovery codes"); });
 await step("can’t start a test without credit", async () => {
   await owner.goto(`${base}/app`); await field(owner, "Website").fill("practice.example"); await owner.getByText("This team has no credit left").waitFor();
   must(await button(owner, "Start test").isDisabled(), "a test can start without credit");

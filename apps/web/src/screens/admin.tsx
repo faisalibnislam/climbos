@@ -164,7 +164,7 @@ function Invites() {
           </Row>
         ))}
       </Card>}
-      <div id="invite-someone" /><Card title="Invite someone" note="They get an email, sign in with Google or set a password with this address, then set up their authenticator.">
+      <div id="invite-someone" /><Card title="Invite someone" note="They get an email, then sign in with Google or set a password with this address.">
         <Pad className="flex flex-col gap-4">
           <Field label="Email" type="email" placeholder="name@company.com" autoComplete="off" value={email} onChange={(v) => { setEmail(v); setSent(""); }} />
           <Radios label="Team" value={where} onChange={setWhere} options={[{ id: "new", title: "A new team for them", note: "They become its owner when they join." }, { id: "team", title: "A team that exists", note: "They join it with the role you choose." }]} />
@@ -238,7 +238,7 @@ function MacAccess({ team, onClose }: { team: Team; onClose: () => void }) {
       <div className="flex flex-col gap-4">
         {(error ?? failed?.message) && <Notice text={(error ?? failed?.message)!} />}
         {!data ? <Waiting text="Loading the team’s people" /> : <>
-          <Card note="Everyone in your own teams has the Mac app, and nobody else. Changes need a fresh code from your authenticator.">
+          <Card note="Everyone in your own teams has the Mac app, and nobody else. Changes ask you to confirm it’s you.">
             <Row title="Local MCP" note="A chat app on their Mac does the AI work, with no credits"><Switch label="Local MCP" on={data.localMcp} disabled={busy} onChange={(on) => set(on)} /></Row>
           </Card>
           <Card title="People">

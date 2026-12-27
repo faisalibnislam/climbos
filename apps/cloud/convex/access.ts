@@ -25,17 +25,17 @@ async function session(ctx: Ctx, token: string) {
 /** Someone part-way through signing in. Only the sign-in functions use this. */
 export const anyStage = session;
 
-/** Someone who has passed both steps. */
+/** Someone who is signed in, with every step their account asks for. */
 export async function person(ctx: Ctx, token: string) {
   const found = await session(ctx, token);
   if (found.session.stage !== "full") fail("second_step", "Finish signing in first.");
   return found;
 }
 
-/** For changes that could lock someone out or cost money: a code from the last ten minutes. */
+/** For changes that could lock someone out or cost money: they showed who they are in the last ten minutes, by signing in or once more. With two-factor on, that takes a code from the app. */
 export async function proved(ctx: Ctx, token: string) {
   const found = await person(ctx, token);
-  if ((found.session.provedAt ?? 0) < Date.now() - 10 * MINUTE) fail("prove", "Enter a code from your authenticator app.");
+  if ((found.session.provedAt ?? 0) < Date.now() - 10 * MINUTE) fail("prove", found.user.totp ? "Enter a code from your authenticator app." : "Confirm it’s you first.");
   return found;
 }
 
