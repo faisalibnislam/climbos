@@ -3,6 +3,7 @@
 // Everything is counted from the visit records. Nothing here claims a cause.
 import { someCount, grasped, judged } from "./ad.ts";
 import { scenePage } from "./pages.ts";
+import { partName } from "./staying.ts";
 import { groupOf, type GroupKind } from "./scoring.ts";
 import { completed, isComplete, isFriction, overProblem, TRAITS, type Finding, type Mood, type Run, type Step, type Trait, type Visit } from "./types.ts";
 
@@ -82,6 +83,7 @@ export function quadrantOf(f: Finding, visitors: number): Quadrant {
 export function pageOf(run: Run, f: Finding): string {
   for (const e of f.evidence) {
     const s = run.visits.find((v) => v.id === e.visitor)?.steps[e.step];
+    if (s?.part) return partName(s);
     if (s?.url) { const scene = scenePage(run.setup, s.url); if (scene) return scene; try { const u = new URL(s.url); return u.pathname || "/"; } catch { return s.url; } }
   }
   return "";

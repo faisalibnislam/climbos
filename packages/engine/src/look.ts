@@ -44,7 +44,7 @@ export function hillside(run: Run, from?: FaceSource) {
 
 // The contents
 
-const SHORT: Record<string, string> = { "In five lines": "Summary", "Fix these first": "Fix first", "How each visit went": "Each visit", "What moved the grade": "Lost points", "By age and other groups": "Groups", "Technical checks": "Technical", "Mood on each page": "Mood by page", "Questions for real people": "Ask real people" };
+const SHORT: Record<string, string> = { "In five lines": "Summary", "Fix these first": "Fix first", "How each visit went": "Each visit", "What moved the grade": "Lost points", "By age and other groups": "Groups", "Technical checks": "Technical", "Mood on each page": "Mood by page", "Questions for real people": "Ask real people", "How long they stayed": "Who stayed" };
 const QUIET = new Set(["Would they act?"]);
 export type Entry = { id: string; name: string; count?: number };
 /** The sections of a drawn report, in reading order. */

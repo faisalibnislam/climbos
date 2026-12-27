@@ -49,6 +49,12 @@ export function scorecard(run: Run): Scorecard | null {
     score("trust", "Trust", percent(average(answers.map((i) => i.trust))), 0.2, it ? `The trust rating of ${who} who noticed the ${it}.` : opened ? `The trust rating of ${who} who opened it.` : `${capital}’ trust rating.`),
     score("ease", it ? "Ease of reading" : "Ease of use", ease * 0.6 + (100 - friction) * 0.4, 0.2, `60%: ease rating${it ? ` from ${who} who noticed the ${it}` : opened ? ` from ${who} who opened it` : ""}. 40%: ${who} who didn’t leave because of a problem.`),
   ];
+  // A work met part by part is there to hold people. Whoever it isn't for says nothing about that, and whoever got to the end or was cut off wasn't put off.
+  if (kind.reads) {
+    const meant = done.filter((v) => v.leaveReason !== "not_for_me"), stayed = meant.length ? (1 - meant.filter((v) => overProblem(run, v)).length / meant.length) * 100 : 100, wants = meant.flatMap((v) => v.steps.flatMap((x) => (x.act.want ? [x.act.want] : [])));
+    scores.splice(1, scores.findIndex((x) => x.id === "trust") - 1, score("staying", "Holding them", wants.length ? stayed * 0.5 + percent(average(wants)) * 0.5 : stayed, 0.3, `${wants.length ? "Half: " : ""}${who} it didn’t put off, leaving out those it isn’t for.${wants.length ? " Half: how much they wanted to go on." : ""}`));
+    Object.assign(scores.at(-1)!, score("ease", "Ease of following", ease, 0.2, "Their ease rating."));
+  }
   const measured = run.audit ? technical(run.audit, "accessibility") : null;
   if (measured !== null) {
     const people = needs.length ? percent(average(needs.map((i) => i.ease))) : null;

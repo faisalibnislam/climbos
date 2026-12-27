@@ -4,6 +4,7 @@ import { byOpeners, grasped, judged, noGrade, unnoticed } from "./ad.ts";
 import { block, escapeHtml as e, gradeTone, ofJudged, pct, plural, reportWords, whole } from "./figures.ts";
 import type { GoalPath } from "./insight.ts";
 import { scorecard, stats } from "./scoring.ts";
+import { byParts, staying, toTheEnd } from "./staying.ts";
 import { completed, title, type Effort, type Finding, type FindingArea, type Leave, type Run, type Severity, type Visit } from "./types.ts";
 
 /** Where the web app puts the site's grade over time and benchmarks: right after the five lines. Empty everywhere else. */
@@ -12,7 +13,7 @@ export const CONTEXT = "<i class=rf-context hidden></i>";
 const SEVERITY: Record<Severity, number> = { critical: 4, high: 3, medium: 2, low: 1 };
 const EFFORT: Record<Effort, number> = { small: 1, medium: 2, large: 3 };
 /** The kinds of problem that pull each part of the grade down. */
-export const CAUSES: Record<string, FindingArea[]> = { clarity: ["clarity", "content"], navigation: ["navigation"], trust: ["trust", "pricing"], ease: ["forms", "visual", "performance"], accessibility: ["accessibility"] };
+export const CAUSES: Record<string, FindingArea[]> = { clarity: ["clarity", "content"], navigation: ["navigation"], trust: ["trust", "pricing"], staying: ["content", "visual"], ease: ["forms", "visual", "performance"], accessibility: ["accessibility"] };
 
 /** The problem to fix first: serious, felt by many, and cheap to fix. Ties keep the report's own order. */
 export function doFirst(run: Run): Finding | null {
@@ -25,7 +26,7 @@ export function doFirst(run: Run): Finding | null {
 export type Executive = {
   grade: { letter: string; value: number; weakest: { title: string; value: number } | null } | null;
   problems: { id: string; title: string; reach: number }[]; best: { title: string; detail: string } | null; first: { id: string; title: string; fix: string } | null;
-  people: { of: number; understood: number; friction: number; back: number; /** When some may never notice what is tested, how many did: the ones `understood` and `back` are of. */ noticed?: number };
+  people: { of: number; understood: number; friction: number; back: number; /** When some may never notice what is tested, how many did: the ones `understood` and `back` are of. */ noticed?: number; /** Of a work met part by part: how many got to the end. */ ended?: number };
 };
 /** Five lines: the grade, the top three problems, the best thing, what to do first, and what visitors did. */
 export function executive(run: Run): Executive | null {
@@ -37,19 +38,24 @@ export function executive(run: Run): Executive | null {
     problems: a.findings.slice(0, 3).map((x) => ({ id: x.id, title: x.title, reach: x.visitors.length })),
     best: a.strengths[0] ? { title: a.strengths[0].title, detail: a.strengths[0].detail } : null,
     first: f && { id: f.id, title: f.title, fix: f.recommendation },
-    people: { of: done.length, understood: grasped(run).length, friction: s.friction, back: judged(run).filter((v) => v.interview!.would_return >= 4).length, ...(reportWords(run).hides ? { noticed: judged(run).length } : {}) },
+    people: { of: done.length, understood: grasped(run).length, friction: s.friction, back: judged(run).filter((v) => v.interview!.would_return >= 4).length, ...(reportWords(run).hides ? { noticed: judged(run).length } : {}), ...(byParts(run) ? { ended: toTheEnd(run).length } : {}) },
   };
+}
+/** The part that lost the most people, when one did. */
+function farthest(run: Run): string {
+  const [a, b] = [...staying(run)].sort((x, y) => y.left.length - x.left.length);
+  return a?.left.length && a.left.length > (b?.left.length ?? 0) ? ` (${a.left.length} stopped at “${e(a.title)}”)` : "";
 }
 export function executiveHtml(run: Run) {
   const x = executive(run);
   if (!x) return "";
   const n = x.people.of, w = reportWords(run), few = unnoticed(run), saw = x.people.noticed ?? n, hard = "left because something was hard", link = (id: string, t: string) => `<a href="#${e(id)}">${e(t)}</a>`;
   const rows: [string, string][] = [
-    ["Grade", x.grade ? `<b class="rf-${gradeTone(x.grade.letter)}-text">${x.grade.letter}</b>, ${whole(x.grade.value)} of 100.${x.grade.weakest ? ` Weakest part: ${e(x.grade.weakest.title.toLowerCase())}, ${whole(x.grade.weakest.value)}.` : ""}` : noGrade(run) ?? "No grade: this test was made harder on purpose."],
+    ["Grade", x.grade ? `<b class="rf-${gradeTone(x.grade.letter)}-text">${x.grade.letter}</b>, ${whole(x.grade.value)} of 100.${x.grade.weakest ? ` Weakest ${byParts(run) ? "area" : "part"}: ${e(x.grade.weakest.title.toLowerCase())}, ${whole(x.grade.weakest.value)}.` : ""}` : noGrade(run) ?? "No grade: this test was made harder on purpose."],
     ["Top problems", x.problems.length ? `<ol>${x.problems.map((p) => `<li>${link(p.id, p.title)} <small>${p.reach} of ${n}</small></li>`).join("")}</ol>` : "No problems stood out."],
     ["Best thing", x.best ? `${e(x.best.title)}. <small>${e(x.best.detail)}</small>` : "Nothing stood out."],
     ["Do first", few ? few.advice : x.first ? `${link(x.first.id, x.first.title)}. <small>${e(x.first.fix)}</small>` : "Nothing urgent."],
-    [w.People, saw < n ? `${saw ? `${x.people.understood} ${ofJudged(run)} ${w.got}, and ${x.people.back} ${w.back}.` : byOpeners(run) ? "Nobody opened it." : `Nobody noticed the ${w.it}.`} ${x.people.friction} of all ${n} ${hard}.` : `${x.people.understood} of ${n} ${w.got}, ${x.people.friction} ${hard}, and ${x.people.back} ${w.back}.`],
+    [w.People, x.people.ended !== undefined ? `${x.people.ended} of ${n} got to the end${farthest(run)}, ${x.people.understood} ${w.got}, and ${x.people.back} ${w.back}.` : saw < n ? `${saw ? `${x.people.understood} ${ofJudged(run)} ${w.got}, and ${x.people.back} ${w.back}.` : byOpeners(run) ? "Nobody opened it." : `Nobody noticed the ${w.it}.`} ${x.people.friction} of all ${n} ${hard}.` : `${x.people.understood} of ${n} ${w.got}, ${x.people.friction} ${hard}, and ${x.people.back} ${w.back}.`],
   ];
   return `<section id="in-five-lines" class="rf-block rf-exec" aria-label="Summary"><h2>In five lines</h2><dl>${rows.map(([k, v]) => `<div${k === "Do first" ? " class=rf-do" : ""}><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl></section>`;
 }
@@ -62,7 +68,7 @@ export function breakdown(run: Run): GradePart[] {
   if (!card) return [];
   const total = card.scores.reduce((t, s) => t + s.weight, 0), findings = run.analysis?.findings ?? [];
   return card.scores.map((s) => {
-    const share = s.weight / total, areas = CAUSES[s.id] ?? [];
+    const share = s.weight / total, held = card.scores.some((x) => x.id === "staying"), areas = (CAUSES[s.id] ?? []).filter((a) => !(held && s.id === "clarity" && a === "content"));
     return { id: s.id, title: s.title, value: s.value, letter: s.letter, share, earned: (s.value / 100) * share * 100, lost: ((100 - s.value) / 100) * share * 100, causes: findings.filter((f) => areas.includes(f.area)) };
   }).sort((a, b) => b.lost - a.lost);
 }
@@ -70,7 +76,7 @@ export function breakdownHtml(run: Run) {
   const parts = breakdown(run), most = Math.max(0, ...parts.map((p) => p.share));
   if (!parts.length) return "";
   const lost = parts.reduce((t, p) => t + p.lost, 0);
-  const rows = parts.map((p) => `<div><span class=rf-name><b>${e(p.title)}</b><small>${whole(p.share * 100)}% of the grade</small></span><span class=rf-parts style="width:${pct((p.share / most) * 100)}" role=img aria-label="${e(`${p.title}: ${whole(p.earned)} points earned, ${whole(p.lost)} lost`)}"><i class=rf-earned style="width:${pct((p.value))}"></i></span><span class=rf-score>−${whole(p.lost)}</span><span class=rf-causes>${p.causes.length ? p.causes.slice(0, 3).map((f) => `<a href="#${e(f.id)}">${e(f.title)}</a>`).join("") : `<small>${p.lost < 5 ? "Little lost here." : reportWords(run).serp ? "No single problem behind it. See the ratings." : "No single problem behind it. See the ratings and the measured checks."}</small>`}</span></div>`).join("");
+  const rows = parts.map((p) => `<div><span class=rf-name><b>${e(p.title)}</b><small>${whole(p.share * 100)}% of the grade</small></span><span class=rf-parts style="width:${pct((p.share / most) * 100)}" role=img aria-label="${e(`${p.title}: ${whole(p.earned)} points earned, ${whole(p.lost)} lost`)}"><i class=rf-earned style="width:${pct((p.value))}"></i></span><span class=rf-score>−${whole(p.lost)}</span><span class=rf-causes>${p.causes.length ? p.causes.slice(0, 3).map((f) => `<a href="#${e(f.id)}">${e(f.title)}</a>`).join("") : `<small>${p.lost < 5 ? "Little lost here." : reportWords(run).serp || byParts(run) ? "No single problem behind it. See the ratings." : "No single problem behind it. See the ratings and the measured checks."}</small>`}</span></div>`).join("");
   return block("What moved the grade", `The grade lost ${whole(lost)} points. Each bar is one part, as long as its share; the filled part is what it earned. Biggest loss first, with the problems behind it.`, `<div class=rf-breakdown>${rows}</div><ul class=rf-key><li><i class=rf-earned></i>Earned</li><li><i class=rf-lostkey></i>Lost</li></ul>`);
 }
 

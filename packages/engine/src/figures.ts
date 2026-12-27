@@ -9,6 +9,7 @@ import { faceOf } from "./faces.ts";
 import { conditions } from "./prompts.ts";
 import { anyClickLeadsOn, hiddenAs, kindOf, leaveTitle } from "./kinds/index.ts";
 import { hillside, lookCss } from "./look.ts";
+import { byParts, endTitle, endTone, inParts, partsOf, stayingFigure, stepDid, toTheEnd, whoFor } from "./staying.ts";
 import { inboxActs, inboxSummary } from "./inbox.ts";
 import { byOpeners, actedOnIt, adActs, adSummary, grasped, judged, noGrade, noticedAd } from "./ad.ts";
 import { boardSummary } from "./docActs.ts";
@@ -20,20 +21,22 @@ export const escapeHtml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("
 const e = escapeHtml;
 /** The words a report uses for what was tested and who tested it. A website keeps the words it always had. */
 export const reportWords = (run: Run) => {
-  const k = kindOf(run.setup), site = k.type === "website", it = hiddenAs(k), feed = k.scene === "feed", article = k.scene === "article", board = k.scene === "board";
+  const k = kindOf(run.setup), site = k.type === "website", it = hiddenAs(k), feed = k.scene === "feed", article = k.scene === "article", board = k.scene === "board", parts = k.reads !== undefined;
   return {
     thing: site ? "site" : k.noun, Thing: site ? "Website" : k.noun.charAt(0).toUpperCase() + k.noun.slice(1),
     simulated: site ? "simulated visitor" : `simulated ${k.reader}`, People: site ? "Visitors" : k.readers.charAt(0).toUpperCase() + k.readers.slice(1),
     /** Rated 4 or 5 on coming back. For an email, that is opening the sender's next one. */
-    back: k.inbox ? "would open the next one" : k.serp ? "would click its ads again" : feed ? "would stop on its next one" : article ? "would notice its next ad" : board ? "would open its company’s next post" : "would come back",
+    back: k.inbox ? "would open the next one" : k.serp ? "would click its ads again" : feed ? "would stop on its next one" : article ? "would notice its next ad" : board ? "would open its company’s next post" : parts ? "would want more" : "would come back",
     /** What the people who got it could do. Someone who never noticed an ad can't say what it offers, which isn't the same as not understanding it. */
-    got: it ? (it === "ad" ? "could say what the ad offers" : board ? "could say what the job is" : `could say what the ${it} was for`) : `understood what the ${site ? "site" : k.noun} is for`,
+    got: it ? (it === "ad" ? "could say what the ad offers" : board ? "could say what the job is" : `could say what the ${it} was for`) : parts ? `could say what the ${k.noun} is about` : `understood what the ${site ? "site" : k.noun} is for`,
     /** A website test, whose words never change. */
     site,
     /** Read in an inbox, where the one stopped button is a reply's Send. */
     inbox: Boolean(k.inbox),
     /** Met on a results page, where the one stopped button is the search button. */
     serp: Boolean(k.serp),
+    /** Read, watched or heard part by part, without a browser, and what its people are doing meanwhile. */
+    parts, doing: /listen/.test(k.reader) ? "listening" : /view|goer/.test(k.reader) ? "watching" : "reading",
     /** Met in a scene of its own: a feed, an article, a profile or a design's screens. Its checks read what was uploaded, and measure no page. */
     scene: Boolean(k.scene),
     /** What the one stopped button in the scene is called, once pressed. */
@@ -45,9 +48,9 @@ export const reportWords = (run: Run) => {
       : completed(run).some((v) => v.interview!.noticed === undefined && !actedOnIt(v)) ? `${k.readers[0]!.toUpperCase()}${k.readers.slice(1)} who didn’t notice the ${it} give a 3, so a 3 can mean they missed it, not that it was unclear.` : null,
     one: site ? "visitor" : k.reader, many: site ? "visitors" : k.readers,
     /** A step that ends the visit. An email's readers leave the inbox it sits in. */
-    left: site ? "Left the site" : k.inbox ? "Left the inbox" : k.serp ? "Left the results page" : `Left the ${k.place ?? k.noun}`,
+    left: site ? "Left the site" : k.inbox ? "Left the inbox" : k.serp ? "Left the results page" : parts ? "Stopped here" : `Left the ${k.place ?? k.noun}`,
     /** The fourth rating, the one on coming back. */
-    again: k.inbox ? "Would open the next one" : k.serp ? "Would click its ads again" : feed ? "Would stop on its next one" : article ? "Would notice its next ad" : board ? "Would open its next post" : "Worth returning to",
+    again: k.inbox ? "Would open the next one" : k.serp ? "Would click its ads again" : feed ? "Would stop on its next one" : article ? "Would notice its next ad" : board ? "Would open its next post" : parts ? "Would want more" : "Worth returning to",
     caveat: k.caveat,
   };
 };
@@ -132,8 +135,15 @@ function people(n: number, of: number, label: string, tone: Tone, said = `of ${o
   return `<div class="rf-fact rf-${tone}"><p class=rf-big>${n}<small> ${said}</small></p><p>${e(label)}</p><div class="rf-people${of > 12 ? " rf-many" : ""}">${Array.from({ length: of }, (_, i) => person(i < n)).join("")}</div></div>`;
 }
 /** Whether a test's people can reach a final button, such as Sign up. A listing counts Get instead, and an answer, pieces of writing and a support reply have none. */
-export const hasFinal = (run: Run) => { const { scene, type } = kindOf(run.setup); return scene !== "shelf" && type !== "aiAnswer" && type !== "brandVoice" && type !== "support"; };
+export const hasFinal = (run: Run) => { const { scene, type, reads } = kindOf(run.setup); return !reads && scene !== "shelf" && type !== "aiAnswer" && type !== "brandVoice" && type !== "support"; };
+/** The same for a work met part by part: how far people got and how much they wanted to, since nobody clicks or opens a page. */
+function glanceParts(run: Run) {
+  const done = completed(run), n = done.length, w = reportWords(run), wants = done.flatMap((v) => v.steps.flatMap((s) => (s.act.want ? [s.act.want] : []))), looked = done.filter((v) => v.picked !== undefined), mean = (all: number[]) => all.reduce((a, b) => a + b, 0) / Math.max(all.length, 1);
+  const plain: [string, string][] = [[one(mean(done.map((v) => v.steps.filter((s) => s.part).length))), `${run.work ? `of ${plural(run.work.parts.length, "part")}` : "parts"}, on average`], ...(wants.length ? [[`${one(mean(wants))} of 5`, "wanted to go on, on average"] as [string, string]] : []), [`${stats(run).friction} of ${n}`, "stopped because something put them off"], ...(looked.length ? [[`${looked.filter((v) => v.picked).length} of ${looked.length}`, "would have picked it among others"] as [string, string]] : [])];
+  return `<section class="rf-block rf-glance" aria-label="At a glance"><div class=rf-facts>${people(toTheEnd(run).length, n, "got to the end", "good")}${people(grasped(run).length, n, w.got, "good")}${people(done.filter((v) => v.interview!.would_return >= 4).length, n, w.back, "good")}</div><dl class=rf-plain${plain.length === 4 ? "" : ` style="grid-template-columns:repeat(${plain.length},minmax(0,1fr))"`}>${plain.map(([v, l]) => `<div><dt>${e(l)}</dt><dd>${v}</dd></div>`).join("")}</dl></section>`;
+}
 function glance(run: Run) {
+  if (byParts(run)) return glanceParts(run);
   const t = stats(run), n = t.visitors, done = completed(run), w = reportWords(run);
   // An email's readers see one inbox, not pages, and the only button stopped is a reply's Send.
   const mail = w.inbox ? inboxSummary(run) : null, others = done.reduce((sum, v) => sum + inboxActs(v).others, 0) / Math.max(n, 1);
@@ -154,30 +164,30 @@ function fixFirst(run: Run) {
   if (!all.length) return "";
   const cell = (sev: string, effort: string) => all.map((f, i) => (f.severity === sev && f.effort === effort ? `<a href="#${e(f.id)}" aria-label="${e(`${i + 1}. ${f.title}`)}">${badge(f, i)}</a>` : "")).join("");
   const grid = `<div class=rf-grid><span></span>${EFFORT.map((x) => `<span class=rf-head>${x[0]!.toUpperCase()}${x.slice(1)} fix</span>`).join("")}${SEVERITY.map((sev, y) => `<span class=rf-side>${e(title("severity", sev))}</span>${EFFORT.map((x, i) => `<div class="rf-cell${y < 2 && i === 0 ? " rf-start" : ""}">${cell(sev, x)}</div>`).join("")}`).join("")}</div><p class=rf-note>The shaded corner is where a small fix removes a serious problem.</p>`;
-  const list = `<div><ol class=rf-list>${all.slice(0, 8).map((f, i) => `<li><a href="#${e(f.id)}">${badge(f, i)}<span><b>${e(f.title)}</b><small>${f.visitors.length} of ${n} ${w.many}, ${f.effort} fix</small></span><span class=rf-reach aria-hidden=true><i style="width:${pct((f.visitors.length / Math.max(n, 1)) * 100)}"></i></span></a></li>`).join("")}</ol>${all.length > 8 ? `<p class=rf-note>${plural(all.length - 8, "smaller problem")} more under Findings.</p>` : ""}</div>`;
+  const list = `<div><ol class=rf-list>${all.slice(0, 8).map((f, i) => `<li><a href="#${e(f.id)}">${badge(f, i)}<span><b>${e(f.title)}</b><small>${f.visitors.length} of ${n} ${w.many}, ${f.effort} fix${w.parts && partsOf(run, f).length ? `, in ${e(inParts(partsOf(run, f)))}` : ""}</small></span><span class=rf-reach aria-hidden=true><i style="width:${pct((f.visitors.length / Math.max(n, 1)) * 100)}"></i></span></a></li>`).join("")}</ol>${all.length > 8 ? `<p class=rf-note>${plural(all.length - 8, "smaller problem")} more under Findings.</p>` : ""}</div>`;
   return block("Fix these first", "", `<div class=rf-two>${list}<div>${grid}</div></div>`);
 }
 
 const LEVEL: Record<Mood, number> = { delighted: 0, interested: 0.5, neutral: 1.5, bored: 2.2, confused: 2.5, suspicious: 2.6, frustrated: 3 };
 const stepLink = (v: Visit, i: number) => `#${v.id}-${i + 1}`;
-function journey(v: Visit, most: number, still: boolean, from: FaceSource | undefined, left: string, why: string) {
+function journey(run: Run, v: Visit, most: number, still: boolean, from: FaceSource | undefined, left: string, why: string) {
   const x = (i: number) => ((i + 0.5) / most) * 100, y = (m: Mood) => (LEVEL[m] / 3) * 100, p = v.persona;
   const line = v.steps.map((s, i) => `${one(x(i))},${one(y(s.act.mood))}`).join(" ");
   const beads = v.steps.map((s, i) => {
     const inside = `${mark(toneOf(s.act.mood))}${s.stoppedAt != null ? "<i class=rf-flag></i>" : ""}${s.nothingHappened ? "<i class=rf-dead>×</i>" : ""}`, at = `left:${pct(x(i))};top:${pct(y(s.act.mood))}`;
-    const says = `Step ${i + 1}: ${describe(s.act, left)}`;
+    const says = s.part ? s.pageTitle : s.part === 0 ? stepDid(v, s) : `Step ${i + 1}: ${describe(s.act, left)}`;
     return still ? `<span class=rf-bead style="${at}">${inside}</span>` : `<a class="rf-bead${i >= most / 2 ? " rf-late" : ""}" href="${stepLink(v, i)}" style="${at}" aria-label="${e(`${p.name}, ${says}, ${s.act.mood}`)}">${inside}<span class=rf-tip><b>${e(says)}</b>${e(s.act.comment)}${s.nothingHappened ? "<em>Nothing visible happened.</em>" : ""}${s.stoppedAt != null ? "<em>Stopped before it was sent.</em>" : ""}</span></a>`;
   }).join("");
-  const tone = leaveTone(v.leaveReason);
-  return `<div class=rf-row><div class=rf-who>${portrait(p, from)}<span><b>${e(p.name)}</b><small>${p.age}, ${e(title("device", v.device).toLowerCase())}</small></span></div><div class=rf-path><svg viewBox="0 0 100 100" preserveAspectRatio=none aria-hidden=true><line x1=0 x2=100 y1=50 y2=50 /><polyline points="${line}"/></svg>${beads}</div><div class=rf-end>${mark(tone)}<span>${e(why)}</span></div></div>`;
+  const tone = endTone(run, v);
+  return `<div class=rf-row><div class=rf-who>${portrait(p, from)}<span><b>${e(p.name)}</b><small>${p.age}, ${e(byParts(run) ? p.occupation : title("device", v.device).toLowerCase())}</small></span></div><div class=rf-path><svg viewBox="0 0 100 100" preserveAspectRatio=none aria-hidden=true><line x1=0 x2=100 y1=50 y2=50 /><polyline points="${line}"/></svg>${beads}</div><div class=rf-end>${mark(tone)}<span>${e(why)}</span></div></div>`;
 }
 /** Every visit as a line that rises and falls with the visitor's mood. */
 function journeys(run: Run, still: boolean, from?: FaceSource) {
   const done = completed(run).filter((v) => v.steps.length), most = Math.max(1, ...done.map((v) => v.steps.length)), w = reportWords(run), site = w.site;
   if (!done.length) return "";
-  const rows = done.map((v) => journey(v, most, still, from, w.left, leaveTitle(run.setup, v.leaveReason))), more = rows.slice(12);
+  const rows = done.map((v) => journey(run, v, most, still, from, w.left, endTitle(run, v))), more = rows.slice(12);
   const key = `<ul class=rf-key><li>${mark("good")}Interested or delighted</li><li>${mark("mid")}Neutral</li><li>${mark("bad")}Confused, annoyed, bored or suspicious</li>${done.some((v) => v.steps.some((s) => s.nothingHappened)) ? "<li><i class=rf-dead>×</i>A click that did nothing</li>" : ""}${done.some((v) => v.steps.some((s) => s.stoppedAt != null)) ? `<li><span class=rf-bead>${mark("good")}<i class=rf-flag></i></span>${w.pressed}</li>` : ""}</ul>`;
-  return block(site ? "How each visit went" : `How each ${w.one} got on`, `Left to right, one mark for each action. The line climbs when the ${w.one} likes what they see and drops when something goes wrong.${still ? "" : " Point at a mark to read what they thought, or click it to see the step."}`,
+  return block(site ? "How each visit went" : `How each ${w.one} got on`, `Left to right, one mark for each ${w.parts ? "part" : "action"}. The line climbs when the ${w.one} likes ${w.parts ? "it" : "what they see"} and drops when ${w.parts ? "it loses them" : "something goes wrong"}.${still ? "" : w.parts ? " Point at a mark to read what they thought, or open it to see all they said." : " Point at a mark to read what they thought, or click it to see the step."}`,
     `${key}<div class="rf-journeys${most > 22 ? " rf-tight" : ""}">${rows.slice(0, 12).join("")}${more.length ? (still ? more.join("") : `<details><summary>${plural(more.length, site ? "more visit" : `more ${w.one}`)}</summary>${more.join("")}</details>`) : ""}</div>`);
 }
 
@@ -187,11 +197,18 @@ function units(rows: [string, number, Tone][], of: number) {
 }
 function endings(run: Run) {
   const t = stats(run), m = judged(run).length, note = m === t.visitors ? "" : m ? `${ofJudged(run)[0]!.toUpperCase()}${ofJudged(run).slice(1)}.` : byOpeners(run) ? "Nobody opened it." : `Nobody noticed the ${reportWords(run).it}.`;
+  // Whoever got to the end of a work isn't one of those who had seen enough of it.
+  if (byParts(run)) {
+    const why = [...Map.groupBy(completed(run), (v) => endTitle(run, v))].sort((a, b) => b[1].length - a[1].length);
+    return `<div class="rf-pair">${block("How it ended for them", "", units(why.map(([name, who]) => [name, who.length, endTone(run, who[0]!)]), t.visitors))}${block("What they would do next", "Buy, watch, share or come back, whatever fits it.", units(t.intents.map((r) => [title("intent", r.intent), r.count, r.intent === "act_now" ? "good" : r.intent === "no" ? "bad" : "mid"]), t.visitors))}</div>`;
+  }
   return `<div class="rf-pair">${block("Why they left", "", units(t.leaveReasons.map((r) => [leaveTitle(run.setup, r.reason), r.count, leaveTone(r.reason)]), t.visitors))}${block("Would they act?", note, m ? units(t.intents.map((r) => [title("intent", r.intent), r.count, r.intent === "act_now" ? "good" : r.intent === "no" ? "bad" : "mid"]), t.visitors) : "")}</div>`;
 }
 
 /** Which pages lift people's mood and which spoil it. */
 function pages(run: Run) {
+  // The line of who stayed has the mood at each part.
+  if (byParts(run)) return "";
   const w = reportWords(run), home = hostOf(run.setup.url), found = new Map<string, { name: string; path: string; who: Set<string>; n: Record<Tone, number>; dead: number; at: number | null }>();
   for (const v of completed(run)) for (const s of v.steps) {
     const at = /^[a-z]+:\/\/([^/?#]*)([^?#]*)/i.exec(s.url), host = (at?.[1] ?? "").replace(/^www\./, ""), scene = scenePage(run.setup, s.url);
@@ -214,11 +231,11 @@ function grades(run: Run) {
   const card = scorecard(run);
   if (!card) return "";
   const zones = `<span class=rf-zones aria-hidden=true><i style="flex:60"></i><i style="flex:10"></i><i style="flex:10"></i><i style="flex:10"></i><i style="flex:10"></i></span>`;
-  return block("Grades", `Counted from what ${reportWords(run).many} did and said${reportWords(run).serp || reportWords(run).scene ? "" : ", and from measured checks"}.`, `<div class=rf-grades><div class=rf-axis aria-hidden=true><span></span><span class=rf-letters>${[["F", 60], ["D", 10], ["C", 10], ["B", 10], ["A", 10]].map(([l, w]) => `<i style="flex:${w}">${l}</i>`).join("")}</span><span></span></div>${card.scores.map((s) => `<div><span class=rf-name><b>${e(s.title)}</b><small>${e(s.basis)}</small></span><span class=rf-scale>${zones}<i class="rf-pin rf-${gradeTone(s.letter)}" style="left:${pct(Math.max(1.5, Math.min(98.5, s.value)))}"></i></span><span class=rf-score>${whole(s.value)} <b>${s.letter}</b></span></div>`).join("")}</div>`);
+  return block("Grades", `Counted from what ${reportWords(run).many} did and said${reportWords(run).serp || reportWords(run).scene || byParts(run) ? "" : ", and from measured checks"}.`, `<div class=rf-grades><div class=rf-axis aria-hidden=true><span></span><span class=rf-letters>${[["F", 60], ["D", 10], ["C", 10], ["B", 10], ["A", 10]].map(([l, w]) => `<i style="flex:${w}">${l}</i>`).join("")}</span><span></span></div>${card.scores.map((s) => `<div><span class=rf-name><b>${e(s.title)}</b><small>${e(s.basis)}</small></span><span class=rf-scale>${zones}<i class="rf-pin rf-${gradeTone(s.letter)}" style="left:${pct(Math.max(1.5, Math.min(98.5, s.value)))}"></i></span><span class=rf-score>${whole(s.value)} <b>${s.letter}</b></span></div>`).join("")}</div>`);
 }
 
 function ratings(run: Run) {
-  const done = judged(run), w = reportWords(run), kinds = [["clarity", "Clear"], ["ease", w.hides ? "Easy to take in" : "Easy to use"], ["trust", "Trustworthy"], ["would_return", w.again]] as const;
+  const done = judged(run), w = reportWords(run), kinds = [["clarity", "Clear"], ["ease", w.hides ? "Easy to take in" : w.parts ? "Easy to follow" : "Easy to use"], ["trust", w.parts ? "Believable" : "Trustworthy"], ["would_return", w.again]] as const;
   if (!done.length) return "";
   const each = kinds.map(([key, name]) => {
     const all = done.map((v) => v.interview![key]), counts = [1, 2, 3, 4, 5].map((r) => all.filter((x) => x === r).length), top = Math.max(...counts, 1);
@@ -237,6 +254,7 @@ function discovery(run: Run, from?: FaceSource) {
     ? `<div class=rf-matrix style="--n:${done.length}"><div class=rf-cols><span></span>${done.map((v) => `<span><i>${e(v.persona.name.split(" ")[0]!)}</i>${portrait(v.persona, from, "rf-small-face")}</span>`).join("")}<span></span></div>${rows.map((f) => `<div>${name(f)}${done.map((v) => { const seen = f.visitors.includes(v.id); return `<span class=rf-seen>${mark(seen ? "good" : "mid")}<span class=rf-sr>${e(v.persona.name)} ${seen ? "noticed" : "missed"} it</span></span>`; }).join("")}<b>${f.visitors.length}</b></div>`).join("")}</div>`
     : `<div class=rf-units>${rows.map((f) => `<div>${name(f)}<span class=rf-marks><i class="rf-bar rf-good" style="width:${pct((f.visitors.length / done.length) * 100)}"></i></span><b>${f.visitors.length}</b></div>`).join("")}</div>`;
   const w = reportWords(run);
+  if (w.parts) return block("What stuck", `What is in the ${w.thing}, and which of the ${plural(done.length, w.one)} took it in.`, body);
   return block("Who noticed what", hides ? `What the ${w.it} offers, and which of the ${plural(done.length, w.one)} who noticed the ${w.it} picked it up.` : `What the ${w.thing} offers, and which of the ${done.length} ${w.many} noticed it.`, body);
 }
 
@@ -273,6 +291,8 @@ export function questions(run: Run) {
   return all.length ? block("Ask real people", `Simulated ${reportWords(run).many} can’t settle these.`, `<ul class=rf-ask>${all.map((q) => `<li>${e(q)}</li>`).join("")}</ul>`) : "";
 }
 
+/** How it was met, in a word or two. A novel or a film is only ever met one way, so its report says what it was. */
+export const metHow = (run: Run) => (byParts(run) ? reportWords(run).Thing : title("mode", run.setup.mode));
 /** The first thing anyone reads: the verdict, why, and the grade. */
 export function hero(run: Run, meta: string, caution: string, land = "") {
   const a = run.analysis, card = scorecard(run), read = translatedLine(run);
@@ -280,10 +300,10 @@ export function hero(run: Run, meta: string, caution: string, land = "") {
 }
 
 /** The charts every version of the report shows, in reading order. `still` is for paper, where nothing can be pointed at. */
-export const figures = (run: Run, still = false, from?: FaceSource, picture: PictureSource = () => undefined) => (run.analysis && completed(run).length ? [executiveHtml(run), CONTEXT, glance(run), fixFirst(run), goal(run, from), maps(run, picture, { still, most: still ? 4 : 12 }), journeys(run, still, from), endings(run), pages(run), wordsAndTrust(run), grades(run), breakdownHtml(run), ratings(run), discovery(run, from)].join("") : "");
+export const figures = (run: Run, still = false, from?: FaceSource, picture: PictureSource = () => undefined) => (run.analysis && completed(run).length ? [stayingFigure(run, from, still), executiveHtml(run), CONTEXT, glance(run), fixFirst(run), whoFor(run, from), goal(run, from), maps(run, picture, { still, most: still ? 4 : 12 }), journeys(run, still, from), endings(run), pages(run), wordsAndTrust(run), grades(run), breakdownHtml(run), ratings(run), discovery(run, from)].join("") : "");
 
 /** The whole overview for the web and Mac apps, which have pages of their own for everything else. `caution` takes the place of the kind's caveat, from `overviewCaution`. */
-export const overview = (run: Run, from?: FaceSource, picture?: PictureSource, caution?: string) => `<div class=rf>${hero(run, `${e(title("mode", run.setup.mode))}, ${plural(completed(run).length, reportWords(run).simulated)}${run.setup.signedIn ? ", signed in" : ""}`, caution ?? reportWords(run).caveat ?? "Good for finding problems, not for predicting sales or sign-ups.", hillside(run, from))}${run.setup.quick ? quickFigures(run, from) : `${figures(run, false, from, picture)}<div class=rf-pair>${strengths(run)}${questions(run)}</div>${unsure(run)}`}</div>`;
+export const overview = (run: Run, from?: FaceSource, picture?: PictureSource, caution?: string) => `<div class=rf>${hero(run, `${e(metHow(run))}, ${plural(completed(run).length, reportWords(run).simulated)}${run.setup.signedIn ? ", signed in" : ""}`, caution ?? reportWords(run).caveat ?? "Good for finding problems, not for predicting sales or sign-ups.", byParts(run) ? "" : hillside(run, from))}${run.setup.quick ? `${stayingFigure(run, from)}${quickFigures(run, from)}` : `${figures(run, false, from, picture)}<div class=rf-pair>${strengths(run)}${questions(run)}</div>${unsure(run)}`}</div>`;
 /** The overview as a page of its own, for the Mac app. */
 export const overviewPage = (run: Run, from?: FaceSource, picture?: PictureSource) => `<!DOCTYPE html><html lang=en><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>Overview</title><style>${vars}${figureCss}body{margin:0;padding:24px 24px 48px;background:var(--bg);font:14px/1.5 Inter,-apple-system,sans-serif;color:var(--text)}.rf{max-width:980px}</style>${overview(run, from, picture)}`;
 

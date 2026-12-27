@@ -17,7 +17,8 @@ function shelfPage(path: string, app: boolean): string | null {
 /** What a made-up page is called in a report, an export and what Claude reads. Null when the address is a real one: a website's, or a design's played from its link. */
 export function scenePage(setup: Setup, url: string): string | null {
   const { subject } = setup, kind = kindOf(setup);
-  if (!subject || kind.live?.(subject)) return null;
+  // A part of a book or a song isn't a page: its step has its title.
+  if (!subject || kind.live?.(subject) || kind.reads) return null;
   const path = scenePath(url);
   const name = kind.daySteps ? seriesPage(path) : kind.scene === "shelf" ? shelfPage(path, kind.type === "appListing") : kind.inbox ? inboxPage(path) : kind.serp ? resultsPage(path) : kind.scene === "feed" ? feedPage(path) : kind.scene === "profile" ? profilePage(path) : kind.scene === "screens" ? designPage(path)
     : kind.scene === "slides" ? deckPage(path) : kind.scene === "paper" ? paperPage(path) : kind.scene === "board" ? boardPage(path)
@@ -36,6 +37,7 @@ const OPENED = /^\/(?:email\/link|email\/unsubscribe|other|ad\/own\/site|ad|resu
 export function pageTold(setup: Setup, v: Visit): (s: Step) => string | null {
   const kind = kindOf(setup);
   return (s) => {
+    if (s.part !== undefined) return s.part ? `“${s.pageTitle.replace(/\s+/g, " ").trim() || `Part ${s.part}`}”` : "First look, among others";
     // Each reader has the pieces in another order there, so a page is called by the piece on it.
     const piece = kind.type === "brandVoice" && kind.rotates ? /^Page \d+ of \d+: ([\s\S]+)$/.exec(s.pageTitle)?.[1]?.trim() : undefined;
     if (piece) return `“${cutText(piece, 120)}”`;

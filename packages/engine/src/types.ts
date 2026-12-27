@@ -146,7 +146,7 @@ export type AuditPage = { url: string; title: string; text: string; loadSeconds:
 export type AccessRule = { id: string; help: string; impact: string; criteria: string[]; places: number; pages: number; examples: Place[] };
 export type Audit = { pages: AuditPage[]; checks: Check[]; trust?: TrustSign[]; /** Speed per page on desktop and phone. Older reports have none. */ speed?: PageSpeed[]; /** The accessibility rules it breaks. Older reports have none. */ access?: AccessRule[]; /** The rules couldn't be tried on this website, which isn't the same as a report from before they were kept. */ accessMissed?: boolean };
 export type Finding = {
-  id: string; title: string; area: FindingArea; /** Every area it was found in, when several audiences' findings were joined. */ areas?: FindingArea[]; severity: Severity; detail: string; recommendation: string; effort: Effort; visitors: string[]; evidence: { visitor: string; step: number }[];
+  id: string; title: string; area: FindingArea; /** Every area it was found in, when several audiences' findings were joined. */ areas?: FindingArea[]; severity: Severity; detail: string; recommendation: string; effort: Effort; visitors: string[]; evidence: { visitor: string; step: number; /** One sentence of the work at that part, word for word. Only for what is read, watched or heard part by part. */ quote?: string }[];
   /** A second look at the screens this finding names: do they show it? */
   shown?: "yes" | "partly" | "no"; shownWhy?: string;
   /** The problem this is, across tests of the same site, and the dates of the tests that saw it before. */
@@ -180,6 +180,8 @@ export type Run = {
   engine?: { version: number; prompts: string; models: Record<string, string> };
   /** The second group's visits (C01…) and its own findings. Kept here rather than in `visits`, so every count, grade and group is the first group's. `failed` says why the two couldn't be compared. */
   confirm?: { visits: Visit[]; findings: Finding[]; failed?: string };
+  /** What was read, watched or heard part by part: how long it is and what its parts are called, never its text, which is deleted long before the report. */
+  work?: { unit: "seconds" | "words"; length: number; parts: { title: string; from: number; to: number }[] };
   /** In a test of AI answers, what each person was answered, by visit id. */
   answers?: Record<string, Asked>;
 };
@@ -203,8 +205,8 @@ export const about = (p: Persona) => `${p.age}, ${p.occupation}, ${p.country}`;
 const FRICTION: Leave[] = ["confused", "frustrated", "too_slow", "broken", "ran_out_of_patience"];
 /** Left because the site was hard to use, as opposed to simply not wanting it. */
 export const isFriction = (l: Leave) => FRICTION.includes(l);
-/** Left over a problem, for every count and grade. Since engine 6 a site that loses someone's trust has a problem too. Older reports keep their numbers. */
-export const overProblem = (run: Pick<Run, "engine">, v: Pick<Visit, "leaveReason">) => isFriction(v.leaveReason) || (v.leaveReason === "lost_trust" && madeSince(run, 6));
+/** Left over a problem, for every count and grade. Since engine 6 a site that loses someone's trust has a problem too. Older reports keep their numbers. Who gets bored by a story, a film or a song was put off by it as surely as by a broken page. */
+export const overProblem = (run: Pick<Run, "engine">, v: Pick<Visit, "leaveReason"> & Partial<Pick<Visit, "steps">>) => isFriction(v.leaveReason) || (v.leaveReason === "lost_trust" && madeSince(run, 6)) || (v.leaveReason === "bored" && Boolean(v.steps?.some((s) => s.part)));
 
 export const is = (s: VisitStatus, kind: "waiting" | "browsing" | "interview" | "finished" | "stopped" | "failed") => kind in s;
 export const isComplete = (v: Visit) => "finished" in v.status && v.interview != null;

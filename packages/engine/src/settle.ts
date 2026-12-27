@@ -1,16 +1,17 @@
 // Final touches to a report, made once when it is written. Stored reports are never settled again, so they read as they always did.
 import { weightOf } from "./character.ts";
 import { measuredBy } from "./insight.ts";
+import { byParts } from "./staying.ts";
 import { completed, ids, overProblem, type Analysis, type Finding, type Run, type Severity, type Visit } from "./types.ts";
 
 /** Why a finding without proof moved to "Check with people". */
-const NO_PROOF = "No quote and screen back this up.";
+const NO_PROOF = "No quote and screen back this up.", NO_QUOTE = "No quote backs this up.";
 
-/** True when a failed measured check backs the finding, or one of its steps has both something the person said and a screen of it. */
+/** True when a failed measured check backs the finding, or one of its steps has both something the person said and a screen of it. What is read or heard part by part has no screens: there it takes what the person said at that part, or a sentence of the work itself. */
 export function hasProof(run: Run, f: Finding): boolean {
   return !!f.check || f.evidence.some((e) => {
     const step = run.visits.find((v) => v.id === e.visitor)?.steps[e.step];
-    return !!step && step.act.comment.trim() !== "" && step.screenshot !== "";
+    return !!step && step.part !== undefined ? step.act.comment.trim() !== "" || Boolean(e.quote?.trim()) : !!step && step.act.comment.trim() !== "" && step.screenshot !== "";
   });
 }
 
@@ -21,7 +22,7 @@ export function needsProof(run: Run, a: Analysis): Analysis {
   return {
     ...a,
     findings: kept.map((f, n) => ({ ...f, id: `F${n + 1}` })),
-    ...(moved.length ? { unsure: [...before, ...moved.map((f, n) => ({ ...f, id: `U${before.length + n + 1}`, shownWhy: NO_PROOF }))] } : {}),
+    ...(moved.length ? { unsure: [...before, ...moved.map((f, n) => ({ ...f, id: `U${before.length + n + 1}`, shownWhy: byParts(run) ? NO_QUOTE : NO_PROOF }))] } : {}),
   };
 }
 

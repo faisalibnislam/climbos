@@ -42,6 +42,7 @@ export * from "./kinds/prototype.ts";
 export * from "./evidence.ts";
 export * from "./sameness.ts";
 export * from "./settle.ts";
+export * from "./staying.ts";
 export * from "./character.ts";
 export * from "./inbox.ts";
 export * from "./pages.ts";

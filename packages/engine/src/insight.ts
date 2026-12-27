@@ -5,6 +5,7 @@ import { judged } from "./ad.ts";
 import { anyClickLeadsOn, kindOf, leaveTitle } from "./kinds/index.ts";
 import { outOfCharacter } from "./character.ts";
 import { fileOrder, scenePage } from "./pages.ts";
+import { byParts } from "./staying.ts";
 import { dropOffs, dropText } from "./summary.ts";
 import { completed, hostOf, isFriction, madeSince, title, viewport, type Audit, type Check, type CheckArea, type Device, type Finding, type FindingArea, type Leave, type Run, type Step, type Visit } from "./types.ts";
 
@@ -26,7 +27,7 @@ export function pathOf(url: string, home: string) {
 const viewOf = (s: Step) => (s.scrolled === 0 && s.pageHeight && s.windowHeight && s.pageHeight <= s.windowHeight * 1.05 ? /#.+$/.exec(s.url)?.[0] ?? "" : "");
 /** Nothing when each person saw their own version: one person's screen would then carry everyone's clicks. */
 export function pageMaps(run: Run): PageMap[] {
-  if (kindOf(run.setup).rotates) return [];
+  if (kindOf(run.setup).rotates || byParts(run)) return [];
   const home = hostOf(run.setup.url), maps = new Map<string, PageMap & { seen: Map<string, number>; at: { name: string; top: number; height: number }[] }>();
   for (const v of completed(run)) v.steps.forEach((s, i) => {
     // Someone who heard the page saw none of it.
@@ -182,18 +183,19 @@ export type Why = { points: string[]; confidence: string };
 /** How people left over the thing itself, when it wasn't hard to use. */
 const LEFT_OVER: [Leave, string][] = [["lost_trust", "over trust"], ["too_expensive", "over the price"], ["bored", "out of boredom"]];
 export function why(run: Run, f: Finding): Why {
-  const done = completed(run), n = done.length, who = done.filter((v) => f.visitors.includes(v.id)), home = hostOf(run.setup.url);
+  const parts = byParts(run);
+  const done = completed(run), n = done.length, who = done.filter((v) => f.visitors.includes(v.id)), home = parts ? "" : hostOf(run.setup.url);
   const m = f.measured, w = reportWords(run);
   // In a measured report, a visit that stopped without leaving over a problem (it gave up, or missed the goal) must not follow "None of them left over a problem."
   const quiet = m && m.stopped > 0 ? null : who.length === 1 ? "They didn’t leave over it." : "None of them left over a problem.";
-  const left = [[who.filter((v) => isFriction(v.leaveReason)).length, "because something was hard"] as const, ...LEFT_OVER.map(([l, how]) => [who.filter((v) => v.leaveReason === l).length, how] as const)].filter(([count]) => count);
+  const left = [[who.filter((v) => isFriction(v.leaveReason)).length, parts ? "because something put them off" : "because something was hard"] as const, ...LEFT_OVER.map(([l, how]) => [who.filter((v) => v.leaveReason === l).length, how] as const)].filter(([count]) => count);
   const [first, ...others] = left.map(([count, how], i) => i ? `${count} ${how}` : `${who.length === 1 ? "They" : `${count === who.length ? "All" : count} of them`} left ${how}`), last = others.pop();
   const points = [`${who.length} of ${plural(n, w.one)} hit it.`, first ? `${[first, ...others].join(", ")}${last ? ` and ${last}` : ""}.` : quiet ?? ""].filter(Boolean);
   if (f.before?.length) points.push(`It was there in ${plural(f.before.length, "earlier test")} too.`);
-  const at = f.evidence.flatMap((x) => { const s = run.visits.find((v) => v.id === x.visitor)?.steps[x.step]; return s ? [s] : []; }), pages = new Set(at.map((s) => pathOf(s.url, home)));
-  const saw = done.filter((v) => v.steps.some((s) => pages.has(pathOf(s.url, home)))).length;
+  const at = f.evidence.flatMap((x) => { const s = run.visits.find((v) => v.id === x.visitor)?.steps[x.step]; return s ? [s] : []; }), page = (s: Step) => (parts ? s.url : pathOf(s.url, home)), pages = new Set(at.map(page));
+  const saw = done.filter((v) => v.steps.some((s) => pages.has(page(s)))).length;
   // The steps are examples. When fewer opened those pages than hit the problem, it's on other pages too.
-  if (pages.size && saw >= who.length) { const all = `${saw === n && n > 1 ? `all ${n}` : `${saw} of ${n}`} ${n === 1 ? w.one : w.many} opened`; points.push(pages.size > 1 ? `It’s on ${pages.size} pages, and ${all} at least one of them.` : `It’s on a page ${all}.`); }
+  if (pages.size && saw >= who.length) { const all = `${saw === n && n > 1 ? `all ${n}` : `${saw} of ${n}`} ${n === 1 ? w.one : w.many} ${parts ? "reached" : "opened"}`, [on, one] = parts ? ["in", "part"] : ["on", "page"]; points.push(pages.size > 1 ? `It’s ${on} ${pages.size} ${one}s, and ${all} at least one of them.` : `It’s ${on} a ${one} ${all}.`); }
   const check = measuredBy(run, f), dead = at.some((s) => s.nothingHappened), proof = dead ? "a recorded click that did nothing" : check ? `a measurement: ${check.title.toLowerCase()}` : null;
   // Reports since engine 3 rank a finding by what happened. Older ones have no `measured`, so their text is as it was.
   if (m) {
@@ -245,6 +247,13 @@ export function foundOnPages(audit: Audit): string[] {
   return lines;
 }
 export function wordsAndTrust(run: Run) {
+  // A story has no signs of who runs it. What people doubted in it stands with the words that lost them.
+  if (byParts(run)) {
+    const lost = confusingWords(run).slice(0, 12), doubts = completed(run).filter((v) => v.interview!.trust <= 2 && v.interview!.trust_reason).slice(0, 3);
+    const words = lost.length ? `<div><h3>Words that lost people</h3><table class=rf-words><tr><th>Word</th><th>${reportWords(run).People}</th></tr>${lost.map((x) => `<tr><td><b>${e(x.word)}</b></td><td>${x.who.length}</td></tr>`).join("")}</table></div>` : "";
+    const doubted = doubts.length ? `<div><h3>What they didn’t believe</h3>${doubts.map((v) => `<blockquote>“${e(v.interview!.trust_reason)}” <small>${e(v.persona.name)}, believed it ${v.interview!.trust} of 5</small></blockquote>`).join("")}</div>` : "";
+    return words || doubted ? block("Words and belief", "", `<div class=rf-two>${words}${doubted}</div>`) : "";
+  }
   const words = confusingWords(run).slice(0, 12), trust = run.audit?.trust, w = reportWords(run);
   // Words inside a picture are never read, so a scene only says that they weren't in the text.
   const elsewhere = w.serp ? "Not in the ad’s own words" : w.scene ? "Not in the text that was checked" : "Not in the text of the checked pages";
@@ -254,10 +263,12 @@ export function wordsAndTrust(run: Run) {
   return table || signs ? block("Words and trust", "", `<div class=rf-two>${table}${signs}</div>`) : "";
 }
 
-export const whyHtml = (run: Run, f: Finding) => { const w = why(run, f); return `<p class=rf-why><b>Why it ranks here</b> ${e(w.points.join(" "))} <em>${e(w.confidence)}${f.shown === "yes" ? " A second look at the screens agreed." : f.shown === "partly" ? ` A second look agreed in part${f.shownWhy ? `: ${e(f.shownWhy)}` : "."}` : ""}</em></p>`; };
+/** What the second look went back to. */
+export const lookedAt = (run: Pick<Run, "setup">) => (byParts(run) ? "those parts" : "the screens");
+export const whyHtml = (run: Run, f: Finding) => { const w = why(run, f); return `<p class=rf-why><b>Why it ranks here</b> ${e(w.points.join(" "))} <em>${e(w.confidence)}${f.shown === "yes" ? ` A second look at ${lookedAt(run)} agreed.` : f.shown === "partly" ? ` A second look agreed in part${f.shownWhy ? `: ${e(f.shownWhy)}` : "."}` : ""}</em></p>`; };
 /** The findings a second look couldn't confirm. Not deleted, because a screen doesn't show everything. */
 /** The line under "Check with people". Since engine 3 a finding also moves there when no quote and screen back it up. */
-export const unsureNote = (run: Pick<Run, "engine">) => madeSince(run, 3) ? "These were written down, but the screens and quotes couldn’t confirm them. They may still be true." : "These were written down, but a second look at the screens couldn’t confirm them. They may still be true.";
+export const unsureNote = (run: Pick<Run, "engine" | "setup">) => byParts(run) ? "These were written down, but the parts and quotes they point to couldn’t confirm them. They may still be true." : madeSince(run, 3) ? "These were written down, but the screens and quotes couldn’t confirm them. They may still be true." : "These were written down, but a second look at the screens couldn’t confirm them. They may still be true.";
 export const unsure = (run: Run) => { const all = run.analysis?.unsure ?? []; return all.length ? block("Check with people", unsureNote(run), `<ul class=rf-ask>${all.map((f) => `<li><b>${e(f.title)}</b><p>${e(f.detail)}</p>${f.shownWhy ? `<small>${e(f.shownWhy)}</small>` : ""}</li>`).join("")}</ul>`) : ""; };
 
 export const insightCss = `
