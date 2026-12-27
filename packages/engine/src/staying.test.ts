@@ -218,6 +218,18 @@ test("a report knows when the words of a song were refused, and says nothing of 
   const song = { v: 1 as const, unit: "seconds" as const, length: 3, pieces: [{ title: "0:00 to 0:03", from: 0, to: 3, text: "", heard: "A guitar" }] };
   expect(E.workOf({ ...song, wordless: true }).wordless).toBe(true); expect(E.workOf(song)).not.toHaveProperty("wordless");
 });
+test("whoever couldn't take part is counted and explained, once, without a company's name", () => {
+  for (const made of [short().run, song().run]) {
+    const all = made.visits.length, lose = (...why: string[]): E.Run => ({ ...made, visits: made.visits.map((v, i) => (why[i] ? { ...v, status: { failed: { _0: why[i]! } }, interview: undefined } : v)) as E.Run["visits"] }), plain = (html: string) => text(html).replaceAll("&#39;", "’");
+    const who = E.kindOf(made.setup).readers, one = `1 of the ${all} ${who} chosen couldn’t take part and isn’t counted: the AI that plays them declined to answer, which can happen with some subjects.`, run = lose(E.declined().message);
+    for (const html of [E.reportHtml(run), E.reportHtml(run, { pdf: true }), E.overview(run), E.slidesHtml(run)]) expect([who, plain(html).split(one).length - 1]).toEqual([who, 1]);
+    // Under a team's own name nobody else is named, neither climbOS nor whose AI it is.
+    expect(plain(E.reportHtml(run, { brand: { company: "Acme", color: "#224466", website: "", footer: "" } }))).not.toMatch(/climbOS|Claude|Anthropic/);
+    expect(E.missingSaid(lose(E.declined().message, "Claude’s answer couldn’t be read.", E.declined().message))).toBe(`3 of the ${all} ${who} chosen couldn’t take part and aren’t counted: the AI that plays them declined to answer, which can happen with some subjects (2), or an answer of theirs never came or couldn’t be read (1).`);
+    expect(E.missingSaid(lose("The page didn’t open."))).toContain("isn’t counted: something went wrong while they were at it.");
+    expect(E.missingSaid(made)).toBeNull(); expect(plain(E.reportHtml(made))).not.toContain("couldn’t take part");
+  }
+});
 test("a film without sound is said to have none, and nobody is said not to have heard it", () => {
   const { run } = short(), silent = { ...run, work: E.workOf({ v: 1, unit: "seconds", length: 3, soundless: true, pieces: [{ title: "0:00 to 0:03", from: 0, to: 3, text: "Waves" }] }) }, plain = (html: string) => text(html).replaceAll("&#39;", "’");
   expect(silent.work.soundless).toBe(true);

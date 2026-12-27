@@ -9,7 +9,7 @@ import { calm } from "@/lib/calm";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { download as fetchFile } from "@/lib/download";
 import { plural, when } from "@/lib/format";
-import { colorOf, differences, everyone, findingsOf, gradeOf, insteadOfGrade, lead, leaving, leftWords, manyOf, matrix, mergedRun, noGradeSaid, onlyOne, overallOf, type MergedFinding, type Part } from "@/lib/study";
+import { colorOf, differences, everyone, findingsOf, gradeOf, insteadOfGrade, lead, leaving, leftWords, manyOf, matrix, mergedRun, missingOf, noGradeSaid, onlyOne, overallOf, type MergedFinding, type Part } from "@/lib/study";
 import { ChatJob, queueChat, useLocalMcp } from "./chat-app";
 import { StudySummary } from "./study-summary";
 import { UsefulVote } from "./useful-vote";
@@ -86,7 +86,7 @@ function Combined({ study, running }: { study: Study; running: boolean }) {
   const parts: Part[] = useMemo(() => finished.flatMap((a) => { const run = runs.get(a.run); return run ? [{ name: a.name, set: a.set, uuid: a.run, run }] : []; }), [finished, runs]);
   const colors = useMemo(() => new Map(study.audiences.map((a, n) => [a.run, colorOf(n)])), [study.audiences]), color = (p: Part) => colors.get(p.uuid)!;
   const [chosen, setChosen] = useState<Weight | null>(null), weight = chosen ?? study.weight;
-  const over = !running, loading = parts.length < finished.length, done = over && !loading && study.audiences.every((a) => !a.test || a.test.status === "finished");
+  const over = !running, loading = parts.length < finished.length, gone = missingOf(parts), done = over && !loading && study.audiences.every((a) => !a.test || a.test.status === "finished");
   const matching = useMatching(study, over && !loading && parts.length > 1);
   const setup = parts[0]?.run.setup, subject = setup?.subject ?? asSubject(study.subject), tabs = reportTabs({ subject }), words = wordsOf({ subject });
   const asked = q.get("tab") as Tab, tab = tabs.some((t) => t.id === asked) ? asked : "overview";
@@ -129,7 +129,7 @@ function Combined({ study, running }: { study: Study; running: boolean }) {
             {!loading && !parts.length && !running && <Empty icon="circle-exclamation" title="No audience finished" text="Open an audience above to see why its test stopped." />}
             {!loading && !parts.length && running && <p className="text-fg-2">The combined report fills in as each audience finishes. You can close this page.</p>}
             {body}
-            {parts.length > 0 && <p className="text-meta text-fg-2">{words.Many} are simulated. They are good for finding problems, not for predicting sales or sign-ups, and differences between audiences can come from the AI model’s assumptions about people.</p>}
+            {parts.length > 0 && <p className="text-meta text-fg-2">{gone && `${gone} `}{words.Many} are simulated. They are good for finding problems, not for predicting sales or sign-ups, and differences between audiences can come from the AI model’s assumptions about people.</p>}
           </div>
         </div></Scroll>
       )}

@@ -69,6 +69,17 @@ test("while both groups are still at it, the page speaks of what they are doing"
     expect(strays(run, part)).toEqual([]); expect(part).toMatch(/3 of 8 (?:readers|listeners|people|shoppers) done/);
   }
 });
+test("somebody who couldn't take part is explained in the report of two groups and on their own page", async () => {
+  const { Report } = await import("./report"), { cardOf, askedOf } = await import("@/lib/visitor-cards"), { liveNews } = await import("./live-hill"), made = EVERY.find(([n]) => n === "spoken episode")![2](), n = made.visits.length, why = "The AI that plays them declined to answer, which can happen with some subjects";
+  const run = { ...made, visits: made.visits.map((v, i) => (i ? v : { ...v, status: { failed: { _0: "Claude declined this request." } }, interview: undefined })) } as unknown as Run, says = `2 of the ${2 * n} listeners chosen couldn’t take part and aren’t counted: the AI that plays them declined to answer, which can happen with some subjects.`;
+  expect(file(run)).toContain(says); expect(await page(run)).toContain(says); expect(file(made)).not.toContain("couldn’t take part");
+  server.answer = () => null; history.replaceState(null, "", "/app/tests/me?tab=visitors&mode=replays&visitor=V01&step=0");
+  await draw(<Team><Report run={run} info={{ uuid: "me", host: "~key", project: "My tests", status: "finished", subject: "spoken", title: "Pots", name: null, date: 9e12, kind: "full", done: n - 1, visitors: n, charged: 1, limit: 2 } as never} testAgain={() => {}} testFully={() => {}} /></Team>);
+  expect(shown()).toContain("Couldn’t take part"); expect(shown()).toContain(`${why}. So nothing of theirs is counted.`); expect(shown()).not.toMatch(/Claude declined|Didn’t finish/);
+  expect(cardOf(run.visits[0]!, askedOf(run)).did).toBe(`Couldn’t take part. ${why}.`);
+  const going = { ...run, visits: run.visits.map((v, i) => (i < 2 ? v : { ...v, status: { browsing: {} } })) } as unknown as Run;
+  expect(liveNews(going, { status: "running" }, { ending: false, away: null, held: false, paused: null }).text).toContain(`1 of ${n} has left. One couldn’t take part.`);
+});
 test("a song is counted by who got to the end, and by why the others stopped", () => {
   const run = EVERY.find(([name]) => name === "song vocals")![2](), all = file(run), { line } = studySummary(twoOf(run), [])!.people;
   expect(line).toMatch(/^\d+ of \d+ got to the end, \d+ could say what the song is about, and \d+ would want more\.$/);

@@ -1,6 +1,6 @@
 // The combined report of an audience test, counted from each audience's visits. The page and the exported file share it.
 import { combined, gap, merge, reached, type Gap, type Merged, type Weight } from "@climbos/cloud/audiences";
-import { byParts, completed, countedIn, factsOf, mainCount, NO_MARK, grasped, ids, judged, leaveTitle, MARKS, overProblem, reportWords, scorecard, toTheEnd, type Finding, type Leave, type Run, type Visit } from "@climbos/engine";
+import { byParts, completed, countedIn, factsOf, mainCount, missingSaid, NO_MARK, grasped, ids, judged, leaveTitle, MARKS, overProblem, reportWords, scorecard, toTheEnd, type Finding, type Leave, type Run, type Visit } from "@climbos/engine";
 
 export type Part = { name: string; set: string; uuid: string; run: Run };
 /** Each audience's colour, in the order it was added. Always shown with its name. */
@@ -22,6 +22,8 @@ export const overallOf = (parts: Part[], weight: Weight) => combined(parts.map((
 
 /** Whether there is no end anybody could get to: everything but a work met part by part. */
 export const endless = (parts: Part[]): boolean => !parts[0] || !byParts(parts[0].run) || countedIn(parts[0].run) !== null;
+/** How many people of all audiences couldn’t take part, and why. Only for what is met part by part, as in its single reports. */
+export const missingOf = (parts: Part[]): string | null => (parts[0] && byParts(parts[0].run) ? missingSaid({ setup: parts[0].run.setup, visits: parts.flatMap((p) => p.run.visits) }) : null);
 /** What the people of the test are called, such as listeners. */
 export const manyOf = (parts: Part[]): string => (parts[0] ? reportWords(parts[0].run).many : "visitors");
 

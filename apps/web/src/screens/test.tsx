@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { NOBODY, NOBODY_CAME, NOBODY_SIGNED } from "@climbos/cloud/journeys";
-import { BUSY_PAUSE, chatApp, LISTEN_PAUSE, completed, endTitle, everyVisit, is, isFriction, noClicks, noSignups, partName, title, viewport, type Mood, type Run, type Setup, type Step, type Visit } from "@climbos/engine";
+import { BUSY_PAUSE, chatApp, LISTEN_PAUSE, completed, endTitle, everyVisit, is, isFriction, noClicks, noSignups, partName, title, viewport, type Mood, type Run, type Setup, type Step, type Visit, whyMissing } from "@climbos/engine";
 import { call, first, Problem, refresh, useAct, type Answer, useData } from "@/lib/call";
 import { called, headed } from "@/lib/called";
 import { heldPage, pageLine, togetherName } from "@/lib/journey";
@@ -174,7 +174,7 @@ function VisitorCard({ run, test, visit: v }: { run: string; test: Run; visit: V
       <div className="grid h-36 place-items-center overflow-hidden border-b border-line bg-surface-2">{step ? <StepPicture run={run} visit={v} step={step} className={v.device === "phone" ? "h-32" : "w-full self-start"} /> : <Badge person={v.persona} size={80} />}</div>
       <div className="flex flex-col gap-1.5 p-3">
         <div className="flex items-center justify-between gap-2"><span className="flex min-w-0 items-center gap-2"><Badge person={v.persona} size={26} /><span className="truncate font-semibold">{v.persona.name}</span></span>{step && <Icon name={moodIcon[step.act.mood]} size={14} label={title("mood", step.act.mood)} className={isNegative(step.act.mood) ? "text-amber" : "text-fg-3"} />}</div>
-        <p className="line-clamp-3 min-h-[57px] text-fg-2">{"failed" in s ? s.failed._0 : step ? `“${step.act.comment}”` : v.persona.temperament}</p>
+        <p className="line-clamp-3 min-h-[57px] text-fg-2">{"failed" in s ? (/^Claude/.test(s.failed._0) ? `${whyMissing(v)}.` : s.failed._0) : step ? `“${step.act.comment}”` : v.persona.temperament}</p>
         <div className="flex h-4.5 items-center justify-between gap-2 text-meta tabular-nums text-fg-2"><span className={cx("truncate", is(s, "finished") && isFriction(v.leaveReason) && "text-amber")}>{state}</span>{is(s, "browsing") && <Meter value={v.patienceLeft} className="w-15" label="Patience left" />}</div>
       </div>
     </li>

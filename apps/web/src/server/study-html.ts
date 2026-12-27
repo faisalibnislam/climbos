@@ -3,7 +3,7 @@ import "server-only";
 import type { Weight } from "@climbos/cloud/audiences";
 import { reachOf } from "@climbos/cloud/audiences";
 import { escapeHtml as e, letter, pageCss, title, vars, whole, withoutRivals, type Brand } from "@climbos/engine";
-import { AUDIENCE_HEX, differences, findingsOf, gradeOf, insteadOfGrade, lead, leaving, leftWords, manyOf, matrix, noGradeSaid, overallOf, type Part } from "@/lib/study";
+import { AUDIENCE_HEX, differences, findingsOf, gradeOf, insteadOfGrade, lead, leaving, leftWords, manyOf, matrix, missingOf, noGradeSaid, overallOf, type Part } from "@/lib/study";
 import { studySummary } from "@/lib/study-summary";
 
 const css = `${vars}${pageCss}
@@ -49,7 +49,7 @@ export function studyHtml(named: Part[], o: { host: string; weight: Weight; matc
     `<section><h2>Audiences side by side</h2><table>${head("Measure")}${rows.map((r) => `<tr><td>${e(r.measure.title)}</td>${r.cells.map((c) => `<td>${e(c.text)}</td>`).join("")}</tr>`).join("")}</table></section>`,
     leave.length ? `<section><h2>${e(leftWords(parts).heading)}</h2><table>${head("Reason")}${leave.map((r) => `<tr><td>${e(r.title)}</td>${r.counts.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</table></section>` : "",
     `<section><h2>Problems</h2>${merged.length ? merged.map((m) => { const f = lead(m).finding; return `<article><p class=muted>${e(title("severity", m.severity))} · ${Math.round(reachOf(m.reach, o.weight) * 100)}% reached</p><h3>${e(f.title)}</h3>${reach(m)}<p>${e(f.detail)}</p><p class=fix><b>Fix</b>${e(f.recommendation)}</p></article>`; }).join("") : "<p class=muted>No problems stood out.</p>"}</section>`,
-    `<p class="caution">${e(who.charAt(0).toUpperCase() + who.slice(1))} are simulated. They are good for finding problems, not for predicting sales or sign-ups, and differences between audiences can come from the AI model’s assumptions about people.</p>`,
+    `<p class="caution">${missingOf(parts) ? `${e(missingOf(parts)!)} ` : ""}${e(who.charAt(0).toUpperCase() + who.slice(1))} are simulated. They are good for finding problems, not for predicting sales or sign-ups, and differences between audiences can come from the AI model’s assumptions about people.</p>`,
     o.brand?.footer ? `<footer>${e(o.brand.footer)}</footer>` : "",
   ].join("");
   return `<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta http-equiv=Content-Security-Policy content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(o.host)}: ${parts.length} audiences</title><style>${css}</style><body class=rf><main>${body}</main>`;

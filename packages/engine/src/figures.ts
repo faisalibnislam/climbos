@@ -9,6 +9,7 @@ import { faceOf } from "./faces.ts";
 import { conditions } from "./prompts.ts";
 import { BATTLE_CAVEAT, battleFigures } from "./battle-report.ts";
 import { countedFigures, countedIn, MARKS, type Where } from "./counted.ts";
+import { declined } from "./claude.ts";
 import { HEARD } from "./kinds/media.ts";
 import { anyClickLeadsOn, doingOf, hiddenAs, kindOf, leaveTitle } from "./kinds/index.ts";
 import { hillside, lookCss } from "./look.ts";
@@ -24,6 +25,21 @@ import { completed, hostOf, ids, isComplete, madeSince, nameOf, isFriction, titl
 export const escapeHtml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 const e = escapeHtml;
 /** The words a report uses for what was tested and who tested it. A website keeps the words it always had. */
+/** Why somebody who was chosen isn't counted, in plain words and without a name of whoever plays them. Null for everybody who took part, and for whoever was stopped with the test. */
+export function whyMissing(v: Pick<Visit, "status">): string | null {
+  if (!("failed" in v.status)) return null;
+  const said = v.status.failed._0;
+  return said === declined().message ? "The AI that plays them declined to answer, which can happen with some subjects" : said.startsWith("Claude") ? "An answer of theirs never came or couldn’t be read" : "Something went wrong while they were at it";
+}
+/** How many of a group couldn't take part, and why. Without it a report on nine people says nothing of the tenth. Null when everybody could. */
+export function missingSaid(run: Pick<Run, "setup" | "visits">): string | null {
+  const why = run.visits.flatMap((v) => whyMissing(v) ?? []), { reader, readers } = kindOf(run.setup);
+  if (!why.length) return null;
+  const reasons = [...Map.groupBy(why, (w) => w)].map(([w, all]) => `${w.charAt(0).toLowerCase()}${w.slice(1)}${why.length > all.length ? ` (${all.length})` : ""}`);
+  return `${why.length} of the ${run.visits.length} ${run.visits.length === 1 ? reader : readers} chosen couldn’t take part and ${why.length === 1 ? "isn’t" : "aren’t"} counted: ${reasons.join(", or ")}.`;
+}
+/** The kind's caveat, after who is missing, so every report and every page of it says that once. */
+const withMissing = (run: Run, caveat: string | undefined) => { const gone = kindOf(run.setup).reads && missingSaid(run); return gone ? [gone, caveat].filter(Boolean).join(" ") : caveat; };
 export const reportWords = (run: Run) => {
   const k = kindOf(run.setup), battle = run.setup.battle !== undefined, site = k.type === "website" && !battle, it = hiddenAs(k), feed = k.scene === "feed", article = k.scene === "article", board = k.scene === "board", parts = k.reads !== undefined, /* Asked questions of its own, so its ratings have names of their own. */ marks = countedIn(run) && MARKS[countedIn(run)!];
   return {
@@ -56,7 +72,7 @@ export const reportWords = (run: Run) => {
     /** The fourth rating, the one on coming back. */
     again: k.inbox ? "Would open the next one" : k.serp ? "Would click its ads again" : feed ? "Would stop on its next one" : article ? "Would notice its next ad" : board ? "Would open its next post" : marks ? marks.again : parts ? "Would want more" : "Worth returning to",
     /** When words were refused to whoever listened, that stands here too, so every report and every page of it says it once. */
-    caveat: battle ? BATTLE_CAVEAT : run.work?.soundless ? k.caveat?.replace(HEARD, `This ${k.noun} has no sound. ${k.readers.charAt(0).toUpperCase()}${k.readers.slice(1)} read what is ${k.type === "video" ? "on the screen" : "written of it"}.`) : run.work?.wordless ? `${k.caveat} ${k.type === "song" ? "Not all of its lyrics" : "Not all that is said in it"} could be written out. There visitors read what it is about.` : k.caveat,
+    caveat: battle ? BATTLE_CAVEAT : withMissing(run, run.work?.soundless ? k.caveat?.replace(HEARD, `This ${k.noun} has no sound. ${k.readers.charAt(0).toUpperCase()}${k.readers.slice(1)} read what is ${k.type === "video" ? "on the screen" : "written of it"}.`) : run.work?.wordless ? `${k.caveat} ${k.type === "song" ? "Not all of its lyrics" : "Not all that is said in it"} could be written out. There visitors read what it is about.` : k.caveat),
   };
 };
 /** "of 10", or for an ad that some never noticed, "of the 4 who noticed it". */
