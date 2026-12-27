@@ -37,6 +37,13 @@ import Testing
         #expect(d.findString("Heading", withOptions: []).first?.pages.first === d.findString("below", withOptions: []).first?.pages.first)
     }
 
+    /// The dial of a grade: a circle with its letter and number laid over it.
+    @Test func aDrawingWithTextOverItStaysAsItIs() async throws {
+        let d = try await pdf("<!doctype html><style>body{margin:0;font:16px/20px Helvetica}</style><div style='display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;width:300px;height:200px'><svg style='position:absolute;inset:0' width=300 height=200><circle cx=150 cy=100 r=90 /></svg><b>grade</b><span>50 of 100</span></div>")
+        let grade = try at("grade", d), number = try at("50 of 100", d)
+        #expect(abs(grade.midX - 148.5) < 2 && abs(number.midX - 148.5) < 2 && grade.minY > number.minY)
+    }
+
     @Test func aPageCanRunNothingAndFetchNothing() async throws {
         let d = try await pdf("<!doctype html><p>kept</p><script>document.body.textContent = 'changed'</script><img src='http://127.0.0.1:9/x.png' loading=lazy><meta http-equiv=refresh content='0;url=http://127.0.0.1:9/'>")
         #expect(d.string?.contains("kept") == true && d.string?.contains("changed") == false)

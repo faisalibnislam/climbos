@@ -61,8 +61,9 @@ extension Heard {
     }
 
     /// A drum, a bass and other instruments, in seconds. Speech has a "tempo" too when it is asked for one, 70 beats for a calm voice, so without instruments there is no music.
+    /// In a film they have to play through most of it: with music in half of one, 120 beats came out as 118 and 115.
     static func isMusic(drum: Double, bass: Double, other: Double, seconds: Double, song: Bool) -> Bool {
-        (song ? max(drum, bass, other) : max(drum, bass)) >= seconds * 0.3
+        song ? max(drum, bass, other) >= seconds * 0.5 : max(drum, bass) >= seconds * 0.7
     }
     /// "cSharp" and "minor" as people write it.
     static func key(tonic: String, mode: String) -> String {

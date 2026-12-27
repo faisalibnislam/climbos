@@ -5,6 +5,8 @@ The Mac app for climbOS admins. Its window shows the same web app as climbos.app
 - tests that run on this Mac, also of websites on `localhost` or the local network
 - signing in to a website once, with the sign-in kept in this Mac's keychain
 - ChatGPT and Claude Desktop starting tests and playing the visitors
+- the words of films and recordings, and the tempo and key of music, written down here instead of by a paid service
+- report PDFs made on the Mac
 - menus, shortcuts, a notice when a test is done, and automatic updates
 
 Needs macOS 26 on Apple silicon and a climbOS admin account.

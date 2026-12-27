@@ -90,22 +90,27 @@ import WebKit
           const s = getComputedStyle(e), b = box(e);
           if (!b.height) continue;
           if (/^H[1-6]$/.test(e.tagName) && s.breakAfter === 'avoid') {
+            const seen = (all) => all.find((x) => box(x).height);
             let next = e.nextElementSibling;
             while (next && !box(next).height) next = next.nextElementSibling;
+            // The first thing in it that isn't broken up.
+            for (let in_ = next; in_ && box(next).height > height * 0.12 && !/^(LI|TR)$/.test(next.tagName) && getComputedStyle(next).breakInside !== 'avoid'; next = in_) { in_ = seen([...next.children]); if (!in_) break; }
             if (!next) continue;
-            const first = getComputedStyle(next).breakInside === 'avoid' ? null : [...next.children].map(box).find((c) => c.height);
-            const room = Math.min((first ?? box(next)).bottom - b.bottom, height * 0.7);
+            const room = Math.min(box(next).bottom - b.bottom, height * 0.7);
             if (room > 0) plan.push(() => { e.classList.add('mac-keep'); e.style.setProperty('--mac-room', `${Math.ceil(room)}px`); });
             continue;
           }
+          // Text on a color of its own stays with all of it.
+          if (e.tagName === 'P' && b.height < height * 0.2 && s.backgroundColor !== 'rgba(0, 0, 0, 0)') plan.push(() => { e.style.breakInside = 'avoid'; });
           if (!/grid|flex/.test(s.display) || s.position === 'absolute') continue;
-          const rows = [];
-          for (const x of [...e.children].map((k) => ({ k, r: box(k) })).filter(({ k, r }) => r.height && getComputedStyle(k).position !== 'absolute').sort((x, y) => x.r.top - y.r.top)) {
+          const rows = [], over = [...e.children].some((k) => getComputedStyle(k).position === 'absolute') || [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim());
+          for (const x of [...e.children].map((k) => ({ k, r: box(k) })).filter(({ r }) => r.height).sort((x, y) => x.r.top - y.r.top)) {
             const last = rows.at(-1);
             if (last && x.r.top < last.end - 1) { last.all.push(x); last.end = Math.max(last.end, x.r.bottom); } else rows.push({ all: [x], top: x.r.top, end: x.r.bottom });
           }
           const whole = () => { e.style.breakInside = 'avoid'; };
-          if (rows.length < 2 || b.height < height * 0.12) { if (b.height < height) plan.push(whole); continue; }
+          // One row, something small, or a drawing with things laid over each other.
+          if (rows.length < 2 || over || b.height < height * 0.12) { if (b.height < height) plan.push(whole); continue; }
           if (s.breakInside === 'avoid' && b.height < height) continue;
           const left = b.left + px(s.borderLeftWidth) + px(s.paddingLeft), wide = b.right - px(s.borderRightWidth) - px(s.paddingRight) - left;
           if (rows.every((r) => r.all.length === 1)) plan.push(() => {

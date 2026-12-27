@@ -141,7 +141,7 @@ struct Listener: Sendable {
             for try await r in module.results {
                 for run in r.text.runs {
                     let time = run.audioTimeRange ?? r.range
-                    words.append(.init(from: max(0, time.start.seconds), to: min(seconds + 1, time.end.seconds), text: String(r.text[run.range].characters), sure: run.transcriptionConfidence ?? 0))
+                    words.append(.init(from: min(seconds, max(0, time.start.seconds)), to: min(seconds + 1, time.end.seconds), text: String(r.text[run.range].characters), sure: run.transcriptionConfidence ?? 0))
                 }
                 progress.at(start + (1 - start) * r.range.end.seconds / seconds)
                 if Heard.isWrongLanguage(words) { wrong.withLock { $0 = true }; await analyzer.cancelAndFinishNow(); break }

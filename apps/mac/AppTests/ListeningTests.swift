@@ -90,6 +90,8 @@ import Testing
     @Test func aVoiceAloneIsNoMusicAndKeysReadAsPeopleWriteThem() {
         #expect(!Heard.isMusic(drum: 0, bass: 0, other: 12, seconds: 34, song: false) && !Heard.isMusic(drum: 0, bass: 0, other: 0, seconds: 34, song: true))
         #expect(Heard.isMusic(drum: 34, bass: 0, other: 34, seconds: 34, song: false) && Heard.isMusic(drum: 0, bass: 0, other: 30, seconds: 34, song: true))
+        // Music in half of a film says little about the film's tempo, and what was measured there was off.
+        #expect(!Heard.isMusic(drum: 49, bass: 16, other: 49, seconds: 83, song: false))
         #expect(Heard.key(tonic: "cSharp", mode: "minor") == "C sharp minor" && Heard.key(tonic: "bFlat", mode: "major") == "B flat major" && Heard.key(tonic: "a", mode: "minor") == "A minor")
         #expect(!Heard.wantsSpeech("song") && Heard.wantsSpeech("video") && !Heard.wantsMusic("spoken", clips: 1) && !Heard.wantsMusic("song", clips: 2) && Heard.wantsMusic("audioAd", clips: 1))
     }
