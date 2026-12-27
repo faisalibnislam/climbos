@@ -37,13 +37,14 @@ import Foundation
     private var isChat = false
     private static func origin(_ url: URL) -> String { "\(url.scheme!)://\(url.host()!)" + (url.port.map { ":\($0)" } ?? "") }
 
-    func chat(_ tool: String, _ arguments: JSONValue) async -> JSONValue {
+    /// `from` is the chat app. `fresh` says that it called as a new chat does first, so it holds nothing of the test yet.
+    func chat(_ tool: String, _ arguments: JSONValue, from app: String = "", fresh: Bool = false) async -> JSONValue {
         guard let helper, helper.isRunning else { return MCPServer.result("No test is running. Call start_test.", isError: true) }
         count += 1
         let id = count
         return await withCheckedContinuation { c in
             asked[id] = c
-            helper.send(["do": "chat", "id": .int(id), "tool": .string(tool), "arguments": arguments])
+            helper.send(["do": "chat", "id": .int(id), "tool": .string(tool), "arguments": arguments, "from": .string(app), "fresh": .bool(fresh)])
         }
     }
 

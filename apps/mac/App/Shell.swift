@@ -237,7 +237,7 @@ final class Shell: NSObject {
             } catch { return MCPServer.result(error.localizedDescription, isError: true) }
         case "next_job", "submit_job":
             // A test in progress comes first: its questions come from the helper.
-            if tool == "next_job", let test = player.test { return test.isChat ? await player.chat("next", [:]) : MCPServer.result("climbOS is busy with another test. Wait for it to finish.", isError: true) }
+            if tool == "next_job", let test = player.test { return test.isChat ? await player.chat("next", [:], from: app, fresh: true) : MCPServer.result("climbOS is busy with another test. Wait for it to finish.", isError: true) }
             do {
                 for _ in 0..<60 where state == .opening { try await Task.sleep(for: .milliseconds(250)) }
                 let js = """
@@ -245,7 +245,7 @@ final class Shell: NSObject {
                     return window.climbOS?.chatTool ? await window.climbOS.chatTool(app, tool, args) : { text: 'Sign in to climbOS first. Open climbOS on this Mac and sign in, then try again.', isError: true }
                     """
                 let r = try await view.callAsyncJavaScript(js, arguments: ["app": app, "tool": tool, "args": arguments.any], in: nil, contentWorld: .page) as? [String: Any] ?? [:]
-                if r["played"] is String { return await player.chat("next", [:]) }
+                if r["played"] is String { return await player.chat("next", [:], from: app, fresh: true) }
                 let images = (r["images"] as? [String] ?? []).compactMap { Data(base64Encoded: $0) }
                 return MCPServer.result(r["text"] as? String ?? "climbOS had a problem. Try again.", images: images, isError: r["isError"] as? Bool ?? false)
             } catch { return MCPServer.result(error.localizedDescription, isError: true) }
@@ -259,10 +259,10 @@ final class Shell: NSObject {
                     return window.climbOS ? await window.climbOS.startForChat(app, args) : { problem: null }
                     """
                 let r = try await view.callAsyncJavaScript(js, arguments: ["app": app, "args": arguments.any], in: nil, contentWorld: .page) as? [String: Any]
-                if r?["uuid"] is String { return await player.chat(tool, arguments) }
+                if r?["uuid"] is String { return await player.chat(tool, arguments, from: app, fresh: true) }
                 throw Problem(r?["problem"] as? String ?? "Sign in to climbOS first. Open climbOS on this Mac and sign in, then try again.")
             } catch { return MCPServer.result(error.localizedDescription, isError: true) }
-        default: return await player.chat(tool, arguments)
+        default: return await player.chat(tool, arguments, from: app)
         }
     }
 

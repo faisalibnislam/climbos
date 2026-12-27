@@ -21,7 +21,7 @@ import { Worker, type Claimed } from "./worker.ts";
 /** The cloud's own address for requests to Claude, which wakes no runner. It comes with the test, since the app hands that on whole. A website set back to the runner leaves it out. */
 type Near = { claude?: string };
 export type Play = { do: "play"; /** https://climbos.app */ server: string; /** The runner's address for requests to Claude. */ gateway: string; test: Claimed & Near; /** Cookies of a website the person signed in to on this Mac, as Playwright keeps them. */ signIn?: string };
-export type Told = Play | { do: "chat"; id: number; tool: string; arguments: Record<string, unknown> } | { do: "status"; id: number };
+export type Told = Play | { do: "chat"; id: number; tool: string; arguments: Record<string, unknown>; /** The chat app that calls. */ from?: string; /** It called next_job or start_test, as every new chat does first. */ fresh?: boolean } | { do: "status"; id: number };
 /** What the Mac app shows about a test a chat app plays: the open question, how long it has waited, and when the chat app last called. */
 export type ChatStatus = {
   test: { uuid: string; host: string; chat: boolean; question: number | null; since: number | null; researcher: boolean; visitor: number | null; visitors: number; paused: boolean; /** When the chat app last called during this test; null if it hasn't yet. */ called: number | null } | null;
@@ -73,6 +73,9 @@ export async function reachFor(url: string): Promise<Reach> {
   return found.length > 0 && found.every((a) => !isPublic(a)) ? { host, found } : {};
 }
 
+/** The place of the visitor whose turn it is, or -1. Where everyone goes through a work side by side, the question says who answers. */
+const whoAnswers = (run: Run, q: ChatBrain["question"]) => run.visits.findIndex((v) => (q?.visit ? v.id === q.visit : "browsing" in v.status || "interview" in v.status));
+
 export class Helper {
   private now: { uuid: string; host: string; run: Run; worker: Worker; chat: ChatBrain | null; done: Promise<void> } | null = null;
   private ended: Run | null = null;
@@ -82,6 +85,8 @@ export class Helper {
   private called: number | null = null;
   /** The test went back to climbOS because the chat app was away. */
   private back = false;
+  /** Who is playing the test in a chat. */
+  private from: string | undefined;
   /**
    * `wait` stays under a chat app's own time limit for one tool call, which can be 60 seconds. A chat app that leaves a question
    * open for `quiet` was closed or reached its plan's limit: the test goes back to climbOS and waits for it, and never moves to the paid API.
@@ -92,7 +97,7 @@ export class Helper {
   async tell(t: Told) {
     if (t.do === "play") await this.play(t);
     else if (t.do === "status") this.say({ event: "answer", id: t.id, result: this.status() });
-    else this.say({ event: "answer", id: t.id, result: await this.chat(t.tool, t.arguments) });
+    else this.say({ event: "answer", id: t.id, result: await this.chat(t.tool, t.arguments, t.from, t.fresh) });
   }
 
   /** Reads only: asking doesn't count as the chat app calling. */
@@ -100,9 +105,9 @@ export class Helper {
     const now = this.now;
     if (!now) return { test: null, back: this.back };
     const engine = now.worker.engine(now.uuid), run = engine?.run ?? now.run, q = now.chat?.question ?? null;
-    const at = run.visits.findIndex((v) => "browsing" in v.status || "interview" in v.status);
+    const at = whoAnswers(run, q);
     return {
-      test: { uuid: now.uuid, host: now.host, chat: now.chat !== null, question: q?.number ?? null, since: q ? (now.chat?.since ?? null) : null, researcher: Boolean(q?.schema), visitor: at < 0 ? null : at + 1, visitors: run.visits.length, paused: (engine?.pause ?? null) !== null, called: this.called },
+      test: { uuid: now.uuid, host: now.host, chat: now.chat !== null, question: q?.number ?? null, since: q ? (now.chat?.since ?? null) : null, researcher: Boolean(q?.schema) && !q?.visit, visitor: at < 0 ? null : at + 1, visitors: run.visits.length, paused: (engine?.pause ?? null) !== null, called: this.called },
       back: this.back,
     };
   }
@@ -121,7 +126,7 @@ export class Helper {
     this.ended = null;
     this.now = { uuid, host, run, worker, chat, done };
     this.say({ event: "started", uuid, host });
-    this.heard = Date.now(); this.back = false; this.called = null;
+    this.heard = Date.now(); this.back = false; this.called = null; this.from = undefined;
     const watch = chat ? setInterval(() => { if (chat.question && Date.now() - this.heard > this.quiet) { this.back = true; void this.stop(); } }, Math.min(5000, this.quiet / 4)) : null;
     void done.finally(async () => {
       if (watch) clearInterval(watch);
@@ -132,8 +137,11 @@ export class Helper {
     });
   }
 
-  private async chat(tool: string, given: Record<string, unknown>): Promise<ToolResult> {
+  private async chat(tool: string, given: Record<string, unknown>, from?: string, fresh = false): Promise<ToolResult> {
     this.heard = Date.now();
+    // A new chat, or another chat app, holds nothing of the test yet. The first to call has everything still to come.
+    if (this.now && this.called !== null && (fresh || from !== this.from)) this.now.chat?.forget();
+    this.from = from;
     if (this.now) this.called = this.heard;
     try {
       const now = this.now;
@@ -156,8 +164,8 @@ export class Helper {
       if (!now) { const { text, failed } = this.ended ? chatSummary(this.ended) : { text: "No test is running. Call next_job to go on with waiting work, or start_test for a new test.", failed: true }; return toolResult(text, [], failed); }
       const engine = now.worker.engine(now.uuid), q = now.chat?.question;
       if (!engine || !q || engine.pause) continue;
-      const at = engine.run.visits.findIndex((v) => "browsing" in v.status || "interview" in v.status);
-      return toolResult((at < 0 ? "" : `Visitor ${at + 1} of ${engine.run.visits.length}.\n\n`) + q.text, q.images);
+      const at = q.visit ? -1 : whoAnswers(engine.run, q), page = now.chat!.hand()!;
+      return toolResult((at < 0 ? "" : `Visitor ${at + 1} of ${engine.run.visits.length}.\n\n`) + page.text, page.images);
     }
     return toolResult(this.now?.worker.engine(this.now.uuid)?.pause ? "The person paused the test in climbOS. Call next to keep waiting." : "climbOS is still working. Call next.");
   }

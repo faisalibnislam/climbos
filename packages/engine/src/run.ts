@@ -397,7 +397,7 @@ export class RunEngine {
     // A chat app plays everyone in one conversation, so it is asked one question at a time.
     // Finish ends the second group at once: a group that didn't get through is compared with nobody.
     const second = list !== run.visits, how = second ? { signal: this.visitors.signal } : { signal, finish: this.visitors.signal };
-    const { fatal } = await readTogether(list, { setup, brain: this.brain, ...how, material, picture, atOnce: chatApp(setup.visitorModel) ? 1 : setup.parallelVisitors, update: put, kept: async (v) => { put(v); await (second || isComplete(v) ? this.save() : this.saved); }, topics: run.site?.topics, purpose: run.site?.purpose });
+    const { fatal } = await readTogether(list, { setup, brain: this.brain, ...how, material, picture, atOnce: chatApp(setup.visitorModel) ? 1 : setup.parallelVisitors, oneChat: chatApp(setup.visitorModel) !== null, update: put, kept: async (v) => { put(v); await (second || isComplete(v) ? this.save() : this.saved); }, topics: run.site?.topics, purpose: run.site?.purpose });
     if (!fatal) return;
     if (fatal instanceof OwnFault) this.tools.ours?.(fatal);
     throw fatal;
