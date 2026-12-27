@@ -182,6 +182,85 @@ describe("a film watched with the sound off", () => {
   });
 });
 
+describe("a part that is shown once", () => {
+  const glance = (): E.Material => { const m = work(3); Object.assign(m.pieces[0]!, { title: "LOGO", once: true, stills: ["logo.jpg"] }); return m; };
+  it("is in the request of its own step and in none after it, not even its title", async () => {
+    const b = brainOf();
+    await read(people(3), b.brain, glance());
+    expect(b.asked.map((a) => a.tool)).toContain("interview");
+    for (const { part, r } of b.asked) for (const what of ["SECRET1", "LOGO", "logo.jpg"]) expect(letters(r).includes(what)).toBe(part === 1);
+    const later = E.readingBlocks(b.asked.find((a) => a.part === 2)!.r)!;
+    expect(later.shared.map((x) => x.text).join()).toContain("Part 1 was shown once and has been taken away.");
+    // What stays is what they said of it themselves.
+    expect(later.notes).toContain("Part 1: “Fine”");
+  });
+  it("isn't in the closing questions either when it came last, and they have a first asker of their own", async () => {
+    const m = work(2); m.pieces[1]!.once = true;
+    const b = brainOf(), { now } = await read(people(3), b.brain, m), last = b.asked.filter((a) => a.tool === "interview");
+    expect(now.every((v) => v.interview)).toBe(true);
+    for (const { r } of last) { expect(letters(r)).not.toContain("SECRET2"); expect(letters(r)).toContain("SECRET1"); }
+    expect(last.map((a) => Boolean(a.r.shared))).toEqual([false, true, true]);
+  });
+  it("stays away after a restart", async () => {
+    const first = brainOf(), { kept } = await read(people(1), first.brain, glance()), b = brainOf();
+    await read([structuredClone(kept[0]!)], b.brain, glance());
+    expect(b.asked.map((a) => a.r.messages)).toEqual(first.asked.slice(1).map((a) => a.r.messages));
+  });
+});
+
+describe("a part with a question of its own", () => {
+  const remember = { ...turn, description: "Say what this person still remembers.", input_schema: { type: "object", additionalProperties: false, required: ["comment", "mood"], properties: { comment: words.comment, mood: words.mood } } } as unknown as typeof E.text.act;
+  const asking = async (m: E.Material, say?: Parameters<typeof brainOf>[0]) => { kinds.tale = { ...tale, reads: { ...tale.reads!, turns: { remember } } }; try { const b = brainOf(say); return { b, ...(await read(people(3), b.brain, m)) }; } finally { kinds.tale = tale; } };
+  const recall = () => { const m = work(3); m.pieces[1] = { title: "", from: 100, to: 200, text: "", ask: "remember" }; return m; };
+  it("asks it there and nowhere else, and gives nobody a hint before", async () => {
+    const { b, now } = await asking(recall(), (a) => (a.part === 2 ? { comment: "A blue one", mood: "neutral" } : undefined));
+    expect(now.map((v) => Object.keys(v.status)[0])).toEqual(["finished", "finished", "finished"]);
+    for (const { part, tool, r } of b.asked) {
+      expect(JSON.stringify(r).includes("still remembers")).toBe(part === 2);
+      if (tool === "act") expect(E.readingBlocks(r)!.question).toContain(part === 2 ? remember.description : turn.description);
+    }
+    // A question that can't be answered with leaving is no reason to leave.
+    expect(now[0]!.steps[1]!.act).toMatchObject({ action: "go_on", comment: "A blue one", leave_reason: "not_leaving" });
+    expect(E.readingBlocks(b.asked.find((a) => a.part === 2)!.r)!.shared.at(-1)!.text).toBe("Part 2 is only a question.");
+  });
+  it("is asked with the same tools of everyone, and the closing questions with those of the last part", async () => {
+    const m = recall(); m.pieces.length = 2;
+    const { b } = await asking(m, (a) => (a.part === 2 ? { comment: "A blue one", mood: "neutral" } : undefined));
+    expect(new Set(b.asked.filter((a) => a.part !== 1).map((a) => JSON.stringify([a.r.tools, E.readingBlocks(a.r)!.shared]))).size).toBe(1);
+    expect(b.asked.filter((a) => a.tool === "interview").every((a) => a.r.shared)).toBe(true);
+  });
+  it("is refused before anything is paid for when the kind has no such question", async () => {
+    const b = brainOf();
+    await expect(read(people(1), b.brain, recall())).rejects.toThrow("Part 2 asks something a tale has no question for.");
+    expect(b.asked).toEqual([]);
+  });
+});
+
+describe("a part that differs by place", () => {
+  const shelf = (): E.Material => { const m = work(3); m.pieces[1] = { title: "The shelf", from: 100, to: 200, text: "SHELF", stills: ["all.jpg"], byPlace: [{ stills: ["order0.jpg"], note: "ORDER0" }, { stills: ["order1.jpg"], note: "ORDER1" }] }; return m; };
+  const placeOf = (who: string) => NAMES.indexOf(who) % 2;
+  it("gives each what belongs to their place in the group, now and later, and never the other's", async () => {
+    const b = brainOf(), { now } = await read(people(5), b.brain, shelf());
+    for (const { who, part, r } of b.asked) for (const n of [0, 1]) for (const what of [`ORDER${n}`, `order${n}.jpg`]) expect(letters(r).includes(what)).toBe(part !== 1 && placeOf(who) === n);
+    const pictures = E.readingBlocks(b.asked.find((a) => a.who === NAMES[1] && a.part === 2)!.r)!.shared.filter((x) => x.type === "image").map((x) => (x.source as { url: string }).url);
+    expect(pictures).toEqual(["https://files.example/all.jpg", "https://files.example/order1.jpg"]);
+    expect(now[0]!.steps[1]!.screenshot).toBe("all.jpg");
+    const own = shelf(); delete own.pieces[1]!.stills;
+    expect((await read(people(2), brainOf().brain, own)).now.map((v) => v.steps[1]!.screenshot)).toEqual(["order0.jpg", "order1.jpg"]);
+  });
+  it("keeps one start for everyone up to there, and then one for each place, with a first reader each", async () => {
+    const b = brainOf();
+    await read(people(5), b.brain, shelf());
+    const starts = (n: number, who = NAMES) => b.asked.filter((a) => a.part === n && who.includes(a.who)).map((a) => ({ same: JSON.stringify([a.r.tools, a.r.system, E.readingBlocks(a.r)!.shared]), held: Boolean(a.r.shared) }));
+    expect(new Set(starts(1).map((s) => s.same)).size).toBe(1);
+    expect(starts(1).map((s) => s.held)).toEqual([false, true, true, true, true]);
+    for (const n of [2, 3]) {
+      expect(new Set(starts(n).map((s) => s.same)).size).toBe(2);
+      for (const place of [0, 1]) { const side = starts(n, NAMES.filter((w) => placeOf(w) === place)); expect(new Set(side.map((s) => s.same)).size).toBe(1); expect(side.map((s) => s.held)).toEqual(side.map((_, i) => i > 0)); }
+    }
+  });
+});
+
 describe("the order of asking", () => {
   it("asks one first at each part and the others only once that one answered, telling how much Claude holds", async () => {
     const b = brainOf();

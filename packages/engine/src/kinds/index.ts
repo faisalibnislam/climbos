@@ -58,7 +58,7 @@ export type Kind = {
   /** Where a reader who closes the place goes next instead, as a path in the scene, and what they are told there. Null ends the visit. */
   next?(setup: Setup, visit: Visit): { path: string; told: string } | null;
   /** Met part by part, without a browser: the most parts one visit takes, the tool a reader answers each part with, and what they are asked when they first see it among others. The tool's `action` is go_on or leave; it may ask for `want` and `works`. */
-  reads?: { steps: number; turn: typeof text.act; first?: string };
+  reads?: { steps: number; turn: typeof text.act; first?: string; /** Questions that single parts ask in place of `turn`, by the name in `Piece.ask`. Each asks for `comment` and `mood`; without an `action` nobody can leave at it. */ turns?: Record<string, typeof text.act> };
   /** The most actions before `next` is tried without the reader closing anything. */
   daySteps?: number;
   /** Each person's reason to come is a question, put to an AI assistant before their visit. */

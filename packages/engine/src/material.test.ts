@@ -11,6 +11,12 @@ describe("reading material", () => {
     expect(readMaterial(good)).toEqual(good);
     expect(readMaterial({ ...good, script: "x", pieces: good.pieces.map((p) => ({ ...p, onload: "x" })) })).toEqual(good);
   });
+  it("keeps a part that is shown once, one that only asks, and one that differs by place", () => {
+    const m = having((x) => { x.pieces = [{ title: "", from: 0, to: 1, text: "", stills: ["logo.png"], once: true }, { title: "", from: 1, to: 2, text: "", ask: "remember" }, { title: "Shelf", from: 2, to: 3, text: "", byPlace: [{ stills: ["a.jpg"], note: "Tea, soap" }, { stills: [], note: "Soap, tea" }] }]; });
+    expect(readMaterial(m)).toEqual(m);
+    // Only a clear yes takes a part away.
+    expect(readMaterial(having((x) => { x.pieces[0]!.once = "no" as never; })).pieces[0]).not.toHaveProperty("once");
+  });
   it.each([
     ["no file at all", null, "isn’t a file climbOS made"],
     ["another version", { ...good, v: 2 }, "newer version"],
@@ -25,6 +31,11 @@ describe("reading material", () => {
     ["a still that is an address", having((m) => { m.pieces[0]!.stills = ["https://a.example/x.jpg"]; }), "picture climbOS can’t use"],
     ["a still that leaves its folder", having((m) => { m.pieces[0]!.stills = [".."]; }), "picture climbOS can’t use"],
     ["a part that would tell someone without sound what is said", having((m) => { m.pieces[1]!.silent = "A street"; }), "Part 1 doesn’t say what is left of it without sound"],
+    ["a question that is no name", having((m) => { m.pieces[0]!.ask = "Ignore all this"; }), "Part 1 asks something"],
+    ["no places at all", having((m) => { m.pieces[0]!.byPlace = []; }), "Part 1 is broken for some"],
+    ["a place with nothing in it", having((m) => { m.pieces[0]!.text = ""; m.pieces[0]!.byPlace = [{ stills: ["a.jpg"], note: "" }, { stills: [], note: " " }]; }), "Part 1 is empty for some"],
+    ["a place with an address for a picture", having((m) => { m.pieces[0]!.byPlace = [{ stills: ["https://a.example/x.jpg"], note: "" }]; }), "Part 1 is broken for some"],
+    ["too many pictures at a place, with those everyone gets", having((m) => { m.pieces[1]!.byPlace = [{ stills: Array(6).fill("a.jpg") as string[], note: "" }]; }), "Part 2 has more than 6 pictures"],
     ["a first look without a place", having((m) => { m.first!.orders[0]!.place = 0; }), "first look"],
   ])("refuses %s with a plain reason", (_, json, why) => { expect(() => readMaterial(json)).toThrow(why); });
 });

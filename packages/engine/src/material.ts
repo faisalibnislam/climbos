@@ -1,7 +1,10 @@
 // What a test without a browser is made of: a book, a script, a song or a video as a list of parts, in order.
 
 /** One part of what is watched, heard or read. `from` and `to` are seconds for media and words for writing. */
-export type Piece = { title: string; from: number; to: number; text: string; /** What is heard while it plays, written down. */ heard?: string; /** What someone with their sound off gets in place of `text` and `heard`. Either every part has it or none has. */ silent?: string; /** Names of still pictures, in order. */ stills?: string[] };
+export type Piece = { title: string; from: number; to: number; text: string; /** What is heard while it plays, written down. */ heard?: string; /** What someone with their sound off gets in place of `text` and `heard`. Either every part has it or none has. */ silent?: string; /** Names of still pictures, in order. */ stills?: string[];
+  /** Shown at its own step only, as a glance is. Nothing of it is in any later request, so all that stays is what the person said of it. */ once?: true;
+  /** Which of its kind's own questions it is answered with, see `Kind.reads.turns`. Such a part may have nothing to show. */ ask?: string;
+  /** What is added for whom, such as the same shelf in another order. Someone gets the one at their place in the group, counted round, as at the first look. */ byPlace?: { stills: string[]; note: string }[] };
 /** `first`: pictures of the title and cover among made-up others, one for each order, and the place the tested one has in it, counted from 1. */
 export type Material = { v: 1; unit: "seconds" | "words"; length: number; language?: string; pieces: Piece[]; first?: { title: string; line?: string; orders: { picture: string; place: number }[] } };
 
@@ -37,8 +40,13 @@ export function readMaterial(json: unknown): Material {
     const stills = p.stills ?? [];
     if (!Array.isArray(stills) || !stills.every(named)) return no(`${n} has a picture climbOS can’t use.`);
     if (stills.length > MOST_STILLS) return no(`${n} has more than ${MOST_STILLS} pictures.`);
-    if (!words(p.text) && !words(p.heard) && !stills.length) return no(`${n} is empty.`);
-    return { title: p.title, from: p.from, to: p.to, text: p.text, ...(words(p.heard) ? { heard: p.heard } : {}), ...(typeof p.silent === "string" ? { silent: p.silent } : {}), ...(stills.length ? { stills } : {}) };
+    if (p.ask != null && !(typeof p.ask === "string" && /^[A-Za-z][\w-]{0,39}$/.test(p.ask))) return no(`${n} asks something climbOS doesn’t know.`);
+    const something = words(p.text) || words(p.heard) || stills.length > 0, places = p.byPlace == null ? null : Array.isArray(p.byPlace) && p.byPlace.length ? p.byPlace.map((o: unknown) => (object(o) && Array.isArray(o.stills) && o.stills.every(named) && typeof o.note === "string" ? { stills: o.stills as string[], note: o.note } : no(`${n} is broken for some.`))) : no(`${n} is broken for some.`);
+    if (places?.some((o) => stills.length + o.stills.length > MOST_STILLS)) return no(`${n} has more than ${MOST_STILLS} pictures.`);
+    if (!something && places?.some((o) => !words(o.note) && !o.stills.length)) return no(`${n} is empty for some.`);
+    if (!something && !places && p.ask == null) return no(`${n} is empty.`);
+    return { title: p.title, from: p.from, to: p.to, text: p.text, ...(words(p.heard) ? { heard: p.heard } : {}), ...(typeof p.silent === "string" ? { silent: p.silent } : {}), ...(stills.length ? { stills } : {}),
+      ...(p.once === true ? { once: true as const } : {}), ...(p.ask != null ? { ask: p.ask as string } : {}), ...(places ? { byPlace: places } : {}) };
   });
   // Or somebody without sound would get the words of the others.
   const loud = parts.findIndex((p) => p.silent === undefined);

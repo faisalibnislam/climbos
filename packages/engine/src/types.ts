@@ -174,8 +174,8 @@ export type Run = {
   spent: number;
   /** The person asked for the report now. Kept with the test, so a restart doesn't send the visitors out again. Gone when the test is over. */
   ending?: true;
-  /** The last answer from Claude that is stored while others are still to come: what the site is for, before anyone has a reason to visit; then the report, drafted, checked against the screens, or with the second group's own findings. Another host goes on from there and doesn't pay for it again. Gone when the test is over. */
-  reached?: "site" | "drafted" | "checked" | "second";
+  /** The last answer from Claude that is stored while others are still to come: the report, drafted, checked against the screens, or with the second group's own findings. Another host goes on from there and doesn't pay for it again. Gone when the test is over. */
+  reached?: "drafted" | "checked" | "second";
   /** What played this test, so two tests can be told apart by more than their results. */
   engine?: { version: number; prompts: string; models: Record<string, string> };
   /** The second group's visits (C01…) and its own findings. Kept here rather than in `visits`, so every count, grade and group is the first group's. `failed` says why the two couldn't be compared. */
