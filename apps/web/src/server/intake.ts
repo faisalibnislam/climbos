@@ -54,6 +54,9 @@ export async function ask(token: string, given: unknown, once?: string) {
 type Shown = Result<"web", "intake.get">;
 const shown = ({ pdf, ...a }: Omit<Shown, "pdf"> & { pdf?: boolean }) => ({ ...a, pdf_url: pdf ? `${site()}/api/v1/requests/${a.id}/report?format=pdf` : null });
 export const get = async (token: string, id: string) => shown(await cloud("intake.get", { token, ref: id }));
+/** The one webhook of this connection. Setting it again replaces it. */
+export const setHook = (token: string, b: Record<string, unknown>) => (typeof b.url === "string" ? cloud("intake.setHook", { token, url: b.url }) : bad("url: send the https address climbOS should call."));
+export const dropHook = (token: string) => cloud("intake.dropHook", { token });
 /** The finished report as a file, read with a pass for this one request. */
 export async function report(token: string, id: string, format: "pdf" | "html") {
   const { pass, uuid } = await cloud("intake.reading", { token, ref: id }), { html, host } = await exportHtml({ token: pass, team: null }, uuid, { pdf: format === "pdf" });

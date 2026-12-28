@@ -230,12 +230,15 @@ export function verify(headers, rawBody, secret) {   // secret: whsec_…
 
         <Section id="requests" title="Audit requests">
           <P>Visitors of your own website ask for an audit, climbOS runs it, and the report goes back to them in your name. Connect your website under Audit requests in climbOS. It gets a key that can only hand in requests, and settings for what runs, who says yes, what the visitor gets and what it may cost in a month.</P>
+          <P>A website can also connect without a key. Send an owner or admin through <a href="#oauth" className={link}>Connect and Allow</a> with <C>scope=requests:write</C>, and use the access token where a key stands below. The connection is made when you swap the code. If the same app connects again, it gets its settings and requests back.</P>
           <P>Keep the key on your server. The page on your website calls your server, and your server calls climbOS.</P>
           <Table head={["Call", "What it does"]} rows={[
             [<C key="a">GET /requests/options</C>, <>What may be asked for, what each type needs in <C>url</C> or <C>subject</C>, and what to ask the person for</>],
             [<C key="a">POST /requests</C>, <>Hands one in. Send an <C>Idempotency-Key</C> of your own, so a second press makes no second audit</>],
             [<C key="a">GET /requests/:id</C>, <>Where it stands, and its results once it is ready</>],
             [<C key="a">GET /requests/:id/report</C>, <>The PDF, or <C>?format=html</C>. Only when visitors get the whole report as a file</>],
+            [<C key="a">POST /requests/webhook</C>, <>Sets this connection’s own webhook to the <C>url</C> you send, and answers with its signing <C>secret</C>, which is shown only then. Calling again replaces both. It hears of this connection’s requests only</>],
+            [<C key="a">DELETE /requests/webhook</C>, "Takes that webhook away"],
           ]} />
           <Code label="Asking for an audit">{`curl https://climbos.app/api/v1/requests \\
   -H "Authorization: Bearer cos_live_…" \\
@@ -270,6 +273,7 @@ export function verify(headers, rawBody, secret) {   // secret: whsec_…
           <P>To use climbOS for someone who has their own team, send them through OAuth 2.1 with PKCE instead of asking for a key. The details are published at <C>/.well-known/oauth-authorization-server</C>.</P>
           <Table head={["Step", "Address"]} rows={[["Register your app once", <C key="a">POST /oauth/register</C>], ["Send the person to sign in and agree", <C key="a">GET /connect</C>], ["Swap the code, or refresh", <C key="a">POST /oauth/token</C>], ["Give the access back", <C key="a">POST /oauth/revoke</C>]]} />
           <P>Access tokens last an hour and refresh tokens 60 days. Each refresh gives you a new one of both. <C>GET /me</C> says which team the person chose, by <C>id</C> and <C>name</C>, and what your app may do there.</P>
+          <P>Ask for what you need in <C>scope</C>: <C>runs:read</C>, <C>runs:write</C> and <C>branding:read</C> work with a team’s tests, and you get all three if you name none. <C>requests:write</C> is for <a href="#requests" className={link}>audit requests</a>. It always stands alone, only an owner or admin can allow it, and <C>GET /me</C> doesn’t work with it.</P>
         </Section>
 
       </div>

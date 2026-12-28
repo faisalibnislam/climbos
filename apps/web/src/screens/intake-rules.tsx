@@ -38,8 +38,9 @@ export function IntakeRules({ intake, hears }: { intake: Intake; hears: { confir
       {Pick({ k: "run", title: "What runs", of: RUN })}
       {Pick({ k: "start", title: "When it starts", of: START })}
       {Pick({ k: "report", title: "What they get", of: REPORT })}
-      {Pick({ k: "mails", title: "Who writes to them", of: MAILS })}
-      {r.mails === "own" && !hears.ready && <div className="px-4 py-3"><Notice tone="amber" text="No webhook listens for finished audits yet, so nobody would be told."><Link href="/app/settings/connections" className={inlineLink}>Add a webhook</Link></Notice></div>}
+      {Pick({ k: "mails", title: "Who writes to them", of: intake.app && intake.hook ? { ...MAILS, own: ["Your own system", `climbOS tells ${intake.app.name} at ${new URL(intake.hook).host} when to write.`] } : MAILS })}
+      {r.mails === "own" && !hears.ready && intake.app && <p className="px-4 py-2.5 text-meta text-fg-2">{intake.app.name} isn’t listening, so climbOS writes to people in your name.</p>}
+      {r.mails === "own" && !hears.ready && !intake.app && <div className="px-4 py-3"><Notice tone="amber" text="No webhook listens for finished audits yet, so nobody would be told."><Link href="/app/settings/connections" className={inlineLink}>Add a webhook</Link></Notice></div>}
       {r.mails === "own" && r.start === "confirm" && hears.ready && !hears.confirm && <p className="px-4 py-2.5 text-meta text-fg-2">Your webhook doesn’t listen for request.confirm, so climbOS sends the email that confirms an address.</p>}
       {(["name", "company", "phone"] as const).map((k) => <Row key={k} title={{ name: "Ask for their name", company: "Ask for their company", phone: "Ask for their phone number" }[k]}><Select label={`Ask for ${k}`} value={r.ask[k]} options={idsOf(ASKED)} title={(x) => ASKED[x]} onChange={(v) => set({ ask: { ...next.current.r.ask, [k]: v } })} className="w-40" /></Row>)}
       <Row title="Most it may cost in a month" note="In credits. After that, new requests wait for you. You hear at 80% and when it is reached."><NumberField label="Most it may cost in a month" min={100} max={500_000} value={Math.round(r.monthLimit / CREDIT)} onChange={(n) => set({ monthLimit: Math.round(n) * CREDIT })} /></Row>

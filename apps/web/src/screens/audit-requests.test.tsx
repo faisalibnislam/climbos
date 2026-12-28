@@ -11,7 +11,7 @@ const { AuditRequests } = await import("./audit-requests"), { IntakeRules } = aw
 const draw = (el: React.ReactNode) => renderToStaticMarkup(el), said = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "’").replace(/\s+/g, " ");
 const ask = (more: object) => ({ id: "a1", connection: "airly.io", state: "ready", type: "website", about: "shop.com", email: "sam@shop.com", name: "Sam", company: null, phone: null, problem: null, cost: DOLLAR, createdAt: 1, forgotten: false, again: false, run: "r1", headline: "People can’t find the price", grade: "D", score: 62, checks: { score: 50, found: 3 }, ...more });
 const RULES = { run: "checksFirst", types: [], start: "confirm", report: "all", mails: "own", ask: { name: "optional", company: "no", phone: "no" }, tell: ["ann@airly.io"], channels: false, monthLimit: 50 * DOLLAR, perPerson: 1, perSite: 1 };
-const intake = (more: object = {}, rules: object = {}) => ({ id: "i1", name: "airly.io", createdAt: 1, rules: { ...RULES, ...rules }, unconfirmed: [], tail: "ab12", usedAt: null, spent: 3 * DOLLAR, count: 4, ...more });
+const intake = (more: object = {}, rules: object = {}) => ({ id: "i1", name: "airly.io", createdAt: 1, rules: { ...RULES, ...rules }, unconfirmed: [], tail: "ab12", usedAt: null, app: null, hook: null, hears: { confirm: true, ready: true }, spent: 3 * DOLLAR, count: 4, ...more });
 beforeEach(() => { Object.assign(at, { role: "owner", q: "", owner: true, asked: [], answers: { "intake.asks": { asks: [], connections: 1 }, "intake.list": { intakes: [intake()], hears: { confirm: true, ready: true } }, "teams.get": { doors: { api: true, mcp: false } }, "doors.list": { all: { api: false, mcp: false }, teams: [{ id: "t1", name: "Airly", owner: "ann@airly.io", api: true, mcp: false, keys: 2, apps: 0, usedAt: null }] } } }); });
 const page = (...asks: object[]) => { at.answers["intake.asks"] = { asks, connections: 1 }; return draw(<AuditRequests />); };
 
@@ -66,6 +66,27 @@ describe("a connection", () => {
     expect(said(rules({}, { confirm: false, ready: true }))).toContain("climbOS sends the email that confirms an address");
     expect(said(rules({ mails: "climbos" }, { confirm: false, ready: false }))).not.toContain("nobody would be told");
     expect(said(rules({}, undefined, { unconfirmed: ["hello@airly.io"] }))).toContain("Waiting for a yes from hello@airly.io.");
+  });
+});
+describe("a connection made by an app with Allow", () => {
+  const app = (connected: boolean, more: object = {}) => intake({ name: "Airly", tail: null, app: { name: "Airly", connected, family: connected ? "f1" : null }, hook: connected ? "https://airly.io/hook" : null, hears: { confirm: connected, ready: connected }, ...more });
+  const shows = (x: object) => { at.q = "tab=connections"; at.answers["intake.list"] = { intakes: [x], hears: { confirm: false, ready: false } }; return said(draw(<AuditRequests />)); };
+  test("says so and shows no key", () => {
+    const out = shows(app(true));
+    for (const x of ["Connected by Airly with Allow", "300 of 5,000 credits this month", "Settings"]) expect(out).toContain(x);
+    expect(out).not.toMatch(/cos_live_|Disconnected/);
+  });
+  test("says when its app is disconnected, and that it goes on with the same settings", () => {
+    const out = shows(app(false));
+    for (const x of ["Disconnected", "can’t hand in requests", "Connect it again from Airly", "Settings"]) expect(out).toContain(x);
+  });
+  test("its settings say who writes: the app while it listens, else climbOS", () => {
+    const rules = (x: object, hears: { confirm: boolean; ready: boolean }) => said(draw(<IntakeRules intake={x as never} hears={hears} />));
+    expect(rules(app(true), { confirm: true, ready: true })).toContain("climbOS tells Airly at airly.io");
+    const off = rules(app(false), { confirm: false, ready: false });
+    expect(off).toContain("Airly isn’t listening, so climbOS writes to people in your name.");
+    expect(off).not.toMatch(/nobody would be told|Add a webhook/);
+    expect(off).toContain("Most it may cost in a month");
   });
 });
 describe("the owner's switch", () => {

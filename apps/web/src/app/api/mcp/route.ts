@@ -121,7 +121,7 @@ function forVisitors(token: string) {
 export async function POST(request: Request) {
   let token: string;
   let asks = false;
-  try { token = await api.signedIn(request, "mcp"); asks = (await api.scopes(token)).includes("requests:write"); if (!asks) await api.balance({ token, source: "mcp" }); } catch (e) {
+  try { token = await api.signedIn(request, "mcp"); asks = (await api.scopes(token)).includes("requests:write"); if (!asks) await api.balance({ token, source: "mcp" }); /* An app's token runs out; a key was looked at above. */ else if (token.startsWith("cos_at_")) await intake.options(token); } catch (e) {
     const known = e instanceof CloudError ? e : null, status = known ? api.statusOf(known) : 500;
     const headers: Record<string, string> = status === 401 ? { "www-authenticate": `Bearer resource_metadata="${site()}/.well-known/oauth-protected-resource/api/mcp", scope="runs:read runs:write branding:read"` } : {};
     return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: known?.message ?? "climbOS had a problem. Try again in a minute." } }, { status, headers });
