@@ -242,6 +242,7 @@ There is one engine, in TypeScript. Prompts, people and prices are in `packages/
 
 ## Current state
 
+- **Built 2026-12-28 on `launch`, not live: what Crossway needs to read tests after Connect and Allow** (approved by the owner). `GET /api/v1/me` (team id and name, scopes); each listed test has `finished_at`, `url` and `problems` (counts by severity and the worst three titles, `runs.found`, written when the report is; a shelf's titles are left out, and webhooks don't get them); `GET /tests?finished_since=` lists by finish time (index `by_team_finished`); `POST /oauth/revoke` (`keys.giveBack`) ends the whole connection. Tests from before this have null for `finished_at` and `problems`. Deploy Convex first. A team can only connect while the owner has let it in for the API **and** the MCP server (Admin > API and MCP).
 - **Built 2026-12-28 on `launch`, not live: the redesign's first part, one frame and the new result page** (approved by the owner; [spec](docs/redesign-2026-12-28.md), [plan](docs/superpowers/plans/2026-12-28-redesign-1-frame-and-report.md)).
   - *Frame:* every page is 1,120 px wide with the same left edge (`FRAME` and `PADDED_FRAME` in `apps/web/src/ui/kit.tsx`; `Scroll narrow` for forms).
   - *Report tabs:* Summary, Problems, People, Pages (Content for an email, an ad or a story), Grade (Ratings or Checks where there is no grade) and Compare. A tab with nothing in it isn't shown. Groups moved into People and the checks into Grade. Old addresses, search results, emails and comments still lead to the right place (`apps/web/src/lib/report-places.ts`).
@@ -407,6 +408,7 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-28: The API says whose team a connection is, lists what finished since a time with a short result and a link, and lets an app give its access back. For Crossway. On `launch`, not live.
 - 2026-12-28: Admin rebuilt: a side menu, an overview of what it costs and what needs someone, revenue by day, prices with a profit the owner sets, every team’s tests, and an activity log. On `launch`, not live.
 - 2026-12-28: Problems, People and Settings have a list on the left and the chosen part beside it, and the sections of a report stand on light panels. Open problems are counted the same everywhere.
 - 2026-12-28: The Problems tab works like Mail, and the Summary has two rows: the fixes across the page, then where people stopped beside what works. Both asked for by the owner after seeing it on localhost.

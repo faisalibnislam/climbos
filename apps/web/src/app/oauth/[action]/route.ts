@@ -18,6 +18,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
       const t = await cloud("keys.exchange", kind === "refresh_token" ? { kind: "refresh", secret: f.get("refresh_token") ?? "", client } : { kind: "code", secret: f.get("code") ?? "", client, redirect: f.get("redirect_uri") ?? "", verifier: f.get("code_verifier") ?? "" });
       return t.ok ? answer({ access_token: t.access, token_type: "Bearer", expires_in: t.expiresIn, refresh_token: t.refresh, scope: t.scopes.join(" ") }) : answer({ error: "invalid_grant" }, 400);
     }
+    if (action === "revoke") {
+      const f = new URLSearchParams(await request.text()), secret = f.get("token"), client = f.get("client_id");
+      if (!secret) return answer({ error: "invalid_request" }, 400);
+      await cloud("keys.giveBack", { secret, ...(client ? { client } : {}) });
+      return new Response(null, { status: 200, headers: { "cache-control": "no-store", "access-control-allow-origin": "*" } });
+    }
     return new Response(null, { status: 404 });
   } catch (e) {
     if (e instanceof CloudError) return answer({ error: e.code === "invalid_redirect_uri" ? e.code : "invalid_request", error_description: e.message }, e.code === "slow_down" ? 429 : 400);

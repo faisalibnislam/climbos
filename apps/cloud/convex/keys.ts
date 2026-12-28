@@ -139,6 +139,15 @@ async function revoke(ctx: MutationCtx, family: string) {
   for (const g of some) await ctx.db.delete(g._id);
   if (some.length === 500) await ctx.scheduler.runAfter(0, internal.keys.revokeRest, { family });
 }
+/** An app gives its access back (RFC 7009). Either of its tokens ends the whole connection. Nobody is told whether a token was real. */
+export const giveBack = internalMutation({
+  args: { secret: v.string(), client: v.optional(v.string()) }, returns: v.null(),
+  handler: async (ctx, args) => {
+    const hash = await sha256(args.secret), g = await ctx.db.query("oauthGrants").withIndex("by_hash", (q) => q.eq("hash", hash)).unique();
+    if (g && g.kind !== "code" && (args.client === undefined || g.client === args.client)) await revoke(ctx, g.family);
+    return null;
+  },
+});
 export const revokeRest = internalMutation({ args: { family: v.string() }, handler: async (ctx, { family }) => { await revoke(ctx, family); } });
 async function tokens(ctx: MutationCtx, g: Doc<"oauthGrants">) {
   const now = Date.now(), access = `cos_at_${randomToken()}`, refresh = `cos_rt_${randomToken()}`;

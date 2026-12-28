@@ -74,7 +74,7 @@ export default async function Docs() {
           ]} />
           <P>Anything you leave out comes from the team’s settings. Repeat a request with the same <C>Idempotency-Key</C> within two days and you get the first test back instead of a second one.</P>
           <Table head={["Request", "Does"]} rows={[
-            [<C key="a">GET /tests</C>, <>Lists tests, newest first. <C>limit</C> goes up to 100. Pass <C>next_before</C> back as <C>before</C> for the next page</>],
+            [<C key="a">GET /tests</C>, <>Lists tests, newest first. <C>limit</C> goes up to 100. Pass <C>next_before</C> back as <C>before</C> for the next page. Add <C>finished_since</C>, a date, for only the tests that finished since then, the last to finish first</>],
             [<C key="a">GET /tests/:id</C>, "Progress, and the result once it has finished"],
             [<C key="a">POST /tests/:id/pause</C>, "Visitors stop after their current step"],
             [<C key="a">POST /tests/:id/resume</C>, <>Carries on. Add <C>{"{ \"credits_limit\": 1000 }"}</C> to raise the limit</>],
@@ -134,6 +134,12 @@ export default async function Docs() {
   "credits_limit": 600,
   "created_at": "2026-12-20T09:12:40.000Z",
   "updated_at": "2026-12-20T09:31:05.000Z",
+  "finished_at": "2026-12-20T09:31:05.000Z",  // null until the report is ready
+  "url": "https://climbos.app/app/tests/…",   // for people signed in to the team
+  "problems": {                    // null until the report is ready
+    "critical": 1, "high": 2, "medium": 4, "low": 1,
+    "top": [{ "title": "The main button does nothing", "severity": "critical" }, … ]
+  },
   "result": {
     "site": { "name": "…", "purpose": "…", "audience": "…", "features": [ … ] },
     "analysis": {
@@ -262,8 +268,8 @@ export function verify(headers, rawBody, secret) {   // secret: whsec_…
 
         <Section id="oauth" title="Let your users connect">
           <P>To use climbOS for someone who has their own team, send them through OAuth 2.1 with PKCE instead of asking for a key. The details are published at <C>/.well-known/oauth-authorization-server</C>.</P>
-          <Table head={["Step", "Address"]} rows={[["Register your app once", <C key="a">POST /oauth/register</C>], ["Send the person to sign in and agree", <C key="a">GET /connect</C>], ["Swap the code, or refresh", <C key="a">POST /oauth/token</C>]]} />
-          <P>Access tokens last an hour and refresh tokens 60 days. Each refresh gives you a new one of both.</P>
+          <Table head={["Step", "Address"]} rows={[["Register your app once", <C key="a">POST /oauth/register</C>], ["Send the person to sign in and agree", <C key="a">GET /connect</C>], ["Swap the code, or refresh", <C key="a">POST /oauth/token</C>], ["Give the access back", <C key="a">POST /oauth/revoke</C>]]} />
+          <P>Access tokens last an hour and refresh tokens 60 days. Each refresh gives you a new one of both. <C>GET /me</C> says which team the person chose, by <C>id</C> and <C>name</C>, and what your app may do there.</P>
         </Section>
 
       </div>

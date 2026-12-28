@@ -9,7 +9,7 @@ const lookup = vi.hoisted(() => vi.fn(async (_host: string) => [{ address: "93.1
 vi.mock("node:dns/promises", () => ({ lookup: (host: string) => lookup(host) }));
 vi.mock("./cloud", () => ({
   CloudError: class CloudError extends Error { constructor(public code: string, message: string) { super(message); } },
-  cloud: vi.fn(), env: () => "https://runner.test",
+  cloud: vi.fn(), env: () => "https://runner.test", site: () => "https://climbos.test",
 }));
 const paid = vi.hoisted(() => ({ calls: 0, models: [] as string[], answer: null as unknown }));
 vi.mock("./people", async (original) => ({

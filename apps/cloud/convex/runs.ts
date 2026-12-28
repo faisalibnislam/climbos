@@ -20,7 +20,7 @@ import { isNamed } from "./namedRules";
 import { liveViewFor, runningLow } from "./models";
 import { CREDIT, DOLLAR } from "./money";
 import { checkPanel, forgetMemories, keepMemories } from "./panels";
-import { outside, shortNow, tidyName } from "./names";
+import { outside, listedNow, tidyName } from "./names";
 import * as problems from "./problems";
 import { climbosFault, OUR_SIDE, tellBroken, tellPerson } from "./ready";
 import { isCompetitor } from "./projects";
@@ -80,23 +80,28 @@ const summary = (r: Doc<"runs">) => ({
 /** Where a webhook says the test belongs: a website's address, or null and the name of the project that is only a name. */
 async function saidOf(ctx: QueryCtx, r: Doc<"runs">) { const project = await nameOf(ctx, r.team, r.host); return { host: project ? null : r.host, project }; }
 /** A test as the calls that change it answer. */
-const summed = async (ctx: QueryCtx, r: Doc<"runs">) => ({ ...summary(r), project: await nameOf(ctx, r.team, r.host) });
+const summed = async (ctx: QueryCtx, r: Doc<"runs">) => ({ ...summary(r), ...resultOf(r), project: await nameOf(ctx, r.team, r.host) });
 /** What a webhook says of a test, in the API's words for credits. */
 const told = async (ctx: QueryCtx, r: Doc<"runs">) => { const { charged, limit, ...rest } = summary(r); return { ...rest, ...(await outside(ctx, r)), id: r.uuid, credits_used: Math.ceil(charged / CREDIT), credits_limit: Math.round(limit / CREDIT) }; };
 
+/** When its report was ready and what it found, in short. Not in `summary`: a webhook sends that, and these titles can name a rival (`outside` in names.ts). */
+const resultOf = (r: Doc<"runs">) => ({ finishedAt: r.finishedAt ?? null, found: r.found ?? null });
 /** What Anthropic charged, for the platform owner alone, and whether climbOS paid. */
 const costOf = (r: Doc<"runs">, who: { user?: Doc<"users">; program: boolean }) => ({ cost: !who.program && who.user && isPlatformOwner(who.user.email) ? (r.cost ?? 0) : null, house: Boolean(r.house) });
 
 export const list = internalQuery({
-  args: { token: v.string(), team: teamArg, before: v.optional(v.number()), limit: v.optional(v.number()) },
+  args: { token: v.string(), team: teamArg, before: v.optional(v.number()), limit: v.optional(v.number()),
+    /** Only tests whose report was ready at this time or later, the last one first. `before` is then such a time too. */ finishedSince: v.optional(v.number()) },
   handler: async (ctx, args) => {
-    const who = await caller(ctx, args.token, args.team, "runs:read"), { team } = who;
+    const who = await caller(ctx, args.token, args.team, "runs:read"), { team } = who, before = args.before ?? Number.MAX_SAFE_INTEGER, since = args.finishedSince;
     const most = Math.min(200, Math.max(1, args.limit ?? 100)), room = budget();
-    const rows = await some(room, ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined).lt("date", args.before ?? Number.MAX_SAFE_INTEGER)).order("desc"), most);
+    const rows = await some(room, since === undefined
+      ? ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined).lt("date", before)).order("desc")
+      : ctx.db.query("runs").withIndex("by_team_finished", (q) => q.eq("team", team._id).eq("deletedAt", undefined).gte("finishedAt", since).lt("finishedAt", before)).order("desc"), most);
     // Fewer than were asked for, though there are older ones: `before` reads on from the last. On every row, since the answer is a list.
     const more = room.more && rows.length < most;
     const called = await calledAll(ctx, team._id, rows.map((r) => r.host));
-    return rows.map((r) => ({ ...summary(r), project: isNamed(r.host) ? called(r.host) : null, ...costOf(r, who), more }));
+    return rows.map((r) => ({ ...summary(r), project: isNamed(r.host) ? called(r.host) : null, ...resultOf(r), ...costOf(r, who), more }));
   },
 });
 
@@ -756,7 +761,7 @@ export const save = internalMutation({
     if (args.done !== undefined) change.done = args.done;
     if (args.score !== undefined) { change.score = args.score; change.scale = args.scale; }
     if (args.headline !== undefined) change.headline = cut(args.headline, 300 - money.length) + money;
-    if (args.status === "finished") change.short = await shortNow(ctx, run, args.body);
+    if (args.status === "finished") Object.assign(change, await listedNow(ctx, run, args.body), run.status === "finished" && run.finishedAt ? {} : { finishedAt: now });
     // Counts that can't be right are left out. They never cost a finished test its report.
     if (args.signals !== undefined && soundSignals(args.signals)) change.signals = args.signals;
     if (args.model !== undefined) change.model = args.model.slice(0, 80);

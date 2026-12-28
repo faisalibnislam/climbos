@@ -25,8 +25,10 @@ async function answer(request: Request, path: string[]): Promise<Response> {
     if (m === "GET") {
       const limit = Math.min(100, Math.max(1, Number(q.get("limit")) || 20)), before = q.get("before") ? Date.parse(q.get("before")!) : undefined;
       if (Number.isNaN(before)) throw new CloudError("invalid", "before: use a date such as 2026-12-31T00:00:00Z.");
-      const data = await api.list(who, { limit, before });
-      return json({ data, next_before: data.length === limit ? data.at(-1)!.created_at : null });
+      const finishedSince = q.get("finished_since") ? Date.parse(q.get("finished_since")!) : undefined;
+      if (Number.isNaN(finishedSince)) throw new CloudError("invalid", "finished_since: use a date such as 2026-12-31T00:00:00Z.");
+      const data = await api.list(who, { limit, before, finishedSince }), last = data.length === limit ? data.at(-1)! : null;
+      return json({ data, next_before: last && (finishedSince === undefined ? last.created_at : last.finished_at) });
     }
     if (m === "POST") {
       const b = await bodyOf(request);
@@ -74,6 +76,7 @@ async function answer(request: Request, path: string[]): Promise<Response> {
     return json(await api.markProblem(who, String(b.id ?? ""), b.fixed));
   }
   if (path.length === 1 && m === "GET") {
+    if (kind === "me") return json(await api.me(who));
     if (kind === "credit") return json(await api.balance(who));
     if (kind === "works") return json({ data: await api.works(who) });
     if (kind === "visitor-sets") return json({ data: await api.sets(who) });

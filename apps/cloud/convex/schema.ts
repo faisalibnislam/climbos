@@ -353,6 +353,9 @@ export default defineSchema({
     headline: v.optional(v.string()),
     /** The name a person gave it, and its worst problem in a few words, for lists (see names.ts). */
     name: v.optional(v.string()), short: v.optional(v.string()),
+    /** When its report was ready, and how many problems it has with the worst by name, for programs that list tests. Missing on tests from before 2026-12-29. */
+    finishedAt: v.optional(v.number()),
+    found: v.optional(v.object({ critical: v.number(), high: v.number(), medium: v.number(), low: v.number(), top: v.array(v.object({ title: v.string(), severity: v.union(v.literal("critical"), v.literal("high"), v.literal("medium"), v.literal("low")) })) })),
     /** For real results by test type: what its people did, and the model that played them. Only climbOS staff see the model. */
     signals: v.optional(signals), model: v.optional(v.string()),
     /** Everyone who plays it, the second group that confirms findings included, and how many finished. Lists show the first group's (`shownPeople`). */
@@ -385,7 +388,7 @@ export default defineSchema({
     filesUntil: v.optional(v.number()), filesGone: v.optional(v.number()),
     /** The pictures its report shows, by name or id, worked out by the engine at its end. They stay. */ shown: v.optional(v.array(v.string())),
     /** The YouTube film it is about, by its id there. */ link: v.optional(v.string()),
-  }).index("by_files_until", ["filesUntil"]).index("by_team_link", ["team", "link"]).index("by_uuid", ["uuid"]).index("by_team_date", ["team", "deletedAt", "date"]).index("by_team_updated", ["team", "updatedAt"])
+  }).index("by_files_until", ["filesUntil"]).index("by_team_link", ["team", "link"]).index("by_uuid", ["uuid"]).index("by_team_date", ["team", "deletedAt", "date"]).index("by_team_updated", ["team", "updatedAt"]).index("by_team_finished", ["team", "deletedAt", "finishedAt"])
     .index("by_status", ["place", "status", "date"]).index("by_team_status", ["team", "place", "status"]).index("by_stage", ["status", "stage"]).index("by_deleted", ["deletedAt"])
     .index("by_pair", ["pair"]).index("by_folder", ["folder", "date"]).index("by_schedule", ["schedule", "date"]).index("by_team_host", ["team", "host", "deletedAt", "date"]).index("by_site_side", ["team", "host", "deletedAt", "side", "by"]).index("by_study", ["study"]).index("by_panel", ["panel"]).index("by_watch", ["watch", "date"]).index("by_host", ["host"]),
 

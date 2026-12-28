@@ -29,6 +29,8 @@ export const shape = (r: Summary) => ({
   id: r.uuid, website: r.project ? null : r.host, /** Where it belongs: a website, or a project that is only a name. */ project: { id: r.host, name: r.project ?? r.host },
   /** The website itself, or a type such as coldEmail, which can belong to a website too. */ tested: r.subject ?? "website", name: r.name ?? r.title ?? null,
   /** Who was sent, and the audience test it is part of, whose tests share it. */ group: r.audience && { id: r.audience.set, name: r.audience.name }, study: r.study, status: r.status, paused_because: r.pause ?? null, created_at: new Date(r.date).toISOString(), updated_at: new Date(r.updatedAt).toISOString(),
+  /** When the report was ready. Null until then, and for tests from before it was kept. */ finished_at: r.finishedAt ? new Date(r.finishedAt).toISOString() : null, /** Its report, for someone signed in to the team. */ url: `${site()}/app/tests/${r.uuid}`,
+  /** How many problems of each kind, and the worst three. A shelf's aren't named here, as its headline isn't. */ problems: r.found ? { ...r.found, top: r.subject === "shelf" ? null : r.found.top } : null,
   visitors: r.visitors, visitors_done: r.done, score: r.score === null ? null : Math.round(r.score), /** A shelf's may name a real rival, so it is told only with the report, where that has its letter. */ headline: r.subject === "shelf" ? null : r.headline, credits_used: taken(r.charged), credits_limit: taken(r.limit),
   kind: r.kind, schedule: r.schedule, comparison: r.pair && { id: r.pair, side: r.relation === "campaign" ? (["ad", "page", "emails"][r.side ?? 0] ?? "other") : r.relation === "adToPage" ? (r.side === 0 ? "ad" : "landing_page") : r.side === 0 ? "yours" : "other", what: r.relation },
 });
@@ -109,12 +111,13 @@ export async function compare(w: Who, id: string) {
   };
 }
 /** The newest tests, as many as asked for. A team's very large older tests come in several answers (`more`). */
-export async function list(w: Who, o: { before?: number; limit?: number }) {
+export async function list(w: Who, o: { before?: number; limit?: number; finishedSince?: number }) {
+  const when = (r: { date: number; finishedAt: number | null }) => (o.finishedSince === undefined ? r.date : r.finishedAt!);
   const most = o.limit ?? 100, found = await cloud("runs.list", { ...all(w), ...o });
   for (let last = found.at(-1); last?.more && found.length < most;) {
     // The sides of a comparison share a date and an answer can end between them, so that date is asked for again.
-    const at = last.date, had = new Set(found.filter((r) => r.date === at).map((r) => r.uuid));
-    const next = await cloud("runs.list", { ...all(w), before: at + 1, limit: most - found.length + had.size }), fresh = next.filter((r) => !had.has(r.uuid));
+    const at = when(last), had = new Set(found.filter((r) => when(r) === at).map((r) => r.uuid));
+    const next = await cloud("runs.list", { ...all(w), ...o, before: at + 1, limit: most - found.length + had.size }), fresh = next.filter((r) => !had.has(r.uuid));
     found.push(...fresh);
     last = fresh.length ? next.at(-1) : undefined;
   }
@@ -161,6 +164,8 @@ export async function branding(w: Who) { return await cloud("shares.brand", all(
 
 export const bearer = (r: Request) => /^Bearer (cos_\S+)$/.exec(r.headers.get("authorization") ?? "")?.[1] ?? null;
 export const statusOf = (e: CloudError) => ({ signed_out: 401, credit: 402, forbidden: 403, suspended: 403, not_found: 404, taken: 409, slow_down: 429, offline: 503, server: 500 })[e.code] ?? 400;
+/** Whose team a key or connected app belongs to, and what it may do there. */
+export async function me(w: Who) { const [t, may] = await Promise.all([cloud("keys.whoami", { token: w.token }), scopes(w.token)]); return { team: { id: t.team, name: t.name }, scopes: may }; }
 /** What a key or connected app may do. */
 export const scopes = (token: string) => cloud("keys.scopes", { token });
 export async function signedIn(request: Request, via: "api" | "mcp" = "api") {
