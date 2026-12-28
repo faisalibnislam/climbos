@@ -18,8 +18,8 @@ export const MOST_PART = 600;
 export type From = { url: string; /** Words of that page, exactly. */ quote: string };
 export type Drafted = { text: string; from: From };
 /** `by` says whose words they are. A line of a person's never changes by itself: what the website says now is `suggested` beside it. */
-export type Part = { text: string; by: "site" | "person"; from?: From; suggested?: Drafted };
-export type Brief = Partial<Record<BriefId, Part>>;
+export type BriefLine = { text: string; by: "site" | "person"; from?: From; suggested?: Drafted };
+export type Brief = Partial<Record<BriefId, BriefLine>>;
 export type Draft = Partial<Record<BriefId, Drafted>>;
 
 const same = (a: string, b: string) => { const flat = (t: string) => t.toLowerCase().replace(/\s+/g, " ").replace(/[\s.]+$/, "").trim(); return flat(a) === flat(b); };
@@ -35,12 +35,12 @@ export function mergeDraft(brief: Brief, draft: Draft): Brief {
   return out;
 }
 /** What a person typed into a part. The same words change nothing, so looking into a box doesn't make its line theirs. */
-export function typed(brief: Brief, id: BriefId, text: string): Brief {
+export function typedPart(brief: Brief, id: BriefId, text: string): Brief {
   const old = brief[id], words = text.trim();
   return words === (old?.text ?? "").trim() ? brief : { ...brief, [id]: { text: words, by: "person", ...(old?.suggested ? { suggested: old.suggested } : {}) } };
 }
 /** Uses the suggestion beside a part, or lets it go. */
-export function settle(brief: Brief, id: BriefId, use: boolean): Brief {
+export function settlePart(brief: Brief, id: BriefId, use: boolean): Brief {
   const old = brief[id];
   if (!old?.suggested) return brief;
   return { ...brief, [id]: use ? { text: old.suggested.text, by: "site", from: old.suggested.from } : { text: old.text, by: old.by } };

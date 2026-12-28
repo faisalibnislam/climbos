@@ -376,6 +376,7 @@ async function eraseRows(ctx: MutationCtx, team: Id<"teams">): Promise<boolean> 
     if (!(await clear(ctx, left, ctx.db.query(table).withIndex("by_team", (q) => q.eq("team", team))))) return false;
   return (await clear(ctx, left, ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team))))
     && (await clear(ctx, left, ctx.db.query("notes").withIndex("by_team_host", (q) => q.eq("team", team))))
+    && (await clear(ctx, left, ctx.db.query("briefs").withIndex("by_team_host", (q) => q.eq("team", team))))
     && (await clear(ctx, left, ctx.db.query("hints").withIndex("by_team_host", (q) => q.eq("team", team))))
     && (await clear(ctx, left, ctx.db.query("signIns").withIndex("by_team_user", (q) => q.eq("team", team))))
     && (await clear(ctx, left, ctx.db.query("idempotency").withIndex("by_team_key", (q) => q.eq("team", team))));

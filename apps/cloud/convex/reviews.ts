@@ -22,7 +22,7 @@ const MOST_ASK = 60_000, MOST_BODY = 200_000, AN_HOUR = 60, LISTED = 200;
 export const CLOSED = "Marketing critics isn’t open for this team yet.";
 
 /** Someone of a team that has the tool. */
-async function within(ctx: Ctx, token: string, team: Id<"teams">, least: Role = "member") {
+export async function within(ctx: Ctx, token: string, team: Id<"teams">, least: Role = "member") {
   const m = await member(ctx, token, team, least);
   if (!(await doorsOf(ctx, m.team)).critics) fail("forbidden", CLOSED);
   return m;

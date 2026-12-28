@@ -34,10 +34,10 @@
 **Interfaces — Produces:**
 - `BRIEF: readonly { id: BriefId; title: string; asks: string }[]`, `BriefId = "sells"|"for"|"notFor"|"instead"|"why"|"objections"|"proof"|"tone"|"goal"`, `MOST_PART = 600`
 - `type From = { url: string; quote: string }`, `type Drafted = { text: string; from: From }`
-- `type Part = { text: string; by: "site" | "person"; from?: From; suggested?: Drafted }`, `type Brief = Partial<Record<BriefId, Part>>`, `type Draft = Partial<Record<BriefId, Drafted>>`
-- `mergeDraft(brief: Brief, draft: Draft): Brief`, `typed(brief: Brief, id: BriefId, text: string): Brief`, `settle(brief: Brief, id: BriefId, use: boolean): Brief`, `briefTold(brief: Brief): string`
+- `type BriefLine = { text: string; by: "site" | "person"; from?: From; suggested?: Drafted }`, `type Brief = Partial<Record<BriefId, BriefLine>>`, `type Draft = Partial<Record<BriefId, Drafted>>`
+- `mergeDraft(brief: Brief, draft: Draft): Brief`, `typedPart(brief: Brief, id: BriefId, text: string): Brief`, `settlePart(brief: Brief, id: BriefId, use: boolean): Brief`, `briefTold(brief: Brief): string`
 
-- [ ] Tests: untouched site lines are replaced; a site line the new draft lacks goes; a person's line stays and gets `suggested`; the same words but for spaces and case suggest nothing; an emptied line of a person's stays empty with a suggestion; `typed` clears `from` and makes it a person's, and typing the same words changes nothing; `settle(true)` takes the suggestion with its page, `settle(false)` drops it; `briefTold` lists filled parts by title in order, and is "" for an empty brief.
+- [ ] Tests: untouched site lines are replaced; a site line the new draft lacks goes; a person's line stays and gets `suggested`; the same words but for spaces and case suggest nothing; an emptied line of a person's stays empty with a suggestion; `typedPart` clears `from` and makes it a person's, and typing the same words changes nothing; `settlePart(true)` takes the suggestion with its page, `settlePart(false)` drops it; `briefTold` lists filled parts by title in order, and is "" for an empty brief.
 - [ ] Watch them fail, write it, watch them pass, commit.
 
 ### Task 2: Drafting

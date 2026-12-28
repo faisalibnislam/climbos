@@ -541,6 +541,9 @@ export default defineSchema({
   reviewParts: defineTable({ review: v.id("reviews"), key: v.string(), body: v.string() }).index("by_review", ["review", "key"]),
   reviewShots: defineTable({ review: v.id("reviews"), name: v.string(), file: v.id("_storage") }).index("by_review", ["review"]).index("by_file", ["file"]),
 
+  /** The business brief of a project, its parts as JSON (`Brief` in the engine). `hold` is whoever drafts it from the website now. */
+  briefs: defineTable({ team: v.id("teams"), host: v.string(), body: v.string(), by: v.id("users"), updatedAt: v.number(), draftedAt: v.optional(v.number()), hold: v.optional(v.object({ id: v.string(), until: v.number() })) }).index("by_team_host", ["team", "host"]),
+
   shares: defineTable({ team: v.id("teams"), run: v.id("runs"), token: v.string(), by: v.optional(v.id("users")), createdAt: v.number(), /** A link to the combined report of a study; `run` is its first test. */ study: v.optional(v.string()),
     /** The report parts the link shows (see REPORT_PARTS in the engine). All of them when missing. */ parts: v.optional(v.array(v.string())), /** Of a battle: competitors are called “Competitor A” on the page, and no picture of them is shown. */ hidesNames: v.optional(v.boolean()) })
     .index("by_token", ["token"]).index("by_run", ["run"]).index("by_study", ["study"]).index("by_team", ["team", "createdAt"]),

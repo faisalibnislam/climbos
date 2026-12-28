@@ -10,6 +10,7 @@ import { type Budget, budget, some } from "./bodies";
 import { forget } from "./outcomes";
 import { dropHints } from "./hints";
 import { fail, normHost } from "./lib";
+import { dropBrief } from "./briefs";
 import { dropReviews, othersReview } from "./reviews";
 import { cleanName, isNamed, MOST_NAME, newKey } from "./namedRules";
 import { dropPanels, forgetMemories, othersPanel } from "./panels";
@@ -353,6 +354,7 @@ export const remove = internalMutation({
       for (const p of await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team._id).eq("host", host)).take(1000)) await ctx.db.delete(p._id);
       await dropHints(ctx, team._id, host);
       await dropReviews(ctx, team._id, host, now);
+      await dropBrief(ctx, team._id, host);
       const p = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host)).unique();
       if (p) await ctx.db.delete(p._id);
       if (done) continue;

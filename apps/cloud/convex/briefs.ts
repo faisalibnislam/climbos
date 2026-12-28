@@ -1,0 +1,83 @@
+// The business brief of a project (packages/engine/src/brief-parts.ts): what the owner says about the business, for the marketing critics. Simulated visitors never read it.
+import { BRIEF, type Brief, type BriefId, type Draft, mergeDraft, MOST_PART, settlePart, typedPart } from "@climbos/engine/brief-parts";
+import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import type { Role } from "./access";
+import { fail, MINUTE, normHost } from "./lib";
+import { mustExist } from "./named";
+import { isNamed } from "./namedRules";
+import { within } from "./reviews";
+import { hasRoom } from "./runs";
+
+type Ctx = QueryCtx | MutationCtx;
+/** How long whoever drafts has it to themselves. */
+const HELD = 3 * MINUTE;
+const where = { token: v.string(), team: v.id("teams"), host: v.string() }, part = v.string();
+const rowOf = (ctx: Ctx, team: Id<"teams">, host: string) => ctx.db.query("briefs").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host)).unique();
+const known = (id: string): BriefId => BRIEF.find((p) => p.id === id)?.id ?? fail("invalid", "That part doesn’t exist.");
+const readOf = (row: Doc<"briefs"> | null): Brief => (row ? (JSON.parse(row.body) as Brief) : {});
+const drafting = (row: Doc<"briefs"> | null) => (row?.hold?.until ?? 0) > Date.now();
+
+/** A project of a team that has the tool, and its brief if it has one. */
+async function found(ctx: Ctx, args: { token: string; team: Id<"teams">; host: string }, least: Role = "member") {
+  const m = await within(ctx, args.token, args.team, least), host = normHost(args.host);
+  if (host.length > 253 || !(isNamed(host) || /^[^\s\/~]+$/.test(host))) fail("invalid", "Choose a project first.");
+  await mustExist(ctx, m.team._id, host);
+  return { ...m, host, row: await rowOf(ctx, m.team._id, host) };
+}
+async function put(ctx: MutationCtx, f: Awaited<ReturnType<typeof found>>, more: Partial<Doc<"briefs">>) {
+  if (f.row) await ctx.db.patch(f.row._id, more); else await ctx.db.insert("briefs", { team: f.team._id, host: f.host, body: "{}", by: f.user._id, updatedAt: Date.now(), ...more });
+}
+
+export const get = internalQuery({
+  args: where,
+  handler: async (ctx, args) => {
+    const { host, row } = await found(ctx, args, "viewer"), by = row && (await ctx.db.get(row.by));
+    return { brief: readOf(row), updatedAt: row?.updatedAt ?? null, by: by?.name || by?.email || null, drafting: drafting(row), /** The website has been read for it, so an empty part is one it says nothing about. */ drafted: row?.draftedAt !== undefined, /** There is a website to read. */ website: !isNamed(host) };
+  },
+});
+/** What somebody typed into one part. The other parts stay as they are now, whatever that person's page still shows. */
+export const type = internalMutation({
+  args: { ...where, part, text: v.string() }, returns: v.null(),
+  handler: async (ctx, args) => {
+    const f = await found(ctx, args), id = known(args.part), old = readOf(f.row);
+    if (args.text.trim().length > MOST_PART) fail("invalid", `Keep each part to ${MOST_PART} letters.`);
+    const next = typedPart(old, id, args.text);
+    if (next !== old) await put(ctx, f, { body: JSON.stringify(next), by: f.user._id, updatedAt: Date.now() });
+    return null;
+  },
+});
+export const settle = internalMutation({
+  args: { ...where, part, use: v.boolean() }, returns: v.null(),
+  handler: async (ctx, args) => {
+    const f = await found(ctx, args), old = readOf(f.row), next = settlePart(old, known(args.part), args.use);
+    if (next !== old) await put(ctx, f, { body: JSON.stringify(next), by: f.user._id, updatedAt: Date.now() });
+    return null;
+  },
+});
+/** Takes the brief for one draft. False while somebody else drafts it. */
+export const begin = internalMutation({
+  args: { ...where, hold: v.string() }, returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const f = await found(ctx, args);
+    if (isNamed(f.host)) fail("invalid", "This project has no website to read. Fill the brief in yourself.");
+    if (drafting(f.row)) return false;
+    await hasRoom(ctx, f.team, f.user._id, 0);
+    await put(ctx, f, { hold: { id: args.hold, until: Date.now() + HELD } });
+    return true;
+  },
+});
+/** What the website says, over what is there now: somebody may have typed since it was begun. */
+export const keep = internalMutation({
+  args: { ...where, hold: v.string(), draft: v.string() }, returns: v.null(),
+  handler: async (ctx, args) => {
+    const f = await found(ctx, args);
+    if (f.row?.hold?.id !== args.hold) fail("gone", "Somebody else is drafting this brief now.");
+    if (args.draft.length > 50_000) fail("invalid", "That draft can’t be kept.");
+    await put(ctx, f, { body: JSON.stringify(mergeDraft(readOf(f.row), JSON.parse(args.draft) as Draft)), hold: undefined, draftedAt: Date.now(), by: f.user._id, updatedAt: Date.now() });
+    return null;
+  },
+});
+export const release = internalMutation({ args: { ...where, hold: v.string() }, returns: v.null(), handler: async (ctx, args) => { const f = await found(ctx, args); if (f.row?.hold?.id === args.hold) await ctx.db.patch(f.row._id, { hold: undefined }); return null; } });
+export async function dropBrief(ctx: MutationCtx, team: Id<"teams">, host: string) { const row = await rowOf(ctx, team, host); if (row) await ctx.db.delete(row._id); }

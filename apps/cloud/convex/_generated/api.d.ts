@@ -20,6 +20,7 @@ import type * as audiences from "../audiences.js";
 import type * as auth from "../auth.js";
 import type * as bodies from "../bodies.js";
 import type * as bots from "../bots.js";
+import type * as briefs from "../briefs.js";
 import type * as channels from "../channels.js";
 import type * as chats from "../chats.js";
 import type * as checks from "../checks.js";
@@ -117,6 +118,7 @@ declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   bodies: typeof bodies;
   bots: typeof bots;
+  briefs: typeof briefs;
   channels: typeof channels;
   chats: typeof chats;
   checks: typeof checks;

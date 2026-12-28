@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BRIEF, briefTold, mergeDraft, MOST_PART, settle, typed, type Brief, type Drafted } from "./brief-parts.ts";
+import { BRIEF, briefTold, mergeDraft, MOST_PART, settlePart, typedPart, type Brief, type Drafted } from "./brief-parts.ts";
 
 const page = "https://shop.example/", said = (text: string, quote = text): Drafted => ({ text, from: { url: page, quote } });
 
@@ -31,12 +31,12 @@ describe("a draft over a brief", () => {
 
 describe("what a person does", () => {
   const drafted: Brief = { sells: { text: "Rings", by: "site", from: { url: page, quote: "Rings" } } };
-  it("makes the line theirs, without the page it came from", () => { expect(typed(drafted, "sells", "  Rings and charms ")).toEqual({ sells: { text: "Rings and charms", by: "person" } }); });
-  it("changes nothing when the words are the same", () => { expect(typed(drafted, "sells", "Rings ")).toBe(drafted); expect(typed({}, "tone", " ")).toEqual({}); });
-  it("keeps the suggestion while they write their own", () => { expect(typed({ tone: { text: "", by: "person", suggested: said("Warm") } }, "tone", "Plain").tone).toEqual({ text: "Plain", by: "person", suggested: said("Warm") }); });
+  it("makes the line theirs, without the page it came from", () => { expect(typedPart(drafted, "sells", "  Rings and charms ")).toEqual({ sells: { text: "Rings and charms", by: "person" } }); });
+  it("changes nothing when the words are the same", () => { expect(typedPart(drafted, "sells", "Rings ")).toBe(drafted); expect(typedPart({}, "tone", " ")).toEqual({}); });
+  it("keeps the suggestion while they write their own", () => { expect(typedPart({ tone: { text: "", by: "person", suggested: said("Warm") } }, "tone", "Plain").tone).toEqual({ text: "Plain", by: "person", suggested: said("Warm") }); });
   it("uses a suggestion with the page it came from, or ignores it", () => {
     const b: Brief = { tone: { text: "Plain", by: "person", suggested: said("Warm") } };
-    expect(settle(b, "tone", true)).toEqual({ tone: { text: "Warm", by: "site", from: { url: page, quote: "Warm" } } }); expect(settle(b, "tone", false)).toEqual({ tone: { text: "Plain", by: "person" } }); expect(settle(drafted, "sells", true)).toBe(drafted);
+    expect(settlePart(b, "tone", true)).toEqual({ tone: { text: "Warm", by: "site", from: { url: page, quote: "Warm" } } }); expect(settlePart(b, "tone", false)).toEqual({ tone: { text: "Plain", by: "person" } }); expect(settlePart(drafted, "sells", true)).toBe(drafted);
   });
 });
 
