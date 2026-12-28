@@ -410,6 +410,8 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-28 (branch `launch`, not live yet): The pricing page no longer gives the same price twice when the $100 package hardly changes it, and its fallback for when the backend is away follows the recommended models and 40%.
+- 2026-12-28: Packages are sold at cost plus 40%, saved in Admin > Prices with the owner's choice between that and 40% of the price. $10 brings 1,280 credits, $30 4,000, $50 6,710 and $100 13,500.
 - 2026-12-28 (live, 93335533): Links that lead nowhere are kept with what their button says, told to the report's writer, and listed under Problems whether or not a visitor pressed one. An old problem with a link that still fails can't be called gone any more. Visitors to a website press the button for what they have made up their mind to get before they leave (engine 10, websites only).
 - 2026-12-28 (live, 93335533): Admin > Models and jobs: Recommended is now the cheap set (Haiku plays the visitors; Opus writes them, their reasons and the report; Sonnet does the rest), beside Lowest cost, Balanced and Most thorough. Each job names its recommended model, and the menu marks it. The built-in default follows it.
 - 2026-12-28: The owner made Haiku 5.5 play the visitors for every team, in Admin (live at once). Three tests repeated with Haiku cost $0.95 against $3.16 with Opus. It found the main problems on two sites and walked past a dead App Store button on the third, which led to the two changes above. Until then visits were 75% of what tests cost, the report 12% and checking it 10% (26 tests, $38.81).

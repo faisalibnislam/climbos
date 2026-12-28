@@ -26,10 +26,10 @@ beforeEach(() => { open.signUp = false; open.buying = true; });
 describe("what a test costs in dollars", () => {
   it("is worked out with the smallest package, and with the largest at the least", async () => {
     const all = await packs();
-    expect([dollarsOf(220, all), dollarsOf(390, all), dollarsOf(1700, all), dollarsOf(5, all)]).toEqual(["$2.20", "$3.90", "$17", "$0.10"]);
+    expect([dollarsOf(220, all), dollarsOf(390, all), dollarsOf(1700, all), dollarsOf(5, all)]).toEqual(["$1.80", "$3.10", "$13.30", "$0.10"]);
     // Rounded up, so it never says less than it takes.
-    expect([dollarsOf(390, all, 100), dollarsOf(880, all, 100), dollarsOf(1700, all, 100)]).toEqual(["$2.60", "$5.90", "$11.40"]);
-    expect([lessOf(all), ...all.map((p) => moreOf(all, p.price))]).toEqual([33, 0, 10, 20, 50]);
+    expect([dollarsOf(390, all, 100), dollarsOf(880, all, 100), dollarsOf(1700, all, 100)]).toEqual(["$2.90", "$6.60", "$12.60"]);
+    expect([lessOf(all), ...all.map((p) => moreOf(all, p.price))]).toEqual([5, 0, 4, 5, 5]);
   });
   it("follows the profit chosen in Admin, on every page that names a price", async () => {
     const at20 = [1500, 4660, 7830, 15_750]; away.packs = [10, 30, 50, 100].map((price, n) => ({ price, credits: at20[n]! }));
@@ -39,6 +39,13 @@ describe("what a test costs in dollars", () => {
       expect(ten.dollars).toBe(dollarsOf(ten.credits, all)); for (const n of ["1,500 credits", "4,660 credits", "7,830 credits", "15,750 credits"]) expect(text).toContain(n); expect(text).toMatch(/tests cost\s+4\s*% less/);
       expect(words(await html(Home()))).toContain(`A website test with 10 visitors costs about ${ten.dollars}`);
     } finally { away.packs = null; }
+  });
+  it("doesn't give the same price twice when the largest package hardly changes it, and says nothing when it changes nothing", async () => {
+    const [ten, text] = [(await prices())[1]!, words(await html(Pricing()))];
+    expect(ten.least).toBe(ten.dollars);
+    expect(text).toMatch(/With the \$100 package, tests cost 5% less\. A long/);
+    away.packs = [10, 30, 50, 100].map((price) => ({ price, credits: price * 100 }));
+    try { expect(words(await html(Pricing()))).not.toContain("% less"); } finally { away.packs = null; }
   });
   it("goes with every size on the pages", async () => {
     for (const s of await prices()) { expect(s.dollars).toBe(dollarsOf(s.credits, await packs())); expect(s.least).toBe(dollarsOf(s.credits, await packs(), 100)); }
@@ -55,7 +62,7 @@ describe("what a test costs in dollars", () => {
     const ten = (await prices())[1]!, text = words(await html(Pricing())), table = text.slice(text.indexOf("What a website test is likely to cost"));
     expect(text.indexOf(ten.dollars)).toBeGreaterThan(0);
     expect(text.indexOf(ten.dollars)).toBeLessThan(text.search(/credits?\b/));
-    expect(table.indexOf("$2.20")).toBeLessThan(table.indexOf("credits"));
+    expect(table.indexOf((await prices())[0]!.dollars)).toBeLessThan(table.indexOf("credits"));
   });
   it("is the first thing Questions answers", async () => {
     const ten = (await prices())[1]!, all = await html(All()), text = words(all);

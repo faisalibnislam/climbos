@@ -1,4 +1,5 @@
 // What the tests on these pages are likely to take, in credits. Worked out by the estimates New test uses, for works of a usual length, so no figure is typed by hand.
+import { RECOMMENDED } from "@/lib/presets";
 import "server-only";
 import { likelyVisit, pieces, sections, textSize, workFormOf, type ModelUse, type ReadPart, type Subject, type SubjectType, type WorkForm } from "@climbos/engine";
 import { partsAhead, type MediaKind } from "@climbos/engine/media";
@@ -10,7 +11,7 @@ import type { Path } from "../pages";
 import { SHOPS } from "./samples";
 
 /** climbOS's own choice of models, for when the backend can't be reached. Only the credits are ever shown. */
-export const USUAL: ModelUse = { people: "claude-haiku-5-5", prepare: "claude-sonnet-5-5", situations: "claude-haiku-5-5", visitors: "claude-opus-5-5", report: "claude-opus-5-5", check: "claude-opus-5-5", questions: "claude-sonnet-5-5", translate: "claude-sonnet-5-5" };
+export const USUAL: ModelUse = RECOMMENDED;
 /** What a new test starts with, and enough to compare groups. */
 export const PEOPLE = [10, 25] as const;
 export type Row = { what: string; credits: readonly [number, number] };

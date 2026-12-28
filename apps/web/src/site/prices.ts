@@ -11,11 +11,12 @@ export const SIZES = [[5, "A quick look at one page or flow"], [10, "What a new 
 /** The first and the last package, where a credit costs the most and the least. */
 export const SMALLEST = PACKS[0], LARGEST = PACKS.at(-1)!;
 export type Packs = { price: number; credits: number }[];
-/** What the packages brought before the platform owner chose a profit in Admin. Said only while climbOS can't be asked. */
-const BEFORE: Packs = PACKS.map((price) => ({ price, credits: creditsOf(price) }));
+/** The profit the platform owner chose in Admin on 2026-12-28. Said only while climbOS can't be asked. */
+const CHOSEN = 40;
+const LAST: Packs = PACKS.map((price) => ({ price, credits: creditsOf(price, CHOSEN) }));
 /** What the packages bring today, as chosen in Admin. */
-export const packs = unstable_cache(async (): Promise<Packs> => (await cloud("models.prices", {}).catch(() => null))?.packs ?? BEFORE, ["site-packs"], { revalidate: 300 });
-const brings = (all: Packs, price: number) => all.find((p) => p.price === price)?.credits ?? creditsOf(price);
+export const packs = unstable_cache(async (): Promise<Packs> => (await cloud("models.prices", {}).catch(() => null))?.packs ?? LAST, ["site-packs"], { revalidate: 300 });
+const brings = (all: Packs, price: number) => all.find((p) => p.price === price)?.credits ?? creditsOf(price, CHOSEN);
 /** Credits in dollars, bought with this package: "$3.90". Rounded up to ten cents, so it never says less than it takes. */
 export const dollarsOf = (credits: number, all: Packs, pack: number = SMALLEST) => { const tens = Math.ceil((credits * pack * 10) / brings(all, pack) - 1e-9); return `$${tens % 10 ? `${Math.floor(tens / 10)}.${tens % 10}0` : tens / 10}`; };
 /** How much less a credit costs with the largest package than with the smallest, in percent. */
