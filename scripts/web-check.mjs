@@ -179,6 +179,15 @@ async function main() {
   await visit("Schedules", "/app/schedules", () => page.getByRole("heading", { name: "Schedules" }));
   await visit("Settings", "/app/settings/account", () => page.getByRole("heading", { name: "Settings" }));
   await visit("Settings, branding", "/app/settings/branding", () => page.getByRole("heading", { name: "Your own address" }));
+  await visit("Audit requests, connections", "/app/requests?tab=connections", () => page.getByText("Connected by Airly with Allow"));
+  if (!(await page.getByText("Disconnected", { exact: true }).isVisible())) fail(where, "an app that gave its access back isn’t shown as disconnected");
+  // Another website asks to hand in audit requests. Allow sends the person back to it with a code. Nothing outside is really opened.
+  await visit("Allow audit requests", backend.connect, () => page.getByRole("heading", { name: "Connect Studio North?" }));
+  await context.route("https://airly.example/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<p>Back</p>" }));
+  await page.getByRole("button", { name: "Allow" }).click();
+  await page.waitForURL(/^https:\/\/airly\.example\/done\?/).catch(() => fail(where, "Allow didn’t lead back to the website"));
+  const back = new URL(page.url()).searchParams;
+  if (!back.get("code")?.startsWith("cos_cd_") || back.get("state") !== "s1") fail(where, "Allow led back without a code");
   await visit("The home page", "/", () => page.getByRole("heading", { level: 1 }));
   // Every page about a kind of test that is public in this build. Those of types that are still coming aren't linked, so they aren't opened either.
   await visit("Everything you can test", "/test", () => page.getByRole("heading", { level: 1 }));
@@ -190,4 +199,4 @@ let broke;
 await main().catch((e) => { broke = e instanceof Error ? e.message : String(e); });
 clearTimeout(timer);
 if (broke) wrong.push(broke);
-await end(wrong.length ? 1 : 0, wrong.length ? wrong.join("\n") : `New test, a report, the hill, People, Problems, Schedules and Settings are clean, and both files uploaded (${((Date.now() - began) / 1000).toFixed(1)} s).`);
+await end(wrong.length ? 1 : 0, wrong.length ? wrong.join("\n") : `New test, a report, the hill, People, Problems, Schedules, Settings and Audit requests are clean, and both files uploaded (${((Date.now() - began) / 1000).toFixed(1)} s).`);

@@ -8,7 +8,7 @@ import type { AddressInfo } from "node:net";
 import { convexTest } from "convex-test";
 import type { Id } from "../convex/_generated/dataModel";
 import { internal as i } from "../convex/_generated/api";
-import { b64url, totpAt } from "../convex/lib";
+import { b64url, sha256, totpAt } from "../convex/lib";
 import schema from "../convex/schema";
 import { createTeam } from "../convex/teams";
 
@@ -45,6 +45,18 @@ await t.run(async (c) => {
   for (const name of new Set(JSON.stringify(run).match(/[\w-]+\.(?:jpg|png)/g))) await c.db.insert("images", { run: id, name, file: screen });
 });
 
+// Another website that connected for audit requests with Allow, one whose access was given back, and one that only registered and wants to.
+const BACK = "https://airly.example/done", VERIFIER = "v".repeat(50);
+const { team } = await t.run(async (c) => { const user = (await c.db.query("users").withIndex("by_email", (q) => q.eq("email", EMAIL)).unique())!; await c.db.patch(user.lastTeam!, { doors: { api: true, mcp: true } }); return { team: user.lastTeam! }; });
+const registered = async (name: string) => (await t.mutation(i.keys.register, { name, redirects: [BACK], ip: "check" })).client;
+for (const name of ["Airly", "Old agency site"]) {
+  const client = await registered(name), { code } = await t.mutation(i.keys.approve, { token: signed.token, team, client, redirect: BACK, challenge: await sha256(VERIFIER), scopes: ["requests:write"] }), got = await t.mutation(i.keys.exchange, { kind: "code", secret: code, client, redirect: BACK, verifier: VERIFIER });
+  if (!got.ok) throw new Error("The connection wasn't made");
+  if (name === "Airly") await t.mutation(i.intake.setHook, { token: got.access, url: "https://airly.example/hook" });
+  else await t.mutation(i.keys.giveBack, { secret: got.refresh });
+}
+const connect = `/connect?${new URLSearchParams({ response_type: "code", client_id: await registered("Studio North"), redirect_uri: BACK, code_challenge: await sha256(VERIFIER), code_challenge_method: "S256", scope: "requests:write", state: "s1" })}`;
+
 /** One call at a time: the database in memory takes no two at once. */
 let line: Promise<unknown> = Promise.resolve();
 const inTurn = <T>(go: () => Promise<T>): Promise<T> => { const next = line.then(go, go); line = next.catch(() => {}); return next; };
@@ -64,4 +76,4 @@ const server = createServer((q, r) => void (async () => {
   say(a.status, a.headers.get("content-type") ?? "application/json", await a.text());
 })().catch((e: unknown) => { console.error(e); r.writeHead(500).end(); }));
 if (!SECRET) throw new Error("WEB_SECRET is not set");
-server.listen(0, "127.0.0.1", () => console.log(JSON.stringify({ port: (server.address() as AddressInfo).port, token: signed.token, run: run.id, finding: run.analysis.findings[0]!.title, visitor: run.setup.personas[0]!.name })));
+server.listen(0, "127.0.0.1", () => console.log(JSON.stringify({ port: (server.address() as AddressInfo).port, token: signed.token, connect, run: run.id, finding: run.analysis.findings[0]!.title, visitor: run.setup.personas[0]!.name })));
