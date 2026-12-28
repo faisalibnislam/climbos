@@ -2,6 +2,11 @@
 
 climbOS 1.5.14 and older were a different app for leads and outreach. They are in this repository's history up to the tag `mac-v1.5.14`.
 
+## 1.8.2
+
+- Tests on this Mac report links that lead nowhere, with the words of each link and where it goes. The report no longer depends on a visitor happening to press one.
+- A visitor who decides to buy, try or book something presses that button before leaving, so a broken one is noticed.
+
 ## 1.8.1
 
 - The Report menu follows the new report page: Summary, Problems, People, Pages, Grade and Compare.
