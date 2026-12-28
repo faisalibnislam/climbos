@@ -1,6 +1,7 @@
 // Judges what the browser measured on a few pages, without Claude.
 import { one } from "./figures.ts";
-import type { Check, CheckArea, CheckResult, PageSpeed, Place } from "./types.ts";
+import type { Check, CheckArea, CheckResult, DeadLink, PageSpeed, Place } from "./types.ts";
+import { cutUnits } from "./post.ts";
 
 export type Link = { href: string; text: string; nav: boolean };
 export type Measured = {
@@ -42,9 +43,18 @@ export function pagesToVisit(links: Link[], home: string, limit: number, skip: I
 /** Up to 60 links to test, each once. */
 export const linksToCheck = (links: Link[]) => [...new Set(links.map((l) => l.href.split("#")[0]!))].filter((h) => h && !RISKY.test(h) && URL.canParse(h)).slice(0, 60);
 
+const failed = (a: { url: string; status: number }, home?: string) => a.status === 404 || a.status === 410 || (!!home && a.status >= 500 && a.status < 600 && a.status !== 503 && sameSite(a.url, home));
+/** The links that lead nowhere, each once, with what its button says and in how many places it is. The most met come first. */
+export function deadLinks(links: Link[], answers: { url: string; status: number }[], home?: string): DeadLink[] {
+  return answers.filter((a) => failed(a, home)).map(({ url, status }) => {
+    const met = links.filter((l) => l.href.split("#")[0] === url);
+    return { url, status, text: cutUnits(met.map((l) => l.text.replace(/\s+/g, " ").trim()).find(Boolean) ?? "", 60), count: met.length };
+  }).sort((a, b) => b.count - a.count || (a.url < b.url ? -1 : 1));
+}
+
 /** Sorts link answers. 0 means no answer. Many sites refuse automated requests or answer them with an error of their own (LinkedIn 999, Amazon 503), so those say nothing about the link itself. A server error counts only on `home`, the tested site. */
 export function judgeLinks(answers: { url: string; status: number }[], home?: string) {
-  const bad = (a: { url: string; status: number }) => a.status === 404 || a.status === 410 || (!!home && a.status >= 500 && a.status < 600 && a.status !== 503 && sameSite(a.url, home));
+  const bad = (a: { url: string; status: number }) => failed(a, home);
   return { tested: answers.length, broken: answers.filter(bad).map((a) => `${a.status}: ${a.url}`).sort(), unclear: answers.filter((a) => !bad(a) && (a.status === 0 || a.status >= 400)).length };
 }
 

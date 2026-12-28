@@ -1,10 +1,11 @@
-// The recorded requests are from before engine 4. This undoes exactly what engines 4, 6, 7 and 9 changed on purpose, so the recordings still catch anything else.
+// The recorded requests are from before engine 4. This undoes exactly what engines 4, 6, 7, 9 and 10 changed on purpose, so the recordings still catch anything else.
 import { closingAsks, firstAsk, text } from "../src/index.ts";
 
 const inside = (s: string) => JSON.stringify(s).slice(1, -1);
 const words: [string | RegExp, string][] = [
   [inside(`\n\n${firstAsk}`), ""], [inside(closingAsks(undefined)), ""], [`,"expects":${JSON.stringify({ type: "string", description: text.site.expects })}`, ""],
   [`,${JSON.stringify(text.site.interview).slice(1, -1)}`, ""], [Object.keys(text.site.interview).map((k) => `,"${k}"`).join(""), ""],
+  [/- When they make up their mind to get, .*?say so and go\.\\n/g, ""],
   [/- Say what this person would think\. They owe .*?say that just as plainly\.\\n/g, inside('- Say what this person would think, whether good, bad or indifferent. Don\'t be kind to the site and don\'t hunt for faults. "It\'s fine" is a useful answer.\n')],
   ["Count that step as done, not the whole visit: they can still leave without what they came for.", "Count it as done."],
   [". Only someone who got what they came for picks satisfied or task_done. Someone who leaves with an important question open picks what put them off", ""],

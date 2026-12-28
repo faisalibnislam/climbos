@@ -30,9 +30,9 @@ test("every model that can be chosen has the same name and prices on the page an
   expect(models.map(({ id, title }) => ({ id, title, ...priceOf(id) }))).toEqual(Object.entries(MODELS).map(([id, { title, input, output, cacheRead }]) => ({ id, title, input, output, cacheRead })));
   expect(models.map((m) => m.title)).toEqual(["Claude Fable 5.2", "Claude Opus 5.6", "Claude Opus 5.5", "Claude Sonnet 5.6", "Claude Sonnet 5.5", "Claude Haiku 5.5"]);
 });
-test("Balanced and Recommended start with the newest models", () => {
+test("Recommended, Balanced and Most thorough start with the newest models", () => {
   const picked: ModelUse[] = [], page = ModelJobs({ use, onChange: (u) => picked.push(u), disabled: false, note: "", visitors: 7 });
   const presses = (n: unknown): (() => void)[] => (Array.isArray(n) ? n.flatMap(presses) : n && typeof n === "object" && "props" in n ? (((p) => [...(typeof p.onClick === "function" ? [p.onClick as () => void] : []), ...presses(p.children)]) as (p: Record<string, unknown>) => (() => void)[])((n as { props: Record<string, unknown> }).props) : []);
   for (const press of presses(page)) press();
-  expect(picked.map((u) => [u.visitors, u.report, u.prepare])).toEqual([["claude-haiku-5-5", "claude-sonnet-5-6", "claude-sonnet-5-6"], ["claude-sonnet-5-6", "claude-opus-5-6", "claude-sonnet-5-6"], ["claude-opus-5-6", "claude-opus-5-6", "claude-sonnet-5-6"]]);
+  expect(picked.map((u) => [u.visitors, u.report, u.prepare])).toEqual([["claude-haiku-5-5", "claude-sonnet-5-6", "claude-sonnet-5-6"], ["claude-haiku-5-5", "claude-opus-5-6", "claude-sonnet-5-6"], ["claude-sonnet-5-6", "claude-opus-5-6", "claude-sonnet-5-6"], ["claude-opus-5-6", "claude-opus-5-6", "claude-sonnet-5-6"]]);
 });

@@ -5,7 +5,7 @@ import { inTest, jobs, likelyVisit, model, models, type Job, type ModelUse } fro
 import type { Figures } from "@/lib/costs";
 import { About } from "@/lib/format";
 import { siteCost, type Costs } from "@/lib/more-cost";
-import { PRESETS } from "@/lib/presets";
+import { PRESETS, RECOMMENDED } from "@/lib/presets";
 import { Card, Pad, Row, Select, Tip } from "@/ui/kit";
 
 const usd = (v: number) => `$${v > 0 && v < 0.001 ? "0.001" : v < 0.1 ? v.toFixed(3) : v.toFixed(2)}`;
@@ -18,10 +18,10 @@ export function ModelJobs({ use, onChange, disabled, note, costs, amounts, visit
   const cost = (dollars: number | undefined, units: number | undefined) => units === undefined ? <span className="text-fg-2">…</span> : <span className="text-right tabular-nums">{dollars !== undefined ? <>{usd(dollars)} at Anthropic<span className="block text-fg-2">{About(units)}</span></> : About(units)}</span>, rows = (list: Job[]) => list.map((id) => {
     const j = jobs.find((x) => x.id === id)!, was = spent?.[id];
     return (
-      <Row key={id} title={j.title} note={<>{j.note} <span className="whitespace-nowrap">{j.suits}.</span></>}>
+      <Row key={id} title={j.title} note={<>{j.note} <span className="whitespace-nowrap">{model(RECOMMENDED[id]).title.replace("Claude ", "")} is recommended.</span></>}>
         {spent && (was ? <Tip text={`${was.calls.toLocaleString()} ${was.calls === 1 ? "request" : "requests"}`}><span tabIndex={0} className="w-20 text-right tabular-nums text-fg-2">{usd(was.cost / 1e6)}</span></Tip> : <span className="w-20 text-right tabular-nums text-fg-2">–</span>)}
         {amounts !== undefined && <span className="w-16 text-right tabular-nums">{amounts ? usd(amounts.jobs[id]) : "…"}</span>}
-        <Select label={j.title} className="w-44" disabled={disabled} value={use[id]} options={models.map((m) => m.id)} title={(x) => model(x).title} onChange={(x) => onChange({ ...use, [id]: x })} />
+        <Select label={j.title} className="w-44" disabled={disabled} value={use[id]} best={RECOMMENDED[id]} options={models.map((m) => m.id)} title={(x) => model(x).title} onChange={(x) => onChange({ ...use, [id]: x })} />
       </Row>
     );
   });

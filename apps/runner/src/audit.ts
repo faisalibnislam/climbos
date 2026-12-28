@@ -1,7 +1,7 @@
 // Measures the site itself, without Claude: the home page on desktop and phone, and pages linked from it.
 // Five pages unless the test asks for more; a longer crawl stays on the same site and respects robots.txt.
 import { REFUSES } from "@climbos/cloud/robots";
-import { accessOf, cutUnits, extraChecks, judge, judgeLinks, linksToCheck, pagesOf, pagesToVisit, robotsRules, sameSite, speedScript, text, translatedChecks, trustSigns, USUAL_PAGES, type Auditor, type Link, type Measured, type PageSpeed, type Setup } from "@climbos/engine";
+import { accessOf, cutUnits, deadLinks, extraChecks, judge, judgeLinks, linksToCheck, pagesOf, pagesToVisit, robotsRules, sameSite, speedScript, text, translatedChecks, trustSigns, USUAL_PAGES, type Auditor, type Link, type Measured, type PageSpeed, type Setup } from "@climbos/engine";
 import type { Browser as Engine } from "playwright";
 import { CannotOpen, CloudBrowser } from "./browser.ts";
 import { Gather } from "./extra.ts";
@@ -134,9 +134,10 @@ export const auditor = (engine: Engine, proxy: Proxy, from: Reach = {}, signIn: 
     const waiting = linksToCheck(links), answers: { url: string; status: number }[] = [];
     await Promise.all(Array.from({ length: 6 }, async () => { for (let l = waiting.shift(); l && !signal.aborted; l = waiting.shift()) { const status = await linkStatus(l, text.agents.desktop, reach); if (status >= 0) answers.push({ url: l, status }); } }));
     signal.throwIfAborted();
+    const dead = deadLinks(links, answers, url);
     const errors = [...new Set([...desktop.errors, ...phone.errors])].sort();
     progress("Checking forms, cookies and the keyboard");
     const extra = await more.finish({ url, desktop, engine, proxy, reach, signal, signedIn: signIn !== null, speedKey, manners }), trust = trustSigns(extra.facts);
-    return { audit: { pages, checks: [...judge(measured, onPhone, judgeLinks(answers, url), errors, speed), ...extraChecks(extra), ...(translated ? translatedChecks(translated, pages.map((p) => ({ url: p.url, text: p.text, lang: langs.get(p.url) ?? null }))) : [])], ...(extra.rules ? { access: accessOf(extra) } : { accessMissed: true }), ...(trust ? { trust } : {}), ...(speed.length ? { speed } : {}) }, homeDesktop, homePhone };
+    return { audit: { pages, checks: [...judge(measured, onPhone, judgeLinks(answers, url), errors, speed), ...extraChecks(extra), ...(translated ? translatedChecks(translated, pages.map((p) => ({ url: p.url, text: p.text, lang: langs.get(p.url) ?? null }))) : [])], ...(dead.length ? { dead } : {}), ...(extra.rules ? { access: accessOf(extra) } : { accessMissed: true }), ...(trust ? { trust } : {}), ...(speed.length ? { speed } : {}) }, homeDesktop, homePhone };
   } finally { await Promise.allSettled([desktop.close(), phone.close()]); }
 };

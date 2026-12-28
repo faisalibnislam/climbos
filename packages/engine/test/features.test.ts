@@ -27,13 +27,13 @@ describe("own language", () => {
   test("nothing changes for anyone unless it is asked for", async () => {
     const plain = await play(hana), english = await play(maya, true);
     expect(plain.first.tools[0]).toEqual(E.KINDS.website!.act);
-    expect(plain.first.system.map((b) => b.text)).toEqual([E.study, E.person(hana, plain.visit.device)]);
+    expect(plain.first.system.map((b) => b.text)).toEqual([E.kindOf({}).study, E.person(hana, plain.visit.device)]);
     expect([plain.locale, english.locale]).toEqual([undefined, undefined]);
     expect(english.first.tools[0]).toEqual(E.KINDS.website!.act);
   });
   test("a visitor thinks in their language, and the shared first block stays the same", async () => {
     const { visit, first, locale } = await play(hana, true);
-    expect(first.system[0]!.text).toBe(E.study);
+    expect(first.system[0]!.text).toBe(E.kindOf({}).study);
     expect(first.system[1]!.text).toBe(E.person(hana, visit.device) + E.thinking(hana));
     expect(visit.steps[0]!.act).toMatchObject({ comment: "Not for me", own_words: "私向きじゃない" });
     expect([locale, E.localeOf(priya), E.localeOf({ ...priya, language: "Spanish", country: "Mexico" }), E.localeOf({ ...priya, language: "Klingon" })]).toEqual(["ja", "ml", "es-MX", "en-US"]);

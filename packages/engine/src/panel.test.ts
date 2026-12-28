@@ -85,7 +85,7 @@ describe("what a returning person is told", () => {
 
   it("the prompts' mark is the same with and without memories", () => {
     for (const subject of [undefined, social]) expect(E.promptsMark({ ...run.setup, subject, remembers: { [first.persona.id]: [LINE] } })).toBe(E.promptsMark({ ...run.setup, subject }));
-    expect(E.promptsMark({ ...run.setup, remembers: {} })).toBe("f3c9bfdaa77107fe");
+    expect(E.promptsMark({ ...run.setup, remembers: {} })).toBe("bfa472b64cb844fa");
   });
 });
 

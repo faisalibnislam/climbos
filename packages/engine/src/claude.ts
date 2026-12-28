@@ -7,7 +7,7 @@ export const models = shared.models as Model[];
 /** The jobs Claude does. Each can have its own model. */
 export type Job = "people" | "prepare" | "situations" | "visitors" | "report" | "check" | "questions" | "translate";
 export type ModelUse = Record<Job, string>;
-export const jobs = shared.jobs as { id: Job; title: string; note: string; /** For whoever chooses. */ suits: string }[];
+export const jobs = shared.jobs as { id: Job; title: string; note: string }[];
 /** A chat app plays the visitors on its own plan, so climbOS counts no cost. */
 export const chatApp = (id: string) => (id.startsWith("chat/") ? id.slice(5) : null);
 /** An unknown model (such as a fallback) is named and priced as Opus, so the spend meter errs high. */

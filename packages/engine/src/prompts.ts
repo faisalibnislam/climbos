@@ -103,7 +103,7 @@ export const stoppedByRobots = "\n\nA check for robots stopped the study's brows
 export const study = text.study;
 
 /** Goes up when the engine changes in a way that can change results. 1 is WebGrade's own. */
-export const ENGINE_VERSION = 9;
+export const ENGINE_VERSION = 10;
 /** Who the mark is made with. Fixed, so new people in the groups never change the mark of words that stayed the same. */
 const SAMPLE: Persona = { id: "builtin-01", name: "Maya Thompson", age: 22, gender: "Woman", country: "United States", language: "English", english: "native", occupation: "university student", income: "low", temperament: "Impatient and always comparing prices. Skims, and closes tabs without a second thought.", attention: 30, curiosity: 62, device: "phone", face: "08250", frustrationTolerance: 35, impulsiveness: 68, media: {"adBlocker": true, "inbox": "busy", "networks": ["instagram", "tiktok", "youtube"]}, need: "none", patience: 30, priceSensitivity: 88, reading: 25, riskTolerance: 55, techSkill: 78, trustThreshold: 45 };
 /** A short name for the exact words visitors and the report are given. It changes when any of them do. Each kind marks its own words. */

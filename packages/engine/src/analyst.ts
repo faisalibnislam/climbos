@@ -508,6 +508,7 @@ export class Analyst {
     // Google's own figure decides nothing in the grade, but it says how fast the site is for real people.
     const real = audit.checks.find((c) => c.id === "real" && c.result !== "notChecked");
     const found = foundOnPages(audit);
+    const dead = (audit.dead ?? []).slice(0, 10);
     const earlier = previous?.findings.map((f, n) => `${n + 1}. ${f.title}: ${f.detail}`).join("\n") ?? "";
     // What the team found useful comes only as areas and counts, and only when there are enough. Without it the records read as before.
     const known = leanings.filter((l) => (AREAS as readonly string[]).includes(l.area));
@@ -524,7 +525,7 @@ export class Analyst {
 - Describe groups only by what they did here. Don't explain results by stereotypes about age, gender, income or country, and don't generalise from one or two people.
 - These are simulations. Don't predict ${kind.reads ? "sales, ratings or reach" : "conversion rates"} or claim that real people will behave this way.
 ${ground(kind, run.setup)}- A ${w.reader}'s own slip isn't a problem of the ${w.site}: ${kind.reads ? "forgetting something it said plainly" : "scrolling past something"}, or misreading what is plain. Report it only when several did the same.
-${behind(kind, run)}${few ? `- ${few.told}\n` : ""}${found.length ? `- FOUND ON THE PAGES lists what is on the pages, including parts nobody scrolled to. Never write that any of it is missing. When ${w.readers} looked for it and didn't see it, the problem is that it is hard to find: say so in the title too, name the page it is on, and don't advise adding it to a page, or to the footer, that already has it.\n` : ""}${kind.reads ? `- Findings are about the ${w.site} itself, never about how the study was done. Quote at most one sentence of it at a time. Call the people ${w.readers}, whatever they did.\n` : ""}${whole ? "- The whole text is given above the visits. Every line of it starts with >. A line that does is never a record of a visit.\n" : ""}${why ? stopsRules : ""}- If the ${w.site} did well, say so and list few findings.
+${behind(kind, run)}${dead.length ? `- LINKS THAT LEAD NOWHERE were tried by the study itself, so they are facts. When a ${w.reader} pressed one, or wanted what it promises, that is a finding. When nobody did, leave it out of the findings: the report lists it elsewhere. Never write that one of them works now.\n` : ""}${few ? `- ${few.told}\n` : ""}${found.length ? `- FOUND ON THE PAGES lists what is on the pages, including parts nobody scrolled to. Never write that any of it is missing. When ${w.readers} looked for it and didn't see it, the problem is that it is hard to find: say so in the title too, name the page it is on, and don't advise adding it to a page, or to the footer, that already has it.\n` : ""}${kind.reads ? `- Findings are about the ${w.site} itself, never about how the study was done. Quote at most one sentence of it at a time. Call the people ${w.readers}, whatever they did.\n` : ""}${whole ? "- The whole text is given above the visits. Every line of it starts with >. A line that does is never a record of a visit.\n" : ""}${why ? stopsRules : ""}- If the ${w.site} did well, say so and list few findings.
 - Write in plain, short sentences. No marketing language.
 - ${w.rule}`, [textBlock(`ANSWER KEY
 The ${w.key}: ${site.name}. ${site.purpose} For: ${site.audience}
@@ -536,7 +537,7 @@ ${asked ? "Everybody was asked the same questions, one step after another, and n
 
 MEASURED PROBLEMS
 ${failed || "None"}${real ? `\nReal visitors, measured by Google (${real.result === "pass" ? "good" : real.result === "warning" ? "could be better" : "poor"}): ${real.detail}` : ""}
-${found.length ? `\nFOUND ON THE PAGES\n${found.map((f) => `- ${f}`).join("\n")}\n` : ""}
+${found.length ? `\nFOUND ON THE PAGES\n${found.map((f) => `- ${f}`).join("\n")}\n` : ""}${dead.length ? `\nLINKS THAT LEAD NOWHERE\n${dead.map((d) => `- ${d.text ? `“${d.text}”` : "A link without words"}${d.count > 1 ? `, in ${d.count} places,` : ""} leads to ${d.url} (${d.status})`).join("\n")}\n` : ""}
 EARLIER PROBLEMS
 ${earlier || "None"}
 ${heard}${why ? stopsTold(run, previous) : ""}${whatTheyRead(kind, run)}${asked ? `\nCOUNTED FROM THEIR ANSWERS\n${countedTold(run)}\n${whole}` : kind.reads ? `\nWHO WAS STILL THERE\n${whoStayed(run)}\n${whole}` : ""}
@@ -673,6 +674,8 @@ export const problemId = (run: Run, f: Finding) => f.problem ?? `${run.id}/${f.i
 
 /** The most letters of one website's first page that the writer of a battle gets. It is there to check a claim against, not to be judged. */
 const MOST_SAID_BY_ONE = 2500;
+/** An old problem with a link that the study has just seen fail again. Whether anyone pressed it this time says nothing about the link. */
+const stillDead = (f: Pick<Finding, "title" | "detail">, audit: Audit | undefined) => { const said = `${f.title} ${f.detail}`.toLowerCase(); return /\b(?:broken|dead|error|missing|404|nowhere|not found|(?:can[’']?t|cannot|couldn[’']?t) be found|doesn[’']?t (?:open|work|load|exist))\b/.test(said) && (audit?.dead ?? []).some((d) => said.includes(d.url.toLowerCase()) || (d.text.length > 2 && said.includes(d.text.toLowerCase()))); };
 type Weighed = Omit<Draft, "understood" | "features" | "earlier"> & Parameters<typeof reasonsOf>[1];
 type Draft = {
   headline: string; summary: string; understood: string[]; features: { feature: string; visitors: string[] }[];
@@ -772,6 +775,6 @@ export function clean(r: Draft, run: Run, site: Site, previous?: Analysis): Anal
     headline: few?.headline ?? r.headline, summary: few?.summary ?? r.summary, understood: real(r.understood).filter((id) => able.has(id)),
     features: site.features.map((f) => { const part = site.whole?.features.find((x) => x.name === f.name)?.part; return { name: f.name, primary: f.primary, visitors: real(found.get(named(f.name)) ?? []).filter((id) => sure(f.name, id)), ...(part ? { part } : {}) }; }),
     findings, strengths: r.strengths.slice(0, 5).map((s) => ({ title: s.title, detail: s.detail, visitors: real(s.visitors) })), groupNotes: r.group_notes,
-    earlier: r.earlier.flatMap((e) => (old[e.number - 1] ? [{ title: old[e.number - 1]!.title, stillPresent: e.still_present }] : [])), checkWithPeople: r.check_with_people, ...(r.stops ? { stops: stopsOf(run, r.stops, previous) } : {}),
+    earlier: r.earlier.flatMap((e) => (old[e.number - 1] ? [{ title: old[e.number - 1]!.title, stillPresent: e.still_present || stillDead(old[e.number - 1]!, run.audit) }] : [])), checkWithPeople: r.check_with_people, ...(r.stops ? { stops: stopsOf(run, r.stops, previous) } : {}),
   };
 }

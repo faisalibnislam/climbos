@@ -58,7 +58,7 @@ describe("built-in work and media profiles", () => {
     for (const p of E.builtIn.flatMap((g) => g.people)) expect([p.id, E.wrongWords(p.temperament)]).toEqual([p.id, null]);
   });
   it("website and page words are unchanged", () => {
-    expect(E.promptsMark()).toBe("f3c9bfdaa77107fe");
+    expect(E.promptsMark()).toBe("bfa472b64cb844fa");
     expect(E.promptsMark({ subject: { type: "page", title: "", files: [], fields: {} } } as unknown as E.Setup)).toBe("b48ff97d34013529");
   });
 });

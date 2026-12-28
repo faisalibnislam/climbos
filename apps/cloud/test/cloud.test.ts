@@ -331,7 +331,7 @@ describe("teams", () => {
     const a = await join(t, "ann@example.com"), boss = await join(t, "boss@climbos.test", "Boss");
     const all = (id: string) => ({ people: id, prepare: id, visitors: id, report: id }), see = async () => { const r = await t.query(i.teams.get, { token: a.token, team: a.team }); return [r.models, r.ownModels, r.use.visitors]; };
     const ann = (await t.query(i.teams.get, { token: a.token, team: a.team })).people[0]!.id, mine = { token: a.token, team: a.team, use: all("claude-haiku-5-5") };
-    expect(await see()).toEqual([false, false, "claude-opus-5-5"]);
+    expect(await see()).toEqual([false, false, "claude-haiku-5-5"]);
     expect(await code(t.query(i.models.get, { token: a.token }))).toBe("not_found");
     expect(await code(t.mutation(i.models.set, { token: a.token, use: all("claude-haiku-5-5") }))).toBe("not_found");
     expect(await code(t.mutation(i.models.setForTeam, mine))).toBe("forbidden");

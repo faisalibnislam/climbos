@@ -112,7 +112,7 @@ export function Search({ value, onChange, placeholder, className, ...p }: { valu
 
 const popup = "pop z-50 max-h-(--available-height) overflow-y-auto rounded-card bg-surface p-1 text-ui text-fg shadow-md outline-none";
 const item = "flex min-h-8 w-full cursor-default select-none items-center gap-2 rounded-chip px-2 py-1 outline-none data-highlighted:bg-hover data-disabled:opacity-45";
-export function Select<T extends string | number>({ label, value, options, title, note, onChange, className, disabled }: { label: string; value: T; options: readonly T[]; title: (v: T) => string; /** A line under each choice in the list. */ note?: (v: T) => string; onChange: (v: T) => void; className?: string; disabled?: boolean }) {
+export function Select<T extends string | number>({ label, value, options, title, best, note, onChange, className, disabled }: { label: string; value: T; options: readonly T[]; title: (v: T) => string; /** The choice for whoever isn’t sure. The list says so beside it. */ best?: T; /** A line under each choice in the list. */ note?: (v: T) => string; onChange: (v: T) => void; className?: string; disabled?: boolean }) {
   return (
     <BaseSelect.Root value={value} onValueChange={(v) => { if (v !== null) onChange(v as T); }} disabled={disabled}>
       <BaseSelect.Trigger aria-label={label} className={cx(look({}), "max-w-full !justify-between active:scale-100", className ?? "w-55")}>
@@ -121,7 +121,7 @@ export function Select<T extends string | number>({ label, value, options, title
       <BaseSelect.Portal>
         <BaseSelect.Positioner sideOffset={4} alignItemWithTrigger={false} className="z-50">
           <BaseSelect.Popup aria-label={label} className={cx(popup, "min-w-(--anchor-width) max-h-[min(360px,var(--available-height))] overflow-y-auto", note && "w-80")}>
-            {options.map((o) => <BaseSelect.Item key={o} value={o} className={cx(item, note && "!h-auto py-1.5")}>{note ? <span className="min-w-0 flex-1"><BaseSelect.ItemText className="block">{title(o)}</BaseSelect.ItemText><span className="block text-caption text-fg-2">{note(o)}</span></span> : <BaseSelect.ItemText className="flex-1">{title(o)}</BaseSelect.ItemText>}<BaseSelect.ItemIndicator><Icon name="check" size={12} className="text-sage" /></BaseSelect.ItemIndicator></BaseSelect.Item>)}
+            {options.map((o) => <BaseSelect.Item key={o} value={o} className={cx(item, note && "!h-auto py-1.5")}>{note ? <span className="min-w-0 flex-1"><BaseSelect.ItemText className="block">{title(o)}</BaseSelect.ItemText><span className="block text-caption text-fg-2">{note(o)}</span></span> : <BaseSelect.ItemText className="flex-1">{title(o)}{o === best && <span className="text-fg-2"> (recommended)</span>}</BaseSelect.ItemText>}<BaseSelect.ItemIndicator><Icon name="check" size={12} className="text-sage" /></BaseSelect.ItemIndicator></BaseSelect.Item>)}
           </BaseSelect.Popup>
         </BaseSelect.Positioner>
       </BaseSelect.Portal>

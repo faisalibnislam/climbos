@@ -1,7 +1,7 @@
 "use client";
 // The Problems tab of a report, laid out like a mail app: every problem in a list, and the chosen one with its fix and its proof beside it.
 import { useEffect, useMemo, useState } from "react";
-import { byParts, completed, countedIn, inParts, lookedAt, partName, partsOf, reportWords, title, unmet, unsureNote, why, type Finding, type Run, type Severity } from "@climbos/engine";
+import { byParts, completed, countedIn, inParts, lookedAt, partName, partsOf, reportWords, title, unmet, unsureNote, why, type DeadLink, type Finding, type Run, type Severity } from "@climbos/engine";
 import { useData } from "@/lib/call";
 import { filedAs } from "@/lib/called";
 import { findingsCsv, groupFindings, type By } from "@/lib/findings";
@@ -63,16 +63,27 @@ const RANKS: Severity[] = ["critical", "high", "medium", "low"], BY: Record<By, 
 const PART: Record<string, IconName> = { "what-stops-people-buying": "hand", "promised-and-found": "code-compare" };
 /** What can be chosen in the list: a problem, one that couldn't be confirmed, or a chart about what holds people back. */
 type Entry = { id: string; finding?: Finding; unsure?: boolean; name: string };
+const DEAD = "dead-links";
+const deadTitle = (n: number) => (n === 1 ? "1 link leads nowhere" : `${n} links lead nowhere`);
+/** Links the study tried itself. They are here whether or not a visitor pressed one. */
+export function DeadLinks({ links }: { links: DeadLink[] }) {
+  return (
+    <article className="flex max-w-[72ch] flex-col gap-4"><LetterTitle>{deadTitle(links.length)}</LetterTitle>
+      <p className="text-fg-2">climbOS opened the links on your pages. {links.length === 1 ? "This one answers" : "These answer"} with an error, so anyone who presses {links.length === 1 ? "it" : "one"} is stuck there.</p>
+      <ul className="divide-y divide-line-2 rounded-card border border-line-2 bg-surface">{links.map((l) => <li key={l.url} className="flex flex-col gap-0.5 px-4 py-3"><span className="break-words font-medium">{l.text ? `“${l.text}”` : "A link without words"}</span><a href={l.url} target="_blank" rel="noopener noreferrer nofollow" className="break-all text-meta text-fg-2 underline underline-offset-2 hover:text-fg">{l.url}</a><span className="text-meta text-fg-2">Error {l.status}{l.count > 1 ? `, in ${l.count} places` : ""}</span></li>)}</ul>
+    </article>
+  );
+}
 export const inkOf = { red: "text-red", amber: "text-amber", gray: "text-fg-2" } as const;
 /** The charts of this tab by name, from the engine's own headings. */
 const partsIn = (html: string) => [...html.matchAll(/<section id="([\w-]+)"[^>]*><h2>(.*?)<\/h2>/g)].map((m) => ({ id: m[1]!, name: m[2]!.replace(/<[^>]+>/g, "") }));
 
 export function ProblemsTab({ run, id, html, go }: { run: Run; id: string; /** What stops people buying, and what was promised and found. */ html: string; go: Go }) {
-  const all = useMemo(() => run.analysis?.findings ?? [], [run]), unsure = useMemo(() => run.analysis?.unsure ?? [], [run]), charts = useMemo(() => partsIn(html), [html]), n = completed(run).length, w = wordsOf(run.setup), failed = run.audit?.checks.filter((c) => c.result === "fail").length ?? 0;
+  const all = useMemo(() => run.analysis?.findings ?? [], [run]), unsure = useMemo(() => run.analysis?.unsure ?? [], [run]), charts = useMemo(() => partsIn(html), [html]), n = completed(run).length, w = wordsOf(run.setup), failed = run.audit?.checks.filter((c) => c.result === "fail").length ?? 0, dead = run.audit?.dead ?? [];
   const [by, setBy] = usePref<By>("climbos.findings.by", "rank"), [only, setOnly] = useState<Severity | null>(null), [board, setBoard] = useState(false);
   const { team } = useApp(), host = useRunHost(run), { data: problems } = useData("problems.list", host ? { team, host } : null), { data: t } = useData("teams.get", { team });
   const groups = useMemo(() => groupFindings(run, all.filter((f) => !only || f.severity === only), by), [run, all, only, by]), levels = RANKS.filter((s) => all.some((f) => f.severity === s));
-  const entries: Entry[] = [...groups.flatMap((g) => g.findings.map((f) => ({ id: f.id, finding: f, name: f.title }))), ...unsure.map((f) => ({ id: f.id, finding: f, unsure: true, name: f.title })), ...charts];
+  const entries: Entry[] = [...groups.flatMap((g) => g.findings.map((f) => ({ id: f.id, finding: f, name: f.title }))), ...unsure.map((f) => ({ id: f.id, finding: f, unsure: true, name: f.title })), ...(dead.length ? [{ id: DEAD, name: deadTitle(dead.length) }] : []), ...charts];
   const found = entries.filter((e) => e.finding && !e.unsure).length;
   // A link to a problem leaves the board, and a filter that would hide it.
   useEffect(() => { const hear = () => { const f = letterAsked(); if (f) { setBoard(false); setOnly((o) => (o && all.find((x) => x.id === f)?.severity !== o ? null : o)); } }; addEventListener("hashchange", hear); return () => removeEventListener("hashchange", hear); }, [all]);
@@ -81,7 +92,7 @@ export function ProblemsTab({ run, id, html, go }: { run: Run; id: string; /** W
   if (!all.length) return (
     <div data-report data-selectable className="relative min-h-0 flex-1 overflow-y-auto"><div className={cx("mx-auto flex w-full flex-col gap-8 pb-28 pt-6", PADDED_FRAME)}><SeenNote run={run} />
       {unmet(run) ? <Empty icon="circle-question" title="Nobody opened your website" text="So there is nothing to go by here. Why they went elsewhere is under Summary." /> : <Empty icon="circle-check" title="No problems stood out" text={`${w.Many} ${countedIn(run) ? "had no trouble with it" : `got ${byParts(run) ? "through it" : "around"} without trouble`}.`} />}
-      <Unsure run={run} id={id} />{html && <TabCharts html={html} />}
+      {dead.length > 0 && <DeadLinks links={dead} />}<Unsure run={run} id={id} />{html && <TabCharts html={html} />}
     </div></div>
   );
   if (board) return (
@@ -101,13 +112,15 @@ export function ProblemsTab({ run, id, html, go }: { run: Run; id: string; /** W
       list={(row, heading) => <>
         {groups.map((g) => <section key={g.name || "all"}>{g.name && heading(g.name, g.findings.length)}<ul>{g.findings.map((f) => row({ id: f.id, name: f.title }, <LetterRow fact={<Severe level={f.severity} />} side={`${f.visitors.length} of ${n}`} title={f.title} text={f.detail} />, f.id))}</ul></section>)}
         {unsure.length > 0 && <section>{heading("Check with people", unsure.length)}<ul>{unsure.map((f) => row({ id: f.id, name: f.title }, <><span className="line-clamp-2 break-words font-semibold">{f.title}</span><span className="mt-0.5 line-clamp-2 break-words text-meta text-fg-2">{f.detail}</span></>, f.id))}</ul></section>}
-        {(charts.length > 0 || failed > 0) && <section>{heading("Also found")}<ul>
+        {(charts.length > 0 || failed > 0 || dead.length > 0) && <section>{heading("Also found")}<ul>
+          {dead.length > 0 && row({ id: DEAD, name: deadTitle(dead.length) }, <span className="flex items-center gap-2.5 font-medium"><Icon name="triangle-exclamation" size={14} className="text-fg-2" />{deadTitle(dead.length)}</span>)}
           {charts.map((c) => row(c, <span className="flex items-center gap-2.5 font-medium"><Icon name={PART[c.id] ?? "circle-info"} size={14} className="text-fg-2" /><span dangerouslySetInnerHTML={{ __html: c.name }} /></span>))}
           {failed > 0 && <li><button type="button" onClick={() => { go("grade", undefined, undefined, true); setTimeout(() => document.getElementById("checks")?.scrollIntoView({ block: "start" }), 120); }} className="flex w-full items-center gap-2.5 rounded-control px-2.5 py-2.5 text-left font-medium hover:bg-hover"><Icon name="shield-check" size={14} className="text-fg-2" /><span className="flex-1">{plural(failed, "failed check")}</span><Icon name="arrow-right" size={11} className="text-fg-3" /></button></li>}
         </ul></section>}
       </>}
       foot={<><SeenNote run={run} /><p>A problem only one {w.one} hit can still be real.</p></>}>
       {(e) => e.unsure ? <article className="flex max-w-[72ch] flex-col gap-3"><LetterTitle>{e.finding!.title}</LetterTitle><p className="text-fg-2">{unsureNote(run)}</p><p className="text-pretty">{e.finding!.detail}</p>{e.finding!.shownWhy && <p className="text-meta text-fg-2">{e.finding!.shownWhy}</p>}</article>
+        : e.id === DEAD ? <DeadLinks links={dead} />
         : e.finding ? <div className="max-w-[760px]"><Detail run={run} id={id} finding={e.finding} go={go} /></div>
         : <div className="one-part"><style>{`.one-part .rf>section:not(#${e.id}){display:none}.one-part .rf .rf-block{margin-top:0;padding:0;background:none}`}</style><TabCharts html={html} /></div>}
     </Mail>
