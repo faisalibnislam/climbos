@@ -336,7 +336,7 @@ To bring email verification back, revert the commit that removed it.
 
 ## Next steps
 
-- **The redesign, approved on 2026-12-28 ("Yes, build it").** Done: the frame, the result page, Problems, People and Settings (Home, Projects and Schedules only needed small things), Admin and its Prices page. All live since 2026-12-28, after 2,685 engine, 1,458 cloud, 2,514 web and 900 browser tests. The Report menu’s new names come with the next Mac release. **For the owner now:** save 20% in Admin > Prices to switch the packages ($10 then brings 1,500 credits, $30 4,660, $50 7,830, $100 15,750), and add the monthly bills there. A card from outside the US takes 1.5% more of the price, out of the profit. Local models: end of [docs/LOCAL-AI-PLAN.md](docs/LOCAL-AI-PLAN.md); the trial of Haiku (about $2) and Qwen4 (24 GB) still waits for his yes.
+- **The redesign, approved on 2026-12-28 ("Yes, build it").** Done: the frame, the result page, Problems, People and Settings (Home, Projects and Schedules only needed small things), Admin and its Prices page. All live since 2026-12-28, after 2,685 engine, 1,458 cloud, 2,514 web and 900 browser tests. Mac 1.8.1 brings the Report menu’s new names. **For the owner now:** save 20% in Admin > Prices to switch the packages ($10 then brings 1,500 credits, $30 4,660, $50 7,830, $100 15,750), and add the monthly bills there. A card from outside the US takes 1.5% more of the price, out of the profit. Local models: end of [docs/LOCAL-AI-PLAN.md](docs/LOCAL-AI-PLAN.md); the trial of Haiku (about $2) and Qwen4 (24 GB) still waits for his yes.
 - Try video and audio with the real Google once the owner's key is in Admin (planned for the week of 4 January 2027): a short video, a YouTube link, a song, a podcast episode, an audio ad. Also never tried: a whole novel, a test played by a real chat app, two Macs, sleep and wake.
 - For the owner to decide (polish): the quote card that covers "Picking a tea" on the home page at 768 to 850 px; the "Last tested" date that is cut short on phones; the narrow setting and schedule rows on phones.
 - After the next test with two groups: see that it is quick now. The trial of `doors.ts` on the server was without Claude.
@@ -408,6 +408,7 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-28: Mac 1.8.1 (build 41) released, tag `mac-v1.8.1`: the Report menu matches the new report. All of `pnpm check` passed first. It now runs the browser tests in four parts at once, about 18 minutes in all instead of 55.
 - 2026-12-28: Put live: the redesign, the new Admin and what Crossway needs. Convex first, then the website. The runner on Fly didn’t change.
 - 2026-12-28: The API says whose team a connection is, lists what finished since a time with a short result and a link, and lets an app give its access back. For Crossway.
 - 2026-12-28: Admin rebuilt: a side menu, an overview of what it costs and what needs someone, revenue by day, prices with a profit the owner sets, every team’s tests, and an activity log.
