@@ -121,6 +121,7 @@ function LookedAt({ r, ask, m }: { r: Stored; ask: ReviewAsk; m: Partial<ReviewM
     <section className={PANEL}><h2 className={H}>What they looked at</h2>
       {ask.kind === "page" ? <p className="mt-1 break-all text-fg-2">{m.url ?? ask.url}</p> : <p className="mt-2.5 max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-control border border-line-2 bg-surface p-4" tabIndex={0}>{ask.kind === "text" ? ask.text : ask.question}</p>}
       {ask.about && <p className="mt-2.5 max-w-[76ch] text-pretty"><span className="font-medium">Background:</span> {ask.about}</p>}
+      {ask.brief && <details className="mt-2.5"><summary className="cursor-pointer font-medium">Read with the business brief, as it was then</summary><p className="mt-2 max-w-[76ch] whitespace-pre-line text-pretty">{ask.brief}</p></details>}
       {shots.length > 0 && <ul className="mt-3.5 flex items-start gap-4 overflow-x-auto pb-1">{shots.map((s) => <li key={s.id} className="shrink-0"><a href={`/api/critics/${r.uuid}/${s.id}?team=${team}`} target="_blank" rel="noreferrer" className="block rounded-control">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={`/api/critics/${r.uuid}/${s.id}?team=${team}`} alt={`Screen ${s.id.slice(1)}, ${s.device === "phone" ? "on a phone" : "on a computer"}`} loading="lazy" className="h-48 w-auto rounded-control border border-line-2 bg-surface" /><span className="mt-1.5 block text-meta text-fg-2">Screen {s.id.slice(1)}, {s.device === "phone" ? "phone" : "computer"}</span></a></li>)}</ul>}

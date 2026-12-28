@@ -86,3 +86,10 @@ test("it is erased with its project, and with the team", async () => {
   await t.mutation(i.projects.remove, { token: ann.token, team: ann.team, hosts: [HOST] }); expect(await left()).toEqual(["other.example"]);
   await t.run((c) => c.db.patch(ann.team, { deletedAt: NOW - 31 * DAY })); await t.mutation(i.teams.purge, {}); await t.finishAllScheduledFunctions(vi.runAllTimers); expect(await left()).toEqual([]);
 });
+
+test("the projects that have one are listed by name, without what was only begun or emptied", async () => {
+  const t = start(), ann = await join(t, "ann@x.test"), { host } = await t.mutation(i.projects.named, { token: ann.token, team: ann.team, project: "Job search" });
+  await t.mutation(i.briefs.type, { ...at(ann), part: "sells", text: "Rings" }); await t.mutation(i.briefs.type, { ...at(ann, host), part: "goal", text: "A job" }); await t.mutation(i.briefs.begin, { ...at(ann, "begun.example"), hold: "h" });
+  await t.mutation(i.briefs.type, { ...at(ann, "emptied.example"), part: "goal", text: "x" }); await t.mutation(i.briefs.type, { ...at(ann, "emptied.example"), part: "goal", text: "" });
+  expect((await t.query(i.briefs.list, { token: ann.token, team: ann.team })).sort((a, b) => a.name.localeCompare(b.name))).toEqual([{ host, name: "Job search" }, { host: HOST, name: HOST }]);
+});

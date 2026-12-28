@@ -49,17 +49,20 @@ function ReviewRow({ r }: { r: ReviewLine }) {
 }
 export const ReviewRows = ({ rows, title, action }: { rows: ReviewLine[]; title?: string; action?: React.ReactNode }) => <Card title={title} action={action}>{rows.map((r) => <ReviewRow key={r.uuid} r={r} />)}</Card>;
 
-/** Projects that have reviews, the newest review's first. */
-export const projectsIn = (rows: readonly ReviewLine[]) => [...Map.groupBy(rows.filter((r) => r.host !== null), (r) => r.host!)].map(([host, its]) => ({ host, name: its[0]!.project ?? host, count: its.length }));
+/** Projects that have reviews, the newest review's first, and then those with only a business brief. */
+export const projectsIn = (rows: readonly ReviewLine[], briefed: readonly { host: string; name: string }[] = []) => {
+  const all = [...Map.groupBy(rows.filter((r) => r.host !== null), (r) => r.host!)].map(([host, its]) => ({ host, name: its[0]!.project ?? host, count: its.length }));
+  return [...all, ...briefed.filter((b) => !all.some((p) => p.host === b.host)).map((b) => ({ ...b, count: 0 }))];
+};
 /** In the sidebar, in place of the projects of visitor tests. */
 export function ReviewProjects({ find }: { find: string }) {
-  const { data } = useReviews(), path = usePathname(), belongs = useBelonging(), router = useRouter(), q = find.trim().toLowerCase(), all = useMemo(() => projectsIn(data?.reviews ?? []), [data]), shown = all.filter((p) => !q || p.name.toLowerCase().includes(q));
+  const { team } = useApp(), { data } = useReviews(), { data: briefed } = useData("briefs.list", { team }, 60_000), path = usePathname(), belongs = useBelonging(), router = useRouter(), q = find.trim().toLowerCase(), all = useMemo(() => projectsIn(data?.reviews ?? [], briefed), [data, briefed]), shown = all.filter((p) => !q || p.name.toLowerCase().includes(q));
   const reviews = q ? (data?.reviews ?? []).filter((r) => r.title.toLowerCase().includes(q)).slice(0, 8) : [];
   return (
     <div className="flex min-h-0 flex-1 flex-col [@media(max-height:600px)]:min-h-52 [@media(max-height:600px)]:shrink-0">
       {all.length > 0 && <p className="flex h-8 items-center gap-2.5 px-2.5 text-ui text-fg-2"><Icon name="globe" size={14} /><span className="flex-1">Projects</span><span className="text-caption tabular-nums">{all.length}</span></p>}
       <ul className="min-h-0 flex-1 overflow-y-auto" aria-label="Projects with reviews">
-        {shown.map((p) => { const on = path === reviewsHref(p.host) || belongs === p.host; return <li key={p.host}><Link href={reviewsHref(p.host)} aria-current={on ? "page" : undefined} className={cx("flex min-h-9 items-center gap-2.5 rounded-control px-2.5 py-1.5", on ? "bg-press font-medium" : "hover:bg-hover")}><Icon name={p.host === p.name ? "globe" : "folder"} size={13} className="text-fg-2" /><span className="min-w-0 flex-1 truncate">{p.name}</span><span className="text-caption font-normal tabular-nums text-fg-2">{p.count}</span></Link></li>; })}
+        {shown.map((p) => { const on = path === reviewsHref(p.host) || belongs === p.host; return <li key={p.host}><Link href={reviewsHref(p.host)} aria-current={on ? "page" : undefined} className={cx("flex min-h-9 items-center gap-2.5 rounded-control px-2.5 py-1.5", on ? "bg-press font-medium" : "hover:bg-hover")}><Icon name={p.host === p.name ? "globe" : "folder"} size={13} className="text-fg-2" /><span className="min-w-0 flex-1 truncate">{p.name}</span><span className="text-caption font-normal tabular-nums text-fg-2">{p.count || ""}</span></Link></li>; })}
         {reviews.map((r) => <li key={r.uuid}><button type="button" onClick={() => router.push(reviewHref(r.uuid))} className="flex min-h-9 w-full items-center gap-2.5 rounded-control px-2.5 py-1.5 text-left hover:bg-hover"><Icon name={KIND_ICON[r.kind]} size={13} className="text-fg-2" /><span className="min-w-0 flex-1 truncate">{r.title}</span></button></li>)}
         {q && !shown.length && !reviews.length && <li className="px-2.5 py-2 text-meta text-fg-2">No review matches</li>}
       </ul>

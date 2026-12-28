@@ -1,11 +1,11 @@
 // The business brief of a project (packages/engine/src/brief-parts.ts): what the owner says about the business, for the marketing critics. Simulated visitors never read it.
-import { BRIEF, type Brief, type BriefId, type Draft, mergeDraft, MOST_PART, settlePart, typedPart } from "@climbos/engine/brief-parts";
+import { BRIEF, briefTold, type Brief, type BriefId, type Draft, mergeDraft, MOST_PART, settlePart, typedPart } from "@climbos/engine/brief-parts";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Role } from "./access";
 import { fail, MINUTE, normHost } from "./lib";
-import { mustExist } from "./named";
+import { calledAll, mustExist } from "./named";
 import { isNamed } from "./namedRules";
 import { within } from "./reviews";
 import { hasRoom } from "./runs";
@@ -35,6 +35,14 @@ export const get = internalQuery({
   handler: async (ctx, args) => {
     const { host, row } = await found(ctx, args, "viewer"), by = row && (await ctx.db.get(row.by));
     return { brief: readOf(row), updatedAt: row?.updatedAt ?? null, by: by?.name || by?.email || null, drafting: drafting(row), /** The website has been read for it, so an empty part is one it says nothing about. */ drafted: row?.draftedAt !== undefined, /** There is a website to read. */ website: !isNamed(host) };
+  },
+});
+/** The team's projects that have a brief, for the sidebar. */
+export const list = internalQuery({
+  args: { token: v.string(), team: v.id("teams") },
+  handler: async (ctx, args) => {
+    const { team } = await within(ctx, args.token, args.team, "viewer"), rows = (await ctx.db.query("briefs").withIndex("by_team_host", (q) => q.eq("team", team._id)).take(300)).filter((r) => briefTold(readOf(r)) !== ""), called = await calledAll(ctx, team._id, rows.map((r) => r.host));
+    return rows.map((r) => ({ host: r.host, name: called(r.host) }));
   },
 });
 /** What somebody typed into one part. The other parts stay as they are now, whatever that person's page still shows. */

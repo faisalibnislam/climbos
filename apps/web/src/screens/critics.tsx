@@ -1,13 +1,15 @@
 "use client";
 // Marketing critics: Home, all reviews, a project's reviews, and who the critics are.
 import { CRITICS, type CriticId } from "@climbos/engine";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { useData } from "@/lib/call";
 import { plural } from "@/lib/format";
 import { useBelongsTo } from "@/lib/where";
-import { Button, ButtonLink, Empty, Icon, Notice, PageHeader, Scroll, Search, Segmented, textLink, Waiting, type IconName } from "@/ui/kit";
+import { Button, ButtonLink, Empty, Icon, Notice, PageHeader, Scroll, Search, Segmented, Tabs, textLink, Waiting, type IconName } from "@/ui/kit";
 import Link from "next/link";
 import { spends, useApp } from "./app";
+import { BriefTab } from "./brief";
 import { blankReview, reviewDraft } from "./critics-new";
 import { ReviewRows, useReviews } from "./critics-list";
 
@@ -42,15 +44,15 @@ export function Reviews() {
     </>
   );
 }
-/** One project's reviews. What visitors made of it stands in the other tool. */
+/** One project: its reviews and its business brief. What visitors made of it stands in the other tool. */
 export function ReviewsOf({ host }: { host: string }) {
-  const q = useReviews(), wait = useWait(q), rows = (q.data?.reviews ?? []).filter((r) => r.host === host), { role } = useApp(), router = useRouter(), name = rows[0]?.project ?? (host.startsWith("~") ? "Project" : host);
+  const q = useReviews(), wait = useWait(q), rows = (q.data?.reviews ?? []).filter((r) => r.host === host), { role, team } = useApp(), router = useRouter(), { data: known } = useData("projects.names", host.startsWith("~") ? { team } : null), name = rows[0]?.project ?? (host.startsWith("~") ? known?.names.find((n) => n.host === host)?.name ?? "Project" : host), tab = useSearchParams().get("tab") === "brief" ? "brief" as const : "reviews" as const;
   useBelongsTo(host);
   const start = () => { reviewDraft.now = host.startsWith("~") ? { ...blankReview(), kind: "text", project: host } : { ...blankReview(), url: host }; router.push(NEW); };
   return (
     <>
-      <PageHeader title={name} subtitle="Its reviews by the marketing critics">{spends(role) && <Button size="large" icon="plus" onClick={start}>New review</Button>}</PageHeader>
-      <Scroll center={!wait && !rows.length}>{wait ?? (rows.length ? <ReviewRows rows={rows} /> : <Empty icon="bullhorn" title={`No reviews of ${name}`} text="They were deleted, or there were none yet." />)}</Scroll>
+      <PageHeader title={name} subtitle="What the marketing critics made of it, and what they know about it" tabs={<Tabs tabs={[{ id: "reviews" as const, title: "Reviews", count: rows.length }, { id: "brief" as const, title: "Business brief" }]} value={tab} onChange={(t) => history.replaceState(null, "", `${location.pathname}${t === "brief" ? "?tab=brief" : ""}`)} />}>{spends(role) && <Button size="large" icon="plus" onClick={start}>New review</Button>}</PageHeader>
+      {tab === "brief" ? <Scroll><BriefTab host={host} name={name} /></Scroll> : <Scroll center={!wait && !rows.length}>{wait ?? (rows.length ? <ReviewRows rows={rows} /> : <Empty icon="bullhorn" title={`No reviews of ${name} yet`} text="Start one, or fill in the business brief first so that the critics know what you sell." />)}</Scroll>}
     </>
   );
 }
