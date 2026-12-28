@@ -7,6 +7,7 @@ import { carryOn, reportError, startErrors } from "@climbos/errors/node";
 import { chromium } from "playwright";
 import { browserEnv, Shared } from "./browser.ts";
 import { send, type Gateway } from "./gateway.ts";
+import { LookError, Looks } from "./look.ts";
 import { startProxy, type Reach } from "./net.ts";
 import { doors, LOOKS, stoodStill } from "./doors.ts";
 import { Rest, sleepAfter } from "./rest.ts";
@@ -62,7 +63,7 @@ export async function pdf(html: string): Promise<Buffer> {
   } finally { await context.close(); }
 }
 
-export function serve(g: Gateway, worker: Worker | null, secret: string, port: number, windows: Windows | null = null, sleep: { rest: Rest; /** What the cloud signs its wake-up calls with. */ secret: string } | null = null): Promise<http.Server> {
+export function serve(g: Gateway, worker: Worker | null, secret: string, port: number, windows: Windows | null = null, sleep: { rest: Rest; /** What the cloud signs its wake-up calls with. */ secret: string } | null = null, /** One look at one page, for the marketing critics. */ looks: Looks | null = null): Promise<http.Server> {
   const ours = (req: IncomingMessage, by = secret) => { if (!same(/^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1] ?? "", by)) throw new Bad(401, "forbidden", "No."); };
   /** Sign-in windows, driven by the web server for the person it has checked. `owner` ties a window to that person. */
   const window = async (req: IncomingMessage, res: ServerResponse, w: Windows) => {
@@ -95,11 +96,18 @@ export function serve(g: Gateway, worker: Worker | null, secret: string, port: n
         return void res.writeHead(200, { "content-type": "application/pdf", "content-length": file.length }).end(file);
       }
       if (req.method === "POST" && path === "/window" && windows) { ours(req); return await window(req, res, windows); }
+      if (req.method === "POST" && path === "/look" && looks) {
+        ours(req);
+        let url: unknown;
+        try { url = (JSON.parse(await read(req, 20_000)) as { url?: unknown } | null)?.url; } catch (e) { if (e instanceof Bad) throw e; throw new Bad(400, "invalid", "That request can’t be read."); }
+        return json(res, 200, await looks.page(String(url ?? "")));
+      }
       throw new Bad(404, "not_found", "Nothing here.");
     })().catch((e: unknown) => {
       if (res.headersSent) return void res.destroy();
       if (e instanceof Bad) return json(res, e.status, { error: { code: e.code, message: e.message } });
       if (e instanceof WindowError) return json(res, e.code === "busy" ? 503 : e.code === "gone" ? 404 : 400, { error: { code: e.code, message: e.message } });
+      if (e instanceof LookError) return json(res, e.code === "busy" ? 503 : 400, { error: { code: e.code, message: e.message } });
       console.error("request", path, e instanceof Error ? e.message : e);
       json(res, 500, { error: { code: "server", message: "climbOS had a problem. Try again in a minute." } });
     });
@@ -117,7 +125,7 @@ async function main() {
   const c = cloud("runner", need("CLOUD_URL"), need("RUNNER_SECRET")), reach: Reach = { allowPrivate: process.env.ALLOW_PRIVATE === "for-tests-only" && process.env.NODE_ENV !== "production" };
   const gateway: Gateway = { cloud: c, key: process.env.ANTHROPIC_API_KEY, baseURL: process.env.ANTHROPIC_BASE_URL };
   const proxy = await startProxy(reach), worker = new Worker({ cloud: c, gateway, proxy, reach, atOnce: Number(process.env.RUNS_AT_ONCE ?? 2), parallel: Number(process.env.VISITORS_AT_ONCE ?? 4), handOver: LEAVING });
-  const windows = new Windows(proxy), rest = new Rest(sleepAfter(process.env.SLEEP_AFTER)), server = await serve(gateway, worker, need("RENDER_SECRET"), Number(process.env.PORT ?? 8080), windows, { rest, secret: need("RUNNER_SECRET") });
+  const windows = new Windows(proxy), looks = new Looks(proxy), rest = new Rest(sleepAfter(process.env.SLEEP_AFTER)), server = await serve(gateway, worker, need("RENDER_SECRET"), Number(process.env.PORT ?? 8080), windows, { rest, secret: need("RUNNER_SECRET") }, looks);
   let on = true;
   const stop = async () => {
     if (!on) return;
@@ -136,7 +144,7 @@ async function main() {
   while (on) {
     const looked = await worker.look().then(() => true, (e: unknown) => { console.error("claim", e instanceof Error ? e.message : e); return false; });
     // The line was empty a moment ago. Leaving with code 0 keeps Fly from starting it again until a request comes in.
-    if (on && rest.due(!looked || worker.busy > 0 || windows.count > 0)) { console.log("climbOS runner has nothing to do and goes to sleep"); return await stop(); }
+    if (on && rest.due(!looked || worker.busy > 0 || windows.count > 0 || looks.count > 0)) { console.log("climbOS runner has nothing to do and goes to sleep"); return await stop(); }
     await new Promise((go) => setTimeout(go, 3000));
   }
 }
