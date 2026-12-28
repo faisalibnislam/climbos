@@ -84,3 +84,12 @@ export function estimateReading(use: ModelUse, readers: number, parts: readonly 
 export const estimateText = (id: string, input: number, output: number) => { const m = priceOf(id); return (input * m.input + output * m.output) / 1_000_000; };
 /** Dollars at Claude's price for one question. */
 export const estimateQuestion = (id: string) => estimateText(id, 4000, 300);
+
+/**
+ * A rough cost in dollars of a review by the marketing critics, and how many requests it makes. The first critic brings the material to Claude, at a quarter over the usual price, and the others find it in the cache.
+ * The chair reads the text and everybody's answers, and no screens. The figures are guesses until real reviews were made.
+ */
+export function estimateReview(use: Pick<ModelUse, "check" | "report">, { seats, letters, shots }: { seats: number; letters: number; shots: number }): { dollars: number; requests: number } {
+  const text = Math.min(letters, 24_000) / READING.letters, material = 700 + text + shots * 1500, own = 250, answer = 1500, of = (id: string, u: Partial<Usage>) => dollars(id, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, ...u });
+  return { dollars: of(use.check, { input: own, cacheWrite: material, output: answer }) + (seats - 1) * of(use.check, { input: own, cacheRead: material, output: answer }) + of(use.report, { input: 700 + text + seats * 1000, output: 1800 }), requests: seats + 1 };
+}

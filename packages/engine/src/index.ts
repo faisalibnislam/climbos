@@ -99,3 +99,5 @@ export { MOST_STILLS, onlyWritten, readMaterial, type Material, type Piece as Wo
 export * from "./reading.ts";
 export * from "./kept.ts";
 export * from "./writing.ts";
+export * from "./critics.ts";
+export * from "./critics-report.ts";
