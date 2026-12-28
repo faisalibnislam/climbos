@@ -44,6 +44,7 @@ describe("what a test costs in dollars", () => {
     const [ten, text] = [(await prices())[1]!, words(await html(Pricing()))];
     expect(ten.least).toBe(ten.dollars);
     expect(text).toMatch(/With the \$100 package, tests cost 5% less\. A long/);
+    expect(words(await html(All()))).not.toContain("package the same 10 visitors");
     away.packs = [10, 30, 50, 100].map((price) => ({ price, credits: price * 100 }));
     try { expect(words(await html(Pricing()))).not.toContain("% less"); } finally { away.packs = null; }
   });

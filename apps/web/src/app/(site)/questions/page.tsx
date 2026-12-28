@@ -33,7 +33,7 @@ const GROUPS: [string, string, [string, string][]][] = [
 ];
 /** What people look for first, with today's prices. */
 const costAt = (ten: { dollars: string; least: string }, fifty: { dollars: string }, buying: boolean): [string, string][] => [
-  ["What does a test cost?", `A website test with 10 visitors costs about ${ten.dollars}, and one with 50 about ${fifty.dollars}. With the $${LARGEST} package the same 10 visitors cost about ${ten.least}. Emails, ads and the other kinds have their own estimate, which you see before you start.`],
+  ["What does a test cost?", `A website test with 10 visitors costs about ${ten.dollars}, and one with 50 about ${fifty.dollars}. ${ten.least === ten.dollars ? "" : `With the $${LARGEST} package the same 10 visitors cost about ${ten.least}. `}Emails, ads and the other kinds have their own estimate, which you see before you start.`],
   ["Is there a subscription?", `No. You buy a package of credits, from $${SMALLEST}, and pay once. Your whole team uses the same credits, and they don’t run out of date.${buying ? "" : " Credits aren’t on sale yet. We’ll open the shop once climbOS is ready for everyone."}`],
   ["Can a test cost more than I expected?", "Not without asking you. Every test has a limit, and pauses when it reaches it."],
 ];
