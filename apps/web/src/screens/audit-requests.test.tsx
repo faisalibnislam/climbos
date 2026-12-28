@@ -12,7 +12,7 @@ const draw = (el: React.ReactNode) => renderToStaticMarkup(el), said = (html: st
 const ask = (more: object) => ({ id: "a1", connection: "airly.io", state: "ready", type: "website", about: "shop.com", email: "sam@shop.com", name: "Sam", company: null, phone: null, problem: null, cost: DOLLAR, createdAt: 1, forgotten: false, again: false, run: "r1", headline: "People can’t find the price", grade: "D", score: 62, checks: { score: 50, found: 3 }, ...more });
 const RULES = { run: "checksFirst", types: [], start: "confirm", report: "all", mails: "own", ask: { name: "optional", company: "no", phone: "no" }, tell: ["ann@airly.io"], channels: false, monthLimit: 50 * DOLLAR, perPerson: 1, perSite: 1 };
 const intake = (more: object = {}, rules: object = {}) => ({ id: "i1", name: "airly.io", createdAt: 1, rules: { ...RULES, ...rules }, unconfirmed: [], tail: "ab12", usedAt: null, app: null, hook: null, hears: { confirm: true, ready: true }, spent: 3 * DOLLAR, count: 4, ...more });
-beforeEach(() => { Object.assign(at, { role: "owner", q: "", owner: true, asked: [], answers: { "intake.asks": { asks: [], connections: 1 }, "intake.list": { intakes: [intake()], hears: { confirm: true, ready: true } }, "teams.get": { doors: { api: true, mcp: false } }, "doors.list": { all: { api: false, mcp: false }, teams: [{ id: "t1", name: "Airly", owner: "ann@airly.io", api: true, mcp: false, keys: 2, apps: 0, usedAt: null }] } } }); });
+beforeEach(() => { Object.assign(at, { role: "owner", q: "", owner: true, asked: [], answers: { "intake.asks": { asks: [], connections: 1 }, "intake.list": { intakes: [intake()], hears: { confirm: true, ready: true } }, "teams.get": { doors: { api: true, mcp: false } }, "doors.list": { all: { api: false, mcp: false, critics: false }, teams: [{ id: "t1", name: "Airly", owner: "ann@airly.io", api: true, mcp: false, critics: true, keys: 2, apps: 0, usedAt: null }] } } }); });
 const page = (...asks: object[]) => { at.answers["intake.asks"] = { asks, connections: 1 }; return draw(<AuditRequests />); };
 
 describe("the list", () => {
@@ -91,10 +91,10 @@ describe("a connection made by an app with Allow", () => {
 });
 describe("the owner's switch", () => {
   const states = (out: string) => [...out.matchAll(/<[^>]*role="switch"[^>]*>/g)].map(([x]) => [/aria-label="([^"]*)"/.exec(x)![1], /aria-checked="true"/.test(x), /data-disabled|disabled=""/.test(x)]);
-  test("shows both main switches and each team's own", () => { expect(states(draw(<Doors />))).toEqual([["API for every team", false, false], ["MCP server for every team", false, false], ["API for Airly", true, false], ["MCP server for Airly", false, false]]); });
+  test("shows the main switches and each team's own", () => { expect(states(draw(<Doors />))).toEqual([["API for every team", false, false], ["MCP server for every team", false, false], ["Marketing critics for every team", false, false], ["API for Airly", true, false], ["MCP server for Airly", false, false], ["Marketing critics for Airly", true, false]]); });
   test("open to everyone, a team's own has nothing to add", () => {
-    at.answers["doors.list"] = { ...(at.answers["doors.list"] as object), all: { api: true, mcp: false } };
-    expect(states(draw(<Doors />))[2]).toEqual(["API for Airly", true, true]);
+    at.answers["doors.list"] = { ...(at.answers["doors.list"] as object), all: { api: true, mcp: false, critics: false } };
+    expect(states(draw(<Doors />))[3]).toEqual(["API for Airly", true, true]);
   });
   test("other staff see it and can't change it", () => { at.owner = false; expect(states(draw(<Doors />)).every(([, , off]) => off)).toBe(true); });
 });

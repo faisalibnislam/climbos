@@ -99,11 +99,14 @@ const point = object({
 });
 const TAKE: Schema = object({ verdict: string("What you make of it from your field, in one or two sentences"), first: string("The one change you would make first, in one sentence"), points: array(point, "Two to four points, the most important first") });
 
+/** What comes with the material from whoever asks. Critics and chair read it here and nowhere else, so anything more they should know goes in this one place. */
+const background = (ask: ReviewAsk) => (ask.about?.trim() ? `\n\nWhat the person who asks adds:\n<material>\n${ask.about.trim()}\n</material>` : "");
+/** What it is, what was added and the words themselves, as critics and chair read them. */
+const told = (ask: ReviewAsk, m: ReviewMaterial) => `${said(ask)}.${m.title ? ` Its title: “${m.title}”.` : ""}${background(ask)}\n\n<material>\n${cutUnits(m.text, MOST_READ)}\n</material>`;
 /** What every critic gets, the same to the letter, so that Claude keeps it for the next one. */
 function shared(ask: ReviewAsk, m: ReviewMaterial, pictures: ReadonlyMap<string, Uint8Array>): Block[] {
   const shots = m.shots.filter((s) => pictures.has(s.id));
-  const words = `${said(ask)}.${m.title ? ` Its title: “${m.title}”.` : ""}${ask.about?.trim() ? `\n\nWhat the person who asks adds:\n<material>\n${ask.about.trim()}\n</material>` : ""}\n\n<material>\n${cutUnits(m.text, MOST_READ)}\n</material>`;
-  const blocks = [...shots.flatMap((s) => [textBlock(`Screen ${s.id}: ${s.device === "phone" ? "on a phone" : "on a computer"}, ${s.at === "top" ? "as it opens" : "further down"}`), imageBlock(pictures.get(s.id)!)]), textBlock(words)];
+  const blocks = [...shots.flatMap((s) => [textBlock(`Screen ${s.id}: ${s.device === "phone" ? "on a phone" : "on a computer"}, ${s.at === "top" ? "as it opens" : "further down"}`), imageBlock(pictures.get(s.id)!)]), textBlock(told(ask, m))];
   return [...blocks.slice(0, -1), { ...blocks.at(-1)!, cache_control: { type: "ephemeral" } }];
 }
 const own = (c: Critic) => `Your field: ${c.title}. ${c.lens}.\n\nWhat you ask of everything:\n${c.asks.map((a) => `- ${a}`).join("\n")}\n\nWhat you hold: ${c.holds}\n\nGive your answer about the material above.`;
@@ -203,8 +206,8 @@ export function soundAdvice(v: Advice, takes: readonly Take[]): Advice {
 /** What to do, out of everybody's answers. */
 export async function conclude(brain: Brain, model: string, ask: ReviewAsk, m: ReviewMaterial, takes: readonly Take[], signal: AbortSignal): Promise<Advice> {
   const source = [sourceOf(ask, m), ...takes.map((t) => JSON.stringify(t))].join("\n");
-  const told = takes.map((t) => `${t.critic} (${criticOf(t.critic)!.title}): ${t.verdict}\nWould change first: ${t.first}\n${t.points.map((p, n) => `${n + 1}. ${p.kind}: ${p.title}. ${p.why} ${p.do}${p.quote ? ` [“${p.quote}”]` : ""}${p.screen ? ` [screen ${p.screen}]` : ""}`).join("\n")}`).join("\n\n");
-  return await asked<Advice>(brain, { model, job: "report", system: CHAIR_RULES, content: [textBlock(`${said(ask)}.${ask.about?.trim() ? `\n\nWhat the person who asks adds:\n<material>\n${ask.about.trim()}\n</material>` : ""}\n\n<material>\n${cutUnits(m.text, MOST_READ)}\n</material>\n\nTHE ANSWERS\n\n${told}`)], schema: VERDICT, effort: "medium" }, (v) => {
+  const answers = takes.map((t) => `${t.critic} (${criticOf(t.critic)!.title}): ${t.verdict}\nWould change first: ${t.first}\n${t.points.map((p, n) => `${n + 1}. ${p.kind}: ${p.title}. ${p.why} ${p.do}${p.quote ? ` [“${p.quote}”]` : ""}${p.screen ? ` [screen ${p.screen}]` : ""}`).join("\n")}`).join("\n\n");
+  return await asked<Advice>(brain, { model, job: "report", system: CHAIR_RULES, content: [textBlock(`${told(ask, m)}\n\nTHE ANSWERS\n\n${answers}`)], schema: VERDICT, effort: "medium" }, (v) => {
     const value = soundAdvice(v, takes), why = unfit([v.do_first, v.why, ...v.next, ...v.disagreements.flatMap((d) => [d.topic, d.first.says, d.second.says, d.settles]), ...v.agree.map((a) => a.what), v.watch], source);
     return why ? { why } : !value.do_first.trim() || !value.rests_on.length ? { why: "it doesn't say which points it rests on. Name them in rests_on, such as “copy 1”." } : { value };
   }, signal);

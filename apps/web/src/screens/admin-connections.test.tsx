@@ -90,6 +90,6 @@ describe("what staff set up", () => {
     expect(text(draw())).toBe("You’re offline.");
   });
   test("Admin has a page for it", () => {
-    expect(text(renderToStaticMarkup(<Admin />))).toMatch(/System Tests Connections API and MCP/);
+    expect(text(renderToStaticMarkup(<Admin />))).toMatch(/System Tests Connections Access/);
   });
 });

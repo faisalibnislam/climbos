@@ -34,7 +34,7 @@ const PAGES = {
   keys: { title: "Keys and limits", icon: "key", says: "climbOS’s keys at Anthropic and Google, and where they stop", owner: true },
   tests: { title: "Tests", icon: "play", says: "What every team’s tests are doing" },
   connections: { title: "Connections", icon: "plug", says: "Which accounts teams can connect" },
-  developers: { title: "API and MCP", icon: "code", says: "Who may use climbOS from their own programs, chat apps and websites" },
+  developers: { title: "Access", icon: "code", says: "Who may use the API, the MCP server and Marketing critics" },
   activity: { title: "Activity log", icon: "clock", says: "What was changed, and by whom" },
 } satisfies Record<string, { title: string; icon: IconName; says: string; owner?: boolean }>;
 export type AdminPage = keyof typeof PAGES;

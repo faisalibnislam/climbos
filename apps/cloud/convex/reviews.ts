@@ -47,8 +47,10 @@ async function put(ctx: MutationCtx, review: Id<"reviews">, key: string, body: s
   if (old) await ctx.db.patch(old._id, { body }); else await ctx.db.insert("reviewParts", { review, key, body });
   return !old;
 }
-/** One whose run ended without a word, such as when the server stopped, can be taken up again. */
-const statusOf = (r: Review) => (r.status === "working" && (r.hold?.until ?? 0) <= Date.now() ? "stopped" as const : r.status);
+/** How long a start may wait to be taken up. It takes a second or two. */
+const TAKEN_BY = 2 * MINUTE;
+/** One whose run never began, or ended without a word, such as when the server stopped, can be taken up again. */
+const statusOf = (r: Review) => ((r.status === "working" && (r.hold?.until ?? 0) <= Date.now()) || (r.status === "new" && r.createdAt + TAKEN_BY < Date.now()) ? "stopped" as const : r.status);
 const seatsOk = (s: string[]) => s.length >= LEAST && s.length <= MOST && new Set(s).size === s.length && s.every((c) => /^[a-z]{3,20}$/.test(c));
 
 export const create = internalMutation({

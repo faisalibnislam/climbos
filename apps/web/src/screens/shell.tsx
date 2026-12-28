@@ -21,6 +21,8 @@ import { Proof } from "./proof";
 import { MacNav } from "./mac-nav";
 import { stopUploads } from "@/lib/upload-stop";
 import { SmartFind } from "./find";
+import { ToolSwitch, useTool } from "./tool-switch";
+import { ReviewProjects } from "./critics-list";
 import { ProjectList } from "./sidebar-projects";
 import { SidebarResizer } from "./sidebar-resizer";
 import { useSidebarWidth } from "@/lib/sidebar-width";
@@ -32,17 +34,8 @@ function NavRow({ href, icon, title, active, count }: { href: string; icon: Icon
   return <Link href={href} aria-current={active ? "page" : undefined} className={cx("flex h-9 items-center gap-2.5 rounded-control px-2.5 text-ui", active ? "bg-press font-medium text-fg" : "text-fg-2 hover:bg-hover hover:text-fg")}><Icon name={icon} size={14} /><span className="min-w-0 flex-1 truncate">{title}</span>{count ? <span className="tabular-nums text-caption font-normal text-fg-2">{count}<span className="sr-only"> open</span></span> : null}</Link>;
 }
 
-/** The rows under New test. The People row opens /app/visitors, which keeps its address. */
-export const NAV: { href: string; icon: IconName; title: string }[] = [
-  { href: "/app", icon: "inbox", title: "Home" },
-  { href: "/app/problems", icon: "circle-exclamation", title: "Problems" },
-  { href: "/app/visitors", icon: "users", title: "People" },
-  { href: "/app/schedules", icon: "calendar-clock", title: "Schedules" },
-];
-
-
 function Sidebar() {
-  const { me, team, role, switchTeam } = useApp(), { data: sites } = useData("projects.list", { team }, whileRunning), open = (sites ?? []).filter((s) => !s.archived && !s.competitor).reduce((n, s) => n + s.problems, 0), path = usePathname(), router = useRouter();
+  const { me, team, role, switchTeam } = useApp(), path = usePathname(), tool = useTool(path), visitors = tool.id === "visitors", { data: sites } = useData("projects.list", visitors ? { team } : null, whileRunning), open = (sites ?? []).filter((s) => !s.archived && !s.competitor).reduce((n, s) => n + s.problems, 0), router = useRouter();
   const [find, setFind] = useState(""), field = useRef<HTMLDivElement>(null), [naming, setNaming] = useState(false), { error, act } = useAct();
   const [look, setLook] = useState<Theme>("system");
   useEffect(() => setLook(currentTheme()), []);
@@ -50,13 +43,14 @@ function Sidebar() {
   const here = me.teams.find((t) => t.id === team)!;
   return (
     <div className="flex h-full flex-col gap-3 px-3 pb-3 [@media(max-height:600px)]:overflow-y-auto">
-      <div className="px-2.5 pb-1 pt-5 in-data-mac:pt-11"><Link href="/app" aria-label="climbOS, Home" className="inline-block rounded-tiny"><Logo size={18} /></Link></div>
-      <div ref={field} data-find><SmartFind value={find} onChange={setFind} /></div>
-      {spends(role) && <ButtonLink kind="primary" icon="plus" href="/app/new" aria-current={path === "/app/new" ? "page" : undefined} className="w-full">New test</ButtonLink>}
+      <div className="px-2.5 pb-1 pt-5 in-data-mac:pt-11"><Link href={tool.home} aria-label="climbOS, Home" className="inline-block rounded-tiny"><Logo size={18} /></Link></div>
+      <ToolSwitch tool={tool.id} />
+      <div ref={field} data-find><SmartFind value={find} onChange={setFind} tool={tool.id} /></div>
+      {spends(role) && <ButtonLink kind="primary" icon="plus" href={tool.start.href} aria-current={path === tool.start.href ? "page" : undefined} className="w-full">{tool.start.title}</ButtonLink>}
       <nav aria-label="Places" className="flex flex-col gap-0.5">
-        {[...NAV, ...(me.teams.find((t) => t.id === team)?.requests ? [{ href: "/app/requests", icon: "message" as const, title: "Audit requests" }] : [])].map((r) => <NavRow key={r.href} {...r} active={r.href === "/app" ? path === "/app" : path.startsWith(r.href)} count={r.href === "/app/problems" ? open : undefined} />)}
+        {[...tool.rows, ...(visitors && me.teams.find((t) => t.id === team)?.requests ? [{ href: "/app/requests", icon: "message" as const, title: "Audit requests" }] : [])].map((r) => <NavRow key={r.href} {...r} active={r.href === tool.home ? path === r.href : path.startsWith(r.href)} count={r.href === "/app/problems" ? open : undefined} />)}
       </nav>
-      <ProjectList find={find} />
+      {visitors ? <ProjectList find={find} /> : <ReviewProjects find={find} />}
       <div className="flex flex-col gap-0.5 border-t border-line-2 pt-3">
         {error && <Notice text={error} />}
         <Bell />
@@ -79,6 +73,12 @@ function Sidebar() {
       {naming && <NewTeam onClose={() => setNaming(false)} onDone={async (id) => { setNaming(false); await switchTeam(id, "/app/settings/team"); }} />}
     </div>
   );
+}
+
+/** On a phone the sidebar is in a menu, and what stays in sight is the logo and the tool's main button. */
+function TopBar() {
+  const tool = useTool(usePathname()), { role } = useApp();
+  return <><Link href={tool.home} aria-label="climbOS, Home" className="rounded-tiny"><Logo size={16} /></Link>{spends(role) && <ButtonLink kind="primary" icon="plus" size="small" href={tool.start.href} className="ml-auto">{tool.start.title}</ButtonLink>}</>;
 }
 
 function NewTeam({ onClose, onDone }: { onClose: () => void; onDone: (id: TeamId) => Promise<void> }) {
@@ -126,7 +126,7 @@ export function Shell({ first, early, children }: { first: Me; early?: Early; ch
       <div className="flex h-dvh bg-shell">
         <aside aria-label="Sidebar" className="relative hidden shrink-0 md:block" style={{ width }}>{mac && <MacNav />}<Sidebar /><SidebarResizer width={width} onChange={setWidth} /></aside>
         <div className="flex min-w-0 flex-1 flex-col md:py-2 md:pr-2">
-          <header className="flex h-12 shrink-0 items-center gap-2 px-2.5 in-data-mac:pl-[76px] md:hidden"><IconButton name="bars" title="Menu" kind="ghost" onClick={() => setMenu(true)} /><Link href="/app" aria-label="climbOS, Home" className="rounded-tiny"><Logo size={16} /></Link>{spends(team.role) && <ButtonLink kind="primary" icon="plus" size="small" href="/app/new" className="ml-auto">New test</ButtonLink>}</header>
+          <header className="flex h-12 shrink-0 items-center gap-2 px-2.5 in-data-mac:pl-[76px] md:hidden"><IconButton name="bars" title="Menu" kind="ghost" onClick={() => setMenu(true)} /><TopBar /></header>
           {/* A browser is content when a sliver of a focused control shows. In a row that slides sideways that hides which one it is. */}
           <main onFocus={(e) => { if (e.target.matches(":focus-visible")) e.target.scrollIntoView({ block: "nearest", inline: "nearest" }); }} className="@container/page flex min-h-0 flex-1 flex-col overflow-hidden border-line-2 bg-surface max-md:border-t md:rounded-panel md:border"><Invites /><StartNote /><ConnectNote /><div key={team.id} className="flex min-h-0 flex-1 flex-col">{children}</div></main>
         </div>

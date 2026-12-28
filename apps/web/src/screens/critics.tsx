@@ -1,0 +1,75 @@
+"use client";
+// Marketing critics: Home, all reviews, a project's reviews, and who the critics are.
+import { CRITICS, type CriticId } from "@climbos/engine";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { plural } from "@/lib/format";
+import { useBelongsTo } from "@/lib/where";
+import { Button, ButtonLink, Empty, Icon, Notice, PageHeader, Scroll, Search, Segmented, textLink, Waiting, type IconName } from "@/ui/kit";
+import Link from "next/link";
+import { spends, useApp } from "./app";
+import { blankReview, reviewDraft } from "./critics-new";
+import { ReviewRows, useReviews } from "./critics-list";
+
+export const CRITIC_ICON: Record<CriticId, IconName> = { positioning: "arrow-pointer", offer: "circle-dollar", copy: "feather", brand: "star", psychology: "lightbulb", response: "bolt", trust: "shield-check", attention: "eye" };
+export const CRITICS_LINE = "These are simulated specialists, played by AI. They don’t speak for real people, and their advice is opinion.";
+const NEW = "/app/critics/new", RECENT = 8;
+/** What stands in for a page when the reviews can't be read, or aren't here yet. Null once they are. */
+function useWait(q: ReturnType<typeof useReviews>) { return q.error ? <Notice text={q.error.message} /> : !q.data ? <Waiting text="Loading your reviews" /> : null; }
+const First = () => { const { role } = useApp(); return <Empty icon="bullhorn" title="No reviews yet" text="Give the critics a page, an email, an ad or a question. Four specialists each say what they would change, where they disagree and what to do first.">{spends(role) ? <ButtonLink kind="primary" href={NEW}>New review</ButtonLink> : <p className="text-meta text-fg-2">Ask a member of your team to start one.</p>}</Empty>; };
+
+export function CriticsHome() {
+  const q = useReviews(), wait = useWait(q), rows = q.data?.reviews ?? [], none = !wait && !rows.length;
+  return (
+    <>
+      <PageHeader title="Marketing critics" subtitle="Specialists review your marketing, each in their own way" />
+      <Scroll center={none}>{wait ?? (none ? <First /> : <div className="flex flex-col gap-3"><ReviewRows title="Latest reviews" rows={rows.slice(0, RECENT)} action={rows.length > RECENT && <Link href="/app/critics/reviews" className={textLink}>All {rows.length} reviews</Link>} /><p className="text-meta text-fg-2">{CRITICS_LINE}</p></div>)}</Scroll>
+    </>
+  );
+}
+const KINDS = [{ id: "all", title: "All" }, { id: "page", title: "Pages" }, { id: "text", title: "Texts" }, { id: "question", title: "Questions" }] as const;
+export function Reviews() {
+  const q = useReviews(), wait = useWait(q), all = q.data?.reviews ?? [], [find, setFind] = useState(""), [kind, setKind] = useState<(typeof KINDS)[number]["id"]>("all"), words = find.trim().toLowerCase(), none = !wait && !all.length;
+  const rows = all.filter((r) => (kind === "all" || r.kind === kind) && (!words || `${r.title} ${r.project ?? ""} ${r.first ?? ""}`.toLowerCase().includes(words)));
+  return (
+    <>
+      <PageHeader title="Reviews" subtitle={all.length ? `${plural(all.length, "review")}, newest first` : "Everything the critics have looked at"} />
+      <Scroll center={none}>{wait ?? (none ? <First /> : <div className="flex flex-col gap-4">
+        {all.length > 5 && <div className="flex flex-wrap items-center gap-2"><Search value={find} onChange={setFind} placeholder="Find a review" className="min-w-48 flex-1" /><Segmented label="Kind" value={kind} options={[...KINDS]} onChange={setKind} /></div>}
+        {rows.length ? <ReviewRows rows={rows} /> : <Empty icon="magnifying-glass" title="No review matches" text="Try other words, or show every kind." />}
+        {q.data?.more && <p className="text-meta text-fg-2">Only the newest {all.length} are shown.</p>}
+      </div>)}</Scroll>
+    </>
+  );
+}
+/** One project's reviews. What visitors made of it stands in the other tool. */
+export function ReviewsOf({ host }: { host: string }) {
+  const q = useReviews(), wait = useWait(q), rows = (q.data?.reviews ?? []).filter((r) => r.host === host), { role } = useApp(), router = useRouter(), name = rows[0]?.project ?? (host.startsWith("~") ? "Project" : host);
+  useBelongsTo(host);
+  const start = () => { reviewDraft.now = host.startsWith("~") ? { ...blankReview(), kind: "text", project: host } : { ...blankReview(), url: host }; router.push(NEW); };
+  return (
+    <>
+      <PageHeader title={name} subtitle="Its reviews by the marketing critics">{spends(role) && <Button size="large" icon="plus" onClick={start}>New review</Button>}</PageHeader>
+      <Scroll center={!wait && !rows.length}>{wait ?? (rows.length ? <ReviewRows rows={rows} /> : <Empty icon="bullhorn" title={`No reviews of ${name}`} text="They were deleted, or there were none yet." />)}</Scroll>
+    </>
+  );
+}
+export function CriticsWho() {
+  return (
+    <>
+      <PageHeader title="Critics" subtitle="Eight simulated specialists. Four are suggested for each review" />
+      <Scroll>
+        <div className="grid gap-4 @min-[768px]/page:grid-cols-2">
+          {CRITICS.map((c) => (
+            <article key={c.id} className="flex flex-col gap-3 rounded-card bg-surface-2 p-5">
+              <div className="flex items-start gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-control bg-lime-soft text-sage"><Icon name={CRITIC_ICON[c.id]} size={15} /></span><div className="min-w-0"><h2 className="text-title">{c.title}</h2><p className="text-pretty text-fg-2">{c.lens}</p></div></div>
+              <div><h3 className="font-medium">What they ask</h3><ul className="mt-1 flex list-disc flex-col gap-1 pl-5 marker:text-fg-2">{c.asks.map((a) => <li key={a} className="text-pretty">{a}</li>)}</ul></div>
+              <div><h3 className="font-medium">What they believe</h3><p className="text-pretty">{c.holds}</p></div>
+            </article>
+          ))}
+        </div>
+        <p className="pt-4 text-meta text-fg-2">{CRITICS_LINE}</p>
+      </Scroll>
+    </>
+  );
+}
