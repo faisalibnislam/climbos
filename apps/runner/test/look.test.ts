@@ -19,7 +19,10 @@ beforeAll(async () => {
     if (path === "/short") return html("<h1>One line</h1>");
     if (path === "/moved") return { status: 302, body: "", headers: { location: "/short" } };
     if (path === "/gone") return { status: 410, body: "Gone" };
-    if (path === "/slow") return { ...html("Late"), wait: 5000 };
+    if (path === "/slow") return { ...html("Late"), wait: 9000 };
+    if (path === "/home") return html(`<nav>${["blog", "broken", "team", "news", "about", "jobs"].map((x) => `<a href="/${x}">${x}</a>`).join(" ")}<a href="https://elsewhere.example/">Else</a></nav><h1>Bracelets</h1><p><a href="/pricing">Prices</a></p>`);
+    if (["/blog", "/team", "/news", "/about", "/jobs", "/pricing"].includes(path)) return html(`<p>All of ${path.slice(1)}</p>`);
+    if (path === "/lagging") return html('<nav><a href="/slow">About</a></nav><h1>Rings</h1>');
     return { status: 404, body: "No" };
   });
   proxy = await startProxy({ allowPrivate: true });
@@ -53,4 +56,18 @@ test("a third look at once is turned away, and one that takes too long ends and 
   const doors = new Doors({ free: () => null }), looks = new Looks(proxy, { most: 1, longest: 2500, doors }), first = looks.page(`${web.base}/slow`);
   await expect(looks.page(`${web.base}/short`)).rejects.toThrow("reading other pages"); await expect(first).rejects.toThrow("took too long");
   expect([looks.count, doors.inside]).toEqual([0, 0]);
+}, 60_000);
+
+test("for a brief it reads five pages of the website, those that say most about a business first, and takes no screens", async () => {
+  const { status, body } = await post({ url: `${web.base}/home`, pages: 5 });
+  expect(status).toBe(200); expect(Object.keys(body)).toEqual(["pages"]);
+  expect(body.pages.map((p: { url: string }) => p.url.replace(web.base, ""))).toEqual(["/home", "/about", "/pricing", "/blog", "/team"]);
+  expect(body.pages[0]).toMatchObject({ title: "Jackets" }); expect(body.pages[2].text).toContain("All of pricing"); expect(web.to("/broken")).toHaveLength(1);
+}, 90_000);
+test("a website whose first page doesn't open can't be read, and more than five pages are never read", async () => {
+  expect((await post({ url: `${web.base}/gone`, pages: 5 })).body.error).toMatchObject({ code: "closed" });
+  expect((await post({ url: `${web.base}/home`, pages: 50 })).body.pages).toHaveLength(5);
+}, 90_000);
+test("a page that keeps it waiting past its time costs only that page", async () => {
+  expect((await new Looks(proxy, { longest: 5500 }).site(`${web.base}/lagging`, 5)).map((p) => p.url)).toEqual([`${web.base}/lagging`]);
 }, 60_000);

@@ -7,7 +7,8 @@ import { cut } from "@climbos/cloud/cut";
 import type { Args, Result } from "@climbos/cloud/client";
 import { inCredit } from "@climbos/cloud/money";
 import { ClaudeError, cleanSeats, criticsHtml, estimateReview, hostOf, isPrivate, LEAST_SEATS, materialOf, MOST_ABOUT, MOST_QUESTION, MOST_REVIEWED, MOST_SEATS, review, webAddress, type Advice, type CriticId, type Review, type ReviewAsk, type ReviewMaterial, type Take } from "@climbos/engine";
-import { cloud, CloudError, env } from "./cloud";
+import { cloud, CloudError } from "./cloud";
+import { readBy } from "./look";
 import { lost } from "./lost";
 import { gateway } from "./people";
 import { brandOf } from "./report";
@@ -15,7 +16,7 @@ import { brandOf } from "./report";
 type Team = Args<"web", "reviews.get">["team"];
 type Who = { token: string; team: Team };
 /** The longest one run may take, a little under what the server allows, so that it can still say that it stopped. */
-const LONGEST = 280_000, READ = 115_000;
+const LONGEST = 280_000;
 /** What a page usually has, for the price before it is read. */
 const USUAL = { letters: 6000, shots: 5 };
 
@@ -68,12 +69,7 @@ export async function reviewCost(token: string, p: { team: Team; seats: number; 
 }
 
 type Seen = { url: string; title: string; text: string; shots: { id: string; device: "desktop" | "phone"; at: "top" | "down"; jpeg: string }[] };
-async function readPage(url: string): Promise<Seen> {
-  const r = await fetch(`${env("RUNNER_URL")}/look`, { method: "POST", headers: { authorization: `Bearer ${env("RENDER_SECRET")}`, "content-type": "application/json" }, body: JSON.stringify({ url }), signal: AbortSignal.timeout(READ) }).catch(() => null);
-  const got = (await r?.json().catch(() => null)) as (Seen & { error?: { code: string; message: string } }) | null;
-  if (!r?.ok || !got) throw got?.error ? new CloudError(got.error.code, got.error.message) : new CloudError("server", "The page couldn’t be read. Try again in a minute.");
-  return got;
-}
+const readPage = (url: string) => readBy<Seen>({ url }, "The page couldn’t be read. Try again in a minute.");
 /** Runs a review, or goes on with one that stopped. Whoever comes second, while it runs or after it, does nothing. */
 export async function runReview(who: Who, uuid: string): Promise<void> {
   const which = { ...who, uuid }, hold = randomUUID(), mine = { ...which, hold };

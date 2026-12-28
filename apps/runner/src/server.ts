@@ -98,9 +98,10 @@ export function serve(g: Gateway, worker: Worker | null, secret: string, port: n
       if (req.method === "POST" && path === "/window" && windows) { ours(req); return await window(req, res, windows); }
       if (req.method === "POST" && path === "/look" && looks) {
         ours(req);
-        let url: unknown;
-        try { url = (JSON.parse(await read(req, 20_000)) as { url?: unknown } | null)?.url; } catch (e) { if (e instanceof Bad) throw e; throw new Bad(400, "invalid", "That request can’t be read."); }
-        return json(res, 200, await looks.page(String(url ?? "")));
+        let ask: { url?: unknown; /** Words of this many pages of the website, in place of one look at this one. */ pages?: unknown } | null;
+        try { ask = JSON.parse(await read(req, 20_000)) as typeof ask; } catch (e) { if (e instanceof Bad) throw e; throw new Bad(400, "invalid", "That request can’t be read."); }
+        const url = String(ask?.url ?? ""), most = Math.floor(Number(ask?.pages));
+        return json(res, 200, most > 0 ? { pages: await looks.site(url, most) } : await looks.page(url));
       }
       throw new Bad(404, "not_found", "Nothing here.");
     })().catch((e: unknown) => {

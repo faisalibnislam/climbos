@@ -38,6 +38,7 @@ import { looseFindings, MATCH_LABEL, matchFindings } from "./match";
 import { chatTool, queue as queueJob, queueAssistant, readNotes, rewrittenBy } from "./chat-jobs";
 import { type Act, actIn, closeWindow, keepWindow, lookAt, openWindow } from "./window";
 import { begin as beginAudit } from "./intake";
+import { draftFor } from "./brief";
 import { reviewAgain, reviewCost, startReview, type StartReview } from "./critics";
 
 export const direct = [
@@ -57,7 +58,7 @@ export const direct = [
   "checks.history", "shares.setParts", "shares.setNames",
   "savedSearches.list", "savedSearches.save", "savedSearches.change", "savedSearches.remove", "savedSearches.results",
   "channels.list", "channels.add", "channels.change", "channels.remove", "channels.test",
-  "votes.set", "votes.mine", "reviews.list", "reviews.get", "reviews.rename", "reviews.remove", "reviews.share",
+  "votes.set", "votes.mine", "briefs.get", "briefs.type", "briefs.settle", "reviews.list", "reviews.get", "reviews.rename", "reviews.remove", "reviews.share",
   "outcomes.add", "outcomes.remove", "outcomes.forRun", "outcomes.score", "outcomes.byType", "outcomes.models", "assets.mayTest", "assets.setMayTest", "assets.uploadUrl", "assets.add", "assets.drop", "localMcp.status", "localMcp.list", "localMcp.cancel", "localMcp.seen", "localMcp.adminOf", "localMcp.adminSet",
   "panels.ofHost", "panels.retire", "panels.previous",
   // connections.finish is called by the server alone, when a provider sends the person back.
@@ -144,6 +145,8 @@ export const custom = {
   /** Marketing critics, a tool of its own: starts a review, goes on with one that stopped, and says what one takes, where 1 is 100 credits. */
   "critics.start": async (a: Ask, p: StartReview) => await startReview(signedIn(a), p),
   "critics.again": async (a: Ask, p: { team: StartReview["team"]; uuid: string; without?: boolean }) => { await reviewAgain(signedIn(a), p); },
+  /** The business brief of a project, drafted from its website. Without `go`: what that would take. */
+  "briefs.draft": async (a: Ask, p: { team: StartReview["team"]; host: string; go: boolean }) => await draftFor(signedIn(a), { team: p.team, host: String(p.host), go: p.go === true }),
   "critics.cost": async (a: Ask, p: { team: StartReview["team"]; seats: number; letters: number; page: boolean }) => await reviewCost(signedIn(a), p),
   /** The team, with what tests take in credits. Which models play is said only to a team that may choose them, and what anything costs at Anthropic to nobody. */
   "teams.get": async (a: Ask, p: { team: Team }) => await teamFor(signedIn(a), p.team, isMacApp(a.request.headers)),

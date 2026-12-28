@@ -1,0 +1,12 @@
+// Asks the runner to read a page or a few pages of a website, for Marketing critics.
+import "server-only";
+import { CloudError, env } from "./cloud";
+
+/** A little longer than the runner takes at most, so that it is the one who says what went wrong. */
+const READ = 115_000;
+export async function readBy<T>(ask: { url: string; pages?: number }, sorry: string): Promise<T> {
+  const r = await fetch(`${env("RUNNER_URL")}/look`, { method: "POST", headers: { authorization: `Bearer ${env("RENDER_SECRET")}`, "content-type": "application/json" }, body: JSON.stringify(ask), signal: AbortSignal.timeout(READ) }).catch(() => null);
+  const got = (await r?.json().catch(() => null)) as (T & { error?: { code: string; message: string } }) | null;
+  if (!r?.ok || !got) throw got?.error ? new CloudError(got.error.code, got.error.message) : new CloudError("server", sorry);
+  return got;
+}
