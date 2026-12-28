@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { BRIEF, briefTold, mergeDraft, MOST_PART, settle, typed, type Brief, type Drafted } from "./brief-parts.ts";
+
+const page = "https://shop.example/", said = (text: string, quote = text): Drafted => ({ text, from: { url: page, quote } });
+
+describe("a draft over a brief", () => {
+  it("fills an empty brief and says where each line came from", () => {
+    expect(mergeDraft({}, { sells: said("Bracelets") })).toEqual({ sells: { text: "Bracelets", by: "site", from: { url: page, quote: "Bracelets" } } });
+  });
+  it("replaces lines nobody touched, and drops one the website no longer has", () => {
+    const old: Brief = { sells: { text: "Rings", by: "site", from: { url: page, quote: "Rings" } }, proof: { text: "500 reviews", by: "site", from: { url: page, quote: "500 reviews" } } };
+    expect(mergeDraft(old, { sells: said("Bracelets") })).toEqual({ sells: { text: "Bracelets", by: "site", from: { url: page, quote: "Bracelets" } } });
+  });
+  it("keeps what a person wrote and only suggests beside it", () => {
+    const old: Brief = { sells: { text: "Charms, made by hand", by: "person" }, goal: { text: "Buy one", by: "person" } };
+    expect(mergeDraft(old, { sells: said("Bracelets") })).toEqual({ sells: { text: "Charms, made by hand", by: "person", suggested: said("Bracelets") }, goal: { text: "Buy one", by: "person" } });
+  });
+  it("suggests nothing that says the same", () => {
+    expect(mergeDraft({ sells: { text: "Hand-made  Bracelets.", by: "person" } }, { sells: said("hand-made bracelets") }).sells).toEqual({ text: "Hand-made  Bracelets.", by: "person" });
+  });
+  it("takes an old suggestion away when the website no longer has it", () => {
+    expect(mergeDraft({ sells: { text: "Charms", by: "person", suggested: said("Rings") } }, {}).sells).toEqual({ text: "Charms", by: "person" });
+  });
+  it("leaves a line empty that a person emptied, with a suggestion", () => {
+    expect(mergeDraft({ tone: { text: "", by: "person" } }, { tone: said("Warm") }).tone).toEqual({ text: "", by: "person", suggested: said("Warm") });
+  });
+  it("changes neither of the two it was given", () => {
+    const old: Brief = { sells: { text: "Charms", by: "person" } }, before = structuredClone(old); mergeDraft(old, { sells: said("Rings") }); expect(old).toEqual(before);
+  });
+});
+
+describe("what a person does", () => {
+  const drafted: Brief = { sells: { text: "Rings", by: "site", from: { url: page, quote: "Rings" } } };
+  it("makes the line theirs, without the page it came from", () => { expect(typed(drafted, "sells", "  Rings and charms ")).toEqual({ sells: { text: "Rings and charms", by: "person" } }); });
+  it("changes nothing when the words are the same", () => { expect(typed(drafted, "sells", "Rings ")).toBe(drafted); expect(typed({}, "tone", " ")).toEqual({}); });
+  it("keeps the suggestion while they write their own", () => { expect(typed({ tone: { text: "", by: "person", suggested: said("Warm") } }, "tone", "Plain").tone).toEqual({ text: "Plain", by: "person", suggested: said("Warm") }); });
+  it("uses a suggestion with the page it came from, or ignores it", () => {
+    const b: Brief = { tone: { text: "Plain", by: "person", suggested: said("Warm") } };
+    expect(settle(b, "tone", true)).toEqual({ tone: { text: "Warm", by: "site", from: { url: page, quote: "Warm" } } }); expect(settle(b, "tone", false)).toEqual({ tone: { text: "Plain", by: "person" } }); expect(settle(drafted, "sells", true)).toBe(drafted);
+  });
+});
+
+describe("the brief as critics are told it", () => {
+  it("has the filled parts under their titles, in the usual order", () => {
+    expect(briefTold({ goal: { text: "Buy a bracelet", by: "person" }, sells: { text: "Bracelets", by: "site" }, tone: { text: "", by: "person", suggested: said("Warm") } })).toBe("What you sell: Bracelets\nMain goal: Buy a bracelet");
+    expect(briefTold({})).toBe(""); expect(briefTold({ tone: { text: " ", by: "person" } })).toBe("");
+  });
+  it("has nine lines of its own, each with something to ask", () => { expect(BRIEF.map((p) => p.id)).toEqual(["sells", "for", "notFor", "instead", "why", "objections", "proof", "tone", "goal"]); expect(BRIEF.every((p) => p.title && p.asks)).toBe(true); expect(MOST_PART).toBe(600); });
+});
