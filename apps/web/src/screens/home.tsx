@@ -11,7 +11,7 @@ import { offSite, ReportItem } from "./latest-report";
 import { fixText } from "@/lib/website";
 import { projectHref } from "@/lib/where";
 import { hillButton, HillScene, HillText, HillTitle, rising } from "@/ui/hill";
-import { Button, ButtonLink, Card, Copy, cx, Field, Icon, type IconName, Notice, Tag, textLink, Waiting } from "@/ui/kit";
+import { Button, ButtonLink, Card, Copy, cx, Field, FRAME, Icon, type IconName, Notice, Tag, textLink, Waiting } from "@/ui/kit";
 import { blank, draft, spends, useApp } from "./app";
 import { Columns, hrefOf, type Site, SiteRow, sortSites, useSort } from "./project-bits";
 import { Item, type Problem, ProblemItem, TONE, useMarked } from "./problem-item";
@@ -39,7 +39,7 @@ export function NeedsYou({ sites }: { sites: Site[] }) {
   return (
     <section aria-label="What needs you">
       <HillScene slim label="Home" tops={rising(7, 0.94, 0.34)} words={<><HillTitle>What needs you</HillTitle><HillText>{openWords(sites)}</HillText></>} />
-      <div className="mx-auto w-full max-w-[1080px] px-gutter pt-5">
+      <div className={cx("mx-auto w-full px-gutter pt-5", FRAME)}>
         {told}
         {error && !data ? <Notice text={error.message} /> : !data ? <Waiting text="Looking for what needs you" />
           : !list.length ? <div className="flex items-center gap-3 rounded-card border border-line-2 bg-surface px-4 py-5"><span aria-hidden className={cx("grid size-9 shrink-0 place-items-center rounded-control", TONE.green)}><Icon name="check" size={16} /></span><div>{sites.some((s) => !s.archived && !s.competitor && offSite(s)) ? <><p className="text-title">Your newest test has no report</p><p className="text-meta text-fg-2">It ended before one was written. Start it again to see what to fix.</p></> : <><p className="text-title">Nothing needs you right now</p><p className="text-meta text-fg-2">Stuck tests, dropped grades and open problems show here.</p></>}</div></div>
@@ -60,7 +60,7 @@ export function Home() {
     <div className="relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto">
       {error && !data ? <div className="p-gutter"><Notice text={error.message} /></div> : !data ? <div className="p-gutter"><Waiting text="Loading Home" /></div> : !data.length ? <FirstHill /> : <>
         <NeedsYou sites={data} />
-        <div className="mx-auto w-full max-w-[1080px] px-gutter pb-28 pt-9">
+        <div className={cx("mx-auto w-full px-gutter pb-28 pt-9", FRAME)}>
           {ours.length ? <Card title="Your projects" action={<Link href="/app/projects" className={cx(textLink, "text-meta font-medium")}>{more > 0 ? `All ${ours.length} projects` : "Manage projects"}</Link>}>
             <div className="flex items-center gap-3 px-4 py-2 text-meta text-fg-2"><Columns /></div>
             {ours.slice(0, ROWS).map((s) => <SiteRow key={s.host} s={s} picked={false} />)}

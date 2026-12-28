@@ -17,11 +17,10 @@ const shown = () => { const page = document.body.cloneNode(true) as HTMLElement;
 beforeEach(() => { server.asked = []; server.answer = () => null; localStorage.clear(); });
 afterEach(clear);
 
-test("the overview has both under their own headings, with the screens from the team's own store", async () => {
-  await report(now);
+test("the Problems tab has both under their own headings, with the screens from the team's own store", async () => {
+  await report(now, "?tab=findings");
   for (const t of ["What stops people buying", "Shipping costs only show at the last step", "Promised and found", "Not part of the grade."]) expect(shown()).toContain(t);
   expect(document.querySelector("#promised-and-found img[alt='The first screen Maya saw']")!.getAttribute("src")).toMatch(/^\/api\/images\/me\/V01-00\.jpg/);
-  expect(document.querySelector(".rf-toc a[href='#what-stops-people-buying']")).not.toBeNull();
 });
 test("one person's page has what they expected, whether it was so and what would stop them", async () => {
   await report(now, "?tab=visitors&visitor=V01&step=0");

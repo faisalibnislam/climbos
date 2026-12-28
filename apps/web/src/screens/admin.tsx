@@ -36,7 +36,7 @@ export function Admin() {
         <Search value={typed} onChange={(v) => { setTyped(v); go("accounts"); }} placeholder="Name, email or website" className="hidden w-64 min-[1100px]:block" />
         <Link href="/app" aria-label="Back to climbOS" className="ml-auto flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-control border border-line px-2.5 hover:bg-hover sm:px-3"><Icon name="chevron-left" size={12} /><span className="hidden sm:inline">Back to climbOS</span></Link>
       </header>
-      <main className="flex min-h-0 flex-1 flex-col"><Scroll width="max-w-[1080px]">
+      <main className="flex min-h-0 flex-1 flex-col"><Scroll>
         <div className="flex flex-col gap-6">
           {!team && <div><h1 className="text-page-title">{TABS.find(([id]) => id === tab)![1]}</h1><p className="text-fg-2">{{ overview: "What needs you, and how climbOS is doing", accounts: "Everyone using climbOS, and who pays for their tests", invites: "Add people to climbOS by email", claude: "climbOS’s keys at Anthropic and Google, their limits and the model for each job", connections: "Which accounts teams can connect", developers: "Who may use climbOS from their own programs, chat apps and websites" }[tab]}</p></div>}
           {account && !account.key && tab === "overview" && <Notice tone="amber" text="Tests can’t run until you add climbOS’s Anthropic key."><button type="button" className="font-medium underline underline-offset-2" onClick={() => go("claude")}>Add it</button></Notice>}

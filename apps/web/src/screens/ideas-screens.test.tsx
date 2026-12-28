@@ -30,7 +30,7 @@ test("the overview opens with the verdict and why there is no grade, then what w
   await report(packaging().run);
   for (const t of ["No grade: people chose between several things.", "Fix these first", "What they looked at and took", "Took nothing"]) expect(shown()).toContain(t);
   expect(document.querySelector("#where-people-stopped")).toBeNull();
-  expect(document.querySelector("nav a[href='#what-they-looked-at-and-took'], .rf-toc a[href='#what-they-looked-at-and-took']")).not.toBeNull();
+  expect(document.querySelectorAll("dl[aria-label='In numbers'] > div")).toHaveLength(3); expect(document.querySelector("#what-they-looked-at-and-took")).not.toBeNull();
 });
 test("somebody's page has their answers at each step, and what the closing questions were about", async () => {
   await report(logo().run, "?tab=visitors&visitor=V02&step=1");

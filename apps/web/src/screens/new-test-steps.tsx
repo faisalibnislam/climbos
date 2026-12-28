@@ -2,7 +2,7 @@
 // The frame of the New test page: a slim row with the three steps, one step at a time under it, and a bar that always has the price and Start.
 // What each step holds is in new-test.tsx.
 import type { ReactNode } from "react";
-import { cx, Icon, textLink } from "@/ui/kit";
+import { cx, FRAME, Icon, textLink } from "@/ui/kit";
 
 export type Step = 1 | 2 | 3;
 export const STEPS: Record<Step, string> = { 1: "What to test", 2: "Who goes", 3: "Check and send" };
@@ -40,7 +40,7 @@ function Mark({ n, on, done }: { n: Step; on: boolean; done: boolean }) {
 export function StepsRow({ step, told, text, onStep, names = STEPS }: { step: Step; told: Told; /** What the steps are called for this type. */ names?: Record<Step, string>; /** What a test needs, in one line. */ text: string; onStep: (s: Step) => void }) {
   return (
     <header className="border-b border-line-2 px-gutter pb-4 pt-5">
-      <div className="mx-auto w-full max-w-[1080px]">
+      <div className={cx("mx-auto w-full", FRAME)}>
         <h1 className="text-page-title">New test</h1><p className="text-fg-2">{text}</p>
         <nav aria-label="Steps" className="mt-3.5 grid grid-cols-3 gap-2 @min-[768px]/page:gap-3">
           {ALL.map((n) => (

@@ -8,7 +8,7 @@ import { compare, groupRows, scorecard, stats, technical, wishToGoOn, type Group
 import { faceOf } from "./faces.ts";
 import { conditions } from "./prompts.ts";
 import { BATTLE_CAVEAT, battleFigures } from "./battle-report.ts";
-import { countedFigures, countedIn, marksOf, type Where } from "./counted.ts";
+import { countedFigures, countedIn, factsOf, marksOf, type Where } from "./counted.ts";
 import { declined } from "./claude.ts";
 import { HEARD } from "./kinds/media.ts";
 import { anyClickLeadsOn, doingOf, hiddenAs, kindOf, leaveTitle } from "./kinds/index.ts";
@@ -335,6 +335,38 @@ export const figures = (run: Run, still = false, from?: FaceSource, picture: Pic
 
 /** The whole overview for the web and Mac apps, which have pages of their own for everything else. `caution` takes the place of the kind's caveat, from `overviewCaution`. */
 export const overview = (run: Run, from?: FaceSource, picture?: PictureSource, caution?: string) => `<div class=rf>${hero(run, `${e(metHow(run))}, ${plural(completed(run).length, reportWords(run).simulated)}${run.setup.signedIn ? ", signed in" : ""}`, caution ?? reportWords(run).caveat ?? "Good for finding problems, not for predicting sales or sign-ups.", byParts(run) || run.setup.battle ? "" : hillside(run, from))}${run.setup.quick ? `${stayingFigure(run, from, false, false, picture)}${quickFigures(run, from)}` : `${figures(run, false, from, picture)}<div class=rf-pair>${strengths(run)}${questions(run)}</div>${unsure(run)}`}</div>`;
+/** Where the app shows a piece of the report. */
+export type PiecePlace = "summary" | "problems" | "people" | "pages" | "grade";
+/** The same charts by place, for the app's own report, which has a tab for each. Everything `overview` draws is here once, but for what the app says itself: the header with its notes, the five lines, the list of problems, what works, and what to ask real people. A quick check keeps its list, since its notes stand under it. */
+export function reportPieces(run: Run, from?: FaceSource, picture: PictureSource = () => undefined): Record<PiecePlace, string> {
+  const wrap = (...all: string[]) => { const html = all.join(""); return html && `<div class=rf>${html}</div>`; }, none = { problems: "", people: "", pages: "", grade: "" };
+  if (run.setup.battle) return { summary: wrap(battleFigures(run, from, false), pair(strengths(run), questions(run))), ...none };
+  if (run.setup.quick) return { summary: wrap(stayingFigure(run, from, false, false, picture), quickFigures(run, from)), ...none };
+  const drawn = Boolean(run.analysis && completed(run).length), when = (html: () => string) => (drawn ? html() : ""), noticed = () => discovery(run, from), parts = byParts(run);
+  return {
+    summary: wrap(when(() => stayingFigure(run, from, false, false, picture)), when(() => countedFigures(run, from, false, "team", true)), ),
+    problems: wrap(when(() => stopsPart(run, from, picture, false))),
+    people: wrap(when(() => counts(run)), when(() => journeys(run, false, from)), when(() => endings(run)), when(() => goal(run, from)), when(() => whoFor(run, from)), when(() => (parts ? noticed() : ""))),
+    pages: wrap(when(() => maps(run, picture, { still: false, most: 12 })), when(() => pages(run)), when(() => (parts ? "" : noticed())), when(() => wordsAndTrust(run))),
+    grade: wrap(when(() => grades(run)), when(() => breakdownHtml(run)), when(() => ratings(run))),
+  };
+}
+/** The averages under the counts. The counts themselves open the summary, from `keyNumbers`. */
+const counts = (run: Run) => glance(run).replace(/<div class=rf-facts>.*?<\/div>(?=<dl)/s, "");
+/** What must be known before reading a result: that it was read in translation, or that the test was made harder on purpose. */
+export const resultNotes = (run: Run): string[] => [translatedLine(run), run.setup.condition && `Trial conditions, no grade. ${conditions[run.setup.condition].says} Don’t compare this test with ordinary ones.`].flatMap((x) => (x ? [x] : []));
+export type KeyNumber = { n: number; of: number; /** After the number, such as "of 10". */ said: string; label: string; /** Whether more is better, worse, or neither. */ more: "good" | "bad" | "plain" };
+/** The few counts a result opens with. A battle opens with who chose whom instead. */
+export function keyNumbers(run: Run): KeyNumber[] {
+  const done = completed(run), n = done.length, w = reportWords(run), t = stats(run), count = (x: number, label: string, more: KeyNumber["more"], of = n, said = `of ${of}`): KeyNumber => ({ n: x, of, said, label, more });
+  if (!n || run.setup.battle) return [];
+  if (countedIn(run)) return factsOf(run).map((f) => count(f.n, f.says, "good", f.of));
+  if (byParts(run)) return [count(toTheEnd(run).length, "got to the end", "good"), count(grasped(run).length, w.got, "good"), count(t.friction, "stopped because something put them off", "bad"), count(done.filter((v) => (v.interview?.would_return ?? 0) >= 4).length, w.back, "good")];
+  const able = judged(run), m = able.length, mail = w.inbox ? inboxSummary(run) : null, jobs = boardSummary(run), act = mainAct(run), did = /^(\d+) of (\d+)$/.exec(act?.[0] ?? "");
+  const pressed = mail ? count(mail.replied, "pressed Send on a reply", "plain") : jobs ? count(jobs.applied, "started to apply", "plain") : did ? count(Number(did[1]), act![1], "plain", Number(did[2])) : !act && !w.serp && fileOrder(run.setup, run.setup.url) === null && hasFinal(run) ? count(t.reachedFinal, "pressed a final button, such as Sign up", "plain") : null;
+  return [...(m ? [count(grasped(run).length, w.got, "good", m, ofJudged(run))] : []), count(t.friction, "left because something was hard", "bad"), ...(pressed ? [pressed] : []), ...(m ? [count(able.filter((v) => v.interview!.would_return >= 4).length, w.back, "good", m, ofJudged(run))] : [])];
+}
+const pair = (a: string, b: string) => (a || b ? `<div class=rf-pair>${a}${b}</div>` : "");
 /** The overview as a page of its own, for the Mac app. */
 export const overviewPage = (run: Run, from?: FaceSource, picture?: PictureSource) => `<!DOCTYPE html><html lang=en><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>Overview</title><style>${vars}${figureCss}body{margin:0;padding:24px 24px 48px;background:var(--bg);font:14px/1.5 Inter,-apple-system,sans-serif;color:var(--text)}.rf{max-width:980px}</style>${overview(run, from, picture)}`;
 

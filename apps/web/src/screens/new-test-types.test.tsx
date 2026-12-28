@@ -135,11 +135,13 @@ describe("the Page form", () => {
 });
 
 describe("report words", () => {
-  test("a Page report has Readers and Checks; an old report keeps Visitors and Technical", () => {
+  test("every report has the same tabs, and a quick check only two", () => {
     const pageRun = setup({ subject: { type: "page", title: "Menu", text: "Soups", files: [], fields: {} } });
-    expect(reportTabs(pageRun).map((t) => t.title)).toEqual(["Overview", "Findings", "Readers", "Groups", "Checks", "Compare"]);
-    expect(reportTabs(setup()).map((t) => t.title)).toEqual(["Overview", "Findings", "Visitors", "Groups", "Technical", "Compare"]);
-    expect(reportTabs({ ...pageRun, quick: true }).map((t) => t.title)).toEqual(["Overview", "Readers"]);
+    expect(reportTabs(pageRun).map((t) => t.title)).toEqual(["Summary", "Problems", "People", "Pages", "Grade", "Compare"]);
+    expect(reportTabs(setup()).map((t) => t.title)).toEqual(["Summary", "Problems", "People", "Pages", "Grade", "Compare"]);
+    expect(reportTabs({ ...pageRun, quick: true }).map((t) => t.title)).toEqual(["Summary", "People"]);
+    // An email or an ad has one screen, which nobody calls pages.
+    expect(reportTabs(setup({ subject: { type: "newsletter", title: "News", text: "x", files: [], fields: {} } })).map((t) => t.title)).toContain("Content");
   });
 
   test("report pages name the stored host, never the scene address a page plays on", () => {
@@ -160,8 +162,6 @@ describe("report words", () => {
   test("report sentences use the type's own words: readers for a page, visitors for a website", () => {
     expect(wordsOf(setup())).toEqual({ one: "visitor", many: "visitors", One: "Visitor", Many: "Visitors" });
     expect(wordsOf(setup({ subject: { type: "page", title: "Menu", text: "x", files: [], fields: {} } }))).toEqual({ one: "reader", many: "readers", One: "Reader", Many: "Readers" });
-    // The audience study has no setup until a test finishes: it reads as a website until then.
-    expect(reportTabs({}).map((t) => t.title)).toContain("Visitors");
   });
 });
 

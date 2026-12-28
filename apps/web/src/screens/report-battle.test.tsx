@@ -25,8 +25,8 @@ describe("the report in the app", () => {
     expect(said).toContain("Buyers like your tins, and leave because nothing says when they arrive"); expect(said).toContain("Competitor battle"); expect(said).toContain("No grade: buyers chose between websites.");
     expect(document.querySelector("#who-they-chose")).not.toBeNull(); expect(document.querySelector("#where-people-stopped")).toBeNull();
     for (const no of ["Fix these first", "visitors", "In short", "What this test costs", "undefined"]) expect([no, said.includes(no)]).toEqual([no, false]);
-    expect([...document.querySelectorAll("nav button")].map((t) => t.textContent).slice(0, 4)).toEqual(["Overview", "Findings", "Buyers"]);
-    expect(document.querySelector(".rf-toc a[href='#why-not-you']")).not.toBeNull();
+    expect([...document.querySelectorAll("nav button")].map((t) => t.textContent).slice(0, 4)).toEqual(["Summary", "Problems 3", "People 10"]);
+    expect(document.querySelector("#why-not-you")).not.toBeNull();
   });
   test("a stop on a buyer's way opens what they saw there, with the website's name and the choice", async () => {
     await report(six());

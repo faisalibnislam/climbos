@@ -13,10 +13,10 @@ import { colorOf, differences, everyone, findingsOf, gradeOf, insteadOfGrade, le
 import { ChatJob, queueChat, useLocalMcp } from "./chat-app";
 import { StudySummary } from "./study-summary";
 import { UsefulVote } from "./useful-vote";
-import { Button, Copy, cx, Empty, Field, Grade, Icon, Menu, Meter, Notice, PageHeader, Scroll, Select, Sheet, Switch, Tabs, Tag, Waiting, inlineLink } from "@/ui/kit";
+import { Button, Copy, cx, Empty, Field, FRAME, Grade, Icon, inlineLink, Menu, Meter, Notice, PageHeader, Scroll, Select, Sheet, Switch, Tabs, Tag, Waiting } from "@/ui/kit";
 import { blank, draft, spends, useApp, type Draft } from "./app";
 import { againOf } from "./new-test-types";
-import { KindWords, reportTabs, RunHost, typeLook, wordsOf, type Tab as ReportTab } from "@/lib/test-types";
+import { KindWords, RunHost, studyTabs, typeLook, wordsOf, type Tab as ReportTab } from "@/lib/test-types";
 import { severity } from "./problems";
 import { ButtonLinkText, Chart, Groups, Point, Section, Technical, type Entry, type Go } from "./report";
 import { VisitorsTab } from "./visitors-extra";
@@ -28,7 +28,7 @@ import { called, filedAs, headed } from "@/lib/called";
 
 type Study = Answer<"studies.get">;
 type Tab = ReportTab;
-const LIVE = ["queued", "running", "paused"], WIDTH = "max-w-[1080px]";
+const LIVE = ["queued", "running", "paused"];
 const WEIGHTS: Weight[] = ["equal", "visitors"];
 const weightName = (w: Weight, many: string) => (w === "equal" ? "Each audience counts the same" : `By number of ${many}`);
 const STATUS: Record<string, string> = { queued: "Waiting to start", running: "Running", paused: "Paused. Open it to continue.", finished: "Finished", failed: "Didn’t finish", interrupted: "Stopped" };
@@ -61,7 +61,7 @@ export function AudienceBar({ study, current }: { study: string; current: string
   const chip = (on: boolean) => cx("flex h-7 shrink-0 items-center gap-1.5 rounded-control px-2.5 text-ui", on ? "bg-press font-medium text-fg" : "text-fg-2 hover:bg-hover hover:text-fg");
   return (
     <nav aria-label="Audiences" className="shrink-0 border-b border-line-2 px-gutter">
-      <div className={cx("mx-auto flex min-h-11 items-center gap-1 overflow-x-auto py-2", WIDTH)}>
+      <div className={cx("mx-auto flex min-h-11 items-center gap-1 overflow-x-auto py-2", FRAME)}>
         <Link href={`/app/studies/${study}`} aria-current={current === null ? "page" : undefined} className={chip(current === null)}><Icon name="users" size={12} />All audiences</Link>
         {data?.audiences.map((a, n) => a.test
           ? <Link key={a.run} href={`/app/tests/${a.run}`} aria-current={current === a.run ? "page" : undefined} className={chip(current === a.run)}><span aria-hidden className="size-2 rounded-full" style={{ background: colorOf(n) }} />{a.name}</Link>
@@ -88,7 +88,7 @@ function Combined({ study, running }: { study: Study; running: boolean }) {
   const [chosen, setChosen] = useState<Weight | null>(null), weight = chosen ?? study.weight;
   const over = !running, loading = parts.length < finished.length, gone = missingOf(parts), done = over && !loading && study.audiences.every((a) => !a.test || a.test.status === "finished");
   const matching = useMatching(study, over && !loading && parts.length > 1);
-  const setup = parts[0]?.run.setup, subject = setup?.subject ?? asSubject(study.subject), tabs = reportTabs({ subject }), words = wordsOf({ subject });
+  const setup = parts[0]?.run.setup, subject = setup?.subject ?? asSubject(study.subject), tabs = studyTabs(), words = wordsOf({ subject });
   const asked = q.get("tab") as Tab, tab = tabs.some((t) => t.id === asked) ? asked : "overview";
   const go: Go = (t, visitor, step) => { const p = new URLSearchParams(t === "overview" ? {} : { tab: t }); if (visitor) { p.set("visitor", visitor); p.set("step", String(step ?? 0)); } history.replaceState(null, "", `${location.pathname}${p.size ? `?${p}` : ""}`); };
   const weigh = (w: Weight) => { setChosen(w); if (spends(role)) void call("studies.setWeight", { team, uuid: study.uuid, weight: w }).then(() => { setError(null); refresh("studies.get", "projects.list"); }, (e: Error) => { setChosen(null); setError(`The weighting wasn’t saved. ${e.message}`); }); };
@@ -112,17 +112,17 @@ function Combined({ study, running }: { study: Study; running: boolean }) {
   const jump = useCallback((a: Anchor) => { if (a.kind === "finding") { go("findings"); setTimeout(() => document.getElementById(`m-${a.key}`)?.scrollIntoView({ block: "start", behavior: calm() ? "auto" : "smooth" }), 120); } }, []); // eslint-disable-line react-hooks/exhaustive-deps -- `go` only writes the address
   const page = (
     <>
-      <PageHeader width={WIDTH} title={subject ? headed(subject) : called(study)} subtitle={`${subject ? `${typeLook(subject.type).title} for ${called(study)} · ` : ""}${plural(study.audiences.length, "audience")} · ${when(study.createdAt)}`} tabs={<Tabs tabs={tabs} value={tab} onChange={(t) => go(t)} />}>
+      <PageHeader title={subject ? headed(subject) : called(study)} subtitle={`${subject ? `${typeLook(subject.type).title} for ${called(study)} · ` : ""}${plural(study.audiences.length, "audience")} · ${when(study.createdAt)}`} tabs={<Tabs tabs={tabs} value={tab} onChange={(t) => go(t)} />}>
         {home && <CommentsToggle />}
         {done && <Button icon="globe" onClick={() => setShares(true)}>Share</Button>}
         {done && <Menu trigger={<Button icon="arrow-up-from-bracket" disabled={busy}>Export</Button>} items={[{ title: "PDF", onClick: () => void download("pdf") }, { title: "Web page", onClick: () => void download("html") }]} />}
         {spends(role) && over && parts.length > 0 && <Button icon="arrows-rotate" onClick={testAgain}>Test again</Button>}
       </PageHeader>
       <AudienceBar study={study.uuid} current={null} />
-      {(exporting || error || failed) && <div className="shrink-0 px-gutter pt-4"><div className={cx("mx-auto", WIDTH)}>{exporting ? <Waiting text="Preparing the file" /> : <Notice text={(error ?? failed)!} />}</div></div>}
+      {(exporting || error || failed) && <div className="shrink-0 px-gutter pt-4"><div className={cx("mx-auto", FRAME)}>{exporting ? <Waiting text="Preparing the file" /> : <Notice text={(error ?? failed)!} />}</div></div>}
       <div className="flex min-h-0 flex-1"><div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {tab === "visitors" && parts.length ? <Visitors parts={parts} color={color} go={go} visitor={q.get("visitor")} step={Number(q.get("step")) || 0} /> : (
-        <Scroll key={tab} width={WIDTH}><div data-selectable>
+        <Scroll key={tab}><div data-selectable>
           <div className="flex flex-col gap-8">
             {(running || study.audiences.some((a) => a.test && a.test.status !== "finished")) && <Progress study={study} />}
             {loading && <Waiting text={`Opening the reports of ${plural(finished.length, "audience")}`} />}

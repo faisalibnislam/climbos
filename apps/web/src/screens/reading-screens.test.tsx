@@ -25,7 +25,6 @@ test("the overview opens with the verdict and the first fixes, then who stayed, 
   expect(document.querySelector("#who-stayed")).not.toBeNull();
   expect(document.querySelector("#where-people-stopped")).toBeNull();
   expect(shown()).toContain("4 of 10 readers got to the end.");
-  expect(document.querySelector("nav a[href='#who-stayed'], .rf-toc a[href='#who-stayed']")).not.toBeNull();
   expect(shown()).not.toMatch(WEBSITE);
 });
 test("an address of one step of the hill shows the whole report", async () => {

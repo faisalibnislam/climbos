@@ -70,16 +70,21 @@ export function wordsOf(setup: Pick<Setup, "subject">) {
   return { one: k.reader, many: k.readers, One: capital(k.reader), Many: capital(k.readers) };
 }
 
-const TABS = ["overview", "findings", "visitors", "groups", "technical", "compare"] as const;
-export type Tab = (typeof TABS)[number];
+/** A tab's id is what addresses, comments and the Mac app's menu carry, so an id stays when its title changes. */
+const TABS = ["overview", "findings", "visitors", "pages", "grade", "compare"] as const;
+/** The combined report of several audiences keeps groups and checks as tabs of their own. */
+const STUDY_TABS = ["overview", "findings", "visitors", "groups", "technical", "compare"] as const;
+export type Tab = (typeof TABS)[number] | (typeof STUDY_TABS)[number];
 /** The tabs of a battle: its groups are too small to compare, nothing was measured, and it has no grade to hold against another. */
 const BATTLE_TABS: readonly Tab[] = ["overview", "findings", "visitors"];
 /** The report's tabs. A test of something other than a website has readers (or the like) and checks, not visitors and technical checks. */
 export function reportTabs(setup: Pick<Setup, "subject" | "quick" | "battle">): { id: Tab; title: string }[] {
   const kind = kindOf(setup as Setup), site = kind.type === "website";
-  const words: Record<Tab, string> = { overview: "Overview", findings: "Findings", visitors: capital(kind.readers), groups: "Groups", technical: site ? "Technical" : "Checks", compare: "Compare" };
-  return (setup.battle ? BATTLE_TABS : TABS).filter((t) => !setup.quick || t === "overview" || t === "visitors").map((id) => ({ id, title: words[id] }));
+  return (setup.battle ? BATTLE_TABS : TABS).filter((t) => !setup.quick || t === "overview" || t === "visitors").map((id) => ({ id, title: titles(site || kind.type === "page" || kind.type === "prototype" || isPaper(kind.type))[id] }));
 }
+/** What a kind with one screen shows, such as an email or an ad, isn't pages. */
+const titles = (pages: boolean): Record<Tab, string> => ({ overview: "Summary", findings: "Problems", visitors: "People", groups: "Groups", pages: pages ? "Pages" : "Content", grade: "Grade", technical: "Checks", compare: "Compare" });
+export const studyTabs = (): { id: Tab; title: string }[] => STUDY_TABS.map((id) => ({ id, title: titles(true)[id] }));
 
 export type Words = ReturnType<typeof wordsOf>;
 /** The words of the report on screen, for parts that don't hold the run. A website's words when nothing says otherwise. */

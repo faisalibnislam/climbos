@@ -163,10 +163,10 @@ const person = (on: boolean) => `<svg class="rf-person${on ? " rf-on" : ""}" vie
 const facts = (all: Fact[]) => `<section class="rf-block rf-glance" aria-label="At a glance"><div class=rf-facts>${all.map((f) => `<div class="rf-fact rf-good"><p class=rf-big>${f.n}<small> of ${f.of}</small></p><p>${e(f.says)}</p><div class="rf-people${f.of > 12 ? " rf-many" : ""}">${Array.from({ length: f.of }, (_, i) => person(i < f.n)).join("")}</div></div>`).join("")}</div></section>`;
 
 /** Everything that is counted, or nothing for any other test. `still` is for paper, where nothing can be opened. */
-export function countedFigures(run: Run, from?: FaceSource, still = false, where: Where = "team"): string {
+export function countedFigures(run: Run, from?: FaceSource, still = false, where: Where = "team", /** Without the three numbers, where the page has already said them. */ said = false): string {
   const kind = countedIn(run);
   if (!kind || !completed(run).length) return "";
-  return `<style>${countedCss}</style>${facts(factsOf(run))}${kind === "look" ? lookFigures(run, from, still) : kind === "idea" ? ideaFigures(run, from, still) : kind === "pricing" ? pricingFigures(run, from, still) : shelfFigures(run, from, still, where)}`;
+  return `<style>${countedCss}</style>${said ? "" : facts(factsOf(run))}${kind === "look" ? lookFigures(run, from, still) : kind === "idea" ? ideaFigures(run, from, still) : kind === "pricing" ? pricingFigures(run, from, still) : shelfFigures(run, from, still, where)}`;
 }
 /** For a slide: the numbers, and for prices their ranges. */
 export function countedSlides(run: Run, where: Where = "team"): { heading: string; body: string }[] {

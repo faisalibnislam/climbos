@@ -1,18 +1,14 @@
 "use client";
-// The opening of a finished report in the app: the grade, the headline and what to fix first. Then a hill where everyone stands by how their visit ended, and picking someone shows what they said and why they left.
-// Shared links, exports and PDFs keep the engine's own drawing. When there is nothing true to draw, so does the app.
+// The hill of a finished report, on its People tab: everyone stands by how their visit ended, and picking someone shows what they said and why they left.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { completed, everyVisit, gradeTone, leaveTitle, leaveTone, metHow, noGrade, overviewCaution, reportWords, scorecard, title, whole, type Finding, type Run, type Visit } from "@climbos/engine";
+import { everyVisit, leaveTitle, leaveTone, type Run, type Visit } from "@climbos/engine";
 import { climbable, ENDS, faces, firstPick, lastWords, ledges, leftWords, movedSince, pageName, short, sinceWords, testBefore, type Since } from "@/lib/climb";
 import { useData } from "@/lib/call";
 import { lower, plural } from "@/lib/format";
-import { reportTabs, wordsOf } from "@/lib/test-types";
+import { wordsOf } from "@/lib/test-types";
 import { HillBox, Stand } from "@/ui/hill";
-import { Button, Copy, cx, Icon, Tag, textLink } from "@/ui/kit";
+import { Button, cx, Icon } from "@/ui/kit";
 import { useApp } from "./app";
-import { useComments } from "./comments";
-import { Item } from "./problem-item";
-import { severity } from "./problems";
 import type { Stored } from "./test";
 import { Badge } from "./visitors";
 import { calm } from "@/lib/calm";
@@ -21,24 +17,6 @@ import { calm } from "@/lib/calm";
 export const TOPS = [0.88, 0.82, 0.75, 0.62, 0.5, 0.4];
 /** The three ends of a finished report. */
 const END_TOPS = [0.8, 0.59, 0.38];
-const HEAD = '<div class=rf><header id="result" class=rf-hero>', END = "</header>";
-/** The engine's overview without its drawn header, or null when it doesn't start with one. What people wrote is escaped there, so the first closing tag is the header's own. */
-export function withoutHeader(html: string): string | null {
-  const end = html.indexOf(END);
-  return html.startsWith(HEAD) && end > 0 ? `<div class=rf>${html.slice(end + END.length)}` : null;
-}
-const FIX = /<section id="fix-these-first"[^>]*><h2>Fix these first<\/h2>/;
-/** The rest of the overview, without saying again what the page opens with. A full report keeps its list of every problem by the size of the fix, under that name. A quick check has the same three fixes, so only its notes stay. */
-export function withoutFixes(report: string, quick: boolean): string {
-  // The summary's own two rows about problems go too. "Do first" stays when it isn't a problem, such as an ad nobody noticed.
-  const html = report.replace(/<div><dt>Top problems<\/dt><dd>.*?<\/dd><\/div>/s, "").replace(/<div class=rf-do><dt>Do first<\/dt><dd><a href.*?<\/dd><\/div>/s, "").replace("<h2>In five lines</h2>", "<h2>In short</h2>"), m = FIX.exec(html);
-  if (!m) return html;
-  if (!quick) return html.replace("<h2>Fix these first</h2>", "<h2>Problems by size of fix</h2>");
-  const end = html.indexOf("</section>", m.index), list = html.lastIndexOf("</ol>", end);
-  // Without a list the section says something of its own, such as that nobody noticed the ad.
-  if (end < 0 || list < m.index) return html;
-  return html.slice(0, m.index) + html.slice(list + "</ol>".length, end) + html.slice(end + "</section>".length);
-}
 /** Whether the app draws the hill itself. */
 export const drawsHill = (run: Run) => climbable(run);
 export const first = (v: Visit) => v.persona.name.trim().split(/\s+/)[0]!;
@@ -63,36 +41,6 @@ export function arrows(e: KeyboardEvent<HTMLElement>, pick?: (id: string) => voi
   next.focus();
   const id = next.dataset.person!;
   if (!id.startsWith("more")) pick?.(id);
-}
-
-const TONE = { good: "#5c8f2c", warn: "#b3560f", bad: "#c8385a" } as Record<string, string>;
-function Grade({ run }: { run: Run }) {
-  const card = scorecard(run), none = noGrade(run);
-  if (!card) return none ? <p className="max-w-[26ch] font-medium">{none}</p> : null;
-  const c = TONE[gradeTone(card.letter)] ?? "#8d8f88";
-  return (
-    <span className="flex items-center gap-2.5">
-      <span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-full shadow-[0_6px_14px_-6px_rgb(0_0_0/0.35)]" style={{ background: `conic-gradient(${c} ${card.overall}%, #e6e9e0 0)` }}><span className="grid size-11 place-items-center rounded-full bg-white text-[22px] font-semibold" style={{ color: c }}>{card.letter}</span></span>
-      <span className="leading-tight"><span className="block font-semibold">Grade {card.letter}</span><span className="tabular-nums">{whole(card.overall)} of 100</span></span>
-    </span>
-  );
-}
-
-/** The first two sentences, and the rest. Sentences end differently in other languages, so the browser says where. */
-export function twoSentences(text: string): [string, string] {
-  if (text.length < 200) return [text, ""];
-  const all = typeof Intl.Segmenter === "function" ? [...new Intl.Segmenter(undefined, { granularity: "sentence" }).segment(text)].map((s) => s.segment) : text.split(/(?<=[.!?。])\s+/);
-  let head = "";
-  for (const [n, s] of all.entries()) { if (n > 0 && (n > 1 || head.length + s.length > 240)) break; head += s; }
-  const rest = text.slice(head.length);
-  return rest.trim().length < 40 ? [text, ""] : [head, rest];
-}
-function Summary({ text }: { text: string }) {
-  const [head, rest] = useMemo(() => twoSentences(text), [text]), [open, setOpen] = useState(false), flat = (s: string) => s.replace(/\s+/g, "");
-  // Someone commented on words that are folded away: they show at once, so the comment has something to point at.
-  const marked = useComments()?.data?.threads.some((t) => !t.resolvedAt && t.anchor.kind === "text" && t.anchor.quote && flat(text).includes(flat(t.anchor.quote)) && !flat(head).includes(flat(t.anchor.quote))) ?? false;
-  const all = open || marked;
-  return <p className="mt-2 max-w-[84ch] text-pretty text-[15px] leading-[22px]">{head}{rest && <span hidden={!all}>{rest}</span>}{rest && !marked && <> <button type="button" data-no-quote aria-expanded={all} onClick={() => setOpen(!open)} className={cx(textLink, "inline-flex min-h-6 items-center font-medium")}>{all ? "Show less" : "Read more"}</button></>}</p>;
 }
 
 /** Whose test came before this one, and where the same people stood. Loaded after the report is on screen, and only once. */
@@ -132,36 +80,6 @@ export function PersonCard({ run, visit: v, since, watch, everyone, className }:
   );
 }
 
-const FIRST = 3, RANK = ["critical", "high", "medium", "low"];
-/** The problems to fix first, in the order the report's own list has them. A quick check lists its first three as they come. */
-export const fixFirst = (run: Run): Finding[] => { const all = run.analysis?.findings ?? []; return (run.setup.quick ? all : [...all].sort((a, b) => RANK.indexOf(a.severity) - RANK.indexOf(b.severity) || b.visitors.length - a.visitors.length)).slice(0, FIRST); };
-
-/** What a report opens with: the verdict in a few lines, and the first fixes, ready to copy. */
-export function ResultTop({ run, id, onFix, fixes: lists = true }: { run: Run; id: string; /** Left out where the report itself says what to change first. */ fixes?: boolean; /** Opens every problem with its evidence. Missing when there is no such tab, or no problem. */ onFix?: () => void }) {
-  const a = run.analysis!, w = reportWords(run), n = completed(run).length, caution = overviewCaution(run) ?? w.caveat ?? "Good for finding problems, not for predicting sales or sign-ups.", fixes = fixFirst(run), all = a.findings.length, own = findingsTab(run);
-  return (
-    <div id="result" className="mx-auto w-full max-w-[1080px]">
-      <div className="flex flex-wrap items-start gap-x-10 gap-y-4">
-        <div className="min-w-0 flex-1 basis-[420px]">
-          <p className="text-meta text-fg-2">{metHow(run)}, {plural(n, w.simulated)}{run.setup.signedIn ? ", signed in" : ""}</p>
-          <h2 className={cx("mt-1 text-pretty break-words font-display leading-[1.12] tracking-[-0.015em]", a.headline.length > 110 ? "text-[24px]" : "text-[30px]")}>{a.headline}</h2>
-          <Summary text={a.summary} />
-          {run.setup.mode === "task" && <p className="mt-2 max-w-[72ch] break-words"><b>Their task:</b> {run.setup.task}</p>}
-        </div>
-        <Grade run={run} />
-      </div>
-      {lists && <section aria-label="Fix these first" className="mt-4">
-        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-4"><h2 className="text-section-title">{fixes.length ? "Fix these first" : "Nothing to fix"}</h2>{onFix && <button type="button" onClick={onFix} className={cx(textLink, "min-h-6 text-meta font-medium")}>{all > FIRST ? `All ${all} problems` : "See the evidence"}</button>}</div>
-        {fixes.length ? <ul className="divide-y divide-line rounded-card border border-line-2 bg-surface">{fixes.map((f, i) => { const look = severity[f.severity]; return (
-          <Item key={f.id} tight icon={look.icon} tone={look.tone} name={f.title} href={own ? `/app/tests/${id}?tab=findings#${f.id}` : undefined} tag={<Tag text={title("severity", f.severity)} tone={look.tone} />} where={`${f.visitors.length} of ${n} ${w.many} hit it, ${f.effort} fix`}
-            actions={<Copy text={`${f.title}\n\n${f.recommendation}`} label="Copy the fix" kind={i ? undefined : "primary"} />}><p><span className="font-medium">Fix:</span> {f.recommendation}</p></Item>
-        ); })}</ul> : <p className="text-fg-2">No problems stood out in this test.</p>}
-      </section>}
-      <p className="mt-3 text-meta text-fg-2">{caution}</p>
-    </div>
-  );
-}
-
 /** Where everyone ended: left early, looked and left, or got what they came for. The card beside it says it in the person's own words. */
 export function ResultHill({ run, since, picked, onPick, onStep, watch }: { run: Run; since: Since | null; picked: string | null; onPick: (id: string) => void; onStep: (n: number) => void; watch?: OpenVisit }) {
   const all = useMemo(() => ledges(run), [run]), people = all.flatMap((l) => l.people), chosen = people.find((v) => v.id === picked) ?? firstPick(run.visits.filter((v) => people.includes(v)))!, kind = wordsOf(run.setup);
@@ -176,7 +94,7 @@ export function ResultHill({ run, since, picked, onPick, onStep, watch }: { run:
   const pick = (id: string) => { onPick(id); requestAnimationFrame(() => card.current?.scrollIntoView?.({ block: "nearest", behavior: calm() ? "auto" : "smooth" })); };
   return (
     <section id="where-people-stopped" className="flex flex-col gap-3">
-      <div><h2 className="text-section-title">Where people stopped</h2><HillNote since={since} /></div>
+      <div><h2 className="text-[18px] font-semibold leading-6 tracking-[-0.01em]">Where people stopped</h2><HillNote since={since} /></div>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 @min-[960px]/page:grid-cols-[minmax(0,1fr)_340px]">
         <HillBox label="How each visit ended" tops={END_TOPS} className="h-[310px]">
           <div role="toolbar" aria-label={`${kind.Many} on the hill, by how their visit ended`} onKeyDown={(e) => arrows(e, pick)}>
@@ -225,5 +143,3 @@ function EndSign({ n, label, people, onClick }: { n: number; label: string; peop
   const inside = <span className="flex items-center gap-1.5 rounded-chip bg-white px-2 py-1 text-left text-meta font-medium leading-4 text-[#171f13] group-hover:bg-[#f4f7ef]"><b className="tabular-nums">{people}</b><span>{label}</span>{people > 0 && <Icon name="chevron-right" size={9} className="shrink-0 text-[#5a6054]" />}</span>, place = "group absolute flex min-h-10 w-max max-w-[calc(100%/3-10px)] -translate-x-1/2 items-start pt-1.5", style = { left: `${((n + 0.5) / ENDS) * 100}%`, top: `${END_TOPS[n]! * 100}%` };
   return people ? <button type="button" aria-label={`${label}: see the ${people === 1 ? "one" : people}`} onClick={onClick} className={place} style={style}>{inside}</button> : <span className={place} style={style}>{inside}</span>;
 }
-export const hasFindings = (run: Run) => (run.analysis?.findings.length ?? 0) > 0;
-export const findingsTab = (run: Run) => reportTabs(run.setup).some((t) => t.id === "findings");

@@ -8,7 +8,7 @@ import { call, refresh, useAct, useData, whileRunning, type Answer } from "@/lib
 import { day, plural } from "@/lib/format";
 import { bare, worstFirst } from "@/lib/website";
 import { newestOther, siteGrades } from "@climbos/cloud/same";
-import { Button, ButtonLink, Card, cx, Empty, Grade, Icon, IconButton, Menu, Notice, Pad, PageHeader, Row, Scroll, Search, Select, Sheet, Tabs, Tag, Waiting, inlineLink, textLink } from "@/ui/kit";
+import { Button, ButtonLink, Card, cx, Empty, FRAME, Grade, Icon, IconButton, inlineLink, Menu, Notice, Pad, PageHeader, Row, Scroll, Search, Select, Sheet, Tabs, Tag, textLink, Waiting } from "@/ui/kit";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { colorOf } from "@/lib/study";
 import { blank, draft, spends, useApp } from "./app";
@@ -112,7 +112,7 @@ export function Project({ host }: { host: string }) {
       {sheet === "preview" && <PreviewSheet live={`https://${data.host}`} onClose={() => setSheet(null)} />}
       <div className="relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto">
         <WebsiteTop host={data.host} about={data.about} graded={graded} move={data.move} report={report} elsewhere={Boolean(data.tests[0]?.subject)} running={running} tags={tags} actions={actions} />
-        <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-8 px-gutter pb-28 pt-7">
+        <div className={cx("mx-auto flex w-full flex-col gap-8 px-gutter pb-28 pt-7", FRAME)}>
           {failed && <Notice text={failed} />}
           {report && <ReportCard host={data.host} report={report} />}
           {!data.competitor && <OpenProblems host={data.host} quiet={report !== null || Boolean(data.tests[0]?.subject)} />}

@@ -1,7 +1,7 @@
 "use client";
 // The Visitors tab: filters, and five ways to look at the visitors who match them: replays, a reel of the hardest
 // moments, a wall of quotes, one question to everyone, and printable cards.
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { byParts, hardest, isComplete, leaveTitle, quotesOf, title, type Leave, type Mood, type Need, type QuoteKind, type Run, type TaskOutcome, type Visit } from "@climbos/engine";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { fileSafe, headed } from "@/lib/called";
@@ -9,14 +9,14 @@ import { useWords } from "@/lib/test-types";
 import { about, plural, when } from "@/lib/format";
 import { useMac } from "@/lib/mac";
 import { askedOf, cardOf, cardsHtml, type Asked } from "@/lib/visitor-cards";
-import { Button, Copy, cx, Empty, Field, Icon, Notice, Scroll, Select, Waiting } from "@/ui/kit";
+import { Button, Copy, cx, Empty, Field, FRAME, Icon, Notice, Scroll, Select, Waiting } from "@/ui/kit";
 import { ChatJob, queueChat, useChatChoice } from "./chat-app";
 import { spends, useApp, VIEWER_NOTE } from "./app";
 import { Replay, type Entry, type Go } from "./report";
 import { Player, type Frame } from "./visitor-player";
 import { Badge } from "./visitors";
 
-type Mode = "replays" | "reel" | "quotes" | "ask" | "cards";
+type Mode = "all" | "groups" | "replays" | "reel" | "quotes" | "ask" | "cards";
 type Filters = { device: string; leave: string; mood: string; need: string; task: string };
 const NONE: Filters = { device: "", leave: "", mood: "", need: "", task: "" };
 
@@ -28,9 +28,9 @@ export function matches(v: Visit, f: Filters) {
 const who = (v: Visit) => `${v.persona.name}, ${v.persona.age}`;
 
 /** `run` and `id` for one report; `entries` for the combined report of several audiences. */
-export function VisitorsTab({ run, id, entries: given, visitor, step, go }: { run?: Run; id?: string; entries?: Entry[]; visitor: string | null; step: number; go: Go }) {
+export function VisitorsTab({ run, id, entries: given, visitor, step, go, everyone, groups, show }: { run?: Run; id?: string; entries?: Entry[]; /** Everyone at once, drawn by the report, with a way to open one step of a visit. */ everyone?: (open: (key: string, step: number) => void) => ReactNode; groups?: ReactNode; /** What the address asks for. */ show?: "groups" | null; visitor: string | null; step: number; go: Go }) {
   const all = useMemo<Entry[]>(() => given ?? run!.visits.map((v) => ({ key: v.id, uuid: id!, visit: v })), [given, run, id]);
-  const [mode, setMode] = useState<Mode>("replays"), [f, setF] = useState<Filters>(NONE), shown = useMemo(() => all.filter((e) => matches(e.visit, f)), [all, f]), on = Object.values(f).filter(Boolean).length;
+  const [mode, setMode] = useState<Mode>(visitor ? "replays" : show === "groups" && groups ? "groups" : everyone ? "all" : "replays"), [f, setF] = useState<Filters>(NONE), shown = useMemo(() => all.filter((e) => matches(e.visit, f)), [all, f]), on = Object.values(f).filter(Boolean).length;
   const options = useMemo(() => {
     const vs = all.map((e) => e.visit), uniq = <T,>(xs: T[]) => [...new Set(xs)];
     return {
@@ -40,25 +40,25 @@ export function VisitorsTab({ run, id, entries: given, visitor, step, go }: { ru
   }, [all]);
   const setup = (run ?? all.find((e) => e.run)?.run)?.setup, parts = setup !== undefined && byParts({ setup }), pictures = !parts || all.some((e) => e.visit.steps.some((s) => s.part && s.screenshot));
   const pick = <K extends keyof Filters>(k: K, values: string[], name: (x: string) => string, any: string) => values.length > 1 && <Select label={any} value={f[k]} options={["", ...values]} title={(x) => (x ? name(x) : any)} onChange={(x) => setF({ ...f, [k]: x })} className="w-52" />;
-  const MODES: [Mode, string][] = [["replays", parts ? "One by one" : "Replays"], ...(pictures ? [["reel", "Hardest moments"] as [Mode, string]] : []), ["quotes", "Quotes"], ...(run && id ? [["ask", "Ask everyone"] as [Mode, string]] : []), ["cards", "Cards"]];
+  const MODES: [Mode, string][] = [...(everyone ? [["all", "Everyone"] as [Mode, string]] : []), ["replays", parts ? "One by one" : "Replays"], ...(pictures ? [["reel", "Hardest moments"] as [Mode, string]] : []), ["quotes", "Quotes"], ...(run && id ? [["ask", "Ask everyone"] as [Mode, string]] : []), ["cards", "Cards"], ...(groups ? [["groups", "Groups"] as [Mode, string]] : [])];
   const openReplay = (key: string, at: number) => { setMode("replays"); go("visitors", key, at); };
   return (
     <div className="flex min-h-0 flex-1 flex-col [@media(max-height:600px)]:overflow-y-auto">
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line-2 px-gutter py-2">
-        <div role="radiogroup" aria-label="Show" className="mr-2 flex gap-1 overflow-x-auto">
+      <div className="shrink-0 border-b border-line-2 px-gutter py-2"><div className={cx("mx-auto flex flex-wrap items-center gap-2", FRAME)}>
+        <div role="radiogroup" aria-label="Show" className="-ml-2.5 mr-2 flex gap-1 overflow-x-auto">
           {MODES.map(([m, name]) => <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => setMode(m)} className={cx("h-7 shrink-0 rounded-control px-2.5", mode === m ? "bg-press font-medium" : "text-fg-2 hover:bg-hover hover:text-fg")}>{name}</button>)}
         </div>
-        <div className="flex flex-wrap items-center gap-2 @max-[768px]/page:-mx-gutter @max-[768px]/page:w-[calc(100%+2*var(--page-gutter))] @max-[768px]/page:flex-nowrap @max-[768px]/page:overflow-x-auto @max-[768px]/page:px-gutter @max-[768px]/page:py-0.5 @max-[768px]/page:[scrollbar-width:none] @max-[768px]/page:*:shrink-0">
+        {mode !== "all" && mode !== "groups" && <div className="flex flex-wrap items-center gap-2 @max-[768px]/page:-mx-gutter @max-[768px]/page:w-[calc(100%+2*var(--page-gutter))] @max-[768px]/page:flex-nowrap @max-[768px]/page:overflow-x-auto @max-[768px]/page:px-gutter @max-[768px]/page:py-0.5 @max-[768px]/page:[scrollbar-width:none] @max-[768px]/page:*:shrink-0">
           {!parts && pick("device", options.device, (x) => title("device", x as Visit["device"]), "Any device")}
           {pick("leave", options.leave, (x) => (setup ? leaveTitle(setup, x as Leave) : title("leave", x as Leave)), "Any reason to leave")}
           {pick("mood", options.mood, (x) => `Felt ${title("mood", x as Mood).toLowerCase()}`, "Any feeling")}
           {pick("need", options.need, (x) => title("need", x as Need), "Any access need")}
           {pick("task", options.task, (x) => title("task", x as TaskOutcome), "Any task result")}
           {on > 0 && <><span className="text-meta tabular-nums text-fg-2">{shown.length} of {all.length}</span><Button size="small" kind="ghost" onClick={() => setF(NONE)}>Clear</Button></>}
-        </div>
+        </div>}</div>
       </div>
-      {mode === "replays" ? <Replay run={given ? undefined : run} id={given ? undefined : id} entries={given} only={on ? (e) => matches(e.visit, f) : undefined} visitor={visitor} step={step} go={go} />
-        : <Scroll key={mode} width="max-w-[1080px]">
+      {mode === "all" ? <Scroll key="all"><div data-selectable>{everyone!(openReplay)}</div></Scroll> : mode === "groups" ? <Scroll key="groups"><div data-selectable>{groups}</div></Scroll> : mode === "replays" ? <Replay run={given ? undefined : run} id={given ? undefined : id} entries={given} only={on ? (e) => matches(e.visit, f) : undefined} visitor={visitor} step={step} go={go} />
+        : <Scroll key={mode}>
           {!shown.length ? <Empty icon="users" title="Nobody matches" text="Change or clear the filters." />
             : mode === "reel" ? <Reel entries={shown} open={openReplay} />
             : mode === "quotes" ? <Quotes entries={shown} open={openReplay} />

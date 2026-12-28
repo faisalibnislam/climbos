@@ -91,7 +91,7 @@ private struct ClimbOSCommands: Commands {
     let shell: Shell
     @ObservedObject var updates: Updates
     @Environment(\.openWindow) private var openWindow
-    private static let tabs = [("Overview", "overview"), ("Findings", "findings"), ("Visitors", "visitors"), ("Groups", "groups"), ("Technical", "technical"), ("Compare", "compare")]
+    private static let tabs = [("Summary", "overview"), ("Problems", "findings"), ("People", "visitors"), ("Pages", "pages"), ("Grade", "grade"), ("Compare", "compare")]
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {

@@ -116,9 +116,9 @@ const HighlightClass = (globalThis as unknown as { Highlight?: new (...r: Range[
  * Marks the quotes of open text threads on this tab, and offers a Comment button when someone highlights text.
  * Uses the browser's highlight layer, so the report's own markup is never changed.
  */
-export function useTextComments(root: RefObject<HTMLElement | null>, tab: string) {
+export function useTextComments(root: RefObject<HTMLElement | null>, tab: string, /** The tab a highlight stands in now, when that can differ from the one it was made in. */ of: (a: Anchor) => string = (a) => a.tab ?? "overview") {
   const c = useComments(), [chosen, setChosen] = useState<{ quote: string; x: number; y: number } | null>(null);
-  const quotes = useMemo(() => openOnes(c?.data?.threads ?? []).flatMap((t) => (t.anchor.kind === "text" && (t.anchor.tab ?? "overview") === tab && t.anchor.quote ? [t.anchor.quote] : [])), [c?.data, tab]);
+  const quotes = useMemo(() => openOnes(c?.data?.threads ?? []).flatMap((t) => (t.anchor.kind === "text" && of(t.anchor) === tab && t.anchor.quote ? [t.anchor.quote] : [])), [c?.data, tab, of]);
   useEffect(() => {
     const h = highlights(), el = root.current;
     if (!h || !HighlightClass || !el) return;

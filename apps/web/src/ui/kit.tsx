@@ -303,7 +303,9 @@ function ProjectBack({ host }: { host: string }) {
   const name = useCalled()(host);
   return <Link href={projectHref(host)} className="-ml-1.5 mb-1 inline-flex h-6 max-w-full items-center gap-1 rounded-control px-1.5 text-meta text-fg-2 hover:bg-hover hover:text-fg"><Icon name="chevron-left" size={10} /><span className="truncate">{name}</span></Link>;
 }
-export function PageHeader({ title, subtitle, children, tabs, width = WIDTH, project }: { title: string; subtitle?: ReactNode; children?: ReactNode; tabs?: ReactNode; width?: string; project?: string }) {
+/** The one width of every page, so a title, its tabs and what follows start at the same edge wherever someone goes. */
+export const FRAME = "max-w-[1120px]";
+export function PageHeader({ title, subtitle, children, tabs, width = FRAME, project }: { title: string; subtitle?: ReactNode; children?: ReactNode; tabs?: ReactNode; width?: string; project?: string }) {
   return (
     <header className="shrink-0 border-b border-line-2 px-gutter pt-5">
       <div className={cx("mx-auto w-full", width)}>
@@ -323,18 +325,17 @@ export function useTabInView(...changes: unknown[]) {
   useEffect(() => { const el = row.current, tab = el?.querySelector<HTMLElement>("[aria-current=page]"); if (el && tab) el.scrollLeft += tab.getBoundingClientRect().left - el.getBoundingClientRect().left - (el.clientWidth - tab.offsetWidth) / 2; }, changes);
   return row;
 }
-export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; title: string }[]; value: T; onChange: (t: T) => void }) {
+export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; title: string; /** How many it holds. */ count?: number }[]; value: T; onChange: (t: T) => void }) {
   const row = useTabInView(value);
   return (
     <nav ref={row} className="-mb-px flex gap-5 overflow-x-auto [scrollbar-width:none]">
-      {tabs.map((t) => <button key={t.id} type="button" aria-current={t.id === value ? "page" : undefined} onClick={() => onChange(t.id)} className={cx("h-9 whitespace-nowrap border-b-2 text-ui outline-offset-[-2px]", t.id === value ? "border-fg font-medium text-fg" : "border-transparent text-fg-2 hover:text-fg")}>{t.title}</button>)}
+      {tabs.map((t) => <button key={t.id} type="button" aria-current={t.id === value ? "page" : undefined} onClick={() => onChange(t.id)} className={cx("h-9 whitespace-nowrap border-b-2 text-ui outline-offset-[-2px]", t.id === value ? "border-fg font-medium text-fg" : "border-transparent text-fg-2 hover:text-fg")}>{t.title}{t.count !== undefined && <span className="font-normal tabular-nums text-fg-3"> {t.count}</span>}</button>)}
     </nav>
   );
 }
-const WIDTH = "max-w-[920px]";
 /** A centred column that lines up with the page title. With center, an empty state sits in the middle of the panel instead. */
-export function Scroll({ children, width = WIDTH, center, reach }: { children: ReactNode; width?: string; center?: boolean; /** Nothing in it takes the keyboard, so it has to itself. */ reach?: boolean }) {
-  return <div tabIndex={reach ? 0 : undefined} className="relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto outline-offset-[-2px]"><div className={center ? "grid min-h-full place-items-center p-gutter" : "px-gutter pb-28 pt-6"}>{center ? children : <div className={cx("mx-auto w-full", width)}>{children}</div>}</div></div>;
+export function Scroll({ children, width = FRAME, narrow, center, reach }: { children: ReactNode; width?: string; /** For forms and settings: the same edge as every page, in lines short enough to read. */ narrow?: boolean; center?: boolean; /** Nothing in it takes the keyboard, so it has to itself. */ reach?: boolean }) {
+  return <div tabIndex={reach ? 0 : undefined} className="relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto outline-offset-[-2px]"><div className={center ? "grid min-h-full place-items-center p-gutter" : "px-gutter pb-28 pt-6"}>{center ? children : <div className={cx("mx-auto w-full", width)}>{narrow ? <div className="max-w-[768px]">{children}</div> : children}</div>}</div></div>;
 }
 export function Card({ title, note, children, action }: { title?: string; note?: ReactNode; children: ReactNode; action?: ReactNode }) {
   const id = useId();

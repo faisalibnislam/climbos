@@ -1,10 +1,10 @@
 // The overview card of an email sequence, a store or video shelf, an AI answer, a set of pieces and support replies, and the line of a translated website.
 import { describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { completed, exchangesText, moreFigures, morePart, overview, overviewCaution, translatedLine, voiceChecks, type Asked, type Run, type Subject, type Visit } from "@climbos/engine";
+import { completed, exchangesText, moreFigures, morePart, overview, overviewCaution, resultNotes, translatedLine, voiceChecks, type Asked, type Run, type Subject, type Visit } from "@climbos/engine";
 import { InboxCard } from "./inbox-card";
 import { MoreCard } from "./more-card";
-import { Parts } from "./report";
+import { KindCard } from "./report-summary";
 
 vi.mock("server-only", () => ({}));
 const example = (await import("@climbos/engine/shared/examples.json", { with: { type: "json" } })).default as unknown as { run: Run };
@@ -167,15 +167,14 @@ describe("every one of them", () => {
   });
 });
 
-describe("the overview", () => {
-  const cards = (r: Run, page = "<div class=rf><header></header></div>") => parts(Parts({ html: page, run: r, info: {} as never, go: () => {} }), () => false).map((x) => x.type);
+describe("the summary", () => {
+  const cards = (r: Run) => [(KindCard({ run: r }) as React.ReactElement | null)?.type];
   test("shows the card for each kind, and an inbox card for a product email", () => {
     for (const [type, r] of every) expect([type, cards(r).filter((t) => t === MoreCard || t === InboxCard)]).toEqual([type, [MoreCard]]);
     expect(cards(run(subject("productEmail"), [["/", "/email"]])).filter((t) => t === MoreCard || t === InboxCard)).toEqual([InboxCard]);
   });
-  test("leaves who read a translated website to the engine's own line under the verdict", () => {
-    const de: Run = { ...example.run, setup: { ...example.run.setup, translated: { language: "de" } } }, page = overview(de);
-    const drawn = parts(Parts({ html: page, run: de, info: {} as never, go: () => {} }), () => false).flatMap((x) => (x.props?.html as string) ?? []).join("");
-    expect(drawn.split(translatedLine(de)!)).toHaveLength(2);
+  test("says who read a translated website, once, under the verdict", () => {
+    const de: Run = { ...example.run, setup: { ...example.run.setup, translated: { language: "de" } } };
+    expect(resultNotes(de)).toEqual([translatedLine(de)]);
   });
 });

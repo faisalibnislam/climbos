@@ -108,7 +108,7 @@ export function useMacSignIns() {
 }
 
 /** What the Mac app's menus ask of the page. */
-export type Command = "new" | "find" | "settings" | "export" | "again" | "overview" | "findings" | "visitors" | "groups" | "technical" | "compare";
+export type Command = "new" | "find" | "settings" | "export" | "again" | "overview" | "findings" | "visitors" | "pages" | "grade" | "compare" | /* From versions before 1.9. */ "groups" | "technical";
 export function onCommand(work: (c: Command) => void) {
   const hear = (e: Event) => work((e as CustomEvent<Command>).detail);
   addEventListener("climbos", hear);

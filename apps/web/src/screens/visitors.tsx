@@ -6,7 +6,7 @@ import { builtIn, spread, chooseFace, faceOf, faceUrl, lookOf, about as summary,
 import { call, refresh, useAct } from "@/lib/call";
 import { initials, plural } from "@/lib/format";
 import Link from "next/link";
-import { Button, Card, Check, Confirm, cx, Empty, Field, Icon, IconButton, Menu, Notice, NumberField, Pad, Radios, Row, Search, Select, Sheet, Slider, Switch, TextArea, textLink, Tip, Waiting, PageHeader } from "@/ui/kit";
+import { Button, Card, Check, Confirm, cx, Empty, Field, FRAME, Icon, IconButton, Menu, Notice, NumberField, Pad, PageHeader, Radios, Row, Search, Select, Sheet, Slider, Switch, TextArea, textLink, Tip, Waiting } from "@/ui/kit";
 import { WorldSheet } from "./world-sheet";
 import { usePhone } from "@/lib/phone";
 import { ChatJob, queueChat, useChatChoice } from "./chat-app";
@@ -48,8 +48,8 @@ export function Visitors() {
   return (
     <>
       <div className="relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto">
-      <PageHeader title="People" subtitle="Who visits when you test" width="max-w-[1180px]" />
-      <div className="px-gutter pb-28 pt-5"><div className="mx-auto w-full max-w-[1180px]">
+      <PageHeader title="People" subtitle="Who visits when you test" />
+      <div className="px-gutter pb-28 pt-5"><div className={cx("mx-auto w-full", FRAME)}>
       <div className="flex flex-wrap items-center gap-2">
         <Groups sets={sets} value={set.id} onChange={(id) => { setChosen(id); setFind(""); setError(null); }} />
         {loaded && <>

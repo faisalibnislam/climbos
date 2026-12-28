@@ -6,7 +6,7 @@ import { letter } from "@climbos/engine";
 import { day } from "@/lib/format";
 import { isNews } from "@climbos/cloud/same";
 import { fell, moveWords } from "@/lib/needs";
-import { cx, Grade, textLink } from "@/ui/kit";
+import { cx, FRAME, Grade, textLink } from "@/ui/kit";
 import { calledReport, gradeOf, type OtherReport } from "./latest-report";
 import { Favicon, Trend } from "./projects";
 import { useCalled } from "@/lib/use-called";
@@ -23,7 +23,7 @@ export function WebsiteTop({ host, about, graded, move, report, elsewhere, runni
   const scores = graded.slice(0, MOST).map((t) => t.score!).reverse(), last = graded[0];
   return (
     <section aria-label={name} className="border-b border-line-2">
-      <div className="mx-auto w-full max-w-[1080px] px-gutter pb-5 pt-6">
+      <div className={cx("mx-auto w-full px-gutter pb-5 pt-6", FRAME)}>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
           <Favicon host={host} about={about} size={40} />
           <div className="min-w-0 flex-1 basis-56"><h1 className="text-page-title [overflow-wrap:anywhere]">{name}</h1>{tags && <div className="mt-1 flex flex-wrap items-center gap-2">{tags}</div>}</div>

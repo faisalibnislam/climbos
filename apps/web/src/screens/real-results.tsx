@@ -40,7 +40,7 @@ export function RealResults({ uuid, pair, title = "", battle = false }: { uuid: 
   // The people on an ad's landing page are only those who clicked the ad, so their rate can't be set against other websites'.
   const landing = Boolean(pair) && data?.sides === 0 && data.side === 1;
   return (
-    <div className="mt-8">
+    <div>
       <Card title="Real results" note={`Simulated ${w.many} don’t predict real results. What they did is listed beside each real rate so you can compare the two.${landing ? ` These ${w.many} are only the people who clicked your ad, so this page’s numbers are shown here but the page isn’t counted in how often climbOS pointed the same way.` : ""}`}>
         {error ? <Pad2><Notice text={error.message} /></Pad2> : !data || !names ? <Pad2><Waiting text="Looking for results" /></Pad2> : <>
           {data.outcomes.map((o) => (

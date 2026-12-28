@@ -80,12 +80,12 @@ export function Pair({ id }: { id: string }) {
   const stuck = sides.length >= 2 && sides.every(over) && !ready;
   return (
     <>
-      <PageHeader width="max-w-[1080px]" project={first.host} title={pairName(first, second, all.length)} subtitle={isCampaign ? `Whoever clicks the ad sees the page, and whoever signs up there gets the emails · ${when(first.date)}` : isTrip ? `Whoever clicks the ad goes on to the page it opens · ${when(first.date)}` : `The same ${mail ? "readers" : onResults(first) ? "searchers" : (sceneOf(first)?.readers ?? "visitors")} on ${all.length > 2 ? `all ${all.length}` : "both"} · ${when(first.date)}`}>
+      <PageHeader project={first.host} title={pairName(first, second, all.length)} subtitle={isCampaign ? `Whoever clicks the ad sees the page, and whoever signs up there gets the emails · ${when(first.date)}` : isTrip ? `Whoever clicks the ad goes on to the page it opens · ${when(first.date)}` : `The same ${mail ? "readers" : onResults(first) ? "searchers" : (sceneOf(first)?.readers ?? "visitors")} on ${all.length > 2 ? `all ${all.length}` : "both"} · ${when(first.date)}`}>
         {whole && <Menu trigger={<Button icon="arrow-up-from-bracket" disabled={busy}>Export</Button>} items={[{ title: "PDF", onClick: () => void save("pdf") }, { title: "Web page", onClick: () => void save("html") }]} />}
         {!isTrip && all.map((s) => s && <ButtonLink key={s.uuid} href={`/app/tests/${s.uuid}`}>{name(s, s.side)}</ButtonLink>)}
         {((data?.every((d) => d.mine) ?? false) || manages(role)) && <Menu trigger={<IconButton name="ellipsis" title="More" />} items={[{ title: all.length > 2 ? `Delete all ${all.length} reports…` : all.length < 2 ? "Delete this report…" : "Delete both reports…", danger: true, onClick: () => setDeletes(true) }]} />}
       </PageHeader>
-      <Scroll reach width="max-w-[1080px]">
+      <Scroll reach>
         <div className="flex flex-col gap-6">
           {failed && <Notice text={failed} />}{busy && <Waiting text={doing} />}
           {isCampaign ? <CampaignCard ad={ad} page={page} emails={emails} open={(uuid) => `/app/tests/${uuid}`} /> : isTrip ? <JourneyCard ad={ad} page={page} /> : html ? <><style>{look}</style><div className="rf" dangerouslySetInnerHTML={{ __html: underPage(html) }} /></> : ready && data ? (data.length < 2 ? <Empty icon="code-compare" title="Only one side is left" text="The other report was deleted, so there is nothing to compare." /> : <Empty icon="code-compare" title="These reports can’t be compared" text="One of them has no grade or no written findings. Open each report on its own instead." />)
