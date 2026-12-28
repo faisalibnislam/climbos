@@ -2,6 +2,10 @@
 
 climbOS 1.5.14 and older were a different app for leads and outreach. They are in this repository's history up to the tag `mac-v1.5.14`.
 
+## 1.8.1
+
+- The Report menu follows the new report page: Summary, Problems, People, Pages, Grade and Compare.
+
 ## 1.8.0
 
 - Tests videos, songs, podcasts, audio ads, stories, scripts, articles, ideas and prices, names, logos and packages, and Competitor Battles between websites.

@@ -1,6 +1,6 @@
 // One check before every release: types, tests, the web build, its pages in WebKit, the packed Mac helper and connected accounts.
 // The last step asks the production cloud one question, so it needs the internet and a signed-in Convex.
-// Usage: pnpm check. Exit 0 when every step passed, 1 otherwise. Steps run one at a time.
+// Usage: pnpm check. Exit 0 when every step passed, 1 otherwise. Steps run one at a time. Only the runner’s browser tests run in four parts at once, which takes a third of the time.
 import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
@@ -19,12 +19,20 @@ const run = (cmd, args, { cwd = root, env = {}, clean = false } = {}) =>
   });
 
 const tests = (dir) => ["npx", ["vitest", "run", "--exclude", "**/preview.harness*"], { cwd: join(root, dir) }];
+/** Every browser test of the runner, in four parts at once: the guard's own file, the longest, and the rest in three. A page may take longer to answer then, so each test has more time. */
+const browserTests = async () => {
+  const part = (...args) => run("npx", ["vitest", "run", "--exclude", "**/preview.harness*", "--testTimeout=180000", ...args], { cwd: join(root, "apps/runner") });
+  const all = await Promise.all([part("test/guard.test.ts"), ...[1, 2, 3].map((n) => part("--exclude", "test/guard.test.ts", `--shard=${n}/3`))]);
+  // What failed comes last, since only the end of it is shown.
+  return { ok: all.every((r) => r.ok), out: [...all.filter((r) => r.ok), ...all.filter((r) => !r.ok)].map((r) => r.out).join("\n") };
+};
 const steps = [
   ["connections table", async () => tableComplete(Object.fromEntries(await Promise.all(FILES.map(async (f) => [f, await readFile(join(root, `apps/cloud/convex/${f}.ts`), "utf8")]))), await readFile(join(root, "apps/cloud/table.ts"), "utf8"))],
   ["typecheck", async () => run("pnpm", ["-r", "--if-present", "typecheck"])],
-  ...[["engine", "packages/engine"], ["scenes", "packages/scenes"], ["email", "packages/email"], ["errors", "packages/errors"], ["cloud", "apps/cloud"], ["runner", "apps/runner"], ["web", "apps/web"]].map(
+  ...[["engine", "packages/engine"], ["scenes", "packages/scenes"], ["email", "packages/email"], ["errors", "packages/errors"], ["cloud", "apps/cloud"], ["web", "apps/web"]].map(
     ([name, dir]) => [`${name} tests`, async () => run(...tests(dir))],
   ),
+  ["runner tests", browserTests],
   ["web build", async () => run("npx", ["next", "build"], {
     cwd: join(root, "apps/web"),
     env: { CLOUD_URL: "http://127.0.0.1:9", WEB_SECRET: "ci-placeholder", NEXT_DIST_DIR: ".next-check", SENTRY_AUTH_TOKEN: "" },
