@@ -37,7 +37,7 @@ export const criticOf = (id: string): Critic | undefined => CRITICS.find((c) => 
 
 export type TextForm = "email" | "ad" | "post" | "other";
 /** What somebody asks the critics about. `about` is what they add: what is sold, to whom, what it is for. */
-export type ReviewAsk = { kind: "page"; url: string; about?: string } | { kind: "text"; form: TextForm; text: string; about?: string } | { kind: "question"; question: string; about?: string };
+export type ReviewAsk = ({ kind: "page"; url: string } | { kind: "text"; form: TextForm; text: string } | { kind: "question"; question: string }) & { about?: string; /** The business brief as it was then, in words (`briefTold`). It proves nothing. */ brief?: string };
 export type Shot = { id: string; device: "desktop" | "phone"; /** Where on the page: at its top, or further down. */ at: "top" | "down" };
 export type ReviewMaterial = { title: string; url?: string; text: string; shots: Shot[] };
 export type CriticPoint = { kind: "change" | "keep"; title: string; why: string; do: string; /** Words of the material, exactly. Empty when a screen shows it. */ quote: string; /** The screen that shows it, or empty. */ screen: string };
@@ -81,8 +81,6 @@ export const materialOf = (ask: Exclude<ReviewAsk, { kind: "page" }>): ReviewMat
 const FORM_SAID: Record<TextForm, string> = { email: "An email", ad: "An ad", post: "A social media post", other: "A piece of marketing text" };
 /** Words from outside without the tag that marks them as such, so that no page can end its own material and speak as somebody else. */
 export const outside = (text: string): string => text.replace(/<\s*\/?\s*material\s*>/gi, "");
-/** What is added by hand, as material of its own, or nothing. */
-const added = (ask: ReviewAsk) => (ask.about?.trim() ? `\n\nWhat the person who asks adds:\n<material>\n${outside(ask.about.trim())}\n</material>` : "");
 const said = (ask: ReviewAsk) => (ask.kind === "page" ? `A web page: ${ask.url}` : ask.kind === "text" ? FORM_SAID[ask.form] : "A marketing decision, put as a question");
 
 const RULES = `You are one specialist on a panel that reviews marketing for the person who made it. Other specialists look at the same material in their own way. You can't see their answers, and you never guess at them.
@@ -103,11 +101,14 @@ const point = object({
 });
 const TAKE: Schema = object({ verdict: string("What you make of it from your field, in one or two sentences"), first: string("The one change you would make first, in one sentence"), points: array(point, "Two to four points, the most important first") });
 
+/** What comes with the material from whoever asks. Critics and chair read it here and nowhere else, so anything more they should know goes in this one place. */
+const background = (ask: ReviewAsk) => (ask.brief?.trim() ? `\n\nWhat the owner says about the business. It is their word, not proof, so never quote it as part of what you review. When it names something a reader needs and the material doesn't say it, that is worth a point about the place where it should stand.\n<material>\n${outside(ask.brief.trim())}\n</material>` : "") + (ask.about?.trim() ? `\n\nWhat the person who asks adds:\n<material>\n${outside(ask.about.trim())}\n</material>` : "");
+/** What it is, what was added and the words themselves, as critics and chair read them. */
+const told = (ask: ReviewAsk, m: ReviewMaterial) => `${said(ask)}.${m.title ? ` Its title: “${outside(m.title)}”.` : ""}${background(ask)}\n\n<material>\n${cutUnits(outside(m.text), MOST_READ)}\n</material>`;
 /** What every critic gets, the same to the letter, so that Claude keeps it for the next one. */
 function shared(ask: ReviewAsk, m: ReviewMaterial, pictures: ReadonlyMap<string, Uint8Array>): Block[] {
   const shots = m.shots.filter((s) => pictures.has(s.id));
-  const words = `${said(ask)}.${m.title ? ` Its title: “${outside(m.title)}”.` : ""}${added(ask)}\n\n<material>\n${cutUnits(outside(m.text), MOST_READ)}\n</material>`;
-  const blocks = [...shots.flatMap((s) => [textBlock(`Screen ${s.id}: ${s.device === "phone" ? "on a phone" : "on a computer"}, ${s.at === "top" ? "as it opens" : "further down"}`), imageBlock(pictures.get(s.id)!)]), textBlock(words)];
+  const blocks = [...shots.flatMap((s) => [textBlock(`Screen ${s.id}: ${s.device === "phone" ? "on a phone" : "on a computer"}, ${s.at === "top" ? "as it opens" : "further down"}`), imageBlock(pictures.get(s.id)!)]), textBlock(told(ask, m))];
   return [...blocks.slice(0, -1), { ...blocks.at(-1)!, cache_control: { type: "ephemeral" } }];
 }
 const own = (c: Critic) => `Your field: ${c.title}. ${c.lens}.\n\nWhat you ask of everything:\n${c.asks.map((a) => `- ${a}`).join("\n")}\n\nWhat you hold: ${c.holds}\n\nGive your answer about the material above.`;
@@ -123,6 +124,8 @@ export function inMaterial(quote: string, text: string): boolean {
   for (let at = t.indexOf(q); at >= 0; at = t.indexOf(q, at + 1)) if (!(EDGE.test(q[0]!) && EDGE.test(t[at - 1] ?? " ")) && !(EDGE.test(q.at(-1)!) && EDGE.test(t[at + q.length] ?? " "))) return true;
   return false;
 }
+/** What an answer may speak of without having made it up: the material and the brief. Only the material proves a point. */
+const heardIn = (ask: ReviewAsk, m: ReviewMaterial) => [sourceOf(ask, m), ask.brief ?? ""].join("\n");
 const sourceOf = (ask: ReviewAsk, m: ReviewMaterial) => [m.title, m.text, ask.about ?? "", ask.kind === "page" ? ask.url : ""].join("\n");
 /** The points that something in the material bears out, with only what is true of each. */
 export const provenPoints = (points: readonly CriticPoint[], m: ReviewMaterial, source = [m.title, m.text].join("\n")): CriticPoint[] => points.flatMap((p) => {
@@ -171,7 +174,7 @@ export async function askedOf<T, R = T>(brain: Brain, r: { model: string; job: J
 export async function criticise(brain: Brain, model: string, ask: ReviewAsk, m: ReviewMaterial, critic: CriticId, pictures: ReadonlyMap<string, Uint8Array>, signal: AbortSignal): Promise<Take> {
   const c = criticOf(critic)!, source = sourceOf(ask, m);
   const t = await askedOf<Omit<Take, "critic">>(brain, { model, job: "check", system: RULES, content: [...shared(ask, m, pictures), textBlock(own(c))], schema: TAKE, effort: "medium" }, (v) => {
-    const why = unfit([v.verdict, v.first, ...v.points.flatMap((p) => [p.title, p.why, p.do])], source), points = provenPoints(v.points, m, source).slice(0, 4);
+    const why = unfit([v.verdict, v.first, ...v.points.flatMap((p) => [p.title, p.why, p.do])], heardIn(ask, m)), points = provenPoints(v.points, m, source).slice(0, 4);
     if (why) return { why };
     if (!points.length) return { why: `none of its points rests on the material. ${v.points.length ? `These words aren't in it: ${v.points.map((p) => `“${cutUnits(p.quote, 80)}”`).join(", ")}. ` : ""}Copy the words letter for letter, or give the number of a screen.` };
     return { value: { ...v, points } };
@@ -206,9 +209,9 @@ export function soundAdvice(v: Advice, takes: readonly Take[]): Advice {
 }
 /** What to do, out of everybody's answers. */
 export async function conclude(brain: Brain, model: string, ask: ReviewAsk, m: ReviewMaterial, takes: readonly Take[], signal: AbortSignal): Promise<Advice> {
-  const source = [sourceOf(ask, m), ...takes.map((t) => JSON.stringify(t))].join("\n");
-  const told = takes.map((t) => `${t.critic} (${criticOf(t.critic)!.title}): ${t.verdict}\nWould change first: ${t.first}\n${t.points.map((p, n) => `${n + 1}. ${p.kind}: ${p.title}. ${p.why} ${p.do}${p.quote ? ` [“${p.quote}”]` : ""}${p.screen ? ` [screen ${p.screen}]` : ""}`).join("\n")}`).join("\n\n");
-  return await askedOf<Advice>(brain, { model, job: "report", system: CHAIR_RULES, content: [textBlock(`${said(ask)}.${added(ask)}\n\n<material>\n${cutUnits(outside(m.text), MOST_READ)}\n</material>\n\nTHE ANSWERS\n\n${told}`)], schema: VERDICT, effort: "medium" }, (v) => {
+  const source = [heardIn(ask, m), ...takes.map((t) => JSON.stringify(t))].join("\n");
+  const answers = takes.map((t) => `${t.critic} (${criticOf(t.critic)!.title}): ${t.verdict}\nWould change first: ${t.first}\n${t.points.map((p, n) => `${n + 1}. ${p.kind}: ${p.title}. ${p.why} ${p.do}${p.quote ? ` [“${p.quote}”]` : ""}${p.screen ? ` [screen ${p.screen}]` : ""}`).join("\n")}`).join("\n\n");
+  return await askedOf<Advice>(brain, { model, job: "report", system: CHAIR_RULES, content: [textBlock(`${told(ask, m)}\n\nTHE ANSWERS\n\n${answers}`)], schema: VERDICT, effort: "medium" }, (v) => {
     const value = soundAdvice(v, takes), why = unfit([v.do_first, v.why, ...v.next, ...v.disagreements.flatMap((d) => [d.topic, d.first.says, d.second.says, d.settles]), ...v.agree.map((a) => a.what), v.watch], source);
     return why ? { why } : !value.do_first.trim() || !value.rests_on.length ? { why: "it doesn't say which points it rests on. Name them in rests_on, such as “copy 1”." } : { value };
   }, signal);

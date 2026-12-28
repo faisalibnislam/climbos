@@ -6,7 +6,7 @@ import { z } from "zod";
 import { cut } from "@climbos/cloud/cut";
 import type { Args, Result } from "@climbos/cloud/client";
 import { inCredit } from "@climbos/cloud/money";
-import { ClaudeError, cleanSeats, criticsHtml, estimateReview, hostOf, isPrivate, LEAST_SEATS, materialOf, MOST_ABOUT, MOST_QUESTION, MOST_REVIEWED, MOST_SEATS, review, webAddress, type Advice, type CriticId, type Review, type ReviewAsk, type ReviewMaterial, type Take } from "@climbos/engine";
+import { briefTold, ClaudeError, cleanSeats, criticsHtml, estimateReview, hostOf, isPrivate, LEAST_SEATS, materialOf, MOST_ABOUT, MOST_QUESTION, MOST_REVIEWED, MOST_SEATS, review, webAddress, type Advice, type CriticId, type Review, type ReviewAsk, type ReviewMaterial, type Take } from "@climbos/engine";
 import { cloud, CloudError } from "./cloud";
 import { readBy } from "./look";
 import { lost } from "./lost";
@@ -42,13 +42,15 @@ const WHAT = { email: "an email", ad: "an ad", post: "a post", other: "a text" }
 /** The line in Spending. The words of a text stay out of it. */
 const label = (a: ReviewAsk, critics: number) => `Reviewed ${a.kind === "page" ? short(titleOf(a), 80) : a.kind === "text" ? WHAT[a.form] : "a question"} with ${critics} critics`;
 
-export type StartReview = { team: Team; /** The form's own, so that a second press makes no second review. */ uuid: string; ask: unknown; seats: string[]; /** A project's key or a new name, for what isn't a page. */ project?: string };
+export type StartReview = { team: Team; /** The form's own, so that a second press makes no second review. */ uuid: string; ask: unknown; seats: string[]; /** A project's key or a new name, for what isn't a page. */ project?: string; /** False leaves the project’s business brief out. */ brief?: boolean };
 export async function startReview(token: string, p: StartReview) {
   const who = { token, team: p.team }, ask = readAsk(p.ask), seats = cleanSeats(Array.isArray(p.seats) ? p.seats.map(String) : []);
   if (!seats) throw new CloudError("invalid", `Choose ${LEAST_SEATS} to ${MOST_SEATS} critics.`);
   if ((await cloud("teams.get", who)).role === "viewer") throw new CloudError("forbidden", "Viewers can’t start reviews. Ask a member to do it.");
   const host = ask.kind === "page" ? hostOf(ask.url).replace(/^www\./, "") : p.project ? (await cloud("projects.named", { ...who, project: String(p.project).slice(0, 200) })).host : undefined, uuid = z.uuid().parse(p.uuid);
-  await cloud("reviews.create", { ...who, uuid, title: short(titleOf(ask), 100), kind: ask.kind, ask: JSON.stringify(ask), seats, ...(host ? { host } : {}) });
+  // As it is now: the review keeps these words, whatever becomes of the brief.
+  const brief = host && p.brief !== false ? briefTold((await cloud("briefs.get", { ...who, host })).brief) : "";
+  await cloud("reviews.create", { ...who, uuid, title: short(titleOf(ask), 100), kind: ask.kind, ask: JSON.stringify({ ...ask, ...(brief ? { brief } : {}) }), seats, ...(host ? { host } : {}) });
   goOn(who, uuid);
   return { uuid };
 }

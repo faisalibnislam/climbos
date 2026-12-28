@@ -5,11 +5,12 @@ vi.mock("server-only", () => ({}));
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const later: (() => unknown)[] = [];
 vi.mock("next/server", async (original) => ({ ...(await original<object>()), after: (work: () => unknown) => { later.push(work); } }));
-const db = { row: null as Any | null, calls: [] as [string, Any][], sent: [] as Any[], fail: null as null | ((n: number) => Error | null), role: "member", looks: 0, page: null as Any | null };
+const db = { row: null as Any | null, calls: [] as [string, Any][], sent: [] as Any[], fail: null as null | ((n: number) => Error | null), role: "member", looks: 0, page: null as Any | null, brief: {} as Any };
 const use = { people: "p", prepare: "p", situations: "p", visitors: "v", report: "claude-opus-5-6", check: "claude-sonnet-5-6", questions: "q", translate: "t" };
 const fake: Record<string, (a: Any) => unknown> = {
   "teams.get": () => ({ role: db.role, use, models: false, doors: { critics: true } }),
   "projects.named": (a) => ({ host: "~abcdefghijkl", name: a.project }),
+  "briefs.get": (a) => { if (db.brief instanceof Error) throw db.brief; return { brief: a.host === "shop.example" || a.host === "~abcdefghijkl" ? db.brief : {}, website: true, drafting: false, drafted: true }; },
   "reviews.create": (a) => { db.row = { ...a, status: "new", takes: [], material: null, advice: null, shots: [], error: null, createdAt: 1 }; return null; },
   "reviews.claim": () => { if (["working", "done"].includes(db.row!.status)) return false; db.row!.status = "working"; return true; },
   "reviews.get": () => db.row, "reviews.uploadUrl": () => "https://store.invalid/up", "reviews.image": (a) => `https://store.invalid/${a.name}`,
@@ -32,7 +33,7 @@ const ask = { token: "t", request: new Request("https://climbos.test") } as neve
 const begin = (x: Any = {}) => custom["critics.start"](ask, { team, uuid: UUID, ask: { kind: "text", form: "ad", text: TEXT }, seats: ["copy", "offer"], ...x } as never), run = async () => { for (const w of later.splice(0)) await w(); };
 const said = (p: Promise<unknown>) => p.then(() => "ok", (e: Error) => e.message);
 beforeEach(() => {
-  Object.assign(db, { row: null, calls: [], sent: [], fail: null, role: "member", looks: 0, page: null }); later.length = 0;
+  Object.assign(db, { row: null, calls: [], sent: [], fail: null, role: "member", looks: 0, page: null, brief: {} }); later.length = 0;
   vi.stubGlobal("fetch", async (url: string, o: Any = {}) => {
     if (url === "http://runner.invalid/look") { db.looks++; db.page = { url: JSON.parse(o.body).url, auth: o.headers.authorization }; return Response.json({ url: "https://shop.example/", title: "Jackets", text: TEXT, shots: [{ id: "S1", device: "desktop", at: "top", jpeg: Buffer.from("pic").toString("base64") }] }); }
     if (url === "https://store.invalid/up") return Response.json({ storageId: "file1" });
@@ -93,4 +94,18 @@ describe("when something goes wrong", () => {
 test("the price is in credits and grows with who sits; nobody is told what Claude costs", async () => {
   const at = async (seats: number, letters = 1000, page = false) => (await custom["critics.cost"](ask, { team, seats, letters, page } as never)) as number;
   expect(await at(6)).toBeGreaterThan(await at(4)); expect(await at(4, 1000, true)).toBeGreaterThan(await at(4)); expect(await at(4, 6000, true)).toBeGreaterThan(0.2); expect(await at(6, 20_000, true)).toBeLessThan(2);
+});
+
+describe("the business brief", () => {
+  const brief = { sells: { text: "Jackets", by: "person" }, tone: { text: "", by: "person", suggested: { text: "Warm", from: { url: "x", quote: "x" } } } }, stored = () => JSON.parse(db.row!.ask) as Any;
+  test("of the project goes with a review as it is then, and later changes don't reach it", async () => {
+    db.brief = brief; await begin({ ask: { kind: "page", url: "https://www.shop.example/sale" } }); expect(stored()).toMatchObject({ kind: "page", brief: "What you sell: Jackets" });
+    db.brief = { sells: { text: "Boots", by: "person" } }; await run(); expect(db.sent.length).toBeGreaterThan(1); for (const s of db.sent) { expect(s.words).toContain("What you sell: Jackets"); expect(s.words).not.toContain("Boots"); }
+  });
+  test("is left out when the person says so, when it is empty, and when no project is chosen", async () => {
+    db.brief = brief; await begin({ brief: false, project: "Shop" }); expect(stored()).not.toHaveProperty("brief");
+    await begin(); expect(stored()).not.toHaveProperty("brief"); db.brief = {}; await begin({ project: "Shop" }); expect(stored()).not.toHaveProperty("brief");
+    db.brief = brief; await begin({ project: "Shop" }); expect(stored().brief).toBe("What you sell: Jackets");
+  });
+  test("comes from the backend and never from the page that asks", async () => { await begin({ ask: { kind: "text", form: "ad", text: TEXT, brief: "Made up" } }); expect(stored()).not.toHaveProperty("brief"); });
 });
