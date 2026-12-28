@@ -10,7 +10,7 @@ import { charge } from "./money";
 import { chatLines } from "./localMcp";
 import { calledAll } from "./named";
 
-type Kind = "test" | "visitors" | "questions" | "translate" | "assistant" | "search" | "rewrite" | "results" | "credit";
+type Kind = "test" | "visitors" | "questions" | "translate" | "assistant" | "search" | "rewrite" | "results" | "critics" | "credit";
 /** A part of one action: an audience of an audience test, or its matching pass. */
 export type Part = { label: string; amount: number; run: string | null };
 export type Line = { id: string; kind: Kind; label: string; by: string | null; at: number; amount: number; /** What Anthropic charged, for the platform owner alone. */ cost: number | null; calls: number; run: string | null; /** An audience test: its study and each audience's share. */ study?: string; parts?: Part[]; /** A chat app did it on the person's own plan, for no credit. */ chat?: string };
@@ -19,7 +19,7 @@ export const matchingAct = (study: string) => `study:${study}:match`;
 
 /** Older calls have no action: they are told apart by their job, a few minutes at a time. */
 const OLD: Record<string, [Kind, string]> = { people: ["visitors", "Created or described visitors"], questions: ["questions", "Asked a visitor a question"], translate: ["translate", "Translated a report"] };
-const KINDS = new Set<Kind>(["test", "visitors", "questions", "translate", "assistant", "search", "rewrite", "results"]);
+const KINDS = new Set<Kind>(["test", "visitors", "questions", "translate", "assistant", "search", "rewrite", "results", "critics"]);
 const CREDIT: Record<Doc<"ledger">["kind"], string> = { purchase: "Bought credit", refund: "Refund", grant: "Credit from climbOS" };
 
 /** In credit, also for a call that took none because climbOS or the team's own key paid. */

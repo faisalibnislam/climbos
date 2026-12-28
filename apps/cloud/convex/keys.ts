@@ -5,7 +5,7 @@ import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from
 import { caller, limit, member, membership, note, person, proved, atLeast } from "./access";
 import { DAY, fail, HOUR, MINUTE, netOf, randomToken, same, sha256, text } from "./lib";
 import { scope } from "./schema";
-import { door, through } from "./doors";
+import { through } from "./doors";
 import { revoke } from "./appAccess";
 import { connectApp, mayConnect } from "./intake";
 
@@ -50,7 +50,7 @@ export const list = internalQuery({
 
 /** Counts an API call against the key's limit, and notes when the key was last used. */
 export const touch = internalMutation({
-  args: { token: v.string(), /** The door it came through. */ via: v.optional(door) },
+  args: { token: v.string(), /** The door it came through. */ via: v.optional(v.union(v.literal("api"), v.literal("mcp"))) },
   handler: async (ctx, { token, via }) => {
     const hash = await sha256(token), k = await ctx.db.query("apiKeys").withIndex("by_hash", (q) => q.eq("hash", hash)).unique();
     const app = k ? null : await ctx.db.query("oauthGrants").withIndex("by_hash", (q) => q.eq("hash", hash)).unique();

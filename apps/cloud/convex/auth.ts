@@ -13,7 +13,7 @@ import { CODE_LIFE, send } from "./mail";
 import { selling } from "./credits";
 import { signUpOpen, runningLow } from "./models";
 import { createTeam, drop, giveTeam } from "./teams";
-import { mainDoors } from "./doors";
+import { doorsOf, mainDoors } from "./doors";
 import { tally } from "./days";
 import { siteKey } from "./bots";
 
@@ -391,7 +391,7 @@ export const me = internalQuery({
     const teams = [];
     for (const m of rows) {
       const t = await ctx.db.get(m.team);
-      if (t && !t.deletedAt) teams.push({ id: t._id, name: t.name, role: m.role, logo: await teamFace(ctx, t), /** Other websites hand in audit requests to it. */ requests: Boolean(await ctx.db.query("intakes").withIndex("by_team", (q) => q.eq("team", t._id)).first()) });
+      if (t && !t.deletedAt) teams.push({ id: t._id, name: t.name, role: m.role, logo: await teamFace(ctx, t), /** Other websites hand in audit requests to it. */ requests: Boolean(await ctx.db.query("intakes").withIndex("by_team", (q) => q.eq("team", t._id)).first()), /** What it may use besides visitor tests. */ tools: (await doorsOf(ctx, t)).critics ? ["critics" as const] : [] });
     }
     const invites = [];
     for (const i of await ctx.db.query("invites").withIndex("by_email", (q) => q.eq("email", user.email)).take(50)) {

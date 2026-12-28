@@ -75,6 +75,7 @@ import type * as reads from "../reads.js";
 import type * as ready from "../ready.js";
 import type * as reportCheck from "../reportCheck.js";
 import type * as requests from "../requests.js";
+import type * as reviews from "../reviews.js";
 import type * as runs from "../runs.js";
 import type * as same from "../same.js";
 import type * as savedSearches from "../savedSearches.js";
@@ -171,6 +172,7 @@ declare const fullApi: ApiFromModules<{
   ready: typeof ready;
   reportCheck: typeof reportCheck;
   requests: typeof requests;
+  reviews: typeof reviews;
   runs: typeof runs;
   same: typeof same;
   savedSearches: typeof savedSearches;

@@ -61,6 +61,9 @@ export const modelUse = v.object({
   situations: v.optional(v.string()), check: v.optional(v.string()), questions: v.optional(v.string()), translate: v.optional(v.string()),
 });
 
+/** What the marketing critics are asked about. */
+export const reviewKind = v.union(v.literal("page"), v.literal("text"), v.literal("question"));
+
 export default defineSchema({
   /** climbOS's own choices, which staff make. One row. */
   settings: defineTable({
@@ -83,8 +86,8 @@ export default defineSchema({
     openSignUp: v.optional(v.boolean()),
     /** The last warning about the month's limit: how much of it was left, in percent. */
     warned: v.optional(v.object({ month: v.string(), left: v.number() })),
-    /** Whether every team may use the API and the MCP server. Off, only teams with access of their own can. */
-    doors: v.optional(v.object({ api: v.optional(v.boolean()), mcp: v.optional(v.boolean()) })),
+    /** Whether every team may use the API, the MCP server and the marketing critics. Off, only teams with access of their own can. */
+    doors: v.optional(v.object({ api: v.optional(v.boolean()), mcp: v.optional(v.boolean()), critics: v.optional(v.boolean()) })),
     by: v.id("users"), updatedAt: v.number(),
   }),
   /** What climbOS's own key spent in a month, and what is set aside for calls in progress. */
@@ -176,7 +179,7 @@ export default defineSchema({
     held: v.number(),
     customKeyAllowed: v.optional(v.boolean()),
     fixesAllowed: v.optional(v.boolean()),
-    /** This team may use the API or the MCP server while they are closed to others. */ doors: v.optional(v.object({ api: v.optional(v.boolean()), mcp: v.optional(v.boolean()) })),
+    /** This team may use the API, the MCP server or the marketing critics while they are closed to others. */ doors: v.optional(v.object({ api: v.optional(v.boolean()), mcp: v.optional(v.boolean()), critics: v.optional(v.boolean()) })),
     /** climbOS pays for everything this team runs. */
     house: v.optional(v.boolean()),
     /** Buys a pack when credit runs low, up to a monthly limit. */
@@ -210,7 +213,7 @@ export default defineSchema({
     updatedAt: v.number(),
     deletedAt: v.optional(v.number()),
     createdAt: v.number(),
-  }).index("by_picture", ["picture"]).index("by_logo", ["branding.logo"]).index("by_owner", ["owner"]).index("by_topup", ["topUp.on"]).index("by_api", ["doors.api"]).index("by_mcp", ["doors.mcp"]).index("by_domain", ["domain.host"]).index("by_deleted", ["deletedAt"])
+  }).index("by_picture", ["picture"]).index("by_logo", ["branding.logo"]).index("by_owner", ["owner"]).index("by_topup", ["topUp.on"]).index("by_api", ["doors.api"]).index("by_mcp", ["doors.mcp"]).index("by_critics", ["doors.critics"]).index("by_domain", ["domain.host"]).index("by_deleted", ["deletedAt"])
     .searchIndex("by_name", { searchField: "name" }),
 
   members: defineTable({
@@ -527,6 +530,16 @@ export default defineSchema({
   trackers: defineTable({ team: v.id("teams"), kind: trackerKind, label: v.string(), place: v.string(), sealed: v.string(), by: v.id("users"), createdAt: v.number() }).index("by_team", ["team"]),
   fixes: defineTable({ run: v.id("runs"), finding: v.string(), tracker: v.id("trackers"), kind: trackerKind, /** Empty until the tracker has answered. */ name: v.string(), url: v.string(), by: v.optional(v.id("users")), at: v.number() })
     .index("by_run", ["run", "finding"]),
+
+  /** Reviews by the marketing critics. A row for lists; what was asked and answered is in `reviewParts`, the screens of a page in `reviewShots`. */
+  reviews: defineTable({
+    team: v.id("teams"), uuid: v.string(), title: v.string(), kind: reviewKind, /** The project it belongs to, if any. */ host: v.optional(v.string()), seats: v.array(v.string()),
+    status: v.union(v.literal("new"), v.literal("working"), v.literal("done"), v.literal("stopped")), /** Who runs it now, and until when nobody else may. */ hold: v.optional(v.object({ id: v.string(), until: v.number() })), error: v.optional(v.string()),
+    answered: v.number(), /** What to do first, for the list. */ first: v.optional(v.string()), by: v.id("users"), createdAt: v.number(), doneAt: v.optional(v.number()), /** Its link, while it is shared. */ share: v.optional(v.string()),
+  }).index("by_uuid", ["uuid"]).index("by_team", ["team", "createdAt"]).index("by_site", ["team", "host", "createdAt"]).index("by_share", ["share"]),
+  /** "ask", "material", "take:<critic>" and "advice", each as JSON. */
+  reviewParts: defineTable({ review: v.id("reviews"), key: v.string(), body: v.string() }).index("by_review", ["review", "key"]),
+  reviewShots: defineTable({ review: v.id("reviews"), name: v.string(), file: v.id("_storage") }).index("by_review", ["review"]).index("by_file", ["file"]),
 
   shares: defineTable({ team: v.id("teams"), run: v.id("runs"), token: v.string(), by: v.optional(v.id("users")), createdAt: v.number(), /** A link to the combined report of a study; `run` is its first test. */ study: v.optional(v.string()),
     /** The report parts the link shows (see REPORT_PARTS in the engine). All of them when missing. */ parts: v.optional(v.array(v.string())), /** Of a battle: competitors are called “Competitor A” on the page, and no picture of them is shown. */ hidesNames: v.optional(v.boolean()) })

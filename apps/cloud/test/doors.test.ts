@@ -46,7 +46,7 @@ describe("two doors", () => {
     expect(await said(t.mutation(i.keys.touch, { token: k, via: "api" }))).toBe("ok");
     expect(await said(t.mutation(i.keys.touch, { token: k, via: "mcp" }))).toBe("forbidden: The MCP server isn’t open for this team yet.");
     expect(await said(t.query(i.runs.list, { token: a, team: null }))).toBe("forbidden: The MCP server isn’t open for this team yet.");
-    expect((await t.query(i.teams.get, at(ann))).doors).toEqual({ api: true, mcp: false });
+    expect((await t.query(i.teams.get, at(ann))).doors).toEqual({ api: true, mcp: false, critics: false });
   });
   test("the main switch lets every team in", async () => {
     const t = start(), boss = await join(t, "boss@climbos.test", true), ann = await join(t, "ann@x.test"), a = await app(t, ann);
@@ -64,7 +64,7 @@ test("only climbOS's owner opens and closes them, and each change is noted", asy
   expect(await said(t.query(i.doors.list, { token: ann.token }))).toMatch(/^not_found/);
   await key(t, ann); await t.mutation(i.doors.setTeam, { token: boss.token, team: helper.team, door: "mcp", open: true });
   const { all, teams } = await t.query(i.doors.list, { token: boss.token });
-  expect(all).toEqual({ api: false, mcp: false });
+  expect(all).toEqual({ api: false, mcp: false, critics: false });
   expect(teams.map((x) => [x.name, x.api, x.mcp, x.keys])).toEqual([["ann@x.test", false, false, 1], ["helper@climbos.test", false, true, 0]]);
   expect((await t.run((c) => c.db.query("audit").collect())).some((n) => n.what.includes("turned the MCP server on for this team"))).toBe(true);
 });
