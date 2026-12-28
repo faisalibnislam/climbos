@@ -24,7 +24,7 @@ export function CriticsHome() {
   const q = useReviews(), wait = useWait(q), rows = q.data?.reviews ?? [], none = !wait && !rows.length;
   return (
     <>
-      <PageHeader title="Marketing critics" subtitle="Specialists review your marketing, each in their own way" />
+      <PageHeader title="Marketing critics" subtitle="Specialists review your marketing" />
       <Scroll center={none}>{wait ?? (none ? <First /> : <div className="flex flex-col gap-3"><ReviewRows title="Latest reviews" rows={rows.slice(0, RECENT)} action={rows.length > RECENT && <Link href="/app/critics/reviews" className={textLink}>All {rows.length} reviews</Link>} /><p className="text-meta text-fg-2">{CRITICS_LINE}</p></div>)}</Scroll>
     </>
   );
@@ -59,7 +59,7 @@ export function ReviewsOf({ host }: { host: string }) {
 export function CriticsWho() {
   return (
     <>
-      <PageHeader title="Critics" subtitle="Eight simulated specialists. Four are suggested for each review" />
+      <PageHeader title="Critics" subtitle="Eight simulated specialists, four for each review" />
       <Scroll>
         <div className="grid gap-4 @min-[768px]/page:grid-cols-2">
           {CRITICS.map((c) => (

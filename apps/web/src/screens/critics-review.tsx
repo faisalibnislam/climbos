@@ -57,7 +57,7 @@ function Work({ r, ask }: { r: Stored; ask: ReviewAsk }) {
         <p className="text-pretty text-fg-2">{n ? "What the critics have said is kept. Trying again asks only those who are missing." : "Nobody has answered yet, so nothing is lost."}</p>
         {spends(role) && <div className="flex flex-wrap gap-2"><Button kind="primary" disabled={busy} onClick={() => go()}>Try again</Button>{n >= 2 && n < all && <Button disabled={busy} onClick={() => go(true)}>Finish with these {n}</Button>}</div>}
         {error && <Notice text={error} />}
-      </div> : <div className="flex flex-col gap-2"><Meter label="How far the review is" value={at} total={steps} /><p role="status" className="text-fg-2">{doing}</p></div>}
+      </div> : <div className="flex flex-col gap-2">{at > 0 ? <><Meter label="How far the review is" value={at} total={steps} /><p role="status" className="text-fg-2">{doing}</p></> : <Waiting now text={doing} />}</div>}
       <ul aria-label="Critics" className="divide-y divide-line rounded-card border border-line-2 bg-surface">
         {r.seats.map((s) => { const ok = have.has(s); return <li key={s} className="flex min-h-13 items-center gap-3 px-4 py-2.5"><span className="grid size-8 shrink-0 place-items-center rounded-control bg-surface-2 text-fg-2"><Icon name={CRITIC_ICON[s as CriticId] ?? "user"} size={14} /></span><span className="min-w-0 flex-1"><span className="block font-medium">{titleOf(s)}</span><span className="block text-pretty text-meta text-fg-2">{criticOf(s)?.lens}</span></span>{ok ? <Tag text="Done" icon="check" tone="green" /> : <span className="text-meta text-fg-2">{stopped ? "Missing" : page && !r.material ? "Waiting" : "Reading"}</span>}</li>; })}
       </ul>
@@ -76,7 +76,7 @@ function Result({ r, ask }: { r: Stored; ask: ReviewAsk }) {
         <h2 id="first" className="font-medium text-sage">Do this first</h2>
         <p className="mt-1 max-w-[40ch] text-balance text-[26px] font-semibold leading-8 tracking-[-0.01em] @max-[640px]/page:text-[22px] @max-[640px]/page:leading-7">{v.do_first}</p>
         <p className="mt-2 max-w-[76ch] text-pretty text-[15px] leading-[22px]">{v.why}</p>
-        <div className="mt-4 flex flex-wrap items-center gap-2"><Copy text={[`1. ${v.do_first}`, ...v.next.map((n, i) => `${i + 2}. ${n}`)].join("\n")} label={v.next.length ? "Copy the steps" : "Copy"} kind="primary" />{rests.map((x) => <Button key={`${x.critic}${x.n}`} size="small" kind="ghost" aria-label={`${titleOf(x.critic)}, point ${x.n}`} onClick={() => show(x.critic, x.n)}>From {titleOf(x.critic)}</Button>)}</div>
+        <div className="mt-4 flex flex-wrap items-center gap-2"><Copy text={[`1. ${v.do_first}`, ...v.next.map((n, i) => `${i + 2}. ${n}`)].join("\n")} label={v.next.length ? "Copy the steps" : "Copy"} />{rests.map((x) => <Button key={`${x.critic}${x.n}`} size="small" kind="ghost" aria-label={`${titleOf(x.critic)}, point ${x.n}`} onClick={() => show(x.critic, x.n)}>From {titleOf(x.critic)}</Button>)}</div>
         {v.next.length > 0 && <div className="mt-5 border-t border-line-2 pt-4"><h3 className="font-medium">Then</h3><ol className="mt-1.5 flex flex-col gap-1.5">{v.next.map((n, i) => <li key={n} className="flex gap-3"><span aria-hidden className="w-4 shrink-0 font-medium tabular-nums text-fg-2">{i + 2}</span><span className="max-w-[76ch] text-pretty">{n}</span></li>)}</ol></div>}
       </section>
       <section className={PANEL}><h2 className={H}>Where they disagree</h2>
@@ -108,7 +108,7 @@ function TakeOf({ t, r }: { t: Take; r: Stored }) {
       {(["change", "keep"] as const).map((kind) => group(kind).length > 0 && <div key={kind} className="mt-5"><h4 className="font-medium text-fg-2">{kind === "change" ? "What to change" : "What to keep"}</h4>
         <ul className="divide-y divide-line-2">{group(kind).map(({ p, n }) => <li key={n} id={`point-${t.critic}-${n}`} className="flex flex-col gap-1.5 py-3.5">
           <p className="flex gap-2 font-semibold"><Icon name={kind === "change" ? "pen" : "circle-check"} size={13} className={cx("mt-[3px]", kind === "change" ? "text-fg-2" : "text-sage")} />{p.title}</p>
-          <p className="max-w-[72ch] text-pretty">{p.why}</p><p className="max-w-[72ch] text-pretty"><span className="font-medium">{kind === "change" ? "Do:" : "Careful with:"}</span> {p.do}</p>
+          <p className="max-w-[72ch] text-pretty">{p.why}</p><p className="max-w-[72ch] text-pretty"><span className="font-medium">{kind === "change" ? "Do:" : "How to keep it:"}</span> {p.do}</p>
           {p.quote && <blockquote className="max-w-[72ch] border-l-2 border-line-3 pl-3 text-fg-2">“{p.quote}”</blockquote>}
           {p.screen && r.shots.includes(p.screen) && <a href={`/api/critics/${r.uuid}/${p.screen}?team=${team}`} target="_blank" rel="noreferrer" className="inline-flex min-h-6 w-fit items-center gap-1.5 rounded-tiny text-meta text-sage hover:underline"><Icon name="image" size={12} />See screen {p.screen.slice(1)}</a>}
         </li>)}</ul></div>)}

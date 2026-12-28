@@ -14,7 +14,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const root = resolve(import.meta.dirname, ".."), build = process.argv[2] ?? ".next-check", SITE = "climbos.test", PICTURES = "avatars.climbos.app", CLOUD = "some-deployment.convex.cloud", LIMIT = 90_000;
+const root = resolve(import.meta.dirname, ".."), build = process.argv[2] ?? ".next-check", SITE = "climbos.test", PICTURES = "avatars.climbos.app", CLOUD = "some-deployment.convex.cloud", LIMIT = 120_000;
 const { webkit } = createRequire(join(root, "apps/runner/package.json"))("playwright");
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 /** One second of green, 64 by 112. A real video, so the page can read its length. */
@@ -179,6 +179,17 @@ async function main() {
   await visit("Schedules", "/app/schedules", () => page.getByRole("heading", { name: "Schedules" }));
   await visit("Settings", "/app/settings/account", () => page.getByRole("heading", { name: "Settings" }));
   await visit("Settings, branding", "/app/settings/branding", () => page.getByRole("heading", { name: "Your own address" }));
+  // Marketing critics, the other tool, and the way back.
+  await visit("Marketing critics", "/app/critics", () => page.locator("main").getByText("Name the reader"));
+  await visit("Reviews", "/app/critics/reviews", () => page.locator("main").getByText("tidypots.example"));
+  await visit("The critics", "/app/critics/who", () => page.getByRole("heading", { name: "Buyer psychology" }));
+  await visit("New review", "/app/critics/new", () => page.getByRole("radio", { name: /^Pasted text/ }));
+  await visit("New review, who reviews it", "/app/critics/new?step=2", () => page.getByRole("checkbox", { name: "Positioning" }));
+  await visit("A review", `/app/critics/reviews/${backend.review}`, () => page.getByText("Name the reader in the headline"));
+  if (!(await page.locator("main img").first().evaluate((i) => i.naturalWidth))) fail(where, "a screen the critics looked at doesn’t show");
+  await page.getByRole("button", { name: /^Tool: Marketing critics/ }).click();
+  await page.getByRole("menuitem", { name: /^Visitor tests/ }).click();
+  await page.waitForURL((u) => !u.pathname.startsWith("/app/critics")).catch(() => fail(where, "the switch didn’t lead to visitor tests"));
   await visit("Audit requests, connections", "/app/requests?tab=connections", () => page.getByText("Connected by Airly with Allow"));
   if (!(await page.getByText("Disconnected", { exact: true }).isVisible())) fail(where, "an app that gave its access back isn’t shown as disconnected");
   // Another website asks to hand in audit requests. Allow sends the person back to it with a code. Nothing outside is really opened.
@@ -199,4 +210,4 @@ let broke;
 await main().catch((e) => { broke = e instanceof Error ? e.message : String(e); });
 clearTimeout(timer);
 if (broke) wrong.push(broke);
-await end(wrong.length ? 1 : 0, wrong.length ? wrong.join("\n") : `New test, a report, the hill, People, Problems, Schedules, Settings and Audit requests are clean, and both files uploaded (${((Date.now() - began) / 1000).toFixed(1)} s).`);
+await end(wrong.length ? 1 : 0, wrong.length ? wrong.join("\n") : `New test, a report, the hill, People, Problems, Schedules, Settings, Audit requests and Marketing critics are clean, and both files uploaded (${((Date.now() - began) / 1000).toFixed(1)} s).`);

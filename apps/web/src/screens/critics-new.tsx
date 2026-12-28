@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { call, refresh, useAct, useData } from "@/lib/call";
-import { about, plural } from "@/lib/format";
+import { About, about, plural } from "@/lib/format";
 import { projectsFor, type Home } from "@/lib/home";
 import { Button, Card, cx, Empty, Field, Icon, Notice, Row, Segmented, Switch, Tag, TextArea, textLink, Tiles, Waiting } from "@/ui/kit";
 import { spends, useApp } from "./app";
@@ -15,6 +15,7 @@ import { reviewHref } from "./critics-list";
 import { Count } from "./new-test-parts";
 import { Chosen, StepBar, StepHead, stepInAddress, stepOf, StepsRow, type Line, type Reason, type Step } from "./new-test-steps";
 import { SavedIn } from "./saved-in";
+import "@/ui/hill.css";
 
 export type ReviewDraft = { kind: ReviewAsk["kind"]; url: string; form: TextForm; text: string; question: string; about: string; /** Who sits, once the person chose. Without it, the suggested four. */ seats: CriticId[] | null; /** A project's key or a new name. */ project: string | null; /** Whether the critics read the project’s business brief. */ brief: boolean; /** The start's own number, so that a second press makes no second review. */ uuid: string | null };
 export const blankReview = (): ReviewDraft => ({ kind: "page", url: "", form: "email", text: "", question: "", about: "", seats: null, project: null, brief: true, uuid: null });
@@ -71,7 +72,7 @@ function ReviewForm() {
   const next = () => { if (busy) return; const first = reasons[0]; if (first && (first.step ?? 3) <= step) { setAsked(true); if (first.step! < step) open(first.step!); return; } setAsked(false); if (step < 3) open((step + 1) as Step); else void start(); };
   const toggle = (id: CriticId) => { const on = seats.includes(id); if (!on && seats.length >= MOST_SEATS) return; const now = on ? seats.filter((s) => s !== id) : CRITICS.map((c) => c.id).filter((c) => c === id || seats.includes(c)); set({ seats: now }); };
   const what = d.kind === "page" ? (webAddress(d.url) ? hostOf(webAddress(d.url)!) + new URL(webAddress(d.url)!).pathname.replace(/\/$/, "") : "") : (d.kind === "text" ? d.text : d.question).replace(/\s+/g, " ").trim().slice(0, 140), who = seats.map((s) => criticOf(s)!.title).join(", "), price = cost === undefined ? "Working out the cost" : about(cost);
-  const told = { 1: { answer: what || "Nothing yet", done: missing === null }, 2: { answer: plural(seats.length, "critic"), done: missing === null && !few && (d.seats !== null || step > 2) }, 3: { answer: cost === undefined ? "…" : about(cost), done: false } };
+  const told = { 1: { answer: what || "Nothing yet", done: missing === null }, 2: { answer: plural(seats.length, "critic"), done: missing === null && !few && (d.seats !== null || step > 2) }, 3: { answer: cost === undefined ? "…" : About(cost), done: false } };
   const lines: Line[] = [
     { name: WHAT.find((w) => w.id === d.kind)!.title, value: what || "Nothing added yet", missing: !what, step: 1 }, ...(d.about.trim() ? [{ name: "Background", value: d.about.trim().slice(0, 200), step: 1 as const }] : []),
     { name: "Critics", value: who || "Nobody yet", missing: few, step: 2 }, { name: "Saved in", value: d.kind === "page" ? (what ? hostOf(webAddress(d.url)!).replace(/^www\./, "") : "…") : place!.name === "no project" ? "No project" : place!.name, ...(d.kind === "page" ? {} : { step: 1 as const }) },
@@ -114,7 +115,7 @@ function ReviewForm() {
           </>}
         </form>
       </div>
-      <StepBar form={FORM} next={step < 3} price={cost === undefined ? "…" : about(cost).replace(/^./, (x) => x.toUpperCase())} limit={plural(seats.length, "critic")} reason={busy || error ? null : asked || step === 3 || (step === 2 && few) ? reason : null} onReason={() => reason?.step && open(reason.step)} onBack={step > 1 ? () => open((step - 1) as Step) : undefined}
+      <StepBar form={FORM} next={step < 3} price={cost === undefined ? "…" : About(cost)} limit={plural(seats.length, "critic")} reason={busy || error ? null : asked || step === 3 || (step === 2 && few) ? reason : null} onReason={() => reason?.step && open(reason.step)} onBack={step > 1 ? () => open((step - 1) as Step) : undefined}
         state={(busy || error) && <div className="mb-3">{busy ? <Waiting text="Starting the review" /> : <Notice text={error!} />}</div>}
         start={<Button className="hill-go order-4 !h-11 min-w-0 !px-5 !text-[15px] @max-[768px]/page:flex-1 @min-[768px]/page:order-none" icon="play" aria-describedby={`${FORM}-why`} disabled={busy || broke} onClick={next}>{busy ? "Starting…" : "Start review"}</Button>} />
     </>

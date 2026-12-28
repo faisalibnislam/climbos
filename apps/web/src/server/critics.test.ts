@@ -85,6 +85,7 @@ describe("when something goes wrong", () => {
     db.fail = () => new Error("bug"); await begin({ ask: { kind: "page", url: "shop.example" } }); await run(); expect(db.row!.error).toBe("climbOS had a problem. Try again in a minute.");
     db.fail = null; await custom["critics.again"](ask, { team, uuid: UUID } as never); await run(); expect(db.looks).toBe(1); expect(db.sent.at(-2)!.words).toContain("image");
   });
+  test("a viewer can’t go on with one, and nothing is asked", async () => { await begin(); later.length = 0; db.role = "viewer"; expect(await said(custom["critics.again"](ask, { team, uuid: UUID } as never))).toMatch(/^Viewers can’t/); expect(later).toHaveLength(0); });
   test("two presses run it once", async () => { await begin(); await custom["critics.again"](ask, { team, uuid: UUID } as never); await run(); expect(db.sent).toHaveLength(3); });
   test("trying again has begun when the answer comes, and says at once why it can't", async () => {
     db.fail = () => new Error("bug"); await begin(); await run(); db.fail = null; await custom["critics.again"](ask, { team, uuid: UUID } as never); expect(db.row!.status).toBe("working"); await run(); expect(db.row!.status).toBe("done");

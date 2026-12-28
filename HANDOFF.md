@@ -2,7 +2,7 @@
 
 The owner's own notes on climbOS: what it does, where everything is and what is left. Not for customers. After every change, update "Current state", "Next steps" and "Change log", and commit it.
 
-Last updated: 2026-12-28
+Last updated: 2026-12-29
 
 ## What climbOS is
 
@@ -125,6 +125,13 @@ climbOS belongs to Space Cherries LLC, not to Macloving or Airly Studio.
 - API keys, the API at `/api/v1`, signed webhooks (finished, paused, failed, grade dropped), and the remote MCP server at `/api/mcp` for Claude, ChatGPT and others.
 - The public site: home, what you can test (an overview and five pages), who it’s for (three pages), how it works, the people, pricing, questions, about, four guides, the example report at `/sample`, API docs, terms and privacy.
 
+### Marketing critics (a second tool, off until Admin opens it)
+
+- climbOS holds more than one tool. A switcher under the logo changes between **Visitor tests** (everything above) and **Marketing critics**. A team with one tool sees no switcher.
+- Critics review a web page, a pasted text or a question. Eight simulated specialists: positioning, offer and price, copy, brand, buyer psychology, direct response, trust and social attention. Four are suggested, one of them likely to disagree; 2 to 6 may sit.
+- The result says what to do first, what next, where they disagree and what would settle it, what they agree on, what to watch, and what each critic would change and keep. It can be renamed, reviewed again, exported as a PDF or a page, and shared with a link.
+- It has no grade and no forecast, names no famous marketer, and never reads a visitor test.
+
 ### Only in the Mac app
 
 - "Runs on: This Mac" in New test. The Mac plays the visitors with the same runner and browser as the cloud, so `localhost` and private addresses work. If the Mac sleeps or the app quits, the test waits and can go on.
@@ -241,6 +248,13 @@ The backend enforces all of it: `member()` turns viewers away unless a function 
 There is one engine, in TypeScript. Prompts, people and prices are in `packages/engine/shared/engine.json`.
 
 ## Current state
+
+- **Built 2026-12-29, not live: tools and Marketing critics** ([design](docs/superpowers/specs/2026-12-29-marketing-critics-design.md)). On branch `launch`, not pushed or deployed.
+  - *Tools:* `apps/web/src/lib/tools.ts` lists them; `screens/tool-switch.tsx` is the switch. Another tool is another entry there, with pages under an address of its own.
+  - *Critics:* `packages/engine/src/critics.ts` (who they are, prompts, checks) and `critics-report.ts` (PDF, file, link). `apps/web/src/server/critics.ts` runs a review after the start has answered. `apps/cloud/convex/reviews.ts` keeps it in `reviews`, `reviewParts` and `reviewShots`. `apps/runner/src/look.ts` reads a page (`POST /look`, RENDER_SECRET).
+  - *Switch:* Admin > Access (it was "API and MCP"), for one team or all.
+  - *To release:* Convex first (three new tables, new indexes on `teams`, no rows changed), then the runner (without it page reviews say the page couldn't be read), then the website. The Mac app needs nothing.
+  - *Not tried yet:* a review by the real Claude. So how good the answers are, and what a review really costs (estimated at about 35 credits for a page with four critics), is unknown.
 
 - **Live since 2026-12-28 (134944ec): another website connects for audit requests with Connect and Allow** (approved by the owner; Airly's website is first). No pasted key and no webhook made by hand. The other website's guide is in `docs/audit-requests.md`, "Connect without a key".
   - *Scope:* `requests:write` can be asked for on `/connect` and always stands alone (`apps/web/src/lib/scopes.ts`, and again in `keys.approve`). An app that names no scope never gets it. One exception: a chat app that names the MCP server as its `resource` and asks for every scope keeps the three for tests. The MCP server's own list doesn't name it.
@@ -419,6 +433,7 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-29 (not live): climbOS can hold several tools, with a switcher in the sidebar, and Marketing critics is the second. Admin's "API and MCP" page is called Access and has its switch. `web-check.mjs` opens the new pages too.
 - 2026-12-28: The pricing page and the home page could break a build. `prices()` asked for the saved `packs()` inside its own saved answer. With both expired, Next.js could hand the page nothing (7 of 8 builds with expired copies failed, none of 10 since). A saved answer (`unstable_cache`) must never ask for another one: `apps/web/src/site/saved.test.ts` checks it.
 - 2026-12-28: Tests no longer depend on how fast the computer is. GitHub's machines take up to five times as long as the Mac, so its runs had been red on most pushes since 27 December. `packages/engine/test/speed.ts` holds the rule: up to a limit is fine, over ten times that never is, and in between time may only grow in step with the text. Use it for any new test of speed. Engine and cloud tests get 30 seconds instead of 5. Only tests changed.
 - 2026-12-28: Mac 1.8.2 (build 42) released, tag `mac-v1.8.2`: tests played on a Mac report links that lead nowhere, and visitors press the button before they leave (engine 10). Nothing in the Swift shell changed. All of `pnpm check` passed first, and the live download is the built file byte for byte.
