@@ -41,11 +41,12 @@ const WHAT = { email: "an email", ad: "an ad", post: "a post", other: "a text" }
 /** The line in Spending. The words of a text stay out of it. */
 const label = (a: ReviewAsk, critics: number) => `Reviewed ${a.kind === "page" ? short(titleOf(a), 80) : a.kind === "text" ? WHAT[a.form] : "a question"} with ${critics} critics`;
 
+async function mayStart(who: Who) { if ((await cloud("teams.get", who)).role === "viewer") throw new CloudError("forbidden", "Viewers can’t start reviews. Ask a member to do it."); }
 export type StartReview = { team: Team; /** The form's own, so that a second press makes no second review. */ uuid: string; ask: unknown; seats: string[]; /** A project's key or a new name, for what isn't a page. */ project?: string };
 export async function startReview(token: string, p: StartReview) {
   const who = { token, team: p.team }, ask = readAsk(p.ask), seats = cleanSeats(Array.isArray(p.seats) ? p.seats.map(String) : []);
   if (!seats) throw new CloudError("invalid", `Choose ${LEAST_SEATS} to ${MOST_SEATS} critics.`);
-  if ((await cloud("teams.get", who)).role === "viewer") throw new CloudError("forbidden", "Viewers can’t start reviews. Ask a member to do it.");
+  await mayStart(who);
   const host = ask.kind === "page" ? hostOf(ask.url).replace(/^www\./, "") : p.project ? (await cloud("projects.named", { ...who, project: String(p.project).slice(0, 200) })).host : undefined, uuid = z.uuid().parse(p.uuid);
   await cloud("reviews.create", { ...who, uuid, title: short(titleOf(ask), 100), kind: ask.kind, ask: JSON.stringify(ask), seats, ...(host ? { host } : {}) });
   goOn(who, uuid);
@@ -54,6 +55,7 @@ export async function startReview(token: string, p: StartReview) {
 /** Another try of one that stopped. `without` leaves out whoever hasn't answered. */
 export async function reviewAgain(token: string, p: { team: Team; uuid: string; without?: boolean }) {
   const who = { token, team: p.team }, which = { ...who, uuid: String(p.uuid) };
+  await mayStart(who);
   if (p.without) await cloud("reviews.without", which); else await cloud("reviews.get", which);
   goOn(who, which.uuid);
 }

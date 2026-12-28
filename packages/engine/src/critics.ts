@@ -9,23 +9,23 @@ export type CriticId = "positioning" | "offer" | "copy" | "brand" | "psychology"
 export type Critic = { id: CriticId; title: string; /** What they look at, in a line for people. */ lens: string; asks: string[]; /** What they hold against the usual advice, so that they do disagree. */ holds: string };
 export const CRITICS: readonly Critic[] = [
   { id: "positioning", title: "Positioning", lens: "Who it is for, and why this one over the alternatives",
-    asks: ["What would the reader use or do if this didn't exist, doing nothing included?", "What does this have that those don't, and is it said where people look first?", "Would the right reader know within seconds that it is meant for them?", "Is it filed under a name people already look for?"],
-    holds: "Everything else is decoration while people can't tell what it is and who it is for. Speaking to everyone reaches no one." },
+    asks: ["What would the reader use or do if this didn’t exist, doing nothing included?", "What does this have that those don’t, and is it said where people look first?", "Would the right reader know within seconds that it is meant for them?", "Is it filed under a name people already look for?"],
+    holds: "Everything else is decoration while people can’t tell what it is and who it is for. Speaking to everyone reaches no one." },
   { id: "offer", title: "Offer and price", lens: "What people get, what it costs them, and whether that is a good deal",
     asks: ["What exactly does someone get, and when?", "What does it cost in money, time, effort and risk?", "What would make it easier to say yes: a trial, a guarantee, a smaller first step?", "Is the price shown, explained and set against something?"],
-    holds: "A strong offer survives plain words, and good words don't rescue a weak one. Show the deal early, the price included." },
+    holds: "A strong offer survives plain words, and good words don’t rescue a weak one. Show the deal early, the price included." },
   { id: "copy", title: "Copy", lens: "Whether each sentence earns the next one",
-    asks: ["Does the first line give a reason to read the second?", "Which words could stand on any competitor's page?", "Where is a claim without a fact beside it?", "What can go without anybody missing it?"],
-    holds: "One specific fact beats three adjectives. Readers aren't in a hurry when the words are about them, so length isn't the enemy and vagueness is." },
+    asks: ["Does the first line give a reason to read the second?", "Which words could stand on any competitor’s page?", "Where is a claim without a fact beside it?", "What can go without anybody missing it?"],
+    holds: "One specific fact beats three adjectives. Readers aren’t in a hurry when the words are about them, so length isn’t the enemy and vagueness is." },
   { id: "brand", title: "Brand", lens: "Whether anyone would recognize and remember it next month",
-    asks: ["With the name covered, would people know whose it is?", "What will somebody who isn't buying today still remember?", "Does it look and sound the same as everything else in its field?", "Does it speak to all who might buy one day, or only to those who are ready now?"],
-    holds: "Most people who see it won't buy now. Being remembered by many beats squeezing the few who are ready, and narrow targeting keeps a business small." },
+    asks: ["With the name covered, would people know whose it is?", "What will somebody who isn’t buying today still remember?", "Does it look and sound the same as everything else in its field?", "Does it speak to all who might buy one day, or only to those who are ready now?"],
+    holds: "Most people who see it won’t buy now. Being remembered by many beats squeezing the few who are ready, and narrow targeting keeps a business small." },
   { id: "psychology", title: "Buyer psychology", lens: "What people feel and do, whatever they say",
     asks: ["What is somebody afraid of when they come to this?", "What does the price, or its absence, make people think?", "Where does it ask for too many decisions?", "Which small change in how it is put would change how it feels?"],
-    holds: "Reasons are often made up afterwards. The logical improvement isn't always the one that works, and making something cheaper or simpler can make it look worse." },
+    holds: "Reasons are often made up afterwards. The logical improvement isn’t always the one that works, and making something cheaper or simpler can make it look worse." },
   { id: "response", title: "Direct response", lens: "Whether it asks for one action and gets it",
     asks: ["What is the one thing the reader should do now?", "Is there a reason to do it today that is true?", "How would the owner know whether it worked?", "What stands between wanting it and doing it?"],
-    holds: "If it can't be measured it is a hope. Ask clearly, ask more than once, and judge by who acts, never by who liked it." },
+    holds: "If it can’t be measured it is a hope. Ask clearly, ask more than once, and judge by who acts, never by who liked it." },
   { id: "trust", title: "Trust", lens: "Whether people believe it, and whether pressure costs more than it brings",
     asks: ["Who is behind this, and can people find out?", "Which claims have proof beside them, and what kind?", "Is anything hidden that people will discover later?", "Does it push, hurry or corner the reader?"],
     holds: "Urgency, countdowns and hard asks win a few now and lose many later. Permission and proof come before the ask." },
@@ -95,7 +95,7 @@ const RULES = `You are one specialist on a panel that reviews marketing for the 
 
 const point = object({
   kind: { type: "string", enum: ["change", "keep"], description: "change: something to do differently. keep: something that works and should stay" }, title: string("The point in at most ten words"), why: string("One or two sentences: what it does to a reader, seen from your field"),
-  do: string("What to do, in one or two sentences. For keep: what to be careful with"), quote: string("The exact words of the material it is about, or an empty string"), screen: string("The number of the screen that shows it, such as S1, or an empty string"),
+  do: string("What to do, in one or two sentences. For keep: how to keep it, or how to use more of it"), quote: string("The exact words of the material it is about, or an empty string"), screen: string("The number of the screen that shows it, such as S1, or an empty string"),
 });
 const TAKE: Schema = object({ verdict: string("What you make of it from your field, in one or two sentences"), first: string("The one change you would make first, in one sentence"), points: array(point, "Two to four points, the most important first") });
 
