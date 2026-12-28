@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as E from "./index.ts";
+import { slow } from "../test/speed.ts";
 
 const clean = (t: string) => E.scrubSupport(t).text;
 /** What must be gone from a text, and what must still be there. */
@@ -241,15 +242,11 @@ it("a scrubbed text is accepted, whatever it was", () => {
   }
 }, 30_000);
 
-/** How long a text takes, at best. Another program can slow one try down, so it is tried again while it looks slow. */
-const best = (text: string, slow: number) => { let took = Infinity; for (let i = 0; i < 4 && took > slow; i++) { const at = performance.now(); E.scrubSupport(text); took = Math.min(took, performance.now() - at); } return took; };
 it("time grows with the length of a text, whatever it is full of", () => {
   for (const unit of ["Aa: a\nBb: b\n", "Thanks Aa, ", "Aa Support ", "Aa Bb Cc Support ", "I'm Aa. ", "Aa\nSupport\n", "Frau von der Aa ", "田様", "田中様 田中", "Sarah, ", "Sarah,\n", "Hi Aa,\n", "Mr Aa ", "this is Aa Bb ", "Aa here ", "password: a ", "password ", "PIN 12 ", "born on 3 May ", "Aa (Support): ", "Aa's ", "Aa-", "a'", "Hi Sarah,\nSarah Khan Sarah ", "。1", "1 ", "1", "12 ", "1-", "4242 ", "a", "a ", "A1", "a.", "a@", "@", "a@a.", " at ", "Sarah ", "Hi ", "Hi Sarah ", "Hi\n", "Thanks\n", "Thanks,\n\n", "\n", " \n", "12 Baker ", "12 a ", "https://", "https://a.b/", "a.b/", "www.", "order ", "order #", "#", "GB29 ", "GB29 abcd ", "Sarah: ", "Sarah: a\n", "[10:32] ", "(", "+", ".", "-", "=", "=== a ===\n", "2026-12-22 ", "$1,", "1.2.", "王", "様", "\u0301", "<a", "x. ", "Str. ", "J. "]) {
-    const [few, many] = [50_000, 200_000].map((n) => unit.repeat(Math.ceil(n / unit.length)).slice(0, n)) as [string, string];
-    // Four times the text takes about four times as long, and sixteen times when something goes over all of it again for every word. The limit follows the computer's own speed, and half a second is always fine: short times jump about on a busy one.
-    const base = best(few, 0), limit = Math.max(500, base * 10), took = best(many, limit);
-    expect([unit, took <= limit ? "in step" : `${base.toFixed()} ms, then ${took.toFixed()} ms`]).toEqual([unit, "in step"]);
-    expect([unit, E.scrubbed(E.scrubSupport(few).text)]).toEqual([unit, true]);
+    const text = (n: number) => unit.repeat(Math.ceil(n / unit.length)).slice(0, n);
+    expect([unit, slow((n) => { const t = text(n); return () => E.scrubSupport(t); }, { letters: 200_000, fine: 500, most: 800_000 })]).toEqual([unit, null]);
+    expect([unit, E.scrubbed(E.scrubSupport(text(50_000)).text)]).toEqual([unit, true]);
   }
 }, 120_000);
 

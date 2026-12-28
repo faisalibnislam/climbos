@@ -1,5 +1,6 @@
 // Putting a PDF's lines together: what is one paragraph, and what only stands above or below every page.
 import { expect, test } from "vitest";
+import { slow } from "../../../../packages/engine/test/speed";
 import { linesOn, pdfText, type PdfLine } from "./pdf-lines";
 
 /** A line of 10-point type at a place on the page, each letter 5 wide. */
@@ -114,11 +115,9 @@ test("a page number beside the first line is taken off it, and any other number 
 });
 test("a long PDF is put together in good time", () => {
   for (const said of ["Rain fell on the valley and nobody said a word", "extraordi-", "雨很大雨很大雨很大", "x", ").).).).).)."]) {
-    const lines = Math.floor(1_500_000 / said.length), pages = Array.from({ length: Math.ceil(lines / 40) }, () => Array.from({ length: 40 }, (_, i) => line(said, 700 - i * 12))), start = performance.now();
-    pdfText(pages);
-    expect(performance.now() - start, said).toBeLessThan(2000);
+    const pages = (letters: number) => Array.from({ length: Math.ceil(letters / said.length / 40) }, () => Array.from({ length: 40 }, (_, i) => line(said, 700 - i * 12)));
+    expect(slow((n) => { const all = pages(n); return () => pdfText(all); }, { letters: 1_500_000, fine: 2000 }), said).toBeNull();
   }
-  const start = performance.now();
-  linesOn(Array.from({ length: 300_000 }, (_, i) => ({ str: "rain ", width: 5, transform: [10, 0, 0, 10, i, 700] })));
-  expect(performance.now() - start).toBeLessThan(2000);
+  const bits = (letters: number) => Array.from({ length: letters / 5 }, (_, i) => ({ str: "rain ", width: 5, transform: [10, 0, 0, 10, i, 700] }));
+  expect(slow((n) => { const all = bits(n); return () => linesOn(all); }, { letters: 1_500_000, fine: 2000 })).toBeNull();
 }, 60_000);

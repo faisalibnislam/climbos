@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { words } from "./doc.ts";
 import { fnv1a } from "./hash.ts";
+import { slow } from "../test/speed.ts";
 import { countWords, MOST_IN_PIECE, MOST_LETTERS, MOST_LETTERS_IN_PIECE, MOST_WORDS, pieces, sections, sectionsAt, tooLong, type Section, type WorkForm } from "./writing.ts";
 
 const SAID = ["The rain came early that year.", "Nobody in the valley had seen the like of it.", "Ada put the kettle on and waited for the van.", "“You’re late,” she said.", "He took off his hat and said nothing at all."];
@@ -333,27 +334,27 @@ describe("a step is also held to a number of letters", () => {
 });
 
 describe("a text made to be slow", () => {
-  const MOST = MOST_LETTERS, full = (bit: string, end = "") => bit.repeat(Math.floor((MOST - end.length) / bit.length)) + end;
+  const fill = (most: number) => (bit: string, end = "") => bit.repeat(Math.floor((most - end.length) / bit.length)) + end, full = fill(MOST_LETTERS);
   // Each is as long as a work may be. Anything that grows faster than its text would take minutes with one of them.
-  const TEXTS: Record<string, string> = {
+  const texts = (most: number, full = fill(most), part = (n: number) => Math.floor((n * most) / MOST_LETTERS)): Record<string, string> => ({
     breaks: full("***\n"), "breaks and a word": full("***\n", "Rain."), "breaks between words": full("Rain.\n***\n"), "empty lines": full("\n", "x"), spaces: full(" ", "x"), "lines of spaces": full(`${" ".repeat(99)}\n`, "x"), "a heading and spaces": `Chapter 1${full(" ", "x").slice(20)}`,
-    hashes: full("#"), headings: full("# a\n"), "chapters without words": full("Chapter 1\n"), "short chapters": full("Chapter 1\nRain\n"), "chapters, then none": `${"Chapter 1\n\nRain fell.\n\n".repeat(30_000)}${full("Rain fell on.\n\n").slice(0, 800_000)}`, numbers: full("1\n"), "numbers that start again": full("1\n2\n"), "numbers in order": Array.from({ length: 200_000 }, (_, i) => `${i + 1}\n`).join(""),
-    scenes: full("INT. A\n"), "scenes with words": full("INT. A\n\nRain.\n\n"), dots: full("."), "dots and spaces": full(". "), "dots, then spaces": ".".repeat(700_000) + " ".repeat(700_000), brackets: full("["), links: full("[a]("), stars: full("*a"), fences: full("```\n"), underlined: full("a\n===\n\n"),
+    hashes: full("#"), headings: full("# a\n"), "chapters without words": full("Chapter 1\n"), "short chapters": full("Chapter 1\nRain\n"), "chapters, then none": `${"Chapter 1\n\nRain fell.\n\n".repeat(part(30_000))}${full("Rain fell on.\n\n").slice(0, part(800_000))}`, numbers: full("1\n"), "numbers that start again": full("1\n2\n"), "numbers in order": Array.from({ length: part(200_000) }, (_, i) => `${i + 1}\n`).join(""),
+    scenes: full("INT. A\n"), "scenes with words": full("INT. A\n\nRain.\n\n"), dots: full("."), "dots and spaces": full(". "), "dots, then spaces": ".".repeat(part(700_000)) + " ".repeat(part(700_000)), brackets: full("["), links: full("[a]("), stars: full("*a"), fences: full("```\n"), underlined: full("a\n===\n\n"),
     "one word": full("a"), sentences: full("Rain fell. "), lines: full("Rain fell\n"), chinese: full("我们在图书馆看书"), thai: full("ฝนตกในหุบเขา"), marks: full("e\u0301\u0323"), families: full("👩‍👩‍👧‍👦"), quotes: full("”"), returns: full("\r"), "both returns": full("\r\n"),
-  };
+  }), TEXTS = texts(MOST_LETTERS), SHORT = texts(MOST_LETTERS / 4);
+  // Two seconds on a Mac. A slower computer may take longer, as long as the time grows with the text.
   it.each(Object.keys(TEXTS))("%s: no call takes over two seconds", (name) => {
-    const text = TEXTS[name]!;
+    const text = TEXTS[name]!, of = (n: number) => (n === MOST_LETTERS ? text : SHORT[name]!), limits = { letters: MOST_LETTERS, fine: 2000 };
     for (const form of ["novel", "article", "script"] as const) {
-      const start = performance.now(), found = sections(text, form), middle = performance.now(), steps = pieces(found, form), end = performance.now();
-      expect(middle - start, `sections, ${form}`).toBeLessThan(2000);
-      expect(end - middle, `pieces, ${form}`).toBeLessThan(2000);
+      let steps: ReturnType<typeof pieces> = [];
+      expect(slow((n) => () => sections(of(n), form), limits), `sections, ${form}`).toBeNull();
+      expect(slow((n) => { const found = sections(of(n), form); return () => { const all = pieces(found, form); if (n === MOST_LETTERS) steps = all; }; }, limits), `pieces, ${form}`).toBeNull();
       if (steps.length) expect(joined(steps) === text).toBe(true);
     }
   }, 60_000);
   it("headings at a thousand depths, and one heading as long as a book", () => {
-    const text = full("Rain fell. "), start = performance.now();
-    sectionsAt(text, Array.from({ length: 50_000 }, (_, i) => ({ at: i * 11, end: i * 11, title: `T${i}`, level: 1 + (i % 1000) })), "novel");
-    sectionsAt(text, [{ at: 0, end: text.length, title: text, level: 1 }, { at: 5, end: 5, title: full("["), level: 1 }], "novel");
-    expect(performance.now() - start).toBeLessThan(2000);
-  });
+    const deep = (n: number) => { const text = fill(n)("Rain fell. "), at = Array.from({ length: n / 30 }, (_, i) => ({ at: i * 11, end: i * 11, title: `T${i}`, level: 1 + (i % 1000) })); return () => sectionsAt(text, at, "novel"); };
+    const long = (n: number) => { const text = fill(n)("Rain fell. "), other = fill(n)("["); return () => sectionsAt(text, [{ at: 0, end: text.length, title: text, level: 1 }, { at: 5, end: 5, title: other, level: 1 }], "novel"); };
+    for (const work of [deep, long]) expect(slow(work, { letters: MOST_LETTERS, fine: 1000 })).toBeNull();
+  }, 60_000);
 });

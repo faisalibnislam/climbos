@@ -131,9 +131,10 @@ describe("files under test", () => {
   test("a video becomes its frames, and says so when some came too late", async () => {
     const files = await subjectFiles(post([video]), from({ v: MP4 }));
     expect(files.map((f) => [f.name, f.mime, f.from, f.at])).toEqual([0, 1, 2, 3, 6].map((at, i) => [`frame-${i + 1}.jpg`, "image/jpeg", "ad.mp4", at]));
-    const until = Date.now() + 400, some = await subjectFiles(post([video]), from({ v: MP4 }), { until });
+    // The file comes when the time is up, so there is time for its first frame only, on a quick computer too.
+    const until = Date.now() + 300, some = await subjectFiles(post([video]), async () => { while (Date.now() <= until) await new Promise((go) => setTimeout(go, 10)); return MP4; }, { until });
+    expect(some.map((f) => f.name)).toEqual(["frame-1.jpg", "frame-late.jpg"]);
     expect(some.at(-1)).toEqual({ name: "frame-late.jpg", mime: "image/jpeg", bytes: new Uint8Array(0), from: "ad.mp4", late: true });
-    expect(some.length).toBeGreaterThan(1);
   });
 
   test("a video that can't be read, is missing or never came stops the test", async () => {
