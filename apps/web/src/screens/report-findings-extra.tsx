@@ -45,7 +45,7 @@ export function FindingsView({ run, id, all, card }: { run: Run; id: string; all
   return (
     <div ref={box} className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2.5">
-        <p className="min-w-0 flex-1 basis-64 text-fg-2">Worst first. A problem only one {w.one} hit can still be real.</p>
+        <p className="min-w-0 flex-1 basis-full text-fg-2 @min-[880px]/page:basis-64">Worst first. A problem only one {w.one} hit can still be real.</p>
         {view === "list" && kinds.length > 1 && <Select label="Show" value={only} options={[ANY, ...kinds] as (Severity | typeof ANY)[]} title={(s) => (s === ANY ? "Every severity" : title("severity", s))} onChange={setOnly} className="w-40" />}
         {view === "list" && <Select label="Group by" value={by} options={Object.keys(BY) as By[]} title={(b) => (b === "rank" ? BY.rank : `By ${b === "page" && byParts(run) ? "part" : BY[b].toLowerCase()}`)} onChange={setBy} className="w-36" />}
         <Select label="View" value={view} options={["list", "board"] as View[]} title={(v) => (v === "list" ? "List" : "Impact vs effort")} onChange={setView} className="w-40" />

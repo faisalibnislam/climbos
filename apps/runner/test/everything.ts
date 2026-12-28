@@ -115,7 +115,7 @@ await step("runs a quick check and gets a one-page answer", async () => {
   await owner.goto(`${base}/app`); await owner.getByRole("radio", { name: /Quick check/ }).click(); await field(owner, "Website").fill(`http://${practice}`);
   must(!(await owner.getByRole("combobox", { name: "Number of visitors" }).count()), "a quick check asks for a number of visitors");
   await button(owner, "Start quick check").click(); await owner.waitForURL(/\/app\/tests\//); await owner.getByText("Want the full picture?").waitFor({ timeout: 240_000 });
-  must(!(await owner.getByRole("button", { name: "Findings" }).count()), "a quick check has the full report’s tabs"); await shot(owner, "quick");
+  must(!(await owner.getByRole("button", { name: /^Problems \d/ }).count()), "a quick check has the full report’s tabs"); await shot(owner, "quick");
 });
 await step("compares with a competitor", async () => {
   await owner.goto(`${base}/app`); await owner.getByRole("radio", { name: /Compare with a competitor/ }).click(); await field(owner, "Website").fill(`http://${practice}`);
@@ -145,7 +145,7 @@ await step("asks a visitor a question", async () => {
 });
 await step("translates the report, also on the shared page", async () => {
   await button(owner, "Share").click(); await owner.getByRole("switch", { name: "Share with a link" }).click(); const at = owner.getByRole("dialog").locator("input[value^='http']"); await at.waitFor(); link = await at.inputValue(); await button(owner, "Done").click();
-  await button(owner, "Export").click(); await owner.getByRole("menuitem", { name: /another language/ }).click(); await button(owner, "Translate to Spanish").click(); await owner.getByText("The report is ready in Spanish", { exact: false }).waitFor({ timeout: 120_000 }); await shot(owner, "translate");
+  await button(owner, "More").click(); await owner.getByRole("menuitem", { name: /another language/ }).click(); await button(owner, "Translate to Spanish").click(); await owner.getByText("The report is ready in Spanish", { exact: false }).waitFor({ timeout: 120_000 }); await shot(owner, "translate");
   await reader.goto(`${link}?lang=es`); const text = await reader.locator("body").innerText(); must(text.includes("ES Learn more does nothing"), "the shared page isn’t translated"); must(await reader.locator("html").getAttribute("lang") === "es", "the page doesn’t say it is Spanish");
   const left = text.split("\n").map((l) => l.trim()).filter((l) => /[a-z]{3,} [a-z]{3,}/.test(l) && !l.includes("ES ")); if (left.length) console.log("    still in English:", left.slice(0, 12));
   await button(owner, "Done").click();

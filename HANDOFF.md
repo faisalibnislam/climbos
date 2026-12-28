@@ -242,6 +242,12 @@ There is one engine, in TypeScript. Prompts, people and prices are in `packages/
 
 ## Current state
 
+- **Built 2026-12-28 on `launch`, not live: the redesign's first part, one frame and the new result page** (approved by the owner; [spec](docs/redesign-2026-12-28.md), [plan](docs/superpowers/plans/2026-12-28-redesign-1-frame-and-report.md)).
+  - *Frame:* every page is 1,120 px wide with the same left edge (`FRAME` and `PADDED_FRAME` in `apps/web/src/ui/kit.tsx`; `Scroll narrow` for forms).
+  - *Report tabs:* Summary, Problems, People, Pages (Content for an email, an ad or a story), Grade (Ratings or Checks where there is no grade) and Compare. A tab with nothing in it isn't shown. Groups moved into People and the checks into Grade. Old addresses, search results, emails and comments still lead to the right place (`apps/web/src/lib/report-places.ts`).
+  - *Where the charts come from:* `reportPieces` in `packages/engine/src/figures.ts` hands out the engine's charts by tab, and `keyNumbers` gives the counts at the top. `pieces.test.ts` checks for every kind that nothing of the long overview is lost. Shared links, PDFs and exports are unchanged.
+  - *Screens:* `report-summary.tsx` (Summary), `report-findings-extra.tsx` (the list with the chosen problem beside it), `result-hill.tsx` (the hill, now on People).
+  - *Mac:* the Report menu has the new names in the code; versions up to 1.8.0 send the old ones, which still work.
 - **Released 2026-12-28: tests of videos, sound, writing, ideas and Competitor Battle** (built 2026-12-27, approved by the owner; design in [docs/superpowers/specs/2026-12-27-media-writing-ideas-design.md](docs/superpowers/specs/2026-12-27-media-writing-ideas-design.md), five plans `2026-12-27-media-1` to `-5` in `docs/superpowers/plans`). `COMING` (`packages/engine/src/kinds/index.ts`) is empty since; a later type can wait there again, and `CLIMBOS_COMING=1` shows it on localhost. **Video and audio went out without a try with the real Google, as the owner chose;** he tests them in the week of 4 January 2027 (a reminder is set for that Monday). Until his key is saved in Admin (Claude and cost, Listening) they say that they can't be tested yet. What is new and where:
   - *Playing without a browser:* `convex/play.ts` (8 tests at once, 8 visitors each, hands over after 18 minutes) hosts the engine through `apps/cloud/host`, which the runner and the Mac helper share. All visitors go through a part together (`packages/engine/src/reading.ts`), so Claude reads the shared text from its cache.
   - *Listening:* `apps/cloud/host/{gemini,listen}.ts`, `convex/listen.ts`. Google describes each clip once; kept, booked, given back, and paused for everybody when Google is away. The owner enters the key, a month's limit and the switch for YouTube links in Admin.
@@ -323,7 +329,7 @@ To bring email verification back, revert the commit that removed it.
 
 ## Next steps
 
-- **The redesign (asked for on 2026-12-28, waits for the owner's yes):** one frame for every page, a shorter result page, a reworked Admin, prices at cost plus 20%, and local models. Audit and proposal: [docs/redesign-2026-12-28.md](docs/redesign-2026-12-28.md). Research on local models: the end of [docs/LOCAL-AI-PLAN.md](docs/LOCAL-AI-PLAN.md). The trial of Haiku (about $2) and Qwen4 (24 GB) waits for his yes too.
+- **The redesign, approved on 2026-12-28 ("Yes, build it").** Done: the frame and the result page, waiting for the owner to look and say when it goes live. Next: Problems, Home, Projects, People, Schedules and Settings; then Admin with a side menu and Prices; then prices at cost plus 20% (count the fixed monthly bills and the card fee first). Local models: end of [docs/LOCAL-AI-PLAN.md](docs/LOCAL-AI-PLAN.md); the trial of Haiku (about $2) and Qwen4 (24 GB) still waits for his yes.
 - Try video and audio with the real Google once the owner's key is in Admin (planned for the week of 4 January 2027): a short video, a YouTube link, a song, a podcast episode, an audio ad. Also never tried: a whole novel, a test played by a real chat app, two Macs, sleep and wake.
 - For the owner to decide (polish): the quote card that covers "Picking a tea" on the home page at 768 to 850 px; the "Last tested" date that is cut short on phones; the narrow setting and schedule rows on phones.
 - After the next test with two groups: see that it is quick now. The trial of `doors.ts` on the server was without Claude.
@@ -395,6 +401,7 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-28: One frame for every page, and the result page rebuilt as a summary of about one screen with five tabs behind it. On `launch`, not live.
 - 2026-12-28: Mac 1.8.0 (build 40) released, tag `mac-v1.8.0`. All of `pnpm check` passed first, the 900 browser tests included.
 - 2026-12-28: Released everything on `launch`: 11 new types and Competitor Battle, the landing page for them, privacy and terms with Google, and Mac 1.8.0 (build 40). Opening the types showed two gaps, now closed: the small list of what can be started (`facts.ts`), and questions to ask a visitor for eight types.
 - 2026-12-28: The home page, Pricing and Questions speak of videos, sound, writing, ideas and battles once those can be started. Goes live with their release.

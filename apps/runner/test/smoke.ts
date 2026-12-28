@@ -93,9 +93,9 @@ await step("runs a quick check on the newsletter", async () => {
   await button("Start quick check").filter({ visible: true }).first().click({ timeout: 2 * MINUTE });
   await page.waitForURL(/\/app\/tests\//);
   await page.getByText("Want the full picture?").waitFor({ timeout: 10 * MINUTE });
-  // A quick check has two tabs (reportTabs in apps/web/src/lib/test-types.ts). A full test adds Findings, Groups and Checks.
-  for (const tab of ["Overview", "Readers"]) must(await button(tab).count(), `the report has no ${tab} tab`);
-  await button("Readers").click();
+  // A quick check has two tabs (reportTabs in apps/web/src/lib/test-types.ts). A full test adds Problems, Pages, Grade and Compare.
+  for (const tab of ["Summary", /^People/]) must(await page.getByRole("button", { name: tab }).count(), `the report has no ${tab} tab`);
+  await page.getByRole("button", { name: /^People \d/ }).click();
   await page.getByRole("radio", { name: "Cards", exact: true }).click();
   let said = await page.locator("article dd").count();
   if (!said) { await page.getByRole("radio", { name: "Quotes", exact: true }).click(); said = await page.getByText(/· afterwards$/).count(); }

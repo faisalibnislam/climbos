@@ -305,6 +305,8 @@ function ProjectBack({ host }: { host: string }) {
 }
 /** The one width of every page, so a title, its tabs and what follows start at the same edge wherever someone goes. */
 export const FRAME = "max-w-[1120px]";
+/** The same column where the side padding is on the column itself. */
+export const PADDED_FRAME = "px-gutter max-w-[calc(1120px+2*var(--page-gutter))]";
 export function PageHeader({ title, subtitle, children, tabs, width = FRAME, project }: { title: string; subtitle?: ReactNode; children?: ReactNode; tabs?: ReactNode; width?: string; project?: string }) {
   return (
     <header className="shrink-0 border-b border-line-2 px-gutter pt-5">
