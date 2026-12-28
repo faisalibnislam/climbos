@@ -54,7 +54,7 @@ describe("the draft", () => {
   test("says that a colleague's is on its way", async () => { db.row = { ...blank(), drafting: true }; await draw(tab()); expect(said()).toContain("Reading up to five pages"); expect(find("button", /Draft from website/)?.hasAttribute("disabled")).toBe(true); });
   test("names the page of each line and what the website doesn't say, and only after one", async () => {
     await draw(tab()); expect(said()).not.toContain("Not found on your website"); db.row = { ...blank(), drafted: true, brief: { sells: { text: "Bracelets", by: "site", from: from("Bracelets") }, goal: { text: "", by: "person" } } }; await draw(tab());
-    const a = link(/shop\.example\/about/)! as HTMLAnchorElement; expect(a.href).toBe("https://shop.example/about"); expect(said().match(/Not found on your website/g)).toHaveLength(7); expect(find("button", "Update from website")).toBeTruthy();
+    const a = link(/shop\.example\/about/)! as HTMLAnchorElement; expect(a.href).toBe("https://shop.example/about"); expect(said().match(/Not found on your website/g)).toHaveLength(8); expect(find("button", "Update from website")).toBeTruthy();
   });
   test("beside a line of one's own is used or ignored", async () => {
     db.row = { ...blank(), drafted: true, brief: { sells: { text: "Charms", by: "person", suggested: { text: "Bracelets", from: from("Bracelets") } } } }; await draw(tab()); expect(said()).toContain("Your website says"); await click("button", "Use this"); await click("button", "Ignore");
