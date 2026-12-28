@@ -14,8 +14,9 @@ export type Packs = { price: number; credits: number }[];
 /** The profit the platform owner chose in Admin on 2026-12-28. Said only while climbOS can't be asked. */
 const CHOSEN = 40;
 const LAST: Packs = PACKS.map((price) => ({ price, credits: creditsOf(price, CHOSEN) }));
-/** What the packages bring today, as chosen in Admin. */
-export const packs = unstable_cache(async (): Promise<Packs> => (await cloud("models.prices", {}).catch(() => null))?.packs ?? LAST, ["site-packs"], { revalidate: 300 });
+const packsNow = async (): Promise<Packs> => (await cloud("models.prices", {}).catch(() => null))?.packs ?? LAST;
+/** What the packages bring today, as chosen in Admin. Only pages ask for it: inside another saved answer Next.js can lose it for the page that wants both. */
+export const packs = unstable_cache(packsNow, ["site-packs"], { revalidate: 300 });
 const brings = (all: Packs, price: number) => all.find((p) => p.price === price)?.credits ?? creditsOf(price, CHOSEN);
 /** Credits in dollars, bought with this package: "$3.90". Rounded up to ten cents, so it never says less than it takes. */
 export const dollarsOf = (credits: number, all: Packs, pack: number = SMALLEST) => { const tens = Math.ceil((credits * pack * 10) / brings(all, pack) - 1e-9); return `$${tens % 10 ? `${Math.floor(tens / 10)}.${tens % 10}0` : tens / 10}`; };
@@ -25,7 +26,7 @@ export const lessOf = (all: Packs) => Math.max(0, Math.floor((1 - (LARGEST * bri
 export const moreOf = (all: Packs, price: number) => Math.round((brings(all, price) / price / (brings(all, SMALLEST) / SMALLEST) - 1) * 100);
 /** What a website test of each size is likely to take: in credits, and in dollars with the smallest package and at the least. climbOS's current choice of models decides it, and no page is told of that. */
 export const prices = unstable_cache(async () => {
-  const [use, all] = await Promise.all([cloud("models.current", {}).catch(() => USUAL), packs()]), costs = costsOf(use);
+  const [use, all] = await Promise.all([cloud("models.current", {}).catch(() => USUAL), packsNow()]), costs = costsOf(use);
   return SIZES.map(([visitors, note]) => ({ visitors, note, credits: rounded(siteCost(costs, visitors)) })).map((s) => ({ ...s, dollars: dollarsOf(s.credits, all), least: dollarsOf(s.credits, all, LARGEST) }));
 }, ["site-prices-dollars"], { revalidate: 300 });
 /** The same for the works on the pages about videos, sound, writing, ideas and competitors, by page. */

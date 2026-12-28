@@ -419,6 +419,7 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-28: The pricing page and the home page could break a build. `prices()` asked for the saved `packs()` inside its own saved answer. With both expired, Next.js could hand the page nothing (7 of 8 builds with expired copies failed, none of 10 since). A saved answer (`unstable_cache`) must never ask for another one: `apps/web/src/site/saved.test.ts` checks it.
 - 2026-12-28: Tests no longer depend on how fast the computer is. GitHub's machines take up to five times as long as the Mac, so its runs had been red on most pushes since 27 December. `packages/engine/test/speed.ts` holds the rule: up to a limit is fine, over ten times that never is, and in between time may only grow in step with the text. Use it for any new test of speed. Engine and cloud tests get 30 seconds instead of 5. Only tests changed.
 - 2026-12-28: Mac 1.8.2 (build 42) released, tag `mac-v1.8.2`: tests played on a Mac report links that lead nowhere, and visitors press the button before they leave (engine 10). Nothing in the Swift shell changed. All of `pnpm check` passed first, and the live download is the built file byte for byte.
 - 2026-12-28 (released): Another website connects for audit requests with Connect and Allow: the scope `requests:write`, a connection made by the app, a webhook of its own, and Disconnect under Audit requests. `web-check.mjs` now opens the Allow page and the Connections screen and presses Allow.
