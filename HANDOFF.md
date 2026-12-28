@@ -323,6 +323,7 @@ To bring email verification back, revert the commit that removed it.
 
 ## Next steps
 
+- **The redesign (asked for on 2026-12-28, waits for the owner's yes):** one frame for every page, a shorter result page, a reworked Admin, prices at cost plus 20%, and local models. Audit and proposal: [docs/redesign-2026-12-28.md](docs/redesign-2026-12-28.md). Research on local models: the end of [docs/LOCAL-AI-PLAN.md](docs/LOCAL-AI-PLAN.md). The trial of Haiku (about $2) and Qwen4 (24 GB) waits for his yes too.
 - Try video and audio with the real Google once the owner's key is in Admin (planned for the week of 4 January 2027): a short video, a YouTube link, a song, a podcast episode, an audio ad. Also never tried: a whole novel, a test played by a real chat app, two Macs, sleep and wake.
 - For the owner to decide (polish): the quote card that covers "Picking a tea" on the home page at 768 to 850 px; the "Last tested" date that is cut short on phones; the narrow setting and schedule rows on phones.
 - After the next test with two groups: see that it is quick now. The trial of `doors.ts` on the server was without Claude.
@@ -394,6 +395,7 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-28: Mac 1.8.0 (build 40) released, tag `mac-v1.8.0`. All of `pnpm check` passed first, the 900 browser tests included.
 - 2026-12-28: Released everything on `launch`: 11 new types and Competitor Battle, the landing page for them, privacy and terms with Google, and Mac 1.8.0 (build 40). Opening the types showed two gaps, now closed: the small list of what can be started (`facts.ts`), and questions to ask a visitor for eight types.
 - 2026-12-28: The home page, Pricing and Questions speak of videos, sound, writing, ideas and battles once those can be started. Goes live with their release.
 - 2026-12-28: Two-factor authentication is optional and off until someone turns it on. Live the same day: Convex, then the website. See Current state.

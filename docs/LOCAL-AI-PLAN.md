@@ -63,3 +63,15 @@ On an M5 Pro, ten visits would take about 14 minutes if the model remembers earl
 ## Decision for you
 
 Is the goal lower cost, or keeping clients' data on the Mac? For cost, steps 1 and 2 are enough. For privacy, we go on to step 3.
+
+## Research of 28 December 2026
+
+Corrects the plan above where they differ. No model was run.
+
+- Haiku 5.5 first: 10 visits $0.04 against $1.41 on Opus. Local saves only about $0.04 more. Haiku OSWorld 2.1 72.4 (maker) against Qwen4 17.2 (Meta); setups differ.
+- First local choice Qwen4-35B-A3B (Apache 2.0, 23.7 GB at 4 bit, 36-48 GB Macs, ScreenSpot-Pro 70.0). Others: Muse Glimmer 1.5 30B, Holo4-35B-A3B (Apache; the 27B is non-commercial), Inkling 2 Mini, Qwen3.5-9B for 16-24 GB.
+- Speed M5 Pro 48 GB: about 94 tokens/s (modelfit.io); 10 visits 7-25 min (estimate).
+- Runtime: try Splash (Apache 2.0, new, open bugs incl. a hang on M5 Pro 48 GB, issue 1189), llama.cpp (MIT) as the safe one. LM Studio can't be bundled.
+- Apple: on-device model 8K context with images on macOS 27, fine for one-sentence jobs. Private Cloud Compute free under conditions, App Store only named.
+- Local now: reasons to visit, answering as a visitor. After a test: visits, creating people, website to JSON, translation. Keep on Claude: report, checking. Keep Google for sound.
+- Measure: clicks on ~200 saved screens, seconds a step, valid JSON over 500 steps, blind rating of thoughts, memory and heat.
