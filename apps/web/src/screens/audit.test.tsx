@@ -228,7 +228,7 @@ test("a filter that hides every problem says so, and can be cleared", async () =
   const p = { key: "k", host: "a.com", state: "open", severity: "high", area: "copy", title: "Hard to read", run: "r", finding: "f", owner: "u2", last: 1, first: 1, seen: 1, tests: 1, history: [], changed: 1, due: null };
   server.answer = (fn) => (fn === "problems.list" ? [p] : fn === "teams.get" ? team({ people: [{ id: "u1", you: true, name: "Ann" }, { id: "u2", you: false, name: "Bob" }] }) : null); refresh("teams.get");
   await draw(<Team><Problems /></Team>); await wait();
-  await click("button", "Order and filter"); await wait(60); await click("menuitem", "Mine"); await wait(60);
+  await click("button", "Worst first, order and filter"); await wait(60); await click("menuitem", "Mine"); await wait(60);
   expect(said()).toContain("No problem matches"); expect(said()).not.toContain("marked as fixed");
   await click("button", "Clear filters"); await wait(); expect(said()).toContain("Hard to read");
 });

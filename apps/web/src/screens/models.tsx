@@ -18,7 +18,7 @@ export function ModelJobs({ use, onChange, disabled, note, costs, amounts, visit
   const cost = (dollars: number | undefined, units: number | undefined) => units === undefined ? <span className="text-fg-2">…</span> : <span className="text-right tabular-nums">{dollars !== undefined ? <>{usd(dollars)} at Anthropic<span className="block text-fg-2">{About(units)}</span></> : About(units)}</span>, rows = (list: Job[]) => list.map((id) => {
     const j = jobs.find((x) => x.id === id)!, was = spent?.[id];
     return (
-      <Row key={id} title={j.title} note={<>{j.note} <span className="whitespace-nowrap">{model(RECOMMENDED[id]).title.replace("Claude ", "")} is recommended.</span></>}>
+      <Row key={id} end title={j.title} note={<>{j.note} <span className="whitespace-nowrap">{model(RECOMMENDED[id]).title.replace("Claude ", "")} is recommended.</span></>}>
         {spent && (was ? <Tip text={`${was.calls.toLocaleString()} ${was.calls === 1 ? "request" : "requests"}`}><span tabIndex={0} className="w-20 text-right tabular-nums text-fg-2">{usd(was.cost / 1e6)}</span></Tip> : <span className="w-20 text-right tabular-nums text-fg-2">–</span>)}
         {amounts !== undefined && <span className="w-16 text-right tabular-nums">{amounts ? usd(amounts.jobs[id]) : "…"}</span>}
         <Select label={j.title} className="w-44" disabled={disabled} value={use[id]} best={RECOMMENDED[id]} options={models.map((m) => m.id)} title={(x) => model(x).title} onChange={(x) => onChange({ ...use, [id]: x })} />
@@ -29,8 +29,8 @@ export function ModelJobs({ use, onChange, disabled, note, costs, amounts, visit
   return (
     <>
       <Card title="Which model does what" note={note}>
-        <Pad className="flex flex-col gap-2 sm:flex-row">
-          {PRESETS.map((p, n) => { const on = sameUse(p.use, use); return <button key={p.title} type="button" aria-pressed={on} disabled={disabled} onClick={() => onChange(p.use)} className={`flex flex-1 flex-col gap-0.5 rounded-control border p-3 text-left disabled:opacity-45 ${on ? "border-leaf bg-lime-soft" : "border-line-2 hover:border-line-3 hover:bg-surface-2"}`}><span className="flex justify-between gap-2 font-medium">{p.title}{amounts && <span className="tabular-nums">{usd(amounts.presets[n]!)}</span>}</span><span className="text-meta text-fg-2">{p.note}</span></button>; })}
+        <Pad className="grid gap-2 @md/page:grid-cols-2 @4xl/page:grid-cols-4">
+          {PRESETS.map((p, n) => { const on = sameUse(p.use, use); return <button key={p.title} type="button" aria-pressed={on} disabled={disabled} onClick={() => onChange(p.use)} className={`flex flex-col gap-0.5 rounded-control border p-3 text-left disabled:opacity-45 ${on ? "border-leaf bg-lime-soft" : "border-line-2 hover:border-line-3 hover:bg-surface-2"}`}><span className="flex justify-between gap-2 font-medium">{p.title}{amounts && <span className="tabular-nums">{usd(amounts.presets[n]!)}</span>}</span><span className="text-meta text-fg-2">{p.note}</span></button>; })}
         </Pad>
         {head}
         {rows(inTest)}

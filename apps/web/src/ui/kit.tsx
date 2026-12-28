@@ -120,7 +120,7 @@ export function Select<T extends string | number>({ label, value, options, title
       </BaseSelect.Trigger>
       <BaseSelect.Portal>
         <BaseSelect.Positioner sideOffset={4} alignItemWithTrigger={false} className="z-50">
-          <BaseSelect.Popup aria-label={label} className={cx(popup, "min-w-(--anchor-width) max-h-[min(360px,var(--available-height))] overflow-y-auto", note && "w-80")}>
+          <BaseSelect.Popup aria-label={label} className={cx(popup, "min-w-(--anchor-width) max-h-[min(360px,var(--available-height))] overflow-y-auto", "max-w-(--available-width)", note && "w-80")}>
             {options.map((o) => <BaseSelect.Item key={o} value={o} className={cx(item, note && "!h-auto py-1.5")}>{note ? <span className="min-w-0 flex-1"><BaseSelect.ItemText className="block">{title(o)}</BaseSelect.ItemText><span className="block text-caption text-fg-2">{note(o)}</span></span> : <BaseSelect.ItemText className="flex-1">{title(o)}{o === best && <span className="text-fg-2"> (recommended)</span>}</BaseSelect.ItemText>}<BaseSelect.ItemIndicator><Icon name="check" size={12} className="text-sage" /></BaseSelect.ItemIndicator></BaseSelect.Item>)}
           </BaseSelect.Popup>
         </BaseSelect.Positioner>
@@ -138,7 +138,7 @@ export function Picks<T extends string>({ label, value, options, title, note, on
       </BaseSelect.Trigger>
       <BaseSelect.Portal>
         <BaseSelect.Positioner sideOffset={4} alignItemWithTrigger={false} className="z-50">
-          <BaseSelect.Popup aria-label={label} className={cx(popup, "min-w-(--anchor-width) max-h-[min(360px,var(--available-height))] overflow-y-auto", note && "w-80")}>
+          <BaseSelect.Popup aria-label={label} className={cx(popup, "min-w-(--anchor-width) max-h-[min(360px,var(--available-height))] overflow-y-auto", "max-w-(--available-width)", note && "w-80")}>
             {options.map((o) => {
               const on = value.includes(o), full = Boolean(most && !on && value.length >= most);
               return (
@@ -155,12 +155,12 @@ export function Picks<T extends string>({ label, value, options, title, note, on
   );
 }
 export type Choice = { title: string; icon?: IconName; /** The one in use now. */ on?: boolean; onClick: () => void; danger?: boolean; disabled?: boolean } | null;
-export function Menu({ trigger, items, align = "end", wide }: { trigger: React.ReactElement; items: Choice[]; align?: "start" | "end"; /** As wide as what opens it. */ wide?: boolean }) {
+export function Menu({ trigger, items, align = "end", wide }: { trigger: React.ReactElement; items: Choice[]; align?: "start" | "end"; /** Room for a sentence in each line, whatever the size of what opens it. */ wide?: boolean }) {
   return (
     <BaseMenu.Root>
       <BaseMenu.Trigger render={trigger} />
-      <BaseMenu.Portal><BaseMenu.Positioner sideOffset={4} align={align} className="z-50"><BaseMenu.Popup className={cx(popup, wide ? "w-[var(--anchor-width)]" : "min-w-44")}>
-        {items.map((c, n) => c === null ? <div key={n} className="my-1 h-px bg-line-2" /> : <BaseMenu.Item key={n} onClick={c.onClick} disabled={c.disabled} className={cx(item, c.danger && "text-red")}>{c.icon && <Icon name={c.icon} size={13} className={c.danger ? "" : "text-fg-2"} />}{c.on === undefined ? c.title : <><span className="flex-1">{c.title}</span>{c.on && <Icon name="check" size={12} label="In use" className="text-sage" />}</>}</BaseMenu.Item>)}
+      <BaseMenu.Portal><BaseMenu.Positioner sideOffset={4} align={align} className="z-50"><BaseMenu.Popup className={cx(popup, "max-w-(--available-width)", wide ? "w-76" : "min-w-44")}>
+        {items.map((c, n) => c === null ? <div key={n} className="my-1 h-px bg-line-2" /> : <BaseMenu.Item key={n} onClick={c.onClick} disabled={c.disabled} className={cx(item, c.danger && "text-red")}>{c.icon && <Icon name={c.icon} size={13} className={c.danger ? "" : "text-fg-2"} />}{c.on === undefined ? c.title : <><span className="min-w-0 flex-1 break-words">{c.title}</span>{c.on && <Icon name="check" size={12} label="In use" className="shrink-0 text-sage" />}</>}</BaseMenu.Item>)}
       </BaseMenu.Popup></BaseMenu.Positioner></BaseMenu.Portal>
     </BaseMenu.Root>
   );
@@ -351,8 +351,8 @@ export function Card({ title, note, children, action }: { title?: string; note?:
     </section>
   );
 }
-export function Row({ title, note, children }: { title: ReactNode; note?: ReactNode; children?: ReactNode }) {
-  return <div className="flex min-h-13 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5"><div className="min-w-0 flex-1 basis-40"><div className="break-words">{title}</div>{note && <div className="break-words text-meta text-fg-2">{note}</div>}</div>{children && <div className="flex max-w-full flex-wrap items-center gap-2">{children}</div>}</div>;
+export function Row({ title, note, end, children }: { title: ReactNode; note?: ReactNode; /** Keeps the controls on the right when they go below, under the headings of their columns. */ end?: boolean; children?: ReactNode }) {
+  return <div className="flex min-h-13 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5"><div className="min-w-0 flex-1 basis-40"><div className="break-words">{title}</div>{note && <div className="break-words text-meta text-fg-2">{note}</div>}</div>{children && <div className={cx("flex max-w-full flex-wrap items-center gap-2", end && "ml-auto")}>{children}</div>}</div>;
 }
 export const Pad = ({ children, className }: { children: ReactNode; className?: string }) => <div className={cx("p-4", className)}>{children}</div>;
 

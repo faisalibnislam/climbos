@@ -70,7 +70,7 @@ function FixItem({ check: c }: { check: Check }) {
               </li>
             );
           })}</ul>}
-          {!places.length && c.examples.length > 0 && <ul className="flex flex-col gap-1 text-meta text-fg-2">{c.examples.slice(0, 6).map((x) => <li key={x} className="line-clamp-3 break-all">{x}</li>)}</ul>}
+          {!places.length && c.examples.length > 0 && <ul className="flex flex-col gap-1 text-meta text-fg-2">{[...new Set(c.examples)].slice(0, 6).map((x) => <li key={x} className="line-clamp-3 break-all">{x}</li>)}</ul>}
           {hint?.code && <><p className="text-meta text-fg-2">Example</p><Code text={hint.code} copy /></>}
         </div>
       )}

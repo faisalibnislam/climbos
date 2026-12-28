@@ -15,7 +15,7 @@ const DRAWN: Record<SampleId, (r: Run) => string> = {
 };
 export function sample(which: SampleId): { html: string; run: Run } {
   const run = sampleRun(which);
-  return { run, html: DRAWN[which](run).replace(/<a href="#[^"]*">(.*?)<\/a>/gs, "<span>$1</span>").replaceAll("<div class=rf-scroll>", '<div class="rf-scroll overflow-x-auto" tabindex="0" role="group" aria-label="The table">') };
+  return { run, html: DRAWN[which](run).replace(/<a href="#[^"]*">(.*?)<\/a>/gs, "<span>$1</span>").replaceAll("<div class=rf-scroll ", '<div class="rf-scroll overflow-x-auto" ') };
 }
 const CSS = `${colorsOn(".rf-made")}.rf-made{color-scheme:light;background:var(--bg)}${figureCss}.rf-made .rf-block{margin-top:0}.rf-made .rf-block+.rf-block{margin-top:40px}.rf-made .rf-lists-of{display:grid}
 /* A frame on a phone is narrower than a report ever is. */

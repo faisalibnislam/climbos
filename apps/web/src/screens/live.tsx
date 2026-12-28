@@ -149,7 +149,7 @@ export function Counters({ run }: { run: Run }) {
     ["Done", done.length, "circle-check"],
   ];
   return (
-    <dl className={cx("grid grid-cols-2 gap-2.5", run.setup.battle ? "sm:grid-cols-4" : counted ? "sm:grid-cols-3" : parts ? "sm:grid-cols-4" : "sm:grid-cols-3 lg:grid-cols-5")}>
+    <dl className={cx("grid grid-cols-2 gap-2.5", run.setup.battle || (parts && !counted) ? "@xl/page:grid-cols-4" : counted ? "sm:grid-cols-3" : "sm:grid-cols-3 lg:grid-cols-5")}>
       {stats.map(([k, n, icon]) => (
         // Each name comes before its figure, straight in the list, so a screen reader pairs them. The figure is drawn on top.
         <div key={k} className="relative flex min-w-0 flex-col-reverse justify-center rounded-card border border-line-2 bg-surface py-2.5 pr-3.5 pl-10">
@@ -171,7 +171,7 @@ export function Stage({ run, called, words, visit: v, following, onFollow }: { r
           <div className="flex items-center gap-2"><span className="truncate font-semibold">{v.persona.name}</span>{is(v.status, "browsing") && <span className="flex items-center gap-1.5 text-meta text-sage"><span className="breathe size-1.5 rounded-full bg-leaf" />Live</span>}</div>
           <div className="truncate text-meta text-fg-2">{v.persona.age}, {lower(v.persona.occupation)}, {v.persona.country}{step?.part === undefined && ` · ${phone ? "Phone" : "Desktop"}`}</div>
         </div>
-        {is(v.status, "browsing") && !words.seen.startsWith("Questions") && <Meter value={v.patienceLeft} className="w-24" label="Patience left" />}
+        {is(v.status, "browsing") && !words.seen.startsWith("Questions") && <Meter value={v.patienceLeft} className="w-12 @min-[340px]/card:w-24" label="Patience left" />}
         {!following && <button type="button" onClick={onFollow} className="rounded-control border border-line-2 px-2.5 py-1 text-meta hover:bg-hover">Follow whoever is active</button>}
       </header>
       <div className={cx("grid gap-0", step && "@min-[440px]/card:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]")}>

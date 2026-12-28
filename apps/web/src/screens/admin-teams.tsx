@@ -24,7 +24,7 @@ function Pays({ label, house, owner, onChange }: { label: string; house: boolean
 function Extras({ label, of, owner, change }: { label: string; of: { customKeyAllowed: boolean; fixesAllowed: boolean }; owner: boolean; change: (fn: "admin.allowCustomKey" | "admin.allowFixes", allowed: boolean) => void }) {
   const on = [of.customKeyAllowed && "own key", of.fixesAllowed && "send the fix"].filter(Boolean).length;
   return (
-    <Menu wide trigger={<Button aria-label={`Extras for ${label}`}>Extras{on ? `: ${on}` : ""}</Button>} items={[
+    <Menu wide trigger={<Button aria-label={`Extras${on ? `: ${on}` : ""} for ${label}`}>Extras{on ? `: ${on}` : ""}</Button>} items={[
       { title: "Own Anthropic key and models", on: of.customKeyAllowed, disabled: !owner, onClick: () => change("admin.allowCustomKey", !of.customKeyAllowed) },
       { title: "Send the fix to GitHub, Linear or Jira", on: of.fixesAllowed, onClick: () => change("admin.allowFixes", !of.fixesAllowed) },
     ]} />

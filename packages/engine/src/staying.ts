@@ -126,7 +126,7 @@ export function stayingFigure(run: Run, from?: FaceSource, still = false, /** On
   if (short) return `<style>${stayCss}${slideCss}</style><p class=lead>${e(lead)}</p>${plot}`;
   const shown = 6, first = new Set([...stops].sort((a, b) => b.left.length - a.left.length).slice(0, shown)), drawn = (all: Stay[]) => all.map((s) => moment(run, s, from, still)).join(""), more = stops.filter((s) => !first.has(s));
   const list = stops.length ? `<h3>Where they stopped</h3><ol class=rf-moments>${drawn(still ? stops : stops.filter((s) => first.has(s)))}</ol>${more.length && !still ? `<details class=rf-everywhere><summary>${plural(more.length, "more place")}</summary><ol class=rf-moments>${drawn(more)}</ol></details>` : ""}` : "";
-  return `<style>${stayCss}</style>${block(HEADING, lead, `${plot}${few < 2 || still ? "" : `<details class=rf-everywhere><summary>Every part in numbers</summary><div class=rf-scroll>${table}</div></details>`}${list}`)}`;
+  return `<style>${stayCss}</style>${block(HEADING, lead, `${plot}${few < 2 || still ? "" : `<details class=rf-everywhere><summary>Every part in numbers</summary><div class=rf-scroll tabindex=0 role=group aria-label=Table>${table}</div></details>`}${list}`)}`;
 }
 
 // Whom it is for

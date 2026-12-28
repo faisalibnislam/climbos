@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 // What the review of every screen found on 2026-12-27, where a pretend browser can see it. That no page is wider than its window is checked in WebKit (scripts/web-check.mjs).
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 vi.mock("server-only", () => ({}));
@@ -38,4 +40,9 @@ test("credits that can’t be added up say so, and don’t go on adding for ever
   await draw(<Team role="owner"><Settings section="credits" /></Team>); await wait(60);
   expect(said()).toContain("climbOS had a problem. Try again in a minute.");
   expect(waits()).not.toContain("Adding up your credits");
+});
+test("a menu for sentences is never as narrow as the button that opens it", () => {
+  // “Extras” and the assistant's clock opened a column one or two words wide (2026-12-28).
+  const kit = readFileSync(join(import.meta.dirname, "../ui/kit.tsx"), "utf8"), menu = kit.slice(kit.indexOf("export function Menu("), kit.indexOf("export function Switch("));
+  expect(menu).toContain("max-w-(--available-width)"); expect(menu).not.toContain("anchor-width");
 });

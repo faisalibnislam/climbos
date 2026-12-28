@@ -86,7 +86,7 @@ function Item({ line: l, open, onToggle }: { line: Line; open: boolean; onToggle
           <div className="truncate">{l.run ? <Link href={`/app/tests/${l.run}`} className="hover:underline">{l.label}</Link> : l.study ? <Link href={`/app/studies/${l.study}`} className="hover:underline">{l.label}</Link> : l.label}</div>
           <div className="truncate text-meta text-fg-2">{note}</div>
         </div>
-        <span className={cx("text-right tabular-nums", credit && "text-sage")}>{credit && l.amount > 0 ? "+" : ""}{credit ? credits(l.amount) : l.chat ? "No credits" : used(l.amount)}{l.cost !== null && l.cost > 0 && <span className="block text-meta text-fg-2">{money(l.cost)} at Anthropic</span>}</span>
+        <span className={cx("text-right tabular-nums", credit && "text-sage")}>{credit && l.amount > 0 ? "+" : ""}{credit ? credits(l.amount) : l.chat ? "No credits" : used(l.amount)}{l.cost !== null && l.cost > 0 && <span className="block text-meta text-fg-2">{money(l.cost)}<span className="max-sm:sr-only"> at Anthropic</span></span>}</span>
         {more ? <button type="button" aria-expanded={open} aria-label={`What ${l.label} cost`} onClick={onToggle} className="grid size-7 place-items-center rounded-control text-fg-2 hover:bg-hover"><Icon name={open ? "chevron-down" : "chevron-right"} size={12} /></button> : <span className="size-7 shrink-0" />}
       </div>
       {open && more && (l.parts ? <Audiences parts={l.parts} /> : <Steps uuid={l.run!} />)}
