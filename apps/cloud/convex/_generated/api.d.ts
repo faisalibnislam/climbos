@@ -14,6 +14,7 @@ import type * as admin from "../admin.js";
 import type * as afterwards from "../afterwards.js";
 import type * as agreement from "../agreement.js";
 import type * as alerts from "../alerts.js";
+import type * as appAccess from "../appAccess.js";
 import type * as assets from "../assets.js";
 import type * as audiences from "../audiences.js";
 import type * as auth from "../auth.js";
@@ -109,6 +110,7 @@ declare const fullApi: ApiFromModules<{
   afterwards: typeof afterwards;
   agreement: typeof agreement;
   alerts: typeof alerts;
+  appAccess: typeof appAccess;
   assets: typeof assets;
   audiences: typeof audiences;
   auth: typeof auth;

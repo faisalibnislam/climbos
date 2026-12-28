@@ -25,7 +25,7 @@ export async function options(token: string) {
     offers: types.map((t) => ({ type: t, name: typeLook(t).title, what: typeLook(t).note, needs: NEEDS[t] })),
     ask_the_person_for: { email: "needed", ...Object.fromEntries((["name", "company", "phone"] as const).filter((k) => o.ask[k] !== "no").map((k) => [k, o.ask[k]])), may_test: "needed: they say that it is theirs, or that they may have it tested" },
     what_happens: `${start} ${o.run === "checks" ? "Technical checks take a minute or two." : "Technical checks come first, then simulated visitors try it, which takes 10 to 40 minutes."} The result comes by email.`,
-    starts_now: o.room, note: "The visitors are simulated. They are good at finding problems and don’t predict sales. Don’t promise results or name a price.",
+    starts_now: o.room, /* The settings as they are stored, for the website's own program. The words above say the same to a chat. */ start: o.start, mails: o.mails, note: "The visitors are simulated. They are good at finding problems and don’t predict sales. Don’t promise results or name a price.",
   };
 }
 const body = z.object({
@@ -54,6 +54,9 @@ export async function ask(token: string, given: unknown, once?: string) {
 type Shown = Result<"web", "intake.get">;
 const shown = ({ pdf, ...a }: Omit<Shown, "pdf"> & { pdf?: boolean }) => ({ ...a, pdf_url: pdf ? `${site()}/api/v1/requests/${a.id}/report?format=pdf` : null });
 export const get = async (token: string, id: string) => shown(await cloud("intake.get", { token, ref: id }));
+/** The one webhook of this connection. Setting it again replaces it. */
+export const setHook = (token: string, b: Record<string, unknown>) => (typeof b.url === "string" ? cloud("intake.setHook", { token, url: b.url }) : bad("url: send the https address climbOS should call."));
+export const dropHook = (token: string) => cloud("intake.dropHook", { token });
 /** The finished report as a file, read with a pass for this one request. */
 export async function report(token: string, id: string, format: "pdf" | "html") {
   const { pass, uuid } = await cloud("intake.reading", { token, ref: id }), { html, host } = await exportHtml({ token: pass, team: null }, uuid, { pdf: format === "pdf" });

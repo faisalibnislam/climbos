@@ -1,5 +1,4 @@
 // API keys, and sign-in for apps that connect to the remote MCP server (OAuth 2.1 with PKCE).
-import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -7,6 +6,8 @@ import { caller, limit, member, membership, note, person, proved, atLeast } from
 import { DAY, fail, HOUR, MINUTE, netOf, randomToken, same, sha256, text } from "./lib";
 import { scope } from "./schema";
 import { door, through } from "./doors";
+import { revoke } from "./appAccess";
+import { connectApp, mayConnect } from "./intake";
 
 export const create = internalMutation({
   args: { token: v.string(), team: v.id("teams"), name: v.string(), scopes: v.array(scope) },
@@ -59,6 +60,8 @@ export const touch = internalMutation({
     const team = via ? await ctx.db.get((k ?? app)!.team) : null;
     if (team && via) await through(ctx, team, via);
     if (k && Date.now() - (k.usedAt ?? 0) > HOUR) await ctx.db.patch(k._id, { usedAt: Date.now() });
+    const intake = app?.kind === "access" && app.intake ? await ctx.db.get(app.intake) : null;
+    if (intake && Date.now() - (intake.usedAt ?? 0) > HOUR) await ctx.db.patch(intake._id, { usedAt: Date.now() });
   },
 });
 /** What a key or connected app may do, so a program is only shown tools it can use. */
@@ -122,23 +125,22 @@ export const client = internalQuery({
 export const approve = internalMutation({
   args: { token: v.string(), team: v.id("teams"), client: v.string(), redirect: v.string(), challenge: v.string(), scopes: v.array(scope) },
   handler: async (ctx, args) => {
-    const { team, user } = await member(ctx, args.token, args.team);
+    // Handing in audit requests spends the team's credits without anyone there, so it takes what making a key for it takes. It always stands alone.
+    const asks = args.scopes.includes("requests:write");
+    if (asks) await proved(ctx, args.token);
+    const { team, user } = await member(ctx, args.token, args.team, asks ? "admin" : "member");
     const c = await app(ctx, args.client, args.redirect);
-    await through(ctx, team, "mcp");
-    if (!/^[\w-]{43}$/.test(args.challenge) || !args.scopes.length || args.scopes.includes("requests:write")) fail("invalid_request", "The app’s request is missing something.");
+    await through(ctx, team, asks ? "either" : "mcp");
+    if (!/^[\w-]{43}$/.test(args.challenge) || !args.scopes.length) fail("invalid_request", "The app’s request is missing something.");
+    if (asks) await mayConnect(ctx, team._id, c, args.redirect);
     const code = `cos_cd_${randomToken()}`, now = Date.now();
-    await ctx.db.insert("oauthGrants", { kind: "code", hash: await sha256(code), client: args.client, user: user._id, team: team._id, scopes: [...new Set(args.scopes)], redirect: args.redirect, challenge: args.challenge, family: randomToken(16), createdAt: now, expiresAt: now + MINUTE });
-    await note(ctx, `Connected ${c.name}`, { team: team._id, user: user._id });
+    await ctx.db.insert("oauthGrants", { kind: "code", hash: await sha256(code), client: args.client, user: user._id, team: team._id, scopes: asks ? ["requests:write"] : [...new Set(args.scopes)], redirect: args.redirect, challenge: args.challenge, family: randomToken(16), createdAt: now, expiresAt: now + MINUTE });
+    // For audit requests nothing is connected until the app swaps the code: that makes the connection, and says so.
+    if (!asks) await note(ctx, `Connected ${c.name}`, { team: team._id, user: user._id });
     return { code };
   },
 });
 
-async function revoke(ctx: MutationCtx, family: string) {
-  // Newest first: the tokens that work now go at once, and what is left of a long connection right after.
-  const some = await ctx.db.query("oauthGrants").withIndex("by_family", (q) => q.eq("family", family)).order("desc").take(500);
-  for (const g of some) await ctx.db.delete(g._id);
-  if (some.length === 500) await ctx.scheduler.runAfter(0, internal.keys.revokeRest, { family });
-}
 /** An app gives its access back (RFC 7009). Either of its tokens ends the whole connection. Nobody is told whether a token was real. */
 export const giveBack = internalMutation({
   args: { secret: v.string(), client: v.optional(v.string()) }, returns: v.null(),
@@ -151,7 +153,7 @@ export const giveBack = internalMutation({
 export const revokeRest = internalMutation({ args: { family: v.string() }, handler: async (ctx, { family }) => { await revoke(ctx, family); } });
 async function tokens(ctx: MutationCtx, g: Doc<"oauthGrants">) {
   const now = Date.now(), access = `cos_at_${randomToken()}`, refresh = `cos_rt_${randomToken()}`;
-  const common = { client: g.client, user: g.user, team: g.team, scopes: g.scopes, family: g.family, createdAt: now };
+  const common = { client: g.client, user: g.user, team: g.team, scopes: g.scopes, family: g.family, createdAt: now, ...(g.intake ? { intake: g.intake } : {}) };
   await ctx.db.insert("oauthGrants", { ...common, kind: "access", hash: await sha256(access), expiresAt: now + HOUR });
   await ctx.db.insert("oauthGrants", { ...common, kind: "refresh", hash: await sha256(refresh), expiresAt: now + 60 * DAY });
   return { ok: true as const, access, refresh, expiresIn: 3600, scopes: g.scopes };
@@ -168,11 +170,14 @@ export const exchange = internalMutation({
     if (g.used) { await revoke(ctx, g.family); return bad; }
     if (g.expiresAt < Date.now()) return bad;
     if (g.kind === "code" && (g.redirect !== args.redirect || !same(await sha256(args.verifier ?? ""), g.challenge ?? "-"))) { await ctx.db.delete(g._id); return bad; }
-    const user = await ctx.db.get(g.user);
-    if (!user || user.suspended || !(await membership(ctx, g.user, g.team))) { await revoke(ctx, g.family); return bad; }
+    const user = await ctx.db.get(g.user), m = await membership(ctx, g.user, g.team), asks = g.scopes.includes("requests:write");
+    if (!user || user.suspended || !m || (asks && !atLeast(m.role, "admin"))) { await revoke(ctx, g.family); return bad; }
+    // Only now is there a connection, or the app's old one is given to this access. A code nobody swapped leaves nothing behind.
+    const intake = !asks ? undefined : g.kind === "code" ? ((await connectApp(ctx, g)) ?? undefined) : g.intake && (await ctx.db.get(g.intake))?._id;
+    if (asks && !intake) { await revoke(ctx, g.family); return bad; }
     // Kept for a few days, so that a stolen one that is used again still ends the connection.
-    await ctx.db.patch(g._id, { used: true, expiresAt: Math.min(g.expiresAt, Date.now() + 3 * DAY) });
-    return await tokens(ctx, g);
+    await ctx.db.patch(g._id, { used: true, expiresAt: Math.min(g.expiresAt, Date.now() + 3 * DAY), ...(intake ? { intake } : {}) });
+    return await tokens(ctx, { ...g, intake });
   },
 });
 export const disconnect = internalMutation({
@@ -181,7 +186,9 @@ export const disconnect = internalMutation({
     const { team, role, user } = await member(ctx, args.token, args.team);
     const g = await ctx.db.query("oauthGrants").withIndex("by_family", (q) => q.eq("family", args.family)).first();
     if (g?.team !== team._id || (!atLeast(role, "admin") && g.user !== user._id)) return;
+    const intake = g.intake && (await ctx.db.get(g.intake));
     await revoke(ctx, args.family);
+    if (intake) await note(ctx, `Disconnected “${intake.name}” from audit requests`, { team: team._id, user: user._id });
   },
 });
 

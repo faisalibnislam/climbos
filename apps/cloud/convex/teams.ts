@@ -19,6 +19,7 @@ import { clear, eraseBody, room } from "./bodies";
 import { erasePanels, forgetMemories } from "./panels";
 import { endIfEmpty, keepStudyTalk } from "./studyEnd";
 import { doorsOf } from "./doors";
+import { endAccessBy } from "./appAccess";
 import { forgetLinks } from "./listen";
 import { eraseAsset } from "./workFiles";
 import { tally } from "./days";
@@ -188,8 +189,9 @@ export const answerInvite = internalMutation({
 
 /** Why the waiting test of someone's competitor watch ends when they leave. */
 export const MAKER_LEFT = "The person who set up the watch left the team";
-/** What someone could only make as an admin ends with that: keys that work without them, and invitations nobody has answered. The team's history says which. */
+/** What someone could only make as an admin ends with that: keys that work without them, apps they let hand in audit requests, and invitations nobody has answered. The team's history says which. */
 async function endAdminWork(ctx: MutationCtx, team: Id<"teams">, user: Id<"users">) {
+  await endAccessBy(ctx, team, user);
   for (const k of await ctx.db.query("apiKeys").withIndex("by_team", (q) => q.eq("team", team)).take(200)) if (k.by === user) { await ctx.db.delete(k._id); await note(ctx, `The API key “${k.name}” ended with its maker’s access`, { team }); }
   for (const i of await ctx.db.query("invites").withIndex("by_team", (q) => q.eq("team", team)).take(500)) if (i.invitedBy === user) await ctx.db.delete(i._id);
 }

@@ -1,4 +1,4 @@
-// Audits people ask for on another website, such as an agency's own: handed in with a connection's key, kept to its limits, played as ordinary tests, and sent back.
+// Audits people ask for on another website, such as an agency's own: handed in with a connection's key or by an app someone allowed, kept to its limits, played as ordinary tests, and sent back.
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -8,9 +8,10 @@ import { bodyOf } from "./bodies";
 import { tellChannels } from "./channels";
 import { cut } from "./cut";
 import { through } from "./doors";
-import { announce } from "./hooks";
+import { accessOf, dropHook as endHook, endAccess, hookOf } from "./appAccess";
+import { announce, checkUrl, listens, newSecret, ownOf } from "./hooks";
 import { button, p, visitorLetter } from "./letters";
-import { DAY, fail, isEmail, MINUTE, netOf, normEmail, normHost, randomToken, sha256 } from "./lib";
+import { DAY, fail, isEmail, MINUTE, netOf, normEmail, normHost, randomToken, seal, sha256 } from "./lib";
 import { send } from "./mail";
 import { CREDIT, DOLLAR } from "./money";
 import { worstOf } from "./names";
@@ -87,6 +88,40 @@ export const create = internalMutation({
     return { id, key };
   },
 });
+
+// Connections made by an app, with Connect and Allow
+
+type App = NonNullable<Intake["app"]>;
+/** The connection this app made before. An app that registered again is the same one when its name and its https address are: codes only ever go to that address. */
+async function madeBy(ctx: Ctx, team: Id<"teams">, app: App) {
+  const all = await ctx.db.query("intakes").withIndex("by_team", (q) => q.eq("team", team)).take(MOST);
+  return { full: all.length >= MOST, old: all.find((x) => x.app?.client === app.client) ?? all.find((x) => x.app?.name === app.name && x.app.redirect === app.redirect && app.redirect.startsWith("https:")) ?? null };
+}
+/** Refuses on the Allow page, where someone can read why, what couldn't be made when the app swaps its code. */
+export async function mayConnect(ctx: Ctx, team: Id<"teams">, app: { client: string; name: string }, redirect: string) {
+  const { full, old } = await madeBy(ctx, team, { client: app.client, name: app.name, redirect });
+  if (full && !old) fail("invalid", `A team can have ${MOST} connections for audits. Remove one first.`);
+}
+/** The connection for a code that is being swapped: the one this app had, whose older access ends, or a new one with the usual settings. */
+export async function connectApp(ctx: MutationCtx, g: Doc<"oauthGrants">): Promise<Id<"intakes"> | null> {
+  const team = await ctx.db.get(g.team), user = await ctx.db.get(g.user), c = await ctx.db.query("oauthClients").withIndex("by_client", (q) => q.eq("client", g.client)).unique();
+  if (!team || team.deletedAt || !user || !c || !g.redirect) return null;
+  const app = { client: c.client, name: c.name, redirect: g.redirect }, { full, old } = await madeBy(ctx, team._id, app), name = old?.name ?? line(c.name, 60) ?? "An app";
+  if (full && !old) return null;
+  if (old) { await endAccess(ctx, old._id); await ctx.db.patch(old._id, { app }); }
+  const id = old?._id ?? (await ctx.db.insert("intakes", { team: team._id, app, name, by: user._id, ...RULES, types: [], tell: [{ email: user.email }], createdAt: Date.now() }));
+  await note(ctx, `Connected “${name}” for audit requests`, { team: team._id, user: user._id });
+  return id;
+}
+/** For the Allow page: whether this app had a connection before, the monthly limit that will count, and what starts an audit. */
+export const ofApp = internalQuery({
+  args: { token: v.string(), team: v.id("teams"), client: v.string(), redirect: v.string() }, returns: v.object({ before: v.boolean(), limit: v.number(), start: intakeRules.start }),
+  handler: async (ctx, args) => {
+    const { team } = await member(ctx, args.token, args.team, "admin"), c = await ctx.db.query("oauthClients").withIndex("by_client", (q) => q.eq("client", args.client)).unique(), old = c && (await madeBy(ctx, team._id, { client: c.client, name: c.name, redirect: args.redirect })).old;
+    return { before: Boolean(old), limit: old?.monthLimit ?? RULES.monthLimit, start: old?.start ?? RULES.start };
+  },
+});
+
 export const change = internalMutation({
   args: { token: v.string(), team: v.id("teams"), id: v.id("intakes"), name: v.string(), rules: rulesArg }, returns: v.null(),
   handler: async (ctx, args) => {
@@ -94,7 +129,7 @@ export const change = internalMutation({
     if (!name) return fail("invalid", "Type a name, such as the website people ask on.");
     sound(rules);
     await ctx.db.patch(intake._id, { set: undefined, visitors: undefined, ...rules, name, tell: await telling(ctx, team, name, tell, intake.tell), ...(rules.monthLimit > intake.monthLimit ? { nearly: undefined, full: undefined } : {}) });
-    const key = await ctx.db.get(intake.key);
+    const key = intake.key && (await ctx.db.get(intake.key));
     if (key && key.name !== name) await ctx.db.patch(key._id, { name });
     await note(ctx, `Changed how audit requests from “${name}” are handled`, { team: team._id, user: user._id });
     return null;
@@ -105,7 +140,8 @@ export const renew = internalMutation({
   args: { token: v.string(), team: v.id("teams"), id: v.id("intakes") }, returns: v.object({ key: v.string() }),
   handler: async (ctx, args) => {
     await proved(ctx, args.token);
-    const { team, user, intake } = await mine(ctx, args.token, args.team, args.id), key = `cos_live_${randomToken()}`, old = await ctx.db.get(intake.key);
+    const { team, user, intake } = await mine(ctx, args.token, args.team, args.id), key = `cos_live_${randomToken()}`, old = intake.key && (await ctx.db.get(intake.key));
+    if (intake.app) return fail("invalid", "This connection has no key. Connect it again from the app itself.");
     await through(ctx, team, "either");
     if (old) await ctx.db.delete(old._id);
     await ctx.db.patch(intake._id, { key: await ctx.db.insert("apiKeys", { team: team._id, name: intake.name, hash: await sha256(key), tail: key.slice(-4), scopes: ["requests:write"], by: user._id, createdAt: Date.now() }) });
@@ -117,7 +153,8 @@ export const remove = internalMutation({
   args: { token: v.string(), team: v.id("teams"), id: v.id("intakes") }, returns: v.null(),
   handler: async (ctx, args) => {
     const { team, user, intake } = await mine(ctx, args.token, args.team, args.id);
-    if (await ctx.db.get(intake.key)) await ctx.db.delete(intake.key);
+    if (intake.key && (await ctx.db.get(intake.key))) await ctx.db.delete(intake.key);
+    await endAccess(ctx, intake._id);
     await ctx.db.delete(intake._id);
     await note(ctx, `Removed “${intake.name}” for audit requests`, { team: team._id, user: user._id });
     return null;
@@ -133,12 +170,14 @@ export const list = internalQuery({
   args: { token: v.string(), team: v.id("teams") },
   handler: async (ctx, args) => {
     const { team } = await member(ctx, args.token, args.team, "admin"), out = [];
-    for (const { _id, _creationTime, team: _t, key: k, by: _b, nearly: _n, full: _f, name, createdAt, tell, ...rules } of await ctx.db.query("intakes").withIndex("by_team", (q) => q.eq("team", team._id)).take(MOST)) {
-      const key = await ctx.db.get(k), { sum, count } = await spentIn(ctx, _id);
-      out.push({ id: _id, name, createdAt, rules: { ...rules, tell: tell.map((t) => t.email) }, unconfirmed: tell.filter((t) => t.key).map((t) => t.email), tail: key?.tail ?? null, usedAt: key?.usedAt ?? null, spent: sum, count });
+    for (const x of await ctx.db.query("intakes").withIndex("by_team", (q) => q.eq("team", team._id)).take(MOST)) {
+      const { _id, _creationTime, team: _t, key: k, app, usedAt, by: _b, nearly: _n, full: _f, name, createdAt, tell, ...rules } = x, key = k ? await ctx.db.get(k) : null, access = await accessOf(ctx, x), { sum, count } = await spentIn(ctx, _id);
+      out.push({ /** Made by an app with Allow, so without a key. `family` is what Disconnect ends. */ app: app ? { name: app.name, connected: access !== null, family: access?.family ?? null } : null, hook: (await hookOf(ctx, _id))?.url ?? null,
+        /** Whether anybody is told about its requests. */ hears: { confirm: await listens(ctx, x, "request.confirm"), ready: await listens(ctx, x, "request.ready") },
+         id: _id, name, createdAt, rules: { ...rules, tell: tell.map((t) => t.email) }, unconfirmed: tell.filter((t) => t.key).map((t) => t.email), tail: key?.tail ?? null, usedAt: key?.usedAt ?? usedAt ?? null, spent: sum, count });
     }
-    // A connection whose own system writes to visitors needs to be told when to.
-    const hears = new Set((await ctx.db.query("webhooks").withIndex("by_team", (q) => q.eq("team", team._id)).take(20)).flatMap((w) => w.events));
+    // A connection whose own system writes to visitors needs to be told when to. This is what the whole team's webhooks hear; each connection says it for itself above.
+    const hears = new Set((await ownOf(ctx, team._id)).flatMap((w) => w.events));
     return { intakes: out, hears: { confirm: hears.has("request.confirm"), ready: hears.has("request.ready") } };
   },
 });
@@ -147,7 +186,9 @@ export const list = internalQuery({
 
 async function byKey(ctx: Ctx, token: string) {
   const { team } = await caller(ctx, token, null, "requests:write"), hash = await sha256(token), key = await ctx.db.query("apiKeys").withIndex("by_hash", (q) => q.eq("hash", hash)).unique();
-  const intake = key && (await ctx.db.query("intakes").withIndex("by_key", (q) => q.eq("key", key._id)).unique());
+  // An app's token carries its connection. `caller` made sure that it is one of this team's and still there.
+  const grant = key ? null : await ctx.db.query("oauthGrants").withIndex("by_hash", (q) => q.eq("hash", hash)).unique();
+  const intake = key ? await ctx.db.query("intakes").withIndex("by_key", (q) => q.eq("key", key._id)).unique() : grant?.intake ? await ctx.db.get(grant.intake) : null;
   if (!intake) return fail("forbidden", "This key isn’t for audit requests.");
   return { team, intake };
 }
@@ -158,6 +199,21 @@ export const options = internalQuery({
     const { team, intake } = await byKey(ctx, token), { sum } = await spentIn(ctx, intake._id);
     return { company: nameOf(team), types: intake.types, run: intake.run, start: intake.start, mails: intake.mails, ask: intake.ask, set: intake.set ?? null, visitors: intake.visitors ?? null, /** Whether a new request can start by itself this month. */ room: sum < intake.monthLimit };
   },
+});
+/** The one webhook that belongs to this connection, set by its own website. Again replaces it, and what still waits goes to the new address. The secret is in this answer only. */
+export const setHook = internalMutation({
+  args: { token: v.string(), url: v.string() }, returns: v.object({ url: v.string(), secret: v.string() }),
+  handler: async (ctx, args) => {
+    const { team, intake } = await byKey(ctx, args.token), url = checkUrl(args.url), secret = newSecret(), sealed = await seal(secret, team._id), old = await hookOf(ctx, intake._id);
+    if (old) await ctx.db.patch(old._id, { url, secret: sealed });
+    else await ctx.db.insert("webhooks", { team: team._id, intake: intake._id, url, secret: sealed, events: ["request.confirm", "request.checked", "request.ready", "request.failed"], createdAt: Date.now() });
+    if (old?.url !== url) await note(ctx, `“${intake.name}” set its webhook to ${url}`, { team: team._id });
+    return { url, secret };
+  },
+});
+export const dropHook = internalMutation({
+  args: { token: v.string() }, returns: v.null(),
+  handler: async (ctx, { token }) => { await endHook(ctx, (await byKey(ctx, token)).intake._id); return null; },
 });
 const shown = async (ctx: Ctx, team: Doc<"teams">, a: Ask) => {
   const link = a.share ? linkOf(team, a.share) : null;
@@ -230,7 +286,7 @@ export const add = internalMutation({
 });
 /** The link that starts it goes to the address itself: by the team's own system when it listens, else by climbOS. It is never in the answer, or anyone could press it. */
 async function sendConfirm(ctx: MutationCtx, team: Doc<"teams">, intake: Intake, a: Ask, link: string) {
-  if (intake.mails === "own" && (await ctx.db.query("webhooks").withIndex("by_team", (q) => q.eq("team", team._id)).take(20)).some((w) => w.events.includes("request.confirm"))) return await announce(ctx, team._id, "request.confirm", { ...(await told(ctx, team, intake, a)), confirm_url: link }, a._id);
+  if (intake.mails === "own" && (await listens(ctx, intake, "request.confirm"))) return await announce(ctx, team._id, "request.confirm", { ...(await told(ctx, team, intake, a)), confirm_url: link }, a._id);
   const from = nameOf(team), words = `You asked ${from} for an audit of ${a.about}. Press the button and it starts.`;
   await send(ctx, a.email!, `Start your audit of ${cut(a.about, 80)}`, `${words}\n\nStart my audit: ${link}\n\nIf this wasn’t you, ignore this email. Nothing happens.`, { name: from, replyTo: intake.tell.find((t) => !t.key)?.email, html: visitorLetter({ from, color: colorOf(team), title: "Start your audit", peek: words, body: p(words) + button("Start my audit", link) + p("If this wasn’t you, ignore this email. Nothing happens.") }) });
 }
@@ -331,7 +387,8 @@ async function ends(ctx: MutationCtx, team: Doc<"teams">, intake: Intake, a: Ask
   const say = await told(ctx, team, intake, a), checks = say.checks as { score: number | null; first: { title: string; detail: string }[] } | null, result = say.result as { headline: string | null; grade: string | null; score: number | null; problems: { title: string; fix: string }[] } | null;
   await announce(ctx, team._id, "request.ready", say, a._id);
   await tellTeam(ctx, team, intake, `An audit of ${cut(a.about, 80)} is ready`, `${who(a)}${a.email && who(a) !== a.email ? ` (${a.email})` : ""}${a.phone ? `, ${a.phone},` : ""} asked for it on ${intake.name}.${result?.headline ? ` ${result.headline}` : ""}`);
-  if (intake.mails !== "climbos" || !a.email) return;
+  // An app that was disconnected can't write to the people who asked through it, so climbOS does, in the team's name. The same for one that never listened. A connection with a key keeps to its setting.
+  if (!a.email || (intake.mails === "own" && (!intake.app || (await listens(ctx, intake, "request.ready"))))) return;
   const from = nameOf(team), items = result ? result.problems.map((x) => [x.title, x.fix] as const) : (checks?.first ?? []).slice(0, 5).map((x) => [x.title, x.detail] as const), intro = result ? `${result.headline ?? "Here is what we found."}` : checks?.first.length ? `We checked ${a.about}. This is what to look at first.` : `We checked ${a.about} and found nothing wrong.`, more = intake.report === "part" ? "Reply to this email and we’ll go through the rest with you." : "";
   const sim = result ? "The visitors in this audit are simulated. They are good at finding problems and don’t predict sales." : "";
   await send(ctx, a.email, `Your audit of ${cut(a.about, 80)} is ready`, [intro, ...items.map(([t, d], n) => `${n + 1}. ${t}\n${d}`), ...(say.report_url ? [`Read the report: ${say.report_url}`] : []), more, sim, `You get this because you asked ${from} for an audit.`].filter(Boolean).join("\n\n"), {

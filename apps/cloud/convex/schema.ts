@@ -554,9 +554,10 @@ export default defineSchema({
     by: v.id("users"), createdAt: v.number(), usedAt: v.optional(v.number()),
   }).index("by_hash", ["hash"]).index("by_team", ["team"]),
 
-  /** A connection that hands in audit requests, such as another website. Its key can do nothing else. */
+  /** A connection that hands in audit requests, such as another website. It has a key that can do nothing else, or it was made by an app with Connect and Allow (`app`) and has no key. */
   intakes: defineTable({
-    team: v.id("teams"), key: v.id("apiKeys"), name: v.string(), by: v.id("users"), ...intakeRules,
+    team: v.id("teams"), key: v.optional(v.id("apiKeys")), name: v.string(), by: v.id("users"), ...intakeRules,
+    /** The app that made it, so that the same app gets it back when it connects again. */ app: v.optional(v.object({ client: v.string(), name: v.string(), redirect: v.string() })), /** When that app last used it. A key keeps its own. */ usedAt: v.optional(v.number()),
     /** The month whose limit was nearly reached, or reached, and reported. */ nearly: v.optional(v.string()), full: v.optional(v.string()), createdAt: v.number(),
   }).index("by_key", ["key"]).index("by_team", ["team"]),
   /** One audit someone asked for. Who they are is forgotten after 90 days (`forgottenAt`). */
@@ -582,10 +583,11 @@ export default defineSchema({
     /** Every token that came from one approval, so they can be revoked together. */
     family: v.string(),
     used: v.optional(v.boolean()),
+    /** For audit requests: the one connection this access belongs to. Such a grant can do nothing else. */ intake: v.optional(v.id("intakes")),
     createdAt: v.number(), expiresAt: v.number(),
-  }).index("by_hash", ["hash"]).index("by_family", ["family"]).index("by_user", ["user"]).index("by_team", ["team"]).index("by_expiry", ["expiresAt"]),
+  }).index("by_hash", ["hash"]).index("by_family", ["family"]).index("by_intake", ["intake"]).index("by_user", ["user"]).index("by_team", ["team"]).index("by_expiry", ["expiresAt"]),
 
-  webhooks: defineTable({ team: v.id("teams"), url: v.string(), /** Sealed for its team. One from before 2026-12-25 may still be as it was given (`whsec_…`). */ secret: v.string(), events: v.array(webhookEvent), by: v.optional(v.id("users")), createdAt: v.number() }).index("by_team", ["team"]),
+  webhooks: defineTable({ team: v.id("teams"), url: v.string(), /** Sealed for its team. One from before 2026-12-25 may still be as it was given (`whsec_…`). */ secret: v.string(), events: v.array(webhookEvent), by: v.optional(v.id("users")), /** Set by a connection for itself: it hears only of that connection’s requests. */ intake: v.optional(v.id("intakes")), createdAt: v.number() }).index("by_team", ["team"]).index("by_intake", ["intake"]),
   deliveries: defineTable({
     webhook: v.id("webhooks"), team: v.id("teams"), event: webhookEvent, body: v.string(), tries: v.number(),
     status: v.union(v.literal("waiting"), v.literal("sent"), v.literal("failed")), answer: v.optional(v.string()), at: v.number(),

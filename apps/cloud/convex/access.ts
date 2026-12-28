@@ -81,12 +81,17 @@ export async function caller(ctx: Ctx, token: string, teamId: Id<"teams"> | null
     if (!found) fail("signed_out", oauth ? "This connection has ended. Connect climbOS again." : "This API key isn’t valid.");
     const team = await ctx.db.get(found.team);
     if (!team || team.deletedAt || (teamId && teamId !== found.team)) fail("not_found", "That team doesn’t exist.");
-    await through(ctx, team, oauth ? "mcp" : "either");
-    if (!found.scopes.includes(scope)) fail("forbidden", `This needs the ${scope} permission.`);
+    // An app let in for audit requests holds one connection and can do nothing else, whatever its row says. Without that connection it has nothing.
+    const asks = grant !== null && (grant.intake !== undefined || grant.scopes.includes("requests:write")), intake = asks && grant.intake ? await ctx.db.get(grant.intake) : null;
+    if (asks && (!intake?.app || intake.team !== grant.team)) fail("signed_out", "This connection has ended. Connect climbOS again.");
+    await through(ctx, team, oauth && !asks ? "mcp" : "either");
+    if (asks ? scope !== "requests:write" : !found.scopes.includes(scope)) fail("forbidden", `This needs the ${scope} permission.`);
     const owner = await ctx.db.get(grant ? grant.user : team.owner);
     if (!owner || owner.suspended) fail("suspended", "This account is suspended. Contact climbOS support.");
     const m = grant ? await membership(ctx, grant.user, found.team) : null;
     if (grant && !m) fail("forbidden", "You’re no longer in this team.");
+    // Only an admin may let an app hand in audit requests, so it works while they are one.
+    if (asks && m && !atLeast(m.role, "admin")) fail("forbidden", REFUSED.admin);
     // A connected app can do no more than its person: a viewer’s app only reads.
     if (m && !scope.endsWith(":read") && !atLeast(m.role, least ?? "member")) fail("forbidden", REFUSED[least ?? "member"]);
     return { team, user: grant ? owner : undefined, program: true };

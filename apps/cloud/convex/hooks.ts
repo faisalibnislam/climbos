@@ -2,16 +2,34 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { member, note } from "./access";
+import { connected } from "./appAccess";
 import { bytes, fail, seal, signWebhook, unseal } from "./lib";
 import { webhookEvent } from "./schema";
 
 const TRIES = [0, 10, 60, 600, 3600, 6 * 3600]; // seconds
 
+/** A team's own webhooks, 10 at most, and those that its connections for audit requests set for themselves, one each for 20. */
+const allOf = (ctx: QueryCtx | MutationCtx, team: Id<"teams">) => ctx.db.query("webhooks").withIndex("by_team", (q) => q.eq("team", team)).take(50);
+export const ownOf = async (ctx: QueryCtx | MutationCtx, team: Id<"teams">) => (await allOf(ctx, team)).filter((w) => !w.intake);
+/** Whether a webhook gets messages now. A team's own always does; a connection's own only while that connection works. */
+async function awake(ctx: QueryCtx | MutationCtx, w: Doc<"webhooks">) {
+  const intake = w.intake && (await ctx.db.get(w.intake));
+  return !w.intake || Boolean(intake && (await connected(ctx, intake)));
+}
+/** The webhooks that hear of something: the team's own, and for an audit request that of its own connection, never another's. */
+async function hearing(ctx: QueryCtx | MutationCtx, team: Id<"teams">, event: Doc<"deliveries">["event"], intake?: Id<"intakes">) {
+  const out = [];
+  for (const w of await allOf(ctx, team)) if (w.events.includes(event) && (!w.intake || w.intake === intake) && (await awake(ctx, w))) out.push(w);
+  return out;
+}
+/** Whether anybody listens for this about a connection's requests. */
+export const listens = async (ctx: QueryCtx | MutationCtx, intake: Doc<"intakes">, event: Doc<"deliveries">["event"]) => (await hearing(ctx, intake.team, event, intake._id)).length > 0;
+export const newSecret = () => `whsec_${btoa(String.fromCharCode(...bytes(32)))}`;
+
 export async function announce(ctx: MutationCtx, team: Id<"teams">, event: Doc<"deliveries">["event"], data: object, /** The audit request it is about. */ ask?: Id<"asks">) {
-  for (const w of await ctx.db.query("webhooks").withIndex("by_team", (q) => q.eq("team", team)).take(20)) {
-    if (!w.events.includes(event)) continue;
+  for (const w of await hearing(ctx, team, event, ask && (await ctx.db.get(ask))?.intake)) {
     const id = await ctx.db.insert("deliveries", { webhook: w._id, team, event, body: JSON.stringify({ type: event, timestamp: new Date().toISOString(), data }), tries: 0, status: "waiting", at: Date.now(), ...(ask ? { ask } : {}) });
     await ctx.scheduler.runAfter(0, internal.hooks.deliver, { id });
   }
@@ -34,8 +52,8 @@ export const add = internalMutation({
   handler: async (ctx, args) => {
     const { team, user } = await member(ctx, args.token, args.team, "admin");
     if (!args.events.length) fail("invalid", "Choose at least one event.");
-    if ((await ctx.db.query("webhooks").withIndex("by_team", (q) => q.eq("team", team._id)).take(10)).length >= 10) fail("invalid", "A team can have 10 webhooks.");
-    const secret = `whsec_${btoa(String.fromCharCode(...bytes(32)))}`;
+    if ((await ownOf(ctx, team._id)).length >= 10) fail("invalid", "A team can have 10 webhooks.");
+    const secret = newSecret();
     await ctx.db.insert("webhooks", { team: team._id, url: checkUrl(args.url), secret: await seal(secret, team._id), events: [...new Set(args.events)], by: user._id, createdAt: Date.now() });
     await note(ctx, "Added a webhook", { team: team._id, user: user._id });
     return { secret };
@@ -53,7 +71,8 @@ export const list = internalQuery({
   args: { token: v.string(), team: v.id("teams") },
   handler: async (ctx, args) => {
     const { team } = await member(ctx, args.token, args.team, "admin");
-    const rows = await ctx.db.query("webhooks").withIndex("by_team", (q) => q.eq("team", team._id)).take(10);
+    // A connection's own stands with that connection, under Audit requests.
+    const rows = await ownOf(ctx, team._id);
     return await Promise.all(rows.map(async (w) => {
       const last = await ctx.db.query("deliveries").withIndex("by_webhook", (q) => q.eq("webhook", w._id)).order("desc").first();
       return { id: w._id, url: w.url, events: w.events, last: last ? { status: last.status, answer: last.answer ?? null, at: last.at } : null };
@@ -65,7 +84,7 @@ export const take = internalMutation({
   args: { id: v.id("deliveries") },
   handler: async (ctx, { id }) => {
     const d = await ctx.db.get(id), w = d ? await ctx.db.get(d.webhook) : null;
-    if (!d || !w || d.status !== "waiting") return null;
+    if (!d || !w || d.status !== "waiting" || !(await awake(ctx, w))) return null;
     await ctx.db.patch(id, { tries: d.tries + 1 });
     if (isPlain(w.secret)) await ctx.db.patch(w._id, { secret: await seal(w.secret, w.team) });
     return { url: w.url, secret: isPlain(w.secret) ? w.secret : await unseal(w.secret, w.team), body: d.body, tries: d.tries + 1 };
