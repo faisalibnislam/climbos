@@ -1,0 +1,142 @@
+"use client";
+// Marketing critics, one review: how far it is while they work, and then what to do first, where they disagree and what each of them said.
+import { criticOf, CRITICS_NOTE, type Advice, type CriticId, type CriticPoint, type ReviewAsk, type ReviewMaterial, type Take } from "@climbos/engine";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
+import { download } from "@/lib/download";
+import { plural, when } from "@/lib/format";
+import { useBelongsTo } from "@/lib/where";
+import { Button, ButtonLink, Copy, cx, Empty, Field, Icon, Menu, Meter, Notice, PageHeader, PANEL, Scroll, Sheet, Switch, Tag, Waiting, type IconName } from "@/ui/kit";
+import { spends, useApp } from "./app";
+import { CRITIC_ICON } from "./critics";
+import { atWork, DeleteReview, RenameReview } from "./critics-list";
+import { draftOf, FORMS, reviewDraft } from "./critics-new";
+
+type Stored = NonNullable<Answer<"reviews.get">>;
+const H = "text-[18px] font-semibold leading-6 tracking-[-0.01em]", titleOf = (id: string) => criticOf(id)?.title ?? id;
+const kindSaid = (ask: ReviewAsk) => (ask.kind === "page" ? "Web page" : ask.kind === "question" ? "Question" : FORMS.find((f) => f.id === ask.form)!.title);
+
+export function ReviewPage({ id }: { id: string }) {
+  const { team, role } = useApp(), { data: r, error: lost } = useData("reviews.get", { team, uuid: id }, (d) => (!d || atWork(d) ? 2000 : 0)), router = useRouter(), [sheet, setSheet] = useState<"rename" | "delete" | "share" | null>(null), { busy, error, act } = useAct();
+  useBelongsTo(r?.host ?? undefined);
+  if (lost) return <Empty fill icon="circle-exclamation" title={lost.code === "not_found" ? "This review isn’t here" : "The review can’t be opened"} text={lost.code === "not_found" ? "It was deleted, or it belongs to another team." : lost.message}><ButtonLink href="/app/critics/reviews">All reviews</ButtonLink></Empty>;
+  if (!r) return <div className="p-gutter"><Waiting text="Opening the review" /></div>;
+  const ask = JSON.parse(r.ask) as ReviewAsk, done = r.status === "done", file = (format: "pdf" | "html") => void act(() => download(`/api/critics/${id}?team=${team}&format=${format}&zone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`, `${r.title.replace(/[/\\:]/g, "-")} review.${format}`));
+  const again = () => { reviewDraft.now = draftOf(ask, r.seats as CriticId[], r.host); reviewDraft.team = team; router.push("/app/critics/new"); };
+  return (
+    <>
+      <PageHeader title={r.title} subtitle={`${kindSaid(ask)} · ${when(r.createdAt)}${r.by ? ` · ${r.by}` : ""}`}>
+        {(done || spends(role)) && <Menu trigger={<Button icon="ellipsis" disabled={busy}>More</Button>} items={[
+          ...(done ? [{ title: "Export as PDF", icon: "arrow-up-from-bracket" as IconName, onClick: () => file("pdf") }, { title: "Export as a web page", icon: "arrow-up-from-bracket" as IconName, onClick: () => file("html") }] : []), ...(ask.kind === "page" ? [{ title: "Open the page", icon: "arrow-up-right-from-square" as IconName, onClick: () => void window.open(ask.url, "_blank", "noreferrer") }] : []),
+          ...(spends(role) ? [...(done || ask.kind === "page" ? [null] : []), { title: "Rename…", icon: "pen" as IconName, onClick: () => setSheet("rename") }, ...(r.mayDelete ? [{ title: "Delete…", icon: "trash" as IconName, danger: true, onClick: () => setSheet("delete") }] : [])] : []),
+        ]} />}
+        {done && <Button icon="globe" onClick={() => setSheet("share")}>Share</Button>}
+        {done && spends(role) && <Button kind="primary" icon="arrows-rotate" onClick={again}>Review again</Button>}
+      </PageHeader>
+      <Scroll>
+        {(busy || error) && <div className="pb-4">{busy ? <Waiting text="Preparing the file" /> : <Notice text={error!} />}</div>}
+        {done && r.advice ? <Result r={r} ask={ask} /> : <Work r={r} ask={ask} />}
+      </Scroll>
+      {sheet === "rename" && <RenameReview uuid={id} title={r.title} onClose={() => setSheet(null)} />}
+      <DeleteReview uuid={id} open={sheet === "delete"} onClose={() => setSheet(null)} onDone={() => router.push("/app/critics/reviews")} />
+      {sheet === "share" && <ShareReview r={r} onClose={() => setSheet(null)} />}
+    </>
+  );
+}
+
+/** While it goes on, and when it stopped. */
+function Work({ r, ask }: { r: Stored; ask: ReviewAsk }) {
+  const { team, role } = useApp(), { busy, error, act } = useAct(), have = new Set(r.takes.map((t) => t.critic)), n = have.size, all = r.seats.length, stopped = r.status === "stopped", page = ask.kind === "page", steps = all + 1 + (page ? 1 : 0), at = n + (page && r.material ? 1 : 0);
+  const doing = page && !r.material ? "Opening the page on a computer and a phone" : n < all ? (n ? `${n} of ${all} critics have answered` : "The first critic is reading") : "Writing the recommendation";
+  const go = (without?: true) => void act(async () => { await call("critics.again", { team, uuid: r.uuid, ...(without ? { without } : {}) }); refresh("reviews.get", "reviews.list"); });
+  return (
+    <div className="mx-auto flex max-w-[640px] flex-col gap-6 pt-4">
+      {stopped ? <div className="flex flex-col gap-3">
+        <Notice tone="amber" text={r.error ?? "This stopped before it was done."} />
+        <p className="text-pretty text-fg-2">{n ? "What the critics have said is kept. Trying again asks only those who are missing." : "Nobody has answered yet, so nothing is lost."}</p>
+        {spends(role) && <div className="flex flex-wrap gap-2"><Button kind="primary" disabled={busy} onClick={() => go()}>Try again</Button>{n >= 2 && n < all && <Button disabled={busy} onClick={() => go(true)}>Finish with these {n}</Button>}</div>}
+        {error && <Notice text={error} />}
+      </div> : <div className="flex flex-col gap-2"><Meter label="How far the review is" value={at} total={steps} /><p role="status" className="text-fg-2">{doing}</p></div>}
+      <ul aria-label="Critics" className="divide-y divide-line rounded-card border border-line-2 bg-surface">
+        {r.seats.map((s) => { const ok = have.has(s); return <li key={s} className="flex min-h-13 items-center gap-3 px-4 py-2.5"><span className="grid size-8 shrink-0 place-items-center rounded-control bg-surface-2 text-fg-2"><Icon name={CRITIC_ICON[s as CriticId] ?? "user"} size={14} /></span><span className="min-w-0 flex-1"><span className="block font-medium">{titleOf(s)}</span><span className="block text-pretty text-meta text-fg-2">{criticOf(s)?.lens}</span></span>{ok ? <Tag text="Done" icon="check" tone="green" /> : <span className="text-meta text-fg-2">{stopped ? "Missing" : page && !r.material ? "Waiting" : "Reading"}</span>}</li>; })}
+      </ul>
+      {!stopped && <p className="text-meta text-fg-2">You can leave this page. The review goes on, and you find it under Reviews.</p>}
+    </div>
+  );
+}
+
+function Result({ r, ask }: { r: Stored; ask: ReviewAsk }) {
+  const takes = useMemo(() => r.takes.map((t) => JSON.parse(t.body) as Take), [r.takes]), v = JSON.parse(r.advice!) as Advice, m = JSON.parse(r.material ?? "{}") as Partial<ReviewMaterial>, [open, setOpen] = useState<string>(takes[0]?.critic ?? ""), t = takes.find((x) => x.critic === open) ?? takes[0]!;
+  const show = (critic: string, point?: number) => { setOpen(critic); setTimeout(() => document.getElementById(point ? `point-${critic}-${point}` : "each-critic")?.scrollIntoView({ block: "center" }), 40); };
+  const rests = v.rests_on.map((ref) => { const [critic, n] = ref.split(" "); return { critic: critic!, n: Number(n) }; });
+  return (
+    <div className="flex flex-col gap-5">
+      <section aria-labelledby="first" className="rounded-card bg-lime-soft p-6 @max-[640px]/page:p-4">
+        <h2 id="first" className="font-medium text-sage">Do this first</h2>
+        <p className="mt-1 max-w-[40ch] text-balance text-[26px] font-semibold leading-8 tracking-[-0.01em] @max-[640px]/page:text-[22px] @max-[640px]/page:leading-7">{v.do_first}</p>
+        <p className="mt-2 max-w-[76ch] text-pretty text-[15px] leading-[22px]">{v.why}</p>
+        <div className="mt-4 flex flex-wrap items-center gap-2"><Copy text={[`1. ${v.do_first}`, ...v.next.map((n, i) => `${i + 2}. ${n}`)].join("\n")} label={v.next.length ? "Copy the steps" : "Copy"} kind="primary" />{rests.map((x) => <Button key={`${x.critic}${x.n}`} size="small" kind="ghost" aria-label={`${titleOf(x.critic)}, point ${x.n}`} onClick={() => show(x.critic, x.n)}>From {titleOf(x.critic)}</Button>)}</div>
+        {v.next.length > 0 && <div className="mt-5 border-t border-line-2 pt-4"><h3 className="font-medium">Then</h3><ol className="mt-1.5 flex flex-col gap-1.5">{v.next.map((n, i) => <li key={n} className="flex gap-3"><span aria-hidden className="w-4 shrink-0 font-medium tabular-nums text-fg-2">{i + 2}</span><span className="max-w-[76ch] text-pretty">{n}</span></li>)}</ol></div>}
+      </section>
+      <section className={PANEL}><h2 className={H}>Where they disagree</h2>
+        {v.disagreements.length ? <ul className="divide-y divide-line-2">{v.disagreements.map((d) => <li key={d.topic} className="flex flex-col gap-2.5 py-4 last:pb-0"><h3 className="text-title">{d.topic}</h3>
+          <div className="grid gap-2.5 @min-[640px]/page:grid-cols-2">{[d.first, d.second].map((s) => <button key={s.critic} type="button" onClick={() => show(s.critic)} className="flex flex-col gap-0.5 rounded-control border border-line-2 bg-surface p-3.5 text-left hover:bg-hover"><span className="flex items-center gap-1.5 text-meta font-medium text-fg-2"><Icon name={CRITIC_ICON[s.critic as CriticId] ?? "user"} size={12} />{titleOf(s.critic)}</span><span className="text-pretty">{s.says}</span></button>)}</div>
+          {d.settles && <p className="max-w-[76ch] text-pretty"><span className="font-medium">What would settle it:</span> {d.settles}</p>}</li>)}</ul> : <p className="mt-2 text-fg-2">Nobody wanted something the others spoke against.</p>}
+      </section>
+      {(v.agree.length > 0 || v.watch.trim()) && <div className={cx("grid gap-5", v.agree.length > 0 && v.watch.trim() && "@min-[820px]/page:grid-cols-2")}>
+        {v.agree.length > 0 && <section className={PANEL}><h2 className={H}>What they agree on</h2><ul className="mt-2.5 flex flex-col gap-2.5">{v.agree.map((a) => <li key={a.what} className="flex gap-2.5"><Icon name="circle-check" size={14} className="mt-[3px] text-sage" /><span className="min-w-0"><span className="block text-pretty">{a.what}</span><span className="block text-meta text-fg-2">{a.critics.map(titleOf).join(", ")}</span></span></li>)}</ul></section>}
+        {v.watch.trim() && <section className={PANEL}><h2 className={H}>Watch out for</h2><p className="mt-2.5 flex gap-2.5"><Icon name="triangle-exclamation" size={14} className="mt-[3px] text-amber" /><span className="text-pretty">{v.watch}</span></p></section>}
+      </div>}
+      <section id="each-critic" className={PANEL}><h2 className={H}>What each critic said</h2>
+        <div className="mt-4 grid gap-4 @min-[820px]/page:grid-cols-[260px_minmax(0,1fr)]">
+          <ul aria-label="Critics" className="flex flex-col gap-1 @max-[820px]/page:-mx-1 @max-[820px]/page:flex-row @max-[820px]/page:overflow-x-auto @max-[820px]/page:p-1">{takes.map((x) => <li key={x.critic} className="@max-[820px]/page:shrink-0"><button type="button" aria-current={x === t || undefined} onClick={() => setOpen(x.critic)} className={cx("flex min-h-11 w-full items-start gap-2.5 rounded-control px-3 py-2.5 text-left @max-[820px]/page:items-center", x === t ? "bg-press" : "hover:bg-hover")}><Icon name={CRITIC_ICON[x.critic]} size={14} className="mt-[3px] text-fg-2 @max-[820px]/page:mt-0" /><span className="min-w-0"><span className="block font-medium">{titleOf(x.critic)}</span><span className="line-clamp-2 text-meta text-fg-2 @max-[820px]/page:hidden">{x.first}</span></span></button></li>)}</ul>
+          <TakeOf t={t} r={r} />
+        </div>
+      </section>
+      <LookedAt r={r} ask={ask} m={m} />
+      <p className="text-meta text-fg-2">{CRITICS_NOTE}</p>
+    </div>
+  );
+}
+function TakeOf({ t, r }: { t: Take; r: Stored }) {
+  const { team } = useApp(), group = (kind: CriticPoint["kind"]) => t.points.map((p, i) => ({ p, n: i + 1 })).filter((x) => x.p.kind === kind);
+  return (
+    <article aria-label={titleOf(t.critic)} className="min-w-0 rounded-card border border-line-2 bg-surface p-5 @max-[640px]/page:p-4">
+      <h3 className="text-title">{titleOf(t.critic)}</h3><p className="mt-1 max-w-[72ch] text-pretty text-[15px] leading-[22px]">{t.verdict}</p>
+      <p className="mt-3 rounded-control bg-surface-2 px-3.5 py-3 text-pretty"><span className="font-medium">Would change first:</span> {t.first}</p>
+      {(["change", "keep"] as const).map((kind) => group(kind).length > 0 && <div key={kind} className="mt-5"><h4 className="font-medium text-fg-2">{kind === "change" ? "What to change" : "What to keep"}</h4>
+        <ul className="divide-y divide-line-2">{group(kind).map(({ p, n }) => <li key={n} id={`point-${t.critic}-${n}`} className="flex flex-col gap-1.5 py-3.5">
+          <p className="flex gap-2 font-semibold"><Icon name={kind === "change" ? "pen" : "circle-check"} size={13} className={cx("mt-[3px]", kind === "change" ? "text-fg-2" : "text-sage")} />{p.title}</p>
+          <p className="max-w-[72ch] text-pretty">{p.why}</p><p className="max-w-[72ch] text-pretty"><span className="font-medium">{kind === "change" ? "Do:" : "Careful with:"}</span> {p.do}</p>
+          {p.quote && <blockquote className="max-w-[72ch] border-l-2 border-line-3 pl-3 text-fg-2">“{p.quote}”</blockquote>}
+          {p.screen && r.shots.includes(p.screen) && <a href={`/api/critics/${r.uuid}/${p.screen}?team=${team}`} target="_blank" rel="noreferrer" className="inline-flex min-h-6 w-fit items-center gap-1.5 rounded-tiny text-meta text-sage hover:underline"><Icon name="image" size={12} />See screen {p.screen.slice(1)}</a>}
+        </li>)}</ul></div>)}
+    </article>
+  );
+}
+function LookedAt({ r, ask, m }: { r: Stored; ask: ReviewAsk; m: Partial<ReviewMaterial> }) {
+  const { team } = useApp(), shots = (m.shots ?? []).filter((s) => r.shots.includes(s.id));
+  return (
+    <section className={PANEL}><h2 className={H}>What they looked at</h2>
+      {ask.kind === "page" ? <p className="mt-1 break-all text-fg-2">{m.url ?? ask.url}</p> : <p className="mt-2.5 max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-control border border-line-2 bg-surface p-4" tabIndex={0}>{ask.kind === "text" ? ask.text : ask.question}</p>}
+      {ask.about && <p className="mt-2.5 max-w-[76ch] text-pretty"><span className="font-medium">Background:</span> {ask.about}</p>}
+      {shots.length > 0 && <ul className="mt-3.5 flex items-start gap-4 overflow-x-auto pb-1">{shots.map((s) => <li key={s.id} className="shrink-0"><a href={`/api/critics/${r.uuid}/${s.id}?team=${team}`} target="_blank" rel="noreferrer" className="block rounded-control">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={`/api/critics/${r.uuid}/${s.id}?team=${team}`} alt={`Screen ${s.id.slice(1)}, ${s.device === "phone" ? "on a phone" : "on a computer"}`} loading="lazy" className="h-48 w-auto rounded-control border border-line-2 bg-surface" /><span className="mt-1.5 block text-meta text-fg-2">Screen {s.id.slice(1)}, {s.device === "phone" ? "phone" : "computer"}</span></a></li>)}</ul>}
+    </section>
+  );
+}
+function ShareReview({ r, onClose }: { r: Stored; onClose: () => void }) {
+  const { team } = useApp(), { data: t } = useData("teams.get", { team }), { busy, error, act } = useAct(), link = r.share?.share ? (r.share.host ? `https://${r.share.host}/${r.share.share}` : `${location.origin}/r/${r.share.share}`) : null;
+  return (
+    <Sheet open title="Share this review" onClose={onClose} footer={<Button kind="primary" onClick={onClose}>Done</Button>}>
+      <div className="flex flex-col gap-4">
+        <div className="flex items-center justify-between gap-4"><div><p>Anyone with the link</p><p className="text-meta text-fg-2">They see the whole review and what was reviewed, without its cost or your team.</p></div><Switch label="Share with a link" disabled={busy} on={link !== null} onChange={(on) => void act(async () => { await call("reviews.share", { team, uuid: r.uuid, on }); refresh("reviews.get"); })} /></div>
+        {link && <div className="flex gap-2"><Field label="Link" value={link} onChange={() => {}} readOnly onFocus={(e) => e.currentTarget.select()} /><Copy text={link} label="Copy link" kind="primary" /></div>}
+        {error && <Notice text={error} />}
+        <p className="text-meta text-fg-2">{t?.branding?.on ? `The page carries the ${t.branding.company} branding.` : "You can put your own logo on shared pages, in Settings under Branding."}</p>
+      </div>
+    </Sheet>
+  );
+}

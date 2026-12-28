@@ -87,6 +87,10 @@ describe("running one", () => {
     expect(await t.mutation(i.reviews.claim, { ...r, hold: "h2" })).toBe(true);
     expect(await said(t.mutation(i.reviews.keepTake, { ...r, hold: "h1", critic: "copy", body: "{}" }))).toMatch(/^gone/);
   });
+  test("a start that nobody took up, because the server stopped, can be tried again after two minutes", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), r = await make(t, ann), now = async () => (await t.query(i.reviews.get, r)).status;
+    expect(await now()).toBe("new"); vi.setSystemTime(NOW + 2 * MINUTE + 1); expect(await now()).toBe("stopped"); expect(await t.mutation(i.reviews.claim, { ...r, hold: "h1" })).toBe(true); expect(await now()).toBe("working");
+  });
   test("a team without credit is told so before a page is opened", async () => {
     const t = start(), ann = await join(t, "ann@x.test"), r = await make(t, ann); await t.run((c) => c.db.patch(ann.team, { balance: 0 }));
     expect(await said(t.mutation(i.reviews.claim, { ...r, hold: "h1" }))).toMatch(/^credit: This team has no credits left/); expect((await t.query(i.reviews.get, r)).status).toBe("new");

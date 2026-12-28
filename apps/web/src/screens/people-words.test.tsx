@@ -8,7 +8,7 @@ vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams()
 vi.mock("./sets", async (orig) => ({ ...(await orig<typeof import("./sets")>()), useSets: () => ({ sets: [set], loaded: true }) }));
 vi.mock("./app", async (orig) => ({ ...(await orig<typeof import("./app")>()), useApp: () => ({ team: "t", role: "owner" }) }));
 
-const { NAV } = await import("./shell");
+const { toolOf } = await import("@/lib/tools"), NAV = toolOf("visitors").rows;
 const { Visitors } = await import("./visitors");
 const { default: Page, metadata } = await import("../app/(app)/app/visitors/page");
 void Page;

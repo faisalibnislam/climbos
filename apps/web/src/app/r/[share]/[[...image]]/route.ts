@@ -22,6 +22,9 @@ async function answer(request: Request, { params }: At) {
   const { share, image } = await params, host = request.headers.get("x-report-host"); // set by proxy.ts, which drops any sent from outside
   if (!/^[\w-]{20,64}$/.test(share) || (image && image.length > 1)) return missing();
   if (image) {
+    // A review's screens are S1, S2 and so on, which no report's pictures are.
+    const screen = /^S\d$/.test(image[0]!) ? await cloud("reviews.sharedImage", { share, host, name: image[0]! }) : null;
+    if (screen) return await picture(screen);
     // Only pictures the link's visible parts show: hiding the visitors hides their screenshots too.
     const shown = await mayServe(`${host ?? ""}|${share}`, image[0]!, async () => {
       const found = await cloud("shares.view", { share, host });
@@ -29,8 +32,8 @@ async function answer(request: Request, { params }: At) {
       if ("study" in found && found.study) return "all"; // a combined link shows every part; the cloud checks each test is the study's
       return "body" in found ? { run: assemble(found), parts: found.parts ?? null, hidesNames: found.hidesNames } : null;
     });
-    const url = shown ? await cloud("shares.image", { share, host, name: image[0]! }) : await cloud("reviews.sharedImage", { share, host, name: image[0]! }), file = url ? await fetch(url, { cache: "no-store" }).catch(() => null) : null;
-    return file?.ok ? new Response(file.body, { headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff" } }) : new Response(null, { status: 404 });
+    if (!shown) return new Response(null, { status: 404 });
+    return await picture(await cloud("shares.image", { share, host, name: image[0]! }));
   }
   const asked = new URL(request.url).searchParams.get("lang"), language = languages.find((l) => l.id === asked)?.id, found = await cloud("shares.view", { share, host, language });
   if (!found) return await critics(share, host);
@@ -46,6 +49,10 @@ async function answer(request: Request, { params }: At) {
     // A saved report carries its pictures inside, so its own rule allows nothing else. Here they come from this address.
     .replace("img-src data:", "img-src 'self' data:"), shown = found.words ? inLanguage(html, JSON.parse(found.words) as Record<string, string>, language!) : html;
   return page(shown);
+}
+async function picture(url: string | null) {
+  const file = url ? await fetch(url, { cache: "no-store" }).catch(() => null) : null;
+  return file?.ok ? new Response(file.body, { headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff" } }) : new Response(null, { status: 404 });
 }
 /** The same address opens a review when no report has it. */
 async function critics(share: string, host: string | null) {

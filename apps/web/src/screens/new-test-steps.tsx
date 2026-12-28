@@ -37,11 +37,11 @@ function Mark({ n, on, done }: { n: Step; on: boolean; done: boolean }) {
   return <span aria-hidden className={cx("grid size-6 shrink-0 place-items-center rounded-full text-meta font-semibold tabular-nums", done ? "bg-leaf text-surface" : on ? "bg-fg text-surface" : "bg-hover text-fg-2")}>{done ? <Icon name="check" size={11} /> : n}</span>;
 }
 /** The page's name and the three steps in one row. Each shows its answer so far. */
-export function StepsRow({ step, told, text, onStep, names = STEPS }: { step: Step; told: Told; /** What the steps are called for this type. */ names?: Record<Step, string>; /** What a test needs, in one line. */ text: string; onStep: (s: Step) => void }) {
+export function StepsRow({ step, told, text, onStep, names = STEPS, title = "New test" }: { step: Step; /** The page’s name. */ title?: string; told: Told; /** What the steps are called for this type. */ names?: Record<Step, string>; /** What a test needs, in one line. */ text: string; onStep: (s: Step) => void }) {
   return (
     <header className="border-b border-line-2 px-gutter pb-4 pt-5">
       <div className={cx("mx-auto w-full", FRAME)}>
-        <h1 className="text-page-title">New test</h1><p className="text-fg-2">{text}</p>
+        <h1 className="text-page-title">{title}</h1><p className="text-fg-2">{text}</p>
         <nav aria-label="Steps" className="mt-3.5 grid grid-cols-3 gap-2 @min-[768px]/page:gap-3">
           {ALL.map((n) => (
             <button key={n} type="button" aria-current={n === step ? "step" : undefined} onClick={() => onStep(n)} className={cx("flex min-h-11 min-w-0 flex-col gap-1 rounded-control border p-2 text-left @min-[768px]/page:flex-row @min-[768px]/page:items-center @min-[768px]/page:gap-3 @min-[768px]/page:px-3", n === step ? "border-leaf bg-lime-soft" : "border-line-2 bg-surface hover:bg-hover")}>

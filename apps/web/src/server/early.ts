@@ -16,6 +16,7 @@ const SHELL = ["projects.list", "teams.get", "credits.balance", "comments.inbox"
 /** What each page asks besides, in the words its screen uses: an answer is found by the exact question. */
 const PAGES: Record<string, readonly string[]> = {
   "/app": ["problems.list"], "/app/problems": ["problems.list", "projects.names"], "/app/visitors": ["runs.sets"], "/app/new": ["runs.sets", "projects.names", "signIns.list"], "/app/schedules": ["schedules.list", "watches.list"],
+  "/app/critics": ["reviews.list"], "/app/critics/reviews": ["reviews.list"], "/app/critics/new": ["projects.names"],
 };
 
 export function early(token: string, me: Me, address: string, mac = false): Early {
@@ -25,6 +26,8 @@ export function early(token: string, me: Me, address: string, mac = false): Earl
   const ask = (fn: string, args: object) => known.push({ fn: fn as never, args, value: (fn === "teams.get" ? teamFor(token, team, mac) : (cloud as (fn: string, args: object) => Promise<unknown>)(fn, { ...args, token })).then((value) => ({ value: value ?? null }), () => null) });
   for (const fn of SHELL) ask(fn, { team });
   if (report) { ask("runs.get", { team, uuid: report }); ask("projects.names", { team }); }
+  const review = /^\/app\/critics\/reviews\/([\w-]{1,64})$/.exec(path)?.[1];
+  if (review) ask("reviews.get", { team, uuid: review });
   for (const fn of (Object.hasOwn(PAGES, path) && PAGES[path]) || []) ask(fn, { team });
   return known;
 }
