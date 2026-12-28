@@ -10,9 +10,9 @@ export type Answer<F extends Fn> = Calls[F]["result"];
 /** Shown by the app when a change needs proof that it's really them. Answers false when they close it. */
 export const proof: { ask: (() => Promise<boolean>) | null } = { ask: null };
 
-export async function call<F extends Fn>(fn: F, args: Calls[F]["args"], signal?: AbortSignal): Promise<Answer<F>> {
+export async function call<F extends Fn>(fn: F, args: Calls[F]["args"], signal?: AbortSignal, /** The page is going away, and this has to arrive all the same. */ leaving = false): Promise<Answer<F>> {
   let response: Response;
-  try { response = await fetch("/api/rpc", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ fn, args }), signal }); } catch (e) {
+  try { response = await fetch("/api/rpc", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ fn, args }), signal, ...(leaving ? { keepalive: true } : {}) }); } catch (e) {
     if (signal?.aborted) throw e;
     throw new Problem("offline", "You’re offline, or climbOS can’t be reached.");
   }

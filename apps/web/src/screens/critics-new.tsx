@@ -100,9 +100,9 @@ function ReviewForm() {
             <StepHead step={2} name={NAMES[2]} text={`These fit what you gave them. Choose ${LEAST_SEATS} to ${MOST_SEATS}.`} />
             <div role="group" aria-label="Critics" className="grid gap-2.5 @min-[640px]/page:grid-cols-2">
               {CRITICS.map((c) => { const on = seats.includes(c.id), full = !on && seats.length >= MOST_SEATS; return (
-                <button key={c.id} type="button" role="checkbox" aria-checked={on} aria-label={c.title} aria-describedby={`critic-${c.id}`} aria-disabled={full || undefined} onClick={() => toggle(c.id)} className={cx("flex min-h-21 items-start gap-3 rounded-card border p-3.5 text-left", on ? "border-leaf bg-lime-soft" : "border-line-2 bg-surface hover:bg-hover", full && "cursor-not-allowed opacity-55 hover:bg-surface")}>
+                <button key={c.id} type="button" role="checkbox" aria-checked={on} aria-label={c.title} aria-describedby={`critic-${c.id}${differs === c.id ? ` critic-${c.id}-differs` : ""}`} aria-disabled={full || undefined} onClick={() => toggle(c.id)} className={cx("flex min-h-21 items-start gap-3 rounded-card border p-3.5 text-left", on ? "border-leaf bg-lime-soft" : "border-line-2 bg-surface hover:bg-hover", full && "cursor-not-allowed opacity-55 hover:bg-surface")}>
                   <span className={cx("mt-0.5 grid size-8 shrink-0 place-items-center rounded-control", on ? "bg-surface text-sage" : "bg-surface-2 text-fg-2")}><Icon name={CRITIC_ICON[c.id]} size={14} /></span>
-                  <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">{c.title}{differs === c.id && <Tag text="Likely to disagree" tone="amber" />}</span><span id={`critic-${c.id}`} className="block text-pretty text-meta text-fg-2">{c.lens}</span></span>
+                  <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">{c.title}{differs === c.id && <span id={`critic-${c.id}-differs`} className="inline-flex"><Tag text="Likely to disagree" tone="amber" /></span>}</span><span id={`critic-${c.id}`} className="block text-pretty text-meta text-fg-2">{c.lens}</span></span>
                   <span aria-hidden className={cx("grid size-5 shrink-0 place-items-center rounded-tiny border", on ? "border-leaf bg-leaf text-surface" : "border-line-3 bg-surface")}>{on && <Icon name="check" size={11} />}</span>
                 </button>); })}
             </div>
@@ -111,7 +111,7 @@ function ReviewForm() {
           {step === 3 && <>
             <StepHead step={3} name={NAMES[3]} text="Each critic answers alone. Then one recommendation is written from all of them." />
             <Chosen lines={lines} onChange={(s) => open(s)} />
-            <Card title="Cost" note="You are charged for what it takes, and an answer is never paid for twice."><Row title="Estimate"><span className="tabular-nums">{price}</span></Row><Row title="How long it takes" note="You can leave the page meanwhile"><span className="text-fg-2">{d.kind === "page" ? "Two or three minutes" : "About two minutes"}</span></Row></Card>
+            <Card title="Cost" note="You are charged for what it takes. If it stops, a new try asks only who is missing."><Row title="Estimate"><span className="tabular-nums">{price}</span></Row><Row title="How long it takes" note="You can leave the page meanwhile"><span className="text-fg-2">{d.kind === "page" ? "Two or three minutes" : "About two minutes"}</span></Row></Card>
           </>}
         </form>
       </div>

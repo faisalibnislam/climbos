@@ -7,11 +7,11 @@ import { clear, click, draw, find, said } from "./dom.fixture";
 vi.mock("server-only", () => ({}));
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const nav = { q: "", pushed: [] as string[] }, blank = () => ({ brief: {} as Any, updatedAt: null, by: null, drafting: false, drafted: false, website: true });
-const db = { role: "member", row: blank() as Any | null, calls: [] as [string, Any][], refuse: null as string | null, hold: null as Promise<void> | null };
+const db = { role: "member", row: blank() as Any | null, calls: [] as [string, Any][], refuse: null as string | null, hold: null as Promise<void> | null, gate: null as null | (() => Promise<void>), leaving: false };
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: (p: string) => { nav.pushed.push(p); }, replace: () => {} }), usePathname: () => "/app/critics/projects/shop.example", useSearchParams: () => new URLSearchParams(nav.q) }));
 vi.mock("@/lib/call", async (original) => {
   const real = await original<Any>(), answers: Record<string, (a: Any) => unknown> = { "briefs.get": () => db.row, "briefs.draft": () => ({ cost: 0.08 }), "reviews.list": () => ({ more: false, reviews: [] }), "critics.cost": () => 0.4, "projects.names": () => ({ names: [{ host: "~abcdefghijkl", name: "Spring sale" }], last: { any: null, types: [] } }), "projects.list": () => [], "credits.balance": () => ({ balance: 1e7, held: 0 }), "teams.get": () => ({ pays: "credit" }) };
-  return { ...real, useData: (fn: string, a: Any | null) => ({ data: a === null ? undefined : answers[fn]?.(a) ?? undefined, error: undefined }), refresh: () => {}, call: async (fn: string, a: Any) => { db.calls.push([fn, a]); if (db.hold) await db.hold; if (db.refuse) throw new real.Problem("invalid", db.refuse); return fn === "critics.start" ? { uuid: a.uuid } : null; } };
+  return { ...real, useData: (fn: string, a: Any | null) => ({ data: a === null ? undefined : answers[fn]?.(a) ?? undefined, error: undefined }), refresh: () => {}, call: async (fn: string, a: Any, _s?: unknown, leaving?: boolean) => { db.calls.push([fn, a]); if (leaving) db.leaving = true; if (db.gate) await db.gate(); if (db.hold) await db.hold; if (db.refuse) throw new real.Problem("invalid", db.refuse); return fn === "critics.start" ? { uuid: a.uuid } : null; } };
 });
 vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: () => ({ team: "t1", role: db.role, me: { staff: false, teams: [{ id: "t1", name: "Team", tools: ["critics"] }] } }) }));
 const { BriefTab } = await import("./brief"), { ReviewsOf } = await import("./critics"), { NewReview, reviewDraft, blankReview } = await import("./critics-new");
@@ -20,7 +20,7 @@ const type = (label: string, value: string) => act(async () => { Object.getOwnPr
 const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); }), sent = (fn: string) => db.calls.filter(([f]) => f === fn).map(([, a]) => a);
 const link = (name: RegExp) => [...document.querySelectorAll("a")].find((a) => name.test(a.textContent ?? ""));
 const from = (text: string) => ({ url: "https://shop.example/about", quote: text });
-beforeEach(() => { vi.useFakeTimers(); Object.assign(db, { role: "member", row: blank(), calls: [], refuse: null, hold: null }); Object.assign(nav, { q: "", pushed: [] }); reviewDraft.now = blankReview(); localStorage.clear(); });
+beforeEach(() => { vi.useFakeTimers(); Object.assign(db, { role: "member", row: blank(), calls: [], refuse: null, hold: null, gate: null, leaving: false }); Object.assign(nav, { q: "", pushed: [] }); reviewDraft.now = blankReview(); localStorage.clear(); });
 afterEach(async () => { await clear(); vi.useRealTimers(); });
 
 describe("filling it in", () => {
@@ -42,6 +42,21 @@ describe("filling it in", () => {
   });
   test("a space at the end stays under the cursor when what was saved comes back without it", async () => {
     await draw(tab()); await type("What you sell", "Rings and "); await wait(1000); db.row = { ...blank(), brief: { sells: { text: "Rings and", by: "person" } } }; await draw(tab()); expect(box("What you sell").value).toBe("Rings and ");
+  });
+  test("one save at a time: what was typed meanwhile goes after it, and the newest words win", async () => {
+    const go: (() => void)[] = []; db.hold = null; db.gate = () => new Promise<void>((r) => { go.push(r); }); await draw(tab()); await type("What you sell", "Rin"); await wait(1000); await type("What you sell", "Rings"); await wait(1000); await type("What you sell", "Rings and charms"); await wait(1000);
+    expect(sent("briefs.type").map((a) => a.text)).toEqual(["Rin"]); await act(async () => { go[0]!(); }); expect(sent("briefs.type").map((a) => a.text)).toEqual(["Rin", "Rings and charms"]); await act(async () => { go[1]!(); }); await wait(1000); expect(sent("briefs.type")).toHaveLength(2); expect(said()).toContain("Saved");
+  });
+  test("an older answer that comes back late never replaces newer words", async () => {
+    const row = (text: string) => ({ ...blank(), brief: { sells: { text, by: "person" } } }); await draw(tab()); await type("What you sell", "Rings"); await wait(1000); await type("What you sell", "Rings and charms"); await wait(1000);
+    db.row = row("Rings"); await draw(tab()); expect(box("What you sell").value).toBe("Rings and charms"); db.row = row("Rings and charms"); await draw(tab()); await wait(6000); expect(box("What you sell").value).toBe("Rings and charms");
+    db.row = row("Theirs"); await draw(tab()); await wait(6000); expect(box("What you sell").value).toBe("Theirs");
+  });
+  test("after a save that failed, what comes in from elsewhere doesn't take the words away", async () => {
+    db.refuse = "No."; await draw(tab()); await type("What you sell", "Rings"); await wait(1000); db.row = { ...blank(), brief: { sells: { text: "Theirs", by: "person" } } }; await draw(tab()); await wait(6000); expect(box("What you sell").value).toBe("Rings"); db.refuse = null; await click("button", "Try again"); expect(sent("briefs.type").at(-1)!.text).toBe("Rings");
+  });
+  test("closing the tab sends what isn't saved yet, so that it outlives the page", async () => {
+    await draw(tab()); await type("What you sell", "Rings"); await act(async () => { window.dispatchEvent(new Event("pagehide")); }); expect(sent("briefs.type")).toHaveLength(1); expect(db.leaving).toBe(true);
   });
   test("a viewer reads it and can change nothing", async () => { db.role = "viewer"; db.row = { ...blank(), brief: { sells: { text: "Rings", by: "person" } } }; await draw(tab()); expect(document.querySelectorAll("textarea")).toHaveLength(0); expect(said()).toContain("Rings"); expect(find("button", /Draft/)).toBeFalsy(); });
 });

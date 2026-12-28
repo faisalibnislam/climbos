@@ -3,10 +3,10 @@
 import { CRITICS, type CriticId } from "@climbos/engine";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { useData } from "@/lib/call";
+import { call, refresh, useAct, useData } from "@/lib/call";
 import { plural } from "@/lib/format";
 import { useBelongsTo } from "@/lib/where";
-import { Button, ButtonLink, Empty, Icon, Notice, PageHeader, Scroll, Search, Segmented, Tabs, textLink, Waiting, type IconName } from "@/ui/kit";
+import { Button, ButtonLink, Confirm, Empty, Icon, Menu, Notice, PageHeader, Scroll, Search, Segmented, Tabs, textLink, Waiting, type IconName } from "@/ui/kit";
 import Link from "next/link";
 import { spends, useApp } from "./app";
 import { BriefTab } from "./brief";
@@ -47,11 +47,13 @@ export function Reviews() {
 /** One project: its reviews and its business brief. What visitors made of it stands in the other tool. */
 export function ReviewsOf({ host }: { host: string }) {
   const q = useReviews(), wait = useWait(q), rows = (q.data?.reviews ?? []).filter((r) => r.host === host), { role, team } = useApp(), router = useRouter(), { data: known } = useData("projects.names", host.startsWith("~") ? { team } : null), name = rows[0]?.project ?? (host.startsWith("~") ? known?.names.find((n) => n.host === host)?.name ?? "Project" : host), tab = useSearchParams().get("tab") === "brief" ? "brief" as const : "reviews" as const;
+  const [deletes, setDeletes] = useState(false), { busy, error, act } = useAct();
   useBelongsTo(host);
   const start = () => { reviewDraft.now = host.startsWith("~") ? { ...blankReview(), kind: "text", project: host } : { ...blankReview(), url: host }; router.push(NEW); };
   return (
     <>
-      <PageHeader title={name} subtitle="What the marketing critics made of it, and what they know about it" tabs={<Tabs tabs={[{ id: "reviews" as const, title: "Reviews", count: rows.length }, { id: "brief" as const, title: "Business brief" }]} value={tab} onChange={(t) => history.replaceState(null, "", `${location.pathname}${t === "brief" ? "?tab=brief" : ""}`)} />}>{spends(role) && <Button size="large" icon="plus" onClick={start}>New review</Button>}</PageHeader>
+      <PageHeader title={name} subtitle="What the marketing critics made of it, and what they know about it" tabs={<Tabs tabs={[{ id: "reviews" as const, title: "Reviews", count: rows.length }, { id: "brief" as const, title: "Business brief" }]} value={tab} onChange={(t) => history.replaceState(null, "", `${location.pathname}${t === "brief" ? "?tab=brief" : ""}`)} />}>{spends(role) && <Menu trigger={<Button icon="ellipsis">More</Button>} items={[{ title: "Delete reviews and brief…", icon: "trash", danger: true, onClick: () => setDeletes(true) }]} />}{spends(role) && <Button size="large" icon="plus" onClick={start}>New review</Button>}</PageHeader>
+      <Confirm open={deletes} title={`Delete the reviews of ${name}?`} text="This deletes its reviews by the marketing critics, their links and its business brief, for the whole team. Its visitor tests stay. It can’t be undone." busy={busy && "Deleting"} error={error} actions={[{ title: "Delete", danger: true, stays: true, onClick: () => void act(async () => { await call("reviews.removeSite", { team, host }); refresh("reviews.list", "briefs.list", "briefs.get", "projects.names"); setDeletes(false); router.push("/app/critics/reviews"); }) }]} onClose={() => setDeletes(false)} />
       {tab === "brief" ? <Scroll><BriefTab host={host} name={name} /></Scroll> : <Scroll center={!wait && !rows.length}>{wait ?? (rows.length ? <ReviewRows rows={rows} /> : <Empty icon="bullhorn" title={`No reviews of ${name} yet`} text="Start one, or fill in the business brief first so that the critics know what you sell." />)}</Scroll>}
     </>
   );

@@ -10,7 +10,7 @@ const nav = { path: "/app/critics", q: "", pushed: [] as string[] }, db = { tool
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: (p: string) => { nav.pushed.push(p); }, replace: () => {} }), usePathname: () => nav.path, useSearchParams: () => new URLSearchParams(nav.q) }));
 vi.mock("@/lib/call", async (original) => {
   const real = await original<Any>(), answers: Record<string, (a: Any) => unknown> = {
-    "reviews.get": () => db.review, "reviews.list": () => ({ more: false, reviews: db.list }), "critics.cost": (a) => a.seats / 10, "projects.names": () => ({ names: [{ host: "~abcdefghijkl", name: "Spring sale" }], last: { any: null, types: [] } }), "projects.list": () => [], "credits.balance": () => ({ balance: 10_000_000, held: 0 }), "teams.get": () => ({ pays: "credit", branding: null }), "comments.inbox": () => [],
+    "reviews.get": () => db.review, "reviews.list": () => ({ more: false, reviews: db.list }), "critics.cost": (a) => a.seats / 10, "projects.names": () => ({ names: [{ host: "~abcdefghijkl", name: "Spring sale" }], last: { any: null, types: [] } }), "projects.list": () => [], "credits.balance": () => ({ balance: 10_000_000, held: 0 }), "teams.get": () => ({ pays: "credit", branding: null }), "comments.inbox": () => [], "briefs.get": () => null, "briefs.list": () => [],
   };
   return { ...real, useData: (fn: string, a: Any | null) => ({ data: a === null ? undefined : answers[fn]?.(a) ?? undefined, error: undefined }), refresh: () => {}, call: async (fn: string, a: Any) => { db.calls.push([fn, a]); if (db.refuse) throw new real.Problem("invalid", db.refuse); return fn === "critics.start" ? { uuid: a.uuid } : null; } };
 });
@@ -83,4 +83,22 @@ describe("the lists", () => {
   test("a review is a row with what to do first, and one at work says how far it is", async () => { db.list = [row(), row({ uuid: "r2", title: "Home page", status: "working", first: null, answered: 1 })]; await draw(<Reviews />); expect(said()).toContain("Name the reader"); expect(said()).toContain("1 of 2 critics have answered"); });
   test("a project shows its own reviews alone", async () => { db.list = [row({ host: "a.b", project: "a.b" }), row({ uuid: "r2", title: "Other", host: "c.d", project: "c.d" })]; await draw(<ReviewsOf host="a.b" />); expect(said()).toContain("Spring ad"); expect(said()).not.toContain("Other"); });
   test("the critics are introduced, all eight, and nobody famous is among them", async () => { await draw(<CriticsWho />); expect(document.querySelectorAll("article")).toHaveLength(8); expect(said()).toMatch(/simulated specialists/i); });
+});
+
+describe("what a review of the screens found", () => {
+  test("whoever is likely to disagree is said to a screen reader too", async () => {
+    reviewDraft.now = { ...blankReview(), kind: "text", form: "ad", text: TEXT }; nav.q = "step=2"; await draw(<NewReview />);
+    const brand = find("checkbox", "Brand")!, about = brand.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)?.textContent).join(" "); expect(about).toContain("Likely to disagree");
+  });
+  test("a link to a critic's point takes the keyboard there", async () => {
+    vi.useFakeTimers(); try { await draw(<ReviewPage id="r1" />); await click("button", /Offer and price/); await act(async () => { await vi.advanceTimersByTimeAsync(100); }); expect(document.activeElement?.id).toBe("point-offer-1"); } finally { vi.useRealTimers(); }
+  });
+  test("sharing a review that read the business brief says so", async () => {
+    const share = async (x: Any) => { db.review = review(x); await clear(); await draw(<ReviewPage id="r1" />); await click("button", "Share"); return said(); };
+    expect(await share({})).not.toContain("business brief"); expect(await share({ ask: JSON.stringify({ kind: "text", form: "ad", text: TEXT, brief: "What you sell: Jackets" }) })).toContain("The critics read your business brief, so they may mention what it says.");
+  });
+  test("a project's reviews and brief can be deleted together, after asking", async () => {
+    db.list = [row({ host: "shop.example" })]; await draw(<ReviewsOf host="shop.example" />); await act(async () => { find("button", /^More/)!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); find("button", /^More/)!.click(); }); await click("menuitem", /Delete/);
+    expect(said()).toContain("Its visitor tests stay."); await click("button", "Delete"); expect(db.calls).toContainEqual(["reviews.removeSite", { team: "t1", host: "shop.example" }]); expect(nav.pushed).toEqual(["/app/critics/reviews"]);
+  });
 });

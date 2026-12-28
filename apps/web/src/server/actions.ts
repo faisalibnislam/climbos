@@ -58,7 +58,7 @@ export const direct = [
   "checks.history", "shares.setParts", "shares.setNames",
   "savedSearches.list", "savedSearches.save", "savedSearches.change", "savedSearches.remove", "savedSearches.results",
   "channels.list", "channels.add", "channels.change", "channels.remove", "channels.test",
-  "votes.set", "votes.mine", "briefs.get", "briefs.list", "briefs.type", "briefs.settle", "reviews.list", "reviews.get", "reviews.rename", "reviews.remove", "reviews.share",
+  "votes.set", "votes.mine", "briefs.get", "briefs.list", "briefs.type", "briefs.settle", "reviews.list", "reviews.get", "reviews.rename", "reviews.remove", "reviews.removeSite", "reviews.share",
   "outcomes.add", "outcomes.remove", "outcomes.forRun", "outcomes.score", "outcomes.byType", "outcomes.models", "assets.mayTest", "assets.setMayTest", "assets.uploadUrl", "assets.add", "assets.drop", "localMcp.status", "localMcp.list", "localMcp.cancel", "localMcp.seen", "localMcp.adminOf", "localMcp.adminSet",
   "panels.ofHost", "panels.retire", "panels.previous",
   // connections.finish is called by the server alone, when a provider sends the person back.

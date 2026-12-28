@@ -68,7 +68,7 @@ function Work({ r, ask }: { r: Stored; ask: ReviewAsk }) {
 
 function Result({ r, ask }: { r: Stored; ask: ReviewAsk }) {
   const takes = useMemo(() => r.takes.map((t) => JSON.parse(t.body) as Take), [r.takes]), v = JSON.parse(r.advice!) as Advice, m = JSON.parse(r.material ?? "{}") as Partial<ReviewMaterial>, [open, setOpen] = useState<string>(takes[0]?.critic ?? ""), t = takes.find((x) => x.critic === open) ?? takes[0]!;
-  const show = (critic: string, point?: number) => { setOpen(critic); setTimeout(() => document.getElementById(point ? `point-${critic}-${point}` : "each-critic")?.scrollIntoView({ block: "center" }), 40); };
+  const show = (critic: string, point?: number) => { setOpen(critic); setTimeout(() => document.getElementById(point ? `point-${critic}-${point}` : "each-critic")?.scrollIntoView({ block: "center" }), 40); setTimeout(() => document.getElementById(point ? `point-${critic}-${point}` : "each-critic")?.focus({ preventScroll: true }), 60); };
   const rests = v.rests_on.map((ref) => { const [critic, n] = ref.split(" "); return { critic: critic!, n: Number(n) }; });
   return (
     <div className="flex flex-col gap-5">
@@ -88,7 +88,7 @@ function Result({ r, ask }: { r: Stored; ask: ReviewAsk }) {
         {v.agree.length > 0 && <section className={PANEL}><h2 className={H}>What they agree on</h2><ul className="mt-2.5 flex flex-col gap-2.5">{v.agree.map((a) => <li key={a.what} className="flex gap-2.5"><Icon name="circle-check" size={14} className="mt-[3px] text-sage" /><span className="min-w-0"><span className="block text-pretty">{a.what}</span><span className="block text-meta text-fg-2">{a.critics.map(titleOf).join(", ")}</span></span></li>)}</ul></section>}
         {v.watch.trim() && <section className={PANEL}><h2 className={H}>Watch out for</h2><p className="mt-2.5 flex gap-2.5"><Icon name="triangle-exclamation" size={14} className="mt-[3px] text-amber" /><span className="text-pretty">{v.watch}</span></p></section>}
       </div>}
-      <section id="each-critic" className={PANEL}><h2 className={H}>What each critic said</h2>
+      <section id="each-critic" tabIndex={-1} className={PANEL}><h2 className={H}>What each critic said</h2>
         <div className="mt-4 grid gap-4 @min-[820px]/page:grid-cols-[260px_minmax(0,1fr)]">
           <ul aria-label="Critics" className="flex flex-col gap-1 @max-[820px]/page:-mx-1 @max-[820px]/page:flex-row @max-[820px]/page:overflow-x-auto @max-[820px]/page:p-1">{takes.map((x) => <li key={x.critic} className="@max-[820px]/page:shrink-0"><button type="button" aria-current={x === t || undefined} onClick={() => setOpen(x.critic)} className={cx("flex min-h-11 w-full items-start gap-2.5 rounded-control px-3 py-2.5 text-left @max-[820px]/page:items-center", x === t ? "bg-press" : "hover:bg-hover")}><Icon name={CRITIC_ICON[x.critic]} size={14} className="mt-[3px] text-fg-2 @max-[820px]/page:mt-0" /><span className="min-w-0"><span className="block font-medium">{titleOf(x.critic)}</span><span className="line-clamp-2 text-meta text-fg-2 @max-[820px]/page:hidden">{x.first}</span></span></button></li>)}</ul>
           <TakeOf t={t} r={r} />
@@ -106,7 +106,7 @@ function TakeOf({ t, r }: { t: Take; r: Stored }) {
       <h3 className="text-title">{titleOf(t.critic)}</h3><p className="mt-1 max-w-[72ch] text-pretty text-[15px] leading-[22px]">{t.verdict}</p>
       <p className="mt-3 rounded-control bg-surface-2 px-3.5 py-3 text-pretty"><span className="font-medium">Would change first:</span> {t.first}</p>
       {(["change", "keep"] as const).map((kind) => group(kind).length > 0 && <div key={kind} className="mt-5"><h4 className="font-medium text-fg-2">{kind === "change" ? "What to change" : "What to keep"}</h4>
-        <ul className="divide-y divide-line-2">{group(kind).map(({ p, n }) => <li key={n} id={`point-${t.critic}-${n}`} className="flex flex-col gap-1.5 py-3.5">
+        <ul className="divide-y divide-line-2">{group(kind).map(({ p, n }) => <li key={n} id={`point-${t.critic}-${n}`} tabIndex={-1} className="flex flex-col gap-1.5 py-3.5">
           <p className="flex gap-2 font-semibold"><Icon name={kind === "change" ? "pen" : "circle-check"} size={13} className={cx("mt-[3px]", kind === "change" ? "text-fg-2" : "text-sage")} />{p.title}</p>
           <p className="max-w-[72ch] text-pretty">{p.why}</p><p className="max-w-[72ch] text-pretty"><span className="font-medium">{kind === "change" ? "Do:" : "How to keep it:"}</span> {p.do}</p>
           {p.quote && <blockquote className="max-w-[72ch] border-l-2 border-line-3 pl-3 text-fg-2">“{p.quote}”</blockquote>}
@@ -136,6 +136,7 @@ function ShareReview({ r, onClose }: { r: Stored; onClose: () => void }) {
         <div className="flex items-center justify-between gap-4"><div><p>Anyone with the link</p><p className="text-meta text-fg-2">They see the whole review and what was reviewed, without its cost or your team.</p></div><Switch label="Share with a link" disabled={busy} on={link !== null} onChange={(on) => void act(async () => { await call("reviews.share", { team, uuid: r.uuid, on }); refresh("reviews.get"); })} /></div>
         {link && <div className="flex gap-2"><Field label="Link" value={link} onChange={() => {}} readOnly onFocus={(e) => e.currentTarget.select()} /><Copy text={link} label="Copy link" kind="primary" /></div>}
         {error && <Notice text={error} />}
+        {(JSON.parse(r.ask) as ReviewAsk).brief && <p className="text-meta text-fg-2">The critics read your business brief, so they may mention what it says. The brief itself isn’t shown.</p>}
         <p className="text-meta text-fg-2">{t?.branding?.on ? `The page carries the ${t.branding.company} branding.` : "You can put your own logo on shared pages, in Settings under Branding."}</p>
       </div>
     </Sheet>
