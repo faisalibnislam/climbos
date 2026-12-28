@@ -2,13 +2,13 @@
 import { cut } from "@climbos/cloud/cut";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { builtIn, spread, chooseFace, faceOf, faceUrl, lookOf, about as summary, ids, title, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, type Device, type English, type Income, type Media, type Need, type Persona, type Trait, type SubjectType, type Work, NETS, PLACES, SCHOOLING, TOPICS, type Life, type Topic } from "@climbos/engine";
+import { spread, chooseFace, faceOf, faceUrl, lookOf, about as summary, ids, title, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, type Device, type English, type Income, type Media, type Need, type Persona, type Trait, type SubjectType, type Work, NETS, PLACES, SCHOOLING, TOPICS, type Life, type Topic } from "@climbos/engine";
 import { call, refresh, useAct } from "@/lib/call";
 import { initials, plural } from "@/lib/format";
 import Link from "next/link";
-import { Button, Card, Check, Confirm, cx, Empty, Field, FRAME, Icon, IconButton, Menu, Notice, NumberField, Pad, PageHeader, Radios, Row, Search, Select, Sheet, Slider, Switch, TextArea, textLink, Tip, Waiting } from "@/ui/kit";
+import { Button, Card, Check, Confirm, cx, Empty, Field, Icon, IconButton, Menu, Notice, NumberField, Pad, PageHeader, Radios, Row, Search, Select, Sheet, Slider, Switch, TextArea, textLink, Waiting } from "@/ui/kit";
+import { Side } from "@/ui/side";
 import { WorldSheet } from "./world-sheet";
-import { usePhone } from "@/lib/phone";
 import { ChatJob, queueChat, useChatChoice } from "./chat-app";
 import { EVERYDAY, useApp, type Set, spends } from "./app";
 import { isBuiltIn, saveSet, useSets } from "./sets";
@@ -45,33 +45,24 @@ export function Visitors() {
   /** Saves a group. Leave out what doesn't change; people null deletes the group, or restores a built-in one. */
   const save = (s: Set, change: Parameters<typeof saveSet>[2]) => act(() => saveSet(team, s.id, change));
   const put = (p: Persona) => save(set, { people: (now) => (now.some((x) => x.id === p.id) ? now.map((x) => (x.id === p.id ? p : x)) : [...now, p]) });
+  const choose = (id: string) => { setChosen(id); setFind(""); setError(null); }, item = (s: Set) => ({ id: s.id, title: s.name, side: s.people.length });
+  const fresh = loaded && <Menu trigger={<Button size="small" icon="plus">New group</Button>} items={[{ title: "Name it and add people", icon: "users", onClick: () => setMaking(true) }, { title: "From a country", icon: "globe", onClick: () => setWorld(true) }]} />;
   return (
     <>
-      <div className="relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto">
       <PageHeader title="People" subtitle="Who visits when you test" />
-      <div className="px-gutter pb-28 pt-5"><div className={cx("mx-auto w-full", FRAME)}>
-      <div className="flex flex-wrap items-center gap-2">
-        <Groups sets={sets} value={set.id} onChange={(id) => { setChosen(id); setFind(""); setError(null); }} />
-        {loaded && <>
-          <Button icon="plus" onClick={() => setMaking(true)}>New group</Button>
-          <Button icon="globe" onClick={() => setWorld(true)}>From a country</Button>
-          <span className="flex gap-2 @min-[768px]/page:ml-auto">
-            <Button icon="pen" onClick={() => setAbout(true)}>Edit group</Button>
-            <Menu trigger={<IconButton name="ellipsis" title={`More for ${set.name}`} />} items={[{ title: "Delete group…", danger: true, disabled: sets.length < 2, onClick: () => setAsks("delete") }]} />
-          </span>
-        </>}
+      <Side label="Groups" value={set.id} onChange={choose} groups={[{ title: "Your groups", items: sets.filter((s) => !isBuiltIn(s.id)).map(item) }, { title: "Ready-made", items: sets.filter((s) => isBuiltIn(s.id)).map(item) }]}
+        head={<><span className="text-meta text-fg-2">{plural(sets.length, "group")}</span>{fresh}</>}
+        small={<div className="flex items-center gap-2 py-2.5"><Select label="Group" value={set.id} options={sets.map((s) => s.id)} title={(id) => sets.find((s) => s.id === id)?.name ?? ""} note={(id) => plural(sets.find((s) => s.id === id)?.people.length ?? 0, "person", "people")} onChange={choose} className="min-w-0 flex-1" />{fresh}</div>}>
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-3 pb-4">
+        <div className="min-w-0 flex-1 basis-72"><h2 className="truncate text-[18px] font-semibold leading-6 tracking-[-0.01em]">{set.name}</h2><p className="text-fg-2">{plural(set.people.length, "person", "people")}{set.about && <>. {set.about}</>}</p>{loaded && full && <p className="text-meta text-fg-2">This group is full. Create people puts new ones in another group.</p>}</div>
+        {loaded && <div className="flex gap-2">
+          {set.people.length > 0 && <Button kind="primary" icon="sparkles" onClick={() => setWriting(true)}>Create people</Button>}
+          <Menu trigger={<IconButton name="ellipsis" title={`More for ${set.name}`} />} items={[{ title: "Add a person", icon: "plus", disabled: full, onClick: () => setEditing(blank()) }, { title: "From your traffic", icon: "arrow-pointer", onClick: () => setMatching(true) }, null, { title: "Edit group…", icon: "pen", onClick: () => setAbout(true) }, { title: "Delete group…", icon: "trash", danger: true, disabled: sets.length < 2, onClick: () => setAsks("delete") }]} />
+        </div>}
       </div>
-      {(set.basedOn || set.traffic) && <div className="flex flex-col gap-1 pt-4"><BasedOn line={set.basedOn} /><ComeBack traffic={set.traffic} /></div>}
-      {ready && !loaded && <div className="pt-4"><Notice tone="amber" text="Viewers can see people but can’t create or change them." /></div>}
-      <div className="flex flex-wrap items-center gap-2 pb-4 pt-6">
-        <div className="mr-auto min-w-0"><h2 className="truncate text-section-title">{plural(set.people.length, "person", "people")} in {set.name}</h2>{set.about && <p className="line-clamp-2 max-w-[72ch] text-fg-2">{set.about}</p>}{loaded && full && <p className="text-meta text-fg-2">This group is full. Create people puts new ones in another group.</p>}</div>
-        {set.people.length > 0 && <Search value={find} onChange={setFind} placeholder="Search people" className="w-full @min-[640px]/page:w-55" />}
-        {loaded && set.people.length > 0 && <>
-          <Button icon="arrow-pointer" onClick={() => setMatching(true)}>From your traffic</Button>
-          {!full && <Button icon="plus" onClick={() => setEditing(blank())}>Add a person</Button>}
-          <Button kind="primary" icon="sparkles" onClick={() => setWriting(true)}>Create people</Button>
-        </>}
-      </div>
+      {(set.basedOn || set.traffic) && <div className="flex flex-col gap-1 pb-4"><BasedOn line={set.basedOn} /><ComeBack traffic={set.traffic} /></div>}
+      {ready && !loaded && <div className="pb-4"><Notice tone="amber" text="Viewers can see people but can’t create or change them." /></div>}
+      {set.people.length > 0 && <Search value={find} onChange={setFind} placeholder={`Search ${plural(set.people.length, "person", "people")}`} className="mb-3 w-full @min-[640px]/page:max-w-72" />}
       <div>
         {error && <div className="pb-3"><Notice text={error} /></div>}
         {late && <div className="pb-3"><Notice tone={late.tone} text={late.text}><IconButton name="xmark" kind="ghost" title="Close" className="!h-6 !w-6" onClick={() => setLate(null)} /></Notice></div>}
@@ -91,7 +82,7 @@ export function Visitors() {
           ))}
         </ul>
       </div>
-      </div></div></div>
+      </Side>
       {editing && <Editor person={editing} others={set.people.filter((p) => p.id !== editing.id).flatMap((p) => p.face ?? [])} canSave={loaded} error={error} isNew={!set.people.some((p) => p.id === editing.id)} onClose={() => setEditing(null)} onSave={async (p) => { if (await put(p)) setEditing(null); }} />}
       {writing && <Write set={set} onClose={() => setWriting(false)} onDone={(id) => { setWriting(false); setChosen(id); }} />}
       {about && <Sheet open title="Edit group" width="max-w-[560px]" onClose={() => setAbout(false)} footer={<><span className="mr-auto text-meta text-fg-2">Saved as you go.</span><Button kind="primary" onClick={() => setAbout(false)}>Done</Button></>}><Details key={set.id} set={set} ready={loaded} onSave={(name, text) => save(set, { name, about: text })} /></Sheet>}
@@ -106,14 +97,6 @@ export function Visitors() {
 
 /** The most people a group holds. */
 const MOST = 50;
-const FEW = 5;
-/** Buttons while there are few groups, a menu when there are more. */
-function Groups({ sets, value, onChange }: { sets: Set[]; value: string; onChange: (id: string) => void }) {
-  const phone = usePhone();
-  if (sets.length > (phone ? 3 : FEW)) return <Select label="Group" value={value} options={sets.map((s) => s.id)} title={(id) => sets.find((s) => s.id === id)?.name ?? ""} note={(id) => plural(sets.find((s) => s.id === id)?.people.length ?? 0, "person", "people")} onChange={onChange} className="w-72 max-w-full" />;
-  return <div role="group" aria-label="Group" className="flex min-w-0 flex-wrap gap-1.5">{sets.map((s) => <button key={s.id} type="button" aria-pressed={s.id === value} onClick={() => onChange(s.id)} className={cx("h-9 max-w-full truncate rounded-control border px-3 font-medium", s.id === value ? "border-leaf bg-lime-soft text-fg" : "border-line-2 text-fg-2 hover:bg-hover hover:text-fg")}>{s.name} <span className="font-normal tabular-nums">{s.people.length}</span></button>)}</div>;
-}
-
 const traits: [Trait, string, string, string][] = [
   ["techSkill", "Technology", "Struggles", "Expert"], ["patience", "Patience", "Leaves fast", "Persists"], ["attention", "Attention", "Skims", "Notices"], ["reading", "Reading", "Avoids it", "Reads all"], ["curiosity", "Curiosity", "Stays put", "Explores"],
   ["trustThreshold", "Trust", "Trusting", "Wary"], ["priceSensitivity", "Price", "Relaxed", "Counts cents"], ["riskTolerance", "Risk", "Careful", "Bold"], ["impulsiveness", "Impulse", "Thinks first", "Acts first"], ["frustrationTolerance", "Frustration", "Quick", "Calm"],

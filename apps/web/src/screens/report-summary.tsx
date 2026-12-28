@@ -74,7 +74,7 @@ function Fixes({ run, id, open }: { run: Run; id: string; /** Opens the Problems
       {few && <p className="mb-3 text-pretty">{few.advice}</p>}
       {fixes.length ? <ol className="-mb-4 divide-y divide-line-2 border-t border-line-2">{fixes.map((f, i) => { const look = severity[f.severity]; return (
         <li key={f.id} className="flex flex-wrap items-start gap-x-3.5 gap-y-2.5 py-4">
-          <span aria-hidden className="w-4 shrink-0 font-semibold tabular-nums text-fg-3">{i + 1}</span>
+          <span aria-hidden className="w-4 shrink-0 font-semibold tabular-nums text-fg-2">{i + 1}</span>
           <div className="min-w-0 flex-1 basis-72">
             {open ? <Link href={`/app/tests/${id}?tab=findings#${f.id}`} className="text-title hover:underline">{f.title}</Link> : <p className="text-title">{f.title}</p>}
             <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-fg-2"><Tag text={title("severity", f.severity)} icon={look.icon} tone={look.tone} /><span className="tabular-nums">{f.visitors.length} of {n}, {f.effort} fix</span></p>

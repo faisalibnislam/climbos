@@ -174,7 +174,7 @@ async function main() {
   // The post from before is still in the form, so its own words stand here. An empty form would say “Who goes”.
   await visit("New test, who goes", "/app/new?step=2", () => page.getByRole("heading", { name: "Who sees it" }));
   await visit("One step", `/app/tests/${backend.run}?at=0`, () => page.locator("main").getByText("tidypots.example"));
-  await visit("People", "/app/visitors", () => page.getByRole("button", { name: "Edit group" }));
+  await visit("People", "/app/visitors", () => page.getByRole("button", { name: "Create people" }));
   await visit("Problems", "/app/problems", () => page.getByRole("heading", { name: "Problems" }));
   await visit("Schedules", "/app/schedules", () => page.getByRole("heading", { name: "Schedules" }));
   await visit("Settings", "/app/settings/account", () => page.getByRole("heading", { name: "Settings" }));

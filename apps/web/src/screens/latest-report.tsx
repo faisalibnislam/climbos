@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { letter, title, type Severity, type SubjectType } from "@climbos/engine";
 import { useData } from "@/lib/call";
-import { day, lower, plural } from "@/lib/format";
+import { day, lower } from "@/lib/format";
 import { typeLook } from "@/lib/type-looks";
 import { fixText } from "@/lib/website";
 import { projectHref } from "@/lib/where";

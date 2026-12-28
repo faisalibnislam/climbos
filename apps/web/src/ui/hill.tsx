@@ -92,7 +92,7 @@ export function HillScene({ tops, words, children, night, flow, slim, label }: {
     <div aria-label={label} role="group" className="hill relative shrink-0 overflow-hidden">
       {/* The words keep the left half to themselves. With little room they need the whole width, so the hill stays under them. */}
       <div ref={ref} className="absolute inset-0"><Ground tops={w < 900 ? rising(tops.length, 0.97, 0.82) : tops} from={w < 900 ? 0 : 0.5} w={w} h={h} /></div>
-      <div className="relative z-10 mx-auto w-full max-w-[1080px] px-gutter pb-6 pt-6 @max-[900px]/page:pb-10 [&_h1]:!text-[34px]">{words}</div>
+      <div className="relative z-10 mx-auto w-full max-w-[calc(1120px+2*var(--page-gutter))] px-gutter pb-6 pt-6 @max-[900px]/page:pb-10 [&_h1]:!text-[34px]">{words}</div>
     </div>
   );
   if (flow) return (

@@ -43,7 +43,7 @@ export function Mail<T extends Letter>({ label, entries, head, list, foot, where
   const heading = (text: string, count?: number) => <h3 className="flex items-baseline justify-between gap-3 px-2.5 pb-1.5 pt-5 text-meta font-semibold text-fg-2"><span className="min-w-0 truncate">{text}</span>{count !== undefined && <span className="font-normal tabular-nums">{count}</span>}</h3>;
   return (
     <div ref={box} className="flex min-h-0 flex-1 flex-col">
-      {notice && <div className={cx("mx-auto w-full shrink-0 pt-3", PADDED_FRAME)}>{notice}</div>}
+      {notice && <div className={cx("mx-auto w-full shrink-0 has-[>div>div]:pt-3", PADDED_FRAME)}>{notice}</div>}
       <div className={cx("mx-auto flex min-h-0 w-full flex-1", PADDED_FRAME)}>
         {(beside || !chosen) && <nav aria-label={label} className={cx("-ml-2.5 flex min-h-0 flex-col", beside ? "w-[350px] shrink-0 border-r border-line-2" : "-mr-2.5 min-w-0 flex-1")}>
           <div className="flex h-12 shrink-0 items-center justify-between gap-2 pr-2">{head}</div>

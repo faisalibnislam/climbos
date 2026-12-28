@@ -331,7 +331,7 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: 
   const row = useTabInView(value);
   return (
     <nav ref={row} className="-mb-px flex gap-5 overflow-x-auto [scrollbar-width:none]">
-      {tabs.map((t) => <button key={t.id} type="button" aria-current={t.id === value ? "page" : undefined} onClick={() => onChange(t.id)} className={cx("h-9 whitespace-nowrap border-b-2 text-ui outline-offset-[-2px]", t.id === value ? "border-fg font-medium text-fg" : "border-transparent text-fg-2 hover:text-fg")}>{t.title}{t.count !== undefined && <span className="font-normal tabular-nums text-fg-3"> {t.count}</span>}</button>)}
+      {tabs.map((t) => <button key={t.id} type="button" aria-current={t.id === value ? "page" : undefined} onClick={() => onChange(t.id)} className={cx("h-9 whitespace-nowrap border-b-2 text-ui outline-offset-[-2px]", t.id === value ? "border-fg font-medium text-fg" : "border-transparent text-fg-2 hover:text-fg")}>{t.title}{t.count !== undefined && <span className="font-normal tabular-nums text-fg-2"> {t.count}</span>}</button>)}
     </nav>
   );
 }

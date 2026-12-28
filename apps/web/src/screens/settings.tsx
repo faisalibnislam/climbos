@@ -9,13 +9,14 @@ import { CREDIT } from "@climbos/cloud/money";
 import { credits, day, DOLLAR, limitSaid, money, used, when } from "@/lib/format";
 import { askMac, useMacSignIns } from "@/lib/mac";
 import { ChatApps, useLocalMcp } from "./chat-app";
-import { Button, Card, Check, Confirm, Copy, cx, Field, Icon, type IconName, Menu, Notice, NumberField, Pad, PageHeader, Row, Scroll, Select, Sheet, Switch, Tag, TextArea, useTabInView, textLink, Waiting, inlineLink } from "@/ui/kit";
-import { manages, type Role, roleName, roleNote, spends, useApp, VIEWER_NOTE } from "./app";
+import { Button, Card, Check, Confirm, Copy, cx, Field, Icon, type IconName, Menu, Notice, NumberField, Pad, PageHeader, Row, Select, Sheet, Switch, Tag, TextArea, useTabInView, textLink, Waiting, inlineLink } from "@/ui/kit";
+import { manages, type Role, roleName, roleNote, useApp } from "./app";
 import { Avatar, TeamAvatar } from "@/ui/avatar";
 import { PictureField } from "@/ui/picture-crop";
 import { ModelJobs } from "./models";
 import { Spending } from "./spending";
 import { currentTheme, setTheme, themeTitle, type Theme } from "@/ui/theme";
+import { Side } from "@/ui/side";
 import { Channels } from "./settings-channels";
 import { Connections as Accounts, problemIn, useAccounts, useCameBack } from "./settings-connections";
 import { SignInCard } from "./settings-sign-in";
@@ -34,6 +35,8 @@ const SECTIONS: { id: string; title: string; icon: IconName; subtitle: string; p
   { id: "accounts", title: "Connections", icon: "key", subtitle: "Accounts climbOS can read from", page: Accounts },
   { id: "connections", title: "API and apps", icon: "plug", subtitle: "Use climbOS from other services", page: Connections },
 ];
+/** Where each stands in the list: what is yours, what is the team's, and what reaches other services. */
+const PLACES = [{ title: "You", ids: ["account"] }, { title: "Team", ids: ["team", "credits", "testing", "branding"] }, { title: "Other services", ids: ["accounts", "connections"] }];
 
 /** The team's own picture, for owners and admins. */
 const TeamPictureEdit = ({ team, name, picture }: { team: Team["id"]; name: string; picture: string | null }) =>
@@ -50,8 +53,11 @@ export function Settings({ section }: { section: string }) {
   const listed = SECTIONS.filter((s) => s.id !== "accounts" || lists), here = waits ? null : listed.find((s) => s.id === section) ?? listed[0]!, Page = here?.page, tabs = useTabInView(here?.id ?? section, listed.length), wrong = error ?? (waits ? accounts.error : undefined);
   return (
     <>
-      <PageHeader title="Settings" subtitle={here?.subtitle} tabs={<nav ref={tabs} className="-mb-px flex gap-5 overflow-x-auto [scrollbar-width:none]">{listed.map((s) => <button key={s.id} type="button" aria-current={s === here ? "page" : undefined} onClick={() => router.push(`/app/settings/${s.id}`)} className={cx("flex h-9 items-center gap-1.5 whitespace-nowrap border-b-2 outline-offset-[-2px]", s === here ? "border-fg font-medium" : "border-transparent text-fg-2 hover:text-fg")}>{s.title}</button>)}</nav>} />
-      <Scroll key={here?.id ?? section} narrow>{t && Page ? <div className="flex flex-col gap-6"><Page t={t} /></div> : wrong ? <Notice text={wrong.message} /> : <Waiting text="Opening settings" />}</Scroll>
+      <PageHeader title="Settings" subtitle={here?.subtitle} />
+      <Side label="Settings" narrow value={here?.id ?? section} groups={PLACES.map((g) => ({ title: g.title, items: listed.filter((x) => g.ids.includes(x.id)).map((x) => ({ id: x.id, title: x.title, icon: x.icon, href: `/app/settings/${x.id}` })) }))}
+        small={<nav ref={tabs} aria-label="Settings" className="-mb-px flex gap-5 overflow-x-auto [scrollbar-width:none]">{listed.map((s) => <button key={s.id} type="button" aria-current={s === here ? "page" : undefined} onClick={() => router.push(`/app/settings/${s.id}`)} className={cx("flex h-10 items-center whitespace-nowrap border-b-2 outline-offset-[-2px]", s === here ? "border-fg font-medium" : "border-transparent text-fg-2 hover:text-fg")}>{s.title}</button>)}</nav>}>
+        {t && Page ? <div className="flex flex-col gap-6"><Page t={t} /></div> : wrong ? <Notice text={wrong.message} /> : <Waiting text="Opening settings" />}
+      </Side>
     </>
   );
 }

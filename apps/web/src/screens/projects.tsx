@@ -55,7 +55,7 @@ export function Projects() {
   };
   return (
     <>
-      <PageHeader title="Projects" subtitle="Everything you test, by website or by name, with the latest grade" tabs={data?.length ? <Tabs tabs={[{ id: "active", title: `Active (${counts.active})` }, { id: "archived", title: `Archived (${counts.archived})` }, { id: "dashboard", title: "Dashboard" }]} value={view} onChange={setView} /> : undefined} />
+      <PageHeader title="Projects" subtitle="Everything you test, by website or by name, with the latest grade" tabs={data?.length ? <Tabs tabs={[{ id: "active", title: "Active", count: counts.active }, { id: "archived", title: "Archived", count: counts.archived }, { id: "dashboard", title: "Dashboard" }]} value={view} onChange={setView} /> : undefined} />
       <Scroll center={!error && !!data && !data.length}>
         {error ? <Notice text={error.message} /> : !data ? <Waiting text="Loading your projects" /> : !data.length ? <Empty icon="globe" title="No projects yet" text="Each website you test is kept here with all its tests. Emails, ads and documents can have a project that is only a name.">{spends(role) && <ButtonLink kind="primary" href="/app/new">New test</ButtonLink>}</Empty> : view === "dashboard" ? <Dashboard sites={data} /> : (
           <div className="flex flex-col gap-4">

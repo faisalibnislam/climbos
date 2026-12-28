@@ -47,7 +47,7 @@ describe("a project whose newest report isn't of its website", () => {
     expect(said()).toContain("1 open problem on a.com"); expect(said()).toContain("Problem one"); expect(said()).toContain("The price comes last");
   });
   test("the website's page, the dashboard and Problems say the same", async () => {
-    const { Project } = await import("./projects"), { Dashboard } = await import("./projects-dashboard"), { Problems } = await import("./problems");
+    const { Project } = await import("./projects"), { Dashboard } = await import("./projects-dashboard"), { Problems } = await import("./problems-page");
     const row = { uuid: "mail1", pair: null, other: null, status: "finished", date: REPORT.date, score: 71, kind: "full", visitors: 5, done: 5, relation: null, retest: false, condition: null, headline: null, study: null, audience: null, audienceSet: null, subject: "newsletter", title: "Spring sale", name: null, short: null, uuids: ["mail1"], mine: true, page: null };
     answers([mailed()], { "projects.tests": { host: "larkfield.example", competitor: false, pinned: false, folder: null, archived: false, tests: [row], audiences: [], move: null, more: false } });
     const team = fresh();
@@ -59,7 +59,7 @@ describe("a project whose newest report isn't of its website", () => {
     await draw(<Team team={team}><Dashboard sites={[mailed()] as never} /></Team>); expect(said()).not.toMatch(CALM); expect(said()).toMatch(/Newsletter “Spring sale”/);
   });
   test("a website link to Problems shows that website's report", async () => {
-    const { Problems } = await import("./problems"); went.query = "site=larkfield.example"; answers([mailed(), site("a.com")], { "problems.list": [problem("one")] });
+    const { Problems } = await import("./problems-page"); went.query = "site=larkfield.example"; answers([mailed(), site("a.com")], { "problems.list": [problem("one")] });
     await draw(<Team team={fresh()}><Problems /></Team>); await wait(80);
     expect(said()).toContain("The price comes last"); expect(said()).not.toContain("Problem one"); expect(said()).not.toMatch(CALM);
   });

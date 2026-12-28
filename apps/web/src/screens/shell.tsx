@@ -42,7 +42,7 @@ export const NAV: { href: string; icon: IconName; title: string }[] = [
 
 
 function Sidebar() {
-  const { me, team, role, switchTeam } = useApp(), { data: sites } = useData("projects.list", { team }, whileRunning), open = (sites ?? []).filter((s) => !s.archived).reduce((n, s) => n + s.problems, 0), path = usePathname(), router = useRouter();
+  const { me, team, role, switchTeam } = useApp(), { data: sites } = useData("projects.list", { team }, whileRunning), open = (sites ?? []).filter((s) => !s.archived && !s.competitor).reduce((n, s) => n + s.problems, 0), path = usePathname(), router = useRouter();
   const [find, setFind] = useState(""), field = useRef<HTMLDivElement>(null), [naming, setNaming] = useState(false), { error, act } = useAct();
   const [look, setLook] = useState<Theme>("system");
   useEffect(() => setLook(currentTheme()), []);
