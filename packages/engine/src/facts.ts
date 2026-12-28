@@ -8,5 +8,5 @@ export const faceUrl = (face: string, size: 128 | 512 = 128) => `https://avatars
 const IN_INBOX: readonly string[] = ["newsletter", "coldEmail", "sequence", "productEmail", "pressRelease"];
 export const readInInbox = (type: string | null | undefined): boolean => IN_INBOX.includes(type ?? "");
 /** Every type of test that can be started now, held to `startable` by a test. */
-const STARTS: readonly string[] = ["aiAnswer", "appListing", "banner", "brandVoice", "coldEmail", "deck", "jobPost", "newsletter", "onePager", "page", "pressRelease", "productEmail", "profile", "proposal", "prototype", "searchAd", "sequence", "socialAd", "socialPost", "support", "website", "youtube"];
+const STARTS: readonly string[] = ["aiAnswer", "appListing", "article", "audioAd", "banner", "brandVoice", "coldEmail", "deck", "idea", "jobPost", "look", "newsletter", "onePager", "page", "pressRelease", "productEmail", "profile", "proposal", "prototype", "script", "searchAd", "sequence", "shelf", "socialAd", "socialPost", "song", "spoken", "story", "support", "video", "videoScript", "website", "youtube"];
 export const startsNow = (type: string): type is SubjectType => STARTS.includes(type);

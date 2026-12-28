@@ -241,11 +241,8 @@ async function hear(ctx: MutationCtx, kinds: string[]) {
   const next = { key: RUNNERS, count: 0, resetsAt: now + DAY, page: JSON.stringify({ ...at, ...Object.fromEntries(said.map((k) => [k, now])) }) };
   if (row) await ctx.db.patch(row._id, next); else await ctx.db.insert("limits", next);
 }
-/** Refuses the kinds that aren't released, wherever they would be played. A battle comes with the shelf, as in the engine's `battleReady`. */
-function notYet(needs: string[]) { if (process.env.CLIMBOS_COMING !== "1" && needs.some((k) => isRead(k) || k === "battle")) fail("invalid", NOT_YET); }
 /** Refuses a cloud test that no runner has said it can play within the last day. */
 export async function canBePlayed(ctx: QueryCtx | MutationCtx, needs: string[]) {
-  notYet(needs);
   const asked = needs.filter((k) => LEARNED.includes(k));
   if (!asked.length) return;
   const at = lastSaid((await runnersRow(ctx))?.page);
@@ -380,7 +377,6 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
     for (const _ of news) await limit(ctx, `runs:${team._id}`, MOST_A_DAY, DAY, TOO_MANY_TODAY);
   } else {
     // A chat app costs nothing. It can't hear, so listening to a film is climbOS's, on credits.
-    notYet(news.map((r) => subjectType(r.body) ?? ""));
     await roomToListen(ctx, team, user, news);
   }
   const now = Date.now(), ids: Id<"runs">[] = [];
@@ -478,7 +474,7 @@ export const create = internalMutation({
     if (args.signedIn && (other || program || !user || (args.place === "cloud" && !(await signIns.has(ctx, team._id, user._id, args.host))))) fail("invalid", "Sign in to the website first.");
     const first: New = { ...args, chat: args.source === "chat" ? (args.chat ?? "Chat app") : undefined, folder: folder ? (await folderOf(ctx, team._id, folder))._id : undefined };
     const needs = needsOf([args.body, ...(other ? [other.body] : []), ...more.map((m) => m.body)]);
-    if (args.place === "cloud") await canBePlayed(ctx, needs); else notYet(needs);
+    if (args.place === "cloud") await canBePlayed(ctx, needs);
     // Versions are compared with each other, and a campaign is read as one. An ad that sends its people on is still an ad.
     const again = other && other.relation !== "adToPage" ? undefined : await startedFrom(ctx, team._id, from, args.body, args.audience?.set);
     const run = await startRuns(ctx, team, user?._id, other

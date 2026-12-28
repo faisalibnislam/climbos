@@ -604,7 +604,8 @@ Being honest`);
   });
 
   it("every kind with its words can be started, the documents too", () => {
-    expect(COMING).toEqual(["story", "script", "videoScript", "article", "video", "song", "spoken", "audioAd", "look", "idea", "shelf"]);
+    expect(COMING).toEqual([]);
+    for (const type of Object.keys(KINDS)) expect([type, startable(type)]).toEqual([type, true]);
     expect([DOCUMENTS, MORE]).toEqual([[...DOCS], [...SEVEN]]);
     expect(["website", "deck", "toString", undefined, ...SEVEN].map(isMore)).toEqual([false, false, false, false, ...SEVEN.map(() => true)]);
     for (const type of ["website", "page", "newsletter", "coldEmail", "searchAd", ...FIVE, ...DOCS, ...SEVEN] as const) expect(startable(type)).toBe(true);

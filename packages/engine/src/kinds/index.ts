@@ -115,7 +115,7 @@ export const docScene = (type?: SubjectType): DocScene | undefined => (isDocumen
 export const socialScene = (type?: SubjectType): SocialScene | undefined => { const s = type && KINDS[type]?.scene; return s && SOCIAL_SCENES.includes(s) ? (s as SocialScene) : undefined; };
 
 /** Kinds that have their words but can't be started yet. New test, the API, the MCP and the assistant offer none of them. Whoever adds a kind's start takes it out of here. */
-export const COMING: readonly SubjectType[] = ["story", "script", "videoScript", "article", "video", "song", "spoken", "audioAd", "look", "idea", "shelf"];
+export const COMING: readonly SubjectType[] = [];
 /** Set on a developer's own computer to start them anyway. Read each time, and never at all where there is no `process`, such as in some browsers. */
 const early = (): boolean => { try { return process.env.CLIMBOS_COMING === "1"; } catch { return false; } };
 /** The kinds met part by part. They need no browser, so the runner never plays them. The engine's index calls it READ_KINDS. */

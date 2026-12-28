@@ -2,6 +2,14 @@
 
 climbOS 1.5.14 and older were a different app for leads and outreach. They are in this repository's history up to the tag `mac-v1.5.14`.
 
+## 1.8.0
+
+- Tests videos, songs, podcasts, audio ads, stories, scripts, articles, ideas and prices, names, logos and packages, and Competitor Battles between websites.
+- Plays these on this Mac, or with your connected chat app on your own plan. Listening to a video or a recording still happens at climbOS and takes credits.
+- A test this Mac plays waits when the Mac sleeps or climbOS closes, and carries on afterwards.
+- Writes out speech, measures music and makes report PDFs on this Mac.
+- Two-factor authentication is optional. Turn it on or off in Settings, Account.
+
 ## 1.7.9
 
 - Simulated people are harder to please in tests on this Mac too. They arrive as strangers, a polished look doesn’t win them over, and missing information counts against a website.

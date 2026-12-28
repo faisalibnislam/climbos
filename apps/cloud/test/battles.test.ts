@@ -60,12 +60,6 @@ describe("who plays a battle", () => {
     expect(await claim(t, OLD)).toBeNull();
     expect((await t.query(i.runs.get, { ...ann, uuid: run.uuid })).status).toBe("failed");
   });
-  test("nowhere before the release, on a Mac neither", async () => {
-    const t = start(), ann = await ready(t);
-    vi.stubEnv("CLIMBOS_COMING", "");
-    expect(await message(create(t, ann, battle()))).toBe(NOT_YET);
-    expect(await message(create(t, ann, battle(), { source: "mac", place: "mac" }))).not.toBe("ok");
-  });
   test("3 to 25 buyers, and no second group", async () => {
     const t = start(), ann = await ready(t);
     for (const [n, says] of [[2, false], [3, true], [25, true], [26, false]] as const) expect([n, (await message(create(t, ann, battle(n), { visitors: n }))) === "ok"]).toEqual([n, says]);

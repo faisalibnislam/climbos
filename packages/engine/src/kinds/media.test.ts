@@ -30,7 +30,7 @@ describe("the four kinds that are watched or heard", () => {
       expect(k.act).toBe(k.reads!.turn);
       expect([k.steps, k.reads!.steps, E.byLimit(k), k.checks(s)]).toEqual([20, 20, true, []]);
     }
-    for (const type of FOUR) { expect(E.kindOf({ subject: { type, title: "", files: [], fields: {} } })).toBe(E.KINDS[type]); expect([COMING.includes(type), READS.includes(type), E.startable(type)]).toEqual([true, true, false]); }
+    for (const type of FOUR) { expect(E.kindOf({ subject: { type, title: "", files: [], fields: {} } })).toBe(E.KINDS[type]); expect([COMING.includes(type), READS.includes(type), E.startable(type)]).toEqual([false, true, true]); }
     expect(new Set(ALL.map(([t, f]) => E.promptsMark(setup(subject(t, f))))).size).toBe(ALL.length);
   });
 

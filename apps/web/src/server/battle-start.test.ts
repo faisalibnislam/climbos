@@ -104,11 +104,6 @@ describe("a battle", () => {
     const steps = likelyVisit({ battle: { sites: Array(6).fill(0) } }), six = asked({ others: Array.from({ length: 5 }, (_, n) => ({ url: `s${n}.example` })) }, { count: 25 });
     expect((await setup(six, mac)).spendLimit).toBe(Math.max(20, roomFor(siteCost(costsOf(use, true), 25, steps))));
   });
-  test("waits for the release", async () => {
-    vi.stubEnv("CLIMBOS_COMING", "");
-    expect(await failure(prepare(who, asked(), start))).toBe("Competitor battles can’t be started yet.");
-    vi.unstubAllEnvs();
-  });
 });
 
 describe("the name of a website", () => {

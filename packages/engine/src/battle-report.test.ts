@@ -195,9 +195,4 @@ it("a website twice in two languages is one website", () => {
   // Two shops on one market aren't.
   expect(E.sameTwice([s("own", "https://market.example/shop/ada", true), s("a", "https://market.example/shop/ben")])).toEqual([]);
 });
-it("can be started only when the other new types can", () => {
-  const was = process.env.CLIMBOS_COMING;
-  delete process.env.CLIMBOS_COMING; expect(E.battleReady()).toBe(false);
-  process.env.CLIMBOS_COMING = "1"; expect(E.battleReady()).toBe(true);
-  if (was === undefined) delete process.env.CLIMBOS_COMING; else process.env.CLIMBOS_COMING = was;
-});
+it("can be started, as the shelf it came with", () => { expect([E.battleReady(), E.startable("shelf")]).toEqual([true, true]); });

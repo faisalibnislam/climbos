@@ -27,16 +27,17 @@ beforeEach(() => { draft.now = blank(); });
 /** Every tab of the list, one after another. */
 const everyTab = (value: Parameters<typeof TypeChooser>[0]["value"]) => { const out = TYPE_TABS.map((g) => { opened.tab = g.title; return html(<TypeChooser value={value} onChange={() => {}} />); }).join(""); opened.tab = null; return out; };
 describe("the type picker", () => {
-  test("twenty-two types in five groups, and the common ones first, each once, with a note that fits one line and one of them checked", () => {
+  test("thirty-three types in eight groups, and the common ones first, each once, with a note that fits one line and one of them checked", () => {
     expect(TYPE_GROUPS.map((g) => [g.title, g.types.map((t) => t.title)])).toEqual([
-      ["Websites", ["Website", "Page", "Prototype", "App listing"]], ["Email", ["Newsletter", "Cold email", "Email sequence", "Product email"]], ["Ads and social", ["Search ad", "Social ad", "Banners", "Social post", "Profile", "Video title and thumbnail"]], ["Documents", ["Deck", "Proposal", "One-pager", "Press release", "Job post"]], ["Brand and support", ["Brand voice", "Support replies", "AI answer"]],
+      ["Websites", ["Website", "Page", "Prototype", "App listing"]], ["Email", ["Newsletter", "Cold email", "Email sequence", "Product email"]], ["Ads and social", ["Search ad", "Social ad", "Banners", "Social post", "Profile", "Video title and thumbnail"]], ["Documents", ["Deck", "Proposal", "One-pager", "Press release", "Job post"]], ["Writing", ["Story", "Script", "Video script", "Article"]], ["Video and audio", ["Video", "Song", "Podcast or audiobook", "Audio ad"]], ["Ideas and names", ["Quick look", "Idea or pricing", "Shelf"]],
+      ["Brand and support", ["Brand voice", "Support replies", "AI answer"]],
     ]);
     expect(TYPE_GROUPS.flatMap((g) => g.types)).toHaveLength(TYPES.length);
     // Two columns on a phone leave a note about 125 px. scripts/web-check.mjs measures them drawn.
     for (const t of TYPES) expect(t.short!.length, t.id).toBeLessThanOrEqual(20);
     const out = everyTab("banner");
     // The common ones stand in a tab of their own as well.
-    expect(out.match(/role="radio"/g)).toHaveLength(22 + TYPE_TABS[0]!.types.length);
+    expect(out.match(/role="radio"/g)).toHaveLength(33 + TYPE_TABS[0]!.types.length);
     expect(out.match(/aria-checked="true"/g)).toHaveLength(1);
     // In each tab the keyboard gets into the types once, and into the tabs once.
     expect(out.match(/tabindex="0"/gi)).toHaveLength(TYPE_TABS.length * 2);

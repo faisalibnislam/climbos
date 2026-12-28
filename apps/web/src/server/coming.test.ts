@@ -1,7 +1,7 @@
 // The document types can be started from the API, the MCP and the assistant. New test offers each too.
 import { readFileSync } from "node:fs";
 import { describe, expect, test, vi } from "vitest";
-import { COMING, personas, type SubjectType } from "@climbos/engine";
+import { COMING, KINDS, personas, type SubjectType } from "@climbos/engine";
 import { TYPE_GROUPS, typeLook, TYPES } from "@/lib/test-types";
 import { MORE_SHOWS } from "@/lib/more-words";
 import { icons } from "@/ui/icons";
@@ -54,9 +54,10 @@ test("a team can give someone a screen reader", () => {
   expect(persona.safeParse({ ...personas[0], need: "screenReader" }).success).toBe(true);
 });
 
-test("stories, scripts and articles wait: nothing offers or takes them yet", () => {
-  expect(COMING).toEqual(expect.arrayContaining(["story", "script", "videoScript", "article"]));
-  for (const type of COMING) expect([type, start(type), testType(type), TYPES.some((t) => t.id === type)]).toEqual([type, false, undefined, false]);
+// That each is really taken, with what it needs, is in api-start, writing-start, media-start and ideas-start.
+test("every type the engine knows is offered, and none waits", () => {
+  expect(COMING).toEqual([]);
+  for (const type of (Object.keys(KINDS) as SubjectType[]).filter((t) => t !== "website")) expect([type, testType(type), TYPES.some((t) => t.id === type)]).toEqual([type, type, true]);
 });
 test("the assistant sends people to New test for them, once they can be started, and names none of them before", async () => {
   const says = async (on: string) => { vi.stubEnv("CLIMBOS_COMING", on); vi.resetModules(); const { SYSTEM } = await import("./assistant"); vi.unstubAllEnvs(); return SYSTEM.includes("Stories, scripts, articles, videos, songs"); };

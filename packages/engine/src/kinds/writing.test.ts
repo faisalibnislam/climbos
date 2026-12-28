@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import raw from "../../shared/examples.json" with { type: "json" };
 import * as E from "../index.ts";
-import { COMING, READS } from "./index.ts";
+import { READS } from "./index.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const example = (raw as any).run as E.Run;
@@ -42,19 +42,11 @@ describe("the four writing kinds", () => {
     for (const type of FOUR) for (const fields of [{}, { form: "toString" }]) expect(E.kindOf({ subject: { type, title: "", files: [], fields: fields as Record<string, string> } })).toBe(E.KINDS[type]);
   });
 
-  it("wait for the release, and show themselves early only where that is asked for", () => {
-    for (const list of [COMING, READS, E.READ_KINDS]) expect(list).toEqual(expect.arrayContaining([...FOUR]));
-    // What is met part by part has no other start yet, and nothing else waits.
-    expect([...COMING].sort()).toEqual([...READS].sort());
-    for (const type of FOUR) expect(E.startable(type)).toBe(false);
-    vi.stubEnv("CLIMBOS_COMING", "1");
-    for (const type of [...FOUR, "website"]) expect(E.startable(type)).toBe(true);
+  it("can be started, also where there is no `process`, as in some browsers", () => {
+    for (const list of [READS, E.READ_KINDS]) expect(list).toEqual(expect.arrayContaining([...FOUR]));
     for (const type of ["campaign", "toString"]) expect(E.startable(type)).toBe(false);
-    vi.stubEnv("CLIMBOS_COMING", "0");
-    expect(E.startable("story")).toBe(false);
-    // A browser may have no `process` at all.
     vi.stubGlobal("process", undefined);
-    try { expect([E.startable("story"), E.startable("website")]).toEqual([false, true]); } finally { vi.unstubAllGlobals(); }
+    try { for (const type of [...FOUR, "website"]) expect(E.startable(type)).toBe(true); } finally { vi.unstubAllGlobals(); }
   });
 
   it("leave the marks of the 22 older kinds as they were", () => {

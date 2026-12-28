@@ -32,16 +32,13 @@ beforeEach(() => { Object.assign(at, { q: "", mac: false, info: null, limit: 20,
 afterEach(async () => { await clear(); vi.unstubAllEnvs(); });
 
 describe("where it is", () => {
-  test("under Websites, with a line of its own, and only when it can be started", async () => {
+  test("under Websites, with a line of its own", async () => {
     await open(); await click("tab", "Websites");
     expect(find("button", /^Competitor battle/)!.textContent).toContain("Buyers choose between you and rivals");
     await click("button", /^Competitor battle/);
     expect(said()).toContain("What the buyer wants"); expect(find("button", /^Competitor battle/)!.getAttribute("aria-pressed")).toBe("true");
     // The comparison with a competitor is still a kind of website test.
     await click("radio", /^Website/); expect(said()).toContain("Compare with a competitor");
-    await clear(); vi.stubEnv("CLIMBOS_COMING", ""); draft.now = asBattle(blank());
-    await open(); await click("tab", "Websites");
-    expect(find("button", /^Competitor battle/)).toBeUndefined(); expect(said()).not.toContain("What the buyer wants");
   });
   test("asks for nothing a battle can't have", async () => {
     for (const step of [1, 2, 3]) { filled(); await open(step); for (const no of ["Kind of test", "What visitors are told", "How ready they are", "Confirm findings", "Signing in", "Trial conditions", "Repeat", "Pages to check", "translated", "panel"]) expect([step, no, said().includes(no)]).toEqual([step, no, false]); }

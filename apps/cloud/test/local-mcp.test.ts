@@ -234,10 +234,7 @@ describe("tests a chat app plays", () => {
   test("need credits only for listening to a film, which is climbOS's to do", async () => {
     const t = start(), boss = (await mac(t, await join(t, "boss@climbos.test", "Boss")))!, credits = (n: number) => t.run(async (c) => { await c.db.patch(boss.team, { balance: n * CREDIT }); });
     const film = { setup: { personas: Array(20).fill({}), subject: { type: "video", title: "Film", files: [], fields: { link: "https://www.youtube.com/watch?v=abcdefghijk", seconds: "600" } } } }, tale = { setup: { ...film.setup, subject: { type: "idea", title: "Idea", files: [], fields: {} } } };
-    // Not before the release, whoever plays it.
-    expect(await code(t.mutation(i.runs.create, { ...chatTest(boss), body: JSON.stringify(tale) }))).toBe("invalid");
-    process.env.CLIMBOS_COMING = "1";
-    try {
+    {
       expect(await code(t.mutation(i.runs.create, { ...chatTest(boss), body: JSON.stringify(tale) }))).toBe("ok");
       expect(await code(t.mutation(i.runs.create, { ...chatTest(boss), body: JSON.stringify(film) }))).toBe("credit");
       await credits(2000);
@@ -246,7 +243,7 @@ describe("tests a chat app plays", () => {
       const { lease } = await t.mutation(i.runs.take, { token: boss.token, team: boss.team, uuid, plays: ["reads"] }), ask = (more: object) => t.mutation(i.credits.reserve, { by: { lease }, run: uuid, ref: crypto.randomUUID(), model: "gemini-3.8-flash", estimate: 1000, pastLimit: false, ...more } as never);
       expect(await ask({ job: "listen" })).toMatchObject({ ok: true, key: null });
       expect(await code(ask({ job: "visitors", model: "claude-opus-5-6" }))).toBe("chat");
-    } finally { delete process.env.CLIMBOS_COMING; }
+    }
   });
 
   test("someone whose local MCP is off can't start one; the Mac app alone isn't enough", async () => {

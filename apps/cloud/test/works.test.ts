@@ -97,19 +97,6 @@ test("three texts of one kind are compared, and two kinds never", async () => {
   expect(await message(create(t, who, body("article", [file(a)]), { other: { ...side("article", b), relation: "versions" }, more: [side("article", c)] }))).toBe("ok");
   expect(await message(create(t, who, body("article", [file(a)]), { other: { ...side("story", b), relation: "versions" } }))).toBe("Each version must be the same kind of test.");
 });
-test("nothing of it starts in production while the types are coming", async () => {
-  const t = start(), who = await ready(t);
-  await t.mutation(i.assets.setMayTest, { token: who.token, on: true });
-  const a = await send(t, who), NOT_YET = "climbOS servers can’t play this type of test yet, so nothing was started or charged.";
-  // The two lists change together, when the release comes. The engine has the words of more types than can be sent here so far.
-  const waiting: string[] = READ_KINDS.filter((k) => COMING.includes(k));
-  expect(waiting).toEqual(expect.arrayContaining([...WORKS]));
-  for (const off of ["", "0", undefined]) {
-    vi.stubEnv("CLIMBOS_COMING", off);
-    for (const type of WORKS) expect([type, await message(create(t, who, body(type, [file(a)])))]).toEqual([type, NOT_YET]);
-    expect(await message(t.mutation(i.studies.create, { ...who, uuid: crypto.randomUUID(), host: "larkfield.example", date: Date.now(), source: "web", tests: ["a", "b"].map((set) => ({ uuid: crypto.randomUUID(), body: body("story", [file(a)]), visitors: 5, limit: DOLLAR, audience: { set, name: set } })) } as never))).toBe(NOT_YET);
-  }
-});
 
 test("an app that starts tests for someone needs their yes as well, and says where to give it", async () => {
   const t = start(), who = await ready(t), app = await connected(t, who);
