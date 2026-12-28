@@ -9,7 +9,7 @@ import { cx, Tip } from "@/ui/kit";
 export const cents = (n: number) => money(n * (DOLLAR / 100));
 export type Figure = { name: string; now: string; note: ReactNode; tone?: "good" | "bad"; strong?: boolean };
 export function Figures({ list }: { list: Figure[] }) {
-  return <dl className="grid grid-cols-2 gap-3 @min-[760px]/page:grid-flow-col @min-[760px]/page:auto-cols-fr @min-[760px]/page:grid-cols-none">{list.map((f) => <div key={f.name} className={cx("min-w-0 rounded-card border bg-surface-2 p-4", f.strong ? "border-fg-3" : "border-line-2")}><dt className="truncate text-meta text-fg-2">{f.name}</dt><dd className={cx("truncate text-figure tabular-nums", f.tone === "bad" ? "text-red" : f.tone === "good" ? "text-sage" : "")}>{f.now}</dd><dd className="text-meta tabular-nums text-fg-2">{f.note}</dd></div>)}</dl>;
+  return <dl className="grid grid-cols-2 gap-3 @min-[760px]/page:grid-flow-col @min-[760px]/page:auto-cols-fr @min-[760px]/page:grid-cols-none">{list.map((f) => <div key={f.name} className={cx("min-w-0 rounded-card border bg-surface-2 p-4", f.strong ? "border-fg-3" : "border-line-2")}><dt className="truncate text-meta text-fg-2">{f.name}</dt><dd className={cx("text-figure tabular-nums @max-[420px]/page:text-[21px] @max-[420px]/page:leading-7", f.tone === "bad" ? "text-red" : f.tone === "good" ? "text-sage" : "")}>{f.now}</dd><dd className="text-meta tabular-nums text-fg-2">{f.note}</dd></div>)}</dl>;
 }
 /** What a job is called in Admin. */
 export const jobName = (id: string) => (id === "listen" ? "Listening, at Google" : id === "other" ? "Everything else" : jobs.find((j) => j.id === id)?.title ?? id);
