@@ -67,12 +67,27 @@ test("a quick check doesn't list the same fixes again below, and keeps its notes
 test("a link inside a chart opens the problem it names, in its own tab", async () => {
   history.replaceState(null, "", "/app/tests/me?tab=grade"); await report(); const f = base.analysis!.findings.at(-1)!;
   await act(async () => document.querySelector<HTMLElement>(`.rf a[href="#${f.id}"]`)!.click()); await wait(200);
-  expect(location.search + location.hash).toBe(`?tab=findings#${f.id}`); expect(document.querySelector("aside article")!.textContent).toContain(f.title);
+  expect(location.search + location.hash).toBe(`?tab=findings#${f.id}`); expect(document.querySelector("article")!.textContent).toContain(f.title);
 });
 test("an address of one problem opens it beside the list, and pressing another one opens that", async () => {
   const [a, b] = base.analysis!.findings; history.replaceState(null, "", `/app/tests/me?tab=findings#${b!.id}`); await report();
-  expect(document.querySelector("aside article")!.textContent).toContain(b!.recommendation);
-  await act(async () => document.querySelector<HTMLElement>(`#${a!.id} > button`)!.click()); expect(document.querySelector("aside article")!.textContent).toContain(a!.recommendation); expect(location.hash).toBe(`#${a!.id}`);
+  expect(document.querySelector("article")!.textContent).toContain(b!.recommendation);
+  await act(async () => document.querySelector<HTMLElement>(`[data-entry="${a!.id}"]`)!.click()); expect(document.querySelector("article")!.textContent).toContain(a!.recommendation); expect(location.hash).toBe(`#${a!.id}`);
+});
+test("the arrow keys go through the problems, and each opens beside the list", async () => {
+  history.replaceState(null, "", "/app/tests/me?tab=findings"); await report(); const rows = [...document.querySelectorAll<HTMLElement>("[data-entry]")];
+  expect(rows.filter((r) => r.tabIndex === 0)).toHaveLength(1); rows[0]!.focus(); await key("ArrowDown");
+  expect((document.activeElement as HTMLElement).dataset.entry).toBe(rows[1]!.dataset.entry); expect(document.querySelector("article h2")!.textContent).toBe(base.analysis!.findings.find((f) => f.id === rows[1]!.dataset.entry)!.title);
+  await key("End"); await key("ArrowDown"); expect((document.activeElement as HTMLElement).dataset.entry).toBe(rows.at(-1)!.dataset.entry); await key("Home"); await key("ArrowUp"); expect((document.activeElement as HTMLElement).dataset.entry).toBe(rows[0]!.dataset.entry);
+});
+test("where both don't fit, the list comes first, a problem opens over it, and Back returns to its row", async () => {
+  const wide = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth") ?? Object.getOwnPropertyDescriptor(Element.prototype, "clientWidth")!; Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 360 });
+  try {
+    history.replaceState(null, "", "/app/tests/me?tab=findings"); await report(); expect(document.querySelector("article")).toBeNull();
+    const row = document.querySelector<HTMLElement>("[data-entry]")!, id = row.dataset.entry!; await act(async () => row.click());
+    expect(document.querySelector("article")).not.toBeNull(); expect(document.querySelector("[data-entry]")).toBeNull(); expect(location.hash).toBe(`#${id}`);
+    await click("button", "Problems"); await wait(50); expect(document.querySelector("article")).toBeNull(); expect(location.hash).toBe(""); expect((document.activeElement as HTMLElement).dataset.entry).toBe(id);
+  } finally { Object.defineProperty(HTMLElement.prototype, "clientWidth", wide); }
 });
 test("addresses of the tabs from before open where those parts are now", async () => {
   history.replaceState(null, "", "/app/tests/me?tab=groups"); await report(); expect(said()).toContain("Compare by"); await clear();

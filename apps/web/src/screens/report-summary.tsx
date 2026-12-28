@@ -101,9 +101,9 @@ function Stops({ run, onEnd }: { run: Run; onEnd: (n: number) => void }) {
     </section>
   );
 }
-function Works({ run }: { run: Run }) {
+function Works({ run, wide }: { run: Run; /** Alone in its row, so they stand side by side. */ wide?: boolean }) {
   const all = run.analysis!.strengths, n = completed(run).length;
-  return all.length > 0 && <section><Head>What already works</Head><ul className="flex flex-col gap-3">{all.map((s) => <li key={s.title} className="flex items-start gap-2.5"><Icon name="circle-check" size={14} className="mt-[3px] text-sage" /><div className="min-w-0"><p className="font-medium">{s.title}</p><p className="text-meta text-fg-2">{s.detail}{s.visitors.length > 0 && <span className="whitespace-nowrap tabular-nums"> {s.visitors.length} of {n}.</span>}</p></div></li>)}</ul></section>;
+  return all.length > 0 && <section><Head>What already works</Head><ul className={wide ? "grid gap-x-12 gap-y-3 @min-[760px]/page:grid-cols-2" : "flex flex-col gap-3"}>{all.map((s) => <li key={s.title} className="flex items-start gap-2.5"><Icon name="circle-check" size={14} className="mt-[3px] text-sage" /><div className="min-w-0"><p className="font-medium">{s.title}</p><p className="text-meta text-fg-2">{s.detail}{s.visitors.length > 0 && <span className="whitespace-nowrap tabular-nums"> {s.visitors.length} of {n}.</span>}</p></div></li>)}</ul></section>;
 }
 
 /** What each of the other tabs holds, in a line from this very test. */
@@ -125,7 +125,7 @@ export function KindCard({ run, open }: { run: Run; open?: (visitor: string, ste
 
 export function SummaryTab({ run, id, html, tabs, go, onEnd, watch, notices, children }: { run: Run; id: string; /** The charts that belong here. */ html: string; tabs: { id: Tab; title: string }[]; go: Go; /** Everyone whose visit ended one way. */ onEnd: (n: number) => void; watch?: (visitor: string, step: number) => void; /** What a retest or a panel says, before the counts. */ notices?: ReactNode; children?: ReactNode }) {
   const a = run.analysis!, w = reportWords(run), battle = run.setup.battle !== undefined, notes = resultNotes(run), has = (t: Tab) => tabs.some((x) => x.id === t), ends = !byParts(run) && !battle && climbable(run), quick = run.setup.quick, rest = quick ? withoutFixes(html) : html;
-  const aside = (ends || a.strengths.length > 0) && !battle;
+  const works = a.strengths.length > 0 && !quick;
   return (
     <div className="flex flex-col gap-7">
       <div id="result" className="flex flex-wrap items-start gap-x-10 gap-y-5">
@@ -140,10 +140,9 @@ export function SummaryTab({ run, id, html, tabs, go, onEnd, watch, notices, chi
       </div>
       {notices}
       <Numbers run={run} />
-      {!battle && <div className={cx("grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-8", aside && "@min-[960px]/page:grid-cols-[minmax(0,1fr)_320px]")}>
-        <Fixes run={run} id={id} open={has("findings") ? () => go("findings", undefined, undefined, true) : undefined} />
-        {aside && <div className="flex min-w-0 flex-col gap-7">{ends && <Stops run={run} onEnd={onEnd} />}{!quick && <Works run={run} />}</div>}
-      </div>}
+      {!battle && <Fixes run={run} id={id} open={has("findings") ? () => go("findings", undefined, undefined, true) : undefined} />}
+      {/* Under the fixes, a row of its own: how visits ended beside what to keep. One of them alone has the whole row. */}
+      {!battle && (ends || works) && <div className={cx("grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-8", ends && works && "@min-[760px]/page:grid-cols-2")}>{ends && <Stops run={run} onEnd={onEnd} />}{works && <Works run={run} wide={!ends} />}</div>}
       <KindCard run={run} open={watch} />
       {rest && <TabCharts html={rest} />}
       <Deeper run={run} tabs={tabs} go={go} />
