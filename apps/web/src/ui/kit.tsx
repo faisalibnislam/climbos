@@ -339,6 +339,8 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: 
 export function Scroll({ children, width = FRAME, narrow, center, reach }: { children: ReactNode; width?: string; /** For forms and settings: the same edge as every page, in lines short enough to read. */ narrow?: boolean; center?: boolean; /** Nothing in it takes the keyboard, so it has to itself. */ reach?: boolean }) {
   return <div tabIndex={reach ? 0 : undefined} className="relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto outline-offset-[-2px]"><div className={center ? "grid min-h-full place-items-center p-gutter" : "px-gutter pb-28 pt-6"}>{center ? children : <div className={cx("mx-auto w-full", width)}>{narrow ? <div className="max-w-[768px]">{children}</div> : children}</div>}</div></div>;
 }
+/** A section on a very light ground of its own, so it is told from the next at a glance. */
+export const PANEL = "rounded-card bg-surface-2 p-5 @max-[640px]/page:p-4";
 export function Card({ title, note, children, action }: { title?: string; note?: ReactNode; children: ReactNode; action?: ReactNode }) {
   const id = useId();
   return (

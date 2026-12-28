@@ -7,7 +7,7 @@ import { call, refresh, useAct, useData } from "@/lib/call";
 import { underPage } from "@/lib/headings";
 import { download as fetchFile } from "@/lib/download";
 import { plural, when } from "@/lib/format";
-import { Button, ButtonLink, Confirm, Copy, cx, Empty, Field, FRAME, Icon, IconButton, type IconName, inlineLink, Menu, Notice, PageHeader, Select, Sheet, Slider, Switch, Tabs, Tag, Tip, Waiting } from "@/ui/kit";
+import { Button, ButtonLink, Confirm, Copy, cx, Empty, Field, FRAME, Icon, IconButton, type IconName, inlineLink, Menu, Notice, PageHeader, PANEL, Select, Sheet, Slider, Switch, Tabs, Tag, Tip, Waiting } from "@/ui/kit";
 import { Ask, Translate } from "./after";
 import { UsefulVote } from "./useful-vote";
 import { type Anchor, CommentButton, CommentsPanel, CommentsProvider, CommentsToggle, showQuote, useStepThreads, useTextComments, useVisitorCounts } from "./comments";
@@ -175,7 +175,7 @@ const look = `${colorsOn(".rf")}${figureCss}`;
 export const SECTION = "text-[18px] font-semibold leading-6 tracking-[-0.01em]";
 /** Charts in a tab of the report: headings in the app's size, and no gap above the first. */
 export const TabCharts = ({ html }: { html: string }) => <div className="report-tab"><style>{tabLook}</style><Chart html={html} /></div>;
-const tabLook = ".report-tab .rf-block{margin-top:40px}.report-tab .rf>:first-child,.report-tab .rf>.rf-pair:first-child .rf-block,.report-tab .rf-pair .rf-block{margin-top:0}.report-tab .rf-block>h2{font-size:18px;line-height:24px;letter-spacing:-.01em}.report-tab .rf-block>h2+p{max-width:88ch}";
+const tabLook = ".report-tab .rf-block{margin-top:16px;padding:20px;border-radius:12px;background:var(--surface-2)}.report-tab .rf-pair{margin-top:16px;gap:16px}.report-tab .rf .rf-pair>.rf-block{border:0;background:var(--surface-2);padding:20px}.report-tab .rf .rf-glance{padding:0;background:none}.report-tab .rf .rf-glance .rf-plain{margin:0;border:0;border-radius:12px;background:var(--surface-2)}.report-tab .rf-block .rf-block{padding:0;background:none}@media(max-width:640px){.report-tab .rf-block,.report-tab .rf .rf-pair>.rf-block{padding:16px}}.report-tab .rf>:first-child,.report-tab .rf>.rf-pair:first-child .rf-block,.report-tab .rf-pair .rf-block{margin-top:0}.report-tab .rf-block>h2{font-size:18px;line-height:24px;letter-spacing:-.01em}.report-tab .rf-block>h2+p{max-width:88ch}";
 /** Charts the engine draws as text. Everything from the test is escaped there. */
 export const Chart = ({ html }: { html: string }) => <><style>{look}</style><div dangerouslySetInnerHTML={{ __html: underPage(html) }} /></>;
 /** A report nobody wrote up, such as one whose visits all failed: the engine's own page. */
@@ -189,12 +189,12 @@ function Notices({ run, info }: { run: Run; info: Stored }) {
 }
 /** Everyone at once: where each visit ended, then how the visits went and why they ended. */
 function Everyone({ html, hill }: { html: string; hill: ReactNode }) {
-  return <div data-report className="flex flex-col gap-10">{hill}{html && <TabCharts html={html} />}</div>;
+  return <div data-report className="flex flex-col gap-6">{hill}{html && <TabCharts html={html} />}</div>;
 }
 /** The grade, what moved it, how it went over time and against other sites, and every check climbOS made itself. */
 function GradeTab({ run, info, html }: { run: Run; info: Stored; html: string }) {
   const checks = (run.audit?.checks.length ?? 0) > 0;
-  return <div className="flex flex-col gap-10">{html && <TabCharts html={html} />}<SiteContext run={run} info={info} />{checks && <section id="checks" className="flex flex-col gap-4">{(html || scorecard(run)) && <h2 className={SECTION}>Every check</h2>}<Technical run={run} place={info.place} uuid={info.uuid} file={{ id: info.uuid }} /></section>}</div>;
+  return <div className="flex flex-col gap-4">{html && <TabCharts html={html} />}<SiteContext run={run} info={info} />{checks && <section id="checks" className={cx(PANEL, "flex flex-col gap-4")}>{(html || scorecard(run)) && <h2 className={SECTION}>Every check</h2>}<Technical run={run} place={info.place} uuid={info.uuid} file={{ id: info.uuid }} /></section>}</div>;
 }
 
 /** Findings a second look at the screens couldn't confirm, or that no quote and screen back up. */
@@ -317,7 +317,7 @@ export function Technical({ run, place, uuid, file }: { run: Run; place: string;
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3"><p className="min-w-0 max-w-[88ch] flex-1 basis-72 text-fg-2">{byParts(run) ? `Counted by climbOS in the ${reportWords(run).thing} itself.` : checked ? `Checked by climbOS: ${checked}.` : `Measured by climbOS on ${plural(a.pages.length, "page")} with Safari’s engine, from ${place === "mac" ? "a Mac" : "a server in the United States"}.`}{score !== null && ` Technical score: ${whole(score)} of 100. ${checked ? "These checks don’t count toward the grade." : "Only the accessibility checks count toward the grade."}`}</p>{file && a.checks.some((c) => c.area === "accessibility") && <AccessReport run={run} file={file} />}</div>
       <Chart html={`<div class=rf>${squares(run)}</div>`} />
-      <div className="divide-y divide-line-2 rounded-card border border-line-2">{ids<CheckArea>("check").map((area) => { const checks = a.checks.filter((c) => c.area === area), wrong = checks.filter((c) => c.result === "fail" || c.result === "warning").length; return checks.length > 0 && (
+      <div className="divide-y divide-line-2 rounded-card border border-line-2 bg-surface">{ids<CheckArea>("check").map((area) => { const checks = a.checks.filter((c) => c.area === area), wrong = checks.filter((c) => c.result === "fail" || c.result === "warning").length; return checks.length > 0 && (
         <details key={area} className="group/area">
           <summary className="flex min-h-12 list-none items-center gap-3 px-4 py-2 outline-offset-[-2px] hover:bg-hover [&::-webkit-details-marker]:hidden"><Icon name="chevron-right" size={11} className="text-fg-3 transition-transform group-open/area:rotate-90" /><h3 className="font-semibold">{title("check", area)}</h3><span className="ml-auto text-meta tabular-nums text-fg-2">{wrong ? `${wrong} of ${plural(checks.length, "check")} to improve` : `${plural(checks.length, "check")}, nothing to improve`}</span></summary>
           <div className="divide-y divide-line border-t border-line">{checks.map((c) => { const [icon, color, word] = results[c.result]; return <div key={c.id} className="flex items-start gap-2.5 px-4 py-3"><Icon name={icon} label={word} className={cx("mt-0.5", color)} /><div className="min-w-0"><p className="font-semibold">{c.title}{c.weight === 0 && <span className="font-normal text-fg-2"> · Not graded</span>}</p><p className="text-fg-2">{c.detail}</p>{c.examples.length > 0 && <details className="group pt-1"><summary className="flex w-fit list-none items-center gap-1.5 rounded-tiny text-sage [&::-webkit-details-marker]:hidden"><Icon name="chevron-right" size={9} className="transition-transform group-open:rotate-90" />Examples</summary><ul className="flex flex-col gap-1 pt-1 text-meta text-fg-2">{c.examples.map((x, n) => <li key={n} className="line-clamp-3 break-all">{x}</li>)}</ul></details>}</div></div>; })}</div>

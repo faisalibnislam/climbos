@@ -7,7 +7,7 @@ import { adSummary, byParts, completed, countedIn, docPart, gradeTone, inboxSumm
 import { climbable, ENDS, happy, ledges, reasons } from "@/lib/climb";
 import { lower, plural } from "@/lib/format";
 import { wordsOf, type Tab } from "@/lib/test-types";
-import { Copy, cx, Icon, Tag, textLink } from "@/ui/kit";
+import { Copy, cx, Icon, PANEL, Tag, textLink } from "@/ui/kit";
 import { AdCard } from "./ad-card";
 import { useComments } from "./comments";
 import { DocCard } from "./doc-card";
@@ -63,16 +63,16 @@ function GradeBox({ run, onOpen }: { run: Run; onOpen?: () => void }) {
 const ink = (k: KeyNumber) => { const share = k.of ? k.n / k.of : 0; return k.more === "good" ? (share >= 0.5 ? "text-sage" : k.n === 0 ? "text-red" : "text-fg") : k.more === "bad" ? (k.n === 0 ? "text-sage" : share >= 0.3 ? "text-red" : "text-fg") : "text-fg"; };
 function Numbers({ run }: { run: Run }) {
   const all = keyNumbers(run);
-  return all.length > 0 && <dl aria-label="In numbers" className="grid grid-cols-2 gap-x-6 gap-y-4 border-y border-line-2 py-4 @min-[820px]/page:grid-flow-col @min-[820px]/page:auto-cols-fr @min-[820px]/page:grid-cols-none">{all.map((k) => <div key={k.label} className="flex min-w-0 flex-col-reverse justify-end"><dt>{k.label}</dt><dd className={cx("text-[28px] font-semibold leading-[34px] tabular-nums", ink(k))}>{k.n} <span className="text-ui font-normal text-fg-2">{k.said}</span></dd></div>)}</dl>;
+  return all.length > 0 && <dl aria-label="In numbers" className={cx(PANEL, "grid grid-cols-2 gap-x-6 gap-y-4 @min-[820px]/page:grid-flow-col @min-[820px]/page:auto-cols-fr @min-[820px]/page:grid-cols-none")}>{all.map((k) => <div key={k.label} className="flex min-w-0 flex-col-reverse justify-end"><dt>{k.label}</dt><dd className={cx("text-[28px] font-semibold leading-[34px] tabular-nums", ink(k))}>{k.n} <span className="text-ui font-normal text-fg-2">{k.said}</span></dd></div>)}</dl>;
 }
 
 function Fixes({ run, id, open }: { run: Run; id: string; /** Opens the Problems tab. Missing in a quick check, which has none. */ open?: () => void }) {
   const fixes = fixFirst(run), all = run.analysis!.findings.length, n = completed(run).length, few = unnoticed(run);
   return (
-    <section aria-label="Fix these first" className="min-w-0">
+    <section aria-label="Fix these first" className={cx(PANEL, "min-w-0")}>
       <Head action={open && all > 0 && <button type="button" onClick={open} className={cx(textLink, "min-h-6 font-medium")}>{all > FIRST ? `All ${all} problems` : "See the proof"}</button>}>{fixes.length ? "Fix these first" : "Nothing to fix"}</Head>
       {few && <p className="mb-3 text-pretty">{few.advice}</p>}
-      {fixes.length ? <ol className="divide-y divide-line border-y border-line-2">{fixes.map((f, i) => { const look = severity[f.severity]; return (
+      {fixes.length ? <ol className="-mb-4 divide-y divide-line-2 border-t border-line-2">{fixes.map((f, i) => { const look = severity[f.severity]; return (
         <li key={f.id} className="flex flex-wrap items-start gap-x-3.5 gap-y-2.5 py-4">
           <span aria-hidden className="w-4 shrink-0 font-semibold tabular-nums text-fg-3">{i + 1}</span>
           <div className="min-w-0 flex-1 basis-72">
@@ -92,7 +92,7 @@ const NAMED = 5, BAR = ["bg-red", "bg-amber", "bg-leaf"];
 function Stops({ run, onEnd }: { run: Run; onEnd: (n: number) => void }) {
   const all = useMemo(() => [...ledges(run)].reverse(), [run]), most = all.reduce((n, l) => n + l.people.length, 0);
   return (
-    <section id="where-people-stopped"><Head>Where people stopped</Head>
+    <section id="where-people-stopped" className={PANEL}><Head>Where people stopped</Head>
       <ul className="flex flex-col gap-1">{all.map((l) => {
         const names = l.people.slice(0, NAMED).map((v) => v.persona.name.trim().split(/\s+/)[0]), more = l.people.length - names.length;
         const inside = <><span className="flex items-baseline justify-between gap-3"><span className="font-medium">{l.label}</span><span className="tabular-nums">{l.people.length}</span></span><span aria-hidden className="my-1.5 block h-2.5 overflow-hidden rounded-tiny bg-press"><span className={cx("block h-full rounded-tiny", BAR[l.n] ?? BAR[ENDS - 1])} style={{ width: `${(l.people.length / Math.max(1, most)) * 100}%` }} /></span><span className="block text-meta text-fg-2">{names.length ? `${names.join(", ")}${more > 0 ? ` and ${more} more` : ""}` : "Nobody"}</span></>;
@@ -103,7 +103,7 @@ function Stops({ run, onEnd }: { run: Run; onEnd: (n: number) => void }) {
 }
 function Works({ run, wide }: { run: Run; /** Alone in its row, so they stand side by side. */ wide?: boolean }) {
   const all = run.analysis!.strengths, n = completed(run).length;
-  return all.length > 0 && <section><Head>What already works</Head><ul className={wide ? "grid gap-x-12 gap-y-3 @min-[760px]/page:grid-cols-2" : "flex flex-col gap-3"}>{all.map((s) => <li key={s.title} className="flex items-start gap-2.5"><Icon name="circle-check" size={14} className="mt-[3px] text-sage" /><div className="min-w-0"><p className="font-medium">{s.title}</p><p className="text-meta text-fg-2">{s.detail}{s.visitors.length > 0 && <span className="whitespace-nowrap tabular-nums"> {s.visitors.length} of {n}.</span>}</p></div></li>)}</ul></section>;
+  return all.length > 0 && <section className={PANEL}><Head>What already works</Head><ul className={wide ? "grid gap-x-12 gap-y-3 @min-[760px]/page:grid-cols-2" : "flex flex-col gap-3"}>{all.map((s) => <li key={s.title} className="flex items-start gap-2.5"><Icon name="circle-check" size={14} className="mt-[3px] text-sage" /><div className="min-w-0"><p className="font-medium">{s.title}</p><p className="text-meta text-fg-2">{s.detail}{s.visitors.length > 0 && <span className="whitespace-nowrap tabular-nums"> {s.visitors.length} of {n}.</span>}</p></div></li>)}</ul></section>;
 }
 
 /** What each of the other tabs holds, in a line from this very test. */
@@ -116,7 +116,7 @@ function Deeper({ run, tabs, go }: { run: Run; tabs: { id: Tab; title: string }[
     compare: "This test beside another one, or a new version.",
   };
   const doors = tabs.filter((t) => line[t.id]);
-  return doors.length > 0 && <section><Head>Look deeper</Head><div className="grid gap-3 @min-[560px]/page:grid-cols-2 @min-[1000px]/page:grid-cols-4">{doors.map((t) => <button key={t.id} type="button" onClick={() => go(t.id, undefined, undefined, true)} className="flex flex-col items-stretch rounded-card border border-line-2 p-4 text-left hover:border-line-3 hover:bg-hover"><span className="flex items-center justify-between gap-2 font-semibold">{t.title}<Icon name="chevron-right" size={11} className="text-fg-3" /></span><span className="mt-1 block text-pretty text-fg-2">{line[t.id]}</span></button>)}</div></section>;
+  return doors.length > 0 && <section className="py-3"><Head>Look deeper</Head><div className="grid gap-3 @min-[560px]/page:grid-cols-2 @min-[1000px]/page:grid-cols-4">{doors.map((t) => <button key={t.id} type="button" onClick={() => go(t.id, undefined, undefined, true)} className="flex flex-col items-stretch rounded-card border border-line-2 p-4 text-left hover:border-line-3 hover:bg-hover"><span className="flex items-center justify-between gap-2 font-semibold">{t.title}<Icon name="chevron-right" size={11} className="text-fg-3" /></span><span className="mt-1 block text-pretty text-fg-2">{line[t.id]}</span></button>)}</div></section>;
 }
 /** The card of an email, an ad, a post, a document and the like: what happened to it. */
 export function KindCard({ run, open }: { run: Run; open?: (visitor: string, step: number) => void }) {
@@ -127,8 +127,8 @@ export function SummaryTab({ run, id, html, tabs, go, onEnd, watch, notices, chi
   const a = run.analysis!, w = reportWords(run), battle = run.setup.battle !== undefined, notes = resultNotes(run), has = (t: Tab) => tabs.some((x) => x.id === t), ends = !byParts(run) && !battle && climbable(run), quick = run.setup.quick, rest = quick ? withoutFixes(html) : html;
   const works = a.strengths.length > 0 && !quick;
   return (
-    <div className="flex flex-col gap-7">
-      <div id="result" className="flex flex-wrap items-start gap-x-10 gap-y-5">
+    <div className="flex flex-col gap-4">
+      <div id="result" className="mb-2 flex flex-wrap items-start gap-x-10 gap-y-5">
         <div className="min-w-0 flex-1 basis-[420px]">
           <p className="text-meta text-fg-2">{metHow(run)}, {plural(completed(run).length, w.simulated)}{run.setup.signedIn ? ", signed in" : ""}</p>
           <h2 className={cx("mt-1 text-pretty break-words font-display leading-[1.2] tracking-[-0.01em]", a.headline.length > 110 ? "text-[24px]" : "text-[28px]")}>{a.headline}</h2>
@@ -142,11 +142,11 @@ export function SummaryTab({ run, id, html, tabs, go, onEnd, watch, notices, chi
       <Numbers run={run} />
       {!battle && <Fixes run={run} id={id} open={has("findings") ? () => go("findings", undefined, undefined, true) : undefined} />}
       {/* Under the fixes, a row of its own: how visits ended beside what to keep. One of them alone has the whole row. */}
-      {!battle && (ends || works) && <div className={cx("grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-8", ends && works && "@min-[760px]/page:grid-cols-2")}>{ends && <Stops run={run} onEnd={onEnd} />}{works && <Works run={run} wide={!ends} />}</div>}
+      {!battle && (ends || works) && <div className={cx("grid grid-cols-[minmax(0,1fr)] gap-4", ends && works && "@min-[760px]/page:grid-cols-2")}>{ends && <Stops run={run} onEnd={onEnd} />}{works && <Works run={run} wide={!ends} />}</div>}
       <KindCard run={run} open={watch} />
       {rest && <TabCharts html={rest} />}
       <Deeper run={run} tabs={tabs} go={go} />
-      {!quick && !battle && a.checkWithPeople.length > 0 && <section id="ask-real-people"><Head>Ask real people</Head><p className="-mt-2 mb-3 text-fg-2">Simulated {w.many} can’t settle these.</p><ul className="flex flex-col gap-2">{a.checkWithPeople.map((q) => <li key={q} className="flex items-start gap-2.5"><Icon name="circle-question" size={14} className="mt-[3px] text-fg-3" /><span className="max-w-[88ch] text-pretty">{q}</span></li>)}</ul></section>}
+      {!quick && !battle && a.checkWithPeople.length > 0 && <section id="ask-real-people" className={PANEL}><Head>Ask real people</Head><p className="-mt-2 mb-3 text-fg-2">Simulated {w.many} can’t settle these.</p><ul className="flex flex-col gap-2">{a.checkWithPeople.map((q) => <li key={q} className="flex items-start gap-2.5"><Icon name="circle-question" size={14} className="mt-[3px] text-fg-3" /><span className="max-w-[88ch] text-pretty">{q}</span></li>)}</ul></section>}
       {children}
       <p className="text-meta text-fg-2">{overviewCaution(run) ?? w.caveat ?? "Good for finding problems, not for predicting sales or sign-ups."}</p>
     </div>
