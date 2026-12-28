@@ -103,6 +103,8 @@ export const keepAdvice = internalMutation({
   handler: async (ctx, args) => { const { r } = await held(ctx, args); await put(ctx, r._id, "advice", args.body); await ctx.db.patch(r._id, { status: "done", first: args.first.slice(0, 300), hold: undefined, error: undefined, doneAt: Date.now() }); return null; },
 });
 export const stop = internalMutation({ args: { ...which, hold: v.string(), error: v.string() }, returns: v.null(), handler: async (ctx, args) => { const { r } = await held(ctx, args); await ctx.db.patch(r._id, { status: "stopped", error: args.error.slice(0, 400), hold: undefined }); return null; } });
+/** Says why a review couldn't begin, such as a team without credit. */
+export const refuse = internalMutation({ args: { ...which, error: v.string() }, returns: v.null(), handler: async (ctx, args) => { const { r } = await found(ctx, args); if (["new", "stopped"].includes(statusOf(r))) await ctx.db.patch(r._id, { status: "stopped", hold: undefined, error: args.error.slice(0, 400) }); return null; } });
 /** Goes on with only those who have answered. */
 export const without = internalMutation({
   args: which, returns: v.null(),

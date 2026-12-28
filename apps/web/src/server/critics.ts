@@ -1,0 +1,125 @@
+// Marketing critics on the web server: starts a review, reads its page, asks the critics and keeps each answer in the backend. Nothing of a visitor test is read here.
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { after } from "next/server";
+import { z } from "zod";
+import { cut } from "@climbos/cloud/cut";
+import type { Args, Result } from "@climbos/cloud/client";
+import { inCredit } from "@climbos/cloud/money";
+import { ClaudeError, cleanSeats, criticsHtml, estimateReview, hostOf, isPrivate, LEAST_SEATS, materialOf, MOST_ABOUT, MOST_QUESTION, MOST_REVIEWED, MOST_SEATS, review, webAddress, type Advice, type CriticId, type Review, type ReviewAsk, type ReviewMaterial, type Take } from "@climbos/engine";
+import { cloud, CloudError, env } from "./cloud";
+import { lost } from "./lost";
+import { gateway } from "./people";
+import { brandOf } from "./report";
+
+type Team = Args<"web", "reviews.get">["team"];
+type Who = { token: string; team: Team };
+/** The longest one run may take, a little under what the server allows, so that it can still say that it stopped. */
+const LONGEST = 280_000, READ = 115_000;
+/** What a page usually has, for the price before it is read. */
+const USUAL = { letters: 6000, shots: 5 };
+
+const about = z.string().trim().max(MOST_ABOUT, `Keep the background under ${MOST_ABOUT.toLocaleString("en-US")} characters.`).optional().transform((t) => t || undefined);
+const asks = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("page"), url: z.string().trim().max(2000), about }),
+  z.object({ kind: z.literal("text"), form: z.enum(["email", "ad", "post", "other"]), text: z.string().trim().min(1, "Paste the text to review.").max(MOST_REVIEWED, `Keep the text under ${MOST_REVIEWED.toLocaleString("en-US")} characters.`), about }),
+  z.object({ kind: z.literal("question"), question: z.string().trim().min(1, "Type a question.").max(MOST_QUESTION, `Keep the question under ${MOST_QUESTION} characters.`), about }),
+]);
+function readAsk(given: unknown): ReviewAsk {
+  const got = asks.safeParse(given);
+  if (!got.success) throw new CloudError("invalid", got.error.issues[0]?.message ?? "Choose what to review.");
+  if (got.data.kind !== "page") return got.data;
+  const url = webAddress(got.data.url);
+  if (!url) throw new CloudError("invalid", "That isn’t a web address.");
+  if (isPrivate(url)) throw new CloudError("invalid", "That address is only reachable from your own computer or network. climbOS can only read pages that are open to the internet.");
+  return { ...got.data, url };
+}
+/** What a review is called until somebody renames it. */
+const titleOf = (a: ReviewAsk) => (a.kind === "page" ? `${hostOf(a.url).replace(/^www\./, "")}${new URL(a.url).pathname.replace(/\/$/, "")}` : (a.kind === "question" ? a.question : a.text).replace(/\s+/g, " ").trim());
+const short = (t: string, most: number) => (t.length > most ? `${cut(t, most - 1).trimEnd()}…` : t);
+const WHAT = { email: "an email", ad: "an ad", post: "a post", other: "a text" } as const;
+/** The line in Spending. The words of a text stay out of it. */
+const label = (a: ReviewAsk, critics: number) => `Reviewed ${a.kind === "page" ? short(titleOf(a), 80) : a.kind === "text" ? WHAT[a.form] : "a question"} with ${critics} critics`;
+
+export type StartReview = { team: Team; /** The form's own, so that a second press makes no second review. */ uuid: string; ask: unknown; seats: string[]; /** A project's key or a new name, for what isn't a page. */ project?: string };
+export async function startReview(token: string, p: StartReview) {
+  const who = { token, team: p.team }, ask = readAsk(p.ask), seats = cleanSeats(Array.isArray(p.seats) ? p.seats.map(String) : []);
+  if (!seats) throw new CloudError("invalid", `Choose ${LEAST_SEATS} to ${MOST_SEATS} critics.`);
+  if ((await cloud("teams.get", who)).role === "viewer") throw new CloudError("forbidden", "Viewers can’t start reviews. Ask a member to do it.");
+  const host = ask.kind === "page" ? hostOf(ask.url).replace(/^www\./, "") : p.project ? (await cloud("projects.named", { ...who, project: String(p.project).slice(0, 200) })).host : undefined, uuid = z.uuid().parse(p.uuid);
+  await cloud("reviews.create", { ...who, uuid, title: short(titleOf(ask), 100), kind: ask.kind, ask: JSON.stringify(ask), seats, ...(host ? { host } : {}) });
+  goOn(who, uuid);
+  return { uuid };
+}
+/** Another try of one that stopped. `without` leaves out whoever hasn't answered. */
+export async function reviewAgain(token: string, p: { team: Team; uuid: string; without?: boolean }) {
+  const who = { token, team: p.team }, which = { ...who, uuid: String(p.uuid) };
+  if (p.without) await cloud("reviews.without", which); else await cloud("reviews.get", which);
+  goOn(who, which.uuid);
+}
+/** The work goes on once the person has their answer, whether or not they stay. */
+const goOn = (who: Who, uuid: string) => after(() => runReview(who, uuid));
+
+/** What a review will likely take, where 1 is 100 credits. */
+export async function reviewCost(token: string, p: { team: Team; seats: number; letters: number; page: boolean }) {
+  const { use } = await cloud("teams.get", { token, team: p.team }), n = z.number().int().min(1).max(MOST_SEATS).parse(p.seats), letters = p.page ? USUAL.letters : z.number().min(0).max(100_000).parse(p.letters);
+  const e = estimateReview(use, { seats: n, letters, shots: p.page ? USUAL.shots : 0 });
+  return inCredit(e.dollars, e.requests);
+}
+
+type Seen = { url: string; title: string; text: string; shots: { id: string; device: "desktop" | "phone"; at: "top" | "down"; jpeg: string }[] };
+async function readPage(url: string): Promise<Seen> {
+  const r = await fetch(`${env("RUNNER_URL")}/look`, { method: "POST", headers: { authorization: `Bearer ${env("RENDER_SECRET")}`, "content-type": "application/json" }, body: JSON.stringify({ url }), signal: AbortSignal.timeout(READ) }).catch(() => null);
+  const got = (await r?.json().catch(() => null)) as (Seen & { error?: { code: string; message: string } }) | null;
+  if (!r?.ok || !got) throw got?.error ? new CloudError(got.error.code, got.error.message) : new CloudError("server", "The page couldn’t be read. Try again in a minute.");
+  return got;
+}
+/** Runs a review, or goes on with one that stopped. Whoever comes second, while it runs or after it, does nothing. */
+export async function runReview(who: Who, uuid: string): Promise<void> {
+  const which = { ...who, uuid }, hold = randomUUID(), mine = { ...which, hold };
+  try { if (!(await cloud("reviews.claim", mine))) return; } catch (e) {
+    // Such as no credit: said where they look, though nothing began.
+    if (!(e instanceof CloudError)) lost("review", e);
+    return void (await cloud("reviews.refuse", { ...which, error: e instanceof CloudError ? e.message : SORRY }).catch((x: unknown) => lost("review", x)));
+  }
+  try {
+    const signal = AbortSignal.timeout(LONGEST), [stored, { use }] = await Promise.all([cloud("reviews.get", which), cloud("teams.get", who)]), ask = JSON.parse(stored.ask) as ReviewAsk, pictures = new Map<string, Uint8Array>();
+    let material: ReviewMaterial;
+    if (stored.material) {
+      material = JSON.parse(stored.material) as ReviewMaterial;
+      await Promise.all(stored.shots.map(async (name) => { const url = await cloud("reviews.image", { ...which, name }), r = url ? await fetch(url, { cache: "no-store", signal }).catch(() => null) : null; if (r?.ok) pictures.set(name, new Uint8Array(await r.arrayBuffer())); }));
+    } else {
+      const files: { name: string; file: string }[] = [];
+      if (ask.kind === "page") {
+        const page = await readPage(ask.url);
+        material = { title: page.title, url: page.url, text: page.text, shots: page.shots.map(({ jpeg: _, ...s }) => s) };
+        await Promise.all(page.shots.map(async (s) => {
+          const jpeg = new Uint8Array(Buffer.from(s.jpeg, "base64")), sent = await fetch(await cloud("reviews.uploadUrl", mine), { method: "POST", headers: { "content-type": "image/jpeg" }, body: jpeg, signal });
+          if (!sent.ok) throw new CloudError("server", "The screens couldn’t be saved. Try again in a minute.");
+          pictures.set(s.id, jpeg); files.push({ name: s.id, file: ((await sent.json()) as { storageId: string }).storageId });
+        }));
+      } else material = materialOf(ask);
+      await cloud("reviews.keepPage", { ...mine, material: JSON.stringify(material), shots: files as never });
+    }
+    const seats = stored.seats as CriticId[], have = stored.takes.map((t) => JSON.parse(t.body) as Take);
+    const advice = await review({ brain: gateway(who.token, who.team, { id: `review:${uuid}`, label: label(ask, seats.length), kind: "critics" }), use, ask, material, seats, have, pictures, signal, keep: (t) => cloud("reviews.keepTake", { ...mine, critic: t.critic, body: JSON.stringify(t) }) });
+    await cloud("reviews.keepAdvice", { ...mine, body: JSON.stringify(advice), first: advice.do_first });
+  } catch (e) {
+    const known = e instanceof CloudError || e instanceof ClaudeError, late = e instanceof DOMException && e.name === "TimeoutError";
+    if (!known && !late) lost("review", e);
+    // Deleted or taken over meanwhile: then there is nobody to tell.
+    await cloud("reviews.stop", { ...mine, error: known ? (e as Error).message : late ? "This took too long. What the critics have said is kept, so try again." : SORRY }).catch(() => undefined);
+  }
+}
+const SORRY = "climbOS had a problem. Try again in a minute.";
+
+type Stored = Pick<Result<"web", "reviews.get">, "title" | "ask" | "material" | "advice" | "takes" | "seats" | "createdAt">;
+/** What the backend keeps, as the engine reads it. */
+export const reviewOf = (s: Stored): Review => { const ask = JSON.parse(s.ask) as ReviewAsk; return { title: s.title, ask, material: s.material ? (JSON.parse(s.material) as ReviewMaterial) : ask.kind === "page" ? { title: "", text: "", shots: [] } : materialOf(ask), seats: s.seats as CriticId[], takes: s.takes.map((t) => JSON.parse(t.body) as Take), verdict: s.advice ? (JSON.parse(s.advice) as Advice) : null, date: s.createdAt }; };
+/** A finished review as a file, with the team's branding and its screens inside. */
+export async function exportReview(who: Who, uuid: string, o: { pdf: boolean; timeZone?: string }) {
+  const which = { ...who, uuid }, s = await cloud("reviews.get", which);
+  if (s.status !== "done") throw new CloudError("invalid", "The review is ready when every critic has answered.");
+  const [brand, ...shots] = await Promise.all([cloud("shares.brand", { ...who, report: true }).then(brandOf), ...s.shots.map(async (name) => { const url = await cloud("reviews.image", { ...which, name }), r = url ? await fetch(url, { cache: "no-store" }).catch(() => null) : null; return [name, r?.ok ? `data:image/jpeg;base64,${Buffer.from(await r.arrayBuffer()).toString("base64")}` : undefined] as const; })]), found = new Map(shots);
+  return { html: criticsHtml(reviewOf(s), { brand, pdf: o.pdf, timeZone: o.timeZone, picture: (id) => found.get(id) }), title: s.title };
+}
