@@ -11,7 +11,7 @@ const names = (text: string, from: string) => [...text.matchAll(new RegExp(`impo
 test("no page's code knows Claude's prices or what goes into a credit", () => {
   const found = files(src).map((p) => ({ at: p.slice(src.length + 1), text: readFileSync(p, "utf8") })).filter(({ at }) => !SERVER.some((r) => r.test(at))).flatMap(({ at, text }) => [
     ...names(text, "@/lib/costs"), ...names(text, "\\./costs"),
-    ...names(text, "@climbos/cloud/money").filter((n) => ["charge", "inCredit", "SERVER", "MODELS", "costOf", "priceOf", "cost", "listening", "heldFor", "LISTENERS", "setAside", "likelyHeard"].includes(n)),
+    ...names(text, "@climbos/cloud/money").filter((n) => ["charge", "inCredit", "SERVER", "MODELS", "costOf", "priceOf", "cost", "listening", "heldFor", "LISTENERS", "setAside", "likelyHeard", "creditsOf", "feeOf", "madeOf", "ABROAD", "PROFIT"].includes(n)),
     ...names(text, "@climbos/engine").filter((n) => /^(priceOf|dollars|perVisitor|estimate\w*)\b/.test(n)),
   ].map((n) => `${at}: ${n}`));
   expect(found).toEqual([]);

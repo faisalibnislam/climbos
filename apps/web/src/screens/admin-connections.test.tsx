@@ -89,7 +89,7 @@ describe("what staff set up", () => {
     at.failed = { message: "You’re offline." };
     expect(text(draw())).toBe("You’re offline.");
   });
-  test("Admin has a tab for it", () => {
-    expect(text(renderToStaticMarkup(<Admin />))).toMatch(/Claude and cost Connections/);
+  test("Admin has a page for it", () => {
+    expect(text(renderToStaticMarkup(<Admin />))).toMatch(/System Tests Connections API and MCP/);
   });
 });

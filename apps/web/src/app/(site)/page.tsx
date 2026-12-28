@@ -11,7 +11,7 @@ import { pictures } from "@/site/made/page";
 import type { Path } from "@/site/pages";
 import { Closing, link, MadeUp, Questions, quiet, Start, wrap } from "@/site/parts";
 import { Player } from "@/site/player";
-import { dollarsOf, prices, SMALLEST, workPrices } from "@/site/prices";
+import { dollarsOf, packs, prices, SMALLEST, workPrices } from "@/site/prices";
 import { Report } from "@/site/report";
 import { asked, Facts, meta, organization, software } from "@/site/seo";
 import { btn } from "@/site/look";
@@ -32,7 +32,7 @@ const askedAt = (dollars: string, more: boolean): (readonly [string, string])[] 
 const ONE: Partial<Record<Path, number>> = { "/test/videos": 1, "/test/music-and-audio": 1, "/test/ideas-and-names": 1 };
 
 export default async function Home() {
-  const [{ buying }, sizes] = await Promise.all([openings(), prices()]), drawn = pictures(), later = arrived(), more = later.length > 0, ten = sizes[1]!, ASKED = askedAt(ten.dollars, more), works = more ? await workPrices() : {};
+  const [{ buying }, sizes] = await Promise.all([openings(), prices()]), drawn = pictures(), later = arrived(), more = later.length > 0, ten = sizes[1]!, ASKED = askedAt(ten.dollars, more), packages = await packs(), works = more ? await workPrices() : {};
   return (
     <>
       <Facts data={[organization, software, asked(ASKED)]} />
@@ -97,7 +97,7 @@ export default async function Home() {
       <section className={`${wrap} pb-20 sm:pb-32`}>
         <Prices sizes={sizes.map(({ visitors, credits, dollars }) => ({ visitors, credits, dollars }))}><h2 className="huge">Pay for tests, when you test</h2><p className="mt-6 max-w-[30rem] text-[18px] leading-7">There’s no subscription. You buy credits from ${SMALLEST}, and each test takes some as it runs. You see an estimate before you start.{!buying && " Credits aren’t on sale yet, because climbOS is still opening up."}</p><div className="mt-8"><Link href="/pricing" className={quiet}>See all prices</Link></div></Prices>
         {more && <div className="mt-12"><h3 className="font-display text-[32px] leading-9 tracking-[-0.025em]">Other tests, with 10 people</h3>
-          <ul className="mt-6 grid gap-x-8 border-t border-line-3 lg:grid-cols-2">{later.map((path) => { const w = works[path]![ONE[path] ?? 0]!; return <li key={path} className="border-b border-line-2"><Link href={path} className="flex items-baseline justify-between gap-6 py-4 hover:text-sage"><span className="text-[17px] leading-6">{w.what}</span><span className="whitespace-nowrap text-ui text-fg-2">about <span className="font-display text-[24px] leading-7 text-fg tabular-nums">{dollarsOf(w.credits[0])}</span></span></Link></li>; })}</ul></div>}
+          <ul className="mt-6 grid gap-x-8 border-t border-line-3 lg:grid-cols-2">{later.map((path) => { const w = works[path]![ONE[path] ?? 0]!; return <li key={path} className="border-b border-line-2"><Link href={path} className="flex items-baseline justify-between gap-6 py-4 hover:text-sage"><span className="text-[17px] leading-6">{w.what}</span><span className="whitespace-nowrap text-ui text-fg-2">about <span className="font-display text-[24px] leading-7 text-fg tabular-nums">{dollarsOf(w.credits[0], packages)}</span></span></Link></li>; })}</ul></div>}
       </section>
 
       <section className={`${wrap} pb-10`}>

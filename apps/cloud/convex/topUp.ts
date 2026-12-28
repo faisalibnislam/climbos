@@ -10,7 +10,7 @@ import { products, selling } from "./credits";
 import { env, fail, MINUTE } from "./lib";
 import { button, letter, p, small } from "./letters";
 import { send } from "./mail";
-import { CREDIT, creditsOf, DOLLAR, saysCredits, sold } from "./money";
+import { CREDIT, DOLLAR, saysCredits, sold } from "./money";
 import { raise, settled } from "./alerts";
 import { dayOf } from "./days";
 import { runningLow } from "./models";
@@ -68,7 +68,8 @@ export const charge = internalAction({
       const product = products()[String(t.pack)], customer = await polar(`/customers/external/${t.by}`);
       if (customer.status === 0 || customer.status >= 500) return; // tried again after the wait
       if (!product || typeof customer.data?.id !== "string") return await trouble("climbOS couldn’t find your saved card. Buy a package to save one.");
-      const made = await polar("/orders/", { customer_id: customer.data.id, product_id: product, description: `${saysCredits(creditsOf(t.pack) * CREDIT)} for climbOS, bought automatically`, metadata: { team: args.team, auto: "yes" } });
+      const brings: number = (await ctx.runQuery(internal.models.prices, {})).packs.find((p) => p.price === t.pack)!.credits;
+      const made = await polar("/orders/", { customer_id: customer.data.id, product_id: product, description: `${saysCredits(brings * CREDIT)} for climbOS, bought automatically`, metadata: { team: args.team, auto: "yes", credits: String(brings) } });
       if (made.status === 0 || made.status >= 500) return;
       if (made.status >= 400 || typeof made.data?.id !== "string") { console.error("polar draft", made.status); return await trouble("The payment service didn’t accept the order. Buy a package yourself for now."); }
       order = made.data.id;

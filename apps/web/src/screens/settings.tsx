@@ -168,12 +168,12 @@ function Credits({ t }: { t: Team }) {
         <Pad className="flex items-baseline gap-3"><span className={cx("text-figure tabular-nums", c.balance <= 0 && "text-amber")}>{credits(c.balance)}</span>{c.held > 0 && <span className="text-fg-2">{used(c.held)} set aside for tests that are running</span>}</Pad>
       </Card>
       {!c.buying && t.pays === "credit" && <Card title="Packages" note={c.paused ? "Buying is paused for a short while. The credits you have stay, so try again later." : "They aren’t on sale yet. Ask climbOS when you need more credits."}>
-        <Pad className="grid grid-cols-2 gap-2 sm:grid-cols-4">{c.packs.map((p) => <div key={p.price} className="flex flex-col gap-0.5 rounded-control border border-line-2 p-3 text-fg-2"><Package p={p} /></div>)}</Pad>
+        <Pad className="grid grid-cols-2 gap-2 sm:grid-cols-4">{c.packs.map((p) => <div key={p.price} className="flex flex-col gap-0.5 rounded-control border border-line-2 p-3 text-fg-2"><Package p={p} least={c.packs[0]!} /></div>)}</Pad>
       </Card>}
       {c.buying && role !== "owner" && <Card title="Buy credits"><Pad className="text-fg-2">Only the team’s owner buys credits. Ask them when you need more.</Pad></Card>}
       {c.buying && role === "owner" && <Card title="Buy credits" note="You pay once, and there is no subscription. Polar handles the payment and adds sales tax or VAT where it applies. Credits don’t expire.">
         <Pad className="flex flex-col gap-4">
-          <div role="radiogroup" aria-label="Package" className="grid grid-cols-2 gap-2 sm:grid-cols-4">{c.packs.map((p) => <button key={p.price} type="button" role="radio" aria-checked={p === chosen} onClick={() => setPack(p.price)} className={cx("flex flex-col gap-0.5 rounded-control border p-3 text-left", p === chosen ? "border-leaf bg-lime-soft" : "border-line-2 hover:border-line-3 hover:bg-surface-2")}><Package p={p} /></button>)}</div>
+          <div role="radiogroup" aria-label="Package" className="grid grid-cols-2 gap-2 sm:grid-cols-4">{c.packs.map((p) => <button key={p.price} type="button" role="radio" aria-checked={p === chosen} onClick={() => setPack(p.price)} className={cx("flex flex-col gap-0.5 rounded-control border p-3 text-left", p === chosen ? "border-leaf bg-lime-soft" : "border-line-2 hover:border-line-3 hover:bg-surface-2")}><Package p={p} least={c.packs[0]!} /></button>)}</div>
           <Button kind="primary" size="large" className="self-start" disabled={busy} onClick={() => void act(async () => { location.assign((await call("credits.checkout", { team, pack: chosen.price })).url); await new Promise((r) => setTimeout(r, 5000)); })}>{busy ? "Opening…" : `Buy ${limitSaid(chosen.credits / 100)} for $${chosen.price}`}</Button>
         </Pad>
       </Card>}
@@ -184,8 +184,8 @@ function Credits({ t }: { t: Team }) {
   );
 }
 /** One package: its credits, its price, and how much further a dollar goes than in the smallest. */
-export function Package({ p }: { p: { price: number; credits: number } }) {
-  const more = Math.round(p.credits / p.price) - 100;
+export function Package({ p, least }: { p: { price: number; credits: number }; /** The smallest package. */ least: { price: number; credits: number } }) {
+  const more = Math.round((p.credits / p.price / (least.credits / least.price) - 1) * 100);
   return <><span className="text-section-title tabular-nums">{p.credits.toLocaleString("en-US")}</span><span className="tabular-nums text-fg-2">${p.price}</span>{more > 0 && <span className="text-meta text-sage">{more}% more per dollar</span>}</>;
 }
 function TopUp({ c, can }: { c: Answer<"credits.history">; can: boolean }) {

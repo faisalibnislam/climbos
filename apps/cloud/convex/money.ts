@@ -12,7 +12,24 @@ export const PACKS = [10, 30, 50, 100] as const;
 /** What each brings. Of the price 50%, 45%, 40% and 25% are left once every credit is used, before Polar's fee. */
 const BRINGS: Record<number, number> = { 10: 1000, 30: 3300, 50: 6000, 100: 15_000, /* Not sold since 2026-12-24. One paid for late still brings what it did. */ 5: 500, 25: 2500 };
 export const sold = (pack: number) => (PACKS as readonly number[]).includes(pack);
-export const creditsOf = (pack: number) => BRINGS[pack] ?? 0;
+/** What Polar takes of one payment, in dollars: 5% and 50 cents. */
+export const feeOf = (price: number) => price * 0.05 + 0.5;
+/** What Polar adds for a card from outside the United States, as a part of the price. Checked with its other fees at polar.sh/docs/merchant-of-record/fees on 2026-12-28. */
+export const ABROAD = 0.015;
+/** One package taken apart, in dollars: the fee, what its credits cost climbOS, and what is left of it, also when the card is from abroad. */
+export function madeOf(price: number, profit: number | null) {
+  const credits = creditsOf(price, profit), cost = (credits * CREDIT) / 2 / DOLLAR, fee = feeOf(price);
+  return { price, credits, fee, cost, left: price - fee - cost, abroad: price - fee - price * ABROAD - cost };
+}
+/** The profit the platform owner may choose, in percent on top of what a package's credits cost climbOS. */
+export const PROFIT = { least: 0, most: 400 } as const;
+/**
+ * The credits a package brings. With a profit chosen in Admin: what is left of the price after Polar's fee pays for the credits, at $0.005 each, and the profit on top of them. Rounded down to ten.
+ * Before one is chosen, what the packages have brought since 2026-12-24. One that isn't sold any more keeps what it brought.
+ */
+export const creditsOf = (pack: number, profit?: number | null) => (profit === undefined || profit === null || !sold(pack) ? BRINGS[pack] ?? 0 : Math.floor((pack - feeOf(pack)) / (1 + profit / 100) / 0.05 + 1e-9) * 10);
+/** What a payment brings: the credits its checkout promised, as long as that could be a package of climbOS's, or today's. */
+export const promised = (said: number | undefined, pack: number, profit?: number | null) => (said !== undefined && Number.isSafeInteger(said) && said > 0 && said <= pack * 200 ? said : creditsOf(pack, profit));
 /** "3,300 credits", for a line in the books and for emails. */
 export const saysCredits = (micro: number) => { const n = Math.floor(micro / CREDIT); return `${n.toLocaleString("en-US")} ${n === 1 ? "credit" : "credits"}`; };
 

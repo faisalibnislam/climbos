@@ -275,7 +275,7 @@ describe("teams", () => {
       () => t.mutation(i.teams.setRole, { token: b.token, team: a.team, user: bob.id, role: "admin" }),
       () => t.mutation(i.keys.create, { token: b.token, team: a.team, name: "k", scopes: ["runs:read"] }),
       () => t.mutation(i.teams.setCustomKey, { token: b.token, team: a.team, key: null }),
-      () => t.mutation(i.credits.buyer, { token: b.token, team: a.team }),
+      () => t.mutation(i.credits.buyer, { token: b.token, team: a.team, pack: 30 }),
       () => t.mutation(i.teams.destroy, { token: b.token, team: a.team }),
     ]) expect(await code(change())).toBe("forbidden");
     await t.mutation(i.teams.handOver, { token: a.token, team: a.team, user: bob.id });
@@ -856,7 +856,7 @@ describe("who can do what", () => {
       () => t.mutation(i.teams.setRole, { ...as, user: other.id, role: "member" }),
       () => t.mutation(i.teams.invite, { ...as, email: "new@example.com", role: "admin" }),
       () => t.mutation(i.teams.remove, { ...as, user: other.id }),
-      () => t.mutation(i.credits.buyer, as),
+      () => t.mutation(i.credits.buyer, { ...as, pack: 30 }),
       () => t.mutation(i.topUp.allowed, as),
       () => t.mutation(i.topUp.stop, as),
       () => t.mutation(i.teams.handOver, { ...as, user: m.id }),
@@ -864,7 +864,7 @@ describe("who can do what", () => {
     ]) expect(await code(change())).toBe("forbidden");
     // The owner can.
     await t.mutation(i.teams.setRole, { token: a.token, team: a.team, user: m.id, role: "admin" });
-    expect(await code(t.mutation(i.credits.buyer, { token: a.token, team: a.team }))).toBe("ok");
+    expect(await code(t.mutation(i.credits.buyer, { token: a.token, team: a.team, pack: 30 }))).toBe("ok");
     expect(await code(t.mutation(i.teams.remove, { token: a.token, team: a.team, user: other.id }))).toBe("ok");
   });
 

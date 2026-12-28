@@ -2,13 +2,13 @@
 // The books always balance: balance = sum(ledger.amount) - sum(usage.charge).
 import { v, type ObjectType } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { budget, some } from "./bodies";
 import { caller, limit, member, note } from "./access";
 import { DAY, env, fail, MINUTE, unseal } from "./lib";
 import { GUESSES, listenOf, monthLimit, SEALED_FOR, runningLow, warnLow } from "./models";
-import { charge, cost, CREDIT, creditsOf, LISTENERS, MODELS, PACKS, saysCredits, sold } from "./money";
+import { charge, cost, CREDIT, creditsOf, LISTENERS, MODELS, PACKS, promised, saysCredits, sold } from "./money";
 import { addTo, guessedIn, listeningNow, monthNow, roomy, spentIn } from "./months";
 import { freeHold } from "./listen";
 import { job, usage } from "./schema";
@@ -34,9 +34,9 @@ export const history = internalQuery({
     const { team } = await member(ctx, args.token, args.team, "viewer");
     const entries = await ctx.db.query("ledger").withIndex("by_team", (q) => q.eq("team", team._id)).order("desc").take(50);
     const room = budget(), runs = await some(room, ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team._id).eq("deletedAt", undefined)).order("desc"), 50);
-    const low = await runningLow(ctx);
+    const low = await runningLow(ctx), profit = await profitNow(ctx);
     return {
-      balance: team.balance, held: team.held, packs: PACKS.map((price) => ({ price, credits: creditsOf(price) })), /** Nobody can buy until Polar is set up. */ buying: selling() && !low, /** Claude's budget runs low, so nobody can buy for now. */ paused: selling() && low,
+      balance: team.balance, held: team.held, packs: PACKS.map((price) => ({ price, credits: creditsOf(price, profit) })), /** Nobody can buy until Polar is set up. */ buying: selling() && !low, /** Claude's budget runs low, so nobody can buy for now. */ paused: selling() && low,
       topUp: team.topUp ? { on: team.topUp.on, pack: team.topUp.pack, below: team.topUp.below, monthLimit: team.topUp.monthLimit, problem: team.topUp.problem ?? null, payUrl: team.topUp.payUrl ?? null } : null,
       entries: entries.map((e) => ({ kind: e.kind, amount: e.amount, note: e.note, at: e.at })),
       runs: runs.filter((r) => r.charged > 0 && !r.house).map((r) => ({ uuid: r.uuid, host: r.host, charged: r.charged, at: r.date })),
@@ -227,18 +227,20 @@ export const expireHolds = internalMutation({
 // Buying credit with Polar
 
 type Products = Record<string, string>; // "10": Polar product id
+/** The profit the platform owner chose, or null for the packages from before there was a choice. */
+export const profitNow = async (ctx: QueryCtx | MutationCtx) => (await ctx.db.query("settings").first())?.prices?.profit ?? null;
 /** Nobody can buy until Polar is set up. */
 export const selling = () => Boolean(process.env.POLAR_TOKEN && PACKS.every((p) => products()[String(p)]));
 export const products = () => JSON.parse(process.env.POLAR_PRODUCTS ?? "{}") as Products;
 
 export const buyer = internalMutation({
-  args: { token: v.string(), team: v.id("teams") },
+  args: { token: v.string(), team: v.id("teams"), pack: v.number() },
   handler: async (ctx, args) => {
     // Admins spend credit; only the owner buys it.
     const { team, user } = await member(ctx, args.token, args.team, "owner");
     if (await runningLow(ctx)) fail("paused", "Buying credits is paused for a short while. Try again later. The credits you have stay.");
     await limit(ctx, `buy:${team._id}`, 20, 60 * MINUTE);
-    return { team: team._id, user: user._id, email: user.email };
+    return { team: team._id, user: user._id, email: user.email, credits: creditsOf(args.pack, await profitNow(ctx)) };
   },
 });
 
@@ -249,12 +251,12 @@ export const checkout = internalAction({
     const product = products()[String(args.pack)];
     if (!sold(args.pack)) fail("invalid", "Choose one of the packages.");
     if (!product || !selling()) fail("not_ready", "Buying credit isn’t set up yet. Contact climbOS support.");
-    const who = await ctx.runMutation(internal.credits.buyer, { token: args.token, team: args.team });
+    const who = await ctx.runMutation(internal.credits.buyer, { token: args.token, team: args.team, pack: args.pack });
     const site = process.env.SITE_URL ?? "https://climbos.app";
     const response = await fetch(`${process.env.POLAR_API ?? "https://api.polar.sh"}/v1/checkouts/`, {
       method: "POST",
       headers: { authorization: `Bearer ${env("POLAR_TOKEN")}`, "content-type": "application/json" },
-      body: JSON.stringify({ products: [product], /* The person, not the team: their card must not stay with a team they hand over, and one address is one customer at Polar. */ external_customer_id: who.user, customer_email: who.email, metadata: { team: who.team }, success_url: `${site}/app/settings/credits?paid=1` }),
+      body: JSON.stringify({ products: [product], /* The person, not the team: their card must not stay with a team they hand over, and one address is one customer at Polar. */ external_customer_id: who.user, customer_email: who.email, /* What the page promised: prices may change before the payment comes. */ metadata: { team: who.team, credits: String(who.credits) }, success_url: `${site}/app/settings/credits?paid=1` }),
     });
     const body = (await response.json().catch(() => null)) as { url?: string } | null;
     if (!response.ok || !body?.url?.startsWith("https://")) { console.error("polar checkout", response.status); fail("payment", "The payment page couldn’t be opened. Try again in a minute."); }
@@ -266,7 +268,7 @@ export const checkout = internalAction({
 const lost = (ctx: MutationCtx, order: string, paid: number) => raise(ctx, { kind: "order", key: `order:${order}`, text: `Polar order ${order} of $${(paid / 100).toFixed(2)} is paid, but its team or package isn’t known here. Find it in Polar, then give the credits by hand or refund it.`, mail: "A payment brought no credits" });
 /** Adds or takes back credit for a Polar order. The HTTP route has checked the signature. */
 export const polarOrder = internalMutation({
-  args: { order: v.string(), product: v.string(), team: v.string(), paid: v.number(), refunded: v.number(), isPaid: v.boolean(), auto: v.optional(v.boolean()) },
+  args: { order: v.string(), product: v.string(), team: v.string(), paid: v.number(), refunded: v.number(), isPaid: v.boolean(), auto: v.optional(v.boolean()), /** What its checkout promised. */ credits: v.optional(v.number()) },
   handler: async (ctx, args) => {
     let row = await ctx.db.query("orders").withIndex("by_order", (q) => q.eq("order", args.order)).unique();
     if (!row && args.isPaid) {
@@ -274,7 +276,7 @@ export const polarOrder = internalMutation({
       const teamId = ctx.db.normalizeId("teams", args.team);
       const team = teamId ? await ctx.db.get(teamId) : null;
       if (!pack || !team || team.deletedAt) return void (await lost(ctx, args.order, args.paid));
-      const credit = creditsOf(Number(pack)) * CREDIT;
+      const credit = promised(args.credits, Number(pack), await profitNow(ctx)) * CREDIT;
       if (!credit) return void (await lost(ctx, args.order, args.paid));
       const id = await ctx.db.insert("orders", { order: args.order, team: team._id, credit, price: Number(pack), paid: args.paid, refunded: 0, auto: args.auto || undefined, at: Date.now() });
       await post(ctx, { team: team._id, ref: `polar:${args.order}`, kind: "purchase", amount: credit, note: `${saysCredits(credit)}${args.auto ? ", bought automatically" : ""}` });

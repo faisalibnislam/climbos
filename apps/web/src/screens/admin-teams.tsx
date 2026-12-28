@@ -68,9 +68,8 @@ function Page({ what, cursor, last, onMore, onOpen }: { what: "people" | "teams"
     </>
   );
 }
-const LISTS = { teams: "Teams", people: "People" } as const;
-export function Lists({ text, waiting, onOpen }: { text: string; /** Someone is still typing. */ waiting: boolean; onOpen: (id: string) => void }) {
-  const [what, setWhat] = useState<"teams" | "people">("teams"), [cursors, setCursors] = useState<(string | null)[]>([null]), { data, error } = useData("admin.search", text ? { text } : null);
+export function Lists({ what = "teams", text, waiting, onOpen }: { what?: "teams" | "people"; text: string; /** Someone is still typing. */ waiting: boolean; onOpen: (id: string) => void }) {
+  const [cursors, setCursors] = useState<(string | null)[]>([null]), { data, error } = useData("admin.search", text ? { text } : null);
   if (waiting || (text && !data && !error)) return <Waiting text="Searching" />;
   if (error) return <Notice text={error.message} />;
   if (text) return (
@@ -79,23 +78,16 @@ export function Lists({ text, waiting, onOpen }: { text: string; /** Someone is 
       <Card title="People">{data!.users.length ? data!.users.map((u) => <PersonRow key={u.id} u={u} />) : <Row title={<span className="text-fg-2">No one matches</span>} />}</Card>
     </>
   );
-  return (
-    <div className="flex flex-col gap-3">
-      <div role="group" aria-label="What to list" className="flex gap-1.5">{(["teams", "people"] as const).map((id) => <Button key={id} aria-pressed={what === id} kind={what === id ? "primary" : undefined} onClick={() => { setWhat(id); setCursors([null]); }}>{LISTS[id]}</Button>)}</div>
-      <Card note={what === "teams" ? "Newest first" : "Newest first. When climbOS pays for a person, it covers every test they start."}>
-        {cursors.map((c, n) => <Page key={`${what}${c}`} what={what} cursor={c} last={n === cursors.length - 1} onMore={(next) => setCursors((all) => [...all, next])} onOpen={onOpen} />)}
-      </Card>
-    </div>
-  );
+  return <Card note={what === "teams" ? "Newest first" : "Newest first. When climbOS pays for a person, it covers every test they start."}>{cursors.map((c, n) => <Page key={`${what}${c}`} what={what} cursor={c} last={n === cursors.length - 1} onMore={(next) => setCursors((all) => [...all, next])} onOpen={onOpen} />)}</Card>;
 }
 
-const STATUS: Record<string, string> = { finished: "Finished", failed: "Didn’t work", interrupted: "Stopped early", running: "Running", queued: "Waiting", paused: "Paused", cancelled: "Stopped" };
+export const STATUS: Record<string, string> = { finished: "Finished", failed: "Didn’t work", interrupted: "Stopped early", running: "Running", queued: "Waiting", paused: "Paused", cancelled: "Stopped" };
 const KIND = { purchase: "Bought", refund: "Given back", grant: "By climbOS" } as const;
 const signed = (micro: number) => (micro < 0 ? `−${credits(-micro)}` : `+${credits(micro)}`);
 /** One team: who is in it, what it bought and used, and what staff may change. */
 export function TeamPage({ id, onBack, onCredits, onLocalMcp }: { id: string; onBack: () => void; onCredits: (t: Team) => void; onLocalMcp: (t: Team) => void }) {
   const { me } = useApp(), { data: t, error: lost } = useData("admin.team", { team: id as never }, 30_000), { error, act } = useAct(), [asks, setAsks] = useState<Asked | null>(null), change = (work: () => Promise<unknown>) => void act(async () => { await work(); again(); });
-  const back = <button type="button" onClick={onBack} className="flex items-center gap-1.5 self-start text-fg-2 hover:text-fg"><Icon name="chevron-left" size={12} />Teams and people</button>;
+  const back = <button type="button" onClick={onBack} className="flex items-center gap-1.5 self-start text-fg-2 hover:text-fg"><Icon name="chevron-left" size={12} />Teams</button>;
   if (lost) return <>{back}<Notice text={lost.message} /></>;
   if (!t) return <>{back}<Waiting text="Loading the team" /></>;
   return (

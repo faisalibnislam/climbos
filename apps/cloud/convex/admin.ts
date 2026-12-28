@@ -10,7 +10,7 @@ import { forget } from "./signIns";
 import { forget as forgetConnections } from "./connections";
 import { forgetOrigins } from "./origins";
 import { pictureOf } from "./pictures";
-import { post } from "./credits";
+import { post, selling } from "./credits";
 import { DAY, fail, isEmail, normEmail, randomToken, text } from "./lib";
 import { createTeam, inviteMail } from "./teams";
 import { CREDIT } from "./money";
@@ -29,7 +29,7 @@ export const overview = internalQuery({
     // What climbOS pays is for the platform owner's eyes.
     if (!owner) return { ...counts, money: null };
     const sum = await between(ctx, ...spans(30).now), most = await ctx.db.query("spends").withIndex("by_cost", (q) => q.eq("period", dayOf(Date.now()).slice(0, 7))).order("desc").take(10);
-    return { ...counts, money: { jobs: sum.jobs, teams: await Promise.all(most.map(async (m) => ({ id: m.team, name: (await ctx.db.get(m.team))?.name ?? "Deleted team", cost: m.cost }))), free: sum.free, cost: sum.cost, charge: sum.used } };
+    return { ...counts, money: { jobs: sum.jobs, teams: await Promise.all(most.map(async (m) => ({ id: m.team, name: (await ctx.db.get(m.team))?.name ?? "Deleted team", cost: m.cost }))), free: sum.free, cost: sum.cost, server: sum.server, tests: sum.tests, charge: sum.used } };
   },
 });
 
@@ -43,6 +43,64 @@ export const totals = internalQuery({
     const owner = isPlatformOwner((await staff(ctx, args.token)).user.email), n = Math.max(1, Math.min(180, Math.round(args.days))), span = spans(n), [now, before] = [await between(ctx, ...span.now), await between(ctx, ...span.before)];
     const counted = (d: typeof now) => ({ people: d.people, teams: d.teams, tests: d.tests, sold: d.sold, used: d.used });
     return { days: n, now: counted(now), before: counted(before), money: owner ? { now: moneyOf(now), before: moneyOf(before) } : null };
+  },
+});
+
+/** Each of the last days by itself, oldest first, for the charts. A day without anything is there too. */
+export const daily = internalQuery({
+  args: { token: v.string(), days: v.number() },
+  handler: async (ctx, args) => {
+    const owner = isPlatformOwner((await staff(ctx, args.token)).user.email), n = Math.max(1, Math.min(90, Math.round(args.days))), today = Date.now(), all: { day: string; tests: number; people: number; money: { paid: number; cost: number; server: number } | null }[] = [];
+    const rows = await ctx.db.query("days").withIndex("by_day", (q) => q.gte("day", dayOf(today - (n - 1) * DAY))).take(n * 9 + 9);
+    for (let i = n - 1; i >= 0; i--) {
+      const day = dayOf(today - i * DAY), its = rows.filter((r) => r.day === day), sum = (k: "tests" | "people" | "paid" | "cost" | "server") => its.reduce((x, r) => x + r[k], 0);
+      all.push({ day, tests: sum("tests"), people: sum("people"), money: owner ? { paid: sum("paid"), cost: sum("cost"), server: sum("server") } : null });
+    }
+    return all;
+  },
+});
+
+/** Whether each part climbOS stands on works, as far as can be told without asking it. Nothing here costs anything or leaves climbOS. */
+export const health = internalQuery({
+  args: { token: v.string() },
+  handler: async (ctx, { token }) => {
+    await staff(ctx, token);
+    const s = await ctx.db.query("settings").first(), google = await ctx.db.query("outages").first(), runner = lastSeen((await ctx.db.query("limits").withIndex("by_key", (q) => q.eq("key", "runners")).unique())?.page);
+    const mail = await ctx.db.query("outbox").take(50), broken = await ctx.db.query("alerts").withIndex("by_open", (q) => q.eq("done", undefined)).order("desc").take(50);
+    const last = await ctx.db.query("days").withIndex("by_day", (q) => q.gte("day", dayOf(Date.now() - DAY))).take(20);
+    return {
+      claude: { key: Boolean(s?.key), /** Requests answered yesterday and today. */ calls: last.reduce((n, d) => n + d.calls, 0) }, google: { key: Boolean(s?.listen?.key), restsUntil: google?.until ?? null },
+      /** When a server that plays tests was last heard of. It sleeps while there is nothing to do. */ runner: runner || null, mail: { set: Boolean(process.env.RESEND_API_KEY) && process.env.MAIL !== "off", waiting: mail.length, stuck: mail.filter((m) => m.tries > 2).length },
+      payments: selling(), signUp: Boolean(s?.openSignUp), breaking: broken.filter((b) => b.kind === "tests").length,
+    };
+  },
+});
+const lastSeen = (page: string | undefined) => { try { return Math.max(0, ...Object.values(JSON.parse(page ?? "{}") as Record<string, number>)); } catch { return 0; } };
+
+const STATES = { going: ["running", "queued", "paused"], broken: ["failed", "interrupted"] } as const;
+/** Tests of every team, newest first: those going on, those that broke, or all. What each cost is for the platform owner. */
+export const tests = internalQuery({
+  args: { token: v.string(), which: v.union(v.literal("all"), v.literal("going"), v.literal("broken")), before: v.union(v.number(), v.null()) },
+  handler: async (ctx, args) => {
+    const owner = isPlatformOwner((await staff(ctx, args.token)).user.email), room = budget(4_000_000), MOST = 30, until = args.before ?? Number.MAX_SAFE_INTEGER;
+    const found = args.which === "all" ? await some(room, ctx.db.query("runs").withIndex("by_creation_time", (q) => q.lt("_creationTime", until)).order("desc"), MOST)
+      : (await Promise.all((["cloud", "mac"] as const).flatMap((place) => STATES[args.which as "going" | "broken"].map((status) => some(room, ctx.db.query("runs").withIndex("by_status", (q) => q.eq("place", place).eq("status", status)).order("desc"), 100))))).flat().filter((r) => r._creationTime < until).sort((a, b) => b._creationTime - a._creationTime).slice(0, MOST);
+    const teams = new Map<Id<"teams">, string>(); for (const id of new Set(found.map((r) => r.team))) teams.set(id, (await ctx.db.get(id))?.name ?? "Deleted team");
+    return {
+      rows: found.filter((r) => !r.deletedAt).map((r) => ({ id: r._id, team: r.team, teamName: teams.get(r.team)!, host: r.host, subject: r.subject ?? null, title: r.name ?? r.title ?? null, status: r.status, stage: r.stage ?? null, pause: r.pause ?? null, place: r.place, source: r.source, chat: r.chat ?? null, kind: r.kind ?? "full", visitors: r.visitors, done: r.done, attempts: r.attempts, at: r.date, ended: r.updatedAt, cost: owner ? r.cost ?? null : null })),
+      next: found.length === MOST ? found.at(-1)!._creationTime : null,
+    };
+  },
+});
+
+/** What was changed, by whom, newest first, 50 at a time. */
+export const activity = internalQuery({
+  args: { token: v.string(), who: v.union(v.literal("all"), v.literal("staff")), cursor: v.union(v.string(), v.null()) },
+  handler: async (ctx, args) => {
+    await staff(ctx, args.token);
+    const page = await ctx.db.query("audit").withIndex("by_time").order("desc").paginate({ cursor: args.cursor, numItems: PAGE });
+    const rows = await Promise.all(page.page.filter((a) => args.who === "all" || /^(climbOS staff|The platform owner) \(/.test(a.what)).map(async (a) => ({ id: a._id, what: a.what, at: a.at, team: a.team ? { id: a.team, name: (await ctx.db.get(a.team))?.name ?? "Deleted team" } : null, person: a.user ? (await ctx.db.get(a.user))?.email ?? "Deleted person" : null })));
+    return { rows, next: page.isDone ? null : page.continueCursor };
   },
 });
 

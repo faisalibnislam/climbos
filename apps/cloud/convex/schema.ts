@@ -75,6 +75,10 @@ export default defineSchema({
     liveView: v.optional(v.union(v.literal("everyone"), v.literal("staff"), v.literal("nobody"))),
     /** The accounts teams may connect. Each also needs its keys in the cloud's settings. */
     connect: v.optional(v.object({ gmail: v.optional(v.boolean()), googleAds: v.optional(v.boolean()), meta: v.optional(v.boolean()) })),
+    /** The profit on top of cost that decides what a package brings, in percent, and the ones before it, newest first. Without it, the packages of 2026-12-24. */
+    prices: v.optional(v.object({ profit: v.number(), at: v.number(), before: v.array(v.object({ profit: v.union(v.number(), v.null()), until: v.number() })) })),
+    /** What climbOS pays each month however much it is used, such as hosting, in cents. */
+    bills: v.optional(v.array(v.object({ name: v.string(), cents: v.number() }))),
     /** Anyone may make an account. Off, only invited people can. */
     openSignUp: v.optional(v.boolean()),
     /** The last warning about the month's limit: how much of it was left, in percent. */

@@ -69,9 +69,9 @@ describe("when Claude's budget runs low", () => {
     await spent(t, 90, 4); expect(await begin(t, ann)).toBe("ok"); expect((await t.query(i.auth.openings, {})).buying).toBe(true);
     await spent(t, 90, 5); expect(await begin(t, ann)).toMatch(/^month: .*later/);
     expect((await t.query(i.auth.openings, {})).buying).toBe(false); expect(await t.query(i.credits.history, { token: ann.token, team: ann.team })).toMatchObject({ buying: false, paused: true });
-    expect(await said(t.mutation(i.credits.buyer, { token: ann.token, team: ann.team }))).toMatch(/^paused: /);
+    expect(await said(t.mutation(i.credits.buyer, { token: ann.token, team: ann.team, pack: 30 }))).toMatch(/^paused: /);
     await t.mutation(i.models.setMonthLimit, { token: boss.token, dollars: 200 });
-    expect(await begin(t, ann)).toBe("ok"); expect(await said(t.mutation(i.credits.buyer, { token: ann.token, team: ann.team }))).toBe("ok");
+    expect(await begin(t, ann)).toBe("ok"); expect(await said(t.mutation(i.credits.buyer, { token: ann.token, team: ann.team, pack: 30 }))).toBe("ok");
   });
   test("the owner hears of it with half, a fifth and a twentieth left, once each, and again after raising the limit", async () => {
     const t = start(), boss = await join(t, "boss@climbos.test"); await settings(t, boss.user); let n = 0;

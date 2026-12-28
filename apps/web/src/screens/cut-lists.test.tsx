@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 const answers: Record<string, unknown> = {};
 let tab = 0;
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace: () => {} }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/app/admin" }));
 vi.mock("server-only", () => ({}));
 // Admin opens on its first tab, and a static page can't be clicked.
 vi.mock("react", async (original) => { const react = await original<typeof import("react")>(); return { ...react, useState: (first: unknown) => react.useState(first === "accounts" && tab ? "claude" : first) }; });

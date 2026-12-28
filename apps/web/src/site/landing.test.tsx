@@ -13,7 +13,7 @@ import Home from "../app/(site)/page";
 import Pricing from "../app/(site)/pricing/page";
 import All from "../app/(site)/questions/page";
 import { arrived } from "./coming";
-import { dollarsOf, workPrices } from "./prices";
+import { dollarsOf, packs, workPrices } from "./prices";
 import { meta } from "./seo";
 
 const html = async (of: Promise<ReactNode>) => new Response((await prerender(await of)).prelude).text();
@@ -38,14 +38,14 @@ describe("once they can be started", () => {
   it("leads to the page of each, and says what one of each costs", async () => {
     open(); const all = await html(Home()), prices = await workPrices(), text = words(all), from = text.indexOf("Other tests, with 10 people");
     expect(from).toBeGreaterThan(0);
-    for (const path of arrived()) { expect(all, path).toContain(`href="${path}"`); expect(prices[path]!.some((r) => text.slice(from, from + 900).includes(r.what) && text.slice(from, from + 900).includes(dollarsOf(r.credits[0]))), path).toBe(true); }
+    const packages = await packs(); for (const path of arrived()) { expect(all, path).toContain(`href="${path}"`); expect(prices[path]!.some((r) => text.slice(from, from + 900).includes(r.what) && text.slice(from, from + 900).includes(dollarsOf(r.credits[0], packages))), path).toBe(true); }
   });
   it("answers whether they can hear a song, on the home page and in Questions", async () => {
     open(); for (const p of [Home, All]) { const text = words(await html(p())); expect(text).toMatch(/Do they really watch a video or hear a song\?.{0,120}reads? a description|Do they really watch a video or hear a song\? Not the way you do/); }
   });
   it("lists every kind of work on the pricing page", async () => {
     open(); const text = words(await html(Pricing())), prices = await workPrices();
-    for (const rows of Object.values(prices)) for (const r of rows) { expect(text).toContain(r.what); expect(text).toContain(dollarsOf(r.credits[0])); }
+    for (const rows of Object.values(prices)) for (const r of rows) { expect(text).toContain(r.what); expect(text).toContain(dollarsOf(r.credits[0], await packs())); }
   });
   it("sends people who want to beat a competitor to the battle", async () => { open(); expect(words(await html(Home()))).toContain("Battle your competitors"); });
 });

@@ -7,7 +7,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { caller, member, note, onlyOwner, platformOwner, platformOwners } from "./access";
 import { fail, seal } from "./lib";
 import { addUp, guessedIn, listeningNow, monthNow, roomy, spentIn } from "./months";
-import { DOLLAR, LISTENER, LISTENERS, MODELS } from "./money";
+import { ABROAD, CREDIT, creditsOf, DOLLAR, LISTENER, LISTENERS, madeOf, MODELS, PACKS, PROFIT, SERVER } from "./money";
 import { tryAgain } from "./listen";
 import { modelUse } from "./schema";
 import { customKeyAllowed } from "./teams";
@@ -218,6 +218,54 @@ export const setMonthLimit = internalMutation({
     if (!Number.isFinite(dollars) || dollars < 1 || dollars > 100_000) fail("invalid", "Use an amount from $1 to $100,000.");
     await change(ctx, me.user._id, { monthLimit: Math.round(dollars * DOLLAR), warned: undefined });
     await note(ctx, `climbOS staff (${me.user.email}) set the monthly limit at Anthropic to $${Math.round(dollars * 100) / 100}`, { user: me.user._id });
+  },
+});
+
+/** What the packages bring today, for the public website and for a top-up. */
+export const prices = internalQuery({
+  args: {}, returns: v.object({ packs: v.array(v.object({ price: v.number(), credits: v.number() })) }),
+  handler: async (ctx) => { const profit = (await ctx.db.query("settings").first())?.prices?.profit; return { packs: PACKS.map((price) => ({ price, credits: creditsOf(price, profit) })) }; },
+});
+/** What the owner asked for on 2026-12-28: offered until a profit is chosen. */
+const ASKED = 20;
+/**
+ * For Admin's Prices page: how each package is made up with this profit, or the one in use, the profits before it, and the bills that come every month.
+ * Worked out here, because what goes into a credit stands in no page's code: anybody can download that.
+ */
+export const pricing = internalQuery({
+  args: { token: v.string(), profit: v.optional(v.number()) },
+  handler: async (ctx, { token, profit }) => {
+    await onlyOwner(ctx, token);
+    const s = await ctx.db.query("settings").first(), now = s?.prices, tries = Math.min(PROFIT.most, Math.max(PROFIT.least, profit ?? now?.profit ?? ASKED));
+    return {
+      profit: now?.profit ?? null, since: now?.at ?? null, before: now?.before ?? [], bills: s?.bills ?? [],
+      /** With the profit that was asked about. */ tries, ...PROFIT, packs: PACKS.map((price) => ({ ...madeOf(price, tries), today: creditsOf(price, now?.profit) })),
+      /** What one credit costs climbOS and what a thousand requests take of the servers, in dollars; what a foreign card adds, in percent. */ credit: CREDIT / 2 / DOLLAR, servers: (SERVER * 1000) / DOLLAR, abroad: ABROAD * 100,
+    };
+  },
+});
+/** Packages bought from now on bring what this profit leaves. Credits people have keep their worth, and a checkout that is open brings what it said. */
+export const setProfit = internalMutation({
+  args: { token: v.string(), profit: v.number() }, returns: v.null(),
+  handler: async (ctx, { token, profit }) => {
+    const me = await platformOwner(ctx, token);
+    if (!Number.isFinite(profit) || profit < PROFIT.least || profit > PROFIT.most) fail("invalid", `Use a profit from ${PROFIT.least} to ${PROFIT.most} percent.`);
+    const now = (await ctx.db.query("settings").first())?.prices, next = Math.round(profit * 10) / 10;
+    if (now?.profit === next) return null;
+    await change(ctx, me.user._id, { prices: { profit: next, at: Date.now(), before: [{ profit: now?.profit ?? null, until: Date.now() }, ...(now?.before ?? [])].slice(0, 20) } });
+    await note(ctx, `climbOS staff (${me.user.email}) set the profit on packages to ${next}%`, { user: me.user._id });
+    return null;
+  },
+});
+const BILLS = 20;
+export const setBills = internalMutation({
+  args: { token: v.string(), bills: v.array(v.object({ name: v.string(), cents: v.number() })) }, returns: v.null(),
+  handler: async (ctx, { token, bills }) => {
+    const me = await platformOwner(ctx, token), list = bills.map((b) => ({ name: b.name.trim().slice(0, 60), cents: Math.round(b.cents) }));
+    if (list.length > BILLS || list.some((b) => !b.name || !Number.isSafeInteger(b.cents) || b.cents < 0 || b.cents > 10_000_000)) fail("invalid", "Give each bill a name and an amount up to $100,000.");
+    await change(ctx, me.user._id, { bills: list });
+    await note(ctx, `climbOS staff (${me.user.email}) changed the monthly bills to $${(list.reduce((n, b) => n + b.cents, 0) / 100).toFixed(2)}`, { user: me.user._id });
+    return null;
   },
 });
 
