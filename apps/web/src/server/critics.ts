@@ -58,7 +58,9 @@ export async function startReview(token: string, p: StartReview) {
 export async function reviewAgain(token: string, p: { team: Team; uuid: string; without?: boolean }) {
   const who = { token, team: p.team }, which = { ...who, uuid: String(p.uuid) };
   if (p.without) await cloud("reviews.without", which); else await cloud("reviews.get", which);
-  goOn(who, which.uuid);
+  // Taken before the answer, so that the page finds it at work and hears at once why it can't go on.
+  const hold = randomUUID();
+  if (await cloud("reviews.claim", { ...which, hold })) after(() => runReview(who, which.uuid, hold));
 }
 /** The work goes on once the person has their answer, whether or not they stay. */
 const goOn = (who: Who, uuid: string) => after(() => runReview(who, uuid));
@@ -73,9 +75,9 @@ export async function reviewCost(token: string, p: { team: Team; seats: number; 
 type Seen = { url: string; title: string; text: string; shots: { id: string; device: "desktop" | "phone"; at: "top" | "down"; jpeg: string }[] };
 const readPage = (url: string) => readBy<Seen>({ url }, "The page couldn’t be read. Try again in a minute.");
 /** Runs a review, or goes on with one that stopped. Whoever comes second, while it runs or after it, does nothing. */
-export async function runReview(who: Who, uuid: string): Promise<void> {
-  const which = { ...who, uuid }, hold = randomUUID(), mine = { ...which, hold };
-  try { if (!(await cloud("reviews.claim", mine))) return; } catch (e) {
+export async function runReview(who: Who, uuid: string, taken?: string): Promise<void> {
+  const which = { ...who, uuid }, hold = taken ?? randomUUID(), mine = { ...which, hold };
+  if (!taken) try { if (!(await cloud("reviews.claim", mine))) return; } catch (e) {
     // Such as no credit: said where they look, though nothing began.
     if (!(e instanceof CloudError)) lost("review", e);
     return void (await cloud("reviews.refuse", { ...which, error: e instanceof CloudError ? e.message : SORRY }).catch((x: unknown) => lost("review", x)));
@@ -100,7 +102,7 @@ export async function runReview(who: Who, uuid: string): Promise<void> {
       await cloud("reviews.keepPage", { ...mine, material: JSON.stringify(material), shots: files as never });
     }
     const seats = stored.seats as CriticId[], have = stored.takes.map((t) => JSON.parse(t.body) as Take);
-    const advice = await review({ brain: gateway(who.token, who.team, { id: `review:${uuid}`, label: label(ask, seats.length), kind: "critics" }), use, ask, material, seats, have, pictures, signal, keep: (t) => cloud("reviews.keepTake", { ...mine, critic: t.critic, body: JSON.stringify(t) }) });
+    const advice = await review({ brain: gateway(who.token, who.team, { id: `review:${uuid}`, label: label(ask, seats.length), kind: "critics" }), use, ask, material, seats, have, pictures, signal, keep: async (t) => { const store = () => cloud("reviews.keepTake", { ...mine, critic: t.critic, body: JSON.stringify(t) }); /* It is paid for, so it is offered twice. */ await store().catch(async (e: unknown) => { if (e instanceof CloudError && e.code !== "server") throw e; await new Promise((go) => setTimeout(go, 500)); await store(); }); } });
     await cloud("reviews.keepAdvice", { ...mine, body: JSON.stringify(advice), first: advice.do_first });
   } catch (e) {
     const known = e instanceof CloudError || e instanceof ClaudeError, late = e instanceof DOMException && e.name === "TimeoutError";

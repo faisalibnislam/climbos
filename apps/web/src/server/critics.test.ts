@@ -86,6 +86,15 @@ describe("when something goes wrong", () => {
     db.fail = null; await custom["critics.again"](ask, { team, uuid: UUID } as never); await run(); expect(db.looks).toBe(1); expect(db.sent.at(-2)!.words).toContain("image");
   });
   test("two presses run it once", async () => { await begin(); await custom["critics.again"](ask, { team, uuid: UUID } as never); await run(); expect(db.sent).toHaveLength(3); });
+  test("trying again has begun when the answer comes, and says at once why it can't", async () => {
+    db.fail = () => new Error("bug"); await begin(); await run(); db.fail = null; await custom["critics.again"](ask, { team, uuid: UUID } as never); expect(db.row!.status).toBe("working"); await run(); expect(db.row!.status).toBe("done");
+    const { CloudError } = await import("./cloud"), was = fake["reviews.claim"]!; db.row!.status = "stopped"; fake["reviews.claim"] = () => { throw new CloudError("credit", "This team has no credits left."); };
+    try { expect(await said(custom["critics.again"](ask, { team, uuid: UUID } as never))).toBe("This team has no credits left."); expect(later).toHaveLength(0); } finally { fake["reviews.claim"] = was; }
+  });
+  test("an answer that couldn't be stored is offered once more before it is given up", async () => {
+    const was = fake["reviews.keepTake"]!; let n = 0; fake["reviews.keepTake"] = (a) => { if (n++ === 0) throw new Error("busy"); return was(a); };
+    try { await begin(); await run(); expect(db.row!.status).toBe("done"); expect(db.sent).toHaveLength(3); } finally { fake["reviews.keepTake"] = was; }
+  });
   test("what the runner says of a page that didn't open reaches the person", async () => {
     vi.stubGlobal("fetch", async () => Response.json({ error: { code: "closed", message: "The page didn’t open. The server answered with error 404." } }, { status: 400 }));
     await begin({ ask: { kind: "page", url: "shop.example" } }); await run(); expect(db.row!.error).toBe("The page didn’t open. The server answered with error 404."); expect(db.sent).toHaveLength(0);

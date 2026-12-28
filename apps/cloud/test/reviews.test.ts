@@ -167,3 +167,28 @@ describe("afterwards", () => {
     expect(lines.filter((l) => l.kind === "critics")).toMatchObject([{ label: "Reviewed shop.example with 2 critics", calls: 3 }]);
   });
 });
+
+describe("when the tool is closed again, and tidying up", () => {
+  test("a link can still be turned off and a review deleted, and nothing else can be done", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), r = await done(t, ann), { share } = await t.mutation(i.reviews.share, { ...r, on: true }); await t.run((c) => c.db.patch(ann.team, { doors: {} }));
+    expect((await t.query(i.shares.listed, at(ann))).links).toMatchObject([{ id: A, kind: "review", title: "shop.example", url: `https://climbos.test/r/${share}` }]);
+    expect(await said(t.query(i.reviews.get, r))).toBe(CLOSED); expect(await said(t.mutation(i.reviews.share, { ...r, on: true }))).toBe(CLOSED);
+    await t.mutation(i.reviews.share, { ...r, on: false }); expect(await t.query(i.reviews.view, { share: share!, host: null })).toBeNull(); expect((await t.query(i.shares.listed, at(ann))).links).toEqual([]);
+    await t.mutation(i.reviews.remove, r); expect(await count(t)).toEqual([0, 0, 0, 0]);
+  });
+  test("a project's reviews and brief go together without touching its tests; what others made needs an admin", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), mia = await join(t, "mia@x.test", { into: ann }), leo = await join(t, "leo@x.test", { into: ann }), drop = (who: Who, host = "shop.example") => said(t.mutation(i.reviews.removeSite, { ...at(who), host }));
+    await done(t, mia); await done(t, mia, { uuid: B, host: "other.example" }); await t.mutation(i.briefs.type, { ...at(mia), host: "shop.example", part: "sells", text: "Rings" });
+    await t.run((c) => c.db.insert("projects", { team: ann.team, host: "shop.example", pinned: true, updatedAt: 1 } as never));
+    expect(await drop(leo)).toMatch(/^forbidden/); expect(await drop(mia)).toBe("ok"); await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await t.query(i.reviews.list, at(ann))).reviews.map((x) => x.host)).toEqual(["other.example"]); expect(await t.run((c) => c.db.query("briefs").collect())).toEqual([]); expect(await t.run((c) => c.db.query("projects").collect())).toHaveLength(1);
+    await t.mutation(i.briefs.type, { ...at(mia), host: "shop.example", part: "sells", text: "Rings" }); expect(await drop(leo)).toMatch(/^forbidden/); expect(await drop(ann)).toBe("ok");
+  });
+  test("a project that was only a name goes with them when it has no tests", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), { host } = await t.mutation(i.projects.named, { ...at(ann), project: "Spring sale" }); await done(t, ann, { host }); await t.mutation(i.reviews.removeSite, { ...at(ann), host }); expect(await t.run((c) => c.db.query("projects").collect())).toEqual([]);
+  });
+  test("deleting a project needs an admin when a colleague wrote its brief", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), mia = await join(t, "mia@x.test", { into: ann }); await t.mutation(i.briefs.type, { ...at(ann), host: "shop.example", part: "sells", text: "Rings" });
+    expect(await said(t.mutation(i.projects.remove, { ...at(mia), hosts: ["shop.example"] }))).toMatch(/^forbidden/); expect(await said(t.mutation(i.projects.remove, { ...at(ann), hosts: ["shop.example"] }))).toBe("ok");
+  });
+});

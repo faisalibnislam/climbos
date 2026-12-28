@@ -4,9 +4,11 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { atLeast, limit, member, type Role } from "./access";
+import { dropBrief, othersBrief } from "./briefs";
 import { doorsOf } from "./doors";
-import { fail, HOUR, MINUTE, randomToken, text } from "./lib";
+import { fail, HOUR, MINUTE, normHost, randomToken, text } from "./lib";
 import { calledAll, calledIn, mustExist } from "./named";
+import { isNamed } from "./namedRules";
 import { hasRoom } from "./runs";
 import { reviewKind } from "./schema";
 import { brandOf } from "./shares";
@@ -30,6 +32,12 @@ export async function within(ctx: Ctx, token: string, team: Id<"teams">, least: 
 const which = { token: v.string(), team: v.id("teams"), uuid: v.string() };
 async function found(ctx: Ctx, args: { token: string; team: Id<"teams">; uuid: string }, least: Role = "member") {
   const m = await within(ctx, args.token, args.team, least), r = await ctx.db.query("reviews").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
+  if (!r || r.team !== m.team._id) fail("not_found", "That review doesn’t exist.");
+  return { ...m, r };
+}
+/** A review of the team, whether or not it still has the tool. */
+async function owned(ctx: Ctx, args: { token: string; team: Id<"teams">; uuid: string }, least: Role = "member") {
+  const m = await member(ctx, args.token, args.team, least), r = await ctx.db.query("reviews").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
   if (!r || r.team !== m.team._id) fail("not_found", "That review doesn’t exist.");
   return { ...m, r };
 }
@@ -146,18 +154,31 @@ export const image = internalQuery({
 async function fileOf(ctx: QueryCtx, r: Review, name: string) { const s = (await shots(ctx, r._id)).find((x) => x.name === name); return s ? await ctx.storage.getUrl(s.file) : null; }
 
 export const rename = internalMutation({ args: { ...which, title: v.string() }, returns: v.null(), handler: async (ctx, args) => { const { r } = await found(ctx, args); await ctx.db.patch(r._id, { title: text(args.title.replace(/\s+/g, " "), "The name", 120) }); return null; } });
+/** Even when the tool is closed for the team again: what it made is still its own to delete. */
 export const remove = internalMutation({
   args: which, returns: v.null(),
-  handler: async (ctx, args) => { const { r, user, role } = await found(ctx, args); if (r.by !== user._id && !atLeast(role, "admin")) fail("forbidden", "Someone else made this review. Ask the owner or an admin to delete it."); await erase(ctx, r); return null; },
+  handler: async (ctx, args) => { const { r, user, role } = await owned(ctx, args); if (r.by !== user._id && !atLeast(role, "admin")) fail("forbidden", "Someone else made this review. Ask the owner or an admin to delete it."); await erase(ctx, r); return null; },
+});
+/** Deletes a project's reviews and its business brief. Its visitor tests stay, and so does the project while it has any. */
+export const removeSite = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), host: v.string() }, returns: v.null(),
+  handler: async (ctx, args) => {
+    const { team, user, role } = await member(ctx, args.token, args.team), host = normHost(args.host);
+    if (!atLeast(role, "admin") && ((await othersReview(ctx, team._id, host, user._id)) || (await othersBrief(ctx, team._id, host, user._id)))) fail("forbidden", "Someone else worked on this too. Ask the owner or an admin to delete it.");
+    await dropReviews(ctx, team._id, host, Date.now()); await dropBrief(ctx, team._id, host);
+    if (isNamed(host) && !(await ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host).eq("deletedAt", undefined)).first())) { const p = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host)).unique(); if (p) await ctx.db.delete(p._id); }
+    return null;
+  },
 });
 /** Turns the link of a finished review on or off. Viewers may share, as they may a report. */
 export const share = internalMutation({
   args: { ...which, on: v.boolean() }, returns: v.object({ share: v.union(v.string(), v.null()), host: v.union(v.string(), v.null()) }),
   handler: async (ctx, args) => {
-    const { r, team } = await found(ctx, args, "viewer"), host = team.domain?.verified ? team.domain.host : null;
+    // Turning a link off works for a team that no longer has the tool.
+    const { r, team } = args.on ? await found(ctx, args, "viewer") : await owned(ctx, args, "viewer"), host = team.domain?.verified ? team.domain.host : null;
     if (args.on && r.status !== "done") fail("invalid", "Share the review when it is done.");
     const token = args.on ? r.share ?? randomToken(24) : undefined;
-    if (token !== r.share) await ctx.db.patch(r._id, { share: token });
+    if (token !== r.share) await ctx.db.patch(r._id, { share: token, sharedAt: token ? Date.now() : undefined });
     return { share: token ?? null, host };
   },
 });

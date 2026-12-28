@@ -9,14 +9,14 @@ import { readBy } from "./look";
 import { act, gateway, plainly } from "./people";
 
 const SORRY = "The website couldn’t be read. Try again in a minute.";
-/** The longest the writing may take. With the reading it stays under what the server allows. */
-const WRITE = 90_000;
-const read = async (host: string) => (await readBy<{ pages: SitePage[] }>({ url: `https://${host}`, pages: BRIEF_PAGES }, SORRY)).pages;
+/** The longest reading and writing may take together, a little under what the server allows, so that the place is always given back. */
+const LONGEST = 280_000;
+const read = async (host: string, until: AbortSignal) => (await readBy<{ pages: SitePage[] }>({ url: `https://${host}`, pages: BRIEF_PAGES }, SORRY, until)).pages;
 /** A project is kept without "www.", and some websites only answer with it. */
-async function pagesOf(host: string): Promise<SitePage[]> {
-  try { return await read(host); } catch (e) {
+async function pagesOf(host: string, until: AbortSignal): Promise<SitePage[]> {
+  try { return await read(host, until); } catch (e) {
     if (!(e instanceof CloudError) || e.code !== "closed" || host.startsWith("www.")) throw e;
-    return await read(`www.${host}`).catch(() => { throw e; });
+    return await read(`www.${host}`, until).catch(() => { throw e; });
   }
 }
 
@@ -28,7 +28,7 @@ export async function draftFor(token: string, p: { team: Args<"web", "briefs.get
   const hold = randomUUID();
   if (!(await cloud("briefs.begin", { ...which, hold }))) throw new CloudError("busy", "Somebody in your team is drafting this brief now.");
   try {
-    const pages = await pagesOf(p.host), draft = await plainly(() => draftBrief(gateway(token, p.team, act("critics", `Drafted the brief of ${p.host}`)), use.prepare, pages, AbortSignal.timeout(WRITE)));
+    const until = AbortSignal.timeout(LONGEST), pages = await pagesOf(p.host, until), draft = await plainly(() => draftBrief(gateway(token, p.team, act("critics", `Drafted the brief of ${p.host}`)), use.prepare, pages, until));
     await cloud("briefs.keep", { ...which, hold, draft: JSON.stringify(draft) });
   } catch (e) {
     await cloud("briefs.release", { ...which, hold }).catch(() => undefined);

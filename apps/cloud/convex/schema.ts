@@ -535,7 +535,7 @@ export default defineSchema({
   reviews: defineTable({
     team: v.id("teams"), uuid: v.string(), title: v.string(), kind: reviewKind, /** The project it belongs to, if any. */ host: v.optional(v.string()), seats: v.array(v.string()),
     status: v.union(v.literal("new"), v.literal("working"), v.literal("done"), v.literal("stopped")), /** Who runs it now, and until when nobody else may. */ hold: v.optional(v.object({ id: v.string(), until: v.number() })), error: v.optional(v.string()),
-    answered: v.number(), /** What to do first, for the list. */ first: v.optional(v.string()), by: v.id("users"), createdAt: v.number(), doneAt: v.optional(v.number()), /** Its link, while it is shared. */ share: v.optional(v.string()),
+    answered: v.number(), /** What to do first, for the list. */ first: v.optional(v.string()), by: v.id("users"), createdAt: v.number(), doneAt: v.optional(v.number()), /** Its link, while it is shared, and since when. */ share: v.optional(v.string()), sharedAt: v.optional(v.number()),
   }).index("by_uuid", ["uuid"]).index("by_team", ["team", "createdAt"]).index("by_site", ["team", "host", "createdAt"]).index("by_share", ["share"]),
   /** "ask", "material", "take:<critic>" and "advice", each as JSON. */
   reviewParts: defineTable({ review: v.id("reviews"), key: v.string(), body: v.string() }).index("by_review", ["review", "key"]),

@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import sharp from "sharp";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { Doors } from "../src/doors.ts";
-import { Looks } from "../src/look.ts";
+import { LookError, Looks } from "../src/look.ts";
 import { startProxy, type Proxy } from "../src/net.ts";
 import { serve } from "../src/server.ts";
 import { server, type Answer } from "./site.ts";
@@ -22,6 +22,7 @@ beforeAll(async () => {
     if (path === "/slow") return { ...html("Late"), wait: 9000 };
     if (path === "/home") return html(`<nav>${["blog", "broken", "team", "news", "about", "jobs"].map((x) => `<a href="/${x}">${x}</a>`).join(" ")}<a href="https://elsewhere.example/">Else</a></nav><h1>Bracelets</h1><p><a href="/pricing">Prices</a></p>`);
     if (["/blog", "/team", "/news", "/about", "/jobs", "/pricing"].includes(path)) return html(`<p>All of ${path.slice(1)}</p>`);
+    if (path === "/slow-phone") return { ...html("<h1>Rings</h1>"), ...(/Mobile/.test(String(r.headers["user-agent"])) ? { wait: 9000 } : {}) };
     if (path === "/lagging") return html('<nav><a href="/slow">About</a></nav><h1>Rings</h1>');
     return { status: 404, body: "No" };
   });
@@ -71,3 +72,14 @@ test("a website whose first page doesn't open can't be read, and more than five 
 test("a page that keeps it waiting past its time costs only that page", async () => {
   expect((await new Looks(proxy, { longest: 5500 }).site(`${web.base}/lagging`, 5)).map((p) => p.url)).toEqual([`${web.base}/lagging`]);
 }, 60_000);
+test("a page that is slow on a phone is still read from the computer", async () => {
+  const seen = await new Looks(proxy, { longest: 7000 }).page(`${web.base}/slow-phone`); expect(seen.text).toContain("Rings"); expect(seen.shots.map((s) => s.device)).toEqual(["desktop"]);
+}, 60_000);
+test("a long read keeps the connection alive, and an error then comes in the answer", async () => {
+  const slow = { page: async (url: string) => { await new Promise((r) => setTimeout(r, 350)); if (url === "bad") throw new LookError("closed", "The page didn’t open."); return { url }; } } as unknown as Looks, own = await serve({} as never, null, "render", 0, null, null, slow, 100);
+  try {
+    const ask = async (url: string) => { const r = await fetch(`http://127.0.0.1:${(own.address() as AddressInfo).port}/look`, { method: "POST", headers: { authorization: "Bearer render" }, body: JSON.stringify({ url }) }); return { status: r.status, text: await r.text() }; };
+    const good = await ask("good"); expect(good.text).toMatch(/^\s{2,}\{/); expect(JSON.parse(good.text)).toEqual({ url: "good" });
+    expect(JSON.parse((await ask("bad")).text)).toEqual({ error: { code: "closed", message: "The page didn’t open." } });
+  } finally { own.close(); }
+});

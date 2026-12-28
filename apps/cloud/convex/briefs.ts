@@ -11,8 +11,8 @@ import { within } from "./reviews";
 import { hasRoom } from "./runs";
 
 type Ctx = QueryCtx | MutationCtx;
-/** How long whoever drafts has it to themselves. */
-const HELD = 3 * MINUTE;
+/** How long whoever drafts has it to themselves: longer than the web server may work on one request, so nobody pays for a second draft while the first is being written. */
+const HELD = 6 * MINUTE;
 const where = { token: v.string(), team: v.id("teams"), host: v.string() }, part = v.string();
 const rowOf = (ctx: Ctx, team: Id<"teams">, host: string) => ctx.db.query("briefs").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host)).unique();
 const known = (id: string): BriefId => BRIEF.find((p) => p.id === id)?.id ?? fail("invalid", "That part doesn’t exist.");
@@ -88,4 +88,6 @@ export const keep = internalMutation({
   },
 });
 export const release = internalMutation({ args: { ...where, hold: v.string() }, returns: v.null(), handler: async (ctx, args) => { const f = await found(ctx, args); if (f.row?.hold?.id === args.hold) await ctx.db.patch(f.row._id, { hold: undefined }); return null; } });
+/** Whether someone else wrote last in this project's brief. */
+export const othersBrief = async (ctx: QueryCtx, team: Id<"teams">, host: string, me: Id<"users">) => { const row = await rowOf(ctx, team, host); return row !== null && row.by !== me && briefTold(readOf(row)) !== ""; };
 export async function dropBrief(ctx: MutationCtx, team: Id<"teams">, host: string) { const row = await rowOf(ctx, team, host); if (row) await ctx.db.delete(row._id); }

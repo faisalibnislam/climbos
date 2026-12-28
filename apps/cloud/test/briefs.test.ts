@@ -62,8 +62,8 @@ describe("a draft", () => {
     expect(await brief(t, ann)).toMatchObject({ sells: { text: "Charms", by: "person", suggested: { text: "Bracelets" } }, tone: { text: "Warm", by: "site" } });
     await t.mutation(i.briefs.settle, { ...at(ann), part: "sells", use: true }); expect((await brief(t, ann)).sells).toMatchObject({ text: "Bracelets", by: "site" });
   });
-  test("can be taken over after three minutes, and the late one is dropped", async () => {
-    const t = start(), ann = await join(t, "ann@x.test"); await t.mutation(i.briefs.begin, { ...at(ann), hold: "h1" }); vi.setSystemTime(NOW + 3 * MINUTE + 1);
+  test("can be taken over once nobody can still be at it, and the late one is dropped", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"); await t.mutation(i.briefs.begin, { ...at(ann), hold: "h1" }); vi.setSystemTime(NOW + 5 * MINUTE); expect(await t.mutation(i.briefs.begin, { ...at(ann), hold: "early" })).toBe(false); vi.setSystemTime(NOW + 6 * MINUTE + 1);
     expect((await t.query(i.briefs.get, at(ann))).drafting).toBe(false); expect(await t.mutation(i.briefs.begin, { ...at(ann), hold: "h2" })).toBe(true);
     expect(await said(t.mutation(i.briefs.keep, { ...at(ann), hold: "h1", draft: draft({ sells: line("Late") }) }))).toMatch(/^gone/); expect(await brief(t, ann)).toEqual({});
   });

@@ -39,6 +39,10 @@ describe("a draft", () => {
   });
   test("a busy runner isn't asked twice", async () => { replies = [{ status: 503, body: { error: { code: "busy", message: "climbOS is reading other pages. Try again in a minute." } } }]; await expect(draftFor("t", ask)).rejects.toThrow("reading other pages"); expect(looked).toHaveLength(1); });
   test("whose answer can't be used frees the place too", async () => { db.answer = { ...good, sells: { ...good.sells, quote: "Made up" } }; await expect(draftFor("t", ask)).rejects.toThrow(); expect(db.kept).toEqual([]); expect(db.asked.at(-1)).toBe("briefs.release"); });
+  test("has one end for reading and writing together, well before the server's own", async () => {
+    const ends: (AbortSignal | undefined)[] = [], real = AbortSignal.timeout, asked: number[] = []; AbortSignal.timeout = (ms) => { asked.push(ms); return real.call(AbortSignal, ms); }; const f = globalThis.fetch; vi.stubGlobal("fetch", async (u: string, o: Any) => { ends.push(o.signal); return f(u, o); });
+    try { replies.unshift(closed); await draftFor("t", ask); } finally { AbortSignal.timeout = real; } expect(Math.max(...asked)).toBeLessThanOrEqual(280_000); expect(asked).toContain(280_000); expect(ends).toHaveLength(2); expect(ends.every(Boolean)).toBe(true);
+  });
   test("isn't written twice at once, and needs a website", async () => {
     db.begin = false; await expect(draftFor("t", ask)).rejects.toThrow("Somebody in your team is drafting this brief now."); expect(looked).toEqual([]);
     db.website = false; await expect(draftFor("t", ask)).rejects.toThrow("has no website"); expect(db.asked.filter((f) => f === "briefs.release")).toEqual([]);

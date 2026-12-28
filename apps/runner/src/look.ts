@@ -84,7 +84,8 @@ export class Looks {
         }
       } catch (e) {
         // The phone is a second opinion. A page that only opened on a computer can still be reviewed.
-        if (device === "desktop" || late.aborted) throw e;
+        if (device === "desktop") throw e;
+        if (late.aborted) break;
       } finally { await b?.close().catch(() => {}); place.leave(); }
     }
     if (!seen.text.trim() && !seen.shots.length) throw new CannotOpen("The page couldn’t be read.");

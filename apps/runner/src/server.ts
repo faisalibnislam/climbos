@@ -63,7 +63,17 @@ export async function pdf(html: string): Promise<Buffer> {
   } finally { await context.close(); }
 }
 
-export function serve(g: Gateway, worker: Worker | null, secret: string, port: number, windows: Windows | null = null, sleep: { rest: Rest; /** What the cloud signs its wake-up calls with. */ secret: string } | null = null, /** One look at one page, for the marketing critics. */ looks: Looks | null = null): Promise<http.Server> {
+/** Fly ends a connection on which nothing moves for a minute, and a website can take longer to read. */
+const BEAT = 15_000;
+/** Answers with what `work` gives. While it takes long, a space goes out now and then, which JSON allows at its start. From then on the status is 200, and what went wrong stands in the answer. */
+async function slowly(res: ServerResponse, beat: number, work: Promise<unknown>) {
+  const timer = setInterval(() => { if (!res.headersSent) res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }); res.write(" "); }, beat);
+  res.on("close", () => clearInterval(timer));
+  try { const value = await work; clearInterval(timer); if (res.headersSent) res.end(JSON.stringify(value)); else json(res, 200, value); }
+  catch (e) { clearInterval(timer); if (!res.headersSent) throw e; if (!(e instanceof LookError)) console.error("look", e instanceof Error ? e.message : e); res.end(JSON.stringify({ error: e instanceof LookError ? { code: e.code, message: e.message } : { code: "server", message: "climbOS had a problem. Try again in a minute." } })); }
+}
+
+export function serve(g: Gateway, worker: Worker | null, secret: string, port: number, windows: Windows | null = null, sleep: { rest: Rest; /** What the cloud signs its wake-up calls with. */ secret: string } | null = null, /** One look at one page, for the marketing critics. */ looks: Looks | null = null, beat = BEAT): Promise<http.Server> {
   const ours = (req: IncomingMessage, by = secret) => { if (!same(/^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1] ?? "", by)) throw new Bad(401, "forbidden", "No."); };
   /** Sign-in windows, driven by the web server for the person it has checked. `owner` ties a window to that person. */
   const window = async (req: IncomingMessage, res: ServerResponse, w: Windows) => {
@@ -101,7 +111,7 @@ export function serve(g: Gateway, worker: Worker | null, secret: string, port: n
         let ask: { url?: unknown; /** Words of this many pages of the website, in place of one look at this one. */ pages?: unknown } | null;
         try { ask = JSON.parse(await read(req, 20_000)) as typeof ask; } catch (e) { if (e instanceof Bad) throw e; throw new Bad(400, "invalid", "That request can’t be read."); }
         const url = String(ask?.url ?? ""), most = Math.floor(Number(ask?.pages));
-        return json(res, 200, most > 0 ? { pages: await looks.site(url, most) } : await looks.page(url));
+        return await slowly(res, beat, most > 0 ? looks.site(url, most).then((pages) => ({ pages })) : looks.page(url));
       }
       throw new Bad(404, "not_found", "Nothing here.");
     })().catch((e: unknown) => {
