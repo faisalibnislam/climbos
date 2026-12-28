@@ -1,6 +1,7 @@
-// A shared report: one page without scripts. On a team's own address it lives at the root (see proxy.ts).
-import { cleanParts, inLanguage, languages, reportHtml, withoutCompetitors } from "@climbos/engine";
+// A shared report, or a shared review by the marketing critics: one page without scripts. On a team's own address it lives at the root (see proxy.ts).
+import { cleanParts, criticsHtml, inLanguage, languages, reportHtml, withoutCompetitors } from "@climbos/engine";
 import { cloud } from "@/server/cloud";
+import { reviewOf } from "@/server/critics";
 import { brandOf, facesOf } from "@/server/report";
 import { mayServe } from "@/server/share-images";
 import { studyHtml } from "@/server/study-html";
@@ -28,12 +29,11 @@ async function answer(request: Request, { params }: At) {
       if ("study" in found && found.study) return "all"; // a combined link shows every part; the cloud checks each test is the study's
       return "body" in found ? { run: assemble(found), parts: found.parts ?? null, hidesNames: found.hidesNames } : null;
     });
-    if (!shown) return new Response(null, { status: 404 });
-    const url = await cloud("shares.image", { share, host, name: image[0]! }), file = url ? await fetch(url, { cache: "no-store" }).catch(() => null) : null;
+    const url = shown ? await cloud("shares.image", { share, host, name: image[0]! }) : await cloud("reviews.sharedImage", { share, host, name: image[0]! }), file = url ? await fetch(url, { cache: "no-store" }).catch(() => null) : null;
     return file?.ok ? new Response(file.body, { headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff" } }) : new Response(null, { status: 404 });
   }
   const asked = new URL(request.url).searchParams.get("lang"), language = languages.find((l) => l.id === asked)?.id, found = await cloud("shares.view", { share, host, language });
-  if (!found) return missing();
+  if (!found) return await critics(share, host);
   if ("study" in found && found.study) {
     // Each audience's report is its own read: together they can be more than one read may carry.
     const { study } = found, reports = await Promise.all(study.parts.map((p) => cloud("shares.part", { share, host, uuid: p.uuid })));
@@ -46,6 +46,12 @@ async function answer(request: Request, { params }: At) {
     // A saved report carries its pictures inside, so its own rule allows nothing else. Here they come from this address.
     .replace("img-src data:", "img-src 'self' data:"), shown = found.words ? inLanguage(html, JSON.parse(found.words) as Record<string, string>, language!) : html;
   return page(shown);
+}
+/** The same address opens a review when no report has it. */
+async function critics(share: string, host: string | null) {
+  const found = await cloud("reviews.view", { share, host });
+  if (!found) return missing();
+  return page(criticsHtml(reviewOf(found), { brand: await brandOf(found.brand), picture: (id) => (found.shots.includes(id) ? `${host ? `/${share}` : `/r/${share}`}/${id}` : undefined) }).replace("img-src data:", "img-src 'self' data:"));
 }
 function page(shown: string) {
   return new Response(shown, { headers: {

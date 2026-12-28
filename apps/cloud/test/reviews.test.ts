@@ -90,6 +90,8 @@ describe("running one", () => {
   test("a team without credit is told so before a page is opened", async () => {
     const t = start(), ann = await join(t, "ann@x.test"), r = await make(t, ann); await t.run((c) => c.db.patch(ann.team, { balance: 0 }));
     expect(await said(t.mutation(i.reviews.claim, { ...r, hold: "h1" }))).toMatch(/^credit: This team has no credits left/); expect((await t.query(i.reviews.get, r)).status).toBe("new");
+    await t.mutation(i.reviews.refuse, { ...r, error: "No credits" }); expect(await t.query(i.reviews.get, r)).toMatchObject({ status: "stopped", error: "No credits" });
+    const d = await done(t, await join(t, "bob@x.test"), { uuid: B }); await t.mutation(i.reviews.refuse, { ...d, error: "No credits" }); expect((await t.query(i.reviews.get, d)).status).toBe("done");
   });
   test("each answer is there at once, and an answer that comes twice counts once", async () => {
     const t = start(), ann = await join(t, "ann@x.test"), r = await make(t, ann), h = { ...r, hold: "h1" }; await t.mutation(i.reviews.claim, h);
