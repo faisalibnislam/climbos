@@ -168,6 +168,12 @@ describe("connecting again", () => {
     expect(await list(t, ann)).toMatchObject([{ id: x!.id, name: "airly.io", rules: { monthLimit: 9 * DOLLAR }, app: { connected: true } }]);
     expect((await t.query(i.intake.get, { token: two.access, ref: a.ask.id })).id).toBe(a.ask.id);
   });
+  test("giving back an old token afterwards leaves the new access and its webhook alone", async () => {
+    const t = start(), ann = await join(t, "ann@climb.test"), one = await connect(t, ann), two = await connect(t, ann, one.client);
+    await t.mutation(i.intake.setHook, { token: two.access, url: "https://airly.example/hook" });
+    for (const secret of [one.refresh, one.access]) await t.mutation(i.keys.giveBack, { secret, client: one.client });
+    expect([await works(t, two.access), (await renew(t, one.client, two.refresh)).ok, await count(t, "webhooks")]).toEqual([true, true, 1]);
+  });
   test("an app that registered again under the same name and address is the same app; another address or name isn't", async () => {
     const t = start(), ann = await join(t, "ann@climb.test");
     await connect(t, ann); await connect(t, ann, await register(t));

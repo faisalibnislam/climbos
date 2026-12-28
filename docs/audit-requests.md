@@ -69,6 +69,13 @@ Give the chat the tools and let climbOS say what is on offer, so the chat never 
 
 The tools must run on your server. The model never sees the key.
 
+## Checking the settings
+
+`GET /api/v1/requests/options` also returns two settings of the connection as they are stored, so your website can warn you when they don't fit:
+
+- `start`: `confirm` (the person presses a link in an email first), `once` (the audit starts right away) or `approve` (someone in the climbOS team says yes).
+- `mails`: `own` (your website writes to people) or `climbos` (climbOS does, in the team's name). It is the setting only: with `own` and no webhook, climbOS still writes.
+
 ## When climbOS calls you
 
 ```ts

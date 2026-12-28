@@ -25,7 +25,7 @@ export async function options(token: string) {
     offers: types.map((t) => ({ type: t, name: typeLook(t).title, what: typeLook(t).note, needs: NEEDS[t] })),
     ask_the_person_for: { email: "needed", ...Object.fromEntries((["name", "company", "phone"] as const).filter((k) => o.ask[k] !== "no").map((k) => [k, o.ask[k]])), may_test: "needed: they say that it is theirs, or that they may have it tested" },
     what_happens: `${start} ${o.run === "checks" ? "Technical checks take a minute or two." : "Technical checks come first, then simulated visitors try it, which takes 10 to 40 minutes."} The result comes by email.`,
-    starts_now: o.room, note: "The visitors are simulated. They are good at finding problems and don’t predict sales. Don’t promise results or name a price.",
+    starts_now: o.room, /* The settings as they are stored, for the website's own program. The words above say the same to a chat. */ start: o.start, mails: o.mails, note: "The visitors are simulated. They are good at finding problems and don’t predict sales. Don’t promise results or name a price.",
   };
 }
 const body = z.object({

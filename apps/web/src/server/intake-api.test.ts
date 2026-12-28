@@ -84,6 +84,14 @@ describe("what is on offer", () => {
     expect(((await get("requests", "options")).body as { offers: unknown[] }).offers).toHaveLength(1);
   });
 });
+test("the options say who writes to people and when an audit starts, as the team set it, also for an AI chat", async () => {
+  for (const [mails, start] of [["own", "confirm"], ["climbos", "once"], ["own", "approve"]] as const) {
+    at.options = { ...OPTIONS, mails, start };
+    expect((await get("requests", "options")).body).toMatchObject({ mails, start, what_happens: expect.stringMatching(/^(They get an email|It starts right away|Someone at the company)/) });
+    const said = (await tool("tools/call", { name: "audit_options", arguments: {} }) as { content: { text: string }[] }).content[0]!.text;
+    expect(said).toContain(mails); expect(said).toContain(start);
+  }
+});
 describe("an AI chat over MCP", () => {
   test("sees three tools with a connection's key, and none of the team's", async () => {
     expect((await tool("tools/list") as { tools: { name: string }[] }).tools.map((t) => t.name)).toEqual(["audit_options", "request_audit", "get_audit"]);
