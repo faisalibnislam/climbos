@@ -78,10 +78,11 @@ export function shouted(headlines: string[], others: string[], business: string)
     // Numbers such as 24/7 have no letters, so they neither make nor break a run.
     const all = (text.match(/[\p{L}\p{N}]+/gu) ?? []).filter((w) => /\p{L}/u.test(w));
     words.push(...all.filter((w) => long(w) && unusual(w)));
-    let run: string[] = [];
+    let run = 0, loud = false;
     for (const w of all) {
-      run = unusual(w) ? [...run, w] : [];
-      shouting ||= run.length >= 3 && run.some(long);
+      const one = unusual(w);
+      run = one ? run + 1 : 0; loud = one && (loud || long(w));
+      shouting ||= run >= 3 && loud;
     }
     const own = all.filter(unusual);
     shouting ||= headline && all.every(capital) && own.length >= 2 && own.some(long);

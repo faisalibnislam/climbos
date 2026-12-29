@@ -7,8 +7,8 @@ export type Blank = { /** As it is written. */ raw: string; kind: BlankKind; /**
 /** What the person's own blanks are filled with: a line for each reader, by blank and reader, or one text for everyone. */
 export type Fills = { /** Left as they are, for someone who wants to see what readers make of that. */ off?: boolean; /** The blanks the test has, once it has been drawn. */ found?: Blank[]; each?: Record<string, Record<string, string>>; all?: Record<string, string> };
 
-/** {{x}}, *|X|*, %X%, <<X>>, [X], {x} and Word's own «X», which never has a space in it. */
-const MARKS = /\{\{\s*([^{}\n]{1,120}?)\s*\}\}|\*\|\s*([^|*\n]{1,40}?)\s*\|\*|%([A-Z][A-Z0-9_]{2,40}|unsub[a-z_]{2,30})%|<<\s*([A-Za-z][A-Za-z _]{1,40}?)\s*>>|\[([A-Z][^[\]\n]{1,40})\](?!\()|(?<!\{)\{([A-Za-z][A-Za-z_ ]{1,40})\}(?!\})|«([A-Za-zÀ-ÿ][\wÀ-ÿ]{1,40})»/g;
+/** {{x}}, *|X|*, %X%, <<X>>, [X], {x} and Word's own «X», which never has a space in it. A name begins and ends with a letter or a sign, so the space around it is read in one way only and a long stretch of it costs nothing. */
+const MARKS = /\{\{\s*([^{}\s](?:[^{}\n]{0,118}?[^{}\s])?)\s*\}\}|\*\|\s*([^|*\s](?:[^|*\n]{0,38}?[^|*\s])?)\s*\|\*|%([A-Z][A-Z0-9_]{2,40}|unsub[a-z_]{2,30})%|<<\s*([A-Za-z][A-Za-z _]{1,40}?)(?:(?<=\S)\s*)?>>|\[([A-Z][^[\]\n]{1,40})\](?!\()|(?<!\{)\{([A-Za-z][A-Za-z_ ]{1,40})\}(?!\})|«([A-Za-zÀ-ÿ][\wÀ-ÿ]{1,40})»/g;
 /** {Hi|Hello|Hey}: the tool sends each receiver one of them. */
 const SPIN = /(?<![{$])\{([^{}|\n]{1,80}(?:\|[^{}|\n]{0,80}){1,9})\}(?!\})/g;
 /** What a tool puts in for itself, such as the link to unsubscribe. The person never types those. */
@@ -35,6 +35,9 @@ function kindOf(name: string, square = false, /** Somebody writes to one person 
   // "For the [Position] role" is the job that is offered or applied for. In {{title}} a tool puts the receiver's own.
   return square && kind === "job" ? "own" : kind;
 }
+
+/** Whether only spaces stand before this place on its line. Looks back from there, as a text can hold a hundred thousand blanks. */
+function startsLine(text: string, at: number): boolean { while (at > 0 && (text[at - 1] === " " || text[at - 1] === "\t")) at--; return at === 0 || text[at - 1] === "\n"; }
 
 // Whose a blank is. [Name] is the reader's in "Dear [Name]" and the writer's in "My name is [Name]".
 
@@ -94,7 +97,7 @@ function read(m: RegExpMatchArray, text: string, type?: SubjectType, around: Aro
   // Alone on its line in a letter or a CV it is something to fill in, such as [Address], unless a picture is to go there.
   const alone = square !== undefined && PERSONAL.includes(type) && /(?:^|\n)[ \t]*$/.test(near) && /^[ \t]*(?:\n|$)/.test(after) && !/photo|picture|image|logo|card|map/i.test(name);
   // A label at the start of a line, such as "[Case study] How we…", isn't a blank. Nor is a word in braces that no tool would name, or one in «French quotation marks».
-  if (kind === "own" && !alone && ((square !== undefined && /(^|\n)[ \t]*$/.test(text.slice(0, m.index))) || ((single ?? word) !== undefined && !/_/.test(name)))) return null;
+  if (kind === "own" && !alone && ((square !== undefined && startsLine(text, m.index!)) || ((single ?? word) !== undefined && !/_/.test(name)))) return null;
   const given = rest.join("|").trim().replace(/^default\s*:\s*/i, "").replace(/^(["'])(.*)\1$/, "$2");
   // What Word calls a title is Mr or Ms, which only the sender knows.
   return { raw, kind: word === "Title" ? "own" : type && kind !== "own" && kind !== "sender" ? whose(kind, square !== undefined, type, near, after) : kind, fallback: rest.length ? given : null };
@@ -149,11 +152,22 @@ function byTool(raw: string, url: boolean, p: Persona): string | null {
   if (/email(address)?$/.test(key)) return `${letters(p.name.split(/\s+/)[0] ?? "") || "reader"}@example.com`;
   return /address$/.test(key) ? "100 Main Street" : null;
 }
+/** The marks of a condition in Liquid and in Handlebars: its beginning, what stands in the other case, and its end. */
+const LIQUID = /\{%-?\s*(?:(if)\b[^%]*|(els(?:e|if))\b[^%]*|endif\s*-?)%\}/gi, BARS = /\{\{\s*(?:(#if)\b[^{}]*|(else)\b[^{}]*|\/if\s*)\}\}/gi;
+/** What stands in the text when every condition is met. Read from mark to mark: one that never ends stays as it is. */
+function met(text: string, marks: RegExp): string {
+  let out = "", from = 0, open: { at: number; says: number; until: number } | null = null;
+  for (const m of text.matchAll(marks)) {
+    const after = m.index + m[0].length;
+    if (m[1]) open ??= { at: m.index, says: after, until: -1 };
+    else if (open && m[2]) { if (open.until < 0) open.until = m.index; }
+    else if (open) { out += text.slice(from, open.at) + text.slice(open.says, open.until < 0 ? m.index : open.until); from = after; open = null; }
+  }
+  return out + text.slice(from);
+}
 /** Conditions of the usual tools, read as if they were met, and Instantly's {{RANDOM | a | b}} as the choice it is. */
-const settled = (t: string) => t
-  .replace(/\{%-?\s*if\b[^%]*%\}([\s\S]*?)(?:\{%-?\s*els(?:e|if)\b[^%]*%\}[\s\S]*?)?\{%-?\s*endif\s*-?%\}/gi, "$1")
-  .replace(/\{\{\s*#if\b[^}]*\}\}([\s\S]*?)(?:\{\{\s*else\b[^}]*\}\}[\s\S]*?)?\{\{\s*\/if\s*\}\}/gi, "$1")
-  .replace(/\{%-?\s*(unsubscribe\w*)[^%]*%\}|<%\s*[\w.]*(unsubscribe)[\w.]*\s*%>/gi, "{{unsubscribe}}")
+const settled = (t: string) => met(met(t, LIQUID), BARS)
+  .replace(/\{%-?\s*unsubscribe[^%]*%\}|<%\s*(?=[\w.]*unsubscribe)[\w.]+\s*%>/gi, "{{unsubscribe}}")
   .replace(/\{\{\s*RANDOM\s*\|([^{}\n]{1,800})\}\}/gi, (_raw, all: string) => `{${all.split("|").map((x) => x.trim()).join("|")}}`);
 const escaped = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 type How = { fills?: Fills; /** The name of whoever sends it. */ sender?: string; /** What the text is, which says whose its names are. */ type?: SubjectType };
@@ -187,8 +201,22 @@ export function filler(whole: string, p: Persona, how: () => How): (text: string
     return o.fills?.off || !text ? text : filling(said, p, o, false, at < 0 || said !== text ? undefined : { whole: lines, at: at + 1 }).map((x) => x.text).join("");
   };
 }
-/** Parts of a page nobody reads, a tag, or text. */
-const PIECES = /<(style|script|title)\b[\s\S]*?<\/\1\s*>|<!--[\s\S]*?-->|<\/?[a-z][^<>"']*(?:"[^"]*"[^<>"']*|'[^']*'[^<>"']*)*>|[^<]+|</gi;
+/** What begins a part of a page nobody reads, and a tag or text. */
+const UNREAD = /<(style|script|title)\b|<!--/iy, PIECE = /<\/?[a-z][^<>"']*(?:"[^"]*"[^<>"']*|'[^']*'[^<>"']*)*>|[^<]+|</iy;
+/** A page in pieces: parts nobody reads, tags and text. The end of a part that has none is looked for once. */
+function pieces(html: string): string[] {
+  const never = new Set<string>(), out: string[] = [];
+  for (let at = 0; at < html.length;) {
+    UNREAD.lastIndex = PIECE.lastIndex = at;
+    const open = UNREAD.exec(html), name = open ? (open[1]?.toLowerCase() ?? "--") : "";
+    let end = 0;
+    if (open && !never.has(name)) { const close = open[1] ? new RegExp(`</${name}\\s*>`, "gi") : /-->/g; close.lastIndex = at + open[0].length; if (close.test(html)) end = close.lastIndex; else never.add(name); }
+    if (!end) { PIECE.exec(html); end = PIECE.lastIndex; }
+    out.push(html.slice(at, end));
+    at = end;
+  }
+  return out;
+}
 /** Editors put tags and hard spaces inside braces. They are taken out when what is left is still whole. */
 const tidy = (html: string) => html.replace(/\{\{((?:[^{}<>]|<\/?[a-z][^<>{}]*>){1,300})\}\}/gi, (raw, inside: string) => {
   const opened = inside.match(/<[a-z][^<>]*>/gi)?.length ?? 0, closed = inside.match(/<\/[a-z][^<>]*>/gi)?.length ?? 0;
@@ -196,7 +224,7 @@ const tidy = (html: string) => html.replace(/\{\{((?:[^{}<>]|<\/?[a-z][^<>{}]*>)
 });
 /** Tags that end a line. */
 const LINES = /^<\/?(?:p|div|br|tr|li|ul|ol|table|h[1-6]|hr|section|article|header|footer|blockquote)\b/i;
-const code = (piece: string) => /^<(style|script|title)\b|^<!--/i.test(piece), piecesOf = (html: string): string[] => tidy(settled(html)).match(PIECES) ?? [];
+const code = (piece: string) => /^<(style|script|title)\b|^<!--/i.test(piece), piecesOf = (html: string): string[] => pieces(tidy(settled(html)));
 /** A page as lines of words, since a letter's end and the name under it stand in different tags. `at` is where each piece begins there. */
 function linesOf(pieces: readonly string[]): { whole: string; at: number[] } {
   let whole = "";
@@ -212,11 +240,11 @@ export function fill(text: string, p: Persona, { html, ...o }: How & { html?: bo
   if (o.fills?.off || !text) return text;
   if (!html) return filledIn(text, p, o).map((x) => x.text).join("");
   const say = (t: string, as: (v: string) => string, url = false, around?: Around) => filling(t, p, o, url, around).map((x) => (x.blank && !x.open ? as(x.text) : x.text)).join("");
-  const pieces = piecesOf(text).map((x) => (x.startsWith("<") ? x : spun(x, p))), { whole, at } = linesOf(pieces);
-  return pieces.map((piece, n) => {
+  const all = piecesOf(text).map((x) => (x.startsWith("<") ? x : spun(x, p))), { whole, at } = linesOf(all);
+  return all.map((piece, n) => {
     if (code(piece)) return piece;
     if (!piece.startsWith("<")) return say(piece, escaped, false, { whole, at: at[n]! });
-    return piece.replace(/([\w-]+)(\s*=\s*)("[^"]*"|'[^']*')/g, (_, name: string, eq: string, value: string) => `${name}${eq}${say(spun(value, p), /^(href|src|action|srcset|background)$/i.test(name) ? encodeURIComponent : escaped, /^(href|action)$/i.test(name))}`);
+    return piece.replace(/(?<![\w-])([\w-]+)(\s*=\s*)("[^"]*"|'[^']*')/g, (_, name: string, eq: string, value: string) => `${name}${eq}${say(spun(value, p), /^(href|src|action|srcset|background)$/i.test(name) ? encodeURIComponent : escaped, /^(href|action)$/i.test(name))}`);
   }).join("");
 }
 /** A name that isn't one person's: a role, a team or nobody in particular. */
@@ -230,5 +258,5 @@ export function readdress(text: string, to: string | undefined, html = false): s
   if (first.length < 3 || names.length > 4 || names.some((n) => NOBODY.test(n) || !/^\p{Lu}[\p{L}'’.-]*$/u.test(n))) return text;
   const safe = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), whole = (t: string) => new RegExp(`(?<![\\p{L}\\p{N}@.])${safe(t)}(?![\\p{L}\\p{N}@])`, "gu");
   const swap = (t: string) => (names.length > 1 ? t.replace(whole(names.join(" ")), "{{full_name}}") : t).replace(whole(first), "{{first_name}}");
-  return html ? text.replace(PIECES, (piece) => (piece.startsWith("<") ? piece : swap(piece))) : swap(text);
+  return html ? pieces(text).map((piece) => (piece.startsWith("<") ? piece : swap(piece))).join("") : swap(text);
 }

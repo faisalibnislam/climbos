@@ -3,6 +3,7 @@
 import postcss, { type ChildNode, type Container, type Root } from "postcss";
 import sanitizeHtml from "sanitize-html";
 import { Parser } from "htmlparser2";
+import { cutOut } from "@climbos/engine/cutOut";
 import type { Link } from "./html.ts";
 import type { Email } from "./parse.ts";
 
@@ -29,13 +30,14 @@ const NO_TEXT = ["style", "script", "textarea", "option", "noscript", "title", "
 // Anything that can fetch or run something. Escapes (u\72l) are undone before the check.
 const BAD_VALUE = /(?:^|[^\w-])(?:url|src|image|image-set|-webkit-image-set|cross-fade|-webkit-cross-fade|element|paint|expression)\s*\(|@import|javascript:/i;
 const BAD_PROP = /^(?:behavior|-moz-binding|binding)$/i;
+const noComments = (css: string, by = "") => cutOut(css, /\/\*/g, () => "\\*/", by);
 const unescapeCss = (s: string) =>
-  s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\\([0-9a-f]{1,6})\s?/gi, (_, h: string) => String.fromCodePoint(Math.min(parseInt(h, 16) || 0xfffd, 0x10ffff))).replace(/\\(.)/gs, "$1");
+  noComments(s).replace(/\\([0-9a-f]{1,6})\s?/gi, (_, h: string) => String.fromCodePoint(Math.min(parseInt(h, 16) || 0xfffd, 0x10ffff))).replace(/\\(.)/gs, "$1");
 
 // Every email class and id gets "m-" in front, so an email can't borrow the scene's own styles.
 const PREFIX = "m-";
 const prefixClasses = (v: string) => v.split(/\s+/).filter(Boolean).map((c) => PREFIX + c).join(" ");
-const IDENT = /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\[[^\]]*\]|[.#](?:[\w-]|\\.|[^\x00-\x7f])+)/g;
+const IDENT = /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\[[^[\]]*\]|[.#](?:[\w-]|\\.|[^\x00-\x7f])+)/g;
 const prefixSelector = (sel: string) => sel.replace(IDENT, (t) => (t[0] === "." || t[0] === "#" ? t[0] + PREFIX + t.slice(1) : t));
 
 // Names used by @keyframes; they get the prefix too, and so do the animations that point at them.
@@ -47,7 +49,7 @@ type Names = Set<string>;
 const NOT_COLORS = new Set("none repeat repeat-x repeat-y no-repeat space round scroll fixed local center top bottom left right cover contain auto border-box padding-box content-box inherit initial unset revert important".split(" "));
 /** The colour of a background that also names a picture. Without it, white words on a dark band would be white on white. Null when there is none, or when anything but a picture is left. */
 function colorBehind(v: string): string | null {
-  const rest = v.replace(/url\(\s*(?:"[^"]*"|'[^']*'|[^"'()]*)\s*\)/gi, " ");
+  const rest = v.replace(/url\((?:\s*"[^"]*"\s*|\s*'[^']*'\s*|[^"'()]*)\)/gi, " ");
   if (BAD_VALUE.test(rest) || !/^[\w\s#%.,()/!-]*$/.test(rest)) return null;
   const exact = /#[0-9a-f]{3,8}\b|\b(?:rgb|hsl)a?\([\d\s.,%/]*\)/i.exec(rest)?.[0];
   return exact ?? rest.toLowerCase().match(/(?<![\w#%.-])[a-z][a-z-]*(?![\w(-])/g)?.find((w) => !NOT_COLORS.has(w)) ?? null;
@@ -98,7 +100,7 @@ function steps(sel: string): Step[] {
 // email's neighbours (a leading combinator, or ~ / + right after the html/body/:root part) is dropped.
 const ROOT = /^(?:html|body|:root)(?![\w\\-])/i;
 function scope(raw: string): string {
-  const parts = steps(raw.replace(/\/\*[\s\S]*?\*\//g, " "));
+  const parts = steps(noComments(raw, " "));
   if (!parts.length || parts[0]!.comb !== "") return "";
   let i = 0;
   let head = "";
@@ -125,7 +127,7 @@ function sweep(node: Container, scoped: boolean, names: Names) {
     } else if (c.type === "rule") {
       if (inRule) { c.remove(); continue; } // nested rules
       if (scoped) {
-        const sels = c.selectors.map((x) => scope(prefixSelector(x.replace(/\/\*[\s\S]*?\*\//g, " ")))).filter(Boolean);
+        const sels = c.selectors.map((x) => scope(prefixSelector(noComments(x, " ")))).filter(Boolean);
         if (!sels.length) { c.remove(); continue; }
         c.selectors = [...new Set(sels)];
       }
@@ -181,11 +183,11 @@ function inlineStyle(style: string, names: Names): string {
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 // What a mail app makes a link of in plain text: a whole address, one that starts with www., an email address, or a name with an ending people use for websites.
-const ADDRESS = /https?:\/\/[^\s<>"']+|\bwww\.[^\s<>"']+|\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?<![\w@./-])(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+(?:com|org|net|io|co|ai|app|dev|design|me|studio|agency|shop|store|uk|de|fr|eu|ca|au|in|us|biz|info|example)\b(?:\/[^\s<>"']*)?/gi;
+const ADDRESS = /https?:\/\/[^\s<>"']+|\bwww\.[^\s<>"']+|\b(?<=(?<![\w.+-])[.+-]*)[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?<![\w@./-])(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+(?:com|org|net|io|co|ai|app|dev|design|me|studio|agency|shop|store|uk|de|fr|eu|ca|au|in|us|biz|info|example)\b(?:\/[^\s<>"']*)?/gi;
 // Plain text as HTML: paragraphs kept, web addresses become links.
 function htmlOfText(text: string): string {
   const body = esc(text).replace(ADDRESS, (u) => {
-    const tail = /[.,;:!?)\]]+$/.exec(u)?.[0] ?? "";
+    const tail = /(?<![.,;:!?)\]])[.,;:!?)\]]+$/.exec(u)?.[0] ?? "";
     const url = tail ? u.slice(0, -tail.length) : u;
     return `<a href="${/^https?:/.test(url) ? "" : url.includes("@") ? "mailto:" : "https://"}${url}">${url}</a>${tail}`;
   });
@@ -195,7 +197,7 @@ function htmlOfText(text: string): string {
 // Only a path on the scene itself ("/f/cid/1"), never another host.
 const scenePath = (s: string | null): s is string => !!s && /^\/(?!\/)[^\s"'<>\\]*$/.test(s);
 const px = (v: string | undefined, d: number, max: number) => {
-  const n = /^\s*(\d{1,5})\s*(?:px)?\s*$/.exec(v ?? "");
+  const n = /^\s*(\d{1,5})\s*(?:px\s*)?$/.exec(v ?? "");
   return n ? Math.min(Math.max(parseInt(n[1]!, 10), 1), max) : d;
 };
 

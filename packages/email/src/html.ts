@@ -16,7 +16,7 @@ function styleOf(style: string): Record<string, string> {
   }
   return out;
 }
-const zero = (v: string | undefined) => v !== undefined && v.includes("0") && /^0*\.?0*[a-z%]*$/.test(v);
+const zero = (v: string | undefined) => v !== undefined && v.includes("0") && /^0*(?:\.0*)?[a-z%]*$/.test(v);
 // Only a written zero: "inherit" and var() aren't known to hide anything.
 const noOpacity = (v: string | undefined) => !!v && Number(v.replace(/%$/, "")) === 0;
 // The usual ways a preheader hides: display, size or opacity tricks.
@@ -38,7 +38,7 @@ function sizeOf(style: string, above: Size): Size {
   const d = styleOf(style), font = d["font-size"], line = d["line-height"], both = d.font;
   const own = (v: string, was: boolean) => (zero(v) ? true : /^(?:inherit|unset|var\()|^[\d.]+(?:em|%)/.test(v) ? was : false);
   return {
-    font: font !== undefined ? own(font, above.font) : both && /(?:^|\s)[\d.]*[1-9][\d.]*(?:px|pt|rem)\b/.test(both) ? false : above.font,
+    font: font !== undefined ? own(font, above.font) : both && /(?:^|\s)(?=[\d.]*[1-9])[\d.]+(?:px|pt|rem)\b/.test(both) ? false : above.font,
     line: line !== undefined ? (zero(line) ? true : /^(?:inherit|unset|var\()/.test(line) ? above.line : false) : both ? false : above.line,
   };
 }

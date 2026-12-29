@@ -55,15 +55,20 @@ async function seated(scene: Scene, signal: AbortSignal | undefined, open: (scen
 export class Worker {
   private playing = new Map<string, ReturnType<typeof host> & { lease: string }>();
   private stopping = false;
+  /** The last look for tests, which may still wait for the cloud. */
+  private looking: Promise<unknown> = Promise.resolve();
   constructor(private o: { cloud: Cloud; /** Pays for and sends requests to Claude. The Mac app gives a brain with each test instead. */ gateway?: Gateway; proxy: Proxy; reach?: Reach; atOnce: number; parallel: number; pauseLimit?: number; /** How long a test that is given back waits for the answers on their way. Without it they are given up at once, as on a Mac, where the app is about to close. */ handOver?: number; beat?: number; /** At least this long between two saves of what the second group is doing. */ second?: number; /** Signs the visits. Only climbOS's own servers have one. */ signer?: Signer | null; /** On a Mac: how the film or the recording of a test is listened to. */ hear?: (c: Claimed) => Hear; /** Where an email's sender is looked up. Tests give a fake one. */ dns?: Dns; /** The pauses before a battle asks again for a robots.txt it couldn't read. Tests wait less. */ askAgain?: readonly number[]; /** Tests watch the browser start here. */ launch?: () => ReturnType<typeof launch> }) {}
 
   get busy() { return this.playing.size; }
   /** Takes tests while there is room. Returns how many it took. */
-  async look(): Promise<number> {
+  async look(): Promise<number> { const work = this.take(); this.looking = work.catch(() => {}); return await work; }
+  private async take(): Promise<number> {
     let taken = 0;
     while (!this.stopping && this.playing.size < this.o.atOnce) {
       const next = await claim(this.o.cloud);
       if (!next) break;
+      // As in the crew: a test that comes once the machine was told to stop goes straight back.
+      if (this.stopping) { await steady(() => this.o.cloud("runs.letGo", { uuid: next.uuid, lease: next.lease, paused: false })); break; }
       taken++;
       void this.play(next);
     }
@@ -73,11 +78,11 @@ export class Worker {
   /** Gives every test back, so another runner goes on from the visitors who finished. */
   async stop() {
     this.stopping = true;
-    await Promise.allSettled([...this.playing.entries()].map(async ([uuid, p]) => {
+    await Promise.allSettled([this.looking, ...[...this.playing.entries()].map(async ([uuid, p]) => {
       let paused = p.engine.pause !== null;
       if (this.o.handOver === undefined) await p.abandon(); else paused = await p.handOver(this.o.handOver);
       await steady(() => this.o.cloud("runs.letGo", { uuid, lease: p.lease, paused }));
-    }));
+    })]);
   }
 
   /** Plays one test to its end. `other` answers for the visitors and the analyst instead of the gateway. */

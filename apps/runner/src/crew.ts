@@ -16,8 +16,8 @@ const MARK = "CLIMBOS_TEST";
  * A process for one test, started the way this one was. It knows what the runner knows, but for the secret only the web server needs, and nothing stands on its command line.
  * `mark` is in its environment and so in that of everything it starts, its browsers included. A small space for new values keeps it at 205 MB in place of 254, measured before it plays.
  */
-export function start(mark: string, execArgv = process.execArgv): ChildProcess {
-  const { RENDER_SECRET: _, ...env } = process.env;
+export function start(mark: string, execArgv = process.execArgv, own: NodeJS.ProcessEnv = process.env): ChildProcess {
+  const { RENDER_SECRET: _, ...env } = own;
   return fork(fileURLToPath(new URL("./child.ts", import.meta.url)), [], { execArgv: [...execArgv, "--max-semi-space-size=2"], env: { ...env, [MARK]: mark }, stdio: ["ignore", "inherit", "inherit", "ipc"] });
 }
 /** Ends what a test that died left running. A browser ends by itself when nobody holds its line any more, but one that hangs wouldn't. Only Linux says what is in a process's environment. */
@@ -32,6 +32,16 @@ export async function endLeft(mark: string, proc = "/proc") {
   }
 }
 
+/** The runner's end of such a process: the way to tell it something, what it borrows of the machine, and how it ended, once it has. */
+export function heldBy(child: ChildProcess) {
+  const tell = (m: ToTest) => { if (child.connected) child.send(m, () => {}); }, lender = new Lender(tell);
+  const ended = new Promise<string>((go) => {
+    child.once("exit", (code, signal) => go(signal ?? `code ${code}`));
+    child.on("error", (e: NodeJS.ErrnoException) => { if (child.pid === undefined) go(e.code ?? "it couldn’t be started"); });
+  });
+  return { tell, lender, ended };
+}
+
 /** How often each test is looked at, in milliseconds. It says that it is alive this often too. */
 const LOOKS = 10_000;
 /** Looks in a row without a word before a process counts as dead, and looks one may take to end after its test. Counted in looks and not in time, so a machine that stood still itself ends nobody. */
@@ -43,14 +53,19 @@ type Hand = { uuid: string; lease: string; child: ChildProcess; tell: (m: ToTest
 export class Crew {
   private hands = new Set<Hand>();
   private stopping = false;
+  /** The last look for tests, which may still wait for the cloud. */
+  private looking: Promise<unknown> = Promise.resolve();
   constructor(private o: { cloud: Cloud; reach?: Reach; atOnce: number; parallel: number; /** How long a test that is given back waits for the answers on their way. */ handOver: number; start?: (mark: string) => ChildProcess; looks?: number }) {}
   get busy() { return [...this.hands].filter((h) => !h.over).length; }
   /** Takes tests while there is room. Returns how many it took. */
-  async look(): Promise<number> {
+  async look(): Promise<number> { const work = this.take(); this.looking = work.catch(() => {}); return await work; }
+  private async take(): Promise<number> {
     let taken = 0;
     while (!this.stopping && this.busy < this.o.atOnce) {
       const next = await claim(this.o.cloud);
       if (!next) break;
+      // Told to stop while the cloud’s answer was on its way. Untouched, so another runner can have it at once and not only when its lease has run out.
+      if (this.stopping) { await steady(() => this.o.cloud("runs.letGo", { uuid: next.uuid, lease: next.lease, paused: false })); break; }
       taken++;
       this.play(next);
     }
@@ -62,14 +77,14 @@ export class Crew {
     this.stopping = true;
     for (const h of this.hands) if (h.begun) h.tell({ stop: true }); else h.child.kill("SIGKILL");
     let timer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([this.idle(), new Promise<void>((go) => { timer = setTimeout(go, this.o.handOver + LAST); })]);
+    await Promise.race([Promise.all([this.idle(), this.looking]), new Promise<void>((go) => { timer = setTimeout(go, this.o.handOver + LAST); })]);
     clearTimeout(timer);
     for (const h of this.hands) h.child.kill("SIGKILL");
   }
 
   private play(test: Claimed) {
     const { reach = {}, parallel, handOver, looks = LOOKS } = this.o, { uuid, lease } = test, mark = randomUUID(), child = (this.o.start ?? start)(mark);
-    const tell = (m: ToTest) => { if (child.connected) child.send(m, () => {}); }, lender = new Lender(tell);
+    const { tell, lender, ended } = heldBy(child);
     let quiet = 0, lingers = 0;
     // Forgotten here once it is handed over: with its earlier report it can be several MB.
     let order: ToTest | null = { play: { test, parallel, handOver, reach } };
@@ -80,10 +95,6 @@ export class Crew {
       else lender.hear(m);
     });
     const watch = setInterval(() => { if (++quiet > SILENT || (hand.over && ++lingers > LINGERS)) child.kill("SIGKILL"); }, looks);
-    const ended = new Promise<string>((go) => {
-      child.once("exit", (code, signal) => go(signal ?? `code ${code}`));
-      child.on("error", (e: NodeJS.ErrnoException) => { if (child.pid === undefined) go(e.code ?? "it couldn’t be started"); });
-    });
     const gone = ended.then(async (how) => {
       clearInterval(watch);
       if (!hand.over) await endLeft(mark);

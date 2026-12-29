@@ -1,6 +1,6 @@
 // A website over https on this Mac, with a certificate made for the test. What climbOS shows a site's owner's firewall only ever goes over https.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import https from "node:https";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -23,6 +23,8 @@ function certificate() {
   own.setDefaultCACertificates([...own.getCACertificates("default"), made.cert.toString()]);
   return made;
 }
+/** The certificate in a file, for a process of its own to trust (NODE_EXTRA_CA_CERTS). Whoever gives the folder takes it away again. */
+export function certificateIn(folder: string): string { const at = join(folder, "cert.pem"); writeFileSync(at, certificate().cert); return at; }
 export type Asked = { method: string; path: string; headers: Record<string, string>; body: string };
 export async function secure(handler: (r: Asked) => Answer, name = "localhost") {
   const seen: Asked[] = [];

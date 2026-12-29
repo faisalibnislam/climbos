@@ -13,21 +13,23 @@ A Node service for Fly. It takes waiting tests, plays the visitors in Playwright
 | `WEB_BOT_AUTH_KEY` | Signs the visits. Without it nothing is signed. See [docs/ops/web-bot-auth.md](../../docs/ops/web-bot-auth.md) |
 | `ANTHROPIC_API_KEY` | climbOS's own key |
 | `RUNS_AT_ONCE`, `VISITORS_AT_ONCE`, `PORT` | Optional |
-| `ONE_PROCESS` | `1` plays every test in the runner itself, as before 2026-12-30 |
+| `ONE_PROCESS` | `1` plays every test and reads every page in the runner itself, as before 2026-12-30 |
 
 `src/net.ts` is the proxy that keeps visitors off private addresses. `start.sh` adds a firewall on the server. `ALLOW_PRIVATE=for-tests-only` turns the proxy's rule off and must never be set in production.
 
-`src/badge.ts` decides what the tested website is shown about who visits: the key its owner made for climbOS (Site access, `apps/cloud/convex/passes.ts`), or climbOS’s own signature (`src/sign.ts`). WebKit takes added headers along when a site redirects to another host, so the runner makes those requests itself, one address at a time (`carry` in `src/browser.ts`).
+`src/badge.ts` decides what the tested website is shown about who visits: the key its owner made for climbOS (Site access, `apps/cloud/convex/passes.ts`), or climbOS’s own signature (`src/sign.ts`). WebKit takes added headers along when a site redirects to another host, so the runner makes those requests itself, one address at a time (`carry` in `src/browser.ts`). They are held to the same limits as what it fetches from other sites (below), and the files of one page to 150 MB. A file that is over them is fetched by WebKit itself, without the badge.
+Every process that makes visits makes its own signer from `WEB_BOT_AUTH_KEY` (`src/child.ts`). A browser is never started with it.
 
 ## Each test in a process of its own
 
 `src/server.ts` takes tests from the cloud and answers requests. Every test plays in a process that `src/crew.ts` starts from `src/child.ts`, so a crash ends that test alone. Then its credit goes back (`runs.broke`), the error log hears of it, and what the test held is free again.
 The line for memory, the turns on a website, the room for huge pictures and the pace stay with the runner. A test asks for them in messages (`src/apart.ts`). The test itself comes in a message too, never on the command line.
 Such a process takes 205 MB before it plays and 245 to 270 MB while it does, measured on a Mac. The Mac app's helper plays one test at a time in one process, with `src/worker.ts` itself.
+The pages that Marketing critics, briefs, Copy desk and Search check read are opened in such a process too, one for each read (`src/reads.ts`, `src/look.ts`). It starts in 0.6 seconds and is ended 5 seconds after its time. Of the runner’s secrets it knows only `WEB_BOT_AUTH_KEY`, which it signs its visits with; the keys a team has for its own websites come with its order. Two are open at once, and one for each team, which the web server names in `team`.
 
 ## Sites that aren't the team's own
 
-A test with `polite` in its setup, which every competitor watch has, asks the site first. `src/polite.ts` reads each site's `robots.txt` once per test, with the rules in `apps/cloud/robots.ts`. Every page is asked about before it is opened, and so is every address a redirect leads to: WebKit follows redirects on its own, so the runner fetches the page itself and hands over one step at a time. No form is sent, and nothing a page's own script sends either: every request but GET, HEAD and OPTIONS is held back. In place of a closed page or a form's answer, visitors get a short page that says so.
+A test with `polite` in its setup, which every competitor watch has, asks the site first. `src/polite.ts` reads each site's `robots.txt` once per test, with the rules in `apps/cloud/robots.ts`. Every page is asked about before it is opened, and so is every address a redirect leads to: WebKit follows redirects on its own, so the runner fetches the page itself and hands over one step at a time. No form is sent, and nothing a page's own script sends either: every request but GET, HEAD and OPTIONS is held back. What it fetches is limited for each browser (`src/portion.ts`): 20 MB for one document, 40 MB for a page with all that is inside it, 30 MB held at once and six documents at a time. A part there is no room for says that the study left it out. In place of a closed page or a form's answer, visitors get a short page that says so.
 
 When the home page is closed, answers 401, 403 or 429, or is a robot check, the test ends with `REFUSES` before anyone is played. When `robots.txt` can't be read it ends with `UNSURE`, since that isn't a refusal. The claim sends `polite` in its `kinds`, so an older runner never gets such a test. A test that goes on after a restart asks again before anyone is played, and ends with the same two sentences. One `robots.txt` may take 15 seconds in all.
 

@@ -11,7 +11,7 @@ import type { Check, CheckArea, Subject } from "./types.ts";
 type Found = Exclude<Check["result"], "fail">;
 const check = (id: string, area: CheckArea, title: string, result: Found, detail: string, examples: string[] = []): Check => ({ id, area, title, result, detail, examples: examples.slice(0, 12), weight: 0 });
 const list = (all: string[]) => new Intl.ListFormat("en-GB").format(all);
-const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/u;
+const EMAIL = /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/u;
 /** Whether a text is English, going by its small words. Dutch and Norwegian share some of them, so every language is held against the others. */
 const inEnglish = (text: string) => tongueOf(text) === "en";
 const NOT_ENGLISH = "climbOS looks for this in English only.", NO_WORDS = "There are no words behind the picture to check.";
@@ -99,7 +99,7 @@ const TIME = said("\\d{1,2}(?:[:.]\\d{2})? ?[ap]\\.?m\\.?", "(?:[01]?\\d|2[0-3])
   "(?:[01]?\\d|2[0-3])[.:]?[0-5]\\d ?(?:h|hrs|hours)", "(?:at|from|by|until|till) (?:[01]?\\d|2[0-3])\\.[0-5]\\d(?![.\\d])", `(?:from|between) \\d{1,2} ?(?:to|till|until|and|[–-]) ?\\d{1,2}(?! ?(?:${MONTH}|\\p{L}*(?:people|guests|years|of us)))`, `\\d{1,2} ?[–-] ?\\d{1,2} ?[ap]\\.?m\\.?`, "at \\d{1,2}(?=\\s*(?:[.!?\\n]|$)|,? (?:on|sharp|for) )");
 const PLACE = said("(?:where|venue|place|address|location) ?:[^\\n]*\\p{L}[^\\n]*", "at (?:our|my|the|his|her|their) \\p{L}+", "(?:on|via|over|by) (?:zoom|teams|google meet|video|facetime)", "online", "\\d{1,5}[a-z]? (?:\\p{L}[\\p{L}'’.-]*,? ){1,4}(?:street|st|road|rd|avenue|ave|lane|ln|drive|square|place|close|way|court|hall|park)", "(?:town|village|church|community|city) hall");
 /** Places by their name. A capital tells them from "at once" and "in time". */
-const VENUE = /(?<![\p{L}\p{N}])(?:\p{Lu}[\p{L}.]*(?:['’]s)?['’]?\s+){1,4}(?:Church|Chapel|Cathedral|Mosque|Synagogue|Temple|Hall|Hotel|Inn|Pub|Arms|Bar|Café|Cafe|Restaurant|Club|Barn|Farm|Beach|Library|Museum|Castle|Theatre|Theater|Stadium|Centre|Center|School|Gardens|Park|Street|Road|Lane|Avenue|Square|Terrace|Crescent|Pier)(?!\p{L})/u;
+const VENUE = /(?<![\p{L}\p{N}])(?:\p{Lu}[\p{L}.]{0,40}(?:['’]s)?['’]?\s+){1,4}(?:Church|Chapel|Cathedral|Mosque|Synagogue|Temple|Hall|Hotel|Inn|Pub|Arms|Bar|Café|Cafe|Restaurant|Club|Barn|Farm|Beach|Library|Museum|Castle|Theatre|Theater|Stadium|Centre|Center|School|Gardens|Park|Street|Road|Lane|Avenue|Square|Terrace|Crescent|Pier)(?!\p{L})/u;
 /** "At Riverside Park" and "in Leeds". A day, a season or a language has a capital too and is no place. */
 const AT = /(?<![\p{L}\p{N}])(?:[Aa]t|[Ii]n) (?:[Tt]he )?(\p{Lu}[\p{L}'’]+)/gu, NO_PLACE = new RegExp(`^(?:${MONTH}|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|easter|christmas|new|midnight|noon|midday|spring|summer|autumn|winter|english|french|german|spanish|you|we)$`, "i");
 const placed = (text: string) => PLACE.test(text) || VENUE.test(text) || [...text.matchAll(AT)].some((m) => !NO_PLACE.test(m[1]!));

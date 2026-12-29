@@ -8,9 +8,10 @@ import { chromium } from "playwright";
 import { browserEnv, Shared } from "./browser.ts";
 import { Crew } from "./crew.ts";
 import { send, type Gateway } from "./gateway.ts";
-import { LookError, Looks, type Also } from "./look.ts";
+import { LookError, Looks, type Also, type Reader } from "./look.ts";
 import { startProxy, type Reach } from "./net.ts";
 import { doors, LOOKS, stoodStill } from "./doors.ts";
+import { Reads, type PageReader } from "./reads.ts";
 import { Rest, sleepAfter } from "./rest.ts";
 import { signerFrom } from "./sign.ts";
 import { type Act, WindowError, Windows } from "./windows.ts";
@@ -75,7 +76,7 @@ async function slowly(res: ServerResponse, beat: number, work: Promise<unknown>)
   catch (e) { clearInterval(timer); if (!res.headersSent) throw e; if (!(e instanceof LookError)) console.error("look", e instanceof Error ? e.message : e); res.end(JSON.stringify({ error: e instanceof LookError ? { code: e.code, message: e.message } : { code: "server", message: "climbOS had a problem. Try again in a minute." } })); }
 }
 
-export function serve(g: Gateway, worker: { readonly busy: number } | null, secret: string, port: number, windows: Windows | null = null, sleep: { rest: Rest; /** What the cloud signs its wake-up calls with. */ secret: string } | null = null, /** Reads pages for the marketing critics, briefs and Search check. */ looks: Looks | null = null, beat = BEAT): Promise<http.Server> {
+export function serve(g: Gateway, worker: { readonly busy: number } | null, secret: string, port: number, windows: Windows | null = null, sleep: { rest: Rest; /** What the cloud signs its wake-up calls with. */ secret: string } | null = null, /** Reads pages for the marketing critics, briefs and Search check. */ looks: PageReader | null = null, beat = BEAT): Promise<http.Server> {
   const ours = (req: IncomingMessage, by = secret) => { if (!same(/^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1] ?? "", by)) throw new Bad(401, "forbidden", "No."); };
   /** Sign-in windows, driven by the web server for the person it has checked. `owner` ties a window to that person. */
   const window = async (req: IncomingMessage, res: ServerResponse, w: Windows) => {
@@ -110,11 +111,12 @@ export function serve(g: Gateway, worker: { readonly busy: number } | null, secr
       if (req.method === "POST" && path === "/window" && windows) { ours(req); return await window(req, res, windows); }
       if (req.method === "POST" && (path === "/look" || path === "/site") && looks) {
         ours(req);
-        let ask: { url?: unknown; /** Words of this many pages of the website, in place of one look at this one. */ pages?: unknown; /** Other pages to read beside it, or alone when there is no page of one's own. */ also?: unknown; /** Whose website it is, so that their key for it goes along. The web server has checked that they are in it. */ team?: unknown; /** Only whether the page lets climbOS in. */ enters?: unknown } | null;
+        let ask: { url?: unknown; /** Words of this many pages of the website, in place of one look at this one. */ pages?: unknown; /** Other pages to read beside it, or alone when there is no page of one's own. */ also?: unknown; /** Whose read it is: one at a time for each, and their key for their own website goes along. The web server has checked that they are in it. An older one doesn't say. */ team?: unknown; /** Only whether the page lets climbOS in. */ enters?: unknown } | null;
         try { ask = JSON.parse(await read(req, 30_000)) as typeof ask; } catch (e) { if (e instanceof Bad) throw e; throw new Bad(400, "invalid", "That request can’t be read."); }
+        const of: Reader = typeof ask?.team === "string" ? { team: ask.team.slice(0, 200) } : {};
         // An address of its own: a runner that doesn't know this check says so, in place of doing something else.
-        if (path === "/site") return await slowly(res, beat, looks.check(String(ask?.url ?? "")));
-        const url = String(ask?.url ?? ""), most = Math.floor(Number(ask?.pages)), also = Array.isArray(ask?.also) ? ask.also.map((x: { url?: unknown; rival?: unknown } | null): Also => ({ url: String(x?.url ?? ""), rival: x?.rival === true })) : [], of = typeof ask?.team === "string" ? { team: ask.team } : {};
+        if (path === "/site") return await slowly(res, beat, looks.check(String(ask?.url ?? ""), of));
+        const url = String(ask?.url ?? ""), most = Math.floor(Number(ask?.pages)), also = Array.isArray(ask?.also) ? ask.also.map((x: { url?: unknown; rival?: unknown } | null): Also => ({ url: String(x?.url ?? ""), rival: x?.rival === true })) : [];
         return await slowly(res, beat, ask?.enters === true ? looks.enters(url, of) : most > 0 ? looks.site(url, most, of).then((pages) => ({ pages })) : also.length ? looks.pages(ask?.url === undefined ? null : url, also, of) : looks.page(url, of));
       }
       throw new Bad(404, "not_found", "Nothing here.");
@@ -139,16 +141,17 @@ async function main() {
   const need = (name: string) => { const v = process.env[name]; if (!v) throw new Error(`${name} is not set`); return v; };
   const c = cloud("runner", need("CLOUD_URL"), need("RUNNER_SECRET")), reach: Reach = { allowPrivate: process.env.ALLOW_PRIVATE === "for-tests-only" && process.env.NODE_ENV !== "production" };
   const gateway: Gateway = { cloud: c, key: process.env.ANTHROPIC_API_KEY, baseURL: process.env.ANTHROPIC_BASE_URL };
-  const signer = signerFrom(process.env), proxy = await startProxy(reach), how = { cloud: c, reach, signer, atOnce: Number(process.env.RUNS_AT_ONCE ?? 2), parallel: Number(process.env.VISITORS_AT_ONCE ?? 4), handOver: LEAVING };
-  // Each test in a process of its own. ONE_PROCESS=1 goes back to playing them all in this one, without another deploy of the code.
-  const worker = process.env.ONE_PROCESS === "1" ? new Worker({ ...how, gateway, proxy }) : new Crew(how);
-  const windows = new Windows(proxy), looks = new Looks(proxy, { reach, signer, pass: (team, host) => c("passes.forReader", { team, host }) }), rest = new Rest(sleepAfter(process.env.SLEEP_AFTER)), server = await serve(gateway, worker, need("RENDER_SECRET"), Number(process.env.PORT ?? 8080), windows, { rest, secret: need("RUNNER_SECRET") }, looks);
+  const proxy = await startProxy(reach), how = { cloud: c, reach, atOnce: Number(process.env.RUNS_AT_ONCE ?? 2), parallel: Number(process.env.VISITORS_AT_ONCE ?? 4), handOver: LEAVING }, pass = (team: string, host: string) => c("passes.forReader", { team, host });
+  // Each test and each read of a website in a process of its own, which makes its own signer. ONE_PROCESS=1 goes back to doing it all in this one, without another deploy of the code.
+  const one = process.env.ONE_PROCESS === "1", signer = signerFrom(process.env), worker = one ? new Worker({ ...how, signer, gateway, proxy }) : new Crew(how), reads = one ? null : new Reads({ reach, pass });
+  const windows = new Windows(proxy), looks = reads ?? new Looks(proxy, { reach, signer, pass }), rest = new Rest(sleepAfter(process.env.SLEEP_AFTER)), server = await serve(gateway, worker, need("RENDER_SECRET"), Number(process.env.PORT ?? 8080), windows, { rest, secret: need("RUNNER_SECRET") }, looks);
   let on = true;
   const stop = async () => {
     if (!on) return;
     on = false;
     server.close();
     await Promise.all([worker.stop(), windows.stop()]);
+    reads?.stop();
     await proxy.close();
     process.exit(0);
   };

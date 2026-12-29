@@ -2,6 +2,7 @@
 import { one } from "./figures.ts";
 import type { Check, CheckArea, CheckResult, DeadLink, PageSpeed, Place } from "./types.ts";
 import { cutUnits } from "./post.ts";
+import { robotsVerdict } from "./robots.ts";
 
 export type Link = { href: string; text: string; nav: boolean };
 export type Measured = {
@@ -70,29 +71,8 @@ export function robotsRules(answer: { status: number; text: string } | null): { 
   return { extra: true, allowed: (path) => robotsAllow(words, path) };
 }
 
-/**
- * Whether robots.txt lets any crawler ("*") read a path. The longest matching rule wins, and Allow wins a tie.
- * Supports * and $ in rules. Without a "*" group everything is allowed.
- */
-export function robotsAllow(robots: string | null, path: string): boolean {
-  if (!robots) return true;
-  const rules: { allow: boolean; rule: string }[] = [];
-  let agents: string[] = [], inRules = false;
-  for (const line of robots.split(/\r?\n/)) {
-    const m = /^\s*([A-Za-z-]+)\s*:\s*(.*?)\s*(#.*)?$/.exec(line);
-    if (!m) continue;
-    const field = m[1]!.toLowerCase(), value = m[2]!;
-    if (field === "user-agent") { if (inRules) { agents = []; inRules = false; } agents.push(value.toLowerCase()); continue; }
-    if (field !== "allow" && field !== "disallow") continue;
-    inRules = true;
-    if (agents.includes("*") && value) rules.push({ allow: field === "allow", rule: value });
-  }
-  // A "$" ends a rule; any other one is an ordinary character.
-  const matches = (rule: string) => { const end = rule.endsWith("$"), body = end ? rule.slice(0, -1) : rule; return new RegExp(`^${body.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}${end ? "$" : ""}`).test(path); };
-  let best: { allow: boolean; rule: string } | null = null;
-  for (const r of rules) if (matches(r.rule) && (!best || r.rule.length > best.rule.length || (r.rule.length === best.rule.length && r.allow))) best = r;
-  return best?.allow ?? true;
-}
+/** Whether robots.txt lets any crawler ("*") read a path. Without a "*" group everything is allowed. */
+export const robotsAllow = (robots: string | null, path: string): boolean => !robots || robotsVerdict(robots, "*", path).allowed;
 
 /**
  * Speed of the page on screen, as the browser reports it. Returns { load, fcp, lcp, cls } in seconds (cls has no unit).

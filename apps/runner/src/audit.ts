@@ -1,7 +1,7 @@
 // Measures the site itself, without Claude: the home page on desktop and phone, and pages linked from it.
 // Five pages unless the test asks for more; a longer crawl stays on the same site and respects robots.txt.
 import { REFUSES } from "@climbos/cloud/robots";
-import { accessOf, craftChecks, cutUnits, deadLinks, extraChecks, judge, judgeLinks, linksToCheck, pagesOf, pagesToVisit, robotsRules, sameSite, speedScript, text, translatedChecks, trustSigns, USUAL_PAGES, type Auditor, type Link, type Measured, type PageSpeed, type Refusal, type Setup } from "@climbos/engine";
+import { accessOf, craftChecks, cutUnits, deadLinks, extraChecks, judge, judgeLinks, linksToCheck, pagesOf, pagesToVisit, robotsRules, sameSite, speedScript, text, translatedChecks, trustSigns, USUAL_PAGES, type Auditor, type Check, type Link, type Measured, type PageSpeed, type Refusal, type Setup } from "@climbos/engine";
 import type { Browser as Engine } from "playwright";
 import type { Badge } from "./badge.ts";
 import { CannotOpen, CloudBrowser } from "./browser.ts";
@@ -150,7 +150,10 @@ export const auditor = (engine: Engine, proxy: Proxy, from: Reach = {}, signIn: 
     const dead = deadLinks(links, answers, url);
     const errors = [...new Set([...desktop.errors, ...phone.errors])].sort();
     progress("Looking for small faults");
-    const faults = craftChecks(await small.finish(desktop, url, reach, !!manners || signIn !== null));
+    const craft = await small.finish(desktop, url, reach, !!manners || signIn !== null);
+    let faults: Check[] = [];
+    // What a page says of itself can have any shape. The test goes on without these checks then.
+    try { faults = craftChecks(craft); } catch (e) { console.error("craft", e instanceof Error ? e.message : e); }
     progress("Checking forms, cookies and the keyboard");
     const extra = await more.finish({ url, desktop, engine, proxy, reach, signal, signedIn: signIn !== null, speedKey, manners, badge }), trust = trustSigns(extra.facts);
     return { audit: { pages, checks: [...judge(measured, onPhone, judgeLinks(answers, url), errors, speed), ...extraChecks(extra), ...faults, ...(translated ? translatedChecks(translated, pages.map((p) => ({ url: p.url, text: p.text, lang: langs.get(p.url) ?? null }))) : [])], ...(dead.length ? { dead } : {}), ...(extra.rules ? { access: accessOf(extra) } : { accessMissed: true }), ...(trust ? { trust } : {}), ...(speed.length ? { speed } : {}) }, homeDesktop, homePhone };

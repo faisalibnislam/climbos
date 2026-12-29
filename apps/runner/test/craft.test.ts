@@ -1,9 +1,11 @@
 // Small faults planted on a page, looked for in a real browser. And the same kinds of things done on purpose, which must not be called faults.
 import type { Browser } from "playwright";
+import sharp from "sharp";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import type { Check } from "@climbos/engine";
 import { auditor } from "../src/audit.ts";
-import { launch } from "../src/browser.ts";
+import { launch, type CloudBrowser } from "../src/browser.ts";
+import { CraftGather, headOf, tags } from "../src/craft.ts";
 import { startProxy, type Proxy } from "../src/net.ts";
 import { server, type Answer } from "./site.ts";
 
@@ -52,3 +54,23 @@ test("things done on purpose aren't called faults", async () => {
   expect(all.filter((c) => mine.includes(c.id) && c.result !== "pass").map((c) => `${c.id}: ${c.examples.join(" | ") || c.detail}`)).toEqual([]);
   for (const id of ["deadControls", "onPicture", "year", "contacts", "anchors", "notFound", "motion"]) expect(all.map((c) => c.id), id).toContain(id);
 }, 90_000);
+
+test("a page’s own HTML is read once for its tags, whatever never ends in it", () => {
+  const before = performance.now();
+  for (const x of ["<a ", "<a href=", "<head", "<head>", "<script src", "<link rel=", "<"]) { const t = x.repeat(2_000_000 / x.length); tags(t, "a"); tags(t, "script"); headOf(t); }
+  expect(performance.now() - before).toBeLessThan(1500);
+  const h = `<html><header>no</header><HEAD lang=en><script src="/a.js"></script><script>if (a < b) c()</script><link rel=stylesheet href=/a.css></head><body><a class=x href='/home'>Home</a><abbr>x</abbr>`;
+  expect([headOf(h).startsWith("<HEAD"), headOf(h).includes("<body"), tags(headOf(h), "script").length, tags(h, "link"), tags(h, "a")]).toEqual([true, false, 2, ["<link rel=stylesheet href=/a.css>"], ["<a class=x href='/home'>"]]);
+});
+test("a page that says far too much of itself costs a moment, and only these checks", async () => {
+  const png = await sharp({ create: { width: 1280, height: 800, channels: 3, background: "#888" } }).png().toBuffer(), text = { say: "a", selector: "p", snippet: "<p>", x: 0, y: 0, w: 1280, h: 800, c: [130, 130, 130], a: 1, large: false };
+  /** A browser whose page answers every question with whatever this gives. */
+  const page = (say: (script: string) => unknown) => ({ device: "desktop", errors: [], run: async (script: string) => structuredClone(say(script)) ?? null, open: async () => 0, downTo: async () => {}, resize: async () => {}, measure: async () => null, tab: { emulateMedia: async () => {}, screenshot: async () => png } }) as unknown as CloudBrowser;
+  const home = { url: "http://127.0.0.1:9/", found: {}, iconUrl: "" }, huge = "x".repeat(1_900_000);
+  const g = new CraftGather(new AbortController().signal), b = page((s) => (s.includes("getImageData") ? Array.from({ length: 2500 }, (_, n) => ({ ...text, say: `a${n}` })) : s.includes("scrollY / innerHeight") ? 9 : s.includes("const found = {}") ? home : { n: 1, names: [huge], share: 1, over: 9, tried: 1, dead: [huge] }));
+  await g.page(b);
+  const began = performance.now(), craft = await g.finish(b, home.url, { allowPrivate: true }, false);
+  expect(performance.now() - began).toBeLessThan(15_000);
+  expect(craft.over!.looked).toBeLessThanOrEqual(1200); expect(craft.over!.faint).toHaveLength(30);
+  expect(JSON.stringify(craft).length).toBeLessThan(400_000);
+}, 60_000);

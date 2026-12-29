@@ -11,6 +11,13 @@ type Over = Spot & { x: number; y: number; w: number; h: number; c: [number, num
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** The most files that are written down. */
 const FILES = 1500;
+/** The most one page may say of itself, in letters, and the most texts over pictures that are looked at on one screen, and the points of each. A page can change what the scripts here bring back. */
+const MOST_SAID = 300_000, TEXTS = 300, POINTS = 4000;
+const fits = <T>(said: T | null): T | null => (said && typeof said === "object" && JSON.stringify(said).length <= MOST_SAID ? said : null);
+/** Every tag of one kind in a page's own HTML. Each ends before the next one begins, so a page of tags without an end is read once too. */
+export const tags = (html: string, name: string): string[] => html.match(new RegExp(`<${name}\\b[^<>]*>`, "gi")) ?? [];
+/** The first head of a page's own HTML, whole, or nothing. */
+export function headOf(html: string): string { const from = html.search(/<head\b/i), to = from < 0 ? -1 : html.slice(from).search(/<\/head>/i); return to < 0 ? "" : html.slice(from, from + to); }
 const MISSING = "/climbos-looks-for-a-page-that-is-not-here";
 
 export class CraftGather {
@@ -41,7 +48,7 @@ export class CraftGather {
     await this.part(async () => {
       for (let n = 0; n < 8; n++) { const more = await b.run<boolean>("scrollBy({ top: innerHeight, behavior: 'instant' }); return scrollY + innerHeight < document.documentElement.scrollHeight - 2;"); await wait(120); if (!more) break; }
       await b.downTo(0);
-      const p = await b.run<CraftPage>(craftScripts.page, { ...craftWords, year: new Date().getFullYear(), phone: b.device === "phone", parts: "" });
+      const p = fits(await b.run<CraftPage>(craftScripts.page, { ...craftWords, year: new Date().getFullYear(), phone: b.device === "phone", parts: "" }));
       if (p) this.craft[b.device].push(p);
     });
     b.errors.length = Math.min(b.errors.length, said);
@@ -51,7 +58,7 @@ export class CraftGather {
   async covers(b: CloudBrowser) {
     await this.part(async () => {
       await b.run("scrollTo({ top: innerHeight, behavior: 'instant' }); return true;"); await wait(300);
-      const c = await b.run<{ share: number; names: string[] }>(craftScripts.covers);
+      const c = fits(await b.run<{ share: number; names: string[] }>(craftScripts.covers));
       if (c) (this.craft.covers ??= []).push({ device: b.device, ...c });
       await b.downTo(0);
     });
@@ -71,12 +78,12 @@ export class CraftGather {
       ...(others ? [] : [this.part(async () => {
         const r = await fetchText(new URL(MISSING, home.url).href, text.agents.desktop, reach);
         if (!r?.status) return;
-        craft.missing = { status: r.status, home: r.status < 400 || [...r.text.matchAll(/<a\b[^>]*\bhref\s*=\s*["']?([^"'\s>]+)/gi)].some((m) => URL.canParse(m[1]!, r.url) && sameSite(new URL(m[1]!, r.url).href, r.url)) };
+        craft.missing = { status: r.status, home: r.status < 400 || tags(r.text, "a").some((t) => { const to = /\bhref\s*=\s*["']?([^"'\s>]+)/i.exec(t)?.[1]; return to !== undefined && URL.canParse(to, r.url) && sameSite(new URL(to, r.url).href, r.url); }) };
       })]),
       this.part(async () => {
         // A page's own scripts add more files to its head later, and those hold nothing up. Only what the server sent counts.
-        const head = /<head\b[\s\S]*?<\/head>/i.exec((await fetchText(home.url, text.agents.desktop, reach))?.text ?? "")?.[0];
-        if (head) home.blocking = (head.match(/<script\b[^>]*\bsrc\s*=[^>]*>/gi) ?? []).filter((t) => !/\b(async|defer|nomodule)\b|type\s*=\s*["']?module/i.test(t)).length + (head.match(/<link\b[^>]*\brel\s*=\s*["']?stylesheet[^>]*>/gi) ?? []).filter((t) => !/media\s*=\s*["']?print/i.test(t)).length;
+        const head = headOf((await fetchText(home.url, text.agents.desktop, reach))?.text ?? "");
+        if (head) home.blocking = tags(head, "script").filter((t) => /\bsrc\s*=/i.test(t) && !/\b(async|defer|nomodule)\b|type\s*=\s*["']?module/i.test(t)).length + tags(head, "link").filter((t) => /\brel\s*=\s*["']?stylesheet/i.test(t) && !/media\s*=\s*["']?print/i.test(t)).length;
       }),
       this.part(async () => {
         const named: NonNullable<Craft["named"]> = [], ask = async (what: "share" | "icon", at: string) => { if (URL.canParse(at, home.url) && /^https?:$/.test(new URL(at, home.url).protocol)) { const to = new URL(at, home.url).href, status = await linkStatus(to, text.agents.desktop, reach); if (status > 0) named.push({ what, url: to, status }); } };
@@ -103,7 +110,7 @@ export class CraftGather {
     await this.part(async () => { await b.open(url); await this.covers(b); });
     await this.part(async () => {
       const widths: NonNullable<Craft["widths"]> = [];
-      try { for (const [width, height] of [[768, 1024], [1024, 768]] as const) { await b.resize(width, height); const w = await b.run<{ over: number; spot: Spot | null }>(craftScripts.wide); if (w) widths.push({ width, ...w }); } } finally { await b.resize(1280, 800); }
+      try { for (const [width, height] of [[768, 1024], [1024, 768]] as const) { await b.resize(width, height); const w = fits(await b.run<{ over: number; spot: Spot | null }>(craftScripts.wide)); if (w) widths.push({ width, ...w }); } } finally { await b.resize(1280, 800); }
       if (widths.length) craft.widths = widths;
     });
     await this.over(b);
@@ -116,9 +123,9 @@ export class CraftGather {
       } finally { await b.tab.emulateMedia({ colorScheme: null }); }
     });
     await this.part(async () => {
-      try { await b.tab.emulateMedia({ reducedMotion: "reduce" }); await wait(400); const m = await b.run<{ n: number; names: string[] }>(craftScripts.moving); if (m) craft.still = m; } finally { await b.tab.emulateMedia({ reducedMotion: null }); }
+      try { await b.tab.emulateMedia({ reducedMotion: "reduce" }); await wait(400); const m = fits(await b.run<{ n: number; names: string[] }>(craftScripts.moving)); if (m) craft.still = m; } finally { await b.tab.emulateMedia({ reducedMotion: null }); }
     });
-    if (!others) await this.part(async () => { const p = await b.run<NonNullable<Craft["pressed"]>>(craftScripts.press); if (p?.tried) craft.pressed = p; });
+    if (!others) await this.part(async () => { const p = fits(await b.run<NonNullable<Craft["pressed"]>>(craftScripts.press)); if (p?.tried) craft.pressed = p; });
     await server;
     // A page may write its way back with a script, so one that seems to have none is opened before anyone says so.
     if (craft.missing && !craft.missing.home) await this.part(async () => { await b.open(new URL(MISSING, home.url).href); if (await b.run<boolean>("return Array.from(document.querySelectorAll('a[href]')).some(a => a.hostname === location.hostname && !a.getAttribute('href').startsWith('#'))")) craft.missing!.home = true; });
@@ -149,7 +156,7 @@ async function faintOverPictures(b: CloudBrowser): Promise<Craft["over"] | null>
   for (let screen = 0; screen < 4; screen++) {
     await b.run("scrollTo({ top: innerHeight * n, behavior: 'instant' }); return true;", { n: screen }); await wait(250);
     if (screen && (await b.run<number>("return Math.round(scrollY / innerHeight * 10) / 10;") ?? 0) <= screen - 1) break;
-    const texts = await b.run<Over[]>(craftScripts.texts);
+    const texts = fits(await b.run<Over[]>(craftScripts.texts))?.slice(0, TEXTS);
     if (!texts?.length) continue;
     let png: Buffer;
     try { await b.run(craftScripts.letters, { hide: true }); await wait(60); png = await b.tab.screenshot({ scale: "css", type: "png", timeout: 8000 }); } finally { await b.run(craftScripts.letters, { hide: false }); }
@@ -158,7 +165,10 @@ async function faintOverPictures(b: CloudBrowser): Promise<Craft["over"] | null>
       if (once.has(t.selector + t.say)) continue;
       once.add(t.selector + t.say);
       let near = 0, all = 0;
-      for (let y = Math.max(0, Math.round(t.y)); y < Math.min(info.height, t.y + t.h); y += 2) for (let x = Math.max(0, Math.round(t.x)); x < Math.min(info.width, t.x + t.w); x += 3) {
+      const top = Math.max(0, Math.round(t.y)), start = Math.max(0, Math.round(t.x)), bottom = Math.min(info.height, t.y + t.h), end = Math.min(info.width, t.x + t.w);
+      // Every second row and third point of a usual text, and fewer of one that fills the screen.
+      const step = Math.max(1, Math.ceil(Math.sqrt(((bottom - top) * (end - start)) / 6 / POINTS)) || 1);
+      for (let y = top; y < bottom; y += 2 * step) for (let x = start; x < end; x += 3 * step) {
         const n = (y * info.width + x) * info.channels, behind = [data[n]!, data[n + 1]!, data[n + 2]!] as const, ink = t.c.map((c, k) => Math.round(c * t.a + behind[k]! * (1 - t.a))) as [number, number, number];
         const one = lum(...ink), two = lum(...behind); all++;
         if ((Math.max(one, two) + 0.05) / (Math.min(one, two) + 0.05) < (t.large ? 3 : 4.5) - 0.1) near++;

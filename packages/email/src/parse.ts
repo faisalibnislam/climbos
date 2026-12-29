@@ -27,10 +27,24 @@ export const MAX_HTML = 2 * 1024 * 1024;
 export const MAX_INLINE = 20;
 export const MAX_INLINE_BYTES = 2 * 1024 * 1024;
 export const TOO_BIG = "This email is too big to read (over 10 MB).";
+export const TOO_DEEP = "This email has too many parts inside one another to read.";
 
-// Cuts HTML at 2 MB; says whether it did.
-export const capHtml = (html: string | null): { html: string | null; cut: boolean } =>
-  html !== null && html.length > MAX_HTML ? { html: html.slice(0, MAX_HTML), cut: true } : { html, cut: false };
+/** Elements that hold nothing, and those that end by themselves where the next one like them begins. */
+const SHALLOW = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr", "p", "li", "dt", "dd", "td", "th", "tr", "option"]);
+/** The most elements inside one another. The parser takes four times as long for twice as many, and the 2 MB that are read could hold 400,000. A browser stops at 512. */
+const MOST_DEEP = 10_000;
+function tooDeep(html: string): boolean {
+  let deep = 0;
+  for (const m of html.matchAll(/<(\/?)([a-z][a-z\d]*)/gi)) if (!SHALLOW.has(m[2]!.toLowerCase())) { deep = m[1] ? Math.max(0, deep - 1) : deep + 1; if (deep > MOST_DEEP) return true; }
+  return false;
+}
+
+// Cuts HTML at 2 MB; says whether it did. Everything that parses an email's HTML comes after this.
+export function capHtml(html: string | null): { html: string | null; cut: boolean } {
+  const cut = html !== null && html.length > MAX_HTML, kept = cut ? html.slice(0, MAX_HTML) : html;
+  if (kept && tooDeep(kept)) throw new Error(TOO_DEEP);
+  return { html: kept, cut };
+}
 
 const tag = (sig: string, k: string) => new RegExp(`(?:^|;)\\s*${k}\\s*=\\s*([^;\\s]+)`, "i").exec(sig)?.[1] ?? "";
 
@@ -70,7 +84,7 @@ export async function parseEml(bytes: Uint8Array): Promise<Email> {
     htmlCut: capped.cut,
     size: bytes.length,
     toName: m.to?.[0]?.name ?? "", attachments: m.attachments.filter((a) => !shown(a)).map((a) => a.filename?.trim() || "Attachment").slice(0, 10),
-    unsent: header("received").length === 0 && dkim.length === 0 && header("authentication-results").length === 0, returnPath: /[^<>\s]+@[^<>\s]+/.exec(header("return-path")[0] ?? "")?.[0] ?? "",
+    unsent: header("received").length === 0 && dkim.length === 0 && header("authentication-results").length === 0, returnPath: /(?<![^<>\s])[^<>\s]+@[^<>\s]+/.exec(header("return-path")[0] ?? "")?.[0] ?? "",
     isReply: header("in-reply-to").length > 0 || header("references").length > 0,
   };
 }

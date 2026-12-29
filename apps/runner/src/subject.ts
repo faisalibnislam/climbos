@@ -2,7 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { mailCraft, wordCraft, blanksIn, fill, filler, htmlWords, missing, readdress, takesBlanks, varies, type Blank, type Persona } from "@climbos/engine";
+import { mailCraft, wordCraft, blanksIn, fill, filler, htmlWords, missing, readdress, takesBlanks, varies, withoutElements, withoutTags, type Blank, type Persona } from "@climbos/engine";
 import { applicationChecks, invitationChecks, messageChecks, adShown, boardPlace, cutText, cutUnits, dayPath, DECK, docChecks, docSays, docScene, everyVisit, exchangeFor, exchangesOf, INBOX, isOffice, isPicture, isVideo, KINDS, kindOf, listingChecks, MOST_SCREENS, PAPER, PDF, piecesOf, PPTX, pressChecks, productChecks, readBanner, readClip, readDoc, readSeries, seriesChecks, supportChecks, USUAL_PAGES, videoChecks, voiceChecks, type Asked, type AuditPage, type Auditor, type Check, type Device, type DocFacts, type Kind, type Setup, type Subject, type SubjectFile } from "@climbos/engine";
 import { contentChecks, emailOf, imagesOf, linksOf, textOf, type Email } from "@climbos/email";
 import { authChecks, type Dns } from "@climbos/email/node";
@@ -350,7 +350,7 @@ export function scenes(setup: Setup, files: SceneFile[], email?: Email, o: { ema
   // A mass email is filled in for each reader. Whoever looks at it first, for the checks, sees the first reader's.
   const people = [...setup.personas, ...(setup.confirm?.personas ?? [])], sent = [email, ...(o.emails ?? [])].filter((x): x is Email => !!x);
   const words = [/* What a document is called is said in the report only. */ isDoc(subject) ? "" : subject.title, subject.text, subject.fields.preview, inFile, ...sent.flatMap((m) => [m.subject, m.preview, m.text])], each = takesBlanks(type) && !setup.fills?.off && (words.some((w) => varies(w)) || sent.some((m) => varies(m.html, true)));
-  const said = [...words, ...sent.map((m) => m.html?.replace(/<(style|script|title)\b[\s\S]*?<\/\1\s*>|<[^>]*>/gi, ""))].filter(Boolean).join("\n ");
+  const said = [...words, ...sent.map((m) => m.html && withoutTags(withoutElements(m.html, "style|script|title")))].filter(Boolean).join("\n ");
   // Whose a blank is shows in what stands around it, so each text is read by itself.
   const parts = [...words, ...sent.map((m) => m.html && htmlWords(m.html))], before = setup.fills?.found ?? [];
   // A test that began when every name was taken for the reader's goes on so, or its readers wouldn't all have seen the same.

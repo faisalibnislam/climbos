@@ -163,7 +163,7 @@ function leavesByWords(text: string): boolean {
 /** Whether a link is plainly an unsubscribe link: its words or address say so, or the List-Unsubscribe header points at it. */
 export function isUnsubscribe(href: string, text: string, header: string | null): boolean {
   if (leavesByWords(text) || leavesByAddress(href)) return true;
-  const targets = [...(header ?? "").matchAll(/<([^>]+)>/g)].map((m) => m[1]!.trim());
+  const targets = [...(header ?? "").matchAll(/<([^<>]+)>/g)].map((m) => m[1]!.trim());
   return targets.includes(href.trim());
 }
 
@@ -259,7 +259,7 @@ export function inboxScene(subject: Subject, files: SceneFile[], device: Device,
   const linkPath = (n: number) => `${unsubscribes.has(n) ? IN.unsubscribe : IN.link}${n}`;
   const cleaned = clean(email, { image: imageIn(email), link: linkPath });
   // As a mail app does: an email that names a way out only in its header gets "Unsubscribe" beside the sender. The address is never used.
-  const leave = !unsubscribes.size && /<\s*(?:https?|mailto):[^>]+>/i.test(email.listUnsubscribe ?? "") ? `${IN.unsubscribe}0` : "";
+  const leave = !unsubscribes.size && /<\s*(?:https?|mailto):[^<>]+>/i.test(email.listUnsubscribe ?? "") ? `${IN.unsubscribe}0` : "";
   const leaving = html(done(c, "Unsubscribe", `You’ve been unsubscribed from ${escape(name)}.`));
   if (leave) out.set(leave, leaving);
 

@@ -7,8 +7,9 @@ import sharp from "sharp";
 import { shopifyBy, type Badge } from "./badge.ts";
 import { calm } from "./calm.ts";
 import { Ears, LISTENS } from "./heard.ts";
-import { cookiesFrom, TooLarge, type Proxy } from "./net.ts";
-import { CLOSED_PAGE, FORM_PAGE, noForms, NOT_SENT, onward, type Manners, type Said } from "./polite.ts";
+import { cookiesFrom, NoRoom, TooLarge, type Proxy } from "./net.ts";
+import { CLOSED_PAGE, FORM_PAGE, LEFT_OUT_PAGE, noForms, NOT_SENT, onward, type Manners, type Said } from "./polite.ts";
+import { MOST, PastPortion, Portion, type Turn, type What } from "./portion.ts";
 
 export { differs };
 const s = scripts;
@@ -17,8 +18,8 @@ const clean = <T>(v: T): T => (typeof v === "string" ? noHalves(v) : Array.isArr
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Two of the reasons why a page didn't open. A battle tells buyers the second in place of the first. */
 export const PRIVATE = "The address is on a private network, which climbOS can’t open.", NO_ANSWER = "The server couldn’t be reached.";
-/** The most a page of a site that isn't the team's own may send the runner, in bytes. The page of a real website is far under it. */
-const MOST_PAGE = 20_000_000, TOO_LARGE = "This page is over 20 MB, so climbOS stopped loading it.";
+/** Said of a page that sends the runner more than MOST.document. The page of a real website is far under it. */
+const TOO_LARGE = "This page is over 20 MB, so climbOS stopped loading it.";
 /** `refused` is there when a check or a firewall stood in the way, for the page that offers what helps. */
 export class CannotOpen extends Error { constructor(readonly why: string, readonly refused?: Refusal) { super(`The website didn’t open. ${why}`); this.name = "CannotOpen"; } }
 
@@ -167,8 +168,10 @@ const ASKED = new Set(["fetch", "xhr", "script", "stylesheet"]);
 const UNREAD = new Set(["media", "eventsource", "websocket", "ping", "beacon"]), /** Files to download, films and sound, by their address: as large as they like, and nothing a visitor reads. */ LARGE = /\.(zip|dmg|pkg|exe|msi|iso|rar|7z|gz|tgz|tar|mp4|mov|webm|mkv|mp3|wav|flac)$/i;
 /** An answer that turns the visit away. */
 const refuses = (status: number, headers: Record<string, string>) => [401, 403, 429].includes(status) || challenged(headers);
-/** The longest one answer may take that the runner asks for itself, in milliseconds. */
-const MOST_WAIT = 45_000;
+/** The longest one answer may take that the runner asks for itself, in seconds. */
+const MOST_SECONDS = 45;
+/** Whether it was given up for its size. */
+const tooMuch = (e: unknown) => e instanceof TooLarge || e instanceof NoRoom;
 /** An address without what follows the #. */
 const pageOf = (url: string) => url.split("#")[0]!;
 export class CloudBrowser implements Browser {
@@ -200,6 +203,8 @@ export class CloudBrowser implements Browser {
   private closed = false;
   /** Ends what is still being read for a page once the visit is over. */
   private reads = new AbortController();
+  /** What the runner itself reads for it. */
+  private portion = new Portion(this.reads.signal);
   /** In a battle, the page was on its way to another website. This one stays as it is until whoever has the browser moves on. */
   away = false;
   /** The last page that stood on the screen. On the way to another website a redirect of this one can come after it. */
@@ -262,17 +267,44 @@ export class CloudBrowser implements Browser {
     if (main) { this.said = "yes"; this.going = false; }
     if (r.method() !== "GET" || new URL(url).search === NOT_SENT) { this.hops = 0; return await show(FORM_PAGE); }
     if (!main && !sameSite(url, this.tab.url())) return await route.continue();
-    const said = await manners.may(url);
+    const turn = await this.takes(route, main ? "page" : "inside");
+    // Until the browser has it, it counts as held here.
+    if (turn) try { await this.fetched(route, manners, turn, main, show); } finally { turn.over(); }
+  }
+  /** Leave to read this. Null when there is none, and then the request is dealt with here. */
+  private async takes(route: Route, what: What): Promise<Turn | null> {
+    try { return await this.portion.turn(what); }
+    catch (e) {
+      const r = route.request(), late = e instanceof DOMException && e.name === "TimeoutError";
+      if (what === "page") { this.explained = r; if (late) this.loadError = this.explain(r.url(), "time"); }
+      // The browser asks for a file itself then, without the badge. Nothing was sent for it yet.
+      if (what === "file" && (late || e instanceof PastPortion)) await route.continue();
+      else if (e instanceof PastPortion) await route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: LEFT_OUT_PAGE });
+      else await route.abort("failed");
+      return null;
+    }
+  }
+  private async cookieFor(url: string): Promise<{ cookie?: string }> { const had = (await this.context.cookies(url)).map((c) => `${c.name}=${c.value}`).join("; "); return had ? { cookie: had } : {}; }
+  /** One at a time: a cookie the browser won't take is no reason to lose the others. */
+  private async keepCookies(url: string, lines: string[]) { for (const c of cookiesFrom(url, lines)) await this.context.addCookies([c]).catch(() => {}); }
+  private async fetched(route: Route, manners: Rules, turn: Turn, main: boolean, show: (body: string) => Promise<void>) {
+    const r = route.request(), url = r.url(), said = await manners.may(url, turn.signal).catch(() => null);
+    if (said === null) return await route.abort("failed");
     if (main) this.said = said;
     if (said !== "yes") { this.hops = 0; return await show(CLOSED_PAGE); }
     let answer;
     try {
-      const had = (await this.context.cookies(url)).map((c) => `${c.name}=${c.value}`).join("; "), ask = () => this.proxy.page(url, { headers: { ...r.headers(), ...(had ? { cookie: had } : {}), "accept-language": this.speaks, ...this.badge?.headers(url) }, most: MOST_PAGE, seconds: 45, signal: this.reads.signal });
+      const had = await this.cookieFor(url), ask = () => this.proxy.page(url, { headers: { ...r.headers(), ...had, "accept-language": this.speaks, ...this.badge?.headers(url) }, most: MOST.document, seconds: MOST_SECONDS, signal: turn.signal, took: turn.took });
       answer = await ask();
-      if (this.badge?.heard(url, answer.headers) && refuses(answer.status, answer.headers)) answer = await ask();
-    } catch (e) { if (main) { this.loadError = e instanceof TooLarge ? TOO_LARGE : this.explain(url, e instanceof Error ? e.message : ""); this.explained = r; } return await route.abort("failed"); }
-    // One at a time: a cookie the browser won't take is no reason to lose the others.
-    for (const c of cookiesFrom(url, answer.cookies)) await this.context.addCookies([c]).catch(() => {});
+      if (this.badge?.heard(url, answer.headers) && refuses(answer.status, answer.headers)) { turn.again(); answer = await ask(); }
+    } catch (e) {
+      if (!main && tooMuch(e)) return await show(LEFT_OUT_PAGE);
+      if (main) this.explained = r;
+      // One given up for the next page says nothing about the site.
+      if (main && !turn.signal.aborted) this.loadError = tooMuch(e) ? TOO_LARGE : this.explain(url, e instanceof Error ? e.message : "");
+      return await route.abort("failed");
+    }
+    await this.keepCookies(url, answer.cookies);
     // Its firewall asks for proof of a person. That is a no to climbOS, so the check isn't run: one that clears by itself can leave a page with half of its parts, which nobody else would see.
     if (main && challenged(answer.headers)) { this.said = "no"; this.hops = 0; return await show(CLOSED_PAGE); }
     const status = answer.status, to = answer.headers.location;
@@ -291,27 +323,47 @@ export class CloudBrowser implements Browser {
    * those headers along to wherever the site sends a request on, another company's site included. So a page that moves is opened again at its new address, and gets there only what is meant for that one.
    */
   private async carry(route: Route, badge: Badge) {
-    const r = route.request(), url = r.url(), sent = r.postDataBuffer(), nav = r.isNavigationRequest(), main = nav && r.frame() === this.tab.mainFrame();
+    const r = route.request(), url = r.url(), sent = r.postDataBuffer(), nav = r.isNavigationRequest(), main = nav && r.frame() === this.tab.mainFrame(), method = r.method(), headers = r.headers();
     if (this.leaves(r)) return await route.abort("aborted");
-    let at = url, method = r.method(), body = sent, headers: Record<string, string> = { ...r.headers(), "accept-language": this.speaks };
     // A file in a form, or a body the browser doesn't hand over, would arrive without what is in it. The browser sends those itself, without the badge.
     if (LARGE.test(new URL(url).pathname) || (!nav && (UNREAD.has(r.resourceType()) || (!READS.has(method) && (sent ? sent.includes('; filename="') : "content-type" in headers))))) return await route.continue();
+    const turn = await this.takes(route, main ? "page" : nav ? "inside" : "file");
+    // Until the browser has it, it counts as held here.
+    if (turn) try { await this.carried(route, badge, turn, main, nav); } finally { turn.over(); }
+  }
+  private async carried(route: Route, badge: Badge, turn: Turn, main: boolean, nav: boolean) {
+    const r = route.request(), url = r.url();
+    let at = url, method = r.method(), body = r.postDataBuffer(), headers: Record<string, string> = { ...r.headers(), "accept-language": this.speaks };
     const fail = async (why: string) => { if (main) { this.hops = 0; this.loadError = why; this.explained = r; } await route.abort("failed"); }, from = new URL(url).host;
     if (main) this.going = false;
     for (let n = 0; n < 10; n++) {
       const home = new URL(at).host === from;
       let answer;
       // Another host is asked as a stranger: nothing of who the visitor is there goes along, since the page may read this answer as if it came from its own site.
-      const ask = () => this.context.request.fetch(at, { method, headers: { ...headers, ...(home ? {} : { cookie: "" }), ...badge.headers(at) }, ...(body ? { data: body } : {}), maxRedirects: 0, timeout: MOST_WAIT });
+      const ask = async () => {
+        const { cookie: _, "content-length": __, ...plain } = headers, got = await this.proxy.page(at, { method, body, headers: { ...plain, ...(home ? await this.cookieFor(at) : {}), ...badge.headers(at) }, most: MOST.document, seconds: MOST_SECONDS, signal: turn.signal, took: turn.took });
+        await this.keepCookies(at, got.cookies);
+        return got;
+      };
       // A store on an address of its own says so in its first answer. Then it is asked once more, signed as Shopify reads it.
-      try { answer = await ask(); if (badge.heard(at, answer.headers()) && refuses(answer.status(), answer.headers())) answer = await ask(); }
-      catch (e) { /* Only what went wrong: under it Playwright lists the whole request, headers and all. */ return await fail(this.explain(at, e instanceof Error ? e.message.split("\n")[0]! : "")); }
-      const status = answer.status(), to = answer.headers().location;
+      try { answer = await ask(); if (badge.heard(at, answer.headers) && refuses(answer.status, answer.headers)) { turn.again(); answer = await ask(); } }
+      catch (e) {
+        // Given up for the next page, which says nothing about the site.
+        if (turn.signal.aborted) { if (main) this.explained = r; return await route.abort("failed"); }
+        if (!tooMuch(e)) return await fail(this.explain(at, e instanceof Error ? e.message : ""));
+        if (main) return await fail(TOO_LARGE);
+        if (nav) return await route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: LEFT_OUT_PAGE });
+        // A file that is too large, or for which there is no room now, the browser gets itself, without the badge. What someone sent isn't sent twice.
+        return await (READS.has(r.method()) ? route.continue() : route.abort("failed"));
+      }
+      const { status } = answer, to = answer.headers.location;
       if (status < 300 || status > 399 || !to) {
-        if (main) { this.hops = 0; this.shop = shopifyBy(at, answer.headers()); }
-        const allowed = answer.headers()["access-control-allow-origin"];
+        if (main) { this.hops = 0; this.shop = shopifyBy(at, answer.headers); }
+        const allowed = answer.headers["access-control-allow-origin"];
         if (!home && ["fetch", "xhr"].includes(r.resourceType()) && allowed !== "*" && allowed !== new URL(url).origin) return await route.abort("failed");
-        return await route.fulfill({ response: answer });
+        // Another host's cookies are kept for that host, and aren't this one's.
+        const { "set-cookie": own, ...said } = answer.headers;
+        return await route.fulfill({ status, headers: home && own !== undefined ? answer.headers : said, body: answer.body });
       }
       const next = URL.canParse(to, at) ? new URL(to, at) : null;
       if (!next || !/^https?:$/.test(next.protocol)) return await fail(this.explain(at, ""));

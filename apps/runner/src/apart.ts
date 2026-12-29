@@ -4,16 +4,24 @@
 import { calm } from "./calm.ts";
 import type { Claimed } from "@climbos/cloud/host/hosted";
 import { doors, turns } from "./doors.ts";
+import type { Key } from "./badge.ts";
+import type { Looks } from "./look.ts";
 import type { Reach } from "./net.ts";
 import { room, seats } from "./room.ts";
 import { alone, type Alone } from "./within.ts";
 
 export type Want = { of: "door" } | { of: "calm" } | { of: "turn"; host: string; most: number } | { of: "seat"; size: number } | { of: "alone"; what: Alone };
 /** `ask` numbers each wish, and `back` gives it back, whether or not it was granted yet. `over`: the test has ended, or was given back to the cloud. */
-export type FromTest = { ready: true } | { alive: true } | { over: true } | { ask: number; want: Want } | { drawn: number } | { back: number } | { took: number };
+export type FromTest = { ready: true } | { alive: true } | { over: true } | { ask: number; want: Want } | { drawn: number } | { back: number } | { took: number }
+  /** What was read, or why it wasn't: `why` is null when that is climbOS's own fault. */ | { read: unknown } | { why: { code: LookCode; message: string } | null };
+export type LookCode = "busy" | "invalid" | "closed" | "refused" | "late";
 export type Order = { test: Claimed; parallel: number; handOver: number; reach: Reach };
+/** The ways to read a website (look.ts). Each read has a process of its own too. */
+export type Way = "site" | "check" | "page" | "pages" | "enters";
+/** `longest` is how long it may take, in milliseconds. `keys` are the team's own for the websites it reads, by the address that was asked for: a reader can't ask the cloud for them itself. */
+export type Reading = { [W in Way]: { way: W; of: Parameters<Looks[W]> } }[Way] & { reach: Reach; longest: number; keys: [host: string, key: Key][] };
 /** `how` is "late" for a turn that didn't come in time, and "no" when nothing is lent any more. */
-export type ToTest = { play: Order } | { stop: true } | { got: number; how: "yes" | "late" | "no" };
+export type ToTest = { play: Order } | { read: Reading } | { stop: true } | { got: number; how: "yes" | "late" | "no" };
 
 type Lent = { give: () => void; drawn?: () => void };
 /** The machine's own two lines for work that goes one at a time. */

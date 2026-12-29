@@ -27,7 +27,7 @@ beforeEach(() => { Object.assign(db, { row: null, calls: [], sent: [], brief: {}
 describe("a search check", () => {
   test("belongs to its website, has the runner look, asks Claude once and is kept", async () => {
     await begin(); expect(db.row).toMatchObject({ tool: "search", host: "shop.example", title: "shop.example/offer", status: "working" }); await run();
-    expect(db.asked).toEqual([["http://runner.invalid/site", { url: "https://www.shop.example/offer" }]]); expect(db.sent).toMatchObject([{ model: use.report, act: { kind: "searchCheck", label: "Checked shop.example/offer for search" } }]);
+    expect(db.asked).toEqual([["http://runner.invalid/site", { url: "https://www.shop.example/offer", team: "team1" }]]); expect(db.sent).toMatchObject([{ model: use.report, act: { kind: "searchCheck", label: "Checked shop.example/offer for search" } }]);
     const body = JSON.parse(db.row!.body); expect(db.row).toMatchObject({ status: "done", first: body.do_first }); expect(body.questions).toMatchObject([{ page: "https://shop.example/offer", quote: "Orders leave within two days" }, { page: null, add: "Send it back within [number of days]." }]);
   });
   test("what the runner saw is kept, so another try doesn't open the website again", async () => { await begin(); await run(); Object.assign(db.row!, { status: "stopped", body: null }); await custom["desk.again"]({ token: "t" } as never, { team, uuid: ID } as never); await run(); expect(db.asked).toHaveLength(1); expect(db.row!.status).toBe("done"); });
