@@ -77,8 +77,8 @@ async function runWork(who: Who, uuid: string, hold: string, chat?: string): Pro
     let material: unknown = stored.material === null ? undefined : JSON.parse(stored.material);
     if (material === undefined && desk.gather) { material = await desk.gather(ask, signal); await cloud("desk.keepMaterial", { ...mine, material: JSON.stringify(material) }); }
     // Loaded here, since it runs the desks itself.
-    if (chat) return await (await import("./chat-jobs")).handOver({ token: who.token, team: who.team! }, { kind: "work", uuid }, chat, { label: desk.label(ask, material), hold });
-    const body = await desk.run({ brain: gateway(who.token, team, { id: `work:${uuid}`, label: desk.label(ask, material), kind: deskOf(stored.tool).act }), use, ask, material, signal }), end = () => cloud("desk.finish", { ...mine, body: JSON.stringify(body), first: desk.first(body) });
+    if (chat) return void (await (await import("./chat-jobs")).handOver({ token: who.token, team: who.team! }, { kind: "work", uuid }, chat, { label: desk.label(ask, material), hold }));
+    const body = await desk.run({ brain: gateway(who.token, team, { id: `work:${uuid}`, label: desk.label(ask, material), kind: deskOf(stored.tool).act }), use, ask, material, signal, now: stored.createdAt }), end = () => cloud("desk.finish", { ...mine, body: JSON.stringify(body), first: desk.first(body) });
     // It is paid for, so it is offered twice.
     await end().catch(async (e: unknown) => { if (e instanceof CloudError && e.code !== "server") throw e; await new Promise((go) => setTimeout(go, 500)); await end(); });
   } catch (e) {
@@ -94,7 +94,7 @@ export const workByChat: Held<HeldInputs["work"]> = {
   async run({ who, input, job, brain, signal }) {
     const [s, { use }] = await Promise.all([cloud("desk.get", { ...who, uuid: input.uuid }), teamOf(who.token, who.team)]);
     if (s.job?.uuid !== job || s.material === null) throw new CloudError("gone", NOT_YOURS);
-    return await deskFor(s.tool).desk.run({ brain, use, ask: JSON.parse(s.ask) as { brief?: string }, material: JSON.parse(s.material), signal });
+    return await deskFor(s.tool).desk.run({ brain, use, ask: JSON.parse(s.ask) as { brief?: string }, material: JSON.parse(s.material), signal, now: s.createdAt });
   },
   async keep({ who, input, job, value, app }) {
     const { tool } = await cloud("desk.get", { ...who, uuid: input.uuid });

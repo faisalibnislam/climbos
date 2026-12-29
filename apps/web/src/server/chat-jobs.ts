@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import { Analyst, askVisitor, batches, ClaudeError, isComplete, jobMore, jobPart, jobParts, languages, groupLine, jobQuestion, onDevices, replay, replyFor, translate, withFaces, WrongAnswer, type Answers, type Brain, type Persona, type Reply, type Request, type Shape, type SubjectType } from "@climbos/engine";
 import type { Args } from "@climbos/cloud/client";
 import { briefByChat } from "./brief";
-import type { Held, HeldInput } from "./chat-held";
+import { heldId, type Held, type HeldInput } from "./chat-held";
 import { cloud, CloudError } from "./cloud";
 import { askEveryone, askLabel, MOST_ROUNDS } from "./ask-all";
 import { plan as planSearch, rank as rankSearch } from "./ask";
@@ -21,6 +21,7 @@ import { socialAsk } from "./rewrite-social";
 import { askSuggested, keepSuggested, readFor, suggestLabel, type SuggestAsk, type Suggested } from "./suggest";
 import { goOn, sayOrDecide } from "./assistant";
 import { FROM_NOTES, gatherEvidence, MOST_PASTED, type Notes } from "./evidence";
+import { askedByChat, reviewByChat } from "./critics";
 import { fitPeople, kindArgs, testType } from "./people";
 import { lost } from "./lost";
 import { workByChat } from "./works";
@@ -28,7 +29,7 @@ import { workByChat } from "./works";
 type Team = Args<"web", "teams.get">["team"];
 export type Who = { token: string; team: Team };
 /** The work that waits in climbOS for its chat app. Another kind is one more line here, one in chat-held.ts and one in the backend's chatHeld.ts. */
-const held = (kind: string) => (kind === "work" ? workByChat : kind === "brief" ? briefByChat : null) as Held<HeldInput> | null;
+const held = (kind: string) => (kind === "work" ? workByChat : kind === "brief" ? briefByChat : kind === "review" ? reviewByChat : kind === "asked" ? askedByChat : null) as Held<HeldInput> | null;
 export type JobInput =
   | HeldInput
   | {
@@ -266,23 +267,32 @@ async function advance(who: Who, uuid: string, input: JobInput, answers: Answers
 async function advanceHeld(who: Who, uuid: string, input: HeldInput, by: Held<HeldInput>, answers: Answers, step: number, app = "Chat app") {
   const kept = { ...who, uuid, answers: JSON.stringify(answers), step, app };
   try {
-    const r = await replay(answers, (brain, signal) => by.run({ who, input, job: uuid, brain, signal }), { exact: true });
+    const r = await played(who, uuid, input, by, answers, app);
     if (!r.done) return { saved: await cloud("localMcp.save", { ...kept, question: openKey(r.key) }), text: null, request: r.request };
     const text = await by.keep({ who, input, job: uuid, value: r.value, app });
     return { saved: await cloud("localMcp.save", { ...kept, result: "{}" }), text };
   } catch (e) {
     if (!(e instanceof ClaudeError)) throw e;
-    const error = `${app} gave answers that couldn’t be used. Try again.`;
+    // What the work says of itself, unless that is about climbOS's own Claude.
+    const error = /Claude/.test(e.message) ? `${app} gave answers that couldn’t be used. Try again.` : e.message;
     return { saved: await cloud("localMcp.save", { ...kept, error }), text: error };
   }
 }
+/** Plays the answers given so far into the work. Whatever it keeps on the way is kept before this comes back. */
+async function played(who: Who, job: string, input: HeldInput, by: Held<HeldInput>, answers: Answers, app: string) {
+  const kept: Promise<unknown>[] = [], r = await replay(answers, (brain, signal) => by.run({ who, input, job, brain, signal, app, soon: (p) => { kept.push(p); } }), { exact: true });
+  await Promise.all(kept);
+  return r;
+}
 const openKey = (key: string) => JSON.stringify({ key });
 /** Hands over work that somebody took with `hold`: from here on the job has it, until it is done or stopped. */
-export async function handOver(who: Who, input: HeldInput, app: string, o: { label: string; hold: string }) {
-  const uuid = await cloud("localMcp.create", { ...who, kind: input.kind, label: o.label, app, input: JSON.stringify(input), steps: 1, holds: { what: input.kind, id: input.kind === "work" ? input.uuid : input.host, hold: o.hold } });
-  try { await advance(who, uuid, input, {}, 0, null, app); } catch (e) {
+export async function handOver(who: Who, input: HeldInput, app: string, o: { label: string; hold: string; /** About how many questions it takes. */ steps?: number }): Promise<{ error?: string }> {
+  const uuid = await cloud("localMcp.create", { ...who, kind: input.kind, label: o.label, app, input: JSON.stringify(input), steps: o.steps ?? 1, holds: { what: input.kind, id: heldId(input), hold: o.hold } });
+  try { const { saved, text } = await advance(who, uuid, input, {}, 0, null, app); return saved.status === "failed" && text ? { error: text } : {}; } catch (e) {
     if (!(e instanceof CloudError)) lost("chat job", e);
-    await cloud("localMcp.save", { ...who, uuid, answers: "{}", step: 0, error: e instanceof CloudError ? e.message : "climbOS had a problem. Try again in a minute." }).catch(() => undefined);
+    const error = e instanceof CloudError ? e.message : "climbOS had a problem. Try again in a minute.";
+    await cloud("localMcp.save", { ...who, uuid, answers: "{}", step: 0, error }).catch(() => undefined);
+    return { error };
   }
 }
 
@@ -344,7 +354,7 @@ async function openOf(who: Who, j: Awaited<ReturnType<typeof getJob>>, app: stri
   if (!held(j.kind)) return { request: parse<Request>(j.question, null as never) };
   const by = held(j.kind)!, input = parse<HeldInput>(j.input, null as never), answers = parse<Answers>(j.answers, {});
   // Only looked at, never saved: another chat app's answer may be worked through at this moment.
-  const r = await replay(answers, (brain, signal) => by.run({ who, input, job: j.uuid, brain, signal }), { exact: true }).catch((e: unknown) => { if (e instanceof ClaudeError) return null; throw e; });
+  const r = await played(who, j.uuid, input, by, answers, app).catch((e: unknown) => { if (e instanceof ClaudeError) return null; throw e; });
   if (r && !r.done && openKey(r.key) === j.question) return { request: r.request };
   await cloud("localMcp.hold", { ...who, uuid: j.uuid, step: j.step });
   return { instead: heard(await advanceHeld(who, j.uuid, input, by, answers, j.step, app)) };

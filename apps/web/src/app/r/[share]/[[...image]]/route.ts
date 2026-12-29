@@ -3,6 +3,7 @@ import { cleanParts, criticsHtml, inLanguage, languages, reportHtml, withoutComp
 import { cloud } from "@/server/cloud";
 import { criticFace, reviewOf } from "@/server/critics";
 import { workPage } from "@/server/works";
+import { modelsBy } from "@/server/chat-held";
 import { brandOf, facesOf } from "@/server/report";
 import { mayServe } from "@/server/share-images";
 import { studyHtml } from "@/server/study-html";
@@ -62,7 +63,7 @@ async function critics(share: string, host: string | null) {
     const work = await cloud("desk.view", { share, host }), html = work && workPage(work, { brand: await brandOf(work.brand) });
     return html ? page(html) : missing();
   }
-  return page(criticsHtml(reviewOf(found), { brand: await brandOf(found.brand), face: criticFace, picture: (id) => (found.shots.includes(id) ? `${host ? `/${share}` : `/r/${share}`}/${id}` : undefined) }).replace("img-src data:", "img-src 'self' data:"));
+  return page(criticsHtml(reviewOf(found), { brand: await brandOf(found.brand), model: modelsBy(found.made), face: criticFace, picture: (id) => (found.shots.includes(id) ? `${host ? `/${share}` : `/r/${share}`}/${id}` : undefined) }).replace("img-src data:", "img-src 'self' data:"));
 }
 function page(shown: string) {
   return new Response(shown, { headers: {

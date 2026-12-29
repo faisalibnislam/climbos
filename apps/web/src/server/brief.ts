@@ -43,7 +43,7 @@ async function run(token: string, p: Where, hold: string, chat?: string) {
   try {
     const { team, use } = await teamOf(token, p.team), until = AbortSignal.timeout(LONGEST), pages = await pagesOf(p.host, until), label = `Drafted the brief of ${p.host}`;
     // Loaded here, since it runs the draft itself. The pages go with it, so that every try is about the same words.
-    if (chat) return await (await import("./chat-jobs")).handOver({ token, team: p.team! }, { kind: "brief", host: p.host, pages: briefPages(pages) }, chat, { label, hold });
+    if (chat) return void (await (await import("./chat-jobs")).handOver({ token, team: p.team! }, { kind: "brief", host: p.host, pages: briefPages(pages) }, chat, { label, hold }));
     const draft = await plainly(() => draftBrief(gateway(token, team, act("critics", label)), use.prepare, pages, until));
     await cloud("briefs.keep", { ...which, hold, draft: JSON.stringify(draft) });
   } catch (e) {

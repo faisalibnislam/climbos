@@ -30,7 +30,7 @@ export const search = desk<SearchAsk & { brief?: string }, SiteSeen, SearchBody>
   letters: (_, seen) => (seen ? seen.pages.reduce((n, p) => n + p.text.length, 0) : SEARCH_TYPICAL.letters),
   cost: (use, letters) => ({ dollars: estimateWork(use.report, { letters, output: SEARCH_TYPICAL.output }), requests: 1 }),
   gather: (ask, signal) => look(ask.url, signal),
-  run: ({ brain, use, ask, material, signal }) => checkSite(brain, use.report, material, ask.brief ?? "", signal),
+  run: ({ brain, use, ask, material, signal, now }) => checkSite(brain, use.report, material, ask.brief ?? "", signal, now),
   first: (body) => body.do_first,
   html: (m, o) => searchHtml(work(m), o),
   told: (m) => searchTold(work(m)),
