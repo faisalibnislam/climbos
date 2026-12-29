@@ -3,7 +3,8 @@
 import { blanksIn } from "./blanks.ts";
 import { figuresIn } from "./brief.ts";
 import type { Brain } from "./claude.ts";
-import { askedOf, framed, inMaterial, unfit } from "./critics.ts";
+import { keepsRules } from "./brief-parts.ts";
+import { askedOf, framed, HOUSE, inMaterial, unfit } from "./critics.ts";
 import { escapeHtml as e, plural } from "./figures.ts";
 import { framedPage, pageDay, pageFirst, pagePart, type PageOptions } from "./page-frame.ts";
 import { cutUnits } from "./post.ts";
@@ -300,7 +301,7 @@ export function soundCopy(v: CopyGiven, m: CopyMaterial, ask: CopyAsk): { value:
 export async function improveCopy(brain: Brain, model: string, ask: CopyAsk, m: CopyMaterial, signal: AbortSignal): Promise<CopyBody> {
   const more = (says: string, words: string | undefined) => (words?.trim() ? `\n\n${says}\n${framed(words.trim())}` : "");
   const words = `${COPY_FORMS.find((f) => f.id === ask.form)!.said}.${ask.url ? PAGE : ""}${m.cut ? "\nThe text goes on after this. Don’t say that it lacks something: that may stand further down." : ""}${more("What it should achieve:", ask.goal)}${more("The tone that is asked for:", ask.tone)}${more("What the owner says about the business. New words may use its facts:", ask.brief)}\n\nThe text:\n${framed(m.text)}\n\nThe lines in "opening" are for ${LINES[ask.form]}.`;
-  return await askedOf<CopyGiven, CopyBody>(brain, { model, job: "report", system: RULES, content: [textBlock(words)], schema: ANSWER, effort: "medium" }, (v) => soundCopy(v, m, ask), signal);
+  return await askedOf<CopyGiven, CopyBody>(brain, { model, job: "report", system: keepsRules(ask.brief) ? `${RULES}\n- ${HOUSE}` : RULES, content: [textBlock(words)], schema: ANSWER, effort: "medium" }, (v) => soundCopy(v, m, ask), signal);
 }
 /** What the estimate takes for granted: the tokens of an answer, and the letters of a page before it is read. */
 export const COPY_OUTPUT = 3000, COPY_PAGE = 6000;

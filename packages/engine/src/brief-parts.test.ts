@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BRIEF, briefTold, hearPart, mergeDraft, MOST_PART, settleHeard, settlePart, typedPart, type Brief, type Drafted, type Heard } from "./brief-parts.ts";
+import { BRIEF, briefTold, DRAFTED, hearPart, keepsRules, mergeDraft, MOST_PART, settleHeard, settlePart, typedPart, type Brief, type Drafted, type Heard } from "./brief-parts.ts";
 
 const page = "https://shop.example/", said = (text: string, quote = text): Drafted => ({ text, from: { url: page, quote } });
 
@@ -45,7 +45,14 @@ describe("the brief as critics are told it", () => {
     expect(briefTold({ goal: { text: "Buy a bracelet", by: "person" }, sells: { text: "Bracelets", by: "site" }, tone: { text: "", by: "person", suggested: said("Warm") } })).toBe("What you sell: Bracelets\nMain goal: Buy a bracelet");
     expect(briefTold({})).toBe(""); expect(briefTold({ tone: { text: " ", by: "person" } })).toBe("");
   });
-  it("has nine lines of its own, each with something to ask", () => { expect(BRIEF.map((p) => p.id)).toEqual(["sells", "for", "notFor", "instead", "why", "objections", "proof", "tone", "goal"]); expect(BRIEF.every((p) => p.title && p.asks)).toBe(true); expect(MOST_PART).toBe(600); });
+  it("has ten lines of its own, each with something to ask", () => { expect(BRIEF.map((p) => p.id)).toEqual(["sells", "for", "notFor", "instead", "why", "objections", "proof", "tone", "goal", "rules"]); expect(BRIEF.every((p) => p.title && p.asks)).toBe(true); expect(MOST_PART).toBe(600); });
+});
+
+describe("rules we keep", () => {
+  it("are the owner's alone: a draft never fills them in, and what they wrote outlives one", () => {
+    expect(DRAFTED.map((p) => p.id)).not.toContain("rules"); expect(DRAFTED).toHaveLength(9); const old: Brief = { rules: { text: "We never discount", by: "person" } }; expect(mergeDraft(old, { sells: said("Rings") }).rules).toEqual(old.rules); expect(mergeDraft({}, { sells: said("Rings") }).rules).toBeUndefined();
+  });
+  it("stand last in what critics are told, and a brief without them says so", () => { const told = briefTold({ rules: { text: "We never discount\nWe answer everybody", by: "person" }, goal: { text: "Buy", by: "person" } }); expect(told).toBe("Main goal: Buy\nRules we keep: We never discount\nWe answer everybody"); expect(keepsRules(told)).toBe(true); expect(keepsRules(briefTold({ goal: { text: "Buy", by: "person" } }))).toBe(false); expect(keepsRules(undefined)).toBe(false); });
 });
 
 describe("what customers said, beside a part", () => {

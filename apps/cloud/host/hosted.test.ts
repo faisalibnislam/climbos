@@ -1,5 +1,5 @@
 // What happens around the engine: the lease, the owner's commands, saves that fail, pictures and files. The cloud, Claude and the pages are all stand-ins.
-import { ClaudeError, newVisit, type Brain, type Reply, type Request, type Run } from "@climbos/engine";
+import { ClaudeError, newVisit, OwnFault, type Brain, type Reply, type Request, type Run } from "@climbos/engine";
 import raw from "@climbos/engine/shared/examples.json" with { type: "json" };
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CloudError } from "../client";
@@ -224,4 +224,12 @@ describe("pictures and files", () => {
     await expect(lost.at.download("a", signal)).rejects.toMatchObject({ code: "lost_lease" });
     await lost.abandon();
   });
+});
+
+test("a test that ends by climbOS's own fault is marked so, and any other isn't", async () => {
+  for (const [e, ours] of [[new OwnFault("climbOS’s browser stopped."), true], [new Error("The website didn’t open."), undefined]] as const) {
+    const p = play(claimed(0), { tools: { browsers: async () => { throw e; } } });
+    await p.done;
+    expect([p.last().status, p.last().ours, p.of("runs.save").filter((a) => "ours" in a).length]).toEqual(["failed", ours, ours ? 1 : 0]);
+  }
 });

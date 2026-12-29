@@ -199,11 +199,12 @@ export default async function Docs() {
             [<C key="a">leads_to</C>, <>With a <C>text</C>: the page that an ad, an email or a post sends people to</>],
             [<C key="a">rivals</C>, "Up to three pages of rivals to compare with. climbOS reads each once, and leaves out a website whose robots.txt asks it to stay away"],
             [<C key="a">form</C>, <>What a <C>text</C> is: <C>email</C>, <C>ad</C>, <C>post</C> or <C>other</C> (the default)</>],
-            [<C key="a">critics</C>, <>Two to six ids from <C>GET /critics</C>. Without them, climbOS picks four that fit</>],
+            [<C key="a">critics</C>, <>Two to six ids from <C>GET /critics</C>, your team’s own critics included. Without them, climbOS picks four that fit</>],
+            [<C key="a">follows</C>, <>The id of a finished review of the same thing. The new one then says what was fixed, what is still there and what is new, and leaves out what was marked <C>not_for_us</C></>],
             [<C key="a">background</C>, "What the critics should know, up to 2,000 characters. Shared reviews don’t show it"],
             [<C key="a">project</C>, "For a text or a question: the project it belongs to, by name or id. A new name makes a new project. A page belongs to its website"],
             [<C key="a">use_brief</C>, <><C>false</C> leaves out the project’s business brief, which critics otherwise read</>],
-            [<C key="a">estimate_only</C>, <><C>true</C> starts nothing and returns the credits it would likely take. More pages and rivals take more</>],
+            [<C key="a">estimate_only</C>, <><C>true</C> starts nothing and returns <C>credits</C>, what it would likely take, and <C>up_to</C>, for when critics disagree and answer each other. More pages and rivals take more</>],
           ]} />
           <P>You get <C>202</C> and the review’s <C>id</C> at once. It takes two or three minutes, so ask for it again until its <C>status</C> is <C>finished</C> or <C>stopped</C>. The same <C>Idempotency-Key</C>, up to 200 characters, returns the same review until you delete it. If that review had stopped, it goes on.</P>
           <Code label="The result of a finished review, shortened">{`{ "id": "…", "status": "finished", "used_brief": true,
@@ -214,26 +215,38 @@ export default async function Docs() {
     "disagreements": [{ "about": "When to show the price",
       "sides": [{ "critic": "offer", "says": "Right away" },
                 { "critic": "brand", "says": "After the story" }],
-      "settled_by": "Show both to five customers" }],
+      "settled_by": "Show both to five customers",
+      "replies": [{ "critic": "offer", "changed_mind": true, "says": "…" }] }],
     "agree": [{ "what": "…", "critics": ["copy", "offer"] }],
     "watch": "…",
     "critics": [{ "id": "copy", "name": "Copy", "person": "Tess Moreau", "verdict": "…",
       "would_change_first": "…",
-      "points": [{ "kind": "change", "title": "…", "why": "…",
-        "do": "…", "quote": "Innovative solutions", "screen": null,
+      "points": [{ "number": 1, "kind": "change", "title": "…", "why": "…",
+        "do": "…", "effort": "day", "mark": "done", "quote": "Innovative solutions", "screen": null,
         "where": "https://example.com/pricing",
-        "against": { "rival": "https://rival.example/", "quote": "…" } }] }] } }`}</Code>
+        "against": { "rival": "https://rival.example/", "quote": "…" } }] }] },
+  "changes": { "all": 9, "done": 2, "later": 1, "not_for_us": 0 },
+  "marks": [{ "critic": "copy", "point": 1, "mark": "done", "note": "Live since Monday", "at": "…" }],
+  "questions": [{ "critic": "copy", "point": 1, "question": "…", "answer": "…" }],
+  "compared": { "with": "…",
+    "points": [{ "critic": "copy", "point": 2, "title": "…", "now": "still_there",
+      "words_now": "…", "same_as": { "critic": "copy", "point": 1 } }],
+    "new": [{ "critic": "offer", "point": 3 }] },
+  "more": { "status": "finished", "missing": [], "stopped_because": null } }`}</Code>
           <P><C>where</C> is the page a point is about, when you sent several. <C>against</C> has a rival’s own words when a critic compares: they are that rival’s claim, and climbOS only checked that they stand on its page. Both are <C>null</C> otherwise. A page that couldn’t be read doesn’t stop the review. You find it under <C>not_read</C> with the reason. Reviews of pictures can be read here and started in the app.</P>
+          <P><C>effort</C> is the critic’s guess: an <C>hour</C>, a <C>day</C> or a <C>week</C>. In <C>compared</C>, each point of the earlier review is <C>fixed</C>, <C>still_there</C> or <C>cannot_tell</C>, and one that is still there has words of the page as it is now. Replies and the comparison come a little after the advice. Until then <C>more.status</C> is <C>running</C>. If it says <C>stopped</C>, a retry asks only for what is missing. Older reviews have none of this, and the fields are empty or <C>null</C>.</P>
           <Table head={["Request", "Does"]} rows={[
-            [<C key="a">GET /critics</C>, "Lists the critics and what each looks at"],
+            [<C key="a">GET /critics</C>, "Lists the critics and what each looks at, with those your team made"],
             [<C key="a">GET /reviews</C>, <>Lists reviews, newest first. <C>limit</C> goes up to 100. Add <C>?project=example.com</C> for one project</>],
             [<C key="a">GET /reviews/:id</C>, "Progress, and the result once it has finished"],
             [<C key="a">POST /reviews/:id/retry</C>, <>Goes on with one that stopped, asking only the critics who are missing. <C>{"{ \"without_missing\": true }"}</C> finishes with those who answered</>],
+            [<C key="a">POST /reviews/:id/marks</C>, <>Marks a change: <C>{"{ \"critic\": \"copy\", \"point\": 1, \"mark\": \"done\" }"}</C>. Use <C>done</C>, <C>later</C>, <C>not_for_us</C>, or <C>null</C> to open it again. A <C>note</C> may have 500 characters</>],
+            [<C key="a">POST /reviews/:id/questions</C>, <>Asks a critic who sat, and waits for the <C>answer</C>: <C>{"{ \"critic\": \"copy\", \"question\": \"…\" }"}</C>, with <C>point</C> if it is about one. Up to 30 a review, for a few credits each. Send an <C>Idempotency-Key</C> to pay once</>],
             [<C key="a">GET /reviews/:id/report</C>, <>The review as a page, or as a PDF with <C>?format=pdf</C></>],
             [<><C>POST</C> or <C>DELETE /reviews/:id/share</C></>, "Makes a public link, or turns it off"],
             [<C key="a">DELETE /reviews/:id</C>, "Deletes the review for good"],
           ]} />
-          <P>A project’s <strong className="font-medium">business brief</strong> says what you sell, to whom and why. Critics read it as your word, not as proof.</P>
+          <P>A project’s <strong className="font-medium">business brief</strong> says what you sell, to whom and why. Critics read it as your word, not as proof. Its part <C>rules</C> holds what you always or never do, and critics don’t advise against that. A draft never fills it in.</P>
           <Table head={["Request", "Does"]} rows={[
             [<C key="a">GET /briefs</C>, "Lists the projects that have one"],
             [<C key="a">GET /briefs/example.com</C>, "Every part, the page a drafted line came from, and what the website now says beside your own lines"],
@@ -244,7 +257,7 @@ export default async function Docs() {
         </Section>
 
         <Section id="desk" title="Desk tools">
-          <P>Small tools that each answer one thing. They know nothing of your tests or your visitors. Say which one you want in <C>tool</C>. <C>voice</C> reads what customers wrote and says what comes back again and again, with their own words. <C>copy</C> improves a text or the words of a web page, as changes to take or leave.</P>
+          <P>Small tools that each answer one thing. They know nothing of your tests or your visitors. Say which one you want in <C>tool</C>. <C>voice</C> reads what customers wrote and says what comes back again and again, with their own words. <C>copy</C> improves a text or the words of a web page, as changes to take or leave. <C>search</C> reads up to five pages of a website and says what keeps search engines and AI assistants out, and which questions of buyers it leaves open.</P>
           <Code label="Reading what customers wrote">{`curl https://climbos.app/api/v1/works \\
   -H "Authorization: Bearer $CLIMBOS_KEY" \\
   -H "Content-Type: application/json" \\
@@ -252,14 +265,14 @@ export default async function Docs() {
   -d '{ "tool": "voice", "source": "reviews",
         "text": "The zip broke.\\n\\nWarm and light." }'`}</Code>
           <Table head={["Field", "Meaning"]} rows={[
-            [<C key="a">tool</C>, <><C>voice</C> or <C>copy</C></>],
+            [<C key="a">tool</C>, <><C>voice</C>, <C>copy</C> or <C>search</C></>],
             [<C key="a">text</C>, "For voice: what customers wrote, up to 60,000 characters: the rows of a CSV, or an empty line between one person and the next. Email addresses, phone numbers and other personal details are taken out before anything is kept. Names inside a sentence can stay, so remove those first. For copy: the text to improve, up to 20,000 characters, an email with its subject line first"],
             [<C key="a">source</C>, <>For voice: <C>reviews</C>, <C>survey</C>, <C>support</C>, <C>calls</C> or <C>mixed</C> (the default)</>],
-            [<C key="a">url</C>, <>For copy, in place of <C>text</C>: one public page. climbOS opens it once and reads its words. It belongs to its website, so it takes no <C>project</C></>],
+            [<C key="a">url</C>, <>For search, the website’s address. For copy, in place of <C>text</C>: one public page, which climbOS opens once to read its words. Either belongs to its website, so it takes no <C>project</C></>],
             [<C key="a">form</C>, <>For copy: <C>email</C>, <C>ad</C>, <C>post</C>, <C>page</C> or <C>other</C> (the default)</>],
             [<C key="a">goal</C>, "For copy, and needed there: what the text should achieve, up to 500 characters"],
             [<C key="a">tone</C>, "For copy: the tone it should have, up to 200 characters. Left out, it keeps its own"],
-            [<C key="a">use_brief</C>, <>For copy: <C>false</C> leaves out the project’s business brief, which new words may otherwise take facts from. voice never reads it</>],
+            [<C key="a">use_brief</C>, <>For copy and search: <C>false</C> leaves out the project’s business brief, which new words may otherwise take facts from. voice never reads it</>],
             [<C key="a">project</C>, "The project it belongs to, by name or id. A new name makes a new project"],
             [<C key="a">estimate_only</C>, <><C>true</C> starts nothing and returns the credits it would likely take</>],
           ]} />
@@ -291,6 +304,18 @@ export default async function Docs() {
     "first_lines": { "now": "News", "options": ["…"], "chosen": null },
     "keep": [{ "quote": "…", "why": "…" }], "left_out": 0 } }`}</Code>
           <P>To use a change, replace <C>now</C> with <C>new</C> in your text. No two changes overlap, so any of them can go in, in any order. Figures, prices and links in new words come from your text or the business brief. Read each change before you use it all the same.</P>
+          <Code label="A finished search check, shortened">{`{ "id": "…", "tool": "search", "status": "finished",
+  "result": {
+    "url": "https://example.com", "pages": ["https://example.com/"],
+    "not_read_because": null,       // why, when the site refused
+    "do_first": "…", "why": "…", "then": ["…"],
+    "checks": [{ "id": "noindex",
+      "result": "fail",             // pass, fail, warning,
+                                    // not_checked
+      "title": "…", "seen": "…", "fix": "…", "examples": ["…"] }],
+    "questions": [{ "question": "…", "answered": false,
+      "page": "https://example.com/", "quote": null,
+      "suggested_text": "…", "only_you_know": "…" }] } }`}</Code>
           <Table head={["Request", "Does"]} rows={[
             [<C key="a">GET /works?tool=voice</C>, <>Lists what this tool made, newest first. <C>limit</C> goes up to 100, and <C>project</C> keeps to one project. Without <C>tool</C> the same address lists the works prepared for tests</>],
             [<C key="a">GET /works/:id</C>, "Progress, and the result once it has finished. The whole text you sent never comes back"],
@@ -300,6 +325,7 @@ export default async function Docs() {
             [<C key="a">DELETE /works/:id</C>, "Deletes it for good"],
           ]} />
           <P>Counts of <C>voice</C> are voices in the text you sent. They can’t show how common something is among all customers, so don’t turn them into shares.</P>
+          <P>A search check has no score. <C>questions</C> is <C>null</C> when the pages couldn’t be read. Nobody can promise a place in search results or an answer by an assistant, so don’t promise one because of it.</P>
         </Section>
 
         <Section id="compare" title="Comparisons">

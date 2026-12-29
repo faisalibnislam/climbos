@@ -5,10 +5,10 @@ import { join } from "node:path";
 import { ClaudeError, inMaterial, suggestCritics, type Advice, type Brain, type CriticPoint, type Request, type Take } from "@climbos/engine";
 import { describe, expect, test } from "vitest";
 import { Budget } from "../bench/budget.ts";
-import { MOST, refusal, runPieces } from "../bench/critics.ts";
-import { KEY, type Key } from "../bench/critics-key.ts";
-import { PIECES, pieceMaterial } from "../bench/critics-pieces.ts";
-import { report, rowOf, sameFirst, scoreOf, totalOf, touches } from "../bench/critics-score.ts";
+import { MOST, refusal, runPieces, runSeconds } from "../bench/critics.ts";
+import { KEY, SECOND_KEY, type Key } from "../bench/critics-key.ts";
+import { PIECES, pieceMaterial, SECONDS } from "../bench/critics-pieces.ts";
+import { comparedLine, compareOf, report, rowOf, sameFirst, scoreOf, totalOf, touches } from "../bench/critics-score.ts";
 
 const f = (id: string, words: string) => ({ id, words, what: "" }), key: Key = { faults: [f("vague", "Innovative solutions for everyone"), f("price", "Contact us for prices."), f("button", "Submit")], good: [f("repair", "We mend it free for life")] };
 const point = (kind: "change" | "keep", quote: string): CriticPoint => ({ kind, title: "t", why: "w", do: "d", quote, screen: "" }), take = (critic: string, ...points: CriticPoint[]) => ({ critic, verdict: "v", first: "f", points }) as Take;
@@ -52,7 +52,7 @@ describe("a run", () => {
   /** Finds the first planted words of a piece by looking for them in what was sent, which is all a critic gets. */
   const fake = (asked: Request[], stop = Infinity): Brain => ({ send: async (r) => {
     asked.push(r); if (asked.length > stop) throw new ClaudeError("This test reached its limit.", { needs: "limit" });
-    const said = (r.messages[0]!.content as { text?: string }[]).map((x) => x.text ?? "").join("\n"), id = PIECES.find((p) => inMaterial(KEY[p.id]!.faults[0]!.words, said))!.id, k = KEY[id]!, p = (x: object) => ({ title: "t", why: "w", do: "d", screen: "", where: "", against: { rival: "", quote: "" }, ...x });
+    const said = (r.messages[0]!.content as { text?: string }[]).map((x) => x.text ?? "").join("\n"), id = PIECES.find((p) => inMaterial(KEY[p.id]!.faults[0]!.words, said))!.id, k = KEY[id]!, p = (x: object) => ({ title: "t", why: "w", do: "d", screen: "", effort: "hour", where: "", against: { rival: "", quote: "" }, ...x });
     const value = r.job === "report" ? advice(`${/^([a-z]+) \(/m.exec(said.split("THE ANSWERS")[1]!)![1]} 1`) : { verdict: "v", first: "f", points: [p({ kind: "change", quote: k.faults[0]!.words }), p({ kind: "keep", quote: k.good[0]!.words })] };
     return { content: [{ type: "text", text: JSON.stringify(value) }], stopReason: "end_turn", usage: { input: 1000, output: 100, cacheRead: 0, cacheWrite: 0 }, model: r.model } as never;
   } }), use = { check: "claude-sonnet-5-6", report: "claude-opus-5-6" }, draw = async () => ({ shots: [{ id: "S1", device: "desktop" as const, at: "top" as const }], pictures: new Map([["S1", new Uint8Array([1])]]) });
@@ -70,4 +70,14 @@ describe("a run", () => {
   test("refuses to start without the owner's file, even when the shell has a key", () => {
     const folder = mkdtempSync(join(tmpdir(), "critics-")), file = join(folder, ".env.bench"); expect(refusal(file, "sk")).toContain(file); writeFileSync(file, "ANTHROPIC_API_KEY="); expect(refusal(file, "")).toContain("ANTHROPIC_API_KEY"); expect(refusal(file, "sk")).toBeNull(); expect(existsSync(new URL("../.env.bench", import.meta.url)) ? "" : refusal(undefined, "sk")).toBeDefined();
   });
+});
+
+describe("texts that were worked on", () => {
+  const use = { check: "claude-sonnet-5-6", report: "claude-opus-5-6" }, answers = (now: (ref: string, n: number) => object, asked: Request[]): Brain => ({ send: async (r) => { asked.push(r); const x = SECONDS.find((s) => JSON.stringify(r.messages).includes(s.before.points[0]!.title))!; return { content: [{ type: "text", text: JSON.stringify({ points: x.before.points.map((p, n) => ({ number: n + 1, quote: "", same: "", ...now(p.ref, n) })) }) }], stopReason: "end_turn", usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, model: r.model } as never; } });
+  test("have a key for every earlier point, and no longer hold the words that were taken out", () => { expect(Object.keys(SECOND_KEY).sort()).toEqual(SECONDS.map((s) => s.id).sort()); for (const s of SECONDS) { expect(Object.keys(SECOND_KEY[s.id]!).sort()).toEqual(s.before.points.map((p) => p.ref).sort()); for (const p of s.before.points) expect(s.ask.text).not.toContain(p.quote); } });
+  test("are judged once for each time, with the model of the chair, and scored against the key", async () => {
+    const asked: Request[] = [], got = await runSeconds({ brain: answers(() => ({ now: "fixed" }), asked), use, seconds: SECONDS, times: 2 }); expect(asked).toHaveLength(4); expect(new Set(asked.map((r) => r.model))).toEqual(new Set(["claude-opus-5-6"])); expect(got.map((c) => [c.right, c.of, c.wrong])).toEqual([[3, 4, ["trust 2"]], [3, 4, ["trust 2"]], [2, 4, ["copy 2", "trust 1"]], [2, 4, ["copy 2", "trust 1"]]]);
+    expect(comparedLine(got)).toMatch(/^Earlier points judged +10 of 16 right \(63%\)  wrong: email-cart-again trust 2; ad-tea-again copy 2, trust 1$/); expect(comparedLine([])).toBe("");
+  });
+  test("a point nobody judged is wrong, and a run without money keeps what it has", async () => { expect(compareOf("x", [], { "copy 1": "fixed" })).toEqual({ id: "x", right: 0, of: 1, wrong: ["copy 1"] }); expect(await runSeconds({ brain: { send: async () => { throw new ClaudeError("Out", { needs: "limit" }); } }, use, seconds: SECONDS, times: 2 })).toEqual([]); });
 });

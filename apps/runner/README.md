@@ -12,8 +12,15 @@ A Node service for Fly. It takes waiting tests, plays the visitors in Playwright
 | `RENDER_SECRET` | What the web server shows to get a PDF |
 | `ANTHROPIC_API_KEY` | climbOS's own key |
 | `RUNS_AT_ONCE`, `VISITORS_AT_ONCE`, `PORT` | Optional |
+| `ONE_PROCESS` | `1` plays every test in the runner itself, as before 2026-12-30 |
 
 `src/net.ts` is the proxy that keeps visitors off private addresses. `start.sh` adds a firewall on the server. `ALLOW_PRIVATE=for-tests-only` turns the proxy's rule off and must never be set in production.
+
+## Each test in a process of its own
+
+`src/server.ts` takes tests from the cloud and answers requests. Every test plays in a process that `src/crew.ts` starts from `src/child.ts`, so a crash ends that test alone. Then its credit goes back (`runs.broke`), the error log hears of it, and what the test held is free again.
+The line for memory, the turns on a website, the room for huge pictures and the pace stay with the runner. A test asks for them in messages (`src/apart.ts`). The test itself comes in a message too, never on the command line.
+Such a process takes 205 MB before it plays and 245 to 270 MB while it does, measured on a Mac. The Mac app's helper plays one test at a time in one process, with `src/worker.ts` itself.
 
 ## Sites that aren't the team's own
 

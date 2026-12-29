@@ -43,7 +43,7 @@ describe("the overview", () => {
 describe("the menu", () => {
   const menu = () => said(draw(<Admin />));
   test("opens with the overview, has its pages in groups, and nothing is searched for before someone types", () => {
-    const out = menu(); expect(out).toContain("What needs you, what it costs and what is running"); expect(out).toMatch(/Overview .*Customers Teams People Invitations .*Money Revenue and cost Prices AI Models and jobs Keys and limits System Tests 3 Connections Access Activity log/); expect(at.asked.map(([f]) => f)).not.toContain("admin.search");
+    const out = menu(); expect(out).toContain("What needs you, what it costs and what is running"); expect(out).toMatch(/Overview .*Customers Teams People Invitations .*Money Revenue and cost Prices AI Models and jobs Keys and limits Critics System Tests 3 Connections Access Activity log/); expect(at.asked.map(([f]) => f)).not.toContain("admin.search");
   });
   test("an address opens its page, a team's too", () => {
     at.query = "page=teams"; expect(menu()).toContain("Every team, what it has left"); at.query = "page=teams&team=t9"; expect(menu()).toContain("ann@example.com, since"); at.query = "page=nonsense"; expect(menu()).toContain("What needs you, what it costs");

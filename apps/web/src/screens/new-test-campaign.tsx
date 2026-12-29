@@ -26,7 +26,7 @@ import { Chosen, StepBar, type Line } from "./new-test-steps";
 import { afterStart, pickType, subjectStart, TypeChooser } from "./new-test-types";
 import { useSets } from "./sets";
 import { noteStart } from "./start-note";
-import { Glance } from "./visitors";
+import { Glance } from "./badge";
 
 type AdType = "searchAd" | "socialAd";
 type PartDraft = Draft & { subject: DraftSubject };

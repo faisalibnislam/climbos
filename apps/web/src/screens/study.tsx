@@ -13,7 +13,7 @@ import { colorOf, differences, everyone, findingsOf, gradeOf, insteadOfGrade, le
 import { ChatJob, queueChat, useLocalMcp } from "./chat-app";
 import { StudySummary } from "./study-summary";
 import { UsefulVote } from "./useful-vote";
-import { Button, Copy, cx, Empty, Field, FRAME, Grade, Icon, inlineLink, Menu, Meter, Notice, PageHeader, Scroll, Select, Sheet, Switch, Tabs, Tag, Waiting } from "@/ui/kit";
+import { Button, Copy, cx, Empty, Field, FRAME, Grade, inlineLink, Menu, Meter, Notice, PageHeader, Scroll, Select, Sheet, Switch, Tabs, Tag, Waiting } from "@/ui/kit";
 import { blank, draft, spends, useApp, type Draft } from "./app";
 import { againOf } from "./new-test-types";
 import { KindWords, RunHost, studyTabs, typeLook, wordsOf, type Tab as ReportTab } from "@/lib/test-types";
@@ -23,7 +23,8 @@ import { VisitorsTab } from "./visitors-extra";
 import { stageOf } from "./live";
 import { StepPicture } from "./test";
 import { CommentButton, CommentsPanel, CommentsProvider, CommentsToggle, type Anchor } from "./comments";
-import { Badge } from "./visitors";
+import { AudienceBar } from "./audience-bar";
+import { Badge } from "./badge";
 import { called, filedAs, headed } from "@/lib/called";
 
 type Study = Answer<"studies.get">;
@@ -53,22 +54,6 @@ function useRuns(team: string, uuids: string[]) {
     }
   }, [team, key]); // eslint-disable-line react-hooks/exhaustive-deps -- `key` stands for the list
   return { runs, failed };
-}
-
-/** All audiences, then each audience's own report. Shown on the combined report and on every audience's report. */
-export function AudienceBar({ study, current }: { study: string; current: string | null }) {
-  const { team } = useApp(), { data } = useData("studies.get", { team, uuid: study });
-  const chip = (on: boolean) => cx("flex h-7 shrink-0 items-center gap-1.5 rounded-control px-2.5 text-ui", on ? "bg-press font-medium text-fg" : "text-fg-2 hover:bg-hover hover:text-fg");
-  return (
-    <nav aria-label="Audiences" className="shrink-0 border-b border-line-2 px-gutter">
-      <div className={cx("mx-auto flex min-h-11 items-center gap-1 overflow-x-auto py-2", FRAME)}>
-        <Link href={`/app/studies/${study}`} aria-current={current === null ? "page" : undefined} className={chip(current === null)}><Icon name="users" size={12} />All audiences</Link>
-        {data?.audiences.map((a, n) => a.test
-          ? <Link key={a.run} href={`/app/tests/${a.run}`} aria-current={current === a.run ? "page" : undefined} className={chip(current === a.run)}><span aria-hidden className="size-2 rounded-full" style={{ background: colorOf(n) }} />{a.name}</Link>
-          : <span key={a.run} className={cx(chip(false), "cursor-default text-fg-2 hover:bg-transparent")}><span aria-hidden className="size-2 rounded-full opacity-50" style={{ background: colorOf(n) }} />{a.name} (deleted)</span>)}
-      </div>
-    </nav>
-  );
 }
 
 export function StudyReport({ id }: { id: string }) {

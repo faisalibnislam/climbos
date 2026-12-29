@@ -51,6 +51,16 @@ export async function clear(ctx: MutationCtx, left: Room, list: AsyncIterable<{ 
   return true;
 }
 
+/**
+ * Whether a team has as many of these rows as it may have, for a ceiling no real team meets. It reads no further than that, and stops where the rows are so
+ * large that no function could read them all: a list of them would break first.
+ */
+export async function full(list: AsyncIterable<{ _id: GenericId<TableNames> }>, most: number, bytes = 12_000_000): Promise<boolean> {
+  let rows = 0;
+  for await (const row of list) if (++rows >= most || (bytes -= getDocumentSize(row as never)) <= 0) return true;
+  return false;
+}
+
 /** At most `rows` rows, in order, while the budget lasts. */
 export async function some<T extends Doc<"runs">>(b: Budget, list: AsyncIterable<T>, rows: number): Promise<T[]> {
   const out: T[] = [];

@@ -6,7 +6,7 @@ import {
 import { plural } from "@/lib/format";
 import { cx, Icon } from "@/ui/kit";
 import { Frame, Lines, Note, outOf } from "./social-card";
-import { Badge } from "./visitors";
+import { Badge } from "./badge";
 
 /** Opens the replay of a visitor at a step. */
 type Open = (visitor: string, step: number) => void;

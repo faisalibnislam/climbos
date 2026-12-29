@@ -31,6 +31,8 @@ import type { Material, Piece } from "./material.ts";
 import { answersAt, countedIn, countedTold, shelfTold, type Counted } from "./counted.ts";
 import { byParts, staying, toTheEnd } from "./staying.ts";
 import { panelLine, rememberedLine } from "./panel.ts";
+import { problemId } from "./problemId.ts";
+export { problemId } from "./problemId.ts";
 
 const USES = { feed: "scroll social feeds", article: "read articles online", profile: "look up profiles", screens: "try out designs", slides: "read decks they are sent", paper: "read proposals and short documents", board: "look for jobs", shelf: "look for apps" } as const;
 /** Kinds that share a scene with others and have habits of their own. */
@@ -670,8 +672,6 @@ ${again ? "- Some steps come with a picture of the same place one step later. Wh
 export const aboutWork = (audience: string) =>
   /\b(b2b|business(es)?|compan(y|ies)|firms?|employers?|employees|staff|managers?|directors?|executives?|founders?|(shop|store|restaurant|business) owners?|ceos?|ctos?|cfos?|cmos?|vps?|head of|procurement|purchasing|decision[- ]makers?|professionals?|saas|enterprises?|startups?|agenc(y|ies)|corporate|industr(y|ies)|workplaces?|colleagues)\b/i.test(audience);
 
-/** The same problem keeps this name from test to test. The first test that saw it gives it. */
-export const problemId = (run: Run, f: Finding) => f.problem ?? `${run.id}/${f.id}`;
 
 /** The most letters of one website's first page that the writer of a battle gets. It is there to check a claim against, not to be judged. */
 const MOST_SAID_BY_ONE = 2500;

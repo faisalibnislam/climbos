@@ -4,7 +4,7 @@ import { send } from "./mail";
 import { v } from "convex/values";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { ownersTeam } from "./localMcp";
-import { isPlatformOwner, membership, note, platformOwner, provedStaff, staff, STAFF_GRANT_MOST } from "./access";
+import { isPlatformOwner, membership, note, onlyOwner, platformOwner, provedStaff, staff, STAFF_GRANT_MOST } from "./access";
 import { budget, some } from "./bodies";
 import { forget } from "./signIns";
 import { forget as forgetConnections } from "./connections";
@@ -339,4 +339,11 @@ export const deleteTeam = internalMutation({
     await forgetOrigins(ctx, { team: team._id });
     await note(ctx, `The platform owner (${me.user.email}) deleted the team`, { team: team._id });
   },
+});
+
+/** How the critics do over all teams: how many changes each asked for, how they were settled, and the thumbs. Numbers alone, for the platform owner. */
+export const critics = internalQuery({
+  args: { token: v.string() },
+  returns: v.array(v.object({ critic: v.string(), given: v.number(), done: v.number(), later: v.number(), no: v.number(), up: v.number(), down: v.number() })),
+  handler: async (ctx, args) => { await onlyOwner(ctx, args.token); return (await ctx.db.query("criticCounts").take(50)).map(({ _id: _, _creationTime: __, ...row }) => row); },
 });

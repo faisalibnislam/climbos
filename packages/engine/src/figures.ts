@@ -1,28 +1,30 @@
 // The pictures in a report: HTML and SVG as text, without scripts, so a shared page, a PDF, the web app and the Mac app all draw the same ones.
 // Color never carries meaning alone: good is a disc, neutral a ring and bad a diamond, everywhere.
-import { goal, insightCss, maps, unsure, wordsAndTrust, type PictureSource } from "./insight.ts";
+import { goal, maps, unsure, wordsAndTrust, type PictureSource } from "./insight.ts";
 import { translatedLine } from "./languages.ts";
-import { breakdownHtml, CONTEXT, executiveHtml, summaryCss } from "./summary.ts";
+import { breakdownHtml, CONTEXT, executiveHtml } from "./summary.ts";
+import { insightCss, lookCss, summaryCss } from "./reportCss.ts";
 import { quickFigures } from "./quick.ts";
 import { compare, groupRows, scorecard, stats, technical, wishToGoOn, type GroupKind } from "./scoring.ts";
-import { faceOf } from "./faces.ts";
 import { conditions } from "./prompts.ts";
 import { BATTLE_CAVEAT, battleFigures } from "./battle-report.ts";
 import { countedFigures, countedIn, factsOf, marksOf, namesFor, type Where } from "./counted.ts";
 import { declined } from "./claude.ts";
 import { HEARD } from "./kinds/media.ts";
 import { anyClickLeadsOn, doingOf, hiddenAs, kindOf, leaveTitle } from "./kinds/index.ts";
-import { hillside, lookCss } from "./look.ts";
+import { hillside } from "./look.ts";
 import { byParts, endTitle, endTone, inParts, partName, partsOf, stayingFigure, toTheEnd, whoFor } from "./staying.ts";
 import { inboxActs, inboxSummary } from "./inbox.ts";
-import { byOpeners, actedOnIt, adActs, adSummary, grasped, judged, noGrade, noticedAd } from "./ad.ts";
+import { byOpeners, actedOnIt, adActs, adSummary, grasped, judged, noGrade } from "./ad.ts";
 import { boardSummary } from "./docActs.ts";
 import { mainAct } from "./social.ts";
 import { stopsPart } from "./stops.ts";
 import { fileOrder, scenePage } from "./pages.ts";
-import { completed, hostOf, ids, isComplete, madeSince, headName, isFriction, title, type Act, type CheckArea, type Finding, type Leave, type Mood, type Persona, type Run, type Visit } from "./types.ts";
+import { completed, hostOf, ids, madeSince, headName, title, type Act, type CheckArea, type Mood, type Run, type Visit } from "./types.ts";
+import { badge, block, escapeHtml, gradeTone, leaveTone, mark, one, pct, plural, portrait, toneOf, whole, type FaceSource, type Tone } from "./bits.ts";
+// They have a file of their own, so that a screen that needs one of them doesn’t load every chart.
+export { SEEN, badge, block, escapeHtml, gradeTone, leaveTone, mark, one, pct, plural, portrait, seenNote, seenTag, share, showsSeen, slug, tableCss, toneOf, whole, wideCss, type FaceSource } from "./bits.ts";
 
-export const escapeHtml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 const e = escapeHtml;
 /** The words a report uses for what was tested and who tested it. A website keeps the words it always had. */
 /** Why somebody who was chosen isn't counted, in plain words and without a name of whoever plays them. Null for everybody who took part, and for whoever was stopped with the test. */
@@ -77,34 +79,6 @@ export const reportWords = (run: Run) => {
 };
 /** "of 10", or for an ad that some never noticed, "of the 4 who noticed it". */
 export const ofJudged = (run: Run) => { const n = judged(run).length; return n === completed(run).length ? `of ${n}` : `of the ${n} who ${byOpeners(run) ? "opened" : "noticed"} it`; };
-/** What the second group confirmed, for the top of a report. Null when the test had no second group or nothing was marked. */
-export function seenNote(run: Run): string | null {
-  const c = run.confirm;
-  if (!c) return null;
-  if (c.failed) return "The second group couldn’t be compared, so findings aren’t marked.";
-  const all = run.analysis?.findings.filter((f) => f.seen) ?? [], twice = all.filter((f) => f.seen === 2).length, people = c.visits.filter(isComplete).length;
-  return all.length ? `${twice} of ${all.length} ${all.length === 1 ? "finding" : "findings"} ${twice === 1 ? "was" : "were"} also hit by a second group of ${people} simulated ${people === 1 ? "person" : "people"}.` : null;
-}
-/** Whether a second group hit a finding too, and what that means. Both groups are played by the same AI, so they are never called independent. */
-export const SEEN = {
-  2: { text: "Hit by both groups", why: "A second group of 3 simulated people hit it too. The same AI plays both groups, so this is not proof from real people." },
-  1: { text: "Hit by one group", why: "Only the first group hit it. Rare problems can still be real." },
-} as const;
-/** Whether a finding's mark from the second group can be shown: there was one, and the two groups were compared. */
-export const showsSeen = (run: Run, f: Finding): f is Finding & { seen: 1 | 2 } => Boolean(run.confirm && !run.confirm.failed && f.seen);
-/** Green for both groups, gray for one. Styled here rather than in the report's own CSS, so reports without a second group stay byte for byte the same. */
-const seenLook = { 2: "background:color-mix(in oklab,var(--good) 16%,transparent);color:var(--good)", 1: "background:color-mix(in oklab,var(--mid) 16%,transparent);color:var(--muted)" } as const;
-/** The tag after a finding's severity, with the reason on hover and for screen readers. Empty when `showsSeen` says no. */
-export const seenTag = (run: Run, f: Finding) => {
-  if (!showsSeen(run, f)) return "";
-  const { text, why } = SEEN[f.seen];
-  return `<span title="${escapeHtml(why)}" style="display:inline-block;padding:0 6px;border-radius:6px;font-size:12px;font-weight:500;line-height:18px;white-space:nowrap;${seenLook[f.seen]}">${text}<span class=rf-sr>: ${escapeHtml(why)}</span></span>`;
-};
-const decimal = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1, roundingMode: "halfEven" } as Intl.NumberFormatOptions);
-export const one = (v: number) => decimal.format(v);
-/** Rounds halves away from zero, as Swift does. */
-export const whole = (v: number) => String(Math.sign(v) * Math.round(Math.abs(v)) || 0);
-export const plural = (n: number, word: string) => `${n} ${n === 1 ? word : /\bperson$/.test(word) ? word.replace(/person$/, "people") : `${word}s`}`;
 
 /** A step in words. `left` names leaving in the kind's words: a website's by default. */
 export function describe(a: Act, left = "Left the site"): string {
@@ -127,24 +101,8 @@ export function describe(a: Act, left = "Left the site"): string {
   }
 }
 
-type Tone = "good" | "mid" | "bad";
-export const toneOf = (m: Mood): Tone => (m === "delighted" || m === "interested" ? "good" : m === "neutral" ? "mid" : "bad");
-export const leaveTone = (l: Leave): Tone => (l === "satisfied" || l === "task_done" ? "good" : isFriction(l) || l === "lost_trust" || l === "bored" ? "bad" : "mid");
-export const gradeTone = (letter: string) => (letter === "A" || letter === "B" ? "good" : letter === "F" ? "bad" : "warn");
-export const mark = (t: Tone) => `<i class="rf-mark rf-${t}"></i>`;
-export const pct = (v: number) => `${Math.round(v * 100) / 100}%`;
-/** A heading as an address within the page. */
-export const slug = (heading: string) => heading.toLowerCase().replace(/\W+/g, "-").replace(/^-|-$/g, "");
-export const block = (heading: string, note: string, body: string, cls = "") => `<section id="${slug(heading)}" class="rf-block ${cls}"><h2>${e(heading)}</h2>${note && `<p class=rf-note>${e(note)}</p>`}${body}</section>`;
 const person = (on: boolean) => `<svg class="rf-person${on ? " rf-on" : ""}" viewBox="0 0 16 20" aria-hidden=true><circle cx=8 cy=5 r=4 /><path d="M1 19.5a7 8.5 0 0 1 14 0z"/></svg>`;
 
-/** Where a picture comes from: an address, or the file itself for a page that must stand alone. */
-export type FaceSource = (id: string) => string | undefined;
-/** Someone's picture. The name always stands next to it, so a screen reader can skip it. */
-export function portrait(p: Persona, from?: FaceSource, cls = "") {
-  const src = from?.(faceOf(p));
-  return src ? `<img class="rf-face ${cls}" src="${e(src)}" alt="">` : `<span class="rf-face ${cls}" aria-hidden=true>${e(p.name.split(/\s+/).slice(0, 2).map((w) => [...w][0] ?? "").join(""))}</span>`;
-}
 
 /** The grade as a ring around its letter. */
 export function dial(letter: string, value: number) {
@@ -181,7 +139,6 @@ function glance(run: Run) {
 }
 
 const SEVERITY = ["critical", "high", "medium", "low"] as const, EFFORT = ["small", "medium", "large"] as const;
-export const badge = (f: Finding, i: number) => `<span class="rf-no rf-${f.severity}">${i + 1}</span>`;
 /** Where each problem sits between how much it hurts and how much work it is. */
 function fixFirst(run: Run) {
   const all = run.analysis?.findings ?? [], n = completed(run).length, w = reportWords(run);
@@ -309,8 +266,6 @@ export function checks(run: Run) {
   return `<div class=rf-checks>${rows}</div><ul class=rf-key>${(["pass", "warning", "fail", "notChecked"] as const).filter((r) => a.checks.some((c) => c.result === r)).map((r) => `<li><i class="rf-sq rf-${r}">${sign[r]}</i>${word[r][0]!.toUpperCase()}${word[r].slice(1)}</li>`).join("")}${a.checks.some((c) => !c.weight) ? `<li><i class="rf-sq rf-notChecked rf-free"></i>Dashed: not graded</li>` : ""}</ul>`;
 }
 
-/** How a group's shares look, beside its numbers. */
-export const share = (n: number, of: number, tone: Tone) => `<span class=rf-share>${n} of ${of}<i><i class="rf-${tone}" style="width:${pct((n / Math.max(of, 1)) * 100)}"></i></i></span>`;
 export const hasGroups = (run: Run, kinds: GroupKind[]) => kinds.some((k) => groupRows(k, run).length > 1);
 
 export function strengths(run: Run) {
@@ -406,6 +361,3 @@ const coreCss = `${insightCss}${summaryCss}.rf .rf-trial{margin-top:14px;padding
 @media(prefers-reduced-motion:reduce){.rf-tip{transition:none}}
 @media print{.rf{font-size:11px}.rf-block{margin-top:26px}.rf-hero{padding:20px}.rf .rf-hero h1{font-size:22px}.rf .rf-lead{font-size:12.5px}.rf-big{font-size:26px}.rf-row,.rf-facts,.rf-list li,.rf-grid,.rf-pages>div,.rf-grades>div,.rf-ratings,.rf-matrix,.rf-units>div,.rf-works li{break-inside:avoid}.rf-block :is(h2,h2+p,h3,h3+p){break-after:avoid;break-inside:avoid}.rf-block h2{font-size:16px}.rf-two>*,.rf-glance>*,.rf-grades,.rf-breakdown{break-inside:avoid}.rf-row{padding:8px 14px}.rf-path{height:32px}.rf-cell{min-height:36px}}`;
 export const figureCss = `${coreCss}${lookCss}`;
-/** A table of figures, and one wide enough to scroll by itself. A panel's figures use both. */
-export const tableCss = `.rf-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.rf-table th,.rf-table td{text-align:left;padding:9px 14px 9px 0;border-bottom:1px solid var(--line);vertical-align:top;font-weight:400}.rf-table th:first-child{width:44%}.rf-table tr:first-child th{color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}.rf-table small{display:block;color:var(--muted)}.rf-table b{font-weight:500}.rf-table .rf-more b{font-weight:750}.rf-table .rf-who{display:flex;gap:10px;align-items:center}`;
-export const wideCss = `.rf-wide{overflow-x:auto}.rf-many th:first-child{width:auto;min-width:11em}.rf-many td small{font-size:12px}`;

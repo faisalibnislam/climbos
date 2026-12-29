@@ -7,10 +7,11 @@ export const blankCopy = (): CopyDraft => ({ from: "text", form: "email", text: 
 export const copyDraft = deskDraft(blankCopy);
 
 /** Something to improve: a text or the address of a page, and what it should achieve, such as what a critic said to do. */
-export type ToCopy = { text?: string; url?: string; form?: CopyForm; goal: string; tone?: string; /** For a text: a project's key. A page belongs to its website. */ project?: string | null };
+export type ToCopy = { text?: string; url?: string; form?: CopyForm; /** The words it is about, when it quotes some. */ quote?: string; goal: string; tone?: string; /** For a text: a project's key. A page belongs to its website. */ project?: string | null };
 /** Fills in the form of Copy desk and gives the address to open. Nothing starts by itself: `router.push(passToCopy(team, { text, form: "email", goal: point.do, project: host }))`. */
 export function passToCopy(team: string, p: ToCopy): string {
+  const goal = `${p.quote?.trim() ? `About “${p.quote.trim()}”: ` : ""}${p.goal.trim()}`;
   copyDraft.team = team;
-  copyDraft.now = { ...blankCopy(), from: p.url ? "page" : "text", url: p.url ?? "", text: p.url ? "" : p.text ?? "", form: p.form ?? (p.url ? "page" : "other"), goal: cutUnits(p.goal.trim(), MOST_GOAL).trim(), tone: cutUnits(p.tone?.trim() ?? "", MOST_TONE), project: p.project ?? null };
+  copyDraft.now = { ...blankCopy(), from: p.url ? "page" : "text", url: p.url ?? "", text: p.url ? "" : p.text ?? "", form: p.form ?? (p.url ? "page" : "other"), goal: cutUnits(goal, MOST_GOAL).trim(), tone: cutUnits(p.tone?.trim() ?? "", MOST_TONE), project: p.project ?? null };
   return "/app/copy/new";
 }

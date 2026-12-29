@@ -2,6 +2,7 @@
 // Pure and without imports: the browser and the server run the same code. Every pattern starts at the edge of a word or has a limit, so a long text costs little.
 
 export type Removed = { emails: number; phones: number; cards: number; numbers: number; addresses: number; links: number; names: number };
+export { removedLine } from "./removed.ts";
 /** What it can't do, said wherever its result is shown. */
 export const SCRUB_NOTE = "Names inside a sentence aren’t found. Read the preview and remove any that are left.";
 
@@ -546,10 +547,3 @@ function scrub(text: string): { text: string; removed: Removed } {
 }
 /** Whether a text has nothing left that `scrubSupport` would take out. A server refuses any other. Give it the same company, or its name may count as left. */
 export const scrubbed = (text: string, companyName = ""): boolean => scrubSupport(text, companyName).text === text;
-
-const TITLES_OF: [keyof Removed, one: string, many: string][] = [["emails", "email address", "email addresses"], ["phones", "phone number", "phone numbers"], ["cards", "card number", "card numbers"], ["numbers", "other number", "other numbers"], ["addresses", "postal address", "postal addresses"], ["links", "link", "links"], ["names", "name", "names"]];
-/** What was taken out, in a line. */
-export function removedLine(r: Removed): string {
-  const said = TITLES_OF.flatMap(([key, one, many]) => (r[key] ? [`${r[key].toLocaleString("en-US")} ${r[key] === 1 ? one : many}`] : []));
-  return said.length ? `Removed: ${said.join(", ")}.` : "Nothing personal was found.";
-}

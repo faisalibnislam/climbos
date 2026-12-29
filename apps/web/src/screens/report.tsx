@@ -1,37 +1,31 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Chart } from "./chart";
+import { later, useSoon } from "./later";
+import { PanelChange } from "./panel-change";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { answersAt, groupOf, byParts, countedIn, mainCount, namesFor, chatApp, checkedWhat, checks as squares, colorsOn, completed, onPlace, placeOf, endTitle, faceUrl, figureCss, overview, groupKinds, missedSound, NOT_FOR_PARTS, overviewCaution, partName, stepDid, reportWords, groupRows, ids, isComplete, kindOf, isFriction, isSmall, needsCaution, noticedAd, one, reportPieces, scorecard, stopsSaid, technical, title, whole, about as summary, type Check, type CheckArea, type GroupKind, type Run, type Visit, characterTag, scenePage, unsureNote, whyMissing } from "@climbos/engine";
+import { answersAt, groupOf, byParts, countedIn, mainCount, namesFor, chatApp, checkedWhat, checks as squares, completed, onPlace, placeOf, endTitle, faceUrl, overview, groupKinds, missedSound, NOT_FOR_PARTS, overviewCaution, partName, stepDid, reportWords, groupRows, ids, isComplete, kindOf, isFriction, isSmall, needsCaution, noticedAd, one, reportPieces, scorecard, stopsSaid, technical, title, whole, about as summary, type Check, type CheckArea, type GroupKind, type Run, type Visit, characterTag, scenePage, unsureNote, whyMissing } from "@climbos/engine";
 import { calm } from "@/lib/calm";
 import { call, refresh, useAct, useData } from "@/lib/call";
-import { underPage } from "@/lib/headings";
 import { download as fetchFile } from "@/lib/download";
 import { plural, when } from "@/lib/format";
 import { Button, ButtonLink, Confirm, Copy, cx, Empty, Field, FRAME, Icon, IconButton, type IconName, inlineLink, Menu, Notice, PageHeader, PANEL, Select, Sheet, Slider, Switch, Tabs, Tag, Tip, Waiting } from "@/ui/kit";
-import { Ask, Translate } from "./after";
 import { UsefulVote } from "./useful-vote";
 import { type Anchor, CommentButton, CommentsPanel, CommentsProvider, CommentsToggle, showQuote, useStepThreads, useTextComments, useVisitorCounts } from "./comments";
 import { manages, TestAgain, useApp, spends } from "./app";
 import { BeforeAfter } from "./report-findings-extra";
-import { GroupsExtra } from "./groups-extra";
-import { SessionVideo } from "./visitor-player";
-import { VisitorsTab } from "./visitors-extra";
 import { togetherName } from "@/lib/journey";
-import { AudienceBar } from "./study";
+import { AudienceBar } from "./audience-bar";
 import { battleAnswers, choseSaid, HideNames } from "./report-battle";
-import { CompareTab } from "./compare-extra";
 import { SiteContext } from "./report-overview-extra";
 import { SamenessNotice } from "./sameness-notice";
 import { ResultHill, useSince } from "./result-hill";
 import { SummaryTab } from "./report-summary";
-import { ProblemsTab } from "./report-problems";
-import { stepAsked, StepPage } from "./step-page";
-import { AccessReport, TechnicalExtra, type AccessFile } from "./report-technical-extra";
-import { ExportSheet, ShareParts } from "./report-sharing";
-import { Badge } from "./visitors";
+import { stepAsked } from "@/lib/climb";
+import type { AccessFile } from "./report-technical-extra";
+import { Badge } from "./badge";
 import { CharacterTag } from "./character-tag";
 import { RealResults } from "./real-results";
-import { PanelChange } from "./panel-card";
 import { isNegative, moodIcon, StepPicture, type Stored } from "./test";
 import { DeleteFiles, FilesGone, useCanDeleteFiles } from "./work-files";
 import { quoteTab, sectionTab, tabAsked, tabsOf } from "@/lib/report-places";
@@ -39,10 +33,19 @@ import { climbable } from "@/lib/climb";
 import { KindWords, RunHost, typeLook, wordsOf, type Tab as ReportTab } from "@/lib/test-types";
 import { called, filedAs, headed } from "@/lib/called";
 
+export { Chart };
+// The first view of a report is its summary. The other tabs, the sheets and what a replay needs come after it.
+const VisitorsTab = later(() => import("./visitors-extra").then((m) => m.VisitorsTab), "Opening this part"), ProblemsTab = later(() => import("./report-problems").then((m) => m.ProblemsTab), "Opening the problems"), CompareTab = later(() => import("./compare-extra").then((m) => m.CompareTab), "Opening the comparison"),
+  StepPage = later(() => import("./step-page").then((m) => m.StepPage), "Opening these visits"), GroupsExtra = later(() => import("./groups-extra").then((m) => m.GroupsExtra), "Comparing the groups"), TechnicalExtra = later(() => import("./report-technical-extra").then((m) => m.TechnicalExtra), "Opening the checks"), AccessReport = later(() => import("./report-technical-extra").then((m) => m.AccessReport)),
+  Ask = later(() => import("./after").then((m) => m.Ask), "Opening the questions"), SessionVideo = later(() => import("./visitor-player").then((m) => m.SessionVideo)), Translate = later(() => import("./after").then((m) => m.Translate)), ExportSheet = later(() => import("./report-sharing").then((m) => m.ExportSheet)), ShareParts = later(() => import("./report-sharing").then((m) => m.ShareParts), "Opening the choices");
+const LATER = [VisitorsTab, ProblemsTab, CompareTab, StepPage, GroupsExtra, TechnicalExtra, AccessReport, Ask, SessionVideo, Translate, ExportSheet, ShareParts];
+/** Everything of a report, for whoever has to see it whole at once. */
+export const wholeReport = () => Promise.all(LATER.map((p) => p.ready()));
 type Tab = ReportTab;
 export type Go = (tab: Tab, visitor?: string, step?: number, /** Leaves the place it came from in the history, so Back returns there. */ keep?: boolean) => void;
 
 export function Report({ run, info, again = () => {}, testAgain, testFully }: { run: Run; info: Stored; /** Reads the test again. */ again?: () => void; testAgain: () => void; testFully: () => void }) {
+  useSoon(LATER);
   const subject = run.setup.subject, [sheet, setSheet] = useState<"language" | "export" | null>(null);
   const { team, role } = useApp(), router = useRouter(), q = useSearchParams(), [shares, setShares] = useState(false), [deletes, setDeletes] = useState(false), [files, setFiles] = useState(false), canDeleteFiles = useCanDeleteFiles(info), { busy, error, act } = useAct(), [exporting, setExporting] = useState(false);
   const pieces = useMemo(() => reportPieces(run, (id) => faceUrl(id), (name) => `/api/images/${info.uuid}/${name}?team=${team}`), [run, info.uuid, team]), tabs = useMemo(() => tabsOf(run, pieces), [run, pieces]);
@@ -170,14 +173,11 @@ export function Section({ heading, note, children }: { heading: string; note?: s
 export function Point({ icon, color = "text-fg-3", head, children }: { icon: IconName; color?: string; head?: string; children: ReactNode }) {
   return <li className="flex items-start gap-2.5"><Icon name={icon} size={14} className={cx("mt-0.5", color)} /><div>{head && <p className="font-semibold">{head}</p>}<p className={head && "text-fg-2"}>{children}</p></div></li>;
 }
-const look = `${colorsOn(".rf")}${figureCss}`;
 /** The one size of a section's heading in a report, for the app's own and the engine's alike. */
 export const SECTION = "text-[18px] font-semibold leading-6 tracking-[-0.01em]";
 /** Charts in a tab of the report: headings in the app's size, and no gap above the first. */
 export const TabCharts = ({ html }: { html: string }) => <div className="report-tab"><style>{tabLook}</style><Chart html={html} /></div>;
 const tabLook = ".report-tab .rf-block{margin-top:16px;padding:20px;border-radius:12px;background:var(--surface-2)}.report-tab .rf-pair{margin-top:16px;gap:16px}.report-tab .rf .rf-pair>.rf-block{border:0;background:var(--surface-2);padding:20px}.report-tab .rf .rf-glance{padding:0;background:none}.report-tab .rf .rf-glance .rf-plain{margin:0;border:0;border-radius:12px;background:var(--surface-2)}.report-tab .rf-block .rf-block{padding:0;background:none}@media(max-width:640px){.report-tab .rf-block,.report-tab .rf .rf-pair>.rf-block{padding:16px}}.report-tab .rf>:first-child,.report-tab .rf>.rf-pair:first-child .rf-block,.report-tab .rf-pair .rf-block{margin-top:0}.report-tab .rf-block>h2{font-size:18px;line-height:24px;letter-spacing:-.01em}.report-tab .rf-block>h2+p{max-width:88ch}";
-/** Charts the engine draws as text. Everything from the test is escaped there. */
-export const Chart = ({ html }: { html: string }) => <><style>{look}</style><div dangerouslySetInnerHTML={{ __html: underPage(html) }} /></>;
 /** A report nobody wrote up, such as one whose visits all failed: the engine's own page. */
 function Unwritten({ run, id }: { run: Run; id: string }) {
   const { team } = useApp(), html = useMemo(() => overview(run, (f) => faceUrl(f), (name) => `/api/images/${id}/${name}?team=${team}`, overviewCaution(run)), [run, id, team]);

@@ -20,7 +20,7 @@ import { Board, saveCsv } from "./report-findings-extra";
 import { SeenFor, SeenNote } from "./seen-tag";
 import { StepPicture } from "./test";
 import { UsefulVote } from "./useful-vote";
-import { Badge } from "./visitors";
+import { Badge } from "./badge";
 
 function Why({ run, finding: f }: { run: Run; finding: Finding }) {
   const w = why(run, f);

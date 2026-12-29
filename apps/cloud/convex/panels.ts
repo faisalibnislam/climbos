@@ -6,10 +6,13 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { caller, member } from "./access";
+import { full } from "./bodies";
 import { fail, normHost, text } from "./lib";
 import { needsAddress } from "./named";
 import { LEAST_PANEL, MEMORY_LENGTH, MOST_MEMORIES, MOST_PANEL } from "./panelRules";
 
+/** Panels a team can have, retired ones included. */
+const MOST_PANELS = 300;
 const MOST_PEOPLE_SIZE = 200_000;
 /** Convex uses the ids as the keys of what `start` returns: plain ASCII, not starting with $ or _. */
 const PERSON_ID = /^(?![$_])[\x21-\x7e]{1,80}$/;
@@ -50,6 +53,7 @@ export const create = internalMutation({
     needsAddress(host, "A panel");
     const name = text(args.name, "The panel’s name", 60), size = countPeople(args.people);
     if (await inUse(ctx, team._id, host)) fail("taken", "This website already has a panel. Retire it first.");
+    if (await full(ctx.db.query("panels").withIndex("by_team_host", (q) => q.eq("team", team._id)), MOST_PANELS)) fail("invalid", "Your team has as many panels as climbOS keeps. Delete a website you don’t need first.");
     return await ctx.db.insert("panels", { team: team._id, host, name, people: args.people, size, by: user._id, at: Date.now() });
   },
 });

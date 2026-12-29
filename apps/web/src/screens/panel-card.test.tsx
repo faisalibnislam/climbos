@@ -18,7 +18,7 @@ vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: (
 // Dialogs draw in a portal, which a static render leaves out.
 vi.mock("@/ui/kit", async (original) => ({ ...(await original<object>()), Sheet: ({ title, children, footer }: { title: string; children: React.ReactNode; footer: React.ReactNode }) => <form aria-label={title}>{children}{footer}</form> }));
 
-const { blank, draft } = await import("./app"), { opened, pickType } = await import("./new-test-types"), { NewTest } = await import("./new-test"), { CreatePanel, PanelChange, ProjectPanel } = await import("./panel-card");
+const { blank, draft } = await import("./app"), { opened, pickType } = await import("./new-test-types"), { NewTest } = await import("./new-test"), { CreatePanel, ProjectPanel } = await import("./panel-card"), { PanelChange } = await import("./panel-change");
 const example = (await import("@climbos/engine/shared/examples.json", { with: { type: "json" } })).default as unknown as { run: Run };
 const text = (html: string) => html.replace(/<style>.*?<\/style>/gs, "").replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 const PANEL = { id: "p1", name: "Regulars", size: 20, at: Date.UTC(new Date().getUTCFullYear(), 11, 2, 12), tests: 3, last: 1, more: false };

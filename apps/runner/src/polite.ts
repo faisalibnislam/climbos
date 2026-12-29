@@ -24,6 +24,8 @@ export class Manners {
   }
   /** Whether a site gave no answer at all when asked for its robots.txt, as one that is down does. */
   async silent(address: string): Promise<boolean> { return (await this.sites.get(new URL(address).origin)) === null; }
+  /** A site's robots.txt as it answered, once `may` has asked for it. Null when it gave no answer. */
+  async file(address: string) { return (await this.sites.get(new URL(address).origin)) ?? null; }
   /** Drops the answers that couldn't be read, so that the next one who asks has them fetched again. */
   async forget() { for (const [origin, answer] of this.sites) if (robotsSay(await answer, "/") === "unknown") this.sites.delete(origin); }
 }

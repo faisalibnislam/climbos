@@ -2,12 +2,8 @@
 import { combined, gap, merge, reached, type Gap, type Merged, type Weight } from "@climbos/cloud/audiences";
 import { byParts, completed, countedIn, factsOf, mainCount, missingSaid, NO_MARK, grasped, ids, judged, leaveTitle, MARKS, overProblem, reportWords, scorecard, toTheEnd, type Finding, type Leave, type Run, type Visit } from "@climbos/engine";
 
+export { AUDIENCE_COLORS, AUDIENCE_HEX, colorOf } from "./audience-colors";
 export type Part = { name: string; set: string; uuid: string; run: Run };
-/** Each audience's colour, in the order it was added. Always shown with its name. */
-export const AUDIENCE_COLORS = ["var(--sage)", "var(--blue)", "var(--amber)", "var(--leaf)", "var(--pine)", "var(--red)"];
-export const AUDIENCE_HEX = ["#4d6043", "#2f6670", "#a3470b", "#94c256", "#2f3c29", "#a12f4b"];
-export const colorOf = (n: number) => AUDIENCE_COLORS[n % AUDIENCE_COLORS.length]!;
-
 export const gradeOf = (p: Part) => scorecard(p.run)?.overall ?? null;
 /** What the top of a combined report says in place of a grade when nobody gets one: the number each audience is told apart by. Null for everything that is graded. */
 export function insteadOfGrade(parts: Part[]): { title: string; why: string; n: number; of: number; each: { n: number; of: number }[] } | null {

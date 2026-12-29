@@ -1,8 +1,8 @@
 // The business brief of a project: what the owner says about the business, a few lines in fixed parts. Without anything else of the engine, since the backend merges a draft with it.
 // Simulated visitors never read it: they would know what a page meant to say.
 
-export type BriefId = "sells" | "for" | "notFor" | "instead" | "why" | "objections" | "proof" | "tone" | "goal";
-export const BRIEF: readonly { id: BriefId; title: string; /** What belongs in it, for an empty box and for Claude. */ asks: string }[] = [
+export type BriefId = "sells" | "for" | "notFor" | "instead" | "why" | "objections" | "proof" | "tone" | "goal" | "rules";
+export const BRIEF: readonly { id: BriefId; title: string; /** What belongs in it, for an empty box and for Claude. */ asks: string; /** Only the owner fills it in: no website and no customer says what a business has decided. */ own?: true }[] = [
   { id: "sells", title: "What you sell", asks: "The products or services, what they cost and how people buy them" },
   { id: "for", title: "Who it’s for", asks: "The people who get the most out of it, and when they need it" },
   { id: "notFor", title: "Not for", asks: "People it doesn’t suit" },
@@ -12,7 +12,10 @@ export const BRIEF: readonly { id: BriefId; title: string; /** What belongs in i
   { id: "proof", title: "Proof", asks: "Reviews, numbers, customers, prizes, guarantees" },
   { id: "tone", title: "Tone of voice", asks: "How you sound, words you use and words you never use" },
   { id: "goal", title: "Main goal", asks: "The one thing people should do" },
+  { id: "rules", title: "Rules we keep", asks: "What you always or never do, such as “We never discount”", own: true },
 ];
+/** The parts that can be drafted from a website, and that a line of customers can stand beside. */
+export const DRAFTED = BRIEF.filter((p) => !p.own);
 /** The most letters of one part. */
 export const MOST_PART = 600;
 export type From = { url: string; /** Words of that page, exactly. */ quote: string };
@@ -72,3 +75,5 @@ export function settleHeard(brief: Brief, id: BriefId, text: string, use: boolea
 }
 /** The filled parts in words, or nothing. Suggestions aren't the owner's word yet. */
 export const briefTold = (brief: Brief): string => BRIEF.flatMap(({ id, title }) => { const t = brief[id]?.text.trim(); return t ? [`${title}: ${t}`] : []; }).join("\n");
+/** Whether a brief in words has rules that the business keeps. */
+export const keepsRules = (told: string | undefined): boolean => Boolean(told?.split("\n").some((l) => l.startsWith(`${BRIEF.find((p) => p.id === "rules")!.title}: `)));

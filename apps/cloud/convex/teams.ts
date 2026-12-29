@@ -375,7 +375,7 @@ export const purge = internalMutation({
 async function eraseRows(ctx: MutationCtx, team: Id<"teams">): Promise<boolean> {
   if (await eraseSome(ctx, team)) return false;
   const left = room();
-  for (const table of ["members", "invites", "visitorSets", "apiKeys", "oauthGrants", "webhooks", "folders", "clients", "schedules", "trackers", "studies", "portals", "savedSearches", "channels", "projects", "chats", "chatJobs", "asks", "intakes", "spends", "alerts"] as const)
+  for (const table of ["members", "invites", "visitorSets", "apiKeys", "oauthGrants", "webhooks", "folders", "clients", "schedules", "trackers", "studies", "portals", "savedSearches", "channels", "projects", "chats", "chatJobs", "asks", "askInputs", "askMonths", "intakes", "spends", "alerts"] as const)
     if (!(await clear(ctx, left, ctx.db.query(table).withIndex("by_team", (q) => q.eq("team", team))))) return false;
   return (await clear(ctx, left, ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team))))
     && (await clear(ctx, left, ctx.db.query("notes").withIndex("by_team_host", (q) => q.eq("team", team))))

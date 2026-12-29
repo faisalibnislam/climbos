@@ -1,6 +1,6 @@
 // A panel is the same people coming back to a later test. Each remembers their earlier visits as one short line per test.
 import { judged, noticedAd } from "./ad.ts";
-import { block, escapeHtml as e, one, portrait, tableCss, wideCss, type FaceSource } from "./figures.ts";
+import { block, escapeHtml as e, one, portrait, tableCss, wideCss, type FaceSource } from "./bits.ts";
 import { hiddenAs, kindOf, type Kind } from "./kinds/index.ts";
 import { hostOf, isComplete, title, type Intent, type Persona, type Run, type Setup, type Visit } from "./types.ts";
 

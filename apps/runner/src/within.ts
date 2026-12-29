@@ -12,11 +12,14 @@ export async function within<T>(seconds: number, work: Promise<T>, signal?: Abor
   try { return await Promise.race([work, limit]); } finally { clearTimeout(timer); if (stop) signal?.removeEventListener("abort", stop); }
 }
 
+export type Alone = "pictures" | "videos";
+/** Asked before such work begins. In one process its queue is enough. A test in a process of its own asks the runner (apart.ts). */
+export const alone = { take: async (_what: Alone, _signal?: AbortSignal): Promise<() => void> => () => {} };
 /** A queue for work that takes a lot of memory: one at a time on the whole machine. A test that stops leaves at once, waiting or not; the next one starts when the work before it has really ended. */
-export function queue(): <T>(work: () => Promise<T>, signal?: AbortSignal) => Promise<T> {
+export function queue(what: Alone): <T>(work: () => Promise<T>, signal?: AbortSignal) => Promise<T> {
   let last: Promise<unknown> = Promise.resolve();
   return async (work, signal) => {
-    const turn = last.then(() => { signal?.throwIfAborted(); return work(); });
+    const turn = last.then(async () => { signal?.throwIfAborted(); const free = await alone.take(what, signal); try { return await work(); } finally { free(); } });
     last = turn.catch(() => {});
     if (!signal) return await turn;
     let stop!: () => void;

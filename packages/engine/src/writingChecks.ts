@@ -1,6 +1,6 @@
 // The free checks of a story, a script, a video script or an article. They count words and look for a few things a writer misses in their own text. Anyone can add any text, so no pattern here may look further than a short way ahead or back. They warn at most, and never lower a grade.
 import { visible, cutWords } from "./post.ts";
-import { plural } from "./figures.ts";
+import { plural } from "./bits.ts";
 import type { Piece } from "./material.ts";
 import type { Check, CheckArea, Subject } from "./types.ts";
 

@@ -9,7 +9,7 @@ import { auditor, stillWelcome } from "./audit.ts";
 import { battleAuditor, BattleBrowser, stillOpen } from "./battle.ts";
 import { calm } from "./calm.ts";
 import { doors, turns } from "./doors.ts";
-import { heaviness, room, ROOM } from "./room.ts";
+import { heaviness, seats } from "./room.ts";
 import { CannotOpen, CloudBrowser, launch, Shared } from "./browser.ts";
 import type { Cloud, Gateway } from "./gateway.ts";
 import { liveAuditor, openLive } from "./live.ts";
@@ -23,10 +23,8 @@ export { Kept, type Claimed } from "@climbos/cloud/host/hosted";
 export const PLAYS = ["website", "page", "newsletter", "coldEmail", "searchAd", "socialAd", "socialPost", "banner", "profile", "prototype", "deck", "proposal", "onePager", "pressRelease", "jobPost",
   "sequence", "productEmail", "appListing", "youtube", "aiAnswer", "brandVoice", "support", "application", "cv", "portfolio", "message", "fundraiser", "invitation"];
 /** "panel" says that the people of a panel are told what they remember here, and leave a memory. "polite" says that a site that isn't the team's own is visited as its robots.txt asks, and gets no form. "translated" says that a translated page is checked for its language, and "battle" that a buyer can go from website to website, each by its own rules. */
-const claim = (c: Cloud) => c("runs.claim", { kinds: [...PLAYS, "panel", "polite", "translated", "battle"] });
+export const claim = (c: Cloud) => c("runs.claim", { kinds: [...PLAYS, "panel", "polite", "translated", "battle"] });
 
-/** Room for huge pictures, shared by every test on this machine. */
-const seat = room(ROOM);
 /** Opens a page when the machine has room for it, and gives the room back when it is closed. */
 async function throughDoors<B extends CloudBrowser | BattleBrowser>(signal: AbortSignal | undefined, open: () => Promise<B>): Promise<B> {
   await calm.enter(signal);
@@ -41,7 +39,7 @@ async function throughDoors<B extends CloudBrowser | BattleBrowser>(signal: Abor
 }
 /** A browser that holds its room until it is closed. */
 async function seated(scene: Scene, signal: AbortSignal | undefined, open: (scene: Scene) => Promise<CloudBrowser>): Promise<CloudBrowser> {
-  const free = await seat(heaviness(scene), signal);
+  const free = await seats.take(heaviness(scene), signal);
   try {
     const browser = await open(scene), close = browser.close.bind(browser);
     browser.close = async () => { try { await close(); } finally { free(); } };
@@ -126,7 +124,7 @@ export class Worker {
           progress("Getting the files");
           const scene = await sceneOf(signal);
           // It looks at the page on a computer and on a phone, both open at once.
-          const free = await seat(heaviness(scene("desktop")) + heaviness(scene("phone")), signal);
+          const free = await seats.take(heaviness(scene("desktop")) + heaviness(scene("phone")), signal);
           try { return await subjectAuditor(await engineOf(), scene, kindOf(setup), subject, { dns: this.o.dns ?? nodeDns() })(setup, progress, signal); } finally { free(); }
         }
         if (run.setup.signedIn && !c.signIn) throw new CannotOpen("The saved sign-in is gone. Sign in to the website again, then start a new test.");

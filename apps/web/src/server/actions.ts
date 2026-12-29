@@ -39,7 +39,7 @@ import { chatTool, queue as queueJob, queueAssistant, readNotes, rewrittenBy } f
 import { type Act, actIn, closeWindow, keepWindow, lookAt, openWindow } from "./window";
 import { begin as beginAudit } from "./intake";
 import { draftFor } from "./brief";
-import { reviewAgain, reviewCost, startReview, type StartReview } from "./critics";
+import { askingCost, askOne, reviewAgain, reviewCost, startReview, type StartReview } from "./critics";
 import { startWork, workAgain, workCost, type StartWork } from "./works";
 
 export const direct = [
@@ -52,14 +52,14 @@ export const direct = [
   "schedules.list", "schedules.change", "schedules.remove", "watches.list", "watches.tests", "topUp.set", "topUp.stop", "topUp.again",
   "problems.list", "problems.ofReport", "problems.mark", "problems.join", "problems.separate", "problems.assign", "afterwards.questions", "afterwards.languages", "fixes.connect", "fixes.disconnect", "fixes.of",
   "signIns.list", "signIns.remove", "shares.create", "shares.remove", "shares.of", "shares.listed", "intake.create", "intake.change", "intake.renew", "intake.remove", "intake.list", "intake.asks", "intake.refuse", "intake.forget", "doors.list", "doors.setAll", "doors.setTeam", "keys.create", "keys.remove", "keys.list", "keys.client", "keys.approve", "keys.disconnect", "hooks.add", "hooks.remove", "hooks.list",
-  "models.get", "models.set", "models.account", "models.removeKey", "models.setMonthLimit", "models.setLiveView", "models.setSignUp", "models.listenAccount", "models.removeListenKey", "models.setListen", "admin.payFor", "models.setForTeam", "admin.overview", "admin.totals", "admin.daily", "admin.health", "admin.tests", "admin.activity", "models.pricing", "models.setProfit", "models.setBills", "admin.page", "admin.team", "admin.needs", "admin.dealtWith", "admin.search", "admin.allowCustomKey", "admin.allowFixes", "admin.grant", "admin.suspend", "admin.resetSecond", "admin.invite", "admin.invites", "requests.list", "requests.remove", "admin.teams", "admin.resendInvite", "admin.cancelInvite", "chats.list", "chats.remove",
+  "models.get", "models.set", "models.account", "models.removeKey", "models.setMonthLimit", "models.setLiveView", "models.setSignUp", "models.listenAccount", "models.removeListenKey", "models.setListen", "admin.payFor", "models.setForTeam", "admin.overview", "admin.totals", "admin.daily", "admin.health", "admin.tests", "admin.activity", "admin.critics", "models.pricing", "models.setProfit", "models.setBills", "admin.page", "admin.team", "admin.needs", "admin.dealtWith", "admin.search", "admin.allowCustomKey", "admin.allowFixes", "admin.grant", "admin.suspend", "admin.resetSecond", "admin.invite", "admin.invites", "requests.list", "requests.remove", "admin.teams", "admin.resendInvite", "admin.cancelInvite", "chats.list", "chats.remove",
   "admin.deleteTeam",
   "insights.site", "insights.addNote", "insights.removeNote", "digest.of", "digest.set", "ready.of", "ready.set",
   "comments.of", "comments.start", "comments.reply", "comments.edit", "comments.remove", "comments.resolve", "comments.assign", "comments.inbox", "comments.read",
   "checks.history", "shares.setParts", "shares.setNames",
   "savedSearches.list", "savedSearches.save", "savedSearches.change", "savedSearches.remove", "savedSearches.results",
   "channels.list", "channels.add", "channels.change", "channels.remove", "channels.test",
-  "votes.set", "votes.mine", "briefs.get", "briefs.list", "briefs.type", "briefs.settle", "briefs.hear", "briefs.settleHeard", "briefs.halt", "reviews.list", "reviews.get", "reviews.rename", "reviews.remove", "reviews.removeSite", "reviews.share",
+  "votes.set", "votes.mine", "briefs.get", "briefs.list", "briefs.type", "briefs.settle", "briefs.hear", "briefs.settleHeard", "briefs.halt", "reviews.list", "reviews.todo", "reviews.get", "reviews.mark", "reviews.rate", "reviews.rename", "reviews.remove", "reviews.removeSite", "reviews.share", "ownCritics.list", "ownCritics.save", "ownCritics.remove",
   "desk.list", "desk.get", "desk.rename", "desk.remove", "desk.removeSite", "desk.share", "desk.choose", "desk.halt",
   "outcomes.add", "outcomes.remove", "outcomes.forRun", "outcomes.score", "outcomes.byType", "outcomes.models", "assets.mayTest", "assets.setMayTest", "assets.uploadUrl", "assets.add", "assets.drop", "localMcp.status", "localMcp.list", "localMcp.cancel", "localMcp.seen", "localMcp.adminOf", "localMcp.adminSet",
   "panels.ofHost", "panels.retire", "panels.previous",
@@ -156,6 +156,8 @@ export const custom = {
   "desk.cost": async (a: Ask, p: { team: StartWork["team"]; tool: unknown; letters: number }) => await workCost(signedIn(a), p),
   /** The business brief of a project, drafted from its website. Without `go`: what that would take. */
   "briefs.draft": async (a: Ask, p: { team: StartReview["team"]; host: string; go: boolean; /** A chat app on this Mac writes it. */ chat?: string }) => await draftFor(signedIn(a), { team: p.team, host: String(p.host), go: p.go === true, ...byChat(p.chat) }),
+  "critics.ask": async (a: Ask, p: Parameters<typeof askOne>[1]) => await askOne(signedIn(a), p),
+  "critics.askCost": async (a: Ask, p: Parameters<typeof askingCost>[1]) => await askingCost(signedIn(a), p),
   "critics.cost": async (a: Ask, p: Parameters<typeof reviewCost>[1]) => await reviewCost(signedIn(a), p),
   /** The team, with what tests take in credits. Which models play is said only to a team that may choose them, and what anything costs at Anthropic to nobody. */
   "teams.get": async (a: Ask, p: { team: Team }) => await teamFor(signedIn(a), p.team, isMacApp(a.request.headers)),

@@ -45,7 +45,7 @@ export const memory = v.object({ person: v.string(), line: v.string() });
 export const audience = v.object({ set: v.string(), name: v.string() });
 /** Where a comment thread sits in a report. A step is a visit's id and the step's index; text is the quote and the tab it was on. */
 export const commentAnchor = v.object({
-  kind: v.union(v.literal("finding"), v.literal("step"), v.literal("report"), v.literal("text")),
+  kind: v.union(v.literal("finding"), v.literal("step"), v.literal("report"), v.literal("text"), /** A point of a review by the marketing critics, such as "copy 2". */ v.literal("point")),
   key: v.optional(v.string()), visit: v.optional(v.string()), step: v.optional(v.number()), quote: v.optional(v.string()), tab: v.optional(v.string()),
 });
 
@@ -438,6 +438,7 @@ export default defineSchema({
     /** The visitor groups this site is tested with, in order. "Test all audiences" starts them together. */
     audiences: v.optional(v.array(audience)),
     /** The website was deleted then, and its tests from before are being deleted in pieces. Lists leave them out already. */ removedAt: v.optional(v.number()),
+    /** How many of its problems are open (problems.ts). Not there yet on a row from before 2026-12-30: then they are counted. */ open: v.optional(v.number()),
   }).index("by_team", ["team"]).index("by_team_host", ["team", "host"]).index("by_folder", ["folder"]),
 
   /** What a team changed on a website and when, such as "New pricing page". Shown on the grade over time and in Compare. */
@@ -460,7 +461,7 @@ export default defineSchema({
   /** A file a person uploaded for a test (a PDF, a picture). It belongs to a team; it joins its tests when they start, and is removed after a day if no test took it. */
   assets: defineTable({
     team: v.id("teams"), file: v.id("_storage"), name: v.string(), mime: v.string(), size: v.number(), by: v.id("users"), at: v.number(), /** Some test uses it. */ linked: v.boolean(),
-  }).index("by_team", ["team"]).index("by_linked_at", ["linked", "at"]).index("by_file", ["file"]),
+  }).index("by_team", ["team"]).index("by_linked_at", ["linked", "at"]).index("by_team_linked", ["team", "linked"]).index("by_file", ["file"]),
   /** Which tests use which uploaded file. A file with no test after a day is removed; erasing the last test that uses it removes it too. */
   runAssets: defineTable({ run: v.id("runs"), asset: v.id("assets") }).index("by_run", ["run"]).index("by_asset", ["asset"]),
   /** What Google wrote down of one clip, or of a stretch of a link, so it is never paid for twice (listen.ts). Without a `body`, `run` is listening to it until `until`. */
@@ -498,7 +499,7 @@ export default defineSchema({
     /** A built-in group the team removed from its lists. */ hidden: v.optional(v.boolean()),
     /** One line on the customer notes its people were written from. Never the notes themselves. */ basedOn: v.optional(v.string()),
     /** The team's real traffic its people were matched to: shares by country and device, as JSON that fits `fitsTraffic`. */ traffic: v.optional(v.string()),
-  }).index("by_team", ["team", "updatedAt"]).index("by_team_set", ["team", "setId"]),
+  }).index("by_team", ["team", "updatedAt"]).index("by_team_live", ["team", "deletedAt", "updatedAt"]).index("by_team_set", ["team", "setId"]),
 
   /** One client or project: its tests, and who gets the reports by email. */
   folders: defineTable({
@@ -545,10 +546,18 @@ export default defineSchema({
     team: v.id("teams"), uuid: v.string(), title: v.string(), kind: reviewKind, /** The project it belongs to, if any. */ host: v.optional(v.string()), seats: v.array(v.string()),
     status: v.union(v.literal("new"), v.literal("working"), v.literal("done"), v.literal("stopped")), /** Who runs it now, and until when nobody else may. */ hold: v.optional(v.object({ id: v.string(), until: v.number() })), error: v.optional(v.string()),
     answered: v.number(), /** What to do first, for the list. */ first: v.optional(v.string()), /** Nobody when an API key made it. */ by: v.optional(v.id("users")), createdAt: v.number(), doneAt: v.optional(v.number()), /** Its link, while it is shared, and since when. */ share: v.optional(v.string()), sharedAt: v.optional(v.number()),
-  }).index("by_uuid", ["uuid"]).index("by_team", ["team", "createdAt"]).index("by_site", ["team", "host", "createdAt"]).index("by_share", ["share"]),
-  /** "ask", "material", "take:<critic>" and "advice", each as JSON. */
+    /** Parts that come after the advice and aren't there yet. The review is done without them, and only these are asked for once more. */ left: v.optional(v.array(v.string())),
+    /** How many changes it asks for and how many are settled. Missing in reviews from before marks, until the first one. */ points: v.optional(v.object({ of: v.number(), done: v.number(), later: v.number(), no: v.number() })),
+    /** Critics of the team's own who sit, as they are called in this review. The rest of them stands with what was asked. */ own: v.optional(v.array(v.object({ id: v.string(), name: v.string(), title: v.string(), color: v.number() }))),
+  }).index("by_uuid", ["uuid"]).index("by_team", ["team", "createdAt"]).index("by_site", ["team", "host", "createdAt"]).index("by_share", ["share"]).index("by_site_done", ["team", "host", "doneAt"]),
+  /** "ask", "material", "take:<critic>", "advice", "before" (what it knows of the review it follows), "compared", "reply:<which disagreement>:<critic>", "marks", "questions" and "useful" (who found which point useful), each as JSON. */
   reviewParts: defineTable({ review: v.id("reviews"), key: v.string(), body: v.string() }).index("by_review", ["review", "key"]),
   reviewShots: defineTable({ review: v.id("reviews"), name: v.string(), file: v.id("_storage") }).index("by_review", ["review"]).index("by_file", ["file"]),
+
+  /** Critics that a team made. A review takes a copy, so changing or deleting one changes no review. */
+  ownCritics: defineTable({ team: v.id("teams"), key: v.string(), name: v.string(), title: v.string(), lens: v.string(), asks: v.array(v.string()), holds: v.string(), color: v.number(), by: v.optional(v.id("users")), createdAt: v.number(), updatedAt: v.number() }).index("by_team", ["team", "key"]),
+  /** How often each critic's points were settled and found useful, over all teams: numbers and nothing else, for climbOS's owner. The critics that teams made are one row, "own". */
+  criticCounts: defineTable({ critic: v.string(), /** Changes they asked for. */ given: v.number(), done: v.number(), later: v.number(), no: v.number(), up: v.number(), down: v.number() }).index("by_critic", ["critic"]),
 
   /** What the desk tools made. A row for lists; what was asked, read, answered and chosen is in `workParts`. */
   works: defineTable({
@@ -600,7 +609,7 @@ export default defineSchema({
     team: v.id("teams"), intake: v.id("intakes"), ref: v.string(), state: v.union(v.literal("confirm_email"), v.literal("waiting_for_approval"), v.literal("checking"), v.literal("testing"), v.literal("ready"), v.literal("refused"), v.literal("failed")),
     email: v.optional(v.string()), name: v.optional(v.string()), company: v.optional(v.string()), phone: v.optional(v.string()),
     type: v.string(), /** What it is about, in a few words: a website's address or a title. */ about: v.string(), /** The website, for the limit of each site. */ site: v.optional(v.string()),
-    /** What to start, as the web server reads it. */ input: v.optional(v.string()), /** The most its test may spend. */ most: v.number(),
+    /** What to start, in one from before 2026-12-30. Since then it is in `askInputs`: read it through `inputOf` in intake.ts. */ input: v.optional(v.string()), /** The most its test may spend. */ most: v.number(),
     /** Why it waits or didn't work, for the team. */ problem: v.optional(v.string()), /** The caller's own key, so a second press is the same request. */ once: v.optional(v.string()),
     /** Hashes of the link that confirms the address, and of the pass its test is started and read with, which ends at `passUntil`. */ secret: v.optional(v.string()), pass: v.optional(v.string()), passUntil: v.optional(v.number()),
     /** The language the report was asked for in, when it isn't English. `own` is what is told of it in that language, as JSON, and `translated` that the finished report is in it. */ language: v.optional(v.string()), own: v.optional(v.string()), translated: v.optional(v.boolean()),
@@ -610,6 +619,10 @@ export default defineSchema({
     createdAt: v.number(), updatedAt: v.number(), forgottenAt: v.optional(v.number()),
   }).index("by_ref", ["ref"]).index("by_team", ["team"]).index("by_month", ["intake", "month"]).index("by_email", ["intake", "email"]).index("by_site", ["intake", "site"]).index("by_once", ["intake", "once"])
     .index("by_secret", ["secret"]).index("by_pass", ["pass"]).index("by_run", ["run"]).index("by_forgotten", ["forgottenAt"]),
+  /** What a request starts, as the web server reads it: up to 0.4 MB, so lists and limits never open it. It goes when the test has it. */
+  askInputs: defineTable({ team: v.id("teams"), ask: v.id("asks"), input: v.string() }).index("by_ask", ["ask"]).index("by_team", ["team"]),
+  /** What a connection's requests of one month cost, and how many there are. A month without a row is added up from its requests. */
+  askMonths: defineTable({ team: v.id("teams"), intake: v.id("intakes"), month: v.string(), sum: v.number(), count: v.number() }).index("by_month", ["intake", "month"]).index("by_team", ["team"]),
 
   /**
    * One file for an audit request, from its address to its test (askFiles.ts). It belongs to the connection that asked for the address, and `key` is the hash of what stands in that. `until` is when it goes:
@@ -645,23 +658,24 @@ export default defineSchema({
 
   /**
    * Conversations on a report, inside the team. Never on shared links. `spot` groups what one thread is about:
-   * "report", "finding:<id>", "step:<visit>:<index>" (one thread each), or "text" (a thread per highlight).
+   * "report", "finding:<id>", "step:<visit>:<index>", "point:<critic> <number>" (one thread each), or "text" (a thread per highlight).
+   * A thread is on a report or on a review by the marketing critics, and has the one it is on: `run` or `review`. So do its comments and the news of it.
    */
   threads: defineTable({
-    team: v.id("teams"), run: v.id("runs"), spot: v.string(), anchor: commentAnchor,
+    team: v.id("teams"), run: v.optional(v.id("runs")), review: v.optional(v.id("reviews")), spot: v.string(), anchor: commentAnchor,
     /** A thread on the combined report of an audience test: the study's uuid. `run` is then its first test, and `spot` starts with "study:". */
     study: v.optional(v.string()),
     resolvedAt: v.optional(v.number()), resolvedBy: v.optional(v.id("users")), assignee: v.optional(v.id("users")), done: v.optional(v.boolean()),
     createdBy: v.id("users"), createdAt: v.number(), updatedAt: v.number(),
-  }).index("by_run", ["run", "updatedAt"]).index("by_spot", ["run", "spot"]).index("by_study", ["study", "updatedAt"]).index("by_study_spot", ["study", "spot"]),
+  }).index("by_run", ["run", "updatedAt"]).index("by_spot", ["run", "spot"]).index("by_study", ["study", "updatedAt"]).index("by_study_spot", ["study", "spot"]).index("by_review", ["review", "spot"]),
   comments: defineTable({
-    thread: v.id("threads"), team: v.id("teams"), run: v.id("runs"), by: v.id("users"), body: v.string(), mentions: v.array(v.id("users")),
+    thread: v.id("threads"), team: v.id("teams"), run: v.optional(v.id("runs")), review: v.optional(v.id("reviews")), by: v.id("users"), body: v.string(), mentions: v.array(v.id("users")),
     createdAt: v.number(), editedAt: v.optional(v.number()), deletedAt: v.optional(v.number()),
-  }).index("by_thread", ["thread", "createdAt"]).index("by_run", ["run", "createdAt"]),
+  }).index("by_thread", ["thread", "createdAt"]).index("by_run", ["run", "createdAt"]).index("by_review", ["review", "createdAt"]),
   /** The bell: replies, mentions and assignments for one person in one team. */
   notifications: defineTable({
     user: v.id("users"), team: v.id("teams"), kind: v.union(v.literal("mention"), v.literal("reply"), v.literal("assigned"), /** A kept search found something new. */ v.literal("search"), v.literal("problem")),
-    /** Missing for news about a kept search or a problem. A "problem" one names the problem's key instead. */ thread: v.optional(v.id("threads")), problem: v.optional(v.string()), run: v.id("runs"), by: v.id("users"), at: v.number(), readAt: v.optional(v.number()),
+    /** Missing for news about a kept search or a problem. A "problem" one names the problem's key instead. */ thread: v.optional(v.id("threads")), problem: v.optional(v.string()), run: v.optional(v.id("runs")), review: v.optional(v.id("reviews")), by: v.id("users"), at: v.number(), readAt: v.optional(v.number()),
     search: v.optional(v.id("savedSearches")), /** How many new matches. */ count: v.optional(v.number()),
   }).index("by_user", ["user", "team", "at"]).index("by_unread", ["user", "team", "readAt"]).index("by_thread", ["thread"]).index("by_run", ["run"]),
 

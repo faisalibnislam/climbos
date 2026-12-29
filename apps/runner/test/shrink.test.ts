@@ -112,7 +112,7 @@ describe("a page with more pictures than fit", () => {
 describe("the queue for heavy work", () => {
   const later = () => { let done!: () => void; const p = new Promise<void>((go) => { done = go; }); return { p, done }; };
   test("one at a time, and a stopped test leaves at once without letting the next in early", async () => {
-    const line = queue(), first = later(), log: string[] = [], stop = new AbortController(), gone = new AbortController();
+    const line = queue("pictures"), first = later(), log: string[] = [], stop = new AbortController(), gone = new AbortController();
     const a = line(async () => { log.push("a"); await first.p; log.push("a ended"); }, stop.signal), b = line(async () => { log.push("b"); }, gone.signal), c = line(async () => { log.push("c"); });
     await new Promise((r) => setTimeout(r, 10));
     gone.abort(new Error("stopped b")); await expect(b).rejects.toThrow("stopped b");
@@ -122,7 +122,7 @@ describe("the queue for heavy work", () => {
     expect(log).toEqual(["a", "a ended", "c"]);
   });
   test("work that fails lets the next one in", async () => {
-    const line = queue();
+    const line = queue("pictures");
     await expect(line(async () => { throw new Error("no"); })).rejects.toThrow("no");
     expect(await line(async () => 1)).toBe(1);
   });

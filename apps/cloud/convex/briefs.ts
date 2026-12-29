@@ -1,10 +1,11 @@
 // The business brief of a project (packages/engine/src/brief-parts.ts): what the owner says about the business, for the marketing critics. Simulated visitors never read it.
-import { BRIEF, briefTold, type Brief, type BriefId, type Draft, hearPart, mergeDraft, MOST_BESIDE, MOST_PART, settleHeard as settled, settlePart, typedPart } from "@climbos/engine/brief-parts";
+import { BRIEF, briefTold, DRAFTED, type Brief, type BriefId, type Draft, hearPart, mergeDraft, MOST_BESIDE, MOST_PART, settleHeard as settled, settlePart, typedPart } from "@climbos/engine/brief-parts";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Role } from "./access";
 import { endJob, halt as haltFor, jobFor } from "./chatHeld";
+import { full } from "./bodies";
 import { fail, MINUTE, normHost } from "./lib";
 import { macPerson } from "./localMcp";
 import { calledAll, mustExist } from "./named";
@@ -15,6 +16,8 @@ import { hasRoom } from "./runs";
 type Ctx = QueryCtx | MutationCtx;
 /** How long whoever drafts has it to themselves: longer than the web server may work on one request, so nobody pays for a second draft while the first is being written. */
 const HELD = 6 * MINUTE;
+/** The most briefs a team can have. The sidebar reads them all. */
+const MOST = 300;
 const where = { token: v.string(), team: teamOrNone, host: v.string() }, part = v.string();
 const rowOf = (ctx: Ctx, team: Id<"teams">, host: string) => ctx.db.query("briefs").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host)).unique();
 const known = (id: string): BriefId => BRIEF.find((p) => p.id === id)?.id ?? fail("invalid", "That part doesn’t exist.");
@@ -29,7 +32,9 @@ async function found(ctx: Ctx, args: { token: string; team: Id<"teams"> | null; 
   return { ...m, host, row: await rowOf(ctx, m.team._id, host) };
 }
 async function put(ctx: MutationCtx, f: Awaited<ReturnType<typeof found>>, more: Partial<Doc<"briefs">>) {
-  if (f.row) await ctx.db.patch(f.row._id, more); else await ctx.db.insert("briefs", { team: f.team._id, host: f.host, body: "{}", by: f.user?._id, updatedAt: Date.now(), ...more });
+  if (f.row) return void (await ctx.db.patch(f.row._id, more));
+  if (await full(ctx.db.query("briefs").withIndex("by_team_host", (q) => q.eq("team", f.team._id)), MOST)) fail("invalid", `A team can have ${MOST} business briefs. Delete a project you don’t need first.`);
+  await ctx.db.insert("briefs", { team: f.team._id, host: f.host, body: "{}", by: f.user?._id, updatedAt: Date.now(), ...more });
 }
 
 export const get = internalQuery({
@@ -43,7 +48,7 @@ export const get = internalQuery({
 export const list = internalQuery({
   args: { token: v.string(), team: teamOrNone },
   handler: async (ctx, args) => {
-    const { team } = await within(ctx, args.token, args.team, "viewer"), rows = (await ctx.db.query("briefs").withIndex("by_team_host", (q) => q.eq("team", team._id)).take(300)).filter((r) => briefTold(readOf(r)) !== ""), called = await calledAll(ctx, team._id, rows.map((r) => r.host));
+    const { team } = await within(ctx, args.token, args.team, "viewer"), rows = (await ctx.db.query("briefs").withIndex("by_team_host", (q) => q.eq("team", team._id)).take(MOST)).filter((r) => briefTold(readOf(r)) !== ""), called = await calledAll(ctx, team._id, rows.map((r) => r.host));
     return rows.map((r) => ({ host: r.host, name: called(r.host) }));
   },
 });
@@ -72,7 +77,7 @@ export const hear = internalMutation({
   handler: async (ctx, args) => {
     const f = await found(ctx, args), id = known(args.part), old = readOf(f.row), line = args.text.trim(), from = await ctx.db.query("works").withIndex("by_uuid", (q) => q.eq("uuid", args.work)).unique();
     if (!from || from.team !== f.team._id) return fail("not_found", "That result doesn’t exist.");
-    if (from.tool !== "voice" || from.status !== "done" || from.host !== f.host || !line || line.length > MOST_PART || args.quote.length > 500) fail("invalid", "That line can’t go into this brief.");
+    if (from.tool !== "voice" || from.status !== "done" || from.host !== f.host || !DRAFTED.some((p) => p.id === id) || !line || line.length > MOST_PART || args.quote.length > 500) fail("invalid", "That line can’t go into this brief.");
     const next = hearPart(old, id, { text: line, quote: args.quote, work: args.work });
     if (next === old) return null;
     if (next[id]!.heard!.length > MOST_BESIDE) fail("invalid", "Use or ignore the lines that wait beside this part first.");

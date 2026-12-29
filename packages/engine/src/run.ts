@@ -74,6 +74,11 @@ export class RunEngine {
   private asks = false;
   private material: Material | null = null;
 
+  /** What ended the test was climbOS's own fault, for whoever stores it: the team then gets its credit back. */
+  ownFault = false;
+  /** The visitors climbOS's own machine let down for good. */
+  private letDown = new Set<string>();
+
   private playing = false;
   /** Set when `play` has stored its last word. */
   private over = false;
@@ -220,7 +225,7 @@ export class RunEngine {
       if (run.confirm) run.confirm.visits = run.confirm.visits.map(slimVisit);
     } catch (e) {
       run.status = completed(run).length ? "interrupted" : "failed";
-      if (!(e instanceof Stopped)) run.failure = e instanceof Error ? e.message : String(e);
+      if (!(e instanceof Stopped)) { run.failure = e instanceof Error ? e.message : String(e); this.ownFault = e instanceof OwnFault; }
     }
     if (this.broken) throw this.broken;
     for (const v of run.visits) if (!("finished" in v.status) && !("failed" in v.status)) { v.status = { stopped: {} }; this.keep(v); }
@@ -387,6 +392,7 @@ export class RunEngine {
           if (e instanceof OwnFault) this.tools.ours?.(e);
           // Once more, after the others, when the machine has had time to calm down.
           if (e instanceof OwnFault && !again.has(visit.id)) { again.add(visit.id); put(visit); waiting.push(visit); continue; }
+          if (e instanceof OwnFault) this.letDown.add(visit.id);
           put({ ...list.find((x) => x.id === visit.id)!, status: { failed: { _0: e instanceof Error ? e.message : String(e) } } });
         }
       }
@@ -428,9 +434,9 @@ export class RunEngine {
     const { run } = this;
     if (!run.site || !run.audit || !completed(run).length) {
       if (this.ending && !run.site) throw new Stopped();
-      const why = run.visits.map((v) => ("failed" in v.status ? v.status.failed._0 : null)).find(Boolean);
+      const first = run.visits.find((v) => "failed" in v.status && v.status.failed._0), why = first && "failed" in first.status ? first.status.failed._0 : null;
       if (this.ending && !why) throw new Stopped();
-      throw new Error(`No visitor finished, so there is nothing to report.${why ? ` The first problem was: ${why}` : ""}`);
+      throw new (first && this.letDown.has(first.id) ? OwnFault : Error)(`No visitor finished, so there is nothing to report.${why ? ` The first problem was: ${why}` : ""}`);
     }
     await this.at({ stage: "writing" });
     const { previous, store } = this.tools, parts = kindOf(run.setup).reads !== undefined;

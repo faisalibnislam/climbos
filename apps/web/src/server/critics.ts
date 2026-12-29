@@ -7,7 +7,7 @@ import { z } from "zod";
 import { cut } from "@climbos/cloud/cut";
 import type { Args, Result } from "@climbos/cloud/client";
 import { inCredit } from "@climbos/cloud/money";
-import { addPages, briefTold, ClaudeError, cleanSeats, criticsHtml, estimateReview, hostOf, isPrivate, LEAST_SEATS, materialOf, MOST_ABOUT, MOST_QUESTION, MOST_REVIEWED, MOST_SEATS, review, REVIEW_MOST, shortAddress, webAddress, type Advice, type CriticId, type PageRead, type Review, type ReviewAsk, type ReviewMaterial, type ModelUse, type Take } from "@climbos/engine";
+import { addPages, askCritic, briefTold, ClaudeError, cleanSeats, compareReviews, criticsHtml, estimateAsking, estimateReview, hostOf, isPrivate, LEAST_SEATS, materialOf, MOST_ABOUT, MOST_QUESTION, MOST_REVIEWED, MOST_SEATS, repliesTo, replyKey, replyTo, review, REVIEW_MOST, shortAddress, webAddress, type Advice, type Before, type Compared, type CriticId, type CriticReply, type PageRead, type Review, type ReviewAsk, type ReviewMaterial, type ModelUse, type OwnCritic, type Take } from "@climbos/engine";
 import { cloud, CloudError } from "./cloud";
 import { readBy } from "./look";
 import { lost } from "./lost";
@@ -74,15 +74,18 @@ const label = (a: ReviewAsk, critics: number) => `Reviewed ${a.kind === "page" ?
 
 /** The backend says the same of a program. */
 export async function mayStart(who: Who, what = "reviews") { if (who.team && (await cloud("teams.get", { token: who.token, team: who.team })).role === "viewer") throw new CloudError("forbidden", `Viewers can’t start ${what}. Ask a member to do it.`); }
-export type StartReview = { team: Team; /** The form's own, so that a second press makes no second review. */ uuid: string; ask: unknown; /** The team's own uploads, for a review of pictures. */ pictures?: string[]; seats: string[]; /** A project's key or a new name, for what isn't a page. */ project?: string; /** False leaves the project’s business brief out. */ brief?: boolean; /** For a program: what keeps it from beginning, such as no credit, is thrown. The app shows it on the review’s own page. */ strict?: boolean };
+/** The team's own critics among these, as they are now. Nobody is looked up when only climbOS's eight are asked. */
+export async function ownOf(who: Who, seats: readonly string[]): Promise<OwnCritic[]> { return seats.some((s) => s.startsWith("own")) ? (await cloud("ownCritics.list", who)).filter((c) => seats.includes(c.id)) : []; }
+export type StartReview = { team: Team; /** The form's own, so that a second press makes no second review. */ uuid: string; ask: unknown; /** The team's own uploads, for a review of pictures. */ pictures?: string[]; seats: string[]; /** A project's key or a new name, for what isn't a page. */ project?: string; /** False leaves the project’s business brief out. */ brief?: boolean; /** The finished review it comes after: this one says what became of its points. */ follows?: string; /** For a program: what keeps it from beginning, such as no credit, is thrown. The app shows it on the review’s own page. */ strict?: boolean };
 export async function startReview(token: string, p: StartReview) {
-  const who = { token, team: p.team }, files = Array.isArray(p.pictures) ? p.pictures.map(String) : [], ask = readAsk(p.ask, files.length), seats = cleanSeats(Array.isArray(p.seats) ? p.seats.map(String) : []);
+  const who = { token, team: p.team }, files = Array.isArray(p.pictures) ? p.pictures.map(String) : [], ask = readAsk(p.ask, files.length), asked = Array.isArray(p.seats) ? p.seats.map(String) : [], made = await ownOf(who, asked), seats = cleanSeats(asked, made);
+  if (asked.some((s) => s.startsWith("own") && !made.some((c) => c.id === s))) throw new CloudError("not_found", "One of your own critics was deleted. Choose again who reviews it.");
   if (!seats) throw new CloudError("invalid", `Choose ${LEAST_SEATS} to ${MOST_SEATS} critics.`);
   await mayStart(who);
   const host = ask.kind === "page" ? hostOf(ask.url).replace(/^www\./, "") : p.project ? (await cloud("projects.named", { ...who, project: String(p.project).slice(0, 200) })).host : undefined, uuid = z.uuid().parse(p.uuid);
   // As it is now: the review keeps these words, whatever becomes of the brief.
   const brief = host && p.brief !== false ? briefTold((await cloud("briefs.get", { ...who, host })).brief) : "";
-  await cloud("reviews.create", { ...who, uuid, title: short(titleOf(ask), 100), kind: ask.kind, ask: JSON.stringify({ ...ask, ...(brief ? { brief } : {}) }), seats, ...(host ? { host } : {}), ...(files.length ? { pictures: files as never } : {}) });
+  await cloud("reviews.create", { ...who, uuid, title: short(titleOf(ask), 100), kind: ask.kind, ask: JSON.stringify({ ...ask, ...(brief ? { brief } : {}), /* The review keeps them as they are now. */ ...(made.length ? { own: made } : {}) }), seats, ...(host ? { host } : {}), ...(files.length ? { pictures: files as never } : {}), ...(p.follows ? { follows: String(p.follows).slice(0, 64) } : {}) });
   // Taken before the answer, so that nobody is told of a stopped review while it goes on again.
   const hold = randomUUID();
   let mine = false;
@@ -94,7 +97,7 @@ export async function startReview(token: string, p: StartReview) {
   if (mine) after(() => runReview(who, uuid, hold));
   return { uuid };
 }
-/** Another try of one that stopped. `without` leaves out whoever hasn't answered. */
+/** Another try of one that stopped, or of what was still to come after the advice. `without` leaves out whoever hasn't answered. */
 export async function reviewAgain(token: string, p: { team: Team; uuid: string; without?: boolean }) {
   const who = { token, team: p.team }, which = { ...who, uuid: String(p.uuid) };
   await mayStart(who);
@@ -104,11 +107,13 @@ export async function reviewAgain(token: string, p: { team: Team; uuid: string; 
   if (await cloud("reviews.claim", { ...which, hold })) after(() => runReview(who, which.uuid, hold));
 }
 
-/** What a review will likely take, where 1 is 100 credits. */
-export async function reviewCost(token: string, p: { team: Team; seats: number; letters: number; page: boolean; /** More pages, the one a text leads to included. */ pages?: number; rivals?: number; pictures?: number }) {
+/** How many replies there can be: two disagreements with two each. With two or three critics only one is likely, but nobody knows. */
+const REPLIES = 4;
+/** What a review will likely take, where 1 is 100 credits, and the most it takes when critics disagree and answer each other. */
+export async function reviewCost(token: string, p: { team: Team; seats: number; letters: number; page: boolean; /** More pages, the one a text leads to included. */ pages?: number; rivals?: number; pictures?: number; /** It is held against the review before it. */ follows?: boolean }) {
   const { use } = await teamOf(token, p.team), n = z.number().int().min(1).max(MOST_SEATS).parse(p.seats), many = (n: unknown, most: number) => z.number().int().min(0).max(most).parse(n ?? 0), letters = p.page ? USUAL.letters : z.number().min(0).max(100_000).parse(p.letters);
-  const e = estimateReview(use, { seats: n, letters, shots: p.page ? USUAL.shots : 0, pages: many(p.pages, REVIEW_MOST.pages), rivals: many(p.rivals, REVIEW_MOST.rivals), pictures: many(p.pictures, REVIEW_MOST.pictures) });
-  return inCredit(e.dollars, e.requests);
+  const said = (replies: number) => { const e = estimateReview(use, { seats: n, letters, shots: p.page ? USUAL.shots : 0, pages: many(p.pages, REVIEW_MOST.pages), rivals: many(p.rivals, REVIEW_MOST.rivals), pictures: many(p.pictures, REVIEW_MOST.pictures), follows: p.follows === true, replies }); return inCredit(e.dollars, e.requests); };
+  return { likely: said(0), most: said(REPLIES) };
 }
 
 type Seen = { url: string; title: string; text: string; shots: { id: string; device: "desktop" | "phone"; at: "top" | "down"; jpeg: string }[] };
@@ -144,6 +149,10 @@ async function gather(ask: ReviewAsk, picture: (name: string) => Promise<Uint8Ar
   for (const [name, jpeg] of whole.jpegs) jpegs.set(name, bytes(jpeg));
   return { material: whole.material, jpegs };
 }
+/** Keeps an answer that is paid for, so it is offered twice. */
+const twice = (store: () => Promise<unknown>) => store().catch(async (e: unknown) => { if (e instanceof CloudError && e.code !== "server") throw e; await new Promise((go) => setTimeout(go, 500)); await store(); });
+/** What was asked, with what the owner closed in the reviews before it. */
+const askOf = (s: { ask: string; before: string | null }): ReviewAsk => { const closed = s.before ? (JSON.parse(s.before) as Before).closed : []; return { ...(JSON.parse(s.ask) as ReviewAsk), ...(closed.length ? { closed } : {}) }; };
 /** Runs a review, or goes on with one that stopped. Whoever comes second, while it runs or after it, does nothing. */
 export async function runReview(who: Who, uuid: string, taken?: string): Promise<void> {
   const which = { ...who, uuid }, hold = taken ?? randomUUID(), mine = { ...which, hold };
@@ -153,7 +162,7 @@ export async function runReview(who: Who, uuid: string, taken?: string): Promise
     return void (await cloud("reviews.refuse", { ...which, error: e instanceof CloudError ? e.message : SORRY }).catch((x: unknown) => lost("review", x)));
   }
   try {
-    const signal = AbortSignal.timeout(LONGEST), [stored, { use, team }] = await Promise.all([cloud("reviews.get", which), teamOf(who.token, who.team)]), ask = JSON.parse(stored.ask) as ReviewAsk, pictures = new Map<string, Uint8Array>();
+    const signal = AbortSignal.timeout(LONGEST), [stored, { use, team }] = await Promise.all([cloud("reviews.get", which), teamOf(who.token, who.team)]), before = stored.before ? (JSON.parse(stored.before) as Before) : null, ask = askOf(stored), pictures = new Map<string, Uint8Array>();
     const picture = async (name: string) => { const url = await cloud("reviews.image", { ...which, name }), r = url ? await fetch(url, { cache: "no-store", signal }).catch(() => null) : null; return r?.ok ? new Uint8Array(await r.arrayBuffer()) : null; };
     let material: ReviewMaterial;
     if (stored.material) {
@@ -172,9 +181,21 @@ export async function runReview(who: Who, uuid: string, taken?: string): Promise
       files.sort((a, b) => [...pictures.keys()].indexOf(a.name) - [...pictures.keys()].indexOf(b.name));
       await cloud("reviews.keepPage", { ...mine, material: JSON.stringify(material), shots: files as never });
     }
-    const seats = stored.seats as CriticId[], have = stored.takes.map((t) => JSON.parse(t.body) as Take);
-    const advice = await review({ brain: gateway(who.token, team, { id: `review:${uuid}`, label: label(ask, seats.length), kind: "critics" }), use, ask, material, seats, have, pictures, signal, keep: async (t) => { const store = () => cloud("reviews.keepTake", { ...mine, critic: t.critic, body: JSON.stringify(t) }); /* It is paid for, so it is offered twice. */ await store().catch(async (e: unknown) => { if (e instanceof CloudError && e.code !== "server") throw e; await new Promise((go) => setTimeout(go, 500)); await store(); }); } });
-    await cloud("reviews.keepAdvice", { ...mine, body: JSON.stringify(advice), first: advice.do_first });
+    const seats = stored.seats as CriticId[], have = stored.takes.map((t) => JSON.parse(t.body) as Take), brain = gateway(who.token, team, { id: `review:${uuid}`, label: label(ask, seats.length), kind: "critics" }), takes = new Map(have.map((t) => [t.critic, t]));
+    let left = stored.left, advice = stored.advice ? (JSON.parse(stored.advice) as Advice) : null;
+    if (!advice) {
+      advice = await review({ brain, use, ask, material, seats, have, pictures, signal, keep: async (t) => { await twice(() => cloud("reviews.keepTake", { ...mine, critic: t.critic, body: JSON.stringify(t) })); takes.set(t.critic, t); } });
+      left = [...repliesTo(advice).map((x) => replyKey(x.about, x.critic)), ...(before ? ["compared"] : [])];
+      // From here on the review is done and can be read, whatever becomes of the rest.
+      await twice(() => cloud("reviews.keepAdvice", { ...mine, body: JSON.stringify(advice), first: advice!.do_first, ...(left.length ? { left } : {}) }));
+    }
+    const all = seats.flatMap((c) => takes.get(c) ?? []), said = advice;
+    // At once, and each kept as it comes. One that fails doesn't stop the others, and only what is missing is asked for again.
+    const rest = await Promise.allSettled(left.map(async (key) => {
+      const got = key === "compared" ? before && (await compareReviews(brain, use.report, ask, material, all, before, signal)) : await (() => { const x = repliesTo(said).find((x) => replyKey(x.about, x.critic) === key); return x && replyTo(brain, use.check, ask, material, all, said, x.about, x.critic, signal); })();
+      await twice(() => cloud("reviews.keepMore", { ...mine, key, body: JSON.stringify(got ?? null) }));
+    })), failed = rest.find((x) => x.status === "rejected");
+    if (failed) throw failed.reason;
   } catch (e) {
     const known = e instanceof CloudError || e instanceof ClaudeError, late = e instanceof DOMException && e.name === "TimeoutError";
     if (!known && !late) lost("review", e);
@@ -182,13 +203,44 @@ export async function runReview(who: Who, uuid: string, taken?: string): Promise
     await cloud("reviews.stop", { ...mine, error: known ? (e as Error).message : late ? "This took too long. What the critics have said is kept, so try again." : SORRY }).catch(() => undefined);
   }
 }
+type Asking = { team: Team; uuid: string; /** The form's own, so that a second press asks nothing twice. */ id: string; critic: string; point?: number; question: string };
+/** The longest one question may take. The backend waits a little longer before it can be asked again. */
+const TALK = 150_000;
+/** Asks a critic about a finished review and keeps the answer with it. Who asks waits for it; if they leave, it is there when they come back. */
+export async function askOne(token: string, p: Asking): Promise<{ answer: string | null }> {
+  const who = { token, team: p.team }, which = { ...who, uuid: String(p.uuid) }, id = z.uuid().parse(p.id), question = String(p.question).toWellFormed(), point = p.point === undefined ? undefined : z.number().int().min(1).max(20).parse(p.point);
+  const taken = await cloud("reviews.ask", { ...which, id, critic: String(p.critic), question, ...(point === undefined ? {} : { point }) });
+  if (taken.state !== "ask") return { answer: taken.answer };
+  try {
+    const signal = AbortSignal.timeout(TALK), [stored, { use, team }] = await Promise.all([cloud("reviews.get", which), teamOf(who.token, who.team)]), r = reviewOf(stored), ask = askOf(stored), pictures = new Map<string, Uint8Array>();
+    // In the order the critics saw them, so that the next question finds the same in Claude's cache.
+    const seen = await Promise.all(stored.shots.map(async (name) => { const url = await cloud("reviews.image", { ...which, name }), got = url ? await fetch(url, { cache: "no-store", signal }).catch(() => null) : null; return [name, got?.ok ? new Uint8Array(await got.arrayBuffer()) : null] as const; }));
+    for (const [name, jpeg] of seen) if (jpeg) pictures.set(name, jpeg);
+    const before = stored.questions.flatMap((q) => (q.critic === p.critic && q.answer !== null && q.id !== id ? [{ question: q.question, answer: q.answer }] : []));
+    const answer = await askCritic(gateway(who.token, team, { id: `asked:${which.uuid}`, label: `Asked critics about ${ask.kind === "page" ? short(titleOf(ask), 80) : ask.kind === "question" ? "a question" : ask.kind === "picture" && ask.form === "other" ? "pictures" : WHAT[ask.form]}`, kind: "critics" }), use.check, { ask, material: r.material, take: r.takes.find((t) => t.critic === p.critic)!, ...(point === undefined ? {} : { point }), before, question: question.trim(), pictures }, signal);
+    await twice(() => cloud("reviews.answer", { ...which, id, answer }));
+    return { answer };
+  } catch (e) {
+    await cloud("reviews.answer", { ...which, id, answer: null }).catch(() => undefined);
+    if (e instanceof CloudError) throw e;
+    if (e instanceof ClaudeError) throw new CloudError(e.needs ?? "claude", e.message);
+    if (e instanceof DOMException && e.name === "TimeoutError") throw new CloudError("server", "This took too long. Ask again in a minute.");
+    lost("question to a critic", e);
+    throw new CloudError("server", SORRY);
+  }
+}
+/** What one question to a critic of this review will likely take, where 1 is 100 credits. */
+export async function askingCost(token: string, p: { team: Team; letters: number; shots: number }) {
+  const { use } = await teamOf(token, p.team), many = (n: unknown, most: number) => z.number().int().min(0).max(most).parse(n);
+  return inCredit(estimateAsking(use, { letters: many(p.letters, 1_000_000), shots: many(p.shots, 40) }), 1);
+}
 export const SORRY = "climbOS had a problem. Try again in a minute.";
 
 /** A critic's portrait inside a page that fetches nothing: a PDF, a file or a shared link, on any address. The app's own pages use the larger ones in public/critics. */
 export const criticFace = (id: string): string | undefined => { const face = (faces as Record<string, string>)[id]; return face && `data:image/webp;base64,${face}`; };
-type Stored = Pick<Result<"web", "reviews.get">, "title" | "ask" | "material" | "advice" | "takes" | "seats" | "createdAt">;
+type Stored = Pick<Result<"web", "reviews.get">, "title" | "ask" | "material" | "advice" | "takes" | "seats" | "createdAt" | "compared" | "replies">;
 /** What the backend keeps, as the engine reads it. */
-export const reviewOf = (s: Stored): Review => { const ask = JSON.parse(s.ask) as ReviewAsk; return { title: s.title, ask, material: s.material ? (JSON.parse(s.material) as ReviewMaterial) : ask.kind === "page" ? { title: "", text: "", shots: [] } : materialOf(ask), seats: s.seats as CriticId[], takes: s.takes.map((t) => JSON.parse(t.body) as Take), verdict: s.advice ? (JSON.parse(s.advice) as Advice) : null, date: s.createdAt }; };
+export const reviewOf = (s: Stored): Review => { const ask = JSON.parse(s.ask) as ReviewAsk; return { title: s.title, ask, material: s.material ? (JSON.parse(s.material) as ReviewMaterial) : ask.kind === "page" ? { title: "", text: "", shots: [] } : materialOf(ask), seats: s.seats as CriticId[], takes: s.takes.map((t) => JSON.parse(t.body) as Take), verdict: s.advice ? (JSON.parse(s.advice) as Advice) : null, date: s.createdAt, replies: s.replies.flatMap((x) => (JSON.parse(x) as CriticReply | null) ?? []), compared: s.compared ? (JSON.parse(s.compared) as Compared) : null }; };
 /** A finished review as a file, with the team's branding and its screens inside. */
 export async function exportReview(who: Who, uuid: string, o: { pdf: boolean; timeZone?: string }) {
   const which = { ...who, uuid }, s = await cloud("reviews.get", which);

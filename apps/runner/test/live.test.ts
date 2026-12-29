@@ -77,7 +77,7 @@ async function names(): Promise<Proxy> {
     q.pipe(out);
   }).on("connect", (_, socket) => socket.destroy()).on("upgrade", (_, socket) => socket.destroy());
   await new Promise<void>((done) => front.listen(0, "127.0.0.1", done));
-  return { url: `http://127.0.0.1:${(front.address() as AddressInfo).port}`, refused: strict.refused, check: async (host) => { if (!NAMES.includes(host)) await strict.check(host); }, close: async () => { front.closeAllConnections(); front.close(); await strict.close(); } };
+  return { url: `http://127.0.0.1:${(front.address() as AddressInfo).port}`, refused: strict.refused, check: async (host) => { if (!NAMES.includes(host)) await strict.check(host); }, page: strict.page, close: async () => { front.closeAllConnections(); front.close(); await strict.close(); } };
 }
 /** Real tools ask WebKit for https only, so a made-up one stands on their list. */
 const TOOL = "http://tool.example", tools = ["tool.example"];

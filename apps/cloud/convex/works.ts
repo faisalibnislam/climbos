@@ -7,6 +7,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { atLeast, limit, member, type Role } from "./access";
 import { endJob, halt as haltFor, jobFor } from "./chatHeld";
+import { full } from "./bodies";
 import { doorsOf } from "./doors";
 import { fail, HOUR, MINUTE, normHost, randomToken, text } from "./lib";
 import { macPerson } from "./localMcp";
@@ -23,7 +24,7 @@ type Team = Id<"teams"> | null;
 /** How long whoever runs one has it to themselves: longer than the web server may work on one request. */
 const HELD = 6 * MINUTE;
 /** What may be stored of what was asked, of what was read, of a result and of what somebody chose in it, in letters. How many a team may start in an hour, with all tools together, and how many a list shows. */
-const MOST_ASK = 60_000, MOST_BODY = 200_000, MOST_CHOICES = 20_000, AN_HOUR = 60, LISTED = 200;
+const MOST_ASK = 60_000, MOST_BODY = 200_000, MOST_CHOICES = 20_000, AN_HOUR = 60, LISTED = 200, /** The most a team keeps. */ MOST_KEPT = 3000;
 /** How long a start may wait to be taken up. It takes a second or two. */
 const TAKEN_BY = 2 * MINUTE;
 
@@ -68,6 +69,7 @@ export const create = internalMutation({
     if (!/^[\w-]{16,64}$/.test(args.uuid) || args.ask.length > MOST_ASK) no();
     if (args.host !== undefined) { if (!args.host || args.host.length > 253) no(); await mustExist(ctx, team._id, args.host); }
     await limit(ctx, `works:${team._id}`, AN_HOUR, HOUR, `This team has started ${AN_HOUR} of these in the last hour. Try again later.`);
+    if (await full(ctx.db.query("works").withIndex("by_team", (q) => q.eq("team", team._id)), MOST_KEPT)) fail("invalid", "A team can keep 3,000 results of these tools. Delete some you don’t need first.");
     const work = await ctx.db.insert("works", { team: team._id, uuid: args.uuid, tool: args.tool, title: named(args.title), status: "new", by: user?._id, createdAt: Date.now(), ...(args.host ? { host: args.host } : {}), ...(args.chat ? { chat: appName(args.chat) } : {}) });
     await put(ctx, work, "ask", args.ask);
     if (args.material !== undefined) await put(ctx, work, "material", args.material);

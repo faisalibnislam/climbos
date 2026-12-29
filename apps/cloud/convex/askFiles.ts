@@ -6,7 +6,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { httpAction, internalMutation, type MutationCtx } from "./_generated/server";
 import { limit, limitDay } from "./access";
 import { cut } from "./cut";
-import { byKey } from "./intake";
+import { byKey, dropInput, inputOf } from "./intake";
 import { DAY, fail, HOUR, netOf, randomToken, sha256 } from "./lib";
 import { ASK_FILES, ASK_SIZE, DOCX, mimeOf, PPTX } from "./uploads";
 import { eraseAsset } from "./workFiles";
@@ -138,7 +138,11 @@ export const sweep = internalMutation({
     const old = await ctx.db.query("askFiles").withIndex("by_until", (q) => q.lte("until", Date.now())).take(100);
     for (const f of old) {
       const a = f.ask && (await ctx.db.get(f.ask));
-      if (a && !a.run && a.input !== undefined) await ctx.db.patch(a._id, { input: undefined, secret: undefined, updatedAt: Date.now(), ...(a.state === "confirm_email" || a.state === "waiting_for_approval" ? { state: "refused" as const, problem: "Its files were deleted after 30 days." } : {}) });
+      if (a && !a.run && (await inputOf(ctx, a)) !== undefined) {
+        await dropInput(ctx, a._id);
+        // One that failed before a test had it can’t be tried again either.
+        await ctx.db.patch(a._id, { input: undefined, secret: undefined, updatedAt: Date.now(), ...(a.state === "confirm_email" || a.state === "waiting_for_approval" || a.state === "failed" ? { state: "refused" as const, problem: "Its files were deleted after 30 days." } : {}) });
+      }
       await erase(ctx, f);
     }
     if (old.length === 100) await ctx.scheduler.runAfter(0, internal.askFiles.sweep, {});
