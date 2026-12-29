@@ -66,6 +66,8 @@ export const reviewKind = v.union(v.literal("page"), v.literal("text"), v.litera
 
 /** The desk tools, which share the table `works` (packages/engine/src/desk-parts.ts). */
 export const workTool = v.union(v.literal("voice"), v.literal("copy"), v.literal("search"));
+/** What waits for a chat app: a desk tool's result by its id, or the brief of a project by its host. */
+export const heldBy = v.object({ what: v.union(v.literal("work"), v.literal("brief")), id: v.string() });
 /** A switch for each thing a team can be let in to, or kept out of. */
 const doorSwitches = v.object({ api: v.optional(v.boolean()), mcp: v.optional(v.boolean()), critics: v.optional(v.boolean()), voice: v.optional(v.boolean()), copy: v.optional(v.boolean()), search: v.optional(v.boolean()) });
 
@@ -552,13 +554,14 @@ export default defineSchema({
   works: defineTable({
     team: v.id("teams"), uuid: v.string(), tool: workTool, title: v.string(), /** The project it belongs to, if any. */ host: v.optional(v.string()),
     status: v.union(v.literal("new"), v.literal("working"), v.literal("done"), v.literal("stopped")), /** Who runs it now, and until when nobody else may. */ hold: v.optional(v.object({ id: v.string(), until: v.number() })), error: v.optional(v.string()),
+    /** The chat app that does it, or did, on the plan of whoever asked. */ chat: v.optional(v.string()), /** Its job (chatHeld.ts), which has the hold until it ends. */ job: v.optional(v.string()),
     /** What it says first, for the list. */ first: v.optional(v.string()), /** Nobody when an API key made it. */ by: v.optional(v.id("users")), createdAt: v.number(), doneAt: v.optional(v.number()), /** Its link, while it is shared, and since when. */ share: v.optional(v.string()), sharedAt: v.optional(v.number()),
   }).index("by_uuid", ["uuid"]).index("by_team", ["team", "createdAt"]).index("by_tool", ["team", "tool", "createdAt"]).index("by_site", ["team", "host", "createdAt"]).index("by_share", ["share"]),
   /** "ask", "material", "body" and "choices", each as JSON. */
   workParts: defineTable({ work: v.id("works"), key: v.string(), body: v.string() }).index("by_work", ["work", "key"]),
 
   /** The business brief of a project, its parts as JSON (`Brief` in the engine). `hold` is whoever drafts it from the website now. */
-  briefs: defineTable({ team: v.id("teams"), host: v.string(), body: v.string(), by: v.optional(v.id("users")), updatedAt: v.number(), draftedAt: v.optional(v.number()), error: v.optional(v.string()), hold: v.optional(v.object({ id: v.string(), until: v.number() })) }).index("by_team_host", ["team", "host"]),
+  briefs: defineTable({ team: v.id("teams"), host: v.string(), body: v.string(), by: v.optional(v.id("users")), updatedAt: v.number(), draftedAt: v.optional(v.number()), error: v.optional(v.string()), hold: v.optional(v.object({ id: v.string(), until: v.number() })), /** The chat app that drafts or drafted it, and its job, as with works. */ chat: v.optional(v.string()), job: v.optional(v.string()) }).index("by_team_host", ["team", "host"]),
 
   shares: defineTable({ team: v.id("teams"), run: v.id("runs"), token: v.string(), by: v.optional(v.id("users")), createdAt: v.number(), /** A link to the combined report of a study; `run` is its first test. */ study: v.optional(v.string()),
     /** The report parts the link shows (see REPORT_PARTS in the engine). All of them when missing. */ parts: v.optional(v.array(v.string())), /** Of a battle: competitors are called “Competitor A” on the page, and no picture of them is shown. */ hidesNames: v.optional(v.boolean()) })
@@ -668,7 +671,9 @@ export default defineSchema({
    */
   chatJobs: defineTable({
     team: v.id("teams"), by: v.id("users"), uuid: v.string(),
-    kind: v.union(v.literal("visitors"), v.literal("describe"), v.literal("ask"), v.literal("askAll"), v.literal("search"), v.literal("match"), v.literal("assistant"), v.literal("suggest"), v.literal("translate"), v.literal("rewrite")),
+    kind: v.union(v.literal("visitors"), v.literal("describe"), v.literal("ask"), v.literal("askAll"), v.literal("search"), v.literal("match"), v.literal("assistant"), v.literal("suggest"), v.literal("translate"), v.literal("rewrite"), v.literal("work"), v.literal("brief")),
+    /** What in climbOS waits for it, and what Spending calls that (chatHeld.ts). */
+    holds: v.optional(heldBy), act: v.optional(v.union(v.literal("voice"), v.literal("copy"), v.literal("searchCheck"), v.literal("critics"))),
     /** For Spending and the waiting line, such as "Created 10 visitors". */
     label: v.string(),
     /** The chat app it was meant for, then the one that took it. */

@@ -6,8 +6,10 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { atLeast, limit, member, type Role } from "./access";
+import { endJob, halt as haltFor, jobFor } from "./chatHeld";
 import { doorsOf } from "./doors";
 import { fail, HOUR, MINUTE, normHost, randomToken, text } from "./lib";
+import { macPerson } from "./localMcp";
 import { calledAll, calledIn, mustExist } from "./named";
 import { isNamed } from "./namedRules";
 import { mayDelete, needs, someone, teamOrNone } from "./reviews";
@@ -52,11 +54,12 @@ async function put(ctx: MutationCtx, work: Id<"works">, key: Key, body: string) 
 }
 /** One whose run never began, or ended without a word, such as when the server stopped, can be taken up again. */
 const statusOf = (w: Work) => ((w.status === "working" && (w.hold?.until ?? 0) <= Date.now()) || (w.status === "new" && w.createdAt + TAKEN_BY < Date.now()) ? "stopped" as const : w.status);
+const appName = (chat: string) => chat.trim().slice(0, 40) || "Chat app";
 const named = (title: string) => text(title.replace(/\s+/g, " "), "The name", 120);
 
 /** `material` is what the tool reads, when it is there from the start. A tool that reads a website keeps it later (`keepMaterial`). */
 export const create = internalMutation({
-  args: { ...which, tool: workTool, title: v.string(), ask: v.string(), material: v.optional(v.string()), host: v.optional(v.string()) }, returns: v.null(),
+  args: { ...which, tool: workTool, title: v.string(), ask: v.string(), material: v.optional(v.string()), host: v.optional(v.string()), /** The chat app that is to do it. */ chat: v.optional(v.string()) }, returns: v.null(),
   handler: async (ctx, args) => {
     const { team, user } = await someone(ctx, args.token, args.team, "member", "runs:write"), no = () => fail("invalid", "That can’t be started.");
     await mayUse(ctx, team, args.tool);
@@ -65,33 +68,37 @@ export const create = internalMutation({
     if (!/^[\w-]{16,64}$/.test(args.uuid) || args.ask.length > MOST_ASK) no();
     if (args.host !== undefined) { if (!args.host || args.host.length > 253) no(); await mustExist(ctx, team._id, args.host); }
     await limit(ctx, `works:${team._id}`, AN_HOUR, HOUR, `This team has started ${AN_HOUR} of these in the last hour. Try again later.`);
-    const work = await ctx.db.insert("works", { team: team._id, uuid: args.uuid, tool: args.tool, title: named(args.title), status: "new", by: user?._id, createdAt: Date.now(), ...(args.host ? { host: args.host } : {}) });
+    const work = await ctx.db.insert("works", { team: team._id, uuid: args.uuid, tool: args.tool, title: named(args.title), status: "new", by: user?._id, createdAt: Date.now(), ...(args.host ? { host: args.host } : {}), ...(args.chat ? { chat: appName(args.chat) } : {}) });
     await put(ctx, work, "ask", args.ask);
     if (args.material !== undefined) await put(ctx, work, "material", args.material);
     return null;
   },
 });
-/** Takes it for one run. False when someone is running it or it is done. A team that can't pay hears so before anything is done. */
+/** Takes it for one run. False when someone is running it or it is done. A team that can't pay hears so before anything is done.
+ * With `chat` a chat app does it, for no credit: only someone in the Mac app who may use one. What a chat app was doing goes on for credits only with `credit`, when somebody chose that. */
 export const claim = internalMutation({
-  args: { ...which, hold: v.string() }, returns: v.boolean(),
+  args: { ...which, hold: v.string(), chat: v.optional(v.string()), credit: v.optional(v.boolean()) }, returns: v.boolean(),
   handler: async (ctx, args) => {
     const { w, team, user } = await found(ctx, args);
     if (w.status === "done" || statusOf(w) === "working") return false;
-    await hasRoom(ctx, team, user?._id, 0);
-    await ctx.db.patch(w._id, { status: "working", hold: { id: args.hold, until: Date.now() + HELD }, error: undefined });
+    if (args.chat) await macPerson(ctx, args.token, team._id);
+    else { if (w.chat && !args.credit) fail("invalid", `${w.chat} was doing this. Choose who does it now.`); await hasRoom(ctx, team, user?._id, 0); }
+    await ctx.db.patch(w._id, { status: "working", hold: { id: args.hold, until: Date.now() + HELD }, error: undefined, chat: args.chat ? appName(args.chat) : undefined, job: undefined });
     return true;
   },
 });
 /** What was read for it, so that another try doesn't read it again. */
 export const keepMaterial = internalMutation({ args: { ...which, hold: v.string(), material: v.string() }, returns: v.null(), handler: async (ctx, args) => { const { w } = await held(ctx, args); await put(ctx, w._id, "material", args.material); return null; } });
-/** The result, which ends it. `first` is what the list says of it. */
+/** The result, which ends it. `first` is what the list says of it, and `chat` the chat app that gave it. The same job may bring it twice. */
 export const finish = internalMutation({
-  args: { ...which, hold: v.string(), body: v.string(), first: v.string() }, returns: v.null(),
-  handler: async (ctx, args) => { const { w } = await held(ctx, args); await put(ctx, w._id, "body", args.body); await ctx.db.patch(w._id, { status: "done", first: args.first.slice(0, 300), hold: undefined, error: undefined, doneAt: Date.now() }); return null; },
+  args: { ...which, hold: v.string(), body: v.string(), first: v.string(), chat: v.optional(v.string()) }, returns: v.null(),
+  handler: async (ctx, args) => { const f = await found(ctx, args); if (f.w.status === "done" && f.w.job === args.hold) return null; const { w } = await held(ctx, args); await put(ctx, w._id, "body", args.body); await ctx.db.patch(w._id, { status: "done", first: args.first.slice(0, 300), hold: undefined, error: undefined, doneAt: Date.now(), ...(args.chat ? { chat: appName(args.chat) } : {}) }); return null; },
 });
 export const stop = internalMutation({ args: { ...which, hold: v.string(), error: v.string() }, returns: v.null(), handler: async (ctx, args) => { const { w } = await held(ctx, args); await ctx.db.patch(w._id, { status: "stopped", error: args.error.slice(0, 400), hold: undefined }); return null; } });
 /** Says why one couldn't begin, such as a team without credit. */
 export const refuse = internalMutation({ args: { ...which, error: v.string() }, returns: v.null(), handler: async (ctx, args) => { const { w } = await found(ctx, args); if (["new", "stopped"].includes(statusOf(w))) await ctx.db.patch(w._id, { status: "stopped", hold: undefined, error: args.error.slice(0, 400) }); return null; } });
+/** Stops one that waits for a chat app. */
+export const halt = internalMutation({ args: which, returns: v.null(), handler: async (ctx, args) => { const f = await owned(ctx, args); await haltFor(ctx, f, f.w); return null; } });
 /** Keeps what somebody chose in a finished result, such as which changes of a text to take. */
 export const choose = internalMutation({
   args: { ...which, choices: v.string() }, returns: v.null(),
@@ -106,13 +113,13 @@ export const choose = internalMutation({
 /** What a result holds, for the page of it. */
 async function whole(ctx: Ctx, w: Work) {
   const all = await parts(ctx, w._id), of = (key: Key) => all.find((p) => p.key === key)?.body ?? null;
-  return { tool: w.tool, title: w.title, createdAt: w.createdAt, ask: of("ask") ?? "{}", material: of("material"), body: of("body"), choices: of("choices") };
+  return { tool: w.tool, title: w.title, createdAt: w.createdAt, /** The chat app that does it or did, or null for climbOS's own Claude. */ chat: w.chat ?? null, ask: of("ask") ?? "{}", material: of("material"), body: of("body"), choices: of("choices") };
 }
 export const get = internalQuery({
   args: which,
   handler: async (ctx, args) => {
     const f = await found(ctx, args, "viewer"), { w, team } = f, by = w.by ? await ctx.db.get(w.by) : null;
-    return { ...(await whole(ctx, w)), uuid: w.uuid, host: w.host ?? null, project: w.host ? await calledIn(ctx, team._id, w.host) : null, status: statusOf(w), error: w.error ?? null, by: by?.name || by?.email || null, share: w.share ? { share: w.share, host: team.domain?.verified ? team.domain.host : null } : null, mayDelete: mayDelete(f, w.by) };
+    return { ...(await whole(ctx, w)), uuid: w.uuid, host: w.host ?? null, project: w.host ? await calledIn(ctx, team._id, w.host) : null, status: statusOf(w), error: w.error ?? null, /** What it waits for while a chat app does it. */ job: await jobFor(ctx, f, w), by: by?.name || by?.email || null, share: w.share ? { share: w.share, host: team.domain?.verified ? team.domain.host : null } : null, mayDelete: mayDelete(f, w.by) };
   },
 });
 export const list = internalQuery({
@@ -122,7 +129,7 @@ export const list = internalQuery({
     await mayUse(ctx, team, args.tool);
     const rows = await ctx.db.query("works").withIndex("by_tool", (q) => q.eq("team", team._id).eq("tool", args.tool)).order("desc").take(LISTED + 1), called = await calledAll(ctx, team._id, rows.flatMap((w) => w.host ?? [])), people = new Map<string, string>();
     for (const w of rows) if (w.by && !people.has(w.by)) { const u = await ctx.db.get(w.by); people.set(w.by, u?.name || u?.email || ""); }
-    return { more: rows.length > LISTED, works: rows.slice(0, LISTED).map((w) => ({ uuid: w.uuid, tool: w.tool, title: w.title, host: w.host ?? null, project: w.host ? called(w.host) : null, status: statusOf(w), first: w.first ?? null, by: (w.by && people.get(w.by)) || null, createdAt: w.createdAt, mayDelete: mayDelete(m, w.by) })) };
+    return { more: rows.length > LISTED, works: rows.slice(0, LISTED).map((w) => ({ uuid: w.uuid, tool: w.tool, title: w.title, host: w.host ?? null, project: w.host ? called(w.host) : null, status: statusOf(w), chat: w.chat ?? null, first: w.first ?? null, by: (w.by && people.get(w.by)) || null, createdAt: w.createdAt, mayDelete: mayDelete(m, w.by) })) };
   },
 });
 
@@ -169,7 +176,7 @@ export const view = internalQuery({
 
 // Erasing
 
-async function erase(ctx: MutationCtx, w: Work) { for (const p of await parts(ctx, w._id)) await ctx.db.delete(p._id); await ctx.db.delete(w._id); }
+async function erase(ctx: MutationCtx, w: Work) { await endJob(ctx, w); for (const p of await parts(ctx, w._id)) await ctx.db.delete(p._id); await ctx.db.delete(w._id); }
 /** How many one step erases. */
 const PIECE = 20;
 /** Erases the next of a deleted team's. True once none are left. */

@@ -12,10 +12,12 @@ import { internal } from "./_generated/api";
 import { calledIn } from "./named";
 import { WAITING } from "./listen";
 import { macTooOld } from "./reads";
+import { emptied, handTo, letGo, type Holds } from "./chatHeld";
+import { heldBy } from "./schema";
 
 type Ctx = QueryCtx | MutationCtx;
 const teamArg = v.union(v.id("teams"), v.null());
-const kind = v.union(v.literal("visitors"), v.literal("describe"), v.literal("ask"), v.literal("askAll"), v.literal("search"), v.literal("match"), v.literal("assistant"), v.literal("suggest"), v.literal("translate"), v.literal("rewrite"));
+const kind = v.union(v.literal("visitors"), v.literal("describe"), v.literal("ask"), v.literal("askAll"), v.literal("search"), v.literal("match"), v.literal("assistant"), v.literal("suggest"), v.literal("translate"), v.literal("rewrite"), v.literal("work"), v.literal("brief"));
 /** A chat app that took a job and went quiet for this long lets another take it over. The job itself never times out. */
 export const CLAIM = 30 * MINUTE;
 /** An answer being worked through holds its question this long, so the same answer sent twice counts once. */
@@ -115,15 +117,16 @@ export const get = internalQuery({
 
 /** Queues work for the chat app. The web server then sets its first question with `save`. */
 export const create = internalMutation({
-  args: { token: v.string(), team: teamArg, kind, label: v.string(), app: v.string(), input: v.string(), steps: v.number() },
+  args: { token: v.string(), team: teamArg, kind, label: v.string(), app: v.string(), input: v.string(), steps: v.number(), /** What waits for it, and the hold of whoever took that. */ holds: v.optional(v.object({ ...heldBy.fields, hold: v.string() })) },
   handler: async (ctx, args) => {
     const { team, user } = await macPerson(ctx, args.token, args.team);
+    if ((args.kind === "work" || args.kind === "brief" ? args.kind : undefined) !== args.holds?.what) fail("invalid", "That can’t be handed to a chat app.");
     if (args.input.length > 400_000) fail("invalid", "That is too much to hand to a chat app at once.");
     await limit(ctx, `chatJobs:${team._id}:${user._id}`, 120, 60 * MINUTE, "That is a lot of work at once. Let the chat app catch up first.");
-    const now = Date.now(), uuid = crypto.randomUUID();
+    const now = Date.now(), uuid = crypto.randomUUID(), { hold, ...holds } = args.holds ?? {}, act = args.holds && (await handTo(ctx, team._id, args.holds, hold!, uuid));
     await ctx.db.insert("chatJobs", {
       team: team._id, by: user._id, uuid, kind: args.kind, label: cut(args.label, 160), app: args.app.trim().slice(0, 40) || "Chat app", status: "waiting",
-      input: args.input, answers: "{}", step: 0, steps: Math.max(1, Math.min(200, Math.round(args.steps))), createdAt: now, updatedAt: now,
+      input: args.input, answers: "{}", step: 0, steps: Math.max(1, Math.min(200, Math.round(args.steps))), createdAt: now, updatedAt: now, ...(act ? { holds: holds as Holds, act } : {}),
       ...(holdsNotes(args.input) ? { notesUntil: now + NOTES_KEPT } : {}),
     });
     return uuid;
@@ -145,17 +148,22 @@ export const save = internalMutation({
     if (j.by !== user._id) fail("forbidden", "Only the person who started this job can answer it.");
     if (j.status === "done" || j.status === "failed" || j.status === "cancelled") fail("invalid", j.status === "cancelled" ? "This job was cancelled in climbOS." : "This job is finished already.");
     if ([args.answers, args.question ?? "", args.result ?? ""].some((x) => x.length > 600_000)) fail("invalid", "That answer is too long.");
+    if (heavy(j.input, args.answers, args.question ?? "", args.result ?? "")) fail("invalid", "That answer is too long.");
     const done = args.result !== undefined, failed = !done && args.error !== undefined;
     await ctx.db.patch(j._id, {
       ...(done || failed ? { input: forgetNotes(j.input), notesUntil: undefined } : {}),
       answers: args.answers, step: Math.max(0, Math.round(args.step)), steps: Math.max(j.steps, Math.round(args.step) + (done ? 0 : 1)),
       question: done || failed ? undefined : args.question, result: args.result, error: args.error?.slice(0, 500),
+      ...(done || failed ? emptied(j) : {}),
       status: done ? "done" : failed ? "failed" : j.status === "working" ? "working" : "waiting", ...(args.app ? { app: args.app.slice(0, 40) } : {}), updatedAt: Date.now(),
       answering: undefined, ...(j.status === "working" && !done && !failed ? { claimedUntil: Date.now() + CLAIM } : {}),
     });
+    if (failed) await letGo(ctx, j, args.error);
     return shown((await ctx.db.get(j._id))!);
   },
 });
+/** One row holds a megabyte, and a letter of Chinese or Arabic is two or three bytes. */
+const heavy = (...all: string[]) => all.reduce((n, x) => n + new TextEncoder().encode(x).length, 0) > 950_000;
 
 /**
  * Before the web server works through a chat app's answer: holds the open question, so the same answer sent twice, or by two
@@ -239,7 +247,8 @@ export const cancel = internalMutation({
     const j = await jobOf(ctx, team._id, args.uuid);
     if (j.by !== user._id && !atLeast(role, "admin")) fail("forbidden", "Only the person who started this job, or an admin, can cancel it.");
     if (j.status === "waiting" || j.status === "working") {
-      await ctx.db.patch(j._id, { status: "cancelled", input: forgetNotes(j.input), notesUntil: undefined, question: undefined, answering: undefined, updatedAt: Date.now() });
+      await ctx.db.patch(j._id, { status: "cancelled", input: forgetNotes(j.input), notesUntil: undefined, question: undefined, answering: undefined, updatedAt: Date.now(), ...emptied(j) });
+      await letGo(ctx, j);
       if (j.kind === "match") await releaseMatching(ctx, team._id, j.input);
     }
     return shown((await ctx.db.get(j._id))!);
@@ -302,12 +311,12 @@ export const seen = internalMutation({
 
 // Spending
 
-export type ChatLine = { id: string; kind: "test" | "visitors" | "questions" | "search" | "assistant" | "translate" | "rewrite"; label: string; by: Id<"users">; at: number; chat: string; run: string | null };
-const LINE_KIND: Record<Doc<"chatJobs">["kind"], ChatLine["kind"]> = { visitors: "visitors", describe: "visitors", ask: "questions", askAll: "questions", search: "search", match: "test", assistant: "assistant", suggest: "visitors", translate: "translate", rewrite: "rewrite" };
+export type ChatLine = { id: string; kind: "test" | "visitors" | "questions" | "search" | "assistant" | "translate" | "rewrite" | NonNullable<Doc<"chatJobs">["act"]>; label: string; by: Id<"users">; at: number; chat: string; run: string | null };
+const LINE_KIND: Partial<Record<Doc<"chatJobs">["kind"], ChatLine["kind"]>> = { visitors: "visitors", describe: "visitors", ask: "questions", askAll: "questions", search: "search", match: "test", assistant: "assistant", suggest: "visitors", translate: "translate", rewrite: "rewrite" };
 /** Work chat apps finished for the team: no credit, shown as $0 so the team sees what happened. */
 export async function chatLines(ctx: QueryCtx, team: Id<"teams">, from: number, to: number): Promise<ChatLine[]> {
   const jobs = await ctx.db.query("chatJobs").withIndex("by_team", (q) => q.eq("team", team).gte("createdAt", from).lt("createdAt", to)).take(2000);
-  return jobs.filter((j) => j.status === "done").map((j) => ({ id: j.uuid, kind: LINE_KIND[j.kind], label: j.label, by: j.by, at: j.createdAt, chat: j.app, run: null }));
+  return jobs.filter((j) => j.status === "done").map((j) => ({ id: j.uuid, kind: j.act ?? LINE_KIND[j.kind] ?? "test", label: j.label, by: j.by, at: j.createdAt, chat: j.app, run: null }));
 }
 
 // Staff switches
