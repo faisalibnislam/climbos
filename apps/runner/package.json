@@ -13,6 +13,7 @@
     "check:office": "node --import tsx src/check-office.ts",
     "stack": "node --env-file=.env.local --import tsx test/stack.ts",
     "bench": "node --env-file=.env.bench --import tsx bench/bench.ts",
+    "bench:critics": "node --env-file-if-exists=.env.bench --import tsx bench/critics.ts",
     "everything": "node --import tsx test/everything.ts",
     "smoke": "node --env-file=../../.env.staging --import tsx test/smoke.ts"
   },

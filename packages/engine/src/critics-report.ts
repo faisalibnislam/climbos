@@ -20,7 +20,12 @@ export const shotSaid = (s: Shot, m: Partial<ReviewMaterial>) => [shotName(s), .
 const title = (id: string) => criticOf(id)?.title ?? id;
 /** Who says it: the portrait when there is one, the name and the field. */
 const who = (id: string, o: CriticsOptions) => { const src = o.face?.(id); return `<span class=cr-who>${src ? `<img alt="" class=cr-face src="${e(src)}">` : ""}<span>${e(criticOf(id)?.name ?? id)}${criticOf(id) ? `<small>${e(title(id))}</small>` : ""}</span></span>`; };
-const points = (all: readonly CriticPoint[], m: ReviewMaterial) => all.map((p) => `<div class=cr-point><h3>${e(p.title)}<span class=cr-kind>${p.kind === "keep" ? "Keep" : "Change"}</span></h3><p>${e(p.why)}</p><p><b>${p.kind === "keep" ? "How to keep it" : "Do"}</b> ${e(p.do)}</p>${p.quote ? `<blockquote>“${e(p.quote)}”</blockquote>` : ""}${p.screen ? `<p class=muted>Seen on ${e(shotName(m.shots.find((s) => s.id === p.screen) ?? { id: p.screen, device: "desktop" }).toLowerCase())}</p>` : ""}${p.where && pageSaid(m, p.where) ? `<p class=muted>On ${e(pageSaid(m, p.where)!)}</p>` : ""}${p.against ? `<blockquote><b>${e(pageSaid(m, p.against.rival) ?? "A rival")} says</b> “${e(p.against.quote)}”</blockquote>` : ""}</div>`).join("");
+/** Where a point can be looked up: its screen, its page when there are several, or both. */
+const seenOn = (p: CriticPoint, m: ReviewMaterial) => {
+  const shot = p.screen && shotName(m.shots.find((s) => s.id === p.screen) ?? { id: p.screen, device: "desktop" }).toLowerCase(), page = p.where && pageSaid(m, p.where);
+  return shot || page ? `<p class=muted>${e(shot ? `Seen on ${[shot, page].filter(Boolean).join(", ")}` : `On ${page}`)}</p>` : "";
+};
+const points = (all: readonly CriticPoint[], m: ReviewMaterial) => all.map((p) => `<div class=cr-point><h3>${e(p.title)}<span class=cr-kind>${p.kind === "keep" ? "Keep" : "Change"}</span></h3><p>${e(p.why)}</p><p><b>${p.kind === "keep" ? "How to keep it" : "Do"}</b> ${e(p.do)}</p>${p.quote ? `<blockquote>“${e(p.quote)}”</blockquote>` : ""}${seenOn(p, m)}${p.against ? `<blockquote><b>${e(pageSaid(m, p.against.rival) ?? "A rival")} says</b> “${e(p.against.quote)}”</blockquote>` : ""}</div>`).join("");
 
 export function criticsHtml(r: Review, o: CriticsOptions = {}): string {
   const v = r.verdict;
