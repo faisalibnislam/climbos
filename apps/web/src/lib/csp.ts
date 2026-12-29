@@ -18,7 +18,9 @@ export const madeAnew = (path: string) => /^\/(app|sign-in|connect|link)(\/|$)/.
 export function policy(dev: boolean, cloud: string | undefined, mark?: string): string {
   const local = dev ? " http://127.0.0.1:*" : "", upload = uploadOrigin(cloud);
   return [
-    "default-src 'self'", `script-src 'self' ${mark ? `'nonce-${mark}' 'strict-dynamic'` : "'unsafe-inline'"} ${CHECK}${dev ? " 'unsafe-eval'" : ""}`, "style-src 'self' 'unsafe-inline'", `img-src 'self' data: blob: ${mark ? `${FACES}${upload ? ` ${upload}` : ""}` : "https:"}${local}`, "media-src 'self' blob:", "font-src 'self'",
+    "default-src 'self'", `script-src 'self' ${mark ? `'nonce-${mark}' 'strict-dynamic'` : "'unsafe-inline'"} ${CHECK}${dev ? " 'unsafe-eval'" : ""}`, "style-src 'self' 'unsafe-inline'", `img-src 'self' data: blob: ${mark ? `${FACES}${upload ? ` ${upload}` : ""}` : "https:"}${local}`, "media-src 'self' blob:",
+    // A team's own font, for the preview of its emails and reports. The preview stands in the page itself and goes by the page's rules.
+    `font-src 'self'${mark ? ` data:${upload ? ` ${upload}` : ""}${local}` : ""}`,
     `connect-src 'self'${upload ? ` ${upload}` : ""}${dev ? ` ws:${local}` : ""}`, `frame-src ${CHECK}`, "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
   ].join("; ");
 }

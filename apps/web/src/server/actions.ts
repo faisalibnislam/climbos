@@ -44,6 +44,7 @@ import { askingCost, askOne, reviewAgain, reviewCost, startReview, type StartRev
 import { startWork, workAgain, workCost, type StartWork } from "./works";
 import { type Picture, PICTURES } from "@climbos/engine/brand";
 import { drawPicture, readFont, seen } from "./look-files";
+import { sampleReport, type Typed } from "./look-sample";
 
 export const direct = [
   "auth.changePassword", "auth.finish", "auth.beginTotp", "auth.confirmTotp", "auth.turnOffTotp", "auth.proveByPassword", "auth.sendProof", "auth.proveByCode", "auth.checkSecond", "auth.renewRecovery", "auth.me", "auth.seen", "auth.sessions", "auth.endSession", "auth.rename", "auth.chooseTeam",
@@ -507,6 +508,8 @@ export const custom = {
     const raw = Buffer.from(String(p.file), "base64"), file = await storeLook(token, team, async () => [raw, readFont(raw)]);
     await cloud("looks.setFont", { token, team, part, font: { file, name: String(p.name ?? "").replace(/\.(woff2?|ttf|otf)$/i, "") } });
   },
+  /** A made-up report in the team's look with what isn't saved yet, for the preview. */
+  "look.report": async (a: Ask, p: { team: Team; medium: "report" | "pdf" } & Typed) => ({ html: await sampleReport(await cloud("looks.get", { token: signedIn(a), team: p.team }), { medium: p.medium === "pdf" ? "pdf" : "report", part: p.part, brand: p.brand }) }),
   /** A person's own picture, or, with `team`, the picture of someone in a team the caller runs. The browser sends a square; it is drawn again here. */
   "picture.save": async (a: Ask, p: { user: User; team?: Team; /** Base64, or null to remove it. */ picture: string | null }) => {
     const token = signedIn(a), who = { token, user: p.user, ...(p.team ? { team: p.team } : {}) };

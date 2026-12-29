@@ -17,6 +17,7 @@ import { ModelJobs } from "./models";
 import { Spending } from "./spending";
 import { currentTheme, setTheme, themeTitle, type Theme } from "@/ui/theme";
 import { Side } from "@/ui/side";
+import { Branding } from "./branding";
 import { Channels } from "./settings-channels";
 import { Connections as Accounts, problemIn, useAccounts, useCameBack } from "./settings-connections";
 import { SignInCard } from "./settings-sign-in";
@@ -25,12 +26,12 @@ import { PublicLinks } from "./settings-public";
 import { emptyFile } from "@/lib/empty-file";
 
 type Team = Answer<"teams.get">;
-const SECTIONS: { id: string; title: string; icon: IconName; subtitle: string; page: (p: { t: Team }) => ReactNode }[] = [
+const SECTIONS: { id: string; title: string; icon: IconName; subtitle: string; page: (p: { t: Team }) => ReactNode; /** It has something beside its form, so it takes the whole page. */ wide?: true }[] = [
   { id: "account", title: "Account", icon: "user", subtitle: "You, and how you sign in", page: Account },
   { id: "team", title: "Team", icon: "users", subtitle: "Who can see and run tests", page: TeamPage },
   { id: "credits", title: "Credits", icon: "circle-dollar", subtitle: "What is left, what tests used, and buying more", page: Credits },
   { id: "testing", title: "Testing", icon: "play", subtitle: "What new tests start with", page: Testing },
-  { id: "branding", title: "Branding", icon: "image", subtitle: "Your name on reports you share", page: Branding },
+  { id: "branding", title: "Branding", icon: "image", subtitle: "Your own look on emails and shared reports", page: Branding, wide: true },
   // Listed only when there is something in it: see Settings.
   { id: "accounts", title: "Connections", icon: "key", subtitle: "Accounts climbOS can read from", page: Accounts },
   { id: "connections", title: "API and apps", icon: "plug", subtitle: "Use climbOS from other services", page: Connections },
@@ -54,7 +55,7 @@ export function Settings({ section }: { section: string }) {
   return (
     <>
       <PageHeader title="Settings" subtitle={here?.subtitle} />
-      <Side label="Settings" narrow value={here?.id ?? section} groups={PLACES.map((g) => ({ title: g.title, items: listed.filter((x) => g.ids.includes(x.id)).map((x) => ({ id: x.id, title: x.title, icon: x.icon, href: `/app/settings/${x.id}` })) }))}
+      <Side label="Settings" narrow={!here?.wide} value={here?.id ?? section} groups={PLACES.map((g) => ({ title: g.title, items: listed.filter((x) => g.ids.includes(x.id)).map((x) => ({ id: x.id, title: x.title, icon: x.icon, href: `/app/settings/${x.id}` })) }))}
         small={<nav ref={tabs} aria-label="Settings" className="-mb-px flex gap-5 overflow-x-auto [scrollbar-width:none]">{listed.map((s) => <button key={s.id} type="button" aria-current={s === here ? "page" : undefined} onClick={() => router.push(`/app/settings/${s.id}`)} className={cx("flex h-10 items-center whitespace-nowrap border-b-2 outline-offset-[-2px]", s === here ? "border-fg font-medium" : "border-transparent text-fg-2 hover:text-fg")}>{s.title}</button>)}</nav>}>
         {t && Page ? <div className="flex flex-col gap-6"><Page t={t} /></div> : wrong ? <Notice text={wrong.message} /> : <Waiting text="Opening settings" />}
       </Side>
@@ -269,64 +270,6 @@ function SavedSignIns() {
       {error && <Pad><Notice text={error} /></Pad>}
       {data && !data.length && <Row title={<span className="text-fg-2">No saved sign-ins</span>} />}
       {data?.map((s) => <Row key={s.host} title={s.host} note={`Saved ${day(s.savedAt)}`}><Button disabled={busy} onClick={() => void act(async () => { await call("signIns.remove", { team, host: s.host }); refresh("signIns.list"); })}>Remove</Button></Row>)}
-    </Card>
-  );
-}
-
-// Branding
-
-function Branding({ t }: { t: Team }) {
-  const { team, role } = useApp(), can = manages(role), [b, setB] = useState({ on: t.branding?.on ?? false, company: t.branding?.company ?? t.name, color: t.branding?.color ?? "#4b7f0f", website: t.branding?.website ?? "", footer: t.branding?.footer ?? "" });
-  const saved = useAutosave<typeof b>(async (v) => { await call("teams.setBranding", { team, ...v, website: v.website && !/^https?:\/\//.test(v.website) ? `https://${v.website}` : v.website }); refresh("teams.get"); }), { busy, error, act } = useAct(), file = useRef<HTMLInputElement>(null), good = useRef({ color: b.color, company: b.company || t.name });
-  const isColor = (c: string) => /^#[0-9a-f]{6}$/i.test(c), badColor = !isColor(b.color), noCompany = b.on && !b.company.trim();
-  // A color or name that isn't finished yet doesn't hold up the rest: the last good one is saved with it.
-  const set = (part: Partial<typeof b>) => {
-    const n = { ...b, ...part }; setB(n);
-    if (isColor(n.color)) good.current.color = n.color;
-    if (n.company.trim()) good.current.company = n.company;
-    saved.later({ ...n, color: good.current.color, company: n.on && !n.company.trim() ? good.current.company : n.company });
-  };
-  const logo = (f: File | undefined) => f && void act(async () => {
-    const none = emptyFile(f);
-    if (none) throw new Problem("empty", none);
-    if (f.size > 3_000_000) throw new Problem("big", "Use a picture under 3 MB.");
-    const picture = await new Promise<string>((done, fail) => { const r = new FileReader(); r.onload = () => done(String(r.result).split(",")[1] ?? ""); r.onerror = fail; r.readAsDataURL(f); });
-    await call("logo.save", { team, picture }); refresh("teams.get");
-  });
-  return (
-    <>
-      {!can && <OnlyAdmins what="branding" />}
-      {(error ?? saved.error) && <Notice text={(error ?? saved.error)!} />}
-      <fieldset disabled={!can} className="flex min-w-0 flex-col gap-6">
-        <Card title="Reports" note="Shared pages, PDFs and the API then show your name and never mention climbOS. They still say the visitors are simulated.">
-          <Row title="Use our branding"><Switch label="Use our branding" disabled={!can} on={b.on} onChange={(on) => set({ on })} /></Row>
-          <Row title="Company" note={noCompany && <span className="text-red">Type a name to show on your reports.</span>}><Field aria-invalid={noCompany} label="Company" maxLength={60} value={b.company} onChange={(company) => set({ company })} className="!w-70" /></Row>
-          <Row title="Logo" note="PNG, JPEG or WebP, on a transparent or white background">
-            {t.branding?.logo && <span className="grid h-10 place-items-center rounded-control border border-line-2 bg-white px-2">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={t.branding.logo} alt="Your logo" className="max-h-7 max-w-32" /></span>}
-            <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { logo(e.target.files?.[0]); e.target.value = ""; }} />
-            <Button disabled={busy || !can} onClick={() => file.current?.click()}>{busy ? "Saving…" : t.branding?.logo ? "Replace…" : "Choose…"}</Button>
-            {t.branding?.logo && <Button kind="ghost" disabled={busy || !can} onClick={() => void act(async () => { await call("logo.save", { team, picture: null }); refresh("teams.get"); })}>Remove</Button>}
-          </Row>
-          <Row title="Color" note={badColor ? <span className="text-red">Use # and six digits or letters, such as #1f6feb.</span> : "For headings and bars"}><span aria-hidden className="size-8 rounded-control border border-line-2" style={{ background: b.color }} /><Field aria-invalid={badColor} label="Color" value={b.color} maxLength={7} spellCheck={false} onChange={(color) => set({ color })} className="!w-28 font-mono" /></Row>
-          <Row title="Website"><Field label="Website" placeholder="https://example.com" value={b.website} onChange={(website) => set({ website })} className="!w-70" /></Row>
-          <Pad className="flex flex-col gap-1.5"><span>Footer</span><TextArea label="Footer" rows={2} maxLength={300} placeholder="Prepared by Example Studio. Questions? hello@example.com" value={b.footer} onChange={(footer) => set({ footer })} /></Pad>
-        </Card>
-      </fieldset>
-      <Domain t={t} can={can} />
-    </>
-  );
-}
-function Domain({ t, can }: { t: Team; can: boolean }) {
-  const { team } = useApp(), [host, setHost] = useState(""), { busy, error, act } = useAct(), [found, setFound] = useState<string | null>(null), { data: records } = useData("domain.records", t.domain ? { team } : null);
-  const change = (h: string | null) => void act(async () => { await call("teams.setDomain", { team, host: h }); setFound(null); setHost(""); refresh("teams.get", "domain.records"); });
-  if (!t.domain) return <Card title="Your own address" note="Report links then open on your domain, such as reports.example.com.">{can ? <Pad><form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); change(host); }}><Field label="Address for reports" placeholder="reports.example.com" value={host} onChange={setHost} /><Button type="submit" kind="primary" disabled={busy || !host.includes(".")}>Add</Button></form>{error && <div className="pt-3"><Notice text={error} /></div>}</Pad> : <Row title="Not set up" />}</Card>;
-  return (
-    <Card title="Your own address" note={t.domain.verified ? "New and existing report links open here." : "Add both records where you manage the domain, then check. Until then, links use climbos.app."}>
-      <Row title={t.domain.host}><Tag text={t.domain.verified ? "Working" : "Waiting for DNS"} icon={t.domain.verified ? "circle-check" : "circle-exclamation"} tone={t.domain.verified ? "green" : "amber"} />{can && <Button kind="ghost" disabled={busy} onClick={() => change(null)}>Remove</Button>}</Row>
-      {!t.domain.verified && can && <>
-        {records?.map((r) => <Row key={r.type} title={<span className="font-medium">{r.type}</span>} note={<span className="font-mono">{r.name}<br />{r.value}</span>}><Copy text={r.name} label="Name" /><Copy text={r.value} label="Value" /></Row>)}
-        <Pad className="flex flex-col gap-3"><Button kind="primary" className="self-start" disabled={busy} onClick={() => void act(async () => { const r = await call("domain.check", { team }); setFound(r.problem); refresh("teams.get"); })}>{busy ? "Checking…" : "Check now"}</Button>{(error ?? found) && <Notice tone={error ? "red" : "amber"} text={(error ?? found)!} />}</Pad>
-      </>}
     </Card>
   );
 }
