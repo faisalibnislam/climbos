@@ -138,22 +138,22 @@ describe("rivals, more pages and pictures", () => {
   const stored = () => JSON.parse(db.row!.ask) as Any, material = () => JSON.parse(db.row!.material) as Any, page = (x: Any = {}) => ({ ask: { kind: "page", url: "shop.example", ...x } });
   test("they are read with the page, at once and in one request, and everybody gets them", async () => {
     await begin(page({ pages: ["shop.example/prices", " "], rivals: ["ridge.example", "https://gone.example/"] })); expect(stored()).toMatchObject({ pages: ["https://shop.example/prices"], rivals: ["https://ridge.example", "https://gone.example/"] }); await run();
-    expect(looks).toEqual([{ url: "https://shop.example", also: [{ url: "https://shop.example/prices" }, { url: "https://ridge.example", rival: true }, { url: "https://gone.example/", rival: true }] }]);
+    expect(looks).toEqual([{ url: "https://shop.example", also: [{ url: "https://shop.example/prices" }, { url: "https://ridge.example", rival: true }, { url: "https://gone.example/", rival: true }], team: "team1" }]);
     expect(db.row).toMatchObject({ status: "done", shots: ["S1", "S2", "R1"] }); expect(material()).toMatchObject({ pages: [{ id: "P2" }], rivals: [{ id: "R1" }], missed: [{ url: "https://gone.example/", rival: true }] }); for (const s of db.sent.slice(0, 2)) expect(s.words).toContain("Coats for every walk");
   });
   test("a second try reads nothing again, and has every screen", async () => {
     db.fail = () => new Error("bug"); await begin(page({ rivals: ["ridge.example"] })); await run(); expect(db.row!.status).toBe("stopped"); db.fail = null; await custom["critics.again"](ask, { team, uuid: UUID } as never); await run();
     expect(looks).toHaveLength(1); expect(db.row!.status).toBe("done"); expect(db.sent.at(-2)!.words.match(/"type":"image"/g)).toHaveLength(2);
   });
-  test("a page alone is asked for as before", async () => { await begin(page()); await run(); expect(looks).toEqual([{ url: "https://shop.example" }]); expect(material()).toEqual({ title: "Jackets", url: "https://shop.example/", text: TEXT, shots: [{ id: "S1", device: "desktop", at: "top" }] }); });
+  test("a page alone is asked for as before", async () => { await begin(page()); await run(); expect(looks).toEqual([{ url: "https://shop.example", team: "team1" }]); expect(material()).toEqual({ title: "Jackets", url: "https://shop.example/", text: TEXT, shots: [{ id: "S1", device: "desktop", at: "top" }] }); });
   test("a runner that knows nothing of them yet costs only them", async () => {
     answer = (a) => (a.url ? PAGE : { error: { code: "invalid", message: "That isn’t a web address." } }); await begin(page({ rivals: ["ridge.example"] })); await run(); expect(db.row!.status).toBe("done"); expect(material().missed).toEqual([{ url: "https://ridge.example", why: "climbOS couldn’t read it this time.", rival: true }]);
     await begin({ uuid: `${UUID.slice(0, -1)}2`, ask: { kind: "text", form: "ad", text: TEXT, leadsTo: "shop.example/a" } }); await run(); expect(db.row!.status).toBe("done"); expect(material()).toMatchObject({ text: TEXT, missed: [{ url: "https://shop.example/a" }] });
   });
   test("when the reader itself is busy nobody is asked and nothing is paid", async () => { answer = () => ({ error: { code: "busy", message: "climbOS is reading other pages. Try again in a minute." } }); await begin({ ask: { kind: "text", form: "ad", text: TEXT, rivals: ["ridge.example"] } }); await run(); expect(db.row).toMatchObject({ status: "stopped", error: "climbOS is reading other pages. Try again in a minute." }); expect(db.sent).toHaveLength(0); });
   test("a text is read with the page it leads to, and a question with rivals", async () => {
-    await begin({ ask: { kind: "text", form: "ad", text: TEXT, leadsTo: "shop.example/a" } }); await run(); expect(looks).toEqual([{ also: [{ url: "https://shop.example/a" }] }]); expect(material()).toMatchObject({ text: TEXT, pages: [{ id: "P1" }], shots: [{ id: "S1", of: "P1" }] });
-    await begin({ uuid: `${UUID.slice(0, -1)}2`, ask: { kind: "question", question: "Should warm jackets for walkers cost $19?", rivals: ["ridge.example"] } }); await run(); expect(looks[1]).toEqual({ also: [{ url: "https://ridge.example", rival: true }] }); expect(material().rivals).toHaveLength(1);
+    await begin({ ask: { kind: "text", form: "ad", text: TEXT, leadsTo: "shop.example/a" } }); await run(); expect(looks).toEqual([{ also: [{ url: "https://shop.example/a" }], team: "team1" }]); expect(material()).toMatchObject({ text: TEXT, pages: [{ id: "P1" }], shots: [{ id: "S1", of: "P1" }] });
+    await begin({ uuid: `${UUID.slice(0, -1)}2`, ask: { kind: "question", question: "Should warm jackets for walkers cost $19?", rivals: ["ridge.example"] } }); await run(); expect(looks[1]).toEqual({ also: [{ url: "https://ridge.example", rival: true }], team: "team1" }); expect(material().rivals).toHaveLength(1);
   });
   test("pictures are drawn again as smaller ones, on white, and the runner isn't woken for them", async () => {
     await begin({ ask: { kind: "picture", form: "ad", text: "" , count: 9 }, pictures: ["a1", "a2"] }); expect(db.calls.find(([f]) => f === "reviews.create")![1]).toMatchObject({ kind: "picture", title: "Ad in pictures", pictures: ["a1", "a2"] }); expect(stored()).toEqual({ kind: "picture", form: "ad", count: 2 });

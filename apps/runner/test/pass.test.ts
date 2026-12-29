@@ -86,6 +86,19 @@ test("a form that a page sends goes on with its fields, and the answer to it ope
   } finally { await b.close(); web.close(); }
 }, 60_000);
 
+test("a file to download and a film go without it, since the runner would have to hold them whole, and a site that can't be reached is told without the key", async () => {
+  const web = await guarded(() => `<h1>Tea</h1><video src="/tea.mp4" autoplay muted></video><script>fetch("/book.zip").catch(() => {})</script>`), said: string[] = [];
+  const b = await open({ host: web.host, headers: HEADERS }, web.base);
+  try {
+    await b.open(web.base);
+    await expect.poll(() => web.to("/book.zip").length, { timeout: 5000 }).toBe(1);
+    expect(web.seen.filter((r) => /zip|mp4/.test(r.path)).filter(any)).toEqual([]);
+    web.close();
+    await b.open(web.base).catch((e: Error) => said.push(e.message));
+    expect(said).toEqual(["The website didn’t open. The server couldn’t be reached."]);
+  } finally { await b.close(); web.close(); }
+}, 60_000);
+
 test("it is for one exact address, over https only", () => {
   const badge = badgeFor(["https://shop.example"], { host: "www.shop.example", headers: HEADERS })!;
   expect(badge.headers("https://www.shop.example/a?b=1")).toEqual(HEADERS);

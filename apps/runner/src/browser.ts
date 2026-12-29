@@ -159,7 +159,7 @@ const LATE = 5000;
 /** What a page asks for when something on it is pressed. Pictures and films may come later. */
 const ASKED = new Set(["fetch", "xhr", "script", "stylesheet"]);
 /** What the browser asks for itself even on a site that knows climbOS by its badge: these are long, never end or are sent on leaving, and the runner reads an answer whole. They go without it. */
-const UNREAD = new Set(["media", "eventsource", "websocket", "ping", "beacon"]);
+const UNREAD = new Set(["media", "eventsource", "websocket", "ping", "beacon"]), /** Files to download, films and sound, by their address: as large as they like, and nothing a visitor reads. */ LARGE = /\.(zip|dmg|pkg|exe|msi|iso|rar|7z|gz|tgz|tar|mp4|mov|webm|mkv|mp3|wav|flac)$/i;
 /** An answer that turns the visit away. */
 const refuses = (a: { status(): number; headers(): Record<string, string> }) => [401, 403, 429].includes(a.status()) || challenged(a.headers());
 /** The longest one answer may take that the runner asks for itself, in milliseconds. */
@@ -284,7 +284,7 @@ export class CloudBrowser implements Browser {
     if (this.leaves(r)) return await route.abort("aborted");
     let at = url, method = r.method(), body = sent, headers: Record<string, string> = { ...r.headers(), "accept-language": this.speaks };
     // A file in a form, or a body the browser doesn't hand over, would arrive without what is in it. The browser sends those itself, without the badge.
-    if (!nav && (UNREAD.has(r.resourceType()) || (!READS.has(method) && (sent ? sent.includes('; filename="') : "content-type" in headers)))) return await route.continue();
+    if (LARGE.test(new URL(url).pathname) || (!nav && (UNREAD.has(r.resourceType()) || (!READS.has(method) && (sent ? sent.includes('; filename="') : "content-type" in headers))))) return await route.continue();
     const fail = async (why: string) => { if (main) { this.hops = 0; this.loadError = why; this.explained = r; } await route.abort("failed"); }, from = new URL(url).host;
     if (main) this.going = false;
     for (let n = 0; n < 10; n++) {
@@ -294,7 +294,7 @@ export class CloudBrowser implements Browser {
       const ask = () => this.context.request.fetch(at, { method, headers: { ...headers, ...(home ? {} : { cookie: "" }), ...badge.headers(at) }, ...(body ? { data: body } : {}), maxRedirects: 0, timeout: MOST_WAIT });
       // A store on an address of its own says so in its first answer. Then it is asked once more, signed as Shopify reads it.
       try { answer = await ask(); if (badge.heard(at, answer.headers()) && refuses(answer)) answer = await ask(); }
-      catch (e) { return await fail(this.explain(at, e instanceof Error ? e.message : "")); }
+      catch (e) { /* Only what went wrong: under it Playwright lists the whole request, headers and all. */ return await fail(this.explain(at, e instanceof Error ? e.message.split("\n")[0]! : "")); }
       const status = answer.status(), to = answer.headers().location;
       if (status < 300 || status > 399 || !to) {
         if (main) { this.hops = 0; this.shop = shopifyBy(at, answer.headers()); }

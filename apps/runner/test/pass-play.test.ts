@@ -10,6 +10,7 @@ import { Looks } from "../src/look.ts";
 import { Helper, type Play, type Says } from "../src/mac.ts";
 import { startProxy, type Proxy } from "../src/net.ts";
 import { serve } from "../src/server.ts";
+import { newKey, Signer } from "../src/sign.ts";
 import { Worker, type Claimed } from "../src/worker.ts";
 import { secure, trusting, type Asked } from "./secure.ts";
 import { server } from "./site.ts";
@@ -17,7 +18,7 @@ import { server } from "./site.ts";
 let proxy: Proxy, store: Awaited<ReturnType<typeof server>>;
 beforeAll(async () => { proxy = await startProxy({ allowPrivate: true }); store = await server(() => ({ type: "application/json", body: '{"storageId":"picture"}' })); });
 afterAll(async () => { store.close(); await proxy.close(); });
-afterEach(() => { vi.restoreAllMocks(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 const SECRET = "b25seS1mb3ItY2xpbWJvcw", key = (host: string): Key => ({ host, headers: { "x-climbos-access": SECRET } });
 const has = (r: Asked) => r.headers["x-climbos-access"] === SECRET, html = (title: string, body: string) => ({ body: `<!doctype html><html lang="en"><title>${title}</title><body>${body}</body></html>` });
 const shop = () => secure((r) => (!has(r) ? { ...html("Just a moment...", "<p>Verify you are human</p>"), status: 403, headers: { "x-shopid": "7" } } : r.path === "/" ? html("Tea in tins", "<h1>Tea in tins</h1><p>Ceylon and Assam, packed by hand.</p>") : { status: 404, body: "No" }));
@@ -37,13 +38,18 @@ function cloud(more: Record<string, (a: any) => unknown> = {}) { // eslint-disab
 }
 
 test("the runner opens the site with it, and a test it doesn't open ends with what whoever runs the site can do", async () => {
-  const log = written(), play = async (c: Claimed, db: ReturnType<typeof cloud>) => await new Worker({ cloud: db.call, proxy, reach: { allowPrivate: true }, atOnce: 1, parallel: 1, beat: 1000, launch: async () => trusting(await launch(proxy)) }).play(c, silent);
+  const log = written(), play = async (c: Claimed, db: ReturnType<typeof cloud>, signer?: Signer) => await new Worker({ cloud: db.call, signer, proxy, reach: { allowPrivate: true }, atOnce: 1, parallel: 1, beat: 1000, launch: async () => trusting(await launch(proxy)) }).play(c, silent);
   const web = await shop();
   try {
     const good = cloud(); await play(claimed(web.base, key(web.host)), good);
     // Past every check, it asks Claude to read the site, and there is none here.
     expect(good.bodies.at(-1)!.failure).toBe("No Claude in this test"); expect(good.bodies.at(-1)!.refused).toBeUndefined();
     expect(web.seen.length).toBeGreaterThan(3); expect(web.seen.every(has)).toBe(true);
+    // With a key of climbOS's own the visits are signed too, except where the owner's key goes.
+    web.seen.length = 0; await play(claimed(web.base, null), cloud(), new Signer(newKey()));
+    expect(web.seen.length).toBeGreaterThan(0); expect(web.seen.every((r) => r.headers["signature-agent"]?.includes("https://climbos.app"))).toBe(true);
+    web.seen.length = 0; await play(claimed(web.base, key(web.host)), cloud(), new Signer(newKey()));
+    expect(web.seen.every(has)).toBe(true); expect(web.seen.some((r) => "signature" in r.headers)).toBe(false);
     const none = cloud(); await play(claimed(web.base, null), none);
     expect(none.bodies.at(-1)).toMatchObject({ status: "failed", refused: { host: web.host, shop: true } });
     const old = cloud(); await play(claimed(web.base, { host: web.host, headers: { "x-climbos-access": `${SECRET}-old` } }), old);
@@ -53,6 +59,8 @@ test("the runner opens the site with it, and a test it doesn't open ends with wh
 }, 120_000);
 
 test("a Mac asks for it with the test's lease, so it never comes by way of the app's window, and an older website that knows no such thing changes nothing", async () => {
+  // A Mac never signs as climbOS, whatever its environment holds.
+  vi.stubEnv("WEB_BOT_AUTH_KEY", newKey());
   const web = await shop(), log = written();
   try {
     for (const known of [true, false]) {
@@ -63,7 +71,7 @@ test("a Mac asks for it with the test's lease, so it never comes by way of the a
       await new Helper((s) => said.push(s), 20_000, 1000).tell({ do: "play", server: site.base, gateway: gone.base, test: claimed(web.base, null) as Play["test"] });
       await expect.poll(() => said.some((s) => s.event === "ended"), { timeout: 60_000 }).toBe(true);
       if (known) { expect(db.bodies.at(-1)!.failure).not.toMatch(/didn’t open/); expect(web.seen.length).toBeGreaterThan(3); expect(web.seen.every(has)).toBe(true); }
-      else { expect(db.bodies.at(-1)!.failure).toMatch(/didn’t open/); expect(web.seen.some(has)).toBe(false); }
+      else { expect(web.seen.some((r) => "signature" in r.headers)).toBe(false); expect(db.bodies.at(-1)!.failure).toMatch(/didn’t open/); expect(web.seen.some(has)).toBe(false); }
       expect(JSON.stringify([said, db.bodies, log])).not.toContain(SECRET);
       site.close(); gone.close();
     }
