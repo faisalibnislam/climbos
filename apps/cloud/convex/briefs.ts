@@ -36,7 +36,7 @@ export const get = internalQuery({
   args: where,
   handler: async (ctx, args) => {
     const f = await found(ctx, args, "viewer"), { host, row } = f, by = row?.by ? await ctx.db.get(row.by) : null;
-    return { brief: readOf(row), updatedAt: row?.updatedAt ?? null, by: by?.name || by?.email || null, drafting: drafting(row), /** The chat app that drafts it now, and its job, or null. */ chat: (drafting(row) && row?.chat) || null, job: await jobFor(ctx, f, row), /** Why the last draft failed. */ error: row?.error ?? null, /** The website has been read for it, so an empty part is one it says nothing about. */ drafted: row?.draftedAt !== undefined, /** There is a website to read. */ website: !isNamed(host) };
+    return { brief: readOf(row), updatedAt: row?.updatedAt ?? null, by: by?.name || by?.email || null, drafting: drafting(row), /** The chat app that drafts it or drafted it last, and the job it has now, or null. */ chat: row?.chat ?? null, job: await jobFor(ctx, f, row), /** Why the last draft failed. */ error: row?.error ?? null, /** The website has been read for it, so an empty part is one it says nothing about. */ drafted: row?.draftedAt !== undefined, /** There is a website to read. */ website: !isNamed(host) };
   },
 });
 /** The team's projects that have a brief, for the sidebar. */
