@@ -4,10 +4,12 @@ import { imagesOf, linksOf, preheaderOf, previewFrom, textOf } from "./html.ts";
 import type { Email } from "./parse.ts";
 import { spamWords } from "./words.ts";
 
-type Type = "newsletter" | "coldEmail" | "pressRelease" | "sequence" | "productEmail";
+type Type = "newsletter" | "coldEmail" | "pressRelease" | "sequence" | "productEmail" | "application" | "message" | "invitation";
 const SHORTENERS = ["bit.ly", "tinyurl.com", "t.co", "ow.ly", "goo.gl", "rebrand.ly", "buff.ly", "is.gd", "cutt.ly", "shorturl.at", "lnkd.in"];
 const FREE_MAIL = ["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "yahoo.com", "icloud.com", "aol.com", "proton.me", "gmx.com"];
 const PRODUCT = new Set(["subjectLine", "linkCount", "shorteners", "linkText", "tracking"]);
+/** The same goes for what one person writes to another: nobody signs off from it, and a free mailbox is where it comes from. */
+const ONE_TO_ONE: readonly Type[] = ["productEmail", "application", "message", "invitation"];
 const MAX_HTML_BYTES = 102 * 1024;
 // The postal address is looked for in this much text; a longer email is read at its start and its end.
 const MAX_ADDRESS_TEXT = 2 * 1024 * 1024;
@@ -259,5 +261,5 @@ export function contentChecks(email: Email, o: { type: Type; brand: string; /** 
     }
   }
 
-  return o.type === "productEmail" ? out.filter((c) => PRODUCT.has(c.id)) : out;
+  return ONE_TO_ONE.includes(o.type) ? out.filter((c) => PRODUCT.has(c.id)) : out;
 }

@@ -2,7 +2,7 @@
 import { resultsPage } from "./ad.ts";
 import { boardPage, DECK, deckPage, isLarger, PAPER, paperPage, sheetOf } from "./doc.ts";
 import { inboxPage, scenePath } from "./inbox.ts";
-import { kindOf } from "./kinds/index.ts";
+import { isEverydayType, kindOf } from "./kinds/index.ts";
 import { dayOf, inDay, SHELF } from "./more.ts";
 import { articlePage, cutText, designPage, feedPage, isPicture, profilePage } from "./post.ts";
 import type { Run, Setup, Step, Visit } from "./types.ts";
@@ -22,7 +22,7 @@ export function scenePage(setup: Setup, url: string): string | null {
   const path = scenePath(url);
   const name = kind.daySteps ? seriesPage(path) : kind.scene === "shelf" ? shelfPage(path, kind.type === "appListing") : kind.inbox ? inboxPage(path) : kind.serp ? resultsPage(path) : kind.scene === "feed" ? feedPage(path) : kind.scene === "profile" ? profilePage(path) : kind.scene === "screens" ? designPage(path)
     : kind.scene === "slides" ? deckPage(path) : kind.scene === "paper" ? paperPage(path) : kind.scene === "board" ? boardPage(path)
-    : kind.scene === "article" ? articlePage(path, subject.files.flatMap((f, i) => (isPicture(f.mime) ? [i + 1] : []))) : path === "/" ? subject.title.trim() || `The ${kind.noun}` : null;
+    : kind.scene === "article" ? articlePage(path, subject.files.flatMap((f, i) => (isPicture(f.mime) ? [i + 1] : []))) : path === "/" ? (/* What somebody calls the test of a message or a card says nothing of it. */ isEverydayType(kind.type) ? "" : subject.title.trim()) || `The ${kind.noun}` : null;
   return name ?? "Another page";
 }
 /** Where a page stands in a deck's or a document's own order: by number, a larger view after its page, then the list, then the page after the last. Null for every other test, whose pages go by how many were there. */

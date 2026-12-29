@@ -21,7 +21,7 @@ import { dayOfTest, emailFrom, emailsFrom, scenes, subjectAuditor, subjectFiles 
 export { Kept, type Claimed } from "@climbos/cloud/host/hosted";
 /** The kinds of test this runner plays, "website" for one without a type. The cloud keeps any other in line for a runner that can. */
 export const PLAYS = ["website", "page", "newsletter", "coldEmail", "searchAd", "socialAd", "socialPost", "banner", "profile", "prototype", "deck", "proposal", "onePager", "pressRelease", "jobPost",
-  "sequence", "productEmail", "appListing", "youtube", "aiAnswer", "brandVoice", "support"];
+  "sequence", "productEmail", "appListing", "youtube", "aiAnswer", "brandVoice", "support", "application", "cv", "portfolio", "message", "fundraiser", "invitation"];
 /** "panel" says that the people of a panel are told what they remember here, and leave a memory. "polite" says that a site that isn't the team's own is visited as its robots.txt asks, and gets no form. "translated" says that a translated page is checked for its language, and "battle" that a buyer can go from website to website, each by its own rules. */
 const claim = (c: Cloud) => c("runs.claim", { kinds: [...PLAYS, "panel", "polite", "translated", "battle"] });
 

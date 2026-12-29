@@ -323,7 +323,7 @@ export function questions(run: Run) {
 }
 
 /** How it was met, in a word or two. A novel or a film is only ever met one way, so its report says what it was. */
-export const metHow = (run: Run) => (byParts(run) || run.setup.battle ? reportWords(run).Thing : title("mode", run.setup.mode));
+export const metHow = (run: Run) => (byParts(run) || run.setup.battle || run.setup.siteAs ? reportWords(run).Thing : title("mode", run.setup.mode));
 /** The first thing anyone reads: the verdict, why, and the grade. */
 export function hero(run: Run, meta: string, caution: string, land = "") {
   const a = run.analysis, card = scorecard(run), read = translatedLine(run);

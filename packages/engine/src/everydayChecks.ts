@@ -1,6 +1,5 @@
 // The free checks of a job application, a CV, a message, an invitation and a fundraiser. Each looks for one thing in the words and says whether it was found.
 // They warn at most and never lower a grade. A CV's never judge the person: they only say that a private detail is there.
-import { inEnglish } from "./adChecks.ts";
 import { docChecks, hasPhone, proves } from "./docChecks.ts";
 import { words, type DocFacts } from "./doc.ts";
 import { plural } from "./figures.ts";
@@ -11,6 +10,9 @@ type Found = Exclude<Check["result"], "fail">;
 const check = (id: string, area: CheckArea, title: string, result: Found, detail: string, examples: string[] = []): Check => ({ id, area, title, result, detail, examples: examples.slice(0, 12), weight: 0 });
 const list = (all: string[]) => new Intl.ListFormat("en-GB").format(all);
 const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/u;
+/** Whether a text is English, going by its small words: two different ones are enough, as a CV or a card has few. */
+const COMMON = new Set("the and of for with you is are we to our from my your at i this will".split(" "));
+const inEnglish = (text: string) => new Set((text.toLowerCase().match(/\p{L}+/gu) ?? []).filter((w) => COMMON.has(w))).size > 1;
 const NOT_ENGLISH = "climbOS looks for this in English only.", NO_WORDS = "There are no words behind the picture to check.";
 /** Every one of these as words of their own, in any case. */
 const said = (...all: string[]) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${all.join("|")})(?![\\p{L}\\p{N}])`, "iu");
@@ -70,7 +72,7 @@ export function cvChecks(subject: Subject, facts?: DocFacts): Check[] {
   const shown = docChecks({ ...subject, type: "onePager", fields: { form: "leadMagnet" } }, facts).filter((c) => c.id !== "next" && c.id !== "pages"), text = [...facts.sheets.map((s) => s.text), facts.edges ?? ""].join("\n"), n = facts.sheets.reduce((sum, s) => sum + s.words, 0), mute = facts.scanned || n === 0, ad = subject.fields.ad?.trim() ?? "";
   /** What was looked for in the words. What isn't found in a part of them may still be there. */
   const part = facts.total > facts.shown || facts.trimmed === true || facts.sheets.some((s) => words(s.text) < s.words), out: Check[] = [];
-  const look = (id: string, title: string, found: boolean, yes: string, no: string, english = true) => out.push(check(id, "substance", title, found ? "pass" : mute || part || (english && !inEnglish([text])) ? "notChecked" : "warning", found ? yes : mute ? NO_WORDS : part ? "Only a part of it was read, and it wasn’t found there." : english && !inEnglish([text]) ? NOT_ENGLISH : no));
+  const look = (id: string, title: string, found: boolean, yes: string, no: string, english = true) => out.push(check(id, "substance", title, found ? "pass" : mute || part || (english && !inEnglish(text)) ? "notChecked" : "warning", found ? yes : mute ? NO_WORDS : part ? "Only a part of it was read, and it wasn’t found there." : english && !inEnglish(text) ? NOT_ENGLISH : no));
   // Pasted text has no pages of its own, so it goes by its words.
   const long = facts.drawn ? facts.total > MOST_PAGES : n > MOST_CV_WORDS;
   out.push(check("cvLength", "layout", "Length", long ? "warning" : "pass", `${facts.drawn ? plural(facts.total, "page") : plural(n, "word")}.${long ? " Most employers look at one or two pages." : ""}`));
@@ -80,7 +82,7 @@ export function cvChecks(subject: Subject, facts?: DocFacts): Check[] {
   look("dates", "Dates", years.size > 0, `It gives ${plural(years.size, "different year")}.`, "No year was found, so nobody can tell when each job was.", false);
   look("results", "Results in numbers", proves(text), "At least one result has a number.", "No result with a number was found, such as a share, a sum or how many.");
   if (ad) {
-    const gone = mute ? [] : missing(ad, text), unread = mute || part || !inEnglish([ad]);
+    const gone = mute ? [] : missing(ad, text), unread = mute || part || !inEnglish(ad);
     out.push(check("ad", "substance", "Words of the job ad", unread ? "notChecked" : gone.length ? "warning" : "pass", mute ? NO_WORDS : part ? "Only a part of the CV was read." : unread ? NOT_ENGLISH : gone.length ? "The ad uses these words and the CV doesn’t. Add only those that are true of you." : "The words the ad stresses are in the CV.", unread ? [] : gone));
   }
   const told = mute ? [] : PRIVATE.flatMap(([called, re]) => (re.test(text) ? [called] : []));
@@ -92,7 +94,7 @@ export function cvChecks(subject: Subject, facts?: DocFacts): Check[] {
 
 /** One thing that should be in a short text. Nothing can be said of a picture, nor of another language. */
 const looking = (text: string, picture: boolean) => (id: string, title: string, found: boolean, yes: string, no: string): Check => {
-  const mute = !text.trim(), unread = !found && (mute || !inEnglish([text]));
+  const mute = !text.trim(), unread = !found && (mute || !inEnglish(text));
   return check(id, "substance", title, found ? "pass" : unread ? "notChecked" : "warning", found ? yes : mute ? (picture ? "The words are in a picture, which climbOS doesn’t read here." : "There are no words to check.") : unread ? NOT_ENGLISH : picture ? `${no} It may be in the picture.` : no);
 };
 const DAY = said(`(?:mon|tues|wednes|thurs|fri|satur|sun)days?`, `\\d{1,2}(?:st|nd|rd|th)?(?: of)? ${MONTH}`, `${MONTH}\\.? \\d{1,2}(?:st|nd|rd|th)?`, "\\d{1,2}[./]\\d{1,2}[./]\\d{2,4}", "\\d{4}-\\d{2}-\\d{2}", "tomorrow", "tonight", "today", "new year['’]s eve", "christmas eve");
