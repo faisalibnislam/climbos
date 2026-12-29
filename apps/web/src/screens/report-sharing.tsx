@@ -43,10 +43,10 @@ export function LinkAccess({ kind, id, access = { password: false, last: null, d
   const words = typed?.trim() ?? "", set = async () => { if (words.length >= LEAST && (await save({ password: words }))) { setTyped(null); setFresh(true); } };
   return (
     <div className="flex flex-col gap-2">
-      <Row title="Password" note={typed !== null ? `At least ${LEAST} characters. climbOS can’t show it again later.` : !password ? "Anyone with the link can open it." : fresh ? "It is set. Send it to whoever gets the link." : "People need it to open the link."}>
+      <Row title="Password" note={typed !== null ? `At least ${LEAST} characters. climbOS can’t show it again later.` : !password ? "Anyone with the link can open it." : fresh ? "Set. Send it to your readers." : "People need it to open the link."}>
         {typed !== null ? <>
           {/* Enter would otherwise be the sheet's. */}
-          <Field label="New password" className="!w-44" value={typed} maxLength={100} focus spellCheck={false} data-1p-ignore onChange={setTyped} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void set(); } }} />
+          <Field label="New password" className="!w-28 sm:!w-44" value={typed} maxLength={100} focus spellCheck={false} data-1p-ignore onChange={setTyped} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void set(); } }} />
           <Button kind="primary" disabled={busy || words.length < LEAST} onClick={() => void set()}>Save</Button><Button disabled={busy} onClick={() => setTyped(null)}>Cancel</Button>
         </> : password ? <><Button disabled={busy} onClick={() => setTyped("")}>Change</Button><Button disabled={busy} onClick={() => { setFresh(false); void save({ password: null }); }}>Remove</Button></> : <Button icon="lock" disabled={busy} onClick={() => setTyped("")}>Set a password</Button>}
       </Row>

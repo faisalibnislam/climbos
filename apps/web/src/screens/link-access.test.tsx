@@ -18,7 +18,7 @@ describe("the password", () => {
     await show(); expect(said()).toContain("Anyone with the link can open it."); await click("button", "Set a password"); await type("New password", "blue"); expect(find("button", "Save")!.hasAttribute("disabled")).toBe(true); expect(said()).toContain("At least 6 characters");
     await type("New password", "blue river 42"); expect(askedFor("links.setAccess")).toEqual([]); await click("button", "Save"); await wait();
     expect(askedFor("links.setAccess")).toEqual([{ team: "t1", kind: "report", id: "r1", password: "blue river 42" }]); expect(document.querySelector("input[aria-label='New password']")).toBeNull();
-    await show({ ...none, password: true }); expect(said()).toContain("It is set. Send it to whoever gets the link."); await clear(); await show({ ...none, password: true }); expect(said()).toContain("People need it to open the link."); expect(document.body.innerHTML).not.toContain("blue river"); expect(find("button", "Change")).toBeTruthy();
+    await show({ ...none, password: true }); expect(said()).toContain("Set. Send it to your readers."); await clear(); await show({ ...none, password: true }); expect(said()).toContain("People need it to open the link."); expect(document.body.innerHTML).not.toContain("blue river"); expect(find("button", "Change")).toBeTruthy();
   });
   test("goes with Enter, which doesn't close the sheet around it, and Cancel sets nothing", async () => {
     const sent = vi.fn(); await draw(<Team><form onSubmit={sent}><LinkAccess kind="work" id="w1" access={none} /></form></Team>); await click("button", "Set a password"); await type("New password", "blue river 42"); await press(document.querySelector("input[aria-label='New password']"), "Enter"); await wait();
