@@ -239,10 +239,9 @@ export const reviewByChat: Held<HeldInputs["review"]> = {
 type Asking = { team: Team; uuid: string; /** The form's own, so that a second press asks nothing twice. */ id: string; critic: string; point?: number; question: string; /** A chat app on the person’s Mac answers. */ chat?: string };
 /** The longest one question may take. The backend waits a little longer before it can be asked again. */
 const TALK = 150_000;
-/** One question of a review, as it stands with it, put to its critic. `before` are the questions it goes on from. */
-function talk(o: { row: Result<"web", "reviews.get">; id: string; before: readonly string[]; brain: Brain; use: ModelUse; pictures: ReadonlyMap<string, Uint8Array>; signal: AbortSignal }): Promise<string> {
-  const { row } = o, r = reviewOf(row), q = row.questions.find((x) => x.id === o.id);
-  if (!q) throw new CloudError("gone", "This question was taken back.");
+/** One question about a review, put to its critic. `before` are the ids of the questions it goes on from. */
+function talk(o: { row: Result<"web", "reviews.get">; q: { critic: string; point: number | null; question: string }; before: readonly string[]; brain: Brain; use: ModelUse; pictures: ReadonlyMap<string, Uint8Array>; signal: AbortSignal }): Promise<string> {
+  const { row, q } = o, r = reviewOf(row);
   const before = o.before.flatMap((id) => { const b = row.questions.find((x) => x.id === id); return b?.answer ? [{ question: b.question, answer: b.answer }] : []; });
   return askCritic(o.brain, o.use.check, { ask: askOf(row), material: r.material, take: r.takes.find((t) => t.critic === q.critic)!, ...(q.point === null ? {} : { point: q.point }), before, question: q.question.trim(), pictures: o.pictures }, o.signal);
 }
@@ -250,8 +249,9 @@ function talk(o: { row: Result<"web", "reviews.get">; id: string; before: readon
 export const askedByChat: Held<HeldInputs["asked"]> = {
   async run({ who, input, job, brain, signal }) {
     const [row, { use }] = await Promise.all([cloud("reviews.get", { ...who, uuid: input.uuid }), teamOf(who.token, who.team)]);
-    if (row.questions.find((q) => q.id === input.id)?.job?.uuid !== job) throw new CloudError("gone", NOT_YOURS);
-    return await talk({ row, id: input.id, before: input.before, brain, use, pictures: await screensOf(who, row), signal });
+    const q = row.questions.find((q) => q.id === input.id);
+    if (!q || q.job?.uuid !== job) throw new CloudError("gone", NOT_YOURS);
+    return await talk({ row, q, before: input.before, brain, use, pictures: await screensOf(who, row), signal });
   },
   async keep({ who, input, job, value, app }) { await cloud("reviews.answer", { ...who, uuid: input.uuid, id: input.id, answer: String(value), hold: job, chat: app }); return "The answer is in climbOS, with the review."; },
 };
@@ -267,7 +267,7 @@ export async function askOne(token: string, p: Asking): Promise<{ answer: string
     // In the order the critics saw them, so that the next question finds the same in Claude's cache.
     const seen = await Promise.all(stored.shots.map(async (name) => { const url = await cloud("reviews.image", { ...which, name }), got = url ? await fetch(url, { cache: "no-store", signal }).catch(() => null) : null; return [name, got?.ok ? new Uint8Array(await got.arrayBuffer()) : null] as const; }));
     for (const [name, jpeg] of seen) if (jpeg) pictures.set(name, jpeg);
-    const answer = await talk({ row: stored, id, before, brain: gateway(who.token, team, { id: `asked:${which.uuid}`, label: line, kind: "critics" }), use, pictures, signal });
+    const answer = await talk({ row: stored, q: { critic: String(p.critic), point: point ?? null, question }, before, brain: gateway(who.token, team, { id: `asked:${which.uuid}`, label: line, kind: "critics" }), use, pictures, signal });
     await twice(() => cloud("reviews.answer", { ...which, id, answer }));
     return { answer };
   } catch (e) {

@@ -6,12 +6,12 @@ import { useMemo, useState, type ReactNode } from "react";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { DESK_WORDS } from "@/lib/desk-words";
 import { download } from "@/lib/download";
-import { about, when } from "@/lib/format";
+import { when } from "@/lib/format";
 import { useMac } from "@/lib/mac";
 import { useBelongsTo } from "@/lib/where";
 import { Button, ButtonLink, Empty, Menu, Notice, PageHeader, Scroll, Waiting, type IconName } from "@/ui/kit";
 import { spends, useApp } from "./app";
-import { HeldByChat, useChatOffer, whyStopped } from "./chat-app";
+import { HeldByChat, useAgainBy, whyStopped } from "./chat-app";
 import { dropWork, renameWork, resultsHref } from "./desk";
 import { ShareSheet } from "./made-page";
 import { atWork, DeleteAsk, RenameSheet } from "./made-rows";
@@ -60,14 +60,13 @@ export function WorkPage<Ask, Material, Body>(p: Page<Ask, Material, Body>) {
     </>
   );
 }
-/** Another try, by whoever had it. What a chat app was doing never goes on for credits unless that is chosen here, or said with its price where there is no choice. */
+/** Another try, by whoever had it. */
 function Again({ r }: { r: StoredWork }) {
-  const { team } = useApp(), { chat, sure, picker } = useChatOffer({ was: r.chat }), pays = sure && !chat && (r.chat !== null || picker !== null), { data: cost } = useData("desk.cost", pays ? { team, tool: r.tool, letters: Math.ceil((r.material?.length ?? 6000) / 1000) * 1000 } : null), { busy, error, act } = useAct();
+  const { team } = useApp(), { by, sure, pays, choice } = useAgainBy(r.chat), { data: cost } = useData("desk.cost", pays ? { team, tool: r.tool, letters: Math.ceil((r.material?.length ?? 6000) / 1000) * 1000 } : null), { busy, error, act } = useAct();
   return (
     <div className="flex flex-col gap-3">
-      {picker && <div className="flex items-center justify-between gap-4"><span className="font-medium">Done by</span>{picker()}</div>}
-      {chat ? <p className="text-meta text-fg-2">{chat} does it on your own plan. No credits are used.</p> : pays && <p className="text-meta text-fg-2">{cost === undefined ? "Working out the cost" : `It takes ${about(cost)}.`}</p>}
-      <div><Button kind="primary" disabled={busy || !sure} onClick={() => void act(async () => { await call("desk.again", { team, uuid: r.uuid, ...(chat ? { chat } : r.chat ? { credit: true } : {}) }); refresh("desk.get", "desk.list"); })}>Try again</Button></div>
+      {choice(cost)}
+      <div><Button kind="primary" disabled={busy || !sure} onClick={() => void act(async () => { await call("desk.again", { team, uuid: r.uuid, ...by }); refresh("desk.get", "desk.list"); })}>Try again</Button></div>
       {error && <Notice text={error} />}
     </div>
   );

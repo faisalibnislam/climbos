@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { connectedIn, describeConnection, type Link, type MacChatStatus } from "@/lib/chat-link";
+import { about } from "@/lib/format";
 import { askMac, useMac, type ChatCheck, type ChatTarget } from "@/lib/mac";
 import { Button, ButtonLink, Card, Copy, cx, Icon, Menu, Meter, Notice, Row, Select, Tip, Waiting } from "@/ui/kit";
 import { useApp } from "./app";
@@ -196,6 +197,20 @@ export function HeldByChat({ job, app, having, stop, changed }: { job: { uuid: s
       {error && <Notice text={error} />}
     </div>
   );
+}
+/**
+ * Another try of such work, by whoever had it (`was`, null for climbOS). `by` goes along with the try: what a chat app was doing never goes on for credits unless that is chosen here, or said with its price where there is no choice.
+ * `pays` says that the price is to be asked for, and `choice` is drawn above the button.
+ */
+export function useAgainBy(was: string | null) {
+  const { chat, sure, picker } = useChatOffer({ was }), pays = sure && !chat && (was !== null || picker !== null);
+  const choice = (cost: number | undefined) => (
+    <>
+      {picker && <div className="flex items-center justify-between gap-4"><span className="font-medium">Done by</span>{picker()}</div>}
+      {chat ? <p className="text-meta text-fg-2">{chat} does it on your own plan. No credits are used.</p> : pays && <p className="text-meta text-fg-2">{cost === undefined ? "Working out the cost" : `It takes ${about(cost)}.`}</p>}
+    </>
+  );
+  return { by: chat ? { chat } : was ? { credit: true as const } : {}, sure, pays, choice };
 }
 /** Why such work stopped. A browser isn't told of chat apps. */
 export const whyStopped = (error: string | null, chat: string | null, mac: boolean) => (error && (mac || !chat || !(error.includes(chat) || /chat app|Mac app|Local MCP/.test(error))) ? error : "This stopped before it was done.");
