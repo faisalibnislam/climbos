@@ -123,7 +123,7 @@ describe("everyday things in the runner", () => {
     expect(phone.scenes[0]!.html).toContain("lend you the car");
     expect(told(phone.asked)).toContain("my brother");
     expect(told(phone.asked)).not.toContain("The car");
-    expect(ids(phone.run)).toEqual(["messageLength"]);
+    expect(ids(phone.run)).toEqual(["messageLength", "leftovers"]);
     const letter = await play(setupFor(mail("message", "About Friday", text, { form: "email" })), {}, [press('a[href="/email"]'), leave]);
     reported(letter.run, "Would they do what it asks?");
     expect(paths(letter.run.visits[0]!)).toContain("/email");

@@ -377,7 +377,7 @@ describe("stripping", () => {
   test("the way to unsubscribe stays, without whom it is for", () => {
     const post = "List-Unsubscribe-Post: List-Unsubscribe=One-Click", web = "<https://climbos.invalid/unsubscribe>", mail = "<mailto:unsubscribe@climbos.invalid>";
     // What the unsubscribe check in the email package looks for.
-    const passes = (line: string) => /<\s*(?:https:\/\/|mailto:)[^>\s]+\s*>/i.test(line);
+    const passes = (line: string) => /<\s*(?:https:\/\/|mailto:)[^<>\s]+\s*>/i.test(line);
     for (const [was, is] of [
       ["<https://u-tok3n.larkfield.test/u/tok3n?e=owner%40example.test>", web], ["<mailto:leave-tok3n-owner=example.test@larkfield.test?subject=tok3n>", mail],
       ["<mailto:leave+tok3n@larkfield.test>,\r\n <https://larkfield.test/tok3n>", `${web}, ${mail}`], ["(tok3n) < HTTPS://larkfield.test/tok3n >", web],
@@ -389,7 +389,7 @@ describe("stripping", () => {
     }
     expect(text(stripEmail(bytes("Subject: Hi\r\nList-Unsubscribe-Post: tok3n\r\nList-Unsubscribe: \r\n\r\nWords")))).toBe("Subject: Hi\r\nTo: undisclosed-recipients:;\r\n\r\nWords");
     const checks = Object.values(import.meta.glob<string>("../../../packages/email/src/checks.ts", { query: "?raw", import: "default", eager: true }))[0]!;
-    expect(checks).toContain(String.raw`/<\s*(?:https:\/\/|mailto:)[^>\s]+\s*>/i.test(email.listUnsubscribe)`);
+    expect(checks).toContain(String.raw`/<\s*(?:https:\/\/|mailto:)[^<>\s]+\s*>/i.test(email.listUnsubscribe)`);
     expect(checks).toContain(String.raw`/List-Unsubscribe\s*=\s*One-Click/i.test(email.listUnsubscribePost`);
   });
   test("a reply still says it is one, without naming the email it answers", () => {
