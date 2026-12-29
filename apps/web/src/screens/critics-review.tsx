@@ -1,23 +1,26 @@
 "use client";
 // Marketing critics, one review: how far it is while they work, and then what to do first, where they disagree and what each of them said.
-import { criticOf, criticSaid, CRITICS_NOTE, type Advice, type CriticId, type CriticPoint, type ReviewAsk, type ReviewMaterial, type Take } from "@climbos/engine";
+import { criticOf, criticSaid, CRITICS_NOTE, pageSaid, reviewedWhat, shortAddress, shotName, shotSaid, type Advice, type CriticId, type CriticPoint, type ReviewAsk, type ReviewMaterial, type Take } from "@climbos/engine";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { download } from "@/lib/download";
 import { plural, when } from "@/lib/format";
 import { useBelongsTo } from "@/lib/where";
-import { Button, ButtonLink, cx, Empty, Icon, Menu, Meter, Notice, PageHeader, PANEL, Scroll, Tag, Waiting, type IconName } from "@/ui/kit";
+import { Button, ButtonLink, cx, Empty, Icon, Menu, Meter, Notice, PageHeader, PANEL, Scroll, Tag, textLink, Waiting, type IconName } from "@/ui/kit";
 import { spends, useApp } from "./app";
 import { CriticFace } from "./critics";
 import { DeleteReview, RenameReview } from "./critics-list";
-import { draftOf, FORMS, reviewDraft } from "./critics-new";
+import { addToDraft, draftOf, reviewDraft } from "./critics-new";
 import { DoFirst, goTo, PART, ShareSheet } from "./made-page";
 import { atWork } from "./made-rows";
 
 type Stored = NonNullable<Answer<"reviews.get">>;
 const H = PART, titleOf = (id: string) => criticOf(id)?.title ?? id, nameOf = (id: string) => criticOf(id)?.name ?? id;
-const kindSaid = (ask: ReviewAsk) => (ask.kind === "page" ? "Web page" : ask.kind === "question" ? "Question" : FORMS.find((f) => f.id === ask.form)!.title);
+const kindSaid = (ask: ReviewAsk) => reviewedWhat({ ask });
+const materialIn = (r: Stored) => JSON.parse(r.material ?? "{}") as Partial<ReviewMaterial>;
+/** Whether something of it is read from the web first. */
+const reads = (ask: ReviewAsk) => ask.kind === "page" || Boolean(ask.rivals?.length) || (ask.kind !== "question" && Boolean(ask.leadsTo));
 
 export function ReviewPage({ id }: { id: string }) {
   const { team, role } = useApp(), { data: r, error: lost } = useData("reviews.get", { team, uuid: id }, (d) => (!d || atWork(d) ? 2000 : 0)), router = useRouter(), [sheet, setSheet] = useState<"rename" | "delete" | "share" | null>(null), { busy, error, act } = useAct();
@@ -25,7 +28,9 @@ export function ReviewPage({ id }: { id: string }) {
   if (lost) return <Empty fill icon="circle-exclamation" title={lost.code === "not_found" ? "This review isn’t here" : "The review can’t be opened"} text={lost.code === "not_found" ? "It was deleted, or it belongs to another team." : lost.message}><ButtonLink href="/app/critics/reviews">All reviews</ButtonLink></Empty>;
   if (!r) return <div className="p-gutter"><Waiting text="Opening the review" /></div>;
   const ask = JSON.parse(r.ask) as ReviewAsk, done = r.status === "done", file = (format: "pdf" | "html") => void act(() => download(`/api/critics/${id}?team=${team}&format=${format}&zone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`, `${r.title.replace(/[/\\:]/g, "-")} review.${format}`));
-  const again = () => { reviewDraft.now = draftOf(ask, r.seats as CriticId[], r.host); reviewDraft.team = team; router.push("/app/critics/new"); };
+  const again = () => { reviewDraft.now = draftOf(ask, r.seats as CriticId[], r.host); reviewDraft.team = team; router.push("/app/critics/new"); if (ask.kind === "picture") void bring(); };
+  /** The pictures of this review as files of the next one. They upload like any other, and one that can't be fetched is simply missing in the form. */
+  const bring = async () => { const files = await Promise.all((materialIn(r!).shots ?? []).filter((s) => s.device === "picture").map(async (s) => { const got = await fetch(`/api/critics/${id}/${s.id}?team=${team}`).catch(() => null); return got?.ok ? [new File([await got.blob()], `${shotName(s)}.jpg`, { type: "image/jpeg" })] : []; })); addToDraft(team, files.flat()); };
   return (
     <>
       <PageHeader title={r.title} subtitle={`${kindSaid(ask)} · ${when(r.createdAt)}${r.by ? ` · ${r.by}` : ""}`}>
@@ -49,8 +54,8 @@ export function ReviewPage({ id }: { id: string }) {
 
 /** While it goes on, and when it stopped. */
 function Work({ r, ask }: { r: Stored; ask: ReviewAsk }) {
-  const { team, role } = useApp(), { busy, error, act } = useAct(), have = new Set(r.takes.map((t) => t.critic)), n = have.size, all = r.seats.length, stopped = r.status === "stopped", page = ask.kind === "page", steps = all + 1 + (page ? 1 : 0), at = n + (page && r.material ? 1 : 0);
-  const doing = page && !r.material ? "Opening the page on a computer and a phone" : n < all ? (n ? `${n} of ${all} critics have answered` : "The first critic is reading") : "Writing the recommendation";
+  const { team, role } = useApp(), { busy, error, act } = useAct(), have = new Set(r.takes.map((t) => t.critic)), n = have.size, all = r.seats.length, stopped = r.status === "stopped", page = reads(ask), steps = all + 1 + (page ? 1 : 0), at = n + (page && r.material ? 1 : 0);
+  const doing = page && !r.material ? (ask.kind !== "page" ? "Reading the pages" : ask.pages?.length || ask.rivals?.length ? `Opening the page${ask.pages?.length ? `, its other pages${ask.rivals?.length ? " and the rivals" : ""}` : " and the rivals"}` : "Opening the page on a computer and a phone") : n < all ? (n ? `${n} of ${all} critics have answered` : "The first critic is reading") : "Writing the recommendation";
   const go = (without?: true) => void act(async () => { await call("critics.again", { team, uuid: r.uuid, ...(without ? { without } : {}) }); refresh("reviews.get", "reviews.list"); });
   return (
     <div className="mx-auto flex max-w-[640px] flex-col gap-6 pt-4">
@@ -69,11 +74,12 @@ function Work({ r, ask }: { r: Stored; ask: ReviewAsk }) {
 }
 
 function Result({ r, ask }: { r: Stored; ask: ReviewAsk }) {
-  const takes = useMemo(() => r.takes.map((t) => JSON.parse(t.body) as Take), [r.takes]), v = JSON.parse(r.advice!) as Advice, m = JSON.parse(r.material ?? "{}") as Partial<ReviewMaterial>, [open, setOpen] = useState<string>(takes[0]?.critic ?? ""), t = takes.find((x) => x.critic === open) ?? takes[0]!;
+  const takes = useMemo(() => r.takes.map((t) => JSON.parse(t.body) as Take), [r.takes]), v = JSON.parse(r.advice!) as Advice, m = materialIn(r), [open, setOpen] = useState<string>(takes[0]?.critic ?? ""), t = takes.find((x) => x.critic === open) ?? takes[0]!;
   const show = (critic: string, point?: number) => { setOpen(critic); goTo(point ? `point-${critic}-${point}` : "each-critic"); };
   const rests = v.rests_on.map((ref) => { const [critic, n] = ref.split(" "); return { critic: critic!, n: Number(n) }; }).filter((x, i, all) => all.findIndex((y) => y.critic === x.critic) === i);
   return (
     <div className="flex flex-col gap-5">
+      {m.missed && <Notice tone="amber" text={`${m.missed.map((x) => `${shortAddress(x.url)} couldn’t be read. ${x.why}`).join(" ")} The critics went on without ${m.missed.length > 1 ? "them" : "it"}.`} />}
       <DoFirst v={v}>{rests.map((x) => <Button key={`${x.critic}${x.n}`} size="small" kind="ghost" aria-label={`${criticSaid(x.critic)}, point ${x.n}`} onClick={() => show(x.critic, x.n)}><CriticFace id={x.critic} size={18} />From {nameOf(x.critic)}</Button>)}</DoFirst>
       <section className={PANEL}><h2 className={H}>Where they disagree</h2>
         {v.disagreements.length ? <ul className="divide-y divide-line-2">{v.disagreements.map((d) => <li key={d.topic} className="flex flex-col gap-2.5 py-4 last:pb-0"><h3 className="text-title">{d.topic}</h3>
@@ -87,7 +93,7 @@ function Result({ r, ask }: { r: Stored; ask: ReviewAsk }) {
       <section id="each-critic" tabIndex={-1} className={PANEL}><h2 className={H}>What each critic said</h2>
         <div className="mt-4 grid gap-4 @min-[820px]/page:grid-cols-[260px_minmax(0,1fr)]">
           <ul aria-label="Critics" className="flex flex-col gap-1 @max-[820px]/page:-mx-1 @max-[820px]/page:flex-row @max-[820px]/page:overflow-x-auto @max-[820px]/page:p-1">{takes.map((x) => <li key={x.critic} className="@max-[820px]/page:shrink-0"><button type="button" aria-current={x === t || undefined} onClick={() => setOpen(x.critic)} className={cx("flex min-h-11 w-full items-start gap-2.5 rounded-control px-3 py-2.5 text-left @max-[820px]/page:items-center", x === t ? "bg-press" : "hover:bg-hover")}><CriticFace id={x.critic} size={32} /><span className="min-w-0"><span className="block font-medium">{nameOf(x.critic)}</span><span className="block text-meta text-fg-2">{titleOf(x.critic)}</span><span className="line-clamp-2 text-meta text-fg-2 @max-[820px]/page:hidden">{x.first}</span></span></button></li>)}</ul>
-          <TakeOf t={t} r={r} />
+          <TakeOf t={t} r={r} m={m} />
         </div>
       </section>
       <LookedAt r={r} ask={ask} m={m} />
@@ -95,8 +101,8 @@ function Result({ r, ask }: { r: Stored; ask: ReviewAsk }) {
     </div>
   );
 }
-function TakeOf({ t, r }: { t: Take; r: Stored }) {
-  const { team } = useApp(), group = (kind: CriticPoint["kind"]) => t.points.map((p, i) => ({ p, n: i + 1 })).filter((x) => x.p.kind === kind);
+function TakeOf({ t, r, m }: { t: Take; r: Stored; m: Partial<ReviewMaterial> }) {
+  const { team } = useApp(), called = (id: string) => pageSaid(m, id), shot = (id: string) => shotName(m.shots?.find((s) => s.id === id) ?? { id, device: "desktop" }).toLowerCase(), group = (kind: CriticPoint["kind"]) => t.points.map((p, i) => ({ p, n: i + 1 })).filter((x) => x.p.kind === kind);
   return (
     <article aria-label={criticSaid(t.critic)} className="min-w-0 rounded-card border border-line-2 bg-surface p-5 @max-[640px]/page:p-4">
       <div className="flex items-center gap-3"><CriticFace id={t.critic} size={48} /><div className="min-w-0"><h3 className="text-title">{nameOf(t.critic)}</h3><p className="text-fg-2">{titleOf(t.critic)}</p></div></div><p className="mt-3 max-w-[72ch] text-pretty text-[15px] leading-[22px]">{t.verdict}</p>
@@ -106,26 +112,30 @@ function TakeOf({ t, r }: { t: Take; r: Stored }) {
           <p className="flex gap-2 font-semibold"><Icon name={kind === "change" ? "pen" : "circle-check"} size={13} className={cx("mt-[3px]", kind === "change" ? "text-fg-2" : "text-sage")} />{p.title}</p>
           <p className="max-w-[72ch] text-pretty">{p.why}</p><p className="max-w-[72ch] text-pretty"><span className="font-medium">{kind === "change" ? "Do:" : "How to keep it:"}</span> {p.do}</p>
           {p.quote && <blockquote className="max-w-[72ch] border-l-2 border-line-3 pl-3 text-fg-2">“{p.quote}”</blockquote>}
-          {p.screen && r.shots.includes(p.screen) && <a href={`/api/critics/${r.uuid}/${p.screen}?team=${team}`} target="_blank" rel="noreferrer" className="inline-flex min-h-6 w-fit items-center gap-1.5 rounded-tiny text-meta text-sage hover:underline"><Icon name="image" size={12} />See screen {p.screen.slice(1)}</a>}
+          {p.where && called(p.where) && <p className="break-all text-meta text-fg-2">On {called(p.where)}</p>}
+          {p.against && <blockquote className="max-w-[72ch] border-l-2 border-line-3 pl-3 text-fg-2"><span className="font-medium">{called(p.against.rival) ?? "A rival"} says</span> “{p.against.quote}”</blockquote>}
+          {p.screen && r.shots.includes(p.screen) && <a href={`/api/critics/${r.uuid}/${p.screen}?team=${team}`} target="_blank" rel="noreferrer" className="inline-flex min-h-6 w-fit items-center gap-1.5 rounded-tiny text-meta text-sage hover:underline"><Icon name="image" size={12} />See {shot(p.screen)}</a>}
         </li>)}</ul></div>)}
     </article>
   );
 }
 function LookedAt({ r, ask, m }: { r: Stored; ask: ReviewAsk; m: Partial<ReviewMaterial> }) {
-  const { team } = useApp(), shots = (m.shots ?? []).filter((s) => r.shots.includes(s.id));
+  const { team } = useApp(), words = ask.kind === "page" ? "" : ask.kind === "question" ? ask.question : ask.text ?? "", side = [...(ask.kind === "page" ? (m.pages ?? []).map((p) => p.url) : [])], leads = ask.kind === "page" ? undefined : m.pages?.[0]?.url;
+  const shots = [...(m.shots ?? []).filter((s) => r.shots.includes(s.id)).map((s) => ({ id: s.id, said: shotSaid(s, m) })), ...(m.rivals ?? []).filter((x) => r.shots.includes(x.id)).map((x) => ({ id: x.id, said: `${shortAddress(x.url)}, computer` }))];
   return (
     <section className={PANEL}><h2 className={H}>What they looked at</h2>
-      {ask.kind === "page" ? <p className="mt-1 break-all text-fg-2">{m.url ?? ask.url}</p> : <p className="mt-2.5 max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-control border border-line-2 bg-surface p-4" tabIndex={0}>{ask.kind === "text" ? ask.text : ask.question}</p>}
+      {ask.kind === "page" ? <p className="mt-1 break-all text-fg-2">{m.url ?? ask.url}</p> : words && <p className="mt-2.5 max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-control border border-line-2 bg-surface p-4" tabIndex={0}>{words}</p>}
+      {([["More pages", side], ["Leads to", leads ? [leads] : []], ["Rivals", (m.rivals ?? []).map((x) => x.url)]] as const).map(([name, all]) => all.length > 0 && <p key={name} className="mt-2.5 break-words"><span className="font-medium">{name}:</span> {all.map((url, n) => <span key={url}>{n > 0 && ", "}<a href={url} target="_blank" rel="noreferrer nofollow" className={textLink}>{shortAddress(url)}</a></span>)}</p>)}
       {ask.about && <p className="mt-2.5 max-w-[76ch] text-pretty"><span className="font-medium">Background:</span> {ask.about}</p>}
       {ask.brief && <details className="mt-2.5"><summary className="cursor-pointer font-medium">Read with the business brief, as it was then</summary><p className="mt-2 max-w-[76ch] whitespace-pre-line text-pretty">{ask.brief}</p></details>}
       {shots.length > 0 && <ul className="mt-3.5 flex items-start gap-4 overflow-x-auto pb-1">{shots.map((s) => <li key={s.id} className="shrink-0"><a href={`/api/critics/${r.uuid}/${s.id}?team=${team}`} target="_blank" rel="noreferrer" className="block rounded-control">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={`/api/critics/${r.uuid}/${s.id}?team=${team}`} alt={`Screen ${s.id.slice(1)}, ${s.device === "phone" ? "on a phone" : "on a computer"}`} loading="lazy" className="h-48 w-auto rounded-control border border-line-2 bg-surface" /><span className="mt-1.5 block text-meta text-fg-2">Screen {s.id.slice(1)}, {s.device === "phone" ? "phone" : "computer"}</span></a></li>)}</ul>}
+        <img src={`/api/critics/${r.uuid}/${s.id}?team=${team}`} alt={s.said} loading="lazy" className="h-48 w-auto rounded-control border border-line-2 bg-surface" /><span className="mt-1.5 block max-w-[300px] break-words text-meta text-fg-2">{s.said}</span></a></li>)}</ul>}
     </section>
   );
 }
 function ShareReview({ r, onClose }: { r: Stored; onClose: () => void }) {
-  const ask = JSON.parse(r.ask) as ReviewAsk, /** What the critics were told besides, which a link leaves out. */ unseen = [...(ask.about ? ["background"] : []), ...(ask.brief ? ["business brief"] : [])], many = unseen.length > 1, { team } = useApp(), { busy, error, act } = useAct();
+  const ask = JSON.parse(r.ask) as ReviewAsk, /** What the critics were told besides, which a link leaves out. */ unseen = [...(ask.about ? ["background"] : []), ...(ask.brief ? ["business brief"] : [])], many = unseen.length > 1, notes = [...(unseen.length ? [`Your ${unseen.join(" and your ")} ${many ? "aren’t" : "isn’t"} shown, but the critics read ${many ? "them" : "it"} and may mention what ${many ? "they say" : "it says"}.`] : []), ...(ask.rivals?.length ? ["Rivals are named and quoted, without their screens."] : [])], { team } = useApp(), { busy, error, act } = useAct();
   return <ShareSheet what="review" sees="They see the whole review and what was reviewed, without its cost or your team." share={r.share} busy={busy} error={error} onClose={onClose} turn={(on) => void act(async () => { await call("reviews.share", { team, uuid: r.uuid, on }); refresh("reviews.get"); })}
-    note={unseen.length ? `Your ${unseen.join(" and your ")} ${many ? "aren’t" : "isn’t"} shown, but the critics read ${many ? "them" : "it"} and may mention what ${many ? "they say" : "it says"}.` : null} />;
+    note={notes.join(" ") || null} />;
 }
