@@ -34,6 +34,8 @@ export const LIMITS = { subject: 120, heading: 90, message: 1200, button: 30, in
 /** The pictures of a look. `wide` is the horizontal logo; the dark ones are for dark backgrounds. */
 export const PICTURES = ["wide", "wideDark", "square", "squareDark", "banner", "icon", "preview"] as const;
 export type Picture = (typeof PICTURES)[number];
+/** What is known of a kept picture without looking at it: its size, and its color on average. No color for one with a background of its own. */
+export type Drawn = { width: number; height: number; shade?: string };
 
 const HEX = /^#[0-9a-f]{6}(?!\n)$/i;
 /** What emails and pages look like today, in the team's color. */
@@ -110,6 +112,9 @@ const light = (hex: string) => { const [r, g, b] = [1, 3, 5].map((i) => { const 
 export const contrast = (a: string, b: string) => { const [x, y] = [light(a), light(b)]; return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 /** Black or white words, whichever read better on this color. */
 export const readable = (ground: string): "#161815" | "#ffffff" => (contrast("#161815", ground) > contrast("#ffffff", ground) ? "#161815" : "#ffffff");
+
+/** The first color with this share of the second in it, for quiet words and thin lines that fit both. */
+export const mix = (a: string, b: string, share: number) => `#${[1, 3, 5].map((i) => { const [x, y] = [a, b].map((c) => parseInt(c.slice(i, i + 2), 16)) as [number, number]; return Math.round(x + (y - x) * share).toString(16).padStart(2, "0"); }).join("")}`;
 
 const AFTER = { serif: ["Georgia", "Times New Roman", "serif"], sans: ["Arial", "Helvetica", "sans-serif"], mono: ["Courier New", "Courier", "monospace"] } as const;
 /** A CSS font-family with what to use where the font doesn't load, as in Gmail and Outlook. `usual` is the family the medium uses by itself, and `own` the name of the team's file. In single quotes, so it fits a style attribute. */

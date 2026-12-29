@@ -24,7 +24,8 @@ import { eraseTeam as eraseReviews } from "./reviews";
 import { eraseWorks } from "./works";
 import { endAccessBy } from "./appAccess";
 import { forgetLinks } from "./listen";
-import { brandingOf, filesOf } from "./looks";
+import { brandingOf, filesOf, withDrawn } from "./looks";
+import { drawn } from "./schema";
 import { eraseSome } from "./askFiles";
 import { eraseAsset } from "./workFiles";
 import { tally } from "./days";
@@ -309,12 +310,12 @@ export const logoUploadUrl = internalMutation({
 });
 /** The web server checks and re-encodes the picture before it gets here. */
 export const setLogo = internalMutation({
-  args: { token: v.string(), team: v.id("teams"), logo: v.union(v.id("_storage"), v.null()) },
+  args: { token: v.string(), team: v.id("teams"), logo: v.union(v.id("_storage"), v.null()), drawn: v.optional(v.object(drawn)) },
   handler: async (ctx, args) => {
     const { team } = await member(ctx, args.token, args.team, "admin");
     const b = brandingOf(team);
     if (b.logo) await ctx.storage.delete(b.logo);
-    await ctx.db.patch(team._id, { updatedAt: Date.now(), branding: { ...b, logo: args.logo ?? undefined } });
+    await ctx.db.patch(team._id, { updatedAt: Date.now(), branding: { ...b, logo: args.logo ?? undefined, drawn: withDrawn(b, "wide", args.logo ? args.drawn : undefined) } });
   },
 });
 

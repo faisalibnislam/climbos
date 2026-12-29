@@ -1,6 +1,6 @@
 // A team's own look: what may be set, what is dropped, cut or refused, and the helpers every email and page shares.
 import { describe, expect, test } from "vitest";
-import { BLANKS, cleanLook, contrast, fill, FONTS, LIMITS, LookError, PICTURES, readable, stack, usualLook, type Look } from "../src/brand.ts";
+import { BLANKS, cleanLook, contrast, fill, FONTS, LIMITS, LookError, mix, PICTURES, readable, stack, usualLook, type Look } from "../src/brand.ts";
 
 const usual = usualLook("#1F6FEB");
 const refused = (part: unknown) => { try { cleanLook(part, usual); return "ok"; } catch (e) { expect(e).toBeInstanceOf(LookError); return (e as Error).message; } };
@@ -109,6 +109,10 @@ describe("words on a color", () => {
     expect(["#ffffff", "#ffff00", "#c3ef88", "#ff8800"].map(readable)).toEqual(Array(4).fill("#161815")); expect(["#000000", "#112233", "#4d6043", "#1f3fae"].map(readable)).toEqual(Array(4).fill("#ffffff"));
     for (let n = 0; n < 256; n++) { const g = `#${n.toString(16).padStart(2, "0").repeat(3)}`; expect(contrast(readable(g), g)).toBe(Math.max(contrast("#161815", g), contrast("#ffffff", g))); }
   });
+});
+
+test("two colors mixed, for the quiet words and lines between them", () => {
+  expect([0, 1, 0.5, 0.25].map((share) => mix("#000000", "#ffffff", share))).toEqual(["#000000", "#ffffff", "#808080", "#404040"]); expect(mix("#FF0000", "#0000ff", 0.5)).toBe("#800080");
 });
 
 describe("blanks", () => {

@@ -19,7 +19,7 @@ const team = async (t: T, email = "ann@x.test") => { const ann = await join(t, e
 describe("the look", () => {
   test("a team that set none has none, and Settings shows what is used today", async () => {
     const t = start(), ann = await team(t);
-    expect(await brand(t, ann)).toEqual({ company: "Acme", color: "#112233", website: "https://acme.example", footer: "", logo: null, look: null, pictures: {}, fonts: {} });
+    expect(await brand(t, ann)).toEqual({ company: "Acme", color: "#112233", website: "https://acme.example", footer: "", logo: null, look: null, pictures: {}, drawn: {}, fonts: {} });
     expect(await look(t, ann)).toEqual({ on: true, company: "Acme", color: "#112233", website: "https://acme.example", footer: "", look: usualLook("#112233"), pictures: {}, fonts: {}, wordings: {} });
     // Also before it ever touched its branding.
     const bob = await join(t, "bob@x.test"); expect(await brand(t, bob)).toBeNull(); expect(await look(t, bob)).toMatchObject({ on: false, company: "bob@x.test", look: usualLook("#4b7f0f") });
@@ -89,6 +89,15 @@ describe("pictures", () => {
     const t = start(), ann = await team(t); await t.mutation(i.looks.set, { ...at(ann), part: { corners: 0 } });
     for (const picture of ["square", "banner"] as const) await t.mutation(i.looks.setPicture, { ...at(ann), picture, file: await file(t) });
     expect(Object.keys((await brand(t, ann))!.pictures).sort()).toEqual(["banner", "square"]); expect((await brand(t, ann))!.look!.corners).toBe(0);
+  });
+  test("its size and color are kept with it, and go or change when it does", async () => {
+    const t = start(), ann = await team(t), drawn = { width: 600, height: 100, shade: "#ffffff" }, now = async () => (await brand(t, ann))!.drawn;
+    const put = async (picture: (typeof PICTURES)[number], more: object) => t.mutation(i.looks.setPicture, { ...at(ann), picture, file: await file(t), ...more });
+    await put("wide", { drawn }); await put("square", { drawn: { width: 50, height: 50 } }); expect(await now()).toEqual({ wide: drawn, square: { width: 50, height: 50 } });
+    await put("wide", {}); expect(await now()).toEqual({ square: { width: 50, height: 50 } });
+    await t.mutation(i.teams.setLogo, { ...at(ann), logo: await file(t), drawn }); await t.mutation(i.looks.setPicture, { ...at(ann), picture: "square", file: null }); expect(await now()).toEqual({ wide: drawn });
+    await t.mutation(i.teams.setLogo, { ...at(ann), logo: await file(t) }); expect(await now()).toEqual({});
+    expect(await said(put("wide", { drawn: { ...drawn, shade: "red;x" } }))).toBe("invalid: That picture can’t be kept.");
   });
   test("only a picture the web server drew is kept", async () => {
     const t = start(), ann = await team(t), put = async (f: Id<"_storage">) => said(t.mutation(i.looks.setPicture, { ...at(ann), picture: "square", file: f })), NO = "invalid: That picture can’t be kept.";

@@ -6,7 +6,7 @@ vi.mock("server-only", () => ({}));
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const calls: [string, Any][] = [], sent: { url: string; type: string; body: Buffer }[] = [];
 vi.mock("./cloud", async (original) => ({ ...(await original<object>()), cloud: async (name: string, args: Any) => { calls.push([name, args]); return name === "teams.logoUploadUrl" ? "https://store.invalid/up" : null; } }));
-const { drawPicture, readFont } = await import("./look-files"), { custom } = await import("./actions");
+const { drawPicture, readFont, seen } = await import("./look-files"), { custom } = await import("./actions");
 beforeEach(() => {
   calls.length = 0; sent.length = 0;
   vi.stubGlobal("fetch", async (url: string, o: { headers: Record<string, string>; body: Uint8Array }) => { if (!String(url).startsWith("https://store.invalid/")) throw new Error(`asked for ${url}`); sent.push({ url, type: o.headers["content-type"]!, body: Buffer.from(o.body) }); return Response.json({ storageId: "file1" }); });
@@ -40,6 +40,18 @@ describe("a picture", () => {
   });
 });
 
+describe("what an email has to know of a picture, since it can't look at it", () => {
+  const word = (color: string) => svg(`<rect x="50" y="20" width="200" height="60" fill="${color}"/>`), of = async (raw: Buffer) => seen(await drawPicture(raw, "wide"));
+  test("its size, and its color where it shows", async () => {
+    expect(await of(word("#ffffff"))).toEqual({ width: 1200, height: 400, shade: "#ffffff" }); expect((await of(word("#112233"))).shade).toBe("#112233");
+    // Half white and half black is neither.
+    expect((await of(svg('<rect x="50" y="20" width="100" height="60" fill="#fff"/><rect x="150" y="20" width="100" height="60" fill="#000"/>'))).shade).toMatch(/^#(7|8)/);
+  });
+  test("no color for one that brings its own background, or that shows nothing", async () => {
+    expect(await of(await plain(300, 100).jpeg().toBuffer())).toEqual({ width: 300, height: 100 }); expect(await of(svg(""))).toEqual({ width: 1200, height: 400 });
+  });
+});
+
 describe("a font", () => {
   const starts = (hex: string) => Buffer.concat([Buffer.from(hex, "hex"), Buffer.alloc(100)]);
   test("is known by its first bytes, not its name", () => { expect(["774f4632", "774f4646", "00010000", "4f54544f"].map((h) => readFont(starts(h)))).toEqual(["font/woff2", "font/woff", "font/ttf", "font/otf"]); });
@@ -53,9 +65,12 @@ describe("saving", () => {
   const ask = { token: "t", request: new Request("https://climbos.test") } as never, team = "team1" as never, font = Buffer.concat([Buffer.from("wOF2"), Buffer.alloc(20)]).toString("base64");
   test("a picture is stored as a PNG and put in its place, and null takes it away", async () => {
     await custom["look.picture"](ask, { team, picture: "banner", file: (await plain(20, 10).jpeg().toBuffer()).toString("base64") });
-    expect(sent.map((s) => s.type)).toEqual(["image/png"]); expect(calls).toEqual([["teams.logoUploadUrl", { token: "t", team }], ["looks.setPicture", { token: "t", team, picture: "banner", file: "file1" }]]);
+    expect(sent.map((s) => s.type)).toEqual(["image/png"]); expect(calls).toEqual([["teams.logoUploadUrl", { token: "t", team }], ["looks.setPicture", { token: "t", team, picture: "banner", file: "file1", drawn: { width: 20, height: 10 } }]]);
     calls.length = 0; await custom["look.picture"](ask, { team, picture: "banner", file: null }); expect(calls).toEqual([["looks.setPicture", { token: "t", team, picture: "banner", file: null }]]);
     expect(await no(custom["look.picture"](ask, { team, picture: "logo" as never, file: "" }))).toBe("That picture has no place.");
+  });
+  test("the logo that is set the old way is measured too", async () => {
+    await custom["logo.save"](ask, { team, picture: (await plain(20, 10).png().toBuffer()).toString("base64") }); expect(calls.at(-1)).toEqual(["teams.setLogo", { token: "t", team, logo: "file1", drawn: { width: 20, height: 10 } }]);
   });
   test("a font needs somebody to say that the team may use it", async () => {
     for (const may of [undefined, false, "true"]) expect(await no(custom["look.font"](ask, { team, part: "text", file: font, name: "Acme.woff2", may: may as never }))).toBe("Tick that your team may use this font first."); expect([calls, sent]).toEqual([[], []]);

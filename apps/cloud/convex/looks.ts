@@ -1,11 +1,12 @@
 // A team's own look on what people outside climbOS see: its emails, shared pages and files. What may be set, and its limits, are in packages/engine/src/brand.ts.
 // Owners and admins change it, everyone in the team sees it. The web server draws each picture again and checks each font before it gets here.
 import { v } from "convex/values";
-import { cleanLook, EMAILS, type EmailKind, fontName, LIMITS, type Look, LookError, type Picture, PICTURES, tidy, usualLook, type Wording } from "@climbos/engine/brand";
+import { cleanLook, type Drawn, EMAILS, type EmailKind, fontName, LIMITS, type Look, LookError, type Picture, PICTURES, tidy, usualLook, type Wording } from "@climbos/engine/brand";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { member } from "./access";
 import { fail } from "./lib";
+import { drawn } from "./schema";
 
 type Branding = NonNullable<Doc<"teams">["branding"]>;
 type FontPart = "heading" | "text";
@@ -40,9 +41,9 @@ async function picturesOf(ctx: QueryCtx, b: Branding): Promise<Partial<Record<Pi
   return out;
 }
 type Font = { url: string; name: string };
-export type Dress = { look: Look | null; pictures: Partial<Record<Picture, string>>; fonts: Partial<Record<FontPart, Font>> };
+export type Dress = { look: Look | null; pictures: Partial<Record<Picture, string>>; /** Their sizes and colors, where they are known. */ drawn: Partial<Record<Picture, Drawn>>; fonts: Partial<Record<FontPart, Font>> };
 /** Of a team without branding. */
-export const UNDRESSED: Dress = { look: null, pictures: {}, fonts: {} };
+export const UNDRESSED: Dress = { look: null, pictures: {}, drawn: {}, fonts: {} };
 async function fontsOf(ctx: QueryCtx, b: Branding, parts: readonly FontPart[]): Promise<Partial<Record<FontPart, Font>>> {
   const out: Partial<Record<FontPart, Font>> = {};
   for (const part of parts) { const f = b.fonts?.[part], url = f && (await ctx.storage.getUrl(f.file)); if (url) out[part] = { url, name: f.name }; }
@@ -51,7 +52,7 @@ async function fontsOf(ctx: QueryCtx, b: Branding, parts: readonly FontPart[]): 
 /** What an email or a page needs beside the name and color. `look` is null for a team that never changed anything: it gets what everyone got before there was a look. Only fonts that are in use come along. */
 export async function dressOf(ctx: QueryCtx, b: Branding): Promise<Dress> {
   const look = b.look ? lookOf(b) : null;
-  return { look, pictures: await picturesOf(ctx, b), fonts: await fontsOf(ctx, b, (["heading", "text"] as const).filter((part) => look?.[part] === "own")) };
+  return { look, pictures: await picturesOf(ctx, b), drawn: b.drawn ?? {}, fonts: await fontsOf(ctx, b, (["heading", "text"] as const).filter((part) => look?.[part] === "own")) };
 }
 /** Every stored file of a team's branding. */
 export const filesOf = (b: Branding | undefined): Id<"_storage">[] => [b?.logo, ...Object.values(b?.pictures ?? {}), b?.fonts?.heading?.file, b?.fonts?.text?.file].filter((f) => f !== undefined);
@@ -88,17 +89,24 @@ async function check(ctx: MutationCtx, id: Id<"_storage">, type: string, most: n
   const file = await ctx.db.system.get(id);
   if (!file || (file.contentType !== undefined && !file.contentType.startsWith(type)) || file.size > most) fail("invalid", message);
 }
+/** What is known of the pictures once this one has changed. */
+export function withDrawn(b: Branding, picture: Picture, now: Drawn | undefined): Branding["drawn"] {
+  if (now && !(now.width > 0 && now.height > 0 && (now.shade === undefined || /^#[0-9a-f]{6}$/.test(now.shade)))) fail("invalid", "That picture can’t be kept.");
+  const { [picture]: _, ...rest } = b.drawn ?? {}, all = { ...rest, ...(now ? { [picture]: now } : {}) };
+  return Object.keys(all).length ? all : undefined;
+}
 const drop = async (ctx: MutationCtx, old: Id<"_storage"> | undefined, next: Id<"_storage"> | undefined) => { if (old && old !== next) await ctx.storage.delete(old); };
 
 /** Sets or removes a picture. The old file is deleted. `wide` is the logo that `teams.setLogo` sets too. */
 export const setPicture = internalMutation({
-  args: { ...target, picture: v.union(v.literal("wide"), v.literal("wideDark"), v.literal("square"), v.literal("squareDark"), v.literal("banner"), v.literal("icon"), v.literal("preview")), file: v.union(v.id("_storage"), v.null()) },
+  args: { ...target, picture: v.union(v.literal("wide"), v.literal("wideDark"), v.literal("square"), v.literal("squareDark"), v.literal("banner"), v.literal("icon"), v.literal("preview")), file: v.union(v.id("_storage"), v.null()), drawn: v.optional(v.object(drawn)) },
   returns: v.null(),
   handler: async (ctx, args) => {
     const { team } = await member(ctx, args.token, args.team, "admin"), b = brandingOf(team), { picture } = args, file = args.file ?? undefined;
     if (file) await check(ctx, file, "image/png", MOST_PICTURE, "That picture can’t be kept.");
     await drop(ctx, picture === "wide" ? b.logo : b.pictures?.[picture], file);
-    await save(ctx, team._id, picture === "wide" ? { ...b, logo: file } : { ...b, pictures: { ...b.pictures, [picture]: file } });
+    const next = { ...b, drawn: withDrawn(b, picture, file && args.drawn) };
+    await save(ctx, team._id, picture === "wide" ? { ...next, logo: file } : { ...next, pictures: { ...b.pictures, [picture]: file } });
     return null;
   },
 });

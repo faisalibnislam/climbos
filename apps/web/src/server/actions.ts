@@ -43,7 +43,7 @@ import { draftFor } from "./brief";
 import { askingCost, askOne, reviewAgain, reviewCost, startReview, type StartReview } from "./critics";
 import { startWork, workAgain, workCost, type StartWork } from "./works";
 import { type Picture, PICTURES } from "@climbos/engine/brand";
-import { drawPicture, readFont } from "./look-files";
+import { drawPicture, readFont, seen } from "./look-files";
 
 export const direct = [
   "auth.changePassword", "auth.finish", "auth.beginTotp", "auth.confirmTotp", "auth.turnOffTotp", "auth.proveByPassword", "auth.sendProof", "auth.proveByCode", "auth.checkSecond", "auth.renewRecovery", "auth.me", "auth.seen", "auth.sessions", "auth.endSession", "auth.rename", "auth.chooseTeam",
@@ -488,13 +488,16 @@ export const custom = {
     })().catch(() => { throw new CloudError("invalid", "Use a PNG, JPEG or WebP picture."); });
     const sent = await fetch(url, { method: "POST", headers: { "content-type": "image/png" }, body: new Uint8Array(png) });
     if (!sent.ok) throw new CloudError("server", "The logo couldn’t be saved. Try again.");
-    await cloud("teams.setLogo", { token, team, logo: ((await sent.json()) as { storageId: NonNullable<Args<"web", "teams.setLogo">["logo"]> }).storageId });
+    await cloud("teams.setLogo", { token, team, logo: ((await sent.json()) as { storageId: NonNullable<Args<"web", "teams.setLogo">["logo"]> }).storageId, drawn: await seen(png) });
   },
   /** A picture of the team's own look, or null to remove it. */
   "look.picture": async (a: Ask, p: { team: Team; picture: Picture; /** Base64. */ file: string | null }) => {
     const token = signedIn(a), { team, picture } = p;
     if (!PICTURES.includes(picture)) throw new CloudError("invalid", "That picture has no place.");
-    await cloud("looks.setPicture", { token, team, picture, file: p.file === null ? null : await storeLook(token, team, async () => [await drawPicture(Buffer.from(String(p.file), "base64"), picture), "image/png"]) });
+    if (p.file === null) { await cloud("looks.setPicture", { token, team, picture, file: null }); return; }
+    let drawn: Args<"web", "looks.setPicture">["drawn"];
+    const file = await storeLook(token, team, async () => { const png = await drawPicture(Buffer.from(String(p.file), "base64"), picture); drawn = await seen(png); return [png, "image/png"]; });
+    await cloud("looks.setPicture", { token, team, picture, file, drawn });
   },
   /** The team's own font for headings or for text, or null to remove it. */
   "look.font": async (a: Ask, p: { team: Team; part: "heading" | "text"; /** Base64. */ file: string | null; /** The file's name, which becomes the font's. */ name?: string; /** Somebody ticked that the team may use it. */ may?: boolean }) => {

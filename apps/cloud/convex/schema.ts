@@ -6,6 +6,8 @@ export const role = v.union(v.literal("owner"), v.literal("admin"), v.literal("m
 export const runStatus = v.union(v.literal("queued"), v.literal("running"), v.literal("paused"), v.literal("finished"), v.literal("interrupted"), v.literal("failed"));
 export const command = v.union(v.literal("pause"), v.literal("resume"), v.literal("finish"), v.literal("cancel"));
 export const pauseReason = v.union(v.literal("owner"), v.literal("limit"), v.literal("credit"), /** climbOS reached its own monthly limit at Anthropic. */ v.literal("month"));
+/** The size and color of a kept picture. */
+export const drawn = { width: v.number(), height: v.number(), shade: v.optional(v.string()) };
 export const scope = v.union(v.literal("runs:read"), v.literal("runs:write"), v.literal("branding:read"), /** Only to hand in audit requests and follow them (intake.ts). */ v.literal("requests:write"));
 export const webhookEvent = v.union(v.literal("run.finished"), v.literal("run.paused"), v.literal("run.failed"), v.literal("grade.dropped"),
   v.literal("request.confirm"), v.literal("request.checked"), v.literal("request.ready"), v.literal("request.failed"));
@@ -213,6 +215,8 @@ export default defineSchema({
         wideDark: v.optional(v.id("_storage")), square: v.optional(v.id("_storage")), squareDark: v.optional(v.id("_storage")),
         banner: v.optional(v.id("_storage")), icon: v.optional(v.id("_storage")), preview: v.optional(v.id("_storage")),
       })),
+      /** What the web server saw when it drew each picture, by its name (`Drawn` in packages/engine/src/brand.ts). Missing for a logo from before there was a look. */
+      drawn: v.optional(v.record(v.string(), v.object(drawn))),
       /** The team's own font files. */
       fonts: v.optional(v.object({ heading: v.optional(v.object({ file: v.id("_storage"), name: v.string() })), text: v.optional(v.object({ file: v.id("_storage"), name: v.string() })) })),
     })),
