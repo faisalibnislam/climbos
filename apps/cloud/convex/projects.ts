@@ -13,6 +13,7 @@ import { fail, normHost } from "./lib";
 import { dropBrief, othersBrief } from "./briefs";
 import { dropReviews, othersReview } from "./reviews";
 import { dropWorks, othersWork } from "./works";
+import { dropCopies } from "./copies";
 import { MOST_PROJECTS, NO_PROJECTS_LEFT, projectsLeft } from "./named";
 import { cleanName, isNamed, MOST_NAME, newKey } from "./namedRules";
 import { dropPanels, forgetMemories, othersPanel } from "./panels";
@@ -31,8 +32,8 @@ const RECENT = 300;
 const MOST = MOST_PROJECTS;
 export { normHost as norm };
 const graded = (r: Doc<"runs">) => r.status === "finished" && r.score !== undefined && !r.condition;
-/** A grade of the website itself. A page's grade stays on its own test in the list, never in the site's grade or trend. */
-const siteGraded = (r: Doc<"runs">) => graded(r) && !r.subject;
+/** A grade of the website itself. A page's grade stays on its own test in the list, never in the site's grade or trend, and so does a saved copy's. */
+const siteGraded = (r: Doc<"runs">) => graded(r) && !r.subject && !r.copy;
 /** How the website's grade moved, by the one rule for it. Of an audience test, the group whose grade dropped most speaks, or else the one that moved most, and is named. `tests` is newest first. */
 function siteMove(tests: Doc<"runs">[]): (Move & { group: string | null }) | null {
   const newest = siteGrades(tests)[0];
@@ -96,7 +97,7 @@ function cleanHosts(hosts: string[]) {
 /** `page` is the landing page test of an ad-to-page pair, whose people are the ad's clickers once it began. */
 const brief = (r: Doc<"runs">, other: string | null, page?: Doc<"runs">, /** Every side of a pair, and whether the person started all of them. */ sides?: { uuids: string[]; mine: boolean }) => ({
   uuid: r.uuid, pair: r.pair ?? null, other, status: r.status, date: r.date, score: graded(r) ? r.score! : null, kind: r.kind ?? ("full" as const),
-  ...shownPeople(r), relation: r.relation ?? null, retest: Boolean(r.retest), condition: r.condition ?? null, battle: r.battle ?? false, siteAs: r.siteAs ?? null, headline: r.headline ?? null,
+  ...shownPeople(r), relation: r.relation ?? null, retest: Boolean(r.retest), condition: r.condition ?? null, battle: r.battle ?? false, siteAs: r.siteAs ?? null, /** On a saved copy of the website. */ copy: Boolean(r.copy), headline: r.headline ?? null,
   study: r.study ?? null, audience: r.audience?.name ?? null, audienceSet: r.audience?.set ?? null, subject: r.subject ?? null, title: r.title ?? null, name: r.name ?? null, short: r.short ?? null, uuids: sides?.uuids ?? [r.uuid], mine: sides?.mine ?? false, page: page ? { status: page.status, done: page.done, visitors: page.visitors } : null,
 });
 
@@ -367,6 +368,7 @@ export const remove = internalMutation({
       await dropReviews(ctx, team._id, host, now);
       await dropWorks(ctx, team._id, host, now);
       await dropBrief(ctx, team._id, host);
+      await dropCopies(ctx, team._id, host);
       const p = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host)).unique();
       if (p) await ctx.db.delete(p._id);
       if (done) continue;

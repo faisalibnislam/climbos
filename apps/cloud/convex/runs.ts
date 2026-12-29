@@ -28,6 +28,7 @@ import { alone, byWatch, earlierOf, sameSubject } from "./same";
 import { endIfEmpty } from "./studyEnd";
 import { tellAfter } from "./schedules";
 import { MOST_AUDIENCES } from "./audiences";
+import { copyFor } from "./copies";
 import { audience, command, memory, pauseReason, relation, runKind, runStatus, signals } from "./schema";
 import * as signIns from "./signIns";
 import { eraseRun, payer } from "./teams";
@@ -73,7 +74,7 @@ function secondOf(body: string): number | undefined {
 const summary = (r: Doc<"runs">) => ({
   uuid: r.uuid, host: r.host, status: r.status, pause: r.pause ?? null, stage: r.stage ?? null, place: r.place, source: r.source, date: r.date,
   score: r.score ?? null, scale: r.scale ?? 1, headline: r.headline ?? null, ...shownPeople(r), charged: r.charged, limit: r.limit, updatedAt: r.updatedAt,
-  kind: r.kind ?? "full" as const, folder: r.folder ?? null, schedule: r.schedule ?? null, watch: r.watch ?? null, pair: r.pair ?? null, side: r.side ?? 0, relation: r.relation ?? null, retest: r.retest ?? null, retestOf: r.retestOf ?? null, again: r.again ?? null, condition: r.condition ?? null, battle: r.battle ?? false, siteAs: r.siteAs ?? null,
+  kind: r.kind ?? "full" as const, folder: r.folder ?? null, schedule: r.schedule ?? null, watch: r.watch ?? null, pair: r.pair ?? null, side: r.side ?? 0, relation: r.relation ?? null, retest: r.retest ?? null, retestOf: r.retestOf ?? null, again: r.again ?? null, condition: r.condition ?? null, battle: r.battle ?? false, siteAs: r.siteAs ?? null, copy: r.copy ? { savedAt: r.copy.savedAt, pages: r.copy.pages } : null,
   study: r.study ?? null, audience: r.audience ?? null, chat: r.chat ?? null, subject: r.subject ?? null, title: r.title ?? null, name: r.name ?? null, short: r.short ?? null,
 });
 
@@ -82,7 +83,10 @@ async function saidOf(ctx: QueryCtx, r: Doc<"runs">) { const project = await nam
 /** A test as the calls that change it answer. */
 const summed = async (ctx: QueryCtx, r: Doc<"runs">) => ({ ...summary(r), ...resultOf(r), project: await nameOf(ctx, r.team, r.host) });
 /** What a webhook says of a test, in the API's words for credits. */
-const told = async (ctx: QueryCtx, r: Doc<"runs">) => { const { charged, limit, ...rest } = summary(r); return { ...rest, ...(await outside(ctx, r)), id: r.uuid, credits_used: Math.ceil(charged / CREDIT), credits_limit: Math.round(limit / CREDIT) }; };
+const told = async (ctx: QueryCtx, r: Doc<"runs">) => { const { charged, limit, copy, ...rest } = summary(r); return { ...rest, copy: copyTold(copy), ...(await outside(ctx, r)), id: r.uuid, credits_used: Math.ceil(charged / CREDIT), credits_limit: Math.round(limit / CREDIT) }; };
+
+/** Of a test on a saved copy: when it was made and how many pages it has, as programs read it. */
+export const copyTold = (c: { savedAt: number; pages: number } | null) => c && { saved_at: new Date(c.savedAt).toISOString(), pages: c.pages };
 
 /** When its report was ready and what it found, in short. Not in `summary`: a webhook sends that, and these titles can name a rival (`outside` in names.ts). */
 const resultOf = (r: Doc<"runs">) => ({ finishedAt: r.finishedAt ?? null, found: r.found ?? null });
@@ -169,6 +173,16 @@ export const asset = internalQuery({
     return await ctx.storage.getUrl(row.file);
   },
 });
+/** The saved copy a test is played on, for whoever plays it: the only way to its file. Null once it is deleted. */
+export const copy = internalQuery({
+  args: { uuid: v.string(), lease: v.string() }, returns: v.union(v.string(), v.null()),
+  handler: async (ctx, args) => {
+    const run = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
+    if (!run || run.lease !== args.lease) fail("lost_lease", "Another runner has this test.");
+    const row = run.copy ? await ctx.db.get(run.copy.id) : null;
+    return row && row.team === run.team ? await ctx.storage.getUrl(row.file) : null;
+  },
+});
 /** The uploaded files a stored test's subject names, with an id each. */
 function subjectFiles(body: string): { asset: string; source?: unknown; mime?: unknown }[] {
   try {
@@ -231,11 +245,11 @@ export function subjectTitle(r: { subject?: string; body: string }): string | nu
   try { const t = (JSON.parse(r.body) as { setup?: { subject?: { title?: unknown } } }).setup?.subject?.title; return typeof t === "string" ? cut(t, 200) : null; } catch { return null; }
 }
 /** Whether a test is of a translation, visits politely (robots.txt first), or lets buyers choose between the team's website and its competitors. */
-function has(body: string, what: "translated" | "polite" | "battle"): boolean {
+function has(body: string, what: "translated" | "polite" | "battle" | "copy"): boolean {
   try { return Boolean((JSON.parse(body) as { setup?: Record<string, unknown> }).setup?.[what]); } catch { return false; }
 }
 /** What runners learned to play after they were first put to work. A test that needs one of these isn't started while no runner says it can, since it would wait in line for good. */
-const LEARNED = ["sequence", "productEmail", "appListing", "youtube", "aiAnswer", "brandVoice", "support", "translated", "polite", "battle", "application", "cv", "portfolio", "message", "fundraiser", "invitation"];
+const LEARNED = ["sequence", "productEmail", "appListing", "youtube", "aiAnswer", "brandVoice", "support", "translated", "polite", "battle", "application", "cv", "portfolio", "message", "fundraiser", "invitation", "copy"];
 const NOT_YET = "climbOS servers can’t play this type of test yet, so nothing was started or charged.";
 /** One row in `limits`: when a runner last said it plays each of LEARNED, as JSON in `page`. */
 const RUNNERS = "runners";
@@ -260,9 +274,9 @@ export async function canBePlayed(ctx: QueryCtx | MutationCtx, needs: string[]) 
   if (asked.some((k) => (at[k] ?? 0) < Date.now() - DAY)) fail("invalid", NOT_YET);
 }
 /** Which of LEARNED a test in line needs. The same as `needsOf` finds in a body, with the page and the emails of a campaign, which only a runner that knows sequences plays. */
-const neededBy = (run: Doc<"runs">) => LEARNED.filter((k) => k === (run.subject ?? "") || k === run.siteAs || (k === "polite" && (byWatch(run) || run.polite)) || (k === "translated" && run.translated) || (k === "battle" && run.battle) || (k === "sequence" && run.relation === "campaign" && Boolean(run.side)));
+const neededBy = (run: Doc<"runs">) => LEARNED.filter((k) => k === (run.subject ?? "") || k === run.siteAs || (k === "polite" && (byWatch(run) || run.polite)) || (k === "translated" && run.translated) || (k === "battle" && run.battle) || (k === "copy" && run.copy) || (k === "sequence" && run.relation === "campaign" && Boolean(run.side)));
 /** What these tests need a runner to play. */
-export const needsOf = (bodies: string[]): string[] => bodies.flatMap((b) => [subjectType(b) ?? siteAsIn(b) ?? "", ...(["translated", "polite", "battle"] as const).filter((k) => has(b, k))]);
+export const needsOf = (bodies: string[]): string[] => bodies.flatMap((b) => [subjectType(b) ?? siteAsIn(b) ?? "", ...(["translated", "polite", "battle", "copy"] as const).filter((k) => has(b, k))]);
 const formIn = (body: string): string | undefined => { try { const f = (JSON.parse(body) as { setup?: { subject?: { fields?: { form?: unknown } } } }).setup?.subject?.fields?.form; return typeof f === "string" && f ? f.slice(0, 40) : undefined; } catch { return undefined; } };
 /** What a list and an email call a test by: its title, which may be empty, and its form. */
 const titleOf = (body: string) => { const title = subjectTitle({ subject: subjectType(body), body }), form = formIn(body); return { ...(title === null ? {} : { title }), ...(form ? { form } : {}) }; };
@@ -299,6 +313,9 @@ function fitsPeople(body: string, visitors: number): boolean {
   if (!Array.isArray(first) || !Array.isArray(second) || !first.length || !second.length) return false;
   return first.length <= MOST_PEOPLE && second.length <= MOST_CONFIRM && visitors === first.length + second.length;
 }
+const COPY_ALONE = "A saved copy is tested by itself: without a second website, a sign-in or a schedule.";
+/** The id of the saved copy a test says it is played on. */
+const copyIn = (body: string): unknown => { try { return (JSON.parse(body) as { setup?: { copy?: { id?: unknown } } }).setup?.copy?.id; } catch { return undefined; } };
 /** The most tests one team may have waiting, and start in a day. */
 const MOST_WAITING = 20, MOST_A_DAY = 100, TOO_MANY_TODAY = "This team has started 100 tests today. Try again tomorrow.";
 /** Refuses when the team can't pay, climbOS's month is spent or too many of the team's tests are waiting. Changes nothing. */
@@ -382,6 +399,12 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
     if (news.length === 1 || normHost(r.host) === normHost(row.host)) watches.set(r.uuid, row._id);
   }
   if (news.some((r) => r.watch !== undefined) && !watches.size) fail("invalid", "Neither test is of the website that is watched.");
+  // It is looked up here and not taken from the test, whose words come from outside.
+  const copies = new Map<string, Awaited<ReturnType<typeof copyFor>>>();
+  for (const r of news) if (has(r.body, "copy")) {
+    if (r.relation || r.signedIn || r.watch !== undefined || r.schedule || subjectType(r.body) || (["translated", "polite", "battle"] as const).some((k) => has(r.body, k)) || siteAsIn(r.body)) fail("invalid", COPY_ALONE);
+    copies.set(r.uuid, await copyFor(ctx, team._id, r.host, copyIn(r.body)));
+  }
   if (news[0]!.place === "cloud" || news[0]!.source !== "chat") {
     await hasRoom(ctx, team, user, news.length);
     await roomToListen(ctx, team, user, news);
@@ -392,7 +415,7 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
   }
   const now = Date.now(), ids: Id<"runs">[] = [];
   for (const { date, limit: most, signedIn, body, watch: _, ...r } of news) ids.push(await ctx.db.insert("runs", {
-    ...r, watch: watches.get(r.uuid), subject: subjectType(body), translated: has(body, "translated") || undefined, polite: has(body, "polite") || undefined, battle: has(body, "battle") || undefined, siteAs: siteAsIn(body), link: filmOf(body), ...titleOf(body), second: secondOf(body), team: team._id, by: user, host: r.host.slice(0, 253), status: "queued", kind: r.kind === "quick" ? "quick" : undefined,
+    ...r, watch: watches.get(r.uuid), subject: subjectType(body), translated: has(body, "translated") || undefined, polite: has(body, "polite") || undefined, battle: has(body, "battle") || undefined, siteAs: siteAsIn(body), copy: copies.get(r.uuid), link: filmOf(body), ...titleOf(body), second: secondOf(body), team: team._id, by: user, host: r.host.slice(0, 253), status: "queued", kind: r.kind === "quick" ? "quick" : undefined,
     signedIn: signedIn || undefined, ...(hasRivals(body) ? { rivals: true } : {}), done: 0, charged: 0, held: 0, limit: Math.min(500 * DOLLAR, Math.max(DOLLAR / 10, Math.round(most))), attempts: 0, date: Math.min(date, now), updatedAt: now,
   }));
   await tally(ctx, { tests: ids.length });
@@ -959,7 +982,7 @@ export const claimHere = internalMutation({
 });
 /** The next test of a line: the actions' own when `here` says how many of those may play at once, else the runner's. Neither touches a test of the other. */
 async function nextIn(ctx: MutationCtx, kinds: Set<string>, here: number | null) {
-  const mine = (run: Doc<"runs">) => isRead(run.subject) === (here !== null), plays = (run: Doc<"runs">) => kinds.has(run.subject ?? "website") && (!run.panel || kinds.has("panel")) && (run.relation !== "campaign" || !run.side || kinds.has("sequence")) && (!(byWatch(run) || run.polite) || kinds.has("polite")) && (!run.translated || kinds.has("translated")) && (!run.battle || kinds.has("battle")) && (!run.siteAs || kinds.has(run.siteAs));
+  const mine = (run: Doc<"runs">) => isRead(run.subject) === (here !== null), plays = (run: Doc<"runs">) => kinds.has(run.subject ?? "website") && (!run.panel || kinds.has("panel")) && (run.relation !== "campaign" || !run.side || kinds.has("sequence")) && (!(byWatch(run) || run.polite) || kinds.has("polite")) && (!run.translated || kinds.has("translated")) && (!run.battle || kinds.has("battle")) && (!run.siteAs || kinds.has(run.siteAs)) && (!run.copy || kinds.has("copy"));
   const now = Date.now(), spent: Spent = { read: 0 }, MOST = 200;
   const all = async (status: "running" | "paused") => {
     const rows: Doc<"runs">[] = [];

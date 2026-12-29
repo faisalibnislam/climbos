@@ -18,7 +18,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => { asked.push([url, init]); return new Response("{}"); });
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); delete process.env.RUNNER_URL; delete process.env.RUNNER_SECRET; });
-const KINDS = ["sequence", "productEmail", "appListing", "youtube", "aiAnswer", "brandVoice", "support", "translated", "polite", "battle", "application", "cv", "portfolio", "message", "fundraiser", "invitation"];
+const KINDS = ["sequence", "productEmail", "appListing", "youtube", "aiAnswer", "brandVoice", "support", "translated", "polite", "battle", "application", "cv", "portfolio", "message", "fundraiser", "invitation", "copy"];
 /** A cloud whose runner was heard of `quiet` ago, with these tests in it. */
 async function start(rows: Partial<Doc<"runs">>[] = [], quiet = 0) {
   const t = convexTest(schema, modules);

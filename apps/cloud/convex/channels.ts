@@ -81,7 +81,7 @@ export async function gradeDropped(ctx: MutationCtx, run: Doc<"runs">) {
 /** How many earlier tests are looked through for the one to compare with. */
 const LOOKED = 30;
 const earlierOf = (ctx: MutationCtx, run: Doc<"runs">) => ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", run.team).eq("host", run.host).eq("deletedAt", undefined).lt("date", run.date)).order("desc");
-const likeIt = (run: Doc<"runs">) => (r: Doc<"runs">) => r.status === "finished" && ownGraded(r) && (r.audience?.set ?? null) === (run.audience?.set ?? null) && sameSubject(r.subject, run.subject) && sameScale(r, run);
+const likeIt = (run: Doc<"runs">) => (r: Doc<"runs">) => r.status === "finished" && ownGraded(r) && (r.audience?.set ?? null) === (run.audience?.set ?? null) && sameSubject(r.subject, run.subject) && !r.copy === !run.copy && sameScale(r, run);
 /** `gradeDropped` once more, a few tests at a time, when they were too large to read while the report was being saved. */
 export const lookBack = internalMutation({
   args: { run: v.id("runs"), cursor: v.union(v.string(), v.null()), looked: v.number() },

@@ -1,5 +1,5 @@
 // Which earlier test a new one is compared with. The web app uses the same rule.
-type Like = { host: string; status: string; date: number; kind?: string | null; relation?: string | null; uuid?: string; retestOf?: string | null; condition?: string | null; /** Buyers chose between websites, so it has no grade to compare. */ battle?: boolean | null; /** What the website was to its visitors, such as a portfolio. */ siteAs?: string | null; study?: string | null; audience?: { set: string } | null; subject?: string | null; schedule?: string | null; watch?: string | null; /** The test this one was started again from. */ again?: string | null };
+type Like = { host: string; status: string; date: number; kind?: string | null; relation?: string | null; uuid?: string; retestOf?: string | null; condition?: string | null; /** Buyers chose between websites, so it has no grade to compare. */ battle?: boolean | null; /** What the website was to its visitors, such as a portfolio. */ siteAs?: string | null; /** Its visitors went through a saved copy, which lacks half of what the website is graded on. */ copy?: unknown; study?: string | null; audience?: { set: string } | null; subject?: string | null; schedule?: string | null; watch?: string | null; /** The test this one was started again from. */ again?: string | null };
 /** Points a grade moves between two tests of an unchanged website. The report calls smaller changes normal variation. */
 export const NOISE = 5;
 /** The landing page of an ad-to-page test or a campaign: only the people who clicked the ad played it, so it is never a website's past. */
@@ -22,7 +22,7 @@ export function earlierOf<T extends Like>(run: Like, list: T[]): T | undefined {
   if (alone(run)) return undefined;
   if (run.retestOf) return list.find((r) => r.uuid === run.retestOf && r.status === "finished");
   if (run.subject) return run.again ? list.find((r) => r.uuid === run.again && r.host === run.host && r.status === "finished" && (r.kind ?? "full") === (run.kind ?? "full") && sameSubject(r.subject, run.subject) && !later(r) && !r.condition && ((r.audience?.set ?? null) === (run.audience?.set ?? null) || (!r.audience && !run.study))) : undefined;
-  const all = list.filter((r) => r.host === run.host && r.date < run.date && r.status === "finished" && (r.kind ?? "full") === (run.kind ?? "full") && !r.subject && r.relation !== "versions" && !later(r) && !r.retestOf && !r.condition && !r.battle && (r.siteAs ?? null) === (run.siteAs ?? null) && (byWatch(run) ? r.schedule === run.schedule : !byWatch(r)));
+  const all = list.filter((r) => r.host === run.host && r.date < run.date && r.status === "finished" && (r.kind ?? "full") === (run.kind ?? "full") && !r.subject && r.relation !== "versions" && !later(r) && !r.retestOf && !r.condition && !r.battle && (r.siteAs ?? null) === (run.siteAs ?? null) && !r.copy === !run.copy && (byWatch(run) ? r.schedule === run.schedule : !byWatch(r)));
   if (!run.audience) return all.find((r) => !r.audience);
   return all.find((r) => r.audience?.set === run.audience!.set) ?? (run.study ? undefined : all.find((r) => !r.audience));
 }
@@ -34,16 +34,16 @@ export const sameSubject = (a: string | null | undefined, b: string | null | und
 /** Whether two grades are on the same scale. Since engine 4 a normal answer is a C and no longer an F, so an older grade beside a newer one would show a rise nobody earned. Since engine 6 visitors are harder to please, which would show a fall nobody caused. */
 export const sameScale = (a: { scale?: number | null }, b: { scale?: number | null }) => (a.scale ?? 1) === (b.scale ?? 1);
 /** What says whether a grade counts. A list's own rows have these too, whatever else they hold. */
-type Countable = { status: string; score?: number | null; scale?: number | null; kind?: string | null; relation?: string | null; subject?: string | null; condition?: string | null; retest?: unknown; retestOf?: string | null; side?: number | null; siteAs?: string | null };
+type Countable = { status: string; score?: number | null; scale?: number | null; kind?: string | null; relation?: string | null; subject?: string | null; condition?: string | null; retest?: unknown; retestOf?: string | null; side?: number | null; siteAs?: string | null; copy?: unknown };
 type Graded = Like & Countable & { uuid: string };
 /** A graded full test that can stand beside another: no retest, quick check or trial condition, and no side of a comparison but the team's own. */
 export const counted = (r: Countable) => r.status === "finished" && r.score != null && !r.condition && !r.retest && !r.retestOf && !r.side && r.relation !== "versions" && (r.kind ?? "full") === "full";
 /**
  * The tests a website's grade and its line come from, in the order given: full tests of the website itself. Quick checks and retests count only
- * while there is nothing else, or a few people looking for one problem would move the grade. So do tests of it as a portfolio or a fundraiser, whose visitors were asked other things. `tests` is newest first, and only those on the newest one's scale count.
+ * while there is nothing else, or a few people looking for one problem would move the grade. So do tests of it as a portfolio or a fundraiser, whose visitors were asked other things. A saved copy never does: its grade isn't the website's. `tests` is newest first, and only those on the newest one's scale count.
  */
 export function siteGrades<T extends Countable>(tests: T[]): T[] {
-  const all = tests.filter((r) => r.status === "finished" && r.score != null && !r.condition && !r.subject), plain = all.filter((r) => !r.siteAs), every = plain.length ? plain : all, full = every.filter(counted);
+  const all = tests.filter((r) => r.status === "finished" && r.score != null && !r.condition && !r.subject && !r.copy), plain = all.filter((r) => !r.siteAs), every = plain.length ? plain : all, full = every.filter(counted);
   const list = full.length ? full : every;
   return list.filter((r) => sameScale(r, list[0]!));
 }

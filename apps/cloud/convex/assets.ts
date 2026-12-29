@@ -164,6 +164,7 @@ async function named(ctx: MutationCtx, file: Id<"_storage">): Promise<boolean> {
     (await ctx.db.query("assets").withIndex("by_file", (q) => q.eq("file", file)).first())
     ?? (await ctx.db.query("images").withIndex("by_file", (q) => q.eq("file", file)).first())
     ?? (await ctx.db.query("reviewShots").withIndex("by_file", (q) => q.eq("file", file)).first())
+    ?? (await ctx.db.query("copies").withIndex("by_file", (q) => q.eq("file", file)).first())
     ?? (await ctx.db.query("users").withIndex("by_picture", (q) => q.eq("picture", file)).first())
     ?? (await ctx.db.query("teams").withIndex("by_picture", (q) => q.eq("picture", file)).first())
     ?? (await ctx.db.query("teams").withIndex("by_logo", (q) => q.eq("branding.logo", file)).first()),

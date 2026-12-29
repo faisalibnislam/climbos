@@ -8,7 +8,7 @@ export type Args<S extends keyof Table, F extends keyof Table[S]> = FunctionArgs
 export type Result<S extends keyof Table, F extends keyof Table[S]> = FunctionReturnType<Ref<S, F>>;
 
 /** What the holder of a test's lease may do through the website: the Mac app's helper, while it plays that test. The backend checks the lease. */
-export const LEASED = ["runs.save", "runs.uploadUrl", "runs.addImage", "runs.beat", "runs.near", "runs.letGo", "runs.picture", "runs.asset", "problems.known", "listen.wanted"] as const satisfies readonly (keyof Web & keyof Runner)[];
+export const LEASED = ["runs.save", "runs.uploadUrl", "runs.addImage", "runs.beat", "runs.near", "runs.letGo", "runs.picture", "runs.asset", "runs.copy", "problems.known", "listen.wanted"] as const satisfies readonly (keyof Web & keyof Runner)[];
 
 export class CloudError extends Error {
   /** `answered` is set when the backend itself said it, and not something on the way. A change it calls broken was undone whole. */

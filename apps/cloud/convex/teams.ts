@@ -19,6 +19,7 @@ import { clear, eraseBody, room } from "./bodies";
 import { erasePanels, forgetMemories } from "./panels";
 import { endIfEmpty, keepStudyTalk } from "./studyEnd";
 import { doorsOf } from "./doors";
+import { eraseCopies } from "./copies";
 import { eraseTeam as eraseReviews } from "./reviews";
 import { eraseWorks } from "./works";
 import { endAccessBy } from "./appAccess";
@@ -362,7 +363,7 @@ export const purge = internalMutation({
     await forgetOrigins(ctx, { team: team._id });
     const run = await ctx.db.query("runs").withIndex("by_team_updated", (q) => q.eq("team", team._id)).first();
     if (run) await eraseRun(ctx, run);
-    else if ((await eraseReviews(ctx, team._id)) && (await eraseWorks(ctx, team._id)) && (await erasePanels(ctx, team._id)) && (await eraseRows(ctx, team._id))) {
+    else if (!(await eraseCopies(ctx, team._id)) && (await eraseReviews(ctx, team._id)) && (await eraseWorks(ctx, team._id)) && (await erasePanels(ctx, team._id)) && (await eraseRows(ctx, team._id))) {
       if (team.branding?.logo) await ctx.storage.delete(team.branding.logo);
       if (team.picture) await ctx.storage.delete(team.picture);
       await ctx.db.delete(team._id); // payments and usage stay, without their words: the books need them

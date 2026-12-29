@@ -291,6 +291,7 @@ export default defineSchema({
     first: v.number(), last: v.number(), times: v.number(),
     /** The newest report that shows it, and the finding there. */
     run: v.string(), finding: v.string(),
+    /** The newest report that shows it is of a saved copy of the website. */ copy: v.optional(v.boolean()),
     /** The measured check that speaks to the same thing. */
     check: v.optional(v.string()),
     state: v.union(v.literal("open"), v.literal("fixed"), /** Someone said it is the same as `into`, which stands for both. */ v.literal("joined")), how: v.optional(v.union(v.literal("person"), v.literal("measured"))), by: v.optional(v.id("users")), changed: v.optional(v.number()),
@@ -356,6 +357,8 @@ export default defineSchema({
     battle: v.optional(v.boolean()),
     /** What the website is to whoever opens it: "portfolio" or "fundraiser". Only a runner that says so plays it. */
     siteAs: v.optional(v.string()),
+    /** Its visitors went through a saved copy of the website (copies.ts), so its grade isn't the website's own. Which one, when it was made and how many pages it has. */
+    copy: v.optional(v.object({ id: v.id("copies"), savedAt: v.number(), pages: v.number() })),
     /** The run as the engine writes it, without its visits: JSON text. Only older tests hold it here; see bodies.ts. */
     body: v.optional(v.string()),
     /** For lists: the report's grade and headline. */
@@ -400,7 +403,7 @@ export default defineSchema({
     filesUntil: v.optional(v.number()), filesGone: v.optional(v.number()),
     /** The pictures its report shows, by name or id, worked out by the engine at its end. They stay. */ shown: v.optional(v.array(v.string())),
     /** The YouTube film it is about, by its id there. */ link: v.optional(v.string()),
-  }).index("by_files_until", ["filesUntil"]).index("by_team_link", ["team", "link"]).index("by_uuid", ["uuid"]).index("by_team_date", ["team", "deletedAt", "date"]).index("by_team_updated", ["team", "updatedAt"]).index("by_team_finished", ["team", "deletedAt", "finishedAt"])
+  }).index("by_copy", ["copy.id", "status"]).index("by_files_until", ["filesUntil"]).index("by_team_link", ["team", "link"]).index("by_uuid", ["uuid"]).index("by_team_date", ["team", "deletedAt", "date"]).index("by_team_updated", ["team", "updatedAt"]).index("by_team_finished", ["team", "deletedAt", "finishedAt"])
     .index("by_status", ["place", "status", "date"]).index("by_team_status", ["team", "place", "status"]).index("by_stage", ["status", "stage"]).index("by_deleted", ["deletedAt"])
     .index("by_pair", ["pair"]).index("by_folder", ["folder", "date"]).index("by_schedule", ["schedule", "date"]).index("by_team_host", ["team", "host", "deletedAt", "date"]).index("by_site_side", ["team", "host", "deletedAt", "side", "by"]).index("by_study", ["study"]).index("by_panel", ["panel"]).index("by_watch", ["watch", "date"]).index("by_host", ["host"]),
 
@@ -440,6 +443,13 @@ export default defineSchema({
     /** The website was deleted then, and its tests from before are being deleted in pieces. Lists leave them out already. */ removedAt: v.optional(v.number()),
     /** How many of its problems are open (problems.ts). Not there yet on a row from before 2026-12-30: then they are counted. */ open: v.optional(v.number()),
   }).index("by_team", ["team"]).index("by_team_host", ["team", "host"]).index("by_folder", ["folder"]),
+
+  /**
+   * A saved copy of a website, which the Mac app made and simulated visitors go through (copies.ts). One file, that no person can be sent. `host` is without "www.", `at` when it was made and `until` when it goes.
+   * One that a newer copy took the place of (`replaced`) stays while a test still plays it.
+   */
+  copies: defineTable({ team: v.id("teams"), host: v.string(), url: v.string(), file: v.id("_storage"), size: v.number(), at: v.number(), pages: v.array(v.object({ url: v.string(), title: v.string() })), /** The website asked for proof of a person before it was done. */ asked: v.optional(v.boolean()), by: v.id("users"), until: v.number(), replaced: v.optional(v.number()) })
+    .index("by_site", ["team", "host", "replaced"]).index("by_until", ["until"]).index("by_replaced", ["replaced"]).index("by_file", ["file"]),
 
   /** What a team changed on a website and when, such as "New pricing page". Shown on the grade over time and in Compare. */
   notes: defineTable({ team: v.id("teams"), /** Without "www.", as tests store it. */ host: v.string(), /** When the change went live. */ at: v.number(), text: v.string(), by: v.optional(v.id("users")), createdAt: v.number() })

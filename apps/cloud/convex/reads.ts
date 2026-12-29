@@ -16,9 +16,9 @@ const MAC_FIRST = ["website", "page", "newsletter", "coldEmail", "sequence", "pr
 /** The kinds for jobs and for everyday life. An app says once that it plays them all, the speech too, which an app that plays other texts knows nothing of. The engine's EVERYDAY_TYPES, which a test compares. */
 export const EVERYDAY = ["application", "cv", "portfolio", "message", "speech", "fundraiser", "invitation"];
 /** From which app on a Mac plays what came later, by the name the app has for it. The release that brings it isn't numbered lower: a test compares the app's own number. Without a number while no app that plays it is released: whoever releases it writes it here. */
-export const MAC_SINCE: Record<string, string> = { reads: "1.8.0", battle: "1.8.0", everyday: "" };
+export const MAC_SINCE: Record<string, string> = { reads: "1.8.0", battle: "1.8.0", everyday: "", copies: "" };
 /** What an app has to say it plays before it is given this test. Null for what 1.7.9 played, and any other kind goes by its own name. */
-export const macNeeds = (t: { subject?: string | null; battle?: boolean; siteAs?: string | null }) => (t.battle ? "battle" : t.siteAs || EVERYDAY.includes(t.subject ?? "") ? "everyday" : isRead(t.subject ?? undefined) ? "reads" : !t.subject || MAC_FIRST.includes(t.subject) ? null : t.subject);
+export const macNeeds = (t: { subject?: string | null; battle?: boolean; siteAs?: string | null; /** Its visitors go through a saved copy, which an older app would take for the website itself and visit. */ copy?: unknown }) => (t.copy ? "copies" : t.battle ? "battle" : t.siteAs || EVERYDAY.includes(t.subject ?? "") ? "everyday" : isRead(t.subject ?? undefined) ? "reads" : !t.subject || MAC_FIRST.includes(t.subject) ? null : t.subject);
 /** Why an app that plays these can't play this test, or null. */
 export function macTooOld(t: Parameters<typeof macNeeds>[0], plays: readonly string[] = []): string | null {
   const needs = macNeeds(t);
