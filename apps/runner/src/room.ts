@@ -2,7 +2,7 @@
 import { PAGE_PICTURE, pictureSize, type Scene } from "@climbos/scenes";
 
 /** Below this many pixels a visit is an ordinary one: it never waits and isn't counted. */
-const HEAVY = 12_000_000;
+export const HEAVY = 12_000_000;
 /**
  * The pixels held at once by huge visits, over every test on the machine. Measured on the server's 4 GB: a visitor holds about 1.1 GB for a page
  * of 70 million pixels, next to 0.8 GB while the next test's pictures are made smaller.

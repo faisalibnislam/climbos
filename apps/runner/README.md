@@ -18,6 +18,8 @@ A Node service for Fly. It takes waiting tests, plays the visitors in Playwright
 `src/net.ts` is the proxy that keeps visitors off private addresses. `start.sh` adds a firewall on the server. `ALLOW_PRIVATE=for-tests-only` turns the proxy's rule off and must never be set in production.
 
 `src/badge.ts` decides what the tested website is shown about who visits: the key its owner made for climbOS (Site access, `apps/cloud/convex/passes.ts`), or climbOS’s own signature (`src/sign.ts`). WebKit takes added headers along when a site redirects to another host, so the runner makes those requests itself, one address at a time (`carry` in `src/browser.ts`). They are held to the same limits as what it fetches from other sites (below), and the files of one page to 150 MB. A file that is over them is fetched by WebKit itself, without the badge.
+`src/asker.ts` tells whose request it is. Only what the tested website asks for itself gets the badge, and never with more cookies than WebKit alone would send; another company’s frame inside the site asks through WebKit, as always. `test/asker.test.ts` holds 90 cases against WebKit’s own. One thing WebKit doesn’t tell: a page that asks its own server for something without its own cookies (`credentials: "omit"`) still sends them.
+The browser can’t weigh or time what the runner hands it. So the runner counts the bytes as they came and the wait for the first one (`measure` in `src/browser.ts`), and how fast a page was drawn stays “not checked” on a site that is shown a badge.
 Every process that makes visits makes its own signer from `WEB_BOT_AUTH_KEY` (`src/child.ts`). A browser is never started with it.
 
 ## Each test in a process of its own

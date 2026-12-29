@@ -8,7 +8,7 @@ export type Link = { href: string; text: string; nav: boolean };
 export type Measured = {
   url: string; title: string; lang: string; description: string; viewport: string; robots: string;
   h1: number; headings: number; images: number; noAlt: number; controls: number; unnamed: number; fields: number; unlabeled: number; textChecked: number; lowContrast: number; small: number; requests: number; insecure: number;
-  overflow: number; bytes: number; ttfb: number; dom: number; load: number; fcp: number; skipped: boolean; ogTitle: boolean; canonical: boolean;
+  overflow: number; bytes: number; ttfb: number; dom: number; load: number; fcp: number; /** The website let climbOS in by a key or a signature, and then how fast it was drawn can't be known (measure in the runner's browser.ts). */ untimed?: boolean; skipped: boolean; ogTitle: boolean; canonical: boolean;
   noAltExamples: string[]; unnamedExamples: string[]; unlabeledExamples: string[]; contrastExamples: string[]; smallExamples: string[];
   /** Letters that can be seen, how many of them are under 12 pixels, links and menu words under 10, the smallest size and some of them. Missing from a page measured before 2026-12-29. */ letters?: number; tinyLetters?: number; tinyLabels?: number; tinyLeast?: number; tinyExamples?: string[];
   /** Elements behind the failed checks, by check id. Missing from older engines. */
@@ -106,13 +106,13 @@ export function judge(desktop: Measured[], phone: Measured[], links: { tested: n
     const b = desktop.filter(bad);
     add(id, area, title, !b.length ? "pass" : b.length === n ? "fail" : "warning", b.length ? `${b.length} of ${n} ${rest}` : good, weight, b.slice(0, 6).map((p) => p.url));
   };
-  const step = (v: number, good: number, fair: number): CheckResult => (v === 0 ? "notChecked" : v <= good ? "pass" : v <= fair ? "warning" : "fail"), silent = "The browser didn’t report it.";
+  const step = (v: number, good: number, fair: number): CheckResult => (v === 0 ? "notChecked" : v <= good ? "pass" : v <= fair ? "warning" : "fail"), silent = home.untimed ? "climbOS shows this site a key or a signature. Its files then come by another way than they do for people, so this wasn’t timed." : "The browser didn’t report it.";
 
   const slow = Math.max(...desktop.map((p) => p.load)), mb = home.bytes / 1_000_000;
   add("fcp", "speed", "First content appears", step(home.fcp, 1.8, 3), home.fcp === 0 ? silent : `${seconds(home.fcp)} on the home page. Good is 1.8 s or less.`, 3);
   add("load", "speed", "Pages finish loading", step(slow, 3, 6), slow === 0 ? silent : `Slowest page: ${seconds(slow)}.`, 2);
   add("ttfb", "speed", "Server response", step(home.ttfb, 0.8, 1.8), home.ttfb === 0 ? silent : `${seconds(home.ttfb)} on the home page. Good is 0.8 s or less.`, 1);
-  add("weight", "speed", "Page weight", mb <= 2.5 ? "pass" : mb <= 5 ? "warning" : "fail", `At least ${one(mb)} MB in ${home.requests} requests on the home page. Some servers hide file sizes.`, 1);
+  add("weight", "speed", "Page weight", !mb ? "notChecked" : mb <= 2.5 ? "pass" : mb <= 5 ? "warning" : "fail", !mb ? "The browser didn’t report it." : `At least ${one(mb)} MB in ${home.requests} requests on the home page. Some servers hide file sizes.`, 1);
 
   share("contrast", "accessibility", "Text contrast", sum("lowContrast"), sum("textChecked"), "text elements are too faint against a plain background", examples("contrastExamples"), 3);
   // Shown, not graded, like every check added later: a site that stayed the same keeps its grade. No rule names a smallest size. Under 12 pixels is hard to read for many, and under 10 for most, so what is counted here is said with its size.
@@ -148,6 +148,7 @@ export function judge(desktop: Measured[], phone: Measured[], links: { tested: n
   const at = (d: "desktop" | "phone", k: "lcp" | "cls") => speed.filter((x) => x.device === d && x[k] !== null).map((x) => ({ url: x.url, v: x[k]! }));
   const lcp = [...at("desktop", "lcp"), ...at("phone", "lcp")], cls = [...at("desktop", "cls"), ...at("phone", "cls")];
   if (lcp.length) { const worst = lcp.reduce((a, b) => (b.v > a.v ? b : a)); add("lcp", "speed", "Largest content appears", worst.v <= 2.5 ? "pass" : worst.v <= 4 ? "warning" : "fail", `Slowest: ${seconds(worst.v)} on ${new URL(worst.url).pathname}. Good is 2.5 s or less.`, 0, lcp.filter((x) => x.v > 2.5).slice(0, 6).map((x) => `${seconds(x.v)}: ${x.url}`)); }
+  else if (home.untimed) add("lcp", "speed", "Largest content appears", "notChecked", silent, 0);
   if (cls.length) { const worst = cls.reduce((a, b) => (b.v > a.v ? b : a)); add("cls", "speed", "Layout stays still", worst.v <= 0.1 ? "pass" : worst.v <= 0.25 ? "warning" : "fail", `Worst shift: ${worst.v.toFixed(2)} on ${new URL(worst.url).pathname}. Good is 0.1 or less.`, 0, cls.filter((x) => x.v > 0.1).slice(0, 6).map((x) => `${x.v.toFixed(2)}: ${x.url}`)); }
   for (const c of out) {
     if (c.result !== "fail" && c.result !== "warning") continue;

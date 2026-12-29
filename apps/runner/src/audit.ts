@@ -72,7 +72,7 @@ export const auditor = (engine: Engine, proxy: Proxy, from: Reach = {}, signIn: 
   const desktop = await open("desktop"), phone = await open("phone").catch(async (e: unknown) => { await desktop.close().catch(() => {}); throw e; }), lang = async (at: string) => { if (translated) langs.set(at, await desktop.run<string>("return document.documentElement.lang")); };
   const small = new CraftGather(signal); small.watch(desktop);
   const most = pagesOf(maxPages), speed: PageSpeed[] = [];
-  const timed = async (b: CloudBrowser, at: string, device: PageSpeed["device"]) => { const s = await b.run<Speed>(speedScript); if (s) speed.push({ url: at, device, ...s }); };
+  const timed = async (b: CloudBrowser, at: string, device: PageSpeed["device"]) => { if (b.badge) return; /* see `measure` in browser.ts */ const s = await b.run<Speed>(speedScript); if (s) speed.push({ url: at, device, ...s }); };
   try {
     progress("Opening the home page");
     const seconds = await desktop.open(url);

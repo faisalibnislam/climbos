@@ -9,13 +9,15 @@ import tls from "node:tls";
 import type { Browser } from "playwright";
 import type { Answer } from "./site.ts";
 
+/** Names of this Mac that the certificate is for besides its own: a shop, its twin with "www.", a part of it, and another company. Every browser takes the first three for one site, and the last for another. */
+export const NAMES = ["shop.localhost", "www.shop.localhost", "pay.shop.localhost", "other.localhost"] as const;
 let made: { key: Buffer; cert: Buffer } | null = null;
 /** One certificate for every site of a test file. The runner's own reads trust it; the browser is told to by `trusting`. */
 function certificate() {
   if (made) return made;
   const at = mkdtempSync(join(tmpdir(), "climbos-cert-")), key = join(at, "key.pem"), cert = join(at, "cert.pem");
   try {
-    execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "2", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1", "-keyout", key, "-out", cert], { stdio: "ignore" });
+    execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "2", "-subj", "/CN=localhost", "-addext", `subjectAltName=${["localhost", ...NAMES].map((n) => `DNS:${n}`).join(",")},IP:127.0.0.1`, "-keyout", key, "-out", cert], { stdio: "ignore" });
     made = { key: readFileSync(key), cert: readFileSync(cert) };
   } finally { rmSync(at, { recursive: true, force: true }); }
   // In Node since 24.5, and not in its types yet.
@@ -34,7 +36,7 @@ export async function secure(handler: (r: Asked) => Answer, name = "localhost") 
       const r = { method: req.method!, path: req.url!, headers: Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k, String(v)])), body: Buffer.concat(parts).toString("utf8") };
       seen.push(r);
       const a = handler(r);
-      res.writeHead(a.status ?? 200, { "content-type": a.type ?? "text/html; charset=utf-8", ...a.headers }).end(a.body);
+      setTimeout(() => res.writeHead(a.status ?? 200, { "content-type": a.type ?? "text/html; charset=utf-8", ...a.headers }).end(a.body), a.wait ?? 0);
     });
   });
   await new Promise<void>((done) => s.listen(0, done));

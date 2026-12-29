@@ -1,13 +1,14 @@
 // One visitor's private browser in the cloud: WebKit, with its own cookies and storage, gone when the visit ends.
 import { randomUUID } from "node:crypto";
 import { cutUnits, differs, extraScripts, imageScale, noHalves, OwnFault, sameSite, scripts, text, viewport, type Around, type Browser, type Device, type Need, type Page, type Picture, type Point, type Refusal } from "@climbos/engine";
-import { SCENE_HOST, SCENE_URL, type Scene } from "@climbos/scenes";
+import { PAGE_PICTURE, pictureSize, SCENE_HOST, SCENE_URL, type Scene } from "@climbos/scenes";
 import { webkit, type Browser as Engine, type BrowserContext, type Frame, type Page as Tab, type Request, type Route } from "playwright";
 import sharp from "sharp";
+import { askerOf, chosen, frameOf, type Asker, type Cookies } from "./asker.ts";
 import { shopifyBy, type Badge } from "./badge.ts";
 import { calm } from "./calm.ts";
 import { Ears, LISTENS } from "./heard.ts";
-import { cookiesFrom, NoRoom, TooLarge, type Proxy } from "./net.ts";
+import { cookiesFrom, NoRoom, TooLarge, type Proxy, type Sent } from "./net.ts";
 import { CLOSED_PAGE, FORM_PAGE, LEFT_OUT_PAGE, noForms, NOT_SENT, onward, type Manners, type Said } from "./polite.ts";
 import { MOST, PastPortion, Portion, type Turn, type What } from "./portion.ts";
 
@@ -84,7 +85,7 @@ export type Border = (url: string) => boolean;
 /** What says which pages of a website may be opened. */
 type Rules = Pick<Manners, "may">;
 /** One browser's scene as it stands now, and the pages it has been on. */
-type Showing = { scene: Scene; seen: Set<string> };
+type Showing = { scene: Scene; seen: Set<string>; /** The pixels of each picture that the page of a saved copy was given so far. */ given: Map<string, number> };
 /** Answers a scene's requests from memory. Anything else it asks for is refused, so a scene never reaches the network. */
 async function serveScene(route: Route, at: Showing, blocked: string[]) {
   const url = new URL(route.request().url());
@@ -95,9 +96,12 @@ async function serveScene(route: Route, at: Showing, blocked: string[]) {
   // Where someone has been changes what a scene shows next: an email they opened is read, and one they deleted is gone.
   if (at.scene.after && route.request().isNavigationRequest() && !at.seen.has(url.pathname)) at.scene = at.scene.after(at.seen.add(url.pathname));
   const { scene } = at, headers = scene.copy ? COPY_HEADERS : SCENE_HEADERS;
+  if (scene.copy && route.request().isNavigationRequest() && !route.request().frame().parentFrame()) at.given.clear();
   if (url.pathname === "/") return await route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", headers, body: scene.html });
   // A page that a saved copy doesn't have is a page that says so.
-  const file = scene.files.get(url.pathname) ?? (route.request().isNavigationRequest() ? scene.copy?.none : undefined);
+  let file = scene.files.get(url.pathname) ?? (route.request().isNavigationRequest() ? scene.copy?.none : undefined);
+  const size = file && scene.copy?.most !== undefined && !at.given.has(url.pathname) ? pictureSize(file.bytes, file.mime, PAGE_PICTURE) : null;
+  if (size) { const more = size.width * size.height; if ([...at.given.values()].reduce((all, n) => all + n, more) > scene.copy!.most!) file = undefined; else at.given.set(url.pathname, more); }
   if (!file) return await route.fulfill({ status: 404, contentType: "text/plain", headers, body: "Not found" });
   return await route.fulfill({ status: 200, contentType: file.mime, headers, body: Buffer.from(file.bytes) });
 }
@@ -205,6 +209,12 @@ export class CloudBrowser implements Browser {
   private reads = new AbortController();
   /** What the runner itself reads for it. */
   private portion = new Portion(this.reads.signal);
+  /** The address that is being opened as if somebody typed it. */
+  private typing: string | null = null;
+  /** Where the site sent the visit on to, whether the way there began on another site, and how long the answers on the way took to begin. */
+  private sentOn: { to: string; strayed: boolean; first: number } | null = null;
+  /** What the runner itself fetched for the page on the screen, by address, as it came over the line. The page can't tell: for the browser it came from the runner. */
+  private came = { first: 0, files: new Map<string, { size: number; packed: boolean }>(), bytes: 0, twice: 0 };
   /** In a battle, the page was on its way to another website. This one stays as it is until whoever has the browser moves on. */
   away = false;
   /** The last page that stood on the screen. On the way to another website a redirect of this one can come after it. */
@@ -234,7 +244,7 @@ export class CloudBrowser implements Browser {
       const blocked: string[] = [];
       if (scene) {
         // Before any other rule: a scene's requests never reach the proxy or the network.
-        const showing: Showing = { scene, seen: new Set() };
+        const showing: Showing = { scene, seen: new Set(), given: new Map() };
         await context.route("**/*", async (route) => { if (border && browser?.leaves(route.request())) await route.abort("aborted"); else await serveScene(route, showing, blocked); });
         await context.routeWebSocket(/.*/, (ws) => void ws.close());
       }
@@ -267,9 +277,9 @@ export class CloudBrowser implements Browser {
     if (main) { this.said = "yes"; this.going = false; }
     if (r.method() !== "GET" || new URL(url).search === NOT_SENT) { this.hops = 0; return await show(FORM_PAGE); }
     if (!main && !sameSite(url, this.tab.url())) return await route.continue();
-    const turn = await this.takes(route, main ? "page" : "inside");
+    const who = this.asker(r, main ? "page" : "inside"), turn = await this.takes(route, main ? "page" : "inside");
     // Until the browser has it, it counts as held here.
-    if (turn) try { await this.fetched(route, manners, turn, main, show); } finally { turn.over(); }
+    if (turn) try { await this.fetched(route, manners, turn, main, show, who); } finally { turn.over(); }
   }
   /** Leave to read this. Null when there is none, and then the request is dealt with here. */
   private async takes(route: Route, what: What): Promise<Turn | null> {
@@ -284,19 +294,40 @@ export class CloudBrowser implements Browser {
       return null;
     }
   }
-  private async cookieFor(url: string): Promise<{ cookie?: string }> { const had = (await this.context.cookies(url)).map((c) => `${c.name}=${c.value}`).join("; "); return had ? { cookie: had } : {}; }
+  /** Whose request this is, and with it what goes along. */
+  private asker(r: Request, what: What): Asker {
+    const url = r.url(), page = what === "page", sent = page && this.sentOn?.to === pageOf(url) ? this.sentOn : null;
+    if (page) { this.sentOn = null; this.came = { first: sent?.first ?? 0, files: new Map(), bytes: 0, twice: 0 }; }
+    const who = askerOf({ url, method: r.method(), what, headers: r.headers(), top: this.tab.url(), frame: frameOf(r), typed: page && this.typing === pageOf(url), strayed: sent?.strayed }, this.badge?.covers);
+    if (page) this.typing = null;
+    return who;
+  }
+  /** Writes down what came for the page, as the browser would have: only what the page itself asked for, and only what its server lets it know. */
+  private count(r: Request, answer: Sent, what: What) {
+    const url = r.url(), top = what === "page" ? url : this.tab.url(), own = new URL(url).origin, allowed = answer.headers["timing-allow-origin"] ?? "", { came } = this;
+    if (what === "page") came.first += answer.first;
+    const had = came.files.has(url), again = had && what === "file" && !["fetch", "xhr"].includes(r.resourceType());
+    came.files.set(url, { size: answer.line, packed: answer.line !== answer.body.length || Boolean(answer.headers["content-encoding"]) });
+    const main = this.tab.mainFrame(), asks = (() => { try { const f = r.frame(); return what === "inside" ? f.parentFrame() === main : f === main; } catch { return false; } })();
+    if (!asks) return;
+    // The browser keeps a picture it was given for the next time it stands on the page. One that came by way of the runner it asks for again.
+    if (again) came.twice++; else if (own === (URL.canParse(top) ? new URL(top).origin : "") || allowed.split(",").some((x) => ["*", URL.canParse(top) ? new URL(top).origin : ""].includes(x.trim()))) came.bytes += answer.line;
+  }
+  /** How large one of the site's own files was as it came over the line, and whether it was packed. Null for one the browser fetched itself. */
+  cameAs = (url: string): { size: number; packed: boolean } | null => this.came.files.get(url) ?? null;
+  private async cookieFor(url: string, which: Cookies): Promise<{ cookie?: string }> { const had = chosen(which === "none" ? [] : await this.context.cookies(url), which).map((c) => `${c.name}=${c.value}`).join("; "); return had ? { cookie: had } : {}; }
   /** One at a time: a cookie the browser won't take is no reason to lose the others. */
   private async keepCookies(url: string, lines: string[]) { for (const c of cookiesFrom(url, lines)) await this.context.addCookies([c]).catch(() => {}); }
-  private async fetched(route: Route, manners: Rules, turn: Turn, main: boolean, show: (body: string) => Promise<void>) {
+  private async fetched(route: Route, manners: Rules, turn: Turn, main: boolean, show: (body: string) => Promise<void>, who: Asker) {
     const r = route.request(), url = r.url(), said = await manners.may(url, turn.signal).catch(() => null);
     if (said === null) return await route.abort("failed");
     if (main) this.said = said;
     if (said !== "yes") { this.hops = 0; return await show(CLOSED_PAGE); }
     let answer;
     try {
-      const had = await this.cookieFor(url), ask = () => this.proxy.page(url, { headers: { ...r.headers(), ...had, "accept-language": this.speaks, ...this.badge?.headers(url) }, most: MOST.document, seconds: MOST_SECONDS, signal: turn.signal, took: turn.took });
+      const had = await this.cookieFor(url, who.cookies), badge = who.own ? this.badge : undefined, ask = () => this.proxy.page(url, { headers: { ...r.headers(), ...had, "accept-language": this.speaks, ...badge?.headers(url) }, most: MOST.document, seconds: MOST_SECONDS, signal: turn.signal, took: turn.took });
       answer = await ask();
-      if (this.badge?.heard(url, answer.headers) && refuses(answer.status, answer.headers)) { turn.again(); answer = await ask(); }
+      if (badge?.heard(url, answer.headers) && refuses(answer.status, answer.headers)) { turn.again(); answer = await ask(); }
     } catch (e) {
       if (!main && tooMuch(e)) return await show(LEFT_OUT_PAGE);
       if (main) this.explained = r;
@@ -308,13 +339,13 @@ export class CloudBrowser implements Browser {
     // Its firewall asks for proof of a person. That is a no to climbOS, so the check isn't run: one that clears by itself can leave a page with half of its parts, which nobody else would see.
     if (main && challenged(answer.headers)) { this.said = "no"; this.hops = 0; return await show(CLOSED_PAGE); }
     const status = answer.status, to = answer.headers.location;
-    if (status < 300 || status > 399) { if (main) this.hops = 0; return await route.fulfill({ status, headers: answer.headers, body: answer.body }); }
+    if (status < 300 || status > 399) { if (main) this.hops = 0; this.count(r, answer, main ? "page" : "inside"); return await route.fulfill({ status, headers: answer.headers, body: answer.body }); }
     if (!to || !URL.canParse(to, url) || ++this.hops > 10) { this.hops = 0; if (main) { this.loadError = "The site kept sending the visit elsewhere."; this.explained = r; } return await route.abort("failed"); }
     const next = new URL(to, url);
     // An app's own link is no page. WebKit would wait for one that never comes.
     if (!/^https?:$/.test(next.protocol)) { this.hops = 0; if (main) { this.loadError = this.explain(url, ""); this.explained = r; } return await route.abort("failed"); }
     if (!next.hash) next.hash = new URL(url).hash;
-    if (main) this.going = true;
+    if (main) { this.going = true; this.sentOn = { to: pageOf(next.href), strayed: who.cookies !== "all", first: this.came.first + answer.first }; }
     await show(onward(next.href));
   }
 
@@ -323,16 +354,20 @@ export class CloudBrowser implements Browser {
    * those headers along to wherever the site sends a request on, another company's site included. So a page that moves is opened again at its new address, and gets there only what is meant for that one.
    */
   private async carry(route: Route, badge: Badge) {
-    const r = route.request(), url = r.url(), sent = r.postDataBuffer(), nav = r.isNavigationRequest(), main = nav && r.frame() === this.tab.mainFrame(), method = r.method(), headers = r.headers();
+    const r = route.request(), url = r.url(), sent = r.postDataBuffer(), nav = r.isNavigationRequest(), main = nav && r.frame() === this.tab.mainFrame(), method = r.method(), headers = r.headers(), what: What = main ? "page" : nav ? "inside" : "file";
     if (this.leaves(r)) return await route.abort("aborted");
+    const who = this.asker(r, what);
+    // Another website's frame inside this one, or a page of it that a script made: the browser asks for that itself, with what it always sends.
+    if (!who.own) return await route.continue();
     // A file in a form, or a body the browser doesn't hand over, would arrive without what is in it. The browser sends those itself, without the badge.
     if (LARGE.test(new URL(url).pathname) || (!nav && (UNREAD.has(r.resourceType()) || (!READS.has(method) && (sent ? sent.includes('; filename="') : "content-type" in headers))))) return await route.continue();
-    const turn = await this.takes(route, main ? "page" : nav ? "inside" : "file");
+    const turn = await this.takes(route, what);
     // Until the browser has it, it counts as held here.
-    if (turn) try { await this.carried(route, badge, turn, main, nav); } finally { turn.over(); }
+    if (turn) try { await this.carried(route, badge, turn, what, who); } finally { turn.over(); }
   }
-  private async carried(route: Route, badge: Badge, turn: Turn, main: boolean, nav: boolean) {
-    const r = route.request(), url = r.url();
+  private async carried(route: Route, badge: Badge, turn: Turn, what: What, who: Asker) {
+    const r = route.request(), url = r.url(), main = what === "page", nav = what !== "file";
+    let left = false;
     let at = url, method = r.method(), body = r.postDataBuffer(), headers: Record<string, string> = { ...r.headers(), "accept-language": this.speaks };
     const fail = async (why: string) => { if (main) { this.hops = 0; this.loadError = why; this.explained = r; } await route.abort("failed"); }, from = new URL(url).host;
     if (main) this.going = false;
@@ -341,7 +376,7 @@ export class CloudBrowser implements Browser {
       let answer;
       // Another host is asked as a stranger: nothing of who the visitor is there goes along, since the page may read this answer as if it came from its own site.
       const ask = async () => {
-        const { cookie: _, "content-length": __, ...plain } = headers, got = await this.proxy.page(at, { method, body, headers: { ...plain, ...(home ? await this.cookieFor(at) : {}), ...badge.headers(at) }, most: MOST.document, seconds: MOST_SECONDS, signal: turn.signal, took: turn.took });
+        const { cookie: _, "content-length": __, ...plain } = headers, got = await this.proxy.page(at, { method, body, headers: { ...plain, ...(home && !left ? await this.cookieFor(at, who.cookies) : {}), ...badge.headers(at) }, most: MOST.document, seconds: MOST_SECONDS, signal: turn.signal, took: turn.took });
         await this.keepCookies(at, got.cookies);
         return got;
       };
@@ -361,6 +396,7 @@ export class CloudBrowser implements Browser {
         if (main) { this.hops = 0; this.shop = shopifyBy(at, answer.headers); }
         const allowed = answer.headers["access-control-allow-origin"];
         if (!home && ["fetch", "xhr"].includes(r.resourceType()) && allowed !== "*" && allowed !== new URL(url).origin) return await route.abort("failed");
+        this.count(r, answer, what);
         // Another host's cookies are kept for that host, and aren't this one's.
         const { "set-cookie": own, ...said } = answer.headers;
         return await route.fulfill({ status, headers: home && own !== undefined ? answer.headers : said, body: answer.body });
@@ -371,12 +407,14 @@ export class CloudBrowser implements Browser {
       if (nav && !again) {
         if (main && ++this.hops > 10) return await fail("The site kept sending the visit elsewhere.");
         if (!next.hash) next.hash = new URL(url).hash;
-        if (main) this.going = true;
+        if (main) { this.going = true; this.sentOn = { to: pageOf(next.href), strayed: who.cookies !== "all", first: this.came.first + answer.first }; }
         return await route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: onward(next.href) });
       }
       // What someone typed is sent on within the site only.
       if (again && !badge.covers.test(next.href)) return await fail(this.explain(at, ""));
       if (!again && !READS.has(method)) { method = "GET"; body = null; headers = Object.fromEntries(Object.entries(headers).filter(([k]) => !/^content-/.test(k))); }
+      // Once it has been elsewhere it comes back as a stranger, as in a browser.
+      if (next.host !== from) left = true;
       if (next.host !== from) headers = Object.fromEntries(Object.entries({ ...headers, ...(headers.referer ? { referer: `${new URL(url).origin}/` } : {}) }).filter(([k]) => k !== "authorization" && k !== "cookie"));
       at = next.href;
     }
@@ -451,8 +489,10 @@ export class CloudBrowser implements Browser {
     if (!this.scene) await this.proxy.check(host);
     if (this.proxy.refused.has(host)) throw new CannotOpen(this.explain(url, ""));
     // A saved copy goes by the website's own addresses, and none of them is ever asked for.
+    this.typing = pageOf(new URL(url).href);
     try { await this.tab.goto(this.scene?.copy ? this.scene.copy.to(url) ?? new URL("/gone/0", SCENE_URL).href : url, { waitUntil: "commit", timeout: 45_000 }); }
     catch (e) { throw new CannotOpen(this.loadError ?? this.explain(url, e instanceof Error ? e.message : "")); }
+    this.typing = null;
     const seconds = await this.settle(start, 45);
     if (this.loadError) throw new CannotOpen(this.loadError);
     if (this.proxy.refused.has(host)) throw new CannotOpen(this.explain(url, ""));
@@ -506,7 +546,15 @@ export class CloudBrowser implements Browser {
   /** All its words, up to `most` letters. `text` is for visits and audits, and keeps the start and the end of a page over 6,000. */
   words = async (most: number) => cutUnits((await this.run<string>("return document.body ? document.body.innerText.replace(/\\n{3,}/g, '\\n\\n').slice(0, letters) : ''", { letters: most })) ?? "", most);
   links = async <T>() => (await this.run<T[]>(s.links)) ?? [];
-  measure = async <T>() => await this.run<T>(s.audit);
+  /**
+   * What the page shows and how it came. What the runner fetched for it the page took for nothing: its size and the wait for its first byte are put in here. How fast it was drawn can't be known
+   * then, since the files came by another way than the browser's own, faster on one site and slower on another. With a badge those stay at nothing, which means not checked, and `untimed` says why.
+   */
+  measure = async <T>(): Promise<T | null> => {
+    const m = await this.run<T>(s.audit), seen = m as { bytes?: unknown; requests?: unknown } | null, { came } = this, sum = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? Math.max(0, n) : 0);
+    if (!seen || typeof seen !== "object" || !came.files.size) return m;
+    return { ...m, bytes: sum(seen.bytes) + came.bytes, requests: Math.max(1, sum(seen.requests) - came.twice), ttfb: came.first / 1000, ...(this.badge ? { fcp: 0, load: 0, dom: 0, untimed: true } : {}) } as T;
+  };
 
   // For someone who hears the page
 

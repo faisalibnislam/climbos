@@ -2,6 +2,8 @@
 import { MOST_COPIED, MOST_COPY_BYTES, pageFinder, type Device } from "@climbos/engine";
 import { doc, pageFile } from "./doc.ts";
 import { SCENE_URL, type Scene, type SceneFile } from "./index.ts";
+import { PAGE_PICTURE } from "./page.ts";
+import { pictureSize, shown } from "./picture.ts";
 
 /** `path` is where a page asks for it: /f/3.webp. A page itself is /d/2 as a computer showed it, and /m/2 as a phone did. */
 export type SavedFile = { path: string; mime: string; bytes: Uint8Array };
@@ -27,7 +29,10 @@ export function packCopy({ files, ...rest }: SavedCopy): Uint8Array {
 
 const bad = () => new Error("The saved copy couldn’t be read. Save the website again, then start a new test.");
 const web = (url: unknown): url is string => typeof url === "string" && url.length <= 4000 && /^https?:\/\//.test(url) && URL.canParse(url);
-/** Reads one. Whoever may start a test may have made it, so nothing in it is taken for granted. */
+const ANY = { side: Infinity, pixels: Infinity };
+/** Whether a file may be served: a picture has to be one, of a size a page may show, whatever type it claims. A browser draws a picture by its bytes, except one that is called a drawing. */
+const fit = (f: SavedFile) => f.mime === "image/svg+xml" || (/^image\//.test(f.mime) || pictureSize(f.bytes, f.mime, ANY) !== null ? shown(f, PAGE_PICTURE) : true);
+/** Reads one, without the pictures that no page may show. Whoever may start a test may have made it, so nothing in it is taken for granted. */
 export function readCopy(bytes: Uint8Array): SavedCopy {
   if (bytes.length < HEAD.length + 4 || !HEAD.every((x, n) => bytes[n] === x)) throw bad();
   const long = new DataView(bytes.buffer, bytes.byteOffset).getUint32(HEAD.length), from = HEAD.length + 4;
@@ -40,8 +45,10 @@ export function readCopy(bytes: Uint8Array): SavedCopy {
   let at = from + long;
   const files = i.files.map(({ path, mime, size }): SavedFile => ({ path, mime, bytes: bytes.subarray(at, (at += size)) })), paths = new Set(files.map((f) => f.path));
   if (paths.size !== files.length || i.pages.some((_, n) => !paths.has(`/d/${n}`) || !paths.has(`/m/${n}`))) throw bad();
-  return { url: i.url, at: i.at, pages: i.pages.map((p) => ({ urls: p.urls, title: p.title.slice(0, 300) })), gone: i.gone, files };
+  return { url: i.url, at: i.at, pages: i.pages.map((p) => ({ urls: p.urls, title: p.title.slice(0, 300) })), gone: i.gone, files: files.filter(fit) };
 }
+/** The files a page or a style names, read once from end to end. */
+export const namedIn = (words: string): Set<string> => new Set(words.match(/\/f\/[\w-]{1,40}\.[a-z0-9]{2,5}/g));
 
 /** Said on a page of climbOS's own where a link leads to one that wasn't saved. */
 const NONE = pageFile(doc("Not in the saved copy", "", `<main class="done"><h1 style="font-size:22px;margin:0 0 12px">This page isn’t in the saved copy</h1><p>The website has it. The copy that is tested doesn’t.</p><a class="btn" href="/">Go to the first page</a></main>`));

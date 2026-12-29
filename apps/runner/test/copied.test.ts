@@ -1,9 +1,11 @@
 // A website from the Mac's helper to the report: saved by the helper's own code, sent to a stand-in for climbOS's store, played by two visitors with a stand-in for Claude, and judged by what can be seen in it.
 import { copySaid, newRun, personas, reportHtml, scorecard, slidesHtml, stats, type Block, type Brain, type Reply, type Request, type Run, type Setup, type Visit } from "@climbos/engine";
-import { SCENE_HOST } from "@climbos/scenes";
+import { copyScene, packCopy, readCopy, SCENE_HOST, type SavedCopy, type SavedFile } from "@climbos/scenes";
 import type { Browser } from "playwright";
+import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
-import { CloudBrowser } from "../src/browser.ts";
+import { CloudBrowser, launch } from "../src/browser.ts";
+import { copied, sealed } from "../src/copied.ts";
 import { Helper, type CopyAnswer, type CopyAsk, type CopySent, type Says } from "../src/mac.ts";
 import { startProxy, type Proxy } from "../src/net.ts";
 import { PLAYS, Worker, type Claimed } from "../src/worker.ts";
@@ -107,4 +109,35 @@ describe("a test on it", () => {
     expect(web.requests.length).toBe(had);
   });
   test("is only handed to a runner that knows copies", () => { expect(PLAYS).not.toContain("copy"); });
+});
+
+describe("a copy somebody else made", () => {
+  const text = (path: string, mime: string, body: string): SavedFile => ({ path, mime, bytes: new TextEncoder().encode(body) }), picture = async (path: string, side: number, mime = "image/png"): Promise<SavedFile> => ({ path, mime, bytes: await sharp({ create: { width: side, height: side, channels: 3, background: "#0a0" }, limitInputPixels: false } as never).png({ compressionLevel: 9 }).toBuffer() });
+  const copy = (pages: string[], files: SavedFile[]): SavedCopy => ({ url: "https://shop.example/", at: new Date().toISOString(), pages: pages.map((_, n) => ({ urls: [`https://shop.example/${n || ""}`], title: "t" })), gone: [], files: [...pages.flatMap((p, n) => [text(`/d/${n}`, "text/html", p), text(`/m/${n}`, "text/html", p)]), ...files] });
+  const fetched = async (c: SavedCopy) => { const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(packCopy(c) as never)); try { return await copied("http://store.example/", new AbortController().signal); } finally { spy.mockRestore(); } };
+  test("has no picture that is too large to show, whatever it is called", async () => {
+    const all = [await picture("/f/1.png", 16_000), await picture("/f/2.woff2", 16_000, "font/woff2"), text("/f/3.png", "image/png", "no picture"), await picture("/f/4.png", 40), text("/f/5.svg", "image/svg+xml", "<svg/>"), text("/f/6.woff2", "font/woff2", "wOF2")];
+    expect(readCopy(packCopy(copy(["x"], all))).files.map((f) => f.path)).toEqual(["/d/0", "/m/0", "/f/4.png", "/f/5.svg", "/f/6.woff2"]);
+    expect([...copyScene(readCopy(packCopy(copy(["x"], all))), "desktop").files.keys()]).not.toContain("/f/1.png");
+  }, 60_000);
+  test("counts the pictures of its styles, and of the styles those name, for the page that has them", async () => {
+    const one = await picture("/f/1.png", 4000), two = await picture("/f/2.png", 3000), css = [text("/f/1.css", "text/css", '@import "/f/2.css";.a{background:url(/f/1.png)}'), text("/f/2.css", "text/css", '@import url(/f/1.css);.b{background:url("/f/2.png")}')];
+    expect((await fetched(copy(['<link rel=stylesheet href="/f/1.css">'], [one, two, ...css]))).heavy).toBe(25_000_000);
+    expect((await fetched(copy(['<img src="/f/1.png"><img src="/f/1.png">', '<img src="/f/2.png">'], [one, two, ...css]))).heavy).toBe(16_000_000);
+    expect((await fetched(copy(["<p>Hi</p>"], [one, two, ...css]))).heavy).toBe(0);
+  }, 60_000);
+  test("is counted in a moment, however its pages are filled", async () => {
+    const small = await picture("/f/1.png", 10), many = Array.from({ length: 4900 }, (_, n) => ({ ...small, path: `/f/${n + 1}.png` })), page = "/f/".repeat(780_000), c = copy([page, page, page, page, page], many), before = performance.now();
+    await fetched(c); expect(performance.now() - before).toBeLessThan(1500);
+  }, 60_000);
+  test("never gets more pictures onto a page than it was counted with, also when it hides their names", async () => {
+    const all = await Promise.all([1, 2, 3].map((n) => picture(`/f/${n}.png`, 3000 + n))), hidden = [1, 2, 3].map((n) => `<img src="&#47;f&#47;${n}.png">`).join(""), of = await fetched(copy([hidden, '<img src="/f/1.png"><img src="&#47;f&#47;1.png?again">'], all)), engine = await launch(proxy);
+    expect(of.heavy).toBe(0);
+    const b = await CloudBrowser.open(engine, "desktop", "none", sealed, undefined, null, "en-US", of("desktop")), drawn = () => b.run<number>("return [...document.images].filter((i) => i.naturalWidth).length");
+    try {
+      await b.open("https://shop.example/"); expect(await drawn()).toBe(1);
+      // The next page has its own.
+      await b.open("https://shop.example/1"); expect(await drawn()).toBe(2);
+    } finally { await b.close(); await engine.close(); }
+  }, 60_000);
 });

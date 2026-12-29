@@ -51,7 +51,7 @@ test("with its key a guarded site opens, pictures, scripts and what scripts ask 
     await b.open(web.base);
     await expect.poll(async () => (await b.state()).title, { timeout: 10_000 }).toBe("Ran");
     expect(b.status).toBe(200);
-    expect(await b.run<boolean>("return [...document.images].every((i) => i.complete && i.naturalWidth > 0)")).toBe(true);
+    await expect.poll(() => b.run<boolean>("return [...document.images].every((i) => i.complete && i.naturalWidth > 0)"), { timeout: 5000 }).toBe(true);
     for (const path of ["/", "/own.svg", "/app.js", "/data", "/form"]) { expect(web.to(path).length, path).toBe(1); expect(web.to(path).every(has), path).toBe(true); }
     expect(web.to("/data")[0]!.body).toBe('{"a":1}'); expect(web.to("/form")[0]!.body).toContain('name="qty"');
     expect(other.seen.map((r) => r.path).sort()).toEqual(["/direct.svg", "/redirected-data", "/redirected.svg"]);

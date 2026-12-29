@@ -1,12 +1,12 @@
 // Tests on a saved copy of a website: the copy comes from the cloud once, is looked at like a website, and then visited. The website itself is never asked for anything.
 import { accessOf, checksOfCopy, craftChecks, cutUnits, extraChecks, judge, type Auditor, type Device, type Measured, trustSigns, USUAL_PAGES } from "@climbos/engine";
-import { copyScene, readCopy, SCENE_URL, type SavedCopy, type Scene } from "@climbos/scenes";
+import { copyScene, namedIn, readCopy, SCENE_URL, type SavedCopy, type Scene, type SceneFile } from "@climbos/scenes";
 import type { Browser as Engine } from "playwright";
 import { CannotOpen, CloudBrowser } from "./browser.ts";
 import { CraftGather } from "./craft.ts";
 import { Gather } from "./extra.ts";
 import type { Proxy } from "./net.ts";
-import { heaviness } from "./room.ts";
+import { heaviness, HEAVY } from "./room.ts";
 
 /** What a page past the usual few keeps of its words, and how many pages are looked at on a phone too, as in every audit. */
 const TEXT_PAST_USUAL = 3000, PHONE_PAGES = 10;
@@ -15,12 +15,25 @@ export const sealed: Proxy = { url: "", refused: new Set(), check: async () => {
 const LOST = "The saved copy of this website was deleted. Save the website again, then start a new test.";
 
 export type Copied = ((device: Device) => Scene) & { copy: SavedCopy; /** The pixels of its heaviest page, which is all one visitor holds at a time. */ heavy: number };
+/** The files a page needs: those it names, and those that its styles name in turn. */
+function needed(html: string, files: Map<string, SceneFile>, styles: Map<string, Set<string>>): Map<string, SceneFile> {
+  const all = new Map<string, SceneFile>();
+  for (const line = [...namedIn(html)]; line.length;) {
+    const path = line.pop()!, file = files.get(path);
+    if (!file || all.has(path)) continue;
+    all.set(path, file); line.push(...(styles.get(path) ?? []));
+  }
+  return all;
+}
 /** Fetches the copy a test names. `at` is where it can be read, or null when it is gone. */
 export async function copied(at: string | null, signal: AbortSignal): Promise<Copied> {
   const answer = at ? await fetch(at, { signal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]) }) : null;
   if (!answer?.ok) throw new CannotOpen(LOST);
   const copy = readCopy(new Uint8Array(await answer.arrayBuffer())), scenes = { desktop: copyScene(copy, "desktop"), phone: copyScene(copy, "phone") };
-  const heavy = Math.max(...Object.values(scenes).flatMap(({ files }) => copy.pages.map((_, n) => { const html = new TextDecoder().decode(files.get(`/p/${n}`)!.bytes); return heaviness({ files: new Map([...files].filter(([path]) => path.startsWith("/f/") && html.includes(path))) }); })));
+  const read = (f: SceneFile) => new TextDecoder().decode(f.bytes), styles = new Map([...scenes.desktop.files].filter(([, f]) => f.mime.startsWith("text/css")).map(([path, f]) => [path, namedIn(read(f))]));
+  const heavy = Math.max(...Object.values(scenes).flatMap(({ files }) => copy.pages.map((_, n) => heaviness({ files: needed(read(files.get(`/p/${n}`)!), files, styles) }))));
+  // A page can name a picture in ways that aren't read here. So no page is ever served more of them than it was counted with.
+  for (const scene of Object.values(scenes)) scene.copy!.most = Math.max(heavy, HEAVY);
   return Object.assign((device: Device) => scenes[device], { copy, heavy });
 }
 
