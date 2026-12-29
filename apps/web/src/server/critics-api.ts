@@ -107,7 +107,7 @@ function pointOf(b: { critic?: unknown; point?: unknown }) {
   if (!Number.isInteger(b.point)) return bad("point: send the number of the point.");
   return { critic: b.critic, point: b.point as number };
 }
-export async function retry(w: Who, uuid: string, without?: unknown) { await reviewAgain(w.token, { team: null, uuid, without: yesNo(without, "without_missing") }); return await get(w, uuid); }
+export async function retry(w: Who, uuid: string, without?: unknown) { await reviewAgain(w.token, { team: null, uuid, without: yesNo(without, "without_missing"), credit: true }); return await get(w, uuid); }
 export async function share(w: Who, uuid: string) { const s = await cloud("reviews.share", { ...all(w), uuid, on: true }); return { url: s.host ? `https://${s.host}/${s.share}` : `${site()}/r/${s.share}` }; }
 export const unshare = async (w: Who, uuid: string) => { await cloud("reviews.share", { ...all(w), uuid, on: false }); };
 export const remove = async (w: Who, uuid: string) => { await cloud("reviews.remove", { ...all(w), uuid }); };

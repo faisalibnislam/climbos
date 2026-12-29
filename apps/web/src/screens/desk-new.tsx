@@ -6,8 +6,9 @@ import { useRef, useState, type ReactNode } from "react";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { DESK_WORDS } from "@/lib/desk-words";
 import { About } from "@/lib/format";
-import { Button, Empty, Notice, PageHeader, Waiting } from "@/ui/kit";
+import { Button, Card, Empty, Notice, PageHeader, Row, Waiting } from "@/ui/kit";
 import { spends, useApp } from "./app";
+import { useChatOffer } from "./chat-app";
 import { workHref } from "./desk";
 import { StepBar } from "./new-test-steps";
 import { SavedIn } from "./saved-in";
@@ -28,12 +29,13 @@ export function DeskForm(p: Form) {
 }
 function Fields({ tool, text, children, missing, ask, letters, size, onStarted, project, onProject, url, brief }: Form) {
   const { team } = useApp(), router = useRouter(), w = DESK_WORDS[tool], id = `desk-${tool}`, [tried, setTried] = useState(false), { busy, error, act } = useAct(), last = useRef<{ uuid: string; sent: string } | null>(null);
-  const { data: cost } = useData("desk.cost", { team, tool, letters: Math.ceil(letters / 1000) * 1000 }), { data: credit } = useData("credits.balance", { team }), { data: t } = useData("teams.get", { team }), broke = t?.pays === "credit" && credit !== undefined && credit.balance - credit.held <= 0;
+  // In the Mac app a chat app may do it on the person's own plan. Then there is no price, and a team without credits can go on.
+  const { chat, sure, picker } = useChatOffer({ keep: "desk" }), { data: cost } = useData("desk.cost", sure && !chat ? { team, tool, letters: Math.ceil(letters / 1000) * 1000 } : null), { data: credit } = useData("credits.balance", { team }), { data: t } = useData("teams.get", { team }), broke = !chat && t?.pays === "credit" && credit !== undefined && credit.balance - credit.held <= 0;
   const { projects, place, home, homeName } = usePlace(project, url);
   const start = () => {
-    if (busy || broke) return;
+    if (busy || broke || !sure) return;
     if (missing) { setTried(true); return; }
-    const what = { team, tool, ask: ask(), ...(url === undefined && project ? { project } : {}), ...(brief && !brief.on ? { brief: false } : {}) }, sent = JSON.stringify(what);
+    const what = { team, tool, ask: ask(), ...(url === undefined && project ? { project } : {}), ...(brief && !brief.on ? { brief: false } : {}), ...(chat ? { chat } : {}) }, sent = JSON.stringify(what);
     // The same thing asked for again keeps its number, so that a second press makes no second one.
     if (last.current?.sent !== sent) last.current = { uuid: crypto.randomUUID(), sent };
     const { uuid } = last.current;
@@ -48,11 +50,12 @@ function Fields({ tool, text, children, missing, ask, letters, size, onStarted, 
           {children}
           {brief && home && <BriefRow key={home} host={home} name={homeName!} on={brief.on} onChange={brief.onChange} takes={brief.takes} note={brief.note} />}
           {url === undefined && <SavedIn home={place} projects={projects} onChoose={onProject} />}
+          {picker && <Card><Row title="AI" note={chat ? `${chat} does it on your own plan. No credits are used.` : undefined}>{picker("AI")}</Row></Card>}
         </form>
       </div>
-      <StepBar form={id} price={cost === undefined ? "…" : About(cost)} limit={size} reason={tried && missing && !busy && !error ? { text: missing, step: null } : null}
+      <StepBar form={id} price={chat ? "No credits" : cost === undefined ? "…" : About(cost)} limit={chat ? `On your ${chat} plan` : size} reason={tried && missing && !busy && !error ? { text: missing, step: null } : null}
         state={(busy || error) && <div className="mb-3">{busy ? <Waiting text="Starting" /> : <Notice text={error!} />}</div>}
-        start={<Button className="hill-go order-4 !h-11 min-w-0 !px-5 !text-[15px] @max-[768px]/page:flex-1 @min-[768px]/page:order-none" icon="play" aria-describedby={`${id}-why`} disabled={busy || broke} onClick={start}>{busy ? "Starting…" : "Start"}</Button>} />
+        start={<Button className="hill-go order-4 !h-11 min-w-0 !px-5 !text-[15px] @max-[768px]/page:flex-1 @min-[768px]/page:order-none" icon="play" aria-describedby={`${id}-why`} disabled={busy || broke || !sure} onClick={start}>{busy ? "Starting…" : "Start"}</Button>} />
     </>
   );
 }

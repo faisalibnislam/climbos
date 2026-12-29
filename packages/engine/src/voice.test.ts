@@ -103,6 +103,7 @@ describe("in words", () => {
     expect(html).not.toContain("Is it waterproof? I nearly"); expect(html).toContain("default-src 'none'");
   });
   it("a team's own look names neither climbOS nor Claude, and nothing typed is code", () => {
+    expect(E.voiceHtml(work())).toContain("Claude read 4 numbered voices"); expect(E.voiceHtml(work(), { model: "ChatGPT" })).toContain("ChatGPT read 4 numbered voices");
     const w = work(), html = E.voiceHtml({ ...w, title: "<b>x</b>" }, { brand: { company: "Agency", color: "#123456", website: "", footer: "", logo: null } as never }); expect(html).toContain("Agency"); expect(html).not.toMatch(/climbos|claude/i); expect(html).not.toContain("<b>x</b>");
   });
   it("a program hears the result, not the voices", () => {

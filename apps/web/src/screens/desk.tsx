@@ -7,6 +7,7 @@ import { useState } from "react";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { DESK_WORDS } from "@/lib/desk-words";
 import { plural } from "@/lib/format";
+import { useMac } from "@/lib/mac";
 import { useBelongsTo } from "@/lib/where";
 import { Button, ButtonLink, Card, Confirm, Empty, Menu, Notice, PageHeader, Scroll, Search, textLink, Waiting } from "@/ui/kit";
 import { type App, spends, useApp } from "./app";
@@ -15,13 +16,13 @@ import { atWork, MadeRow, projectsOf, SideList } from "./made-rows";
 type WorkLine = Answer<"desk.list">["works"][number];
 export const workHref = (tool: WorkTool, uuid: string) => `${deskOf(tool).home}/results/${uuid}`, resultsHref = (tool: WorkTool, host?: string) => `${deskOf(tool).home}/results${host ? `?project=${encodeURIComponent(host)}` : ""}`;
 /** What one tool made for the team, asked for often while one is at work. */
-export const useWorks = (tool: WorkTool) => { const { team } = useApp(); return useData("desk.list", { team, tool }, (d) => (d?.works.some(atWork) ? 3000 : 30_000)); };
+export const useWorks = (tool: WorkTool) => { const { team } = useApp(); return useData("desk.list", { team, tool }, (d) => (d?.works.some((w) => atWork(w) && !w.chat) ? 3000 : d?.works.some(atWork) ? 10_000 : 30_000)); };
 export const renameWork = (team: App["team"], uuid: string) => async (title: string) => { await call("desk.rename", { team, uuid, title }); refresh("desk.list", "desk.get"); };
 export const dropWork = (team: App["team"], uuid: string) => async () => { await call("desk.remove", { team, uuid }); refresh("desk.list"); };
 
 function WorkRows({ tool, rows, title, action }: { tool: WorkTool; rows: WorkLine[]; title?: string; action?: React.ReactNode }) {
-  const { team } = useApp();
-  return <Card title={title} action={action}>{rows.map((r) => <MadeRow key={r.uuid} r={r} href={workHref(tool, r.uuid)} icon={DESK_WORDS[tool].icon} says={atWork(r) ? "This takes a minute or two" : r.status === "stopped" ? "Stopped before it was done" : r.first} side={r.by ?? undefined} what="result" rename={renameWork(team, r.uuid)} drop={dropWork(team, r.uuid)} />)}</Card>;
+  const { team } = useApp(), mac = useMac();
+  return <Card title={title} action={action}>{rows.map((r) => <MadeRow key={r.uuid} r={r} href={workHref(tool, r.uuid)} icon={DESK_WORDS[tool].icon} says={atWork(r) ? (!r.chat ? "This takes a minute or two" : mac ? `Waiting for ${r.chat}` : "Not done yet") : r.status === "stopped" ? "Stopped before it was done" : r.first} side={r.by ?? undefined} what="result" rename={renameWork(team, r.uuid)} drop={dropWork(team, r.uuid)} />)}</Card>;
 }
 /** What stands in for a page when the results can't be read, or aren't here yet. Null once they are. */
 const waitFor = (q: ReturnType<typeof useWorks>) => (q.error ? <Notice text={q.error.message} /> : !q.data ? <Waiting text="Loading your results" /> : null);

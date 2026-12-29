@@ -5,8 +5,10 @@ import Link from "next/link";
 import { useAutosave } from "@/lib/autosave";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { about } from "@/lib/format";
+import { useMac } from "@/lib/mac";
 import { Button, cx, Icon, Notice, TextArea, textLink, Waiting } from "@/ui/kit";
 import { spends, useApp } from "./app";
+import { HeldByChat, useChatOffer, whyStopped } from "./chat-app";
 import { workHref } from "./desk";
 import { Count } from "./new-test-parts";
 
@@ -37,18 +39,19 @@ function Part({ host, part, line, empty, mayEdit }: { host: string; part: (typeo
 }
 
 export function BriefTab({ host }: { host: string }) {
-  const { team, role } = useApp(), mayEdit = spends(role), { data, error: lost } = useData("briefs.get", { team, host }, (d) => (d?.drafting ? 3000 : 30_000)), { busy, error, act } = useAct();
-  const { data: quote } = useData("briefs.draft", mayEdit && data?.website ? { team, host, go: false } : null), cost = quote && "cost" in quote ? quote.cost : undefined;
+  const { team, role } = useApp(), mayEdit = spends(role), { data, error: lost } = useData("briefs.get", { team, host }, (d) => (d?.job ? 5000 : d?.drafting ? 3000 : 30_000)), { chat, sure, picker } = useChatOffer({ keep: "brief" }), mac = useMac(), { busy, error, act } = useAct();
+  const { data: quote } = useData("briefs.draft", mayEdit && data?.website && sure && !chat ? { team, host, go: false } : null), cost = quote && "cost" in quote ? quote.cost : undefined;
   if (!data) return lost ? <Notice text={lost.message} /> : <Waiting text="Loading the brief" />;
-  const at = busy || data.drafting, draft = () => act(async () => { try { await call("briefs.draft", { team, host, go: true }); } finally { refresh("briefs.get", "briefs.list", "credits.balance"); } });
+  const at = busy || data.drafting, draft = () => act(async () => { try { await call("briefs.draft", { team, host, go: true, ...(chat ? { chat } : {}) }); } finally { refresh("briefs.get", "briefs.list", "credits.balance"); } });
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <p className="min-w-0 flex-1 basis-72 text-pretty text-fg-2">Critics read this before every review. Simulated visitors never see it.</p>
-        {mayEdit && data.website && <div className="flex flex-wrap items-center gap-3"><span className="text-meta text-fg-2">{cost === undefined ? "Working out the cost" : `Takes ${about(cost)}`}</span><Button icon="globe" disabled={at} onClick={() => void draft()}>{data.drafted ? "Update from website" : "Draft from website"}</Button></div>}
+        {mayEdit && data.website && <div className="flex flex-wrap items-center gap-3">{!data.job && <span className="text-meta text-fg-2">{chat ? `No credits, on your ${chat} plan` : cost === undefined ? "Working out the cost" : `Takes ${about(cost)}`}</span>}{!data.job && picker?.()}<Button icon="globe" disabled={at || !sure} onClick={() => void draft()}>{data.drafted ? "Update from website" : "Draft from website"}</Button></div>}
       </div>
-      {at && <Waiting now text="Reading up to five pages and writing the draft. This takes up to two minutes, and you can go on typing." />}
-      {error && <Notice text={error} />}
+      {data.job && data.chat ? <HeldByChat job={data.job} app={data.chat} having="this draft written" stop={() => call("briefs.halt", { team, host })} changed={() => refresh("briefs.get", "briefs.list")} />
+        : at && <Waiting now text={data.chat ? "Reading up to five pages first. This takes up to a minute, and you can go on typing." : "Reading up to five pages and writing the draft. This takes up to two minutes, and you can go on typing."} />}
+      {error ? <Notice text={error} /> : !at && data.error && <Notice text={whyStopped(data.error, data.chat, mac)} />}
       <div className="divide-y divide-line-2 overflow-hidden rounded-card border border-line-2 bg-surface">{BRIEF.map((p) => <Part key={p.id} host={host} part={p} line={data.brief[p.id as BriefId]} empty={data.drafted && !p.own} mayEdit={mayEdit} />)}</div>
       <p className="flex items-center gap-2 text-meta text-fg-2"><Icon name="circle-check" size={12} />Changes save by themselves. Reviews that are done keep the brief they were made with.</p>
     </div>

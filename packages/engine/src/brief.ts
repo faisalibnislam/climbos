@@ -40,8 +40,10 @@ export function provenPart(l: Line, pages: readonly SitePage[]): Drafted | null 
   return figuresIn(text).every((n) => there.has(n)) ? { text, from: { url: page.url, quote } } : null;
 }
 
+/** What is read of a website's pages. A chat app's job keeps exactly this. */
+export const briefPages = (pages: readonly SitePage[]): SitePage[] => pages.slice(0, BRIEF_PAGES).map(({ url, title, text }) => ({ url, title, text: cutUnits(text, MOST_EACH) }));
 export async function draftBrief(brain: Brain, model: string, pages: readonly SitePage[], signal: AbortSignal): Promise<Draft> {
-  const read = pages.slice(0, BRIEF_PAGES).map((p) => ({ ...p, text: cutUnits(p.text, MOST_EACH) }));
+  const read = briefPages(pages);
   return await askedOf<Record<BriefId, Line>, Draft>(brain, { model, job: "prepare", system: RULES, content: [textBlock(numbered(read))], schema: ANSWER, effort: "low" }, (v) => {
     const draft = Object.fromEntries(DRAFTED.flatMap(({ id }) => { const p = provenPart(v[id], read); return p ? [[id, p]] : []; })) as Draft;
     return Object.keys(draft).length ? { value: draft } : { why: "none of its parts has words that stand on the page it names. Copy them letter for letter and give the number of that page." };

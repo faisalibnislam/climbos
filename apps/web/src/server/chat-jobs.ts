@@ -5,8 +5,10 @@ import { cut } from "@climbos/cloud/cut";
 import { fitsTraffic } from "@climbos/cloud/traffic";
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { Analyst, askVisitor, batches, isComplete, languages, groupLine, jobQuestion, onDevices, replay, replyFor, translate, withFaces, WrongAnswer, type Answers, type Brain, type Persona, type Reply, type Request, type Shape, type SubjectType } from "@climbos/engine";
+import { Analyst, askVisitor, batches, ClaudeError, isComplete, jobMore, jobPart, jobParts, languages, groupLine, jobQuestion, onDevices, replay, replyFor, translate, withFaces, WrongAnswer, type Answers, type Brain, type Persona, type Reply, type Request, type Shape, type SubjectType } from "@climbos/engine";
 import type { Args } from "@climbos/cloud/client";
+import { briefByChat } from "./brief";
+import { heldId, type Held, type HeldInput } from "./chat-held";
 import { cloud, CloudError } from "./cloud";
 import { askEveryone, askLabel, MOST_ROUNDS } from "./ask-all";
 import { plan as planSearch, rank as rankSearch } from "./ask";
@@ -19,12 +21,17 @@ import { socialAsk } from "./rewrite-social";
 import { askSuggested, keepSuggested, readFor, suggestLabel, type SuggestAsk, type Suggested } from "./suggest";
 import { goOn, sayOrDecide } from "./assistant";
 import { FROM_NOTES, gatherEvidence, MOST_PASTED, type Notes } from "./evidence";
+import { askedByChat, reviewByChat } from "./critics";
 import { fitPeople, kindArgs, testType } from "./people";
 import { lost } from "./lost";
+import { workByChat } from "./works";
 
 type Team = Args<"web", "teams.get">["team"];
 export type Who = { token: string; team: Team };
+/** The work that waits in climbOS for its chat app. Another kind is one more line here, one in chat-held.ts and one in the backend's chatHeld.ts. */
+const held = (kind: string) => (kind === "work" ? workByChat : kind === "brief" ? briefByChat : kind === "review" ? reviewByChat : kind === "asked" ? askedByChat : null) as Held<HeldInput> | null;
 export type JobInput =
+  | HeldInput
   | {
     kind: "visitors"; audience: string; count: number; /** Add to this group; without it a new group is made. */ set?: string; name?: string;
     /** Customer notes as given: read, cleaned and turned into `evidence` before the job is stored. */ notes?: Notes;
@@ -42,12 +49,16 @@ export type JobInput =
   | { kind: "rewrite"; what: Rewritten; uuid: string; finding: string; /** Options written before, to write others than. */ before?: unknown[] }
   | { kind: "assistant"; chat: string; page: string; /** The Mac app said it plays Page tests. */ macPages?: boolean; /** The Mac app said it plays newsletter and cold email tests. */ macEmails?: boolean; /** The Mac app said it plays search ad tests. */ macAds?: boolean; /** And social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** And document tests. */ macDocs?: boolean; /** And the types in MORE. */ macMore?: boolean; /** And people who use a screen reader. */ macScreenReader?: boolean };
 type Kind = JobInput["kind"];
+/** Work whose result goes where the person asked for it, and that nothing in climbOS holds a place for. */
+type Loose = Exclude<JobInput, HeldInput>;
 /** Whose words "Fix and test again" writes anew: an email's subject line, a search ad's, or a post's. */
 type Rewritten = "subject" | "ad" | "social";
 const ASKS = { subject: subjectAsk, ad: adAsk, social: socialAsk }, WROTE: Record<Rewritten, string> = { subject: "Wrote subject lines", ad: "Wrote ad headlines", social: "Wrote post text" };
 const MOST_PEOPLE = 50;
 /** The longest answer a chat app may submit at once, as JSON. The biggest real one, 50 written visitors, is well under it. */
 export const MOST_ANSWER = 200_000;
+/** The same for work that waits in climbOS, which is asked up to three times and keeps every answer until it is done. */
+const MOST_HELD = 60_000;
 
 /** Stops the conversation at Claude's next turn: the chat app takes that turn. */
 export class Waiting extends Error { constructor(public request: Request) { super("Waiting for the chat app"); this.name = "Waiting"; } }
@@ -58,7 +69,7 @@ const once = (reply: Reply | null): Brain => {
 };
 
 /** What a kind of work does with the chat app's answers. Reads only; `apply` keeps the result where the API path keeps it. */
-async function work(who: Who, input: JobInput, brain: Brain, signal: AbortSignal): Promise<unknown> {
+async function work(who: Who, input: Loose, brain: Brain, signal: AbortSignal): Promise<unknown> {
   const at = { token: who.token, team: who.team };
   switch (input.kind) {
     case "visitors": {
@@ -103,7 +114,7 @@ async function work(who: Who, input: JobInput, brain: Brain, signal: AbortSignal
 }
 
 /** Keeps a finished job's result where the API path keeps it. Returns what the person and the chat app see. */
-async function apply(who: Who, uuid: string, input: JobInput, value: unknown): Promise<{ result: unknown; text: string }> {
+async function apply(who: Who, uuid: string, input: Loose, value: unknown): Promise<{ result: unknown; text: string }> {
   const at = { token: who.token, team: who.team };
   switch (input.kind) {
     case "visitors": {
@@ -142,7 +153,7 @@ async function apply(who: Who, uuid: string, input: JobInput, value: unknown): P
 }
 
 /** What a kind of job is called in Spending, and about how many questions it takes. */
-async function describeJob(who: Who, input: JobInput): Promise<{ label: string; steps: number }> {
+async function describeJob(who: Who, input: Loose): Promise<{ label: string; steps: number }> {
   switch (input.kind) {
     case "visitors": return { label: `Created ${input.count === 1 ? "1 visitor" : `${input.count} visitors`}`, steps: 1 };
     case "describe": return { label: "Described a visitor group", steps: 1 };
@@ -167,14 +178,14 @@ async function describeJob(who: Who, input: JobInput): Promise<{ label: string; 
 }
 
 /** Checks what was asked for, in the same limits as the API path. */
-export function readInput(raw: unknown): JobInput {
+export function readInput(raw: unknown): Loose {
   const i = (raw ?? {}) as Record<string, unknown>, str = (v: unknown, most: number, name: string) => {
     const t = typeof v === "string" ? v.trim() : "";
     if (!t) throw new CloudError("invalid", `Type ${name}.`);
     if (t.length > most) throw new CloudError("invalid", `Keep ${name} under ${most} characters.`);
     return t;
   };
-  switch (i.kind as Kind) {
+  switch (i.kind as Loose["kind"]) {
     case "visitors": {
       const count = Number(i.count);
       if (!Number.isInteger(count) || count < 1 || count > MOST_PEOPLE) throw new CloudError("invalid", "Write 1 to 50 visitors.");
@@ -241,10 +252,48 @@ async function advance(who: Who, uuid: string, input: JobInput, answers: Answers
       return { saved: await cloud("localMcp.save", { ...who, uuid, answers: "{}", step, question: JSON.stringify(e.request), ...(app ? { app } : {}) }), text: null };
     }
   }
-  const r = await replay(answers, (brain, signal) => work(who, input, brain, signal));
+  const by = held(input.kind);
+  if (by) return await advanceHeld(who, uuid, input as HeldInput, by, answers, step, app);
+  const r = await replay(answers, (brain, signal) => work(who, input as Loose, brain, signal));
   if (!r.done) return { saved: await cloud("localMcp.save", { ...who, uuid, answers: JSON.stringify(answers), step, question: JSON.stringify(r.request), ...(app ? { app } : {}) }), text: null };
-  const { result, text } = await apply(who, uuid, input, r.value);
+  const { result, text } = await apply(who, uuid, input as Loose, r.value);
   return { saved: await cloud("localMcp.save", { ...who, uuid, answers: JSON.stringify(answers), step, result: JSON.stringify(result), ...(app ? { app } : {}) }), text };
+}
+
+/**
+ * The same for work that waits in climbOS. The job keeps only which question is open: the question itself can hold 60,000 letters, and is made again from the work whenever it is asked for.
+ * Answers that can't be used three times in a row end it, so that no chat app goes on for ever on somebody's plan.
+ */
+async function advanceHeld(who: Who, uuid: string, input: HeldInput, by: Held<HeldInput>, answers: Answers, step: number, app = "Chat app") {
+  const kept = { ...who, uuid, answers: JSON.stringify(answers), step, app };
+  try {
+    const r = await played(who, uuid, input, by, answers, app);
+    if (!r.done) return { saved: await cloud("localMcp.save", { ...kept, question: openKey(r.key) }), text: null, request: r.request };
+    const text = await by.keep({ who, input, job: uuid, value: r.value, app });
+    return { saved: await cloud("localMcp.save", { ...kept, result: "{}" }), text };
+  } catch (e) {
+    if (!(e instanceof ClaudeError)) throw e;
+    // What the work says of itself, unless that is about climbOS's own Claude.
+    const error = /Claude/.test(e.message) ? `${app} gave answers that couldn’t be used. Try again.` : e.message;
+    return { saved: await cloud("localMcp.save", { ...kept, error }), text: error };
+  }
+}
+/** Plays the answers given so far into the work. Whatever it keeps on the way is kept before this comes back. */
+async function played(who: Who, job: string, input: HeldInput, by: Held<HeldInput>, answers: Answers, app: string) {
+  const kept: Promise<unknown>[] = [], r = await replay(answers, (brain, signal) => by.run({ who, input, job, brain, signal, app, soon: (p) => { kept.push(p); } }), { exact: true });
+  await Promise.all(kept);
+  return r;
+}
+const openKey = (key: string) => JSON.stringify({ key });
+/** Hands over work that somebody took with `hold`: from here on the job has it, until it is done or stopped. */
+export async function handOver(who: Who, input: HeldInput, app: string, o: { label: string; hold: string; /** About how many questions it takes. */ steps?: number }): Promise<{ error?: string }> {
+  const uuid = await cloud("localMcp.create", { ...who, kind: input.kind, label: o.label, app, input: JSON.stringify(input), steps: o.steps ?? 1, holds: { what: input.kind, id: heldId(input), hold: o.hold } });
+  try { const { saved, text } = await advance(who, uuid, input, {}, 0, null, app); return saved.status === "failed" && text ? { error: text } : {}; } catch (e) {
+    if (!(e instanceof CloudError)) lost("chat job", e);
+    const error = e instanceof CloudError ? e.message : "climbOS had a problem. Try again in a minute.";
+    await cloud("localMcp.save", { ...who, uuid, answers: "{}", step: 0, error }).catch(() => undefined);
+    return { error };
+  }
 }
 
 /** Lets the assistant, when a chat app plays it, hand its own AI work to the chat app as more jobs. */
@@ -289,10 +338,27 @@ export async function queueAssistant(who: Who, app: string, a: { id: string | nu
 // What the chat app calls, through the Mac app
 
 export type ToolAnswer = { text: string; images?: string[]; isError?: boolean; /** The Mac app should play this test and pass on its first question. */ play?: string };
-const said = (j: { uuid: string; label: string; step: number; steps: number }, q: Request): ToolAnswer => {
-  const asked = jobQuestion(q), n = j.step + 1;
-  return { text: `JOB ${j.uuid}: ${j.label}. Question ${n}${j.steps > 1 ? ` of about ${j.steps}` : ""}.\n\n${asked.text}\n\nCall submit_job with job "${j.uuid}" and question ${n}.`, images: asked.images };
+type Asked = { uuid: string; label: string; step: number; steps: number };
+/** One question in words: whole, or the first part of a long one with the way to the next. After an answer, only what is new when it goes on from the question `before`. */
+const said = (j: Asked, q: Request, o: { part?: number; before?: Request } = {}): ToolAnswer => {
+  const more = o.before && jobMore(q, o.before), parts = more ? [{ text: more, images: [] }] : jobParts(jobQuestion(q)), part = o.part ?? 1, { text, images } = parts[part - 1]!, n = j.step + 1, answer = `Call submit_job with job "${j.uuid}" and question ${n}`;
+  return { text: `JOB ${j.uuid}: ${j.label}. Question ${n}${j.steps > 1 ? ` of about ${j.steps}` : ""}.\n\n${parts.length > 1 ? `This question is long, so it comes in ${parts.length} parts. This is part ${part}. Read all of them before you answer.\n\n` : ""}${text}\n\n${part < parts.length ? `${answer}, and with answer {"part": ${part + 1}} to get the next part.` : `${answer}.`}`, images };
 };
+/** What a chat app hears once a job goes on, is done or has stopped. */
+const heard = ({ saved, text, request }: { saved: Asked & { status: string; question: string | null }; text: string | null; request?: Request }, before?: Request): ToolAnswer =>
+  saved.status === "done" ? { text: `JOB ${saved.uuid} IS DONE. ${text ?? ""} Call next_job: more work may be waiting.` }
+  : saved.status === "failed" ? { text: `JOB ${saved.uuid} STOPPED. ${text ?? ""} Tell the person, and call next_job: more work may be waiting.`, isError: true }
+  : said(saved, request ?? parse<Request>(saved.question, null as never), { before });
+/** The question a job has open. That of work that waits in climbOS is made again, and when the work moved on by itself meanwhile, such as after an update, what to say instead. */
+async function openOf(who: Who, j: Awaited<ReturnType<typeof getJob>>, app: string): Promise<{ request: Request } | { instead: ToolAnswer }> {
+  if (!held(j.kind)) return { request: parse<Request>(j.question, null as never) };
+  const by = held(j.kind)!, input = parse<HeldInput>(j.input, null as never), answers = parse<Answers>(j.answers, {});
+  // Only looked at, never saved: another chat app's answer may be worked through at this moment.
+  const r = await played(who, j.uuid, input, by, answers, app).catch((e: unknown) => { if (e instanceof ClaudeError) return null; throw e; });
+  if (r && !r.done && openKey(r.key) === j.question) return { request: r.request };
+  await cloud("localMcp.hold", { ...who, uuid: j.uuid, step: j.step });
+  return { instead: heard(await advanceHeld(who, j.uuid, input, by, answers, j.step, app)) };
+}
 /** next_job and submit_job. Errors come back as words the chat app can act on, never as a switch to the paid API. */
 export async function chatTool(who: Who, app: string, tool: string, args: Record<string, unknown>, /** The Mac it runs on, and what its app plays. */ here: { mac?: string; plays?: string[] } = {}): Promise<ToolAnswer> {
   try {
@@ -302,26 +368,31 @@ export async function chatTool(who: Who, app: string, tool: string, args: Record
       if ("none" in n && n.old) return { text: `A test is waiting, but not for this version of climbOS. Tell the person: ${n.old}` };
       if ("none" in n && n.there) return { text: `A test is waiting, but not for this Mac. Tell the person: ${n.there}` };
       if ("none" in n) return { text: "Nothing is waiting in climbOS. Tell the person what you did, or ask what to test." };
-      return said(n.job, parse<Request>(n.job.question, null as never));
+      if (!held(n.job.kind)) return said(n.job, parse<Request>(n.job.question, null as never));
+      const open = await openOf(who, await getJob(who, n.job.uuid), app);
+      return "instead" in open ? open.instead : said(n.job, open.request);
     }
     if (tool === "submit_job") {
       const uuid = String(args.job ?? ""), j = await getJob(who, uuid).catch(() => { throw new WrongAnswer("There is no job with that id. Call next_job."); });
       if (j.status === "cancelled") return { text: "The person cancelled this job in climbOS. Call next_job.", isError: true };
-      if (j.status === "done") return { text: "This job is finished already. Call next_job." };
+      if (j.status === "done" || j.status === "failed") return { text: "This job is finished already. Call next_job." };
       if (!j.question) throw new WrongAnswer("This job has no open question. Call next_job.");
       if (Number(args.question) !== j.step + 1) throw new WrongAnswer(`That isn’t the open question. Answer question ${j.step + 1} of job ${uuid}.`);
-      if ((JSON.stringify(args.answer ?? null) ?? "").length > MOST_ANSWER) throw new WrongAnswer("That answer is too long. Keep to what the schema asks for.");
-      const q = parse<Request>(j.question, null as never), reply = replyFor(q, args.answer);
+      if ((JSON.stringify(args.answer ?? null) ?? "").length > (held(j.kind) ? MOST_HELD : MOST_ANSWER)) throw new WrongAnswer("That answer is too long. Keep to what the schema asks for.");
+      const open = await openOf(who, j, app);
+      if ("instead" in open) return open.instead;
+      const q = open.request, part = jobPart(args.answer, jobParts(jobQuestion(q)).length);
+      if (part) return said(j, q, { part });
+      const reply = replyFor(q, args.answer);
       // Checked first, then held: the same answer sent twice, or by two chat apps at once, counts once.
-      const held = await cloud("localMcp.hold", { ...who, uuid, step: j.step });
-      if (held.question !== j.question) throw new WrongAnswer(`The open question changed. Call next_job.`);
-      const answers = { ...parse<Answers>(held.answers, {}), [jobQuestion(q).key]: reply }, input = parse<JobInput>(held.input, null as never);
-      const { saved, text } = await advance(who, uuid, input, answers, j.step + 1, reply, app).catch(async (e: unknown) => {
-        await cloud("localMcp.save", { ...who, uuid, answers: held.answers, step: j.step, question: held.question }).catch(() => {}); // the question stays open
+      const taken = await cloud("localMcp.hold", { ...who, uuid, step: j.step });
+      if (taken.question !== j.question) throw new WrongAnswer(`The open question changed. Call next_job.`);
+      const answers = { ...parse<Answers>(taken.answers, {}), [jobQuestion(q).key]: reply }, input = parse<JobInput>(taken.input, null as never);
+      const now = await advance(who, uuid, input, answers, j.step + 1, reply, app).catch(async (e: unknown) => {
+        await cloud("localMcp.save", { ...who, uuid, answers: taken.answers, step: j.step, question: taken.question }).catch(() => {}); // the question stays open
         throw e;
       });
-      if (saved.status === "done") return { text: `JOB ${uuid} IS DONE. ${text ?? ""} Call next_job: more work may be waiting.` };
-      return said(saved, parse<Request>(saved.question, null as never));
+      return heard(now, q);
     }
     return { text: "climbOS doesn’t have that tool.", isError: true };
   } catch (e) {

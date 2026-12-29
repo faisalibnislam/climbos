@@ -23,6 +23,7 @@ import type * as bodies from "../bodies.js";
 import type * as bots from "../bots.js";
 import type * as briefs from "../briefs.js";
 import type * as channels from "../channels.js";
+import type * as chatHeld from "../chatHeld.js";
 import type * as chats from "../chats.js";
 import type * as checks from "../checks.js";
 import type * as comments from "../comments.js";
@@ -124,6 +125,7 @@ declare const fullApi: ApiFromModules<{
   bots: typeof bots;
   briefs: typeof briefs;
   channels: typeof channels;
+  chatHeld: typeof chatHeld;
   chats: typeof chats;
   checks: typeof checks;
   comments: typeof comments;

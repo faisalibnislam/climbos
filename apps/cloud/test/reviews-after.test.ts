@@ -100,7 +100,7 @@ describe("one reply each", () => {
 describe("questions to a critic", () => {
   const q = (n: number, x: object = {}) => ({ id: id(100 + n), critic: "copy", question: `Question ${n}?`, ...x }), put = (t: T, r: object, n: number, x: object = {}) => t.mutation(i.reviews.ask, { ...r, ...q(n, x) } as never), keep = (t: T, r: object, n: number, answer: string | null) => t.mutation(i.reviews.answer, { ...r, id: id(100 + n), answer } as never);
   test("one is taken up, answered and kept with who asked; the same press asks nothing twice", async () => {
-    const t = start(), ann = await join(t, "ann@x.test"), r = await done(t, ann); expect(await put(t, r, 1, { point: 3 })).toEqual({ state: "ask", answer: null }); expect(await put(t, r, 1)).toEqual({ state: "wait", answer: null }); expect((await get(t, r)).questions).toEqual([{ id: id(101), critic: "copy", point: 3, question: "Question 1?", answer: null, by: "ann", at: NOW }]);
+    const t = start(), ann = await join(t, "ann@x.test"), r = await done(t, ann); expect(await put(t, r, 1, { point: 3 })).toEqual({ state: "ask", answer: null }); expect(await put(t, r, 1)).toEqual({ state: "wait", answer: null }); expect((await get(t, r)).questions).toEqual([{ id: id(101), critic: "copy", point: 3, question: "Question 1?", answer: null, by: "ann", at: NOW, chat: null, job: null }]);
     await keep(t, r, 1, "Like this."); await keep(t, r, 1, "Late"); expect(await put(t, r, 1)).toEqual({ state: "done", answer: "Like this." }); expect((await get(t, r)).questions[0]).toMatchObject({ answer: "Like this." });
   });
   test("two people can ask at once, and neither answer is lost", async () => {

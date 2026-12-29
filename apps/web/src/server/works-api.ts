@@ -30,7 +30,7 @@ export async function start(w: Who, b: Record<string, unknown>, key?: string) {
   const { uuid } = await startWork(w.token, { team: null, strict: true, uuid: key ? idFor(team, key, `work:${tool}`) : crypto.randomUUID(), tool, ask: b, ...(b.project ? { project: (b.project as string).toWellFormed() } : {}), ...(brief === undefined ? {} : { brief }) });
   return await get(w, uuid);
 }
-export async function retry(w: Who, uuid: string) { await workAgain(w.token, { team: null, uuid }); return await get(w, uuid); }
+export async function retry(w: Who, uuid: string) { await workAgain(w.token, { team: null, uuid, credit: true }); return await get(w, uuid); }
 export async function share(w: Who, uuid: string) { const s = await cloud("desk.share", { ...all(w), uuid, on: true }); return { url: s.host ? `https://${s.host}/${s.share}` : `${site()}/r/${s.share}` }; }
 export const unshare = async (w: Who, uuid: string) => { await cloud("desk.share", { ...all(w), uuid, on: false }); };
 export const remove = async (w: Who, uuid: string) => { await cloud("desk.remove", { ...all(w), uuid }); };
