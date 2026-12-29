@@ -12,7 +12,7 @@ header nav a{margin-right:16px}.burger{display:none}.hero img{display:block;widt
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;padding:24px}.grid img{width:100%;height:auto}
 .slides{position:relative;height:160px;overflow:hidden}.slide{display:none;position:absolute;inset:0;background-size:cover}.slide.on{display:block}
 price-tag:not(:defined){visibility:hidden}.reveal{opacity:0}.reveal.in{opacity:1}.pop{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.6);display:grid;place-items:center}.pop>div{background:#fff;padding:40px}
-.cookies{position:fixed;left:0;right:0;bottom:0;z-index:60;background:#222;color:#fff;padding:20px}.faint{color:#ddd}
+.cookies{position:fixed;left:0;right:0;bottom:0;z-index:60;background:#222;color:#fff;padding:20px}.faint{color:#ddd;background:#fff}
 @media(max-width:600px){header nav{display:none}.burger{display:block}.grid{grid-template-columns:1fr}}`;
 const js = `const $ = (s) => document.querySelector(s);
 customElements.define('price-tag', class extends HTMLElement { connectedCallback() { const r = this.attachShadow({ mode: 'open' }); r.innerHTML = '<style>b{color:rgb(200, 30, 30)}</style><b>$' + this.getAttribute('amount') + '</b> <slot></slot>'; } });
