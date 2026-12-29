@@ -1,8 +1,9 @@
-// One test, in a process of its own. The runner starts it (crew.ts) and hands it the test in a message, never on the command line. It ends with its test.
+// One test, or one read of a website, in a process of its own. The runner starts it (crew.ts, reads.ts) and hands it its work in a message, never on the command line. It ends with it.
 import { writeFileSync } from "node:fs";
 import { cloud } from "@climbos/cloud/client";
 import { carryOn, startErrors } from "@climbos/errors/node";
-import { borrow, type FromTest, type Order, type ToTest } from "./apart.ts";
+import { borrow, type FromTest, type Order, type Reading, type ToTest } from "./apart.ts";
+import { LookError, Looks } from "./look.ts";
 import { startProxy } from "./net.ts";
 import { Worker } from "./worker.ts";
 
@@ -28,14 +29,31 @@ async function play({ test, parallel, handOver, reach }: Order) {
   });
   return worker;
 }
+/** The most one read may hand over, in letters. Five screens, seven more pages and all their words are about 5 million. */
+const MOST_READ = 40_000_000;
+async function read({ way, of, reach, longest }: Reading) {
+  const looks = new Looks(await startProxy(reach), { reach, longest });
+  const got = await (looks[way] as (...of: unknown[]) => Promise<unknown>)(...of).then((read): FromTest => {
+    if (JSON.stringify(read).length > MOST_READ) throw new Error("A page gave too much to hand over");
+    return { read };
+  }).catch((e: unknown): FromTest => {
+    if (e instanceof LookError) return { why: { code: e.code, message: e.message } };
+    console.error("look", e instanceof Error ? e.message : e);
+    return { why: null };
+  });
+  await say(got);
+  process.exit(0);
+}
+let reading = false;
 const stop = async () => { await (await playing)?.stop(); };
 process.on("message", (m: ToTest) => {
   // A test that can't even begin ends the process, and the runner says so.
   if ("play" in m) { playing = play(m.play); playing.catch((e: unknown) => { console.error("test", m.play.test.uuid, e instanceof Error ? e.message : e); process.exit(1); }); }
+  else if ("read" in m) { reading = true; read(m.read).catch((e: unknown) => { console.error("look", e instanceof Error ? e.message : e); process.exit(1); }); }
   else if ("stop" in m) void stop();
   else heard(m);
 });
-// The runner itself is gone, so nobody lends anything any more: the test goes back to the cloud.
-process.on("disconnect", () => void stop());
+// The runner itself is gone, so nobody lends anything any more: the test goes back to the cloud. What is read is of no use to anyone then.
+process.on("disconnect", () => { if (reading) process.exit(0); void stop(); });
 void say({ ready: true });
 setInterval(() => void say({ alive: true }), 10_000).unref();

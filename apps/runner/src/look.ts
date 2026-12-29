@@ -2,6 +2,7 @@
 // The same proxy, the same refusal of private addresses and the same line for memory as a visit.
 import { BRIEF_PAGES, pagesToVisit, REVIEW_MOST, sameSite, webAddress, type Link, type PageRead, type SitePage, type SiteSeen } from "@climbos/engine";
 import type { Browser as Engine } from "playwright";
+import type { LookCode } from "./apart.ts";
 import { pastCheck } from "./audit.ts";
 import { CannotOpen, CloudBrowser, launch } from "./browser.ts";
 import { doors, type Doors } from "./doors.ts";
@@ -11,9 +12,10 @@ import { Manners, type Said } from "./polite.ts";
 import { readSite, tellingFirst } from "./site-check.ts";
 
 export type PageSeen = { url: string; title: string; text: string; shots: { id: string; device: "desktop" | "phone"; at: "top" | "down"; /** Base64. */ jpeg: string }[] };
-export class LookError extends Error { constructor(readonly code: "busy" | "invalid" | "closed" | "late", message: string) { super(message); } }
+export class LookError extends Error { constructor(readonly code: LookCode, message: string) { super(message); } }
 /** How many screens of the page on each device, the most of its words, and the longest it may take. */
-const SCREENS = { desktop: 3, phone: 2 } as const, MOST_TEXT = 60_000, LONGEST = 100_000;
+const SCREENS = { desktop: 3, phone: 2 } as const, MOST_TEXT = 60_000;
+export const LONGEST = 100_000;
 /** One more page to read beside it. A rival isn't the team's own, so it is opened only as its robots.txt asks. */
 export type Also = { url: string; rival?: boolean };
 /**
@@ -27,13 +29,31 @@ const ofPage = (e: CannotOpen) => e.message.replace("The website didn’t open."
 
 const answered = (b: CloudBrowser) => { if (b.status >= 400) throw new CannotOpen(b.status === 403 || b.status === 429 ? `The server refused the visit (error ${b.status}). It may block automated browsers.` : `The server answered with error ${b.status}.`); };
 
+/** The places of those who read: two on the whole machine, and one for each team, so that a team that asks for slow addresses again and again keeps nobody else out. A web server from before teams were named knows only the first limit. */
+export class Places {
+  private teams: string[] = [];
+  constructor(private most = 2) {}
+  get taken() { return this.teams.length; }
+  /** Takes a place, or says why not. Comes back with the way to give it back. */
+  take(address: string | null, team = ""): () => void {
+    if (address !== null && !webAddress(address)) throw new LookError("invalid", "That isn’t a web address.");
+    if (team && this.teams.includes(team)) throw new LookError("busy", "climbOS is still reading a website for your team. Try again in a minute.");
+    if (this.teams.length >= this.most) throw new LookError("busy", "climbOS is reading other pages. Try again in a minute.");
+    this.teams.push(team);
+    let held = true;
+    return () => { if (held) { held = false; this.teams.splice(this.teams.indexOf(team), 1); } };
+  }
+}
+/** Every read ends in one of these sentences, wherever it was made. */
+export const TOO_LATE = () => new LookError("late", "The page took too long to open. Try again in a minute.");
+
 export class Looks {
-  private now = 0;
-  constructor(private proxy: Proxy, private o: { most?: number; start?: () => Promise<Engine>; doors?: Doors; longest?: number; each?: number; /** What may be fetched without a browser. */ reach?: Reach } = {}) {}
-  get count() { return this.now; }
+  private places: Places;
+  constructor(private proxy: Proxy, private o: { most?: number; start?: () => Promise<Engine>; doors?: Doors; longest?: number; each?: number; /** What may be fetched without a browser. */ reach?: Reach } = {}) { this.places = new Places(o.most); }
+  get count() { return this.places.taken; }
   /** Up to `most` pages of a website, in words. One that doesn't open is passed over, except the first. */
-  site(address: string, most: number): Promise<SitePage[]> {
-    return this.inside(address, async (url, engine, late) => {
+  site(address: string, most: number, team?: string): Promise<SitePage[]> {
+    return this.inside(address, team, async (url, engine, late) => {
       const place = await (this.o.doors ?? doors).enter(late);
       let b: CloudBrowser | undefined;
       try {
@@ -53,15 +73,15 @@ export class Looks {
     });
   }
   /** What search engines and AI assistants meet on a website: its robots.txt, and up to five pages as they are sent and as they are drawn. */
-  check(address: string): Promise<SiteSeen> {
-    return this.inside(address, (url, engine, late) => readSite({ url, engine, late, proxy: this.proxy, reach: this.o.reach ?? {}, doors: this.o.doors ?? doors, longest: this.o.longest ?? LONGEST }));
+  check(address: string, team?: string): Promise<SiteSeen> {
+    return this.inside(address, team, (url, engine, late) => readSite({ url, engine, late, proxy: this.proxy, reach: this.o.reach ?? {}, doors: this.o.doors ?? doors, longest: this.o.longest ?? LONGEST }));
   }
-  page(address: string): Promise<PageSeen> {
-    return this.inside(address, (url, engine, late) => this.look(url, engine, late));
+  page(address: string, team?: string): Promise<PageSeen> {
+    return this.inside(address, team, (url, engine, late) => this.look(url, engine, late));
   }
   /** The page with others beside it, or only the others. One of those that can't be read, or is late, says why and stops nothing. */
-  pages(address: string | null, also: readonly Also[]): Promise<Partial<PageSeen> & { also: PageRead[] }> {
-    return this.inside(address, async (url, engine, late) => {
+  pages(address: string | null, also: readonly Also[], team?: string): Promise<Partial<PageSeen> & { also: PageRead[] }> {
+    return this.inside(address, team, async (url, engine, late) => {
       // The page itself goes into the line first.
       const over = new AbortController(), page = url === null ? {} : this.look(url, engine, late), others = this.others(also.slice(0, ALSO.most), engine, AbortSignal.any([late, over.signal, AbortSignal.timeout(ALSO.all)]));
       try { return { ...(await page), also: await others }; }
@@ -96,21 +116,18 @@ export class Looks {
     } finally { await b?.close().catch(() => {}); place?.leave(); }
   }
   /** One place among those who read, one browser, and one end for how long it may take. */
-  private async inside<A extends string | null, T>(address: A, work: (url: A, engine: Engine, late: AbortSignal) => Promise<T>): Promise<T> {
-    const url = (address === null ? null : webAddress(address)) as A;
-    if (address !== null && !url) throw new LookError("invalid", "That isn’t a web address.");
-    if (this.now >= (this.o.most ?? 2)) throw new LookError("busy", "climbOS is reading other pages. Try again in a minute.");
-    this.now++;
+  private async inside<A extends string | null, T>(address: A, team: string | undefined, work: (url: A, engine: Engine, late: AbortSignal) => Promise<T>): Promise<T> {
+    const leave = this.places.take(address, team), url = (address === null ? null : webAddress(address)) as A;
     const late = AbortSignal.timeout(this.o.longest ?? LONGEST);
     let engine: Engine | undefined;
     try {
       engine = await (this.o.start ?? (() => launch(this.proxy)))();
       return await work(url, engine, late);
     } catch (e) {
-      if (late.aborted) throw new LookError("late", "The page took too long to open. Try again in a minute.");
+      if (late.aborted) throw TOO_LATE();
       if (e instanceof CannotOpen) throw new LookError("closed", ofPage(e));
       throw e;
-    } finally { this.now--; await engine?.close().catch(() => {}); }
+    } finally { leave(); await engine?.close().catch(() => {}); }
   }
   private async look(url: string, engine: Engine, late: AbortSignal): Promise<PageSeen> {
     const seen: PageSeen = { url, title: "", text: "", shots: [] };

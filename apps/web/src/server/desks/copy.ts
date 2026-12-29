@@ -33,8 +33,8 @@ export const copy = desk<CopyAsk, CopyMaterial, CopyBody>({
   // The aim, the tone and a brief are read with it.
   cost: (use, letters) => ({ dollars: estimateWork(use.report, { letters: Math.min(letters, MOST_COPY) + 1500, output: COPY_OUTPUT }), requests: 1 }),
   /** Only the words of that one page. */
-  async gather(ask, signal) {
-    const { pages } = await readBy<{ pages: SitePage[] }>({ url: ask.url!, pages: 1 }, "The page couldn’t be read. Try again in a minute.", signal), page = pages[0], got = copyMaterial(page?.text ?? "");
+  async gather(ask, signal, team) {
+    const { pages } = await readBy<{ pages: SitePage[] }>(team, { url: ask.url!, pages: 1 }, "The page couldn’t be read. Try again in a minute.", signal), page = pages[0], got = copyMaterial(page?.text ?? "");
     return got.text ? { ...got, url: page!.url } : bad("The page has no words that can be read.");
   },
   run: ({ brain, use, ask, material, signal }) => improveCopy(brain, use.report, ask, material, signal),

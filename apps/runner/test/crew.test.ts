@@ -16,7 +16,7 @@ const { Lender } = await import("../src/apart.ts"), { Crew, endLeft, start } = a
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Stored = { uuid: string; lease: string; body: string; status: string; visits: Map<string, string>; broke: number; back: boolean[] };
-let web: Awaited<ReturnType<typeof server>>, ai: typeof web, hub: typeof web, tests: Stored[] = [], asked: [string, Any][] = [], slow = 0;
+let web: Awaited<ReturnType<typeof server>>, ai: typeof web, hub: typeof web, tests: Stored[] = [], asked: [string, Any][] = [], slow = 0, slowClaim = 0;
 const files = '{"storageId":"f1"}', people = personas.filter((p) => p.need === "none");
 const uuidOf = (n: number) => `0D9F2C4E-1111-4222-8333-00000000000${n}`;
 /** A test in line, of one visitor. */
@@ -44,13 +44,13 @@ beforeAll(async () => {
     if (r.headers.authorization !== "Bearer runner-secret") return { status: 401, type: "application/json", body: '{"error":{"code":"forbidden","message":"No."}}' };
     const { fn, args } = JSON.parse(r.body) as { fn: string; args: Any };
     asked.push([fn, args]);
-    try { return { type: "application/json", body: JSON.stringify({ value: table[fn]!(args) ?? null }) }; } catch (e) { return { status: 400, type: "application/json", body: JSON.stringify({ error: { code: (e as Any).code ?? "server", message: (e as Error).message } }) }; }
+    try { return { type: "application/json", body: JSON.stringify({ value: table[fn]!(args) ?? null }), wait: fn === "runs.claim" ? slowClaim : 0 }; } catch (e) { return { status: 400, type: "application/json", body: JSON.stringify({ error: { code: (e as Any).code ?? "server", message: (e as Error).message } }) }; }
   });
   Object.assign(process.env, { CLOUD_URL: hub.base, RUNNER_SECRET: "runner-secret", RENDER_SECRET: "only-the-web-servers", ANTHROPIC_API_KEY: "good-key", ANTHROPIC_BASE_URL: ai.base });
 });
 afterAll(() => { for (const s of [web, ai, hub]) s.close(); for (const k of ["CLOUD_URL", "RUNNER_SECRET", "RENDER_SECRET", "ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL"]) delete process.env[k]; });
 const children: ChildProcess[] = [];
-beforeEach(() => { tests = []; asked = []; slow = 0; errors.reportError.mockClear(); vi.spyOn(console, "error").mockImplementation(() => {}); });
+beforeEach(() => { tests = []; asked = []; slow = 0; slowClaim = 0; errors.reportError.mockClear(); vi.spyOn(console, "error").mockImplementation(() => {}); });
 afterEach(() => { for (const c of children.splice(0)) c.kill("SIGKILL"); vi.restoreAllMocks(); });
 const keep = (c: ChildProcess) => { children.push(c); return c; };
 const crew = (o: Any = {}) => new Crew({ cloud: cloud("runner", hub.base, "runner-secret"), reach: { allowPrivate: true }, atOnce: 2, parallel: 1, handOver: 3000, start: (mark: string) => keep(start(mark, ["--import", "tsx"])), ...o });
@@ -105,6 +105,18 @@ describe("a test in a process of its own", () => {
     expect(tests.map((t) => [t.status, t.broke, t.back])).toEqual([["waiting", 0, [false]], ["waiting", 0, [false]]]);
     expect([calls("runs.letGo"), calls("runs.broke"), doors.inside, errors.reportError.mock.calls.length]).toEqual([2, 0, 0, 0]);
     expect([await c.look(), children.every((x) => x.exitCode !== null || x.signalCode !== null)]).toEqual([0, true]);
+  });
+  test("a test whose answer is on its way when the machine is switched off goes straight back, in one process too", async () => {
+    const { Worker } = await import("../src/worker.ts"), c = cloud("runner", hub.base, "runner-secret");
+    for (const player of [crew(), new Worker({ cloud: c, proxy: {} as never, atOnce: 2, parallel: 1, handOver: 3000 })]) {
+      tests = []; asked = []; queue(1); slowClaim = 400;
+      const looked = player.look();
+      await until(() => calls("runs.claim") === 1);
+      // The process ends right after this, so by then the test must be back.
+      await player.stop();
+      expect([tests[0]!.status, tests[0]!.back, tests[0]!.lease]).toEqual(["waiting", [false], ""]);
+      expect([await looked, player.busy, calls("runs.claim"), calls("runs.save"), children.length]).toEqual([0, 0, 1, 0, 0]);
+    }
   });
   test("one that can’t start leaves its test untouched, for the cloud to give out again", async () => {
     queue(1);

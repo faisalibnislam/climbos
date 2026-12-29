@@ -107,7 +107,7 @@ export async function readSite(o: { url: string; engine: Engine; proxy: Proxy; r
   } finally { await Promise.allSettled([b?.close(), blank?.context().close()]); place.leave(); }
 
   // The site's own links first: those are the ones its owner can put right.
-  const all = linksToCheck(links.filter((l) => /^https?:/.test(l.href))), line = [...all.filter((l) => sameSite(l, home)), ...all.filter((l) => !sameSite(l, home))].slice(0, MOST_LINKS), answers: { url: string; status: number }[] = [], until = AbortSignal.any([late, AbortSignal.timeout(Math.max(1, left(LINKS_END) * 1000))]);
+  const all = linksToCheck(links.filter((l) => /^https?:/.test(l.href))), line = [...all.filter((l) => sameSite(l, home)), ...all.filter((l) => !sameSite(l, home))].slice(0, MOST_LINKS), answers: { url: string; status: number }[] = [], until = AbortSignal.any([late, AbortSignal.timeout(Math.max(1, Math.round(left(LINKS_END) * 1000)))]);
   const asks: Reach = { ...reach, signal: until, may: async (at) => (sameSite(at, home) ? await manners.may(at, late) : "yes") };
   await Promise.all([waiting, ...Array.from({ length: 6 }, async () => { for (let l = line.shift(); l && !until.aborted; l = line.shift()) { const status = await linkStatus(l, agent, asks); if (status >= 0) answers.push({ url: l, status }); } })]);
   late.throwIfAborted();

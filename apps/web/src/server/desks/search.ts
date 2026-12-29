@@ -12,9 +12,9 @@ const name = (url: string) => `${hostOf(url).replace(/^www\./, "")}${new URL(url
 const work = (m: Made<SearchAsk, SiteSeen, SearchBody>) => ({ title: m.title, url: m.ask.url, body: m.body, date: m.date });
 /** The website is released apart from the runner, and an older one doesn't have this check. */
 const LATER = "Search check isn’t ready yet. Try again later.";
-async function look(url: string, until: AbortSignal): Promise<SiteSeen> {
+async function look(team: string, url: string, until: AbortSignal): Promise<SiteSeen> {
   let seen: SiteSeen;
-  try { seen = await readBy<SiteSeen>({ url }, "The website couldn’t be read. Try again in a minute.", until, "site"); } catch (e) { throw e instanceof CloudError && e.code === "not_found" ? new CloudError("server", LATER) : e; }
+  try { seen = await readBy<SiteSeen>(team, { url }, "The website couldn’t be read. Try again in a minute.", until, "site"); } catch (e) { throw e instanceof CloudError && e.code === "not_found" ? new CloudError("server", LATER) : e; }
   if (!Array.isArray(seen.pages)) throw new CloudError("server", LATER);
   return seen;
 }
@@ -29,7 +29,7 @@ export const search = desk<SearchAsk & { brief?: string }, SiteSeen, SearchBody>
   // Nobody knows how long the pages are before they are read, so the price is that of five usual ones.
   letters: (_, seen) => (seen ? seen.pages.reduce((n, p) => n + p.text.length, 0) : SEARCH_TYPICAL.letters),
   cost: (use, letters) => ({ dollars: estimateWork(use.report, { letters, output: SEARCH_TYPICAL.output }), requests: 1 }),
-  gather: (ask, signal) => look(ask.url, signal),
+  gather: (ask, signal, team) => look(team, ask.url, signal),
   run: ({ brain, use, ask, material, signal }) => checkSite(brain, use.report, material, ask.brief ?? "", signal),
   first: (body) => body.do_first,
   html: (m, o) => searchHtml(work(m), o),
