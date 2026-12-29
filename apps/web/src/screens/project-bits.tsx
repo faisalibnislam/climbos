@@ -150,7 +150,7 @@ export function SiteRow({ s, picked, onPick, drag }: { s: Site; picked: boolean;
       <Favicon host={s.host} about={s.about} size={30} />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2"><Link href={projectHref(s.host)} draggable={false} className="truncate font-medium after:absolute after:inset-0 hover:underline">{called(s)}</Link>{s.competitor && <Tag text="Competitor" />}{s.pinned && <Icon name="star" size={11} label="Pinned" className="text-fg-3" />}</div>
-        <div className="truncate text-meta text-fg-2">{s.running ? (s.latest.status === "queued" ? "Waiting to start" : "Testing now") : `Last tested ${day(s.latest.date)}`}{` · ${plural(s.tests, "test")}`}{s.nextAt ? ` · Next ${day(s.nextAt)}` : ""}{other && ` · ${calledReport(other)}`}</div>
+        <div className="text-pretty text-meta text-fg-2 @min-[640px]/page:truncate">{s.running ? (s.latest.status === "queued" ? "Waiting to start" : "Testing now") : `Last tested ${day(s.latest.date)}`}{` · ${plural(s.tests, "test")}`}{s.nextAt ? ` · Next ${day(s.nextAt)}` : ""}{other && ` · ${calledReport(other)}`}</div>
         {error && <div className="text-meta text-red">{error}</div>}
       </div>
       <span className="flex w-20 items-center gap-2">{shown !== null ? <><Grade letter={letter(shown)} size={26} /><span className="tabular-nums text-fg-2">{Math.round(shown)}</span></> : <span className="text-meta text-fg-2">{offSite(s) ? "No grade" : "None yet"}</span>}</span>

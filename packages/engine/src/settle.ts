@@ -38,8 +38,12 @@ const pageOf = (url: string) => url.replace(/[?#].*$/, "").replace(/\/+$/, "");
 /** How close to the end of a visit a problem must be to have ended it, in steps. */
 const NEAR = 3;
 const words = (t: string) => new Set((t.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).map((w) => w.replace(/(ing|es|ed|s)$/, "")));
+/** A price that isn't there or can't be found. People say this in so many ways that shared words don't tell. */
+const PRICE = /\b(pric(e|es|ing)|costs?|fees?)\b/i, MISSING = /\b(hard to (find|see)|hidden|hides?|missing|nowhere|never (saw|found|shown?)|not (shown|there|listed|given|said)|isn.t (shown|there|listed)|can.?t (find|see|tell)|cannot (find|see|tell)|couldn.t (find|see)|(do|does|did)n.t (find|see|show|say|list)|no (clear )?(prices?|pricing|costs?)|without (a )?(price|prices|pricing))\b/i;
+const noPrice = (t: string) => PRICE.test(t) && MISSING.test(t);
 /** Whether what a visitor noted is this problem: at least half of the title's longer words, and never just one. */
 function sameWords(title: string, note: string): boolean {
+  if (noPrice(title) && noPrice(note)) return true;
   const a = words(title), b = words(note), both = [...a].filter((w) => b.has(w)).length;
   return both >= 2 && both * 2 >= a.size;
 }

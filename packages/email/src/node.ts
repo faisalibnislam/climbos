@@ -14,5 +14,7 @@ export function nodeDns(o: { timeoutMs?: number } = {}): Dns {
   return {
     txt: (name) => quiet(async () => (await r.resolveTxt(name)).map((parts) => parts.join(""))),
     mx: (name) => quiet(() => r.resolveMx(name)),
+    // Either kind of address will do. One that isn't there says nothing about the other.
+    a: async (name) => { const four = await quiet(() => r.resolve4(name)); return four.length ? four : await quiet(() => r.resolve6(name)); },
   };
 }

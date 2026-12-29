@@ -9,11 +9,12 @@ const mk = (o: Partial<Email> = {}): Email => ({
 type Ans = string[] | Error;
 type Mx = { exchange: string; priority: number }[] | Error;
 // A fake resolver: names missing from the maps answer [] (no such record). Every lookup is logged.
-const fake = (txt: Record<string, Ans> = {}, mx: Record<string, Mx> = {}) => {
+const fake = (txt: Record<string, Ans> = {}, mx: Record<string, Mx> = {}, hosts?: Record<string, Ans>) => {
   const calls: string[] = [];
   const dns: Dns = {
     async txt(n) { calls.push("txt " + n); const a = txt[n] ?? []; if (a instanceof Error) throw a; return a; },
     async mx(n) { calls.push("mx " + n); const a = mx[n] ?? []; if (a instanceof Error) throw a; return a; },
+    ...(hosts ? { async a(n: string) { calls.push("a " + n); const a = hosts[n] ?? []; if (a instanceof Error) throw a; return a; } } : {}),
   };
   return { dns, calls };
 };
@@ -255,6 +256,15 @@ describe("DMARC sp=", () => {
 });
 
 describe("SPF empty lookups", () => {
+  it("counts a, mx and exists names that have no record, when addresses can be looked up", async () => {
+    const rec = "v=spf1 a:gone1.example mx:gone2.example/24 exists:gone3.example a -all", hosts = { "news.example.com": ["192.0.2.1"] };
+    expect(await get(mk(), fake({ "news.example.com": [rec] }, {}, hosts).dns, "spf")).toMatchObject({ result: "fail", detail: expect.stringContaining("3 names that have no DNS record") });
+    expect((await get(mk(), fake({ "news.example.com": [rec] }, {}, { ...hosts, "gone1.example": ["192.0.2.2"] }).dns, "spf")).result).toBe("pass");
+    // Without addresses, or when one doesn't answer, nothing is held against the record. A name with a macro isn't asked for.
+    expect((await get(mk(), fake({ "news.example.com": [rec] }).dns, "spf")).result).toBe("pass");
+    expect((await get(mk(), fake({ "news.example.com": [rec] }, {}, { ...hosts, "gone1.example": new Error("SERVFAIL") }).dns, "spf")).result).toBe("pass");
+    const macro = fake({ "news.example.com": ["v=spf1 exists:%{i}.a.example exists:%{i}.b.example exists:%{i}.c.example -all"] }, {}, hosts); expect((await get(mk(), macro.dns, "spf")).result).toBe("pass"); expect(macro.calls.filter((c) => c.startsWith("a "))).toEqual([]);
+  });
   const spf = (rec: string, more: Record<string, Ans> = {}) => get(mk(), fake({ "news.example.com": [rec], ...more }).dns, "spf");
   it("allows two names with no record, fails at three", async () => {
     expect((await spf("v=spf1 include:a.x.com include:b.x.com -all")).result).toBe("pass");

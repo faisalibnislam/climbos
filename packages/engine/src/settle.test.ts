@@ -139,6 +139,11 @@ describe("measuredSeverity", () => {
     for (const v of run.visits.slice(0, 2)) { v.persona.frustrationTolerance = 90; v.leaveReason = "frustrated"; }
     expect(measuredSeverity(run, hitBy(ids(1, 2), "medium"))).toEqual({ severity: "high", hit: 2, stopped: 2 });
   });
+  test("somebody who noted a missing price in other words stopped over the hidden price, and one who found it too high didn’t", () => {
+    const noted = (issue: string) => { const run = crowd(); leave(run, ["V03"]); const last = run.visits[2]!.steps.at(-1)!; last.act.issue = issue; last.url = "https://elsewhere.example/"; return measuredSeverity(run, { ...hitBy(["V02", "V03"]), title: "Price hard to find" }).stopped; };
+    for (const issue of ["Never saw a price", "I can’t see what it costs", "No prices anywhere"]) expect([issue, noted(issue)]).toEqual([issue, 1]);
+    for (const issue of ["The price is too high for me", "The menu is hard to use"]) expect([issue, noted(issue)]).toEqual([issue, 0]);
+  });
   test("a quick check of 3: one who hit it and stopped is critical", () => {
     const run = crowd(3);
     leave(run, ["V01"], "confused");

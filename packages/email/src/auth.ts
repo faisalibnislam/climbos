@@ -4,7 +4,7 @@ import { registrable } from "./checks.ts";
 import type { Email } from "./parse.ts";
 
 /** Resolves [] when the name has no such record, rejects when the lookup itself failed (timeout, SERVFAIL). */
-export type Dns = { txt(name: string): Promise<string[]>; mx(name: string): Promise<{ exchange: string; priority: number }[]> };
+export type Dns = { txt(name: string): Promise<string[]>; mx(name: string): Promise<{ exchange: string; priority: number }[]>; /** A name's addresses. Without it, SPF's a: and exists: names aren't looked up. */ a?(name: string): Promise<string[]> };
 
 const BUDGET_MS = 15_000;
 const SPF_LIMIT = 10;
@@ -34,10 +34,10 @@ export async function authChecks(email: Email, o: { dns: Dns; type: "newsletter"
   const deadline = new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error("DNS budget used up")), BUDGET_MS); });
   deadline.catch(() => {});
   const cache = new Map<string, Promise<unknown>>();
-  const ask = <T,>(kind: "txt" | "mx", name: string): Promise<T> => {
+  const ask = <T,>(kind: "txt" | "mx" | "a", name: string): Promise<T> => {
     const k = kind + " " + name;
     let p = cache.get(k);
-    if (!p) { p = Promise.race([kind === "txt" ? o.dns.txt(name) : o.dns.mx(name), deadline]); p.catch(() => {}); cache.set(k, p); }
+    if (!p) { p = Promise.race([kind === "txt" ? o.dns.txt(name) : kind === "mx" ? o.dns.mx(name) : o.dns.a!(name), deadline]); p.catch(() => {}); cache.set(k, p); }
     return p as Promise<T>;
   };
   const txt = (n: string) => ask<string[]>("txt", n);
@@ -56,7 +56,7 @@ export async function authChecks(email: Email, o: { dns: Dns; type: "newsletter"
     if (recs.length > 1) return mkCheck("spf", T, 3, "fail", `${from} has ${recs.length} SPF records. There must be only one, or SPF fails.`, recs);
     // Walk include: and redirect=, counting every term that costs a DNS lookup.
     // `partly` says a lookup for an include or a redirect didn't answer, so whatever the rest says can't be a pass.
-    // `empty` counts the included or redirected names that have no record at all (RFC 7208, "void lookups").
+    // `empty` counts the names in it that have no record at all (RFC 7208, "void lookups"): included, redirected, or named by a, mx and exists.
     let lookups = 0, empty = 0, partly = false;
     const recordsOf = async (d: string) => {
       const found = await txt(d);
@@ -64,8 +64,14 @@ export async function authChecks(email: Email, o: { dns: Dns; type: "newsletter"
       if (found.length === 0 && !d.includes("%")) empty++;
       return found.filter((x) => /^v=spf1(\s|$)/i.test(x.trim()));
     };
+    /** Asks for what a, mx and exists name. A lookup that doesn't answer isn't held against the record: only whether a name is empty is wanted here. */
+    const named = async (t: string, at: string) => {
+      const [, kind, name] = /^(a|mx|exists)(?::([^/]+))?(?:\/.*)?$/.exec(t) ?? [], d = name ? clean(name) : kind === "exists" ? "" : at;
+      if (!kind || !d || /%/.test(name ?? "") || (kind !== "mx" && !o.dns.a)) return;
+      try { if (!(await ask<unknown[]>(kind === "mx" ? "mx" : "a", d)).length) empty++; } catch { /* see above */ }
+    };
     const seen = new Set<string>([from]);
-    const walk = async (rec: string, top: boolean): Promise<string | null> => {
+    const walk = async (rec: string, top: boolean, at = from): Promise<string | null> => {
       let all: string | null = null, redirect: string | null = null;
       for (const term of rec.trim().split(/\s+/).slice(1)) {
         const t = term.toLowerCase().replace(/^[+\-~?]/, "");
@@ -76,15 +82,15 @@ export async function authChecks(email: Email, o: { dns: Dns; type: "newsletter"
           const d = clean(t.slice(8));
           if (d && !seen.has(d) && lookups <= SPF_LIMIT) {
             seen.add(d);
-            try { const r = await recordsOf(d); if (r.length === 1) await walk(r[0]!, false); } catch { partly = true; }
+            try { const r = await recordsOf(d); if (r.length === 1) await walk(r[0]!, false, d); } catch { partly = true; }
           }
-        } else if (/^(?:a|mx|ptr)(?:[:/]|$)/.test(t) || t.startsWith("exists:")) lookups++;
+        } else if (/^(?:a|mx|ptr)(?:[:/]|$)/.test(t) || t.startsWith("exists:")) { lookups++; if (lookups <= SPF_LIMIT) await named(t, at); }
       }
       if (all === null && redirect && top) {
         const d = clean(redirect);
         if (d && !seen.has(d) && lookups <= SPF_LIMIT) {
           seen.add(d);
-          try { const r = await recordsOf(d); if (r.length === 1) all = await walk(r[0]!, true); } catch { partly = true; }
+          try { const r = await recordsOf(d); if (r.length === 1) all = await walk(r[0]!, true, d); } catch { partly = true; }
         }
       }
       return all;
