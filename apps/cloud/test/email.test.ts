@@ -111,7 +111,7 @@ describe("email files", () => {
 });
 
 describe("document files", () => {
-  const OFFICE = "Only a deck, proposal or one-pager can use a PowerPoint or Word file.", ONE = "A document test takes one file.";
+  const OFFICE = "Only a deck, proposal, one-pager or CV can use a PowerPoint or Word file.", ONE = "A document test takes one file.";
   test("a PowerPoint or Word file is kept, by its name when it came without a type; older and macro files are refused", async () => {
     const t = start(), ann = await join(t, "ann@x.test");
     expect(await mimeOf(t, await upload(t, ann, "deck.pptx", PPTX))).toBe(PPTX);

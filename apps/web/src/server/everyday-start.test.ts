@@ -64,6 +64,8 @@ describe("each can be started", () => {
     expect([type, r.status, r.said.error?.message]).toEqual([type, 201, undefined]);
     const s = made();
     expect([s.subject!.type, s.mode, s.url, group(s)]).toEqual([type, "motivation", "https://scene.climbos.invalid/", set]);
+    // A message is read on a phone, also by somebody who mostly sits at a computer.
+    expect(s.devices).toBe(type === "message" && subject.fields?.form !== "email" ? "phone" : "mixed");
     calls.length = 0;
     expect(await tool("start_test", { subject })).not.toHaveProperty("refused");
     expect(made().subject!.type).toBe(type);

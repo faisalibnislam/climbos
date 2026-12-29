@@ -6,6 +6,7 @@ import { everydayAgain, everydayStart, everydayWhy, visitAgain } from "./everyda
 import { homeOf, NO_PROJECTS } from "./home";
 import { pickType } from "./pick-type";
 import { usualReaders } from "./readers";
+import { playsOn } from "./social-draft";
 import { searchTypes } from "./type-search";
 
 const of = (type: DraftSubject["type"], over: Partial<DraftSubject> = {}): Draft & { subject: DraftSubject } => ({ ...blank(), type, subject: { type, title: "", text: "", files: [], fields: {}, ...over } });
@@ -37,6 +38,10 @@ describe("what is sent", () => {
     s.subject.fields!.form = "email";
     expect(everydayStart(s).subject).toMatchObject({ title: "About Friday", fields: { form: "email", inbox: "work", fromAddress: "ann@example.com", format: "text" } });
   });
+});
+it("a message is read on a phone unless it is an email", () => {
+  expect(playsOn(of("message"))).toEqual({ devices: "phone", why: "It comes in on their phone." });
+  expect(playsOn(of("message", { fields: { form: "email" } }))).toEqual({ devices: "mixed" });
 });
 it("fills in the same form again", () => {
   const s = { type: "message", title: "Hi", text: "Hi", files: [], fields: { form: "phone", fromName: "Ann", brand: "x.example" } } as Subject;
