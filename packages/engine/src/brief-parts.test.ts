@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BRIEF, briefTold, DRAFTED, hearPart, keepsRules, mergeDraft, MOST_PART, settleHeard, settlePart, typedPart, type Brief, type Drafted, type Heard } from "./brief-parts.ts";
+import { BRIEF, briefTold, DRAFTED, dropHeard, hearPart, keepsRules, mergeDraft, MOST_PART, settleHeard, settlePart, typedPart, type Brief, type Drafted, type Heard } from "./brief-parts.ts";
 
 const page = "https://shop.example/", said = (text: string, quote = text): Drafted => ({ text, from: { url: page, quote } });
 
@@ -71,4 +71,8 @@ describe("what customers said, beside a part", () => {
     expect(settleHeard(b, "objections", "Rain", true).objections).toEqual({ text: "Too dear\nRain", by: "person", heard: [line("Zip")] }); expect(settleHeard(b, "objections", "Rain", false).objections).toEqual({ text: "Too dear", by: "person", heard: [line("Zip")] });
     expect(settleHeard(hearPart({}, "why", line("Warm")), "why", "Warm", true)).toEqual({ why: { text: "Warm", by: "person" } }); expect(settleHeard(hearPart({}, "why", line("Warm")), "why", "Warm", false)).toEqual({}); expect(settleHeard(b, "objections", "Other", true)).toBe(b);
   });
+});
+it("the lines of one result go together, from every part, and nothing else changes", () => {
+  const line = (text: string, work: string): Heard => ({ text, quote: `“${text}”`, work }), brief = hearPart(hearPart(hearPart(typedPart({}, "objections", "Dear"), "objections", line("Rain", "a")), "objections", line("Zip", "b")), "why", line("Warm", "a"));
+  expect(dropHeard(brief, "a")).toEqual({ objections: { text: "Dear", by: "person", heard: [line("Zip", "b")] } }); expect(dropHeard(brief, "c")).toBe(brief);
 });

@@ -5,7 +5,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { atLeast, caller, FINISH, limit, member, membership, type Role, type Scope } from "./access";
-import { full } from "./bodies";
+import { budget, full, spend } from "./bodies";
 import { dropBrief, othersBrief } from "./briefs";
 import { eraseTalk } from "./comments";
 import { endJob, halt as haltFor, jobDone, jobFor, type Question } from "./chatHeld";
@@ -26,6 +26,8 @@ const HELD = 6 * MINUTE;
 const MOST = 6, LEAST = 2;
 /** What may be stored of what was asked and of one answer, in letters, and how many reviews a team may start in an hour. A list shows this many. */
 const MOST_ASK = 60_000, MOST_BODY = 200_000, AN_HOUR = 60, LISTED = 200, /** The most a team keeps. */ MOST_KEPT = 3000;
+/** How many runs a team may begin in an hour, further tries included. One that stops costs nothing, but it keeps the page reader busy that all teams share. */
+const RUNS = 120;
 export const CLOSED = "Marketing critics isn’t open for this team yet.";
 
 type Team = Id<"teams"> | null;
@@ -159,6 +161,7 @@ export const claim = internalMutation({
     if (r.status === "done" ? moreOf(r) !== "stopped" : statusOf(r) === "working") return false;
     if (args.chat) await macPerson(ctx, args.token, team._id);
     else { if (r.chat && !args.credit) fail("invalid", `${r.chat} was doing this. Choose who does it now.`); await hasRoom(ctx, team, user?._id, 0); }
+    await limit(ctx, `reviews:claim:${team._id}`, RUNS, HOUR, `This team has started or retried reviews ${RUNS} times in the last hour. Try again later.`);
     // One that is done stays done while the rest is asked for.
     await ctx.db.patch(r._id, { ...(r.status === "done" ? {} : { status: "working" as const }), hold: { id: args.hold, until: now + HELD }, error: undefined, chat: args.chat ? appName(args.chat) : undefined, job: undefined });
     return true;
@@ -328,6 +331,8 @@ export const list = internalQuery({
     return { more: rows.length > LISTED, reviews: rows.slice(0, LISTED).map((r) => ({ uuid: r.uuid, title: r.title, kind: r.kind, host: r.host ?? null, project: r.host ? called(r.host) : null, status: statusOf(r), seats: r.seats, /** Those of the team's own among them. */ own: r.own ?? [], answered: r.answered, chat: r.chat ?? null, first: r.first ?? null, /** Null for a review from before marks that nobody has marked. */ points: r.points ?? null, by: (r.by && people.get(r.by)) || null, createdAt: r.createdAt, mayDelete: mayDelete(m, r.by) })) };
   },
 });
+/** The parts that say what a review asks for: never the pages it read. */
+const toldOf = async (ctx: Ctx, r: Review) => (await Promise.all([...r.seats.map((c) => `take:${c}`), "advice", "marks"].map((key) => partOf(ctx, r._id, key)))).flatMap((p) => p ?? []);
 /** The most projects whose newest review is looked at for what is still to do, and those whose points are read for one answer. */
 const TODO_SITES = 100, TODO_READ = 40;
 /** What is open in the newest finished review of each project, the newest review first. An older review of the same project isn't asked: the newer one looked again. `most` is how many points the caller shows; past them only the numbers are given. */
@@ -347,13 +352,15 @@ export const todo = internalQuery({
     newest.sort((a, b) => b.doneAt! - a.doneAt!);
     const called = await calledAll(ctx, team._id, newest.map((r) => r.host!)), projects = [];
     let open = 0, given = 0, looked = 0, more = sites >= TODO_SITES;
+    // A part can have 0.6 MB, since what counts is its letters, so what is read ends with the bytes too.
+    const room = budget();
     for (const r of newest) {
       if (r.points && !openOf(r.points) && !r.points.later) continue;
       // A review from before marks is counted from its answers.
-      const known = r.points, reads = looked < TODO_READ && (!known || args.most === undefined || given < args.most);
+      const known = r.points, reads = looked < TODO_READ && room.left > 0 && (!known || args.most === undefined || given < args.most);
       if (!known && !reads) { more = true; continue; }
-      const all = reads ? await parts(ctx, r._id) : [], takes = reads ? takesIn(r, all) : [], marks = marksIn(all), tally = known ?? tallyOf(takes, marks);
-      if (reads) looked++;
+      const all = reads ? await toldOf(ctx, r) : [], takes = reads ? takesIn(r, all) : [], marks = marksIn(all), tally = known ?? tallyOf(takes, marks);
+      if (reads) { looked++; spend(room, ...all); }
       if (!openOf(tally) && !tally.later) continue;
       const rests = read<{ rests_on?: string[] }>(bodyOf(all, "advice"), {}).rests_on ?? [], rank = (ref: string) => { const at = rests.indexOf(ref); return at < 0 ? rests.length : at; };
       // What the advice rests on comes first, then the critics in the order they sat.
@@ -427,8 +434,8 @@ export async function eraseTeam(ctx: MutationCtx, team: Id<"teams">): Promise<bo
   if (some.length < PIECE) for (const c of await ctx.db.query("ownCritics").withIndex("by_team", (q) => q.eq("team", team)).take(100)) await ctx.db.delete(c._id);
   return some.length < PIECE;
 }
-/** Whether someone else made a review of this project. */
-export const othersReview = async (ctx: QueryCtx, team: Id<"teams">, host: string, me: Id<"users">) => (await ctx.db.query("reviews").withIndex("by_site", (q) => q.eq("team", team).eq("host", host)).take(500)).some((r) => r.by !== me);
+/** Whether someone else, or a program, made a review of this project. The index finds it, however many there are. */
+export const othersReview = async (ctx: QueryCtx, team: Id<"teams">, host: string, me: Id<"users">) => Boolean((await ctx.db.query("reviews").withIndex("by_site_by", (q) => q.eq("team", team).eq("host", host).lt("by", me)).first()) ?? (await ctx.db.query("reviews").withIndex("by_site_by", (q) => q.eq("team", team).eq("host", host).gt("by", me)).first()));
 /** Erases a deleted project's reviews, those from before it was deleted: some now, and the rest in steps of their own. */
 export async function dropReviews(ctx: MutationCtx, team: Id<"teams">, host: string, before: number) {
   const some = await ctx.db.query("reviews").withIndex("by_site", (q) => q.eq("team", team).eq("host", host).lte("createdAt", before)).take(PIECE);

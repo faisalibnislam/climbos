@@ -8,7 +8,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: () => {}, push: () => {} }), useSearchParams: () => new URLSearchParams(at.q), usePathname: () => "/app/requests" }));
 vi.mock("@/lib/call", async (original) => ({ ...(await original<object>()), refresh: () => {}, useData: (fn: string, args: unknown) => { if (args) at.asked.push(fn); return { data: args ? at.answers[fn] : undefined, error: undefined }; } }));
 vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: () => ({ team: "t1", role: at.role, me: { staff: at.owner, platformOwner: at.owner, teams: [] } }) }));
-const { AuditRequests } = await import("./audit-requests"), { IntakeRules } = await import("./intake-rules"), { Doors } = await import("./admin-doors"), { DOLLAR } = await import("@/lib/format");
+const { AuditRequests, forgetText } = await import("./audit-requests"), { IntakeRules } = await import("./intake-rules"), { Doors } = await import("./admin-doors"), { DOLLAR } = await import("@/lib/format");
 const draw = (el: React.ReactNode) => renderToStaticMarkup(el), said = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "’").replace(/\s+/g, " ");
 const ask = (more: object) => ({ id: "a1", connection: "airly.io", state: "ready", type: "website", about: "shop.com", email: "sam@shop.com", name: "Sam", company: null, phone: null, problem: null, cost: DOLLAR, createdAt: 1, forgotten: false, again: false, run: "r1", headline: "People can’t find the price", grade: "D", score: 62, checks: { score: 50, found: 3 }, language: null, files: 0, ...more });
 const RULES = { run: "checksFirst", types: [], start: "confirm", report: "all", mails: "own", ask: { name: "optional", company: "no", phone: "no" }, tell: ["ann@airly.io"], channels: false, monthLimit: 50 * DOLLAR, perPerson: 1, perSite: 1 };
@@ -41,6 +41,13 @@ describe("the list", () => {
     expect(at.asked).not.toContain("intake.list");
   });
   test("someone who was forgotten isn't named", () => { expect(said(page(ask({ email: null, name: null, forgotten: true })))).toContain("Who asked was forgotten"); });
+  test("before somebody is forgotten, it says what goes and when", () => {
+    const text = (more: object) => forgetText(ask(more) as never), END = "It can’t be undone.";
+    expect(text({})).toBe(`Their name and address are deleted now, and their link to the report stops working. You keep the report. ${END}`);
+    expect(text({ files: 1 })).toContain("stops working. The file they sent is deleted too. You keep the report.");
+    expect(text({ files: 3, state: "testing" })).toContain("The files they sent are deleted as soon as the test has ended.");
+    expect(text({ files: 1, state: "waiting_for_approval", run: null })).toContain("The file they sent is deleted too. The audit is turned down.");
+  });
   test("a team without a connection is told what this is, and how to begin", () => {
     at.answers["intake.asks"] = { asks: [], connections: 0 };
     expect(draw(<AuditRequests />)).toContain('href="/app/requests?tab=connections"');

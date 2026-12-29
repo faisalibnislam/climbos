@@ -208,7 +208,8 @@ export async function drop(ctx: MutationCtx, team: Id<"teams">, user: Id<"users"
   await forgetBell(ctx, team, user);
   for (const k of await ctx.db.query("savedSearches").withIndex("by_user", (q) => q.eq("user", user).eq("team", team)).take(100)) await ctx.db.delete(k._id);
   // Apps the person connected to this team stop working too.
-  for (const g of await ctx.db.query("oauthGrants").withIndex("by_user", (q) => q.eq("user", user)).take(200)) if (g.team === team) await ctx.db.delete(g._id);
+  // Used ones open nothing and go by themselves, so they never stand in front of one that works.
+  for await (const g of ctx.db.query("oauthGrants").withIndex("by_user", (q) => q.eq("user", user))) if (g.team === team && !g.used) await ctx.db.delete(g._id);
 }
 
 export const setRole = internalMutation({

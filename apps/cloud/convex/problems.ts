@@ -6,7 +6,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { caller, membership } from "./access";
-import { bodyOf } from "./bodies";
+import { bodyOf, budget, spend } from "./bodies";
 import { fail, normHost } from "./lib";
 import { worstOf } from "./names";
 import { sameAudience } from "./same";
@@ -47,11 +47,12 @@ export async function recount(ctx: MutationCtx, team: Id<"teams">, host: string)
   const site = normHost(host), open = await openOf(ctx, team, site), p = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", site)).unique();
   if (p) { if (p.open !== open) await ctx.db.patch(p._id, { open }); } else if (open && (await projectsLeft(ctx, team)) > 0) await ctx.db.insert("projects", { team, host: site, open, updatedAt: Date.now() });
 }
-/** Rows one step of the filling looks at: a website can have 500 problems, and each of its steps counts every one it finds. */
-const FILLED = { projects: 10, problems: 500 };
+/** Rows one step of the filling looks at: a website can have 500 problems of 7 KB each, and a step counts every one of those it finds. */
+const FILLED = { projects: 2, problems: 200 };
 /**
  * Counts for every website that is there. Run once after the release that keeps the count, and again whenever a count is in doubt: each website is counted
  * in one step, so nothing that changes meanwhile is lost. First the projects, then the problems of websites that have no row yet.
+ * It is done when it says so in the log, and `openLeft` finds none.
  */
 export const fillOpen = internalMutation({
   args: { of: v.optional(v.union(v.literal("projects"), v.literal("problems"))), cursor: v.optional(v.union(v.string(), v.null())) },
@@ -73,7 +74,23 @@ export const fillOpen = internalMutation({
       if ((await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", p.team).eq("host", site)).unique())?.open === undefined) await recount(ctx, p.team, site);
     }
     if (!page.isDone) await on("problems", page.continueCursor);
+    else console.log("The open problems of every project are counted.");
     return null;
+  },
+});
+/** How many projects have open problems and no count on their row yet, which `fillOpen` brings to 0. Until then the list counts those problems itself. `more`: there were too many rows for one look. */
+export const openLeft = internalQuery({
+  args: {}, returns: v.object({ left: v.number(), more: v.boolean() }),
+  handler: async (ctx) => {
+    const room = budget(6_000_000); let left = 0, rows = 0;
+    for await (const p of ctx.db.query("projects")) {
+      if (room.left <= 0 || rows >= 1500) return { left, more: true };
+      spend(room, p);
+      if (p.open !== undefined) continue;
+      rows++;
+      for (const host of [p.host, `www.${p.host}`]) { const one = await ctx.db.query("problems").withIndex("by_state", (q) => q.eq("team", p.team).eq("state", "open").eq("host", host)).first(); spend(room, one); if (one) { left++; break; } }
+    }
+    return { left, more: false };
   },
 });
 /** Called once, when a report is finished. */
