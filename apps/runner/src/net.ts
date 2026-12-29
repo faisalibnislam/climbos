@@ -6,6 +6,8 @@ import { lookup as dnsLookup, type LookupAddress } from "node:dns";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
+import tls from "node:tls";
+import { constants, createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 
 const blocked = new net.BlockList();
 for (const [address, prefix] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.0.2.0", 24], ["192.88.99.0", 24], ["192.168.0.0", 16],
@@ -113,7 +115,55 @@ export async function resolve(host: string, reach: Reach = {}): Promise<LookupAd
 const portAllowed = (port: number) => port === 80 || port === 443 || (port >= 1024 && port <= 65535);
 
 /** `check` refuses a private address without asking the browser, because WebKit on a Mac sometimes skips its proxy for localhost. */
-export type Proxy = { url: string; refused: Set<string>; check(host: string): Promise<void>; close(): Promise<void> };
+export type Proxy = { url: string; refused: Set<string>; check(host: string): Promise<void>; /** Reads one page itself, under the same rules. */ page(url: string, o: Asked): Promise<Sent>; close(): Promise<void> };
+/** What is asked of a site for one page: the browser's own headers, and the most it may send back, in bytes and in seconds. */
+export type Asked = { headers: Record<string, string>; most: number; seconds: number; signal?: AbortSignal };
+/** What a site sent for it, unpacked. A redirect comes without its body. */
+export type Sent = { status: number; headers: Record<string, string>; cookies: string[]; body: Buffer };
+/** The site sends more than was asked for. */
+export class TooLarge extends Error {}
+/**
+ * Asks a site for one page and stops at `most` bytes, counted as they are unpacked, so a stranger's server never decides how much memory the runner needs.
+ * Playwright's own `route.fetch` holds the whole answer before anyone can look at it.
+ */
+async function readPage(address: string, { headers, most, seconds, signal: stop }: Asked, reach: Reach): Promise<Sent> {
+  return await within(seconds, stop, async (signal) => {
+    const url = new URL(address), secure = url.protocol === "https:", host = url.hostname.replace(/^\[|\]$/g, ""), port = Number(url.port || (secure ? 443 : 80));
+    if (!/^https?:$/.test(url.protocol) || !portAllowed(port)) throw new NotOpened();
+    const plain = await connect(await resolve(url.hostname, reach), port), socket = secure ? tls.connect({ socket: plain, host, servername: net.isIP(host) ? undefined : host }) : plain;
+    if (signal.aborted) { plain.destroy(); throw signal.reason as Error; }
+    return await new Promise<Sent>((done, fail) => {
+      const r = (secure ? https : http).request({ createConnection: () => socket, method: "GET", path: url.pathname + url.search, headers: { accept: "*/*", ...headers, "accept-encoding": "gzip,deflate,br", host: url.host }, signal }, (a) => {
+        const status = a.statusCode ?? 0, cookies = a.headers["set-cookie"] ?? [], body: Buffer[] = [];
+        let size = 0, packed = 0;
+        const end = () => { done({ status, headers: Object.fromEntries(Object.entries(a.headers).map(([k, v]) => [k, Array.isArray(v) ? v.join("\n") : String(v)])), cookies, body: Buffer.concat(body) }); r.destroy(); };
+        const refuse = (e: Error) => { fail(e); r.destroy(); };
+        if (status >= 300 && status < 400) return end();
+        if (Number(a.headers["content-length"]) > most) return refuse(new TooLarge());
+        const way = a.headers["content-encoding"]?.toLowerCase(), some = { flush: constants.Z_SYNC_FLUSH, finishFlush: constants.Z_SYNC_FLUSH }, brotli = { flush: constants.BROTLI_OPERATION_FLUSH, finishFlush: constants.BROTLI_OPERATION_FLUSH };
+        const unpack = way === "gzip" || way === "x-gzip" ? createGunzip(some) : way === "br" ? createBrotliDecompress(brotli) : way === "deflate" ? createInflate() : null, from = unpack ?? a;
+        a.on("error", fail).on("aborted", () => fail(new Error("The site ended its answer halfway.")));
+        from.on("data", (p: Buffer) => { size += p.length; if (size > most) { body.length = 0; unpack?.destroy(); return refuse(new TooLarge()); } body.push(p); }).on("end", end);
+        // Nothing at all, though it is called packed, is an empty page.
+        if (unpack) { unpack.on("error", (e) => (packed ? refuse(e) : end())); a.on("data", (p: Buffer) => { packed += p.length; }).pipe(unpack); }
+      });
+      r.on("error", fail).end();
+    });
+  });
+}
+/** A site's cookies as the browser keeps them. One for another website is left out, as every browser does. */
+export function cookiesFrom(address: string, lines: string[]) {
+  const url = new URL(address), folder = url.pathname.slice(0, Math.max(1, url.pathname.lastIndexOf("/")));
+  return lines.flatMap((line) => {
+    const [first = "", ...rest] = line.split(";"), at = first.indexOf("="), name = first.slice(0, at).trim();
+    if (at < 1 || !name) return [];
+    const said = new Map(rest.map((x) => { const i = x.indexOf("="); return i < 0 ? [x.trim().toLowerCase(), ""] as const : [x.slice(0, i).trim().toLowerCase(), x.slice(i + 1).trim()] as const; }));
+    const own = said.get("domain")?.toLowerCase().replace(/^\./, ""), path = said.get("path"), age = said.get("max-age"), until = said.get("expires"), same = said.get("samesite")?.toLowerCase();
+    if (own && own !== url.hostname && !(url.hostname.endsWith(`.${own}`) && own.includes("."))) return [];
+    const ends = age !== undefined && /^-?\d+$/.test(age) ? (Number(age) > 0 ? Date.now() / 1000 + Number(age) : 0) : until ? Date.parse(until) / 1000 : NaN;
+    return [{ name, value: first.slice(at + 1).trim(), domain: own ? `.${own}` : url.hostname, path: path?.startsWith("/") ? path : folder, expires: Number.isNaN(ends) ? -1 : Math.max(0, Math.min(ends, 253_402_300_799)), httpOnly: said.has("httponly"), secure: said.has("secure"), sameSite: same === "none" ? "None" as const : same === "strict" ? "Strict" as const : "Lax" as const }];
+  });
+}
 export async function startProxy(reach: Reach = {}): Promise<Proxy> {
   const refused = new Set<string>(), sockets = new Set<net.Socket>();
   const note = (host: string, e: unknown) => { if (e instanceof Refused) { if (refused.size > 5000) refused.clear(); refused.add(host); } };
@@ -188,6 +238,7 @@ export async function startProxy(reach: Reach = {}): Promise<Proxy> {
   return {
     url: `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`, refused,
     check: async (host) => { try { await resolve(host, reach); } catch (e) { note(host, e); } }, // a name that has no address is the browser's to report
+    page: async (url, o) => { try { return await readPage(url, o, reach); } catch (e) { note(new URL(url).hostname, e); throw e; } },
     close: () => new Promise((done) => { for (const s of sockets) s.destroy(); server.close(() => done()); }),
   };
 }

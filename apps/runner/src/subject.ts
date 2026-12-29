@@ -28,7 +28,7 @@ const AUDIT_TEXT = 6000;
 const isPdf = (f: SubjectFile) => f.mime === "application/pdf" || /\.pdf$/i.test(f.name);
 
 /** A scene asks nothing of the network, so its browser needs no proxy. */
-const sealed: Proxy = { url: "", refused: new Set(), check: async () => {}, close: async () => {} };
+const sealed: Proxy = { url: "", refused: new Set(), check: async () => {}, page: async () => { throw new Error("A scene opens no page."); }, close: async () => {} };
 
 /**
  * Checks a subject without Claude: the scene's text, the kind's free checks, and a picture on desktop and phone.
