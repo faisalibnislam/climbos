@@ -119,3 +119,19 @@ describe("a whole check", () => {
   });
   test("a program gets the checks and answers, and never the brief or the pages", async () => { const t = JSON.stringify(searchTold({ title: "x", url: HOME, body: await made(), date: NOW })); expect(t).toContain('"answered":true'); expect(t).toContain('"result":"pass"'); expect(t).toContain("suggested_text"); expect(t).not.toMatch(/secret|Wax it once/); });
 });
+describe("pages that are longer than what is read", () => {
+  const long = [page("", { text: "Warm jackets. ".repeat(20) }), page("faq", { title: "FAQ", text: "Is it warm? Yes. ".repeat(20), more: true })], open = ask({ page: 0, quote: "", where: 2 });
+  test("Claude is told which go on, outside of their words, and that nothing is missing there for sure", async () => {
+    const b = brain([open]); await askSite(b, "m", long.map(({ url, title, text, more }) => ({ url, title, text, ...(more ? { more } : {}) })), "", never);
+    const after = b.sent[0]!.slice(b.sent[0]!.lastIndexOf("</material>")); expect(after).toMatch(/PAGE 2 goes on after this/); expect(after).toMatch(/may stand further down/); expect(after).not.toContain("PAGE 1");
+    const c = brain([open]); await askSite(c, "m", [page()], "", never); expect(c.sent[0]).not.toContain("goes on");
+  });
+  test("a question without an answer is never called unanswered without saying so", async () => {
+    const r = await checkSite(brain([open]), "m", site({ pages: long }), "", never, NOW); expect(r.pages).toEqual([{ url: HOME, title: expect.any(String) }, { url: `${HOME}faq`, title: "FAQ", read: long[1]!.text.length }]);
+    const step = [r.do_first, r.why, ...r.next].join(" "); expect(step).toContain("Make sure that your pages answer “How long does delivery take?”"); expect(step).not.toContain("the pages that were read don’t say it");
+    const h = searchHtml({ title: "x", url: HOME, body: r, date: NOW }); expect(h).toContain("Not found in what was read"); expect(h).not.toContain("Questions without an answer"); expect(h).toContain("Only a part of /faq was read, 340 characters. What it says further down isn’t in this result.");
+    expect(searchTold({ title: "x", url: HOME, body: r, date: NOW })).toMatchObject({ partly_read: [{ url: `${HOME}faq`, characters: 340 }], questions: [{ answered: false, may_stand_further_down: true }] });
+  });
+  test("a result with whole pages says what it always did", async () => { const h = searchHtml({ title: "x", url: HOME, body: await checkSite(brain([open]), "m", site({ pages: [long[0]!] }), "", never, NOW), date: NOW }); expect(h).toContain("Questions without an answer"); expect(h).not.toMatch(/Only a part|further down/); });
+  test("a site nobody asked questions of isn't said to answer them", () => { const s = searchSteps(searchChecks(site(), NOW), null, null); expect(s.why).not.toContain("answer what was asked"); expect(s.why).toContain("nobody looked for answers"); });
+});
