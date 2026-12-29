@@ -30,7 +30,7 @@ export const prices = unstable_cache(async () => {
   const [use, all] = await Promise.all([cloud("models.current", {}).catch(() => USUAL), packsNow()]), costs = costsOf(use);
   return SIZES.map(([visitors, note]) => ({ visitors, note, credits: rounded(siteCost(costs, visitors)) })).map((s) => ({ ...s, dollars: dollarsOf(s.credits, all), least: dollarsOf(s.credits, all, LARGEST) }));
 }, ["site-prices-dollars"], { revalidate: 300 });
-/** The same for the works on the pages about videos, sound, writing, ideas and competitors, by page. */
+/** The same for the works on the pages about videos, sound, writing, ideas, competitors, jobs and everyday life, by page. */
 export const workPrices = unstable_cache(async () => creditRows(await cloud("models.current", {}).catch(() => USUAL), (await cloud("models.listening", {}).catch(() => null))?.model), ["site-prices-works"], { revalidate: 300 });
 /** What four marketing critics are likely to take for one web page of a usual length, as New review says it before the page is read. */
 export const reviewPrice = unstable_cache(async () => {

@@ -29,7 +29,7 @@ const askedAt = (dollars: string, more: boolean): (readonly [string, string])[] 
   ["How long does a test take?", "Usually 10 to 40 minutes, depending on the number of visitors and the size of the site. You can close the tab and come back."],
 ];
 /** One work from each page about a later kind, for the prices: what most people would bring. */
-const ONE: Partial<Record<Path, number>> = { "/test/videos": 1, "/test/music-and-audio": 1, "/test/ideas-and-names": 1 };
+const ONE: Partial<Record<Path, number>> = { "/test/videos": 1, "/test/music-and-audio": 1, "/test/ideas-and-names": 1, "/test/jobs-and-career": 2, "/test/everyday": 1 };
 
 export default async function Home() {
   const [{ buying }, sizes] = await Promise.all([openings(), prices()]), drawn = pictures(), later = arrived(), more = later.length > 0, ten = sizes[1]!, ASKED = askedAt(ten.dollars, more), packages = await packs(), works = more ? await workPrices() : {};

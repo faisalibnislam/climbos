@@ -1,15 +1,15 @@
 /* eslint-disable @next/next/no-img-element */
-// One drawn picture for each page, of the moment its test is about: viewers walking along a film, listeners riding a song, bookmarks left in a novel, faces at a shelf, buyers in a street of shops.
+// One drawn picture for each page, of the moment its test is about: viewers walking along a film, listeners riding a song, bookmarks left in a novel, faces at a shelf, buyers in a street of shops, a CV sorted into trays, guests at a toast.
 // Each is drawn from the same made-up test as the parts of its report, so the two always agree. The moving is plain CSS (made.css); how long each move takes comes from how far somebody got.
 import { clock } from "@climbos/engine/media";
-import { completed, onShelf, results, staying, type Run } from "@climbos/engine";
+import { completed, faceOf, faceUrl, onShelf, results, staying, type Run } from "@climbos/engine";
 import type { CSSProperties, ReactNode } from "react";
 import { Hill } from "../hill";
 import { cx } from "../look";
 import { Note, who } from "../mock/people";
 import { still } from "./film";
 import "./made.css";
-import { CHAPTERS, FILM, NOVEL, sampleRun, SHOPS, SONG, songSound } from "./samples";
+import { CARDS, CHAPTERS, CV, FILM, JOB, NOVEL, sampleRun, SHOPS, SONG, songSound } from "./samples";
 import { Stage } from "./stage";
 
 const css = (o: Record<string, string | number>) => o as CSSProperties, pc = (n: number) => `${Math.round(n * 10000) / 100}%`;
@@ -141,5 +141,49 @@ function Street() {
   );
 }
 
+// ---- Jobs and career: a CV held against the ad, and the tray each reader puts it in
+
+/** Whether what the ad asks for can be found in the CV, in the ad's order. */
+const ASKED = ["there", "there", "partly", "missing"] as const, FOUND = { there: ["✓", "In the CV"], partly: ["?", "Only half said"], missing: ["×", "Not in the CV"] } as const;
+const TRAYS = [["act_now", "Would talk to them now"], ["maybe_later", "Maybe later"], ["unlikely", "Unlikely"]] as const;
+function Pile() {
+  const all = completed(sampleRun("cv")).map((v, n) => ({ n, name: v.persona.name, by: { name: v.persona.name, age: v.persona.age, job: v.persona.occupation, face: faceUrl(faceOf(v.persona)) }, intent: v.interview!.intent, said: v.steps.at(-1)!.act.comment }));
+  const notes = ["Katarzyna Wolska", "Mateus Carvalho", "Philippa Garrow"].map((name) => all.find((v) => v.name === name)!), at = (s: number) => css({ "--at": `${s}s` });
+  return (
+    <Stage alt="An ad for a head baker, and a CV beside it with its best lines marked. The ad asks for four things. Two are in the CV, one is only half said and one, a food hygiene certificate, is missing. Three of six people who hire would talk to this person now, two maybe later, and one is unlikely to." back={<Hill tone="mist" />} notes={<ul className="pile-notes mt-6 grid gap-2.5 @min-[640px]:grid-cols-3">{notes.map((v) => <li key={v.name} className="flex"><Note name={v.name} by={v.by} say={v.said} className="lifted w-full" /></li>)}</ul>}>
+      <div className="pile">
+        <div className="pile-ad"><small>The ad</small><b>{JOB.title}, {JOB.at}</b><ul>{JOB.asks.map((a, i) => <li key={a} className={ASKED[i]}><i className="m-pop" style={at(0.9 + i * 0.45)}>{FOUND[ASKED[i]!][0]}</i><span>{a}<small className="m-in" style={at(1 + i * 0.45)}>{FOUND[ASKED[i]!][1]}</small></span></li>)}</ul></div>
+        <div className="pile-cv">
+          <p className="pile-name">{CV.name}</p><p className="pile-reach">{CV.reach}</p>
+          <p className="pile-about"><s>{CV.about}</s></p>
+          {CV.jobs.map(([job, years, did], n) => <div key={job} className="pile-job"><p><b>{job}</b><small>{years}</small></p><ul>{did.map((d, i) => <li key={d}>{n ? d : <mark style={at(0.7 + i * 0.6)}>{d}</mark>}</li>)}</ul></div>)}
+          <p className="pile-skills"><b>Skills</b> <mark style={at(1.9)}>{CV.skills.split(", ").slice(0, 3).join(", ")}</mark>, {CV.skills.split(", ").slice(3).join(", ")}</p>
+        </div>
+        <div className="pile-trays">{TRAYS.map(([intent, says]) => { const here = all.filter((v) => v.intent === intent); return (
+          <div key={intent} className="pile-tray"><div className="pile-in">{here.map((v) => <Face key={v.name} src={v.by.face} className="pile-face" style={at(2 + v.n * 0.32)} />)}</div><div className="pile-edge" /><p><b>{here.length}</b> <span>{says}</span></p></div>); })}</div>
+      </div>
+    </Stage>
+  );
+}
+
+// ---- Everyday: a toast on four cards, and six guests at a table who listen for as long as it holds them
+
+const Glass = ({ up, at }: { up: boolean; at: number }) => <svg viewBox="0 0 30 56" className={cx("room-glass", up && "up")} style={css({ "--at": `${at}s` })}><path d="M5 2h20c1 13-1 24-10 26C6 26 4 15 5 2z" fill="#fff" opacity=".62" /><path d="M5.600 11h18.800c-.6 9-3 15.500-9.400 17-6.400-1.500-8.800-8-9.400-17z" fill="#f2c14b" /><path d="M15 28v20M7 51.500c0-3 16-3 16 0z" fill="#fff" stroke="#fff" strokeWidth="2.500" strokeLinecap="round" /></svg>;
+function Toast() {
+  const run = sampleRun("speech"), all = staying(run), parts = all.length, guests = stops(run), when = (part: number) => (part / parts) * T, says = (part: number) => `“${all[part - 1]!.title}”`;
+  const notes: [string, string][] = ["Carlos Mendoza", "Kwame Asante", "Robert Hayes"].map((n) => [n, guests.find((g) => g.name === n)!.said]);
+  return (
+    <Stage alt="A wedding toast on four cards, hung on a line. Below it six guests sit at a table. Two stop listening during the thank-yous and one at the story of the goat. The other three hear it to the end and raise their glasses." back={<Hill tone="dawn" />} notes={<Said all={notes} always />}>
+      <div className="room">
+        <div className="room-line"><svg viewBox="0 0 100 10" preserveAspectRatio="none"><path d="M0 1Q12.500 9 25 5T50 5 75 5 100 1" fill="none" stroke="#7a2f1c" strokeWidth="1.500" vectorEffect="non-scaling-stroke" /></svg>{all.map((s, i) => <div key={s.part} className="room-card" style={css({ "--at": `${(i / parts) * T}s`, "--turn": `${[-1.6, 1.2, -0.8, 1.7][i]}deg` })}><i /><b>{s.title}</b><span>{CARDS[i]}</span><small><em>{s.here}</em> listening</small></div>)}</div>
+        <div className="room-table">
+          {guests.map((g) => <div key={g.name} className={cx("room-guest", !g.end && "lost")}><Face src={g.face} className={g.end ? "" : "gone"} style={css({ "--at": `${when(g.part) - 0.3}s` })} /><Glass up={g.end} at={T + 0.1} /><p className="m-in" style={css({ "--at": `${g.end ? T + 0.3 : when(g.part) - 0.2}s` })}>{g.end ? "Heard it all" : <>Lost at <span>{says(g.part)}</span></>}</p></div>)}
+          <div className="room-cloth" />
+        </div>
+      </div>
+    </Stage>
+  );
+}
+
 /** The picture of each page. The home page shows them too. */
-export const PICTURE = { "/test/videos": Film, "/test/music-and-audio": Song, "/test/writing": Novel, "/test/ideas-and-names": TeaShelf, "/test/competitors": Street } as const;
+export const PICTURE = { "/test/videos": Film, "/test/music-and-audio": Song, "/test/writing": Novel, "/test/ideas-and-names": TeaShelf, "/test/competitors": Street, "/test/jobs-and-career": Pile, "/test/everyday": Toast } as const;

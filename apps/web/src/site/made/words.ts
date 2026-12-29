@@ -1,6 +1,6 @@
-// What the pages about videos, sound, writing, ideas and competitors say. The facts come from docs/superpowers/specs/2026-12-27-media-writing-ideas-design.md and from the engine's own words.
+// What the pages about videos, sound, writing, ideas, competitors, jobs and everyday life say. The facts come from docs/superpowers/specs/2026-12-27-media-writing-ideas-design.md, for the last two from 2026-12-29-tools-types-safety-design.md, and from the engine's own words.
 import type { Path } from "../pages";
-import type { SampleId } from "./samples";
+import { MESSAGE, type SampleId } from "./samples";
 
 export type Made = {
   path: Path; h1: string; lede: string; /** Under the picture: what in it is made up. */ madeUp: string;
@@ -110,7 +110,7 @@ export const MADE: Made[] = [
       ["Which files can I add?", "Word, PDF, EPUB, plain text, Markdown, Fountain and Final Draft, or pasted text. climbOS finds the chapters and scenes, and you can correct them. A scanned PDF without text doesn’t work."],
       ["Does it rewrite anything?", "No. It says where readers stopped and suggests what to try. The writing stays yours."],
     ],
-    next: ["/test/videos", "/test/documents", "/people"],
+    next: ["/test/videos", "/test/documents", "/test/everyday"],
   },
   {
     path: "/test/ideas-and-names", h1: "Ask before you build it, name it or price it",
@@ -177,5 +177,69 @@ export const MADE: Made[] = [
       ["Which competitors should I pick?", "The ones your customers mention, or the ones that come up when you search for what you sell. One is enough, and five is the most."],
     ],
     next: ["/test/websites", "/for/agencies", "/test/ideas-and-names"],
+  },
+  {
+    path: "/test/jobs-and-career", h1: "Try your CV on people who hire",
+    lede: "Add your CV, the email you’d send with it, or the address of your portfolio. Simulated people who hire look at it the way they would between two meetings, and say whether they’d ask you to talk.",
+    madeUp: `Wren Tolland, both employers and the job don’t exist. We made them up and wrote what the six readers say. ${SAID}`,
+    story: [
+      { title: "They hire for your job", text: "You say which job it is. With a CV you can also paste the ad, and every reader knows it before they start. Some of them recruit for a living, and others run a restaurant, a workshop or a clinic." },
+      { title: "They look at it as they do at work", text: "An application lies in a full inbox, and not everybody opens it. A CV is the next one in a pile, and gets well under a minute at first. A portfolio opens in a real browser, on a phone or a computer." },
+      { title: "They say what they’d do", text: "Would they ask this person to talk? You read the reason, the part that spoke for you most, and what they looked for and couldn’t find." },
+    ],
+    kinds: { title: "What you can add", list: [
+      ["A job application", "The email itself, as an .eml or .html file or as pasted text. The sender and the subject line are tested too."],
+      ["A CV", "A PDF, a Word file or pasted text. The job ad is optional, and the result says more with it."],
+      ["A portfolio", "Its web address. People open a piece or two and look for what you did yourself. Nothing they type is sent."],
+      ["A job post, if you’re the one hiring", "Job seekers meet it among other jobs. You’ll find it under Documents."],
+    ] },
+    shown: ["cv"], report: { title: "What the report says about this one", text: "Three of six would talk to Wren now, and two of them named a number as the reason. One was looking for the hygiene certificate from the ad and gave up." },
+    learn: [
+      ["What they took you for", "Who you are at work, in the readers’ own words, and how much of it they believed."],
+      ["Words from the ad that you don’t use", "A free check lists the words an ad in English stresses and your CV doesn’t have. Add only those that are true of you."],
+      ["Where they got stuck", "The line or page they were on, what they were looking for, and what to change first."],
+      ["Private details", "If the words of your CV give a date of birth, a marital status or a nationality, the report says once that most employers don’t need it. No reader judges it."],
+    ],
+    limit: { title: "It can’t say who gets the job", text: "Simulated recruiters are good at noticing what is missing or hard to find. They don’t know the company, and they never see who else applied, so nobody tells you that your CV is better or worse than another one. They don’t predict who is invited or hired. Read what they misunderstood, and decide yourself what to change." },
+    takes: "An application is read in a few steps. People spend longer on a portfolio, and longest on a CV they go through page by page.",
+    asked: [
+      ["Do they judge my age or where I come from?", "They’re told to judge the work: what you have done and can do. The report may not judge or guess at your age, gender, origin, faith, family, health or photo either. If the words of your CV give such a detail, it says so once, and you decide whether it stays."],
+      ["Who can see my CV?", "The people in your team on climbOS. The file goes to climbOS and to Anthropic, because its AI, Claude, plays the readers. A report is private until someone on your team makes a link, and you can delete a test and its files at any time."],
+      ["Does it write my CV for me?", "No. It says what readers missed or didn’t believe, and suggests what to change. The writing stays yours, and so does keeping it true."],
+      ["Can I use it to sort people who applied to me?", "No, it isn’t made for that. The readers are simulated and they never compare two people. Test your own CV, or one you have permission to test, such as a friend’s."],
+    ],
+    next: ["/test/documents", "/test/everyday", "/people"],
+  },
+  {
+    path: "/test/everyday", h1: "Find out how it comes across before you say it",
+    lede: "A toast, a difficult message, an invitation, a page that raises money. Simulated readers and listeners get it first, and tell you what they understood and how it made them feel.",
+    madeUp: `Nora, Joss and Ida don’t exist. We made up the wedding, wrote the toast and wrote what the six guests think. ${SAID}`,
+    story: [
+      { title: "They know you", text: "Whoever gets your message or invitation knows you, some well and some only a little. You can say who it’s for, such as your brother, or a team of six, and they read it as one of them." },
+      { title: "They get it the way it would come", text: "A message buzzes on a phone or arrives by email. An invitation is an email or a card. A speech is heard once, from the first word to the last. A fundraiser is a page they came across." },
+      { title: "They say what it did", text: "What did it say, what does it want of them, and how did that feel? Would they come, or give something? They only say so. Nobody answers, gives money or accepts." },
+    ],
+    kinds: { title: "What you can try out", list: [
+      ["An important message", "An apology, bad news, a request. On a phone, in a private inbox or in one at work."],
+      ["A speech", "Paste it or add the file. Listeners can’t go back, so what they missed is gone, as in the room."],
+      ["A fundraiser", "Its link, or its text and pictures. Do people see who needs help and what the money is for, and do they believe it?"],
+      ["An invitation", "An email, or a card as text, a picture or a PDF. Do they know what it is, when, where and how to answer?"],
+    ] },
+    shown: ["speech", "message"], report: { title: "What the report says about two of them", text: `Three of six guests listened to the whole toast. Below it is a different test, of a message Edda wants to send to her brother and sister: “${MESSAGE}” She meant it as an offer.` },
+    learn: [
+      ["What they understood", "The message or the occasion in their own words, so you can hold it against what you meant."],
+      ["How it made them feel", "Which words did good, and which ones hurt, annoyed or worried people."],
+      ["Where a speech loses them", "The part, who drifted off, and what they were thinking. They stay in their seats, as guests do."],
+      ["What isn’t there", "Free checks look for the day, the time, the place and how to answer in an invitation in English. In a fundraiser they look for who it’s for, how much is needed and what it pays for. No AI."],
+    ],
+    limit: { title: "They don’t know the people you’re writing to", text: "A simulated reader can tell you that a sentence can be read in two ways. It doesn’t know what happened between you and your sister last summer. Listeners read the words of a speech and hear nobody, so your voice and your timing aren’t judged. The answers don’t predict who comes, who claps or how much is given." },
+    takes: "Messages, invitations and the text of a fundraiser are short. A speech takes more the longer it is.",
+    asked: [
+      ["Does anybody get my message?", "No. Readers see it inside a test. Nothing is sent, and nobody can answer, so you can try it as often as you like before you send the real one."],
+      ["Can somebody give money during a test?", "No. They say whether they would. If you test a fundraiser by its link, climbOS stops every form and every payment before it leaves the browser."],
+      ["Is it private?", "Your words go to climbOS and to Anthropic, because its AI, Claude, plays the readers. The report is for your team until someone makes a link. Leave out names and details that aren’t yours to share. You can delete a test and its files at any time."],
+      ["Can I compare two versions?", "Of a speech, yes: up to three with the same people. Test anything else again after you’ve changed it, and compare the two reports."],
+    ],
+    next: ["/test/jobs-and-career", "/test/writing", "/test/emails"],
   },
 ];

@@ -1,9 +1,9 @@
-/* The drawn pictures of the pages about videos, sound, writing, ideas and competitors. Every rule describes the picture as it ends; the keyframes only say where things come from, so without motion it is simply finished. */
+/* The drawn pictures of the pages about videos, sound, writing, ideas, competitors, jobs and everyday life. Every rule describes the picture as it ends; the keyframes only say where things come from, so without motion it is simply finished. */
 .stage { --f: 44px; --gap: 32px; }
 .m-face { display: block; width: var(--f); height: var(--f); border-radius: 50%; object-fit: cover; background: #eef9dd; box-shadow: 0 0 0 3px #fff, 0 5px 14px -3px rgb(23 31 19 / 0.5); }
 .m-in { animation: m-in 420ms var(--ease-out-quint) var(--at) both; } .m-pop { animation: m-pop 420ms var(--ease-out-quint) var(--at) both; }
 @keyframes m-in { from { opacity: 0; translate: 0 8px; } } @keyframes m-pop { from { opacity: 0; scale: 0.8; } }
-.still .stage-end, .still :is(.m-in, .m-pop, .film *, .song *, .novel *, .tea *, .street *) { animation-play-state: paused !important; }
+.still .stage-end, .still :is(.m-in, .m-pop, .film *, .song *, .novel *, .tea *, .street *, .pile *, .room *) { animation-play-state: paused !important; }
 /* Only a clock: when it runs out the picture can be played again. */
 .stage-end { position: absolute; width: 0; height: 0; animation: stage-end 5s linear both; } @keyframes stage-end { to { visibility: hidden; } }
 
@@ -58,9 +58,30 @@
 .buyer { position: absolute; left: 0; top: 16px; animation: 4.4s linear var(--at) both; }
 .house-door { transform-box: view-box; transform-origin: 120px 0; animation: street-door 4.6s ease-in-out both; } @keyframes street-door { 0% { transform: none; } 12%, 88% { transform: scaleX(0.22); } 100% { transform: none; } }
 
-@container (min-width: 760px) { .novel { grid-template-columns: 41% 1fr; gap: 5%; } }
+/* Jobs and career */
+.pile { display: grid; gap: 26px; align-items: center; color: #1e2719; }
+.pile-ad { padding: 18px 20px 20px; border-radius: 4px; background: #fff3c4; box-shadow: 0 14px 26px -14px rgb(23 31 19 / 0.55); rotate: -1.6deg; } .pile-ad > small { font-size: 13px; line-height: 18px; color: #5b4a2f; } .pile-ad > b { display: block; font: 400 23px/26px var(--font-display); letter-spacing: -0.02em; }
+.pile-ad ul { display: grid; gap: 11px; margin-top: 14px; } .pile-ad li { display: flex; gap: 10px; font-size: 15px; line-height: 19px; } .pile-ad li small { display: block; font-size: 13px; line-height: 17px; color: #5b4a2f; } .pile-ad i { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #4f7a24; color: #fff; font: 600 13px/1 var(--font-inter), sans-serif; } .pile-ad .partly i { background: #a85b12; } .pile-ad .missing i { background: #a12f4b; }
+.pile-cv { padding: 28px 30px 30px; border-radius: 4px; background: #fff; box-shadow: 0 24px 44px -20px rgb(23 31 19 / 0.6), 0 0 0 1px rgb(23 31 19 / 0.06); font-size: 15px; line-height: 21px; }
+.pile-name { font: 400 32px/35px var(--font-display); letter-spacing: -0.025em; } .pile-reach { font-size: 13px; color: #5c6058; } .pile-about { margin-top: 14px; } .pile-about s { text-decoration: underline wavy #c0566f 1.5px; text-underline-offset: 4px; }
+.pile-job { margin-top: 17px; } .pile-job p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 14px; } .pile-job b, .pile-skills b { font-weight: 600; } .pile-job small { font-size: 13px; color: #5c6058; } .pile-job li { margin-top: 5px; padding-left: 15px; position: relative; } .pile-job li::before { content: ""; position: absolute; left: 2px; top: 8px; width: 5px; height: 5px; border-radius: 50%; background: #9aa092; } .pile-skills { margin-top: 17px; }
+.pile mark { color: inherit; background: linear-gradient(#c3ef88, #c3ef88) no-repeat 0 60% / 100% 86%; box-decoration-break: clone; -webkit-box-decoration-break: clone; border-radius: 3px; animation: pile-mark 600ms var(--ease-out-quint) var(--at) both; } @keyframes pile-mark { from { background-size: 0 86%; } }
+.pile-trays { display: grid; gap: 20px; } .pile-in { display: flex; align-items: flex-end; height: calc(var(--f) + 8px); padding: 0 16px; } .pile-in .m-face + .m-face { margin-left: 8px; } .pile-face { animation: pile-drop 520ms var(--ease-out-quint) var(--at) both; } @keyframes pile-drop { from { opacity: 0; translate: -40px -26px; } }
+.pile-edge { position: relative; height: 26px; margin-top: -12px; border-radius: 3px 3px 9px 9px; background: #2f6670; box-shadow: inset 0 3px 0 #458490, 0 12px 18px -10px rgb(23 31 19 / 0.6); } .pile-tray:nth-child(2) .pile-edge { background: #b5622d; box-shadow: inset 0 3px 0 #d07a42, 0 12px 18px -10px rgb(23 31 19 / 0.6); } .pile-tray:nth-child(3) .pile-edge { background: #7a2f4f; box-shadow: inset 0 3px 0 #97466a, 0 12px 18px -10px rgb(23 31 19 / 0.6); }
+.pile-tray p { margin-top: 7px; font-size: 14px; line-height: 18px; } .pile-tray p b { font: 400 21px/22px var(--font-display); margin-right: 3px; }
+
+/* Everyday */
+.room { color: #2b1a10; } .room-line { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2.6cqw; padding: 20px 2cqw 0; } .room-line svg { position: absolute; inset: 0 -4cqw auto; width: 108cqw; max-width: none; height: 34px; }
+.room-card { position: relative; display: flex; flex-direction: column; min-height: 178px; padding: 26px 18px 14px; border-radius: 4px; background: #fffaf0; box-shadow: 0 16px 28px -16px rgb(43 26 16 / 0.65); rotate: var(--turn); transform-origin: 50% 0; animation: room-card 700ms var(--ease-out-quint) var(--at) both; } @keyframes room-card { from { background: #f3dcc0; scale: 0.96; } }
+.room-card > i { position: absolute; left: 50%; top: -11px; width: 11px; height: 27px; margin-left: -5.5px; border-radius: 3px; background: #c98d4e; box-shadow: inset 0 -9px 0 #b0763a, 0 3px 5px -2px rgb(43 26 16 / 0.5); } .room-card b { font: 400 25px/28px var(--font-display); letter-spacing: -0.02em; } .room-card span { margin-top: 5px; font-size: 15px; line-height: 20px; } .room-card small { margin-top: auto; padding-top: 12px; font-size: 13px; line-height: 18px; color: #6b4a33; } .room-card em { font: 400 21px/18px var(--font-display); color: #2b1a10; }
+.room-table { --f: 58px; position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: 54px; padding: 0 1.5cqw; } .room-guest { position: relative; display: grid; justify-items: center; text-align: center; } .room-guest .gone { animation: m-gone 300ms linear var(--at) both; filter: grayscale(1); }
+.room-guest .m-face { box-shadow: 0 0 0 3px #fff; } .room-glass { position: absolute; left: calc(50% + var(--f) / 2 + 5px); top: calc(var(--f) - 33px); width: 25px; height: 46px; filter: drop-shadow(0 4px 4px rgb(43 26 16 / 0.35)); } .room-glass.up { translate: 2px -34px; rotate: 12deg; animation: room-up 600ms var(--ease-out-quint) var(--at) both; } @keyframes room-up { from { translate: none; rotate: none; } }
+.room-guest p { margin: 20px 0 17px; padding: 0 4px; font-size: 14px; line-height: 18px; } .room-guest :is(p, .room-glass) { z-index: 2; } .room-guest p { position: relative; } .room-guest.lost p { color: #8a2540; } .room-cloth { position: absolute; z-index: 1; inset: calc(var(--f) - 5px) -14px 0; border-radius: 8px 8px 3px 3px; background: linear-gradient(#fffaf0 0 13px, #f6e6cf 13px); box-shadow: 0 20px 30px -18px rgb(43 26 16 / 0.6); }
+
+@container (min-width: 520px) and (max-width: 759px) { .pile-ad ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } } @container (min-width: 760px) { .pile { grid-template-columns: 27% minmax(0, 1fr) 24%; gap: 3.5%; } .pile-ad { margin-right: -14px; } } @container (min-width: 760px) { .novel { grid-template-columns: 41% 1fr; gap: 5%; } }
 @container (max-width: 759px) {
   .stage .film-note { display: none; } .film { --rise: 130px; } .film-land { height: calc(var(--rise) + var(--f) + 14px); }
+  .pile-trays { grid-template-columns: repeat(3, minmax(0, 1fr)); } .pile-in { justify-content: center; } .pile-tray p { text-align: center; }
 }
 @media (max-width: 639px) {
   .stage { --f: 32px; --gap: 21px; }
@@ -75,5 +96,11 @@
   .tea { --f: 26px; padding-top: 24px; } .tea-one { grid-template-rows: 32px 104px 36px 50px 52px; } .tea-took { align-self: end; } .tea-pack span > *, .tea .ours .tea-pack span > *, .none .tea-pack span > * { width: 44px; height: auto; } .tea .ours .tea-pack span > * { width: 50px; clip-path: inset(0.7% 3.4% 1% 3.6% round 4px); } .tea-pack { justify-items: center; } .tea-board { height: 15px; } .tea-board span { top: 4px; padding: 1px 6px; font-size: 13px; }
   .street-sky::before { inset-block: 12% 0; border-radius: 46px 0 0 0; } .street-sky::after { inset-block: 17% 0; }
   .street { --f: 26px; --gap: 14px; margin-inline: -12px; padding: 24px 0 58px; } .street em { left: 12px; } .house-won { margin-bottom: 26px; } .house-sign { inset: -17px 0 auto; height: 14px; color: inherit; font: 500 10px/14px var(--font-inter), sans-serif; letter-spacing: -0.02em; } .street-ground { height: 58px; }
+  .pile { gap: 20px; } .pile-ad { padding: 14px 15px 15px; } .pile-ad ul { gap: 8px; } .pile-cv { padding: 20px 18px 22px; } .pile-name { font-size: 27px; line-height: 30px; }
+  .pile-trays { gap: 9px; } .pile-in { padding: 0 6px; } .pile-in .m-face + .m-face { margin-left: -5px; } .pile-tray p { font-size: 13px; line-height: 16px; } .pile-tray p b { display: block; margin: 0; }
+  /* Among the other pictures on the home page it is shorter, since the tallest one sets the height for all. */
+  [role=tabpanel] :is(.pile-notes li + li, .pile-ad li small, .pile-job ~ .pile-job) { display: none; }
+  .room { margin-inline: -8px; } .room-line { gap: 7px; padding-inline: 0; } .room-card { min-height: 104px; padding: 20px 8px 9px; align-items: center; text-align: center; } .room-card span { display: none; } .room-card b { font-size: 17px; line-height: 19px; } .room-card small { font-size: 12px; line-height: 15px; } .room-card em { display: block; font-size: 23px; line-height: 24px; }
+  .room-table { --f: 38px; margin-top: 46px; padding: 0; } .room-glass { left: calc(50% + 12px); top: calc(var(--f) - 22px); width: 17px; height: 31px; } .room-glass.up { translate: 3px -25px; } .room-cloth { inset-inline: -4px; } .room-guest p { margin: 15px 0 12px; font-size: 12px; line-height: 15px; padding: 0 1px; }
 }
 @media (prefers-reduced-motion: reduce) { .stage :is(*, *::before) { animation: none !important; } }

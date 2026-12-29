@@ -6,7 +6,7 @@ import { partsAhead, type MediaKind } from "@climbos/engine/media";
 import { costsOf, readingOf } from "@/lib/costs";
 import { rounded } from "@/lib/format";
 import { partsOf } from "@/lib/idea-words";
-import { readingCost, siteCost } from "@/lib/more-cost";
+import { readingCost, siteCost, testCost } from "@/lib/more-cost";
 import type { Path } from "../pages";
 import { SHOPS } from "./samples";
 
@@ -21,14 +21,16 @@ const read = (type: Exclude<SubjectType, "website">, form: string, parts: ReadPa
 /** About eight stills a minute, as the browser takes them, and never more than a test may have. */
 const heard = (type: MediaKind, form: string, seconds: number): Of[1] => { const n = type === "video" ? Math.min(120, Math.ceil(seconds / 7)) : 0; return read(type, form, partsAhead(seconds, Array.from({ length: n }, (_, i) => (i * seconds) / n)), type !== "audioAd" && form !== "short", seconds); };
 /** A text of so many words, laid out in the steps people would read. The words are six letters long, as English ones are with their space. */
-const written = (type: "story" | "script" | "article", form: string, words: number, chapters = 1): Of[1] => {
+const written = (type: "story" | "script" | "article" | "speech", form: string, words: number, chapters = 1): Of[1] => {
   const each = Math.round(words / chapters), text = Array.from({ length: chapters }, (_, c) => `${chapters > 1 ? `Chapter ${c + 1}\n\n` : ""}${Array.from({ length: Math.ceil(each / 100) }, () => `${"words ".repeat(99)}ended.`).join("\n\n")}`).join("\n\n"), as = workFormOf({ type, fields: { form } }) as WorkForm;
-  return read(type, form, pieces(sections(text, as), as).map((p) => ({ bytes: textSize(p.text) })), true);
+  return read(type, form, pieces(sections(text, as), as).map((p) => ({ bytes: textSize(p.text) })), /* A speech is the only one nobody picks among others first. */ type !== "speech");
 };
 /** The questions of a look, an idea or a shelf, counted the way New test counts them. */
 const asked = (subject: Subject): Of[1] => read(subject.type, subject.fields.form!, partsOf(subject, []), false);
 const about = (type: "look" | "idea" | "shelf", fields: Record<string, string>, text = ""): Subject => ({ type, title: fields.name ?? "Larkmoor", text, files: [], fields });
 const NAME = about("look", { form: "name" }, "Larkmoor"), IDEA = about("idea", { form: "idea", about: "buying tea", per: "month" }, "One tin of fresh tea arrives every month, from a different farm each time. ".repeat(4)), PACK = about("shelf", { form: "packaging", name: "Larkmoor Spring Tea", what: "loose tea", price: "$14" });
+/** Something looked at in a visit, such as a CV or a message. */
+const visited = (type: SubjectType): Of[1] => (use) => { const c = costsOf(use); return (n) => testCost(c, n, { type }).likely; };
 const battle: Of[1] = (use) => { const c = costsOf(use); return (n) => siteCost(c, n, likelyVisit({ battle: { sites: SHOPS } })); };
 
 let ROWS: Partial<Record<Path, Of[]>> | undefined;
@@ -38,5 +40,7 @@ const rows = () => (ROWS ??= {
   "/test/writing": [["An article of 1,200 words", written("article", "article", 1200)], ["A short story of 5,000 words", written("story", "shortStory", 5000)], ["A novel of 80,000 words", written("story", "novel", 80_000, 28)]],
   "/test/ideas-and-names": [["A name", asked(NAME)], ["A business idea with its price", asked(IDEA)], ["A package on a shelf", asked(PACK)]],
   "/test/competitors": [["You and three competitors", battle]],
+  "/test/jobs-and-career": [["A job application", visited("application")], ["A portfolio", visited("portfolio")], ["A CV", visited("cv")]],
+  "/test/everyday": [["A message or an invitation", visited("message")], ["A toast of 2 minutes", written("speech", "speech", 260)], ["A speech of 15 minutes", written("speech", "speech", 1950)]],
 } satisfies Partial<Record<Path, Of[]>>);
 export const creditRows = (use: Partial<ModelUse>, model?: string): Record<string, Row[]> => Object.fromEntries(Object.entries(rows()).map(([path, all]) => [path, all!.map(([what, make]) => { const of = make(use, model); return { what, credits: [rounded(of(PEOPLE[0])), rounded(of(PEOPLE[1]))] as const }; })]));

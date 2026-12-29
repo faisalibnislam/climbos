@@ -7,8 +7,8 @@ export type Blank = { /** As it is written. */ raw: string; kind: BlankKind; /**
 /** What the person's own blanks are filled with: a line for each reader, by blank and reader, or one text for everyone. */
 export type Fills = { /** Left as they are, for someone who wants to see what readers make of that. */ off?: boolean; /** The blanks the test has, once it has been drawn. */ found?: Blank[]; each?: Record<string, Record<string, string>>; all?: Record<string, string> };
 
-/** {{x}}, *|X|*, %X%, <<X>>, [X] and {x}. */
-const MARKS = /\{\{\s*([^{}\n]{1,120}?)\s*\}\}|\*\|\s*([^|*\n]{1,40}?)\s*\|\*|%([A-Z][A-Z0-9_]{2,40}|unsub[a-z_]{2,30})%|<<\s*([A-Za-z][A-Za-z _]{1,40}?)\s*>>|\[([A-Z][^[\]\n]{1,40})\](?!\()|(?<!\{)\{([A-Za-z][A-Za-z_ ]{1,40})\}(?!\})/g;
+/** {{x}}, *|X|*, %X%, <<X>>, [X], {x} and Word's own «X», which never has a space in it. */
+const MARKS = /\{\{\s*([^{}\n]{1,120}?)\s*\}\}|\*\|\s*([^|*\n]{1,40}?)\s*\|\*|%([A-Z][A-Z0-9_]{2,40}|unsub[a-z_]{2,30})%|<<\s*([A-Za-z][A-Za-z _]{1,40}?)\s*>>|\[([A-Z][^[\]\n]{1,40})\](?!\()|(?<!\{)\{([A-Za-z][A-Za-z_ ]{1,40})\}(?!\})|«([A-Za-zÀ-ÿ][\wÀ-ÿ]{1,40})»/g;
 /** {Hi|Hello|Hey}: the tool sends each receiver one of them. */
 const SPIN = /(?<![{$])\{([^{}|\n]{1,80}(?:\|[^{}|\n]{0,80}){1,9})\}(?!\})/g;
 /** What a tool puts in for itself, such as the link to unsubscribe. The person never types those. */
@@ -36,13 +36,14 @@ function kindOf(name: string, square = false): BlankKind | null {
 }
 /** The blank a match stands for, or null when it only looks like one. `at` is where it starts in `text`. */
 function read(m: RegExpMatchArray, text: string): Blank | null {
-  const [raw, braces, bars, percent, arrows, square, single] = m;
-  const [name = "", ...rest] = (braces ?? bars ?? percent ?? arrows ?? square ?? single ?? "").split("|"), kind = kindOf(name.trim(), square !== undefined);
+  const [raw, braces, bars, percent, arrows, square, single, word] = m;
+  const [name = "", ...rest] = (braces ?? bars ?? percent ?? arrows ?? square ?? single ?? word ?? "").split("|"), kind = kindOf(name.trim(), square !== undefined);
   if (!kind) return null;
-  // A label at the start of a line, such as "[Case study] How we…", isn't a blank. Nor is a word in braces that no tool would name.
-  if (kind === "own" && ((square !== undefined && /(^|\n)[ \t]*$/.test(text.slice(0, m.index))) || (single !== undefined && !/_/.test(name)))) return null;
+  // A label at the start of a line, such as "[Case study] How we…", isn't a blank. Nor is a word in braces that no tool would name, or one in «French quotation marks».
+  if (kind === "own" && ((square !== undefined && /(^|\n)[ \t]*$/.test(text.slice(0, m.index))) || ((single ?? word) !== undefined && !/_/.test(name)))) return null;
   const given = rest.join("|").trim().replace(/^default\s*:\s*/i, "").replace(/^(["'])(.*)\1$/, "$2");
-  return { raw, kind, fallback: rest.length ? given : null };
+  // What Word calls a title is Mr or Ms, which only the sender knows.
+  return { raw, kind: word === "Title" ? "own" : kind, fallback: rest.length ? given : null };
 }
 /** Every blank of a text, once each, in the order they come. */
 export function blanksIn(text: string | undefined): Blank[] {
@@ -106,7 +107,7 @@ function plain(text: string, p: Persona, o: { fills?: Fills; sender?: string }, 
   const spun = text.replace(SPIN, (raw, inside: string) => { const all = inside.split("|"); return KNOWN.some(([, r]) => r.test(letters(all[0]!))) ? `{{${inside}}}` /* {first_name|there} is a blank with a fallback */ : all[fnv1a(`${p.id}:${raw}`) % all.length]!; });
   return spun.replace(MARKS, (raw, ...rest) => {
     const at = rest.findIndex((x) => typeof x === "number"), m = Object.assign([raw, ...rest.slice(0, at)], { index: rest[at] as number }) as unknown as RegExpMatchArray, b = read(m, spun);
-    if (!b) return (/^\[|^\{[^{]/.test(raw) ? null : byTool(raw, url, p)) ?? raw;
+    if (!b) return (/^\[|^\{[^{]|^«[^_]*$/.test(raw) ? null : byTool(raw, url, p)) ?? raw;
     const v = valueOf(b, p, o.fills, o.sender);
     return v === raw ? raw : say(v);
   });

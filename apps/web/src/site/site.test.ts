@@ -14,6 +14,7 @@ import { arrived, isOpen, now, openPages } from "./coming";
 import { everything, KINDS, SOON } from "./kinds";
 import { creditRows, USUAL } from "./made/credits";
 import { sample } from "./made/sample";
+import { toast } from "./made/samples";
 import { MADE } from "./made/words";
 import { page, PAGES, picture, type Path } from "./pages";
 import { asked, crumbs, meta as metaOf } from "./seo";
@@ -63,7 +64,7 @@ describe("public pages", () => {
 });
 
 describe("pages about types that aren't open yet", () => {
-  const FIVE = ["/test/videos", "/test/music-and-audio", "/test/writing", "/test/ideas-and-names", "/test/competitors"], address = async () => (await sitemap()).map((s) => new URL(s.url).pathname);
+  const LATER = ["/test/videos", "/test/music-and-audio", "/test/writing", "/test/ideas-and-names", "/test/competitors", "/test/jobs-and-career", "/test/everyday"], address = async () => (await sitemap()).map((s) => new URL(s.url).pathname);
   const params = async () => { vi.resetModules(); const { generateStaticParams } = await import("../app/(site)/test/[kind]/page"); return generateStaticParams().map((p) => `/test/${p.kind}`); };
   afterEach(() => vi.unstubAllEnvs());
   it("don't exist while a type they are about is coming, and the site is as it was", async () => {
@@ -71,23 +72,41 @@ describe("pages about types that aren't open yet", () => {
     // Once the types are out of COMING there is nothing left to hide.
     if (!COMING.length) return;
     expect(arrived()).toEqual([]);
-    for (const path of FIVE) expect([isOpen(page(path as Path)), (await address()).includes(path), (await params()).includes(path)], path).toEqual([false, false, false]);
+    for (const path of LATER) expect([isOpen(page(path as Path)), (await address()).includes(path), (await params()).includes(path)], path).toEqual([false, false, false]);
     expect(await params()).toEqual(KINDS.map((k) => k.path));
     expect(everything()).toHaveLength(7);
     expect(now("/test")).toBe(page("/test"));
   });
   it("are all there once the types can be started, with an address, a line in the sitemap and every type in the list", async () => {
     vi.stubEnv("CLIMBOS_COMING", "1");
-    expect(arrived()).toEqual(FIVE);
-    for (const path of FIVE) expect([(await address()).includes(path), (await params()).includes(path)], path).toEqual([true, true]);
+    expect(arrived()).toEqual(LATER);
+    for (const path of LATER) expect([(await address()).includes(path), (await params()).includes(path)], path).toEqual([true, true]);
     expect(now("/test").description).toBe(page("/test").later!.description);
     expect(now("/test").description.length).toBeLessThanOrEqual(160);
+    // Each group of them has a page, which waits for the very types the list names.
+    for (const [group, path] of [["Jobs and career", "/test/jobs-and-career"], ["Everyday", "/test/everyday"]] as const) expect(page(path).waits).toEqual(SOON.find((g) => g.group === group)!.types.map(([id]) => id));
     // Every type that is still coming is named by the app's own name.
     expect(SOON.flatMap((g) => g.types.map(([id]) => id)).sort()).toEqual(expect.arrayContaining([...COMING].sort()));
     for (const [id, name] of SOON.flatMap((g) => g.types)) expect(name).toBe(typeLook(id).title);
   });
   it("are each reached from the menus, the list of kinds and the page about everything", () => {
-    for (const path of FIVE) for (const file of ["src/site/chrome.tsx", "src/site/home/tests.tsx"]) expect(source.find(([f]) => f === file)![1], `${file} leads to ${path}`).toContain(`"${path}"`);
+    for (const path of LATER) for (const file of ["src/site/chrome.tsx", "src/site/home/tests.tsx"]) expect(source.find(([f]) => f === file)![1], `${file} leads to ${path}`).toContain(`"${path}"`);
+  });
+});
+
+describe("the pages about jobs and everyday life", () => {
+  const all = (path: string) => JSON.stringify(MADE.find((m) => m.path === path));
+  it("never promise a job, a guest or a gift", () => {
+    expect(all("/test/jobs-and-career")).not.toMatch(/get (?:you )?(?:hired|the job|more interviews)|land (?:a|the) job|dream job|stand out|better than other/i);
+    expect(MADE.find((m) => m.path === "/test/jobs-and-career")!.limit.text).toMatch(/don’t predict/);
+    expect(MADE.find((m) => m.path === "/test/everyday")!.limit.text).toMatch(/don’t predict/);
+  });
+  it("draw what the made-up tests counted", () => {
+    const cv = sample("cv").run.visits.map((v) => v.interview!.intent), left = sample("speech").run.visits.map((v) => v.steps.length);
+    expect([cv.filter((i) => i === "act_now").length, cv.filter((i) => i === "maybe_later").length, cv.filter((i) => i === "unlikely").length]).toEqual([3, 2, 1]);
+    // The engine cut the toast into these parts itself.
+    expect(toast.map((p) => p.title)).toEqual(["Opening", "Thank you", "The goat", "Ida"]);
+    expect([1, 2, 3, 4].map((part) => left.filter((n) => n >= part).length)).toEqual([6, 6, 4, 3]);
   });
 });
 

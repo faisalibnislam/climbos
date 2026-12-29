@@ -10,9 +10,9 @@ export const who = (name: string) => visits.find((v) => v.name === name)!;
 export function Patience({ face, left, size = 44, className }: { face: string; left: number; size?: number; className?: string }) {
   return <span className={cx("patience", className)} style={{ width: size, height: size, "--left": left, "--ring": left < 35 ? "#a12f4b" : left < 60 ? "#d9822b" : "#6fa02f" } as CSSProperties}><img src={face} alt="" width={size} height={size} /></span>;
 }
-/** What somebody said, with who said it. */
-export function Note({ name, say, className, children }: { name: string; say: string; className?: string; children?: ReactNode }) {
-  const p = who(name);
+/** What somebody said, with who said it. `by` is somebody other than the six. */
+export function Note({ name, say, by, className, children }: { name: string; say: string; by?: { name: string; age: number; job: string; face: string }; className?: string; children?: ReactNode }) {
+  const p = by ?? who(name);
   return (
     <span className={cx("flex items-start gap-2.5 rounded-card bg-white p-3 pr-3.5 font-sans text-[#161815] shadow-lg", className)}>
       <img src={p.face} alt="" width={34} height={34} loading="lazy" className="size-[34px] shrink-0 rounded-full bg-lime-soft object-cover" />
