@@ -15,6 +15,13 @@ export const NEEDS: Partial<Record<SubjectType, string>> = {
   proposal: "subject.title (what to call it) and subject.text (the proposal).",
   onePager: "subject.title (what to call it) and subject.text (the document).",
   jobPost: "subject.title (the job's title), subject.fields.company and subject.text (the post).",
+  application: "subject.title (the subject line), subject.fields.fromAddress and subject.text (the email). subject.fields.role says which job it is for.",
+  cv: "subject.title (what to call it) and subject.text (the CV). subject.fields.role is the job and subject.fields.ad the job ad.",
+  portfolio: "subject.link, the portfolio's address.",
+  message: "subject.text (the message). By email also subject.fields.form email, subject.title (the subject line) and subject.fields.fromAddress.",
+  speech: "subject.text (the speech). subject.fields.line is the occasion.",
+  fundraiser: "subject.link (its address) or subject.text (its words).",
+  invitation: "subject.title (the subject line), subject.fields.fromAddress and subject.text (the email), or subject.fields.form card and subject.text.",
   aiAnswer: "subject.title (the brand's name) and subject.fields.category (what buyers ask about, as they would say it).",
   brandVoice: "subject.fields.company and subject.text with two pieces or more, each after a line such as === Home page ===.",
 };

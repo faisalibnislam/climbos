@@ -127,8 +127,8 @@ async function listens(key: string) {
 }
 
 /** What newer Mac apps said they play besides: what is met part by part with versions of it, and battles. */
-type OnMac = { macReads?: boolean; macBattles?: boolean };
-const readsOn = (p: OnMac): OnMac => ({ macReads: p.macReads === true, macBattles: p.macBattles === true });
+type OnMac = { macReads?: boolean; macBattles?: boolean; macEveryday?: boolean };
+const readsOn = (p: OnMac): OnMac => ({ macReads: p.macReads === true, macBattles: p.macBattles === true, macEveryday: p.macEveryday === true });
 
 /** Who plays the versions of "Fix and test again", when the person chose a chat app on their Mac, and what its app said it plays. */
 type OnThisMac = { chat?: string | null; macEmails?: boolean; macAds?: boolean; macSocial?: boolean; macMore?: boolean; macDocs?: boolean; macScreenReader?: boolean };

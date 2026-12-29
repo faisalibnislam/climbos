@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition, type ComponentProps } from "react";
-import { conditions, confirmPeople, MOST_ASKERS, hostOf, isDocument, isMore, testPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode, READY, type Ready, likelyVisit, untimed, battleReady } from "@climbos/engine";
+import { conditions, confirmPeople, MOST_ASKERS, hostOf, isDocument, isEverydayType, isMore, testPeople, ids, isPrivate, model, title, webAddress, type Condition, type Devices, type Mode, READY, type Ready, likelyVisit, untimed, battleReady } from "@climbos/engine";
 import { quickLimit } from "@/lib/doc-words";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { firstTime, hourName } from "@/lib/first-time";
@@ -26,7 +26,9 @@ import { SignInWindow } from "./window";
 import { confirmNote } from "./seen-tag";
 import { MoreCompetitors } from "./compare-extra";
 import { ChatPrompt, RunOn, useConnected, useLocalMcpKnown } from "./chat-app";
-import { DeckForm, JobForm, PaperForm } from "./new-test-docs";
+import { CvForm, DeckForm, JobForm, PaperForm } from "./new-test-docs";
+import { EVERYDAY_FORMS } from "./new-test-everyday";
+import { visitSite } from "@/lib/everyday-draft";
 import { audienceShares, eachShown, writingAhead } from "@/lib/ad-limits";
 import { afterStart, fromLink, fromWatch, macPlaysMore, macPlaysConfirm, macPlaysPanels, macSays, macUnheard, metByPart, opened, offersConfirm, offersMac, waitsForMac, pageOf, pickType, subjectStart, TypeChooser } from "./new-test-types";
 import { importedOf, originsToKeep } from "@/lib/import";
@@ -90,6 +92,7 @@ const DOCS: Partial<Record<string, { who: string; does: string; Form: (p: Compon
   deck: { who: "Who reads", does: "flip through your deck", Form: DeckForm },
   proposal: { who: "Who reads", does: "read your proposal", Form: PaperForm },
   onePager: { who: "Who reads", does: "skim your one-pager", Form: PaperForm },
+  cv: { who: "Who hires", does: "read your CV in a pile of applications", Form: CvForm },
   jobPost: { who: "Who looks for a job", does: "find your job post on a job site", Form: JobForm },
 };
 const PRESS = "journalists";
@@ -157,10 +160,10 @@ function Starting() {
   useDraftChanges(useCallback(() => setD(draft.now), []));
   // Anything but a website is kept in a project, which New test chooses by itself: a website, or only a name.
   const { data: projects } = useData("projects.list", { team }), { data: named, error: unread } = useData("projects.names", { team }), known = named ?? (unread ? NO_PROJECTS : undefined);
-  const page = pageOf(d), home = page ? homeOf(d, known) : null, /* The form as its checks read it: a project that is only a name has no address. */ placed: Draft = page ? { ...d, project: home?.project, address: home?.site ? `https://${home.site}` : "" } : d, words = wordsOf({ subject: page && { type: page.type, title: "", files: [], fields: {} } });
+  const page = pageOf(d), home = page ? homeOf(d, known) : null, /* The form as its checks read it: a project that is only a name has no address. */ placed: Draft = page ? { ...d, project: home?.project, address: home?.site ? `https://${home.site}` : "" } : d, words = wordsOf({ subject: page && { type: page.type, title: "", files: [], fields: page.fields ?? {} } });
   const macInfo = useMacInfo(), quick = d.kind === "quick", two = !page && (d.kind === "competitor" || d.kind === "versions"), repeat = two || page ? "once" : d.repeat, scheduled = repeat !== "once", usual = teamNow ? teamNow.defaults.spendLimit / DOLLAR : 20;
   // Only a Mac app that says it plays Page tests (or emails, or search ads) offers This Mac or a chat app for one. Until it has answered, such a test waits.
-  const type = page?.type ?? "website", inbox = isInbox(type), serp = isSerp(type), scene = sceneOf(page?.type), media = isMedia(type) ? type : null, /* Met part by part, from a file that this browser made ready. */ ideas = isIdeas(type), written = isWriting(type) || media !== null || ideas, thing = media ? thingOf(media) : ideas ? ideaThing(page!) : "text", more = MORE_FORMS[type] ?? WRITING_FORMS[type] ?? MEDIA_PAGES[type] ?? IDEA_PAGES[type], looks = scene ? SCENES[scene] : DOCS[type] ?? more, translated = translatedOf(d), language = translated?.language, docs = isDocument(type), macPages = macMay && offersMac(type, macInfo) && (!language || macPlaysMore(macInfo)), asking = waitsForMac(type, macInfo) || (Boolean(language) && macInfo === undefined);
+  const type = page?.type ?? "website", inbox = isInbox(type), serp = isSerp(type), scene = sceneOf(page?.type), media = isMedia(type) ? type : null, /* Met part by part, from a file that this browser made ready. */ ideas = isIdeas(type), written = isWriting(type) || media !== null || ideas, thing = media ? thingOf(media) : ideas ? ideaThing(page!) : "text", more = MORE_FORMS[type] ?? EVERYDAY_FORMS[type] ?? WRITING_FORMS[type] ?? MEDIA_PAGES[type] ?? IDEA_PAGES[type], looks = scene ? SCENES[scene] : DOCS[type] ?? more, translated = translatedOf(d), language = translated?.language, docs = isDocument(type), macPages = macMay && offersMac(type, macInfo) && (!language || macPlaysMore(macInfo)), asking = waitsForMac(type, macInfo) || (Boolean(language) && macInfo === undefined);
   // A social ad, a post or a banner set can be tested beside up to two more versions: one test each, on climbOS servers, with one group.
   const versions = page ? versionsOf(d).length + 1 : 1, compared = versions > 1, everyVersion = versions === 2 ? "both versions" : `all ${versions} versions`, plays = playsOn(d);
   // A novel, a script or an article: its text is in this browser, and what it takes is worked out on the server from how long its parts are.
@@ -359,7 +362,7 @@ function Starting() {
           {type === "aiAnswer" && <p className="text-meta text-fg-2">{ANSWER_LINE}</p>}
           {/* A key of its own: two siblings with one key are drawn twice as soon as another beside them comes or goes. */}
           {page && <Templates key={`templates-${type}`} d={d} set={set} />}
-          {page && <div data-at="project"><SavedIn home={home} projects={projectsFor(projects ?? [], known)} onChoose={(project) => set({ project })} /></div>}
+          {page && !visitSite(page) && <div data-at="project"><SavedIn home={home} projects={projectsFor(projects ?? [], known)} onChoose={(project) => set({ project })} /></div>}
           </div>
           {step === 2 && <>
           <StepHead step={2} name={names[2]} text={page ? `The ${words.many} who take part.` : "The people who visit, and what they are told."} />
@@ -415,7 +418,7 @@ function Starting() {
             {canChat && <Row title="AI" note={chat ? `${chat} plays every ${words.one} on your own plan. ${media ? "Only listening takes credits." : "No credit is used."}${written ? ` It keeps its own copy of the chat, with ${thing === "text" ? "the text" : "what it is shown"}.` : ""}${unheard ? ` ${unheard}` : ""}` : undefined}><RunOn label="AI" value={chat} also={usualChat} onChange={(by) => set({ by })} /></Row>}
             {tooLong && mayChat && mcp?.canStart && <Row title={<span className="text-fg-2">A chat app reads up to {MOST_BY_CHAT.toLocaleString("en-US")} words, and this text has {letters.toLocaleString("en-US")}. climbOS’s own Claude reads it, for {priced(cost).toLowerCase()}.</span>} />}
             {chat && <div className="px-4 pb-3"><p className="pb-2 text-meta text-fg-2">After you press Start, paste this into {chat}:</p><ChatPrompt app={chat} />{!mcp?.seen && <p className="pt-2 text-meta text-amber">No chat app has called climbOS yet. <Link href="/app/settings/connections" className={textLink}>Connect {chat} and test the connection</Link> first.</p>}</div>}
-            {macMay && !macPages && !compared && !asking && !many && <Row title={<span className="text-fg-2">Update climbOS to play {language ? "translated" : docs || isMore(type) ? typeLook(type).title.toLowerCase() : inbox ? "email" : serp ? "search ad" : looks ? typeLook(type).title.toLowerCase() : "Page"} tests on this Mac or with a chat app.</span>} />}
+            {macMay && !macPages && !compared && !asking && !many && <Row title={<span className="text-fg-2">Update climbOS to play {language ? "translated" : docs || isMore(type) || isEverydayType(type) ? typeLook(type).title.toLowerCase() : inbox ? "email" : serp ? "search ad" : looks ? typeLook(type).title.toLowerCase() : "Page"} tests on this Mac or with a chat app.</span>} />}
             {mac && compared && !steps && <Row title="Runs on" note="A comparison of versions runs on climbOS servers."><Select label="Runs on" value="cloud" disabled options={["cloud"] as const} title={() => "climbOS servers"} onChange={() => {}} /></Row>}
             {mac && macPages && alone && !many && !chat && <Row title="Runs on" note={unheard ?? (compared ? "The versions play one after another." : undefined)}><Select label="Runs on" value={unheard ? "cloud" : (d.place ?? "mac")} disabled={unheard !== null} options={["cloud", "mac"] as const} title={(p) => (p === "mac" ? "This Mac" : "climbOS servers")} onChange={(place) => set({ place })} /></Row>}
             {(repeat === "week" || repeat === "month") && <Row title="On" note={`First test ${new Intl.DateTimeFormat(undefined, { dateStyle: "full", timeStyle: "short" }).format(firstTime(repeat, d.day, d.hour))}`}>

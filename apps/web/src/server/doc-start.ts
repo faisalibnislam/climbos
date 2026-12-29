@@ -17,7 +17,7 @@ import type { StartInput } from "./tests";
 
 const bad = (message: string): never => { throw new CloudError("invalid", message); };
 /** What each test may be told. `brand`, `board`, `boardBy` and `clock` are set here when it starts. */
-const PAPER = ["sender", "form", "points", "seed"], JOB = ["company", "place", "pay", "where", "hours", "term", "wanted", "seed", "boardOf"];
+const CV = ["role", "ad", "seed"], PAPER = ["sender", "form", "points", "seed"], JOB = ["company", "place", "pay", "where", "hours", "term", "wanted", "seed", "boardOf"];
 const list = (all: string[]) => `${all.slice(0, -1).join(", ")} or ${all.at(-1)}`;
 
 /** How much of a packed slide is unpacked to read its first tag, and the most that may become: a file from someone nobody knows can grow to gigabytes. */
@@ -44,7 +44,7 @@ function checkedFile(type: Subject["type"], file: SubjectFile, bytes: Uint8Array
 
 /** The subject with every check, which cost nothing, and what to say when its last pages won't be shown. */
 export async function docChecked(here: Here, input: Pick<StartInput, "url">, { s, ids, text }: Shape, o: { seed?: string } = {}): Promise<{ subject: Subject; note?: string }> {
-  const type = s.type as Subject["type"], kind = KINDS[type]!, given = s.fields ?? {}, known = isPaper(type) ? PAPER : JOB;
+  const type = s.type as Subject["type"], kind = KINDS[type]!, given = s.fields ?? {}, known = type === "cv" ? CV : isPaper(type) ? PAPER : JOB;
   const unknown = Object.keys(given).find((k) => !known.includes(k));
   if (unknown) return bad(`A ${kind.noun} test can’t use ${unknown}. Use ${list(known)}.`);
   if (given.seed !== undefined && !/^[0-9a-f]{8}$/.test(given.seed)) return bad("seed: use 8 hex digits, such as 0a1b2c3d.");
@@ -58,7 +58,7 @@ export async function docChecked(here: Here, input: Pick<StartInput, "url">, { s
     total = sheetsIn(bytes!, files[0]!.mime);
   } else if (isPaper(type)) total = textDoc(text ?? "").total;
   const line = (name: string) => oneLine(given[name] ?? ""), block = (name: string) => (given[name] ?? "").trim();
-  const fields = isPaper(type) ? { sender: line("sender"), form: line("form"), points: block("points"), ...(type === "onePager" ? untimed(line("form")) : {}) }
+  const fields: Record<string, string> = type === "cv" ? { role: line("role"), ad: block("ad") } : isPaper(type) ? { sender: line("sender"), form: line("form"), points: block("points"), ...(type === "onePager" ? untimed(line("form")) : {}) }
     : { company: line("company"), place: line("place"), pay: line("pay"), where: line("where"), hours: line("hours"), term: line("term"), wanted: block("wanted") };
   const note = cutNote(type, total);
   return {

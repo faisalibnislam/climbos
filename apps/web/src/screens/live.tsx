@@ -62,6 +62,11 @@ export const LIVE_WORDS: Partial<Record<SubjectType, typeof WEBSITE_WORDS>> = {
   look: { steps: ["Getting it ready", "Who is on their way", "Looking"], seen: "Questions asked", now: "Answering now", arriving: "On their way.", left: "Done", doing: "looking" },
   idea: { steps: ["Getting it ready", "Who is asked", "Asking"], seen: "Questions asked", now: "Answering now", arriving: "Sitting down.", left: "Done", doing: "answering" },
   shelf: { steps: ["Getting it ready", "Who is shopping", "Choosing"], seen: "Questions asked", now: "Choosing now", arriving: "Walking up to it.", left: "Done", doing: "choosing" },
+  application: { ...EMAIL_WORDS, steps: ["Reading the application", ...EMAIL_WORDS.steps.slice(1)] },
+  cv: { steps: ["Reading the CV", "Reasons to read", "Going through it"], seen: "Pages seen", now: "Reading now", arriving: "Opening the CV.", left: "Put the CV away", doing: "reading" },
+  message: { steps: ["Reading the message", "Who gets it", "Reading it"], seen: "Screens seen", now: "Reading now", arriving: "Getting the message.", left: "Put it away", doing: "reading" },
+  invitation: { steps: ["Reading the invitation", "Who is invited", "Reading it"], seen: "Screens seen", now: "Reading now", arriving: "Getting the invitation.", left: "Put it away", doing: "reading" },
+  fundraiser: { steps: ["Reading the fundraiser", "Who comes across it", "Reading it"], seen: "Screens seen", now: "Reading now", arriving: "Opening the fundraiser.", left: "Left the fundraiser", doing: "reading" },
   support: { steps: ["Reading the replies", "What they had asked", "Reading the reply"], seen: "Replies seen", now: "Reading now", arriving: "Opening the reply.", left: "Left the support reply", doing: "reading" },
 };
 /** Buyers who compare several websites, starting from a list of them. */

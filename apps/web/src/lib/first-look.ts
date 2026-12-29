@@ -9,7 +9,7 @@ export type Neighbor = { title: string; line: string };
 export type Neighbors = Record<string, Neighbor[]>;
 /** How a form is met: books on a table, posters on a wall, videos, episodes or songs in a list, or headlines in a list. */
 export type Look = "books" | "posters" | "videos" | "episodes" | "songs" | "headlines";
-const LOOKS: Record<WritingForm | MediaForm, Look | null> = { novel: "books", shortStory: "books", children: "books", film: "posters", tv: "posters", stage: "posters", video: "videos", podcast: "episodes", /* Nobody picks an ad. */ ad: null, article: "headlines", essay: "headlines", post: "headlines",
+const LOOKS: Record<WritingForm | MediaForm, Look | null> = { novel: "books", shortStory: "books", children: "books", film: "posters", tv: "posters", stage: "posters", video: "videos", podcast: "episodes", /* Nobody picks an ad, or a speech. */ ad: null, speech: null, article: "headlines", essay: "headlines", post: "headlines",
   youtube: "videos", /* It starts by itself. */ short: null, /* It was sent to them, or stood on a page. */ other: null, vocals: "songs", instrumental: "songs", episode: "episodes", chapter: "books", /* Nobody picks these either. */ jingle: null, voiceover: null };
 export const lookOf = (form: string): Look | null => LOOKS[form as keyof typeof LOOKS] ?? null;
 

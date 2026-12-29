@@ -3,6 +3,7 @@ import { fnv1a, readMaterial, type Material, type ReadPart, type Subject } from 
 import { cut } from "@climbos/cloud/cut";
 import { MATERIAL, MATERIAL_SIZE } from "@climbos/cloud/uploads";
 import type { Draft, DraftSubject, TeamId } from "@/screens/app";
+import { everydayFields, OWN_FIELDS } from "./everyday-words";
 import { sameVersions } from "./same-versions";
 import { LETTERS, versionsOf } from "./social-draft";
 import { oneLine } from "./subject-lines";
@@ -23,7 +24,7 @@ export function versionsIn(d: Draft): Version[] {
 }
 /** What is said about a version besides its text, as it is sent. An ad's readers are told nothing first, so its title only names the test. */
 function saidOf(s: WritingSubject, first: WritingSubject, form: string) {
-  const picked = lookOf(form) !== null, line = picked ? cut(oneLine(s.fields?.line ?? ""), MOST_LINE) : "", genre = picked && form !== "children" ? cut(oneLine(first.fields?.genre ?? ""), MOST_GENRE) : "";
+  const picked = lookOf(form) !== null, line = picked || form === "speech" ? cut(oneLine(s.fields?.line ?? ""), MOST_LINE) : "", genre = picked && form !== "children" ? cut(oneLine(first.fields?.genre ?? ""), MOST_GENRE) : "";
   return { title: cut(oneLine(s.title), MOST_TITLE), line, genre };
 }
 /** Whether its readers first meet it among others. */
@@ -60,7 +61,7 @@ const TOO_LARGE = "This text is over 5 MB, so use a shorter part of it.";
 /** Stores one version: its text as one file, the pictures of its first look and its cover. Gives their ids. */
 async function store(team: TeamId, v: Version, first: WritingSubject, say: (share: number) => void): Promise<Sent> {
   const { title, line, genre } = saidOf(v.s, first, v.form), mark = JSON.stringify([team, v.form, title, line, genre]), key = v.s.work!, old = stored.get(key), laid = v.laid!;
-  const sent = (files: string[]): Sent => ({ type: v.s.type, title, files, fields: { form: v.form, ...(line ? { line } : {}), ...(genre ? { genre } : {}), words: String(laid.words) } });
+  const sent = (files: string[]): Sent => ({ type: v.s.type, title, files, fields: { form: v.form, ...(line ? { line } : {}), ...(genre ? { genre } : {}), ...(v.s.type === "speech" ? everydayFields(v.s.fields ?? {}, OWN_FIELDS.speech!, oneLine) : {}), words: String(laid.words) } });
   if (old && old.work === v.work && old.mark === mark) return sent(old.files);
   const cover = v.work.cover ? await createImageBitmap(v.work.cover).catch(() => undefined) : undefined;
   const looks = looksOf(v) ? await drawLook(v.form, { title, line, cover: cover as Cover | undefined }, { genre, seed: seedOf(team) }) : [];
@@ -84,4 +85,4 @@ export async function sendWorks(team: TeamId, d: Draft, say: (share: number) => 
 export const forgetStored = (d: Draft) => { for (const v of versionsIn(d)) if (v.s.work) stored.delete(v.s.work); };
 
 /** "Test again": what was typed about the work. Its text isn't here any more, so the form asks for the new one. */
-export const writingAgain = (s: Subject): DraftSubject => { const { form = formOf(s), line, genre } = s.fields; return { type: s.type as WritingType, title: s.title, text: "", files: [], fields: { form, ...(line ? { line } : {}), ...(genre ? { genre } : {}) } }; };
+export const writingAgain = (s: Subject): DraftSubject => { const { form = formOf(s), line, genre, fromName, to } = s.fields; return { type: s.type as WritingType, title: s.title, text: "", files: [], fields: { form, ...(line ? { line } : {}), ...(genre ? { genre } : {}), ...(fromName ? { fromName } : {}), ...(to ? { to } : {}) } }; };

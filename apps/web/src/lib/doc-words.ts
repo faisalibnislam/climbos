@@ -1,11 +1,12 @@
 // What starting a document test asks for, shared by the server, which refuses with these sentences, and the New test form, which shows them before the start.
+import { MOST_AD, MOST_TO } from "./everyday-words";
 import { FORMS, graphemes, JOB_HOURS, JOB_WHERE, KINDS, MOST_POINTS, MOST_SHEETS, pointsIn, untimed, words, type SubjectType } from "@climbos/engine";
 
 /** The longest job post, the longest line on who should apply, and the longest thing a reader should remember, in characters. */
 export const MOST_JOB_TEXT = 20_000, MOST_WANTED = 300, MOST_POINT = 200;
 /** What each document's scene can show, for refusals. */
-export const DOC_SHOWS = { deck: "one PDF or PowerPoint file (.pptx)", proposal: "one PDF or Word file (.docx), or pasted text", onePager: "one PDF, Word file (.docx) or picture, or pasted text" } as const;
-export const DOC_TITLES = { deck: "Deck", proposal: "Proposal", onePager: "One-pager" } as const;
+export const DOC_SHOWS = { deck: "one PDF or PowerPoint file (.pptx)", proposal: "one PDF or Word file (.docx), or pasted text", onePager: "one PDF, Word file (.docx) or picture, or pasted text", cv: "one PDF or Word file (.docx), or pasted text" } as const;
+export const DOC_TITLES = { deck: "Deck", proposal: "Proposal", onePager: "One-pager", cv: "CV" } as const;
 /** What a quick check may use before it asks, in hundreds of credits. It usually takes about half or less. Decks and proposals take more, and so does a case study or a lead magnet (`form`): readers turn many pages. */
 export const quickLimit = (type?: string, form?: string): number => (type === "deck" || type === "proposal" || (type === "onePager" && untimed(form).clock) ? 12 : 6);
 /** A document people go through page by page, unlike a job post or a press release. */
@@ -43,6 +44,7 @@ export function docTrouble({ type, title, text, link, files, fields }: DocAsked)
   if (files.length > 1) return ONE_FILE;
   if (files.some((f) => !KINDS[type]!.shows(f.mime))) return `A ${DOC_TITLES[type]} test can show ${DOC_SHOWS[type]}. Upload one of those instead.`;
   if (!listed(FORMS, fields.form)) return "Choose what kind of document it is.";
+  if (type === "cv") return graphemes((fields.role ?? "").trim()) > MOST_TO ? "Name the job in 200 characters or fewer." : graphemes((fields.ad ?? "").trim()) > MOST_AD ? "The job ad is over 20,000 characters." : null;
   const points = pointsIn(fields.points ?? "");
   return points.length > MOST_POINTS || points.some((p) => graphemes(p) > MOST_POINT) ? "Give up to three things to remember, each in one line." : null;
 }

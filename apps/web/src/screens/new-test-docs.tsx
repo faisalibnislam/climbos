@@ -3,6 +3,7 @@
 import { DOCX, FORM_TITLES, FORMS, graphemes, JOB_HOURS, JOB_WHERE, MOST_POINTS, PPTX } from "@climbos/engine";
 import { byText, chosenOf, docNotes, docWhy, MOST_SHEETS, saidOf, searchedFor } from "@/lib/doc-draft";
 import { MOST_JOB_TEXT, MOST_POINT, MOST_WANTED } from "@/lib/doc-words";
+import { MOST_AD, MOST_TO } from "@/lib/everyday-words";
 import { Field, Segmented, TextArea } from "@/ui/kit";
 import { Labelled, LinesField } from "./new-test-ad";
 import { Count, edits, Files, NO_HEIC, PICTURES, type FormProps } from "./new-test-parts";
@@ -65,6 +66,32 @@ export function PaperForm({ d, set, add, remove, retry }: FormProps) {
         <Labelled title="Name"><Field label="Name" placeholder={one ? "Such as Larkfield in one page" : "Such as New boots for Harbour Stores"} maxLength={200} value={s.title} onChange={(title) => change({ title })} /></Labelled>
         <Sender d={d} set={set} />
         {one && <LinesField label="What should people remember?" title="What should people remember? (optional)" rows={3} most={MOST_POINTS} limit={MOST_POINT} measure={graphemes} placeholder="One thing per line" note="Readers are never told. The report shows who remembered what." value={fields.points ?? ""} onChange={(v) => field("points", v)} />}
+      </section>
+    </>
+  );
+}
+
+/** A CV, and the job it is held against. */
+export function CvForm({ d, set, add, remove, retry }: FormProps) {
+  const s = pageOf(d)!, fields = s.fields ?? {}, text = byText(s), { change, field } = edits({ d, set }), ad = graphemes(fields.ad?.trim() ?? "");
+  return (
+    <>
+      <section className="flex flex-col gap-4">
+        <h2 className="text-section-title">The CV</h2>
+        <div className="flex flex-col gap-2">
+          <Segmented label="How you add it" value={text ? "text" : "file"} options={[...FROM]} onChange={(from) => field("from", from)} />
+          {text ? <>
+            <TextArea label="The text" rows={10} maxLength={100_000} placeholder="Paste the CV as people read it." value={s.text} onChange={(t) => change({ text: t })} />
+            <Note>Start a line with # for a heading.</Note>
+          </> : <Files label="File" one files={s.files} accept={[...PDF, ...WORD]} limits="One PDF or Word file, up to 25 MB" onAdd={(files) => add(files)} remove={remove} retry={retry} />}
+          <Notes d={d} />
+        </div>
+        <Labelled title="Name of this test"><Field label="Name of this test" placeholder="Such as CV for bakeries" maxLength={200} value={s.title} onChange={(title) => change({ title })} /></Labelled>
+      </section>
+      <section className="flex flex-col gap-4">
+        <h2 className="text-section-title">The job</h2>
+        <Labelled title="Which job is it for? (optional)"><Field label="Which job is it for?" placeholder="Such as Baker at a small bakery" maxLength={MOST_TO} value={fields.role ?? ""} onChange={(v) => field("role", v)} /></Labelled>
+        <div className="flex flex-col gap-1"><Labelled title="The job ad (optional)" count={ad > MOST_AD * 0.9 && <Count n={ad} of={MOST_AD} over={ad > MOST_AD} />}><TextArea label="The job ad" rows={6} placeholder="Paste the ad, and readers hold the CV against it." value={fields.ad ?? ""} onChange={(v) => field("ad", v)} /></Labelled><Note>Readers judge the work only, never age, origin, family or looks.</Note></div>
       </section>
     </>
   );

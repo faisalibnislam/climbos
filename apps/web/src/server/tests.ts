@@ -7,7 +7,8 @@ import { limitSaid } from "@/lib/format";
 import { sameVersions } from "@/lib/same-versions";
 import { costsOf, readingOf } from "@/lib/costs";
 import { confirmCost, confirmReading, meanReading, readingCost, roomFor, siteCost, type Reading } from "@/lib/more-cost";
-import { adSummary, sheetText, stopsSummary, unsorted, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isMore, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type Trait, type Visit, likelyVisit, NETS, PLACES, SCHOOLING, TOPICS, type Topic, takesBlanks, fillAd, withoutRivals, type Where } from "@climbos/engine";
+import { adSummary, sheetText, stopsSummary, unsorted, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isEverydayType, isMore, kindFor, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type SubjectType, type Trait, type Visit, likelyVisit, NETS, PLACES, SCHOOLING, TOPICS, type Topic, takesBlanks, fillAd, withoutRivals, type Where } from "@climbos/engine";
+import { usualReaders } from "@/lib/readers";
 import { closedSaid, namesOf, neverMet, NOTHING, results, wanted } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
 import { EMAILS, MOST_FILES, MOST_MEDIA_FILES, MOST_SHELF_FILES, mimeOf } from "@climbos/cloud/uploads";
@@ -15,13 +16,14 @@ import { decodeHtml, emailOf, htmlInCharset, previewOf, textOf, titleOf, TOO_BIG
 import { z } from "zod";
 import type { Args, Result } from "@climbos/cloud/client";
 import { isNamed } from "@climbos/cloud/named";
-import { homed, homeOf } from "./home";
+import { brandAt, homed, homeOf } from "./home";
 import { partsReport } from "./parts-report";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { BATTLE_ONE_GROUP, battleInput, battlePrepared } from "./battle-start";
 import { adSubject, anotherPage, checkedAd, pageFits, type AdStart, type Kept } from "./ad-start";
 import { adShare, audienceShares, pageCost, writingCost } from "@/lib/ad-limits";
 import { NO_TASK, quickLimit } from "@/lib/doc-words";
+import { everydayFields, everydayTrouble, MOST_TO, NO_EVERYDAY, NO_TASK_EVERYDAY, OWN_FIELDS } from "@/lib/everyday-words";
 import { ADDRESS, BAD_SENDER, gapsOf, languageTrouble, moreTrouble, MOST_NAMED, NO_MORE, NO_SENDER, NO_TASK_HERE, noReaders, noSubject, NOT_IN_CHAT } from "@/lib/more-words";
 import { adLines, adTrouble, canRewriteAd, NOT_REWRITABLE_AD, rewritableAd, type AdLines } from "@/lib/ad-lines";
 import { campaignStart, type CampaignInput } from "./campaign-start";
@@ -70,8 +72,8 @@ const subjectTypes = Object.keys(KINDS).filter((t) => t !== "website" && startab
 const isRead = (type?: string) => isWriting(type) || isMedia(type) || isIdeas(type);
 /** The most files one of this type can have, or null where its own check says so. */
 const mostFiles = (type: string) => (isMedia(type) ? null : type === "shelf" ? MOST_SHELF_FILES : MOST_FILES);
-const LONG_FIELDS = ["captions", "speech", "posts", "points", "wanted", "rules", "never"];
-const FIELD_CALLED: Record<string, string> = { captions: "The captions are", speech: "The words said are", posts: "The posts are", name: "The name is", handle: "The handle is", headline: "The headline is", category: "The category is", link: "The link is", finalUrl: "The address is", preview: "The preview is", headlines: "The headlines are", descriptions: "The descriptions are", sitelinks: "The sitelinks are", sender: "The sender is", company: "The company’s name is", place: "The place is", pay: "The pay is", term: "The search is", subtitle: "The subtitle is", maker: "The maker’s name is", price: "The price is", channel: "The channel’s name is", topic: "The channel’s topic is", rivals: "The competitors are", rules: "The rules are", never: "The words to avoid are" };
+const LONG_FIELDS = ["ad", "captions", "speech", "posts", "points", "wanted", "rules", "never"];
+const FIELD_CALLED: Record<string, string> = { ad: "The job ad is", role: "The job is", to: "Who it is for is", captions: "The captions are", speech: "The words said are", posts: "The posts are", name: "The name is", handle: "The handle is", headline: "The headline is", category: "The category is", link: "The link is", finalUrl: "The address is", preview: "The preview is", headlines: "The headlines are", descriptions: "The descriptions are", sitelinks: "The sitelinks are", sender: "The sender is", company: "The company’s name is", place: "The place is", pay: "The pay is", term: "The search is", subtitle: "The subtitle is", maker: "The maker’s name is", price: "The price is", channel: "The channel’s name is", topic: "The channel’s topic is", rivals: "The competitors are", rules: "The rules are", never: "The words to avoid are" };
 /** What a subject is told besides its text and files. The same for the web app, the API and chat apps. */
 export const fieldsInput = z.record(z.string().max(60), z.string()).superRefine((fields, ctx) => {
   for (const [k, v] of Object.entries(fields)) {
@@ -86,12 +88,12 @@ export const subjectInput = z.object({
 }).superRefine((s, ctx) => {
   // An email's subject line can come from its file, and an ad asks for its search term in its own words (ad-start.ts).
   // So do a job post (lib/doc-words.ts) and the types of lib/more-words.ts, and a written work can do without one. Anything else needs a title, refused in the same words as always.
-  const kind = KINDS[s.type as Subject["type"]];
+  const kind = kindFor({ type: s.type as Subject["type"], fields: s.fields });
   const most = mostFiles(s.type);
   // A novel says itself when it is too long, and in words.
   if (!isWriting(s.type) && (s.text?.length ?? 0) > MOST_TEXT) ctx.addIssue({ code: "custom", path: ["text"], message: "The text is over 100,000 characters." });
   if (most !== null && s.files.length > most) ctx.addIssue({ code: "custom", path: ["files"], message: `A test can have at most ${most} files.` });
-  if (kind?.inbox || kind?.serp || kind?.scene === "board" || isMore(s.type) || isRead(s.type)) return;
+  if (kind?.inbox || kind?.serp || kind?.scene === "board" || isMore(s.type) || isRead(s.type) || isEverydayType(s.type)) return;
   const t = line(200).safeParse(s.title);
   if (!t.success) for (const issue of t.error.issues) ctx.addIssue({ ...issue, path: ["title", ...issue.path] } as never);
 });
@@ -141,6 +143,8 @@ export const startInput = z.object({
   translated: z.object({ language: z.string().trim().min(2).max(10), /** The address of the original. */ from: z.string().trim().max(2000).optional() }).optional(),
   /** Leaves a website that refuses automated visits alone, as a competitor watch does. */
   polite: z.boolean().optional(),
+  /** What the website is to whoever opens it. Set here from a portfolio or the link of a fundraiser (home.ts). */
+  siteAs: z.enum(["portfolio", "fundraiser"]).optional(),
   /** The competitor watch it is started for. */
   watch: z.string().min(1).max(64).optional(),
   /** What fills the blanks of a mass email, as far as the person says it: left as they are, or a text of their own by blank. Names, companies and the like come from each reader. */
@@ -179,10 +183,12 @@ export function subjectShape(asked: StartInput["subject"]) {
   if (!s) return undefined;
   const ids = [...new Set(s.files)], text = s.text?.trim();
   // A search ad is all in its fields, and the feed, article, profile and prototype say in their own words what they need.
-  const kind = KINDS[s.type as Subject["type"]];
+  const kind = kindFor({ type: s.type as Subject["type"], fields: s.fields });
   if (isWriting(s.type) && !text && !ids.length) return bad(NO_WORK);
-  if (!kind?.serp && !kind?.scene && !isMedia(s.type) && !isIdeas(s.type) && !text && !ids.length && !s.link) return bad("Add some text, a file or a link to test.");
+  if (!isEverydayType(s.type) && !kind?.serp && !kind?.scene && !isMedia(s.type) && !isIdeas(s.type) && !text && !ids.length && !s.link) return bad("Add some text, a file or a link to test.");
   if (isIdeas(s.type) && s.link) return bad("Add the picture or the text itself. An address isn’t opened here.");
+  const odd = isEverydayType(s.type) ? everydayTrouble({ ...s, text, files: ids }) : null;
+  if (odd) return bad(odd);
   const most = mostFiles(s.type);
   if (most !== null && ids.length + (s.link ? 1 : 0) > most) return bad(`A test can have at most ${most} files.`);
   return { s, ids, text };
@@ -203,10 +209,10 @@ const WORKS = Object.keys(KINDS).filter((k) => isRead(k));
 /** The types whose versions can be started together. The others are compared from their report, or as websites. */
 const VERSIONED = ["socialAd", "socialPost", "banner", "appListing", "youtube", ...WORKS];
 /** What the Mac app said its helper plays, one word for each kind of scene. */
-type MacPlays = { /** Page tests. */ macPages?: boolean; /** Newsletter and cold email tests. */ macEmails?: boolean; /** Search ad tests. */ macAds?: boolean; /** Social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** Deck, proposal, one-pager, press release and job post tests. */ macDocs?: boolean; /** The types in MORE, and a translated page. */ macMore?: boolean; /** People who use a screen reader, in any test. */ macScreenReader?: boolean; /** What is met part by part: writing, video and sound, quick looks, ideas and shelves, with versions one after another. */ macReads?: boolean; /** A Competitor Battle. Whoever takes one in here asks this first. */ macBattles?: boolean };
+type MacPlays = { /** Page tests. */ macPages?: boolean; /** Newsletter and cold email tests. */ macEmails?: boolean; /** Search ad tests. */ macAds?: boolean; /** Social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** Deck, proposal, one-pager, press release and job post tests. */ macDocs?: boolean; /** The types in MORE, and a translated page. */ macMore?: boolean; /** People who use a screen reader, in any test. */ macScreenReader?: boolean; /** What is met part by part: writing, video and sound, quick looks, ideas and shelves, with versions one after another. */ macReads?: boolean; /** A Competitor Battle. Whoever takes one in here asks this first. */ macBattles?: boolean; /** The types for jobs and everyday life, the speech too. */ macEveryday?: boolean };
 /** Why a Mac or a chat app can't play this kind of test, or null when the Mac app said it can. */
 export const macRefuses = (kind: Pick<Kind, "type" | "inbox" | "serp" | "scene" | "reads"> | undefined, by: MacPlays) =>
-  kind?.reads ? NO_SOCIAL : isMore(kind?.type) ? (by.macMore ? null : NO_MORE) : isDocument(kind?.type) ? (by.macDocs ? null : NO_DOCS) : kind?.scene ? (by.macSocial ? null : NO_SOCIAL) : kind?.serp ? (by.macAds ? null : NO_ADS) : kind?.inbox ? (by.macEmails ? null : NO_EMAILS) : by.macPages ? null : NO_PAGES;
+  isEverydayType(kind?.type) ? (by.macEveryday ? null : NO_EVERYDAY) : kind?.reads ? NO_SOCIAL : isMore(kind?.type) ? (by.macMore ? null : NO_MORE) : isDocument(kind?.type) ? (by.macDocs ? null : NO_DOCS) : kind?.scene ? (by.macSocial ? null : NO_SOCIAL) : kind?.serp ? (by.macAds ? null : NO_ADS) : kind?.inbox ? (by.macEmails ? null : NO_EMAILS) : by.macPages ? null : NO_PAGES;
 /** Why a Mac can't play these people, or null. An older one would show the page to someone who is blind. */
 export const macMisses = (people: Persona[], by: MacPlays) => (!by.macScreenReader && people.some((p) => p.need === "screenReader") ? NO_SCREEN_READER : null);
 /** What an email test may be told besides its subject line, text, files and link. `seed` and `brand` are set here when it starts. */
@@ -303,7 +309,7 @@ export const placed = (setup: Setup, subject: Subject, devices: Devices): void =
 export async function subjectOf(who: Who, input: StartInput, o: { /** Writes a search ad's results page, or the other posts around a job post. Without it the built-in ones are used. */ model?: string } = {}): Promise<Subject | undefined> {
   const shape = subjectShape(input.subject);
   if (!shape) return undefined;
-  const { s, ids } = shape, kind = KINDS[s.type as Subject["type"]]!;
+  const { s, ids } = shape, kind = kindFor({ type: s.type as Subject["type"], fields: s.fields });
   if (kind.serp) return (await adStart(who, input, o.model)).subject;
   if (isRead(s.type)) return (await readWorks(who, [shape]))[0]!.subject;
   let text = shape.text;
@@ -333,7 +339,7 @@ export async function subjectOf(who: Who, input: StartInput, o: { /** Writes a s
       files.push({ name: got.name, mime: got.mime, size: got.bytes.byteLength, asset: await keep(here, got) });
     }
   }
-  return { type: s.type as Subject["type"], title: s.title ?? "", ...(text ? { text } : {}), files: apart(files), ...(s.link ? { link: s.link } : {}), fields: s.fields };
+  return { type: s.type as Subject["type"], title: s.title ?? "", ...(text ? { text } : {}), files: apart(files), ...(s.link ? { link: s.link } : {}), fields: isEverydayType(s.type) ? { ...everydayFields(s.fields, ["form", "fromName", "to"], (t) => cut(oneLine(t), MOST_TO)), ...(s.fields.named ? { named: s.fields.named } : {}), brand: brandAt(input.url) } : s.fields };
 }
 /** The pictures at these addresses, fetched once now and kept with where they came from. Those that fail are left out. */
 async function keptPictures(here: { token: string; team: NonNullable<TeamId> }, urls: string[], seconds?: number): Promise<SubjectFile[]> {
@@ -381,9 +387,10 @@ export const seriesPictured = async (here: { token: string; team: NonNullable<Te
  * and kept with the address they came from; those that fail show as "Image not shown".
  */
 async function emailSubject(here: { token: string; team: NonNullable<TeamId> }, input: StartInput, { s, ids, text }: NonNullable<ReturnType<typeof subjectShape>>): Promise<Subject> {
-  const kind = KINDS[s.type as Subject["type"]]!, fields = { ...s.fields };
-  const product = s.type === "productEmail", unknown = Object.keys(fields).find((k) => !(product ? PRODUCT_FIELDS : EMAIL_FIELDS).includes(k));
-  if (unknown) return bad(`An email test can’t use ${unknown}. Use preview, fromName, fromAddress${product ? ", moment, company" : ""} or format.`);
+  const kind = kindFor({ type: s.type as Subject["type"], fields: s.fields }), fields = { ...s.fields };
+  const product = s.type === "productEmail", more = isEverydayType(s.type) ? OWN_FIELDS[s.type]! : [], unknown = Object.keys(fields).find((k) => !(product ? PRODUCT_FIELDS : EMAIL_FIELDS).includes(k) && !more.includes(k));
+  if (unknown) return bad(`An email test can’t use ${unknown}. Use preview, fromName, fromAddress${product ? ", moment, company" : more.map((m) => `, ${m}`).join("")} or format.`);
+  for (const k of more) { const v = cut(oneLine(fields[k] ?? ""), MOST_TO); if (v) fields[k] = v; else delete fields[k]; }
   if (fields.format !== undefined && fields.format !== "text" && fields.format !== "html") return bad("format: use text or html.");
   if (fields.seed !== undefined && !/^[0-9a-f]{8}$/.test(fields.seed)) return bad("seed: use 8 hex digits, such as 0a1b2c3d.");
   const own = ids.length ? await cloud("assets.info", { ...here, ids }) : [];
@@ -520,6 +527,9 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   // Free to say, so it comes before anything is looked up.
   if (isDocument(i.subject?.type) && i.mode === "task") return bad(NO_TASK);
   if (isMore(i.subject?.type) && i.mode === "task") return bad(NO_TASK_HERE);
+  if ((isEverydayType(i.subject?.type) || i.siteAs) && (i.mode === "task" || i.task.trim())) return bad(NO_TASK_EVERYDAY);
+  if (i.siteAs && (i.other || i.condition || i.translated)) return bad("This type of test looks at one website, as it is.");
+  if (i.siteAs && (who.place === "mac" || who.chat) && !who.macEveryday) return bad(NO_EVERYDAY);
   if (isIdeas(i.subject?.type) && i.quick) return bad(NO_QUICK);
   // Before the Mac's own word, since no newer app could play it either.
   if (i.subject?.type === "aiAnswer" && who.chat) return bad(NOT_IN_CHAT);
@@ -538,7 +548,7 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   if (i.confirm && i.other) return bad(ONE_GROUP);
   if (i.subject && i.other) return bad("Only a website can be compared with another.");
   // A Mac app's helper plays a page only when that app says so; a 1.7.1 build without it exists. Emails and ads need their own word.
-  const refused = i.subject && (who.place === "mac" || who.chat) && !(who.macReads && KINDS[i.subject.type as Subject["type"]]?.reads) ? macRefuses(KINDS[i.subject.type as Subject["type"]], who) : null;
+  const refused = i.subject && (who.place === "mac" || who.chat) && !(who.macReads && KINDS[i.subject.type as Subject["type"]]?.reads && !isEverydayType(i.subject.type)) ? macRefuses(KINDS[i.subject.type as Subject["type"]], who) : null;
   if (refused) return bad(refused);
   if ((i.translated || (i.polite && !i.subject)) && (who.place === "mac" || who.chat) && !who.macMore) return bad(NO_MORE);
   // Free to check, so it comes before anything is looked up.
@@ -556,7 +566,7 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   // A prototype is tried like a website, with a task when there is one. Everything else is met for a reason.
   const screens = KINDS[i.subject?.type as Subject["type"]]?.scene === "screens";
   if (i.mode === "task" && !i.task.trim() && (!i.subject || screens)) return bad("Type the task for the visitors.");
-  const panel = i.panel ? await panelOf(who, i.panel, homeOf(url)) : null, group = panel ?? (await groupOf(who, i.set ?? EVERYDAY)), language = i.translated?.language, read = language ? group.people.filter((p) => reads(p, language)) : group.people;
+  const panel = i.panel ? await panelOf(who, i.panel, homeOf(url)) : null, fits = i.siteAs ?? (isEverydayType(i.subject?.type) ? (i.subject!.type as SubjectType) : null), group = panel ?? (await groupOf(who, i.set ?? (fits ? usualReaders(fits).set : EVERYDAY))), language = i.translated?.language, read = language ? group.people.filter((p) => reads(p, language)) : group.people;
   // Where there is only a picture, the next ones take the place of whoever is blind.
   const seen = [i.subject, ...others].flatMap((s) => (isIdeas(s?.type) ? [{ type: s.type, text: s.text ?? "", fields: s.fields }] : [])).filter(onlySeen)[0], all = seen ? sees(seen, read) : read;
   if (seen && !all.length) return bad(ALL_BLIND(group.name));
@@ -588,7 +598,7 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
     url: subject ? SCENE_URL : url, mode, task: mode === "task" ? i.task.trim() : "", devices: i.devices, personas: faced.slice(0, first.length), signedIn: who.signedIn === true, spendLimit: limit,
     ...(who.chat ? { visitorModel: `chat/${who.chat}`, reportModel: `chat/${who.chat}`, prepareModel: `chat/${who.chat}`, parallelVisitors: 1 }
       : { visitorModel: i.visitorModel ?? use.visitors, reportModel: i.reportModel ?? use.report, prepareModel: use.prepare, situationModel: use.situations, checkModel: i.reportModel ?? use.check, parallelVisitors: i.parallel ?? defaults.parallel }),
-    ...(i.quick ? { quick: true } : {}), ...(i.ownLanguage || language ? { ownLanguage: true } : {}), ...(language ? { translated: { language, ...(i.translated!.from ? { from: address(i.translated!.from, who.place === "mac") } : {}) } } : {}), ...(i.polite && !subject ? { polite: true } : {}), ...(subject ? { subject } : {}), ...(i.fills && takesBlanks(subject?.type) ? { fills: { ...(i.fills.off ? { off: true } : {}), ...(i.fills.all ? { all: i.fills.all } : {}) } } : {}), ...(goal ? { goal } : {}), ...(i.ready && i.ready !== "mix" && mode === "motivation" ? { ready: i.ready } : {}), ...(i.condition ? { condition: i.condition } : {}), audience,
+    ...(i.quick ? { quick: true } : {}), ...(i.ownLanguage || language ? { ownLanguage: true } : {}), ...(language ? { translated: { language, ...(i.translated!.from ? { from: address(i.translated!.from, who.place === "mac") } : {}) } } : {}), ...(i.polite && !subject ? { polite: true } : {}), ...(i.siteAs && !subject ? { siteAs: i.siteAs } : {}), ...(subject ? { subject } : {}), ...(i.fills && takesBlanks(subject?.type) ? { fills: { ...(i.fills.off ? { off: true } : {}), ...(i.fills.all ? { all: i.fills.all } : {}) } } : {}), ...(goal ? { goal } : {}), ...(i.ready && i.ready !== "mix" && mode === "motivation" ? { ready: i.ready } : {}), ...(i.condition ? { condition: i.condition } : {}), audience,
     ...(i.pages && !i.quick && i.pages !== USUAL_PAGES ? { pages: i.pages } : {}), ...(second.length ? { confirm: { personas: faced.slice(first.length) } } : {}), ...(panel ? { remembers: panel.remembers } : {}),
   };
   if (ad && share && (!gate || (await gate.ready({ host: homeOf(url), tests })))) {
@@ -823,6 +833,7 @@ export async function retest(who: { token: string; team: TeamId; source: Source;
   const made = chatApp(before.setup.visitorModel), chat = by.chat?.trim().slice(0, 40) || null;
   if (made && !chat && !by.credit) return bad(`${made} made this report. Choose ${made} again, or the team’s credit, for the retest.`);
   if (chat && before.setup.signedIn) return bad("A chat app never signs in to the website. Retest this one with the team’s credit.");
+  if (before.setup.siteAs && (chat || stored.place === "mac") && !by.macEveryday) return bad(NO_EVERYDAY);
   if ((before.setup.translated || before.setup.polite) && (chat || stored.place === "mac") && !by.macMore) return bad(NO_MORE);
   const hit = before.visits.filter((v) => f.visitors.includes(v.id)).slice(0, 10), others = before.visits.filter((v) => !hit.includes(v)), chosen = [...hit, ...others.slice(0, Math.max(0, 3 - hit.length))];
   const missed = chat || stored.place === "mac" ? macMisses(chosen.map((v) => v.persona), by) : null;

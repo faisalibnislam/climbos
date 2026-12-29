@@ -48,6 +48,13 @@ export const IDEAS: Partial<Record<SubjectType, Three>> = {
   look: ["What did you think it was, and why?", "What made you look, or look away?", "Where would you expect to see it?"],
   idea: ["What would you need to know before you say yes?", "What do you do about it today?", "What made you name that price?"],
   shelf: ["Why did you take what you took?", "What did the others lack?", "What would have made you choose another one?"],
+  application: ["Would you ask this person to talk, and why?", "What did you want to know that it didn’t say?", "What made you doubt it?"],
+  cv: ["Would you ask this person to talk, and why?", "What did you look for and not find?", "Which part did you doubt?"],
+  portfolio: ["What do you think this person is good at?", "Which piece of work convinced you, or didn’t?", "What would you ask before working together?"],
+  message: ["What did you understand, in your words?", "How did it make you feel?", "What would you do now?"],
+  speech: ["What do you still remember?", "Where did your mind wander?", "How did it make you feel?"],
+  fundraiser: ["Would you give, and why?", "What made you doubt it?", "What would you want to know first?"],
+  invitation: ["Would you come, and why?", "What would you still have to ask?", "Did you feel welcome?"],
   support: ["Did the reply solve your problem?", "How did the reply make you feel?", "What would you write back?"],
 };
 export function Ask({ id, visit: v, type = "website" }: { id: string; visit: Visit; /** What the test was of. */ type?: SubjectType }) {
