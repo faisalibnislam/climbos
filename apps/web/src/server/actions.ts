@@ -40,6 +40,7 @@ import { type Act, actIn, closeWindow, keepWindow, lookAt, openWindow } from "./
 import { begin as beginAudit } from "./intake";
 import { draftFor } from "./brief";
 import { reviewAgain, reviewCost, startReview, type StartReview } from "./critics";
+import { startWork, workAgain, workCost, type StartWork } from "./works";
 
 export const direct = [
   "auth.changePassword", "auth.finish", "auth.beginTotp", "auth.confirmTotp", "auth.turnOffTotp", "auth.proveByPassword", "auth.sendProof", "auth.proveByCode", "auth.checkSecond", "auth.renewRecovery", "auth.me", "auth.seen", "auth.sessions", "auth.endSession", "auth.rename", "auth.chooseTeam",
@@ -58,7 +59,8 @@ export const direct = [
   "checks.history", "shares.setParts", "shares.setNames",
   "savedSearches.list", "savedSearches.save", "savedSearches.change", "savedSearches.remove", "savedSearches.results",
   "channels.list", "channels.add", "channels.change", "channels.remove", "channels.test",
-  "votes.set", "votes.mine", "briefs.get", "briefs.list", "briefs.type", "briefs.settle", "reviews.list", "reviews.get", "reviews.rename", "reviews.remove", "reviews.removeSite", "reviews.share",
+  "votes.set", "votes.mine", "briefs.get", "briefs.list", "briefs.type", "briefs.settle", "briefs.hear", "briefs.settleHeard", "reviews.list", "reviews.get", "reviews.rename", "reviews.remove", "reviews.removeSite", "reviews.share",
+  "desk.list", "desk.get", "desk.rename", "desk.remove", "desk.removeSite", "desk.share", "desk.choose",
   "outcomes.add", "outcomes.remove", "outcomes.forRun", "outcomes.score", "outcomes.byType", "outcomes.models", "assets.mayTest", "assets.setMayTest", "assets.uploadUrl", "assets.add", "assets.drop", "localMcp.status", "localMcp.list", "localMcp.cancel", "localMcp.seen", "localMcp.adminOf", "localMcp.adminSet",
   "panels.ofHost", "panels.retire", "panels.previous",
   // connections.finish is called by the server alone, when a provider sends the person back.
@@ -145,6 +147,10 @@ export const custom = {
   /** Marketing critics, a tool of its own: starts a review, goes on with one that stopped, and says what one takes, where 1 is 100 credits. */
   "critics.start": async (a: Ask, p: StartReview) => await startReview(signedIn(a), p),
   "critics.again": async (a: Ask, p: { team: StartReview["team"]; uuid: string; without?: boolean }) => { await reviewAgain(signedIn(a), p); },
+  /** The desk tools: starts one, goes on with one that stopped, and says what one takes, where 1 is 100 credits. */
+  "desk.start": async (a: Ask, p: Omit<StartWork, "strict">) => await startWork(signedIn(a), { team: p.team, uuid: p.uuid, tool: p.tool, ask: p.ask, ...(p.project ? { project: p.project } : {}), ...(p.brief === false ? { brief: false } : {}) }),
+  "desk.again": async (a: Ask, p: { team: StartWork["team"]; uuid: string }) => { await workAgain(signedIn(a), p); },
+  "desk.cost": async (a: Ask, p: { team: StartWork["team"]; tool: unknown; letters: number }) => await workCost(signedIn(a), p),
   /** The business brief of a project, drafted from its website. Without `go`: what that would take. */
   "briefs.draft": async (a: Ask, p: { team: StartReview["team"]; host: string; go: boolean }) => await draftFor(signedIn(a), { team: p.team, host: String(p.host), go: p.go === true }),
   "critics.cost": async (a: Ask, p: { team: StartReview["team"]; seats: number; letters: number; page: boolean }) => await reviewCost(signedIn(a), p),

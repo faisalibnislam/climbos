@@ -17,5 +17,5 @@ test("says that a watch of the website ends", () => {
   expect(deleteText(["b.example"], 1, [site("a.example", true), site("b.example", false)])).toContain("Its schedules are turned off.");
 });
 test("names what Marketing critics loses with it, for a team that has it", () => {
-  expect(deleteText(["a.example"], 1, [], true)).toContain("Its reviews by the marketing critics and its business brief are deleted too. It can’t"); expect(deleteText(["a.example"], 1, [])).not.toContain("critics");
+  expect(deleteText(["a.example"], 1, [], ["critics"])).toContain("Its reviews by the marketing critics and its business brief are deleted too. It can’t"); expect(deleteText(["a.example"], 1, [])).not.toContain("critics"); expect(deleteText(["a.example"], 1, [], ["voice"])).toContain("So is what Customer voice made for it.");
 });

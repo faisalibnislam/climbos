@@ -5,6 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { budget, some } from "./bodies";
+import { DESK } from "@climbos/engine/desk-parts";
 import { caller, FINISH, limit, member, note } from "./access";
 import { DAY, env, fail, MINUTE, unseal } from "./lib";
 import { GUESSES, listenOf, monthLimit, SEALED_FOR, runningLow, warnLow } from "./models";
@@ -104,13 +105,13 @@ export const reserve = internalMutation({
       team = await ctx.db.get(run.team);
       person = run.by;
     } else {
-      const who = await caller(ctx, args.by.token, args.by.team, "runs:write", undefined, args.by.act?.kind === "critics" ? FINISH : 0);
+      const who = await caller(ctx, args.by.token, args.by.team, "runs:write", undefined, late(args.by.act?.kind) ? FINISH : 0);
       team = who.team;
       person = who.user?._id;
       if (args.run) fail("not_found", "That test isn’t running.");
       // Writing visitors, questions to them and translations have no run. Keep them to what a person could ask for.
-      // A review asks five to seven times, so 60 of them an hour have a count of their own and leave the rest alone.
-      if (args.by.act?.kind === "critics") await limit(ctx, `critics:${team._id}`, 420, 60 * MINUTE); else await limit(ctx, `write:${team._id}`, 120, 60 * MINUTE);
+      // A review asks five to seven times, so 60 of them an hour have a count of their own and leave the rest alone. So do the desk tools.
+      if (late(args.by.act?.kind)) await limit(ctx, `${args.by.act!.kind === "critics" ? "critics" : "desk"}:${team._id}`, 420, 60 * MINUTE); else await limit(ctx, `write:${team._id}`, 120, 60 * MINUTE);
     }
     if (!team || team.deletedAt) fail("not_found", "That team doesn’t exist.");
     const used = (await ctx.db.query("holds").withIndex("by_ref", (q) => q.eq("ref", args.ref)).unique()) ?? (await ctx.db.query("usage").withIndex("by_ref", (q) => q.eq("ref", args.ref)).unique());
@@ -144,6 +145,9 @@ export const reserve = internalMutation({
     return { ok: true as const, key, /** The team's own key, not climbOS's. */ own: pays === "key" };
   },
 });
+
+/** What goes on after its answer: a review, a brief being drafted and the desk tools. An app’s hour may end meanwhile. */
+const late = (kind: string | undefined) => kind === "critics" || DESK.some((d) => d.act === kind);
 
 async function release(ctx: MutationCtx, hold: Doc<"holds">) {
   await ctx.db.delete(hold._id);

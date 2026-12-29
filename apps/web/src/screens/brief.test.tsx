@@ -23,6 +23,13 @@ const from = (text: string) => ({ url: "https://shop.example/about", quote: text
 beforeEach(() => { vi.useFakeTimers(); Object.assign(db, { role: "member", row: blank(), calls: [], refuse: null, hold: null, gate: null, leaving: false }); Object.assign(nav, { q: "", pushed: [] }); reviewDraft.now = blankReview(); localStorage.clear(); });
 afterEach(async () => { await clear(); vi.useRealTimers(); });
 
+describe("what customers said", () => {
+  test("waits beside a part with the way to where it came from, and is added or ignored", async () => {
+    db.row = { ...blank(), brief: { objections: { text: "Too dear", by: "person", heard: [{ text: "They ask about rain", quote: "Is it waterproof?", work: "w1" }] } } }; await draw(tab()); expect(said()).toContain("Customers say: They ask about rain"); expect(link(/a reading/)!.getAttribute("href")).toBe("/app/voice/results/w1");
+    await click("button", "Add this"); await click("button", "Ignore"); expect(sent("briefs.settleHeard").map((a) => [a.part, a.text, a.use])).toEqual([["objections", "They ask about rain", true], ["objections", "They ask about rain", false]]);
+  });
+  test("a viewer reads it and changes nothing", async () => { db.role = "viewer"; db.row = { ...blank(), brief: { why: { text: "", by: "site", heard: [{ text: "Warm", quote: "Warm", work: "w1" }] } } }; await draw(tab()); expect(said()).toContain("Customers say: Warm"); expect(find("button", "Add this")).toBeUndefined(); });
+});
 describe("filling it in", () => {
   test("each part saves by itself a moment after the last letter, once, and says so", async () => {
     await draw(tab()); await type("What you sell", "Rin"); await wait(300); await type("What you sell", "Rings"); expect(db.calls).toEqual([]);

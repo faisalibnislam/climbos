@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BRIEF, briefTold, mergeDraft, MOST_PART, settlePart, typedPart, type Brief, type Drafted } from "./brief-parts.ts";
+import { BRIEF, briefTold, hearPart, mergeDraft, MOST_PART, settleHeard, settlePart, typedPart, type Brief, type Drafted, type Heard } from "./brief-parts.ts";
 
 const page = "https://shop.example/", said = (text: string, quote = text): Drafted => ({ text, from: { url: page, quote } });
 
@@ -46,4 +46,22 @@ describe("the brief as critics are told it", () => {
     expect(briefTold({})).toBe(""); expect(briefTold({ tone: { text: " ", by: "person" } })).toBe("");
   });
   it("has nine lines of its own, each with something to ask", () => { expect(BRIEF.map((p) => p.id)).toEqual(["sells", "for", "notFor", "instead", "why", "objections", "proof", "tone", "goal"]); expect(BRIEF.every((p) => p.title && p.asks)).toBe(true); expect(MOST_PART).toBe(600); });
+});
+
+describe("what customers said, beside a part", () => {
+  const line = (text: string, quote = text): Heard => ({ text, quote, work: "w1" }), old: Brief = { objections: { text: "Too dear", by: "person" } };
+  it("waits beside what stands there, once, and changes nothing by itself", () => {
+    const b = hearPart(old, "objections", line("They ask about rain")); expect(b.objections).toEqual({ text: "Too dear", by: "person", heard: [line("They ask about rain")] }); expect(briefTold(b)).toBe(briefTold(old));
+    expect(hearPart(b, "objections", line("they ask  about rain."))).toBe(b); expect(hearPart(old, "objections", line("Too dear."))).toBe(old);
+  });
+  it("beside an empty part it doesn't make the part a person's", () => { const b = hearPart({}, "why", line("Warm")); expect(briefTold(b)).toBe(""); expect(mergeDraft(b, { why: said("Light") }).why).toEqual({ text: "Light", by: "site", from: { url: page, quote: "Light" }, heard: [line("Warm")] }); });
+  it("outlives a new draft and what somebody types", () => {
+    const b = hearPart(old, "objections", line("Rain")); expect(mergeDraft(b, {}).objections?.heard).toHaveLength(1); expect(mergeDraft(hearPart({}, "why", line("Warm")), {}).why?.heard).toHaveLength(1); expect(typedPart(b, "objections", "Dear").objections).toEqual({ text: "Dear", by: "person", heard: [line("Rain")] });
+    const both: Brief = { why: { text: "x", by: "person", suggested: said("y"), heard: [line("Warm")] } }; expect(settlePart(both, "why", true).why?.heard).toEqual([line("Warm")]);
+  });
+  it("used, it is added below the words that are there; ignored, it goes", () => {
+    const b = hearPart(hearPart(old, "objections", line("Rain")), "objections", line("Zip"));
+    expect(settleHeard(b, "objections", "Rain", true).objections).toEqual({ text: "Too dear\nRain", by: "person", heard: [line("Zip")] }); expect(settleHeard(b, "objections", "Rain", false).objections).toEqual({ text: "Too dear", by: "person", heard: [line("Zip")] });
+    expect(settleHeard(hearPart({}, "why", line("Warm")), "why", "Warm", true)).toEqual({ why: { text: "Warm", by: "person" } }); expect(settleHeard(hearPart({}, "why", line("Warm")), "why", "Warm", false)).toEqual({}); expect(settleHeard(b, "objections", "Other", true)).toBe(b);
+  });
 });

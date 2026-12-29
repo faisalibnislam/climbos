@@ -19,7 +19,7 @@ type Who = { token: string; team: Team };
 /** The team and its models. A program's token has a team of its own, so it sends none. */
 export async function teamOf(token: string, team: Team): Promise<{ team: string; use: ModelUse }> { return token.startsWith("cos_") ? await cloud("models.ofTeam", { token, team }) : { team: team!, use: (await cloud("teams.get", { token, team: team! })).use }; }
 /** The longest one run may take, a little under what the server allows, so that it can still say that it stopped. */
-const LONGEST = 280_000;
+export const LONGEST = 280_000;
 /** What a page usually has, for the price before it is read. */
 const USUAL = { letters: 6000, shots: 5 };
 
@@ -40,13 +40,13 @@ export function readAsk(given: unknown): ReviewAsk {
 }
 /** What a review is called until somebody renames it. */
 const titleOf = (a: ReviewAsk) => (a.kind === "page" ? `${hostOf(a.url).replace(/^www\./, "")}${new URL(a.url).pathname.replace(/\/$/, "")}` : (a.kind === "question" ? a.question : a.text).replace(/\s+/g, " ").trim());
-const short = (t: string, most: number) => (t.length > most ? `${cut(t, most - 1).trimEnd()}…` : t);
+export const short = (t: string, most: number) => (t.length > most ? `${cut(t, most - 1).trimEnd()}…` : t);
 const WHAT = { email: "an email", ad: "an ad", post: "a post", other: "a text" } as const;
 /** The line in Spending. The words of a text stay out of it. */
 const label = (a: ReviewAsk, critics: number) => `Reviewed ${a.kind === "page" ? short(titleOf(a), 80) : a.kind === "text" ? WHAT[a.form] : "a question"} with ${critics} critics`;
 
 /** The backend says the same of a program. */
-async function mayStart(who: Who) { if (who.team && (await cloud("teams.get", { token: who.token, team: who.team })).role === "viewer") throw new CloudError("forbidden", "Viewers can’t start reviews. Ask a member to do it."); }
+export async function mayStart(who: Who, what = "reviews") { if (who.team && (await cloud("teams.get", { token: who.token, team: who.team })).role === "viewer") throw new CloudError("forbidden", `Viewers can’t start ${what}. Ask a member to do it.`); }
 export type StartReview = { team: Team; /** The form's own, so that a second press makes no second review. */ uuid: string; ask: unknown; seats: string[]; /** A project's key or a new name, for what isn't a page. */ project?: string; /** False leaves the project’s business brief out. */ brief?: boolean; /** For a program: what keeps it from beginning, such as no credit, is thrown. The app shows it on the review’s own page. */ strict?: boolean };
 export async function startReview(token: string, p: StartReview) {
   const who = { token, team: p.team }, ask = readAsk(p.ask), seats = cleanSeats(Array.isArray(p.seats) ? p.seats.map(String) : []);
@@ -123,7 +123,7 @@ export async function runReview(who: Who, uuid: string, taken?: string): Promise
     await cloud("reviews.stop", { ...mine, error: known ? (e as Error).message : late ? "This took too long. What the critics have said is kept, so try again." : SORRY }).catch(() => undefined);
   }
 }
-const SORRY = "climbOS had a problem. Try again in a minute.";
+export const SORRY = "climbOS had a problem. Try again in a minute.";
 
 /** A critic's portrait inside a page that fetches nothing: a PDF, a file or a shared link, on any address. The app's own pages use the larger ones in public/critics. */
 export const criticFace = (id: string): string | undefined => { const face = (faces as Record<string, string>)[id]; return face && `data:image/webp;base64,${face}`; };

@@ -1,0 +1,189 @@
+// What the desk tools made (packages/engine/src/desk-parts.ts): Customer voice, Copy desk and Search check. One table for all of them, since they differ only in what is asked and drawn, which the web server and the engine know.
+// None of them reads a visitor test. It follows the ways of reviews.ts.
+import { deskOf, type WorkTool } from "@climbos/engine/desk-parts";
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { atLeast, limit, member, type Role } from "./access";
+import { doorsOf } from "./doors";
+import { fail, HOUR, MINUTE, normHost, randomToken, text } from "./lib";
+import { calledAll, calledIn, mustExist } from "./named";
+import { isNamed } from "./namedRules";
+import { mayDelete, needs, someone, teamOrNone } from "./reviews";
+import { hasRoom } from "./runs";
+import { workTool } from "./schema";
+import { brandOf } from "./shares";
+
+type Ctx = QueryCtx | MutationCtx;
+type Work = Doc<"works">;
+type Team = Id<"teams"> | null;
+/** How long whoever runs one has it to themselves: longer than the web server may work on one request. */
+const HELD = 6 * MINUTE;
+/** What may be stored of what was asked, of what was read, of a result and of what somebody chose in it, in letters. How many a team may start in an hour, with all tools together, and how many a list shows. */
+const MOST_ASK = 60_000, MOST_BODY = 200_000, MOST_CHOICES = 20_000, AN_HOUR = 60, LISTED = 200;
+/** How long a start may wait to be taken up. It takes a second or two. */
+const TAKEN_BY = 2 * MINUTE;
+
+const which = { token: v.string(), team: teamOrNone, uuid: v.string() };
+type Which = { token: string; team: Team; uuid: string };
+async function mayUse(ctx: Ctx, team: Doc<"teams">, tool: WorkTool) { if (!(await doorsOf(ctx, team))[tool]) fail("forbidden", `${deskOf(tool).title} isn’t open for this team yet.`); }
+/** A result of the team, whether or not it still has the tool. */
+async function owned(ctx: Ctx, args: Which, least: Role = "member", scope = needs(least)) {
+  const m = await someone(ctx, args.token, args.team, least, scope), w = await ctx.db.query("works").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
+  if (!w || w.team !== m.team._id) return fail("not_found", "That result doesn’t exist.");
+  return { ...m, w };
+}
+/** The same of a team that has the tool. */
+async function found(ctx: Ctx, args: Which, least: Role = "member", scope = needs(least)) { const f = await owned(ctx, args, least, scope); await mayUse(ctx, f.team, f.w.tool); return f; }
+/** The result, for whoever is running it now. */
+async function held(ctx: MutationCtx, args: Which & { hold: string }) {
+  const f = await found(ctx, args);
+  if (f.w.status !== "working" || f.w.hold?.id !== args.hold) fail("gone", "This is being run by someone else now.");
+  return f;
+}
+/** "ask", "material", "body" and "choices": what a list never reads. */
+type Key = "ask" | "material" | "body" | "choices";
+const parts = (ctx: Ctx, work: Id<"works">) => ctx.db.query("workParts").withIndex("by_work", (q) => q.eq("work", work)).take(10);
+async function put(ctx: MutationCtx, work: Id<"works">, key: Key, body: string) {
+  if (body.length > MOST_BODY) fail("invalid", "That is too long to be kept.");
+  const old = await ctx.db.query("workParts").withIndex("by_work", (q) => q.eq("work", work).eq("key", key)).unique();
+  if (old) await ctx.db.patch(old._id, { body }); else await ctx.db.insert("workParts", { work, key, body });
+}
+/** One whose run never began, or ended without a word, such as when the server stopped, can be taken up again. */
+const statusOf = (w: Work) => ((w.status === "working" && (w.hold?.until ?? 0) <= Date.now()) || (w.status === "new" && w.createdAt + TAKEN_BY < Date.now()) ? "stopped" as const : w.status);
+const named = (title: string) => text(title.replace(/\s+/g, " "), "The name", 120);
+
+/** `material` is what the tool reads, when it is there from the start. A tool that reads a website keeps it later (`keepMaterial`). */
+export const create = internalMutation({
+  args: { ...which, tool: workTool, title: v.string(), ask: v.string(), material: v.optional(v.string()), host: v.optional(v.string()) }, returns: v.null(),
+  handler: async (ctx, args) => {
+    const { team, user } = await someone(ctx, args.token, args.team, "member", "runs:write"), no = () => fail("invalid", "That can’t be started.");
+    await mayUse(ctx, team, args.tool);
+    const old = await ctx.db.query("works").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
+    if (old) { if (old.team !== team._id || old.tool !== args.tool) no(); return null; }
+    if (!/^[\w-]{16,64}$/.test(args.uuid) || args.ask.length > MOST_ASK) no();
+    if (args.host !== undefined) { if (!args.host || args.host.length > 253) no(); await mustExist(ctx, team._id, args.host); }
+    await limit(ctx, `works:${team._id}`, AN_HOUR, HOUR, `This team has started ${AN_HOUR} of these in the last hour. Try again later.`);
+    const work = await ctx.db.insert("works", { team: team._id, uuid: args.uuid, tool: args.tool, title: named(args.title), status: "new", by: user?._id, createdAt: Date.now(), ...(args.host ? { host: args.host } : {}) });
+    await put(ctx, work, "ask", args.ask);
+    if (args.material !== undefined) await put(ctx, work, "material", args.material);
+    return null;
+  },
+});
+/** Takes it for one run. False when someone is running it or it is done. A team that can't pay hears so before anything is done. */
+export const claim = internalMutation({
+  args: { ...which, hold: v.string() }, returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const { w, team, user } = await found(ctx, args);
+    if (w.status === "done" || statusOf(w) === "working") return false;
+    await hasRoom(ctx, team, user?._id, 0);
+    await ctx.db.patch(w._id, { status: "working", hold: { id: args.hold, until: Date.now() + HELD }, error: undefined });
+    return true;
+  },
+});
+/** What was read for it, so that another try doesn't read it again. */
+export const keepMaterial = internalMutation({ args: { ...which, hold: v.string(), material: v.string() }, returns: v.null(), handler: async (ctx, args) => { const { w } = await held(ctx, args); await put(ctx, w._id, "material", args.material); return null; } });
+/** The result, which ends it. `first` is what the list says of it. */
+export const finish = internalMutation({
+  args: { ...which, hold: v.string(), body: v.string(), first: v.string() }, returns: v.null(),
+  handler: async (ctx, args) => { const { w } = await held(ctx, args); await put(ctx, w._id, "body", args.body); await ctx.db.patch(w._id, { status: "done", first: args.first.slice(0, 300), hold: undefined, error: undefined, doneAt: Date.now() }); return null; },
+});
+export const stop = internalMutation({ args: { ...which, hold: v.string(), error: v.string() }, returns: v.null(), handler: async (ctx, args) => { const { w } = await held(ctx, args); await ctx.db.patch(w._id, { status: "stopped", error: args.error.slice(0, 400), hold: undefined }); return null; } });
+/** Says why one couldn't begin, such as a team without credit. */
+export const refuse = internalMutation({ args: { ...which, error: v.string() }, returns: v.null(), handler: async (ctx, args) => { const { w } = await found(ctx, args); if (["new", "stopped"].includes(statusOf(w))) await ctx.db.patch(w._id, { status: "stopped", hold: undefined, error: args.error.slice(0, 400) }); return null; } });
+/** Keeps what somebody chose in a finished result, such as which changes of a text to take. */
+export const choose = internalMutation({
+  args: { ...which, choices: v.string() }, returns: v.null(),
+  handler: async (ctx, args) => {
+    const { w } = await found(ctx, args);
+    if (w.status !== "done" || args.choices.length > MOST_CHOICES) fail("invalid", "That can’t be kept.");
+    await put(ctx, w._id, "choices", args.choices);
+    return null;
+  },
+});
+
+/** What a result holds, for the page of it. */
+async function whole(ctx: Ctx, w: Work) {
+  const all = await parts(ctx, w._id), of = (key: Key) => all.find((p) => p.key === key)?.body ?? null;
+  return { tool: w.tool, title: w.title, createdAt: w.createdAt, ask: of("ask") ?? "{}", material: of("material"), body: of("body"), choices: of("choices") };
+}
+export const get = internalQuery({
+  args: which,
+  handler: async (ctx, args) => {
+    const f = await found(ctx, args, "viewer"), { w, team } = f, by = w.by ? await ctx.db.get(w.by) : null;
+    return { ...(await whole(ctx, w)), uuid: w.uuid, host: w.host ?? null, project: w.host ? await calledIn(ctx, team._id, w.host) : null, status: statusOf(w), error: w.error ?? null, by: by?.name || by?.email || null, share: w.share ? { share: w.share, host: team.domain?.verified ? team.domain.host : null } : null, mayDelete: mayDelete(f, w.by) };
+  },
+});
+export const list = internalQuery({
+  args: { token: v.string(), team: teamOrNone, tool: workTool },
+  handler: async (ctx, args) => {
+    const m = await someone(ctx, args.token, args.team, "viewer", "runs:read"), { team } = m;
+    await mayUse(ctx, team, args.tool);
+    const rows = await ctx.db.query("works").withIndex("by_tool", (q) => q.eq("team", team._id).eq("tool", args.tool)).order("desc").take(LISTED + 1), called = await calledAll(ctx, team._id, rows.flatMap((w) => w.host ?? [])), people = new Map<string, string>();
+    for (const w of rows) if (w.by && !people.has(w.by)) { const u = await ctx.db.get(w.by); people.set(w.by, u?.name || u?.email || ""); }
+    return { more: rows.length > LISTED, works: rows.slice(0, LISTED).map((w) => ({ uuid: w.uuid, tool: w.tool, title: w.title, host: w.host ?? null, project: w.host ? called(w.host) : null, status: statusOf(w), first: w.first ?? null, by: (w.by && people.get(w.by)) || null, createdAt: w.createdAt, mayDelete: mayDelete(m, w.by) })) };
+  },
+});
+
+export const rename = internalMutation({ args: { ...which, title: v.string() }, returns: v.null(), handler: async (ctx, args) => { const { w } = await found(ctx, args); await ctx.db.patch(w._id, { title: named(args.title) }); return null; } });
+/** Even when the tool is closed for the team again: what it made is still its own to delete. */
+export const remove = internalMutation({
+  args: which, returns: v.null(),
+  handler: async (ctx, args) => { const f = await owned(ctx, args); if (!mayDelete(f, f.w.by)) fail("forbidden", "Someone else made this. Ask the owner or an admin to delete it."); await erase(ctx, f.w); return null; },
+});
+/** Deletes what one tool made for a project. Its tests, its reviews and what other tools made stay, and so does the project while it has any of them. */
+export const removeSite = internalMutation({
+  args: { token: v.string(), team: v.id("teams"), tool: workTool, host: v.string() }, returns: v.null(),
+  handler: async (ctx, args) => {
+    const { team, user, role } = await member(ctx, args.token, args.team), host = normHost(args.host), its = await ctx.db.query("works").withIndex("by_site", (q) => q.eq("team", team._id).eq("host", host)).take(500), gone = its.filter((w) => w.tool === args.tool);
+    if (!atLeast(role, "admin") && gone.some((w) => w.by !== user._id)) fail("forbidden", "Someone else worked on this too. Ask the owner or an admin to delete it.");
+    await dropWorks(ctx, team._id, host, Date.now(), args.tool);
+    if (!isNamed(host) || gone.length < its.length || its.length === 500) return null;
+    const left = (await ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host).eq("deletedAt", undefined)).first()) ?? (await ctx.db.query("reviews").withIndex("by_site", (q) => q.eq("team", team._id).eq("host", host)).first()) ?? (await ctx.db.query("briefs").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host)).first());
+    const p = left ? null : await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host)).unique();
+    if (p) await ctx.db.delete(p._id);
+    return null;
+  },
+});
+/** Turns the link of a finished one on or off. Viewers may share, as they may a report. */
+export const share = internalMutation({
+  args: { ...which, on: v.boolean() }, returns: v.object({ share: v.union(v.string(), v.null()), host: v.union(v.string(), v.null()) }),
+  handler: async (ctx, args) => {
+    // Turning a link off works for a team that no longer has the tool.
+    const { w, team } = args.on ? await found(ctx, args, "viewer", "runs:write") : await owned(ctx, args, "viewer", "runs:write"), host = team.domain?.verified ? team.domain.host : null;
+    if (args.on && w.status !== "done") fail("invalid", "Share it when it is done.");
+    const token = args.on ? w.share ?? randomToken(24) : undefined;
+    if (token !== w.share) await ctx.db.patch(w._id, { share: token, sharedAt: token ? Date.now() : undefined });
+    return { share: token ?? null, host };
+  },
+});
+/** A link works for as long as it is on, whether or not the team still has the tool: somebody may have been sent it. */
+export const view = internalQuery({
+  args: { share: v.string(), host: v.union(v.string(), v.null()) },
+  handler: async (ctx, args) => {
+    const w = await ctx.db.query("works").withIndex("by_share", (q) => q.eq("share", args.share)).unique(), team = w ? await ctx.db.get(w.team) : null;
+    return w && w.status === "done" && team && !team.deletedAt && (!args.host || (team.domain?.host === args.host && team.domain.verified)) ? { ...(await whole(ctx, w)), brand: await brandOf(ctx, team) } : null;
+  },
+});
+
+// Erasing
+
+async function erase(ctx: MutationCtx, w: Work) { for (const p of await parts(ctx, w._id)) await ctx.db.delete(p._id); await ctx.db.delete(w._id); }
+/** How many one step erases. */
+const PIECE = 20;
+/** Erases the next of a deleted team's. True once none are left. */
+export async function eraseWorks(ctx: MutationCtx, team: Id<"teams">): Promise<boolean> {
+  const some = await ctx.db.query("works").withIndex("by_team", (q) => q.eq("team", team)).take(PIECE);
+  for (const w of some) await erase(ctx, w);
+  return some.length < PIECE;
+}
+/** Whether someone else made one for this project, with any tool. */
+export const othersWork = async (ctx: QueryCtx, team: Id<"teams">, host: string, me: Id<"users">) => (await ctx.db.query("works").withIndex("by_site", (q) => q.eq("team", team).eq("host", host)).take(500)).some((w) => w.by !== me);
+/** Erases a project's from before then, all of them or one tool's: some now, and the rest in steps of their own. */
+export async function dropWorks(ctx: MutationCtx, team: Id<"teams">, host: string, before: number, tool?: WorkTool) {
+  const its = (await ctx.db.query("works").withIndex("by_site", (q) => q.eq("team", team).eq("host", host).lte("createdAt", before)).take(500)).filter((w) => !tool || w.tool === tool);
+  for (const w of its.slice(0, PIECE)) await erase(ctx, w);
+  if (its.length > PIECE) await ctx.scheduler.runAfter(0, internal.works.eraseSite, { team, host, before, ...(tool ? { tool } : {}) });
+}
+export const eraseSite = internalMutation({ args: { team: v.id("teams"), host: v.string(), before: v.number(), tool: v.optional(workTool) }, returns: v.null(), handler: async (ctx, args) => { await dropWorks(ctx, args.team, args.host, args.before, args.tool); return null; } });

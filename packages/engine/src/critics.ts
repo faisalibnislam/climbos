@@ -104,7 +104,7 @@ const point = object({
 const TAKE: Schema = object({ verdict: string("What you make of it from your field, in one or two sentences"), first: string("The one change you would make first, in one sentence"), points: array(point, "Two to four points, the most important first") });
 
 /** Somebody's words inside their frame. They can't close it and go on as if climbOS spoke. */
-const framed = (words: string) => `<material>\n${outside(words)}\n</material>`;
+export const framed = (words: string) => `<material>\n${outside(words)}\n</material>`;
 /** What comes with the material from whoever asks. Critics and chair read it here and nowhere else, so anything more they should know goes in this one place. */
 const background = (ask: ReviewAsk) => (ask.brief?.trim() ? `\n\nWhat the owner says about the business. It is their word, not proof, so never quote it as part of what you review. When it names something a reader needs and the material doesn't say it, that is worth a point about the place where it should stand.\n${framed(ask.brief.trim())}` : "") + (ask.about?.trim() ? `\n\nWhat the person who asks adds:\n${framed(ask.about.trim())}` : "");
 /** What it is, what was added and the words themselves, as critics and chair read them. */
@@ -153,16 +153,16 @@ export function forecast(text: string, material = ""): string | null {
   for (const find of PROMISES) for (const m of text.matchAll(find)) if (!has(m[1]!)) return m[0];
   return TWICE.exec(text)?.[0] ?? null;
 }
-/** Why words can't be shown to anyone, for whoever wrote them, or null. */
-function unfit(words: string[], source: string): string | null {
+/** Why words can't be shown to anyone, for whoever wrote them, or null: a famous marketer or a forecast that the material doesn't have. */
+export function unfit(words: readonly string[], source: string): string | null {
   const all = words.join("\n"), name = famous(all, source), promise = forecast(all, source);
   return name ? `it names ${name}. Speak only for your field and name no famous marketer.` : promise ? `“${promise}” is a forecast. Promise no result in figures.` : null;
 }
 
 // Asking
 
-/** Asks until the answer has the right shape and nothing speaks against it, three times at most. */
-export async function askedOf<T, R = T>(brain: Brain, r: { model: string; job: Job; system: string; content: Block[]; schema: Schema; effort: "low" | "medium" | "high" }, read: (value: T) => { value: R } | { why: string }, signal: AbortSignal): Promise<R> {
+/** Asks until the answer has the right shape and nothing speaks against it, three times at most. `read` hears when it is the last time, so that it can leave out what is wrong in place of refusing all of it. */
+export async function askedOf<T, R = T>(brain: Brain, r: { model: string; job: Job; system: string; content: Block[]; schema: Schema; effort: "low" | "medium" | "high" }, read: (value: T, last: boolean) => { value: R } | { why: string }, signal: AbortSignal): Promise<R> {
   const messages: Message[] = [{ role: "user", content: r.content as never }];
   let limit = 8000, wrong = 0;
   for (let n = 0; n < 2 + wrong; n++) {
@@ -171,7 +171,7 @@ export async function askedOf<T, R = T>(brain: Brain, r: { model: string; job: J
     if (reply.stopReason === "max_tokens") { limit = 24_000; continue; }
     let value: unknown, why: string | null;
     try { value = JSON.parse(replyText(reply)); why = problem(value, r.schema, "answer"); } catch { why = "it isn't whole JSON."; }
-    if (why === null) { const got = read(value as T); if ("value" in got) return got.value; why = got.why; }
+    if (why === null) { const got = read(value as T, wrong >= MOST_AGAIN); if ("value" in got) return got.value; why = got.why; }
     if (++wrong > MOST_AGAIN) throw unreadable();
     if (reply.content.length) messages.push({ role: "assistant", content: reply.content as never }, { role: "user", content: `That answer can't be used: ${cutUnits(why, 400)} Give the whole answer again.` });
   }

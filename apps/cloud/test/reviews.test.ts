@@ -1,4 +1,5 @@
 // Reviews by the marketing critics: who may use them, one run at a time, each answer kept as it comes, and nothing left behind when they are deleted.
+import { DESK } from "@climbos/engine/desk-parts";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Id } from "../convex/_generated/dataModel";
@@ -27,6 +28,8 @@ async function join(t: T, email: string, o: { staff?: boolean; into?: Who; role?
     return { token, user, team };
   });
 }
+/** The tools beside the critics, which have doors of their own (desk.test.ts). */
+const DESKS = DESK.filter((d) => d.ready).map((d) => d.id);
 const at = ({ token, team }: Who) => ({ token, team });
 const A = "a".repeat(8) + "-0000-4000-8000-000000000001", B = "a".repeat(8) + "-0000-4000-8000-000000000002";
 const ask = (more: object = {}) => ({ uuid: A, title: "shop.example", kind: "page" as const, ask: JSON.stringify({ kind: "page", url: "https://shop.example/" }), seats: ["copy", "offer"], host: "shop.example", ...more });
@@ -47,22 +50,22 @@ const CLOSED = "forbidden: Marketing critics isn’t open for this team yet.";
 describe("the switch", () => {
   test("open to every team, unless climbOS's owner closes it", async () => {
     const t = start(), ann = await join(t, "ann@x.test"); await t.run((c) => c.db.patch(ann.team, { doors: undefined }));
-    expect(await said(t.query(i.reviews.list, at(ann)))).toBe("ok"); expect(await t.query(i.auth.me, { token: ann.token })).toMatchObject({ teams: [{ tools: ["critics"] }] });
+    expect(await said(t.query(i.reviews.list, at(ann)))).toBe("ok"); expect(await t.query(i.auth.me, { token: ann.token })).toMatchObject({ teams: [{ tools: ["critics", ...DESKS] }] });
   });
   test("closed: nothing can be read or made, and people aren't shown the tool", async () => {
     const t = start(), ann = await join(t, "ann@x.test", { closed: true });
     expect(await said(t.query(i.reviews.list, at(ann)))).toBe(CLOSED); expect(await said(t.mutation(i.reviews.create, { ...at(ann), ...ask() }))).toBe(CLOSED);
-    expect(await t.query(i.auth.me, { token: ann.token })).toMatchObject({ teams: [{ tools: [] }] });
+    expect(await t.query(i.auth.me, { token: ann.token })).toMatchObject({ teams: [{ tools: DESKS }] });
   });
   test("climbOS's owner opens it for one team or for all, and the API and MCP stay as they are", async () => {
     const t = start(), boss = await join(t, "boss@climbos.test", { staff: true, closed: true }), ann = await join(t, "ann@x.test", { closed: true }), bob = await join(t, "bob@x.test", { closed: true });
     await t.mutation(i.doors.setTeam, { token: boss.token, team: ann.team, door: "critics", open: true });
     expect([await said(t.query(i.reviews.list, at(ann))), await said(t.query(i.reviews.list, at(bob)))]).toEqual(["ok", CLOSED]);
-    expect(await t.query(i.auth.me, { token: ann.token })).toMatchObject({ teams: [{ tools: ["critics"] }] });
-    expect((await t.query(i.teams.get, at(ann))).doors).toEqual({ api: false, mcp: false, critics: true });
+    expect(await t.query(i.auth.me, { token: ann.token })).toMatchObject({ teams: [{ tools: ["critics", ...DESKS] }] });
+    expect((await t.query(i.teams.get, at(ann))).doors).toEqual({ api: false, mcp: false, critics: true, voice: true, copy: true, search: true });
     expect((await t.query(i.doors.list, { token: boss.token })).teams.map((x) => [x.name, x.critics])).toEqual([["ann@x.test", true]]);
     await t.mutation(i.doors.setAll, { token: boss.token, door: "critics", open: true });
-    expect(await said(t.query(i.reviews.list, at(bob)))).toBe("ok"); expect((await t.query(i.doors.list, { token: boss.token })).all).toEqual({ api: false, mcp: false, critics: true });
+    expect(await said(t.query(i.reviews.list, at(bob)))).toBe("ok"); expect((await t.query(i.doors.list, { token: boss.token })).all).toEqual({ api: false, mcp: false, critics: true, voice: true, copy: true, search: true });
   });
   test("turned off again, a review can't go on", async () => {
     const t = start(), ann = await join(t, "ann@x.test"), r = await make(t, ann); await t.mutation(i.reviews.claim, { ...r, hold: "h1" });

@@ -1,9 +1,13 @@
 // The tools of climbOS. Each is a product of its own, with its own pages, history and main button; the team, credits, settings and search are shared.
 // Another tool is another entry here, with pages under an address of its own.
+import { deskOf, DESK, type WorkTool } from "@climbos/engine/desk-parts";
 import type { IconName } from "@/ui/kit";
+import { DESK_WORDS } from "./desk-words";
 
-export type ToolId = "visitors" | "critics";
+export type ToolId = "visitors" | "critics" | WorkTool;
 export type Tool = { id: ToolId; name: string; /** What it does, in a line. */ note: string; icon: IconName; home: string; start: { title: string; href: string }; /** Its rows in the sidebar, Home first. */ rows: { href: string; icon: IconName; title: string }[] };
+/** A desk tool has the same places as every other. Its words stand in desk-words.ts, and whether it is there at all in the engine's desk-parts.ts (`ready`). */
+const desk = (id: WorkTool): Tool => { const { title, home } = deskOf(id), w = DESK_WORDS[id]; return { id, name: title, note: w.note, icon: w.icon, home, start: { title: w.start, href: `${home}/new` }, rows: [{ href: home, icon: "inbox", title: "Home" }, { href: `${home}/results`, icon: "file-lines", title: "Results" }] }; };
 export const TOOLS: readonly Tool[] = [
   { id: "visitors", name: "Visitor tests", note: "Simulated people try your work", icon: "users", home: "/app", start: { title: "New test", href: "/app/new" }, rows: [
     { href: "/app", icon: "inbox", title: "Home" }, { href: "/app/problems", icon: "circle-exclamation", title: "Problems" }, { href: "/app/visitors", icon: "users", title: "People" }, { href: "/app/schedules", icon: "calendar-clock", title: "Schedules" },
@@ -11,6 +15,7 @@ export const TOOLS: readonly Tool[] = [
   { id: "critics", name: "Marketing critics", note: "Specialists review your marketing", icon: "bullhorn", home: "/app/critics", start: { title: "New review", href: "/app/critics/new" }, rows: [
     { href: "/app/critics", icon: "inbox", title: "Home" }, { href: "/app/critics/reviews", icon: "file-lines", title: "Reviews" }, { href: "/app/critics/who", icon: "users", title: "Critics" },
   ] },
+  ...DESK.filter((d) => d.ready).map((d) => desk(d.id)),
 ];
 export const toolOf = (id: ToolId): Tool => TOOLS.find((t) => t.id === id)!;
 export const homeOf = (id: ToolId) => toolOf(id).home;

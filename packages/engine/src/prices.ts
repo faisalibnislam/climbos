@@ -93,3 +93,5 @@ export function estimateReview(use: Pick<ModelUse, "check" | "report">, { seats,
   const text = Math.min(letters, 24_000) / READING.letters, material = 700 + text + shots * 1500, own = 250, answer = 1500, of = (id: string, u: Partial<Usage>) => dollars(id, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, ...u });
   return { dollars: of(use.check, { input: own, cacheWrite: material, output: answer }) + (seats - 1) * of(use.check, { input: own, cacheRead: material, output: answer }) + of(use.report, { input: 700 + text + seats * 1000, output: 1800 }), requests: seats + 1 };
 }
+/** A rough cost in dollars of one request of a desk tool: its rules, the letters it reads and the tokens it writes. A guess until real ones were made. */
+export const estimateWork = (id: string, { letters, output }: { letters: number; output: number }): number => estimateText(id, 1500 + letters / READING.letters, output);

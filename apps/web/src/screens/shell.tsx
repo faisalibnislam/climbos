@@ -1,6 +1,7 @@
 "use client";
 import { Dialog } from "@base-ui/react/dialog";
 import { Tooltip } from "@base-ui/react/tooltip";
+import type { WorkTool } from "@climbos/engine/desk-parts";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -23,6 +24,7 @@ import { stopUploads } from "@/lib/upload-stop";
 import { SmartFind } from "./find";
 import { ToolSwitch, useTool } from "./tool-switch";
 import { ReviewProjects } from "./critics-list";
+import { DeskProjects } from "./desk";
 import { ProjectList } from "./sidebar-projects";
 import { SidebarResizer } from "./sidebar-resizer";
 import { useSidebarWidth } from "@/lib/sidebar-width";
@@ -50,7 +52,7 @@ function Sidebar() {
       <nav aria-label="Places" className="flex flex-col gap-0.5">
         {[...tool.rows, ...(visitors && me.teams.find((t) => t.id === team)?.requests ? [{ href: "/app/requests", icon: "message" as const, title: "Audit requests" }] : [])].map((r) => <NavRow key={r.href} {...r} active={r.href === tool.home ? path === r.href : path.startsWith(r.href)} count={r.href === "/app/problems" ? open : undefined} />)}
       </nav>
-      {visitors ? <ProjectList find={find} /> : <ReviewProjects find={find} />}
+      {visitors ? <ProjectList find={find} /> : tool.id === "critics" ? <ReviewProjects find={find} /> : <DeskProjects tool={tool.id as WorkTool} find={find} />}
       <div className="flex flex-col gap-0.5 border-t border-line-2 pt-3">
         {error && <Notice text={error} />}
         <Bell />

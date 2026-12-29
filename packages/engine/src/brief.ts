@@ -26,15 +26,16 @@ type Line = { text: string; page: number; quote: string };
 const line = (title: string, asks: string) => object({ text: string(`${title}. ${asks}. An empty string when the pages don't say`), page: integer("The number of the page it comes from, or 0"), quote: string("The exact words of that page, or an empty string") });
 const ANSWER = object(Object.fromEntries(BRIEF.map((p) => [p.id, line(p.title, p.asks)])));
 
-const figures = (t: string) => (t.match(/\d+(?:[.,]\d+)*/g) ?? []).map((n) => n.replace(/,(?=\d{3}(?!\d))/g, ""));
+/** The figures of a text, without the commas of thousands. */
+export const figuresIn = (t: string) => (t.match(/\d+(?:[.,]\d+)*/g) ?? []).map((n) => n.replace(/,(?=\d{3}(?!\d))/g, ""));
 /** At most this many letters, ending with a whole word. */
 const short = (t: string) => (t.length <= MOST_PART ? t : cutUnits(t, MOST_PART).replace(/\s+\S*$/, "").trim());
 /** What the website bears out: words that stand on the named page, and no figure that stands nowhere. */
 export function provenPart(l: Line, pages: readonly SitePage[]): Drafted | null {
   const text = short(l.text.replace(/\s+/g, " ").trim()), quote = l.quote.trim(), page = pages[l.page - 1];
   if (!text || !page || !inMaterial(quote, `${page.title}\n${page.text}`)) return null;
-  const there = new Set(pages.flatMap((p) => figures(`${p.title}\n${p.text}`)));
-  return figures(text).every((n) => there.has(n)) ? { text, from: { url: page.url, quote } } : null;
+  const there = new Set(pages.flatMap((p) => figuresIn(`${p.title}\n${p.text}`)));
+  return figuresIn(text).every((n) => there.has(n)) ? { text, from: { url: page.url, quote } } : null;
 }
 
 export async function draftBrief(brain: Brain, model: string, pages: readonly SitePage[], signal: AbortSignal): Promise<Draft> {

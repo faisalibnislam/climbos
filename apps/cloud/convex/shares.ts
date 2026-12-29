@@ -1,4 +1,5 @@
 // Links anyone can open. The token is the only key, so it is long and random.
+import type { WorkTool } from "@climbos/engine/desk-parts";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -127,10 +128,10 @@ export const listed = internalQuery({
       if (run && !run.deletedAt) found.push({ s, run });
       if (found.length === LISTED) b.more = true;
     }
-    const reviews = (await ctx.db.query("reviews").withIndex("by_team", (q) => q.eq("team", team._id)).order("desc").take(500)).filter((r) => r.share);
-    const called = await calledAll(ctx, team._id, [...found.map(({ run }) => run.host), ...reviews.flatMap((r) => r.host ?? [])]), people = new Map<string, string>();
-    for (const by of [...found.map(({ s }) => s.by), ...reviews.map((r) => r.by)]) if (by && !people.has(by)) { const u = await ctx.db.get(by); people.set(by, u?.name || u?.email || ""); }
-    return { more: b.more, links: found.map(({ s, run }) => ({ /** The test, or the study a combined report is of. */ id: s.study ?? run.uuid, kind: (s.study ? "study" : "report") as "study" | "report" | "review", title: run.name || run.title || run.short || null, on: called(run.host), url: linkOf(team, s.token), by: (s.by && people.get(s.by)) || null, at: s.createdAt, /** Whether the link shows only some parts. */ some: Boolean(s.parts) })).concat(reviews.map((r) => ({ id: r.uuid, kind: "review" as const, title: r.title, on: r.host ? called(r.host) : "", url: linkOf(team, r.share!), by: (r.by && people.get(r.by)) || null, at: r.sharedAt ?? r.createdAt, some: false }))).sort((a, b) => b.at - a.at) };
+    const reviews = (await ctx.db.query("reviews").withIndex("by_team", (q) => q.eq("team", team._id)).order("desc").take(500)).filter((r) => r.share), works = (await ctx.db.query("works").withIndex("by_team", (q) => q.eq("team", team._id)).order("desc").take(500)).filter((w) => w.share);
+    const called = await calledAll(ctx, team._id, [...found.map(({ run }) => run.host), ...[...reviews, ...works].flatMap((r) => r.host ?? [])]), people = new Map<string, string>();
+    for (const by of [...found.map(({ s }) => s.by), ...[...reviews, ...works].map((r) => r.by)]) if (by && !people.has(by)) { const u = await ctx.db.get(by); people.set(by, u?.name || u?.email || ""); }
+    return { more: b.more, links: found.map(({ s, run }) => ({ /** The test, or the study a combined report is of. */ id: s.study ?? run.uuid, kind: (s.study ? "study" : "report") as "study" | "report" | "review" | "work", /** The desk tool a work is of. */ tool: null as WorkTool | null, title: run.name || run.title || run.short || null, on: called(run.host), url: linkOf(team, s.token), by: (s.by && people.get(s.by)) || null, at: s.createdAt, /** Whether the link shows only some parts. */ some: Boolean(s.parts) })).concat([...reviews.map((r) => ({ r, kind: "review" as const, tool: null })), ...works.map((r) => ({ r, kind: "work" as const, tool: r.tool }))].map(({ r, kind, tool }) => ({ id: r.uuid, kind, tool, title: r.title, on: r.host ? called(r.host) : "", url: linkOf(team, r.share!), by: (r.by && people.get(r.by)) || null, at: r.sharedAt ?? r.createdAt, some: false }))).sort((a, b) => b.at - a.at) };
   },
 });
 /** With `asked`, the report goes to someone who asked for an audit on the team's website, so it carries the team's name even without branding of its own. */

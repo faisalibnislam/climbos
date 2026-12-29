@@ -25,7 +25,7 @@ export const CLOSED = "Marketing critics isn’t open for this team yet.";
 
 type Team = Id<"teams"> | null;
 /** A person, an API key or a connected app of a team, and the role it has here. A key is made by an admin and can do as much. A program sends no team: its token has one. */
-async function someone(ctx: Ctx, token: string, team: Team, least: Role, scope: Scope): Promise<{ team: Doc<"teams">; user?: Doc<"users">; role: Role }> {
+export async function someone(ctx: Ctx, token: string, team: Team, least: Role, scope: Scope): Promise<{ team: Doc<"teams">; user?: Doc<"users">; role: Role }> {
   if (token.startsWith("cos_rq_")) fail("forbidden", "An audit request can’t do this.");
   if (token.startsWith("cos_")) {
     const c = await caller(ctx, token, team, scope, least, FINISH);
@@ -34,7 +34,7 @@ async function someone(ctx: Ctx, token: string, team: Team, least: Role, scope: 
   if (!team) return fail("invalid", "Choose a team.");
   return await member(ctx, token, team, least);
 }
-const needs = (least: Role): Scope => (least === "viewer" ? "runs:read" : "runs:write");
+export const needs = (least: Role): Scope => (least === "viewer" ? "runs:read" : "runs:write");
 /** Someone of a team that has the tool. */
 export async function within(ctx: Ctx, token: string, team: Team, least: Role = "member", scope = needs(least)) {
   const m = await someone(ctx, token, team, least, scope);
@@ -42,7 +42,7 @@ export async function within(ctx: Ctx, token: string, team: Team, least: Role = 
   return m;
 }
 /** Whether this one may delete what `by` made: their own, or anything for an admin. */
-const mayDelete = (m: { user?: Doc<"users">; role: Role }, by: Id<"users"> | undefined) => atLeast(m.role, "admin") || (by !== undefined && by === m.user?._id);
+export const mayDelete = (m: { user?: Doc<"users">; role: Role }, by: Id<"users"> | undefined) => atLeast(m.role, "admin") || (by !== undefined && by === m.user?._id);
 export const teamOrNone = v.union(v.id("teams"), v.null());
 const which = { token: v.string(), team: teamOrNone, uuid: v.string() };
 async function found(ctx: Ctx, args: { token: string; team: Team; uuid: string }, least: Role = "member", scope = needs(least)) {
@@ -174,14 +174,14 @@ export const remove = internalMutation({
   args: which, returns: v.null(),
   handler: async (ctx, args) => { const f = await owned(ctx, args), { r } = f; if (!mayDelete(f, r.by)) fail("forbidden", "Someone else made this review. Ask the owner or an admin to delete it."); await erase(ctx, r); return null; },
 });
-/** Deletes a project's reviews and its business brief. Its visitor tests stay, and so does the project while it has any. */
+/** Deletes a project's reviews and its business brief. Its visitor tests and what the desk tools made stay, and so does the project while it has any. */
 export const removeSite = internalMutation({
   args: { token: v.string(), team: v.id("teams"), host: v.string() }, returns: v.null(),
   handler: async (ctx, args) => {
     const { team, user, role } = await member(ctx, args.token, args.team), host = normHost(args.host);
     if (!atLeast(role, "admin") && ((await othersReview(ctx, team._id, host, user._id)) || (await othersBrief(ctx, team._id, host, user._id)))) fail("forbidden", "Someone else worked on this too. Ask the owner or an admin to delete it.");
     await dropReviews(ctx, team._id, host, Date.now()); await dropBrief(ctx, team._id, host);
-    if (isNamed(host) && !(await ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host).eq("deletedAt", undefined)).first())) { const p = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host)).unique(); if (p) await ctx.db.delete(p._id); }
+    if (isNamed(host) && !(await ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host).eq("deletedAt", undefined)).first()) && !(await ctx.db.query("works").withIndex("by_site", (q) => q.eq("team", team._id).eq("host", host)).first())) { const p = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host)).unique(); if (p) await ctx.db.delete(p._id); }
     return null;
   },
 });

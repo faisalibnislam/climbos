@@ -57,16 +57,32 @@ for (const name of ["Airly", "Old agency site"]) {
 }
 const connect = `/connect?${new URLSearchParams({ response_type: "code", client_id: await registered("Studio North"), redirect_uri: BACK, code_challenge: await sha256(VERIFIER), code_challenge_method: "S256", scope: "requests:write", state: "s1" })}`;
 
+// A finished result of Customer voice, with a line of it waiting in the project's business brief.
+const work = "20000000-0000-4000-8000-000000000002", its = { token: signed.token, team, uuid: work, hold: "check" }, voices = ["The glaze chipped after one winter outside.", "Lovely soft colors, they look good on any balcony.", "Do they have holes for the water? I nearly didn’t order because I couldn’t tell.", "Two pots, both with chipped glaze by spring.", "Bought them as a gift, wrapped beautifully.", "Chipped again, but they sent a new one in two days."];
+await t.mutation(i.works.create, { token: signed.token, team, uuid: work, tool: "voice", title: "6 reviews", host: "tidypots.example", ask: JSON.stringify({ source: "reviews" }), material: JSON.stringify({ voices }) });
+
 // A finished review by the marketing critics.
 const review = "20000000-0000-4000-8000-000000000001", mine = { token: signed.token, team, uuid: review, hold: "check" }, says = (critic: string) => ({ critic, verdict: "Clear and calm.", first: "Name the reader.", points: [{ kind: "change", title: "Say who it is for", why: "Nobody can tell.", do: "Name gardeners.", quote: "Clay pots", screen: "S1" }] });
 await t.mutation(i.reviews.create, { token: signed.token, team, uuid: review, title: "tidypots.example", kind: "page", host: "tidypots.example", seats: ["copy", "brand"], ask: JSON.stringify({ kind: "page", url: "https://tidypots.example/" }) });
 // Only a team with credit may start one. It gets some for that moment.
 const had = await t.run(async (c) => { const { balance } = (await c.db.get(team))!; await c.db.patch(team, { balance: 1_000_000 }); return balance; });
 await t.mutation(i.reviews.claim, mine);
+await t.mutation(i.works.claim, its);
 await t.run((c) => c.db.patch(team, { balance: had }));
 await t.mutation(i.reviews.keepPage, { ...mine, material: JSON.stringify({ title: "Tidy Pots", text: "Clay pots", shots: [{ id: "S1", device: "desktop", at: "top" }] }), shots: [{ name: "S1", file: await t.run((c) => c.storage.store(keep(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"), "image/png"))) }] });
 for (const c of ["copy", "brand"]) await t.mutation(i.reviews.keepTake, { ...mine, critic: c, body: JSON.stringify(says(c)) });
 await t.mutation(i.reviews.keepAdvice, { ...mine, first: "Name the reader", body: JSON.stringify({ do_first: "Name the reader in the headline", why: "Both say so.", rests_on: ["copy 1"], next: ["Show the price"], disagreements: [{ topic: "Price", first: { critic: "copy", says: "Early" }, second: { critic: "brand", says: "Late" }, settles: "Ask five customers" }], agree: [], watch: "" }) });
+
+const quote = (voice: number, words: string) => ({ voice, words });
+await t.mutation(i.works.finish, { ...its, first: "Fix the glaze, or say how to keep the pots in winter", body: JSON.stringify({
+  do_first: "Fix the glaze, or say how to keep the pots in winter", why: "It is what comes back most, and it ends the good feeling the colors gave.", rests_on: [1], next: ["Say on each product page whether the pot has a hole for water", "Show the pots on a balcony"],
+  themes: [
+    { kind: "struggles", title: "The glaze chips in winter", says: "Pots that stay outside lose glaze by spring.", voices: [1, 4, 6], quotes: [quote(1, "The glaze chipped after one winter outside"), quote(4, "both with chipped glaze by spring")] }, { kind: "loves", title: "Soft colors", says: "They like how the colors look at home.", voices: [2], quotes: [quote(2, "Lovely soft colors")] },
+    { kind: "doubts", title: "Is there a hole for water?", says: "People can’t tell from the page whether water runs off.", voices: [3], quotes: [quote(3, "I nearly didn’t order because I couldn’t tell")] }, { kind: "buys", title: "A gift", says: "They buy the pots as a present and care about the wrapping.", voices: [5], quotes: [quote(5, "Bought them as a gift, wrapped beautifully")] },
+  ],
+  words: [{ words: "chipped", means: "What they call the damage", voices: [1, 4, 6] }, { words: "soft colors", means: "What they like about the look", voices: [2] }], safe: [{ line: "Colors that look good on any balcony", quote: quote(2, "they look good on any balcony") }], unsafe: [{ line: "Made to stay outside all year", why: "The glaze chipped for people who left them out in winter." }],
+}) });
+await t.mutation(i.briefs.hear, { token: signed.token, team, host: "tidypots.example", part: "objections", text: "People can’t tell from the page whether water runs off.", quote: "I nearly didn’t order because I couldn’t tell", work });
 
 /** One call at a time: the database in memory takes no two at once. */
 let line: Promise<unknown> = Promise.resolve();
@@ -87,4 +103,4 @@ const server = createServer((q, r) => void (async () => {
   say(a.status, a.headers.get("content-type") ?? "application/json", await a.text());
 })().catch((e: unknown) => { console.error(e); r.writeHead(500).end(); }));
 if (!SECRET) throw new Error("WEB_SECRET is not set");
-server.listen(0, "127.0.0.1", () => console.log(JSON.stringify({ port: (server.address() as AddressInfo).port, token: signed.token, connect, review, run: run.id, finding: run.analysis.findings[0]!.title, visitor: run.setup.personas[0]!.name })));
+server.listen(0, "127.0.0.1", () => console.log(JSON.stringify({ port: (server.address() as AddressInfo).port, token: signed.token, connect, review, work, run: run.id, finding: run.analysis.findings[0]!.title, visitor: run.setup.personas[0]!.name })));

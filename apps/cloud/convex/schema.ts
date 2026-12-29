@@ -64,6 +64,11 @@ export const modelUse = v.object({
 /** What the marketing critics are asked about. */
 export const reviewKind = v.union(v.literal("page"), v.literal("text"), v.literal("question"));
 
+/** The desk tools, which share the table `works` (packages/engine/src/desk-parts.ts). */
+export const workTool = v.union(v.literal("voice"), v.literal("copy"), v.literal("search"));
+/** A switch for each thing a team can be let in to, or kept out of. */
+const doorSwitches = v.object({ api: v.optional(v.boolean()), mcp: v.optional(v.boolean()), critics: v.optional(v.boolean()), voice: v.optional(v.boolean()), copy: v.optional(v.boolean()), search: v.optional(v.boolean()) });
+
 export default defineSchema({
   /** climbOS's own choices, which staff make. One row. */
   settings: defineTable({
@@ -86,8 +91,8 @@ export default defineSchema({
     openSignUp: v.optional(v.boolean()),
     /** The last warning about the month's limit: how much of it was left, in percent. */
     warned: v.optional(v.object({ month: v.string(), left: v.number() })),
-    /** Whether every team may use the API, the MCP server and the marketing critics. Off, only teams with access of their own can. */
-    doors: v.optional(v.object({ api: v.optional(v.boolean()), mcp: v.optional(v.boolean()), critics: v.optional(v.boolean()) })),
+    /** Whether every team may use the API, the MCP server, the marketing critics and each desk tool. Off, only teams with access of their own can. */
+    doors: v.optional(doorSwitches),
     by: v.id("users"), updatedAt: v.number(),
   }),
   /** What climbOS's own key spent in a month, and what is set aside for calls in progress. */
@@ -179,7 +184,7 @@ export default defineSchema({
     held: v.number(),
     customKeyAllowed: v.optional(v.boolean()),
     fixesAllowed: v.optional(v.boolean()),
-    /** This team may use the API, the MCP server or the marketing critics while they are closed to others. */ doors: v.optional(v.object({ api: v.optional(v.boolean()), mcp: v.optional(v.boolean()), critics: v.optional(v.boolean()) })),
+    /** What this team may use while it is closed to others. */ doors: v.optional(doorSwitches),
     /** climbOS pays for everything this team runs. */
     house: v.optional(v.boolean()),
     /** Buys a pack when credit runs low, up to a monthly limit. */
@@ -213,7 +218,7 @@ export default defineSchema({
     updatedAt: v.number(),
     deletedAt: v.optional(v.number()),
     createdAt: v.number(),
-  }).index("by_picture", ["picture"]).index("by_logo", ["branding.logo"]).index("by_owner", ["owner"]).index("by_topup", ["topUp.on"]).index("by_api", ["doors.api"]).index("by_mcp", ["doors.mcp"]).index("by_critics", ["doors.critics"]).index("by_domain", ["domain.host"]).index("by_deleted", ["deletedAt"])
+  }).index("by_picture", ["picture"]).index("by_logo", ["branding.logo"]).index("by_owner", ["owner"]).index("by_topup", ["topUp.on"]).index("by_api", ["doors.api"]).index("by_mcp", ["doors.mcp"]).index("by_critics", ["doors.critics"]).index("by_voice", ["doors.voice"]).index("by_copy", ["doors.copy"]).index("by_search", ["doors.search"]).index("by_domain", ["domain.host"]).index("by_deleted", ["deletedAt"])
     .searchIndex("by_name", { searchField: "name" }),
 
   members: defineTable({
@@ -540,6 +545,15 @@ export default defineSchema({
   /** "ask", "material", "take:<critic>" and "advice", each as JSON. */
   reviewParts: defineTable({ review: v.id("reviews"), key: v.string(), body: v.string() }).index("by_review", ["review", "key"]),
   reviewShots: defineTable({ review: v.id("reviews"), name: v.string(), file: v.id("_storage") }).index("by_review", ["review"]).index("by_file", ["file"]),
+
+  /** What the desk tools made. A row for lists; what was asked, read, answered and chosen is in `workParts`. */
+  works: defineTable({
+    team: v.id("teams"), uuid: v.string(), tool: workTool, title: v.string(), /** The project it belongs to, if any. */ host: v.optional(v.string()),
+    status: v.union(v.literal("new"), v.literal("working"), v.literal("done"), v.literal("stopped")), /** Who runs it now, and until when nobody else may. */ hold: v.optional(v.object({ id: v.string(), until: v.number() })), error: v.optional(v.string()),
+    /** What it says first, for the list. */ first: v.optional(v.string()), /** Nobody when an API key made it. */ by: v.optional(v.id("users")), createdAt: v.number(), doneAt: v.optional(v.number()), /** Its link, while it is shared, and since when. */ share: v.optional(v.string()), sharedAt: v.optional(v.number()),
+  }).index("by_uuid", ["uuid"]).index("by_team", ["team", "createdAt"]).index("by_tool", ["team", "tool", "createdAt"]).index("by_site", ["team", "host", "createdAt"]).index("by_share", ["share"]),
+  /** "ask", "material", "body" and "choices", each as JSON. */
+  workParts: defineTable({ work: v.id("works"), key: v.string(), body: v.string() }).index("by_work", ["work", "key"]),
 
   /** The business brief of a project, its parts as JSON (`Brief` in the engine). `hold` is whoever drafts it from the website now. */
   briefs: defineTable({ team: v.id("teams"), host: v.string(), body: v.string(), by: v.optional(v.id("users")), updatedAt: v.number(), draftedAt: v.optional(v.number()), error: v.optional(v.string()), hold: v.optional(v.object({ id: v.string(), until: v.number() })) }).index("by_team_host", ["team", "host"]),
