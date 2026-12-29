@@ -1,6 +1,6 @@
 # How to make Marketing critics better
 
-A plan for the owner to approve, asked for on 29 December 2026. Nothing in it is built. The names and portraits are done, and Copy desk, Customer voice and Search check are being built apart from this.
+Asked for by the owner on 29 December 2026 and approved the same day ("Yes, build the critics improvement plan"). How it is built: docs/superpowers/specs/2026-12-29-better-critics-design.md. The names and portraits are done, and Copy desk, Customer voice and Search check are being built apart from this.
 
 ## What is weak today
 
