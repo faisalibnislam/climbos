@@ -27,7 +27,7 @@ import WebKit
         #expect(info["goMenu"] as? Bool == true)
         #expect(info["connect"] as? Bool == true)
         #expect(info["hear"] as? Bool == true && info["print"] as? Bool == true)
-        #expect(info["reads"] as? Bool == true && info["battle"] as? Bool == true && info["carriesOn"] as? Bool == true)
+        #expect(info["reads"] as? Bool == true && info["battle"] as? Bool == true && info["everyday"] as? Bool == true && info["carriesOn"] as? Bool == true)
         #expect(info["mac"] as? String == Player.mac())
     }
 

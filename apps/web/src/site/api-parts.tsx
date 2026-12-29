@@ -7,6 +7,7 @@ const open = (types: SubjectType[]) => types.some((t) => startable(t));
 export const partsOpen = () => open(Object.keys(API_EXAMPLES) as SubjectType[]);
 const NEEDS: { types: SubjectType[]; needs: React.ReactNode }[] = [
   { types: ["story", "script", "videoScript", "article"], needs: <><C>text</C>, the whole work as it is: up to 150,000 words for a novel or a script, 90,000 for a story or an article. climbOS finds its chapters, scenes and headings. <C>form</C> is <C>novel</C>, <C>shortStory</C> or <C>children</C>; <C>film</C>, <C>tv</C> or <C>stage</C>; <C>video</C>, <C>podcast</C> or <C>ad</C>; <C>article</C>, <C>essay</C> or <C>post</C>. <C>title</C>, <C>line</C> (one line about it) and <C>genre</C> are up to you</> },
+  { types: ["speech"], needs: <><C>text</C>, the whole speech. <C>line</C> is the occasion, <C>fromName</C> who gives it and <C>to</C> who listens. Listeners hear it once, in order</> },
   { types: ["video"], needs: <>A public YouTube <C>link</C> with its length in <C>seconds</C>, up to 3600, and <C>form</C>: <C>youtube</C>, <C>short</C> or <C>other</C>. Any other video goes by <C>work</C></> },
   { types: ["song", "spoken", "audioAd"], needs: <><C>work</C>, the id of a recording that was tested in climbOS before</> },
   { types: ["look"], needs: <><C>form</C>, and in <C>what</C> what it is really for, which nobody in the test is told. A <C>name</C> or <C>slogan</C> goes in <C>text</C>. A <C>logo</C>, <C>poster</C> or <C>screen</C> is a picture, so it goes by <C>work</C></> },

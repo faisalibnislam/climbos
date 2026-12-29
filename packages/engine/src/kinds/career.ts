@@ -106,7 +106,7 @@ ${WORK_ONLY}
   arrives: () => "Each of them hires people, or brings somebody in for a project. Give each the work they need somebody for, how soon, and what they have been disappointed by before. Don't describe this portfolio or its person.",
   describe: "You describe portfolios for a hiring study. Describe the work, and leave out anything about somebody's private life or looks.",
   tells: () => [JUDGE_WORK],
-  named: { short: ["Clear", "Easy", "Believed"], purpose: "What this person does", clarity: "Clear what they do", ease: "Easy to use", trust: "Believed they can do it", again: "Would come back to it", back: "would come back to it", got: "could say what this person does", doubted: "What they didn’t believe", act: "Would they get in touch about work?" },
+  named: { short: ["Clear", "Easy", "Believed"], purpose: "What this person does", clarity: "Clear what they do", ease: "Easy to use", trust: "Believed they can do it", again: "Would come back", back: "would come back", got: "could say what this person does", doubted: "What they didn’t believe", act: "Would they get in touch about work?" },
   caveat: "Simulated visitors are good at finding problems. They don’t predict who gets work or is hired.",
 };
 /** What the report's writer may not do with somebody who looks for work, or null for a test of anything else. */

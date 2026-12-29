@@ -27,7 +27,7 @@ export function limitFrom(b: Record<string, unknown>): number | undefined {
 /** One test as programs see it. */
 export const shape = (r: Summary) => ({
   id: r.uuid, website: r.project ? null : r.host, /** Where it belongs: a website, or a project that is only a name. */ project: { id: r.host, name: r.project ?? r.host },
-  /** The website itself, or a type such as coldEmail, which can belong to a website too. */ tested: r.subject ?? "website", name: r.name ?? r.title ?? null,
+  /** The website itself, or a type such as coldEmail, which can belong to a website too. */ tested: r.subject ?? r.siteAs ?? "website", name: r.name ?? r.title ?? null,
   /** Who was sent, and the audience test it is part of, whose tests share it. */ group: r.audience && { id: r.audience.set, name: r.audience.name }, study: r.study, status: r.status, paused_because: r.pause ?? null, created_at: new Date(r.date).toISOString(), updated_at: new Date(r.updatedAt).toISOString(),
   /** When the report was ready. Null until then, and for tests from before it was kept. */ finished_at: r.finishedAt ? new Date(r.finishedAt).toISOString() : null, /** Its report, for someone signed in to the team. */ url: `${site()}/app/tests/${r.uuid}`,
   /** How many problems of each kind, and the worst three. A shelf's aren't named here, as its headline isn't. */ problems: r.found ? { ...r.found, top: r.subject === "shelf" ? null : r.found.top } : null,

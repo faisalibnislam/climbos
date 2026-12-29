@@ -114,7 +114,6 @@ export default async function Docs() {
             [<C key="a">message</C>, <><C>text</C>, and <C>form</C>: <C>phone</C> or <C>email</C>. <C>to</C> says who it is for. By email it also needs <C>title</C> and <C>fromAddress</C></>],
             [<C key="a">invitation</C>, <><C>text</C>, and <C>form</C>: <C>email</C> or <C>card</C>. By email it also needs <C>title</C> and <C>fromAddress</C></>],
             [<C key="a">fundraiser</C>, <>Its address as <C>link</C>, or its words as <C>text</C>. Nobody gives</>],
-            [<C key="a">speech</C>, <><C>text</C>. <C>line</C> is the occasion, <C>fromName</C> who gives it and <C>to</C> who listens</>],
           ]} />
           <P>Everything besides <C>type</C>, <C>title</C>, <C>text</C> and <C>link</C> goes in <C>fields</C>. The API can’t upload files yet, so tests of a deck, a banner, a social ad, an email sequence, an app listing or a video’s thumbnail start in climbOS. You can read their results here.</P>
           <P>These tests aren’t compared with earlier ones, and their findings stay in their own report instead of the list of problems.</P>
