@@ -8,7 +8,8 @@ import { inboxSummary, inboxVersusFigures, openedFirst } from "./inbox.ts";
 import { kindOf } from "./kinds/index.ts";
 import { cutText, readPost } from "./post.ts";
 import { shelfSummary } from "./moreActs.ts";
-import { pageCss, type Brand } from "./report.ts";
+import { type Brand, brandParts, standAlone } from "./brand-page.ts";
+import { pageCss } from "./report.ts";
 import { otherHabits, scorecard, stats } from "./scoring.ts";
 import { countedIn, countedSides, countedVersus, DECIDES, withoutRivals, type SideCount } from "./counted.ts";
 import { byParts, endTitle, stayingVersus, toTheEnd } from "./staying.ts";
@@ -281,9 +282,8 @@ ${tableCss}
 
 /** A page about two tests or more as a file of its own, with the team's branding. `named` is its title after climbOS or the company. */
 export function pairFile(a: Run, named: string, body: string, brand?: Brand | null) {
-  const color = brand && /^#[0-9a-fA-F]{6}$/.test(brand.color) ? `:root{--accent:light-dark(${brand.color},color-mix(in oklab,${brand.color} 55%,#fff));--wash:${brand.color}}` : "";
-  const top = brand ? `<div class=brand>${brand.logo ? `<img alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b>${e(brand.company)}</b>`}</div>` : "", foot = brand ? [brand.footer || brand.company, brand.website].filter(Boolean).map(e).join(" · ") : `Made with climbOS · © ${new Date(a.date).getUTCFullYear()} Space Cherries LLC. All rights reserved.`;
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(`${brand?.company ?? "climbOS"}${named}`)}</title><style>${vars}${figureCss}${pageCss}${versusCss}${versusManyCss}${color}</style></head><body class=rp><main class=rf>${top}${body}<footer>${foot}</footer></main></body></html>`;
+  const own = brandParts(brand, { beside: named.replace(/^:? /, "").replace(/^./, (c) => c.toUpperCase()), made: `Made with climbOS · © ${new Date(a.date).getUTCFullYear()} Space Cherries LLC. All rights reserved.` });
+  return standAlone(`${brand?.company ?? "climbOS"}${named}`, `${vars}${figureCss}${pageCss}${versusCss}${versusManyCss}`, `<body class=rp>${own.bar}<main class=rf>${own.head}${own.intro}${body}${own.button}<footer>${own.foot}</footer></main></body>`, own);
 }
 /** The comparison as a file of its own. */
 export function versusHtml(first: Run, second: Run, relation: Relation, given: { brand?: Brand | null; face?: FaceSource; /** More sides, in order. */ more?: Run[] } & VersusOptions = {}) {

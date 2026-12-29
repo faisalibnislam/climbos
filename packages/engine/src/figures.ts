@@ -327,7 +327,8 @@ const pair = (a: string, b: string) => (a || b ? `<div class=rf-pair>${a}${b}</d
 /** The overview as a page of its own, for the Mac app. */
 export const overviewPage = (run: Run, from?: FaceSource, picture?: PictureSource) => `<!DOCTYPE html><html lang=en><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>Overview</title><style>${vars}${figureCss}body{margin:0;padding:24px 24px 48px;background:var(--bg);font:14px/1.5 Inter,-apple-system,sans-serif;color:var(--text)}.rf{max-width:980px}</style>${overview(run, from, picture)}`;
 
-const palette = { text: ["#161815", "#ecf0e8"], muted: ["#62635f", "#a0a59c"], line: ["#dededc", "#343831"], fill: ["#f4f5f1", "#1f231c"], bg: ["#fff", "#171a15"], accent: ["#4d6043", "#b3e273"], wash: ["#94c256", "#a2d462"], land: ["#b1e86b", "#a2d462"], good: ["#5c8f2c", "#a2d462"], mid: ["#8d8f88", "#858b7f"], bad: ["#c8385a", "#f07f98"], warn: ["#b3560f", "#f5a66a"], on: ["#fff", "#171a15"] };
+/** Each color on a light page and on a dark one. */
+export const palette = { text: ["#161815", "#ecf0e8"], muted: ["#62635f", "#a0a59c"], line: ["#dededc", "#343831"], fill: ["#f4f5f1", "#1f231c"], bg: ["#fff", "#171a15"], accent: ["#4d6043", "#b3e273"], wash: ["#94c256", "#a2d462"], land: ["#b1e86b", "#a2d462"], good: ["#5c8f2c", "#a2d462"], mid: ["#8d8f88", "#858b7f"], bad: ["#c8385a", "#f07f98"], warn: ["#b3560f", "#f5a66a"], on: ["#fff", "#171a15"] };
 /** The colors, on whatever the page picks. They follow its color-scheme, so an app's own theme switch works too. */
 export const colorsOn = (selector: string) => `${selector}{${Object.entries(palette).map(([k, [light, dark]]) => `--${k}:light-dark(${light},${dark})`).join(";")}}`;
 export const vars = `:root{color-scheme:light dark}${colorsOn(":root")}@media print{:root{color-scheme:light}}`;

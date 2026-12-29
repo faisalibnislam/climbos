@@ -7,6 +7,7 @@ import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from
 import { budget, spend } from "./bodies";
 import { member, note } from "./access";
 import { fail, randomToken } from "./lib";
+import { accessSaid, isOver, opens } from "./linkRules";
 import { brandOf } from "./shares";
 import { calledIn } from "./named";
 import { outside } from "./names";
@@ -14,7 +15,7 @@ import { outside } from "./names";
 /** Reports a portal lists, newest first. */
 const LISTED = 100;
 
-async function folderIn(ctx: QueryCtx | MutationCtx, team: Id<"teams">, id: string) {
+export async function folderIn(ctx: QueryCtx | MutationCtx, team: Id<"teams">, id: string) {
   const known = ctx.db.normalizeId("folders", id), f = known && (await ctx.db.get(known));
   if (!f || f.team !== team) fail("not_found", "That folder is gone.");
   return f;
@@ -26,7 +27,7 @@ export const of = internalQuery({
   handler: async (ctx, args) => {
     const { team } = await member(ctx, args.token, args.team, "viewer"), f = await folderIn(ctx, team._id, args.folder);
     const p = await ctx.db.query("portals").withIndex("by_folder", (q) => q.eq("folder", f._id)).first();
-    return p ? { portal: p.token, host: team.domain?.verified ? team.domain.host : null, createdAt: p.createdAt } : null;
+    return p ? { portal: p.token, host: team.domain?.verified ? team.domain.host : null, createdAt: p.createdAt, access: accessSaid(p.access) } : null;
   },
 });
 export const create = internalMutation({
@@ -53,13 +54,19 @@ export const revoke = internalMutation({
 });
 
 /** The public page: the folder's name, the team's branding, and its shared reports. Nothing about cost or people. */
+export async function opened(ctx: QueryCtx, portal: string, host: string | null) {
+  const p = await ctx.db.query("portals").withIndex("by_token", (q) => q.eq("token", portal)).unique();
+  const [team, folder] = p ? [await ctx.db.get(p.team), await ctx.db.get(p.folder)] : [null, null];
+  // A team's own address shows that team's pages and nobody else's.
+  return !p || isOver(p.access) || !team || team.deletedAt || !folder || folder.team !== team._id || (host && (team.domain?.host !== host || !team.domain.verified)) ? null : { p, team, folder };
+}
 export const view = internalQuery({
-  args: { portal: v.string(), host: v.union(v.string(), v.null()) },
+  args: { portal: v.string(), host: v.union(v.string(), v.null()), pass: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    const p = await ctx.db.query("portals").withIndex("by_token", (q) => q.eq("token", args.portal)).unique();
-    const [team, folder] = p ? [await ctx.db.get(p.team), await ctx.db.get(p.folder)] : [null, null];
-    // A team's own address shows that team's pages and nobody else's.
-    if (!p || !team || team.deletedAt || !folder || folder.team !== team._id || (args.host && (team.domain?.host !== args.host || !team.domain.verified))) return null;
+    const found = await opened(ctx, args.portal, args.host);
+    if (!found) return null;
+    const { p, team, folder } = found;
+    if (!(await opens(args.portal, p.access, args.pass))) return { locked: true as const, brand: await brandOf(ctx, team) };
     // Newest first, however many tests the folder has: the page lists the latest shared reports.
     const reports = [];
     const room = budget(12_000_000);
@@ -69,8 +76,11 @@ export const view = internalQuery({
       spend(room, r);
       if (r.deletedAt || r.team !== team._id || r.status !== "finished") continue;
       const s = (await ctx.db.query("shares").withIndex("by_run", (q) => q.eq("run", r._id)).take(20)).find((x) => !x.study);
-      if (s) reports.push({ share: s.token, host: await calledIn(ctx, r.team, r.host), date: r.date, score: r.condition ? null : (r.score ?? null), headline: (await outside(ctx, r)).headline ?? "", quick: r.kind === "quick", /** On a saved copy of the website. */ copy: Boolean(r.copy), audience: r.audience?.name ?? null });
+      if (!s || isOver(s.access)) continue;
+      // A report with a password of its own keeps to itself what it found: this page would say it to people who only have this one's.
+      const locked = s.access?.lock !== undefined;
+      reports.push({ locked, share: s.token, host: await calledIn(ctx, r.team, r.host), date: r.date, score: r.condition || locked ? null : (r.score ?? null), headline: locked ? "" : ((await outside(ctx, r)).headline ?? ""), quick: r.kind === "quick", /** On a saved copy of the website. */ copy: Boolean(r.copy), audience: locked ? null : (r.audience?.name ?? null) });
     }
-    return { folder: folder.name, brand: await brandOf(ctx, team), reports, /** The folder has older tests that weren't looked at. */ more: room.more };
+    return { folder: folder.name, brand: await brandOf(ctx, team), reports, download: p.access?.download === true, /** The folder has older tests that weren't looked at. */ more: room.more };
   },
 });

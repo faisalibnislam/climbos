@@ -116,6 +116,26 @@ export const readable = (ground: string): "#161815" | "#ffffff" => (contrast("#1
 /** The first color with this share of the second in it, for quiet words and thin lines that fit both. */
 export const mix = (a: string, b: string, share: number) => `#${[1, 3, 5].map((i) => { const [x, y] = [a, b].map((c) => parseInt(c.slice(i, i + 2), 16)) as [number, number]; return Math.round(x + (y - x) * share).toString(16).padStart(2, "0"); }).join("")}`;
 
+/** Under this a logo can't be told from what it stands on. */
+const SHOWS = 2;
+/** The logo for this ground, where it shows: as the team chose, else with or without the white plate. Null for the name instead. `colored` is a header in the team's color. */
+export function logoOn(b: { pictures: Partial<Record<Picture, string>>; drawn: Partial<Record<Picture, Drawn>> }, { logo }: Look, ground: string, colored: boolean): { src: string; plate: boolean; known?: Drawn } | null {
+  if (logo.show === "name") return null;
+  const light: Picture = logo.show, dark: Picture = logo.show === "wide" ? "wideDark" : "squareDark";
+  const on = (surface: string, plate: boolean) => {
+    for (const picture of readable(surface) === "#ffffff" ? [dark, light] : [light, dark]) {
+      const src = b.pictures[picture], known = b.drawn[picture], shade = known ? known.shade : picture === dark ? "#ffffff" : "#161815";
+      if (src && (!shade || contrast(shade, surface) >= SHOWS)) return { src, plate, known };
+    }
+    return null;
+  };
+  // The plate is there for a header in a color. On white or on the paper it would only be a box, unless nothing else shows the logo.
+  const bare = () => on(ground, false), plated = () => (ground === "#ffffff" ? null : on("#ffffff", true));
+  return logo.plate && colored ? (plated() ?? bare()) : (bare() ?? plated());
+}
+/** A color for words that everyone must be able to read, as quiet as it can be. */
+export const quietOn = (paper: string, ink: string) => [mix(ink, paper, 0.3), ink].find((c) => contrast(c, paper) >= 4.5) ?? readable(paper);
+
 const AFTER = { serif: ["Georgia", "Times New Roman", "serif"], sans: ["Arial", "Helvetica", "sans-serif"], mono: ["Courier New", "Courier", "monospace"] } as const;
 /** A CSS font-family with what to use where the font doesn't load, as in Gmail and Outlook. `usual` is the family the medium uses by itself, and `own` the name of the team's file. In single quotes, so it fits a style attribute. */
 export const stack = (font: FontId, usual: string, own?: string): string => {

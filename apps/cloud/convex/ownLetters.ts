@@ -1,7 +1,7 @@
 // The four emails that people outside climbOS get in a team's own name: a client's new report, the yes to an audit someone asked for, the audit when it is ready, and the yes to hearing about requests.
 // One place for the emails that are sent, the preview in Settings and "Send me a test". Without a look and words of its own a team's emails are those of letters.ts.
 // Tables, `bgcolor` and widths on pictures, since Outlook on Windows knows no max-width, round corners or background pictures, and a named font behind each one that is loaded, since Gmail and Outlook load none.
-import { type BLANKS, contrast, type EmailKind, fill, fontName, FONTS, type Look, mix, type Picture, readable, SOCIAL, stack, tidy, type Wording } from "@climbos/engine/brand";
+import { type BLANKS, contrast, type EmailKind, fill, fontName, FONTS, logoOn, type Look, mix, quietOn, readable, SOCIAL, stack, tidy, type Wording } from "@climbos/engine/brand";
 import { cut } from "./cut";
 import { clientLetter, esc, ownButton, p, page, paragraphs, peekOf, SANS, SERIF, visitorLetter } from "./letters";
 import type { Dress } from "./looks";
@@ -90,26 +90,8 @@ function fontsOf(b: MailBrand, look: Look) {
   };
 }
 
-/** Under this a logo can't be told from what it stands on. */
-const SHOWS = 2, WIDEST = 420;
-/** The logo for this ground, where it shows: as the team chose, else with or without the white plate. Null for the name instead. */
-function logoOn(b: MailBrand, { logo }: Look, ground: string, colored: boolean) {
-  if (logo.show === "name") return null;
-  const light: Picture = logo.show, dark: Picture = logo.show === "wide" ? "wideDark" : "squareDark";
-  const on = (surface: string, plate: boolean) => {
-    for (const picture of readable(surface) === "#ffffff" ? [dark, light] : [light, dark]) {
-      const src = b.pictures[picture], known = b.drawn[picture], shade = known ? known.shade : picture === dark ? "#ffffff" : "#161815";
-      if (src && (!shade || contrast(shade, surface) >= SHOWS)) return { src, plate, known };
-    }
-    return null;
-  };
-  // The plate is there for a header in a color. On white or on the paper it would only be a box, unless nothing else shows the logo.
-  const bare = () => on(ground, false), plated = () => (ground === "#ffffff" ? null : on("#ffffff", true));
-  return logo.plate && colored ? (plated() ?? bare()) : (bare() ?? plated());
-}
-
-/** A color for words that everyone must be able to read, as quiet as it can be. */
-const quietOn = (paper: string, ink: string) => [mix(ink, paper, 0.3), ink].find((c) => contrast(c, paper) >= 4.5) ?? readable(paper);
+/** How wide a logo may get. */
+const WIDEST = 420;
 const lines = (s: string) => esc(s).replace(/\n/g, "<br>");
 
 function dressed({ kind, m, own, words, simulated }: Say, look: Look): string {

@@ -1,7 +1,8 @@
 // The page around a result that is one page without scripts: for a PDF, a file and a shared link. The critics and the desk tools use it.
 import { escapeHtml as e, figureCss, vars } from "./figures.ts";
-import { MARK, pageLook } from "./look.ts";
-import { brandCss, pageCss, type Brand } from "./report.ts";
+import { type Brand, brandParts, standAlone } from "./brand-page.ts";
+import { pageLook } from "./look.ts";
+import { pageCss } from "./report.ts";
 
 export type PageOptions = { brand?: Brand | null; /** Printed: without the bar and on white. */ pdf?: boolean; timeZone?: string; /** Whose AI made it, when it wasn’t climbOS’s own Claude. */ model?: string };
 /** The advice on top, points with quotes, and steps after the first. */
@@ -22,8 +23,7 @@ export const pageFirst = (v: { do_first: string; why: string; next: readonly str
  * `made` gets the names to use instead.
  */
 export function framedPage(p: { title: string; kind: string; under: string; date: number; css?: string; main: (made: { maker: string; model: string }) => string }, o: PageOptions = {}): string {
-  const { brand } = o, day = pageDay(p.date, o.timeZone), logo = brand ? (brand.logo ? `<img alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b>${e(brand.company)}</b>`) : "", bar = o.pdf ? "" : `<div class=rp-bar>${logo || `${MARK}<b>climbOS</b>`}<span>${e(p.title)}, ${day}</span></div>`;
-  const main = `${brand && o.pdf ? `<div class=brand>${logo}</div>` : ""}<h1>${e(p.title)}</h1><p class=muted>${e(p.under)}</p>${p.main({ maker: brand?.company ?? "climbOS", model: brand ? "An AI model" : o.model ?? "Claude" })}`;
-  const foot = brand ? [brand.footer || brand.company, brand.website].filter(Boolean).map(e).join(" · ") : `Made with climbOS · © ${new Date(p.date).getUTCFullYear()} Space Cherries LLC. All rights reserved.`;
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(`${p.title}: ${p.kind}`)}</title><style>${vars}${figureCss}${pageCss}${o.pdf ? "" : pageLook}${css}${p.css ?? ""}${brandCss(brand)}</style></head><body class=rp>${bar}<main class=rf>${main}<footer>${foot}</footer></main></body></html>`;
+  const { brand } = o, own = brandParts(brand, { beside: `${p.title}, ${pageDay(p.date, o.timeZone)}`, bar: !o.pdf, land: true, made: `Made with climbOS · © ${new Date(p.date).getUTCFullYear()} Space Cherries LLC. All rights reserved.` });
+  const main = `${own.head}${own.intro}<h1>${e(p.title)}</h1><p class=muted>${e(p.under)}</p>${p.main({ maker: brand?.company ?? "climbOS", model: brand ? "An AI model" : o.model ?? "Claude" })}${own.button}`;
+  return standAlone(`${p.title}: ${p.kind}`, `${vars}${figureCss}${pageCss}${o.pdf ? "" : pageLook}${css}${p.css ?? ""}`, `<body class=rp>${own.bar}<main class=rf>${main}<footer>${own.foot}</footer></main></body>`, own);
 }

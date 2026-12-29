@@ -7,7 +7,7 @@ import { kindOf } from "./kinds/index.ts";
 import { readSeries } from "./more.ts";
 import { outOfPatience, seriesActs } from "./moreActs.ts";
 import { cutText, graphemes, PLACE, POST_LIMITS, readPost } from "./post.ts";
-import type { Brand } from "./report.ts";
+import type { Brand } from "./brand-page.ts";
 import { feedActs } from "./social.ts";
 import { completed, hostOf, isComplete, madeSince, pagesSeen, type Persona, type Run, type Setup, type Visit } from "./types.ts";
 import { pairFile } from "./versus.ts";

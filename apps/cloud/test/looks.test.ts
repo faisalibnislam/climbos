@@ -4,7 +4,7 @@ import { BLANKS_OF, EMAILS, LIMITS, PICTURES, usualLook } from "@climbos/engine/
 import type { Id } from "../convex/_generated/dataModel";
 import { internal as i } from "../convex/_generated/api";
 import { DAY } from "../convex/lib";
-import { at, join, NOW, said, settings, start, type T, type Who } from "./reviews";
+import { at, done, join, NOW, said, settings, start, type T, type Who } from "./reviews";
 
 beforeEach(() => { vi.useFakeTimers({ now: NOW }); Object.assign(process.env, settings); });
 afterEach(() => { vi.useRealTimers(); });
@@ -202,4 +202,28 @@ test("a deleted team's files and words are erased with it, and nobody else's", a
   expect(await t.run((c) => c.db.get(ann.team))).toBeNull();
   for (const f of files.ann) expect(await there(t, f)).toBe(false); for (const f of files.bob) expect(await there(t, f)).toBe(true);
   expect(await t.run(async (c) => (await c.db.query("wordings").collect()).map((w) => w.subject))).toEqual(["bob"]);
+});
+
+test("whoever has a link gets the team's icon and preview picture, and nobody else's", async () => {
+  const t = start(), ann = await team(t), eve = await team(t, "eve@x.test"), r = await done(t, ann), { share } = await t.mutation(i.reviews.share, { ...r, on: true }), asked = (picture: "icon" | "preview", of = share!, host: string | null = null) => t.query(i.shares.picture, { share: of, host, picture });
+  expect(await asked("icon")).toBeNull();
+  const files = { square: await file(t), preview: await file(t), icon: await file(t) }, url = (id: Id<"_storage">) => t.run((c) => c.storage.getUrl(id));
+  await t.mutation(i.looks.setPicture, { ...at(ann), picture: "square", file: files.square }); expect(await asked("icon")).toBe(await url(files.square)); expect(await asked("preview")).toBeNull();
+  for (const picture of ["icon", "preview"] as const) { await t.mutation(i.looks.setPicture, { ...at(ann), picture, file: files[picture] }); expect(await asked(picture)).toBe(await url(files[picture])); }
+  // What a desk tool made, and a test's report, have it too.
+  await t.run(async (c) => { await c.db.insert("works", { team: ann.team, uuid: "w1", tool: "voice", title: "x", status: "done", by: ann.user, createdAt: 1, share: "w".repeat(32) } as never); await c.db.insert("works", { team: ann.team, uuid: "w2", tool: "voice", title: "x", status: "working", by: ann.user, createdAt: 1, share: "v".repeat(32) } as never); });
+  expect(await asked("icon", "w".repeat(32))).toBe(await url(files.icon)); expect(await asked("icon", "v".repeat(32))).toBeNull(); expect(await asked("icon", "n".repeat(32))).toBeNull();
+  // On a team's own address only that team's links answer.
+  await t.run((c) => c.db.patch(eve.team, { domain: { host: "eve.example", verified: true, checkedAt: 1 } })); expect(await asked("icon", share!, "eve.example")).toBeNull();
+  await t.run((c) => c.db.patch(ann.team, { domain: { host: "ann.example", verified: true, checkedAt: 1 } })); expect(await asked("icon", share!, "ann.example")).toBe(await url(files.icon));
+  await t.mutation(i.teams.setBranding, { ...at(ann), ...branding, on: false }); expect(await asked("icon")).toBeNull();
+});
+
+test("after the last day of a review or a result its link gives no picture of the team either", async () => {
+  const t = start(), ann = await team(t), r = await done(t, ann), { share } = await t.mutation(i.reviews.share, { ...r, on: true }), icon = (of: string) => t.query(i.shares.picture, { share: of, host: null, picture: "icon" });
+  await t.mutation(i.looks.setPicture, { ...at(ann), picture: "icon", file: await file(t) });
+  await t.run(async (c) => { await c.db.insert("works", { team: ann.team, uuid: "w1", tool: "voice", title: "x", status: "done", by: ann.user, createdAt: 1, share: "w".repeat(32), access: { last: { day: "2026-01-01", zone: "UTC", until: 1 } } } as never); });
+  expect(await icon(share!)).toBeTruthy(); expect(await icon("w".repeat(32))).toBeNull();
+  await t.run(async (c) => { const x = (await c.db.query("reviews").collect())[0]!; await c.db.patch(x._id, { access: { last: { day: "2026-01-01", zone: "UTC", until: 1 } } }); });
+  expect(await icon(share!)).toBeNull();
 });

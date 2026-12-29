@@ -13,6 +13,8 @@ export const drawn = { width: v.number(), height: v.number(), shade: v.optional(
 export const scope = v.union(v.literal("runs:read"), v.literal("runs:write"), v.literal("branding:read"), /** Only to hand in audit requests and follow them (intake.ts). */ v.literal("requests:write"));
 export const webhookEvent = v.union(v.literal("run.finished"), v.literal("run.paused"), v.literal("run.failed"), v.literal("grade.dropped"),
   v.literal("request.confirm"), v.literal("request.checked"), v.literal("request.ready"), v.literal("request.failed"));
+/** What a shared link asks of whoever opens it (linkRules.ts). `lock` is the password as hashPassword keeps it; `last` the last day, the zone it was picked in, and the moment it ends there. */
+export const linkAccess = v.object({ lock: v.optional(v.string()), last: v.optional(v.object({ day: v.string(), zone: v.string(), until: v.number() })), /** Whether a PDF can be had from it. */ download: v.optional(v.boolean()) });
 /** Whether a visitor is asked for a detail. */
 export const asked = v.union(v.literal("no"), v.literal("optional"), v.literal("needed"));
 /** How audits asked for on another website are handled: one set for each connection. */
@@ -589,7 +591,7 @@ export default defineSchema({
   reviews: defineTable({
     team: v.id("teams"), uuid: v.string(), title: v.string(), kind: reviewKind, /** The project it belongs to, if any. */ host: v.optional(v.string()), seats: v.array(v.string()),
     status: v.union(v.literal("new"), v.literal("working"), v.literal("done"), v.literal("stopped")), /** Who runs it now, and until when nobody else may. */ hold: v.optional(v.object({ id: v.string(), until: v.number() })), error: v.optional(v.string()),
-    answered: v.number(), /** What to do first, for the list. */ first: v.optional(v.string()), /** Nobody when an API key made it. */ by: v.optional(v.id("users")), createdAt: v.number(), doneAt: v.optional(v.number()), /** Its link, while it is shared, and since when. */ share: v.optional(v.string()), sharedAt: v.optional(v.number()),
+    answered: v.number(), /** What to do first, for the list. */ first: v.optional(v.string()), /** Nobody when an API key made it. */ by: v.optional(v.id("users")), createdAt: v.number(), doneAt: v.optional(v.number()), /** Its link, while it is shared, and since when. */ share: v.optional(v.string()), sharedAt: v.optional(v.number()), access: v.optional(linkAccess),
     /** The chat app that does it now or did it last, and its job (chatHeld.ts), as with works. */ chat: v.optional(v.string()), job: v.optional(v.string()), /** Everybody whose AI had a part in it, "climbOS" for its own Claude, once a chat app is one of them. */ made: v.optional(v.array(v.string())),
     /** Parts that come after the advice and aren't there yet. The review is done without them, and only these are asked for once more. */ left: v.optional(v.array(v.string())),
     /** How many changes it asks for and how many are settled. Missing in reviews from before marks, until the first one. */ points: v.optional(v.object({ of: v.number(), done: v.number(), later: v.number(), no: v.number() })),
@@ -609,7 +611,7 @@ export default defineSchema({
     team: v.id("teams"), uuid: v.string(), tool: workTool, title: v.string(), /** The project it belongs to, if any. */ host: v.optional(v.string()),
     status: v.union(v.literal("new"), v.literal("working"), v.literal("done"), v.literal("stopped")), /** Who runs it now, and until when nobody else may. */ hold: v.optional(v.object({ id: v.string(), until: v.number() })), error: v.optional(v.string()),
     /** The chat app that does it, or did, on the plan of whoever asked. */ chat: v.optional(v.string()), /** Its job (chatHeld.ts), which has the hold until it ends. */ job: v.optional(v.string()),
-    /** What it says first, for the list. */ first: v.optional(v.string()), /** Nobody when an API key made it. */ by: v.optional(v.id("users")), createdAt: v.number(), doneAt: v.optional(v.number()), /** Its link, while it is shared, and since when. */ share: v.optional(v.string()), sharedAt: v.optional(v.number()),
+    /** What it says first, for the list. */ first: v.optional(v.string()), /** Nobody when an API key made it. */ by: v.optional(v.id("users")), createdAt: v.number(), doneAt: v.optional(v.number()), /** Its link, while it is shared, and since when. */ share: v.optional(v.string()), sharedAt: v.optional(v.number()), access: v.optional(linkAccess),
   }).index("by_uuid", ["uuid"]).index("by_team", ["team", "createdAt"]).index("by_tool", ["team", "tool", "createdAt"]).index("by_site", ["team", "host", "createdAt"]).index("by_share", ["share"])
     .index("by_site_tool", ["team", "host", "tool", "createdAt"]).index("by_site_by", ["team", "host", "tool", "by"]).index("by_team_share", ["team", "share"]),
   /** "ask", "material", "body" and "choices", each as JSON. */
@@ -622,12 +624,15 @@ export default defineSchema({
   briefs: defineTable({ team: v.id("teams"), host: v.string(), body: v.string(), by: v.optional(v.id("users")), updatedAt: v.number(), draftedAt: v.optional(v.number()), error: v.optional(v.string()), hold: v.optional(v.object({ id: v.string(), until: v.number() })), /** The chat app that drafts or drafted it, and its job, as with works. */ chat: v.optional(v.string()), job: v.optional(v.string()) }).index("by_team_host", ["team", "host"]),
 
   shares: defineTable({ team: v.id("teams"), run: v.id("runs"), token: v.string(), by: v.optional(v.id("users")), createdAt: v.number(), /** A link to the combined report of a study; `run` is its first test. */ study: v.optional(v.string()),
-    /** The report parts the link shows (see REPORT_PARTS in the engine). All of them when missing. */ parts: v.optional(v.array(v.string())), /** Of a battle: competitors are called “Competitor A” on the page, and no picture of them is shown. */ hidesNames: v.optional(v.boolean()) })
+    /** The report parts the link shows (see REPORT_PARTS in the engine). All of them when missing. */ parts: v.optional(v.array(v.string())), /** Of a battle: competitors are called “Competitor A” on the page, and no picture of them is shown. */ hidesNames: v.optional(v.boolean()), access: v.optional(linkAccess) })
     .index("by_token", ["token"]).index("by_run", ["run"]).index("by_study", ["study"]).index("by_team", ["team", "createdAt"]),
 
   /** A client's page: every shared report in one folder, behind one revocable link. Branded like the reports. */
-  portals: defineTable({ team: v.id("teams"), folder: v.id("folders"), token: v.string(), by: v.id("users"), createdAt: v.number() })
+  portals: defineTable({ team: v.id("teams"), folder: v.id("folders"), token: v.string(), by: v.id("users"), createdAt: v.number(), access: v.optional(linkAccess) })
     .index("by_token", ["token"]).index("by_folder", ["folder"]).index("by_team", ["team"]),
+
+  /** PDFs made for people who opened a shared link, kept for a day (links.ts). `hash` stands for all that is in one. */
+  linkFiles: defineTable({ team: v.id("teams"), link: v.string(), hash: v.string(), file: v.id("_storage"), until: v.number() }).index("by_link", ["link", "hash"]).index("by_until", ["until"]).index("by_file", ["file"]),
 
   /** A smart search someone kept. When new reports finish, the free candidate search runs again and new matches ring the bell. */
   savedSearches: defineTable({

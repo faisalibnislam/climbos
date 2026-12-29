@@ -56,7 +56,7 @@ export function WorkPage<Ask, Material, Body>(p: Page<Ask, Material, Body>) {
       </Scroll>
       {sheet === "rename" && <RenameSheet title="Rename result" name={r.title} save={renameWork(team, id)} onClose={() => setSheet(null)} />}
       <DeleteAsk what="result" open={sheet === "delete"} drop={dropWork(team, id)} onClose={() => setSheet(null)} onDone={() => router.push(resultsHref(tool))} />
-      {sheet === "share" && <ShareSheet what="result" sees={p.sees} note={p.unseen?.(w)} share={r.share} busy={shares.busy} error={shares.error} onClose={() => setSheet(null)} turn={(on) => void shares.act(async () => { await call("desk.share", { team, uuid: id, on }); refresh("desk.get"); })} />}
+      {sheet === "share" && <ShareSheet what="result" of={{ kind: "work", id }} sees={p.sees} note={p.unseen?.(w)} share={r.share} busy={shares.busy} error={shares.error} onClose={() => setSheet(null)} turn={(on) => void shares.act(async () => { await call("desk.share", { team, uuid: id, on }); refresh("desk.get"); })} />}
     </>
   );
 }
