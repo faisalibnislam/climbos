@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { steady, type Claimed } from "@climbos/cloud/host/hosted";
 import { reportError } from "@climbos/errors/node";
 import { Lender, type FromTest, type ToTest } from "./apart.ts";
+import { browserEnv } from "./browser.ts";
 import type { Cloud } from "./gateway.ts";
 import type { Reach } from "./net.ts";
 import { claim } from "./worker.ts";
@@ -14,11 +15,14 @@ import { claim } from "./worker.ts";
 const MARK = "CLIMBOS_TEST";
 /**
  * A process for one test, started the way this one was. It knows what the runner knows, but for the secret only the web server needs, and nothing stands on its command line.
+ * Secrets reach it in a message: what a process starts with can be read by others on the machine, and is handed on to all it starts before its own first line runs.
  * `mark` is in its environment and so in that of everything it starts, its browsers included. A small space for new values keeps it at 205 MB in place of 254, measured before it plays.
  */
 export function start(mark: string, execArgv = process.execArgv, own: NodeJS.ProcessEnv = process.env): ChildProcess {
-  const { RENDER_SECRET: _, ...env } = own;
-  return fork(fileURLToPath(new URL("./child.ts", import.meta.url)), [], { execArgv: [...execArgv, "--max-semi-space-size=2"], env: { ...env, [MARK]: mark }, stdio: ["ignore", "inherit", "inherit", "ipc"] });
+  const { RENDER_SECRET: _, ...env } = own, open = browserEnv(env), know = Object.fromEntries(Object.entries(env).filter((x): x is [string, string] => x[1] !== undefined && !(x[0] in open)));
+  const child = fork(fileURLToPath(new URL("./child.ts", import.meta.url)), [], { execArgv: [...execArgv, "--max-semi-space-size=2"], env: { ...open, [MARK]: mark }, stdio: ["ignore", "inherit", "inherit", "ipc"] });
+  child.send({ know } satisfies ToTest, () => {});
+  return child;
 }
 /** Ends what a test that died left running. A browser ends by itself when nobody holds its line any more, but one that hangs wouldn't. Only Linux says what is in a process's environment. */
 export async function endLeft(mark: string, proc = "/proc") {

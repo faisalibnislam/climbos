@@ -133,8 +133,13 @@ async function readPage(address: string, { headers, method = "GET", body: sent, 
   return await within(seconds, stop, async (signal) => {
     const began = performance.now(), url = new URL(address), secure = url.protocol === "https:", host = url.hostname.replace(/^\[|\]$/g, ""), port = Number(url.port || (secure ? 443 : 80));
     if (!/^https?:$/.test(url.protocol) || !portAllowed(port)) throw new NotOpened();
-    const plain = await connect(await resolve(url.hostname, reach), port), socket = secure ? tls.connect({ socket: plain, host, servername: net.isIP(host) ? undefined : host }) : plain;
-    if (signal.aborted) { plain.destroy(); throw signal.reason as Error; }
+    const plain = await connect(await resolve(url.hostname, reach), port), letGo = () => plain.destroy();
+    if (signal.aborted) { letGo(); throw signal.reason as Error; }
+    // Node 26 now and then drops a request that is given a line whose lock isn't closed yet, most often the first of a process. So the lock comes first.
+    signal.addEventListener("abort", letGo, { once: true });
+    const socket = secure ? await new Promise<net.Socket>((done, fail) => { const early = () => fail(new Error("The site ended the connection.")), s = tls.connect({ socket: plain, host, servername: net.isIP(host) ? undefined : host }, () => { s.off("error", fail).off("close", early); done(s); }); s.once("error", fail).once("close", early); }) : plain;
+    signal.removeEventListener("abort", letGo);
+    if (signal.aborted) { letGo(); throw signal.reason as Error; }
     return await new Promise<Sent>((done, fail) => {
       const r = (secure ? https : http).request({ createConnection: () => socket, method, path: url.pathname + url.search, headers: { accept: "*/*", ...headers, "accept-encoding": "gzip,deflate,br", host: url.host }, signal }, (a) => {
         const first = performance.now() - began, status = a.statusCode ?? 0, cookies = a.headers["set-cookie"] ?? [], body: Buffer[] = [];

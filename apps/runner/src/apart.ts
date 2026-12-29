@@ -21,7 +21,7 @@ export type Way = "site" | "check" | "page" | "pages" | "enters";
 /** `longest` is how long it may take, in milliseconds. `keys` are the team's own for the websites it reads, by the address that was asked for: a reader can't ask the cloud for them itself. */
 export type Reading = { [W in Way]: { way: W; of: Parameters<Looks[W]> } }[Way] & { reach: Reach; longest: number; keys: [host: string, key: Key][] };
 /** `how` is "late" for a turn that didn't come in time, and "no" when nothing is lent any more. */
-export type ToTest = { play: Order } | { read: Reading } | { stop: true } | { got: number; how: "yes" | "late" | "no" };
+export type ToTest = { /** The runner's secrets that this process may have. The first thing it hears. */ know: Record<string, string> } | { play: Order } | { read: Reading } | { stop: true } | { got: number; how: "yes" | "late" | "no" };
 
 type Lent = { give: () => void; drawn?: () => void };
 /** The machine's own two lines for work that goes one at a time. */

@@ -90,8 +90,10 @@ describe("a test in a process of its own", () => {
         const child = children.at(-1)!;
         await until(() => under(child.pid!).some((p) => /webkit/i.test(p.command)));
         // Everything of every process it started, with what stands in their environments.
-        const started = under(child.pid!).slice(1), environments = execFileSync("ps", ["eww", "-p", started.map((p) => p.pid).join(",")], { maxBuffer: 50_000_000 }).toString();
+        const started = under(child.pid!), environments = execFileSync("ps", ["eww", "-p", started.map((p) => p.pid).join(",")], { maxBuffer: 50_000_000 }).toString();
         expect(environments).toContain("CLIMBOS_TEST="); expect(environments).not.toContain(signs); expect(environments).not.toContain("WEB_BOT_AUTH_KEY"); expect(environments).not.toContain(key["x-climbos-access"]);
+        // Nor does anything else that is secret, this process itself included.
+        expect(environments).not.toMatch(/(RUNNER_SECRET|ANTHROPIC_API_KEY)=/);
         await until(() => c.busy === 0); await c.idle();
         expect([tests[0]!.status, tests[0]!.visits.size]).toEqual(["finished", 1]);
         // The visitor pressed a link, so these are more than the checks before the visit.

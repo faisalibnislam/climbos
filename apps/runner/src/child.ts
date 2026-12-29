@@ -8,12 +8,18 @@ import { startProxy } from "./net.ts";
 import { signerFrom } from "./sign.ts";
 import { Worker } from "./worker.ts";
 
-carryOn();
-startErrors({ app: "runner" }); // off until SENTRY_DSN is set
 // A terminal tells every process at once to stop. This one hears it from the runner, which waits until the test is handed over.
 for (const s of ["SIGTERM", "SIGINT"] as const) process.on(s, () => {});
 // When the machine has no memory left, Linux ends a test before it ends the runner. There is no such file on a Mac.
 try { writeFileSync("/proc/self/oom_score_adj", "500"); } catch { /* the runner goes on as well as it can */ }
+
+// Its secrets come first. Without a runner to give them there is nothing to do.
+const alone = () => process.exit(0);
+process.once("disconnect", alone);
+Object.assign(process.env, await new Promise<Record<string, string>>((go) => process.once("message", (m: ToTest) => go("know" in m ? m.know : {}))));
+process.off("disconnect", alone);
+carryOn();
+startErrors({ app: "runner" }); // off until SENTRY_DSN is set
 
 /** Signs the visits. Made here once, and then the key is out of reach of whatever this process starts: a browser is never given it either (browserEnv). */
 const signer = signerFrom(process.env);
@@ -56,7 +62,7 @@ process.on("message", (m: ToTest) => {
   if ("play" in m) { playing = play(m.play); playing.catch((e: unknown) => { console.error("test", m.play.test.uuid, e instanceof Error ? e.message : e); process.exit(1); }); }
   else if ("read" in m) { reading = true; read(m.read).catch((e: unknown) => { console.error("look", e instanceof Error ? e.message : e); process.exit(1); }); }
   else if ("stop" in m) void stop();
-  else heard(m);
+  else if ("got" in m) heard(m);
 });
 // The runner itself is gone, so nobody lends anything any more: the test goes back to the cloud. What is read is of no use to anyone then.
 process.on("disconnect", () => { if (reading) process.exit(0); void stop(); });
