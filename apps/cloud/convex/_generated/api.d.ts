@@ -54,6 +54,8 @@ import type * as journeys from "../journeys.js";
 import type * as keys from "../keys.js";
 import type * as letters from "../letters.js";
 import type * as lib from "../lib.js";
+import type * as linkRules from "../linkRules.js";
+import type * as links from "../links.js";
 import type * as listen from "../listen.js";
 import type * as localMcp from "../localMcp.js";
 import type * as looks from "../looks.js";
@@ -161,6 +163,8 @@ declare const fullApi: ApiFromModules<{
   keys: typeof keys;
   letters: typeof letters;
   lib: typeof lib;
+  linkRules: typeof linkRules;
+  links: typeof links;
   listen: typeof listen;
   localMcp: typeof localMcp;
   looks: typeof looks;

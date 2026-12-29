@@ -16,6 +16,7 @@ import { calledAll, calledIn, mustExist } from "./named";
 import { isNamed } from "./namedRules";
 import { hasRoom } from "./runs";
 import { reviewKind } from "./schema";
+import { accessSaid, isOver, opens, renewed, saidAccess } from "./linkRules";
 import { brandOf } from "./shares";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -58,7 +59,7 @@ async function found(ctx: Ctx, args: { token: string; team: Team; uuid: string }
   return { ...m, r };
 }
 /** A review of the team, whether or not it still has the tool. */
-async function owned(ctx: Ctx, args: { token: string; team: Team; uuid: string }, least: Role = "member", scope = needs(least)) {
+export async function owned(ctx: Ctx, args: { token: string; team: Team; uuid: string }, least: Role = "member", scope = needs(least)) {
   const m = await someone(ctx, args.token, args.team, least, scope), r = await ctx.db.query("reviews").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
   if (!r || r.team !== m.team._id) fail("not_found", "That review doesn’t exist.");
   return { ...m, r };
@@ -313,7 +314,7 @@ export const get = internalQuery({
     return { ...(await whole(ctx, r, all)), /** The review it follows, and whether that is still there. */ follows: before && { uuid: before.uuid, title: before.title, date: before.date, closed: before.closed.length, there: await stillThere(ctx, team._id, before.uuid) }, before: bodyOf(all, "before"), /** What still has to come after the advice, and whether somebody is at it. */ left: r.left ?? [], more: moreOf(r),
       marks: Object.fromEntries(Object.entries(marksIn(all)).map(([ref, { by: who, ...m }]) => [ref, { ...m, by: (who && names.get(who)) || null }])),
       /** What this person said of its points. */ useful: Object.fromEntries(Object.entries(read<Useful>(bodyOf(all, "useful"), {})).flatMap(([ref, v]) => { const mine = f.user && v[f.user._id]; return mine ? [[ref, mine === 1]] : []; })) as Record<string, boolean>,
-      /** What was asked of the critics, the oldest first. One without an answer is being answered. */ questions: await Promise.all(questions.map(async (q) => ({ chat: q.chat ?? null, job: await jobFor(ctx, f, q), id: q.id, critic: q.critic, point: q.point ?? null, question: q.question, answer: q.answer ?? null, by: (q.by && names.get(q.by)) || null, at: q.at }))), uuid: r.uuid, /** The chat app that does it now or did it last, and what it waits for while one does it. */ chat: r.chat ?? null, job: await jobFor(ctx, f, r), own: r.own ?? [], points: r.points ?? null, host: r.host ?? null, project: r.host ? await calledIn(ctx, team._id, r.host) : null, status: statusOf(r), error: r.error ?? null, by: by?.name || by?.email || null, share: r.share ? { share: r.share, host: team.domain?.verified ? team.domain.host : null } : null, mayDelete: mayDelete(f, r.by) };
+      /** What was asked of the critics, the oldest first. One without an answer is being answered. */ questions: await Promise.all(questions.map(async (q) => ({ chat: q.chat ?? null, job: await jobFor(ctx, f, q), id: q.id, critic: q.critic, point: q.point ?? null, question: q.question, answer: q.answer ?? null, by: (q.by && names.get(q.by)) || null, at: q.at }))), uuid: r.uuid, /** The chat app that does it now or did it last, and what it waits for while one does it. */ chat: r.chat ?? null, job: await jobFor(ctx, f, r), own: r.own ?? [], points: r.points ?? null, host: r.host ?? null, project: r.host ? await calledIn(ctx, team._id, r.host) : null, status: statusOf(r), error: r.error ?? null, by: by?.name || by?.email || null, share: r.share ? { share: r.share, host: team.domain?.verified ? team.domain.host : null, access: accessSaid(r.access) } : null, mayDelete: mayDelete(f, r.by) };
   },
 });
 const stillThere = async (ctx: Ctx, team: Id<"teams">, uuid: string) => (await ctx.db.query("reviews").withIndex("by_uuid", (q) => q.eq("uuid", uuid)).unique())?.team === team;
@@ -396,25 +397,35 @@ export const removeSite = internalMutation({
 });
 /** Turns the link of a finished review on or off. Viewers may share, as they may a report. */
 export const share = internalMutation({
-  args: { ...which, on: v.boolean() }, returns: v.object({ share: v.union(v.string(), v.null()), host: v.union(v.string(), v.null()) }),
+  args: { ...which, on: v.boolean() }, returns: v.object({ share: v.union(v.string(), v.null()), host: v.union(v.string(), v.null()), access: saidAccess }),
   handler: async (ctx, args) => {
     // Turning a link off works for a team that no longer has the tool.
     const { r, team } = args.on ? await found(ctx, args, "viewer", "runs:write") : await owned(ctx, args, "viewer", "runs:write"), host = team.domain?.verified ? team.domain.host : null;
     if (args.on && r.status !== "done") fail("invalid", "Share the review when it is done.");
-    const token = args.on ? r.share ?? randomToken(24) : undefined;
-    if (token !== r.share) await ctx.db.patch(r._id, { share: token, sharedAt: token ? Date.now() : undefined });
-    return { share: token ?? null, host };
+    // One whose last day is over gets a new address and keeps its password. One that is turned off forgets both.
+    const over = isOver(r.access), token = args.on ? (over ? undefined : r.share) ?? randomToken(24) : undefined;
+    const access = !token ? undefined : over ? renewed(r.access) : r.access;
+    if (token !== r.share) await ctx.db.patch(r._id, { share: token, sharedAt: token ? Date.now() : undefined, access });
+    return { share: token ?? null, host, access: accessSaid(access) };
   },
 });
 /** A link works for as long as it is on, whether or not the team still has the tool: somebody may have been sent it. */
-async function opened(ctx: QueryCtx, share: string, host: string | null) {
+export async function opened(ctx: QueryCtx, share: string, host: string | null) {
   const r = await ctx.db.query("reviews").withIndex("by_share", (q) => q.eq("share", share)).unique(), team = r ? await ctx.db.get(r.team) : null;
-  return r && r.status === "done" && team && !team.deletedAt && (!host || (team.domain?.host === host && team.domain.verified)) ? { r, team } : null;
+  return r && r.status === "done" && !isOver(r.access) && team && !team.deletedAt && (!host || (team.domain?.host === host && team.domain.verified)) ? { r, team } : null;
 }
-const link = { share: v.string(), host: v.union(v.string(), v.null()) };
-export const view = internalQuery({ args: link, handler: async (ctx, args) => { const f = await opened(ctx, args.share, args.host); return f && { ...(await whole(ctx, f.r, await parts(ctx, f.r._id))), brand: await brandOf(ctx, f.team) }; } });
+const link = { share: v.string(), host: v.union(v.string(), v.null()), pass: v.optional(v.string()) };
+export const view = internalQuery({
+  args: link,
+  handler: async (ctx, args) => {
+    const f = await opened(ctx, args.share, args.host), brand = f && (await brandOf(ctx, f.team));
+    if (!f) return null;
+    if (!(await opens(args.share, f.r.access, args.pass))) return { locked: true as const, brand };
+    return { ...(await whole(ctx, f.r, await parts(ctx, f.r._id))), brand, download: f.r.access?.download === true };
+  },
+});
 /** A link shows the owner's own screens. A rival's stays with the team. */
-export const sharedImage = internalQuery({ args: { ...link, name: v.string() }, handler: async (ctx, args) => { if (!args.name.startsWith("S")) return null; const f = await opened(ctx, args.share, args.host); return f && (await fileOf(ctx, f.r, args.name)); } });
+export const sharedImage = internalQuery({ args: { ...link, name: v.string() }, handler: async (ctx, args) => { if (!args.name.startsWith("S")) return null; const f = await opened(ctx, args.share, args.host); return f && (await opens(args.share, f.r.access, args.pass)) ? await fileOf(ctx, f.r, args.name) : null; } });
 
 // Erasing
 
