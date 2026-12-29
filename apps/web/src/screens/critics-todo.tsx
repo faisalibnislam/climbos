@@ -57,7 +57,7 @@ export function TodoPage() {
   const { team } = useApp(), { data, error } = useData("reviews.todo", { team }, 60_000), projects = (data?.projects ?? []).filter((p) => p.points.length || p.open), later = projects.flatMap((p) => { const points = p.points.filter((x) => x.later); return points.length ? [{ p, points }] : []; }), open = projects.filter((p) => p.open), none = Boolean(data) && !open.length && !later.length;
   return (
     <>
-      <PageHeader title="Still to do" subtitle={data ? `${plural(data.open, "open point")} from each project’s newest review` : "Open points from each project’s newest review"} />
+      <PageHeader title="Still to do" subtitle={data ? `${plural(data.open, "open point")}, from the newest review of each project` : "Open points from the newest review of each project"} />
       <Scroll center={none}>{!data ? (error ? <Notice text={error.message} /> : <Waiting text="Gathering what is open" />) : none ? <Empty icon="circle-check" title="Nothing is open" text="Points that critics ask you to change stand here until you mark them." /> : <div className="flex flex-col gap-5">
         {open.map((p) => { const points = p.points.filter((x) => !x.later); return points.length ? <Group key={p.host} p={p} points={points} level="h2" /> : <p key={p.host}><Link href={reviewHref(p.uuid)} className={textLink}>{p.name}</Link> has {plural(p.open, "open point")}.</p>; })}
         {later.length > 0 && <Card title="For later">{later.map(({ p, points }) => <Points key={p.host} p={p} points={points} />)}</Card>}
