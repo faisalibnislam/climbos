@@ -71,6 +71,11 @@ describe("a result", () => {
   test("of a page, the changes are what is copied", async () => {
     db.work = work({ host: "shop.example" }, { text: TEXT, ask: { form: "page", url: "https://shop.example/a" }, given: { opening: { now: "Hello,", around: "", options: [{ line: "Jackets for walkers", why: "x" }] } } }); await draw(<CopyPage id="w1" />); expect(said()).toContain("Headlines"); await press(/filler/, "Take"); await click("button", "Copy the changes"); expect(clip).toEqual(["1. Take out the filler\nNow: , in fact,\nTake it out."]);
   });
+  test("a headline that was chosen goes along with them, and alone too", async () => {
+    const page = () => work({ host: "shop.example" }, { text: TEXT, ask: { form: "page", url: "https://shop.example/a" }, given: { opening: { now: "Hello,", around: "", options: [{ line: "Jackets for walkers", why: "x" }] } } }), top = "1. Change the top line\nNow: Hello,\nNew: Jackets for walkers";
+    db.work = page(); await draw(<CopyPage id="w1" />); await click("radio", /Jackets for walkers/); await click("button", "Copy the changes"); expect(clip).toEqual([top]); await clear();
+    clip.length = 0; db.work = { ...page(), uuid: "w2" }; await draw(<CopyPage id="w2" />); await click("radio", /Jackets for walkers/); await press(/filler/, "Take"); await click("button", "Copy the changes"); expect(clip).toEqual([`${top}\n\n2. Take out the filler\nNow: , in fact,\nTake it out.`]);
+  });
   test("an email without a subject line gets one beside the text", async () => { db.work = work({}, { text: TEXT.split("\n").slice(2).join("\n") }); await draw(<CopyPage id="w1" />); await click("radio", /^Jackets for walkers/); expect(said()).toContain("Subject line: Jackets for walkers"); expect(text()).not.toContain("Jackets for walkers"); });
   test("on the way it says what it does, for a page and for a text", async () => { db.work = work({ status: "working", body: null }); await draw(<CopyPage id="w1" />); expect(all("status").map((e) => e.textContent).join()).toContain("Looking for better words"); db.work = work({ status: "working", body: null, material: null }); await draw(<CopyPage id="w1" />); expect(all("status").map((e) => e.textContent).join()).toContain("Reading the page"); });
   test("working on it again starts from the text with what was taken", async () => { await draw(<CopyPage id="w1" />); await press(/Say what you make/, "Take"); await click("button", "Work on it again"); expect(copyDraft.now).toMatchObject({ from: "text", form: "email", goal: "Get answers", project: "~abcdefghijkl" }); expect(copyDraft.now.text).toContain("We make jackets"); expect(nav.pushed).toEqual(["/app/copy/new"]); });
@@ -87,4 +92,8 @@ describe("with visitors", () => {
     }
   });
   test("a viewer isn't offered it", async () => { db.role = "viewer"; await draw(<CopyPage id="w1" />); expect(find("button", /^Test it with visitors/)).toBeUndefined(); });
+});
+test("when nothing held up it says so, and doesn't call the text good", async () => {
+  db.work = work(); db.work.body = JSON.stringify({ verdict: "Clear.", changes: [], first: null, opening: null, keep: [], dropped: 2 }); await draw(<CopyPage id="w1" />);
+  expect(said()).toContain("No suggestion held up"); expect(said()).toContain("2 suggestions were left out, because they didn’t fit your text or added something it doesn’t say. That is no verdict on your text."); expect(said()).not.toContain("Leave it as it is");
 });

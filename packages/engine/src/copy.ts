@@ -7,8 +7,10 @@ import { keepsRules } from "./brief-parts.ts";
 import { askedOf, framed, HOUSE, inMaterial, unfit } from "./critics.ts";
 import { escapeHtml as e, plural } from "./figures.ts";
 import { framedPage, pageDay, pageFirst, pagePart, type PageOptions } from "./page-frame.ts";
+import { BEFORE_A_NOUN, BEFORE_A_THING, CALLS, CLAIMS, COUNTS, FIRM, FIRST_NAMES, PLAIN, POLITE } from "./copyWords.ts";
 import { cutUnits } from "./post.ts";
 import { array, object, string, type Schema } from "./schema.ts";
+import { type Tongue, tongueOf } from "./tongue.ts";
 import { textBlock } from "./visitor.ts";
 
 export type CopyForm = "email" | "ad" | "post" | "page" | "other";
@@ -113,24 +115,16 @@ const UNITS: [RegExp, string][] = [[/^(usd|dollars?)$/, "$"], [/^(eur|euros?)$/,
 const unitOf = (raw = "") => { const u = raw.toLowerCase(); return UNITS.find(([r]) => r.test(u))?.[1] ?? u; };
 /** Every figure of a text, with its currency or whatever else makes it another figure. */
 const amounts = (t: string) => [...digits(t).matchAll(AMOUNT)].map((m) => ({ raw: m[0].trim(), n: figuresIn(m[3]!)[0]!, unit: unitOf(m[1] ?? m[2] ?? m[4] ?? m[5] ?? m[6]) }));
-const COUNTS: Record<string, string> = { two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9", ten: "10", eleven: "11", twelve: "12", fifteen: "15", twenty: "20", thirty: "30", forty: "40", fifty: "50", sixty: "60", seventy: "70", eighty: "80", ninety: "90", hundred: "100", thousand: "1000", million: "1000000", dozen: "12", twice: "2" };
-const COUNTED = new RegExp(`\\b(?:${Object.keys(COUNTS).join("|")}|hundreds|thousands|millions|dozens)\\b`, "gi");
-const countsIn = (t: string) => (t.match(COUNTED) ?? []).map((w) => w.toLowerCase());
-
-/** What an offer, a hurry or a proof is said with. The text or the brief has to say the same thing itself. */
-const CLAIMS = [
-  "(?<!\\bfeel )(?<!\\p{L}-)free(?!-)", "(?:risk|cost|commitment)[- ]free", "guarantee[ds]?", "refund(?:s|ed|able)?", "money[- ]back", "warrant(?:y|ies)", "discount(?:s|ed)?", "no obligation", "cancel any ?time", "no credit card", "free trial", "bonus(?:es)?",
-  "hurry", "last chance", "act (?:now|fast|today)", "limited[- ](?:time|offer|spots|places|seats|stock|edition)", "(?:ends?|closes?|expires?) (?:soon|today|tonight|tomorrow|this week|at midnight)", "(?:today|tonight|this week) only", "only (?:today|tonight|this week|a few|\\d+ left)", "while (?:stocks?|supplies) lasts?", "running out", "selling (?:out|fast)", "almost gone", "don[’']t miss(?: out)?", "before it[’']s (?:gone|too late)", "final (?:hours|days)",
-  "(?:trusted|loved|used|chosen|recommended|approved|backed) by", "as seen (?:in|on)", "award[- ]winning", "best[- ]?sell(?:ing|er|ers)", "top[- ]rated", "(?:five|5)[- ]stars?", "(?:happy|satisfied|loyal) (?:customers|clients|users)", "(?:customers|clients|users|people|everyone) (?:says?|loves?|tell us|agree)", "join (?:thousands|hundreds|millions|over|more than)", "(?:clinically|scientifically)", "proven", "certified", "number one|no\\. ?1", "world[- ]class", "(?:market|industry)[- ]leading",
-].map((p) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${p})(?![\\p{L}\\p{N}])`, "iu"));
+/** The numbers in words of a text in this language. */
+const countsOf = (tongue: Tongue) => { const table = COUNTS[tongue] ?? {}, find = new RegExp(`(?<![\\p{L}\\p{N}])(?:${Object.keys(table).join("|") || "(?!)"})(?![\\p{L}\\p{N}])`, "giu"); return { table, in: (t: string) => (t.match(find) ?? []).map((w) => w.toLowerCase()) }; };
 
 const WORD = /\p{L}[\p{L}\p{M}\p{N}'’-]*/gu, CAPITAL = /^\p{Lu}/u, ALWAYS = new Set(["i", "i'm", "i'll", "i've", "i'd", "ok", "ps", "faq", "pdf"]);
 const bare = (w: string) => w.toLowerCase().replace(/’/g, "'").replace(/'s$/, "");
-type Word = { word: string; /** After a point, at the start of a line and the like, any word has a capital. */ starts: boolean };
-const wordsOf = (line: string): Word[] => [...line.matchAll(WORD)].map((m) => ({ word: m[0], starts: !/(?:[\p{L}\p{M}\p{N},&%$€£'’)]|\S\s*[-–—])$/u.test(line.slice(0, m.index).replace(/[\s"“„«'‘([]+$/u, "")) }));
+type Word = { word: string; /** After a point, at the start of a line and the like, any word has a capital. */ starts: boolean; /** Nothing but a space parts it from the word before. */ joined: boolean };
+const wordsOf = (line: string): Word[] => [...line.matchAll(WORD)].map((m) => ({ word: m[0], starts: !/(?:[\p{L}\p{M}\p{N},&%$€£'’)]|\S\s*[-–—])$/u.test(line.slice(0, m.index).replace(/[\s"“„«'‘([]+$/u, "")), joined: /[\p{L}\p{M}\p{N}'’][ \u00a0]+$/u.test(line.slice(0, m.index)) }));
 /** Headings that give every word a capital. */
 const titled = (its: Word[]) => { const long = its.filter((w) => !w.starts && w.word.length > 3), high = long.filter((w) => CAPITAL.test(w.word)).length; return high > 2 && high >= long.length * 0.75; };
-/** Whether the text gives its nouns capitals, as German does. */
+/** Whether a text in an unknown language gives its nouns capitals, as German does. */
 const highNouns = (text: string) => { const its = text.split("\n").map(wordsOf).filter((l) => l.length > 5 && !titled(l)).flat().filter((w) => !w.starts && w.word.length > 2); return its.length > 8 && its.filter((w) => CAPITAL.test(w.word)).length > its.length * 0.2; };
 
 const SCRIPTS = [...["Latin", "Cyrillic", "Greek", "Arabic", "Hebrew", "Devanagari", "Bengali", "Thai", "Hangul"].map((s) => new RegExp(`\\p{Script=${s}}`, "gu")), /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu];
@@ -141,15 +135,30 @@ const written = (t: string) => SCRIPTS.map((s) => t.match(s)?.length ?? 0);
  * It can't see what a sentence means, so a page always says that somebody has to check each change.
  */
 function judge(text: string, brief: string) {
-  const source = `${text}\n${brief}`, had = amounts(source), exact = new Set(had.map((a) => a.n + a.unit)), counted = countsIn(source), figures = new Set([...had.map((a) => a.n), ...counted.flatMap((w) => COUNTS[w] ?? [])]), known = new Set([...source.matchAll(WORD)].flatMap((m) => [bare(m[0]), ...bare(m[0]).split("-")]));
-  const kept = keptIn(text), raws = new Set(kept.map((k) => k.raw)), links = new Set(keptIn(source).flatMap((k) => k.link ?? [])), nouns = highNouns(text), hand = written(text), total = hand.reduce((a, b) => a + b, 0), straight = !/[’‘“”]/.test(text) && /\p{L}'\p{L}|"/u.test(text), curly = !/\p{L}'\p{L}/u.test(text) && /\p{L}’\p{L}/u.test(text);
-  /** A name that stands nowhere. `lead` is the line up to the new words, so that it is known what begins a sentence. */
-  const stranger = (words: string, lead: string): string | null => {
-    const said = /(\p{Lu}[\p{L}'’-]+)\s+(?:says|said|told|swears|writes)\b/u.exec(words);
-    if (said && !known.has(bare(said[1]!)) && !/^(?:he|she|it|they|we|you|i|who|that|this|nobody|one)$/i.test(said[1]!)) return said[1]!;
-    for (const line of `${lead}${words}`.split("\n")) {
-      const its = wordsOf(line), odd = its.map(({ word, starts }) => !starts && CAPITAL.test(word) && !ALWAYS.has(bare(word)) && !known.has(bare(word)) && !bare(word).split("-").every((x) => known.has(x)));
-      if (!titled(its)) for (let n = 0; n < its.length; n++) if (odd[n] && (!nouns || odd[n + 1])) return nouns ? `${its[n]!.word} ${its[n + 1]!.word}` : its[n]!.word;
+  // By its language and not by how much of it there is: a German ad of two lines has nouns with capitals too.
+  const tongue = tongueOf(text) ?? tongueOf(brief), { table, in: countsIn } = countsOf(tongue ?? "en"), claims = CLAIMS[tongue ?? "en"] ?? [];
+  const source = `${text}\n${brief}`, had = amounts(source), exact = new Set(had.map((a) => a.n + a.unit)), counted = countsIn(source), figures = new Set([...had.map((a) => a.n), ...counted.flatMap((w) => table[w] || [])]), known = new Set([...source.matchAll(WORD)].flatMap((m) => [bare(m[0]), ...bare(m[0]).split("-")]));
+  const kept = keptIn(text), raws = new Set(kept.map((k) => k.raw)), links = new Set(keptIn(source).flatMap((k) => k.link ?? [])), nouns = tongue === "de" || (tongue === null && highNouns(text)), hand = written(text), total = hand.reduce((a, b) => a + b, 0), straight = !/[’‘“”]/.test(text) && /\p{L}'\p{L}|"/u.test(text), curly = !/\p{L}'\p{L}/u.test(text) && /\p{L}’\p{L}/u.test(text);
+  /** A name that stands nowhere. `lead` is the line up to the new words, so that it is known what begins a sentence, and `alone` says that nothing of the line follows them. */
+  const stranger = (words: string, lead: string, alone: boolean): string | null => {
+    const said = /(?<!(?<!\p{L})(?:der|die|das|eine?|unsere?|jeder?|meine?|ihre?|le|la|el|il|de|het|o|a|the)\s)(\p{Lu}[\p{L}'’-]+)\s+(?:says|said|told|swears|writes|sagte?|schreibt|dit|dice|zegt|diz)(?!\p{L})/iu.exec(words);
+    if (said && CAPITAL.test(said[1]!) && !known.has(bare(said[1]!)) && !/^(?:he|she|it|they|we|you|i|who|that|this|nobody|one|er|sie|es|man|wer|niemand|il|elle|on|qui|él|ella|quien|lui|lei|chi|hij|zij|wie|ele|ela|quem)$/i.test(said[1]!)) return said[1]!;
+    const lines = `${lead}${words}`.split("\n");
+    for (const [i, line] of lines.entries()) {
+      const its = wordsOf(line), fresh = its.map(({ word }) => CAPITAL.test(word) && !known.has(bare(word)) && !bare(word).split("-").every((x) => known.has(x)));
+      // Whatever the line is, these are names.
+      const sure = its.findIndex(({ word }, n) => fresh[n] && (FIRST_NAMES.has(bare(word)) || (its[n + 1]?.joined && FIRM.test(its[n + 1]!.word)) || (n > 0 && its[n]!.joined && CALLS.has(bare(its[n - 1]!.word)))));
+      if (sure >= 0) return [its[sure]!, ...(fresh[sure + 1] && its[sure + 1]!.joined ? [its[sure + 1]!] : [])].map((x) => x.word).join(" ");
+      const odd = its.map(({ word, starts }, n) => fresh[n]! && !starts && !ALWAYS.has(bare(word)) && !(nouns ? POLITE.has(bare(word)) : PLAIN.has(bare(word))));
+      if (nouns) {
+        // Every noun has a capital here, so one says nothing. Two beside each other are a first name and a last one, unless the first counts the second.
+        for (let n = 0; n + 1 < its.length; n++) if (odd[n] && odd[n + 1] && its[n + 1]!.joined && !BEFORE_A_NOUN.has(bare(its[n]!.word))) return `${its[n]!.word} ${its[n + 1]!.word}`;
+      } else if (!titled(its)) {
+        // "See Our Jackets" on a button: every longer word has a capital, and one after "our" is an ordinary one.
+        const button = its.length > 1 && its.length < 7 && (i < lines.length - 1 || alone) && !/[.!?]\s*$/.test(line) && its.every(({ word }) => word.length < 4 || CAPITAL.test(word));
+        const n = its.findIndex((_, n) => odd[n] && !(button && n > 0 && BEFORE_A_THING.has(bare(its[n - 1]!.word)) && !odd[n + 1]));
+        if (n >= 0) return its[n]!.word;
+      }
     }
     return null;
   };
@@ -160,7 +169,7 @@ function judge(text: string, brief: string) {
       return straight ? t.replace(/[‘’]/g, "'").replace(/[“”]/g, '"') : curly ? t.replace(/(\p{L})'(?=\p{L})/gu, "$1’") : t;
     },
     /** `now` are the words they stand for, or null for a line that is only offered. */
-    wrong(words: string, now: string | null, lead = ""): string | null {
+    wrong(words: string, now: string | null, lead = "", alone = true): string | null {
       // The x keeps a blank from being taken for a label, which stands at the start of a line.
       const no = (what: string) => `“${cutUnits(what, 60)}” isn’t in the text or the brief`, mine = keptIn(`x ${words}`), times = (t: string, k: Kept) => (k.link ? keptIn(`x ${t}`).filter((x) => x.link === k.link).length : t.split(k.raw).length - 1);
       const lost = now === null ? undefined : kept.find((k) => now.includes(k.raw) && times(words, k) < times(now, k));
@@ -170,13 +179,13 @@ function judge(text: string, brief: string) {
       const plain = mine.reduceRight((t, k) => `${t.slice(0, k.at)}${" ".repeat(k.raw.length)}${t.slice(k.end)}`, `x ${words}`).slice(2);
       const amount = amounts(plain).find((a) => (a.unit ? !exact.has(a.n + a.unit) : !figures.has(a.n)));
       if (amount) return no(amount.raw);
-      const count = countsIn(plain).find((w) => !counted.includes(w) && !(COUNTS[w] && figures.has(COUNTS[w])));
+      const count = countsIn(plain).find((w) => !counted.includes(w) && !(table[w] && figures.has(table[w]!)));
       if (count) return no(count);
       const bad = unfit([words], source);
       if (bad) return bad.replace(/\.$/, "");
-      for (const c of CLAIMS) { const m = c.exec(plain); if (m && !c.test(source)) return no(m[0]); }
+      for (const c of claims) { const m = c.exec(plain); if (m && !c.test(source)) return no(m[0]); }
       for (const m of plain.matchAll(/[“„«"]([^“”„«»"]{8,})[”“»"]/g)) if (m[1]!.trim().split(/\s+/).length > 3 && !inMaterial(m[1]!, source)) return `“${cutUnits(m[1]!, 60)}” is a quotation nobody gave`;
-      const name = stranger(words, lead);
+      const name = stranger(words, lead, alone);
       if (name) return no(name);
       const theirs = written(plain), most = theirs.indexOf(Math.max(...theirs));
       return theirs[most]! > 0 && total > 0 && hand[most]! < total * 0.1 ? `“${cutUnits(words, 60)}” isn’t in the language of the text` : null;
@@ -227,10 +236,12 @@ export const copyWith = (text: string, b: CopyBody, c: CopyChoices): string => c
 /** What to do first, for the top of the result and for the lists. */
 export function copyFirst(b: CopyBody): { do_first: string; why: string; change: number | null } {
   const c = b.first === null ? undefined : b.changes[b.first];
+  // Something was suggested and nothing of it can be shown. That isn't the same as a text that needs nothing.
+  if (!c && b.dropped) return { do_first: "Nothing to take over this time", why: `${droppedSaid(b.dropped)} That is no verdict on your text.`, change: null };
   return c ? { do_first: c.title, why: c.why, change: b.first } : { do_first: "Leave it as it is", why: b.verdict, change: null };
 }
-/** Changes as plain words, for whoever edits the page itself. */
-export const changesSaid = (b: CopyBody, which: readonly number[]): string => which.flatMap((n) => b.changes[n] ?? []).map((c, i) => `${i + 1}. ${c.title}\nNow: ${c.now}\n${c.new ? `New: ${c.new}` : "Take it out."}`).join("\n\n");
+/** Changes as plain words, for whoever edits the page itself. The line on top comes first when another was chosen for it. */
+export const changesSaid = (b: CopyBody, which: readonly number[], opening: number | null = null): string => [...(opening !== null && b.opening?.options[opening] ? [{ title: "Change the top line", now: b.opening.now, new: b.opening.options[opening].line }] : []), ...which.flatMap((n) => b.changes[n] ?? [])].map((c, i) => `${i + 1}. ${c.title}\nNow: ${c.now}\n${c.new ? `New: ${c.new}` : "Take it out."}`).join("\n\n");
 
 // Asking
 
@@ -257,8 +268,8 @@ const ANSWER: Schema = object({
 const LINES: Record<CopyForm, string> = { email: "its subject line. Give the subject line that stands there in “now”, or an empty string when it has none", ad: "its first line", post: "its first line, which people see before they open the rest", page: "its main headline", other: "its first line" };
 const PAGE = "\nIt was read from a web page, so the page’s menu, buttons, labels, notices and footer are in it too, one below the other. Leave those alone. Work on what somebody would edit: the headline, the text under it, the sections and the main button.";
 
-/** What holds of an answer. A change that fails is left out. When all of them fail there is a reason to ask again. */
-export function soundCopy(v: CopyGiven, m: CopyMaterial, ask: CopyAsk): { value: CopyBody } | { why: string } {
+/** What holds of an answer. A change that fails is left out. When all of them fail there is a reason to ask again, but only once: what is refused twice would be refused a third time, and `last` says so. */
+export function soundCopy(v: CopyGiven, m: CopyMaterial, ask: CopyAsk, last = false): { value: CopyBody } | { why: string } {
   const { text } = m, find = findIn(text), { tidy, wrong } = judge(text, ask.brief ?? ""), source = `${text}\n${ask.brief ?? ""}`, whys = new Set<string>(), used: CopySpot[] = [], email = ask.form === "email";
   // The line on top has choices of its own, so no change may touch it. An email's is its subject line, which code finds by itself.
   const spot = email ? subjectOf(text) : find(v.opening.now, v.opening.around), top = spot && typeof spot !== "string" ? { at: spot.at, end: spot.end } : null, was = top ? text.slice(top.at, top.end) : "", said = new Set([was.toLowerCase()]);
@@ -285,15 +296,15 @@ export function soundCopy(v: CopyGiven, m: CopyMaterial, ask: CopyAsk): { value:
     if (to === now) return no(`“${cutUnits(now, 60)}” stays the same`);
     if (now.length > MOST_NOW || to.length > MOST_NEW || (text.length > 200 && now.length > text.length * 0.6)) return no(`“${cutUnits(now, 40)}…” is too much at once. A change is for one place`);
     if (!c.title.trim() || !c.why.trim()) return no("a change has no title or no reason");
-    const bad = unfit([c.title, c.why], source)?.replace(/\.$/, "") ?? wrong(to, now, text.slice(text.lastIndexOf("\n", p.at - 1) + 1, p.at));
+    const bad = unfit([c.title, c.why], source)?.replace(/\.$/, "") ?? wrong(to, now, text.slice(text.lastIndexOf("\n", p.at - 1) + 1, p.at), /^[ \t]*(?:\n|$)/.test(text.slice(p.end)));
     if (bad) return no(bad);
     if (used.some((u) => u.at < p.end && u.end > p.at)) return no(`“${cutUnits(now, 60)}” overlaps another change or the line on top`);
     used.push(p);
     return [{ at: p.at, now, new: to, title: c.title.trim(), why: c.why.trim() }];
   }).slice(0, MOST_CHANGES);
-  if (v.changes.length && !taken.length) return { why: `none of its changes can be used. ${[...whys].slice(0, 4).join(". ")}.` };
+  if (v.changes.length && !taken.length && !last) return { why: `none of its changes can be used. ${[...whys].slice(0, 4).join(". ")}.` };
   const verdict = unfit([v.verdict], source) ? "" : v.verdict.trim();
-  if (!taken.length && !verdict) return { why: "it has no changes and doesn’t say why. Say in “verdict” what works, without a forecast." };
+  if (!taken.length && !verdict && !(last && v.changes.length)) return { why: "it has no changes and doesn’t say why. Say in “verdict” what works, without a forecast." };
   const changes = [...taken].sort((a, b) => a.at - b.at);
   return { value: { verdict, changes, first: taken[0] ? changes.indexOf(taken[0]) : null, opening: options.length ? { at: top?.at ?? null, now: was, options } : null, keep: v.keep.filter((k) => k.why.trim() && inMaterial(k.quote, text) && !unfit([k.why], source)).slice(0, 3).map((k) => ({ quote: k.quote.trim(), why: k.why.trim() })), dropped: v.changes.length - taken.length } };
 }
@@ -301,7 +312,8 @@ export function soundCopy(v: CopyGiven, m: CopyMaterial, ask: CopyAsk): { value:
 export async function improveCopy(brain: Brain, model: string, ask: CopyAsk, m: CopyMaterial, signal: AbortSignal): Promise<CopyBody> {
   const more = (says: string, words: string | undefined) => (words?.trim() ? `\n\n${says}\n${framed(words.trim())}` : "");
   const words = `${COPY_FORMS.find((f) => f.id === ask.form)!.said}.${ask.url ? PAGE : ""}${m.cut ? "\nThe text goes on after this. Don’t say that it lacks something: that may stand further down." : ""}${more("What it should achieve:", ask.goal)}${more("The tone that is asked for:", ask.tone)}${more("What the owner says about the business. New words may use its facts:", ask.brief)}\n\nThe text:\n${framed(m.text)}\n\nThe lines in "opening" are for ${LINES[ask.form]}.`;
-  return await askedOf<CopyGiven, CopyBody>(brain, { model, job: "report", system: keepsRules(ask.brief) ? `${RULES}\n- ${HOUSE}` : RULES, content: [textBlock(words)], schema: ANSWER, effort: "medium" }, (v) => soundCopy(v, m, ask), signal);
+  let refused = false;
+  return await askedOf<CopyGiven, CopyBody>(brain, { model, job: "report", system: keepsRules(ask.brief) ? `${RULES}\n- ${HOUSE}` : RULES, content: [textBlock(words)], schema: ANSWER, effort: "medium" }, (v, last) => { const got = soundCopy(v, m, ask, last || refused); refused ||= "why" in got && v.changes.length > 0; return got; }, signal);
 }
 /** What the estimate takes for granted: the tokens of an answer, and the letters of a page before it is read. */
 export const COPY_OUTPUT = 3000, COPY_PAGE = 6000;

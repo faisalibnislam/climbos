@@ -28,8 +28,8 @@ const ANSWER = object(Object.fromEntries(DRAFTED.map((p) => [p.id, line(p.title,
 
 /** Pages as material, each under its number. */
 export const numbered = (pages: readonly SitePage[]) => `<material>\n${pages.map((p, n) => `PAGE ${n + 1}: ${outside(p.url)}\nTitle: ${outside(p.title)}\n${outside(p.text)}`).join("\n\n---\n\n")}\n</material>`;
-/** The figures of a text, without the commas of thousands. */
-export const figuresIn = (t: string) => (t.match(/\d+(?:[.,]\d+)*/g) ?? []).map((n) => n.replace(/,(?=\d{3}(?!\d))/g, ""));
+/** The figures of a text, without the commas or points of thousands: 1,000 and 1.000 are both 1000. */
+export const figuresIn = (t: string) => (t.match(/\d+(?:[.,]\d+)*/g) ?? []).map((n) => (/^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(n) ? n.replace(/\./g, "") : n.replace(/,(?=\d{3}(?!\d))/g, "")));
 /** At most this many letters, ending with a whole word. */
 const short = (t: string) => (t.length <= MOST_PART ? t : cutUnits(t, MOST_PART).replace(/\s+\S*$/, "").trim());
 /** What the website bears out: words that stand on the named page, and no figure that stands nowhere. */

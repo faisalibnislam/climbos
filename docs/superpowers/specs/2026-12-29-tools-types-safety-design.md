@@ -34,7 +34,7 @@ Useful lines can be put into the project's business brief as suggestions, beside
 
 A pasted text (email, ad, post, page, other; up to 20,000 letters) or a web address, what it should achieve, and a tone if wanted. It gives a list of changes: the words now, the new words, and why in one sentence. The person takes or leaves each one, sees the whole text with the taken changes, and copies it. It also offers up to five first lines or subject lines to choose from.
 
-Checked in code: the words now stand exactly in the text, once, and no two changes overlap; every figure, price, customer's name and link in the new words is in the text or the brief; no forecast, no famous marketer. A change that fails is dropped; if all fail, it is asked again, twice at most. Blanks such as {{first_name}} stay as they are. Which changes were taken is kept.
+Checked in code: the words now stand exactly in the text, once, and no two changes overlap; every figure, price, customer's name and link in the new words is in the text or the brief; no forecast, no famous marketer. A change that fails is dropped; if all fail, it is asked again once, and if none holds then either, the result says so. Blanks such as {{first_name}} stay as they are. Which changes were taken is kept.
 "Test it with visitors" opens New test with the text filled in, for the types that take pasted text. It carries over the text and nothing else.
 
 ### Search check
