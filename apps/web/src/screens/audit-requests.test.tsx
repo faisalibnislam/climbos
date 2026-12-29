@@ -9,7 +9,7 @@ vi.mock("@/lib/call", async (original) => ({ ...(await original<object>()), refr
 vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: () => ({ team: "t1", role: at.role, me: { staff: at.owner, platformOwner: at.owner, teams: [] } }) }));
 const { AuditRequests } = await import("./audit-requests"), { IntakeRules } = await import("./intake-rules"), { Doors } = await import("./admin-doors"), { DOLLAR } = await import("@/lib/format");
 const draw = (el: React.ReactNode) => renderToStaticMarkup(el), said = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "’").replace(/\s+/g, " ");
-const ask = (more: object) => ({ id: "a1", connection: "airly.io", state: "ready", type: "website", about: "shop.com", email: "sam@shop.com", name: "Sam", company: null, phone: null, problem: null, cost: DOLLAR, createdAt: 1, forgotten: false, again: false, run: "r1", headline: "People can’t find the price", grade: "D", score: 62, checks: { score: 50, found: 3 }, ...more });
+const ask = (more: object) => ({ id: "a1", connection: "airly.io", state: "ready", type: "website", about: "shop.com", email: "sam@shop.com", name: "Sam", company: null, phone: null, problem: null, cost: DOLLAR, createdAt: 1, forgotten: false, again: false, run: "r1", headline: "People can’t find the price", grade: "D", score: 62, checks: { score: 50, found: 3 }, language: null, files: 0, ...more });
 const RULES = { run: "checksFirst", types: [], start: "confirm", report: "all", mails: "own", ask: { name: "optional", company: "no", phone: "no" }, tell: ["ann@airly.io"], channels: false, monthLimit: 50 * DOLLAR, perPerson: 1, perSite: 1 };
 const intake = (more: object = {}, rules: object = {}) => ({ id: "i1", name: "airly.io", createdAt: 1, rules: { ...RULES, ...rules }, unconfirmed: [], tail: "ab12", usedAt: null, app: null, hook: null, hears: { confirm: true, ready: true }, spent: 3 * DOLLAR, count: 4, ...more });
 beforeEach(() => { Object.assign(at, { role: "owner", q: "", owner: true, asked: [], answers: { "intake.asks": { asks: [], connections: 1 }, "intake.list": { intakes: [intake()], hears: { confirm: true, ready: true } }, "teams.get": { doors: { api: true, mcp: false } }, "doors.list": { all: { api: false, mcp: false, critics: false }, teams: [{ id: "t1", name: "Airly", owner: "ann@airly.io", api: true, mcp: false, critics: true, keys: 2, apps: 0, usedAt: null }] } } }); });
@@ -21,6 +21,10 @@ describe("the list", () => {
     for (const x of ["shop.com", "Sam", "sam@shop.com", "airly.io", "Ready", "People can’t find the price", "Read the report"]) expect(said(out)).toContain(x);
     expect(out).toContain('href="/app/tests/r1"');
     expect(said(out)).not.toContain("Start audit");
+  });
+  test("one with a file and a language says so, and any other doesn't", () => {
+    expect(said(page(ask({ language: "de", files: 1 })))).toContain("airly.io · 1 file · Report in German");
+    expect(said(page(ask({})))).not.toMatch(/ file |Report in/);
   });
   test("one that waits can be started, and says why it waits", () => {
     const out = said(page(ask({ state: "waiting_for_approval", run: null, headline: null, grade: null, checks: null, problem: "This month’s limit is reached." })));

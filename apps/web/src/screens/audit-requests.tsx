@@ -7,7 +7,7 @@ import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { creditNumber, credits, day, plural, used, when } from "@/lib/format";
 import { typeLook } from "@/lib/test-types";
 import { Button, ButtonLink, Card, Confirm, Copy, Empty, Field, Grade, Icon, IconButton, Menu, Notice, PageHeader, Row, Scroll, Sheet, Tabs, Tag, Waiting, inlineLink, type Choice } from "@/ui/kit";
-import type { SubjectType } from "@climbos/engine";
+import { languages, type SubjectType } from "@climbos/engine";
 import { manages, spends, useApp } from "./app";
 import { IntakeRules } from "./intake-rules";
 
@@ -53,7 +53,7 @@ function Request({ a, may, can }: { a: Ask; may: boolean; can: boolean }) {
         <Icon name={look.icon} size={15} className="text-fg-2" />
         <div className="min-w-0 flex-1 basis-60">
           <p className="flex flex-wrap items-center gap-2"><span className="min-w-0 break-words font-medium">{a.run ? <Link href={`/app/tests/${a.run}`} className="hover:underline">{a.about}</Link> : a.about}</span><Tag text={state.text} tone={state.tone} /></p>
-          <p className="break-words text-meta text-fg-2">{a.forgotten ? "Who asked was forgotten" : <>{who && `${who} · `}{a.email}{a.phone && ` · ${a.phone}`}</>} · {when(a.createdAt)}{a.connection && ` · ${a.connection}`}{a.cost > 0 && a.state === "ready" && ` · ${used(a.cost)}`}</p>
+          <p className="break-words text-meta text-fg-2">{a.forgotten ? "Who asked was forgotten" : <>{who && `${who} · `}{a.email}{a.phone && ` · ${a.phone}`}</>} · {when(a.createdAt)}{a.connection && ` · ${a.connection}`}{a.files > 0 && ` · ${plural(a.files, "file")}`}{a.language && ` · Report in ${languages.find((l) => l.id === a.language)?.title ?? a.language}`}{a.cost > 0 && a.state === "ready" && ` · ${used(a.cost)}`}</p>
           {(a.problem ?? a.headline ?? (a.checks && a.state !== "ready" ? `Technical checks: ${a.checks.score ?? "no"} of 100, ${plural(a.checks.found, "thing")} to fix.` : null)) && <p className={a.problem ? "text-amber" : undefined}>{a.problem ?? a.headline ?? `Technical checks: ${a.checks!.score ?? "no"} of 100, ${plural(a.checks!.found, "thing")} to fix.`}</p>}
         </div>
         {a.grade && <Grade letter={a.grade} size={28} />}
