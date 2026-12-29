@@ -38,7 +38,7 @@ const LOOKS: Partial<Record<SubjectType, Look>> = {
   idea: { title: "Idea or pricing", note: "People tell about their own life, then hear the idea, and name what they would pay", short: "Ideas, plans", icon: "lightbulb" },
   shelf: { title: "Shelf", note: "Shoppers meet a package, a listing or a local business among rivals, and choose one or none", short: "Among its rivals", icon: "basket-shopping" },
   application: { title: "Job application", note: "People who hire find it in a busy work inbox", short: "To people who hire", icon: "inbox", shows: ".eml or .html files, or pasted text" },
-  cv: { title: DOC_TITLES.cv, note: "People who hire read it in a pile of applications", short: "In a pile of others", icon: "user", shows: DOC_SHOWS.cv },
+  cv: { title: DOC_TITLES.cv, note: "People who hire read it the way they go through a pile", short: "Read by recruiters", icon: "user", shows: DOC_SHOWS.cv },
   portfolio: { title: "Portfolio", note: "People who hire visit it on the web", short: "Seen by recruiters", icon: "laptop" },
   message: { title: "Important message", note: "People get it on their phone or by email, and say what they understood", short: "Phone or email", icon: "message", shows: ".eml or .html files, or pasted text" },
   speech: { title: "Speech", note: "Listeners hear it once, in order", short: "Heard only once", icon: "quote-left" },

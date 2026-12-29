@@ -92,7 +92,7 @@ const DOCS: Partial<Record<string, { who: string; does: string; Form: (p: Compon
   deck: { who: "Who reads", does: "flip through your deck", Form: DeckForm },
   proposal: { who: "Who reads", does: "read your proposal", Form: PaperForm },
   onePager: { who: "Who reads", does: "skim your one-pager", Form: PaperForm },
-  cv: { who: "Who hires", does: "read your CV in a pile of applications", Form: CvForm },
+  cv: { who: "Who hires", does: "go through your CV as if it lay in a pile of applications", Form: CvForm },
   jobPost: { who: "Who looks for a job", does: "find your job post on a job site", Form: JobForm },
 };
 const PRESS = "journalists";
