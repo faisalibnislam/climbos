@@ -21,6 +21,7 @@ import { WebsiteTop } from "./website-top";
 import { ReportCard } from "./latest-report";
 import { ProblemItem, useMarked } from "./problem-item";
 import { SiteTests } from "./site-tests";
+import { useTestAgain } from "./test-again";
 import { startIn } from "@/lib/home";
 import { projectHref } from "@/lib/where";
 import { called } from "@/lib/called";
@@ -95,7 +96,7 @@ export function Projects() {
 export const websiteGrades = siteGrades;
 export function Project({ host }: { host: string }) {
   const { team } = useApp(), { data, error } = useData("projects.tests", { team, host }, 10_000), { data: list } = useData("projects.list", { team });
-  const q = useSearchParams(), [asked] = useState(() => startOf(q)), [sheet, setSheet] = useState<"delete" | "preview" | "rename" | "access" | null>(asked ? "access" : null), router = useRouter(), start = useNewTest(), site = list?.find((s) => s.host === data?.host), { role } = useApp();
+  const q = useSearchParams(), [asked] = useState(() => startOf(q)), [sheet, setSheet] = useState<"delete" | "preview" | "rename" | "access" | null>(asked ? "access" : null), router = useRouter(), start = useNewTest(), { testAgain, busy: opening, error: lost } = useTestAgain(), site = list?.find((s) => s.host === data?.host), { role } = useApp();
   const { items, error: failed } = useSiteMenu({ host: data?.host ?? host, pinned: data?.pinned ?? false, archived: data?.archived ?? false }, setSheet, false, data && data.project === null && !data.competitor ? () => setSheet("access") : undefined);
   const own = Boolean(data) && data!.project === null && !data!.competitor, { data: pass } = useData("passes.get", own ? { team, host: data!.host } : null), ends = endingSoon(pass);
   const graded = websiteGrades(data?.tests ?? []), newest = data?.competitor ? undefined : newestOther(data?.tests ?? []), report = newest ? { ...newest, subject: newest.subject! } : null;
@@ -105,7 +106,7 @@ export function Project({ host }: { host: string }) {
   const running = data.tests.find((x) => ["queued", "running"].includes(x.status));
   const tags = (data.competitor || data.archived || data.pinned) && <>{data.competitor && <Tag text="Competitor" />}{data.pinned && <Tag text="Pinned" icon="star" />}{data.archived && <Tag text="Archived" />}</>;
   const actions = <>
-    {spends(role) && <Button size="large" icon="plus" onClick={() => start(data.host, data.tests[0]?.subject)}>New test</Button>}
+    {spends(role) && <Button size="large" icon="arrows-rotate" disabled={opening} onClick={() => testAgain(data.tests)}>{opening ? "Opening…" : "Test again"}</Button>}
     {spends(role) && data.project === null && <Button size="large" icon="code-compare" onClick={() => setSheet("preview")}>Compare a preview</Button>}
     {items.length > 0 && <Menu trigger={<IconButton name="ellipsis" className="!h-10 !w-10" title={`More for ${called(data)}`} />} items={data.project !== null && spends(role) ? [{ title: "Rename…", icon: "pen-ruler", onClick: () => setSheet("rename") }, ...items] : items} />}
   </>;
@@ -117,7 +118,7 @@ export function Project({ host }: { host: string }) {
       <div className="relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto">
         <WebsiteTop host={data.host} about={data.about} graded={graded} move={data.move} report={report} elsewhere={Boolean(data.tests[0]?.subject)} running={running} tags={tags} actions={actions} />
         <div className={cx("mx-auto flex w-full flex-col gap-8 pb-28 pt-7", PADDED_FRAME)}>
-          {failed && <Notice text={failed} />}
+          {(failed || lost) && <Notice text={(failed || lost)!} />}
           {ends && <div className="flex flex-col items-start gap-2"><Notice tone="amber" text={ends} />{manages(role) && <Button onClick={() => setSheet("access")}>Set up new access</Button>}</div>}
           {report && <ReportCard host={data.host} report={report} />}
           {!data.competitor && <OpenProblems host={data.host} quiet={report !== null || Boolean(data.tests[0]?.subject)} />}
