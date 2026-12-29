@@ -2,7 +2,7 @@
 import { costsOf } from "@/lib/costs";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { blanksIn, personas } from "@climbos/engine";
+import { personas } from "@climbos/engine";
 
 const KEY = "~k3f9a2m7q1xz";
 const TEAM = vi.hoisted(() => ({ defaults: { spendLimit: 20_000_000, visitorCount: 10, parallel: 2 }, use: Object.fromEntries(["people", "visitors", "report", "prepare", "situations", "check"].map((k) => [k, "claude-haiku-5-5"])), models: false, pays: "credit" }));
@@ -84,16 +84,32 @@ describe("the blanks of a mass email", () => {
     expect(fillsOf(d)).toBeUndefined();
   });
   test("the preview marks what was filled in, and what is still to be written", () => {
-    const got = pieces(LETTER, blanksIn(LETTER), people[0]!, {});
+    const got = pieces(LETTER, "coldEmail", people[0]!, {});
     expect(got.filter((x) => x.mark).map((x) => x.mark)).toEqual(["filled", "filled", "later"]);
     expect(got.find((x) => x.mark === "filled")!.text).toBe(people[0]!.name);
     expect(got.map((x) => x.text).join("")).not.toMatch(/\[/);
-    expect(pieces(LETTER, blanksIn(LETTER), people[1]!, { "[Position]": "designer" }).filter((x) => x.mark === "filled").map((x) => x.text)).toContain("designer");
+    expect(pieces(LETTER, "coldEmail", people[1]!, { "[Position]": "designer" }).filter((x) => x.mark === "filled").map((x) => x.text)).toContain("designer");
   });
   test("an HTML email is read as people see it", () => {
     const s = { ...cold().subject!, text: "<style>.a{color:red}</style><p>Hi {{first_name}},</p><p>Bye</p>" };
     expect(blanksOf(s).map((b) => b.raw)).toEqual(["{{first_name}}"]);
     expect(text(page(1, cold({ text: s.text })))).toContain("1 blank found");
+  });
+});
+describe("blanks that are the writer's", () => {
+  const card = (d: Draft) => renderToStaticMarkup(<BlanksCard d={d} set={() => {}} people={personas.slice(0, 2)} />), of = (type: "cv" | "application", t: string, fields: Record<string, string> = {}) => { const d = pickType(blank(), type); return { ...d, subject: { ...d.subject!, text: t, fields: { ...d.subject!.fields, ...fields } } } as Draft; };
+  test("a CV's are asked for, and no reader's name or company is offered", () => {
+    const got = card(of("cv", "Curriculum vitae of [Name]\nBaker at [Company Name], 2015 to 2020", { from: "text" }));
+    expect(text(got)).toContain("2 blanks found");
+    expect(text(got)).toContain("These are about you, so type them.");
+    expect(got.match(/Type yours, or it is made up/g)).toHaveLength(2);
+    expect(text(got)).not.toMatch(/each reader’s full name|a made-up company/);
+  });
+  test("one mark that means the reader and the writer has a line for each", () => {
+    const got = card(of("application", "Dear [Name],\n\nMy name is [Name].\n\nKind regards,\n[Name]", { form: "email", fromName: "" }));
+    expect(text(got)).toContain("1 blank found");
+    expect(text(got)).toContain("each reader’s full name");
+    expect(got).toContain("Where it isn’t the reader’s: type the sender’s name");
   });
 });
 describe("the codes of an ad", () => {
@@ -161,7 +177,7 @@ describe("the blanks of a file", () => {
     expect(await started({ ...d, blanks: { all: { "[Project]": "harbour" } } })).toMatchObject({ fills: { all: { "[Project]": "harbour" } } });
     expect(await started({ ...d, blanks: { off: true, all: {} } })).toMatchObject({ fills: { off: true } });
     expect(JSON.stringify(await started(d))).not.toContain("Dear [Full");
-    expect(pieces(lines[0]!, blanksOf(d.subject), people[1]!, {}).map((x) => x.text).join("")).toContain(`Dear ${people[1]!.name}, for `);
+    expect(pieces(lines[0]!, d.subject!.type, people[1]!, {}).map((x) => x.text).join("")).toContain(`Dear ${people[1]!.name}, for `);
   });
   test("a file that is still being read says so, and one without blanks says nothing", () => {
     expect(page(1, offer({ reading: true }))).toContain("Looking for blanks in the file");

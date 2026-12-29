@@ -31,3 +31,6 @@ test("a long file is held to a few lines, each short and with its blank", () => 
   expect(one.length).toBeLessThanOrEqual(500);
   expect(one).toContain("for [Client Name]");
 });
+test("a line that ends a letter comes along, so the name under it is known for the sender's", () => {
+  expect(linesWithBlanks(["Our offer", "Dear [Full Name],", "It is good.", "Kind regards,", "[Name]"])).toEqual(["Dear [Full Name],", "Kind regards,", "[Name]"]);
+});

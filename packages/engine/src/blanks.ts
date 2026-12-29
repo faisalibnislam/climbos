@@ -22,9 +22,10 @@ const KNOWN: [BlankKind, RegExp][] = [
 /** Whose a blank is when it says so: {{sender.name}}, {{organization.name}}, [Your Name]. The reader's own things never go there. */
 const MINE = /^(sender|organi[sz]ation|org|product|shop|store|brand|agent|signature|from|my|our|your|accountowner|accountexecutive|owner)/;
 const letters = (t: string) => t.replace(/[^A-Za-z]/g, "").toLowerCase();
-function kindOf(name: string, square = false): BlankKind | null {
+function kindOf(name: string, square = false, /** Somebody writes to one person and typed it. */ own = false): BlankKind | null {
   const path = name.split(".").map(letters), key = path.at(-1)!, owner = path.length > 1 ? path.at(-2)! : "", whole = path.join("");
-  if (!key || TOOLS.test(key)) return null;
+  // No tool fills in the address or the day of a letter.
+  if (!key || (TOOLS.test(key) && !(own && /address$|^date/.test(key)))) return null;
   const mine = MINE.exec(whole)?.[0];
   // "Organization" on its own is the receiver's, as in most templates. With something after it, it is the sender's account.
   if (mine && whole !== mine && whole !== `${mine}name` || mine && owner) return /^(first|full|last)?name$/.test(whole.slice(mine!.length)) && /^(sender|agent|signature|from|my|your|account|owner)/.test(mine!) ? "sender" : "own";
@@ -34,21 +35,74 @@ function kindOf(name: string, square = false): BlankKind | null {
   // "For the [Position] role" is the job that is offered or applied for. In {{title}} a tool puts the receiver's own.
   return square && kind === "job" ? "own" : kind;
 }
-/** The blank a match stands for, or null when it only looks like one. `at` is where it starts in `text`. */
-function read(m: RegExpMatchArray, text: string): Blank | null {
+
+// Whose a blank is. [Name] is the reader's in "Dear [Name]" and the writer's in "My name is [Name]".
+
+/** What one person writes to another. Where the words around a blank typed by hand don't say whose it is, the person is asked. In a mass email it is the receiver's, as every sending tool takes it. */
+const PERSONAL: readonly (SubjectType | undefined)[] = ["application", "cv", "message", "invitation"];
+/** One blank or more right before this one, as in "[First Name] [Last Name]". Both are the same person's. */
+const BESIDE = /(?:(?:\[[^[\]\n]{1,60}\]|\{{1,2}[^{}\n]{1,60}\}{1,2}|«[^»\n]{1,60}»|<<[^<>\n]{1,60}>>|\*\|[^|\n]{1,60}\|\*)[ \t]+)+$/;
+const START_OF = "(?:^|\\n|[.!?][ \\t]+)[ \\t]*", TITLE = "(?:mr|mrs|ms|miss|mx|dr|prof|professor|herr|herrn|frau|monsieur|madame|mme|m|señora?|sra?|signora?|meneer|mevrouw|dhr|mw|senhora?)\\.?";
+/** The start of a letter, in the languages people write to each other in here. */
+const GREETED = new RegExp(`${START_OF}(?:dear|hi|hello|hey|hiya|good (?:morning|afternoon|evening|day)|greetings|welcome|to|hallo|liebe[rs]?|guten (?:tag|morgen|abend)|sehr geehrte[rs]?|moin|servus|bonjour|bonsoir|salut|ch[eè]re?s?|hola|buen[oa]s (?:días|tardes|noches)|estimad[oa]s?|querid[oa]s?|ciao|buongiorno|buonasera|gentil[ei]|egregi[oa]|beste|geachte|hoi|goede(?:morgen|middag|navond)|olá|bom dia|boa (?:tarde|noite)|prezad[oa]s?|car[oaie])(?:[ ,:]+(?:there|again|${TITLE}))*[ ,:]*$`, "iu");
+/** Somebody says who they are. */
+const INTRODUCED = /(?<![\p{L}\p{N}])(?:my name is|my name[’']s|i am|i[’']m|this is|ich bin|ich heiße|mein name ist|je m[’']appelle|je suis|me llamo|mi nombre es|soy|mi chiamo|sono|mijn naam is|ik ben|ik heet|o meu nome é|meu nome é|chamo-me|me chamo|eu sou)[ \t]+$/iu;
+/** Someone who is spoken of and isn't the reader: "RSVP to [Name]", "with love from [Name]". */
+const OTHERS = /(?<![\p{L}\p{N}])(?:(?:r\.?s\.?v\.?p\.?|respond|reply|answer|write|speak|talk|call|text|phone|ring|contact|email|get in touch|let)(?: (?:by|before) [^.\n]{1,30}?)?(?:,? (?:to|with|via))?:?|from|von|vom|de la part de|de parte de|van)[ \t]+$/iu;
+const CLOSINGS = "(?:(?:with |all |my |our |much |lots of |many |kind(?:est)? |best |warm(?:est)? |very )*(?:regards|wishes|love|thanks|thank you|cheers|hugs|kisses|best|sincerely|faithfully|truly|warmly|respectfully|gratefully|xx?x?)|yours(?: (?:sincerely|faithfully|truly|ever))?|see you(?: (?:soon|then|there))?|(?:viele|liebe|herzliche|beste|freundliche|schöne) grü(?:ß|ss)e|mit (?:freundlichen|besten|herzlichen|lieben) grü(?:ß|ss)en|grü(?:ß|ss)e|gru(?:ß|ss)|hochachtungsvoll|herzlichst?|eure?|deine?|vielen dank|danke|lg|mfg|(?:bien )?cordialement|bien à (?:vous|toi)|amicalement|(?:sincères |meilleures )?salutations|bises|bisous|merci|(?:un |atentos |cordiales )?saludos?|atentamente|cordialmente|(?:un )?abrazo|gracias|(?:cordiali |distinti )?saluti|(?:un )?abbraccio|grazie|(?:met )?(?:vriendelijke|hartelijke) groet(?:en)?|groet(?:en|jes)?|liefs|bedankt|(?:com os melhores )?cumprimentos|atenciosamente|abraços?|obrigad[oa])";
+/** A line of its own that ends a letter, such as "Kind regards," or "Many thanks for your time,". What stands under it is whoever wrote. */
+const CLOSED = new RegExp(`^${CLOSINGS}(?:[ ,]+[\\p{L}’']+){0,5}[ \\t]*[,.!–—-]*$`, "iu");
+export const endsLetter = (line: string) => CLOSED.test(line.trim());
+/** The same with the name behind it. "Thanks, [Name]" can be said to the reader as well, so it isn't one of these. */
+const CLOSED_HERE = new RegExp(`(?:^|\\n|[.!?][ \\t]+)[ \\t]*(?!(?:many |much |very )*(?:thanks|thank you|cheers|danke|vielen dank|merci|gracias|grazie|bedankt|obrigad[oa]))${CLOSINGS}[ \\t]*[,.!–—-]*[ \\t]*[–—-]?[ \\t]*$`, "iu");
+/** Whether a place is in the lines under the end of a letter. */
+function signed(before: string, after: string): boolean {
+  if (CLOSED_HERE.test(before) && /^[ \t]*[.!]?[ \t]*(?:\n|$)/.test(after)) return true;
+  const lines = before.split("\n"), own = lines.pop()!;
+  // Name, job, company, town: up to five short lines, with nothing told between them.
+  if (own.trim().length > 60) return false;
+  for (let n = 0; n < 6 && lines.length; n++) {
+    const line = lines.pop()!.trim();
+    if (CLOSED.test(line)) return true;
+    if (line.length > 60 || /[.!?]$/.test(line) || (!line && !CLOSED.test(lines.findLast((l) => l.trim())?.trim() ?? ""))) return false;
+  }
+  return false;
+}
+/** The company somebody applies to, by the words before it. "My current role at [Company]" is another one. */
+const APPLIES = /(?:\b(?:role|position|job|opening|vacancy|team|opportunity|internship|apprenticeship|work|working|join|joining)\b(?:[ \t]+(?:here|again))?(?:[ \t]+(?:at|for|with|in))?|\bto join)[ \t]+(?:the[ \t]+)?$/i, BEFORE_NOW = /\b(?:my|current(?:ly)?|previous(?:ly)?|last|former(?:ly)?|worked|was|were|have been|since|left)\b[^.!?\n]*$/i;
+/** Whose a blank is that would be the reader's, where it stands. */
+function whose(kind: Exclude<BlankKind, "own" | "sender">, byHand: boolean, type: SubjectType, near: string, after: string): BlankKind {
+  // A CV speaks of one person, and that is the one who applies: the name, the employer and the town in it are theirs.
+  if (type === "cv") return "own";
+  const name = kind === "name" || kind === "first" || kind === "last", before = near.replace(BESIDE, "");
+  if (name && INTRODUCED.test(before) && !/^[’']s(?!\p{L})/u.test(after)) return "sender";
+  if (signed(before, after)) return name ? "sender" : "own";
+  if (name && OTHERS.test(before)) return "own";
+  if (!byHand || !PERSONAL.includes(type) || GREETED.test(before)) return kind;
+  // "[Name], are you there?" and "Can you come, [Name]?"
+  if (name) return (!before.trim() && /^[ \t]*[,!:]/.test(after)) || (/,[ \t]*$/.test(before) && /^[ \t]*\?/.test(after)) ? kind : "own";
+  return kind === "company" && APPLIES.test(before) && !BEFORE_NOW.test(before) ? kind : "own";
+}
+/** Where a text stands in a longer one, so that a blank in it is read with what is around it. */
+type Around = { whole: string; at: number };
+/** The blank a match stands for, or null when it only looks like one. `text` is what was searched. Without a `type` every name and company is the reader's, as it was once, and as a test that began then goes on. */
+function read(m: RegExpMatchArray, text: string, type?: SubjectType, around: Around = { whole: text, at: 0 }): Blank | null {
   const [raw, braces, bars, percent, arrows, square, single, word] = m;
-  const [name = "", ...rest] = (braces ?? bars ?? percent ?? arrows ?? square ?? single ?? word ?? "").split("|"), kind = kindOf(name.trim(), square !== undefined);
+  const [name = "", ...rest] = (braces ?? bars ?? percent ?? arrows ?? square ?? single ?? word ?? "").split("|"), kind = kindOf(name.trim(), square !== undefined, square !== undefined && PERSONAL.includes(type));
   if (!kind) return null;
+  const at = around.at + m.index!, near = around.whole.slice(Math.max(0, at - 400), at), after = around.whole.slice(at + raw.length, at + raw.length + 200);
+  // Alone on its line in a letter or a CV it is something to fill in, such as [Address], unless a picture is to go there.
+  const alone = square !== undefined && PERSONAL.includes(type) && /(?:^|\n)[ \t]*$/.test(near) && /^[ \t]*(?:\n|$)/.test(after) && !/photo|picture|image|logo|card|map/i.test(name);
   // A label at the start of a line, such as "[Case study] How we…", isn't a blank. Nor is a word in braces that no tool would name, or one in «French quotation marks».
-  if (kind === "own" && ((square !== undefined && /(^|\n)[ \t]*$/.test(text.slice(0, m.index))) || ((single ?? word) !== undefined && !/_/.test(name)))) return null;
+  if (kind === "own" && !alone && ((square !== undefined && /(^|\n)[ \t]*$/.test(text.slice(0, m.index))) || ((single ?? word) !== undefined && !/_/.test(name)))) return null;
   const given = rest.join("|").trim().replace(/^default\s*:\s*/i, "").replace(/^(["'])(.*)\1$/, "$2");
   // What Word calls a title is Mr or Ms, which only the sender knows.
-  return { raw, kind: word === "Title" ? "own" : kind, fallback: rest.length ? given : null };
+  return { raw, kind: word === "Title" ? "own" : type && kind !== "own" && kind !== "sender" ? whose(kind, square !== undefined, type, near, after) : kind, fallback: rest.length ? given : null };
 }
-/** Every blank of a text, once each, in the order they come. */
-export function blanksIn(text: string | undefined): Blank[] {
+/** Every blank of a text or of several, once each, in the order they come. One that is the reader's in one place and the writer's in another is there twice, once as each. */
+export function blanksIn(text: string | undefined | readonly (string | null | undefined)[], type?: SubjectType): Blank[] {
   const found = new Map<string, Blank>();
-  for (const m of (text ?? "").matchAll(MARKS)) { const b = read(m, text!); if (b && !found.has(b.raw)) found.set(b.raw, b); }
+  for (const t of typeof text === "string" ? [text] : text ?? []) for (const m of (t ?? "").matchAll(MARKS)) { const b = read(m, t!, type), key = `${b?.kind} ${b?.raw}`; if (b && !found.has(key)) found.set(key, b); }
   return [...found.values()];
 }
 /** Where each blank of a text stands. */
@@ -80,7 +134,7 @@ export function companyOf(p: Pick<Persona, "id" | "work">): string {
 }
 function valueOf(b: Blank, p: Persona, fills: Fills | undefined, sender: string | undefined): string {
   const [first = "", ...others] = p.name.trim().split(/\s+/), theirs = sender?.trim() || undefined;
-  const known: Record<Exclude<BlankKind, "own">, string | undefined> = { name: p.name.trim(), first, last: others.at(-1), company: companyOf(p), job: p.occupation, city: p.life?.region || undefined, country: p.country, industry: p.work?.industry, sender: /first/i.test(b.raw) ? theirs?.split(/\s+/)[0] : theirs };
+  const known: Record<Exclude<BlankKind, "own">, string | undefined> = { name: p.name.trim(), first, last: others.at(-1), company: companyOf(p), job: p.occupation, city: p.life?.region || undefined, country: p.country, industry: p.work?.industry, sender: /first|fname|given/i.test(b.raw) ? theirs?.split(/\s+/)[0] : /last|lname|surname|family/i.test(b.raw) ? theirs?.split(/\s+/).slice(1).at(-1) ?? "" : theirs };
   const typed = fills?.each?.[b.raw]?.[p.id] ?? fills?.all?.[b.raw], own = b.kind === "own" ? typed : (known[b.kind] ?? (b.kind === "sender" ? typed : undefined));
   // Someone whose town isn't known still lives in a country. What only the sender knows stays a blank until someone writes it: an empty place would read as a mistake in the text.
   return own ?? b.fallback ?? (b.kind === "city" ? p.country : (b.kind === "own" || b.kind === "sender") && !fills?.each?.[b.raw] ? b.raw : "");
@@ -102,15 +156,36 @@ const settled = (t: string) => t
   .replace(/\{%-?\s*(unsubscribe\w*)[^%]*%\}|<%\s*[\w.]*(unsubscribe)[\w.]*\s*%>/gi, "{{unsubscribe}}")
   .replace(/\{\{\s*RANDOM\s*\|([^{}\n]{1,800})\}\}/gi, (_raw, all: string) => `{${all.split("|").map((x) => x.trim()).join("|")}}`);
 const escaped = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-/** The text as this reader gets it. `url` when it is an address. */
-function plain(text: string, p: Persona, o: { fills?: Fills; sender?: string }, say: (v: string) => string, url = false): string {
-  const spun = text.replace(SPIN, (raw, inside: string) => { const all = inside.split("|"); return KNOWN.some(([, r]) => r.test(letters(all[0]!))) ? `{{${inside}}}` /* {first_name|there} is a blank with a fallback */ : all[fnv1a(`${p.id}:${raw}`) % all.length]!; });
-  return spun.replace(MARKS, (raw, ...rest) => {
-    const at = rest.findIndex((x) => typeof x === "number"), m = Object.assign([raw, ...rest.slice(0, at)], { index: rest[at] as number }) as unknown as RegExpMatchArray, b = read(m, spun);
-    if (!b) return (/^\[|^\{[^{]|^«[^_]*$/.test(raw) ? null : byTool(raw, url, p)) ?? raw;
-    const v = valueOf(b, p, o.fills, o.sender);
-    return v === raw ? raw : say(v);
-  });
+type How = { fills?: Fills; /** The name of whoever sends it. */ sender?: string; /** What the text is, which says whose its names are. */ type?: SubjectType };
+/** One of several greetings for this reader. */
+const spun = (text: string, p: Persona) => text.replace(SPIN, (raw, inside: string) => { const all = inside.split("|"); return KNOWN.some(([, r]) => r.test(letters(all[0]!))) ? `{{${inside}}}` /* {first_name|there} is a blank with a fallback */ : all[fnv1a(`${p.id}:${raw}`) % all.length]!; });
+/** A stretch of a text as one reader gets it. `blank` is what it was filled in for, and `open` says that nobody has words for it yet. */
+export type FilledPiece = { text: string; blank?: Blank; open?: true };
+/** The text as this reader gets it, in pieces. `url` when it is an address. */
+function filling(text: string, p: Persona, o: How, url = false, around?: Around): FilledPiece[] {
+  const out: FilledPiece[] = [];
+  let at = 0;
+  for (const m of text.matchAll(MARKS)) {
+    const raw = m[0], b = read(m, text, o.type, around);
+    if (m.index > at) out.push({ text: text.slice(at, m.index) });
+    at = m.index + raw.length;
+    const said = b ? valueOf(b, p, o.fills, o.sender) : (/^\[|^\{[^{]|^«[^_]*$/.test(raw) ? null : byTool(raw, url, p)) ?? raw;
+    out.push({ text: said, ...(b ? { blank: b, ...(said === raw ? { open: true as const } : {}) } : {}) });
+  }
+  return at < text.length ? [...out, { text: text.slice(at) }] : out;
+}
+/** For a page that shows what was filled in: a plain text in pieces. */
+export const filledIn = (text: string, p: Persona, o: How = {}): FilledPiece[] => (o.fills?.off ? [{ text }] : filling(spun(settled(text), p), p, o));
+/** Fills a file in, whose paragraphs come one after the other. Each is read where it stands among the others, so that the name under "Kind regards" is known for the sender's. */
+export function filler(whole: string, p: Persona, how: () => How): (text: string) => string {
+  const lines = `\n${whole}\n`;
+  let on = 0;
+  return (text) => {
+    const next = text ? lines.indexOf(`\n${text}\n`, on) : -1, at = next < 0 && text ? lines.indexOf(`\n${text}\n`) : next, o = how(), ready = settled(text), said = spun(ready, p);
+    if (at >= 0) on = at + text.length;
+    // Greetings to choose from move everything after them, so such a paragraph is read by itself.
+    return o.fills?.off || !text ? text : filling(said, p, o, false, at < 0 || said !== text ? undefined : { whole: lines, at: at + 1 }).map((x) => x.text).join("");
+  };
 }
 /** Parts of a page nobody reads, a tag, or text. */
 const PIECES = /<(style|script|title)\b[\s\S]*?<\/\1\s*>|<!--[\s\S]*?-->|<\/?[a-z][^<>"']*(?:"[^"]*"[^<>"']*|'[^']*'[^<>"']*)*>|[^<]+|</gi;
@@ -119,18 +194,30 @@ const tidy = (html: string) => html.replace(/\{\{((?:[^{}<>]|<\/?[a-z][^<>{}]*>)
   const opened = inside.match(/<[a-z][^<>]*>/gi)?.length ?? 0, closed = inside.match(/<\/[a-z][^<>]*>/gi)?.length ?? 0;
   return opened === closed ? `{{${inside.replace(/<[^<>]*>/g, "").replace(/&nbsp;|\u00a0/g, " ").trim()}}}` : raw;
 });
+/** Tags that end a line. */
+const LINES = /^<\/?(?:p|div|br|tr|li|ul|ol|table|h[1-6]|hr|section|article|header|footer|blockquote)\b/i;
+const code = (piece: string) => /^<(style|script|title)\b|^<!--/i.test(piece), piecesOf = (html: string): string[] => tidy(settled(html)).match(PIECES) ?? [];
+/** A page as lines of words, since a letter's end and the name under it stand in different tags. `at` is where each piece begins there. */
+function linesOf(pieces: readonly string[]): { whole: string; at: number[] } {
+  let whole = "";
+  const at = pieces.map((x) => { const from = whole.length; whole += code(x) ? "" : x.startsWith("<") ? (LINES.test(x) ? "\n" : "") : x.replace(/\n/g, " "); return from; });
+  return { whole, at };
+}
+export const htmlWords = (html: string): string => linesOf(piecesOf(html)).whole;
 /**
  * A text with its blanks filled in for one reader. With `html`, only words and the values of attributes are touched, and what goes in is escaped,
  * so nobody's name can become part of the page's code. In a link it is encoded.
  */
-export function fill(text: string, p: Persona, { html, ...o }: { fills?: Fills; html?: boolean; /** The name of whoever sends it. */ sender?: string } = {}): string {
+export function fill(text: string, p: Persona, { html, ...o }: How & { html?: boolean } = {}): string {
   if (o.fills?.off || !text) return text;
-  if (!html) return plain(settled(text), p, o, (v) => v);
-  return tidy(settled(text)).replace(PIECES, (piece) => {
-    if (/^<(style|script|title)\b|^<!--/i.test(piece)) return piece;
-    if (!piece.startsWith("<")) return plain(piece, p, o, escaped);
-    return piece.replace(/([\w-]+)(\s*=\s*)("[^"]*"|'[^']*')/g, (_, name: string, eq: string, value: string) => `${name}${eq}${plain(value, p, o, /^(href|src|action|srcset|background)$/i.test(name) ? encodeURIComponent : escaped, /^(href|action)$/i.test(name))}`);
-  });
+  if (!html) return filledIn(text, p, o).map((x) => x.text).join("");
+  const say = (t: string, as: (v: string) => string, url = false, around?: Around) => filling(t, p, o, url, around).map((x) => (x.blank && !x.open ? as(x.text) : x.text)).join("");
+  const pieces = piecesOf(text).map((x) => (x.startsWith("<") ? x : spun(x, p))), { whole, at } = linesOf(pieces);
+  return pieces.map((piece, n) => {
+    if (code(piece)) return piece;
+    if (!piece.startsWith("<")) return say(piece, escaped, false, { whole, at: at[n]! });
+    return piece.replace(/([\w-]+)(\s*=\s*)("[^"]*"|'[^']*')/g, (_, name: string, eq: string, value: string) => `${name}${eq}${say(spun(value, p), /^(href|src|action|srcset|background)$/i.test(name) ? encodeURIComponent : escaped, /^(href|action)$/i.test(name))}`);
+  }).join("");
 }
 /** A name that isn't one person's: a role, a team or nobody in particular. */
 const NOBODY = /^(you|me|us|all|team|the|info|hello|hi|support|sales|admin|office|contact|customer|subscriber|friend|reader|recipients?|undisclosed)$/i;

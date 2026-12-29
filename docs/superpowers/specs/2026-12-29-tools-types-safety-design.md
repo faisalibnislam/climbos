@@ -68,7 +68,7 @@ The Mac app plays the new types only once a version says that it can.
 
 ## 4. Blanks in Word files and decks
 
-`[Name]`, `{{company}}` and the like are filled in for each reader in Word files and PowerPoint decks, for proposals, one-pagers, decks, press releases and CVs, just as in pasted text. The text of these files is read into blocks (`office.ts`), and blanks that Word splits over several runs are joined before they are looked for. The person's own file is never changed. PDFs are pictures of pages, so their blanks are listed and not filled, and New test says so.
+`[Name]`, `{{company}}` and the like are filled in for each reader in Word files and PowerPoint decks, for proposals, one-pagers, decks and press releases, just as in pasted text. **CVs are the exception:** the name, the employer, the town and every other blank in a CV are the applicant's, never the recruiter's, so New test asks the person to type them. The same goes, in every type, for a name that is plainly the sender's ("My name is [Name]", the name under "Kind regards"), and in an application, a message or an invitation for a blank typed by hand whose owner the words around it don't show. The text of these files is read into blocks (`office.ts`), and blanks that Word splits over several runs are joined before they are looked for. The person's own file is never changed. PDFs are pictures of pages, so their blanks are listed and not filled, and New test says so.
 
 ## 5. Launch safety and speed
 
