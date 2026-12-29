@@ -76,3 +76,7 @@ To replace a key, make a second one in another folder. Publish both with `publis
 - **The user agent stays a browser's.** Cloudflare allows that for signed robots. Naming climbOS there could make a site show a robot's version of a page, and the test would then judge something no visitor sees. The signature names us to anyone who checks it, but a site that only reads user agents won't notice us.
 - Tests on a Mac aren't signed, and neither are share links of prototypes, sign-in windows, films, event streams, web sockets, forms with files and single files over 20 MB.
 - With a key set, the runner fetches the website's own files itself. On this Mac a page of 92 files took about 0.15 seconds longer to load, so load times in reports go up a little. The browser's cache is off in such visits.
+
+## Before switching it on
+
+With signing on, the runner fetches the site's own files itself, so the browser's loading times aren't what people would see. The checks "First content appears" and "Pages finish loading" then say "Not checked", and grades can shift once although a website stayed the same (they count 3 and 2 in the technical grade). Tell people before, or first build a way to measure those times without the signature.
