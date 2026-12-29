@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { button, clientLetter, code, letter, list, p, pair, quiet, quote } from "../convex/letters";
+import { button, clientLetter, code, letter, list, ownButton, p, pair, quiet, quote, visitorLetter } from "../convex/letters";
 import { digestOf } from "../convex/digest";
 
 const NASTY = `<img src=x onerror="alert(1)">`;
@@ -15,6 +15,16 @@ describe("how emails look", () => {
     expect(of("#243c8f").toLowerCase()).not.toContain("climbos");
     expect(of("#243c8f")).toMatch(/<h1[^>]*color:#ffffff/);
     expect(of("#ffe066")).toMatch(/<h1[^>]*color:#161815/);
+  });
+  test("every email from climbOS has its logo, a way to its website, its help and its privacy page, and who sends it", () => {
+    const mail = letter({ title: "Hello", art: "words", peek: "Hello", body: p("Hello"), why: quiet("Stop these emails", "https://climbos.app/app/settings/account") });
+    for (const x of ["/email/logo.png", 'alt="climbOS"', "/questions", "/privacy", "Space Cherries LLC", "Stop these emails"]) expect(mail).toContain(x);
+  });
+  test("an email in a team's own name has its logo or its name, says why it came, and never names climbOS", () => {
+    const m = { from: "Northlight", color: "#ffe066", title: "Start your audit", peek: "You asked for it", body: p("Press the button.") + ownButton("Start", "https://x.example", "#ffe066"), why: "If this wasn’t you, ignore this email." };
+    expect(visitorLetter(m).toLowerCase()).not.toContain("climbos"); expect(visitorLetter(m)).toContain("Sent by Northlight. If this wasn’t you"); expect(visitorLetter(m)).not.toContain("<img"); expect(visitorLetter(m)).toMatch(/color:#161815[^>]*>Start</);
+    expect(visitorLetter({ ...m, logo: "https://files.example/logo" })).toContain('<img src="https://files.example/logo" height="30" alt="Northlight"');
+    expect(visitorLetter({ ...m, from: NASTY, title: NASTY, why: NASTY, logo: `"${NASTY}` })).not.toContain("<img src=x");
   });
   test("the longest weekly email stays under the size where Gmail cuts it off", () => {
     const long = Array.from({ length: 30 }, (_, n) => ({ host: `a-rather-long-shop-name-${n}.example.com`, title: "The delivery price only shows up on the very last page of the checkout, after the address".repeat(2), severity: "critical" }));

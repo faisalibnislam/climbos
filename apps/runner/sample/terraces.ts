@@ -109,7 +109,11 @@ if (process.argv[1]?.endsWith("terraces.ts")) {
     watch: ["mist", 8, c(440, 40, 320, 150, 22) + `<path d="M490 116q110-92 220 0q-110 92-220 0z" fill="#eef4f4"/>` + o(600, 116, 34, "#5f959d") + o(600, 116, 15, I) + o(612, 104, 7, "#fff")],
   };
   for (const [name, [tone, turn, art]] of Object.entries(MAIL)) await sharp(await (await draw(hills(tone, 1200, 230, turn, { from: 0.66, rise: 0.5 }))).png().toBuffer()).composite([{ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="230"><filter id="s" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="9" stdDeviation="11" flood-color="${I}" flood-opacity=".25"/></filter><g filter="url(#s)">${art}</g></svg>`) }]).png({ palette: true, colours: 48, effort: 10 }).toFile(at(`public/email/${name}.png`));
-  await sharp(at("public/brand/climbos-logo.svg"), { density: 300 }).resize({ height: 104 }).png().toFile(at("public/email/logo.png"));
+  // The logo for emails, four times its size there, on a thin white edge. Nobody sees the edge on our light tops, but a mail app that turns those dark would leave black letters on black.
+  const EDGE = 8, logo = await sharp(at("public/brand/climbos-logo.svg"), { density: 300 }).resize({ height: 104 }).extend({ top: EDGE, bottom: EDGE, left: EDGE, right: EDGE, background: "#0000" }).png().toBuffer(), { width, height } = await sharp(logo).metadata();
+  const around = await sharp(logo).extractChannel("alpha").blur(1.6).toColourspace("b-w").raw().toBuffer(), white = Buffer.alloc(width! * height! * 4, 255);
+  for (let n = 0; n < around.length; n++) white[n * 4 + 3] = Math.min(255, around[n]! * 3);
+  await sharp(white, { raw: { width: width!, height: height!, channels: 4 } }).composite([{ input: logo }]).png().toFile(at("public/email/logo.png"));
   // The grain laid over flat colours: single dots, mostly clear.
   const size = 220; let s = 3; const rand = () => { s = (s * 48271) % 2147483647; return s / 2147483647; };
   for (const [name, light, dark] of [["grain", 58, 15], ["grain-soft", 0, 11], ["grain-dark", 20, 0]] as const) {

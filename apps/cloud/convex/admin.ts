@@ -1,5 +1,6 @@
 // climbOS staff only. Every function checks `staff`, and every change is written down.
 // Staff do support work; keys, limits, who pays and large amounts of credit belong to the platform owner (`platformOwner`).
+import { button, letter, p, small } from "./letters";
 import { send } from "./mail";
 import { v } from "convex/values";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -248,7 +249,8 @@ export const resetSecond = internalMutation({
     for (const s of await ctx.db.query("sessions").withIndex("by_user", (q) => q.eq("user", args.user)).take(200)) await ctx.db.delete(s._id);
     await note(ctx, `${me.user.email} reset the authenticator app`, { user: args.user });
     const them = await ctx.db.get(args.user);
-    if (them) await send(ctx, them.email, "Your climbOS authenticator was reset", `climbOS staff reset the authenticator app of your account. You were signed out everywhere, and signing in no longer takes a code. You can turn two-factor authentication on again in Settings.\n\nIf you didn’t ask for this, change your password now and reply to this email.`);
+    if (them) await send(ctx, them.email, "Your climbOS authenticator was reset", `climbOS staff reset the authenticator app of your account. You were signed out everywhere, and signing in no longer takes a code. You can turn two-factor authentication on again in Settings.\n\nIf you didn’t ask for this, change your password now and reply to this email.`, { html: letter({ title: "Your authenticator was reset", art: "key", peek: "You were signed out everywhere.",
+      body: p("climbOS staff reset the authenticator app of your account. You were signed out everywhere, and signing in no longer takes a code.") + p("If you didn’t ask for this, change your password now and reply to this email.") + button("Open your sign-in settings", `${site()}/app/settings/account`) + small("You can turn two-factor authentication on again there.") }) });
   },
 });
 
@@ -280,7 +282,8 @@ export const invite = internalMutation({
     await note(ctx, `climbOS staff (${me.user.email}) invited ${email} as ${role}${credits ? ` with ${credits.toLocaleString("en-US")} credits` : ""}`, { team: team._id });
     await inviteMail(ctx, email, "climbOS", team.name, role === "owner");
     const owner = args.team && (await ctx.db.get(team.owner));
-    if (owner && owner.email !== email) await send(ctx, owner.email, `climbOS invited someone to ${team.name}`, `climbOS invited ${email} to your team ${team.name} as ${role === "admin" ? "an Admin" : role === "member" ? "a Member" : "a Viewer"}.\n\nIf you didn’t ask for this, reply to this email. You can cancel the invitation under Settings, Team: ${site()}/app/settings/team`);
+    if (owner && owner.email !== email) await send(ctx, owner.email, `climbOS invited someone to ${team.name}`, `climbOS invited ${email} to your team ${team.name} as ${role === "admin" ? "an Admin" : role === "member" ? "a Member" : "a Viewer"}.\n\nIf you didn’t ask for this, reply to this email. You can cancel the invitation under Settings, Team: ${site()}/app/settings/team`, { html: letter({ title: "Someone was invited to your team", art: "people", peek: `${email} was invited to ${team.name}.`,
+      body: p(`climbOS invited ${email} to your team ${team.name} as ${role === "admin" ? "an Admin" : role === "member" ? "a Member" : "a Viewer"}.`) + button("See your team", `${site()}/app/settings/team`) + small("You can cancel the invitation there. If you didn’t ask for this, reply to this email.") }) });
     return team._id;
   },
 });

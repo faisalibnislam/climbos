@@ -1,14 +1,18 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
 import { internalAction, internalMutation, type MutationCtx } from "./_generated/server";
 import { MINUTE } from "./lib";
 
-/** Queues an email. It is sent right after the mutation commits. */
-export async function send(ctx: MutationCtx, to: string, subject: string, text: string, more: { html?: string; name?: string; replyTo?: string } = {}) {
+/** Queues an email. It is sent right after the mutation commits. Every one has a designed form (letters.ts) beside its plain words. */
+export async function send(ctx: MutationCtx, to: string, subject: string, text: string, more: { html: string; name?: string; replyTo?: string }) {
   const id = await ctx.db.insert("outbox", { to, subject, text, ...more, tries: 0, createdAt: Date.now() });
   // With MAIL=off (tests and local work) the message stays in the table to be read there.
   if (process.env.MAIL !== "off") await ctx.scheduler.runAfter(0, internal.mail.deliver, { id });
 }
+
+/** A team's own logo for an email in its name, while its branding is on. The website stores every logo as a PNG, which each mail app can show. */
+export async function logoOf(ctx: MutationCtx, team: Doc<"teams">): Promise<string | null> { return team.branding?.on && team.branding.logo ? await ctx.storage.getUrl(team.branding.logo) : null; }
 
 /** Our sending address, under a team's own name when it has one. */
 function from(name?: string) {

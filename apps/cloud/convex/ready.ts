@@ -91,7 +91,7 @@ export async function tellBroken(ctx: MutationCtx, run: Doc<"runs">, said: strin
     if (run.told !== "ready") await ctx.db.patch(run._id, { told: "broke" });
     const settings = `${site()}/app/settings/account`, link = site() + href;
     await send(ctx, to.email, `Your test of ${name} stopped`, `${said}\n\nOpen the test: ${link}\n\nStop these emails: ${settings}`, {
-      html: page({ title: "Your test stopped", art: "watch", peek: said, body: p(name) + p(said) + button("Open the test", link), why: quiet("Stop these emails", settings) }),
+      html: page({ title: "Your test stopped", art: "watch", peek: said, body: p(name, "font-weight:600;margin-bottom:8px;") + p(said) + button("Open the test", link), why: quiet("Stop these emails", settings) }),
     });
   } catch (e) { console.error(`The email about test ${run.uuid} could not be written`, e instanceof Error ? e.message : ""); }
 }
@@ -110,7 +110,7 @@ async function write(ctx: MutationCtx, run: Doc<"runs">, room: Budget): Promise<
     if (told) return;
     const link = site() + href, rest = "Nothing is lost. It goes on from where it stopped.";
     await send(ctx, to.email, `Your test of ${name} is paused`, `${paused.said}\n\n${rest}\n\nOpen the test: ${link}\n\n${stop}`, {
-      html: page({ title: "Your test is paused", art: paused.reason === "busy" ? "words" : "credit", peek: paused.said, body: p(name) + p(paused.said) + p(rest) + button("Open the test", link), why }),
+      html: page({ title: "Your test is paused", art: paused.reason === "busy" ? "words" : "credit", peek: paused.said, body: p(name, "font-weight:600;margin-bottom:8px;") + p(paused.said) + p(rest) + button("Open the test", link), why }),
     });
     return;
   }
@@ -123,7 +123,7 @@ async function write(ctx: MutationCtx, run: Doc<"runs">, room: Budget): Promise<
   const compares = what === "comparison", subject = `Your ${what} ${compares ? "for" : "on"} ${name} is ready`, link = site() + href;
   const points = score === null ? null : String(Math.round(score)), note = "The visitors are simulated. They are good at finding problems and don’t predict sales.";
   const text = [...(score === null ? [] : [`Grade: ${letterOf(score)} (${points} out of 100)`]), ...(headline ? [headline] : []), `Read it: ${link}`, note, stop].join("\n\n");
-  const body = p(name) + (score === null ? "" : pair(["Grade", letterOf(score)], ["Out of 100", points!], "#eef9dd")) + (headline ? p(headline) : "") + button(compares ? "See the comparison" : "Read the report", link) + small(note);
+  const body = p(name, "font-weight:600;margin-bottom:12px;") + (score === null ? "" : pair(["Grade", letterOf(score)], ["Out of 100", points!], "#eef9dd")) + (headline ? p(headline) : "") + button(compares ? "See the comparison" : "Read the report", link) + small(note);
   await send(ctx, to.email, subject, text, { html: page({ title: `Your ${what} is ready`, art: "words", peek: headline || `${subject}.`, body, why }) });
 }
 

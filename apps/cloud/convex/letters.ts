@@ -25,26 +25,33 @@ const SKY: Record<Art, string> = { key: LIME, week: LIME, people: "#fde6d3", dro
 /** An email from climbOS. `peek` is what an inbox shows after the subject, `why` is why this person got it. */
 export function letter(m: { title: string; art: Art; peek: string; body: string; why?: string }): string {
   const sky = SKY[m.art], site = base(), at = `${site}/email`;
-  return page(m.title, m.peek, `<tr><td class="pad" bgcolor="${sky}" style="background:${sky};padding:26px 40px 0"><a href="${esc(site)}" style="text-decoration:none;color:${INK};font:600 18px/26px ${SANS}"><img src="${esc(at)}/logo.png" width="149" height="26" alt="climbOS" border="0" style="display:block;height:26px;width:149px"></a></td></tr>`
+  return page(m.title, m.peek, `<tr><td class="pad" bgcolor="${sky}" style="background:${sky};padding:26px 40px 0"><a href="${esc(site)}" style="text-decoration:none;color:${INK};font:600 18px/26px ${SANS}"><img src="${esc(at)}/logo.png?2" width="153" height="30" alt="climbOS" border="0" style="display:block;height:30px;width:153px;margin:-2px 0 -2px -2px"></a></td></tr>`
     + `<tr><td class="pad" bgcolor="${sky}" style="background:${sky};padding:34px 40px 30px"><h1 class="big" style="margin:0;font:400 44px/46px ${SERIF};letter-spacing:-1.2px;color:${INK}">${esc(m.title)}</h1></td></tr>`
     + `<tr><td bgcolor="${sky}" style="background:${sky};font-size:0;line-height:0"><img src="${esc(at)}/${m.art}.png" width="600" alt="" border="0" style="display:block;width:100%;height:auto"></td></tr>`
     + `<tr><td class="pad" bgcolor="#ffffff" style="background:#ffffff;padding:38px 40px 16px">${m.body}</td></tr>`
-    + `<tr><td class="pad" bgcolor="${INK}" style="background:${INK};padding:26px 40px 30px;font:13px/20px ${SANS};color:#aeb5a8">${m.why ? `${m.why}<br>` : ""}climbOS is made by Space Cherries LLC, 5242 Elbetee Lane, Alexandria, VA 22312, United States</td></tr>`);
+    + `<tr><td class="pad" bgcolor="${INK}" style="background:${INK};padding:26px 40px 30px;font:13px/20px ${SANS};color:#aeb5a8">${m.why ? `<p style="margin:0 0 14px">${m.why}</p>` : ""}<p style="margin:0 0 14px">${[quiet("climbos.app", site), quiet("Questions and answers", `${site}/questions`), quiet("Privacy", `${site}/privacy`)].join("&nbsp;&nbsp;&nbsp; ")}</p><p style="margin:0">climbOS is made by Space Cherries LLC, 5242 Elbetee Lane, Alexandria, VA 22312, United States</p></td></tr>`);
 }
 /** A link for the dark strip at the bottom. */
 export const quiet = (label: string, href: string) => `<a href="${esc(href)}" style="color:${LIME}">${esc(label)}</a>`;
 
 /** Black or white words, whichever can be read on this colour. */
 const on = (hex: string) => { const [r, g, b] = [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }) as [number, number, number]; return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.32 ? "#161815" : "#ffffff"; };
+/** The top of an email in a team's own name: its logo on white, so that it shows on any colour, or else its name. */
+const top = (m: { from: string; color: string; logo?: string | null; title: string }, heading: string) => `<tr><td class="pad" bgcolor="${m.color}" style="background:${m.color};padding:28px 40px 34px">${m.logo
+  ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 28px"><tr><td bgcolor="#ffffff" style="background:#ffffff;border-radius:8px;padding:10px 14px"><img src="${esc(m.logo)}" height="30" alt="${esc(m.from)}" border="0" style="display:block;height:30px;width:auto;max-width:220px;font:600 17px/30px ${SANS};color:${INK}"></td></tr></table>`
+  : `<p style="margin:0 0 30px;font:600 17px/24px ${SANS};color:${on(m.color)}">${esc(m.from)}</p>`}<h1 class="big" style="margin:0;${heading};color:${on(m.color)}">${esc(m.title)}</h1></td></tr>`;
+/** The quiet lines under an email in a team's own name. */
+const under = (inside: string) => `<tr><td class="pad" bgcolor="#ffffff" style="background:#ffffff;border-top:1px solid ${LINE};padding:20px 40px 26px;font:13px/20px ${SANS};color:${SOFT}">${inside}</td></tr>`;
+/** An email to someone outside climbOS in a team's own name: a coloured top with who writes, and what they say. It never names climbOS. `why` is why this person got it. */
+export function visitorLetter(m: { from: string; color: string; logo?: string | null; title: string; peek: string; body: string; why: string }): string {
+  return page(m.title, m.peek, top(m, `font:400 40px/44px ${SERIF};letter-spacing:-1.2px`) + `<tr><td class="pad" bgcolor="#ffffff" style="background:#ffffff;padding:36px 40px 14px">${m.body}</td></tr>` + under(`Sent by ${esc(m.from)}. ${esc(m.why)}`));
+}
 /** A report for an agency's client. It carries the agency's name and colour, and never ours. */
-/** An email to someone outside climbOS in a team's own name: a coloured top with who writes, and what they say. It never names climbOS. */
-export function visitorLetter(m: { from: string; color: string; title: string; peek: string; body: string }): string {
-  const words = on(m.color);
-  return page(m.title, m.peek, `<tr><td class="pad" bgcolor="${m.color}" style="background:${m.color};padding:28px 40px 34px"><p style="margin:0 0 30px;font:600 17px/24px ${SANS};color:${words}">${esc(m.from)}</p><h1 class="big" style="margin:0;font:600 34px/40px ${SANS};letter-spacing:-0.6px;color:${words}">${esc(m.title)}</h1></td></tr><tr><td class="pad" style="padding:32px 40px 22px">${m.body}</td></tr>`);
+export function clientLetter(m: { from: string; host: string; /** The heading, when it isn't about a website. */ title?: string; color: string; logo?: string | null; grade: [string, string] | null; headline: string; link: string; stop: string }): string {
+  const title = m.title ?? `Website report for ${m.host}`;
+  return page(title, m.headline || `${m.from} has a new report on ${m.host}.`, top({ ...m, title }, `font:400 42px/46px ${SERIF};letter-spacing:-1.4px`)
+    + `<tr><td class="pad" bgcolor="#ffffff" style="background:#ffffff;padding:36px 40px 14px">${m.grade ? pair(["Grade", m.grade[0]], ["Out of 100", m.grade[1]], "#f4f5f1") : ""}${m.headline ? p(m.headline, `font:24px/32px ${SERIF};letter-spacing:-0.4px;color:#161815;`) : ""}${button("Read the report", m.link, m.color, on(m.color))}</td></tr>`
+    + under(`Sent by ${esc(m.from)}. The visitors in this report are simulated. <a href="${esc(m.stop)}" style="color:${SOFT}">Stop these emails</a>`));
 }
-export function clientLetter(m: { from: string; host: string; /** The heading, when it isn't about a website. */ title?: string; color: string; grade: [string, string] | null; headline: string; link: string; stop: string }): string {
-  const words = on(m.color), title = m.title ?? `Website report for ${m.host}`;
-  return page(title, m.headline || `${m.from} has a new report on ${m.host}.`, `<tr><td class="pad" bgcolor="${m.color}" style="background:${m.color};padding:28px 40px 34px"><p style="margin:0 0 30px;font:600 17px/24px ${SANS};color:${words}">${esc(m.from)}</p><h1 class="big" style="margin:0;font:400 42px/46px ${SERIF};letter-spacing:-1.4px;color:${words}">${esc(title)}</h1></td></tr>`
-    + `<tr><td class="pad" bgcolor="#ffffff" style="background:#ffffff;padding:36px 40px 14px">${m.grade ? pair(["Grade", m.grade[0]], ["Out of 100", m.grade[1]], "#f4f5f1") : ""}${m.headline ? p(m.headline, `font:24px/32px ${SERIF};letter-spacing:-0.4px;color:#161815;`) : ""}${button("Read the report", m.link, m.color, words)}</td></tr>`
-    + `<tr><td class="pad" bgcolor="#ffffff" style="background:#ffffff;border-top:1px solid #d9dcd3;padding:20px 40px 26px;font:13px/20px ${SANS};color:${SOFT}">The visitors in this report are simulated. <a href="${esc(m.stop)}" style="color:${SOFT}">Stop these emails</a></td></tr>`);
-}
+/** Words that can be read on a button in a team's own colour. */
+export const ownButton = (label: string, href: string, color: string) => button(label, href, color, on(color));

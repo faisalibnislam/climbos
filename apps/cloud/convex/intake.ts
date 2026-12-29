@@ -12,10 +12,10 @@ import { cut } from "./cut";
 import { through } from "./doors";
 import { accessOf, dropHook as endHook, endAccess, hookOf } from "./appAccess";
 import { announce, checkUrl, listens, newSecret, ownOf } from "./hooks";
-import { button, p, visitorLetter } from "./letters";
+import { type Art, button, esc, letter, ownButton, p, quiet, visitorLetter } from "./letters";
 import { DAY, fail, isEmail, MINUTE, netOf, normEmail, normHost, randomToken, seal, sha256 } from "./lib";
 import { languages } from "@climbos/engine/languages";
-import { send } from "./mail";
+import { logoOf, send } from "./mail";
 import { modelsOf } from "./models";
 import { CREDIT, DOLLAR } from "./money";
 import { worstOf } from "./names";
@@ -69,12 +69,14 @@ async function telling(ctx: MutationCtx, team: Doc<"teams">, name: string, email
     if (known) { out.push({ email }); continue; }
     await limit(ctx, `hear:${team._id}`, 10, DAY, "This team has asked 10 addresses to confirm today. Try again tomorrow.");
     const key = randomToken(24), link = `${site()}/audit/news/${key}`, why = `${team.name} wants to send you a message when someone asks for an audit on ${name}.`;
-    await send(ctx, email, `Get audit requests from ${team.name}?`, `${why}\n\nYes, send them: ${link}\n\nIf you don’t know ${team.name}, ignore this email. You won’t hear from us again.`, { name: team.name, html: visitorLetter({ from: team.name, color: colorOf(team), title: "Get audit requests by email?", peek: why, body: p(why) + button("Yes, send them", link) + p(`If you don’t know ${team.name}, ignore this email. You won’t hear from us again.`) }) });
+    await send(ctx, email, `Get audit requests from ${team.name}?`, `${why}\n\nYes, send them: ${link}\n\nIf you don’t know ${team.name}, ignore this email. You won’t hear from us again.`, { name: team.name, html: visitorLetter({ from: team.name, ...(await lookOf(ctx, team)), title: "Get audit requests by email?", peek: why, body: p(why) + ownButton("Yes, send them", link, colorOf(team)), why: `If you don’t know ${team.name}, ignore this email. You won’t hear from us again.` }) });
     out.push({ email, key: await sha256(key) });
   }
   return out;
 }
 const colorOf = (team: Doc<"teams">) => (team.branding?.on && /^#[0-9a-f]{6}$/i.test(team.branding.color) ? team.branding.color : "#4d6043");
+/** Its colour, and its logo where a mail app can show it. */
+async function lookOf(ctx: MutationCtx, team: Doc<"teams">) { return { color: colorOf(team), logo: await logoOf(ctx, team) }; }
 const nameOf = (team: Doc<"teams">) => (team.branding?.on && team.branding.company) || team.name;
 
 /** Makes a connection and its key, which is shown once and can only hand in requests. */
@@ -274,16 +276,16 @@ async function go(ctx: MutationCtx, a: Ask) {
   return { pass, input: (await inputOf(ctx, a))! };
 }
 /** Tells the team about a request, by email and in its channels. */
-async function tellTeam(ctx: MutationCtx, team: Doc<"teams">, intake: Intake, title: string, words: string) {
+async function tellTeam(ctx: MutationCtx, team: Doc<"teams">, intake: Intake, title: string, words: string, art: Art = "words") {
   const link = `${site()}/app/requests`;
-  for (const { email, key } of intake.tell) if (!key) await send(ctx, email, title, `${words}\n\nSee it in climbOS: ${link}`, { html: visitorLetter({ from: nameOf(team), color: colorOf(team), title, peek: cut(words, 120), body: p(words) + button("See the request", link) }) });
+  for (const { email, key } of intake.tell) if (!key) await send(ctx, email, title, `${words}\n\nSee it in climbOS: ${link}`, { html: letter({ title, art, peek: cut(words, 120), body: p(words) + button("See the request", link), why: `${esc(team.name)} gets audit requests from ${esc(intake.name)} at this address. ${quiet("Change who hears", link)}` }) });
   if (intake.channels) await tellChannels(ctx, team._id, "request", { title, text: words, link });
 }
 /** Whether the month has room for this much more. The team hears once at 80% and once when it is full. */
 async function hasRoom(ctx: MutationCtx, team: Doc<"teams">, intake: Intake, more: number) {
   const month = monthOf(Date.now()), { sum } = await spentIn(ctx, intake._id, month), room = sum + more <= intake.monthLimit, allowed = `${Math.round(intake.monthLimit / CREDIT).toLocaleString("en-US")} credits`;
-  if (!room && intake.full !== month) { await ctx.db.patch(intake._id, { full: month }); await tellTeam(ctx, team, intake, `Audits from ${intake.name} reached this month’s limit`, `They have used the ${allowed} you allow in a month. New requests wait for you until next month, or until you raise the limit.`); }
-  else if (room && sum + more >= intake.monthLimit * 0.8 && intake.nearly !== month) { await ctx.db.patch(intake._id, { nearly: month }); await tellTeam(ctx, team, intake, `Audits from ${intake.name} are close to this month’s limit`, `They have used 80% of the ${allowed} you allow in a month. When it is reached, new requests wait for you.`); }
+  if (!room && intake.full !== month) { await ctx.db.patch(intake._id, { full: month }); await tellTeam(ctx, team, intake, `Audits from ${intake.name} reached this month’s limit`, `They have used the ${allowed} you allow in a month. New requests wait for you until next month, or until you raise the limit.`, "credit"); }
+  else if (room && sum + more >= intake.monthLimit * 0.8 && intake.nearly !== month) { await ctx.db.patch(intake._id, { nearly: month }); await tellTeam(ctx, team, intake, `Audits from ${intake.name} are close to this month’s limit`, `They have used 80% of the ${allowed} you allow in a month. When it is reached, new requests wait for you.`, "credit"); }
   return room;
 }
 const who = (a: Pick<Ask, "name" | "company" | "email">) => [a.name, a.company].filter(Boolean).join(", ") || a.email || "Someone";
@@ -329,7 +331,7 @@ export const add = internalMutation({
     }
     const room = intake.start === "once" && (await hasRoom(ctx, team, intake, row.most)), a = await put(ctx, { ...row, state: "waiting_for_approval", ...(intake.start === "once" && !room ? { problem: "This month’s limit is reached." } : {}) });
     await take(ctx, files, a._id);
-    if (!room) { await tellTeam(ctx, team, intake, `An audit is waiting for your yes`, `${who(a)} asked for an audit of ${a.about} on ${intake.name}.`); return { ask: await shown(ctx, team, a), go: null }; }
+    if (!room) { await tellTeam(ctx, team, intake, `An audit is waiting for your yes`, `${who(a)} asked for an audit of ${a.about} on ${intake.name}.`, "people"); return { ask: await shown(ctx, team, a), go: null }; }
     const start = await go(ctx, a);
     return { ask: await shown(ctx, team, (await ctx.db.get(a._id))!), go: start };
   },
@@ -338,7 +340,7 @@ export const add = internalMutation({
 async function sendConfirm(ctx: MutationCtx, team: Doc<"teams">, intake: Intake, a: Ask, link: string) {
   if (intake.mails === "own" && (await listens(ctx, intake, "request.confirm"))) return await announce(ctx, team._id, "request.confirm", { ...(await told(ctx, team, intake, a)), confirm_url: link }, a._id);
   const from = nameOf(team), words = `You asked ${from} for an audit of ${a.about}. Press the button and it starts.`;
-  await send(ctx, a.email!, `Start your audit of ${cut(a.about, 80)}`, `${words}\n\nStart my audit: ${link}\n\nIf this wasn’t you, ignore this email. Nothing happens.`, { name: from, replyTo: intake.tell.find((t) => !t.key)?.email, html: visitorLetter({ from, color: colorOf(team), title: "Start your audit", peek: words, body: p(words) + button("Start my audit", link) + p("If this wasn’t you, ignore this email. Nothing happens.") }) });
+  await send(ctx, a.email!, `Start your audit of ${cut(a.about, 80)}`, `${words}\n\nStart my audit: ${link}\n\nIf this wasn’t you, ignore this email. Nothing happens.`, { name: from, replyTo: intake.tell.find((t) => !t.key)?.email, html: visitorLetter({ from, ...(await lookOf(ctx, team)), title: "Start your audit", peek: words, body: p(words) + ownButton("Start my audit", link, colorOf(team)), why: "If this wasn’t you, ignore this email. Nothing happens." }) });
 }
 const bySecret = async (ctx: Ctx, secret: string) => { const hash = await sha256(secret), a = await ctx.db.query("asks").withIndex("by_secret", (q) => q.eq("secret", hash)).unique(), team = a && (await ctx.db.get(a.team)), intake = a && (await ctx.db.get(a.intake)); return a && a.state === "confirm_email" && team && !team.deletedAt && intake ? { a, team, intake } : null; };
 /** What the page behind the link says. Looking starts nothing: mail programs open links by themselves. */
@@ -405,7 +407,7 @@ async function fails(ctx: MutationCtx, a: Ask, why: string, cost = 0) {
   const team = await ctx.db.get(a.team), intake = await ctx.db.get(a.intake);
   if (!team || !intake) return;
   await announce(ctx, team._id, "request.failed", await told(ctx, team, intake, (await ctx.db.get(a._id))!), a._id);
-  await tellTeam(ctx, team, intake, "An audit couldn’t be finished", `The audit of ${a.about} that ${who(a)} asked for on ${intake.name} didn’t work. ${why}`);
+  await tellTeam(ctx, team, intake, "An audit couldn’t be finished", `The audit of ${a.about} that ${who(a)} asked for on ${intake.name} didn’t work. ${why}`, "watch");
 }
 type Checked = { audit?: { checks: { id: string; title: string; detail: string; result: string; weight: number; area: string }[] }; analysis?: { headline?: string; summary?: string; findings: { title: string; severity: string; recommendation: string; detail: string; visitors: string[] }[] }; setup?: { personas?: unknown[] } };
 const read = (json: string): Checked | null => { try { return JSON.parse(json) as Checked; } catch { return null; } };
@@ -448,7 +450,7 @@ async function ends(ctx: MutationCtx, team: Doc<"teams">, intake: Intake, a: Ask
   const sim = result ? "The visitors in this audit are simulated. They are good at finding problems and don’t predict sales." : "";
   await send(ctx, a.email, `Your audit of ${cut(a.about, 80)} is ready`, [intro, ...items.map(([t, d], n) => `${n + 1}. ${t}\n${d}`), ...(say.report_url ? [`${open}: ${say.report_url}`] : []), more, sim, `You get this because you asked ${from} for an audit.`].filter(Boolean).join("\n\n"), {
     name: from, replyTo: intake.tell.find((t) => !t.key)?.email,
-    html: visitorLetter({ from, color: colorOf(team), title: "Your audit is ready", peek: cut(intro, 120), body: p(intro) + items.map(([t, d], n) => p(`${n + 1}. ${t}`, "font-weight:600;margin-bottom:4px;") + p(d)).join("") + (say.report_url ? button(open, say.report_url) : "") + (more ? p(more) : "") + (sim ? p(sim, "font-size:14px;") : "") + p(`You get this because you asked ${from} for an audit.`, "font-size:14px;") }),
+    html: visitorLetter({ from, ...(await lookOf(ctx, team)), title: "Your audit is ready", peek: cut(intro, 120), body: p(intro) + items.map(([t, d], n) => p(`${n + 1}. ${t}`, "font-weight:600;margin-bottom:4px;") + p(d)).join("") + (say.report_url ? ownButton(open, say.report_url, colorOf(team)) : "") + (more ? p(more) : ""), why: [`You get this because you asked ${from} for an audit.`, sim].filter(Boolean).join(" ") }),
   });
 }
 
