@@ -405,7 +405,7 @@ export async function over(ctx: MutationCtx, run: Doc<"runs">) {
   const found = read(await bodyOf(ctx, run))?.analysis, share = a.forgottenAt ? undefined : await shareOf(ctx, run, intake.by);
   if (share && intake.report === "part") { const s = await ctx.db.query("shares").withIndex("by_token", (q) => q.eq("token", share)).unique(); if (s) await ctx.db.patch(s._id, { parts: ["overview"] }); }
   const own = await saying(ctx, a, run._id, "language"), said = (say: (t: string) => string) => ({ headline: line(run.headline && say(run.headline), 300) ?? null, score: run.score === undefined ? null : Math.round(run.score), grade: run.score === undefined ? null : gradeOf(run.score), visitors: run.done, problems: found ? worstOf(found.findings).slice(0, 3).map((f) => ({ title: cut(say(f.title), 200), severity: f.severity, fix: cut(say(f.recommendation), 600) })) : [], found: found?.findings.length ?? 0, note: say("The visitors are simulated. They are good at finding problems and don’t predict sales.") });
-  await ctx.db.patch(a._id, { state: "ready", share, updatedAt: Date.now(), result: JSON.stringify(said((t) => t)), ...(own ? { own: JSON.stringify({ ...(a.own ? (JSON.parse(a.own) as object) : {}), result: said(own) }), translated: true } : {}) });
+  await ctx.db.patch(a._id, { state: "ready", share, updatedAt: Date.now(), result: JSON.stringify(said((t) => t)), ...(own ? { own: JSON.stringify({ ...(a.own ? (JSON.parse(a.own) as object) : {}), result: said(own) }), translated: true } : /* All in one language, also when only the checks could be translated. */ { own: undefined }) });
   await ends(ctx, team, intake, (await ctx.db.get(a._id))!, cost);
 }
 async function ends(ctx: MutationCtx, team: Doc<"teams">, intake: Intake, a: Ask, cost: number) {

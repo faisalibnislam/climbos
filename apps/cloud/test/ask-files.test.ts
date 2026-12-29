@@ -219,9 +219,10 @@ describe("a language", () => {
   });
   test("a report that couldn't be translated comes in English, and the answer says so", async () => {
     const t = start(), { key } = await connect(t), { ask: a, go } = await t.mutation(i.intake.add, site(key, { language: "de", email: "sam@mail.com" })), run = await play(t, go!.pass);
-    await run.checks(); await run.finish();
+    // The checks were, but an answer is never in two languages at its end.
+    await run.keep("checks:de", CHECKS); await run.checks(); await run.finish();
     const got = await t.query(i.intake.get, { token: key, ref: a.id });
-    expect(got).toMatchObject({ state: "ready", language: "de", report_language: "en", result: { headline: "People can’t find the price" } });
+    expect(got).toMatchObject({ state: "ready", language: "de", report_language: "en", result: { headline: "People can’t find the price" }, checks: { first: [{ title: "Images have no text" }] } });
     expect(got.report_url).not.toContain("lang=");
     expect((await mails(t, "sam@mail.com"))[0]!.text).toContain("Read the report: ");
     expect((await t.mutation(i.intake.reading, { token: key, ref: a.id })).language).toBeNull();
