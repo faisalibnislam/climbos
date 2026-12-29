@@ -4,7 +4,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { caller, member, note, onlyOwner, platformOwner, platformOwners } from "./access";
+import { caller, FINISH, member, note, onlyOwner, platformOwner, platformOwners } from "./access";
 import { fail, seal } from "./lib";
 import { addUp, guessedIn, listeningNow, monthNow, roomy, spentIn } from "./months";
 import { ABROAD, CREDIT, creditsOf, DOLLAR, LISTENER, LISTENERS, madeOf, MODELS, PACKS, PROFIT, SERVER } from "./money";
@@ -41,7 +41,7 @@ export const current = internalQuery({ args: {}, handler: async (ctx) => await u
 export const ofTeam = internalQuery({
   args: { token: v.string(), team: v.union(v.id("teams"), v.null()) },
   handler: async (ctx, args) => {
-    const { team } = await caller(ctx, args.token, args.team, "runs:read");
+    const { team } = await caller(ctx, args.token, args.team, "runs:read", undefined, FINISH);
     return { team: team._id, defaults: team.defaults, ...(await modelsOf(ctx, team)) };
   },
 });

@@ -228,3 +228,23 @@ describe("by a program", () => {
     expect(await t.mutation(i.briefs.begin, { ...w, hold: "h1" })).toBe(true); await t.mutation(i.briefs.keep, { ...w, hold: "h1", draft: "{}" }); expect((await t.query(i.briefs.list, { token: r.token, team: null })).map((x) => x.host)).toEqual(["shop.example"]);
   });
 });
+
+describe("what a second review found", () => {
+  const read = ["runs:read", "runs:write"] as never;
+  test("an app's hour ends before its token does, so work it started can finish", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"); await t.run((c) => c.db.patch(ann.team, { doors: { critics: true, mcp: true } }));
+    const grant = await t.run((c) => c.db.insert("oauthGrants", { kind: "code", hash: "code", client: "c", user: ann.user, team: ann.team, scopes: read, family: "f", createdAt: NOW, expiresAt: NOW + MINUTE } as never)), { tokensFor } = await import("../convex/keys");
+    const { access, expiresIn } = await t.run(async (c) => await tokensFor(c as never, (await c.db.get(grant as never))!)), touch = () => said(t.mutation(i.keys.touch, { token: access, via: "mcp" })), list = () => said(t.query(i.reviews.list, { token: access, team: null })); expect(expiresIn).toBe(3600);
+    vi.setSystemTime(NOW + 59 * MINUTE); expect([await touch(), await list()]).toEqual(["ok", "ok"]); vi.setSystemTime(NOW + 60 * MINUTE + 1); expect([await touch(), await list()]).toEqual([expect.stringMatching(/^signed_out/), "ok"]); vi.setSystemTime(NOW + 67 * MINUTE); expect(await list()).toMatch(/^signed_out/);
+  });
+  test("a viewer's app reads and can start, retry, write and delete nothing", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), vic = await join(t, "vic@x.test", { into: ann, role: "viewer" }); await done(t, ann); await t.run((c) => c.db.patch(ann.team, { doors: { critics: true, mcp: true } }));
+    const token = "cos_at_vic", hash = await sha256(token), v = { token, team: null }; await t.run((c) => c.db.insert("oauthGrants", { kind: "access", hash, client: "c", user: vic.user, team: ann.team, scopes: read, family: "f", createdAt: 1, expiresAt: NOW * 2 } as never));
+    expect(await said(t.query(i.reviews.get, { ...v, uuid: A }))).toBe("ok"); for (const r of [t.mutation(i.reviews.create, { ...v, ...ask({ uuid: B }) }), t.mutation(i.reviews.claim, { ...v, uuid: A, hold: "h" }), t.mutation(i.reviews.remove, { ...v, uuid: A }), t.mutation(i.briefs.type, { ...v, host: "shop.example", part: "sells", text: "x" })]) expect(await said(r)).toMatch(/^forbidden/);
+  });
+  test("many reviews don't use up what the team may ask of Claude otherwise in an hour", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"); let n = 0; const ask = (kind: string) => said(t.mutation(i.credits.reserve, { by: { token: ann.token, team: ann.team, act: { id: "a", label: "x", kind } }, ref: `r${n++}`, model: "claude-haiku-5-5", estimate: 1, job: "check", run: null, pastLimit: false } as never));
+    for (let k = 0; k < 121; k++) expect(await ask("critics")).toBe("ok"); expect(await ask("questions")).toBe("ok");
+    for (let k = 0; k < 119; k++) await ask("questions"); expect(await ask("questions")).toMatch(/^slow_down/); expect(await ask("critics")).toBe("ok");
+  });
+});

@@ -125,13 +125,14 @@ climbOS belongs to Space Cherries LLC, not to Macloving or Airly Studio.
 - API keys, the API at `/api/v1`, signed webhooks (finished, paused, failed, grade dropped), and the remote MCP server at `/api/mcp` for Claude, ChatGPT and others.
 - The public site: home, what you can test (an overview and five pages), who it’s for (three pages), how it works, the people, pricing, questions, about, four guides, the example report at `/sample`, API docs, terms and privacy.
 
-### Marketing critics (a second tool, off until Admin opens it)
+### Marketing critics (a second tool, open to every team unless Admin closes it)
 
 - climbOS holds more than one tool. A switcher under the logo changes between **Visitor tests** (everything above) and **Marketing critics**. A team with one tool sees no switcher.
 - Critics review a web page, a pasted text or a question. Eight simulated specialists: positioning, offer and price, copy, brand, buyer psychology, direct response, trust and social attention. Four are suggested, one of them likely to disagree; 2 to 6 may sit.
 - **Business brief:** each project in Marketing critics has one page about the business, in nine short parts. It is filled in by hand, or drafted from up to five pages of the website. Every drafted line names its page and has words of it, and code checks both. A line somebody wrote is never overwritten: a new draft only suggests. Reviews of the project read it as the owner’s word, not as proof, and keep the version they were made with. PDFs and links never show it. Simulated visitors never read it.
 - The result says what to do first, what next, where they disagree and what would settle it, what they agree on, what to watch, and what each critic would change and keep. It can be renamed, reviewed again, exported as a PDF or a page, and shared with a link.
 - It has no grade and no forecast, names no famous marketer, and never reads a visitor test.
+- **API and chat apps:** keys and connected apps can start, read, retry, share and delete reviews, and read, write or draft a brief, for teams that may use the API or the MCP server. A review never tells a program the brief or the private background. The developer guide has a section on it.
 
 ### Only in the Mac app
 
@@ -436,6 +437,7 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-29 (being released): Marketing critics is open to every team, and the API and the MCP server reach reviews and briefs (`apps/web/src/server/critics-api.ts`, [design](docs/superpowers/specs/2026-12-29-marketing-critics-design.md)). The API and MCP switches stay as the owner set them. A second independent review found nothing critical and three important points, all fixed: an app's sign-in may end up to 6 minutes before the work it started has to be done (`FINISH` in `convex/access.ts`, for reviews and drafts only; `keys.touch` still lets nothing new begin), reviews have an hourly count of their own (`critics:`, 420 calls) and leave `write:` alone, and a review is claimed before the start is answered.
 - 2026-12-29 (not live): A business brief for each project of Marketing critics, and the fixes of an independent review. Shared reviews stand in Settings with the other public links.
 - 2026-12-29 (not live): climbOS can hold several tools, with a switcher in the sidebar, and Marketing critics is the second. Admin's "API and MCP" page is called Access and has its switch. `web-check.mjs` opens the new pages too.
 - 2026-12-28: The pricing page and the home page could break a build. `prices()` asked for the saved `packs()` inside its own saved answer. With both expired, Next.js could hand the page nothing (7 of 8 builds with expired copies failed, none of 10 since). A saved answer (`unstable_cache`) must never ask for another one: `apps/web/src/site/saved.test.ts` checks it.

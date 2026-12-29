@@ -3,7 +3,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { atLeast, caller, limit, member, membership, type Role, type Scope } from "./access";
+import { atLeast, caller, FINISH, limit, member, membership, type Role, type Scope } from "./access";
 import { dropBrief, othersBrief } from "./briefs";
 import { doorsOf } from "./doors";
 import { fail, HOUR, MINUTE, normHost, randomToken, text } from "./lib";
@@ -28,7 +28,7 @@ type Team = Id<"teams"> | null;
 async function someone(ctx: Ctx, token: string, team: Team, least: Role, scope: Scope): Promise<{ team: Doc<"teams">; user?: Doc<"users">; role: Role }> {
   if (token.startsWith("cos_rq_")) fail("forbidden", "An audit request can’t do this.");
   if (token.startsWith("cos_")) {
-    const c = await caller(ctx, token, team, scope, least);
+    const c = await caller(ctx, token, team, scope, least, FINISH);
     return { team: c.team, user: c.user, role: c.user ? (await membership(ctx, c.user._id, c.team._id))!.role : "admin" };
   }
   if (!team) return fail("invalid", "Choose a team.");

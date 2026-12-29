@@ -5,7 +5,7 @@ import { BRIEF, CRITICS, CRITICS_NOTE, criticOf, hostOf, MOST_PART, MOST_SEATS, 
 import type { Result } from "@climbos/cloud/client";
 import { DRAFT_AS, draftCost, startDraft } from "./brief";
 import { cloud, CloudError, site } from "./cloud";
-import { reviewAgain, reviewCost, startReview } from "./critics";
+import { readAsk as checked, reviewAgain, reviewCost, startReview } from "./critics";
 import type { Who } from "./api";
 
 const all = (w: Who) => ({ token: w.token, team: null });
@@ -46,20 +46,21 @@ const yesNo = (v: unknown, name: string) => { if (v !== undefined && typeof v !=
 function readAsk(b: AskReview): ReviewAsk {
   const has = [b.url, b.text, b.question].filter((x) => x !== undefined && x !== null);
   if (has.length !== 1 || typeof has[0] !== "string") return bad("Send one of url, text or question.");
-  const about = b.background === undefined ? {} : typeof b.background === "string" ? { about: b.background } : bad("background: send text.");
+  const about = b.background === undefined ? {} : typeof b.background === "string" ? { about: b.background.toWellFormed() } : bad("background: send text.");
   if (typeof b.url === "string") return { kind: "page", url: webAddress(b.url) ?? b.url, ...about };
-  if (typeof b.question === "string") return { kind: "question", question: b.question, ...about };
+  if (typeof b.question === "string") return { kind: "question", question: b.question.toWellFormed(), ...about };
   const form = b.form ?? "other"; if (!FORMS.includes(form as TextForm)) bad("form: use email, ad, post or other.");
-  return { kind: "text", form: form as TextForm, text: String(b.text), ...about };
+  return { kind: "text", form: form as TextForm, text: String(b.text).toWellFormed(), ...about };
 }
 export async function start(w: Who, b: AskReview, key?: string) {
-  const estimate = yesNo(b.estimate_only, "estimate_only"), brief = yesNo(b.use_brief, "use_brief"), ask = readAsk(b), wrong = () => bad(`critics: use ${LEAST_SEATS} to ${MOST_SEATS} of ${CRITICS.map((c) => c.id).join(", ")}.`);
-  const seats = b.critics === undefined ? suggestCritics(ask) : Array.isArray(b.critics) ? b.critics.map(String) : wrong();
+  const estimate = yesNo(b.estimate_only, "estimate_only"), brief = yesNo(b.use_brief, "use_brief"), ask = checked(readAsk(b)), wrong = () => bad(`critics: use ${LEAST_SEATS} to ${MOST_SEATS} of ${CRITICS.map((c) => c.id).join(", ")}.`);
+  const seats = b.critics === undefined ? suggestCritics(ask) : Array.isArray(b.critics) && b.critics.every((x) => typeof x === "string") ? (b.critics as string[]) : wrong();
   if (seats.length < LEAST_SEATS || seats.length > MOST_SEATS || new Set(seats).size !== seats.length || seats.some((s) => !criticOf(s))) wrong();
   if (b.project !== undefined && typeof b.project !== "string") bad("project: send a name or an id.");
+  if (key && key.length > 200) bad("Idempotency-Key: use at most 200 characters.");
   const { team } = await cloud("models.ofTeam", all(w));
   if (estimate) return { started: false as const, estimate: { credits: credits(await reviewCost(w.token, { team: null, seats: seats.length, letters: (ask.kind === "page" ? 0 : materialOf(ask).text.length) + (ask.about?.length ?? 0), page: ask.kind === "page" })) } };
-  const { uuid } = await startReview(w.token, { team: null, uuid: key ? idFor(team, key.slice(0, 200)) : crypto.randomUUID(), ask, seats, ...(b.project ? { project: b.project as string } : {}), ...(brief === undefined ? {} : { brief }) });
+  const { uuid } = await startReview(w.token, { team: null, strict: true, uuid: key ? idFor(team, key) : crypto.randomUUID(), ask, seats, ...(b.project ? { project: (b.project as string).toWellFormed() } : {}), ...(brief === undefined ? {} : { brief }) });
   return await get(w, uuid);
 }
 export async function retry(w: Who, uuid: string, without?: unknown) { await reviewAgain(w.token, { team: null, uuid, without: yesNo(without, "without_missing") }); return await get(w, uuid); }
@@ -71,7 +72,7 @@ export const remove = async (w: Who, uuid: string) => { await cloud("reviews.rem
 
 /** The key of a project from its key, its website or its name. A name nobody used is said, and makes nothing. */
 async function hostNamed(w: Who, project: string): Promise<string> {
-  const p = project.trim();
+  const p = project.toWellFormed().trim();
   if (/^~[a-z0-9]{12}$/.test(p)) return p;
   const { names } = await cloud("projects.names", all(w)), found = names.find((n) => n.name.toLowerCase() === p.toLowerCase());
   if (found) return found.host;
@@ -92,12 +93,15 @@ export async function write(w: Who, project: string, parts: unknown) {
   // All of it is looked at first, so that nothing is half written.
   if (given.some(([, v]) => (v as string).trim().length > MOST_PART)) bad(`Keep each part to ${MOST_PART} letters.`);
   const host = await hostNamed(w, project);
-  for (const [part, text] of given) await cloud("briefs.type", { ...all(w), host, part, text: text as string });
+  for (const [part, text] of given) await cloud("briefs.type", { ...all(w), host, part, text: (text as string).toWellFormed() });
   return await brief(w, host);
 }
 export async function draft(w: Who, project: string, estimateOnly?: unknown) {
   const host = await hostNamed(w, project);
-  if (yesNo(estimateOnly, "estimate_only")) return { started: false as const, estimate: { credits: credits(await draftCost(w.token, null)) } };
+  if (yesNo(estimateOnly, "estimate_only")) {
+    if (!(await cloud("briefs.get", { ...all(w), host })).website) bad("This project has no website to read. Fill the brief in yourself.");
+    return { started: false as const, estimate: { credits: credits(await draftCost(w.token, null)) } };
+  }
   await startDraft(w.token, { team: null, host });
   return { ...(await brief(w, host)), drafting: true, note: DRAFT_AS };
 }

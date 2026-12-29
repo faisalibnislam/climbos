@@ -28,7 +28,7 @@ const asks = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("text"), form: z.enum(["email", "ad", "post", "other"]), text: z.string().trim().min(1, "Paste the text to review.").max(MOST_REVIEWED, `Keep the text under ${MOST_REVIEWED.toLocaleString("en-US")} characters.`), about }),
   z.object({ kind: z.literal("question"), question: z.string().trim().min(1, "Type a question.").max(MOST_QUESTION, `Keep the question under ${MOST_QUESTION} characters.`), about }),
 ]);
-function readAsk(given: unknown): ReviewAsk {
+export function readAsk(given: unknown): ReviewAsk {
   const got = asks.safeParse(given);
   if (!got.success) throw new CloudError("invalid", got.error.issues[0]?.message ?? "Choose what to review.");
   if (got.data.kind !== "page") return got.data;
@@ -46,7 +46,7 @@ const label = (a: ReviewAsk, critics: number) => `Reviewed ${a.kind === "page" ?
 
 /** The backend says the same of a program. */
 async function mayStart(who: Who) { if (who.team && (await cloud("teams.get", { token: who.token, team: who.team })).role === "viewer") throw new CloudError("forbidden", "Viewers can’t start reviews. Ask a member to do it."); }
-export type StartReview = { team: Team; /** The form's own, so that a second press makes no second review. */ uuid: string; ask: unknown; seats: string[]; /** A project's key or a new name, for what isn't a page. */ project?: string; /** False leaves the project’s business brief out. */ brief?: boolean };
+export type StartReview = { team: Team; /** The form's own, so that a second press makes no second review. */ uuid: string; ask: unknown; seats: string[]; /** A project's key or a new name, for what isn't a page. */ project?: string; /** False leaves the project’s business brief out. */ brief?: boolean; /** For a program: what keeps it from beginning, such as no credit, is thrown. The app shows it on the review’s own page. */ strict?: boolean };
 export async function startReview(token: string, p: StartReview) {
   const who = { token, team: p.team }, ask = readAsk(p.ask), seats = cleanSeats(Array.isArray(p.seats) ? p.seats.map(String) : []);
   if (!seats) throw new CloudError("invalid", `Choose ${LEAST_SEATS} to ${MOST_SEATS} critics.`);
@@ -55,7 +55,15 @@ export async function startReview(token: string, p: StartReview) {
   // As it is now: the review keeps these words, whatever becomes of the brief.
   const brief = host && p.brief !== false ? briefTold((await cloud("briefs.get", { ...who, host })).brief) : "";
   await cloud("reviews.create", { ...who, uuid, title: short(titleOf(ask), 100), kind: ask.kind, ask: JSON.stringify({ ...ask, ...(brief ? { brief } : {}) }), seats, ...(host ? { host } : {}) });
-  goOn(who, uuid);
+  // Taken before the answer, so that nobody is told of a stopped review while it goes on again.
+  const hold = randomUUID();
+  let mine = false;
+  try { mine = await cloud("reviews.claim", { ...who, uuid, hold }); } catch (e) {
+    if (!(e instanceof CloudError)) lost("review", e);
+    await cloud("reviews.refuse", { ...who, uuid, error: e instanceof CloudError ? e.message : SORRY }).catch((x: unknown) => lost("review", x));
+    if (p.strict) throw e;
+  }
+  if (mine) after(() => runReview(who, uuid, hold));
   return { uuid };
 }
 /** Another try of one that stopped. `without` leaves out whoever hasn't answered. */
@@ -67,8 +75,6 @@ export async function reviewAgain(token: string, p: { team: Team; uuid: string; 
   const hold = randomUUID();
   if (await cloud("reviews.claim", { ...which, hold })) after(() => runReview(who, which.uuid, hold));
 }
-/** The work goes on once the person has their answer, whether or not they stay. */
-const goOn = (who: Who, uuid: string) => after(() => runReview(who, uuid));
 
 /** What a review will likely take, where 1 is 100 credits. */
 export async function reviewCost(token: string, p: { team: Team; seats: number; letters: number; page: boolean }) {

@@ -163,7 +163,7 @@ export async function retestFinding(w: Who, uuid: string, finding: string) { con
 export async function branding(w: Who) { return await cloud("shares.brand", all(w)); }
 
 export const bearer = (r: Request) => /^Bearer (cos_\S+)$/.exec(r.headers.get("authorization") ?? "")?.[1] ?? null;
-export const statusOf = (e: CloudError) => ({ signed_out: 401, credit: 402, forbidden: 403, suspended: 403, not_found: 404, taken: 409, slow_down: 429, offline: 503, server: 500 })[e.code] ?? 400;
+export const statusOf = (e: CloudError) => ({ signed_out: 401, credit: 402, forbidden: 403, suspended: 403, not_found: 404, taken: 409, busy: 409, slow_down: 429, offline: 503, server: 500 })[e.code] ?? 400;
 /** Whose team a key or connected app belongs to, and what it may do there. */
 export async function me(w: Who) { const [t, may] = await Promise.all([cloud("keys.whoami", { token: w.token }), scopes(w.token)]); return { team: { id: t.team, name: t.name }, scopes: may }; }
 /** What a key or connected app may do. */

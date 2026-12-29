@@ -192,11 +192,11 @@ export default async function Docs() {
             [<C key="a">form</C>, <>What a <C>text</C> is: <C>email</C>, <C>ad</C>, <C>post</C> or <C>other</C> (the default)</>],
             [<C key="a">critics</C>, <>Two to six ids from <C>GET /critics</C>. Without them, climbOS picks four that fit</>],
             [<C key="a">background</C>, "What the critics should know, up to 2,000 characters. Shared reviews don’t show it"],
-            [<C key="a">project</C>, "For a text or a question: the project it belongs to, by name or id. A page belongs to its website"],
+            [<C key="a">project</C>, "For a text or a question: the project it belongs to, by name or id. A new name makes a new project. A page belongs to its website"],
             [<C key="a">use_brief</C>, <><C>false</C> leaves out the project’s business brief, which critics otherwise read</>],
             [<C key="a">estimate_only</C>, <><C>true</C> starts nothing and returns the credits it would likely take</>],
           ]} />
-          <P>You get <C>202</C> and the review’s <C>id</C> at once. It takes two or three minutes, so ask for it again until its <C>status</C> is <C>finished</C> or <C>stopped</C>. The same <C>Idempotency-Key</C> always returns the same review.</P>
+          <P>You get <C>202</C> and the review’s <C>id</C> at once. It takes two or three minutes, so ask for it again until its <C>status</C> is <C>finished</C> or <C>stopped</C>. The same <C>Idempotency-Key</C>, up to 200 characters, returns the same review until you delete it. If that review had stopped, it goes on.</P>
           <Code label="The result of a finished review, shortened">{`{ "id": "…", "status": "finished", "used_brief": true,
   "result": {
     "do_first": "Say in the headline who it is for",
@@ -256,7 +256,7 @@ export default async function Docs() {
 { "error": { "code": "credit", "message": "…" } }`}</Code>
           <Table head={["Status", "Meaning"]} rows={[
             ["400", "Something in the request can’t be used. The message says what"], ["401", "The key is missing, wrong or turned off"], ["402", "Not enough credits, or climbOS has reached its own limit for the month"],
-            ["403", "The key doesn’t have that permission, or the team is suspended"], ["404", "Not found"], ["409", "Already taken or already done"],
+            ["403", "The key doesn’t have that permission, or the team is suspended"], ["404", "Not found"], ["409", "Already taken, already done or still being done"],
             ["429", <>Too many requests. Wait for the number of seconds in <C>Retry-After</C></>], ["500, 503", "A problem on our side. Try again"],
           ]} />
           <P>Each key may make 120 requests a minute. A team can have 2 tests running in the cloud, 20 waiting and 100 a day.</P>

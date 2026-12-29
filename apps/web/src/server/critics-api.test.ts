@@ -8,14 +8,15 @@ vi.mock("next/server", async (original) => ({ ...(await original<object>()), aft
 const take = (critic: string) => ({ critic, body: JSON.stringify({ critic, verdict: `${critic} says`, first: "Name them", points: [{ kind: "change", title: "Who for", why: "Unclear", do: "Name them", quote: "Warm jackets", screen: "" }] }) });
 const advice = { do_first: "Name the reader", why: "All say so", rests_on: ["copy 1"], next: ["Show the price"], disagreements: [{ topic: "Price", first: { critic: "copy", says: "Late" }, second: { critic: "offer", says: "Early" }, settles: "Ask five" }], agree: [{ what: "Unclear", critics: ["copy", "offer"] }], watch: "Keep the tone" };
 const row = (x: Any = {}) => ({ uuid: ID, title: "shop.example", kind: "page", host: "shop.example", project: null, status: "done", error: null, seats: ["copy", "offer"], answered: 2, first: "Name the reader", by: null, createdAt: 0, share: null, mayDelete: true, ask: JSON.stringify({ kind: "page", url: "https://shop.example/", brief: "What you sell: Rings", about: "Private" }), material: JSON.stringify({ title: "Shop", text: "Warm jackets", shots: [] }), advice: JSON.stringify(advice), takes: [take("copy"), take("offer")], shots: [], ...x });
-const db = { calls: [] as [string, Any][], row: row() as Any, brief: { brief: { sells: { text: "Rings", by: "person" }, tone: { text: "Warm", by: "site", from: { url: "https://shop.example/", quote: "Warm" }, suggested: undefined } }, updatedAt: 0, by: null, drafting: false, drafted: true, website: true, error: null } as Any };
+const db = { calls: [] as [string, Any][], row: row() as Any, brief: { brief: { sells: { text: "Rings", by: "person" }, tone: { text: "Warm", by: "site", from: { url: "https://shop.example/", quote: "Warm" }, suggested: undefined } }, updatedAt: 0, by: null, drafting: false, drafted: true, website: true, error: null } as Any, refuse: null as Error | null, gate: [] as Any[] };
 const use = { check: "claude-sonnet-5-6", report: "claude-opus-5-6", prepare: "claude-sonnet-5-6" };
 const fake: Record<string, (a: Any) => unknown> = {
   "keys.touch": () => null, "keys.scopes": () => ["runs:read", "runs:write"], "credits.balance": () => ({ balance: 1e7, held: 0 }), "models.ofTeam": () => ({ team: "team1", use, defaults: {} }), "projects.named": (a) => ({ host: "~abcdefghijkl", name: a.project }), "projects.names": () => ({ names: [{ host: "~abcdefghijkl", name: "Spring sale" }] }),
-  "reviews.list": () => ({ more: false, reviews: [db.row, row({ uuid: ID.replace(/1$/, "2"), host: "other.example", status: "working", first: null, answered: 1 })] }), "reviews.get": () => db.row, "reviews.create": () => null, "reviews.claim": () => true, "reviews.remove": () => null, "reviews.without": () => null, "reviews.share": (a) => ({ share: a.on ? "tok" : null, host: null }),
+  "reviews.list": () => ({ more: false, reviews: [db.row, row({ uuid: ID.replace(/1$/, "2"), host: "other.example", status: "working", first: null, answered: 1 })] }), "reviews.get": () => db.row, "reviews.create": () => null, "reviews.claim": () => { if (db.refuse) throw db.refuse; if (db.row.status === "done") return false; db.row = { ...db.row, status: "working", error: null }; return true; }, "reviews.refuse": () => null, "reviews.keepPage": () => null, "reviews.keepTake": () => null, "reviews.keepAdvice": () => null, "reviews.stop": () => null, "reviews.remove": () => null, "reviews.without": () => null, "reviews.share": (a) => ({ share: a.on ? "tok" : null, host: null }),
   "briefs.get": () => db.brief, "briefs.list": () => [{ host: "shop.example", name: "shop.example" }], "briefs.type": () => null, "briefs.begin": () => true, "briefs.release": () => null, "shares.brand": () => null,
 };
 vi.mock("./cloud", () => { class CloudError extends Error { constructor(public code: string, message: string) { super(message); } } return { CloudError, env: () => "http://runner.invalid", site: () => "https://climbos.test", cloud: async (fn: string, a: Any) => { db.calls.push([fn, a]); if (!fake[fn]) throw new CloudError("server", `${fn} isn't asked`); return structuredClone(fake[fn](a)); } }; });
+vi.mock("./people", async (original) => ({ ...(await original<object>()), gateway: (token: string, team: unknown, act: Any) => ({ send: async (r: Any) => { db.gate.push({ token, team, act }); const said = r.job === "report" ? { ...advice, rests_on: ["copy 1"] } : { verdict: "v", first: "f", points: [{ kind: "change", title: "t", why: "w", do: "d", quote: "Drop the price", screen: "" }] }; return { content: [{ type: "text", text: JSON.stringify(said) }], stopReason: "end_turn", usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, model: r.model }; } }) }));
 const v1 = await import("@/app/api/v1/[...path]/route"), mcp = await import("@/app/api/mcp/route");
 const head = { authorization: "Bearer cos_live_x", "content-type": "application/json" };
 async function api(method: "GET" | "POST" | "DELETE", path: string, body?: unknown, more: Record<string, string> = {}) {
@@ -25,7 +26,7 @@ async function api(method: "GET" | "POST" | "DELETE", path: string, body?: unkno
 async function rpc(method: string, params: Any = {}) { const r = await mcp.POST(new Request("https://climbos.test/api/mcp", { method: "POST", headers: { ...head, accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) })); return ((await r.json()) as Any).result as Any; }
 const tool = async (name: string, args: Any = {}) => { const r = await rpc("tools/call", { name, arguments: args }); return { bad: r.isError === true, says: r.content[0].text as string, value: r.isError ? null : JSON.parse(r.content[0].text) as Any } as { bad: boolean; says: string; value: Any }; };
 const sent = (fn: string) => db.calls.filter(([f]) => f === fn).map(([, a]) => a);
-beforeEach(() => { Object.assign(db, { calls: [], row: row() }); db.brief.drafting = false; db.brief.website = true; later.length = 0; });
+beforeEach(() => { Object.assign(db, { calls: [], row: row({ by: "Ann Lee" }), refuse: null, gate: [] }); db.brief.drafting = false; db.brief.website = true; later.length = 0; });
 
 describe("reviews by the API", () => {
   test("a page, a text and a question start one, with the critics suggested or chosen, and the work goes on after the answer", async () => {
@@ -42,12 +43,12 @@ describe("reviews by the API", () => {
     expect(sent("reviews.create")).toEqual([]);
   });
   test("an estimate starts nothing, and the same Idempotency-Key makes one review", async () => {
-    const e = await api("POST", "reviews", { url: "shop.example", estimate_only: true }); expect(e).toMatchObject({ status: 200, body: { started: false } }); expect(e.body.estimate.credits).toBeGreaterThan(5); expect(sent("reviews.create")).toEqual([]);
+    const e = await api("POST", "reviews", { url: "shop.example", estimate_only: true }); expect(e).toMatchObject({ status: 200, body: { started: false } }); expect(e.body.estimate.credits).toBeGreaterThan(15); expect(e.body.estimate.credits).toBeLessThan(80); expect(sent("reviews.create")).toEqual([]);
     for (const k of ["a", "a", "b"]) await api("POST", "reviews", { url: "shop.example" }, { "idempotency-key": k }); const ids = sent("reviews.create").map((a) => a.uuid); expect(ids[0]).toBe(ids[1]); expect(ids[2]).not.toBe(ids[0]); expect(ids[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   });
   test("a finished one is read with who said what, and never with the brief or the background", async () => {
     const { body } = await api("GET", `reviews/${ID}`); expect(body).toMatchObject({ id: ID, name: "shop.example", kind: "page", project: { id: "shop.example", name: "shop.example" }, status: "finished", used_brief: true, result: { do_first: "Name the reader", then: ["Show the price"], disagreements: [{ about: "Price", sides: [{ critic: "copy", says: "Late" }, { critic: "offer", says: "Early" }], settled_by: "Ask five" }], agree: [{ what: "Unclear", critics: ["copy", "offer"] }], watch: "Keep the tone", critics: [{ id: "copy", name: "Copy", verdict: "copy says", would_change_first: "Name them", points: [{ kind: "change", quote: "Warm jackets" }] }, { id: "offer" }] } });
-    expect(JSON.stringify(body)).not.toMatch(/Rings|Private/); expect(body.result.note).toMatch(/simulated specialists/);
+    expect(JSON.stringify(body)).not.toMatch(/Rings|Private|Ann Lee|claude|usd|\$/i); expect(body.result.note).toMatch(/simulated specialists/);
   });
   test("the list has them newest first, of one project when asked", async () => {
     expect((await api("GET", "reviews")).body.data.map((r: Any) => [r.status, r.do_first])).toEqual([["finished", "Name the reader"], ["running", null]]); expect((await api("GET", "reviews?project=other.example")).body.data).toHaveLength(1); expect((await api("GET", "reviews?limit=1")).body.data).toHaveLength(1);
@@ -68,7 +69,7 @@ describe("the brief by the API", () => {
     for (const parts of [{ secret: "x" }, { sells: 5 }, {}, { sells: "a".repeat(601) }]) expect((await api("POST", "briefs/shop.example", { parts })).status).toBe(400); expect(sent("briefs.type")).toHaveLength(2);
   });
   test("is drafted after the answer, with its price first when asked", async () => {
-    const e = await api("POST", "briefs/shop.example/draft", { estimate_only: true }); expect(e.body).toMatchObject({ started: false }); expect(e.body.estimate.credits).toBeGreaterThan(1); expect(sent("briefs.begin")).toEqual([]);
+    const e = await api("POST", "briefs/shop.example/draft", { estimate_only: true }); expect(e.body).toMatchObject({ started: false }); expect(e.body.estimate.credits).toBeGreaterThan(5); expect(e.body.estimate.credits).toBeLessThan(25); expect(sent("briefs.begin")).toEqual([]);
     const r = await api("POST", "briefs/shop.example/draft"); expect(r.status).toBe(202); expect(sent("briefs.begin")).toHaveLength(1); expect(later).toHaveLength(1);
     vi.stubGlobal("fetch", async () => Response.json({ error: { code: "closed", message: "The page didn’t open." } }, { status: 400 })); try { await later[0]!(); } finally { vi.unstubAllGlobals(); } expect(sent("briefs.release")[0]).toMatchObject({ error: "The page didn’t open." });
   });
@@ -84,4 +85,25 @@ describe("in a chat app", () => {
     expect((await tool("review_marketing", { url: "a.example", text: "b" })).says).toBe("Send one of url, text or question."); expect((await tool("get_review", { id: ID })).value.result.do_first).toBe("Name the reader"); expect((await tool("get_brief", { project: "Spring sale" })).bad).toBe(false); expect(sent("briefs.get").at(-1)).toMatchObject({ host: "~abcdefghijkl" });
     await tool("update_brief", { project: "shop.example", parts: { goal: "Buy" } }); expect(sent("briefs.type")).toHaveLength(1); expect((await tool("draft_brief", { project: "shop.example" })).value).toMatchObject({ drafting: true });
   });
+});
+
+describe("what a second review found", () => {
+  test("the same key for a review that stopped goes on with it, and the answer says that it runs", async () => {
+    db.row = row({ status: "stopped", error: "No credits.", advice: null }); const r = await api("POST", "reviews", { question: "Drop the price?" }, { "idempotency-key": "k" }); expect(r).toMatchObject({ status: 202, body: { status: "running", stopped_because: null } }); expect(sent("reviews.claim")).toHaveLength(1); expect(later).toHaveLength(1);
+  });
+  test("a team without credits hears so at once, with 402", async () => {
+    const { CloudError } = await import("./cloud"); db.refuse = new CloudError("credit", "This team has no credits left."); const r = await api("POST", "reviews", { question: "Drop the price?" }); expect(r.status).toBe(402); expect(r.body.error.code).toBe("credit"); expect(later).toEqual([]); expect(sent("reviews.refuse")).toHaveLength(1);
+  });
+  test("one runs to its end on the team's own credits", async () => {
+    db.row = row({ status: "new", advice: null, takes: [], material: null, kind: "question", ask: JSON.stringify({ kind: "question", question: "Drop the price?" }) }); await api("POST", "reviews", { question: "Drop the price?" }); await later[0]!();
+    expect(db.gate).toHaveLength(3); for (const g of db.gate) expect(g).toMatchObject({ token: "cos_live_x", team: "team1", act: { kind: "critics" } }); expect(sent("reviews.keepTake")).toHaveLength(2); expect(sent("reviews.keepAdvice")).toHaveLength(1); expect(sent("reviews.stop")).toEqual([]);
+  });
+  test("odd input is refused in words", async () => {
+    const no = async (b: Any, h: Record<string, string> = {}) => { const r = await api("POST", "reviews", b, h); return [r.status, r.body.error?.message]; };
+    expect(await no({ question: "x" }, { "idempotency-key": "k".repeat(201) })).toEqual([400, "Idempotency-Key: use at most 200 characters."]); expect((await no({ url: "a.example", critics: [{ toString: 1, valueOf: 1 }, "copy"] }))[0]).toBe(400);
+    for (const url of ["not a url", "http://192.168.0.1/"]) expect((await no({ url, estimate_only: true }))[0]).toBe(400); expect((await no({ question: "" }))[0]).toBe(400); expect(sent("reviews.create")).toEqual([]);
+    db.brief.website = false; expect((await api("POST", "briefs/Spring sale/draft", { estimate_only: true })).status).toBe(400);
+    await api("POST", "briefs/shop.example", { parts: { sells: "Rings \ud800" } }); expect(sent("briefs.type")[0]!.text.isWellFormed()).toBe(true); await api("POST", "reviews", { question: "Why \ud800?" }); expect(JSON.parse(sent("reviews.create")[0]!.ask).question.isWellFormed()).toBe(true);
+  });
+  test("a draft that is being written already answers 409", async () => { const was = fake["briefs.begin"]!; fake["briefs.begin"] = () => false; try { expect((await api("POST", "briefs/shop.example/draft")).status).toBe(409); } finally { fake["briefs.begin"] = was; } });
 });

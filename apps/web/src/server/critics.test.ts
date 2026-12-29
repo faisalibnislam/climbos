@@ -45,7 +45,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("starting one", () => {
   test("answers at once, and the critics work after it", async () => {
-    expect(await begin()).toEqual({ uuid: UUID }); expect(db.sent).toHaveLength(0); expect(db.row!.status).toBe("new");
+    expect(await begin()).toEqual({ uuid: UUID }); expect(db.sent).toHaveLength(0); expect(db.row!.status).toBe("working");
     await run(); expect(db.row).toMatchObject({ status: "done", first: "Name the reader" }); expect(db.sent.map((s) => [s.job, s.model])).toEqual([["check", "claude-sonnet-5-6"], ["check", "claude-sonnet-5-6"], ["report", "claude-opus-5-6"]]);
   });
   test("is one line of its own in Spending, a second try included", async () => {

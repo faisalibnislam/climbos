@@ -56,6 +56,7 @@ export const touch = internalMutation({
     const app = k ? null : await ctx.db.query("oauthGrants").withIndex("by_hash", (q) => q.eq("hash", hash)).unique();
     // Before anything is written: made-up keys would otherwise each leave a row.
     if (!k && !app) fail("signed_out", "That key doesn’t work any more.");
+    if (app?.kind === "access" && app.expiresAt <= Date.now()) fail("signed_out", "This connection has ended. Connect climbOS again.");
     await limit(ctx, `api:${hash}`, 120, MINUTE, "More than 120 requests in a minute. Slow down.");
     const team = via ? await ctx.db.get((k ?? app)!.team) : null;
     if (team && via) await through(ctx, team, via);
@@ -151,7 +152,7 @@ export const giveBack = internalMutation({
   },
 });
 export const revokeRest = internalMutation({ args: { family: v.string() }, handler: async (ctx, { family }) => { await revoke(ctx, family); } });
-async function tokens(ctx: MutationCtx, g: Doc<"oauthGrants">) {
+export async function tokensFor(ctx: MutationCtx, g: Doc<"oauthGrants">) {
   const now = Date.now(), access = `cos_at_${randomToken()}`, refresh = `cos_rt_${randomToken()}`;
   const common = { client: g.client, user: g.user, team: g.team, scopes: g.scopes, family: g.family, createdAt: now, ...(g.intake ? { intake: g.intake } : {}) };
   await ctx.db.insert("oauthGrants", { ...common, kind: "access", hash: await sha256(access), expiresAt: now + HOUR });
@@ -177,7 +178,7 @@ export const exchange = internalMutation({
     if (asks && !intake) { await revoke(ctx, g.family); return bad; }
     // Kept for a few days, so that a stolen one that is used again still ends the connection.
     await ctx.db.patch(g._id, { used: true, expiresAt: Math.min(g.expiresAt, Date.now() + 3 * DAY), ...(intake ? { intake } : {}) });
-    return await tokens(ctx, { ...g, intake });
+    return await tokensFor(ctx, { ...g, intake });
   },
 });
 export const disconnect = internalMutation({

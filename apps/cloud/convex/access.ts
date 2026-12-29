@@ -70,14 +70,16 @@ export async function roleIn(ctx: Ctx, user: Doc<"users">, teamId: Id<"teams">, 
   return { team, role: m.role };
 }
 
+/** A review or a draft goes on after its answer, and by then an app's hour can be over. So what finishes it still takes the token for this long. Nothing new gets that far: `keys.touch` turns an old token away at the door. */
+export const FINISH = 6 * MINUTE;
 /** A person, an API key or a connected app: whichever the token belongs to. A person needs `least`; by default viewers may read but not write. */
-export async function caller(ctx: Ctx, token: string, teamId: Id<"teams"> | null, scope: Scope, least?: Role): Promise<{ team: Doc<"teams">; user?: Doc<"users">; program: boolean }> {
+export async function caller(ctx: Ctx, token: string, teamId: Id<"teams"> | null, scope: Scope, least?: Role, /** How long past its end an app's token still counts. */ late = 0): Promise<{ team: Doc<"teams">; user?: Doc<"users">; program: boolean }> {
   if (token.startsWith("cos_") && !token.startsWith("cos_rq_")) {
     const hash = await sha256(token);
     const oauth = token.startsWith("cos_at_");
     const key = oauth ? null : await ctx.db.query("apiKeys").withIndex("by_hash", (q) => q.eq("hash", hash)).unique();
     const grant = oauth ? await ctx.db.query("oauthGrants").withIndex("by_hash", (q) => q.eq("hash", hash)).unique() : null;
-    const found = key ?? (grant && grant.kind === "access" && grant.expiresAt > Date.now() ? grant : null);
+    const found = key ?? (grant && grant.kind === "access" && grant.expiresAt + late > Date.now() ? grant : null);
     if (!found) fail("signed_out", oauth ? "This connection has ended. Connect climbOS again." : "This API key isn’t valid.");
     const team = await ctx.db.get(found.team);
     if (!team || team.deletedAt || (teamId && teamId !== found.team)) fail("not_found", "That team doesn’t exist.");
