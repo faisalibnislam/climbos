@@ -24,7 +24,7 @@ export function criticsHtml(r: Review, o: CriticsOptions = {}): string {
   const main = `${brand && o.pdf ? `<div class=brand>${logo}</div>` : ""}<h1>${e(r.title)}</h1><p class=muted>${e(reviewedWhat(r))}${r.ask.kind === "page" ? ` · ${e(r.ask.url)}` : ""} · ${day} · ${plural(r.takes.length, "critic")}</p>`
     + (v ? `<section class=cr-first><h2>Do this first</h2><b>${e(v.do_first)}</b><p>${e(v.why)}</p>${v.next.length ? `<ol class=cr-next start=2>${v.next.map((n) => `<li>${e(n)}</li>`).join("")}</ol>` : ""}</section>` : "")
     + `<p class=caution>${e(CRITICS_NOTE)}</p>`
-    + (r.ask.kind === "question" ? section("The question", `<p>${e(r.ask.question)}</p>${r.ask.about ? `<p class=muted>${e(r.ask.about)}</p>` : ""}`) : "")
+    + (r.ask.kind === "question" ? section("The question", `<p>${e(r.ask.question)}</p>`) : "")
     + (v ? section("Where they disagree", v.disagreements.length ? v.disagreements.map((d) => `<div class=cr-dis><h3>${e(d.topic)}</h3><div class=cr-two>${[d.first, d.second].map((s) => `<div><b>${e(title(s.critic))}</b>${e(s.says)}</div>`).join("")}</div>${d.settles ? `<p><b>What would settle it</b> ${e(d.settles)}</p>` : ""}</div>`).join("") : "<p>Nobody wanted something the others spoke against.</p>")
       + section("What they agree on", v.agree.length ? `<ul class=dots>${v.agree.map((a) => `<li>${e(a.what)} <span class=muted>${e(a.critics.map(title).join(", "))}</span></li>`).join("")}</ul>` : "") + section("Watch out for", v.watch.trim() ? `<p>${e(v.watch)}</p>` : "") : "")
     + r.takes.map((t) => section(title(t.critic), `<p>${e(t.verdict)}</p><p class=fix><b>Would change first</b> ${e(t.first)}</p>${points(t.points)}`)).join("")

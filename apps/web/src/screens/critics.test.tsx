@@ -69,6 +69,10 @@ describe("a review", () => {
     await draw(<ReviewPage id="r1" />); const t = said(), at = ["Do this first", "Name the reader in the first line", "Show the price", "Where they disagree", "Right away", "What would settle it", "What they agree on", "Watch out for", "What each critic said"].map((x) => t.indexOf(x)); expect(at).toEqual([...at].sort((a, b) => a - b)); expect(at[0]).toBeGreaterThan(-1); expect(t).toContain("simulated specialists");
   });
   test("the advice leads to the point it rests on", async () => { await draw(<ReviewPage id="r1" />); expect(said()).toContain("What copy thinks."); await click("button", "Offer and price, point 1"); expect(said()).toContain("What offer thinks."); });
+  test("sharing says that critics may quote the background, only when there is one", async () => {
+    await draw(<ReviewPage id="r1" />); await click("button", "Share"); expect(said()).toContain("may quote it"); await clear();
+    db.review = review({ ask: JSON.stringify({ kind: "text", form: "ad", text: TEXT }) }); await draw(<ReviewPage id="r1" />); await click("button", "Share"); expect(said()).not.toContain("may quote it");
+  });
   test("a review without a disagreement says so", async () => { const a = JSON.parse(review().advice); db.review = review({ advice: JSON.stringify({ ...a, disagreements: [] }) }); await draw(<ReviewPage id="r1" />); expect(said()).toContain("Nobody wanted something the others spoke against"); });
   test("stopped, it says why, tries again or finishes with those who answered", async () => {
     db.review = review({ status: "stopped", error: "Claude is busy.", advice: null, takes: review().takes.slice(0, 2) }); await draw(<ReviewPage id="r1" />); expect(said()).toContain("Claude is busy."); expect(said()).toContain("What the critics have said is kept");

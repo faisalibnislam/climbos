@@ -99,10 +99,12 @@ const point = object({
 });
 const TAKE: Schema = object({ verdict: string("What you make of it from your field, in one or two sentences"), first: string("The one change you would make first, in one sentence"), points: array(point, "Two to four points, the most important first") });
 
+/** Somebody's words inside their frame. They can't close it and go on as if climbOS spoke. */
+const framed = (words: string) => `<material>\n${words.replace(/<\s*\/?\s*material\s*>/gi, "")}\n</material>`;
 /** What comes with the material from whoever asks. Critics and chair read it here and nowhere else, so anything more they should know goes in this one place. */
-const background = (ask: ReviewAsk) => (ask.about?.trim() ? `\n\nWhat the person who asks adds:\n<material>\n${ask.about.trim()}\n</material>` : "");
+const background = (ask: ReviewAsk) => (ask.about?.trim() ? `\n\nWhat the person who asks adds:\n${framed(ask.about.trim())}` : "");
 /** What it is, what was added and the words themselves, as critics and chair read them. */
-const told = (ask: ReviewAsk, m: ReviewMaterial) => `${said(ask)}.${m.title ? ` Its title: “${m.title}”.` : ""}${background(ask)}\n\n<material>\n${cutUnits(m.text, MOST_READ)}\n</material>`;
+const told = (ask: ReviewAsk, m: ReviewMaterial) => `${said(ask)}.${m.title ? ` Its title: “${m.title.replace(/[<>]/g, "")}”.` : ""}${background(ask)}\n\n${framed(cutUnits(m.text, MOST_READ))}`;
 /** What every critic gets, the same to the letter, so that Claude keeps it for the next one. */
 function shared(ask: ReviewAsk, m: ReviewMaterial, pictures: ReadonlyMap<string, Uint8Array>): Block[] {
   const shots = m.shots.filter((s) => pictures.has(s.id));

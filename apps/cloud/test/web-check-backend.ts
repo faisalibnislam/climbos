@@ -60,7 +60,10 @@ const connect = `/connect?${new URLSearchParams({ response_type: "code", client_
 // A finished review by the marketing critics.
 const review = "20000000-0000-4000-8000-000000000001", mine = { token: signed.token, team, uuid: review, hold: "check" }, says = (critic: string) => ({ critic, verdict: "Clear and calm.", first: "Name the reader.", points: [{ kind: "change", title: "Say who it is for", why: "Nobody can tell.", do: "Name gardeners.", quote: "Clay pots", screen: "S1" }] });
 await t.mutation(i.reviews.create, { token: signed.token, team, uuid: review, title: "tidypots.example", kind: "page", host: "tidypots.example", seats: ["copy", "brand"], ask: JSON.stringify({ kind: "page", url: "https://tidypots.example/" }) });
+// Only a team with credit may start one. It gets some for that moment.
+const had = await t.run(async (c) => { const { balance } = (await c.db.get(team))!; await c.db.patch(team, { balance: 1_000_000 }); return balance; });
 await t.mutation(i.reviews.claim, mine);
+await t.run((c) => c.db.patch(team, { balance: had }));
 await t.mutation(i.reviews.keepPage, { ...mine, material: JSON.stringify({ title: "Tidy Pots", text: "Clay pots", shots: [{ id: "S1", device: "desktop", at: "top" }] }), shots: [{ name: "S1", file: await t.run((c) => c.storage.store(keep(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"), "image/png"))) }] });
 for (const c of ["copy", "brand"]) await t.mutation(i.reviews.keepTake, { ...mine, critic: c, body: JSON.stringify(says(c)) });
 await t.mutation(i.reviews.keepAdvice, { ...mine, first: "Name the reader", body: JSON.stringify({ do_first: "Name the reader in the headline", why: "Both say so.", rests_on: ["copy 1"], next: ["Show the price"], disagreements: [{ topic: "Price", first: { critic: "copy", says: "Early" }, second: { critic: "brand", says: "Late" }, settles: "Ask five customers" }], agree: [], watch: "" }) });

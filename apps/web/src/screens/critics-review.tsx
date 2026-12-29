@@ -132,7 +132,7 @@ function ShareReview({ r, onClose }: { r: Stored; onClose: () => void }) {
   return (
     <Sheet open title="Share this review" onClose={onClose} footer={<Button kind="primary" onClick={onClose}>Done</Button>}>
       <div className="flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-4"><div><p>Anyone with the link</p><p className="text-meta text-fg-2">They see the whole review and what was reviewed, without its cost or your team.</p></div><Switch label="Share with a link" disabled={busy} on={link !== null} onChange={(on) => void act(async () => { await call("reviews.share", { team, uuid: r.uuid, on }); refresh("reviews.get"); })} /></div>
+        <div className="flex items-center justify-between gap-4"><div><p>Anyone with the link</p><p className="text-meta text-fg-2">They see the whole review and what was reviewed, without its cost or your team.{(JSON.parse(r.ask) as ReviewAsk).about ? " Your background isn’t shown, but critics may quote it." : ""}</p></div><Switch label="Share with a link" disabled={busy} on={link !== null} onChange={(on) => void act(async () => { await call("reviews.share", { team, uuid: r.uuid, on }); refresh("reviews.get"); })} /></div>
         {link && <div className="flex gap-2"><Field label="Link" value={link} onChange={() => {}} readOnly onFocus={(e) => e.currentTarget.select()} /><Copy text={link} label="Copy link" kind="primary" /></div>}
         {error && <Notice text={error} />}
         <p className="text-meta text-fg-2">{t?.branding?.on ? `The page carries the ${t.branding.company} branding.` : "You can put your own logo on shared pages, in Settings under Branding."}</p>
