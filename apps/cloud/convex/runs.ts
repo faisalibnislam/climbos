@@ -185,10 +185,12 @@ export const ownFiles = (body: string): string[] => uniqueAssets(subjectFiles(bo
 export const fetchedFiles = (body: string): string[] => uniqueAssets(subjectFiles(body).filter((f) => f.source != null));
 /** The kinds of test that are an email: their pictures are fetched by the web server. */
 const EMAILS = ["newsletter", "coldEmail", "pressRelease", "sequence", "productEmail", "application", "message", "invitation"];
+/** Whether a body is an email. A message on a phone and an invitation on a card are not, though they are of a kind that can be one. */
+const isMail = (body: string): boolean => { const type = subjectType(body) ?? "", form = formIn(body); return EMAILS.includes(type) && (type !== "message" || form === "email") && (type !== "invitation" || form !== "card"); };
 /** The kinds of test about one document. */
 const DOCUMENTS = ["deck", "proposal", "onePager", "cv"];
 /** The kinds of test whose versions may be compared three at a time: "Fix and test again" tries two new subject lines, headlines or texts beside the first. A video and an app listing are compared by hand. */
-const THREE_VERSIONS = ["newsletter", "coldEmail", "pressRelease", "application", "invitation", "searchAd", "socialAd", "socialPost", "banner", "youtube", "appListing", ...WORKS, ...MEDIA];
+const THREE_VERSIONS = ["newsletter", "coldEmail", "pressRelease", "application", "message", "invitation", "searchAd", "socialAd", "socialPost", "banner", "youtube", "appListing", ...WORKS, ...MEDIA];
 /** The kinds of test whose versions are all of that kind. */
 const ONE_KIND = [...THREE_VERSIONS, "sequence", "productEmail", "aiAnswer", "brandVoice", "support"];
 /** The kinds of test that can show a video. */
@@ -327,7 +329,7 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
   for (const r of news) if (DOCUMENTS.includes(subjectType(r.body) ?? "") && subjectFiles(r.body).length > 1) fail("invalid", "A document test takes one file.");
   for (const r of news) { const type = subjectType(r.body) ?? "", most = type === "shelf" ? MOST_SHELF_FILES : MEDIA.includes(type) ? MOST_MEDIA_FILES : MOST_FILES; if (ownFiles(r.body).length > most) fail("invalid", `A test can have at most ${most} files.`); }
   for (const r of news) if (fetchedFiles(r.body).length > MOST_FETCHED) fail("invalid", `A test can have at most ${MOST_FETCHED} pictures from the email.`);
-  for (const r of news) if (fetchedFiles(r.body).length && !EMAILS.includes(subjectType(r.body) ?? "")) fail("invalid", "Only an email test can use pictures fetched from an email.");
+  for (const r of news) if (fetchedFiles(r.body).length && !isMail(r.body)) fail("invalid", "Only an email test can use pictures fetched from an email.");
   for (const r of news) if (subjectType(r.body) === "aiAnswer") {
     if (r.visitors > MOST_ASKERS) fail("invalid", `An AI answer test takes up to ${MOST_ASKERS} people, because each question is a paid search.`);
     if (r.source === "chat" || r.chat !== undefined) fail("invalid", "An AI answer test can’t be played by a chat app.");
@@ -355,7 +357,7 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
       }
       if (row && row.team === team._id && OFFICE.includes(row.mime) && !DOCUMENTS.includes(type)) fail("invalid", "Only a deck, proposal, one-pager or CV can use a PowerPoint or Word file.");
       // The pictures of an email are fetched from it, and have a source.
-      if (row && row.team === team._id && row.mime.startsWith("image/") && (ONLY_WORDS.includes(type) || (EMAILS.includes(type) && named.some((f) => f.source == null)))) unseen = true;
+      if (row && row.team === team._id && row.mime.startsWith("image/") && (ONLY_WORDS.includes(type) || (isMail(r.body) && named.some((f) => f.source == null)))) unseen = true;
       if (row && row.team === team._id && row.mime.startsWith("video/")) videos += named.length;
     }
     if (works && !WORKS.includes(type)) fail("invalid", "Only a test of writing can use this file.");

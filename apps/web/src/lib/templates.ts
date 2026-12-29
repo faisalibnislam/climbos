@@ -36,7 +36,7 @@ export const TEMPLATES: Template[] = [
   { id: "case-study", type: "onePager", title: "Case study", note: "Professionals in the US", set: "us-professionals", count: 10, devices: "mixed", quick: false, confirm: false, fields: { form: "caseStudy" } },
   { id: "lead-magnet", type: "onePager", title: "Lead magnet", note: "Everyday people on phones and computers", set: "built-in", count: 10, devices: "mixed", quick: false, confirm: false, fields: { form: "leadMagnet" } },
   { id: "press-journalists", type: "pressRelease", title: "Press release to journalists", note: "Ten journalists and editors, on a computer", set: "journalists", count: 10, devices: "desktop", quick: false, confirm: false },
-  { id: "job-post", type: "jobPost", title: "Job post", note: "Or write people for the role on the People page", set: "us-professionals", count: 10, devices: "mixed", quick: false, confirm: false },
+  { id: "job-post", type: "jobPost", title: "Job post", note: "Or write people for the role on the People page", set: "job-seekers", count: 10, devices: "mixed", quick: false, confirm: false },
   { id: "sequence-welcome", type: "sequence", title: "Welcome sequence", note: "Everyday people on phones and computers", set: "built-in", count: 10, devices: "mixed", quick: false, confirm: false },
   { id: "sequence-cold", type: "sequence", title: "Cold follow-ups", note: "Professionals in the US, in a work inbox", set: "us-professionals", count: 10, devices: "desktop", quick: false, confirm: false, fields: { inbox: "work" } },
   { id: "product-welcome", type: "productEmail", title: "Welcome email", note: "Minutes after someone signs up", set: "built-in", count: 10, devices: "mixed", quick: false, confirm: false, fields: { moment: "welcome" } },

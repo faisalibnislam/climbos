@@ -1,6 +1,6 @@
 // Fix and test again: the rules for a subject line and preview, shared by the server, which writes and starts them,
 // and the dialog, which lets the person edit them first.
-import { KINDS, type Finding, type Run } from "@climbos/engine";
+import { kindOf, type Finding, type Run } from "@climbos/engine";
 
 /** The longest subject line and preview climbOS writes or tests. */
 export const MOST_SUBJECT = 60, MOST_PREVIEW = 140;
@@ -35,5 +35,5 @@ export const sideLimit = (total: number, sides: number, cost: number) => Math.ce
 
 export const NOT_REWRITABLE = "climbOS writes new subject lines only for a finding about the subject line or preview of a finished email test.";
 /** A finished newsletter or cold email test, and a finding about its subject line or preview. */
-export const rewritable = (run: Pick<Run, "status" | "setup">) => run.status === "finished" && Boolean(run.setup.subject && KINDS[run.setup.subject.type]?.inbox) && /* A sequence has a subject line in each email. */ run.setup.subject!.type !== "sequence";
+export const rewritable = (run: Pick<Run, "status" | "setup">) => run.status === "finished" && Boolean(run.setup.subject && /* A message on a phone and a card have none. */ kindOf(run.setup).inbox) && /* A sequence has a subject line in each email. */ run.setup.subject!.type !== "sequence";
 export const canRewrite = (run: Pick<Run, "status" | "setup">, f: Pick<Finding, "part">) => rewritable(run) && (f.part === "subject" || f.part === "preview");

@@ -75,6 +75,11 @@ test("a CV takes one file, which may be a Word file, and no other of these does"
   expect(await message(create(t, ann, subject("cv", { files: [a] })))).toBe("ok");
   expect(await message(create(t, ann, subject("fundraiser", { files: [a] })))).toMatch(/PowerPoint or Word file/);
 });
+test("a card shows its own pictures, and an invitation by email none of its own", async () => {
+  const t = start(), ann = await ready(t), a = await file(t, ann, "image/png", "card.png");
+  expect(await message(create(t, ann, subject("invitation", { files: [a], fields: { form: "card" } })))).toBe("ok");
+  expect(await message(create(t, ann, subject("invitation", { files: [a] })))).toBe("This kind of test can’t show an uploaded picture.");
+});
 describe("what a report is compared with", () => {
   const run = (uuid: string, date: number, siteAs?: string) => ({ uuid, host: "ann.example", status: "finished", date, score: 70, scale: 3, ...(siteAs ? { siteAs } : {}) });
   test("a portfolio with a portfolio, and never with a plain test of the same website", () => {
