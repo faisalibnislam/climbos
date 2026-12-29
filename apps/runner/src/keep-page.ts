@@ -142,6 +142,9 @@ export const CAPTURE = String.raw`async ([mark, shots, NOTHING]) => {
   }
   const html = copyOf(document.documentElement), head = html.querySelector('head') || html;
   for (const sheet of document.adoptedStyleSheets || []) { const s = quiet.createElement('style'); s.textContent = css(rulesOf(sheet) || ''); head.append(s); }
+  // The picture of the page that is taken next shows it as it is in the copy.
+  for (const e of over) e.style.setProperty('display', 'none', 'important');
+  if (locked) for (const e of [document.body, document.documentElement]) e.style.setProperty('overflow', 'visible', 'important');
   const set = quiet.createElement('meta'); set.setAttribute('charset', 'utf-8'); head.prepend(set);
   return { html: (document.compatMode === 'CSS1Compat' ? '<!DOCTYPE html>' : '') + html.outerHTML, needs, sheets, inline, closed: over.size };
 }`;

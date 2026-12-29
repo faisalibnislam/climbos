@@ -4,7 +4,7 @@ import { Chart } from "./chart";
 import { later, useSoon } from "./later";
 import { PanelChange } from "./panel-change";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { answersAt, groupOf, byParts, countedIn, mainCount, namesFor, chatApp, checkedWhat, checks as squares, completed, onPlace, placeOf, endTitle, faceUrl, overview, groupKinds, missedSound, NOT_FOR_PARTS, overviewCaution, partName, stepDid, reportWords, groupRows, ids, isComplete, kindOf, isFriction, isSmall, needsCaution, noticedAd, one, reportPieces, scorecard, stopsSaid, technical, title, whole, about as summary, type Check, type CheckArea, type GroupKind, type Run, type Visit, characterTag, scenePage, unsureNote, whyMissing } from "@climbos/engine";
+import { copyLeftOut, copyStep, answersAt, groupOf, byParts, countedIn, mainCount, namesFor, chatApp, checkedWhat, checks as squares, completed, onPlace, placeOf, endTitle, faceUrl, overview, groupKinds, missedSound, NOT_FOR_PARTS, overviewCaution, partName, stepDid, reportWords, groupRows, ids, isComplete, kindOf, isFriction, isSmall, needsCaution, noticedAd, one, reportPieces, scorecard, stopsSaid, technical, title, whole, about as summary, type Check, type CheckArea, type GroupKind, type Run, type Visit, characterTag, scenePage, unsureNote, whyMissing } from "@climbos/engine";
 import { calm } from "@/lib/calm";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { download as fetchFile } from "@/lib/download";
@@ -194,7 +194,7 @@ function Everyone({ html, hill }: { html: string; hill: ReactNode }) {
 /** The grade, what moved it, how it went over time and against other sites, and every check climbOS made itself. */
 function GradeTab({ run, info, html }: { run: Run; info: Stored; html: string }) {
   const checks = (run.audit?.checks.length ?? 0) > 0;
-  return <div className="flex flex-col gap-4">{html && <TabCharts html={html} />}<SiteContext run={run} info={info} />{checks && <section id="checks" className={cx(PANEL, "flex flex-col gap-4")}>{(html || scorecard(run)) && <h2 className={SECTION}>Every check</h2>}<Technical run={run} place={info.place} uuid={info.uuid} file={{ id: info.uuid }} /></section>}</div>;
+  return <div className="flex flex-col gap-4">{html && <TabCharts html={html} />}{copyLeftOut(run) && <p className="text-fg-2">{copyLeftOut(run)}</p>}<SiteContext run={run} info={info} />{checks && <section id="checks" className={cx(PANEL, "flex flex-col gap-4")}>{(html || scorecard(run)) && <h2 className={SECTION}>Every check</h2>}<Technical run={run} place={info.place} uuid={info.uuid} file={{ id: info.uuid }} /></section>}</div>;
 }
 
 /** Findings a second look at the screens couldn't confirm, or that no quote and screen back up. */
@@ -259,6 +259,7 @@ export function Replay({ run, id, visitor, step, go, entries, only }: { run?: Ru
             {s.act.works?.trim() && <p className="flex gap-2 text-fg-2"><Icon name="circle-check" size={14} className="mt-0.5 text-sage" />{s.act.works}</p>}
             {s.act.issue && <p className="flex gap-2 text-amber"><Icon name="circle-exclamation" size={14} className="mt-0.5" />{s.act.issue}</p>}
             {s.nothingHappened && <p className="flex gap-2 text-fg-2"><Icon name="arrow-pointer" size={14} className="mt-0.5" />Nothing seemed to happen.</p>}
+            {copyStep(s) && <p className="flex gap-2 text-fg-2"><Icon name="arrow-pointer" size={14} className="mt-0.5" />{copyStep(s)}</p>}
             {s.stoppedAt && <p className="flex gap-2 text-fg-2"><Icon name="hand" size={14} className="mt-0.5" />climbOS stopped “{s.stoppedAt}” before anything was sent.</p>}
             {owner && placeOf(owner, s) ? <p className="truncate text-meta text-fg-2">{onPlace(owner, s)}{s.site && ` · ${s.url}`}</p> : s.part === undefined ? <p className="truncate text-meta text-fg-2">{(owner && scenePage(owner.setup, s.url)) ?? s.url}</p> : s.act.want ? <p className="text-meta tabular-nums text-fg-2">Wanted to go on {s.act.want} of 5</p> : null}
           </div>

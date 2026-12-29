@@ -523,7 +523,7 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   const found = startInput.safeParse(input);
   if (!found.success) return bad(readable(found.error));
   if (found.data.battle) return await battlePrepared(who, { ...found.data, battle: found.data.battle }, start, (id) => groupOf(who, id), (people) => macMisses(people, who), EVERYDAY);
-  const { defaults, use, models: chooses, pays } = start, i = found.data, url = i.subject && isNamed(i.url) ? i.url : address(i.url, who.place === "mac"), social = isSocial(i.subject?.type), others = i.versions ?? [], mac = who.place === "mac";
+  const { defaults, use, models: chooses, pays } = start, i = found.data, url = i.subject && isNamed(i.url) ? i.url : address(i.url, /* Nobody visits the website of a saved copy, so it may be one that only a Mac can reach. */ who.place === "mac" || Boolean(i.copy)), social = isSocial(i.subject?.type), others = i.versions ?? [], mac = who.place === "mac";
   if (i.panel) {
     if (i.sets?.length || i.confirm || i.other || others.length || i.landing) return bad(PANEL_ALONE);
     if (i.quick) return bad("A panel test uses everyone on the panel. Turn off Quick check.");

@@ -156,6 +156,7 @@ describe("the report of a copy", () => {
     for (const html of [E.reportHtml(r), E.reportHtml(r, { pdf: true }), E.slidesHtml(r), E.overview(r)]) expect(html.replaceAll("&#39;", "’")).toContain(says);
     expect(E.copySaid({ ...r, setup: { ...r.setup, copy: undefined } })).toBeNull();
   });
+  it("says beside a step what the copy didn't have", () => { const one = { ...r, visits: [played([step(0, { copy: "control" }), step(1, { copy: "page" }), step(2)])] }, html = E.reportHtml(one); expect(html).toContain("This doesn’t answer in the saved copy."); expect(html).toContain("leads to a page that isn’t in the saved copy"); });
   it("says how much was left out", () => { expect(E.method(r).join(" ")).toContain("left out 2 findings"); });
   it("marks the grade", () => { expect(E.reportHtml(r)).toContain("Saved copy"); });
   it("has words of its own in the mark of its prompts", () => { expect(E.promptsMark(r.setup)).not.toBe(E.promptsMark({ ...r.setup, copy: undefined })); });

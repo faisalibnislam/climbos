@@ -52,6 +52,9 @@ export const copyRules = (setup: Pick<Setup, "copy">) => (setup.copy ? "- Visito
 /** What a step says of it in the records. */
 export const copyNote = (s: Pick<Step, "copy">) => (s.copy === "control" ? " | didn't answer, because of the saved copy" : s.copy === "page" ? " | leads to a page that isn't in the saved copy" : s.copy === "nowhere" ? " | on the note that a page isn't in the saved copy" : "");
 
+/** The same for people, beside the step. Null for a step where the copy had what they pressed. */
+export const copyStep = (s: Pick<Step, "copy">): string | null => (s.copy ? { control: "This doesn’t answer in the saved copy.", page: "This leads to a page that isn’t in the saved copy.", nowhere: "This page isn’t in the saved copy." }[s.copy] : null);
+
 // What isn't held against the website
 
 const NOT = String.raw`(?:does|do|did|was|were|is|are|wo|will|ca|can|could|would)(?:n[’']?t| not|not)|never|cannot|fail(?:s|ed)? to|unable to|not able to`;

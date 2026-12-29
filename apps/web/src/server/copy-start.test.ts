@@ -19,7 +19,7 @@ beforeEach(() => {
     if (name === "runs.sets") return [];
     if (name === "teams.get") return { ...start, role: "member", pays: "credit" };
     if (name === "models.ofTeam") return { team: "team1", use };
-    if (name === "copies.ofHost") { expect(args.host).toBe("shop.example"); return kept; }
+    if (name === "copies.ofHost") { expect(["shop.example", "localhost"]).toContain(args.host); return kept; }
     if (name === "runs.get") return before;
     if (name === "runs.create" || name === "studies.create") { made.push(args); return { uuid: args.uuid, status: "queued", runs: [], pair: null, side: 0 }; }
     throw new Error(`${name} isn't asked`);
@@ -41,6 +41,12 @@ describe("a start on a saved copy", () => {
     const r = await startTest(web, asked({ url: "shop.example/jobs" }), start);
     expect(setupOf(1).url).toBe(SHOP);
     expect(r.note).toBe("That page isn’t in the saved copy, so visitors start at its first page.");
+  });
+  test("may be of a website that only the Mac which saved it can reach, since nobody visits it", async () => {
+    kept = { ...kept, url: "http://localhost:3000/", list: [{ url: "http://localhost:3000/", title: "Mine" }] };
+    await startTest(web, asked({ url: "http://localhost:3000/" }), start);
+    expect(setupOf()).toMatchObject({ url: "http://localhost:3000/", copy: { id: "c1" } });
+    expect(await failure(startTest(web, { url: "http://localhost:3000/", count: 5 }, start))).toContain("only reachable from your own computer");
   });
   test("says when there is none", async () => { kept = null; expect(await failure(startTest(web, asked(), start))).toContain("no saved copy"); });
   test.each<[string, object]>([["a second website", { other: { url: "rival.example", relation: "competitor" } }], ["a trial condition", { condition: "slow" }], ["a translation", { translated: { language: "de" } }], ["a panel", { panel: "p1" }], ["a watch", { watch: "w1" }]])("refuses %s", async (_, more) => {

@@ -16,7 +16,7 @@ const LONGER = 7 * DAY, /** With the list of its files, over the 60 MB its pages
 export const NO_COPY = "That saved copy isn’t there any more. Save the website again, then start the test.";
 const ONLY_THERE = "A copy of a website is saved in the climbOS Mac app.";
 
-const hostOf = (url: string): string | null => { try { const u = new URL(url); return /^https?:$/.test(u.protocol) ? normHost(u.host) : null; } catch { return null; } };
+const hostOf = (url: string): string | null => { try { const u = new URL(url); return /^https?:$/.test(u.protocol) ? normHost(u.hostname) : null; } catch { return null; } };
 /** A person in the Mac app who may start tests. Never a program: a key can't have seen the website. */
 async function onMac(ctx: Ctx, token: string, id: Id<"teams">) {
   if (token.startsWith("cos_") || (await person(ctx, token)).session.client !== "mac") fail("forbidden", ONLY_THERE);
