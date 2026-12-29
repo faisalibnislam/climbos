@@ -1,12 +1,13 @@
 // Tests on a saved copy of a website: the copy comes from the cloud once, is looked at like a website, and then visited. The website itself is never asked for anything.
-import { accessOf, checksOfCopy, craftChecks, cutUnits, extraChecks, judge, type Auditor, type Device, type Measured, trustSigns, USUAL_PAGES } from "@climbos/engine";
-import { copyScene, namedIn, readCopy, SCENE_URL, type SavedCopy, type Scene, type SceneFile } from "@climbos/scenes";
+import { accessOf, checksOfCopy, craftChecks, cutUnits, extraChecks, judge, type Auditor, type Check, type Device, type Measured, trustSigns, USUAL_PAGES } from "@climbos/engine";
+import { copyScene, namedIn, readCopy, type SavedCopy, type Scene, type SceneFile } from "@climbos/scenes";
 import type { Browser as Engine } from "playwright";
 import { CannotOpen, CloudBrowser } from "./browser.ts";
 import { CraftGather } from "./craft.ts";
 import { Gather } from "./extra.ts";
 import type { Proxy } from "./net.ts";
 import { heaviness, HEAVY } from "./room.ts";
+import { siteNames } from "./site-names.ts";
 
 /** What a page past the usual few keeps of its words, and how many pages are looked at on a phone too, as in every audit. */
 const TEXT_PAST_USUAL = 3000, PHONE_PAGES = 10;
@@ -41,7 +42,7 @@ export async function copied(at: string | null, signal: AbortSignal): Promise<Co
 export const copyAuditor = (engine: Engine, scenes: Copied): Auditor => async (setup, progress, signal) => {
   const open = (device: Device) => CloudBrowser.open(engine, device, "none", sealed, signal, null, "en-US", scenes(device)), desktop = await open("desktop"), phone = await open("phone").catch(async (e: unknown) => { await desktop.close().catch(() => {}); throw e; });
   /** Everything measured says which page it was on. Those are the website's own addresses for whoever reads the report. */
-  const known = scenes("desktop").copy!, named = <T,>(x: T): T => JSON.parse(JSON.stringify(x).replaceAll(new RegExp(`${SCENE_URL.replaceAll(".", "\\.")}(?:(?:p|gone)/\\d+)?`, "g"), (at) => JSON.stringify(known.at(at).url).slice(1, -1))) as T;
+  const known = scenes("desktop").copy!, told = siteNames(scenes.copy, known);
   try {
     progress("Opening the saved copy");
     const first = known.to(setup.url) ? setup.url : scenes.copy.url, urls = [first, ...scenes.copy.pages.map((p) => p.urls[0]!).filter((u) => known.to(u) !== known.to(first))];
@@ -67,7 +68,10 @@ export const copyAuditor = (engine: Engine, scenes: Copied): Auditor => async (s
       await small.page(phone);
     }
     const rules = [...more.rules.values()], extra = { ...more.extra, zoom, ...(more.looked ? { rules, rulesPassed: more.passed } : {}) }, trust = trustSigns(extra.facts);
-    const { checks, leftOut } = checksOfCopy([...judge(wide, narrow, { tested: 0, broken: [], unclear: 0 }, []), ...extraChecks(extra), ...craftChecks(small.craft)]);
-    return { audit: named({ pages, checks, ...(extra.rules ? { access: accessOf(extra) } : { accessMissed: true }), ...(trust ? { trust } : {}), ...(leftOut ? { leftOut } : {}) }), homeDesktop: homeDesktop!, homePhone: homePhone ?? homeDesktop! };
+    // Small faults are shown beside the rest and never graded, so one odd page doesn't end the whole test.
+    let faults: Check[] = [];
+    try { faults = craftChecks(small.craft); } catch (e) { console.error("craft", e instanceof Error ? e.message : e); }
+    const { checks, leftOut } = checksOfCopy([...judge(wide, narrow, { tested: 0, broken: [], unclear: 0 }, []), ...extraChecks(extra), ...faults]);
+    return { audit: { pages, ...told({ checks, ...(extra.rules ? { access: accessOf(extra) } : {}), ...(trust ? { trust } : {}) }), ...(extra.rules ? {} : { accessMissed: true }), ...(leftOut ? { leftOut } : {}) }, homeDesktop: homeDesktop!, homePhone: homePhone ?? homeDesktop! };
   } finally { await Promise.allSettled([desktop.close(), phone.close()]); }
 };

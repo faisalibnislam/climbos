@@ -59,3 +59,21 @@ test("the preview has each piece with what became of it", () => {
   const t = "Dear [Name],\nmy name is [Name].";
   expect(filledIn(t, grace, { type: "message" }).filter((x) => x.blank).map((x) => [x.text, x.blank!.kind, x.open === true])).toEqual([["Grace Okafor", "name", false], ["[Name]", "sender", true]]);
 });
+test("a reader who is thanked by name is never taken for who signs", () => {
+  const as = (t: string, type: SubjectType = "productEmail") => fill(t, grace, { html: true, type, sender: "Bloom Shop" });
+  expect(as("<p>Thanks,<br>{{ customer.first_name }}</p><p>We got your order.</p>")).toBe("<p>Thanks,<br>Grace</p><p>We got your order.</p>");
+  expect(as("<h1>Thank you,</h1><h1>{{first_name}}!</h1><p>We got your order.</p>")).toContain("<h1>Grace!</h1>");
+  // The owner's name in a blank settles it, wherever it stands.
+  for (const b of ["{{ customer.first_name }}", "{{contact.firstname}}", "{{lead.first_name}}", "{{subscriber.first_name}}", "{{user.first_name}}", "{{ order.shipping_address.first_name }}", "{{customer_first_name}}"]) expect([b, as(`<p>Your order is on its way to you.</p><p>Kind regards,<br>${b}</p>`)]).toEqual([b, "<p>Your order is on its way to you.</p><p>Kind regards,<br>Grace</p>"]);
+  for (const t of ["Merci,\n{{first_name}}\n\nNous avons bien reçu votre commande.", "Danke,\n{{first_name}}!\n\nDeine Bestellung ist da.", "Gracias,\n{{first_name}}\nTu pedido está en camino.", "Grazie,\n{{first_name}}, abbiamo ricevuto il tuo ordine.", "Cheers,\n{{first_name}}! See what is new.", "Thank you,\n{{first_name}}\nOrder 1042\nTotal $20", "Thanks,\n{{first_name}}\n\n{{order_name}} is on its way.", "See you soon,\n{{first_name}}!", "Best,\n{{first_name}}!"])
+    for (const type of ["productEmail", "newsletter", "sequence"] as const) { expect([t, type, kinds(t, type)[0]![1]]).toEqual([t, type, "first"]); expect(missing(blanksIn(t, type), undefined).map((b) => b.raw)).not.toContain("{{first_name}}"); }
+});
+test("a mass email that really ends there is still signed by its sender", () => {
+  const body = "Hi {{first_name}},\n\nYour order is on its way to you.\n\n";
+  for (const end of ["Best,\n[Name]", "Thanks,\n[Name]\nFounder, Bloom\nbloom.example", "Danke,\n[Name]", "Kind regards,\n[Name]\n\nP.S. The blue one is back too.", "Many thanks,\n[Name]\n\nYou receive this email because you signed up at our shop.\nUnsubscribe", "Best wishes,\n[Name]\n\nOn 3 May, Ann wrote:\n> Hello, how are you today?"]) expect([end, kinds(body + end, "newsletter").at(-1)]).toEqual([end, ["[Name]", "sender"]]);
+});
+test("in a CV every bracket is a blank, whatever its line begins with", () => {
+  expect(kinds("[Job Title], [Company], [Dates]\n[Position] at [Employer]\n[Skill 1] | [Skill 2]\n[List of courses]", "cv").map((k) => k[0])).toEqual(["[Job Title]", "[Company]", "[Dates]", "[Position]", "[Employer]", "[Skill 1]", "[Skill 2]", "[List of courses]"]);
+  // Elsewhere a word in brackets before a sentence is still a label.
+  expect(kinds("[Case study] How we did it", "message")).toEqual([]); expect(kinds("[Case study] How we did it", "newsletter")).toEqual([]);
+});

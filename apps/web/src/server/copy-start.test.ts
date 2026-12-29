@@ -84,6 +84,16 @@ describe("a problem looked for again", () => {
     kept = null;
     expect(await failure(retest(web, "r1", "F1"))).toContain("no saved copy");
   });
+  test("keeps the task and where it may end", async () => {
+    const task = (more: Partial<Setup>, ends?: true) => { before = stored("c0"); const run = JSON.parse(before.body as string) as { setup: Setup }; run.setup = { ...run.setup, mode: "task", ...more, copy: { ...run.setup.copy!, ...(ends ? { ends } : {}) } }; before = { ...before, body: JSON.stringify(run) }; };
+    task({ task: "Buy a mug" }, true); await retest(web, "r1", "F1");
+    expect(setupOf()).toMatchObject({ task: "Buy a mug", copy: { id: "c1", ends: true } });
+    task({ task: "Find the prices", goal: { page: "/pricing" } }); await retest(web, "r1", "F1");
+    expect(setupOf(1).copy).not.toHaveProperty("ends");
+    // The newer copy may lack the page the task ends at.
+    task({ task: "Find the jobs", goal: { page: "/jobs" } });
+    expect(await failure(retest(web, "r1", "F1"))).toContain("/jobs isn’t in the saved copy");
+  });
 });
 
 test("programs read when the copy was made and how many pages it has, and what the report says of it", () => {

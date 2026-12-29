@@ -25,6 +25,15 @@ export { Kept, type Claimed } from "@climbos/cloud/host/hosted";
 /** The kinds of test this runner plays, "website" for one without a type. The cloud keeps any other in line for a runner that can. */
 export const PLAYS = ["website", "page", "newsletter", "coldEmail", "searchAd", "socialAd", "socialPost", "banner", "profile", "prototype", "deck", "proposal", "onePager", "pressRelease", "jobPost",
   "sequence", "productEmail", "appListing", "youtube", "aiAnswer", "brandVoice", "support", "application", "cv", "portfolio", "message", "fundraiser", "invitation"];
+/** The checks of a website never take this long, whatever its pages do to the browser. One that hangs would keep a place that other teams wait for. */
+const AUDIT_MINUTES = 25;
+/** Gives work so long and then ends it, its browsers included. */
+export async function inTime<T>(signal: AbortSignal, ms: number, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const late = new AbortController(), timer = setTimeout(() => late.abort(), ms), doing = work(AbortSignal.any([signal, late.signal]));
+  doing.catch(() => {});
+  try { return await Promise.race([doing, new Promise<never>((_, no) => late.signal.addEventListener("abort", () => no(new CannotOpen("Its pages kept the browser busy for so long that the checks were stopped.")), { once: true }))]); }
+  finally { clearTimeout(timer); }
+}
 /** "copy" says that visitors can go through a saved copy of a website. */
 const CAN = ["panel", "polite", "translated", "battle", "copy"];
 /** "panel" says that the people of a panel are told what they remember here, and leave a memory. "polite" says that a site that isn't the team's own is visited as its robots.txt asks, and gets no form. "translated" says that a translated page is checked for its language, and "battle" that a buyer can go from website to website, each by its own rules. */
@@ -145,7 +154,7 @@ export class Worker {
         }
         if (saved) { progress("Getting the saved copy"); return await copyAuditor(await engineOf(), await copyOf(signal))(setup, progress, signal); }
         if (run.setup.signedIn && !c.signIn) throw new CannotOpen("The saved sign-in is gone. Sign in to the website again, then start a new test.");
-        return await auditor(await engineOf(), proxy, reach, c.signIn, run.setup.pages, undefined, { manners, translated: run.setup.translated, badge })(setup.url, progress, signal);
+        return await inTime(signal, AUDIT_MINUTES * 60_000, async (s) => await auditor(await engineOf(), proxy, reach, c.signIn, run.setup.pages, undefined, { manners, translated: run.setup.translated, badge })(setup.url, progress, s));
       },
       // Written once the files are read and before anyone sees them. A page is drawn when it is first asked for, so it has them.
       blanks: subject && !live ? async (signal) => { const s = await sceneOf(signal); return { blanks: s.open(), text: s.words }; } : undefined,

@@ -22,16 +22,20 @@ const KNOWN: [BlankKind, RegExp][] = [
 /** Whose a blank is when it says so: {{sender.name}}, {{organization.name}}, [Your Name]. The reader's own things never go there. */
 const MINE = /^(sender|organi[sz]ation|org|product|shop|store|brand|agent|signature|from|my|our|your|accountowner|accountexecutive|owner)/;
 const letters = (t: string) => t.replace(/[^A-Za-z]/g, "").toLowerCase();
+/** The same for the reader: {{ customer.first_name }}, {{subscriber.name}}, [Customer Name]. Nothing around such a blank makes it the sender's. */
+const READERS = "customer|contact|lead|prospect|subscriber|user|recipient|receiver|reader|member|person|profile|guest|attendee|buyer|shopper|client|patient|donor|student|visitor|hiringmanagers?|recruiter";
+const THEIRS = new RegExp(`^(?:${READERS}|(?:order|checkout)|(?:shipping|billing)(?:address)?)$`), THEIR_NAME = new RegExp(`^(?:${READERS})(?=(?:first|last|full|given|family)?name$)`);
+const namesReader = (name: string) => { const path = name.split(".").map(letters); return path.slice(0, -1).some((x) => THEIRS.test(x)) || THEIR_NAME.test(path.at(-1)!); };
 function kindOf(name: string, square = false, /** Somebody writes to one person and typed it. */ own = false): BlankKind | null {
   const path = name.split(".").map(letters), key = path.at(-1)!, owner = path.length > 1 ? path.at(-2)! : "", whole = path.join("");
-  // No tool fills in the address or the day of a letter.
-  if (!key || (TOOLS.test(key) && !(own && /address$|^date/.test(key)))) return null;
+  // No tool fills in the address or the day of a letter, nor "[List of courses]" and "[End date]" in a CV.
+  if (!key || (own ? /unsub|optout|viewin|webversion/ : TOOLS).test(key)) return null;
   const mine = MINE.exec(whole)?.[0];
   // "Organization" on its own is the receiver's, as in most templates. With something after it, it is the sender's account.
   if (mine && whole !== mine && whole !== `${mine}name` || mine && owner) return /^(first|full|last)?name$/.test(whole.slice(mine!.length)) && /^(sender|agent|signature|from|my|your|account|owner)/.test(mine!) ? "sender" : "own";
   if (mine && /^(sender|agent|my|your|from|owner)/.test(mine)) return whole === `${mine}name` ? "sender" : "own";
   if (key === "name" && /^(company|account|client|business|employer)$/.test(owner)) return "company";
-  const kind = KNOWN.find(([, r]) => r.test(key))?.[0] ?? "own";
+  const known = (k: string) => KNOWN.find(([, r]) => r.test(k))?.[0], kind = known(key) ?? known(key.replace(THEIR_NAME, "")) ?? "own";
   // "For the [Position] role" is the job that is offered or applied for. In {{title}} a tool puts the receiver's own.
   return square && kind === "job" ? "own" : kind;
 }
@@ -58,28 +62,56 @@ const CLOSED = new RegExp(`^${CLOSINGS}(?:[ ,]+[\\p{L}’']+){0,5}[ \\t]*[,.!–
 export const endsLetter = (line: string) => CLOSED.test(line.trim());
 /** The same with the name behind it. "Thanks, [Name]" can be said to the reader as well, so it isn't one of these. */
 const CLOSED_HERE = new RegExp(`(?:^|\\n|[.!?][ \\t]+)[ \\t]*(?!(?:many |much |very )*(?:thanks|thank you|cheers|danke|vielen dank|merci|gracias|grazie|bedankt|obrigad[oa]))${CLOSINGS}[ \\t]*[,.!–—-]*[ \\t]*[–—-]?[ \\t]*$`, "iu");
-/** Whether a place is in the lines under the end of a letter. */
-function signed(before: string, after: string): boolean {
-  if (CLOSED_HERE.test(before) && /^[ \t]*[.!]?[ \t]*(?:\n|$)/.test(after)) return true;
-  const lines = before.split("\n"), own = lines.pop()!;
-  // Name, job, company, town: up to five short lines, with nothing told between them.
-  if (own.trim().length > 60) return false;
-  for (let n = 0; n < 6 && lines.length; n++) {
-    const line = lines.pop()!.trim();
-    if (CLOSED.test(line)) return true;
-    if (line.length > 60 || /[.!?]$/.test(line) || (!line && !CLOSED.test(lines.findLast((l) => l.trim())?.trim() ?? ""))) return false;
+/** Closings that also begin a mail: "Thanks, Ann! We got your order." */
+const THANKS = /^(?:many |much |very )*(?:thanks|thank you|cheers|see you|danke|vielen dank|merci|gracias|grazie|bedankt|obrigad[oa])(?!\p{L})/iu;
+/** Where the letter itself is over: a P.S., the mail that was answered, and what a sending tool puts at the end. */
+const BELOW = /^(?:p\. ?s\.?|ps[:.]|nb[:.]|--|_{3,}|-{3,}|>|©|\(c\)|on .{4,80} wrote:|(?:am|le|el|il|op) .{4,80}:$|from:|sent from|unsubscribe|view (?:this|it|in)|manage (?:your )?preferences|you(?:[’']re| are)? (?:receiv|get)|you signed up|abmelden|abbestellen|se désabonner|darse de baja|annulla|uitschrijven)/i;
+/** Whether the text goes on after a name, so that nobody has signed there. The first line is what is left of the name's own. */
+function goesOn(after: string, strict: boolean): boolean {
+  const [own = "", ...lines] = after.split("\n");
+  if (/^[ \t]*!/.test(own) || /^[ \t]*,[ \t]*\p{Ll}/u.test(own) || /\p{L}[^\n]*[.!?][ \t]*$/u.test(own)) return true;
+  let few = 0;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (BELOW.test(line)) return false;
+    if (line.length > 60 || (/[.!?:]$/.test(line) && line.split(/\s+/).length > 2) || line.split(/\s+/).length > 7) return true;
+    // "Order 1042" and "Total $20" are no job and no company.
+    if (strict && (/^(?:order|invoice|total|bestellung|commande|pedido|ordine)(?!\p{L})/iu.test(line) || ++few > 4)) return true;
   }
   return false;
+}
+/** Whether a place is in the lines under the end of a letter. In a mail to many people nothing may follow them. */
+function signed(before: string, after: string, toMany: boolean): boolean {
+  const end = closing(before, after);
+  if (end === null) return false;
+  const thanks = THANKS.test(end);
+  return !((toMany || thanks) && goesOn(after, thanks));
+}
+/** The words that end the letter above a place, or null. */
+function closing(before: string, after: string): string | null {
+  if (CLOSED_HERE.test(before) && /^[ \t]*[.!]?[ \t]*(?:\n|$)/.test(after)) return "";
+  const lines = before.split("\n"), own = lines.pop()!;
+  // Name, job, company, town: up to five short lines, with nothing told between them.
+  if (own.trim().length > 60) return null;
+  for (let n = 0; n < 6 && lines.length; n++) {
+    const line = lines.pop()!.trim();
+    // One that nothing stands above is how the mail begins.
+    if (CLOSED.test(line)) return THANKS.test(line) && !lines.some((l) => l.trim()) ? null : line;
+    if (line.length > 60 || /[.!?]$/.test(line) || (!line && !CLOSED.test(lines.findLast((l) => l.trim())?.trim() ?? ""))) return null;
+  }
+  return null;
 }
 /** The company somebody applies to, by the words before it. "My current role at [Company]" is another one. */
 const APPLIES = /(?:\b(?:role|position|job|opening|vacancy|team|opportunity|internship|apprenticeship|work|working|join|joining)\b(?:[ \t]+(?:here|again))?(?:[ \t]+(?:at|for|with|in))?|\bto join)[ \t]+(?:the[ \t]+)?$/i, BEFORE_NOW = /\b(?:my|current(?:ly)?|previous(?:ly)?|last|former(?:ly)?|worked|was|were|have been|since|left)\b[^.!?\n]*$/i;
 /** Whose a blank is that would be the reader's, where it stands. */
-function whose(kind: Exclude<BlankKind, "own" | "sender">, byHand: boolean, type: SubjectType, near: string, after: string): BlankKind {
+function whose(kind: Exclude<BlankKind, "own" | "sender">, byHand: boolean, type: SubjectType, near: string, after: string, /** The blank says itself that it is the reader's. */ named: boolean): BlankKind {
   // A CV speaks of one person, and that is the one who applies: the name, the employer and the town in it are theirs.
   if (type === "cv") return "own";
+  if (named) return kind;
   const name = kind === "name" || kind === "first" || kind === "last", before = near.replace(BESIDE, "");
   if (name && INTRODUCED.test(before) && !/^[’']s(?!\p{L})/u.test(after)) return "sender";
-  if (signed(before, after)) return name ? "sender" : "own";
+  if (signed(before, after, !PERSONAL.includes(type))) return name ? "sender" : "own";
   if (name && OTHERS.test(before)) return "own";
   if (!byHand || !PERSONAL.includes(type) || GREETED.test(before)) return kind;
   // "[Name], are you there?" and "Can you come, [Name]?"
@@ -93,14 +125,14 @@ function read(m: RegExpMatchArray, text: string, type?: SubjectType, around: Aro
   const [raw, braces, bars, percent, arrows, square, single, word] = m;
   const [name = "", ...rest] = (braces ?? bars ?? percent ?? arrows ?? square ?? single ?? word ?? "").split("|"), kind = kindOf(name.trim(), square !== undefined, square !== undefined && PERSONAL.includes(type));
   if (!kind) return null;
-  const at = around.at + m.index!, near = around.whole.slice(Math.max(0, at - 400), at), after = around.whole.slice(at + raw.length, at + raw.length + 200);
-  // Alone on its line in a letter or a CV it is something to fill in, such as [Address], unless a picture is to go there.
-  const alone = square !== undefined && PERSONAL.includes(type) && /(?:^|\n)[ \t]*$/.test(near) && /^[ \t]*(?:\n|$)/.test(after) && !/photo|picture|image|logo|card|map/i.test(name);
+  const at = around.at + m.index!, near = around.whole.slice(Math.max(0, at - 400), at), after = around.whole.slice(at + raw.length, at + raw.length + 600);
+  // With no sentence behind it, it is something to fill in, such as [Address], unless a picture is to go there. "[Job Title] at [Company]" in a CV is that too.
+  const alone = square !== undefined && PERSONAL.includes(type) && (type === "cv" || !/^[ \t]+[\p{L}\p{N}]/u.test(after)) && !/photo|picture|image|logo|card|map/i.test(name);
   // A label at the start of a line, such as "[Case study] How we…", isn't a blank. Nor is a word in braces that no tool would name, or one in «French quotation marks».
   if (kind === "own" && !alone && ((square !== undefined && startsLine(text, m.index!)) || ((single ?? word) !== undefined && !/_/.test(name)))) return null;
   const given = rest.join("|").trim().replace(/^default\s*:\s*/i, "").replace(/^(["'])(.*)\1$/, "$2");
   // What Word calls a title is Mr or Ms, which only the sender knows.
-  return { raw, kind: word === "Title" ? "own" : type && kind !== "own" && kind !== "sender" ? whose(kind, square !== undefined, type, near, after) : kind, fallback: rest.length ? given : null };
+  return { raw, kind: word === "Title" ? "own" : type && kind !== "own" && kind !== "sender" ? whose(kind, square !== undefined, type, near, after, namesReader(name) && !(square !== undefined && PERSONAL.includes(type) && /^contact/i.test(name))) : kind, fallback: rest.length ? given : null };
 }
 /** Every blank of a text or of several, once each, in the order they come. One that is the reader's in one place and the writer's in another is there twice, once as each. */
 export function blanksIn(text: string | undefined | readonly (string | null | undefined)[], type?: SubjectType): Blank[] {

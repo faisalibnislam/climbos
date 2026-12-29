@@ -12,6 +12,9 @@ import { PLAYS, Worker, type Claimed } from "../src/worker.ts";
 import { pictures, shop } from "./shop.ts";
 import { act, interviewAnswer, server } from "./site.ts";
 
+const odd = vi.hoisted(() => ({ on: false }));
+vi.mock("@climbos/engine", async (original) => { const real = await original<typeof import("@climbos/engine")>(); return { ...real, craftChecks: (...a: Parameters<typeof real.craftChecks>) => { if (odd.on) throw new Error("An odd page"); return real.craftChecks(...a); } }; });
+
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 let web: Awaited<ReturnType<typeof server>>, store: Awaited<ReturnType<typeof server>>, proxy: Proxy, sent: CopySent, had = 0, file: Buffer = Buffer.alloc(0);
 const said: Says[] = [], helper = new Helper((s) => said.push(s), undefined, undefined, undefined, 5);
@@ -96,12 +99,25 @@ describe("a test on it", () => {
     expect(ids).toEqual(expect.arrayContaining(["contrast", "alt", "overflow", "title", "axe"]));
     for (const id of ["fcp", "load", "broken", "errors", "cookies", "https", "headers", "email"]) expect(ids).not.toContain(id);
     expect(run.audit!.leftOut).toBeGreaterThan(5);
+    // Whoever reads the report knows the website's addresses, not where the copy keeps things.
+    const seen = JSON.stringify([run.audit!.checks, run.audit!.access, run.audit!.trust]), links = run.audit!.checks.find((c) => c.id === "linkWords")!;
+    expect(seen).not.toMatch(/\/(?:p|gone)\/\d|\/f\/|\d\.(?:webp|jpg|png)|climbos|leads-nowhere/i);
+    expect(links.examples).toEqual(["“Read more” to /mugs/tall", "“Read more” to /cart", "“Read more” to /gone-for-good"]);
+    expect(links.places!.map((p) => p.snippet)).toContain('<a href="/mugs/tall">Read more</a>');
+    expect(run.audit!.checks.find((c) => c.id === "stretched")!.examples).toEqual([expect.stringMatching(/^A picture: \d+ × \d+, shown at 300 × 90$/)]);
     // What can be seen in a copy is as wrong there as on the website.
     expect(run.audit!.checks.find((c) => c.id === "contrast")).not.toMatchObject({ result: "pass" });
     expect(scorecard(run)).not.toBeNull();
     expect(stats(run)).toMatchObject({ friction: 0, deadClicks: 0 });
     for (const html of [reportHtml(run), slidesHtml(run)]) expect(html).toContain(copySaid(run)!);
     expect(copySaid(run)).toContain("5 pages. Cart, checkout, search and sign-in weren’t part of it.");
+  });
+  test("goes on without the small faults when they can't be judged", async () => {
+    odd.on = true;
+    const { run } = await play({}, [act("leave", "Fine", { leave_reason: "satisfied" })], []).finally(() => { odd.on = false; });
+    expect([run.failure, run.status]).toEqual([undefined, "finished"]);
+    const ids = run.audit!.checks.map((c) => c.id);
+    expect(ids).toContain("contrast"); expect(ids).not.toContain("linkWords");
   });
   test("says so when the copy is gone", async () => {
     const { run } = await play({}, [act("leave", "x")], [], null);

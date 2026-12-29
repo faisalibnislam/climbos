@@ -2,10 +2,10 @@
 // It runs after a page has been measured, so nothing it does to the page changes what the grade is made of.
 import tls from "node:tls";
 import { craftScripts, craftWords, sameSite, text, type Craft, type CraftPage, type Measured, type Spot } from "@climbos/engine";
-import type { Response } from "playwright";
+import type { Response, Route } from "playwright";
 import sharp from "sharp";
 import type { CloudBrowser } from "./browser.ts";
-import { fetchText, linkStatus, resolve, type Reach } from "./net.ts";
+import { fetchText, linkStatus, portAllowed, resolve, type Reach } from "./net.ts";
 
 type Over = Spot & { x: number; y: number; w: number; h: number; c: [number, number, number]; a: number; large: boolean };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -24,9 +24,20 @@ export class CraftGather {
   readonly craft: Craft = { desktop: [], phone: [], files: [] };
   private sizes: Promise<void>[] = [];
   private on = true;
-  constructor(private signal: AbortSignal) {}
+  constructor(private signal: AbortSignal, /** The longest one part may take. */ private patience = 60_000) {}
 
-  private async part(work: () => Promise<void>) { try { this.signal.throwIfAborted(); await work(); } catch (e) { this.signal.throwIfAborted(); console.error("craft", e instanceof Error ? e.message.split("\n")[0] : e); } }
+  /** The browser answers nothing any more, as with a page whose script never ends once the screen turns dark. Whoever goes on needs another one. */
+  stuck = false;
+  /** One part of the work, for so long at most. A browser stuck in a page's script answers nobody and never says so. */
+  private async part(work: () => Promise<void>, browser = true) {
+    this.signal.throwIfAborted();
+    if (browser && this.stuck) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const doing = work(); doing.catch(() => {});
+    try { await Promise.race([doing, new Promise<never>((_, no) => { timer = setTimeout(() => { if (browser) this.stuck = true; no(new Error("took too long")); }, this.patience); })]); }
+    catch (e) { this.signal.throwIfAborted(); console.error("craft", e instanceof Error ? e.message.split("\n")[0] : e); }
+    finally { clearTimeout(timer); }
+  }
 
   /** Writes down every file from here on. Call it before the first page opens. */
   watch(b: CloudBrowser) {
@@ -49,7 +60,8 @@ export class CraftGather {
       for (let n = 0; n < 8; n++) { const more = await b.run<boolean>("scrollBy({ top: innerHeight, behavior: 'instant' }); return scrollY + innerHeight < document.documentElement.scrollHeight - 2;"); await wait(120); if (!more) break; }
       await b.downTo(0);
       const p = fits(await b.run<CraftPage>(craftScripts.page, { ...craftWords, year: new Date().getFullYear(), phone: b.device === "phone", parts: "" }));
-      if (p) this.craft[b.device].push(p);
+      // Where it is, the browser says. A page can say anything of itself.
+      if (p) this.craft[b.device].push({ ...p, url: b.tab.url() });
     });
     b.errors.length = Math.min(b.errors.length, said);
   }
@@ -74,23 +86,23 @@ export class CraftGather {
     await Promise.race([Promise.all(this.sizes), wait(3000)]);
     if (!home) return craft;
     // Its server answers while the browser works.
-    const server = Promise.all([
-      ...(others ? [] : [this.part(async () => {
+    const ask = (work: () => Promise<void>) => this.part(work, false), server = Promise.all([
+      ...(others ? [] : [ask(async () => {
         const r = await fetchText(new URL(MISSING, home.url).href, text.agents.desktop, reach);
         if (!r?.status) return;
         craft.missing = { status: r.status, home: r.status < 400 || tags(r.text, "a").some((t) => { const to = /\bhref\s*=\s*["']?([^"'\s>]+)/i.exec(t)?.[1]; return to !== undefined && URL.canParse(to, r.url) && sameSite(new URL(to, r.url).href, r.url); }) };
       })]),
-      this.part(async () => {
+      ask(async () => {
         // A page's own scripts add more files to its head later, and those hold nothing up. Only what the server sent counts.
         const head = headOf((await fetchText(home.url, text.agents.desktop, reach))?.text ?? "");
         if (head) home.blocking = tags(head, "script").filter((t) => /\bsrc\s*=/i.test(t) && !/\b(async|defer|nomodule)\b|type\s*=\s*["']?module/i.test(t)).length + tags(head, "link").filter((t) => /\brel\s*=\s*["']?stylesheet/i.test(t) && !/media\s*=\s*["']?print/i.test(t)).length;
       }),
-      this.part(async () => {
-        const named: NonNullable<Craft["named"]> = [], ask = async (what: "share" | "icon", at: string) => { if (URL.canParse(at, home.url) && /^https?:$/.test(new URL(at, home.url).protocol)) { const to = new URL(at, home.url).href, status = await linkStatus(to, text.agents.desktop, reach); if (status > 0) named.push({ what, url: to, status }); } };
-        await Promise.all([home.shareImage ? ask("share", home.shareImage) : null, ask("icon", home.iconUrl || "/favicon.ico")]);
+      ask(async () => {
+        const named: NonNullable<Craft["named"]> = [], look = async (what: "share" | "icon", at: string) => { if (URL.canParse(at, home.url) && /^https?:$/.test(new URL(at, home.url).protocol)) { const to = new URL(at, home.url).href, status = await linkStatus(to, text.agents.desktop, reach); if (status > 0) named.push({ what, url: to, status }); } };
+        await Promise.all([home.shareImage ? look("share", home.shareImage) : null, look("icon", home.iconUrl || "/favicon.ico")]);
         craft.named = named;
       }),
-      this.part(async () => {
+      ask(async () => {
         const at = new URL(home.url);
         if (at.protocol !== "https:" || at.port) return;
         // "www" and the bare name, and the address without a lock. Only for a site that stands on its own name: shop.example.com has no "www" of its own.
@@ -104,7 +116,7 @@ export class CraftGather {
         }
         craft.ways = ways;
       }),
-      this.part(async () => { const at = new URL(home.url); if (at.protocol === "https:") { const days = await certificateDays(at.hostname, Number(at.port || 443), reach); if (days !== null) craft.certificate = days; } }),
+      ask(async () => { const at = new URL(home.url); if (at.protocol === "https:") { const days = await certificateDays(at.hostname, Number(at.port || 443), reach); if (days !== null) craft.certificate = days; } }),
     ]);
     server.catch(() => {});
     await this.part(async () => { await b.open(url); await this.covers(b); });
@@ -123,9 +135,9 @@ export class CraftGather {
       } finally { await b.tab.emulateMedia({ colorScheme: null }); }
     });
     await this.part(async () => {
-      try { await b.tab.emulateMedia({ reducedMotion: "reduce" }); await wait(400); const m = fits(await b.run<{ n: number; names: string[] }>(craftScripts.moving)); if (m) craft.still = m; } finally { await b.tab.emulateMedia({ reducedMotion: null }); }
+      try { await b.tab.emulateMedia({ reducedMotion: "reduce" }); await b.open(url); const m = fits(await b.run<{ n: number; names: string[] }>(craftScripts.moving)); if (m) craft.still = m; } finally { await b.tab.emulateMedia({ reducedMotion: null }); }
     });
-    if (!others) await this.part(async () => { const p = fits(await b.run<NonNullable<Craft["pressed"]>>(craftScripts.press)); if (p?.tried) craft.pressed = p; });
+    if (!others) await this.part(async () => { const p = await pressed(b); if (p.tried) craft.pressed = p; });
     await server;
     // A page may write its way back with a script, so one that seems to have none is opened before anyone says so.
     if (craft.missing && !craft.missing.home) await this.part(async () => { await b.open(new URL(MISSING, home.url).href); if (await b.run<boolean>("return Array.from(document.querySelectorAll('a[href]')).some(a => a.hostname === location.hostname && !a.getAttribute('href').startsWith('#'))")) craft.missing!.home = true; });
@@ -136,8 +148,24 @@ export class CraftGather {
 /** The small faults of an email's own part of the page, on the page a browser shows now. */
 export const partCraft = (b: CloudBrowser, parts: string) => b.run<CraftPage>(craftScripts.page, { ...craftWords, year: new Date().getFullYear(), phone: b.device === "phone", parts });
 
+/** Presses links without an address, one after another. Nothing that could change something on the site leaves meanwhile, and a link that tries to isn't a dead one. */
+async function pressed(b: CloudBrowser): Promise<NonNullable<Craft["pressed"]>> {
+  const out: NonNullable<Craft["pressed"]> = { tried: 0, dead: [] }; let stopped = 0;
+  const hold = async (r: Route) => { if (["GET", "HEAD", "OPTIONS"].includes(r.request().method())) return await r.fallback(); stopped++; await r.abort("blockedbyclient"); };
+  await b.tab.route("**/*", hold);
+  try {
+    for (let n = 0; n < 10; n++) {
+      const before = stopped, one = fits(await b.run<{ dead: Spot | null }>(craftScripts.press, { first: n === 0 }));
+      if (!one) break;
+      out.tried++;
+      if (one.dead && stopped === before) out.dead.push(one.dead);
+    }
+  } finally { await b.tab.unroute("**/*", hold); }
+  return out;
+}
+
 async function certificateDays(host: string, port: number, reach: Reach): Promise<number | null> {
-  const to = (await resolve(host, reach))[0];
+  const to = portAllowed(port) ? (await resolve(host, reach))[0] : undefined;
   if (!to) return null;
   return await new Promise((done) => {
     const s = tls.connect({ host: to.address, port, servername: host, timeout: 8000 }, () => { const until = Date.parse(s.getPeerCertificate().valid_to); s.destroy(); done(Number.isNaN(until) ? null : Math.floor((until - Date.now()) / 86_400_000)); });

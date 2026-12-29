@@ -104,6 +104,18 @@ describe("who gets it", () => {
     expect(await t.query(i.passes.leased, { uuid, lease: "lease-of-the-mac" })).toEqual(theirs);
     expect(await code(t.query(i.passes.leased, { uuid, lease: "another-lease-entirely" }))).toBe("lost_lease");
   });
+  test("on a Mac only when who started the test is an admin or the owner now; for anyone else it plays without", async () => {
+    const { t, a } = await set(), admin = await join(t, "di@x.test", a, "admin"), member = await join(t, "bo@x.test", a), lease = "lease-of-the-mac";
+    const given = async (o: Partial<Doc<"runs">>) => t.query(i.passes.leased, { uuid: await put(t, a, { place: "mac", status: "running", lease, ...o }), lease });
+    expect(await given({ by: admin.user })).toEqual(theirs);
+    expect([await given({ by: member.user }), await given({ by: undefined })]).toEqual([null, null]);
+    // What they are now counts, not what they were when it started.
+    const row = (who: Who) => t.run(async (c) => (await c.db.query("members").withIndex("by_team_user", (q) => q.eq("team", a.team).eq("user", who.user)).unique())!._id), di = await row(admin);
+    await t.run((c) => c.db.patch(di, { role: "member" })); expect(await given({ by: admin.user })).toBeNull();
+    await t.run((c) => c.db.delete(di)); expect(await given({ by: admin.user })).toBeNull();
+    // On climbOS's own servers nobody sees it, so a member's test has it as before.
+    await put(t, a, { by: member.user }); expect((await claim(t))?.pass).toEqual(theirs);
+  });
   test("the page reader of the team's critics and desk tools, for this website only", async () => {
     const { t, a } = await set();
     expect(await t.query(i.passes.forReader, { team: a.team, host: `www.${HOST}` })).toEqual(theirs);

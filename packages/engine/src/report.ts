@@ -15,7 +15,7 @@ import { battleHow, placeOf, UNMET, unmet } from "./battle-report.ts";
 import { namesOf } from "./battle.ts";
 import { kindOf } from "./kinds/index.ts";
 import { answersAt, countedHow, countedIn, countedSides, countedVersus, namesFor, mainCount, withoutRivals } from "./counted.ts";
-import { copyLeftOut, copyStep } from "./saved.ts";
+import { copyLeftOut, copyStep, withoutOldName } from "./saved.ts";
 import { stopsSaid, stopsSince } from "./stops.ts";
 import { byParts, endTitle, inParts, NOT_FOR_PARTS, partName, partsOf, stayingFigure, stepDid } from "./staying.ts";
 import { about, addressOf, completed, ids, missedSound, headName, title, viewport, type CheckArea, type Run, type Step, type Visit, madeSince } from "./types.ts";
@@ -66,7 +66,7 @@ export function reportHtml(run: Run, o: ReportOptions = {}): string {
 /** A report in pieces, for a page that has a bar and a foot of its own. */
 export function reportPage(named: Run, o: ReportOptions = {}) {
   // A report as a page or a file can go anywhere, so it names no other business somebody put on the shelf.
-  const run = withoutRivals(named), counted = countedIn(run);
+  const run = withoutOldName(withoutRivals(named)), counted = countedIn(run);
   const { brand } = o, shows = (p: ReportPart) => !o.parts || o.parts.includes(p), a = run.analysis, done = completed(run), maker = brand?.company ?? "climbOS", still = Boolean(o.pdf), w = reportWords(run);
   const visit = (id: string) => run.visits.find((v) => v.id === id), name = headName(run);
   const day = (iso: string, time: boolean) => new Intl.DateTimeFormat("en-US", { dateStyle: "long", ...(time ? { timeStyle: "short" as const } : {}), timeZone: o.timeZone ?? "UTC" }).format(new Date(iso));

@@ -9,7 +9,7 @@ import { costsOf, readingOf } from "@/lib/costs";
 import { confirmCost, confirmReading, meanReading, readingCost, roomFor, siteCost, type Reading } from "@/lib/more-cost";
 import { adSummary, sheetText, stopsSummary, unsorted, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isEverydayType, isMore, kindFor, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type SubjectType, type Trait, type Visit, likelyVisit, NETS, PLACES, SCHOOLING, TOPICS, type Topic, takesBlanks, fillAd, withoutRivals, type Where, copyCantDo, copySaid, onPage, pageFinder } from "@climbos/engine";
 import { usualReaders } from "@/lib/readers";
-import { closedSaid, namesOf, neverMet, NOTHING, results, wanted } from "@climbos/engine";
+import { closedSaid, namesOf, neverMet, NOTHING, results, wanted, withoutOldName } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
 import { EMAILS, MOST_FILES, MOST_MEDIA_FILES, MOST_SHELF_FILES, mimeOf } from "@climbos/cloud/uploads";
 import { decodeHtml, emailOf, htmlInCharset, previewOf, textOf, titleOf, TOO_BIG, type Email, type EmailFile } from "@climbos/email";
@@ -855,7 +855,8 @@ export async function retest(who: { token: string; team: TeamId; source: Source;
   if (before.setup.siteAs && (chat || stored.place === "mac") && !by.macEveryday) return bad(NO_EVERYDAY);
   if ((before.setup.translated || before.setup.polite) && (chat || stored.place === "mac") && !by.macMore) return bad(NO_MORE);
   if (before.setup.copy && (chat || stored.place === "mac") && !by.macCopies) return bad(NO_COPIES);
-  const on = before.setup.copy ? await copyOn(who, before.setup.url) : null;
+  // A task is held against the newer copy as it was against the first, and ends where that one's did.
+  const on = before.setup.copy ? await copyOn(who, before.setup.url, before.setup.mode === "task" ? { task: before.setup.task, goal: before.setup.goal, ends: before.setup.copy.ends } : {}) : null;
   if (on && on.copy.id === before.setup.copy!.id) return bad("This would look at the same saved copy again, where nothing can have changed. Save the website again first, then test this problem again.");
   const hit = before.visits.filter((v) => f.visitors.includes(v.id)).slice(0, 10), others = before.visits.filter((v) => !hit.includes(v)), chosen = [...hit, ...others.slice(0, Math.max(0, 3 - hit.length))];
   const missed = chat || stored.place === "mac" ? macMisses(chosen.map((v) => v.persona), by) : null;
@@ -1026,7 +1027,7 @@ export const readable = (e: z.ZodError) => { const i = e.issues[0]!; return i.co
 export function assemble(stored: { body: string; visits: { visit: string; body: string }[] }): Run {
   const run = JSON.parse(stored.body) as Run;
   run.visits = everyVisit(run.setup, stored.visits.map((v) => JSON.parse(v.body) as Visit));
-  return run;
+  return withoutOldName(run);
 }
 /** A stored test's result as the assistant and programs read it, with a word when the site is a competitor's. Programs get it as it leaves the app (`shared`): no real rival is named in it. */
 export const resultOf = (stored: Parameters<typeof assemble>[0] & { competitor?: boolean }, where: Where = "team") => ({ ...summaryOf(where === "shared" ? withoutRivals(assemble(stored)) : assemble(stored), where), ...(stored.competitor ? { competitor: "This is a competitor’s website that the team watches, not its own. The team can’t fix what is found here." } : {}) });

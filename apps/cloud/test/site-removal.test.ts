@@ -120,6 +120,35 @@ describe("who may delete a website", () => {
   });
 });
 
+describe("what else of a website is others'", () => {
+  const refused = { code: "forbidden", message: "Only the owner or an admin can do this." };
+  test("a member can't delete the access an admin set, not even their own from when they were one", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), bo = await join(t, "bo@x.test", ann), cy = await join(t, "cy@x.test", ann, "admin");
+    await put(t, bo, 1);
+    const pass = (by: Who) => t.run(async (c) => c.db.insert("passes", { team: ann.team, host: HOST, at: HOST, kind: "header", sealed: "x", by: by.user, savedAt: 1 }));
+    for (const by of [ann, bo]) {
+      const id = await pass(by);
+      expect(await problem(remove(bo, t))).toEqual(refused);
+      expect(await t.run((c) => c.db.get(id))).not.toBeNull();
+      await t.run((c) => c.db.delete(id));
+    }
+    await pass(ann);
+    expect((await problem(remove(cy, t))).code).toBe("ok"); await settle(t);
+    expect(await t.run((c) => c.db.query("passes").collect())).toEqual([]);
+  });
+  test("a member can't delete somebody else's saved copy; their own goes", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), bo = await join(t, "bo@x.test", ann);
+    await put(t, bo, 1);
+    const copy = (by: Who) => t.run(async (c) => c.db.insert("copies", { team: ann.team, host: HOST, url: `https://${HOST}/`, file: await c.storage.store(new Blob(["x"])), size: 1, at: 1, pages: [], by: by.user, until: NOW * 2 }));
+    const theirs = await copy(ann);
+    expect(await problem(remove(bo, t))).toEqual(refused);
+    expect(await t.run((c) => c.db.get(theirs))).not.toBeNull();
+    await t.run((c) => c.db.delete(theirs)); await copy(bo);
+    expect((await problem(remove(bo, t))).code).toBe("ok"); await settle(t);
+    expect(await t.run((c) => c.db.query("copies").collect())).toEqual([]);
+  });
+});
+
 describe("schedules of a deleted website", () => {
   const plan = (t: T, who: Who, host: string, o: Partial<Doc<"schedules">> = {}) => t.run((c) => c.db.insert("schedules", { team: who.team, by: who.user, host, url: `https://${host}/`, kind: "full", setup: "{}", visitors: 5, limit: DOLLAR, every: "week", on: true, nextAt: NOW + 1000, drop: 10, hook: crypto.randomUUID(), createdAt: 1, ...o }));
   test("go off in pieces when they are too large for one, and one made since stays on", async () => {

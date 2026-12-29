@@ -6,14 +6,17 @@ const MONTH = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|jul
 const START = "(?:^|[|•·;,\\t/(]|\\s[–—-]\\s|\\.\\s)[^\\p{L}\\p{N}]*", END = "(?![\\p{L}\\p{N}])", LABEL = "[ \\t]?[:–-]";
 const NUM = "(?:\\d|one|two|three|four|five|ein|eine|einen|zwei|drei|vier|fünf|un|une|deux|trois|quatre|cinq|uno|una|dos|tres|cuatro|cinco|due|tre|quattro|cinque|een|twee|drie|vijf|um|uma|dois|duas|três|quatro)", KIDS = "(?:children|child|kids?|kinder|kind|enfants?|hij[oa]s?|figli[oa]?|kinderen|filh[oa]s?)";
 const at = (...all: string[]) => new RegExp(`${START}(?:${all.join("|")})${END}`, "iu"), any = (...all: string[]) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${all.join("|")})`, "iu"), whole = (...all: string[]) => new RegExp(`^(?:${all.join("|")})$`, "iu");
-/** A mark at school beside the name of a subject, such as "Religion: 2". */
-const NO_MARK = "(?!\\s*(?:[a-f][+-]?|\\d+)(?:\\W|$))";
+/** A mark at school beside the name of a subject, such as "Religion: 2" and "Religion: sehr gut", or the course it was. */
+const NO_MARK = "(?!\\s*(?:[a-f][+-]?|\\d+[.,]?\\d*|(?:sehr )?gut|befriedigend|ausreichend|mangelhaft|teilgenommen|[lg]k|leistungskurs|grundkurs|abitur\\p{L}*|lehramt|(?:very )?good|excellent|merit|distinction|pass|a[- ]levels?|as[- ]level|gcse|(?:très |assez )?bien|passable|sobresaliente|notable|aprobado|ottimo|distinto|buono|sufficiente|(?:zeer )?goed|voldoende|(?:muito )?bom)(?:[^\\p{L}]|$))";
+/** Where somebody speaks of the person of the CV: at the start of a line or a part of it, or right behind the name it begins with. "Taught pupils (aged 16)" and "Coach of a team, age 12" are of others. */
+const OF_THEM = (words: string) => new RegExp(`(?:^|[|•·\\t]|\\.\\s)[^\\p{L}\\p{N}]*(?:${words})`, "iu"), NAMED = /^\s*(?:\p{Lu}[\p{L}'’.-]*[ \t]+){1,3}\p{Lu}[\p{L}'’-]*[ \t]*[,(–—-]?[ \t]*(?=\p{Ll}|\d)/u;
+const BORN = `born:? (?:(?:on|in) )?(?:the )?(?:\\d{1,2}[./ -]|\\d{1,2}(?:st|nd|rd|th) |${MONTH}|(?:19[3-9]|20[01])\\d)`, AGED = "(?:(?:aged?|alter|âge|edad|età|leeftijd|idade)(?:[ \\t]?[:–-][ \\t]?\\d{2}(?!\\d| ?(?:to|bis|à|a|–|-|\\+|und|and))|[ \\t]\\d{2}(?=[ \\t]*(?:$|[|•·,;.)]|years|jahre|ans|años|anni|jaar|anos)))|\\d{2} years? old(?!\\p{L}))";
 
 /** Said wherever they stand in a line. */
 const SURE: Record<string, RegExp[]> = {
-  "a date of birth": [any(`date of birth${END}`, "d\\.?o\\.?b\\.?(?= ?[:.\\d])", `birth ?date${END}`, "birthday(?= ?:)", `i was born (?:on |in )?(?:the )?(?:\\d|${MONTH})`, `born (?:on )?(?:the )?(?:\\d{1,2}[./-]\\d{1,2}[./-]\\d{2,4}|\\d{1,2}(?:st|nd|rd|th)? ${MONTH} \\d{4}|${MONTH} \\d{1,2},? \\d{4})`), at(`born:? (?:(?:on|in) )?(?:the )?(?:\\d{1,2}[./ ]|${MONTH}|(?:19[3-9]|20[01])\\d)[^\\n]{0,20}`),
+  "a date of birth": [any(`date of birth${END}`, "d\\.?o\\.?b\\.?(?= ?[:.\\d])", `birth ?date${END}`, "birthday(?= ?:)", `i was born (?:on |in )?(?:the )?(?:\\d|${MONTH})`), OF_THEM(BORN),
     any("geburts(?:datum|tag)", "geboren (?:am )?\\d", "geboren:? ?(?:am )?\\d", "geb\\. ?(?:am )?\\d", "date de naissance", "née?(?:\\(e\\))? (?:le|en) \\d", "fecha de nacimiento", "nacid[oa] (?:el |en )?\\d", "data di nascita", "nat[oa](?: a [\\p{L} ]{2,30}?)?,? (?:il |nel )\\d", "geboortedatum", "geboren op \\d", "data de nasc", "nascid[oa] (?:a |em |no dia )\\d"), /(?:^|\s)\* ?\d{1,2}\.\s?\d{1,2}\.\s?(?:19|20)\d\d/],
-  "an age": [new RegExp(`${START}(?:aged?|alter|âge|edad|età|leeftijd|idade)[ \\t]?[:–-]? ?\\d{2}(?!\\d| ?(?:to|bis|à|a|–|-|\\+|und|and))`, "iu"), /(?<![\p{L}\p{N}])(?:i am|i['’]m) \d{2}(?= years old|[,.]|\s*$)/iu, new RegExp(`${START}\\d{2} years? old${END}`, "iu")],
+  "an age": [OF_THEM(AGED), /(?<![\p{L}\p{N}])(?:i am|i['’]m) \d{2}(?= years old|[,.]|\s*$)/iu],
   "a marital status": [any(`(?:marital|civil|family) status${END}`, `familienstand${END}`, `zivilstand${END}`, `personenstand${END}`, `situation (?:de famille|familiale|matrimoniale)${END}`, `état civil${END}`, `estado civil${END}`, `stato civile${END}`, `burgerlijke staat${END}`)],
   children: [any(`(?:mother|father|parent) of ${NUM}${END}`, `(?:mutter|vater) von ${NUM} ${KIDS}`, `(?:mère|père|madre|padre|mãe|pai) (?:de|di) ${NUM} ${KIDS}`, `(?:moeder|vader) van ${NUM} ${KIDS}`), new RegExp(`${START}${KIDS} ?: ?(?:${NUM}|none|no|keine|aucun|sin|nessuno|geen)${END}`, "iu")],
   "a nationality": [new RegExp(`${START}(?:nationality|citizenship|place of birth|ethnicity|ethnic origin)(?:${LABEL}|\\t|\\s*$)`, "iu"), new RegExp(`${START}race${LABEL}\\s*(?:white|black|asian|mixed|caucasian|hispanic|latin)`, "iu"),
@@ -28,7 +31,7 @@ const MARRIED = whole("(?:married|divorced|widowed)(?: (?:with|to|since) .*)?", 
 const SINGLE = whole("single", "unmarried", "in a relationship");
 /** The same for what counts only beside a detail that is sure. A nationality that is a language too can stand in a list of languages. */
 const NEAR: [called: string, re: RegExp][] = [
-  ["an age", whole("(?:1[5-9]|[2-7]\\d) (?:years|ans|años|anni|jahre(?: alt)?|jaar(?: oud)?|anos)")], ["a marital status", SINGLE], ["children", whole(`(?:(?:married|verheiratet) (?:with|mit) )?${NUM} (?:\\p{L}+ )?${KIDS}(?: ?\\(.*| aged? .*)?`, "kinderlos", "keine kinder", "no children", "sans enfants?", "sin hijos", "senza figli", "geen kinderen", "sem filhos")],
+  ["an age", whole("aged? \\d{2}", "(?:1[5-9]|[2-7]\\d) (?:years|ans|años|anni|jahre(?: alt)?|jaar(?: oud)?|anos)")], ["a marital status", SINGLE], ["children", whole(`(?:(?:married|verheiratet) (?:with|mit) )?${NUM} (?:\\p{L}+ )?${KIDS}(?: ?\\(.*| aged? .*)?`, "kinderlos", "keine kinder", "no children", "sans enfants?", "sin hijos", "senza figli", "geen kinderen", "sem filhos")],
   ["a gender", whole("male", "female", "männlich", "weiblich", "homme", "femme", "hombre", "mujer", "maschio", "femmina", "vrouw", "man", "masculino", "feminino", "femenino", "masculin", "féminin")],
   ["a faith", whole("(?:roman )?catholic", "christian", "protestant", "muslim", "jewish", "hindu", "buddhist", "sikh", "atheist", "(?:römisch-?|röm\\.-? ?)?kath(?:olisch|\\.)", "ev(?:angelisch|\\.)", "protestantisch", "muslimisch", "jüdisch", "christlich", "konfessionslos", "catholique", "protestante", "musulman[eao]?", "juive?", "chrétien(?:ne)?", "católic[oa]", "cristian[oa]", "cattolic[oa]", "ebre[oa]", "katholiek", "protestants", "moslim", "joods", "muçulman[oa]")],
 ];
@@ -44,6 +47,8 @@ export function privateIn(text: string): string[] {
   const met = (l: (typeof lines)[number], called: string) => { found.add(called); if (PERSONAL.includes(called)) l.near = true; };
   for (const l of lines) {
     for (const [called, all] of Object.entries(SURE)) if (all.some((re) => re.test(l.line))) met(l, called);
+    const rest = NAMED.exec(l.line)?.[0].length ?? 0;
+    if (rest) for (const [called, words] of [["a date of birth", BORN], ["an age", AGED]] as const) if (new RegExp(`^(?:${words})`, "iu").test(l.line.slice(rest))) met(l, called);
     // "Single" is a kind of room too, so on its own it needs the whole line.
     if (l.parts.some((p) => MARRIED.test(p)) || (l.parts.length === 1 && SINGLE.test(l.parts[0]!))) met(l, "a marital status");
     if (CITIZEN.test(l.line)) met(l, "a nationality");

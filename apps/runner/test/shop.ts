@@ -52,7 +52,7 @@ export const shop = (files: Record<string, Buffer>, o: { asks?: number } = {}) =
       case "/mugs/tall": return page("Tall mug", `<h1>Tall mug</h1><price-tag amount="24">each</price-tag><p>Holds 350 ml.</p><select><option>Blue</option><option selected>Green</option></select><button class="add">Add to cart</button><a href="#sizes">Sizes</a><h2 id="sizes">Sizes</h2>`);
       case "/mugs/wide": return page("Wide mug", `<h1>Wide mug</h1><p>Ask us for the price.</p><button class="add">Add to cart</button><form action="/ask" method="post"><input name="email" type="email"><button>Send question</button></form>`);
       case "/about": return page("About us", "<h1>About us</h1><p>Two people and a kiln.</p>");
-      case "/delivery": return page("Delivery", `<h1>Delivery</h1><p>Two days.</p><h2 id="abroad">Abroad</h2><p>Nine weeks.</p>`);
+      case "/delivery": return page("Delivery", `<h1>Delivery</h1><p>Two days.</p><h2 id="abroad">Abroad</h2><p>Nine weeks.</p><p><a href="/mugs/tall">Read more</a> <a href="/cart">Read more</a> <a href="/gone-for-good">Read more</a></p><a href="/mugs/wide"><img src="/img/cup.jpg" style="width:300px;height:90px"></a><a href="javascript:void(0)" style="display:inline-block;width:30px;height:30px"></a>`);
       case "/map": return { body: "<body style='background:#cde;margin:0'><h1>A map</h1></body>" };
       default: return { status: 404, body: "<h1>Not found</h1>" };
     }
