@@ -267,7 +267,7 @@ describe("two lines", () => {
 
 describe("tick", () => {
   test("starts an action for a test in line and for one whose action went silent, and leaves the runner asleep", async () => {
-    stopClock();
+    stopClock(); vi.setSystemTime(new Date().setUTCMinutes(5)); // on the hour it looks in anyway
     process.env.RUNNER_URL = "https://runner.test";
     const p = await setUp(), tick = async () => { await p.t.mutation(i.wake.tick, {}); return [await planned(p, "play"), await planned(p, "wake:call")]; };
     await row(p, p, { subject: "story", status: "running", lease: "l", leaseUntil: Date.now() + MINUTE });
