@@ -5,6 +5,8 @@ export type RobotsRule = { allow: boolean; path: string; /** The line as somebod
 export type RobotsGroup = { agents: string[]; rules: RobotsRule[] };
 /** What is read of a file, in letters: Google stops there too. */
 const MOST = 500_000;
+/** How many letters are compared in all for one answer. A usual file has a hundred rules and a path a hundred letters. Of a path that is far longer, with tens of thousands of rules, only the start is held against each. */
+const MOST_COMPARED = 5_000_000;
 export function robotsGroups(robots: string): RobotsGroup[] {
   const groups: RobotsGroup[] = [];
   let open = false; // still reading the agents of the last group
@@ -22,7 +24,8 @@ export function robotsGroups(robots: string): RobotsGroup[] {
 export function robotsVerdict(robots: string | readonly RobotsGroup[], agent: string, at: string): { allowed: boolean; rule: string | null; group: string | null } {
   const path = written(at), groups = typeof robots === "string" ? robotsGroups(robots) : robots, name = agent.toLowerCase(), own = groups.filter((g) => g.agents.includes(name));
   const mine = own.length ? own : groups.filter((g) => g.agents.includes("*")), group = mine.length ? (own.length ? name : "*") : null;
-  const rules = mine.flatMap((g) => g.rules).filter((r) => fits(r.path, path)), longest = Math.max(0, ...rules.map((r) => r.path.length)), last = rules.filter((r) => r.path.length === longest), rule = last.find((r) => r.allow) ?? last[0];
+  const all = mine.flatMap((g) => g.rules), read = path.slice(0, Math.max(100, Math.floor(MOST_COMPARED / (all.length || 1)))), whole = read.length === path.length;
+  const rules = all.filter((r) => (whole || !r.path.endsWith("$")) && fits(r.path, read)), longest = rules.reduce((n, r) => Math.max(n, r.path.length), 0), last = rules.filter((r) => r.path.length === longest), rule = last.find((r) => r.allow) ?? last[0];
   return { allowed: rule?.allow ?? true, rule: rule?.line ?? null, group };
 }
 /** The sitemaps a file names. */

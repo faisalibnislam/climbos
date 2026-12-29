@@ -144,11 +144,11 @@ export function contentChecks(email: Email, o: { type: Type; brand: string; /** 
       add("darkMode", "content", "Dark mode", 0, "notChecked", "A text email has no styling to check.");
       add("phoneLayout", "content", "Phone layout", 0, "notChecked", "A text email has no layout to check.");
     } else {
-      const dark = /prefers-color-scheme/i.test(html) || /<meta[^>]+name\s*=\s*["']?(?:supported-)?color-scheme/i.test(html);
+      const dark = /prefers-color-scheme/i.test(html) || /<meta[^<>]+name\s*=\s*["']?(?:supported-)?color-scheme/i.test(html);
       add("darkMode", "content", "Dark mode", 0, dark ? "pass" : "warning", dark ? "The email says how it looks in dark mode." : "Nothing says how the email looks in dark mode.");
-      const meta = /<meta[^>]+name\s*=\s*["']?viewport/i.test(html);
+      const meta = /<meta[^<>]+name\s*=\s*["']?viewport/i.test(html);
       const media = /@media[^{]{0,200}width/i.test(html);
-      const widths = [...html.matchAll(/(?<![-\w])width\s*[:=]\s*["']?\s*(\d{3,4})(?:px)?(?![\d%])/gi)].map((m) => Number(m[1]));
+      const widths = [...html.matchAll(/(?<![-\w])width\s*[:=]\s*(?:["']\s*)?(\d{3,4})(?:px)?(?![\d%])/gi)].map((m) => Number(m[1]));
       const fixed = widths.filter((w) => w > 640);
       const ok = meta || media || fixed.length === 0;
       add("phoneLayout", "content", "Phone layout", 0, ok ? "pass" : "warning",
@@ -254,7 +254,7 @@ export function contentChecks(email: Email, o: { type: Type; brand: string; /** 
       add("listUnsubscribe", "rules", "List-Unsubscribe header", w, cold ? "pass" : "fail",
         cold ? "No List-Unsubscribe header, which one-to-one email doesn't need." : "No List-Unsubscribe header. Gmail and Yahoo ask for one on bulk email.");
     } else {
-      const addr = /<\s*(?:https:\/\/|mailto:)[^>\s]+\s*>/i.test(email.listUnsubscribe);
+      const addr = /<\s*(?:https:\/\/|mailto:)[^<>\s]+\s*>/i.test(email.listUnsubscribe);
       const one = /List-Unsubscribe\s*=\s*One-Click/i.test(email.listUnsubscribePost ?? "");
       add("listUnsubscribe", "rules", "List-Unsubscribe header", w, addr && one ? "pass" : "warning",
         addr && one ? "The header has an address and one-click unsubscribe." : !addr ? "The header has no https or mailto address." : "The header has no one-click unsubscribe (List-Unsubscribe-Post).");

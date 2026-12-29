@@ -114,4 +114,5 @@ export * from "./page-frame.ts";
 export * from "./voice.ts";
 export * from "./copy.ts";
 export * from "./robots.ts";
+export * from "./cutOut.ts";
 export * from "./searchCheck.ts";

@@ -76,7 +76,9 @@ const PERK = /^\W*(?:\p{L}+ ){0,2}(?:premium|supplement|weighting)(?!\p{L})/iu;
 function payRead(raw: string): { paid: string | null; amount: string | null } {
   const text = spaced(raw).replace(HEADED, "$1: "), all = moneyIn(text);
   const said = all.filter((m) => !m.huge && (m.period || PAY_WORD.test(`${m.before} ${m.after}`)) && ![m.before, m.after].some(isOther)), pay = said.find((m) => !PERK.test(m.after)) ?? said[0];
-  const rest = sumsIn(text).reduceRight((t, s) => (CURRENCY.test(text.slice(s.at, s.end)) ? `${t.slice(0, s.at)}; ${t.slice(s.end)}` : t), text);
+  let rest = "", from = 0;
+  for (const s of sumsIn(text)) if (CURRENCY.test(text.slice(s.at, s.end))) { rest += `${text.slice(from, s.at)}; `; from = s.end; }
+  rest += text.slice(from);
   return { paid: pay?.said.trim() ?? bare(rest) ?? timed(rest), amount: all[0]?.said.trim() ?? THOUSANDS.exec(rest)?.[0].trim() ?? null };
 }
 // A result with a number behind it: a share, a multiple, money, a change from one number to another, or time and people counted.

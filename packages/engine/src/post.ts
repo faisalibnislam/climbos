@@ -104,7 +104,7 @@ export function cutWords(text: string, most: number): string {
 export const visible = (text: string): boolean => /[^\p{C}\p{Z}\p{DI}]/u.test(text);
 /** The hashtags in a text, also when several are written as one word. A number isn't one, and neither is the end of a word or of a web address. */
 export function tagsOf(text: string): string[] {
-  const plain = text.replace(/(?:https?:\/\/|www\.)\S+|[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+\/\S*/giu, " ");
+  const plain = text.replace(/(?:https?:\/\/|www\.)\S+|(?<![\p{L}\p{N}-]\.?)[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+\/\S*/giu, " ");
   return (plain.match(/(?<![\p{L}\p{M}\p{N}_])(?:#\p{L}[\p{L}\p{M}\p{N}_]*)+/gu) ?? []).flatMap((run) => run.match(/#[^#]+/g)!);
 }
 

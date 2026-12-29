@@ -29,7 +29,7 @@ export const SECOND_LOOK = 20;
 // Whose page it is
 
 const hostAt = (u: URL) => u.host.toLowerCase().replace(/^www\./, "");
-const pathAt = (u: URL) => u.pathname.replace(/\/+$/, "");
+const pathAt = (u: URL) => u.pathname.replace(/(?<!\/)\/+$/, "");
 const onList = (url: string) => url.startsWith(CHOICES);
 /** The addresses a website goes by. */
 const homes = (s: OpenSite): URL[] => [s.url, s.landed].flatMap((u) => (u && URL.canParse(u) ? [new URL(u)] : []));

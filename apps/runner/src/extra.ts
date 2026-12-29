@@ -1,5 +1,5 @@
 // Collects what the ungraded checks need. Each part may fail on its own: a check that couldn't be made is left out, and the test goes on.
-import { extraScripts, ruledElsewhere, text, type Extra, type Facts } from "@climbos/engine";
+import { cutOut, extraScripts, robotsSitemaps, ruledElsewhere, text, withoutElements, withoutTags, type Extra, type Facts } from "@climbos/engine";
 import type { Browser as Engine } from "playwright";
 import { CloudBrowser } from "./browser.ts";
 import { axe } from "./heard.ts";
@@ -35,14 +35,14 @@ export class Gather {
       const page = await fetchText(o.url, text.agents.desktop, o.reach), robots = await fetchText(new URL("/robots.txt", o.url).href, text.agents.desktop, o.reach, 500_000), map = await fetchText(new URL("/sitemap.xml", o.url).href, text.agents.desktop, o.reach, 100_000);
       if (!page || page.status >= 400) return;
       const words = robots?.status === 200 && !/^\s*</.test(robots.text) ? robots.text : null;
-      extra.raw = { letters: plain(page.text).length, headers: page.headers, robots: words, sitemap: (map?.status === 200 && /<(urlset|sitemapindex)/.test(map.text)) || /^\s*sitemap\s*:/im.test(words ?? "") || (o.reach.may && (await o.reach.may(new URL("/sitemap.xml", o.url).href)) !== "yes" ? null : false) };
+      extra.raw = { letters: plain(page.text).length, headers: page.headers, robots: words, sitemap: (map?.status === 200 && /<(urlset|sitemapindex)/.test(map.text)) || robotsSitemaps(words ?? "").length > 0 || (o.reach.may && (await o.reach.may(new URL("/sitemap.xml", o.url).href)) !== "yes" ? null : false) };
     });
     if (o.speedKey && !o.signedIn && !o.reach.allowPrivate && !o.reach.host) await part(async () => { extra.real = await realSpeed(o.url, o.speedKey!); });
     return extra;
   }
 }
 /** What someone reads in a page's own HTML. */
-export const plain = (html: string) => html.replace(/<(script|style|noscript|template|svg|head)\b[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]+>/g, " ").replace(/&[a-z#\d]+;/gi, "x").replace(/\s+/g, " ").trim();
+export const plain = (html: string) => withoutTags(cutOut(withoutElements(html, "script|style|noscript|template|svg|head", " "), /<!--/g, () => "-->", " "), " ").replace(/&[a-z#\d]+;/gi, "x").replace(/\s+/g, " ").trim();
 
 async function wrongEmail(b: CloudBrowser, facts: Facts[]): Promise<Extra["wrongEmail"]> {
   const at = facts.find((f) => f.emailForms > 0);

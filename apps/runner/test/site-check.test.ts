@@ -4,9 +4,11 @@ import type { AddressInfo } from "node:net";
 import type { SiteSeen } from "@climbos/engine";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { Doors } from "../src/doors.ts";
+import { plain } from "../src/extra.ts";
 import { Looks } from "../src/look.ts";
 import { fetchText, startProxy, type Proxy } from "../src/net.ts";
 import { serve } from "../src/server.ts";
+import { linked } from "../src/site-check.ts";
 import { server, type Answer } from "./site.ts";
 
 const html = (body: string, head = "<title>Tea in tins</title>", more: Partial<Answer> = {}): Answer => ({ ...more, body: `<!DOCTYPE html><html lang="en"><head>${head}</head><body>${body}</body></html>` });
@@ -61,4 +63,21 @@ test("a huge page is read only to its limit and says that it wasn't whole", asyn
 test("the web server asks at an address of its own, which an older runner doesn't have", async () => {
   const seen = { start: "x" } as SiteSeen, post = async (api: Server, by = "render") => { const r = await fetch(`http://127.0.0.1:${(api.address() as AddressInfo).port}/site`, { method: "POST", headers: { authorization: `Bearer ${by}` }, body: JSON.stringify({ url: "https://a.example" }) }); return [r.status, await r.json()]; };
   const api = await serve({} as never, null, "render", 0, null, null, { check: async () => seen } as unknown as Looks); try { expect(await post(api)).toEqual([200, seen]); expect((await post(api, "wrong"))[0]).toBe(401); } finally { api.close(); }
+});
+
+test("a Link header is read in one pass, whatever it holds", () => {
+  const before = performance.now(), full = (x: string) => x.repeat(15_000).slice(0, 15_000);
+  for (const x of ["<>;", "<>;rel", "<>; rel=", "< > ; rel =", "<", "<a>;rel=canonica ", ";", "\""]) expect(linked(full(x))).toBe("");
+  expect(linked(`<https://a.example/>;${full(" ")}`)).toBe("");
+  expect(performance.now() - before).toBeLessThan(200);
+  // As before: among others, in any order and in any case, and only the canonical one.
+  expect(linked('<https://a.example/x.css>; rel=preload; as=style, <https://a.example/a,b?c=1;d>; title="A"; REL="canonical"')).toBe("https://a.example/a,b?c=1;d");
+  expect([linked("<https://a.example/>; rel=canonical, <b>; rel=next"), linked('</a>;rel="alternate canonical"'), linked("<https://a.example/>;rel=canonical;<")]).toEqual(["https://a.example/", "/a", "https://a.example/"]);
+  expect([linked(), linked(""), linked('<https://a.example/>; rel="shortlink"'), linked('<https://a.example/>; title="rel=canonical"'), linked("rel=canonical"), linked("<https://a.example/")]).toEqual(["", "", "", "", "", ""]);
+});
+test("a page’s own HTML of two megabytes is read for its words in a moment, whatever never ends in it", () => {
+  const before = performance.now();
+  for (const x of ["<", "<!--", "<script>", "<svg ", "<head><head"]) plain(x.repeat(2_000_000 / x.length));
+  expect(performance.now() - before).toBeLessThan(2000);
+  expect(plain("<head><title>No</title></head><!-- no --><p>Tea &amp; <b>cake</b></p><script>no()</script ><SVG>no</SVG> now")).toBe("Tea x cake now");
 });

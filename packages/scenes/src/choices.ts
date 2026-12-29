@@ -24,7 +24,7 @@ const MOST_PATH = 40;
 function address(url: string): string {
   if (!URL.canParse(url)) return url;
   const u = new URL(url), port = u.port ? `:${u.port}` : "";
-  let path = u.pathname.replace(/\/+$/, "");
+  let path = u.pathname.replace(/(?<!\/)\/+$/, "");
   try { path = decodeURI(path); } catch { /* as it is */ }
   return `${readableHost(u.hostname.replace(/^www\./, ""))}${port}${path.length > MOST_PATH ? `${[...path].slice(0, MOST_PATH - 1).join("")}…` : path}`;
 }

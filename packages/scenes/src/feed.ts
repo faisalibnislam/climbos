@@ -178,7 +178,7 @@ function cutFor(text: string, style: FeedStyle): { text: string; cut: boolean } 
 /** A web address as people write one. Without https or www it has to end the way websites do, so a missing space after a full stop isn't one. */
 const ADDRESS = /(?:https?:\/\/|www\.)[^\s<>"]+|(?<![\p{L}\p{N}@._-])(?:[a-z0-9-]+\.)+(?:com|net|org|co|io|app|shop|store|info|biz|example|uk|de|fr|es|it|nl|eu|ca|au|in)(?![\p{L}\p{N}_-])(?:\/[^\s<>"]*)?/giu;
 /** Addresses found in a text, without the full stop or bracket after them. */
-const addresses = (text: string) => [...text.matchAll(ADDRESS)].map((m) => ({ at: m.index, words: m[0].replace(/[.,;:!?)\]'’”]+$/u, "") }));
+const addresses = (text: string) => [...text.matchAll(ADDRESS)].map((m) => ({ at: m.index, words: m[0].replace(/(?<![.,;:!?)\]'’”])[.,;:!?)\]'’”]+$/u, "") }));
 /** The website of the first address in a text. */
 const addressIn = (text: string) => { const url = webAddress(addresses(text)[0]?.words ?? ""); return url ? hostOf(url) : undefined; };
 /** The text as typed, its web addresses links to `go`. */

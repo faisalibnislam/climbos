@@ -9,7 +9,7 @@ import type { Check, CheckArea, Subject } from "./types.ts";
 type Found = Exclude<Check["result"], "fail">;
 const check = (id: string, area: CheckArea, title: string, result: Found, detail: string, examples: string[] = []): Check => ({ id, area, title, result, detail, examples: examples.slice(0, 12), weight: 0 });
 const list = (all: string[]) => new Intl.ListFormat("en-GB").format(all);
-const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/u;
+const EMAIL = /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/u;
 /** Whether a text is English, going by its small words: two different ones are enough, as a CV or a card has few. */
 const COMMON = new Set("the and of for with you is are we to our from my your at i this will".split(" "));
 const inEnglish = (text: string) => new Set((text.toLowerCase().match(/\p{L}+/gu) ?? []).filter((w) => COMMON.has(w))).size > 1;

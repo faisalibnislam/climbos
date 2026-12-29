@@ -27,8 +27,20 @@ function tidy(v: unknown): PageFacts | null {
   return { title: word(f.title, 300), lang: word(f.lang, 40), description: word(f.description, 600), robots: (Array.isArray(f.robots) ? f.robots.slice(0, 10) : []).map((r: { for?: unknown; says?: unknown } | null) => ({ for: word(r?.for, 20), says: word(r?.says, 100) })), canonicals: many(f.canonicals, 4, 300), h1: many(f.h1, 6, 200), letters: count(f.letters), images: count(f.images), noAlt: count(f.noAlt), noAltExamples: many(f.noAltExamples, 6, 160), data: { types: many(data.types, 30, 60), broken: many(data.broken, 5, 160) } };
 }
 const isPage = (a: Fetched) => /html/i.test(a.headers["content-type"] ?? "text/html");
-/** The canonical address in a Link header, or nothing. */
-const linked = (header = "") => /<([^>]*)>\s*;[^,]*\brel\s*=\s*"?[^",]*\bcanonical\b/i.exec(header)?.[1]?.slice(0, 500) ?? "";
+/** The most that is read of a Link header, in letters. */
+const MOST_LINK = 8000;
+/** The canonical address in a Link header, or nothing. Taken apart link by link and part by part: a pattern over all of it tries every way to split a hostile one. */
+export function linked(header = ""): string {
+  const all = header.slice(0, MOST_LINK);
+  for (let at = all.indexOf("<"); at >= 0;) {
+    const end = all.indexOf(">", at), next = end < 0 ? -1 : all.indexOf("<", end);
+    if (end < 0) break;
+    const says = all.slice(end + 1, next < 0 ? undefined : next).split(";").slice(1).some((part) => { const is = part.indexOf("="); return is > 0 && part.slice(0, is).trim().toLowerCase() === "rel" && part.slice(is + 1).toLowerCase().split(/[\s"',]/).includes("canonical"); });
+    if (says) return all.slice(at + 1, end).slice(0, 500);
+    at = next;
+  }
+  return "";
+}
 
 export async function readSite(o: { url: string; engine: Engine; proxy: Proxy; reach: Reach; doors: Doors; late: AbortSignal; /** In milliseconds. */ longest: number }): Promise<SiteSeen> {
   const { url, engine, late } = o, began = Date.now(), reach: Reach = { ...o.reach, signal: late }, manners = new Manners(reach, FETCH), agent = text.agents.desktop, left = (part: number) => (o.longest * part - (Date.now() - began)) / 1000;

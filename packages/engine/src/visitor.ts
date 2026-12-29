@@ -139,7 +139,7 @@ export function landing(act: Act, device: Device, p: Persona, step: number): Poi
 
 /** Whether an address is the page someone named: a path such as /thanks, or a whole address. Anything after ? or # is ignored. */
 export function onPage(url: string, page: string) {
-  const path = (u: string) => (/^[a-z]+:\/\/[^/?#]*([^?#]*)/i.exec(u)?.[1] ?? u.replace(/[?#].*$/, "")).replace(/\/+$/, "").toLowerCase() || "/";
+  const path = (u: string) => (/^[a-z]+:\/\/[^/?#]*([^?#]*)/i.exec(u)?.[1] ?? u.replace(/[?#].*$/, "")).replace(/(?<!\/)\/+$/, "").toLowerCase() || "/";
   const want = path(page.startsWith("/") || /^[a-z]+:\/\//i.test(page) ? page : `/${page}`);
   return want.endsWith("*") ? path(url).startsWith(want.slice(0, -1)) : path(url) === want;
 }

@@ -2,7 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { blanksIn, fill, missing, readdress, takesBlanks, varies, type Blank, type Persona } from "@climbos/engine";
+import { blanksIn, fill, missing, readdress, takesBlanks, varies, withoutElements, withoutTags, type Blank, type Persona } from "@climbos/engine";
 import { applicationChecks, invitationChecks, messageChecks, adShown, boardPlace, cutText, cutUnits, dayPath, DECK, docChecks, docSays, docScene, everyVisit, exchangeFor, exchangesOf, INBOX, isOffice, isPicture, isVideo, KINDS, kindOf, listingChecks, MOST_SCREENS, PAPER, PDF, piecesOf, PPTX, pressChecks, productChecks, readBanner, readClip, readDoc, readSeries, seriesChecks, supportChecks, USUAL_PAGES, videoChecks, voiceChecks, type Asked, type AuditPage, type Auditor, type Check, type Device, type DocFacts, type Kind, type Setup, type Subject, type SubjectFile } from "@climbos/engine";
 import { contentChecks, emailOf, linksOf, textOf, type Email } from "@climbos/email";
 import { authChecks, type Dns } from "@climbos/email/node";
@@ -345,7 +345,7 @@ export function scenes(setup: Setup, files: SceneFile[], email?: Email, o: { ema
   // A mass email is filled in for each reader. Whoever looks at it first, for the checks, sees the first reader's.
   const people = [...setup.personas, ...(setup.confirm?.personas ?? [])], sent = [email, ...(o.emails ?? [])].filter((x): x is Email => !!x);
   const words = [/* What a document is called is said in the report only. */ isDoc(subject) ? "" : subject.title, subject.text, subject.fields.preview, inFile, ...sent.flatMap((m) => [m.subject, m.preview, m.text])], each = takesBlanks(type) && !setup.fills?.off && (words.some((w) => varies(w)) || sent.some((m) => varies(m.html, true)));
-  const said = [...words, ...sent.map((m) => m.html?.replace(/<(style|script|title)\b[\s\S]*?<\/\1\s*>|<[^>]*>/gi, ""))].filter(Boolean).join("\n "), blanks = takesBlanks(type) ? blanksIn(said) : [];
+  const said = [...words, ...sent.map((m) => m.html && withoutTags(withoutElements(m.html, "style|script|title")))].filter(Boolean).join("\n "), blanks = takesBlanks(type) ? blanksIn(said) : [];
   const sender = subject.fields.fromName?.trim() || sent[0]?.fromName.trim() || undefined, by = () => ({ fills: setup.fills, sender });
   const mailFor = (m: Email, p: Persona): Email => ({ ...m, subject: fill(m.subject, p, by()), preview: fill(m.preview, p, by()), text: m.text && fill(m.text, p, by()), html: m.html && fill(m.html, p, { ...by(), html: true }) });
   const subjectFor = (p: Persona): Subject => ({ ...subject, title: fill(subject.title, p, by()), text: subject.text && fill(subject.text, p, by()), fields: subject.fields.preview ? { ...subject.fields, preview: fill(subject.fields.preview, p, by()) } : subject.fields });

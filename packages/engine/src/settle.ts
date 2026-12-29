@@ -34,7 +34,7 @@ export function stopped(run: Run, v: Visit): boolean {
 }
 
 /** A page's own address, without what follows ? or #. */
-const pageOf = (url: string) => url.replace(/[?#].*$/, "").replace(/\/+$/, "");
+const pageOf = (url: string) => url.replace(/[?#].*$/, "").replace(/(?<!\/)\/+$/, "");
 /** How close to the end of a visit a problem must be to have ended it, in steps. */
 const NEAR = 3;
 const words = (t: string) => new Set((t.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).map((w) => w.replace(/(ing|es|ed|s)$/, "")));

@@ -14,7 +14,7 @@ export const INBOX_OTHERS = 8;
 export type InboxActs = { opened: boolean; openedAt: number | null; drafted: boolean; replied: boolean; spam: boolean; deleted: boolean; unsubscribed: boolean; clicks: number; others: number };
 
 /** The path of an address, lower case, without query, hash or a closing slash. */
-export const scenePath = (url: string) => (/^[a-z]+:\/\/[^/?#]*([^?#]*)/i.exec(url)?.[1] ?? url.replace(/[?#].*$/, "")).replace(/\/+$/, "").toLowerCase() || "/";
+export const scenePath = (url: string) => (/^[a-z]+:\/\/[^/?#]*([^?#]*)/i.exec(url)?.[1] ?? url.replace(/[?#].*$/, "")).replace(/(?<!\/)\/+$/, "").toLowerCase() || "/";
 /** Whether a path is this page or one below it. */
 export const underPath = (path: string, page: string) => path === page || path.startsWith(`${page}/`);
 
