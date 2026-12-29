@@ -1,6 +1,11 @@
 // A site that isn't the team's own decides what it sends, so the runner decides how much of it is read.
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
+import https from "node:https";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import type { Browser as Engine } from "playwright";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -86,4 +91,18 @@ test("any other page opens as before: packed, empty, just under the limit, and w
 test("a visitor who leaves doesn’t wait for a page that is still coming", async () => {
   const b = await visitor(), open = b.open(`${base}/endless`).catch(() => {});
   await b.close(); await open;
+});
+test("a secure site opens over its certificate, and one with a bad certificate is refused in plain words", async () => {
+  const keys = mkdtempSync(join(tmpdir(), "climbos-large-page-"));
+  execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=localhost", "-keyout", join(keys, "key"), "-out", join(keys, "cert")], { stdio: "ignore" });
+  const safe = https.createServer({ key: readFileSync(join(keys, "key")), cert: readFileSync(join(keys, "cert")) }, (req, res) => { if (req.url === "/robots.txt") res.writeHead(200, { "content-type": "text/plain" }).end("User-agent: *\nAllow: /"); else res.writeHead(200, { "content-type": "text/html" }).end(page("Safe")); });
+  await new Promise<void>((done) => safe.listen(0, "127.0.0.1", done));
+  const at = `https://localhost:${(safe.address() as AddressInfo).port}/`, go = async (b: CloudBrowser) => await b.open(at).then(() => "opened", (e: Error) => e.message);
+  // robots.txt is read with the same certificate, so here its answer is given.
+  const open = () => CloudBrowser.open(engine, "desktop", "none", proxy, undefined, null, undefined, undefined, undefined, Object.assign(new Manners({ allowPrivate: true }), { may: async () => "yes" as const }));
+  const b = await open();
+  try { expect(await go(b)).toContain("The site’s security certificate has a problem."); } finally { await b.close(); }
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  const c = await open();
+  try { expect(await go(c)).toBe("opened"); expect((await c.state()).title).toBe("Safe"); } finally { delete process.env.NODE_TLS_REJECT_UNAUTHORIZED; await c.close(); safe.closeAllConnections(); safe.close(); rmSync(keys, { recursive: true }); }
 });
