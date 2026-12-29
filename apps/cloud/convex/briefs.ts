@@ -4,7 +4,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Role } from "./access";
-import { endJob, halt as haltFor, jobFor } from "./chatHeld";
+import { endJob, halt as haltFor, jobDone, jobFor } from "./chatHeld";
 import { full } from "./bodies";
 import { fail, MINUTE, normHost } from "./lib";
 import { macPerson } from "./localMcp";
@@ -118,6 +118,7 @@ export const keep = internalMutation({
     if (f.row?.hold?.id !== args.hold) fail("gone", "Somebody else is drafting this brief now.");
     if (args.draft.length > 50_000) fail("invalid", "That draft can’t be kept.");
     await put(ctx, f, { body: JSON.stringify(mergeDraft(readOf(f.row), JSON.parse(args.draft) as Draft)), hold: undefined, draftedAt: Date.now(), by: f.user?._id, updatedAt: Date.now() });
+    await jobDone(ctx, args.hold);
     return null;
   },
 });

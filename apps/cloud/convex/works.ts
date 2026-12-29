@@ -6,7 +6,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { atLeast, limit, member, type Role } from "./access";
-import { endJob, halt as haltFor, jobFor } from "./chatHeld";
+import { endJob, halt as haltFor, jobDone, jobFor } from "./chatHeld";
 import { full } from "./bodies";
 import { doorsOf } from "./doors";
 import { fail, HOUR, MINUTE, normHost, randomToken, text } from "./lib";
@@ -94,7 +94,7 @@ export const keepMaterial = internalMutation({ args: { ...which, hold: v.string(
 /** The result, which ends it. `first` is what the list says of it, and `chat` the chat app that gave it. The same job may bring it twice. */
 export const finish = internalMutation({
   args: { ...which, hold: v.string(), body: v.string(), first: v.string(), chat: v.optional(v.string()) }, returns: v.null(),
-  handler: async (ctx, args) => { const f = await found(ctx, args); if (f.w.status === "done" && f.w.job === args.hold) return null; const { w } = await held(ctx, args); await put(ctx, w._id, "body", args.body); await ctx.db.patch(w._id, { status: "done", first: args.first.slice(0, 300), hold: undefined, error: undefined, doneAt: Date.now(), ...(args.chat ? { chat: appName(args.chat) } : {}) }); return null; },
+  handler: async (ctx, args) => { const f = await found(ctx, args); if (f.w.status === "done" && f.w.job === args.hold) return null; const { w } = await held(ctx, args); await put(ctx, w._id, "body", args.body); await ctx.db.patch(w._id, { status: "done", first: args.first.slice(0, 300), hold: undefined, error: undefined, doneAt: Date.now(), ...(args.chat ? { chat: appName(args.chat) } : {}) }); await jobDone(ctx, args.hold); return null; },
 });
 export const stop = internalMutation({ args: { ...which, hold: v.string(), error: v.string() }, returns: v.null(), handler: async (ctx, args) => { const { w } = await held(ctx, args); await ctx.db.patch(w._id, { status: "stopped", error: args.error.slice(0, 400), hold: undefined }); return null; } });
 /** Says why one couldn't begin, such as a team without credit. */

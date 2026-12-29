@@ -66,8 +66,8 @@ export const reviewKind = v.union(v.literal("page"), v.literal("text"), v.litera
 
 /** The desk tools, which share the table `works` (packages/engine/src/desk-parts.ts). */
 export const workTool = v.union(v.literal("voice"), v.literal("copy"), v.literal("search"));
-/** What waits for a chat app: a desk tool's result by its id, or the brief of a project by its host. */
-export const heldBy = v.object({ what: v.union(v.literal("work"), v.literal("brief")), id: v.string() });
+/** What waits for a chat app: a desk tool's result or a review by its id, the brief of a project by its host, or a question to a critic by its review and its own id. */
+export const heldBy = v.object({ what: v.union(v.literal("work"), v.literal("brief"), v.literal("review"), v.literal("asked")), id: v.string() });
 /** A switch for each thing a team can be let in to, or kept out of. */
 const doorSwitches = v.object({ api: v.optional(v.boolean()), mcp: v.optional(v.boolean()), critics: v.optional(v.boolean()), voice: v.optional(v.boolean()), copy: v.optional(v.boolean()), search: v.optional(v.boolean()) });
 
@@ -546,6 +546,7 @@ export default defineSchema({
     team: v.id("teams"), uuid: v.string(), title: v.string(), kind: reviewKind, /** The project it belongs to, if any. */ host: v.optional(v.string()), seats: v.array(v.string()),
     status: v.union(v.literal("new"), v.literal("working"), v.literal("done"), v.literal("stopped")), /** Who runs it now, and until when nobody else may. */ hold: v.optional(v.object({ id: v.string(), until: v.number() })), error: v.optional(v.string()),
     answered: v.number(), /** What to do first, for the list. */ first: v.optional(v.string()), /** Nobody when an API key made it. */ by: v.optional(v.id("users")), createdAt: v.number(), doneAt: v.optional(v.number()), /** Its link, while it is shared, and since when. */ share: v.optional(v.string()), sharedAt: v.optional(v.number()),
+    /** The chat app that does it now or did it last, and its job (chatHeld.ts), as with works. */ chat: v.optional(v.string()), job: v.optional(v.string()), /** Everybody whose AI had a part in it, "climbOS" for its own Claude, once a chat app is one of them. */ made: v.optional(v.array(v.string())),
     /** Parts that come after the advice and aren't there yet. The review is done without them, and only these are asked for once more. */ left: v.optional(v.array(v.string())),
     /** How many changes it asks for and how many are settled. Missing in reviews from before marks, until the first one. */ points: v.optional(v.object({ of: v.number(), done: v.number(), later: v.number(), no: v.number() })),
     /** Critics of the team's own who sit, as they are called in this review. The rest of them stands with what was asked. */ own: v.optional(v.array(v.object({ id: v.string(), name: v.string(), title: v.string(), color: v.number() }))),
@@ -685,7 +686,7 @@ export default defineSchema({
    */
   chatJobs: defineTable({
     team: v.id("teams"), by: v.id("users"), uuid: v.string(),
-    kind: v.union(v.literal("visitors"), v.literal("describe"), v.literal("ask"), v.literal("askAll"), v.literal("search"), v.literal("match"), v.literal("assistant"), v.literal("suggest"), v.literal("translate"), v.literal("rewrite"), v.literal("work"), v.literal("brief")),
+    kind: v.union(v.literal("visitors"), v.literal("describe"), v.literal("ask"), v.literal("askAll"), v.literal("search"), v.literal("match"), v.literal("assistant"), v.literal("suggest"), v.literal("translate"), v.literal("rewrite"), v.literal("work"), v.literal("brief"), v.literal("review"), v.literal("asked")),
     /** What in climbOS waits for it, and what Spending calls that (chatHeld.ts). */
     holds: v.optional(heldBy), act: v.optional(v.union(v.literal("voice"), v.literal("copy"), v.literal("searchCheck"), v.literal("critics"))),
     /** For Spending and the waiting line, such as "Created 10 visitors". */

@@ -84,6 +84,16 @@ describe("questions and answers", () => {
     const more = jobMore(again, first)!; expect(more).toContain("too short"); expect(more).toContain(JSON.stringify(schema)); expect(more).not.toContain("A very long text"); expect(more).toContain("next_job");
     expect(jobMore(ask("Another"), first)).toBeNull(); expect(jobMore(first, first)).toBeNull(); expect(jobMore({ ...again, system: [{ type: "text", text: "You are Bo." }] }, first)).toBeNull();
   });
+  test("the next of several who look at the same material gets only their own part, and never without a way to all of it", () => {
+    const image = { type: "image", source: { type: "base64", media_type: "image/jpeg", data: "AAAA" } }, critic = (who: string, page = "The page's words"): Request => ({ ...ask(""), messages: [{ role: "user", content: [{ type: "text", text: page }, image, { type: "text", text: `You are ${who}` }] }] });
+    const more = jobMore(critic("the brand critic"), critic("the copy critic"))!; expect(more).toContain("You are the brand critic"); expect(more).not.toContain("The page's words"); expect(more).toContain("same material"); expect(more).toContain("next_job"); expect(more).toContain(JSON.stringify(schema));
+    // Also after somebody's second try, and with one's own second try.
+    const again = (r: Request): Request => ({ ...r, messages: [...r.messages, { role: "assistant", content: "{}" }, { role: "user", content: "That answer can't be used: too short." }] });
+    expect(jobMore(critic("the brand critic"), again(critic("the copy critic")))).toContain("You are the brand critic"); expect(jobMore(again(critic("the brand critic")), again(critic("the copy critic")))).toBeNull();
+    // Other words, another question or new pictures are told whole.
+    expect(jobMore(critic("the brand critic", "Another page"), critic("the copy critic"))).toBeNull(); expect(jobMore({ ...critic("x"), system: [{ type: "text", text: "Compare" }] }, critic("the copy critic"))).toBeNull();
+    expect(jobMore({ ...critic("x"), messages: [{ role: "user", content: [{ type: "text", text: "The page's words" }, image, image] }] }, critic("the copy critic"))).toBeNull();
+  });
   test("an answer that doesn't follow the schema is refused in words the chat app can act on", () => {
     expect(() => replyFor(ask("Why?"), { reason: "slow" })).toThrow(WrongAnswer);
     expect(() => replyFor(ask("Why?"), { answer: 3 })).toThrow(/answer/);

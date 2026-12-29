@@ -81,16 +81,24 @@ function howTo(r: Request): string {
   return `Answer with submit_job: set answer to {"text": "..."}.`;
 }
 /**
- * The next question for whoever answered `before` a moment ago, when it only goes on from that: what is new in it, without the material once more. Null when it is another question.
+ * The next question for whoever answered `before` a moment ago, when it goes on from that or is about the same material, as with one critic after the other: what is new in it, without the material and its pictures once more. Null when it is another question.
  * A chat app that no longer has the material gets everything from next_job.
  */
 export function jobMore(r: Request, before: Request): string | null {
   const n = before.messages.length, same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-  if (r.messages.length <= n || !same(r.messages.slice(0, n), before.messages) || !same([r.system, r.schema, toolsOf(r)], [before.system, before.schema, toolsOf(before)])) return null;
+  if (!same([r.system, r.schema, toolsOf(r)], [before.system, before.schema, toolsOf(before)])) return null;
+  if (r.messages.length === 1) {
+    const [now, was] = [r.messages[0]!.content, before.messages[0]!.content] as unknown as Value[][];
+    if (!Array.isArray(now) || !Array.isArray(was)) return null;
+    const from = now.findIndex((b, i) => !same(b, was[i])), rest = from < 1 ? [] : now.slice(from);
+    return rest.length && rest.every((b) => b.type === "text") ? [`This is about the same material as the question before, with the same rules. ${ELSE}`, ...rest.map((b) => String(b.text)), howTo(r)].join("\n\n") : null;
+  }
+  if (r.messages.length <= n || !same(r.messages.slice(0, n), before.messages)) return null;
   const said = r.messages.slice(n).filter((m) => m.role === "user").map((m) => m.content);
   if (!said.length || !said.every((c) => typeof c === "string")) return null;
-  return [...said, "It is about the same material as the question before. If you don’t have that any more, call next_job for all of it.", howTo(r)].join("\n\n");
+  return [...said, `It is about the same material as the question before. ${ELSE}`, howTo(r)].join("\n\n");
 }
+const ELSE = "If you don’t have that any more, call next_job for all of it.";
 
 /** How much of a question goes out at once, in bytes of text, in pictures, and in letters of pictures. ChatGPT cuts the middle out of a tool's longer answer and Claude Code puts it in a file, so a chat app would answer without having read it. */
 const PART = 30_000, PICTURES = 4, PICTURE_LETTERS = 3_000_000;

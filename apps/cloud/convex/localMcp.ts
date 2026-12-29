@@ -17,7 +17,7 @@ import { heldBy } from "./schema";
 
 type Ctx = QueryCtx | MutationCtx;
 const teamArg = v.union(v.id("teams"), v.null());
-const kind = v.union(v.literal("visitors"), v.literal("describe"), v.literal("ask"), v.literal("askAll"), v.literal("search"), v.literal("match"), v.literal("assistant"), v.literal("suggest"), v.literal("translate"), v.literal("rewrite"), v.literal("work"), v.literal("brief"));
+const kind = v.union(v.literal("visitors"), v.literal("describe"), v.literal("ask"), v.literal("askAll"), v.literal("search"), v.literal("match"), v.literal("assistant"), v.literal("suggest"), v.literal("translate"), v.literal("rewrite"), v.literal("work"), v.literal("brief"), v.literal("review"), v.literal("asked"));
 /** A chat app that took a job and went quiet for this long lets another take it over. The job itself never times out. */
 export const CLAIM = 30 * MINUTE;
 /** An answer being worked through holds its question this long, so the same answer sent twice counts once. */
@@ -120,7 +120,7 @@ export const create = internalMutation({
   args: { token: v.string(), team: teamArg, kind, label: v.string(), app: v.string(), input: v.string(), steps: v.number(), /** What waits for it, and the hold of whoever took that. */ holds: v.optional(v.object({ ...heldBy.fields, hold: v.string() })) },
   handler: async (ctx, args) => {
     const { team, user } = await macPerson(ctx, args.token, args.team);
-    if ((args.kind === "work" || args.kind === "brief" ? args.kind : undefined) !== args.holds?.what) fail("invalid", "That can’t be handed to a chat app.");
+    if ((["work", "brief", "review", "asked"].includes(args.kind) ? args.kind : undefined) !== args.holds?.what) fail("invalid", "That can’t be handed to a chat app.");
     if (args.input.length > 400_000) fail("invalid", "That is too much to hand to a chat app at once.");
     await limit(ctx, `chatJobs:${team._id}:${user._id}`, 120, 60 * MINUTE, "That is a lot of work at once. Let the chat app catch up first.");
     const now = Date.now(), uuid = crypto.randomUUID(), { hold, ...holds } = args.holds ?? {}, act = args.holds && (await handTo(ctx, team._id, args.holds, hold!, uuid));
@@ -146,6 +146,8 @@ export const save = internalMutation({
     const { team, user } = await macPerson(ctx, args.token, args.team);
     const j = await jobOf(ctx, team._id, args.uuid);
     if (j.by !== user._id) fail("forbidden", "Only the person who started this job can answer it.");
+    // What waited for it got its result before this was said, and that ended the job.
+    if (j.holds && j.status === "done" && args.result !== undefined) return shown(j);
     if (j.status === "done" || j.status === "failed" || j.status === "cancelled") fail("invalid", j.status === "cancelled" ? "This job was cancelled in climbOS." : "This job is finished already.");
     if ([args.answers, args.question ?? "", args.result ?? ""].some((x) => x.length > 600_000)) fail("invalid", "That answer is too long.");
     if (heavy(j.input, args.answers, args.question ?? "", args.result ?? "")) fail("invalid", "That answer is too long.");
