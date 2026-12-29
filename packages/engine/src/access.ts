@@ -5,7 +5,8 @@ import type { Extra } from "./extra.ts";
 import { escapeHtml, figureCss, plural, vars } from "./figures.ts";
 import { heardGaps } from "./heard.ts";
 import { cutText } from "./post.ts";
-import { brandCss, pageCss, type Brand } from "./report.ts";
+import { type Brand, brandParts, alone } from "./brand-page.ts";
+import { pageCss } from "./report.ts";
 import { withoutOldName } from "./saved.ts";
 import { completed, title, type AccessRule, type Check, type Finding, type Place, type Run, type Step } from "./types.ts";
 
@@ -172,12 +173,11 @@ export function accessHtml(run: Run, brand?: Brand | null): string {
 
   const problems = `${r.full ? "" : `<p class=caution>${e(r.missed ? MISSED : NOT_FULL)}</p>`}${r.criteria.length ? r.criteria.map((c) => `<article><h3>${e(rule(c.id))} <span class="res ${c.result === "problem" ? "fail" : "warning"}">${WORD[c.result]}</span></h3><ul class=items>${c.items.map(item).join("")}</ul></article>`).join("") : "<p>The checks that were run found nothing. That doesn’t show there is nothing to find.</p>"}`;
   const felt = !everyone ? "<p>Nobody in this test had an access need.</p>" : r.people.length ? r.people.map((p) => `<article><h3>${e(p.finding.title)}</h3><p class=muted>${e(`${p.hit} of ${everyone} simulated ${everyone === 1 ? "person" : "people"} with an access need: ${p.needs.join(", ")}`)}</p><p>${e(p.finding.detail)}</p>${quotes(p.finding)}<p class=fix><b>Fix</b>${e(p.finding.recommendation)}</p></article>`).join("") : "<p>None of them ran into an accessibility problem that made it into the findings. Real people still might.</p>";
-  const head = brand ? `<div class=brand>${brand.logo ? `<img alt="${escapeHtml(brand.company)}" src="${escapeHtml(brand.logo)}">` : `<b>${escapeHtml(brand.company)}</b>`}</div>` : "";
-  const foot = brand ? [brand.footer || brand.company, brand.website].filter(Boolean).map(escapeHtml).join(" · ") : "Made with climbOS";
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${page(`Accessibility report: ${run.setup.url}`)}</title><style>${vars}${figureCss}${pageCss}${css}${brandCss(brand)}</style></head><body class=rp><main class=rf>${head}<h1>Accessibility report</h1><p>${escapeHtml(run.setup.url)}<br><span class=muted>${e(`${day} · ${plural(r.tested.pages, "page")} checked${r.audiences.length ? ` · ${r.audiences.length > 1 ? "Audiences" : "Audience"}: ${r.audiences.join(", ")}` : ""}`)}</span></p><p class=caution>${e(NOT_CONFORMANCE)}</p>${
+  const own = brandParts(brand, { beside: run.setup.url, land: true, made: "Made with climbOS" });
+  return alone(`Accessibility report: ${run.setup.url}`, `${vars}${figureCss}${pageCss}${css}`, `<body class=rp>${own.bar}<main class=rf>${own.head}${own.intro}<h1>Accessibility report</h1><p>${escapeHtml(run.setup.url)}<br><span class=muted>${e(`${day} · ${plural(r.tested.pages, "page")} checked${r.audiences.length ? ` · ${r.audiences.length > 1 ? "Audiences" : "Audience"}: ${r.audiences.join(", ")}` : ""}`)}</span></p><p class=caution>${e(NOT_CONFORMANCE)}</p>${
     section("Problems by WCAG rule", "Facts about the pages, from the checks and from what a screen reader met during the visits. Numbers and names are from WCAG 2.2, levels A and AA.", problems)}${
     section("What people with access needs ran into", everyone ? `What simulated people said and did, kept apart from the facts above. Finished their visit: ${r.took.map((t) => `${t.need} ${t.count}`).join(", ")}.` : "", felt)}${
     section("Rules that passed", "The checks for these found nothing wrong. Each check covers part of its rule, so the rest of the rule may still be broken.", r.passed.length ? `<ul class=dots>${r.passed.map((id) => `<li>${e(rule(id))}</li>`).join("")}</ul>` : "<p>None.</p>")}${
-    section("Not checked", "", `<ul class=dots>${r.notChecked.map((n) => `<li>${page(n)}</li>`).join("")}</ul><p class=last>Simulated people don’t replace a test with people who use a screen reader or another aid every day. Nothing here says whether a law is met.</p>`)}<footer>${foot}</footer></main></body></html>`;
+    section("Not checked", "", `<ul class=dots>${r.notChecked.map((n) => `<li>${page(n)}</li>`).join("")}</ul><p class=last>Simulated people don’t replace a test with people who use a screen reader or another aid every day. Nothing here says whether a law is met.</p>`)}${own.button}<footer>${own.foot}</footer></main></body>`, own);
 }
 const css = `.part .last{margin-top:14px}h1{margin:0 0 8px;font-size:28px;line-height:1.2}.part article{padding:4px 0 12px}.items{padding-left:18px;margin:0;display:grid;gap:14px}.part h3 .res{margin-left:8px;font-size:13px}.place{margin-top:8px;overflow-wrap:anywhere}pre{margin:6px 0 0;padding:10px 12px;border-radius:8px;background:var(--tint);white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 ui-monospace,Menlo,monospace}code{font:12px ui-monospace,Menlo,monospace}`;

@@ -3,7 +3,7 @@ import { adActs, adNotes, adShown, grasped, judged, readAd, SERP } from "./ad.ts
 import { block, escapeHtml as e, portrait, type FaceSource } from "./figures.ts";
 import { scenePath, underPath } from "./inbox.ts";
 import { kindOf } from "./kinds/index.ts";
-import type { Brand } from "./report.ts";
+import type { Brand } from "./brand-page.ts";
 import { completed, madeSince, pagesSeen, title, type Intent, type Leave, type Persona, type Run, type Setup, type Visit } from "./types.ts";
 import { pairFile } from "./versus.ts";
 

@@ -7,8 +7,8 @@ import type { Audit, Run } from "./types.ts";
 export const SIMULATED = "The visitors are simulated. They are good at finding problems and don’t predict sales.";
 /** What the technical checks found, which people hear of before anybody visits. */
 export const checkTexts = (audit: Audit): string[] => [...new Set(audit.checks.flatMap((c) => (c.result === "fail" || c.result === "warning" ? [c.title, c.detail] : [])).map((t) => t.trim()).filter(Boolean))];
-/** Names stay as they are. */
-export const namesIn = (run: Run, brand?: Pick<Brand, "company"> | null) => [...run.setup.personas.flatMap((p) => [p.name, p.name.split(" ")[0]!]), run.site?.name ?? "", brand?.company ?? "", "climbOS"];
+/** Names stay as they are, and so does what a team wrote itself on its pages. */
+export const namesIn = (run: Run, brand?: Pick<Brand, "company" | "look"> | null) => [...(brand?.look?.report.intro.split("\n").map((x) => x.trim()) ?? []), ...(brand?.look?.report.button ? [brand.look.report.button.label] : []), ...run.setup.personas.flatMap((p) => [p.name, p.name.split(" ")[0]!]), run.site?.name ?? "", brand?.company ?? "", "climbOS"];
 /**
  * Every text of a report, once each. Dates are in UTC, so each reader's page has the same words. The shared page leaves out the comparison and the PDF
  * words two labels differently, so all three are read.
