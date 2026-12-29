@@ -8,7 +8,7 @@ export type DeskTool = { id: WorkTool; title: string; /** Where its pages are. *
 export const DESK: readonly DeskTool[] = [
   { id: "voice", title: "Customer voice", home: "/app/voice", act: "voice", ready: true },
   { id: "copy", title: "Copy desk", home: "/app/copy", act: "copy", ready: false },
-  { id: "search", title: "Search check", home: "/app/search-check", act: "searchCheck", ready: false },
+  { id: "search", title: "Search check", home: "/app/search-check", act: "searchCheck", ready: true },
 ];
 export const deskOf = (id: WorkTool): DeskTool => DESK.find((d) => d.id === id)!;
 /** The desk tool of this name that is there to be used, or undefined. */

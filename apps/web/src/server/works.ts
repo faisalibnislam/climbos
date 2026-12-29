@@ -9,6 +9,7 @@ import { briefTold, ClaudeError, deskOf, readyDesk, DESK, type PageOptions, type
 import { cloud, CloudError } from "./cloud";
 import { LONGEST, mayStart, short, SORRY, teamOf } from "./critics";
 import type { AnyDesk, Given, Made } from "./desks/desk";
+import { search } from "./desks/search";
 import { voice } from "./desks/voice";
 import { lost } from "./lost";
 import { gateway } from "./people";
@@ -17,6 +18,7 @@ import { brandOf } from "./report";
 /** One line for each tool. A tool is shown once `ready` says so in the engine's desk-parts.ts, and a test checks that both agree. */
 export const DESKS: Partial<Record<WorkTool, AnyDesk>> = {
   voice,
+  search,
 };
 
 type Team = Args<"web", "desk.get">["team"];
