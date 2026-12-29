@@ -7,10 +7,13 @@ import { useApp } from "./app";
 
 type Team = Answer<"teams.get">;
 type Dns = { type: string; name: string; value: string; priority?: number; /** Whether it was found, where that is known for each. */ found?: boolean };
+const Line = ({ what, text }: { what: string; text: string }) => <div className="flex items-start gap-2"><p className="min-w-0 flex-1 pt-1.5"><span className="block text-meta text-fg-2">{what}</span><span data-selectable className="block break-all font-mono text-meta">{text}</span></p><Copy text={text} label={`Copy ${what.toLowerCase()}`} kind="ghost" /></div>;
 /** The records to set where the domain is managed, each part with a button that copies it. */
 const Records = ({ all }: { all: Dns[] }) => all.map((r) => (
-  <Row key={`${r.type} ${r.name} ${r.value}`} title={<span className="flex flex-wrap items-center gap-2 font-medium">{r.type}{r.found !== undefined && <Tag text={r.found ? "Found" : "Not found yet"} tone={r.found ? "green" : "gray"} />}</span>}
-    note={<span className="font-mono">{r.name}<br />{r.value}{r.priority !== undefined && <><br />Priority {r.priority}</>}</span>}><Copy text={r.name} label="Name" /><Copy text={r.value} label="Value" /></Row>
+  <Pad key={`${r.type} ${r.name} ${r.value}`} className="flex flex-col gap-1">
+    <p className="flex min-h-5.5 flex-wrap items-center gap-2 font-medium">{r.type}{r.priority !== undefined && <span className="font-normal text-fg-2">Priority {r.priority}</span>}{r.found !== undefined && <Tag text={r.found ? "Found" : "Not found yet"} tone={r.found ? "green" : "gray"} />}</p>
+    <Line what="Name" text={r.name} /><Line what="Value" text={r.value} />
+  </Pad>
 ));
 function AddressForm({ label, placeholder, action = "Add", busy, error, fits, onAdd, children }: { label: string; placeholder: string; action?: string; busy: boolean; error: string | null; fits: (typed: string) => boolean; onAdd: (typed: string) => void; children?: ReactNode }) {
   const [typed, setTyped] = useState("");

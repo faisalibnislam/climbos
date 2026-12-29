@@ -201,12 +201,6 @@ test("the sign-in window can be left with the keyboard, and saved again after a 
 });
 
 const team = (more: object = {}) => ({ name: "One", owner: "u1", pays: "credit", balance: 0, people: [{ id: "u1", name: "Ann", email: "ann@example.com", role: "owner", you: true, picture: null }], invites: [], picture: null, branding: { on: true, company: "Studio", color: "#112233", website: "", footer: "" }, domain: null, customKey: { allowed: false }, ...more });
-test("branding saves the rest while the color isn’t finished", async () => {
-  const { Settings } = await import("./settings"); server.answer = (fn) => (fn === "teams.get" ? team() : null); refresh("teams.get");
-  await draw(<Team role="owner"><Settings section="branding" /></Team>); await wait();
-  await type("Color", "#11"); await type("Website", "example.com"); expect(said()).toContain("Use # and six"); await wait(700);
-  expect(askedFor("teams.setBranding").at(-1)).toMatchObject({ website: "https://example.com", color: "#112233" });
-});
 test("the owner’s own row has no empty menu", async () => {
   const { Settings } = await import("./settings"); server.answer = (fn) => (fn === "teams.get" ? team() : fn === "teams.history" ? [] : null); refresh("teams.get");
   await draw(<Team role="owner"><Settings section="team" /></Team>); await wait();

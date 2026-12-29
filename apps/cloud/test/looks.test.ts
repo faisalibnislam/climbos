@@ -48,6 +48,10 @@ describe("the look", () => {
     await set({ corners: 0, email: { signName: "Ann", social: [{ kind: "x", url: "https://x.example/ann" }] } }); expect((await brand(t, ann))!.look).not.toBeNull();
     await set({ corners: 12, email: { signName: "", social: [] } }); expect((await brand(t, ann))!.look).toBeNull();
   });
+  test("a logo for dark backgrounds is enough to have one, or it would never show", async () => {
+    const t = start(), ann = await team(t); await t.mutation(i.looks.setPicture, { ...at(ann), picture: "square", file: await file(t) }); expect((await brand(t, ann))!.look).toBeNull();
+    await t.mutation(i.looks.setPicture, { ...at(ann), picture: "wideDark", file: await file(t) }); expect((await brand(t, ann))!.look).toEqual(usualLook("#112233")); await t.mutation(i.looks.setPicture, { ...at(ann), picture: "wideDark", file: null }); expect((await brand(t, ann))!.look).toBeNull();
+  });
   test("a chosen Georgia is kept as a choice, and corners alone change no font", async () => {
     const t = start(), ann = await team(t), set = (part: unknown) => t.mutation(i.looks.set, { ...at(ann), part });
     await set({ corners: 0 }); expect((await brand(t, ann))!.look).toMatchObject({ heading: "usual", text: "usual" });

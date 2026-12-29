@@ -94,7 +94,7 @@ const read = (f: File) => new Promise<string>((done, fail) => { const r = new Fi
 /** Every kind of picture a look takes. */
 const PICTURE_TYPES = "image/png,image/jpeg,image/webp,image/svg+xml";
 /** One picture on the ground it is for, with what changes it under it. `spare` is what is used there while it has none of its own. */
-export function PictureTile({ picture, title, spare, dark, shape = "h-20", added }: { picture: Picture; title: string; spare?: string; dark?: boolean; shape?: string; /** Told once a new one is kept. */ added?: () => void }) {
+export function PictureTile({ picture, title, short, spare, dark, shape = "h-20", added }: { picture: Picture; title: string; /** What stands under it, where the title would only repeat what is over it. */ short?: string; spare?: string; dark?: boolean; shape?: string; /** Told once a new one is kept. */ added?: () => void }) {
   const { team, can, now } = useEdit(), file = useRef<HTMLInputElement>(null), { busy, error, act } = useAct(), own = now.pictures[picture], src = own ?? spare;
   const save = (f: File | null) => void act(async () => {
     const none = f && emptyFile(f);
@@ -104,15 +104,15 @@ export function PictureTile({ picture, title, spare, dark, shape = "h-20", added
   });
   return (
     <div role="group" aria-label={title} className="flex min-w-0 flex-1 basis-36 flex-col gap-1.5">
-      <div className={cx("grid place-items-center overflow-hidden rounded-control border border-line-2 p-3", dark ? "bg-[#161815]" : "bg-white", shape)}>
+      <div className={cx("flex items-center justify-center overflow-hidden rounded-control border border-line-2 p-3", dark ? "bg-[#161815]" : "bg-white", shape)}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {src ? <img src={src} alt={own ? title : `${title}: the same one`} className={cx("max-h-full max-w-full object-contain", !own && "opacity-70")} /> : <span className={cx("text-meta", dark ? "text-white/60" : "text-black/55")}>None yet</span>}
       </div>
-      <p className="text-meta text-fg-2">{title}{!own && src ? ": the same one" : ""}</p>
-      {busy ? <Waiting text="Saving the picture" /> : can && <div className="flex flex-wrap gap-1.5">
+      {short && <p className="text-meta text-fg-2">{short}{!own && src ? ", the same one" : ""}</p>}
+      {busy ? <Waiting text="Saving the picture" /> : can && <div className="flex gap-1.5">
         <input ref={file} type="file" data-picture={picture} accept={PICTURE_TYPES} hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) save(f); e.target.value = ""; }} />
         <Button size="small" aria-label={`${own ? "Replace" : "Choose"}: ${title}`} onClick={() => file.current?.click()}>{own ? "Replace…" : "Choose…"}</Button>
-        {own && <Button size="small" kind="ghost" aria-label={`Remove: ${title}`} onClick={() => save(null)}>Remove</Button>}
+        {own && <IconButton name="trash" kind="ghost" title={`Remove: ${title}`} className="!h-7 !w-7" onClick={() => save(null)} />}
       </div>}
       {error && <Notice text={error} />}
     </div>
@@ -137,7 +137,7 @@ const KINDS = { serif: "serif", sans: "sans serif", mono: "monospace typewriter"
 export function FontPick({ part, label }: { part: FontPart; label: string }) {
   const { can, now, edit } = useEdit(), own = now.fonts[part], list: FontId[] = ["usual", ...(own ? ["own"] : []), ...Object.keys(FONTS)];
   const title = (f: FontId) => (f === "usual" ? "climbOS’s usual font" : f === "own" ? (own?.name ?? "Your font") : FONTS[f]!.name), family = (f: FontId) => stack(f, "inherit", f === "own" ? `own ${part}` : undefined);
-  return <FindSelect label={label} value={now.look[part]} options={list} title={title} face={(f) => (f === "usual" ? title(f) : <InFont family={family(f)}>{title(f)}</InFont>)} placeholder="Find a font" className="w-60" disabled={!can}
+  return <FindSelect label={label} value={now.look[part]} options={list} title={title} face={(f) => (f === "usual" ? title(f) : <InFont family={family(f)}>{title(f)}</InFont>)} placeholder="Find a font" className="w-52" disabled={!can}
     find={(typed) => list.filter((f) => `${title(f)} ${FONTS[f] ? KINDS[FONTS[f].fallback] : ""}`.toLowerCase().includes(typed.trim().toLowerCase()))} onChange={(f) => edit({ look: { [part]: f } })} />;
 }
 /** What the list of fonts is written in. */

@@ -71,16 +71,30 @@ export const withHttps = (typed: string) => { const t = typed.trim(); return t &
 /** Loads climbOS's own fonts, each only once something is written in it. A file that isn't there leaves the next font of the family. */
 export const FONT_CSS = Object.values(FONTS).flatMap((f) => (f.file ? [`@font-face{font-family:'${f.name}';font-weight:400 700;font-display:swap;src:url('/fonts/${f.file}') format('woff2')}`] : [])).join("");
 
+/** Each `light-dark(a, b)` as the one of the two that counts. WebKit goes by the screen here, whatever color-scheme says. */
+function oneSide(css: string, dark: boolean): string {
+  let out = "", from = 0;
+  for (let at = css.indexOf("light-dark("); at >= 0; at = css.indexOf("light-dark(", from)) {
+    const start = at + 11; let deep = 1, comma = -1, end = start;
+    for (; end < css.length && deep; end++) { const c = css[end]; if (c === "(") deep++; else if (c === ")") deep--; else if (c === "," && deep === 1 && comma < 0) comma = end; }
+    if (deep || comma < 0) break;
+    out += css.slice(from, at) + oneSide((dark ? css.slice(comma + 1, end - 1) : css.slice(start, comma)).trim(), dark); from = end;
+  }
+  return out + css.slice(from);
+}
+const settled = (html: string, dark: boolean) => html.replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi, (_, open: string, css: string, close: string) => open + oneSide(css, dark).replace(/\(prefers-color-scheme:\s*(dark|light)\)/g, (_, side: string) => ((side === "dark") === dark ? "(min-width:0px)" : "(max-width:0px)")) + close);
+
 export type Medium = "email" | "report" | "pdf";
 /** An email or a page as the preview shows it, in a frame that runs nothing. Its links lead nowhere, or pressing one would leave the preview empty. */
 export function previewPage(html: string, o: { medium: Medium; dark: boolean; /** It opens at its end, where the change is. The frame is a stranger to this page, so it can't be told to scroll. */ end: boolean }): string {
-  const css = [
+  const night = o.medium === "report" && o.dark, css = [
     // A report has a light and a dark side, a printed one is on white, and an email keeps its colors everywhere.
-    o.medium === "email" ? "" : `:root{color-scheme:${o.medium === "report" && o.dark ? "dark" : "light"}!important}`, o.medium === "pdf" ? "body{padding:48px!important;background:#fff}" : "",
+    o.medium === "email" ? "" : `:root{color-scheme:${night ? "dark" : "light"}!important}`, o.medium === "pdf" ? "body{padding:48px!important;background:#fff}" : "",
     // A box that is filled from its end upwards starts at its end.
     o.end ? "html{height:100%;overflow:hidden}body{height:100vh;box-sizing:border-box;overflow-y:auto;display:flex;flex-direction:column-reverse}body>.all{flex:none;margin-bottom:auto}" : "",
   ].join("");
   let page = html.replace(/(<a\b[^>]*?)\s+href=(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "$1").replace(/url\('https?:\/\/[^/']+\/fonts\//g, "url('/fonts/");
+  if (o.medium !== "email") page = settled(page, night);
   if (o.medium === "pdf") page = page.replaceAll("@media print", "@media all");
   if (o.end) page = page.replace(/<body\b[^>]*>/i, (b) => `${b}<div class="all">`).replace(/<\/body>/i, "</div></body>");
   return css ? page.replace(/<\/head>/i, `<style>${css}</style></head>`) : page;

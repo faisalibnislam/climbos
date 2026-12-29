@@ -53,9 +53,10 @@ async function fontsOf(ctx: QueryCtx, b: Branding, parts: readonly FontPart[]): 
   for (const part of parts) { const f = b.fonts?.[part], url = f && (await ctx.storage.getUrl(f.file)); if (url) out[part] = { url, name: f.name }; }
   return out;
 }
-/** What an email or a page needs beside the name and color. `look` is null for a team that never changed anything: it gets what everyone got before there was a look. Only fonts that are in use come along. */
+/** What an email or a page needs beside the name and color. `look` is null for a team that never changed anything: it gets what everyone got before there was a look. Only fonts that are in use come along.
+ * A logo for dark backgrounds counts as a change, since nothing before knew where to show it. */
 export async function dressOf(ctx: QueryCtx, b: Branding): Promise<Dress> {
-  const look = b.look ? lookOf(b) : null;
+  const look = b.look || b.pictures?.wideDark ? lookOf(b) : null;
   return { look, pictures: await picturesOf(ctx, b), drawn: b.drawn ?? {}, fonts: await fontsOf(ctx, b, (["heading", "text"] as const).filter((part) => look?.[part] === "own")) };
 }
 /** Every stored file of a team's branding. */

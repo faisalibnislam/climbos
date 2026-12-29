@@ -151,3 +151,7 @@ describe("in a browser's tab and in a message", () => {
 test("what a team wrote itself isn't sent for translation", () => {
   const texts = E.reportTexts(website, { brand: full() }); expect(texts).toContain("Findings"); for (const x of ["Hello Ann,", "here is what we found.", "Read the first part first.", "Book a call"]) expect(texts).not.toContain(x);
 });
+
+test("a logo for dark backgrounds is enough for a look of its own", () => {
+  const brand = { company: "A", color: "#112233", website: "", footer: "", look: E.usualLook("#112233") }; expect(E.lookOn(brand)).toBeNull(); expect(E.lookOn({ ...brand, logos: { wide: "x", square: "x" } })).toBeNull(); expect(E.lookOn({ ...brand, logos: { wide: "x", wideDark: "y" } })).toEqual(brand.look);
+});

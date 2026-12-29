@@ -64,7 +64,8 @@ export function Branding({ t }: { t: Answer<"teams.get"> }) {
       <Card><Row title="Use our branding" note="Emails to people outside climbOS, shared pages, PDFs and the API then show your company and never name climbOS."><Switch label="Use our branding" disabled={!can} on={now.on} onChange={(on) => change({ brand: { on, ...(on && !now.company.trim() ? { company: t.name } : {}) } })} /></Row></Card>
       <div className="flex flex-col gap-3 @min-[750px]/page:grid @min-[750px]/page:grid-cols-[minmax(0,1fr)_minmax(0,46%)] @min-[750px]/page:gap-6">
         <Preview see={see} onSee={show} now={now} />
-        <div className="mt-3 flex min-w-0 flex-col gap-7 @min-[750px]/page:mt-0">
+        {/* On a narrow page a field that gets the keyboard has to come out from under the picture. */}
+        <div className="mt-3 flex min-w-0 flex-col gap-7 @max-[750px]/page:[&_:is(input,textarea,button)]:scroll-mt-60 @min-[750px]/page:mt-0">
           <FontFiles />
           <Company /><Logos /><Fonts /><Colors /><Emails /><Reports />
           <section aria-label="Links and address" className="flex flex-col gap-4"><ReportAddress t={t} can={can} /><SendingAddress can={can} on={now.on} />
@@ -87,21 +88,20 @@ function Company() {
   );
 }
 
-const differs = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
 const usualOf = (now: Saved): Look => usualLook(now.color);
 const SHOWS = [{ id: "wide", title: "Horizontal" }, { id: "square", title: "Square" }, { id: "name", title: "Name only" }] as const;
 function Logos() {
   const { can, now, edit } = useEdit(), { logo } = now.look, usual = usualOf(now).logo, { pictures } = now, has = (k: "wide" | "square") => Boolean(pictures[k] ?? pictures[`${k}Dark`]);
   // The first logo of a kind is what somebody wants to see, unless another one shows already.
   const added = (k: "wide" | "square") => () => { if (logo.show !== k && logo.show !== "name" && !has(logo.show)) edit({ look: { logo: { show: k } } }); };
-  const pair = (k: "wide" | "square", title: string) => <Pad className="flex flex-col gap-2"><span>{title}</span><div className="flex flex-wrap gap-3"><PictureTile picture={k} title={`${title} on light`} added={added(k)} /><PictureTile picture={`${k}Dark`} title={`${title} on dark`} dark spare={pictures[k]} added={added(k)} /></div></Pad>;
+  const pair = (k: "wide" | "square", title: string) => <Pad className="flex flex-col gap-2"><span>{title}</span><div className="flex flex-wrap gap-3"><PictureTile picture={k} title={`${title} on light`} short="On light" added={added(k)} /><PictureTile picture={`${k}Dark`} title={`${title} on dark`} short="On dark" dark spare={pictures[k]} added={added(k)} /></div></Pad>;
   return (
     <Card title="Logos" note="PNG, JPEG, WebP or SVG, up to 3 MB">
       {pair("wide", "Horizontal logo")}{pair("square", "Square logo")}
       <Pad className="flex flex-col gap-2"><span>Shown</span><Segmented label="Which logo shows" disabled={!can} value={logo.show} options={[...SHOWS]} onChange={(show) => edit({ look: { logo: { show } } })} />
         {logo.show !== "name" && !has(logo.show) && <p className="text-meta text-fg-2">Your name shows until you add a {logo.show === "wide" ? "horizontal" : "square"} logo.</p>}</Pad>
       <Row title="Height" note={`${logo.height} pixels`}><Slider label="Logo height" min={18} max={60} value={logo.height} valueText={`${logo.height} pixels`} disabled={!can} onChange={(height) => edit({ look: { logo: { height } } })} className="w-44" /></Row>
-      <More changed={differs([logo.align, logo.plate], [usual.align, usual.plate])}>
+      <More changed={logo.align !== usual.align || logo.plate !== usual.plate}>
         <Row title="Place"><Segmented label="Place of the logo" disabled={!can} value={logo.align} options={[{ id: "left", title: "Left" }, { id: "center", title: "Center" }]} onChange={(align) => edit({ look: { logo: { align } } })} /></Row>
         <Row title="White plate" note="A white box behind the logo in a colored header"><Switch label="White plate" disabled={!can} on={logo.plate} onChange={(plate) => edit({ look: { logo: { plate } } })} /></Row>
       </More>
@@ -130,7 +130,7 @@ function Colors() {
       {row("header", "Header")}{row("button", "Button")}
       {pairs.length > 0 && <Pad className="flex flex-col gap-2">{pairs.map((p) => <Notice key={p} tone="amber" text={p} />)}</Pad>}
       <Pad className="flex flex-col gap-2"><span>Style of the header</span><Segmented label="Style of the header" disabled={!can} value={look.header} options={[{ id: "color", title: "In color" }, { id: "white", title: "White" }, { id: "banner", title: "With a banner" }]} onChange={(header) => edit({ look: { header } })} />
-        {look.header === "banner" && <div className="flex"><PictureTile picture="banner" title="Banner" /></div>}</Pad>
+        {look.header === "banner" && <div className="flex"><PictureTile picture="banner" title="Banner" short="Best at 1200 by 360 pixels" /></div>}</Pad>
       <Pad className="flex flex-col gap-2"><span>Corners</span><Segmented label="Corners" disabled={!can} value={String(look.corners) as (typeof CORNERS)[number]["id"]} options={[...CORNERS]} onChange={(c) => edit({ look: { corners: Number(c) as Look["corners"] } })} /></Pad>
       <More title="More colors" changed={rest}>{row("ink", "Text")}{row("paper", "Paper", "Behind the text")}{row("page", "Page", "Around the paper")}</More>
     </Card>
@@ -143,7 +143,7 @@ function Emails() {
     <Card title="Emails">
       <Pad className="flex flex-col gap-1.5"><Select label="Email to change" value={see.kind} options={EMAILS} title={(k) => EMAIL_NAMES[k].title} onChange={(kind) => show({ kind, medium: "email", end: false })} className="w-full" /><p className="text-meta text-fg-2">{EMAIL_NAMES[see.kind].note}</p></Pad>
       <EmailWords key={see.kind} kind={see.kind} />
-      <More title="Sign-off, postal address and social links" changed={differs(email, usualOf(now).email)}>
+      <More title="Sign-off, postal address and social links" changed={Boolean(email.signName || email.signRole || email.address || email.social.length)}>
         <Pad className="flex flex-col gap-1.5"><span>Sign-off</span><div className="flex flex-wrap gap-2"><Words label="Name in the sign-off" placeholder="Ann Lee" most={LIMITS.sign} value={email.signName} onChange={(signName) => edit({ look: { email: { signName } } }, end)} className="min-w-36 flex-1" /><Words label="Role in the sign-off" placeholder="Example Studio" most={LIMITS.sign} value={email.signRole} onChange={(signRole) => edit({ look: { email: { signRole } } }, end)} className="min-w-36 flex-1" /></div></Pad>
         <Pad className="flex flex-col gap-1.5"><span>Postal address</span><Words label="Postal address" rows={2} most={LIMITS.address} value={email.address} onChange={(address) => edit({ look: { email: { address } } }, end)} /></Pad>
         {(can || email.social.length > 0) && <SocialLinks />}

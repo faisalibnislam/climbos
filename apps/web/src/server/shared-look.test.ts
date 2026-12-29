@@ -33,6 +33,7 @@ const at = (name: string) => `https://store.invalid/${name}`;
 
 describe("the files of a look", () => {
   test("without a look a page gets what it always got", async () => { files.logo = Buffer.from("as it is"); expect(await brandOf({ ...plain, logo: at("logo") } as never)).toEqual({ company: "Airly & Co", color: "#ffe066", website: "airly.example", footer: "", logo: `data:image/png;base64,${Buffer.from("as it is").toString("base64")}` }); });
+  test("a logo for dark backgrounds comes along, also when nothing else was changed", async () => { const b = (await brandOf({ ...plain, logo: at("wide"), look: look({}), pictures: { wide: at("wide"), wideDark: at("banner") } } as never))!; expect(Object.keys(b.logos!).sort()).toEqual(["wide", "wideDark"]); expect(b.look).toBeTruthy(); });
   test("a logo comes no larger than it is shown, and is measured when nobody did", async () => {
     const b = (await brandOf({ ...plain, look: look({ logo: { height: 60 } }), pictures: { wide: at("wide"), square: at("banner"), banner: at("banner") } } as never))!;
     expect(Object.keys(b.logos!)).toEqual(["wide"]); const m = /^data:image\/webp;base64,(.+)$/.exec(b.logos!.wide!)!; expect(await sharp(Buffer.from(m[1]!, "base64")).metadata()).toMatchObject({ width: 1080, height: 180 }); expect(b.drawn!.wide).toEqual({ width: 1200, height: 200, shade: expect.stringMatching(/^#1020[23]/) });

@@ -57,6 +57,11 @@ test("a report shows its light or dark side whatever this screen uses, and a PDF
   expect(previewPage(html, { medium: "report", dark: true, end: false })).toContain(":root{color-scheme:dark!important}"); expect(previewPage(html, { medium: "report", dark: false, end: false })).toContain(":root{color-scheme:light!important}");
   const pdf = previewPage(html, { medium: "pdf", dark: true, end: false }); expect(pdf).toContain(":root{color-scheme:light!important}"); expect(pdf).toContain("@media all{p{color:red}}");
 });
+test("the side of each color is settled here, since WebKit goes by the screen and not by what the page says", () => {
+  const two = `<html><head><style>:root{--a:light-dark(#fff,color-mix(in oklab,var(--x,#1) 5%,#000));--b:light-dark(rgb(1,2,3), light-dark(#aaa,#bbb))}@media (prefers-color-scheme:dark){.x{color:red}}@media (prefers-color-scheme: light){.y{color:red}}</style></head><body>light-dark is a word</body></html>`;
+  const light = previewPage(two, { medium: "report", dark: false, end: false }), dark = previewPage(two, { medium: "report", dark: true, end: false });
+  expect(light).toContain("--a:#fff;--b:rgb(1,2,3)}@media (max-width:0px){.x{color:red}}@media (min-width:0px){.y"); expect(dark).toContain("--a:color-mix(in oklab,var(--x,#1) 5%,#000);--b:#bbb}@media (min-width:0px){.x{color:red}}@media (max-width:0px){.y"); expect(dark).toContain("light-dark is a word");
+});
 test("it opens at its end when the end is what changes", () => {
   const page = previewPage(html, { medium: "email", dark: false, end: true }); expect(page).toContain("column-reverse"); expect(page).toMatch(/<body style="margin:0"><div class="all"><p>Hi<\/p>.*<\/div><\/body>/); expect(previewPage(html, { medium: "email", dark: false, end: false })).not.toContain("column-reverse");
 });
