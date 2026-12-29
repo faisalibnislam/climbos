@@ -115,14 +115,16 @@ export function DeleteConfirm({ hosts, tests, onClose, onDone }: { hosts: string
   );
 }
 /** What can be done with one site, for its menu, and why the last thing didn't work. Viewers can only open it. */
-export function useSiteMenu(site: Pick<Site, "host" | "pinned" | "archived">, open: (sheet: "delete") => void, project = true): { items: Choice[]; error: string | null } {
+export function useSiteMenu(site: Pick<Site, "host" | "pinned" | "archived">, open: (sheet: "delete") => void, project = true, /** Opens the website's access. Left out where there is none to show. */ access?: () => void): { items: Choice[]; error: string | null } {
   const { team, role } = useApp(), router = useRouter(), { error, act } = useAct(), change = (part: { pinned?: boolean; archived?: boolean }) => void act(async () => { await call("projects.set", { team, hosts: [site.host], ...part }); refresh("projects.list", "projects.tests"); });
   const opens: Choice[] = project ? [{ title: "Open", icon: "globe", onClick: () => router.push(projectHref(site.host)) }] : [];
-  if (!spends(role)) return { items: opens, error };
+  const lets: Choice[] = access ? [{ title: "Site access…", icon: "key", onClick: access }] : [];
+  if (!spends(role)) return { items: [...opens, ...lets], error };
   return { error, items: [
     ...opens, ...(project ? [null] : []),
     { title: site.pinned ? "Unpin" : "Pin to top", icon: "star", onClick: () => change({ pinned: !site.pinned }) },
     { title: site.archived ? "Restore" : "Archive", icon: site.archived ? "arrow-up-from-bracket" : "circle-minus", onClick: () => change({ archived: !site.archived }) },
+    ...lets,
     null,
     { title: "Delete…", danger: true, onClick: () => open("delete") },
   ] };

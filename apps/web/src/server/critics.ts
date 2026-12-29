@@ -126,11 +126,11 @@ async function drawn(bytes: Uint8Array, n: number): Promise<Uint8Array> {
  * What the critics are given, with its screens by name. The page, its other pages and the rivals are read at once, in one request. One of the others that can't be read is named in the material and stops nothing. When the reader itself has
  * no time, the review stops before anybody was asked: trying again costs nothing.
  */
-async function gather(ask: ReviewAsk, picture: (name: string) => Promise<Uint8Array | null>, signal: AbortSignal): Promise<{ material: ReviewMaterial; jpegs: Map<string, Uint8Array> }> {
+async function gather(team: string, ask: ReviewAsk, picture: (name: string) => Promise<Uint8Array | null>, signal: AbortSignal): Promise<{ material: ReviewMaterial; jpegs: Map<string, Uint8Array> }> {
   const pages = pagesBeside(ask), rivals = ask.rivals ?? [], also = [...pages.map((url) => ({ url })), ...rivals.map((url) => ({ url, rival: true as const }))], jpegs = new Map<string, Uint8Array>(), bytes = (jpeg: string) => new Uint8Array(Buffer.from(jpeg, "base64"));
   let main: ReviewMaterial, got: PageRead[] = [];
   if (ask.kind === "page") {
-    const page = await readBy<Seen & { also?: PageRead[] }>({ url: ask.url, ...(also.length ? { also } : {}) }, "The page couldn’t be read. Try again in a minute.", signal);
+    const page = await readBy<Seen & { also?: PageRead[] }>({ url: ask.url, ...(also.length ? { also } : {}), team }, "The page couldn’t be read. Try again in a minute.", signal);
     main = { title: page.title, url: page.url, text: page.text, shots: page.shots.map(({ jpeg: _, ...s }) => s) }; got = page.also ?? [];
     for (const s of page.shots) jpegs.set(s.id, bytes(s.jpeg));
   } else {
@@ -138,7 +138,7 @@ async function gather(ask: ReviewAsk, picture: (name: string) => Promise<Uint8Ar
     // One after the other: a large picture takes a lot of memory while it is open.
     for (const [n, s] of main.shots.entries()) jpegs.set(s.id, await drawn((await picture(`U${n + 1}`)) ?? new Uint8Array(), n + 1));
     // A runner from before a release knows only pages of one's own and calls this no address.
-    if (also.length) got = (await readBy<{ also?: PageRead[] }>({ also }, "The pages couldn’t be read. Try again in a minute.", signal).catch((e: unknown) => { if (e instanceof CloudError && e.code === "invalid") return { also: [] }; throw e; })).also ?? [];
+    if (also.length) got = (await readBy<{ also?: PageRead[] }>({ also, team }, "The pages couldn’t be read. Try again in a minute.", signal).catch((e: unknown) => { if (e instanceof CloudError && e.code === "invalid") return { also: [] }; throw e; })).also ?? [];
   }
   const read = also.map(({ url }, n): PageRead => (got[n]?.asked === url ? got[n]! : { asked: url, error: "climbOS couldn’t read it this time." })), whole = addPages(main, read.slice(0, pages.length), read.slice(pages.length));
   for (const [name, jpeg] of whole.jpegs) jpegs.set(name, bytes(jpeg));
@@ -160,7 +160,7 @@ export async function runReview(who: Who, uuid: string, taken?: string): Promise
       material = JSON.parse(stored.material) as ReviewMaterial;
       await Promise.all(stored.shots.map(async (name) => { const jpeg = await picture(name); if (jpeg) pictures.set(name, jpeg); }));
     } else {
-      const got = await gather(ask, picture, signal), files: { name: string; file: string }[] = [];
+      const got = await gather(team, ask, picture, signal), files: { name: string; file: string }[] = [];
       material = got.material;
       await Promise.all([...got.jpegs].map(async ([name, jpeg]) => {
         const sent = await fetch(await cloud("reviews.uploadUrl", mine), { method: "POST", headers: { "content-type": "image/jpeg" }, body: jpeg as never, signal });

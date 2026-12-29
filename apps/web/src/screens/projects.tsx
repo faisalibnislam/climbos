@@ -11,7 +11,7 @@ import { newestOther, siteGrades } from "@climbos/cloud/same";
 import { Button, ButtonLink, Card, cx, Empty, Grade, Icon, IconButton, inlineLink, Menu, Notice, Pad, PADDED_FRAME, PageHeader, Row, Scroll, Search, Select, Sheet, Tabs, Tag, textLink, Waiting } from "@/ui/kit";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
 import { colorOf } from "@/lib/study";
-import { blank, draft, spends, useApp } from "./app";
+import { blank, draft, manages, spends, useApp } from "./app";
 import { AgreementCard } from "./agreement-card";
 import { useSets } from "./sets";
 import { Dashboard } from "./projects-dashboard";
@@ -22,9 +22,11 @@ import { ReportCard } from "./latest-report";
 import { ProblemItem, useMarked } from "./problem-item";
 import { SiteTests } from "./site-tests";
 import { startIn } from "@/lib/home";
+import { projectHref } from "@/lib/where";
 import { called } from "@/lib/called";
 import { isNamed } from "@climbos/cloud/named";
 import { RenameProject } from "./rename-project";
+import { endingSoon, SiteAccess, startOf } from "./site-access";
 import { SORTS, type Sort, SORT_NAME, sortSites, useSort, Trend, DeleteConfirm, useSiteMenu, useNewTest, Columns, SiteRow, type Test, GRADES, type GradeFilter, FEW } from "./project-bits";
 
 export * from "./project-bits";
@@ -93,8 +95,9 @@ export function Projects() {
 export const websiteGrades = siteGrades;
 export function Project({ host }: { host: string }) {
   const { team } = useApp(), { data, error } = useData("projects.tests", { team, host }, 10_000), { data: list } = useData("projects.list", { team });
-  const [sheet, setSheet] = useState<"delete" | "preview" | "rename" | null>(null), router = useRouter(), start = useNewTest(), site = list?.find((s) => s.host === data?.host), { role } = useApp();
-  const { items, error: failed } = useSiteMenu({ host: data?.host ?? host, pinned: data?.pinned ?? false, archived: data?.archived ?? false }, setSheet, false);
+  const q = useSearchParams(), [asked] = useState(() => startOf(q)), [sheet, setSheet] = useState<"delete" | "preview" | "rename" | "access" | null>(asked ? "access" : null), router = useRouter(), start = useNewTest(), site = list?.find((s) => s.host === data?.host), { role } = useApp();
+  const { items, error: failed } = useSiteMenu({ host: data?.host ?? host, pinned: data?.pinned ?? false, archived: data?.archived ?? false }, setSheet, false, data && data.project === null && !data.competitor ? () => setSheet("access") : undefined);
+  const own = Boolean(data) && data!.project === null && !data!.competitor, { data: pass } = useData("passes.get", own ? { team, host: data!.host } : null), ends = endingSoon(pass);
   const graded = websiteGrades(data?.tests ?? []), newest = data?.competitor ? undefined : newestOther(data?.tests ?? []), report = newest ? { ...newest, subject: newest.subject! } : null;
   if (error) return <Empty fill icon="circle-exclamation" title="This project can’t be opened" text={error.message}><ButtonLink href="/app/projects">All projects</ButtonLink></Empty>;
   if (!data) return <div className="p-gutter"><Waiting text="Opening the project" /></div>;
@@ -109,11 +112,13 @@ export function Project({ host }: { host: string }) {
   return (
     <>
       {sheet === "rename" && data.project !== null && <RenameProject host={data.host} name={data.project} onClose={() => setSheet(null)} />}
+      {sheet === "access" && own && <SiteAccess host={data.host} start={asked ?? undefined} onClose={() => { setSheet(null); if (asked) router.replace(projectHref(data.host)); }} />}
       {sheet === "preview" && <PreviewSheet live={`https://${data.host}`} onClose={() => setSheet(null)} />}
       <div className="relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto">
         <WebsiteTop host={data.host} about={data.about} graded={graded} move={data.move} report={report} elsewhere={Boolean(data.tests[0]?.subject)} running={running} tags={tags} actions={actions} />
         <div className={cx("mx-auto flex w-full flex-col gap-8 pb-28 pt-7", PADDED_FRAME)}>
           {failed && <Notice text={failed} />}
+          {ends && <Notice tone="amber" text={ends}>{manages(role) && <Button size="small" onClick={() => setSheet("access")}>Set up new access</Button>}</Notice>}
           {report && <ReportCard host={data.host} report={report} />}
           {!data.competitor && <OpenProblems host={data.host} quiet={report !== null || Boolean(data.tests[0]?.subject)} />}
           <SiteTests tests={data.tests} more={data.more} note={site?.nextAt ? <>The next scheduled test is on {day(site.nextAt)}. <Link href="/app/schedules" className={inlineLink}>Schedules</Link></> : undefined} />

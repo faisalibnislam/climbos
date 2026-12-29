@@ -12,7 +12,7 @@ export const metadata = meta("/docs");
 
 const link = "rounded-tiny text-sage underline underline-offset-2 hover:text-fg";
 /** What is met part by part has a section only while it can be started. */
-const SECTIONS = () => [["keys", "API keys"], ["tests", "Tests"], ["subject", "Emails, ads and documents"], ...(partsOpen() ? [["parts", "Writing, video, sound and ideas"]] : []), ["result", "The result"], ["problems", "Problems and retests"], ["critics", "Marketing critics"], ["desk", "Desk tools"], ["compare", "Comparisons"], ["reports", "Reports and links"], ["errors", "Errors and limits"], ["webhooks", "Webhooks"], ["requests", "Audit requests"], ["mcp", "Chat apps (MCP)"], ["oauth", "Let your users connect"]] as [string, string][];
+const SECTIONS = () => [["keys", "API keys"], ["tests", "Tests"], ["subject", "Emails, ads and documents"], ...(partsOpen() ? [["parts", "Writing, video, sound and ideas"]] : []), ["result", "The result"], ["problems", "Problems and retests"], ["critics", "Marketing critics"], ["desk", "Desk tools"], ["compare", "Comparisons"], ["reports", "Reports and links"], ["errors", "Errors and limits"], ["access", "Sites that turn climbOS away"], ["webhooks", "Webhooks"], ["requests", "Audit requests"], ["mcp", "Chat apps (MCP)"], ["oauth", "Let your users connect"]] as [string, string][];
 
 /** Someone signed in whose team is let in reads it before it is public. */
 async function letIn() {
@@ -172,6 +172,7 @@ export default async function Docs() {
     }
   }
 }`}</Code>
+          <P>When a website’s own firewall or shop keeps climbOS out, the test fails with <C>"failure_code": "site_refused"</C> in its <C>result</C>, the address in <C>refused_at</C> and a sentence for people in <C>failure</C>. Starting it again changes nothing until <a href="#access" className={link}>whoever runs the site</a> lets climbOS in.</P>
           <P>A website test also has what keeps people from going on, by how many said it, and what they expected at the first screen but didn’t find. Neither counts toward the score, and older tests don’t have them.</P>
           <Code label="What stops people, and what they expected">{shown(STOPS_EXAMPLE)}</Code>
           <P>Visitors are simulations. Show your own readers that too: they find problems well and predict sales badly.</P>
@@ -331,6 +332,16 @@ export default async function Docs() {
             ["429", <>Too many requests. Wait for the number of seconds in <C>Retry-After</C></>], ["500, 503", "A problem on our side. Try again"],
           ]} />
           <P>Each key may make 120 requests a minute. A team can have 2 tests running in the cloud, 20 waiting and 100 a day.</P>
+        </Section>
+
+        <Section id="access" title="Sites that turn climbOS away">
+          <P>Some firewalls and shops show automated visits a check for robots. climbOS doesn’t get around one. Whoever runs the website can make a key that lets its visits in, and an owner or admin of the team puts it in climbOS: open the website’s project, then <strong className="font-medium">Site access</strong> in its menu.</P>
+          <Table head={["The site runs on", "The key"]} rows={[
+            ["Shopify", <>A signature from the store’s admin: Online Store, Preferences, Crawler access, Create signature. It lasts up to 90 days and can’t be renewed. See <a className={link} href="https://help.shopify.com/en/manual/promoting-marketing/seo/crawling-your-store">Shopify’s guide</a></>],
+            ["Cloudflare", <>A header that climbOS makes up, in a custom rule with the action Skip. Bot Fight Mode on the free plan can’t be skipped. See <a className={link} href="https://developers.cloudflare.com/waf/custom-rules/skip/">Cloudflare’s guide</a></>],
+            ["Vercel", <>The same header, in a firewall rule with the action Bypass. See <a className={link} href="https://vercel.com/docs/vercel-firewall/vercel-waf/custom-rules">Vercel’s guide</a></>],
+          ]} />
+          <P>A key works for one address and is sent to that one only, over https. It is kept encrypted, and neither the app nor the API ever shows it again.</P>
         </Section>
 
         <Section id="webhooks" title="Webhooks">

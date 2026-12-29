@@ -21,7 +21,7 @@ export type Desk<Ask extends object, Material, Body> = {
   /** What Claude likely costs for this many letters, in dollars, and in how many requests. */
   cost(use: ModelUse, letters: number): { dollars: number; requests: number };
   /** Fetches what it reads, such as web pages. It is kept, so another try doesn't fetch it again. Only for a tool whose `read` gives no material. */
-  gather?(ask: Ask, signal: AbortSignal): Promise<Material>;
+  gather?(ask: Ask, signal: AbortSignal, team: string): Promise<Material>;
   run(o: { brain: Brain; use: ModelUse; ask: Ask; material: Material; signal: AbortSignal }): Promise<Body>;
   /** What the lists say of it, in a line. */
   first(body: Body): string;
