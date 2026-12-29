@@ -6,8 +6,9 @@ import { webkit, type Browser as Engine, type BrowserContext, type Frame, type P
 import sharp from "sharp";
 import { calm } from "./calm.ts";
 import { Ears, LISTENS } from "./heard.ts";
-import { cookiesFrom, TooLarge, type Proxy } from "./net.ts";
-import { CLOSED_PAGE, FORM_PAGE, noForms, NOT_SENT, onward, type Manners, type Said } from "./polite.ts";
+import { cookiesFrom, NoRoom, TooLarge, type Proxy } from "./net.ts";
+import { CLOSED_PAGE, FORM_PAGE, LEFT_OUT_PAGE, noForms, NOT_SENT, onward, type Manners, type Said } from "./polite.ts";
+import { MOST, PastPortion, Portion, type Turn } from "./portion.ts";
 
 export { differs };
 const s = scripts;
@@ -16,8 +17,8 @@ const clean = <T>(v: T): T => (typeof v === "string" ? noHalves(v) : Array.isArr
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Two of the reasons why a page didn't open. A battle tells buyers the second in place of the first. */
 export const PRIVATE = "The address is on a private network, which climbOS can’t open.", NO_ANSWER = "The server couldn’t be reached.";
-/** The most a page of a site that isn't the team's own may send the runner, in bytes. The page of a real website is far under it. */
-const MOST_PAGE = 20_000_000, TOO_LARGE = "This page is over 20 MB, so climbOS stopped loading it.";
+/** Said of a page of a site that isn't the team's own, when it sends the runner more than MOST.document. The page of a real website is far under it. */
+const TOO_LARGE = "This page is over 20 MB, so climbOS stopped loading it.";
 export class CannotOpen extends Error { constructor(readonly why: string) { super(`The website didn’t open. ${why}`); this.name = "CannotOpen"; } }
 
 /** An engine script that asks for the element with the focus, asking inside components (open shadow roots) too. Without one it is the same element. */
@@ -187,6 +188,8 @@ export class CloudBrowser implements Browser {
   private closed = false;
   /** Ends what is still being read for a page once the visit is over. */
   private reads = new AbortController();
+  /** What is read for it on a site that isn't the team's own. */
+  private portion = new Portion(this.reads.signal);
   /** In a battle, the page was on its way to another website. This one stays as it is until whoever has the browser moves on. */
   away = false;
   /** The last page that stood on the screen. On the way to another website a redirect of this one can come after it. */
@@ -247,14 +250,29 @@ export class CloudBrowser implements Browser {
     if (main) { this.said = "yes"; this.going = false; }
     if (r.method() !== "GET" || new URL(url).search === NOT_SENT) { this.hops = 0; return await show(FORM_PAGE); }
     if (!main && !sameSite(url, this.tab.url())) return await route.continue();
-    const said = await manners.may(url);
+    const turn = await this.portion.turn(main).catch((e: unknown) => {
+      if (main && e instanceof DOMException && e.name === "TimeoutError") { this.loadError = this.explain(url, "time"); this.explained = r; }
+      return e instanceof PastPortion ? "left out" : null;
+    });
+    if (!turn || turn === "left out") return await (turn ? show(LEFT_OUT_PAGE) : route.abort("failed"));
+    // Until the browser has it, it counts as held here.
+    try { await this.fetched(route, manners, turn, main, show); } finally { turn.over(); }
+  }
+  private async fetched(route: Route, manners: Rules, turn: Turn, main: boolean, show: (body: string) => Promise<void>) {
+    const r = route.request(), url = r.url(), said = await manners.may(url, turn.signal).catch(() => null);
+    if (said === null) return await route.abort("failed");
     if (main) this.said = said;
     if (said !== "yes") { this.hops = 0; return await show(CLOSED_PAGE); }
     let answer;
     try {
       const had = (await this.context.cookies(url)).map((c) => `${c.name}=${c.value}`).join("; ");
-      answer = await this.proxy.page(url, { headers: { ...r.headers(), ...(had ? { cookie: had } : {}), "accept-language": this.speaks }, most: MOST_PAGE, seconds: 45, signal: this.reads.signal });
-    } catch (e) { if (main) { this.loadError = e instanceof TooLarge ? TOO_LARGE : this.explain(url, e instanceof Error ? e.message : ""); this.explained = r; } return await route.abort("failed"); }
+      answer = await this.proxy.page(url, { headers: { ...r.headers(), ...(had ? { cookie: had } : {}), "accept-language": this.speaks }, most: MOST.document, seconds: 45, signal: turn.signal, took: turn.took });
+    } catch (e) {
+      if (!main && (e instanceof TooLarge || e instanceof NoRoom)) return await show(LEFT_OUT_PAGE);
+      // One given up for the next page says nothing about the site.
+      if (main && !turn.signal.aborted) { this.loadError = e instanceof TooLarge ? TOO_LARGE : this.explain(url, e instanceof Error ? e.message : ""); this.explained = r; }
+      return await route.abort("failed");
+    }
     // One at a time: a cookie the browser won't take is no reason to lose the others.
     for (const c of cookiesFrom(url, answer.cookies)) await this.context.addCookies([c]).catch(() => {});
     // Its firewall asks for proof of a person. That is a no to climbOS, so the check isn't run: one that clears by itself can leave a page with half of its parts, which nobody else would see.

@@ -116,17 +116,19 @@ const portAllowed = (port: number) => port === 80 || port === 443 || (port >= 10
 
 /** `check` refuses a private address without asking the browser, because WebKit on a Mac sometimes skips its proxy for localhost. */
 export type Proxy = { url: string; refused: Set<string>; check(host: string): Promise<void>; /** Reads one page itself, under the same rules. */ page(url: string, o: Asked): Promise<Sent>; close(): Promise<void> };
-/** What is asked of a site for one page: the browser's own headers, and the most it may send back, in bytes and in seconds. */
-export type Asked = { headers: Record<string, string>; most: number; seconds: number; signal?: AbortSignal };
+/** What is asked of a site for one page: the browser's own headers, and the most it may send back, in bytes and in seconds. `took` hears of every part as it comes, and says false when there is no room for it. */
+export type Asked = { headers: Record<string, string>; most: number; seconds: number; signal?: AbortSignal; took?: (bytes: number) => boolean };
 /** What a site sent for it, unpacked. A redirect comes without its body. */
 export type Sent = { status: number; headers: Record<string, string>; cookies: string[]; body: Buffer };
 /** The site sends more than was asked for. */
 export class TooLarge extends Error {}
+/** There is no room for it beside what else is being read. */
+export class NoRoom extends Error {}
 /**
  * Asks a site for one page and stops at `most` bytes, counted as they are unpacked, so a stranger's server never decides how much memory the runner needs.
  * Playwright's own `route.fetch` holds the whole answer before anyone can look at it.
  */
-async function readPage(address: string, { headers, most, seconds, signal: stop }: Asked, reach: Reach): Promise<Sent> {
+async function readPage(address: string, { headers, most, seconds, signal: stop, took }: Asked, reach: Reach): Promise<Sent> {
   return await within(seconds, stop, async (signal) => {
     const url = new URL(address), secure = url.protocol === "https:", host = url.hostname.replace(/^\[|\]$/g, ""), port = Number(url.port || (secure ? 443 : 80));
     if (!/^https?:$/.test(url.protocol) || !portAllowed(port)) throw new NotOpened();
@@ -136,14 +138,14 @@ async function readPage(address: string, { headers, most, seconds, signal: stop 
       const r = (secure ? https : http).request({ createConnection: () => socket, method: "GET", path: url.pathname + url.search, headers: { accept: "*/*", ...headers, "accept-encoding": "gzip,deflate,br", host: url.host }, signal }, (a) => {
         const status = a.statusCode ?? 0, cookies = a.headers["set-cookie"] ?? [], body: Buffer[] = [];
         let size = 0, packed = 0;
-        const end = () => { done({ status, headers: Object.fromEntries(Object.entries(a.headers).map(([k, v]) => [k, Array.isArray(v) ? v.join("\n") : String(v)])), cookies, body: Buffer.concat(body) }); r.destroy(); };
+        const end = () => { done({ status, headers: Object.fromEntries(Object.entries(a.headers).map(([k, v]) => [k, Array.isArray(v) ? v.join("\n") : String(v)])), cookies, body: Buffer.concat(body) }); body.length = 0; r.destroy(); };
         const refuse = (e: Error) => { fail(e); r.destroy(); };
         if (status >= 300 && status < 400) return end();
         if (Number(a.headers["content-length"]) > most) return refuse(new TooLarge());
         const way = a.headers["content-encoding"]?.toLowerCase(), some = { flush: constants.Z_SYNC_FLUSH, finishFlush: constants.Z_SYNC_FLUSH }, brotli = { flush: constants.BROTLI_OPERATION_FLUSH, finishFlush: constants.BROTLI_OPERATION_FLUSH };
         const unpack = way === "gzip" || way === "x-gzip" ? createGunzip(some) : way === "br" ? createBrotliDecompress(brotli) : way === "deflate" ? createInflate() : null, from = unpack ?? a;
         a.on("error", fail).on("aborted", () => fail(new Error("The site ended its answer halfway.")));
-        from.on("data", (p: Buffer) => { size += p.length; if (size > most) { body.length = 0; unpack?.destroy(); return refuse(new TooLarge()); } body.push(p); }).on("end", end);
+        from.on("data", (p: Buffer) => { size += p.length; const room = took?.(p.length) ?? true; if (size > most || !room) { body.length = 0; unpack?.destroy(); return refuse(size > most ? new TooLarge() : new NoRoom()); } body.push(p); }).on("end", end);
         // Nothing at all, though it is called packed, is an empty page.
         if (unpack) { unpack.on("error", (e) => (packed ? refuse(e) : end())); a.on("data", (p: Buffer) => { packed += p.length; }).pipe(unpack); }
       });

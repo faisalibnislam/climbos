@@ -8,6 +8,8 @@ import { fetchText, until, type Reach } from "./net.ts";
 export const UNSURE = "climbOS couldn’t read this site’s robots.txt, so it didn’t test it.";
 
 export type Said = "yes" | "no" | "unknown";
+/** The most sites whose robots.txt is kept, each up to half a megabyte. A stranger's page can name as many of its own as it likes, and the oldest is then asked for again. */
+const MOST_SITES = 60;
 /** Reads each site's robots.txt once and answers for its pages. One for a whole test. */
 export class Manners {
   private sites = new Map<string, ReturnType<typeof fetchText>>();
@@ -19,6 +21,7 @@ export class Manners {
     const url = new URL(address);
     if (!/^https?:$/.test(url.protocol) || url.pathname === "/robots.txt") return "yes";
     let answer = this.sites.get(url.origin);
+    if (!answer && this.sites.size >= MOST_SITES) this.sites.delete(this.sites.keys().next().value!);
     if (!answer) this.sites.set(url.origin, (answer = fetchText(`${url.origin}/robots.txt`, text.agents.desktop, { ...this.reach, may: undefined }, 500_000, this.seconds)));
     return robotsSay(await until(signal, answer), url.pathname + url.search);
   }
@@ -35,6 +38,8 @@ export const NOT_SENT = "?climbos=form-not-sent";
 const page = (title: string, words: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><style>body{font:18px/1.5 system-ui,sans-serif;max-width:560px;margin:80px auto;padding:0 20px;color:#1d1f23}</style></head><body><p>${words}</p></body></html>`;
 export const CLOSED_PAGE = page(CLOSED_TITLE, "The study doesn’t open this page. Go back to go on.");
 export const FORM_PAGE = page("Not sent by the study", "The study doesn’t send forms on this website. Go back to go on.");
+/** In place of a page inside a page that there was no room for. Without it a visitor would hold an empty box against the site. */
+export const LEFT_OUT_PAGE = page("Not loaded by the study", "The study didn’t load this part, because the page around it sends too much.");
 /** WebKit can't be handed a redirect, so a page of one line goes on to where it leads. Each address on the way is then asked about like any other. */
 export const onward = (to: string) => `<!doctype html><meta charset="utf-8"><script>location.replace(${JSON.stringify(to).replaceAll("<", "\\u003c")})</script>`;
 
