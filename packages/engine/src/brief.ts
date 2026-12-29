@@ -26,6 +26,8 @@ type Line = { text: string; page: number; quote: string };
 const line = (title: string, asks: string) => object({ text: string(`${title}. ${asks}. An empty string when the pages don't say`), page: integer("The number of the page it comes from, or 0"), quote: string("The exact words of that page, or an empty string") });
 const ANSWER = object(Object.fromEntries(BRIEF.map((p) => [p.id, line(p.title, p.asks)])));
 
+/** Pages as material, each under its number. */
+export const numbered = (pages: readonly SitePage[]) => `<material>\n${pages.map((p, n) => `PAGE ${n + 1}: ${outside(p.url)}\nTitle: ${outside(p.title)}\n${outside(p.text)}`).join("\n\n---\n\n")}\n</material>`;
 /** The figures of a text, without the commas of thousands. */
 export const figuresIn = (t: string) => (t.match(/\d+(?:[.,]\d+)*/g) ?? []).map((n) => n.replace(/,(?=\d{3}(?!\d))/g, ""));
 /** At most this many letters, ending with a whole word. */
@@ -40,8 +42,7 @@ export function provenPart(l: Line, pages: readonly SitePage[]): Drafted | null 
 
 export async function draftBrief(brain: Brain, model: string, pages: readonly SitePage[], signal: AbortSignal): Promise<Draft> {
   const read = pages.slice(0, BRIEF_PAGES).map((p) => ({ ...p, text: cutUnits(p.text, MOST_EACH) }));
-  const words = read.map((p, n) => `PAGE ${n + 1}: ${outside(p.url)}\nTitle: ${outside(p.title)}\n${outside(p.text)}`).join("\n\n---\n\n");
-  return await askedOf<Record<BriefId, Line>, Draft>(brain, { model, job: "prepare", system: RULES, content: [textBlock(`<material>\n${words}\n</material>`)], schema: ANSWER, effort: "low" }, (v) => {
+  return await askedOf<Record<BriefId, Line>, Draft>(brain, { model, job: "prepare", system: RULES, content: [textBlock(numbered(read))], schema: ANSWER, effort: "low" }, (v) => {
     const draft = Object.fromEntries(BRIEF.flatMap(({ id }) => { const p = provenPart(v[id], read); return p ? [[id, p]] : []; })) as Draft;
     return Object.keys(draft).length ? { value: draft } : { why: "none of its parts has words that stand on the page it names. Copy them letter for letter and give the number of that page." };
   }, signal);

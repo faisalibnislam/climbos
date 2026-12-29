@@ -5,7 +5,7 @@
   "type": "module",
   "sideEffects": false,
   "license": "AGPL-3.0-or-later",
-  "exports": { ".": "./src/index.ts", "./spamWords": "./src/spamWords.ts", "./world": "./src/world.ts", "./media": "./src/media.ts", "./claude": "./src/claude.ts", "./itself": "./src/itself.ts", "./brief-parts": "./src/brief-parts.ts", "./desk-parts": "./src/desk-parts.ts", "./shared/*": "./shared/*" },
+  "exports": { ".": "./src/index.ts", "./spamWords": "./src/spamWords.ts", "./world": "./src/world.ts", "./media": "./src/media.ts", "./claude": "./src/claude.ts", "./itself": "./src/itself.ts", "./brief-parts": "./src/brief-parts.ts", "./desk-parts": "./src/desk-parts.ts", "./robots": "./src/robots.ts", "./shared/*": "./shared/*" },
   "scripts": { "typecheck": "tsc --noEmit", "test": "vitest run" },
   "devDependencies": { "@types/node": "20.19.43", "typescript": "5.9.3", "vitest": "5.1.2" }
 }

@@ -106,3 +106,5 @@ export * from "./brief.ts";
 export * from "./desk-parts.ts";
 export * from "./page-frame.ts";
 export * from "./voice.ts";
+export * from "./robots.ts";
+export * from "./searchCheck.ts";
