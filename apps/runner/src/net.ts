@@ -237,24 +237,27 @@ export async function linkStatus(address: string, agent: string, reach: Reach = 
   return 0;
 }
 
+export type Fetched = { status: number; headers: Record<string, string>; text: string; /** Where it ended up. */ url: string; /** The addresses that sent it on. */ hops: { url: string; status: number }[]; /** False when it had more than `most` bytes. */ whole: boolean; /** Each X-Robots-Tag line by itself. */ tags: string[] };
 /** A page as the server sends it, before any script runs. Follows redirects and checks every hop. Null without an answer, or without a whole one after `seconds`. */
-export async function fetchText(address: string, agent: string, reach: Reach = {}, most = 2_000_000, seconds = MOST_SECONDS): Promise<{ status: number; headers: Record<string, string>; text: string } | null> {
+export async function fetchText(address: string, agent: string, reach: Reach = {}, most = 2_000_000, seconds = MOST_SECONDS): Promise<Fetched | null> {
   return await within(seconds, reach.signal, async (signal) => {
     let url = new URL(address);
+    const passed: Fetched["hops"] = [];
     for (let hops = 0; hops < 8; hops++) {
       await welcome(url, reach);
       const port = Number(url.port || (url.protocol === "https:" ? 443 : 80));
       if (!/^https?:$/.test(url.protocol) || !portAllowed(port)) return null;
       const to = await answering(await resolve(url.hostname, reach), port, reach);
-      const at = url, answer = await new Promise<{ status: number; next?: string; headers: Record<string, string>; text: string }>((done, fail) => {
+      const at = url, answer = await new Promise<Fetched & { next?: string }>((done, fail) => {
         const r = (at.protocol === "https:" ? https : http).request({ host: to!.address, family: to!.family, port, method: "GET", path: at.pathname + at.search, servername: net.isIP(at.hostname) ? undefined : at.hostname, headers: { host: at.host, "user-agent": agent, accept: "text/html,*/*", "accept-encoding": "identity" }, timeout: 15_000, signal }, (a) => {
           const parts: Buffer[] = []; let size = 0;
-          const end = () => done({ status: a.statusCode ?? 0, next: a.headers.location, headers: Object.fromEntries(Object.entries(a.headers).map(([k, v]) => [k, String(v)])), text: Buffer.concat(parts).toString("utf8") });
+          const end = () => done({ url: at.href, hops: passed, whole: size <= most, tags: a.headersDistinct["x-robots-tag"] ?? [], status: a.statusCode ?? 0, next: a.headers.location, headers: Object.fromEntries(Object.entries(a.headers).map(([k, v]) => [k, String(v)])), text: Buffer.concat(parts).toString("utf8") });
           a.on("data", (p: Buffer) => { size += p.length; parts.push(p); if (size > most) { a.destroy(); end(); } }).on("end", end).on("error", fail);
         });
         r.on("timeout", () => r.destroy(new Error("Timed out"))).on("error", fail).end();
       });
       if (answer.status < 300 || answer.status >= 400 || !answer.next) return answer;
+      passed.push({ url: at.href, status: answer.status });
       url = new URL(answer.next, at);
     }
     return null;

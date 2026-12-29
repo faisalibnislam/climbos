@@ -1,11 +1,12 @@
-// Reads websites for Marketing critics. A few pages in words alone, for a business brief. And one look at one page, for a review: its words and a few screens, on a computer and then on a phone. It is opened once on each, like by anyone, and nothing on it is pressed.
+// Reads websites for Marketing critics and for Search check (site-check.ts). A few pages in words alone, for a business brief. And one look at one page, for a review: its words and a few screens, on a computer and then on a phone. It is opened once on each, like by anyone, and nothing on it is pressed.
 // The same proxy, the same refusal of private addresses and the same line for memory as a visit.
-import { BRIEF_PAGES, pagesToVisit, sameSite, webAddress, type Link, type SitePage } from "@climbos/engine";
+import { BRIEF_PAGES, pagesToVisit, sameSite, webAddress, type Link, type SitePage, type SiteSeen } from "@climbos/engine";
 import type { Browser as Engine } from "playwright";
 import { pastCheck } from "./audit.ts";
 import { CannotOpen, CloudBrowser, launch } from "./browser.ts";
 import { doors, type Doors } from "./doors.ts";
-import type { Proxy } from "./net.ts";
+import type { Proxy, Reach } from "./net.ts";
+import { readSite, tellingFirst } from "./site-check.ts";
 
 export type PageSeen = { url: string; title: string; text: string; shots: { id: string; device: "desktop" | "phone"; at: "top" | "down"; /** Base64. */ jpeg: string }[] };
 export class LookError extends Error { constructor(readonly code: "busy" | "invalid" | "closed" | "late", message: string) { super(message); } }
@@ -13,14 +14,10 @@ export class LookError extends Error { constructor(readonly code: "busy" | "inva
 const SCREENS = { desktop: 3, phone: 2 } as const, MOST_TEXT = 60_000, LONGEST = 100_000;
 
 const answered = (b: CloudBrowser) => { if (b.status >= 400) throw new CannotOpen(b.status === 403 || b.status === 429 ? `The server refused the visit (error ${b.status}). It may block automated browsers.` : `The server answered with error ${b.status}.`); };
-/** Pages that say the most about a business. */
-const TELLING = /about|our-?story|who-?we|pricing|prices|plans|faq|help|how-?it|why|reviews|testimonials|customers|shipping|returns/i;
-/** The menu's links first, and before those whatever is about the business. */
-const tellingFirst = (links: Link[]) => { const telling = (l: Link) => { try { return TELLING.test(`${new URL(l.href).pathname} ${l.text}`); } catch { return false; } }; return [...links.filter(telling).map((l) => ({ ...l, nav: true })), ...links.filter((l) => !telling(l))]; };
 
 export class Looks {
   private now = 0;
-  constructor(private proxy: Proxy, private o: { most?: number; start?: () => Promise<Engine>; doors?: Doors; longest?: number } = {}) {}
+  constructor(private proxy: Proxy, private o: { most?: number; start?: () => Promise<Engine>; doors?: Doors; longest?: number; /** What may be fetched without a browser. */ reach?: Reach } = {}) {}
   get count() { return this.now; }
   /** Up to `most` pages of a website, in words. One that doesn't open is passed over, except the first. */
   site(address: string, most: number): Promise<SitePage[]> {
@@ -42,6 +39,10 @@ export class Looks {
         return pages;
       } finally { await b?.close().catch(() => {}); place.leave(); }
     });
+  }
+  /** What search engines and AI assistants meet on a website: its robots.txt, and up to five pages as they are sent and as they are drawn. */
+  check(address: string): Promise<SiteSeen> {
+    return this.inside(address, (url, engine, late) => readSite({ url, engine, late, proxy: this.proxy, reach: this.o.reach ?? {}, doors: this.o.doors ?? doors, longest: this.o.longest ?? LONGEST }));
   }
   page(address: string): Promise<PageSeen> {
     return this.inside(address, (url, engine, late) => this.look(url, engine, late));
