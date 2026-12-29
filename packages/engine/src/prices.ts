@@ -89,8 +89,8 @@ export const estimateQuestion = (id: string) => estimateText(id, 4000, 300);
  * A rough cost in dollars of a review by the marketing critics, and how many requests it makes. The first critic brings the material to Claude, at a quarter over the usual price, and the others find it in the cache.
  * The chair reads the text and everybody's answers, and no screens. The figures are guesses until real reviews were made.
  */
-export function estimateReview(use: Pick<ModelUse, "check" | "report">, { seats, letters, shots }: { seats: number; letters: number; shots: number }): { dollars: number; requests: number } {
-  const text = Math.min(letters, 24_000) / READING.letters, material = 700 + text + shots * 1500, own = 250, answer = 1500, of = (id: string, u: Partial<Usage>) => dollars(id, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, ...u });
+export function estimateReview(use: Pick<ModelUse, "check" | "report">, { seats, letters, shots, pages = 0, rivals = 0, pictures = 0 }: { seats: number; letters: number; shots: number; /** The owner's other pages, the one a text leads to included. Each has a usual page's words and one screen. */ pages?: number; /** Rivals' pages, which are cut shorter and which the chair doesn't read. */ rivals?: number; /** Pictures somebody added, which are larger than a screen. */ pictures?: number }): { dollars: number; requests: number } {
+  const text = (Math.min(letters, 24_000) + pages * 6000) / READING.letters, material = 700 + text + (rivals * 5000) / READING.letters + (shots + pages + rivals) * 1500 + pictures * 2500, own = 250, answer = 1500, of = (id: string, u: Partial<Usage>) => dollars(id, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, ...u });
   return { dollars: of(use.check, { input: own, cacheWrite: material, output: answer }) + (seats - 1) * of(use.check, { input: own, cacheRead: material, output: answer }) + of(use.report, { input: 700 + text + seats * 1000, output: 1800 }), requests: seats + 1 };
 }
 /** A rough cost in dollars of one request of a desk tool: its rules, the letters it reads and the tokens it writes. A guess until real ones were made. */

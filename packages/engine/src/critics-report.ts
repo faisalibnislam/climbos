@@ -1,5 +1,5 @@
 // A review by the marketing critics as one page: for a PDF, a file and a shared link. No scripts, nothing fetched.
-import { criticOf, type CriticPoint, type Review } from "./critics.ts";
+import { criticOf, pageSaid, shortAddress, type CriticPoint, type Review, type ReviewMaterial, type Shot } from "./critics.ts";
 import { escapeHtml as e, plural } from "./figures.ts";
 import { framedPage, pageDay, pageFirst, pagePart as section, pagePartOf, type PageOptions } from "./page-frame.ts";
 
@@ -12,21 +12,28 @@ const css = `.cr-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
 @media(max-width:720px){.cr-two{grid-template-columns:minmax(0,1fr)}}`;
 
 /** What was reviewed, in a few words. */
-export const reviewedWhat = (r: Pick<Review, "ask">): string => (r.ask.kind === "page" ? "Web page" : r.ask.kind === "question" ? "Question" : { email: "Email", ad: "Ad", post: "Post", other: "Text" }[r.ask.form]);
+export const reviewedWhat = (r: Pick<Review, "ask">): string => (r.ask.kind === "page" ? "Web page" : r.ask.kind === "question" ? "Question" : r.ask.kind === "picture" ? { ad: "Ad in pictures", post: "Post in pictures", other: "Pictures" }[r.ask.form] : { email: "Email", ad: "Ad", post: "Post", other: "Text" }[r.ask.form]);
+/** What a screen or a picture is called: "Screen 3", "Picture 1". */
+export const shotName = (s: Pick<Shot, "id" | "device">) => `${s.device === "picture" ? "Picture" : "Screen"} ${s.id.slice(1)}`;
+/** The same with the page it is of and what it was seen on: "Screen 6, example.com/prices, computer". */
+export const shotSaid = (s: Shot, m: Partial<ReviewMaterial>) => [shotName(s), ...(s.of ? [pageSaid(m, s.of) ?? []].flat() : []), ...(s.device === "picture" ? [] : [s.device === "phone" ? "phone" : "computer"])].join(", ");
 const title = (id: string) => criticOf(id)?.title ?? id;
 /** Who says it: the portrait when there is one, the name and the field. */
 const who = (id: string, o: CriticsOptions) => { const src = o.face?.(id); return `<span class=cr-who>${src ? `<img alt="" class=cr-face src="${e(src)}">` : ""}<span>${e(criticOf(id)?.name ?? id)}${criticOf(id) ? `<small>${e(title(id))}</small>` : ""}</span></span>`; };
-const points = (all: readonly CriticPoint[]) => all.map((p) => `<div class=cr-point><h3>${e(p.title)}<span class=cr-kind>${p.kind === "keep" ? "Keep" : "Change"}</span></h3><p>${e(p.why)}</p><p><b>${p.kind === "keep" ? "How to keep it" : "Do"}</b> ${e(p.do)}</p>${p.quote ? `<blockquote>“${e(p.quote)}”</blockquote>` : ""}${p.screen ? `<p class=muted>Seen on screen ${e(p.screen.slice(1))}</p>` : ""}</div>`).join("");
+const points = (all: readonly CriticPoint[], m: ReviewMaterial) => all.map((p) => `<div class=cr-point><h3>${e(p.title)}<span class=cr-kind>${p.kind === "keep" ? "Keep" : "Change"}</span></h3><p>${e(p.why)}</p><p><b>${p.kind === "keep" ? "How to keep it" : "Do"}</b> ${e(p.do)}</p>${p.quote ? `<blockquote>“${e(p.quote)}”</blockquote>` : ""}${p.screen ? `<p class=muted>Seen on ${e(shotName(m.shots.find((s) => s.id === p.screen) ?? { id: p.screen, device: "desktop" }).toLowerCase())}</p>` : ""}${p.where && pageSaid(m, p.where) ? `<p class=muted>On ${e(pageSaid(m, p.where)!)}</p>` : ""}${p.against ? `<blockquote><b>${e(pageSaid(m, p.against.rival) ?? "A rival")} says</b> “${e(p.against.quote)}”</blockquote>` : ""}</div>`).join("");
 
 export function criticsHtml(r: Review, o: CriticsOptions = {}): string {
   const v = r.verdict;
-  const shots = r.material.shots.flatMap((s) => { const src = o.picture?.(s.id); return src ? [`<figure class="${s.device}"><img alt="${e(`Screen ${s.id.slice(1)}, ${s.device === "phone" ? "on a phone" : "on a computer"}`)}" src="${e(src)}"><figcaption>Screen ${e(s.id.slice(1))}, ${s.device === "phone" ? "phone" : "computer"}</figcaption></figure>`] : []; }).join("");
+  const m = r.material, shots = m.shots.flatMap((s) => { const src = o.picture?.(s.id); return src ? [`<figure class="${s.device}"><img alt="${e(shotSaid(s, m))}" src="${e(src)}"><figcaption>${e(shotSaid(s, m))}</figcaption></figure>`] : []; }).join("");
+  // A rival's page is named and its words are quoted. Its screen stays with the team.
+  const list = (name: string, all: readonly string[]) => (all.length ? `<p><b>${name}</b> ${e(all.join(", "))}</p>` : ""), besides = list(r.ask.kind === "page" ? "More pages" : "The page it leads to", (m.pages ?? []).map((p) => shortAddress(p.url))) + list("Rivals they compared it with", (m.rivals ?? []).map((p) => shortAddress(p.url))) + (m.missed ?? []).map((x) => `<p class=muted>${e(`${shortAddress(x.url)} couldn’t be read. ${x.why}`)}</p>`).join("");
+  const text = r.ask.kind === "text" || r.ask.kind === "picture" ? r.ask.text?.trim() : "";
   return framedPage({ title: r.title, kind: "marketing review", date: r.date, css, under: [reviewedWhat(r), ...(r.ask.kind === "page" ? [r.ask.url] : []), pageDay(r.date, o.timeZone), plural(r.takes.length, "critic")].join(" · "), main: ({ maker, model }) => (v ? pageFirst(v) : "")
     + `<p class=caution>${e(CRITICS_NOTE)}</p>`
     + (r.ask.kind === "question" ? section("The question", `<p>${e(r.ask.question)}</p>`) : "")
     + (v ? section("Where they disagree", v.disagreements.length ? v.disagreements.map((d) => `<div class=cr-dis><h3>${e(d.topic)}</h3><div class=cr-two>${[d.first, d.second].map((s) => `<div><b>${who(s.critic, o)}</b>${e(s.says)}</div>`).join("")}</div>${d.settles ? `<p><b>What would settle it</b> ${e(d.settles)}</p>` : ""}</div>`).join("") : "<p>Nobody wanted something the others spoke against.</p>")
       + section("What they agree on", v.agree.length ? `<ul class=dots>${v.agree.map((a) => `<li>${e(a.what)} <span class=muted>${e(a.critics.map((c) => criticOf(c)?.name ?? c).join(", "))}</span></li>`).join("")}</ul>` : "") + section("Watch out for", v.watch.trim() ? `<p>${e(v.watch)}</p>` : "") : "")
-    + r.takes.map((t) => pagePartOf(who(t.critic, o), `<p>${e(t.verdict)}</p><p class=fix><b>Would change first</b> ${e(t.first)}</p>${points(t.points)}`)).join("")
-    + section("What they looked at", shots ? `<div class=cr-shots>${shots}</div>` : r.ask.kind === "text" ? `<p style="white-space:pre-wrap">${e(r.ask.text)}</p>` : "")
+    + r.takes.map((t) => pagePartOf(who(t.critic, o), `<p>${e(t.verdict)}</p><p class=fix><b>Would change first</b> ${e(t.first)}</p>${points(t.points, m)}`)).join("")
+    + section("What they looked at", (text ? `<p style="white-space:pre-wrap">${e(text)}</p>` : "") + besides + (shots ? `<div class=cr-shots>${shots}</div>` : ""))
     + section("How this was made", `<p>${e(`${model} played each critic in turn, and none of them saw what another said. ${maker} checked that every point quotes the material or shows a screen of it.${r.ask.brief?.trim() ? " They also read the team’s business brief, which isn’t shown here." : ""}`)}</p>`) }, o);
 }
