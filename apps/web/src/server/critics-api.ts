@@ -1,11 +1,11 @@
 // Marketing critics and the business brief for programs. The public API and the remote MCP server both run on this. Nobody outside climbOS is told the brief or the private background of a review: only that a brief was read.
 import "server-only";
 import { createHash } from "node:crypto";
-import { BRIEF, CRITICS, CRITICS_NOTE, criticOf, hostOf, MOST_PART, MOST_SEATS, LEAST_SEATS, materialOf, suggestCritics, webAddress, REVIEW_MOST, type Advice, type Compared, type ReviewAsk, type ReviewMaterial, type Take, type TextForm } from "@climbos/engine";
+import { BRIEF, CRITICS, CRITICS_NOTE, criticOf, hostOf, MOST_PART, MOST_SEATS, LEAST_SEATS, materialOf, suggestCritics, webAddress, REVIEW_MOST, type Advice, type Compared, type CriticReply, type ReviewAsk, type ReviewMaterial, type Take, type TextForm } from "@climbos/engine";
 import type { Result } from "@climbos/cloud/client";
 import { DRAFT_AS, draftCost, startDraft } from "./brief";
 import { cloud, CloudError, site } from "./cloud";
-import { readAsk as checked, reviewAgain, reviewCost, startReview } from "./critics";
+import { askOne, readAsk as checked, reviewAgain, reviewCost, startReview } from "./critics";
 import type { Who } from "./api";
 
 export const all = (w: Who) => ({ token: w.token, team: null });
@@ -35,10 +35,10 @@ export async function get(w: Who, uuid: string) {
     ...shape({ ...r, first: advice?.do_first ?? null, answered: takes.length }), /** What was reviewed: the page, or the words. */ reviewed: ask.kind === "page" ? ask.url : ask.kind === "question" ? ask.question : ask.text ?? null,
     /** More pages of the same site, the page a text or a picture leads to, and the rivals it was compared with. */ pages: ask.kind === "page" ? ask.pages ?? [] : [], leads_to: ask.kind === "text" || ask.kind === "picture" ? ask.leadsTo ?? null : null, rivals: ask.rivals ?? [], /** Those of them that couldn’t be read, and why. */ not_read: (m.missed ?? []).map(({ url, why }) => ({ url, why })), used_brief: Boolean(ask.brief), /** The review it comes after. */ follows: r.follows?.uuid ?? null, stopped_because: r.status === "stopped" ? r.error : null,
     result: r.status !== "done" || !advice ? null : {
-      do_first: advice.do_first, why: advice.why, then: advice.next, disagreements: advice.disagreements.map((d) => ({ about: d.topic, sides: [d.first, d.second], settled_by: d.settles })), agree: advice.agree, watch: advice.watch || null,
+      do_first: advice.do_first, why: advice.why, then: advice.next, disagreements: advice.disagreements.map((d, n) => ({ about: d.topic, sides: [d.first, d.second], settled_by: d.settles, /** What each answered after reading the other. The advice was written before. */ replies: r.replies.flatMap((x) => (JSON.parse(x) as CriticReply | null) ?? []).filter((x) => x.about === n).map((x) => ({ critic: x.critic, changed_mind: x.moved, says: x.says })) })), agree: advice.agree, watch: advice.watch || null,
       critics: takes.map(({ critic, verdict, first, points }) => ({ ...named(critic), verdict, would_change_first: first, points: points.map((p, n) => ({ ...p, number: n + 1, quote: p.quote || null, screen: p.screen || null, /** How much work it is: hour, day or week. A guess. */ effort: p.effort ?? null, mark: marks.find((k) => k.critic === critic && k.point === n + 1)?.mark ?? null, /** The page the words are on, when there were several. */ where: at(p.where), /** What a rival’s page says, in its own words. */ against: p.against ? { rival: at(p.against.rival), quote: p.against.quote } : null })) })), note: CRITICS_NOTE,
     },
-    marks, /** What became of the review it follows. `status` is running or stopped while something after the advice is missing, and then retry asks for that alone. */
+    marks, /** What the team asked the critics afterwards. */ questions: r.questions.filter((q) => q.answer !== null).map((q) => ({ critic: q.critic, point: q.point, question: q.question, answer: q.answer })), /** What became of the review it follows. `status` is running or stopped while something after the advice is missing, and then retry asks for that alone. */
     compared: c && { with: c.uuid, points: c.points.map((p) => ({ ...named_(p.ref), title: p.title, now: p.now === "still" ? "still_there" as const : p.now === "unclear" ? "cannot_tell" as const : p.now, words_now: p.words ?? null, same_as: p.same ? named_(p.same) : null })), new: c.fresh.map(named_) },
     more: { status: r.more === "working" ? "running" as const : r.more === "stopped" ? "stopped" as const : "finished" as const, missing: r.left, stopped_because: r.more === "stopped" ? r.error : null },
   };
@@ -74,7 +74,7 @@ export async function start(w: Who, b: AskReview, key?: string) {
   const follows = b.follows as string | undefined;
   if (follows !== undefined && (await cloud("reviews.get", { ...all(w), uuid: follows })).status !== "done") bad("follows: that review isn’t finished.");
   const { team } = await cloud("models.ofTeam", all(w));
-  if (estimate) return { started: false as const, estimate: { credits: credits(await reviewCost(w.token, { team: null, seats: seats.length, letters: (ask.kind === "page" ? 0 : materialOf(ask).text.length) + (ask.about?.length ?? 0), page: ask.kind === "page", pages: ask.kind === "page" ? ask.pages?.length : ask.kind === "text" && ask.leadsTo ? 1 : 0, rivals: ask.rivals?.length, follows: follows !== undefined })) } };
+  if (estimate) return { started: false as const, estimate: await (async () => { const { likely, most } = await reviewCost(w.token, { team: null, seats: seats.length, letters: (ask.kind === "page" ? 0 : materialOf(ask).text.length) + (ask.about?.length ?? 0), page: ask.kind === "page", pages: ask.kind === "page" ? ask.pages?.length : ask.kind === "text" && ask.leadsTo ? 1 : 0, rivals: ask.rivals?.length, follows: follows !== undefined }); return { credits: credits(likely), /** When critics disagree and answer each other. */ up_to: credits(most) }; })() };
   const { uuid } = await startReview(w.token, { team: null, strict: true, uuid: key ? idFor(team, key) : crypto.randomUUID(), ask, seats, ...(b.project ? { project: (b.project as string).toWellFormed() } : {}), ...(brief === undefined ? {} : { brief }), ...(follows ? { follows } : {}) });
   return await get(w, uuid);
 }
@@ -85,6 +85,15 @@ export async function mark(w: Who, uuid: string, b: { critic?: unknown; point?: 
   if (b.note !== undefined && typeof b.note !== "string") bad("note: send text.");
   const n = await cloud("reviews.mark", { ...all(w), uuid, critic, point, as: b.mark === null ? null : MARK_IN[b.mark as keyof typeof MARK_IN], ...(b.note === undefined ? {} : { note: (b.note as string).toWellFormed() }) });
   return { critic, point, mark: b.mark as string | null, changes: { all: n.of, done: n.done, later: n.later, not_for_us: n.no } };
+}
+/** Asks a critic who sat about their answer, or about one point of it. The same key gives the same answer and is paid for once. */
+export async function askAbout(w: Who, uuid: string, b: { critic?: unknown; point?: unknown; question?: unknown }, key?: string) {
+  if (typeof b.critic !== "string") return bad("critic: send the id of one who sat, such as copy.");
+  if (typeof b.question !== "string") return bad("question: send text.");
+  if (b.point !== undefined && !Number.isInteger(b.point)) bad("point: send the number of the point.");
+  if (key && key.length > 200) bad("Idempotency-Key: use at most 200 characters.");
+  const id = key ? idFor((await cloud("models.ofTeam", all(w))).team, key, `ask:${uuid}`) : crypto.randomUUID(), { answer } = await askOne(w.token, { team: null, uuid, id, critic: b.critic, question: b.question, ...(b.point === undefined ? {} : { point: b.point as number }) });
+  return { critic: named(b.critic), question: b.question, /** Null while another request with the same key is still being answered. */ answer, note: CRITICS_NOTE };
 }
 /** One point by its critic and its number, as get_review gives them. */
 function pointOf(b: { critic?: unknown; point?: unknown }) {

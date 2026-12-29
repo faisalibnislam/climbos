@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const take = (critic: string) => ({ critic, body: JSON.stringify({ critic, verdict: "Clear.", first: "Name the reader.", points: [{ kind: "change", title: "Say who it is for", why: "w", do: "d", quote: "Warm", screen: "S1" }] }) });
-const done = { title: "shop.example", kind: "page", createdAt: 1, seats: ["copy", "offer"], ask: JSON.stringify({ kind: "page", url: "https://shop.example/" }), material: JSON.stringify({ title: "Jackets", text: "Warm", shots: [{ id: "S1", device: "desktop", at: "top" }] }), advice: JSON.stringify({ do_first: "Name the reader first", why: "w", rests_on: ["copy 1"], next: [], disagreements: [], agree: [], watch: "" }), takes: [take("copy"), take("offer")], shots: ["S1"], status: "done" };
+const done = { title: "shop.example", kind: "page", createdAt: 1, seats: ["copy", "offer"], ask: JSON.stringify({ kind: "page", url: "https://shop.example/" }), material: JSON.stringify({ title: "Jackets", text: "Warm", shots: [{ id: "S1", device: "desktop", at: "top" }] }), advice: JSON.stringify({ do_first: "Name the reader first", why: "w", rests_on: ["copy 1"], next: [], disagreements: [], agree: [], watch: "" }), takes: [take("copy"), take("offer")], shots: ["S1"], status: "done", compared: null, replies: [] as string[] };
 const db = { brand: null as Any | null, status: "done", asked: [] as string[], shared: true };
 const fake: Record<string, (a: Any) => unknown> = {
   "reviews.get": () => ({ ...done, status: db.status }), "reviews.image": () => "https://store.invalid/S1", "shares.brand": () => db.brand, "shares.view": () => null, "shares.image": () => null,
@@ -23,6 +23,13 @@ describe("as a file", () => {
   });
   test("one that isn't done has no file, and nobody without a team gets one", async () => { db.status = "working"; expect((await get("team=t1&format=html")).status).toBe(400); expect((await get("format=html")).status).toBe(401); });
   test("a screen goes to the team", async () => { const r = await image.GET(new Request("https://climbos.test/api/critics/r1/S1?team=t1"), { params: Promise.resolve({ id: "r1", name: "S1" }) }); expect([r.status, r.headers.get("content-type")]).toEqual([200, "image/jpeg"]); });
+});
+describe("what came after the advice", () => {
+  const more = { advice: JSON.stringify({ ...JSON.parse(done.advice), disagreements: [{ topic: "The price", first: { critic: "copy", says: "Late" }, second: { critic: "offer", says: "Early" }, settles: "" }] }), replies: ['{"about":0,"critic":"copy","moved":true,"says":"Early, then."}', "null"], compared: JSON.stringify({ uuid: "r0", title: "First", date: 1, points: [{ ref: "copy 1", title: "Old point", quote: "", now: "fixed" }], fresh: [] }) }, was = { ...done };
+  test("replies and the comparison are in the file and in the link; marks, questions and notes are in neither", async () => {
+    Object.assign(done, more, { marks: { "copy 1": { as: "done", note: "Secret note", by: "Ann", at: 1 } }, questions: [{ id: "q", critic: "copy", point: null, question: "Secret question", answer: "Secret answer", by: "Ann", at: 1 }], before: '{"closed":[{"title":"Secret closed"}]}' });
+    try { for (const text of [await (await get("team=t1&format=html")).text(), await (await open()).text()]) { expect(text).toContain("Tess changed their mind"); expect(text).toContain("Early, then."); expect(text).toContain("Old point"); expect(text).not.toMatch(/Secret/); } } finally { for (const k of Object.keys(done)) if (!(k in was)) delete (done as Any)[k]; Object.assign(done, was); }
+  });
 });
 describe("as a link", () => {
   test("it opens at the same address as a report, with its screens from there and the same safe headers", async () => {

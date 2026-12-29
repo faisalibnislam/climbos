@@ -4,7 +4,7 @@ import { cleanSeats, CRITICS, criticOf, dissenter, hostOf, isPrivate, LEAST_SEAT
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { call, refresh, useAct, useData } from "@/lib/call";
-import { About, about, plural, when } from "@/lib/format";
+import { About, about, mostSaid, plural, when } from "@/lib/format";
 import { addPictures, removePicture, retryPicture, type Pic } from "@/lib/review-pictures";
 import { FileDrop } from "@/ui/file-drop";
 import { Button, Card, cx, Empty, Field, Icon, Notice, Row, Segmented, Tag, TextArea, Tiles, Waiting } from "@/ui/kit";
@@ -88,8 +88,8 @@ function ReviewForm() {
   /** Enter and the button do the same: the next step when this one is in order, and the start on the last. */
   const next = () => { if (busy) return; const first = reasons[0]; if (first && (first.step ?? 3) <= step) { setAsked(true); if (first.step! < step) open(first.step!); return; } setAsked(false); if (step < 3) open((step + 1) as Step); else void start(); };
   const toggle = (id: CriticId) => { const on = seats.includes(id); if (!on && seats.length >= MOST_SEATS) return; const now = on ? seats.filter((s) => s !== id) : CRITICS.map((c) => c.id).filter((c) => c === id || seats.includes(c)); set({ seats: now }); };
-  const what = d.kind === "page" ? (webAddress(d.url) ? shortAddress(webAddress(d.url)!) : "") : d.kind === "picture" ? (ready(d).length ? plural(ready(d).length, "picture") : "") : (d.kind === "text" ? d.text : d.question).replace(/\s+/g, " ").trim().slice(0, 140), who = seats.map((s) => criticOf(s)!.title).join(", "), price = cost === undefined ? "Working out the cost" : about(cost);
-  const told = { 1: { answer: what || "Nothing yet", done: missing === null }, 2: { answer: plural(seats.length, "critic"), done: missing === null && !few && (d.seats !== null || step > 2) }, 3: { answer: cost === undefined ? "…" : About(cost), done: false } };
+  const what = d.kind === "page" ? (webAddress(d.url) ? shortAddress(webAddress(d.url)!) : "") : d.kind === "picture" ? (ready(d).length ? plural(ready(d).length, "picture") : "") : (d.kind === "text" ? d.text : d.question).replace(/\s+/g, " ").trim().slice(0, 140), who = seats.map((s) => criticOf(s)!.title).join(", "), price = cost === undefined ? "Working out the cost" : about(cost.likely);
+  const told = { 1: { answer: what || "Nothing yet", done: missing === null }, 2: { answer: plural(seats.length, "critic"), done: missing === null && !few && (d.seats !== null || step > 2) }, 3: { answer: cost === undefined ? "…" : About(cost.likely), done: false } };
   const lines: Line[] = [
     ...(after ? [{ name: "Comes after", value: `${after.title}, ${when(after.date)}`, step: 1 as const }] : []), { name: WHAT.find((w) => w.id === d.kind)!.title, value: what || "Nothing added yet", missing: !what, step: 1 }, ...(beside.pages.length ? [{ name: "More pages", value: beside.pages.join(", "), step: 1 as const }] : []), ...(beside.leadsTo ? [{ name: "Leads to", value: beside.leadsTo, step: 1 as const }] : []), ...(beside.rivals.length ? [{ name: "Rivals", value: beside.rivals.join(", "), step: 1 as const }] : []), ...(d.about.trim() ? [{ name: "Background", value: d.about.trim().slice(0, 200), step: 1 as const }] : []),
     { name: "Critics", value: who || "Nobody yet", missing: few, step: 2 }, { name: "Saved in", value: d.kind === "page" ? (what ? hostOf(webAddress(d.url)!).replace(/^www\./, "") : "…") : placeSaid(place), ...(d.kind === "page" ? {} : { step: 1 as const }) },
@@ -134,11 +134,11 @@ function ReviewForm() {
           {step === 3 && <>
             <StepHead step={3} name={NAMES[3]} text="Each critic answers alone. Then one recommendation is written from all of them." />
             <Chosen lines={lines} onChange={(s) => open(s)} />
-            <Card title="Cost" note="You are charged for what it takes. If it stops, a new try asks only who is missing."><Row title="Estimate"><span className="tabular-nums">{price}</span></Row><Row title="How long it takes" note="You can leave the page meanwhile"><span className="text-fg-2">{others + beside.rivals.length > 0 ? "Three or four minutes" : d.kind === "page" ? "Two or three minutes" : "About two minutes"}</span></Row></Card>
+            <Card title="Cost" note="You are charged for what it takes. If it stops, a new try asks only who is missing."><Row title="Estimate" note={cost && `Up to ${mostSaid(cost.most)} when critics disagree and answer each other`}><span className="tabular-nums">{price}</span></Row><Row title="How long it takes" note="You can leave the page meanwhile"><span className="text-fg-2">{others + beside.rivals.length > 0 ? "Three or four minutes" : d.kind === "page" ? "Two or three minutes" : "About two minutes"}</span></Row></Card>
           </>}
         </form>
       </div>
-      <StepBar form={FORM} next={step < 3} price={cost === undefined ? "…" : About(cost)} limit={plural(seats.length, "critic")} reason={busy || error ? null : asked || step === 3 || (step === 2 && few) ? reason : null} onReason={() => reason?.step && open(reason.step)} onBack={step > 1 ? () => open((step - 1) as Step) : undefined}
+      <StepBar form={FORM} next={step < 3} price={cost === undefined ? "…" : About(cost.likely)} limit={plural(seats.length, "critic")} reason={busy || error ? null : asked || step === 3 || (step === 2 && few) ? reason : null} onReason={() => reason?.step && open(reason.step)} onBack={step > 1 ? () => open((step - 1) as Step) : undefined}
         state={(busy || error) && <div className="mb-3">{busy ? <Waiting text="Starting the review" /> : <Notice text={error!} />}</div>}
         start={<Button className="hill-go order-4 !h-11 min-w-0 !px-5 !text-[15px] @max-[768px]/page:flex-1 @min-[768px]/page:order-none" icon="play" aria-describedby={`${FORM}-why`} disabled={busy || broke} onClick={next}>{busy ? "Starting…" : "Start review"}</Button>} />
     </>

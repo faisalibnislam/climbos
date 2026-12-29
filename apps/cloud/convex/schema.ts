@@ -45,7 +45,7 @@ export const memory = v.object({ person: v.string(), line: v.string() });
 export const audience = v.object({ set: v.string(), name: v.string() });
 /** Where a comment thread sits in a report. A step is a visit's id and the step's index; text is the quote and the tab it was on. */
 export const commentAnchor = v.object({
-  kind: v.union(v.literal("finding"), v.literal("step"), v.literal("report"), v.literal("text")),
+  kind: v.union(v.literal("finding"), v.literal("step"), v.literal("report"), v.literal("text"), /** A point of a review by the marketing critics, such as "copy 2". */ v.literal("point")),
   key: v.optional(v.string()), visit: v.optional(v.string()), step: v.optional(v.number()), quote: v.optional(v.string()), tab: v.optional(v.string()),
 });
 
@@ -546,7 +546,7 @@ export default defineSchema({
     /** Parts that come after the advice and aren't there yet. The review is done without them, and only these are asked for once more. */ left: v.optional(v.array(v.string())),
     /** How many changes it asks for and how many are settled. Missing in reviews from before marks, until the first one. */ points: v.optional(v.object({ of: v.number(), done: v.number(), later: v.number(), no: v.number() })),
   }).index("by_uuid", ["uuid"]).index("by_team", ["team", "createdAt"]).index("by_site", ["team", "host", "createdAt"]).index("by_share", ["share"]).index("by_site_done", ["team", "host", "doneAt"]),
-  /** "ask", "material", "take:<critic>", "advice", "before" (what it knows of the review it follows), "compared" and "marks", each as JSON. */
+  /** "ask", "material", "take:<critic>", "advice", "before" (what it knows of the review it follows), "compared", "reply:<which disagreement>:<critic>", "marks" and "questions", each as JSON. */
   reviewParts: defineTable({ review: v.id("reviews"), key: v.string(), body: v.string() }).index("by_review", ["review", "key"]),
   reviewShots: defineTable({ review: v.id("reviews"), name: v.string(), file: v.id("_storage") }).index("by_review", ["review"]).index("by_file", ["file"]),
 
@@ -644,23 +644,24 @@ export default defineSchema({
 
   /**
    * Conversations on a report, inside the team. Never on shared links. `spot` groups what one thread is about:
-   * "report", "finding:<id>", "step:<visit>:<index>" (one thread each), or "text" (a thread per highlight).
+   * "report", "finding:<id>", "step:<visit>:<index>", "point:<critic> <number>" (one thread each), or "text" (a thread per highlight).
+   * A thread is on a report or on a review by the marketing critics, and has the one it is on: `run` or `review`. So do its comments and the news of it.
    */
   threads: defineTable({
-    team: v.id("teams"), run: v.id("runs"), spot: v.string(), anchor: commentAnchor,
+    team: v.id("teams"), run: v.optional(v.id("runs")), review: v.optional(v.id("reviews")), spot: v.string(), anchor: commentAnchor,
     /** A thread on the combined report of an audience test: the study's uuid. `run` is then its first test, and `spot` starts with "study:". */
     study: v.optional(v.string()),
     resolvedAt: v.optional(v.number()), resolvedBy: v.optional(v.id("users")), assignee: v.optional(v.id("users")), done: v.optional(v.boolean()),
     createdBy: v.id("users"), createdAt: v.number(), updatedAt: v.number(),
-  }).index("by_run", ["run", "updatedAt"]).index("by_spot", ["run", "spot"]).index("by_study", ["study", "updatedAt"]).index("by_study_spot", ["study", "spot"]),
+  }).index("by_run", ["run", "updatedAt"]).index("by_spot", ["run", "spot"]).index("by_study", ["study", "updatedAt"]).index("by_study_spot", ["study", "spot"]).index("by_review", ["review", "spot"]),
   comments: defineTable({
-    thread: v.id("threads"), team: v.id("teams"), run: v.id("runs"), by: v.id("users"), body: v.string(), mentions: v.array(v.id("users")),
+    thread: v.id("threads"), team: v.id("teams"), run: v.optional(v.id("runs")), review: v.optional(v.id("reviews")), by: v.id("users"), body: v.string(), mentions: v.array(v.id("users")),
     createdAt: v.number(), editedAt: v.optional(v.number()), deletedAt: v.optional(v.number()),
-  }).index("by_thread", ["thread", "createdAt"]).index("by_run", ["run", "createdAt"]),
+  }).index("by_thread", ["thread", "createdAt"]).index("by_run", ["run", "createdAt"]).index("by_review", ["review", "createdAt"]),
   /** The bell: replies, mentions and assignments for one person in one team. */
   notifications: defineTable({
     user: v.id("users"), team: v.id("teams"), kind: v.union(v.literal("mention"), v.literal("reply"), v.literal("assigned"), /** A kept search found something new. */ v.literal("search"), v.literal("problem")),
-    /** Missing for news about a kept search or a problem. A "problem" one names the problem's key instead. */ thread: v.optional(v.id("threads")), problem: v.optional(v.string()), run: v.id("runs"), by: v.id("users"), at: v.number(), readAt: v.optional(v.number()),
+    /** Missing for news about a kept search or a problem. A "problem" one names the problem's key instead. */ thread: v.optional(v.id("threads")), problem: v.optional(v.string()), run: v.optional(v.id("runs")), review: v.optional(v.id("reviews")), by: v.id("users"), at: v.number(), readAt: v.optional(v.number()),
     search: v.optional(v.id("savedSearches")), /** How many new matches. */ count: v.optional(v.number()),
   }).index("by_user", ["user", "team", "at"]).index("by_unread", ["user", "team", "readAt"]).index("by_thread", ["thread"]).index("by_run", ["run"]),
 

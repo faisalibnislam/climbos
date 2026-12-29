@@ -39,7 +39,7 @@ import { chatTool, queue as queueJob, queueAssistant, readNotes, rewrittenBy } f
 import { type Act, actIn, closeWindow, keepWindow, lookAt, openWindow } from "./window";
 import { begin as beginAudit } from "./intake";
 import { draftFor } from "./brief";
-import { reviewAgain, reviewCost, startReview, type StartReview } from "./critics";
+import { askingCost, askOne, reviewAgain, reviewCost, startReview, type StartReview } from "./critics";
 import { startWork, workAgain, workCost, type StartWork } from "./works";
 
 export const direct = [
@@ -153,6 +153,8 @@ export const custom = {
   "desk.cost": async (a: Ask, p: { team: StartWork["team"]; tool: unknown; letters: number }) => await workCost(signedIn(a), p),
   /** The business brief of a project, drafted from its website. Without `go`: what that would take. */
   "briefs.draft": async (a: Ask, p: { team: StartReview["team"]; host: string; go: boolean }) => await draftFor(signedIn(a), { team: p.team, host: String(p.host), go: p.go === true }),
+  "critics.ask": async (a: Ask, p: Parameters<typeof askOne>[1]) => await askOne(signedIn(a), p),
+  "critics.askCost": async (a: Ask, p: Parameters<typeof askingCost>[1]) => await askingCost(signedIn(a), p),
   "critics.cost": async (a: Ask, p: Parameters<typeof reviewCost>[1]) => await reviewCost(signedIn(a), p),
   /** The team, with what tests take in credits. Which models play is said only to a team that may choose them, and what anything costs at Anthropic to nobody. */
   "teams.get": async (a: Ask, p: { team: Team }) => await teamFor(signedIn(a), p.team, isMacApp(a.request.headers)),

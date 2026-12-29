@@ -89,3 +89,64 @@ describe("what comes after the advice", () => {
   test("an older review lacks nothing", async () => { const t = start(), ann = await join(t, "ann@x.test"), r = await done(t, ann); expect(await get(t, r)).toMatchObject({ more: null, left: [], follows: null, compared: null, marks: {} }); expect(await t.mutation(i.reviews.claim, { ...r, hold: "h2" })).toBe(false); });
   test("nothing but what may follow is promised", async () => { const t = start(), ann = await join(t, "ann@x.test"); expect(await said(done(t, ann, { left: ["ask"] }))).toMatch(/^invalid/); });
 });
+
+describe("one reply each", () => {
+  test("each reply is kept under its own name, and all of them show with the review and its link", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), r = await done(t, ann, { left: ["reply:0:copy", "reply:0:offer", "compared"] }); for (const key of ["reply:0:offer", "compared"]) await t.mutation(i.reviews.keepMore, { ...r, hold: "h", key, body: `{"k":"${key}"}` });
+    expect(await get(t, r)).toMatchObject({ more: "working", left: ["reply:0:copy"], replies: ['{"k":"reply:0:offer"}'] }); await t.mutation(i.reviews.keepMore, { ...r, hold: "h", key: "reply:0:copy", body: "{}" }); expect(await get(t, r)).toMatchObject({ more: null }); const { share } = await t.mutation(i.reviews.share, { ...r, on: true }); expect((await t.query(i.reviews.view, { share: share!, host: null }))!.replies).toHaveLength(2);
+  });
+});
+
+describe("questions to a critic", () => {
+  const q = (n: number, x: object = {}) => ({ id: id(100 + n), critic: "copy", question: `Question ${n}?`, ...x }), put = (t: T, r: object, n: number, x: object = {}) => t.mutation(i.reviews.ask, { ...r, ...q(n, x) } as never), keep = (t: T, r: object, n: number, answer: string | null) => t.mutation(i.reviews.answer, { ...r, id: id(100 + n), answer } as never);
+  test("one is taken up, answered and kept with who asked; the same press asks nothing twice", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), r = await done(t, ann); expect(await put(t, r, 1, { point: 3 })).toEqual({ state: "ask", answer: null }); expect(await put(t, r, 1)).toEqual({ state: "wait", answer: null }); expect((await get(t, r)).questions).toEqual([{ id: id(101), critic: "copy", point: 3, question: "Question 1?", answer: null, by: "ann", at: NOW }]);
+    await keep(t, r, 1, "Like this."); await keep(t, r, 1, "Late"); expect(await put(t, r, 1)).toEqual({ state: "done", answer: "Like this." }); expect((await get(t, r)).questions[0]).toMatchObject({ answer: "Like this." });
+  });
+  test("two people can ask at once, and neither answer is lost", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), bob = await join(t, "bob@x.test", { into: ann }), r = await done(t, ann); await put(t, r, 1); await put(t, { ...r, ...at(bob) }, 2); await keep(t, { ...r, ...at(bob) }, 2, "B"); await keep(t, r, 1, "A"); expect((await get(t, r)).questions.map((x) => [x.by, x.answer])).toEqual([["ann", "A"], ["bob", "B"]]);
+  });
+  test("one that failed is taken back, and one nobody answered is over after three minutes", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), r = await done(t, ann); await put(t, r, 1); await keep(t, r, 1, null); expect((await get(t, r)).questions).toEqual([]); await put(t, r, 1); vi.setSystemTime(NOW + 3 * MINUTE + 1); expect((await get(t, r)).questions).toEqual([]); expect((await put(t, r, 1)).state).toBe("ask");
+  });
+  test("thirty a review, and only answered ones and those on their way count", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), r = await done(t, ann); for (let n = 0; n < 30; n++) { await put(t, r, n); if (n !== 5) await keep(t, r, n, "x"); } expect(await said(put(t, r, 30))).toBe("invalid: This review has had its 30 questions. Review it again to go on."); await keep(t, r, 5, null); expect(await said(put(t, r, 30))).toBe("ok");
+  });
+  test("viewers read and don't ask; a critic who didn't sit, a point that isn't there, an empty and a long question are refused, and so is a team without credit", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), eve = await join(t, "eve@x.test", { into: ann, role: "viewer" }), r = await done(t, ann); await put(t, r, 1); await keep(t, r, 1, "x"); expect(await said(put(t, { ...r, ...at(eve) }, 2))).toMatch(/^forbidden/); expect((await get(t, { ...r, ...at(eve) })).questions).toHaveLength(1);
+    expect(await said(put(t, r, 2, { critic: "brand" }))).toMatch(/^not_found/); expect(await said(put(t, r, 2, { point: 4 }))).toMatch(/^not_found/); expect(await said(put(t, r, 2, { question: " " }))).toMatch(/^invalid/); expect(await said(put(t, r, 2, { question: "x".repeat(501) }))).toMatch(/500/); await t.run((c) => c.db.patch(ann.team, { balance: 0 })); expect(await said(put(t, r, 2))).toMatch(/^credit/);
+  });
+  test("a link never shows them", async () => { const t = start(), ann = await join(t, "ann@x.test"), r = await done(t, ann); await put(t, r, 1, { question: "Our secret plan?" }); await keep(t, r, 1, "Fine."); const { share } = await t.mutation(i.reviews.share, { ...r, on: true }); expect(JSON.stringify(await t.query(i.reviews.view, { share: share!, host: null }))).not.toMatch(/secret plan|Fine\.|questions/); });
+});
+
+describe("what the team says about a point", () => {
+  const anchor = { kind: "point" as const, key: "copy 1" }, on = { review: true };
+  const outbox = (t: T) => t.run(async (c) => (await c.db.query("outbox").collect()).map((m) => ({ to: m.to, subject: m.subject, text: m.text })));
+  test("a comment rings the bell of whoever is named, by email too, and both lead to the point", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), bob = await join(t, "bob@x.test", { into: ann, role: "viewer" }), r = await done(t, ann), thread = await t.mutation(i.comments.start, { ...r, ...on, anchor, body: "@bob can you?", mentions: [bob.user] }), link = `/app/critics/reviews/${r.uuid}?thread=${thread}`;
+    expect(await t.query(i.comments.inbox, at(bob))).toMatchObject({ unread: 1, items: [{ kind: "mention", uuid: r.uuid, review: "Review 1", anchor, href: link, text: "@bob can you?" }] }); const [mail] = (await outbox(t)).filter((m) => m.to === "bob@x.test"); expect(mail!.subject).toBe("ann mentioned you on the review “Review 1”"); expect(mail!.text).toContain(`https://climbos.test${link}`);
+    await t.mutation(i.comments.reply, { ...at(bob), thread, body: "Yes", mentions: [] }); expect(await t.query(i.comments.inbox, at(ann))).toMatchObject({ items: [{ kind: "reply", text: "Yes" }] }); const all = await t.query(i.comments.of, { ...r, ...on }); expect(all.threads).toMatchObject([{ anchor, comments: [{ body: "@bob can you?" }, { body: "Yes" }] }]);
+  });
+  test("a point has one thread, which can be given to somebody, settled and opened again", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), bob = await join(t, "bob@x.test", { into: ann }), r = await done(t, ann), say = (key: string) => t.mutation(i.comments.start, { ...r, ...on, anchor: { kind: "point", key }, body: "x", mentions: [] }), a = await say("copy 1"); expect(await say("copy 1")).toBe(a); expect(await say("copy 3")).not.toBe(a);
+    await t.mutation(i.comments.assign, { ...at(ann), thread: a, assignee: bob.user }); expect(await t.query(i.comments.inbox, at(bob))).toMatchObject({ items: [{ kind: "assigned" }] }); await t.mutation(i.comments.resolve, { ...at(ann), thread: a, resolved: true }); expect((await t.query(i.comments.of, { ...r, ...on })).threads.find((x) => x.id === a)).toMatchObject({ resolvedAt: NOW, assignee: bob.user });
+  });
+  test("the review as a whole can be talked about; a visitor's step can't, and neither can a point on a report", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), r = await done(t, ann), say = (a: object, x: object = on) => said(t.mutation(i.comments.start, { ...r, ...x, anchor: a, body: "x", mentions: [] } as never)); expect(await say({ kind: "report" })).toBe("ok"); expect(await say({ kind: "step", visit: "V1", step: 0 })).toMatch(/^invalid/); expect(await say({ kind: "point", key: "copy one" })).toMatch(/^invalid/); expect(await say(anchor, {})).toMatch(/^not_found/);
+  });
+  test("another team sees none of it, and nobody does while the tool is closed", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), bob = await join(t, "bob@x.test"), r = await done(t, ann), thread = await t.mutation(i.comments.start, { ...r, ...on, anchor, body: "x", mentions: [] }); expect(await said(t.query(i.comments.of, { ...r, ...on, ...at(bob) }))).toMatch(/^not_found/); expect(await said(t.mutation(i.comments.reply, { ...at(bob), thread, body: "x", mentions: [] }))).toMatch(/^not_found/);
+    await t.run((c) => c.db.insert("settings", { doors: { critics: false }, by: ann.user, updatedAt: 1 })); expect(await said(t.query(i.comments.of, { ...r, ...on }))).toMatch(/^forbidden/); expect(await said(t.mutation(i.comments.reply, { ...at(ann), thread, body: "x", mentions: [] }))).toMatch(/^forbidden/);
+  });
+  test("somebody who left the team is no longer told, and what they wrote stays", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), bob = await join(t, "bob@x.test", { into: ann }), r = await done(t, ann), thread = await t.mutation(i.comments.start, { ...r, ...on, ...at(bob), anchor, body: "From Bob", mentions: [] }); await t.mutation(i.teams.remove, { ...at(ann), user: bob.user });
+    await t.mutation(i.comments.reply, { ...at(ann), thread, body: "Bye", mentions: [bob.user] }); expect(await t.run(async (c) => (await c.db.query("notifications").collect()).length)).toBe(0); const all = await t.query(i.comments.of, { ...r, ...on }); expect(all.threads[0]!.comments[0]!.body).toBe("From Bob"); expect(all.people.map((p) => p.name)).toEqual(["ann"]);
+  });
+  test("deleting the review, its project or the team erases all of it", async () => {
+    const left = (t: T) => t.run(async (c) => [(await c.db.query("threads").collect()).length, (await c.db.query("comments").collect()).length, (await c.db.query("notifications").collect()).length]);
+    for (const drop of ["review", "site", "team"] as const) {
+      const t = start(), ann = await join(t, "ann@x.test"), bob = await join(t, "bob@x.test", { into: ann }), r = await done(t, ann); await t.mutation(i.comments.start, { ...r, ...on, anchor, body: "x", mentions: [bob.user] }); expect(await left(t)).toEqual([1, 1, 1]);
+      if (drop === "review") await t.mutation(i.reviews.remove, r); else if (drop === "site") await t.mutation(i.reviews.removeSite, { ...at(ann), host: "shop.example" }); else { const { eraseTeam } = await import("../convex/reviews"); await t.run(async (c) => { expect(await eraseTeam(c as never, ann.team)).toBe(true); }); } expect([drop, await left(t)]).toEqual([drop, [0, 0, 0]]);
+    }
+  });
+});

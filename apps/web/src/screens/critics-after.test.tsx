@@ -6,22 +6,22 @@ import { all, clear, click, draw, find, said } from "./dom.fixture";
 
 vi.mock("server-only", () => ({}));
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-const nav = { q: "", pushed: [] as string[] }, db = { tools: ["critics"], role: "member", review: null as Any | null, todo: null as Any | null, list: [] as Any[], calls: [] as [string, Any][], asked: [] as [string, Any][], refuse: null as string | null };
+const nav = { q: "", pushed: [] as string[] }, db = { tools: ["critics"], role: "member", review: null as Any | null, todo: null as Any | null, list: [] as Any[], calls: [] as [string, Any][], asked: [] as [string, Any][], refuse: null as string | null, talk: null as Any | null };
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: (p: string) => { nav.pushed.push(p); } }), usePathname: () => "/app/critics", useSearchParams: () => new URLSearchParams(nav.q) }));
 vi.mock("@/lib/call", async (original) => {
-  const real = await original<Any>(), answers: Record<string, (a: Any) => unknown> = { "reviews.get": () => db.review, "reviews.list": () => ({ more: false, reviews: db.list }), "reviews.todo": () => db.todo, "critics.cost": (a) => (a.follows ? 0.5 : 0.4), "projects.names": () => ({ names: [], last: { any: null, types: [] } }), "projects.list": () => [], "credits.balance": () => ({ balance: 10_000_000, held: 0 }), "teams.get": () => ({ pays: "credit" }) };
+  const real = await original<Any>(), answers: Record<string, (a: Any) => unknown> = { "reviews.get": () => db.review, "reviews.list": () => ({ more: false, reviews: db.list }), "reviews.todo": () => db.todo, "critics.cost": (a) => (a.follows ? { likely: 0.5, most: 0.7 } : { likely: 0.4, most: 0.6 }), "critics.askCost": () => 0.03, "comments.of": () => db.talk, "projects.names": () => ({ names: [], last: { any: null, types: [] } }), "projects.list": () => [], "credits.balance": () => ({ balance: 10_000_000, held: 0 }), "teams.get": () => ({ pays: "credit" }) };
   return { ...real, useData: (fn: string, a: Any | null) => { if (a) db.asked.push([fn, a]); return { data: a === null ? undefined : answers[fn]?.(a) ?? undefined, error: undefined }; }, refresh: () => {}, call: async (fn: string, a: Any) => { db.calls.push([fn, a]); if (db.refuse) throw new real.Problem("invalid", db.refuse); return fn === "critics.start" ? { uuid: a.uuid } : null; } };
 });
 vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: () => ({ team: "t1", role: db.role, me: { staff: false, teams: [{ id: "t1", name: "Team", tools: db.tools }] } }) }));
 vi.mock("@/lib/tools", async (original) => { const real = await original<Any>(), copy = { id: "copy", name: "Copy desk", note: "", icon: "pen", home: "/app/copy", start: { title: "", href: "" }, rows: [] }; return { ...real, toolsOf: (open: string[] = []) => [...real.toolsOf(open), ...(open.includes("copy") ? [copy] : [])] }; });
 const { CriticsHome, Reviews } = await import("./critics"), { NewReview, reviewDraft, blankReview } = await import("./critics-new"), { ReviewPage } = await import("./critics-review"), { TodoPage } = await import("./critics-todo"), { takePassed } = await import("@/lib/pass-to-copy");
 const TEXT = "Warm jackets for walkers. From $89.", point = (x: Any = {}) => ({ kind: "change", title: "Say who it is for", why: "Nobody can tell.", do: "Name walkers.", quote: "Warm jackets for walkers", screen: "", effort: "day", ...x });
-const review = (x: Any = {}) => ({ uuid: "r1", title: "Spring ad", kind: "text", host: "~abcdefghijkl", project: "Spring", createdAt: 1, status: "done", error: null, by: "Ann", share: null, mayDelete: true, points: null, marks: {}, follows: null, before: null, compared: null, left: [], more: null, seats: ["copy", "offer"], ask: JSON.stringify({ kind: "text", form: "ad", text: TEXT }), material: JSON.stringify({ title: "", text: TEXT, shots: [] }), shots: [],
+const review = (x: Any = {}) => ({ uuid: "r1", title: "Spring ad", kind: "text", host: "~abcdefghijkl", project: "Spring", createdAt: 1, status: "done", error: null, by: "Ann", share: null, mayDelete: true, points: null, marks: {}, questions: [], replies: [], follows: null, before: null, compared: null, left: [], more: null, seats: ["copy", "offer"], ask: JSON.stringify({ kind: "text", form: "ad", text: TEXT }), material: JSON.stringify({ title: "", text: TEXT, shots: [] }), shots: [],
   takes: ["copy", "offer"].map((critic) => ({ critic, body: JSON.stringify({ critic, verdict: `What ${critic} thinks.`, first: "f", points: [point({ title: `First of ${critic}` }), point({ title: `Second of ${critic}` }), point({ kind: "keep", title: `Kept by ${critic}`, effort: undefined })] }) })),
   advice: JSON.stringify({ do_first: "Name the reader", why: "w", rests_on: ["copy 1"], next: [], disagreements: [], agree: [], watch: "" }), ...x });
 const pressed = (name: string) => find("button", name)!.getAttribute("aria-pressed"), sent = (fn: string) => db.calls.filter(([f]) => f === fn).map(([, a]) => a);
 const write = async (label: string, value: string) => { const e = document.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${label}"]`)!; await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(e, value); e.dispatchEvent(new Event("input", { bubbles: true })); }); };
-beforeEach(() => { Object.assign(nav, { q: "", pushed: [] }); Object.assign(db, { tools: ["critics"], role: "member", review: review(), todo: null, list: [], calls: [], asked: [], refuse: null }); reviewDraft.now = blankReview(); sessionStorage.clear(); });
+beforeEach(() => { Object.assign(nav, { q: "", pushed: [] }); Object.assign(db, { tools: ["critics"], role: "member", review: review(), todo: null, list: [], calls: [], asked: [], refuse: null, talk: { me: "u1", manages: false, people: [{ id: "u1", name: "Ann", picture: null }, { id: "u2", name: "Bob", picture: null }], threads: [] } }); reviewDraft.now = blankReview(); sessionStorage.clear(); });
 afterEach(clear);
 
 describe("marks", () => {
@@ -86,4 +86,41 @@ describe("new words", () => {
     db.tools = ["critics", "copy"]; db.review = review({ kind: "page", ask: JSON.stringify({ kind: "page", url: "https://shop.example/" }) }); await draw(<ReviewPage id="r1" />); await click("button", "Write new words in Copy desk"); expect(takePassed("t1")).toMatchObject({ url: "https://shop.example/", form: "other" });
     db.review = review({ kind: "question", ask: JSON.stringify({ kind: "question", question: "Why?" }) }); await clear(); await draw(<ReviewPage id="r1" />); expect(find("button", /Copy desk/)).toBeUndefined();
   });
+});
+
+describe("two who disagree", () => {
+  const advice = (x: Any = {}) => JSON.stringify({ do_first: "Name the reader", why: "w", rests_on: ["copy 1"], next: [], disagreements: [{ topic: "The price", first: { critic: "copy", says: "Late" }, second: { critic: "offer", says: "Early" }, settles: "Ask five" }], agree: [], watch: "", ...x });
+  test("each answer stands under its side, and beside the advice it says who moved", async () => {
+    db.review = review({ advice: advice(), replies: ['{"about":0,"critic":"copy","moved":true,"says":"Early, then."}', '{"about":0,"critic":"offer","moved":false,"says":"Still early."}'] }); await draw(<ReviewPage id="r1" />); const t = said(); expect(t).toContain("After this was written, Tess changed their mind about “The price”."); expect(t.indexOf("Late")).toBeLessThan(t.indexOf("Tess changed their mindEarly, then.")); expect(t).toContain("Owen stands by itStill early."); expect(t).not.toMatch(/\b(he|she|his|her)\b/i);
+  });
+  test("it says that they are at it, and when that stops it can be tried again, once on the page", async () => {
+    db.review = review({ advice: advice(), left: ["reply:0:copy"], more: "working" }); await draw(<ReviewPage id="r1" />); expect(said()).toContain("They are reading what the other said"); for (const left of [["reply:0:copy"], ["reply:0:copy", "compared"]]) { db.review = review({ advice: advice(), left, more: "stopped", error: "Claude is busy.", follows: { uuid: "r0", title: "x", date: 1, closed: 0, there: true } }); await clear(); await draw(<ReviewPage id="r1" />); expect(all("button").filter((b) => b.textContent === "Try again")).toHaveLength(1); }
+  });
+});
+
+describe("asking a critic", () => {
+  const asked = [{ id: "a", critic: "copy", point: 2, question: "What instead?", answer: "Say who.", by: "Bob", at: 1 }, { id: "b", critic: "offer", point: null, question: "And the price?", answer: "Keep it.", by: null, at: 1 }];
+  test("what was asked of them stands below their answer, and the box says what one takes before the first", async () => {
+    db.review = review({ questions: asked }); await draw(<ReviewPage id="r1" />); expect(said()).toContain("What instead?"); expect(said()).toContain("about “Second of copy”"); expect(said()).not.toContain("And the price?"); await click("button", "Ask Tess more"); expect(said()).toContain("Takes about 3 credits."); await write("Question to Tess", "Shorter?"); await click("button", "Send question");
+    expect(sent("critics.ask")).toEqual([{ team: "t1", uuid: "r1", id: expect.stringMatching(/^[0-9a-f-]{36}$/), critic: "copy", question: "Shorter?" }]);
+  });
+  test("a point can be asked about, and a failure keeps the words and the number", async () => {
+    await draw(<ReviewPage id="r1" />); await click("button", "Ask Tess about “Second of copy”"); expect(said()).toContain("About “Second of copy”"); await write("Question to Tess", "Why?"); db.refuse = "Claude is busy."; await click("button", "Send question"); expect(said()).toContain("Claude is busy."); expect(document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Question to Tess"]')!.value).toBe("Why?"); db.refuse = null; await click("button", "Send question"); const [a, b] = sent("critics.ask"); expect(a).toMatchObject({ point: 2 }); expect(b!.id).toBe(a!.id);
+  });
+  test("one on its way says so to everybody, a viewer reads and can't ask, and thirty are the end", async () => {
+    db.role = "viewer"; db.review = review({ questions: [{ ...asked[0], answer: null }] }); await draw(<ReviewPage id="r1" />); expect(said()).toContain("Tess is answering"); expect(find("button", /^Ask/)).toBeUndefined(); db.role = "member"; db.review = review({ questions: Array.from({ length: 30 }, (_, n) => ({ ...asked[0], id: `${n}` })) }); await clear(); await draw(<ReviewPage id="r1" />); expect(find("button", "Ask Tess more")!.hasAttribute("disabled")).toBe(true); expect(said()).toContain("has had its 30 questions");
+  });
+});
+
+describe("what the team says about a point", () => {
+  test("Comment opens the panel for that point, and what is written goes to the review", async () => {
+    await draw(<ReviewPage id="r1" />); await click("button", "Comment"); expect(find("button", "First of copy")).toBeTruthy(); expect(said()).not.toContain("Steps"); await write("Write a comment. Type @ to mention someone", "Can you?"); await click("button", "Send"); expect(sent("comments.start")[0]).toEqual({ team: "t1", uuid: "r1", review: true, anchor: { kind: "point", key: "copy 1" }, body: "Can you?", mentions: [] });
+  });
+  test("a link from the bell opens the thread and its point, also from somebody who left", async () => {
+    vi.useFakeTimers(); try {
+      db.talk!.threads = [{ id: "th1", anchor: { kind: "point", key: "offer 2" }, resolvedAt: null, resolvedBy: null, assignee: null, done: false, createdBy: "u9", createdAt: 1, updatedAt: 1, comments: [{ id: "c1", by: "u9", body: "Please look", mentions: [], createdAt: 1, editedAt: null, deleted: false }] }]; nav.q = "thread=th1"; await draw(<ReviewPage id="r1" />); await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+      expect(said()).toContain("Please look"); expect(said()).toContain("Someone who left"); expect(said()).toContain("What offer thinks."); expect(document.activeElement?.id).toBe("point-offer-2"); expect(sent("comments.read")).toEqual([{ team: "t1", thread: "th1" }]);
+    } finally { vi.useRealTimers(); }
+  });
+  test("one that isn't done has no comments", async () => { db.review = review({ status: "working", advice: null }); await draw(<ReviewPage id="r1" />); expect(find("button", /^Comments/)).toBeUndefined(); });
 });

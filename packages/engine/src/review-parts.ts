@@ -68,3 +68,5 @@ export function beforeOf(r: { uuid: string; title: string; date: number; kind: s
 }
 /** An address without what doesn't change the page: "www", the scheme, a last slash and a place on the page. */
 export const samePlace = (url: string) => { if (!URL.canParse(url)) return url; const u = new URL(url); return `${u.hostname.replace(/^www\./, "")}${u.pathname.replace(/\/$/, "")}${u.search}`; };
+/** The longest question to a critic, in letters, and how many a review may have. */
+export const MOST_ASKED_CRITIC = 500, MOST_QUESTIONS = 30;

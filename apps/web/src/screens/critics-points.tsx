@@ -1,6 +1,6 @@
 "use client";
 // Marketing critics, what one critic said: each point with its proof, and what the team made of it. Marks are quiet, so that the advice stays what people read.
-import { criticOf, criticSaid, EFFORT_SAID, MARK_NAMES, MOST_NOTE, pageSaid, shotName, type CriticPoint, type MarkAs, type PointTally, type ReviewAsk, type ReviewMaterial, type Take } from "@climbos/engine";
+import { calledShort, criticOf, criticSaid, EFFORT_SAID, MARK_NAMES, MOST_NOTE, pageSaid, shotName, type CriticPoint, type MarkAs, type PointTally, type ReviewAsk, type ReviewMaterial, type Take } from "@climbos/engine";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useAutosave } from "@/lib/autosave";
@@ -9,7 +9,10 @@ import { when } from "@/lib/format";
 import { passToCopy } from "@/lib/pass-to-copy";
 import { Button, cx, Icon, Notice, TextArea, type IconName } from "@/ui/kit";
 import { spends, useApp } from "./app";
+import { CommentButton } from "./comments";
 import { CriticFace } from "./critics";
+import { AskCritic, type Asking } from "./critics-ask";
+import { goTo } from "./made-page";
 import { useTools } from "./tool-switch";
 
 export type StoredReview = NonNullable<Answer<"reviews.get">>;
@@ -21,19 +24,18 @@ export const settledSaid = (t: PointTally) => [`${t.done} of ${t.of} done`, ...(
 type Mark = StoredReview["marks"][string];
 const MARKS: { as: MarkAs; icon: IconName }[] = [{ as: "done", icon: "check" }, { as: "later", icon: "clock" }, { as: "no", icon: "xmark" }];
 
-/** Done, Later or Not for us. Pressed again, the point is open once more. */
-function Marks({ r, critic, n, title }: { r: StoredReview; critic: string; n: number; title: string }) {
+/** Below a point: Done, Later or Not for us for a change, and beside it what else can be done with the point. Pressed again, a mark is gone and the point is open once more. */
+function Below({ r, critic, n, title, change, children }: { r: StoredReview; critic: string; n: number; title: string; change: boolean; children: React.ReactNode }) {
   const { team, role } = useApp(), kept: Mark | undefined = r.marks[`${critic} ${n}`], { busy, error, act } = useAct(), /** What was pressed, until the answer is here. */ [wanted, setWanted] = useState<MarkAs | null | undefined>(undefined), [writes, setWrites] = useState(false), as = busy && wanted !== undefined ? wanted : kept?.as ?? null, may = spends(role);
   const set = (to: MarkAs) => { const next = as === to ? null : to; setWanted(next); if (!next) setWrites(false); void act(async () => { await call("reviews.mark", { team, uuid: r.uuid, critic, point: n, as: next }); refresh("reviews.get", "reviews.list", "reviews.todo"); }); };
-  if (!may && !kept) return null;
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
-        {may ? <div role="group" aria-label={`Settle “${title}”`} className="-ml-2.5 flex flex-wrap gap-1">{MARKS.map((m) => <Button key={m.as} size="small" kind="ghost" icon={m.icon} aria-pressed={as === m.as} disabled={busy} className={cx("disabled:!opacity-100", as === m.as && "bg-press !text-fg")} onClick={() => set(m.as)}>{MARK_NAMES[m.as]}</Button>)}</div> : <span className="font-medium">{MARK_NAMES[kept!.as]}</span>}
-        {kept && !busy && <span className="text-meta text-fg-2">{kept.by ? `${kept.by}, ` : ""}{when(kept.at)}</span>}
-        {may && kept && !writes && <Button size="small" kind="ghost" onClick={() => setWrites(true)}>{kept.note ? "Change the note" : "Add a note"}</Button>}
+    <div className="flex flex-col gap-1.5 pt-0.5">
+      <div className="-mx-2.5 flex flex-wrap items-center justify-between gap-1">
+        {change && may && <div role="group" aria-label={`Settle “${title}”`} className="flex flex-wrap gap-1">{MARKS.map((m) => <Button key={m.as} size="small" kind="ghost" icon={m.icon} aria-pressed={as === m.as} disabled={busy} className={cx("disabled:!opacity-100", as === m.as && "bg-press !text-fg")} onClick={() => set(m.as)}>{MARK_NAMES[m.as]}</Button>)}</div>}
+        <div className="flex flex-wrap items-center gap-1">{children}</div>
       </div>
       {error && <Notice text={error} />}
+      {kept && <div className="flex min-h-7 flex-wrap items-center gap-x-1 text-meta text-fg-2">{!may && <span className="font-medium">{MARK_NAMES[kept.as]}.</span>}<span>{kept.by ? `${kept.by}, ` : ""}{when(kept.at)}</span>{may && !writes && <Button size="small" kind="ghost" onClick={() => setWrites(true)}>{kept.note ? "Change the note" : "Add a note"}</Button>}</div>}
       {kept && (writes ? <NoteOf r={r} critic={critic} n={n} mark={kept} onClose={() => setWrites(false)} /> : kept.note && <p className="max-w-[72ch] whitespace-pre-wrap break-words rounded-control bg-surface-2 px-3 py-2">{kept.note}</p>)}
     </div>
   );
@@ -57,7 +59,7 @@ function forCopy(ask: ReviewAsk, m: Partial<ReviewMaterial>, p: CriticPoint, pro
 }
 
 export function TakeOf({ t, r, ask, m }: { t: Take; r: StoredReview; ask: ReviewAsk; m: Partial<ReviewMaterial> }) {
-  const { team, role } = useApp(), router = useRouter(), copies = useTools().some((x) => x.id === "copy") && spends(role), called = (id: string) => pageSaid(m, id), shot = (id: string) => shotName(m.shots?.find((s) => s.id === id) ?? { id, device: "desktop" }).toLowerCase(), group = (kind: CriticPoint["kind"]) => t.points.map((p, i) => ({ p, n: i + 1 })).filter((x) => x.p.kind === kind);
+  const { team, role } = useApp(), router = useRouter(), [asking, setAsking] = useState<Asking | null>(null), copies = useTools().some((x) => x.id === "copy") && spends(role), called = (id: string) => pageSaid(m, id), shot = (id: string) => shotName(m.shots?.find((s) => s.id === id) ?? { id, device: "desktop" }).toLowerCase(), group = (kind: CriticPoint["kind"]) => t.points.map((p, i) => ({ p, n: i + 1 })).filter((x) => x.p.kind === kind);
   return (
     <article aria-label={criticSaid(t.critic)} className="min-w-0 rounded-card border border-line-2 bg-surface p-5 @max-[640px]/page:p-4">
       <div className="flex items-center gap-3"><CriticFace id={t.critic} size={48} /><div className="min-w-0"><h3 className="text-title">{nameOf(t.critic)}</h3><p className="text-fg-2">{titleOf(t.critic)}</p></div></div><p className="mt-3 max-w-[72ch] text-pretty text-[15px] leading-[22px]">{t.verdict}</p>
@@ -71,9 +73,13 @@ export function TakeOf({ t, r, ask, m }: { t: Take; r: StoredReview; ask: Review
           {p.screen && r.shots.includes(p.screen) && <a href={`/api/critics/${r.uuid}/${p.screen}?team=${team}`} target="_blank" rel="noreferrer" className="inline-flex min-h-6 w-fit items-center gap-1.5 rounded-tiny text-meta text-sage hover:underline"><Icon name="image" size={12} />See {shot(p.screen)}</a>}
           {p.against && <blockquote className="max-w-[72ch] border-l-2 border-line-3 pl-3 text-fg-2"><span className="font-medium">{called(p.against.rival) ?? "A rival"} says</span> “{p.against.quote}”</blockquote>}
           {kind === "change" && p.effort && <p className="text-meta text-fg-2">{EFFORT_SAID[p.effort]}, their guess</p>}
-          {kind === "change" && <Marks r={r} critic={t.critic} n={n} title={p.title} />}
-          {copy && <Button size="small" kind="ghost" icon="pen" className="-ml-2.5 w-fit" onClick={() => router.push(passToCopy(team, copy))}>Write new words in Copy desk</Button>}
+          <Below r={r} critic={t.critic} n={n} title={p.title} change={kind === "change"}>
+            {copy && <Button size="small" kind="ghost" icon="pen" onClick={() => router.push(passToCopy(team, copy))}>Write new words in Copy desk</Button>}
+            {spends(role) && <Button size="small" kind="ghost" icon="circle-question" aria-label={`Ask ${calledShort(t.critic)} about “${p.title}”`} onClick={() => { setAsking({ critic: t.critic, point: n }); goTo("ask"); }}>Ask</Button>}
+            <CommentButton anchor={{ kind: "point", key: `${t.critic} ${n}` }} />
+          </Below>
         </li>; })}</ul></div>)}
+      <div id="ask"><AskCritic r={r} critic={t.critic} titles={t.points.map((p) => p.title)} m={m} asking={asking} setAsking={setAsking} /></div>
     </article>
   );
 }

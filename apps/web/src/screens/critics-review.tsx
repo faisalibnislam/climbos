@@ -1,14 +1,15 @@
 "use client";
 // Marketing critics, one review: how far it is while they work, and then what to do first, where they disagree and what each of them said.
-import { criticSaid, CRITICS_NOTE, reviewedWhat, shortAddress, shotName, shotSaid, tallyOf, type Advice, type Compared, type CriticId, type ReviewAsk, type ReviewMaterial, type Take } from "@climbos/engine";
+import { criticSaid, CRITICS_NOTE, movedSaid, replyKey, replySaid, reviewedWhat, shortAddress, shotName, shotSaid, tallyOf, type Advice, type Compared, type CriticId, type CriticReply, type ReviewAsk, type ReviewMaterial, type Take } from "@climbos/engine";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { download } from "@/lib/download";
 import { plural, when } from "@/lib/format";
 import { useBelongsTo } from "@/lib/where";
 import { Button, ButtonLink, cx, Empty, Icon, Menu, Meter, Notice, PageHeader, PANEL, Scroll, Tag, textLink, Waiting, type IconName } from "@/ui/kit";
 import { spends, useApp } from "./app";
+import { CommentsPanel, CommentsProvider, CommentsToggle, type Anchor } from "./comments";
 import { CriticFace } from "./critics";
 import { DeleteReview, RenameReview } from "./critics-list";
 import { addToDraft, draftOf, reviewDraft } from "./critics-new";
@@ -25,7 +26,10 @@ const materialIn = (r: Stored) => JSON.parse(r.material ?? "{}") as Partial<Revi
 const reads = (ask: ReviewAsk) => ask.kind === "page" || Boolean(ask.rivals?.length) || (ask.kind !== "question" && Boolean(ask.leadsTo));
 
 export function ReviewPage({ id }: { id: string }) {
-  const { team, role } = useApp(), { data: r, error: lost } = useData("reviews.get", { team, uuid: id }, (d) => (!d || atWork(d) || d.more === "working" ? 2000 : 0)), router = useRouter(), [sheet, setSheet] = useState<"rename" | "delete" | "share" | null>(null), { busy, error, act } = useAct();
+  const { team, role } = useApp(), { data: r, error: lost } = useData("reviews.get", { team, uuid: id }, (d) => (!d || atWork(d) || d.more === "working" || d.questions.some((q) => q.answer === null) ? 2000 : 0)), router = useRouter(), [sheet, setSheet] = useState<"rename" | "delete" | "share" | null>(null), { busy, error, act } = useAct();
+  // Where a link from Still to do, the bell or an email leads: one point.
+  const linked = useSearchParams().get("point"), [lead, setLead] = useState<Lead | null>(linked ? { ref: linked.replace("-", " "), at: 0 } : null);
+  const jump = useCallback((a: Anchor) => { if (a.kind === "point" && a.key) setLead({ ref: a.key, at: Date.now() }); }, []), label = useCallback((a: Anchor) => { if (a.kind !== "point") return "The whole review"; const [critic, n] = (a.key ?? "").split(" "), t = r?.takes.find((x) => x.critic === critic); return (t && (JSON.parse(t.body) as Take).points[Number(n) - 1]?.title) || "A point"; }, [r?.takes]);
   useBelongsTo(r?.host ?? undefined);
   if (lost) return <Empty fill icon="circle-exclamation" title={lost.code === "not_found" ? "This review isn’t here" : "The review can’t be opened"} text={lost.code === "not_found" ? "It was deleted, or it belongs to another team." : lost.message}><ButtonLink href="/app/critics/reviews">All reviews</ButtonLink></Empty>;
   if (!r) return <div className="p-gutter"><Waiting text="Opening the review" /></div>;
@@ -33,9 +37,10 @@ export function ReviewPage({ id }: { id: string }) {
   const again = () => { reviewDraft.now = draftOf(ask, r.seats as CriticId[], r.host, { uuid: r.uuid, title: r.title, date: r.createdAt }); reviewDraft.team = team; router.push("/app/critics/new"); if (ask.kind === "picture") void bring(); };
   /** The pictures of this review as files of the next one. They upload like any other, and one that can't be fetched is simply missing in the form. */
   const bring = async () => { const files = await Promise.all((materialIn(r!).shots ?? []).filter((s) => s.device === "picture").map(async (s) => { const got = await fetch(`/api/critics/${id}/${s.id}?team=${team}`).catch(() => null); return got?.ok ? [new File([await got.blob()], `${shotName(s)}.jpg`, { type: "image/jpeg" })] : []; })); addToDraft(team, files.flat()); };
-  return (
+  const page = (
     <>
       <PageHeader title={r.title} subtitle={`${kindSaid(ask)} · ${when(r.createdAt)}${r.by ? ` · ${r.by}` : ""}`}>
+        {done && <CommentsToggle />}
         {(done || spends(role)) && <Menu trigger={<Button icon="ellipsis" disabled={busy}>More</Button>} items={[
           ...(done ? [{ title: "Export as PDF", icon: "arrow-up-from-bracket" as IconName, onClick: () => file("pdf") }, { title: "Export as a web page", icon: "arrow-up-from-bracket" as IconName, onClick: () => file("html") }] : []), ...(ask.kind === "page" ? [{ title: "Open the page", icon: "arrow-up-right-from-square" as IconName, onClick: () => void window.open(ask.url, "_blank", "noreferrer") }] : []),
           ...(spends(role) ? [...(done || ask.kind === "page" ? [null] : []), { title: "Rename…", icon: "pen" as IconName, onClick: () => setSheet("rename") }, ...(r.mayDelete ? [{ title: "Delete…", icon: "trash" as IconName, danger: true, onClick: () => setSheet("delete") }] : [])] : []),
@@ -43,16 +48,19 @@ export function ReviewPage({ id }: { id: string }) {
         {done && <Button icon="globe" onClick={() => setSheet("share")}>Share</Button>}
         {done && spends(role) && <Button kind="primary" icon="arrows-rotate" onClick={again}>Review again</Button>}
       </PageHeader>
-      <Scroll>
+      <div className="flex min-h-0 flex-1"><div className="@container/page flex min-h-0 min-w-0 flex-1 flex-col"><Scroll>
         {(busy || error) && <div className="pb-4">{busy ? <Waiting text="Preparing the file" /> : <Notice text={error!} />}</div>}
-        {done && r.advice ? <Result r={r} ask={ask} /> : <Work r={r} ask={ask} />}
-      </Scroll>
+        {done && r.advice ? <Result r={r} ask={ask} lead={lead} /> : <Work r={r} ask={ask} />}
+      </Scroll></div>{done && <CommentsPanel />}</div>
       {sheet === "rename" && <RenameReview uuid={id} title={r.title} onClose={() => setSheet(null)} />}
       <DeleteReview uuid={id} open={sheet === "delete"} onClose={() => setSheet(null)} onDone={() => router.push("/app/critics/reviews")} />
       {sheet === "share" && <ShareReview r={r} onClose={() => setSheet(null)} />}
     </>
   );
+  return done ? <CommentsProvider uuid={id} review label={label} jump={jump}>{page}</CommentsProvider> : page;
 }
+/** A point to open, such as "copy 2", and when it was asked for: the same one can be asked for again. */
+type Lead = { ref: string; at: number };
 
 /** Asks once more for what is missing. */
 function useAgain(r: Stored) {
@@ -79,22 +87,23 @@ function Work({ r, ask }: { r: Stored; ask: ReviewAsk }) {
   );
 }
 
-function Result({ r, ask }: { r: Stored; ask: ReviewAsk }) {
+function Result({ r, ask, lead }: { r: Stored; ask: ReviewAsk; lead: Lead | null }) {
   const takes = useMemo(() => r.takes.map((t) => JSON.parse(t.body) as Take), [r.takes]), v = JSON.parse(r.advice!) as Advice, m = materialIn(r), [open, setOpen] = useState<string>(takes[0]?.critic ?? ""), t = takes.find((x) => x.critic === open) ?? takes[0]!;
   const show = (critic: string, point?: number) => { setOpen(critic); goTo(point ? pointId(critic, point) : "each-critic"); }, compared = r.compared ? (JSON.parse(r.compared) as Compared) : null, tally = tallyOf(takes, r.marks);
-  // A link from Still to do leads to one point.
-  const linked = useSearchParams().get("point"), led = useRef<string | null>(null);
-  useEffect(() => { const [critic, n] = linked?.split("-") ?? []; if (!linked || led.current === linked || !takes.some((x) => x.critic === critic && x.points[Number(n) - 1])) return; led.current = linked; show(critic!, Number(n)); });
+  const led = useRef<Lead | null>(null), replies = useMemo(() => r.replies.flatMap((x) => (JSON.parse(x) as CriticReply | null) ?? []), [r.replies]), waits = (about: number, critic: string) => r.left.includes(replyKey(about, critic));
+  useEffect(() => { const [critic, n] = lead?.ref.split(" ") ?? []; if (!lead || led.current === lead || !takes.some((x) => x.critic === critic && x.points[Number(n) - 1])) return; led.current = lead; show(critic!, Number(n)); });
   const rests = v.rests_on.map((ref) => { const [critic, n] = ref.split(" "); return { critic: critic!, n: Number(n) }; }).filter((x, i, all) => all.findIndex((y) => y.critic === x.critic) === i);
   return (
     <div className="flex flex-col gap-5">
       {m.missed && <Notice tone="amber" text={`${m.missed.map((x) => `${shortAddress(x.url)} couldn’t be read. ${x.why}`).join(" ")} The critics went on without ${m.missed.length > 1 ? "them" : "it"}.`} />}
-      <DoFirst v={v}>{rests.map((x) => <Button key={`${x.critic}${x.n}`} size="small" kind="ghost" aria-label={`${criticSaid(x.critic)}, point ${x.n}`} onClick={() => show(x.critic, x.n)}><CriticFace id={x.critic} size={18} />From {nameOf(x.critic)}</Button>)}</DoFirst>
+      <DoFirst v={v} after={movedSaid(v, replies) || undefined}>{rests.map((x) => <Button key={`${x.critic}${x.n}`} size="small" kind="ghost" aria-label={`${criticSaid(x.critic)}, point ${x.n}`} onClick={() => show(x.critic, x.n)}><CriticFace id={x.critic} size={18} />From {nameOf(x.critic)}</Button>)}</DoFirst>
       {compared ? <Since c={compared} r={r} takes={takes} show={show} /> : r.left.includes("compared") && <Coming r={r} title="Since the last review" text="Looking at what became of the earlier points" />}
       <section className={PANEL}><h2 className={H}>Where they disagree</h2>
-        {v.disagreements.length ? <ul className="divide-y divide-line-2">{v.disagreements.map((d) => <li key={d.topic} className="flex flex-col gap-2.5 py-4 last:pb-0"><h3 className="text-title">{d.topic}</h3>
-          <div className="grid gap-2.5 @min-[640px]/page:grid-cols-2">{[d.first, d.second].map((s) => <button key={s.critic} type="button" onClick={() => show(s.critic)} className="flex flex-col gap-0.5 rounded-control border border-line-2 bg-surface p-3.5 text-left hover:bg-hover"><span className="mb-1 flex items-center gap-2"><CriticFace id={s.critic} size={28} /><span className="min-w-0"><span className="block font-medium">{nameOf(s.critic)}</span><span className="block text-meta text-fg-2">{titleOf(s.critic)}</span></span></span><span className="text-pretty">{s.says}</span></button>)}</div>
+        {v.disagreements.length ? <ul className="divide-y divide-line-2">{v.disagreements.map((d, n) => <li key={d.topic} className="flex flex-col gap-2.5 py-4 last:pb-0"><h3 className="text-title">{d.topic}</h3>
+          <div className="grid gap-2.5 @min-[640px]/page:grid-cols-2">{[d.first, d.second].map((s) => <button key={s.critic} type="button" onClick={() => show(s.critic)} className="flex flex-col gap-0.5 rounded-control border border-line-2 bg-surface p-3.5 text-left hover:bg-hover"><span className="mb-1 flex items-center gap-2"><CriticFace id={s.critic} size={28} /><span className="min-w-0"><span className="block font-medium">{nameOf(s.critic)}</span><span className="block text-meta text-fg-2">{titleOf(s.critic)}</span></span></span><span className="text-pretty">{s.says}</span>{replies.filter((x) => x.about === n && x.critic === s.critic).map((x) => <span key="reply" className="mt-2.5 block border-t border-line-2 pt-2.5"><span className="block font-medium">{replySaid(x)}</span><span className="text-pretty">{x.says}</span></span>)}</button>)}</div>
+          {r.more === "working" && [d.first, d.second].some((s) => waits(n, s.critic)) && <Waiting now text="They are reading what the other said" />}
           {d.settles && <p className="max-w-[76ch] text-pretty"><span className="font-medium">What would settle it:</span> {d.settles}</p>}</li>)}</ul> : <p className="mt-2 text-fg-2">Nobody wanted something the others spoke against.</p>}
+        {r.more === "stopped" && !r.left.includes("compared") && <div className="mt-4"><Again r={r} what="Not everybody has answered the other yet." /></div>}
       </section>
       {(v.agree.length > 0 || v.watch.trim()) && <div className={cx("grid gap-5", v.agree.length > 0 && v.watch.trim() && "@min-[820px]/page:grid-cols-2")}>
         {v.agree.length > 0 && <section className={PANEL}><h2 className={H}>What they agree on</h2><ul className="mt-2.5 flex flex-col gap-2.5">{v.agree.map((a) => <li key={a.what} className="flex gap-2.5"><Icon name="circle-check" size={14} className="mt-[3px] text-sage" /><span className="min-w-0"><span className="block text-pretty">{a.what}</span><span className="block text-meta text-fg-2">{a.critics.map(nameOf).join(", ")}</span></span></li>)}</ul></section>}
@@ -113,10 +122,12 @@ function Result({ r, ask }: { r: Stored; ask: ReviewAsk }) {
 }
 /** What comes after the advice and isn't there yet. The review can be read meanwhile, and nothing of it is lost when this stops. */
 function Coming({ r, title, text }: { r: Stored; title: string; text: string }) {
+  return <section className={PANEL}><h2 className={H}>{title}</h2><div className="mt-3">{r.more === "working" ? <Waiting now text={text} /> : <Again r={r} />}</div></section>;
+}
+/** Why it stopped, and another try. It asks for everything that is missing, so it stands on the page once. */
+function Again({ r, what }: { r: Stored; what?: string }) {
   const { role } = useApp(), { busy, error, go } = useAgain(r);
-  return (
-    <section className={PANEL}><h2 className={H}>{title}</h2><div className="mt-3">{r.more === "working" ? <Waiting now text={text} /> : <div className="flex flex-col items-start gap-2.5"><Notice tone="amber" text={`${r.error ?? "This stopped before it was done."} The advice isn’t touched by it.`} />{error && <Notice text={error} />}{spends(role) && <Button size="small" disabled={busy} onClick={() => go()}>Try again</Button>}</div>}</div></section>
-  );
+  return <div className="flex flex-col items-start gap-2.5"><Notice tone="amber" text={[what, r.error ?? "This stopped before it was done.", "The advice isn’t touched by it."].filter(Boolean).join(" ")} />{error && <Notice text={error} />}{spends(role) && <Button size="small" disabled={busy} onClick={() => go()}>Try again</Button>}</div>;
 }
 function LookedAt({ r, ask, m }: { r: Stored; ask: ReviewAsk; m: Partial<ReviewMaterial> }) {
   const { team } = useApp(), words = ask.kind === "page" ? "" : ask.kind === "question" ? ask.question : ask.text ?? "", side = [...(ask.kind === "page" ? (m.pages ?? []).map((p) => p.url) : [])], leads = ask.kind === "page" ? undefined : m.pages?.[0]?.url;
