@@ -92,6 +92,8 @@ export default function Privacy() {
       <ul>
         <li>Your account, team and reports: until you delete them.</li>
         <li>Works you test: the text, the small copies, the description and pictures the report doesn’t show are deleted 30 days after the test, or at once when you press Delete files. The report keeps short quotes, the pictures it shows and, for a name, an idea or a product, the title and words you typed for it, until you delete the test.</li>
+        <li>A copy of a website’s pages that your team saves for a test: 30 days. It goes sooner when a newer copy takes its place or the website’s project is deleted. The report made from it stays.</li>
+        <li>Access a website’s owner gives climbOS: until someone on your team removes it or deletes the website’s project. We store it encrypted and send it to that one website only.</li>
         <li>Files sent with an audit request from another website: 30 days after the audit, or after the request if it never starts. One that no request used goes after about a day.</li>
         <li>A deleted test or team: erased for good after 30 days.</li>
         <li>A connected account: until someone disconnects it, then deleted within the hour. One that Google or Meta ended stays listed, without its tokens, for up to 30 days.</li>
