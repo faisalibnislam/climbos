@@ -7,7 +7,7 @@ export type WorkAct = "voice" | "copy" | "searchCheck";
 export type DeskTool = { id: WorkTool; title: string; /** Where its pages are. */ home: string; act: WorkAct; /** Off, no page, program or list shows the tool. Turned on once its desk, its pages and its tests are there. */ ready: boolean };
 export const DESK: readonly DeskTool[] = [
   { id: "voice", title: "Customer voice", home: "/app/voice", act: "voice", ready: true },
-  { id: "copy", title: "Copy desk", home: "/app/copy", act: "copy", ready: false },
+  { id: "copy", title: "Copy desk", home: "/app/copy", act: "copy", ready: true },
   { id: "search", title: "Search check", home: "/app/search-check", act: "searchCheck", ready: false },
 ];
 export const deskOf = (id: WorkTool): DeskTool => DESK.find((d) => d.id === id)!;

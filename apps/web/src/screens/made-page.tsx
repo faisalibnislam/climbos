@@ -8,13 +8,13 @@ import { useApp } from "./app";
 /** The size of a heading inside a result. */
 export const PART = "text-[18px] font-semibold leading-6 tracking-[-0.01em]";
 /** The first thing to do and why, the steps after it, and what it rests on. */
-export function DoFirst({ v, children }: { v: { do_first: string; why: string; next: readonly string[] }; /** Ways to what it rests on. */ children?: ReactNode }) {
+export function DoFirst({ v, title = "Do this first", plain, children }: { v: { do_first: string; why: string; next: readonly string[] }; title?: string; /** Without the button that copies it, where something else is there to be copied. */ plain?: boolean; /** Ways to what it rests on. */ children?: ReactNode }) {
   return (
     <section aria-labelledby="first" className="rounded-card bg-lime-soft p-6 @max-[640px]/page:p-4">
-      <h2 id="first" className="font-medium text-sage">Do this first</h2>
+      <h2 id="first" className="font-medium text-sage">{title}</h2>
       <p className="mt-1 max-w-[40ch] text-balance text-[26px] font-semibold leading-8 tracking-[-0.01em] @max-[640px]/page:text-[22px] @max-[640px]/page:leading-7">{v.do_first}</p>
       <p className="mt-2 max-w-[76ch] text-pretty text-[15px] leading-[22px]">{v.why}</p>
-      <div className="mt-4 flex flex-wrap items-center gap-2"><Copy text={[`1. ${v.do_first}`, ...v.next.map((n, i) => `${i + 2}. ${n}`)].join("\n")} label={v.next.length ? "Copy the steps" : "Copy"} />{children}</div>
+      {(!plain || children) && <div className="mt-4 flex flex-wrap items-center gap-2">{!plain && <Copy text={[`1. ${v.do_first}`, ...v.next.map((n, i) => `${i + 2}. ${n}`)].join("\n")} label={v.next.length ? "Copy the steps" : "Copy"} />}{children}</div>}
       {v.next.length > 0 && <div className="mt-5 border-t border-line-2 pt-4"><h3 className="font-medium">Then</h3><ol className="mt-1.5 flex flex-col gap-1.5">{v.next.map((n, i) => <li key={n} className="flex gap-3"><span aria-hidden className="w-4 shrink-0 font-medium tabular-nums text-fg-2">{i + 2}</span><span className="max-w-[76ch] text-pretty">{n}</span></li>)}</ol></div>}
     </section>
   );

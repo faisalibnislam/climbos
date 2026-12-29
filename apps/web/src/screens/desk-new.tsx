@@ -14,8 +14,7 @@ import { SavedIn } from "./saved-in";
 import { BriefRow, usePlace } from "./start-parts";
 import "@/ui/hill.css";
 
-/** What is being prepared. It stays while the person looks at other pages, and belongs to the team it was typed in. */
-export function deskDraft<T>(blank: () => T) { const kept = { now: blank(), team: null as string | null, /** The draft of this team. Another team's is let go. */ of(team: string): T { if (kept.team !== team) { if (kept.team !== null) kept.now = blank(); kept.team = team; } return kept.now; } }; return kept; }
+export { deskDraft } from "@/lib/desk-draft";
 
 type Form = {
   tool: WorkTool; /** Below the page's name, in one line. */ text: string; children: ReactNode;

@@ -8,6 +8,7 @@ import { inCredit } from "@climbos/cloud/money";
 import { briefTold, ClaudeError, deskOf, readyDesk, DESK, type PageOptions, type WorkTool } from "@climbos/engine";
 import { cloud, CloudError } from "./cloud";
 import { LONGEST, mayStart, short, SORRY, teamOf } from "./critics";
+import { copy } from "./desks/copy";
 import type { AnyDesk, Given, Made } from "./desks/desk";
 import { voice } from "./desks/voice";
 import { lost } from "./lost";
@@ -17,6 +18,7 @@ import { brandOf } from "./report";
 /** One line for each tool. A tool is shown once `ready` says so in the engine's desk-parts.ts, and a test checks that both agree. */
 export const DESKS: Partial<Record<WorkTool, AnyDesk>> = {
   voice,
+  copy,
 };
 
 type Team = Args<"web", "desk.get">["team"];
