@@ -735,6 +735,7 @@ export const save = internalMutation({
     body: v.optional(v.string()), status: v.optional(runStatus), stage: v.optional(v.string()), pause: v.optional(v.union(pauseReason, v.null())),
     done: v.optional(v.number()), score: v.optional(v.number()), scale: v.optional(v.number()), headline: v.optional(v.string()),
     signals: v.optional(signals), model: v.optional(v.string()),
+    /** With the save that ends it: what ended it was climbOS's own fault. A runner from before 2026-12-30 only says so in words. */ ours: v.optional(v.boolean()),
     /** With the save that ends it: the pictures its report shows, which stay when its files go. */
     shown: v.optional(v.array(v.string())),
     /** For a panel: what each person who finished remembers, with the finished report. */
@@ -752,7 +753,7 @@ export const save = internalMutation({
     }
     const change: Partial<Doc<"runs">> = { ...(await begun(ctx, run)), updatedAt: now };
     // Ended by something of climbOS's own, without a report: the team gets its credit back, and the test says so. A person's Stop never gives anything back.
-    const broke = args.status !== undefined && ["failed", "interrupted"].includes(args.status) && run.place === "cloud" && run.command !== "cancel" && !run.deletedAt && climbosFault(args.headline);
+    const broke = args.status !== undefined && ["failed", "interrupted"].includes(args.status) && run.place === "cloud" && run.command !== "cancel" && !run.deletedAt && (args.ours === true || climbosFault(args.headline));
     const money = broke ? ((await giveBack(ctx, run, { read: 0 })) ? ` ${BACK}` : run.charged ? "" : " It cost nothing.") : "";
     if (args.body !== undefined) { await keepBody(ctx, run._id, money ? sayMore(args.body, money) : args.body); change.body = undefined; }
     if (run.command === "finish" && !run.pause && args.body?.includes('"ending":true')) change.command = undefined; // the next runner reads it there
@@ -976,16 +977,8 @@ async function nextIn(ctx: MutationCtx, kinds: Set<string>, here: number | null)
     if (run.deletedAt) { await ctx.db.patch(run._id, { status: "failed", lease: undefined }); continue; }
     if (run.status === "paused") { await ctx.db.patch(run._id, { lease: undefined, leaseUntil: undefined }); continue; } // waits for its owner, not for a runner
     if (run.attempts >= 4) {
-      // Nobody but climbOS is to blame, so the team gets back what it cost.
-      const back = await giveBack(ctx, run, spent), money = back ? ` ${BACK}` : run.charged || run.done || waits(run) ? "" : " It cost nothing.";
-      const said = (waits(run) ? endingsOf(run).lost : KEPT_BREAKING) + money + (!waits(run) && run.done ? " You can still finish the report from the visitors who got through." : "");
-      await end(run, said);
-      const ended = (await ctx.db.get(run._id))!;
-      await tellBroken(ctx, ended, said);
-      if (waits(run)) continue;
-      if (ended.asked) await askOver(ctx, ended);
-      else await announce(ctx, run.team, "run.failed", { ...(await told(ctx, ended)), ...(await saidOf(ctx, run)) });
-      await noteAfter(ctx, ended);
+      await letDown(ctx, run, KEPT_BREAKING, spent);
+      open.delete(step(run));
       continue;
     }
     if (run.status === "queued" && run.pair) open.add(step(run));
@@ -1026,6 +1019,19 @@ async function nextIn(ctx: MutationCtx, kinds: Set<string>, here: number | null)
     return await hand(ctx, run, situations, {}, spent);
   }
   return null;
+}
+
+/** Ends a test that climbOS's own server let down, and says `why`. Nobody else is to blame, so the team gets back what it cost. */
+async function letDown(ctx: MutationCtx, run: Doc<"runs">, why: string, spent: Spent) {
+  const back = await giveBack(ctx, run, spent), money = back ? ` ${BACK}` : run.charged || run.done || waits(run) ? "" : " It cost nothing.";
+  const said = (waits(run) ? endingsOf(run).lost : why) + money + (!waits(run) && run.done ? " You can still finish the report from the visitors who got through." : "");
+  await endPage(ctx, run, said, spent);
+  const ended = (await ctx.db.get(run._id))!;
+  await tellBroken(ctx, ended, said);
+  if (waits(run)) return;
+  if (ended.asked) await askOver(ctx, ended);
+  else await announce(ctx, run.team, "run.failed", { ...(await told(ctx, ended)), ...(await saidOf(ctx, run)) });
+  await noteAfter(ctx, ended);
 }
 
 /**
@@ -1140,6 +1146,21 @@ export const letGo = internalMutation({
     // What its owner asked for since the last beat is for the next host: a test left paused would never hear of it.
     const paused = args.paused && (!run.command || run.command === "pause");
     await ctx.db.patch(run._id, { lease: undefined, leaseUntil: undefined, status: paused ? "paused" : "queued", ...(paused ? { command: undefined } : {}), attempts: Math.max(0, run.attempts - 1), /* A Mac that was busy gives it back without having played it. */ ...(run.taking ? {} : { updatedAt: Date.now() }) });
+  },
+});
+
+const BROKE_OFF = "This test stopped: the part of climbOS’s server that played it broke off.";
+/**
+ * The runner says that the process which played a test died. Whatever killed it could kill the next one too, so the test ends here, as climbOS's own fault. The lease shows that nobody
+ * else has it by now, and ends with this, so it is never paid back twice. One that waited for its owner goes on waiting, and one its owner stopped is ended by the next runner, as if this one had been switched off.
+ */
+export const broke = internalMutation({
+  args: { uuid: v.string(), lease: v.string() }, returns: v.null(),
+  handler: async (ctx, args) => {
+    const run = await writer(ctx, { uuid: args.uuid, by: { lease: args.lease } }), paused = run.status === "paused";
+    if (paused || run.deletedAt || run.command === "cancel") await ctx.db.patch(run._id, { lease: undefined, leaseUntil: undefined, status: paused ? "paused" : "queued", updatedAt: Date.now() });
+    else await letDown(ctx, run, BROKE_OFF, { read: 0 });
+    return null;
   },
 });
 

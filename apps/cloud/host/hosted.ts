@@ -116,7 +116,7 @@ export function host(c: Claimed, o: Hosting, tools: (at: At) => Playing): { engi
       await steady(() => cloud("runs.save", {
         uuid, by, body: bodyOf(r), status: r.status === "running" && pause ? "paused" : r.status, pause,
         stage: progress ? (progress.detail ?? words[progress.stage]) : "", done: doneIn(full), visits: [],
-        ...(card ? { score: card.overall, scale: gradeScale(full) } : {}), ...counts, ...(r.analysis ? { headline: r.analysis.headline } : r.failure ? { headline: r.failure } : {}),
+        ...(card ? { score: card.overall, scale: gradeScale(full) } : {}), ...counts, ...(r.analysis ? { headline: r.analysis.headline } : r.failure ? { headline: r.failure } : {}), ...(r.failure && engine.ownFault ? { ours: true } : {}),
         // What was sent for such a test is deleted 30 days later, but for the pictures its report shows.
         ...(["finished", "interrupted", "failed"].includes(r.status) && kindOf(r.setup).reads ? { shown: shownPictures(full) } : {}),
         ...memoriesOf({ ...r, visits: full.visits }),

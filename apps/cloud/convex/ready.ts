@@ -18,7 +18,7 @@ import { gradeOf } from "./studies";
 export const OUR_SIDE = "Something on climbOS’s side failed, so the test stopped without a report.";
 /**
  * The engine's and the runner's words for a failure that is climbOS's own: Claude couldn't be reached on climbOS's account, or its answer was no use.
- * A website that didn't open, a file that can't be read and the team's own key aren't among them. The runner says only words, and a test holds these to the engine's.
+ * A website that didn't open, a file that can't be read and the team's own key aren't among them. A runner marks its own faults (`ours` in runs.save); Claude's, and those of an older runner, are known by these words, which a test holds to the engine's.
  */
 const OURS = ["Claude’s answer was cut off.", "Claude’s answer couldn’t be read.", "Claude couldn’t read the request.", "climbOS can’t reach Claude right now.", "climbOS isn’t connected to Claude yet.", "Web search is turned off for climbOS’s Claude account", "climbOS’s server was too busy", "The work of this test couldn’t be loaded.", "A picture of this test couldn’t be loaded."];
 export const climbosFault = (said: string | undefined): boolean => OURS.some((x) => said?.includes(x));
