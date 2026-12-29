@@ -1,5 +1,5 @@
 // A review by the marketing critics as one page: for a PDF, a file and a shared link. No scripts, nothing fetched.
-import { criticOf, criticSaid, type CriticPoint, type Review } from "./critics.ts";
+import { criticOf, type CriticPoint, type Review } from "./critics.ts";
 import { escapeHtml as e, figureCss, plural, vars } from "./figures.ts";
 import { MARK, pageLook } from "./look.ts";
 import { brandCss, pageCss, type Brand } from "./report.ts";
@@ -29,7 +29,7 @@ export function criticsHtml(r: Review, o: CriticsOptions = {}): string {
     + `<p class=caution>${e(CRITICS_NOTE)}</p>`
     + (r.ask.kind === "question" ? section("The question", `<p>${e(r.ask.question)}</p>`) : "")
     + (v ? section("Where they disagree", v.disagreements.length ? v.disagreements.map((d) => `<div class=cr-dis><h3>${e(d.topic)}</h3><div class=cr-two>${[d.first, d.second].map((s) => `<div><b>${who(s.critic, o)}</b>${e(s.says)}</div>`).join("")}</div>${d.settles ? `<p><b>What would settle it</b> ${e(d.settles)}</p>` : ""}</div>`).join("") : "<p>Nobody wanted something the others spoke against.</p>")
-      + section("What they agree on", v.agree.length ? `<ul class=dots>${v.agree.map((a) => `<li>${e(a.what)} <span class=muted>${e(a.critics.map(criticSaid).join("; "))}</span></li>`).join("")}</ul>` : "") + section("Watch out for", v.watch.trim() ? `<p>${e(v.watch)}</p>` : "") : "")
+      + section("What they agree on", v.agree.length ? `<ul class=dots>${v.agree.map((a) => `<li>${e(a.what)} <span class=muted>${e(a.critics.map((c) => criticOf(c)?.name ?? c).join(", "))}</span></li>`).join("")}</ul>` : "") + section("Watch out for", v.watch.trim() ? `<p>${e(v.watch)}</p>` : "") : "")
     + r.takes.map((t) => part(who(t.critic, o), `<p>${e(t.verdict)}</p><p class=fix><b>Would change first</b> ${e(t.first)}</p>${points(t.points)}`)).join("")
     + section("What they looked at", shots ? `<div class=cr-shots>${shots}</div>` : r.ask.kind === "text" ? `<p style="white-space:pre-wrap">${e(r.ask.text)}</p>` : "")
     + section("How this was made", `<p>${e(`${brand ? "An AI model" : "Claude"} played each critic in turn, and none of them saw what another said. ${maker} checked that every point quotes the material or shows a screen of it.${r.ask.brief?.trim() ? " They also read the team’s business brief, which isn’t shown here." : ""}`)}</p>`);
