@@ -1,6 +1,6 @@
 "use client";
 // Marketing critics, one review: how far it is while they work, and then what to do first, where they disagree and what each of them said.
-import { criticOf, CRITICS_NOTE, type Advice, type CriticId, type CriticPoint, type ReviewAsk, type ReviewMaterial, type Take } from "@climbos/engine";
+import { criticOf, criticSaid, CRITICS_NOTE, type Advice, type CriticId, type CriticPoint, type ReviewAsk, type ReviewMaterial, type Take } from "@climbos/engine";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
@@ -9,12 +9,12 @@ import { plural, when } from "@/lib/format";
 import { useBelongsTo } from "@/lib/where";
 import { Button, ButtonLink, Copy, cx, Empty, Field, Icon, Menu, Meter, Notice, PageHeader, PANEL, Scroll, Sheet, Switch, Tag, Waiting, type IconName } from "@/ui/kit";
 import { spends, useApp } from "./app";
-import { CRITIC_ICON } from "./critics";
+import { CriticFace } from "./critics";
 import { atWork, DeleteReview, RenameReview } from "./critics-list";
 import { draftOf, FORMS, reviewDraft } from "./critics-new";
 
 type Stored = NonNullable<Answer<"reviews.get">>;
-const H = "text-[18px] font-semibold leading-6 tracking-[-0.01em]", titleOf = (id: string) => criticOf(id)?.title ?? id;
+const H = "text-[18px] font-semibold leading-6 tracking-[-0.01em]", titleOf = (id: string) => criticOf(id)?.title ?? id, nameOf = (id: string) => criticOf(id)?.name ?? id;
 const kindSaid = (ask: ReviewAsk) => (ask.kind === "page" ? "Web page" : ask.kind === "question" ? "Question" : FORMS.find((f) => f.id === ask.form)!.title);
 
 export function ReviewPage({ id }: { id: string }) {
@@ -59,7 +59,7 @@ function Work({ r, ask }: { r: Stored; ask: ReviewAsk }) {
         {error && <Notice text={error} />}
       </div> : <div className="flex flex-col gap-2">{at > 0 ? <><Meter label="How far the review is" value={at} total={steps} /><p role="status" className="text-fg-2">{doing}</p></> : <Waiting now text={doing} />}</div>}
       <ul aria-label="Critics" className="divide-y divide-line rounded-card border border-line-2 bg-surface">
-        {r.seats.map((s) => { const ok = have.has(s); return <li key={s} className="flex min-h-13 items-center gap-3 px-4 py-2.5"><span className="grid size-8 shrink-0 place-items-center rounded-control bg-surface-2 text-fg-2"><Icon name={CRITIC_ICON[s as CriticId] ?? "user"} size={14} /></span><span className="min-w-0 flex-1"><span className="block font-medium">{titleOf(s)}</span><span className="block text-pretty text-meta text-fg-2">{criticOf(s)?.lens}</span></span>{ok ? <Tag text="Done" icon="check" tone="green" /> : <span className="text-meta text-fg-2">{stopped ? "Missing" : page && !r.material ? "Waiting" : "Reading"}</span>}</li>; })}
+        {r.seats.map((s) => { const ok = have.has(s); return <li key={s} className="flex min-h-13 items-center gap-3 px-4 py-2.5"><CriticFace id={s} size={40} /><span className="min-w-0 flex-1"><span className="block font-medium">{nameOf(s)}</span><span className="block text-pretty text-meta text-fg-2">{titleOf(s)}</span></span>{ok ? <Tag text="Done" icon="check" tone="green" /> : <span className="text-meta text-fg-2">{stopped ? "Missing" : page && !r.material ? "Waiting" : "Reading"}</span>}</li>; })}
       </ul>
       {!stopped && <p className="text-meta text-fg-2">You can leave this page. The review goes on, and you find it under Reviews.</p>}
     </div>
@@ -76,21 +76,21 @@ function Result({ r, ask }: { r: Stored; ask: ReviewAsk }) {
         <h2 id="first" className="font-medium text-sage">Do this first</h2>
         <p className="mt-1 max-w-[40ch] text-balance text-[26px] font-semibold leading-8 tracking-[-0.01em] @max-[640px]/page:text-[22px] @max-[640px]/page:leading-7">{v.do_first}</p>
         <p className="mt-2 max-w-[76ch] text-pretty text-[15px] leading-[22px]">{v.why}</p>
-        <div className="mt-4 flex flex-wrap items-center gap-2"><Copy text={[`1. ${v.do_first}`, ...v.next.map((n, i) => `${i + 2}. ${n}`)].join("\n")} label={v.next.length ? "Copy the steps" : "Copy"} />{rests.map((x) => <Button key={`${x.critic}${x.n}`} size="small" kind="ghost" aria-label={`${titleOf(x.critic)}, point ${x.n}`} onClick={() => show(x.critic, x.n)}>From {titleOf(x.critic)}</Button>)}</div>
+        <div className="mt-4 flex flex-wrap items-center gap-2"><Copy text={[`1. ${v.do_first}`, ...v.next.map((n, i) => `${i + 2}. ${n}`)].join("\n")} label={v.next.length ? "Copy the steps" : "Copy"} />{rests.map((x) => <Button key={`${x.critic}${x.n}`} size="small" kind="ghost" aria-label={`${criticSaid(x.critic)}, point ${x.n}`} onClick={() => show(x.critic, x.n)}><CriticFace id={x.critic} size={18} />From {nameOf(x.critic)}</Button>)}</div>
         {v.next.length > 0 && <div className="mt-5 border-t border-line-2 pt-4"><h3 className="font-medium">Then</h3><ol className="mt-1.5 flex flex-col gap-1.5">{v.next.map((n, i) => <li key={n} className="flex gap-3"><span aria-hidden className="w-4 shrink-0 font-medium tabular-nums text-fg-2">{i + 2}</span><span className="max-w-[76ch] text-pretty">{n}</span></li>)}</ol></div>}
       </section>
       <section className={PANEL}><h2 className={H}>Where they disagree</h2>
         {v.disagreements.length ? <ul className="divide-y divide-line-2">{v.disagreements.map((d) => <li key={d.topic} className="flex flex-col gap-2.5 py-4 last:pb-0"><h3 className="text-title">{d.topic}</h3>
-          <div className="grid gap-2.5 @min-[640px]/page:grid-cols-2">{[d.first, d.second].map((s) => <button key={s.critic} type="button" onClick={() => show(s.critic)} className="flex flex-col gap-0.5 rounded-control border border-line-2 bg-surface p-3.5 text-left hover:bg-hover"><span className="flex items-center gap-1.5 text-meta font-medium text-fg-2"><Icon name={CRITIC_ICON[s.critic as CriticId] ?? "user"} size={12} />{titleOf(s.critic)}</span><span className="text-pretty">{s.says}</span></button>)}</div>
+          <div className="grid gap-2.5 @min-[640px]/page:grid-cols-2">{[d.first, d.second].map((s) => <button key={s.critic} type="button" onClick={() => show(s.critic)} className="flex flex-col gap-0.5 rounded-control border border-line-2 bg-surface p-3.5 text-left hover:bg-hover"><span className="mb-1 flex items-center gap-2"><CriticFace id={s.critic} size={28} /><span className="min-w-0"><span className="block font-medium">{nameOf(s.critic)}</span><span className="block text-meta text-fg-2">{titleOf(s.critic)}</span></span></span><span className="text-pretty">{s.says}</span></button>)}</div>
           {d.settles && <p className="max-w-[76ch] text-pretty"><span className="font-medium">What would settle it:</span> {d.settles}</p>}</li>)}</ul> : <p className="mt-2 text-fg-2">Nobody wanted something the others spoke against.</p>}
       </section>
       {(v.agree.length > 0 || v.watch.trim()) && <div className={cx("grid gap-5", v.agree.length > 0 && v.watch.trim() && "@min-[820px]/page:grid-cols-2")}>
-        {v.agree.length > 0 && <section className={PANEL}><h2 className={H}>What they agree on</h2><ul className="mt-2.5 flex flex-col gap-2.5">{v.agree.map((a) => <li key={a.what} className="flex gap-2.5"><Icon name="circle-check" size={14} className="mt-[3px] text-sage" /><span className="min-w-0"><span className="block text-pretty">{a.what}</span><span className="block text-meta text-fg-2">{a.critics.map(titleOf).join(", ")}</span></span></li>)}</ul></section>}
+        {v.agree.length > 0 && <section className={PANEL}><h2 className={H}>What they agree on</h2><ul className="mt-2.5 flex flex-col gap-2.5">{v.agree.map((a) => <li key={a.what} className="flex gap-2.5"><Icon name="circle-check" size={14} className="mt-[3px] text-sage" /><span className="min-w-0"><span className="block text-pretty">{a.what}</span><span className="block text-meta text-fg-2">{a.critics.map(criticSaid).join("; ")}</span></span></li>)}</ul></section>}
         {v.watch.trim() && <section className={PANEL}><h2 className={H}>Watch out for</h2><p className="mt-2.5 flex gap-2.5"><Icon name="triangle-exclamation" size={14} className="mt-[3px] text-amber" /><span className="text-pretty">{v.watch}</span></p></section>}
       </div>}
       <section id="each-critic" tabIndex={-1} className={PANEL}><h2 className={H}>What each critic said</h2>
         <div className="mt-4 grid gap-4 @min-[820px]/page:grid-cols-[260px_minmax(0,1fr)]">
-          <ul aria-label="Critics" className="flex flex-col gap-1 @max-[820px]/page:-mx-1 @max-[820px]/page:flex-row @max-[820px]/page:overflow-x-auto @max-[820px]/page:p-1">{takes.map((x) => <li key={x.critic} className="@max-[820px]/page:shrink-0"><button type="button" aria-current={x === t || undefined} onClick={() => setOpen(x.critic)} className={cx("flex min-h-11 w-full items-start gap-2.5 rounded-control px-3 py-2.5 text-left @max-[820px]/page:items-center", x === t ? "bg-press" : "hover:bg-hover")}><Icon name={CRITIC_ICON[x.critic]} size={14} className="mt-[3px] text-fg-2 @max-[820px]/page:mt-0" /><span className="min-w-0"><span className="block font-medium">{titleOf(x.critic)}</span><span className="line-clamp-2 text-meta text-fg-2 @max-[820px]/page:hidden">{x.first}</span></span></button></li>)}</ul>
+          <ul aria-label="Critics" className="flex flex-col gap-1 @max-[820px]/page:-mx-1 @max-[820px]/page:flex-row @max-[820px]/page:overflow-x-auto @max-[820px]/page:p-1">{takes.map((x) => <li key={x.critic} className="@max-[820px]/page:shrink-0"><button type="button" aria-current={x === t || undefined} onClick={() => setOpen(x.critic)} className={cx("flex min-h-11 w-full items-start gap-2.5 rounded-control px-3 py-2.5 text-left @max-[820px]/page:items-center", x === t ? "bg-press" : "hover:bg-hover")}><CriticFace id={x.critic} size={32} /><span className="min-w-0"><span className="block font-medium">{nameOf(x.critic)}</span><span className="block text-meta text-fg-2">{titleOf(x.critic)}</span><span className="line-clamp-2 text-meta text-fg-2 @max-[820px]/page:hidden">{x.first}</span></span></button></li>)}</ul>
           <TakeOf t={t} r={r} />
         </div>
       </section>
@@ -102,8 +102,8 @@ function Result({ r, ask }: { r: Stored; ask: ReviewAsk }) {
 function TakeOf({ t, r }: { t: Take; r: Stored }) {
   const { team } = useApp(), group = (kind: CriticPoint["kind"]) => t.points.map((p, i) => ({ p, n: i + 1 })).filter((x) => x.p.kind === kind);
   return (
-    <article aria-label={titleOf(t.critic)} className="min-w-0 rounded-card border border-line-2 bg-surface p-5 @max-[640px]/page:p-4">
-      <h3 className="text-title">{titleOf(t.critic)}</h3><p className="mt-1 max-w-[72ch] text-pretty text-[15px] leading-[22px]">{t.verdict}</p>
+    <article aria-label={criticSaid(t.critic)} className="min-w-0 rounded-card border border-line-2 bg-surface p-5 @max-[640px]/page:p-4">
+      <div className="flex items-center gap-3"><CriticFace id={t.critic} size={48} /><div className="min-w-0"><h3 className="text-title">{nameOf(t.critic)}</h3><p className="text-fg-2">{titleOf(t.critic)}</p></div></div><p className="mt-3 max-w-[72ch] text-pretty text-[15px] leading-[22px]">{t.verdict}</p>
       <p className="mt-3 rounded-control bg-surface-2 px-3.5 py-3 text-pretty"><span className="font-medium">Would change first:</span> {t.first}</p>
       {(["change", "keep"] as const).map((kind) => group(kind).length > 0 && <div key={kind} className="mt-5"><h4 className="font-medium text-fg-2">{kind === "change" ? "What to change" : "What to keep"}</h4>
         <ul className="divide-y divide-line-2">{group(kind).map(({ p, n }) => <li key={n} id={`point-${t.critic}-${n}`} tabIndex={-1} className="flex flex-col gap-1.5 py-3.5">

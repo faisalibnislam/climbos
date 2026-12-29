@@ -1,19 +1,23 @@
 "use client";
 // Marketing critics: Home, all reviews, a project's reviews, and who the critics are.
-import { CRITICS, type CriticId } from "@climbos/engine";
+import { CRITICS, criticOf } from "@climbos/engine";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { plural } from "@/lib/format";
 import { useBelongsTo } from "@/lib/where";
-import { Button, ButtonLink, Confirm, Empty, Icon, Menu, Notice, PageHeader, Scroll, Search, Segmented, Tabs, textLink, Waiting, type IconName } from "@/ui/kit";
+import { Button, ButtonLink, Confirm, cx, Empty, Icon, Menu, Notice, PageHeader, Scroll, Search, Segmented, Tabs, textLink, Waiting } from "@/ui/kit";
 import Link from "next/link";
 import { spends, useApp } from "./app";
 import { BriefTab } from "./brief";
 import { blankReview, reviewDraft } from "./critics-new";
 import { ReviewRows, useReviews } from "./critics-list";
 
-export const CRITIC_ICON: Record<CriticId, IconName> = { positioning: "arrow-pointer", offer: "circle-dollar", copy: "feather", brand: "star", psychology: "lightbulb", response: "bolt", trust: "shield-check", attention: "eye" };
+/** A critic's portrait: someone who doesn't exist, and none of the visitors' faces. Their name always stands beside it. */
+export function CriticFace({ id, size = 32, className }: { id: string; size?: number; className?: string }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return criticOf(id) ? <img src={`/critics/${id}.webp`} alt="" width={size} height={size} className={cx("shrink-0 rounded-full bg-surface-2", className)} /> : <span className={cx("grid shrink-0 place-items-center rounded-full bg-surface-2 text-fg-2", className)} style={{ width: size, height: size }}><Icon name="user" size={size * 0.45} /></span>;
+}
 export const CRITICS_LINE = "These are simulated specialists, played by AI. They don’t speak for real people, and their advice is opinion.";
 const NEW = "/app/critics/new", RECENT = 8;
 /** What stands in for a page when the reviews can't be read, or aren't here yet. Null once they are. */
@@ -66,7 +70,7 @@ export function CriticsWho() {
         <div className="grid gap-4 @min-[768px]/page:grid-cols-2">
           {CRITICS.map((c) => (
             <article key={c.id} className="flex flex-col gap-3 rounded-card bg-surface-2 p-5">
-              <div className="flex items-start gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-control bg-lime-soft text-sage"><Icon name={CRITIC_ICON[c.id]} size={15} /></span><div className="min-w-0"><h2 className="text-title">{c.title}</h2><p className="text-pretty text-fg-2">{c.lens}</p></div></div>
+              <div className="flex items-start gap-3"><CriticFace id={c.id} size={56} /><div className="min-w-0"><h2 className="text-title">{c.name}</h2><p className="font-medium">{c.title}</p><p className="text-pretty text-fg-2">{c.lens}</p></div></div>
               <div><h3 className="font-medium">What they ask</h3><ul className="mt-1 flex list-disc flex-col gap-1 pl-5 marker:text-fg-2">{c.asks.map((a) => <li key={a} className="text-pretty">{a}</li>)}</ul></div>
               <div><h3 className="font-medium">What they believe</h3><p className="text-pretty">{c.holds}</p></div>
             </article>

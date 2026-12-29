@@ -1,7 +1,7 @@
 // A shared report, or a shared review by the marketing critics: one page without scripts. On a team's own address it lives at the root (see proxy.ts).
 import { cleanParts, criticsHtml, inLanguage, languages, reportHtml, withoutCompetitors } from "@climbos/engine";
 import { cloud } from "@/server/cloud";
-import { reviewOf } from "@/server/critics";
+import { criticFace, reviewOf } from "@/server/critics";
 import { brandOf, facesOf } from "@/server/report";
 import { mayServe } from "@/server/share-images";
 import { studyHtml } from "@/server/study-html";
@@ -58,7 +58,7 @@ async function picture(url: string | null) {
 async function critics(share: string, host: string | null) {
   const found = await cloud("reviews.view", { share, host });
   if (!found) return missing();
-  return page(criticsHtml(reviewOf(found), { brand: await brandOf(found.brand), picture: (id) => (found.shots.includes(id) ? `${host ? `/${share}` : `/r/${share}`}/${id}` : undefined) }).replace("img-src data:", "img-src 'self' data:"));
+  return page(criticsHtml(reviewOf(found), { brand: await brandOf(found.brand), face: criticFace, picture: (id) => (found.shots.includes(id) ? `${host ? `/${share}` : `/r/${share}`}/${id}` : undefined) }).replace("img-src data:", "img-src 'self' data:"));
 }
 function page(shown: string) {
   return new Response(shown, { headers: {

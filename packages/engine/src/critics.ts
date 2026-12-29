@@ -1,39 +1,41 @@
 // Marketing critics: specialists who each look at a page, a text or a decision in their own way, and a chair who says what to do first.
-// They are nobody's double: each is named after a field, and what they say is checked against the material before anyone reads it. They know nothing of visitor tests.
+// They are nobody's double: each stands for a field and has a made-up name, which people see and Claude is never told, and what they say is checked against the material before anyone reads it. They know nothing of visitor tests.
 import { type Block, type Brain, type Job, type Message, cutOff, declined, replyText, unreadable } from "./claude.ts";
 import { cutUnits } from "./post.ts";
 import { array, object, problem, string, type Schema } from "./schema.ts";
 import { imageBlock, MOST_AGAIN, textBlock } from "./visitor.ts";
 
 export type CriticId = "positioning" | "offer" | "copy" | "brand" | "psychology" | "response" | "trust" | "attention";
-export type Critic = { id: CriticId; title: string; /** What they look at, in a line for people. */ lens: string; asks: string[]; /** What they hold against the usual advice, so that they do disagree. */ holds: string };
+export type Critic = { id: CriticId; /** Made up, so that people can tell them apart. */ name: string; /** Their field. */ title: string; /** What they look at, in a line for people. */ lens: string; asks: string[]; /** What they hold against the usual advice, so that they do disagree. */ holds: string };
 export const CRITICS: readonly Critic[] = [
-  { id: "positioning", title: "Positioning", lens: "Who it is for, and why this one over the alternatives",
+  { id: "positioning", name: "Mara Lindqvist", title: "Positioning", lens: "Who it is for, and why this one over the alternatives",
     asks: ["What would the reader use or do if this didn’t exist, doing nothing included?", "What does this have that those don’t, and is it said where people look first?", "Would the right reader know within seconds that it is meant for them?", "Is it filed under a name people already look for?"],
     holds: "Everything else is decoration while people can’t tell what it is and who it is for. Speaking to everyone reaches no one." },
-  { id: "offer", title: "Offer and price", lens: "What people get, what it costs them, and whether that is a good deal",
+  { id: "offer", name: "Owen Adeyemi", title: "Offer and price", lens: "What people get, what it costs them, and whether that is a good deal",
     asks: ["What exactly does someone get, and when?", "What does it cost in money, time, effort and risk?", "What would make it easier to say yes: a trial, a guarantee, a smaller first step?", "Is the price shown, explained and set against something?"],
     holds: "A strong offer survives plain words, and good words don’t rescue a weak one. Show the deal early, the price included." },
-  { id: "copy", title: "Copy", lens: "Whether each sentence earns the next one",
+  { id: "copy", name: "Tess Moreau", title: "Copy", lens: "Whether each sentence earns the next one",
     asks: ["Does the first line give a reason to read the second?", "Which words could stand on any competitor’s page?", "Where is a claim without a fact beside it?", "What can go without anybody missing it?"],
     holds: "One specific fact beats three adjectives. Readers aren’t in a hurry when the words are about them, so length isn’t the enemy and vagueness is." },
-  { id: "brand", title: "Brand", lens: "Whether anyone would recognize and remember it next month",
+  { id: "brand", name: "Kenji Watari", title: "Brand", lens: "Whether anyone would recognize and remember it next month",
     asks: ["With the name covered, would people know whose it is?", "What will somebody who isn’t buying today still remember?", "Does it look and sound the same as everything else in its field?", "Does it speak to all who might buy one day, or only to those who are ready now?"],
     holds: "Most people who see it won’t buy now. Being remembered by many beats squeezing the few who are ready, and narrow targeting keeps a business small." },
-  { id: "psychology", title: "Buyer psychology", lens: "What people feel and do, whatever they say",
+  { id: "psychology", name: "Leila Haddad", title: "Buyer psychology", lens: "What people feel and do, whatever they say",
     asks: ["What is somebody afraid of when they come to this?", "What does the price, or its absence, make people think?", "Where does it ask for too many decisions?", "Which small change in how it is put would change how it feels?"],
     holds: "Reasons are often made up afterwards. The logical improvement isn’t always the one that works, and making something cheaper or simpler can make it look worse." },
-  { id: "response", title: "Direct response", lens: "Whether it asks for one action and gets it",
+  { id: "response", name: "Viktor Dragan", title: "Direct response", lens: "Whether it asks for one action and gets it",
     asks: ["What is the one thing the reader should do now?", "Is there a reason to do it today that is true?", "How would the owner know whether it worked?", "What stands between wanting it and doing it?"],
     holds: "If it can’t be measured it is a hope. Ask clearly, ask more than once, and judge by who acts, never by who liked it." },
-  { id: "trust", title: "Trust", lens: "Whether people believe it, and whether pressure costs more than it brings",
+  { id: "trust", name: "Rosa Delgado", title: "Trust", lens: "Whether people believe it, and whether pressure costs more than it brings",
     asks: ["Who is behind this, and can people find out?", "Which claims have proof beside them, and what kind?", "Is anything hidden that people will discover later?", "Does it push, hurry or corner the reader?"],
     holds: "Urgency, countdowns and hard asks win a few now and lose many later. Permission and proof come before the ask." },
-  { id: "attention", title: "Social attention", lens: "Whether anyone would stop, look and pass it on",
+  { id: "attention", name: "Arjun Nair", title: "Social attention", lens: "Whether anyone would stop, look and pass it on",
     asks: ["What happens in the first second?", "Does it belong where people will meet it, or does it look like an ad there?", "What would make somebody send this to a friend?", "Is there something to see, or only something to read?"],
     holds: "Nothing else counts if nobody stops. Many rough pieces made for the place they appear in beat one polished piece made for everywhere." },
 ];
 export const criticOf = (id: string): Critic | undefined => CRITICS.find((c) => c.id === id);
+/** A critic as people read it: "Tess Moreau, Copy". */
+export const criticSaid = (id: string): string => { const c = criticOf(id); return c ? `${c.name}, ${c.title}` : id; };
 
 export type TextForm = "email" | "ad" | "post" | "other";
 /** What somebody asks the critics about. `about` is what they add: what is sold, to whom, what it is for. */

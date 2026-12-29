@@ -12,7 +12,7 @@ const all = (w: Who) => ({ token: w.token, team: null });
 const bad = (message: string): never => { throw new CloudError("invalid", message); };
 /** Whole credits of an amount where 1 is 100 of them, rounded up. */
 const credits = (n: number) => Math.ceil(Math.round(n * 1e6) / 1e4);
-const named = (id: string) => ({ id, name: criticOf(id)?.title ?? id });
+const named = (id: string) => ({ id, name: criticOf(id)?.title ?? id, /** The made-up name climbOS shows for them. */ person: criticOf(id)?.name ?? null });
 const STATUS = { new: "running", working: "running", done: "finished", stopped: "stopped" } as const;
 
 type Line = Result<"web", "reviews.list">["reviews"][number];
@@ -20,7 +20,7 @@ const shape = (r: Pick<Line, "uuid" | "title" | "kind" | "host" | "project" | "s
   id: r.uuid, name: r.title, kind: r.kind, project: r.host === null ? null : { id: r.host, name: r.project ?? r.host }, status: STATUS[r.status], critics: r.seats.map(named), critics_who_answered: r.answered, /** The first thing to do, once it has finished. */ do_first: r.first,
   created_at: new Date(r.createdAt).toISOString(), /** For someone signed in to the team. */ url: `${site()}/app/critics/reviews/${r.uuid}`,
 });
-export const critics = () => CRITICS.map((c) => ({ id: c.id, name: c.title, looks_at: c.lens }));
+export const critics = () => CRITICS.map((c) => ({ id: c.id, name: c.title, person: c.name, looks_at: c.lens }));
 
 export async function list(w: Who, o: { limit: number; project?: string }) {
   const host = o.project === undefined ? null : await hostNamed(w, o.project);

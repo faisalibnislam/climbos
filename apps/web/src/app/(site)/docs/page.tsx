@@ -208,7 +208,7 @@ export default async function Docs() {
       "settled_by": "Show both to five customers" }],
     "agree": [{ "what": "…", "critics": ["copy", "offer"] }],
     "watch": "…",
-    "critics": [{ "id": "copy", "name": "Copy", "verdict": "…",
+    "critics": [{ "id": "copy", "name": "Copy", "person": "Tess Moreau", "verdict": "…",
       "would_change_first": "…",
       "points": [{ "kind": "change", "title": "…", "why": "…",
         "do": "…", "quote": "Innovative solutions", "screen": null }] }] } }`}</Code>

@@ -16,6 +16,13 @@ describe("who sits", () => {
     expect(E.CRITICS).toHaveLength(8);
     for (const c of E.CRITICS) { expect(E.famous(JSON.stringify(c))).toBeNull(); expect(c.asks.length).toBeGreaterThan(2); expect(c.lens).not.toMatch(/[.!]$/); }
   });
+  it("each has a made-up name of their own, which Claude is never told", async () => {
+    expect(new Set(E.CRITICS.map((c) => c.name)).size).toBe(8); expect(new Set(E.CRITICS.map((c) => c.name.split(" ")[0])).size).toBe(8);
+    for (const c of E.CRITICS) expect(c.name).toMatch(/^\p{Lu}\p{L}+ \p{Lu}\p{L}+$/u);
+    const b = brain([take([point()])]); await E.criticise(b as never, "m", page, material, "copy", pictures, signal);
+    for (const c of E.CRITICS) expect(JSON.stringify(b.asked)).not.toContain(c.name);
+    expect(E.criticSaid("copy")).toBe("Tess Moreau, Copy"); expect(E.criticSaid("gone")).toBe("gone");
+  });
   it("four are suggested for anything, and one of them is likely to disagree", () => {
     const asks: E.ReviewAsk[] = [page, ...(["email", "ad", "post", "other"] as const).map((form) => ({ kind: "text" as const, form, text: "Hello there" })), { kind: "question", question: "Should we drop the price to $19?" }, { kind: "question", question: "Where should we launch?" }];
     for (const a of asks) { const seats = E.suggestCritics(a); expect(new Set(seats).size).toBe(4); expect(seats).toContain(E.dissenter(seats, a)); }
@@ -143,6 +150,9 @@ describe("the page of it", () => {
   it("on a team’s own report climbOS and Claude aren’t named", () => {
     expect(E.criticsHtml(all, { brand: { company: "Agency", color: "#123456", website: "agency.example", footer: "" } })).not.toMatch(/climbos|claude/i);
     expect(E.criticsHtml(all, {})).toContain("climbOS");
+    // Their names stand beside their fields, and their portraits only when they are given.
+    const h = E.criticsHtml(all, {}); for (const t of all.takes) { expect(h).toContain(E.criticOf(t.critic)!.name); expect(h).toContain(E.criticOf(t.critic)!.title); } expect(h).not.toContain("<img");
+    expect(E.criticsHtml(all, { face: (id) => `data:image/webp;base64,${id}` })).toContain('src="data:image/webp;base64,copy"');
   });
 });
 

@@ -31,7 +31,7 @@ beforeEach(() => { Object.assign(db, { calls: [], row: row({ by: "Ann Lee" }), r
 describe("reviews by the API", () => {
   test("a page, a text and a question start one, with the critics suggested or chosen, and the work goes on after the answer", async () => {
     db.row = row({ status: "working", advice: null, takes: [], first: null, answered: 0 }); const r = await api("POST", "reviews", { url: "shop.example/sale", background: "We sell" });
-    expect(r.status).toBe(202); expect(r.body).toMatchObject({ status: "running", critics: [{ id: "copy", name: "Copy" }, { id: "offer", name: "Offer and price" }], url: `https://climbos.test/app/critics/reviews/${ID}`, result: null }); expect(later).toHaveLength(1);
+    expect(r.status).toBe(202); expect(r.body).toMatchObject({ status: "running", critics: [{ id: "copy", name: "Copy", person: "Tess Moreau" }, { id: "offer", name: "Offer and price", person: "Owen Adeyemi" }], url: `https://climbos.test/app/critics/reviews/${ID}`, result: null }); expect(later).toHaveLength(1);
     expect(sent("reviews.create")[0]).toMatchObject({ team: null, kind: "page", host: "shop.example", seats: ["positioning", "offer", "copy", "brand"] }); expect(JSON.parse(sent("reviews.create")[0]!.ask)).toMatchObject({ url: "https://shop.example/sale", about: "We sell", brief: expect.stringContaining("Rings") });
     await api("POST", "reviews", { text: "Warm jackets", form: "ad", critics: ["copy", "trust"], project: "Spring sale", use_brief: false }); expect(sent("reviews.create")[1]).toMatchObject({ kind: "text", host: "~abcdefghijkl", seats: ["copy", "trust"] }); expect(JSON.parse(sent("reviews.create")[1]!.ask)).toEqual({ kind: "text", form: "ad", text: "Warm jackets" });
     await api("POST", "reviews", { question: "Drop the price to $19?" }); expect(sent("reviews.create")[2]).toMatchObject({ kind: "question" });
@@ -58,7 +58,7 @@ describe("reviews by the API", () => {
     await api("POST", `reviews/${ID}/retry`); expect(sent("reviews.claim")).toHaveLength(1); expect(later).toHaveLength(1); await api("POST", `reviews/${ID}/retry`, { without_missing: true }); expect(sent("reviews.without")).toHaveLength(1); db.row = row();
     expect((await api("POST", `reviews/${ID}/share`)).body).toEqual({ url: "https://climbos.test/r/tok" }); expect((await api("DELETE", `reviews/${ID}/share`)).status).toBe(204); const f = await api("GET", `reviews/${ID}/report`); expect(f.body).toContain("Name the reader"); expect(f.body).not.toMatch(/Rings|Private/); expect((await api("DELETE", `reviews/${ID}`)).status).toBe(204); expect(sent("reviews.remove")).toHaveLength(1);
   });
-  test("the critics are listed with what each looks at", async () => { const { body } = await api("GET", "critics"); expect(body.data).toHaveLength(8); expect(body.data[0]).toEqual({ id: "positioning", name: "Positioning", looks_at: expect.any(String) }); });
+  test("the critics are listed with what each looks at", async () => { const { body } = await api("GET", "critics"); expect(body.data).toHaveLength(8); expect(body.data[0]).toEqual({ id: "positioning", name: "Positioning", person: "Mara Lindqvist", looks_at: expect.any(String) }); });
 });
 
 describe("the brief by the API", () => {

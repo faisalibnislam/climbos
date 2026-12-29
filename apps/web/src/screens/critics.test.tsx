@@ -40,7 +40,7 @@ describe("the switcher", () => {
 describe("a new review", () => {
   test("a pasted ad gets four critics that fit it, one likely to disagree, and starts with what was typed", async () => {
     await draw(<NewReview />); await click("radio", /Pasted text/); await click("radio", /^Ad$/); await area("Text to review", TEXT); await area("Background", "We sell jackets"); await submit();
-    expect(all("checkbox").filter((e) => e.getAttribute("aria-checked") === "true").map((e) => e.getAttribute("aria-label"))).toEqual(["Copy", "Brand", "Direct response", "Social attention"]); expect(said()).toContain("Likely to disagree");
+    expect(all("checkbox").filter((e) => e.getAttribute("aria-checked") === "true").map((e) => e.getAttribute("aria-label"))).toEqual(["Tess Moreau, Copy", "Kenji Watari, Brand", "Viktor Dragan, Direct response", "Arjun Nair, Social attention"]); expect(said()).toContain("Likely to disagree");
     await submit(); expect(said()).toContain("about 40 credits"); await click("button", "Start review");
     const [fn, sent] = db.calls.find(([f]) => f === "critics.start")!; expect(fn).toBe("critics.start"); expect(sent).toMatchObject({ team: "t1", ask: { kind: "text", form: "ad", text: TEXT, about: "We sell jackets" }, seats: ["response", "copy", "attention", "brand"] });
     expect(nav.pushed).toEqual([`/app/critics/reviews/${sent.uuid}`]);
@@ -48,9 +48,9 @@ describe("a new review", () => {
   test("without an address it says what is missing and stays", async () => { await draw(<NewReview />); await submit(); expect(said()).toContain("Type the page’s address"); expect(all("checkbox")).toHaveLength(0); });
   test("critics can be swapped, two to six of them", async () => {
     reviewDraft.now = { ...blankReview(), kind: "question", question: "Should we drop the price?" }; nav.q = "step=2"; await draw(<NewReview />);
-    for (const n of ["Offer and price", "Positioning", "Trust"]) await click("checkbox", n);
+    for (const n of ["Owen Adeyemi, Offer and price", "Mara Lindqvist, Positioning", "Rosa Delgado, Trust"]) await click("checkbox", n);
     expect(said()).toContain("Choose at least 2 critics"); await click("button", "Use the suggested four"); expect(said()).not.toContain("Choose at least 2 critics");
-    for (const n of ["Copy", "Brand"]) await click("checkbox", n); expect(find("checkbox", "Direct response")!.getAttribute("aria-disabled")).toBe("true"); expect(said()).toContain("Six is the most");
+    for (const n of ["Tess Moreau, Copy", "Kenji Watari, Brand"]) await click("checkbox", n); expect(find("checkbox", "Viktor Dragan, Direct response")!.getAttribute("aria-disabled")).toBe("true"); expect(said()).toContain("Six is the most");
   });
   test("a refusal is shown, and pressing again asks with the same number", async () => {
     reviewDraft.now = { ...blankReview(), kind: "question", question: "Should we drop the price?" }; nav.q = "step=3"; db.refuse = "That didn’t work."; await draw(<NewReview />); await click("button", "Start review"); expect(said()).toContain("That didn’t work."); db.refuse = null; await click("button", "Start review");
@@ -68,8 +68,8 @@ describe("a review", () => {
   test("done, it opens with what to do, then the disagreement, then each critic", async () => {
     await draw(<ReviewPage id="r1" />); const t = said(), at = ["Do this first", "Name the reader in the first line", "Show the price", "Where they disagree", "Right away", "What would settle it", "What they agree on", "Watch out for", "What each critic said"].map((x) => t.indexOf(x)); expect(at).toEqual([...at].sort((a, b) => a - b)); expect(at[0]).toBeGreaterThan(-1); expect(t).toContain("simulated specialists");
   });
-  test("the advice leads to the point it rests on", async () => { await draw(<ReviewPage id="r1" />); expect(said()).toContain("What copy thinks."); await click("button", "Offer and price, point 1"); expect(said()).toContain("What offer thinks."); });
-  test("two points of one critic behind the advice are one way there, not two alike", async () => { const a = JSON.parse(review().advice); db.review = review({ advice: JSON.stringify({ ...a, rests_on: ["offer 1", "offer 2", "copy 1"] }) }); await draw(<ReviewPage id="r1" />); expect(all("button").map((b) => b.textContent).filter((x) => x?.startsWith("From "))).toEqual(["From Offer and price", "From Copy"]); });
+  test("the advice leads to the point it rests on", async () => { await draw(<ReviewPage id="r1" />); expect(said()).toContain("What copy thinks."); await click("button", "Owen Adeyemi, Offer and price, point 1"); expect(said()).toContain("What offer thinks."); });
+  test("two points of one critic behind the advice are one way there, not two alike", async () => { const a = JSON.parse(review().advice); db.review = review({ advice: JSON.stringify({ ...a, rests_on: ["offer 1", "offer 2", "copy 1"] }) }); await draw(<ReviewPage id="r1" />); expect(all("button").map((b) => b.textContent).filter((x) => x?.startsWith("From "))).toEqual(["From Owen Adeyemi", "From Tess Moreau"]); });
   test("a review without a disagreement says so", async () => { const a = JSON.parse(review().advice); db.review = review({ advice: JSON.stringify({ ...a, disagreements: [] }) }); await draw(<ReviewPage id="r1" />); expect(said()).toContain("Nobody wanted something the others spoke against"); });
   test("stopped, it says why, tries again or finishes with those who answered", async () => {
     db.review = review({ status: "stopped", error: "Claude is busy.", advice: null, takes: review().takes.slice(0, 2) }); await draw(<ReviewPage id="r1" />); expect(said()).toContain("Claude is busy."); expect(said()).toContain("What the critics have said is kept");
@@ -89,7 +89,7 @@ describe("the lists", () => {
 describe("what a review of the screens found", () => {
   test("whoever is likely to disagree is said to a screen reader too", async () => {
     reviewDraft.now = { ...blankReview(), kind: "text", form: "ad", text: TEXT }; nav.q = "step=2"; await draw(<NewReview />);
-    const brand = find("checkbox", "Brand")!, about = brand.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)?.textContent).join(" "); expect(about).toContain("Likely to disagree");
+    const brand = find("checkbox", "Kenji Watari, Brand")!, about = brand.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)?.textContent).join(" "); expect(about).toContain("Likely to disagree");
   });
   test("a link to a critic's point takes the keyboard there", async () => {
     vi.useFakeTimers(); try { await draw(<ReviewPage id="r1" />); await click("button", /Offer and price/); await act(async () => { await vi.advanceTimersByTimeAsync(100); }); expect(document.activeElement?.id).toBe("point-offer-1"); } finally { vi.useRealTimers(); }

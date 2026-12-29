@@ -10,6 +10,7 @@ import { briefTold, ClaudeError, cleanSeats, criticsHtml, estimateReview, hostOf
 import { cloud, CloudError } from "./cloud";
 import { readBy } from "./look";
 import { lost } from "./lost";
+import faces from "./critic-faces.json";
 import { gateway } from "./people";
 import { brandOf } from "./report";
 
@@ -124,6 +125,8 @@ export async function runReview(who: Who, uuid: string, taken?: string): Promise
 }
 const SORRY = "climbOS had a problem. Try again in a minute.";
 
+/** A critic's portrait inside a page that fetches nothing: a PDF, a file or a shared link, on any address. The app's own pages use the larger ones in public/critics. */
+export const criticFace = (id: string): string | undefined => { const face = (faces as Record<string, string>)[id]; return face && `data:image/webp;base64,${face}`; };
 type Stored = Pick<Result<"web", "reviews.get">, "title" | "ask" | "material" | "advice" | "takes" | "seats" | "createdAt">;
 /** What the backend keeps, as the engine reads it. */
 export const reviewOf = (s: Stored): Review => { const ask = JSON.parse(s.ask) as ReviewAsk; return { title: s.title, ask, material: s.material ? (JSON.parse(s.material) as ReviewMaterial) : ask.kind === "page" ? { title: "", text: "", shots: [] } : materialOf(ask), seats: s.seats as CriticId[], takes: s.takes.map((t) => JSON.parse(t.body) as Take), verdict: s.advice ? (JSON.parse(s.advice) as Advice) : null, date: s.createdAt }; };
@@ -132,5 +135,5 @@ export async function exportReview(who: Who, uuid: string, o: { pdf: boolean; ti
   const which = { ...who, uuid }, s = await cloud("reviews.get", which);
   if (s.status !== "done") throw new CloudError("invalid", "The review is ready when every critic has answered.");
   const [brand, ...shots] = await Promise.all([cloud("shares.brand", { ...who, report: true }).then(brandOf), ...s.shots.map(async (name) => { const url = await cloud("reviews.image", { ...which, name }), r = url ? await fetch(url, { cache: "no-store" }).catch(() => null) : null; return [name, r?.ok ? `data:image/jpeg;base64,${Buffer.from(await r.arrayBuffer()).toString("base64")}` : undefined] as const; })]), found = new Map(shots);
-  return { html: criticsHtml(reviewOf(s), { brand, pdf: o.pdf, timeZone: o.timeZone, picture: (id) => found.get(id) }), title: s.title };
+  return { html: criticsHtml(reviewOf(s), { brand, pdf: o.pdf, timeZone: o.timeZone, picture: (id) => found.get(id), face: criticFace }), title: s.title };
 }
