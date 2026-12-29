@@ -1,0 +1,2 @@
+/** What is being prepared in the form of a desk tool. It stays while the person looks at other pages, and belongs to the team it was typed in. */
+export function deskDraft<T>(blank: () => T) { const kept = { now: blank(), team: null as string | null, /** The draft of this team. Another team's is let go. */ of(team: string): T { if (kept.team !== team) { if (kept.team !== null) kept.now = blank(); kept.team = team; } return kept.now; } }; return kept; }

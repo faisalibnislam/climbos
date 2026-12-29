@@ -232,7 +232,7 @@ export default async function Docs() {
         </Section>
 
         <Section id="desk" title="Desk tools">
-          <P>Small tools that each answer one thing. They know nothing of your tests or your visitors. Say which one you want in <C>tool</C>. <C>voice</C> reads what customers wrote and says what comes back again and again, with their own words.</P>
+          <P>Small tools that each answer one thing. They know nothing of your tests or your visitors. Say which one you want in <C>tool</C>. <C>voice</C> reads what customers wrote and says what comes back again and again, with their own words. <C>copy</C> improves a text or the words of a web page, as changes to take or leave.</P>
           <Code label="Reading what customers wrote">{`curl https://climbos.app/api/v1/works \\
   -H "Authorization: Bearer $CLIMBOS_KEY" \\
   -H "Content-Type: application/json" \\
@@ -240,9 +240,14 @@ export default async function Docs() {
   -d '{ "tool": "voice", "source": "reviews",
         "text": "The zip broke.\\n\\nWarm and light." }'`}</Code>
           <Table head={["Field", "Meaning"]} rows={[
-            [<C key="a">tool</C>, <><C>voice</C></>],
-            [<C key="a">text</C>, "What customers wrote, up to 60,000 characters: the rows of a CSV, or an empty line between one person and the next. Email addresses, phone numbers and other personal details are taken out before anything is kept. Names inside a sentence can stay, so remove those first"],
-            [<C key="a">source</C>, <><C>reviews</C>, <C>survey</C>, <C>support</C>, <C>calls</C> or <C>mixed</C> (the default)</>],
+            [<C key="a">tool</C>, <><C>voice</C> or <C>copy</C></>],
+            [<C key="a">text</C>, "For voice: what customers wrote, up to 60,000 characters: the rows of a CSV, or an empty line between one person and the next. Email addresses, phone numbers and other personal details are taken out before anything is kept. Names inside a sentence can stay, so remove those first. For copy: the text to improve, up to 20,000 characters, an email with its subject line first"],
+            [<C key="a">source</C>, <>For voice: <C>reviews</C>, <C>survey</C>, <C>support</C>, <C>calls</C> or <C>mixed</C> (the default)</>],
+            [<C key="a">url</C>, <>For copy, in place of <C>text</C>: one public page. climbOS opens it once and reads its words. It belongs to its website, so it takes no <C>project</C></>],
+            [<C key="a">form</C>, <>For copy: <C>email</C>, <C>ad</C>, <C>post</C>, <C>page</C> or <C>other</C> (the default)</>],
+            [<C key="a">goal</C>, "For copy, and needed there: what the text should achieve, up to 500 characters"],
+            [<C key="a">tone</C>, "For copy: the tone it should have, up to 200 characters. Left out, it keeps its own"],
+            [<C key="a">use_brief</C>, <>For copy: <C>false</C> leaves out the project’s business brief, which new words may otherwise take facts from. voice never reads it</>],
             [<C key="a">project</C>, "The project it belongs to, by name or id. A new name makes a new project"],
             [<C key="a">estimate_only</C>, <><C>true</C> starts nothing and returns the credits it would likely take</>],
           ]} />
@@ -258,15 +263,31 @@ export default async function Docs() {
     "customer_words": [{ "words": "…", "means": "…", "voices": 4 }],
     "safe_to_say": [{ "line": "…", "quote": "…" }],
     "not_safe_to_say": [{ "line": "…", "why": "…" }] } }`}</Code>
+          <Code label="Improving an email">{`curl https://climbos.app/api/v1/works \\
+  -H "Authorization: Bearer $CLIMBOS_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{ "tool": "copy", "form": "email",
+        "goal": "Get people to book a call",
+        "text": "Subject: News\\n\\nWe offer solutions." }'`}</Code>
+          <Code label="What comes back, shortened">{`{ "id": "…", "tool": "copy", "status": "finished", "used_brief": true,
+  "result": {
+    "do_first": "Say what you make", "why": "…", "verdict": "…",
+    "changes": [{ "title": "Say what you make",
+      "now": "We offer solutions.",   // stands in your text once
+      "new": "We make jackets.",      // empty: take the words out
+      "why": "…", "taken": null }],   // true or false once decided
+    "first_lines": { "now": "News", "options": ["…"], "chosen": null },
+    "keep": [{ "quote": "…", "why": "…" }], "left_out": 0 } }`}</Code>
+          <P>To use a change, replace <C>now</C> with <C>new</C> in your text. No two changes overlap, so any of them can go in, in any order. Figures, prices and links in new words come from your text or the business brief. Read each change before you use it all the same.</P>
           <Table head={["Request", "Does"]} rows={[
             [<C key="a">GET /works?tool=voice</C>, <>Lists what this tool made, newest first. <C>limit</C> goes up to 100, and <C>project</C> keeps to one project. Without <C>tool</C> the same address lists the works prepared for tests</>],
-            [<C key="a">GET /works/:id</C>, "Progress, and the result once it has finished. The text you sent never comes back"],
+            [<C key="a">GET /works/:id</C>, "Progress, and the result once it has finished. The whole text you sent never comes back"],
             [<C key="a">POST /works/:id/retry</C>, "Tries one that stopped once more"],
             [<C key="a">GET /works/:id/report</C>, <>The result as a page, or as a PDF with <C>?format=pdf</C></>],
             [<><C>POST</C> or <C>DELETE /works/:id/share</C></>, "Makes a public link, or turns it off"],
             [<C key="a">DELETE /works/:id</C>, "Deletes it for good"],
           ]} />
-          <P>Counts are voices in the text you sent. They can’t show how common something is among all customers, so don’t turn them into shares.</P>
+          <P>Counts of <C>voice</C> are voices in the text you sent. They can’t show how common something is among all customers, so don’t turn them into shares.</P>
         </Section>
 
         <Section id="compare" title="Comparisons">

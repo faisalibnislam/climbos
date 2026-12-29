@@ -267,11 +267,20 @@ export function soundCopy(v: CopyGiven, m: CopyMaterial, ask: CopyAsk): { value:
     return true;
   }).slice(0, 5);
   if (options.length && top) used.push(top);
+  /** Whoever puts a change in has only its words to go by. So where these stand more than once, the words beside them come along, from the stretch that says which are meant, until they are the only ones. */
+  const only = (p: CopySpot, to: string, around: string) => {
+    const s = find(around), room = typeof s === "string" ? p : s;
+    let { at, end } = p;
+    while (typeof find(text.slice(at, end)) === "string" && (at > room.at || end < room.end)) { if (end < room.end) end += /^\s*\S+/.exec(text.slice(end, room.end))?.[0].length ?? room.end - end; else at -= /\S+\s*$/.exec(text.slice(room.at, at))?.[0].length ?? at - room.at; }
+    const whole = `${text.slice(at, p.at)}${to}${text.slice(p.end, end)}`;
+    Object.assign(p, { at, end });
+    return { now: text.slice(at, end), to: to ? whole : whole.replace(/[ \t]{2,}/g, " ").trim() };
+  };
   const taken = v.changes.flatMap((c): CopyChange[] => {
     const no = (why: string) => { whys.add(why); return []; }, p = find(c.now, c.around);
     if (p === "none") return no(`“${cutUnits(c.now, 60)}” isn’t in the text letter for letter`);
     if (p === "many") return no(`“${cutUnits(c.now, 60)}” stands in the text more than once, so give a longer stretch in "around"`);
-    const now = text.slice(p.at, p.end), to = tidy(c.new);
+    const { now, to } = only(p, tidy(c.new), c.around);
     if (to === now) return no(`“${cutUnits(now, 60)}” stays the same`);
     if (now.length > MOST_NOW || to.length > MOST_NEW || (text.length > 200 && now.length > text.length * 0.6)) return no(`“${cutUnits(now, 40)}…” is too much at once. A change is for one place`);
     if (!c.title.trim() || !c.why.trim()) return no("a change has no title or no reason");

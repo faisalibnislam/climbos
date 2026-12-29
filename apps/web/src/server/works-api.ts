@@ -35,8 +35,12 @@ export async function share(w: Who, uuid: string) { const s = await cloud("desk.
 export const unshare = async (w: Who, uuid: string) => { await cloud("desk.share", { ...all(w), uuid, on: false }); };
 export const remove = async (w: Who, uuid: string) => { await cloud("desk.remove", { ...all(w), uuid }); };
 
+/** The longest text a field takes. */
+const most = (f: { unwrap(): unknown }) => (f.unwrap() as { maxLength?: number | null }).maxLength ?? 0;
 /** For a chat app: the tools it may name, what each is for, and every field any of them takes. */
 export function offered() {
-  const desks = readyTools().map((id) => DESKS[id]!);
-  return { tools: readyTools() as [WorkTool, ...WorkTool[]], says: desks.map((d) => d.says).join(". "), fields: Object.assign({}, ...desks.map((d) => d.fields)) as (typeof desks)[number]["fields"], brief: desks.some((d) => d.brief) };
+  const desks = readyTools().map((id) => DESKS[id]!), fields: (typeof desks)[number]["fields"] = {};
+  // A field of two tools says what it is for each, and the longer limit holds here. Each tool looks at the length again itself.
+  for (const [name, f] of desks.flatMap((d) => Object.entries(d.fields))) { const was = fields[name], wide = was && most(was) >= most(f) ? was : f; fields[name] = was ? wide.describe(`${was.description}. ${f.description}`) : f; }
+  return { tools: readyTools() as [WorkTool, ...WorkTool[]], says: desks.map((d) => d.says).join(". "), fields, brief: desks.some((d) => d.brief) };
 }

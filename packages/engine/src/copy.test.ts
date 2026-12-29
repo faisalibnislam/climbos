@@ -39,6 +39,10 @@ describe("what is checked", () => {
     const b = ok({ changes: [change({ now: "Best jackets ever" }), change()] }); expect(b.changes.map((c) => c.now)).toEqual(["We offer innovative solutions for walkers."]); expect(b.dropped).toBe(1);
     expect(TEXT.slice(b.changes[0]!.at, b.changes[0]!.at + b.changes[0]!.now.length)).toBe(b.changes[0]!.now);
   });
+  it("words that stand there more than once take in as many beside them as make them the only ones", () => {
+    const t = "Read more. It is warm and light. Read more. It is dry, and we mend it for as long as you wear it.", one = (now: string, words: string, around: string) => { const c = ok({ changes: [change({ now, new: words, around })], keep: [] }, { text: t, ask: { form: "page" } }).changes[0]!; expect(t.split(c.now)).toHaveLength(2); expect(t.slice(c.at, c.at + c.now.length)).toBe(c.now); return [c.now, c.new]; };
+    expect(one("Read more.", "See the jackets.", "Read more. It is dry, and we")).toEqual(["Read more. It is dry,", "See the jackets. It is dry,"]); expect(one("Read more.", "", "light. Read more.")).toEqual(["light. Read more.", "light."]); expect(one("Read more", "Look", "Read more. It is warm")).toEqual(["Read more. It is warm", "Look. It is warm"]);
+  });
   it("two changes never overlap: the more important one stays", () => {
     const b = ok({ changes: [change(), change({ now: "innovative solutions for walkers. The Loughrigg", new: "jackets. The Loughrigg" }), change({ now: "we would like to inform you that repairs", new: "repairs" })] }); expect(b.changes).toHaveLength(2); expect(b.dropped).toBe(1);
   });
