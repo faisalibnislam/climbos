@@ -168,7 +168,7 @@ export function goal(run: Run, from?: FaceSource) {
 const MEASURES: Partial<Record<FindingArea, CheckArea[]>> = { accessibility: ["accessibility"], performance: ["speed"], forms: ["forms"], navigation: ["links"] };
 /** What a finding has to talk about for a check to have measured it, by check. Used when the second look named none. */
 const SPEAKS: Record<string, RegExp> = {
-  contrast: /\bcontrast\b|\b(faint|pale)\b|\btoo light\b/i, broken: /\b(broken|dead) links?\b|\blinks? (is|are) (broken|dead)\b|\b404\b|page (was )?not found/i,
+  textSize: /\b(small|tiny) (text|print|type|font|letters|writing)\b|\b(text|print|type|font|letters|writing) (is|are|was|were|looks?) (too |very |so )?(small|tiny)\b|\bfont size\b/i, contrast: /\bcontrast\b|\b(faint|pale)\b|\btoo light\b/i, broken: /\b(broken|dead) links?\b|\blinks? (is|are) (broken|dead)\b|\b404\b|page (was )?not found/i,
   alt: /\balt text\b|\bimage descriptions?\b/i, labels: /\bunlabell?ed\b|\b(no|without|missing) labels?\b/i,
 };
 /** A failed check that measures the same thing. Since engine 4 the second look names it, or the words match. Older reports tied a finding to any failed check of its area. */

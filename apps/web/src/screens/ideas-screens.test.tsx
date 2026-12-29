@@ -5,14 +5,14 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { FORMS, idea, logo, name, names, packages, packaging, rivals } from "../../../../packages/engine/test/idea-reports.ts";
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", async () => { const { useSyncExternalStore } = await import("react"); const now = (l: () => void) => { addEventListener("moved", l); return () => removeEventListener("moved", l); }; return { useRouter: () => ({ push: () => {}, replace: () => {} }), usePathname: () => "/app/tests/me", useSearchParams: () => new URLSearchParams(useSyncExternalStore(now, () => location.search)) }; });
-const { draw, clear, click } = await import("./dom.fixture");
+const { arrived, draw, clear, click } = await import("./dom.fixture");
 const { server, Team } = await import("./audit.fixture");
 const { Report } = await import("./report"), { LiveDetail } = await import("./live"), { CompareTab } = await import("./compare-extra"), { cardOf, askedOf } = await import("@/lib/visitor-cards"), { studyHtml } = await import("@/server/study-html"), { differences, leaving, matrix } = await import("@/lib/study"), { studySummary } = await import("@/lib/study-summary");
 type Run = import("@climbos/engine").Run; type Stored = import("./test").Stored;
 for (const how of ["pushState", "replaceState"] as const) { const real = history[how].bind(history); history[how] = (...a) => { real(...a); dispatchEvent(new Event("moved")); }; }
 
 const info = { uuid: "me", host: "norrland.example", status: "finished", pause: null, stage: null, place: "cloud", pair: null, side: 0, relation: null, subject: "look", title: "Norrland", audience: null, kind: "full", study: null, watch: null, schedule: null, retest: null, retestOf: null, date: 9e12, updatedAt: Date.now(), done: 10, visitors: 10, charged: 4_800_000, limit: 20_000_000, cost: null } as unknown as Stored;
-const report = async (r: Run, search = "") => { history.replaceState(null, "", `/app/tests/me${search}`); await draw(<Team><Report run={r} info={{ ...info, subject: r.setup.subject!.type } as Stored} testAgain={() => {}} testFully={() => {}} /></Team>); /* A tab comes when it is opened. */ for (let n = 0; n < 200 && /Opening |Comparing the groups/.test(document.body.textContent); n++) await act(async () => { await new Promise((go) => setTimeout(go, 5)); }); };
+const report = async (r: Run, search = "") => { history.replaceState(null, "", `/app/tests/me${search}`); await draw(<Team><Report run={r} info={{ ...info, subject: r.setup.subject!.type } as Stored} testAgain={() => {}} testFully={() => {}} /></Team>); await act(async () => {}); await arrived(); };
 const shown = () => { const page = document.body.cloneNode(true) as HTMLElement; page.querySelectorAll("style").forEach((s) => s.remove()); return page.textContent.replace(/\s+/g, " "); };
 /** What only a website's or a story's report says. */
 const OTHERS = /\bclick|Pages? seen|Safari|\bvisitors?\b|website|Desktop|page speed|other sites|undefined|NaN|part:|\[object|[Pp]ut off|got to the end|Who stayed|Ended|ended|Wanted to go on|Would act|had seen enough|Had seen enough|Went on\b|Problem exits|simulated persons|what the .{3,20} is about/i;

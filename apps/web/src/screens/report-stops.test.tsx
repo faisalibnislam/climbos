@@ -5,14 +5,14 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { sampleStops } from "../../../../packages/engine/test/stops-reports.ts";
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", async () => { const { useSyncExternalStore } = await import("react"); const now = (l: () => void) => { addEventListener("moved", l); return () => removeEventListener("moved", l); }; return { useRouter: () => ({ push: () => {}, replace: () => {} }), usePathname: () => "/app/tests/me", useSearchParams: () => new URLSearchParams(useSyncExternalStore(now, () => location.search)) }; });
-const { draw, clear } = await import("./dom.fixture"), { server, Team } = await import("./audit.fixture");
+const { arrived, draw, clear } = await import("./dom.fixture"), { server, Team } = await import("./audit.fixture");
 const { Report } = await import("./report"), { CompareTab } = await import("./compare-extra"), { summaryOf } = await import("@/server/tests");
 type Run = import("@climbos/engine").Run; type Stored = import("./test").Stored;
 for (const how of ["pushState", "replaceState"] as const) { const real = history[how].bind(history); history[how] = (...a) => { real(...a); dispatchEvent(new Event("moved")); }; }
 
 const { now, before } = sampleStops();
 const info = { uuid: "me", host: "tidemill.example", status: "finished", pause: null, stage: null, place: "cloud", pair: null, side: 0, relation: null, subject: null, title: null, audience: null, kind: "full", study: null, watch: null, schedule: null, retest: null, retestOf: null, date: 9e12, updatedAt: Date.now(), done: 8, visitors: 8, charged: 4_800_000, limit: 20_000_000, cost: null } as unknown as Stored;
-const report = async (r: Run, search = "") => { history.replaceState(null, "", `/app/tests/me${search}`); await draw(<Team><Report run={r} info={info} testAgain={() => {}} testFully={() => {}} /></Team>); await act(async () => {}); };
+const report = async (r: Run, search = "") => { history.replaceState(null, "", `/app/tests/me${search}`); await draw(<Team><Report run={r} info={info} testAgain={() => {}} testFully={() => {}} /></Team>); await act(async () => {}); await arrived(); };
 const shown = () => { const page = document.body.cloneNode(true) as HTMLElement; page.querySelectorAll("style").forEach((s) => s.remove()); return page.textContent.replace(/\s+/g, " "); };
 beforeEach(() => { server.asked = []; server.answer = () => null; localStorage.clear(); });
 afterEach(clear);

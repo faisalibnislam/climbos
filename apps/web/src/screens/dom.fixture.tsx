@@ -6,6 +6,8 @@ import { createRoot, type Root } from "react-dom/client";
 let root: Root | null = null;
 export const draw = async (node: React.ReactElement) => { if (!root) { document.body.innerHTML = "<div id=root></div>"; root = createRoot(document.getElementById("root")!); } await act(async () => root!.render(node)); };
 export const clear = async () => { await act(async () => root?.unmount()); root = null; document.body.innerHTML = ""; };
+/** Waits for the parts of a report that come when they are opened. */
+export const arrived = async () => { for (let n = 0; n < 200 && /Opening |Comparing the groups/.test(document.body.textContent ?? ""); n++) await act(async () => { await new Promise((go) => setTimeout(go, 5)); }); };
 /** What the page says, dialogs included. */
 export const said = () => (document.body.textContent ?? "").replace(/\s+/g, " ");
 const names = (e: Element) => [e.getAttribute("aria-label"), e.textContent?.replace(/\s+/g, " ").trim()];

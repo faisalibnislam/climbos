@@ -13,6 +13,7 @@ const HINTS: Record<string, Hint> = {
   cls: { fix: "Reserve space for images, ads and banners before they load, so the page doesn’t jump.", code: `<img src="/photo.webp" width="800" height="600" alt="…">\n.banner-slot { min-height: 90px; }` },
   real: { fix: "Real visitors on Chrome find it slow. Start with the largest paint and layout shift fixes above." },
   contrast: { fix: "Darken the text or lighten its background until the contrast is at least 4.5:1 (3:1 for large text)." },
+  textSize: { fix: "Set small text to at least 12 pixels, and text people read to 16. Labels in menus and footers count too." },
   alt: { fix: "Describe each meaningful image in an alt attribute. Decorative images get an empty one." },
   names: { fix: "Give icon-only buttons and links a name screen readers can say." },
   labels: { fix: "Tie each field to a visible label, or give it an aria-label." },
@@ -58,6 +59,7 @@ export function placeFix(check: string, place: Place): string | null {
   if (check === "names") return add(`aria-label="What it does"`);
   if (check === "labels") return add(`aria-label="What to type here"`);
   if (check === "contrast") return `${place.selector} {\n  color: #1f2328; /* or a colour with at least 4.5:1 against its background */\n}`;
+  if (check === "textSize") return `${place.selector} {\n  font-size: 0.75rem; /* 12 pixels, or more */\n}`;
   if (check === "targets") return `${place.selector} {\n  min-width: 24px;\n  min-height: 24px;\n}`;
   return null;
 }
