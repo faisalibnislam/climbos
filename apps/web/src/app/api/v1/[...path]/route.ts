@@ -113,7 +113,8 @@ async function answer(request: Request, path: string[]): Promise<Response> {
     if (action === "report") { const { html, host } = await exportPair({ token, team: null }, id), format = q.get("format") === "pdf" ? "pdf" : "html"; return reportResponse(format === "pdf" ? await pdfOf(html) : html, host, format); }
   }
   // Audit requests from another website. Their key, or the token of an app someone allowed, can do nothing else here.
-  if (kind === "requests" && id === "options" && !action && m === "GET") return json(await intake.options(token));
+  if (kind === "requests" && id === "options" && !action && m === "GET") return json(await intake.options(token, q.get("files") === "true"));
+  if (kind === "requests" && id === "files" && !action) return m === "POST" ? json(await intake.addFile(token, await bodyOf(request)), 201) : nothing();
   if (kind === "requests" && !id && m === "POST") return json(await intake.ask(token, await bodyOf(request), request.headers.get("idempotency-key") ?? undefined), 202);
   if (kind === "requests" && id === "webhook" && !action) {
     if (m === "POST") return json(await intake.setHook(token, await bodyOf(request)));

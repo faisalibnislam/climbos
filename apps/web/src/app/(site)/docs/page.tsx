@@ -115,7 +115,7 @@ export default async function Docs() {
             [<C key="a">invitation</C>, <><C>text</C>, and <C>form</C>: <C>email</C> or <C>card</C>. By email it also needs <C>title</C> and <C>fromAddress</C></>],
             [<C key="a">fundraiser</C>, <>Its address as <C>link</C>, or its words as <C>text</C>. Nobody gives</>],
           ]} />
-          <P>Everything besides <C>type</C>, <C>title</C>, <C>text</C> and <C>link</C> goes in <C>fields</C>. The API can’t upload files yet, so tests of a deck, a banner, a social ad, an email sequence, an app listing or a video’s thumbnail start in climbOS. You can read their results here.</P>
+          <P>Everything besides <C>type</C>, <C>title</C>, <C>text</C> and <C>link</C> goes in <C>fields</C>. Only <a href="#requests" className={link}>audit requests</a> can carry files, so your own tests of a deck, a banner, a social ad, an email sequence, an app listing or a video’s thumbnail start in climbOS. You can read their results here.</P>
           <P>These tests aren’t compared with earlier ones, and their findings stay in their own report instead of the list of problems.</P>
         </Section>
 
@@ -328,7 +328,8 @@ export function verify(headers, rawBody, secret) {   // secret: whsec_…
           <P>A website can also connect without a key. Send an owner or admin through <a href="#oauth" className={link}>Connect and Allow</a> with <C>scope=requests:write</C>, and use the access token where a key stands below. The connection is made when you swap the code. If the same app connects again, it gets its settings and requests back.</P>
           <P>Keep the key on your server. The page on your website calls your server, and your server calls climbOS.</P>
           <Table head={["Call", "What it does"]} rows={[
-            [<C key="a">GET /requests/options</C>, <>What may be asked for, what each type needs in <C>url</C> or <C>subject</C>, and what to ask the person for</>],
+            [<C key="a">GET /requests/options</C>, <>What may be asked for, what each type needs in <C>url</C> or <C>subject</C>, and what to ask the person for. With <C>?files=true</C> also what a file can be used for, and the types that need one</>],
+            [<C key="a">POST /requests/files</C>, <>Gives an address for one file: send its <C>name</C>, <C>type</C> and <C>size</C> in bytes</>],
             [<C key="a">POST /requests</C>, <>Hands one in. Send an <C>Idempotency-Key</C> of your own, so a second press makes no second audit</>],
             [<C key="a">GET /requests/:id</C>, <>Where it stands, and its results once it is ready</>],
             [<C key="a">GET /requests/:id/report</C>, <>The PDF, or <C>?format=html</C>. Only when visitors get the whole report as a file</>],
@@ -347,6 +348,16 @@ export function verify(headers, rawBody, secret) {   // secret: whsec_…
   "report_url": null
 }`}</Code>
           <P>Show the person the sentence in <C>says</C>. <C>may_test</C> is true once they said that the website is theirs, or that they may have it tested. <C>visitor_ip</C> is the person’s own address, so one person can’t ask for many.</P>
+          <P>For a report in another language, add <C>language</C> with one of the ids that the options list under <C>languages</C>, such as <C>de</C>. What it takes counts toward the request’s limit and the month’s. The report, its PDF and the texts in <C>checks</C> and <C>result</C> come in that language. Once it is ready, <C>report_language</C> says what it came in: <C>en</C> if the translation didn’t work. Emails that climbOS sends stay in English and link to the translated report.</P>
+          <P>A deck, a document, pictures or an email file take two more steps. First ask for an address for each file:</P>
+          <Code label="Sending a file">{`curl https://climbos.app/api/v1/requests/files \\
+  -H "Authorization: Bearer cos_live_…" \\
+  -d '{ "name": "deck.pdf", "type": "application/pdf", "size": 482113 }'
+
+{ "id": "file_…", "upload_url": "https://…", "method": "PUT", "expires_at": "…" }
+
+curl -X PUT --data-binary @deck.pdf "https://…"`}</Code>
+          <P>Then name the ids in <C>subject.files</C>, such as <C>{`{ "type": "deck", "title": "Our deck", "files": ["file_…"] }`}</C>. An address takes that one file, once, within an hour, and the page on your website may send to it. A file can be 15 MB: PDF, PowerPoint, Word, PNG, JPEG, WebP, GIF, or an email as .eml or .html. It works for one request of the same connection, handed in within a day. We delete a file nobody used after a day, and any other 30 days after its audit.</P>
           <P>The states are <C>confirm_email</C>, <C>waiting_for_approval</C>, <C>checking</C>, <C>testing</C>, <C>ready</C>, <C>refused</C> and <C>failed</C>. These webhooks tell your server about each change, with the person’s details, so it can write to them:</P>
           <Table head={["Event", "When, and what it carries"]} rows={[
             [<C key="a">request.confirm</C>, <>Send the person <C>confirm_url</C>. The audit starts when they press the button on that page. It is never in an answer, so nobody else can press it</>],
@@ -355,7 +366,7 @@ export function verify(headers, rawBody, secret) {   // secret: whsec_…
             [<C key="a">request.failed</C>, "It didn’t work. Your team is told why in climbOS"],
           ]} />
           <P>If you would rather not send emails yourself, choose climbOS, in your name, in the connection’s settings. People’s details are deleted after 90 days.</P>
-          <P>An AI chat on your website can do the same over MCP. Give it <C>https://climbos.app/api/mcp</C> with the connection’s key as the bearer token. It then has three tools: <C>audit_options</C>, <C>request_audit</C> and <C>get_audit</C>.</P>
+          <P>An AI chat on your website can do the same over MCP. Give it <C>https://climbos.app/api/mcp</C> with the connection’s key as the bearer token. It then has four tools: <C>audit_options</C>, <C>audit_file</C>, <C>request_audit</C> and <C>get_audit</C>.</P>
         </Section>
 
         <Section id="mcp" title="Chat apps (MCP)">

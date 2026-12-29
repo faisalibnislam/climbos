@@ -2,6 +2,7 @@
 import { internal as i } from "./convex/_generated/api";
 
 export const web = {
+  "askFiles.open": ["mutation", i.askFiles.open],
   "intake.create": ["mutation", i.intake.create], "intake.change": ["mutation", i.intake.change], "intake.renew": ["mutation", i.intake.renew], "intake.remove": ["mutation", i.intake.remove], "intake.list": ["query", i.intake.list], "intake.options": ["query", i.intake.options], "intake.ofApp": ["query", i.intake.ofApp], "intake.setHook": ["mutation", i.intake.setHook], "intake.dropHook": ["mutation", i.intake.dropHook], "intake.add": ["mutation", i.intake.add], "intake.look": ["query", i.intake.look], "intake.confirm": ["mutation", i.intake.confirm], "intake.get": ["query", i.intake.get], "intake.reading": ["mutation", i.intake.reading], "intake.started": ["mutation", i.intake.started], "intake.broken": ["mutation", i.intake.broken], "intake.asks": ["query", i.intake.asks], "intake.approve": ["mutation", i.intake.approve], "intake.refuse": ["mutation", i.intake.refuse], "intake.forget": ["mutation", i.intake.forget], "intake.hear": ["mutation", i.intake.hear],
   "auth.start": ["mutation", i.auth.start], "auth.enter": ["action", i.auth.enter], "auth.google": ["mutation", i.auth.google], "auth.choose": ["action", i.auth.choose], "auth.changePassword": ["action", i.auth.changePassword], "auth.beginTotp": ["mutation", i.auth.beginTotp], "auth.finish": ["mutation", i.auth.finish], "auth.turnOffTotp": ["mutation", i.auth.turnOffTotp], "auth.proveByPassword": ["action", i.auth.proveByPassword], "auth.sendProof": ["mutation", i.auth.sendProof], "auth.proveByCode": ["mutation", i.auth.proveByCode],
   "auth.confirmTotp": ["mutation", i.auth.confirmTotp], "auth.checkSecond": ["mutation", i.auth.checkSecond], "auth.renewRecovery": ["mutation", i.auth.renewRecovery],
@@ -75,7 +76,7 @@ export const web = {
 
 export const runner = {
   "runs.claim": ["mutation", i.runs.claim], "runs.beat": ["mutation", i.runs.beat], "runs.near": ["mutation", i.runs.near], "runs.letGo": ["mutation", i.runs.letGo], "runs.picture": ["query", i.runs.picture], "runs.save": ["mutation", i.runs.save],
-  "runs.uploadUrl": ["mutation", i.runs.uploadUrl], "runs.addImage": ["mutation", i.runs.addImage], "runs.asset": ["query", i.runs.asset], "problems.known": ["query", i.problems.known],
+  "runs.uploadUrl": ["mutation", i.runs.uploadUrl], "runs.addImage": ["mutation", i.runs.addImage], "runs.keepWords": ["mutation", i.runs.keepWords], "runs.asset": ["query", i.runs.asset], "problems.known": ["query", i.problems.known],
   "credits.reserve": ["mutation", i.credits.reserve], "credits.settle": ["mutation", i.credits.settle], "listen.wanted": ["mutation", i.listen.wanted],
 } as const;
 

@@ -18,6 +18,17 @@ export const CLIPS = ["video/mp4", "video/webm", "audio/webm"], MOST_CLIP = 16_0
 /** Files such a test has at most: what was prepared, 6 clips, 120 stills, a first look in 6 orders and a cover. */
 export const MOST_MEDIA_FILES = 1 + 6 + 120 + 6 + 1;
 export const MIMES = ["application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif", "video/mp4", "video/quicktime", "message/rfc822", "text/html", "text/plain", "text/csv", ...OFFICE, MATERIAL, "video/webm", "audio/webm", PREPARED];
+/**
+ * What somebody who asks for an audit on another website may send with it, by type: the kinds of file a test of that type shows, how many, and how many it can't do without.
+ * No film or sound, which a browser prepares first, and nothing that is only text, since text is sent as it is. The most bytes stay under the 20 MB an address of Convex takes.
+ */
+const SHOWN = ["image/png", "image/jpeg", "image/webp", "image/gif"], AN_EMAIL = { mimes: ["message/rfc822", "text/html"], least: 0, most: 1 };
+export const ASK_SIZE = 15 * 1024 * 1024;
+export const ASK_FILES: Record<string, { mimes: string[]; least: number; most: number }> = {
+  page: { mimes: ["application/pdf", ...SHOWN], least: 0, most: 10 }, deck: { mimes: ["application/pdf", PPTX], least: 1, most: 1 }, proposal: { mimes: ["application/pdf", DOCX], least: 0, most: 1 }, onePager: { mimes: ["application/pdf", DOCX, ...SHOWN], least: 0, most: 1 },
+  newsletter: AN_EMAIL, coldEmail: AN_EMAIL, productEmail: AN_EMAIL, pressRelease: AN_EMAIL, sequence: { ...AN_EMAIL, least: 3, most: 7 },
+  socialAd: { mimes: SHOWN, least: 1, most: 10 }, socialPost: { mimes: SHOWN, least: 0, most: 10 }, banner: { mimes: SHOWN, least: 1, most: 6 }, profile: { mimes: SHOWN, least: 0, most: 10 }, prototype: { mimes: ["application/pdf", ...SHOWN], least: 0, most: 10 }, appListing: { mimes: SHOWN, least: 2, most: 9 },
+};
 /** What customer notes for Create visitors may be. Read as text, then deleted. */
 export const NOTES = ["text/plain", "text/csv", "application/pdf"];
 /** What an email file may be: the web server reads these when an email test starts. */

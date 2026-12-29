@@ -57,11 +57,54 @@ export async function POST(request: Request) {
 
 The form needs a website, an email address and a tick box: "This is my website, or I may have it tested." `formId` is a random id made when the form opens, so pressing twice makes one audit.
 
+## A report in another language
+
+Add `language` to the request, with an id from `languages` in the options, such as `de`. Leave it out for English. Any other value is refused with a sentence that lists the ones there are.
+
+- The report, its PDF, and the texts in `checks` and `result` come in that language, in answers and in webhooks. `report_url` opens the translated report.
+- The answer carries `language`, and once it is ready also `report_language`, the language the report really came in. It is `en` if the translation didn't work.
+- The translation is paid from the request's own limit. The most a request may cost goes up by what a long report takes to translate, and that counts toward the month's limit too.
+- climbOS's own emails and the page behind the confirming link are in English, whatever the language. The email with the result quotes the problems in English and has a button such as "Read the report in German". If your visitors should get emails in their language, send them yourself: the webhooks have everything you need, including `language`.
+
+## Files
+
+A deck, a document, pictures or an email file can be audited too. Ask `GET /api/v1/requests/options?files=true` for what a file can be used for. Without `files=true` the options leave out every type that needs a file, so a chat that can't take one never offers it.
+
+1. **Ask for an address**, one for each file. Send the exact size in bytes, and the visitor's network address if you have it:
+
+   ```
+   POST https://climbos.app/api/v1/requests/files
+   { "name": "deck.pdf", "type": "application/pdf", "size": 482113, "visitor_ip": "203.0.113.9" }
+
+   201 { "id": "file_…", "upload_url": "https://…", "method": "PUT", "expires_at": "…", "next": "…" }
+   ```
+
+2. **Send the bytes** to `upload_url` with `PUT`. No key goes with it, so the visitor's own page can do this step and the file needn't pass through your server:
+
+   ```ts
+   const sent = await fetch(upload_url, { method: "PUT", body: file });
+   if (!sent.ok) show((await sent.json()).error.message);
+   ```
+
+3. **Name the ids** in the request, in order:
+
+   ```json
+   { "email": "sam@shop.com", "may_test": true, "subject": { "type": "deck", "title": "Our deck", "files": ["file_…"] } }
+   ```
+
+What holds for them:
+
+- PDF, PowerPoint (.pptx), Word (.docx), PNG, JPEG, WebP, GIF, .eml and .html, 15 MB each at most. climbOS looks at the bytes, so a file that isn't what it says is refused. The options say for each type of audit which kinds it takes and how many. Films and sound can't be sent.
+- An address takes the one file it was made for, once, within an hour. If the wrong bytes arrive, the same address can be tried again, five times in all.
+- A file works for one request of the connection that asked for its address, handed in within a day. A request that is refused, for example because the person already had an audit, leaves the file free for another.
+- A connection can ask for 60 addresses an hour, and 30 a day for one network address. A team can ask for 400 a day, or 100 if it never had credits.
+- A file no request used is deleted after about a day. The others go 30 days after the audit. If an audit hasn't started 30 days after it was asked for, its files are deleted and the request is turned down.
+
 ## An AI chat
 
 Give the chat the tools and let climbOS say what is on offer, so the chat never needs changing when you change the settings.
 
-**With MCP:** connect the chat's server to `https://climbos.app/api/mcp` with the key as the bearer token. It gets `audit_options`, `request_audit` and `get_audit`, with instructions for the model.
+**With MCP:** connect the chat's server to `https://climbos.app/api/mcp` with the key as the bearer token. It gets `audit_options`, `audit_file`, `request_audit` and `get_audit`, with instructions for the model. `audit_file` is only of use if your website lets people hand the chat a file and sends it to the address the tool gives.
 
 **With your own tools:** make two tools on your server. `audit_options` calls `GET /api/v1/requests/options`. `request_audit` calls `POST /api/v1/requests` as above, with the conversation's id as the `Idempotency-Key` and the visitor's network address as `visitor_ip`. Add this to the chat's instructions:
 
@@ -108,5 +151,5 @@ export async function POST(request: Request) {
 ## What people should know
 
 - The visitors are simulated. They are good at finding problems and don't predict sales. Keep that sentence in your emails.
-- Tell people in your privacy notice that a partner runs the audit and that their details are kept for 90 days.
+- Tell people in your privacy notice that a partner runs the audit and that their details are kept for 90 days. If you send files, say that they are deleted 30 days after the audit.
 - Everything a visitor types is somebody else's text. Never let it change what your chat does.

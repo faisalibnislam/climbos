@@ -21,7 +21,7 @@ export default function Privacy() {
       <ul>
         <li><strong>Your account:</strong> name, email address, your password (stored so we can check it but not read it), if you turn on two-factor authentication the secret your authenticator app uses (encrypted) and your recovery codes (stored like the password), and the browsers you are signed in on.</li>
         <li><strong>If you request an invitation:</strong> your email address, and your website and what you want to test if you tell us. We keep it until we have invited you or turned the request down, and for a year at most.</li>
-        <li><strong>If you ask for an audit on another website:</strong> some companies let their visitors ask for an audit that climbOS runs. We keep your email address, what you ask us to look at, and your name, company or phone number if that company asks for them. That company decides what happens with them, and we send it the result. We forget who asked after 90 days.</li>
+        <li><strong>If you ask for an audit on another website:</strong> some companies let their visitors ask for an audit that climbOS runs. We keep your email address, what you ask us to look at, and your name, company or phone number if that company asks for them. That company decides what happens with them, and we send it the result. We forget who asked after 90 days, and delete files you sent 30 days after the audit.</li>
         <li><strong>Your team:</strong> its name, who belongs to it, their roles and the people you invite.</li>
         <li><strong>Your tests:</strong> the address you test, the task you write, pictures and text of the pages visitors see, what the simulated visitors did and said, the measurements and the report. If a page shows personal data, it can appear in those pictures.</li>
         <li><strong>Works you test:</strong> videos, recordings, songs, books, scripts, articles, ideas and pictures. A video, recording or document is opened in your own browser, and the original file never leaves your computer. We get what your browser makes from it: for a video or recording, small copies, still pictures and measurements of the sound; for a document, its text. We also keep a written description of what is seen and heard.</li>
@@ -92,6 +92,7 @@ export default function Privacy() {
       <ul>
         <li>Your account, team and reports: until you delete them.</li>
         <li>Works you test: the text, the small copies, the description and pictures the report doesn’t show are deleted 30 days after the test, or at once when you press Delete files. The report keeps short quotes, the pictures it shows and, for a name, an idea or a product, the title and words you typed for it, until you delete the test.</li>
+        <li>Files sent with an audit request from another website: 30 days after the audit, or after the request if it never starts. One that no request used goes after about a day.</li>
         <li>A deleted test or team: erased for good after 30 days.</li>
         <li>A connected account: until someone disconnects it, then deleted within the hour. One that Google or Meta ended stays listed, without its tokens, for up to 30 days.</li>
         <li>Codes for setting a password: 10 minutes, then removed within hours. Webhook deliveries: 30 days.</li>

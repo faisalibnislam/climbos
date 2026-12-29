@@ -455,7 +455,7 @@ export async function emailOfTest(here: { token: string; team: NonNullable<TeamI
   return { preview: previewOf(email), text: email.text ?? textOf(email.html ?? "") };
 }
 /** Checks what was asked for and turns it into the engine's setup. */
-export type Who = { token: string; team: TeamId; /** Only what it would take is asked, so nothing is stored. */ dry?: boolean; signedIn?: boolean; /** Played by the Mac app, which can also reach websites on its own network. */ place?: "cloud" | "mac"; /** The chat app that plays the visitors. */ chat?: string; /** The Mac app said it plays the second group that confirms findings. */ macConfirm?: boolean; /** And that the people of a panel are told what they remember there, and leave a memory. */ macPanels?: boolean } & MacPlays;
+export type Who = { token: string; team: TeamId; /** Only what it would take is asked, so nothing is stored. */ dry?: boolean; signedIn?: boolean; /** Played by the Mac app, which can also reach websites on its own network. */ place?: "cloud" | "mac"; /** The chat app that plays the visitors. */ chat?: string; /** The report is wanted in another language too. Only an audit request says so, and pays for it from its own limit. */ reportIn?: Setup["reportIn"]; /** The Mac app said it plays the second group that confirms findings. */ macConfirm?: boolean; /** And that the people of a panel are told what they remember there, and leave a memory. */ macPanels?: boolean } & MacPlays;
 /** `ready` is asked once every other check on a search ad, a social or a document test has passed, before anything is fetched or paid for. False when its test exists already. */
 type Gate = Kept & { ready(test: { host: string; tests: number; /** What a climbOS server has to play for it, beyond a website. */ needs?: string[] }): Promise<boolean> };
 /** Said before “Fix and test again” starts, and with its answer, when the stored results page can't be shown again. */
@@ -599,7 +599,7 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
     ...(who.chat ? { visitorModel: `chat/${who.chat}`, reportModel: `chat/${who.chat}`, prepareModel: `chat/${who.chat}`, parallelVisitors: 1 }
       : { visitorModel: i.visitorModel ?? use.visitors, reportModel: i.reportModel ?? use.report, prepareModel: use.prepare, situationModel: use.situations, checkModel: i.reportModel ?? use.check, parallelVisitors: i.parallel ?? defaults.parallel }),
     ...(i.quick ? { quick: true } : {}), ...(i.ownLanguage || language ? { ownLanguage: true } : {}), ...(language ? { translated: { language, ...(i.translated!.from ? { from: address(i.translated!.from, who.place === "mac") } : {}) } } : {}), ...(i.polite && !subject ? { polite: true } : {}), ...(i.siteAs && !subject ? { siteAs: i.siteAs } : {}), ...(subject ? { subject } : {}), ...(i.fills && takesBlanks(subject?.type) ? { fills: { ...(i.fills.off ? { off: true } : {}), ...(i.fills.all ? { all: i.fills.all } : {}) } } : {}), ...(goal ? { goal } : {}), ...(i.ready && i.ready !== "mix" && mode === "motivation" ? { ready: i.ready } : {}), ...(i.condition ? { condition: i.condition } : {}), audience,
-    ...(i.pages && !i.quick && i.pages !== USUAL_PAGES ? { pages: i.pages } : {}), ...(second.length ? { confirm: { personas: faced.slice(first.length) } } : {}), ...(panel ? { remembers: panel.remembers } : {}),
+    ...(i.pages && !i.quick && i.pages !== USUAL_PAGES ? { pages: i.pages } : {}), ...(second.length ? { confirm: { personas: faced.slice(first.length) } } : {}), ...(panel ? { remembers: panel.remembers } : {}), ...(who.reportIn ? { reportIn: who.reportIn } : {}),
   };
   if (ad && share && (!gate || (await gate.ready({ host: homeOf(url), tests })))) {
     const got = await adStart(who, input, share.model, gate);
@@ -843,7 +843,7 @@ export async function retest(who: { token: string; team: TeamId; source: Source;
   const models = chat ? { visitorModel: `chat/${chat}`, reportModel: `chat/${chat}`, prepareModel: `chat/${chat}`, parallelVisitors: 1 }
     : use && { visitorModel: use.visitors, reportModel: use.report, situationModel: use.situations, checkModel: use.check, prepareModel: use.prepare };
   // A retest looks for one problem, so it has no second group. It isn't the panel's test either: whoever plays it remembers nothing.
-  const setup: Setup = { ...before.setup, ...models, quick: undefined, condition: undefined, situations: undefined, confirm: undefined, remembers: undefined, personas: chosen.map((v) => v.persona),
+  const setup: Setup = { ...before.setup, ...models, quick: undefined, reportIn: undefined, condition: undefined, situations: undefined, confirm: undefined, remembers: undefined, personas: chosen.map((v) => v.persona),
     // Whoever was bothered by a sound has theirs on again, or a problem that is still there would look solved.
     // Of a battle, the team's own website is visited by itself, by people with a reason to come.
     ...(before.setup.battle ? { battle: undefined, mode: "motivation" as const } : {}), ...(before.setup.subject ? {} : { soundOff: chosen.filter((v) => v.soundOff).map((v) => v.persona.id) }) }, id = randomUUID(), limit = stored.limit;
@@ -926,7 +926,7 @@ async function versionsBase(who: { token: string; team: NonNullable<TeamId> }, b
   const seed = subject.fields.seed ?? randomBytes(4).toString("hex");
   // Someone who never got a reason has the engine's own fallback on every side, so no side writes new ones.
   const situations = Object.fromEntries(before.visits.map((v) => [v.id, v.situation || usualReason(kindOf(before.setup))]));
-  return { ...before.setup, ...models, spendLimit: each, condition: undefined, confirm: undefined, remembers: undefined, situations, subject: { ...subject, fields: { ...subject.fields, seed } } };
+  return { ...before.setup, ...models, spendLimit: each, reportIn: undefined, condition: undefined, confirm: undefined, remembers: undefined, situations, subject: { ...subject, fields: { ...subject.fields, seed } } };
 }
 /** Who plays the versions: a chat app on the person's Mac, whose app says what it plays, or climbOS's own Claude on the team's credit. A report a chat app made isn't tested again on credit unasked. */
 export type VersionsBy = { credit?: boolean; chat?: string } & MacPlays;

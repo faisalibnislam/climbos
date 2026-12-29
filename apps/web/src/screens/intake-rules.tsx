@@ -2,7 +2,7 @@
 // How audits from one website are handled. Every change is saved by itself.
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { NEEDS } from "@/lib/ask-needs";
+import { ASKABLE } from "@/lib/ask-needs";
 import { call, refresh, useAct, type Answer } from "@/lib/call";
 import { CREDIT } from "@climbos/cloud/money";
 import { typeLook } from "@/lib/test-types";
@@ -18,7 +18,7 @@ const START: Record<Rules["start"], [string, string]> = { confirm: ["When they c
 const REPORT: Record<Rules["report"], [string, string]> = { all: ["Summary, link and PDF", "The main problems, the whole report and a file to pass on."], link: ["Summary and link", "The main problems and the whole report."], part: ["Part of it", "The main problems and the overview. The rest when they get in touch."] };
 const MAILS: Record<Rules["mails"], [string, string]> = { own: ["Your own system", "climbOS tells it by webhook when to write."], climbos: ["climbOS, in your name", "With your company name and color, and replies come to you."] };
 const ASKED: Record<Rules["ask"]["name"], string> = { no: "Don’t ask", optional: "Optional", needed: "Needed" };
-const TYPES = Object.keys(NEEDS) as SubjectType[];
+const TYPES = ASKABLE;
 const idsOf = <T extends string>(o: Record<T, unknown>) => Object.keys(o) as T[];
 
 export function IntakeRules({ intake, hears }: { intake: Intake; hears: { confirm: boolean; ready: boolean } }) {

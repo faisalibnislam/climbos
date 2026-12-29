@@ -122,6 +122,7 @@ export function host(c: Claimed, o: Hosting, tools: (at: At) => Playing): { engi
         ...memoriesOf({ ...r, visits: full.visits }),
       }));
     },
+    words: async (key, said) => { await steady(() => cloud("runs.keepWords", { uuid, by, key, body: JSON.stringify(said) })); },
     visit: async (v) => { await steady(() => cloud("runs.save", { uuid, by, done: doneIn(engine.run), visits: [{ visit: v.id, body: JSON.stringify(v) }] })); },
     image: async (name, jpeg) => {
       kept.set(name, jpeg);

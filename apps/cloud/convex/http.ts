@@ -2,6 +2,7 @@ import { httpRouter, type FunctionReference } from "convex/server";
 import { ConvexError } from "convex/values";
 import { internal } from "./_generated/api";
 import { httpAction, type ActionCtx } from "./_generated/server";
+import { allow, receive } from "./askFiles";
 import { env, same, signWebhook } from "./lib";
 import { messages } from "./messages";
 import { runner, web } from "../table";
@@ -35,6 +36,10 @@ http.route({ path: "/rpc/runner", method: "POST", handler: httpAction((ctx, r) =
 
 /** Requests to Claude, for a person or for a test on a Mac. The caller's own token or lease is what lets it in, not a secret of ours. */
 http.route({ path: "/v1/messages", method: "POST", handler: messages });
+
+/** A file for an audit request. Its address is good for that one file, once. */
+http.route({ pathPrefix: "/files/", method: "PUT", handler: receive });
+http.route({ pathPrefix: "/files/", method: "OPTIONS", handler: allow });
 
 /** Orders from Polar. https://polar.sh/docs/integrate/webhooks/delivery */
 http.route({

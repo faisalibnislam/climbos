@@ -309,7 +309,7 @@ export default defineSchema({
     /** Where the visitors run. */
     place: v.union(v.literal("cloud"), v.literal("mac")),
     host: v.string(),
-    /** The audit request it plays. Such a test is somebody else's, so it stays out of the team's projects, grades, problems and weekly email. */ asked: v.optional(v.id("asks")),
+    /** The audit request it plays. Such a test is somebody else's, so it stays out of the team's projects, grades, problems and weekly email. */ asked: v.optional(v.id("asks")), /** Files came with that request. They are a stranger's, so they go 30 days after the test. */ askedFiles: v.optional(v.boolean()),
     /** Visitors start from this person's saved sign-in for the host. */
     signedIn: v.optional(v.boolean()),
     /** A quick check has three visitors and a one-page answer. */
@@ -600,11 +600,22 @@ export default defineSchema({
     /** What to start, as the web server reads it. */ input: v.optional(v.string()), /** The most its test may spend. */ most: v.number(),
     /** Why it waits or didn't work, for the team. */ problem: v.optional(v.string()), /** The caller's own key, so a second press is the same request. */ once: v.optional(v.string()),
     /** Hashes of the link that confirms the address, and of the pass its test is started and read with, which ends at `passUntil`. */ secret: v.optional(v.string()), pass: v.optional(v.string()), passUntil: v.optional(v.number()),
+    /** The language the report was asked for in, when it isn't English. `own` is what is told of it in that language, as JSON, and `translated` that the finished report is in it. */ language: v.optional(v.string()), own: v.optional(v.string()), translated: v.optional(v.boolean()),
+    /** How many files came with it. */ files: v.optional(v.number()),
     run: v.optional(v.id("runs")), /** Such as 2026-12. */ month: v.string(), /** Micro-dollars: set aside until its test ends, then what it cost. */ cost: v.number(),
     /** JSON: what the technical checks found, and the report in short. */ checks: v.optional(v.string()), result: v.optional(v.string()), share: v.optional(v.string()),
     createdAt: v.number(), updatedAt: v.number(), forgottenAt: v.optional(v.number()),
   }).index("by_ref", ["ref"]).index("by_team", ["team"]).index("by_month", ["intake", "month"]).index("by_email", ["intake", "email"]).index("by_site", ["intake", "site"]).index("by_once", ["intake", "once"])
     .index("by_secret", ["secret"]).index("by_pass", ["pass"]).index("by_run", ["run"]).index("by_forgotten", ["forgottenAt"]),
+
+  /**
+   * One file for an audit request, from its address to its test (askFiles.ts). It belongs to the connection that asked for the address, and `key` is the hash of what stands in that. `until` is when it goes:
+   * an hour for an address nothing was sent to, a day for a file no request names, 30 days for one whose request waits. Once the test has it, it is that test's file and this row is gone.
+   */
+  askFiles: defineTable({
+    team: v.id("teams"), intake: v.id("intakes"), ref: v.string(), key: v.string(), name: v.string(), mime: v.string(), size: v.number(), /** How often something was sent to the address. */ tries: v.number(),
+    until: v.number(), asset: v.optional(v.id("assets")), ask: v.optional(v.id("asks")),
+  }).index("by_ref", ["ref"]).index("by_key", ["key"]).index("by_until", ["until"]).index("by_ask", ["ask"]).index("by_team", ["team"]),
 
   /** Sign-in for the remote MCP server: apps that registered, codes and tokens. */
   oauthClients: defineTable({ client: v.string(), name: v.string(), redirects: v.array(v.string()), createdAt: v.number() }).index("by_client", ["client"]),

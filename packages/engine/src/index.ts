@@ -26,6 +26,7 @@ export * from "./run.ts";
 export * from "./sound.ts";
 export * from "./locale.ts";
 export * from "./language.ts";
+export { namesIn, reportTexts, SIMULATED } from "./abroad.ts";
 export * from "./quick.ts";
 export * from "./versus.ts";
 export * from "./ask.ts";

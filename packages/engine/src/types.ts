@@ -104,6 +104,8 @@ export type Setup = {
   battle?: Battle;
   /** What the website is to whoever opens it, when that isn't just a website: somebody's portfolio, or a page that raises money. */
   siteAs?: SiteAs;
+  /** The report is wanted in another language as well, for somebody who asked for the test on another website: the language's id, who translates it, and whose name the report carries. */
+  reportIn?: { language: string; model: string; brand?: { company: string; color: string; website: string; footer: string } | null };
 };
 /** One website of a battle. `own` is the team's. Buyers are never told an id or whose it is. */
 export type BattleSite = { id: string; name: string; url: string; own: boolean };
