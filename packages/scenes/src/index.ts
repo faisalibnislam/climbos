@@ -35,6 +35,7 @@ export * from "./shelf.ts";
 export * from "./shelf-bank.ts";
 export * from "./series.ts";
 export * from "./sheets.ts";
+export * from "./saved.ts";
 
 // The private host the runner serves scenes on.
 export const SCENE_HOST = "scene.climbos.invalid";
@@ -52,8 +53,9 @@ export type SceneFile = { name: string; mime: string; bytes: Uint8Array; from?: 
 // A feed has the pages its acts end on (FEED in the engine), the tested post's pictures under /f/i/, its video's stills under /f/v/ and the made-up posts' drawings under /f/b/.
 // `read` is the page the audit reads and pictures (/email in an inbox); `email` is the email under test.
 // `after` draws it again for someone who has been on these pages: an email that was opened is read, and one that was deleted is gone.
+// `copy` is there in a saved copy of a website: what its pages are called by the website itself, where one of its addresses is found, and the page shown for any other.
 // `message` picks out the email itself on that page (its header and body), so the audit's text leaves out the mail app's own words.
-export type Scene = { html: string; files: Map<string, SceneFile>; read?: string; message?: string; email?: Email; after?: (seen: ReadonlySet<string>) => Scene };
+export type Scene = { html: string; files: Map<string, SceneFile>; read?: string; message?: string; email?: Email; after?: (seen: ReadonlySet<string>) => Scene; copy?: { to(url: string): string | null; at(href: string): { url: string; absent?: true }; none: SceneFile } };
 
 /** What a scene needs to know beyond the subject and its files. `place` is the tested post's or item's row for this reader (boardPlace in the engine), and `others` what stands around it on a shelf. `emails` are a sequence's, in order. `turn` is which support exchange this reader gets (exchangeFor), and `asked` what the assistant answered them. */
 export type SceneOptions = { place?: number; others?: OtherItem[]; emails?: Email[]; turn?: number; asked?: Asked; /** The day of the test, such as 2027-03-08. An inbox is dated by it. */ day?: string; /** The words of a PowerPoint or Word file as this reader gets them, with its blanks filled in. */ say?: (text: string) => string };

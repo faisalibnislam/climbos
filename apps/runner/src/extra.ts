@@ -11,8 +11,8 @@ type Rule = NonNullable<Extra["rules"]>[number];
 /** One page after another, while the browser is there anyway. */
 export class Gather {
   readonly extra: Extra = { facts: [] };
-  private rules = new Map<string, Rule>();
-  private passed = 0; private looked = 0;
+  readonly rules = new Map<string, Rule>();
+  passed = 0; looked = 0;
   async page(b: CloudBrowser) {
     const facts = await b.run<Facts>(extraScripts.facts);
     if (facts) this.extra.facts.push(facts);

@@ -1,7 +1,7 @@
 // One visitor's private browser in the cloud: WebKit, with its own cookies and storage, gone when the visit ends.
 import { randomUUID } from "node:crypto";
 import { cutUnits, differs, extraScripts, imageScale, noHalves, OwnFault, sameSite, scripts, text, viewport, type Around, type Browser, type Device, type Need, type Page, type Picture, type Point } from "@climbos/engine";
-import { SCENE_HOST, type Scene } from "@climbos/scenes";
+import { SCENE_HOST, SCENE_URL, type Scene } from "@climbos/scenes";
 import { webkit, type Browser as Engine, type BrowserContext, type Frame, type Page as Tab, type Request, type Route } from "playwright";
 import sharp from "sharp";
 import { calm } from "./calm.ts";
@@ -72,6 +72,8 @@ export class Shared {
  * Headers on every scene response. A scene is climbOS's own HTML around text a stranger wrote (an email, a page), so the page
  * may run no script of its own, load no plug-in and move no relative link elsewhere. The runner's own scripts still run.
  */
+/** On every page of a saved copy, which is a whole page of somebody else's: besides that, nothing but the copy's own pictures, styles and fonts, and no page in a page. */
+export const COPY_HEADERS: Record<string, string> = { "cache-control": "no-store", "content-security-policy": "default-src 'none'; script-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'", "referrer-policy": "no-referrer", "x-dns-prefetch-control": "off", "x-content-type-options": "nosniff" };
 export const SCENE_HEADERS: Record<string, string> = { "cache-control": "no-store", "content-security-policy": "script-src 'none'; object-src 'none'; base-uri 'none'" };
 
 /** Asked before the page goes anywhere, in a battle: true when that address belongs to another website, which is then opened apart, by its own rules. */
@@ -89,15 +91,16 @@ async function serveScene(route: Route, at: Showing, blocked: string[]) {
   }
   // Where someone has been changes what a scene shows next: an email they opened is read, and one they deleted is gone.
   if (at.scene.after && route.request().isNavigationRequest() && !at.seen.has(url.pathname)) at.scene = at.scene.after(at.seen.add(url.pathname));
-  const headers = SCENE_HEADERS, { scene } = at;
+  const { scene } = at, headers = scene.copy ? COPY_HEADERS : SCENE_HEADERS;
   if (url.pathname === "/") return await route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", headers, body: scene.html });
-  const file = scene.files.get(url.pathname);
+  // A page that a saved copy doesn't have is a page that says so.
+  const file = scene.files.get(url.pathname) ?? (route.request().isNavigationRequest() ? scene.copy?.none : undefined);
   if (!file) return await route.fulfill({ status: 404, contentType: "text/plain", headers, body: "Not found" });
   return await route.fulfill({ status: 200, contentType: file.mime, headers, body: Buffer.from(file.bytes) });
 }
 
 /** Whether a firewall answered with a check for robots in place of the page. Each names it in a header of its own. */
-const challenged = (headers: Record<string, string>): boolean => /challenge|captcha/i.test([headers["x-vercel-mitigated"], headers["cf-mitigated"], headers["x-amzn-waf-action"]].join(" "));
+export const challenged = (headers: Record<string, string>): boolean => /challenge|captcha/i.test([headers["x-vercel-mitigated"], headers["cf-mitigated"], headers["x-amzn-waf-action"]].join(" "));
 /**
  * Waits for the fades and slides that are running to end, three seconds at most, and then takes them to their end, where a person would see them. A server without a graphics chip draws them late, so a popup
  * that was closed can still be on the screen, whole, a second later. What never ends or takes long, such as a spinner or a slow banner, isn't waited for.
@@ -336,7 +339,8 @@ export class CloudBrowser implements Browser {
     const host = new URL(url).hostname;
     if (!this.scene) await this.proxy.check(host);
     if (this.proxy.refused.has(host)) throw new CannotOpen(this.explain(url, ""));
-    try { await this.tab.goto(url, { waitUntil: "commit", timeout: 45_000 }); }
+    // A saved copy goes by the website's own addresses, and none of them is ever asked for.
+    try { await this.tab.goto(this.scene?.copy ? this.scene.copy.to(url) ?? new URL("/gone/0", SCENE_URL).href : url, { waitUntil: "commit", timeout: 45_000 }); }
     catch (e) { throw new CannotOpen(this.loadError ?? this.explain(url, e instanceof Error ? e.message : "")); }
     const seconds = await this.settle(start, 45);
     if (this.loadError) throw new CannotOpen(this.loadError);
@@ -364,7 +368,8 @@ export class CloudBrowser implements Browser {
   async state(): Promise<Page> {
     const d = await this.run<{ url: string; title: string; y: number; height: number; view: number; text: number }>(s.state);
     const mark = d ? await this.run<string>(MARK) : null;
-    return d ? { url: this.tab.url(), title: String(d.title ?? "").slice(0, 1000), y: size(d.y), height: size(d.height), view: size(d.view), textLength: size(d.text), ...(mark ? { mark } : {}) } : { url: this.tab.url(), title: "", y: 0, height: 0, view: 0, textLength: 0 };
+    const at = this.scene?.copy?.at(this.tab.url());
+    return d ? { url: this.tab.url(), title: String(d.title ?? "").slice(0, 1000), y: size(d.y), height: size(d.height), view: size(d.view), textLength: size(d.text), ...(mark ? { mark } : {}), ...at } : { url: this.tab.url(), title: "", y: 0, height: 0, view: 0, textLength: 0 };
   }
   async picture(): Promise<Picture> {
     let png: Buffer;
