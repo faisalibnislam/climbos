@@ -129,14 +129,14 @@ function LookedAt({ r, ask, m }: { r: Stored; ask: ReviewAsk; m: Partial<ReviewM
   );
 }
 function ShareReview({ r, onClose }: { r: Stored; onClose: () => void }) {
-  const { team } = useApp(), { data: t } = useData("teams.get", { team }), { busy, error, act } = useAct(), link = r.share?.share ? (r.share.host ? `https://${r.share.host}/${r.share.share}` : `${location.origin}/r/${r.share.share}`) : null;
+  const ask = JSON.parse(r.ask) as ReviewAsk, /** What the critics were told besides, which a link leaves out. */ unseen = [...(ask.about ? ["background"] : []), ...(ask.brief ? ["business brief"] : [])], { team } = useApp(), { data: t } = useData("teams.get", { team }), { busy, error, act } = useAct(), link = r.share?.share ? (r.share.host ? `https://${r.share.host}/${r.share.share}` : `${location.origin}/r/${r.share.share}`) : null;
   return (
     <Sheet open title="Share this review" onClose={onClose} footer={<Button kind="primary" onClick={onClose}>Done</Button>}>
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between gap-4"><div><p>Anyone with the link</p><p className="text-meta text-fg-2">They see the whole review and what was reviewed, without its cost or your team.</p></div><Switch label="Share with a link" disabled={busy} on={link !== null} onChange={(on) => void act(async () => { await call("reviews.share", { team, uuid: r.uuid, on }); refresh("reviews.get"); })} /></div>
         {link && <div className="flex gap-2"><Field label="Link" value={link} onChange={() => {}} readOnly onFocus={(e) => e.currentTarget.select()} /><Copy text={link} label="Copy link" kind="primary" /></div>}
         {error && <Notice text={error} />}
-        {(JSON.parse(r.ask) as ReviewAsk).brief && <p className="text-meta text-fg-2">The critics read your business brief, so they may mention what it says. The brief itself isn’t shown.</p>}
+        {unseen.length > 0 && <p className="text-meta text-fg-2">Your {unseen.join(" and your ")} {unseen.length > 1 ? "aren’t" : "isn’t"} shown, but the critics read {unseen.length > 1 ? "them" : "it"} and may mention what {unseen.length > 1 ? "they say" : "it says"}.</p>}
         <p className="text-meta text-fg-2">{t?.branding?.on ? `The page carries the ${t.branding.company} branding.` : "You can put your own logo on shared pages, in Settings under Branding."}</p>
       </div>
     </Sheet>

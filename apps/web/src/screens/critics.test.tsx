@@ -93,9 +93,9 @@ describe("what a review of the screens found", () => {
   test("a link to a critic's point takes the keyboard there", async () => {
     vi.useFakeTimers(); try { await draw(<ReviewPage id="r1" />); await click("button", /Offer and price/); await act(async () => { await vi.advanceTimersByTimeAsync(100); }); expect(document.activeElement?.id).toBe("point-offer-1"); } finally { vi.useRealTimers(); }
   });
-  test("sharing a review that read the business brief says so", async () => {
-    const share = async (x: Any) => { db.review = review(x); await clear(); await draw(<ReviewPage id="r1" />); await click("button", "Share"); return said(); };
-    expect(await share({})).not.toContain("business brief"); expect(await share({ ask: JSON.stringify({ kind: "text", form: "ad", text: TEXT, brief: "What you sell: Jackets" }) })).toContain("The critics read your business brief, so they may mention what it says.");
+  test("sharing says what the critics were told besides, which the link leaves out", async () => {
+    const share = async (more: Any) => { db.review = review({ ask: JSON.stringify({ kind: "text", form: "ad", text: TEXT, ...more }) }); await clear(); await draw(<ReviewPage id="r1" />); await click("button", "Share"); return said(); };
+    expect(await share({})).not.toContain("may mention"); expect(await share({ about: "We sell" })).toContain("Your background isn’t shown, but the critics read it and may mention what it says."); expect(await share({ about: "We sell", brief: "What you sell: Jackets" })).toContain("Your background and your business brief aren’t shown, but the critics read them and may mention what they say.");
   });
   test("a project's reviews and brief can be deleted together, after asking", async () => {
     db.list = [row({ host: "shop.example" })]; await draw(<ReviewsOf host="shop.example" />); await act(async () => { find("button", /^More/)!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); find("button", /^More/)!.click(); }); await click("menuitem", /Delete/);
