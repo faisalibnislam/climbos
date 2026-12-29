@@ -31,7 +31,7 @@ function Part({ host, part, line, empty, mayEdit }: { host: string; part: (typeo
   );
 }
 
-export function BriefTab({ host, name }: { host: string; name: string }) {
+export function BriefTab({ host }: { host: string }) {
   const { team, role } = useApp(), mayEdit = spends(role), { data, error: lost } = useData("briefs.get", { team, host }, (d) => (d?.drafting ? 3000 : 30_000)), { busy, error, act } = useAct();
   const { data: quote } = useData("briefs.draft", mayEdit && data?.website ? { team, host, go: false } : null), cost = quote && "cost" in quote ? quote.cost : undefined;
   if (!data) return lost ? <Notice text={lost.message} /> : <Waiting text="Loading the brief" />;
@@ -39,7 +39,7 @@ export function BriefTab({ host, name }: { host: string; name: string }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <p className="min-w-0 flex-1 basis-72 text-pretty text-fg-2">The critics read this before they judge anything of {name}. Simulated visitors never see it.</p>
+        <p className="min-w-0 flex-1 basis-72 text-pretty text-fg-2">Critics read this before every review. Simulated visitors never see it.</p>
         {mayEdit && data.website && <div className="flex flex-wrap items-center gap-3"><span className="text-meta text-fg-2">{cost === undefined ? "Working out the cost" : `Takes ${about(cost)}`}</span><Button icon="globe" disabled={at} onClick={() => void draft()}>{data.drafted ? "Update from website" : "Draft from website"}</Button></div>}
       </div>
       {at && <Waiting now text="Reading up to five pages and writing the draft. This takes up to two minutes, and you can go on typing." />}

@@ -15,7 +15,7 @@ vi.mock("@/lib/call", async (original) => {
 });
 vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: () => ({ team: "t1", role: db.role, me: { staff: false, teams: [{ id: "t1", name: "Team", tools: ["critics"] }] } }) }));
 const { BriefTab } = await import("./brief"), { ReviewsOf } = await import("./critics"), { NewReview, reviewDraft, blankReview } = await import("./critics-new");
-const tab = () => <BriefTab host="shop.example" name="shop.example" />, box = (label: string) => document.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${label}"]`)!;
+const tab = () => <BriefTab host="shop.example" />, box = (label: string) => document.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${label}"]`)!;
 const type = (label: string, value: string) => act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box(label), value); box(label).dispatchEvent(new Event("input", { bubbles: true })); });
 const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); }), sent = (fn: string) => db.calls.filter(([f]) => f === fn).map(([, a]) => a);
 const link = (name: RegExp) => [...document.querySelectorAll("a")].find((a) => name.test(a.textContent ?? ""));

@@ -84,7 +84,7 @@ function ReviewForm() {
         <form id={FORM} className="mx-auto flex w-full max-w-[calc(760px+2*var(--spacing-gutter))] flex-col gap-7 px-gutter pb-12 pt-7" onSubmit={(e) => { e.preventDefault(); if (e.target === e.currentTarget) next(); }}>
           {broke && <Notice tone="amber" text="This team has no credits left, so a review can’t start." />}
           {step === 1 && <>
-            <StepHead step={1} name={NAMES[1]} text="Critics read this and nothing else. They know nothing of your visitor tests." />
+            <StepHead step={1} name={NAMES[1]} text="Critics judge what you give them here. They know nothing of your visitor tests." />
             <Tiles label="What to review" columns={3} value={d.kind} options={WHAT} onChange={(kind) => set({ kind, seats: null })} />
             {d.kind === "page" && <section className="flex flex-col gap-2"><h2 className="text-section-title">Which page?</h2>
               <div className="relative"><Icon name="globe" size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-fg-3" /><Field label="Web address" inputMode="url" placeholder="example.com/offer" height="h-13" className="!pl-11 text-[17px]" value={d.url} onChange={(url) => set({ url })} autoCapitalize="none" spellCheck={false} maxLength={2000} /></div>

@@ -129,6 +129,7 @@ climbOS belongs to Space Cherries LLC, not to Macloving or Airly Studio.
 
 - climbOS holds more than one tool. A switcher under the logo changes between **Visitor tests** (everything above) and **Marketing critics**. A team with one tool sees no switcher.
 - Critics review a web page, a pasted text or a question. Eight simulated specialists: positioning, offer and price, copy, brand, buyer psychology, direct response, trust and social attention. Four are suggested, one of them likely to disagree; 2 to 6 may sit.
+- **Business brief:** each project in Marketing critics has one page about the business, in nine short parts. It is filled in by hand, or drafted from up to five pages of the website. Every drafted line names its page and has words of it, and code checks both. A line somebody wrote is never overwritten: a new draft only suggests. Reviews of the project read it as the owner’s word, not as proof, and keep the version they were made with. PDFs and links never show it. Simulated visitors never read it.
 - The result says what to do first, what next, where they disagree and what would settle it, what they agree on, what to watch, and what each critic would change and keep. It can be renamed, reviewed again, exported as a PDF or a page, and shared with a link.
 - It has no grade and no forecast, names no famous marketer, and never reads a visitor test.
 
@@ -255,6 +256,8 @@ There is one engine, in TypeScript. Prompts, people and prices are in `packages/
   - *Switch:* Admin > Access (it was "API and MCP"), for one team or all.
   - *To release:* Convex first (three new tables, new indexes on `teams`, no rows changed), then the runner (without it page reviews say the page couldn't be read), then the website. The Mac app needs nothing.
   - *Not tried yet:* a review by the real Claude. So how good the answers are, and what a review really costs (estimated at about 35 credits for a page with four critics), is unknown.
+- **Built 2026-12-29, not live: the business brief** ([design](docs/superpowers/specs/2026-12-29-business-brief-design.md), [plan](docs/superpowers/plans/2026-12-29-business-brief.md)). `packages/engine/src/brief-parts.ts` (the parts, merging a draft; the backend imports it) and `brief.ts` (the draft and its checks), `apps/cloud/convex/briefs.ts`, `apps/web/src/server/brief.ts`, `apps/web/src/screens/brief.tsx` with `lib/autosave.ts`. The runner reads the pages (`POST /look` with `pages`). About 11 credits a draft, an estimate.
+- An independent review of both found nothing critical and nine important points, all dealt with on 2026-12-29: a hold longer than a draft can take, no more critics once an answer can’t be kept, one save at a time, web pages that can’t end their own material, Try again that claims at once, links and reviews that can be taken back when the tool is closed, delete texts that name what goes, private background that proves no point, and spaces sent during long reads so that Fly doesn’t cut them.
 
 - **Live since 2026-12-28 (134944ec): another website connects for audit requests with Connect and Allow** (approved by the owner; Airly's website is first). No pasted key and no webhook made by hand. The other website's guide is in `docs/audit-requests.md`, "Connect without a key".
   - *Scope:* `requests:write` can be asked for on `/connect` and always stands alone (`apps/web/src/lib/scopes.ts`, and again in `keys.approve`). An app that names no scope never gets it. One exception: a chat app that names the MCP server as its `resource` and asks for every scope keeps the three for tests. The MCP server's own list doesn't name it.
@@ -433,6 +436,7 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-29 (not live): A business brief for each project of Marketing critics, and the fixes of an independent review. Shared reviews stand in Settings with the other public links.
 - 2026-12-29 (not live): climbOS can hold several tools, with a switcher in the sidebar, and Marketing critics is the second. Admin's "API and MCP" page is called Access and has its switch. `web-check.mjs` opens the new pages too.
 - 2026-12-28: The pricing page and the home page could break a build. `prices()` asked for the saved `packs()` inside its own saved answer. With both expired, Next.js could hand the page nothing (7 of 8 builds with expired copies failed, none of 10 since). A saved answer (`unstable_cache`) must never ask for another one: `apps/web/src/site/saved.test.ts` checks it.
 - 2026-12-28: Tests no longer depend on how fast the computer is. GitHub's machines take up to five times as long as the Mac, so its runs had been red on most pushes since 27 December. `packages/engine/test/speed.ts` holds the rule: up to a limit is fine, over ten times that never is, and in between time may only grow in step with the text. Use it for any new test of speed. Engine and cloud tests get 30 seconds instead of 5. Only tests changed.
