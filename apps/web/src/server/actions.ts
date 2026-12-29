@@ -59,8 +59,8 @@ export const direct = [
   "checks.history", "shares.setParts", "shares.setNames",
   "savedSearches.list", "savedSearches.save", "savedSearches.change", "savedSearches.remove", "savedSearches.results",
   "channels.list", "channels.add", "channels.change", "channels.remove", "channels.test",
-  "votes.set", "votes.mine", "briefs.get", "briefs.list", "briefs.type", "briefs.settle", "briefs.hear", "briefs.settleHeard", "reviews.list", "reviews.get", "reviews.rename", "reviews.remove", "reviews.removeSite", "reviews.share",
-  "desk.list", "desk.get", "desk.rename", "desk.remove", "desk.removeSite", "desk.share", "desk.choose",
+  "votes.set", "votes.mine", "briefs.get", "briefs.list", "briefs.type", "briefs.settle", "briefs.hear", "briefs.settleHeard", "briefs.halt", "reviews.list", "reviews.get", "reviews.rename", "reviews.remove", "reviews.removeSite", "reviews.share",
+  "desk.list", "desk.get", "desk.rename", "desk.remove", "desk.removeSite", "desk.share", "desk.choose", "desk.halt",
   "outcomes.add", "outcomes.remove", "outcomes.forRun", "outcomes.score", "outcomes.byType", "outcomes.models", "assets.mayTest", "assets.setMayTest", "assets.uploadUrl", "assets.add", "assets.drop", "localMcp.status", "localMcp.list", "localMcp.cancel", "localMcp.seen", "localMcp.adminOf", "localMcp.adminSet",
   "panels.ofHost", "panels.retire", "panels.previous",
   // connections.finish is called by the server alone, when a provider sends the person back.
@@ -134,6 +134,8 @@ const readsOn = (p: OnMac): OnMac => ({ macReads: p.macReads === true, macBattle
 
 /** Who plays the versions of "Fix and test again", when the person chose a chat app on their Mac, and what its app said it plays. */
 type OnThisMac = { chat?: string | null; macEmails?: boolean; macAds?: boolean; macSocial?: boolean; macMore?: boolean; macDocs?: boolean; macScreenReader?: boolean };
+/** The chat app that does work besides tests, as the page names it. The backend looks whether this person may use one here. */
+const byChat = (chat: unknown): { chat?: string } => (typeof chat === "string" && chat.trim() ? { chat: chat.trim().slice(0, 40) } : {});
 const playedBy = (p: OnThisMac) => (p.chat ? { chat: String(p.chat).slice(0, 40), macEmails: p.macEmails === true, macAds: p.macAds === true, macSocial: p.macSocial === true, macMore: p.macMore === true, macDocs: p.macDocs === true, macScreenReader: p.macScreenReader === true } : {});
 
 /** What is asked for in "Suggested for this test". */
@@ -148,11 +150,12 @@ export const custom = {
   "critics.start": async (a: Ask, p: StartReview) => await startReview(signedIn(a), p),
   "critics.again": async (a: Ask, p: { team: StartReview["team"]; uuid: string; without?: boolean }) => { await reviewAgain(signedIn(a), p); },
   /** The desk tools: starts one, goes on with one that stopped, and says what one takes, where 1 is 100 credits. */
-  "desk.start": async (a: Ask, p: Omit<StartWork, "strict">) => await startWork(signedIn(a), { team: p.team, uuid: p.uuid, tool: p.tool, ask: p.ask, ...(p.project ? { project: p.project } : {}), ...(p.brief === false ? { brief: false } : {}) }),
-  "desk.again": async (a: Ask, p: { team: StartWork["team"]; uuid: string }) => { await workAgain(signedIn(a), p); },
+  "desk.start": async (a: Ask, p: Omit<StartWork, "strict">) => await startWork(signedIn(a), { team: p.team, uuid: p.uuid, tool: p.tool, ask: p.ask, ...(p.project ? { project: p.project } : {}), ...(p.brief === false ? { brief: false } : {}), ...byChat(p.chat) }),
+  /** `chat` has it done by a chat app on this Mac, and `credit` says the person chose climbOS for what a chat app was doing. */
+  "desk.again": async (a: Ask, p: { team: StartWork["team"]; uuid: string; chat?: string; credit?: boolean }) => { await workAgain(signedIn(a), { team: p.team, uuid: p.uuid, ...byChat(p.chat), ...(p.credit === true ? { credit: true } : {}) }); },
   "desk.cost": async (a: Ask, p: { team: StartWork["team"]; tool: unknown; letters: number }) => await workCost(signedIn(a), p),
   /** The business brief of a project, drafted from its website. Without `go`: what that would take. */
-  "briefs.draft": async (a: Ask, p: { team: StartReview["team"]; host: string; go: boolean }) => await draftFor(signedIn(a), { team: p.team, host: String(p.host), go: p.go === true }),
+  "briefs.draft": async (a: Ask, p: { team: StartReview["team"]; host: string; go: boolean; /** A chat app on this Mac writes it. */ chat?: string }) => await draftFor(signedIn(a), { team: p.team, host: String(p.host), go: p.go === true, ...byChat(p.chat) }),
   "critics.cost": async (a: Ask, p: Parameters<typeof reviewCost>[1]) => await reviewCost(signedIn(a), p),
   /** The team, with what tests take in credits. Which models play is said only to a team that may choose them, and what anything costs at Anthropic to nobody. */
   "teams.get": async (a: Ask, p: { team: Team }) => await teamFor(signedIn(a), p.team, isMacApp(a.request.headers)),

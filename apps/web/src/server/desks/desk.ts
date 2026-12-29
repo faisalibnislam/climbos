@@ -22,6 +22,7 @@ export type Desk<Ask extends object, Material, Body> = {
   cost(use: ModelUse, letters: number): { dollars: number; requests: number };
   /** Fetches what it reads, such as web pages. It is kept, so another try doesn't fetch it again. Only for a tool whose `read` gives no material. */
   gather?(ask: Ask, signal: AbortSignal): Promise<Material>;
+  /** The work itself. A chat app may do it as well (chat-held.ts), one answer after another: then it runs from the start each time and has to ask the same, so nothing in it may be by chance, by the clock or fetched. That belongs in `gather`. */
   run(o: { brain: Brain; use: ModelUse; ask: Ask; material: Material; signal: AbortSignal }): Promise<Body>;
   /** What the lists say of it, in a line. */
   first(body: Body): string;
