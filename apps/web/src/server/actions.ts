@@ -48,7 +48,7 @@ import { drawPicture, readFont, seen } from "./look-files";
 export const direct = [
   "auth.changePassword", "auth.finish", "auth.beginTotp", "auth.confirmTotp", "auth.turnOffTotp", "auth.proveByPassword", "auth.sendProof", "auth.proveByCode", "auth.checkSecond", "auth.renewRecovery", "auth.me", "auth.seen", "auth.sessions", "auth.endSession", "auth.rename", "auth.chooseTeam",
   "teams.create", "teams.rename", "teams.setDefaults", "teams.invite", "teams.cancelInvite", "teams.answerInvite", "teams.setRole", "teams.remove", "teams.handOver", "teams.destroy",
-  "teams.setBranding", "looks.get", "looks.set", "looks.setWording", "looks.resetWording", "teams.setDomain", "teams.history", "credits.history", "credits.balance", "credits.checkout", "spending.list", "spending.steps",
+  "teams.setBranding", "looks.get", "looks.preview", "looks.test", "looks.set", "looks.setWording", "looks.resetWording", "teams.setDomain", "teams.history", "credits.history", "credits.balance", "credits.checkout", "spending.list", "spending.steps",
   "runs.list", "runs.get", "runs.forMac", "runs.line", "runs.pair", "runs.file", "runs.control", "runs.remove", "runs.deleteFiles", "runs.rename", "runs.sets",
   "projects.list", "projects.names", "projects.rename", "projects.tests", "projects.set", "projects.reorder", "projects.remove", "projects.setAudiences",
   "studies.get", "studies.ofHost", "studies.setWeight", "shares.createStudy", "shares.removeStudy", "shares.ofStudy",

@@ -4,8 +4,10 @@ import { v } from "convex/values";
 import { cleanLook, type Drawn, EMAILS, type EmailKind, fontName, LIMITS, type Look, LookError, type Picture, PICTURES, tidy, usualLook, type Wording } from "@climbos/engine/brand";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { member } from "./access";
-import { fail } from "./lib";
+import { limit, member } from "./access";
+import { fail, HOUR } from "./lib";
+import { send } from "./mail";
+import { type Detail, type MailBrand, ownLetter, type Values } from "./ownLetters";
 import { drawn } from "./schema";
 
 type Branding = NonNullable<Doc<"teams">["branding"]>;
@@ -32,6 +34,8 @@ function changed(look: Look, usual: Look): string | undefined {
 }
 /** The team's whole look, as it stands. */
 const lookOf = (b: Branding): Look => { const usual = usualLook(b.color); return b.look ? cleanLook(JSON.parse(b.look), usual) : usual; };
+/** A look with a part of it changed. What can't be used is said to the person who typed it. */
+function newLook(part: unknown, before: Look): Look { try { return cleanLook(part, before); } catch (e) { if (e instanceof LookError) fail("invalid", e.message); throw e; } }
 const withLook = (b: Branding, look: Look): Branding => ({ ...b, look: changed(look, usualLook(b.color)) });
 
 /** The address of each picture the team has. */
@@ -59,6 +63,18 @@ export const filesOf = (b: Branding | undefined): Id<"_storage">[] => [b?.logo, 
 
 const wordingOf = (ctx: QueryCtx, team: Id<"teams">, k: EmailKind) => ctx.db.query("wordings").withIndex("by_team_kind", (q) => q.eq("team", team).eq("kind", k)).unique();
 
+async function mailBrand(ctx: QueryCtx, team: Doc<"teams">, b: Branding | null, wording: Wording | null): Promise<MailBrand> {
+  return {
+    company: b?.company || team.name, color: b && /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : "#4d6043", footer: b?.footer ?? "", host: team.domain?.verified ? team.domain.host : null,
+    wording: wording && { subject: wording.subject, heading: wording.heading, message: wording.message, button: wording.button }, ...(b ? await dressOf(ctx, b) : UNDRESSED),
+  };
+}
+/** What one of a team's emails to people outside climbOS is made from. Its own look and words count while its branding is on. */
+export async function mailBrandOf(ctx: QueryCtx, team: Doc<"teams">, k: EmailKind): Promise<MailBrand> {
+  const b = team.branding?.on ? team.branding : null;
+  return await mailBrand(ctx, team, b, b && (await wordingOf(ctx, team._id, k)));
+}
+
 /** Everything on the Branding page. The look is whole, also when the team set none. */
 export const get = internalQuery({
   args: target,
@@ -75,9 +91,7 @@ const save = (ctx: MutationCtx, team: Id<"teams">, branding: Branding) => ctx.db
 export const set = internalMutation({
   args: { ...target, part: v.any() },
   handler: async (ctx, args): Promise<Look> => {
-    const { team } = await member(ctx, args.token, args.team, "admin"), b = brandingOf(team), before = lookOf(b);
-    let look: Look;
-    try { look = cleanLook(args.part, before); } catch (e) { if (e instanceof LookError) fail("invalid", e.message); throw e; }
+    const { team } = await member(ctx, args.token, args.team, "admin"), b = brandingOf(team), look = newLook(args.part, lookOf(b));
     for (const part of ["heading", "text"] as const) if (look[part] === "own" && !b.fonts?.[part]) fail("invalid", "Add a font file first.");
     await save(ctx, team._id, withLook(b, look));
     return look;
@@ -147,5 +161,41 @@ export const resetWording = internalMutation({
     const { team } = await member(ctx, args.token, args.team, "admin"), old = await wordingOf(ctx, team._id, args.kind);
     if (old) await ctx.db.delete(old._id);
     return null;
+  },
+});
+
+// The preview in Settings and "Send me a test"
+
+const wanted = {
+  ...target, kind, /** Changes to the look, the words and the brand that aren't saved yet. */ part: v.optional(v.any()),
+  words: v.optional(v.object({ subject: v.optional(v.string()), heading: v.optional(v.string()), message: v.optional(v.string()), button: v.optional(v.string()) })),
+  brand: v.optional(v.object({ company: v.optional(v.string()), color: v.optional(v.string()), footer: v.optional(v.string()) })),
+};
+/** A made-up shop and somebody who asked. The links lead to a page that belongs to nobody. */
+const SAMPLE: Values = { name: "Sam", site: "larkmoor.example", grade: "C", score: "71", summary: "Most people liked the teas and left when they saw what delivery costs" };
+const DETAILS: Record<EmailKind, { why: (company: string) => string; detail?: Detail; stop?: string }> = {
+  report: { why: (c) => `You get this because ${c} sends you its reports.`, stop: "https://example.com/stop", detail: { grade: ["C", "71"] } },
+  start: { why: () => "If this wasn’t you, ignore this email. Nothing happens." },
+  ready: { why: (c) => `You get this because you asked ${c} for an audit.`, detail: { points: [["The delivery price comes last", "Show it beside the price of the tea."], ["The menu covers the search on a phone", "Leave room for both."]] } },
+  hear: { why: (c) => `If you don’t know ${c}, ignore this email. You won’t hear from us again.` },
+};
+type Wanted = { kind: EmailKind; part?: unknown; words?: Partial<Wording>; brand?: { company?: string; color?: string; footer?: string } };
+/** One of the four emails with what is typed now over what is saved, made by the same code as the real one. Also before the branding is on, so that a team sees what it would send. */
+async function sample(ctx: QueryCtx, team: Doc<"teams">, o: Wanted) {
+  const saved = brandingOf(team), b = { ...saved, ...(o.brand?.company?.trim() ? { company: tidy(o.brand.company, 60) } : {}), ...(o.brand?.color ? { color: o.brand.color } : {}), ...(o.brand?.footer === undefined ? {} : { footer: tidy(o.brand.footer, 300, true) }) };
+  const old = await wordingOf(ctx, team._id, o.kind), words = (key: keyof Wording) => (o.words?.[key] === undefined ? (old?.[key] ?? "") : tidy(o.words[key], LIMITS[key], key === "message"));
+  const brand = await mailBrand(ctx, team, withLook(b, newLook(o.part, lookOf(b))), { subject: words("subject"), heading: words("heading"), message: words("message"), button: words("button") }), { why, ...rest } = DETAILS[o.kind];
+  return { from: brand.company, ...ownLetter(o.kind, { brand, values: SAMPLE, link: "https://example.com/", why: why(brand.company), ...rest }) };
+}
+export const preview = internalQuery({ args: wanted, handler: async (ctx, args) => await sample(ctx, (await member(ctx, args.token, args.team, "viewer")).team, args) });
+/** Mails the email in the preview to the person who asks, and returns the address it went to. */
+export const test = internalMutation({
+  args: wanted,
+  handler: async (ctx, args) => {
+    const { team, user } = await member(ctx, args.token, args.team);
+    await limit(ctx, `look-test:${user._id}`, 10, HOUR, "You sent 10 test emails this hour. Try again later.");
+    const { from, subject, html, text } = await sample(ctx, team, args);
+    await send(ctx, user.email, subject, text, { name: from, html });
+    return user.email;
   },
 });

@@ -146,6 +146,31 @@ describe("wording", () => {
   });
 });
 
+describe("the preview and the test email", () => {
+  const see = (t: T, who: Who, more: object = {}) => t.query(i.looks.preview, { ...at(who), kind: "report", ...more }), box = (t: T) => t.run((c) => c.db.query("outbox").collect());
+  test("shows what is typed before it is saved, over what is saved, and changes nothing", async () => {
+    const t = start(), ann = await team(t); await t.mutation(i.looks.set, { ...at(ann), part: { corners: 4 } }); await t.mutation(i.looks.setWording, { ...at(ann), kind: "report", subject: "Saved", button: "Open" });
+    const saved = await see(t, ann); expect(saved.subject).toBe("Saved"); expect(saved.html).toContain("border-radius:4px"); expect(saved.html).toContain(">Open</a>");
+    const typed = await see(t, ann, { part: { color: { button: "#00aa00" } }, words: { subject: "For {site}" }, brand: { company: "New name", footer: "New footer" } });
+    expect(typed.subject).toBe("For larkmoor.example"); for (const x of ["border-radius:4px", 'bgcolor="#00aa00"', "New name", "New footer", ">Open</a>"]) expect(typed.html).toContain(x);
+    expect(await see(t, ann)).toEqual(saved); expect(await box(t)).toEqual([]);
+  });
+  test("each kind has one, also before the branding is on, and a bad color is said in a sentence", async () => {
+    const t = start(), bob = await join(t, "bob@x.test"); for (const kind of EMAILS) { const m = await see(t, bob, { kind }); expect(m.subject).toBeTruthy(); expect(`${m.subject}${m.html}${m.text}`).toContain("larkmoor.example"); expect(`${m.html}${m.text}`).not.toMatch(/climbos|undefined/i); }
+    expect(await said(see(t, bob, { part: { color: { ink: "red" } } }))).toMatch(/^invalid: Use # and six/);
+  });
+  test("everyone in the team may look, and nobody else", async () => {
+    const t = start(), ann = await team(t), vera = await join(t, "vera@x.test", { into: ann, role: "viewer" }), eve = await join(t, "eve@y.test"); expect(await see(t, vera)).toEqual(await see(t, ann)); expect(await said(see(t, { ...eve, team: ann.team }))).toMatch(/^not_found/);
+  });
+  test("the test email goes to whoever asks and to nobody else, ten times an hour", async () => {
+    const t = start(), ann = await team(t), mia = await join(t, "mia@x.test", { into: ann }), send = (who: Who, more: object = {}) => t.mutation(i.looks.test, { ...at(who), kind: "start", ...more });
+    expect(await send(mia, { words: { subject: "Typed" } })).toBe("mia@x.test"); const [m] = await box(t); expect(m).toMatchObject({ to: "mia@x.test", subject: "Typed", name: "Acme" }); expect(m!.html).toBe((await see(t, mia, { kind: "start", words: { subject: "Typed" } })).html);
+    for (let n = 0; n < 9; n++) await send(mia); expect(await said(send(mia))).toBe("slow_down: You sent 10 test emails this hour. Try again later."); expect(await said(send(ann))).toBe("ok");
+    vi.setSystemTime(NOW + 3_600_001); expect(await said(send(mia))).toBe("ok");
+    const vera = await join(t, "vera@x.test", { into: ann, role: "viewer" }); expect(await said(send(vera))).toMatch(/^forbidden/);
+  });
+});
+
 test("a deleted team's files and words are erased with it, and nobody else's", async () => {
   const t = start(), ann = await team(t), bob = await team(t, "bob@y.test"), files: Record<"ann" | "bob", Id<"_storage">[]> = { ann: [], bob: [] };
   for (const [name, who] of [["ann", ann], ["bob", bob]] as const) {

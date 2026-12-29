@@ -12,13 +12,15 @@ import { cut } from "./cut";
 import { through } from "./doors";
 import { accessOf, dropHook as endHook, endAccess, hookOf } from "./appAccess";
 import { announce, checkUrl, listens, newSecret, ownOf } from "./hooks";
-import { type Art, button, esc, letter, ownButton, p, quiet, visitorLetter } from "./letters";
+import { type Art, button, esc, letter, p, quiet } from "./letters";
 import { DAY, fail, isEmail, MINUTE, netOf, normEmail, normHost, randomToken, seal, sha256 } from "./lib";
 import { languages } from "@climbos/engine/languages";
-import { logoOf, send } from "./mail";
+import { mailBrandOf } from "./looks";
+import { send } from "./mail";
 import { modelsOf } from "./models";
 import { CREDIT, DOLLAR } from "./money";
 import { worstOf } from "./names";
+import { ownLetter } from "./ownLetters";
 import { letter as gradeOf } from "./schedules";
 import { intakeRules } from "./schema";
 import { technical } from "./search";
@@ -68,15 +70,14 @@ async function telling(ctx: MutationCtx, team: Doc<"teams">, name: string, email
     const user = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique(), known = user && (await ctx.db.query("members").withIndex("by_team_user", (q) => q.eq("team", team._id).eq("user", user._id)).unique());
     if (known) { out.push({ email }); continue; }
     await limit(ctx, `hear:${team._id}`, 10, DAY, "This team has asked 10 addresses to confirm today. Try again tomorrow.");
-    const key = randomToken(24), link = `${site()}/audit/news/${key}`, why = `${team.name} wants to send you a message when someone asks for an audit on ${name}.`;
-    await send(ctx, email, `Get audit requests from ${team.name}?`, `${why}\n\nYes, send them: ${link}\n\nIf you don’t know ${team.name}, ignore this email. You won’t hear from us again.`, { name: team.name, html: visitorLetter({ from: team.name, ...(await lookOf(ctx, team)), title: "Get audit requests by email?", peek: why, body: p(why) + ownButton("Yes, send them", link, colorOf(team)), why: `If you don’t know ${team.name}, ignore this email. You won’t hear from us again.` }) });
+    const key = randomToken(24), link = `${site()}/audit/news/${key}`, own = await mailBrandOf(ctx, team, "hear"), from = own.look || own.wording ? own.company : team.name;
+    const { subject, html, text } = ownLetter("hear", { brand: { ...own, company: from }, values: { site: name }, link, why: `If you don’t know ${from}, ignore this email. You won’t hear from us again.` });
+    await send(ctx, email, subject, text, { name: from, html });
     out.push({ email, key: await sha256(key) });
   }
   return out;
 }
 const colorOf = (team: Doc<"teams">) => (team.branding?.on && /^#[0-9a-f]{6}$/i.test(team.branding.color) ? team.branding.color : "#4d6043");
-/** Its colour, and its logo where a mail app can show it. */
-async function lookOf(ctx: MutationCtx, team: Doc<"teams">) { return { color: colorOf(team), logo: await logoOf(ctx, team) }; }
 const nameOf = (team: Doc<"teams">) => (team.branding?.on && team.branding.company) || team.name;
 
 /** Makes a connection and its key, which is shown once and can only hand in requests. */
@@ -339,9 +340,11 @@ export const add = internalMutation({
 /** The link that starts it goes to the address itself: by the team's own system when it listens, else by climbOS. It is never in the answer, or anyone could press it. */
 async function sendConfirm(ctx: MutationCtx, team: Doc<"teams">, intake: Intake, a: Ask, link: string) {
   if (intake.mails === "own" && (await listens(ctx, intake, "request.confirm"))) return await announce(ctx, team._id, "request.confirm", { ...(await told(ctx, team, intake, a)), confirm_url: link }, a._id);
-  const from = nameOf(team), words = `You asked ${from} for an audit of ${a.about}. Press the button and it starts.`;
-  await send(ctx, a.email!, `Start your audit of ${cut(a.about, 80)}`, `${words}\n\nStart my audit: ${link}\n\nIf this wasn’t you, ignore this email. Nothing happens.`, { name: from, replyTo: intake.tell.find((t) => !t.key)?.email, html: visitorLetter({ from, ...(await lookOf(ctx, team)), title: "Start your audit", peek: words, body: p(words) + ownButton("Start my audit", link, colorOf(team)), why: "If this wasn’t you, ignore this email. Nothing happens." }) });
+  const brand = await mailBrandOf(ctx, team, "start"), { subject, html, text } = ownLetter("start", { brand, values: { name: nameIn(a), site: a.about }, link, why: "If this wasn’t you, ignore this email. Nothing happens." });
+  await send(ctx, a.email!, subject, text, { name: brand.company, replyTo: intake.tell.find((t) => !t.key)?.email, html });
 }
+/** The name in a team's own words. A stranger typed it and the email may reach somebody else, so no address stays in it, also when it is nothing but one. */
+const nameIn = (a: Ask) => a.name && noLinks(` ${a.name}`);
 const bySecret = async (ctx: Ctx, secret: string) => { const hash = await sha256(secret), a = await ctx.db.query("asks").withIndex("by_secret", (q) => q.eq("secret", hash)).unique(), team = a && (await ctx.db.get(a.team)), intake = a && (await ctx.db.get(a.intake)); return a && a.state === "confirm_email" && team && !team.deletedAt && intake ? { a, team, intake } : null; };
 /** What the page behind the link says. Looking starts nothing: mail programs open links by themselves. */
 export const look = internalQuery({
@@ -446,12 +449,12 @@ async function ends(ctx: MutationCtx, team: Doc<"teams">, intake: Intake, a: Ask
   await tellTeam(ctx, team, intake, `An audit of ${cut(a.about, 80)} is ready`, `${who(a)}${a.email && who(a) !== a.email ? ` (${a.email})` : ""}${a.phone ? `, ${a.phone},` : ""} asked for it on ${intake.name}.${result?.headline ? ` ${result.headline}` : ""}`);
   // An app that was disconnected can't write to the people who asked through it, so climbOS does, in the team's name. The same for one that never listened. A connection with a key keeps to its setting.
   if (!a.email || (intake.mails === "own" && (!intake.app || (await listens(ctx, intake, "request.ready"))))) return;
-  const from = nameOf(team), items = result ? result.problems.map((x) => [x.title, x.fix] as const) : (checks?.first ?? []).slice(0, 5).map((x) => [x.title, x.detail] as const), intro = result ? `${result.headline ?? "Here is what we found."}` : checks?.first.length ? `We checked ${a.about}. This is what to look at first.` : `We checked ${a.about} and found nothing wrong.`, more = intake.report === "part" ? "Reply to this email and we’ll go through the rest with you." : "";
-  const sim = result ? "The visitors in this audit are simulated. They are good at finding problems and don’t predict sales." : "";
-  await send(ctx, a.email, `Your audit of ${cut(a.about, 80)} is ready`, [intro, ...items.map(([t, d], n) => `${n + 1}. ${t}\n${d}`), ...(say.report_url ? [`${open}: ${say.report_url}`] : []), more, sim, `You get this because you asked ${from} for an audit.`].filter(Boolean).join("\n\n"), {
-    name: from, replyTo: intake.tell.find((t) => !t.key)?.email,
-    html: visitorLetter({ from, ...(await lookOf(ctx, team)), title: "Your audit is ready", peek: cut(intro, 120), body: p(intro) + items.map(([t, d], n) => p(`${n + 1}. ${t}`, "font-weight:600;margin-bottom:4px;") + p(d)).join("") + (say.report_url ? ownButton(open, say.report_url, colorOf(team)) : "") + (more ? p(more) : ""), why: [`You get this because you asked ${from} for an audit.`, sim].filter(Boolean).join(" ") }),
+  const brand = await mailBrandOf(ctx, team, "ready"), intro = result ? `${result.headline ?? "Here is what we found."}` : checks?.first.length ? `We checked ${a.about}. This is what to look at first.` : `We checked ${a.about} and found nothing wrong.`;
+  const { subject, html, text } = ownLetter("ready", {
+    brand, values: { name: nameIn(a), site: a.about, grade: result?.grade ?? undefined, score: result?.score?.toString(), summary: intro }, link: say.report_url ?? null, why: `You get this because you asked ${brand.company} for an audit.`,
+    detail: { button: open, points: result ? result.problems.map((x) => [x.title, x.fix] as const) : (checks?.first ?? []).slice(0, 5).map((x) => [x.title, x.detail] as const), more: intake.report === "part" ? "Reply to this email and we’ll go through the rest with you." : "", checksOnly: !result },
   });
+  await send(ctx, a.email, subject, text, { name: brand.company, replyTo: intake.tell.find((t) => !t.key)?.email, html });
 }
 
 // The team's list

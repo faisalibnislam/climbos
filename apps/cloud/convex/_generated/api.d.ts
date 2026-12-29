@@ -69,6 +69,7 @@ import type * as names from "../names.js";
 import type * as origins from "../origins.js";
 import type * as outcomes from "../outcomes.js";
 import type * as ownCritics from "../ownCritics.js";
+import type * as ownLetters from "../ownLetters.js";
 import type * as panelRules from "../panelRules.js";
 import type * as panels from "../panels.js";
 import type * as passRules from "../passRules.js";
@@ -175,6 +176,7 @@ declare const fullApi: ApiFromModules<{
   origins: typeof origins;
   outcomes: typeof outcomes;
   ownCritics: typeof ownCritics;
+  ownLetters: typeof ownLetters;
   panelRules: typeof panelRules;
   panels: typeof panels;
   passRules: typeof passRules;

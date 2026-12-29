@@ -1,8 +1,12 @@
 // How climbOS's emails look. Every email also goes out as plain text, which is written where it is sent.
 // Tables and inline styles, because mail apps ignore most of what a website can do. The pictures are made by apps/runner/sample/terraces.ts,
 // they carry no words, and the email reads the same without them.
+import { cut } from "./cut";
+
 export const esc = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-const INK = "#171f13", LIME = "#c3ef88", SOFT = "#5c6058", LINE = "#dfe2da", SANS = "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif", SERIF = "'Reckless Neue',Georgia,'Times New Roman',serif";
+const INK = "#171f13", LIME = "#c3ef88", SOFT = "#5c6058", LINE = "#dfe2da";
+/** The fonts of text and of headings. An email in a team's own look uses them too, until the team chooses others. */
+export const SANS = "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif", SERIF = "'Reckless Neue',Georgia,'Times New Roman',serif";
 const base = () => process.env.SITE_URL ?? "https://climbos.app";
 export type Art = "key" | "people" | "words" | "drop" | "week" | "search" | "credit" | "watch";
 
@@ -20,7 +24,8 @@ export const pair = (a: [string, string], b: [string, string], tone = "#fde6d3")
 export type Line = { text: string; href?: string; side?: string; tone?: "bad" | "good" };
 export const list = (title: string, items: Line[]) => (items.length ? `${title ? `<h2 style="margin:10px 0 10px;font:400 24px/30px ${SERIF};letter-spacing:-0.5px;color:${INK}">${esc(title)}</h2>` : ""}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 28px;border-top:1px solid ${LINE}">${items.map((i) => `<tr><td style="padding:12px 12px 12px 0;border-bottom:1px solid ${LINE};font:16px/23px ${SANS};color:${INK}">${i.href ? `<a href="${esc(i.href)}" style="color:${INK}">${esc(i.text)}</a>` : esc(i.text)}</td>${i.side ? `<td align="right" style="padding:12px 0;border-bottom:1px solid ${LINE};font:15px/23px ${SANS};white-space:nowrap;color:${i.tone === "bad" ? "#a12f4b" : i.tone === "good" ? "#4d6043" : SOFT}">${esc(i.side)}</td>` : ""}</tr>`).join("")}</table>` : "");
 
-const page = (title: string, peek: string, inside: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${esc(title)}</title><style>@media (max-width:480px){.pad{padding-left:24px!important;padding-right:24px!important}.big{font-size:34px!important;line-height:37px!important}}</style></head><body style="margin:0;padding:0;background:#f2f2f0;-webkit-text-size-adjust:100%"><div style="display:none;max-height:0;overflow:hidden">${esc(peek)}${"&#847;&zwnj;&nbsp;".repeat(40)}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f2f2f0"><tr><td align="center" style="padding:28px 12px 40px"><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;border-radius:12px;overflow:hidden;border-collapse:separate">${inside}</table></td></tr></table></body></html>`;
+/** The whole email around its rows. `own` is what a team's own look changes in it (ownLetters.ts). */
+export const page = (title: string, peek: string, inside: string, own: { ground: string; corners: number; /** More for the head. */ head: string; /** More for the style of the table. */ table: string } = { ground: "#f2f2f0", corners: 12, head: "", table: "" }) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${esc(title)}</title><style>@media (max-width:480px){.pad{padding-left:24px!important;padding-right:24px!important}.big{font-size:34px!important;line-height:37px!important}}</style>${own.head}</head><body style="margin:0;padding:0;background:${own.ground};-webkit-text-size-adjust:100%"><div style="display:none;max-height:0;overflow:hidden">${esc(peek)}${"&#847;&zwnj;&nbsp;".repeat(40)}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${own.ground}"><tr><td align="center" style="padding:28px 12px 40px"><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;border-radius:${own.corners}px;overflow:hidden;border-collapse:separate${own.table}">${inside}</table></td></tr></table></body></html>`;
 
 /** The sky in each picture, so the header above it runs on in the same colour. */
 const SKY: Record<Art, string> = { key: LIME, week: LIME, people: "#fde6d3", drop: "#fde6d3", credit: "#fde6d3", words: "#dcecee", search: "#dcecee", watch: "#dcecee" };
@@ -38,6 +43,11 @@ export const quiet = (label: string, href: string) => `<a href="${esc(href)}" st
 
 /** Black or white words, whichever can be read on this colour. */
 const on = (hex: string) => { const [r, g, b] = [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }) as [number, number, number]; return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.32 ? "#161815" : "#ffffff"; };
+/** A message with a paragraph for each part between empty lines. */
+export const paragraphs = (s: string) => s.split(/\n{2,}/).map((x) => p(x)).join("");
+/** The start of a message for the line an inbox shows after the subject. */
+export const peekOf = (s: string) => cut(s.replace(/\s+/g, " ").trim(), 120);
+
 /** The top of an email in a team's own name: its logo on white, so that it shows on any colour, or else its name. */
 const top = (m: { from: string; color: string; logo?: string | null; title: string }, heading: string) => `<tr><td class="pad" bgcolor="${m.color}" style="background:${m.color};padding:28px 40px 34px">${m.logo
   ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 28px"><tr><td bgcolor="#ffffff" style="background:#ffffff;border-radius:8px;padding:10px 14px"><img src="${esc(m.logo)}" height="30" alt="${esc(m.from)}" border="0" style="display:block;height:30px;width:auto;max-width:220px;font:600 17px/30px ${SANS};color:${INK}"></td></tr></table>`
@@ -49,11 +59,11 @@ export function visitorLetter(m: { from: string; color: string; logo?: string | 
   return page(m.title, m.peek, top(m, `font:400 40px/44px ${SERIF};letter-spacing:-1.2px`) + `<tr><td class="pad" bgcolor="#ffffff" style="background:#ffffff;padding:36px 40px 14px">${m.body}</td></tr>` + under(`Sent by ${esc(m.from)}. ${esc(m.why)}`));
 }
 /** A report for an agency's client. It carries the agency's name and colour, and never ours. */
-export function clientLetter(m: { from: string; host: string; /** The heading, when it isn't about a website. */ title?: string; color: string; logo?: string | null; grade: [string, string] | null; headline: string; link: string; stop: string }): string {
+export function clientLetter(m: { from: string; host: string; /** The heading, when it isn't about a website. */ title?: string; color: string; logo?: string | null; grade: [string, string] | null; headline: string; link: string; stop: string; /** The team's own words, where it has some. */ own?: { message?: string; button?: string; why?: string } }): string {
   const title = m.title ?? `Website report for ${m.host}`;
-  return page(title, m.headline || `${m.from} has a new report on ${m.host}.`, top({ ...m, title }, `font:400 42px/46px ${SERIF};letter-spacing:-1.4px`)
-    + `<tr><td class="pad" bgcolor="#ffffff" style="background:#ffffff;padding:36px 40px 14px">${m.grade ? pair(["Grade", m.grade[0]], ["Out of 100", m.grade[1]], "#f4f5f1") : ""}${m.headline ? p(m.headline, `font:24px/32px ${SERIF};letter-spacing:-0.4px;color:#161815;`) : ""}${button("Read the report", m.link, m.color, on(m.color))}</td></tr>`
-    + under(`Sent by ${esc(m.from)}. The visitors in this report are simulated. <a href="${esc(m.stop)}" style="color:${SOFT}">Stop these emails</a>`));
+  return page(title, m.own?.message ? peekOf(m.own.message) : m.headline || `${m.from} has a new report on ${m.host}.`, top({ ...m, title }, `font:400 42px/46px ${SERIF};letter-spacing:-1.4px`)
+    + `<tr><td class="pad" bgcolor="#ffffff" style="background:#ffffff;padding:36px 40px 14px">${m.grade ? pair(["Grade", m.grade[0]], ["Out of 100", m.grade[1]], "#f4f5f1") : ""}${m.own?.message ? paragraphs(m.own.message) : ""}${m.headline ? p(m.headline, `font:24px/32px ${SERIF};letter-spacing:-0.4px;color:#161815;`) : ""}${button(m.own?.button || "Read the report", m.link, m.color, on(m.color))}</td></tr>`
+    + under(`Sent by ${esc(m.from)}. The visitors in this report are simulated. ${m.own?.why ? `${esc(m.own.why)} ` : ""}<a href="${esc(m.stop)}" style="color:${SOFT}">Stop these emails</a>`));
 }
 /** Words that can be read on a button in a team's own colour. */
 export const ownButton = (label: string, href: string, color: string) => button(label, href, color, on(color));

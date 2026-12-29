@@ -5,8 +5,9 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { caller, limit, member } from "./access";
 import { DAY, fail, isEmail, normEmail, randomToken, text } from "./lib";
-import { clientLetter } from "./letters";
-import { logoOf, send } from "./mail";
+import { mailBrandOf } from "./looks";
+import { send } from "./mail";
+import { ownLetter } from "./ownLetters";
 import { letter } from "./schedules";
 import { linkOf, shareOf } from "./shares";
 import { calledIn, subjectCalled } from "./named";
@@ -80,18 +81,15 @@ export async function mailReport(ctx: MutationCtx, folder: Doc<"folders">, run: 
   const team = await ctx.db.get(folder.team), from = await ctx.db.get(folder.by);
   if (!clients.length || !team || !from) return 0;
   for (const _ of clients) await limit(ctx, `mail:${team._id}`, 100, DAY, "This team has emailed 100 reports today. Try again tomorrow.");
-  const brand = team.branding?.on ? team.branding : null, name = brand?.company || team.name, color = brand && /^#[0-9a-f]{6}$/i.test(brand.color) ? brand.color : "#4d6043", site = process.env.SITE_URL ?? "https://climbos.app";
+  const brand = await mailBrandOf(ctx, team, "report"), name = brand.company, site = process.env.SITE_URL ?? "https://climbos.app";
   // What isn't a website goes by its own name, also when it is kept with one.
   const called = run.subject ? subjectCalled(run, "the") : await calledIn(ctx, team._id, run.host), title = run.subject ? `Report on ${called}` : isNamed(run.host) ? `Report for ${called}` : `Website report for ${called}`;
-  const link = linkOf(team, await shareOf(ctx, run, folder.by)), grade = run.score === undefined ? "" : `Grade ${letter(run.score)}, ${Math.round(run.score)} of 100${run.copy ? ", on a saved copy" : ""}`, headline = line((await outside(ctx, run)).headline ?? "");
-  const logo = await logoOf(ctx, team);
+  const link = linkOf(team, await shareOf(ctx, run, folder.by)), grade: [string, string] | null = run.score === undefined ? null : [letter(run.score), String(Math.round(run.score))], summary = line((await outside(ctx, run)).headline ?? "");
   for (const c of clients) {
     // A team's own address also answers for this link, so the email names nobody else.
     const stop = `${team.domain?.verified ? `https://${team.domain.host}` : site}/stop/${c.token}`;
-    await send(ctx, c.email, title, [`${name} has a new report on ${called}.`, "", ...(grade ? [grade] : []), ...(headline ? [headline] : []), "", `Read it: ${link}`, "", "The visitors in this report are simulated.", "", `Stop these emails: ${stop}`].join("\n"), {
-      name, replyTo: from.email,
-      html: clientLetter({ from: name, host: called, title, color, logo, grade: run.score === undefined ? null : [letter(run.score), String(Math.round(run.score))], headline: run.copy ? [headline, "Tested on a saved copy of the website."].filter(Boolean).join(" ") : headline, link, stop }),
-    });
+    const { subject, html, text } = ownLetter("report", { brand, values: { site: called, grade: grade?.[0], score: grade?.[1], summary }, link, stop, why: `You get this because ${name} sends you its reports.`, detail: { title, grade, copy: Boolean(run.copy) } });
+    await send(ctx, c.email, subject, text, { name, replyTo: from.email, html });
   }
   return clients.length;
 }
