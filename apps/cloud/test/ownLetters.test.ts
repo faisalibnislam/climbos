@@ -29,14 +29,21 @@ describe("a team with a look or words of its own", () => {
     await t.mutation(i.looks.set, { ...at(ann), part: { heading: "lora", corners: 0, email: { signName: "Ann Lee" } } }); await t.mutation(i.looks.setWording, { ...at(ann), kind: "start", subject: "{name}, start your audit of {site}", message: "Hi {name}." });
     return ann;
   };
-  test("sends all four in them, and names climbOS nowhere but in the address of its own pages", async () => {
+  test("sends all four in them, and names climbOS nowhere, not in a link either", async () => {
     const t = start(), ann = await dress(t), all = await sendAll(t, ann, { name: "Sam" });
     for (const [kind, m] of Object.entries(all)) {
       expect(m.html, kind).toMatch(/<h1[^>]*font:400 40px\/46px Lora,Georgia/); expect(m.html).toContain("https://reports.airly.example/fonts/lora.woff2"); expect(m.html).toContain("Ann Lee"); expect(m.html).toContain('width="180" height="30"'); expect(m.html).toContain("Airly Studio, since 2019"); expect(m.name).toBe("Airly Studio");
-      // The pages that start an audit and confirm an address are climbOS's own, whatever address a team has.
-      expect(`${m.subject}${m.html}${m.text}`.replace(/https:\/\/climbos\.test\/audit\/[\w/-]+/g, ""), kind).not.toMatch(/climbos|claude/i);
+      const all = `${m.subject}${m.html}${m.text}`; expect(all, kind).not.toMatch(/climbos|claude/i);
+      for (const [link] of all.matchAll(/https?:\/\/[^\s"')<]+/g)) if (!link.includes("/api/storage/")) expect(new URL(link).host, link).toBe("reports.airly.example");
     }
+    expect(all.start.text).toMatch(/https:\/\/reports\.airly\.example\/audit\/[\w-]{32}(\s|$)/); expect(all.hear.text).toMatch(/https:\/\/reports\.airly\.example\/audit\/news\/[\w-]{32}(\s|$)/);
     expect(all.start).toMatchObject({ subject: "Sam, start your audit of larkmoor.example" }); expect(all.start.html).toContain(">Hi Sam.</p>"); expect(all.hear.subject).toBe("Get audit requests from Airly Studio?"); expect(all.checks.html).not.toContain("simulated"); expect(all.report.text).toContain("You get this because Airly Studio sends you its reports.");
+  });
+  test("without an address of its own, or before that works, climbOS is named in links alone", async () => {
+    for (const domain of [undefined, { host: "reports.airly.example", verified: false, checkedAt: 1 }]) {
+      const t = start(), ann = await dress(t); await t.run((c) => c.db.patch(ann.team, { domain }));
+      for (const [kind, m] of Object.entries(await sendAll(t, ann, { name: "Sam" }))) { const all = `${m.subject}${m.html}${m.text}`; expect(all, kind).toContain("https://climbos.test/"); expect(all.replace(/https:\/\/climbos\.test\/(audit\/|audit\/news\/|r\/|stop\/|fonts\/)[\w.-]+/g, ""), kind).not.toMatch(/climbos|claude|reports\.airly/i); }
+    }
   });
   test("a stranger's name can't put a link in an email to somebody else", async () => {
     const t = start(), ann = await dress(t), { start: m } = await sendAll(t, ann, { name: "Sam, see https://evil.example/x or evil.example" }); expect(`${m.subject}${m.html}${m.text}`).not.toContain("evil"); expect(m.subject).toMatch(/^Sam, see/);
@@ -59,7 +66,7 @@ describe("a team with a look or words of its own", () => {
     const t = start(), ann = await dress(t); await t.mutation(i.looks.set, { ...at(ann), part: { heading: "usual", corners: 12, email: { signName: "" } } });
     const { start: m, ready } = await sendAll(t, ann, { name: "Sam" }); expect(m.html).toContain(">Hi Sam.</p>"); expect(m.html).toContain("'Reckless Neue',Georgia"); expect(m.html).not.toContain("table-layout"); expect(ready.html).toContain('height="30" alt="Airly Studio"');
     const other = start(), bob = await dress(other); await other.mutation(i.teams.setBranding, { ...at(bob), ...branding, on: false }); const off = await sendAll(other, bob, { name: "Sam" });
-    for (const [kind, x] of Object.entries(off)) await expect(steady(`From: ${x.name}\nReply to: ${x.replyTo}\nSubject: ${x.subject}\n\n${x.text}\n\n${x.html}\n`).replaceAll("https://reports.airly.example/stop", "https://climbos.test/stop").replaceAll("https://reports.airly.example/TOKEN", "https://climbos.test/r/TOKEN")).toMatchFileSnapshot(`./letters/plain-${kind}.txt`);
+    for (const [kind, x] of Object.entries(off)) await expect(steady(`From: ${x.name}\nReply to: ${x.replyTo}\nSubject: ${x.subject}\n\n${x.text}\n\n${x.html}\n`).replaceAll("https://reports.airly.example/stop", "https://climbos.test/stop").replaceAll("https://reports.airly.example/audit", "https://climbos.test/audit").replaceAll("https://reports.airly.example/TOKEN", "https://climbos.test/r/TOKEN")).toMatchFileSnapshot(`./letters/plain-${kind}.txt`);
   });
 });
 

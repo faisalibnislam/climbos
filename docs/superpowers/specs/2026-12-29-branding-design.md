@@ -23,7 +23,9 @@ The four emails: `report` (a client's new report), `start` (confirm an audit), `
 
 ## Rules
 
-- A branded email or page never names climbOS or Claude.
+- A branded email or page never names climbOS or Claude. One exception: while a team has no working address of its own, the links and fonts in its emails are on climbos.app, so that name stands in those addresses and in the browser's address bar. With its own address, reports, the audit pages, the link that stops emails and the fonts are all there.
+- On a team's own address nothing else of climbOS answers, and only that team's links open.
+- What a stranger types into an audit request is stripped of everything a mail app would open as a link, in any script. Only a plain website name stays, as what the audit is about.
 - Always there, whatever a team sets: the line that the visitors are simulated, "Stop these emails" in client emails, and why someone got an email.
 - A team that changes nothing sees what it sees today. `branding.on` off means today's behavior too.
 - Words on a color are black or white, whichever reads better. The page says so when a chosen pair has less than 4.5:1.
@@ -31,6 +33,8 @@ The four emails: `report` (a client's new report), `start` (confirm an audit), `
 - Typed words are plain text and always escaped. An unknown blank stays as typed. A blank without a value takes the space before it with it.
 - A wrong password never says whether the link exists beyond that it asks for one. Ten tries an hour for one link. Pictures of a guarded link are guarded too.
 - After its last day a link answers like one that was turned off.
+- A team proves that a domain is its own with a TXT record before anything is made for it at Resend. Until then it is in nobody's way. Whoever proves it last gets it, unless it already works for another team.
+- An email that may have gone out is tried again from the same address only, so nobody gets it twice.
 - Mail goes from the team's address only while its domain is verified. If that ends, it goes from climbOS's address again and the team's admins are told once.
 - Only owners and admins change branding. Members and viewers see it.
 

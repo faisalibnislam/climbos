@@ -3,6 +3,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { madeAnew, policy } from "@/lib/csp";
 
 const home = new URL(process.env.SITE_URL ?? "http://localhost:3000").host;
+const FONT = /^\/fonts\/[\w-]+\.woff2$/;
+/** Mail apps show an email on a page of their own, and a browser loads a font for another page only with this. */
+const forAll = (response: NextResponse) => { response.headers.set("access-control-allow-origin", "*"); return response; };
 export function proxy(request: NextRequest) {
   const headers = new Headers(request.headers), host = (request.headers.get("host") ?? "").toLowerCase(), path = request.nextUrl.pathname;
   headers.delete("x-report-host");
@@ -10,9 +13,11 @@ export function proxy(request: NextRequest) {
   headers.set("x-path", path + request.nextUrl.search);
   const own = host === home || host === `www.${home}` || host.startsWith("localhost") || host.startsWith("127.0.0.1") || host.endsWith(".vercel.app");
   if (!own) {
-    // Only reports and the link that stops emailed ones answer here, so an unknown address never shows the app or a sign-in page.
+    // Only reports, the links in a team's emails and their fonts answer here, so an unknown address never shows the app or a sign-in page.
     if (/^\/stop\/[\w-]+$/.test(path)) return NextResponse.next({ request: { headers } });
+    if (FONT.test(path)) return forAll(NextResponse.next({ request: { headers } }));
     headers.set("x-report-host", host.replace(/:\d+$/, ""));
+    if (/^\/audit\/(news\/)?[\w-]{20,64}$/.test(path)) return NextResponse.next({ request: { headers } });
     const url = request.nextUrl.clone();
     url.pathname = `/r${path === "/" ? "/none" : path}`;
     return NextResponse.rewrite(url, { request: { headers } });
@@ -28,6 +33,6 @@ export function proxy(request: NextRequest) {
   response.headers.set("referrer-policy", path.startsWith("/link/") ? "no-referrer" : "strict-origin-when-cross-origin");
   response.headers.set("permissions-policy", "camera=(), microphone=(), geolocation=()");
   if (!dev) response.headers.set("strict-transport-security", "max-age=63072000; includeSubDomains");
-  return response;
+  return FONT.test(path) ? forAll(response) : response;
 }
 export const config = { matcher: ["/((?!_next/static|_next/image|faces/).*)"] };

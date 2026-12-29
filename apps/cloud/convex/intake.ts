@@ -24,7 +24,7 @@ import { ownLetter } from "./ownLetters";
 import { letter as gradeOf } from "./schedules";
 import { intakeRules } from "./schema";
 import { technical } from "./search";
-import { linkOf, shareOf } from "./shares";
+import { brandOf, linkOf, shareOf } from "./shares";
 import { forgetFiles } from "./workFiles";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -70,7 +70,7 @@ async function telling(ctx: MutationCtx, team: Doc<"teams">, name: string, email
     const user = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique(), known = user && (await ctx.db.query("members").withIndex("by_team_user", (q) => q.eq("team", team._id).eq("user", user._id)).unique());
     if (known) { out.push({ email }); continue; }
     await limit(ctx, `hear:${team._id}`, 10, DAY, "This team has asked 10 addresses to confirm today. Try again tomorrow.");
-    const key = randomToken(24), link = `${site()}/audit/news/${key}`, own = await mailBrandOf(ctx, team, "hear"), from = own.look || own.wording ? own.company : team.name;
+    const key = randomToken(24), link = `${home(team)}/audit/news/${key}`, own = await mailBrandOf(ctx, team, "hear"), from = own.look || own.wording ? own.company : team.name;
     const { subject, html, text } = ownLetter("hear", { brand: { ...own, company: from }, values: { site: name }, link, why: `If you don’t know ${from}, ignore this email. You won’t hear from us again.` });
     await send(ctx, email, subject, text, { name: from, html, team: team._id });
     out.push({ email, key: await sha256(key) });
@@ -78,6 +78,11 @@ async function telling(ctx: MutationCtx, team: Doc<"teams">, name: string, email
   return out;
 }
 const colorOf = (team: Doc<"teams">) => (team.branding?.on && /^#[0-9a-f]{6}$/i.test(team.branding.color) ? team.branding.color : "#4d6043");
+/** Where the pages for people outside climbOS live: on the team's own address once that works, as its reports do. */
+const home = (team: Doc<"teams">) => (team.domain?.verified ? `https://${team.domain.host}` : site());
+/** A team's own address shows that team's pages and nobody else's. */
+const isAt = (team: Doc<"teams">, host: string | null | undefined) => !host || (team.domain?.verified === true && team.domain.host === host);
+const host = v.optional(v.union(v.string(), v.null()));
 const nameOf = (team: Doc<"teams">) => (team.branding?.on && team.branding.company) || team.name;
 
 /** Makes a connection and its key, which is shown once and can only hand in requests. */
@@ -334,7 +339,7 @@ export const add = internalMutation({
     if (intake.start === "confirm") {
       const secret = randomToken(24), a = await put(ctx, { ...row, state: "confirm_email", secret: await sha256(secret) });
       await take(ctx, files, a._id);
-      await sendConfirm(ctx, team, intake, a, `${site()}/audit/${secret}`);
+      await sendConfirm(ctx, team, intake, a, `${home(team)}/audit/${secret}`);
       return { ask: await shown(ctx, team, a), go: null };
     }
     const room = intake.start === "once" && (await hasRoom(ctx, team, intake, row.most)), a = await put(ctx, { ...row, state: "waiting_for_approval", ...(intake.start === "once" && !room ? { problem: "This month’s limit is reached." } : {}) });
@@ -353,16 +358,18 @@ async function sendConfirm(ctx: MutationCtx, team: Doc<"teams">, intake: Intake,
 /** The name in a team's own words. A stranger typed it, and the email may reach somebody else. */
 const nameIn = (a: Ask) => a.name && plainName(a.name);
 const bySecret = async (ctx: Ctx, secret: string) => { const hash = await sha256(secret), a = await ctx.db.query("asks").withIndex("by_secret", (q) => q.eq("secret", hash)).unique(), team = a && (await ctx.db.get(a.team)), intake = a && (await ctx.db.get(a.intake)); return a && a.state === "confirm_email" && team && !team.deletedAt && intake ? { a, team, intake } : null; };
+/** Whose page it is, for the page itself. */
+const seenBy = async (ctx: QueryCtx, team: Doc<"teams">) => ({ company: nameOf(team), color: colorOf(team), brand: await brandOf(ctx, team) });
 /** What the page behind the link says. Looking starts nothing: mail programs open links by themselves. */
 export const look = internalQuery({
-  args: { secret: v.string() }, returns: v.union(v.null(), v.object({ company: v.string(), color: v.string(), about: v.string() })),
-  handler: async (ctx, { secret }) => { const f = await bySecret(ctx, secret); return f && { company: nameOf(f.team), color: colorOf(f.team), about: f.a.about }; },
+  args: { secret: v.string(), /** The team's own address, when it is asked there. */ host },
+  handler: async (ctx, args) => { const f = await bySecret(ctx, args.secret); return f && isAt(f.team, args.host) ? { ...(await seenBy(ctx, f.team)), about: f.a.about } : null; },
 });
 export const confirm = internalMutation({
-  args: { secret: v.string() },
-  handler: async (ctx, { secret }) => {
-    const f = await bySecret(ctx, secret);
-    if (!f) return fail("not_found", "This link was used already, or has ended.");
+  args: { secret: v.string(), host },
+  handler: async (ctx, args) => {
+    const f = await bySecret(ctx, args.secret);
+    if (!f || !isAt(f.team, args.host)) return fail("not_found", "This link was used already, or has ended.");
     const { a, team, intake } = f;
     if (await hasRoom(ctx, team, intake, a.most)) return { state: "checking" as const, go: await go(ctx, a) };
     await ctx.db.patch(a._id, { state: "waiting_for_approval", secret: undefined, problem: "This month’s limit is reached.", updatedAt: Date.now() });
@@ -527,16 +534,22 @@ export const forgetOld = internalMutation({
     return null;
   },
 });
+/** The connection somebody is asked to hear from. On a team's own address only that team's are looked through. */
+async function askedToHear(ctx: QueryCtx, args: { key: string; host?: string | null }) {
+  const hash = await sha256(args.key), mine = args.host ? await ctx.db.query("teams").withIndex("by_domain", (q) => q.eq("domain.host", args.host!)).filter((q) => q.eq(q.field("domain.verified"), true)).first() : null;
+  if (args.host && !mine) return null;
+  for await (const x of mine ? ctx.db.query("intakes").withIndex("by_team", (q) => q.eq("team", mine._id)) : ctx.db.query("intakes")) if (x.tell.some((t) => t.key === hash)) { const team = await ctx.db.get(x.team); return team && !team.deletedAt ? { x, team, hash } : null; }
+  return null;
+}
+/** Whose question it is. Looking says yes to nothing. */
+export const hears = internalQuery({ args: { key: v.string(), host }, handler: async (ctx, args) => { const f = await askedToHear(ctx, args); return f && (await seenBy(ctx, f.team)); } });
 /** An address outside the team says yes to hearing about requests. */
 export const hear = internalMutation({
-  args: { key: v.string() }, returns: v.union(v.null(), v.object({ company: v.string(), color: v.string() })),
+  args: { key: v.string(), host },
   handler: async (ctx, args) => {
-    const hash = await sha256(args.key);
-    for await (const x of ctx.db.query("intakes")) if (x.tell.some((t) => t.key === hash)) {
-      await ctx.db.patch(x._id, { tell: x.tell.map((t) => (t.key === hash ? { email: t.email } : t)) });
-      const team = await ctx.db.get(x.team);
-      return team && { company: nameOf(team), color: colorOf(team) };
-    }
-    return null;
+    const f = await askedToHear(ctx, args);
+    if (!f) return null;
+    await ctx.db.patch(f.x._id, { tell: f.x.tell.map((t) => (t.key === f.hash ? { email: t.email } : t)) });
+    return await seenBy(ctx, f.team);
   },
 });

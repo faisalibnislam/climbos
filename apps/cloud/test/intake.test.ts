@@ -139,6 +139,18 @@ describe("confirming the address", () => {
     expect(await said(t.mutation(i.intake.confirm, { secret }))).toMatch(/^not_found/);
     expect(await t.query(i.intake.look, { secret })).toBeNull();
   });
+  test("on a team's own address only that team's links open, and the pages get its look", async () => {
+    const t = start(), { key, ann } = await connect(t, { start: "confirm", tell: ["hello@airly.io"] }), host = "reports.airly.example"; await t.run((c) => c.db.patch(ann.team, { domain: { host, verified: true, checkedAt: 1 } }));
+    await t.mutation(i.intake.add, want(key, { email: "sam@mail.com" })); const all = await mails(t), secret = linkIn(all.find((m) => m.to === "sam@mail.com")!.text), news = /news\/([\w-]+)/.exec(all.find((m) => m.to === "hello@airly.io")!.text)![1]!;
+    await t.mutation(i.teams.setBranding, { ...at(ann), on: true, company: "Airly Studio", color: "#243c8f", website: "", footer: "" }); await t.mutation(i.looks.set, { ...at(ann), part: { corners: 0 } });
+    const other = await join(t, "bob@y.test"); await t.run((c) => c.db.patch(other.team, { domain: { host: "bob.example", verified: true, checkedAt: 1 } }));
+    for (const no of ["bob.example", "nobody.example"]) { expect(await t.query(i.intake.look, { secret, host: no })).toBeNull(); expect(await said(t.mutation(i.intake.confirm, { secret, host: no }))).toMatch(/^not_found/); expect(await t.query(i.intake.hears, { key: news, host: no })).toBeNull(); expect(await t.mutation(i.intake.hear, { key: news, host: no })).toBeNull(); }
+    const brand = { company: "Airly Studio", color: "#243c8f", look: { corners: 0 } };
+    for (const h of [host, null, undefined]) { expect(await t.query(i.intake.look, { secret, host: h })).toMatchObject({ company: "Airly Studio", brand }); expect(await t.query(i.intake.hears, { key: news, host: h })).toMatchObject({ brand }); }
+    // An address that stopped working shows nothing, as with reports.
+    await t.run((c) => c.db.patch(ann.team, { domain: { host, verified: false, checkedAt: 1 } })); expect(await t.query(i.intake.look, { secret, host })).toBeNull(); expect(await t.query(i.intake.hears, { key: news, host })).toBeNull();
+    await t.run((c) => c.db.patch(ann.team, { domain: { host, verified: true, checkedAt: 1 } })); expect((await t.mutation(i.intake.confirm, { secret, host })).state).toBe("checking"); expect(await t.mutation(i.intake.hear, { key: news, host })).toMatchObject({ company: "Airly Studio", brand }); expect(await t.query(i.intake.hears, { key: news, host })).toBeNull();
+  });
   test("the team's own system gets the link when it listens for it, and climbOS writes nothing", async () => {
     const t = start(), { key, ann } = await connect(t, { start: "confirm", mails: "own" });
     await hook(t, ann, ALL);
