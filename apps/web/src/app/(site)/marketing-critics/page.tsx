@@ -10,7 +10,8 @@ const ASKED = [
   ["Are the critics real people?", "No. An AI plays each of them, and their faces and names are made up. They stand for eight ways of looking at marketing, and for nobody who exists."],
   ["Will their advice raise my sales?", "Nobody can promise that, and they aren’t allowed to try. What you get is opinion with the reasons beside it. Check big decisions with real customers."],
   ["How is this different from asking a chatbot?", "A chatbot gives one answer, and it tends to agree with you. Here two to six specialists answer without seeing what the others said. Software then checks that every point quotes your own words or shows your own page. Points that don’t are thrown away."],
-  ["What can they review?", "A web page, an email, an ad, a post or any other text, or a question such as “Should we drop the price from $29 to $19?”"],
+  ["What can they review?", "A web page, an email, an ad, a post or any other text, pictures of an ad or a post, or a question such as “Should we drop the price from $29 to $19?” A page can bring up to four more pages of the same website, and an ad or an email the page it leads to."],
+  ["Can they compare me with competitors?", "Yes, with up to three. You give the addresses, and climbOS reads one page of each and leaves out websites that ask automated visitors to stay away. A critic who compares has to quote the rival’s own words, and software looks for them on that page. Without a rival’s page they don’t guess what others say."],
   ["Do they know my business?", "If you tell them. You can keep one page about what you sell, to whom and why, and climbOS can draft it from your website. They read it as your word and never as proof."],
   ["Can I share a review?", "Yes, with a link or as a PDF, and with your own logo on it. Your background notes stay private."],
 ] as const;
@@ -57,7 +58,7 @@ export default async function MarketingCritics() {
       <section className="grain-soft bg-shell py-20 sm:py-28">
         <div className={`${wrap} grid gap-12 lg:grid-cols-[360px_1fr] lg:gap-16`}>
           <div><h2 className={big}>Why you can check what they say</h2><p className={`${lede} mt-5`}>An AI will praise or fault anything with a straight face. So climbOS holds these critics to a few rules, and software enforces them.</p></div>
-          <Facets items={[["They quote you", "Every point has your exact words beside it, or the part of the page it is about. If it has neither, you never see it."], ["They answer alone", "No critic sees what another one wrote, so they can’t fall in line."], ["They name what works", "Each one also says what to keep. A rewrite that loses your best sentence isn’t an improvement."], ["They promise nothing", "No “this will lift sales by 20%”. An answer that forecasts results is sent back."], ["Somebody decides", "At the end one recommendation is written from all of them: what to do first, what comes after, and where they still disagree."], ["Old reviews stay put", "A review keeps the page, the text and the notes it was made from, so you can look back at why you changed something."]]} />
+          <Facets items={[["They quote you", "Every point has your exact words beside it, or the part of the page it is about. If it has neither, you never see it."], ["They answer alone", "No critic sees what another one wrote, so they can’t fall in line."], ["They compare only with what they’ve read", "Add up to three rivals. A point about one of them shows that page’s own words beside yours. If they aren’t there, the point goes."], ["They name what works", "Each one also says what to keep. A rewrite that loses your best sentence isn’t an improvement."], ["They promise nothing", "No “this will lift sales by 20%”. An answer that forecasts results is sent back."], ["Somebody decides", "At the end one recommendation is written from all of them: what to do first, what comes after, and where they still disagree."], ["Old reviews stay put", "A review keeps the pages, the pictures, the text and the notes it was made from, so you can look back at why you changed something."]]} />
         </div>
       </section>
       <section className="theme-dark grain bg-ink py-20 text-fg sm:py-28">
@@ -68,7 +69,7 @@ export default async function MarketingCritics() {
       </section>
       <section className={`${wrap} grid gap-x-16 gap-y-8 py-20 sm:py-28 lg:grid-cols-2`}>
         <h2 className={big}>About {price.dollars} for a page and four critics</h2>
-        <div><p className={lede}>That’s around {price.credits} credits, out of the same package as your tests. It takes two or three minutes. You see the price before you start, and you pay for what the review really took.</p><p className="mt-5"><Link href="/pricing" className={link}>See the packages</Link></p></div>
+        <div><p className={lede}>That’s around {price.credits} credits, out of the same package as your tests. It takes two or three minutes. Rivals and more pages take a little more of both. You see the price before you start, and you pay for what the review really took.</p><p className="mt-5"><Link href="/pricing" className={link}>See the packages</Link></p></div>
       </section>
       <Questions list={ASKED} />
       <More title="Read next" paths={["/how-it-works", "/for/marketing-teams", "/guides/how-to-test-ad-copy"]} />
