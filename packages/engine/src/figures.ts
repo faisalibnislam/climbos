@@ -8,7 +8,7 @@ import { compare, groupRows, scorecard, stats, technical, wishToGoOn, type Group
 import { faceOf } from "./faces.ts";
 import { conditions } from "./prompts.ts";
 import { BATTLE_CAVEAT, battleFigures } from "./battle-report.ts";
-import { countedFigures, countedIn, factsOf, marksOf, type Where } from "./counted.ts";
+import { countedFigures, countedIn, factsOf, marksOf, namesFor, type Where } from "./counted.ts";
 import { declined } from "./claude.ts";
 import { HEARD } from "./kinds/media.ts";
 import { anyClickLeadsOn, doingOf, hiddenAs, kindOf, leaveTitle } from "./kinds/index.ts";
@@ -41,14 +41,14 @@ export function missingSaid(run: Pick<Run, "setup" | "visits">): string | null {
 /** The kind's caveat, after who is missing, so every report and every page of it says that once. */
 const withMissing = (run: Run, caveat: string | undefined) => { const gone = (kindOf(run.setup).reads || run.setup.battle) && missingSaid(run); return gone ? [gone, caveat].filter(Boolean).join(" ") : caveat; };
 export const reportWords = (run: Run) => {
-  const k = kindOf(run.setup), battle = run.setup.battle !== undefined, site = k.type === "website" && !battle, it = hiddenAs(k), feed = k.scene === "feed", article = k.scene === "article", board = k.scene === "board", parts = k.reads !== undefined, /* Asked questions of its own, so its ratings have names of their own. */ marks = marksOf(run);
+  const k = kindOf(run.setup), battle = run.setup.battle !== undefined, site = k.type === "website" && !battle, it = hiddenAs(k), feed = k.scene === "feed", article = k.scene === "article", board = k.scene === "board", parts = k.reads !== undefined, /* Asked questions of its own, so its ratings have names of their own. */ marks = marksOf(run), named = k.named;
   return {
-    thing: site ? "site" : k.noun, Thing: battle ? "Competitor battle" : site ? "Website" : k.noun.charAt(0).toUpperCase() + k.noun.slice(1),
+    thing: site ? "site" : k.noun, Thing: battle ? "Competitor battle" : site && !named ? "Website" : k.noun.charAt(0).toUpperCase() + k.noun.slice(1),
     simulated: site ? "simulated visitor" : `simulated ${k.reader}`, People: site ? "Visitors" : k.readers.charAt(0).toUpperCase() + k.readers.slice(1),
     /** Rated 4 or 5 on coming back. For an email, that is opening the sender's next one. */
-    back: k.inbox ? "would open the next one" : k.serp ? "would click its ads again" : feed ? "would stop on its next one" : article ? "would notice its next ad" : board ? "would open its company’s next post" : marks ? marks.back : parts ? "would want more" : "would come back",
+    back: named ? named.back : k.inbox ? "would open the next one" : k.serp ? "would click its ads again" : feed ? "would stop on its next one" : article ? "would notice its next ad" : board ? "would open its company’s next post" : marks ? marks.back : parts ? "would want more" : "would come back",
     /** What the people who got it could do. Someone who never noticed an ad can't say what it offers, which isn't the same as not understanding it. */
-    got: it ? (it === "ad" ? "could say what the ad offers" : board ? "could say what the job is" : `could say what the ${it} was for`) : marks ? marks.got : parts ? `could say what the ${k.noun} is about` : `understood what the ${site ? "site" : k.noun} is for`,
+    got: it ? (it === "ad" ? "could say what the ad offers" : board ? "could say what the job is" : `could say what the ${it} was for`) : marks ? marks.got : named ? named.got : parts ? `could say what the ${k.noun} is about` : `understood what the ${site ? "site" : k.noun} is for`,
     /** A website test, whose words never change. A battle has a buyer's. */
     site,
     /** Read in an inbox, where the one stopped button is a reply's Send. */
@@ -70,7 +70,7 @@ export const reportWords = (run: Run) => {
     /** A step that ends the visit. An email's readers leave the inbox it sits in. */
     left: battle ? "Stopped looking" : site ? "Left the site" : k.inbox ? "Left the inbox" : k.serp ? "Left the results page" : parts ? "Stopped here" : `Left the ${k.place ?? k.noun}`,
     /** The fourth rating, the one on coming back. */
-    again: k.inbox ? "Would open the next one" : k.serp ? "Would click its ads again" : feed ? "Would stop on its next one" : article ? "Would notice its next ad" : board ? "Would open its next post" : marks ? marks.again : parts ? "Would want more" : "Worth returning to",
+    again: named ? named.again : k.inbox ? "Would open the next one" : k.serp ? "Would click its ads again" : feed ? "Would stop on its next one" : article ? "Would notice its next ad" : board ? "Would open its next post" : marks ? marks.again : parts ? "Would want more" : "Worth returning to",
     /** When words were refused to whoever listened, that stands here too, so every report and every page of it says it once. */
     caveat: battle ? withMissing(run, BATTLE_CAVEAT) : withMissing(run, run.work?.soundless ? k.caveat?.replace(HEARD, `This ${k.noun} has no sound. ${k.readers.charAt(0).toUpperCase()}${k.readers.slice(1)} read what is ${k.type === "video" ? "on the screen" : "written of it"}.`) : run.work?.wordless ? `${k.caveat} ${k.type === "song" ? "Not all of its lyrics" : "Not all that is said in it"} could be written out. There visitors read what it is about.` : k.caveat),
   };
@@ -225,13 +225,13 @@ function units(rows: [string, number, Tone][], of: number) {
 }
 function endings(run: Run) {
   if (countedIn(run)) return "";
-  const t = stats(run), m = judged(run).length, note = m === t.visitors ? "" : m ? `${ofJudged(run)[0]!.toUpperCase()}${ofJudged(run).slice(1)}.` : byOpeners(run) ? "Nobody opened it." : `Nobody noticed the ${reportWords(run).it}.`;
+  const t = stats(run), m = judged(run).length, act = kindOf(run.setup).named?.act, note = m === t.visitors ? "" : m ? `${ofJudged(run)[0]!.toUpperCase()}${ofJudged(run).slice(1)}.` : byOpeners(run) ? "Nobody opened it." : `Nobody noticed the ${reportWords(run).it}.`;
   // Whoever got to the end of a work isn't one of those who had seen enough of it.
   if (byParts(run)) {
     const why = [...Map.groupBy(completed(run), (v) => endTitle(run, v))].sort((a, b) => b[1].length - a[1].length);
-    return `<div class="rf-pair">${block("How it ended for them", "", units(why.map(([name, who]) => [name, who.length, endTone(run, who[0]!)]), t.visitors))}${block("Would they act on it?", "Such as buying, watching or sharing it.", units(t.intents.map((r) => [title("intent", r.intent), r.count, r.intent === "act_now" ? "good" : r.intent === "no" ? "bad" : "mid"]), t.visitors))}</div>`;
+    return `<div class="rf-pair">${block("How it ended for them", "", units(why.map(([name, who]) => [name, who.length, endTone(run, who[0]!)]), t.visitors))}${block(act ?? "Would they act on it?", act ? "What they said themselves when it was over." : "Such as buying, watching or sharing it.", units(t.intents.map((r) => [title("intent", r.intent), r.count, r.intent === "act_now" ? "good" : r.intent === "no" ? "bad" : "mid"]), t.visitors))}</div>`;
   }
-  return `<div class="rf-pair">${block("Why they left", "", units(t.leaveReasons.map((r) => [leaveTitle(run.setup, r.reason), r.count, leaveTone(r.reason)]), t.visitors))}${block("Would they act?", note, m ? units(t.intents.map((r) => [title("intent", r.intent), r.count, r.intent === "act_now" ? "good" : r.intent === "no" ? "bad" : "mid"]), t.visitors) : "")}</div>`;
+  return `<div class="rf-pair">${block("Why they left", "", units(t.leaveReasons.map((r) => [leaveTitle(run.setup, r.reason), r.count, leaveTone(r.reason)]), t.visitors))}${block(act ?? "Would they act?", note, m ? units(t.intents.map((r) => [title("intent", r.intent), r.count, r.intent === "act_now" ? "good" : r.intent === "no" ? "bad" : "mid"]), t.visitors) : "")}</div>`;
 }
 
 /** Which pages lift people's mood and which spoil it. */
@@ -264,7 +264,7 @@ function grades(run: Run) {
 }
 
 function ratings(run: Run) {
-  const done = judged(run), w = reportWords(run), marks = marksOf(run), kinds = marks ? ([["clarity", marks.clarity], ["ease", marks.ease], ["trust", marks.trust], ["would_return", marks.again]] as const) : [["clarity", "Clear"], ["ease", w.hides ? "Easy to take in" : w.parts ? "Easy to follow" : "Easy to use"], ["trust", w.parts ? "Believable" : "Trustworthy"], ["would_return", w.again]] as const;
+  const done = judged(run), w = reportWords(run), marks = namesFor(run), kinds = marks ? ([["clarity", marks.clarity], ["ease", marks.ease], ["trust", marks.trust], ["would_return", marks.again]] as const) : [["clarity", "Clear"], ["ease", w.hides ? "Easy to take in" : w.parts ? "Easy to follow" : "Easy to use"], ["trust", w.parts ? "Believable" : "Trustworthy"], ["would_return", w.again]] as const;
   if (!done.length) return "";
   const each = kinds.map(([key, name]) => {
     const all = done.map((v) => v.interview![key]), counts = [1, 2, 3, 4, 5].map((r) => all.filter((x) => x === r).length), top = Math.max(...counts, 1);

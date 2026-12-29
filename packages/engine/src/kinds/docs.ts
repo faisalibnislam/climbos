@@ -6,12 +6,12 @@ import type { Kind } from "./index.ts";
 
 const sender = (subject?: Subject) => (subject && readDoc(subject).sender) || "Someone";
 /** What the study drew around the document, and that a file shown without its design isn't to blame for how it looks. */
-const around = (what: string, list: string) => (subject: Subject) => `The study made the viewer around the ${what}: the bar, the buttons and the ${list}. Don't report problems with them.${readDoc(subject).drawn ? " On a phone or a zoomed-in screen it was drawn small. Don't report small text that only readers on those met, unless the check of the smallest text flags it too." : " The file was shown as words and pictures only. Its fonts, colours, spacing and layout are the study's, not the author's. Report nothing about how it looks."}`;
+export const around = (what: string, list: string) => (subject: Subject) => `The study made the viewer around the ${what}: the bar, the buttons and the ${list}. Don't report problems with them.${readDoc(subject).drawn ? " On a phone or a zoomed-in screen it was drawn small. Don't report small text that only readers on those met, unless the check of the smallest text flags it too." : " The file was shown as words and pictures only. Its fonts, colours, spacing and layout are the study's, not the author's. Report nothing about how it looks."}`;
 
 /** Said to someone who sees a file as it was drawn: the viewer shows a “Larger” link where that makes its words small. Without a subject it is said too, so the kind's mark covers it. */
-const zoom = (subject?: Subject) => (!subject || readDoc(subject).drawn ? " You can’t pinch to zoom here. On a small screen, “Larger” opens a page bigger." : "");
+export const zoom = (subject?: Subject) => (!subject || readDoc(subject).drawn ? " You can’t pinch to zoom here. On a small screen, “Larger” opens a page bigger." : "");
 
-const DOC_SAYS = (noun: string) => ({
+export const DOC_SAYS = (noun: string) => ({
   technology: ["You find screens hard and don't know many common symbols, such as a three-line menu icon.", "You manage familiar layouts, but unusual ones and jargon slow you down.", "You read on screens every day without trouble.", "You know how documents are put together and try shortcuts."],
   trust: ["You trust what you read easily.", `You trust a ${noun} that looks decent.`, "You want signs that the sender is real before you trust it.", `You are suspicious until a ${noun} proves itself.`],
   it: `this ${noun}`,
@@ -33,7 +33,7 @@ const sent = (type: Extract<SubjectType, "deck" | "proposal" | "onePager">, noun
 };
 
 /** Turning a slide or a page takes little of someone's patience: at a website's price, the middle person would have had enough around the 14th and nobody could reach a 20th. */
-const PACE = 0.35;
+export const PACE = 0.35;
 
 /** A sales or pitch deck, flipped through slide by slide. */
 export const deck: Kind = {

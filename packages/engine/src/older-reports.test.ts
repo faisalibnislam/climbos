@@ -38,7 +38,7 @@ const MARKS: Record<string, string> = {
   sequence: "aeee45db26acc4db", socialAd: "cd942f1b82b82a87", socialPost: "77e10547007219fb", support: "51fb489aaf1ae0c9",
   website: "ef0b21ef85d9c9b7", youtube: "ab102c4d5fd6a6f6",
 };
-const OLDER = (Object.keys(KINDS) as E.SubjectType[]).filter((t) => !KINDS[t]!.reads);
+const OLDER = (Object.keys(KINDS) as E.SubjectType[]).filter((t) => !KINDS[t]!.reads && !E.isEverydayType(t));
 
 test("there are 22 of them", () => expect(OLDER.length).toBe(22));
 test.each(OLDER)("a report of the kind %s, byte for byte", async (type) => {

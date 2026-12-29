@@ -7,13 +7,15 @@ import { a, asking, CURIOSITY, fill, forms, known, more, NO_TASK, NOTHING, RISK,
 import { situated, socialHabit } from "./words.ts";
 import type { Kind } from "./index.ts";
 
-type Writing = Extract<SubjectType, "story" | "script" | "videoScript" | "article">;
+type Writing = Extract<SubjectType, "story" | "script" | "videoScript" | "article" | "speech">;
 /** What each type can be, as `fields.form` says it. The first is used when that is missing. */
-export const WORK_FORMS = { story: ["novel", "shortStory", "children"], script: ["film", "tv", "stage"], videoScript: ["video", "podcast", "ad"], article: ["article", "essay", "post"] } as const satisfies Record<Writing, readonly string[]>;
+export const WORK_FORMS = { story: ["novel", "shortStory", "children"], script: ["film", "tv", "stage"], videoScript: ["video", "podcast", "ad"], article: ["article", "essay", "post"], speech: ["speech"] } as const satisfies Record<Writing, readonly string[]>;
 export type WritingForm = (typeof WORK_FORMS)[Writing][number];
 /** The form that says how a text is split into parts, see `sections` and `pieces`. Null for a type that isn't read part by part. */
 export function workFormOf({ type, fields }: Pick<Subject, "type" | "fields">): WorkForm | null {
   if (type === "story") return fields.form === "shortStory" || fields.form === "children" ? "story" : "novel";
+  // A speech is met as spoken words are: its opening on its own, then a little more at a time.
+  if (type === "speech") return "videoScript";
   return type === "script" || type === "videoScript" || type === "article" ? type : null;
 }
 
@@ -26,6 +28,7 @@ type Form = {
   asked: string; want: string; on: string; stop: string; why: string;
   asks: Asks; told(subject?: Subject): string; first?: string; reason: string; arrives: string; usual: string; says: Omit<Says, "it">; media?: true;
   steps: number; pace: number; /** The title of a part, as an example for the report's writer. */ part: string; /** What the study did, beyond cutting it into parts. */ study?: string; caveat: string;
+  /** It is over once it was said, so people answer the closing questions from memory. */ once?: true; named?: Kind["named"];
 };
 
 /** What is known of it before the first part, each only when the writer gave it. */
@@ -259,6 +262,37 @@ ${HEARD}
   caveat: "Simulated viewers read a script and saw no ad. They are good at finding what an ad leaves unclear. They don’t predict clicks or sales.",
 };
 
+// ---- A speech
+
+const speech: Form = {
+  noun: "speech", plural: "speeches", reader: "listener", place: "room", studyName: "listening study", doing: "listening to a speech in a room full of people", maker: "Whoever gives it", take: "hear", voice: "somebody in the fifth row, whispering to whoever sits beside them", once: true, steps: 24, pace: 0.6, part: "Part 2",
+  says: { ...watches, trust: ["You believe what people say from the heart.", "You go along with a speaker who sounds sensible.", "You notice when somebody says what they are expected to say.", "You are wary of big words."], price: SOLD },
+  habits: `How real people listen to a speech
+- They hear it once, in order. They can't go back, and what they missed is gone.
+- Their minds wander, and come back for a name they know, a story, a pause or a laugh.
+- One thought at a time gets through. Lists, dates and long sentences are lost halfway. A sentence nobody would say out loud sounds wrong at once.
+- They want to know early why they are listening and how long it will be. After the second ending they wait for the real one.
+- Afterwards they remember a moment or two and how it felt. That is a normal result.
+- They stay in their seats out of politeness. Their attention doesn't, and it owes nobody anything.`,
+  asked: "Say what this person thinks now that they have heard this part, what held them and what didn't, and whether they are still listening. After the first part, start with how it opens: did it make them look up?",
+  want: more("to hear the rest", "they hang on every word"), on: "keep listening", stop: "stop listening for good, though they stay in their seat",
+  why: "not_for_me: it has nothing to do with them. confused: they lost the thread, or who is meant. lost_trust: it sounds put on. bored: it drags, or says the same thing again.",
+  asks: {
+    purpose: "What the speech was about, as this person would tell somebody who wasn't there. Say if they couldn't follow it", could_do: "The moments, names and sentences they still remember. Only what stuck. Empty when nothing did",
+    clarity: "How clear it was what the speaker wanted to say. 1 is not at all, 3 is so-so, 5 is completely", ease: "How well it held them. 1 is their mind was elsewhere, 3 is on and off, 5 is they listened all the way",
+    trust: "How sincere it sounded. 1 is put on, 3 is unsure, 5 is straight from the heart", trust_reason: "How it made them feel, and what did that",
+    best: `The moment that held or moved them most, and in which part, ${NOTHING}`, worst: `The moment they lost interest or felt uneasy, and in which part, ${NOTHING}`,
+    confusing_words: "Sentences that nobody would say out loud like that, quoted, and names or words they couldn't place. Each as they heard it, without saying why. Empty when none", one_change: "The one thing they would want to be different, or 'Nothing'",
+    would_return: "How gladly they would hear this person speak again. 1 is never, 3 is it depends, 5 is any time", intent: "Whether they would go up to the speaker, or tell somebody about it: right after, maybe later, unlikely or no",
+  },
+  told: (s) => `You are in the room when ${s?.fields.fromName?.trim() ? "this person gives a speech" : "somebody you know gives a speech"}.${known(["The speaker is", s?.fields.fromName, 80], ["The occasion:", s?.fields.line, 300], ["It was written for these people:", s?.fields.to, 200])} You hear it once, from the first word to the last, and can't go back. Listen the way you normally would.`,
+  reason: "to be sitting in the room when a speech is given", usual: "You came because you know the speaker.",
+  arrives: "Each of them is in the room when a speech is given, and knows the speaker, some well and some only a little. Give each how they know the speaker, how they feel today and who sits beside them. Don't mention what the speech says, and don't say whether they will like it.",
+  study: "People got the words of the speech as if they were hearing them. In fact nobody heard it, so say nothing about the voice, the pace of speaking or the room. Staying in their seat is politeness, so say where their attention went.",
+  caveat: "Simulated listeners read the words and heard nobody. They are good at finding where a speech loses people. They don’t predict applause.",
+  named: { short: ["Clear", "Held them", "Sincere"], purpose: "What it was about", clarity: "Clear what is meant", ease: "Held their attention", trust: "Sounded sincere", again: "Would gladly hear them again", back: "would gladly hear the speaker again", got: "could say what it was about", doubted: "What sounded put on", act: "Would they go up to the speaker, or tell somebody?" },
+};
+
 // ---- Articles
 
 const TRUST = (thing: string) => ["You trust what you read easily.", `You trust ${thing} that sounds sensible.`, "You want to see where a claim comes from before you trust it.", `You are suspicious of ${thing} until it proves itself.`];
@@ -334,7 +368,7 @@ function kindFor(type: Writing, f: Form): Kind {
     type, noun: f.noun, plural: f.plural, reader: f.reader, readers: `${f.reader}s`, ...(f.place ? { place: f.place } : {}), studyName: f.studyName,
     study: fill(text.reading.study, { doing: f.doing, study: a(f.studyName), maker: f.maker, thing, take: f.take, voice: f.voice, habits: f.habits }),
     // The turn is the act too, so the mark of a test's words covers it.
-    act: turn, reads: { steps: f.steps, turn, ...(f.first ? { first: f.first } : {}) }, steps: f.steps, pace: f.pace,
+    act: turn, reads: { steps: f.steps, turn, ...(f.first ? { first: f.first } : {}), ...(f.once ? { fades: true as const } : {}) }, ...(f.named ? { named: f.named } : {}), steps: f.steps, pace: f.pace,
     interview: asking(text.interview, { ...f.asks, task_outcome: NO_TASK }),
     says: { ...f.says, it: `this ${thing}` }, wants: f.media ? ["media"] : [],
     opening: (setup, situation) => situated(setup.mode, situation, f.told(setup.subject)),
@@ -356,4 +390,6 @@ export const script = writing("script", { film, tv, stage });
 export const videoScript = writing("videoScript", { video, podcast, ad });
 /** An article, an essay or a post. */
 const articles = writing("article", { article, essay, post });
-export { articles as article };
+/** A speech or a toast, heard once and in order. */
+const speeches = writing("speech", { speech });
+export { articles as article, speeches as speech };

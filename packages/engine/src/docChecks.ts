@@ -2,6 +2,7 @@
 import { inEnglish } from "./adChecks.ts";
 import { placeLine, PPTX, readDoc, readJob, words, type DocFacts } from "./doc.ts";
 import { plural } from "./figures.ts";
+import { cvChecks } from "./everydayChecks.ts";
 import { PAY_CURRENCY, PAY_NUMBER, PAY_PERIOD, sumsIn } from "./pay.ts";
 import { graphemes } from "./post.ts";
 import type { Check, CheckArea, Subject } from "./types.ts";
@@ -84,10 +85,10 @@ const PROOF = [/\d\s?(?:%|percent(?!\p{L}))/iu, /(?<![x×\d.,]\s?)\d[\d.,]*\s?[x
 PROOF.push(/(?<!\p{L})(?<!(?:an?|the) )(?:halved|doubled|tripled|trebled|quadrupled)(?!\p{L})(?! (?:as|up|down|over)(?!\p{L}))/iu);
 /** When a place is open is no result. */
 const OPENING = /(?<!\p{L})(?:open(?: for)? \d+ (?:hours|days)|24 hours a day|7 days a week|24\/7)(?!\p{L})/giu;
-const proves = (raw: string) => { const text = raw.replace(OPENING, " "); return /\p{Sc}\s?\d/u.test(text) || moneyIn(spaced(text)).length > 0 || PROOF.some((re) => re.test(text)); };
+export const proves = (raw: string) => { const text = raw.replace(OPENING, " "); return /\p{Sc}\s?\d/u.test(text) || moneyIn(spaced(text)).length > 0 || PROOF.some((re) => re.test(text)); };
 // Phone numbers as people write them. Dates, spans of years and a table's numbers aren't phone numbers.
 const PHONE = [/\+\d(?:[\s().-]{0,2}\d){7,14}(?!\d)/, /\(\d{2,5}\)\s?\d{2,4}[\s.-]?\d{3,4}/, /(?<![\d.,-])0\d(?:[\s/-]?\d){7,10}(?!\d)/, /(?<!\d)(?:\d{2}\.){4}\d{2}(?!\d)/, /(?<!\d)\d{3}[\s.-]\d{3}[\s.-]\d{4}(?!\d)/];
-const hasPhone = (text: string) => PHONE.some((re) => re.test(text));
+export const hasPhone = (text: string) => PHONE.some((re) => re.test(text));
 const SITE = /(?<![\p{L}\p{N}@.-])(?:[a-z0-9-]+\.)+(?:com|org|net|io|co|ai|app|dev|eu|uk|de|fr|es|nl|ca|au|example)(?![\p{L}\p{N}])/iu;
 /** A domain alone on its line is an address, whatever it ends in. A file's name isn't. */
 const ALONE = /^[ \t]*(?:[\p{L}\p{N}][\p{L}\p{N}-]+\.)+(?!(?:pdf|docx?|pptx?|xlsx?|csv|zip|txt|html?|png|jpe?g|gif|svg|mp4|md|js)(?!\p{L}))\p{L}{2,24}(?:\/\S*)?[ \t]*$/imu;
@@ -115,9 +116,10 @@ const leadsOn = (text: string) => reaches(text) || NEXT.some((re) => re.test(tex
 const MANY_SLIDES = 20, SLIDE_WORDS = 75, SMALL = 0.025, PROPOSAL_WORDS = 4000, WORDS_A_MINUTE = 230, ONE_PAGER_WORDS = 600;
 const NO_WORDS = "There are no words behind the pictures to check.", UNCOUNTED = "Some pages were shortened, so not all of their words were counted.";
 
-/** The checks of a deck, a proposal or a one-pager. None without what was read from the file. */
+/** The checks of a deck, a proposal, a one-pager or a CV. None without what was read from the file. */
 export function docChecks(subject: Subject, facts?: DocFacts): Check[] {
   if (!facts) return [];
+  if (subject.type === "cv") return cvChecks(subject, facts);
   const { file, form } = readDoc(subject), { sheets, total, shown } = facts, deck = subject.type === "deck", skim = subject.type === "onePager", one = deck ? "slide" : "page", One = deck ? "Slide" : "Page";
   const texts = sheets.map((s) => s.text), all = texts.join("\n"), spoken = sheets.reduce((n, s) => n + s.words, 0), mute = facts.scanned || spoken === 0, cut = total > shown, picture = !!file?.mime.startsWith("image/");
   // A long page's text is cut, so what isn't found in it may still be there.

@@ -186,7 +186,7 @@ export type DocFacts = { drawn: boolean; total: number; shown: number; scanned: 
 /** The files each document can be. */
 export function showsDoc(type: SubjectType, mime: string): boolean {
   if (type === "deck") return mime === PDF || mime === PPTX;
-  return (type === "proposal" || type === "onePager") && (mime === PDF || mime === DOCX || (type === "onePager" && isPicture(mime)));
+  return (type === "proposal" || type === "onePager" || type === "cv") && (mime === PDF || mime === DOCX || (type === "onePager" && isPicture(mime)));
 }
 export const FORMS = ["onePager", "caseStudy", "leadMagnet"] as const;
 export type DocForm = (typeof FORMS)[number];

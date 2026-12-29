@@ -51,7 +51,7 @@ export function blanksIn(text: string | undefined): Blank[] {
   return [...found.values()];
 }
 /** The types whose words a tool or a person would fill in before sending. An ad, a post or a listing is the same for everyone. */
-const SENT: readonly SubjectType[] = ["newsletter", "coldEmail", "sequence", "productEmail", "pressRelease", "page", "proposal", "onePager", "support", "brandVoice"];
+const SENT: readonly SubjectType[] = ["newsletter", "coldEmail", "sequence", "productEmail", "pressRelease", "page", "proposal", "onePager", "support", "brandVoice", "application", "cv", "message", "invitation"];
 export const takesBlanks = (type: string | undefined) => (SENT as readonly (string | undefined)[]).includes(type);
 /** Someone to try a text on. */
 const ANYONE = { id: "anyone", name: "Ann Lee", occupation: "", country: "" } as Persona;

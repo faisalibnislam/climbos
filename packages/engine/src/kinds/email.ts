@@ -28,7 +28,7 @@ const study = ofEmail(text.study
   .replace(/How real people use websites\n[\s\S]*?\n\n(?=Being honest)/, habits));
 
 /** The closing questions, two of them asked the way they make sense of an email. */
-const interview = () => {
+export const interview = () => {
   const tool = reworded(text.interview), asks = tool.input_schema.properties;
   asks.would_return.description = "How likely they are to open this sender's next email. 1 is never, 3 is maybe, 5 is certainly";
   asks.intent.description = "Whether they would do what the email asks, such as reply, click or buy";
@@ -39,7 +39,7 @@ const interview = () => {
 const shows = (mime: string) => mime === "message/rfc822" || mime === "text/html" || mime === "text/plain" || /^image\/(png|jpeg|gif|webp)$/.test(mime);
 
 /** An email, found in an inbox among other mail. Newsletters and cold emails differ only in the inbox and what readers are told about themselves, and a press release also in who reads it. */
-const email = (type: Extract<SubjectType, "newsletter" | "coldEmail" | "pressRelease" | "sequence" | "productEmail">, noun: string, plural: string, inbox: NonNullable<Kind["inbox"]>, wants: Want[], told: string | ((subject?: Subject) => string)): Kind => ({
+export const email = (type: Extract<SubjectType, "newsletter" | "coldEmail" | "pressRelease" | "sequence" | "productEmail" | "application" | "message" | "invitation">, noun: string, plural: string, inbox: NonNullable<Kind["inbox"]>, wants: Want[], told: string | ((subject?: Subject) => string)): Kind => ({
   type, noun, plural, reader: "reader", readers: "readers",
   study, studyName: "inbox study", act: reworded(text.act), interview: interview(), wants, inbox, dark: true,
   parts: ["subject", "preview", "sender", "body"],
@@ -58,14 +58,14 @@ const email = (type: Extract<SubjectType, "newsletter" | "coldEmail" | "pressRel
 });
 
 /** A day, and no hint of the email: a reason to open it would decide what the test is there to find out. */
-const DAY = "Give each a moment of an ordinary day in which they open their email. Don't mention any email, sender, company or product.";
-const PERSONAL = "This is your email inbox as you find it today. Go through it the way you normally would: open what you'd open and skip the rest.";
+export const DAY = "Give each a moment of an ordinary day in which they open their email. Don't mention any email, sender, company or product.";
+export const PERSONAL = "This is your email inbox as you find it today. Go through it the way you normally would: open what you'd open and skip the rest.";
 const WORK = "This is your work inbox as you find it today. Some senders you know and some you don't. Go through it the way you normally would.";
 
 const from = ({ fields }: Subject) => fields.fromName?.trim() || fields.fromAddress?.trim() || "";
 /** Which email the closing questions are about, by what everyone could see in the list. */
-const aboutOne = (subject: Subject, sender = from(subject)) => `These questions are about one email in that inbox${subject.title.trim() ? `: “${subject.title.trim()}”` : ""}${sender ? ` from ${sender}` : ""}. “The email” in the questions means that one, so answer about it and not about the inbox or the other emails. Not opening it is normal. If they didn't open it, say so in purpose, answer from what they saw of it in the list, and take the middle of any scale they saw too little to judge.`;
-const made = () => "The study made the inbox and the other emails. Don't report problems with them. The study's inbox also leaves out background pictures and keeps only the color behind them, and shows “Image not shown” in place of a picture it couldn't load. In a real inbox both would usually be there, so never report either as a fault of the email.";
+export const aboutOne = (subject: Subject, sender = from(subject)) => `These questions are about one email in that inbox${subject.title.trim() ? `: “${subject.title.trim()}”` : ""}${sender ? ` from ${sender}` : ""}. “The email” in the questions means that one, so answer about it and not about the inbox or the other emails. Not opening it is normal. If they didn't open it, say so in purpose, answer from what they saw of it in the list, and take the middle of any scale they saw too little to judge.`;
+export const made = () => "The study made the inbox and the other emails. Don't report problems with them. The study's inbox also leaves out background pictures and keeps only the color behind them, and shows “Image not shown” in place of a picture it couldn't load. In a real inbox both would usually be there, so never report either as a fault of the email.";
 
 /** An email whose readers aren't told which one is tested before the closing questions. */
 const found = (kind: Kind, known: string, reason: string): Kind => ({ ...kind, place: "inbox", closing: (subject) => aboutOne(subject), arrives: () => DAY, reason, usual: () => "You have a few minutes for your email.", made: () => `${made()} ${known}` });
