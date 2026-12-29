@@ -17,6 +17,7 @@ import { isNamed } from "./namedRules";
 import { mayDelete, needs, someone, teamOrNone } from "./reviews";
 import { hasRoom } from "./runs";
 import { workTool } from "./schema";
+import { accessSaid, isOver, opens, renewed, saidAccess } from "./linkRules";
 import { brandOf } from "./shares";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -35,7 +36,7 @@ const which = { token: v.string(), team: teamOrNone, uuid: v.string() };
 type Which = { token: string; team: Team; uuid: string };
 async function mayUse(ctx: Ctx, team: Doc<"teams">, tool: WorkTool) { if (!(await doorsOf(ctx, team))[tool]) fail("forbidden", `${deskOf(tool).title} isn’t open for this team yet.`); }
 /** A result of the team, whether or not it still has the tool. */
-async function owned(ctx: Ctx, args: Which, least: Role = "member", scope = needs(least)) {
+export async function owned(ctx: Ctx, args: Which, least: Role = "member", scope = needs(least)) {
   const m = await someone(ctx, args.token, args.team, least, scope), w = await ctx.db.query("works").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
   if (!w || w.team !== m.team._id) return fail("not_found", "That result doesn’t exist.");
   return { ...m, w };
@@ -125,7 +126,7 @@ export const get = internalQuery({
   args: which,
   handler: async (ctx, args) => {
     const f = await found(ctx, args, "viewer"), { w, team } = f, by = w.by ? await ctx.db.get(w.by) : null;
-    return { ...(await whole(ctx, w)), uuid: w.uuid, host: w.host ?? null, project: w.host ? await calledIn(ctx, team._id, w.host) : null, status: statusOf(w), error: w.error ?? null, /** What it waits for while a chat app does it. */ job: await jobFor(ctx, f, w), by: by?.name || by?.email || null, share: w.share ? { share: w.share, host: team.domain?.verified ? team.domain.host : null } : null, mayDelete: mayDelete(f, w.by) };
+    return { ...(await whole(ctx, w)), uuid: w.uuid, host: w.host ?? null, project: w.host ? await calledIn(ctx, team._id, w.host) : null, status: statusOf(w), error: w.error ?? null, /** What it waits for while a chat app does it. */ job: await jobFor(ctx, f, w), by: by?.name || by?.email || null, share: w.share ? { share: w.share, host: team.domain?.verified ? team.domain.host : null, access: accessSaid(w.access) } : null, mayDelete: mayDelete(f, w.by) };
   },
 });
 export const list = internalQuery({
@@ -162,22 +163,30 @@ export const removeSite = internalMutation({
 });
 /** Turns the link of a finished one on or off. Viewers may share, as they may a report. */
 export const share = internalMutation({
-  args: { ...which, on: v.boolean() }, returns: v.object({ share: v.union(v.string(), v.null()), host: v.union(v.string(), v.null()) }),
+  args: { ...which, on: v.boolean() }, returns: v.object({ share: v.union(v.string(), v.null()), host: v.union(v.string(), v.null()), access: saidAccess }),
   handler: async (ctx, args) => {
     // Turning a link off works for a team that no longer has the tool.
     const { w, team } = args.on ? await found(ctx, args, "viewer", "runs:write") : await owned(ctx, args, "viewer", "runs:write"), host = team.domain?.verified ? team.domain.host : null;
     if (args.on && w.status !== "done") fail("invalid", "Share it when it is done.");
-    const token = args.on ? w.share ?? randomToken(24) : undefined;
-    if (token !== w.share) await ctx.db.patch(w._id, { share: token, sharedAt: token ? Date.now() : undefined });
-    return { share: token ?? null, host };
+    // One whose last day is over gets a new address and keeps its password. One that is turned off forgets both.
+    const over = isOver(w.access), token = args.on ? (over ? undefined : w.share) ?? randomToken(24) : undefined;
+    const access = !token ? undefined : over ? renewed(w.access) : w.access;
+    if (token !== w.share) await ctx.db.patch(w._id, { share: token, sharedAt: token ? Date.now() : undefined, access });
+    return { share: token ?? null, host, access: accessSaid(access) };
   },
 });
 /** A link works for as long as it is on, whether or not the team still has the tool: somebody may have been sent it. */
+export async function opened(ctx: Ctx, share: string, host: string | null) {
+  const w = await ctx.db.query("works").withIndex("by_share", (q) => q.eq("share", share)).unique(), team = w ? await ctx.db.get(w.team) : null;
+  return w && w.status === "done" && !isOver(w.access) && team && !team.deletedAt && (!host || (team.domain?.host === host && team.domain.verified)) ? { w, team } : null;
+}
 export const view = internalQuery({
-  args: { share: v.string(), host: v.union(v.string(), v.null()) },
+  args: { share: v.string(), host: v.union(v.string(), v.null()), pass: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    const w = await ctx.db.query("works").withIndex("by_share", (q) => q.eq("share", args.share)).unique(), team = w ? await ctx.db.get(w.team) : null;
-    return w && w.status === "done" && team && !team.deletedAt && (!args.host || (team.domain?.host === args.host && team.domain.verified)) ? { ...(await whole(ctx, w)), brand: await brandOf(ctx, team) } : null;
+    const f = await opened(ctx, args.share, args.host), brand = f && (await brandOf(ctx, f.team));
+    if (!f) return null;
+    if (!(await opens(args.share, f.w.access, args.pass))) return { locked: true as const, brand };
+    return { ...(await whole(ctx, f.w)), brand, download: f.w.access?.download === true };
   },
 });
 

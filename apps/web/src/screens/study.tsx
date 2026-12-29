@@ -15,6 +15,7 @@ import { StudySummary } from "./study-summary";
 import { UsefulVote } from "./useful-vote";
 import { Button, Copy, cx, Empty, Field, FRAME, Grade, inlineLink, Menu, Meter, Notice, PageHeader, Scroll, Select, Sheet, Switch, Tabs, Tag, Waiting } from "@/ui/kit";
 import { blank, draft, spends, useApp, type Draft } from "./app";
+import { later } from "./later";
 import { againOf } from "./new-test-types";
 import { KindWords, RunHost, studyTabs, typeLook, wordsOf, type Tab as ReportTab } from "@/lib/test-types";
 import { severity } from "./problems";
@@ -307,6 +308,7 @@ function Compare({ study, parts, color }: { study: Study; parts: Part[]; color: 
   );
 }
 
+const LinkAccess = later(() => import("./report-sharing").then((m) => m.LinkAccess), "Opening the choices");
 function ShareStudy({ uuid, onClose }: { uuid: string; onClose: () => void }) {
   const { team } = useApp(), { data, error: lost } = useData("shares.ofStudy", { team, uuid }), { data: t } = useData("teams.get", { team }), { busy, error, act } = useAct();
   const link = data ? (data.host ? `https://${data.host}/${data.share}` : `${location.origin}/r/${data.share}`) : null;
@@ -315,6 +317,7 @@ function ShareStudy({ uuid, onClose }: { uuid: string; onClose: () => void }) {
       <div className="flex flex-col gap-4">
         {data === undefined ? (lost ? <Notice text={lost.message} /> : <Waiting text="Looking for the link" />) : <div className="flex items-center justify-between gap-4"><div><p>Anyone with the link</p><p className="text-meta text-fg-2">They see every audience’s results, without the cost or your team.</p></div><Switch label="Share with a link" disabled={busy} on={Boolean(data)} onChange={(on) => void act(async () => { await call(on ? "shares.createStudy" : "shares.removeStudy", { team, uuid }); refresh("shares.ofStudy"); })} /></div>}
         {link && <div className="flex gap-2"><Field label="Link" value={link} onChange={() => {}} readOnly onFocus={(e) => e.currentTarget.select()} /><Copy text={link} label="Copy link" kind="primary" /></div>}
+        {data && <LinkAccess key={data.share} kind="study" id={uuid} access={data.access} />}
         {error && <Notice text={error} />}
         <p className="text-meta text-fg-2">{t?.branding?.on ? `The page carries the ${t.branding.company} branding.` : "You can put your own logo and address on shared reports."} <ButtonLinkText href="/app/settings/branding">Branding</ButtonLinkText></p>
       </div>

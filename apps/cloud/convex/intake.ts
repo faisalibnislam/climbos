@@ -72,7 +72,7 @@ async function telling(ctx: MutationCtx, team: Doc<"teams">, name: string, email
     await limit(ctx, `hear:${team._id}`, 10, DAY, "This team has asked 10 addresses to confirm today. Try again tomorrow.");
     const key = randomToken(24), link = `${site()}/audit/news/${key}`, own = await mailBrandOf(ctx, team, "hear"), from = own.look || own.wording ? own.company : team.name;
     const { subject, html, text } = ownLetter("hear", { brand: { ...own, company: from }, values: { site: name }, link, why: `If you don’t know ${from}, ignore this email. You won’t hear from us again.` });
-    await send(ctx, email, subject, text, { name: from, html });
+    await send(ctx, email, subject, text, { name: from, html, team: team._id });
     out.push({ email, key: await sha256(key) });
   }
   return out;
@@ -341,7 +341,7 @@ export const add = internalMutation({
 async function sendConfirm(ctx: MutationCtx, team: Doc<"teams">, intake: Intake, a: Ask, link: string) {
   if (intake.mails === "own" && (await listens(ctx, intake, "request.confirm"))) return await announce(ctx, team._id, "request.confirm", { ...(await told(ctx, team, intake, a)), confirm_url: link }, a._id);
   const brand = await mailBrandOf(ctx, team, "start"), { subject, html, text } = ownLetter("start", { brand, values: { name: nameIn(a), site: a.about }, link, why: "If this wasn’t you, ignore this email. Nothing happens." });
-  await send(ctx, a.email!, subject, text, { name: brand.company, replyTo: intake.tell.find((t) => !t.key)?.email, html });
+  await send(ctx, a.email!, subject, text, { name: brand.company, replyTo: intake.tell.find((t) => !t.key)?.email, html, team: team._id });
 }
 /** The name in a team's own words. A stranger typed it and the email may reach somebody else, so no address stays in it, also when it is nothing but one. */
 const nameIn = (a: Ask) => a.name && noLinks(` ${a.name}`);
@@ -454,7 +454,7 @@ async function ends(ctx: MutationCtx, team: Doc<"teams">, intake: Intake, a: Ask
     brand, values: { name: nameIn(a), site: a.about, grade: result?.grade ?? undefined, score: result?.score?.toString(), summary: intro }, link: say.report_url ?? null, why: `You get this because you asked ${brand.company} for an audit.`,
     detail: { button: open, points: result ? result.problems.map((x) => [x.title, x.fix] as const) : (checks?.first ?? []).slice(0, 5).map((x) => [x.title, x.detail] as const), more: intake.report === "part" ? "Reply to this email and we’ll go through the rest with you." : "", checksOnly: !result },
   });
-  await send(ctx, a.email, subject, text, { name: brand.company, replyTo: intake.tell.find((t) => !t.key)?.email, html });
+  await send(ctx, a.email, subject, text, { name: brand.company, replyTo: intake.tell.find((t) => !t.key)?.email, html, team: team._id });
 }
 
 // The team's list

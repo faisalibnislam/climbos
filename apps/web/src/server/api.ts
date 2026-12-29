@@ -3,6 +3,7 @@ import "server-only";
 import { CREDIT, DOLLAR } from "@climbos/cloud/money";
 import type { Result } from "@climbos/cloud/client";
 import { cloud, CloudError, site } from "./cloud";
+import { linkSaid } from "./link-said";
 import { builtIn, isComplete, journey, journeySteps, KINDS, messageMatch, sideNames, noGrade, rivalsOut, startable, versionLabels, versionsVerdict, versus, versusMany, withoutRivals, type Analysis, type Run } from "@climbos/engine";
 import { journeyNow } from "@/lib/journey";
 import { usualMoney } from "@/lib/idea-words";
@@ -139,7 +140,7 @@ export async function read(w: Who, uuid: string) {
 export async function control(w: Who, uuid: string, command: "pause" | "resume" | "finish" | "cancel", limit?: number) {
   return shape(await cloud("runs.control", { ...all(w), uuid, command, limit: limit === undefined ? undefined : Math.round(limit * DOLLAR) }));
 }
-export async function share(w: Who, uuid: string) { const s = await cloud("shares.create", { ...all(w), uuid }); return { url: s.host ? `https://${s.host}/${s.share}` : `${site()}/r/${s.share}` }; }
+export async function share(w: Who, uuid: string) { return linkSaid(await cloud("shares.create", { ...all(w), uuid })); }
 export const remove = (w: Who, uuid: string) => cloud("runs.remove", { ...all(w), uuid });
 export const unshare = (w: Who, uuid: string) => cloud("shares.remove", { ...all(w), uuid });
 export async function balance(w: Who) { const b = await cloud("credits.balance", all(w)); return { credits: left(b.balance), credits_set_aside: taken(b.held) }; }

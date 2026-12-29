@@ -7,6 +7,7 @@ import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from
 import { ownersTeam } from "./localMcp";
 import { isPlatformOwner, membership, note, onlyOwner, platformOwner, provedStaff, staff, STAFF_GRANT_MOST } from "./access";
 import { budget, some } from "./bodies";
+import { forgetSender } from "./senders";
 import { forget } from "./signIns";
 import { forget as forgetConnections } from "./connections";
 import { forgetOrigins } from "./origins";
@@ -337,6 +338,7 @@ export const deleteTeam = internalMutation({
     const me = await platformOwner(ctx, args.token), team = await ctx.db.get(args.team);
     if (!team || team.deletedAt) fail("not_found", "That team doesn’t exist.");
     await ctx.db.patch(team._id, { deletedAt: Date.now(), domain: undefined, customKey: undefined });
+    await forgetSender(ctx, team);
     await forget(ctx, team._id);
     await forgetConnections(ctx, team._id);
     await forgetOrigins(ctx, { team: team._id });

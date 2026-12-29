@@ -74,7 +74,7 @@ describe("by the API", () => {
   });
   test("no credit is an answer of its own, and it can be tried again, shared, exported and deleted", async () => {
     db.claim = new CloudError("credit", "This team has no credits left."); expect((await api("POST", "works", { tool: "voice", text: TEXT })).body.error.code).toBe("credit"); db.claim = null; expect((await api("POST", `works/${ID}/retry`)).status).toBe(202); await run();
-    expect((await api("POST", `works/${ID}/share`)).body).toEqual({ url: "https://climbos.test/r/tok" }); expect((await api("DELETE", `works/${ID}/share`)).status).toBe(204); expect((await api("GET", `works/${ID}/report`)).body).toContain("Fix the zip"); expect((await api("DELETE", `works/${ID}`)).status).toBe(204);
+    expect((await api("POST", `works/${ID}/share`)).body).toEqual({ url: "https://climbos.test/r/tok", password: false, last_day: null, downloads: false }); expect((await api("DELETE", `works/${ID}/share`)).status).toBe(204); expect((await api("GET", `works/${ID}/report`)).body).toContain("Fix the zip"); expect((await api("DELETE", `works/${ID}`)).status).toBe(204);
   });
 });
 describe("by a chat app", () => {

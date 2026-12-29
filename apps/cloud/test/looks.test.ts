@@ -200,3 +200,12 @@ test("whoever has a link gets the team's icon and preview picture, and nobody el
   await t.run((c) => c.db.patch(ann.team, { domain: { host: "ann.example", verified: true, checkedAt: 1 } })); expect(await asked("icon", share!, "ann.example")).toBe(await url(files.icon));
   await t.mutation(i.teams.setBranding, { ...at(ann), ...branding, on: false }); expect(await asked("icon")).toBeNull();
 });
+
+test("after the last day of a review or a result its link gives no picture of the team either", async () => {
+  const t = start(), ann = await team(t), r = await done(t, ann), { share } = await t.mutation(i.reviews.share, { ...r, on: true }), icon = (of: string) => t.query(i.shares.picture, { share: of, host: null, picture: "icon" });
+  await t.mutation(i.looks.setPicture, { ...at(ann), picture: "icon", file: await file(t) });
+  await t.run(async (c) => { await c.db.insert("works", { team: ann.team, uuid: "w1", tool: "voice", title: "x", status: "done", by: ann.user, createdAt: 1, share: "w".repeat(32), access: { last: { day: "2026-01-01", zone: "UTC", until: 1 } } } as never); });
+  expect(await icon(share!)).toBeTruthy(); expect(await icon("w".repeat(32))).toBeNull();
+  await t.run(async (c) => { const x = (await c.db.query("reviews").collect())[0]!; await c.db.patch(x._id, { access: { last: { day: "2026-01-01", zone: "UTC", until: 1 } } }); });
+  expect(await icon(share!)).toBeNull();
+});

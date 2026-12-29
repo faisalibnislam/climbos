@@ -195,7 +195,7 @@ export const test = internalMutation({
     const { team, user } = await member(ctx, args.token, args.team);
     await limit(ctx, `look-test:${user._id}`, 10, HOUR, "You sent 10 test emails this hour. Try again later.");
     const { from, subject, html, text } = await sample(ctx, team, args);
-    await send(ctx, user.email, subject, text, { name: from, html });
+    await send(ctx, user.email, subject, text, { name: from, html, team: team._id });
     return user.email;
   },
 });

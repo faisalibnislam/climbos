@@ -89,7 +89,7 @@ export async function mailReport(ctx: MutationCtx, folder: Doc<"folders">, run: 
     // A team's own address also answers for this link, so the email names nobody else.
     const stop = `${team.domain?.verified ? `https://${team.domain.host}` : site}/stop/${c.token}`;
     const { subject, html, text } = ownLetter("report", { brand, values: { site: called, grade: grade?.[0], score: grade?.[1], summary }, link, stop, why: `You get this because ${name} sends you its reports.`, detail: { title, grade, copy: Boolean(run.copy) } });
-    await send(ctx, c.email, subject, text, { name, replyTo: from.email, html });
+    await send(ctx, c.email, subject, text, { name, replyTo: from.email, html, team: team._id });
   }
   return clients.length;
 }

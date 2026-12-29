@@ -15,6 +15,7 @@
     "./traffic": "./convex/trafficRules.ts",
     "./uploads": "./convex/uploads.ts",
     "./reads": "./convex/reads.ts",
+    "./free-mail": "./convex/freeMail.ts",
     "./named": "./convex/namedRules.ts",
     "./pass-rules": "./convex/passRules.ts",
     "./cut": "./convex/cut.ts",

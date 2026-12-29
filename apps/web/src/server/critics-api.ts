@@ -5,6 +5,7 @@ import { BRIEF, CRITICS, CRITICS_NOTE, criticOf, hostOf, MOST_PART, MOST_SEATS, 
 import type { Result } from "@climbos/cloud/client";
 import { DRAFT_AS, draftCost, startDraft } from "./brief";
 import { cloud, CloudError, site } from "./cloud";
+import { linkSaid } from "./link-said";
 import { askOne, ownOf, readAsk as checked, reviewAgain, reviewCost, startReview } from "./critics";
 import type { Who } from "./api";
 
@@ -108,7 +109,7 @@ function pointOf(b: { critic?: unknown; point?: unknown }) {
   return { critic: b.critic, point: b.point as number };
 }
 export async function retry(w: Who, uuid: string, without?: unknown) { await reviewAgain(w.token, { team: null, uuid, without: yesNo(without, "without_missing"), credit: true }); return await get(w, uuid); }
-export async function share(w: Who, uuid: string) { const s = await cloud("reviews.share", { ...all(w), uuid, on: true }); return { url: s.host ? `https://${s.host}/${s.share}` : `${site()}/r/${s.share}` }; }
+export async function share(w: Who, uuid: string) { return linkSaid(await cloud("reviews.share", { ...all(w), uuid, on: true })); }
 export const unshare = async (w: Who, uuid: string) => { await cloud("reviews.share", { ...all(w), uuid, on: false }); };
 export const remove = async (w: Who, uuid: string) => { await cloud("reviews.remove", { ...all(w), uuid }); };
 

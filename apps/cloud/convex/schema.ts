@@ -6,11 +6,15 @@ export const role = v.union(v.literal("owner"), v.literal("admin"), v.literal("m
 export const runStatus = v.union(v.literal("queued"), v.literal("running"), v.literal("paused"), v.literal("finished"), v.literal("interrupted"), v.literal("failed"));
 export const command = v.union(v.literal("pause"), v.literal("resume"), v.literal("finish"), v.literal("cancel"));
 export const pauseReason = v.union(v.literal("owner"), v.literal("limit"), v.literal("credit"), /** climbOS reached its own monthly limit at Anthropic. */ v.literal("month"));
+/** A DNS record for a sending address, as Resend gives it. */
+export const senderRecord = { record: v.string(), name: v.string(), type: v.string(), value: v.string(), ttl: v.string(), status: v.string(), priority: v.optional(v.number()) };
 /** The size and color of a kept picture. */
 export const drawn = { width: v.number(), height: v.number(), shade: v.optional(v.string()) };
 export const scope = v.union(v.literal("runs:read"), v.literal("runs:write"), v.literal("branding:read"), /** Only to hand in audit requests and follow them (intake.ts). */ v.literal("requests:write"));
 export const webhookEvent = v.union(v.literal("run.finished"), v.literal("run.paused"), v.literal("run.failed"), v.literal("grade.dropped"),
   v.literal("request.confirm"), v.literal("request.checked"), v.literal("request.ready"), v.literal("request.failed"));
+/** What a shared link asks of whoever opens it (linkRules.ts). `lock` is the password as hashPassword keeps it; `last` the last day, the zone it was picked in, and the moment it ends there. */
+export const linkAccess = v.object({ lock: v.optional(v.string()), last: v.optional(v.object({ day: v.string(), zone: v.string(), until: v.number() })), /** Whether a PDF can be had from it. */ download: v.optional(v.boolean()) });
 /** Whether a visitor is asked for a detail. */
 export const asked = v.union(v.literal("no"), v.literal("optional"), v.literal("needed"));
 /** How audits asked for on another website are handled: one set for each connection. */
@@ -111,7 +115,7 @@ export default defineSchema({
     .index("by_team", ["team", "period"]).index("by_used", ["period", "used"]).index("by_cost", ["period", "cost"]),
   /** What needs a person at climbOS (alerts.ts). */
   alerts: defineTable({
-    kind: v.union(v.literal("order"), v.literal("payment"), v.literal("refund"), v.literal("tests"), v.literal("fast"), /** Google doesn't take climbOS's key, or has no more for it today. */ v.literal("listening")), key: v.string(), team: v.optional(v.id("teams")),
+    kind: v.union(v.literal("order"), v.literal("payment"), v.literal("refund"), v.literal("tests"), v.literal("fast"), /** Google doesn't take climbOS's key, or has no more for it today. */ v.literal("listening"), /** Teams' own sending addresses (senders.ts). */ v.literal("sending")), key: v.string(), team: v.optional(v.id("teams")),
     text: v.string(), at: v.number(), /** When someone, or the payment itself, settled it. */ done: v.optional(v.number()), by: v.optional(v.id("users")),
   }).index("by_key", ["key"]).index("by_open", ["done", "at"]).index("by_team", ["team", "done"]),
   /** What climbOS's own key spent in a month, added up once a minute (months.ts). */
@@ -176,9 +180,12 @@ export default defineSchema({
     .index("by_key", ["key"]).index("by_reset", ["resetsAt"]),
 
   outbox: defineTable({
-    to: v.string(), subject: v.string(), text: v.string(), html: v.optional(v.string()), /** Another name in front of our address. */ name: v.optional(v.string()), replyTo: v.optional(v.string()),
+    to: v.string(), subject: v.string(), text: v.string(), html: v.optional(v.string()), /** Another name in front of our address. */ name: v.optional(v.string()), replyTo: v.optional(v.string()), /** Written in this team's name, so it goes from its own address while that works. */ team: v.optional(v.id("teams")),
     tries: v.number(), createdAt: v.number(),
   }),
+
+  /** Domains of sending addresses that still have to be removed at Resend. */
+  senderEnds: defineTable({ team: v.id("teams"), domain: v.string(), id: v.string(), at: v.number() }).index("by_domain", ["domain"]),
 
   teams: defineTable({
     name: v.string(),
@@ -223,6 +230,11 @@ export default defineSchema({
     /** The team's picture in the app (sidebar, team menu): a 256-pixel square WebP. Not the white-label logo. */
     picture: v.optional(v.id("_storage")),
     domain: v.optional(v.object({ host: v.string(), verified: v.boolean(), checkedAt: v.number() })),
+    /** Its own sending address (senders.ts). */
+    sender: v.optional(v.object({
+      domain: v.string(), address: v.string(), /** The domain's id at Resend. */ id: v.string(), state: v.union(v.literal("waiting"), v.literal("working"), v.literal("broken")),
+      records: v.array(v.object(senderRecord)), /** In this state since. */ since: v.number(), checkedAt: v.number(), /** Resend doesn't know the domain any more. */ gone: v.optional(v.boolean()),
+    })),
     defaults: v.object({ spendLimit: v.number(), visitorCount: v.number(), parallel: v.number() }),
     /** The team's own choice of models. Counts only while climbOS staff allow it. */
     use: v.optional(modelUse),
@@ -238,7 +250,7 @@ export default defineSchema({
     // One for each file of a team's branding, for the round that deletes files nothing names.
     .index("by_wide_dark", ["branding.pictures.wideDark"]).index("by_square", ["branding.pictures.square"]).index("by_square_dark", ["branding.pictures.squareDark"]).index("by_banner", ["branding.pictures.banner"]).index("by_icon", ["branding.pictures.icon"]).index("by_preview", ["branding.pictures.preview"])
     .index("by_heading_font", ["branding.fonts.heading.file"]).index("by_text_font", ["branding.fonts.text.file"])
-    .index("by_owner", ["owner"]).index("by_topup", ["topUp.on"]).index("by_api", ["doors.api"]).index("by_mcp", ["doors.mcp"]).index("by_critics", ["doors.critics"]).index("by_voice", ["doors.voice"]).index("by_copy", ["doors.copy"]).index("by_search", ["doors.search"]).index("by_domain", ["domain.host"]).index("by_deleted", ["deletedAt"])
+    .index("by_owner", ["owner"]).index("by_topup", ["topUp.on"]).index("by_api", ["doors.api"]).index("by_mcp", ["doors.mcp"]).index("by_critics", ["doors.critics"]).index("by_voice", ["doors.voice"]).index("by_copy", ["doors.copy"]).index("by_search", ["doors.search"]).index("by_domain", ["domain.host"]).index("by_sender", ["sender.domain"]).index("by_deleted", ["deletedAt"])
     .searchIndex("by_name", { searchField: "name" }),
 
   members: defineTable({
@@ -579,7 +591,7 @@ export default defineSchema({
   reviews: defineTable({
     team: v.id("teams"), uuid: v.string(), title: v.string(), kind: reviewKind, /** The project it belongs to, if any. */ host: v.optional(v.string()), seats: v.array(v.string()),
     status: v.union(v.literal("new"), v.literal("working"), v.literal("done"), v.literal("stopped")), /** Who runs it now, and until when nobody else may. */ hold: v.optional(v.object({ id: v.string(), until: v.number() })), error: v.optional(v.string()),
-    answered: v.number(), /** What to do first, for the list. */ first: v.optional(v.string()), /** Nobody when an API key made it. */ by: v.optional(v.id("users")), createdAt: v.number(), doneAt: v.optional(v.number()), /** Its link, while it is shared, and since when. */ share: v.optional(v.string()), sharedAt: v.optional(v.number()),
+    answered: v.number(), /** What to do first, for the list. */ first: v.optional(v.string()), /** Nobody when an API key made it. */ by: v.optional(v.id("users")), createdAt: v.number(), doneAt: v.optional(v.number()), /** Its link, while it is shared, and since when. */ share: v.optional(v.string()), sharedAt: v.optional(v.number()), access: v.optional(linkAccess),
     /** The chat app that does it now or did it last, and its job (chatHeld.ts), as with works. */ chat: v.optional(v.string()), job: v.optional(v.string()), /** Everybody whose AI had a part in it, "climbOS" for its own Claude, once a chat app is one of them. */ made: v.optional(v.array(v.string())),
     /** Parts that come after the advice and aren't there yet. The review is done without them, and only these are asked for once more. */ left: v.optional(v.array(v.string())),
     /** How many changes it asks for and how many are settled. Missing in reviews from before marks, until the first one. */ points: v.optional(v.object({ of: v.number(), done: v.number(), later: v.number(), no: v.number() })),
@@ -599,7 +611,7 @@ export default defineSchema({
     team: v.id("teams"), uuid: v.string(), tool: workTool, title: v.string(), /** The project it belongs to, if any. */ host: v.optional(v.string()),
     status: v.union(v.literal("new"), v.literal("working"), v.literal("done"), v.literal("stopped")), /** Who runs it now, and until when nobody else may. */ hold: v.optional(v.object({ id: v.string(), until: v.number() })), error: v.optional(v.string()),
     /** The chat app that does it, or did, on the plan of whoever asked. */ chat: v.optional(v.string()), /** Its job (chatHeld.ts), which has the hold until it ends. */ job: v.optional(v.string()),
-    /** What it says first, for the list. */ first: v.optional(v.string()), /** Nobody when an API key made it. */ by: v.optional(v.id("users")), createdAt: v.number(), doneAt: v.optional(v.number()), /** Its link, while it is shared, and since when. */ share: v.optional(v.string()), sharedAt: v.optional(v.number()),
+    /** What it says first, for the list. */ first: v.optional(v.string()), /** Nobody when an API key made it. */ by: v.optional(v.id("users")), createdAt: v.number(), doneAt: v.optional(v.number()), /** Its link, while it is shared, and since when. */ share: v.optional(v.string()), sharedAt: v.optional(v.number()), access: v.optional(linkAccess),
   }).index("by_uuid", ["uuid"]).index("by_team", ["team", "createdAt"]).index("by_tool", ["team", "tool", "createdAt"]).index("by_site", ["team", "host", "createdAt"]).index("by_share", ["share"])
     .index("by_site_tool", ["team", "host", "tool", "createdAt"]).index("by_site_by", ["team", "host", "tool", "by"]).index("by_team_share", ["team", "share"]),
   /** "ask", "material", "body" and "choices", each as JSON. */
@@ -612,12 +624,15 @@ export default defineSchema({
   briefs: defineTable({ team: v.id("teams"), host: v.string(), body: v.string(), by: v.optional(v.id("users")), updatedAt: v.number(), draftedAt: v.optional(v.number()), error: v.optional(v.string()), hold: v.optional(v.object({ id: v.string(), until: v.number() })), /** The chat app that drafts or drafted it, and its job, as with works. */ chat: v.optional(v.string()), job: v.optional(v.string()) }).index("by_team_host", ["team", "host"]),
 
   shares: defineTable({ team: v.id("teams"), run: v.id("runs"), token: v.string(), by: v.optional(v.id("users")), createdAt: v.number(), /** A link to the combined report of a study; `run` is its first test. */ study: v.optional(v.string()),
-    /** The report parts the link shows (see REPORT_PARTS in the engine). All of them when missing. */ parts: v.optional(v.array(v.string())), /** Of a battle: competitors are called “Competitor A” on the page, and no picture of them is shown. */ hidesNames: v.optional(v.boolean()) })
+    /** The report parts the link shows (see REPORT_PARTS in the engine). All of them when missing. */ parts: v.optional(v.array(v.string())), /** Of a battle: competitors are called “Competitor A” on the page, and no picture of them is shown. */ hidesNames: v.optional(v.boolean()), access: v.optional(linkAccess) })
     .index("by_token", ["token"]).index("by_run", ["run"]).index("by_study", ["study"]).index("by_team", ["team", "createdAt"]),
 
   /** A client's page: every shared report in one folder, behind one revocable link. Branded like the reports. */
-  portals: defineTable({ team: v.id("teams"), folder: v.id("folders"), token: v.string(), by: v.id("users"), createdAt: v.number() })
+  portals: defineTable({ team: v.id("teams"), folder: v.id("folders"), token: v.string(), by: v.id("users"), createdAt: v.number(), access: v.optional(linkAccess) })
     .index("by_token", ["token"]).index("by_folder", ["folder"]).index("by_team", ["team"]),
+
+  /** PDFs made for people who opened a shared link, kept for a day (links.ts). `hash` stands for all that is in one. */
+  linkFiles: defineTable({ team: v.id("teams"), link: v.string(), hash: v.string(), file: v.id("_storage"), until: v.number() }).index("by_link", ["link", "hash"]).index("by_until", ["until"]).index("by_file", ["file"]),
 
   /** A smart search someone kept. When new reports finish, the free candidate search runs again and new matches ring the bell. */
   savedSearches: defineTable({

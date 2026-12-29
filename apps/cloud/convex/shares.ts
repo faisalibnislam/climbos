@@ -6,6 +6,7 @@ import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from
 import { caller } from "./access";
 import { textOf } from "./afterwards";
 import { fail, randomToken } from "./lib";
+import { accessSaid, isOver, opens, renewed } from "./linkRules";
 import { dressOf, UNDRESSED } from "./looks";
 import { imageUrl, whole } from "./runs";
 import { landing } from "./same";
@@ -30,7 +31,7 @@ export const create = internalMutation({
     if (run.status !== "finished") fail("invalid", "Share the report when the test has finished.");
     const share = await shareOf(ctx, run, user?._id);
     if (args.parts !== undefined) await setPartsOf(ctx, share, args.parts);
-    return { share, host: team.domain?.verified ? team.domain.host : null };
+    return { share, host: team.domain?.verified ? team.domain.host : null, access: accessSaid((await ctx.db.query("shares").withIndex("by_token", (q) => q.eq("token", share)).unique())?.access) };
   },
 });
 async function setPartsOf(ctx: MutationCtx, token: string, parts: string[]) {
@@ -61,10 +62,17 @@ export const setNames = internalMutation({
     await ctx.db.patch(s._id, { hidesNames: args.hide || undefined });
   },
 });
+/** One whose last day is over was as good as turned off, so sharing again gives it a new address. Who had the old one stays out, and the password stays. */
+async function lives(ctx: MutationCtx, s: Doc<"shares">) {
+  if (!isOver(s.access)) return s.token;
+  const token = randomToken(24);
+  await ctx.db.patch(s._id, { token, access: renewed(s.access) });
+  return token;
+}
 /** The link to a finished report. One report has one link. */
 export async function shareOf(ctx: MutationCtx, run: Doc<"runs">, by?: Id<"users">) {
   const old = (await ctx.db.query("shares").withIndex("by_run", (q) => q.eq("run", run._id)).take(20)).find((x) => !x.study);
-  if (old) return old.token;
+  if (old) return await lives(ctx, old);
   const token = randomToken(24);
   await ctx.db.insert("shares", { team: run.team, run: run._id, token, by, createdAt: Date.now() });
   return token;
@@ -77,9 +85,9 @@ export const createStudy = internalMutation({
     const study = await findStudy(ctx, team._id, args.uuid), { tests } = await gradeOf(ctx, study), first = tests.find((r) => r);
     if (!first || tests.some((r) => r && r.status !== "finished")) fail("invalid", "Share the report when every audience has finished.");
     const old = await ctx.db.query("shares").withIndex("by_study", (q) => q.eq("study", study.uuid)).first();
-    const token = old?.token ?? randomToken(24);
+    const token = old ? await lives(ctx, old) : randomToken(24);
     if (!old) await ctx.db.insert("shares", { team: team._id, run: first._id, token, by: user?._id, createdAt: Date.now(), study: study.uuid });
-    return { share: token, host: team.domain?.verified ? team.domain.host : null };
+    return { share: token, host: team.domain?.verified ? team.domain.host : null, access: accessSaid(isOver(old?.access) ? renewed(old?.access) : old?.access) };
   },
 });
 export const removeStudy = internalMutation({
@@ -94,7 +102,7 @@ export const ofStudy = internalQuery({
   handler: async (ctx, args) => {
     const { team } = await caller(ctx, args.token, args.team, "runs:read");
     const s = (await ctx.db.query("shares").withIndex("by_study", (q) => q.eq("study", args.uuid)).take(20)).find((x) => x.team === team._id);
-    return s ? { share: s.token, host: team.domain?.verified ? team.domain.host : null } : null;
+    return s ? { share: s.token, host: team.domain?.verified ? team.domain.host : null, access: accessSaid(s.access) } : null;
   },
 });
 export const linkOf = (team: Doc<"teams">, share: string) => (team.domain?.verified ? `https://${team.domain.host}/${share}` : `${process.env.SITE_URL ?? "https://climbos.app"}/r/${share}`);
@@ -114,7 +122,7 @@ export const of = internalQuery({
     const run = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
     if (!run || run.team !== team._id) return null;
     const s = (await ctx.db.query("shares").withIndex("by_run", (q) => q.eq("run", run._id)).take(20)).find((x) => !x.study);
-    return s ? { share: s.token, host: team.domain?.verified ? team.domain.host : null, parts: s.parts ?? null, hidesNames: s.hidesNames ?? false } : null;
+    return s ? { share: s.token, host: team.domain?.verified ? team.domain.host : null, parts: s.parts ?? null, hidesNames: s.hidesNames ?? false, access: accessSaid(s.access) } : null;
   },
 });
 
@@ -135,7 +143,7 @@ export const listed = internalQuery({
     for await (const w of ctx.db.query("works").withIndex("by_team_share", (q) => q.eq("team", team._id).gt("share", ""))) if (fits(w)) works.push(w); else break;
     const called = await calledAll(ctx, team._id, [...found.map(({ run }) => run.host), ...[...reviews, ...works].flatMap((r) => r.host ?? [])]), people = new Map<string, string>();
     for (const by of [...found.map(({ s }) => s.by), ...[...reviews, ...works].map((r) => r.by)]) if (by && !people.has(by)) { const u = await ctx.db.get(by); people.set(by, u?.name || u?.email || ""); }
-    return { more: b.more || rest.more, links: found.map(({ s, run }) => ({ /** The test, or the study a combined report is of. */ id: s.study ?? run.uuid, kind: (s.study ? "study" : "report") as "study" | "report" | "review" | "work", /** The desk tool a work is of. */ tool: null as WorkTool | null, title: run.name || run.title || run.short || null, on: called(run.host), url: linkOf(team, s.token), by: (s.by && people.get(s.by)) || null, at: s.createdAt, /** Whether the link shows only some parts. */ some: Boolean(s.parts) })).concat([...reviews.map((r) => ({ r, kind: "review" as const, tool: null })), ...works.map((r) => ({ r, kind: "work" as const, tool: r.tool }))].map(({ r, kind, tool }) => ({ id: r.uuid, kind, tool, title: r.title, on: r.host ? called(r.host) : "", url: linkOf(team, r.share!), by: (r.by && people.get(r.by)) || null, at: r.sharedAt ?? r.createdAt, some: false }))).sort((a, b) => b.at - a.at) };
+    return { more: b.more || rest.more, links: found.map(({ s, run }) => ({ /** The test, or the study a combined report is of. */ id: s.study ?? run.uuid, kind: (s.study ? "study" : "report") as "study" | "report" | "review" | "work", /** The desk tool a work is of. */ tool: null as WorkTool | null, title: run.name || run.title || run.short || null, on: called(run.host), url: linkOf(team, s.token), by: (s.by && people.get(s.by)) || null, at: s.createdAt, /** Whether the link shows only some parts. */ some: Boolean(s.parts), access: accessSaid(s.access) })).concat([...reviews.map((r) => ({ r, kind: "review" as const, tool: null })), ...works.map((r) => ({ r, kind: "work" as const, tool: r.tool }))].map(({ r, kind, tool }) => ({ id: r.uuid, kind, tool, title: r.title, on: r.host ? called(r.host) : "", url: linkOf(team, r.share!), by: (r.by && people.get(r.by)) || null, at: r.sharedAt ?? r.createdAt, some: false, access: accessSaid(r.access) }))).sort((a, b) => b.at - a.at) };
   },
 });
 /** With `asked`, the report goes to someone who asked for an audit on the team's website, so it carries the team's name even without branding of its own. */
@@ -143,18 +151,21 @@ export async function brandOf(ctx: QueryCtx, team: Doc<"teams">, asked = false) 
   const b = team.branding;
   return b?.on ? { company: b.company, color: b.color, website: b.website, footer: b.footer, logo: b.logo ? await ctx.storage.getUrl(b.logo) : null, ...(await dressOf(ctx, b)) } : asked ? { company: team.name, color: "#4d6043", website: "", footer: "", logo: null, ...UNDRESSED } : null;
 }
-async function open(ctx: QueryCtx, share: string, host: string | null) {
+export async function open(ctx: QueryCtx, share: string, host: string | null) {
   const s = await ctx.db.query("shares").withIndex("by_token", (q) => q.eq("token", share)).unique();
   const run = s ? await ctx.db.get(s.run) : null, team = s ? await ctx.db.get(s.team) : null;
   // A team's own address shows that team's reports and nobody else's.
-  if (!s || !run || run.deletedAt || !team || team.deletedAt || (host && (team.domain?.host !== host || !team.domain.verified))) return null;
-  return { run, team, study: s.study ?? null, parts: s.parts ?? null, hidesNames: s.hidesNames ?? false };
+  if (!s || isOver(s.access) || !run || run.deletedAt || !team || team.deletedAt || (host && (team.domain?.host !== host || !team.domain.verified))) return null;
+  return { s, run, team, study: s.study ?? null, parts: s.parts ?? null, hidesNames: s.hidesNames ?? false };
 }
 export const view = internalQuery({
-  args: { share: v.string(), host: v.union(v.string(), v.null()), /** A language the team has had the report translated to. */ language: v.optional(v.string()) },
+  args: { share: v.string(), host: v.union(v.string(), v.null()), /** A language the team has had the report translated to. */ language: v.optional(v.string()), /** What links.enter gave for the password. */ pass: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const found = await open(ctx, args.share, args.host);
     if (!found) return null;
+    // Only whose page it is. Not even what kind of report waits behind it.
+    if (!(await opens(args.share, found.s.access, args.pass))) return { locked: true as const, brand: await brandOf(ctx, found.team, Boolean(found.run.asked)) };
+    const download = found.s.access?.download === true;
     if (found.study) {
       // The combined report: which audiences finished, in the study's order. Each one's report is read with `part`, one query per audience,
       // since six whole reports with every visit can pass what one query may read. No translations here yet.
@@ -162,20 +173,20 @@ export const view = internalQuery({
       if (!study || study.deletedAt || study.team !== found.team._id) return null;
       const { tests } = await gradeOf(ctx, study), parts = [];
       for (const [n, r] of tests.entries()) if (r && r.status === "finished") parts.push({ uuid: r.uuid, name: study.audiences[n]!.name, set: study.audiences[n]!.set });
-      return { study: { uuid: study.uuid, host: study.host, project: await nameOf(ctx, study.team, study.host), createdAt: study.createdAt, weight: study.weight, matching: study.matching ? (JSON.parse(study.matching) as string[][]) : null, parts }, brand: await brandOf(ctx, found.team) };
+      return { study: { uuid: study.uuid, host: study.host, project: await nameOf(ctx, study.team, study.host), createdAt: study.createdAt, weight: study.weight, matching: study.matching ? (JSON.parse(study.matching) as string[][]) : null, parts }, brand: await brandOf(ctx, found.team), download };
     }
     const words = args.language ? await textOf(ctx, found.run._id, `language:${args.language}`) : null;
     // Readers of a link see the report, not what it cost or who runs the team.
     const { charged: _c, limit: _l, source: _s, folder: _f, schedule: _t, pair: _p, side: _d, relation: _r, ...report } = await whole(ctx, found.run);
-    return { ...report, /** Its visitors are the people who clicked an ad under test. */ fromAd: landing(found.run), study: null, words, brand: await brandOf(ctx, found.team, Boolean(found.run.asked)), parts: found.parts, hidesNames: found.hidesNames };
+    return { ...report, /** Its visitors are the people who clicked an ad under test. */ fromAd: landing(found.run), study: null, words, brand: await brandOf(ctx, found.team, Boolean(found.run.asked)), parts: found.parts, hidesNames: found.hidesNames, /** Whether the page offers it as a PDF. */ download };
   },
 });
 /** One audience's finished report on a combined link. The link must be that study's, and the test one of its audiences. */
 export const part = internalQuery({
-  args: { share: v.string(), host: v.union(v.string(), v.null()), uuid: v.string() },
+  args: { share: v.string(), host: v.union(v.string(), v.null()), uuid: v.string(), pass: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const found = await open(ctx, args.share, args.host);
-    if (!found?.study) return null;
+    if (!found?.study || !(await opens(args.share, found.s.access, args.pass))) return null;
     const study = await ctx.db.query("studies").withIndex("by_uuid", (q) => q.eq("uuid", found.study!)).unique();
     if (!study || study.deletedAt || study.team !== found.team._id || !study.audiences.some((a) => a.run === args.uuid)) return null;
     const r = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
@@ -185,10 +196,10 @@ export const part = internalQuery({
   },
 });
 export const image = internalQuery({
-  args: { share: v.string(), host: v.union(v.string(), v.null()), name: v.string() },
+  args: { share: v.string(), host: v.union(v.string(), v.null()), name: v.string(), pass: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const found = await open(ctx, args.share, args.host);
-    if (!found) return null;
+    if (!found || !(await opens(args.share, found.s.access, args.pass))) return null;
     // A combined report names its pictures "<test>~<name>", since every audience has its own.
     const named = found.study ? /^([0-9a-f-]{36})~(.+)$/.exec(args.name) : null;
     if (found.study) {
@@ -212,7 +223,7 @@ export const picture = internalQuery({
     let team = (await open(ctx, args.share, args.host))?.team ?? null;
     if (!team) {
       const made = (await ctx.db.query("reviews").withIndex("by_share", (q) => q.eq("share", args.share)).unique()) ?? (await ctx.db.query("works").withIndex("by_share", (q) => q.eq("share", args.share)).unique());
-      team = made?.status === "done" ? await ctx.db.get(made.team) : null;
+      team = made?.status === "done" && !isOver(made.access) ? await ctx.db.get(made.team) : null;
       if (!team || team.deletedAt || (args.host && (team.domain?.host !== args.host || !team.domain.verified))) return null;
     }
     const own = team.branding?.on ? team.branding.pictures : undefined, file = args.picture === "icon" ? (own?.icon ?? own?.square) : own?.preview;

@@ -11,6 +11,7 @@ import { button, letter, p, small } from "./letters";
 import { send } from "./mail";
 import { modelsOf, signUpOpen } from "./models";
 import { DOLLAR } from "./money";
+import { forgetSender } from "./senders";
 import { forget } from "./signIns";
 import { forget as forgetConnections } from "./connections";
 import { forgetOrigins } from "./origins";
@@ -262,6 +263,7 @@ export const destroy = internalMutation({
     await proved(ctx, args.token);
     const { team, user } = await member(ctx, args.token, args.team, "owner");
     await ctx.db.patch(team._id, { deletedAt: Date.now(), domain: undefined, customKey: undefined });
+    await forgetSender(ctx, team);
     await forget(ctx, team._id);
     await forgetConnections(ctx, team._id);
     await forgetOrigins(ctx, { team: team._id });
@@ -362,6 +364,7 @@ export const purge = internalMutation({
   handler: async (ctx) => {
     const team = await ctx.db.query("teams").withIndex("by_deleted", (q) => q.gt("deletedAt", 0).lt("deletedAt", Date.now() - 30 * DAY)).first();
     if (!team) return;
+    await forgetSender(ctx, team);
     await forgetConnections(ctx, team._id);
     await forgetOrigins(ctx, { team: team._id });
     const run = await ctx.db.query("runs").withIndex("by_team_updated", (q) => q.eq("team", team._id)).first();

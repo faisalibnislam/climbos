@@ -63,7 +63,7 @@ export async function brandOf(b: StoredBrand, at?: string): Promise<Brand | null
   return { ...base, ...(look ? { look, ...own, fonts } : { logo }), ...(shown ? { icon: shown } : {}), ...(preview ? { preview } : {}) };
 }
 /** Collects the pictures a page asks for, so they travel inside the file. */
-async function withPictures(make: (picture: (name: string) => string | undefined) => string, load: (name: string) => Promise<string | null>) {
+export async function withPictures(make: (picture: (name: string) => string | undefined) => string, load: (name: string) => Promise<string | null>) {
   const wanted = new Set<string>();
   make((name) => { wanted.add(name); return undefined; });
   const names = [...wanted], found = new Map<string, string>();

@@ -23,6 +23,8 @@ crons.interval("finish disconnecting", { minutes: 30 }, internal.connections.tid
 crons.daily("forget who asked for audits", { hourUTC: 4, minuteUTC: 45 }, internal.intake.forgetOld, {});
 crons.interval("remove files of audit requests nobody made", { hours: 1 }, internal.askFiles.sweep, {});
 crons.daily("say which site access ends soon", { hourUTC: 9, minuteUTC: 0 }, internal.passes.warn, {});
+crons.daily("look after the sending addresses of teams", { hourUTC: 5, minuteUTC: 0 }, internal.senders.daily, {});
+crons.interval("delete PDFs made for shared links", { hours: 1 }, internal.links.forgetFiles, {});
 crons.interval("sweep", { hours: 1 }, internal.crons.sweep, {});
 crons.interval("forget customer notes chat apps never used", { hours: 1 }, internal.localMcp.forgetOldNotes, {});
 crons.weekly("weekly digest", { dayOfWeek: "monday", hourUTC: 8, minuteUTC: 0 }, internal.digest.weekly, {});

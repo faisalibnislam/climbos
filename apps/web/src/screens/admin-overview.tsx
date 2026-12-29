@@ -10,7 +10,7 @@ import { cents, Figures, WhereItGoes } from "./admin-figures";
 import { useApp } from "./app";
 
 type Need = Answer<"admin.needs">[number];
-const KINDS: Record<Need["kind"], [string, IconName]> = { order: ["Payment without credits", "triangle-exclamation"], payment: ["Card refused", "triangle-exclamation"], refund: ["Refund", "rotate-left"], tests: ["Tests keep breaking", "triangle-exclamation"], fast: ["Spends far more than usual", "bolt"], listening: ["Listening has stopped", "triangle-exclamation"] };
+const KINDS: Record<Need["kind"], [string, IconName]> = { order: ["Payment without credits", "triangle-exclamation"], payment: ["Card refused", "triangle-exclamation"], refund: ["Refund", "rotate-left"], tests: ["Tests keep breaking", "triangle-exclamation"], fast: ["Spends far more than usual", "bolt"], listening: ["Listening has stopped", "triangle-exclamation"], sending: ["Teams’ own sending addresses", "triangle-exclamation"] };
 const whole = (n: number) => n.toLocaleString("en-US"), HOUR = 3_600_000;
 
 function Panel({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {

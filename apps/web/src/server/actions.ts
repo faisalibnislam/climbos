@@ -48,7 +48,7 @@ import { drawPicture, readFont, seen } from "./look-files";
 export const direct = [
   "auth.changePassword", "auth.finish", "auth.beginTotp", "auth.confirmTotp", "auth.turnOffTotp", "auth.proveByPassword", "auth.sendProof", "auth.proveByCode", "auth.checkSecond", "auth.renewRecovery", "auth.me", "auth.seen", "auth.sessions", "auth.endSession", "auth.rename", "auth.chooseTeam",
   "teams.create", "teams.rename", "teams.setDefaults", "teams.invite", "teams.cancelInvite", "teams.answerInvite", "teams.setRole", "teams.remove", "teams.handOver", "teams.destroy",
-  "teams.setBranding", "looks.get", "looks.preview", "looks.test", "looks.set", "looks.setWording", "looks.resetWording", "teams.setDomain", "teams.history", "credits.history", "credits.balance", "credits.checkout", "spending.list", "spending.steps",
+  "teams.setBranding", "looks.get", "looks.preview", "looks.test", "looks.set", "looks.setWording", "looks.resetWording", "teams.setDomain", "senders.get", "teams.history", "credits.history", "credits.balance", "credits.checkout", "spending.list", "spending.steps",
   "runs.list", "runs.get", "runs.forMac", "runs.line", "runs.pair", "runs.file", "runs.control", "runs.remove", "runs.deleteFiles", "runs.rename", "runs.sets",
   "projects.list", "projects.names", "projects.rename", "projects.tests", "projects.set", "projects.reorder", "projects.remove", "projects.setAudiences",
   "studies.get", "studies.ofHost", "studies.setWeight", "shares.createStudy", "shares.removeStudy", "shares.ofStudy",
@@ -60,7 +60,7 @@ export const direct = [
   "admin.deleteTeam",
   "insights.site", "insights.addNote", "insights.removeNote", "digest.of", "digest.set", "ready.of", "ready.set",
   "comments.of", "comments.start", "comments.reply", "comments.edit", "comments.remove", "comments.resolve", "comments.assign", "comments.inbox", "comments.read",
-  "checks.history", "shares.setParts", "shares.setNames",
+  "checks.history", "shares.setParts", "shares.setNames", "links.setAccess",
   "savedSearches.list", "savedSearches.save", "savedSearches.change", "savedSearches.remove", "savedSearches.results",
   "channels.list", "channels.add", "channels.change", "channels.remove", "channels.test",
   "votes.set", "votes.mine", "briefs.get", "briefs.list", "briefs.type", "briefs.settle", "briefs.hear", "briefs.settleHeard", "briefs.halt", "reviews.list", "reviews.todo", "reviews.get", "reviews.mark", "reviews.rate", "reviews.rename", "reviews.remove", "reviews.removeSite", "reviews.share", "reviews.halt", "ownCritics.list", "ownCritics.save", "ownCritics.remove",
@@ -544,6 +544,10 @@ export const custom = {
     const { domain } = await cloud("teams.get", { token: signedIn(a), team: p.team });
     return domain && [{ type: "CNAME", name: domain.host, value: CNAME }, { type: "TXT", name: `_climbos.${domain.host}`, value: proof(p.team, domain.host) }];
   },
+  /** The team's own sending address. What it returns is `senders.get` as it is now, with the DNS records to set. */
+  "sender.add": async (a: Ask, p: { team: Team; address: string }) => await cloud("senders.add", { token: signedIn(a), team: p.team, address: String(p.address ?? "").slice(0, 300) }),
+  "sender.check": async (a: Ask, p: { team: Team }) => await cloud("senders.check", { token: signedIn(a), team: p.team }),
+  "sender.remove": async (a: Ask, p: { team: Team }) => { await cloud("senders.remove", { token: signedIn(a), team: p.team }); },
   "domain.check": async (a: Ask, p: { team: Team }) => {
     const token = signedIn(a), { domain } = await cloud("teams.get", { token, team: p.team });
     if (!domain) throw new CloudError("invalid", "Add an address first.");

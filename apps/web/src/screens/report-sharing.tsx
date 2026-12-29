@@ -4,7 +4,8 @@ import { partsOffered, partTitle, type ReportPart } from "@climbos/engine";
 import { useState } from "react";
 import { call, refresh, useAct } from "@/lib/call";
 import { download as fetchFile } from "@/lib/download";
-import { Button, Notice, Picks, Row, Select, Sheet, Waiting } from "@/ui/kit";
+import { DayPick, today } from "@/ui/day-pick";
+import { Button, Field, Notice, Picks, Row, Select, Sheet, Switch, Waiting } from "@/ui/kit";
 import { useApp } from "./app";
 import { useWords } from "@/lib/test-types";
 
@@ -21,6 +22,39 @@ export function ShareParts({ uuid, battle, parts }: { uuid: string; battle: bool
   return (
     <div className="flex flex-col gap-2">
       <Row title="What the link shows" note={busy ? "Saving…" : "How the report was made is always included."}><Picks label="What the link shows" value={shown} options={all} title={(p) => partTitle(p, w.Many)} onChange={(v) => save(v as ReportPart[])} /></Row>
+      {error && <Notice text={error} />}
+    </div>
+  );
+}
+
+type Kind = "report" | "study" | "review" | "work" | "folder";
+export type LinkSettings = { password: boolean; last: { day: string; zone: string; over: boolean } | null; download: boolean };
+/** Where the settings of each kind of link are read, so what they show follows a change at once. */
+const READ = { report: "shares.of", study: "shares.ofStudy", review: "reviews.get", work: "desk.get", folder: null } as const;
+/** As in the backend (links.ts). */
+const LEAST = 6;
+/** "Dhaka" of "Asia/Dhaka". */
+const placeOf = (zone: string) => zone.split("/").at(-1)!.replaceAll("_", " ");
+
+/** In every Share sheet: who gets in, until when, and whether files can be had. Each is saved as soon as it changes, except the password, which would otherwise be saved half typed. */
+export function LinkAccess({ kind, id, access = { password: false, last: null, download: false } }: { kind: Kind; /** The uuid of what is shared, or a folder's id. */ id: string; access?: LinkSettings }) {
+  const { team } = useApp(), { busy, error, act } = useAct(), [typed, setTyped] = useState<string | null>(null), [fresh, setFresh] = useState(false), { password, last, download } = access;
+  const save = (what: { password?: string | null; last?: { day: string; zone: string } | null; download?: boolean }) => act(async () => { await call("links.setAccess", { team, kind, id, ...what }); refresh(...(READ[kind] ? [READ[kind]] : []), "shares.listed"); });
+  const words = typed?.trim() ?? "", set = async () => { if (words.length >= LEAST && (await save({ password: words }))) { setTyped(null); setFresh(true); } };
+  return (
+    <div className="flex flex-col gap-2">
+      <Row title="Password" note={typed !== null ? `At least ${LEAST} characters. climbOS can’t show it again later.` : !password ? "Anyone with the link can open it." : fresh ? "Set. Send it to your readers." : "People need it to open the link."}>
+        {typed !== null ? <>
+          {/* Enter would otherwise be the sheet's. */}
+          <Field label="New password" className="!w-28 sm:!w-44" value={typed} maxLength={100} focus spellCheck={false} data-1p-ignore onChange={setTyped} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void set(); } }} />
+          <Button kind="primary" disabled={busy || words.length < LEAST} onClick={() => void set()}>Save</Button><Button disabled={busy} onClick={() => setTyped(null)}>Cancel</Button>
+        </> : password ? <><Button disabled={busy} onClick={() => setTyped("")}>Change</Button><Button disabled={busy} onClick={() => { setFresh(false); void save({ password: null }); }}>Remove</Button></> : <Button icon="lock" disabled={busy} onClick={() => setTyped("")}>Set a password</Button>}
+      </Row>
+      <Row title="Last day" note={!last ? "It works until you turn it off." : last.over ? "That day is over, so the link is off. Pick a later one to open it again." : `It works until that day ends (${placeOf(last.zone)} time).`}>
+        <DayPick label="Last day" empty="None" clear="No last day" value={last?.day ?? null} from={today()} disabled={busy} onChange={(day) => void save({ last: day === null ? null : { day, zone: Intl.DateTimeFormat().resolvedOptions().timeZone } })} />
+      </Row>
+      <Row title="Downloads" note="Puts “Download as PDF” on the page."><Switch label="Downloads" on={download} disabled={busy} onChange={(on) => void save({ download: on })} /></Row>
+      {busy && <Waiting text="Saving" />}
       {error && <Notice text={error} />}
     </div>
   );
