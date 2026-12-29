@@ -47,7 +47,7 @@ export function BriefTab({ host }: { host: string }) {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <p className="min-w-0 flex-1 basis-72 text-pretty text-fg-2">Critics read this before every review. Simulated visitors never see it.</p>
-        {mayEdit && data.website && <div className="flex flex-wrap items-center gap-3"><span className="text-meta text-fg-2">{chat ? `No credits, on your ${chat} plan` : cost === undefined ? "Working out the cost" : `Takes ${about(cost)}`}</span>{picker?.()}<Button icon="globe" disabled={at || !sure} onClick={() => void draft()}>{data.drafted ? "Update from website" : "Draft from website"}</Button></div>}
+        {mayEdit && data.website && <div className="flex flex-wrap items-center gap-3">{!data.job && <span className="text-meta text-fg-2">{chat ? `No credits, on your ${chat} plan` : cost === undefined ? "Working out the cost" : `Takes ${about(cost)}`}</span>}{!data.job && picker?.()}<Button icon="globe" disabled={at || !sure} onClick={() => void draft()}>{data.drafted ? "Update from website" : "Draft from website"}</Button></div>}
       </div>
       {data.job && data.chat ? <HeldByChat job={data.job} app={data.chat} having="this draft written" stop={() => call("briefs.halt", { team, host })} changed={() => refresh("briefs.get", "briefs.list")} />
         : at && <Waiting now text={data.chat ? "Reading up to five pages first. This takes up to a minute, and you can go on typing." : "Reading up to five pages and writing the draft. This takes up to two minutes, and you can go on typing."} />}
