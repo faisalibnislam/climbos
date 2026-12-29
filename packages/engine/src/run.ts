@@ -5,6 +5,8 @@ import { askAssistant, NoAnswer } from "./answer.ts";
 import { battleSite, buyersAtOnce, choicesIn, namesMissing, openSites, tooFew } from "./battle.ts";
 import { type Brain, BUSY_PAUSE, chatApp, ClaudeError, NOT_BY_CHAT, Waited, type Waits, type Reply, type Request } from "./claude.ts";
 import { dollars } from "./prices.ts";
+import { checkTexts, reportTexts, toldTexts } from "./abroad.ts";
+import { batches, translate } from "./language.ts";
 import { workOf } from "./staying.ts";
 import { ENGINE_VERSION, promptsMark } from "./prompts.ts";
 import { settleSound } from "./sound.ts";
@@ -31,6 +33,8 @@ export type Store = {
   link?(name: string): Promise<string | null>;
   /** The problems other tests of this website found and that are still open, asked for when the report is written: other groups may have finished meanwhile. */
   known?(): Promise<Known[]>;
+  /** Texts of the report in the language it was asked for in: "language:de" for all of it, "checks:de" for the technical checks, which are told of first. Without it nothing is translated. */
+  words?(key: string, words: Record<string, string>): Promise<void>;
 };
 type HomePictures = { homeDesktop: Uint8Array; homePhone: Uint8Array };
 /** Checks what is tested before anyone sees it. A website auditor reads `setup.url`. What is met part by part may have none of the pictures. */
@@ -209,6 +213,8 @@ export class RunEngine {
         else if (kindOf(run.setup).reads && run.site && run.audit && run.visits.some((v) => v.steps.length && !isComplete(v))) await this.sendVisitors(run.visits, (v) => this.keep(v));
       }
       await this.report();
+      // As it will be read: nobody is still on their way in a finished report.
+      await this.translated("language", () => { const read: Run = { ...run, status: "finished", visits: run.visits.map((v) => ("finished" in v.status || "failed" in v.status ? v : { ...v, status: { stopped: {} } })) }; return [...reportTexts(read, { brand: run.setup.reportIn!.brand, previous: this.tools.previous }), ...toldTexts(read)]; });
       run.status = "finished";
       // Compared now, so the second group's steps are only counted from here on.
       if (run.confirm) run.confirm.visits = run.confirm.visits.map(slimVisit);
@@ -283,6 +289,8 @@ export class RunEngine {
       await this.at({ stage: "checking", detail: run.setup.battle ? "Opening the websites" : kind.type === "website" ? "Opening the site" : `Opening the ${kind.noun}` });
       await this.fillBlanks(signal);
       const found = await this.paid(() => this.tools.audit(run.setup, (detail) => void this.at({ stage: "checking", detail }), signal), signal);
+      // Before the first save with the checks in it: whoever asked for the test is told of them then.
+      await this.translated("checks", () => checkTexts(found.audit));
       run.audit = found.audit;
       for (const [name, jpeg] of [["home-desktop.jpg", found.homeDesktop], ["home-phone.jpg", found.homePhone]] as const) if (jpeg) void this.queue(() => this.tools.store.image(name, jpeg));
       if (run.setup.battle) { this.enough(); run.site = battleSite(run.setup.battle); }
@@ -451,6 +459,25 @@ export class RunEngine {
       run.reached = "checked";
     }
     if (run.confirm) await this.compare(run.confirm);
+  }
+
+  /** What was translated so far, so nothing is paid for twice. */
+  private said: Record<string, string> = {};
+  /**
+   * Says these texts in the language the report was asked for in, four requests at a time. It may pass the limit, as writing the report may.
+   * The report is there in English already: a translation that fails is noted and takes nothing away from it, and half of one is never kept.
+   */
+  private async translated(what: "checks" | "language", texts: () => string[]) {
+    const { store } = this.tools, { reportIn } = this.run.setup, { signal } = this.all;
+    if (!reportIn || !store.words) return;
+    try {
+      if (what === "language") await this.at({ stage: "writing", detail: "Translating the report" });
+      const all = [...new Set(texts())], waiting = batches(all.filter((t) => !Object.hasOwn(this.said, t))), brain: Brain = { send: (r, s) => this.once.send({ ...r, pastLimit: true }, s) };
+      // The first that fails ends it for all, and what is on its way is waited for: the test's books close with it.
+      const done = await Promise.allSettled(Array.from({ length: 4 }, async () => { for (let b = waiting.shift(); b; b = waiting.shift()) Object.assign(this.said, await translate(brain, reportIn.model, b, reportIn.language, signal).catch((e: unknown) => { waiting.length = 0; throw e; })); })), failed = done.find((d) => d.status === "rejected");
+      if (failed) throw failed.reason;
+      await store.words(`${what}:${reportIn.language}`, Object.fromEntries(all.flatMap((t) => (Object.hasOwn(this.said, t) ? [[t, this.said[t]!]] : []))));
+    } catch (e) { signal.throwIfAborted(); console.error("the translation", e instanceof Error ? e.message : e); }
   }
 
   /**

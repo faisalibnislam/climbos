@@ -102,6 +102,8 @@ export type Setup = {
   polite?: boolean;
   /** Buyers choose between the team's own website and its competitors, or none of them. `url` is then the team's own. */
   battle?: Battle;
+  /** The report is wanted in another language as well, for somebody who asked for the test on another website: the language's id, who translates it, and whose name the report carries. */
+  reportIn?: { language: string; model: string; brand?: { company: string; color: string; website: string; footer: string } | null };
 };
 /** One website of a battle. `own` is the team's. Buyers are never told an id or whose it is. */
 export type BattleSite = { id: string; name: string; url: string; own: boolean };

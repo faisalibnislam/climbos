@@ -2,7 +2,7 @@
 import "server-only";
 import { landing } from "@climbos/cloud/same";
 import type { Result } from "@climbos/cloud/client";
-import { accessHtml, campaign, campaignHtml, faceOf, faceUrl, inLanguage, journey, journeyHtml, languages, phrases, reportHtml, slidesHtml, versusHtml, withoutCompetitors, type Brand, type ReportPart, type Run } from "@climbos/engine";
+import { accessHtml, campaign, campaignHtml, faceOf, faceUrl, inLanguage, journey, journeyHtml, languages, namesIn, phrases, reportHtml, reportTexts, slidesHtml, versusHtml, withoutCompetitors, type Brand, type ReportPart, type Run } from "@climbos/engine";
 import { AD_UNFINISHED } from "@climbos/cloud/journeys";
 import { brokenParts } from "@/lib/campaign";
 import { isOver, journeyNow } from "@/lib/journey";
@@ -71,10 +71,7 @@ async function wordsOf(who: Who, uuid: string, language: string) {
   if (!stored) throw new CloudError("not_found", "This report isn’t in that language yet.");
   return JSON.parse(stored) as Record<string, string>;
 }
-/**
- * Every text of a report that has no translation yet, and the ones that have. Dates are in UTC, so each reader's page has the same words.
- * The shared page leaves out the comparison and the PDF words two labels differently, so all three are read.
- */
+/** Every text of a report that has no translation yet, and the ones that have. */
 export async function textsOf(who: Who, uuid: string, language: string) {
   if (!languages.some((l) => l.id === language)) throw new CloudError("invalid", "Choose one of the languages.");
   const stored = await cloud("runs.get", { ...who, uuid });
@@ -84,8 +81,7 @@ export async function textsOf(who: Who, uuid: string, language: string) {
   // A link that hides the competitors' names says some things in other words.
   const hides = run.setup.battle !== undefined && (await cloud("shares.of", { token: who.token, team: await teamOf(who), uuid }))?.hidesNames === true;
   const known = kept ? (JSON.parse(kept) as Record<string, string>) : {};
-  const names = [...run.setup.personas.flatMap((p) => [p.name, p.name.split(" ")[0]!]), run.site?.name ?? "", brand?.company ?? "", "climbOS"], picture = () => "";
-  const all = new Set([{ previous, panel, pdf: true }, { previous, panel, pdf: false }, {}].flatMap((o) => phrases(reportHtml(run, { brand, timeZone: "UTC", picture, fromAd: landing(stored), ...o }), names)).concat(hides ? phrases(reportHtml(withoutCompetitors(run), { brand, timeZone: "UTC", picture }), names) : []));
+  const all = new Set(reportTexts(run, { brand, previous, panel, fromAd: landing(stored) }).concat(hides ? phrases(reportHtml(withoutCompetitors(run), { brand, timeZone: "UTC", picture: () => "" }), namesIn(run, brand)) : []));
   return { known, missing: [...all].filter((t) => !Object.hasOwn(known, t)) };
 }
 /** Both sides of a comparison. An ad and its page are ready once the ad test has finished and the page’s test is over, with or without a report: when nobody clicked, that is the result. */

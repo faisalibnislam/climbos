@@ -42,7 +42,11 @@ export function batches(texts: string[], most = 5000) {
   return out;
 }
 /** Dollars at Claude's price. Some scripts take more tokens than English does. */
-export const estimateTranslation = (texts: string[], model: string) => { const n = texts.reduce((a, t) => a + t.length, 0); return estimateText(model, n / 3.5 + batches(texts).length * 400, n / 2.2); };
+const estimateLetters = (letters: number, requests: number, model: string) => estimateText(model, letters / 3.5 + requests * 400, letters / 2.2);
+export const estimateTranslation = (texts: string[], model: string) => estimateLetters(texts.reduce((a, t) => a + t.length, 0), batches(texts).length, model);
+/** The same for a report nobody has written yet: the letters of a long one, and the requests they take. The example report has 13,000. */
+const LONG = { letters: 40_000, requests: 12 };
+export const estimateReportIn = (model: string) => estimateLetters(LONG.letters, LONG.requests, model);
 
 const items = object({ items: array({ type: "string" }, "The translations, one for each text, in the same order") });
 export async function translate(brain: Brain, model: string, texts: string[], language: string, signal: AbortSignal): Promise<Record<string, string>> {
