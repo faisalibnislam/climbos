@@ -6,6 +6,7 @@ import { escapeHtml, figureCss, plural, vars } from "./figures.ts";
 import { heardGaps } from "./heard.ts";
 import { cutText } from "./post.ts";
 import { brandCss, pageCss, type Brand } from "./report.ts";
+import { withoutOldName } from "./saved.ts";
 import { completed, title, type AccessRule, type Check, type Finding, type Place, type Run, type Step } from "./types.ts";
 
 type Level = "A" | "AA";
@@ -86,7 +87,7 @@ function whereOf(c: Check, pages: { url: string }[]): string {
 
 /** `maker` is who the report says made it. */
 export function accessReport(run: Run, maker = "climbOS"): AccessReport | null {
-  const { audit } = run;
+  const { audit } = withoutOldName(run);
   if (!audit || run.setup.subject) return null;
   const found = new Map<string, AccessReport["criteria"][number]>();
   const add = (id: string, result: "problem" | "warning", item: AccessItem) => {

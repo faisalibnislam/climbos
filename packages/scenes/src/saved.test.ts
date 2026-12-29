@@ -34,6 +34,10 @@ describe("the pages", () => {
     expect(at(here("/p/1#sizes"))).toEqual({ url: "https://www.shop.example/products/mug#sizes" });
   });
   it("take a press on what doesn't answer for none", () => { expect(at(here(`/p/1${NOTHING}`))).toEqual({ url: "https://www.shop.example/products/mug" }); });
+  it("have a neutral name for it, and know the one the first copies used", () => {
+    expect(NOTHING).not.toMatch(/climbos/i);
+    expect(at(here("/p/1#climbos-nothing-here"))).toEqual({ url: "https://www.shop.example/products/mug" });
+  });
   it("say which page isn't there", () => {
     expect(at(here("/gone/0"))).toEqual({ url: "https://www.shop.example/cart", absent: true });
     expect(at(here("/gone/0?q=mug"))).toEqual({ url: "https://www.shop.example/cart", absent: true });

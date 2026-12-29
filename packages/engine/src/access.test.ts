@@ -155,6 +155,16 @@ describe("areas and brands", () => {
   });
 });
 
+describe("a saved copy's own name for a link that leads nowhere", () => {
+  const copied = (snippet: string, more: object = {}) => { const run = runWith({ checks: [check("names", "fail", { examples: [snippet], places: [{ page: HOST, selector: 'a[href="#climbos-nothing-here"]', snippet }] })], access: [rule("link-name", ["2.4.4"], { examples: [{ page: HOST, selector: "a", snippet }] })] }); return { ...run, setup: { ...run.setup, ...more } }; };
+  const copy = { copy: { id: "c1", at: "2026-12-29T10:00:00Z", pages: 5 } }, lark = { company: "Lark", color: "#123456", website: "", footer: "" };
+  test("is in no report, whole or cut off", () => {
+    for (const snippet of ['<a href="#climbos-nothing-here"></a>', '<a class="x" href="#climbos-noth', '<a class="x" href="#climbos-noth…']) for (const html of [E.accessHtml(copied(snippet, copy), lark), E.reportHtml(copied(snippet, copy), { brand: lark })]) expect(html).not.toMatch(/climbos/i);
+    expect(E.accessHtml(copied('<a href="#climbos-nothing-here"></a>', copy), lark)).toContain("&lt;a href=&quot;#&quot;&gt;");
+  });
+  test("stays on a website that uses it", () => { const run = copied('<a href="#climbos-nothing-here"></a>'); expect(E.withoutOldName(run)).toBe(run); });
+});
+
 describe("what people ran into", () => {
   const needs: E.Persona["need"][] = ["screenReader", "lowVision", "none"];
   test("counts only people with an access need", () => {

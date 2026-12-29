@@ -1,5 +1,5 @@
 // A saved copy of a website: the one file it is kept in, and its pages as a visitor is served them. The Mac app's helper makes the file (apps/runner/src/keep.ts), and climbOS's servers and a Mac play it.
-import { MOST_COPIED, MOST_COPY_BYTES, pageFinder, type Device } from "@climbos/engine";
+import { MOST_COPIED, MOST_COPY_BYTES, NOTHING_ONCE, pageFinder, type Device } from "@climbos/engine";
 import { doc, pageFile } from "./doc.ts";
 import { SCENE_URL, type Scene, type SceneFile } from "./index.ts";
 
@@ -7,8 +7,8 @@ import { SCENE_URL, type Scene, type SceneFile } from "./index.ts";
 export type SavedFile = { path: string; mime: string; bytes: Uint8Array };
 /** A page has its own address first, then those it was sent on from. `gone` holds the addresses that links lead to and that aren't in the copy: /gone/3 is the fourth. */
 export type SavedCopy = { url: string; at: string; pages: { urls: string[]; title: string }[]; gone: string[]; files: SavedFile[] };
-/** What stands after the # of a link that only a script answers: no part of a page has this name, so a press on it leads nowhere and moves nothing. */
-export const NOTHING = "#climbos-nothing-here";
+/** What stands after the # of a link that only a script answers: no part of a page has this name, so a press on it leads nowhere and moves nothing. A report may show it, so it names nobody. */
+export const NOTHING = "#leads-nowhere";
 /** What a copy may hold. A script isn't among them. */
 export const SAVED_MIMES = ["text/html", "text/css", "image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml", "font/woff2", "font/woff", "font/ttf", "font/otf"];
 
@@ -59,7 +59,7 @@ export function copyScene(copy: SavedCopy, device: Device): Scene {
       none: NONE,
       to: (url) => { const n = find(url); return n === null ? null : at(n); },
       at: (href) => {
-        const u = new URL(href), [, kind, n] = /^\/(p|gone)\/(\d+)$/.exec(u.pathname) ?? [], hash = u.hash === NOTHING ? "" : u.hash;
+        const u = new URL(href), [, kind, n] = /^\/(p|gone)\/(\d+)$/.exec(u.pathname) ?? [], hash = u.hash === NOTHING || u.hash === NOTHING_ONCE ? "" : u.hash;
         const page = u.pathname === "/" ? copy.pages[0] : kind === "p" ? copy.pages[Number(n)] : undefined;
         return page ? { url: page.urls[0]!.split("#")[0]! + (hash || (/#!?\/.*$/.exec(page.urls[0]!)?.[0] ?? "")) } : { url: (kind === "gone" && copy.gone[Number(n)]) || copy.url, absent: true };
       },
