@@ -104,8 +104,8 @@ test("without a page of one's own only the others are read, and asked for the pa
   expect(Object.keys((await post({ url: `${web.base}/short` })).body).sort()).toEqual(["shots", "text", "title", "url"]); expect((await post({})).body.error).toMatchObject({ code: "invalid" });
 }, 90_000);
 test("one that can't be read says why and stops nothing; a rival is only opened as its robots.txt asks", async () => {
-  const before = web.to("/closed").length, { body } = await post({ url: `${web.base}/short`, also: [{ url: `${web.base}/gone` }, { url: "nothing at all" }, { url: `${web.base}/closed`, rival: true }, { url: `${web.base}/to-closed`, rival: true }, { url: `${web.base}/check`, rival: true }] });
-  expect(body.text).toContain("One line"); expect((body.also as Other[]).map((p) => p.error)).toEqual(["The server answered with error 410.", "That isn’t a web address.", expect.stringContaining("asks automated visitors to stay away"), expect.stringContaining("asks automated visitors to stay away"), expect.stringContaining("check for robots")]);
+  const before = web.to("/closed").length, { body } = await post({ url: `${web.base}/short`, also: [{ url: `${web.base}/gone` }, { url: "nothing at all" }, { url: `${web.base}/closed`, rival: true }, { url: `${web.base}/to-closed`, rival: true }, { url: `${web.base}/check`, rival: true }, { url: `${web.base}/gone`, rival: true }] });
+  expect(body.text).toContain("One line"); expect((body.also as Other[]).map((p) => p.error)).toEqual(["The server answered with error 410.", "That isn’t a web address.", expect.stringContaining("asks automated visitors to stay away"), expect.stringContaining("asks automated visitors to stay away"), expect.stringContaining("check for robots"), "The server answered with error 410."]);
   expect(web.to("/closed")).toHaveLength(before);
 }, 90_000);
 test("a late one is left out, and the page itself and the others are kept", async () => {

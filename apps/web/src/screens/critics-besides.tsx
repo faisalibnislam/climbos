@@ -64,7 +64,7 @@ export function Besides({ d, home, set }: { d: Has; /** The project, for what it
       <Card>
         {d.kind === "page" && <Addresses title="More pages of this website" note={`Such as the prices behind a home page, up to ${REVIEW_MOST.pages}`} add="Add a page" name="page" first={2} most={REVIEW_MOST.pages} values={d.pages} trouble={(x) => wrong(x, "page", own)} onChange={(pages) => set({ pages })} />}
         {leads && <Addresses title="The page it leads to" note="They check whether it keeps what this promises" add="Add the page" name="page" single most={1} values={d.leadsTo === null ? [] : [d.leadsTo]} trouble={(x) => wrong(x, "leadsTo", own)} onChange={([x]) => set({ leadsTo: x ?? null })} />}
-        <Addresses title="Rivals" note={`They compare, and quote what a rival’s page says, up to ${REVIEW_MOST.rivals}`} add="Add a rival" name="rival" most={REVIEW_MOST.rivals} values={d.rivals} trouble={(x) => wrong(x, "rival", own)} onChange={(x) => set({ rivals: x })}>
+        <Addresses title="Rivals" note={`They compare yours with theirs, up to ${REVIEW_MOST.rivals}`} add="Add a rival" name="rival" most={REVIEW_MOST.rivals} values={d.rivals} trouble={(x) => wrong(x, "rival", own)} onChange={(x) => set({ rivals: x })}>
           {home && <FromBrief key={home} home={home} taken={d.rivals} own={own} onAdd={(x) => set({ rivals: [...written(d.rivals), x] })} />}
         </Addresses>
       </Card>
