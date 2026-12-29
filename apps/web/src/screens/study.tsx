@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { reachOf, type Weight } from "@climbos/cloud/audiences";
-import { REGRADED, changes, compare, completed, everyVisit, groupKinds, letter, title, whole, type GroupKind, type Run, type Setup, type Visit } from "@climbos/engine";
+import { copySaid, REGRADED, changes, compare, completed, everyVisit, groupKinds, letter, title, whole, type GroupKind, type Run, type Setup, type Visit } from "@climbos/engine";
 import { calm } from "@/lib/calm";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { download as fetchFile } from "@/lib/download";
@@ -181,6 +181,7 @@ function Overview({ parts, color, weight, weigh, merged }: { parts: Part[]; colo
         <div className="flex flex-col gap-3">
           <p className="text-meta text-fg-2">{counted ? counted.title : "Combined grade"}</p>
           {counted ? <><p className="text-figure tabular-nums">{counted.n} of {counted.of}</p><p className="text-meta text-fg-2">{counted.why}</p></> : overall === null ? <p className="text-fg-2">{noGradeSaid(parts)}</p> : <div className="flex items-center gap-3"><Grade letter={letter(overall)} size={44} /><span className="text-figure tabular-nums">{whole(overall)}</span></div>}
+          {parts[0] && copySaid(parts[0].run) && <p className="text-meta text-fg-2">{copySaid(parts[0].run)}</p>}
           <Select label="Weighting" className="w-full" value={weight} options={WEIGHTS} title={(w) => weightName(w, manyOf(parts))} onChange={weigh} />
         </div>
         <ul className="flex flex-col justify-center gap-3" aria-label={counted ? "Each audience by itself" : "Each audience’s grade"}>

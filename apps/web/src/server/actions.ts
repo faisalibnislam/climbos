@@ -62,7 +62,7 @@ export const direct = [
   "votes.set", "votes.mine", "briefs.get", "briefs.list", "briefs.type", "briefs.settle", "briefs.hear", "briefs.settleHeard", "briefs.halt", "reviews.list", "reviews.todo", "reviews.get", "reviews.mark", "reviews.rate", "reviews.rename", "reviews.remove", "reviews.removeSite", "reviews.share", "reviews.halt", "ownCritics.list", "ownCritics.save", "ownCritics.remove",
   "desk.list", "desk.get", "desk.rename", "desk.remove", "desk.removeSite", "desk.share", "desk.choose", "desk.halt",
   "outcomes.add", "outcomes.remove", "outcomes.forRun", "outcomes.score", "outcomes.byType", "outcomes.models", "assets.mayTest", "assets.setMayTest", "assets.uploadUrl", "assets.add", "assets.drop", "localMcp.status", "localMcp.list", "localMcp.cancel", "localMcp.seen", "localMcp.adminOf", "localMcp.adminSet",
-  "panels.ofHost", "panels.retire", "panels.previous",
+  "copies.uploadUrl", "copies.add", "copies.ofHost", "copies.remove", "panels.ofHost", "panels.retire", "panels.previous",
   // connections.finish is called by the server alone, when a provider sends the person back.
   "connections.on", "connections.begin", "connections.list", "connections.remove", "connections.switches", "connections.setSwitch",
   "gmail.list", "gmail.take", "gmail.replies",
@@ -129,8 +129,8 @@ async function listens(key: string) {
 }
 
 /** What newer Mac apps said they play besides: what is met part by part with versions of it, and battles. */
-type OnMac = { macReads?: boolean; macBattles?: boolean; macEveryday?: boolean };
-const readsOn = (p: OnMac): OnMac => ({ macReads: p.macReads === true, macBattles: p.macBattles === true, macEveryday: p.macEveryday === true });
+type OnMac = { macReads?: boolean; macBattles?: boolean; macEveryday?: boolean; macCopies?: boolean };
+const readsOn = (p: OnMac): OnMac => ({ macReads: p.macReads === true, macBattles: p.macBattles === true, macEveryday: p.macEveryday === true, macCopies: p.macCopies === true });
 
 /** Who plays the versions of "Fix and test again", when the person chose a chat app on their Mac, and what its app said it plays. */
 type OnThisMac = { chat?: string | null; macEmails?: boolean; macAds?: boolean; macSocial?: boolean; macMore?: boolean; macDocs?: boolean; macScreenReader?: boolean };
@@ -234,6 +234,7 @@ export const custom = {
     if (p.subject) throw new CloudError("invalid", "A test of something other than a website can’t be scheduled yet.");
     if (p.panel) throw new CloudError("invalid", "A panel test can’t be scheduled yet.");
     if (p.battle) throw new CloudError("invalid", "A battle can’t be scheduled.");
+    if (p.copy) throw new CloudError("invalid", "A saved copy doesn’t change, so a test on one can’t be scheduled.");
     // The second group would be left out of the schedule's count of people, and the New test page doesn't offer it.
     if (p.confirm) throw new CloudError("invalid", "Confirming findings works with a test started now.");
     const token = signedIn(a), who = { token, team: p.team, signedIn: p.signedIn === true }, start = await cloud("teams.get", { token, team: p.team }), sets = audiencesOf(p);

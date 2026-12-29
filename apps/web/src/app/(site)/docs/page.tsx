@@ -140,6 +140,7 @@ export default async function Docs() {
   "credits_limit": 600,
   "created_at": "2026-12-20T09:12:40.000Z",
   "updated_at": "2026-12-20T09:31:05.000Z",
+  "copy": null,                   // saved_at and pages, when visitors went through a saved copy of the website
   "finished_at": "2026-12-20T09:31:05.000Z",  // null until the report is ready
   "url": "https://climbos.app/app/tests/…",   // for people signed in to the team
   "problems": {                    // null until the report is ready

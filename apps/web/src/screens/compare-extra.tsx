@@ -56,7 +56,7 @@ export function NoteList({ notes, numbered }: { notes: Note[]; numbered?: boolea
 
 // Compare tab
 
-type Test = { uuid: string; date: number; score: number | null; status: string; kind: string; relation: string | null; retest: boolean; condition: string | null; audience: string | null; /** The audience's id, a panel's own included. */ audienceSet?: string | null; subject?: string | null; title?: string | null; name?: string | null };
+type Test = { uuid: string; date: number; /** On a saved copy of the website. */ copy?: boolean; score: number | null; status: string; kind: string; relation: string | null; retest: boolean; condition: string | null; audience: string | null; /** The audience's id, a panel's own included. */ audienceSet?: string | null; subject?: string | null; title?: string | null; name?: string | null };
 /** Two audiences can share a name, as a new panel can take an old one's, so the id decides. The name does only where there is no id. */
 export const sameAudience = (mine: { set: string; name: string } | null | undefined, t: Pick<Test, "audience" | "audienceSet">) => !mine || !t.audience || (t.audienceSet ? t.audienceSet === mine.set : t.audience === mine.name);
 const key = (f: Finding) => f.problem ?? f.title.trim().toLowerCase();
@@ -69,7 +69,7 @@ export function CompareTab({ run, info, testAgain }: { run: Run; info: Stored; t
   const { team, role } = useApp(), w = useWords(), { data: site, error: lost } = useData("projects.tests", { team, host: info.host }), { data: runs } = useData("runs.list", { team, limit: 200 });
   const { data: context } = useData("insights.site", { team, host: info.host, subject: info.subject ?? undefined }), [picked, setPicked] = useState<string | null>(null), [marking, setMarking] = useState(false);
   const usual = runs ? (earlierOf(info, runs)?.uuid ?? null) : undefined;
-  const choices = useMemo(() => ((site?.tests ?? []) as Test[]).filter((t) => t.uuid !== info.uuid && t.status === "finished" && (t.score !== null || /* These have no grade, and are held against each other by their counts. */ countedIn(run) !== null) && !t.condition && !t.retest && t.relation !== "versions" && t.kind === (info.kind ?? "full") && (t.subject ?? null) === (info.subject ?? null)
+  const choices = useMemo(() => ((site?.tests ?? []) as Test[]).filter((t) => t.uuid !== info.uuid && t.status === "finished" && (t.score !== null || /* These have no grade, and are held against each other by their counts. */ countedIn(run) !== null) && !t.condition && !t.retest && Boolean(t.copy) === Boolean(info.copy) && t.relation !== "versions" && t.kind === (info.kind ?? "full") && (t.subject ?? null) === (info.subject ?? null)
     && sameAudience(info.audience, t)), [site, info]);
   // Two emails of one company aren't before and after, so without a test it came from, someone has to pick the other one.
   const other = picked ?? usual ?? (info.subject ? null : choices.find((t) => t.date < info.date)?.uuid) ?? null;

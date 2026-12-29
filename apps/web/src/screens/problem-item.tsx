@@ -32,7 +32,7 @@ export function ProblemItem({ p, first, here, onFixed }: { p: Problem; first: bo
   const { role } = useApp(), look = severity[p.severity as Severity] ?? severity.low;
   return (
     <Item icon={look.icon} tone={look.tone} name={p.title} href={`/app/tests/${p.run}?tab=findings#${p.finding}`} tag={<Tag text={title("severity", p.severity)} tone={look.tone} />}
-      where={<>{here ? title("finding", p.area as FindingArea) : <Link href={projectHref(p.host)} className="inline-flex min-h-6 items-center hover:underline">{called(p)}</Link>}{p.back ? ". Came back after it was fixed" : p.times > 1 ? `. Seen in ${p.times} tests` : ""}</>}
+      where={<>{here ? title("finding", p.area as FindingArea) : <Link href={projectHref(p.host)} className="inline-flex min-h-6 items-center hover:underline">{called(p)}</Link>}{p.back ? ". Came back after it was fixed" : p.times > 1 ? `. Seen in ${p.times} tests` : ""}{p.copy ? ". Last seen in a saved copy" : ""}</>}
       actions={<>{p.fix && <Copy text={fixText(p)} label="Copy the fix" kind={first ? "primary" : undefined} />}{spends(role) && <Button icon="circle-check" onClick={() => onFixed(p)}>Mark as fixed</Button>}</>}>
       {p.fix && <p><span className="font-medium">Fix:</span> {p.fix}</p>}
     </Item>

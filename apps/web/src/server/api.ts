@@ -29,6 +29,7 @@ export const shape = (r: Summary) => ({
   id: r.uuid, website: r.project ? null : r.host, /** Where it belongs: a website, or a project that is only a name. */ project: { id: r.host, name: r.project ?? r.host },
   /** The website itself, or a type such as coldEmail, which can belong to a website too. */ tested: r.subject ?? r.siteAs ?? "website", name: r.name ?? r.title ?? null,
   /** Who was sent, and the audience test it is part of, whose tests share it. */ group: r.audience && { id: r.audience.set, name: r.audience.name }, study: r.study, status: r.status, paused_because: r.pause ?? null, created_at: new Date(r.date).toISOString(), updated_at: new Date(r.updatedAt).toISOString(),
+  /** Its visitors went through a saved copy of the website, from then and with so many pages. Null for a test of the website itself. */ copy: r.copy && { saved_at: new Date(r.copy.savedAt).toISOString(), pages: r.copy.pages },
   /** When the report was ready. Null until then, and for tests from before it was kept. */ finished_at: r.finishedAt ? new Date(r.finishedAt).toISOString() : null, /** Its report, for someone signed in to the team. */ url: `${site()}/app/tests/${r.uuid}`,
   /** How many problems of each kind, and the worst three. A shelf's aren't named here, as its headline isn't. */ problems: r.found ? { ...r.found, top: r.subject === "shelf" ? null : r.found.top } : null,
   visitors: r.visitors, visitors_done: r.done, score: r.score === null ? null : Math.round(r.score), /** A shelf's may name a real rival, so it is told only with the report, where that has its letter. */ headline: r.subject === "shelf" ? null : r.headline, credits_used: taken(r.charged), credits_limit: taken(r.limit),
@@ -64,6 +65,7 @@ export const works = async (w: Who) => (await cloud("works.list", all(w))).filte
 
 export async function start(w: Who, { estimateOnly, ...asked }: ApiStart, key?: string) {
   // Anything else than yes or no would start a test somebody only asked about.
+  if ("copy" in asked) throw new CloudError("invalid", "A program can’t start a test on a saved copy. Start it in climbOS.");
   if (estimateOnly !== undefined && typeof estimateOnly !== "boolean") throw new CloudError("invalid", "estimate_only: use true or false.");
   const input: StartInput = { ...asked, ...(asked.subject ? { subject: await prepared(w, asked.subject) } : {}), ...(Array.isArray(asked.versions) ? { versions: await Promise.all(asked.versions.map((v) => prepared(w, v))) } : {}) };
   // Left out in silence, it would be a test with a group, on the team's credit.

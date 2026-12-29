@@ -8,7 +8,7 @@ import { typeLook } from "./type-looks";
 export type Test = Answer<"projects.tests">["tests"][number];
 
 /** What a row says a test is. Emails and search ads are compared in two or three versions on one website, so theirs names neither. */
-export const kindOf = (t: Test) => (t.pair ? togetherName(t.relation) ? togetherName(t.relation)! : t.relation === "versions" && t.subject ? "Versions" : `${t.relation === "versions" ? "Two versions" : "Compared"}${t.other ? ` with ${t.other}` : ""}` : t.retest ? "Retest of a problem" : t.battle ? "Competitor battle" : t.condition ? "Trial conditions" : t.kind === "quick" ? "Quick check" : t.siteAs ? typeLook(t.siteAs as SubjectType).title : "Full test");
+export const kindOf = (t: Test) => (t.pair ? togetherName(t.relation) ? togetherName(t.relation)! : t.relation === "versions" && t.subject ? "Versions" : `${t.relation === "versions" ? "Two versions" : "Compared"}${t.other ? ` with ${t.other}` : ""}` : t.retest ? "Retest of a problem" : t.battle ? "Competitor battle" : t.condition ? "Trial conditions" : t.copy ? (t.kind === "quick" ? "Quick check, saved copy" : "Saved copy") : t.kind === "quick" ? "Quick check" : t.siteAs ? typeLook(t.siteAs as SubjectType).title : "Full test");
 export const STATUS: Record<Test["status"], string> = { queued: "Waiting to start", running: "Running", paused: "Paused", finished: "", failed: "Didn’t finish", interrupted: "Stopped" };
 
 /** How far a landing page test is once its ad test has finished: a pair is one row, and the row's own status is the ad's. Null when nothing is left to do. */

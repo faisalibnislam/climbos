@@ -113,3 +113,14 @@ describe("ended without a report", () => {
       for (const [status, done] of [["failed", 0], ["interrupted", 1]] as const) expect(text(ended(page(done, { failure }), info(status, { ...o, done })))).not.toMatch(/Test again|Write report/);
   });
 });
+
+describe("a website that kept climbOS out", () => {
+  const run = (failure: string, setup: object = {}) => ({ failure, setup: { url: "https://shop.example/", ...setup } }) as never;
+  test.each(["It showed a check for robots instead of the page. Let climbOS through in your firewall or bot settings, then start again.", "The website didn’t open. The server refused the visit (error 403). It may block automated browsers.", "The website didn’t open. The server refused the visit (error 429). It may block automated browsers."])("may be saved as a copy: %s", async (why) => {
+    const { keptOut } = await import("./test");
+    expect(keptOut(run(why))).toBe(true);
+    // Never one that isn't the team's own, nor what is no website, nor a copy itself.
+    for (const setup of [{ polite: true }, { subject: {} }, { battle: {} }, { copy: {} }, { signedIn: true }]) expect(keptOut(run(why, setup))).toBe(false);
+  });
+  test("not after any other end", async () => { const { keptOut } = await import("./test"); for (const why of ["The server answered with error 500.", "It was stopped."]) expect(keptOut(run(why))).toBe(false); });
+});

@@ -27,7 +27,7 @@ import WebKit
         #expect(info["goMenu"] as? Bool == true)
         #expect(info["connect"] as? Bool == true)
         #expect(info["hear"] as? Bool == true && info["print"] as? Bool == true)
-        #expect(info["reads"] as? Bool == true && info["battle"] as? Bool == true && info["everyday"] as? Bool == true && info["fileBlanks"] as? Bool == true && info["carriesOn"] as? Bool == true)
+        #expect(info["reads"] as? Bool == true && info["battle"] as? Bool == true && info["everyday"] as? Bool == true && info["copies"] as? Bool == true && info["fileBlanks"] as? Bool == true && info["carriesOn"] as? Bool == true)
         #expect(info["mac"] as? String == Player.mac())
     }
 
@@ -466,6 +466,8 @@ import WebKit
         #expect(Player.mac(in: one) == name && Player.mac(in: two) != name)
     }
 
+    @Test @MainActor func aCopyThatNoHelperHoldsIsGone() async { #expect(await Player().copy(["do": "look", "copy": "x"])["problem"]?.string?.contains("Save the website again") == true) }
+    @Test @MainActor func aPlayerWithoutItsHelperSavesNoWebsite() async { #expect(await Player(folder: URL(filePath: "/nowhere")).copy(["do": "begin", "url": "https://example.com"])["problem"]?.string != nil) }
     @Test @MainActor func aPlayerThatPlaysNothingSaysSo() { #expect(Player().playing == nil) }
 
     @Test func theHelperAnswersAndAFailedStartIsSaid() async throws {

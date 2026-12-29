@@ -62,6 +62,7 @@ export type Draft = Pick<Setup, "mode" | "task" | "devices" | "ready"> & { addre
   /** What was typed for a Competitor battle, kept while another type is shown, and whether its form is the one shown (new-test-battle.tsx). The team's own website is `address`. */ battle?: BattleDraft; battling?: true;
   /** The test this one was started again from, which is the only one a test of anything but a website is compared with. Gone once another type is chosen. */ again?: string;
   /** The page was loaded again since: what this browser's database keeps of it is asked for once more. */ reloaded?: true;
+  /** Set when visitors go through the saved copy the website has, in the Mac app. `ends`: a task that needs more than a copy has is over where the copy ends. */ copy?: { ends?: boolean };
   /** The competitor watch this test was opened from, and the website it watches. */ watch?: { id: string; host: string } };
 /** Whether 3 more people confirm the findings when the form doesn't say: only a quick check of an email, where three readers are few to go on. */
 export const confirmDefault = (type: SubjectType, kind: Kind) => kind === "quick" && (type === "newsletter" || type === "coldEmail");

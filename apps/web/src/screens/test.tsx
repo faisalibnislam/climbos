@@ -10,7 +10,8 @@ import { lineSays } from "@/lib/waiting-line";
 import { DOLLAR, lower, money, plural, when } from "@/lib/format";
 import { isMedia } from "@/lib/media-words";
 import { askMac, playHere, useMac, useMacInfo, useMacSignIns } from "@/lib/mac";
-import { macLacks, macPlays } from "@/lib/mac-says";
+import { macLacks, macPlays, macPlaysCopies } from "@/lib/mac-says";
+import { wanted } from "@/lib/copy-wanted";
 import { macTooOld } from "@climbos/cloud/reads";
 import { Button, ButtonLink, Confirm, cx, Empty, Icon, type IconName, Meter, Notice, PageHeader, Select, Tip, Waiting } from "@/ui/kit";
 import { ChatLink, useChatStatus } from "./chat-app";
@@ -64,15 +65,17 @@ export function Test({ id }: { id: string }) {
   if (!state) return problem ? <Empty fill icon="circle-exclamation" title={problem.code === "not_found" ? "This test isn’t here" : "The test can’t be opened"} text={problem.code === "not_found" ? "It was deleted, or it belongs to another team." : problem.message}><ButtonLink href="/app/new">New test</ButtonLink></Empty> : <div className="p-gutter"><Waiting text="Opening the test" /></div>;
   const { run, info } = state;
   /** `more` is what differs from this test. What fills New test in is most of that page's code, so it comes when it is asked for. */
-  const testAgain = async (more: Partial<Draft> = {}) => {
+  const testAgain = async (more: Partial<Draft> = {}, step = "") => {
     const types = await import("./new-test-types").catch(() => null);
     // The page is older than what the website has now, or the connection broke off. A fresh page can do it.
     if (!types) return location.reload();
     draft.now = { ...types.againDraft(run, info), ...more };
-    router.push("/app/new");
+    router.push(`/app/new${step}`);
   };
+  /** New test, with a copy of the website asked for: the way that is left when it lets no visitor in. */
+  const saveCopy = () => { wanted.now = true; void testAgain({ copy: {}, signedIn: false, condition: "", panel: undefined }, "?step=3"); };
   if (info.status === "finished") return <Report run={run} info={info} again={again} testAgain={() => void testAgain()} testFully={() => void testAgain({ kind: "full", count: null, limit: null, /* A full test isn’t held against a quick check. */ again: undefined })} />;
-  return LIVE.includes(info.status) ? <Live run={run} info={info} again={again} /> : <Unfinished run={run} info={info} again={again} testAgain={() => void testAgain()} />;
+  return LIVE.includes(info.status) ? <Live run={run} info={info} again={again} /> : <Unfinished run={run} info={info} again={again} testAgain={() => void testAgain()} saveCopy={saveCopy} />;
 }
 
 export function StepPicture({ run, visit, step, className, point = true }: { run: string; visit: Visit; step: Step; className?: string; point?: boolean }) {
@@ -191,7 +194,9 @@ function VisitorCard({ run, test, visit: v }: { run: string; test: Run; visit: V
   );
 }
 
-export function Unfinished({ run, info, again, testAgain }: { run: Run; info: Stored; again: () => void; testAgain: () => void }) {
+/** A website of the team’s own that kept climbOS out, by a check for robots or by refusing it. One that isn’t theirs is left alone, and a copy never needs to get in. */
+export const keptOut = (run: Pick<Run, "setup" | "failure">): boolean => !run.setup.subject && !run.setup.battle && !run.setup.siteAs && !run.setup.polite && !run.setup.copy && !run.setup.signedIn && /check for robots|refused the visit \(error (?:403|429)\)/.test(run.failure ?? "");
+export function Unfinished({ run, info, again, testAgain, saveCopy }: { run: Run; info: Stored; again: () => void; testAgain: () => void; saveCopy?: () => void }) {
   const { team, role } = useApp(), done = completed(run).length, { busy, error, act } = useAct(), mac = useMac(), macInfo = useMacInfo(), can = spends(role) && done > 0 && run.site && run.audit && (info.place === "cloud" || mac) && (!chatApp(run.setup.visitorModel) || (mac && info.mine)) && info.status === "interrupted", unread = run.failure === NOBODY_CAME, unclicked = unread || run.failure === NOBODY, unsigned = run.failure === NOBODY_SIGNED, none = unclicked || unsigned;
   const [files, setFiles] = useState(false), canDeleteFiles = useCanDeleteFiles(info);
   return (
@@ -201,6 +206,7 @@ export function Unfinished({ run, info, again, testAgain }: { run: Run; info: St
       <Empty icon={none ? "arrow-pointer" : "circle-exclamation"} title={unclicked ? "Nobody clicked the ad" : unsigned ? "Nobody signed up on the page" : "This test didn’t finish"} text={unclicked ? `So nobody ${unread ? "got these emails" : "reached this page"}. ${noClicks(null)}` : unsigned ? `So nobody got these emails. ${noSignups(null, null)}` : unfinishedText(run, done)}>
         {info.pair && togetherName(info.relation) && <ButtonLink icon="arrow-right" href={`/app/compare/${info.pair}`}>{togetherName(info.relation)}</ButtonLink>}
         {spends(role) && !none && <Button onClick={testAgain}>Test again</Button>}
+        {saveCopy && mac && macPlaysCopies(macInfo) && spends(role) && !info.pair && !info.watch && keptOut(run) && <Button onClick={saveCopy}>Save a copy and test that…</Button>}
         {canDeleteFiles && <Button onClick={() => setFiles(true)}>Delete files…</Button>}
         {can && <Button kind="primary" disabled={busy} onClick={() => void act(async () => { const old = info.place === "mac" ? macTooOld(info, macPlays(macInfo)) : null; if (old) throw new Problem("mac", old); await call("runs.control", { team, uuid: info.uuid, command: "finish" }); if (info.place === "mac") await playHere(team, info.uuid); again(); refresh("runs.list"); })}>{earlyTitle(run.setup, done)}</Button>}
       </Empty>

@@ -69,7 +69,7 @@ export const view = internalQuery({
       spend(room, r);
       if (r.deletedAt || r.team !== team._id || r.status !== "finished") continue;
       const s = (await ctx.db.query("shares").withIndex("by_run", (q) => q.eq("run", r._id)).take(20)).find((x) => !x.study);
-      if (s) reports.push({ share: s.token, host: await calledIn(ctx, r.team, r.host), date: r.date, score: r.condition ? null : (r.score ?? null), headline: (await outside(ctx, r)).headline ?? "", quick: r.kind === "quick", audience: r.audience?.name ?? null });
+      if (s) reports.push({ share: s.token, host: await calledIn(ctx, r.team, r.host), date: r.date, score: r.condition ? null : (r.score ?? null), headline: (await outside(ctx, r)).headline ?? "", quick: r.kind === "quick", /** On a saved copy of the website. */ copy: Boolean(r.copy), audience: r.audience?.name ?? null });
     }
     return { folder: folder.name, brand: await brandOf(ctx, team), reports, /** The folder has older tests that weren't looked at. */ more: room.more };
   },
