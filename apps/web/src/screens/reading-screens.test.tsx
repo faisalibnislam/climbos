@@ -12,7 +12,9 @@ type Run = import("@climbos/engine").Run; type Stored = import("./test").Stored;
 for (const how of ["pushState", "replaceState"] as const) { const real = history[how].bind(history); history[how] = (...a) => { real(...a); dispatchEvent(new Event("moved")); }; }
 
 const info = { uuid: "me", host: "saltroad.example", status: "finished", pause: null, stage: null, place: "cloud", pair: null, side: 0, relation: null, subject: "story", title: "Salt Road", audience: null, kind: "full", study: null, watch: null, schedule: null, retest: null, retestOf: null, date: 9e12, updatedAt: Date.now(), done: 10, visitors: 10, charged: 4_800_000, limit: 20_000_000, cost: null } as unknown as Stored;
-const report = async (r: Run, search = "") => { history.replaceState(null, "", `/app/tests/me${search}`); await draw(<Team><Report run={r} info={info} testAgain={() => {}} testFully={() => {}} /></Team>); await act(async () => {}); };
+// The parts of a report that load once they are looked at. They are here already, so a busy computer doesn’t decide whether a test sees them.
+await Promise.all([import("./after"), import("./compare-extra"), import("./groups-extra"), import("./report-problems"), import("./report-sharing"), import("./report-technical-extra"), import("./step-page"), import("./visitor-player"), import("./visitors-extra")]);
+const report = async (r: Run, search = "") => { history.replaceState(null, "", `/app/tests/me${search}`); await draw(<Team><Report run={r} info={info} testAgain={() => {}} testFully={() => {}} /></Team>); await act(async () => { await new Promise((r) => setTimeout(r, 20)); }); };
 const shown = () => { const page = document.body.cloneNode(true) as HTMLElement; page.querySelectorAll("style").forEach((s) => s.remove()); return page.textContent.replace(/\s+/g, " "); };
 /** What only a website's report says. */
 const WEBSITE = /\bclick|\bscreens?\b|Pages? seen|Safari|\bvisitors?\b|website|No screenshot|Desktop|page speed|other sites|undefined|NaN/i;
