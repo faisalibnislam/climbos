@@ -1,13 +1,14 @@
 // The free checks on a search ad: how much was typed, what Google's ad policy refuses, and what the landing page says. No reader is needed.
 import { AD_LIMITS, adLength, readAd, type SearchAd } from "./ad.ts";
 import { AD_ACTIONS, AD_ENGLISH, AD_RESTRICTED, AD_STOPWORDS, AD_SUPERLATIVES } from "./adWords.ts";
+import { tongueOf } from "./tongue.ts";
 import type { Check, CheckArea, CheckResult, Subject } from "./types.ts";
 
 // Accents are folded, so "cafe" finds "Café". Only the accents of European scripts are dropped.
 const wordsOf = (s: string): string[] => s.normalize("NFKC").normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").toLowerCase()
   .replace(/[’']s(?![\p{L}])/gu, "").replace(/[’']/g, "").match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
-/** Whether any of these texts has a word that shows it is written in English. A short text may have none. */
-export const inEnglish = (texts: string[]): boolean => texts.some((t) => wordsOf(t).some((w) => AD_ENGLISH.includes(w)));
+/** Whether any of these texts has a word that shows it is written in English. A short text may have none. A German one that names The North Face stays German. */
+export const inEnglish = (texts: string[]): boolean => texts.some((t) => wordsOf(t).some((w) => AD_ENGLISH.includes(w))) && [null, "en"].includes(tongueOf(texts.join("\n")));
 const STOP = new Set(AD_STOPWORDS);
 /** The search term's words that a headline or page should repeat. */
 export const mainWords = (term: string): string[] => [...new Set(wordsOf(term).filter((w) => !STOP.has(w)))];

@@ -1,7 +1,7 @@
 // The free checks on a social ad, a post, a set of banners, a profile and a prototype.
 // A check fails only on a limit confirmed on the network's own page, or on something no one would do on purpose. The rest warn.
-import { landingChecks, phrase, shouted } from "./adChecks.ts";
-import { AD_ACTIONS, AD_ENGLISH } from "./adWords.ts";
+import { inEnglish, landingChecks, phrase, shouted } from "./adChecks.ts";
+import { AD_ACTIONS } from "./adWords.ts";
 import { BANNER_SIZES, BUTTONS, cutText, graphemes, isPicture, POST_LIMITS, readBanner, readPost, readProfile, readScreens, shapeOf, shownWhole, slotOf, tagsOf, type FeedStyle, type Post } from "./post.ts";
 import { BAIT } from "./socialWords.ts";
 import { webAddress, type Check, type CheckArea, type CheckResult, type Subject } from "./types.ts";
@@ -145,7 +145,7 @@ const actions = phrase([...AD_ACTIONS, "follow"]);
 function profile(subject: Subject): Check[] {
   const p = readProfile(subject), work = p.style === "work", longest = work ? 100 : 30, address = webAddress(p.link), length = graphemes(p.bio), most = BIO_MOST[p.style], handle = p.handle.replace(/^@/, "");
   // The list of actions is English, so it can't judge a description in another language.
-  const english = (p.bio.toLowerCase().match(/\p{L}+/gu) ?? []).some((w) => AD_ENGLISH.includes(w));
+  const english = inEnglish([p.bio]);
   const enough = p.style === "photo" ? p.pictures.length >= 6 : p.posts.length >= 3;
   return [
     check("bioLength", "words", 2, "Description length", length <= most ? ["pass", `${length} of ${most} characters.`] : ["warning", `${length} characters. Apps like this often stop at ${most}.`]),
