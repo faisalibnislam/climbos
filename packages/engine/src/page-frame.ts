@@ -6,7 +6,7 @@ import { brandCss, pageCss, type Brand } from "./report.ts";
 export type PageOptions = { brand?: Brand | null; /** Printed: without the bar and on white. */ pdf?: boolean; timeZone?: string };
 /** The advice on top, points with quotes, and steps after the first. */
 const css = `.rf .cr-first{background:var(--tint);border-radius:12px;padding:22px 24px;margin-top:22px}.rf .cr-first h2{margin:0 0 6px;font-size:13px;color:var(--muted);font-weight:500;letter-spacing:0}.cr-first>b{display:block;font-size:22px;line-height:1.3;font-weight:650;letter-spacing:-.01em;margin-bottom:8px}.rf .cr-next{padding-left:20px;list-style:decimal;margin:12px 0 0}.cr-next li{margin:4px 0}
-.cr-point{margin-top:18px;break-inside:avoid}.rf .cr-point h3{margin:0 0 4px}.cr-kind{font-size:12px;font-weight:500;color:var(--muted);margin-left:8px}.cr-point blockquote{margin:8px 0 0;padding:0 0 0 12px;border-left:2px solid var(--line);color:var(--muted)}
+.cr-point{margin-top:18px;break-inside:avoid}.rf .cr-point h3{margin:0 0 4px}.cr-kind{font-size:12px;font-weight:500;color:var(--muted);margin-left:8px}.cr-point blockquote{margin:8px 0 0;padding:0 0 0 12px;border-left:2px solid var(--line);color:var(--muted)}.cr-point blockquote+blockquote{border-top:0}
 @media print{.rf .fix{break-after:avoid}.rf-block>h2+p{break-after:avoid}}`;
 
 /** The day a result is from, as the page writes it. */

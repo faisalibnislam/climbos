@@ -18,11 +18,11 @@ describe("splitting into voices", () => {
   });
   it("takes the rows of a table, without the columns that say who wrote", () => {
     const t = 'Date,Name,Email,Rating,Review\n2026-01-02,Ann Smith,ann@x.test,5,"Warm, light\n\nand ""soft"""\n2026-01-03,Bo Lee,bo@x.test,2,Zip broke\n';
-    expect(split(t, true)).toEqual({ by: "rows", voices: ['Rating: 5\nReview: Warm, light\n\nand "soft"', "Rating: 2\nReview: Zip broke"] });
+    expect(split(t, true)).toEqual({ by: "rows", voices: ['(Rating) 5\n(Review) Warm, light\n\nand "soft"', "(Rating) 2\n(Review) Zip broke"] });
     expect(split(t).by).toBe("rows");
   });
   it("knows a survey by its questions, and other marks between the cells", () => {
-    expect(split("Timestamp;What do you like?;What is missing?\n1;The colour;\n2;;Pockets", true).voices).toEqual(["What do you like?: The colour", "What is missing?: Pockets"]);
+    expect(split("Timestamp;What do you like?;What is missing?\n1;The colour;\n2;;Pockets", true).voices).toEqual(["(What do you like?) The colour", "(What is missing?) Pockets"]);
     expect(split("Review\nWarm\nZip broke", true)).toEqual({ by: "rows", voices: ["Warm", "Zip broke"] });
   });
   it("without a first row of names it keeps the cells with sentences", () => { expect(split("Ann Smith,5,The zip broke twice\nBo Lee,1,It is really very warm", true).voices).toEqual(["The zip broke twice", "It is really very warm"]); });
@@ -33,6 +33,10 @@ describe("what is kept", () => {
   it("personal details are out before anything else is done", () => {
     const got = E.readVoices("Mail me at ann@shop.example or +49 151 23456789\n\nThe zip broke");
     expect(got.voices).toHaveLength(2); expect(got.voices.join()).not.toMatch(/ann@|23456789/); expect(got.removed.emails).toBe(1); expect(got.left).toBe(0);
+  });
+  it("the names of columns aren't taken for people who speak", () => {
+    expect(E.readVoices("Name,Rating,Review\nAnn Smith,5,\"Warm, light\"\nBo Lee,2,Zip broke\n", true)).toMatchObject({ voices: ["(Rating) 5\n(Review) Warm, light", "(Rating) 2\n(Review) Zip broke"], removed: { names: 0 } });
+    expect(E.readVoices("Timestamp,What do you like?,What is missing?\n1,Colour,Pockets\n2,Zip,Hood\n", true).voices).toEqual(["(What do you like?) Colour\n(What is missing?) Pockets", "(What do you like?) Zip\n(What is missing?) Hood"]);
   });
   it("a voice that is nothing but a taken-out name is no voice", () => { expect(E.readVoices("ann@shop.example\n\nThe zip broke").voices).toEqual(["The zip broke"]); });
   it("whole voices up to the limit, and says how many are left", () => {

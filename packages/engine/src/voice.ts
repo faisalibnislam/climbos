@@ -54,7 +54,8 @@ function table(text: string, sure: boolean): string[] | null {
   if (!sure && !(tries.length && head && head.every((h) => h.length <= 200))) return null;
   if (!head) return rows.map((r) => { const sentences = r.filter((c) => c.split(/\s+/).length > 2); return (sentences.length ? sentences : r).join("\n"); });
   const told = head.flatMap((h, i) => (WHO.test(h) ? [] : [i])), kept = told.length ? told : head.map((_, i) => i);
-  return rows.slice(1).map((r) => (kept.length === 1 ? r[kept[0]!] ?? "" : kept.flatMap((i) => (r[i] ? [`${head[i] || "Answer"}: ${r[i]}`] : [])).join("\n")));
+  // In brackets: with a colon behind it, the cleaner would take the name of a column for somebody who speaks.
+  return rows.slice(1).map((r) => (kept.length === 1 ? r[kept[0]!] ?? "" : kept.flatMap((i) => (r[i] ? [`(${head[i] || "Answer"}) ${r[i]}`] : [])).join("\n")));
 }
 /** One voice after another: the rows of a table, else the blocks between empty lines, else the lines. */
 export function splitVoices(given: string, isTable = false): VoiceSplit {

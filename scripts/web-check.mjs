@@ -187,6 +187,12 @@ async function main() {
   await visit("New review, who reviews it", "/app/critics/new?step=2", () => page.getByRole("checkbox", { name: "Positioning" }));
   await visit("A review", `/app/critics/reviews/${backend.review}`, () => page.getByText("Name the reader in the headline"));
   if (!(await page.locator("main img").first().evaluate((i) => i.naturalWidth))) fail(where, "a screen the critics looked at doesn’t show");
+  // Customer voice, the first of the desk tools, and the brief its lines go to.
+  await visit("Customer voice", "/app/voice", () => page.locator("main").getByText("Fix the glaze"));
+  await visit("New reading", "/app/voice/new", () => page.getByRole("textbox", { name: "What customers wrote" }));
+  await visit("Results of a project", "/app/voice/results?project=tidypots.example", () => page.locator("main").getByText("6 reviews"));
+  await visit("A reading", `/app/voice/results/${backend.work}`, () => page.locator("main").getByText("The glaze chips in winter").first());
+  await visit("A business brief", "/app/critics/projects/tidypots.example?tab=brief", () => page.locator("main").getByText("Customers say:"));
   await page.getByRole("button", { name: /^Tool: Marketing critics/ }).click();
   await page.getByRole("menuitem", { name: /^Visitor tests/ }).click();
   await page.waitForURL((u) => !u.pathname.startsWith("/app/critics")).catch(() => fail(where, "the switch didn’t lead to visitor tests"));
