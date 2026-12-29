@@ -12,7 +12,7 @@ export const metadata = meta("/docs");
 
 const link = "rounded-tiny text-sage underline underline-offset-2 hover:text-fg";
 /** What is met part by part has a section only while it can be started. */
-const SECTIONS = () => [["keys", "API keys"], ["tests", "Tests"], ["subject", "Emails, ads and documents"], ...(partsOpen() ? [["parts", "Writing, video, sound and ideas"]] : []), ["result", "The result"], ["problems", "Problems and retests"], ["critics", "Marketing critics"], ["compare", "Comparisons"], ["reports", "Reports and links"], ["errors", "Errors and limits"], ["webhooks", "Webhooks"], ["requests", "Audit requests"], ["mcp", "Chat apps (MCP)"], ["oauth", "Let your users connect"]] as [string, string][];
+const SECTIONS = () => [["keys", "API keys"], ["tests", "Tests"], ["subject", "Emails, ads and documents"], ...(partsOpen() ? [["parts", "Writing, video, sound and ideas"]] : []), ["result", "The result"], ["problems", "Problems and retests"], ["critics", "Marketing critics"], ["desk", "Desk tools"], ["compare", "Comparisons"], ["reports", "Reports and links"], ["errors", "Errors and limits"], ["webhooks", "Webhooks"], ["requests", "Audit requests"], ["mcp", "Chat apps (MCP)"], ["oauth", "Let your users connect"]] as [string, string][];
 
 /** Someone signed in whose team is let in reads it before it is public. */
 async function letIn() {
@@ -231,6 +231,44 @@ export default async function Docs() {
           <P>The critics are simulations. Their advice is opinion, not a forecast, so say that wherever you show it.</P>
         </Section>
 
+        <Section id="desk" title="Desk tools">
+          <P>Small tools that each answer one thing. They know nothing of your tests or your visitors. Say which one you want in <C>tool</C>. <C>voice</C> reads what customers wrote and says what comes back again and again, with their own words.</P>
+          <Code label="Reading what customers wrote">{`curl https://climbos.app/api/v1/works \\
+  -H "Authorization: Bearer $CLIMBOS_KEY" \\
+  -H "Content-Type: application/json" \\
+  -H "Idempotency-Key: reviews-march" \\
+  -d '{ "tool": "voice", "source": "reviews",
+        "text": "The zip broke.\\n\\nWarm and light." }'`}</Code>
+          <Table head={["Field", "Meaning"]} rows={[
+            [<C key="a">tool</C>, <><C>voice</C></>],
+            [<C key="a">text</C>, "What customers wrote, up to 60,000 characters: the rows of a CSV, or an empty line between one person and the next. Email addresses, phone numbers and other personal details are taken out before anything is kept. Names inside a sentence can stay, so remove those first"],
+            [<C key="a">source</C>, <><C>reviews</C>, <C>survey</C>, <C>support</C>, <C>calls</C> or <C>mixed</C> (the default)</>],
+            [<C key="a">project</C>, "The project it belongs to, by name or id. A new name makes a new project"],
+            [<C key="a">estimate_only</C>, <><C>true</C> starts nothing and returns the credits it would likely take</>],
+          ]} />
+          <P>You get <C>202</C> and an <C>id</C> at once. It takes a minute or two, so ask for it again until its <C>status</C> is <C>finished</C> or <C>stopped</C>. The same <C>Idempotency-Key</C> returns the same result until you delete it.</P>
+          <Code label="A finished result, shortened">{`{ "id": "…", "tool": "voice", "status": "finished",
+  "result": {
+    "voices": 42, "small_sample": false,
+    "do_first": "Fix the zip", "why": "…", "then": ["…"],
+    "themes": [{ "kind": "struggles",   // loves, struggles, wishes,
+                                        // doubts, buys
+      "title": "The zip fails", "says": "…",
+      "voices": 9, "quotes": ["The zip broke"] }],
+    "customer_words": [{ "words": "…", "means": "…", "voices": 4 }],
+    "safe_to_say": [{ "line": "…", "quote": "…" }],
+    "not_safe_to_say": [{ "line": "…", "why": "…" }] } }`}</Code>
+          <Table head={["Request", "Does"]} rows={[
+            [<C key="a">GET /works?tool=voice</C>, <>Lists what this tool made, newest first. <C>limit</C> goes up to 100, and <C>project</C> keeps to one project. Without <C>tool</C> the same address lists the works prepared for tests</>],
+            [<C key="a">GET /works/:id</C>, "Progress, and the result once it has finished. The text you sent never comes back"],
+            [<C key="a">POST /works/:id/retry</C>, "Tries one that stopped once more"],
+            [<C key="a">GET /works/:id/report</C>, <>The result as a page, or as a PDF with <C>?format=pdf</C></>],
+            [<><C>POST</C> or <C>DELETE /works/:id/share</C></>, "Makes a public link, or turns it off"],
+            [<C key="a">DELETE /works/:id</C>, "Deletes it for good"],
+          ]} />
+          <P>Counts are voices in the text you sent. They can’t show how common something is among all customers, so don’t turn them into shares.</P>
+        </Section>
+
         <Section id="compare" title="Comparisons">
           <P>A test with <C>compare_with</C> becomes two tests with the same <C>comparison.id</C>. Once both are done, read them side by side.</P>
           <Table head={["Request", "Returns"]} rows={[
@@ -317,7 +355,7 @@ export function verify(headers, rawBody, secret) {   // secret: whsec_…
         <Section id="mcp" title="Chat apps (MCP)">
           <P>Add this address to a chat app that supports remote MCP connections. It opens climbOS for you to sign in and choose a team.</P>
           <Code label="The MCP address">https://climbos.app/api/mcp</Code>
-          <P>The app can start, read, pause and end tests, compare two sites, ask visitors questions, follow problems and retest them, list your visitor sets, check your credits and make a report link. It can also ask the marketing critics, read their reviews, and read or write business briefs. It’s told to ask you before it starts a test or a review, raises a limit or shares a report. Disconnect it in Settings whenever you like. You can also send an API key as the bearer token.</P>
+          <P>The app can start, read, pause and end tests, compare two sites, ask visitors questions, follow problems and retest them, list your visitor sets, check your credits and make a report link. It can also ask the marketing critics, read their reviews, and read or write business briefs. The desk tools are there as <C>start_work</C>, <C>get_work</C> and <C>list_works</C>. It’s told to ask you before it starts a test or a review, raises a limit or shares a report. Disconnect it in Settings whenever you like. You can also send an API key as the bearer token.</P>
         </Section>
 
         <Section id="oauth" title="Let your users connect">

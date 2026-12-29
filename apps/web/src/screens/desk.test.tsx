@@ -44,7 +44,7 @@ describe("a new one", () => {
   const start = async () => { await click("button", /^Start/); };
   test("says how many voices there are and what was taken out, before it starts with the cleaned voices", async () => {
     await draw(<NewVoice />); await area("What customers wrote", "The zip broke, mail me at ann@shop.example\n\nWarm and light"); await act(async () => { await new Promise((r) => setTimeout(r, 450)); });
-    expect(said()).toContain("2 voices"); expect(said()).toContain("1 email address"); expect(document.querySelector("ol[aria-label=Voices]")!.textContent).not.toContain("ann@"); await click("radio", "Survey answers"); await start();
+    expect(said()).toContain("2 voices"); expect(said()).toContain("1 email address"); expect(document.querySelector("ol[aria-label=Voices]")!.textContent).not.toContain("ann@"); await click("radio", "Survey"); await start();
     const [, sent] = db.calls.find(([f]) => f === "desk.start")!; expect(sent).toMatchObject({ team: "t1", tool: "voice", ask: { source: "survey", voices: [expect.stringContaining("The zip broke"), "Warm and light"] } }); expect(JSON.stringify(sent)).not.toContain("ann@"); expect(nav.pushed).toEqual([`/app/voice/results/${sent.uuid}`]);
   });
   test("nothing pasted: it says what is missing and stays", async () => { await draw(<NewVoice />); await start(); expect(said()).toContain("Paste what customers wrote"); expect(db.calls).toEqual([]); });

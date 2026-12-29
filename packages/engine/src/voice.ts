@@ -11,9 +11,9 @@ import { type Removed, scrubSupport } from "./scrub.ts";
 import { textBlock } from "./visitor.ts";
 
 export type VoiceSource = "reviews" | "survey" | "support" | "calls" | "mixed";
-export const VOICE_SOURCES: readonly { id: VoiceSource; title: string; /** One of them, for counting. */ one: string; /** For Claude. */ said: string }[] = [
-  { id: "reviews", title: "Reviews", one: "review", said: "Reviews by customers" }, { id: "survey", title: "Survey answers", one: "survey answer", said: "Answers to a survey" }, { id: "support", title: "Support messages", one: "support message", said: "Messages to support, which people mostly write when something is wrong" },
-  { id: "calls", title: "Call notes", one: "call note", said: "Notes from calls, written down by somebody else" }, { id: "mixed", title: "A mix", one: "voice", said: "A mix of what customers wrote" },
+export const VOICE_SOURCES: readonly { id: VoiceSource; title: string; /** Where five of them stand in a row. */ short: string; /** One of them, for counting. */ one: string; /** For Claude. */ said: string }[] = [
+  { id: "reviews", title: "Reviews", short: "Reviews", one: "review", said: "Reviews by customers" }, { id: "survey", title: "Survey answers", short: "Survey", one: "survey answer", said: "Answers to a survey" }, { id: "support", title: "Support messages", short: "Support", one: "support message", said: "Messages to support, which people mostly write when something is wrong" },
+  { id: "calls", title: "Call notes", short: "Calls", one: "call note", said: "Notes from calls, written down by somebody else" }, { id: "mixed", title: "A mix", short: "Mix", one: "voice", said: "A mix of what customers wrote" },
 ];
 export type VoiceAsk = { source: VoiceSource };
 /** The most letters and the most voices that are read. */
