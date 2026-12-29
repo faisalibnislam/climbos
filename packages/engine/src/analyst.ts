@@ -11,6 +11,7 @@ import { BATTLE_STEPS, battlePage, choiceLine, metSites, namesOf, neverMet, reas
 import { companyOf, type Blank, type Fills } from "./blanks.ts";
 import { cutText, cutUnits } from "./post.ts";
 import { USUAL_PAGES } from "./audit.ts";
+import { TELL } from "./craft.ts";
 import { outOfCharacter } from "./character.ts";
 import { foundOnPages } from "./insight.ts";
 import { hiddenAs, kindOf, leaveTitle, type Kind } from "./kinds/index.ts";
@@ -507,7 +508,7 @@ export class Analyst {
     });
     // A visit whose person acted out of character is noted, so the analyst trusts it less. Without one, the records read as before.
     const odd = new Map(outOfCharacter(run).map((o) => [o.visit, o.why]));
-    const failed = audit.checks.filter((c) => c.weight > 0).filter((c) => c.result === "fail" || c.result === "warning").map((c) => `- ${c.title}: ${c.detail}`).join("\n");
+    const failed = audit.checks.filter((c) => c.weight > 0 || TELL.includes(c.id)).filter((c) => c.result === "fail" || c.result === "warning").map((c) => `- ${c.title}: ${c.detail}${TELL.includes(c.id) && c.examples.length ? ` For example: ${c.examples.slice(0, 3).join("; ")}.` : ""}`).join("\n");
     // Google's own figure decides nothing in the grade, but it says how fast the site is for real people.
     const real = audit.checks.find((c) => c.id === "real" && c.result !== "notChecked");
     const found = foundOnPages(audit);
@@ -625,7 +626,7 @@ ${done.map((v) => transcript(v, odd.get(v.id), undefined, undefined, choiceLine(
       const after = run.visits.filter((v) => v.interview && all.some((f) => f.visitors.includes(v.id) || f.evidence.some((x) => x.visitor === v.id))).map((v) => `${v.id} ${saidAfter(v.interview!)}`);
       if (after.length) content.push(textBlock(`WHAT THEY SAID WHEN IT WAS OVER\n${after.join("\n")}`));
     }
-    const ids = all.map((f) => f.id), kind = kindOf(run.setup), failed = (run.audit?.checks ?? []).filter((c) => c.weight > 0 && c.result === "fail");
+    const ids = all.map((f) => f.id), kind = kindOf(run.setup), failed = (run.audit?.checks ?? []).filter((c) => (c.weight > 0 || TELL.includes(c.id)) && c.result === "fail");
     if (failed.length) content.push(textBlock(`FAILED CHECKS\n${failed.map((c) => `${c.id}: ${c.title}. ${c.detail}`).join("\n")}`));
     const found = run.audit ? foundOnPages(run.audit) : [];
     if (found.length) content.push(textBlock(`FOUND ON THE PAGES\n${found.map((f) => `- ${f}`).join("\n")}`));

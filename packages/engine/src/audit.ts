@@ -135,10 +135,10 @@ export function judge(desktop: Measured[], phone: Measured[], links: { tested: n
   add("weight", "speed", "Page weight", mb <= 2.5 ? "pass" : mb <= 5 ? "warning" : "fail", `At least ${one(mb)} MB in ${home.requests} requests on the home page. Some servers hide file sizes.`, 1);
 
   share("contrast", "accessibility", "Text contrast", sum("lowContrast"), sum("textChecked"), "text elements are too faint against a plain background", examples("contrastExamples"), 3);
-  // No rule names a smallest size. Under 12 pixels is hard to read for many, and under 10 for most, so what is counted here is said with its size.
+  // Shown, not graded, like every check added later: a site that stayed the same keeps its grade. No rule names a smallest size. Under 12 pixels is hard to read for many, and under 10 for most, so what is counted here is said with its size.
   const sized = [...desktop, ...phone].filter((x) => x.letters), tiny = sized.reduce((t, x) => t + (x.tinyLetters ?? 0), 0), all = sized.reduce((t, x) => t + x.letters!, 0), least = Math.min(...sized.flatMap((x) => (x.tinyLeast ? [x.tinyLeast] : [])));
   if (sized.length) add("textSize", "accessibility", "Text size", !tiny ? "pass" : tiny / all > 0.1 || sized.some((x) => x.tinyLabels) ? "fail" : "warning",
-    tiny ? `Some text is as small as ${least} pixels. Under 12 is hard to read for many people.` : "No text is under 12 pixels.", 2, [...new Set([...desktop, ...phone].flatMap((x) => x.tinyExamples ?? []))].sort((a, b) => parseFloat(a) - parseFloat(b)).slice(0, 8));
+    tiny ? `Some text is as small as ${least} pixels. Under 12 is hard to read for many people.` : "No text is under 12 pixels.", 0, [...new Set([...desktop, ...phone].flatMap((x) => x.tinyExamples ?? []))].sort((a, b) => parseFloat(a) - parseFloat(b)).slice(0, 8));
   share("alt", "accessibility", "Image descriptions", sum("noAlt"), sum("images"), "images have no alt attribute", examples("noAltExamples"), 2);
   share("names", "accessibility", "Named buttons and links", sum("unnamed"), sum("controls"), "buttons and links have no name for screen readers", examples("unnamedExamples"), 3);
   share("labels", "accessibility", "Form labels", sum("unlabeled"), sum("fields"), "form fields have no label", examples("unlabeledExamples"), 2);

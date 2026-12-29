@@ -160,8 +160,8 @@ describe("kinds", () => {
     expect(title("check", "sending")).toBe("Sending and authentication");
     expect(title("check", "content")).toBe("Subject and content");
     expect(title("check", "rules")).toBe("Unsubscribe and sender");
-    expect(ids("check").slice(0, 8)).toEqual(["speed", "accessibility", "forms", "links", "mobile", "search", "privacy", "security"]);
-    expect(ids("check").slice(8, 11)).toEqual(["sending", "content", "rules"]);
+    expect(ids("check").slice(0, 10)).toEqual(["speed", "design", "text", "accessibility", "forms", "links", "mobile", "search", "privacy", "security"]);
+    expect(ids("check").slice(10, 13)).toEqual(["sending", "content", "rules"]);
   });
 
   it("the search ad kind reads a results page", () => {
@@ -246,8 +246,8 @@ Being honest`);
   });
 
   it("ad checks have their own areas, after the email's", () => {
-    expect(ids("check").slice(0, 11)).toEqual(["speed", "accessibility", "forms", "links", "mobile", "search", "privacy", "security", "sending", "content", "rules"]);
-    expect(ids("check").slice(11, 14)).toEqual(["copy", "policy", "landing"]);
+    expect(ids("check").slice(0, 13)).toEqual(["speed", "design", "text", "accessibility", "forms", "links", "mobile", "search", "privacy", "security", "sending", "content", "rules"]);
+    expect(ids("check").slice(13, 16)).toEqual(["copy", "policy", "landing"]);
     expect(title("check", "copy")).toBe("Headlines and descriptions");
     expect(title("check", "policy")).toBe("Policy and style");
     expect(title("check", "landing")).toBe("Landing page");
@@ -412,7 +412,7 @@ Being honest`);
   });
 
   it("social checks have their own areas, after the ad's", () => {
-    expect(ids("check").slice(14, 16)).toEqual(["creative", "words"]);
+    expect(ids("check").slice(16, 18)).toEqual(["creative", "words"]);
     expect(title("check", "creative")).toBe("Picture and video");
     expect(title("check", "words")).toBe("Words");
   });
@@ -614,7 +614,7 @@ Being honest`);
   });
 
   it("documents have their own check areas, a screen reader and an end by the clock", () => {
-    expect(ids("check").slice(16)).toEqual(["layout", "substance", "voice", "language"]);
+    expect(ids("check").slice(18)).toEqual(["layout", "substance", "voice", "language"]);
     expect([title("check", "voice"), title("check", "language")]).toEqual(["Voice and rules", "Language"]);
     expect([title("check", "layout"), title("check", "substance")]).toEqual(["Length and layout", "What it says"]);
     expect([title("need", "screenReader"), title("simulation", "screenReader")]).toEqual(["Screen reader", "They get no picture. They hear the page as a screen reader reads it and move by headings, links and controls."]);

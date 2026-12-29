@@ -27,7 +27,7 @@ const ORDER = Object.keys(CRITERIA);
 export const criteriaOf = (tags: string[]): string[] => [...new Set(tags.flatMap((t) => { const m = /^wcag(\d)(\d)(\d+)$/.exec(t), id = m ? `${m[1]}.${m[2]}.${m[3]}` : ""; return Object.hasOwn(CRITERIA, id) ? [id] : []; }))];
 
 /** Which criteria climbOS's own measured checks speak to. axe's rules for these are switched off, so they are told once. */
-export const OWN: Record<string, string[]> = { contrast: ["1.4.3"], alt: ["1.1.1"], names: ["4.1.2", "2.4.4"], labels: ["1.3.1", "3.3.2"], lang: ["3.1.1"], order: ["1.3.1"], title: ["2.4.2"], keys: ["2.1.1", "2.1.2", "2.4.7"], zoom: ["1.4.10"] };
+export const OWN: Record<string, string[]> = { contrast: ["1.4.3"], onPicture: ["1.4.3"], dark: ["1.4.3"], altWords: ["1.1.1"], linkWords: ["2.4.4"], langRight: ["3.1.1"], sound: ["1.4.2"], alt: ["1.1.1"], names: ["4.1.2", "2.4.4"], labels: ["1.3.1", "3.3.2"], lang: ["3.1.1"], order: ["1.3.1"], title: ["2.4.2"], keys: ["2.1.1", "2.1.2", "2.4.7"], zoom: ["1.4.10"] };
 const aLink = (html: string) => /^<a[\s>]/i.test(html);
 /** The walk with the Tab key looks for several things at once, and one check covers buttons and links. Only what was found is held against the page. */
 function brokenBy(c: Check): string[] {

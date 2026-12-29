@@ -160,7 +160,7 @@ describe("email tests in the runner", () => {
   test("a website-style subject without an email gets only the kind's checks and no DNS", async () => {
     const subject: Subject = { type: "page", title: "Menu", text: "Soup", fields: {}, files: [] }, dns = fakeDns();
     const { audit } = await subjectAuditor(engine, scene(subject, [], "desktop"), kindOf({ subject } as Setup), subject, { dns })({ url: SCENE_URL } as Setup, () => {}, new AbortController().signal);
-    expect([audit.checks.map((c) => c.id), dns.asked, audit.pages[0]!.url]).toEqual([["cut", "pictures"], [], SCENE_URL]);
+    expect([audit.checks.map((c) => c.id), dns.asked, audit.pages[0]!.url]).toEqual([["cut", "pictures", "leftovers"], [], SCENE_URL]);
   });
 
   test("a hostile email reaches nothing outside the scene and leaves the app's top bar as it is", async () => {
@@ -273,4 +273,15 @@ describe("the inbox while someone goes through it", () => {
   test("the day of a test is the day where its browsers are, whenever it is drawn", () => {
     expect([dayOfTest("2027-03-08T02:00:00Z"), dayOfTest("2027-03-08T15:00:00Z")]).toEqual(["2027-03-07", "2027-03-08"]);
   });
+});
+
+test("the small faults of a newsletter's own part are found, and none of the mail app around it", async () => {
+  const eml = new TextEncoder().encode(["From: Tea farm <hello@tea.example>", "To: you@example.com", "Subject: Spring teas", "MIME-Version: 1.0", "Content-Type: text/html; charset=utf-8", "",
+    `<html><body><p>Hello {{first_name}}, you will recieve your order and the new teas for your kitchen from our farm this week.</p><p>Lorem ipsum dolor sit amet</p><img src="https://tea.example/a.png" width="200" height="100"><p style="font-size:9px">Prices include tax</p><a href="https://tea.example/shop">Click here</a> <a href="mailto:">Write to us</a> <a href="http://localhost:3000/x">Preview</a><p style="font-size:14px">© 2019 Tea farm</p></body></html>`].join("\r\n"));
+  const subject = signed(), s = await drawn(subject, eml), { audit } = await subjectAuditor(engine, s, kindOf({ subject } as Setup), subject)({ url: SCENE_URL } as Setup, () => {}, new AbortController().signal);
+  const said = (id: string) => audit.checks.filter((c) => c.id === id).map((c) => `${c.result} ${c.examples.join(" | ")}`).join(" & ");
+  expect([said("textSize"), said("alt"), said("linkWords"), said("contacts"), said("testLinks"), said("year")]).toEqual(["warning 9 px: “Prices include tax”", "warning a.png", "warning “Click here”", "fail “Write to us”", "fail “Preview” goes to localhost/x", "warning “© 2019”"]);
+  // A blank for the name belongs in a newsletter. Filler text doesn't.
+  expect(said("leftovers")).toMatch(/^fail “[^|]*Lorem ipsum/); expect(said("leftovers")).not.toContain("| “Hello"); expect(said("slips")).toMatch(/^warning “.*recieve/);
+  expect(new Set(audit.checks.map((c) => c.id)).size).toBe(audit.checks.length);
 });

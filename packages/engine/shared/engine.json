@@ -1223,6 +1223,14 @@
         "title" : "Speed"
       },
       {
+        "id" : "design",
+        "title" : "Pictures and layout"
+      },
+      {
+        "id" : "text",
+        "title" : "Text"
+      },
+      {
         "id" : "accessibility",
         "title" : "Accessibility"
       },

@@ -2,13 +2,14 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { blanksIn, fill, missing, readdress, takesBlanks, varies, type Blank, type Persona } from "@climbos/engine";
+import { mailCraft, wordCraft, blanksIn, fill, missing, readdress, takesBlanks, varies, type Blank, type Persona } from "@climbos/engine";
 import { applicationChecks, invitationChecks, messageChecks, adShown, boardPlace, cutText, cutUnits, dayPath, DECK, docChecks, docSays, docScene, everyVisit, exchangeFor, exchangesOf, INBOX, isOffice, isPicture, isVideo, KINDS, kindOf, listingChecks, MOST_SCREENS, PAPER, PDF, piecesOf, PPTX, pressChecks, productChecks, readBanner, readClip, readDoc, readSeries, seriesChecks, supportChecks, USUAL_PAGES, videoChecks, voiceChecks, type Asked, type AuditPage, type Auditor, type Check, type Device, type DocFacts, type Kind, type Setup, type Subject, type SubjectFile } from "@climbos/engine";
-import { contentChecks, emailOf, linksOf, textOf, type Email } from "@climbos/email";
+import { contentChecks, emailOf, imagesOf, linksOf, textOf, type Email } from "@climbos/email";
 import { authChecks, type Dns } from "@climbos/email/node";
 import { docFacts, docOf, isPdf as isPdfFile, officeRefusal, pageChecks, scene as draw, SCENE_URL, speechOf, PAGE_PICTURE, PAGE_PIXELS, PAGE_WIDTHS, pictureSize, shelfOf, type Scene, type SceneFile, type SceneOptions } from "@climbos/scenes";
 import { webkit, type Browser as Engine, type Route } from "playwright";
 import { browserEnv, CloudBrowser } from "./browser.ts";
+import { partCraft } from "./craft.ts";
 import type { Proxy } from "./net.ts";
 import { officeParts, UNREAD_DOC } from "./office.ts";
 import { shrunk, whole } from "./shrink.ts";
@@ -52,15 +53,17 @@ export const subjectAuditor = (engine: Engine, scene: Scene | (((device: Device)
     const loadSeconds = await desktop.open(at), homeDesktop = (await desktop.picture()).jpeg, { title } = await desktop.state();
     // In an inbox, only the email itself: its header and the message box, not the mail app around it.
     const words = message ? ((await desktop.run<string>(MESSAGE_TEXT, { parts: message })) ?? "") : await desktop.text();
+    const wide = email?.html && message ? await partCraft(desktop, message) : null;
     await phone.open(at);
     const homePhone = (await phone.picture()).jpeg, pages = facts ? docPages(subject, facts, loadSeconds) : saidPages(subject, loadSeconds) ?? [{ url: at, title, text: cutUnits(words, AUDIT_TEXT), loadSeconds }];
+    const narrow = wide ? await partCraft(phone, message!) : null;
     for (let n = 2; n <= emails.length; n++) {
       signal.throwIfAborted();
       const day = new URL(`${dayPath(n)}${INBOX.email}`, SCENE_URL).href, took = await desktop.open(day);
       pages.push({ url: day, title: (await desktop.state()).title, text: cutText((await desktop.run<string>(MESSAGE_TEXT, { parts: message ?? "body" })) ?? "", AUDIT_TEXT), loadSeconds: took });
     }
     signal.throwIfAborted();
-    const checks = [...kind.checks(subject), ...(facts ? docChecks(subject, facts) : []), ...(email ? await emailChecks(email, subject, sending, emails) : []), ...ownChecks(subject, files), ...heard(subject, files)];
+    const checks = [...kind.checks(subject), ...(facts ? docChecks(subject, facts) : []), ...(email ? await emailChecks(email, subject, sending, emails) : []), ...ownChecks(subject, files), ...heard(subject, files), ...(wide ? mailCraft(wide, narrow, { links: linksOf(email!.html!), pictures: imagesOf(email!.html!).filter((p) => !p.pixel).map((p) => ({ src: p.src, alt: p.bare ? null : p.alt })) }) : []), ...smallWords(kind, subject, pages.map((p) => p.text))];
     signal.throwIfAborted();
     return { audit: { pages, checks }, homeDesktop, homePhone };
   } finally { await Promise.allSettled([desktop.close(), phone.close()]); }
@@ -119,6 +122,8 @@ function ownChecks(subject: Subject, files: SceneFile[]): Check[] {
   }
 }
 
+/** Filler text and slips in the words. In a story, a script or an article people may spell as their characters speak, and only the filler counts. */
+const smallWords = (kind: Kind, subject: Subject, texts: string[]) => wordCraft(texts, takesBlanks(subject.type) || isEmail(subject.type)).filter((c) => c.id !== "slips" || !kind.reads);
 /** The text of the parts of the page a scene names. */
 const MESSAGE_TEXT = "return [...document.querySelectorAll(parts)].map((e) => e.innerText.trim()).filter(Boolean).join('\\n\\n');";
 type Mailing = "newsletter" | "coldEmail" | "pressRelease" | "sequence" | "productEmail";

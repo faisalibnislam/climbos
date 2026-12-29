@@ -14,7 +14,7 @@ export type Leave = "not_leaving" | "satisfied" | "task_done" | "not_for_me" | "
 export type Intent = "act_now" | "maybe_later" | "unlikely" | "no";
 export type TaskOutcome = "not_applicable" | "completed" | "partly" | "gave_up";
 /** Sending, content and rules are an email's own checks; copy, policy and landing are a search ad's; creative and words are a social ad's, a post's, a banner's or a profile's; layout and substance are a document's, a press release's or a job post's; voice is a set of pieces' or a support reply's; language is a translated page's. */
-export type CheckArea = "speed" | "accessibility" | "forms" | "links" | "mobile" | "search" | "privacy" | "security" | "sending" | "content" | "rules" | "copy" | "policy" | "landing" | "creative" | "words" | "layout" | "substance" | "voice" | "language";
+export type CheckArea = "speed" | "design" | "text" | "accessibility" | "forms" | "links" | "mobile" | "search" | "privacy" | "security" | "sending" | "content" | "rules" | "copy" | "policy" | "landing" | "creative" | "words" | "layout" | "substance" | "voice" | "language";
 export type CheckResult = "pass" | "warning" | "fail" | "notChecked";
 export type Severity = "critical" | "high" | "medium" | "low";
 /** Where in what was tested a finding is. */

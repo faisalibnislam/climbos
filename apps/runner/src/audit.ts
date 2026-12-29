@@ -1,9 +1,10 @@
 // Measures the site itself, without Claude: the home page on desktop and phone, and pages linked from it.
 // Five pages unless the test asks for more; a longer crawl stays on the same site and respects robots.txt.
 import { REFUSES } from "@climbos/cloud/robots";
-import { accessOf, cutUnits, deadLinks, extraChecks, judge, judgeLinks, linksToCheck, pagesOf, pagesToVisit, robotsRules, sameSite, speedScript, text, translatedChecks, trustSigns, USUAL_PAGES, type Auditor, type Link, type Measured, type PageSpeed, type Setup } from "@climbos/engine";
+import { accessOf, craftChecks, cutUnits, deadLinks, extraChecks, judge, judgeLinks, linksToCheck, pagesOf, pagesToVisit, robotsRules, sameSite, speedScript, text, translatedChecks, trustSigns, USUAL_PAGES, type Auditor, type Link, type Measured, type PageSpeed, type Setup } from "@climbos/engine";
 import type { Browser as Engine } from "playwright";
 import { CannotOpen, CloudBrowser } from "./browser.ts";
+import { CraftGather } from "./craft.ts";
 import { Gather } from "./extra.ts";
 import { onlyACheck, robotCheck } from "./live.ts";
 import { fetchText, linkStatus, type Proxy, type Reach } from "./net.ts";
@@ -59,6 +60,7 @@ export const auditor = (engine: Engine, proxy: Proxy, from: Reach = {}, signIn: 
   if (manners) refused(await manners.may(url, signal));
   const open = (device: "desktop" | "phone") => (manners ? CloudBrowser.open(engine, device, "none", proxy, signal, signIn, undefined, undefined, undefined, manners) : CloudBrowser.open(engine, device, "none", proxy, signal, signIn));
   const desktop = await open("desktop"), phone = await open("phone").catch(async (e: unknown) => { await desktop.close().catch(() => {}); throw e; }), lang = async (at: string) => { if (translated) langs.set(at, await desktop.run<string>("return document.documentElement.lang")); };
+  const small = new CraftGather(signal); small.watch(desktop);
   const most = pagesOf(maxPages), speed: PageSpeed[] = [];
   const timed = async (b: CloudBrowser, at: string, device: PageSpeed["device"]) => { const s = await b.run<Speed>(speedScript); if (s) speed.push({ url: at, device, ...s }); };
   try {
@@ -73,7 +75,7 @@ export const auditor = (engine: Engine, proxy: Proxy, from: Reach = {}, signIn: 
     await lang(home.url);
     const links = await desktop.links<Link>(), measured = [home], onPhone: Measured[] = [], pages = [{ url: home.url, title: home.title, text: await desktop.text(), loadSeconds: seconds }];
     const more = new Gather();
-    await more.page(desktop);
+    await more.page(desktop); await small.page(desktop);
     /** Measures the page on a phone too. Its words are the ones kept when a wide screen hides most of them, as a page of one full-screen scene does. */
     const look = async (address: string, kept: { text: string }) => {
       await phone.open(address);
@@ -87,6 +89,7 @@ export const auditor = (engine: Engine, proxy: Proxy, from: Reach = {}, signIn: 
     };
     await look(url, pages[0]!);
     const homePhone = (await phone.picture()).jpeg;
+    await small.page(phone); await small.covers(phone);
     // A longer crawl asks robots.txt first. The usual few pages are what a visitor reaches from the menu anyway.
     // When robots.txt can't be read (a server error or no answer), nothing past those few is read.
     let allowed = (_: string) => true, crawl = most;
@@ -121,8 +124,8 @@ export const auditor = (engine: Engine, proxy: Proxy, from: Reach = {}, signIn: 
           measured.push(m);
           pages.push({ url: m.url, title: m.title, text: pages.length < USUAL_PAGES ? words : cutUnits(words, TEXT_PAST_USUAL), loadSeconds });
           links.push(...found);
-          await more.page(desktop);
-          if (onPhone.length < PHONE_PAGES && !page.late) await look(next, pages.at(-1)!);
+          await more.page(desktop); await small.page(desktop);
+          if (onPhone.length < PHONE_PAGES && !page.late) { await look(next, pages.at(-1)!); if (phone.said === "yes") await small.page(phone); }
         })());
       } catch (e) {
         signal.throwIfAborted();
@@ -136,8 +139,10 @@ export const auditor = (engine: Engine, proxy: Proxy, from: Reach = {}, signIn: 
     signal.throwIfAborted();
     const dead = deadLinks(links, answers, url);
     const errors = [...new Set([...desktop.errors, ...phone.errors])].sort();
+    progress("Looking for small faults");
+    const faults = craftChecks(await small.finish(desktop, url, reach, !!manners || signIn !== null));
     progress("Checking forms, cookies and the keyboard");
     const extra = await more.finish({ url, desktop, engine, proxy, reach, signal, signedIn: signIn !== null, speedKey, manners }), trust = trustSigns(extra.facts);
-    return { audit: { pages, checks: [...judge(measured, onPhone, judgeLinks(answers, url), errors, speed), ...extraChecks(extra), ...(translated ? translatedChecks(translated, pages.map((p) => ({ url: p.url, text: p.text, lang: langs.get(p.url) ?? null }))) : [])], ...(dead.length ? { dead } : {}), ...(extra.rules ? { access: accessOf(extra) } : { accessMissed: true }), ...(trust ? { trust } : {}), ...(speed.length ? { speed } : {}) }, homeDesktop, homePhone };
+    return { audit: { pages, checks: [...judge(measured, onPhone, judgeLinks(answers, url), errors, speed), ...extraChecks(extra), ...faults, ...(translated ? translatedChecks(translated, pages.map((p) => ({ url: p.url, text: p.text, lang: langs.get(p.url) ?? null }))) : [])], ...(dead.length ? { dead } : {}), ...(extra.rules ? { access: accessOf(extra) } : { accessMissed: true }), ...(trust ? { trust } : {}), ...(speed.length ? { speed } : {}) }, homeDesktop, homePhone };
   } finally { await Promise.allSettled([desktop.close(), phone.close()]); }
 };
