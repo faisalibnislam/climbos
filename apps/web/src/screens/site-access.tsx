@@ -1,12 +1,12 @@
 "use client";
 // Site access: where a team puts the key that whoever runs their website made for climbOS. Once it is kept nobody sees it again, only that it is there and when it ends.
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Run } from "@climbos/engine";
 import { AGENT, readPasted } from "@climbos/cloud/pass-rules";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { day } from "@/lib/format";
 import { bare } from "@/lib/website";
-import { Button, Confirm, Copy, Field, Notice, PANEL, Row, Segmented, Sheet, Waiting, inlineLink } from "@/ui/kit";
+import { Button, Confirm, Copy, Field, Notice, PANEL, Row, Segmented, Select, Sheet, Waiting, inlineLink } from "@/ui/kit";
 import { manages, useApp } from "./app";
 
 export type Pass = NonNullable<Answer<"passes.get">>;
@@ -47,7 +47,10 @@ function useCheck(host: string) {
   return { busy, found, error, check: () => void act(async () => { setFound(null); setFound(await call("passes.check", { team, host })); refresh("passes.get"); }) };
 }
 function Checked({ of: { busy, found, error }, at }: { of: ReturnType<typeof useCheck>; at: string }) {
-  return busy ? <Waiting now text={`Opening ${at}`} /> : error ? <Notice text={error} /> : found ? <Notice tone={found.got ? "sage" : "amber"} text={found.got ? `${at} let climbOS in.` : found.why ?? `${at} didn’t let climbOS in.`} /> : null;
+  // The button stays below the steps, so what it is doing is brought into view.
+  const here = useRef<HTMLDivElement>(null), any = busy || error || found;
+  useEffect(() => { if (any) here.current?.scrollIntoView?.({ block: "nearest" }); }, [any]);
+  return any ? <div ref={here}>{busy ? <Waiting now text={`Opening ${at}`} /> : error ? <Notice text={error} /> : <Notice tone={found!.got ? "sage" : "amber"} text={found!.got ? `${at} let climbOS in.` : found!.why ?? `${at} didn’t let climbOS in.`} />}</div> : null;
 }
 
 function Kept({ host, pass, can, onAnew, onClose }: { host: string; pass: Pass; can: boolean; onAnew: () => void; onClose: () => void }) {
@@ -87,7 +90,7 @@ function SetUp({ host, start, onClose, onSaved, onMade }: { host: string; start:
       <div className="flex flex-col gap-5">
         <p className="text-fg-2">For whoever runs this website: make a key that lets climbOS in past the check for robots.</p>
         <div className="flex flex-col gap-1.5"><span className="font-medium">The website runs on</span><Segmented label="The website runs on" value={runs} options={[{ id: "shopify", title: "Shopify" }, { id: "firewall", title: "Something else" }]} onChange={setRuns} /></div>
-        <div className="flex flex-col gap-1.5"><span className="font-medium">Address</span><Segmented label="Address" value={at} options={places.map((p) => ({ id: p, title: p }))} onChange={setAt} /><p className="text-meta text-fg-2">The one your visitors end up on. A key works for one address.</p></div>
+        <div className="flex flex-col gap-1.5"><span className="font-medium">Address</span><Select label="Address" value={at} options={places} title={(p) => p} onChange={setAt} className="w-full" /><p className="text-meta text-fg-2">The one your visitors end up on. A key works for one address.</p></div>
         {shop ? <>
           <Steps of={[<>In your Shopify admin, open <B>Online Store</B>, then <B>Preferences</B>, and find <B>Crawler access</B>.</>, <>Press <B>Create signature</B>. Name it, choose <B>{at}</B> as the domain and 90 days, the longest there is.</>, <>Copy the three values and paste them here, one by one or all together.</>]} />
           <div className="flex flex-col gap-3">{field("input", "Signature-Input", "sig1=(…);created=…")}{field("signature", "Signature", "sig1=:…:")}{field("agent", "Signature-Agent", AGENT)}</div>

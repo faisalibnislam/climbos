@@ -118,7 +118,7 @@ export function Project({ host }: { host: string }) {
         <WebsiteTop host={data.host} about={data.about} graded={graded} move={data.move} report={report} elsewhere={Boolean(data.tests[0]?.subject)} running={running} tags={tags} actions={actions} />
         <div className={cx("mx-auto flex w-full flex-col gap-8 pb-28 pt-7", PADDED_FRAME)}>
           {failed && <Notice text={failed} />}
-          {ends && <Notice tone="amber" text={ends}>{manages(role) && <Button size="small" onClick={() => setSheet("access")}>Set up new access</Button>}</Notice>}
+          {ends && <div className="flex flex-col items-start gap-2"><Notice tone="amber" text={ends} />{manages(role) && <Button onClick={() => setSheet("access")}>Set up new access</Button>}</div>}
           {report && <ReportCard host={data.host} report={report} />}
           {!data.competitor && <OpenProblems host={data.host} quiet={report !== null || Boolean(data.tests[0]?.subject)} />}
           <SiteTests tests={data.tests} more={data.more} note={site?.nextAt ? <>The next scheduled test is on {day(site.nextAt)}. <Link href="/app/schedules" className={inlineLink}>Schedules</Link></> : undefined} />
