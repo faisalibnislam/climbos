@@ -2,11 +2,11 @@
 import { cut } from "@climbos/cloud/cut";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { spread, chooseFace, faceOf, faceUrl, lookOf, about as summary, ids, title, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, type Device, type English, type Income, type Media, type Need, type Persona, type Trait, type SubjectType, type Work, NETS, PLACES, SCHOOLING, TOPICS, type Life, type Topic } from "@climbos/engine";
+import { spread, chooseFace, lookOf, about as summary, ids, title, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, type Device, type English, type Income, type Media, type Need, type Persona, type Trait, type SubjectType, type Work, NETS, PLACES, SCHOOLING, TOPICS, type Life, type Topic } from "@climbos/engine";
 import { call, refresh, useAct } from "@/lib/call";
-import { initials, plural } from "@/lib/format";
+import { plural } from "@/lib/format";
 import Link from "next/link";
-import { Button, Card, Check, Confirm, cx, Empty, Field, Icon, IconButton, Menu, Notice, NumberField, Pad, PageHeader, Radios, Row, Search, Select, Sheet, Slider, Switch, TextArea, textLink, Waiting } from "@/ui/kit";
+import { Button, Card, Check, Confirm, cx, Empty, Field, Icon, IconButton, Menu, Notice, NumberField, Pad, PageHeader, Radios, Row, Search, Select, Sheet, Slider, Switch, TextArea, Waiting } from "@/ui/kit";
 import { Side } from "@/ui/side";
 import { WorldSheet } from "./world-sheet";
 import { ChatJob, queueChat, useChatChoice } from "./chat-app";
@@ -15,6 +15,8 @@ import { isBuiltIn, saveSet, useSets } from "./sets";
 import { BasedOn, CustomerNotes } from "./visitors-notes";
 import { ComeBack, TrafficSheet, type Late } from "./people-traffic";
 import { useNoteFiles } from "@/lib/notes";
+import { Badge } from "./badge";
+export { Badge, Glance } from "./badge";
 
 /**
  * The type of test new people are written and described for. Only a flow that names it passes one, and only for a new group:
@@ -22,16 +24,6 @@ import { useNoteFiles } from "@/lib/notes";
  */
 export const forTest = (type: SubjectType | undefined, where: "here" | "new"): { type?: SubjectType } => (type && type !== "website" && where === "new" ? { type } : {});
 
-/** A visitor's picture, made by AI. It only ever stands beside the name. Initials show when it can't load. */
-export function Badge({ person, size = 32 }: { person: Persona; size?: number }) {
-  const src = faceUrl(faceOf(person), size > 64 ? 512 : 128), [broken, setBroken] = useState("");
-  return (
-    <span aria-hidden className="grid shrink-0 place-items-center overflow-hidden rounded-full bg-lime-soft font-medium text-sage" style={{ width: size, height: size, fontSize: size * 0.38 }}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      {broken === src ? initials(person.name) : <img src={src} alt="" width={size} height={size} loading="lazy" decoding="async" draggable={false} onError={() => setBroken(src)} className="size-full object-cover" />}
-    </span>
-  );
-}
 const blank = (): Persona => ({
   id: crypto.randomUUID(), name: "", age: 35, gender: "Woman", country: "United States", language: "English", english: "native", occupation: "", income: "middle", temperament: "", device: "desktop", need: "none",
   techSkill: 50, patience: 50, priceSensitivity: 50, trustThreshold: 50, curiosity: 50, attention: 50, riskTolerance: 50, impulsiveness: 50, reading: 50, frustrationTolerance: 50,
@@ -358,18 +350,3 @@ function NewGroup({ from, onClose, onDone, type }: { from: Set; onClose: () => v
   );
 }
 
-/** A short look at a group: some faces, who they are, and a way to see them all. Used where a test picks its visitors. */
-export function Glance({ set }: { set: Set }) {
-  const p = set.people, ages = p.map((x) => x.age), phones = p.filter((x) => x.device === "phone").length, countries = new Set(p.map((x) => x.country)).size, needs = p.filter((x) => x.need !== "none").length;
-  const facts = p.length ? [plural(p.length, "person", "people"), `aged ${Math.min(...ages)} to ${Math.max(...ages)}`, plural(countries, "country", "countries"), `${phones} on phones, ${p.length - phones} on computers`, ...(needs ? [`${needs} with an access need`] : [])] : ["Nobody in this group yet"];
-  return (
-    <div className="flex flex-wrap items-start gap-x-3 gap-y-2 py-3 @min-[640px]/page:flex-nowrap">
-      <span className="flex shrink-0 pt-0.5">{p.slice(0, 5).map((x, n) => <span key={x.id} className={cx("rounded-full ring-2 ring-surface", n > 0 && "-ml-2")}><Badge person={x} size={28} /></span>)}</span>
-      <div className="order-last flex min-w-0 basis-full flex-col @min-[640px]/page:order-none @min-[640px]/page:flex-1 @min-[640px]/page:basis-0 gap-0.5">
-        <span className="text-meta text-fg-2">{facts.join(" · ")}</span>
-        {set.about && <p className="text-fg">{set.about}</p>}
-      </div>
-      <Link href={`/app/visitors?set=${encodeURIComponent(set.id)}`} className={cx(textLink, "ml-auto shrink-0 pt-0.5 text-meta")}>See people</Link>
-    </div>
-  );
-}

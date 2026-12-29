@@ -2,7 +2,7 @@
 import { completed, INBOX_OTHERS, inboxActs, inboxSummary, kindOf, type Run } from "@climbos/engine";
 import { plural } from "@/lib/format";
 import { Tip } from "@/ui/kit";
-import { Badge } from "./visitors";
+import { Badge } from "./badge";
 
 /** What they did, out of everyone who finished, and the faces of who opened it in the order they did. The hero above says what simulated readers can't tell. Nothing for a test without an inbox. */
 export function InboxCard({ run }: { run: Run }) {

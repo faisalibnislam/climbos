@@ -2,7 +2,7 @@
 import { bannerNames, bannerSummary, didNothing, feedNotes, feedSummary, judged, leftNote, nobodyMeans, screensNote, nobodyActed, profileSummary, screensMissing, screensSummary, type Persona, type Run } from "@climbos/engine";
 import { plural } from "@/lib/format";
 import { cx } from "@/ui/kit";
-import { Badge } from "./visitors";
+import { Badge } from "./badge";
 
 type Count = [name: string, n: number];
 /** The numbers that matter most, each with who it is out of. */

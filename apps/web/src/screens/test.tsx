@@ -15,7 +15,7 @@ import { macTooOld } from "@climbos/cloud/reads";
 import { Button, ButtonLink, Confirm, cx, Empty, Icon, type IconName, Meter, Notice, PageHeader, Select, Tip, Waiting } from "@/ui/kit";
 import { ChatLink, useChatStatus } from "./chat-app";
 import { describeChatTest } from "@/lib/chat-link";
-import { draft, type TeamId, useApp, manages, spends } from "./app";
+import { draft, type Draft, type TeamId, useApp, manages, spends } from "./app";
 import { LiveDetail, liveWords, stageOf, unfinishedText } from "./live";
 import { type Halt, LiveHill } from "./live-hill";
 import { SlowAnswer, useSlow } from "./slow-answer";
@@ -24,9 +24,8 @@ import { hillButton, hillDark, hillLight } from "@/ui/hill";
 import { wordsOf } from "@/lib/test-types";
 import { Report } from "./report";
 import { useMoreCredit } from "./more-credit";
-import { againDraft } from "./new-test-types";
 import { DeleteFiles, FilesGone, useCanDeleteFiles } from "./work-files";
-import { Badge } from "./visitors";
+import { Badge } from "./badge";
 
 export type Stored = Omit<Answer<"runs.get">, "visits" | "body">;
 const LIVE = ["queued", "running", "paused"], WIDE = "max-w-[1440px]";
@@ -64,12 +63,16 @@ export function Test({ id }: { id: string }) {
   const { team } = useApp(), { state, problem, again } = useTest(team, id), router = useRouter();
   if (!state) return problem ? <Empty fill icon="circle-exclamation" title={problem.code === "not_found" ? "This test isn’t here" : "The test can’t be opened"} text={problem.code === "not_found" ? "It was deleted, or it belongs to another team." : problem.message}><ButtonLink href="/app/new">New test</ButtonLink></Empty> : <div className="p-gutter"><Waiting text="Opening the test" /></div>;
   const { run, info } = state;
-  const testAgain = () => {
-    draft.now = againDraft(run, info);
+  /** `more` is what differs from this test. What fills New test in is most of that page's code, so it comes when it is asked for. */
+  const testAgain = async (more: Partial<Draft> = {}) => {
+    const types = await import("./new-test-types").catch(() => null);
+    // The page is older than what the website has now, or the connection broke off. A fresh page can do it.
+    if (!types) return location.reload();
+    draft.now = { ...types.againDraft(run, info), ...more };
     router.push("/app/new");
   };
-  if (info.status === "finished") return <Report run={run} info={info} again={again} testAgain={testAgain} testFully={() => { testAgain(); draft.now = { ...draft.now, kind: "full", count: null, limit: null, /* A full test isn’t held against a quick check. */ again: undefined }; }} />;
-  return LIVE.includes(info.status) ? <Live run={run} info={info} again={again} /> : <Unfinished run={run} info={info} again={again} testAgain={testAgain} />;
+  if (info.status === "finished") return <Report run={run} info={info} again={again} testAgain={() => void testAgain()} testFully={() => void testAgain({ kind: "full", count: null, limit: null, /* A full test isn’t held against a quick check. */ again: undefined })} />;
+  return LIVE.includes(info.status) ? <Live run={run} info={info} again={again} /> : <Unfinished run={run} info={info} again={again} testAgain={() => void testAgain()} />;
 }
 
 export function StepPicture({ run, visit, step, className, point = true }: { run: string; visit: Visit; step: Step; className?: string; point?: boolean }) {

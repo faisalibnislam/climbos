@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 // The hill of a finished report, one step of it, and the hill of a running test, as someone uses them.
 import { act } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", async () => { const { useSyncExternalStore } = await import("react"); const now = (l: () => void) => { addEventListener("moved", l); return () => removeEventListener("moved", l); }; return { useRouter: () => ({ push: () => {}, replace: () => {} }), usePathname: () => "/app/tests/me", useSearchParams: () => new URLSearchParams(useSyncExternalStore(now, () => location.search)) }; });
 const { draw, clear, said, find, click, all } = await import("./dom.fixture");
 const { server, askedFor, wait, Team } = await import("./audit.fixture");
 const { refresh } = await import("@/lib/call");
 const { reportPieces, BUSY_PAUSE } = await import("@climbos/engine");
-const { Report } = await import("./report"), { Live } = await import("./test"), { fixFirst, withoutFixes, twoSentences } = await import("./report-summary"), { stepAsked } = await import("./step-page");
+const { Report, wholeReport } = await import("./report"), { Live } = await import("./test"), { fixFirst, withoutFixes, twoSentences } = await import("./report-summary"), { stepAsked } = await import("@/lib/climb");
 type Run = import("@climbos/engine").Run; type Stored = import("./test").Stored;
 const base = ((await import("@climbos/engine/shared/examples.json", { with: { type: "json" } })).default as unknown as { run: Run }).run;
 
@@ -21,6 +21,8 @@ const people = async (r = run(), i = info()) => { history.replaceState(null, "",
 const report = (r = run(), i = info()) => draw(<Team><Report run={r} info={i} testAgain={() => {}} testFully={() => {}} /></Team>);
 const hill = () => document.querySelector<HTMLElement>("#where-people-stopped")!, top = () => document.querySelector<HTMLElement>("#result")!, card = () => hill().querySelector<HTMLElement>("section[aria-live]")!;
 const key = async (k: string) => act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })); });
+// The other tabs have come by the time anybody opens one.
+beforeAll(wholeReport);
 beforeEach(() => { history.replaceState(null, "", "/app/tests/me"); server.asked = []; server.answer = () => null; localStorage.clear(); });
 afterEach(clear);
 

@@ -1,7 +1,7 @@
 // The free checks of a deck, a proposal, a one-pager, a job post and a press release. They count and look for words, warn at most, and never lower a grade.
 import { inEnglish } from "./adChecks.ts";
 import { placeLine, PPTX, readDoc, readJob, words, type DocFacts } from "./doc.ts";
-import { plural } from "./figures.ts";
+import { plural } from "./bits.ts";
 import { PAY_CURRENCY, PAY_NUMBER, PAY_PERIOD, sumsIn } from "./pay.ts";
 import { graphemes } from "./post.ts";
 import type { Check, CheckArea, Subject } from "./types.ts";

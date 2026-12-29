@@ -7,7 +7,7 @@ import { lower, plural } from "@/lib/format";
 import { cx, Icon, type IconName, Meter } from "@/ui/kit";
 import { choseSaid } from "./report-battle";
 import { isNegative, moodIcon, StepPicture, type Stored } from "./test";
-import { Badge } from "./visitors";
+import { Badge } from "./badge";
 
 /** What the visitor did, in a few words. */
 export function did(a: Act, /** Leaving, in the kind’s words. */ left = "Left the website") {

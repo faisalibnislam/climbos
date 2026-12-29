@@ -4,7 +4,7 @@ import { asideNote, journey, journeySteps, KINDS, messageMatch, missingNote, adN
 import { plural } from "@/lib/format";
 import { begun, isOver, journeyNow, type JourneySide } from "@/lib/journey";
 import { ButtonLink, Card, cx, Meter, Row, Tag, Waiting } from "@/ui/kit";
-import { Badge } from "./visitors";
+import { Badge } from "./badge";
 
 /** One of the two tests: its row, and its run once that is loaded. */
 export type JourneyPart = { info: JourneySide & { uuid: string }; run: Run | null };

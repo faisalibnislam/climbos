@@ -1,7 +1,7 @@
 // The free checks of listings, videos, pieces of writing, support replies, sequences, product emails and translated pages. They count and look for words, warn at most, and never lower a grade.
 import { inEnglish, mainWords } from "./adChecks.ts";
 import { words } from "./doc.ts";
-import { plural } from "./figures.ts";
+import { plural } from "./bits.ts";
 import { exchangesOf, piecesOf, readClip, readListing, rulesOf } from "./more.ts";
 import { cutText, graphemes, isPicture } from "./post.ts";
 import { spamWords } from "./spamWords.ts";

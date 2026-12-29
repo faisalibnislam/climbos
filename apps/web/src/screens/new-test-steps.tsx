@@ -3,6 +3,8 @@
 // What each step holds is in new-test.tsx.
 import type { ReactNode } from "react";
 import { cx, FRAME, Icon, textLink } from "@/ui/kit";
+// The dark button of the last step. The report has it too, but nobody may count on its code being here.
+import "@/ui/hill.css";
 
 export type Step = 1 | 2 | 3;
 export const STEPS: Record<Step, string> = { 1: "What to test", 2: "Who goes", 3: "Check and send" };

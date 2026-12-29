@@ -7,9 +7,10 @@ import { DOLLAR, plural, used, when } from "@/lib/format";
 import { Button, ButtonLink, Card, Confirm, Copy, cx, Empty, Grade, Icon, Notice, NumberField, Pad, PageHeader, Row, Scroll, Select, Switch, Tag, textLink, Waiting } from "@/ui/kit";
 import { Competitors, HOW, WatchSheet } from "./watch";
 import { useApp, spends, VIEWER_NOTE } from "./app";
+import { REPEATS } from "@/lib/repeats";
 
 type Schedule = Answer<"schedules.list">[number];
-export const REPEATS = { week: "Every week", month: "Every month", update: "After each website update" } as const;
+export { REPEATS };
 
 /** The grades so far as a line, newest on the right. Each point opens its report. */
 function Grades({ grades }: { grades: Schedule["grades"] }) {

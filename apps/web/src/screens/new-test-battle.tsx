@@ -19,7 +19,7 @@ import { Chosen, StepBar, StepHead, stepInAddress, stepOf, STEPS, StepsRow, type
 import { pickType, TypeChooser } from "./new-test-types";
 import { useSets } from "./sets";
 import { noteStart } from "./start-note";
-import { Glance } from "./visitors";
+import { Glance } from "./badge";
 
 type Change = (part: Partial<Draft>) => void;
 const COUNTS = [5, 10, 15, 25], CUSTOM = -1, FORM = "battle", NAMES: Record<Step, string> = { ...STEPS, 2: "Who buys" };
