@@ -1,12 +1,13 @@
 // What the desk tools made (packages/engine/src/desk-parts.ts): Customer voice, Copy desk and Search check. One table for all of them, since they differ only in what is asked and drawn, which the web server and the engine know.
 // None of them reads a visitor test. It follows the ways of reviews.ts.
-import { deskOf, type WorkTool } from "@climbos/engine/desk-parts";
+import { DESK, deskOf, type WorkTool } from "@climbos/engine/desk-parts";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { atLeast, limit, member, type Role } from "./access";
 import { full } from "./bodies";
+import { forgetHeard } from "./briefs";
 import { doorsOf } from "./doors";
 import { fail, HOUR, MINUTE, normHost, randomToken, text } from "./lib";
 import { calledAll, calledIn, mustExist } from "./named";
@@ -23,6 +24,8 @@ type Team = Id<"teams"> | null;
 const HELD = 6 * MINUTE;
 /** What may be stored of what was asked, of what was read, of a result and of what somebody chose in it, in letters. How many a team may start in an hour, with all tools together, and how many a list shows. */
 const MOST_ASK = 60_000, MOST_BODY = 200_000, MOST_CHOICES = 20_000, AN_HOUR = 60, LISTED = 200, /** The most a team keeps. */ MOST_KEPT = 3000;
+/** How many runs a team may begin in an hour, further tries included. One that stops costs nothing, but it keeps the page reader busy that all teams share. */
+const RUNS = 120;
 /** How long a start may wait to be taken up. It takes a second or two. */
 const TAKEN_BY = 2 * MINUTE;
 
@@ -80,6 +83,7 @@ export const claim = internalMutation({
     const { w, team, user } = await found(ctx, args);
     if (w.status === "done" || statusOf(w) === "working") return false;
     await hasRoom(ctx, team, user?._id, 0);
+    await limit(ctx, `works:claim:${team._id}`, RUNS, HOUR, `This team has started or retried these ${RUNS} times in the last hour. Try again later.`);
     await ctx.db.patch(w._id, { status: "working", hold: { id: args.hold, until: Date.now() + HELD }, error: undefined });
     return true;
   },
@@ -138,10 +142,11 @@ export const remove = internalMutation({
 export const removeSite = internalMutation({
   args: { token: v.string(), team: v.id("teams"), tool: workTool, host: v.string() }, returns: v.null(),
   handler: async (ctx, args) => {
-    const { team, user, role } = await member(ctx, args.token, args.team), host = normHost(args.host), its = await ctx.db.query("works").withIndex("by_site", (q) => q.eq("team", team._id).eq("host", host)).take(500), gone = its.filter((w) => w.tool === args.tool);
-    if (!atLeast(role, "admin") && gone.some((w) => w.by !== user._id)) fail("forbidden", "Someone else worked on this too. Ask the owner or an admin to delete it.");
+    const { team, user, role } = await member(ctx, args.token, args.team), host = normHost(args.host);
+    if (!atLeast(role, "admin") && (await othersWork(ctx, team._id, host, user._id, [args.tool]))) fail("forbidden", "Someone else worked on this too. Ask the owner or an admin to delete it.");
     await dropWorks(ctx, team._id, host, Date.now(), args.tool);
-    if (!isNamed(host) || gone.length < its.length || its.length === 500) return null;
+    if (!isNamed(host)) return null;
+    for (const { id } of DESK) if (id !== args.tool && (await ctx.db.query("works").withIndex("by_site_tool", (q) => q.eq("team", team._id).eq("host", host).eq("tool", id)).first())) return null;
     const left = (await ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host).eq("deletedAt", undefined)).first()) ?? (await ctx.db.query("reviews").withIndex("by_site", (q) => q.eq("team", team._id).eq("host", host)).first()) ?? (await ctx.db.query("briefs").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host)).first());
     const p = left ? null : await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team._id).eq("host", host)).unique();
     if (p) await ctx.db.delete(p._id);
@@ -171,7 +176,8 @@ export const view = internalQuery({
 
 // Erasing
 
-async function erase(ctx: MutationCtx, w: Work) { for (const p of await parts(ctx, w._id)) await ctx.db.delete(p._id); await ctx.db.delete(w._id); }
+/** With the lines of it that still wait beside the project’s business brief. */
+async function erase(ctx: MutationCtx, w: Work) { for (const p of await parts(ctx, w._id)) await ctx.db.delete(p._id); if (w.tool === "voice" && w.host) await forgetHeard(ctx, w.team, w.host, w.uuid); await ctx.db.delete(w._id); }
 /** How many one step erases. */
 const PIECE = 20;
 /** Erases the next of a deleted team's. True once none are left. */
@@ -180,12 +186,18 @@ export async function eraseWorks(ctx: MutationCtx, team: Id<"teams">): Promise<b
   for (const w of some) await erase(ctx, w);
   return some.length < PIECE;
 }
-/** Whether someone else made one for this project, with any tool. */
-export const othersWork = async (ctx: QueryCtx, team: Id<"teams">, host: string, me: Id<"users">) => (await ctx.db.query("works").withIndex("by_site", (q) => q.eq("team", team).eq("host", host)).take(500)).some((w) => w.by !== me);
+/** Whether someone else, or a program, made one for this project, with any of these tools. The index finds it, however many there are. */
+export async function othersWork(ctx: QueryCtx, team: Id<"teams">, host: string, me: Id<"users">, tools: readonly WorkTool[] = DESK.map((d) => d.id)) {
+  for (const tool of tools) {
+    if (await ctx.db.query("works").withIndex("by_site_by", (q) => q.eq("team", team).eq("host", host).eq("tool", tool).lt("by", me)).first()) return true;
+    if (await ctx.db.query("works").withIndex("by_site_by", (q) => q.eq("team", team).eq("host", host).eq("tool", tool).gt("by", me)).first()) return true;
+  }
+  return false;
+}
 /** Erases a project's from before then, all of them or one tool's: some now, and the rest in steps of their own. */
 export async function dropWorks(ctx: MutationCtx, team: Id<"teams">, host: string, before: number, tool?: WorkTool) {
-  const its = (await ctx.db.query("works").withIndex("by_site", (q) => q.eq("team", team).eq("host", host).lte("createdAt", before)).take(500)).filter((w) => !tool || w.tool === tool);
-  for (const w of its.slice(0, PIECE)) await erase(ctx, w);
-  if (its.length > PIECE) await ctx.scheduler.runAfter(0, internal.works.eraseSite, { team, host, before, ...(tool ? { tool } : {}) });
+  const its = ctx.db.query("works"), some = await (tool ? its.withIndex("by_site_tool", (q) => q.eq("team", team).eq("host", host).eq("tool", tool).lte("createdAt", before)) : its.withIndex("by_site", (q) => q.eq("team", team).eq("host", host).lte("createdAt", before))).take(PIECE);
+  for (const w of some) await erase(ctx, w);
+  if (some.length === PIECE) await ctx.scheduler.runAfter(0, internal.works.eraseSite, { team, host, before, ...(tool ? { tool } : {}) });
 }
 export const eraseSite = internalMutation({ args: { team: v.id("teams"), host: v.string(), before: v.number(), tool: v.optional(workTool) }, returns: v.null(), handler: async (ctx, args) => { await dropWorks(ctx, args.team, args.host, args.before, args.tool); return null; } });

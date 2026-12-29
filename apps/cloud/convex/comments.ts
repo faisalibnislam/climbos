@@ -239,8 +239,8 @@ export const remove = internalMutation({
     const { team, user, role } = await member(ctx, args.token, args.team, "viewer"), c = await commentOf(ctx, team._id, args.comment);
     if (c.by !== user._id && !atLeast(role, "admin")) fail("forbidden", "Only the writer, the owner or an admin can delete a comment.");
     await ctx.db.patch(c._id, { body: "", mentions: [], deletedAt: Date.now() });
-    const rest = await ctx.db.query("comments").withIndex("by_thread", (q) => q.eq("thread", c.thread)).take(500);
-    if (rest.some((x) => !x.deletedAt)) return { thread: true };
+    const rest: Doc<"comments">[] = [];
+    for await (const x of ctx.db.query("comments").withIndex("by_thread", (q) => q.eq("thread", c.thread))) if (x.deletedAt) rest.push(x); else return { thread: true };
     for (const x of rest) await ctx.db.delete(x._id);
     for (const n of await ctx.db.query("notifications").withIndex("by_thread", (q) => q.eq("thread", c.thread)).take(500)) await ctx.db.delete(n._id);
     await ctx.db.delete(c.thread);

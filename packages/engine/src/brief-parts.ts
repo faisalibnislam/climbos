@@ -73,6 +73,12 @@ export function settleHeard(brief: Brief, id: BriefId, text: string, use: boolea
   const { [id]: _, ...others } = brief;
   return others;
 }
+/** Lets go of every line that waits from one result, such as one that is deleted. What somebody took into a part is theirs and stays. */
+export function dropHeard(brief: Brief, work: string): Brief {
+  let next = brief;
+  for (const { id } of BRIEF) for (const h of brief[id]?.heard ?? []) if (h.work === work) next = settleHeard(next, id, h.text, false);
+  return next;
+}
 /** The filled parts in words, or nothing. Suggestions aren't the owner's word yet. */
 export const briefTold = (brief: Brief): string => BRIEF.flatMap(({ id, title }) => { const t = brief[id]?.text.trim(); return t ? [`${title}: ${t}`] : []; }).join("\n");
 /** Whether a brief in words has rules that the business keeps. */

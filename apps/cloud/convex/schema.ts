@@ -547,7 +547,7 @@ export default defineSchema({
     /** Parts that come after the advice and aren't there yet. The review is done without them, and only these are asked for once more. */ left: v.optional(v.array(v.string())),
     /** How many changes it asks for and how many are settled. Missing in reviews from before marks, until the first one. */ points: v.optional(v.object({ of: v.number(), done: v.number(), later: v.number(), no: v.number() })),
     /** Critics of the team's own who sit, as they are called in this review. The rest of them stands with what was asked. */ own: v.optional(v.array(v.object({ id: v.string(), name: v.string(), title: v.string(), color: v.number() }))),
-  }).index("by_uuid", ["uuid"]).index("by_team", ["team", "createdAt"]).index("by_site", ["team", "host", "createdAt"]).index("by_share", ["share"]).index("by_site_done", ["team", "host", "doneAt"]),
+  }).index("by_uuid", ["uuid"]).index("by_team", ["team", "createdAt"]).index("by_site", ["team", "host", "createdAt"]).index("by_share", ["share"]).index("by_site_done", ["team", "host", "doneAt"]).index("by_site_by", ["team", "host", "by"]).index("by_team_share", ["team", "share"]),
   /** "ask", "material", "take:<critic>", "advice", "before" (what it knows of the review it follows), "compared", "reply:<which disagreement>:<critic>", "marks", "questions" and "useful" (who found which point useful), each as JSON. */
   reviewParts: defineTable({ review: v.id("reviews"), key: v.string(), body: v.string() }).index("by_review", ["review", "key"]),
   reviewShots: defineTable({ review: v.id("reviews"), name: v.string(), file: v.id("_storage") }).index("by_review", ["review"]).index("by_file", ["file"]),
@@ -562,7 +562,8 @@ export default defineSchema({
     team: v.id("teams"), uuid: v.string(), tool: workTool, title: v.string(), /** The project it belongs to, if any. */ host: v.optional(v.string()),
     status: v.union(v.literal("new"), v.literal("working"), v.literal("done"), v.literal("stopped")), /** Who runs it now, and until when nobody else may. */ hold: v.optional(v.object({ id: v.string(), until: v.number() })), error: v.optional(v.string()),
     /** What it says first, for the list. */ first: v.optional(v.string()), /** Nobody when an API key made it. */ by: v.optional(v.id("users")), createdAt: v.number(), doneAt: v.optional(v.number()), /** Its link, while it is shared, and since when. */ share: v.optional(v.string()), sharedAt: v.optional(v.number()),
-  }).index("by_uuid", ["uuid"]).index("by_team", ["team", "createdAt"]).index("by_tool", ["team", "tool", "createdAt"]).index("by_site", ["team", "host", "createdAt"]).index("by_share", ["share"]),
+  }).index("by_uuid", ["uuid"]).index("by_team", ["team", "createdAt"]).index("by_tool", ["team", "tool", "createdAt"]).index("by_site", ["team", "host", "createdAt"]).index("by_share", ["share"])
+    .index("by_site_tool", ["team", "host", "tool", "createdAt"]).index("by_site_by", ["team", "host", "tool", "by"]).index("by_team_share", ["team", "share"]),
   /** "ask", "material", "body" and "choices", each as JSON. */
   workParts: defineTable({ work: v.id("works"), key: v.string(), body: v.string() }).index("by_work", ["work", "key"]),
 
@@ -641,7 +642,7 @@ export default defineSchema({
     used: v.optional(v.boolean()),
     /** For audit requests: the one connection this access belongs to. Such a grant can do nothing else. */ intake: v.optional(v.id("intakes")),
     createdAt: v.number(), expiresAt: v.number(),
-  }).index("by_hash", ["hash"]).index("by_family", ["family"]).index("by_intake", ["intake"]).index("by_user", ["user"]).index("by_team", ["team"]).index("by_expiry", ["expiresAt"]),
+  }).index("by_hash", ["hash"]).index("by_family", ["family"]).index("by_intake", ["intake"]).index("by_user", ["user"]).index("by_team", ["team"]).index("by_expiry", ["expiresAt"]).index("by_live", ["team", "kind", "used", "expiresAt"]),
 
   webhooks: defineTable({ team: v.id("teams"), url: v.string(), /** Sealed for its team. One from before 2026-12-25 may still be as it was given (`whsec_…`). */ secret: v.string(), events: v.array(webhookEvent), by: v.optional(v.id("users")), /** Set by a connection for itself: it hears only of that connection’s requests. */ intake: v.optional(v.id("intakes")), createdAt: v.number() }).index("by_team", ["team"]).index("by_intake", ["intake"]),
   deliveries: defineTable({

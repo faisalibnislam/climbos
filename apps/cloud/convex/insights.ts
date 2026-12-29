@@ -2,7 +2,7 @@
 // and how its grade stands against the team's other sites. Anyone in the team reads; members and above write notes.
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
+import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { atLeast, member } from "./access";
 import { budget, some } from "./bodies";
 import { fail } from "./lib";
@@ -64,6 +64,10 @@ export const addNote = internalMutation({
   },
 });
 
+/** They go with the website when it is deleted. */
+export async function dropNotes(ctx: MutationCtx, team: Id<"teams">, host: string) { for (const n of await ctx.db.query("notes").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host)).take(MOST_NOTES)) await ctx.db.delete(n._id); }
+/** Whether someone else wrote one about this website. */
+export const othersNote = async (ctx: QueryCtx, team: Id<"teams">, host: string, me: Id<"users">) => (await ctx.db.query("notes").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host)).take(MOST_NOTES)).some((n) => n.by !== me);
 /** Its author or an admin removes a note. */
 export const removeNote = internalMutation({
   args: { token: v.string(), team: v.id("teams"), id: v.string() },

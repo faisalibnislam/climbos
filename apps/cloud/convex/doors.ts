@@ -53,7 +53,7 @@ export const list = internalQuery({
   returns: v.object({ all: v.object(each(() => v.boolean())), teams: v.array(v.object({ id: v.id("teams"), name: v.string(), /** Its owner's address, to tell teams of one name apart. */ owner: v.string(), ...each(() => v.boolean()), keys: v.number(), apps: v.number(), usedAt: v.union(v.number(), v.null()) })) }),
   handler: async (ctx, args) => {
     await staff(ctx, args.token);
-    const keys = await ctx.db.query("apiKeys").take(1000), grants = (await ctx.db.query("oauthGrants").take(2000)).filter((g) => g.kind === "refresh" && !g.used && g.expiresAt > Date.now()), ids = new Set([...keys.map((k) => k.team), ...grants.map((g) => g.team)]);
+    const keys = await ctx.db.query("apiKeys").take(1000), /* Used ones end within days, so those that still work come first. */ grants = (await ctx.db.query("oauthGrants").withIndex("by_expiry", (q) => q.gt("expiresAt", Date.now())).order("desc").take(2000)).filter((g) => g.kind === "refresh" && !g.used && g.expiresAt > Date.now()), ids = new Set([...keys.map((k) => k.team), ...grants.map((g) => g.team)]);
     for (const t of [...(await ctx.db.query("teams").withIndex("by_api", (q) => q.eq("doors.api", true)).take(1000)), ...(await ctx.db.query("teams").withIndex("by_mcp", (q) => q.eq("doors.mcp", true)).take(1000)), ...(await ctx.db.query("teams").withIndex("by_critics", (q) => q.eq("doors.critics", true)).take(1000)),
       ...(await ctx.db.query("teams").withIndex("by_voice", (q) => q.eq("doors.voice", true)).take(1000)), ...(await ctx.db.query("teams").withIndex("by_copy", (q) => q.eq("doors.copy", true)).take(1000)), ...(await ctx.db.query("teams").withIndex("by_search", (q) => q.eq("doors.search", true)).take(1000))]) ids.add(t._id);
     const teams = [];
