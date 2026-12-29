@@ -797,6 +797,17 @@ export const save = internalMutation({
   },
 });
 
+/** Texts of the report in the language it was asked for in, from whoever plays the test. Kept as a translation a person asked for is, so a teammate can read it too. */
+export const keepWords = internalMutation({
+  args: { ...progress, key: v.string(), body: v.string() }, returns: v.null(),
+  handler: async (ctx, { key, body, ...args }) => {
+    const run = await writer(ctx, args);
+    if (body.length > 900_000 || !/^(language|checks):[a-z]{2,10}$/.test(key)) fail("invalid", "That text can’t be kept.");
+    const old = await ctx.db.query("texts").withIndex("by_run", (q) => q.eq("run", run._id).eq("key", key)).unique();
+    if (old) await ctx.db.patch(old._id, { body, at: Date.now() }); else await ctx.db.insert("texts", { run: run._id, key, body, at: Date.now() });
+    return null;
+  },
+});
 /** A stored test whose reason for ending says one thing more. */
 function sayMore(body: string, more: string): string {
   try { const run = JSON.parse(body) as { failure?: string }; return run.failure ? JSON.stringify({ ...run, failure: run.failure + more }) : body; } catch { return body; }

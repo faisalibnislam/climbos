@@ -1,5 +1,5 @@
 // What people send of a work that may not be out yet: the text, small copies, stills, and what was written down of its sound. It is deleted 30 days after the
-// test, or at once when somebody asks. The report stays, with its short quotes and the pictures it shows, and so do the visitors' own notes.
+// test, or at once when somebody asks. So are the files that came with an audit request from another website. The report stays, with its short quotes and the pictures it shows, and so do the visitors' own notes.
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
@@ -13,7 +13,7 @@ import { isRead } from "./reads";
 /** How long they are kept after a test ended, as the privacy page says. */
 export const KEEP_FILES = 30 * DAY;
 /** What the end of a test adds to its row. Counted anew when one that was stopped writes its report after all. */
-export const untilGone = (run: Pick<Doc<"runs">, "subject">, now = Date.now()) => (isRead(run.subject) ? { filesUntil: now + KEEP_FILES } : {});
+export const untilGone = (run: Pick<Doc<"runs">, "subject" | "askedFiles">, now = Date.now()) => (isRead(run.subject) || run.askedFiles ? { filesUntil: now + KEEP_FILES } : {});
 
 /** Deletes an uploaded file and what was written down of it. */
 export async function eraseAsset(ctx: MutationCtx, asset: Doc<"assets">) {

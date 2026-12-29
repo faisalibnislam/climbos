@@ -4,6 +4,8 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { caller, limit, limitDay, member, note, proved } from "./access";
+import { dropFiles, filesFor, handOver, take } from "./askFiles";
+import { textOf } from "./afterwards";
 import { bodyOf } from "./bodies";
 import { tellChannels } from "./channels";
 import { cut } from "./cut";
@@ -12,7 +14,9 @@ import { accessOf, dropHook as endHook, endAccess, hookOf } from "./appAccess";
 import { announce, checkUrl, listens, newSecret, ownOf } from "./hooks";
 import { button, p, visitorLetter } from "./letters";
 import { DAY, fail, isEmail, MINUTE, netOf, normEmail, normHost, randomToken, seal, sha256 } from "./lib";
+import { languages } from "@climbos/engine/languages";
 import { send } from "./mail";
+import { modelsOf } from "./models";
 import { CREDIT, DOLLAR } from "./money";
 import { worstOf } from "./names";
 import { letter as gradeOf } from "./schedules";
@@ -184,7 +188,8 @@ export const list = internalQuery({
 
 // The other website's side
 
-async function byKey(ctx: Ctx, token: string) {
+/** The connection a key or an app's token belongs to. */
+export async function byKey(ctx: Ctx, token: string) {
   const { team } = await caller(ctx, token, null, "requests:write"), hash = await sha256(token), key = await ctx.db.query("apiKeys").withIndex("by_hash", (q) => q.eq("hash", hash)).unique();
   // An app's token carries its connection. `caller` made sure that it is one of this team's and still there.
   const grant = key ? null : await ctx.db.query("oauthGrants").withIndex("by_hash", (q) => q.eq("hash", hash)).unique();
@@ -197,7 +202,7 @@ export const options = internalQuery({
   args: { token: v.string() },
   handler: async (ctx, { token }) => {
     const { team, intake } = await byKey(ctx, token), { sum } = await spentIn(ctx, intake._id);
-    return { company: nameOf(team), types: intake.types, run: intake.run, start: intake.start, mails: intake.mails, ask: intake.ask, set: intake.set ?? null, visitors: intake.visitors ?? null, /** Whether a new request can start by itself this month. */ room: sum < intake.monthLimit };
+    return { company: nameOf(team), types: intake.types, run: intake.run, start: intake.start, mails: intake.mails, ask: intake.ask, set: intake.set ?? null, visitors: intake.visitors ?? null, /** Who would translate a report, for what that may cost. */ translator: (await modelsOf(ctx, team)).use.translate, /** Whether a new request can start by itself this month. */ room: sum < intake.monthLimit };
   },
 });
 /** The one webhook that belongs to this connection, set by its own website. Again replaces it, and what still waits goes to the new address. The secret is in this answer only. */
@@ -215,10 +220,18 @@ export const dropHook = internalMutation({
   args: { token: v.string() }, returns: v.null(),
   handler: async (ctx, { token }) => { await endHook(ctx, (await byKey(ctx, token)).intake._id); return null; },
 });
+/** The link to its report, which opens in the language it was asked for in once the report is in it. */
+const linkTo = (team: Doc<"teams">, a: Ask) => (a.share ? `${linkOf(team, a.share)}${a.translated ? `?lang=${a.language}` : ""}` : null);
 const shown = async (ctx: Ctx, team: Doc<"teams">, a: Ask) => {
-  const link = a.share ? linkOf(team, a.share) : null;
-  return { id: a.ref, state: a.state, says: SAYS[a.state], type: a.type, about: a.about, created_at: new Date(a.createdAt).toISOString(), checks: a.checks ? (JSON.parse(a.checks) as object) : null, result: a.result ? (JSON.parse(a.result) as object) : null, report_url: link };
+  const own = a.own ? (JSON.parse(a.own) as { checks?: object; result?: object }) : {};
+  return { id: a.ref, state: a.state, says: SAYS[a.state], type: a.type, about: a.about, created_at: new Date(a.createdAt).toISOString(), checks: own.checks ?? (a.checks ? (JSON.parse(a.checks) as object) : null), result: own.result ?? (a.result ? (JSON.parse(a.result) as object) : null), report_url: linkTo(team, a),
+    /** Only for one that asked for a language: that, and once it is ready the one it really came in. */ ...(a.language ? { language: a.language, report_language: a.state === "ready" ? (a.translated ? a.language : "en") : null } : {}) };
 };
+/** What was kept of a test in the language it was asked for in: a way to say one of its texts, or nothing when it isn't there. */
+async function saying(ctx: Ctx, a: Ask, run: Id<"runs">, what: "checks" | "language") {
+  const kept = a.language ? await textOf(ctx, run, `${what}:${a.language}`) : null, words = kept ? (JSON.parse(kept) as Record<string, string>) : null;
+  return words && ((t: string) => { const core = t.replace(/\s+/g, " ").trim(); return Object.hasOwn(words, t.trim()) ? words[t.trim()]! : Object.hasOwn(words, core) ? words[core]! : t; });
+}
 /** For the team's own system: the same with who asked, for its emails. */
 const told = async (ctx: Ctx, team: Doc<"teams">, intake: Intake, a: Ask) => ({ ...(await shown(ctx, team, a)), connection: intake.name, visitor: { email: a.email ?? null, name: a.name ?? null, company: a.company ?? null, phone: a.phone ?? null }, pdf: a.state === "ready" && intake.report === "all" });
 
@@ -252,15 +265,23 @@ const who = (a: Pick<Ask, "name" | "company" | "email">) => [a.name, a.company].
 /** Words that go into an email to someone who may not have asked for it: without anything they could press. A website's own name, which is what most ask about, stays when it stands alone. */
 const noLinks = (t: string | undefined) => (t && /^[\w-]+(\.[\w-]+)+$/.test(t) ? t : t?.replace(/(https?:\/\/|www\.)\S*/gi, "").replace(/\b[\w-]+(\.[\w-]+)+(\/\S*)?/g, (m) => (/\.[a-z]{2,}(\/|$)/i.test(m) ? "" : m)).replace(/\s+/g, " ").trim());
 
+/** What is started, with the team's own copies of its files. Only here do they get in, so a request can name no other file of the team. */
+function withFiles(input: string, files: Id<"assets">[]): string {
+  const start = JSON.parse(input) as { subject?: object };
+  return JSON.stringify({ ...start, subject: { ...start.subject, files } });
+}
+
 /** Hands in a request. The web server has checked what is asked for; the limits are checked and taken here, in one step. */
 export const add = internalMutation({
-  args: { token: v.string(), once: v.optional(v.string()), type: v.string(), about: v.string(), site: v.optional(v.string()), input: v.string(), most: v.number(), email: v.string(), name: v.optional(v.string()), company: v.optional(v.string()), phone: v.optional(v.string()), ip: v.optional(v.string()) },
+  args: { token: v.string(), once: v.optional(v.string()), type: v.string(), about: v.string(), site: v.optional(v.string()), input: v.string(), most: v.number(), email: v.string(), name: v.optional(v.string()), company: v.optional(v.string()), phone: v.optional(v.string()), ip: v.optional(v.string()),
+    /** What the report is wanted in, when that isn't English. */ language: v.optional(v.string()), /** Its files, by the ids their addresses came with. */ files: v.optional(v.array(v.string())) },
   handler: async (ctx, args) => {
     const { team, intake } = await byKey(ctx, args.token), now = Date.now(), email = normEmail(args.email), once = line(args.once, 128), host = args.site ? normHost(args.site) : undefined;
     const before = once ? await ctx.db.query("asks").withIndex("by_once", (q) => q.eq("intake", intake._id).eq("once", once)).first() : null;
     if (before) return { ask: await shown(ctx, team, before), go: null };
     if (!isEmail(email)) fail("invalid", "That isn’t an email address.");
     if (intake.types.length && !intake.types.includes(args.type)) fail("invalid", "This can’t be audited here. Ask for one of the types in the options.");
+    if (args.language !== undefined && !languages.some((l) => l.id === args.language)) fail("invalid", "climbOS can’t write a report in that language yet.");
     const details = { name: line(args.name, 120), company: line(args.company, 120), phone: line(args.phone, 40) };
     for (const [k, rule] of Object.entries(intake.ask) as [keyof typeof details, string][]) { if (rule === "needed" && !details[k]) fail("invalid", `Ask the person for their ${k === "company" ? "company" : k}.`); if (rule === "no") details[k] = undefined; }
     if (args.input.length > 400_000 || !(args.most > 0)) fail("invalid", "That request can’t be read.");
@@ -272,13 +293,16 @@ export const add = internalMutation({
     const recent = (rows: Ask[]) => rows.filter((a) => a.createdAt > now - WINDOW && a.state !== "refused" && a.state !== "failed").length, confirmed = (rows: Ask[]) => recent(rows.filter((a) => a.state !== "confirm_email"));
     if (recent(await ctx.db.query("asks").withIndex("by_email", (q) => q.eq("intake", intake._id).eq("email", email)).order("desc").take(200)) >= intake.perPerson) fail("slow_down", "This email address already asked for an audit in the last 30 days.");
     if (host && confirmed(await ctx.db.query("asks").withIndex("by_site", (q) => q.eq("intake", intake._id).eq("site", host)).order("desc").take(200)) >= intake.perSite) fail("slow_down", "This website was already audited in the last 30 days.");
-    const row = { team: team._id, intake: intake._id, ref: `req_${randomToken(16)}`, email, ...details, type: args.type.slice(0, 40), about: noLinks(line(args.about, 200)) || args.type, site: host, input: args.input, most: Math.round(args.most), once, month: monthOf(now), cost: 0, createdAt: now, updatedAt: now };
+    const files = await filesFor(ctx, intake._id, args.type, args.files ?? []), input = files.length ? withFiles(args.input, files.map((f) => f.asset!)) : args.input;
+    const row = { team: team._id, intake: intake._id, ref: `req_${randomToken(16)}`, email, ...details, type: args.type.slice(0, 40), about: noLinks(line(args.about, 200)) || args.type, site: host, input, ...(args.language ? { language: args.language } : {}), ...(files.length ? { files: files.length } : {}), most: Math.round(args.most), once, month: monthOf(now), cost: 0, createdAt: now, updatedAt: now };
     if (intake.start === "confirm") {
       const secret = randomToken(24), id = await ctx.db.insert("asks", { ...row, state: "confirm_email", secret: await sha256(secret) }), a = (await ctx.db.get(id))!;
+      await take(ctx, files, id);
       await sendConfirm(ctx, team, intake, a, `${site()}/audit/${secret}`);
       return { ask: await shown(ctx, team, a), go: null };
     }
     const room = intake.start === "once" && (await hasRoom(ctx, team, intake, row.most)), id = await ctx.db.insert("asks", { ...row, state: "waiting_for_approval", ...(intake.start === "once" && !room ? { problem: "This month’s limit is reached." } : {}) }), a = (await ctx.db.get(id))!;
+    await take(ctx, files, id);
     if (!room) { await tellTeam(ctx, team, intake, `An audit is waiting for your yes`, `${who(a)} asked for an audit of ${a.about} on ${intake.name}.`); return { ask: await shown(ctx, team, a), go: null }; }
     const start = await go(ctx, a);
     return { ask: await shown(ctx, team, (await ctx.db.get(id))!), go: start };
@@ -318,11 +342,11 @@ export const get = internalQuery({
 });
 /** A pass to read the finished report once, for its PDF. */
 export const reading = internalMutation({
-  args: { token: v.string(), ref: v.string() }, returns: v.object({ pass: v.string(), uuid: v.string() }),
+  args: { token: v.string(), ref: v.string() }, returns: v.object({ pass: v.string(), uuid: v.string(), /** What the report is in, when that isn't English. */ language: v.union(v.string(), v.null()) }),
   handler: async (ctx, args) => {
     const { intake } = await byKey(ctx, args.token), a = await ctx.db.query("asks").withIndex("by_ref", (q) => q.eq("ref", args.ref)).unique(), run = a?.run ? await ctx.db.get(a.run) : null;
     if (!a || a.intake !== intake._id || !run || run.deletedAt || a.state !== "ready" || intake.report !== "all" || a.forgottenAt) return fail("not_found", "There is no PDF for this request.");
-    return { pass: await passFor(ctx, a._id), uuid: run.uuid };
+    return { pass: await passFor(ctx, a._id), uuid: run.uuid, language: (a.translated && a.language) || null };
   },
 });
 
@@ -334,7 +358,8 @@ export const started = internalMutation({
   handler: async (ctx, args) => {
     const a = await byPass(ctx, args.pass), run = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
     if (!run || run.team !== a.team) return fail("not_found", "That test doesn’t exist.");
-    await ctx.db.patch(run._id, { asked: a._id });
+    await ctx.db.patch(run._id, { asked: a._id, ...(a.files ? { askedFiles: true } : {}) });
+    await handOver(ctx, a._id);
     await ctx.db.patch(a._id, { run: run._id, input: undefined, pass: undefined, passUntil: undefined, cost: Math.min(a.most, run.limit), updatedAt: Date.now() });
     return null;
   },
@@ -364,7 +389,8 @@ export async function checked(ctx: MutationCtx, run: Doc<"runs">, body: string) 
   const checks = read(body)?.audit?.checks;
   if (!checks) return;
   const bad = checks.filter((c) => c.result === "fail" || c.result === "warning").sort((x, y) => Number(y.result === "fail") - Number(x.result === "fail") || y.weight - x.weight), only = intake.run === "checks";
-  await ctx.db.patch(a._id, { checks: JSON.stringify({ score: technical(checks as never), passed: checks.filter((c) => c.result === "pass").length, found: bad.length, first: bad.slice(0, 10).map((c) => ({ title: cut(c.title, 200), detail: cut(c.detail, 500), result: c.result, area: c.area })) }), state: only ? "ready" : "testing", updatedAt: Date.now() });
+  const own = await saying(ctx, a, run._id, "checks"), said = (say: (t: string) => string) => ({ score: technical(checks as never), passed: checks.filter((c) => c.result === "pass").length, found: bad.length, first: bad.slice(0, 10).map((c) => ({ title: cut(say(c.title), 200), detail: cut(say(c.detail), 500), result: c.result, area: c.area })) });
+  await ctx.db.patch(a._id, { checks: JSON.stringify(said((t) => t)), ...(own ? { own: JSON.stringify({ checks: said(own) }), ...(only ? { translated: true } : {}) } : {}), state: only ? "ready" : "testing", updatedAt: Date.now() });
   const now = (await ctx.db.get(a._id))!;
   if (!only) { if (intake.run === "checksFirst") await announce(ctx, team._id, "request.checked", await told(ctx, team, intake, now), a._id); return; }
   await ctx.db.patch(run._id, { deletedAt: Date.now(), updatedAt: Date.now(), command: "cancel" });
@@ -378,22 +404,24 @@ export async function over(ctx: MutationCtx, run: Doc<"runs">) {
   if (run.status !== "finished") return await fails(ctx, a, line(run.headline, 300) ?? "The test stopped.", cost);
   const found = read(await bodyOf(ctx, run))?.analysis, share = a.forgottenAt ? undefined : await shareOf(ctx, run, intake.by);
   if (share && intake.report === "part") { const s = await ctx.db.query("shares").withIndex("by_token", (q) => q.eq("token", share)).unique(); if (s) await ctx.db.patch(s._id, { parts: ["overview"] }); }
-  const problems = found ? worstOf(found.findings).slice(0, 3).map((f) => ({ title: cut(f.title, 200), severity: f.severity, fix: cut(f.recommendation, 600) })) : [];
-  await ctx.db.patch(a._id, { state: "ready", share, updatedAt: Date.now(), result: JSON.stringify({ headline: line(run.headline, 300) ?? null, score: run.score === undefined ? null : Math.round(run.score), grade: run.score === undefined ? null : gradeOf(run.score), visitors: run.done, problems, found: found?.findings.length ?? 0, note: "The visitors are simulated. They are good at finding problems and don’t predict sales." }) });
+  const own = await saying(ctx, a, run._id, "language"), said = (say: (t: string) => string) => ({ headline: line(run.headline && say(run.headline), 300) ?? null, score: run.score === undefined ? null : Math.round(run.score), grade: run.score === undefined ? null : gradeOf(run.score), visitors: run.done, problems: found ? worstOf(found.findings).slice(0, 3).map((f) => ({ title: cut(say(f.title), 200), severity: f.severity, fix: cut(say(f.recommendation), 600) })) : [], found: found?.findings.length ?? 0, note: say("The visitors are simulated. They are good at finding problems and don’t predict sales.") });
+  await ctx.db.patch(a._id, { state: "ready", share, updatedAt: Date.now(), result: JSON.stringify(said((t) => t)), ...(own ? { own: JSON.stringify({ ...(a.own ? (JSON.parse(a.own) as object) : {}), result: said(own) }), translated: true } : {}) });
   await ends(ctx, team, intake, (await ctx.db.get(a._id))!, cost);
 }
 async function ends(ctx: MutationCtx, team: Doc<"teams">, intake: Intake, a: Ask, cost: number) {
   await ctx.db.patch(a._id, { cost });
-  const say = await told(ctx, team, intake, a), checks = say.checks as { score: number | null; first: { title: string; detail: string }[] } | null, result = say.result as { headline: string | null; grade: string | null; score: number | null; problems: { title: string; fix: string }[] } | null;
+  // climbOS's own emails are in English, so what they quote is too. The report's link says what the report is in.
+  const say = await told(ctx, team, intake, a), read = <T>(json: string | undefined) => (json ? (JSON.parse(json) as T) : null), language = a.translated && languages.find((l) => l.id === a.language)?.title, open = language ? `Read the report in ${language}` : "Read the report";
+  const checks = read<{ score: number | null; first: { title: string; detail: string }[] }>(a.checks), result = read<{ headline: string | null; grade: string | null; score: number | null; problems: { title: string; fix: string }[] }>(a.result);
   await announce(ctx, team._id, "request.ready", say, a._id);
   await tellTeam(ctx, team, intake, `An audit of ${cut(a.about, 80)} is ready`, `${who(a)}${a.email && who(a) !== a.email ? ` (${a.email})` : ""}${a.phone ? `, ${a.phone},` : ""} asked for it on ${intake.name}.${result?.headline ? ` ${result.headline}` : ""}`);
   // An app that was disconnected can't write to the people who asked through it, so climbOS does, in the team's name. The same for one that never listened. A connection with a key keeps to its setting.
   if (!a.email || (intake.mails === "own" && (!intake.app || (await listens(ctx, intake, "request.ready"))))) return;
   const from = nameOf(team), items = result ? result.problems.map((x) => [x.title, x.fix] as const) : (checks?.first ?? []).slice(0, 5).map((x) => [x.title, x.detail] as const), intro = result ? `${result.headline ?? "Here is what we found."}` : checks?.first.length ? `We checked ${a.about}. This is what to look at first.` : `We checked ${a.about} and found nothing wrong.`, more = intake.report === "part" ? "Reply to this email and we’ll go through the rest with you." : "";
   const sim = result ? "The visitors in this audit are simulated. They are good at finding problems and don’t predict sales." : "";
-  await send(ctx, a.email, `Your audit of ${cut(a.about, 80)} is ready`, [intro, ...items.map(([t, d], n) => `${n + 1}. ${t}\n${d}`), ...(say.report_url ? [`Read the report: ${say.report_url}`] : []), more, sim, `You get this because you asked ${from} for an audit.`].filter(Boolean).join("\n\n"), {
+  await send(ctx, a.email, `Your audit of ${cut(a.about, 80)} is ready`, [intro, ...items.map(([t, d], n) => `${n + 1}. ${t}\n${d}`), ...(say.report_url ? [`${open}: ${say.report_url}`] : []), more, sim, `You get this because you asked ${from} for an audit.`].filter(Boolean).join("\n\n"), {
     name: from, replyTo: intake.tell.find((t) => !t.key)?.email,
-    html: visitorLetter({ from, color: colorOf(team), title: "Your audit is ready", peek: cut(intro, 120), body: p(intro) + items.map(([t, d], n) => p(`${n + 1}. ${t}`, "font-weight:600;margin-bottom:4px;") + p(d)).join("") + (say.report_url ? button("Read the report", say.report_url) : "") + (more ? p(more) : "") + (sim ? p(sim, "font-size:14px;") : "") + p(`You get this because you asked ${from} for an audit.`, "font-size:14px;") }),
+    html: visitorLetter({ from, color: colorOf(team), title: "Your audit is ready", peek: cut(intro, 120), body: p(intro) + items.map(([t, d], n) => p(`${n + 1}. ${t}`, "font-weight:600;margin-bottom:4px;") + p(d)).join("") + (say.report_url ? button(open, say.report_url) : "") + (more ? p(more) : "") + (sim ? p(sim, "font-size:14px;") : "") + p(`You get this because you asked ${from} for an audit.`, "font-size:14px;") }),
   });
 }
 
@@ -405,7 +433,7 @@ export const asks = internalQuery({
     const { team } = await member(ctx, args.token, args.team, "viewer"), names = new Map((await ctx.db.query("intakes").withIndex("by_team", (q) => q.eq("team", team._id)).take(MOST)).map((x) => [x._id, x.name])), out = [];
     for (const a of await ctx.db.query("asks").withIndex("by_team", (q) => q.eq("team", team._id)).order("desc").take(200)) {
       const run = a.run ? await ctx.db.get(a.run) : null, result = a.result ? (JSON.parse(a.result) as { headline: string | null; grade: string | null; score: number | null }) : null, checks = a.checks ? (JSON.parse(a.checks) as { score: number | null; found: number }) : null;
-      out.push({ id: a._id, connection: names.get(a.intake) ?? null, state: a.state, type: a.type, about: a.about, email: a.email ?? null, name: a.name ?? null, company: a.company ?? null, phone: a.phone ?? null, problem: a.problem ?? null, cost: a.cost, createdAt: a.createdAt, forgotten: a.forgottenAt !== undefined, again: a.state === "failed" && a.input !== undefined, run: run && !run.deletedAt ? run.uuid : null, headline: result?.headline ?? null, grade: result?.grade ?? null, score: result?.score ?? null, checks: checks && { score: checks.score, found: checks.found } });
+      out.push({ id: a._id, connection: names.get(a.intake) ?? null, state: a.state, type: a.type, about: a.about, email: a.email ?? null, name: a.name ?? null, company: a.company ?? null, phone: a.phone ?? null, problem: a.problem ?? null, cost: a.cost, createdAt: a.createdAt, forgotten: a.forgottenAt !== undefined, again: a.state === "failed" && a.input !== undefined, run: run && !run.deletedAt ? run.uuid : null, headline: result?.headline ?? null, grade: result?.grade ?? null, score: result?.score ?? null, checks: checks && { score: checks.score, found: checks.found }, /** What the report was asked for in, when it isn't English, and how many files came along. */ language: a.language ?? null, files: a.files ?? 0 });
     }
     return { asks: out, connections: names.size };
   },
@@ -430,6 +458,7 @@ export const refuse = internalMutation({
   handler: async (ctx, args) => {
     const { a } = await one(ctx, args.token, args.team, args.id);
     if (!["waiting_for_approval", "confirm_email"].includes(a.state)) return fail("invalid", "This audit has started already.");
+    await dropFiles(ctx, a._id);
     await ctx.db.patch(a._id, { state: "refused", secret: undefined, input: undefined, cost: 0, updatedAt: Date.now() });
     return null;
   },
@@ -439,6 +468,7 @@ async function forgetOne(ctx: MutationCtx, a: Ask) {
   if (a.share) { const s = await ctx.db.query("shares").withIndex("by_token", (q) => q.eq("token", a.share!)).unique(); if (s) await ctx.db.delete(s._id); }
   // What was sent to the team's own services says who asked too. One still waiting to be sent goes unsent.
   for (const d of await ctx.db.query("deliveries").withIndex("by_ask", (q) => q.eq("ask", a._id)).take(500)) await ctx.db.delete(d._id);
+  await dropFiles(ctx, a._id);
   await ctx.db.patch(a._id, { email: undefined, name: undefined, company: undefined, phone: undefined, input: undefined, secret: undefined, once: undefined, share: undefined, forgottenAt: Date.now(), ...(a.state === "confirm_email" || a.state === "waiting_for_approval" ? { state: "refused" as const } : {}) });
 }
 export const forget = internalMutation({
