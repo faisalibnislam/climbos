@@ -24,7 +24,7 @@ type Menu = { name: string; items: Item[]; /** Four across, for a short menu. */
 const MENUS: Menu[] = [
   { name: "What you can test", items: [...inGroup("test").filter((p) => !p.waits), ALL] },
   { name: "Who it’s for", items: [...inGroup("for"), SAMPLE], wide: true },
-  { name: "How it works", items: [...pick("/how-it-works", "/people"), SAMPLE, ...pick("/questions", "/docs")] },
+  { name: "How it works", items: [...pick("/how-it-works", "/people", "/marketing-critics"), SAMPLE, ...pick("/questions", "/docs")] },
   { name: "Resources", items: pick("/blog", "/guides", "/checklists", "/tools", "/glossary", "/compare"), more: [{ path: "/blog/what-is-ai-user-testing", name: "What is AI user testing?" }, { path: "/blog/cart-abandonment-reasons", name: "Why carts get abandoned" }, { path: "/blog/how-many-people-usability-test", name: "How many testers you need" }] },
 ];
 /** The resources are drawn with the blog's own objects. */
@@ -94,7 +94,7 @@ export function Header({ open, api, arrived }: { open: boolean; /** Developers m
 
 const COLUMNS: [string, Item[]][] = [
   ["What you can test", [page("/test"), ...inGroup("test")]], ["Who it’s for", inGroup("for")],
-  ["How it works", [...pick("/how-it-works", "/people"), SAMPLE, ...pick("/pricing", "/questions", "/docs")]], ["Resources", pick("/blog", "/guides", "/checklists", "/tools", "/glossary", "/compare")],
+  ["How it works", [...pick("/how-it-works", "/people", "/marketing-critics"), SAMPLE, ...pick("/pricing", "/questions", "/docs")]], ["Resources", pick("/blog", "/guides", "/checklists", "/tools", "/glossary", "/compare")],
 ];
 export function Footer({ api, arrived }: { api: boolean; arrived: Path[] }) {
   const link = "rounded-tiny text-fg-2 hover:text-fg";

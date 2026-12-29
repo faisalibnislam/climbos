@@ -1,6 +1,7 @@
 import "server-only";
-import { creditsOf, PACKS } from "@climbos/cloud/money";
+import { creditsOf, inCredit, PACKS } from "@climbos/cloud/money";
 import { unstable_cache } from "next/cache";
+import { estimateReview } from "@climbos/engine";
 import { rounded } from "@/lib/format";
 import { costsOf } from "@/lib/costs";
 import { siteCost } from "@/lib/more-cost";
@@ -31,3 +32,8 @@ export const prices = unstable_cache(async () => {
 }, ["site-prices-dollars"], { revalidate: 300 });
 /** The same for the works on the pages about videos, sound, writing, ideas and competitors, by page. */
 export const workPrices = unstable_cache(async () => creditRows(await cloud("models.current", {}).catch(() => USUAL), (await cloud("models.listening", {}).catch(() => null))?.model), ["site-prices-works"], { revalidate: 300 });
+/** What four marketing critics are likely to take for one web page of a usual length, as New review says it before the page is read. */
+export const reviewPrice = unstable_cache(async () => {
+  const [use, all] = await Promise.all([cloud("models.current", {}).catch(() => USUAL), packsNow()]), e = estimateReview(use, { seats: 4, letters: 6000, shots: 5 }), credits = Math.ceil(inCredit(e.dollars, e.requests) * 100);
+  return { credits, dollars: dollarsOf(credits, all) };
+}, ["site-price-review"], { revalidate: 300 });
