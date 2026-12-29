@@ -1,4 +1,4 @@
-import { textBlocks, type Check, type Device, type Subject } from "@climbos/engine";
+import { Itself, textBlocks, type Check, type Device, type Subject } from "@climbos/engine";
 import { escape } from "./html.ts";
 import { pictureSize } from "./picture.ts";
 import { sheetHtml } from "./sheet.ts";
@@ -19,11 +19,11 @@ const pageNo = (f: SceneFile) => Number(/^page-(\d+)\.png$/.exec(f.name)?.[1]);
 
 // Every scene's pictures have decoding="sync": WebKit otherwise paints a tall one after the page, and a screenshot taken first is blank there.
 // A plain page: the title someone typed, pasted text drawn as a pasted proposal is, then each file in the order it was added.
-/** The title a person typed. The form names a test by its file or its first line when nobody typed one, and readers would take that for a heading of the page's own. */
-const typedTitle = (subject: Subject) => (subject.fields.named === "no" ? "" : subject.title.trim());
+/** The title a person typed. The form names a test by its file or its first line when nobody typed one, and readers would take that for a heading of the page's own. Nor does the name of an invitation or a fundraiser stand on it. */
+const typedTitle = (subject: Subject) => (subject.type !== "page" || subject.fields.named === "no" ? "" : subject.title.trim());
 export function pageScene(subject: Subject, files: SceneFile[], _device: Device): Scene {
   const { body, out } = drawn(subject, files), title = typedTitle(subject);
-  return { html: shell(title || "Page", `${title && `<h1>${escape(title)}</h1>`}${body}`), files: out };
+  return { html: shell(title || (subject.type === "page" ? "Page" : Itself(subject.type)), `${title && `<h1>${escape(title)}</h1>`}${body}`), files: out };
 }
 /** How much of a page test's files people could see, for the Checks tab and the report's writer, in the words a document has. */
 export function pageChecks(subject: Subject, files: SceneFile[]): Check[] {

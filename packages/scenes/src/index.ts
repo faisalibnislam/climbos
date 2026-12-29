@@ -1,9 +1,10 @@
-import { KINDS, type Asked, type Device, type Kind, type OtherItem, type Shown, type Subject } from "@climbos/engine";
+import { kindOf, type Asked, type Device, type Kind, type OtherItem, type Shown, type Subject } from "@climbos/engine";
 import type { Email } from "@climbos/email";
 import { articleScene } from "./article.ts";
 import { boardScene } from "./board.ts";
 import { feedScene } from "./feed.ts";
 import { inboxScene } from "./inbox.ts";
+import { messageScene } from "./message.ts";
 import { pageScene } from "./page.ts";
 import { paperScene } from "./paper.ts";
 import { typed } from "./picture.ts";
@@ -68,13 +69,15 @@ const DRAWN: Record<Exclude<NonNullable<Kind["scene"]>, "shelf">, (subject: Subj
 export function scene(subject: Subject, given: SceneFile[], device: Device, email?: Email, shown?: Shown, o?: SceneOptions): Scene {
   // Every scene serves a picture under the type its bytes are, not the one its name claims.
   const files = given.map(typed);
-  if (KINDS[subject.type]?.serp) return resultsScene(subject, device, shown);
-  const kind = KINDS[subject.type], own = kind?.scene;
+  // A message and an invitation are met in more ways than one, which their fields say.
+  const kind = kindOf({ subject }), own = kind.scene;
+  if (kind.serp) return resultsScene(subject, device, shown);
   if (own === "shelf") return shelfScene(subject, files, device, o?.place ?? 1, o?.others);
   if (subject.type === "sequence") return seriesScene(subject, files, device, o?.emails ?? [], o?.day);
-  if (own === "paper" && (kind?.rotates || subject.type === "brandVoice")) return paperScene(subject, files, device, sheetsFor(subject, o));
+  if (own === "paper" && (kind.rotates || subject.type === "brandVoice")) return paperScene(subject, files, device, sheetsFor(subject, o));
   if (own) return DRAWN[own](subject, files, device, shown?.turn ?? 0, o?.place ?? 1);
-  const inbox = kind?.inbox;
+  const inbox = kind.inbox;
+  if (subject.type === "message" && !inbox) return messageScene(subject);
   return inbox ? inboxScene(subject, files, device, email ?? plain(subject), inbox, { day: o?.day }) : pageScene(subject, files, device);
 }
 
