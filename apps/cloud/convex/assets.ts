@@ -16,6 +16,8 @@ const READ_AT_START = [...EMAILS, ...DOCS, ...FETCHED_MIMES, "video/quicktime", 
 const ASKED = MOST_MEDIA_FILES;
 const CONFIRM = "Confirm first that you may test this work.", CONFIRM_THERE = "Before a chat app or another program may send a text, confirm once in climbOS, in New test, that you may test the works you add.", MANY = "That’s a lot of files in an hour. Wait a while, then go on.";
 
+/** What a team may have uploaded that no test uses yet, until the daily round removes it. A film is 134 files and about 130 MB. */
+const WAITING = { files: 1000, size: 5_000_000_000 }, WAITS = "Your team added many files that no test uses yet. Start those tests first, or wait a day.";
 /** A place to send one file. Whoever may start a test: members and up, or a key or app with runs:write. */
 export const uploadUrl = internalMutation({
   args: { token: v.string(), team: v.id("teams"), /** It is for one of the many small files made of a film or a recording, which have a limit of their own. */ pieces: v.optional(v.boolean()) },
@@ -23,6 +25,8 @@ export const uploadUrl = internalMutation({
   handler: async (ctx, args) => {
     const { team, user } = await caller(ctx, args.token, args.team, "runs:write");
     if (args.pieces && user && !user.mayTest) fail("invalid", CONFIRM);
+    let size = 0, files = 0;
+    for await (const a of ctx.db.query("assets").withIndex("by_team_linked", (q) => q.eq("team", team._id).eq("linked", false))) if (++files >= WAITING.files || (size += a.size) >= WAITING.size) fail("slow_down", WAITS);
     if (args.pieces) await limit(ctx, `pieces:${team._id}`, 1500, HOUR, MANY); else await limit(ctx, `upload:${team._id}`, 200, HOUR, MANY);
     return await ctx.storage.generateUploadUrl();
   },

@@ -8,6 +8,10 @@ import { isNamed } from "./namedRules";
 
 type Ctx = QueryCtx | MutationCtx;
 const rowOf = (ctx: Ctx, team: Id<"teams">, host: string) => ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host)).unique();
+/** The most projects a team can have a row for, which is what the list of projects reads. What climbOS keeps for itself on a website without a row is left out past it; what a person sets is refused. */
+export const MOST_PROJECTS = 1000;
+export const NO_PROJECTS_LEFT = `A team can have ${MOST_PROJECTS.toLocaleString("en-US")} projects. Delete one you don’t need first.`;
+export const projectsLeft = async (ctx: Ctx, team: Id<"teams">) => MOST_PROJECTS - (await ctx.db.query("projects").withIndex("by_team", (q) => q.eq("team", team)).take(MOST_PROJECTS)).length;
 /** The name of a project that is only a name, or null for a website. */
 export const nameOf = async (ctx: Ctx, team: Id<"teams">, host: string): Promise<string | null> => (isNamed(host) ? ((await rowOf(ctx, team, host))?.name ?? "Deleted project") : null);
 /** The same for many rows at once: each row gets `project`. */

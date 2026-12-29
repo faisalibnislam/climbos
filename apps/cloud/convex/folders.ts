@@ -1,5 +1,5 @@
 // A folder for each client: its tests, its schedules and who gets the reports by email.
-import { budget, some } from "./bodies";
+import { budget, full, some } from "./bodies";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -39,7 +39,7 @@ export const save = internalMutation({
   handler: async (ctx, args) => {
     const { team, user } = await member(ctx, args.token, args.team);
     if (args.id === undefined) {
-      if ((await ctx.db.query("folders").withIndex("by_team", (q) => q.eq("team", team._id)).take(300)).length >= 300) fail("invalid", "A team can have 300 folders.");
+      if (await full(ctx.db.query("folders").withIndex("by_team", (q) => q.eq("team", team._id)), 300)) fail("invalid", "A team can have 300 folders. Delete one you don’t need first.");
       return (await ctx.db.insert("folders", { team: team._id, name: text(args.name ?? "", "The name", 80), send: false, by: user._id, createdAt: Date.now() })) as string;
     }
     const folder = await folderOf(ctx, team._id, args.id);

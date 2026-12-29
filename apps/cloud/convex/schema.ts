@@ -452,7 +452,7 @@ export default defineSchema({
   /** A file a person uploaded for a test (a PDF, a picture). It belongs to a team; it joins its tests when they start, and is removed after a day if no test took it. */
   assets: defineTable({
     team: v.id("teams"), file: v.id("_storage"), name: v.string(), mime: v.string(), size: v.number(), by: v.id("users"), at: v.number(), /** Some test uses it. */ linked: v.boolean(),
-  }).index("by_team", ["team"]).index("by_linked_at", ["linked", "at"]).index("by_file", ["file"]),
+  }).index("by_team", ["team"]).index("by_linked_at", ["linked", "at"]).index("by_team_linked", ["team", "linked"]).index("by_file", ["file"]),
   /** Which tests use which uploaded file. A file with no test after a day is removed; erasing the last test that uses it removes it too. */
   runAssets: defineTable({ run: v.id("runs"), asset: v.id("assets") }).index("by_run", ["run"]).index("by_asset", ["asset"]),
   /** What Google wrote down of one clip, or of a stretch of a link, so it is never paid for twice (listen.ts). Without a `body`, `run` is listening to it until `until`. */
@@ -490,7 +490,7 @@ export default defineSchema({
     /** A built-in group the team removed from its lists. */ hidden: v.optional(v.boolean()),
     /** One line on the customer notes its people were written from. Never the notes themselves. */ basedOn: v.optional(v.string()),
     /** The team's real traffic its people were matched to: shares by country and device, as JSON that fits `fitsTraffic`. */ traffic: v.optional(v.string()),
-  }).index("by_team", ["team", "updatedAt"]).index("by_team_set", ["team", "setId"]),
+  }).index("by_team", ["team", "updatedAt"]).index("by_team_live", ["team", "deletedAt", "updatedAt"]).index("by_team_set", ["team", "setId"]),
 
   /** One client or project: its tests, and who gets the reports by email. */
   folders: defineTable({

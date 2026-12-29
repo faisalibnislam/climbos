@@ -12,6 +12,7 @@ import { dropHints } from "./hints";
 import { fail, normHost } from "./lib";
 import { dropBrief, othersBrief } from "./briefs";
 import { dropReviews, othersReview } from "./reviews";
+import { MOST_PROJECTS, NO_PROJECTS_LEFT, projectsLeft } from "./named";
 import { cleanName, isNamed, MOST_NAME, newKey } from "./namedRules";
 import { dropPanels, forgetMemories, othersPanel } from "./panels";
 import { folderOf } from "./folders";
@@ -26,7 +27,7 @@ import { endIfEmpty } from "./studyEnd";
 
 /** How many of the newest tests the list reads. Older sites with a row are looked up one by one. */
 const RECENT = 300;
-const MOST = 1000;
+const MOST = MOST_PROJECTS;
 export { normHost as norm };
 const graded = (r: Doc<"runs">) => r.status === "finished" && r.score !== undefined && !r.condition;
 /** A grade of the website itself. A page's grade stays on its own test in the list, never in the site's grade or trend. */
@@ -48,14 +49,20 @@ const aboutOf = (tests: Doc<"runs">[]): string | null => (tests.some((r) => !r.s
 async function rowsOf(ctx: QueryCtx | MutationCtx, team: Id<"teams">) {
   return await ctx.db.query("projects").withIndex("by_team", (q) => q.eq("team", team)).take(MOST);
 }
-async function rowOf(ctx: MutationCtx, team: Id<"teams">, host: string) {
+/** How many new rows the team has room for, counted once for one change of many websites. */
+type Rows = { left?: number };
+async function rowIfRoom(ctx: MutationCtx, team: Id<"teams">, host: string, rows: Rows = {}) {
   const found = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host)).unique();
   if (found) return found;
+  rows.left ??= await projectsLeft(ctx, team);
+  if (rows.left-- <= 0) return null;
   return (await ctx.db.get(await ctx.db.insert("projects", { team, host, updatedAt: Date.now() })))!;
 }
-/** Keeps the audiences a site was last tested with, so "Test all audiences" starts the same set. */
+const rowOf = async (ctx: MutationCtx, team: Id<"teams">, host: string, rows?: Rows) => (await rowIfRoom(ctx, team, host, rows)) ?? fail("invalid", NO_PROJECTS_LEFT);
+/** Keeps the audiences a site was last tested with, so "Test all audiences" starts the same set. A test starts without it when the team has no room for another project. */
 export async function remember(ctx: MutationCtx, team: Id<"teams">, host: string, list: { set: string; name: string }[]) {
-  const p = await rowOf(ctx, team, normHost(host));
+  const p = await rowIfRoom(ctx, team, normHost(host));
+  if (!p) return;
   await ctx.db.patch(p._id, { audiences: list.slice(0, MOST_AUDIENCES).map((a) => ({ set: a.set, name: a.name })), updatedAt: Date.now() });
 }
 /** The site's own tests, newest first: not the other side of a comparison. */
@@ -113,7 +120,7 @@ export const named = internalMutation({
     }
     const name = goodName(args.project), rows = await rowsOf(ctx, team._id), found = byName(rows, name);
     if (found) return { host: found.host, name: found.name! };
-    if (rows.length >= MOST) fail("invalid", `A team can have ${MOST} projects. Delete one you don’t need.`);
+    if (rows.length >= MOST) fail("invalid", NO_PROJECTS_LEFT);
     const host = newKey();
     await ctx.db.insert("projects", { team: team._id, host, name, updatedAt: Date.now() });
     return { host, name };
@@ -232,10 +239,10 @@ export const set = internalMutation({
     const { team } = await member(ctx, args.token, args.team), now = Date.now();
     const folder = args.folder ? (await folderOf(ctx, team._id, args.folder))._id : args.folder === null ? null : undefined;
     const schedules = folder === undefined ? [] : await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(300);
-    const piece = newPiece();
+    const piece = newPiece(), room: Rows = {};
     let waits = 0;
     for (const host of cleanHosts(args.hosts)) {
-      const p = await rowOf(ctx, team._id, host), change: Partial<Doc<"projects">> = { updatedAt: now };
+      const p = await rowOf(ctx, team._id, host, room), change: Partial<Doc<"projects">> = { updatedAt: now };
       if (args.pinned !== undefined) change.pinned = args.pinned || undefined;
       if (args.archived !== undefined) change.archivedAt = args.archived ? now : undefined;
       if (folder !== undefined) {
@@ -291,6 +298,7 @@ export const setAudiences = internalMutation({
     if (!host) fail("invalid", "Choose a website first.");
     if (args.audiences.length > MOST_AUDIENCES) fail("invalid", `A site can have up to ${MOST_AUDIENCES} audiences.`);
     const seen = new Set<string>(), list = args.audiences.filter((a) => a.set.trim() && !seen.has(a.set) && seen.add(a.set)).map((a) => ({ set: a.set.slice(0, 64), name: cut(a.name.trim(), 80) || "Visitors" }));
+    await rowOf(ctx, team._id, host);
     await remember(ctx, team._id, host, list);
   },
 });
@@ -299,8 +307,8 @@ export const setAudiences = internalMutation({
 export const reorder = internalMutation({
   args: { token: v.string(), team: v.id("teams"), hosts: hostsArg },
   handler: async (ctx, args) => {
-    const { team } = await member(ctx, args.token, args.team), hosts = [...new Set(args.hosts.map(normHost).filter(Boolean))].slice(0, MOST), now = Date.now();
-    for (const [n, host] of hosts.entries()) { const p = await rowOf(ctx, team._id, host); if (p.order !== n) await ctx.db.patch(p._id, { order: n, updatedAt: now }); }
+    const { team } = await member(ctx, args.token, args.team), hosts = [...new Set(args.hosts.map(normHost).filter(Boolean))].slice(0, MOST), now = Date.now(), room: Rows = {};
+    for (const [n, host] of hosts.entries()) { const p = await rowOf(ctx, team._id, host, room); if (p.order !== n) await ctx.db.patch(p._id, { order: n, updatedAt: now }); }
   },
 });
 

@@ -10,7 +10,7 @@ import { bodyOf } from "./bodies";
 import { fail, normHost } from "./lib";
 import { worstOf } from "./names";
 import { sameAudience } from "./same";
-import { withProject } from "./named";
+import { projectsLeft, withProject } from "./named";
 
 const teamArg = v.union(v.id("teams"), v.null());
 type Found = { id: string; title: string; area: string; severity: string; recommendation: string; visitors: string[]; problem?: string; check?: string };
@@ -45,7 +45,7 @@ export async function openOf(ctx: QueryCtx | MutationCtx, team: Id<"teams">, hos
  */
 export async function recount(ctx: MutationCtx, team: Id<"teams">, host: string) {
   const site = normHost(host), open = await openOf(ctx, team, site), p = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", site)).unique();
-  if (p) { if (p.open !== open) await ctx.db.patch(p._id, { open }); } else if (open) await ctx.db.insert("projects", { team, host: site, open, updatedAt: Date.now() });
+  if (p) { if (p.open !== open) await ctx.db.patch(p._id, { open }); } else if (open && (await projectsLeft(ctx, team)) > 0) await ctx.db.insert("projects", { team, host: site, open, updatedAt: Date.now() });
 }
 /** Rows one step of the filling looks at: a website can have 500 problems, and each of its steps counts every one it finds. */
 const FILLED = { projects: 10, problems: 500 };

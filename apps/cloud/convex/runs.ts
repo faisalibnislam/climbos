@@ -7,7 +7,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { soundSignals } from "./agreement";
 import { leaningsOf } from "./votes";
-import { bodyOf, budget, changeBody, eraseBody, keepBody, some } from "./bodies";
+import { bodyOf, budget, changeBody, eraseBody, full, keepBody, some } from "./bodies";
 import { atLeast, caller, isPlatformOwner, limit, member, membership, person, type Scope } from "./access";
 import { folderOf } from "./folders";
 import { post, selling } from "./credits";
@@ -1164,10 +1164,13 @@ export const sets = internalQuery({
   args: { token: v.string(), team: teamArg },
   handler: async (ctx, args) => {
     const { team } = await caller(ctx, args.token, args.team, "runs:read");
-    const rows = await ctx.db.query("visitorSets").withIndex("by_team", (q) => q.eq("team", team._id)).take(300);
-    return rows.filter((s) => !s.deletedAt).map((s) => ({ id: s.setId, name: s.name, about: s.about ?? "", people: s.people, count: s.count, updatedAt: s.updatedAt, hidden: s.hidden ?? false, basedOn: s.basedOn ?? "", /** Its team's real traffic, as `fitsTraffic` checks it. */ traffic: s.traffic ?? "" }));
+    const rows = await ctx.db.query("visitorSets").withIndex("by_team_live", (q) => q.eq("team", team._id).eq("deletedAt", undefined)).take(300);
+    return rows.map((s) => ({ id: s.setId, name: s.name, about: s.about ?? "", people: s.people, count: s.count, updatedAt: s.updatedAt, hidden: s.hidden ?? false, basedOn: s.basedOn ?? "", /** Its team's real traffic, as `fitsTraffic` checks it. */ traffic: s.traffic ?? "" }));
   },
 });
+/** People one group holds, as the app says and as a test takes. */
+const MOST_IN_GROUP = 50;
+const peopleIn = (json: string): number => { try { const list: unknown = JSON.parse(json); return Array.isArray(list) ? list.length : 0; } catch { return 0; } };
 export const saveSet = internalMutation({
   args: { token: v.string(), team: v.id("teams"), id: v.string(), name: v.string(), about: v.optional(v.string()), people: v.union(v.string(), v.null()), count: v.number(), hidden: v.optional(v.boolean()), basedOn: v.optional(v.string()), traffic: v.optional(v.string()), /** Only when the team has no such group: one that is there stays as it is. */ onlyNew: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
@@ -1178,6 +1181,10 @@ export const saveSet = internalMutation({
     if (!/^[\w-]{1,64}$/.test(args.id) || (args.people?.length ?? 0) > BODY) fail("invalid", "Those visitors can’t be read.");
     const old = await ctx.db.query("visitorSets").withIndex("by_team_set", (q) => q.eq("team", team._id).eq("setId", args.id)).unique();
     if (args.onlyNew && old && !old.deletedAt) return;
+    const held = args.people === null ? 0 : peopleIn(args.people);
+    // One from before this limit stays, and may lose people.
+    if (held > MOST_IN_GROUP && held > (old ? peopleIn(old.people) : 0)) fail("invalid", `A group holds up to ${MOST_IN_GROUP} people.`);
+    if (args.people !== null && (!old || old.deletedAt) && (await full(ctx.db.query("visitorSets").withIndex("by_team_live", (q) => q.eq("team", team._id).eq("deletedAt", undefined)), 100))) fail("invalid", "A team can keep 100 visitor groups. Delete one first.");
     const now = Date.now();
     if (args.about !== undefined && args.about.length > 200) fail("invalid", "Keep the description to 200 characters.");
     // Other people, countries or devices no longer match the traffic, whoever saves them and whatever an old tab still says.
@@ -1190,8 +1197,6 @@ export const saveSet = internalMutation({
       traffic: args.people === null || unlike ? undefined : (args.traffic ?? (old?.deletedAt || (line && line !== old?.basedOn) ? undefined : old?.traffic)) };
     if (old) return void (await ctx.db.patch(old._id, row));
     if (args.people === null) return;
-    const all = await ctx.db.query("visitorSets").withIndex("by_team", (q) => q.eq("team", team._id)).take(300);
-    if (all.filter((s) => !s.deletedAt).length >= 100) fail("invalid", "A team can keep 100 visitor groups. Delete one first.");
     await ctx.db.insert("visitorSets", { team: team._id, setId: args.id, ...row });
   },
 });
