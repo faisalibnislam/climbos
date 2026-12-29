@@ -15,6 +15,7 @@ import { dropReviews, othersReview } from "./reviews";
 import { cleanName, isNamed, MOST_NAME, newKey } from "./namedRules";
 import { dropPanels, forgetMemories, othersPanel } from "./panels";
 import { folderOf } from "./folders";
+import { openOf, recount } from "./problems";
 import { shownPeople } from "./runs";
 import { turnOffFor } from "./schedules";
 import { isNews, landing, later, type Move, moveOf, newestOther, siteGrades } from "./same";
@@ -169,8 +170,9 @@ export const list = internalQuery({
     for (const r of recent) if (!r.side && !r.asked) { const h = normHost(r.host); if (!leaving(meta.get(h), r)) byHost.set(h, [...(byHost.get(h) ?? []), r]); }
     for (const p of rows) if (!byHost.has(p.host)) { const older = (await testsOf(ctx, team._id, p.host, 12, room)).filter((r) => !leaving(p, r)); if (older.length) byHost.set(p.host, older); }
     const folders = new Set((await ctx.db.query("folders").withIndex("by_team", (q) => q.eq("team", team._id)).take(300)).map((f) => f._id as string));
+    // Kept on the project. A website without a row, or with one from before the count was kept, has its own problems counted: none for most.
     const open = new Map<string, number>();
-    for (const p of await ctx.db.query("problems").withIndex("by_state", (q) => q.eq("team", team._id).eq("state", "open")).take(4000)) open.set(normHost(p.host), (open.get(normHost(p.host)) ?? 0) + 1);
+    for (const host of byHost.keys()) open.set(host, meta.get(host)?.open ?? (await openOf(ctx, team._id, host)));
     const next = new Map<string, number>(), watched = new Set<string>();
     for (const s of await ctx.db.query("schedules").withIndex("by_team", (q) => q.eq("team", team._id)).take(300)) if (s.on) { const h = normHost(s.host); next.set(h, Math.min(next.get(h) ?? Infinity, s.nextAt)); if (s.watch) watched.add(h); }
     // When the newest graded test was part of an audience test, the site's grade is that test's combined grade.
@@ -391,6 +393,7 @@ export const removeRest = internalMutation({
     // What someone set since, such as a pin, stays.
     if ([p.pinned, p.order, p.folder, p.archivedAt, p.audiences].every((x) => x === undefined)) await ctx.db.delete(p._id);
     else await ctx.db.patch(p._id, { removedAt: undefined });
+    await recount(ctx, args.team, args.host);
     return null;
   },
 });

@@ -429,6 +429,7 @@ export default defineSchema({
     /** The visitor groups this site is tested with, in order. "Test all audiences" starts them together. */
     audiences: v.optional(v.array(audience)),
     /** The website was deleted then, and its tests from before are being deleted in pieces. Lists leave them out already. */ removedAt: v.optional(v.number()),
+    /** How many of its problems are open (problems.ts). Not there yet on a row from before 2026-12-30: then they are counted. */ open: v.optional(v.number()),
   }).index("by_team", ["team"]).index("by_team_host", ["team", "host"]).index("by_folder", ["folder"]),
 
   /** What a team changed on a website and when, such as "New pricing page". Shown on the grade over time and in Compare. */
