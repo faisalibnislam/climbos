@@ -12,7 +12,7 @@ export const metadata = meta("/docs");
 
 const link = "rounded-tiny text-sage underline underline-offset-2 hover:text-fg";
 /** What is met part by part has a section only while it can be started. */
-const SECTIONS = () => [["keys", "API keys"], ["tests", "Tests"], ["subject", "Emails, ads and documents"], ...(partsOpen() ? [["parts", "Writing, video, sound and ideas"]] : []), ["result", "The result"], ["problems", "Problems and retests"], ["compare", "Comparisons"], ["reports", "Reports and links"], ["errors", "Errors and limits"], ["webhooks", "Webhooks"], ["requests", "Audit requests"], ["mcp", "Chat apps (MCP)"], ["oauth", "Let your users connect"]] as [string, string][];
+const SECTIONS = () => [["keys", "API keys"], ["tests", "Tests"], ["subject", "Emails, ads and documents"], ...(partsOpen() ? [["parts", "Writing, video, sound and ideas"]] : []), ["result", "The result"], ["problems", "Problems and retests"], ["critics", "Marketing critics"], ["compare", "Comparisons"], ["reports", "Reports and links"], ["errors", "Errors and limits"], ["webhooks", "Webhooks"], ["requests", "Audit requests"], ["mcp", "Chat apps (MCP)"], ["oauth", "Let your users connect"]] as [string, string][];
 
 /** Someone signed in whose team is let in reads it before it is public. */
 async function letIn() {
@@ -42,8 +42,8 @@ export default async function Docs() {
 { "credits": 4250, "credits_set_aside": 0 }`}</Code>
           <P>Give each key only what it needs.</P>
           <Table head={["Permission", "Allows"]} rows={[
-            [<C key="a">runs:read</C>, "Reading tests, reports, visitor sets and the balance"],
-            [<C key="a">runs:write</C>, "Starting, pausing, ending, sharing and deleting tests"],
+            [<C key="a">runs:read</C>, "Reading tests, reviews, business briefs, reports, visitor sets and the balance"],
+            [<C key="a">runs:write</C>, "Starting, pausing, ending, sharing and deleting tests and reviews, and writing business briefs"],
             [<C key="a">branding:read</C>, "Reading the team’s branding"],
           ]} />
         </Section>
@@ -180,6 +180,57 @@ export default async function Docs() {
           ]} />
         </Section>
 
+        <Section id="critics" title="Marketing critics">
+          <P>Simulated specialists review one page, one text or one decision. Each answers alone, and then one recommendation is written from all of them. They are separate from tests and know nothing of your visitors.</P>
+          <Code label="Starting a review">{`curl https://climbos.app/api/v1/reviews \\
+  -H "Authorization: Bearer $CLIMBOS_KEY" \\
+  -H "Content-Type: application/json" \\
+  -H "Idempotency-Key: pricing-page-7" \\
+  -d '{ "url": "example.com/pricing", "background": "We sell to small gyms" }'`}</Code>
+          <Table head={["Field", "Meaning"]} rows={[
+            [<><C>url</C>, <C>text</C> or <C>question</C></>, <>What to review. Send exactly one: a public page, up to 20,000 characters of text, or a question of up to 500</>],
+            [<C key="a">form</C>, <>What a <C>text</C> is: <C>email</C>, <C>ad</C>, <C>post</C> or <C>other</C> (the default)</>],
+            [<C key="a">critics</C>, <>Two to six ids from <C>GET /critics</C>. Without them, climbOS picks four that fit</>],
+            [<C key="a">background</C>, "What the critics should know, up to 2,000 characters. Shared reviews don’t show it"],
+            [<C key="a">project</C>, "For a text or a question: the project it belongs to, by name or id. A page belongs to its website"],
+            [<C key="a">use_brief</C>, <><C>false</C> leaves out the project’s business brief, which critics otherwise read</>],
+            [<C key="a">estimate_only</C>, <><C>true</C> starts nothing and returns the credits it would likely take</>],
+          ]} />
+          <P>You get <C>202</C> and the review’s <C>id</C> at once. It takes two or three minutes, so ask for it again until its <C>status</C> is <C>finished</C> or <C>stopped</C>. The same <C>Idempotency-Key</C> always returns the same review.</P>
+          <Code label="The result of a finished review, shortened">{`{ "id": "…", "status": "finished", "used_brief": true,
+  "result": {
+    "do_first": "Say in the headline who it is for",
+    "why": "…",
+    "then": ["Show the price sooner"],
+    "disagreements": [{ "about": "When to show the price",
+      "sides": [{ "critic": "offer", "says": "Right away" },
+                { "critic": "brand", "says": "After the story" }],
+      "settled_by": "Show both to five customers" }],
+    "agree": [{ "what": "…", "critics": ["copy", "offer"] }],
+    "watch": "…",
+    "critics": [{ "id": "copy", "name": "Copy", "verdict": "…",
+      "would_change_first": "…",
+      "points": [{ "kind": "change", "title": "…", "why": "…",
+        "do": "…", "quote": "Innovative solutions", "screen": null }] }] } }`}</Code>
+          <Table head={["Request", "Does"]} rows={[
+            [<C key="a">GET /critics</C>, "Lists the critics and what each looks at"],
+            [<C key="a">GET /reviews</C>, <>Lists reviews, newest first. <C>limit</C> goes up to 100. Add <C>?project=example.com</C> for one project</>],
+            [<C key="a">GET /reviews/:id</C>, "Progress, and the result once it has finished"],
+            [<C key="a">POST /reviews/:id/retry</C>, <>Goes on with one that stopped, asking only the critics who are missing. <C>{"{ \"without_missing\": true }"}</C> finishes with those who answered</>],
+            [<C key="a">GET /reviews/:id/report</C>, <>The review as a page, or as a PDF with <C>?format=pdf</C></>],
+            [<><C>POST</C> or <C>DELETE /reviews/:id/share</C></>, "Makes a public link, or turns it off"],
+            [<C key="a">DELETE /reviews/:id</C>, "Deletes the review for good"],
+          ]} />
+          <P>A project’s <strong className="font-medium">business brief</strong> says what you sell, to whom and why. Critics read it as your word, not as proof.</P>
+          <Table head={["Request", "Does"]} rows={[
+            [<C key="a">GET /briefs</C>, "Lists the projects that have one"],
+            [<C key="a">GET /briefs/example.com</C>, "Every part, the page a drafted line came from, and what the website now says beside your own lines"],
+            [<C key="a">POST /briefs/example.com</C>, <>Replaces the parts you send: <C>{"{ \"parts\": { \"sells\": \"…\" } }"}</C>, up to 600 characters each</>],
+            [<C key="a">POST /briefs/example.com/draft</C>, <>Drafts it from up to five pages of the website. Read the brief again until <C>drafting</C> is <C>false</C>. Takes <C>estimate_only</C> too</>],
+          ]} />
+          <P>The critics are simulations. Their advice is opinion, not a forecast, so say that wherever you show it.</P>
+        </Section>
+
         <Section id="compare" title="Comparisons">
           <P>A test with <C>compare_with</C> becomes two tests with the same <C>comparison.id</C>. Once both are done, read them side by side.</P>
           <Table head={["Request", "Returns"]} rows={[
@@ -266,7 +317,7 @@ export function verify(headers, rawBody, secret) {   // secret: whsec_…
         <Section id="mcp" title="Chat apps (MCP)">
           <P>Add this address to a chat app that supports remote MCP connections. It opens climbOS for you to sign in and choose a team.</P>
           <Code label="The MCP address">https://climbos.app/api/mcp</Code>
-          <P>The app can start, read, pause and end tests, compare two sites, ask visitors questions, follow problems and retest them, list your visitor sets, check your credits and make a report link. It’s told to ask you before it starts a test, raises a limit or shares a report. Disconnect it in Settings whenever you like. You can also send an API key as the bearer token.</P>
+          <P>The app can start, read, pause and end tests, compare two sites, ask visitors questions, follow problems and retest them, list your visitor sets, check your credits and make a report link. It can also ask the marketing critics, read their reviews, and read or write business briefs. It’s told to ask you before it starts a test or a review, raises a limit or shares a report. Disconnect it in Settings whenever you like. You can also send an API key as the bearer token.</P>
         </Section>
 
         <Section id="oauth" title="Let your users connect">

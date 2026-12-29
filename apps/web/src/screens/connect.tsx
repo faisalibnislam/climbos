@@ -9,7 +9,7 @@ import { Logo } from "@/ui/logo";
 import { AppContext, type Me, type Role, type TeamId } from "./app";
 import { Proof } from "./proof";
 
-const words: Record<TestScope, string> = { "runs:read": "Read your tests and reports", "runs:write": "Start, pause and delete tests, using the team’s credit", "branding:read": "Read your branding" };
+const words: Record<TestScope, string> = { "runs:read": "Read your tests, reviews and reports", "runs:write": "Start, change and delete tests and reviews, using the team’s credit", "branding:read": "Read your branding" };
 type Asked = { app: string; client: string; redirect: string; challenge: string; state: string | null; issuer: string };
 
 /** Everything both kinds share: who asks, what for, which team, and going back with the answer. */

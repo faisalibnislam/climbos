@@ -1,0 +1,103 @@
+// Marketing critics and the business brief for programs. The public API and the remote MCP server both run on this. Nobody outside climbOS is told the brief or the private background of a review: only that a brief was read.
+import "server-only";
+import { createHash } from "node:crypto";
+import { BRIEF, CRITICS, CRITICS_NOTE, criticOf, hostOf, MOST_PART, MOST_SEATS, LEAST_SEATS, materialOf, suggestCritics, webAddress, type Advice, type ReviewAsk, type Take, type TextForm } from "@climbos/engine";
+import type { Result } from "@climbos/cloud/client";
+import { DRAFT_AS, draftCost, startDraft } from "./brief";
+import { cloud, CloudError, site } from "./cloud";
+import { reviewAgain, reviewCost, startReview } from "./critics";
+import type { Who } from "./api";
+
+const all = (w: Who) => ({ token: w.token, team: null });
+const bad = (message: string): never => { throw new CloudError("invalid", message); };
+/** Whole credits of an amount where 1 is 100 of them, rounded up. */
+const credits = (n: number) => Math.ceil(Math.round(n * 1e6) / 1e4);
+const named = (id: string) => ({ id, name: criticOf(id)?.title ?? id });
+const STATUS = { new: "running", working: "running", done: "finished", stopped: "stopped" } as const;
+
+type Line = Result<"web", "reviews.list">["reviews"][number];
+const shape = (r: Pick<Line, "uuid" | "title" | "kind" | "host" | "project" | "status" | "seats" | "createdAt"> & { first: string | null; answered: number }) => ({
+  id: r.uuid, name: r.title, kind: r.kind, project: r.host === null ? null : { id: r.host, name: r.project ?? r.host }, status: STATUS[r.status], critics: r.seats.map(named), critics_who_answered: r.answered, /** The first thing to do, once it has finished. */ do_first: r.first,
+  created_at: new Date(r.createdAt).toISOString(), /** For someone signed in to the team. */ url: `${site()}/app/critics/reviews/${r.uuid}`,
+});
+export const critics = () => CRITICS.map((c) => ({ id: c.id, name: c.title, looks_at: c.lens }));
+
+export async function list(w: Who, o: { limit: number; project?: string }) {
+  const host = o.project === undefined ? null : await hostNamed(w, o.project);
+  return (await cloud("reviews.list", all(w))).reviews.filter((r) => host === null || r.host === host).slice(0, o.limit).map(shape);
+}
+export async function get(w: Who, uuid: string) {
+  const r = await cloud("reviews.get", { ...all(w), uuid }), advice = r.advice ? (JSON.parse(r.advice) as Advice) : null, takes = r.takes.map((t) => JSON.parse(t.body) as Take), ask = JSON.parse(r.ask) as ReviewAsk;
+  return {
+    ...shape({ ...r, first: advice?.do_first ?? null, answered: takes.length }), /** What was reviewed: the page, or the words. */ reviewed: ask.kind === "page" ? ask.url : ask.kind === "text" ? ask.text : ask.question, used_brief: Boolean(ask.brief), stopped_because: r.status === "stopped" ? r.error : null,
+    result: r.status !== "done" || !advice ? null : {
+      do_first: advice.do_first, why: advice.why, then: advice.next, disagreements: advice.disagreements.map((d) => ({ about: d.topic, sides: [d.first, d.second], settled_by: d.settles })), agree: advice.agree, watch: advice.watch || null,
+      critics: takes.map(({ critic, verdict, first, points }) => ({ ...named(critic), verdict, would_change_first: first, points: points.map((p) => ({ ...p, quote: p.quote || null, screen: p.screen || null })) })), note: CRITICS_NOTE,
+    },
+  };
+}
+
+/** What the API and chat apps send to start a review. */
+export type AskReview = { url?: unknown; text?: unknown; form?: unknown; question?: unknown; background?: unknown; critics?: unknown; project?: unknown; use_brief?: unknown; estimate_only?: unknown };
+const FORMS: TextForm[] = ["email", "ad", "post", "other"];
+/** The same key makes the same review. Its id comes from the key and the team, so nothing has to be kept for it. */
+const idFor = (team: string, key: string) => { const h = createHash("sha256").update(`review:${team}:${key}`).digest("hex"); return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`; };
+const yesNo = (v: unknown, name: string) => { if (v !== undefined && typeof v !== "boolean") bad(`${name}: use true or false.`); return v as boolean | undefined; };
+function readAsk(b: AskReview): ReviewAsk {
+  const has = [b.url, b.text, b.question].filter((x) => x !== undefined && x !== null);
+  if (has.length !== 1 || typeof has[0] !== "string") return bad("Send one of url, text or question.");
+  const about = b.background === undefined ? {} : typeof b.background === "string" ? { about: b.background } : bad("background: send text.");
+  if (typeof b.url === "string") return { kind: "page", url: webAddress(b.url) ?? b.url, ...about };
+  if (typeof b.question === "string") return { kind: "question", question: b.question, ...about };
+  const form = b.form ?? "other"; if (!FORMS.includes(form as TextForm)) bad("form: use email, ad, post or other.");
+  return { kind: "text", form: form as TextForm, text: String(b.text), ...about };
+}
+export async function start(w: Who, b: AskReview, key?: string) {
+  const estimate = yesNo(b.estimate_only, "estimate_only"), brief = yesNo(b.use_brief, "use_brief"), ask = readAsk(b), wrong = () => bad(`critics: use ${LEAST_SEATS} to ${MOST_SEATS} of ${CRITICS.map((c) => c.id).join(", ")}.`);
+  const seats = b.critics === undefined ? suggestCritics(ask) : Array.isArray(b.critics) ? b.critics.map(String) : wrong();
+  if (seats.length < LEAST_SEATS || seats.length > MOST_SEATS || new Set(seats).size !== seats.length || seats.some((s) => !criticOf(s))) wrong();
+  if (b.project !== undefined && typeof b.project !== "string") bad("project: send a name or an id.");
+  const { team } = await cloud("models.ofTeam", all(w));
+  if (estimate) return { started: false as const, estimate: { credits: credits(await reviewCost(w.token, { team: null, seats: seats.length, letters: (ask.kind === "page" ? 0 : materialOf(ask).text.length) + (ask.about?.length ?? 0), page: ask.kind === "page" })) } };
+  const { uuid } = await startReview(w.token, { team: null, uuid: key ? idFor(team, key.slice(0, 200)) : crypto.randomUUID(), ask, seats, ...(b.project ? { project: b.project as string } : {}), ...(brief === undefined ? {} : { brief }) });
+  return await get(w, uuid);
+}
+export async function retry(w: Who, uuid: string, without?: unknown) { await reviewAgain(w.token, { team: null, uuid, without: yesNo(without, "without_missing") }); return await get(w, uuid); }
+export async function share(w: Who, uuid: string) { const s = await cloud("reviews.share", { ...all(w), uuid, on: true }); return { url: s.host ? `https://${s.host}/${s.share}` : `${site()}/r/${s.share}` }; }
+export const unshare = async (w: Who, uuid: string) => { await cloud("reviews.share", { ...all(w), uuid, on: false }); };
+export const remove = async (w: Who, uuid: string) => { await cloud("reviews.remove", { ...all(w), uuid }); };
+
+// The business brief
+
+/** The key of a project from its key, its website or its name. A name nobody used is said, and makes nothing. */
+async function hostNamed(w: Who, project: string): Promise<string> {
+  const p = project.trim();
+  if (/^~[a-z0-9]{12}$/.test(p)) return p;
+  const { names } = await cloud("projects.names", all(w)), found = names.find((n) => n.name.toLowerCase() === p.toLowerCase());
+  if (found) return found.host;
+  const url = /^[^\s]+\.[^\s]+$/.test(p) ? webAddress(p) : null;
+  return url ? hostOf(url).replace(/^www\./, "") : bad("project: use a website or the name of one of your projects.");
+}
+export const briefs = async (w: Who) => (await cloud("briefs.list", all(w))).map((b) => ({ id: b.host, name: b.name }));
+export async function brief(w: Who, project: string) {
+  const host = await hostNamed(w, project), b = await cloud("briefs.get", { ...all(w), host });
+  return {
+    project: host, updated_at: b.updatedAt && new Date(b.updatedAt).toISOString(), /** Its website is being read for a draft. */ drafting: b.drafting, last_draft_failed: b.error, has_website: b.website,
+    parts: Object.fromEntries(BRIEF.map((p) => { const l = b.brief[p.id]; return [p.id, { title: p.title, what_belongs_here: p.asks, text: l?.text ?? "", from: l?.from ?? null, website_now_says: l?.suggested ? { text: l.suggested.text, from: l.suggested.from } : null }]; })),
+  };
+}
+export async function write(w: Who, project: string, parts: unknown) {
+  const given = parts && typeof parts === "object" && !Array.isArray(parts) ? Object.entries(parts) : [], ids = BRIEF.map((p) => p.id as string);
+  if (!given.length || given.some(([k, v]) => !ids.includes(k) || typeof v !== "string")) bad(`parts: send the text of one or more of ${ids.join(", ")}.`);
+  // All of it is looked at first, so that nothing is half written.
+  if (given.some(([, v]) => (v as string).trim().length > MOST_PART)) bad(`Keep each part to ${MOST_PART} letters.`);
+  const host = await hostNamed(w, project);
+  for (const [part, text] of given) await cloud("briefs.type", { ...all(w), host, part, text: text as string });
+  return await brief(w, host);
+}
+export async function draft(w: Who, project: string, estimateOnly?: unknown) {
+  const host = await hostNamed(w, project);
+  if (yesNo(estimateOnly, "estimate_only")) return { started: false as const, estimate: { credits: credits(await draftCost(w.token, null)) } };
+  await startDraft(w.token, { team: null, host });
+  return { ...(await brief(w, host)), drafting: true, note: DRAFT_AS };
+}

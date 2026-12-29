@@ -535,14 +535,14 @@ export default defineSchema({
   reviews: defineTable({
     team: v.id("teams"), uuid: v.string(), title: v.string(), kind: reviewKind, /** The project it belongs to, if any. */ host: v.optional(v.string()), seats: v.array(v.string()),
     status: v.union(v.literal("new"), v.literal("working"), v.literal("done"), v.literal("stopped")), /** Who runs it now, and until when nobody else may. */ hold: v.optional(v.object({ id: v.string(), until: v.number() })), error: v.optional(v.string()),
-    answered: v.number(), /** What to do first, for the list. */ first: v.optional(v.string()), by: v.id("users"), createdAt: v.number(), doneAt: v.optional(v.number()), /** Its link, while it is shared, and since when. */ share: v.optional(v.string()), sharedAt: v.optional(v.number()),
+    answered: v.number(), /** What to do first, for the list. */ first: v.optional(v.string()), /** Nobody when an API key made it. */ by: v.optional(v.id("users")), createdAt: v.number(), doneAt: v.optional(v.number()), /** Its link, while it is shared, and since when. */ share: v.optional(v.string()), sharedAt: v.optional(v.number()),
   }).index("by_uuid", ["uuid"]).index("by_team", ["team", "createdAt"]).index("by_site", ["team", "host", "createdAt"]).index("by_share", ["share"]),
   /** "ask", "material", "take:<critic>" and "advice", each as JSON. */
   reviewParts: defineTable({ review: v.id("reviews"), key: v.string(), body: v.string() }).index("by_review", ["review", "key"]),
   reviewShots: defineTable({ review: v.id("reviews"), name: v.string(), file: v.id("_storage") }).index("by_review", ["review"]).index("by_file", ["file"]),
 
   /** The business brief of a project, its parts as JSON (`Brief` in the engine). `hold` is whoever drafts it from the website now. */
-  briefs: defineTable({ team: v.id("teams"), host: v.string(), body: v.string(), by: v.id("users"), updatedAt: v.number(), draftedAt: v.optional(v.number()), hold: v.optional(v.object({ id: v.string(), until: v.number() })) }).index("by_team_host", ["team", "host"]),
+  briefs: defineTable({ team: v.id("teams"), host: v.string(), body: v.string(), by: v.optional(v.id("users")), updatedAt: v.number(), draftedAt: v.optional(v.number()), error: v.optional(v.string()), hold: v.optional(v.object({ id: v.string(), until: v.number() })) }).index("by_team_host", ["team", "host"]),
 
   shares: defineTable({ team: v.id("teams"), run: v.id("runs"), token: v.string(), by: v.optional(v.id("users")), createdAt: v.number(), /** A link to the combined report of a study; `run` is its first test. */ study: v.optional(v.string()),
     /** The report parts the link shows (see REPORT_PARTS in the engine). All of them when missing. */ parts: v.optional(v.array(v.string())), /** Of a battle: competitors are called “Competitor A” on the page, and no picture of them is shown. */ hidesNames: v.optional(v.boolean()) })

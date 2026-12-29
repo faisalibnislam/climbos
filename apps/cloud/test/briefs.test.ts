@@ -20,6 +20,7 @@ async function join(t: T, email: string, o: { into?: Who; role?: "admin" | "memb
     await c.db.insert("sessions", { hash, user, stage: "full", client: "web", device: "Test", createdAt: 1, seenAt: 1, provedAt: NOW, expiresAt: NOW * 2 });
     if (o.into) { await c.db.insert("members", { team: o.into.team, user, role: o.role ?? "member", joinedAt: 1 }); return { token, user, team: o.into.team }; }
     const team = await createTeam(c, user, email);
+    if (o.closed && !(await c.db.query("settings").first())) await c.db.insert("settings", { doors: { critics: false }, by: user, updatedAt: 1 });
     if (!o.closed) await c.db.patch(team, { doors: { critics: true } });
     await post(c, { team, ref: `grant:${email}`, kind: "grant", amount: 10 * DOLLAR, note: "test" });
     return { token, user, team };
@@ -70,6 +71,10 @@ describe("a draft", () => {
   test("that fails changes nothing and frees the place", async () => {
     const t = start(), ann = await join(t, "ann@x.test"); await t.mutation(i.briefs.type, { ...at(ann), part: "sells", text: "Rings" }); await t.mutation(i.briefs.begin, { ...at(ann), hold: "h1" }); await t.mutation(i.briefs.release, { ...at(ann), hold: "h1" });
     expect(await t.query(i.briefs.get, at(ann))).toMatchObject({ brief: { sells: { text: "Rings", by: "person" } }, drafting: false, drafted: false }); expect(await t.mutation(i.briefs.begin, { ...at(ann), hold: "h2" })).toBe(true);
+  });
+  test("that failed says why to whoever asks later, until the next one begins", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), why = async () => (await t.query(i.briefs.get, at(ann))).error; await t.mutation(i.briefs.begin, { ...at(ann), hold: "h1" }); await t.mutation(i.briefs.release, { ...at(ann), hold: "h1", error: "The page didn’t open." });
+    expect(await why()).toBe("The page didn’t open."); await t.mutation(i.briefs.begin, { ...at(ann), hold: "h2" }); expect(await why()).toBeNull();
   });
   test("needs a website, credit and a member", async () => {
     const t = start(), ann = await join(t, "ann@x.test"), vic = await join(t, "vic@x.test", { into: ann, role: "viewer" }), { host } = await t.mutation(i.projects.named, { token: ann.token, team: ann.team, project: "Job search" });

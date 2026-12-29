@@ -6,8 +6,11 @@ import { exportHtml, exportPair, pdfOf, reportResponse } from "@/server/report";
 import { readable } from "@/server/tests";
 import { lost } from "@/server/lost";
 import * as intake from "@/server/intake";
+import * as critics from "@/server/critics-api";
+import { exportReview } from "@/server/critics";
 
-export const maxDuration = 120;
+/** The critics go on after the answer, within the same time. */
+export const maxDuration = 300;
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
 const nothing = (): never => { throw new CloudError("not_found", "Nothing here. See https://climbos.app/docs."); };
 /** The body as named fields. `none`: it may be left out. */
@@ -60,6 +63,29 @@ async function answer(request: Request, path: string[]): Promise<Response> {
       return json(await api.control(who, id, command, api.limitFrom(await bodyOf(request, true))));
     }
   }
+  if (kind === "reviews" && !id) {
+    if (m === "GET") return json({ data: await critics.list(who, { limit: Math.min(100, Math.max(1, Number(q.get("limit")) || 20)), project: q.get("project") ?? undefined }) });
+    if (m === "POST") { const made = await critics.start(who, await bodyOf(request), request.headers.get("idempotency-key") ?? undefined); return json(made, "started" in made ? 200 : 202); }
+  }
+  if (kind === "reviews" && id && !action) {
+    if (m === "GET") return json(await critics.get(who, id));
+    if (m === "DELETE") { await critics.remove(who, id); return new Response(null, { status: 204 }); }
+  }
+  if (kind === "reviews" && id && action) {
+    if (action === "retry" && m === "POST") return json(await critics.retry(who, id, (await bodyOf(request, true)).without_missing), 202);
+    if (action === "share" && m === "POST") return json(await critics.share(who, id));
+    if (action === "share" && m === "DELETE") { await critics.unshare(who, id); return new Response(null, { status: 204 }); }
+    if (action === "report" && m === "GET") {
+      const format = q.get("format") ?? "html";
+      if (format !== "html" && format !== "pdf") throw new CloudError("invalid", "format: use html or pdf.");
+      const { html, title } = await exportReview({ token, team: null }, id, { pdf: format === "pdf" });
+      return reportResponse(format === "pdf" ? await pdfOf(html) : html, title, format, "review");
+    }
+  }
+  if (kind === "briefs" && !id && m === "GET") return json({ data: await critics.briefs(who) });
+  if (kind === "briefs" && id && !action && m === "GET") return json(await critics.brief(who, id));
+  if (kind === "briefs" && id && !action && m === "POST") return json(await critics.write(who, id, (await bodyOf(request)).parts));
+  if (kind === "briefs" && id && action === "draft" && m === "POST") { const made = await critics.draft(who, id, (await bodyOf(request, true)).estimate_only); return json(made, "started" in made ? 200 : 202); }
   if (kind === "comparisons" && id && m === "GET") {
     if (!action) return json(await api.compare(who, id));
     if (action === "report") { const { html, host } = await exportPair({ token, team: null }, id), format = q.get("format") === "pdf" ? "pdf" : "html"; return reportResponse(format === "pdf" ? await pdfOf(html) : html, host, format); }
@@ -83,6 +109,7 @@ async function answer(request: Request, path: string[]): Promise<Response> {
   if (path.length === 1 && m === "GET") {
     if (kind === "me") return json(await api.me(who));
     if (kind === "credit") return json(await api.balance(who));
+    if (kind === "critics") return json({ data: critics.critics() });
     if (kind === "works") return json({ data: await api.works(who) });
     if (kind === "visitor-sets") return json({ data: await api.sets(who) });
     if (kind === "branding") return json(await api.branding(who));

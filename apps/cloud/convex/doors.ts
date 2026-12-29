@@ -1,4 +1,4 @@
-// Who may use the API, the MCP server and the marketing critics: nobody until climbOS's owner opens them, for one team or for every team.
+// Who may use the API and the MCP server: nobody until climbOS's owner opens them, for one team or for every team. Marketing critics is open to all until they close it.
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -10,8 +10,8 @@ export const door = v.union(v.literal("api"), v.literal("mcp"), v.literal("criti
 export type Door = "api" | "mcp" | "critics";
 export type Doors = Record<Door, boolean>;
 const NAME: Record<Door, string> = { api: "API", mcp: "MCP server", critics: "marketing critics" };
-/** The main switches. All are off until someone turns them on. */
-export async function mainDoors(ctx: Ctx): Promise<Doors> { const all = (await ctx.db.query("settings").first())?.doors; return { api: all?.api === true, mcp: all?.mcp === true, critics: all?.critics === true }; }
+/** The main switches. The API and the MCP server are off until someone turns them on. Marketing critics is a part of climbOS like any other, so it is on until someone turns it off. */
+export async function mainDoors(ctx: Ctx): Promise<Doors> { const all = (await ctx.db.query("settings").first())?.doors; return { api: all?.api === true, mcp: all?.mcp === true, critics: all?.critics !== false }; }
 /** What this team may use: what is open to everyone, and what is open to it. */
 export async function doorsOf(ctx: Ctx, team: Doc<"teams">): Promise<Doors> { const all = await mainDoors(ctx); return { api: all.api || team.doors?.api === true, mcp: all.mcp || team.doors?.mcp === true, critics: all.critics || team.doors?.critics === true }; }
 /** Refuses a team that hasn't been let in. Its keys stay, and work once it is. */

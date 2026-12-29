@@ -3,7 +3,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { atLeast, limit, member, type Role } from "./access";
+import { atLeast, caller, limit, member, membership, type Role, type Scope } from "./access";
 import { dropBrief, othersBrief } from "./briefs";
 import { doorsOf } from "./doors";
 import { fail, HOUR, MINUTE, normHost, randomToken, text } from "./lib";
@@ -23,26 +23,41 @@ const MOST = 6, LEAST = 2;
 const MOST_ASK = 60_000, MOST_BODY = 200_000, AN_HOUR = 60, LISTED = 200;
 export const CLOSED = "Marketing critics isn’t open for this team yet.";
 
+type Team = Id<"teams"> | null;
+/** A person, an API key or a connected app of a team, and the role it has here. A key is made by an admin and can do as much. A program sends no team: its token has one. */
+async function someone(ctx: Ctx, token: string, team: Team, least: Role, scope: Scope): Promise<{ team: Doc<"teams">; user?: Doc<"users">; role: Role }> {
+  if (token.startsWith("cos_rq_")) fail("forbidden", "An audit request can’t do this.");
+  if (token.startsWith("cos_")) {
+    const c = await caller(ctx, token, team, scope, least);
+    return { team: c.team, user: c.user, role: c.user ? (await membership(ctx, c.user._id, c.team._id))!.role : "admin" };
+  }
+  if (!team) return fail("invalid", "Choose a team.");
+  return await member(ctx, token, team, least);
+}
+const needs = (least: Role): Scope => (least === "viewer" ? "runs:read" : "runs:write");
 /** Someone of a team that has the tool. */
-export async function within(ctx: Ctx, token: string, team: Id<"teams">, least: Role = "member") {
-  const m = await member(ctx, token, team, least);
+export async function within(ctx: Ctx, token: string, team: Team, least: Role = "member", scope = needs(least)) {
+  const m = await someone(ctx, token, team, least, scope);
   if (!(await doorsOf(ctx, m.team)).critics) fail("forbidden", CLOSED);
   return m;
 }
-const which = { token: v.string(), team: v.id("teams"), uuid: v.string() };
-async function found(ctx: Ctx, args: { token: string; team: Id<"teams">; uuid: string }, least: Role = "member") {
-  const m = await within(ctx, args.token, args.team, least), r = await ctx.db.query("reviews").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
+/** Whether this one may delete what `by` made: their own, or anything for an admin. */
+const mayDelete = (m: { user?: Doc<"users">; role: Role }, by: Id<"users"> | undefined) => atLeast(m.role, "admin") || (by !== undefined && by === m.user?._id);
+export const teamOrNone = v.union(v.id("teams"), v.null());
+const which = { token: v.string(), team: teamOrNone, uuid: v.string() };
+async function found(ctx: Ctx, args: { token: string; team: Team; uuid: string }, least: Role = "member", scope = needs(least)) {
+  const m = await within(ctx, args.token, args.team, least, scope), r = await ctx.db.query("reviews").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
   if (!r || r.team !== m.team._id) fail("not_found", "That review doesn’t exist.");
   return { ...m, r };
 }
 /** A review of the team, whether or not it still has the tool. */
-async function owned(ctx: Ctx, args: { token: string; team: Id<"teams">; uuid: string }, least: Role = "member") {
-  const m = await member(ctx, args.token, args.team, least), r = await ctx.db.query("reviews").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
+async function owned(ctx: Ctx, args: { token: string; team: Team; uuid: string }, least: Role = "member", scope = needs(least)) {
+  const m = await someone(ctx, args.token, args.team, least, scope), r = await ctx.db.query("reviews").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
   if (!r || r.team !== m.team._id) fail("not_found", "That review doesn’t exist.");
   return { ...m, r };
 }
 /** The review, for whoever is running it now. */
-async function held(ctx: MutationCtx, args: { token: string; team: Id<"teams">; uuid: string; hold: string }) {
+async function held(ctx: MutationCtx, args: { token: string; team: Team; uuid: string; hold: string }) {
   const f = await found(ctx, args);
   if (f.r.status !== "working" || f.r.hold?.id !== args.hold) fail("gone", "This review is being run by someone else now.");
   return f;
@@ -69,7 +84,7 @@ export const create = internalMutation({
     if (!/^[\w-]{16,64}$/.test(args.uuid) || !seatsOk(args.seats) || args.ask.length > MOST_ASK) fail("invalid", "That review can’t be started.");
     if (args.host !== undefined) { if (args.host.length > 253) fail("invalid", "That review can’t be started."); await mustExist(ctx, team._id, args.host); }
     await limit(ctx, `reviews:${team._id}`, AN_HOUR, HOUR, `This team has started ${AN_HOUR} reviews in the last hour. Try again later.`);
-    const review = await ctx.db.insert("reviews", { team: team._id, uuid: args.uuid, title: text(args.title.replace(/\s+/g, " "), "The name", 120), kind: args.kind, seats: args.seats, status: "new", answered: 0, by: user._id, createdAt: Date.now(), ...(args.host ? { host: args.host } : {}) });
+    const review = await ctx.db.insert("reviews", { team: team._id, uuid: args.uuid, title: text(args.title.replace(/\s+/g, " "), "The name", 120), kind: args.kind, seats: args.seats, status: "new", answered: 0, by: user?._id, createdAt: Date.now(), ...(args.host ? { host: args.host } : {}) });
     await ctx.db.insert("reviewParts", { review, key: "ask", body: args.ask });
     return null;
   },
@@ -80,7 +95,7 @@ export const claim = internalMutation({
   handler: async (ctx, args) => {
     const { r, team, user } = await found(ctx, args), now = Date.now();
     if (r.status === "done" || statusOf(r) === "working") return false;
-    await hasRoom(ctx, team, user._id, 0);
+    await hasRoom(ctx, team, user?._id, 0);
     await ctx.db.patch(r._id, { status: "working", hold: { id: args.hold, until: now + HELD }, error: undefined });
     return true;
   },
@@ -134,17 +149,17 @@ async function whole(ctx: Ctx, r: Review) {
 export const get = internalQuery({
   args: which,
   handler: async (ctx, args) => {
-    const { r, team, user, role } = await found(ctx, args, "viewer"), by = await ctx.db.get(r.by);
-    return { ...(await whole(ctx, r)), uuid: r.uuid, host: r.host ?? null, project: r.host ? await calledIn(ctx, team._id, r.host) : null, status: statusOf(r), error: r.error ?? null, by: by?.name || by?.email || null, share: r.share ? { share: r.share, host: team.domain?.verified ? team.domain.host : null } : null, mayDelete: r.by === user._id || atLeast(role, "admin") };
+    const f = await found(ctx, args, "viewer"), { r, team } = f, by = r.by ? await ctx.db.get(r.by) : null;
+    return { ...(await whole(ctx, r)), uuid: r.uuid, host: r.host ?? null, project: r.host ? await calledIn(ctx, team._id, r.host) : null, status: statusOf(r), error: r.error ?? null, by: by?.name || by?.email || null, share: r.share ? { share: r.share, host: team.domain?.verified ? team.domain.host : null } : null, mayDelete: mayDelete(f, r.by) };
   },
 });
 export const list = internalQuery({
-  args: { token: v.string(), team: v.id("teams") },
+  args: { token: v.string(), team: teamOrNone },
   handler: async (ctx, args) => {
-    const { team, user, role } = await within(ctx, args.token, args.team, "viewer"), rows = await ctx.db.query("reviews").withIndex("by_team", (q) => q.eq("team", team._id)).order("desc").take(LISTED + 1);
+    const m = await within(ctx, args.token, args.team, "viewer"), { team } = m, rows = await ctx.db.query("reviews").withIndex("by_team", (q) => q.eq("team", team._id)).order("desc").take(LISTED + 1);
     const called = await calledAll(ctx, team._id, rows.flatMap((r) => r.host ?? [])), people = new Map<string, string>();
-    for (const r of rows) if (!people.has(r.by)) { const u = await ctx.db.get(r.by); people.set(r.by, u?.name || u?.email || ""); }
-    return { more: rows.length > LISTED, reviews: rows.slice(0, LISTED).map((r) => ({ uuid: r.uuid, title: r.title, kind: r.kind, host: r.host ?? null, project: r.host ? called(r.host) : null, status: statusOf(r), seats: r.seats, answered: r.answered, first: r.first ?? null, by: people.get(r.by) || null, createdAt: r.createdAt, mayDelete: r.by === user._id || atLeast(role, "admin") })) };
+    for (const r of rows) if (r.by && !people.has(r.by)) { const u = await ctx.db.get(r.by); people.set(r.by, u?.name || u?.email || ""); }
+    return { more: rows.length > LISTED, reviews: rows.slice(0, LISTED).map((r) => ({ uuid: r.uuid, title: r.title, kind: r.kind, host: r.host ?? null, project: r.host ? called(r.host) : null, status: statusOf(r), seats: r.seats, answered: r.answered, first: r.first ?? null, by: (r.by && people.get(r.by)) || null, createdAt: r.createdAt, mayDelete: mayDelete(m, r.by) })) };
   },
 });
 export const image = internalQuery({
@@ -157,7 +172,7 @@ export const rename = internalMutation({ args: { ...which, title: v.string() }, 
 /** Even when the tool is closed for the team again: what it made is still its own to delete. */
 export const remove = internalMutation({
   args: which, returns: v.null(),
-  handler: async (ctx, args) => { const { r, user, role } = await owned(ctx, args); if (r.by !== user._id && !atLeast(role, "admin")) fail("forbidden", "Someone else made this review. Ask the owner or an admin to delete it."); await erase(ctx, r); return null; },
+  handler: async (ctx, args) => { const f = await owned(ctx, args), { r } = f; if (!mayDelete(f, r.by)) fail("forbidden", "Someone else made this review. Ask the owner or an admin to delete it."); await erase(ctx, r); return null; },
 });
 /** Deletes a project's reviews and its business brief. Its visitor tests stay, and so does the project while it has any. */
 export const removeSite = internalMutation({
@@ -175,7 +190,7 @@ export const share = internalMutation({
   args: { ...which, on: v.boolean() }, returns: v.object({ share: v.union(v.string(), v.null()), host: v.union(v.string(), v.null()) }),
   handler: async (ctx, args) => {
     // Turning a link off works for a team that no longer has the tool.
-    const { r, team } = args.on ? await found(ctx, args, "viewer") : await owned(ctx, args, "viewer"), host = team.domain?.verified ? team.domain.host : null;
+    const { r, team } = args.on ? await found(ctx, args, "viewer", "runs:write") : await owned(ctx, args, "viewer", "runs:write"), host = team.domain?.verified ? team.domain.host : null;
     if (args.on && r.status !== "done") fail("invalid", "Share the review when it is done.");
     const token = args.on ? r.share ?? randomToken(24) : undefined;
     if (token !== r.share) await ctx.db.patch(r._id, { share: token, sharedAt: token ? Date.now() : undefined });

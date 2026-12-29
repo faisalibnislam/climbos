@@ -21,6 +21,7 @@ async function join(t: T, email: string, o: { staff?: boolean; into?: Who; role?
     await c.db.insert("sessions", { hash, user, stage: "full", client: "web", device: "Test", createdAt: 1, seenAt: 1, provedAt: NOW, expiresAt: NOW * 2 });
     if (o.into) { await c.db.insert("members", { team: o.into.team, user, role: o.role ?? "member", joinedAt: 1 }); return { token, user, team: o.into.team }; }
     const team = await createTeam(c, user, email);
+    if (o.closed && !(await c.db.query("settings").first())) await c.db.insert("settings", { doors: { critics: false }, by: user, updatedAt: 1 });
     if (!o.closed) await c.db.patch(team, { doors: { critics: true } });
     await post(c, { team, ref: `grant:${email}`, kind: "grant", amount: 10 * DOLLAR, note: "test" });
     return { token, user, team };
@@ -44,7 +45,11 @@ async function done(t: T, who: Who, more: object = {}) {
 const CLOSED = "forbidden: Marketing critics isn’t open for this team yet.";
 
 describe("the switch", () => {
-  test("closed at first: nothing can be read or made, and people aren't shown the tool", async () => {
+  test("open to every team, unless climbOS's owner closes it", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"); await t.run((c) => c.db.patch(ann.team, { doors: undefined }));
+    expect(await said(t.query(i.reviews.list, at(ann)))).toBe("ok"); expect(await t.query(i.auth.me, { token: ann.token })).toMatchObject({ teams: [{ tools: ["critics"] }] });
+  });
+  test("closed: nothing can be read or made, and people aren't shown the tool", async () => {
     const t = start(), ann = await join(t, "ann@x.test", { closed: true });
     expect(await said(t.query(i.reviews.list, at(ann)))).toBe(CLOSED); expect(await said(t.mutation(i.reviews.create, { ...at(ann), ...ask() }))).toBe(CLOSED);
     expect(await t.query(i.auth.me, { token: ann.token })).toMatchObject({ teams: [{ tools: [] }] });
@@ -61,7 +66,7 @@ describe("the switch", () => {
   });
   test("turned off again, a review can't go on", async () => {
     const t = start(), ann = await join(t, "ann@x.test"), r = await make(t, ann); await t.mutation(i.reviews.claim, { ...r, hold: "h1" });
-    await t.run((c) => c.db.patch(ann.team, { doors: {} }));
+    await t.run(async (c) => { await c.db.patch(ann.team, { doors: {} }); await c.db.insert("settings", { doors: { critics: false }, by: ann.user, updatedAt: 1 }); });
     expect(await said(t.mutation(i.reviews.keepTake, { ...r, hold: "h1", critic: "copy", body: "{}" }))).toBe(CLOSED);
   });
 });
@@ -170,7 +175,7 @@ describe("afterwards", () => {
 
 describe("when the tool is closed again, and tidying up", () => {
   test("a link can still be turned off and a review deleted, and nothing else can be done", async () => {
-    const t = start(), ann = await join(t, "ann@x.test"), r = await done(t, ann), { share } = await t.mutation(i.reviews.share, { ...r, on: true }); await t.run((c) => c.db.patch(ann.team, { doors: {} }));
+    const t = start(), ann = await join(t, "ann@x.test"), r = await done(t, ann), { share } = await t.mutation(i.reviews.share, { ...r, on: true }); await t.run(async (c) => { await c.db.patch(ann.team, { doors: {} }); await c.db.insert("settings", { doors: { critics: false }, by: ann.user, updatedAt: 1 }); });
     expect((await t.query(i.shares.listed, at(ann))).links).toMatchObject([{ id: A, kind: "review", title: "shop.example", url: `https://climbos.test/r/${share}` }]);
     expect(await said(t.query(i.reviews.get, r))).toBe(CLOSED); expect(await said(t.mutation(i.reviews.share, { ...r, on: true }))).toBe(CLOSED);
     await t.mutation(i.reviews.share, { ...r, on: false }); expect(await t.query(i.reviews.view, { share: share!, host: null })).toBeNull(); expect((await t.query(i.shares.listed, at(ann))).links).toEqual([]);
@@ -190,5 +195,36 @@ describe("when the tool is closed again, and tidying up", () => {
   test("deleting a project needs an admin when a colleague wrote its brief", async () => {
     const t = start(), ann = await join(t, "ann@x.test"), mia = await join(t, "mia@x.test", { into: ann }); await t.mutation(i.briefs.type, { ...at(ann), host: "shop.example", part: "sells", text: "Rings" });
     expect(await said(t.mutation(i.projects.remove, { ...at(mia), hosts: ["shop.example"] }))).toMatch(/^forbidden/); expect(await said(t.mutation(i.projects.remove, { ...at(ann), hosts: ["shop.example"] }))).toBe("ok");
+  });
+});
+
+describe("by a program", () => {
+  const key = async (t: T, who: Who, scopes: string[], k = scopes.join()) => { const token = `cos_live_${k}`, hash = await sha256(token); await t.run(async (c) => { await c.db.patch(who.team, { doors: { critics: true, api: true, mcp: true } }); await c.db.insert("apiKeys", { team: who.team, name: k, hash, tail: "1234", scopes: scopes as never, by: who.user, createdAt: 1 }); }); return { token, team: null }; };
+  const app = async (t: T, who: Who, scopes = ["runs:read", "runs:write"]) => { const token = `cos_at_${who.user}`, hash = await sha256(token); await t.run(async (c) => { await c.db.insert("oauthGrants", { kind: "access", hash, client: "c", user: who.user, team: who.team, scopes: scopes as never, family: "f", createdAt: 1, expiresAt: NOW * 2 }); }); return { token, team: null }; };
+  test("a key that writes runs a review from start to end, and one that reads only reads", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), w = await key(t, ann, ["runs:read", "runs:write"]), r = await key(t, ann, ["runs:read"]), h = { ...w, uuid: A, hold: "h1" };
+    expect(await said(t.mutation(i.reviews.create, { ...r, ...ask() }))).toMatch(/^forbidden/); await t.mutation(i.reviews.create, { ...w, ...ask() }); expect(await t.mutation(i.reviews.claim, h)).toBe(true);
+    await t.mutation(i.reviews.keepPage, { ...h, material: "{}", shots: [] }); for (const critic of ["copy", "offer"]) await t.mutation(i.reviews.keepTake, { ...h, critic, body: "{}" }); await t.mutation(i.reviews.keepAdvice, { ...h, body: "{}", first: "Name the reader" });
+    expect((await t.query(i.reviews.list, r)).reviews).toMatchObject([{ uuid: A, status: "done", first: "Name the reader", by: null }]); expect(await t.query(i.reviews.get, { ...r, uuid: A })).toMatchObject({ status: "done", by: null });
+    expect(await said(t.mutation(i.reviews.share, { ...r, uuid: A, on: true }))).toMatch(/^forbidden/); expect((await t.mutation(i.reviews.share, { ...w, uuid: A, on: true })).share).toBeTruthy();
+    expect(await said(t.mutation(i.reviews.remove, { ...r, uuid: A }))).toMatch(/^forbidden/); await t.mutation(i.reviews.remove, { ...w, uuid: A }); expect((await count(t))[0]).toBe(0);
+  });
+  test("a key opens its own team's reviews alone, and nothing while the critics or its door are closed", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), bob = await join(t, "bob@x.test"), b = await key(t, bob, ["runs:read"], "bob"); await done(t, ann);
+    expect(await said(t.query(i.reviews.get, { ...b, uuid: A }))).toMatch(/^not_found/); expect((await t.query(i.reviews.list, b)).reviews).toEqual([]);
+    await t.run((c) => c.db.patch(bob.team, { doors: { critics: true } })); expect(await said(t.query(i.reviews.list, b))).toMatch(/^forbidden: The API/);
+    await t.run(async (c) => { await c.db.patch(bob.team, { doors: { api: true } }); await c.db.insert("settings", { doors: { critics: false }, by: bob.user, updatedAt: 1 }); }); expect(await said(t.query(i.reviews.list, b))).toBe(CLOSED);
+  });
+  test("a connected app does what its person may: a member's can't delete a colleague's review", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), mia = await join(t, "mia@x.test", { into: ann }); await key(t, ann, ["runs:read"]); await done(t, ann); const m = await app(t, mia);
+    expect(await said(t.mutation(i.reviews.remove, { ...m, uuid: A }))).toMatch(/^forbidden: Someone else/); await t.mutation(i.reviews.remove, { ...(await app(t, ann)), uuid: A }); expect((await count(t))[0]).toBe(0);
+  });
+  test("the pass of an audit request opens nothing here", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"); expect(await said(t.query(i.reviews.list, { token: "cos_rq_x", team: null }))).toMatch(/^signed_out|^forbidden/); expect(await said(t.query(i.reviews.list, { token: ann.token, team: null }))).toMatch(/^invalid/);
+  });
+  test("a brief is read and written too", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), w = { ...(await key(t, ann, ["runs:read", "runs:write"])), host: "shop.example" }, r = { ...(await key(t, ann, ["runs:read"])), host: "shop.example" };
+    await t.mutation(i.briefs.type, { ...w, part: "sells", text: "Rings" }); expect(await t.query(i.briefs.get, r)).toMatchObject({ brief: { sells: { text: "Rings", by: "person" } }, by: null }); expect(await said(t.mutation(i.briefs.type, { ...r, part: "sells", text: "No" }))).toMatch(/^forbidden/);
+    expect(await t.mutation(i.briefs.begin, { ...w, hold: "h1" })).toBe(true); await t.mutation(i.briefs.keep, { ...w, hold: "h1", draft: "{}" }); expect((await t.query(i.briefs.list, { token: r.token, team: null })).map((x) => x.host)).toEqual(["shop.example"]);
   });
 });

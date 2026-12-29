@@ -1,11 +1,14 @@
 // Drafts the business brief of a project from its website. The backend puts the draft over what is there, so what somebody typed meanwhile stays.
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { after } from "next/server";
 import type { Args } from "@climbos/cloud/client";
 import { inCredit } from "@climbos/cloud/money";
 import { BRIEF_PAGES, BRIEF_TOKENS, draftBrief, estimateText, type SitePage } from "@climbos/engine";
 import { cloud, CloudError } from "./cloud";
 import { readBy } from "./look";
+import { lost } from "./lost";
+import { teamOf } from "./critics";
 import { act, gateway, plainly } from "./people";
 
 const SORRY = "The website couldn’t be read. Try again in a minute.";
@@ -20,20 +23,40 @@ async function pagesOf(host: string, until: AbortSignal): Promise<SitePage[]> {
   }
 }
 
-/** Without `go`: what a draft will likely take, where 1 is 100 credits. */
-export async function draftFor(token: string, p: { team: Args<"web", "briefs.get">["team"]; host: string; go: boolean }) {
-  const which = { token, team: p.team, host: p.host }, [now, { use }] = await Promise.all([cloud("briefs.get", which), cloud("teams.get", { token, team: p.team })]);
-  if (!now.website) throw new CloudError("invalid", "This project has no website to read. Fill the brief in yourself.");
-  if (!p.go) return { cost: inCredit(estimateText(use.prepare, BRIEF_TOKENS.input, BRIEF_TOKENS.output)) };
+type Where = { team: Team; host: string };
+type Team = Args<"web", "briefs.get">["team"];
+/** Said to a program while the website is being read. */
+export const DRAFT_AS = "climbOS is reading the website and writing the draft, which takes up to two minutes. Read the brief again then. Lines somebody wrote stay as they are.";
+/** What a draft will likely take, where 1 is 100 credits. */
+export async function draftCost(token: string, team: Team) { const { use } = await teamOf(token, team); return inCredit(estimateText(use.prepare, BRIEF_TOKENS.input, BRIEF_TOKENS.output)); }
+/** Takes the brief, or says why it can't be drafted now. */
+async function take(token: string, p: Where) {
+  const which = { token, ...p };
+  if (!(await cloud("briefs.get", which)).website) throw new CloudError("invalid", "This project has no website to read. Fill the brief in yourself.");
   const hold = randomUUID();
   if (!(await cloud("briefs.begin", { ...which, hold }))) throw new CloudError("busy", "Somebody in your team is drafting this brief now.");
+  return hold;
+}
+async function run(token: string, p: Where, hold: string) {
+  const which = { token, ...p };
   try {
-    const until = AbortSignal.timeout(LONGEST), pages = await pagesOf(p.host, until), draft = await plainly(() => draftBrief(gateway(token, p.team, act("critics", `Drafted the brief of ${p.host}`)), use.prepare, pages, until));
+    const { team, use } = await teamOf(token, p.team), until = AbortSignal.timeout(LONGEST), pages = await pagesOf(p.host, until), draft = await plainly(() => draftBrief(gateway(token, team, act("critics", `Drafted the brief of ${p.host}`)), use.prepare, pages, until));
     await cloud("briefs.keep", { ...which, hold, draft: JSON.stringify(draft) });
   } catch (e) {
-    await cloud("briefs.release", { ...which, hold }).catch(() => undefined);
-    if (e instanceof Error && e.name === "TimeoutError") throw new CloudError("server", "The draft took too long. Try again in a minute.");
-    throw e;
+    const why = e instanceof Error && e.name === "TimeoutError" ? new CloudError("server", "The draft took too long. Try again in a minute.") : e;
+    await cloud("briefs.release", { ...which, hold, error: why instanceof CloudError ? why.message : "climbOS had a problem. Try again in a minute." }).catch(() => undefined);
+    throw why;
   }
-  return await cloud("briefs.get", which);
+}
+/** Begins a draft and answers at once. What becomes of it stands in the brief. */
+export async function startDraft(token: string, p: Where) {
+  const hold = await take(token, p);
+  after(() => run(token, p, hold).catch((e: unknown) => { if (!(e instanceof CloudError)) lost("brief", e); }));
+}
+/** Without `go`: what a draft will likely take, where 1 is 100 credits. */
+export async function draftFor(token: string, p: Where & { go: boolean }) {
+  const at = { team: p.team, host: p.host };
+  if (!p.go) { if (!(await cloud("briefs.get", { token, ...at })).website) throw new CloudError("invalid", "This project has no website to read. Fill the brief in yourself."); return { cost: await draftCost(token, p.team) }; }
+  await run(token, at, await take(token, at));
+  return await cloud("briefs.get", { token, ...at });
 }

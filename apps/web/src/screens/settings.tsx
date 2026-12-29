@@ -333,7 +333,7 @@ function Domain({ t, can }: { t: Team; can: boolean }) {
 
 // API and apps
 
-const scopes = [["runs:read", "Read tests and reports"], ["runs:write", "Start, pause and delete tests, using the team’s credit"], ["branding:read", "Read the branding"]] as const;
+const scopes = [["runs:read", "Read tests, reviews and reports"], ["runs:write", "Start, change and delete tests and reviews, using the team’s credit"], ["branding:read", "Read the branding"]] as const;
 const events = [["run.finished", "A report is ready"], ["run.paused", "A test paused"], ["run.failed", "A test stopped without a report"], ["grade.dropped", "A scheduled test’s grade dropped"], ["request.confirm", "Someone asked for an audit and has to confirm their address"], ["request.checked", "An audit’s technical checks are in"], ["request.ready", "An audit is ready"], ["request.failed", "An audit didn’t work"]] as const;
 const trackers = { github: "GitHub", linear: "Linear", jira: "Jira" } as const;
 type Kind = keyof typeof trackers;

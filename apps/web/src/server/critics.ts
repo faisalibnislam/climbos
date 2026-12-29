@@ -6,7 +6,7 @@ import { z } from "zod";
 import { cut } from "@climbos/cloud/cut";
 import type { Args, Result } from "@climbos/cloud/client";
 import { inCredit } from "@climbos/cloud/money";
-import { briefTold, ClaudeError, cleanSeats, criticsHtml, estimateReview, hostOf, isPrivate, LEAST_SEATS, materialOf, MOST_ABOUT, MOST_QUESTION, MOST_REVIEWED, MOST_SEATS, review, webAddress, type Advice, type CriticId, type Review, type ReviewAsk, type ReviewMaterial, type Take } from "@climbos/engine";
+import { briefTold, ClaudeError, cleanSeats, criticsHtml, estimateReview, hostOf, isPrivate, LEAST_SEATS, materialOf, MOST_ABOUT, MOST_QUESTION, MOST_REVIEWED, MOST_SEATS, review, webAddress, type Advice, type CriticId, type Review, type ReviewAsk, type ReviewMaterial, type ModelUse, type Take } from "@climbos/engine";
 import { cloud, CloudError } from "./cloud";
 import { readBy } from "./look";
 import { lost } from "./lost";
@@ -15,6 +15,8 @@ import { brandOf } from "./report";
 
 type Team = Args<"web", "reviews.get">["team"];
 type Who = { token: string; team: Team };
+/** The team and its models. A program's token has a team of its own, so it sends none. */
+export async function teamOf(token: string, team: Team): Promise<{ team: string; use: ModelUse }> { return token.startsWith("cos_") ? await cloud("models.ofTeam", { token, team }) : { team: team!, use: (await cloud("teams.get", { token, team: team! })).use }; }
 /** The longest one run may take, a little under what the server allows, so that it can still say that it stopped. */
 const LONGEST = 280_000;
 /** What a page usually has, for the price before it is read. */
@@ -42,7 +44,8 @@ const WHAT = { email: "an email", ad: "an ad", post: "a post", other: "a text" }
 /** The line in Spending. The words of a text stay out of it. */
 const label = (a: ReviewAsk, critics: number) => `Reviewed ${a.kind === "page" ? short(titleOf(a), 80) : a.kind === "text" ? WHAT[a.form] : "a question"} with ${critics} critics`;
 
-async function mayStart(who: Who) { if ((await cloud("teams.get", who)).role === "viewer") throw new CloudError("forbidden", "Viewers can’t start reviews. Ask a member to do it."); }
+/** The backend says the same of a program. */
+async function mayStart(who: Who) { if (who.team && (await cloud("teams.get", { token: who.token, team: who.team })).role === "viewer") throw new CloudError("forbidden", "Viewers can’t start reviews. Ask a member to do it."); }
 export type StartReview = { team: Team; /** The form's own, so that a second press makes no second review. */ uuid: string; ask: unknown; seats: string[]; /** A project's key or a new name, for what isn't a page. */ project?: string; /** False leaves the project’s business brief out. */ brief?: boolean };
 export async function startReview(token: string, p: StartReview) {
   const who = { token, team: p.team }, ask = readAsk(p.ask), seats = cleanSeats(Array.isArray(p.seats) ? p.seats.map(String) : []);
@@ -69,7 +72,7 @@ const goOn = (who: Who, uuid: string) => after(() => runReview(who, uuid));
 
 /** What a review will likely take, where 1 is 100 credits. */
 export async function reviewCost(token: string, p: { team: Team; seats: number; letters: number; page: boolean }) {
-  const { use } = await cloud("teams.get", { token, team: p.team }), n = z.number().int().min(1).max(MOST_SEATS).parse(p.seats), letters = p.page ? USUAL.letters : z.number().min(0).max(100_000).parse(p.letters);
+  const { use } = await teamOf(token, p.team), n = z.number().int().min(1).max(MOST_SEATS).parse(p.seats), letters = p.page ? USUAL.letters : z.number().min(0).max(100_000).parse(p.letters);
   const e = estimateReview(use, { seats: n, letters, shots: p.page ? USUAL.shots : 0 });
   return inCredit(e.dollars, e.requests);
 }
@@ -85,7 +88,7 @@ export async function runReview(who: Who, uuid: string, taken?: string): Promise
     return void (await cloud("reviews.refuse", { ...which, error: e instanceof CloudError ? e.message : SORRY }).catch((x: unknown) => lost("review", x)));
   }
   try {
-    const signal = AbortSignal.timeout(LONGEST), [stored, { use }] = await Promise.all([cloud("reviews.get", which), cloud("teams.get", who)]), ask = JSON.parse(stored.ask) as ReviewAsk, pictures = new Map<string, Uint8Array>();
+    const signal = AbortSignal.timeout(LONGEST), [stored, { use, team }] = await Promise.all([cloud("reviews.get", which), teamOf(who.token, who.team)]), ask = JSON.parse(stored.ask) as ReviewAsk, pictures = new Map<string, Uint8Array>();
     let material: ReviewMaterial;
     if (stored.material) {
       material = JSON.parse(stored.material) as ReviewMaterial;
@@ -104,7 +107,7 @@ export async function runReview(who: Who, uuid: string, taken?: string): Promise
       await cloud("reviews.keepPage", { ...mine, material: JSON.stringify(material), shots: files as never });
     }
     const seats = stored.seats as CriticId[], have = stored.takes.map((t) => JSON.parse(t.body) as Take);
-    const advice = await review({ brain: gateway(who.token, who.team, { id: `review:${uuid}`, label: label(ask, seats.length), kind: "critics" }), use, ask, material, seats, have, pictures, signal, keep: async (t) => { const store = () => cloud("reviews.keepTake", { ...mine, critic: t.critic, body: JSON.stringify(t) }); /* It is paid for, so it is offered twice. */ await store().catch(async (e: unknown) => { if (e instanceof CloudError && e.code !== "server") throw e; await new Promise((go) => setTimeout(go, 500)); await store(); }); } });
+    const advice = await review({ brain: gateway(who.token, team, { id: `review:${uuid}`, label: label(ask, seats.length), kind: "critics" }), use, ask, material, seats, have, pictures, signal, keep: async (t) => { const store = () => cloud("reviews.keepTake", { ...mine, critic: t.critic, body: JSON.stringify(t) }); /* It is paid for, so it is offered twice. */ await store().catch(async (e: unknown) => { if (e instanceof CloudError && e.code !== "server") throw e; await new Promise((go) => setTimeout(go, 500)); await store(); }); } });
     await cloud("reviews.keepAdvice", { ...mine, body: JSON.stringify(advice), first: advice.do_first });
   } catch (e) {
     const known = e instanceof CloudError || e instanceof ClaudeError, late = e instanceof DOMException && e.name === "TimeoutError";
