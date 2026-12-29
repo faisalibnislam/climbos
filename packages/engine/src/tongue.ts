@@ -20,6 +20,7 @@ const SMALL: Record<Exclude<Tongue, "other">, string> = {
   tr: "ve bir bu da de için ile çok ne o ama daha gibi en var mi mı kadar olarak sonra her ya siz biz bizim sizin değil olan şimdi",
   id: "dan yang di ke dari untuk dengan ini itu kami kita anda saya tidak ada pada adalah akan atau juga bisa lebih oleh sudah",
 };
+const NAMES: Record<Exclude<Tongue, "other">, string> = { en: "English", de: "German", fr: "French", es: "Spanish", it: "Italian", nl: "Dutch", pt: "Portuguese", no: "Danish or Norwegian", sv: "Swedish", fi: "Finnish", pl: "Polish", cs: "Czech", ro: "Romanian", hu: "Hungarian", tr: "Turkish", id: "Indonesian" };
 const HELD = new Map<string, Tongue[]>();
 for (const [id, all] of Object.entries(SMALL) as [Tongue, string][]) for (const w of new Set(all.split(" "))) HELD.set(w, [...(HELD.get(w) ?? []), id]);
 const MOST_READ = 20_000;
@@ -33,4 +34,9 @@ export function tongueOf(text: string): Tongue | null {
   for (const w of some.toLowerCase().match(/\p{L}+/gu) ?? []) for (const id of HELD.get(w) ?? []) { const s = sums.get(id) ?? { sum: 0, met: new Set<string>() }; s.sum += 1 / HELD.get(w)!.length; s.met.add(w); sums.set(id, s); }
   const [first, second] = [...sums].sort((a, b) => b[1].sum - a[1].sum);
   return first && first[1].met.size > 1 && first[1].sum > (second?.[1].sum ?? 0) * 1.15 ? first[0] : null;
+}
+/** The language a text is in when it isn't the one that is named for it, such as a page's lang="en" over German words: "German". Null when they fit, when the named one isn't known here, and when the text doesn't show its own. */
+export function otherTongue(text: string, named: string): string | null {
+  const base = named.trim().toLowerCase().split(/[-_]/)[0]!, own = /^(?:da|nb|nn|no)$/.test(base) ? "no" : base, is = tongueOf(text);
+  return is === null || is === "other" || !Object.hasOwn(NAMES, own) || is === own ? null : NAMES[is];
 }

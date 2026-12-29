@@ -102,13 +102,17 @@ describe("private details in a CV, however they are written", () => {
   it("never calls it clean when it can't know", () => {
     expect(told("Eva Klein\nIch bin Bäckerin und arbeite seit 2015 in der Mühle.")).toEqual(["notChecked", "climbOS found none of the usual words for them in this language, and can miss some. Look through it yourself."]);
     expect(told("Åsa Berg\nJag är bagare och har varit det i tio år.")[0]).toBe("notChecked");
-    expect(told("Ann Lee\nBaker, Mill")[0]).toBe("notChecked");
+    expect(told("Ann Lee\nBaker, Mill")).toEqual(["notChecked", "climbOS couldn’t tell which language this is in. It found none of the usual words for them, and can miss some. Look through it yourself."]);
+    expect(told("Åsa Berg\nJag är bagare och har varit det i tio år.")[1]).toBe("climbOS doesn’t know the words for them in this language. Look through it yourself.");
     const s: E.Subject = { type: "cv", title: "Ann", files: [], fields: {} }, c = E.cvChecks(s, { drawn: true, total: 9, shown: 4, scanned: false, embedded: 0, hidden: 0, sheets: [{ title: "", words: 20, text: CV, smallest: null }] });
     expect(one(c, "private")).toMatchObject({ result: "notChecked", detail: "Only a part of it was read, and nothing of the kind was found there." });
   });
+  it("still finds an age and a birth beside the name of the person", () => {
+    for (const [line, what] of [["Ann Lee, aged 39", "an age"], ["Ann Lee (39 years old)", "an age"], ["Age: 39", "an age"], ["Age 39", "an age"], ["Alter: 39 Jahre", "an age"], ["Ann Lee (born 1985)", "a date of birth"], ["Ann Lee, born 12 March 1985", "a date of birth"], ["Born: 12 March 1985", "a date of birth"], ["Married, age 39", "an age and a marital status"], ["Religion: katholisch", "a faith"], ["Religion: none", "a faith"]] as const) expect([line, told(`${CV}\n${line}`)[1]]).toEqual([line, `It gives ${what}. Most employers don’t need ${what.includes(" and ") ? "these" : "this"}.`]);
+  });
   it("doesn't take other things for one", () => {
-    for (const line of ["Cared for residents aged 80, in two homes", "Restored a mill that was 90 years old", "Languages: English | French | German", "10 years with a family, two children, in Leeds", "Teacher of Christian ethics", "Founded a charity born in 2012", "Single point of contact for 40 shops", "Sold British wool, single and double knits", "Took part in the Christian Aid week", "Race: finished the Leeds marathon", "Height safety certificate"]) expect([line, told(`${CV}\n${line}`)[0]]).toEqual([line, "pass"]);
-    for (const line of ["10 ans d’expérience en boulangerie", "Responsable de 12 enfants de 3 à 5 ans", "Ledige Schrauben sortiert", "Größe des Teams: 12", "Professeur de religion"]) expect([line, told(`Je suis boulangère et je travaille dans une école.\n${line}`)[0]]).toEqual([line, "notChecked"]);
+    for (const line of ["Cared for residents aged 80, in two homes", "Restored a mill that was 90 years old", "Languages: English | French | German", "10 years with a family, two children, in Leeds", "Teacher of Christian ethics", "Founded a charity born in 2012", "Single point of contact for 40 shops", "Sold British wool, single and double knits", "Took part in the Christian Aid week", "Taught maths to pupils (aged 16)", "Coach of a youth team, age 12", "Age 16 maths group", "Looked after a boy, 16 years old", "Wrote a life of John Smith, born 12 March 1940", "Biography of a singer (born 1958)", "Religion: distinction", "Religion: A-level", "Race: finished the Leeds marathon", "Height safety certificate"]) expect([line, told(`${CV}\n${line}`)[0]]).toEqual([line, "pass"]);
+    for (const line of ["10 ans d’expérience en boulangerie", "Responsable de 12 enfants de 3 à 5 ans", "Ledige Schrauben sortiert", "Größe des Teams: 12", "Religion: sehr gut", "Religion: Leistungskurs", "Religion: très bien", "Professeur de religion"]) expect([line, told(`Je suis boulangère et je travaille dans une école.\n${line}`)[0]]).toEqual([line, "notChecked"]);
   });
 });
 describe("a text in another language", () => {
