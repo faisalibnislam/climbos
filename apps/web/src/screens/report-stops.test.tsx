@@ -41,3 +41,11 @@ test("programs read the counted reasons and promises, and not how the writer sor
   expect(s.analysis).not.toHaveProperty("stops");
   expect(s.analysis.headline).toBe(now.analysis!.headline);
 });
+test("faults climbOS measured itself stand among the problems with their place and their fix, and an older report has none", async () => {
+  const check = (id: string, title: string, result: "fail" | "warning" | "pass", weight = 0) => ({ id, area: "design", title, result, detail: `${title}: seen.`, examples: ["leaf.png"], weight, places: [{ page: "https://tidemill.example/", selector: "#leaf", snippet: "<img id=leaf>" }] }) as never;
+  const some = { ...now, audit: { ...now.audit!, checks: [check("year", "The year in the footer", "warning"), check("pictures", "Pictures that load", "fail"), check("stretched", "Pictures in their own shape", "warning"), check("sound", "Sound that starts by itself", "pass")] } };
+  await report(some, "?tab=findings#check-pictures");
+  for (const t of ["Measured2", "Pictures don’t load", "The footer shows an old year", "What to change", "Upload the picture again", "#leaf", "It doesn’t count toward the grade."]) expect(shown()).toContain(t);
+  for (const t of ["Sound starts by itself", "Pictures in their own shape"]) expect(shown()).not.toContain(t);
+  await clear(); await report({ ...now, audit: { ...now.audit!, checks: [] } }, "?tab=findings"); expect(shown()).not.toContain("What to change: "); expect(document.querySelector("[data-entry^='check-']")).toBeNull();
+});

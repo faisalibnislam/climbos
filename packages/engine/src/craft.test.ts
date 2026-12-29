@@ -1,6 +1,6 @@
 // The small faults people notice, from what the browser measured to what a report says.
 import { expect, test } from "vitest";
-import { craftChecks, hintFor, TELL, technical, wordCraft, type Audit, type Craft, type CraftPage, type FileSeen } from "./index.ts";
+import { craftChecks, hintFor, FAULTS, TELL, technical, toldFaults, wordCraft, type Audit, type Craft, type CraftPage, type FileSeen } from "./index.ts";
 
 const page = (x: Partial<CraftPage> = {}): CraftPage => ({ url: "https://tea.example/", title: "Tea from one farm", description: "Loose leaf tea", canonical: "", lang: "en", other: "", icon: true, iconUrl: "", shareImage: "https://tea.example/share.png", badData: 0, privacy: true, asks: false, english: true, blocking: 2, notLazy: 0, found: {}, pictures: [], ...x });
 const file = (x: Partial<FileSeen> = {}): FileSeen => ({ url: "https://tea.example/a.js", status: 200, kind: "script", size: 1000, packed: true, kept: true, ...x });
@@ -50,7 +50,7 @@ test("every new check that can go wrong comes with advice, and the writer is tol
   const found = Object.fromEntries(all.map((id) => [id, { n: 1, of: 1, spots: [spot("x")] }])), bad = page({ found, other: "Greek", asks: true, privacy: false, title: "Tea", canonical: "https://other.example/", shareImage: null, badData: 1, blocking: 30, notLazy: 20 });
   const checks = craftChecks({ desktop: [bad, page({ ...bad, url: "https://tea.example/b" })], phone: [bad], files: [file({ status: 404 }), ...Array.from({ length: 12 }, (_, n) => file({ url: `https://tea.example/${n}.woff2`, kind: "font", size: 90_000, packed: false, kept: false })), file({ url: "https://tea.example/big.css", kind: "stylesheet", size: 90_000, packed: false }), file({ url: "https://x.example/p.png", kind: "image", size: 5_000_000 })], over: { looked: 2, faint: [spot("a")] }, widths: [{ width: 768, over: 90, spot: spot("w") }], covers: [{ device: "phone", share: 0.6, names: ["Join"] }], dark: { light: 0, faint: 9, of: 10, examples: [] }, still: { n: 1, names: ["Sale"] }, pressed: { tried: 1, dead: [spot("Buy")] }, missing: { status: 200, home: true }, ways: [{ typed: "http://tea.example", opens: true, same: false }], certificate: 1, named: [{ what: "icon", url: "https://tea.example/favicon.ico", status: 404 }] });
   expect(checks.filter((c) => c.result === "pass").map((c) => c.id)).toEqual([]); expect(checks.filter((c) => !hintFor(c)).map((c) => c.id)).toEqual([]); expect(new Set(checks.map((c) => c.id)).size).toBe(checks.length);
-  expect(TELL.filter((id) => id !== "textSize" && !checks.some((c) => c.id === id))).toEqual([]); for (const c of checks) expect(c.detail, c.id).toMatch(/^\S.*\.$/);
+  expect(TELL.filter((id) => !["textSize", "emptyLinks"].includes(id) && !checks.some((c) => c.id === id))).toEqual([]); for (const c of checks) expect(c.detail, c.id).toMatch(/^\S.*\.$/);
 });
 
 test("words of anything else: filler and slips are found, a name's blank only where it has no place, and other languages aren't judged by English", () => {
@@ -58,4 +58,9 @@ test("words of anything else: filler and slips are found, a name's blank only wh
   expect(say("Hello {{first_name}}, this is for you and your team from our shop.")).toEqual(["leftovers 1"]); expect(say("Hello {{first_name}}, this is for you and your team from our shop.", true)).toEqual([]);
   expect(say("Your headline here. We recieve orders for you and your team with care from the farm.")).toEqual(["leftovers 1", "slips 1"]);
   expect(wordCraft(["Wir liefern jeden Tag frische Tees aus einem kleinen Garten."], false).map((c) => c.id)).toEqual(["leftovers"]); expect(wordCraft(["  "], false)).toEqual([]);
+});
+
+test("a report shows the measured faults worst first, and none a visitor's problem already tells", () => {
+  const checks = craftChecks(site({ desktop: [page({ found: { year: { n: 1, of: 1, spots: [spot("© 2019")] }, pictures: { n: 1, of: 1, spots: [spot("a.png")] }, stretched: { n: 1, of: 1, spots: [spot("b.png")] }, sound: { n: 1, of: 1, spots: [spot("v")] } } })] }));
+  expect(toldFaults(checks).map((c) => c.id)).toEqual(["pictures", "sound", "year"]); expect(toldFaults(checks, ["pictures", null, undefined]).map((c) => FAULTS[c.id])).toEqual(["Sound starts by itself", "The footer shows an old year"]);
 });

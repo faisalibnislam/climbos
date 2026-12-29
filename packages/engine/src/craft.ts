@@ -314,5 +314,12 @@ export function wordCraft(texts: string[], blanks: boolean): Check[] {
   return out;
 }
 
-/** Faults anyone would want to know of. The report's writer is told of them, though none counts in the grade. */
-export const TELL: readonly string[] = ["textSize", "pictures", "overlap", "cutText", "onPicture", "dark", "covers", "leftovers", "letters", "slips", "year", "sound", "deadControls", "testLinks", "contacts", "social", "files", "certificate", "canonical", "langRight", "sendSafe", "oneAddress"];
+/** Which of those faults a report shows among its problems: worst first, without one a problem of its own already tells. */
+export const toldFaults = (checks: Check[], told: (string | null | undefined)[] = []): Check[] => (["fail", "warning"] as const).flatMap((r) => TELL.flatMap((id) => checks.filter((c) => c.id === id && c.result === r && !told.includes(id))));
+/** Faults anyone would want to know of, each by its name as a problem. The report's writer is told of them, though none counts in the grade. */
+export const FAULTS: Readonly<Record<string, string>> = {
+  pictures: "Pictures don’t load", leftovers: "Filler text or blanks left in", overlap: "Text lies on top of text", deadControls: "Links do nothing", contacts: "Email or phone links are broken", files: "Files are missing", sound: "Sound starts by itself", sendSafe: "A form isn’t safe",
+  certificate: "The certificate runs out soon", oneAddress: "Some ways to type the address fail", testLinks: "Links go to a test site", emptyLinks: "Links have no address", canonical: "Search engines are sent elsewhere", onPicture: "Text over pictures is too faint", dark: "Dark mode is hard to read", covers: "Bars and boxes cover the page",
+  textSize: "Text is very small", cutText: "Text is cut off", langRight: "The wrong language is named", letters: "Letters are broken", slips: "Words are misspelled", year: "The footer shows an old year", social: "Social links miss your page",
+};
+export const TELL: readonly string[] = Object.keys(FAULTS);

@@ -48,8 +48,28 @@ export function FixList({ checks }: { checks: Check[] }) {
     </Card>
   );
 }
+/** The elements a check was seen on, with the change shown where it can be, or else its examples. */
+export function FixWhere({ check: c }: { check: Check }) {
+  const hint = hintFor(c), places = c.places ?? [];
+  return (
+    <>
+      {places.length > 0 && <ul className="flex flex-col gap-3">{places.map((p, n) => {
+        const fixed = placeFix(c.id, p);
+        return (
+          <li key={`${p.selector}${n}`} className="flex flex-col gap-1.5 rounded-control border border-line-2 p-3">
+            <div className="flex flex-wrap items-center gap-2 text-meta"><span className="text-fg-2">{path(p.page)}</span><code className="min-w-0 flex-1 break-all font-mono">{p.selector}</code><Copy text={p.selector} label="Copy selector" /></div>
+            <Code text={p.snippet} />
+            {fixed && <><p className="text-meta text-fg-2">Suggested change</p><Code text={fixed} copy /></>}
+          </li>
+        );
+      })}</ul>}
+      {!places.length && c.examples.length > 0 && <ul className="flex flex-col gap-1 text-meta text-fg-2">{[...new Set(c.examples)].slice(0, 6).map((x) => <li key={x} className="line-clamp-3 break-all">{x}</li>)}</ul>}
+      {hint?.code && <><p className="text-meta text-fg-2">Example</p><Code text={hint.code} copy /></>}
+    </>
+  );
+}
 function FixItem({ check: c }: { check: Check }) {
-  const hint = hintFor(c), [open, setOpen] = useState(false), places = c.places ?? [];
+  const hint = hintFor(c), [open, setOpen] = useState(false);
   return (
     <Pad className="flex flex-col gap-2">
       <button type="button" className="flex items-start gap-2.5 text-left" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -57,23 +77,7 @@ function FixItem({ check: c }: { check: Check }) {
         <span className="min-w-0 flex-1"><span className="block font-semibold">{c.title}</span><span className="block text-fg-2">{hint?.fix ?? c.detail}</span></span>
         <Icon name="chevron-right" size={10} className={cx("mt-1.5 text-fg-3 transition-transform", open && "rotate-90")} />
       </button>
-      {open && (
-        <div className="flex flex-col gap-3 pl-7">
-          <p className="text-meta text-fg-2">{c.detail}</p>
-          {places.length > 0 && <ul className="flex flex-col gap-3">{places.map((p, n) => {
-            const fixed = placeFix(c.id, p);
-            return (
-              <li key={`${p.selector}${n}`} className="flex flex-col gap-1.5 rounded-control border border-line-2 p-3">
-                <div className="flex flex-wrap items-center gap-2 text-meta"><span className="text-fg-2">{path(p.page)}</span><code className="min-w-0 flex-1 break-all font-mono">{p.selector}</code><Copy text={p.selector} label="Copy selector" /></div>
-                <Code text={p.snippet} />
-                {fixed && <><p className="text-meta text-fg-2">Suggested change</p><Code text={fixed} copy /></>}
-              </li>
-            );
-          })}</ul>}
-          {!places.length && c.examples.length > 0 && <ul className="flex flex-col gap-1 text-meta text-fg-2">{[...new Set(c.examples)].slice(0, 6).map((x) => <li key={x} className="line-clamp-3 break-all">{x}</li>)}</ul>}
-          {hint?.code && <><p className="text-meta text-fg-2">Example</p><Code text={hint.code} copy /></>}
-        </div>
-      )}
+      {open && <div className="flex flex-col gap-3 pl-7"><p className="text-meta text-fg-2">{c.detail}</p><FixWhere check={c} /></div>}
     </Pad>
   );
 }
