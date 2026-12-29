@@ -41,6 +41,12 @@ describe("the look", () => {
     await set({ corners: 0, email: { signName: "Ann", social: [{ kind: "x", url: "https://x.example/ann" }] } }); expect((await brand(t, ann))!.look).not.toBeNull();
     await set({ corners: 12, email: { signName: "", social: [] } }); expect((await brand(t, ann))!.look).toBeNull();
   });
+  test("a chosen Georgia is kept as a choice, and corners alone change no font", async () => {
+    const t = start(), ann = await team(t), set = (part: unknown) => t.mutation(i.looks.set, { ...at(ann), part });
+    await set({ corners: 0 }); expect((await brand(t, ann))!.look).toMatchObject({ heading: "usual", text: "usual" });
+    await set({ heading: "georgia", text: "inter", corners: 12 }); expect((await brand(t, ann))!.look).toMatchObject({ heading: "georgia", text: "inter" });
+    await set({ heading: "usual", text: "usual" }); expect((await brand(t, ann))!.look).toBeNull();
+  });
   test("a bad color is refused in a sentence and changes nothing", async () => {
     const t = start(), ann = await team(t); expect(await said(t.mutation(i.looks.set, { ...at(ann), part: { corners: 0, color: { ink: "red" } } }))).toBe("invalid: Use # and six digits or letters for a color, such as #1f6feb.");
     expect((await brand(t, ann))!.look).toBeNull();
@@ -99,7 +105,7 @@ describe("own fonts", () => {
     expect(await brand(t, ann)).toMatchObject({ look: { heading: "own", text: "own" }, fonts: { heading: { name: "Acme Display", url: expect.stringMatching(/^http/) }, text: { name: "Acme Text" } } });
     await set(t, ann, "heading", { file: two, name: "';" }); expect([await there(t, one), await there(t, two), await there(t, text)]).toEqual([false, true, true]); expect((await brand(t, ann))!.fonts.heading!.name).toBe("Your font");
     // Taken away, the usual one is back. The other stays.
-    await set(t, ann, "heading", null); expect(await there(t, two)).toBe(false); expect(await brand(t, ann)).toMatchObject({ look: { heading: "georgia", text: "own" }, fonts: { text: { name: "Acme Text" } } });
+    await set(t, ann, "heading", null); expect(await there(t, two)).toBe(false); expect(await brand(t, ann)).toMatchObject({ look: { heading: "usual", text: "own" }, fonts: { text: { name: "Acme Text" } } });
   });
   test("a team can go back to one of the list and keep its file, which pages then don't carry", async () => {
     const t = start(), ann = await team(t), own = await file(t, "font/woff2"), choose = (text: string) => t.mutation(i.looks.set, { ...at(ann), part: { text } });

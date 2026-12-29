@@ -1,7 +1,7 @@
 // A team's own look, on its emails to people outside climbOS and on everything it shares: what can be set, the limits, the fonts, and the helpers that emails and pages share.
 // Without anything else of the engine, since the backend keeps the look and builds emails from it.
 
-/** A key of FONTS, or "own" for a file of the team's. */
+/** A key of FONTS, "own" for a file of the team's, or "usual" for what the medium uses by itself, such as Georgia for headings in emails and Inter in reports. */
 export type FontId = string;
 export type Face = { name: string; fallback: "serif" | "sans" | "mono"; weights: readonly number[]; /** What climbOS serves. Null for one that every computer has. */ file: string | null };
 const WEIGHTS = [400, 500, 600, 700] as const, PLAIN = [400, 700] as const;
@@ -36,11 +36,11 @@ export const PICTURES = ["wide", "wideDark", "square", "squareDark", "banner", "
 export type Picture = (typeof PICTURES)[number];
 
 const HEX = /^#[0-9a-f]{6}(?!\n)$/i;
-/** The look of an email today, in the team's color. */
+/** What emails and pages look like today, in the team's color. */
 export const usualLook = (color: string): Look => {
   const own = HEX.test(color) ? color.toLowerCase() : "#4d6043";
   return {
-    logo: { show: "wide", height: 30, align: "left", plate: true }, heading: "georgia", text: "inter",
+    logo: { show: "wide", height: 30, align: "left", plate: true }, heading: "usual", text: "usual",
     color: { header: own, button: own, ink: "#2b2f28", paper: "#ffffff", page: "#f2f2f0" }, corners: 12, header: "color",
     email: { signName: "", signRole: "", address: "", social: [] }, report: { intro: "", order: [], button: null },
   };
@@ -64,7 +64,7 @@ const oneOf = <T>(all: readonly T[], typed: unknown, before: T): T => (all.inclu
 /** One part of a look, or all of it, over the look before. What isn't known is dropped, a number or text too long is cut to size, and a bad color or address is a LookError. */
 export function cleanLook(typed: unknown, before: Look): Look {
   const t = bag(typed), logo = bag(at(t, "logo")), color = bag(at(t, "color")), email = bag(at(t, "email")), report = bag(at(t, "report"));
-  const font = (id: unknown, was: FontId) => (id === "own" || isFont(id) ? (id as FontId) : was);
+  const font = (id: unknown, was: FontId) => (id === "own" || id === "usual" || isFont(id) ? (id as FontId) : was);
   const words = (b: Bag, key: string, most: number, was: string, lines = false) => { const v = at(b, key); return typeof v === "string" ? tidy(v, most, lines) : was; };
   const shade = (key: keyof Look["color"]) => { const v = at(color, key); if (v === undefined) return before.color[key]; if (typeof v !== "string" || !HEX.test(v)) throw new LookError("Use # and six digits or letters for a color, such as #1f6feb."); return v.toLowerCase(); };
   const height = at(logo, "height"), plate = at(logo, "plate"), social = at(email, "social"), order = at(report, "order");
@@ -112,11 +112,12 @@ export const contrast = (a: string, b: string) => { const [x, y] = [light(a), li
 export const readable = (ground: string): "#161815" | "#ffffff" => (contrast("#161815", ground) > contrast("#ffffff", ground) ? "#161815" : "#ffffff");
 
 const AFTER = { serif: ["Georgia", "Times New Roman", "serif"], sans: ["Arial", "Helvetica", "sans-serif"], mono: ["Courier New", "Courier", "monospace"] } as const;
-/** A CSS font-family with what to use where the font doesn't load, as in Gmail and Outlook. `own` is the name of the team's file. In single quotes, so it fits a style attribute. */
-export const stack = (font: FontId, own?: string): string => {
-  const face = isFont(font) ? FONTS[font]! : null, theirs = font === "own" ? fontName(own ?? "") : "", rest = [...new Set([...(face ? [face.name] : []), ...AFTER[face?.fallback ?? "sans"]])];
+/** A CSS font-family with what to use where the font doesn't load, as in Gmail and Outlook. `usual` is the family the medium uses by itself, and `own` the name of the team's file. In single quotes, so it fits a style attribute. */
+export const stack = (font: FontId, usual: string, own?: string): string => {
+  const face = isFont(font) ? FONTS[font]! : null, theirs = font === "own" ? fontName(own ?? "") : "";
+  if (!face && !theirs) return usual;
   // An own name is always quoted, since it may be a word that means something in CSS.
-  return [...(theirs ? [`'${theirs}'`] : []), ...rest.map((n) => (/^[a-z-]+$/i.test(n) ? n : `'${n}'`))].join(",");
+  return [...(theirs ? [`'${theirs}'`] : []), ...[...new Set([...(face ? [face.name] : []), ...AFTER[face?.fallback ?? "sans"]])].map((n) => (/^[a-z-]+$/i.test(n) ? n : `'${n}'`))].join(",");
 };
 /** A font's name with nothing in it that could end a style. */
 export const fontName = (typed: string) => tidy(typed.replace(/[^\p{L}\p{N} _-]/gu, ""), 60);

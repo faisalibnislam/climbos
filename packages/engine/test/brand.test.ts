@@ -9,12 +9,19 @@ const COLOR = "Use # and six digits or letters for a color, such as #1f6feb.";
 describe("the usual look", () => {
   test("is what an email looks like today, in the team's color", () => {
     expect(usual).toMatchObject({
-      logo: { show: "wide", height: 30, align: "left", plate: true }, heading: "georgia", text: "inter", corners: 12, header: "color",
+      logo: { show: "wide", height: 30, align: "left", plate: true }, heading: "usual", text: "usual", corners: 12, header: "color",
       color: { header: "#1f6feb", button: "#1f6feb", ink: "#2b2f28", paper: "#ffffff", page: "#f2f2f0" },
       email: { signName: "", signRole: "", address: "", social: [] }, report: { intro: "", order: [], button: null },
     });
     // An old row may hold something that isn't a color. The emails fall back to this green too.
     expect(usualLook("green").color.header).toBe("#4d6043");
+  });
+  test("names no font, so one that was chosen is told apart from what each medium uses by itself", () => {
+    for (const part of ["heading", "text"] as const) {
+      expect(cleanLook({ [part]: "georgia" }, usual)[part]).toBe("georgia"); expect(cleanLook({ [part]: "inter" }, usual)[part]).toBe("inter");
+      expect(cleanLook({ [part]: "usual" }, { ...usual, [part]: "lora" })).toEqual(usual); expect(cleanLook({ corners: 0 }, usual)[part]).toBe("usual");
+    }
+    expect(Object.hasOwn(FONTS, "usual")).toBe(false);
   });
   test("comes through unchanged, over itself and over another", () => {
     expect(cleanLook(usual, usual)).toEqual(usual); expect(cleanLook(usual, usualLook("#aa0000"))).toEqual(usual);
@@ -80,13 +87,17 @@ describe("fonts", () => {
     for (const kind of ["serif", "sans", "mono"]) expect(served.some(([, f]) => f.fallback === kind)).toBe(true);
     expect([FONTS.georgia, FONTS.arial].map((f) => f!.file)).toEqual([null, null]);
   });
-  test("each names what a mail app shows instead", () => {
-    expect(stack("playfair-display")).toBe("'Playfair Display',Georgia,'Times New Roman',serif"); expect(stack("inter")).toBe("Inter,Arial,Helvetica,sans-serif"); expect(stack("jetbrains-mono")).toBe("'JetBrains Mono','Courier New',Courier,monospace");
-    expect(stack("georgia")).toBe("Georgia,'Times New Roman',serif"); expect(stack("arial")).toBe("Arial,Helvetica,sans-serif"); expect(stack("courier-new")).toBe("'Courier New',Courier,monospace");
+  const EMAIL = "'Reckless Neue',Georgia,serif", PAGE = "Inter,system-ui,sans-serif";
+  test("each names what a mail app shows instead, whatever the medium uses by itself", () => {
+    for (const medium of [EMAIL, PAGE]) {
+      expect(stack("playfair-display", medium)).toBe("'Playfair Display',Georgia,'Times New Roman',serif"); expect(stack("inter", medium)).toBe("Inter,Arial,Helvetica,sans-serif"); expect(stack("jetbrains-mono", medium)).toBe("'JetBrains Mono','Courier New',Courier,monospace");
+      expect(stack("georgia", medium)).toBe("Georgia,'Times New Roman',serif"); expect(stack("arial", medium)).toBe("Arial,Helvetica,sans-serif"); expect(stack("courier-new", medium)).toBe("'Courier New',Courier,monospace");
+    }
   });
+  test("the usual one is the medium's own family, as it is", () => { expect(stack("usual", EMAIL)).toBe(EMAIL); expect(stack("usual", PAGE, "Acme")).toBe(PAGE); });
   test("an own one goes by its name, which can't end the style it stands in", () => {
-    expect(stack("own", "Acme Sans 3")).toBe("'Acme Sans 3',Arial,Helvetica,sans-serif"); expect(stack("own", `x';color:red}</style>"`)).toBe("'xcolorredstyle',Arial,Helvetica,sans-serif");
-    for (const none of [stack("own"), stack("own", "';\""), stack("gone"), stack("toString")]) expect(none).toBe("Arial,Helvetica,sans-serif");
+    expect(stack("own", EMAIL, "Acme Sans 3")).toBe("'Acme Sans 3',Arial,Helvetica,sans-serif"); expect(stack("own", EMAIL, `x';color:red}</style>"`)).toBe("'xcolorredstyle',Arial,Helvetica,sans-serif");
+    for (const none of [stack("own", EMAIL), stack("own", EMAIL, "';\""), stack("gone", EMAIL), stack("toString", EMAIL)]) expect(none).toBe(EMAIL);
   });
 });
 
