@@ -17,6 +17,17 @@ test("finds the blanks of the usual sending tools, once each", () => {
 test("leaves what only looks like a blank", () => {
   for (const t of ["See [our site](https://x.test) and [1].", "[email] [phone] [name] [link] [order]", "if (a) { b }", "{ color: red }", "50% off and 20% back", "a <b>word</b>", "[x] done [ ] open", "Fig. [A]"]) expect(blanksIn(t), t).toEqual([]);
 });
+test("Word's own merge marks are blanks when the name is a known one or has an underscore", () => {
+  expect(kinds("Dear «First_Name» «LastName», «Name» of «Company», «Discount_code» and «Numéro_client». «Your_Name»")).toEqual([["«First_Name»", "first"], ["«LastName»", "last"], ["«Name»", "name"], ["«Company»", "company"], ["«Discount_code»", "own"], ["«Numéro_client»", "own"], ["«Your_Name»", "sender"]]);
+  expect(fill("Dear «First_Name» at «Company», code «Discount_code»", ann, { fills: { all: { "«Discount_code»": "TEA10" } } })).toBe(`Dear Ann-Marie at ${companyOf(ann)}, code TEA10`);
+  expect(fill("<p>Dear «Name»</p>", ann, { html: true })).toBe("<p>Dear Ann-Marie O’Neil</p>");
+  expect(unfilled("«Discount_code» «Name»", {})).toEqual(["«Discount_code»"]);
+  // In Word's own list of addresses a title is Mr or Ms, so nobody is greeted by their job.
+  expect(kinds("Dear «Title» «Last_Name», «Job_Title»").map((k) => k[1])).toEqual(["own", "last", "job"]);
+});
+test("words in French quotation marks stay as they are", () => {
+  for (const t of ["Elle a dit «Bonjour».", "« Name »", "«\u00a0Company\u00a0»", "Le journal «Yearly» et «Archive»", "«Les Misérables»", "«Hola», dijo", "«Shop» «My» «Product»", "»Name«"]) { expect(blanksIn(t), t).toEqual([]); expect(fill(t, ann), t).toBe(t); }
+});
 test("each reader gets their own words, the same every time", () => {
   const t = "Hi {{first_name}}, is {{company}} hiring in {{city}}? [Full Name], %LASTNAME%";
   expect(fill(t, ann)).toBe(`Hi Ann-Marie, is ${companyOf(ann)} hiring in Cork? Ann-Marie O’Neil, O’Neil`);
