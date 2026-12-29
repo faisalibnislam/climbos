@@ -6,6 +6,10 @@ export const role = v.union(v.literal("owner"), v.literal("admin"), v.literal("m
 export const runStatus = v.union(v.literal("queued"), v.literal("running"), v.literal("paused"), v.literal("finished"), v.literal("interrupted"), v.literal("failed"));
 export const command = v.union(v.literal("pause"), v.literal("resume"), v.literal("finish"), v.literal("cancel"));
 export const pauseReason = v.union(v.literal("owner"), v.literal("limit"), v.literal("credit"), /** climbOS reached its own monthly limit at Anthropic. */ v.literal("month"));
+/** Where an email may have gone out from: climbOS's address, or a team's own with the token of its sender. */
+export const tried = v.union(v.literal("ours"), v.object({ address: v.string(), token: v.string() }));
+/** Why a team's sending address couldn't be set up (senders.ts). */
+export const senderWhy = v.union(v.literal("dns"), v.literal("used"), v.literal("many"), v.literal("leaving"), v.literal("key"), v.literal("busy"), v.literal("lost"), v.literal("taken"), v.literal("full"), v.literal("gone"), v.literal("refused"));
 /** A DNS record for a sending address, as Resend gives it. */
 export const senderRecord = { record: v.string(), name: v.string(), type: v.string(), value: v.string(), ttl: v.string(), status: v.string(), priority: v.optional(v.number()) };
 /** The size and color of a kept picture. */
@@ -181,6 +185,8 @@ export default defineSchema({
 
   outbox: defineTable({
     to: v.string(), subject: v.string(), text: v.string(), html: v.optional(v.string()), /** Another name in front of our address. */ name: v.optional(v.string()), replyTo: v.optional(v.string()), /** Written in this team's name, so it goes from its own address while that works. */ team: v.optional(v.id("teams")),
+    /** From where it was tried without an answer. It may have gone out, so it is tried again from there and nowhere else, or it could arrive twice. */
+    tried: v.optional(tried),
     tries: v.number(), createdAt: v.number(),
   }),
 
@@ -232,7 +238,9 @@ export default defineSchema({
     domain: v.optional(v.object({ host: v.string(), verified: v.boolean(), checkedAt: v.number() })),
     /** Its own sending address (senders.ts). */
     sender: v.optional(v.object({
-      domain: v.string(), address: v.string(), /** The domain's id at Resend. */ id: v.string(), state: v.union(v.literal("waiting"), v.literal("working"), v.literal("broken")),
+      domain: v.string(), address: v.string(), /** Made for this address alone. The team sets it in the domain's DNS, and it tells this address from one that was removed. */ token: v.string(),
+      /** "proof": the domain isn't known to be theirs yet, and Resend knows nothing of it. "waiting": it is theirs, and Resend looks for its records. */ state: v.union(v.literal("proof"), v.literal("waiting"), v.literal("working"), v.literal("broken")),
+      /** The domain's id at Resend, once it is made there. */ id: v.optional(v.string()), /** It is being made there since. */ making: v.optional(v.number()), /** Why it couldn't be made, although it is proved. */ why: v.optional(senderWhy),
       records: v.array(v.object(senderRecord)), /** In this state since. */ since: v.number(), checkedAt: v.number(), /** Resend doesn't know the domain any more. */ gone: v.optional(v.boolean()),
     })),
     defaults: v.object({ spendLimit: v.number(), visitorCount: v.number(), parallel: v.number() }),
@@ -250,7 +258,7 @@ export default defineSchema({
     // One for each file of a team's branding, for the round that deletes files nothing names.
     .index("by_wide_dark", ["branding.pictures.wideDark"]).index("by_square", ["branding.pictures.square"]).index("by_square_dark", ["branding.pictures.squareDark"]).index("by_banner", ["branding.pictures.banner"]).index("by_icon", ["branding.pictures.icon"]).index("by_preview", ["branding.pictures.preview"])
     .index("by_heading_font", ["branding.fonts.heading.file"]).index("by_text_font", ["branding.fonts.text.file"])
-    .index("by_owner", ["owner"]).index("by_topup", ["topUp.on"]).index("by_api", ["doors.api"]).index("by_mcp", ["doors.mcp"]).index("by_critics", ["doors.critics"]).index("by_voice", ["doors.voice"]).index("by_copy", ["doors.copy"]).index("by_search", ["doors.search"]).index("by_domain", ["domain.host"]).index("by_sender", ["sender.domain"]).index("by_deleted", ["deletedAt"])
+    .index("by_owner", ["owner"]).index("by_topup", ["topUp.on"]).index("by_api", ["doors.api"]).index("by_mcp", ["doors.mcp"]).index("by_critics", ["doors.critics"]).index("by_voice", ["doors.voice"]).index("by_copy", ["doors.copy"]).index("by_search", ["doors.search"]).index("by_domain", ["domain.host"]).index("by_sender", ["sender.domain", "sender.state"]).index("by_sender_state", ["sender.state"]).index("by_deleted", ["deletedAt"])
     .searchIndex("by_name", { searchField: "name" }),
 
   members: defineTable({

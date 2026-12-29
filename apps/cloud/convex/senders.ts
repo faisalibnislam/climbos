@@ -1,7 +1,8 @@
-// A team's own sending address, such as reports@agency.com. Emails to people outside climbOS go from it once Resend has found the DNS records of its domain, and from climbOS's address again when it doesn't any more (mail.ts).
+// A team's own sending address, such as reports@agency.com. Emails to people outside climbOS go from it once its domain is set up, and from climbOS's address again when that ends (mail.ts).
+// First the team proves that the domain is its own, with a TXT record that holds a token made for this address. Until then nothing is made at Resend and nobody is in anybody's way. Then the domain is made there, and Resend looks for records of its own.
 // Resend's account also holds climbOS's own domains and those of other products. So a domain that is there already is never taken over, and only the ids that Resend gave us for a team's new domain are ever removed.
-// The key in RESEND_API_KEY needs "Full access" for this. With "Sending access" mail still goes, and adding an address says that it isn't available yet.
-import { v } from "convex/values";
+// The key in RESEND_API_KEY needs "Full access" for this. With "Sending access" mail still goes, and setting up an address says that it isn't available yet.
+import { type Infer, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { type ActionCtx, internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -10,27 +11,61 @@ import { raise } from "./alerts";
 import { cut } from "./cut";
 import { isFreeMail } from "./freeMail";
 import { button, letter, p } from "./letters";
-import { DAY, fail, HOUR, MINUTE } from "./lib";
+import { DAY, fail, HOUR, MINUTE, randomToken } from "./lib";
 import { send } from "./mail";
-import { senderRecord } from "./schema";
+import { senderRecord, senderWhy } from "./schema";
 
 type Sender = NonNullable<Doc<"teams">["sender"]>;
 const target = { token: v.string(), team: v.id("teams") };
 const site = () => process.env.SITE_URL ?? "https://climbos.app";
-/** When it looks again after an address was added. From then on once a day. */
+/** When it looks again after an address was added and after its domain was made. From then on once a day. */
 const PAUSES = [1, 5, 15, 60, 180].map((m) => m * MINUTE);
 /** How long an address may go without working. Then its domain makes room for others: Resend holds a limited number. */
 const WAIT = 14 * DAY;
+/** Domains at Resend that may wait for their records at one time, over all teams. */
+const MOST_WAITING = 3;
 
 /** What Settings shows. */
-export type SenderView = { address: string; domain: string; state: Sender["state"]; records: Sender["records"]; checkedAt: number; /** What went wrong, in a sentence or two. */ problem: string | null };
+export type SenderView = { address: string; domain: string; state: Sender["state"]; /** The DNS records to set: one that proves the domain is theirs, and after that Resend's. */ records: Sender["records"]; /** 0 before the first look. */ checkedAt: number; /** What went wrong, in a sentence or two. */ problem: string | null };
+/** `dns`: no answer. `used`: another team's works. `many`: MOST_WAITING. `leaving`: still being removed. From Resend, `key`: ours may not do this. `lost`: no answer, so it may have happened. `full`: no room for another domain. */
+type Why = Infer<typeof senderWhy>;
+/** Each as a code and a sentence for the person who asked. */
+function wordsFor(why: Why, domain: string): [string, string] {
+  switch (why) {
+    case "dns": return ["server", `The DNS of ${domain} didn’t answer. Try again in a minute.`];
+    case "used": return ["taken", `Another team uses ${domain}.`];
+    case "many": return ["unavailable", "Your record is there. climbOS is setting up a few other addresses first and goes on with yours by itself. Look again tomorrow."];
+    case "leaving": return ["slow_down", `${domain} is still being removed from where it was. climbOS goes on by itself, or press Check now later.`];
+    case "key": return ["unavailable", "Sending from your own address isn’t available yet. climbOS’s staff know about it."];
+    case "full": return ["unavailable", "climbOS can’t take another sending address right now. Its staff know about it."];
+    case "taken": return ["taken", `${domain} is set up with climbOS’s mail service already, so it can’t be added here. Use a part of it, such as reports.${domain}.`];
+    case "refused": return ["invalid", `${domain} can’t be used for sending. Check how it is spelled.`];
+    default: return ["server", "The mail service didn’t answer. Try again in a minute."];
+  }
+}
+const refuse = (why: Why, domain: string): never => fail(...wordsFor(why, domain));
+const NAME = (s: Sender) => `_climbos.${s.domain}`, PROOF = (s: Sender) => `climbos-domain=${s.token}`;
 const lostWords = (s: Sender) => (s.gone ? `climbOS’s mail service no longer knows ${s.domain}. Remove the address and add it again.` : `The DNS records of ${s.domain} weren’t found any more. Emails go from climbOS’s address until they are back.`);
-const shown = (s: Sender): SenderView => ({ address: s.address, domain: s.domain, state: s.state, records: s.records, checkedAt: s.checkedAt, problem: s.state === "broken" ? lostWords(s) : null });
+/** What stays true until something else is found. "Try again in a minute" isn't. */
+const stays = (why: Why) => !["dns", "busy", "lost", "gone"].includes(why);
+const shown = (s: Sender): SenderView => ({
+  address: s.address, domain: s.domain, state: s.state, checkedAt: s.checkedAt,
+  records: s.state === "proof" ? [{ record: "Ownership", name: NAME(s), type: "TXT", value: PROOF(s), ttl: "Auto", status: s.why ? "verified" : "not_started" }] : s.records,
+  problem: s.state === "broken" ? lostWords(s) : s.state === "proof" && s.why && stays(s.why) ? wordsFor(s.why, s.domain)[1] : null,
+});
+
+/** Whether the team's TXT record is there. Asked over HTTPS, since this runtime has no DNS of its own. Null when nobody answers.
+ * https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/make-api-requests/dns-json/ */
+async function isProved(s: Sender): Promise<boolean | null> {
+  const r = await fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(NAME(s))}&type=TXT`, { headers: { accept: "application/dns-json" }, signal: AbortSignal.timeout(8000) }).catch(() => null);
+  const said = r?.ok ? ((await r.json().catch(() => null)) as { Status?: number; Answer?: { name?: string; type?: number; data?: string }[] } | null) : null;
+  if (said?.Status !== 0 && said?.Status !== 3) return null; // 3: no such name
+  // The record itself, not one that an alias leads to: that name is whoever's it is. A long text comes in pieces, each in quotes.
+  return (said.Answer ?? []).some((a) => a.type === 16 && String(a.name).toLowerCase().replace(/\.$/, "") === NAME(s) && ([...String(a.data).matchAll(/"([^"]*)"/g)].map((m) => m[1]).join("") || a.data) === PROOF(s));
+}
 
 // What Resend is asked. https://resend.com/docs/api-reference/domains
 
-/** `key`: ours may not do this. `lost`: no answer, so it may have happened. `full`: no room for another domain. */
-type Why = "key" | "busy" | "lost" | "taken" | "full" | "gone" | "refused";
 type Answer = { ok: true; body: Record<string, unknown> } | { ok: false; why: Why };
 async function resend(method: "GET" | "POST" | "DELETE", path: string, body?: object): Promise<Answer> {
   const key = process.env.RESEND_API_KEY;
@@ -74,16 +109,10 @@ const recordsOf = (x: unknown): Sender["records"] => rowsOf(x).slice(0, 12).map(
   return { record: say("record"), name: say("name"), type: say("type"), value: say("value"), ttl: say("ttl"), status: say("status"), ...(typeof r.priority === "number" ? { priority: r.priority } : {}) };
 });
 
-/** Says why it didn't work, and tells climbOS's staff where only they can help. */
-async function stop(ctx: ActionCtx, why: Why, domain: string, team: Id<"teams">, /** A new domain was asked for. */ adding = false): Promise<never> {
-  if (why === "key" || why === "full" || (why === "lost" && adding)) await ctx.runMutation(internal.senders.trouble, { why, domain, team });
-  switch (why) {
-    case "key": return fail("unavailable", "Sending from your own address isn’t available yet. climbOS’s staff know about it.");
-    case "full": return fail("unavailable", "climbOS can’t take another sending address right now. Its staff know about it.");
-    case "taken": return fail("taken", `${domain} is set up with climbOS’s mail service already, so it can’t be added here. Use a part of it, such as reports.${domain}.`);
-    case "refused": return fail("invalid", `${domain} can’t be used for sending. Check how it is spelled.`);
-    default: return fail("server", "The mail service didn’t answer. Try again in a minute.");
-  }
+/** Tells climbOS's staff where only they can help. */
+async function report(ctx: ActionCtx, why: Why, domain: string, team: Id<"teams">, /** A new domain was asked for. */ making = false): Promise<Why> {
+  if (why === "key" || why === "full" || (why === "lost" && making)) await ctx.runMutation(internal.senders.trouble, { why, domain, team });
+  return why;
 }
 /** Tells staff once, until an address could be added again. */
 export const trouble = internalMutation({
@@ -116,70 +145,95 @@ function isOurs(domain: string) {
   const from = /@([^>\s]+)/.exec(process.env.MAIL_FROM ?? "")?.[1]?.toLowerCase();
   return ["climbos.app", "vercel.app", "convex.cloud", "convex.site", new URL(site()).hostname, ...(from ? [from] : [])].some((o) => domain === o || domain.endsWith(`.${o}`) || o.endsWith(`.${domain}`));
 }
-const usedBy = async (ctx: QueryCtx, domain: string) => await ctx.db.query("teams").withIndex("by_sender", (q) => q.eq("sender.domain", domain)).first();
+const holding = (ctx: QueryCtx, domain: string, state: Sender["state"]) => ctx.db.query("teams").withIndex("by_sender", (q) => q.eq("sender.domain", domain).eq("sender.state", state)).first();
+/** The team whose domain is at Resend. One that hasn't proved it stands in nobody's way. */
+const holderOf = async (ctx: QueryCtx, domain: string) => (await holding(ctx, domain, "working")) ?? (await holding(ctx, domain, "broken")) ?? (await holding(ctx, domain, "waiting"));
+const crowded = async (ctx: QueryCtx) => (await ctx.db.query("teams").withIndex("by_sender_state", (q) => q.eq("sender.state", "waiting")).take(MOST_WAITING)).length >= MOST_WAITING;
 
-/** Whether this person may add this address. When only the part before the @ changed, that is all there is to do. */
-export const begin = internalMutation({
+/** Keeps the address and gives the TXT record that proves the domain. When only the part before the @ changed, that is all there is to do. */
+export const add = internalMutation({
   args: { ...target, address: v.string() },
-  handler: async (ctx, args): Promise<{ address: string; domain: string; done: SenderView | null }> => {
-    const { team, user } = await member(ctx, args.token, args.team, "admin"), address = args.address.trim().toLowerCase(), domain = ADDRESS.exec(address)?.[2], now = team.sender;
+  handler: async (ctx, args): Promise<SenderView> => {
+    const { team, user } = await member(ctx, args.token, args.team, "admin"), address = args.address.trim().toLowerCase(), domain = ADDRESS.exec(address)?.[2], now = team.sender, at = Date.now();
     if (!domain) return fail("invalid", "Type an address such as reports@agency.com.");
     if (isOurs(domain)) fail("invalid", "Use an address at your own domain.");
     if (isFreeMail(domain)) fail("invalid", "An address at a free mail service can’t be used. Use one at your own domain.");
-    if (now?.domain === domain) {
-      const next = { ...now, address };
-      if (now.address !== address) { await ctx.db.patch(team._id, { sender: next }); await note(ctx, `Set the sending address to ${address}`, { team: team._id, user: user._id }); }
-      return { address, domain, done: shown(next) };
+    if (now && now.domain !== domain) fail("invalid", `Remove ${now.address} first.`);
+    if (now?.address === address) return shown(now);
+    if (!now) {
+      if (await holding(ctx, domain, "working")) refuse("used", domain);
+      for (const who of [team._id, user._id]) await limit(ctx, `sender-add:${who}`, 5, DAY, "You’ve added five domains today. Try again tomorrow.");
     }
-    if (now) fail("invalid", `Remove ${now.address} first.`);
-    if (await usedBy(ctx, domain)) fail("taken", `Another team uses ${domain}.`);
-    if (await ctx.db.query("senderEnds").withIndex("by_domain", (q) => q.eq("domain", domain)).first()) fail("slow_down", `${domain} is being removed right now. Try again later.`);
-    // By person too, since anyone may make a few teams a day and Resend holds a limited number of domains.
-    for (const who of [team._id, user._id]) await limit(ctx, `sender-add:${who}`, 5, DAY, "You’ve added five domains today. Try again tomorrow.");
-    return { address, domain, done: null };
-  },
-});
-/** Keeps what Resend made, or has it removed again when it may not be kept any more: the person lost their role, or somebody was quicker. */
-export const keep = internalMutation({
-  args: { ...target, address: v.string(), domain: v.string(), id: v.string(), records: v.array(v.object(senderRecord)) },
-  handler: async (ctx, { token, team: id, ...made }): Promise<SenderView | null> => {
-    const found = await member(ctx, token, id, "admin").catch(() => null);
-    await inOrder(ctx);
-    if (!found || found.team.sender || (await usedBy(ctx, made.domain))) { await toRemove(ctx, id, made); return null; }
-    const now = Date.now(), sender: Sender = { ...made, state: "waiting", since: now, checkedAt: now };
-    await ctx.db.patch(id, { sender });
-    await note(ctx, `Set the sending address to ${made.address}`, { team: id, user: found.user._id });
-    await ctx.scheduler.runAfter(PAUSES[0]!, internal.senders.look, { team: id, id: made.id, round: 0 });
-    return shown(sender);
+    // A new token each time, so a record that somebody left behind proves nothing.
+    const next: Sender = now ? { ...now, address } : { address, domain, token: randomToken(16), state: "proof", records: [], since: at, checkedAt: 0 };
+    await ctx.db.patch(team._id, { sender: next });
+    await note(ctx, `Set the sending address to ${address}`, { team: team._id, user: user._id });
+    if (!now) await ctx.scheduler.runAfter(PAUSES[0]!, internal.senders.look, { team: team._id, token: next.token, state: "proof", round: 0 });
+    return shown(next);
   },
 });
 
-/** Adds the domain of this address at Resend and returns the DNS records to set. */
-export const add = internalAction({
-  args: { ...target, address: v.string() },
-  handler: async (ctx, args): Promise<SenderView> => {
-    const { address, domain, done } = await ctx.runMutation(internal.senders.begin, args);
-    if (done) return done;
-    const no = async (why: Why, adding = false) => {
-      // Pressed twice: the first one added it.
-      const mine = why === "taken" ? await ctx.runQuery(internal.senders.one, { team: args.team }) : null;
-      return mine?.domain === domain ? shown(mine) : await stop(ctx, why, domain, args.team, adding);
-    };
-    const there = await has(domain);
-    if (there !== false) return await no(there === true ? "taken" : there);
-    const r = await resend("POST", "/domains", { name: domain });
-    if (!r.ok) return await no(r.why, true);
-    // A new one is never verified yet. Should Resend answer with one it had, it isn't this team's to use or to remove.
-    const id = String(r.body.id ?? ""), status = String(r.body.status ?? "");
-    if (!id || String(r.body.name).toLowerCase() !== domain) return await no("lost", true);
-    if (status !== "not_started" && status !== "pending") return await no("taken");
-    const kept = await ctx.runMutation(internal.senders.keep, { token: args.token, team: args.team, address, domain, id, records: recordsOf(r.body.records) });
-    if (!kept) return fail("server", "The address couldn’t be added. Try again.");
-    // Resend starts looking for the records only when asked. A no is no matter: it is asked again with every look.
-    await resend("POST", `/domains/${encodeURIComponent(id)}/verify`);
-    return kept;
+/** What follows from a look for the TXT record. With `go` the domain may be made at Resend, once what `row` names is removed there. */
+export const proves = internalMutation({
+  args: { team: v.id("teams"), token: v.string(), found: v.boolean() },
+  handler: async (ctx, args): Promise<{ go: boolean; why?: Why; row?: Id<"senderEnds"> }> => {
+    const team = await ctx.db.get(args.team), s = team?.sender, now = Date.now();
+    if (!team || s?.token !== args.token || s.state !== "proof" || (s.making ?? 0) > now - MINUTE) return { go: false }; // removed, or somebody else is at it
+    if (!args.found) { if (s.since < now - WAIT) await lapse(ctx, team, s); else await ctx.db.patch(team._id, { sender: { ...s, checkedAt: now, why: undefined } }); return { go: false }; }
+    const holder = await holderOf(ctx, s.domain), left = await ctx.db.query("senderEnds").withIndex("by_domain", (q) => q.eq("domain", s.domain)).first();
+    const why: Why | undefined = holder?.sender?.state === "working" ? "used" : holder?.sender?.state !== "waiting" && (await crowded(ctx)) ? "many" : undefined;
+    await ctx.db.patch(team._id, { sender: { ...s, checkedAt: now, why, making: why ? undefined : now } });
+    if (why) return { go: false, why };
+    if (!holder?.sender) return { go: true, row: left?._id };
+    // It doesn't work there, and this team proved it last.
+    const old = holder.sender, row = await forgetSender(ctx, holder);
+    await note(ctx, `Removed the sending address ${old.address}: another team proved that ${old.domain} is its own`, { team: holder._id });
+    await tellAdmins(ctx, holder, `${old.address} was removed`, `Another team proved that ${old.domain} is its own, so it can’t be your sending address any more. Emails go from climbOS’s address.`, "If the domain is yours, look in its DNS for records you didn’t set. Then add the address again in Settings.");
+    return { go: true, row: row ?? undefined };
   },
 });
+/** Resend didn't make it. */
+export const halted = internalMutation({
+  args: { team: v.id("teams"), token: v.string(), why: senderWhy }, returns: v.null(),
+  handler: async (ctx, { team, token, why }) => { const s = (await ctx.db.get(team))?.sender; if (s?.token === token && s.state === "proof") await ctx.db.patch(team, { sender: { ...s, why, making: undefined } }); return null; },
+});
+/** Keeps what Resend made, or has it removed again when it may not be kept any more: the address was removed, or somebody was quicker. */
+export const keep = internalMutation({
+  args: { team: v.id("teams"), token: v.string(), domain: v.string(), id: v.string(), records: v.array(v.object(senderRecord)) },
+  returns: v.boolean(),
+  handler: async (ctx, { team, token, domain, id, records }) => {
+    const s = (await ctx.db.get(team))?.sender, now = Date.now();
+    await inOrder(ctx);
+    if (s?.token !== token || s.state !== "proof" || (await holderOf(ctx, domain)) || (await crowded(ctx))) { await toRemove(ctx, team, { domain, id }); return false; }
+    await ctx.db.patch(team, { sender: { ...s, id, records, state: "waiting", since: now, checkedAt: now, why: undefined, making: undefined } });
+    await ctx.scheduler.runAfter(PAUSES[0]!, internal.senders.look, { team, token, state: "waiting", round: 0 });
+    return true;
+  },
+});
+
+/** Looks for the TXT record and, once it is there, makes the domain at Resend. Returns why not, when something else than the record was missing. */
+async function prove(ctx: ActionCtx, team: Id<"teams">, s: Sender): Promise<Why | null> {
+  const found = await isProved(s), next = await ctx.runMutation(internal.senders.proves, { team, token: s.token, found: found === true });
+  if (found === null) return "dns";
+  if (!next.go) return next.why ?? null;
+  const why = next.row && !(await removeAt(ctx, next.row)) ? "leaving" : await make(ctx, team, s);
+  if (why) await ctx.runMutation(internal.senders.halted, { team, token: s.token, why });
+  return why && (await report(ctx, why, s.domain, team, true));
+}
+async function make(ctx: ActionCtx, team: Id<"teams">, { domain, token }: Sender): Promise<Why | null> {
+  const there = await has(domain);
+  if (there !== false) return there === true ? "taken" : there === "lost" ? "busy" : there;
+  const r = await resend("POST", "/domains", { name: domain });
+  if (!r.ok) return r.why;
+  // A new one is never verified yet. Should Resend answer with one it had, it isn't this team's to use or to remove.
+  const id = String(r.body.id ?? ""), status = String(r.body.status ?? "");
+  if (!id || String(r.body.name).toLowerCase() !== domain) return "lost";
+  if (status !== "not_started" && status !== "pending") return "taken";
+  if (!(await ctx.runMutation(internal.senders.keep, { team, token, domain, id, records: recordsOf(r.body.records) }))) return "busy";
+  // Resend starts looking for the records only when asked. A no is no matter: it is asked again with every look.
+  await resend("POST", `/domains/${encodeURIComponent(id)}/verify`);
+  return null;
+}
 
 // Looking
 
@@ -192,33 +246,36 @@ export const get = internalQuery({
 
 /** What Resend says of a domain now, written down. Returns why not, when it doesn't say. */
 async function visit(ctx: ActionCtx, team: Id<"teams">, s: Sender): Promise<Why | null> {
-  const at = `/domains/${encodeURIComponent(s.id)}`, r = await resend("GET", at);
-  if (!r.ok && r.why !== "gone") return r.why;
+  const at = `/domains/${encodeURIComponent(s.id ?? "")}`, r: Answer = s.id ? await resend("GET", at) : { ok: false, why: "gone" };
+  if (!r.ok && r.why !== "gone") return await report(ctx, r.why, s.domain, team);
   const status = r.ok ? String(r.body.status ?? "") : "gone";
   // Resend gives up after three days, so each look asks it to try again. One that works is left alone.
   if (r.ok && status !== "verified" && s.state !== "working") await resend("POST", `${at}/verify`);
-  await ctx.runMutation(internal.senders.saw, { team, id: s.id, status, ...(r.ok ? { records: recordsOf(r.body.records) } : {}) });
+  await ctx.runMutation(internal.senders.saw, { team, token: s.token, status, ...(r.ok ? { records: recordsOf(r.body.records) } : {}) });
   return null;
 }
 /** Only "verified" makes an address work. One that worked stops at these; anything else is on its way. */
 const LOST = ["failed", "temporary_failure", "partially_failed", "gone"];
 export const saw = internalMutation({
-  args: { team: v.id("teams"), id: v.string(), status: v.string(), records: v.optional(v.array(v.object(senderRecord))) },
+  args: { team: v.id("teams"), token: v.string(), status: v.string(), records: v.optional(v.array(v.object(senderRecord))) },
   returns: v.null(),
   handler: async (ctx, args) => {
     const team = await ctx.db.get(args.team), s = team?.sender, now = Date.now();
-    if (!team || s?.id !== args.id) return null; // removed, or another one by now
+    if (!team || s?.token !== args.token || s.state === "proof") return null; // removed, or another one by now
     const seen = { ...s, checkedAt: now, gone: args.status === "gone" || undefined, ...(args.records?.length ? { records: args.records } : {}) };
     if (args.status === "verified") await ctx.db.patch(team._id, { sender: { ...seen, state: "working", since: s.state === "working" ? s.since : now } });
     else if (s.state === "working" && LOST.includes(args.status)) await breaks(ctx, team, seen);
-    else if (s.state !== "working" && s.since < now - WAIT) {
-      await forgetSender(ctx, team);
-      await note(ctx, `Removed the sending address ${s.address}, which didn’t work for two weeks`, { team: team._id });
-      await tellAdmins(ctx, team, `${s.address} was removed`, `The DNS records of ${s.domain} weren’t found for two weeks, so climbOS stopped looking for them. Emails go from climbOS’s address.`, "To send from your own address, add it again in Settings and set the records.");
-    } else await ctx.db.patch(team._id, { sender: { ...seen, ...(seen.gone ? { state: "broken" as const } : {}) } });
+    else if (s.state !== "working" && s.since < now - WAIT) await lapse(ctx, team, s);
+    else await ctx.db.patch(team._id, { sender: { ...seen, ...(seen.gone ? { state: "broken" as const } : {}) } });
     return null;
   },
 });
+/** Two weeks without the records. */
+async function lapse(ctx: MutationCtx, team: Doc<"teams">, s: Sender) {
+  await forgetSender(ctx, team);
+  await note(ctx, `Removed the sending address ${s.address}, which didn’t work for two weeks`, { team: team._id });
+  await tellAdmins(ctx, team, `${s.address} was removed`, `The DNS records of ${s.domain} weren’t found for two weeks, so climbOS stopped looking for them. Emails go from climbOS’s address.`, "To send from your own address, add it again in Settings and set the records.");
+}
 /** It worked and doesn't any more. The admins hear it once, since only one that works can break. */
 async function breaks(ctx: MutationCtx, team: Doc<"teams">, s: Sender) {
   const sender: Sender = { ...s, state: "broken", since: Date.now() };
@@ -234,16 +291,16 @@ async function tellAdmins(ctx: MutationCtx, team: Doc<"teams">, title: string, w
   }
 }
 
-/** Looks at one domain. `round` counts the looks after it was added, which end once it works. */
+const step = async (ctx: ActionCtx, team: Id<"teams">, s: Sender) => (s.state === "proof" ? await prove(ctx, team, s) : await visit(ctx, team, s));
+/** Looks at one address. `round` counts the looks after a new state, which end when it has another. */
 export const look = internalAction({
-  args: { team: v.id("teams"), id: v.string(), round: v.optional(v.number()) },
+  args: { team: v.id("teams"), token: v.string(), state: v.optional(v.union(v.literal("proof"), v.literal("waiting"))), round: v.optional(v.number()) },
   returns: v.null(),
-  handler: async (ctx, { team, id, round }) => {
+  handler: async (ctx, { team, token, state, round }) => {
     const s = await ctx.runQuery(internal.senders.one, { team });
-    if (s?.id !== id || (round !== undefined && s.state !== "waiting")) return null;
-    const why = await visit(ctx, team, s);
-    if (why === "key") await ctx.runMutation(internal.senders.trouble, { why, domain: s.domain, team });
-    if (round !== undefined && round + 1 < PAUSES.length) await ctx.scheduler.runAfter(PAUSES[round + 1]!, internal.senders.look, { team, id, round: round + 1 });
+    if (s?.token !== token || (state && s.state !== state)) return null;
+    await step(ctx, team, s);
+    if (round !== undefined && round + 1 < PAUSES.length) await ctx.scheduler.runAfter(PAUSES[round + 1]!, internal.senders.look, { team, token, state, round: round + 1 });
     return null;
   },
 });
@@ -260,16 +317,16 @@ export const asks = internalMutation({
 export const check = internalAction({
   args: target,
   handler: async (ctx, args): Promise<SenderView> => {
-    const s = await ctx.runMutation(internal.senders.asks, args), why = await visit(ctx, args.team, s);
-    if (why) return await stop(ctx, why, s.domain, args.team);
+    const s = await ctx.runMutation(internal.senders.asks, args), why = await step(ctx, args.team, s);
+    if (why) return refuse(why, s.domain);
     const now = await ctx.runQuery(internal.senders.one, { team: args.team });
     if (!now) return fail("not_found", "The address was removed.");
-    if (now.state !== "working") await ctx.scheduler.runAfter(20_000, internal.senders.look, { team: args.team, id: s.id });
+    if (now.state === "waiting" || now.state === "broken") await ctx.scheduler.runAfter(20_000, internal.senders.look, { team: args.team, token: s.token });
     return shown(now);
   },
 });
 
-/** Once a day: looks at every team's domain and tries again to remove what is left. One a second, since Resend counts these calls together with the emails. */
+/** Once a day: looks at every team's address and tries again to remove what is left. One a second, since Resend counts these calls together with the emails. */
 const STEP = 50;
 export const daily = internalMutation({
   args: { cursor: v.optional(v.string()) },
@@ -277,7 +334,7 @@ export const daily = internalMutation({
   handler: async (ctx, { cursor }) => {
     if (!cursor) for (const [n, x] of (await ctx.db.query("senderEnds").take(STEP)).entries()) await ctx.scheduler.runAfter(n * 1000 + 500, internal.senders.end, { row: x._id });
     const page = await ctx.db.query("teams").withIndex("by_sender", (q) => q.gt("sender.domain", "")).paginate({ cursor: cursor ?? null, numItems: STEP });
-    for (const [n, t] of page.page.entries()) if (t.sender) await ctx.scheduler.runAfter(n * 1000, internal.senders.look, { team: t._id, id: t.sender.id });
+    for (const [n, t] of page.page.entries()) if (t.sender) await ctx.scheduler.runAfter(n * 1000, internal.senders.look, { team: t._id, token: t.sender.token });
     if (!page.isDone) await ctx.scheduler.runAfter(STEP * 1000, internal.senders.daily, { cursor: page.continueCursor });
     return null;
   },
@@ -285,11 +342,11 @@ export const daily = internalMutation({
 
 /** Resend refused an email from the team's address (mail.ts), and it went from climbOS's. */
 export const refused = internalMutation({
-  args: { team: v.id("teams"), id: v.string(), /** Because its domain isn't verified. */ unverified: v.boolean() },
+  args: { team: v.id("teams"), token: v.string(), /** Because its domain isn't verified. */ unverified: v.boolean() },
   returns: v.null(),
   handler: async (ctx, args) => {
     const team = await ctx.db.get(args.team), s = team?.sender;
-    if (!team || s?.id !== args.id || s.state !== "working") return null;
+    if (!team || s?.token !== args.token || s.state !== "working") return null;
     if (args.unverified) await breaks(ctx, team, s);
     else await ctx.scheduler.runAfter(0, internal.senders.trouble, { why: "send", domain: s.domain, team: team._id });
     return null;
@@ -309,28 +366,28 @@ export const remove = internalMutation({
     return null;
   },
 });
-/** Ends a team's sending address and removes its domain at Resend. For a deleted team too. */
-export async function forgetSender(ctx: MutationCtx, team: Doc<"teams">) {
-  if (!team.sender) return;
+/** Ends a team's sending address and removes its domain at Resend, where it has one. For a deleted team too. */
+export async function forgetSender(ctx: MutationCtx, team: Doc<"teams">): Promise<Id<"senderEnds"> | null> {
+  if (!team.sender) return null;
   await ctx.db.patch(team._id, { sender: undefined });
-  await toRemove(ctx, team._id, team.sender);
+  const { domain, id } = team.sender;
+  return id ? await toRemove(ctx, team._id, { domain, id }) : null;
 }
 /** Kept until Resend has removed it, so that a call that fails is made again. Rows come from `keep` and `forgetSender` alone, with the id Resend gave when it made the domain for this team. */
 async function toRemove(ctx: MutationCtx, team: Id<"teams">, { domain, id }: { domain: string; id: string }) {
   const row = await ctx.db.insert("senderEnds", { team, domain, id, at: Date.now() });
   await ctx.scheduler.runAfter(0, internal.senders.end, { row });
+  return row;
+}
+/** Whether Resend has it no more. */
+async function removeAt(ctx: ActionCtx, row: Id<"senderEnds">): Promise<boolean> {
+  const x = await ctx.runQuery(internal.senders.left, { row });
+  if (!x) return true;
+  const r = await resend("DELETE", `/domains/${encodeURIComponent(x.id)}`);
+  if (!r.ok && r.why !== "gone") { await report(ctx, r.why, x.domain, x.team); return false; }
+  await ctx.runMutation(internal.senders.ended, { row });
+  return true;
 }
 export const left = internalQuery({ args: { row: v.id("senderEnds") }, handler: async (ctx, { row }) => await ctx.db.get(row) });
 export const ended = internalMutation({ args: { row: v.id("senderEnds") }, returns: v.null(), handler: async (ctx, { row }) => { if (await ctx.db.get(row)) await ctx.db.delete(row); return null; } });
-export const end = internalAction({
-  args: { row: v.id("senderEnds") },
-  returns: v.null(),
-  handler: async (ctx, { row }) => {
-    const x = await ctx.runQuery(internal.senders.left, { row });
-    if (!x) return null;
-    const r = await resend("DELETE", `/domains/${encodeURIComponent(x.id)}`);
-    if (r.ok || r.why === "gone") await ctx.runMutation(internal.senders.ended, { row });
-    else if (r.why === "key") await ctx.runMutation(internal.senders.trouble, { why: "key", domain: x.domain, team: x.team });
-    return null;
-  },
-});
+export const end = internalAction({ args: { row: v.id("senderEnds") }, returns: v.null(), handler: async (ctx, { row }) => { await removeAt(ctx, row); return null; } });
