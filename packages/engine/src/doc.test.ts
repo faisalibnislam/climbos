@@ -123,3 +123,31 @@ describe("a job post's place in the list", () => {
   });
   it("is the first for someone it doesn't know", () => { expect(E.boardPlace(setup, "nobody")).toBe(1); });
 });
+
+describe("the blanks of a file", () => {
+  const p = (text: string): E.DocBlock => ({ t: "p", text });
+  it("a page never ends in the middle of one when the file is read whole", () => {
+    // The 450th word is the first of the blank.
+    const long = [p(`${"word ".repeat(449)}for [Company Name] and more`)], whole = E.sheetsOf(long, true);
+    expect(JSON.stringify(E.sheetsOf([p(`${"word ".repeat(448)}for [Company Name] and more`)]))).not.toContain("[Company Name]");
+    expect(whole).toHaveLength(2);
+    for (const n of [446, 447, 448, 449, 450]) expect(JSON.stringify(E.sheetsOf([p(`${"word ".repeat(n)}for [Company Name] and more`)], true)), String(n)).toContain("[Company Name]");
+  });
+  it("a text without one is parted exactly as before", () => {
+    const text: E.DocBlock[] = [{ t: "h", text: "Offer", level: 1 }, p(`${"Some words, and more. ".repeat(400)}\nNext line`), p("x".repeat(5000)), p("下雨了".repeat(900))];
+    expect(E.sheetsOf(text, true)).toEqual(E.sheetsOf(text));
+  });
+  it("says every text again for one reader, and a page is called by its own first words", () => {
+    const start = "A plan that runs all through the coming spring and for [Company Name] by us", blocks: E.DocBlock[] = [p(start), { t: "table", rows: [["For", "Dear [Name]"]] }, { t: "pic", name: "pic-1.png", alt: "The van of [Name]" }, { t: "li", text: "One" }];
+    const doc: E.Doc = { sheets: [...E.sheetsOf(blocks), { title: "Hello [Name]", blocks: [] }], total: 9, embedded: 1, hidden: 0, edges: "[Name]" }, before = structuredClone(doc);
+    const mine = E.sayDoc(doc, (t) => t.replaceAll("[Name]", "Ann Lee").replaceAll("[Company Name]", "Ann & Co"));
+    // The title is the start of the first words, and had been cut in the middle of the blank.
+    expect(doc.sheets[0]!.title).toMatch(/\[Com/);
+    expect(mine.sheets[0]).toEqual({ title: "A plan that runs all through the coming spring and for Ann &", blocks: [p(start.replace("[Company Name]", "Ann & Co")), { t: "table", rows: [["For", "Dear Ann Lee"]] }, { t: "pic", name: "pic-1.png", alt: "The van of Ann Lee" }, { t: "li", text: "One" }] });
+    expect(mine.sheets[1]!.title).toBe("Hello Ann Lee");
+    expect(mine).toMatchObject({ total: 9, embedded: 1, edges: "[Name]" });
+    expect(doc).toEqual(before);
+    expect(E.blanksIn(E.docSays(doc)).map((b) => b.raw)).toEqual(["[Company Name]", "[Name]"]);
+  });
+  it("a deck is sent to one person like a proposal", () => { expect(["deck", "proposal", "onePager"].map(E.takesBlanks)).toEqual([true, true, true]); });
+});
