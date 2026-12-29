@@ -1,5 +1,5 @@
 // Each reader gets a mass email with their own name in it, in the inbox, in the email and in a test taken over by another runner.
-import { companyOf, personas, type Setup, type Subject } from "@climbos/engine";
+import { companyOf, DOCX, personas, type Setup, type Subject } from "@climbos/engine";
 import type { Scene } from "@climbos/scenes";
 import { expect, test } from "vitest";
 import { emailFrom, scenes } from "../src/subject.ts";
@@ -53,4 +53,14 @@ test("an email file keeps its HTML and gets the names", async () => {
   const setup = setupOf({ files: [{ id: "f", name: "a.eml", mime: "message/rfc822" }] as never }), of = scenes(setup, [], await emailFrom(setup.subject!, [{ name: "a.eml", mime: "message/rfc822", bytes: new Uint8Array(eml) } as never]));
   const seen = words(of("desktop", b.id));
   expect(seen).toContain(`Hi ${first(b.name)}`); expect(seen).not.toContain("{{");
+});
+test("the writer of the sender's blanks reads the start of a long file and every line with one", () => {
+  const doc = { sheets: [{ title: "Offer", blocks: [{ t: "h", text: "Offer", level: 1 }, ...Array.from({ length: 50 }, (_, i) => ({ t: "p", text: `Part ${i} ${"word ".repeat(60)}` })), { t: "p", text: `${"more ".repeat(200)}led by our [Project] team` }] }], total: 1, embedded: 0, hidden: 0 };
+  const setup = setupOf({ type: "proposal", title: "Offer for [Client Name]", files: [{ name: "a.docx", mime: DOCX, size: 1, asset: "a" }], fields: { sender: "Larkfield Vans" } }), of = scenes(setup, [{ name: "doc.json", mime: "application/json", from: "a.docx", bytes: new TextEncoder().encode(JSON.stringify(doc)) }]);
+  expect(of.open().map((b) => b.raw)).toEqual(["[Project]"]);
+  // What a document is called is said in the report only, so its blank is nobody's to fill in.
+  expect(of.blanks.map((b) => b.raw)).toEqual(["[Project]"]);
+  expect(of.words).toMatch(/^Sent by Larkfield Vans\n\nOffer\n/);
+  expect(of.words).toContain("led by our [Project] team");
+  expect(of.words.length).toBeLessThan(6000);
 });

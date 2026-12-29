@@ -176,10 +176,10 @@ describe("the blanks of a file", () => {
   test("a PDF's are listed and stay, also when some were said to be filled in", async () => {
     const pdf = { name: "a.pdf", mime: "application/pdf" }, d = offer({ ...pdf, lines }, { blanks: { all: { "[Project]": "harbour" } } }), out = page(1, d);
     expect(text(out)).toContain("3 blanks found");
-    expect(text(out)).toContain("A PDF is shown as pictures, so readers see these as they are. Add the Word file to have them filled in.");
+    expect(text(out)).toContain("A PDF keeps these as they are. Add the Word file to fill them in.");
     expect(out).not.toContain("What to put for");
     expect(await started(d)).not.toHaveProperty("fills");
-    expect(text(page(1, offer({ ...pdf, lines: null })))).toContain("Blanks in a PDF, such as [Name], stay as they are.");
+    expect(text(page(1, offer({ ...pdf, lines: null })))).toContain("A PDF keeps blanks such as [Name].");
     expect(text(page(1, offer({ ...pdf, lines: [] })))).not.toMatch(/blank/i);
   });
   test("a text that was put aside for the file doesn't count, and the other way round", () => {
@@ -188,9 +188,9 @@ describe("the blanks of a file", () => {
   });
   test("an older climbOS app doesn't fill files in, and nothing says it does", () => {
     const card = (d: Draft, old: boolean) => text(renderToStaticMarkup(<BlanksCard d={d} set={() => {}} people={people} old={old} />));
-    expect(card(offer({ lines }), true)).toContain("This version of the climbOS app leaves them as they are.");
+    expect(card(offer({ lines }), true)).toContain("This climbOS app keeps these as they are.");
     expect(card(offer({ lines }), true)).not.toMatch(/Filled in/);
-    expect(card(offer({}), true)).toContain("This version of the climbOS app leaves blanks in a file, such as [Name], as they are.");
+    expect(card(offer({}), true)).toContain("This climbOS app keeps blanks such as [Name].");
     expect(card(offer({ lines: [] }), true)).toBe("");
     // Pasted text was always filled in there.
     expect(card(offer({}, {}, { files: [], text: "Hi {{first_name}}" }), true)).toContain("Filled in for each reader");
