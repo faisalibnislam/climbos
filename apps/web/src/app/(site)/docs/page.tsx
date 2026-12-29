@@ -232,7 +232,7 @@ export default async function Docs() {
         </Section>
 
         <Section id="desk" title="Desk tools">
-          <P>Small tools that each answer one thing. They know nothing of your tests or your visitors. Say which one you want in <C>tool</C>. <C>voice</C> reads what customers wrote and says what comes back again and again, with their own words.</P>
+          <P>Small tools that each answer one thing. They know nothing of your tests or your visitors. Say which one you want in <C>tool</C>. <C>voice</C> reads what customers wrote and says what comes back again and again, with their own words. <C>search</C> reads up to five pages of a website and says what keeps search engines and AI assistants out, and which questions of buyers it leaves open.</P>
           <Code label="Reading what customers wrote">{`curl https://climbos.app/api/v1/works \\
   -H "Authorization: Bearer $CLIMBOS_KEY" \\
   -H "Content-Type: application/json" \\
@@ -240,9 +240,11 @@ export default async function Docs() {
   -d '{ "tool": "voice", "source": "reviews",
         "text": "The zip broke.\\n\\nWarm and light." }'`}</Code>
           <Table head={["Field", "Meaning"]} rows={[
-            [<C key="a">tool</C>, <><C>voice</C></>],
+            [<C key="a">tool</C>, <><C>voice</C> or <C>search</C></>],
             [<C key="a">text</C>, "What customers wrote, up to 60,000 characters: the rows of a CSV, or an empty line between one person and the next. Email addresses, phone numbers and other personal details are taken out before anything is kept. Names inside a sentence can stay, so remove those first"],
             [<C key="a">source</C>, <><C>reviews</C>, <C>survey</C>, <C>support</C>, <C>calls</C> or <C>mixed</C> (the default)</>],
+            [<C key="a">url</C>, <>For <C>search</C>: the web address. It belongs to that website, so it needs no <C>project</C></>],
+            [<C key="a">use_brief</C>, <>For <C>search</C>: <C>false</C> leaves the website’s business brief out. Otherwise new words for a missing answer may use it</>],
             [<C key="a">project</C>, "The project it belongs to, by name or id. A new name makes a new project"],
             [<C key="a">estimate_only</C>, <><C>true</C> starts nothing and returns the credits it would likely take</>],
           ]} />
@@ -258,6 +260,18 @@ export default async function Docs() {
     "customer_words": [{ "words": "…", "means": "…", "voices": 4 }],
     "safe_to_say": [{ "line": "…", "quote": "…" }],
     "not_safe_to_say": [{ "line": "…", "why": "…" }] } }`}</Code>
+          <Code label="A finished search check, shortened">{`{ "id": "…", "tool": "search", "status": "finished",
+  "result": {
+    "url": "https://example.com", "pages": ["https://example.com/"],
+    "not_read_because": null,       // why, when the site refused
+    "do_first": "…", "why": "…", "then": ["…"],
+    "checks": [{ "id": "noindex",
+      "result": "fail",             // pass, fail, warning,
+                                    // not_checked
+      "title": "…", "seen": "…", "fix": "…", "examples": ["…"] }],
+    "questions": [{ "question": "…", "answered": false,
+      "page": "https://example.com/", "quote": null,
+      "suggested_text": "…", "only_you_know": "…" }] } }`}</Code>
           <Table head={["Request", "Does"]} rows={[
             [<C key="a">GET /works?tool=voice</C>, <>Lists what this tool made, newest first. <C>limit</C> goes up to 100, and <C>project</C> keeps to one project. Without <C>tool</C> the same address lists the works prepared for tests</>],
             [<C key="a">GET /works/:id</C>, "Progress, and the result once it has finished. The text you sent never comes back"],
@@ -267,6 +281,7 @@ export default async function Docs() {
             [<C key="a">DELETE /works/:id</C>, "Deletes it for good"],
           ]} />
           <P>Counts are voices in the text you sent. They can’t show how common something is among all customers, so don’t turn them into shares.</P>
+          <P>A search check has no score. <C>questions</C> is <C>null</C> when the pages couldn’t be read. Nobody can promise a place in Google or an answer by an assistant, so don’t promise one because of it.</P>
         </Section>
 
         <Section id="compare" title="Comparisons">
