@@ -11,6 +11,7 @@ import { LookError, Looks, type Also } from "./look.ts";
 import { startProxy, type Reach } from "./net.ts";
 import { doors, LOOKS, stoodStill } from "./doors.ts";
 import { Rest, sleepAfter } from "./rest.ts";
+import { signerFrom } from "./sign.ts";
 import { type Act, WindowError, Windows } from "./windows.ts";
 import { Worker } from "./worker.ts";
 
@@ -135,8 +136,8 @@ async function main() {
   const need = (name: string) => { const v = process.env[name]; if (!v) throw new Error(`${name} is not set`); return v; };
   const c = cloud("runner", need("CLOUD_URL"), need("RUNNER_SECRET")), reach: Reach = { allowPrivate: process.env.ALLOW_PRIVATE === "for-tests-only" && process.env.NODE_ENV !== "production" };
   const gateway: Gateway = { cloud: c, key: process.env.ANTHROPIC_API_KEY, baseURL: process.env.ANTHROPIC_BASE_URL };
-  const proxy = await startProxy(reach), worker = new Worker({ cloud: c, gateway, proxy, reach, atOnce: Number(process.env.RUNS_AT_ONCE ?? 2), parallel: Number(process.env.VISITORS_AT_ONCE ?? 4), handOver: LEAVING });
-  const windows = new Windows(proxy), looks = new Looks(proxy, { reach, pass: (team, host) => c("passes.forReader", { team, host }) }), rest = new Rest(sleepAfter(process.env.SLEEP_AFTER)), server = await serve(gateway, worker, need("RENDER_SECRET"), Number(process.env.PORT ?? 8080), windows, { rest, secret: need("RUNNER_SECRET") }, looks);
+  const signer = signerFrom(process.env), proxy = await startProxy(reach), worker = new Worker({ cloud: c, gateway, proxy, reach, signer, atOnce: Number(process.env.RUNS_AT_ONCE ?? 2), parallel: Number(process.env.VISITORS_AT_ONCE ?? 4), handOver: LEAVING });
+  const windows = new Windows(proxy), looks = new Looks(proxy, { reach, signer, pass: (team, host) => c("passes.forReader", { team, host }) }), rest = new Rest(sleepAfter(process.env.SLEEP_AFTER)), server = await serve(gateway, worker, need("RENDER_SECRET"), Number(process.env.PORT ?? 8080), windows, { rest, secret: need("RUNNER_SECRET") }, looks);
   let on = true;
   const stop = async () => {
     if (!on) return;

@@ -9,6 +9,7 @@ import { doors, type Doors } from "./doors.ts";
 import { robotCheck } from "./live.ts";
 import type { Proxy, Reach } from "./net.ts";
 import { Manners, type Said } from "./polite.ts";
+import type { Signer } from "./sign.ts";
 
 export type PageSeen = { url: string; title: string; text: string; shots: { id: string; device: "desktop" | "phone"; at: "top" | "down"; /** Base64. */ jpeg: string }[] };
 export class LookError extends Error { constructor(readonly code: "busy" | "invalid" | "closed" | "refused" | "late", message: string) { super(message); } }
@@ -35,9 +36,9 @@ const tellingFirst = (links: Link[]) => { const telling = (l: Link) => { try { r
 
 export class Looks {
   private now = 0;
-  constructor(private proxy: Proxy, private o: { most?: number; start?: () => Promise<Engine>; doors?: Doors; longest?: number; each?: number; reach?: Reach; /** The key a team has for its own website at this address. */ pass?: (team: string, host: string) => Promise<Key | null> } = {}) {}
+  constructor(private proxy: Proxy, private o: { most?: number; start?: () => Promise<Engine>; doors?: Doors; longest?: number; each?: number; reach?: Reach; /** The key a team has for its own website at this address. */ pass?: (team: string, host: string) => Promise<Key | null>; /** Signs the visits. */ signer?: Signer | null } = {}) {}
   /** What a team's own website is shown. A key that can't be had is no reason not to try. */
-  private async badge(url: string, { team }: Reader): Promise<Badge | undefined> { return team && this.o.pass ? badgeFor([url], await this.o.pass(team, new URL(url).host).catch(() => null)) : undefined; }
+  private async badge(url: string, { team }: Reader): Promise<Badge | undefined> { return badgeFor([url], team && this.o.pass ? await this.o.pass(team, new URL(url).host).catch(() => null) : null, this.o.signer); }
   get count() { return this.now; }
   /** Up to `most` pages of a website, in words. One that doesn't open is passed over, except the first. */
   site(address: string, most: number, of: Reader = {}): Promise<SitePage[]> {
@@ -85,7 +86,7 @@ export class Looks {
     });
   }
   private async others(also: readonly Also[], engine: Engine, late: AbortSignal, of: Reader): Promise<PageRead[]> {
-    const manners = new Manners(this.o.reach), out: PageRead[] = [], line = [...also.entries()];
+    const rivals = badgeFor(also.flatMap((a) => (a.rival ? [webAddress(a.url) ?? ""] : [])), null, this.o.signer), manners = new Manners({ ...this.o.reach, ...(rivals ? { badge: rivals } : {}) }), out: PageRead[] = [], line = [...also.entries()];
     await Promise.all(Array.from({ length: ALSO.atOnce }, async () => { for (let next = line.shift(); next; next = line.shift()) out[next[0]] = await this.other(next[1], engine, late, manners, of); }));
     return out;
   }
@@ -98,7 +99,7 @@ export class Looks {
       place = await (this.o.doors ?? doors).enter(late);
       own = AbortSignal.any([late, AbortSignal.timeout(this.o.each ?? ALSO.each)]);
       // A rival never gets a key, whatever its address: it isn't the team's own.
-      b = await CloudBrowser.open(engine, "desktop", "none", this.proxy, own, null, undefined, undefined, undefined, rival ? manners : undefined, { badge: rival ? undefined : await this.badge(url, of) });
+      b = await CloudBrowser.open(engine, "desktop", "none", this.proxy, own, null, undefined, undefined, undefined, rival ? manners : undefined, { badge: await this.badge(url, rival ? {} : of) });
       await b.open(url);
       if (rival) welcome(b.said); else await pastCheck(b, own);
       await answered(b, rival);

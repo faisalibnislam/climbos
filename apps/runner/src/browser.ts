@@ -160,6 +160,8 @@ const LATE = 5000;
 const ASKED = new Set(["fetch", "xhr", "script", "stylesheet"]);
 /** What the browser asks for itself even on a site that knows climbOS by its badge: these are long, never end or are sent on leaving, and the runner reads an answer whole. They go without it. */
 const UNREAD = new Set(["media", "eventsource", "websocket", "ping", "beacon"]);
+/** An answer that turns the visit away. */
+const refuses = (a: { status(): number; headers(): Record<string, string> }) => [401, 403, 429].includes(a.status()) || challenged(a.headers());
 /** The longest one answer may take that the runner asks for itself, in milliseconds. */
 const MOST_WAIT = 45_000;
 /** An address without what follows the #. */
@@ -257,7 +259,8 @@ export class CloudBrowser implements Browser {
     if (main) this.said = said;
     if (said !== "yes") { this.hops = 0; return await show(CLOSED_PAGE); }
     let answer;
-    try { answer = await route.fetch({ headers: { ...r.headers(), "accept-language": this.speaks, ...this.badge?.headers(url) }, maxRedirects: 0, timeout: MOST_WAIT }); }
+    const ask = () => route.fetch({ headers: { ...r.headers(), "accept-language": this.speaks, ...this.badge?.headers(url) }, maxRedirects: 0, timeout: MOST_WAIT });
+    try { answer = await ask(); if (this.badge?.heard(url, answer.headers()) && refuses(answer)) answer = await ask(); }
     catch (e) { if (main) { this.loadError = this.explain(url, e instanceof Error ? e.message : ""); this.explained = r; } return await route.abort("failed"); }
     // Its firewall asks for proof of a person. That is a no to climbOS, so the check isn't run: one that clears by itself can leave a page with half of its parts, which nobody else would see.
     if (main && challenged(answer.headers())) { this.said = "no"; this.hops = 0; return await show(CLOSED_PAGE); }
@@ -288,7 +291,9 @@ export class CloudBrowser implements Browser {
       const home = new URL(at).host === from;
       let answer;
       // Another host is asked as a stranger: nothing of who the visitor is there goes along, since the page may read this answer as if it came from its own site.
-      try { answer = await this.context.request.fetch(at, { method, headers: { ...headers, ...(home ? {} : { cookie: "" }), ...badge.headers(at) }, ...(body ? { data: body } : {}), maxRedirects: 0, timeout: MOST_WAIT }); }
+      const ask = () => this.context.request.fetch(at, { method, headers: { ...headers, ...(home ? {} : { cookie: "" }), ...badge.headers(at) }, ...(body ? { data: body } : {}), maxRedirects: 0, timeout: MOST_WAIT });
+      // A store on an address of its own says so in its first answer. Then it is asked once more, signed as Shopify reads it.
+      try { answer = await ask(); if (badge.heard(at, answer.headers()) && refuses(answer)) answer = await ask(); }
       catch (e) { return await fail(this.explain(at, e instanceof Error ? e.message : "")); }
       const status = answer.status(), to = answer.headers().location;
       if (status < 300 || status > 399 || !to) {
