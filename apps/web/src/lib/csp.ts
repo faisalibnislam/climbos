@@ -9,7 +9,7 @@ export function uploadOrigin(cloud: string | undefined): string | null {
 }
 /** Cloudflare's check that a person asks, on the pages that send a code or a request. */
 const CHECK = "https://challenges.cloudflare.com";
-/** Where the pictures of visitors are. */
+/** The store of visitors' pictures. Pages show them from climbOS's own address (app/faces) and only fall back to this one. */
 const FACES = "https://avatars.climbos.app";
 /** The content security policy. `blob:` media is a video a person just added, opened only to read its length. */
 /** Pages made anew for each request. Only these can carry a mark; the public ones are made once for everyone. */

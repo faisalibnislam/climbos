@@ -30,4 +30,4 @@ export function proxy(request: NextRequest) {
   if (!dev) response.headers.set("strict-transport-security", "max-age=63072000; includeSubDomains");
   return response;
 }
-export const config = { matcher: ["/((?!_next/static|_next/image).*)"] };
+export const config = { matcher: ["/((?!_next/static|_next/image|faces/).*)"] };

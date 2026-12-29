@@ -92,6 +92,9 @@ export function withFaces<P extends Person>(people: P[], looks: (Look | undefine
   const taken = people.flatMap((p) => p.face ?? []);
   return people.map((p, i) => { const face = p.face ?? chooseFace(p, taken, looks[i]); if (!p.face) taken.push(face); return { ...p, face }; });
 }
+let known: Set<string> | undefined;
+/** Whether there is a picture with this number. */
+export const isFace = (face: string): boolean => (known ??= new Set(Object.keys(groups).flatMap(ids))).has(face);
 /** How the person in a picture looks, so another picture can be like it. */
 export const lookOf = (face: string): Look | undefined => Object.keys(groups).find((k) => ids(k).includes(face))?.split(".")[1] as Look | undefined;
 export const faceOf = (p: Person): string => p.face ?? chooseFace(p);

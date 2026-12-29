@@ -11,7 +11,7 @@ import net, { type AddressInfo } from "node:net";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ads, article, film, novel, sized } from "../../../packages/engine/test/reading-reports.ts";
-import { faceUrl, reportHtml, scorecard, gradeScale, versusHtml, type Run } from "../../../packages/engine/src/index.ts";
+import { faceStore, reportHtml, scorecard, gradeScale, versusHtml, type Run } from "../../../packages/engine/src/index.ts";
 
 const web = resolve(import.meta.dirname, ".."), root = resolve(web, "../.."), out = resolve(process.argv[2] ?? "report-pictures"), only = process.argv.slice(3), SECRET = "look-secret", BUILD = ".next-report";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -88,7 +88,7 @@ async function take(file: string, where: string | { html: string }, width: numbe
   await context.close();
 }
 try {
-  const test = (r: { id: string }, tab = "") => `${site}/app/tests/${uuid(r as Run)}${tab && `?tab=${tab}`}`, face = (id: string) => faceUrl(id), ID = { novel: "novel", article: "article", film: "film", long: "sized-45-50", going: "going" };
+  const test = (r: { id: string }, tab = "") => `${site}/app/tests/${uuid(r as Run)}${tab && `?tab=${tab}`}`, face = (id: string) => faceStore(id), ID = { novel: "novel", article: "article", film: "film", long: "sized-45-50", going: "going" };
   const pages: [string, string | { html: string }][] = [
     ["novel-overview", test({ id: ID.novel })], ["article-overview", test({ id: ID.article })], ["film-overview", test({ id: ID.film })], ["ad-versions", `${site}/app/compare/11111111-1111-4111-8111-111111111111`], ["ad-overview", test(versions[0]!)], ["long-overview", test({ id: ID.long })],
     ["novel-findings", test({ id: ID.novel }, "findings")], ["novel-reader", `${test({ id: ID.novel }, "visitors")}&visitor=V01&step=4`], ["novel-groups", test({ id: ID.novel }, "groups")], ["novel-checks", test({ id: ID.novel }, "technical")], ["novel-live", test({ id: ID.going })],

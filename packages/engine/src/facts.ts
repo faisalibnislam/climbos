@@ -3,7 +3,9 @@ import type { SubjectType } from "./types.ts";
 
 export const letter = (v: number) => (v >= 90 ? "A" : v >= 80 ? "B" : v >= 70 ? "C" : v >= 60 ? "D" : "F");
 /** Someone's picture, also for people saved before there were any. */
-export const faceUrl = (face: string, size: 128 | 512 = 128) => `https://avatars.climbos.app/${size}/${face}.webp`;
+export const faceUrl = (face: string, size: 128 | 512 = 128) => `/faces/${size}/${face}.webp`;
+/** The store those pictures come from. A page only asks it when climbOS's own address didn't answer, since some networks can't reach it. */
+export const faceStore = (face: string, size: 128 | 512 = 128) => `https://avatars.climbos.app/${size}/${face}.webp`;
 /** The types of test that are read in an inbox. A test holds this to the kinds themselves. */
 const IN_INBOX: readonly string[] = ["newsletter", "coldEmail", "sequence", "productEmail", "pressRelease", "application", "invitation"];
 export const readInInbox = (type: string | null | undefined): boolean => IN_INBOX.includes(type ?? "");

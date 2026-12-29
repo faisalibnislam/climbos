@@ -2,7 +2,8 @@
 import "server-only";
 import { landing } from "@climbos/cloud/same";
 import type { Result } from "@climbos/cloud/client";
-import { accessHtml, campaign, campaignHtml, faceOf, faceUrl, inLanguage, journey, journeyHtml, languages, namesIn, phrases, reportHtml, reportTexts, slidesHtml, versusHtml, withoutCompetitors, type Brand, type ReportPart, type Run } from "@climbos/engine";
+import { accessHtml, campaign, campaignHtml, faceOf, inLanguage, journey, journeyHtml, languages, namesIn, phrases, reportHtml, reportTexts, slidesHtml, versusHtml, withoutCompetitors, type Brand, type ReportPart, type Run } from "@climbos/engine";
+import { faceFile } from "./faces";
 import { AD_UNFINISHED } from "@climbos/cloud/journeys";
 import { brokenParts } from "@/lib/campaign";
 import { isOver, journeyNow } from "@/lib/journey";
@@ -32,8 +33,8 @@ async function withPictures(make: (picture: (name: string) => string | undefined
 /** Visitors' pictures as part of the page, so a team's own report names no address of climbOS. */
 export async function facesOf(run: Run) {
   const files = await Promise.all([...new Set(run.visits.map((v) => faceOf(v.persona)))].map(async (id) => {
-    const r = await fetch(faceUrl(id), { cache: "force-cache", signal: AbortSignal.timeout(8000) }).catch(() => null);
-    return [id, r?.ok ? `data:image/webp;base64,${Buffer.from(await r.arrayBuffer()).toString("base64")}` : undefined] as const;
+    const file = await faceFile(id, 128);
+    return [id, file ? `data:image/webp;base64,${Buffer.from(file).toString("base64")}` : undefined] as const;
   }));
   const found = new Map(files);
   return (id: string) => found.get(id);

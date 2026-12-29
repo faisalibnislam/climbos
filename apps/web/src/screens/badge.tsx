@@ -2,18 +2,18 @@
 // Someone's picture, and a group of visitors at a glance. Apart from the page that changes groups, since every report shows them and hardly ever needs that page.
 import Link from "next/link";
 import { useState } from "react";
-import { faceOf, faceUrl, type Persona } from "@climbos/engine";
+import { faceOf, faceStore, faceUrl, type Persona } from "@climbos/engine";
 import { initials, plural } from "@/lib/format";
 import { cx, textLink } from "@/ui/kit";
 import type { Set as Group } from "./app";
 
-/** A visitor's picture, made by AI. It only ever stands beside the name. Initials show when it can't load. */
+/** A visitor's picture, made by AI. It only ever stands beside the name. One that doesn't load is asked for at the store of pictures, and only when that fails too do initials show. */
 export function Badge({ person, size = 32 }: { person: Persona; size?: number }) {
-  const src = faceUrl(faceOf(person), size > 64 ? 512 : 128), [broken, setBroken] = useState("");
+  const face = faceOf(person), big = size > 64 ? 512 : 128, places = [faceUrl(face, big), faceStore(face, big)], [broken, setBroken] = useState<string[]>([]), src = places.find((x) => !broken.includes(x));
   return (
     <span aria-hidden className="grid shrink-0 place-items-center overflow-hidden rounded-full bg-lime-soft font-medium text-sage" style={{ width: size, height: size, fontSize: size * 0.38 }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {broken === src ? initials(person.name) : <img src={src} alt="" width={size} height={size} loading="lazy" decoding="async" draggable={false} onError={() => setBroken(src)} className="size-full object-cover" />}
+      {!src ? initials(person.name) : <img key={src} src={src} alt="" width={size} height={size} loading="lazy" decoding="async" draggable={false} onError={() => setBroken((b) => [...b, src])} className="size-full object-cover" />}
     </span>
   );
 }

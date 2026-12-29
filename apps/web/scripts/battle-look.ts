@@ -11,7 +11,7 @@ import net, { type AddressInfo } from "node:net";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { pair, six } from "../../../packages/engine/test/battle-reports.ts";
-import { faceUrl, reportHtml, slidesHtml, gradeScale, withoutCompetitors, type Run } from "../../../packages/engine/src/index.ts";
+import { faceStore, reportHtml, slidesHtml, gradeScale, withoutCompetitors, type Run } from "../../../packages/engine/src/index.ts";
 
 const web = resolve(import.meta.dirname, ".."), root = resolve(web, "../.."), out = resolve(process.argv[2] ?? "battle-pictures"), only = process.argv.slice(3), SECRET = "look-secret", BUILD = ".next-battle";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -96,7 +96,7 @@ async function take(file: string, where: Go | { html: string }, width: number, t
   await context.close();
 }
 try {
-  const test = (r: Run, more = ""): Go => ({ url: `${site}/app/tests/${uuid(r)}${more}` }), face = (id: string) => faceUrl(id), picture = (name: string) => (name ? `data:image/svg+xml;base64,${Buffer.from(screen(name)).toString("base64")}` : "");
+  const test = (r: Run, more = ""): Go => ({ url: `${site}/app/tests/${uuid(r)}${more}` }), face = (id: string) => faceStore(id), picture = (name: string) => (name ? `data:image/svg+xml;base64,${Buffer.from(screen(name)).toString("base64")}` : "");
   const type = async (page: Any, label: string, value: string) => { await page.getByLabel(label, { exact: true }).fill(value); await page.getByLabel(label, { exact: true }).blur(); };
   /** Opens the form the way a person does and fills it in. */
   const form = (step: number, others: string[], more?: (page: Any) => Promise<void>): Go => ({ url: `${site}/app/new`, does: async (page) => {

@@ -2,7 +2,7 @@
 //   node --import tsx sample/make.ts            → apps/web/src/site/sample-report.json and apps/web/public/sample/
 //   node --import tsx sample/make.ts <folder>   → also writes run.json and the original pictures there, to load into a local team
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { newRun, personas, describe, faceUrl, Patience, reportPage, RunEngine, imageScale, type Brain, type Json, type Run } from "@climbos/engine";
+import { newRun, personas, describe, faceStore, Patience, reportPage, RunEngine, imageScale, type Brain, type Json, type Run } from "@climbos/engine";
 import sharp from "sharp";
 import { auditor } from "../src/audit.ts";
 import { CloudBrowser, launch } from "../src/browser.ts";
@@ -54,7 +54,7 @@ const final = JSON.parse(JSON.stringify(done).replaceAll(web.base, ADDRESS)) as 
 // Before the old sample goes, so that a missing picture leaves it alone.
 const faces = new Map<string, Buffer>();
 for (const p of final.setup.personas) {
-  const r = await fetch(faceUrl(p.face!));
+  const r = await fetch(faceStore(p.face!));
   if (!r.ok) throw new Error(`No picture ${p.face}`);
   faces.set(p.face!, Buffer.from(await r.arrayBuffer()));
 }

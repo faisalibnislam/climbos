@@ -11,7 +11,7 @@ import net, { type AddressInfo } from "node:net";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { FORMS, names, packages, rivals } from "../../../packages/engine/test/idea-reports.ts";
-import { faceUrl, reportHtml, slidesHtml, versusHtml, type Run } from "../../../packages/engine/src/index.ts";
+import { faceStore, reportHtml, slidesHtml, versusHtml, type Run } from "../../../packages/engine/src/index.ts";
 
 const web = resolve(import.meta.dirname, ".."), root = resolve(web, "../.."), out = resolve(process.argv[2] ?? "ideas-pictures"), args = process.argv.slice(3), WHAT = ["forms", "reports", "plays"], chosen = args.filter((a) => WHAT.includes(a)), only = args.filter((a) => !WHAT.includes(a)), does = (w: string) => !chosen.length || chosen.includes(w), SECRET = "look-secret", BUILD = ".next-ideas";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -222,7 +222,7 @@ async function reports() {
       for (const [name, b] of pictures) await c.db.insert("images", { run: id, name, file: await store(c, new Uint8Array(b), "image/jpeg") });
     }));
   }
-  const face = (id: string) => faceUrl(id), test = (name: string, tab = "") => `${site}/app/tests/${uuid(name)}${tab}`, picture = (name: string) => (n: string) => data.get(name)?.get(n) ?? "";
+  const face = (id: string) => faceStore(id), test = (name: string, tab = "") => `${site}/app/tests/${uuid(name)}${tab}`, picture = (name: string) => (n: string) => data.get(name)?.get(n) ?? "";
   const pages: [string, string | { html: string }][] = [
     ...Object.keys(FORMS).map((f): [string, string] => [`report-${f}`, test(f)]), ["report-rivals", test("rivals")], ["versions-package", `${site}/app/compare/${pairs[0][2]}`], ["versions-name", `${site}/app/compare/${pairs[1][2]}`],
     ["findings-packaging", test("packaging", "?tab=findings")], ["person-logo", test("logo", "?tab=visitors&visitor=V02&step=1")], ["person-packaging", test("packaging", "?tab=visitors&visitor=V01&step=0")], ["groups-idea", test("idea", "?tab=groups")],
