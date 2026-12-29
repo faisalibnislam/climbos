@@ -6,6 +6,15 @@ import type { Analysis, Check, CopiedSite, Finding, Run, Setup, Step, Visit } fr
 /** The most pages of a copy, the fewest worth testing, how many addresses a person may ask for, and the most bytes of it all. */
 export const MOST_COPIED = 25, LEAST_COPIED = 3, MOST_WANTED = 5, MOST_COPY_BYTES = 60_000_000;
 
+/** What the first copies called a link that only a script answers. It names climbOS, also in a report that says somebody else made it. */
+export const NOTHING_ONCE = "#climbos-nothing-here";
+/** The test without that name in what was measured, where the end of a piece of HTML may be cut off. Any other test comes back as it is. */
+export function withoutOldName(run: Run): Run {
+  if (!run.setup.copy || !run.audit) return run;
+  const said = JSON.stringify(run.audit), clean = said.replaceAll(/#climbos-nothing-here|(?<=\\")#climbos[a-z-]*(?=…?"[\]},])/g, "#");
+  return clean === said ? run : { ...run, audit: JSON.parse(clean) as Run["audit"] };
+}
+
 // Which pages, and which of them a link leads to
 
 /** What only says where a visit came from. */

@@ -12,7 +12,7 @@ import { mayPlayOnMac } from "./localMcp";
 type Ctx = QueryCtx | MutationCtx;
 /** How long one is kept, as the privacy page says of files. A test that is still going may have it a week longer. */
 export const KEEP_COPY = 30 * DAY;
-const LONGER = 7 * DAY, /** With the list of its files, over the 60 MB its pages may take (MOST_COPY_BYTES in the engine). */ MOST_SIZE = 68_000_000, LEAST = 3, MOST = 25, AN_HOUR = 20, PIECE = 20, ROUND = 100;
+const LONGER = 7 * DAY, /** With the list of its files, over the 60 MB its pages may take (MOST_COPY_BYTES in the engine). */ MOST_SIZE = 68_000_000, LEAST = 3, MOST = 25, AN_HOUR = 20, /** The most websites a team has a copy of at one time. */ MOST_SITES = 30, PIECE = 20, ROUND = 100;
 export const NO_COPY = "That saved copy isn’t there any more. Save the website again, then start the test.";
 const ONLY_THERE = "A copy of a website is saved in the climbOS Mac app.";
 
@@ -33,6 +33,20 @@ async function needed(ctx: Ctx, id: Id<"copies">): Promise<boolean> {
 async function erase(ctx: MutationCtx, c: Doc<"copies">) { if (await ctx.db.system.get(c.file)) await ctx.storage.delete(c.file); await ctx.db.delete(c._id); }
 /** The website's copy for a test that starts now. */
 async function current(ctx: Ctx, team: Id<"teams">, host: string) { const c = await ctx.db.query("copies").withIndex("by_site", (q) => q.eq("team", team).eq("host", normHost(host)).eq("replaced", undefined)).first(); return c && c.until > Date.now() ? c : null; }
+/** Refuses the copy of one more website when the team has as many as it may. A website that has one may be saved again. Goes from website to website, so what else is kept of each isn't read. */
+async function room(ctx: Ctx, team: Id<"teams">, host: string | null) {
+  if (host && (await current(ctx, team, host))) return;
+  let n = 0, last = "";
+  for (;;) {
+    const c = await ctx.db.query("copies").withIndex("by_site", (q) => q.eq("team", team).gt("host", last)).first();
+    if (!c) return;
+    // The one in use comes first of a website's.
+    if (!c.replaced && c.until > Date.now() && ++n >= MOST_SITES) fail("invalid", `This team has saved copies of ${MOST_SITES} websites, which is the most at one time. Delete one you don’t need any more, or wait: each goes after 30 days.`);
+    last = c.host;
+  }
+}
+/** Whether somebody else saved a copy of this website. */
+export const othersCopy = async (ctx: QueryCtx, team: Id<"teams">, host: string, me: Id<"users">) => (await ctx.db.query("copies").withIndex("by_site", (q) => q.eq("team", team).eq("host", host)).take(PIECE)).some((c) => c.by !== me);
 /** The copy a new test names, when it is this website's own and still the one in use. */
 export async function copyFor(ctx: Ctx, team: Id<"teams">, host: string, id: unknown): Promise<{ id: Id<"copies">; savedAt: number; pages: number }> {
   const key = typeof id === "string" ? ctx.db.normalizeId("copies", id) : null, c = key ? await ctx.db.get(key) : null;
@@ -42,9 +56,10 @@ export async function copyFor(ctx: Ctx, team: Id<"teams">, host: string, id: unk
 
 /** A place to send one. */
 export const uploadUrl = internalMutation({
-  args: { token: v.string(), team: v.id("teams") }, returns: v.string(),
+  args: { token: v.string(), team: v.id("teams"), /** The website it is of. */ url: v.optional(v.string()) }, returns: v.string(),
   handler: async (ctx, args) => {
     const { team } = await onMac(ctx, args.token, args.team);
+    await room(ctx, team._id, args.url ? hostOf(args.url) : null);
     await limit(ctx, `copies:${team._id}`, AN_HOUR, HOUR, `This team has saved ${AN_HOUR} copies of websites in the last hour. Try again later.`);
     return await ctx.storage.generateUploadUrl();
   },
@@ -58,6 +73,7 @@ export const add = internalMutation({
     if (!stored) return fail("not_found", "The saved copy didn’t arrive. Try again.");
     // The file of one that is refused goes with the round for files that nothing names (sweepFiles).
     if (stored.size > MOST_SIZE || !host || args.pages.length < LEAST || args.pages.length > MOST || args.pages.some((p) => hostOf(p.url) !== host || p.url.length > 4000)) return fail("invalid", "That saved copy can’t be kept. Save the website again.");
+    await room(ctx, team._id, host);
     const old = await ctx.db.query("copies").withIndex("by_site", (q) => q.eq("team", team._id).eq("host", host)).take(PIECE);
     for (const c of old) if (await needed(ctx, c._id)) await ctx.db.patch(c._id, { replaced: c.replaced ?? now }); else await erase(ctx, c);
     return await ctx.db.insert("copies", { team: team._id, host, url: args.url, file: args.file, size: stored.size, at: Math.min(args.at, now), pages: args.pages.map((p) => ({ url: p.url, title: cut(p.title, 200) })), by: user._id, until: now + KEEP_COPY, ...(args.asked ? { asked: true } : {}) });

@@ -38,7 +38,8 @@ import { roomToListen } from "./listen";
 import { lastPlayed, macAppIn, mayPlayOnMac, onlyThere, waitingOnMac } from "./localMcp";
 import { fitsTraffic, sameMix } from "./trafficRules";
 import { CLIPS, EMAILS as EMAIL_MIMES, FETCHED_MIMES, FETCHED_SIZE, MATERIAL, MOST_ASKERS, MOST_CLIP, MOST_FETCHED, MOST_FILES, MOST_MEDIA_FILES, MOST_PICTURE, MOST_SHELF_FILES, OFFICE, PREPARED, SERIES } from "./uploads";
-import { MOST_BODY } from "./sizes";
+import { fitsText, MOST_BODY } from "./sizes";
+import { languages } from "@climbos/engine/languages";
 import { isRead, macTooOld, MEDIA, READS, WORKS } from "./reads";
 import { wakeFor } from "./wake";
 import { eraseFiles, untilGone } from "./workFiles";
@@ -833,7 +834,8 @@ export const keepWords = internalMutation({
   args: { ...progress, key: v.string(), body: v.string() }, returns: v.null(),
   handler: async (ctx, { key, body, ...args }) => {
     const run = await writer(ctx, args);
-    if (body.length > 900_000 || !/^(language|checks):[a-z]{2,10}$/.test(key)) fail("invalid", "That text can’t be kept.");
+    const [kind, language, ...more] = key.split(":");
+    if (!fitsText(body) || !["language", "checks"].includes(kind!) || !languages.some((l) => l.id === language) || more.length) fail("invalid", "That text can’t be kept.");
     const old = await ctx.db.query("texts").withIndex("by_run", (q) => q.eq("run", run._id).eq("key", key)).unique();
     if (old) await ctx.db.patch(old._id, { body, at: Date.now() }); else await ctx.db.insert("texts", { run: run._id, key, body, at: Date.now() });
     return null;

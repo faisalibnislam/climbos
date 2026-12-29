@@ -85,6 +85,20 @@ describe("keeping a copy", () => {
     await t.mutation(i.copies.remove, { ...ann.web, id: again }); expect([await rows(t), await files(t)]).toEqual([0, 0]);
     await save(t, ann); await t.mutation(i.projects.remove, { ...ann.web, hosts: [HOST] }); expect([await rows(t), await files(t)]).toEqual([0, 0]);
   });
+  test("of 30 websites at most for a team; one that has a copy may be saved again", async () => {
+    const t = start(), ann = await ready(t), of = (n: number) => ({ url: `https://s${n}.example/`, pages: pages.map((p, k) => ({ ...p, url: `https://s${n}.example/${k}` })) }), up = (url?: string) => message(t.mutation(i.copies.uploadUrl, { token: ann.token, team: ann.team, ...(url ? { url } : {}) }));
+    for (let n = 0; n < 30; n++) await save(t, ann, of(n));
+    const full = "This team has saved copies of 30 websites, which is the most at one time. Delete one you don’t need any more, or wait: each goes after 30 days.";
+    expect([await up(), await up(of(30).url), await message(save(t, ann, of(30)))]).toEqual([full, full, full]);
+    expect([await up("https://www.s3.example/"), await message(save(t, ann, of(3))), await rows(t)]).toEqual(["ok", "ok", 30]);
+    // Another team of the same person has room of its own.
+    const { createTeam } = await import("../convex/teams"), other = await t.run(async (c) => await createTeam(c, (await c.db.query("users").first())!._id, "Second"));
+    expect(await message(save(t, { ...ann, team: other }, of(30)))).toBe("ok");
+    await t.mutation(i.copies.remove, { ...ann.web, id: (await t.query(i.copies.ofHost, { ...ann.web, host: "s7.example" }))!.id });
+    expect([await up(of(30).url), await message(save(t, ann, of(30)))]).toEqual(["ok", "ok"]);
+    // One that is past its time no longer counts, also before the round that takes it away.
+    vi.advanceTimersByTime(31 * DAY); expect(await up(of(31).url)).toBe("ok");
+  });
   test("belongs to its team, and is named so the round of lost files leaves it alone", async () => {
     const t = start(), ann = await ready(t), bob = await ready(t, NEW, "bob@x.test"), id = await save(t, ann);
     expect(await t.query(i.copies.ofHost, { ...bob.web, host: HOST })).toBeNull();

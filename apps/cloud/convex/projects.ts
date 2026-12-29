@@ -14,10 +14,10 @@ import { fail, normHost } from "./lib";
 import { dropBrief, othersBrief } from "./briefs";
 import { dropReviews, othersReview } from "./reviews";
 import { dropWorks, othersWork } from "./works";
-import { dropCopies } from "./copies";
+import { dropCopies, othersCopy } from "./copies";
 import { MOST_PROJECTS, NO_PROJECTS_LEFT, projectsLeft } from "./named";
 import { cleanName, isNamed, MOST_NAME, newKey } from "./namedRules";
-import { dropPass } from "./passes";
+import { dropPass, hasPass } from "./passes";
 import { dropPanels, forgetMemories, othersPanel } from "./panels";
 import { folderOf } from "./folders";
 import { openOf, recount } from "./problems";
@@ -357,7 +357,7 @@ export const remove = internalMutation({
     const m = await member(ctx, args.token, args.team), { team } = m, now = Date.now(), hosts = cleanHosts(args.hosts), piece = newPiece();
     // Anyone may delete their own tests. Someone else's need the owner or an admin, as for one test.
     if (!atLeast(m.role, "admin")) for (const host of hosts) {
-      if ((await othersTest(ctx, team._id, host, m.user._id)) || (await othersReview(ctx, team._id, host, m.user._id)) || (await othersWork(ctx, team._id, host, m.user._id)) || (await othersBrief(ctx, team._id, host, m.user._id)) || (await othersNote(ctx, team._id, host, m.user._id))) await member(ctx, args.token, team._id, "admin");
+      if ((await othersTest(ctx, team._id, host, m.user._id)) || (await othersReview(ctx, team._id, host, m.user._id)) || (await othersWork(ctx, team._id, host, m.user._id)) || (await othersBrief(ctx, team._id, host, m.user._id)) || (await othersNote(ctx, team._id, host, m.user._id)) || (await othersCopy(ctx, team._id, host, m.user._id)) || /* Only an admin sets one, so only an admin takes it away. */ (await hasPass(ctx, team._id, host))) await member(ctx, args.token, team._id, "admin");
       if (await othersPanel(ctx, team._id, host, m.user._id)) fail("forbidden", "Someone else made this website’s panel. Ask the owner or an admin to delete the website.");
     }
     await turnOffFor(ctx, team._id, hosts);
