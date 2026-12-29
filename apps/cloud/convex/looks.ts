@@ -1,13 +1,13 @@
 // A team's own look on what people outside climbOS see: its emails, shared pages and files. What may be set, and its limits, are in packages/engine/src/brand.ts.
 // Owners and admins change it, everyone in the team sees it. The web server draws each picture again and checks each font before it gets here.
 import { v } from "convex/values";
-import { cleanLook, type Drawn, EMAILS, type EmailKind, fontName, LIMITS, type Look, LookError, type Picture, PICTURES, tidy, usualLook, type Wording } from "@climbos/engine/brand";
+import { type Blank, BLANKS, BLANKS_OF, cleanLook, type Drawn, EMAILS, type EmailKind, fontName, LIMITS, type Look, LookError, type Picture, PICTURES, tidy, usualLook, type Wording } from "@climbos/engine/brand";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { limit, member } from "./access";
 import { fail, HOUR } from "./lib";
 import { send } from "./mail";
-import { type Detail, type MailBrand, ownLetter, type Values } from "./ownLetters";
+import { type Detail, type MailBrand, ownLetter, usualWords, type Values } from "./ownLetters";
 import { drawn } from "./schema";
 
 type Branding = NonNullable<Doc<"teams">["branding"]>;
@@ -75,13 +75,15 @@ export async function mailBrandOf(ctx: QueryCtx, team: Doc<"teams">, k: EmailKin
   return await mailBrand(ctx, team, b, b && (await wordingOf(ctx, team._id, k)));
 }
 
+/** climbOS's own words for each email, with their blanks open, so that a team starts from them. */
+const USUAL = Object.fromEntries(EMAILS.map((k) => [k, usualWords(k, Object.fromEntries(BLANKS.map((b) => [b, `{${b}}`])) as Record<Blank, string>)])) as Record<EmailKind, Wording>;
 /** Everything on the Branding page. The look is whole, also when the team set none. */
 export const get = internalQuery({
   args: target,
   handler: async (ctx, args) => {
     const { team } = await member(ctx, args.token, args.team, "viewer"), b = brandingOf(team), wordings: Partial<Record<EmailKind, Wording>> = {};
     for (const k of EMAILS) { const w = await wordingOf(ctx, team._id, k); if (w) wordings[k] = { subject: w.subject, heading: w.heading, message: w.message, button: w.button }; }
-    return { on: b.on, company: b.company, color: b.color, website: b.website, footer: b.footer, look: lookOf(b), pictures: await picturesOf(ctx, b), fonts: await fontsOf(ctx, b, ["heading", "text"]), wordings };
+    return { on: b.on, company: b.company, color: b.color, website: b.website, footer: b.footer, look: lookOf(b), pictures: await picturesOf(ctx, b), drawn: b.drawn ?? {}, fonts: await fontsOf(ctx, b, ["heading", "text"]), wordings, usual: USUAL };
   },
 });
 
@@ -185,7 +187,9 @@ async function sample(ctx: QueryCtx, team: Doc<"teams">, o: Wanted) {
   const saved = brandingOf(team), b = { ...saved, ...(o.brand?.company?.trim() ? { company: tidy(o.brand.company, 60) } : {}), ...(o.brand?.color ? { color: o.brand.color } : {}), ...(o.brand?.footer === undefined ? {} : { footer: tidy(o.brand.footer, 300, true) }) };
   const old = await wordingOf(ctx, team._id, o.kind), words = (key: keyof Wording) => (o.words?.[key] === undefined ? (old?.[key] ?? "") : tidy(o.words[key], LIMITS[key], key === "message"));
   const brand = await mailBrand(ctx, team, withLook(b, newLook(o.part, lookOf(b))), { subject: words("subject"), heading: words("heading"), message: words("message"), button: words("button") }), { why, ...rest } = DETAILS[o.kind];
-  return { from: brand.company, ...ownLetter(o.kind, { brand, values: SAMPLE, link: "https://example.com/", why: why(brand.company), ...rest }) };
+  // Only what the real email knows, so that a blank it would leave empty is seen to be empty.
+  const values: Values = Object.fromEntries(Object.entries(SAMPLE).filter(([b]) => BLANKS_OF[o.kind].includes(b as Blank)));
+  return { from: brand.company, ...ownLetter(o.kind, { brand, values, link: "https://example.com/", why: why(brand.company), ...rest }) };
 }
 export const preview = internalQuery({ args: wanted, handler: async (ctx, args) => await sample(ctx, (await member(ctx, args.token, args.team, "viewer")).team, args) });
 /** Mails the email in the preview to the person who asks, and returns the address it went to. */
