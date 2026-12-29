@@ -82,7 +82,7 @@ function SaveCopy({ url, host, going, track, onClose, onKept }: { url: string; h
   const send = () => act(async () => {
     setSending(0);
     try {
-      const to = await call("copies.uploadUrl", { team }), sent = await ask<CopySent>({ do: "send", copy: copy!, without: [...out], to });
+      const to = await call("copies.uploadUrl", { team, url }), sent = await ask<CopySent>({ do: "send", copy: copy!, without: [...out], to });
       // From here on this Mac has nothing of it any more.
       track(null);
       await call("copies.add", { team, file: sent.file as never, url: sent.url, at: sent.at, asked: sent.asked, pages: sent.pages });

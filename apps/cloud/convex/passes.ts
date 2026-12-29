@@ -18,6 +18,7 @@ export type Key = { host: string; headers: Record<string, string> };
 type Ctx = QueryCtx | MutationCtx;
 const bound = (r: { team: Id<"teams">; host: string; at: string }) => `pass:${r.team}:${r.host}:${r.at}`;
 const of = (ctx: Ctx, team: Id<"teams">, host: string) => ctx.db.query("passes").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", normHost(host))).unique();
+export const hasPass = async (ctx: Ctx, team: Id<"teams">, host: string) => (await of(ctx, team, host)) !== null;
 const which = { token: v.string(), team: v.id("teams"), /** The website's project. */ host: v.string() };
 
 /** That there is one, never what it is. */
@@ -85,13 +86,17 @@ export async function open(ctx: Ctx, run: Doc<"runs">): Promise<Key | null> {
   return await opened(await of(ctx, run.team, run.host));
 }
 const key = v.union(v.object({ host: v.string(), headers: v.record(v.string(), v.string()) }), v.null());
-/** The same for the Mac app's helper, which plays a test with its lease. An older one doesn't ask. */
+/**
+ * The same for the Mac app's helper, which plays a test with its lease. An older one doesn't ask.
+ * There it is in reach of whoever started the test, so that has to be somebody who may set it, now and not only when the test began. Anyone else's test plays without it.
+ */
 export const leased = internalQuery({
   args: { uuid: v.string(), lease: v.string() }, returns: key,
   handler: async (ctx, args) => {
     const run = await ctx.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
     if (!run || !args.lease || run.lease !== args.lease) return fail("lost_lease", "Another runner has this test.");
-    return await open(ctx, run);
+    const m = run.by && (await membership(ctx, run.by, run.team));
+    return m && atLeast(m.role, "admin") ? await open(ctx, run) : null;
   },
 });
 /** For the runner when it reads a page for a team, which the web server has checked. */

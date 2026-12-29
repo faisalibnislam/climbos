@@ -3,6 +3,7 @@ import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Id } from "../convex/_generated/dataModel";
 import { internal as i } from "../convex/_generated/api";
+import { languages } from "@climbos/engine/languages";
 import schema from "../convex/schema";
 import { DAY, HOUR, sha256 } from "../convex/lib";
 import { DOLLAR } from "../convex/money";
@@ -311,5 +312,11 @@ describe("a language", () => {
     const t = start(), { key } = await connect(t), { go } = await t.mutation(i.intake.add, site(key, { language: "de" })), run = await play(t, go!.pass);
     expect(await said(t.mutation(i.runs.keepWords, { uuid: run.uuid, by: { lease: "other" }, key: "language:de", body: "{}" }))).toMatch(/^lost_lease/);
     for (const [k, b] of [["insights", "{}"], ["language:de", "x".repeat(900_001)]] as const) expect(await said(t.mutation(i.runs.keepWords, { uuid: run.uuid, by: { lease: "l1" }, key: k, body: b }))).toMatch(/^invalid/);
+    const keep = (key: string, body = "{}") => said(t.mutation(i.runs.keepWords, { uuid: run.uuid, by: { lease: "l1" }, key, body }));
+    // Only the languages a report is written in, and as many bytes as fit, whatever the alphabet.
+    for (const key of ["language:xx", "checks:klingon", "language:"]) expect(await keep(key)).toMatch(/^invalid/);
+    expect(await keep("language:th", "ก".repeat(300_001))).toMatch(/^invalid/);
+    for (const { id } of languages) expect([id, await keep(`language:${id}`), await keep(`checks:${id}`)]).toEqual([id, "ok", "ok"]);
+    expect(await keep("language:th", "ก".repeat(300_000))).toBe("ok");
   });
 });

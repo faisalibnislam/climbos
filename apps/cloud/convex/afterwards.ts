@@ -5,6 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { caller, type Scope } from "./access";
 import { fail, MINUTE, text as clean } from "./lib";
+import { fitsText } from "./sizes";
 
 /** Most questions to the whole group per report. */
 export const MOST_ROUNDS = 20;
@@ -100,7 +101,7 @@ export const keep = internalMutation({
   args: { ...which, key: v.string(), body: v.string() },
   handler: async (ctx, args) => {
     const { run } = await finished(ctx, args, "runs:write");
-    if (args.body.length > 900_000 || !/^[a-z]+(:[a-zA-Z-]{2,10})?$/.test(args.key)) fail("invalid", "That text can’t be kept.");
+    if (!fitsText(args.body) || !/^[a-z]+(:[a-zA-Z-]{2,10})?$/.test(args.key)) fail("invalid", "That text can’t be kept.");
     const old = await ctx.db.query("texts").withIndex("by_run", (q) => q.eq("run", run._id).eq("key", args.key)).unique();
     if (old) await ctx.db.patch(old._id, { body: args.body, at: Date.now() });
     else await ctx.db.insert("texts", { run: run._id, key: args.key, body: args.body, at: Date.now() });
