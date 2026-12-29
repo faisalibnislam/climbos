@@ -330,7 +330,7 @@ describe("cloud tests", () => {
   test("the runner tells the cloud what it plays, panels, polite visits, translated pages and battles included", async () => {
     const asked: unknown[] = [], cloud = (async (fn: string, a: unknown) => { asked.push([fn, a]); return null; }) as unknown as Cloud;
     expect(await new Worker({ cloud, proxy, atOnce: 1, parallel: 1 }).look()).toBe(0);
-    expect(asked).toEqual([["runs.claim", { kinds: [...PLAYS, "panel", "polite", "translated", "battle"] }]]);
+    expect(asked).toEqual([["runs.claim", { kinds: [...PLAYS, "panel", "polite", "translated", "battle", "copy"] }]]);
   });
 
   test("a machine that stops waits for the report being written, and the next one doesn't pay for it again", async () => {
