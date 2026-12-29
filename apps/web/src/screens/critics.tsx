@@ -12,6 +12,7 @@ import { spends, useApp } from "./app";
 import { BriefTab } from "./brief";
 import { blankReview, reviewDraft } from "./critics-new";
 import { ReviewRows, useReviews } from "./critics-list";
+import { StillToDo } from "./critics-todo";
 
 /** A critic's portrait: someone who doesn't exist, and none of the visitors' faces. Their name always stands beside it. */
 export function CriticFace({ id, size = 32, className }: { id: string; size?: number; className?: string }) {
@@ -29,7 +30,7 @@ export function CriticsHome() {
   return (
     <>
       <PageHeader title="Marketing critics" subtitle="Specialists review your marketing" />
-      <Scroll center={none}>{wait ?? (none ? <First /> : <div className="flex flex-col gap-3"><ReviewRows title="Latest reviews" rows={rows.slice(0, RECENT)} action={rows.length > RECENT && <Link href="/app/critics/reviews" className={textLink}>All {rows.length} reviews</Link>} /><p className="text-meta text-fg-2">{CRITICS_LINE}</p></div>)}</Scroll>
+      <Scroll center={none}>{wait ?? (none ? <First /> : <div className="flex flex-col gap-6"><StillToDo /><div className="flex flex-col gap-3"><ReviewRows title="Latest reviews" rows={rows.slice(0, RECENT)} action={rows.length > RECENT && <Link href="/app/critics/reviews" className={textLink}>All {rows.length} reviews</Link>} /><p className="text-meta text-fg-2">{CRITICS_LINE}</p></div></div>)}</Scroll>
     </>
   );
 }

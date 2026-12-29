@@ -1,7 +1,7 @@
 // Marketing critics and the business brief for programs. The public API and the remote MCP server both run on this. Nobody outside climbOS is told the brief or the private background of a review: only that a brief was read.
 import "server-only";
 import { createHash } from "node:crypto";
-import { BRIEF, CRITICS, CRITICS_NOTE, criticOf, hostOf, MOST_PART, MOST_SEATS, LEAST_SEATS, materialOf, suggestCritics, webAddress, REVIEW_MOST, type Advice, type ReviewAsk, type ReviewMaterial, type Take, type TextForm } from "@climbos/engine";
+import { BRIEF, CRITICS, CRITICS_NOTE, criticOf, hostOf, MOST_PART, MOST_SEATS, LEAST_SEATS, materialOf, suggestCritics, webAddress, REVIEW_MOST, type Advice, type Compared, type ReviewAsk, type ReviewMaterial, type Take, type TextForm } from "@climbos/engine";
 import type { Result } from "@climbos/cloud/client";
 import { DRAFT_AS, draftCost, startDraft } from "./brief";
 import { cloud, CloudError, site } from "./cloud";
@@ -13,11 +13,12 @@ export const bad = (message: string): never => { throw new CloudError("invalid",
 /** Whole credits of an amount where 1 is 100 of them, rounded up. */
 export const credits = (n: number) => Math.ceil(Math.round(n * 1e6) / 1e4);
 const named = (id: string) => ({ id, name: criticOf(id)?.title ?? id, /** The made-up name climbOS shows for them. */ person: criticOf(id)?.name ?? null });
+const MARK_OUT = { done: "done", later: "later", no: "not_for_us" } as const, MARK_IN = { done: "done", later: "later", not_for_us: "no" } as const;
 export const STATUS = { new: "running", working: "running", done: "finished", stopped: "stopped" } as const;
 
 type Line = Result<"web", "reviews.list">["reviews"][number];
-const shape = (r: Pick<Line, "uuid" | "title" | "kind" | "host" | "project" | "status" | "seats" | "createdAt"> & { first: string | null; answered: number }) => ({
-  id: r.uuid, name: r.title, kind: r.kind, project: r.host === null ? null : { id: r.host, name: r.project ?? r.host }, status: STATUS[r.status], critics: r.seats.map(named), critics_who_answered: r.answered, /** The first thing to do, once it has finished. */ do_first: r.first,
+const shape = (r: Pick<Line, "uuid" | "title" | "kind" | "host" | "project" | "status" | "seats" | "createdAt" | "points"> & { first: string | null; answered: number }) => ({
+  id: r.uuid, name: r.title, kind: r.kind, project: r.host === null ? null : { id: r.host, name: r.project ?? r.host }, status: STATUS[r.status], critics: r.seats.map(named), critics_who_answered: r.answered, /** The first thing to do, once it has finished. */ do_first: r.first, /** How many changes it asks for, and how many are done, for later or not for them. Null for an older review that nobody has marked. */ changes: r.points && { all: r.points.of, done: r.points.done, later: r.points.later, not_for_us: r.points.no },
   created_at: new Date(r.createdAt).toISOString(), /** For someone signed in to the team. */ url: `${site()}/app/critics/reviews/${r.uuid}`,
 });
 export const critics = () => CRITICS.map((c) => ({ id: c.id, name: c.title, person: c.name, looks_at: c.lens }));
@@ -29,18 +30,22 @@ export async function list(w: Who, o: { limit: number; project?: string }) {
 export async function get(w: Who, uuid: string) {
   const r = await cloud("reviews.get", { ...all(w), uuid }), advice = r.advice ? (JSON.parse(r.advice) as Advice) : null, takes = r.takes.map((t) => JSON.parse(t.body) as Take), ask = JSON.parse(r.ask) as ReviewAsk, m = JSON.parse(r.material ?? "{}") as Partial<ReviewMaterial>;
   const at = (id: string | undefined) => [...(m.pages ?? []), ...(m.rivals ?? [])].find((p) => p.id === id)?.url ?? (id === "P1" ? m.url : undefined) ?? null;
+  const marks = Object.entries(r.marks).map(([ref, k]) => { const [critic, n] = ref.split(" "); return { critic, point: Number(n), mark: MARK_OUT[k.as], note: k.note ?? null, at: new Date(k.at).toISOString() }; }), c = r.compared ? (JSON.parse(r.compared) as Compared) : null, named_ = (ref: string) => { const [critic, n] = ref.split(" "); return { critic: critic!, point: Number(n) }; };
   return {
     ...shape({ ...r, first: advice?.do_first ?? null, answered: takes.length }), /** What was reviewed: the page, or the words. */ reviewed: ask.kind === "page" ? ask.url : ask.kind === "question" ? ask.question : ask.text ?? null,
-    /** More pages of the same site, the page a text or a picture leads to, and the rivals it was compared with. */ pages: ask.kind === "page" ? ask.pages ?? [] : [], leads_to: ask.kind === "text" || ask.kind === "picture" ? ask.leadsTo ?? null : null, rivals: ask.rivals ?? [], /** Those of them that couldn’t be read, and why. */ not_read: (m.missed ?? []).map(({ url, why }) => ({ url, why })), used_brief: Boolean(ask.brief), stopped_because: r.status === "stopped" ? r.error : null,
+    /** More pages of the same site, the page a text or a picture leads to, and the rivals it was compared with. */ pages: ask.kind === "page" ? ask.pages ?? [] : [], leads_to: ask.kind === "text" || ask.kind === "picture" ? ask.leadsTo ?? null : null, rivals: ask.rivals ?? [], /** Those of them that couldn’t be read, and why. */ not_read: (m.missed ?? []).map(({ url, why }) => ({ url, why })), used_brief: Boolean(ask.brief), /** The review it comes after. */ follows: r.follows?.uuid ?? null, stopped_because: r.status === "stopped" ? r.error : null,
     result: r.status !== "done" || !advice ? null : {
       do_first: advice.do_first, why: advice.why, then: advice.next, disagreements: advice.disagreements.map((d) => ({ about: d.topic, sides: [d.first, d.second], settled_by: d.settles })), agree: advice.agree, watch: advice.watch || null,
-      critics: takes.map(({ critic, verdict, first, points }) => ({ ...named(critic), verdict, would_change_first: first, points: points.map((p) => ({ ...p, quote: p.quote || null, screen: p.screen || null, /** The page the words are on, when there were several. */ where: at(p.where), /** What a rival’s page says, in its own words. */ against: p.against ? { rival: at(p.against.rival), quote: p.against.quote } : null })) })), note: CRITICS_NOTE,
+      critics: takes.map(({ critic, verdict, first, points }) => ({ ...named(critic), verdict, would_change_first: first, points: points.map((p, n) => ({ ...p, number: n + 1, quote: p.quote || null, screen: p.screen || null, /** How much work it is: hour, day or week. A guess. */ effort: p.effort ?? null, mark: marks.find((k) => k.critic === critic && k.point === n + 1)?.mark ?? null, /** The page the words are on, when there were several. */ where: at(p.where), /** What a rival’s page says, in its own words. */ against: p.against ? { rival: at(p.against.rival), quote: p.against.quote } : null })) })), note: CRITICS_NOTE,
     },
+    marks, /** What became of the review it follows. `status` is running or stopped while something after the advice is missing, and then retry asks for that alone. */
+    compared: c && { with: c.uuid, points: c.points.map((p) => ({ ...named_(p.ref), title: p.title, now: p.now === "still" ? "still_there" as const : p.now === "unclear" ? "cannot_tell" as const : p.now, words_now: p.words ?? null, same_as: p.same ? named_(p.same) : null })), new: c.fresh.map(named_) },
+    more: { status: r.more === "working" ? "running" as const : r.more === "stopped" ? "stopped" as const : "finished" as const, missing: r.left, stopped_because: r.more === "stopped" ? r.error : null },
   };
 }
 
 /** What the API and chat apps send to start a review. */
-export type AskReview = { url?: unknown; text?: unknown; form?: unknown; question?: unknown; pages?: unknown; leads_to?: unknown; rivals?: unknown; background?: unknown; critics?: unknown; project?: unknown; use_brief?: unknown; estimate_only?: unknown };
+export type AskReview = { url?: unknown; text?: unknown; form?: unknown; question?: unknown; pages?: unknown; leads_to?: unknown; rivals?: unknown; follows?: unknown; background?: unknown; critics?: unknown; project?: unknown; use_brief?: unknown; estimate_only?: unknown };
 const FORMS: TextForm[] = ["email", "ad", "post", "other"];
 /** The same key makes the same one of its kind. Its id comes from the key and the team, so nothing has to be kept for it. */
 export const idFor = (team: string, key: string, what = "review") => { const h = createHash("sha256").update(`${what}:${team}:${key}`).digest("hex"); return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`; };
@@ -65,10 +70,27 @@ export async function start(w: Who, b: AskReview, key?: string) {
   if (seats.length < LEAST_SEATS || seats.length > MOST_SEATS || new Set(seats).size !== seats.length || seats.some((s) => !criticOf(s))) wrong();
   if (b.project !== undefined && typeof b.project !== "string") bad("project: send a name or an id.");
   if (key && key.length > 200) bad("Idempotency-Key: use at most 200 characters.");
+  if (b.follows !== undefined && typeof b.follows !== "string") bad("follows: send the id of a review.");
+  const follows = b.follows as string | undefined;
+  if (follows !== undefined && (await cloud("reviews.get", { ...all(w), uuid: follows })).status !== "done") bad("follows: that review isn’t finished.");
   const { team } = await cloud("models.ofTeam", all(w));
-  if (estimate) return { started: false as const, estimate: { credits: credits(await reviewCost(w.token, { team: null, seats: seats.length, letters: (ask.kind === "page" ? 0 : materialOf(ask).text.length) + (ask.about?.length ?? 0), page: ask.kind === "page", pages: ask.kind === "page" ? ask.pages?.length : ask.kind === "text" && ask.leadsTo ? 1 : 0, rivals: ask.rivals?.length })) } };
-  const { uuid } = await startReview(w.token, { team: null, strict: true, uuid: key ? idFor(team, key) : crypto.randomUUID(), ask, seats, ...(b.project ? { project: (b.project as string).toWellFormed() } : {}), ...(brief === undefined ? {} : { brief }) });
+  if (estimate) return { started: false as const, estimate: { credits: credits(await reviewCost(w.token, { team: null, seats: seats.length, letters: (ask.kind === "page" ? 0 : materialOf(ask).text.length) + (ask.about?.length ?? 0), page: ask.kind === "page", pages: ask.kind === "page" ? ask.pages?.length : ask.kind === "text" && ask.leadsTo ? 1 : 0, rivals: ask.rivals?.length, follows: follows !== undefined })) } };
+  const { uuid } = await startReview(w.token, { team: null, strict: true, uuid: key ? idFor(team, key) : crypto.randomUUID(), ask, seats, ...(b.project ? { project: (b.project as string).toWellFormed() } : {}), ...(brief === undefined ? {} : { brief }), ...(follows ? { follows } : {}) });
   return await get(w, uuid);
+}
+/** Marks one change of a finished review, or with `mark` null opens it again. */
+export async function mark(w: Who, uuid: string, b: { critic?: unknown; point?: unknown; mark?: unknown; note?: unknown }) {
+  const { critic, point } = pointOf(b);
+  if (b.mark !== null && !Object.hasOwn(MARK_IN, String(b.mark))) bad("mark: use done, later, not_for_us or null.");
+  if (b.note !== undefined && typeof b.note !== "string") bad("note: send text.");
+  const n = await cloud("reviews.mark", { ...all(w), uuid, critic, point, as: b.mark === null ? null : MARK_IN[b.mark as keyof typeof MARK_IN], ...(b.note === undefined ? {} : { note: (b.note as string).toWellFormed() }) });
+  return { critic, point, mark: b.mark as string | null, changes: { all: n.of, done: n.done, later: n.later, not_for_us: n.no } };
+}
+/** One point by its critic and its number, as get_review gives them. */
+function pointOf(b: { critic?: unknown; point?: unknown }) {
+  if (typeof b.critic !== "string") return bad("critic: send the id of one who sat, such as copy.");
+  if (!Number.isInteger(b.point)) return bad("point: send the number of the point.");
+  return { critic: b.critic, point: b.point as number };
 }
 export async function retry(w: Who, uuid: string, without?: unknown) { await reviewAgain(w.token, { team: null, uuid, without: yesNo(without, "without_missing") }); return await get(w, uuid); }
 export async function share(w: Who, uuid: string) { const s = await cloud("reviews.share", { ...all(w), uuid, on: true }); return { url: s.host ? `https://${s.host}/${s.share}` : `${site()}/r/${s.share}` }; }

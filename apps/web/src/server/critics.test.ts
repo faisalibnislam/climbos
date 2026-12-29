@@ -5,27 +5,28 @@ vi.mock("server-only", () => ({}));
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const later: (() => unknown)[] = [];
 vi.mock("next/server", async (original) => ({ ...(await original<object>()), after: (work: () => unknown) => { later.push(work); } }));
-const db = { row: null as Any | null, calls: [] as [string, Any][], sent: [] as Any[], fail: null as null | ((n: number) => Error | null), role: "member", looks: 0, page: null as Any | null, brief: {} as Any };
+const db = { row: null as Any | null, calls: [] as [string, Any][], sent: [] as Any[], fail: null as null | ((n: number) => Error | null), role: "member", looks: 0, page: null as Any | null, brief: {} as Any, before: null as Any | null };
 const use = { people: "p", prepare: "p", situations: "p", visitors: "v", report: "claude-opus-5-6", check: "claude-sonnet-5-6", questions: "q", translate: "t" };
 const fake: Record<string, (a: Any) => unknown> = {
   "teams.get": () => ({ role: db.role, use, models: false, doors: { critics: true } }),
   "projects.named": (a) => ({ host: "~abcdefghijkl", name: a.project }),
   "briefs.get": (a) => { if (db.brief instanceof Error) throw db.brief; return { brief: a.host === "shop.example" || a.host === "~abcdefghijkl" ? db.brief : {}, website: true, drafting: false, drafted: true }; },
-  "reviews.create": (a) => { db.row = { ...a, status: "new", takes: [], material: null, advice: null, shots: [], error: null, createdAt: 1 }; return null; },
-  "reviews.claim": () => { if (["working", "done"].includes(db.row!.status)) return false; db.row!.status = "working"; return true; },
+  "reviews.create": (a) => { db.row = { ...a, status: "new", takes: [], material: null, advice: null, shots: [], error: null, createdAt: 1, before: a.follows ? JSON.stringify(db.before) : null, left: [], compared: null }; return null; },
+  "reviews.claim": () => { if (db.row!.status === "done") { const again = db.row!.left.length > 0 && !db.row!.held; db.row!.held = again || db.row!.held; return again; } if (db.row!.status === "working") return false; db.row!.status = "working"; return true; },
   "reviews.get": () => db.row, "reviews.uploadUrl": () => "https://store.invalid/up", "reviews.image": (a) => `https://store.invalid/${a.name}`,
   "reviews.keepPage": (a) => { db.row!.material = a.material; db.row!.shots = a.shots.map((s: Any) => s.name); return null; },
   "reviews.keepTake": (a) => { db.row!.takes.push({ critic: a.critic, body: a.body }); return null; },
-  "reviews.keepAdvice": (a) => { Object.assign(db.row!, { advice: a.body, first: a.first, status: "done" }); return null; },
-  "reviews.stop": (a) => { Object.assign(db.row!, { status: "stopped", error: a.error }); return null; }, "reviews.refuse": (a) => { Object.assign(db.row!, { status: "stopped", error: a.error }); return null; }, "reviews.without": () => { db.row!.seats = db.row!.takes.map((t: Any) => t.critic); return null; },
+  "reviews.keepAdvice": (a) => { Object.assign(db.row!, { advice: a.body, first: a.first, status: "done", left: a.left ?? [], held: Boolean(a.left) }); return null; },
+  "reviews.keepMore": (a) => { db.row![a.key] = a.body; db.row!.left = db.row!.left.filter((k: string) => k !== a.key); return null; },
+  "reviews.stop": (a) => { Object.assign(db.row!, { ...(db.row!.status === "done" ? { held: false } : { status: "stopped" }), error: a.error }); return null; }, "reviews.refuse": (a) => { Object.assign(db.row!, { status: "stopped", error: a.error }); return null; }, "reviews.without": () => { db.row!.seats = db.row!.takes.map((t: Any) => t.critic); return null; },
 };
 vi.mock("./cloud", () => { class CloudError extends Error { constructor(public code: string, message: string) { super(message); } } return { CloudError, env: (n: string) => (n === "RENDER_SECRET" ? "render" : "http://runner.invalid"), site: () => "https://climbos.test", cloud: async (fn: string, args: Any) => { db.calls.push([fn, args]); if (!fake[fn]) throw new CloudError("server", `${fn} isn't asked`); return structuredClone(await fake[fn](args)); } }; });
-const TEXT = "Warm jackets for walkers. From $89.", point = (critic: string) => ({ kind: "change", title: `By ${critic}`, why: "w", do: "d", quote: "Warm jackets for walkers", screen: "", where: "", against: { rival: "", quote: "" } });
+const TEXT = "Warm jackets for walkers. From $89.", point = (critic: string) => ({ kind: "change", title: `By ${critic}`, why: "w", do: "d", quote: "Warm jackets for walkers", screen: "", effort: "day", where: "", against: { rival: "", quote: "" } });
 /** The gateway's place: says who asked for what, and answers as each critic or the chair would. */
 vi.mock("./people", async (original) => ({ ...(await original<object>()), gateway: (_: string, __: string, act: Any) => ({ send: async (r: Any) => {
   const words = JSON.stringify(r.messages), n = db.sent.push({ act, job: r.job, model: r.model, words }), bad = db.fail?.(n);
   if (bad) throw bad;
-  const answer = r.job === "report" ? { do_first: "Name the reader", why: "w", rests_on: ["copy 1"], next: [], disagreements: [], agree: [], watch: "" } : { verdict: "v", first: "f", points: [point("x")] };
+  const answer = words.includes("THE EARLIER POINTS") ? { points: [{ number: 1, now: "still", quote: "From $89", same: "" }] } : r.job === "report" ? { do_first: "Name the reader", why: "w", rests_on: ["copy 1"], next: [], disagreements: [], agree: [], watch: "" } : { verdict: "v", first: "f", points: [point("x")] };
   return { content: [{ type: "text", text: JSON.stringify(answer) }], stopReason: "end_turn", usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, model: r.model };
 } }) }));
 const { custom } = await import("./actions");
@@ -172,4 +173,19 @@ describe("rivals, more pages and pictures", () => {
     const at = async (x: Any = {}) => (await custom["critics.cost"](ask, { team, seats: 4, letters: 0, page: true, ...x } as never)) as number, bare = await at(); expect(await at({ pages: 0, rivals: 0, pictures: 0 })).toBe(bare);
     for (const k of ["pages", "rivals", "pictures"]) expect(await at({ [k]: 2 })).toBeGreaterThan(bare); expect(await said(at({ rivals: 9 }) as never)).not.toBe("ok");
   });
+});
+
+describe("one that follows another", () => {
+  const before = { uuid: "aaaaaaaa-0000-4000-8000-000000000009", title: "First ad", date: 1, kind: "text", points: [{ ref: "copy 1", title: "Price first", do: "Move it", quote: "from $99", on: "" }], closed: [{ title: "No jokes", do: "Take it out", quote: "Ha ha", on: "" }] };
+  beforeEach(() => { db.before = before; });
+  test("is done with its advice, and after it says what became of the earlier points", async () => {
+    await begin({ follows: before.uuid }); await run(); const at = (f: string) => db.calls.findIndex(([x]) => x === f); expect(at("reviews.keepAdvice")).toBeGreaterThan(-1); expect(at("reviews.keepAdvice")).toBeLessThan(at("reviews.keepMore")); expect(db.calls.find(([f]) => f === "reviews.keepAdvice")![1].left).toEqual(["compared"]);
+    expect(JSON.parse(db.row!.compared)).toMatchObject({ points: [{ ref: "copy 1", now: "still", words: "From $89" }], fresh: ["copy 1", "offer 1"] }); expect(db.sent).toHaveLength(4); expect(db.sent.at(-1)).toMatchObject({ job: "report", model: "claude-opus-5-6" }); for (const s of db.sent) expect(s.words).toContain("No jokes");
+  });
+  test("when that fails or takes too long, the advice stays, and another try asks for that alone", async () => {
+    db.fail = (n) => (n === 4 ? new Error("bug") : null); await begin({ follows: before.uuid }); await run(); expect(db.row).toMatchObject({ status: "done", first: "Name the reader", compared: null, error: "climbOS had a problem. Try again in a minute." });
+    db.fail = null; db.sent = []; await custom["critics.again"](ask, { team, uuid: UUID } as never); await run(); expect(db.sent).toHaveLength(1); expect(db.sent[0]!.words).toContain("THE EARLIER POINTS"); expect(db.row!.compared).toBeTruthy(); db.sent = []; await custom["critics.again"](ask, { team, uuid: UUID } as never); await run(); expect(db.sent).toHaveLength(0);
+  });
+  test("without anything to look up nobody is asked, and it is still said", async () => { db.before = { ...before, kind: "page", points: [{ ...before.points[0], on: "https://other.example/" }] }; await begin({ follows: before.uuid }); await run(); expect(db.sent).toHaveLength(3); expect(JSON.parse(db.row!.compared).points[0].now).toBe("unclear"); });
+  test("one that stands alone asks nothing more", async () => { await begin(); await run(); expect(db.sent).toHaveLength(3); expect(db.calls.find(([f]) => f === "reviews.keepAdvice")![1]).not.toHaveProperty("left"); });
 });

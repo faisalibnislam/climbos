@@ -31,3 +31,9 @@ export const KEY: Record<string, Key> = {
   "question-price": { faults: [f("cut", "cut it to $9 for everybody", "Sells below what one costs to make"), f("until", "until things pick up", "No date and no measure"), f("both", "announce both at once", "Nobody would know which of them worked")],
     good: [f("refill", "a free refill for telling a colleague", "Uses the people who already like it"), f("buyers", "the 1,900 who already bought one", "Knows how many there are to ask")] },
 };
+
+/** What became of each earlier point in the second texts. Some words changed and nothing got better, and some things were fixed in another way than was asked for. */
+export const SECOND_KEY: Record<string, Record<string, "fixed" | "still">> = {
+  "email-cart-again": { "trust 1": "fixed", "offer 1": "fixed", "trust 2": "still", "copy 1": "fixed" },
+  "ad-tea-again": { "copy 1": "fixed", "copy 2": "still", "offer 1": "fixed", "trust 1": "still" },
+};

@@ -75,6 +75,7 @@ async function answer(request: Request, path: string[]): Promise<Response> {
   }
   if (kind === "reviews" && id && action) {
     if (action === "retry" && m === "POST") return json(await critics.retry(who, id, (await bodyOf(request, true)).without_missing), 202);
+    if (action === "marks" && m === "POST") return json(await critics.mark(who, id, await bodyOf(request)));
     if (action === "share" && m === "POST") return json(await critics.share(who, id));
     if (action === "share" && m === "DELETE") { await critics.unshare(who, id); return new Response(null, { status: 204 }); }
     if (action === "report" && m === "GET") {

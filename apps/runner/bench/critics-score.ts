@@ -46,6 +46,18 @@ export function totalOf(rows: readonly Row[], keys: Keys): Total {
   };
 }
 
+/** What a comparison of two reviews got right: `right` of `of` earlier points, and the names of those it got wrong. */
+export type Compare = { id: string; right: number; of: number; wrong: string[] };
+export function compareOf(id: string, points: readonly { ref: string; now: string }[], key: Readonly<Record<string, string>>): Compare {
+  const wrong = Object.entries(key).filter(([ref, now]) => points.find((p) => p.ref === ref)?.now !== now).map(([ref]) => ref), of = Object.keys(key).length;
+  return { id, right: of - wrong.length, of, wrong };
+}
+/** The comparisons of a run in a line, or nothing when it made none. */
+export function comparedLine(all: readonly Compare[]): string {
+  const right = all.reduce((n, c) => n + c.right, 0), of = all.reduce((n, c) => n + c.of, 0), wrong = all.filter((c) => c.wrong.length).map((c) => `${c.id} ${c.wrong.join(", ")}`);
+  return of ? `${"Earlier points judged".padEnd(26)}${right} of ${of} right (${share(right, of)})${wrong.length ? `  wrong: ${[...new Set(wrong)].join("; ")}` : ""}` : "";
+}
+
 const share = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : "-"), clock = (s: number) => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}`, each = (n: number, t: Total) => n / Math.max(1, t.reviews);
 /** A run in words. With an earlier one, each figure stands beside what it was then, over the pieces that both runs reviewed. */
 export function report(rows: readonly Row[], keys: Keys, before: readonly Row[] = []): string {

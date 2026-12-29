@@ -29,3 +29,42 @@ export function addressesIn(words: string): string[] {
     seen.add(host); return [at];
   });
 }
+
+// What became of a point, and what the next review of the same thing is told of this one
+
+/** How a team settles a point: it is done, it can wait, or it isn't for them. */
+export type MarkAs = "done" | "later" | "no";
+export const MARK_NAMES: Record<MarkAs, string> = { done: "Done", later: "Later", no: "Not for us" };
+/** The longest note with a mark, in letters. */
+export const MOST_NOTE = 500;
+/** A mark as it is kept: `by` is a person's id, or nothing when a program made it. */
+export type PointMark = { as: MarkAs; note?: string; by?: string; at: number };
+/** PointMarks by the name of their point, such as "copy 2". */
+export type PointMarks = Record<string, PointMark>;
+/** How many "change" points a review has, and how many of them were settled in which way. The rest are open. */
+export type PointTally = { of: number; done: number; later: number; no: number };
+
+type Said = { kind?: string; title?: string; do?: string; quote?: string; where?: string };
+type Answered = { critic: string; points?: readonly Said[] };
+/** The points that ask for a change, each with its name: the critic's id and the number of the point among all of theirs. */
+export const changesIn = <P extends Said>(takes: readonly { critic: string; points?: readonly P[] }[]): { ref: string; critic: string; n: number; point: P }[] => takes.flatMap((t) => (t.points ?? []).flatMap((point, i) => (point.kind === "change" ? [{ ref: `${t.critic} ${i + 1}`, critic: t.critic, n: i + 1, point }] : [])));
+export function tallyOf(takes: readonly Answered[], marks: Readonly<Record<string, Pick<PointMark, "as">>>): PointTally {
+  const refs = changesIn(takes).map((x) => x.ref), n = (as: MarkAs) => refs.filter((r) => marks[r]?.as === as).length;
+  return { of: refs.length, done: n("done"), later: n("later"), no: n("no") };
+}
+export const openOf = (t: PointTally) => t.of - t.done - t.later - t.no;
+
+/** A point the owner said no to. `on` is the page it was about, or nothing for a text, a picture and a question. */
+export type Closed = { title: string; do: string; quote: string; on: string };
+/** What a review knows of the one it follows. It is copied when it starts, so it holds whatever becomes of that one. */
+export type Before = { uuid: string; title: string; date: number; kind: string; points: (Closed & { ref: string; as?: "done" | "later" })[]; /** Never raised again, those of the reviews before it included. */ closed: Closed[] };
+/** The most closed points that are carried along, the newest first. */
+const MOST_CLOSED = 40;
+type Seen = { url?: string; pages?: readonly { id: string; url: string }[] };
+export function beforeOf(r: { uuid: string; title: string; date: number; kind: string; takes: readonly Answered[]; material: Seen; marks: PointMarks; before: Before | null }): Before {
+  const on = (p: Said) => r.material.pages?.find((x) => x.id === p.where)?.url ?? (p.where && p.where !== "P1" ? "" : r.material.url ?? ""), all = changesIn(r.takes).map(({ ref, point: p }) => ({ ref, title: p.title ?? "", do: p.do ?? "", quote: p.quote ?? "", on: on(p) }));
+  const as = (ref: string) => r.marks[ref]?.as, closed = [...all.filter((p) => as(p.ref) === "no").map(({ ref: _, ...p }) => p), ...(r.before?.closed ?? [])];
+  return { uuid: r.uuid, title: r.title, date: r.date, kind: r.kind, points: all.filter((p) => as(p.ref) !== "no").map((p) => { const a = as(p.ref); return { ...p, ...(a === "done" || a === "later" ? { as: a } : {}) }; }), closed: closed.filter((c, n) => closed.findIndex((x) => x.title === c.title && x.quote === c.quote && x.on === c.on) === n).slice(0, MOST_CLOSED) };
+}
+/** An address without what doesn't change the page: "www", the scheme, a last slash and a place on the page. */
+export const samePlace = (url: string) => { if (!URL.canParse(url)) return url; const u = new URL(url); return `${u.hostname.replace(/^www\./, "")}${u.pathname.replace(/\/$/, "")}${u.search}`; };

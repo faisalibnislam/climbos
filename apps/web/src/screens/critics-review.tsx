@@ -1,9 +1,9 @@
 "use client";
 // Marketing critics, one review: how far it is while they work, and then what to do first, where they disagree and what each of them said.
-import { criticOf, criticSaid, CRITICS_NOTE, pageSaid, reviewedWhat, shortAddress, shotName, shotSaid, type Advice, type CriticId, type CriticPoint, type ReviewAsk, type ReviewMaterial, type Take } from "@climbos/engine";
-import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
-import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
+import { criticSaid, CRITICS_NOTE, reviewedWhat, shortAddress, shotName, shotSaid, tallyOf, type Advice, type Compared, type CriticId, type ReviewAsk, type ReviewMaterial, type Take } from "@climbos/engine";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { call, refresh, useAct, useData } from "@/lib/call";
 import { download } from "@/lib/download";
 import { plural, when } from "@/lib/format";
 import { useBelongsTo } from "@/lib/where";
@@ -12,23 +12,25 @@ import { spends, useApp } from "./app";
 import { CriticFace } from "./critics";
 import { DeleteReview, RenameReview } from "./critics-list";
 import { addToDraft, draftOf, reviewDraft } from "./critics-new";
+import { nameOf, pointId, settledSaid, TakeOf, titleOf, type StoredReview } from "./critics-points";
+import { Since } from "./critics-since";
 import { DoFirst, goTo, PART, ShareSheet } from "./made-page";
 import { atWork } from "./made-rows";
 
-type Stored = NonNullable<Answer<"reviews.get">>;
-const H = PART, titleOf = (id: string) => criticOf(id)?.title ?? id, nameOf = (id: string) => criticOf(id)?.name ?? id;
+type Stored = StoredReview;
+const H = PART;
 const kindSaid = (ask: ReviewAsk) => reviewedWhat({ ask });
 const materialIn = (r: Stored) => JSON.parse(r.material ?? "{}") as Partial<ReviewMaterial>;
 /** Whether something of it is read from the web first. */
 const reads = (ask: ReviewAsk) => ask.kind === "page" || Boolean(ask.rivals?.length) || (ask.kind !== "question" && Boolean(ask.leadsTo));
 
 export function ReviewPage({ id }: { id: string }) {
-  const { team, role } = useApp(), { data: r, error: lost } = useData("reviews.get", { team, uuid: id }, (d) => (!d || atWork(d) ? 2000 : 0)), router = useRouter(), [sheet, setSheet] = useState<"rename" | "delete" | "share" | null>(null), { busy, error, act } = useAct();
+  const { team, role } = useApp(), { data: r, error: lost } = useData("reviews.get", { team, uuid: id }, (d) => (!d || atWork(d) || d.more === "working" ? 2000 : 0)), router = useRouter(), [sheet, setSheet] = useState<"rename" | "delete" | "share" | null>(null), { busy, error, act } = useAct();
   useBelongsTo(r?.host ?? undefined);
   if (lost) return <Empty fill icon="circle-exclamation" title={lost.code === "not_found" ? "This review isn’t here" : "The review can’t be opened"} text={lost.code === "not_found" ? "It was deleted, or it belongs to another team." : lost.message}><ButtonLink href="/app/critics/reviews">All reviews</ButtonLink></Empty>;
   if (!r) return <div className="p-gutter"><Waiting text="Opening the review" /></div>;
   const ask = JSON.parse(r.ask) as ReviewAsk, done = r.status === "done", file = (format: "pdf" | "html") => void act(() => download(`/api/critics/${id}?team=${team}&format=${format}&zone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`, `${r.title.replace(/[/\\:]/g, "-")} review.${format}`));
-  const again = () => { reviewDraft.now = draftOf(ask, r.seats as CriticId[], r.host); reviewDraft.team = team; router.push("/app/critics/new"); if (ask.kind === "picture") void bring(); };
+  const again = () => { reviewDraft.now = draftOf(ask, r.seats as CriticId[], r.host, { uuid: r.uuid, title: r.title, date: r.createdAt }); reviewDraft.team = team; router.push("/app/critics/new"); if (ask.kind === "picture") void bring(); };
   /** The pictures of this review as files of the next one. They upload like any other, and one that can't be fetched is simply missing in the form. */
   const bring = async () => { const files = await Promise.all((materialIn(r!).shots ?? []).filter((s) => s.device === "picture").map(async (s) => { const got = await fetch(`/api/critics/${id}/${s.id}?team=${team}`).catch(() => null); return got?.ok ? [new File([await got.blob()], `${shotName(s)}.jpg`, { type: "image/jpeg" })] : []; })); addToDraft(team, files.flat()); };
   return (
@@ -52,11 +54,15 @@ export function ReviewPage({ id }: { id: string }) {
   );
 }
 
+/** Asks once more for what is missing. */
+function useAgain(r: Stored) {
+  const { team } = useApp(), { busy, error, act } = useAct();
+  return { busy, error, go: (without?: true) => void act(async () => { await call("critics.again", { team, uuid: r.uuid, ...(without ? { without } : {}) }); refresh("reviews.get", "reviews.list"); }) };
+}
 /** While it goes on, and when it stopped. */
 function Work({ r, ask }: { r: Stored; ask: ReviewAsk }) {
-  const { team, role } = useApp(), { busy, error, act } = useAct(), have = new Set(r.takes.map((t) => t.critic)), n = have.size, all = r.seats.length, stopped = r.status === "stopped", page = reads(ask), steps = all + 1 + (page ? 1 : 0), at = n + (page && r.material ? 1 : 0);
+  const { role } = useApp(), { busy, error, go } = useAgain(r), have = new Set(r.takes.map((t) => t.critic)), n = have.size, all = r.seats.length, stopped = r.status === "stopped", page = reads(ask), steps = all + 1 + (page ? 1 : 0), at = n + (page && r.material ? 1 : 0);
   const doing = page && !r.material ? (ask.kind !== "page" ? "Reading the pages" : ask.pages?.length || ask.rivals?.length ? `Opening the page${ask.pages?.length ? `, its other pages${ask.rivals?.length ? " and the rivals" : ""}` : " and the rivals"}` : "Opening the page on a computer and a phone") : n < all ? (n ? `${n} of ${all} critics have answered` : "The first critic is reading") : "Writing the recommendation";
-  const go = (without?: true) => void act(async () => { await call("critics.again", { team, uuid: r.uuid, ...(without ? { without } : {}) }); refresh("reviews.get", "reviews.list"); });
   return (
     <div className="mx-auto flex max-w-[640px] flex-col gap-6 pt-4">
       {stopped ? <div className="flex flex-col gap-3">
@@ -75,12 +81,16 @@ function Work({ r, ask }: { r: Stored; ask: ReviewAsk }) {
 
 function Result({ r, ask }: { r: Stored; ask: ReviewAsk }) {
   const takes = useMemo(() => r.takes.map((t) => JSON.parse(t.body) as Take), [r.takes]), v = JSON.parse(r.advice!) as Advice, m = materialIn(r), [open, setOpen] = useState<string>(takes[0]?.critic ?? ""), t = takes.find((x) => x.critic === open) ?? takes[0]!;
-  const show = (critic: string, point?: number) => { setOpen(critic); goTo(point ? `point-${critic}-${point}` : "each-critic"); };
+  const show = (critic: string, point?: number) => { setOpen(critic); goTo(point ? pointId(critic, point) : "each-critic"); }, compared = r.compared ? (JSON.parse(r.compared) as Compared) : null, tally = tallyOf(takes, r.marks);
+  // A link from Still to do leads to one point.
+  const linked = useSearchParams().get("point"), led = useRef<string | null>(null);
+  useEffect(() => { const [critic, n] = linked?.split("-") ?? []; if (!linked || led.current === linked || !takes.some((x) => x.critic === critic && x.points[Number(n) - 1])) return; led.current = linked; show(critic!, Number(n)); });
   const rests = v.rests_on.map((ref) => { const [critic, n] = ref.split(" "); return { critic: critic!, n: Number(n) }; }).filter((x, i, all) => all.findIndex((y) => y.critic === x.critic) === i);
   return (
     <div className="flex flex-col gap-5">
       {m.missed && <Notice tone="amber" text={`${m.missed.map((x) => `${shortAddress(x.url)} couldn’t be read. ${x.why}`).join(" ")} The critics went on without ${m.missed.length > 1 ? "them" : "it"}.`} />}
       <DoFirst v={v}>{rests.map((x) => <Button key={`${x.critic}${x.n}`} size="small" kind="ghost" aria-label={`${criticSaid(x.critic)}, point ${x.n}`} onClick={() => show(x.critic, x.n)}><CriticFace id={x.critic} size={18} />From {nameOf(x.critic)}</Button>)}</DoFirst>
+      {compared ? <Since c={compared} r={r} takes={takes} show={show} /> : r.left.includes("compared") && <Coming r={r} title="Since the last review" text="Looking at what became of the earlier points" />}
       <section className={PANEL}><h2 className={H}>Where they disagree</h2>
         {v.disagreements.length ? <ul className="divide-y divide-line-2">{v.disagreements.map((d) => <li key={d.topic} className="flex flex-col gap-2.5 py-4 last:pb-0"><h3 className="text-title">{d.topic}</h3>
           <div className="grid gap-2.5 @min-[640px]/page:grid-cols-2">{[d.first, d.second].map((s) => <button key={s.critic} type="button" onClick={() => show(s.critic)} className="flex flex-col gap-0.5 rounded-control border border-line-2 bg-surface p-3.5 text-left hover:bg-hover"><span className="mb-1 flex items-center gap-2"><CriticFace id={s.critic} size={28} /><span className="min-w-0"><span className="block font-medium">{nameOf(s.critic)}</span><span className="block text-meta text-fg-2">{titleOf(s.critic)}</span></span></span><span className="text-pretty">{s.says}</span></button>)}</div>
@@ -90,10 +100,10 @@ function Result({ r, ask }: { r: Stored; ask: ReviewAsk }) {
         {v.agree.length > 0 && <section className={PANEL}><h2 className={H}>What they agree on</h2><ul className="mt-2.5 flex flex-col gap-2.5">{v.agree.map((a) => <li key={a.what} className="flex gap-2.5"><Icon name="circle-check" size={14} className="mt-[3px] text-sage" /><span className="min-w-0"><span className="block text-pretty">{a.what}</span><span className="block text-meta text-fg-2">{a.critics.map(nameOf).join(", ")}</span></span></li>)}</ul></section>}
         {v.watch.trim() && <section className={PANEL}><h2 className={H}>Watch out for</h2><p className="mt-2.5 flex gap-2.5"><Icon name="triangle-exclamation" size={14} className="mt-[3px] text-amber" /><span className="text-pretty">{v.watch}</span></p></section>}
       </div>}
-      <section id="each-critic" tabIndex={-1} className={PANEL}><h2 className={H}>What each critic said</h2>
+      <section id="each-critic" tabIndex={-1} className={PANEL}><div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1"><h2 className={H}>What each critic said</h2>{tally.of > 0 && <p className="tabular-nums text-fg-2">{settledSaid(tally)}</p>}</div>
         <div className="mt-4 grid gap-4 @min-[820px]/page:grid-cols-[260px_minmax(0,1fr)]">
           <ul aria-label="Critics" className="flex flex-col gap-1 @max-[820px]/page:-mx-1 @max-[820px]/page:flex-row @max-[820px]/page:overflow-x-auto @max-[820px]/page:p-1">{takes.map((x) => <li key={x.critic} className="@max-[820px]/page:shrink-0"><button type="button" aria-current={x === t || undefined} onClick={() => setOpen(x.critic)} className={cx("flex min-h-11 w-full items-start gap-2.5 rounded-control px-3 py-2.5 text-left @max-[820px]/page:items-center", x === t ? "bg-press" : "hover:bg-hover")}><CriticFace id={x.critic} size={32} /><span className="min-w-0"><span className="block font-medium">{nameOf(x.critic)}</span><span className="block text-meta text-fg-2">{titleOf(x.critic)}</span><span className="line-clamp-2 text-meta text-fg-2 @max-[820px]/page:hidden">{x.first}</span></span></button></li>)}</ul>
-          <TakeOf t={t} r={r} m={m} />
+          <TakeOf key={t.critic} t={t} r={r} ask={ask} m={m} />
         </div>
       </section>
       <LookedAt r={r} ask={ask} m={m} />
@@ -101,22 +111,11 @@ function Result({ r, ask }: { r: Stored; ask: ReviewAsk }) {
     </div>
   );
 }
-function TakeOf({ t, r, m }: { t: Take; r: Stored; m: Partial<ReviewMaterial> }) {
-  const { team } = useApp(), called = (id: string) => pageSaid(m, id), shot = (id: string) => shotName(m.shots?.find((s) => s.id === id) ?? { id, device: "desktop" }).toLowerCase(), group = (kind: CriticPoint["kind"]) => t.points.map((p, i) => ({ p, n: i + 1 })).filter((x) => x.p.kind === kind);
+/** What comes after the advice and isn't there yet. The review can be read meanwhile, and nothing of it is lost when this stops. */
+function Coming({ r, title, text }: { r: Stored; title: string; text: string }) {
+  const { role } = useApp(), { busy, error, go } = useAgain(r);
   return (
-    <article aria-label={criticSaid(t.critic)} className="min-w-0 rounded-card border border-line-2 bg-surface p-5 @max-[640px]/page:p-4">
-      <div className="flex items-center gap-3"><CriticFace id={t.critic} size={48} /><div className="min-w-0"><h3 className="text-title">{nameOf(t.critic)}</h3><p className="text-fg-2">{titleOf(t.critic)}</p></div></div><p className="mt-3 max-w-[72ch] text-pretty text-[15px] leading-[22px]">{t.verdict}</p>
-      <p className="mt-3 rounded-control bg-surface-2 px-3.5 py-3 text-pretty"><span className="font-medium">Would change first:</span> {t.first}</p>
-      {(["change", "keep"] as const).map((kind) => group(kind).length > 0 && <div key={kind} className="mt-5"><h4 className="font-medium text-fg-2">{kind === "change" ? "What to change" : "What to keep"}</h4>
-        <ul className="divide-y divide-line-2">{group(kind).map(({ p, n }) => <li key={n} id={`point-${t.critic}-${n}`} tabIndex={-1} className="flex flex-col gap-1.5 py-3.5">
-          <p className="flex gap-2 font-semibold"><Icon name={kind === "change" ? "pen" : "circle-check"} size={13} className={cx("mt-[3px]", kind === "change" ? "text-fg-2" : "text-sage")} />{p.title}</p>
-          <p className="max-w-[72ch] text-pretty">{p.why}</p><p className="max-w-[72ch] text-pretty"><span className="font-medium">{kind === "change" ? "Do:" : "How to keep it:"}</span> {p.do}</p>
-          {p.quote && <blockquote className="max-w-[72ch] border-l-2 border-line-3 pl-3 text-fg-2">“{p.quote}”</blockquote>}
-          {p.where && called(p.where) && <p className="break-all text-meta text-fg-2">On {called(p.where)}</p>}
-          {p.screen && r.shots.includes(p.screen) && <a href={`/api/critics/${r.uuid}/${p.screen}?team=${team}`} target="_blank" rel="noreferrer" className="inline-flex min-h-6 w-fit items-center gap-1.5 rounded-tiny text-meta text-sage hover:underline"><Icon name="image" size={12} />See {shot(p.screen)}</a>}
-          {p.against && <blockquote className="max-w-[72ch] border-l-2 border-line-3 pl-3 text-fg-2"><span className="font-medium">{called(p.against.rival) ?? "A rival"} says</span> “{p.against.quote}”</blockquote>}
-        </li>)}</ul></div>)}
-    </article>
+    <section className={PANEL}><h2 className={H}>{title}</h2><div className="mt-3">{r.more === "working" ? <Waiting now text={text} /> : <div className="flex flex-col items-start gap-2.5"><Notice tone="amber" text={`${r.error ?? "This stopped before it was done."} The advice isn’t touched by it.`} />{error && <Notice text={error} />}{spends(role) && <Button size="small" disabled={busy} onClick={() => go()}>Try again</Button>}</div>}</div></section>
   );
 }
 function LookedAt({ r, ask, m }: { r: Stored; ask: ReviewAsk; m: Partial<ReviewMaterial> }) {

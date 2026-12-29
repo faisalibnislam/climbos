@@ -1,0 +1,89 @@
+// @vitest-environment happy-dom
+// Marketing critics once a review is done, on screen: marks and notes, what is still to do, the review before beside this one, and what goes on to Copy desk. Nothing is asked of a server.
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { all, clear, click, draw, find, said } from "./dom.fixture";
+
+vi.mock("server-only", () => ({}));
+type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const nav = { q: "", pushed: [] as string[] }, db = { tools: ["critics"], role: "member", review: null as Any | null, todo: null as Any | null, list: [] as Any[], calls: [] as [string, Any][], asked: [] as [string, Any][], refuse: null as string | null };
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: (p: string) => { nav.pushed.push(p); } }), usePathname: () => "/app/critics", useSearchParams: () => new URLSearchParams(nav.q) }));
+vi.mock("@/lib/call", async (original) => {
+  const real = await original<Any>(), answers: Record<string, (a: Any) => unknown> = { "reviews.get": () => db.review, "reviews.list": () => ({ more: false, reviews: db.list }), "reviews.todo": () => db.todo, "critics.cost": (a) => (a.follows ? 0.5 : 0.4), "projects.names": () => ({ names: [], last: { any: null, types: [] } }), "projects.list": () => [], "credits.balance": () => ({ balance: 10_000_000, held: 0 }), "teams.get": () => ({ pays: "credit" }) };
+  return { ...real, useData: (fn: string, a: Any | null) => { if (a) db.asked.push([fn, a]); return { data: a === null ? undefined : answers[fn]?.(a) ?? undefined, error: undefined }; }, refresh: () => {}, call: async (fn: string, a: Any) => { db.calls.push([fn, a]); if (db.refuse) throw new real.Problem("invalid", db.refuse); return fn === "critics.start" ? { uuid: a.uuid } : null; } };
+});
+vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: () => ({ team: "t1", role: db.role, me: { staff: false, teams: [{ id: "t1", name: "Team", tools: db.tools }] } }) }));
+vi.mock("@/lib/tools", async (original) => { const real = await original<Any>(), copy = { id: "copy", name: "Copy desk", note: "", icon: "pen", home: "/app/copy", start: { title: "", href: "" }, rows: [] }; return { ...real, toolsOf: (open: string[] = []) => [...real.toolsOf(open), ...(open.includes("copy") ? [copy] : [])] }; });
+const { CriticsHome, Reviews } = await import("./critics"), { NewReview, reviewDraft, blankReview } = await import("./critics-new"), { ReviewPage } = await import("./critics-review"), { TodoPage } = await import("./critics-todo"), { takePassed } = await import("@/lib/pass-to-copy");
+const TEXT = "Warm jackets for walkers. From $89.", point = (x: Any = {}) => ({ kind: "change", title: "Say who it is for", why: "Nobody can tell.", do: "Name walkers.", quote: "Warm jackets for walkers", screen: "", effort: "day", ...x });
+const review = (x: Any = {}) => ({ uuid: "r1", title: "Spring ad", kind: "text", host: "~abcdefghijkl", project: "Spring", createdAt: 1, status: "done", error: null, by: "Ann", share: null, mayDelete: true, points: null, marks: {}, follows: null, before: null, compared: null, left: [], more: null, seats: ["copy", "offer"], ask: JSON.stringify({ kind: "text", form: "ad", text: TEXT }), material: JSON.stringify({ title: "", text: TEXT, shots: [] }), shots: [],
+  takes: ["copy", "offer"].map((critic) => ({ critic, body: JSON.stringify({ critic, verdict: `What ${critic} thinks.`, first: "f", points: [point({ title: `First of ${critic}` }), point({ title: `Second of ${critic}` }), point({ kind: "keep", title: `Kept by ${critic}`, effort: undefined })] }) })),
+  advice: JSON.stringify({ do_first: "Name the reader", why: "w", rests_on: ["copy 1"], next: [], disagreements: [], agree: [], watch: "" }), ...x });
+const pressed = (name: string) => find("button", name)!.getAttribute("aria-pressed"), sent = (fn: string) => db.calls.filter(([f]) => f === fn).map(([, a]) => a);
+const write = async (label: string, value: string) => { const e = document.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${label}"]`)!; await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(e, value); e.dispatchEvent(new Event("input", { bubbles: true })); }); };
+beforeEach(() => { Object.assign(nav, { q: "", pushed: [] }); Object.assign(db, { tools: ["critics"], role: "member", review: review(), todo: null, list: [], calls: [], asked: [], refuse: null }); reviewDraft.now = blankReview(); sessionStorage.clear(); });
+afterEach(clear);
+
+describe("marks", () => {
+  test("each change can be settled, what stays can't, and the review says how far it is", async () => {
+    db.review = review({ marks: { "copy 1": { as: "done", by: "Ann", at: 1 }, "offer 2": { as: "no", by: null, at: 1 } } }); await draw(<ReviewPage id="r1" />);
+    expect(said()).toContain("1 of 4 done · 1 not for us"); expect(all("group").filter((g) => /^Settle/.test(g.getAttribute("aria-label")!)).map((g) => g.getAttribute("aria-label"))).toEqual(["Settle “First of copy”", "Settle “Second of copy”"]); expect(pressed("Done")).toBe("true"); expect(said()).toMatch(/Ann, .*1970/);
+  });
+  test("a press marks it, the same press opens it again, and a refusal is said", async () => {
+    await draw(<ReviewPage id="r1" />); await click("button", "Later"); expect(sent("reviews.mark")).toEqual([{ team: "t1", uuid: "r1", critic: "copy", point: 1, as: "later" }]);
+    db.review = review({ marks: { "copy 1": { as: "later", by: "Ann", at: 1 } } }); await clear(); await draw(<ReviewPage id="r1" />); await click("button", "Later"); expect(sent("reviews.mark").at(-1)).toMatchObject({ as: null }); db.refuse = "Not now."; await click("button", "Done"); expect(said()).toContain("Not now.");
+  });
+  test("a note is written beside a mark, saves by itself and says who sees it", async () => {
+    vi.useFakeTimers(); try {
+      db.review = review({ marks: { "copy 1": { as: "no", by: "Ann", at: 1 } } }); await draw(<ReviewPage id="r1" />); await click("button", "Add a note"); expect(said()).toContain("Your team sees it. Links and PDFs don’t."); await write("Note", "We like it"); await act(async () => { await vi.advanceTimersByTimeAsync(1000); }); expect(sent("reviews.mark")).toEqual([{ team: "t1", uuid: "r1", critic: "copy", point: 1, as: "no", note: "We like it" }]);
+      await write("Note", "x".repeat(501)); await act(async () => { await vi.advanceTimersByTimeAsync(1000); }); expect(sent("reviews.mark")).toHaveLength(1); expect(said()).toContain("Keep the note to 500 letters");
+    } finally { vi.useRealTimers(); }
+  });
+  test("a viewer reads marks and notes and can't change them", async () => { db.role = "viewer"; db.review = review({ marks: { "copy 1": { as: "done", note: "Live", by: "Ann", at: 1 } } }); await draw(<ReviewPage id="r1" />); expect(said()).toContain("Live"); expect(find("button", "Done")).toBeUndefined(); expect(find("button", "Change the note")).toBeUndefined(); });
+  test("a change says how much work it is, as a guess", async () => { await draw(<ReviewPage id="r1" />); expect(said()).toContain("About a day’s work, their guess"); });
+  test("a review from before all this looks as it did", async () => { const old = review(); for (const t of old.takes) t.body = t.body.replaceAll(',"effort":"day"', ""); db.review = old; await draw(<ReviewPage id="r1" />); expect(said()).not.toMatch(/guess|Since the last/); expect(said()).toContain("First of copy"); });
+  test("a row in the list says how many are done, once any is settled", async () => { const row = (uuid: string, points: Any | null) => ({ uuid, title: uuid, kind: "text", host: null, project: null, status: "done", seats: ["copy", "offer"], answered: 2, first: "x", by: "Ann", createdAt: 1, mayDelete: true, points }); db.list = [row("a", { of: 4, done: 1, later: 0, no: 0 }), row("b", { of: 5, done: 0, later: 0, no: 0 }), row("c", null)]; await draw(<Reviews />); expect(said()).toContain("1 of 4 done"); expect(said()).not.toContain("0 of 5"); });
+});
+
+describe("still to do", () => {
+  const project = (n: number, count: number, x: Any = {}) => ({ host: `p${n}.example`, name: `p${n}.example`, uuid: `r${n}`, title: "t", first: `Advice ${n}`, doneAt: 1, open: count, later: 0, points: Array.from({ length: count }, (_, k) => ({ critic: "copy", point: k + 1, title: `Point ${n}.${k + 1}`, effort: "hour", later: false })), ...x });
+  beforeEach(() => { db.list = [{ uuid: "r1", title: "t", kind: "page", host: null, project: null, status: "done", seats: ["copy"], answered: 1, first: "x", by: null, createdAt: 1, mayDelete: true, points: null }]; });
+  test("Home shows up to eight, by project, with the advice on top, and leads to the rest", async () => {
+    db.todo = { open: 12, more: false, projects: [project(1, 5), project(2, 7)] }; await draw(<CriticsHome />); const t = said(); expect(t.indexOf("Advice 1")).toBeLessThan(t.indexOf("Point 1.1")); expect(t).toContain("Point 2.3"); expect(t).not.toContain("Point 2.4"); expect(document.querySelector('a[href="/app/critics/todo"]')!.textContent).toBe("All 12 points");
+    expect(document.querySelector('a[href="/app/critics/reviews/r1?point=copy-2"]')).toBeTruthy(); expect(db.asked.find(([f]) => f === "reviews.todo")![1]).toEqual({ team: "t1", most: 8 }); await click("button", "Done: Point 1.1"); expect(sent("reviews.mark")[0]).toMatchObject({ uuid: "r1", critic: "copy", point: 1, as: "done" });
+  });
+  test("with nothing open Home stays as it was", async () => { db.todo = { open: 0, more: false, projects: [] }; await draw(<CriticsHome />); expect(said()).not.toContain("Still to do"); });
+  test("the page of its own shows all of it, and apart what can wait", async () => { db.todo = { open: 9, more: false, projects: [project(1, 9, { later: 1, points: [...project(1, 9).points, { critic: "offer", point: 1, title: "Waits", effort: null, later: true }] })] }; await draw(<TodoPage />); const t = said(); expect(t).toContain("9 open points"); expect(t).toContain("Point 1.9"); expect(t.indexOf("For later")).toBeGreaterThan(t.indexOf("Point 1.9")); expect(t.indexOf("Waits")).toBeGreaterThan(t.indexOf("Point 1.9")); db.todo = { open: 0, more: false, projects: [] }; await clear(); await draw(<TodoPage />); expect(said()).toContain("Nothing is open"); });
+  test("a link to a point opens its critic there", async () => { vi.useFakeTimers(); try { nav.q = "point=offer-2"; await draw(<ReviewPage id="r1" />); await act(async () => { await vi.advanceTimersByTimeAsync(100); }); expect(said()).toContain("What offer thinks."); expect(document.activeElement?.id).toBe("point-offer-2"); } finally { vi.useRealTimers(); } });
+});
+
+describe("a review after a review", () => {
+  const compared = { uuid: "r0", title: "First look", date: 1, points: [{ ref: "copy 1", title: "Old headline", quote: "x", as: "done", now: "still", words: "From $89", same: "offer 1" }, { ref: "copy 2", title: "Button", quote: "", now: "fixed" }, { ref: "copy 3", title: "Photo", quote: "", now: "unclear" }], fresh: ["copy 2"] }, follows = { uuid: "r0", title: "First look", date: 1, closed: 2, there: true };
+  test("Review again remembers this one, and the start says so", async () => {
+    await draw(<ReviewPage id="r1" />); await click("button", "Review again"); expect(reviewDraft.now.follows).toEqual({ uuid: "r1", title: "Spring ad", date: 1, kind: "text" }); await clear(); nav.q = "step=3"; await draw(<NewReview />); expect(said()).toContain("Comes after"); expect(said()).toContain("about 50 credits"); await click("button", "Start review"); expect(sent("critics.start")[0]).toMatchObject({ follows: "r1" });
+  });
+  test("it can stand alone, and does when it is about another page", async () => {
+    reviewDraft.now = { ...blankReview(), url: "www.shop.example/a/", follows: { uuid: "r1", title: "First", date: 1, kind: "page", url: "https://shop.example/a" } }; await draw(<NewReview />); expect(said()).toContain("You’ll see what was fixed"); await click("button", "Don’t compare"); expect(reviewDraft.now.follows).toBeNull(); expect(said()).not.toContain("You’ll see what was fixed");
+    reviewDraft.now = { ...blankReview(), url: "shop.example/b", follows: { uuid: "r1", title: "First", date: 1, kind: "page", url: "https://shop.example/a" } }; nav.q = "step=3"; await clear(); await draw(<NewReview />); await click("button", "Start review"); expect(sent("critics.start")[0]).not.toHaveProperty("follows");
+  });
+  test("the result says what is still there, new, fixed and can't be told, and leads to the points", async () => {
+    db.review = review({ compared: JSON.stringify(compared), follows }); await draw(<ReviewPage id="r1" />); const t = said(), at = ["Do this first", "Since the last review", "First look", "2 points you marked Not for us weren’t raised again", "Still there", "“From $89” You marked it Done.", "New", "Second of copy", "Fixed", "Can’t tell", "Photo", "Where they disagree"].map((x) => t.indexOf(x)); expect(at).toEqual([...at].sort((a, b) => a - b)); expect(at[0]).toBeGreaterThan(-1);
+    expect(document.querySelector('a[href="/app/critics/reviews/r0"]')).toBeTruthy(); await click("button", "Old headline"); expect(said()).toContain("What offer thinks."); db.review = review({ compared: JSON.stringify(compared), follows: { ...follows, there: false } }); await clear(); await draw(<ReviewPage id="r1" />); expect(document.querySelector('a[href="/app/critics/reviews/r0"]')).toBeNull();
+  });
+  test("the advice is there while it is worked out, and when that stops it can be tried again", async () => {
+    db.review = review({ follows, left: ["compared"], more: "working" }); await draw(<ReviewPage id="r1" />); expect(said()).toContain("Name the reader"); expect(said()).toContain("Looking at what became of the earlier points"); expect(find("button", "Try again")).toBeUndefined();
+    db.review = review({ follows, left: ["compared"], more: "stopped", error: "Claude is busy." }); await clear(); await draw(<ReviewPage id="r1" />); expect(said()).toContain("Claude is busy. The advice isn’t touched by it."); await click("button", "Try again"); expect(sent("critics.again")).toEqual([{ team: "t1", uuid: "r1" }]);
+  });
+  test("when nothing could be looked up it says why", async () => { db.review = review({ compared: JSON.stringify({ ...compared, points: compared.points.map((p) => ({ ...p, now: "unclear" })) }), follows }); await draw(<ReviewPage id="r1" />); expect(said()).toContain("None of the earlier points could be looked up"); });
+});
+
+describe("new words", () => {
+  test("only a team with Copy desk can pass a point on, with the text, what to achieve and the project", async () => {
+    await draw(<ReviewPage id="r1" />); expect(find("button", /Copy desk/)).toBeUndefined(); db.tools = ["critics", "copy"]; await clear(); await draw(<ReviewPage id="r1" />); await click("button", "Write new words in Copy desk"); expect(nav.pushed).toEqual(["/app/copy/new"]);
+    expect(takePassed("t2")).toBeNull(); expect(takePassed("t1")).toEqual({ text: TEXT, form: "ad", quote: "Warm jackets for walkers", goal: "First of copy. Name walkers.", project: "~abcdefghijkl" }); expect(takePassed("t1")).toBeNull();
+  });
+  test("a page goes along as its address, and a question has no words to work on", async () => {
+    db.tools = ["critics", "copy"]; db.review = review({ kind: "page", ask: JSON.stringify({ kind: "page", url: "https://shop.example/" }) }); await draw(<ReviewPage id="r1" />); await click("button", "Write new words in Copy desk"); expect(takePassed("t1")).toMatchObject({ url: "https://shop.example/", form: "other" });
+    db.review = review({ kind: "question", ask: JSON.stringify({ kind: "question", question: "Why?" }) }); await clear(); await draw(<ReviewPage id="r1" />); expect(find("button", /Copy desk/)).toBeUndefined();
+  });
+});

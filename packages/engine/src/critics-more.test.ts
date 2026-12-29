@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import * as E from "./index.ts";
 
-const point = (x: object = {}) => ({ kind: "change", title: "Say who it is for", why: "Nobody can tell", do: "Name walkers in the headline", quote: "Warm jackets for walkers.", screen: "", where: "", against: { rival: "", quote: "" }, ...x }) as E.CriticPoint;
+const point = (x: object = {}) => ({ kind: "change", title: "Say who it is for", why: "Nobody can tell", do: "Name walkers in the headline", quote: "Warm jackets for walkers.", screen: "", effort: "day", where: "", against: { rival: "", quote: "" }, ...x }) as E.CriticPoint;
 const take = (points: object[], x: object = {}) => ({ verdict: "The offer is clear and the reader isn’t.", first: "Name the reader.", points, ...x });
 const chair = (x: object = {}) => ({ do_first: "Name the reader in the headline", why: "Both say so.", rests_on: ["copy 1"], next: ["Show the price sooner"], disagreements: [], agree: [], watch: "", ...x });
 function brain(answers: unknown[]) { const asked: E.Request[] = []; return { asked, send: async (r: E.Request) => { asked.push(structuredClone(r)); return { content: [{ type: "text", text: JSON.stringify(answers.shift()) }], stopReason: "end_turn", usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, model: r.model }; } }; }

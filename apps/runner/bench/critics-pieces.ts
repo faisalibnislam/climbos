@@ -1,6 +1,6 @@
 // What the critics are tested on: twelve made-up pieces of marketing. What is wrong and what is right with each stands in critics-key.ts, which is never sent to anyone.
 // A page is HTML, so that its screens can be drawn. Its words are read from the same HTML.
-import { addPages, materialOf, type PageRead, type ReviewAsk, type ReviewMaterial } from "@climbos/engine";
+import { addPages, materialOf, type Before, type PageRead, type ReviewAsk, type ReviewMaterial } from "@climbos/engine";
 
 type Other = { url: string; title: string; text: string };
 export type Piece = { id: string; ask: ReviewAsk; /** A page as it is drawn. */ html?: string; title?: string; /** Other pages and rivals, already read. */ pages?: Other[]; rivals?: Other[] };
@@ -31,3 +31,13 @@ export function pieceMaterial(p: Piece, shots: ReviewMaterial["shots"] = []): Re
   const read = (all: Other[] = []): PageRead[] => all.map((x) => ({ asked: x.url, ...x }));
   return addPages(p.ask.kind === "page" ? { title: p.title ?? "", url: p.ask.url, text: wordsOf(p.html!), shots } : materialOf(p.ask), read(p.pages), read(p.rivals)).material;
 }
+
+/** Texts after somebody worked on them, with what an earlier review had asked for. What became of each point stands in critics-key.ts. */
+export type Second = { id: string; ask: ReviewAsk & { kind: "text" }; before: Before };
+const was = (title: string, kind: string, points: [ref: string, title: string, what: string, quote: string][]): Before => ({ uuid: "earlier", title, date: 0, kind, closed: [], points: points.map(([ref, t, d, quote]) => ({ ref, title: t, do: d, quote, on: "" })) });
+export const SECONDS: readonly Second[] = [
+  { id: "email-cart-again", ask: { kind: "text", form: "email", text: "Subject: The green Otter is still in your cart\n\nWe keep it there until Sunday, and it won’t sell out before that.\n\nThe Otter raincoat, green, age 5, $46. Shipping is $4.\n\nIt still fits over a school bag, and the sleeves roll down for a second winter.\n\nThink of how your child will feel in the rain without it.\n\nQuality you can count on." },
+    before: was("Cart email", "text", [["trust 1", "The countdown isn’t true", "Say how long the cart is kept, without the shouting", "Act now or lose it forever."], ["offer 1", "The cost of shipping is hidden", "Say what shipping costs beside the price", "Shipping is calculated at checkout."], ["trust 2", "It makes parents feel guilty", "Take out the sentence about the child’s feelings", "Don’t disappoint your child."], ["copy 1", "The subject names nothing", "Name what was left in the cart", "You forgot something"]]) },
+  { id: "ad-tea-again", ask: { kind: "text", form: "ad", text: "Picked in Ilam on Tuesday, in your cup nine days later.\nExceptional teas for life’s special moments.\nThree teas for $6, a full bag from $11.\nTrusted quality." },
+    before: was("Tea ad", "text", [["copy 1", "The first line could be any tea shop’s", "Start with where and when it was picked", "Discover premium teas for every moment."], ["copy 2", "A line says nothing about these teas", "Replace the line about moments with a fact", "Discover premium teas for every moment."], ["offer 1", "The price says nothing", "Give the price of a bag", "Teas start at different prices."], ["trust 1", "Quality is claimed and not shown", "Put a fact beside the word quality, or take it out", "Quality you can trust."]]) },
+];

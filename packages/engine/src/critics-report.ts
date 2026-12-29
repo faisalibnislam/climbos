@@ -1,5 +1,6 @@
 // A review by the marketing critics as one page: for a PDF, a file and a shared link. No scripts, nothing fetched.
-import { criticOf, pageSaid, shortAddress, type CriticPoint, type Review, type ReviewMaterial, type Shot } from "./critics.ts";
+import { criticOf, EFFORT_SAID, pageSaid, shortAddress, type CriticPoint, type Review, type ReviewMaterial, type Shot } from "./critics.ts";
+import type { Fate } from "./critics-after.ts";
 import { escapeHtml as e, plural } from "./figures.ts";
 import { framedPage, pageDay, pageFirst, pagePart as section, pagePartOf, type PageOptions } from "./page-frame.ts";
 
@@ -25,7 +26,14 @@ const seenOn = (p: CriticPoint, m: ReviewMaterial) => {
   const shot = p.screen && shotName(m.shots.find((s) => s.id === p.screen) ?? { id: p.screen, device: "desktop" }).toLowerCase(), page = p.where && pageSaid(m, p.where);
   return shot || page ? `<p class=muted>${e(shot ? `Seen on ${[shot, page].filter(Boolean).join(", ")}` : `On ${page}`)}</p>` : "";
 };
-const points = (all: readonly CriticPoint[], m: ReviewMaterial) => all.map((p) => `<div class=cr-point><h3>${e(p.title)}<span class=cr-kind>${p.kind === "keep" ? "Keep" : "Change"}</span></h3><p>${e(p.why)}</p><p><b>${p.kind === "keep" ? "How to keep it" : "Do"}</b> ${e(p.do)}</p>${p.quote ? `<blockquote>“${e(p.quote)}”</blockquote>` : ""}${seenOn(p, m)}${p.against ? `<blockquote><b>${e(pageSaid(m, p.against.rival) ?? "A rival")} says</b> “${e(p.against.quote)}”</blockquote>` : ""}</div>`).join("");
+const points = (all: readonly CriticPoint[], m: ReviewMaterial) => all.map((p) => `<div class=cr-point><h3>${e(p.title)}<span class=cr-kind>${p.kind === "keep" ? "Keep" : "Change"}</span></h3><p>${e(p.why)}</p><p><b>${p.kind === "keep" ? "How to keep it" : "Do"}</b> ${e(p.do)}</p>${p.quote ? `<blockquote>“${e(p.quote)}”</blockquote>` : ""}${seenOn(p, m)}${p.effort ? `<p class=muted>${EFFORT_SAID[p.effort]}, the critic’s guess</p>` : ""}${p.against ? `<blockquote><b>${e(pageSaid(m, p.against.rival) ?? "A rival")} says</b> “${e(p.against.quote)}”</blockquote>` : ""}</div>`).join("");
+/** What became of the points of the review before it. */
+function since(r: Review, timeZone?: string): string {
+  const c = r.compared; if (!c) return "";
+  const list = (name: string, all: readonly { title: string; words?: string }[]) => (all.length ? `<h3>${name}</h3><ul class=dots>${all.map((p) => `<li>${e(p.title)}${p.words ? ` <span class=muted>“${e(p.words)}”</span>` : ""}</li>`).join("")}</ul>` : ""), now = (f: Fate) => c.points.filter((p) => p.now === f);
+  const fresh = c.fresh.flatMap((ref) => { const [critic, n] = ref.split(" "), p = r.takes.find((t) => t.critic === critic)?.points[Number(n) - 1]; return p ? [p] : []; }).map((p) => ({ title: p.title }));
+  return section("Since the review before", `<p class=muted>${e(`${c.title}, ${pageDay(c.date, timeZone)}`)}</p>${list("Fixed", now("fixed"))}${list("Still there", now("still"))}${list("Can’t tell", now("unclear"))}${list("New", fresh)}`);
+}
 
 export function criticsHtml(r: Review, o: CriticsOptions = {}): string {
   const v = r.verdict;
@@ -33,7 +41,7 @@ export function criticsHtml(r: Review, o: CriticsOptions = {}): string {
   // A rival's page is named and its words are quoted. Its screen stays with the team.
   const list = (name: string, all: readonly string[]) => (all.length ? `<p><b>${name}</b> ${e(all.join(", "))}</p>` : ""), besides = list(r.ask.kind === "page" ? "More pages" : "The page it leads to", (m.pages ?? []).map((p) => shortAddress(p.url))) + list("Rivals they compared it with", (m.rivals ?? []).map((p) => shortAddress(p.url))) + (m.missed ?? []).map((x) => `<p class=muted>${e(`${shortAddress(x.url)} couldn’t be read. ${x.why}`)}</p>`).join("");
   const text = r.ask.kind === "text" || r.ask.kind === "picture" ? r.ask.text?.trim() : "";
-  return framedPage({ title: r.title, kind: "marketing review", date: r.date, css, under: [reviewedWhat(r), ...(r.ask.kind === "page" ? [r.ask.url] : []), pageDay(r.date, o.timeZone), plural(r.takes.length, "critic")].join(" · "), main: ({ maker, model }) => (v ? pageFirst(v) : "")
+  return framedPage({ title: r.title, kind: "marketing review", date: r.date, css, under: [reviewedWhat(r), ...(r.ask.kind === "page" ? [r.ask.url] : []), pageDay(r.date, o.timeZone), plural(r.takes.length, "critic")].join(" · "), main: ({ maker, model }) => (v ? pageFirst(v) : "") + since(r, o.timeZone)
     + `<p class=caution>${e(CRITICS_NOTE)}</p>`
     + (r.ask.kind === "question" ? section("The question", `<p>${e(r.ask.question)}</p>`) : "")
     + (v ? section("Where they disagree", v.disagreements.length ? v.disagreements.map((d) => `<div class=cr-dis><h3>${e(d.topic)}</h3><div class=cr-two>${[d.first, d.second].map((s) => `<div><b>${who(s.critic, o)}</b>${e(s.says)}</div>`).join("")}</div>${d.settles ? `<p><b>What would settle it</b> ${e(d.settles)}</p>` : ""}</div>`).join("") : "<p>Nobody wanted something the others spoke against.</p>")
