@@ -281,7 +281,7 @@ export default async function Docs() {
             [<C key="a">DELETE /works/:id</C>, "Deletes it for good"],
           ]} />
           <P>Counts are voices in the text you sent. They can’t show how common something is among all customers, so don’t turn them into shares.</P>
-          <P>A search check has no score. <C>questions</C> is <C>null</C> when the pages couldn’t be read. Nobody can promise a place in Google or an answer by an assistant, so don’t promise one because of it.</P>
+          <P>A search check has no score. <C>questions</C> is <C>null</C> when the pages couldn’t be read. Nobody can promise a place in search results or an answer by an assistant, so don’t promise one because of it.</P>
         </Section>
 
         <Section id="compare" title="Comparisons">

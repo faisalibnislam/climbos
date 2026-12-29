@@ -35,6 +35,6 @@ export const search = desk<SearchAsk & { brief?: string }, SiteSeen, SearchBody>
   html: (m, o) => searchHtml(work(m), o),
   told: (m) => searchTold(work(m)),
   brief: true,
-  says: "search reads up to five pages of a website and says what keeps search engines and AI assistants from reaching or reading them, with a fix for each fault, and which questions of buyers the pages answer or leave open. Send its address as url. It has no score, and never promise the person a place in Google or in an assistant’s answers because of it",
+  says: "search reads up to five pages of a website and says what keeps search engines and AI assistants from reaching or reading them, with a fix for each fault, and which questions of buyers the pages answer or leave open. Send its address as url. It has no score, and never promise the person a place in search results or in an assistant’s answers because of it",
   fields: { url: z.string().max(2000).optional().describe("For a tool that reads a website, such as search: the web address") },
 });
