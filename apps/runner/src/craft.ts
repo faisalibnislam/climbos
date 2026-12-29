@@ -57,30 +57,12 @@ export class CraftGather {
 
   /** The home page alone, opened again, and what only its server can say. `others`: the site isn't the team's own, or someone is signed in, so nothing on it is pressed and no made-up address is asked for. */
   async finish(b: CloudBrowser, url: string, reach: Reach, others: boolean): Promise<Craft> {
-    const { craft } = this, home = craft.desktop[0], open = async () => { await b.open(url); };
+    const { craft } = this, home = craft.desktop[0];
     this.on = false;
     await Promise.race([Promise.all(this.sizes), wait(3000)]);
     if (!home) return craft;
-    await this.part(async () => { await open(); await this.covers(b); });
-    await this.part(async () => {
-      const widths: NonNullable<Craft["widths"]> = [];
-      try { for (const [width, height] of [[768, 1024], [1024, 768]] as const) { await b.resize(width, height); const w = await b.run<{ over: number; spot: Spot | null }>(craftScripts.wide); if (w) widths.push({ width, ...w }); } } finally { await b.resize(1280, 800); }
-      if (widths.length) craft.widths = widths;
-    });
-    await this.part(async () => { const over = await faintOverPictures(b); if (over) craft.over = over; });
-    await this.part(async () => {
-      const light = await b.run<number>(craftScripts.light), before = await b.measure<Measured>();
-      try {
-        await b.tab.emulateMedia({ colorScheme: "dark" }); await wait(400);
-        const dark = await b.run<number>(craftScripts.light), after = await b.measure<Measured>();
-        if (light !== null && dark !== null && before && after && light - dark > 0.3) craft.dark = { light: before.lowContrast, faint: after.lowContrast, of: after.textChecked, examples: after.contrastExamples };
-      } finally { await b.tab.emulateMedia({ colorScheme: null }); }
-    });
-    await this.part(async () => {
-      try { await b.tab.emulateMedia({ reducedMotion: "reduce" }); await open(); const m = await b.run<{ n: number; names: string[] }>(craftScripts.moving); if (m) craft.still = m; } finally { await b.tab.emulateMedia({ reducedMotion: null }); }
-    });
-    if (!others) await this.part(async () => { await open(); const p = await b.run<NonNullable<Craft["pressed"]>>(craftScripts.press); if (p?.tried) craft.pressed = p; });
-    await Promise.all([
+    // Its server answers while the browser works.
+    const server = Promise.all([
       ...(others ? [] : [this.part(async () => {
         const r = await fetchText(new URL(MISSING, home.url).href, text.agents.desktop, reach);
         if (!r?.status) return;
@@ -112,6 +94,27 @@ export class CraftGather {
       }),
       this.part(async () => { const at = new URL(home.url); if (at.protocol === "https:") { const days = await certificateDays(at.hostname, Number(at.port || 443), reach); if (days !== null) craft.certificate = days; } }),
     ]);
+    server.catch(() => {});
+    await this.part(async () => { await b.open(url); await this.covers(b); });
+    await this.part(async () => {
+      const widths: NonNullable<Craft["widths"]> = [];
+      try { for (const [width, height] of [[768, 1024], [1024, 768]] as const) { await b.resize(width, height); const w = await b.run<{ over: number; spot: Spot | null }>(craftScripts.wide); if (w) widths.push({ width, ...w }); } } finally { await b.resize(1280, 800); }
+      if (widths.length) craft.widths = widths;
+    });
+    await this.part(async () => { const over = await faintOverPictures(b); if (over) craft.over = over; });
+    await this.part(async () => {
+      const light = await b.run<number>(craftScripts.light), before = await b.measure<Measured>();
+      try {
+        await b.tab.emulateMedia({ colorScheme: "dark" }); await wait(400);
+        const dark = await b.run<number>(craftScripts.light), after = await b.measure<Measured>();
+        if (light !== null && dark !== null && before && after && light - dark > 0.3) craft.dark = { light: before.lowContrast, faint: after.lowContrast, of: after.textChecked, examples: after.contrastExamples };
+      } finally { await b.tab.emulateMedia({ colorScheme: null }); }
+    });
+    await this.part(async () => {
+      try { await b.tab.emulateMedia({ reducedMotion: "reduce" }); await wait(400); const m = await b.run<{ n: number; names: string[] }>(craftScripts.moving); if (m) craft.still = m; } finally { await b.tab.emulateMedia({ reducedMotion: null }); }
+    });
+    if (!others) await this.part(async () => { const p = await b.run<NonNullable<Craft["pressed"]>>(craftScripts.press); if (p?.tried) craft.pressed = p; });
+    await server;
     // A page may write its way back with a script, so one that seems to have none is opened before anyone says so.
     if (craft.missing && !craft.missing.home) await this.part(async () => { await b.open(new URL(MISSING, home.url).href); if (await b.run<boolean>("return Array.from(document.querySelectorAll('a[href]')).some(a => a.hostname === location.hostname && !a.getAttribute('href').startsWith('#'))")) craft.missing!.home = true; });
     return craft;
