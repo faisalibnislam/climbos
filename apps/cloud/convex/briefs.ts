@@ -4,6 +4,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Role } from "./access";
+import { full } from "./bodies";
 import { fail, MINUTE, normHost } from "./lib";
 import { calledAll, mustExist } from "./named";
 import { isNamed } from "./namedRules";
@@ -13,6 +14,8 @@ import { hasRoom } from "./runs";
 type Ctx = QueryCtx | MutationCtx;
 /** How long whoever drafts has it to themselves: longer than the web server may work on one request, so nobody pays for a second draft while the first is being written. */
 const HELD = 6 * MINUTE;
+/** The most briefs a team can have. The sidebar reads them all. */
+const MOST = 300;
 const where = { token: v.string(), team: teamOrNone, host: v.string() }, part = v.string();
 const rowOf = (ctx: Ctx, team: Id<"teams">, host: string) => ctx.db.query("briefs").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host)).unique();
 const known = (id: string): BriefId => BRIEF.find((p) => p.id === id)?.id ?? fail("invalid", "That part doesn’t exist.");
@@ -27,7 +30,9 @@ async function found(ctx: Ctx, args: { token: string; team: Id<"teams"> | null; 
   return { ...m, host, row: await rowOf(ctx, m.team._id, host) };
 }
 async function put(ctx: MutationCtx, f: Awaited<ReturnType<typeof found>>, more: Partial<Doc<"briefs">>) {
-  if (f.row) await ctx.db.patch(f.row._id, more); else await ctx.db.insert("briefs", { team: f.team._id, host: f.host, body: "{}", by: f.user?._id, updatedAt: Date.now(), ...more });
+  if (f.row) return void (await ctx.db.patch(f.row._id, more));
+  if (await full(ctx.db.query("briefs").withIndex("by_team_host", (q) => q.eq("team", f.team._id)), MOST)) fail("invalid", `A team can have ${MOST} business briefs. Delete a project you don’t need first.`);
+  await ctx.db.insert("briefs", { team: f.team._id, host: f.host, body: "{}", by: f.user?._id, updatedAt: Date.now(), ...more });
 }
 
 export const get = internalQuery({
@@ -41,7 +46,7 @@ export const get = internalQuery({
 export const list = internalQuery({
   args: { token: v.string(), team: teamOrNone },
   handler: async (ctx, args) => {
-    const { team } = await within(ctx, args.token, args.team, "viewer"), rows = (await ctx.db.query("briefs").withIndex("by_team_host", (q) => q.eq("team", team._id)).take(300)).filter((r) => briefTold(readOf(r)) !== ""), called = await calledAll(ctx, team._id, rows.map((r) => r.host));
+    const { team } = await within(ctx, args.token, args.team, "viewer"), rows = (await ctx.db.query("briefs").withIndex("by_team_host", (q) => q.eq("team", team._id)).take(MOST)).filter((r) => briefTold(readOf(r)) !== ""), called = await calledAll(ctx, team._id, rows.map((r) => r.host));
     return rows.map((r) => ({ host: r.host, name: called(r.host) }));
   },
 });

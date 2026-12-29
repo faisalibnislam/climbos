@@ -7,10 +7,10 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { caller, membership } from "./access";
 import { bodyOf } from "./bodies";
-import { fail } from "./lib";
+import { fail, normHost } from "./lib";
 import { worstOf } from "./names";
 import { sameAudience } from "./same";
-import { withProject } from "./named";
+import { projectsLeft, withProject } from "./named";
 
 const teamArg = v.union(v.id("teams"), v.null());
 type Found = { id: string; title: string; area: string; severity: string; recommendation: string; visitors: string[]; problem?: string; check?: string };
@@ -34,6 +34,48 @@ async function problemOf(ctx: QueryCtx | MutationCtx, team: Id<"teams">, key: st
 const apart = (p: Doc<"problems">) => ({ state: p.was ?? ("open" as const), into: undefined, was: undefined });
 /** What a problem says of the newest report that shows it. */
 const seenIn = (run: Doc<"runs">, f: Found) => ({ title: cut(f.title, 300), area: f.area, severity: f.severity, fix: cut(f.recommendation, 2000), last: run.date, run: run.uuid, finding: f.id, check: f.check, audience: run.audience?.set });
+/** A website's open problems, counted. A test follows 500 for each website at most. */
+export async function openOf(ctx: QueryCtx | MutationCtx, team: Id<"teams">, host: string): Promise<number> {
+  const site = normHost(host), of = async (h: string) => (await ctx.db.query("problems").withIndex("by_state", (q) => q.eq("team", team).eq("state", "open").eq("host", h)).take(1000)).length;
+  return (await of(site)) + (await of(`www.${site}`));
+}
+/**
+ * Keeps that number on the website's project, where the list of projects reads it. Call it after anything that opens, closes, joins or deletes a problem.
+ * It counts again instead of adding or taking one, so it is right whatever was there before. A website without a row gets one once it has an open problem.
+ */
+export async function recount(ctx: MutationCtx, team: Id<"teams">, host: string) {
+  const site = normHost(host), open = await openOf(ctx, team, site), p = await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", site)).unique();
+  if (p) { if (p.open !== open) await ctx.db.patch(p._id, { open }); } else if (open && (await projectsLeft(ctx, team)) > 0) await ctx.db.insert("projects", { team, host: site, open, updatedAt: Date.now() });
+}
+/** Rows one step of the filling looks at: a website can have 500 problems, and each of its steps counts every one it finds. */
+const FILLED = { projects: 10, problems: 500 };
+/**
+ * Counts for every website that is there. Run once after the release that keeps the count, and again whenever a count is in doubt: each website is counted
+ * in one step, so nothing that changes meanwhile is lost. First the projects, then the problems of websites that have no row yet.
+ */
+export const fillOpen = internalMutation({
+  args: { of: v.optional(v.union(v.literal("projects"), v.literal("problems"))), cursor: v.optional(v.union(v.string(), v.null())) },
+  returns: v.null(),
+  handler: async (ctx, { of = "projects", cursor = null }) => {
+    const on = async (next: "projects" | "problems", at: string | null) => { await ctx.scheduler.runAfter(0, internal.problems.fillOpen, { of: next, cursor: at }); };
+    if (of === "projects") {
+      const page = await ctx.db.query("projects").paginate({ cursor, numItems: FILLED.projects });
+      for (const p of page.page) await recount(ctx, p.team, p.host);
+      await (page.isDone ? on("problems", null) : on("projects", page.continueCursor));
+      return null;
+    }
+    // In the order of the index, so the problems of one website stand together.
+    const page = await ctx.db.query("problems").withIndex("by_site").paginate({ cursor, numItems: FILLED.problems }), seen = new Set<string>();
+    for (const p of page.page) {
+      const site = normHost(p.host), key = `${p.team} ${site}`;
+      if (p.state !== "open" || seen.has(key)) continue;
+      seen.add(key);
+      if ((await ctx.db.query("projects").withIndex("by_team_host", (q) => q.eq("team", p.team).eq("host", site)).unique())?.open === undefined) await recount(ctx, p.team, site);
+    }
+    if (!page.isDone) await on("problems", page.continueCursor);
+    return null;
+  },
+});
 /** Called once, when a report is finished. */
 export async function note(ctx: MutationCtx, run: Doc<"runs">) {
   if (!follows(run)) return;
@@ -57,6 +99,7 @@ export async function note(ctx: MutationCtx, run: Doc<"runs">) {
     // Only a test compared with the same audience's report can say it no longer saw a problem (see same.ts).
     else if (gone.has(p.title) && (sameAudience(p.audience, run.audience?.set) || (p.audience === undefined && !run.study))) await ctx.db.patch(p._id, { missed: p.missed + 1, missedAt: run.date });
   }
+  await recount(ctx, run.team, run.host);
 }
 
 /** The most open problems a report is compared with, the ones seen last first. */
@@ -102,6 +145,7 @@ export async function leave(ctx: MutationCtx, { team, host, uuid }: Left, cursor
   else if (left.size) {
     const rest = await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team).eq("host", host)).take(500);
     for (const p of left.values()) { await ctx.db.delete(p._id); for (const j of rest) if (j.into === p.key && !left.has(j.key)) await ctx.db.patch(j._id, apart(j)); }
+    await recount(ctx, team, host);
   }
 }
 export const leaveRest = internalMutation({
@@ -151,6 +195,7 @@ export const mark = internalMutation({
     const { team, user } = await caller(ctx, token, id, "runs:write");
     const p = await problemOf(ctx, team._id, key);
     await ctx.db.patch(p._id, fixed ? { state: "fixed", how: "person", by: user?._id, changed: Date.now(), back: undefined } : { state: "open", how: undefined, by: undefined, changed: Date.now() });
+    await recount(ctx, team._id, p.host);
     return (await withProject(ctx, team._id, [shape((await ctx.db.get(p._id))!)]))[0]!;
   },
 });
@@ -167,6 +212,7 @@ export const join = internalMutation({
     if (p.host !== one.host) fail("invalid", "Only problems of the same website can be joined.");
     for (const j of await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team._id).eq("host", p.host)).take(500)) if (j.into === p.key) await ctx.db.patch(j._id, { into: one.key });
     await ctx.db.patch(p._id, { state: "joined", into: one.key, was: p.state === "fixed" ? "fixed" : "open" });
+    await recount(ctx, team._id, p.host);
     return null;
   },
 });
@@ -175,7 +221,7 @@ export const separate = internalMutation({
   handler: async (ctx, { token, team: id, key }) => {
     const { team } = await caller(ctx, token, id, "runs:write"), p = await ctx.db.query("problems").withIndex("by_key", (q) => q.eq("team", team._id).eq("key", key)).unique();
     if (!p) fail("not_found", "That problem doesn’t exist.");
-    if (p.state === "joined") await ctx.db.patch(p._id, apart(p));
+    if (p.state === "joined") { await ctx.db.patch(p._id, apart(p)); await recount(ctx, team._id, p.host); }
     return null;
   },
 });

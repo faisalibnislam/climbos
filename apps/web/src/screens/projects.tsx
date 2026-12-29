@@ -10,7 +10,7 @@ import { bare, worstFirst } from "@/lib/website";
 import { newestOther, siteGrades } from "@climbos/cloud/same";
 import { Button, ButtonLink, Card, cx, Empty, Grade, Icon, IconButton, inlineLink, Menu, Notice, Pad, PADDED_FRAME, PageHeader, Row, Scroll, Search, Select, Sheet, Tabs, Tag, textLink, Waiting } from "@/ui/kit";
 import { MOST_AUDIENCES } from "@climbos/cloud/audiences";
-import { colorOf } from "@/lib/study";
+import { colorOf } from "@/lib/audience-colors";
 import { blank, draft, spends, useApp } from "./app";
 import { AgreementCard } from "./agreement-card";
 import { useSets } from "./sets";

@@ -14,7 +14,7 @@ import { ChatJob, queueChat, useChatChoice } from "./chat-app";
 import { spends, useApp, VIEWER_NOTE } from "./app";
 import { Replay, type Entry, type Go } from "./report";
 import { Player, type Frame } from "./visitor-player";
-import { Badge } from "./visitors";
+import { Badge } from "./badge";
 
 type Mode = "all" | "groups" | "replays" | "reel" | "quotes" | "ask" | "cards";
 type Filters = { device: string; leave: string; mood: string; need: string; task: string };

@@ -6,6 +6,7 @@ import { Bad, broke, charged, line, parse, payerOf, TOO_LARGE, wentWrong } from 
 import { carryOn, reportError, startErrors } from "@climbos/errors/node";
 import { chromium } from "playwright";
 import { browserEnv, Shared } from "./browser.ts";
+import { Crew } from "./crew.ts";
 import { send, type Gateway } from "./gateway.ts";
 import { LookError, Looks, type Also } from "./look.ts";
 import { startProxy, type Reach } from "./net.ts";
@@ -73,7 +74,7 @@ async function slowly(res: ServerResponse, beat: number, work: Promise<unknown>)
   catch (e) { clearInterval(timer); if (!res.headersSent) throw e; if (!(e instanceof LookError)) console.error("look", e instanceof Error ? e.message : e); res.end(JSON.stringify({ error: e instanceof LookError ? { code: e.code, message: e.message } : { code: "server", message: "climbOS had a problem. Try again in a minute." } })); }
 }
 
-export function serve(g: Gateway, worker: Worker | null, secret: string, port: number, windows: Windows | null = null, sleep: { rest: Rest; /** What the cloud signs its wake-up calls with. */ secret: string } | null = null, /** Reads pages for the marketing critics, briefs and Search check. */ looks: Looks | null = null, beat = BEAT): Promise<http.Server> {
+export function serve(g: Gateway, worker: { readonly busy: number } | null, secret: string, port: number, windows: Windows | null = null, sleep: { rest: Rest; /** What the cloud signs its wake-up calls with. */ secret: string } | null = null, /** Reads pages for the marketing critics, briefs and Search check. */ looks: Looks | null = null, beat = BEAT): Promise<http.Server> {
   const ours = (req: IncomingMessage, by = secret) => { if (!same(/^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1] ?? "", by)) throw new Bad(401, "forbidden", "No."); };
   /** Sign-in windows, driven by the web server for the person it has checked. `owner` ties a window to that person. */
   const window = async (req: IncomingMessage, res: ServerResponse, w: Windows) => {
@@ -137,7 +138,9 @@ async function main() {
   const need = (name: string) => { const v = process.env[name]; if (!v) throw new Error(`${name} is not set`); return v; };
   const c = cloud("runner", need("CLOUD_URL"), need("RUNNER_SECRET")), reach: Reach = { allowPrivate: process.env.ALLOW_PRIVATE === "for-tests-only" && process.env.NODE_ENV !== "production" };
   const gateway: Gateway = { cloud: c, key: process.env.ANTHROPIC_API_KEY, baseURL: process.env.ANTHROPIC_BASE_URL };
-  const proxy = await startProxy(reach), worker = new Worker({ cloud: c, gateway, proxy, reach, atOnce: Number(process.env.RUNS_AT_ONCE ?? 2), parallel: Number(process.env.VISITORS_AT_ONCE ?? 4), handOver: LEAVING });
+  const proxy = await startProxy(reach), how = { cloud: c, reach, atOnce: Number(process.env.RUNS_AT_ONCE ?? 2), parallel: Number(process.env.VISITORS_AT_ONCE ?? 4), handOver: LEAVING };
+  // Each test in a process of its own. ONE_PROCESS=1 goes back to playing them all in this one, without another deploy of the code.
+  const worker = process.env.ONE_PROCESS === "1" ? new Worker({ ...how, gateway, proxy }) : new Crew(how);
   const windows = new Windows(proxy), looks = new Looks(proxy, { reach }), rest = new Rest(sleepAfter(process.env.SLEEP_AFTER)), server = await serve(gateway, worker, need("RENDER_SECRET"), Number(process.env.PORT ?? 8080), windows, { rest, secret: need("RUNNER_SECRET") }, looks);
   let on = true;
   const stop = async () => {

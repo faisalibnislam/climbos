@@ -35,3 +35,5 @@ export function room(most: number): (size: number, signal?: AbortSignal) => Prom
     return () => { if (held) { held = false; used -= size; next(); } };
   };
 }
+/** Room for huge pictures, one for the whole machine, over every test it plays. */
+export const seats = { take: room(ROOM) };

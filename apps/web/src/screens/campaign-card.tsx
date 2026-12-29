@@ -4,7 +4,7 @@ import { campaign, CAMPAIGN_CAVEAT, campaignMissed, campaignSteps, SIGNED_UP, ty
 import { campaignNow, PART_NAMES, partNow, type CampaignSide } from "@/lib/campaign";
 import { isOver } from "@/lib/journey";
 import { ButtonLink, Card, Meter, Row, Waiting } from "@/ui/kit";
-import { Badge } from "./visitors";
+import { Badge } from "./badge";
 
 /** One of the three tests: its row, and its run once that is loaded. */
 export type CampaignPart = { info: CampaignSide & { uuid: string }; run: Run | null };

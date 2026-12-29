@@ -9,7 +9,7 @@ import { about } from "@/lib/format";
 import { Button, Copy, Field, Icon, Menu, Notice, Select, Sheet, textLink, Waiting } from "@/ui/kit";
 import { ChatJob, queueChat, useChatChoice } from "./chat-app";
 import { useApp, spends, VIEWER_NOTE } from "./app";
-import { Badge } from "./visitors";
+import { Badge } from "./badge";
 
 type Three = [string, string, string];
 const EMAIL: Three = ["What made you open it, or leave it?", "What did you think it wanted from you?", "What would have made you reply or click?"];

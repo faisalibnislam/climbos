@@ -5,6 +5,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { atLeast, caller, FINISH, limit, member, membership, type Role, type Scope } from "./access";
+import { full } from "./bodies";
 import { dropBrief, othersBrief } from "./briefs";
 import { eraseTalk } from "./comments";
 import { doorsOf } from "./doors";
@@ -22,7 +23,7 @@ const HELD = 6 * MINUTE;
 /** The most critics at one review and the fewest, as in the engine. */
 const MOST = 6, LEAST = 2;
 /** What may be stored of what was asked and of one answer, in letters, and how many reviews a team may start in an hour. A list shows this many. */
-const MOST_ASK = 60_000, MOST_BODY = 200_000, AN_HOUR = 60, LISTED = 200;
+const MOST_ASK = 60_000, MOST_BODY = 200_000, AN_HOUR = 60, LISTED = 200, /** The most a team keeps. */ MOST_KEPT = 3000;
 export const CLOSED = "Marketing critics isn’t open for this team yet.";
 
 type Team = Id<"teams"> | null;
@@ -128,6 +129,7 @@ export const create = internalMutation({
     await limit(ctx, `reviews:${team._id}`, AN_HOUR, HOUR, `This team has started ${AN_HOUR} reviews in the last hour. Try again later.`);
     const own = (JSON.parse(args.ask) as { own?: OwnCritic[] }).own?.map(({ id, name, title, color }) => ({ id, name, title, color }));
     if (args.seats.some((s) => OWN_ID.test(s) && !own?.some((c) => c.id === s))) fail("invalid", "That review can’t be started.");
+    if (await full(ctx.db.query("reviews").withIndex("by_team", (q) => q.eq("team", team._id)), MOST_KEPT)) fail("invalid", "A team can keep 3,000 reviews. Delete some you don’t need first.");
     const review = await ctx.db.insert("reviews", { team: team._id, uuid: args.uuid, title: text(args.title.replace(/\s+/g, " "), "The name", 120), kind: args.kind, seats: args.seats, status: "new", answered: 0, by: user?._id, createdAt: Date.now(), ...(args.host ? { host: args.host } : {}), ...(own?.length ? { own } : {}) });
     await ctx.db.insert("reviewParts", { review, key: "ask", body: args.ask });
     const was = args.follows === undefined ? null : await ctx.db.query("reviews").withIndex("by_uuid", (q) => q.eq("uuid", args.follows!)).unique();

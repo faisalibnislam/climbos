@@ -9,11 +9,9 @@ import { Button, Copy, cx, FRAME, Icon, Tag } from "@/ui/kit";
 import { severity } from "./problems";
 import type { OpenVisit } from "./result-hill";
 import { StepPicture } from "./test";
-import { Badge } from "./visitors";
+import { Badge } from "./badge";
 
 const MOST = 6, FIRST = 3;
-/** The end an address asks for, or null for the whole report. */
-export const stepAsked = (at: string | null): number | null => (at !== null && /^\d$/.test(at) && Number(at) < ENDS ? Number(at) : null);
 
 export function StepPage({ run, id, at, onAt, onBack, watch, onFinding }: { run: Run; id: string; at: number; /** Another end. */ onAt: (n: number) => void; onBack: () => void; watch?: OpenVisit; /** Opens a problem where the report explains it. */ onFinding?: (f: Finding) => void }) {
   const all = useMemo(() => ledges(run), [run]), { people, page: label } = all[at]!, w = wordsOf(run.setup), found = useMemo(() => findingsAt(run, people), [run, people]);

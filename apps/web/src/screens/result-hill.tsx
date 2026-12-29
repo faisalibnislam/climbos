@@ -10,7 +10,7 @@ import { HillBox, Stand } from "@/ui/hill";
 import { Button, cx, Icon } from "@/ui/kit";
 import { useApp } from "./app";
 import type { Stored } from "./test";
-import { Badge } from "./visitors";
+import { Badge } from "./badge";
 import { calm } from "@/lib/calm";
 
 /** The hill of a running test. The lowest terraces lie flat, so the words above them have room, and the right side climbs. */

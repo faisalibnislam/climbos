@@ -209,6 +209,47 @@ describe("a test that breaks on climbOS's side", () => {
       expect(await balance(who)).toBe(48 * DOLLAR); expect(await mails(who)).toEqual([]);
     }
   });
+  test("a runner that marks its own fault gives it back whatever the words say, and one that doesn't is still known by them", async () => {
+    const said = "No visitor finished, so there is nothing to report. The first problem was: climbOS’s browser stopped.";
+    const save = async (who: Who, more: object) => {
+      const id = await run(who, 5, { status: "running", lease: "L", leaseUntil: Date.now() + MINUTE, done: 0 }); await paid(who, id);
+      await who.t.mutation(i.runs.save, { uuid: id, by: { lease: "L" }, visits: [], status: "failed", body: JSON.stringify({ id, setup: {}, status: "failed", failure: said }), headline: said, ...more } as never); await settle(who.t);
+    };
+    const marked = await setUp(); await save(marked, { ours: true });
+    expect([await balance(marked), (await mails(marked)).length]).toEqual([50 * DOLLAR, 1]);
+    const silent = await setUp(); await save(silent, {});
+    expect([await balance(silent), (await mails(silent)).length]).toEqual([48 * DOLLAR, 0]);
+    const words = await setUp(); await save(words, { headline: cutOff().message });
+    expect(await balance(words)).toBe(50 * DOLLAR);
+    // It only counts with an end: nothing goes back while a test still plays.
+    const plays = await setUp(); await save(plays, { ours: true, status: "running" });
+    expect(await balance(plays)).toBe(48 * DOLLAR);
+  });
+  const LEASED = { status: "running" as const, lease: "L", leaseUntil: Date.now() + MINUTE, attempts: 1 };
+  test("a test whose process died ends at once, with its credit back once and one email", async () => {
+    const who = await setUp(), id = await run(who, 5, { ...LEASED, done: 0 }), broke = () => who.t.mutation(i.runs.broke, { uuid: id, lease: "L" });
+    await paid(who, id); await broke(); await settle(who.t);
+    expect(await balance(who)).toBe(50 * DOLLAR);
+    expect(await rowOf(who, id)).toMatchObject({ status: "failed", headline: "This test stopped: the part of climbOS’s server that played it broke off. The credits it had used are back." });
+    expect(JSON.parse((await who.t.query(i.runs.get, { ...who.me, uuid: id })).body)).toMatchObject({ status: "failed", failure: expect.stringContaining("broke off") });
+    expect((await mails(who)).map((m) => m.subject)).toEqual([`Your test of ${HOST} stopped`]);
+    // Told twice, or by a runner that lost the test meanwhile, nothing more happens.
+    await expect(broke()).rejects.toThrow(); expect(await balance(who)).toBe(50 * DOLLAR);
+    await who.t.mutation(i.runs.claim, {}); expect((await rowOf(who, id)).status).toBe("failed");
+  });
+  test("with people who finished, its report can still be asked for", async () => {
+    const who = await setUp(), id = await run(who, 5, { ...LEASED, done: 2 });
+    await paid(who, id); await who.t.mutation(i.runs.broke, { uuid: id, lease: "L" }); await settle(who.t);
+    expect(await rowOf(who, id)).toMatchObject({ status: "interrupted", headline: expect.stringContaining("You can still finish the report") }); expect(await balance(who)).toBe(50 * DOLLAR);
+  });
+  test("one that waited for its owner goes on waiting, and one its owner had stopped is stopped by the next runner and gives nothing back", async () => {
+    for (const [o, after] of [[{ status: "paused", pause: "owner" }, "paused"], [{ command: "cancel" }, "queued"], [{ deletedAt: Date.now() }, "queued"]] as [Partial<Doc<"runs">>, string][]) {
+      const who = await setUp(), id = await run(who, 5, { ...LEASED, done: 0, ...o }); await paid(who, id);
+      await who.t.mutation(i.runs.broke, { uuid: id, lease: "L" }); await settle(who.t);
+      const left = await rowOf(who, id);
+      expect([left.status, left.lease, left.command, await balance(who), await mails(who)]).toEqual([after, undefined, o.command, 48 * DOLLAR, []]);
+    }
+  });
   test("knows climbOS's own faults by the engine's and the runner's words", () => {
     for (const said of [cutOff().message, unreadable().message, SEARCH_OFF, "No visitor finished, so there is nothing to report. The first problem was: climbOS’s server was too busy to take a picture of the page.", "climbOS isn’t connected to Claude yet. An admin can add the key under Admin."]) expect(climbosFault(said)).toBe(true);
     for (const said of [undefined, "The website didn’t open.", "Anthropic doesn’t accept your team’s key."]) expect(climbosFault(said)).toBe(false);

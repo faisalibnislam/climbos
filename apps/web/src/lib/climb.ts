@@ -140,3 +140,5 @@ export function climbing(visits: Visit[]): Visit[][] {
 export function speakers(shown: Visit[][], most = 3): Visit[] {
   return shown.flatMap((g) => g.filter((v) => is(v.status, "browsing") && v.steps.at(-1)?.act.comment.trim()).slice(0, 1)).sort((a, b) => b.steps.length - a.steps.length).slice(0, most);
 }
+/** The end an address asks for, or null for the whole report. */
+export const stepAsked = (at: string | null): number | null => (at !== null && /^\d$/.test(at) && Number(at) < ENDS ? Number(at) : null);

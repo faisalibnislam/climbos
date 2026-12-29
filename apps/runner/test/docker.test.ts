@@ -52,6 +52,15 @@ test("every workspace package the runner needs, followed down, is copied into th
   expect(needed.filter((folder) => !allowed().includes(folder))).toEqual([]);
 });
 
+test("a test's own process is started from files that are in the image, the way the runner itself is", () => {
+  expect(read("start.sh")).toMatch(/ node --import tsx src\/server\.ts\s*$/);
+  // It gets the same options (crew.ts), so the loader has to be installed without the development packages.
+  expect((JSON.parse(read("package.json")) as Manifest).dependencies).toHaveProperty("tsx");
+  expect(read("src/crew.ts")).toContain('new URL("./child.ts", import.meta.url)');
+  expect(existsSync(new URL("../src/child.ts", import.meta.url))).toBe(true);
+  expect(read("Dockerfile.dockerignore")).not.toMatch(/src|child/);
+});
+
 test("whisper is built from files with a checksum, and the runner is told where it is", () => {
   const file = read("Dockerfile");
   expect([...file.matchAll(/^ADD --checksum=sha256:[0-9a-f]{64} (?:--chmod=644 )?https:/gm)]).toHaveLength(2);

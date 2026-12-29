@@ -7,7 +7,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { soundSignals } from "./agreement";
 import { leaningsOf } from "./votes";
-import { bodyOf, budget, changeBody, eraseBody, keepBody, some } from "./bodies";
+import { bodyOf, budget, changeBody, eraseBody, full, keepBody, some } from "./bodies";
 import { atLeast, caller, isPlatformOwner, limit, member, membership, person, type Scope } from "./access";
 import { folderOf } from "./folders";
 import { post, selling } from "./credits";
@@ -741,6 +741,7 @@ export const save = internalMutation({
     body: v.optional(v.string()), status: v.optional(runStatus), stage: v.optional(v.string()), pause: v.optional(v.union(pauseReason, v.null())),
     done: v.optional(v.number()), score: v.optional(v.number()), scale: v.optional(v.number()), headline: v.optional(v.string()),
     signals: v.optional(signals), model: v.optional(v.string()),
+    /** With the save that ends it: what ended it was climbOS's own fault. A runner from before 2026-12-30 only says so in words. */ ours: v.optional(v.boolean()),
     /** With the save that ends it: the pictures its report shows, which stay when its files go. */
     shown: v.optional(v.array(v.string())),
     /** For a panel: what each person who finished remembers, with the finished report. */
@@ -758,7 +759,7 @@ export const save = internalMutation({
     }
     const change: Partial<Doc<"runs">> = { ...(await begun(ctx, run)), updatedAt: now };
     // Ended by something of climbOS's own, without a report: the team gets its credit back, and the test says so. A person's Stop never gives anything back.
-    const broke = args.status !== undefined && ["failed", "interrupted"].includes(args.status) && run.place === "cloud" && run.command !== "cancel" && !run.deletedAt && climbosFault(args.headline);
+    const broke = args.status !== undefined && ["failed", "interrupted"].includes(args.status) && run.place === "cloud" && run.command !== "cancel" && !run.deletedAt && (args.ours === true || climbosFault(args.headline));
     const money = broke ? ((await giveBack(ctx, run, { read: 0 })) ? ` ${BACK}` : run.charged ? "" : " It cost nothing.") : "";
     if (args.body !== undefined) { await keepBody(ctx, run._id, money ? sayMore(args.body, money) : args.body); change.body = undefined; }
     if (run.command === "finish" && !run.pause && args.body?.includes('"ending":true')) change.command = undefined; // the next runner reads it there
@@ -993,16 +994,8 @@ async function nextIn(ctx: MutationCtx, kinds: Set<string>, here: number | null)
     if (run.deletedAt) { await ctx.db.patch(run._id, { status: "failed", lease: undefined }); continue; }
     if (run.status === "paused") { await ctx.db.patch(run._id, { lease: undefined, leaseUntil: undefined }); continue; } // waits for its owner, not for a runner
     if (run.attempts >= 4) {
-      // Nobody but climbOS is to blame, so the team gets back what it cost.
-      const back = await giveBack(ctx, run, spent), money = back ? ` ${BACK}` : run.charged || run.done || waits(run) ? "" : " It cost nothing.";
-      const said = (waits(run) ? endingsOf(run).lost : KEPT_BREAKING) + money + (!waits(run) && run.done ? " You can still finish the report from the visitors who got through." : "");
-      await end(run, said);
-      const ended = (await ctx.db.get(run._id))!;
-      await tellBroken(ctx, ended, said);
-      if (waits(run)) continue;
-      if (ended.asked) await askOver(ctx, ended);
-      else await announce(ctx, run.team, "run.failed", { ...(await told(ctx, ended)), ...(await saidOf(ctx, run)) });
-      await noteAfter(ctx, ended);
+      await letDown(ctx, run, KEPT_BREAKING, spent);
+      open.delete(step(run));
       continue;
     }
     if (run.status === "queued" && run.pair) open.add(step(run));
@@ -1043,6 +1036,19 @@ async function nextIn(ctx: MutationCtx, kinds: Set<string>, here: number | null)
     return await hand(ctx, run, situations, {}, spent);
   }
   return null;
+}
+
+/** Ends a test that climbOS's own server let down, and says `why`. Nobody else is to blame, so the team gets back what it cost. */
+async function letDown(ctx: MutationCtx, run: Doc<"runs">, why: string, spent: Spent) {
+  const back = await giveBack(ctx, run, spent), money = back ? ` ${BACK}` : run.charged || run.done || waits(run) ? "" : " It cost nothing.";
+  const said = (waits(run) ? endingsOf(run).lost : why) + money + (!waits(run) && run.done ? " You can still finish the report from the visitors who got through." : "");
+  await endPage(ctx, run, said, spent);
+  const ended = (await ctx.db.get(run._id))!;
+  await tellBroken(ctx, ended, said);
+  if (waits(run)) return;
+  if (ended.asked) await askOver(ctx, ended);
+  else await announce(ctx, run.team, "run.failed", { ...(await told(ctx, ended)), ...(await saidOf(ctx, run)) });
+  await noteAfter(ctx, ended);
 }
 
 /**
@@ -1160,6 +1166,21 @@ export const letGo = internalMutation({
   },
 });
 
+const BROKE_OFF = "This test stopped: the part of climbOS’s server that played it broke off.";
+/**
+ * The runner says that the process which played a test died. Whatever killed it could kill the next one too, so the test ends here, as climbOS's own fault. The lease shows that nobody
+ * else has it by now, and ends with this, so it is never paid back twice. One that waited for its owner goes on waiting, and one its owner stopped is ended by the next runner, as if this one had been switched off.
+ */
+export const broke = internalMutation({
+  args: { uuid: v.string(), lease: v.string() }, returns: v.null(),
+  handler: async (ctx, args) => {
+    const run = await writer(ctx, { uuid: args.uuid, by: { lease: args.lease } }), paused = run.status === "paused";
+    if (paused || run.deletedAt || run.command === "cancel") await ctx.db.patch(run._id, { lease: undefined, leaseUntil: undefined, status: paused ? "paused" : "queued", updatedAt: Date.now() });
+    else await letDown(ctx, run, BROKE_OFF, { read: 0 });
+    return null;
+  },
+});
+
 /** How long a test waits for its Mac, which goes on with it by itself. */
 const FOR_A_MAC = 7 * DAY, LOST_MAC = "This test waited 7 days for its Mac, so it ended.";
 /** A Mac that went to sleep or broke off never said so. Its test waits for a week, then counts as stopped. */
@@ -1181,10 +1202,13 @@ export const sets = internalQuery({
   args: { token: v.string(), team: teamArg },
   handler: async (ctx, args) => {
     const { team } = await caller(ctx, args.token, args.team, "runs:read");
-    const rows = await ctx.db.query("visitorSets").withIndex("by_team", (q) => q.eq("team", team._id)).take(300);
-    return rows.filter((s) => !s.deletedAt).map((s) => ({ id: s.setId, name: s.name, about: s.about ?? "", people: s.people, count: s.count, updatedAt: s.updatedAt, hidden: s.hidden ?? false, basedOn: s.basedOn ?? "", /** Its team's real traffic, as `fitsTraffic` checks it. */ traffic: s.traffic ?? "" }));
+    const rows = await ctx.db.query("visitorSets").withIndex("by_team_live", (q) => q.eq("team", team._id).eq("deletedAt", undefined)).take(300);
+    return rows.map((s) => ({ id: s.setId, name: s.name, about: s.about ?? "", people: s.people, count: s.count, updatedAt: s.updatedAt, hidden: s.hidden ?? false, basedOn: s.basedOn ?? "", /** Its team's real traffic, as `fitsTraffic` checks it. */ traffic: s.traffic ?? "" }));
   },
 });
+/** People one group holds, as the app says and as a test takes. */
+const MOST_IN_GROUP = 50;
+const peopleIn = (json: string): number => { try { const list: unknown = JSON.parse(json); return Array.isArray(list) ? list.length : 0; } catch { return 0; } };
 export const saveSet = internalMutation({
   args: { token: v.string(), team: v.id("teams"), id: v.string(), name: v.string(), about: v.optional(v.string()), people: v.union(v.string(), v.null()), count: v.number(), hidden: v.optional(v.boolean()), basedOn: v.optional(v.string()), traffic: v.optional(v.string()), /** Only when the team has no such group: one that is there stays as it is. */ onlyNew: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
@@ -1195,6 +1219,10 @@ export const saveSet = internalMutation({
     if (!/^[\w-]{1,64}$/.test(args.id) || (args.people?.length ?? 0) > BODY) fail("invalid", "Those visitors can’t be read.");
     const old = await ctx.db.query("visitorSets").withIndex("by_team_set", (q) => q.eq("team", team._id).eq("setId", args.id)).unique();
     if (args.onlyNew && old && !old.deletedAt) return;
+    const held = args.people === null ? 0 : peopleIn(args.people);
+    // One from before this limit stays, and may lose people.
+    if (held > MOST_IN_GROUP && held > (old ? peopleIn(old.people) : 0)) fail("invalid", `A group holds up to ${MOST_IN_GROUP} people.`);
+    if (args.people !== null && (!old || old.deletedAt) && (await full(ctx.db.query("visitorSets").withIndex("by_team_live", (q) => q.eq("team", team._id).eq("deletedAt", undefined)), 100))) fail("invalid", "A team can keep 100 visitor groups. Delete one first.");
     const now = Date.now();
     if (args.about !== undefined && args.about.length > 200) fail("invalid", "Keep the description to 200 characters.");
     // Other people, countries or devices no longer match the traffic, whoever saves them and whatever an old tab still says.
@@ -1207,8 +1235,6 @@ export const saveSet = internalMutation({
       traffic: args.people === null || unlike ? undefined : (args.traffic ?? (old?.deletedAt || (line && line !== old?.basedOn) ? undefined : old?.traffic)) };
     if (old) return void (await ctx.db.patch(old._id, row));
     if (args.people === null) return;
-    const all = await ctx.db.query("visitorSets").withIndex("by_team", (q) => q.eq("team", team._id)).take(300);
-    if (all.filter((s) => !s.deletedAt).length >= 100) fail("invalid", "A team can keep 100 visitor groups. Delete one first.");
     await ctx.db.insert("visitorSets", { team: team._id, setId: args.id, ...row });
   },
 });

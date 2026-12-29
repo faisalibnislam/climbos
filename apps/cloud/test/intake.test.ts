@@ -287,7 +287,7 @@ describe("people's details", () => {
     const t = start(), { key, ann } = await connect(t); await t.mutation(i.intake.add, want(key, { name: "Sam" }));
     await t.run((c) => c.db.patch(ann.team, { deletedAt: NOW })); vi.setSystemTime(NOW + 31 * DAY);
     for (let n = 0; n < 5; n++) await t.mutation(i.teams.purge, {});
-    expect(await t.run(async (c) => [await c.db.get(ann.team), ...(await c.db.query("asks").collect()), ...(await c.db.query("intakes").collect())])).toEqual([null]);
+    expect(await t.run(async (c) => [await c.db.get(ann.team), ...(await c.db.query("asks").collect()), ...(await c.db.query("askInputs").collect()), ...(await c.db.query("askMonths").collect()), ...(await c.db.query("intakes").collect())])).toEqual([null]);
   });
   test("an address outside the team hears nothing until it says yes", async () => {
     const t = start(), { key, ann, id } = await connect(t, { start: "approve", tell: ["hello@airly.io"] }), ask = (await mails(t)).find((m) => m.to === "hello@airly.io")!;
@@ -298,5 +298,65 @@ describe("people's details", () => {
     expect(await t.mutation(i.intake.hear, { key: /news\/([\w-]+)/.exec(ask.text)![1]! })).toMatchObject({ company: "Airly" });
     await t.mutation(i.intake.add, want(key));
     expect((await mails(t)).filter((m) => m.to === "hello@airly.io")).toHaveLength(2);
+  });
+});
+describe("the month’s sum", () => {
+  const all = (t: T) => t.run((c) => c.db.query("asks").collect()), inputs = async (t: T) => (await t.run((c) => c.db.query("askInputs").collect())).map((x) => x.input);
+  /** What is kept for each month, beside what the requests themselves add up to. */
+  async function sums(t: T) {
+    const by = new Map<string, [number, number]>(), rows = await t.run((c) => c.db.query("askMonths").collect());
+    for (const a of await all(t)) { const [sum, count] = by.get(a.month) ?? [0, 0]; by.set(a.month, [sum + a.cost, count + 1]); }
+    expect(new Map(rows.filter((r) => r.count).map((r) => [r.month, [r.sum, r.count]]))).toEqual(by);
+    return Object.fromEntries(by);
+  }
+  const spent = async (t: T, who: Who) => { const x = (await t.query(i.intake.list, at(who))).intakes[0]!; return [x.spent, x.count]; };
+  test("follows a request from its start to its price, its end, another try and the next month", async () => {
+    const t = start(), { key, ann } = await connect(t, { start: "confirm" }), said = async (n: number) => /\/audit\/([\w-]+)/.exec((await mails(t)).filter((m) => m.subject.startsWith("Start"))[n]!.text)![1]!;
+    for (let k = 0; k < 3; k++) await t.mutation(i.intake.add, want(key));
+    expect(await sums(t)).toEqual({ "2027-01": [0, 3] });
+    const go = await t.mutation(i.intake.confirm, { secret: await said(0) });
+    expect(await sums(t)).toEqual({ "2027-01": [4 * DOLLAR, 3] });
+    const run = await play(t, goOf(go));
+    await t.run(async (c) => { const r = (await c.db.query("runs").collect())[0]!; await c.db.patch(r._id, { charged: DOLLAR }); });
+    await run.checks(); await run.finish();
+    expect(await sums(t)).toEqual({ "2027-01": [DOLLAR, 3] });
+    // Confirmed in the next month: it leaves the one it was asked in.
+    vi.setSystemTime(Date.UTC(2027, 1, 2));
+    const late = await t.mutation(i.intake.confirm, { secret: await said(1) });
+    expect(await sums(t)).toEqual({ "2027-01": [DOLLAR, 2], "2027-02": [4 * DOLLAR, 1] });
+    await t.mutation(i.intake.broken, { pass: goOf(late), why: "It didn’t open." });
+    expect(await sums(t)).toEqual({ "2027-01": [DOLLAR, 2], "2027-02": [0, 1] });
+    await t.mutation(i.intake.approve, { ...at(ann), id: (await all(t))[1]!._id });
+    await t.mutation(i.intake.refuse, { ...at(ann), id: (await all(t))[2]!._id });
+    expect(await sums(t)).toEqual({ "2027-01": [DOLLAR, 2], "2027-02": [4 * DOLLAR, 1] });
+    expect(await spent(t, ann)).toEqual([4 * DOLLAR, 1]);
+  });
+  test("counts requests from before it was kept, and starts from them", async () => {
+    const t = start(), { key, ann, id } = await connect(t, { monthLimit: 10 * DOLLAR });
+    await t.run(async (c) => { for (let k = 0; k < 2; k++) await c.db.insert("asks", { team: ann.team, intake: id, ref: `old${k}`, state: k ? "failed" : "ready", type: "website", about: "old.com", input: k ? "{\"old\":1}" : undefined, most: DOLLAR, month: "2027-01", cost: k ? 0 : 3 * DOLLAR, createdAt: NOW, updatedAt: NOW }); });
+    expect(await spent(t, ann)).toEqual([3 * DOLLAR, 2]);
+    expect((await t.mutation(i.intake.add, want(key))).ask.state).toBe("checking");
+    expect(await sums(t)).toEqual({ "2027-01": [7 * DOLLAR, 3] });
+    expect((await t.mutation(i.intake.add, want(key))).ask.state).toBe("waiting_for_approval");
+    // One that still holds what to start itself starts from that.
+    const old = (await t.query(i.intake.asks, at(ann))).asks.find((a) => a.about === "old.com" && a.again)!, again = await t.mutation(i.intake.approve, { ...at(ann), id: old.id });
+    expect(again.input).toBe("{\"old\":1}");
+    await play(t, again.pass);
+    expect((await all(t)).find((a) => a._id === old.id)!.input).toBeUndefined();
+    expect(await sums(t)).toEqual({ "2027-01": [8 * DOLLAR, 4] });
+  });
+  test("is all that is read for it, and what to start lies apart until its test has it", async () => {
+    const t = start(), { key, ann } = await connect(t), big = JSON.stringify({ text: "x".repeat(300_000) });
+    const a = await t.mutation(i.intake.add, want(key, { input: big })), b = await t.mutation(i.intake.add, want(key, { input: big }));
+    expect([JSON.stringify(await all(t)).length < 5000, (await inputs(t)).length, a.go!.input === big]).toEqual([true, 2, true]);
+    await play(t, goOf(a));
+    expect(await inputs(t)).toHaveLength(1);
+    await t.mutation(i.intake.broken, { pass: goOf(b), why: "It didn’t open." });
+    const failed = (await t.query(i.intake.asks, at(ann))).asks.find((x) => x.state === "failed")!;
+    expect(failed.again).toBe(true);
+    await t.mutation(i.intake.forget, { ...at(ann), id: failed.id });
+    expect(await inputs(t)).toEqual([]);
+    expect((await t.query(i.intake.asks, at(ann))).asks.find((x) => x.id === failed.id)!.again).toBe(false);
+    expect(await said(t.mutation(i.intake.approve, { ...at(ann), id: failed.id }))).toMatch(/^invalid/);
   });
 });

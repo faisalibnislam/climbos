@@ -436,6 +436,7 @@ export default defineSchema({
     /** The visitor groups this site is tested with, in order. "Test all audiences" starts them together. */
     audiences: v.optional(v.array(audience)),
     /** The website was deleted then, and its tests from before are being deleted in pieces. Lists leave them out already. */ removedAt: v.optional(v.number()),
+    /** How many of its problems are open (problems.ts). Not there yet on a row from before 2026-12-30: then they are counted. */ open: v.optional(v.number()),
   }).index("by_team", ["team"]).index("by_team_host", ["team", "host"]).index("by_folder", ["folder"]),
 
   /** What a team changed on a website and when, such as "New pricing page". Shown on the grade over time and in Compare. */
@@ -458,7 +459,7 @@ export default defineSchema({
   /** A file a person uploaded for a test (a PDF, a picture). It belongs to a team; it joins its tests when they start, and is removed after a day if no test took it. */
   assets: defineTable({
     team: v.id("teams"), file: v.id("_storage"), name: v.string(), mime: v.string(), size: v.number(), by: v.id("users"), at: v.number(), /** Some test uses it. */ linked: v.boolean(),
-  }).index("by_team", ["team"]).index("by_linked_at", ["linked", "at"]).index("by_file", ["file"]),
+  }).index("by_team", ["team"]).index("by_linked_at", ["linked", "at"]).index("by_team_linked", ["team", "linked"]).index("by_file", ["file"]),
   /** Which tests use which uploaded file. A file with no test after a day is removed; erasing the last test that uses it removes it too. */
   runAssets: defineTable({ run: v.id("runs"), asset: v.id("assets") }).index("by_run", ["run"]).index("by_asset", ["asset"]),
   /** What Google wrote down of one clip, or of a stretch of a link, so it is never paid for twice (listen.ts). Without a `body`, `run` is listening to it until `until`. */
@@ -496,7 +497,7 @@ export default defineSchema({
     /** A built-in group the team removed from its lists. */ hidden: v.optional(v.boolean()),
     /** One line on the customer notes its people were written from. Never the notes themselves. */ basedOn: v.optional(v.string()),
     /** The team's real traffic its people were matched to: shares by country and device, as JSON that fits `fitsTraffic`. */ traffic: v.optional(v.string()),
-  }).index("by_team", ["team", "updatedAt"]).index("by_team_set", ["team", "setId"]),
+  }).index("by_team", ["team", "updatedAt"]).index("by_team_live", ["team", "deletedAt", "updatedAt"]).index("by_team_set", ["team", "setId"]),
 
   /** One client or project: its tests, and who gets the reports by email. */
   folders: defineTable({
@@ -605,7 +606,7 @@ export default defineSchema({
     team: v.id("teams"), intake: v.id("intakes"), ref: v.string(), state: v.union(v.literal("confirm_email"), v.literal("waiting_for_approval"), v.literal("checking"), v.literal("testing"), v.literal("ready"), v.literal("refused"), v.literal("failed")),
     email: v.optional(v.string()), name: v.optional(v.string()), company: v.optional(v.string()), phone: v.optional(v.string()),
     type: v.string(), /** What it is about, in a few words: a website's address or a title. */ about: v.string(), /** The website, for the limit of each site. */ site: v.optional(v.string()),
-    /** What to start, as the web server reads it. */ input: v.optional(v.string()), /** The most its test may spend. */ most: v.number(),
+    /** What to start, in one from before 2026-12-30. Since then it is in `askInputs`: read it through `inputOf` in intake.ts. */ input: v.optional(v.string()), /** The most its test may spend. */ most: v.number(),
     /** Why it waits or didn't work, for the team. */ problem: v.optional(v.string()), /** The caller's own key, so a second press is the same request. */ once: v.optional(v.string()),
     /** Hashes of the link that confirms the address, and of the pass its test is started and read with, which ends at `passUntil`. */ secret: v.optional(v.string()), pass: v.optional(v.string()), passUntil: v.optional(v.number()),
     /** The language the report was asked for in, when it isn't English. `own` is what is told of it in that language, as JSON, and `translated` that the finished report is in it. */ language: v.optional(v.string()), own: v.optional(v.string()), translated: v.optional(v.boolean()),
@@ -615,6 +616,10 @@ export default defineSchema({
     createdAt: v.number(), updatedAt: v.number(), forgottenAt: v.optional(v.number()),
   }).index("by_ref", ["ref"]).index("by_team", ["team"]).index("by_month", ["intake", "month"]).index("by_email", ["intake", "email"]).index("by_site", ["intake", "site"]).index("by_once", ["intake", "once"])
     .index("by_secret", ["secret"]).index("by_pass", ["pass"]).index("by_run", ["run"]).index("by_forgotten", ["forgottenAt"]),
+  /** What a request starts, as the web server reads it: up to 0.4 MB, so lists and limits never open it. It goes when the test has it. */
+  askInputs: defineTable({ team: v.id("teams"), ask: v.id("asks"), input: v.string() }).index("by_ask", ["ask"]).index("by_team", ["team"]),
+  /** What a connection's requests of one month cost, and how many there are. A month without a row is added up from its requests. */
+  askMonths: defineTable({ team: v.id("teams"), intake: v.id("intakes"), month: v.string(), sum: v.number(), count: v.number() }).index("by_month", ["intake", "month"]).index("by_team", ["team"]),
 
   /**
    * One file for an audit request, from its address to its test (askFiles.ts). It belongs to the connection that asked for the address, and `key` is the hash of what stands in that. `until` is when it goes:
