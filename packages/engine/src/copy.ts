@@ -3,6 +3,7 @@
 import { blanksIn } from "./blanks.ts";
 import { figuresIn } from "./brief.ts";
 import type { Brain } from "./claude.ts";
+import { bansIn, saysForbidden } from "./advice.ts";
 import { keepsRules } from "./brief-parts.ts";
 import { askedOf, framed, HOUSE, inMaterial, unfit } from "./critics.ts";
 import { escapeHtml as e, plural } from "./figures.ts";
@@ -136,7 +137,7 @@ const written = (t: string) => SCRIPTS.map((s) => t.match(s)?.length ?? 0);
  */
 function judge(text: string, brief: string) {
   // By its language and not by how much of it there is: a German ad of two lines has nouns with capitals too.
-  const tongue = tongueOf(text) ?? tongueOf(brief), { table, in: countsIn } = countsOf(tongue ?? "en"), claims = CLAIMS[tongue ?? "en"] ?? [];
+  const tongue = tongueOf(text) ?? tongueOf(brief), { table, in: countsIn } = countsOf(tongue ?? "en"), claims = CLAIMS[tongue ?? "en"] ?? [], bans = bansIn(brief);
   const source = `${text}\n${brief}`, had = amounts(source), exact = new Set(had.map((a) => a.n + a.unit)), counted = countsIn(source), figures = new Set([...had.map((a) => a.n), ...counted.flatMap((w) => table[w] || [])]), known = new Set([...source.matchAll(WORD)].flatMap((m) => [bare(m[0]), ...bare(m[0]).split("-")]));
   const kept = keptIn(text), raws = new Set(kept.map((k) => k.raw)), links = new Set(keptIn(source).flatMap((k) => k.link ?? [])), nouns = tongue === "de" || (tongue === null && highNouns(text)), hand = written(text), total = hand.reduce((a, b) => a + b, 0), straight = !/[’‘“”]/.test(text) && /\p{L}'\p{L}|"/u.test(text), curly = !/\p{L}'\p{L}/u.test(text) && /\p{L}’\p{L}/u.test(text);
   /** A name that stands nowhere. `lead` is the line up to the new words, so that it is known what begins a sentence, and `alone` says that nothing of the line follows them. */
@@ -177,6 +178,8 @@ function judge(text: string, brief: string) {
       const own = mine.find((k) => (k.link ? !links.has(k.link) : !raws.has(k.raw)));
       if (own) return no(own.raw);
       const plain = mine.reduceRight((t, k) => `${t.slice(0, k.at)}${" ".repeat(k.raw.length)}${t.slice(k.end)}`, `x ${words}`).slice(2);
+      const rule = saysForbidden(plain, text, bans);
+      if (rule) return `“${cutUnits(words, 60)}” goes against a rule the owner keeps: “${rule}”`;
       const amount = amounts(plain).find((a) => (a.unit ? !exact.has(a.n + a.unit) : !figures.has(a.n)));
       if (amount) return no(amount.raw);
       const count = countsIn(plain).find((w) => !counted.includes(w) && !(table[w] && figures.has(table[w]!)));
