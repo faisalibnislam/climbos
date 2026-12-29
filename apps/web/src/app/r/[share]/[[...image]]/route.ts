@@ -23,8 +23,8 @@ async function answer(request: Request, { params }: At) {
   const { share, image } = await params, host = request.headers.get("x-report-host"); // set by proxy.ts, which drops any sent from outside
   if (!/^[\w-]{20,64}$/.test(share) || (image && image.length > 1)) return missing();
   if (image) {
-    // A review's screens are S1, S2 and so on, which no report's pictures are.
-    const screen = /^S\d$/.test(image[0]!) ? await cloud("reviews.sharedImage", { share, host, name: image[0]! }) : null;
+    // A review's screens are S1, S2 and so on, which no report's pictures are. A rival's, such as R1, is never here.
+    const screen = /^S\d{1,2}$/.test(image[0]!) ? await cloud("reviews.sharedImage", { share, host, name: image[0]! }) : null;
     if (screen) return await picture(screen);
     // Only pictures the link's visible parts show: hiding the visitors hides their screenshots too.
     const shown = await mayServe(`${host ?? ""}|${share}`, image[0]!, async () => {

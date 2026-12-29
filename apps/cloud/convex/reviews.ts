@@ -1,4 +1,5 @@
 // Reviews by the marketing critics (packages/engine/src/critics.ts). A tool of its own: a review never reads a visitor test. The web server runs one and keeps each answer here as it comes.
+import { askFits, REVIEW_MOST, REVIEW_PICTURES, REVIEW_SHOT, REVIEW_SHOTS } from "@climbos/engine/review-parts";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -76,16 +77,33 @@ const TAKEN_BY = 2 * MINUTE;
 const statusOf = (r: Review) => ((r.status === "working" && (r.hold?.until ?? 0) <= Date.now()) || (r.status === "new" && r.createdAt + TAKEN_BY < Date.now()) ? "stopped" as const : r.status);
 const seatsOk = (s: string[]) => s.length >= LEAST && s.length <= MOST && new Set(s).size === s.length && s.every((c) => /^[a-z]{3,20}$/.test(c));
 
+/** The team's own uploads that a new review takes: pictures that nothing else uses. */
+async function picturesOf(ctx: MutationCtx, team: Id<"teams">, ids: Id<"assets">[]) {
+  if (new Set(ids).size !== ids.length) fail("invalid", "Add each picture once.");
+  return await Promise.all(ids.map(async (id) => {
+    const a = await ctx.db.get(id);
+    if (!a || a.team !== team) return fail("not_found", "A picture isn’t there any more. Add it again.");
+    if (a.linked) fail("invalid", "That picture is used by a test.");
+    if (!REVIEW_PICTURES.includes(a.mime)) fail("invalid", "Use PNG, JPEG or WebP pictures.");
+    if (a.size > REVIEW_MOST.picture) fail("too_big", "A picture can be 10 MB at most.");
+    return a;
+  }));
+}
 export const create = internalMutation({
-  args: { ...which, title: v.string(), kind: reviewKind, ask: v.string(), seats: v.array(v.string()), host: v.optional(v.string()) }, returns: v.null(),
+  args: { ...which, title: v.string(), kind: reviewKind, ask: v.string(), seats: v.array(v.string()), host: v.optional(v.string()), /** What a review of pictures looks at. They were uploaded like a test's files, and belong to the review from here on. */ pictures: v.optional(v.array(v.id("assets"))) }, returns: v.null(),
   handler: async (ctx, args) => {
     const { team, user } = await within(ctx, args.token, args.team), old = await ctx.db.query("reviews").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
     if (old) { if (old.team !== team._id) fail("invalid", "That review can’t be started."); return null; }
-    if (!/^[\w-]{16,64}$/.test(args.uuid) || !seatsOk(args.seats) || args.ask.length > MOST_ASK) fail("invalid", "That review can’t be started.");
+    if (!/^[\w-]{16,64}$/.test(args.uuid) || !seatsOk(args.seats) || args.ask.length > MOST_ASK || !askFits(args.ask)) fail("invalid", "That review can’t be started.");
+    const pictures = args.pictures ?? [];
+    if (pictures.length !== (args.kind === "picture" ? (JSON.parse(args.ask) as { count?: number }).count : 0)) fail("invalid", "That review can’t be started.");
+    const files = await picturesOf(ctx, team._id, pictures);
     if (args.host !== undefined) { if (args.host.length > 253) fail("invalid", "That review can’t be started."); await mustExist(ctx, team._id, args.host); }
     await limit(ctx, `reviews:${team._id}`, AN_HOUR, HOUR, `This team has started ${AN_HOUR} reviews in the last hour. Try again later.`);
     const review = await ctx.db.insert("reviews", { team: team._id, uuid: args.uuid, title: text(args.title.replace(/\s+/g, " "), "The name", 120), kind: args.kind, seats: args.seats, status: "new", answered: 0, by: user?._id, createdAt: Date.now(), ...(args.host ? { host: args.host } : {}) });
     await ctx.db.insert("reviewParts", { review, key: "ask", body: args.ask });
+    // As they were sent, until the web server has drawn from them what critics see.
+    for (const [n, a] of files.entries()) { await ctx.db.insert("reviewShots", { review, name: `U${n + 1}`, file: a.file }); await ctx.db.delete(a._id); }
     return null;
   },
 });
@@ -101,12 +119,12 @@ export const claim = internalMutation({
   },
 });
 export const uploadUrl = internalMutation({ args: { ...which, hold: v.string() }, returns: v.string(), handler: async (ctx, args) => { await held(ctx, args); return await ctx.storage.generateUploadUrl(); } });
-/** What the critics are given: a page's words, and its screens. Read again, the old ones go. */
+/** What the critics are given: the words of every page, and their screens. Read again, the old ones go, and so do the pictures as they were sent. */
 export const keepPage = internalMutation({
   args: { ...which, hold: v.string(), material: v.string(), shots: v.array(v.object({ name: v.string(), file: v.id("_storage") })) }, returns: v.null(),
   handler: async (ctx, args) => {
     const { r } = await held(ctx, args);
-    if (args.shots.length > 8 || args.shots.some((s) => !/^S\d$/.test(s.name))) fail("invalid", "Those screens can’t be kept.");
+    if (args.shots.length > REVIEW_SHOTS || args.shots.some((s) => !REVIEW_SHOT.test(s.name))) fail("invalid", "Those screens can’t be kept.");
     for (const s of await shots(ctx, r._id)) { await ctx.storage.delete(s.file); await ctx.db.delete(s._id); }
     for (const s of args.shots) await ctx.db.insert("reviewShots", { review: r._id, ...s });
     await put(ctx, r._id, "material", args.material);
@@ -204,7 +222,8 @@ async function opened(ctx: QueryCtx, share: string, host: string | null) {
 }
 const link = { share: v.string(), host: v.union(v.string(), v.null()) };
 export const view = internalQuery({ args: link, handler: async (ctx, args) => { const f = await opened(ctx, args.share, args.host); return f && { ...(await whole(ctx, f.r)), brand: await brandOf(ctx, f.team) }; } });
-export const sharedImage = internalQuery({ args: { ...link, name: v.string() }, handler: async (ctx, args) => { const f = await opened(ctx, args.share, args.host); return f && (await fileOf(ctx, f.r, args.name)); } });
+/** A link shows the owner's own screens. A rival's stays with the team. */
+export const sharedImage = internalQuery({ args: { ...link, name: v.string() }, handler: async (ctx, args) => { if (!args.name.startsWith("S")) return null; const f = await opened(ctx, args.share, args.host); return f && (await fileOf(ctx, f.r, args.name)); } });
 
 // Erasing
 
@@ -213,7 +232,7 @@ async function erase(ctx: MutationCtx, r: Review) {
   for (const p of await parts(ctx, r._id)) await ctx.db.delete(p._id);
   await ctx.db.delete(r._id);
 }
-/** Reviews one step erases: each has 9 parts and 8 screens at most. */
+/** Reviews one step erases: each has 9 parts and 12 screens at most. */
 const PIECE = 8;
 /** Erases the next of a deleted team's reviews. True once none are left. */
 export async function eraseTeam(ctx: MutationCtx, team: Id<"teams">): Promise<boolean> {

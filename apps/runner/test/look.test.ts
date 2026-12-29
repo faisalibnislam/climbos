@@ -24,11 +24,15 @@ beforeAll(async () => {
     if (path === "/home") return html(`<nav>${["blog", "broken", "team", "news", "about", "jobs"].map((x) => `<a href="/${x}">${x}</a>`).join(" ")}<a href="https://elsewhere.example/">Else</a></nav><h1>Bracelets</h1><p><a href="/pricing">Prices</a></p>`);
     if (["/blog", "/team", "/news", "/about", "/jobs", "/pricing"].includes(path)) return html(`<p>All of ${path.slice(1)}</p>`);
     if (path === "/slow-phone") return { ...html("<h1>Rings</h1>"), ...(/Mobile/.test(String(r.headers["user-agent"])) ? { wait: 9000 } : {}) };
+    if (path === "/robots.txt") return { body: "User-agent: *\nDisallow: /closed", headers: { "content-type": "text/plain" } };
+    if (path === "/to-closed") return { status: 302, body: "", headers: { location: "/closed" } };
+    if (path === "/closed") return html("<h1>Members</h1>");
+    if (path === "/check") return html("<h1>Checking your browser</h1><p>Verify you are human by completing the action below.</p>");
     if (path === "/lagging") return html('<nav><a href="/slow">About</a></nav><h1>Rings</h1>');
     return { status: 404, body: "No" };
   });
   proxy = await startProxy({ allowPrivate: true });
-  api = await serve({} as never, null, "render", 0, null, null, new Looks(proxy));
+  api = await serve({} as never, null, "render", 0, null, null, new Looks(proxy, { reach: { allowPrivate: true } }));
 });
 afterAll(async () => { api.close(); await proxy.close(); web.close(); });
 
@@ -87,3 +91,32 @@ test("a long read keeps the connection alive, and an error then comes in the ans
 test("a long page is read to its end, for a review and for a brief", async () => {
   for (const pages of [undefined, 1]) { const { body } = await post({ url: `${web.base}/wordy`, pages }), text = pages ? body.pages[0].text : body.text; expect(text.length).toBeGreaterThan(12_000); expect(text).toContain("Free returns for ninety days"); }
 }, 90_000);
+
+type Other = { asked: string; url?: string; title?: string; text?: string; jpeg?: string; error?: string };
+test("further pages and rivals are read beside the page, each in words with one screen on a computer, and the page itself as always", async () => {
+  const before = web.requests.length, { status, body } = await post({ url: `${web.base}/short`, also: [{ url: `${web.base}/pricing` }, { url: `${web.base}/moved`, rival: true }] }), also = body.also as Other[];
+  expect(status).toBe(200); expect(body.shots.map((s: { device: string }) => s.device)).toEqual(["desktop", "phone"]); expect(also.map((p) => p.asked)).toEqual([`${web.base}/pricing`, `${web.base}/moved`]);
+  expect(also[0]).toMatchObject({ url: `${web.base}/pricing`, title: "Jackets" }); expect(also[0]!.text).toContain("All of pricing"); expect(also[1]).toMatchObject({ url: `${web.base}/short` });
+  const seen = await sharp(Buffer.from(also[0]!.jpeg!, "base64")).metadata(); expect(seen.width! > seen.height!).toBe(true); expect(web.requests.slice(before).filter((r) => r.path === "/pricing")).toHaveLength(1);
+}, 90_000);
+test("without a page of one's own only the others are read, and asked for the page alone it answers as it always did", async () => {
+  const { body } = await post({ also: [{ url: `${web.base}/short` }] }); expect(Object.keys(body)).toEqual(["also"]); expect(body.also[0].text).toContain("One line");
+  expect(Object.keys((await post({ url: `${web.base}/short` })).body).sort()).toEqual(["shots", "text", "title", "url"]); expect((await post({})).body.error).toMatchObject({ code: "invalid" });
+}, 90_000);
+test("one that can't be read says why and stops nothing; a rival is only opened as its robots.txt asks", async () => {
+  const before = web.to("/closed").length, { body } = await post({ url: `${web.base}/short`, also: [{ url: `${web.base}/gone` }, { url: "nothing at all" }, { url: `${web.base}/closed`, rival: true }, { url: `${web.base}/to-closed`, rival: true }, { url: `${web.base}/check`, rival: true }, { url: `${web.base}/gone`, rival: true }] });
+  expect(body.text).toContain("One line"); expect((body.also as Other[]).map((p) => p.error)).toEqual(["The server answered with error 410.", "That isn’t a web address.", expect.stringContaining("asks automated visitors to stay away"), expect.stringContaining("asks automated visitors to stay away"), expect.stringContaining("check for robots"), "The server answered with error 410."]);
+  expect(web.to("/closed")).toHaveLength(before);
+}, 90_000);
+test("a late one is left out, and the page itself and the others are kept", async () => {
+  const doors = new Doors({ free: () => null }), looks = new Looks(proxy, { doors, each: 2500, reach: { allowPrivate: true } }), started = Date.now(), got = await looks.pages(`${web.base}/short`, [{ url: `${web.base}/slow` }, { url: `${web.base}/pricing` }]);
+  expect(got.shots).toHaveLength(2); expect(got.also).toMatchObject([{ error: "The page took too long to open." }, { url: `${web.base}/pricing` }]); expect(Date.now() - started).toBeLessThan(20_000); expect([looks.count, doors.inside]).toEqual([0, 0]);
+}, 60_000);
+test("they wait in the one line for memory, and when the page itself doesn't open the others are given up at once", async () => {
+  let most = 0; const doors = new Doors({ free: () => 600, wait: () => new Promise((go) => setTimeout(go, 20)) }), enter = doors.enter.bind(doors); doors.enter = async (s) => { const p = await enter(s); most = Math.max(most, doors.inside); return p; };
+  const looks = new Looks(proxy, { doors, reach: { allowPrivate: true } }); expect((await looks.pages(`${web.base}/short`, ["/pricing", "/about", "/team"].map((x) => ({ url: web.base + x })))).also.every((p) => "text" in p)).toBe(true); expect(most).toBe(1);
+  const free = new Looks(proxy, { doors, reach: { allowPrivate: true } }), started = Date.now(); await expect(free.pages(`${web.base}/gone`, [{ url: `${web.base}/slow` }])).rejects.toThrow("410"); expect(Date.now() - started).toBeLessThan(8000); expect(doors.inside).toBe(0);
+}, 90_000);
+test("more than seven others are never opened", async () => {
+  const { body } = await post({ also: Array.from({ length: 12 }, () => ({ url: "nothing at all" })) }); expect(body.also).toHaveLength(7);
+}, 60_000);

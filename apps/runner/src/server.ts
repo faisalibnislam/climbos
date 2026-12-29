@@ -7,7 +7,7 @@ import { carryOn, reportError, startErrors } from "@climbos/errors/node";
 import { chromium } from "playwright";
 import { browserEnv, Shared } from "./browser.ts";
 import { send, type Gateway } from "./gateway.ts";
-import { LookError, Looks } from "./look.ts";
+import { LookError, Looks, type Also } from "./look.ts";
 import { startProxy, type Reach } from "./net.ts";
 import { doors, LOOKS, stoodStill } from "./doors.ts";
 import { Rest, sleepAfter } from "./rest.ts";
@@ -108,10 +108,10 @@ export function serve(g: Gateway, worker: Worker | null, secret: string, port: n
       if (req.method === "POST" && path === "/window" && windows) { ours(req); return await window(req, res, windows); }
       if (req.method === "POST" && path === "/look" && looks) {
         ours(req);
-        let ask: { url?: unknown; /** Words of this many pages of the website, in place of one look at this one. */ pages?: unknown } | null;
-        try { ask = JSON.parse(await read(req, 20_000)) as typeof ask; } catch (e) { if (e instanceof Bad) throw e; throw new Bad(400, "invalid", "That request can’t be read."); }
-        const url = String(ask?.url ?? ""), most = Math.floor(Number(ask?.pages));
-        return await slowly(res, beat, most > 0 ? looks.site(url, most).then((pages) => ({ pages })) : looks.page(url));
+        let ask: { url?: unknown; /** Words of this many pages of the website, in place of one look at this one. */ pages?: unknown; /** Other pages to read beside it, or alone when there is no page of one's own. */ also?: unknown } | null;
+        try { ask = JSON.parse(await read(req, 30_000)) as typeof ask; } catch (e) { if (e instanceof Bad) throw e; throw new Bad(400, "invalid", "That request can’t be read."); }
+        const url = String(ask?.url ?? ""), most = Math.floor(Number(ask?.pages)), also = Array.isArray(ask?.also) ? ask.also.map((x: { url?: unknown; rival?: unknown } | null): Also => ({ url: String(x?.url ?? ""), rival: x?.rival === true })) : [];
+        return await slowly(res, beat, most > 0 ? looks.site(url, most).then((pages) => ({ pages })) : also.length ? looks.pages(ask?.url === undefined ? null : url, also) : looks.page(url));
       }
       throw new Bad(404, "not_found", "Nothing here.");
     })().catch((e: unknown) => {
@@ -136,7 +136,7 @@ async function main() {
   const c = cloud("runner", need("CLOUD_URL"), need("RUNNER_SECRET")), reach: Reach = { allowPrivate: process.env.ALLOW_PRIVATE === "for-tests-only" && process.env.NODE_ENV !== "production" };
   const gateway: Gateway = { cloud: c, key: process.env.ANTHROPIC_API_KEY, baseURL: process.env.ANTHROPIC_BASE_URL };
   const proxy = await startProxy(reach), worker = new Worker({ cloud: c, gateway, proxy, reach, atOnce: Number(process.env.RUNS_AT_ONCE ?? 2), parallel: Number(process.env.VISITORS_AT_ONCE ?? 4), handOver: LEAVING });
-  const windows = new Windows(proxy), looks = new Looks(proxy), rest = new Rest(sleepAfter(process.env.SLEEP_AFTER)), server = await serve(gateway, worker, need("RENDER_SECRET"), Number(process.env.PORT ?? 8080), windows, { rest, secret: need("RUNNER_SECRET") }, looks);
+  const windows = new Windows(proxy), looks = new Looks(proxy, { reach }), rest = new Rest(sleepAfter(process.env.SLEEP_AFTER)), server = await serve(gateway, worker, need("RENDER_SECRET"), Number(process.env.PORT ?? 8080), windows, { rest, secret: need("RUNNER_SECRET") }, looks);
   let on = true;
   const stop = async () => {
     if (!on) return;

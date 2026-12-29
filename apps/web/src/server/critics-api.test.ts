@@ -107,3 +107,23 @@ describe("what a second review found", () => {
   });
   test("a draft that is being written already answers 409", async () => { const was = fake["briefs.begin"]!; fake["briefs.begin"] = () => false; try { expect((await api("POST", "briefs/shop.example/draft")).status).toBe(409); } finally { fake["briefs.begin"] = was; } });
 });
+
+describe("rivals and more pages by a program", () => {
+  test("are sent as addresses, by the API and by a chat app, and make the estimate larger", async () => {
+    await api("POST", "reviews", { url: "shop.example", pages: ["shop.example/prices"], rivals: ["ridge.example"] }); expect(JSON.parse(sent("reviews.create")[0]!.ask)).toMatchObject({ pages: ["https://shop.example/prices"], rivals: ["https://ridge.example"] });
+    await tool("review_marketing", { text: "Warm jackets", form: "ad", leads_to: "shop.example/a", rivals: ["ridge.example"] }); expect(JSON.parse(sent("reviews.create")[1]!.ask)).toMatchObject({ leadsTo: "https://shop.example/a", rivals: ["https://ridge.example"] });
+    const cost = async (x: Any) => (await api("POST", "reviews", { url: "shop.example", estimate_only: true, ...x })).body.estimate.credits as number; expect(await cost({ rivals: ["ridge.example"] })).toBeGreaterThan(await cost({})); expect(await cost({ pages: ["shop.example/a"] })).toBeGreaterThan(await cost({}));
+  });
+  test("what is wrong with them is said", async () => {
+    for (const [b, says] of [[{ url: "a.example", pages: "a.example/b" }, "pages: send a list of up to 4 addresses."], [{ url: "a.example", rivals: [5] }, "rivals: send a list of up to 3 addresses."], [{ text: "x", pages: ["a.example"] }, "pages: only with url. For a text, send leads_to."], [{ url: "a.example", leads_to: "a.example/b" }, "leads_to: only with text. For a page, send pages."], [{ text: "x", leads_to: 5 }, "leads_to: send an address."], [{ url: "a.example", rivals: ["b.example", "c.example", "d.example", "e.example"] }, "Add up to 3 rivals."]] as [Any, string][]) { const r = await api("POST", "reviews", b); expect([r.status, r.body.error.message]).toEqual([400, says]); }
+    expect(sent("reviews.create")).toEqual([]);
+  });
+  test("a finished one says which page each point is about, quotes the rival with its address, and names what wasn't read", async () => {
+    const point = { kind: "change", title: "t", why: "w", do: "d", quote: "Warm jackets", screen: "", where: "P2", against: { rival: "R1", quote: "Coats for every walk" } };
+    db.row = row({ ask: JSON.stringify({ kind: "page", url: "https://shop.example/", pages: ["https://shop.example/a"], rivals: ["https://ridge.example/", "https://gone.example/"], about: "Private" }), material: JSON.stringify({ title: "Shop", url: "https://shop.example/", text: "Warm", shots: [], pages: [{ id: "P2", url: "https://shop.example/a", title: "", text: "SECRET TEXT" }], rivals: [{ id: "R1", url: "https://ridge.example/", title: "", text: "x" }], missed: [{ url: "https://gone.example/", why: "Error 404.", rival: true }] }), takes: [{ critic: "copy", body: JSON.stringify({ critic: "copy", verdict: "v", first: "f", points: [point, { ...point, where: undefined, against: undefined }] }) }] });
+    const { body } = await api("GET", `reviews/${ID}`); expect(body).toMatchObject({ pages: ["https://shop.example/a"], rivals: ["https://ridge.example/", "https://gone.example/"], leads_to: null, not_read: [{ url: "https://gone.example/", why: "Error 404." }] });
+    expect(body.result.critics[0].points).toMatchObject([{ where: "https://shop.example/a", against: { rival: "https://ridge.example/", quote: "Coats for every walk" } }, { where: null, against: null }]); expect(JSON.stringify(body)).not.toMatch(/Private|SECRET/);
+    db.row = row(); expect((await api("GET", `reviews/${ID}`)).body).toMatchObject({ pages: [], rivals: [], not_read: [] });
+  });
+  test("one of pictures is read, though a program can't start one", async () => { db.row = row({ kind: "picture", ask: JSON.stringify({ kind: "picture", form: "ad", count: 1 }), material: null }); expect((await api("GET", `reviews/${ID}`)).body).toMatchObject({ kind: "picture", reviewed: null }); });
+});

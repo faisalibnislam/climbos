@@ -187,7 +187,7 @@ export default async function Docs() {
         </Section>
 
         <Section id="critics" title="Marketing critics">
-          <P>Simulated specialists review one page, one text or one decision. Each answers alone, and then one recommendation is written from all of them. They are separate from tests and know nothing of your visitors.</P>
+          <P>Simulated specialists review a page, a text or a decision, and can compare it with rivals. Each answers alone, and then one recommendation is written from all of them. They are separate from tests and know nothing of your visitors.</P>
           <Code label="Starting a review">{`curl https://climbos.app/api/v1/reviews \\
   -H "Authorization: Bearer $CLIMBOS_KEY" \\
   -H "Content-Type: application/json" \\
@@ -195,12 +195,15 @@ export default async function Docs() {
   -d '{ "url": "example.com/pricing", "background": "We sell to small gyms" }'`}</Code>
           <Table head={["Field", "Meaning"]} rows={[
             [<><C>url</C>, <C>text</C> or <C>question</C></>, <>What to review. Send exactly one: a public page, up to 20,000 characters of text, or a question of up to 500</>],
+            [<C key="a">pages</C>, <>With a <C>url</C>: up to four more pages of the same website, as a list of addresses</>],
+            [<C key="a">leads_to</C>, <>With a <C>text</C>: the page that an ad, an email or a post sends people to</>],
+            [<C key="a">rivals</C>, "Up to three pages of rivals to compare with. climbOS reads each once, and leaves out a website whose robots.txt asks it to stay away"],
             [<C key="a">form</C>, <>What a <C>text</C> is: <C>email</C>, <C>ad</C>, <C>post</C> or <C>other</C> (the default)</>],
             [<C key="a">critics</C>, <>Two to six ids from <C>GET /critics</C>. Without them, climbOS picks four that fit</>],
             [<C key="a">background</C>, "What the critics should know, up to 2,000 characters. Shared reviews don’t show it"],
             [<C key="a">project</C>, "For a text or a question: the project it belongs to, by name or id. A new name makes a new project. A page belongs to its website"],
             [<C key="a">use_brief</C>, <><C>false</C> leaves out the project’s business brief, which critics otherwise read</>],
-            [<C key="a">estimate_only</C>, <><C>true</C> starts nothing and returns the credits it would likely take</>],
+            [<C key="a">estimate_only</C>, <><C>true</C> starts nothing and returns the credits it would likely take. More pages and rivals take more</>],
           ]} />
           <P>You get <C>202</C> and the review’s <C>id</C> at once. It takes two or three minutes, so ask for it again until its <C>status</C> is <C>finished</C> or <C>stopped</C>. The same <C>Idempotency-Key</C>, up to 200 characters, returns the same review until you delete it. If that review had stopped, it goes on.</P>
           <Code label="The result of a finished review, shortened">{`{ "id": "…", "status": "finished", "used_brief": true,
@@ -217,7 +220,10 @@ export default async function Docs() {
     "critics": [{ "id": "copy", "name": "Copy", "person": "Tess Moreau", "verdict": "…",
       "would_change_first": "…",
       "points": [{ "kind": "change", "title": "…", "why": "…",
-        "do": "…", "quote": "Innovative solutions", "screen": null }] }] } }`}</Code>
+        "do": "…", "quote": "Innovative solutions", "screen": null,
+        "where": "https://example.com/pricing",
+        "against": { "rival": "https://rival.example/", "quote": "…" } }] }] } }`}</Code>
+          <P><C>where</C> is the page a point is about, when you sent several. <C>against</C> has a rival’s own words when a critic compares: they are that rival’s claim, and climbOS only checked that they stand on its page. Both are <C>null</C> otherwise. A page that couldn’t be read doesn’t stop the review. You find it under <C>not_read</C> with the reason. Reviews of pictures can be read here and started in the app.</P>
           <Table head={["Request", "Does"]} rows={[
             [<C key="a">GET /critics</C>, "Lists the critics and what each looks at"],
             [<C key="a">GET /reviews</C>, <>Lists reviews, newest first. <C>limit</C> goes up to 100. Add <C>?project=example.com</C> for one project</>],

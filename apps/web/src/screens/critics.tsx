@@ -33,7 +33,7 @@ export function CriticsHome() {
     </>
   );
 }
-const KINDS = [{ id: "all", title: "All" }, { id: "page", title: "Pages" }, { id: "text", title: "Texts" }, { id: "question", title: "Questions" }] as const;
+const KINDS = [{ id: "all", title: "All" }, { id: "page", title: "Pages" }, { id: "text", title: "Texts" }, { id: "picture", title: "Pictures" }, { id: "question", title: "Questions" }] as const;
 export function Reviews() {
   const q = useReviews(), wait = useWait(q), all = q.data?.reviews ?? [], [find, setFind] = useState(""), [kind, setKind] = useState<(typeof KINDS)[number]["id"]>("all"), words = find.trim().toLowerCase(), none = !wait && !all.length;
   const rows = all.filter((r) => (kind === "all" || r.kind === kind) && (!words || `${r.title} ${r.project ?? ""} ${r.first ?? ""}`.toLowerCase().includes(words)));
@@ -71,7 +71,7 @@ export function CriticsWho() {
           {CRITICS.map((c) => (
             <article key={c.id} className="flex flex-col gap-3 rounded-card bg-surface-2 p-5">
               <div className="flex items-start gap-3"><CriticFace id={c.id} size={56} /><div className="min-w-0"><h2 className="text-title">{c.name}</h2><p className="font-medium">{c.title}</p><p className="text-pretty text-fg-2">{c.lens}</p></div></div>
-              <div><h3 className="font-medium">What they ask</h3><ul className="mt-1 flex list-disc flex-col gap-1 pl-5 marker:text-fg-2">{c.asks.map((a) => <li key={a} className="text-pretty">{a}</li>)}</ul></div>
+              <div><h3 className="font-medium">What they ask</h3><ul className="mt-1 flex list-disc flex-col gap-1 pl-5 marker:text-fg-2">{c.asks.map((a) => <li key={a} className="text-pretty">{a}</li>)}</ul>{c.beside && <p className="mt-1.5 text-pretty"><span className="text-fg-2">With rivals to compare:</span> {c.beside}</p>}</div>
               <div><h3 className="font-medium">What they believe</h3><p className="text-pretty">{c.holds}</p></div>
             </article>
           ))}

@@ -62,7 +62,7 @@ export const modelUse = v.object({
 });
 
 /** What the marketing critics are asked about. */
-export const reviewKind = v.union(v.literal("page"), v.literal("text"), v.literal("question"));
+export const reviewKind = v.union(v.literal("page"), v.literal("text"), v.literal("question"), v.literal("picture"));
 
 /** The desk tools, which share the table `works` (packages/engine/src/desk-parts.ts). */
 export const workTool = v.union(v.literal("voice"), v.literal("copy"), v.literal("search"));
@@ -538,7 +538,7 @@ export default defineSchema({
   fixes: defineTable({ run: v.id("runs"), finding: v.string(), tracker: v.id("trackers"), kind: trackerKind, /** Empty until the tracker has answered. */ name: v.string(), url: v.string(), by: v.optional(v.id("users")), at: v.number() })
     .index("by_run", ["run", "finding"]),
 
-  /** Reviews by the marketing critics. A row for lists; what was asked and answered is in `reviewParts`, the screens of a page in `reviewShots`. */
+  /** Reviews by the marketing critics. A row for lists; what was asked and answered is in `reviewParts`, the screens of a page in `reviewShots`: S1 and so on are the owner's, R1 to R3 the rivals', and U1 to U4 pictures as they were sent, before the critics' own were drawn. */
   reviews: defineTable({
     team: v.id("teams"), uuid: v.string(), title: v.string(), kind: reviewKind, /** The project it belongs to, if any. */ host: v.optional(v.string()), seats: v.array(v.string()),
     status: v.union(v.literal("new"), v.literal("working"), v.literal("done"), v.literal("stopped")), /** Who runs it now, and until when nobody else may. */ hold: v.optional(v.object({ id: v.string(), until: v.number() })), error: v.optional(v.string()),

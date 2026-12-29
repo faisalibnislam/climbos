@@ -22,6 +22,8 @@ export class Budget {
     if (existsSync(this.file)) for (const l of readFileSync(this.file, "utf8").split("\n")) if (l) this.spent += (JSON.parse(l) as Line).cost;
   }
   get left() { return this.limit - this.spent - [...this.held.values()].reduce((a, b) => a + b, 0); }
+  /** Spends no more than this from here on, even if the limit would allow it. */
+  only(dollars: number) { this.limit = Math.min(this.limit, this.spent + dollars); }
   close() { rmSync(this.lock, { force: true }); }
 
   /** Stands in for the cloud's credit: the same two calls, against this list. */

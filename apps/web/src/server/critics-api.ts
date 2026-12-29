@@ -1,7 +1,7 @@
 // Marketing critics and the business brief for programs. The public API and the remote MCP server both run on this. Nobody outside climbOS is told the brief or the private background of a review: only that a brief was read.
 import "server-only";
 import { createHash } from "node:crypto";
-import { BRIEF, CRITICS, CRITICS_NOTE, criticOf, hostOf, MOST_PART, MOST_SEATS, LEAST_SEATS, materialOf, suggestCritics, webAddress, type Advice, type ReviewAsk, type Take, type TextForm } from "@climbos/engine";
+import { BRIEF, CRITICS, CRITICS_NOTE, criticOf, hostOf, MOST_PART, MOST_SEATS, LEAST_SEATS, materialOf, suggestCritics, webAddress, REVIEW_MOST, type Advice, type ReviewAsk, type ReviewMaterial, type Take, type TextForm } from "@climbos/engine";
 import type { Result } from "@climbos/cloud/client";
 import { DRAFT_AS, draftCost, startDraft } from "./brief";
 import { cloud, CloudError, site } from "./cloud";
@@ -27,18 +27,20 @@ export async function list(w: Who, o: { limit: number; project?: string }) {
   return (await cloud("reviews.list", all(w))).reviews.filter((r) => host === null || r.host === host).slice(0, o.limit).map(shape);
 }
 export async function get(w: Who, uuid: string) {
-  const r = await cloud("reviews.get", { ...all(w), uuid }), advice = r.advice ? (JSON.parse(r.advice) as Advice) : null, takes = r.takes.map((t) => JSON.parse(t.body) as Take), ask = JSON.parse(r.ask) as ReviewAsk;
+  const r = await cloud("reviews.get", { ...all(w), uuid }), advice = r.advice ? (JSON.parse(r.advice) as Advice) : null, takes = r.takes.map((t) => JSON.parse(t.body) as Take), ask = JSON.parse(r.ask) as ReviewAsk, m = JSON.parse(r.material ?? "{}") as Partial<ReviewMaterial>;
+  const at = (id: string | undefined) => [...(m.pages ?? []), ...(m.rivals ?? [])].find((p) => p.id === id)?.url ?? (id === "P1" ? m.url : undefined) ?? null;
   return {
-    ...shape({ ...r, first: advice?.do_first ?? null, answered: takes.length }), /** What was reviewed: the page, or the words. */ reviewed: ask.kind === "page" ? ask.url : ask.kind === "text" ? ask.text : ask.question, used_brief: Boolean(ask.brief), stopped_because: r.status === "stopped" ? r.error : null,
+    ...shape({ ...r, first: advice?.do_first ?? null, answered: takes.length }), /** What was reviewed: the page, or the words. */ reviewed: ask.kind === "page" ? ask.url : ask.kind === "question" ? ask.question : ask.text ?? null,
+    /** More pages of the same site, the page a text or a picture leads to, and the rivals it was compared with. */ pages: ask.kind === "page" ? ask.pages ?? [] : [], leads_to: ask.kind === "text" || ask.kind === "picture" ? ask.leadsTo ?? null : null, rivals: ask.rivals ?? [], /** Those of them that couldn’t be read, and why. */ not_read: (m.missed ?? []).map(({ url, why }) => ({ url, why })), used_brief: Boolean(ask.brief), stopped_because: r.status === "stopped" ? r.error : null,
     result: r.status !== "done" || !advice ? null : {
       do_first: advice.do_first, why: advice.why, then: advice.next, disagreements: advice.disagreements.map((d) => ({ about: d.topic, sides: [d.first, d.second], settled_by: d.settles })), agree: advice.agree, watch: advice.watch || null,
-      critics: takes.map(({ critic, verdict, first, points }) => ({ ...named(critic), verdict, would_change_first: first, points: points.map((p) => ({ ...p, quote: p.quote || null, screen: p.screen || null })) })), note: CRITICS_NOTE,
+      critics: takes.map(({ critic, verdict, first, points }) => ({ ...named(critic), verdict, would_change_first: first, points: points.map((p) => ({ ...p, quote: p.quote || null, screen: p.screen || null, /** The page the words are on, when there were several. */ where: at(p.where), /** What a rival’s page says, in its own words. */ against: p.against ? { rival: at(p.against.rival), quote: p.against.quote } : null })) })), note: CRITICS_NOTE,
     },
   };
 }
 
 /** What the API and chat apps send to start a review. */
-export type AskReview = { url?: unknown; text?: unknown; form?: unknown; question?: unknown; background?: unknown; critics?: unknown; project?: unknown; use_brief?: unknown; estimate_only?: unknown };
+export type AskReview = { url?: unknown; text?: unknown; form?: unknown; question?: unknown; pages?: unknown; leads_to?: unknown; rivals?: unknown; background?: unknown; critics?: unknown; project?: unknown; use_brief?: unknown; estimate_only?: unknown };
 const FORMS: TextForm[] = ["email", "ad", "post", "other"];
 /** The same key makes the same one of its kind. Its id comes from the key and the team, so nothing has to be kept for it. */
 export const idFor = (team: string, key: string, what = "review") => { const h = createHash("sha256").update(`${what}:${team}:${key}`).digest("hex"); return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`; };
@@ -47,10 +49,15 @@ function readAsk(b: AskReview): ReviewAsk {
   const has = [b.url, b.text, b.question].filter((x) => x !== undefined && x !== null);
   if (has.length !== 1 || typeof has[0] !== "string") return bad("Send one of url, text or question.");
   const about = b.background === undefined ? {} : typeof b.background === "string" ? { about: b.background.toWellFormed() } : bad("background: send text.");
-  if (typeof b.url === "string") return { kind: "page", url: webAddress(b.url) ?? b.url, ...about };
-  if (typeof b.question === "string") return { kind: "question", question: b.question.toWellFormed(), ...about };
+  const list = (v: unknown, name: string, most: number) => (v === undefined ? undefined : Array.isArray(v) && v.every((x) => typeof x === "string") ? (v as string[]) : bad(`${name}: send a list of up to ${most} addresses.`));
+  const pages = list(b.pages, "pages", REVIEW_MOST.pages), rivals = list(b.rivals, "rivals", REVIEW_MOST.rivals), more = { ...(rivals ? { rivals } : {}), ...about };
+  if (pages && typeof b.url !== "string") bad("pages: only with url. For a text, send leads_to.");
+  if (b.leads_to !== undefined && typeof b.text !== "string") bad("leads_to: only with text. For a page, send pages.");
+  if (b.leads_to !== undefined && typeof b.leads_to !== "string") bad("leads_to: send an address.");
+  if (typeof b.url === "string") return { kind: "page", url: webAddress(b.url) ?? b.url, ...(pages ? { pages } : {}), ...more };
+  if (typeof b.question === "string") return { kind: "question", question: b.question.toWellFormed(), ...more };
   const form = b.form ?? "other"; if (!FORMS.includes(form as TextForm)) bad("form: use email, ad, post or other.");
-  return { kind: "text", form: form as TextForm, text: String(b.text).toWellFormed(), ...about };
+  return { kind: "text", form: form as TextForm, text: String(b.text).toWellFormed(), ...(b.leads_to ? { leadsTo: b.leads_to as string } : {}), ...more };
 }
 export async function start(w: Who, b: AskReview, key?: string) {
   const estimate = yesNo(b.estimate_only, "estimate_only"), brief = yesNo(b.use_brief, "use_brief"), ask = checked(readAsk(b)), wrong = () => bad(`critics: use ${LEAST_SEATS} to ${MOST_SEATS} of ${CRITICS.map((c) => c.id).join(", ")}.`);
@@ -59,7 +66,7 @@ export async function start(w: Who, b: AskReview, key?: string) {
   if (b.project !== undefined && typeof b.project !== "string") bad("project: send a name or an id.");
   if (key && key.length > 200) bad("Idempotency-Key: use at most 200 characters.");
   const { team } = await cloud("models.ofTeam", all(w));
-  if (estimate) return { started: false as const, estimate: { credits: credits(await reviewCost(w.token, { team: null, seats: seats.length, letters: (ask.kind === "page" ? 0 : materialOf(ask).text.length) + (ask.about?.length ?? 0), page: ask.kind === "page" })) } };
+  if (estimate) return { started: false as const, estimate: { credits: credits(await reviewCost(w.token, { team: null, seats: seats.length, letters: (ask.kind === "page" ? 0 : materialOf(ask).text.length) + (ask.about?.length ?? 0), page: ask.kind === "page", pages: ask.kind === "page" ? ask.pages?.length : ask.kind === "text" && ask.leadsTo ? 1 : 0, rivals: ask.rivals?.length })) } };
   const { uuid } = await startReview(w.token, { team: null, strict: true, uuid: key ? idFor(team, key) : crypto.randomUUID(), ask, seats, ...(b.project ? { project: (b.project as string).toWellFormed() } : {}), ...(brief === undefined ? {} : { brief }) });
   return await get(w, uuid);
 }

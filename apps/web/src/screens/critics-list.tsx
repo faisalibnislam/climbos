@@ -9,7 +9,7 @@ import { type App, useApp } from "./app";
 import { atWork, DeleteAsk, MadeRow, projectsOf, RenameSheet, SideList } from "./made-rows";
 
 export type ReviewLine = Answer<"reviews.list">["reviews"][number];
-export const KIND_ICON: Record<ReviewLine["kind"], IconName> = { page: "globe", text: "file-lines", question: "circle-question" };
+export const KIND_ICON: Record<ReviewLine["kind"], IconName> = { page: "globe", text: "file-lines", picture: "image", question: "circle-question" };
 export const reviewHref = (uuid: string) => `/app/critics/reviews/${uuid}`, reviewsHref = (host: string) => `/app/critics/projects/${encodeURIComponent(host)}`;
 /** The team's reviews, asked for often while one is at work. */
 export const useReviews = () => { const { team } = useApp(); return useData("reviews.list", { team }, (d) => (d?.reviews.some(atWork) ? 3000 : 30_000)); };
