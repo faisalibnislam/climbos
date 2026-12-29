@@ -109,6 +109,26 @@ describe("an address for a file", () => {
     expect(await said(t.mutation(i.assets.uploadUrl, at))).toBe("ok");
   });
 });
+describe("beside the team's own uploads", () => {
+  const FULL = "slow_down: That’s a lot of files in a short time. Wait a while, then go on.";
+  test("what strangers sent never stops them", async () => {
+    const t = start(), { key, at, ann } = await connect(t); await sent(t, key);
+    // As many as the team itself may have waiting, of the kind that just arrived.
+    await t.run(async (c) => { const { _id, _creationTime, ...one } = (await c.db.query("assets").first())!; for (let k = 0; k < 1000; k++) await c.db.insert("assets", { ...one, size: 10_000_000 }); });
+    expect(await said(t.mutation(i.assets.uploadUrl, at))).toBe("ok");
+    await t.run(async (c) => { const file = await c.storage.store(new Blob(["x"])); for (let k = 0; k < 1000; k++) await c.db.insert("assets", { team: ann.team, file, name: "a.png", mime: "image/png", size: 1, by: ann.user, at: NOW, linked: false }); });
+    expect(await said(t.mutation(i.assets.uploadUrl, at))).toMatch(/^slow_down/); expect(await said(ask(t, key))).toBe("ok");
+  });
+  test("and has a limit in bytes of its own: 1 GB that no request has yet, for a day", async () => {
+    const t = start(), { key, id, ann } = await connect(t), bob = await connect(t, {}, "bob@beta.test"), MB = 1_000_000;
+    const row = (size: number, more: object = {}) => t.run((c) => c.db.insert("askFiles", { team: ann.team, intake: id, ref: crypto.randomUUID(), key: crypto.randomUUID(), name: "a.pdf", mime: "application/pdf", size, tries: 0, until: NOW + HOUR, ...more } as never));
+    const [asset, request] = await t.run(async (c) => [await c.db.insert("assets", { team: ann.team, file: await c.storage.store(new Blob(["x"])), name: "a.pdf", mime: "application/pdf", size: 1, by: ann.user, at: NOW, linked: false }), await c.db.insert("asks", { team: ann.team, intake: id, ref: "r", state: "waiting_for_approval", type: "deck", about: "x", most: 1, month: "2027-01", cost: 0, createdAt: 1, updatedAt: 1 } as never)] as const);
+    // Those of a request and addresses that ended hold nothing up.
+    await row(900 * MB, { ask: request, asset }); await row(900 * MB, { until: NOW - 1 }); await row(985 * MB, { asset, until: NOW + DAY });
+    expect(await said(ask(t, key, { size: 15 * MB }))).toBe("ok"); expect(await said(ask(t, key, { size: 1 }))).toBe(FULL); expect(await said(ask(t, bob.key))).toBe("ok");
+    vi.setSystemTime(NOW + DAY + 1); await t.mutation(i.askFiles.sweep, {}); expect(await said(ask(t, key))).toBe("ok");
+  });
+});
 describe("a request with files", () => {
   test("refuses one that hasn't arrived, was used, is somebody else's or was never there", async () => {
     const t = start(), { key, at } = await connect(t), { key: other } = await t.mutation(i.intake.create, { ...at, name: "other" }), bob = await connect(t, {}, "bob@beta.test");
@@ -174,6 +194,55 @@ describe("what becomes of a file", () => {
     expect(await stored(t)).toBe(0);
     expect((await t.query(i.runs.get, { ...at, uuid: run.uuid })).status).toBe("finished");
     expect((await t.query(i.intake.get, { token: key, ref: a.id })).state).toBe("ready");
+  });
+  describe("when whoever sent it is forgotten", () => {
+    const NAME = "Sam Smith deck.pdf", settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
+    /** A request for a deck whose test plays. */
+    async function playing(more: object = {}) {
+      const t = start(), { key, at, ann } = await connect(t, more), { go } = await t.mutation(i.intake.add, want(key, [await sent(t, key, { name: NAME })])), asset = JSON.parse(go!.input).subject.files[0] as Id<"assets">;
+      const subject = { ...deck.subject, files: [{ name: NAME, mime: "application/pdf", size: 9, asset }], fields: { icon: NAME, sender: "Airly" } }, run = await play(t, go!.pass, { subject }), forget = async () => t.mutation(i.intake.forget, { ...at, id: (await rows(t, "asks"))[0]!._id });
+      return { t, at, ann, run, asset, forget, there: async () => [await stored(t), (await rows(t, "assets")).length, (await rows(t, "runAssets")).length], bodies: () => t.run(async (c) => (await c.db.query("bodies").collect()).map((b) => b.body)) };
+    }
+    test("it goes at once, name and all, when its test is over, and the report stays", async () => {
+      const { t, at, run, forget, there, bodies } = await playing(); await run.checks(); await run.finish(); expect(await there()).toEqual([1, 1, 1]);
+      await forget(); await settle(t); expect(await there()).toEqual([0, 0, 0]);
+      const [body] = await bodies(); expect(body).not.toContain("Sam Smith"); expect(JSON.parse(body!)).toMatchObject({ analysis: { headline: "People can’t find the price" }, setup: { subject: { title: "Our deck", files: [{ name: "File 1.pdf" }], fields: { icon: "File 1.pdf", sender: "Airly" } } } });
+      expect(await t.query(i.runs.get, { ...at, uuid: run.uuid })).toMatchObject({ status: "finished", filesUntil: null, filesGone: Date.now() });
+    });
+    test("and otherwise as soon as its test ends, whichever way it does", async () => {
+      for (const end of ["finish", "stop", "delete"]) {
+        vi.setSystemTime(NOW); const { t, at, run, forget, there } = await playing(); await run.checks(); await forget(); await settle(t); expect(await there(), end).toEqual([1, 1, 1]);
+        if (end === "finish") await run.finish(); else if (end === "delete") await t.mutation(i.runs.remove, { ...at, uuid: run.uuid });
+        else { await t.run(async (c) => { const r = (await c.db.query("runs").first())!; await c.db.patch(r._id, { lease: undefined, leaseUntil: undefined }); }); await t.mutation(i.runs.control, { ...at, uuid: run.uuid, command: "cancel" }); }
+        // A deleted test is over once its runner has let go of it, or with the daily round.
+        await settle(t); if (end === "delete") { await run.finish(); await settle(t); }
+        expect(await there(), end).toEqual([0, 0, 0]);
+      }
+    });
+    test("also from a test the team made of it, once that is over too", async () => {
+      const { t, at, ann, run, asset, forget, there, bodies } = await playing(); await run.checks(); await run.finish();
+      const own = crypto.randomUUID(); await t.mutation(i.runs.create, { ...at, uuid: own, body: body(own, { setup: { mode: "motivation", personas: [{}], subject: { ...deck.subject, files: [{ name: NAME, mime: "application/pdf", size: 9, asset }] } } }), host: "airly.io", visitors: 1, limit: DOLLAR, date: Date.now(), source: "web", place: "cloud" });
+      expect(await there()).toEqual([1, 1, 2]); await forget(); await t.mutation(i.workFiles.round, {}); vi.advanceTimersByTime(1000); await t.finishInProgressScheduledFunctions(); expect(await there()).toEqual([1, 1, 2]);
+      await t.run(async (c) => { const r = (await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", own)).unique())!; await c.db.patch(r._id, { status: "finished", by: ann.user }); });
+      await settle(t); expect(await there()).toEqual([0, 0, 0]); expect((await bodies()).join()).not.toContain("Sam Smith");
+    });
+    test("even when its own test let go of it long before", async () => {
+      const { t, at, run, asset, forget, there, bodies } = await playing(); await run.checks(); await run.finish(); const own = crypto.randomUUID();
+      await t.mutation(i.runs.create, { ...at, uuid: own, body: body(own, { setup: { mode: "motivation", personas: [{}], subject: { ...deck.subject, files: [{ name: NAME, mime: "application/pdf", size: 9, asset }] } } }), host: "airly.io", visitors: 1, limit: DOLLAR, date: Date.now(), source: "web", place: "cloud" });
+      await t.run(async (c) => { const r = (await c.db.query("runs").withIndex("by_uuid", (q) => q.eq("uuid", own)).unique())!; await c.db.patch(r._id, { status: "finished" }); });
+      vi.setSystemTime(NOW + 31 * DAY); await t.mutation(i.workFiles.round, {}); await settle(t); expect(await there()).toEqual([1, 1, 1]);
+      await forget(); await settle(t); expect(await there()).toEqual([0, 0, 0]); expect((await bodies()).join()).not.toContain("Sam Smith");
+    });
+    test("also from a test that began while its request already counted as failed", async () => {
+      const t = start(), { key, at } = await connect(t), { go } = await t.mutation(i.intake.add, want(key, [await sent(t, key, { name: NAME })])), asset = JSON.parse(go!.input).subject.files[0], uuid = crypto.randomUUID();
+      await t.mutation(i.runs.create, { token: go!.pass, team: null, uuid, body: body(uuid, { setup: { mode: "motivation", personas: [{}], subject: { ...deck.subject, files: [{ name: NAME, mime: "application/pdf", size: 9, asset }] } } }), host: "site.com", visitors: 1, limit: DOLLAR, date: Date.now(), source: "api", place: "cloud" });
+      await t.mutation(i.intake.broken, { pass: go!.pass, why: "The answer was lost." }); await t.mutation(i.intake.forget, { ...at, id: (await rows(t, "asks"))[0]!._id }); await settle(t); expect(await stored(t)).toBe(1);
+      await t.mutation(i.runs.control, { ...at, uuid, command: "cancel" }); await settle(t); expect([await stored(t), (await rows(t, "assets")).length]).toEqual([0, 0]);
+    });
+    test("and what it was called by itself after 90 days, when the file itself is long gone", async () => {
+      const { t, run, there, bodies } = await playing(); await run.checks(); await run.finish(); vi.setSystemTime(NOW + 31 * DAY); await t.mutation(i.workFiles.round, {}); expect(await there()).toEqual([0, 0, 0]); expect((await bodies()).join()).toContain("Sam Smith"); vi.setSystemTime(NOW + 91 * DAY);
+      await t.mutation(i.intake.forgetOld, {}); await settle(t); expect((await bodies()).join()).not.toContain("Sam Smith");
+    });
   });
   test("one of a request that didn't start is still there to start it again", async () => {
     const t = start(), { key, at } = await connect(t), { go } = await t.mutation(i.intake.add, want(key, [await sent(t, key)]));

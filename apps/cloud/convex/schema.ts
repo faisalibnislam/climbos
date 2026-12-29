@@ -309,7 +309,7 @@ export default defineSchema({
     /** Where the visitors run. */
     place: v.union(v.literal("cloud"), v.literal("mac")),
     host: v.string(),
-    /** The audit request it plays. Such a test is somebody else's, so it stays out of the team's projects, grades, problems and weekly email. */ asked: v.optional(v.id("asks")), /** Files came with that request. They are a stranger's, so they go 30 days after the test. */ askedFiles: v.optional(v.boolean()),
+    /** The audit request it plays. Such a test is somebody else's, so it stays out of the team's projects, grades, problems and weekly email. */ asked: v.optional(v.id("asks")), /** Files came with that request. They are a stranger's, so they go 30 days after the test. */ askedFiles: v.optional(v.boolean()), /** Whoever asked is forgotten: what they sent goes as soon as the test is over (workFiles.ts). */ forgotten: v.optional(v.boolean()),
     /** Visitors start from this person's saved sign-in for the host. */
     signedIn: v.optional(v.boolean()),
     /** A quick check has three visitors and a one-page answer. */
@@ -458,8 +458,8 @@ export default defineSchema({
 
   /** A file a person uploaded for a test (a PDF, a picture). It belongs to a team; it joins its tests when they start, and is removed after a day if no test took it. */
   assets: defineTable({
-    team: v.id("teams"), file: v.id("_storage"), name: v.string(), mime: v.string(), size: v.number(), by: v.id("users"), at: v.number(), /** Some test uses it. */ linked: v.boolean(),
-  }).index("by_team", ["team"]).index("by_linked_at", ["linked", "at"]).index("by_team_linked", ["team", "linked"]).index("by_file", ["file"]),
+    team: v.id("teams"), file: v.id("_storage"), name: v.string(), mime: v.string(), size: v.number(), by: v.id("users"), at: v.number(), /** Some test uses it. */ linked: v.boolean(), /** It came with an audit request from another website, so it is a stranger’s and never counts as the team’s own upload. */ asked: v.optional(v.boolean()),
+  }).index("by_team", ["team"]).index("by_linked_at", ["linked", "at"]).index("by_team_linked", ["team", "linked", "asked"]).index("by_file", ["file"]),
   /** Which tests use which uploaded file. A file with no test after a day is removed; erasing the last test that uses it removes it too. */
   runAssets: defineTable({ run: v.id("runs"), asset: v.id("assets") }).index("by_run", ["run"]).index("by_asset", ["asset"]),
   /** What Google wrote down of one clip, or of a stretch of a link, so it is never paid for twice (listen.ts). Without a `body`, `run` is listening to it until `until`. */
@@ -628,7 +628,7 @@ export default defineSchema({
   askFiles: defineTable({
     team: v.id("teams"), intake: v.id("intakes"), ref: v.string(), key: v.string(), name: v.string(), mime: v.string(), size: v.number(), /** How often something was sent to the address. */ tries: v.number(),
     until: v.number(), asset: v.optional(v.id("assets")), ask: v.optional(v.id("asks")),
-  }).index("by_ref", ["ref"]).index("by_key", ["key"]).index("by_until", ["until"]).index("by_ask", ["ask"]).index("by_team", ["team"]),
+  }).index("by_ref", ["ref"]).index("by_key", ["key"]).index("by_until", ["until"]).index("by_ask", ["ask"]).index("by_team", ["team"]).index("by_team_ask", ["team", "ask"]),
 
   /** Sign-in for the remote MCP server: apps that registered, codes and tokens. */
   oauthClients: defineTable({ client: v.string(), name: v.string(), redirects: v.array(v.string()), createdAt: v.number() }).index("by_client", ["client"]),

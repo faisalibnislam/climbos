@@ -9,11 +9,13 @@ import { cut } from "./cut";
 import { byKey, dropInput, inputOf } from "./intake";
 import { DAY, fail, HOUR, netOf, randomToken, sha256 } from "./lib";
 import { ASK_FILES, ASK_SIZE, DOCX, mimeOf, PPTX } from "./uploads";
-import { eraseAsset } from "./workFiles";
+import { eraseAsset, forgetFiles } from "./workFiles";
 
 type Row = Doc<"askFiles">;
 const TAKEN = [...new Set(Object.values(ASK_FILES).flatMap((t) => t.mimes))], TRIES = 5, MB = `${ASK_SIZE / 1024 / 1024} MB`;
 const MANY = "That’s a lot of files in a short time. Wait a while, then go on.", GONE = "That file isn’t here. Ask for a new address and send it again.", OTHER = "That file isn’t the kind it says it is.";
+/** How many bytes may wait for a request, for one team with all its connections. A file waits a day at most, and an address an hour. */
+const WAITING = 1_000_000_000;
 
 /** An address for one file. What it may hold is settled now, so whoever gets the address can send nothing else. */
 export const open = internalMutation({
@@ -29,6 +31,8 @@ export const open = internalMutation({
     if (args.ip) await limit(ctx, `askfile:${intake._id}:${netOf(args.ip)}`, 30, DAY, MANY);
     await limit(ctx, `askfile:${intake._id}`, 60, HOUR, MANY);
     await limitDay(ctx, `askfile:${team._id}`, (await ctx.db.query("ledger").withIndex("by_team", (q) => q.eq("team", team._id)).first()) ? 400 : 100, MANY);
+    let waiting = args.size;
+    for await (const f of ctx.db.query("askFiles").withIndex("by_team_ask", (q) => q.eq("team", team._id).eq("ask", undefined))) if ((f.asset || f.until > Date.now()) && (waiting += f.size) > WAITING) fail("slow_down", MANY);
     const secret = randomToken(24), ref = `file_${randomToken(16)}`, until = Date.now() + HOUR;
     await ctx.db.insert("askFiles", { team: team._id, intake: intake._id, ref, key: await sha256(secret), name, mime, size: args.size, tries: 0, until });
     return { id: ref, secret, until };
@@ -52,7 +56,7 @@ export const arrived = internalMutation({
   handler: async (ctx, { key, file }) => {
     const row = await awaited(ctx, key), team = row && (await ctx.db.get(row.team));
     if (!row || !team || team.deletedAt) { await ctx.storage.delete(file); return null; }
-    const asset = await ctx.db.insert("assets", { team: row.team, file, name: row.name, mime: row.mime, size: row.size, by: team.owner, at: Date.now(), linked: false });
+    const asset = await ctx.db.insert("assets", { team: row.team, file, name: row.name, mime: row.mime, size: row.size, by: team.owner, at: Date.now(), linked: false, asked: true });
     await ctx.db.patch(row._id, { asset, until: Date.now() + DAY });
     return { id: row.ref, name: row.name, size: row.size };
   },
@@ -121,9 +125,9 @@ const ofAsk = (ctx: MutationCtx, ask: Id<"asks">) => ctx.db.query("askFiles").wi
 /** Its test has them. From here on they go when that test's files do. */
 export async function handOver(ctx: MutationCtx, ask: Id<"asks">) { for (const f of await ofAsk(ctx, ask)) await ctx.db.delete(f._id); }
 async function erase(ctx: MutationCtx, f: Row) {
-  const asset = f.asset && (await ctx.db.get(f.asset));
-  // A test that was made just before its request ended has it still.
-  if (asset && !(await ctx.db.query("runAssets").withIndex("by_asset", (q) => q.eq("asset", asset._id)).first())) await eraseAsset(ctx, asset);
+  const asset = f.asset && (await ctx.db.get(f.asset)), link = asset && (await ctx.db.query("runAssets").withIndex("by_asset", (q) => q.eq("asset", asset._id)).first());
+  // A test that was made just before its request ended has it still. No request is left to end it with, so it goes when that test is over.
+  if (link) await forgetFiles(ctx, link.run); else if (asset) await eraseAsset(ctx, asset);
   await ctx.db.delete(f._id);
 }
 /** Deletes the files of a request that won't start. */

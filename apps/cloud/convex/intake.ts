@@ -23,6 +23,7 @@ import { letter as gradeOf } from "./schedules";
 import { intakeRules } from "./schema";
 import { technical } from "./search";
 import { linkOf, shareOf } from "./shares";
+import { forgetFiles } from "./workFiles";
 
 type Ctx = QueryCtx | MutationCtx;
 type Ask = Doc<"asks">;
@@ -490,12 +491,14 @@ export const refuse = internalMutation({
     return null;
   },
 });
-/** Forgets who asked and ends their link. The team keeps the report. */
+/** Forgets who asked, with the files they sent, and ends their link. The team keeps the report. */
 async function forgetOne(ctx: MutationCtx, a: Ask) {
   if (a.share) { const s = await ctx.db.query("shares").withIndex("by_token", (q) => q.eq("token", a.share!)).unique(); if (s) await ctx.db.delete(s._id); }
   // What was sent to the team's own services says who asked too. One still waiting to be sent goes unsent.
   for (const d of await ctx.db.query("deliveries").withIndex("by_ask", (q) => q.eq("ask", a._id)).take(500)) await ctx.db.delete(d._id);
   await dropFiles(ctx, a._id);
+  // Its test has them since it began.
+  if (a.run && a.files) await forgetFiles(ctx, a.run);
   await dropInput(ctx, a._id);
   await ctx.db.patch(a._id, { email: undefined, name: undefined, company: undefined, phone: undefined, input: undefined, secret: undefined, once: undefined, share: undefined, forgottenAt: Date.now(), ...(a.state === "confirm_email" || a.state === "waiting_for_approval" ? { state: "refused" as const } : {}) });
 }

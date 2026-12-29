@@ -664,7 +664,7 @@ export const control = internalMutation({
       Object.assign(change, { status: "queued", command: "finish", pause: undefined, attempts: 0, filesUntil: undefined });
     } else if (live) change.command = args.command;
     else if (args.command === "pause") Object.assign(change, { status: "paused", pause: "owner" });
-    else if (args.command === "cancel") Object.assign(change, { status: run.done ? "interrupted" : "failed", pause: undefined, ...untilGone(run) });
+    else if (args.command === "cancel") Object.assign(change, { status: run.done ? "interrupted" : "failed", pause: undefined, ...(await untilGone(ctx, run)) });
     else Object.assign(change, { status: "queued", pause: undefined, command: args.command === "finish" ? "finish" : undefined });
     await ctx.db.patch(run._id, change);
     if (change.status === "queued" && run.place === "cloud") await wakeFor(ctx, [run.subject]);
@@ -774,7 +774,7 @@ export const save = internalMutation({
     if (args.model !== undefined) change.model = args.model.slice(0, 80);
     if (args.status !== undefined) change.status = args.status;
     const over = args.status && ["finished", "failed", "interrupted"].includes(args.status);
-    if (over) Object.assign(change, { lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined, hearing: undefined, ...untilGone(run, now) });
+    if (over) Object.assign(change, { lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined, hearing: undefined, ...(await untilGone(ctx, run, now)) });
     if (over && isRead(run.subject) && args.shown) change.shown = args.shown.slice(0, 200).map((n) => n.slice(0, 200));
     // Every visitor saves every step, and every request to Claude counts on this same row. When only visits changed, its time may lag a moment:
     // whoever follows the test asks for a few seconds more than that anyway.
@@ -1061,7 +1061,7 @@ async function endPage(ctx: MutationCtx, run: Doc<"runs">, why: string, spent: S
   count(spent, { body }, { body });
   await ctx.db.patch(run._id, {
     status, body: undefined, headline: why,
-    lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined, updatedAt: Date.now(), ...untilGone(run),
+    lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined, updatedAt: Date.now(), ...(await untilGone(ctx, run)),
   });
   spent.read += await tellPerson(ctx, { ...run, status, pause: undefined, stage: undefined });
 }
@@ -1192,7 +1192,7 @@ export async function dropLostMacs(ctx: MutationCtx) {
     if (lastPlayed(run) >= before || (run.leaseUntil ?? 0) >= Date.now()) continue;
     const status = run.done ? ("interrupted" as const) : ("failed" as const);
     await changeBody(ctx, run, (old) => JSON.stringify({ ...(JSON.parse(old) as object), status, failure: LOST_MAC }));
-    await ctx.db.patch(run._id, { status, body: undefined, headline: LOST_MAC, lease: undefined, leaseUntil: undefined, updatedAt: Date.now(), ...untilGone(run) });
+    await ctx.db.patch(run._id, { status, body: undefined, headline: LOST_MAC, lease: undefined, leaseUntil: undefined, updatedAt: Date.now(), ...(await untilGone(ctx, run)) });
   }
 }
 

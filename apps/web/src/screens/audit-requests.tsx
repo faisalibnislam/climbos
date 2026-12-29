@@ -39,6 +39,12 @@ function Requests({ can }: { can: boolean }) {
   return <Card note={data.asks.length >= 200 ? "The newest 200 are shown." : undefined}>{data.asks.map((a) => <Request key={a.id} a={a} may={spends(role)} can={can} />)}</Card>;
 }
 
+/** What goes when somebody is forgotten. A file goes later than the rest only while the test still needs it. */
+export function forgetText(a: Pick<Ask, "state" | "files" | "run">) {
+  const waits = a.state === "waiting_for_approval" || a.state === "confirm_email", going = a.run !== null && (a.state === "checking" || a.state === "testing"), what = a.files === 1 ? "The file they sent is" : "The files they sent are";
+  return `Their name and address are deleted now, and their link to the report stops working.${a.files ? ` ${what} deleted ${going ? "as soon as the test has ended" : "too"}.` : ""}${waits ? " The audit is turned down." : " You keep the report."} It can’t be undone.`;
+}
+
 function Request({ a, may, can }: { a: Ask; may: boolean; can: boolean }) {
   const { team } = useApp(), { busy, error, act } = useAct(), [asks, setAsks] = useState<"refuse" | "forget" | null>(null), look = typeLook(a.type as SubjectType), state = STATE[a.state];
   const done = () => refresh("intake.asks"), start = () => void act(async () => { await call("intake.approve", { team, id: a.id }); done(); }), who = [a.name, a.company].filter(Boolean).join(", "), waits = a.state === "waiting_for_approval" || a.state === "confirm_email";
@@ -63,7 +69,7 @@ function Request({ a, may, can }: { a: Ask; may: boolean; can: boolean }) {
       </div>
       {error && <div className="pt-2"><Notice text={error} /></div>}
       <Confirm open={asks === "refuse"} title={`Turn down the audit of ${a.about}?`} text="It won’t run. The person isn’t told by climbOS." actions={[{ title: "Turn down", danger: true, onClick: () => void act(async () => { await call("intake.refuse", { team, id: a.id }); done(); }) }]} onClose={() => setAsks(null)} />
-      <Confirm open={asks === "forget"} title="Forget who asked?" text={`Their name and address are deleted now, and their link to the report stops working.${waits ? " The audit is turned down." : " You keep the report."} It can’t be undone.`} actions={[{ title: "Forget", danger: true, onClick: () => void act(async () => { await call("intake.forget", { team, id: a.id }); done(); }) }]} onClose={() => setAsks(null)} />
+      <Confirm open={asks === "forget"} title="Forget who asked?" text={forgetText(a)} actions={[{ title: "Forget", danger: true, onClick: () => void act(async () => { await call("intake.forget", { team, id: a.id }); done(); }) }]} onClose={() => setAsks(null)} />
     </div>
   );
 }
