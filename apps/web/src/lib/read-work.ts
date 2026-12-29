@@ -79,7 +79,7 @@ function decode(b: Uint8Array): string {
 // ---- Zips and XML
 
 /** The parts of a zip, unpacked one at a time. All of them together may not grow past what one file may hold. */
-function opened(file: Uint8Array) {
+export function opened(file: Uint8Array) {
   const list = zipParts(file) ?? refuse(DAMAGED);
   // The directory can lie, so what comes out is counted too.
   if (list.reduce((sum, p) => sum + p.size, 0) > MOST_UNPACKED) refuse(BIG);
@@ -113,9 +113,9 @@ function opened(file: Uint8Array) {
   };
   return { parts, bytes };
 }
-type Zip = ReturnType<typeof opened>;
+export type Zip = ReturnType<typeof opened>;
 /** An XML document that belongs to no page, or null when it can't be read. One that defines words of its own is never parsed: a few letters of it can stand for gigabytes. */
-function xml(bytes: Uint8Array | string | null): Element | null {
+export function xml(bytes: Uint8Array | string | null): Element | null {
   if (!bytes) return null;
   let text = (typeof bytes === "string" ? bytes : decode(bytes)).replace(/^\uFEFF/, "");
   // The one a file may start with only says what kind it is.
@@ -126,24 +126,24 @@ function xml(bytes: Uint8Array | string | null): Element | null {
   return doc.getElementsByTagName("parsererror").length ? null : doc.documentElement;
 }
 /** A name without the letters its file puts in front of it, which differ from writer to writer. */
-const nameOf = (e: Element) => e.localName.replace(/^.*:/, "");
-const attr = (e: Element | undefined, name: string) => { for (const a of e?.attributes ?? []) if (a.name.replace(/^.*:/, "") === name) return a.value; return ""; };
+export const nameOf = (e: Element) => e.localName.replace(/^.*:/, "");
+export const attr = (e: Element | undefined, name: string) => { for (const a of e?.attributes ?? []) if (a.name.replace(/^.*:/, "") === name) return a.value; return ""; };
 const all = (e: Element, name: string): Element[] => [...e.getElementsByTagName("*")].filter((c) => nameOf(c) === name);
 
 // ---- Word
 
 // What Word draws two ways is read once, the newer way.
-const inner = (e: Element): Element[] => [...e.children].flatMap((c) => { if (nameOf(c) !== "AlternateContent") return [c]; const one = [...c.children].find((x) => nameOf(x) === "Choice") ?? c.children[0]; return one ? inner(one) : []; });
-const kid = (e: Element | undefined, ...path: string[]) => path.reduce<Element | undefined>((at, name) => at && inner(at).find((c) => nameOf(c) === name), e);
+export const inner = (e: Element): Element[] => [...e.children].flatMap((c) => { if (nameOf(c) !== "AlternateContent") return [c]; const one = [...c.children].find((x) => nameOf(x) === "Choice") ?? c.children[0]; return one ? inner(one) : []; });
+export const kid = (e: Element | undefined, ...path: string[]) => path.reduce<Element | undefined>((at, name) => at && inner(at).find((c) => nameOf(c) === name), e);
 /** Text that was deleted, moved away, hidden or is only a code isn't on the page. A box of text is read after its paragraph. */
-const UNSAID = new Set(["pPr", "rPr", "del", "moveFrom", "delText", "instrText", "delInstrText", "rt", "drawing", "pict", "object", "footnoteRef", "endnoteRef", "sectPr", "sdtPr", "sdtEndPr", "tblPr", "tblGrid", "trPr", "tcPr"]);
-const hidden = (r: Element) => { const v = kid(r, "rPr", "vanish"); return Boolean(v) && !["0", "false", "off"].includes(attr(v, "val")); };
+export const UNSAID = new Set(["pPr", "rPr", "del", "moveFrom", "delText", "instrText", "delInstrText", "rt", "drawing", "pict", "object", "footnoteRef", "endnoteRef", "sectPr", "sdtPr", "sdtEndPr", "tblPr", "tblGrid", "trPr", "tcPr"]);
+export const hidden = (r: Element) => { const v = kid(r, "rPr", "vanish"); return Boolean(v) && !["0", "false", "off"].includes(attr(v, "val")); };
 /** A symbol is written as a number in a font. One that only means something in that font is shown as a dot. */
 function symbol(e: Element): string {
   const code = parseInt(attr(e, "char"), 16);
   return !(code >= 0x20 && code <= 0x10ffff) || (code >= 0xd800 && code <= 0xdfff) ? "" : code >= 0xe000 && code <= 0xf8ff ? "•" : String.fromCodePoint(code);
 }
-function said(e: Element): string {
+export function said(e: Element): string {
   let s = "";
   for (const c of inner(e)) {
     const n = nameOf(c);
@@ -424,7 +424,7 @@ async function pdfWork(bytes: Uint8Array, worker: Worker | null, progress?: (sha
     if (worker) setTimeout(() => { own?.destroy(); worker.terminate(); }, 100);
   }
 }
-async function pdfOf(bytes: Uint8Array, progress?: (share: number) => void): Promise<{ text: string; wordless: number }> {
+export async function pdfOf(bytes: Uint8Array, progress?: (share: number) => void): Promise<{ text: string; wordless: number }> {
   let worker: Worker | null = null;
   try { worker = new Worker(new URL("./pdf.worker.ts", import.meta.url), { type: "module" }); } catch { /* read by the page itself */ }
   try { return await pdfWork(bytes, worker, progress); } catch (e) { if (!(e instanceof NoWorker)) throw e; }

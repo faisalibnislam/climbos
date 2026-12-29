@@ -36,7 +36,8 @@ export type Repeat = "once" | "week" | "month" | "update";
 /** A file of a test about something other than a website. It uploads as soon as it is added; `id` is the upload once it has arrived. */
 export type DraftFile = { key: string; name: string; mime: string; size: number; /** 0 to 1. */ progress: number; id?: string; /** Why it didn't upload, in plain words. */ error?: string; /** Refused before uploading: it can only be removed. */ refused?: boolean;
   /** Being looked at before it uploads: a video's length, a picture's size. */ looking?: boolean; /** A picture's width and height, once read. */ pixels?: [number, number]; /** Something to know about it that doesn't stop the test. */ note?: string; /** Added as the profile's picture, not as a post. */ own?: true; /** Added as a listing’s icon, not as a screenshot. */ icon?: true;
-  /** An email of a sequence: its subject line, which only an .html file’s can be typed, and the address it says it is from. Missing until it was read here. */ subject?: string; from?: string };
+  /** An email of a sequence: its subject line, which only an .html file’s can be typed, and the address it says it is from. Missing until it was read here. */ subject?: string; from?: string;
+  /** The lines of a Word file, a deck or a PDF that have a blank such as [Company Name] (lib/file-lines.ts), or null when only the test server can read it. */ lines?: string[] | null; /** Being read for them now. */ reading?: true };
 /** What a test is about when it isn't a website. The brand's website stays in `address`. */
 export type DraftSubject = { type: Exclude<SubjectType, "website">; title: string; text: string; files: DraftFile[];
   /** An email's other parts, such as its sender and preview text. */ fields?: Record<string, string>; /** The web version of an email, fetched when it starts. */ link?: string;
@@ -48,7 +49,7 @@ export type Draft = Pick<Setup, "mode" | "task" | "devices" | "ready"> & { addre
   /** Two or more groups make an audience test, one test each. Empty means just `set`. */ sets: string[]; /** Visitors for one audience, when it differs from `count`. */ counts: Record<string, number>;
   /** The project a typed test is kept in, once chosen: a website, a project's key, or a new name. Without one, New test chooses (lib/home.ts). */ project?: string;
   /** Who was chosen for each type, so another type starts with people who fit it. */ picked?: Partial<Record<SubjectType, { set: string; sets: string[] }>>;
-  /** What fills the blanks of a mass email, as far as the person says it themselves. */ blanks?: { off?: boolean; all: Record<string, string> };
+  /** What fills the blanks of a mass email or a document, as far as the person says it themselves. */ blanks?: { off?: boolean; all: Record<string, string> };
   /** The type of test shown. None is a website test. */ type?: SubjectType;
   /** What a test of another type is about, such as a page. Kept while Website is shown, so nothing typed is lost. */ subject?: DraftSubject;
   /** What was typed for the other types, one each, put aside while `subject` is shown. */ others?: Partial<Record<DraftSubject["type"], DraftSubject>>;

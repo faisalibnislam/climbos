@@ -7,9 +7,10 @@ import { MAC_SINCE } from "@climbos/cloud/reads";
  * and cold emails, `ads` by those that play search ads, `social` by those that play social ads, posts, banners, profiles and prototypes, `docs` by those that play the document tests,
  * `more` by those that play sequences, product emails, app listings, videos, AI answers, brand voices, support replies and translated pages,
  * `reads` by those that play what is met part by part (writing, video and sound, quick looks, ideas and shelves) and versions of it one after another, `battle` by those that play a Competitor Battle,
+ * `fileBlanks` by those that fill in the blanks of a Word file or a deck for each reader; an older one shows them as they are,
  * `screenReader` by those that play people who use a screen reader, `confirm` by those that play the second group that confirms findings.
  */
-export type MacInfo = { version?: string; pages?: boolean; emails?: boolean; ads?: boolean; social?: boolean; docs?: boolean; more?: boolean; screenReader?: boolean; confirm?: boolean; panels?: boolean; reads?: boolean; battle?: boolean; carriesOn?: boolean; /** The name this Mac made up for itself. */ mac?: string } | null | undefined;
+export type MacInfo = { version?: string; pages?: boolean; emails?: boolean; ads?: boolean; social?: boolean; docs?: boolean; more?: boolean; screenReader?: boolean; confirm?: boolean; panels?: boolean; reads?: boolean; battle?: boolean; fileBlanks?: boolean; carriesOn?: boolean; /** The name this Mac made up for itself. */ mac?: string } | null | undefined;
 /** Whether the Mac app plays Page tests, on this Mac or with a chat app. Only its own word counts: missing, older or still asking is no. */
 export const macPlaysPages = (info: MacInfo) => info?.pages === true;
 /** Whether the Mac app plays newsletter and cold email tests, in the same way. */
@@ -26,6 +27,8 @@ export const macPlaysMore = (info: MacInfo) => info?.more === true;
 export const macPlaysReads = (info: MacInfo) => info?.reads === true;
 /** Whether the Mac app plays a Competitor Battle, in the same way. No chat app can: a buyer needs a tool it doesn't have. New test asks this once it has a form for battles. */
 export const macPlaysBattles = (info: MacInfo) => info?.battle === true;
+/** Whether the Mac app fills in the blanks of a Word file or a deck, in the same way. */
+export const macFillsFiles = (info: MacInfo) => info?.fileBlanks === true;
 /** Why the Mac app can't play these people, or null: an older one shows someone who uses a screen reader the page as a picture. */
 export const macUnheard = (info: MacInfo, people: Persona[]) => (info?.screenReader !== true && people.some((p) => p.need === "screenReader") ? "Update the climbOS app to play people who use a screen reader here." : null);
 /** What the Mac app said it plays, as every way to start a test on it passes on. The server refuses what is missing. */

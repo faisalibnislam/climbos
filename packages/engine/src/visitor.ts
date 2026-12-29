@@ -1,6 +1,6 @@
 // Plays one visitor from the first screen to the closing questions.
 import { ClaudeError } from "./claude.ts";
-import { workplace } from "./blanks.ts";
+import { takesBlanks, workplace } from "./blanks.ts";
 import { busyNow, buyerNo, CHOICES, chooseNow, choiceOf, decided, FRESH, hadEnough, listed, meant, namesOf, namesOnly, neverOpened, nothingRead, notListed, onYourList, openedBy, placed, searchOver, SECOND_LOOK, siteAt, type Choice, type OpenSite } from "./battle.ts";
 import { type Block, type Brain, type Message, declined, unreadable } from "./claude.ts";
 import { localeOf } from "./locale.ts";
@@ -202,12 +202,12 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
   // A visit cut short by a restart begins again: its browser is gone.
   const visit: Visit = { ...start, steps: [], leaveReason: "not_leaving", interview: undefined, chose: undefined, reachedAt: undefined, onScreen: undefined, patienceLeft: 100, status: { browsing: {} } };
   const p = visit.persona, kind = kindOf(t.setup), place = kind.place ?? kind.noun, own = speaksOwn(t.setup, p), locale = own ? localeOf(p) : undefined;
-  // Only a kind with a look or a version per reader says so, so a website or page browser is opened exactly as before.
+  // Only a kind with a look or a version per reader says so, so a website's browser is opened exactly as before. One whose blanks are filled in has a version per reader too.
   const { battle } = t.setup, sites = battle && placed(t.sites ?? battle.sites, buyerNo(visit));
   // The list has no addresses then, and nobody is told of any.
   const bare = !!sites && namesOnly(sites), study = bare ? kind.study.replace("a name and an address for each", "a name for each") : kind.study;
-  const seenAs = { ...(kind.dark ? { dark: prefersDark(p) } : {}), ...(kind.rotates ? { reader: p.id } : {}), ...(sites ? { sites } : {}) };
-  const b = await (kind.dark || kind.rotates || sites ? t.browsers(visit.device, p.need, t.signal, locale, seenAs) : t.browsers(visit.device, p.need, t.signal, locale));
+  const told = kind.rotates || takesBlanks(kind.type), seenAs = { ...(kind.dark ? { dark: prefersDark(p) } : {}), ...(told ? { reader: p.id } : {}), ...(sites ? { sites } : {}) };
+  const b = await (kind.dark || told || sites ? t.browsers(visit.device, p.need, t.signal, locale, seenAs) : t.browsers(visit.device, p.need, t.signal, locale));
   const show = () => t.update(structuredClone(visit));
   try {
     show();

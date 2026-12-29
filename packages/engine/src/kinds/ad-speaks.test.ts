@@ -188,7 +188,7 @@ describe("the analyst of a search ad", () => {
   });
 });
 
-describe("the browser is told which searcher it is for", () => {
+describe("the browser is told who it is for", () => {
   /** The arguments the browser factory was called with. */
   const opened = async (subject?: E.Subject) => {
     const calls: unknown[][] = [];
@@ -196,13 +196,13 @@ describe("the browser is told which searcher it is for", () => {
       browsers: async (...args: unknown[]) => { calls.push(args); throw new Error("no browser"); } }).catch(() => {});
     return calls[0]!;
   };
-  it("only for a kind whose readers each see their own version", async () => {
+  it("only for a kind whose readers each see their own version, or have its blanks filled in for them", async () => {
     const adArgs = await opened(fullAd);
     expect(adArgs).toHaveLength(5);
     expect(adArgs[4]).toEqual({ reader: start.persona.id });
-    expect((await opened({ type: "newsletter", title: "Hi", files: [], fields: {} }))[4]).toEqual({ dark: E.prefersDark(start.persona) });
+    expect((await opened({ type: "newsletter", title: "Hi", files: [], fields: {} }))[4]).toEqual({ dark: E.prefersDark(start.persona), reader: start.persona.id });
     expect(await opened()).toHaveLength(4);
-    expect(await opened({ type: "page", title: "Hi", files: [], fields: {} })).toHaveLength(4);
+    expect((await opened({ type: "page", title: "Hi", files: [], fields: {} }))[4]).toEqual({ reader: start.persona.id });
   });
 });
 

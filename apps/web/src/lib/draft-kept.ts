@@ -24,7 +24,8 @@ export function keepDraft(user: string, team: string, link: string, d: Draft) {
 }
 /** A file climbOS doesn't have. The browser forgets a chosen file with the page, so only the person can choose it again. */
 function fileAgain(f: DraftFile, old: boolean): DraftFile {
-  if (f.refused || (f.id && !old)) return f;
+  // One that was being read for its blanks is read on the test server.
+  if (f.refused || (f.id && !old)) { const { reading: _, ...known } = f; return known; }
   return { key: f.key, name: f.name, mime: f.mime, size: f.size, progress: 0, refused: true, error: `Choose this file again. ${f.id ? "It was kept for a day." : "It hadn’t arrived when the page was loaded again."}` };
 }
 /** The form as it was when the page was loaded again, and the link it was opened with. */

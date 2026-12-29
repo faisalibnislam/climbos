@@ -88,14 +88,14 @@ describe("some readers read in dark mode", () => {
     await E.playVisit({ ...run.visits[0]!, persona, steps: [] }, { setup, brain, browsers, signal, save: async () => {}, update: () => {} });
     return calls[0]!;
   };
-  it("a newsletter's browser is asked for the reader's own look", async () => {
+  it("a newsletter's browser is asked for the reader's own look and copy", async () => {
     const people = run.visits.map((v) => v.persona);
     // Both looks occur among the examples, so the test can't pass by always saying one.
     expect(new Set(people.map(E.prefersDark)).size).toBe(2);
     for (const p of people) {
       const args = await opened({ ...run.setup, subject }, p);
       expect(args).toHaveLength(5);
-      expect(args[4]).toEqual({ dark: E.prefersDark(p) });
+      expect(args[4]).toEqual({ dark: E.prefersDark(p), reader: p.id });
     }
   });
   it("a website's browser gets the four arguments it always got", async () => {

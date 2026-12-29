@@ -2,11 +2,13 @@
 // A Page or email test's files upload as soon as they are added: a place to put each one, the file itself with its progress, then the cloud keeps it for the team.
 // Uploads keep going while the person looks at other pages. Each change goes into the draft, and the New test page listens.
 export { stopUploads } from "./upload-stop";
+import { DOCX, PDF, PPTX, takesBlanks } from "@climbos/engine";
 import { look, looks } from "@/lib/look";
 import { whenStopped } from "./upload-stop";
 import { useEffect } from "react";
 import { call } from "@/lib/call";
 import { draft, type DraftFile, type DraftSubject, type TeamId } from "@/screens/app";
+import { hasDocForm } from "@/lib/doc-draft";
 import { versionsOf, withVersion } from "@/lib/social-draft";
 import { refuseFile } from "@/lib/test-types";
 import { mimeOf as mimeByName } from "@climbos/cloud/uploads";
@@ -79,6 +81,13 @@ async function send(team: TeamId, key: string, job: Job) {
   }
 }
 
+/** Whether a file can have blanks that New test lists. An email's own file is read by its form. */
+const hasBlanks = (type: DraftSubject["type"], mime: string) => hasDocForm(type) && takesBlanks(type) && [DOCX, PPTX, PDF].includes(mime);
+/** Finds the blanks of a file while it uploads. A file whose blanks can't be read here is left to the test server. */
+async function findBlanks(key: string, file: File) {
+  const lines = await import("./file-lines").then(({ linesOf }) => linesOf(file)).catch(() => null);
+  patch(key, { lines, reading: undefined });
+}
 /** Looks at a file first when its type asks for it, then sends it. */
 async function begin(team: TeamId, key: string, job: Job, type: DraftSubject["type"], mime: string, replaces = false) {
   if (looks(type, mime)) {
@@ -122,14 +131,14 @@ export function addFiles(team: TeamId, given: File[], into: Into = {}) {
   const added = files.map((file) => {
     const mime = mimeOf(file), error = into.icon && kept.length ? "A listing has one icon. Remove the other one first." : (refuseFile(file, into.avatar ? 0 : kept.length + beside, s.type, kept) ?? undefined);
     if (!error) kept.push(mime);
-    const row: DraftFile = { key: `${Date.now()}-${Math.random().toString(36).slice(2)}`, name: file.name, mime, size: file.size, progress: 0, ...(into.avatar ? { own: true as const } : {}), ...(into.icon ? { icon: true as const } : {}), ...(error ? { error, refused: true } : looks(s.type, mime) ? { looking: true } : {}) };
+    const row: DraftFile = { key: `${Date.now()}-${Math.random().toString(36).slice(2)}`, name: file.name, mime, size: file.size, progress: 0, ...(into.avatar ? { own: true as const } : {}), ...(into.icon ? { icon: true as const } : {}), ...(error ? { error, refused: true } : looks(s.type, mime) ? { looking: true } : hasBlanks(s.type, mime) ? { reading: true as const } : {}) };
     return { row, file };
   });
   const rows = added.map((a) => a.row);
   if (n === undefined) patchFiles((old) => [...old, ...rows]);
   else { draft.now = { ...draft.now, versions: withVersion(draft.now, s.type, n, (v) => ({ ...v, files: [...v.files, ...rows] })) }; listeners.forEach((l) => l()); }
   if (into.avatar && rows[0] && !good) useAsPicture(rows[0].key);
-  for (const { row, file } of added) if (!row.refused) { const job: Job = { file, cancelled: false }; jobs.set(row.key, job); void begin(team, row.key, job, s.type, row.mime, good); }
+  for (const { row, file } of added) if (!row.refused) { const job: Job = { file, cancelled: false }; jobs.set(row.key, job); void begin(team, row.key, job, s.type, row.mime, good); if (row.reading) void findBlanks(row.key, file); }
 }
 /** Takes an added version away, and stops what it was still uploading. */
 export function dropVersion(n: number) {

@@ -337,6 +337,13 @@ describe("the sender's own blanks get words before anyone reads them (E3)", () =
     expect((await start(good, { fills: { off: true } })).asked).toBe(0);
     expect((await start({ each: "no" })).fills).toBeUndefined();
   });
+  it("a browser is told who is reading whatever is filled in for each reader, and a website's isn't", async () => {
+    for (const [type, told] of [["coldEmail", true], ["proposal", true], ["deck", true], ["website", false]] as const) {
+      const looks: unknown[] = [], browsers = browserOf();
+      await played(setup(type === "website" ? {} : { subject: { ...mail("coldEmail"), type } as E.Subject }), [{ action: "leave", leave_reason: "satisfied" }], (async (...a: unknown[]) => { looks.push(a[4]); return await (browsers as Any)(...a); }) as Any);
+      expect([type, looks.map((l) => typeof (l as Any)?.reader === "string")]).toEqual([type, [told]]);
+    }
+  });
   it("the writer is told which blanks were filled and which weren't", async () => {
     const run = structuredClone(base); run.setup = setup({ subject: mail("coldEmail"), fills: { found: [blank("{{first_name}}", "first"), blank("{{icebreaker}}")] } });
     const brain = new Fake(() => says(written()));
