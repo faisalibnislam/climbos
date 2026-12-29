@@ -9,6 +9,8 @@ export type Art = "key" | "people" | "words" | "drop" | "week" | "search" | "cre
 /** Text from people or from a report: escaped, with its line breaks kept. */
 export const p = (s: string, look = "") => `<p style="margin:0 0 18px;font:17px/27px ${SANS};color:#2b2f28;${look}">${esc(s).replace(/\n/g, "<br>")}</p>`;
 export const small = (s: string) => p(s, `font-size:14px;line-height:21px;color:${SOFT};`);
+/** Quiet words that end in a link. */
+export const smallLink = (words: string, label: string, href: string) => `<p style="margin:0 0 18px;font:14px/21px ${SANS};color:${SOFT}">${esc(words)} <a href="${esc(href)}" style="color:${INK}">${esc(label)}</a></p>`;
 export const button = (label: string, href: string, color = INK, words = "#ffffff") => `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 26px"><tr><td bgcolor="${color}" style="background:${color};border-radius:8px"><a href="${esc(href)}" style="display:inline-block;padding:15px 26px;font:600 16px/20px ${SANS};color:${words};text-decoration:none">${esc(label)}</a></td></tr></table>`;
 /** A code to type, large enough to read across a desk. */
 export const code = (c: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 24px"><tr><td align="center" bgcolor="#eef9dd" style="background:#eef9dd;border-radius:10px;padding:24px 10px;font:600 40px/46px 'SF Mono',Menlo,Consolas,monospace;letter-spacing:10px;color:${INK}">${esc(c)}</td></tr></table>`;

@@ -8,7 +8,7 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx } fro
 import { member, note, proved } from "./access";
 import { products, selling } from "./credits";
 import { env, fail, MINUTE } from "./lib";
-import { button, letter, p, small } from "./letters";
+import { button, letter, p, smallLink } from "./letters";
 import { send } from "./mail";
 import { CREDIT, DOLLAR, saysCredits, sold } from "./money";
 import { raise, settled } from "./alerts";
@@ -102,7 +102,7 @@ export const trouble = internalMutation({
   handler: async (ctx, args) => {
     const team = await patch(ctx, args.team, { problem: args.problem, payUrl: args.payUrl, waitUntil: undefined }), person = team?.topUp && (await ctx.db.get(team.topUp.by));
     if (team) await raise(ctx, { kind: "payment", key: `payment:${args.team}:${team.topUp?.order ?? dayOf(Date.now())}`, team: args.team, text: `Automatic top-up failed: ${args.problem}` });
-    if (team && person) await send(ctx, person.email, "climbOS couldn’t top up your credit", `${args.problem}\n\n${args.payUrl ? `Pay for it here: ${args.payUrl}\n\n` : ""}Automatic top-up for ${team.name} waits until you try again: ${page()}`, { html: letter({ title: "We couldn’t top up your credit", art: "credit", peek: args.problem, body: p(args.problem) + p(`Automatic top-up for ${team.name} waits until you try again.`) + (args.payUrl ? button("Pay for it", args.payUrl) : "") + (args.payUrl ? small(`Or open your credit page: ${page()}`) : button("Try again", page())) }) });
+    if (team && person) await send(ctx, person.email, "climbOS couldn’t top up your credit", `${args.problem}\n\n${args.payUrl ? `Pay for it here: ${args.payUrl}\n\n` : ""}Automatic top-up for ${team.name} waits until you try again: ${page()}`, { html: letter({ title: "We couldn’t top up your credit", art: "credit", peek: args.problem, body: p(args.problem) + p(`Automatic top-up for ${team.name} waits until you try again.`) + (args.payUrl ? button("Pay for it", args.payUrl) : "") + (args.payUrl ? smallLink("Or open your", "credit page", page()) : button("Try again", page())) }) });
   },
 });
 /** Polar says an order was paid. */

@@ -13,7 +13,7 @@ import { folderOf } from "./folders";
 import { checkUrl } from "./hooks";
 import { DAY, fail, HOUR, normHost, randomToken } from "./lib";
 import { needsAddress } from "./named";
-import { button, letter as mailOf, p, small } from "./letters";
+import { button, letter as mailOf, p, small, smallLink } from "./letters";
 import { send } from "./mail";
 import { DOLLAR, saysCredits } from "./money";
 import { AGENT, begin, changed, letter, lookAt, MOST, points, readPage, shown, site } from "./schedules";
@@ -232,7 +232,7 @@ export const write = internalMutation({
     await ctx.db.patch(run._id, { note });
     await ctx.db.patch(s._id, { watch: { ...s.watch, note, noteAt: run.date } });
     await tell(ctx, s, before ? `${s.watch.name} this month` : `${s.watch.name}’s first test is ready`,
-      `${note}\n\nThe report: ${site()}/app/tests/${run.uuid}\n\nSeen one of their newsletters or ads this month? Add it: ${pageOf(s._id)}\n\nSimulated visitors are good at finding problems. They don’t predict sales.`, { said: note, label: "Read the report", href: `${site()}/app/tests/${run.uuid}`, more: small("Simulated visitors are good at finding problems. They don’t predict sales.") + small(`Seen one of their newsletters or ads this month? Add it: ${pageOf(s._id)}`) });
+      `${note}\n\nThe report: ${site()}/app/tests/${run.uuid}\n\nSeen one of their newsletters or ads this month? Add it: ${pageOf(s._id)}\n\nSimulated visitors are good at finding problems. They don’t predict sales.`, { said: note, label: "Read the report", href: `${site()}/app/tests/${run.uuid}`, more: small("Simulated visitors are good at finding problems. They don’t predict sales.") + smallLink("Seen one of their newsletters or ads this month?", "Add it", pageOf(s._id)) });
     return null;
   },
 });
