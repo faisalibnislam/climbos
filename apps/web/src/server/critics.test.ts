@@ -20,7 +20,7 @@ const fake: Record<string, (a: Any) => unknown> = {
   "reviews.stop": (a) => { Object.assign(db.row!, { status: "stopped", error: a.error }); return null; }, "reviews.refuse": (a) => { Object.assign(db.row!, { status: "stopped", error: a.error }); return null; }, "reviews.without": () => { db.row!.seats = db.row!.takes.map((t: Any) => t.critic); return null; },
 };
 vi.mock("./cloud", () => { class CloudError extends Error { constructor(public code: string, message: string) { super(message); } } return { CloudError, env: (n: string) => (n === "RENDER_SECRET" ? "render" : "http://runner.invalid"), site: () => "https://climbos.test", cloud: async (fn: string, args: Any) => { db.calls.push([fn, args]); if (!fake[fn]) throw new CloudError("server", `${fn} isn't asked`); return structuredClone(await fake[fn](args)); } }; });
-const TEXT = "Warm jackets for walkers. From $89.", point = (critic: string) => ({ kind: "change", title: `By ${critic}`, why: "w", do: "d", quote: "Warm jackets for walkers", screen: "" });
+const TEXT = "Warm jackets for walkers. From $89.", point = (critic: string) => ({ kind: "change", title: `By ${critic}`, why: "w", do: "d", quote: "Warm jackets for walkers", screen: "", where: "", against: { rival: "", quote: "" } });
 /** The gateway's place: says who asked for what, and answers as each critic or the chair would. */
 vi.mock("./people", async (original) => ({ ...(await original<object>()), gateway: (_: string, __: string, act: Any) => ({ send: async (r: Any) => {
   const words = JSON.stringify(r.messages), n = db.sent.push({ act, job: r.job, model: r.model, words }), bad = db.fail?.(n);
@@ -118,4 +118,58 @@ describe("the business brief", () => {
     db.brief = brief; await begin({ project: "Shop" }); expect(stored().brief).toBe("What you sell: Jackets");
   });
   test("comes from the backend and never from the page that asks", async () => { await begin({ ask: { kind: "text", form: "ad", text: TEXT, brief: "Made up" } }); expect(stored()).not.toHaveProperty("brief"); });
+});
+
+describe("rivals, more pages and pictures", () => {
+  type Sent = { url?: string; also?: { url: string; rival?: boolean }[] };
+  const PAGE = { url: "https://shop.example/", title: "Jackets", text: TEXT, shots: [{ id: "S1", device: "desktop", at: "top", jpeg: Buffer.from("pic").toString("base64") }] }, looks: Sent[] = [];
+  let answer: (a: Sent) => Any, png: Buffer, up: Any[];
+  beforeEach(async () => {
+    looks.length = 0; up = []; png = await (await import("sharp")).default({ create: { width: 3000, height: 1000, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
+    answer = (a) => ({ ...(a.url ? PAGE : {}), ...(a.also ? { also: a.also.map((x) => (x.url.includes("gone") ? { asked: x.url, error: "The server answered with error 404." } : { asked: x.url, url: x.url, title: "T", text: x.rival ? "Coats for every walk. From $149." : "Prices from $89.", jpeg: Buffer.from("pic").toString("base64") })) } : {}) });
+    vi.stubGlobal("fetch", async (url: string, o: Any = {}) => {
+      if (url === "http://runner.invalid/look") { const a = JSON.parse(o.body) as Sent; looks.push(a); const r = answer(a); return Response.json(r, { status: r.error ? 400 : 200 }); }
+      if (url === "https://store.invalid/up") { up.push(o); return Response.json({ storageId: `file${up.length}` }); }
+      if (url.startsWith("https://store.invalid/U")) return new Response(new Uint8Array(png));
+      if (url.startsWith("https://store.invalid/")) return new Response("pic");
+      throw new Error(`Nothing may be asked of ${url}`);
+    });
+  });
+  const stored = () => JSON.parse(db.row!.ask) as Any, material = () => JSON.parse(db.row!.material) as Any, page = (x: Any = {}) => ({ ask: { kind: "page", url: "shop.example", ...x } });
+  test("they are read with the page, at once and in one request, and everybody gets them", async () => {
+    await begin(page({ pages: ["shop.example/prices", " "], rivals: ["ridge.example", "https://gone.example/"] })); expect(stored()).toMatchObject({ pages: ["https://shop.example/prices"], rivals: ["https://ridge.example", "https://gone.example/"] }); await run();
+    expect(looks).toEqual([{ url: "https://shop.example", also: [{ url: "https://shop.example/prices" }, { url: "https://ridge.example", rival: true }, { url: "https://gone.example/", rival: true }] }]);
+    expect(db.row).toMatchObject({ status: "done", shots: ["S1", "S2", "R1"] }); expect(material()).toMatchObject({ pages: [{ id: "P2" }], rivals: [{ id: "R1" }], missed: [{ url: "https://gone.example/", rival: true }] }); for (const s of db.sent.slice(0, 2)) expect(s.words).toContain("Coats for every walk");
+  });
+  test("a second try reads nothing again, and has every screen", async () => {
+    db.fail = () => new Error("bug"); await begin(page({ rivals: ["ridge.example"] })); await run(); expect(db.row!.status).toBe("stopped"); db.fail = null; await custom["critics.again"](ask, { team, uuid: UUID } as never); await run();
+    expect(looks).toHaveLength(1); expect(db.row!.status).toBe("done"); expect(db.sent.at(-2)!.words.match(/"type":"image"/g)).toHaveLength(2);
+  });
+  test("a page alone is asked for as before", async () => { await begin(page()); await run(); expect(looks).toEqual([{ url: "https://shop.example" }]); expect(material()).toEqual({ title: "Jackets", url: "https://shop.example/", text: TEXT, shots: [{ id: "S1", device: "desktop", at: "top" }] }); });
+  test("a runner that knows nothing of them yet costs only them", async () => {
+    answer = (a) => (a.url ? PAGE : { error: { code: "invalid", message: "That isn’t a web address." } }); await begin(page({ rivals: ["ridge.example"] })); await run(); expect(db.row!.status).toBe("done"); expect(material().missed).toEqual([{ url: "https://ridge.example", why: "climbOS couldn’t read it this time.", rival: true }]);
+    await begin({ uuid: `${UUID.slice(0, -1)}2`, ask: { kind: "text", form: "ad", text: TEXT, leadsTo: "shop.example/a" } }); await run(); expect(db.row!.status).toBe("done"); expect(material()).toMatchObject({ text: TEXT, missed: [{ url: "https://shop.example/a" }] });
+  });
+  test("when the reader itself is busy nobody is asked and nothing is paid", async () => { answer = () => ({ error: { code: "busy", message: "climbOS is reading other pages. Try again in a minute." } }); await begin({ ask: { kind: "text", form: "ad", text: TEXT, rivals: ["ridge.example"] } }); await run(); expect(db.row).toMatchObject({ status: "stopped", error: "climbOS is reading other pages. Try again in a minute." }); expect(db.sent).toHaveLength(0); });
+  test("a text is read with the page it leads to, and a question with rivals", async () => {
+    await begin({ ask: { kind: "text", form: "ad", text: TEXT, leadsTo: "shop.example/a" } }); await run(); expect(looks).toEqual([{ also: [{ url: "https://shop.example/a" }] }]); expect(material()).toMatchObject({ text: TEXT, pages: [{ id: "P1" }], shots: [{ id: "S1", of: "P1" }] });
+    await begin({ uuid: `${UUID.slice(0, -1)}2`, ask: { kind: "question", question: "Should warm jackets for walkers cost $19?", rivals: ["ridge.example"] } }); await run(); expect(looks[1]).toEqual({ also: [{ url: "https://ridge.example", rival: true }] }); expect(material().rivals).toHaveLength(1);
+  });
+  test("pictures are drawn again as smaller ones, on white, and the runner isn't woken for them", async () => {
+    await begin({ ask: { kind: "picture", form: "ad", text: "" , count: 9 }, pictures: ["a1", "a2"] }); expect(db.calls.find(([f]) => f === "reviews.create")![1]).toMatchObject({ kind: "picture", title: "Ad in pictures", pictures: ["a1", "a2"] }); expect(stored()).toEqual({ kind: "picture", form: "ad", count: 2 });
+    await run(); expect(looks).toEqual([]); expect(db.row!.shots).toEqual(["S1", "S2"]); const sharp = (await import("sharp")).default, first = sharp(Buffer.from(up[0].body)), { format, width } = await first.metadata(), { dominant } = await first.stats(); expect([format, width]).toEqual(["jpeg", 1568]); expect(dominant.r).toBeGreaterThan(240);
+    expect(db.sent[0]!.act.label).toBe("Reviewed an ad with 2 critics"); expect(db.sent[0]!.words).toContain("Picture S1");
+  });
+  test("a file that is no picture says which one", async () => { png = Buffer.from("no"); await begin({ ask: { kind: "picture", form: "post" }, pictures: ["a1"] }); await run(); expect(db.row!.error).toBe("Picture 1 can’t be opened. Save it as a PNG, JPEG or WebP and start again."); });
+  test("what is asked for is checked before anything is kept", async () => {
+    const no = async (x: Any) => { const r = await said(begin(x)); expect([x, db.row]).toEqual([x, null]); return r; }, many = (n: number) => Array.from({ length: n }, (_, k) => `r${k}.example`);
+    expect(await no(page({ pages: Array.from({ length: 5 }, (_, k) => `shop.example/${k}`) }))).toBe("Add up to 4 more pages."); expect(await no(page({ rivals: many(4) }))).toBe("Add up to 3 rivals."); expect(await no(page({ pages: ["other.example/a"] }))).toBe("other.example/a isn’t on shop.example. Add pages of the same website.");
+    expect(await no(page({ rivals: ["www.shop.example/b"] }))).toBe("shop.example is the website under review. Add a rival’s address."); expect(await no(page({ rivals: ["nothing"] }))).toBe("“nothing” isn’t a web address."); expect(await no(page({ rivals: ["10.0.0.1"] }))).toMatch(/your own computer or network/);
+    expect(await no({ ask: { kind: "picture", form: "ad" } })).toBe("Add a picture to review."); expect(await no({ ask: { kind: "picture", form: "ad" }, pictures: ["1", "2", "3", "4", "5"] })).toBe("Add up to 4 pictures."); expect(await no({ ask: { kind: "text", form: "ad", text: TEXT }, pictures: ["1"] })).toBe("Pictures are a review of their own.");
+  });
+  test("the same address twice counts once, and the page itself isn't added to itself", async () => { await begin(page({ pages: ["shop.example/", "shop.example/a", "https://shop.example/a#top"], rivals: ["ridge.example", "www.ridge.example/"] })); expect(stored()).toMatchObject({ pages: ["https://shop.example/a"], rivals: ["https://ridge.example"] }); });
+  test("the price rises with each of them", async () => {
+    const at = async (x: Any = {}) => (await custom["critics.cost"](ask, { team, seats: 4, letters: 0, page: true, ...x } as never)) as number, bare = await at(); expect(await at({ pages: 0, rivals: 0, pictures: 0 })).toBe(bare);
+    for (const k of ["pages", "rivals", "pictures"]) expect(await at({ [k]: 2 })).toBeGreaterThan(bare); expect(await said(at({ rivals: 9 }) as never)).not.toBe("ok");
+  });
 });

@@ -2,11 +2,12 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { after } from "next/server";
+import sharp from "sharp";
 import { z } from "zod";
 import { cut } from "@climbos/cloud/cut";
 import type { Args, Result } from "@climbos/cloud/client";
 import { inCredit } from "@climbos/cloud/money";
-import { briefTold, ClaudeError, cleanSeats, criticsHtml, estimateReview, hostOf, isPrivate, LEAST_SEATS, materialOf, MOST_ABOUT, MOST_QUESTION, MOST_REVIEWED, MOST_SEATS, review, webAddress, type Advice, type CriticId, type Review, type ReviewAsk, type ReviewMaterial, type ModelUse, type Take } from "@climbos/engine";
+import { addPages, briefTold, ClaudeError, cleanSeats, criticsHtml, estimateReview, hostOf, isPrivate, LEAST_SEATS, materialOf, MOST_ABOUT, MOST_QUESTION, MOST_REVIEWED, MOST_SEATS, review, REVIEW_MOST, shortAddress, webAddress, type Advice, type CriticId, type PageRead, type Review, type ReviewAsk, type ReviewMaterial, type ModelUse, type Take } from "@climbos/engine";
 import { cloud, CloudError } from "./cloud";
 import { readBy } from "./look";
 import { lost } from "./lost";
@@ -24,38 +25,64 @@ export const LONGEST = 280_000;
 const USUAL = { letters: 6000, shots: 5 };
 
 const about = z.string().trim().max(MOST_ABOUT, `Keep the background under ${MOST_ABOUT.toLocaleString("en-US")} characters.`).optional().transform((t) => t || undefined);
+const typed = z.string().trim().max(REVIEW_MOST.address, "That address is too long."), some = z.array(typed).max(20).optional(), one = typed.optional();
 const asks = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("page"), url: z.string().trim().max(2000), about }),
-  z.object({ kind: z.literal("text"), form: z.enum(["email", "ad", "post", "other"]), text: z.string().trim().min(1, "Paste the text to review.").max(MOST_REVIEWED, `Keep the text under ${MOST_REVIEWED.toLocaleString("en-US")} characters.`), about }),
-  z.object({ kind: z.literal("question"), question: z.string().trim().min(1, "Type a question.").max(MOST_QUESTION, `Keep the question under ${MOST_QUESTION} characters.`), about }),
+  z.object({ kind: z.literal("page"), url: typed, pages: some, rivals: some, about }),
+  z.object({ kind: z.literal("text"), form: z.enum(["email", "ad", "post", "other"]), text: z.string().trim().min(1, "Paste the text to review.").max(MOST_REVIEWED, `Keep the text under ${MOST_REVIEWED.toLocaleString("en-US")} characters.`), leadsTo: one, rivals: some, about }),
+  z.object({ kind: z.literal("picture"), form: z.enum(["ad", "post", "other"]), text: z.string().trim().max(MOST_REVIEWED, `Keep the text under ${MOST_REVIEWED.toLocaleString("en-US")} characters.`).optional(), leadsTo: one, rivals: some, about }),
+  z.object({ kind: z.literal("question"), question: z.string().trim().min(1, "Type a question.").max(MOST_QUESTION, `Keep the question under ${MOST_QUESTION} characters.`), rivals: some, about }),
 ]);
-export function readAsk(given: unknown): ReviewAsk {
+/** An address that anybody can open, whole. `which` names it when there are several. */
+function open(typed: string, which = false): string {
+  const url = webAddress(typed);
+  if (!url) throw new CloudError("invalid", which ? `“${short(typed, 60)}” isn’t a web address.` : "That isn’t a web address.");
+  if (isPrivate(url)) throw new CloudError("invalid", "That address is only reachable from your own computer or network. climbOS can only read pages that are open to the internet.");
+  return url;
+}
+const same = (url: string) => { const u = new URL(url); return `${hostOf(url)}${u.pathname.replace(/\/$/, "")}${u.search}`; };
+/** Several addresses, each once and none of `but`. Empty lines of the form are passed over. */
+function several(given: readonly string[] | undefined, most: number, many: string, but: readonly string[] = []): string[] {
+  const seen = new Set(but.map(same)), out = (given ?? []).filter(Boolean).map((x) => open(x, true)).filter((x) => { const key = same(x); return !seen.has(key) && seen.add(key); });
+  if (out.length > most) throw new CloudError("invalid", many);
+  return out;
+}
+/** What was asked, checked and with whole addresses. `pictures` is how many files came with it. */
+export function readAsk(given: unknown, pictures = 0): ReviewAsk {
   const got = asks.safeParse(given);
   if (!got.success) throw new CloudError("invalid", got.error.issues[0]?.message ?? "Choose what to review.");
-  if (got.data.kind !== "page") return got.data;
-  const url = webAddress(got.data.url);
-  if (!url) throw new CloudError("invalid", "That isn’t a web address.");
-  if (isPrivate(url)) throw new CloudError("invalid", "That address is only reachable from your own computer or network. climbOS can only read pages that are open to the internet.");
-  return { ...got.data, url };
+  const { rivals: wanted, ...a } = got.data, mine = a.kind === "page" ? open(a.url) : a.kind !== "question" && a.leadsTo ? open(a.leadsTo, true) : null;
+  if (a.kind === "picture" && !pictures) throw new CloudError("invalid", "Add a picture to review.");
+  if (a.kind === "picture" && pictures > REVIEW_MOST.pictures) throw new CloudError("invalid", `Add up to ${REVIEW_MOST.pictures} pictures.`);
+  if (a.kind !== "picture" && pictures) throw new CloudError("invalid", "Pictures are a review of their own.");
+  const rivals = several(wanted, REVIEW_MOST.rivals, `Add up to ${REVIEW_MOST.rivals} rivals.`), more = rivals.length ? { rivals } : {};
+  if (mine && rivals.some((x) => hostOf(x) === hostOf(mine))) throw new CloudError("invalid", `${hostOf(mine)} is the website under review. Add a rival’s address.`);
+  if (a.kind === "question") return { ...a, ...more };
+  if (a.kind !== "page") { const { leadsTo: _, text, ...rest } = a, leads = mine ? { leadsTo: mine } : {}; return rest.kind === "text" ? { ...rest, text: text!, ...leads, ...more } : { ...rest, count: pictures, ...(text ? { text } : {}), ...leads, ...more }; }
+  const pages = several(a.pages, REVIEW_MOST.pages, `Add up to ${REVIEW_MOST.pages} more pages.`, [mine!]), other = pages.find((x) => hostOf(x) !== hostOf(mine!));
+  if (other) throw new CloudError("invalid", `${shortAddress(other)} isn’t on ${hostOf(mine!)}. Add pages of the same website.`);
+  const { pages: _, ...rest } = a;
+  return { ...rest, url: mine!, ...(pages.length ? { pages } : {}), ...more };
 }
+/** The pages besides the one it is about: more of the same site, or the one a text or a picture leads to. */
+const pagesBeside = (a: ReviewAsk) => (a.kind === "page" ? a.pages ?? [] : a.kind !== "question" && a.leadsTo ? [a.leadsTo] : []);
 /** What a review is called until somebody renames it. */
-const titleOf = (a: ReviewAsk) => (a.kind === "page" ? `${hostOf(a.url).replace(/^www\./, "")}${new URL(a.url).pathname.replace(/\/$/, "")}` : (a.kind === "question" ? a.question : a.text).replace(/\s+/g, " ").trim());
+const titleOf = (a: ReviewAsk) => (a.kind === "page" ? `${hostOf(a.url).replace(/^www\./, "")}${new URL(a.url).pathname.replace(/\/$/, "")}` : a.kind === "picture" && !a.text ? { ad: "Ad in pictures", post: "Post in pictures", other: "Pictures" }[a.form] : (a.kind === "question" ? a.question : a.text!).replace(/\s+/g, " ").trim());
 export const short = (t: string, most: number) => (t.length > most ? `${cut(t, most - 1).trimEnd()}…` : t);
 const WHAT = { email: "an email", ad: "an ad", post: "a post", other: "a text" } as const;
 /** The line in Spending. The words of a text stay out of it. */
-const label = (a: ReviewAsk, critics: number) => `Reviewed ${a.kind === "page" ? short(titleOf(a), 80) : a.kind === "text" ? WHAT[a.form] : "a question"} with ${critics} critics`;
+const label = (a: ReviewAsk, critics: number) => `Reviewed ${a.kind === "page" ? short(titleOf(a), 80) : a.kind === "text" ? WHAT[a.form] : a.kind === "picture" ? (a.form === "other" ? "pictures" : WHAT[a.form]) : "a question"} with ${critics} critics`;
 
 /** The backend says the same of a program. */
 export async function mayStart(who: Who, what = "reviews") { if (who.team && (await cloud("teams.get", { token: who.token, team: who.team })).role === "viewer") throw new CloudError("forbidden", `Viewers can’t start ${what}. Ask a member to do it.`); }
-export type StartReview = { team: Team; /** The form's own, so that a second press makes no second review. */ uuid: string; ask: unknown; seats: string[]; /** A project's key or a new name, for what isn't a page. */ project?: string; /** False leaves the project’s business brief out. */ brief?: boolean; /** For a program: what keeps it from beginning, such as no credit, is thrown. The app shows it on the review’s own page. */ strict?: boolean };
+export type StartReview = { team: Team; /** The form's own, so that a second press makes no second review. */ uuid: string; ask: unknown; /** The team's own uploads, for a review of pictures. */ pictures?: string[]; seats: string[]; /** A project's key or a new name, for what isn't a page. */ project?: string; /** False leaves the project’s business brief out. */ brief?: boolean; /** For a program: what keeps it from beginning, such as no credit, is thrown. The app shows it on the review’s own page. */ strict?: boolean };
 export async function startReview(token: string, p: StartReview) {
-  const who = { token, team: p.team }, ask = readAsk(p.ask), seats = cleanSeats(Array.isArray(p.seats) ? p.seats.map(String) : []);
+  const who = { token, team: p.team }, files = Array.isArray(p.pictures) ? p.pictures.map(String) : [], ask = readAsk(p.ask, files.length), seats = cleanSeats(Array.isArray(p.seats) ? p.seats.map(String) : []);
   if (!seats) throw new CloudError("invalid", `Choose ${LEAST_SEATS} to ${MOST_SEATS} critics.`);
   await mayStart(who);
   const host = ask.kind === "page" ? hostOf(ask.url).replace(/^www\./, "") : p.project ? (await cloud("projects.named", { ...who, project: String(p.project).slice(0, 200) })).host : undefined, uuid = z.uuid().parse(p.uuid);
   // As it is now: the review keeps these words, whatever becomes of the brief.
   const brief = host && p.brief !== false ? briefTold((await cloud("briefs.get", { ...who, host })).brief) : "";
-  await cloud("reviews.create", { ...who, uuid, title: short(titleOf(ask), 100), kind: ask.kind, ask: JSON.stringify({ ...ask, ...(brief ? { brief } : {}) }), seats, ...(host ? { host } : {}) });
+  await cloud("reviews.create", { ...who, uuid, title: short(titleOf(ask), 100), kind: ask.kind, ask: JSON.stringify({ ...ask, ...(brief ? { brief } : {}) }), seats, ...(host ? { host } : {}), ...(files.length ? { pictures: files as never } : {}) });
   // Taken before the answer, so that nobody is told of a stopped review while it goes on again.
   const hold = randomUUID();
   let mine = false;
@@ -78,14 +105,45 @@ export async function reviewAgain(token: string, p: { team: Team; uuid: string; 
 }
 
 /** What a review will likely take, where 1 is 100 credits. */
-export async function reviewCost(token: string, p: { team: Team; seats: number; letters: number; page: boolean }) {
-  const { use } = await teamOf(token, p.team), n = z.number().int().min(1).max(MOST_SEATS).parse(p.seats), letters = p.page ? USUAL.letters : z.number().min(0).max(100_000).parse(p.letters);
-  const e = estimateReview(use, { seats: n, letters, shots: p.page ? USUAL.shots : 0 });
+export async function reviewCost(token: string, p: { team: Team; seats: number; letters: number; page: boolean; /** More pages, the one a text leads to included. */ pages?: number; rivals?: number; pictures?: number }) {
+  const { use } = await teamOf(token, p.team), n = z.number().int().min(1).max(MOST_SEATS).parse(p.seats), many = (n: unknown, most: number) => z.number().int().min(0).max(most).parse(n ?? 0), letters = p.page ? USUAL.letters : z.number().min(0).max(100_000).parse(p.letters);
+  const e = estimateReview(use, { seats: n, letters, shots: p.page ? USUAL.shots : 0, pages: many(p.pages, REVIEW_MOST.pages), rivals: many(p.rivals, REVIEW_MOST.rivals), pictures: many(p.pictures, REVIEW_MOST.pictures) });
   return inCredit(e.dollars, e.requests);
 }
 
 type Seen = { url: string; title: string; text: string; shots: { id: string; device: "desktop" | "phone"; at: "top" | "down"; jpeg: string }[] };
-const readPage = (url: string) => readBy<Seen>({ url }, "The page couldn’t be read. Try again in a minute.");
+/** The longest side of a picture as critics see it, in pixels. A larger one costs more and shows them nothing more. */
+const SIDE = 1568;
+/** A picture somebody added, drawn again from its pixels: smaller, on white, and without what a phone writes into a photo. */
+async function drawn(bytes: Uint8Array, n: number): Promise<Uint8Array> {
+  try {
+    const image = sharp(bytes, { limitInputPixels: 40_000_000 }), { format } = await image.metadata();
+    if (!["png", "jpeg", "webp"].includes(format)) throw new Error("format");
+    return new Uint8Array(await image.rotate().resize({ width: SIDE, height: SIDE, fit: "inside", withoutEnlargement: true }).flatten({ background: "#fff" }).jpeg({ quality: 88 }).toBuffer());
+  } catch { throw new CloudError("invalid", `Picture ${n} can’t be opened. Save it as a PNG, JPEG or WebP and start again.`); }
+}
+/**
+ * What the critics are given, with its screens by name. The page, its other pages and the rivals are read at once, in one request. One of the others that can't be read is named in the material and stops nothing. When the reader itself has
+ * no time, the review stops before anybody was asked: trying again costs nothing.
+ */
+async function gather(ask: ReviewAsk, picture: (name: string) => Promise<Uint8Array | null>, signal: AbortSignal): Promise<{ material: ReviewMaterial; jpegs: Map<string, Uint8Array> }> {
+  const pages = pagesBeside(ask), rivals = ask.rivals ?? [], also = [...pages.map((url) => ({ url })), ...rivals.map((url) => ({ url, rival: true as const }))], jpegs = new Map<string, Uint8Array>(), bytes = (jpeg: string) => new Uint8Array(Buffer.from(jpeg, "base64"));
+  let main: ReviewMaterial, got: PageRead[] = [];
+  if (ask.kind === "page") {
+    const page = await readBy<Seen & { also?: PageRead[] }>({ url: ask.url, ...(also.length ? { also } : {}) }, "The page couldn’t be read. Try again in a minute.", signal);
+    main = { title: page.title, url: page.url, text: page.text, shots: page.shots.map(({ jpeg: _, ...s }) => s) }; got = page.also ?? [];
+    for (const s of page.shots) jpegs.set(s.id, bytes(s.jpeg));
+  } else {
+    main = materialOf(ask);
+    // One after the other: a large picture takes a lot of memory while it is open.
+    for (const [n, s] of main.shots.entries()) jpegs.set(s.id, await drawn((await picture(`U${n + 1}`)) ?? new Uint8Array(), n + 1));
+    // A runner from before a release knows only pages of one's own and calls this no address.
+    if (also.length) got = (await readBy<{ also?: PageRead[] }>({ also }, "The pages couldn’t be read. Try again in a minute.", signal).catch((e: unknown) => { if (e instanceof CloudError && e.code === "invalid") return { also: [] }; throw e; })).also ?? [];
+  }
+  const read = also.map(({ url }, n): PageRead => (got[n]?.asked === url ? got[n]! : { asked: url, error: "climbOS couldn’t read it this time." })), whole = addPages(main, read.slice(0, pages.length), read.slice(pages.length));
+  for (const [name, jpeg] of whole.jpegs) jpegs.set(name, bytes(jpeg));
+  return { material: whole.material, jpegs };
+}
 /** Runs a review, or goes on with one that stopped. Whoever comes second, while it runs or after it, does nothing. */
 export async function runReview(who: Who, uuid: string, taken?: string): Promise<void> {
   const which = { ...who, uuid }, hold = taken ?? randomUUID(), mine = { ...which, hold };
@@ -96,21 +154,22 @@ export async function runReview(who: Who, uuid: string, taken?: string): Promise
   }
   try {
     const signal = AbortSignal.timeout(LONGEST), [stored, { use, team }] = await Promise.all([cloud("reviews.get", which), teamOf(who.token, who.team)]), ask = JSON.parse(stored.ask) as ReviewAsk, pictures = new Map<string, Uint8Array>();
+    const picture = async (name: string) => { const url = await cloud("reviews.image", { ...which, name }), r = url ? await fetch(url, { cache: "no-store", signal }).catch(() => null) : null; return r?.ok ? new Uint8Array(await r.arrayBuffer()) : null; };
     let material: ReviewMaterial;
     if (stored.material) {
       material = JSON.parse(stored.material) as ReviewMaterial;
-      await Promise.all(stored.shots.map(async (name) => { const url = await cloud("reviews.image", { ...which, name }), r = url ? await fetch(url, { cache: "no-store", signal }).catch(() => null) : null; if (r?.ok) pictures.set(name, new Uint8Array(await r.arrayBuffer())); }));
+      await Promise.all(stored.shots.map(async (name) => { const jpeg = await picture(name); if (jpeg) pictures.set(name, jpeg); }));
     } else {
-      const files: { name: string; file: string }[] = [];
-      if (ask.kind === "page") {
-        const page = await readPage(ask.url);
-        material = { title: page.title, url: page.url, text: page.text, shots: page.shots.map(({ jpeg: _, ...s }) => s) };
-        await Promise.all(page.shots.map(async (s) => {
-          const jpeg = new Uint8Array(Buffer.from(s.jpeg, "base64")), sent = await fetch(await cloud("reviews.uploadUrl", mine), { method: "POST", headers: { "content-type": "image/jpeg" }, body: jpeg, signal });
-          if (!sent.ok) throw new CloudError("server", "The screens couldn’t be saved. Try again in a minute.");
-          pictures.set(s.id, jpeg); files.push({ name: s.id, file: ((await sent.json()) as { storageId: string }).storageId });
-        }));
-      } else material = materialOf(ask);
+      const got = await gather(ask, picture, signal), files: { name: string; file: string }[] = [];
+      material = got.material;
+      await Promise.all([...got.jpegs].map(async ([name, jpeg]) => {
+        const sent = await fetch(await cloud("reviews.uploadUrl", mine), { method: "POST", headers: { "content-type": "image/jpeg" }, body: jpeg as never, signal });
+        if (!sent.ok) throw new CloudError("server", "The screens couldn’t be saved. Try again in a minute.");
+        files.push({ name, file: ((await sent.json()) as { storageId: string }).storageId });
+      }));
+      // In the order critics see them, whichever arrived first, so that a second try finds the same in Claude's cache.
+      for (const [name, jpeg] of got.jpegs) pictures.set(name, jpeg);
+      files.sort((a, b) => [...pictures.keys()].indexOf(a.name) - [...pictures.keys()].indexOf(b.name));
       await cloud("reviews.keepPage", { ...mine, material: JSON.stringify(material), shots: files as never });
     }
     const seats = stored.seats as CriticId[], have = stored.takes.map((t) => JSON.parse(t.body) as Take);
@@ -134,6 +193,6 @@ export const reviewOf = (s: Stored): Review => { const ask = JSON.parse(s.ask) a
 export async function exportReview(who: Who, uuid: string, o: { pdf: boolean; timeZone?: string }) {
   const which = { ...who, uuid }, s = await cloud("reviews.get", which);
   if (s.status !== "done") throw new CloudError("invalid", "The review is ready when every critic has answered.");
-  const [brand, ...shots] = await Promise.all([cloud("shares.brand", { ...who, report: true }).then(brandOf), ...s.shots.map(async (name) => { const url = await cloud("reviews.image", { ...which, name }), r = url ? await fetch(url, { cache: "no-store" }).catch(() => null) : null; return [name, r?.ok ? `data:image/jpeg;base64,${Buffer.from(await r.arrayBuffer()).toString("base64")}` : undefined] as const; })]), found = new Map(shots);
+  const [brand, ...shots] = await Promise.all([cloud("shares.brand", { ...who, report: true }).then(brandOf), ...s.shots.filter((name) => name.startsWith("S")).map(async (name) => { const url = await cloud("reviews.image", { ...which, name }), r = url ? await fetch(url, { cache: "no-store" }).catch(() => null) : null; return [name, r?.ok ? `data:image/jpeg;base64,${Buffer.from(await r.arrayBuffer()).toString("base64")}` : undefined] as const; })]), found = new Map(shots);
   return { html: criticsHtml(reviewOf(s), { brand, pdf: o.pdf, timeZone: o.timeZone, picture: (id) => found.get(id), face: criticFace }), title: s.title };
 }
