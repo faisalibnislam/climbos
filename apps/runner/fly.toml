@@ -12,7 +12,7 @@ dockerfile = "Dockerfile"
 [env]
 RUNS_AT_ONCE = "2"
 VISITORS_AT_ONCE = "4"
-# Each test plays in a process of its own. ONE_PROCESS = "1" plays them all in the runner itself, as before 2026-12-30.
+# Each test plays and each page is read in a process of its own. ONE_PROCESS = "1" does it all in the runner itself, as before 2026-12-30.
 # Minutes without work before it switches itself off. Any request starts it again; the cloud calls /wake for waiting tests (needs RUNNER_URL there).
 SLEEP_AFTER = "5"
 
