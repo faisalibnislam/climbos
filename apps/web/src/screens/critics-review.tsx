@@ -156,6 +156,6 @@ function LookedAt({ r, ask, m }: { r: Stored; ask: ReviewAsk; m: Partial<ReviewM
 }
 function ShareReview({ r, onClose }: { r: Stored; onClose: () => void }) {
   const ask = JSON.parse(r.ask) as ReviewAsk, /** What the critics were told besides, which a link leaves out. */ unseen = [...(ask.about ? ["background"] : []), ...(ask.brief ? ["business brief"] : [])], many = unseen.length > 1, notes = [...(unseen.length ? [`Your ${unseen.join(" and your ")} ${many ? "aren’t" : "isn’t"} shown, but the critics read ${many ? "them" : "it"} and may mention what ${many ? "they say" : "it says"}.`] : []), ...(ask.rivals?.length ? ["Rivals are named and quoted, without their screens."] : [])], { team } = useApp(), { busy, error, act } = useAct();
-  return <ShareSheet what="review" sees="They see the whole review and what was reviewed. Marks, comments, questions, the cost and your team stay out." share={r.share} busy={busy} error={error} onClose={onClose} turn={(on) => void act(async () => { await call("reviews.share", { team, uuid: r.uuid, on }); refresh("reviews.get"); })}
+  return <ShareSheet what="review" of={{ kind: "review", id: r.uuid }} sees="They see the whole review and what was reviewed. Marks, comments, questions, the cost and your team stay out." share={r.share} busy={busy} error={error} onClose={onClose} turn={(on) => void act(async () => { await call("reviews.share", { team, uuid: r.uuid, on }); refresh("reviews.get"); })}
     note={notes.join(" ") || null} />;
 }
