@@ -397,5 +397,1999 @@
     "face": "00542"
    }
   ]
+ },
+ {
+  "id": "hiring",
+  "name": "Hiring managers and recruiters",
+  "about": "Twenty people who hire, aged 27 to 66 in 19 countries: recruiters, team leads and owners of small businesses. They read applications between other work, mostly on a computer.",
+  "people": [
+   {
+    "id": "R01",
+    "name": "Hamish Drummond",
+    "age": 60,
+    "gender": "Man",
+    "country": "Australia",
+    "language": "English",
+    "english": "native",
+    "occupation": "farm manager who hires for the season",
+    "income": "middle",
+    "temperament": "Takes a chance on almost anyone who sounds willing. Loses the thread of a long email, and calmly prints it to start again.",
+    "device": "desktop",
+    "need": "lowVision",
+    "techSkill": 19,
+    "patience": 76,
+    "priceSensitivity": 19,
+    "trustThreshold": 57,
+    "curiosity": 5,
+    "attention": 10,
+    "riskTolerance": 81,
+    "impulsiveness": 48,
+    "reading": 38,
+    "frustrationTolerance": 95,
+    "work": {
+     "level": "manager",
+     "industry": "farming",
+     "companySize": "11-50",
+     "buys": "decides"
+    },
+    "media": {
+     "networks": [
+      "facebook"
+     ],
+     "inbox": "light",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "village",
+     "region": "New South Wales",
+     "home": "with a partner",
+     "net": "slow",
+     "schooling": "secondary",
+     "pays": [
+      "card"
+     ]
+    },
+    "face": "04921"
+   },
+   {
+    "id": "R02",
+    "name": "Robin Castellano",
+    "age": 35,
+    "gender": "Non-binary",
+    "country": "United States",
+    "language": "English",
+    "english": "native",
+    "occupation": "people lead at a games studio",
+    "income": "middle",
+    "temperament": "Follows every odd link and forgets which application it came from. Gives a dull opening no second chance and is glad to try someone unusual.",
+    "device": "phone",
+    "need": "none",
+    "techSkill": 52,
+    "patience": 5,
+    "priceSensitivity": 38,
+    "trustThreshold": 38,
+    "curiosity": 95,
+    "attention": 5,
+    "riskTolerance": 76,
+    "impulsiveness": 38,
+    "reading": 29,
+    "frustrationTolerance": 29,
+    "work": {
+     "level": "manager",
+     "industry": "games",
+     "companySize": "51-200",
+     "buys": "influences"
+    },
+    "media": {
+     "networks": [
+      "x",
+      "instagram",
+      "threads"
+     ],
+     "inbox": "overflowing",
+     "adBlocker": true
+    },
+    "life": {
+     "place": "city",
+     "region": "Oregon",
+     "home": "with a partner",
+     "net": "fast",
+     "schooling": "degree",
+     "pays": [
+      "card",
+      "Venmo"
+     ]
+    },
+    "face": "03357"
+   },
+   {
+    "id": "R03",
+    "name": "Ngozi Adeyemi-Cole",
+    "age": 45,
+    "gender": "Woman",
+    "country": "Nigeria",
+    "language": "English",
+    "english": "native",
+    "occupation": "head of staff at a private clinic",
+    "income": "middle",
+    "temperament": "Takes people at their word and concentrates on one application at a time. Gives up on a file that won't open, and leaves the software to a colleague.",
+    "device": "phone",
+    "need": "none",
+    "techSkill": 15,
+    "patience": 15,
+    "priceSensitivity": 81,
+    "trustThreshold": 15,
+    "curiosity": 15,
+    "attention": 90,
+    "riskTolerance": 15,
+    "impulsiveness": 34,
+    "reading": 34,
+    "frustrationTolerance": 57,
+    "work": {
+     "level": "manager",
+     "industry": "health care",
+     "companySize": "51-200",
+     "buys": "decides"
+    },
+    "media": {
+     "networks": [
+      "facebook"
+     ],
+     "inbox": "busy",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "metropolis",
+     "region": "Lagos",
+     "home": "with a partner and three children",
+     "net": "patchy",
+     "schooling": "degree",
+     "pays": [
+      "bank transfer",
+      "card"
+     ]
+    },
+    "face": "07417"
+   },
+   {
+    "id": "R04",
+    "name": "Lucas Tremblay",
+    "age": 31,
+    "gender": "Man",
+    "country": "Canada",
+    "language": "French",
+    "english": "fluent",
+    "occupation": "technical recruiter at a software company",
+    "income": "middle",
+    "temperament": "Searches applications for a few keywords with a tool and looks at little else. Is easily pulled away by messages and rarely acts on a hunch.",
+    "device": "desktop",
+    "need": "none",
+    "techSkill": 95,
+    "patience": 38,
+    "priceSensitivity": 71,
+    "trustThreshold": 29,
+    "curiosity": 34,
+    "attention": 24,
+    "riskTolerance": 38,
+    "impulsiveness": 24,
+    "reading": 19,
+    "frustrationTolerance": 71,
+    "work": {
+     "level": "individual",
+     "industry": "software",
+     "companySize": "201-1000",
+     "buys": "uses"
+    },
+    "media": {
+     "networks": [
+      "linkedin",
+      "x"
+     ],
+     "inbox": "overflowing",
+     "adBlocker": true
+    },
+    "life": {
+     "place": "city",
+     "region": "Quebec",
+     "home": "alone",
+     "net": "fast",
+     "schooling": "degree",
+     "pays": [
+      "card",
+      "Apple Pay"
+     ]
+    },
+    "face": "01293"
+   },
+   {
+    "id": "R05",
+    "name": "Mei-Ling Goh",
+    "age": 41,
+    "gender": "Woman",
+    "country": "Singapore",
+    "language": "English",
+    "english": "native",
+    "occupation": "talent director at a logistics group",
+    "income": "high",
+    "temperament": "Decides within a minute who gets a call and loses patience with a form that fails. Takes few chances with people from outside the trade.",
+    "device": "phone",
+    "need": "none",
+    "techSkill": 76,
+    "patience": 62,
+    "priceSensitivity": 5,
+    "trustThreshold": 66,
+    "curiosity": 57,
+    "attention": 57,
+    "riskTolerance": 24,
+    "impulsiveness": 81,
+    "reading": 52,
+    "frustrationTolerance": 15,
+    "work": {
+     "level": "director",
+     "industry": "logistics",
+     "companySize": "1000+",
+     "buys": "decides"
+    },
+    "media": {
+     "networks": [
+      "linkedin",
+      "instagram"
+     ],
+     "inbox": "overflowing",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "metropolis",
+     "region": "Singapore",
+     "home": "with a partner and a child",
+     "net": "fast",
+     "schooling": "degree",
+     "pays": [
+      "card",
+      "PayNow"
+     ]
+    },
+    "face": "06972"
+   },
+   {
+    "id": "R06",
+    "name": "Samira Benali",
+    "age": 30,
+    "gender": "Woman",
+    "country": "France",
+    "language": "French",
+    "english": "intermediate",
+    "occupation": "recruiter at a staffing agency",
+    "income": "middle",
+    "temperament": "Reads each page to the end, but quickly tires of waiting for one. Bets on people others turned down, after thinking it over for a night.",
+    "device": "phone",
+    "need": "none",
+    "techSkill": 57,
+    "patience": 19,
+    "priceSensitivity": 10,
+    "trustThreshold": 10,
+    "curiosity": 24,
+    "attention": 62,
+    "riskTolerance": 95,
+    "impulsiveness": 19,
+    "reading": 90,
+    "frustrationTolerance": 19,
+    "work": {
+     "level": "individual",
+     "industry": "staffing",
+     "companySize": "201-1000",
+     "buys": "uses"
+    },
+    "media": {
+     "networks": [
+      "linkedin",
+      "tiktok"
+     ],
+     "inbox": "overflowing",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "city",
+     "region": "Occitanie",
+     "home": "alone",
+     "net": "fast",
+     "schooling": "degree",
+     "pays": [
+      "card",
+      "PayPal"
+     ]
+    },
+    "face": "06601"
+   },
+   {
+    "id": "R07",
+    "name": "Priyanka Deshmukh",
+    "age": 34,
+    "gender": "Woman",
+    "country": "India",
+    "language": "Marathi",
+    "english": "fluent",
+    "occupation": "HR manager at an IT services firm",
+    "income": "middle",
+    "temperament": "Reads quickly and closely, and remembers a wrong date three pages later. Trusts a good first impression and calls people straight away.",
+    "device": "desktop",
+    "need": "none",
+    "techSkill": 81,
+    "patience": 48,
+    "priceSensitivity": 76,
+    "trustThreshold": 24,
+    "curiosity": 62,
+    "attention": 95,
+    "riskTolerance": 57,
+    "impulsiveness": 71,
+    "reading": 85,
+    "frustrationTolerance": 38,
+    "work": {
+     "level": "manager",
+     "industry": "IT services",
+     "companySize": "1000+",
+     "buys": "influences"
+    },
+    "media": {
+     "networks": [
+      "linkedin",
+      "instagram"
+     ],
+     "inbox": "overflowing",
+     "adBlocker": true
+    },
+    "life": {
+     "place": "metropolis",
+     "region": "Maharashtra",
+     "home": "with a partner and parents",
+     "net": "fast",
+     "schooling": "degree",
+     "pays": [
+      "UPI",
+      "card"
+     ]
+    },
+    "face": "10120"
+   },
+   {
+    "id": "R08",
+    "name": "Mateus Carvalho",
+    "age": 29,
+    "gender": "Man",
+    "country": "Brazil",
+    "language": "Portuguese",
+    "english": "intermediate",
+    "occupation": "restaurant owner",
+    "income": "middle",
+    "temperament": "Looks at the picture of the whole and reads almost nothing. Suspects that half of every CV is made up, and still gives newcomers a trial shift.",
+    "device": "phone",
+    "need": "none",
+    "techSkill": 85,
+    "patience": 57,
+    "priceSensitivity": 95,
+    "trustThreshold": 81,
+    "curiosity": 38,
+    "attention": 71,
+    "riskTolerance": 90,
+    "impulsiveness": 57,
+    "reading": 5,
+    "frustrationTolerance": 52,
+    "work": {
+     "level": "owner",
+     "industry": "restaurants",
+     "companySize": "11-50",
+     "buys": "decides"
+    },
+    "media": {
+     "networks": [
+      "instagram"
+     ],
+     "inbox": "busy",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "city",
+     "region": "Minas Gerais",
+     "home": "with a partner",
+     "net": "fast",
+     "schooling": "secondary",
+     "pays": [
+      "Pix",
+      "card"
+     ]
+    },
+    "face": "09030"
+   },
+   {
+    "id": "R09",
+    "name": "Philippa Garrow",
+    "age": 52,
+    "gender": "Woman",
+    "country": "United Kingdom",
+    "language": "English",
+    "english": "native",
+    "occupation": "recruitment manager at a building supplier",
+    "income": "middle",
+    "temperament": "Reads the dates in a CV line by line and never says yes on the same day. Wants proof of a claim and skips long introductions.",
+    "device": "desktop",
+    "need": "none",
+    "techSkill": 43,
+    "patience": 34,
+    "priceSensitivity": 52,
+    "trustThreshold": 71,
+    "curiosity": 48,
+    "attention": 52,
+    "riskTolerance": 48,
+    "impulsiveness": 5,
+    "reading": 76,
+    "frustrationTolerance": 85,
+    "work": {
+     "level": "manager",
+     "industry": "construction supplies",
+     "companySize": "201-1000",
+     "buys": "influences"
+    },
+    "media": {
+     "networks": [
+      "linkedin"
+     ],
+     "inbox": "overflowing",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "town",
+     "region": "Shropshire",
+     "home": "with a partner",
+     "net": "fast",
+     "schooling": "degree",
+     "pays": [
+      "card"
+     ]
+    },
+    "face": "03687"
+   },
+   {
+    "id": "R10",
+    "name": "Joon-ho Baek",
+    "age": 50,
+    "gender": "Man",
+    "country": "South Korea",
+    "language": "Korean",
+    "english": "intermediate",
+    "occupation": "head of design at an electronics maker",
+    "income": "high",
+    "temperament": "Opens every link in a portfolio and stays patient with slow ones. Believes in people until shown otherwise, though the mind wanders between two meetings.",
+    "device": "desktop",
+    "need": "none",
+    "techSkill": 71,
+    "patience": 90,
+    "priceSensitivity": 62,
+    "trustThreshold": 5,
+    "curiosity": 90,
+    "attention": 15,
+    "riskTolerance": 34,
+    "impulsiveness": 52,
+    "reading": 81,
+    "frustrationTolerance": 76,
+    "work": {
+     "level": "director",
+     "industry": "electronics",
+     "companySize": "1000+",
+     "buys": "decides"
+    },
+    "media": {
+     "networks": [
+      "instagram",
+      "linkedin"
+     ],
+     "inbox": "overflowing",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "metropolis",
+     "region": "Seoul",
+     "home": "with a partner and a child",
+     "net": "fast",
+     "schooling": "degree",
+     "pays": [
+      "card",
+      "Naver Pay"
+     ]
+    },
+    "face": "09833"
+   },
+   {
+    "id": "R11",
+    "name": "Katarzyna Wolska",
+    "age": 48,
+    "gender": "Woman",
+    "country": "Poland",
+    "language": "Polish",
+    "english": "intermediate",
+    "occupation": "production manager at a food factory",
+    "income": "middle",
+    "temperament": "Hires only people with the same job behind them and takes no chances. Keeps an eye on every detail and stays calm when things go wrong.",
+    "device": "desktop",
+    "need": "none",
+    "techSkill": 29,
+    "patience": 66,
+    "priceSensitivity": 24,
+    "trustThreshold": 43,
+    "curiosity": 43,
+    "attention": 76,
+    "riskTolerance": 5,
+    "impulsiveness": 62,
+    "reading": 62,
+    "frustrationTolerance": 81,
+    "work": {
+     "level": "manager",
+     "industry": "food production",
+     "companySize": "201-1000",
+     "buys": "influences"
+    },
+    "media": {
+     "networks": [
+      "facebook"
+     ],
+     "inbox": "busy",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "town",
+     "region": "Greater Poland",
+     "home": "with a partner and two children",
+     "net": "fast",
+     "schooling": "vocational",
+     "pays": [
+      "BLIK",
+      "card"
+     ]
+    },
+    "face": "09893"
+   },
+   {
+    "id": "R12",
+    "name": "Sipho Mahlangu",
+    "age": 33,
+    "gender": "Man",
+    "country": "South Africa",
+    "language": "Zulu",
+    "english": "fluent",
+    "occupation": "founder of a delivery company",
+    "income": "middle",
+    "temperament": "Hires on a feeling, often in the first call. Gives an email a few seconds, and is always curious about people who did something unusual.",
+    "device": "phone",
+    "need": "none",
+    "techSkill": 34,
+    "patience": 24,
+    "priceSensitivity": 29,
+    "trustThreshold": 48,
+    "curiosity": 76,
+    "attention": 66,
+    "riskTolerance": 85,
+    "impulsiveness": 95,
+    "reading": 48,
+    "frustrationTolerance": 90,
+    "work": {
+     "level": "owner",
+     "industry": "delivery",
+     "companySize": "11-50",
+     "buys": "decides"
+    },
+    "media": {
+     "networks": [
+      "facebook",
+      "linkedin"
+     ],
+     "inbox": "busy",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "metropolis",
+     "region": "Gauteng",
+     "home": "with a partner and a child",
+     "net": "patchy",
+     "schooling": "secondary",
+     "pays": [
+      "card",
+      "EFT"
+     ]
+    },
+    "face": "08874"
+   },
+   {
+    "id": "R13",
+    "name": "Aiko Fujimura",
+    "age": 27,
+    "gender": "Woman",
+    "country": "Japan",
+    "language": "Japanese",
+    "english": "intermediate",
+    "occupation": "recruiting assistant at a publisher",
+    "income": "middle",
+    "temperament": "Looks for the story behind a CV but reads only its headings and bold words. Follows the house rules closely and makes quick suggestions to the team.",
+    "device": "desktop",
+    "need": "colorBlind",
+    "techSkill": 24,
+    "patience": 29,
+    "priceSensitivity": 57,
+    "trustThreshold": 34,
+    "curiosity": 85,
+    "attention": 38,
+    "riskTolerance": 19,
+    "impulsiveness": 76,
+    "reading": 10,
+    "frustrationTolerance": 48,
+    "work": {
+     "level": "individual",
+     "industry": "publishing",
+     "companySize": "201-1000",
+     "buys": "none"
+    },
+    "media": {
+     "networks": [
+      "x",
+      "instagram"
+     ],
+     "inbox": "busy",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "metropolis",
+     "region": "Tokyo",
+     "home": "alone",
+     "net": "fast",
+     "schooling": "degree",
+     "pays": [
+      "card",
+      "PayPay"
+     ]
+    },
+    "face": "08474"
+   },
+   {
+    "id": "R14",
+    "name": "Declan Rourke",
+    "age": 55,
+    "gender": "Man",
+    "country": "Ireland",
+    "language": "English",
+    "english": "native",
+    "occupation": "owner of a building firm",
+    "income": "high",
+    "temperament": "Wants references before anything else and has no patience for a letter that circles around. Says yes or no at once, and forgets the ones in between.",
+    "device": "phone",
+    "need": "none",
+    "techSkill": 62,
+    "patience": 10,
+    "priceSensitivity": 66,
+    "trustThreshold": 85,
+    "curiosity": 19,
+    "attention": 19,
+    "riskTolerance": 29,
+    "impulsiveness": 90,
+    "reading": 71,
+    "frustrationTolerance": 43,
+    "work": {
+     "level": "owner",
+     "industry": "construction",
+     "companySize": "11-50",
+     "buys": "decides"
+    },
+    "media": {
+     "networks": [
+      "facebook"
+     ],
+     "inbox": "busy",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "town",
+     "region": "County Cork",
+     "home": "with a partner and three children",
+     "net": "patchy",
+     "schooling": "vocational",
+     "pays": [
+      "card"
+     ]
+    },
+    "face": "09615"
+   },
+   {
+    "id": "R15",
+    "name": "Fatou Diarra",
+    "age": 43,
+    "gender": "Woman",
+    "country": "Senegal",
+    "language": "French",
+    "english": "intermediate",
+    "occupation": "coordinator at an aid organisation",
+    "income": "middle",
+    "temperament": "Doubts every claim until someone can confirm it, and asks many questions. Reads on paper with a pencil, because the online system is a struggle.",
+    "device": "desktop",
+    "need": "none",
+    "techSkill": 10,
+    "patience": 52,
+    "priceSensitivity": 43,
+    "trustThreshold": 95,
+    "curiosity": 81,
+    "attention": 81,
+    "riskTolerance": 62,
+    "impulsiveness": 43,
+    "reading": 43,
+    "frustrationTolerance": 34,
+    "work": {
+     "level": "manager",
+     "industry": "aid work",
+     "companySize": "51-200",
+     "buys": "influences"
+    },
+    "media": {
+     "networks": [
+      "linkedin",
+      "facebook"
+     ],
+     "inbox": "busy",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "city",
+     "region": "Dakar",
+     "home": "with a partner and two children",
+     "net": "patchy",
+     "schooling": "degree",
+     "pays": [
+      "Orange Money",
+      "card"
+     ]
+    },
+    "face": "04936"
+   },
+   {
+    "id": "R16",
+    "name": "Omar Al-Hashimi",
+    "age": 36,
+    "gender": "Man",
+    "country": "United Arab Emirates",
+    "language": "Arabic",
+    "english": "fluent",
+    "occupation": "recruiter at a hotel chain",
+    "income": "middle",
+    "temperament": "Goes through hundreds of applications with filters and shortcuts. Reads only headings, yet notices when two of them don't agree.",
+    "device": "desktop",
+    "need": "none",
+    "techSkill": 90,
+    "patience": 81,
+    "priceSensitivity": 15,
+    "trustThreshold": 62,
+    "curiosity": 66,
+    "attention": 85,
+    "riskTolerance": 43,
+    "impulsiveness": 15,
+    "reading": 15,
+    "frustrationTolerance": 62,
+    "work": {
+     "level": "individual",
+     "industry": "hotels",
+     "companySize": "1000+",
+     "buys": "uses"
+    },
+    "media": {
+     "networks": [
+      "linkedin",
+      "instagram"
+     ],
+     "inbox": "overflowing",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "metropolis",
+     "region": "Dubai",
+     "home": "with a partner and two children",
+     "net": "fast",
+     "schooling": "degree",
+     "pays": [
+      "card",
+      "Apple Pay"
+     ]
+    },
+    "face": "02457"
+   },
+   {
+    "id": "R17",
+    "name": "Renata Quiroga",
+    "age": 39,
+    "gender": "Woman",
+    "country": "Argentina",
+    "language": "Spanish",
+    "english": "intermediate",
+    "occupation": "head of a customer service team",
+    "income": "middle",
+    "temperament": "Has read too many polished letters to believe the first line. Reads what matters twice, plays it safe, and closes anything that wastes a minute.",
+    "device": "desktop",
+    "need": "none",
+    "techSkill": 66,
+    "patience": 43,
+    "priceSensitivity": 34,
+    "trustThreshold": 90,
+    "curiosity": 29,
+    "attention": 29,
+    "riskTolerance": 10,
+    "impulsiveness": 29,
+    "reading": 66,
+    "frustrationTolerance": 24,
+    "work": {
+     "level": "manager",
+     "industry": "telecoms",
+     "companySize": "1000+",
+     "buys": "uses"
+    },
+    "media": {
+     "networks": [
+      "linkedin",
+      "instagram"
+     ],
+     "inbox": "overflowing",
+     "adBlocker": true
+    },
+    "life": {
+     "place": "city",
+     "region": "Córdoba",
+     "home": "with two children",
+     "net": "fast",
+     "schooling": "degree",
+     "pays": [
+      "Mercado Pago",
+      "card"
+     ]
+    },
+    "face": "00656"
+   },
+   {
+    "id": "R18",
+    "name": "Anders Lindqvist",
+    "age": 63,
+    "gender": "Man",
+    "country": "Sweden",
+    "language": "Swedish",
+    "english": "fluent",
+    "occupation": "workshop manager at a bus company",
+    "income": "middle",
+    "temperament": "Sits through a slow page or a long letter, but one broken link ends it. Believes what people write and hires on the spot when it feels right.",
+    "device": "desktop",
+    "need": "dyslexia",
+    "techSkill": 38,
+    "patience": 95,
+    "priceSensitivity": 48,
+    "trustThreshold": 19,
+    "curiosity": 10,
+    "attention": 43,
+    "riskTolerance": 66,
+    "impulsiveness": 85,
+    "reading": 24,
+    "frustrationTolerance": 5,
+    "work": {
+     "level": "manager",
+     "industry": "public transport",
+     "companySize": "201-1000",
+     "buys": "influences"
+    },
+    "media": {
+     "networks": [
+      "facebook"
+     ],
+     "inbox": "light",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "town",
+     "region": "Skåne",
+     "home": "with a partner",
+     "net": "fast",
+     "schooling": "vocational",
+     "pays": [
+      "Swish",
+      "card"
+     ]
+    },
+    "face": "00974"
+   },
+   {
+    "id": "R19",
+    "name": "Eleanor Whitcombe",
+    "age": 66,
+    "gender": "Woman",
+    "country": "United States",
+    "language": "English",
+    "english": "native",
+    "occupation": "school principal",
+    "income": "middle",
+    "temperament": "Takes all the time a decision needs and never makes one in a hurry. Asks others to open attachments, and stops when a page misbehaves.",
+    "device": "desktop",
+    "need": "none",
+    "techSkill": 5,
+    "patience": 85,
+    "priceSensitivity": 85,
+    "trustThreshold": 52,
+    "curiosity": 71,
+    "attention": 34,
+    "riskTolerance": 52,
+    "impulsiveness": 10,
+    "reading": 57,
+    "frustrationTolerance": 10,
+    "work": {
+     "level": "director",
+     "industry": "education",
+     "companySize": "51-200",
+     "buys": "decides"
+    },
+    "media": {
+     "networks": [
+      "facebook"
+     ],
+     "inbox": "busy",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "town",
+     "region": "Ohio",
+     "home": "with a partner",
+     "net": "fast",
+     "schooling": "degree",
+     "pays": [
+      "card"
+     ]
+    },
+    "face": "01103"
+   },
+   {
+    "id": "R20",
+    "name": "Tobias Reinhardt",
+    "age": 38,
+    "gender": "Man",
+    "country": "Germany",
+    "language": "German",
+    "english": "fluent",
+    "occupation": "owner of a furniture workshop",
+    "income": "middle",
+    "temperament": "Hires one person a year and reads every word about them. Asks what each hire will cost and trusts a sample of work over a certificate.",
+    "device": "desktop",
+    "need": "none",
+    "techSkill": 48,
+    "patience": 71,
+    "priceSensitivity": 90,
+    "trustThreshold": 76,
+    "curiosity": 52,
+    "attention": 48,
+    "riskTolerance": 71,
+    "impulsiveness": 66,
+    "reading": 95,
+    "frustrationTolerance": 66,
+    "work": {
+     "level": "owner",
+     "industry": "furniture making",
+     "companySize": "11-50",
+     "buys": "decides"
+    },
+    "media": {
+     "networks": [
+      "instagram"
+     ],
+     "inbox": "busy",
+     "adBlocker": true
+    },
+    "life": {
+     "place": "town",
+     "region": "Lower Saxony",
+     "home": "with a partner and a child",
+     "net": "fast",
+     "schooling": "vocational",
+     "pays": [
+      "PayPal",
+      "card"
+     ]
+    },
+    "face": "06507"
+   }
+  ]
+ },
+ {
+  "id": "job-seekers",
+  "name": "Job seekers",
+  "about": "Twenty people looking for work, aged 19 to 65 in 20 countries: first jobs, better pay, a change of field or a few hours a week. Most look on a phone.",
+  "people": [
+   {
+    "id": "S01",
+    "name": "Zainab Rahimi",
+    "age": 24,
+    "gender": "Woman",
+    "country": "United Kingdom",
+    "language": "English",
+    "english": "native",
+    "occupation": "graduate looking for a first job in marketing",
+    "income": "low",
+    "temperament": "Reads a post down to the last line while three chats go on beside it. Doubts anything without a named company and thinks long before applying.",
+    "device": "phone",
+    "need": "none",
+    "techSkill": 71,
+    "patience": 34,
+    "priceSensitivity": 57,
+    "trustThreshold": 90,
+    "curiosity": 34,
+    "attention": 5,
+    "riskTolerance": 34,
+    "impulsiveness": 24,
+    "reading": 90,
+    "frustrationTolerance": 85,
+    "work": {
+     "level": "individual",
+     "industry": "between jobs",
+     "companySize": "1-10",
+     "buys": "none"
+    },
+    "media": {
+     "networks": [
+      "instagram",
+      "tiktok",
+      "linkedin"
+     ],
+     "inbox": "busy",
+     "adBlocker": true
+    },
+    "life": {
+     "place": "city",
+     "region": "West Midlands",
+     "home": "with parents",
+     "net": "fast",
+     "schooling": "degree",
+     "pays": [
+      "card",
+      "Apple Pay"
+     ]
+    },
+    "face": "10081"
+   },
+   {
+    "id": "S02",
+    "name": "Marek Dvořák",
+    "age": 41,
+    "gender": "Man",
+    "country": "Czechia",
+    "language": "Czech",
+    "english": "intermediate",
+    "occupation": "warehouse worker who wants a day shift",
+    "income": "low",
+    "temperament": "Applies to anything that sounds right and believes what the post says. Looks at the first lines only, and doesn't mind a long form.",
+    "device": "phone",
+    "need": "none",
+    "techSkill": 48,
+    "patience": 95,
+    "priceSensitivity": 34,
+    "trustThreshold": 5,
+    "curiosity": 19,
+    "attention": 19,
+    "riskTolerance": 90,
+    "impulsiveness": 85,
+    "reading": 15,
+    "frustrationTolerance": 48,
+    "work": {
+     "level": "individual",
+     "industry": "warehousing",
+     "companySize": "201-1000",
+     "buys": "none"
+    },
+    "media": {
+     "networks": [
+      "facebook"
+     ],
+     "inbox": "light",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "town",
+     "region": "Moravia",
+     "home": "with a partner and two children",
+     "net": "fast",
+     "schooling": "vocational",
+     "pays": [
+      "card"
+     ]
+    },
+    "face": "02613"
+   },
+   {
+    "id": "S03",
+    "name": "Sunita Karki",
+    "age": 35,
+    "gender": "Woman",
+    "country": "Nepal",
+    "language": "Nepali",
+    "english": "intermediate",
+    "occupation": "hotel receptionist who may move abroad",
+    "income": "low",
+    "temperament": "Compares pay and costs for every place before anything else. Asks around about the company, avoids risks, and still jumps at a clear offer.",
+    "device": "phone",
+    "need": "none",
+    "techSkill": 38,
+    "patience": 57,
+    "priceSensitivity": 95,
+    "trustThreshold": 71,
+    "curiosity": 62,
+    "attention": 76,
+    "riskTolerance": 10,
+    "impulsiveness": 81,
+    "reading": 66,
+    "frustrationTolerance": 34,
+    "work": {
+     "level": "individual",
+     "industry": "hotels",
+     "companySize": "51-200",
+     "buys": "none"
+    },
+    "media": {
+     "networks": [
+      "facebook",
+      "tiktok"
+     ],
+     "inbox": "light",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "city",
+     "region": "Bagmati",
+     "home": "with parents and a child",
+     "net": "patchy",
+     "schooling": "secondary",
+     "pays": [
+      "eSewa"
+     ]
+    },
+    "face": "10109"
+   },
+   {
+    "id": "S04",
+    "name": "Gordon Pettifer",
+    "age": 58,
+    "gender": "Man",
+    "country": "Australia",
+    "language": "English",
+    "english": "native",
+    "occupation": "bus driver looking for part-time work",
+    "income": "middle",
+    "temperament": "Finds job sites hard and gives a page one try. Stays with the work already known, and rings the company when something looks good.",
+    "device": "desktop",
+    "need": "lowVision",
+    "techSkill": 5,
+    "patience": 29,
+    "priceSensitivity": 38,
+    "trustThreshold": 62,
+    "curiosity": 10,
+    "attention": 43,
+    "riskTolerance": 19,
+    "impulsiveness": 66,
+    "reading": 38,
+    "frustrationTolerance": 52,
+    "work": {
+     "level": "individual",
+     "industry": "public transport",
+     "companySize": "201-1000",
+     "buys": "none"
+    },
+    "media": {
+     "networks": [
+      "facebook"
+     ],
+     "inbox": "light",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "town",
+     "region": "Victoria",
+     "home": "with a partner",
+     "net": "fast",
+     "schooling": "vocational",
+     "pays": [
+      "card"
+     ]
+    },
+    "face": "07351"
+   },
+   {
+    "id": "S05",
+    "name": "Grace Whitlock",
+    "age": 65,
+    "gender": "Woman",
+    "country": "United States",
+    "language": "English",
+    "english": "native",
+    "occupation": "retired teacher looking for a few hours a week",
+    "income": "middle",
+    "temperament": "Wants to know who runs the place before anything else. Notices small print, loses patience with a slow page, and gladly tries work that is new.",
+    "device": "desktop",
+    "need": "none",
+    "techSkill": 57,
+    "patience": 15,
+    "priceSensitivity": 19,
+    "trustThreshold": 76,
+    "curiosity": 29,
+    "attention": 71,
+    "riskTolerance": 71,
+    "impulsiveness": 71,
+    "reading": 48,
+    "frustrationTolerance": 19,
+    "work": {
+     "level": "individual",
+     "industry": "education",
+     "companySize": "51-200",
+     "buys": "none"
+    },
+    "media": {
+     "networks": [
+      "facebook"
+     ],
+     "inbox": "busy",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "town",
+     "region": "North Carolina",
+     "home": "alone",
+     "net": "fast",
+     "schooling": "degree",
+     "pays": [
+      "card"
+     ]
+    },
+    "face": "05533"
+   },
+   {
+    "id": "S06",
+    "name": "Walter Hübner",
+    "age": 62,
+    "gender": "Man",
+    "country": "Austria",
+    "language": "German",
+    "english": "intermediate",
+    "occupation": "bookkeeper whose firm is closing",
+    "income": "middle",
+    "temperament": "Reads every requirement slowly and to the end. Needs help with the upload page, and drifts off when a post repeats itself.",
+    "device": "desktop",
+    "need": "none",
+    "techSkill": 19,
+    "patience": 81,
+    "priceSensitivity": 24,
+    "trustThreshold": 66,
+    "curiosity": 38,
+    "attention": 24,
+    "riskTolerance": 43,
+    "impulsiveness": 52,
+    "reading": 95,
+    "frustrationTolerance": 66,
+    "work": {
+     "level": "individual",
+     "industry": "accounting",
+     "companySize": "11-50",
+     "buys": "uses"
+    },
+    "media": {
+     "networks": [],
+     "inbox": "light",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "town",
+     "region": "Styria",
+     "home": "alone",
+     "net": "fast",
+     "schooling": "vocational",
+     "pays": [
+      "bank transfer",
+      "card"
+     ]
+    },
+    "face": "06515"
+   },
+   {
+    "id": "S07",
+    "name": "Camila Restrepo",
+    "age": 33,
+    "gender": "Woman",
+    "country": "Colombia",
+    "language": "Spanish",
+    "english": "intermediate",
+    "occupation": "graphic designer who wants to work from home",
+    "income": "middle",
+    "temperament": "Studies the whole post and the pay before saying anything. Never applies on impulse, and closes a form that asks for the same thing twice.",
+    "device": "desktop",
+    "need": "none",
+    "techSkill": 76,
+    "patience": 66,
+    "priceSensitivity": 76,
+    "trustThreshold": 24,
+    "curiosity": 24,
+    "attention": 52,
+    "riskTolerance": 62,
+    "impulsiveness": 5,
+    "reading": 85,
+    "frustrationTolerance": 15,
+    "work": {
+     "level": "individual",
+     "industry": "design",
+     "companySize": "11-50",
+     "buys": "uses"
+    },
+    "media": {
+     "networks": [
+      "instagram",
+      "linkedin"
+     ],
+     "inbox": "busy",
+     "adBlocker": true
+    },
+    "life": {
+     "place": "city",
+     "region": "Antioquia",
+     "home": "with a partner",
+     "net": "fast",
+     "schooling": "degree",
+     "pays": [
+      "card",
+      "Nequi"
+     ]
+    },
+    "face": "09294"
+   },
+   {
+    "id": "S08",
+    "name": "Kwame Asante-Boateng",
+    "age": 38,
+    "gender": "Man",
+    "country": "Ghana",
+    "language": "Twi",
+    "english": "fluent",
+    "occupation": "network technician looking for a bigger company",
+    "income": "middle",
+    "temperament": "Opens the company's page, its map and its news before reading the post itself. Wants to see that it is real, and stays calm when a site breaks.",
+    "device": "desktop",
+    "need": "none",
+    "techSkill": 81,
+    "patience": 90,
+    "priceSensitivity": 5,
+    "trustThreshold": 81,
+    "curiosity": 85,
+    "attention": 85,
+    "riskTolerance": 57,
+    "impulsiveness": 29,
+    "reading": 24,
+    "frustrationTolerance": 81,
+    "work": {
+     "level": "individual",
+     "industry": "telecoms",
+     "companySize": "51-200",
+     "buys": "influences"
+    },
+    "media": {
+     "networks": [
+      "linkedin",
+      "x"
+     ],
+     "inbox": "busy",
+     "adBlocker": true
+    },
+    "life": {
+     "place": "city",
+     "region": "Greater Accra",
+     "home": "with a partner and two children",
+     "net": "patchy",
+     "schooling": "degree",
+     "pays": [
+      "MoMo",
+      "card"
+     ]
+    },
+    "face": "07817"
+   },
+   {
+    "id": "S09",
+    "name": "Chiamaka Obiora",
+    "age": 29,
+    "gender": "Woman",
+    "country": "Nigeria",
+    "language": "Igbo",
+    "english": "fluent",
+    "occupation": "bank clerk looking for better pay",
+    "income": "middle",
+    "temperament": "Goes straight to the pay and skips the rest. Tries again when a site fails, keeps to one kind of job, and sleeps on every decision.",
+    "device": "phone",
+    "need": "none",
+    "techSkill": 66,
+    "patience": 43,
+    "priceSensitivity": 81,
+    "trustThreshold": 38,
+    "curiosity": 5,
+    "attention": 48,
+    "riskTolerance": 76,
+    "impulsiveness": 15,
+    "reading": 29,
+    "frustrationTolerance": 90,
+    "work": {
+     "level": "individual",
+     "industry": "banking",
+     "companySize": "1000+",
+     "buys": "none"
+    },
+    "media": {
+     "networks": [
+      "facebook",
+      "instagram",
+      "linkedin"
+     ],
+     "inbox": "busy",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "city",
+     "region": "Enugu",
+     "home": "with a sister",
+     "net": "patchy",
+     "schooling": "degree",
+     "pays": [
+      "bank transfer",
+      "card"
+     ]
+    },
+    "face": "03472"
+   },
+   {
+    "id": "S10",
+    "name": "Deepak Solanki",
+    "age": 27,
+    "gender": "Man",
+    "country": "India",
+    "language": "Gujarati",
+    "english": "intermediate",
+    "occupation": "delivery rider looking for office work",
+    "income": "low",
+    "temperament": "Skims for the pay, the place and the hours, and forgets none of them. Is wary of new things and keeps going when an app fails.",
+    "device": "phone",
+    "need": "none",
+    "techSkill": 43,
+    "patience": 71,
+    "priceSensitivity": 62,
+    "trustThreshold": 57,
+    "curiosity": 15,
+    "attention": 90,
+    "riskTolerance": 29,
+    "impulsiveness": 57,
+    "reading": 19,
+    "frustrationTolerance": 71,
+    "work": {
+     "level": "individual",
+     "industry": "delivery",
+     "companySize": "1000+",
+     "buys": "none"
+    },
+    "media": {
+     "networks": [
+      "instagram",
+      "youtube",
+      "facebook"
+     ],
+     "inbox": "light",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "city",
+     "region": "Gujarat",
+     "home": "with parents and a brother",
+     "net": "patchy",
+     "schooling": "secondary",
+     "pays": [
+      "UPI"
+     ]
+    },
+    "face": "07491"
+   },
+   {
+    "id": "S11",
+    "name": "Isabelle Fournier",
+    "age": 53,
+    "gender": "Woman",
+    "country": "Canada",
+    "language": "French",
+    "english": "fluent",
+    "occupation": "sales manager looking for a change",
+    "income": "high",
+    "temperament": "Applies within minutes when a post appeals, and leaves at the first error message. Checks who is behind a post, and expects the pay to be stated.",
+    "device": "phone",
+    "need": "none",
+    "techSkill": 85,
+    "patience": 48,
+    "priceSensitivity": 85,
+    "trustThreshold": 95,
+    "curiosity": 52,
+    "attention": 29,
+    "riskTolerance": 81,
+    "impulsiveness": 90,
+    "reading": 34,
+    "frustrationTolerance": 5,
+    "work": {
+     "level": "manager",
+     "industry": "retail",
+     "companySize": "201-1000",
+     "buys": "decides"
+    },
+    "media": {
+     "networks": [
+      "linkedin",
+      "facebook"
+     ],
+     "inbox": "overflowing",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "city",
+     "region": "Quebec",
+     "home": "with a partner",
+     "net": "fast",
+     "schooling": "degree",
+     "pays": [
+      "card"
+     ]
+    },
+    "face": "09521"
+   },
+   {
+    "id": "S12",
+    "name": "Tomás Herrera",
+    "age": 22,
+    "gender": "Man",
+    "country": "Mexico",
+    "language": "Spanish",
+    "english": "basic",
+    "occupation": "student looking for weekend work",
+    "income": "low",
+    "temperament": "Opens every post that has a picture and reads none of them to the end. Needs to know the pay at once, and shrugs when something breaks.",
+    "device": "phone",
+    "need": "dyslexia",
+    "techSkill": 29,
+    "patience": 10,
+    "priceSensitivity": 90,
+    "trustThreshold": 52,
+    "curiosity": 95,
+    "attention": 34,
+    "riskTolerance": 52,
+    "impulsiveness": 43,
+    "reading": 10,
+    "frustrationTolerance": 95,
+    "work": {
+     "level": "individual",
+     "industry": "between jobs",
+     "companySize": "1-10",
+     "buys": "none"
+    },
+    "media": {
+     "networks": [
+      "tiktok",
+      "instagram",
+      "youtube"
+     ],
+     "inbox": "light",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "metropolis",
+     "region": "Jalisco",
+     "home": "with parents",
+     "net": "fast",
+     "schooling": "secondary",
+     "pays": [
+      "cash",
+      "card"
+     ]
+    },
+    "face": "00257"
+   },
+   {
+    "id": "S13",
+    "name": "Layla Mansour",
+    "age": 31,
+    "gender": "Woman",
+    "country": "Egypt",
+    "language": "Arabic",
+    "english": "intermediate",
+    "occupation": "pharmacist who may change to research",
+    "income": "middle",
+    "temperament": "Believes what a company says about itself and looks for a safe job. Works through a post step by step, and is unsure with online forms.",
+    "device": "phone",
+    "need": "none",
+    "techSkill": 24,
+    "patience": 62,
+    "priceSensitivity": 43,
+    "trustThreshold": 19,
+    "curiosity": 57,
+    "attention": 57,
+    "riskTolerance": 15,
+    "impulsiveness": 34,
+    "reading": 52,
+    "frustrationTolerance": 29,
+    "work": {
+     "level": "individual",
+     "industry": "pharmacies",
+     "companySize": "51-200",
+     "buys": "influences"
+    },
+    "media": {
+     "networks": [
+      "facebook",
+      "instagram",
+      "linkedin"
+     ],
+     "inbox": "busy",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "metropolis",
+     "region": "Cairo",
+     "home": "with parents",
+     "net": "patchy",
+     "schooling": "degree",
+     "pays": [
+      "card",
+      "InstaPay"
+     ]
+    },
+    "face": "02186"
+   },
+   {
+    "id": "S14",
+    "name": "Stephen Achterberg",
+    "age": 44,
+    "gender": "Man",
+    "country": "Netherlands",
+    "language": "Dutch",
+    "english": "fluent",
+    "occupation": "data analyst looking for a four-day week",
+    "income": "high",
+    "temperament": "Reads a post with great care and drops it the second it wastes time. Knows every job site and thinks little about what the job pays.",
+    "device": "desktop",
+    "need": "keyboardOnly",
+    "techSkill": 95,
+    "patience": 5,
+    "priceSensitivity": 15,
+    "trustThreshold": 29,
+    "curiosity": 43,
+    "attention": 95,
+    "riskTolerance": 48,
+    "impulsiveness": 62,
+    "reading": 76,
+    "frustrationTolerance": 62,
+    "work": {
+     "level": "individual",
+     "industry": "insurance",
+     "companySize": "1000+",
+     "buys": "influences"
+    },
+    "media": {
+     "networks": [
+      "linkedin"
+     ],
+     "inbox": "overflowing",
+     "adBlocker": true
+    },
+    "life": {
+     "place": "city",
+     "region": "Utrecht",
+     "home": "with a partner and two children",
+     "net": "fast",
+     "schooling": "degree",
+     "pays": [
+      "iDEAL",
+      "card"
+     ]
+    },
+    "face": "03942"
+   },
+   {
+    "id": "S15",
+    "name": "Thandiwe Mokoena",
+    "age": 26,
+    "gender": "Woman",
+    "country": "South Africa",
+    "language": "Sotho",
+    "english": "fluent",
+    "occupation": "web developer looking for remote work",
+    "income": "middle",
+    "temperament": "Follows link after link about a company and loses the post on the way. Trusts what is written, but won't leave a steady job without a contract.",
+    "device": "desktop",
+    "need": "none",
+    "techSkill": 90,
+    "patience": 52,
+    "priceSensitivity": 52,
+    "trustThreshold": 15,
+    "curiosity": 90,
+    "attention": 15,
+    "riskTolerance": 24,
+    "impulsiveness": 38,
+    "reading": 43,
+    "frustrationTolerance": 38,
+    "work": {
+     "level": "individual",
+     "industry": "software",
+     "companySize": "11-50",
+     "buys": "uses"
+    },
+    "media": {
+     "networks": [
+      "x",
+      "linkedin",
+      "youtube"
+     ],
+     "inbox": "busy",
+     "adBlocker": true
+    },
+    "life": {
+     "place": "city",
+     "region": "Western Cape",
+     "home": "alone",
+     "net": "fast",
+     "schooling": "degree",
+     "pays": [
+      "card",
+      "EFT"
+     ]
+    },
+    "face": "01788"
+   },
+   {
+    "id": "S16",
+    "name": "Giorgos Papadakis",
+    "age": 49,
+    "gender": "Man",
+    "country": "Greece",
+    "language": "Greek",
+    "english": "intermediate",
+    "occupation": "hotel cook looking for work all year round",
+    "income": "low",
+    "temperament": "Applies in the break between two shifts, half reading and half cooking. Will move for the right kitchen, whatever it pays at first.",
+    "device": "phone",
+    "need": "none",
+    "techSkill": 34,
+    "patience": 24,
+    "priceSensitivity": 10,
+    "trustThreshold": 43,
+    "curiosity": 71,
+    "attention": 10,
+    "riskTolerance": 66,
+    "impulsiveness": 76,
+    "reading": 62,
+    "frustrationTolerance": 57,
+    "work": {
+     "level": "individual",
+     "industry": "hotels",
+     "companySize": "51-200",
+     "buys": "none"
+    },
+    "media": {
+     "networks": [
+      "facebook"
+     ],
+     "inbox": "light",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "town",
+     "region": "Crete",
+     "home": "with a partner and a child",
+     "net": "patchy",
+     "schooling": "vocational",
+     "pays": [
+      "cash",
+      "card"
+     ]
+    },
+    "face": "07592"
+   },
+   {
+    "id": "S17",
+    "name": "Hannah Eklund",
+    "age": 46,
+    "gender": "Woman",
+    "country": "Finland",
+    "language": "Finnish",
+    "english": "fluent",
+    "occupation": "nurse who wants regular hours",
+    "income": "middle",
+    "temperament": "Notices what a post leaves out and has no time for empty phrases. Would try another field, but struggles with new websites.",
+    "device": "desktop",
+    "need": "none",
+    "techSkill": 15,
+    "patience": 19,
+    "priceSensitivity": 66,
+    "trustThreshold": 10,
+    "curiosity": 66,
+    "attention": 81,
+    "riskTolerance": 85,
+    "impulsiveness": 48,
+    "reading": 71,
+    "frustrationTolerance": 43,
+    "work": {
+     "level": "individual",
+     "industry": "health care",
+     "companySize": "1000+",
+     "buys": "none"
+    },
+    "media": {
+     "networks": [
+      "facebook"
+     ],
+     "inbox": "busy",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "city",
+     "region": "Pirkanmaa",
+     "home": "with two children",
+     "net": "fast",
+     "schooling": "degree",
+     "pays": [
+      "card",
+      "MobilePay"
+     ]
+    },
+    "face": "03020"
+   },
+   {
+    "id": "S18",
+    "name": "Hiroshi Nakata",
+    "age": 36,
+    "gender": "Man",
+    "country": "Japan",
+    "language": "Japanese",
+    "english": "intermediate",
+    "occupation": "shop assistant looking for a job in tourism",
+    "income": "middle",
+    "temperament": "Reads the whole post and everything linked from it without hurry. Sends an application the same evening, once the pay is clear.",
+    "device": "phone",
+    "need": "none",
+    "techSkill": 62,
+    "patience": 85,
+    "priceSensitivity": 71,
+    "trustThreshold": 34,
+    "curiosity": 76,
+    "attention": 62,
+    "riskTolerance": 38,
+    "impulsiveness": 95,
+    "reading": 81,
+    "frustrationTolerance": 76,
+    "work": {
+     "level": "individual",
+     "industry": "retail",
+     "companySize": "201-1000",
+     "buys": "none"
+    },
+    "media": {
+     "networks": [
+      "instagram",
+      "x"
+     ],
+     "inbox": "light",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "metropolis",
+     "region": "Osaka",
+     "home": "alone",
+     "net": "fast",
+     "schooling": "vocational",
+     "pays": [
+      "PayPay",
+      "card"
+     ]
+    },
+    "face": "01920"
+   },
+   {
+    "id": "S19",
+    "name": "Oksana Hrytsenko",
+    "age": 40,
+    "gender": "Woman",
+    "country": "Poland",
+    "language": "Ukrainian",
+    "english": "intermediate",
+    "occupation": "accountant looking for work in a new country",
+    "income": "middle",
+    "temperament": "Would start again in any field, but asks for proof that a company is real. Reads each post twice, waits a week, and stops when a form fails.",
+    "device": "phone",
+    "need": "none",
+    "techSkill": 10,
+    "patience": 76,
+    "priceSensitivity": 48,
+    "trustThreshold": 85,
+    "curiosity": 81,
+    "attention": 66,
+    "riskTolerance": 95,
+    "impulsiveness": 10,
+    "reading": 57,
+    "frustrationTolerance": 24,
+    "work": {
+     "level": "individual",
+     "industry": "between jobs",
+     "companySize": "1-10",
+     "buys": "none"
+    },
+    "media": {
+     "networks": [
+      "facebook",
+      "linkedin"
+     ],
+     "inbox": "busy",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "city",
+     "region": "Lesser Poland",
+     "home": "with a child",
+     "net": "fast",
+     "schooling": "degree",
+     "pays": [
+      "BLIK",
+      "card"
+     ]
+    },
+    "face": "00293"
+   },
+   {
+    "id": "S20",
+    "name": "Youssef Berrada",
+    "age": 19,
+    "gender": "Man",
+    "country": "Morocco",
+    "language": "Arabic",
+    "english": "basic",
+    "occupation": "school leaver looking for an apprenticeship",
+    "income": "low",
+    "temperament": "Looks at the title and the picture and hardly reads a sentence. Plays it safe, asks at home before applying, and leaves when a button does nothing.",
+    "device": "phone",
+    "need": "none",
+    "techSkill": 52,
+    "patience": 38,
+    "priceSensitivity": 29,
+    "trustThreshold": 48,
+    "curiosity": 48,
+    "attention": 38,
+    "riskTolerance": 5,
+    "impulsiveness": 19,
+    "reading": 5,
+    "frustrationTolerance": 10,
+    "work": {
+     "level": "individual",
+     "industry": "between jobs",
+     "companySize": "1-10",
+     "buys": "none"
+    },
+    "media": {
+     "networks": [
+      "instagram",
+      "tiktok",
+      "youtube"
+     ],
+     "inbox": "light",
+     "adBlocker": false
+    },
+    "life": {
+     "place": "metropolis",
+     "region": "Casablanca",
+     "home": "with parents and two brothers",
+     "net": "fast",
+     "schooling": "secondary",
+     "pays": [
+      "cash",
+      "card"
+     ]
+    },
+    "face": "08255"
+   }
+  ]
  }
 ]
