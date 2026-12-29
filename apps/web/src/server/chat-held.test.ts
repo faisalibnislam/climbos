@@ -47,7 +47,7 @@ const shaped = (s: Any, v?: Any): Any => (s.type === "object" ? Object.fromEntri
 const schemaIn = (text: string) => JSON.parse(/follows this schema exactly:\n(.+)$/m.exec(text)![1]!) as Any;
 
 describe("Copy desk", () => {
-  test("a text: handed over at once, asked without the paid way, corrected twice, and kept with the name of the chat app", async () => {
+  test("a text: handed over at once, asked without the paid way, corrected once, and kept with the name of the chat app", async () => {
     expect(await begin()).toEqual({ uuid: ID }); await run();
     expect(db.row).toMatchObject({ status: "working", chat: APP }); expect([...db.jobs.values()]).toMatchObject([{ kind: "work", label: "Worked on an email", holds: { what: "work", id: ID }, steps: 1 }]);
     // The job keeps which question is open, and not the text once more.
@@ -58,7 +58,6 @@ describe("Copy desk", () => {
     r = await tool("next_job"); r = await answer(r.text, shaped(shape, copyAnswer(change("words that aren’t there", "x"))));
     expect(r.text).toContain("Question 2"); expect(r.text).toContain("can't be used"); expect(r.text).toContain("Give the whole answer again"); expect(r.text).not.toContain("https://shop.example/spring"); // only what is new
     expect((await tool("next_job")).text).toContain("https://shop.example/spring"); // and all of it for whoever asks
-    r = await answer(r.text, shaped(shape, copyAnswer(change("innovative solutions", "jackets for $99")))); expect(r.text).toContain("Question 3"); // a price that nobody gave
     r = await answer(r.text, shaped(shape, good())); expect(r.text).toContain("IS DONE");
     expect(db.row).toMatchObject({ status: "done", chat: APP }); expect(JSON.parse(db.row!.body).changes).toMatchObject([{ now: "innovative solutions", new: "jackets" }]); expect((await tool("next_job")).text).toContain("Nothing is waiting");
     const file = await exportWork(who, ID, { pdf: false }); expect(file.html).toContain("Claude suggested the changes."); db.row!.chat = "ChatGPT"; expect((await exportWork(who, ID, { pdf: false })).html).toContain("ChatGPT suggested the changes.");
@@ -70,10 +69,13 @@ describe("Copy desk", () => {
   });
   test("a page that doesn't open is said on its page, and no chat app is asked", async () => { await begin({ ask: { url: "shop.example/offer", goal: "x" } }); await run(); expect(db.row).toMatchObject({ status: "stopped", error: "The page didn’t open.", chat: APP }); expect(db.jobs.size).toBe(0); });
   test("the brief is read by a chat app as by Claude", async () => { fake["briefs.get"] = () => ({ brief: { sells: { text: "Silver rings", by: "person" } }, website: true, drafting: false }); try { await begin({ project: "shop.example" }); await run(); expect((await tool("next_job")).text).toContain("Silver rings"); } finally { fake["briefs.get"] = () => ({ brief: {}, website: true, drafting: false, ...db.brief, hold: undefined, job: db.brief?.job ? { uuid: db.brief.job, mine: true } : null }); } });
-  test("three answers of no use end it, and nobody pays for a fourth", async () => {
+  test("a price that nobody gave is asked about again, and two answers of no use end it with none", async () => {
     await begin(); await run(); let r = await tool("next_job"); const shape = schemaIn(r.text);
-    for (let n = 0; n < 3; n++) r = await answer(r.text, shaped(shape, copyAnswer(change(`not there ${n}`, "x"))));
-    expect(r).toMatchObject({ isError: true, text: expect.stringMatching(/STOPPED\. Claude Desktop gave answers that couldn’t be used/) }); expect(db.row).toMatchObject({ status: "stopped", error: "Claude Desktop gave answers that couldn’t be used. Try again.", body: null });
+    r = await answer(r.text, shaped(shape, copyAnswer(change("innovative solutions", "jackets for $99")))); expect(r.text).toContain("Question 2");
+    r = await answer(r.text, shaped(shape, copyAnswer(change("innovative solutions", "jackets for $99")))); expect(r.text).toContain("IS DONE"); expect(db.row!.status).toBe("done"); expect(JSON.parse(db.row!.body).changes).toEqual([]);
+  });
+  test("one that stopped is tried again on credits only when that is chosen", async () => {
+    await begin(); await run(); let r = await tool("next_job"); const shape = schemaIn(r.text); db.jobs.clear(); Object.assign(db.row!, { status: "stopped", error: "Claude Desktop gave answers that couldn’t be used. Try again.", body: null });
     // Again on credits only when that is chosen.
     const again = (more: Any = {}) => custom["desk.again"](ask, { team, uuid: ID, ...more } as never); expect(await said(again())).toBe("Claude Desktop was doing this. Choose who does it now."); expect(later).toHaveLength(0);
     await again({ chat: "ChatGPT" }); await run(); r = await tool("next_job", {}, "ChatGPT"); expect(r.text).toContain("Question 1"); expect((await answer(r.text, shaped(shape, good()), "ChatGPT")).text).toContain("IS DONE"); expect(db.row).toMatchObject({ status: "done", chat: "ChatGPT" });
