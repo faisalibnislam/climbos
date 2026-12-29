@@ -31,6 +31,11 @@ export const API_EXAMPLES: Partial<Record<SubjectType, ApiExample>> = {
     ask: { url: "example.com", subject: { type: "article", title: "How long does bread keep?", text: "Most bread keeps for three days at room temperature.\n\nIn a freezer it keeps for three months, if you slice it first.", fields: { form: "article" } } },
     answer: stayed(10, 9, ["How long does bread keep?", 10, [["V08", "Lost trust", "Who says three months?"]], 3.5, 3.4]),
   },
+  speech: {
+    name: "Speech or toast",
+    ask: { project: "Toast for Tom", subject: { type: "speech", title: "Toast for Tom", text: "I have known Tom for ten years, and he was late for all of them.\n\nToday he was early.", fields: { line: "A wedding, after dinner", fromName: "Ann", to: "Both families and old friends" } } },
+    answer: stayed(10, 9, ["Opening", 10, [["V06", "Bored", "Another speech about being late."]], 3.9, 4]),
+  },
   video: {
     name: "Video",
     ask: { project: "Kitchen channel", subject: { type: "video", link: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", fields: { form: "youtube", seconds: "212" } } },

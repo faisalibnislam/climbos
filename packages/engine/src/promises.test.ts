@@ -64,7 +64,8 @@ describe("a visitor to a website", () => {
   });
 });
 it("nobody else is asked", async () => {
-  for (const [type, kind] of Object.entries(E.KINDS)) if (type !== "website") expect([type, JSON.stringify([kind!.act, kind!.interview, kind!.reads ?? null]).match(/"(expects|for_them|objections|kept_promise)"/)]).toEqual([type, null]);
+  // A portfolio is a website somebody visits, so it is asked as one.
+  for (const [type, kind] of Object.entries(E.KINDS)) if (type !== "website" && type !== "portfolio") expect([type, JSON.stringify([kind!.act, kind!.interview, kind!.reads ?? null]).match(/"(expects|for_them|objections|kept_promise)"/)]).toEqual([type, null]);
   const battle: E.Battle = { goal: "Pots", sites: [{ id: "a", name: "A", url: "https://a.com", own: true }, { id: "b", name: "B", url: "https://b.com", own: false }] };
   expect(JSON.stringify([E.kindOf({ battle }).act, E.kindOf({ battle }).interview])).not.toMatch(/"(expects|for_them|objections|kept_promise)"/);
   const { v, asked } = await visit([{ ...leave, expects: "x" }], { setup: { subject: { type: "page", title: "T", text: "x", files: [], fields: {} } }, interview: one.interview! });

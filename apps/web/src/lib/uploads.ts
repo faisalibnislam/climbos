@@ -120,7 +120,7 @@ export function addFiles(team: TeamId, given: File[], into: Into = {}) {
   // An icon has a place kept for it among a listing's files.
   const beside = s.type === "appListing" && !into.icon ? 1 : 0;
   const added = files.map((file) => {
-    const mime = mimeOf(file), error = into.icon && kept.length ? "A listing has one icon. Remove the other one first." : (refuseFile(file, into.avatar ? 0 : kept.length + beside, s.type, kept) ?? undefined);
+    const mime = mimeOf(file), error = into.icon && kept.length ? "A listing has one icon. Remove the other one first." : (refuseFile(file, into.avatar ? 0 : kept.length + beside, s.type, kept, s.fields) ?? undefined);
     if (!error) kept.push(mime);
     const row: DraftFile = { key: `${Date.now()}-${Math.random().toString(36).slice(2)}`, name: file.name, mime, size: file.size, progress: 0, ...(into.avatar ? { own: true as const } : {}), ...(into.icon ? { icon: true as const } : {}), ...(error ? { error, refused: true } : looks(s.type, mime) ? { looking: true } : {}) };
     return { row, file };

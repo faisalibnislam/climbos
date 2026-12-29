@@ -18,7 +18,7 @@ export type CheckArea = "speed" | "accessibility" | "forms" | "links" | "mobile"
 export type CheckResult = "pass" | "warning" | "fail" | "notChecked";
 export type Severity = "critical" | "high" | "medium" | "low";
 /** Where in what was tested a finding is. */
-export type Part = "subject" | "preview" | "sender" | "body" | "headline" | "description" | "address" | "sitelink" | "creative" | "text" | "button" | "bio" | "posts" | "opening" | "slides" | "proof" | "ask" | "summary" | "scope" | "price" | "terms" | "title" | "pay" | "duties" | "requirements" | "company" | "sequence" | "icon" | "screenshots" | "thumbnail" | "answer" | "tone" | "solution";
+export type Part = "subject" | "preview" | "sender" | "body" | "headline" | "description" | "address" | "sitelink" | "creative" | "text" | "button" | "bio" | "posts" | "opening" | "slides" | "proof" | "ask" | "summary" | "scope" | "price" | "terms" | "title" | "pay" | "duties" | "requirements" | "company" | "sequence" | "icon" | "screenshots" | "thumbnail" | "answer" | "tone" | "solution" | "experience" | "skills" | "contact";
 export type FindingArea = "clarity" | "navigation" | "trust" | "content" | "forms" | "pricing" | "accessibility" | "performance" | "visual";
 /** How a team voted on one kind of finding: counts only, never names or text. */
 export type Leaning = { area: FindingArea; useful: number; notUseful: number };
@@ -102,6 +102,8 @@ export type Setup = {
   polite?: boolean;
   /** Buyers choose between the team's own website and its competitors, or none of them. `url` is then the team's own. */
   battle?: Battle;
+  /** What the website is to whoever opens it, when that isn't just a website: somebody's portfolio, or a page that raises money. */
+  siteAs?: SiteAs;
 };
 /** One website of a battle. `own` is the team's. Buyers are never told an id or whose it is. */
 export type BattleSite = { id: string; name: string; url: string; own: boolean };
@@ -111,7 +113,9 @@ export type NotVisited = { site: string; why: string; /** It could be visited at
 /** One reason and the buyers who had it. `site` is null for choosing nothing. */
 export type Reason = { site: string | null; text: string; visitors: string[] };
 /** What a test can be about. Only some have a kind module so far, see kinds/. */
-export type SubjectType = "website" | "page" | "newsletter" | "coldEmail" | "sequence" | "productEmail" | "searchAd" | "socialAd" | "banner" | "adToPage" | "socialPost" | "profile" | "deck" | "proposal" | "onePager" | "pressRelease" | "jobPost" | "appListing" | "youtube" | "aiAnswer" | "brandVoice" | "support" | "campaign" | "prototype" | "story" | "script" | "videoScript" | "article" | "video" | "song" | "spoken" | "audioAd" | "look" | "idea" | "shelf";
+export type SubjectType = "website" | "page" | "newsletter" | "coldEmail" | "sequence" | "productEmail" | "searchAd" | "socialAd" | "banner" | "adToPage" | "socialPost" | "profile" | "deck" | "proposal" | "onePager" | "pressRelease" | "jobPost" | "appListing" | "youtube" | "aiAnswer" | "brandVoice" | "support" | "campaign" | "prototype" | "story" | "script" | "videoScript" | "article" | "video" | "song" | "spoken" | "audioAd" | "look" | "idea" | "shelf" | "application" | "cv" | "portfolio" | "message" | "speech" | "fundraiser" | "invitation";
+/** A website that people come to for one thing, with questions and words of its own. It is played and checked as any website is. */
+export type SiteAs = "portfolio" | "fundraiser";
 /** An uploaded file. `asset` is its id in the cloud. */
 export type SubjectFile = { name: string; mime: string; size: number; asset: string; /** The remote address a fetched picture came from. */ source?: string };
 export type Subject = { type: Exclude<SubjectType, "website">; title: string; text?: string; files: SubjectFile[]; link?: string; fields: Record<string, string> };

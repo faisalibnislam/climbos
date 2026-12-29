@@ -3,6 +3,7 @@ import { FIRST_PROJECT, isNamed } from "@climbos/cloud/named";
 import { hostOf, webAddress } from "@climbos/engine";
 import type { Answer } from "@/lib/call";
 import type { Draft } from "@/screens/app";
+import { visitSite } from "./everyday-draft";
 
 export type Known = Answer<"projects.names">;
 /** `project` is what the server is sent: a website, a key, or the name of a new project. `site` is the website, when it is one. */
@@ -20,6 +21,9 @@ function read(project: string | null | undefined, { names }: Known): Home | null
 export const NO_PROJECTS: Known = { names: [], last: { any: null, types: [] } };
 /** The project of the test in the form: the one chosen, else by itself. Null until the team's projects are known. */
 export function homeOf(d: Draft, known: Known | undefined): Home | null {
+  // A portfolio or a fundraiser on the web is a visit to that website, and kept with its other tests.
+  const there = atSite(visitSite(d.subject?.type === d.type ? d.subject : undefined) ?? undefined);
+  if (there) return there;
   if (!known) return atSite(d.project);
   const chosen = read(d.project, known), fields = d.subject?.fields;
   if (chosen) return chosen;

@@ -73,7 +73,7 @@ function secondOf(body: string): number | undefined {
 const summary = (r: Doc<"runs">) => ({
   uuid: r.uuid, host: r.host, status: r.status, pause: r.pause ?? null, stage: r.stage ?? null, place: r.place, source: r.source, date: r.date,
   score: r.score ?? null, scale: r.scale ?? 1, headline: r.headline ?? null, ...shownPeople(r), charged: r.charged, limit: r.limit, updatedAt: r.updatedAt,
-  kind: r.kind ?? "full" as const, folder: r.folder ?? null, schedule: r.schedule ?? null, watch: r.watch ?? null, pair: r.pair ?? null, side: r.side ?? 0, relation: r.relation ?? null, retest: r.retest ?? null, retestOf: r.retestOf ?? null, again: r.again ?? null, condition: r.condition ?? null, battle: r.battle ?? false,
+  kind: r.kind ?? "full" as const, folder: r.folder ?? null, schedule: r.schedule ?? null, watch: r.watch ?? null, pair: r.pair ?? null, side: r.side ?? 0, relation: r.relation ?? null, retest: r.retest ?? null, retestOf: r.retestOf ?? null, again: r.again ?? null, condition: r.condition ?? null, battle: r.battle ?? false, siteAs: r.siteAs ?? null,
   study: r.study ?? null, audience: r.audience ?? null, chat: r.chat ?? null, subject: r.subject ?? null, title: r.title ?? null, name: r.name ?? null, short: r.short ?? null,
 });
 
@@ -184,11 +184,13 @@ export const ownFiles = (body: string): string[] => uniqueAssets(subjectFiles(bo
 /** The pictures the web server fetched from an email's own links: those with a `source`. */
 export const fetchedFiles = (body: string): string[] => uniqueAssets(subjectFiles(body).filter((f) => f.source != null));
 /** The kinds of test that are an email: their pictures are fetched by the web server. */
-const EMAILS = ["newsletter", "coldEmail", "pressRelease", "sequence", "productEmail"];
+const EMAILS = ["newsletter", "coldEmail", "pressRelease", "sequence", "productEmail", "application", "message", "invitation"];
+/** Whether a body is an email. A message on a phone and an invitation on a card are not, though they are of a kind that can be one. */
+const isMail = (body: string): boolean => { const type = subjectType(body) ?? "", form = formIn(body); return EMAILS.includes(type) && (type !== "message" || form === "email") && (type !== "invitation" || form !== "card"); };
 /** The kinds of test about one document. */
-const DOCUMENTS = ["deck", "proposal", "onePager"];
+const DOCUMENTS = ["deck", "proposal", "onePager", "cv"];
 /** The kinds of test whose versions may be compared three at a time: "Fix and test again" tries two new subject lines, headlines or texts beside the first. A video and an app listing are compared by hand. */
-const THREE_VERSIONS = ["newsletter", "coldEmail", "pressRelease", "searchAd", "socialAd", "socialPost", "banner", "youtube", "appListing", ...WORKS, ...MEDIA];
+const THREE_VERSIONS = ["newsletter", "coldEmail", "pressRelease", "application", "message", "invitation", "searchAd", "socialAd", "socialPost", "banner", "youtube", "appListing", ...WORKS, ...MEDIA];
 /** The kinds of test whose versions are all of that kind. */
 const ONE_KIND = [...THREE_VERSIONS, "sequence", "productEmail", "aiAnswer", "brandVoice", "support"];
 /** The kinds of test that can show a video. */
@@ -206,6 +208,10 @@ async function emailFormat(ctx: MutationCtx, team: Id<"teams">, body: string): P
 /** Whether a body is a website test: it reads, and names no subject at all. */
 function isWebsite(body: string): boolean {
   try { const { setup } = JSON.parse(body) as { setup?: { subject?: unknown } }; return Boolean(setup) && setup!.subject === undefined; } catch { return false; }
+}
+/** What the website of a body is to whoever opens it: a portfolio, or a page that raises money. */
+function siteAsIn(body: string): string | undefined {
+  try { const s = (JSON.parse(body) as { setup?: { siteAs?: unknown } }).setup?.siteAs; return typeof s === "string" && s ? s.slice(0, 40) : undefined; } catch { return undefined; }
 }
 function subjectType(body: string): string | undefined {
   try { const t = (JSON.parse(body) as { setup?: { subject?: { type?: unknown } } }).setup?.subject?.type; return typeof t === "string" ? t.slice(0, 40) : undefined; } catch { return undefined; }
@@ -229,7 +235,7 @@ function has(body: string, what: "translated" | "polite" | "battle"): boolean {
   try { return Boolean((JSON.parse(body) as { setup?: Record<string, unknown> }).setup?.[what]); } catch { return false; }
 }
 /** What runners learned to play after they were first put to work. A test that needs one of these isn't started while no runner says it can, since it would wait in line for good. */
-const LEARNED = ["sequence", "productEmail", "appListing", "youtube", "aiAnswer", "brandVoice", "support", "translated", "polite", "battle"];
+const LEARNED = ["sequence", "productEmail", "appListing", "youtube", "aiAnswer", "brandVoice", "support", "translated", "polite", "battle", "application", "cv", "portfolio", "message", "fundraiser", "invitation"];
 const NOT_YET = "climbOS servers can’t play this type of test yet, so nothing was started or charged.";
 /** One row in `limits`: when a runner last said it plays each of LEARNED, as JSON in `page`. */
 const RUNNERS = "runners";
@@ -254,9 +260,9 @@ export async function canBePlayed(ctx: QueryCtx | MutationCtx, needs: string[]) 
   if (asked.some((k) => (at[k] ?? 0) < Date.now() - DAY)) fail("invalid", NOT_YET);
 }
 /** Which of LEARNED a test in line needs. The same as `needsOf` finds in a body, with the page and the emails of a campaign, which only a runner that knows sequences plays. */
-const neededBy = (run: Doc<"runs">) => LEARNED.filter((k) => k === (run.subject ?? "") || (k === "polite" && (byWatch(run) || run.polite)) || (k === "translated" && run.translated) || (k === "battle" && run.battle) || (k === "sequence" && run.relation === "campaign" && Boolean(run.side)));
+const neededBy = (run: Doc<"runs">) => LEARNED.filter((k) => k === (run.subject ?? "") || k === run.siteAs || (k === "polite" && (byWatch(run) || run.polite)) || (k === "translated" && run.translated) || (k === "battle" && run.battle) || (k === "sequence" && run.relation === "campaign" && Boolean(run.side)));
 /** What these tests need a runner to play. */
-export const needsOf = (bodies: string[]): string[] => bodies.flatMap((b) => [subjectType(b) ?? "", ...(["translated", "polite", "battle"] as const).filter((k) => has(b, k))]);
+export const needsOf = (bodies: string[]): string[] => bodies.flatMap((b) => [subjectType(b) ?? siteAsIn(b) ?? "", ...(["translated", "polite", "battle"] as const).filter((k) => has(b, k))]);
 const formIn = (body: string): string | undefined => { try { const f = (JSON.parse(body) as { setup?: { subject?: { fields?: { form?: unknown } } } }).setup?.subject?.fields?.form; return typeof f === "string" && f ? f.slice(0, 40) : undefined; } catch { return undefined; } };
 /** What a list and an email call a test by: its title, which may be empty, and its form. */
 const titleOf = (body: string) => { const title = subjectTitle({ subject: subjectType(body), body }), form = formIn(body); return { ...(title === null ? {} : { title }), ...(form ? { form } : {}) }; };
@@ -323,7 +329,7 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
   for (const r of news) if (DOCUMENTS.includes(subjectType(r.body) ?? "") && subjectFiles(r.body).length > 1) fail("invalid", "A document test takes one file.");
   for (const r of news) { const type = subjectType(r.body) ?? "", most = type === "shelf" ? MOST_SHELF_FILES : MEDIA.includes(type) ? MOST_MEDIA_FILES : MOST_FILES; if (ownFiles(r.body).length > most) fail("invalid", `A test can have at most ${most} files.`); }
   for (const r of news) if (fetchedFiles(r.body).length > MOST_FETCHED) fail("invalid", `A test can have at most ${MOST_FETCHED} pictures from the email.`);
-  for (const r of news) if (fetchedFiles(r.body).length && !EMAILS.includes(subjectType(r.body) ?? "")) fail("invalid", "Only an email test can use pictures fetched from an email.");
+  for (const r of news) if (fetchedFiles(r.body).length && !isMail(r.body)) fail("invalid", "Only an email test can use pictures fetched from an email.");
   for (const r of news) if (subjectType(r.body) === "aiAnswer") {
     if (r.visitors > MOST_ASKERS) fail("invalid", `An AI answer test takes up to ${MOST_ASKERS} people, because each question is a paid search.`);
     if (r.source === "chat" || r.chat !== undefined) fail("invalid", "An AI answer test can’t be played by a chat app.");
@@ -349,9 +355,9 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
         if (!media && mime.endsWith("/webm")) fail("invalid", "Only a test of video or sound can use this file.");
         if (media && row && row.size > MOST_CLIP) fail("invalid", "A clip can be 16 MB at most.");
       }
-      if (row && row.team === team._id && OFFICE.includes(row.mime) && !DOCUMENTS.includes(type)) fail("invalid", "Only a deck, proposal or one-pager can use a PowerPoint or Word file.");
+      if (row && row.team === team._id && OFFICE.includes(row.mime) && !DOCUMENTS.includes(type)) fail("invalid", "Only a deck, proposal, one-pager or CV can use a PowerPoint or Word file.");
       // The pictures of an email are fetched from it, and have a source.
-      if (row && row.team === team._id && row.mime.startsWith("image/") && (ONLY_WORDS.includes(type) || (EMAILS.includes(type) && named.some((f) => f.source == null)))) unseen = true;
+      if (row && row.team === team._id && row.mime.startsWith("image/") && (ONLY_WORDS.includes(type) || (isMail(r.body) && named.some((f) => f.source == null)))) unseen = true;
       if (row && row.team === team._id && row.mime.startsWith("video/")) videos += named.length;
     }
     if (works && !WORKS.includes(type)) fail("invalid", "Only a test of writing can use this file.");
@@ -386,7 +392,7 @@ export async function startRuns(ctx: MutationCtx, team: Doc<"teams">, user: Id<"
   }
   const now = Date.now(), ids: Id<"runs">[] = [];
   for (const { date, limit: most, signedIn, body, watch: _, ...r } of news) ids.push(await ctx.db.insert("runs", {
-    ...r, watch: watches.get(r.uuid), subject: subjectType(body), translated: has(body, "translated") || undefined, polite: has(body, "polite") || undefined, battle: has(body, "battle") || undefined, link: filmOf(body), ...titleOf(body), second: secondOf(body), team: team._id, by: user, host: r.host.slice(0, 253), status: "queued", kind: r.kind === "quick" ? "quick" : undefined,
+    ...r, watch: watches.get(r.uuid), subject: subjectType(body), translated: has(body, "translated") || undefined, polite: has(body, "polite") || undefined, battle: has(body, "battle") || undefined, siteAs: siteAsIn(body), link: filmOf(body), ...titleOf(body), second: secondOf(body), team: team._id, by: user, host: r.host.slice(0, 253), status: "queued", kind: r.kind === "quick" ? "quick" : undefined,
     signedIn: signedIn || undefined, ...(hasRivals(body) ? { rivals: true } : {}), done: 0, charged: 0, held: 0, limit: Math.min(500 * DOLLAR, Math.max(DOLLAR / 10, Math.round(most))), attempts: 0, date: Math.min(date, now), updatedAt: now,
   }));
   await tally(ctx, { tests: ids.length });
@@ -941,7 +947,7 @@ export const claimHere = internalMutation({
 });
 /** The next test of a line: the actions' own when `here` says how many of those may play at once, else the runner's. Neither touches a test of the other. */
 async function nextIn(ctx: MutationCtx, kinds: Set<string>, here: number | null) {
-  const mine = (run: Doc<"runs">) => isRead(run.subject) === (here !== null), plays = (run: Doc<"runs">) => kinds.has(run.subject ?? "website") && (!run.panel || kinds.has("panel")) && (run.relation !== "campaign" || !run.side || kinds.has("sequence")) && (!(byWatch(run) || run.polite) || kinds.has("polite")) && (!run.translated || kinds.has("translated")) && (!run.battle || kinds.has("battle"));
+  const mine = (run: Doc<"runs">) => isRead(run.subject) === (here !== null), plays = (run: Doc<"runs">) => kinds.has(run.subject ?? "website") && (!run.panel || kinds.has("panel")) && (run.relation !== "campaign" || !run.side || kinds.has("sequence")) && (!(byWatch(run) || run.polite) || kinds.has("polite")) && (!run.translated || kinds.has("translated")) && (!run.battle || kinds.has("battle")) && (!run.siteAs || kinds.has(run.siteAs));
   const now = Date.now(), spent: Spent = { read: 0 }, MOST = 200;
   const all = async (status: "running" | "paused") => {
     const rows: Doc<"runs">[] = [];

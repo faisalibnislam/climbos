@@ -18,7 +18,7 @@ function Block({ heading, note, action, children }: { heading: string; note: str
 
 /** Shown under the five-line summary of a graded test. */
 export function SiteContext({ run, info }: { run: Run; info: Stored }) {
-  const { team, role } = useApp(), { data } = useData("insights.site", { team, host: info.host, audience: info.audience?.set ?? undefined, subject: info.subject ?? undefined, of: info.subject ? info.uuid : undefined, scale: gradeScale(run) }), [marking, setMarking] = useState(false), card = scorecard(run), ad = Boolean(kindOf(run.setup).serp);
+  const { team, role } = useApp(), { data } = useData("insights.site", { team, host: info.host, audience: info.audience?.set ?? undefined, subject: info.subject ?? undefined, of: info.subject || run.setup.siteAs ? info.uuid : undefined, scale: gradeScale(run) }), [marking, setMarking] = useState(false), card = scorecard(run), ad = Boolean(kindOf(run.setup).serp);
   if (!data || !card) return null;
   const history = data.history.some((h) => h.uuid === info.uuid) ? data.history : [...data.history, { uuid: info.uuid, date: info.date, score: card.overall, audience: info.audience?.name ?? null }].sort((a, b) => a.date - b.date);
   return (

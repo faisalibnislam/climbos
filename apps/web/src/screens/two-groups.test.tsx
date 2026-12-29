@@ -28,9 +28,9 @@ function strays(run: Run, text: string): string[] {
 beforeEach(() => { server.asked = []; localStorage.clear(); });
 afterEach(async () => { await clear(); });
 
-test("all 33 types are here, and all their forms", () => {
-  expect(new Set(EVERY.map(([, type]) => type)).size).toBe(33);
-  expect(Object.keys(KINDS)).toHaveLength(33);
+test("all 40 types are here, and all their forms", () => {
+  expect(new Set(EVERY.map(([, type]) => type)).size).toBe(40);
+  expect(Object.keys(KINDS)).toHaveLength(40);
   expect(EVERY.length).toBeGreaterThan(45);
 });
 describe.each(EVERY)("two groups on %s", (_, __, make) => {

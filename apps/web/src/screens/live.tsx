@@ -62,6 +62,12 @@ export const LIVE_WORDS: Partial<Record<SubjectType, typeof WEBSITE_WORDS>> = {
   look: { steps: ["Getting it ready", "Who is on their way", "Looking"], seen: "Questions asked", now: "Answering now", arriving: "On their way.", left: "Done", doing: "looking" },
   idea: { steps: ["Getting it ready", "Who is asked", "Asking"], seen: "Questions asked", now: "Answering now", arriving: "Sitting down.", left: "Done", doing: "answering" },
   shelf: { steps: ["Getting it ready", "Who is shopping", "Choosing"], seen: "Questions asked", now: "Choosing now", arriving: "Walking up to it.", left: "Done", doing: "choosing" },
+  application: { ...EMAIL_WORDS, steps: ["Reading the application", ...EMAIL_WORDS.steps.slice(1)] },
+  cv: { steps: ["Reading the CV", "Reasons to read", "Going through it"], seen: "Pages seen", now: "Reading now", arriving: "Opening the CV.", left: "Left the CV", doing: "reading" },
+  portfolio: { steps: ["Looking at the portfolio", "Reasons to look", "Looking around"], seen: "Pages seen", now: "Looking around now", arriving: "Opening the portfolio.", left: "Left the site", doing: "looking around" },
+  message: { steps: ["Reading the message", "Who gets it", "Reading it"], seen: "Screens seen", now: "Reading now", arriving: "Getting the message.", left: "Left the message", doing: "reading" },
+  invitation: { steps: ["Reading the invitation", "Who is invited", "Reading it"], seen: "Screens seen", now: "Reading now", arriving: "Getting the invitation.", left: "Left the inbox", doing: "reading" },
+  fundraiser: { steps: ["Reading the fundraiser", "Who comes across it", "Reading it"], seen: "Screens seen", now: "Reading now", arriving: "Opening the fundraiser.", left: "Left the fundraiser", doing: "reading" },
   support: { steps: ["Reading the replies", "What they had asked", "Reading the reply"], seen: "Replies seen", now: "Reading now", arriving: "Opening the reply.", left: "Left the support reply", doing: "reading" },
 };
 /** Buyers who compare several websites, starting from a list of them. */
@@ -71,7 +77,7 @@ function partWords(setup: Pick<Setup, "subject">): typeof WEBSITE_WORDS {
   const { thing, doing } = reportWords({ setup: setup as Setup, visits: [] } as unknown as Run), verb = { reading: "read", watching: "watch", listening: "listen" }[doing], Doing = `${doing[0]!.toUpperCase()}${doing.slice(1)}`;
   return { steps: [/* A song is heard and a film is seen. */ `Getting the ${thing} ready`, `Reasons to ${verb}`, Doing], seen: `Parts ${{ reading: "read", watching: "seen", listening: "heard" }[doing]}`, now: `${Doing} now`, arriving: `Starting the ${thing}.`, left: "Stopped here", doing };
 }
-export const liveWords = (setup: Pick<Setup, "subject" | "battle">) => setup.battle ? BATTLE_WORDS : LIVE_WORDS[kindOf(setup as Setup).type] ?? (byParts({ setup: setup as Setup }) ? partWords(setup) : WEBSITE_WORDS);
+export const liveWords = (setup: Pick<Setup, "subject" | "battle" | "siteAs">) => setup.battle ? BATTLE_WORDS : LIVE_WORDS[setup.siteAs ?? setup.subject?.type ?? "website"] ?? (byParts({ setup: setup as Setup }) ? partWords(setup) : WEBSITE_WORDS);
 /** What the runner says it is doing. Its fixed texts are a website's, so a test of something else puts them in its own words. */
 export function stageOf(setup: Pick<Setup, "subject" | "battle">, stage: string | null): string | null {
   if (!(setup.subject || setup.battle) || !stage) return stage;

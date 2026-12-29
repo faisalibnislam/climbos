@@ -37,6 +37,13 @@ const LOOKS: Partial<Record<SubjectType, Look>> = {
   look: { title: "Quick look", note: "Viewers get a logo, a name, a slogan, a poster or a first screen for a moment, and say what is left of it", short: "Logo, name, poster", icon: "eye" },
   idea: { title: "Idea or pricing", note: "People tell about their own life, then hear the idea, and name what they would pay", short: "Ideas, plans", icon: "lightbulb" },
   shelf: { title: "Shelf", note: "Shoppers meet a package, a listing or a local business among rivals, and choose one or none", short: "Among its rivals", icon: "basket-shopping" },
+  application: { title: "Job application", note: "People who hire find it in a busy work inbox", short: "To people who hire", icon: "inbox", shows: ".eml or .html files, or pasted text" },
+  cv: { title: DOC_TITLES.cv, note: "People who hire read it in a pile of applications", short: "In a pile of others", icon: "user", shows: DOC_SHOWS.cv },
+  portfolio: { title: "Portfolio", note: "People who hire visit it on the web", short: "Seen by recruiters", icon: "laptop" },
+  message: { title: "Important message", note: "People get it on their phone or by email, and say what they understood", short: "Phone or email", icon: "message", shows: ".eml or .html files, or pasted text" },
+  speech: { title: "Speech", note: "Listeners hear it once, in order", short: "Heard only once", icon: "quote-left" },
+  fundraiser: { title: "Fundraiser", note: "People decide whether they would give", short: "Would they give?", icon: "circle-dollar", shows: "PDFs, pictures and pasted text" },
+  invitation: { title: "Invitation", note: "People get it by email or as a card", short: "An email or a card", icon: "calendar-clock", shows: "one .eml or .html file, a PDF, pictures or pasted text" },
   support: { title: "Support replies", note: "The customer who asked reads the reply", short: "Read by customers", icon: "headset" },
 };
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

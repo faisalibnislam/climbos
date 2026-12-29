@@ -110,7 +110,7 @@ describe("words for every type", () => {
   test("the live screen has its own for each, and leaves in the report's words", async () => {
     const { LIVE_WORDS, liveWords } = await import("./live"), run = (type: Kind) => ({ setup: { subject: { type, title: "x", files: [], fields: {} } }, visits: [] }) as unknown as Run;
     // What is read, watched or heard part by part takes its words from the work itself.
-    const own = types.filter((t) => LIVE_WORDS[t]), parts = types.filter((t) => !LIVE_WORDS[t]); expect(parts.sort()).toEqual(["article", "audioAd", "script", "song", "spoken", "story", "video", "videoScript"]);
+    const own = types.filter((t) => LIVE_WORDS[t]), parts = types.filter((t) => !LIVE_WORDS[t]); expect(parts.sort()).toEqual(["article", "audioAd", "script", "song", "speech", "spoken", "story", "video", "videoScript"]);
     // Whoever only answers questions is done when they are through. Nobody left.
     for (const t of own.filter((x) => x !== "website")) expect([t, LIVE_WORDS[t]!.left]).toEqual([t, ["look", "idea", "shelf"].includes(t) ? "Done" : reportWords(run(t)).left]);
     for (const t of types.filter((x) => x !== "website")) expect(JSON.stringify(liveWords(run(t).setup))).not.toMatch(/website|brows|visit/i);

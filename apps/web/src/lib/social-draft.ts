@@ -58,6 +58,7 @@ function sharedFits(d: Draft): Device[] | null {
 /** The devices a test plays on. `why` is there when what is tested leaves no choice. */
 export function playsOn(d: Draft): { devices: Devices; why?: string } {
   const s = own(d), scene = s && sceneOf(s.type);
+  if (d.type === "message" && d.subject?.type === "message" && d.subject.fields?.form !== "email") return { devices: "phone", why: "It comes in on their phone." };
   if (scene === "feed" && field(s!, "feed") === "video") return { devices: "phone", why: "A vertical video feed is only on phones." };
   if (scene === "screens") return { devices: field(s!, "device") === "phone" ? "phone" : "desktop", why: "Set by what the screens are for." };
   if (scene === "article") { const fits = sharedFits(d); if (fits?.length === 1) return { devices: fits[0]!, why: `These sizes are only shown on ${fits[0] === "phone" ? "phones" : "computers"}.` }; }

@@ -21,7 +21,7 @@ const isHeic = (b: Uint8Array) => /^ftyp(hei[cfmsx]|hev[cmsx]|mif1|msf1)/.test(S
 const clock = (seconds: number) => { const all = Math.round(seconds); return `${Math.floor(all / 60)}:${String(all % 60).padStart(2, "0")}`; };
 
 /** Whether files of this type are looked at before they upload. */
-export const looks = (type: SubjectType, mime: string) => (KINDS[type]?.scene !== undefined && (isVideo(mime) || isPicture(mime))) || (type === "page" && isPicture(mime)) || (type === "sequence" && EMAILS.includes(mime));
+export const looks = (type: SubjectType, mime: string) => (KINDS[type]?.scene !== undefined && (isVideo(mime) || isPicture(mime))) || ((type === "page" || type === "fundraiser" || type === "invitation") && isPicture(mime)) || (type === "sequence" && EMAILS.includes(mime));
 /** Reads an email of a sequence for its subject line and sender. One that can’t be read here is left to the server, which says so. */
 async function lookEmail(file: File, html: boolean): Promise<Seen> {
   try {

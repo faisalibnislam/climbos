@@ -7,6 +7,7 @@ import { cut } from "@climbos/cloud/cut";
 import { MATERIAL } from "@climbos/cloud/uploads";
 import { oneLine } from "@/lib/subject-lines";
 import { bytesOf, fairParts, formOf, isWriting, kindOfWork, MOST_GENRE, MOST_LINE, MOST_TITLE, NO_WORK, ORDERS, WORK_FILE, workTrouble } from "@/lib/writing-words";
+import { everydayFields, MOST_TO, OWN_FIELDS } from "@/lib/everyday-words";
 import { sameVersions } from "@/lib/same-versions";
 import { CloudError } from "./cloud";
 import { filesOf, readFiles, scenePicture, type Here } from "./files";
@@ -48,7 +49,7 @@ async function workOf(here: Here, { s, ids, text }: Shape): Promise<Read> {
   if (m.first && (m.first.orders.length > ORDERS || m.first.orders.some((o) => !files.some((f) => f.name === o.picture && isPicture(f.mime))))) return unread("a picture of its first look is missing.");
   const line = cut(oneLine(given.line ?? ""), MOST_LINE), genre = cut(oneLine(given.genre ?? ""), MOST_GENRE);
   const work: Work = {
-    subject: { type, title: cut(oneLine(s.title ?? ""), MOST_TITLE), files, fields: { form, ...(line ? { line } : {}), ...(genre ? { genre } : {}), words: String(words) } },
+    subject: { type, title: cut(oneLine(s.title ?? ""), MOST_TITLE), files, fields: { form, ...(line ? { line } : {}), ...(genre ? { genre } : {}), ...(type === "speech" ? everydayFields(given, OWN_FIELDS.speech!, (t) => cut(oneLine(t), MOST_TO)) : {}), words: String(words) } },
     form, parts: m.pieces.map((p) => ({ bytes: bytesOf(p.text) })), looks: Boolean(m.first && kindOfWork(type, form).reads?.first),
   };
   // What readers get decides, so another file name doesn't make a version different.

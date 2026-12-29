@@ -1,7 +1,7 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { answersAt, groupOf, byParts, countedIn, mainCount, marksOf, chatApp, checkedWhat, checks as squares, colorsOn, completed, onPlace, placeOf, endTitle, faceUrl, figureCss, overview, groupKinds, missedSound, NOT_FOR_PARTS, overviewCaution, partName, stepDid, reportWords, groupRows, ids, isComplete, kindOf, isFriction, isSmall, needsCaution, noticedAd, one, reportPieces, scorecard, stopsSaid, technical, title, whole, about as summary, type Check, type CheckArea, type GroupKind, type Run, type Visit, characterTag, scenePage, unsureNote, whyMissing } from "@climbos/engine";
+import { answersAt, groupOf, byParts, countedIn, mainCount, namesFor, chatApp, checkedWhat, checks as squares, colorsOn, completed, onPlace, placeOf, endTitle, faceUrl, figureCss, overview, groupKinds, missedSound, NOT_FOR_PARTS, overviewCaution, partName, stepDid, reportWords, groupRows, ids, isComplete, kindOf, isFriction, isSmall, needsCaution, noticedAd, one, reportPieces, scorecard, stopsSaid, technical, title, whole, about as summary, type Check, type CheckArea, type GroupKind, type Run, type Visit, characterTag, scenePage, unsureNote, whyMissing } from "@climbos/engine";
 import { calm } from "@/lib/calm";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { underPage } from "@/lib/headings";
@@ -285,10 +285,10 @@ function StepMarks({ marks, count, at, pick }: { marks: ReturnType<typeof useSte
 function Answers({ visit: v, of }: { visit: Visit; /** The test the questions were about. */ of?: Run }) {
   const a = v.interview, w = of && reportWords(of), missed = Boolean(w?.hides && !noticedAd(v, of));
   if (!a) return null;
-  const counted = of && countedIn(of), m = of && marksOf(of), about = m ? m.purpose : w?.parts ? `What the ${w.thing} is about` : w?.hides ? (w.it === "ad" ? "What the ad offers" : `What the ${w.it} was for`) : `What the ${w?.scene ? w.thing : "site"} is for`;
+  const counted = of && countedIn(of), m = of && namesFor(of), about = m ? m.purpose : w?.parts ? `What the ${w.thing} is about` : w?.hides ? (w.it === "ad" ? "What the ad offers" : `What the ${w.it} was for`) : `What the ${w?.scene ? w.thing : "site"} is for`;
   const rows: [string, string][] = of?.setup.battle ? battleAnswers(of, v) : [[about, a.purpose], ...(missed ? [[`Noticed the ${w!.it}`, "No"] as [string, string]] : []), ["Ratings", m ? `${m.clarity} ${a.clarity} · ${m.ease} ${a.ease} · ${m.trust} ${a.trust} · ${m.again} ${a.would_return}, out of 5` : `Clarity ${a.clarity} · Ease ${a.ease} · Trust ${a.trust} · ${w?.hides || w?.scene || w?.parts ? w.again : "Would return"} ${a.would_return}, out of 5`], ...(w?.parts && a.could_do.length ? [["Remembers", a.could_do.join(", ")] as [string, string]] : []), [w?.parts ? "Would act on it" : "Would act", title("intent", a.intent)], ["Best", a.best], ["Worst", a.worst], ["Trust", a.trust_reason], ["Confusing words", a.confusing_words.join(", ")], ["Would change", a.one_change], ...stopsSaid(v), [w?.parts ? "Ended" : "Left", of ? endTitle(of, v) : title("leave", v.leaveReason)]];
   // Someone who never noticed the ad or post didn't judge it.
-  const empty = missed ? ["Ratings", "Would act", "Trust"] : m ? ["Would act on it", "Ended"] : [];
+  const empty = missed ? ["Ratings", "Would act", "Trust"] : counted ? ["Would act on it", "Ended"] : [];
   return <div className="pt-2"><Section heading={w?.parts ? "What they said after" : of?.setup.battle ? "What they chose" : "After the visit"}><dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">{rows.filter(([k, x]) => x && !empty.includes(k)).map(([k, x]) => <div key={k} className="contents"><dt className="text-fg-2">{k}</dt><dd>{x}</dd></div>)}</dl></Section></div>;
 }
 
@@ -296,7 +296,7 @@ const head = "border-b border-line-2 pb-2 text-meta font-medium text-fg-2";
 const groupName = (k: GroupKind) => (k === "audience" ? "Audience" : title("group", k));
 /** In a combined report `kinds` starts with "audience", and `named` keeps the audiences in their order. */
 export function Groups({ run, kinds: every = groupKinds, named }: { run: Run; kinds?: GroupKind[]; named?: string[] }) {
-  const w = wordsOf(run.setup), { hides, it, parts } = reportWords(run), kinds = useMemo(() => (parts ? every.filter((k) => !NOT_FOR_PARTS.includes(k)) : every), [parts, every]), [kind, setKind] = useState<GroupKind>(kinds[0]!), rows = groupRows(kind, run, kind === "audience" ? named : undefined), notes = run.analysis?.groupNotes ?? [], main = mainCount(run), m = marksOf(run), got = countedIn(run) === "shelf" ? null : reportWords(run).got.replace(/^./, (x) => x.toUpperCase());
+  const w = wordsOf(run.setup), { hides, it, parts } = reportWords(run), kinds = useMemo(() => (parts ? every.filter((k) => !NOT_FOR_PARTS.includes(k)) : every), [parts, every]), [kind, setKind] = useState<GroupKind>(kinds[0]!), rows = groupRows(kind, run, kind === "audience" ? named : undefined), notes = run.analysis?.groupNotes ?? [], main = mainCount(run), m = namesFor(run), got = countedIn(run) === "shelf" ? null : reportWords(run).got.replace(/^./, (x) => x.toUpperCase());
   return (
     <div className="flex flex-col gap-5">
       {notes.length > 0 && <Section heading="Differences that stood out"><ul className="flex flex-col gap-2">{notes.map((n) => <Point key={n} icon="arrow-right-arrow-left">{n}</Point>)}</ul></Section>}

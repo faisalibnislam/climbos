@@ -5,7 +5,7 @@ import { judged } from "./ad.ts";
 import { anyClickLeadsOn, kindOf, leaveTitle } from "./kinds/index.ts";
 import { outOfCharacter } from "./character.ts";
 import { fileOrder, scenePage } from "./pages.ts";
-import { countedIn, marksOf } from "./counted.ts";
+import { countedIn, namesFor } from "./counted.ts";
 import { byParts } from "./staying.ts";
 import { dropOffs, dropText } from "./summary.ts";
 import { completed, hostOf, isFriction, madeSince, title, viewport, type Audit, type Check, type CheckArea, type Device, type Finding, type FindingArea, type Leave, type Run, type Step, type Visit } from "./types.ts";
@@ -264,7 +264,7 @@ export function wordsAndTrust(run: Run) {
   if (byParts(run)) {
     const counted = countedIn(run), lost = confusingWords(run).slice(0, 12), doubts = completed(run).filter((v) => v.interview!.trust <= 2 && v.interview!.trust_reason).slice(0, 3);
     const words = lost.length ? `<div><h3>Words that lost people</h3><table class=rf-words><tr><th>Word</th><th>${reportWords(run).People}</th></tr>${lost.map((x) => `<tr><td><b>${e(x.word)}</b></td><td>${x.who.length}</td></tr>`).join("")}</table></div>` : "";
-    const doubted = doubts.length ? `<div><h3>${counted ? marksOf(run)!.doubted : "What they didn’t believe"}</h3>${doubts.map((v) => `<blockquote>“${e(v.interview!.trust_reason)}” <small>${e(v.persona.name)}, ${counted ? "" : "believed it "}${v.interview!.trust} of 5</small></blockquote>`).join("")}</div>` : "";
+    const doubted = doubts.length ? `<div><h3>${namesFor(run)?.doubted ?? "What they didn’t believe"}</h3>${doubts.map((v) => `<blockquote>“${e(v.interview!.trust_reason)}” <small>${e(v.persona.name)}, ${namesFor(run) ? "" : "believed it "}${v.interview!.trust} of 5</small></blockquote>`).join("")}</div>` : "";
     return words || doubted ? block(counted ? "Words and doubts" : "Words and belief", "", `<div class=rf-two>${words}${doubted}</div>`) : "";
   }
   const words = confusingWords(run).slice(0, 12), trust = run.audit?.trust, w = reportWords(run);

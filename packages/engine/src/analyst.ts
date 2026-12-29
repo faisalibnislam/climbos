@@ -35,9 +35,9 @@ import { panelLine, rememberedLine } from "./panel.ts";
 const USES = { feed: "scroll social feeds", article: "read articles online", profile: "look up profiles", screens: "try out designs", slides: "read decks they are sent", paper: "read proposals and short documents", board: "look for jobs", shelf: "look for apps" } as const;
 /** Kinds that share a scene with others and have habits of their own. */
 const USES_OF: Partial<Record<Kind["type"], string>> = { youtube: "pick videos to watch", aiAnswer: "ask an AI assistant for advice", brandVoice: "read what companies write", support: "write to customer support", script: "watch films, series and plays", videoScript: "watch videos and listen to podcasts",
-  video: "watch videos", song: "listen to music", spoken: "listen to podcasts and audiobooks", audioAd: "listen to music and the radio", look: "take in what they pass in the street and online", idea: "try new things and decide what to pay for", shelf: "shop for everyday things" };
+  video: "watch videos", song: "listen to music", spoken: "listen to podcasts and audiobooks", audioAd: "listen to music and the radio", application: "deal with applications", cv: "read CVs", message: "read messages from people they know", speech: "listen to speeches", fundraiser: "decide what to give to", invitation: "deal with invitations", look: "take in what they pass in the street and online", idea: "try new things and decide what to pay for", shelf: "shop for everyday things" };
 /** What somebody wrote themselves. Everything else that is met part by part was made: a film, a song. */
-const WRITTEN: readonly string[] = ["story", "script", "videoScript", "article"];
+const WRITTEN: readonly string[] = ["story", "script", "videoScript", "article", "speech"];
 /** Which of the things on the page is under test, so the answer key leaves the rest out. Empty when the page is the thing itself. */
 function underTest(kind: Kind, subject?: Subject): string {
   if (subject && kind.live?.(subject)) return "The design is shown by a design tool, from a share link. The tool's own name, bar and buttons aren't part of it, so leave them out. Where the text is missing, go by the pictures. ";
@@ -91,6 +91,7 @@ const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 function behind(kind: Kind, run: Run): string {
   const { subject } = run.setup, rules: string[] = [];
   if (subject && kind.made) rules.push(kind.made(subject));
+  rules.push(...(kind.tells?.(run.setup) ?? []));
   if (run.work?.soundless) rules.push(`This ${kind.noun} has no sound at all. Nobody had it turned off, so ignore what is said above about people without sound, and never call it a problem of theirs. That it has none may be a finding, when it got in somebody's way.`);
   const wanted = subject && kind.scene === "board" && oneLine(readJob(subject).wanted), points = subject && kind.recalls ? readDoc(subject).points.map(oneLine) : [];
   if (wanted) rules.push(`The employer hopes to hear from: “${wanted}”. In the group notes say whether the people who would apply look like that, and whether the others were right to pass. Judge by occupation and experience only.`);
@@ -320,7 +321,7 @@ export class Analyst {
 
   /** A personal reason to visit, by visitor. With a `subject` of a kind with a `reason` of its own, they are reasons for that, and never mention an ad or a post. */
   async situations(visits: Visit[], site: Site, kind: Kind, subject?: Subject, ready?: Ready): Promise<Map<string, string>> {
-    const w = wordsOf(kind), arrives = subject && kind.arrives?.(subject), reason = subject && kind.reason;
+    const w = wordsOf(kind), /* A website somebody comes to for one thing has no subject, and a reason all the same. */ met = subject ?? (kind.type === "website" && kind.named ? { type: "page" as const, title: "", files: [], fields: {} } : undefined), arrives = met && kind.arrives?.(met), reason = met && kind.reason;
     // Only what people come across without looking for it has readers who don't care about it. Everyone else has a reason, or they wouldn't be there.
     const by = kind.scene === "profile" && reason ? "only checking who it is" : kind.hidden && kind.scene !== "board" ? (kind.scene ? "not interested in it at all" : "looking for something else") : null;
     const people = visits.map((v, n) => `${v.id}: ${v.persona.name}, ${v.persona.age}, ${v.persona.occupation}, ${v.persona.country}. ${v.persona.temperament}${reason || (kind.asks && arrives) ? "" : ` Frame of mind: ${mindOf(n, ready)}.`}`).join("\n");

@@ -16,10 +16,10 @@ const BARS: Record<string, Bar> = {
   shortStory: { ...TALE, most: [20_000, "Most short stories have fewer than 10,000."] },
   children: { ...TALE, pace: SAY, said: true, longest: 25, grade: 5 },
   film: SCRIPT, tv: SCRIPT, stage: { ...SCRIPT, pace: SAY },
-  video: SPOKEN, podcast: SPOKEN, ad: { ...SPOKEN, most: [150, "Most ads last 15 to 60 seconds."] },
+  video: SPOKEN, podcast: SPOKEN, speech: { ...SPOKEN, longest: 25 }, ad: { ...SPOKEN, most: [150, "Most ads last 15 to 60 seconds."] },
   article: TEXT, essay: TEXT, post: { ...TEXT, grade: 10, longest: 40 },
 };
-const FIRST: Partial<Record<Subject["type"], string>> = { story: "novel", script: "film", videoScript: "video", article: "article" };
+const FIRST: Partial<Record<Subject["type"], string>> = { story: "novel", script: "film", videoScript: "video", article: "article", speech: "speech" };
 
 const segments = new Intl.Segmenter("en", { granularity: "word" }), sentences = new Intl.Segmenter("en", { granularity: "sentence" });
 const wordsIn = (t: string): string[] => { const out: string[] = []; if (/[\p{L}\p{N}]/u.test(t)) for (const s of segments.segment(t)) if (s.isWordLike) out.push(s.segment); return out; };

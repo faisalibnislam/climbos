@@ -36,6 +36,13 @@ export const CALLED: Partial<Record<SubjectType, string[]>> = {
   shelf: ["packaging", "package", "label", "amazon listing", "product listing", "etsy", "local business", "google maps", "supermarket", "rivals"],
   brandVoice: ["tone of voice", "tone", "style guide", "brand book", "wording"],
   support: ["customer service", "help desk", "ticket", "chat reply", "complaint", "refund"],
+  application: ["cover letter", "job letter", "motivation letter", "applying", "application email"],
+  cv: ["resume", "résumé", "curriculum vitae", "work history"],
+  portfolio: ["behance", "dribbble", "personal website", "my work", "showreel"],
+  message: ["text message", "breakup text", "hard message", "whatsapp", "sms", "apology", "difficult news", "message to my team"],
+  speech: ["wedding toast", "toast", "eulogy", "talk", "keynote speech", "best man", "maid of honor", "farewell"],
+  fundraiser: ["gofundme", "crowdfunding", "donation page", "charity", "appeal", "kickstarter", "donations"],
+  invitation: ["save the date", "invite", "wedding invitation", "party", "birthday", "rsvp", "event"],
   aiAnswer: ["chatgpt", "claude", "gemini", "ai assistant", "ai search", "geo", "aeo"],
 };
 /** What stands beside the types: a battle against competitors, and a whole campaign. */

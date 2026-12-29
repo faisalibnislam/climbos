@@ -1,7 +1,7 @@
 // What each type of test is called in the app, its icon, and the words its report uses. Later types come from the engine's KINDS and only need a line here.
 export { rowLook } from "./row-look";
 import { createContext, useContext } from "react";
-import { hostOf, isPicture, isVideo, kindOf, KINDS, MOST_SHOTS, SERIES, startable, type Run, type Setup, type SubjectType } from "@climbos/engine";
+import { hostOf, isPicture, kindFor, isVideo, kindOf, KINDS, MOST_SHOTS, SERIES, startable, type Run, type Setup, type SubjectType } from "@climbos/engine";
 import { EMAILS, MAX_SIZE, mimeOf, MOST_FILES } from "@climbos/cloud/uploads";
 import type { IconName } from "@/ui/icons";
 import { isPaper, ONE_FILE } from "./doc-words";
@@ -18,7 +18,7 @@ export const TYPES = (Object.keys(KINDS) as SubjectType[]).filter((id) => starta
 /** The picker's groups, in the order people look for them. A type nobody has placed yet comes last, under More. */
 const GROUPS: [title: string, types: SubjectType[]][] = [
   ["Websites", ["website", "page", "prototype", "appListing"]], ["Email", ["newsletter", "coldEmail", "sequence", "productEmail"]], ["Ads and social", ["searchAd", "socialAd", "banner", "socialPost", "profile", "youtube"]],
-  ["Documents", ["deck", "proposal", "onePager", "pressRelease", "jobPost"]], ["Writing", ["story", "script", "videoScript", "article"]], ["Video and audio", ["video", "song", "spoken", "audioAd"]], ["Ideas and names", ["look", "idea", "shelf"]], ["Brand and support", ["brandVoice", "support", "aiAnswer"]],
+  ["Documents", ["deck", "proposal", "onePager", "pressRelease", "jobPost"]], ["Jobs and career", ["application", "cv", "portfolio"]], ["Everyday", ["message", "speech", "fundraiser", "invitation"]], ["Writing", ["story", "script", "videoScript", "article"]], ["Video and audio", ["video", "song", "spoken", "audioAd"]], ["Ideas and names", ["look", "idea", "shelf"]], ["Brand and support", ["brandVoice", "support", "aiAnswer"]],
 ];
 export const TYPE_GROUPS = [...GROUPS, ["More", TYPES.map((t) => t.id).filter((id) => !GROUPS.some(([, all]) => all.includes(id)))] as [string, SubjectType[]]]
   .map(([title, ids]) => ({ title, types: ids.flatMap((id) => TYPES.filter((t) => t.id === id)) })).filter((g) => g.types.length);
@@ -37,9 +37,10 @@ const MOST_EMAIL = 10 * 1024 * 1024;
  * Why a file can't be added, before it uploads, or null. `count` is how many the test has already.
  * A browser often gives an .eml no type, so its name says what it is, as on the server. An email test takes one .eml or .html file.
  */
-export function refuseFile(file: { name: string; size: number; type: string }, count: number, type: SubjectType, /** The types of the files it has already. */ have: string[] = []): string | null {
+export function refuseFile(file: { name: string; size: number; type: string }, count: number, type: SubjectType, /** The types of the files it has already. */ have: string[] = [], /** What was chosen in the form, where a type is met in more ways than one. */ fields: Record<string, string> = {}): string | null {
   const mime = mimeOf(file.name, file.type);
-  if (KINDS[type]?.inbox) {
+  const kind = kindFor({ type, fields });
+  if (kind.inbox) {
     if (!EMAILS.includes(mime)) return notShown(type);
     if (type === "sequence" && count >= SERIES.most) return `A sequence takes up to ${SERIES.most} emails.`;
     if (type !== "sequence" && count >= 1) return "An email test takes one file. Remove the other one first.";

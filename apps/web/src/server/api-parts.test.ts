@@ -99,7 +99,7 @@ describe("the answers in the documentation", () => {
     return [...new Set([...Object.keys(said), ...Object.keys(real)])].flatMap((k) => (k === "first_look" ? [] : !(k in said) ? [`${at}.${k} isn't told`] : !(k in real) ? [`${at}.${k} isn't in the answer`] : fits(said[k], real[k], `${at}.${k}`)));
   };
   /** A finished test of each. Where nobody made one by hand, another that reads the same way stands for it. */
-  const REAL: Record<string, () => { run: Run }> = { story: novel, script: film, videoScript: film, article, video: short, song, spoken: song, audioAd: song, look: T.name, idea: T.idea, shelf: T.rivals };
+  const REAL: Record<string, () => { run: Run }> = { story: novel, script: film, videoScript: film, article, speech: film, video: short, song, spoken: song, audioAd: song, look: T.name, idea: T.idea, shelf: T.rivals };
   test.each(Object.entries(API_EXAMPLES))("%s: has every field that the API gives, and no other", async (type, { answer }) => {
     const { run } = REAL[type]!(), form = type === run.setup.subject!.type ? run.setup.subject!.fields.form! : "", r = await of({ ...run, setup: { ...run.setup, subject: { ...run.setup.subject!, type: type as Exclude<SubjectType, "website">, fields: { ...run.setup.subject!.fields, form } } } });
     const own = Object.fromEntries(Object.entries(r).filter(([k]) => !["site", "quick_check", "mode", "task", "visitors", "finished", "analysis", "technical", "failure", "no_grade", "note"].includes(k)));

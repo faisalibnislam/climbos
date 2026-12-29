@@ -3,7 +3,7 @@
 // The form for newsletters and cold emails is in new-test-email.tsx, the one for search ads in new-test-ad.tsx.
 // Files upload as soon as they are added (lib/uploads.ts), so Start only waits for the ones still on their way.
 import { cut } from "@climbos/cloud/cut";
-import { builtIn, hostOf, isDocument, isMore, KINDS, linesOf, startable, webAddress, type Persona, type Run, type Setup, type SubjectType } from "@climbos/engine";
+import { builtIn, hostOf, isDocument, isEverydayType, isMore, KINDS, linesOf, startable, webAddress, type Persona, type Run, type Setup, type SubjectType } from "@climbos/engine";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { sceneOf, socialAgain, socialStart, type SocialStart } from "@/lib/social-draft";
 import { refuseFile, TYPE_TABS, typeLook } from "@/lib/test-types";
@@ -18,6 +18,7 @@ import { ideasAgain } from "@/lib/ideas-draft";
 import { isIdeas } from "@/lib/idea-words";
 import { battleAgain } from "@/lib/battle-form";
 import { startIn } from "@/lib/home";
+import { everydayAgain, everydayStart, hasEverydayForm, visitAgain } from "@/lib/everyday-draft";
 import { usualReaders } from "@/lib/readers";
 import { FileDrop } from "@/ui/file-drop";
 import { Button, Card, cx, Field, Icon, Row, Switch, TextArea, tileStep } from "@/ui/kit";
@@ -28,13 +29,14 @@ export { refuseFile };
 export { pickType } from "@/lib/pick-type";
 export * from "@/lib/mac-says";
 import { pickType } from "@/lib/pick-type";
-import { macPlaysAds, macPlaysDocs, macPlaysEmails, macPlaysMore, macPlaysPages, macPlaysReads, macPlaysSocial, type MacInfo } from "@/lib/mac-says";
+import { macPlaysAds, macPlaysDocs, macPlaysEmails, macPlaysEveryday, macPlaysMore, macPlaysPages, macPlaysReads, macPlaysSocial, type MacInfo } from "@/lib/mac-says";
 
 /** Whether everyone goes through it part by part: writing, video and sound, quick looks, ideas and shelves. */
 export const metByPart = (type: SubjectType) => KINDS[type as Exclude<SubjectType, "website">]?.reads !== undefined;
 /** Whether the Mac app plays this type of test: a website always, anything else only when it says so, and anything newer not yet. */
 export function macPlays(type: SubjectType, info: MacInfo): boolean {
   if (type === "website") return true;
+  if (isEverydayType(type)) return macPlaysEveryday(info);
   if (metByPart(type)) return macPlaysReads(info);
   if (type === "page") return macPlaysPages(info);
   // Before the scenes and the inbox: these and a document have one of those too.
@@ -167,6 +169,7 @@ type SubjectStart = Partial<Pick<SocialStart, "devices" | "mode" | "task" | "ver
  */
 export function subjectStart(d: Draft & { subject: DraftSubject }): SubjectStart {
   const s = d.subject, text = s.text.trim(), files = s.files.flatMap((f) => (f.id ? [f.id] : []));
+  if (hasEverydayForm(s.type)) return everydayStart(d);
   if (hasMoreForm(s.type)) return moreStart(d);
   if (KINDS[s.type]?.inbox) {
     const typed = s.link?.trim(), link = typed && (webAddress(typed) ?? typed);
@@ -185,7 +188,10 @@ export function subjectStart(d: Draft & { subject: DraftSubject }): SubjectStart
  */
 export function againOf(s: Setup, host: string, uuid?: string): Pick<Draft, "address" | "project" | "type" | "subject" | "translated" | "battle" | "battling"> {
   if (s.battle) return battleAgain(s);
+  const visit = visitAgain(s);
+  if (visit) return { ...startIn(host), ...visit };
   if (!s.subject) return { address: s.url, type: undefined, subject: undefined, ...(s.translated ? { translated: { language: s.translated.language, from: s.translated.from ?? "" } } : {}) };
+  if (hasEverydayForm(s.subject.type)) return { ...startIn(host), type: s.subject.type, subject: everydayAgain(s.subject) };
   if (isWriting(s.subject.type)) return { ...startIn(host), type: s.subject.type, subject: writingAgain(s.subject) };
   if (isMedia(s.subject.type)) return { ...startIn(host), type: s.subject.type, subject: mediaAgain(s.subject) };
   if (isIdeas(s.subject.type)) return { ...startIn(host), type: s.subject.type, subject: ideasAgain(s.subject) };

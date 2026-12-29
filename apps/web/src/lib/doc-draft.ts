@@ -9,7 +9,7 @@ import { cutNote, docTrouble, isPaper } from "./doc-words";
 export const hasDocForm = (type: SubjectType) => docScene(type) !== undefined;
 const field = (s: DraftSubject, name: string) => (s.fields?.[name] ?? "").trim();
 /** Whether a proposal or one-pager is pasted. The form keeps a file put aside, and the other way round. */
-export const byText = (s: DraftSubject) => (s.type === "proposal" || s.type === "onePager") && (field(s, "from") ? field(s, "from") === "text" : !s.files.length && s.text.trim() !== "");
+export const byText = (s: DraftSubject) => (s.type === "proposal" || s.type === "onePager" || s.type === "cv") && (field(s, "from") ? field(s, "from") === "text" : !s.files.length && s.text.trim() !== "");
 const filesOf = (s: DraftSubject) => (s.type === "jobPost" || byText(s) ? [] : s.files);
 const textOf = (s: DraftSubject) => (s.type === "jobPost" || byText(s) ? s.text.trim() : "");
 
@@ -24,7 +24,7 @@ export const chosenOf = <T extends string>(s: DraftSubject, name: string, all: r
 export const saidOf = <T extends string>(s: DraftSubject, name: string, all: readonly T[]): T | "" => all.find((x) => x === field(s, name)) ?? "";
 
 function fieldsOf(s: DraftSubject): Record<string, string> {
-  const fields = s.type === "jobPost"
+  const fields: Record<string, string> = s.type === "cv" ? { role: field(s, "role"), ad: field(s, "ad"), seed: field(s, "seed") } : s.type === "jobPost"
     ? { company: field(s, "company"), place: field(s, "place"), pay: field(s, "pay"), /* Nothing is sent that nobody said. */ where: saidOf(s, "where", JOB_WHERE), hours: saidOf(s, "hours", JOB_HOURS), term: searchedFor(s).trim(), wanted: field(s, "wanted"), seed: field(s, "seed"), boardOf: field(s, "boardOf") }
     : { sender: field(s, "sender"), ...(s.type === "onePager" ? { form: chosenOf(s, "form", FORMS), points: field(s, "points") } : {}), seed: field(s, "seed") };
   return Object.fromEntries(Object.entries(fields).filter(([, v]) => v));

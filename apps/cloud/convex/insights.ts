@@ -17,13 +17,13 @@ const MOST_HISTORY = 40;
 
 /**
  * The site's graded full tests, oldest first. With an audience, that audience's tests and those from before audiences were recorded.
- * Only the website's own. With `subject`, such as "page", it is the line of tests that led to `of`, each started again from the one before.
+ * Only the website's own: a test of it as a portfolio or a fundraiser stands with those like it. With `subject`, such as "page", it is the line of tests that led to `of`, each started again from the one before.
  */
 export async function historyOf(ctx: QueryCtx, team: Id<"teams">, host: string, audience?: string, subject?: string, room = budget(6_000_000), of?: string, /** Only grades on this scale. */ scale?: number) {
   const rows = await some(room, ctx.db.query("runs").withIndex("by_team_host", (q) => q.eq("team", team).eq("host", host).eq("deletedAt", undefined)).order("desc"), 200);
   const line = new Set<string>();
   for (let at = subject ? rows.find((r) => r.uuid === of) : undefined; at && !line.has(at.uuid); at = rows.find((r) => r.uuid === at!.again)) line.add(at.uuid);
-  const found = rows.filter((r) => counted(r) && sameSubject(r.subject, subject) && (!subject || line.has(r.uuid)) && (!audience || !r.audience || r.audience.set === audience));
+  const found = rows.filter((r) => counted(r) && sameSubject(r.subject, subject) && (subject ? line.has(r.uuid) : (r.siteAs ?? null) === (rows.find((x) => x.uuid === of)?.siteAs ?? null)) && (!audience || !r.audience || r.audience.set === audience));
   const on = scale === undefined ? found : found.filter((r) => sameScale(r, { scale }));
   if (on.length > MOST_HISTORY) room.more = true;
   return { rescaled: on.length < found.length, points: on.slice(0, MOST_HISTORY).reverse()
@@ -32,7 +32,7 @@ export async function historyOf(ctx: QueryCtx, team: Id<"teams">, host: string, 
 /** The newest grade of each of the team's other sites, from tests of the same subject. A competitor it watches isn't one of them. */
 export async function othersOf(ctx: QueryCtx, team: Id<"teams">, host: string, subject?: string, room = budget(6_000_000), scale?: number) {
   const recent = await some(room, ctx.db.query("runs").withIndex("by_team_date", (q) => q.eq("team", team).eq("deletedAt", undefined)).order("desc"), 300), seen = new Map<string, number>();
-  for (const r of recent) { const h = norm(r.host); if (h !== host && !r.watch && !r.asked && counted(r) && sameSubject(r.subject, subject) && (scale === undefined || sameScale(r, { scale })) && !seen.has(h)) seen.set(h, r.score!); }
+  for (const r of recent) { const h = norm(r.host); if (h !== host && !r.watch && !r.asked && !r.siteAs && counted(r) && sameSubject(r.subject, subject) && (scale === undefined || sameScale(r, { scale })) && !seen.has(h)) seen.set(h, r.score!); }
   const called = await calledAll(ctx, team, seen.keys());
   return [...seen].map(([h, grade]) => ({ host: called(h), grade }));
 }

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { blanksIn, fill, missing, readdress, takesBlanks, varies, type Blank, type Persona } from "@climbos/engine";
-import { adShown, boardPlace, cutText, cutUnits, dayPath, DECK, docChecks, docScene, everyVisit, exchangeFor, exchangesOf, INBOX, isOffice, isPicture, isVideo, KINDS, kindOf, listingChecks, MOST_SCREENS, PAPER, PDF, piecesOf, PPTX, pressChecks, productChecks, readBanner, readClip, readDoc, readSeries, seriesChecks, supportChecks, USUAL_PAGES, videoChecks, voiceChecks, type Asked, type AuditPage, type Auditor, type Check, type Device, type DocFacts, type Kind, type Setup, type Subject, type SubjectFile } from "@climbos/engine";
+import { applicationChecks, invitationChecks, messageChecks, adShown, boardPlace, cutText, cutUnits, dayPath, DECK, docChecks, docScene, everyVisit, exchangeFor, exchangesOf, INBOX, isOffice, isPicture, isVideo, KINDS, kindOf, listingChecks, MOST_SCREENS, PAPER, PDF, piecesOf, PPTX, pressChecks, productChecks, readBanner, readClip, readDoc, readSeries, seriesChecks, supportChecks, USUAL_PAGES, videoChecks, voiceChecks, type Asked, type AuditPage, type Auditor, type Check, type Device, type DocFacts, type Kind, type Setup, type Subject, type SubjectFile } from "@climbos/engine";
 import { contentChecks, emailOf, linksOf, textOf, type Email } from "@climbos/email";
 import { authChecks, type Dns } from "@climbos/email/node";
 import { docFacts, isPdf as isPdfFile, officeRefusal, pageChecks, scene as draw, SCENE_URL, speechOf, PAGE_PICTURE, PAGE_PIXELS, PAGE_WIDTHS, pictureSize, shelfOf, type Scene, type SceneFile, type SceneOptions } from "@climbos/scenes";
@@ -41,7 +41,7 @@ export const subjectAuditor = (engine: Engine, scene: Scene | (((device: Device)
   const { facts = null, emails = [], files = [] } = typeof scene === "function" ? scene : {}, of = (device: Device) => (typeof scene === "function" ? scene(device) : scene);
   const { read, message, email } = of("desktop"), at = read ? new URL(read, SCENE_URL).href : setup.url;
   // The DNS lookups take their time (15 seconds at most), so they go on while the browsers work.
-  const sending = email && o.dns && isEmail(subject.type) ? authChecks(email, { dns: o.dns, type: subject.type }) : Promise.resolve([]);
+  const sending = email && o.dns && isMailing(subject.type) ? authChecks(email, { dns: o.dns, type: subject.type }) : Promise.resolve([]);
   sending.catch(() => {});
   const desktop = await CloudBrowser.open(engine, "desktop", "none", sealed, signal, null, "en-US", of("desktop"));
   const phone = await CloudBrowser.open(engine, "phone", "none", sealed, signal, null, "en-US", of("phone"));
@@ -112,14 +112,19 @@ function ownChecks(subject: Subject, files: SceneFile[]): Check[] {
     }
     case "brandVoice": return voiceChecks(subject);
     case "support": return supportChecks(subject);
-    case "page": return pageChecks(subject, files);
+    case "page": case "fundraiser": case "invitation": return isPaged(subject) ? pageChecks(subject, files) : [];
     default: return [];
   }
 }
 
 /** The text of the parts of the page a scene names. */
 const MESSAGE_TEXT = "return [...document.querySelectorAll(parts)].map((e) => e.innerText.trim()).filter(Boolean).join('\\n\\n');";
-const isEmail = (type: Subject["type"]): type is "newsletter" | "coldEmail" | "pressRelease" | "sequence" | "productEmail" => ["newsletter", "coldEmail", "pressRelease", "sequence", "productEmail"].includes(type);
+type Mailing = "newsletter" | "coldEmail" | "pressRelease" | "sequence" | "productEmail";
+/** Sent by a company, so how its domain is set up counts. An email from one person to another comes from any mailbox. */
+const isMailing = (type: Subject["type"]): type is Mailing => ["newsletter", "coldEmail", "pressRelease", "sequence", "productEmail"].includes(type);
+const isEmail = (type: Subject["type"]): type is Mailing | "application" | "message" | "invitation" => isMailing(type) || ["application", "message", "invitation"].includes(type);
+/** Shown as one plain page: a page, a fundraiser, or an invitation that is a card. */
+const isPaged = (subject: Subject) => { const { inbox, scene, reads } = kindOf({ subject }); return !inbox && !scene && !reads && subject.type !== "message"; };
 const wordsOf = (e: Email) => (e.html ? textOf(e.html) : (e.text ?? ""));
 /** An email as the checks of a sequence and of a product email read it. */
 const mailOf = (e: Email) => ({ subject: e.subject, text: wordsOf(e), links: e.html ? linksOf(e.html).map((l) => l.href) : (wordsOf(e).match(/https?:\/\/[^\s<>"')\]]+/gi) ?? []) });
@@ -130,6 +135,7 @@ async function emailChecks(email: Email, subject: Subject, sending: Promise<Chec
   return [
     ...contentChecks(email, { type: subject.type, brand: subject.fields.brand ?? "", ...(series ? { inbox: series.inbox } : {}) }), ...press, ...(await sending.catch(() => [])),
     ...(series ? seriesChecks(emails.map(mailOf), series.gaps) : []), ...(subject.type === "productEmail" ? productChecks(mailOf(email), subject.fields.moment ?? "") : []),
+    ...(subject.type === "application" ? applicationChecks(mailOf(email), subject.fields.role ?? "") : subject.type === "invitation" ? invitationChecks(`${email.subject}\n${wordsOf(email)}`) : subject.type === "message" ? messageChecks(wordsOf(email)) : []),
   ];
 }
 
@@ -143,11 +149,11 @@ async function emailChecks(email: Email, subject: Subject, sending: Promise<Chec
 export async function subjectFiles(subject: Subject, get: (asset: string, signal: AbortSignal) => Promise<Uint8Array | null>, o: { engine?: Engine; signal?: AbortSignal; until?: number } = {}): Promise<SceneFile[]> {
   let until = o.until ?? Date.now() + FILES_SECONDS * 1000;
   if (isDoc(subject)) return await docFiles(subject, get, { ...o, until });
-  const out: SceneFile[] = [], kind = KINDS[subject.type], shows = kind?.shows ?? (() => false);
+  const out: SceneFile[] = [], kind = kindOf({ subject }), paged = isPaged(subject), shows = kind?.shows ?? (() => false);
   // A post shows one video, its first.
   const video = subject.files.find((f) => isVideo(f.mime));
   // Large photos are made smaller, which nobody can see. A banner keeps its exact size, an email its own files, and a picture the scene would refuse stays refused.
-  const smaller = (bytes: Uint8Array, f: SubjectFile) => isPicture(f.mime) && (subject.type === "page" || (kind?.scene !== undefined && kind.scene !== "article" && pictureSize(bytes, f.mime) !== null));
+  const smaller = (bytes: Uint8Array, f: SubjectFile) => isPicture(f.mime) && (paged || (kind?.scene !== undefined && kind.scene !== "article" && pictureSize(bytes, f.mime) !== null));
   let left = MOST_PAGES;
   for (const f of subject.files.filter((f) => shows(f.mime))) {
     o.signal?.throwIfAborted();
@@ -171,7 +177,7 @@ export async function subjectFiles(subject: Subject, get: (asset: string, signal
     if (!isPdf(f)) {
       const small = smaller(bytes, f) ? await shrunk(bytes, { signal: o.signal }) : bytes;
       // One that was made smaller has been read to its end already. One the scene would refuse has its own words.
-      if ((kind?.scene || subject.type === "page") && small === bytes && isPicture(f.mime) && pictureSize(bytes, "", PAGE_PICTURE) !== null && !(await whole(bytes, o.signal))) throw new Error(unreadPicture(f.name));
+      if ((kind?.scene || paged) && small === bytes && isPicture(f.mime) && pictureSize(bytes, "", PAGE_PICTURE) !== null && !(await whole(bytes, o.signal))) throw new Error(unreadPicture(f.name));
       o.signal?.throwIfAborted();
       out.push({ name: f.name, mime: f.mime, bytes: small });
       continue;
@@ -182,7 +188,7 @@ export async function subjectFiles(subject: Subject, get: (asset: string, signal
     left -= read.pages.length;
   }
   if (kind?.scene) allShown(subject, out);
-  return subject.type === "page" ? await fitted(subject, out, o.signal) : out;
+  return paged ? await fitted(subject, out, o.signal) : out;
 }
 
 /** Said when an uploaded PDF can't be shown: it needs a password to open, or it is missing, came too late, is damaged or has no pages. */

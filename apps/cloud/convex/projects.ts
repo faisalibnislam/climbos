@@ -88,7 +88,7 @@ function cleanHosts(hosts: string[]) {
 /** `page` is the landing page test of an ad-to-page pair, whose people are the ad's clickers once it began. */
 const brief = (r: Doc<"runs">, other: string | null, page?: Doc<"runs">, /** Every side of a pair, and whether the person started all of them. */ sides?: { uuids: string[]; mine: boolean }) => ({
   uuid: r.uuid, pair: r.pair ?? null, other, status: r.status, date: r.date, score: graded(r) ? r.score! : null, kind: r.kind ?? ("full" as const),
-  ...shownPeople(r), relation: r.relation ?? null, retest: Boolean(r.retest), condition: r.condition ?? null, battle: r.battle ?? false, headline: r.headline ?? null,
+  ...shownPeople(r), relation: r.relation ?? null, retest: Boolean(r.retest), condition: r.condition ?? null, battle: r.battle ?? false, siteAs: r.siteAs ?? null, headline: r.headline ?? null,
   study: r.study ?? null, audience: r.audience?.name ?? null, audienceSet: r.audience?.set ?? null, subject: r.subject ?? null, title: r.title ?? null, name: r.name ?? null, short: r.short ?? null, uuids: sides?.uuids ?? [r.uuid], mine: sides?.mine ?? false, page: page ? { status: page.status, done: page.done, visitors: page.visitors } : null,
 });
 

@@ -5,6 +5,7 @@ import { ideaForm, ideaSaid } from "./ideas.ts";
 import { answersOf, glance, lookForm, said } from "./looks.ts";
 import { onShelf, readShelf, rivalNames, shelfForm } from "./onShelf.ts";
 import { LEAST, pricesSaid, type PricePer, type PricesSaid, type Range } from "./prices-said.ts";
+import { kindOf } from "./kinds/index.ts";
 import { completed, type Run, type Step, type Visit } from "./types.ts";
 
 export type Counted = "look" | "idea" | "pricing" | "shelf";
@@ -19,7 +20,7 @@ export function countedIn({ setup: { subject, battle } }: Pick<Run, "setup">): C
 export const NO_MARK: Record<Counted, string> = { look: "No grade: a passing look is counted, not graded.", idea: "No grade: whether people would change to it says more.", pricing: "No grade: which plan people take says more.", shelf: "No grade: people chose between several things." };
 
 /** What the closing questions were about, since each of these asks its own: the four ratings, the last one in a sentence, who could say what it is, and what a low mark for trust means. */
-type Marks = { /** The first three in a word each, for a narrow column. */ short: [string, string, string]; /** What they were asked it was. */ purpose: string; clarity: string; ease: string; trust: string; again: string; back: string; got: string; doubted: string };
+export type Marks = { /** The first three in a word each, for a narrow column. */ short: [string, string, string]; /** What they were asked it was. */ purpose: string; clarity: string; ease: string; trust: string; again: string; back: string; got: string; doubted: string };
 export const MARKS: Record<Counted, Marks> = {
   look: { short: ["Clear", "Easy", "Trusted"], purpose: "What they took it for", clarity: "Clear what it is", ease: "Easy to take in", trust: "Trusted who is behind it", again: "Would know it again", back: "would know it again next week", got: "told rightly what it is", doubted: "What made them wary" },
   idea: { short: ["Clear", "Fits", "Believed"], purpose: "What it is, in their words", clarity: "Clear what it is", ease: "Would fit into their life", trust: "Believed that it works", again: "Would still use it after half a year", back: "would still use it after half a year", got: "could say what it is", doubted: "What they didn’t believe" },
@@ -28,6 +29,8 @@ export const MARKS: Record<Counted, Marks> = {
 };
 /** The same for one test: a slogan has no maker in sight, so people were asked whether they believed it. */
 export const marksOf = (run: Pick<Run, "setup">): Marks | null => { const kind = countedIn(run); return !kind ? null : kind === "look" && lookForm(run.setup.subject!) === "slogan" ? { ...MARKS.look, short: ["Clear", "Easy", "Believed"], trust: "Believed it", doubted: "What they didn’t believe" } : MARKS[kind]; };
+/** The same for any test whose kind has names of its own for its questions, such as whether a CV was believed. Null where the usual names hold. */
+export const namesFor = (run: Pick<Run, "setup">): Marks | null => marksOf(run) ?? kindOf(run.setup).named ?? null;
 /** What picking something up is called where it stands. */
 const PICKED = { packaging: ["Picked it up", "picked it up", "Picked up"], listing: ["Opened it", "opened it", "Opened"], local: ["Tapped it", "tapped it", "Tapped"] } as const;
 const TOOK = { packaging: ["Took it", "took it", "took nothing"], listing: ["Would order it", "would order it", "would order nothing"], local: ["Would get in touch", "would get in touch with it", "would get in touch with none"] } as const;

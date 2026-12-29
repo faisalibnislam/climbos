@@ -50,7 +50,7 @@ describe("the four writing kinds", () => {
   });
 
   it("leave the marks of the 22 older kinds as they were", () => {
-    const now = Object.fromEntries(Object.keys(E.KINDS).filter((t) => !READS.includes(t as never)).map((t) => [t, E.promptsMark({ mode: "blind", personas: [], ...(t === "website" ? {} : { subject: { type: t, title: "Hi", files: [], fields: {} } }) } as unknown as E.Setup)]));
+    const now = Object.fromEntries(Object.keys(E.KINDS).filter((t) => !READS.includes(t as never) && !E.isEverydayType(t)).map((t) => [t, E.promptsMark({ mode: "blind", personas: [], ...(t === "website" ? {} : { subject: { type: t, title: "Hi", files: [], fields: {} } }) } as unknown as E.Setup)]));
     expect(Object.keys(marks)).toHaveLength(22);
     expect(now).toEqual(marks);
     expect(Object.fromEntries(ALL.map(([type, form]) => [form, E.promptsMark(setup(subject(type, form)))]))).toEqual(written);

@@ -13,7 +13,7 @@ export const EVERY: [name: string, type: SubjectType, make: (title?: string) => 
     if (["look", "idea", "shelf"].includes(type)) return [];
     const forms = WORKS[type];
     if (forms) return forms.map((form) => [`${type} ${form}`, type, (title = "Pots") => { const { run } = song(); return bare({ ...run, setup: { ...run.setup, subject: { ...run.setup.subject!, type: type as Exclude<SubjectType, "website">, title, fields: { form } } } }); }]);
-    return [[type, type, (title = "Pots") => bare({ ...structuredClone(example), setup: { ...example.setup, ...(type === "website" ? {} : { url: "https://scene.climbos.invalid/", subject: { type: type as Exclude<SubjectType, "website">, title, text: "Pots for small homes.", files: [], fields: {} } }) } })]];
+    return [[type, type, (title = "Pots") => bare({ ...structuredClone(example), setup: { ...example.setup, ...(type === "website" ? {} : /* It is a visit to a website, with words of its own. */ type === "portfolio" ? { siteAs: type } : { url: "https://scene.climbos.invalid/", subject: { type: type as Exclude<SubjectType, "website">, title, text: "Pots for small homes.", files: [], fields: {} } }) } })]];
   }),
   ...Object.entries(FORMS).map(([form, make]): [string, SubjectType, (title?: string) => Run] => { const { type } = make().run.setup.subject!; return [`${type} ${form}`, type, (title) => { const { run } = make(); return bare(title === undefined ? run : { ...run, setup: { ...run.setup, subject: { ...run.setup.subject!, title } } }); }]; }),
 ];

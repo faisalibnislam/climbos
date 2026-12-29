@@ -22,7 +22,7 @@ describe("templates", () => {
     expect(templatesFor("deck").map((t) => t.id)).toEqual(["deck-sales", "deck-pitch", "deck-quick"]);
     expect(templatesFor("proposal").map((t) => t.id)).toEqual(["proposal-committee", "proposal-small"]);
     expect(templatesFor("onePager").map((t) => [t.id, t.fields?.form])).toEqual([["one-pager", "onePager"], ["case-study", "caseStudy"], ["lead-magnet", "leadMagnet"]]);
-    expect([...templatesFor("pressRelease"), ...templatesFor("jobPost")].map((t) => [t.id, t.set, t.count, t.devices])).toEqual([["press-journalists", "journalists", 10, "desktop"], ["job-post", "us-professionals", 10, "mixed"]]);
+    expect([...templatesFor("pressRelease"), ...templatesFor("jobPost")].map((t) => [t.id, t.set, t.count, t.devices])).toEqual([["press-journalists", "journalists", 10, "desktop"], ["job-post", "job-seekers", 10, "mixed"]]);
     expect(TEMPLATES.slice(22, 32).filter((t) => t.confirm).map((t) => t.id)).toEqual(["deck-sales", "proposal-committee"]);
     expect(TEMPLATES.slice(32).map((t) => [t.id, t.type, t.title, t.set, t.count, t.devices, t.fields])).toEqual([
       ["sequence-welcome", "sequence", "Welcome sequence", "built-in", 10, "mixed", undefined],

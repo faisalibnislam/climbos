@@ -34,12 +34,13 @@ const FORMS: Record<Form, { title: string; /** What its fields are called. */ na
   video: { title: "Video", name: "Title", named: "Such as Five dinners in an hour", line: "Line under the title", lined: "Such as One pan, no oven", cover: "Thumbnail", others: "videos" },
   podcast: { title: "Podcast", name: "Title of the episode", named: "Such as The night bakers", line: "What it is about, in one line", lined: "Such as Who is awake at four in the morning", cover: "Cover picture", others: "episodes" },
   ad: { title: "Ad", name: "Name of this test", named: "Such as Spring ad", line: "", lined: "", others: "" },
+  speech: { title: "Speech", name: "Name of this test", named: "Such as Toast for Tom", line: "The occasion", lined: "Such as My sister’s wedding, after dinner", others: "" },
   article: { title: "Article", name: "Headline", named: "Such as The town that turned off its lights", line: "Line under the headline", lined: "Such as What happened in the first month", others: "headlines" },
   essay: { title: "Essay", name: "Title", named: "Such as In praise of slow trains", line: "Line under the title", lined: "Such as You see more than you planned to", others: "titles" },
   post: { title: "Post", name: "Title", named: "Such as What I got wrong about hiring", line: "Line under the title", lined: "Such as Three mistakes in one year", others: "posts" },
 };
 /** What the parts of a text are called. */
-const PARTS: Record<WritingType, [one: string, many: string]> = { story: ["chapter", "chapters"], script: ["scene", "scenes"], videoScript: ["section", "sections"], article: ["section", "sections"] };
+const PARTS: Record<WritingType, [one: string, many: string]> = { story: ["chapter", "chapters"], script: ["scene", "scenes"], videoScript: ["section", "sections"], article: ["section", "sections"], speech: ["part", "parts"] };
 const FILES = [".docx", ".pdf", ".epub", ".fdx", ".fountain", ".md", ".txt"], LIMITS = "Word, PDF, EPUB, Final Draft, Fountain, Markdown or plain text, up to 25 MB";
 /** How many parts are listed before the rest is asked for. */
 const LISTED = 8;
@@ -243,10 +244,10 @@ function WritingForm({ d, set, team }: FormProps & { team: TeamId }) {
   const { readers } = kindOfWork(s.type, form), Readers = readers.charAt(0).toUpperCase() + readers.slice(1);
   return (
     <>
-      <section className="flex flex-col gap-2">
+      {forms.length > 1 && <section className="flex flex-col gap-2">
         <h2 className="text-section-title">What is it?</h2>
         <Segmented<Form> label="What it is" value={form} options={forms.map((id) => ({ id, title: FORMS[id].title }))} onChange={(id) => field("form", id, { template: undefined })} />
-      </section>
+      </section>}
       <section className="flex flex-col gap-3">
         <h2 className="text-section-title">The text</h2>
         <TextOf s={s} form={form} change={change} />
@@ -254,11 +255,15 @@ function WritingForm({ d, set, team }: FormProps & { team: TeamId }) {
         <MayTest />
       </section>
       <section className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1"><h2 className="text-section-title">{picked ? "How people first meet it" : "Its name"}</h2>
-        {picked ? <Note>With a title, {readers} first pick among eight {f.others}.</Note> : <Note>{Readers} aren’t told it. It names the test in your lists.</Note>}</div>
+        <div className="flex flex-col gap-1"><h2 className="text-section-title">{picked ? "How people first meet it" : form === "speech" ? "The occasion" : "Its name"}</h2>
+        {picked ? <Note>With a title, {readers} first pick among eight {f.others}.</Note> : <Note>{form === "speech" ? "Listeners know the speaker and the occasion. The name only names the test." : `${Readers} aren’t told it. It names the test in your lists.`}</Note>}</div>
         <AboutOf s={s} form={form} change={change} />
+        {form === "speech" && <div className="grid gap-3 sm:grid-cols-2">
+          <Labelled title="Who gives it (optional)"><Field label="Who gives it" placeholder="Such as Ann" maxLength={80} value={s.fields?.fromName ?? ""} onChange={(v) => field("fromName", v)} /></Labelled>
+          <Labelled title="Who listens (optional)"><Field label="Who listens" placeholder="Such as Both families and old friends" maxLength={200} value={s.fields?.to ?? ""} onChange={(v) => field("to", v)} /></Labelled>
+        </div>}
         {genres.length > 1 && <div className="flex min-w-0 flex-col gap-1"><span aria-hidden="true" className="text-ui font-medium">{s.type === "story" || s.type === "script" ? "Genre" : "Topic"} (optional)</span><Select<string> label={s.type === "story" || s.type === "script" ? "Genre" : "Topic"} className="w-full" value={genres.some((g) => g.title === s.fields?.genre) ? s.fields!.genre! : ""} options={["", ...genres.map((g) => g.title)]} title={(g) => g || "Not chosen"} onChange={(g) => field("genre", g)} /><Note>The made-up ones around it are of the same kind.</Note></div>}
-        <SeeFirst form={form} title={s.title.trim()} line={s.fields?.line ?? ""} genre={s.fields?.genre} cover={own.cover} others={f.others} team={team} />
+        {picked && <SeeFirst form={form} title={s.title.trim()} line={s.fields?.line ?? ""} genre={s.fields?.genre} cover={own.cover} others={f.others} team={team} />}
       </section>
       {any && <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-3 gap-y-1"><Note>{kept === false ? "Kept until you close this page." : "Kept in this browser only, until you start the test."}</Note><Button size="small" kind="ghost" onClick={() => setClearing(true)}>Clear the text</Button></div>}
       <Confirm open={clearing} title="Clear the text?" text="The text and what you typed about it are taken out of this browser. The file on your computer stays as it is." actions={[{ title: "Clear", danger: true, onClick: clear }]} onClose={() => setClearing(false)} />
@@ -274,6 +279,7 @@ export const WRITING_FORMS: Partial<Record<string, { who: string; does: string; 
   story: { who: "Who reads", does: "read your story for as long as they want to", Form: WritingForm },
   script: { who: "Who watches", does: "get your script scene by scene", Form: WritingForm },
   videoScript: { who: "Who hears it", does: "hear your script part by part", Form: WritingForm },
+  speech: { who: "Who listens", does: "hear your speech once, in order", Form: WritingForm },
   article: { who: "Who reads", does: "read your article for as long as they want to", Form: WritingForm },
 };
 /** A text in a few words, for the list of what was chosen. */
