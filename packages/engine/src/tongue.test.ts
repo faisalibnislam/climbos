@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { inEnglish } from "./adChecks.ts";
+import * as E from "./index.ts";
 import { tongueOf } from "./tongue.ts";
 
 test("knows a language by its small words, in short texts too", () => {
@@ -19,4 +20,9 @@ test("one English name in a text of another language doesn't make it English", (
   expect(inEnglish(["Wir backen für The Mill und für euch. Kommt gern vorbei, wir sind jeden Tag da."])).toBe(false);
   expect(inEnglish(["Get your free coffee"])).toBe(true);
   expect(inEnglish(["Bread and jam"])).toBe(true);
+});
+test("lists of English words pass no text in another language", () => {
+  const ad = (headlines: string, descriptions: string): E.Subject => ({ type: "searchAd", title: "", files: [], fields: { term: "klempner berlin", headlines, descriptions, finalUrl: "https://a.example/" } }), of = (s: E.Subject) => Object.fromEntries(E.KINDS.searchAd!.checks(s).map((c) => [c.id, c.result]));
+  expect(of(ad("Klempner in Berlin\nDer beste Preis\nWir kommen heute", "Wir sind in einer Stunde bei dir.\nDie Nummer eins in Berlin."))).toMatchObject({ superlatives: "notChecked", restricted: "notChecked" });
+  expect(of(ad("Plumber in Berlin\nFair prices\nWe come today", "We are with you in an hour.\nCall us."))).toMatchObject({ superlatives: "pass", restricted: "pass" });
 });

@@ -1,7 +1,9 @@
 // Search check: can search engines and AI assistants reach and read a website, and does it answer what people ask? The first is checked here by code, over what the runner saw. The second is Claude's, and every answer has words that stand on the page it names.
 // What is said about crawlers, robots rules and markup was read in their makers' own documentation on 29 December 2026. The address stands beside each. Nothing is advised that isn't documented, and nobody is promised a place.
 import type { DeadLink } from "./types.ts";
+import { bansIn, saysForbidden } from "./advice.ts";
 import { type SitePage, figuresIn, numbered } from "./brief.ts";
+import { COUNTS } from "./copyWords.ts";
 import type { Brain } from "./claude.ts";
 import { keepsRules } from "./brief-parts.ts";
 import { askedOf, framed, HOUSE, inMaterial, unfit } from "./critics.ts";
@@ -9,6 +11,7 @@ import { escapeHtml as e, plural } from "./figures.ts";
 import { framedPage, pageDay, pageFirst, pagePart, type PageOptions } from "./page-frame.ts";
 import { type RobotsGroup, robotsGroups, robotsVerdict } from "./robots.ts";
 import { array, integer, object, string, type Schema } from "./schema.ts";
+import { tongueOf } from "./tongue.ts";
 import { textBlock } from "./visitor.ts";
 
 export type SearchAsk = { url: string };
@@ -211,20 +214,22 @@ const ANSWER: Schema = object({ questions: array(object({
 }), `Up to ${MOST_OPEN_QUESTIONS}, the most important first`) });
 
 const GAP = /\[[^[\]]{2,80}\]/g, NUMBERS = /\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|sixty|ninety|hundred|thousand|million|half|double)\b/gi, PLACES = /(?:https?:\/\/|www\.)[^\s)\]]+|[\w.+-]+@[\w-]+\.[\w.-]+/gi;
+/** Numbers in the words of the language a text is in, each with its figure. English ones are in NUMBERS. */
+function numbersIn(t: string): [word: string, figure: string][] { const tongue = tongueOf(t), all = tongue && tongue !== "en" ? COUNTS[tongue] : undefined; return all ? (t.toLowerCase().match(/\p{L}+/gu) ?? []).flatMap((w) => (Object.hasOwn(all, w) ? [[w, all[w]!] as [string, string]] : [])) : []; }
 /** Whether new words say only what the site or the owner said: what they rest on stands there, or a gap shows what is missing, and no figure or address is new. */
 function borne(add: string, basis: string, source: string): boolean {
-  const own = add.replace(GAP, " "), low = source.toLowerCase(), figures = new Set(figuresIn(source));
-  return (inMaterial(basis, source) || own !== add) && figuresIn(own).every((n) => figures.has(n)) && (own.match(NUMBERS) ?? []).every((w) => new RegExp(`\\b${w}\\b`, "i").test(low)) && (own.match(PLACES) ?? []).every((x) => low.includes(x.toLowerCase().replace(/[.,;:!?]+$/, "")));
+  const own = add.replace(GAP, " "), low = source.toLowerCase(), figures = new Set(figuresIn(source)), said = new Set<string>(low.match(/\p{L}+/gu));
+  return (inMaterial(basis, source) || own !== add) && figuresIn(own).every((n) => figures.has(n)) && (own.match(NUMBERS) ?? []).every((w) => new RegExp(`\\b${w}\\b`, "i").test(low)) && numbersIn(own).every(([w, n]) => figures.has(n) || said.has(w)) && (own.match(PLACES) ?? []).every((x) => low.includes(x.toLowerCase().replace(/[.,;:!?]+$/, "")));
 }
 /** What the pages bear out. A quote that isn't there leaves the question unanswered. The last time, whatever is wrong is left out instead of asked for again. */
 export function soundAnswers(v: { questions: Given[] }, pages: readonly SitePage[], brief: string, last: boolean): { value: SearchAnswer[] } | { why: string } {
-  const source = [...pages.map((p) => `${p.title}\n${p.text}`), brief].join("\n"), wrong = (q: Given) => unfit([q.question, q.needs, q.add], source), met = new Set<string>();
+  const source = [...pages.map((p) => `${p.title}\n${p.text}`), brief].join("\n"), wrong = (q: Given) => unfit([q.question, q.needs, q.add], source), met = new Set<string>(), bans = bansIn(brief);
   if (!last) for (const q of v.questions) { const why = wrong(q); if (why) return { why }; }
   const value = v.questions.filter((q) => { const key = q.question.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(); return key && !wrong(q) && !met.has(key) && met.add(key); }).slice(0, MOST_OPEN_QUESTIONS).map((q): SearchAnswer => {
     const at = pages[q.page - 1], quote = q.quote.trim(), question = q.question.trim();
     if (at && quote.length <= 400 && inMaterial(quote, `${at.title}\n${at.text}`)) return { question, page: at.url, quote, where: null, needs: "", add: "" };
     const add = q.add.trim();
-    return { question, page: null, quote: "", where: (pages[q.where - 1] ?? pages[0])?.url ?? null, needs: q.needs.trim(), add: add.length <= 1000 && borne(add, q.basis.trim(), source) ? add : "" };
+    return { question, page: null, quote: "", where: (pages[q.where - 1] ?? pages[0])?.url ?? null, needs: q.needs.trim(), add: add.length <= 1000 && borne(add, q.basis.trim(), source) && !saysForbidden(add, pages.map((p) => p.text).join("\n"), bans) ? add : "" };
   });
   return value.length ? { value } : { why: "it has no questions. Ask what somebody who might buy this wants to know." };
 }

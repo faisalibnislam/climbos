@@ -5,6 +5,7 @@ import { plural } from "./bits.ts";
 import { exchangesOf, piecesOf, readClip, readListing, rulesOf } from "./more.ts";
 import { cutText, graphemes, isPicture } from "./post.ts";
 import { spamWords } from "./spamWords.ts";
+import { tongueOf } from "./tongue.ts";
 import type { Check, CheckArea, Subject } from "./types.ts";
 
 type Size = [number, number];
@@ -179,7 +180,7 @@ export function productChecks(email: Mail, moment: string): Check[] {
   const what = moment === "receipt" ? "receipt" : "password reset", says = /receipt|order|invoice|payment|reset|password/i.test(subject);
   out.push(says ? check("subject", "words", "Says what it is", "pass", "The subject line says what the email is.") : english ? check("subject", "words", "Says what it is", "warning", `The subject line doesn’t say that this is a ${what}.`, subject.trim() ? [quoted(brief(subject))] : []) : check("subject", "words", "Says what it is", "notChecked", ENGLISH_ONLY));
   const all = words(text), selling = spamPhrases(text);
-  out.push(all && selling.count * 3 > all ? check("selling", "words", "Selling", "warning", `Over a third of the words sell something, which people don’t expect in a ${what}.`, selling.found.map(quoted)) : check("selling", "words", "Selling", "pass", "It doesn’t read as a promotion."));
+  out.push(all && selling.count * 3 > all ? check("selling", "words", "Selling", "warning", `Over a third of the words sell something, which people don’t expect in a ${what}.`, selling.found.map(quoted)) : ![null, "en"].includes(tongueOf(`${subject}\n${text}`)) ? check("selling", "words", "Selling", "notChecked", ENGLISH_ONLY) : check("selling", "words", "Selling", "pass", "It doesn’t read as a promotion."));
   if (moment === "reset") out.push(EXPIRES.test(text) ? check("expires", "words", "How long the link works", "pass", "The email says how long the link works.") : english ? check("expires", "words", "How long the link works", "warning", "The email doesn’t say how long the link works.") : check("expires", "words", "How long the link works", "notChecked", ENGLISH_ONLY));
   return out;
 }
