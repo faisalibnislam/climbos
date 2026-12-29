@@ -49,7 +49,7 @@ export function BriefTab({ host }: { host: string }) {
       </div>
       {at && <Waiting now text="Reading up to five pages and writing the draft. This takes up to two minutes, and you can go on typing." />}
       {error && <Notice text={error} />}
-      <div className="divide-y divide-line-2 overflow-hidden rounded-card border border-line-2 bg-surface">{BRIEF.map((p) => <Part key={p.id} host={host} part={p} line={data.brief[p.id as BriefId]} empty={data.drafted} mayEdit={mayEdit} />)}</div>
+      <div className="divide-y divide-line-2 overflow-hidden rounded-card border border-line-2 bg-surface">{BRIEF.map((p) => <Part key={p.id} host={host} part={p} line={data.brief[p.id as BriefId]} empty={data.drafted && !p.own} mayEdit={mayEdit} />)}</div>
       <p className="flex items-center gap-2 text-meta text-fg-2"><Icon name="circle-check" size={12} />Changes save by themselves. Reviews that are done keep the brief they were made with.</p>
     </div>
   );

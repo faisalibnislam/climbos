@@ -1,11 +1,12 @@
 // Reviews by the marketing critics (packages/engine/src/critics.ts). A tool of its own: a review never reads a visitor test. The web server runs one and keeps each answer here as it comes.
-import { askFits, REVIEW_MOST, REVIEW_PICTURES, REVIEW_SHOT, REVIEW_SHOTS } from "@climbos/engine/review-parts";
+import { askFits, beforeOf, changesIn, MOST_ASKED_CRITIC, MOST_NOTE, MOST_QUESTIONS, openOf, OWN_ID, tallyOf, type Before, type OwnCritic, type PointMarks, REVIEW_MOST, REVIEW_PICTURES, REVIEW_SHOT, REVIEW_SHOTS } from "@climbos/engine/review-parts";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { atLeast, caller, FINISH, limit, member, membership, type Role, type Scope } from "./access";
 import { dropBrief, othersBrief } from "./briefs";
+import { eraseTalk } from "./comments";
 import { doorsOf } from "./doors";
 import { fail, HOUR, MINUTE, normHost, randomToken, text } from "./lib";
 import { calledAll, calledIn, mustExist } from "./named";
@@ -57,17 +58,22 @@ async function owned(ctx: Ctx, args: { token: string; team: Team; uuid: string }
   if (!r || r.team !== m.team._id) fail("not_found", "That review doesn’t exist.");
   return { ...m, r };
 }
+/** Done, with something still to come after the advice. */
+const goesOn = (r: Review) => r.status === "done" && Boolean(r.left?.length);
 /** The review, for whoever is running it now. */
 async function held(ctx: MutationCtx, args: { token: string; team: Team; uuid: string; hold: string }) {
   const f = await found(ctx, args);
-  if (f.r.status !== "working" || f.r.hold?.id !== args.hold) fail("gone", "This review is being run by someone else now.");
+  if ((f.r.status !== "working" && !goesOn(f.r)) || f.r.hold?.id !== args.hold) fail("gone", "This review is being run by someone else now.");
   return f;
 }
-const parts = (ctx: Ctx, review: Id<"reviews">) => ctx.db.query("reviewParts").withIndex("by_review", (q) => q.eq("review", review)).take(20);
+/** More than a review can have: what was asked, the material, six answers, the advice and what came after it. */
+const PARTS = 40;
+const parts = (ctx: Ctx, review: Id<"reviews">) => ctx.db.query("reviewParts").withIndex("by_review", (q) => q.eq("review", review)).take(PARTS);
 const shots = (ctx: Ctx, review: Id<"reviews">) => ctx.db.query("reviewShots").withIndex("by_review", (q) => q.eq("review", review)).take(20);
+const partOf = (ctx: Ctx, review: Id<"reviews">, key: string) => ctx.db.query("reviewParts").withIndex("by_review", (q) => q.eq("review", review).eq("key", key)).unique();
 async function put(ctx: MutationCtx, review: Id<"reviews">, key: string, body: string) {
   if (body.length > MOST_BODY) fail("invalid", "That answer can’t be kept.");
-  const old = await ctx.db.query("reviewParts").withIndex("by_review", (q) => q.eq("review", review).eq("key", key)).unique();
+  const old = await partOf(ctx, review, key);
   if (old) await ctx.db.patch(old._id, { body }); else await ctx.db.insert("reviewParts", { review, key, body });
   return !old;
 }
@@ -75,6 +81,26 @@ async function put(ctx: MutationCtx, review: Id<"reviews">, key: string, body: s
 const TAKEN_BY = 2 * MINUTE;
 /** One whose run never began, or ended without a word, such as when the server stopped, can be taken up again. */
 const statusOf = (r: Review) => ((r.status === "working" && (r.hold?.until ?? 0) <= Date.now()) || (r.status === "new" && r.createdAt + TAKEN_BY < Date.now()) ? "stopped" as const : r.status);
+/** Whether what comes after the advice is being worked on, or stopped before it was all there. Null for a review that lacks nothing, such as every older one. */
+const moreOf = (r: Review) => (goesOn(r) ? ((r.hold?.until ?? 0) > Date.now() ? "working" as const : "stopped" as const) : null);
+/** What the backend itself reads of the parts of a review. A review's own words are the engine's to understand. */
+type Kept = { critic: string; points?: { kind?: string; title?: string; do?: string; quote?: string; where?: string; effort?: string }[] };
+const read = <T>(body: string | null | undefined, none: T): T => { try { return body ? (JSON.parse(body) as T) : none; } catch { return none; } };
+type Part = Doc<"reviewParts">;
+const bodyOf = (all: Part[], key: string) => all.find((p) => p.key === key)?.body ?? null;
+const takesIn = (r: Review, all: Part[]) => r.seats.flatMap((c) => { const t = read<Kept | null>(bodyOf(all, `take:${c}`), null); return t ? [{ ...t, critic: c }] : []; });
+const marksIn = (all: Part[]) => read<PointMarks>(bodyOf(all, "marks"), {});
+/** Adds to what is known of a critic over all teams. Numbers alone: nothing says whose review it was. Critics that teams made count together. */
+type Counted = "given" | "done" | "later" | "no" | "up" | "down";
+async function count(ctx: MutationCtx, critic: string, more: Partial<Record<Counted, number>>) {
+  const changes = (Object.entries(more) as [Counted, number][]).filter(([, n]) => n !== 0);
+  if (!changes.length) return;
+  const id = OWN_ID.test(critic) ? "own" : critic, row = (await ctx.db.query("criticCounts").withIndex("by_critic", (q) => q.eq("critic", id)).unique()) ?? null, none = { given: 0, done: 0, later: 0, no: 0, up: 0, down: 0 }, next = { ...none, ...(row ? { given: row.given, done: row.done, later: row.later, no: row.no, up: row.up, down: row.down } : {}) };
+  for (const [k, n] of changes) next[k] = Math.max(0, next[k] + n);
+  if (row) await ctx.db.patch(row._id, next); else await ctx.db.insert("criticCounts", { critic: id, ...next });
+}
+/** Counts what each critic of a review asked to change, once: when it is done, or for an older one when somebody first settles or rates a point of it. */
+async function given(ctx: MutationCtx, takes: Kept[]) { for (const t of takes) await count(ctx, t.critic, { given: changesIn([t]).length }); }
 const seatsOk = (s: string[]) => s.length >= LEAST && s.length <= MOST && new Set(s).size === s.length && s.every((c) => /^[a-z]{3,20}$/.test(c));
 
 /** The team's own uploads that a new review takes: pictures that nothing else uses. */
@@ -90,7 +116,7 @@ async function picturesOf(ctx: MutationCtx, team: Id<"teams">, ids: Id<"assets">
   }));
 }
 export const create = internalMutation({
-  args: { ...which, title: v.string(), kind: reviewKind, ask: v.string(), seats: v.array(v.string()), host: v.optional(v.string()), /** What a review of pictures looks at. They were uploaded like a test's files, and belong to the review from here on. */ pictures: v.optional(v.array(v.id("assets"))) }, returns: v.null(),
+  args: { ...which, title: v.string(), kind: reviewKind, ask: v.string(), seats: v.array(v.string()), host: v.optional(v.string()), /** What a review of pictures looks at. They were uploaded like a test's files, and belong to the review from here on. */ pictures: v.optional(v.array(v.id("assets"))), /** The finished review it comes after. One that is gone by now is passed over: this one then stands alone. */ follows: v.optional(v.string()) }, returns: v.null(),
   handler: async (ctx, args) => {
     const { team, user } = await within(ctx, args.token, args.team), old = await ctx.db.query("reviews").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
     if (old) { if (old.team !== team._id) fail("invalid", "That review can’t be started."); return null; }
@@ -100,8 +126,15 @@ export const create = internalMutation({
     const files = await picturesOf(ctx, team._id, pictures);
     if (args.host !== undefined) { if (args.host.length > 253) fail("invalid", "That review can’t be started."); await mustExist(ctx, team._id, args.host); }
     await limit(ctx, `reviews:${team._id}`, AN_HOUR, HOUR, `This team has started ${AN_HOUR} reviews in the last hour. Try again later.`);
-    const review = await ctx.db.insert("reviews", { team: team._id, uuid: args.uuid, title: text(args.title.replace(/\s+/g, " "), "The name", 120), kind: args.kind, seats: args.seats, status: "new", answered: 0, by: user?._id, createdAt: Date.now(), ...(args.host ? { host: args.host } : {}) });
+    const own = (JSON.parse(args.ask) as { own?: OwnCritic[] }).own?.map(({ id, name, title, color }) => ({ id, name, title, color }));
+    if (args.seats.some((s) => OWN_ID.test(s) && !own?.some((c) => c.id === s))) fail("invalid", "That review can’t be started.");
+    const review = await ctx.db.insert("reviews", { team: team._id, uuid: args.uuid, title: text(args.title.replace(/\s+/g, " "), "The name", 120), kind: args.kind, seats: args.seats, status: "new", answered: 0, by: user?._id, createdAt: Date.now(), ...(args.host ? { host: args.host } : {}), ...(own?.length ? { own } : {}) });
     await ctx.db.insert("reviewParts", { review, key: "ask", body: args.ask });
+    const was = args.follows === undefined ? null : await ctx.db.query("reviews").withIndex("by_uuid", (q) => q.eq("uuid", args.follows!)).unique();
+    if (was && was.team === team._id && was.status === "done") {
+      const all = await parts(ctx, was._id);
+      await ctx.db.insert("reviewParts", { review, key: "before", body: JSON.stringify(beforeOf({ uuid: was.uuid, title: was.title, date: was.createdAt, kind: was.kind, takes: takesIn(was, all), material: read(bodyOf(all, "material"), {}), marks: marksIn(all), before: read<Before | null>(bodyOf(all, "before"), null) })) });
+    }
     // As they were sent, until the web server has drawn from them what critics see.
     for (const [n, a] of files.entries()) { await ctx.db.insert("reviewShots", { review, name: `U${n + 1}`, file: a.file }); await ctx.db.delete(a._id); }
     return null;
@@ -112,9 +145,10 @@ export const claim = internalMutation({
   args: { ...which, hold: v.string() }, returns: v.boolean(),
   handler: async (ctx, args) => {
     const { r, team, user } = await found(ctx, args), now = Date.now();
-    if (r.status === "done" || statusOf(r) === "working") return false;
+    if (r.status === "done" ? moreOf(r) !== "stopped" : statusOf(r) === "working") return false;
     await hasRoom(ctx, team, user?._id, 0);
-    await ctx.db.patch(r._id, { status: "working", hold: { id: args.hold, until: now + HELD }, error: undefined });
+    // One that is done stays done while the rest is asked for.
+    await ctx.db.patch(r._id, { ...(r.status === "done" ? {} : { status: "working" as const }), hold: { id: args.hold, until: now + HELD }, error: undefined });
     return true;
   },
 });
@@ -140,14 +174,36 @@ export const keepTake = internalMutation({
     return null;
   },
 });
-/** The chair's advice, which ends the review. `first` is what the list says of it. */
+/** What may come after the advice. */
+const LATER = /^(?:compared|reply:[0-3]:[a-z]{3,20})$/;
+/** The chair's advice. The review is done with it. `first` is what the list says of it, and `left` what is asked for after it by the same run, which keeps its hold until then. */
 export const keepAdvice = internalMutation({
-  args: { ...which, hold: v.string(), body: v.string(), first: v.string() }, returns: v.null(),
-  handler: async (ctx, args) => { const { r } = await held(ctx, args); await put(ctx, r._id, "advice", args.body); await ctx.db.patch(r._id, { status: "done", first: args.first.slice(0, 300), hold: undefined, error: undefined, doneAt: Date.now() }); return null; },
+  args: { ...which, hold: v.string(), body: v.string(), first: v.string(), left: v.optional(v.array(v.string())) }, returns: v.null(),
+  handler: async (ctx, args) => {
+    const { r } = await held(ctx, args), left = args.left ?? [];
+    if (r.status === "done" || left.length > 8 || left.some((k) => !LATER.test(k))) fail("invalid", "That advice can’t be kept.");
+    await put(ctx, r._id, "advice", args.body);
+    const takes = takesIn(r, await parts(ctx, r._id));
+    await given(ctx, takes);
+    await ctx.db.patch(r._id, { status: "done", first: args.first.slice(0, 300), hold: left.length ? r.hold : undefined, error: undefined, doneAt: Date.now(), left: left.length ? left : undefined, points: tallyOf(takes, {}) });
+    return null;
+  },
 });
-export const stop = internalMutation({ args: { ...which, hold: v.string(), error: v.string() }, returns: v.null(), handler: async (ctx, args) => { const { r } = await held(ctx, args); await ctx.db.patch(r._id, { status: "stopped", error: args.error.slice(0, 400), hold: undefined }); return null; } });
+/** One part that comes after the advice. The last of them ends the run. */
+export const keepMore = internalMutation({
+  args: { ...which, hold: v.string(), key: v.string(), body: v.string() }, returns: v.null(),
+  handler: async (ctx, args) => {
+    const { r } = await held(ctx, args), left = (r.left ?? []).filter((k) => k !== args.key);
+    if (r.status !== "done" || !r.left?.includes(args.key)) fail("invalid", "That can’t be kept with this review.");
+    await put(ctx, r._id, args.key, args.body);
+    await ctx.db.patch(r._id, left.length ? { left } : { left: undefined, hold: undefined, error: undefined });
+    return null;
+  },
+});
+/** Ends a run that couldn't go on. A review that has its advice stays done. */
+export const stop = internalMutation({ args: { ...which, hold: v.string(), error: v.string() }, returns: v.null(), handler: async (ctx, args) => { const { r } = await held(ctx, args); await ctx.db.patch(r._id, { ...(r.status === "done" ? {} : { status: "stopped" as const }), error: args.error.slice(0, 400), hold: undefined }); return null; } });
 /** Says why a review couldn't begin, such as a team without credit. */
-export const refuse = internalMutation({ args: { ...which, error: v.string() }, returns: v.null(), handler: async (ctx, args) => { const { r } = await found(ctx, args); if (["new", "stopped"].includes(statusOf(r))) await ctx.db.patch(r._id, { status: "stopped", hold: undefined, error: args.error.slice(0, 400) }); return null; } });
+export const refuse = internalMutation({ args: { ...which, error: v.string() }, returns: v.null(), handler: async (ctx, args) => { const { r } = await found(ctx, args); if (["new", "stopped"].includes(statusOf(r))) await ctx.db.patch(r._id, { status: "stopped", hold: undefined, error: args.error.slice(0, 400) }); else if (moreOf(r) === "stopped") await ctx.db.patch(r._id, { error: args.error.slice(0, 400) }); return null; } });
 /** Goes on with only those who have answered. */
 export const without = internalMutation({
   args: which, returns: v.null(),
@@ -159,25 +215,138 @@ export const without = internalMutation({
   },
 });
 
-/** What a review holds, for the page of it. */
-async function whole(ctx: Ctx, r: Review) {
-  const all = await parts(ctx, r._id), of = (key: string) => all.find((p) => p.key === key)?.body ?? null;
-  return { title: r.title, kind: r.kind, createdAt: r.createdAt, seats: r.seats, ask: of("ask") ?? "{}", material: of("material"), advice: of("advice"), takes: r.seats.flatMap((c) => { const body = of(`take:${c}`); return body === null ? [] : [{ critic: c, body }]; }), shots: (await shots(ctx, r._id)).map((s) => s.name) };
+/** Settles a point, or opens it again with null. A note stays with the mark until another is written. */
+export const mark = internalMutation({
+  args: { ...which, critic: v.string(), point: v.number(), as: v.union(v.literal("done"), v.literal("later"), v.literal("no"), v.null()), note: v.optional(v.string()) }, returns: v.object({ of: v.number(), done: v.number(), later: v.number(), no: v.number() }),
+  handler: async (ctx, args) => {
+    const { r, user } = await found(ctx, args), all = await parts(ctx, r._id), takes = takesIn(r, all), ref = `${args.critic} ${args.point}`, { [ref]: old, ...rest } = marksIn(all), note = args.note === undefined ? old?.note : args.note.replace(/\r\n?/g, "\n").trim();
+    if (r.status !== "done") fail("invalid", "Mark points when the review is done.");
+    if (!changesIn(takes).some((x) => x.ref === ref)) fail("not_found", "That point isn’t in this review, or it is one to keep.");
+    if (note && note.length > MOST_NOTE) fail("invalid", `Keep the note to ${MOST_NOTE} letters.`);
+    const marks: PointMarks = args.as === null ? rest : { ...rest, [ref]: { as: args.as, ...(note ? { note } : {}), ...(user ? { by: user._id } : {}), at: Date.now() } }, points = tallyOf(takes, marks);
+    await put(ctx, r._id, "marks", JSON.stringify(marks));
+    if (!r.points) await given(ctx, takes);
+    if (old?.as !== (args.as ?? undefined)) await count(ctx, args.critic, { ...(old ? { [old.as]: -1 } : {}), ...(args.as ? { [args.as]: 1 } : {}) });
+    await ctx.db.patch(r._id, { points });
+    return points;
+  },
+});
+type Useful = Record<string, Record<string, 1 | -1>>;
+/** Says that a point was useful or wasn't, or takes it back with null. One answer for each person, viewers too, and never from a program: it is about what somebody thought. */
+export const rate = internalMutation({
+  args: { ...which, critic: v.string(), point: v.number(), useful: v.union(v.boolean(), v.null()) }, returns: v.null(),
+  handler: async (ctx, args) => {
+    const { r, user } = await found(ctx, args, "viewer", "runs:write"), all = await parts(ctx, r._id), takes = takesIn(r, all), ref = `${args.critic} ${args.point}`, votes = read<Useful>(bodyOf(all, "useful"), {});
+    if (!user) return fail("forbidden", "Only a person can say whether a point was useful.");
+    if (r.status !== "done" || !takes.find((t) => t.critic === args.critic)?.points?.[args.point - 1]) fail("not_found", "That point isn’t in this review.");
+    const { [user._id]: old, ...others } = votes[ref] ?? {}, now = args.useful === null ? undefined : args.useful ? 1 as const : -1 as const;
+    if (old === now) return null;
+    await put(ctx, r._id, "useful", JSON.stringify({ ...votes, [ref]: now === undefined ? others : { ...others, [user._id]: now } } satisfies Useful));
+    if (!r.points) { await given(ctx, takes); await ctx.db.patch(r._id, { points: tallyOf(takes, marksIn(all)) }); }
+    await count(ctx, args.critic, { up: (now === 1 ? 1 : 0) - (old === 1 ? 1 : 0), down: (now === -1 ? 1 : 0) - (old === -1 ? 1 : 0) });
+    return null;
+  },
+});
+
+/** A question to a critic. Without an answer it is being answered, until `until` at the latest. */
+type Question = { id: string; critic: string; point?: number; question: string; answer?: string; by?: string; at: number; until?: number };
+const questionsIn = (all: Part[]) => read<Question[]>(bodyOf(all, "questions"), []).filter((q) => q.answer !== undefined || (q.until ?? 0) > Date.now());
+/** How long an answer may take: longer than the web server waits for one. */
+const ANSWER = 3 * MINUTE;
+/** Takes a question up, or says that this one is being answered or has its answer. `id` is the asker's own, so that a second press asks nothing twice. */
+export const ask = internalMutation({
+  args: { ...which, id: v.string(), critic: v.string(), point: v.optional(v.number()), question: v.string() }, returns: v.object({ state: v.union(v.literal("ask"), v.literal("wait"), v.literal("done")), answer: v.union(v.string(), v.null()) }),
+  handler: async (ctx, args) => {
+    const { r, team, user } = await found(ctx, args), all = await parts(ctx, r._id), before = questionsIn(all), same = before.find((q) => q.id === args.id), question = args.question.replace(/\r\n?/g, "\n").trim();
+    if (same) return { state: same.answer === undefined ? "wait" as const : "done" as const, answer: same.answer ?? null };
+    if (r.status !== "done") fail("invalid", "Ask the critics when the review is done.");
+    const take = takesIn(r, all).find((t) => t.critic === args.critic);
+    if (!take) return fail("not_found", "That critic isn’t at this review.");
+    if (args.point !== undefined && !take.points?.[args.point - 1]) fail("not_found", "That point isn’t in this review.");
+    if (!/^[\w-]{16,64}$/.test(args.id) || !question) fail("invalid", "Type a question.");
+    if (question.length > MOST_ASKED_CRITIC) fail("invalid", `Keep the question under ${MOST_ASKED_CRITIC} characters.`);
+    if (before.length >= MOST_QUESTIONS) fail("invalid", `This review has had its ${MOST_QUESTIONS} questions. Review it again to go on.`);
+    await hasRoom(ctx, team, user?._id, 0);
+    await put(ctx, r._id, "questions", JSON.stringify([...before, { id: args.id, critic: args.critic, ...(args.point === undefined ? {} : { point: args.point }), question, ...(user ? { by: user._id } : {}), at: Date.now(), until: Date.now() + ANSWER } satisfies Question]));
+    return { state: "ask" as const, answer: null };
+  },
+});
+/** Keeps an answer, or without one takes the question back so that it can be asked again and doesn't count. */
+export const answer = internalMutation({
+  args: { ...which, id: v.string(), answer: v.union(v.string(), v.null()) }, returns: v.null(),
+  handler: async (ctx, args) => {
+    const { r } = await found(ctx, args), all = read<Question[]>(bodyOf(await parts(ctx, r._id), "questions"), []);
+    if (!all.some((q) => q.id === args.id && q.answer === undefined)) return null;
+    if (args.answer !== null && args.answer.length > 4000) fail("invalid", "That answer can’t be kept.");
+    await put(ctx, r._id, "questions", JSON.stringify(all.flatMap((q) => (q.id !== args.id ? [q] : args.answer === null ? [] : [{ ...q, answer: args.answer, until: undefined }]))));
+    return null;
+  },
+});
+
+/** What a review holds, for the page of it. Anybody with its link gets this, so nothing of the team's own talk about it is here. */
+async function whole(ctx: Ctx, r: Review, all: Part[]) {
+  const of = (key: string) => bodyOf(all, key);
+  return { title: r.title, kind: r.kind, createdAt: r.createdAt, seats: r.seats, ask: of("ask") ?? "{}", material: of("material"), advice: of("advice"), compared: of("compared"), replies: all.flatMap((p) => (p.key.startsWith("reply:") ? [p.body] : [])), takes: r.seats.flatMap((c) => { const body = of(`take:${c}`); return body === null ? [] : [{ critic: c, body }]; }), shots: (await shots(ctx, r._id)).map((s) => s.name) };
 }
 export const get = internalQuery({
   args: which,
   handler: async (ctx, args) => {
-    const f = await found(ctx, args, "viewer"), { r, team } = f, by = r.by ? await ctx.db.get(r.by) : null;
-    return { ...(await whole(ctx, r)), uuid: r.uuid, host: r.host ?? null, project: r.host ? await calledIn(ctx, team._id, r.host) : null, status: statusOf(r), error: r.error ?? null, by: by?.name || by?.email || null, share: r.share ? { share: r.share, host: team.domain?.verified ? team.domain.host : null } : null, mayDelete: mayDelete(f, r.by) };
+    const f = await found(ctx, args, "viewer"), { r, team } = f, by = r.by ? await ctx.db.get(r.by) : null, all = await parts(ctx, r._id), questions = questionsIn(all), names = await namesOf(ctx, [...Object.values(marksIn(all)), ...questions].map((m) => m.by)), before = read<Before | null>(bodyOf(all, "before"), null);
+    return { ...(await whole(ctx, r, all)), /** The review it follows, and whether that is still there. */ follows: before && { uuid: before.uuid, title: before.title, date: before.date, closed: before.closed.length, there: await stillThere(ctx, team._id, before.uuid) }, before: bodyOf(all, "before"), /** What still has to come after the advice, and whether somebody is at it. */ left: r.left ?? [], more: moreOf(r),
+      marks: Object.fromEntries(Object.entries(marksIn(all)).map(([ref, { by: who, ...m }]) => [ref, { ...m, by: (who && names.get(who)) || null }])),
+      /** What this person said of its points. */ useful: Object.fromEntries(Object.entries(read<Useful>(bodyOf(all, "useful"), {})).flatMap(([ref, v]) => { const mine = f.user && v[f.user._id]; return mine ? [[ref, mine === 1]] : []; })) as Record<string, boolean>,
+      /** What was asked of the critics, the oldest first. One without an answer is being answered. */ questions: questions.map((q) => ({ id: q.id, critic: q.critic, point: q.point ?? null, question: q.question, answer: q.answer ?? null, by: (q.by && names.get(q.by)) || null, at: q.at })), uuid: r.uuid, own: r.own ?? [], points: r.points ?? null, host: r.host ?? null, project: r.host ? await calledIn(ctx, team._id, r.host) : null, status: statusOf(r), error: r.error ?? null, by: by?.name || by?.email || null, share: r.share ? { share: r.share, host: team.domain?.verified ? team.domain.host : null } : null, mayDelete: mayDelete(f, r.by) };
   },
 });
+const stillThere = async (ctx: Ctx, team: Id<"teams">, uuid: string) => (await ctx.db.query("reviews").withIndex("by_uuid", (q) => q.eq("uuid", uuid)).unique())?.team === team;
+/** What these people are called, by id. Somebody whose account is gone isn't in it. */
+async function namesOf(ctx: Ctx, ids: readonly (string | undefined)[]) {
+  const names = new Map<string, string>();
+  for (const id of new Set(ids)) { const known = id && ctx.db.normalizeId("users", id), u = known ? await ctx.db.get(known) : null; if (u) names.set(id!, u.name || u.email); }
+  return names;
+}
 export const list = internalQuery({
   args: { token: v.string(), team: teamOrNone },
   handler: async (ctx, args) => {
     const m = await within(ctx, args.token, args.team, "viewer"), { team } = m, rows = await ctx.db.query("reviews").withIndex("by_team", (q) => q.eq("team", team._id)).order("desc").take(LISTED + 1);
-    const called = await calledAll(ctx, team._id, rows.flatMap((r) => r.host ?? [])), people = new Map<string, string>();
-    for (const r of rows) if (r.by && !people.has(r.by)) { const u = await ctx.db.get(r.by); people.set(r.by, u?.name || u?.email || ""); }
-    return { more: rows.length > LISTED, reviews: rows.slice(0, LISTED).map((r) => ({ uuid: r.uuid, title: r.title, kind: r.kind, host: r.host ?? null, project: r.host ? called(r.host) : null, status: statusOf(r), seats: r.seats, answered: r.answered, first: r.first ?? null, by: (r.by && people.get(r.by)) || null, createdAt: r.createdAt, mayDelete: mayDelete(m, r.by) })) };
+    const called = await calledAll(ctx, team._id, rows.flatMap((r) => r.host ?? [])), people = await namesOf(ctx, rows.map((r) => r.by));
+    return { more: rows.length > LISTED, reviews: rows.slice(0, LISTED).map((r) => ({ uuid: r.uuid, title: r.title, kind: r.kind, host: r.host ?? null, project: r.host ? called(r.host) : null, status: statusOf(r), seats: r.seats, /** Those of the team's own among them. */ own: r.own ?? [], answered: r.answered, first: r.first ?? null, /** Null for a review from before marks that nobody has marked. */ points: r.points ?? null, by: (r.by && people.get(r.by)) || null, createdAt: r.createdAt, mayDelete: mayDelete(m, r.by) })) };
+  },
+});
+/** The most projects whose newest review is looked at for what is still to do, and those whose points are read for one answer. */
+const TODO_SITES = 100, TODO_READ = 40;
+/** What is open in the newest finished review of each project, the newest review first. An older review of the same project isn't asked: the newer one looked again. `most` is how many points the caller shows; past them only the numbers are given. */
+export const todo = internalQuery({
+  args: { token: v.string(), team: teamOrNone, most: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const { team } = await within(ctx, args.token, args.team, "viewer"), newest: Review[] = [];
+    // From one project to the next by the index, so that the reviews between them are never read.
+    let last = "", sites = 0;
+    for (; sites < TODO_SITES; sites++) {
+      const next = await ctx.db.query("reviews").withIndex("by_site_done", (q) => q.eq("team", team._id).gt("host", last)).first();
+      if (!next?.host) break;
+      last = next.host;
+      const r = await ctx.db.query("reviews").withIndex("by_site_done", (q) => q.eq("team", team._id).eq("host", last).gt("doneAt", 0)).order("desc").first();
+      if (r) newest.push(r);
+    }
+    newest.sort((a, b) => b.doneAt! - a.doneAt!);
+    const called = await calledAll(ctx, team._id, newest.map((r) => r.host!)), projects = [];
+    let open = 0, given = 0, looked = 0, more = sites >= TODO_SITES;
+    for (const r of newest) {
+      if (r.points && !openOf(r.points) && !r.points.later) continue;
+      // A review from before marks is counted from its answers.
+      const known = r.points, reads = looked < TODO_READ && (!known || args.most === undefined || given < args.most);
+      if (!known && !reads) { more = true; continue; }
+      const all = reads ? await parts(ctx, r._id) : [], takes = reads ? takesIn(r, all) : [], marks = marksIn(all), tally = known ?? tallyOf(takes, marks);
+      if (reads) looked++;
+      if (!openOf(tally) && !tally.later) continue;
+      const rests = read<{ rests_on?: string[] }>(bodyOf(all, "advice"), {}).rests_on ?? [], rank = (ref: string) => { const at = rests.indexOf(ref); return at < 0 ? rests.length : at; };
+      // What the advice rests on comes first, then the critics in the order they sat.
+      const points = changesIn(takes).filter((x) => marks[x.ref]?.as === "later" || !marks[x.ref]).sort((a, b) => rank(a.ref) - rank(b.ref)).map((x) => ({ critic: x.critic, point: x.n, title: x.point.title ?? "", effort: x.point.effort ?? null, later: marks[x.ref]?.as === "later" }));
+      open += openOf(tally); given += points.filter((p) => !p.later).length;
+      projects.push({ host: r.host!, name: called(r.host!), uuid: r.uuid, title: r.title, first: r.first ?? null, doneAt: r.doneAt!, open: openOf(tally), later: tally.later, own: r.own ?? [], points });
+    }
+    return { open, projects, /** There are more projects than were looked at. */ more };
   },
 });
 export const image = internalQuery({
@@ -221,7 +390,7 @@ async function opened(ctx: QueryCtx, share: string, host: string | null) {
   return r && r.status === "done" && team && !team.deletedAt && (!host || (team.domain?.host === host && team.domain.verified)) ? { r, team } : null;
 }
 const link = { share: v.string(), host: v.union(v.string(), v.null()) };
-export const view = internalQuery({ args: link, handler: async (ctx, args) => { const f = await opened(ctx, args.share, args.host); return f && { ...(await whole(ctx, f.r)), brand: await brandOf(ctx, f.team) }; } });
+export const view = internalQuery({ args: link, handler: async (ctx, args) => { const f = await opened(ctx, args.share, args.host); return f && { ...(await whole(ctx, f.r, await parts(ctx, f.r._id))), brand: await brandOf(ctx, f.team) }; } });
 /** A link shows the owner's own screens. A rival's stays with the team. */
 export const sharedImage = internalQuery({ args: { ...link, name: v.string() }, handler: async (ctx, args) => { if (!args.name.startsWith("S")) return null; const f = await opened(ctx, args.share, args.host); return f && (await fileOf(ctx, f.r, args.name)); } });
 
@@ -230,14 +399,16 @@ export const sharedImage = internalQuery({ args: { ...link, name: v.string() }, 
 async function erase(ctx: MutationCtx, r: Review) {
   for (const s of await shots(ctx, r._id)) { await ctx.storage.delete(s.file); await ctx.db.delete(s._id); }
   for (const p of await parts(ctx, r._id)) await ctx.db.delete(p._id);
+  await eraseTalk(ctx, r._id);
   await ctx.db.delete(r._id);
 }
-/** Reviews one step erases: each has 9 parts and 12 screens at most. */
-const PIECE = 8;
-/** Erases the next of a deleted team's reviews. True once none are left. */
+/** Reviews one step erases: each has fewer than PARTS parts, 12 screens and what the team said about it (`REVIEW_COMMENTS`), and a step may read 16 MB. */
+const PIECE = 3;
+/** Erases the next of a deleted team's reviews, and with the last of them the critics it made. True once none are left. */
 export async function eraseTeam(ctx: MutationCtx, team: Id<"teams">): Promise<boolean> {
   const some = await ctx.db.query("reviews").withIndex("by_team", (q) => q.eq("team", team)).take(PIECE);
   for (const r of some) await erase(ctx, r);
+  if (some.length < PIECE) for (const c of await ctx.db.query("ownCritics").withIndex("by_team", (q) => q.eq("team", team)).take(100)) await ctx.db.delete(c._id);
   return some.length < PIECE;
 }
 /** Whether someone else made a review of this project. */

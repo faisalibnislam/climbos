@@ -15,13 +15,13 @@ export const reviewHref = (uuid: string) => `/app/critics/reviews/${uuid}`, revi
 export const useReviews = () => { const { team } = useApp(); return useData("reviews.list", { team }, (d) => (d?.reviews.some(atWork) ? 3000 : 30_000)); };
 
 const renames = (team: App["team"], uuid: string) => async (title: string) => { await call("reviews.rename", { team, uuid, title }); refresh("reviews.list", "reviews.get"); };
-const drops = (team: App["team"], uuid: string) => async () => { await call("reviews.remove", { team, uuid }); refresh("reviews.list"); };
+const drops = (team: App["team"], uuid: string) => async () => { await call("reviews.remove", { team, uuid }); refresh("reviews.list", "reviews.todo"); };
 /** Renames a review. */
 export function RenameReview({ uuid, title, onClose }: { uuid: string; title: string; onClose: () => void }) { const { team } = useApp(); return <RenameSheet title="Rename review" name={title} save={renames(team, uuid)} onClose={onClose} />; }
 export function DeleteReview({ uuid, ...rest }: { uuid: string; open: boolean; onClose: () => void; onDone?: () => void }) { const { team } = useApp(); return <DeleteAsk what="review" drop={drops(team, uuid)} {...rest} />; }
 function ReviewRow({ r }: { r: ReviewLine }) {
   const { team } = useApp(), says = atWork(r) ? (r.answered ? `${r.answered} of ${r.seats.length} critics have answered` : "The critics are starting") : r.status === "stopped" ? "Stopped before it was done" : r.first;
-  return <MadeRow r={r} href={reviewHref(r.uuid)} icon={KIND_ICON[r.kind]} says={says} side={`${plural(r.seats.length, "critic")}${r.by ? ` · ${r.by}` : ""}`} what="review" rename={renames(team, r.uuid)} drop={drops(team, r.uuid)} />;
+  return <MadeRow r={r} href={reviewHref(r.uuid)} icon={KIND_ICON[r.kind]} says={says} side={`${r.points && r.points.of > 0 && r.points.done + r.points.later + r.points.no > 0 ? `${r.points.done} of ${r.points.of} done` : plural(r.seats.length, "critic")}${r.by ? ` · ${r.by}` : ""}`} what="review" rename={renames(team, r.uuid)} drop={drops(team, r.uuid)} />;
 }
 export const ReviewRows = ({ rows, title, action }: { rows: ReviewLine[]; title?: string; action?: React.ReactNode }) => <Card title={title} action={action}>{rows.map((r) => <ReviewRow key={r.uuid} r={r} />)}</Card>;
 

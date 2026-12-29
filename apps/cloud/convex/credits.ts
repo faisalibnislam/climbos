@@ -110,8 +110,8 @@ export const reserve = internalMutation({
       person = who.user?._id;
       if (args.run) fail("not_found", "That test isn’t running.");
       // Writing visitors, questions to them and translations have no run. Keep them to what a person could ask for.
-      // A review asks five to seven times, so 60 of them an hour have a count of their own and leave the rest alone. So do the desk tools.
-      if (late(args.by.act?.kind)) await limit(ctx, `${args.by.act!.kind === "critics" ? "critics" : "desk"}:${team._id}`, 420, 60 * MINUTE); else await limit(ctx, `write:${team._id}`, 120, 60 * MINUTE);
+      // A review asks up to twelve times, with what comes after its advice, and critics are asked questions, so 60 reviews an hour have a count of their own and leave the rest alone. So do the desk tools.
+      if (late(args.by.act?.kind)) await limit(ctx, `${args.by.act!.kind === "critics" ? "critics" : "desk"}:${team._id}`, args.by.act!.kind === "critics" ? 900 : 420, 60 * MINUTE); else await limit(ctx, `write:${team._id}`, 120, 60 * MINUTE);
     }
     if (!team || team.deletedAt) fail("not_found", "That team doesn’t exist.");
     const used = (await ctx.db.query("holds").withIndex("by_ref", (q) => q.eq("ref", args.ref)).unique()) ?? (await ctx.db.query("usage").withIndex("by_ref", (q) => q.eq("ref", args.ref)).unique());

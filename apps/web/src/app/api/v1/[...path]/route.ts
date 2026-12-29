@@ -75,6 +75,8 @@ async function answer(request: Request, path: string[]): Promise<Response> {
   }
   if (kind === "reviews" && id && action) {
     if (action === "retry" && m === "POST") return json(await critics.retry(who, id, (await bodyOf(request, true)).without_missing), 202);
+    if (action === "questions" && m === "POST") return json(await critics.askAbout(who, id, await bodyOf(request), request.headers.get("idempotency-key") ?? undefined), 201);
+    if (action === "marks" && m === "POST") return json(await critics.mark(who, id, await bodyOf(request)));
     if (action === "share" && m === "POST") return json(await critics.share(who, id));
     if (action === "share" && m === "DELETE") { await critics.unshare(who, id); return new Response(null, { status: 204 }); }
     if (action === "report" && m === "GET") {
@@ -132,7 +134,7 @@ async function answer(request: Request, path: string[]): Promise<Response> {
   if (path.length === 1 && m === "GET") {
     if (kind === "me") return json(await api.me(who));
     if (kind === "credit") return json(await api.balance(who));
-    if (kind === "critics") return json({ data: critics.critics() });
+    if (kind === "critics") return json({ data: await critics.critics(who) });
     if (kind === "works") return json({ data: await api.works(who) });
     if (kind === "visitor-sets") return json({ data: await api.sets(who) });
     if (kind === "branding") return json(await api.branding(who));

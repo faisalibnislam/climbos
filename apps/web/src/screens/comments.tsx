@@ -1,5 +1,5 @@
 "use client";
-// Comments on a report: threads on problems, visitors' steps, highlighted text and the report itself, a panel that lists them,
+// Comments on a report: threads on problems, visitors' steps, highlighted text and the report itself, or on the points of a review by the marketing critics, a panel that lists them,
 // and the bell for replies, mentions and assignments. Only people in the team see any of it; shared links never do.
 import { cut } from "@climbos/cloud/cut";
 import { Popover } from "@base-ui/react/popover";
@@ -18,13 +18,13 @@ export type Thread = Data["threads"][number];
 export type Anchor = Thread["anchor"];
 type Person = Data["people"][number];
 /** Where a thread is: each problem, step and the report have one thread; every highlight has its own. */
-export const spotOf = (a: Anchor) => (a.kind === "finding" ? `finding:${a.key}` : a.kind === "step" ? `step:${a.visit}:${a.step}` : a.kind === "report" ? "report" : null);
+export const spotOf = (a: Anchor) => (a.kind === "finding" ? `finding:${a.key}` : a.kind === "step" ? `step:${a.visit}:${a.step}` : a.kind === "point" ? `point:${a.key}` : a.kind === "report" ? "report" : null);
 const LONGEST = 4000;
 const EVERY = 15_000;
 
 type Target = { thread: string } | { anchor: Anchor };
 type Comments = {
-  data: Data | undefined; error: string | null; uuid: string; /** The combined report of an audience test, when the comments are on that. */ study?: string; open: boolean; target: Target | null;
+  data: Data | undefined; error: string | null; uuid: string; /** The combined report of an audience test, when the comments are on that. */ study?: string; /** The comments are on a review by the marketing critics. */ review?: true; open: boolean; target: Target | null;
   show: (target?: Target) => void; hide: () => void;
   /** Words for where a thread is, such as a problem's title. */
   label: (a: Anchor) => string;
@@ -35,8 +35,8 @@ const Context = createContext<Comments | null>(null);
 export const useComments = () => useContext(Context);
 
 /** Loads a report's comments and keeps them fresh. A link with ?thread= opens that thread. */
-export function CommentsProvider({ uuid, study, label, jump, children }: { uuid: string; study?: string; label: Comments["label"]; jump: Comments["jump"]; children: ReactNode }) {
-  const { team } = useApp(), { data, error } = useData("comments.of", { team, uuid, ...(study ? { study } : {}) }, EVERY), q = useSearchParams(), linked = q.get("thread");
+export function CommentsProvider({ uuid, study, review, label, jump, children }: { uuid: string; study?: string; review?: true; label: Comments["label"]; jump: Comments["jump"]; children: ReactNode }) {
+  const { team } = useApp(), { data, error } = useData("comments.of", { team, uuid, ...(study ? { study } : {}), ...(review ? { review } : {}) }, EVERY), q = useSearchParams(), linked = q.get("thread");
   const [open, setOpen] = useState(false), [target, setTarget] = useState<Target | null>(null), jumped = useRef<string | null>(null);
   const show = useCallback((t?: Target) => { setOpen(true); setTarget(t ?? null); if (t && "thread" in t) void call("comments.read", { team, thread: t.thread }).then(() => refresh("comments.inbox")).catch(() => {}); }, [team]);
   const hide = useCallback(() => { setOpen(false); setTarget(null); }, []);
@@ -48,7 +48,7 @@ export function CommentsProvider({ uuid, study, label, jump, children }: { uuid:
     show({ thread: linked });
     if (t) jump(t.anchor);
   }, [linked, data, jump, show]);
-  const message = error?.message ?? null, value = useMemo(() => ({ data, error: message, uuid, study, open, target, show, hide, label, jump }), [data, message, uuid, study, open, target, show, hide, label, jump]);
+  const message = error?.message ?? null, value = useMemo(() => ({ data, error: message, uuid, study, review, open, target, show, hide, label, jump }), [data, message, uuid, study, review, open, target, show, hide, label, jump]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
@@ -162,8 +162,8 @@ export function showQuote(root: HTMLElement | null, quote: string) {
 type Kind = "all" | Anchor["kind"];
 type State = "open" | "resolved" | "all";
 const KINDS: Kind[] = ["all", "finding", "step", "text", "report"];
-const KIND_TITLE: Record<Kind, string> = { all: "Everything", finding: "Problems", step: "Steps", text: "Highlights", report: "Whole report" };
-const KIND_ICON: Record<Anchor["kind"], IconName> = { finding: "circle-exclamation", step: "user", text: "quote-left", report: "message" };
+const KIND_TITLE: Record<Kind, string> = { all: "Everything", finding: "Problems", step: "Steps", text: "Highlights", report: "Whole report", point: "Points" };
+const KIND_ICON: Record<Anchor["kind"], IconName> = { finding: "circle-exclamation", step: "user", text: "quote-left", report: "message", point: "pen" };
 
 /** The right-hand panel with every thread on the report. */
 export function CommentsPanel() {
@@ -178,7 +178,7 @@ export function CommentsPanel() {
     <aside aria-label="Comments" data-no-quote className="flex w-[360px] shrink-0 flex-col border-l border-line-2 bg-surface max-md:fixed max-md:inset-y-0 max-md:right-0 max-md:z-30 max-md:w-full max-md:max-w-[400px] max-md:shadow-lg">
       <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line-2 pl-4 pr-2">
         <h2 className="flex-1 font-semibold">Comments</h2>
-        <Select label="Show" value={kind} options={KINDS} title={(k) => KIND_TITLE[k]} onChange={setKind} />
+        {!c.review && <Select label="Show" value={kind} options={KINDS} title={(k) => KIND_TITLE[k]} onChange={setKind} />}
         <IconButton name="xmark" kind="ghost" title="Close comments" onClick={c.hide} />
       </div>
       <div className="shrink-0 border-b border-line-2 px-4 py-2"><Tabs value={state} onChange={setState} tabs={(["open", "resolved", "all"] as const).map((s) => ({ id: s, title: `${s === "open" ? "Open" : s === "resolved" ? "Resolved" : "All"} ${count(s)}` }))} /></div>
@@ -187,7 +187,7 @@ export function CommentsPanel() {
           {fresh && <NewThread key={JSON.stringify(fresh)} anchor={fresh} people={c.data.people} />}
           {!fresh && !general && <NewThread key="report" anchor={{ kind: "report" }} people={c.data.people} quiet />}
           {shown.map((t) => <ThreadCard key={t.id} thread={t} data={c.data!} focused={t.id === focused} />)}
-          {!shown.length && !fresh && <Empty icon="message" title={state === "resolved" ? "Nothing resolved yet" : "No comments yet"} text="Highlight any text, or use Comment next to a problem or a step." />}
+          {!shown.length && !fresh && <Empty icon="message" title={state === "resolved" ? "Nothing resolved yet" : "No comments yet"} text={c.review ? "Use Comment below a point to write to your team about it." : "Highlight any text, or use Comment next to a problem or a step."} />}
         </>}
       </div>
     </aside>
@@ -210,9 +210,9 @@ function NewThread({ anchor, people, quiet }: { anchor: Anchor; people: Person[]
   const c = useComments()!, { team } = useApp();
   return (
     <div className={cx("flex flex-col gap-2 rounded-card p-3", quiet ? "border border-dashed border-line-2" : "border border-sage/40 bg-lime-soft/40")}>
-      {quiet ? <p className="text-meta text-fg-2">About the whole report</p> : <><Where anchor={anchor} />{anchor.kind === "text" && anchor.quote && <Quote text={anchor.quote} />}</>}
+      {quiet ? <p className="text-meta text-fg-2">About the whole {c.review ? "review" : "report"}</p> : <><Where anchor={anchor} />{anchor.kind === "text" && anchor.quote && <Quote text={anchor.quote} />}</>}
       <Composer people={people} focus={!quiet} placeholder={quiet ? "Write a comment" : "Write a comment. Type @ to mention someone"} send={async (body, mentions) => {
-        const id = await call("comments.start", { team, uuid: c.uuid, anchor, body, mentions, ...(c.study ? { study: c.study } : {}) });
+        const id = await call("comments.start", { team, uuid: c.uuid, anchor, body, mentions, ...(c.study ? { study: c.study } : {}), ...(c.review ? { review: true } : {}) });
         refresh("comments.of");
         if (!quiet) c.show({ thread: id });
       }} onCancel={quiet ? undefined : () => c.show()} />
@@ -366,7 +366,7 @@ export function Bell() {
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="truncate">{n.kind === "search" ? <><span className="font-medium">{n.count === 1 ? "A new match" : `${n.count} new matches`}</span> for a kept search</> : <><span className="font-medium">{n.by.name}</span> {NEWS[n.kind]}</>}</span>
                 {n.text && <span className="line-clamp-2 text-meta text-fg-2">{n.text}</span>}
-                <span className="truncate text-caption text-fg-2">{called(n)} · {when(n.at)}</span>
+                <span className="truncate text-caption text-fg-2">{n.review ?? called(n)} · {when(n.at)}</span>
               </span>
               {!n.read && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-sage"><span className="sr-only">Unread</span></span>}
             </button>

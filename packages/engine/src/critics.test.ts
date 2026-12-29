@@ -3,7 +3,7 @@ import * as E from "./index.ts";
 
 const material: E.ReviewMaterial = { title: "Shop", url: "https://shop.example/", text: "Warm jackets for walkers.\nFrom $89. Free returns for 30 days.\nTrusted by Seth Godin’s readers.", shots: [{ id: "S1", device: "desktop", at: "top" }, { id: "S2", device: "phone", at: "top" }] };
 const page: E.ReviewAsk = { kind: "page", url: "https://shop.example/" };
-const point = (x: Partial<E.CriticPoint> = {}): E.CriticPoint => ({ kind: "change", title: "Say who it is for", why: "Nobody can tell", do: "Name walkers in the headline", quote: "Warm jackets for walkers.", screen: "", ...x });
+const point = (x: Partial<E.CriticPoint> = {}): E.CriticPoint => ({ kind: "change", title: "Say who it is for", why: "Nobody can tell", do: "Name walkers in the headline", quote: "Warm jackets for walkers.", screen: "", effort: "day", ...x });
 const take = (points: E.CriticPoint[], x: object = {}) => ({ verdict: "The offer is clear and the reader isn’t.", first: "Name the reader.", points, ...x });
 const chair = (x: object = {}) => ({ do_first: "Name the reader in the headline", why: "Both say so.", rests_on: ["copy 1", "offer 1"], next: ["Show the price sooner"], disagreements: [{ topic: "Price", first: { critic: "offer", says: "Show it first" }, second: { critic: "copy", says: "Explain first" }, settles: "Test both orders" }], agree: [{ what: "The reader is missing", critics: ["copy", "offer"] }], watch: "Returns copy", ...x });
 type Sent = E.Request;

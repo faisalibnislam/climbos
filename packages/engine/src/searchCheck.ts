@@ -3,7 +3,8 @@
 import type { DeadLink } from "./types.ts";
 import { type SitePage, figuresIn, numbered } from "./brief.ts";
 import type { Brain } from "./claude.ts";
-import { askedOf, framed, inMaterial, unfit } from "./critics.ts";
+import { keepsRules } from "./brief-parts.ts";
+import { askedOf, framed, HOUSE, inMaterial, unfit } from "./critics.ts";
 import { escapeHtml as e, plural } from "./figures.ts";
 import { framedPage, pageDay, pageFirst, pagePart, type PageOptions } from "./page-frame.ts";
 import { type RobotsGroup, robotsGroups, robotsVerdict } from "./robots.ts";
@@ -190,10 +191,10 @@ export function searchChecks(s: SiteSeen, now: number): SearchCheck[] {
 // What the pages answer
 
 export type SearchAnswer = { question: string; /** The page that answers it, or null when none does. */ page: string | null; /** Its exact words. */ quote: string; /** Where the answer should stand, when it is missing. */ where: string | null; /** What only the owner knows. */ needs: string; /** New words for that place, or nothing. */ add: string };
-export const MOST_QUESTIONS = 8;
+export const MOST_OPEN_QUESTIONS = 8;
 const RULES = `You check whether a website answers what people want to know before they buy, sign up or visit. Search engines and AI assistants can only pass on what its pages say.
 
-- Ask up to ${MOST_QUESTIONS} questions, the most important first: what people who might buy this really ask, in the words they would type or say. Ask about this offer, never about the company's marketing. No two questions ask the same thing.
+- Ask up to ${MOST_OPEN_QUESTIONS} questions, the most important first: what people who might buy this really ask, in the words they would type or say. Ask about this offer, never about the company's marketing. No two questions ask the same thing.
 - For each one, look for the answer on the numbered pages. When a page answers it, give its number in "page" and in "quote" its words that answer it, copied letter for letter, at most 25 words from one place. A quote that isn't on that page is thrown away, and the question then counts as unanswered. A page that only touches on the matter doesn't answer it.
 - When no page answers it, "page" is 0 and "quote" is empty. Give in "where" the number of the page where the answer belongs.
 - Then write the missing answer in "add", in one to three sentences ready to paste, in the language of the website. Use only facts that the pages or the owner's words have, and copy the words the fact comes from into "basis". A fact nobody gave you is never made up: put a gap in square brackets in its place, such as [number of days], and say in "needs" what the owner has to fill in.
@@ -206,7 +207,7 @@ type Given = { question: string; page: number; quote: string; where: number; add
 const ANSWER: Schema = object({ questions: array(object({
   question: string("What somebody would ask, in at most 15 words"), page: integer("The number of the page that answers it, or 0"), quote: string("The exact words of that page that answer it, or an empty string"),
   where: integer("When it isn't answered: the number of the page where the answer belongs. Otherwise 0"), add: string("When it isn't answered: the words to add there. Otherwise an empty string"), basis: string("The exact words of a page or of the owner that the new words rest on, or an empty string"), needs: string("What only the owner can fill in, in a few words, or an empty string"),
-}), `Up to ${MOST_QUESTIONS}, the most important first`) });
+}), `Up to ${MOST_OPEN_QUESTIONS}, the most important first`) });
 
 const GAP = /\[[^[\]]{2,80}\]/g, NUMBERS = /\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|sixty|ninety|hundred|thousand|million|half|double)\b/gi, PLACES = /(?:https?:\/\/|www\.)[^\s)\]]+|[\w.+-]+@[\w-]+\.[\w.-]+/gi;
 /** Whether new words say only what the site or the owner said: what they rest on stands there, or a gap shows what is missing, and no figure or address is new. */
@@ -218,7 +219,7 @@ function borne(add: string, basis: string, source: string): boolean {
 export function soundAnswers(v: { questions: Given[] }, pages: readonly SitePage[], brief: string, last: boolean): { value: SearchAnswer[] } | { why: string } {
   const source = [...pages.map((p) => `${p.title}\n${p.text}`), brief].join("\n"), wrong = (q: Given) => unfit([q.question, q.needs, q.add], source), met = new Set<string>();
   if (!last) for (const q of v.questions) { const why = wrong(q); if (why) return { why }; }
-  const value = v.questions.filter((q) => { const key = q.question.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(); return key && !wrong(q) && !met.has(key) && met.add(key); }).slice(0, MOST_QUESTIONS).map((q): SearchAnswer => {
+  const value = v.questions.filter((q) => { const key = q.question.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(); return key && !wrong(q) && !met.has(key) && met.add(key); }).slice(0, MOST_OPEN_QUESTIONS).map((q): SearchAnswer => {
     const at = pages[q.page - 1], quote = q.quote.trim(), question = q.question.trim();
     if (at && quote.length <= 400 && inMaterial(quote, `${at.title}\n${at.text}`)) return { question, page: at.url, quote, where: null, needs: "", add: "" };
     const add = q.add.trim();
@@ -229,7 +230,7 @@ export function soundAnswers(v: { questions: Given[] }, pages: readonly SitePage
 /** Asks what people want to know and looks for it on the pages. */
 export async function askSite(brain: Brain, model: string, pages: readonly SitePage[], brief: string, signal: AbortSignal): Promise<SearchAnswer[]> {
   const words = `${numbered(pages)}${brief.trim() ? `\n\nWhat the owner says about the business. New words may use it. It isn't on the website, so it answers no question and is never quoted from a page.\n${framed(brief.trim())}` : ""}`;
-  return await askedOf<{ questions: Given[] }, SearchAnswer[]>(brain, { model, job: "report", system: RULES, content: [textBlock(words)], schema: ANSWER, effort: "medium" }, (v, last) => soundAnswers(v, pages, brief, last), signal);
+  return await askedOf<{ questions: Given[] }, SearchAnswer[]>(brain, { model, job: "report", system: keepsRules(brief) ? `${RULES}\n- ${HOUSE}` : RULES, content: [textBlock(words)], schema: ANSWER, effort: "medium" }, (v, last) => soundAnswers(v, pages, brief, last), signal);
 }
 
 // All of it
