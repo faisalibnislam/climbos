@@ -1,6 +1,6 @@
 "use client";
 // Search check, one result: what to do first, what keeps search engines and assistants out, and which questions the pages leave open. No score: each check says what was seen and how to fix it.
-import { checkCount, hostOf, inOrder, NOT_ASKED, pagePath, RESULT_WORDS, SEARCH_NEEDLESS, SEARCH_NOTE, SEARCH_PARTS, type SearchAnswer, type SearchAsk, type SearchBody, type SearchCheck, type SearchResult, type SiteSeen } from "@climbos/engine";
+import { checkCount, hostOf, inOrder, notAsked, notLooked, pagePath, RESULT_WORDS, SEARCH_NEEDLESS, SEARCH_NOTE, SEARCH_PARTS, type SearchAnswer, type SearchAsk, type SearchBody, type SearchCheck, type SearchResult, type SiteSeen } from "@climbos/engine";
 import { plural } from "@/lib/format";
 import { Copy, cx, Icon, type IconName, Notice, PANEL, Tag, textLink } from "@/ui/kit";
 import { useApp } from "./app";
@@ -14,7 +14,7 @@ const LOOK: Record<SearchResult, { icon: IconName; color: string; tone: "red" | 
 export function SearchCheckPage({ id }: { id: string }) {
   const { team } = useApp();
   return (
-    <WorkPage<SearchAsk, SiteSeen, SearchBody> tool="search" id={id} kind={(w) => (w.body?.pages.length ? plural(w.body.pages.length, "page") : hostOf(w.ask.url))} doing={(w) => (w.material ? "Looking for what buyers ask on your pages" : "Reading the website")} sees="They see the whole result, without its cost or your team."
+    <WorkPage<SearchAsk, SiteSeen, SearchBody> tool="search" id={id} kind={(w) => (w.body?.pages.length ? plural(w.body.pages.length, "page") : "Website")} doing={(w) => (w.material ? "Looking for what buyers ask on your pages" : "Reading the website")} sees="They see the whole result, without its cost or your team."
       again={{ title: "Check again", fill: (w) => { checkDraft.team = team; checkDraft.now = { ...blankCheck(), url: w.ask.url }; } }}>
       {(w) => <Result w={w} />}
     </WorkPage>
@@ -26,9 +26,11 @@ function Result({ w: { body: b } }: { w: W }) {
     <div className="flex flex-col gap-5">
       <DoFirst v={b} />
       {b.closed && <Notice tone="amber" text={b.closed} />}
-      {SEARCH_PARTS.map((p) => { const its = b.checks.filter((c) => c.part === p.id); return <section key={p.id} className={PANEL}><h2 className={PART}>{p.title}</h2><p className="text-fg-2">{checkCount(its)}</p><ul className="mt-1.5 divide-y divide-line-2">{inOrder(its).map((c) => <Check key={c.id} c={c} />)}</ul></section>; })}
+      {SEARCH_PARTS.map((p) => { const its = b.checks.filter((c) => c.part === p.id); return <section key={p.id} className={PANEL}><h2 className={PART}>{p.title}</h2><p className="text-fg-2">{checkCount(its)}</p><ul className="mt-1.5 divide-y divide-line-2">{inOrder(its).map((c) => <Check key={c.id} c={c} />)}
+        {notLooked(its).map((n) => <li key={n.why} className="flex gap-2.5 py-3.5 last:pb-0"><Icon name="circle-minus" size={14} className="mt-[3px] text-fg-2" /><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-x-2.5 gap-y-1"><h3 className="text-pretty font-medium">{n.titles.join(", ")}</h3><Tag text={RESULT_WORDS.notChecked} /></div><p className="max-w-[76ch] text-pretty break-words text-fg-2">{n.why}</p></div></li>)}
+      </ul></section>; })}
       <section className={PANEL}><h2 className={PART}>Does it answer what people ask?</h2>
-        <p className="text-pretty text-fg-2">{b.questions ? `Your pages answer ${said.length} of ${plural(b.questions.length, "question")} people may ask before they decide.` : NOT_ASKED}</p>
+        <p className="text-pretty text-fg-2">{b.questions ? `Your pages answer ${said.length} of ${plural(b.questions.length, "question")} people may ask before they decide.` : notAsked(b.closed)}</p>
         {open.length > 0 && <><h3 className="mt-4 text-title">Not answered yet</h3><ul className="divide-y divide-line-2">{open.map((q) => <Missing key={q.question} q={q} />)}</ul></>}
         {said.length > 0 && <><h3 className="mt-4 text-title">Your pages answer these</h3><ul className="divide-y divide-line-2">{said.map((q) => <li key={q.question} className="flex gap-2.5 py-3.5 last:pb-0"><Icon name="circle-check" size={14} className="mt-[3px] text-sage" /><div className="min-w-0"><p className="text-pretty font-medium">{q.question}</p><p className="mt-1 max-w-[76ch] text-pretty border-l-2 border-line-3 pl-3 text-fg">“{q.quote}”</p><PageLink url={q.page!} className="mt-1 pl-3" /></div></li>)}</ul></>}
       </section>

@@ -15,7 +15,7 @@ export function NewSearchCheck() {
   const { team } = useApp(), [d, setD] = useState(() => checkDraft.of(team)), set = (part: Partial<CheckDraft>) => setD((checkDraft.now = { ...checkDraft.now, ...part })), url = webAddress(d.url);
   const missing = !d.url.trim() ? "Type the web address" : !url ? "That isn’t a web address" : isPrivate(url) ? "Only pages open to the internet can be read" : null;
   return (
-    <DeskForm tool="search" text="What search engines and AI assistants meet on your website" missing={missing} letters={SEARCH_TYPICAL.letters} size={`Up to ${SEARCH_PAGES} pages`} project={null} onProject={() => {}} url={d.url} ask={() => ({ url: url! })} onStarted={() => { checkDraft.now = blankCheck(); }}
+    <DeskForm tool="search" text="How search and AI read your site" missing={missing} letters={SEARCH_TYPICAL.letters} size={`Up to ${SEARCH_PAGES} pages`} project={null} onProject={() => {}} url={d.url} ask={() => ({ url: url! })} onStarted={() => { checkDraft.now = blankCheck(); }}
       brief={{ on: d.brief, onChange: (brief) => set({ brief }), takes: "New words for a missing answer may use it", note: "and climbOS can write missing answers with what you know." }}>
       <section className="flex flex-col gap-2"><h2 className="text-section-title">Which website?</h2>
         <div className="relative"><Icon name="globe" size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-fg-3" /><Field label="Web address" inputMode="url" placeholder="example.com" height="h-13" className="!pl-11 text-[17px]" value={d.url} onChange={(v) => set({ url: v })} autoCapitalize="none" spellCheck={false} maxLength={2000} /></div>

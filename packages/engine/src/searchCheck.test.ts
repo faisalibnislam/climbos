@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { Brain } from "./claude.ts";
-import { askSite, checkSite, robotsDigest, searchChecks, searchHtml, searchSteps, searchTold, soundAnswers, type PageFacts, type SearchBody, type SeenPage, type SiteSeen } from "./searchCheck.ts";
+import { askSite, checkSite, notLooked, robotsDigest, searchChecks, searchHtml, searchSteps, searchTold, soundAnswers, type PageFacts, type SearchBody, type SeenPage, type SiteSeen } from "./searchCheck.ts";
 
 const NOW = Date.UTC(2026, 11, 29), HOME = "https://shop.example/";
 const facts = (x: Partial<PageFacts> = {}): PageFacts => ({ title: "Walking jackets", lang: "en", description: "Jackets we mend for life", robots: [], canonicals: [], h1: ["Jackets"], letters: 900, images: 2, noAlt: 0, noAltExamples: [], data: { types: [], broken: [] }, ...x });
@@ -31,7 +31,7 @@ describe("robots.txt", () => {
   test("assistants that search are a warning, and ones that train are a choice and never a fault", () => {
     const c = checks({ robots: { status: 200, text: "User-agent: OAI-SearchBot\nUser-agent: GPTBot\nUser-agent: ClaudeBot\nUser-agent: Google-Extended\nDisallow: /\n\nUser-agent: __usage_ai-training\nDisallow: /" } });
     expect(c.robots!.result).toBe("pass"); expect(c.assistants!.result).toBe("warning"); expect(c.assistants!.seen).toContain("OAI-SearchBot"); expect(c.assistants!.seen).not.toMatch(/GPTBot|ClaudeBot/);
-    expect(c.training!.result).toBe("pass"); expect(c.training!.seen).toMatch(/GPTBot.*ClaudeBot.*Google-Extended/); expect(c.training!.seen).toContain("your choice"); expect(c.training!.seen).toContain("training preference");
+    expect(c.training!.result).toBe("pass"); expect(c.training!.seen).toMatch(/GPTBot.*ClaudeBot.*Google-Extended/); expect(c.training!.seen).toContain("your choice"); expect(c.training!.seen).toContain("training preference"); expect(c.training!.seen).toContain("answers in the Gemini app"); expect(checks().training!.seen).not.toContain("Gemini app");
   });
   test("no file lets everybody in, a server error keeps Google out, and no answer isn't judged", () => {
     expect(of("robots", { robots: { status: 404, text: null } })[0]).toBe("pass"); expect(of("robots", { robots: { status: 503, text: null } })).toEqual(["fail", expect.stringContaining("503")]); expect(of("robots", { robots: null })[0]).toBe("notChecked"); expect(of("robots", { robots: { status: 403, text: null } })[0]).toBe("pass");
@@ -104,9 +104,18 @@ describe("a whole check", () => {
   test("faults come first, then what is unanswered, then the rest, and a clean site is told so", () => {
     const all = searchChecks(site({ pages: [page("", { tags: ["noindex"] }, { description: "" })] }), NOW), open = one({ page: 0, quote: "", where: 1 }), s = searchSteps(all, [open], null); expect(s.do_first).toMatch(/noindex/); expect(s.next[0]).toContain("How long does delivery take?"); expect(s.next[1]).toMatch(/description/i); expect(searchSteps(searchChecks(site(), NOW), [one({})], null)).toMatchObject({ do_first: expect.stringMatching(/Leave/), next: [] });
   });
+  test("the first step names the pages it is about, and a page that fails is told once", () => {
+    const at = (n: number) => Array.from({ length: n }, (_, i) => page(i ? `p${i}` : "", {}, { title: `T${i}`, description: "" })), first = (x: Partial<SiteSeen>) => checks(x);
+    expect(first({ pages: at(1) }).description!.do).toBe("Write a description of one or two sentences for the first page"); expect(first({ pages: at(3) }).description!.do).toContain("the first page, /p1 and /p2"); expect(first({ pages: at(5) }).description!.do).toContain("the 5 pages below");
+    const down = first({ pages: [page(), page("faq", { status: 500, sent: null, drawn: null, text: "" })], links: { tested: 3, unclear: 0, dead: [{ url: `${HOME}faq`, status: 500, text: "FAQ", count: 1 }] } }); expect(down.opens!.do).toContain("/faq"); expect(down.opens!.seen).toMatch(/^1 of 2 pages answers /); expect(down.links!.result).toBe("pass");
+  });
   const made = async (): Promise<SearchBody> => await checkSite(brain([ask(), ask({ question: "Is it <b>waterproof</b>?", page: 0, quote: "", add: "Yes, up to [hours of rain].", needs: "How long it stays dry" })]), "m", site({ pages: read }), "Our secret plan", never, NOW);
   test("the page has every check in words, the answers, and that nobody can promise a place", async () => {
     const h = searchHtml({ title: "shop.example", url: HOME, body: await made(), date: NOW }); for (const w of ["Can they reach it?", "Can they read it?", "“within two days”", "Is it &lt;b&gt;waterproof", "Nobody can promise", "llms.txt"]) expect(h).toContain(w); expect(h).not.toContain("secret"); expect(h).not.toMatch(/<script/i);
+  });
+  test("one reason for many checks is said once, and a site that wasn't read isn't called one with few words", async () => {
+    const all = searchChecks(site({ closed: "It asks programs to stay away.", pages: [], sitemap: null, plain: null, links: null }), NOW), read = all.filter((c) => c.part === "read"); expect(notLooked(read)).toEqual([{ why: "It asks programs to stay away.", titles: read.map((c) => c.title) }]); expect(notLooked(searchChecks(site(), NOW))).toEqual([]);
+    const b = await checkSite(brain([]), "m", site({ closed: "It asks programs to stay away.", pages: [] }), "", never, NOW), h = searchHtml({ title: "x", url: HOME, body: b, date: NOW }); expect(h.split("It asks programs to stay away.").length).toBeLessThan(6); expect(h).not.toContain("too few words"); expect(h).toContain("weren’t read");
   });
   test("a program gets the checks and answers, and never the brief or the pages", async () => { const t = JSON.stringify(searchTold({ title: "x", url: HOME, body: await made(), date: NOW })); expect(t).toContain('"answered":true'); expect(t).toContain('"result":"pass"'); expect(t).toContain("suggested_text"); expect(t).not.toMatch(/secret|Wax it once/); });
 });

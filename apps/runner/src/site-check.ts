@@ -24,7 +24,7 @@ const REFUSED = [401, 403, 429];
 function tidy(v: unknown): PageFacts | null {
   if (!v || typeof v !== "object") return null;
   const f = v as Record<string, unknown>, word = (x: unknown, most: number) => (typeof x === "string" ? cutUnits(x, most) : ""), many = (x: unknown, n: number, most: number) => (Array.isArray(x) ? x.slice(0, n).map((i) => word(i, most)).filter(Boolean) : []), count = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? Math.max(0, Math.round(x)) : 0), data = (f.data ?? {}) as Record<string, unknown>;
-  return { title: word(f.title, 300), lang: word(f.lang, 40), description: word(f.description, 600), robots: (Array.isArray(f.robots) ? f.robots.slice(0, 10) : []).map((r: { for?: unknown; says?: unknown } | null) => ({ for: word(r?.for, 20), says: word(r?.says, 200) })), canonicals: many(f.canonicals, 4, 500), h1: many(f.h1, 6, 200), letters: count(f.letters), images: count(f.images), noAlt: count(f.noAlt), noAltExamples: many(f.noAltExamples, 6, 160), data: { types: many(data.types, 30, 60), broken: many(data.broken, 5, 160) } };
+  return { title: word(f.title, 300), lang: word(f.lang, 40), description: word(f.description, 600), robots: (Array.isArray(f.robots) ? f.robots.slice(0, 10) : []).map((r: { for?: unknown; says?: unknown } | null) => ({ for: word(r?.for, 20), says: word(r?.says, 100) })), canonicals: many(f.canonicals, 4, 300), h1: many(f.h1, 6, 200), letters: count(f.letters), images: count(f.images), noAlt: count(f.noAlt), noAltExamples: many(f.noAltExamples, 6, 160), data: { types: many(data.types, 30, 60), broken: many(data.broken, 5, 160) } };
 }
 const isPage = (a: Fetched) => /html/i.test(a.headers["content-type"] ?? "text/html");
 /** The canonical address in a Link header, or nothing. */
@@ -94,7 +94,8 @@ export async function readSite(o: { url: string; engine: Engine; proxy: Proxy; r
           if ((await manners.may(next, late)) !== "yes") return null;
           const got = await fetchText(next, agent, polite, MOST_HTML, FETCH);
           if (!got || !sameSite(got.url, home) || out.pages.some((p) => p.url === got.url)) return null;
-          if (got.status >= 400) return REFUSED.includes(got.status) || got.status === 503 ? null : ({ url: got.url, status: got.status, hops: got.hops.slice(0, 12), tags: [], link: "", whole: true, sent: null, drawn: null, title: "", text: "", cookies: false } satisfies SeenPage);
+          // A page that is gone is a dead link, which is told below.
+          if (got.status >= 400) return [...REFUSED, 404, 410, 503].includes(got.status) ? null : ({ url: got.url, status: got.status, hops: got.hops.slice(0, 12), tags: [], link: "", whole: true, sent: null, drawn: null, title: "", text: "", cookies: false } satisfies SeenPage);
           if (!isPage(got)) return null;
           await browser.open(next);
           if (browser.said !== "yes" || browser.status >= 400) return null;

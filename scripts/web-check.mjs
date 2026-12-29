@@ -190,6 +190,7 @@ async function main() {
   // Customer voice, the first of the desk tools, and the brief its lines go to.
   await visit("Customer voice", "/app/voice", () => page.locator("main").getByText("Fix the glaze"));
   await visit("New reading", "/app/voice/new", () => page.getByRole("textbox", { name: "What customers wrote" }));
+  await visit("New search check", "/app/search-check/new", () => page.getByRole("textbox", { name: "Web address" }));
   await visit("Results of a project", "/app/voice/results?project=tidypots.example", () => page.locator("main").getByText("6 reviews"));
   await visit("A reading", `/app/voice/results/${backend.work}`, () => page.locator("main").getByText("The glaze chips in winter").first());
   await visit("A business brief", "/app/critics/projects/tidypots.example?tab=brief", () => page.locator("main").getByText("Customers say:"));
