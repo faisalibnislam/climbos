@@ -64,3 +64,9 @@ test("a report shows the measured faults worst first, and none a visitor's probl
   const checks = craftChecks(site({ desktop: [page({ found: { year: { n: 1, of: 1, spots: [spot("© 2019")] }, pictures: { n: 1, of: 1, spots: [spot("a.png")] }, stretched: { n: 1, of: 1, spots: [spot("b.png")] }, sound: { n: 1, of: 1, spots: [spot("v")] } } })] }));
   expect(toldFaults(checks).map((c) => c.id)).toEqual(["pictures", "sound", "year"]); expect(toldFaults(checks, ["pictures", null, undefined]).map((c) => FAULTS[c.id])).toEqual(["Sound starts by itself", "The footer shows an old year"]);
 });
+
+test("the language is told by the words, not by what the page says of itself", () => {
+  const german = "Unsere Tees kommen von einem kleinen Hof und werden im Frühling von Hand gepflückt, danach langsam getrocknet und mit der Post zu Ihnen nach Hause geschickt. ".repeat(4), slips = { slips: { n: 1, of: 1, spots: [spot("“recieve”")] } };
+  const c = craftChecks(site({ desktop: [page({ sample: german, lang: "en", found: slips })] })); expect(c.find((x) => x.id === "langRight")).toMatchObject({ result: "fail", detail: "The page says its language is “en”, but most of its text is in German. Screen readers will pronounce it wrong." }); expect(c.some((x) => x.id === "slips")).toBe(false);
+  expect(of({ desktop: [page({ sample: german, lang: "de" })] }, "langRight")!.result).toBe("pass");
+});

@@ -2,6 +2,7 @@
 // Measured in the page and in what its server sends, without Claude. All of it is shown and none is graded, so old and new grades still mean the same.
 import { sameSite } from "./audit.ts";
 import { cutUnits } from "./post.ts";
+import { otherTongue, tongueOf } from "./tongue.ts";
 import type { Check, CheckArea, CheckResult, Place } from "./types.ts";
 
 /** One thing found, and where. */
@@ -14,6 +15,7 @@ export type CraftPage = {
   found: Record<string, { n: number; of: number; spots: Spot[] }>;
   /** Pictures as they are shown, to hold against the size of their files. */
   pictures: { url: string; natural: number; shown: number }[];
+  /** The start of its words, to tell their language by. */ sample?: string;
 };
 /** One file the pages asked for. `size` is what came over the line, 0 when nobody said. `packed`: compressed. `kept`: the browser may keep it for an hour or more. */
 export type FileSeen = { url: string; status: number; kind: string; size: number; packed: boolean; kept: boolean };
@@ -156,7 +158,7 @@ const other = /^(en|fr|de|es|it|pt|nl|sv|da|nb|no|fi|pl|cs|ro|hu|tr|id|vi)$/.tes
 const below = innerHeight * 3, icon = document.querySelector('link[rel~=icon]');
 return {url: location.href, title: document.title.trim(), description: meta('description'), canonical: (document.querySelector('link[rel=canonical]') || {}).href || '', lang: document.documentElement.lang || '', other, icon: !!icon, iconUrl: icon ? icon.href : '', shareImage: meta('og:image') || null, badData, english,
   privacy: q('a[href]').some(a => /priva|datenschutz|confidentialit/i.test(a.textContent + ' ' + a.getAttribute('href'))), asks: fields.some(f => /^(email|tel|password)$/.test(f.type) || /e-?mail|phone/i.test(f.name + f.id + (f.placeholder || ''))),
-  blocking: q('head script[src]:not([async]):not([defer]):not([type=module]),head link[rel=stylesheet]:not([media=print]):not([disabled])').length, notLazy: imgs.filter(i => seen(i) && i.complete && i.loading !== 'lazy' && i.getBoundingClientRect().top + scrollY > below).length, found, pictures}; })();`}`,
+  blocking: q('head script[src]:not([async]):not([defer]):not([type=module]),head link[rel=stylesheet]:not([media=print]):not([disabled])').length, notLazy: imgs.filter(i => seen(i) && i.complete && i.loading !== 'lazy' && i.getBoundingClientRect().top + scrollY > below).length, found, pictures, sample: all.slice(0, 8000)}; })();`}`,
 
   /** How much of the screen the things that stay in place cover, looked at from a grid of points. */
   covers: String.raw`const names = new Map(), whole = document.body.innerText.length; let on = 0, all = 0;
@@ -208,8 +210,9 @@ const LETTERS = 200;
 const line = (v: unknown, most = LETTERS) => (typeof v === "string" ? cutUnits(v.replace(/\s+/g, " ").trim(), most) : ""), count = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.min(1_000_000, v) : 0), listOf = (v: unknown): unknown[] => (Array.isArray(v) ? v.slice(0, 60) : []);
 const spotOf = (v: unknown): Spot => { const s = (v ?? {}) as Partial<Spot>; return { say: line(s.say), selector: line(s.selector), snippet: line(s.snippet) }; };
 function pageOf(p: CraftPage): CraftPage {
-  const found = Object.fromEntries(Object.entries(p.found && typeof p.found === "object" ? p.found : {}).slice(0, 60).map(([id, f]) => [id, { n: count(f?.n), of: count(f?.of), spots: listOf(f?.spots).slice(0, 8).map(spotOf) }]));
-  return { url: line(p.url, 2000), title: line(p.title, 300), description: line(p.description, 400), canonical: line(p.canonical, 2000), lang: line(p.lang, 35), other: line(p.other, 40), icon: p.icon === true, iconUrl: line(p.iconUrl, 2000), shareImage: line(p.shareImage, 2000) || null, badData: count(p.badData), privacy: p.privacy === true, asks: p.asks === true, english: p.english === true,
+  const sample = line(p.sample, 8000), english = sample ? tongueOf(sample) === "en" : p.english === true;
+  const found = Object.fromEntries(Object.entries(p.found && typeof p.found === "object" ? p.found : {}).slice(0, 60).map(([id, f]) => [id, { n: count(f?.n), of: count(f?.of), spots: listOf(f?.spots).slice(0, 8).map(spotOf) }]).filter(([id]) => id !== "slips" || english));
+  return { url: line(p.url, 2000), title: line(p.title, 300), description: line(p.description, 400), canonical: line(p.canonical, 2000), lang: line(p.lang, 35), other: (sample && line(p.lang, 35) ? otherTongue(sample, line(p.lang, 35)) : null) ?? line(p.other, 40), icon: p.icon === true, iconUrl: line(p.iconUrl, 2000), shareImage: line(p.shareImage, 2000) || null, badData: count(p.badData), privacy: p.privacy === true, asks: p.asks === true, english,
     blocking: count(p.blocking), notLazy: count(p.notLazy), found, pictures: listOf(p.pictures).map((x) => { const i = (x ?? {}) as Partial<CraftPage["pictures"][number]>; return { url: line(i.url, 500), natural: count(i.natural), shown: count(i.shown) }; }) };
 }
 const held = (x: Craft): Craft => ({ ...x, desktop: x.desktop.map(pageOf), phone: x.phone.map(pageOf), ...(x.over ? { over: { looked: count(x.over.looked), faint: listOf(x.over.faint).slice(0, 30).map(spotOf) } } : {}), ...(x.widths ? { widths: x.widths.map((w) => ({ width: w.width, over: count(w.over), spot: w.spot ? spotOf(w.spot) : null })) } : {}),
