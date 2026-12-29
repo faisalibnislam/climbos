@@ -1,5 +1,5 @@
 // The business brief of a project (packages/engine/src/brief-parts.ts): what the owner says about the business, for the marketing critics. Simulated visitors never read it.
-import { BRIEF, briefTold, type Brief, type BriefId, type Draft, mergeDraft, MOST_PART, settlePart, typedPart } from "@climbos/engine/brief-parts";
+import { BRIEF, briefTold, type Brief, type BriefId, type Draft, hearPart, mergeDraft, MOST_BESIDE, MOST_PART, settleHeard as settled, settlePart, typedPart } from "@climbos/engine/brief-parts";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -61,6 +61,31 @@ export const settle = internalMutation({
   handler: async (ctx, args) => {
     const f = await found(ctx, args), old = readOf(f.row), next = settlePart(old, known(args.part), args.use);
     if (next !== old) await put(ctx, f, { body: JSON.stringify(next), by: f.user?._id, updatedAt: Date.now() });
+    return null;
+  },
+});
+/** Puts a line of what customers said beside a part, out of a finished result of Customer voice for the same project. The part itself stays as it is. */
+export const hear = internalMutation({
+  args: { ...where, part, text: v.string(), quote: v.string(), work: v.string() }, returns: v.null(),
+  handler: async (ctx, args) => {
+    const f = await found(ctx, args), id = known(args.part), old = readOf(f.row), line = args.text.trim(), from = await ctx.db.query("works").withIndex("by_uuid", (q) => q.eq("uuid", args.work)).unique();
+    if (!from || from.team !== f.team._id) return fail("not_found", "That result doesn’t exist.");
+    if (from.tool !== "voice" || from.status !== "done" || from.host !== f.host || !line || line.length > MOST_PART || args.quote.length > 500) fail("invalid", "That line can’t go into this brief.");
+    const next = hearPart(old, id, { text: line, quote: args.quote, work: args.work });
+    if (next === old) return null;
+    if (next[id]!.heard!.length > MOST_BESIDE) fail("invalid", "Use or ignore the lines that wait beside this part first.");
+    await put(ctx, f, { body: JSON.stringify(next) });
+    return null;
+  },
+});
+/** Adds such a line below the part's own words, or lets it go. */
+export const settleHeard = internalMutation({
+  args: { ...where, part, text: v.string(), use: v.boolean() }, returns: v.null(),
+  handler: async (ctx, args) => {
+    const f = await found(ctx, args), id = known(args.part), old = readOf(f.row), next = settled(old, id, args.text, args.use);
+    if (next === old) return null;
+    if (args.use && next[id]!.text.length > MOST_PART) fail("invalid", `Together that is more than ${MOST_PART} letters. Shorten the part first.`);
+    await put(ctx, f, { body: JSON.stringify(next), ...(args.use ? { by: f.user?._id, updatedAt: Date.now() } : {}) });
     return null;
   },
 });

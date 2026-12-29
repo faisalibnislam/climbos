@@ -97,6 +97,7 @@ import type * as uploads from "../uploads.js";
 import type * as votes from "../votes.js";
 import type * as wake from "../wake.js";
 import type * as watches from "../watches.js";
+import type * as works from "../works.js";
 import type * as workFiles from "../workFiles.js";
 
 import type {
@@ -195,6 +196,7 @@ declare const fullApi: ApiFromModules<{
   votes: typeof votes;
   wake: typeof wake;
   watches: typeof watches;
+  works: typeof works;
   workFiles: typeof workFiles;
 }>;
 
