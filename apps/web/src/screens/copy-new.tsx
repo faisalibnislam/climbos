@@ -20,7 +20,7 @@ const aim = (d: CopyDraft) => (!d.goal.trim() ? "Say what it should achieve" : d
 export function NewCopy() {
   const { team } = useApp(), [d, setD] = useState(() => copyDraft.of(team)), set = (part: Partial<CopyDraft>) => setD((copyDraft.now = { ...copyDraft.now, ...part })), page = d.from === "page", length = d.text.trim().length;
   return (
-    <DeskForm tool="copy" text="You get changes to take or leave, and the text stays yours" missing={lacks(d)} letters={page ? COPY_PAGE : Math.min(length, MOST_COPY)} size={page ? "One page" : `${length.toLocaleString("en-US")} characters`} project={d.project} onProject={(project) => set({ project })} {...(page ? { url: d.url } : {})}
+    <DeskForm tool="copy" text="Changes to take or leave, each with its reason" missing={lacks(d)} letters={page ? COPY_PAGE : Math.min(length, MOST_COPY)} size={page ? "One page" : `${length.toLocaleString("en-US")} characters`} project={d.project} onProject={(project) => set({ project })} {...(page ? { url: d.url } : {})}
       brief={{ on: d.brief, onChange: (brief) => set({ brief }), takes: "New words may use its facts,", note: "and new words can use what you say there." }}
       ask={() => ({ ...(page ? { url: webAddress(d.url) ?? d.url.trim() } : { form: d.form, text: d.text.trim() }), goal: d.goal.trim(), ...(d.tone.trim() ? { tone: d.tone.trim() } : {}) })} onStarted={() => { copyDraft.now = blankCopy(); }}>
       <Tiles label="What to improve" value={d.from} options={FROM} onChange={(from) => set({ from })} />

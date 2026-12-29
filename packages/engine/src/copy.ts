@@ -315,17 +315,17 @@ export const copyForm = (id: CopyForm) => COPY_FORMS.find((f) => f.id === id)!;
 /** What the lines to choose from are called. */
 export const linesTitle = (form: CopyForm) => (form === "email" ? "Subject lines" : form === "page" ? "Headlines" : "First lines");
 
-const css = `.cp-now,.cp-new{margin:8px 0 0;padding:10px 14px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}.cp-now{color:var(--muted);border:1px solid var(--line)}.cp-new{background:var(--tint)}.cp-now b,.cp-new b{display:block;font-size:12px;font-weight:500;color:var(--muted)}`;
+const css = `.rf .cp-say{margin:20px 0}.rf .cp-why{margin:6px 0 0 14px}.cp-now,.cp-new{margin:8px 0 0;padding:10px 14px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}.cp-now{color:var(--muted);border:1px solid var(--line)}.cp-new{background:var(--tint)}.cp-now b,.cp-new b{display:block;font-size:12px;font-weight:500;color:var(--muted)}`;
 const box = (kind: "now" | "new", label: string, words: string) => `<div class=cp-${kind}><b>${label}</b><span dir=auto>${words ? e(words) : "<i>Taken out</i>"}</span></div>`;
 /** The result as one page: every change with what became of it. The text itself isn't on it, only the words that change. */
 export function copyHtml(w: CopyWork, o: PageOptions = {}): string {
   const { body: b, choices: c } = w, kind = (t: string) => (t ? `<span class=cr-kind>${t}</span>` : ""), fate = (n: number) => kind(c.taken.includes(n) ? "Taken" : c.left.includes(n) ? "Left as it was" : "");
   return framedPage({ title: w.title, kind: "copy desk", date: w.date, css, under: ["Copy desk", copyForm(w.ask.form).title, plural(b.changes.length, "change"), pageDay(w.date, o.timeZone)].join(" · "), main: ({ maker, model }) => pageFirst({ ...copyFirst(b), next: [] })
-    + (b.changes.length && b.verdict ? `<p>${e(b.verdict)}</p>` : "") + `<p class=caution>${e(COPY_NOTE)}</p>`
+    + (b.changes.length && b.verdict ? `<p class=cp-say>${e(b.verdict)}</p>` : "") + `<p class=caution>${e(COPY_NOTE)}</p>`
     + pagePart(linesTitle(w.ask.form), b.opening ? `${b.opening.now ? `<p class=muted>Now: <span dir=auto>${e(b.opening.now)}</span></p>` : ""}<ul class=dots>${b.opening.options.map((x, n) => `<li><span dir=auto>${e(x.line)}</span>${kind(c.opening === n ? "Chosen" : "")} <span class=muted>${e(x.why)}</span></li>`).join("")}</ul>` : "")
     + pagePart("Changes", b.changes.map((x, n) => `<div class=cr-point><h3>${e(x.title)}${fate(n)}</h3><p>${e(x.why)}</p>${box("now", "Now", x.now)}${box("new", "New", x.new)}</div>`).join(""))
-    + pagePart("Worth keeping", b.keep.map((k) => `<div class=cr-point><blockquote dir=auto>“${e(k.quote)}”</blockquote><p>${e(k.why)}</p></div>`).join(""))
-    + pagePart("How this was made", `<p>${e([`${model} suggested the changes.`, `${maker} checked that the words now stand in the text once, and that every figure, link and offer in the new words is in the text or was given by its owner.`, droppedSaid(b.dropped)].filter(Boolean).join(" "))}</p>`) }, o);
+    + pagePart("Worth keeping", b.keep.map((k) => `<div class=cr-point><blockquote dir=auto>“${e(k.quote)}”</blockquote><p class=cp-why>${e(k.why)}</p></div>`).join(""))
+    + pagePart("How this was made", `<p>${e([`${model} suggested the changes.`, `${maker} checked that the words now stand in the text once, and that every figure and link in the new words is in the text or was given by its owner.`, droppedSaid(b.dropped)].filter(Boolean).join(" "))}</p>`) }, o);
 }
 /** What a program is told: the changes, to put in itself, and never the text or the brief. */
 export function copyTold(w: CopyWork) {
