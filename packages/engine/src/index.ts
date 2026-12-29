@@ -103,3 +103,6 @@ export * from "./critics.ts";
 export * from "./critics-report.ts";
 export * from "./brief-parts.ts";
 export * from "./brief.ts";
+export * from "./desk-parts.ts";
+export * from "./page-frame.ts";
+export * from "./voice.ts";
