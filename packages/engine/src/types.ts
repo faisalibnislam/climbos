@@ -102,11 +102,15 @@ export type Setup = {
   polite?: boolean;
   /** Buyers choose between the team's own website and its competitors, or none of them. `url` is then the team's own. */
   battle?: Battle;
+  /** Visitors go through a saved copy of the website and not the website itself, see saved.ts. `url` is still the website's own. */
+  copy?: CopiedSite;
   /** What the website is to whoever opens it, when that isn't just a website: somebody's portfolio, or a page that raises money. */
   siteAs?: SiteAs;
   /** The report is wanted in another language as well, for somebody who asked for the test on another website: the language's id, who translates it, and whose name the report carries. */
   reportIn?: { language: string; model: string; brand?: { company: string; color: string; website: string; footer: string } | null };
 };
+/** The saved copy a test is played on: its id in the cloud, when it was made and how many pages it has. `ends`: a task that needs a cart, a checkout, a search or a sign-in counts as done where the copy ends. */
+export type CopiedSite = { id: string; at: string; pages: number; ends?: true };
 /** One website of a battle. `own` is the team's. Buyers are never told an id or whose it is. */
 export type BattleSite = { id: string; name: string; url: string; own: boolean };
 export type Battle = { sites: BattleSite[]; goal: string; budget?: string; deadline?: string };
@@ -141,6 +145,8 @@ export type Step = {
   site?: string;
   /** In a battle, the website they pressed on the list when another buyer was still on it. The study keeps to one at a time, so it says nothing about the website. */
   busy?: string;
+  /** In a saved copy: what they pressed doesn't answer in it ("control") or leads to a page that isn't in it ("page"), or they stood on the note that says so ("nowhere"). It says nothing about the website. */
+  copy?: "control" | "page" | "nowhere";
   /** Which part of the work this was, counted from 1, in a kind that is read, watched or heard part by part. 0 is the first look at it among others. */
   part?: number;
 };
@@ -176,7 +182,7 @@ export type AuditPage = { url: string; title: string; text: string; loadSeconds:
 export type AccessRule = { id: string; help: string; impact: string; criteria: string[]; places: number; pages: number; examples: Place[] };
 /** A link that leads nowhere: where to, what its button says, and in how many places it is. */
 export type DeadLink = { url: string; status: number; text: string; count: number };
-export type Audit = { pages: AuditPage[]; checks: Check[]; trust?: TrustSign[]; /** Speed per page on desktop and phone. Older reports have none. */ speed?: PageSpeed[]; /** The accessibility rules it breaks. Older reports have none. */ access?: AccessRule[]; /** The rules couldn't be tried on this website, which isn't the same as a report from before they were kept. */ accessMissed?: boolean; /** Links that lead nowhere, the most met first. Reports from before December 28, 2026 only count them. */ dead?: DeadLink[]; /** In a battle, the websites that couldn't be visited. */ notVisited?: NotVisited[] };
+export type Audit = { pages: AuditPage[]; checks: Check[]; trust?: TrustSign[]; /** Speed per page on desktop and phone. Older reports have none. */ speed?: PageSpeed[]; /** The accessibility rules it breaks. Older reports have none. */ access?: AccessRule[]; /** The rules couldn't be tried on this website, which isn't the same as a report from before they were kept. */ accessMissed?: boolean; /** Links that lead nowhere, the most met first. Reports from before December 28, 2026 only count them. */ dead?: DeadLink[]; /** Of a saved copy: how many checks were left out because they need the live website. */ leftOut?: number; /** In a battle, the websites that couldn't be visited. */ notVisited?: NotVisited[] };
 export type Finding = {
   id: string; title: string; area: FindingArea; /** Every area it was found in, when several audiences' findings were joined. */ areas?: FindingArea[]; severity: Severity; detail: string; recommendation: string; effort: Effort; visitors: string[]; evidence: { visitor: string; step: number; /** The sentence of theirs that shows it, word for word, from that part or from what they said after. Only for what is read, watched or heard part by part. */ words?: string; /** One sentence of the work at that part, word for word. Only for what is read, watched or heard part by part. */ quote?: string; /** What was seen or heard there, as climbOS's own description has it. Never the work's words. */ on?: string }[];
   /** A second look at the screens this finding names: do they show it? */
@@ -197,6 +203,8 @@ export type Analysis = {
   strengths: { title: string; detail: string; visitors: string[] }[]; groupNotes: string[]; earlier: { title: string; stillPresent: boolean }[]; checkWithPeople: string[];
   /** Findings whose own screens didn’t show the problem. Kept, so nobody has to wonder what was left out. */
   unsure?: Finding[];
+  /** Of a saved copy: how many findings were left out because only the copy caused them. */
+  leftOut?: number;
   /** In a battle, why people chose each website or none, and what each did better, as the writer grouped it. */
   battle?: { reasons: Reason[]; better: Reason[] };
   /** Of a website, what stops people as the writer grouped it. Who said what is counted from the visits, see objections.ts. Older reports have none. */
@@ -243,8 +251,13 @@ export const about = (p: Persona) => `${p.age}, ${p.occupation}, ${p.country}`;
 const FRICTION: Leave[] = ["confused", "frustrated", "too_slow", "broken", "ran_out_of_patience"];
 /** Left because the site was hard to use, as opposed to simply not wanting it. */
 export const isFriction = (l: Leave) => FRICTION.includes(l);
-/** Left over a problem, for every count and grade. Since engine 6 a site that loses someone's trust has a problem too. Older reports keep their numbers. Who gets bored by a story, a film or a song was put off by it as surely as by a broken page. */
-export const overProblem = (run: Pick<Run, "engine">, v: Pick<Visit, "leaveReason"> & Partial<Pick<Visit, "steps">>) => isFriction(v.leaveReason) || (v.leaveReason === "lost_trust" && madeSince(run, 6)) || (v.leaveReason === "bored" && Boolean(v.steps?.some((s) => s.part)));
+/** Someone who left right after the copy let them down, for a reason that is no more than that. */
+export const leftOverCopy = (v: Pick<Visit, "leaveReason"> & Partial<Pick<Visit, "steps">>): boolean => {
+  const at = v.steps?.findLastIndex((s) => s.copy) ?? -1;
+  return at >= 0 && (["broken", "too_slow"].includes(v.leaveReason) || at >= v.steps!.length - 3);
+};
+/** Left over a problem, for every count and grade. Since engine 6 a site that loses someone's trust has a problem too. Older reports keep their numbers. Who gets bored by a story, a film or a song was put off by it as surely as by a broken page. Whom only a saved copy let down has no problem with the website. */
+export const overProblem = (run: Pick<Run, "engine">, v: Pick<Visit, "leaveReason"> & Partial<Pick<Visit, "steps">>) => !leftOverCopy(v) && (isFriction(v.leaveReason) || (v.leaveReason === "lost_trust" && madeSince(run, 6)) || (v.leaveReason === "bored" && Boolean(v.steps?.some((s) => s.part))));
 
 export const is = (s: VisitStatus, kind: "waiting" | "browsing" | "interview" | "finished" | "stopped" | "failed") => kind in s;
 export const isComplete = (v: Visit) => "finished" in v.status && v.interview != null;
@@ -265,7 +278,7 @@ export const nameOf = (run: Pick<Run, "setup">) => (run.setup.subject ? run.setu
 export const headName = (run: Pick<Run, "setup" | "site">) => run.setup.subject?.title.trim() || run.site?.name || nameOf(run);
 /** The address a report shows beside that name: the website's, the link a page came from, or none. */
 export const addressOf = (run: Pick<Run, "setup">) => (run.setup.subject ? (run.setup.subject.link ?? "") : run.setup.url);
-export const pagesSeen = (v: Visit) => new Set(v.steps.map((s) => s.url.split("#")[0])).size;
+export const pagesSeen = (v: Visit) => new Set(v.steps.filter((s) => s.copy !== "nowhere").map((s) => s.url.split("#")[0])).size;
 
 /** True when this visitor thinks in a language other than English in this test. */
 export const speaksOwn = (s: Setup, p: Persona) => s.ownLanguage === true && p.english !== "native" && !/^english$/i.test(p.language.trim());

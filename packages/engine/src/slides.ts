@@ -6,6 +6,7 @@ import { FROM_AD, method, type Brand, type ReportPart } from "./report.ts";
 import { scorecard, stats, technical } from "./scoring.ts";
 import { countedIn, countedSlides, factsOf, withoutRivals } from "./counted.ts";
 import { battleFacts, battleSlides } from "./battle-report.ts";
+import { copySaid } from "./saved.ts";
 import { stayingFigure } from "./staying.ts";
 import { addressOf, completed, headName, title, type Run, type Severity } from "./types.ts";
 
@@ -24,7 +25,7 @@ export function slidesHtml(named: Run, o: SlideOptions = {}): string {
   const slide = (heading: string, body: string, cls = "") => slides.push(`<section class="slide ${cls}"><h2>${e(heading)}</h2><div class=body>${body}</div></section>`);
   const logo = brand ? (brand.logo ? `<img class=logo alt="${e(brand.company)}" src="${e(brand.logo)}">` : `<b class=logo>${e(brand.company)}</b>`) : "";
 
-  slides.push(`<section class="slide cover">${logo}<p class=kicker>${w.Thing}${battle ? "" : " test"}</p><h1>${e(name)}</h1><p class=meta>${addressOf(run) ? `${e(addressOf(run))}<br>` : ""}${day} · ${plural(n, w.simulated)}</p>${card ? dial(card.letter, card.overall) : noGrade(run) ? `<p class=meta>${noGrade(run)}</p>` : ""}${o.fromAd ? `<p class=meta>${e(FROM_AD)}</p>` : ""}</section>`);
+  slides.push(`<section class="slide cover">${logo}<p class=kicker>${w.Thing}${battle ? "" : " test"}</p><h1>${e(name)}</h1><p class=meta>${addressOf(run) ? `${e(addressOf(run))}<br>` : ""}${day} · ${plural(n, w.simulated)}</p>${copySaid(run) ? `<p class=meta>${e(copySaid(run)!)}</p>` : ""}${card ? dial(card.letter, card.overall) : noGrade(run) ? `<p class=meta>${noGrade(run)}</p>` : ""}${o.fromAd ? `<p class=meta>${e(FROM_AD)}</p>` : ""}</section>`);
 
   if (a && shows("overview")) {
     const left = s.friction, able = judged(run), few = unnoticed(run), returning = able.filter((v) => (v.interview?.would_return ?? 0) >= 4).length;

@@ -1,7 +1,8 @@
 // What each visitor is told. Behaviour traits lead, and gender and income are never mentioned. The wording is tested against ClimbOSKit's.
-import { text, type Condition, type Device, type Media, type Life, type Persona, type Setup, type Topic, type Work } from "./types.ts";
+import { text, type Condition, type Device, type Media, type Life, type Persona, type Setup, type Step, type Topic, type Work } from "./types.ts";
 import { busyNow, chooseNow, decided, hadEnough, neverOpened, nothingRead, notListed, onYourList, searchOver } from "./battle.ts";
 import { kindOf, type Kind } from "./kinds/index.ts";
+import { aCopy, copyRules, missedInCopy, NO_ANSWER_HERE, NOT_IN_COPY } from "./saved.ts";
 import { asksSaid } from "./objections.ts";
 
 const level = (value: number, words: string[]) => words[Math.min(words.length - 1, Math.floor((Math.max(0, value) * words.length) / 101))]!;
@@ -111,7 +112,9 @@ export function promptsMark(setup?: Setup): string {
   const everyone = SAMPLE, kind = kindOf(setup ?? {}), blind = { mode: "blind" } as Setup;
   const busy: Persona = { ...everyone, work: { level: "director", industry: "retail", companySize: "51-200", buys: "decides" }, media: { networks: ["linkedin", "x"], inbox: "busy", adBlocker: true } };
   const words = kind.type === "website" && !kind.choose
-    ? JSON.stringify([kind.study, kind.act, kind.interview, person(everyone, "desktop"), thinking(everyone), kind.opening(blind, ""), over(""), ...asksSaid()])
+    ? JSON.stringify([kind.study, kind.act, kind.interview, person(everyone, "desktop"), thinking(everyone), kind.opening(blind, ""), over(""), ...asksSaid(),
+      // What only a visitor of a saved copy is told, and whoever writes its report. Its day and its pages change no word.
+      ...(setup?.copy ? [aCopy(setup.copy), NO_ANSWER_HERE, NOT_IN_COPY, missedInCopy({ steps: [{ copy: "page" } as Step] }), copyRules(setup)] : [])])
     : JSON.stringify([kind.study, kind.act, kind.interview, person(busy, "desktop", kind.wants, kind), thinking(everyone, kind), kind.opening(kind.choose ? { ...blind, battle: { sites: [], goal: "Example", budget: "Example", deadline: "Example" } } : blind, ""), over(""),
       // What a buyer is told on the way to their choice.
       ...(kind.choose ? [kind.choose, onYourList, busyNow, nothingRead, hadEnough(true), hadEnough(false), searchOver, chooseNow, neverOpened("Example"), notListed("Example"), decided] : []),

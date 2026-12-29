@@ -69,7 +69,7 @@ export function scorecard(run: Run): Scorecard | null {
 }
 
 export function stats(run: Run) {
-  const done = completed(run), steps = done.flatMap((v) => v.steps), clicks = steps.filter((s) => s.act.action === "click");
+  const done = completed(run), steps = done.flatMap((v) => v.steps), clicks = steps.filter((s) => s.act.action === "click" && /* What a saved copy lacks was never there to press. */ !s.copy);
   return {
     visitors: done.length, clicks: clicks.length, deadClicks: clicks.filter((s) => s.nothingHappened).length, reachedFinal: done.filter((v) => v.steps.some((s) => s.stoppedAt != null)).length,
     friction: done.filter((v) => overProblem(run, v)).length, oneScreen: done.filter((v) => v.steps.length <= 1).length,
@@ -126,6 +126,8 @@ export const REGRADED = "The earlier report used an older grading scale. It is g
 /** An older report as if it were made by the newer one's engine, so both are graded alike. */
 const alike = (r: Run, by: Run): Run => (gradeScale(r) >= gradeScale(by) ? r : { ...r, engine: { prompts: "", models: {}, ...r.engine, version: by.engine!.version } });
 export function compare(run: Run, before: Run) {
+  // A saved copy lacks half of what the live website is graded on.
+  if (!run.setup.copy !== !before.setup.copy) return null;
   const previous = alike(before, run), regraded = previous !== before && gradeScale(before) === 1, now = scorecard(alike(run, before)), then = scorecard(previous);
   if (!now || !then) return null;
   const changes = [{ title: "Overall", before: then.overall, after: now.overall }, ...now.scores.flatMap((s) => { const b = then.scores.find((x) => x.id === s.id); return b ? [{ title: s.title, before: b.value, after: s.value }] : []; })];

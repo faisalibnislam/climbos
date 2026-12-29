@@ -15,6 +15,7 @@ import { battleHow, placeOf, UNMET, unmet } from "./battle-report.ts";
 import { namesOf } from "./battle.ts";
 import { kindOf } from "./kinds/index.ts";
 import { answersAt, countedHow, countedIn, countedSides, countedVersus, namesFor, mainCount, withoutRivals } from "./counted.ts";
+import { copyLeftOut } from "./saved.ts";
 import { stopsSaid, stopsSince } from "./stops.ts";
 import { byParts, endTitle, inParts, NOT_FOR_PARTS, partName, partsOf, stayingFigure, stepDid } from "./staying.ts";
 import { about, addressOf, completed, ids, missedSound, headName, title, viewport, type CheckArea, type Run, type Step, type Visit, madeSince } from "./types.ts";
@@ -174,6 +175,7 @@ export function method(run: Run, brand?: Brand | null): string[] {
     "Their pictures are portraits made by AI, not photos of real people.",
     ...(run.setup.ownLanguage ? [`${w.People} thought in their own languages. Their words are shown in English, with the original beside each step.`] : []),
     ...(run.setup.quick ? [`This was a quick check. Three ${w.many} find the obvious problems and miss others.`] : []),
+    ...(copyLeftOut(run) ? [copyLeftOut(run)!.replace("The report left out", `${maker} left out`)] : []),
     ...(run.setup.signedIn ? [w.site ? "Visitors used the site signed in." : `${w.People} were signed in.`] : []),
     run.setup.battle ? `${maker} counted the choices. ${brand ? "AI" : app} grouped the reasons and wrote the findings.` : `${maker} counted the numbers${countedIn(run) ? "" : " and worked out the grades"}. ${brand ? "AI" : app} judged what ${w.many} understood and wrote the findings.`,
     ...(gradeScale(run) >= 2 && !countedIn(run) && !run.setup.battle ? ["A rating of 3 of 5 counts as a C, 4 as a B and 5 as an A."] : []),

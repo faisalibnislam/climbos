@@ -10,6 +10,7 @@ import { prefersDark } from "./inbox.ts";
 import { closingAsks, tidied } from "./objections.ts";
 import { recall } from "./panel.ts";
 import { cutText, cutUnits } from "./post.ts";
+import { aCopy, goesOn, missedInCopy, NO_ANSWER_HERE, NOT_IN_COPY } from "./saved.ts";
 import { expected } from "./promises.ts";
 import { CALLED_AWAY_AFTER, calledAway, circumstance, over, stoppedByRobots, stoppedByStudy, person, SLOWER, thinking } from "./prompts.ts";
 import { problem, type Json, type Schema } from "./schema.ts";
@@ -40,6 +41,8 @@ export class Patience {
     this.annoyed += Math.max(0, cost - this.perStep);
     this.left = Math.max(0, this.left - cost);
   }
+  /** For what someone did about something that isn't there. */
+  spare() {}
   private waited(loadSeconds: number) { return loadSeconds > 3 ? Math.min((this.annoyance * (loadSeconds - 3)) / 4, this.annoyance * 2) : 0; }
   /** Only a wait, for a website that was opened from somewhere else: what they did there was paid for there. */
   wait(loadSeconds: number) { const cost = this.waited(loadSeconds); this.annoyed += cost; this.left = Math.max(0, this.left - cost); }
@@ -56,6 +59,8 @@ export class Patience {
 export type Page = { url: string; title: string; y: number; height: number; view: number; textLength: number;
   /** A short mark of the page's words and of what is ticked, pressed, opened or typed. It tells a small change, such as a basket going from 0 to 1, that the grey picture is too coarse for. */
   mark?: string;
+  /** Of a saved copy: the note that a page isn't in it. `url` is then that page's. */
+  absent?: true;
   /** In a battle, the website the page belongs to, when the browser keeps track of it. Null on the list. */
   site?: string | null };
 export function position(p: Pick<Page, "y" | "height" | "view">) {
@@ -254,7 +259,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
     const shown = (words: string): Json => (reader ? [textBlock(`${words}\n\n${reader.said}`)] : [textBlock(words), imageBlock(picture.jpeg)]) as Json;
     const setting = reader && condition === "largeText" ? "" : circumstance(t.setup, t.purpose);
     // This conversation is only ever added to: Claude's thinking blocks are valid only with their exact history.
-    const opening = reader ? heardStudy(kind.opening(t.setup, visit.situation)) : kind.opening(t.setup, visit.situation);
+    const start = kind.opening(t.setup, visit.situation) + (t.setup.copy ? aCopy(t.setup.copy) : ""), opening = reader ? heardStudy(start) : start;
     const messages: Message[] = [{ role: "user", content: shown(`${opening}${setting}${/* What they remember is the team's own website. */ sites ? "" : recall(t.setup, p)}\n\n${tell(load)}`) }];
     const answer = (id: string, content: Json, wrong = false) => messages.push({ role: "user", content: [{ type: "tool_result", tool_use_id: id, ...(wrong ? { is_error: true } : {}), content }] });
 
@@ -323,6 +328,9 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
         const on = kind.next?.(t.setup, visit);
         if (on) { await moveOn(on, id, []); continue; }
         visit.leaveReason = act.leave_reason === "not_leaving" ? "satisfied" : act.leave_reason;
+        // Where the copy ends, their word that they were about to go on is all there can be. It counts from the last press that led out of it.
+        const out = t.setup.copy?.ends && goal && visit.leaveReason === "task_done" ? visit.steps.findLastIndex((s) => s.copy === "control" || s.copy === "page") : -1;
+        if (out >= 0) visit.reachedAt ??= out + 1;
         ending = sites ? "" : `You closed the ${place}.`;
         break;
       }
@@ -338,7 +346,8 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       const events = b.takeEvents(), moved = page.url !== before.page.url;
       // A jump within the page changes only what follows the #. Nothing loads, so the time until the page went quiet is climbOS's own.
       const loaded = moved && page.url.split("#")[0] !== before.page.url.split("#")[0];
-      if (loaded) step.loadSeconds = load += slower; else if (moved) load = 0;
+      // A copy's pages load as fast as climbOS serves them.
+      if (loaded && t.setup.copy) load = 0; else if (loaded) step.loadSeconds = load += slower; else if (moved) load = 0;
       // A page takes its sound with it when it goes.
       if (loaded && events.sound !== "on") playing = false;
       const sound: "on" | "off" | null = events.sound && (events.sound === "on") !== playing ? events.sound : null;
@@ -358,13 +367,19 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
         && !differs(picture, (done.before ?? before).picture) && page.y === (done.before?.y ?? before.page.y) && page.mark === before.page.mark && !done.reading && !heard?.changed;
       // Nothing in a picture or a document can open. A press on it shows what they wanted, and is no fault of it.
       const still = !!(t.setup.subject && kind.still?.(t.setup.subject));
-      step.nothingHappened = quiet && !still;
+      step.nothingHappened = quiet && !still && !t.setup.copy;
       // What only changed on the screen is silence to someone who hears the page.
       const silent = !!heard && !b.crashed && !told && ["click", "choose", "enter", "back"].includes(act.action) && !moved && events.stopped === null && events.dialog === null && !sound && note === null && !done.reading && !heard.changed;
+      // Nobody can tell whether what they pressed would have answered on the website itself.
+      const { copy } = t.setup, missed = copy && (before.page.absent ? "nowhere" as const : page.absent ? "page" as const : (heard ? silent : quiet) ? "control" as const : undefined);
+      if (missed) step.copy = missed;
+      if (missed && copy?.ends && goal && visit.reachedAt === undefined && goesOn(act.target)) visit.reachedAt = index + 1;
       await kept;
       visit.steps.push(step);
-      const failed = (heard ? silent && !still : step.nothingHappened) || events.loadError !== null;
-      if (!sites) patience.spend(act.mood, failed, loaded ? load : 0);
+      const failed = (heard ? silent && !still && !missed : step.nothingHappened) || events.loadError !== null;
+      // What isn't there costs nobody anything. The limit on steps still ends a visit that never leaves it.
+      if (missed) patience.spare();
+      else if (!sites) patience.spend(act.mood, failed, loaded && !copy ? load : 0);
       else {
         // What they did is paid for where they did it, and the wait for another website by the patience for that one.
         const from = here, spent = patience;
@@ -379,6 +394,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       const notes: string[] = [];
       if (note) notes.push(note);
       if (still && (heard ? silent : quiet)) notes.push(`This ${kind.noun} is shown as a picture, so nothing opens. What you pressed is written down.`);
+      else if (missed) notes.push(page.absent ? NOT_IN_COPY : missed === "control" ? NO_ANSWER_HERE : "You are back in the saved copy.");
       else if (heard ? silent : step.nothingHappened) notes.push(heard ? "The screen reader said nothing new." : "Nothing seems to have happened.");
       for (const words of heard?.announced ?? []) notes.push(`The screen reader says: “${words}”.`);
       // The label may be one that only shows, so someone who hears the page is told the name they heard.
@@ -418,7 +434,7 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
     show();
     await b.close(); // the questions need no browser
     const about = t.setup.subject && kind.closing?.(t.setup.subject);
-    const byStudy = stoppedByStudy(visit.steps.flatMap((s) => (s.stoppedAt == null ? [] : [reader ? "the final button" : s.stoppedAt]))) + (visit.leaveReason === "bot_check" ? stoppedByRobots : "");
+    const byStudy = stoppedByStudy(visit.steps.flatMap((s) => (s.stoppedAt == null ? [] : [reader ? "the final button" : s.stoppedAt]))) + (visit.leaveReason === "bot_check" ? stoppedByRobots : "") + missedInCopy(visit);
     if (sites) {
       // The choice comes before the questions, so none of them can change it.
       const opened = openedBy(t.setup, visit), names = namesOf(sites);
