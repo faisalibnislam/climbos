@@ -1,6 +1,7 @@
 // The free checks of a deck, a proposal, a one-pager, a job post and a press release. They count and look for words, warn at most, and never lower a grade.
 import { inEnglish } from "./adChecks.ts";
-import { placeLine, PPTX, readDoc, readJob, words, type DocFacts } from "./doc.ts";
+import { blanksIn, takesBlanks } from "./blanks.ts";
+import { PDF, placeLine, PPTX, readDoc, readJob, words, type DocFacts } from "./doc.ts";
 import { plural } from "./figures.ts";
 import { cvChecks } from "./everydayChecks.ts";
 import { PAY_CURRENCY, PAY_NUMBER, PAY_PERIOD, sumsIn } from "./pay.ts";
@@ -142,6 +143,10 @@ export function docChecks(subject: Subject, facts?: DocFacts): Check[] {
   else add("pictures", "layout", "Pictures", "pass", "No picture was left out.");
   add("readable", "substance", "Text behind the pages", mute ? "warning" : "pass", !mute ? "The words are real text, which a screen reader and a search can read."
     : picture ? "This is a picture with no text behind it. A screen reader, a search and copy-and-paste get nothing." : "The pages are pictures with no text behind them. A screen reader, a search and copy-and-paste get nothing.");
+
+  // Those of a Word file or a deck are filled in for each reader, as in pasted text.
+  const open = facts.drawn && file?.mime === PDF && takesBlanks(subject.type) ? blanksIn(all).map((b) => b.raw) : [], [were, them] = open.length === 1 ? ["wasn’t", "it as it is"] : ["weren’t", "them as they are"];
+  if (open.length) add("blanks", "substance", "Blanks", "warning", `${plural(open.length, "blank")} ${were} filled in, because a PDF is shown as pictures of its pages. People saw ${them}.`, open);
 
   const last = skim ? sheets.length : Math.min(3, sheets.length), there = last < sheets.length ? `last three ${one}s` : last === 1 ? one : `${one}s`;
   // A PowerPoint file's footers aren't part of its words, and contact details often stand there.

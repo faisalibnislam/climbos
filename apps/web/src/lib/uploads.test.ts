@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const call = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/call", () => ({ call, Problem: class Problem extends Error { constructor(readonly code: string, message: string) { super(message); } } }));
+const read = vi.hoisted(() => vi.fn(async (_file: File): Promise<string[] | null> => null));
+vi.mock("./file-lines", () => ({ linesOf: read }));
 const { blank, draft } = await import("@/screens/app");
 const { afterStart, pickType } = await import("@/screens/new-test-types");
 const { addFiles, removeFile, retryFile } = await import("./uploads");
@@ -49,6 +51,24 @@ describe("uploads", () => {
     expect(call).toHaveBeenCalledWith("assets.add", { team: "team1", file: "stored1", name: "brief.pdf", mime: "application/pdf", size: 100 });
     expect(files()[0]).toMatchObject({ id: "asset1", progress: 1 });
     expect(files()[0]!.error).toBeUndefined();
+  });
+
+  test("a document is read for its blanks while it uploads, and nothing else is", async () => {
+    const found = later<string[] | null>(), add = (type: "deck" | "proposal") => { draft.now = { ...pickType(blank(), type) }; addFiles("team1" as never, [pdf()]); };
+    read.mockReset(); read.mockImplementation(() => found.promise);
+    addFiles("team1" as never, [pdf()]);
+    expect(files()[0]).not.toHaveProperty("reading");
+    add("proposal");
+    expect(files()[0]).toMatchObject({ reading: true });
+    // Another type is shown by the time it is read.
+    draft.now = pickType(draft.now, "deck");
+    found.resolve(["Dear [Name]"]);
+    await vi.waitFor(() => expect(draft.now.others?.proposal?.files[0]).toMatchObject({ lines: ["Dear [Name]"] }));
+    expect(draft.now.others!.proposal!.files[0]!.reading).toBeUndefined();
+    expect(read).toHaveBeenCalledTimes(1);
+    read.mockImplementation(async () => { throw new Error("no"); });
+    add("deck");
+    await vi.waitFor(() => expect(files()[0]).toMatchObject({ lines: null }));
   });
 
   test("a file the page can't show is refused at once and never uploads", async () => {

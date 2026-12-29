@@ -372,3 +372,15 @@ describe("ordinary documents", () => {
   }, 60_000);
 });
 const all4 = (t: string) => [pressChecks(t, "x"), jobChecks({ type: "jobPost", title: "x", text: t, files: [], fields: {} }), deck(facts([t])), proposal(facts([t])), skim("caseStudy", facts([t]))];
+
+describe("blanks nobody could fill in", () => {
+  const blanks = (mime: string, drawn: boolean, text: string) => docChecks(subject("proposal", mime), facts(["Our offer", text], { drawn })).find((c) => c.id === "blanks");
+  it("a PDF's are listed, since its pages are pictures", () => {
+    expect(blanks(PDF, true, "Dear [Full Name], we wrote this for {{company}}.")).toMatchObject({ result: "warning", weight: 0, detail: "2 blanks weren’t filled in, because a PDF is shown as pictures of its pages. People saw them as they are.", examples: ["[Full Name]", "{{company}}"] });
+    expect(blanks(PDF, true, "Dear [Full Name].")!.detail).toBe("1 blank wasn’t filled in, because a PDF is shown as pictures of its pages. People saw it as it is.");
+  });
+  it("nothing is said without one, or of a file whose blanks can be filled in", () => {
+    expect(blanks(PDF, true, "Dear all, see [1].")).toBeUndefined();
+    expect(blanks(DOCX, false, "Dear [Full Name]")).toBeUndefined();
+  });
+});

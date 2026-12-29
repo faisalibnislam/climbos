@@ -1,5 +1,5 @@
 // Decks, one-pagers, job posts and press releases played by the runner in WebKit. No real Claude and no network.
-import { boardPlace, DECK, newRun, personas, PPTX, type Block, type Brain, type Persona, type Reply, type Request, type Run, type Setup, type Subject, type Visit } from "@climbos/engine";
+import { boardPlace, companyOf, DECK, DOCX, newRun, personas, reportHtml, PPTX, type Block, type Brain, type Persona, type Reply, type Request, type Run, type Setup, type Subject, type Visit } from "@climbos/engine";
 import { SCENE_URL, type Scene } from "@climbos/scenes";
 import type { Browser } from "playwright";
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
@@ -8,7 +8,7 @@ import { startProxy, type Proxy } from "../src/net.ts";
 import { UNREAD_DOC } from "../src/office.ts";
 import { LOCKED_PDF, UNREAD_PDF } from "../src/subject.ts";
 import { PLAYS, Worker, type Claimed } from "../src/worker.ts";
-import { bullet, para, pdf, pptx, shape, slide } from "./office-files.ts";
+import { bullet, docx, para, pdf, pptx, shape, slide, wp, wtable } from "./office-files.ts";
 import { act, fakeAnswer, interviewAnswer, server } from "./site.ts";
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -30,15 +30,17 @@ afterAll(async () => { await engine.close(); await proxy.close(); });
 afterEach(() => { vi.restoreAllMocks(); for (const o of open.splice(0)) o.close(); });
 
 /** Plays a test through the worker, its files handed out as the cloud does. A step may look at the visitor's own page first. */
-async function play(setup: Setup, assets: Record<string, Uint8Array>, script: Step[] = [leave]) {
-  const run = newRun("0D9F2C4E-1111-4222-8333-00000000000D", setup), body = JSON.stringify({ ...run, visits: [] }), asked: Request[] = [], screens: Scene[] = [];
+async function play(setup: Setup, assets: Record<string, Uint8Array>, script: Step[] = [leave], o: { /** What the writer of the sender's own blanks answers. */ lines?: Any; /** A test that was begun before. */ begun?: Partial<Run> } = {}) {
+  const run = { ...newRun("0D9F2C4E-1111-4222-8333-00000000000D", setup), ...o.begun } as Run, body = JSON.stringify({ ...run, visits: [] }), asked: Request[] = [], screens: Scene[] = [];
   let page: CloudBrowser | null = null;
   const brain: Brain = {
     send: async (r) => {
       asked.push(r);
       const reply = (content: Block[], stopReason: string): Reply => ({ content, stopReason, usage: { input: 10, output: 10, cacheRead: 0, cacheWrite: 0 }, model: r.model });
       if (r.schema) {
-        const keys = (r.schema as Any).properties, answer = fakeAnswer(keys, JSON.stringify(r.messages.at(-1)?.content)), part = keys.findings?.items?.properties?.part?.enum?.[0];
+        const keys = (r.schema as Any).properties;
+        if (keys.each && keys.all) return reply([{ type: "text", text: JSON.stringify(o.lines ?? { each: [], all: [] }) }], "end_turn");
+        const answer = fakeAnswer(keys, JSON.stringify(r.messages.at(-1)?.content)), part = keys.findings?.items?.properties?.part?.enum?.[0];
         if (part) for (const f of (answer.findings ?? []) as Any[]) f.part = part;
         return reply([{ type: "text", text: JSON.stringify(answer) }], "end_turn");
       }
@@ -114,6 +116,76 @@ describe("documents in the runner", () => {
     expect(ids(run)).toEqual(expect.arrayContaining(["quote", "headline", "contact", "spf"]));
     expect(run.audit!.checks.find((c) => c.id === "quote")!.result).toBe("pass");
   }, 90_000);
+
+  describe("a file's blanks are filled in for each reader", () => {
+    const two = desktop.slice(0, 2), [a, b] = two as [Persona, Persona];
+    /** A paragraph in runs, the way Word and PowerPoint part one that was typed over or spell-checked. */
+    const split = (...bits: string[]) => `<w:p>${bits.map((t) => `<w:proofErr w:type="spellStart"/><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">${t}</w:t></w:r>`).join("")}</w:p>`;
+    const runs = (...bits: string[]) => `<a:p>${bits.map((t) => `<a:r><a:rPr lang="en-GB"/><a:t>${t}</a:t></a:r>`).join("")}</a:p>`;
+    const OFFER = docx(split("Offer for [", "Company", " Na", "me]") + split("Dear [Full ", "Name], {{ice", "breaker}}") + wtable([["For", "{{first_name}}"], ["As", "the [Project] lead"]]) + wp("{{first_name}}, reply to Ada to start."));
+    const PITCH = pptx([{ xml: slide(shape(runs("Vans for {{", "company", "}}"), "title") + shape(runs("Hello [Na", "me]"))) }, { xml: slide(shape(para("Price"), "title") + shape(para("$4,800 a month"))) }]);
+    const offer: Subject = { type: "proposal", title: "Offer", files: [{ name: "a.docx", mime: DOCX, size: 1, asset: "a" }], fields: { sender: "Larkfield Vans", seed: "one" } };
+    const LINES = { each: two.map((p) => ({ blank: "{{icebreaker}}", reader: p.id, words: `your stall was great, ${p.id}` })), all: [{ blank: "[Project]", words: "Harbour <b>Vans</b>" }] };
+    /** What each reader's own window shows when they first look. */
+    const seen = async (setup: Setup, file: Uint8Array, o: Parameters<typeof play>[3] = {}) => { const saw: string[] = [], got = await play(setup, { a: file }, [async (page) => { saw.push(await page.text()); return leave; }], o); return { ...got, saw }; };
+
+    test("a Word file whose blanks are split over runs, in its words and its tables", async () => {
+      const { run, saw, asked } = await seen(setupFor(offer, two), OFFER, { lines: LINES });
+      expect(run.failure).toBeUndefined();
+      expect(saw).toHaveLength(2);
+      for (const [i, p] of two.entries()) {
+        for (const t of [`Offer for ${companyOf(p)}`, `Dear ${p.name}, your stall was great, ${p.id}`, "the Harbour <b>Vans</b> lead", `${p.name.split(" ")[0]}, reply to Ada to start.`]) expect(saw[i]).toContain(t);
+        expect(saw[i]).not.toMatch(/\[|\{\{/);
+        expect(saw[i]).not.toContain(two[1 - i]!.name);
+        // The replay calls the page what this reader saw it called.
+        expect(run.visits.find((v) => v.persona.id === p.id)!.steps[0]!.pageTitle).toContain(companyOf(p));
+      }
+      // The report is written from the words the first reader got, and is told that they were filled in.
+      const pages = run.audit!.pages.map((x) => x.text).join("\n");
+      expect(pages).toContain(`Dear ${a.name}, your stall was great`);
+      expect(pages).not.toMatch(/\[|\{\{/);
+      expect(run.setup.fills!.found!.map((x) => x.raw)).toEqual(["[Company Name]", "[Full Name]", "{{icebreaker}}", "{{first_name}}", "[Project]"]);
+      expect(run.setup.fills).toMatchObject({ all: { "[Project]": "Harbour <b>Vans</b>" }, each: { "{{icebreaker}}": { [b.id]: `your stall was great, ${b.id}` } } });
+      const writer = asked.filter((r) => r.schema).map((r) => JSON.stringify([r.system, r.messages]));
+      expect(writer.filter((t) => t.includes("You fill in the blanks"))).toHaveLength(1);
+      expect(writer.find((t) => t.includes("You fill in the blanks"))).toContain("Sent by Larkfield Vans");
+      expect(writer.some((t) => t.includes("climbOS filled them in for each reader"))).toBe(true);
+      expect(writer.some((t) => t.includes("You describe proposals") && t.includes(`Dear ${a.name}, your stall was great`))).toBe(true);
+      const html = reportHtml(run);
+      expect(html).toContain(`Offer for ${companyOf(a).replace("&", "&amp;")}`);
+      expect(html).not.toMatch(/\[Company Name\]|\[Full Name\]|\{\{icebreaker/);
+    }, 120_000);
+    test("a deck, on its slide and in its list", async () => {
+      const deck2: Subject = { ...deck, files: [{ name: "a.pptx", mime: PPTX, size: 1, asset: "a" }] }, saw: string[] = [], look: Step = async (page) => { saw.push(await page.text()); return leave; };
+      const { run } = await play(setupFor(deck2, two), { a: PITCH }, [press(`a[href="${DECK.all}"]`), look]);
+      expect(run.failure).toBeUndefined();
+      expect(saw).toEqual(two.map((p) => expect.stringContaining(`Vans for ${companyOf(p)}`)));
+      const first = await seen(setupFor(deck2, two), PITCH);
+      expect(first.saw).toEqual(two.map((p) => expect.stringContaining(`Hello ${p.name}`)));
+    }, 180_000);
+    test("a test that goes on elsewhere, or is tested again, shows the same words", async () => {
+      const { run } = await seen(setupFor(offer, two), OFFER, { lines: LINES }), again = await seen(run.setup, OFFER, { begun: { audit: run.audit, site: run.site } });
+      expect(again.saw[1]).toContain(`Dear ${b.name}, your stall was great, ${b.id}`);
+      expect(again.asked.some((r) => JSON.stringify(r.system).includes("You fill in the blanks"))).toBe(false);
+      // One that began before files were filled in goes on the way it began, so its readers all saw the same.
+      const { fills: _, ...older } = run.setup, old = await seen(older, OFFER, { begun: { audit: run.audit, site: run.site } });
+      expect(old.saw).toEqual(two.map(() => expect.stringContaining("Dear [Full Name], {{icebreaker}}")));
+      expect(old.run.setup.fills?.found).toBeUndefined();
+    }, 180_000);
+    test("left as they are on purpose, and in a PDF, people see them so", async () => {
+      const off = await seen({ ...setupFor(offer, two), fills: { off: true } }, OFFER);
+      expect(off.saw).toEqual(two.map(() => expect.stringContaining("Dear [Full Name], {{icebreaker}}")));
+      expect(off.scenes[0]).toBe(off.scenes[1]);
+      const { run } = await play(setupFor({ ...offer, files: [{ name: "a.pdf", mime: "application/pdf", size: 1, asset: "a" }] }, two), { a: pdf([[["Dear [Full Name], our offer", 30]]]) });
+      expect(run.setup.fills).toBeUndefined();
+      expect(run.audit!.checks.find((c) => c.id === "blanks")).toMatchObject({ result: "warning", examples: ["[Full Name]"] });
+    }, 180_000);
+    test("a file without a blank is drawn once for everyone, as before", async () => {
+      const { run, scenes } = await play(setupFor(deck, two), { a: DECK_FILE });
+      expect(run.setup.fills).toBeUndefined();
+      expect(scenes[0]).toBe(scenes[1]);
+    }, 90_000);
+  });
 
   test("a document that can't be read stops its test before anyone is paid for", async () => {
     const plainZip = pptx([], []).slice(0, 40);

@@ -20,8 +20,9 @@ vi.mock("@/ui/kit", async (original) => {
   const kit = await original<typeof import("@/ui/kit")>();
   return { ...kit, Button: (p: React.ComponentProps<typeof kit.Button>) => { if (p.onClick && !p.disabled) at.clicks.set([p.children].flat().join(""), p.onClick as never); return <kit.Button {...p} />; } };
 });
-const { blank, draft } = await import("./app"), { opened, pickType } = await import("./new-test-types"), { NewTest } = await import("./new-test"), { blanksOf, codesOf, fillsOf, pieces } = await import("./blanks-card");
+const { blank, draft } = await import("./app"), { opened, pickType } = await import("./new-test-types"), { NewTest } = await import("./new-test"), { BlanksCard, blanksOf, codesOf, fillsOf, pieces } = await import("./blanks-card"), { macFillsFiles } = await import("@/lib/mac-says");
 type Draft = import("./app").Draft;
+type DraftFile = import("./app").DraftFile;
 type Subject = import("./app").DraftSubject;
 
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "’").replace(/&quot;/g, '"').replace(/\s+/g, " ");
@@ -146,4 +147,53 @@ test("the second step is named after what people do, and says why these people",
   expect(text(page(2, cold()))).toContain("Because they get emails with offers like this one.");
   expect(text(page(2, { ...cold(), set: "built-in" }))).not.toContain("Because they get emails");
   expect(text(page(2, { ...blank(), address: "shop.com" }))).toContain("Who goes");
+});
+describe("the blanks of a file", () => {
+  const people = personas.slice(0, 2), DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  const offer = (file: Partial<DraftFile>, more: Partial<Draft> = {}, part: Partial<Subject> = {}) => { const d = pickType(blank(), "proposal"); return { ...d, ...more, subject: { ...d.subject!, title: "Offer for [Client Name]", files: [{ key: "f", id: "a1", name: "a.docx", mime: DOCX, size: 9, progress: 1, ...file }], ...part } } as Draft; };
+  const lines = ["Dear [Full Name], for {{company}}", "Led by our [Project] team"];
+  test("those of a Word file are listed, filled in and previewed like pasted ones", async () => {
+    const d = offer({ lines }), out = page(1, d);
+    expect(text(out)).toContain("3 blanks found");
+    expect(text(out)).toContain("Your file isn’t changed.");
+    expect(out).toContain('aria-label="What to put for [Project]"');
+    expect(blanksOf(d.subject).map((b) => b.raw)).toEqual(["[Full Name]", "{{company}}", "[Project]"]);
+    expect(await started({ ...d, blanks: { all: { "[Project]": "harbour" } } })).toMatchObject({ fills: { all: { "[Project]": "harbour" } } });
+    expect(await started({ ...d, blanks: { off: true, all: {} } })).toMatchObject({ fills: { off: true } });
+    expect(JSON.stringify(await started(d))).not.toContain("Dear [Full");
+    expect(pieces(lines[0]!, blanksOf(d.subject), people[1]!, {}).map((x) => x.text).join("")).toContain(`Dear ${people[1]!.name}, for `);
+  });
+  test("a file that is still being read says so, and one without blanks says nothing", () => {
+    expect(page(1, offer({ reading: true }))).toContain("Looking for blanks in the file");
+    expect(text(page(1, offer({ lines: [] })))).not.toMatch(/blank/i);
+  });
+  test("a file only the test server can read says when they are found, and can still be left as it is", async () => {
+    const d = offer({});
+    expect(text(page(1, d))).toContain("Any blanks, such as [Name], are found when the test starts.");
+    expect(await started({ ...d, blanks: { off: true, all: {} } })).toMatchObject({ fills: { off: true } });
+    expect(await started(d)).not.toHaveProperty("fills");
+  });
+  test("a PDF's are listed and stay, also when some were said to be filled in", async () => {
+    const pdf = { name: "a.pdf", mime: "application/pdf" }, d = offer({ ...pdf, lines }, { blanks: { all: { "[Project]": "harbour" } } }), out = page(1, d);
+    expect(text(out)).toContain("3 blanks found");
+    expect(text(out)).toContain("A PDF keeps these as they are. Add the Word file to fill them in.");
+    expect(out).not.toContain("What to put for");
+    expect(await started(d)).not.toHaveProperty("fills");
+    expect(text(page(1, offer({ ...pdf, lines: null })))).toContain("A PDF keeps blanks such as [Name].");
+    expect(text(page(1, offer({ ...pdf, lines: [] })))).not.toMatch(/blank/i);
+  });
+  test("a text that was put aside for the file doesn't count, and the other way round", () => {
+    expect(blanksOf(offer({ lines: [] }, {}, { text: "Hi {{first_name}}" }).subject)).toEqual([]);
+    expect(blanksOf(offer({ lines }, {}, { text: "Hi {{first_name}}", fields: { from: "text" } }).subject).map((b) => b.raw)).toEqual(["{{first_name}}"]);
+  });
+  test("an older climbOS app doesn't fill files in, and nothing says it does", () => {
+    const card = (d: Draft, old: boolean) => text(renderToStaticMarkup(<BlanksCard d={d} set={() => {}} people={people} old={old} />));
+    expect(card(offer({ lines }), true)).toContain("This climbOS app keeps these as they are.");
+    expect(card(offer({ lines }), true)).not.toMatch(/Filled in/);
+    expect(card(offer({}), true)).toContain("This climbOS app keeps blanks such as [Name].");
+    expect(card(offer({ lines: [] }), true)).toBe("");
+    // Pasted text was always filled in there.
+    expect(card(offer({}, {}, { files: [], text: "Hi {{first_name}}" }), true)).toContain("Filled in for each reader");
+    expect([macFillsFiles({ docs: true }), macFillsFiles({ docs: true, fileBlanks: true }), macFillsFiles(null)]).toEqual([false, true, false]);
+  });
 });

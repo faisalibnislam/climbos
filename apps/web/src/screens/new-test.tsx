@@ -30,7 +30,7 @@ import { CvForm, DeckForm, JobForm, PaperForm } from "./new-test-docs";
 import { EVERYDAY_FORMS } from "./new-test-everyday";
 import { visitSite } from "@/lib/everyday-draft";
 import { audienceShares, eachShown, writingAhead } from "@/lib/ad-limits";
-import { afterStart, fromLink, fromWatch, macPlaysMore, macPlaysConfirm, macPlaysPanels, macSays, macUnheard, metByPart, opened, offersConfirm, offersMac, waitsForMac, pageOf, pickType, subjectStart, TypeChooser } from "./new-test-types";
+import { afterStart, fromLink, fromWatch, macFillsFiles, macPlaysMore, macPlaysConfirm, macPlaysPanels, macSays, macUnheard, metByPart, opened, offersConfirm, offersMac, waitsForMac, pageOf, pickType, subjectStart, TypeChooser } from "./new-test-types";
 import { importedOf, originsToKeep } from "@/lib/import";
 import { edited } from "@/lib/templates";
 import { keepDraft, keptDraft } from "@/lib/draft-kept";
@@ -358,7 +358,7 @@ function Starting() {
             <p className={second && (isPrivate(second) || second === url) ? "text-meta text-amber" : "text-meta text-fg-2"}>{second && isPrivate(second) ? "That address is only reachable from your own computer or network." : second && second === url ? "Type two different addresses." : d.kind === "competitor" ? "Visitors look around like anyone else. They never submit a form or buy." : "Both versions need a public address, such as a preview link from your host."}</p>
           </section>}
           </>}
-          {page && <BlanksCard d={d} set={set} people={using} />}
+          {page && <BlanksCard d={d} set={set} people={using} old={here && macInfo !== undefined && !macFillsFiles(macInfo)} />}
           {type === "aiAnswer" && <p className="text-meta text-fg-2">{ANSWER_LINE}</p>}
           {/* A key of its own: two siblings with one key are drawn twice as soon as another beside them comes or goes. */}
           {page && <Templates key={`templates-${type}`} d={d} set={set} />}

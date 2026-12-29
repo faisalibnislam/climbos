@@ -13,6 +13,9 @@ export const byText = (s: DraftSubject) => (s.type === "proposal" || s.type === 
 const filesOf = (s: DraftSubject) => (s.type === "jobPost" || byText(s) ? [] : s.files);
 const textOf = (s: DraftSubject) => (s.type === "jobPost" || byText(s) ? s.text.trim() : "");
 
+/** The file a document test shows, or none when its text is pasted. */
+export const fileOf = (s: DraftSubject): DraftFile | undefined => (isPaper(s.type) ? filesOf(s).find((f) => !f.refused) : undefined);
+
 /** What people search for: what was typed, or until then the job in the title, as the server reads it. */
 export function searchedFor(s: DraftSubject): string {
   const { term: typed, ...fields } = s.fields ?? {};

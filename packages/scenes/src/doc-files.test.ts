@@ -96,3 +96,20 @@ describe("what the free checks are told about a document", () => {
     for (const type of ["page", "newsletter", "searchAd", "socialAd", "jobPost", "pressRelease"] as const) expect(docFacts(subject(type, "", "", { text: "Words" }), []), type).toBeNull();
   });
 });
+
+describe("a file's words said again for one reader", () => {
+  const HELD: Doc = { sheets: [{ title: "For [Name]", blocks: [{ t: "h", text: "For [Name]", level: 1 }, { t: "p", text: "Dear [Name]" }, { t: "pic", name: "gone.png", alt: "" }] }, { title: "[Name] pays", blocks: [{ t: "table", rows: [["Who", "[Name]"]] }] }], total: 2, embedded: 0, hidden: 0 };
+  const say = (t: string) => t.replaceAll("[Name]", `<b>Ann</b> & "Co" ${"longer ".repeat(400)}`);
+  const pages = (s: ReturnType<typeof scene>) => [s.html, ...[...s.files.values()].filter((f) => f.mime === "text/html").map((f) => new TextDecoder().decode(f.bytes))].join("\n");
+  for (const [type, name, mime] of [["deck", "a.pptx", PPTX], ["proposal", "a.docx", DOCX]] as const) it(`${name}: on every page, in the list and in what the checks read, escaped and never cut`, () => {
+    const files = [json("doc.json", name, HELD)], it = subject(type, name, mime), mine = pages(scene(it, files, "phone", undefined, undefined, { say }));
+    expect(mine).not.toContain("[Name]");
+    expect(mine).not.toContain("<b>Ann</b>");
+    expect(mine).toContain("Dear &lt;b&gt;Ann&lt;/b&gt; &amp; &quot;Co&quot;");
+    expect(mine.split("Dear ")[1]!.split("</p>")[0]!.match(/longer/g)).toHaveLength(400);
+    expect(mine).toContain("This picture couldn’t be shown.");
+    expect(docFacts(it, files, say)).toMatchObject({ total: 2, shown: 2, hidden: 1, sheets: [{ text: expect.stringContaining('Dear <b>Ann</b> & "Co"') }, {}] });
+    // Without a reader's own words it is drawn as it always was.
+    expect(pages(scene(it, files, "phone", undefined, undefined, { day: "2027-03-08" }))).toBe(pages(scene(it, files, "phone")));
+  });
+});

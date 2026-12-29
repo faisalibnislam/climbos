@@ -1,5 +1,6 @@
 // What a deck, a proposal, a one-pager and a job post are made of: their limits, the paths their scenes use, a file's words as blocks, and what a stored subject holds.
 // It never imports kinds/index.ts, so the kinds, their checks, the scenes and the server can all read it.
+import { blankPlaces } from "./blanks.ts";
 import { fnv1a } from "./hash.ts";
 import { jobIn } from "./jobTitle.ts";
 import { cutText, cutWords, isPicture, visible } from "./post.ts";
@@ -130,8 +131,16 @@ function titled(blocks: DocBlock[]): string {
   }
   return "";
 }
-/** Blocks parted into pages: a new one at a heading once the page has 250 words, and at PAGE_WORDS in any case. Only a table longer than a page stays whole. */
-export function sheetsOf(blocks: DocBlock[]): DocSheet[] {
+type Piece = { segment: string; count: number };
+/** The words of a text and what stands between them. With `whole`, a blank such as [Company Name] is one piece. */
+function* piecesOf(text: string, whole: boolean): Generator<Piece> {
+  let at = 0;
+  const some = function* (part: string): Generator<Piece> { for (const s of segments.segment(part)) yield { segment: s.segment, count: s.isWordLike ? 1 : 0 }; };
+  for (const b of whole ? blankPlaces(text) : []) { yield* some(text.slice(at, b.at)); yield { segment: b.raw, count: Math.max(1, words(b.raw)) }; at = b.at + b.raw.length; }
+  yield* some(at ? text.slice(at) : text);
+}
+/** Blocks parted into pages: a new one at a heading once the page has 250 words, and at PAGE_WORDS in any case. Only a table longer than a page stays whole. `whole` keeps a blank on one page, for a file whose blanks are filled in after its pages are known. */
+export function sheetsOf(blocks: DocBlock[], whole = false): DocSheet[] {
   const out: DocSheet[] = [];
   let on: DocBlock[] = [], n = 0;
   const turn = () => { if (on.length) out.push({ title: titled(on), blocks: on }); on = []; n = 0; };
@@ -147,18 +156,28 @@ export function sheetsOf(blocks: DocBlock[]): DocSheet[] {
     // A long paragraph runs on over the page, and is never read twice, however long it is.
     let part = "", count = 0;
     const end = () => { const said = part.trim(); if (said) put({ t: b.t, text: said }, count); part = ""; count = 0; };
-    for (const s of segments.segment(b.text)) {
-      if (s.isWordLike && n + count >= PAGE_WORDS) { end(); turn(); }
+    for (const s of piecesOf(b.text, whole)) {
+      if (s.count && n + count >= PAGE_WORDS) { end(); turn(); }
       for (const piece of lengths(s.segment)) {
         if (part.length + piece.length > MOST_BLOCK_TEXT) end();
         part += piece;
       }
-      if (s.isWordLike) count++;
+      count += s.count;
     }
     end();
   }
   turn();
   return out;
+}
+/** Everything a file says to its readers, a line for each of its texts. What stands in its page headers and footers isn't shown, so it isn't here. */
+export const docSays = (doc: Doc): string => doc.sheets.flatMap((s) => [s.title === titled(s.blocks) ? "" : s.title, ...s.blocks.flatMap((b) => (b.t === "table" ? b.rows.flat() : [b.t === "pic" ? b.alt : b.text]))]).filter(Boolean).join("\n");
+/** A file with each of its texts said again, such as with its blanks filled in for one reader. Its pages stay as they were parted, so a page has the same number for everyone. A longer text is never cut. */
+export function sayDoc(doc: Doc, say: (text: string) => string): Doc {
+  return { ...doc, sheets: doc.sheets.map((s) => {
+    const blocks = s.blocks.map((b): DocBlock => (b.t === "table" ? { ...b, rows: b.rows.map((r) => r.map(say)) } : b.t === "pic" ? { ...b, alt: say(b.alt) } : { ...b, text: say(b.text) }));
+    // A page is mostly called by the start of its own words, which can end in the middle of a blank.
+    return { title: s.title === titled(s.blocks) ? titled(blocks) : say(s.title), blocks };
+  }) };
 }
 /** The blocks of a pasted text: "# " starts a heading, "- " a list item, and an empty line parts paragraphs. */
 export function textBlocks(text: string): DocBlock[] {

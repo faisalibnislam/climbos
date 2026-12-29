@@ -1,4 +1,4 @@
-// Blanks in a mass email, such as {{first_name}} or [Company Name]. A sending tool fills them in for each receiver, so a test does the same for each reader.
+// Blanks in a mass email, a Word file or a deck, such as {{first_name}} or [Company Name]. A sending tool or a person fills them in for each receiver, so a test does the same for each reader.
 import { fnv1a } from "./hash.ts";
 import type { Persona, Setup, SubjectType } from "./types.ts";
 
@@ -50,8 +50,10 @@ export function blanksIn(text: string | undefined): Blank[] {
   for (const m of (text ?? "").matchAll(MARKS)) { const b = read(m, text!); if (b && !found.has(b.raw)) found.set(b.raw, b); }
   return [...found.values()];
 }
+/** Where each blank of a text stands. */
+export const blankPlaces = (text: string): { at: number; raw: string }[] => [...text.matchAll(MARKS)].flatMap((m) => (read(m, text) ? [{ at: m.index, raw: m[0] }] : []));
 /** The types whose words a tool or a person would fill in before sending. An ad, a post or a listing is the same for everyone. */
-const SENT: readonly SubjectType[] = ["newsletter", "coldEmail", "sequence", "productEmail", "pressRelease", "page", "proposal", "onePager", "support", "brandVoice", "application", "cv", "message", "invitation"];
+const SENT: readonly SubjectType[] = ["newsletter", "coldEmail", "sequence", "productEmail", "pressRelease", "page", "deck", "proposal", "onePager", "support", "brandVoice", "application", "cv", "message", "invitation"];
 export const takesBlanks = (type: string | undefined) => (SENT as readonly (string | undefined)[]).includes(type);
 /** Someone to try a text on. */
 const ANYONE = { id: "anyone", name: "Ann Lee", occupation: "", country: "" } as Persona;

@@ -56,12 +56,13 @@ export type SceneFile = { name: string; mime: string; bytes: Uint8Array; from?: 
 export type Scene = { html: string; files: Map<string, SceneFile>; read?: string; message?: string; email?: Email; after?: (seen: ReadonlySet<string>) => Scene };
 
 /** What a scene needs to know beyond the subject and its files. `place` is the tested post's or item's row for this reader (boardPlace in the engine), and `others` what stands around it on a shelf. `emails` are a sequence's, in order. `turn` is which support exchange this reader gets (exchangeFor), and `asked` what the assistant answered them. */
-export type SceneOptions = { place?: number; others?: OtherItem[]; emails?: Email[]; turn?: number; asked?: Asked; /** The day of the test, such as 2027-03-08. An inbox is dated by it. */ day?: string };
+export type SceneOptions = { place?: number; others?: OtherItem[]; emails?: Email[]; turn?: number; asked?: Asked; /** The day of the test, such as 2027-03-08. An inbox is dated by it. */ day?: string; /** The words of a PowerPoint or Word file as this reader gets them, with its blanks filled in. */ say?: (text: string) => string };
 
-/** `turn` is which of the test's people is looking, counted from 0, and `place` the tested job post's row, from 1. */
-const DRAWN: Record<Exclude<NonNullable<Kind["scene"]>, "shelf">, (subject: Subject, files: SceneFile[], device: Device, turn: number, place: number) => Scene> = {
-  feed: feedScene, article: articleScene, profile: profileScene, screens: screensScene, slides: slidesScene,
-  paper: (subject, files, device) => paperScene(subject, files, device),
+/** `turn` is which of the test's people is looking, counted from 0, and `place` the tested job post's row, from 1. `say` is in SceneOptions. */
+const DRAWN: Record<Exclude<NonNullable<Kind["scene"]>, "shelf">, (subject: Subject, files: SceneFile[], device: Device, turn: number, place: number, say?: SceneOptions["say"]) => Scene> = {
+  feed: feedScene, article: articleScene, profile: profileScene, screens: screensScene,
+  slides: (subject, files, device, _turn, _place, say) => slidesScene(subject, files, device, say),
+  paper: (subject, files, device, _turn, _place, say) => paperScene(subject, files, device, undefined, say),
   board: (subject, _files, device, _turn, place) => boardScene(subject, device, place),
 };
 
@@ -74,9 +75,9 @@ export function scene(subject: Subject, given: SceneFile[], device: Device, emai
   if (kind.serp) return resultsScene(subject, device, shown);
   if (own === "shelf") return shelfScene(subject, files, device, o?.place ?? 1, o?.others);
   if (subject.type === "sequence") return seriesScene(subject, files, device, o?.emails ?? [], o?.day);
-  if (own === "paper" && (kind.rotates || subject.type === "brandVoice")) return paperScene(subject, files, device, sheetsFor(subject, o));
-  if (own) return DRAWN[own](subject, files, device, shown?.turn ?? 0, o?.place ?? 1);
-  const inbox = kind.inbox;
+  if (own === "paper" && (kind?.rotates || subject.type === "brandVoice")) return paperScene(subject, files, device, sheetsFor(subject, o));
+  if (own) return DRAWN[own](subject, files, device, shown?.turn ?? 0, o?.place ?? 1, o?.say);
+  const inbox = kind?.inbox;
   if (subject.type === "message" && !inbox) return messageScene(subject);
   return inbox ? inboxScene(subject, files, device, email ?? plain(subject), inbox, { day: o?.day }) : pageScene(subject, files, device);
 }
