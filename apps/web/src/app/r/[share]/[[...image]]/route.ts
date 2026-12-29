@@ -46,7 +46,7 @@ async function answer(request: Request, { params }: At) {
   if (image) {
     // The team's own icon and preview picture, for the browser's tab and for a message with the link.
     const own = /^(icon|preview)\.png$/.exec(image[0]!)?.[1] as "icon" | "preview" | undefined;
-    if (own) return await picture(await cloud("shares.picture", { share, host, picture: own }), "image/png");
+    if (own) return await picture(await cloud("shares.picture", { share, host, picture: own }), {}, "image/png");
     // A review's screens are S1, S2 and so on, which no report's pictures are. A rival's, such as R1, is never here.
     const screen = /^S\d{1,2}$/.test(image[0]!) ? await cloud("reviews.sharedImage", { share, host, ...pass, name: image[0]! }) : null;
     if (screen) return await picture(screen, pass);
