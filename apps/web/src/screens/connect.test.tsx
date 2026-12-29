@@ -31,6 +31,6 @@ describe("audit requests", () => {
 });
 test("a chat app's page is as it was", () => {
   const out = said(<Connect {...ask} app="Claude" scopes={["runs:read", "runs:write"]} teams={[team()]} team={"t1" as never} email="ann@airly.io" />);
-  for (const x of ["Connect Claude?", "Read your tests, reviews and reports", "Start, pause and delete tests", "You can disconnect it in Settings."]) expect(out).toContain(x);
+  for (const x of ["Connect Claude?", "Read your tests, reviews and reports", "Start, change and delete tests and reviews", "You can disconnect it in Settings."]) expect(out).toContain(x);
   expect(out).not.toMatch(/audit/i);
 });
