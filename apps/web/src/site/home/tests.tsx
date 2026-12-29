@@ -19,18 +19,20 @@ const FIRST: (Kind & { id: SceneId })[] = [
   { id: "app-listing", icon: "mobile-screen", name: "App listings", note: "Among apps for the same search", say: "Your app sits in a list of others for the same search. People tap the one that looks right.", to: "/test/listings-and-ai-answers", more: "Test a listing" },
   { id: "ai-answer", icon: "message-bot", name: "AI answers", note: "When buyers ask for advice", say: "Buyers ask an assistant for advice. You see whether it names you, what it says and whether they believe it.", to: "/test/listings-and-ai-answers", more: "Test an AI answer" },
 ];
-/** The kinds that came later, each with a picture of its own. They take turns with one screen from each older page, so there are nine tiles and not eleven. */
+/** The kinds that came later, each with a picture of its own. They take turns with five of the older screens, so there are twelve tiles: rows of four, or of three. */
 const LATER: Kind[] = [
   { id: "/test/videos", icon: "film", name: "Videos", note: "Films, shorts and YouTube links", say: "Viewers go through your video a few seconds at a time and leave when they would. You see the second, and what was on the screen.", to: "/test/videos", more: "Test a video" },
   { id: "/test/music-and-audio", icon: "music", name: "Music and audio", note: "Songs, podcasts, audio ads", say: "Your song comes on in a playlist, and listeners skip it when they’ve had enough. They read a description of the sound, so the mix isn’t judged.", to: "/test/music-and-audio", more: "Test a recording" },
   { id: "/test/writing", icon: "book-open", name: "Books and articles", note: "Novels, stories, scripts", say: "Readers go chapter by chapter for as long as they want to. Every bookmark is a place where somebody stopped.", to: "/test/writing", more: "Test your writing" },
   { id: "/test/ideas-and-names", icon: "circle-dollar", name: "Ideas and packages", note: "Prices, names and logos too", say: "Shoppers say what they saw first, what they picked up and what they took. Taking nothing is a normal answer.", to: "/test/ideas-and-names", more: "Test an idea" },
   { id: "/test/competitors", icon: "building", name: "Competitor Battle", note: "Yours against up to five others", say: "Buyers with a goal, a budget and a deadline visit your website and your competitors’, and go with one of them or none.", to: "/test/competitors", more: "Set up a battle" },
+  { id: "/test/jobs-and-career", icon: "user", name: "CVs and applications", note: "Portfolios too", say: "People who hire hold your CV against the job ad and say whether they’d ask you to talk. They can’t tell you who gets the job.", to: "/test/jobs-and-career", more: "Test a CV" },
+  { id: "/test/everyday", icon: "message", name: "Speeches and messages", note: "Toasts, apologies, fundraisers", say: "Guests hear your toast once, from the first word to the last. You see who was still listening at each part and what lost the others.", to: "/test/everyday", more: "Test a speech" },
 ];
-const NINE: SceneId[] = ["inbox", "social-post", "deck", "app-listing"];
+const TWELVE: SceneId[] = ["inbox", "social-post", "deck", "app-listing", "ai-answer"];
 /** `drawn` has the pictures of the later kinds, by address, once those can be tested. */
 export function Tests({ drawn }: { drawn?: Record<string, ReactNode> | null }) {
-  const LIST: Kind[] = drawn ? [...FIRST.filter((k) => NINE.includes(k.id)), ...LATER.filter((k) => drawn[k.id])] : FIRST;
+  const LIST: Kind[] = drawn ? [...FIRST.filter((k) => TWELVE.includes(k.id)), ...LATER.filter((k) => drawn[k.id])] : FIRST;
   const [on, setOn] = useState("inbox"), [playing, setPlaying] = useState(false), [held, setHeld] = useState(false), [seen, setSeen] = useState(false), box = useRef<HTMLDivElement>(null), row = useRef<HTMLDivElement>(null);
   const at = LIST.findIndex((k) => k.id === on);
   useEffect(() => {
@@ -41,7 +43,7 @@ export function Tests({ drawn }: { drawn?: Record<string, ReactNode> | null }) {
   useEffect(() => { const r = row.current!, t = r.children[at] as HTMLElement | undefined; if (t && r.scrollWidth > r.clientWidth) r.scrollTo({ left: t.offsetLeft - r.offsetLeft - 20, behavior: calm() ? "auto" : "smooth" }); }, [at]);
   return (
     <Tabs.Root ref={box} value={on} onValueChange={(v) => { setPlaying(false); setOn(v as string); }}>
-      <Tabs.List ref={row} onPointerEnter={(e) => { if (e.pointerType === "mouse") setHeld(true); }} onPointerLeave={() => setHeld(false)} className="-mx-5 flex gap-2.5 overflow-x-auto px-5 pb-2 pt-1 sm:-mx-8 sm:px-8 lg:mx-0 lg:grid lg:grid-cols-3 lg:px-0">
+      <Tabs.List ref={row} onPointerEnter={(e) => { if (e.pointerType === "mouse") setHeld(true); }} onPointerLeave={() => setHeld(false)} className={cx("-mx-5 flex gap-2.5 overflow-x-auto px-5 pb-2 pt-1 sm:-mx-8 sm:px-8 lg:mx-0 lg:grid lg:grid-cols-3 lg:px-0", LIST.length > 9 && "xl:grid-cols-4")}>
         {LIST.map((k) => <Tabs.Tab key={k.id} value={k.id} className="group relative flex w-[260px] shrink-0 items-center gap-3.5 overflow-hidden rounded-panel border border-line-2 bg-surface p-4 text-left hover:border-line-3 data-[active]:border-leaf data-[active]:bg-[#f7fdf0] data-[active]:shadow-[0_0_0_1px_var(--leaf)] lg:w-auto"><span className="grid size-11 shrink-0 place-items-center rounded-control bg-hover text-fg-2 group-data-[active]:bg-leaf group-data-[active]:text-white"><Icon name={k.icon} size={18} /></span><span><span className="block text-[16px] font-medium leading-5">{k.name}</span><span className="mt-0.5 block text-ui text-fg-2">{k.note}</span></span>
           {playing && k.id === on && <span aria-hidden="true" data-held={held || !seen} onAnimationEnd={() => setOn(LIST[(at + 1) % LIST.length]!.id)} className="turn absolute inset-x-0 bottom-0 h-[3px] origin-left bg-leaf" />}</Tabs.Tab>)}
       </Tabs.List>
