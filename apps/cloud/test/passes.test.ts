@@ -138,7 +138,7 @@ test("who set it hears once, a week before it ends; the owner does when they hav
   await t.mutation(i.passes.warn, {}); await t.mutation(i.passes.warn, {});
   const [first, ...rest] = await mails();
   expect(rest).toEqual([]); expect(first!.slice(0, 2)).toEqual(["di@x.test", `climbOS’s access to ${HOST} ends on February 10`]);
-  expect(first![2]).toContain(`/app/sites/${HOST}?access`); expect(JSON.stringify(first)).not.toMatch(/sig1|c2Vj/);
+  expect(first![2]).toContain(`/app/projects/${HOST}?access`); expect(JSON.stringify(first)).not.toMatch(/sig1|c2Vj/);
   // A new one starts anew.
   await t.mutation(i.passes.setShopify, shop(admin, { input: input(END + 86_400) }));
   await t.run(async (c) => { const m = await c.db.query("members").withIndex("by_team_user", (q) => q.eq("team", a.team).eq("user", admin.user)).unique(); await c.db.delete(m!._id); });

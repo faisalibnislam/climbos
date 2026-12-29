@@ -118,14 +118,14 @@ test("a site that still asks ends the test, and says what became of the key", as
   const [name, port] = web.host.split(":");
   try {
     const none = (await audit(web.base, null)) as CannotOpen;
-    expect(none.message).toBe(`The website didn’t open. It showed a check for robots instead of the page. Whoever runs ${web.host} can give climbOS access to it in climbOS, and then the test can be started again.`);
+    expect(none.message).toBe(`The website didn’t open. It showed a check for robots instead of the page. Whoever runs ${web.host} can give climbOS access in the website’s project. Then try again.`);
     expect(none.refused).toEqual({ host: web.host, shop: true });
     const wrong = (await audit(web.base, { host: web.host, headers: { ...HEADERS, Signature: "sig1=:b2xk:" } })) as CannotOpen;
-    expect(wrong.message).toBe(`The website didn’t open. It still showed a check for robots, although climbOS sent the access set up for ${web.host}. That access may have ended or not match. Make a new one, then start again.`);
+    expect(wrong.message).toBe(`The website didn’t open. It still showed a check for robots, although climbOS sent the access set up for ${web.host}. That access may have ended or not match. Make a new one, then try again.`);
     expect(wrong.refused).toEqual({ host: web.host, shop: true, key: web.host });
     expect(JSON.stringify([wrong.message, wrong.stack, wrong.refused])).not.toContain("b2xk");
     const elsewhere = (await audit(web.base, { host: `www.${name}:${port}`, headers: HEADERS })) as CannotOpen;
-    expect(elsewhere.message).toBe(`The website didn’t open. It showed a check for robots instead of the page. The visit ended up on ${web.host}, and the access set up is for www.${name}:${port}. Make one for ${web.host}, then start again.`);
+    expect(elsewhere.message).toBe(`The website didn’t open. It showed a check for robots instead of the page. The visit ended up on ${web.host}, and the access set up is for www.${name}:${port}. Make one for ${web.host}, then try again.`);
     expect(web.seen.filter(any).length).toBeGreaterThan(0); // only from the second try
   } finally { web.close(); }
 }, 120_000);

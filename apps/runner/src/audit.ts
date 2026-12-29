@@ -42,9 +42,9 @@ export async function turnedOut(b: CloudBrowser, saw: "check" | number): Promise
   const at = b.tab.url(), host = URL.canParse(at) ? new URL(at).host : "the site", key = b.badge?.keyFor ?? null;
   const shop = b.shop || (await b.run<boolean>("return Boolean(window.Shopify) || /(^|[/.])cdn\\.shopify\\.com\\//.test(document.documentElement.outerHTML.slice(0, 300000))")) === true;
   const refused: Refusal = { host, ...(shop ? { shop: true } : {}), ...(key ? { key } : {}) }, seen = saw === "check" ? "It showed a check for robots instead of the page." : `The server refused the visit (error ${saw}). It may block automated browsers.`;
-  if (!key) return new CannotOpen(`${seen} Whoever runs ${host} can give climbOS access to it in climbOS, and then the test can be started again.`, refused);
-  if (key !== host) return new CannotOpen(`${seen} The visit ended up on ${host}, and the access set up is for ${key}. Make one for ${host}, then start again.`, refused);
-  return new CannotOpen(`${saw === "check" ? "It still showed a check for robots" : `The server still refused the visit (error ${saw})`}, although climbOS sent the access set up for ${key}. That access may have ended or not match. Make a new one, then start again.`, refused);
+  if (!key) return new CannotOpen(`${seen} Whoever runs ${host} can give climbOS access in the website’s project. Then try again.`, refused);
+  if (key !== host) return new CannotOpen(`${seen} The visit ended up on ${host}, and the access set up is for ${key}. Make one for ${host}, then try again.`, refused);
+  return new CannotOpen(`${saw === "check" ? "It still showed a check for robots" : `The server still refused the visit (error ${saw})`}, although climbOS sent the access set up for ${key}. That access may have ended or not match. Make a new one, then try again.`, refused);
 }
 /** Waits for a check for robots on the team's own site to clear by itself. When it stays, everyone would see it instead of the site, so the test ends here. */
 export async function pastCheck(b: CloudBrowser, signal: AbortSignal) {

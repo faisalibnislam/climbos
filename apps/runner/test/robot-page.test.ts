@@ -17,7 +17,7 @@ async function check(home: Answer) {
 }
 
 test("a check that stays ends the test and says what to change", async () => {
-  expect(await check(page("Just a moment...", "<h1>shop.example</h1><p>Verify you are human by completing the action below.</p>"))).toBe("The website didn’t open. It showed a check for robots instead of the page. Let climbOS through in your firewall or bot settings, then start again.");
+  expect(await check(page("Just a moment...", "<h1>shop.example</h1><p>Verify you are human by completing the action below.</p>"))).toMatch(/^The website didn’t open\. It showed a check for robots instead of the page\. Whoever runs 127\.0\.0\.1:\d+ can give climbOS access in the website’s project\. Then try again\.$/);
 }, 60_000);
 test("a check that clears by itself is waited for", async () => {
   expect(await check(page("Just a moment...", `<p>Checking your browser</p><script>setTimeout(() => { document.title = "Shop"; document.body.innerHTML = "<h1>Tea in tins</h1>"; }, 2500)</script>`))).toBe("read 1");

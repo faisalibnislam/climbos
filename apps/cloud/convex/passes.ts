@@ -115,7 +115,7 @@ export const warn = internalMutation({
       await ctx.db.patch(row._id, { warnedAt: now });
       const seat = await membership(ctx, row.by, row.team), to = await ctx.db.get(seat && atLeast(seat.role, "admin") ? row.by : team.owner);
       if (!to || to.suspended) continue;
-      const day = new Date(row.endsAt!).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" }), link = `${site()}/app/sites/${row.host}?access`, title = `climbOS’s access to ${row.host} ends on ${day}`;
+      const day = new Date(row.endsAt!).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" }), link = `${site()}/app/projects/${row.host}?access`, title = `climbOS’s access to ${row.host} ends on ${day}`;
       const what = `The signature from Shopify that lets climbOS visit ${row.at} ends on ${day}. After that the store may show visitors a check for robots, and tests end before they start.`, how = "A signature can’t be renewed. Make a new one in Shopify and put it in climbOS. The old one works until its end.";
       await send(ctx, to.email, title, `${what}\n\n${how}\n\n${link}`, { html: letter({ title: "Access to your store ends soon", art: "watch", peek: what, body: p(what) + p(how) + button("Set up new access", link) }) });
     }
