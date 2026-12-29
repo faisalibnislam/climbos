@@ -113,7 +113,7 @@ export async function resolve(host: string, reach: Reach = {}): Promise<LookupAd
   if (!all.length || !all.every((a) => isPublic(a.address))) throw new Refused(bare);
   return all;
 }
-const portAllowed = (port: number) => port === 80 || port === 443 || (port >= 1024 && port <= 65535);
+export const portAllowed = (port: number) => port === 80 || port === 443 || (port >= 1024 && port <= 65535);
 
 /** `check` refuses a private address without asking the browser, because WebKit on a Mac sometimes skips its proxy for localhost. */
 export type Proxy = { url: string; refused: Set<string>; check(host: string): Promise<void>; /** Reads one page itself, under the same rules. */ page(url: string, o: Asked): Promise<Sent>; close(): Promise<void> };

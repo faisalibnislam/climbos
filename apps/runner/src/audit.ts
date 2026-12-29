@@ -65,12 +65,13 @@ export async function stillWelcome(engine: Engine, proxy: Proxy, manners: Manner
 }
 
 /** `manners` is for a site that isn't the team's own, `translated` for a page checked for its language, and `badge` for what the site is shown about who visits. */
-export const auditor = (engine: Engine, proxy: Proxy, from: Reach = {}, signIn: string | null = null, maxPages = USUAL_PAGES, speedKey = process.env.CRUX_KEY, o: { manners?: Manners; translated?: Setup["translated"]; badge?: Badge } = {}): SiteAuditor => async (url, progress, signal) => {
+export const auditor = (engine: Engine, proxy: Proxy, from: Reach = {}, signIn: string | null = null, maxPages = USUAL_PAGES, speedKey = process.env.CRUX_KEY, o: { manners?: Manners; translated?: Setup["translated"]; badge?: Badge; /** The longest one of the small checks may take, in milliseconds. */ patience?: number } = {}): SiteAuditor => async (url, progress, signal) => {
   const { manners, translated, badge } = o, reach: Reach = { ...from, signal, ...(badge ? { badge } : {}), ...(manners ? { may: (at: string) => manners.may(at, signal) } : {}) }, langs = new Map<string, string | null>();
   if (manners) refused(await manners.may(url, signal));
   const open = (device: "desktop" | "phone") => CloudBrowser.open(engine, device, "none", proxy, signal, signIn, undefined, undefined, undefined, manners, { badge });
   const desktop = await open("desktop"), phone = await open("phone").catch(async (e: unknown) => { await desktop.close().catch(() => {}); throw e; }), lang = async (at: string) => { if (translated) langs.set(at, await desktop.run<string>("return document.documentElement.lang")); };
-  const small = new CraftGather(signal); small.watch(desktop);
+  const small = new CraftGather(signal, o.patience); small.watch(desktop);
+  let spare: CloudBrowser | undefined;
   const most = pagesOf(maxPages), speed: PageSpeed[] = [];
   const timed = async (b: CloudBrowser, at: string, device: PageSpeed["device"]) => { const s = await b.run<Speed>(speedScript); if (s) speed.push({ url: at, device, ...s }); };
   try {
@@ -155,7 +156,9 @@ export const auditor = (engine: Engine, proxy: Proxy, from: Reach = {}, signIn: 
     // What a page says of itself can have any shape. The test goes on without these checks then.
     try { faults = craftChecks(craft); } catch (e) { console.error("craft", e instanceof Error ? e.message : e); }
     progress("Checking forms, cookies and the keyboard");
-    const extra = await more.finish({ url, desktop, engine, proxy, reach, signal, signedIn: signIn !== null, speedKey, manners, badge }), trust = trustSigns(extra.facts);
+    // A page that hung its browser gets a new one for the rest.
+    if (small.stuck) spare = await open("desktop");
+    const extra = await more.finish({ url, desktop: spare ?? desktop, engine, proxy, reach, signal, signedIn: signIn !== null, speedKey, manners, badge }), trust = trustSigns(extra.facts);
     return { audit: { pages, checks: [...judge(measured, onPhone, judgeLinks(answers, url), errors, speed), ...extraChecks(extra), ...faults, ...(translated ? translatedChecks(translated, pages.map((p) => ({ url: p.url, text: p.text, lang: langs.get(p.url) ?? null }))) : [])], ...(dead.length ? { dead } : {}), ...(extra.rules ? { access: accessOf(extra) } : { accessMissed: true }), ...(trust ? { trust } : {}), ...(speed.length ? { speed } : {}) }, homeDesktop, homePhone };
-  } finally { await Promise.allSettled([desktop.close(), phone.close()]); }
+  } finally { await Promise.allSettled([desktop.close(), phone.close(), spare?.close()]); }
 };

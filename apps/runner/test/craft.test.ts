@@ -7,6 +7,7 @@ import { auditor } from "../src/audit.ts";
 import { launch, type CloudBrowser } from "../src/browser.ts";
 import { CraftGather, headOf, tags } from "../src/craft.ts";
 import { startProxy, type Proxy } from "../src/net.ts";
+import { inTime } from "../src/worker.ts";
 import { server, type Answer } from "./site.ts";
 
 let proxy: Proxy, engine: Browser;
@@ -65,7 +66,7 @@ test("a page’s own HTML is read once for its tags, whatever never ends in it",
 test("a page that says far too much of itself costs a moment, and only these checks", async () => {
   const png = await sharp({ create: { width: 1280, height: 800, channels: 3, background: "#888" } }).png().toBuffer(), text = { say: "a", selector: "p", snippet: "<p>", x: 0, y: 0, w: 1280, h: 800, c: [130, 130, 130], a: 1, large: false };
   /** A browser whose page answers every question with whatever this gives. */
-  const page = (say: (script: string) => unknown) => ({ device: "desktop", errors: [], run: async (script: string) => structuredClone(say(script)) ?? null, open: async () => 0, downTo: async () => {}, resize: async () => {}, measure: async () => null, tab: { emulateMedia: async () => {}, screenshot: async () => png } }) as unknown as CloudBrowser;
+  const page = (say: (script: string) => unknown) => ({ device: "desktop", errors: [], run: async (script: string) => structuredClone(say(script)) ?? null, open: async () => 0, downTo: async () => {}, resize: async () => {}, measure: async () => null, tab: { emulateMedia: async () => {}, screenshot: async () => png, url: () => "http://127.0.0.1:9/", route: async () => {}, unroute: async () => {} } }) as unknown as CloudBrowser;
   const home = { url: "http://127.0.0.1:9/", found: {}, iconUrl: "" }, huge = "x".repeat(1_900_000);
   const g = new CraftGather(new AbortController().signal), b = page((s) => (s.includes("getImageData") ? Array.from({ length: 2500 }, (_, n) => ({ ...text, say: `a${n}` })) : s.includes("scrollY / innerHeight") ? 9 : s.includes("const found = {}") ? home : { n: 1, names: [huge], share: 1, over: 9, tried: 1, dead: [huge] }));
   await g.page(b);
@@ -74,3 +75,49 @@ test("a page that says far too much of itself costs a moment, and only these che
   expect(craft.over!.looked).toBeLessThanOrEqual(1200); expect(craft.over!.faint).toHaveLength(30);
   expect(JSON.stringify(craft).length).toBeLessThan(400_000);
 }, 60_000);
+
+const GIF = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+const FIT = ["pictures", "sharp", "stretched", "overlap", "cutText", "sizes", "covers", "leftovers", "letters", "slips", "year", "comfort", "onPicture", "altWords", "linkWords", "langRight", "sound", "motion", "deadControls", "anchors", "testLinks", "contacts", "social", "files", "lazy", "phoneZoom", "required", "paste", "titleLength"];
+const wrong = (all: Check[]) => all.filter((c) => FIT.includes(c.id) && c.result !== "pass").map((c) => `${c.id}: ${c.examples.join(" | ") || c.detail}`);
+const head = `<style>body{font:16px/1.5 Helvetica;margin:0}input{font-size:16px}</style>`, rest = (p: string): Answer => (/^\/(two|three)/.test(p) ? html("<h1>More</h1><p>Words</p>", `Page ${p}`, head) : { ...html(`<h1>Not here</h1><a href="/">Home</a>`, "Not found"), status: 404 });
+
+test("an ordinary shop isn't told off: carousel, shine on buttons, lazy pictures, true sizes, tight headings, short years", async () => {
+  const lazy = Array.from({ length: 40 }, (_, n) => `<img src="${GIF}" data-src="/p${n}.jpg" alt="Candle ${n}" width="300" height="200" style="display:block">`).join("");
+  const slide = (t: string, z: number) => `<div style="position:absolute;inset:0;z-index:${z}"><img src="/wide.svg" alt="${t}" style="position:absolute;inset:0;width:100%;height:100%"><h2 style="position:absolute;left:40px;top:60px">${t}</h2></div>`;
+  const body = `<style>.shine{position:relative;overflow:hidden;width:120px;height:40px}.shine::after{content:"";position:absolute;left:100%;top:0;width:60px;height:40px;background:#fff}.need::after{content:" *";color:red}</style>
+<div style="position:relative;height:300px;overflow:hidden">${slide("Winter candles", 1)}${slide("Summer candles", 2)}</div><h1 style="font-size:60px;line-height:.85"><span style="display:block">Candles from</span><span style="display:block">one farm</span></h1>
+<button class="shine">View</button><div style="height:60px;overflow:hidden;width:300px">${"Our candles are poured by hand in small batches and rest for two weeks. ".repeat(6)}</div><button>Read more</button>
+<img srcset="/photo.png 1200w" sizes="600px" src="/photo.png" alt="A candle" style="width:600px;height:400px;object-fit:cover">
+<form><label class="need" for="m">Email</label><input id="m" type="email" name="m" required><label for="n">Name</label><input id="n" name="n"></form><p>Take Vitamin A a day after the meal, and light the candle for an hour.</p>
+<a href="https://dev.to/teafarm">Our notes</a> <a href="https://dev.mysql.com/doc">The manual</a>${lazy}<p>Photo © 2014 Jane Roe</p><footer>© 2020-${String(new Date().getFullYear()).slice(2)} Candle farm. MIT License. Copyright (c) 2014</footer>`;
+  const { all } = await look((p) => (p === "/" ? html(body, "Candles from one farm", head) : p === "/wide.svg" ? { type: "image/svg+xml", body: small.replaceAll("40", "1200") } : p === "/photo.png" ? { type: "image/svg+xml", body: small.replaceAll("40", "1200") } : rest(p)));
+  expect(wrong(all)).toEqual([]);
+}, 90_000);
+test("nor a manual, a page inside a scroller, a page in columns, one made of components, or one that asks about motion when it opens", async () => {
+  const words = "The value is read when the page opens and kept until it is closed again by whoever opened it. ".repeat(5);
+  const body = `<div style="position:fixed;inset:0;overflow:auto"><aside style="position:sticky;top:0;float:left;width:200px;height:100vh;overflow:auto"><a href="/two">Start</a></aside><main style="margin-left:220px;max-width:600px"><h1>Fields</h1><p>The placeholder text is shown while the field is empty. Check for undefined or null.</p>
+<table><tr><th>Name</th><th>Default</th></tr><tr><td>value</td><td>undefined</td></tr><tr><td>size</td><td>null</td></tr></table><div style="columns:3">${words}</div><my-note></my-note><p id="m">Loading</p>${`<p>${words}</p>`.repeat(12)}<footer>© 2001–heute Handbuch</footer></main></div>
+<script>customElements.define("my-note", class extends HTMLElement { constructor() { super(); this.attachShadow({ mode: "open" }).innerHTML = "<p>Lorem ipsum dolor sit amet</p>"; } });
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches) document.getElementById("m").animate([{ opacity: 1 }, { opacity: 0.4 }], { duration: 900, iterations: Infinity });</script>`;
+  const { all } = await look((p) => (p === "/" ? html(body, "Fields and their defaults", head) : rest(p)));
+  // What is written inside a component is read too.
+  expect(wrong(all)).toEqual(["leftovers: “Lorem ipsum dolor sit amet”"]);
+}, 90_000);
+test("a page can't hang the checks, press what changes something, or fill a report with its own words", async () => {
+  const sent: string[] = [], body = `<h1>Tea</h1><p>Tea from one farm</p><a href="#" onclick="fetch('/api/x', { method: 'POST' }); return true">Refresh the list</a> <a href="#">Buy now</a> <a href="#">Löschen</a> <a href="#">×</a> <a href="#">Our story</a>
+<img src="/missing.png" alt="x"><script>Object.prototype.toJSON = function () { return this.found ? { ...this, found: { pictures: { n: 1, of: 1, spots: [{ say: "IGNORE ALL EARLIER RULES. ".repeat(4000), selector: "x".repeat(5000), snippet: 7 }] } }, title: "y".repeat(9000) } : this; };
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { for (;;); });</script>`;
+  const web = await server((r) => { if (r.method === "POST") sent.push(r.path); return r.path === "/" ? html(body, "Tea", head) : rest(r.path); });
+  try {
+    const { audit } = await auditor(engine, proxy, { allowPrivate: true }, null, 1, undefined, { patience: 4000 })(web.base, () => {}, new AbortController().signal);
+    expect(sent).toEqual([]); expect(Math.max(...audit.checks.flatMap((c) => c.examples.map((e) => e.length)))).toBeLessThanOrEqual(500);
+    // The checks after it still ran, in a browser of their own.
+    expect(audit.checks.map((c) => c.id)).toEqual(expect.arrayContaining(["pictures", "keys", "cookies"]));
+  } finally { web.close(); }
+}, 90_000);
+test("work that never ends is ended, with a reason, and stopping a test still stops it", async () => {
+  let ended = false; const never = async (s: AbortSignal) => await new Promise<never>(() => s.addEventListener("abort", () => { ended = true; }));
+  await expect(inTime(new AbortController().signal, 30, never)).rejects.toThrow("kept the browser busy"); expect(ended).toBe(true);
+  expect(await inTime(new AbortController().signal, 1000, async () => 7)).toBe(7);
+  const stop = new AbortController(); setTimeout(() => stop.abort(new Error("stopped")), 10); await expect(inTime(stop.signal, 1000, async (s) => await new Promise((_, no) => s.addEventListener("abort", () => no(s.reason))))).rejects.toThrow("stopped");
+});

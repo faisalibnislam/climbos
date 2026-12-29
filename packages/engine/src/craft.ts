@@ -1,6 +1,7 @@
 // The small faults people notice and nobody reports: a picture that doesn't load, words cut off, "{{first_name}}", a Buy link that goes nowhere.
 // Measured in the page and in what its server sends, without Claude. All of it is shown and none is graded, so old and new grades still mean the same.
 import { sameSite } from "./audit.ts";
+import { cutUnits } from "./post.ts";
 import type { Check, CheckArea, CheckResult, Place } from "./types.ts";
 
 /** One thing found, and where. */
@@ -44,7 +45,7 @@ export type Craft = {
 const MISSPELT = "accomodate accomodation acheive accross adress agressive alot amature apparantly arguement assasination basicly beautifull becuase begining beleive buisness calender catagory cemetary commited comittee completly concious copywrite definately definetly desparate dissapear dissapoint embarass enviroment equiptment excellant existance experiance familar finaly foriegn fourty freind garantee goverment gaurantee guarentee happend immediatly independant intresting knowlege liason libary lisence maintainance managment neccessary necesary noticable ocassion occassion occured occurence parrallel payed peice persistant posession prefered priviledge proffesional publically recieve recieved reccomend recomend refered relevent religous remeber resturant rythm seperate seperately shiping sieze similiar succesful successfull suprise tommorow tommorrow tounge truely unforseen unfortunatly untill usefull vaccum wierd wich writting".split(" ");
 /** Blanks for a name or a company, as mail tools write them. In an email that is still to be sent they belong there. */
 const BLANKS = String.raw`\{\{[^{}]{1,40}\}\}|\$\{[\w.]{1,40}\}|<%=?[^%]{1,40}%>|%%[A-Z][A-Z_]{2,30}%%|\*\|[A-Z_:]{3,30}\|\*|\[(?:insert|your|add|enter) [^\]]{2,40}\]`;
-const FILLER = String.raw`lorem ipsum|dolor sit amet|\[object Object\]|\b(?:your (?:headline|title|text|heading|subheading) (?:goes )?here|add your (?:text|title|heading) here|placeholder text|this is a (?:sample|dummy) text|share information about your brand with your customers|pair text with an image|use this text to share)\b`;
+const FILLER = String.raw`lorem ipsum|dolor sit amet|\[object Object\]|\b(?:your (?:headline|title|text|heading|subheading) (?:goes )?here|add your (?:text|title|heading) here|this is a (?:sample|dummy) text|share information about your brand with your customers|pair text with an image|use this text to share)\b`;
 /** What the page's script is given besides the year and the kind of screen. */
 export const craftWords = { LEFT: `${FILLER}|${BLANKS}`, MISSPELT: MISSPELT.join("|") };
 
@@ -58,7 +59,7 @@ const short = (t, n = 50) => { t = String(t).replace(/\s+/g, ' ').trim(); return
 
 export const craftScripts = {
   /** Everything one page shows. Given `year`, `phone`, LEFT, MISSPELT and `parts`: the selector of the parts to look at, or nothing for the whole page. */
-  page: `${ABOUT}${String.raw`
+  page: `${ABOUT}${String.raw`return (async () => {
 const found = {}, at = id => found[id] = found[id] || {n: 0, of: 0, spots: []}, of = id => { at(id).of++; }, hit = (id, el, say) => { const f = at(id); f.n++; if (f.spots.length < 6) f.spots.push(about(el, say)); };
 const roots = parts ? Array.from(document.querySelectorAll(parts)) : null, inside = el => !roots || roots.some(r => r.contains(el)), q = s => Array.from(document.querySelectorAll(s)).filter(inside), say = el => short(el.getAttribute('aria-label') || el.innerText || el.title || (el.querySelector('img[alt]') || {}).alt || '');
 const file = u => { if (/^data:/.test(u)) return 'A picture inside the page'; try { return decodeURIComponent(new URL(u, location.href).pathname.split('/').pop() || u).slice(-50); } catch (e) { return String(u).slice(-50); } };
@@ -67,7 +68,11 @@ const cut = (r, el) => { let b = {l: r.left, t: r.top, r: r.right, b: r.bottom};
 const stays = el => { for (let e = el; e && e !== document.body; e = e.parentElement) if (/^(fixed|sticky)$/.test(getComputedStyle(e).position)) return true; return false; };
 
 /* Pictures */
-const imgs = Array.from(document.images).filter(i => inside(i) && (i.currentSrc || i.getAttribute('src'))), pictures = [];
+const waits = i => (i.complete && i.naturalWidth > 0 && i.naturalWidth <= 2 && i.naturalHeight <= 2) || ['data-src', 'data-srcset', 'data-lazy', 'data-lazy-src', 'data-original'].some(k => i.hasAttribute(k) && !(i.currentSrc || i.src).includes((i.getAttribute(k) || '?').split(/[\s,]/)[0]));
+/* A picture that still stands in for another one isn't judged. */
+const imgs = Array.from(document.images).filter(i => inside(i) && (i.currentSrc || i.getAttribute('src')) && !waits(i)), pictures = [], true_ = new Map();
+/* With srcset the browser says how wide a picture is meant to be, not how wide its file is. The file says that itself. */
+await Promise.race([new Promise(r => setTimeout(r, 1500)), Promise.all(imgs.filter(i => (i.srcset || i.closest('picture')) && i.complete && i.naturalWidth > 0).slice(0, 40).map(i => new Promise(done => { const f = new Image(); f.onload = () => { true_.set(i, f.naturalWidth); done(); }; f.onerror = done; f.src = i.currentSrc; })))]);
 for (const i of imgs) {
   const src = i.currentSrc || i.src, vector = /\.svgz?([?#]|$)|^data:image\/svg/i.test(src), r = i.getBoundingClientRect(), s = getComputedStyle(i);
   if (!visible(i)) continue;
@@ -77,49 +82,57 @@ for (const i of imgs) {
   if (i.alt && /^((img|image|dsc|photo|picture|screenshot|untitled)([\s_-]?\d+)?|.{0,60}\.(jpe?g|png|gif|webp|avif|svg))$/i.test(i.alt.trim())) hit('altWords', i, '“' + short(i.alt) + '”');
   if (vector || r.width < 60 || r.height < 40) continue;
   /* A picture that is only there for its colour, such as a soft glow, may be as small as it likes. */
-  if (i.getAttribute('alt') !== '' && !i.closest('[aria-hidden=true]') && !/blur/.test(s.filter)) { of('sharp'); if (i.naturalWidth < r.width * 0.6 && !/^(contain|none|scale-down)$/.test(s.objectFit)) hit('sharp', i, file(src) + ': ' + i.naturalWidth + ' pixels wide, shown at ' + Math.round(r.width)); }
+  if (i.getAttribute('alt') !== '' && !i.closest('[aria-hidden=true]') && !/blur/.test(s.filter)) { const own = i.srcset || i.closest('picture') ? true_.get(i) : i.naturalWidth; if (own) of('sharp'); if (own && own < r.width * 0.6 && !/^(contain|none|scale-down)$/.test(s.objectFit)) hit('sharp', i, file(src) + ': ' + own + (own === 1 ? ' pixel' : ' pixels') + ' wide, shown at ' + Math.round(r.width)); }
   const n = k => parseFloat(s[k]) || 0, w = i.clientWidth - n('paddingLeft') - n('paddingRight'), h = i.clientHeight - n('paddingTop') - n('paddingBottom');
   of('stretched'); if (s.objectFit === 'fill' && w > 0 && h > 0 && Math.abs(w / h / (i.naturalWidth / i.naturalHeight) - 1) > 0.08) hit('stretched', i, file(src) + ': ' + i.naturalWidth + ' × ' + i.naturalHeight + ', shown at ' + Math.round(w) + ' × ' + Math.round(h));
-  if (pictures.length < 60 && !/^data:/.test(src)) pictures.push({url: src.slice(0, 500), natural: i.naturalWidth, shown: Math.round(r.width)});
+  if (pictures.length < 60 && !/^data:/.test(src)) pictures.push({url: src.slice(0, 500), natural: true_.get(i) || i.naturalWidth, shown: Math.round(r.width)});
 }
 
 /* Text */
-const texts = [], tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-while (tw.nextNode() && texts.length < 2500) { const node = tw.currentNode, el = node.parentElement, t = node.data.replace(/\s+/g, ' ').trim(); if (t.length < 2 || !el || !inside(el) || el.closest('script,style,noscript,template,textarea,svg') || !seen(el)) continue; texts.push({node, el, t, code: !!el.closest('pre,code,kbd,samp,[contenteditable=true]')}); }
+const texts = [], places = [document.body]; for (const e of document.querySelectorAll('*')) if (e.shadowRoot && places.length < 200) places.push(e.shadowRoot);
+for (const place of places) { const tw = document.createTreeWalker(place, NodeFilter.SHOW_TEXT); while (tw.nextNode() && texts.length < 2500) { const node = tw.currentNode, el = node.parentElement, t = node.data.replace(/\s+/g, ' ').trim(); if (t.length < 2 || !el || !inside(el) || el.closest('script,style,noscript,template,textarea,svg') || !seen(el)) continue; texts.push({node, el, t, code: !!el.closest('pre,code,kbd,samp,[contenteditable=true]')}); } }
+if (texts.length) at('words').of = texts.length;
 const all = texts.map(x => x.t).join(' '), common = (all.match(/\b(the|and|you|your|with|for|this|from|our)\b/gi) || []).length, english = /^en/i.test(document.documentElement.lang) || common > Math.max(12, all.length / 120);
-const left = new RegExp(LEFT, 'i'), wrong = new RegExp('\\b(' + MISSPELT + ')\\b', 'i'), twice = /(?:^|\s)(the|a|an|and|of|to|is|for|with|your|our|it|are|be|we|from|at)\s+\1(?=\s|[.,!?;:]|$)/i;
+const left = new RegExp(LEFT, 'i'), wrong = new RegExp('\\b(' + MISSPELT + ')\\b', 'i'), twice = /(?:^|\s)(the|an|and|of|to|is|for|with|your|our|it|are|be|we|from|at)\s+\1(?=\s|[.,!?;:]|$)/i;
 if (roots) { const had = new Set(); for (const x of texts.map(x => ({...x, px: Math.round(parseFloat(getComputedStyle(x.el).fontSize) * 10) / 10})).sort((a, b) => a.px - b.px)) { of('textSize'); if (x.px < 12 && !had.has(x.el) && !x.el.closest('sup,sub')) { had.add(x.el); hit('textSize', x.el, x.px + ' px: “' + short(x.t, 40) + '”'); } } }
+const foot = [];
 for (const x of texts) { if (x.code) continue; let m; const part = m => '“' + short(x.t.slice(Math.max(0, m.index - 20), m.index + m[0].length + 25), 70) + '”';
   if ((m = left.exec(x.t))) hit('leftovers', x.el, part(m));
-  else if (/^(undefined|NaN|null)$/.test(x.t) || (m = /(?:[$€£]|\b(?:hello|hi|dear|welcome|price|total|from|by|for|in|until|only)[:,]?(?: is)?) ?(undefined|NaN)(?=$|[.,!%]|\s+(?:and|or|days?|items?|left)\b)/i.exec(x.t)) || (m = /\bInvalid Date\b/.exec(x.t))) hit('leftovers', x.el, m ? part(m) : '“' + x.t + '”');
+  else if ((/^(undefined|NaN|null)$/.test(x.t) && !x.el.closest('table,dl')) || (m = /(?:[$€£]|\b(?:hello|hi|dear|welcome|price|total)[:,]?(?: is)?) ?(undefined|NaN)(?=$|[.,!%]|\s+(?:and|or|days?|items?|left)\b)/i.exec(x.t)) || (m = /\bInvalid Date\b/.exec(x.t))) hit('leftovers', x.el, m ? part(m) : '“' + x.t + '”');
   else if ((m = /\uFFFD|â€[™œ“”¦]|Ã[©¨¼¶¤±]|&(amp|nbsp|quot|rsquo|lt|gt|#0?39);/.exec(x.t))) hit('letters', x.el, part(m));
   /* A misspelled word that stands alone is a page showing a misspelling. */ if (english && (((m = wrong.exec(x.t)) && x.t.length > m[0].length + 3) || (m = twice.exec(x.t)))) hit('slips', x.el, '“' + m[0].trim() + '” in ' + part(m));
-  const near = x.el.innerText.length < 300 ? x.el.innerText.replace(/\s+/g, ' ') : x.t; if ((m = /(?:©|\(c\)|copyright)[^\d]{0,20}((?:19|20)\d\d)(?:\s*[-–—]\s*((?:19|20)\d\d|present|today))?/i.exec(near))) { of('year'); const y = +(m[2] || m[1]); if (y && y < year - 1 && !at('year').n) hit('year', x.el, '“' + short(m[0], 60) + '”'); }
-}
+  if (x.el.closest('footer,[role=contentinfo]') || x.el.getBoundingClientRect().bottom + scrollY > document.documentElement.scrollHeight * 0.85) foot.push(x); }
+/* The newest year beside a copyright sign at the end of the page. A licence or a photograph has a year of its own. */
+if (foot.length) { let newest = 0, last = null, open = false; for (const x of foot) { const near = (x.el.innerText.length < 300 ? x.el.innerText : x.t).replace(/\s+/g, ' '); if (/licen[sc]e|lizenz|photo|foto|image by|picture by/i.test(x.t)) continue;
+  for (const m of near.matchAll(/(?:©|\(c\)|copyright)[^\d]{0,20}((?:19|20)\d\d)(?:\s*[-\u2010-\u2015\u2212\/]\s*((?:19|20)\d\d|\d\d(?!\d)|\p{L}{3,}))?/giu)) { if (m[2] && /\D/.test(m[2])) open = true; const y = m[2] && !/\D/.test(m[2]) ? +(m[2].length === 2 ? m[1].slice(0, 2) + m[2] : m[2]) : +m[1]; if (y >= newest) { newest = y; last = [x.el, m[0]]; } } }
+  if (last) { of('year'); if (!open && newest < year - 1) hit('year', last[0], '“' + short(last[1], 60) + '”'); } }
 /* Cut off, and one text on top of another */
 const boxes = [], range = document.createRange(), clipped = new Set();
 for (const x of texts.slice(0, 900)) { const s = getComputedStyle(x.el), line = parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.2, hides = /hidden|clip/, e = x.el;
   const box = e.getBoundingClientRect(); /* A link to skip the menu waits out of sight on purpose. */
-  if (!clipped.has(e) && s.animationName === 'none' && !e.title && !/^skip\b/i.test(x.t) && box.right > 0 && box.bottom + scrollY > 0 && cut(box, e.parentElement) && !e.closest('[aria-hidden=true],marquee') && e.clientWidth > 20 && e.clientHeight > 8) { const wide = hides.test(s.overflowX) && e.scrollWidth > e.clientWidth + 4 && s.textOverflow !== 'ellipsis' && !s.textIndent.startsWith('-'), tall = hides.test(s.overflowY) && e.scrollHeight > e.clientHeight + line * 0.6 && (!s.webkitLineClamp || s.webkitLineClamp === 'none'); if (wide || tall) { clipped.add(e); hit('cutText', e, '“' + short(x.t, 70) + '”'); } }
-  if (stays(e) || e.closest('[aria-hidden=true]')) continue; range.selectNodeContents(x.node); for (const r of Array.from(range.getClientRects()).slice(0, 3)) { const b = cut(r, e); if (b) boxes.push({...b, x}); } }
+  if (!clipped.has(e) && s.animationName === 'none' && !e.title && !/^skip\b/i.test(x.t) && box.right > 0 && box.bottom + scrollY > 0 && cut(box, e.parentElement) && !e.closest('[aria-hidden=true],marquee') && e.clientWidth > 20 && e.clientHeight > 8) { range.selectNodeContents(x.node); const own = range.getBoundingClientRect(), wide = hides.test(s.overflowX) && own.right > box.right + 4 && s.textOverflow !== 'ellipsis' && !s.textIndent.startsWith('-'), up = e.parentElement, opens = [e.nextElementSibling, up && up.nextElementSibling, ...(up ? up.children : [])].some(c => c && c !== e && (c.matches('button,summary,a,[role=button],[aria-expanded]') || c.querySelector(':scope > button,:scope > [aria-expanded]'))), tall = !opens && hides.test(s.overflowY) && own.bottom > box.bottom + line * 0.6 && (!s.webkitLineClamp || s.webkitLineClamp === 'none'); if (wide || tall) { clipped.add(e); hit('cutText', e, '“' + short(x.t, 70) + '”'); } }
+  if (stays(e) || e.closest('[aria-hidden=true]')) continue; range.selectNodeContents(x.node); for (const r of Array.from(range.getClientRects()).slice(0, 3)) { const b = cut(r, e); if (!b) continue; const less = (r.height - parseFloat(s.fontSize) * 0.72) / 2; if (less > 0) { b.t = Math.max(b.t, r.top + less); b.b = Math.min(b.b, r.bottom - less); } if (b.b - b.t > 2) boxes.push({...b, x}); } }
 const clear = (el, top) => { for (let e = el; e && e !== top; e = e.parentElement) { const s = getComputedStyle(e); if (s.backgroundImage !== 'none' || !/^(transparent|rgba\(\d+, \d+, \d+, 0\))$/.test(s.backgroundColor)) return false; } return true; };
+/* Asks the page itself what lies at the point where two texts meet, from the top down, until both were met. */
+let looks = 0; const both = (a, b, x, y) => { if (looks++ > 40) return false; const was = scrollY; scrollTo({top: Math.max(0, y + was - innerHeight / 2), behavior: 'instant'}); const under = document.elementsFromPoint(x, y + was - scrollY); scrollTo({top: was, behavior: 'instant'}); let left = [a, b];
+  for (const e of under) { if (left.some(l => l === e || l.contains(e))) { left = left.filter(l => l !== e && !l.contains(e)); if (!left.length) return true; } const s = getComputedStyle(e); if (/^(IMG|VIDEO|CANVAS|IFRAME)$/.test(e.tagName) || s.backgroundImage !== 'none' || !/^(transparent|rgba\(\d+, \d+, \d+, 0(\.[0-4]\d*)?\))$/.test(s.backgroundColor)) return false; } return false; };
 boxes.sort((a, b) => a.t - b.t); const told = new Set();
 for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length && boxes[j].t < boxes[i].b - 4; j++) { const a = boxes[i], b = boxes[j]; if (a.x.el === b.x.el || a.x.el.contains(b.x.el) || b.x.el.contains(a.x.el) || told.has(a.x.el) || told.has(b.x.el)) continue;
   const w = Math.min(a.r, b.r) - Math.max(a.l, b.l), h = Math.min(a.b, b.b) - Math.max(a.t, b.t); if (w < 6 || h < 5 || w * h < 0.35 * Math.min((a.r - a.l) * (a.b - a.t), (b.r - b.l) * (b.b - b.t))) continue;
-  let top = a.x.el; while (top && !top.contains(b.x.el)) top = top.parentElement; if (!clear(a.x.el, top) || !clear(b.x.el, top)) continue; told.add(a.x.el); told.add(b.x.el); hit('overlap', b.x.el, '“' + short(a.x.t, 35) + '” and “' + short(b.x.t, 35) + '”'); }
+  let top = a.x.el; while (top && !top.contains(b.x.el)) top = top.parentElement; if (!clear(a.x.el, top) || !clear(b.x.el, top) || !both(a.x.el, b.x.el, Math.max(a.l, b.l) + w / 2, Math.max(a.t, b.t) + h / 2)) continue; told.add(a.x.el); told.add(b.x.el); hit('overlap', b.x.el, '“' + short(a.x.t, 35) + '” and “' + short(b.x.t, 35) + '”'); }
 /* Comfortable to read */
 const blocks = new Set(); for (const x of texts) { let e = x.el; while (e && getComputedStyle(e).display === 'inline') e = e.parentElement; if (e && !x.code) blocks.add(e); }
-for (const e of blocks) { const t = e.innerText.replace(/\s+/g, ' ').trim(); if (t.length < 200 || e.querySelector('p,li,div,table,ul,br+br')) continue; const s = getComputedStyle(e), size = parseFloat(s.fontSize), line = s.lineHeight === 'normal' ? size * 1.2 : parseFloat(s.lineHeight), rows = Math.max(1, Math.round((e.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom)) / line)), per = Math.round(t.length / rows); of('comfort');
+for (const e of blocks) { const t = e.innerText.replace(/\s+/g, ' ').trim(); if (t.length < 200 || e.querySelector('p,li,div,table,ul,br+br')) continue; const s = getComputedStyle(e); if (/flex|grid/.test(s.display) || s.columnCount !== 'auto' || s.columnWidth !== 'auto' || /hidden|clip/.test(s.overflowY)) continue; const size = parseFloat(s.fontSize), line = s.lineHeight === 'normal' ? size * 1.2 : parseFloat(s.lineHeight), rows = Math.max(1, Math.round((e.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom)) / line)), per = Math.round(t.length / rows); of('comfort');
   if (rows > 1 && per > 110) hit('comfort', e, 'Lines of about ' + per + ' letters: “' + short(t, 40) + '”'); else if (rows > 2 && line / size < 1.15) hit('comfort', e, 'Lines very close together: “' + short(t, 40) + '”'); else if (s.textTransform === 'uppercase' || (t === t.toUpperCase() && t !== t.toLowerCase())) hit('comfort', e, 'A whole paragraph in capitals: “' + short(t, 40) + '”'); else if (s.textAlign === 'justify' && per < 50 && s.hyphens !== 'auto') hit('comfort', e, 'Pulled to both edges in a narrow column: “' + short(t, 40) + '”'); }
 
 /* Links */
-const vague = /^(click here|click|here|read more|learn more|more|more info|this|this page|link|details|view|see more|find out more|continue|go)[\s.…>→»]*$/i, vagueTo = new Map(), test = /^(localhost|127\.|0\.0\.0\.0|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|\.(local|localhost|test|internal|ngrok\.io|ngrok-free\.app)$|^(staging|stage|dev|test|uat)[.-]/i;
+const vague = /^(click here|click|here|read more|learn more|more|more info|this|this page|link|details|view|see more|find out more|continue|go)[\s.…>→»]*$/i, vagueTo = new Map(), local = /^(localhost|127\.|0\.0\.0\.0|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|\.(local|localhost|test|internal|ngrok\.io|ngrok-free\.app)$/i, trial = /^(staging|stage|dev|test|uat)[.-]/i, base2 = h => h.replace(trial, '').split('.').slice(-2).join('.');
 const homes = {'facebook.com': 'Facebook', 'instagram.com': 'Instagram', 'twitter.com': 'X', 'x.com': 'X', 'linkedin.com': 'LinkedIn', 'tiktok.com': 'TikTok', 'youtube.com': 'YouTube', 'pinterest.com': 'Pinterest'};
 for (const a of q('a[href]')) { if (!seen(a)) continue; const raw = a.getAttribute('href').trim(), name = say(a) || 'A link without words'; let u; try { u = new URL(raw, document.baseURI); } catch (e) { continue; }
   if (/^mailto:/i.test(raw)) { of('contacts'); if ((!/^mailto:[^@\s?]+(@|%40)[^@\s?]+\.[a-z]{2,}/i.test(raw) && !/^mailto:\?/i.test(raw)) || /@(example|yourdomain|domain)\.(com|org)/i.test(raw)) hit('contacts', a, '“' + name + '” writes to “' + short(raw.slice(7)) + '”'); continue; }
   if (/^(tel|sms):/i.test(raw)) { of('contacts'); if (raw.replace(/\D/g, '').length < 3 || /555-?01\d\d$|123-?456-?7890|0{7}/.test(raw)) hit('contacts', a, '“' + name + '” calls “' + short(raw.slice(4)) + '”'); continue; }
   if (!/^https?:$/.test(u.protocol)) continue;
-  if (u.hostname !== location.hostname) { if (test.test(u.hostname) && !u.hostname.endsWith('.' + location.hostname.replace(/^(staging|stage|dev|test|uat)[.-]/i, ''))) hit('testLinks', a, '“' + name + '” goes to ' + u.host); else if (test.test(u.hostname) && !test.test(location.hostname)) hit('testLinks', a, '“' + name + '” goes to ' + u.host); const h = homes[u.hostname.replace(/^(www|m)\./, '')]; if (h) { of('social'); if (/^\/*$/.test(u.pathname) && !u.search) hit('social', a, '“' + name + '” opens ' + h + '’s own front page'); } }
+  if (u.hostname !== location.hostname) { /* A name like staging. says something only of this website's own addresses: dev.to is a website. */ if (local.test(u.hostname) || (trial.test(u.hostname) && !trial.test(location.hostname) && base2(u.hostname) === base2(location.hostname))) hit('testLinks', a, '“' + name + '” goes to ' + u.host); const h = homes[u.hostname.replace(/^(www|m)\./, '')]; if (h) { of('social'); if (/^\/*$/.test(u.pathname) && !u.search) hit('social', a, '“' + name + '” opens ' + h + '’s own front page'); } }
   else if (raw.startsWith('#') && u.hash.length > 1) { of('anchors'); let id = u.hash.slice(1); try { id = decodeURIComponent(id); } catch (e) {} if (!/^[!/]|^top$|=/i.test(id) && !document.getElementById(id) && !document.getElementsByName(id).length) hit('anchors', a, '“' + name + '” points to #' + short(id, 30)); }
   if (raw !== '#') { of('linkWords'); if (vague.test(a.innerText.trim()) && !a.getAttribute('aria-label') && !a.getAttribute('aria-labelledby')) { const w = a.innerText.trim().toLowerCase(); if (!vagueTo.has(w)) vagueTo.set(w, []); vagueTo.get(w).push(a); } } }
 for (const [w, list] of vagueTo) if (/^(click|here|this|link)/.test(w) || new Set(list.map(a => a.href)).size > 2) for (const a of list) hit('linkWords', a, '“' + short(a.innerText) + '” to ' + short(new URL(a.href).pathname, 40));
@@ -127,7 +140,7 @@ for (const [w, list] of vagueTo) if (/^(click|here|this|link)/.test(w) || new Se
 /* Forms */
 const fields = q('input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=image]):not([type=reset]),select,textarea').filter(seen), label = f => short(Array.from(f.labels || []).map(l => l.innerText).join(' ') || f.getAttribute('aria-label') || f.placeholder || f.name || 'A field without a name', 40);
 for (const f of q('form')) { const mine = fields.filter(x => x.form === f && !/^(checkbox|radio|search)$/.test(x.type)); if (!mine.length) continue;
-  if (mine.length > 1) { of('required'); const must = mine.filter(x => x.required || x.getAttribute('aria-required') === 'true'), words = f.innerText + mine.map(x => (x.placeholder || '') + (x.getAttribute('aria-label') || '')).join(' '); if (must.length && must.length < mine.length && !/\*|required|optional|obligat|pflicht|requis|facultati|obbligator|opcional/i.test(words)) hit('required', must[0], must.slice(0, 4).map(label).join(', ')); }
+  if (mine.length > 1 && /^(|en|de|fr|es|it|pt|nl)$/.test((document.documentElement.lang || '').toLowerCase().split('-')[0])) { of('required'); const must = mine.filter(x => x.required || x.getAttribute('aria-required') === 'true'), words = f.innerText + mine.map(x => (x.placeholder || '') + (x.getAttribute('aria-label') || '')).join(' ') + Array.from(f.querySelectorAll('label,label *,legend,p,span')).slice(0, 200).map(x => getComputedStyle(x, '::after').content + getComputedStyle(x, '::before').content).filter(c => /[*]/.test(c)).join(' '); if (must.length && must.length < mine.length && !/\*|required|optional|obligat|pflicht|requis|facultati|obbligator|opcional/i.test(words)) hit('required', must[0], must.slice(0, 4).map(label).join(', ')); }
   of('sendSafe'); let to = null; try { to = new URL(f.getAttribute('action') || location.href, document.baseURI); } catch (e) {} if (to && to.protocol === 'http:' && location.protocol === 'https:') hit('sendSafe', f, 'Sends to ' + to.host + ' without encryption'); else if (f.method === 'get' && f.hasAttribute('action') && mine.some(x => x.type === 'password')) hit('sendSafe', f, 'Puts the password in the address'); }
 for (const f of fields) { if (/^(email|password|text|tel)$/.test(f.type)) { of('paste'); if (/return\s+false|preventDefault/.test(f.getAttribute('onpaste') || '')) hit('paste', f, label(f)); }
   if (phone && !/^(checkbox|radio|range|color|file)$/.test(f.type)) { of('phoneZoom'); const px = parseFloat(getComputedStyle(f).fontSize); if (px < 16 && !/maximum-scale\s*=\s*1(\.0*)?\b/.test((document.querySelector('meta[name=viewport]') || {}).content || '')) hit('phoneZoom', f, label(f) + ': ' + Math.round(px * 10) / 10 + ' px'); } }
@@ -143,11 +156,12 @@ const other = /^(en|fr|de|es|it|pt|nl|sv|da|nb|no|fi|pl|cs|ro|hu|tr|id|vi)$/.tes
 const below = innerHeight * 3, icon = document.querySelector('link[rel~=icon]');
 return {url: location.href, title: document.title.trim(), description: meta('description'), canonical: (document.querySelector('link[rel=canonical]') || {}).href || '', lang: document.documentElement.lang || '', other, icon: !!icon, iconUrl: icon ? icon.href : '', shareImage: meta('og:image') || null, badData, english,
   privacy: q('a[href]').some(a => /priva|datenschutz|confidentialit/i.test(a.textContent + ' ' + a.getAttribute('href'))), asks: fields.some(f => /^(email|tel|password)$/.test(f.type) || /e-?mail|phone/i.test(f.name + f.id + (f.placeholder || ''))),
-  blocking: q('head script[src]:not([async]):not([defer]):not([type=module]),head link[rel=stylesheet]:not([media=print]):not([disabled])').length, notLazy: imgs.filter(i => seen(i) && i.loading !== 'lazy' && i.getBoundingClientRect().top + scrollY > below).length, found, pictures};`}`,
+  blocking: q('head script[src]:not([async]):not([defer]):not([type=module]),head link[rel=stylesheet]:not([media=print]):not([disabled])').length, notLazy: imgs.filter(i => seen(i) && i.complete && i.loading !== 'lazy' && i.getBoundingClientRect().top + scrollY > below).length, found, pictures}; })();`}`,
 
   /** How much of the screen the things that stay in place cover, looked at from a grid of points. */
-  covers: String.raw`const names = new Map(); let on = 0, all = 0;
-for (let x = 0.05; x < 1; x += 0.1) for (let y = 0.025; y < 1; y += 0.05) { all++; for (let e = document.elementFromPoint(innerWidth * x, innerHeight * y); e && e !== document.body && e !== document.documentElement; e = e.parentElement) { const s = getComputedStyle(e); const r = e.getBoundingClientRect(); /* A part of the page as tall as the screen that sticks while its story goes on is the page itself, and so is a backdrop without words. */
+  covers: String.raw`const names = new Map(), whole = document.body.innerText.length; let on = 0, all = 0;
+for (let x = 0.05; x < 1; x += 0.1) for (let y = 0.025; y < 1; y += 0.05) { all++; for (let e = document.elementFromPoint(innerWidth * x, innerHeight * y); e && e !== document.body && e !== document.documentElement; e = e.parentElement) { const s = getComputedStyle(e); const r = e.getBoundingClientRect(); /* What holds most of the page, or scrolls by itself, is where the page is read. A menu down the side of a computer's screen leaves the rest free. */ if (e.innerText.length > whole / 2 || (e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(s.overflowY)) || (innerWidth > 900 && r.height > innerHeight * 0.8 && r.width < innerWidth * 0.35)) continue;
+  /* A part of the page as tall as the screen that sticks while its story goes on is the page itself, and so is a backdrop without words. */
   if ((s.position === 'fixed' && (e.innerText.trim() || e.querySelector('button,a,input,img,video,iframe'))) || (s.position === 'sticky' && scrollY > 0 && r.height < innerHeight * 0.6 && Math.abs(r.top - (parseFloat(s.top) || 0)) <= 2)) { on++; const n = (e.getAttribute('aria-label') || e.innerText || e.tagName).replace(/\s+/g, ' ').trim().slice(0, 50); names.set(n, (names.get(n) || 0) + 1); break; } } }
 return {share: on / all, names: [...names].sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0])};`,
   /** How much wider than the window the page is, and the innermost thing that reaches past the edge. */
@@ -172,14 +186,15 @@ while (tw.nextNode() && out.length < 60) { const n = tw.currentNode, e = n.paren
   letters: String.raw`const old = document.getElementById('climb-letters'); if (old) old.remove(); if (hide) { const s = document.createElement('style'); s.id = 'climb-letters'; s.textContent = '*,*::before,*::after{color:transparent!important;-webkit-text-fill-color:transparent!important;text-decoration-color:transparent!important;caret-color:transparent!important;transition:none!important}'; document.head.appendChild(s); } return true;`,
   /**
    * Presses links without an address ("#", nothing, javascript:) and watches whether anything answers: a menu, a scroll, a request, a script that takes the press.
-   * Never one that sounds like leaving, deleting or paying. A page that changes by itself all the time can't be judged, and isn't.
+   * One link each time it is asked, or 'none' when there is no more. Never one without words, or one that sounds like deleting, cancelling or signing out. A page that changes by itself all
+   * the time can't be judged, and isn't. Given `first`.
    */
   press: `${ABOUT}${String.raw`return (async () => { const wait = ms => new Promise(r => setTimeout(r, ms)), nowhere = Array.from(document.querySelectorAll('a[href]')).filter(a => /^(#|javascript:\s*(void\s*\(?\s*0?\s*\)?|\/\/)?\s*;?)?$/i.test(a.getAttribute('href').trim()) && seen(a));
-const name = a => short(a.getAttribute('aria-label') || a.innerText || a.title || 'A link without words'), risky = /delete|remove|log ?out|sign ?out|unsubscribe|\bpay\b|check ?out|place order/i; if (!nowhere.length) return {tried: 0, dead: []};
-let changes = 0; const o = new MutationObserver(l => { changes += l.length; }); o.observe(document, {subtree: true, childList: true, attributes: true, characterData: true}); await wait(500); if (changes) { o.disconnect(); return {tried: 0, dead: []}; }
-const dead = [], asked = () => performance.getEntriesByType('resource').length; let tried = 0;
-for (const a of nowhere.filter(a => !risky.test(name(a))).slice(0, 10)) { changes = 0; let taken = false; const see = e => { taken = e.defaultPrevented; e.preventDefault(); }; addEventListener('click', see); const y = scrollY, before = asked(), at = location.href, focus = document.activeElement; tried++; a.click(); await wait(250); removeEventListener('click', see); if (!taken && !changes && scrollY === y && asked() === before && location.href === at && document.activeElement === focus) dead.push(about(a, '“' + name(a) + '”')); }
-o.disconnect(); return {tried, dead}; })()`}`,
+const name = a => short(a.getAttribute('aria-label') || a.innerText || a.title || 'A link without words'), risky = /delet|remov|clear|reset|empty|cancel|log ?out|sign ?out|unsubscrib|confirm|\bpay\b|lösch|entfern|abmeld|kündig|stornier|supprim|effac|annul|déconnex|borr|elimin|cerrar sesión|apag|exclu|verwijder|usuń|удал|отмен|删除|取消|削除|삭제|취소/i, had = window.__climbPressed || (window.__climbPressed = new WeakSet());
+const a = nowhere.find(x => !had.has(x) && /\p{L}{2}/u.test(name(x)) && name(x) !== 'A link without words' && !risky.test(name(x))); if (!a) return 'none'; had.add(a);
+let changes = 0; const o = new MutationObserver(l => { changes += l.length; }); o.observe(document, {subtree: true, childList: true, attributes: true, characterData: true}); await wait(first ? 500 : 100); if (changes) { o.disconnect(); return 'none'; }
+const asked = () => performance.getEntriesByType('resource').length; let taken = false; const see = e => { taken = e.defaultPrevented; e.preventDefault(); }; addEventListener('click', see); const y = scrollY, before = asked(), at = location.href, focus = document.activeElement; a.click(); await wait(250); removeEventListener('click', see); o.disconnect();
+return {dead: !taken && !changes && scrollY === y && asked() === before && location.href === at && document.activeElement === focus ? about(a, '“' + name(a) + '”') : null}; })()`}`,
 } as const;
 
 const some = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
@@ -188,17 +203,33 @@ const short = (url: string) => { try { const u = new URL(url); return `${u.hostn
 /** A server that turns climbOS away says nothing about the file. */
 const gone = (n?: { status: number }) => !!n && n.status >= 400 && ![401, 403, 429].includes(n.status);
 
-export function craftChecks(x: Craft): Check[] {
-  const out: Check[] = [], home = x.desktop[0], both = [...x.desktop, ...x.phone];
+/** What a page says of itself, held to words of a sensible length and to numbers. A page can change what the scripts here bring back, and all of it goes into a report. */
+const LETTERS = 200;
+const line = (v: unknown, most = LETTERS) => (typeof v === "string" ? cutUnits(v.replace(/\s+/g, " ").trim(), most) : ""), count = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.min(1_000_000, v) : 0), listOf = (v: unknown): unknown[] => (Array.isArray(v) ? v.slice(0, 60) : []);
+const spotOf = (v: unknown): Spot => { const s = (v ?? {}) as Partial<Spot>; return { say: line(s.say), selector: line(s.selector), snippet: line(s.snippet) }; };
+function pageOf(p: CraftPage): CraftPage {
+  const found = Object.fromEntries(Object.entries(p.found && typeof p.found === "object" ? p.found : {}).slice(0, 60).map(([id, f]) => [id, { n: count(f?.n), of: count(f?.of), spots: listOf(f?.spots).slice(0, 8).map(spotOf) }]));
+  return { url: line(p.url, 2000), title: line(p.title, 300), description: line(p.description, 400), canonical: line(p.canonical, 2000), lang: line(p.lang, 35), other: line(p.other, 40), icon: p.icon === true, iconUrl: line(p.iconUrl, 2000), shareImage: line(p.shareImage, 2000) || null, badData: count(p.badData), privacy: p.privacy === true, asks: p.asks === true, english: p.english === true,
+    blocking: count(p.blocking), notLazy: count(p.notLazy), found, pictures: listOf(p.pictures).map((x) => { const i = (x ?? {}) as Partial<CraftPage["pictures"][number]>; return { url: line(i.url, 500), natural: count(i.natural), shown: count(i.shown) }; }) };
+}
+const held = (x: Craft): Craft => ({ ...x, desktop: x.desktop.map(pageOf), phone: x.phone.map(pageOf), ...(x.over ? { over: { looked: count(x.over.looked), faint: listOf(x.over.faint).slice(0, 30).map(spotOf) } } : {}), ...(x.widths ? { widths: x.widths.map((w) => ({ width: w.width, over: count(w.over), spot: w.spot ? spotOf(w.spot) : null })) } : {}),
+  ...(x.covers ? { covers: x.covers.map((c) => ({ device: c.device, share: Math.min(1, count(c.share)), names: listOf(c.names).slice(0, 3).map((n) => line(n, 60)) })) } : {}), ...(x.dark ? { dark: { light: count(x.dark.light), faint: count(x.dark.faint), of: count(x.dark.of), examples: listOf(x.dark.examples).slice(0, 8).map((e) => line(e)) } } : {}),
+  ...(x.still ? { still: { n: count(x.still.n), names: listOf(x.still.names).slice(0, 6).map((n) => line(n, 60)) } } : {}), ...(x.pressed ? { pressed: { tried: count(x.pressed.tried), dead: listOf(x.pressed.dead).slice(0, 10).map(spotOf) } } : {}) });
+
+export function craftChecks(from: Craft): Check[] {
+  const x = held(from), out: Check[] = [], home = x.desktop[0], both = [...x.desktop, ...x.phone];
   if (!home) return out;
   const add = (id: string, area: CheckArea, title: string, result: CheckResult, detail: string, examples: string[] = [], places: Place[] = []) => out.push({ id, area, title, result, detail, examples: result === "pass" ? [] : [...new Set(examples)].slice(0, 8), weight: 0, ...(places.length && result !== "pass" ? { places: places.slice(0, 8) } : {}) });
   const at = (s: Spot): Place => ({ page: home.url, selector: s.selector, snippet: s.snippet });
+  /** Whether any text was read at all. Nothing is said of words nobody saw. */
+  const read = both.some((p) => (p.found.words?.of ?? 0) > 0);
   /** One kind of fault over all pages. What stands in a menu or footer is on every page and is told once. Without `always`, nothing is said when there was nothing to look at. */
   const over = (id: string, area: CheckArea, title: string, bad: "warning" | "fail", good: string, say: (n: number) => string, always = false, pages = both) => {
     const all = pages.flatMap((p) => (p.found[id] ? [{ page: p.url, ...p.found[id]! }] : [])), once = new Map<string, Place>();
-    for (const f of all) for (const s of f.spots) if (!once.has(s.say)) once.set(s.say, { page: f.page, selector: s.selector, snippet: s.snippet });
+    // A picture is told once, whatever its size on each screen.
+    const same = new Set<string>(); for (const f of all) for (const s of f.spots) { const k = /^(sharp|stretched|phoneZoom)$/.test(id) ? s.say.replace(/: [^:]*$/, "") : s.say; if (!same.has(k)) { same.add(k); once.set(s.say, { page: f.page, selector: s.selector, snippet: s.snippet }); } }
     const n = once.size + Math.max(0, ...all.map((f) => f.n - f.spots.length));
-    if (n || always || all.some((f) => f.of)) add(id, area, title, n ? bad : "pass", n ? say(n) : good, [...once.keys()], [...once.values()]);
+    if (n || (always && read) || all.some((f) => f.of)) add(id, area, title, n ? bad : "pass", n ? say(n) : good, [...once.keys()], [...once.values()]);
   };
 
   over("pictures", "design", "Pictures that load", "fail", "Every picture on the pages loads.", (n) => `${some(n, "picture")} ${n === 1 ? "doesn’t" : "don’t"} load, so people see an empty space or a broken sign.`);
@@ -238,7 +269,7 @@ export function craftChecks(x: Craft): Check[] {
   over("testLinks", "links", "Links to a test site", "fail", "No link goes to a test site.", (n) => `${some(n, "link")} ${n === 1 ? "goes" : "go"} to a test site or somebody’s own computer.`, true);
   over("contacts", "links", "Email and phone links", "fail", "Email and phone links are complete.", (n) => `${some(n, "email or phone link")} ${n === 1 ? "has" : "have"} no real address or number.`);
   over("social", "links", "Links to social media", "warning", "Links to social media go to a page of their own.", (n) => `${some(n, "link")} ${n === 1 ? "opens" : "open"} the network’s front page, not the business’s own.`);
-  const lost = [...new Map(x.files.filter((f) => gone(f) && !/favicon|\.map(\?|$)/.test(f.url)).map((f) => [f.url, f])).values()];
+  const lost = [...new Map(x.files.filter((f) => gone(f) && f.kind !== "document" && !/favicon|\.map(\?|$)/.test(f.url)).map((f) => [f.url, f])).values()];
   if (x.files.length) add("files", "links", "Files that are missing", lost.some((f) => /script|stylesheet/.test(f.kind)) ? "fail" : lost.length ? "warning" : "pass", lost.length ? `${some(lost.length, "file")} the pages ask for ${lost.length === 1 ? "isn’t" : "aren’t"} there.` : "Every file the pages ask for is there.", lost.map((f) => `${f.status}: ${short(f.url)}`));
   if (x.missing) { const { status, home: back } = x.missing, right = status === 404 || status === 410; add("notFound", "links", "A page that doesn’t exist", right && back ? "pass" : "warning", right ? (back ? "A wrong address gets a “not found” page with a way back." : "A wrong address gets a “not found” page without a link back to the site.") : status < 400 ? "A wrong address is answered as if the page existed, so search engines may list pages that aren’t there." : `A wrong address gets error ${status} instead of “not found”.`); }
 
@@ -253,8 +284,8 @@ export function craftChecks(x: Craft): Check[] {
   const pages = [...new Map(x.desktop.map((p) => [p.canonical && sameSite(p.canonical, p.url) ? p.canonical : p.url, p])).values()];
   const same = (of: (p: CraftPage) => string) => { const by = new Map<string, CraftPage[]>(); for (const p of pages) if (of(p)) by.set(of(p).toLowerCase(), [...(by.get(of(p).toLowerCase()) ?? []), p]); return [...by.values()].filter((l) => l.length > 1); };
   if (pages.length > 1) { const t = same((p) => p.title), d = same((p) => p.description), n = (l: CraftPage[][]) => l.reduce((a, b) => a + b.length, 0); add("sameTitles", "search", "A title for each page", t.length || d.length ? "warning" : "pass", t.length || d.length ? `${[t.length ? `${n(t)} pages share a title` : "", d.length ? `${n(d)} pages share a description` : ""].filter(Boolean).join(", and ")}, so they look the same in search results.` : "Every page has its own title and description.", [...t.flatMap((l) => l.map((p) => `“${p.title.slice(0, 50)}”: ${short(p.url)}`)), ...d.flatMap((l) => l.map((p) => `“${p.description.slice(0, 50)}”: ${short(p.url)}`))]); }
-  const long = x.desktop.filter((p) => p.title.length > 70), brief = x.desktop.filter((p) => p.title && p.title.length < 5);
-  if (x.desktop.some((p) => p.title)) add("titleLength", "search", "Length of titles", long.length || brief.length ? "warning" : "pass", long.length || brief.length ? `${[long.length ? `${some(long.length, "title")} ${long.length === 1 ? "is" : "are"} so long that search results may cut ${long.length === 1 ? "it" : "them"} off` : "", brief.length ? `${some(brief.length, "title")} ${brief.length === 1 ? "says" : "say"} very little` : ""].filter(Boolean).join(", and ")}.` : "Titles have a good length for search results.", [...long, ...brief].map((p) => `${some(p.title.length, "letter")}: “${p.title.slice(0, 80)}”`));
+  const long = x.desktop.filter((p) => p.title.length > 70);
+  if (x.desktop.some((p) => p.title)) add("titleLength", "search", "Length of titles", long.length ? "warning" : "pass", long.length ? `${some(long.length, "title")} ${long.length === 1 ? "is" : "are"} so long that search results may cut ${long.length === 1 ? "it" : "them"} off.` : "No title is so long that search results would cut it off.", long.map((p) => `${some(p.title.length, "letter")}: “${p.title.slice(0, 80)}”`));
   const path = (u: string) => { try { return new URL(u).pathname; } catch { return ""; } }, away = x.desktop.filter((p) => p.canonical && !sameSite(p.canonical, p.url)), toHome = x.desktop.slice(1).filter((p) => p.canonical && !away.includes(p) && path(p.canonical) === "/" && path(p.url) !== "/");
   if (x.desktop.some((p) => p.canonical)) add("canonical", "search", "The address search engines should list", away.length ? "fail" : toHome.length ? "warning" : "pass", away.length ? `${some(away.length, "page")} ${away.length === 1 ? "tells" : "tell"} search engines to list another website instead.` : toHome.length ? `${some(toHome.length, "page")} ${toHome.length === 1 ? "tells" : "tell"} search engines to list the home page instead.` : "Pages name an address on this site.", [...away, ...toHome].map((p) => `${short(p.url)} names ${short(p.canonical)}`));
   add("shareImage", "search", "Picture when shared", !home.shareImage ? "warning" : gone(share) ? "fail" : "pass", !home.shareImage ? "The home page names no picture for links shared in messages and on social media." : gone(share) ? "The picture named for shared links isn’t there." : "Shared links to the home page have a picture.", gone(share) ? [share!.url] : []);
@@ -289,13 +320,14 @@ const LAYOUT = ["stretched", "overlap", "cutText", "comfort", "letters", "year"]
 /** An email's links and pictures as they stand in its own code. The page people are shown has other addresses, and no pictures from elsewhere. */
 export type MailParts = { links: { href: string; text: string }[]; pictures: { src: string; alt: string | null }[] };
 /** The small faults of an email's own page. Its links are read and never opened, since that could unsubscribe someone or count as a click. */
-export function mailCraft(desktop: CraftPage, phone: CraftPage | null, { links, pictures }: MailParts): Check[] {
+export function mailCraft(wide: CraftPage, narrow: CraftPage | null, { links, pictures }: MailParts): Check[] {
+  const desktop = pageOf(wide), phone = narrow && pageOf(narrow);
   const both = [desktop, ...(phone ? [phone] : [])], sum = (id: string) => { const all = both.flatMap((p) => p.found[id] ?? []); return { n: Math.max(0, ...all.map((f) => f.n)), of: Math.max(0, ...all.map((f) => f.of)), spots: all.flatMap((f) => f.spots) }; };
   const tiny = sum("textSize"), bare = pictures.filter((p) => p.alt === null), out: Check[] = [], say = (id: string, title: string, result: CheckResult, detail: string, spots: Spot[]) => out.push({ id, area: "accessibility", title, result, detail, examples: result === "pass" ? [] : [...new Set(spots.map((s) => s.say))].slice(0, 8), weight: 0 });
   if (tiny.of) say("textSize", "Text size", tiny.n ? "warning" : "pass", tiny.n ? `Some text is as small as ${Math.min(...tiny.spots.map((s) => parseFloat(s.say)))} pixels. Under 12 is hard to read for many people.` : "No text is under 12 pixels.", tiny.spots);
   const plain = (examples: string[]) => examples.map((e) => ({ say: e, selector: "", snippet: "" })), named = (l: { text: string }) => `“${l.text.trim().slice(0, 50) || "A link without words"}”`;
   if (pictures.length) say("alt", "Image descriptions", bare.length ? "warning" : "pass", bare.length ? `${some(bare.length, "picture")} ${bare.length === 1 ? "has" : "have"} no description. Many mail apps hide pictures at first and show the description instead.` : "Every picture has a description, or is marked as decoration.", plain(bare.map((p) => p.src.split(/[?#]/)[0]!.split("/").pop()!.slice(-50) || "A picture")));
-  const vague = links.filter((l) => /^(click here|click|here|this|link)[\s.…>→»]*$/i.test(l.text.trim())), test = links.filter((l) => /^https?:\/\/(localhost|127\.|10\.|192\.168\.|(staging|stage|dev|test|uat)[.-]|[^/]*\.(local|localhost|test|ngrok\.io|ngrok-free\.app)([:/]|$))/i.test(l.href)), empty = links.filter((l) => /^(#|javascript:.*)?$/i.test(l.href.trim()));
+  const vague = links.filter((l) => /^(click here|click|here|this|link)[\s.…>→»]*$/i.test(l.text.trim())), test = links.filter((l) => /^https?:\/\/(localhost|127\.|10\.|192\.168\.|(staging|stage|uat)[.-]|[^/]*\.(local|localhost|test|ngrok\.io|ngrok-free\.app)([:/]|$))/i.test(l.href)), empty = links.filter((l) => /^(#|javascript:.*)?$/i.test(l.href.trim()));
   const direct = links.filter((l) => /^(mailto|tel|sms):/i.test(l.href)), wrong = direct.filter((l) => (/^mailto:/i.test(l.href) ? !/^mailto:([^@\s?]+(@|%40)[^@\s?]+\.[a-z]{2,}|\?|.*(\{\{|\*\||%%))/i.test(l.href) : !/\{\{|\*\||%%/.test(l.href) && l.href.replace(/\D/g, "").length < 3));
   if (links.length) { say("linkWords", "Links that say where they go", vague.length ? "warning" : "pass", vague.length ? `${some(vague.length, "link")} only ${vague.length === 1 ? "says" : "say"} something like “Click here”. Screen readers can list links without the text around them.` : "Links say where they go.", plain(vague.map(named)));
     say("testLinks", "Links to a test site", test.length ? "fail" : "pass", test.length ? `${some(test.length, "link")} ${test.length === 1 ? "goes" : "go"} to a test site or somebody’s own computer.` : "No link goes to a test site.", plain(test.map((l) => `${named(l)} goes to ${short(l.href)}`)));
@@ -315,7 +347,7 @@ export function wordCraft(texts: string[], blanks: boolean): Check[] {
 }
 
 /** Which of those faults a report shows among its problems: worst first, without one a problem of its own already tells. */
-export const toldFaults = (checks: Check[], told: (string | null | undefined)[] = []): Check[] => (["fail", "warning"] as const).flatMap((r) => TELL.flatMap((id) => checks.filter((c) => c.id === id && c.result === r && !told.includes(id))));
+export const toldFaults = (checks: Check[], told: (string | null | undefined)[] = []): Check[] => (["fail", "warning"] as const).flatMap((r) => TELL.flatMap((id) => checks.filter((c) => c.id === id && isFault(c) && c.result === r && !told.includes(id))));
 /** Faults anyone would want to know of, each by its name as a problem. The report's writer is told of them, though none counts in the grade. */
 export const FAULTS: Readonly<Record<string, string>> = {
   pictures: "Pictures don’t load", leftovers: "Filler text or blanks left in", overlap: "Text lies on top of text", deadControls: "Links do nothing", contacts: "Email or phone links are broken", files: "Files are missing", sound: "Sound starts by itself", sendSafe: "A form isn’t safe",
@@ -323,3 +355,5 @@ export const FAULTS: Readonly<Record<string, string>> = {
   textSize: "Text is very small", cutText: "Text is cut off", langRight: "The wrong language is named", letters: "Letters are broken", slips: "Words are misspelled", year: "The footer shows an old year", social: "Social links miss your page",
 };
 export const TELL: readonly string[] = Object.keys(FAULTS);
+/** A document has a check of its pictures too, and it says something else. */
+export const isFault = (c: Check) => Object.hasOwn(FAULTS, c.id) && (c.id !== "pictures" || c.area === "design");
