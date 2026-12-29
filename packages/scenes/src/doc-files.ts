@@ -1,5 +1,5 @@
 // What the runner hands a scene for a document, read back with the same distrust as the file it came from.
-import { cutText, fitDoc, KINDS, MOST_SHEETS, readDoc, textDoc, visible, words, type Doc, type DocBlock, type DocFacts, type DocSheet, type Subject } from "@climbos/engine";
+import { cutText, fitDoc, KINDS, MOST_SHEETS, readDoc, sayDoc, textDoc, visible, words, type Doc, type DocBlock, type DocFacts, type DocSheet, type Subject } from "@climbos/engine";
 import type { SceneFile } from "./index.ts";
 import { PAGE_PICTURE } from "./page.ts";
 import { shown } from "./picture.ts";
@@ -23,10 +23,11 @@ function json(files: SceneFile[], from: string, name: string): unknown {
   try { return JSON.parse(new TextDecoder().decode(file.bytes)); } catch { return null; }
 }
 
-/** The words and pictures of a PowerPoint or Word file. A picture that didn't come or can't be shown says so in its place. Null when there is nothing to show. */
-export function docOf(files: SceneFile[], from: string): Doc | null {
-  const doc = fitDoc(json(files, from, "doc.json"));
-  if (!doc) return null;
+/** The words and pictures of a PowerPoint or Word file, each text as `say` says it when one reader gets their own. A picture that didn't come or can't be shown says so in its place. Null when there is nothing to show. */
+export function docOf(files: SceneFile[], from: string, say?: (text: string) => string): Doc | null {
+  const held = fitDoc(json(files, from, "doc.json"));
+  if (!held) return null;
+  const doc = say ? sayDoc(held, say) : held;
   let hidden = doc.hidden;
   const there = (block: DocBlock): DocBlock => {
     if (block.t !== "pic" || files.some((f) => f.name === block.name && f.from === from && shown(f))) return block;
@@ -59,13 +60,13 @@ function sheetFacts({ title, blocks }: DocSheet): DocFacts["sheets"][number] {
   return { title, words: words(text), text: cut(text), smallest: null };
 }
 
-/** What the free checks read of a document. Null when nobody could see any of it, and for a subject that is no document. */
-export function docFacts(subject: Subject, files: SceneFile[]): DocFacts | null {
+/** What the free checks read of a document. Null when nobody could see any of it, and for a subject that is no document. `say` as in docOf. */
+export function docFacts(subject: Subject, files: SceneFile[], say?: (text: string) => string): DocFacts | null {
   const kind = KINDS[subject.type]?.scene;
   if (kind !== "slides" && kind !== "paper") return null;
   const { file, drawn } = readDoc(subject);
   if (!file || !drawn) {
-    const doc = file ? docOf(files, file.name) : textDoc(subject.text ?? "");
+    const doc = file ? docOf(files, file.name, say) : textDoc(subject.text ?? "");
     return doc?.sheets.some((s) => visible(s.title) || s.blocks.some((b) => b.t === "pic" || wordsIn(b).some(visible))) ? { drawn: false, total: doc.total, shown: doc.sheets.length, scanned: false, embedded: doc.embedded, hidden: doc.hidden, ...(doc.lost ? { lost: doc.lost } : {}), ...(doc.trimmed ? { trimmed: true as const } : {}), ...(doc.unread ? { unread: doc.unread } : {}), ...(doc.edges ? { edges: doc.edges } : {}), sheets: doc.sheets.map(sheetFacts) } : null;
   }
   const facts = (total: number, sheets: DocFacts["sheets"], scanned: boolean): DocFacts => ({ drawn: true, total, shown: sheets.length, scanned, embedded: 0, hidden: 0, sheets });

@@ -12,7 +12,7 @@ aside [aria-current]{background:#eef1f5;color:#1d1f23}
 const PHONE = ".sheet:not(:has(>.drawn)){padding:20px 18px}\n";
 
 /** A proposal or a short document, one page after another, with its contents. `sheets` are pages that are ready, drawn in place of what the subject holds. */
-export const paperScene = (subject: Subject, files: SceneFile[], device: Device, sheets?: DocSheet[]): Scene => sheetsScene(subject, files, {
+export const paperScene = (subject: Subject, files: SceneFile[], device: Device, sheets?: DocSheet[], say?: (text: string) => string): Scene => sheetsScene(subject, files, {
   noun: "page", thing: "document", at: (n) => (n === 1 ? PAPER.first : `${PAPER.page}${n}`), list: PAPER.contents, listName: "Contents", previous: "Previous page", next: "Next page",
   phone: device === "phone", beside: device === "desktop", css: device === "phone" ? CSS + PHONE : CSS,
-}, sheets);
+}, sheets, say);

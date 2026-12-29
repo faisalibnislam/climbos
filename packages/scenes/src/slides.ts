@@ -14,7 +14,7 @@ main:not(.done,.list){padding:0}
 const PHONE = ".sheet:not(:has(>.drawn)){margin:12px;padding:20px 18px}\n";
 
 /** A deck, one slide to a page, with a slide list and an end. */
-export const slidesScene = (subject: Subject, files: SceneFile[], device: Device): Scene => sheetsScene(subject, files, {
+export const slidesScene = (subject: Subject, files: SceneFile[], device: Device, say?: (text: string) => string): Scene => sheetsScene(subject, files, {
   noun: "slide", thing: "deck", at: (n) => (n === 1 ? DECK.first : `${DECK.slide}${n}`), list: DECK.all, listName: "All slides", previous: "Previous", next: "Next",
   end: { path: DECK.end, says: "End of the deck", back: "Back to the first slide" }, phone: device === "phone", beside: false, css: device === "phone" ? CSS + PHONE : CSS,
-});
+}, undefined, say);
