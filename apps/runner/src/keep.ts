@@ -27,6 +27,7 @@ export type KeepState = {
   /** About how many seconds are left. Null until one page is there to go by. */ left: number | null;
   pages: KeptPage[]; /** The website asked for proof of a person, so climbOS stopped there. */ asked: boolean; /** Addresses the person wanted that didn't open. */ missed: string[]; problem: string | null;
 };
+/** The website asked for proof of a person, or refused a page. */
 class Asked extends Error {}
 /** The same on both sides of the page, so an address inside a style is read the same way everywhere. */
 const cssPlaces = new Function(`return ${CSS_PLACES}`)() as (css: string, base: string, place: (url: string) => string) => string;
@@ -83,7 +84,7 @@ export class Keeper {
       const host = new URL(this.url).hostname.replace(/^www\./, ""), n = this.pages.length;
       if (n >= LEAST_COPIED) { this.stage = "ready"; return; }
       this.stage = "failed";
-      this.problem = `${host} asked for proof of a person${n ? ` after ${n === 1 ? "one page" : `${n} pages`}` : ""}, so climbOS stopped there. A copy needs at least ${LEAST_COPIED} pages. Ask whoever runs the website to let climbOS in, then try again.`;
+      this.problem = `${host} asked for proof of a person or turned climbOS away${n ? ` after ${n === 1 ? "one page" : `${n} pages`}` : ""}, so climbOS stopped there. A copy needs at least ${LEAST_COPIED} pages. Ask whoever runs the website to let climbOS in, then try again.`;
     } finally { await Promise.allSettled([desktop.close(), phone.close()]); }
   }
 

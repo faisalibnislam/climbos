@@ -50,7 +50,8 @@ export const CAPTURE = String.raw`async ([mark, shots, NOTHING]) => {
     const at = document.elementFromPoint(innerWidth / 2, innerHeight / 2), front = !!at && (e === at || e.contains(at) || (e.getRootNode() !== document && e.getRootNode().host.contains(at)));
     if ((wide * high > view * 0.4 && front) || (dialog && wide * high > view * 0.08) || asks) over.add(e);
   }
-  const locked = over.size > 0;
+  // A page is often held still while something lies over it.
+  const locked = over.size ? [document.body, document.documentElement].filter((e) => { const s = getComputedStyle(e); return /hidden|clip/.test(s.overflowY) || s.position === 'fixed'; }) : [];
 
   const VOID = { 'http-equiv': 1, srcset: 1, sizes: 1, loading: 1, integrity: 1, nonce: 1, crossorigin: 1, referrerpolicy: 1, ping: 1, target: 1, download: 1, autofocus: 1, formaction: 1, formmethod: 1, formtarget: 1, srcdoc: 1, autoplay: 1, controls: 1, poster: 1, fetchpriority: 1, imagesrcset: 1, is: 1 };
   const GONE = /^(script|noscript|template|base|object|embed|applet|param|source|track|frame|frameset|portal|animate|set|animatetransform|animatemotion)$/i;
@@ -129,7 +130,7 @@ export const CAPTURE = String.raw`async ([mark, shots, NOTHING]) => {
       el.append(t);
     }
     for (const c of node.childNodes) { const x = copyOf(c); if (x) el.append(x); }
-    if (locked && (node === document.body || node === document.documentElement)) el.setAttribute('style', (el.getAttribute('style') || '') + ';overflow:visible!important;position:static!important;height:auto!important');
+    if (locked.includes(node)) el.setAttribute('style', (el.getAttribute('style') || '') + ';overflow:visible!important;position:static!important;height:auto!important');
     return el;
   };
   const quiet = document.implementation.createHTMLDocument('');
@@ -144,7 +145,7 @@ export const CAPTURE = String.raw`async ([mark, shots, NOTHING]) => {
   for (const sheet of document.adoptedStyleSheets || []) { const s = quiet.createElement('style'); s.textContent = css(rulesOf(sheet) || ''); head.append(s); }
   // The picture of the page that is taken next shows it as it is in the copy.
   for (const e of over) e.style.setProperty('display', 'none', 'important');
-  if (locked) for (const e of [document.body, document.documentElement]) e.style.setProperty('overflow', 'visible', 'important');
+  for (const e of locked) e.style.setProperty('overflow', 'visible', 'important');
   const set = quiet.createElement('meta'); set.setAttribute('charset', 'utf-8'); head.prepend(set);
   return { html: (document.compatMode === 'CSS1Compat' ? '<!DOCTYPE html>' : '') + html.outerHTML, needs, sheets, inline, closed: over.size };
 }`;

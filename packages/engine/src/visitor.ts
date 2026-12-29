@@ -41,8 +41,6 @@ export class Patience {
     this.annoyed += Math.max(0, cost - this.perStep);
     this.left = Math.max(0, this.left - cost);
   }
-  /** For what someone did about something that isn't there. */
-  spare() {}
   private waited(loadSeconds: number) { return loadSeconds > 3 ? Math.min((this.annoyance * (loadSeconds - 3)) / 4, this.annoyance * 2) : 0; }
   /** Only a wait, for a website that was opened from somewhere else: what they did there was paid for there. */
   wait(loadSeconds: number) { const cost = this.waited(loadSeconds); this.annoyed += cost; this.left = Math.max(0, this.left - cost); }
@@ -378,9 +376,8 @@ export async function playVisit(start: Visit, t: VisitTools): Promise<Visit> {
       visit.steps.push(step);
       const failed = (heard ? silent && !still && !missed : step.nothingHappened) || events.loadError !== null;
       // What isn't there costs nobody anything. The limit on steps still ends a visit that never leaves it.
-      if (missed) patience.spare();
-      else if (!sites) patience.spend(act.mood, failed, loaded && !copy ? load : 0);
-      else {
+      if (!sites && !missed) patience.spend(act.mood, failed, loaded && !copy ? load : 0);
+      else if (sites) {
         // What they did is paid for where they did it, and the wait for another website by the patience for that one.
         const from = here, spent = patience;
         arriveAt(page);

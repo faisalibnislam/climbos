@@ -90,7 +90,7 @@ function SaveCopy({ url, host, going, track, onClose, onKept }: { url: string; h
     } finally { setSending(null); }
   });
   const stage = !copy ? "start" : sending !== null ? "sending" : (look?.stage ?? "saving"), kept = pages.length - out.size, notes = <>
-    {look?.asked && look.stage === "ready" && <Notice tone="amber" text={`${host} asked for proof of a person, so climbOS stopped there. ${plural(pages.length, "page")} ${pages.length === 1 ? "is" : "are"} enough for a copy.`} />}
+    {look?.asked && look.stage === "ready" && <Notice tone="amber" text={`${host} asked for proof of a person or turned climbOS away, so climbOS stopped there. ${plural(pages.length, "page")} ${pages.length === 1 ? "is" : "are"} enough for a copy.`} />}
     {look && look.stage === "ready" && look.missed.length > 0 && <Notice tone="amber" text={`${look.missed.length === 1 ? "This page" : "These pages"} didn’t open: ${look.missed.map((u) => { try { return new URL(u).pathname; } catch { return u; } }).join(", ")}.`} />}
   </>;
   const footer = {

@@ -63,7 +63,7 @@ describe("saving one", () => {
     sessionStorage.setItem("climbos-copy", JSON.stringify({ copy: "k1", host: "shop.example", team: "t1" }));
     at.answer = async (a) => (a.do === "look" ? { stage: "ready", now: null, done: 3, most: 25, left: null, pages: [0, 1, 2].slice(a.have as number).map((x) => page(x)), asked: true, missed: ["https://shop.example/jobs"], problem: null, sending: null } : null);
     await show(); await click("button", "Show the copy…"); await pass(10);
-    expect(said()).toContain("shop.example asked for proof of a person, so climbOS stopped there. 3 pages are enough for a copy.");
+    expect(said()).toContain("shop.example asked for proof of a person or turned climbOS away, so climbOS stopped there. 3 pages are enough for a copy.");
     expect(said()).toContain("This page didn’t open: /jobs.");
   });
   test("opens by itself for a test that a check for robots ended", async () => { wanted.now = true; await show(); expect(said()).toContain("Save a copy of shop.example"); });
