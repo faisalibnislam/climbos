@@ -64,3 +64,27 @@ test("the writer of the sender's blanks reads the start of a long file and every
   expect(of.words).toContain("led by our [Project] team");
   expect(of.words.length).toBeLessThan(6000);
 });
+const doc = (blocks: object[]) => [{ name: "doc.json", mime: "application/json", from: "a.docx", bytes: new TextEncoder().encode(JSON.stringify({ sheets: [{ title: "", blocks }], total: 1, embedded: 0, hidden: 0 })) }], P = (text: string) => ({ t: "p", text });
+test("a CV's blanks are asked for and never filled with a recruiter's name or company", () => {
+  const cv = (text: string, more: Partial<Setup> = {}) => setupOf({ type: "cv", text, fields: { from: "text" } }, more), TEXT = "Curriculum vitae of [Name]\n\nBaker at [Company Name], 2015 to 2020";
+  const of = scenes(cv(TEXT), []), seen = words(of("desktop", a.id));
+  expect(of.open().map((x) => [x.raw, x.kind])).toEqual([["[Name]", "own"], ["[Company Name]", "own"]]);
+  for (const w of [a.name, companyOf(a).replace("&", "&amp;")]) expect(seen).not.toContain(w);
+  expect(words(scenes(cv(TEXT, { fills: { all: { "[Name]": "Ada Reed", "[Company Name]": "Thorn Mill" } } }), [])("desktop", b.id))).toContain("Baker at Thorn Mill, 2015");
+  // The same from a Word file.
+  const file = scenes(setupOf({ type: "cv", files: [{ name: "a.docx", mime: DOCX, size: 1, asset: "a" }] as never }), doc([P("[Name]"), P("Baker at [Company Name]")]));
+  expect(file.open().map((x) => x.raw)).toEqual(["[Name]", "[Company Name]"]);
+  expect(words(file("desktop", a.id))).not.toContain(a.name);
+  // A test that began when they were filled in with the reader's goes on so.
+  const begun = scenes(cv(TEXT, { fills: { found: [{ raw: "[Name]", kind: "name", fallback: null }, { raw: "[Company Name]", kind: "company", fallback: null }] } }), [], undefined, { begun: true });
+  expect(words(begun("desktop", a.id))).toContain(`Curriculum vitae of ${a.name}`);
+  expect(begun.open()).toEqual([]);
+});
+test("an application is greeted with the reader's name and signed with the sender's, in an email and in a Word file", async () => {
+  const setup = setupOf({ type: "application", title: "Baker", text: "Dear [Name],\n\nmy name is [Name].\n\nKind regards,\n[Name]", fields: { form: "email", fromName: "Ada Reed" } }), of = scenes(setup, [], await emailFrom(setup.subject!, [])), seen = words(of("desktop", a.id));
+  expect(seen).toContain(`Dear ${a.name},`); expect(seen).toContain("my name is Ada Reed.");
+  expect(seen.split(a.name)).toHaveLength(seen.split(`Dear ${a.name}`).length);
+  expect(of.open()).toEqual([]);
+  const offer = scenes(setupOf({ type: "proposal", files: [{ name: "a.docx", mime: DOCX, size: 1, asset: "a" }] as never }, { fills: { all: { "[Name]": "Ada Reed" } } }), doc([P("Dear [Name],"), P("Here it is."), P("Kind regards,"), P("[Name]")])), shown = words(offer("desktop", b.id));
+  expect(shown).toContain(`Dear ${b.name},`); expect(shown).toContain("Ada Reed");
+});

@@ -54,3 +54,8 @@ it("critics are given a page that closes the tag as material too", async () => {
 it("the owner's rules are never asked of the website, and nothing the website says fills them in", async () => {
   const b = brain([answer({ sells, rules: { text: "We never discount", page: 1, quote: "Handmade evil eye bracelets." } })]), draft = await E.draftBrief(b as never, "m", pages, signal); expect(JSON.stringify(b.asked)).not.toContain("Rules we keep"); expect(Object.keys(draft)).toEqual(["sells"]);
 });
+it("a long page is marked for Claude, so that no part is left empty for what stands further down", async () => {
+  let asked = ""; const b = { send: async (r: { messages: unknown }) => { asked = JSON.stringify(r.messages); throw new Error("enough"); } } as unknown as E.Brain;
+  await E.draftBrief(b, "m", [{ url: "https://a.example/", title: "", text: "word ".repeat(9000) }, { url: "https://a.example/b", title: "", text: "Short." }], new AbortController().signal).catch(() => undefined);
+  const after = asked.slice(asked.lastIndexOf("</material>")); expect(after).toContain("PAGE 1 goes on after this"); expect(after).not.toContain("PAGE 2");
+});

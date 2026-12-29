@@ -18,7 +18,7 @@ describe("splitting into voices", () => {
   });
   it("takes the rows of a table, without the columns that say who wrote", () => {
     const t = 'Date,Name,Email,Rating,Review\n2026-01-02,Ann Smith,ann@x.test,5,"Warm, light\n\nand ""soft"""\n2026-01-03,Bo Lee,bo@x.test,2,Zip broke\n';
-    expect(split(t, true)).toEqual({ by: "rows", voices: ['(Rating) 5\n(Review) Warm, light\n\nand "soft"', "(Rating) 2\n(Review) Zip broke"] });
+    expect(split(t, true)).toEqual({ by: "rows", columns: ["Date", "Name", "Email"], voices: ['(Rating) 5\n(Review) Warm, light\n\nand "soft"', "(Rating) 2\n(Review) Zip broke"] });
     expect(split(t).by).toBe("rows");
   });
   it("knows a survey by its questions, and other marks between the cells", () => {

@@ -62,3 +62,7 @@ test("the web server asks at an address of its own, which an older runner doesn'
   const seen = { start: "x" } as SiteSeen, post = async (api: Server, by = "render") => { const r = await fetch(`http://127.0.0.1:${(api.address() as AddressInfo).port}/site`, { method: "POST", headers: { authorization: `Bearer ${by}` }, body: JSON.stringify({ url: "https://a.example" }) }); return [r.status, await r.json()]; };
   const api = await serve({} as never, null, "render", 0, null, null, { check: async () => seen } as unknown as Looks); try { expect(await post(api)).toEqual([200, seen]); expect((await post(api, "wrong"))[0]).toBe(401); } finally { api.close(); }
 });
+test("a long page says that it goes on, and its folded answers are kept", async () => {
+  const { seen } = await see((p) => p === "/" ? html(`<nav><a href="/faq">FAQ</a></nav><h1>Tea</h1>${WORDS}`) : p === "/faq" ? html(`<h1>FAQ</h1><details><summary>Delivery</summary><p>Two days within the country</p></details>${WORDS.repeat(60)}<p>The very last line</p>`) : undefined);
+  const [home, faq] = seen.pages; expect(home).not.toHaveProperty("more"); expect(faq).toMatchObject({ more: true }); expect(faq!.text).toContain("Two days within the country"); expect(faq!.text).not.toContain("The very last line"); expect(faq!.text.length).toBeLessThanOrEqual(20_000); expect(faq!.text.length).toBeGreaterThan(18_000);
+}, 60_000);

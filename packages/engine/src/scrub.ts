@@ -98,7 +98,7 @@ function nameEnd(line: string, from: number, whole = false): number {
   return whole && (last < seen.length - 1 || /^[ \t]*[\p{L}\p{N}[]/u.test(line.slice(end, end + 4))) ? -1 : end;
 }
 /** Whether a line is nothing but a name. */
-const onlyName = (line: string, most: number): boolean => { const t = line.trim(); return t.length > 1 && t.length <= 60 && t.split(/\s+/).length <= most && (capital(t) || uncased(t)) && nameEnd(t, 0, true) >= t.replace(/[,.!]+$/, "").length; };
+export const onlyName = (line: string, most: number): boolean => { const t = line.trim(); return t.length > 1 && t.length <= 60 && t.split(/\s+/).length <= most && (capital(t) || uncased(t)) && nameEnd(t, 0, true) >= t.replace(/[,.!]+$/, "").length; };
 
 // Email addresses, also when they are cut by the end of a line or written out.
 const LOCAL = String.raw`[\p{L}\p{M}\p{N}._%+'\u200b\u00ad-]`, LABEL = String.raw`[\p{L}\p{N}][\p{L}\p{M}\p{N}\u200b\u00ad-]{0,62}`, GAP = String.raw`[ \t]{0,3}(?:\r?\n[ \t>]{0,3})?`;

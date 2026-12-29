@@ -50,7 +50,7 @@ function Result({ w }: { w: W & { body: CopyBody } }) {
   const said = `${c.taken.length} of ${n} taken${c.left.length ? `, ${c.left.length} left as ${c.left.length === 1 ? "it was" : "they were"}` : ""}`, left = droppedSaid(b.dropped);
   return (
     <div className="flex flex-col gap-5">
-      <DoFirst plain title={n ? "Change this first" : "Little to change"} v={{ ...first, next: [] }}>{first.change !== null && <Button size="small" onClick={() => goTo(`change-${first.change}`)}>Go to this change</Button>}</DoFirst>
+      <DoFirst plain title={n ? "Change this first" : b.dropped ? "No suggestion held up" : "Little to change"} v={{ ...first, next: [] }}>{first.change !== null && <Button size="small" onClick={() => goTo(`change-${first.change}`)}>Go to this change</Button>}</DoFirst>
       {n > 0 && b.verdict && <p className="max-w-[76ch] text-pretty text-[15px] leading-[22px]">{b.verdict}</p>}
       {error && <Notice text={`Your choices aren’t kept yet. ${error}`}><Button size="small" onClick={send}>Try again</Button></Notice>}
       <div className="grid items-start gap-5 @min-[960px]/page:grid-cols-2">
@@ -93,13 +93,15 @@ function Change({ n, x, fate, put }: { n: number; x: CopyChange; fate: "taken" |
 function WholeText({ w, text, c, seen }: { w: W & { body: CopyBody }; text: string; c: CopyChoices; /** What was pressed last: it is brought into view here. */ seen: { at: number | "top" } | null }) {
   const { body: b, ask } = w, { role } = useApp(), router = useRouter(), box = useRef<HTMLDivElement>(null), pieces = useMemo(() => copyPieces(text, b, c), [text, b, c]), whole = pieces.map((p) => p.text).join(""), line = b.opening?.at === null && c.opening !== null ? b.opening.options[c.opening]!.line : null, types = COPY_TESTS[ask.form];
   useEffect(() => { const e = box.current, at = seen && e?.querySelector<HTMLElement>(`[data-at="${seen.at}"]`); if (e && at && e.scrollHeight > e.clientHeight) e.scrollTop = at.offsetTop - e.clientHeight / 3; }, [seen]);
+  /** For whoever edits the page: what was taken, the line on top with it, or every change while nothing is. */
+  const picked = c.taken.length > 0 || c.opening !== null, handed = changesSaid(b, picked ? c.taken : b.changes.map((_, i) => i), c.opening);
   /** Only the text goes there. */
   const test = (type: DraftSubject["type"]) => { stopUploads(); draft.now = testOf(type, ask.form, whole, line); router.push("/app/new"); };
   const button = <Button icon="users">Test it with visitors</Button>;
   return (
     <section id="whole-text" tabIndex={-1} aria-labelledby="whole" className={cx(PANEL, "flex min-w-0 flex-col gap-3 @min-[960px]/page:sticky @min-[960px]/page:top-0 @min-[960px]/page:max-h-[calc(100dvh-150px)]")}>
       <div className="flex flex-col gap-3"><div><h2 id="whole" className={PART}>{ask.url ? "The words of the page" : "Your text"}</h2><p className="text-pretty text-fg-2">{c.taken.length || c.opening !== null ? "With what you took" : b.changes.length ? "As it is now. Take a change to see it here" : "As it is now"}</p></div>
-        <div className="flex flex-wrap gap-2">{ask.url && b.changes.length > 0 && <Copy kind="primary" text={changesSaid(b, c.taken.length ? c.taken : b.changes.map((_, i) => i))} label={c.taken.length ? "Copy the changes" : "Copy all changes"} />}<Copy kind={ask.url && b.changes.length ? undefined : "primary"} text={whole} label="Copy the text" />
+        <div className="flex flex-wrap gap-2">{ask.url && handed && <Copy kind="primary" text={handed} label={picked ? "Copy the changes" : "Copy all changes"} />}<Copy kind={ask.url && handed ? undefined : "primary"} text={whole} label="Copy the text" />
           {spends(role) && (types.length > 1 ? <Menu trigger={button} align="start" items={types.map((t) => ({ title: typeLook(t).title, icon: typeLook(t).icon, onClick: () => test(t) }))} /> : <Button icon="users" onClick={() => test(types[0]!)}>Test it with visitors</Button>)}</div></div>
       {line !== null && <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line-2 bg-surface px-3.5 py-2.5"><p className="min-w-0 break-words"><span className="text-fg-2">Subject line: </span><bdi className="font-medium">{line}</bdi></p><Copy text={line} label="Copy the subject line" /></div>}
       <div ref={box} role="region" aria-label={ask.url ? "The words of the page" : "Your text"} tabIndex={0} data-text data-selectable className="relative max-h-[70vh] min-h-0 overflow-y-auto whitespace-pre-wrap break-words rounded-control border border-line-2 bg-surface px-4 py-3.5 text-[15px] leading-[23px] [unicode-bidi:plaintext] @min-[960px]/page:max-h-none">

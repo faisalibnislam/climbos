@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type { SubjectType } from "@climbos/engine";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace: () => {} }), useSearchParams: () => new URLSearchParams(""), usePathname: () => "/app/new" }));
@@ -8,7 +9,7 @@ const { SuggestedAudiences, useSuggestion } = await import("./new-test-suggest")
 
 const answer = { offers: "Offers a Greek prayer", picks: [{ id: "g1", why: "Often order for family" }], fresh: { name: "Greek families", who: "They grew up with it.", why: "The closest match" }, about: "", tested: { g1: 2 }, traffic: false };
 let sets = [{ id: "g1", name: "Seniors", people: [1, 2, 3] }], n = 0, chosen: string[] = [], made: string[] = [];
-const Shown = ({ host, on = true }: { host: string; on?: boolean }) => { const of = { host, type: "website" as const, url: `https://${host}/` }, { got, ask } = useSuggestion("t1" as never, of, on); return <SuggestedAudiences team={"t1" as never} of={of} got={got} ask={ask} sets={sets} chosen={chosen} onChoose={(id) => chosen.push(id)} onMade={(id) => { made.push(id); }} cost={(c) => c * 0.02} many="visitors" />; };
+const Shown = ({ host, on = true, type = "website" }: { host: string; on?: boolean; type?: SubjectType }) => { const of = { host, type, url: `https://${host}/` }, { got, ask } = useSuggestion("t1" as never, of, on); return <SuggestedAudiences team={"t1" as never} of={of} got={got} ask={ask} sets={sets} chosen={chosen} onChoose={(id) => chosen.push(id)} onMade={(id) => { made.push(id); }} cost={(c) => c * 0.02} many="visitors" />; };
 /** Each test has a website of its own, since what was suggested stays while the app is open. */
 const show = async (on = true) => { const host = `site${++n}.com`; await draw(<Team role="member"><Shown host={host} on={on} /></Team>); await wait(); return host; };
 beforeEach(() => { server.asked = []; sets = [{ id: "g1", name: "Seniors", people: [1, 2, 3] }]; chosen = []; made = []; server.answer = (fn) => (fn === "people.suggest" ? answer : fn === "people.write" ? { people: [{ name: "Ann" }] } : null); });
@@ -40,4 +41,9 @@ test("a save that fails doesn't write and charge twice", async () => {
 test("a website that can't be read, and an error, both say what to do", async () => {
   server.answer = () => ({ unread: true, about: "" }); await show(); expect(said()).toContain("Say who your customers are below"); await clear();
   server.answer = () => refuse("This team has no credits left.", "credit"); await show(); expect(said()).toContain("This team has no credits left."); expect(find("button", "Try again")).toBeDefined();
+});
+test("the question fits what is tested: nobody has customers for a private message", async () => {
+  for (const [type, question, example] of [["website", "Who are your customers?", "parents in Texas"], ["message", "Who is the message for?", "grandparents"], ["invitation", "Who is invited?", "school friends"], ["speech", "Who will hear it?", "wedding guests"], ["cv", "Who decides about the job?", "bakeries"], ["jobPost", "Who should apply?", "bakers"], ["fundraiser", "Who do you ask for help?", "neighbors"], ["story", "Who is it made for?", "crime stories"], ["socialAd", "Who are your customers?", "parents in Texas"]] as const) {
+    await draw(<Team role="member"><Shown host={`${type}.example`} type={type} /></Team>); await wait(); expect([type, said().includes(question)]).toEqual([type, true]); expect(document.querySelector("#customers")!.getAttribute("placeholder")).toContain(example); if (question !== "Who are your customers?") expect(said()).not.toContain("your customers"); await clear();
+  }
 });

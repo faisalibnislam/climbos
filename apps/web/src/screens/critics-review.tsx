@@ -144,9 +144,9 @@ function LookedAt({ r, ask, m }: { r: Stored; ask: ReviewAsk; m: Partial<ReviewM
   const shots = [...(m.shots ?? []).filter((s) => r.shots.includes(s.id)).map((s) => ({ id: s.id, said: shotSaid(s, m) })), ...(m.rivals ?? []).filter((x) => r.shots.includes(x.id)).map((x) => ({ id: x.id, said: `${shortAddress(x.url)}, computer` }))];
   return (
     <section className={PANEL}><h2 className={H}>What they looked at</h2>
-      {ask.kind === "page" ? <p className="mt-1 break-all text-fg-2">{m.url ?? ask.url}</p> : words && <p className="mt-2.5 max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-control border border-line-2 bg-surface p-4" tabIndex={0}>{words}</p>}
+      {ask.kind === "page" ? <p className="mt-1 break-all text-fg-2">{m.url ?? ask.url}</p> : words && <p className="mt-2.5 max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-control border border-line-2 bg-surface p-4" tabIndex={0} dir="auto">{words}</p>}
       {([["More pages", side], ["Leads to", leads ? [leads] : []], ["Rivals", (m.rivals ?? []).map((x) => x.url)]] as const).map(([name, all]) => all.length > 0 && <p key={name} className="mt-2.5 break-words"><span className="font-medium">{name}:</span> {all.map((url, n) => <span key={url}>{n > 0 && ", "}<a href={url} target="_blank" rel="noreferrer nofollow" className={textLink}>{shortAddress(url)}</a></span>)}</p>)}
-      {ask.about && <p className="mt-2.5 max-w-[76ch] text-pretty"><span className="font-medium">Background:</span> {ask.about}</p>}
+      {ask.about && <p className="mt-2.5 max-w-[76ch] text-pretty"><span className="font-medium">Background:</span> <bdi>{ask.about}</bdi></p>}
       {ask.brief && <details className="mt-2.5"><summary className="cursor-pointer font-medium">Read with the business brief, as it was then</summary><p className="mt-2 max-w-[76ch] whitespace-pre-line text-pretty">{ask.brief}</p></details>}
       {shots.length > 0 && <ul className="mt-3.5 flex items-start gap-4 overflow-x-auto pb-1">{shots.map((s) => <li key={s.id} className="shrink-0"><a href={`/api/critics/${r.uuid}/${s.id}?team=${team}`} target="_blank" rel="noreferrer" className="block rounded-control">
         {/* eslint-disable-next-line @next/next/no-img-element */}

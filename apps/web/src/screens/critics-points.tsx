@@ -73,10 +73,10 @@ export function TakeOf({ t, r, ask, m }: { t: Take; r: StoredReview; ask: Review
         <ul className="divide-y divide-line-2">{group(kind).map(({ p, n }) => { const settled = r.marks[`${t.critic} ${n}`]?.as, copy = kind === "change" && copies ? forCopy(ask, m, p, r.host) : null; return <li key={n} id={pointId(t.critic, n)} tabIndex={-1} className="flex flex-col gap-1.5 py-3.5">
           <p className="flex gap-2 font-semibold"><Icon name={kind === "keep" || settled === "done" ? "circle-check" : "pen"} size={13} className={cx("mt-[3px]", kind === "keep" || settled === "done" ? "text-sage" : "text-fg-2")} />{p.title}</p>
           <p className="max-w-[72ch] text-pretty">{p.why}</p><p className="max-w-[72ch] text-pretty"><span className="font-medium">{kind === "change" ? "Do:" : "How to keep it:"}</span> {p.do}</p>
-          {p.quote && <blockquote className="max-w-[72ch] border-l-2 border-line-3 pl-3 text-fg-2">“{p.quote}”</blockquote>}
+          {p.quote && <blockquote className="max-w-[72ch] border-l-2 border-line-3 pl-3 text-fg-2"><span dir="auto" className="block">“{p.quote}”</span></blockquote>}
           {p.where && called(p.where) && <p className="break-all text-meta text-fg-2">On {called(p.where)}</p>}
           {p.screen && r.shots.includes(p.screen) && <a href={`/api/critics/${r.uuid}/${p.screen}?team=${team}`} target="_blank" rel="noreferrer" className="inline-flex min-h-6 w-fit items-center gap-1.5 rounded-tiny text-meta text-sage hover:underline"><Icon name="image" size={12} />See {shot(p.screen)}</a>}
-          {p.against && <blockquote className="max-w-[72ch] border-l-2 border-line-3 pl-3 text-fg-2"><span className="font-medium">{called(p.against.rival) ?? "A rival"} says</span> “{p.against.quote}”</blockquote>}
+          {p.against && <blockquote className="max-w-[72ch] border-l-2 border-line-3 pl-3 text-fg-2"><span className="font-medium">{called(p.against.rival) ?? "A rival"} says</span> <bdi>“{p.against.quote}”</bdi></blockquote>}
           {kind === "change" && p.effort && <p className="text-meta text-fg-2">{EFFORT_SAID[p.effort]}, their guess</p>}
           <Below r={r} critic={t.critic} n={n} title={p.title} change={kind === "change"}>
             {copy && <Button size="small" kind="ghost" icon="pen" onClick={() => router.push(passToCopy(team, copy))}>Write new words in Copy desk</Button>}

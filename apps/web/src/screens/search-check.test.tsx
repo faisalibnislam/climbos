@@ -34,5 +34,9 @@ describe("a result", () => {
     expect(t).toContain("Send it back within [number of days]."); expect(t).toContain("How many days people have"); expect(t).toContain("“Orders leave within two days”"); expect(t).not.toMatch(/\bscore\b|\bgrade\b/i); expect(find("button", /Copy the new words/)).toBeDefined(); expect(t).toContain("llms.txt");
   });
   test("a site that turned climbOS away says why, and nobody pretends to have looked for answers", async () => { db.work = work({ body: JSON.stringify(body({ closed: "The server turned climbOS away (error 403).", questions: null, pages: [] })) }); await draw(<SearchCheckPage id="w1" />); expect(said()).toContain("error 403"); expect(said()).toContain("nobody looked for answers"); expect(said()).not.toContain("Not answered yet"); });
+  test("a page that was read in part is named, and nothing on it is called missing for sure", async () => {
+    db.work = work({ body: JSON.stringify(body({ pages: [{ url: HOME, title: "Jackets" }, { url: `${HOME}faq`, title: "FAQ", read: 24_000 }] })) }); await draw(<SearchCheckPage id="w1" />);
+    expect(said()).toContain("Not found in what was read"); expect(said()).not.toContain("Not answered yet"); expect(said()).toContain("Only a part of /faq was read, 24,000 characters. What it says further down isn’t in this result."); expect(said()).toContain("The first 24,000 characters");
+  });
   test("check again fills in the same address", async () => { await draw(<SearchCheckPage id="w1" />); await click("button", "Check again"); expect(checkDraft.now).toMatchObject({ url: HOME }); expect(nav.pushed).toEqual(["/app/search-check/new"]); });
 });

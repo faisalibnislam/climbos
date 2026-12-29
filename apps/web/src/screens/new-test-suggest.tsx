@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Persona, SubjectType } from "@climbos/engine";
 import { call, refresh, useAct } from "@/lib/call";
 import { About, plural } from "@/lib/format";
+import { whoFor } from "@/lib/who-for";
 import type { Suggestion } from "@/server/suggest";
 import { ChatJob, queueChat } from "./chat-app";
 import { Button, Card, Field, Notice, Pad, Row, Tag, Waiting } from "@/ui/kit";
@@ -53,7 +54,7 @@ export type SuggestProps = {
   /** The chat app that does this work, and what becomes of its job. */ chat?: string | null; done?: (job: { status: string; result: string | null; error: string | null; app: string }) => void;
 };
 export function SuggestedAudiences({ team, of, got, ask, sets, chosen, onChoose, onMade, cost, many, chat = null, done }: SuggestProps) {
-  const data = got?.data, said = data?.about ?? "", [line, setLine] = useState<string | null>(null), typed = line ?? said, { busy, error, act } = useAct(), looking = Boolean(got?.wait);
+  const asked = whoFor(of.type), data = got?.data, said = data?.about ?? "", [line, setLine] = useState<string | null>(null), typed = line ?? said, { busy, error, act } = useAct(), looking = Boolean(got?.wait);
   // Written once: a save that fails is tried again with the same people, and nobody pays twice.
   const written = useRef<{ who: string; id: string; people: Persona[] } | null>(null), work = useRef<AbortController | null>(null);
   useEffect(() => () => work.current?.abort(), []);
@@ -88,7 +89,7 @@ export function SuggestedAudiences({ team, of, got, ask, sets, chosen, onChoose,
       {!looking && chat && got?.job && <Pad><ChatJob uuid={got.job} done={(j) => done?.(j)} /></Pad>}
       {!looking && chat && got?.idle && <Pad className="flex flex-wrap items-center justify-between gap-3"><p className="min-w-0 flex-1 basis-60 text-fg-2">{chat} can say who fits, on your own plan. No credits are used.</p><Button size="small" onClick={() => ask({})}>Ask {chat}</Button></Pad>}
       {!looking && got?.error && <Pad><Notice tone="amber" text={got.error}><Button size="small" onClick={() => ask({})}>Try again</Button></Notice></Pad>}
-      {!looking && data && ("unread" in data ? <Pad><p className="text-fg-2">climbOS couldn’t read it. Say who your customers are below, and it can still suggest people.</p></Pad> : <>
+      {!looking && data && ("unread" in data ? <Pad><p className="text-fg-2">climbOS couldn’t read it. Say {asked.said} below, and it can still suggest people.</p></Pad> : <>
         {data.picks.map((p) => groupRow(p.id, p.why))}
         {fresh && (made ? groupRow(made.id, fresh.why) : <div><Row title={<span className="flex items-center gap-2">{fresh.name}<Tag text="New" tone="green" /></span>} note={fresh.why}>
           <Button size="small" icon="sparkles" disabled={busy || writing !== null || (!cost && !chat)} onClick={() => void write()}>{busy ? "Writing…" : `Write ${NEW} people`}</Button>
@@ -102,8 +103,8 @@ export function SuggestedAudiences({ team, of, got, ask, sets, chosen, onChoose,
         </Pad></div>)}
       </>)}
       <Pad className="flex flex-col gap-1.5">
-        <label className="font-medium" htmlFor="customers">Who are your customers? <span className="font-normal text-fg-2">Optional</span></label>
-        <Field id="customers" label="Who are your customers?" maxLength={300} placeholder="Such as parents in Texas who order for school teams" disabled={looking} value={typed} onChange={setLine} onBlur={say} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); say(); } }} />
+        <label className="font-medium" htmlFor="customers">{asked.question} <span className="font-normal text-fg-2">Optional</span></label>
+        <Field id="customers" label={asked.question} maxLength={300} placeholder={asked.example} disabled={looking} value={typed} onChange={setLine} onBlur={say} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); say(); } }} />
         <p className="text-meta text-fg-2">This counts more than what climbOS makes of it alone. climbOS remembers it for this project and suggests {many} again.</p>
       </Pad>
     </Card>

@@ -408,3 +408,8 @@ describe("an address in a long email", () => {
     }
   });
 });
+it("a list of English spam words clears no email in another language", () => {
+  const of = (subject: string, body: string) => get(withBody(`<p>${body}</p>`, { subject }), "spamWords");
+  expect(of("Neues aus der Werkstatt", "Wir haben die Jacken fertig und ihr könnt sie ab heute bei uns sehen.")).toMatchObject({ result: "notChecked", detail: "climbOS knows these words in English only." });
+  expect(of("Neues aus der Werkstatt", "Wir haben die Jacken fertig und ihr könnt sie sehen. 100% free, act now!")?.result).toBe("warning"); expect(of("News", "We have the jackets for you.")?.result).toBe("pass");
+});

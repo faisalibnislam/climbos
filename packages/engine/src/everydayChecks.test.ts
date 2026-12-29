@@ -35,7 +35,7 @@ describe("a CV", () => {
     const c = one(cv(`${CV}\n\nDate of birth: 3 May 1990\nMarital status: married\nNationality: British`), "private");
     expect(c.result).toBe("warning");
     expect(c.detail).toBe("It gives a date of birth, a marital status and a nationality. Most employers don’t need these.");
-    expect(one(cv(CV), "private").detail).toBe("No age, family, origin, faith or health was found in the words. climbOS doesn’t look for a photo.");
+    expect(one(cv(CV), "private").detail).toBe("No age, family, origin, faith or health was found, going by the usual words for them. climbOS doesn’t look for a photo.");
   });
   it("doesn't take a job for a private detail", () => {
     for (const line of ["Registered nurse, disability services", "Managed the married quarters", "Taught children aged 5 to 9", "Religious studies teacher", "Age UK, volunteer"]) expect([line, one(cv(`${CV}\n${line}`), "private").result]).toEqual([line, "pass"]);
@@ -78,4 +78,62 @@ it("a speech says how long it takes", () => {
 it("no check here ever lowers a grade", () => {
   const all = [...cv("x"), ...E.applicationChecks({ subject: "", text: "" }, "Baker"), ...E.invitationChecks("x"), ...E.fundraiserChecks("x"), ...E.messageChecks("x")];
   for (const c of all) expect([c.id, c.weight, c.result === "fail"]).toEqual([c.id, 0, false]);
+});
+describe("private details in a CV, however they are written", () => {
+  const told = (t: string) => { const c = one(cv(t), "private"); return [c.result, c.detail] as const; };
+  const all = "Most employers don’t need these.";
+  it("finds them in the usual layouts of an English one", () => {
+    expect(told("Ann Lee | Born 12/03/1985 | Married | British\nI am the baker of the Mill, 2015 to 2020, ann@example.com. Age 39. Christian.")).toEqual(["warning", `It gives a date of birth, an age, a marital status, a nationality and a faith. ${all}`]);
+    expect(told(`${CV}\nMarried, two children`)).toEqual(["warning", `It gives a marital status and children. ${all}`]);
+    expect(told(`${CV}\nNationality\nBritish`)[1]).toContain("a nationality");
+  });
+  it("finds them in the languages where such details are usual", () => {
+    for (const [t, what] of [
+      ["Lebenslauf\nName: Eva Klein\nGeburtsdatum: 12.03.1985\nFamilienstand: verheiratet, zwei Kinder\nStaatsangehörigkeit: deutsch\nKonfession: katholisch\nE-Mail: eva@example.com\n2015 bis 2020 Bäckerin in Kiel", "a date of birth, a marital status, children, a nationality and a faith"],
+      ["Eva Klein, geboren am 12. März 1985 in Kiel, ledig\nIch bin Bäckerin und arbeite in der Mühle.", "a date of birth and a marital status"],
+      ["Marie Dupont\nNée le 12 mars 1985, mariée, deux enfants\nNationalité : française\n2015 à 2020 : boulangère", "a date of birth, a marital status, children and a nationality"],
+      ["Marie Dupont, 34 ans, célibataire\nJe suis boulangère à la Mairie.", "an age and a marital status"],
+      ["Lucía Pérez\nFecha de nacimiento: 12/03/1985\nEstado civil: casada\nNacionalidad: española", "a date of birth, a marital status and a nationality"],
+      ["Marco Rossi\nNato a Roma il 12/03/1985\nStato civile: coniugato, 2 figli\nCittadinanza italiana", "a date of birth, a marital status, children and a nationality"],
+      ["Jan de Vries\nGeboortedatum: 12-03-1985\nBurgerlijke staat: gehuwd\nNationaliteit: Nederlandse", "a date of birth, a marital status and a nationality"],
+      ["Ana Souza\nData de nascimento: 12/03/1985\nEstado civil: solteira\nBrasileira, 38 anos", "a date of birth, an age, a marital status and a nationality"],
+    ] as const) expect([t, ...told(t)]).toEqual([t, "warning", `It gives ${what}. ${all}`]);
+  });
+  it("never calls it clean when it can't know", () => {
+    expect(told("Eva Klein\nIch bin Bäckerin und arbeite seit 2015 in der Mühle.")).toEqual(["notChecked", "climbOS found none of the usual words for them in this language, and can miss some. Look through it yourself."]);
+    expect(told("Åsa Berg\nJag är bagare och har varit det i tio år.")[0]).toBe("notChecked");
+    expect(told("Ann Lee\nBaker, Mill")[0]).toBe("notChecked");
+    const s: E.Subject = { type: "cv", title: "Ann", files: [], fields: {} }, c = E.cvChecks(s, { drawn: true, total: 9, shown: 4, scanned: false, embedded: 0, hidden: 0, sheets: [{ title: "", words: 20, text: CV, smallest: null }] });
+    expect(one(c, "private")).toMatchObject({ result: "notChecked", detail: "Only a part of it was read, and nothing of the kind was found there." });
+  });
+  it("doesn't take other things for one", () => {
+    for (const line of ["Cared for residents aged 80, in two homes", "Restored a mill that was 90 years old", "Languages: English | French | German", "10 years with a family, two children, in Leeds", "Teacher of Christian ethics", "Founded a charity born in 2012", "Single point of contact for 40 shops", "Sold British wool, single and double knits", "Took part in the Christian Aid week", "Race: finished the Leeds marathon", "Height safety certificate"]) expect([line, told(`${CV}\n${line}`)[0]]).toEqual([line, "pass"]);
+    for (const line of ["10 ans d’expérience en boulangerie", "Responsable de 12 enfants de 3 à 5 ans", "Ledige Schrauben sortiert", "Größe des Teams: 12", "Professeur de religion"]) expect([line, told(`Je suis boulangère et je travaille dans une école.\n${line}`)[0]]).toEqual([line, "notChecked"]);
+  });
+});
+describe("a text in another language", () => {
+  it("gets no warning for what English words didn't find", () => {
+    for (const t of ["Hoi allemaal! Het feest is op zaterdag 12 juni om 18.00 uur in ons huis, Dorpsstraat 5. Laat ons weten of je komt.", "Hei! Vi feirer bursdag lørdag 12. juni kl. 18 i Storgata 5. Gi beskjed om du kommer, vi gleder oss for dette.", "Ciao a tutti! Vi aspettiamo sabato 12 giugno alle 18 in via Roma 5 per festeggiare. Fateci sapere se venite."])
+      expect([t, E.invitationChecks(t).filter((c) => c.result === "warning").map((c) => c.id)]).toEqual([t, []]);
+    expect(E.fundraiserChecks("Vi samler inn til Kari og huset i Storgata. Alt går til et nytt tak for henne.").filter((c) => c.result === "warning")).toEqual([]);
+  });
+  it("an application's job is known in the other form of its word, and in letters without spaces", () => {
+    const named = (subject: string, role: string) => one(E.applicationChecks({ subject, text: "Hallo" }, role), "jobNamed").result;
+    expect(named("Bewerbung als Bäckerin", "Bäcker (m/w/d)")).toBe("pass");
+    expect(named("デザイナー応募", "デザイナー")).toBe("pass");
+    expect(named("Bewerbung für die Stelle", "Bäcker für die Filiale")).toBe("warning");
+    expect(named("Application for Barista", "Baker")).toBe("warning");
+  });
+});
+describe("an English invitation", () => {
+  it("knows times without a colon and places by their name", () => {
+    for (const t of ["on 12 June at 18.30", "from 2 to 5 at the park", "2–5 pm", "between 3 and 6", "It starts at 7."]) expect([t, by(E.invitationChecks(t)).time]).toEqual([t, "pass"]);
+    for (const t of ["St Mary’s Church, High Street, Kendal", "We meet at Riverside Park", "Dinner is at Bella Italia"]) expect([t, by(E.invitationChecks(t)).place]).toEqual([t, "pass"]);
+    for (const t of ["You are invited to our party from 2 to 5 June. Will you come?", "We are at 12 Mill Lane and you are all welcome."]) expect([t, by(E.invitationChecks(t)).time]).toEqual([t, "warning"]);
+    for (const t of ["You are all invited to our party at Easter.", "Will you join us in June for this?"]) expect([t, by(E.invitationChecks(t)).place]).toEqual([t, "warning"]);
+  });
+  it("a fundraiser may name a dog, a bill and what the sum is for", () => {
+    expect(by(E.fundraiserChecks("Our dog Biscuit needs surgery. The vet bill is $3,200 and we are raising it by May."))).toEqual({ who: "pass", sum: "pass", use: "pass" });
+    expect(by(E.fundraiserChecks("Help Sarah after the fire. We need £5,000 for a new roof."))).toEqual({ who: "pass", sum: "pass", use: "pass" });
+  });
 });
