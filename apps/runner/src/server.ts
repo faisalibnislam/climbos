@@ -12,6 +12,7 @@ import { LookError, Looks, type Also } from "./look.ts";
 import { startProxy, type Reach } from "./net.ts";
 import { doors, LOOKS, stoodStill } from "./doors.ts";
 import { Rest, sleepAfter } from "./rest.ts";
+import { signerFrom } from "./sign.ts";
 import { type Act, WindowError, Windows } from "./windows.ts";
 import { Worker } from "./worker.ts";
 
@@ -109,12 +110,12 @@ export function serve(g: Gateway, worker: { readonly busy: number } | null, secr
       if (req.method === "POST" && path === "/window" && windows) { ours(req); return await window(req, res, windows); }
       if (req.method === "POST" && (path === "/look" || path === "/site") && looks) {
         ours(req);
-        let ask: { url?: unknown; /** Words of this many pages of the website, in place of one look at this one. */ pages?: unknown; /** Other pages to read beside it, or alone when there is no page of one's own. */ also?: unknown } | null;
+        let ask: { url?: unknown; /** Words of this many pages of the website, in place of one look at this one. */ pages?: unknown; /** Other pages to read beside it, or alone when there is no page of one's own. */ also?: unknown; /** Whose website it is, so that their key for it goes along. The web server has checked that they are in it. */ team?: unknown; /** Only whether the page lets climbOS in. */ enters?: unknown } | null;
         try { ask = JSON.parse(await read(req, 30_000)) as typeof ask; } catch (e) { if (e instanceof Bad) throw e; throw new Bad(400, "invalid", "That request can’t be read."); }
         // An address of its own: a runner that doesn't know this check says so, in place of doing something else.
         if (path === "/site") return await slowly(res, beat, looks.check(String(ask?.url ?? "")));
-        const url = String(ask?.url ?? ""), most = Math.floor(Number(ask?.pages)), also = Array.isArray(ask?.also) ? ask.also.map((x: { url?: unknown; rival?: unknown } | null): Also => ({ url: String(x?.url ?? ""), rival: x?.rival === true })) : [];
-        return await slowly(res, beat, most > 0 ? looks.site(url, most).then((pages) => ({ pages })) : also.length ? looks.pages(ask?.url === undefined ? null : url, also) : looks.page(url));
+        const url = String(ask?.url ?? ""), most = Math.floor(Number(ask?.pages)), also = Array.isArray(ask?.also) ? ask.also.map((x: { url?: unknown; rival?: unknown } | null): Also => ({ url: String(x?.url ?? ""), rival: x?.rival === true })) : [], of = typeof ask?.team === "string" ? { team: ask.team } : {};
+        return await slowly(res, beat, ask?.enters === true ? looks.enters(url, of) : most > 0 ? looks.site(url, most, of).then((pages) => ({ pages })) : also.length ? looks.pages(ask?.url === undefined ? null : url, also, of) : looks.page(url, of));
       }
       throw new Bad(404, "not_found", "Nothing here.");
     })().catch((e: unknown) => {
@@ -138,10 +139,10 @@ async function main() {
   const need = (name: string) => { const v = process.env[name]; if (!v) throw new Error(`${name} is not set`); return v; };
   const c = cloud("runner", need("CLOUD_URL"), need("RUNNER_SECRET")), reach: Reach = { allowPrivate: process.env.ALLOW_PRIVATE === "for-tests-only" && process.env.NODE_ENV !== "production" };
   const gateway: Gateway = { cloud: c, key: process.env.ANTHROPIC_API_KEY, baseURL: process.env.ANTHROPIC_BASE_URL };
-  const proxy = await startProxy(reach), how = { cloud: c, reach, atOnce: Number(process.env.RUNS_AT_ONCE ?? 2), parallel: Number(process.env.VISITORS_AT_ONCE ?? 4), handOver: LEAVING };
+  const signer = signerFrom(process.env), proxy = await startProxy(reach), how = { cloud: c, reach, signer, atOnce: Number(process.env.RUNS_AT_ONCE ?? 2), parallel: Number(process.env.VISITORS_AT_ONCE ?? 4), handOver: LEAVING };
   // Each test in a process of its own. ONE_PROCESS=1 goes back to playing them all in this one, without another deploy of the code.
   const worker = process.env.ONE_PROCESS === "1" ? new Worker({ ...how, gateway, proxy }) : new Crew(how);
-  const windows = new Windows(proxy), looks = new Looks(proxy, { reach }), rest = new Rest(sleepAfter(process.env.SLEEP_AFTER)), server = await serve(gateway, worker, need("RENDER_SECRET"), Number(process.env.PORT ?? 8080), windows, { rest, secret: need("RUNNER_SECRET") }, looks);
+  const windows = new Windows(proxy), looks = new Looks(proxy, { reach, signer, pass: (team, host) => c("passes.forReader", { team, host }) }), rest = new Rest(sleepAfter(process.env.SLEEP_AFTER)), server = await serve(gateway, worker, need("RENDER_SECRET"), Number(process.env.PORT ?? 8080), windows, { rest, secret: need("RUNNER_SECRET") }, looks);
   let on = true;
   const stop = async () => {
     if (!on) return;

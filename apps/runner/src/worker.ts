@@ -7,6 +7,7 @@ import { reportError } from "@climbos/errors/node";
 import type { Scene } from "@climbos/scenes";
 import { auditor, stillWelcome } from "./audit.ts";
 import { battleAuditor, BattleBrowser, stillOpen } from "./battle.ts";
+import { badgeFor } from "./badge.ts";
 import { calm } from "./calm.ts";
 import { doors, turns } from "./doors.ts";
 import { heaviness, seats } from "./room.ts";
@@ -15,6 +16,7 @@ import type { Cloud, Gateway } from "./gateway.ts";
 import { liveAuditor, openLive } from "./live.ts";
 import type { Proxy, Reach } from "./net.ts";
 import { Manners } from "./polite.ts";
+import type { Signer } from "./sign.ts";
 import { dayOfTest, emailFrom, emailsFrom, scenes, subjectAuditor, subjectFiles } from "./subject.ts";
 
 // What isn't about browsers is the same for every host of a test, and lives with the cloud.
@@ -50,7 +52,7 @@ async function seated(scene: Scene, signal: AbortSignal | undefined, open: (scen
 export class Worker {
   private playing = new Map<string, ReturnType<typeof host> & { lease: string }>();
   private stopping = false;
-  constructor(private o: { cloud: Cloud; /** Pays for and sends requests to Claude. The Mac app gives a brain with each test instead. */ gateway?: Gateway; proxy: Proxy; reach?: Reach; atOnce: number; parallel: number; pauseLimit?: number; /** How long a test that is given back waits for the answers on their way. Without it they are given up at once, as on a Mac, where the app is about to close. */ handOver?: number; beat?: number; /** At least this long between two saves of what the second group is doing. */ second?: number; /** On a Mac: how the film or the recording of a test is listened to. */ hear?: (c: Claimed) => Hear; /** Where an email's sender is looked up. Tests give a fake one. */ dns?: Dns; /** The pauses before a battle asks again for a robots.txt it couldn't read. Tests wait less. */ askAgain?: readonly number[]; /** Tests watch the browser start here. */ launch?: () => ReturnType<typeof launch> }) {}
+  constructor(private o: { cloud: Cloud; /** Pays for and sends requests to Claude. The Mac app gives a brain with each test instead. */ gateway?: Gateway; proxy: Proxy; reach?: Reach; atOnce: number; parallel: number; pauseLimit?: number; /** How long a test that is given back waits for the answers on their way. Without it they are given up at once, as on a Mac, where the app is about to close. */ handOver?: number; beat?: number; /** At least this long between two saves of what the second group is doing. */ second?: number; /** Signs the visits. Only climbOS's own servers have one. */ signer?: Signer | null; /** On a Mac: how the film or the recording of a test is listened to. */ hear?: (c: Claimed) => Hear; /** Where an email's sender is looked up. Tests give a fake one. */ dns?: Dns; /** The pauses before a battle asks again for a robots.txt it couldn't read. Tests wait less. */ askAgain?: readonly number[]; /** Tests watch the browser start here. */ launch?: () => ReturnType<typeof launch> }) {}
 
   get busy() { return this.playing.size; }
   /** Takes tests while there is room. Returns how many it took. */
@@ -110,8 +112,10 @@ export class Worker {
     })().catch((e: unknown) => { drawn = null; throw e; }));
 
     // One for the whole test, so each robots.txt is read once.
-    const { battle } = run.setup, manners = run.setup.polite || battle ? new Manners(reach) : undefined;
-    const looking = async () => ({ engine: await engineOf(), proxy, manners: manners!, turns });
+    const { battle } = run.setup, readers = badgeFor(battle ? battle.sites.map((x) => x.url) : [run.setup.url], null, this.o.signer), manners = run.setup.polite || battle ? new Manners({ ...reach, ...(readers ? { badge: readers } : {}) }) : undefined;
+    // The key of the team's own website, which the cloud hands out for that one only.
+    const badge = subject || battle ? undefined : badgeFor([run.setup.url], c.pass, this.o.signer), ofSite = (s: { own?: boolean; url: string }) => badgeFor([s.url], s.own ? c.pass : null, this.o.signer);
+    const looking = async () => ({ engine: await engineOf(), proxy, manners: manners!, turns, badge: ofSite });
     // A prototype's share link is played where it is, on the open web, and never with a saved sign-in.
     const live = subject !== undefined && kindOf(run.setup).live?.(subject) === true;
     return {
@@ -128,19 +132,19 @@ export class Worker {
           try { return await subjectAuditor(await engineOf(), scene, kindOf(setup), subject, { dns: this.o.dns ?? nodeDns() })(setup, progress, signal); } finally { free(); }
         }
         if (run.setup.signedIn && !c.signIn) throw new CannotOpen("The saved sign-in is gone. Sign in to the website again, then start a new test.");
-        return await auditor(await engineOf(), proxy, reach, c.signIn, run.setup.pages, undefined, { manners, translated: run.setup.translated })(setup.url, progress, signal);
+        return await auditor(await engineOf(), proxy, reach, c.signIn, run.setup.pages, undefined, { manners, translated: run.setup.translated, badge })(setup.url, progress, signal);
       },
       // Written once the files are read and before anyone sees them. A page is drawn when it is first asked for, so it has them.
       blanks: subject && !live ? async (signal) => { const s = await sceneOf(signal); return { blanks: s.open(), text: s.words }; } : undefined,
-      again: battle ? async (_, signal) => await stillOpen(engine().run, looking, signal, this.o.askAgain) : manners ? async (setup, signal) => await stillWelcome(await engineOf(), proxy, manners, setup.url, signal) : undefined,
+      again: battle ? async (_, signal) => await stillOpen(engine().run, looking, signal, this.o.askAgain) : manners ? async (setup, signal) => await stillWelcome(await engineOf(), proxy, manners, setup.url, signal, badge) : undefined,
       // `look` says whether an email reader's screen is dark, and which searcher this is.
       browsers: async (device, need, signal, locale, look) => battle
-        ? await throughDoors(signal, async () => await BattleBrowser.open({ engine: engineOf, device, need, proxy, signal, locale, sites: look!.sites!, manners: manners!, turns, paused: () => engine().pause !== null }))
+        ? await throughDoors(signal, async () => await BattleBrowser.open({ engine: engineOf, device, need, proxy, signal, locale, sites: look!.sites!, manners: manners!, turns, badge: ofSite, paused: () => engine().pause !== null }))
         : await throughDoors(signal, async () => live
         ? await openLive(await engineOf(), device, need, proxy, signal, locale)
         : subject
         ? await seated((await sceneOf(signal))(device, look?.reader), signal, async (scene) => CloudBrowser.open(await engineOf(), device, need, proxy, signal, null, locale, scene, look?.dark === undefined ? undefined : look.dark ? "dark" : "light"))
-        : await CloudBrowser.open(await engineOf(), device, need, proxy, signal, run.setup.signedIn ? c.signIn : null, locale, undefined, undefined, manners)),
+        : await CloudBrowser.open(await engineOf(), device, need, proxy, signal, run.setup.signedIn ? c.signIn : null, locale, undefined, undefined, manners, { badge })),
     };
   }
   /** The engine of a test being played here. */

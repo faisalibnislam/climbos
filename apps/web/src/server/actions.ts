@@ -37,6 +37,7 @@ import { socialOptions, socialVersions } from "./rewrite-social";
 import { looseFindings, MATCH_LABEL, matchFindings } from "./match";
 import { chatTool, queue as queueJob, queueAssistant, readNotes, rewrittenBy } from "./chat-jobs";
 import { type Act, actIn, closeWindow, keepWindow, lookAt, openWindow } from "./window";
+import { readBy } from "./look";
 import { begin as beginAudit } from "./intake";
 import { draftFor } from "./brief";
 import { askingCost, askOne, reviewAgain, reviewCost, startReview, type StartReview } from "./critics";
@@ -51,6 +52,7 @@ export const direct = [
   "studies.get", "studies.ofHost", "studies.setWeight", "shares.createStudy", "shares.removeStudy", "shares.ofStudy",
   "schedules.list", "schedules.change", "schedules.remove", "watches.list", "watches.tests", "topUp.set", "topUp.stop", "topUp.again",
   "problems.list", "problems.ofReport", "problems.mark", "problems.join", "problems.separate", "problems.assign", "afterwards.questions", "afterwards.languages", "fixes.connect", "fixes.disconnect", "fixes.of",
+  "passes.get", "passes.setShopify", "passes.make", "passes.remove",
   "signIns.list", "signIns.remove", "shares.create", "shares.remove", "shares.of", "shares.listed", "intake.create", "intake.change", "intake.renew", "intake.remove", "intake.list", "intake.asks", "intake.refuse", "intake.forget", "doors.list", "doors.setAll", "doors.setTeam", "keys.create", "keys.remove", "keys.list", "keys.client", "keys.approve", "keys.disconnect", "hooks.add", "hooks.remove", "hooks.list",
   "models.get", "models.set", "models.account", "models.removeKey", "models.setMonthLimit", "models.setLiveView", "models.setSignUp", "models.listenAccount", "models.removeListenKey", "models.setListen", "admin.payFor", "models.setForTeam", "admin.overview", "admin.totals", "admin.daily", "admin.health", "admin.tests", "admin.activity", "admin.critics", "models.pricing", "models.setProfit", "models.setBills", "admin.page", "admin.team", "admin.needs", "admin.dealtWith", "admin.search", "admin.allowCustomKey", "admin.allowFixes", "admin.grant", "admin.suspend", "admin.resetSecond", "admin.invite", "admin.invites", "requests.list", "requests.remove", "admin.teams", "admin.resendInvite", "admin.cancelInvite", "chats.list", "chats.remove",
   "admin.deleteTeam",
@@ -365,6 +367,13 @@ export const custom = {
     const token = signedIn(a), which = { token, team: p.team, uuid: String(p.uuid) }, /* A task is read outside the team, by whoever sees that repository or project. */ run = withoutRivals(assemble(await cloud("runs.get", which))), finding = run.analysis?.findings.find((f) => f.id === p.finding);
     if (!finding) throw new CloudError("not_found", "That finding doesn’t exist.");
     return await cloud("fixes.send", { ...which, finding: finding.id, tracker: p.tracker as Args<"web", "fixes.send">["tracker"], title: fixTitle(finding), markdown: fixTask(run, finding, `${site()}/app/tests/${which.uuid}?tab=findings`) });
+  },
+  // Opens the front page once with the key the team set for it. The key itself goes from the cloud to the runner and never comes by here.
+  "passes.check": async (a: Ask, p: { team: Team; host: string }): Promise<{ got: boolean; why?: string }> => {
+    const which = { token: signedIn(a), team: p.team, host: String(p.host) }, { url } = await cloud("passes.beginCheck", which);
+    const found = await readBy<{ got: boolean; why?: string }>({ url, team: p.team, enters: true }, "The website couldn’t be checked. Try again in a minute.");
+    await cloud("passes.tried", { ...which, got: found.got });
+    return found;
   },
   "window.open": async (a: Ask, p: { team: Team; url: string }) => await openWindow(signedIn(a), p.team, String(p.url)),
   "window.act": async (a: Ask, p: { id: string; acts: Act[] }) => await actIn(signedIn(a), String(p.id), p.acts),

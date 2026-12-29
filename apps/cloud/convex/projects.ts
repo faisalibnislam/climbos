@@ -16,6 +16,7 @@ import { dropReviews, othersReview } from "./reviews";
 import { dropWorks, othersWork } from "./works";
 import { MOST_PROJECTS, NO_PROJECTS_LEFT, projectsLeft } from "./named";
 import { cleanName, isNamed, MOST_NAME, newKey } from "./namedRules";
+import { dropPass } from "./passes";
 import { dropPanels, forgetMemories, othersPanel } from "./panels";
 import { folderOf } from "./folders";
 import { openOf, recount } from "./problems";
@@ -366,6 +367,7 @@ export const remove = internalMutation({
       for (const p of await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team._id).eq("host", host)).take(1000)) await ctx.db.delete(p._id);
       await dropHints(ctx, team._id, host);
       await dropNotes(ctx, team._id, host);
+      await dropPass(ctx, team._id, host);
       await dropReviews(ctx, team._id, host, now);
       await dropWorks(ctx, team._id, host, now);
       await dropBrief(ctx, team._id, host);

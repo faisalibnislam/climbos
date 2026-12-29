@@ -29,6 +29,7 @@ import { endIfEmpty } from "./studyEnd";
 import { tellAfter } from "./schedules";
 import { MOST_AUDIENCES } from "./audiences";
 import { audience, command, memory, pauseReason, relation, runKind, runStatus, signals } from "./schema";
+import { open as passOf } from "./passes";
 import * as signIns from "./signIns";
 import { eraseRun, payer } from "./teams";
 import { noteAfter } from "./watches";
@@ -878,7 +879,7 @@ async function hand(ctx: MutationCtx, run: Doc<"runs">, situations: Record<strin
   const test = await whole(ctx, run);
   count(spent, { body: test.body }, ...test.visits);
   // What a person signed in to on their Mac stays there, so a Mac test gets nothing from here.
-  return { lease, ...test, command: run.command ?? null, previous: await previousReport(ctx, run, spent), signIn: run.place === "cloud" ? await signIns.open(ctx, run) : null, situations, ad, before, leanings: await leaningsOf(ctx, run.team) };
+  return { lease, ...test, command: run.command ?? null, previous: await previousReport(ctx, run, spent), signIn: run.place === "cloud" ? await signIns.open(ctx, run) : null, /** What lets climbOS in at the team's own website. A Mac asks for it with its lease (`passes.leased`), since what this returns goes by way of the app's window. */ pass: run.place === "cloud" ? await passOf(ctx, run) : null, situations, ad, before, leanings: await leaningsOf(ctx, run.team) };
 }
 
 /** Lost tests first, then the line, read one by one so a claim stops at the first test it can hand out. */

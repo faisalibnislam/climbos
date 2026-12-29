@@ -20,6 +20,7 @@ export const web = {
   "runs.save": ["mutation", i.runs.save], "runs.uploadUrl": ["mutation", i.runs.uploadUrl], "runs.addImage": ["mutation", i.runs.addImage], "runs.keepWords": ["mutation", i.runs.keepWords], "runs.asset": ["query", i.runs.asset], "problems.known": ["query", i.problems.known],
   "runs.pair": ["query", i.runs.pair], "runs.file": ["mutation", i.runs.file], "runs.sets": ["query", i.runs.sets], "runs.saveSet": ["mutation", i.runs.saveSet],
   "signIns.list": ["query", i.signIns.list], "signIns.begin": ["mutation", i.signIns.begin], "signIns.save": ["mutation", i.signIns.save], "signIns.remove": ["mutation", i.signIns.remove],
+  "passes.get": ["query", i.passes.get], "passes.setShopify": ["mutation", i.passes.setShopify], "passes.make": ["mutation", i.passes.make], "passes.remove": ["mutation", i.passes.remove], "passes.beginCheck": ["mutation", i.passes.beginCheck], "passes.tried": ["mutation", i.passes.tried], "passes.leased": ["query", i.passes.leased],
   "shares.create": ["mutation", i.shares.create], "shares.remove": ["mutation", i.shares.remove], "shares.of": ["query", i.shares.of], "shares.listed": ["query", i.shares.listed], "shares.view": ["query", i.shares.view], "shares.part": ["query", i.shares.part],
   "shares.image": ["query", i.shares.image], "shares.brand": ["query", i.shares.brand], "shares.host": ["query", i.shares.host],
   "keys.create": ["mutation", i.keys.create], "keys.remove": ["mutation", i.keys.remove], "keys.list": ["query", i.keys.list], "keys.scopes": ["query", i.keys.scopes], "keys.touch": ["mutation", i.keys.touch], "keys.whoami": ["query", i.keys.whoami],
@@ -77,7 +78,7 @@ export const web = {
 export const runner = {
   "runs.claim": ["mutation", i.runs.claim], "runs.beat": ["mutation", i.runs.beat], "runs.near": ["mutation", i.runs.near], "runs.letGo": ["mutation", i.runs.letGo], "runs.broke": ["mutation", i.runs.broke], "runs.picture": ["query", i.runs.picture], "runs.save": ["mutation", i.runs.save],
   "runs.uploadUrl": ["mutation", i.runs.uploadUrl], "runs.addImage": ["mutation", i.runs.addImage], "runs.keepWords": ["mutation", i.runs.keepWords], "runs.asset": ["query", i.runs.asset], "problems.known": ["query", i.problems.known],
-  "credits.reserve": ["mutation", i.credits.reserve], "credits.settle": ["mutation", i.credits.settle], "listen.wanted": ["mutation", i.listen.wanted],
+  "credits.reserve": ["mutation", i.credits.reserve], "credits.settle": ["mutation", i.credits.settle], "listen.wanted": ["mutation", i.listen.wanted], "passes.leased": ["query", i.passes.leased], "passes.forReader": ["query", i.passes.forReader],
 } as const;
 
 export type Web = typeof web;

@@ -75,7 +75,7 @@ async function runWork(who: Who, uuid: string, hold: string, chat?: string): Pro
   try {
     const signal = AbortSignal.timeout(LONGEST), [stored, { use, team }] = await Promise.all([cloud("desk.get", which), teamOf(who.token, who.team)]), { desk } = deskFor(stored.tool), ask = JSON.parse(stored.ask) as { brief?: string };
     let material: unknown = stored.material === null ? undefined : JSON.parse(stored.material);
-    if (material === undefined && desk.gather) { material = await desk.gather(ask, signal); await cloud("desk.keepMaterial", { ...mine, material: JSON.stringify(material) }); }
+    if (material === undefined && desk.gather) { material = await desk.gather(ask, signal, team); await cloud("desk.keepMaterial", { ...mine, material: JSON.stringify(material) }); }
     // Loaded here, since it runs the desks itself.
     if (chat) return void (await (await import("./chat-jobs")).handOver({ token: who.token, team: who.team! }, { kind: "work", uuid }, chat, { label: desk.label(ask, material), hold }));
     const body = await desk.run({ brain: gateway(who.token, team, { id: `work:${uuid}`, label: desk.label(ask, material), kind: deskOf(stored.tool).act }), use, ask, material, signal, now: stored.createdAt }), end = () => cloud("desk.finish", { ...mine, body: JSON.stringify(body), first: desk.first(body) });

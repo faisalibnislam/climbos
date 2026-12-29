@@ -21,6 +21,7 @@ crons.daily("tend connections", { hourUTC: 4, minuteUTC: 30 }, internal.connecti
 crons.interval("finish disconnecting", { minutes: 30 }, internal.connections.tidy, {});
 crons.daily("forget who asked for audits", { hourUTC: 4, minuteUTC: 45 }, internal.intake.forgetOld, {});
 crons.interval("remove files of audit requests nobody made", { hours: 1 }, internal.askFiles.sweep, {});
+crons.daily("say which site access ends soon", { hourUTC: 9, minuteUTC: 0 }, internal.passes.warn, {});
 crons.interval("sweep", { hours: 1 }, internal.crons.sweep, {});
 crons.interval("forget customer notes chat apps never used", { hours: 1 }, internal.localMcp.forgetOldNotes, {});
 crons.weekly("weekly digest", { dayOfWeek: "monday", hourUTC: 8, minuteUTC: 0 }, internal.digest.weekly, {});

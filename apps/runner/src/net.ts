@@ -8,6 +8,7 @@ import https from "node:https";
 import net from "node:net";
 import tls from "node:tls";
 import { constants, createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
+import type { Badge } from "./badge.ts";
 
 const blocked = new net.BlockList();
 for (const [address, prefix] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.0.2.0", 24], ["192.88.99.0", 24], ["192.168.0.0", 16],
@@ -47,7 +48,7 @@ const allLoopback = (list: readonly string[]) => list.length > 0 && list.every((
  * the router or another machine at home. A site on this Mac itself is often made of several names, such as shop.test with its styles on
  * localhost:5173, so when `host` was only ever this Mac, every name that is only this Mac opens too. Never set on climbOS servers.
  */
-export type Reach = { allowPrivate?: boolean; host?: string; found?: readonly string[]; /** Asked before each address of a site that isn't the team's own, redirects included. Anything but "yes" isn't opened. */ may?: (address: string) => Promise<"yes" | "no" | "unknown">; /** Ends a read when the test is stopped. */ signal?: AbortSignal };
+export type Reach = { allowPrivate?: boolean; host?: string; found?: readonly string[]; /** Asked before each address of a site that isn't the team's own, redirects included. Anything but "yes" isn't opened. */ may?: (address: string) => Promise<"yes" | "no" | "unknown">; /** Ends a read when the test is stopped. */ signal?: AbortSignal; /** What the tested site is shown about who reads. */ badge?: Badge };
 /** The most seconds one read may take in all. A server that keeps sending a little is never silent, so waiting for silence alone could last for ever. */
 const MOST_SECONDS = 30;
 /** Does something that ends after `seconds` or when `stop` says so, whichever comes first. `work` gets the signal to let go of what it holds. */
@@ -271,7 +272,7 @@ export async function linkStatus(address: string, agent: string, reach: Reach = 
     if (!/^https?:$/.test(url.protocol) || !portAllowed(port)) return { status: 0 };
     const to = await answering(await resolve(url.hostname, reach), port, reach);
     return await new Promise((done, fail) => {
-      const r = (url.protocol === "https:" ? https : http).request({ host: to!.address, family: to!.family, port, method, path: url.pathname + url.search, servername: net.isIP(url.hostname) ? undefined : url.hostname, headers: { host: url.host, "user-agent": agent, accept: "*/*" }, timeout: 15_000, signal }, (a) => {
+      const r = (url.protocol === "https:" ? https : http).request({ host: to!.address, family: to!.family, port, method, path: url.pathname + url.search, servername: net.isIP(url.hostname) ? undefined : url.hostname, headers: { host: url.host, "user-agent": agent, accept: "*/*", ...reach.badge?.headers(url.href) }, timeout: 15_000, signal }, (a) => {
         a.destroy(); // the status is enough
         done({ status: a.statusCode ?? 0, next: a.headers.location });
       });
@@ -300,7 +301,7 @@ export async function fetchText(address: string, agent: string, reach: Reach = {
       if (!/^https?:$/.test(url.protocol) || !portAllowed(port)) return null;
       const to = await answering(await resolve(url.hostname, reach), port, reach);
       const at = url, answer = await new Promise<Fetched & { next?: string }>((done, fail) => {
-        const r = (at.protocol === "https:" ? https : http).request({ host: to!.address, family: to!.family, port, method: "GET", path: at.pathname + at.search, servername: net.isIP(at.hostname) ? undefined : at.hostname, headers: { host: at.host, "user-agent": agent, accept: "text/html,*/*", "accept-encoding": "identity" }, timeout: 15_000, signal }, (a) => {
+        const r = (at.protocol === "https:" ? https : http).request({ host: to!.address, family: to!.family, port, method: "GET", path: at.pathname + at.search, servername: net.isIP(at.hostname) ? undefined : at.hostname, headers: { host: at.host, "user-agent": agent, accept: "text/html,*/*", "accept-encoding": "identity", ...reach.badge?.headers(at.href) }, timeout: 15_000, signal }, (a) => {
           const parts: Buffer[] = []; let size = 0;
           const end = () => done({ url: at.href, hops: passed, whole: size <= most, tags: a.headersDistinct["x-robots-tag"] ?? [], status: a.statusCode ?? 0, next: a.headers.location, headers: Object.fromEntries(Object.entries(a.headers).map(([k, v]) => [k, String(v)])), text: Buffer.concat(parts).toString("utf8") });
           a.on("data", (p: Buffer) => { size += p.length; parts.push(p); if (size > most) { a.destroy(); end(); } }).on("end", end).on("error", fail);

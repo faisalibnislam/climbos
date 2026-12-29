@@ -26,7 +26,7 @@ describe("a draft", () => {
   });
   test("reads five pages, asks once, keeps it, and is one line in Spending", async () => {
     expect(await draftFor("t", ask)).toMatchObject({ brief: { sells: { text: "Bracelets" } } });
-    expect(looked).toEqual([{ url: "https://shop.example", pages: 5 }]);
+    expect(looked).toEqual([{ url: "https://shop.example", pages: 5, team: "t1" }]);
     expect(db.sent).toHaveLength(1); expect(db.sent[0]!.model).toBe("claude-sonnet-5-6"); expect(db.acts).toEqual([expect.objectContaining({ kind: "critics", label: "Drafted the brief of shop.example" })]);
     expect(JSON.parse(db.kept[0]!.draft)).toEqual({ sells: { text: "Bracelets", from: { url: "https://shop.example/", quote: "Evil eye bracelets" } } }); expect(db.asked).not.toContain("briefs.release");
   });

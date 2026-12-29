@@ -15,12 +15,12 @@ import { act, gateway, plainly } from "./people";
 const SORRY = "The website couldn’t be read. Try again in a minute.";
 /** The longest reading and writing may take together, a little under what the server allows, so that the place is always given back. */
 const LONGEST = 280_000;
-const read = async (host: string, until: AbortSignal) => (await readBy<{ pages: SitePage[] }>({ url: `https://${host}`, pages: BRIEF_PAGES }, SORRY, until)).pages;
+const read = async (team: string, host: string, until: AbortSignal) => (await readBy<{ pages: SitePage[] }>({ url: `https://${host}`, pages: BRIEF_PAGES, team }, SORRY, until)).pages;
 /** A project is kept without "www.", and some websites only answer with it. */
-async function pagesOf(host: string, until: AbortSignal): Promise<SitePage[]> {
-  try { return await read(host, until); } catch (e) {
-    if (!(e instanceof CloudError) || e.code !== "closed" || host.startsWith("www.")) throw e;
-    return await read(`www.${host}`, until).catch(() => { throw e; });
+async function pagesOf(team: string, host: string, until: AbortSignal): Promise<SitePage[]> {
+  try { return await read(team, host, until); } catch (e) {
+    if (!(e instanceof CloudError) || !["closed", "refused"].includes(e.code) || host.startsWith("www.")) throw e;
+    return await read(team, `www.${host}`, until).catch(() => { throw e; });
   }
 }
 
@@ -41,7 +41,7 @@ async function take(token: string, p: Where, chat?: string) {
 async function run(token: string, p: Where, hold: string, chat?: string) {
   const which = { token, ...p };
   try {
-    const { team, use } = await teamOf(token, p.team), until = AbortSignal.timeout(LONGEST), pages = await pagesOf(p.host, until), label = `Drafted the brief of ${p.host}`;
+    const { team, use } = await teamOf(token, p.team), until = AbortSignal.timeout(LONGEST), pages = await pagesOf(team, p.host, until), label = `Drafted the brief of ${p.host}`;
     // Loaded here, since it runs the draft itself. The pages go with it, so that every try is about the same words.
     if (chat) return void (await (await import("./chat-jobs")).handOver({ token, team: p.team! }, { kind: "brief", host: p.host, pages: briefPages(pages) }, chat, { label, hold }));
     const draft = await plainly(() => draftBrief(gateway(token, team, act("critics", label)), use.prepare, pages, until));

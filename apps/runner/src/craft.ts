@@ -27,8 +27,10 @@ export class CraftGather {
       if (!this.on || this.craft.files.length >= FILES || !/^https?:/.test(r.url())) return;
       const h = r.headers(), cache = h["cache-control"] ?? "", age = Number(/max-age=(\d+)/.exec(cache)?.[1] ?? NaN), kept = !/no-store|no-cache/.test(cache) && (age >= 3600 || /immutable/.test(cache) || (Number.isNaN(age) && Date.parse(h.expires ?? "") > Date.now() + 3_600_000));
       const seen = { url: r.url().slice(0, 500), status: r.status(), kind: r.request().resourceType(), size: Number(h["content-length"]) || 0, packed: /gzip|br|zstd|deflate/.test(h["content-encoding"] ?? ""), kept };
+      // With a badge the runner asks for the site's own files and unpacks them, so how they came can't be told here: without a size, nothing is said of it.
+      if (b.badge?.covers.test(r.url()) && /document|stylesheet|script|fetch|xhr/.test(seen.kind)) seen.size = 0;
       this.craft.files.push(seen);
-      if (!seen.size && r.status() === 200) this.sizes.push(r.request().sizes().then((s) => { seen.size = Math.max(0, s.responseBodySize); }, () => {}));
+      if (!seen.size && !b.badge && r.status() === 200) this.sizes.push(r.request().sizes().then((s) => { seen.size = Math.max(0, s.responseBodySize); }, () => {}));
     });
   }
 
