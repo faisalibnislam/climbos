@@ -3,13 +3,13 @@ import { cut } from "@climbos/cloud/cut";
 import { MOST_ASKED } from "@climbos/cloud/sizes";
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { Analyst, askVisitor, batches, ClaudeError, KINDS, startable, StreamReader, translate, type AskedBefore, type Brain, type Persona, type Run, type SubjectType, type Visit } from "@climbos/engine";
+import { Analyst, askVisitor, batches, ClaudeError, KINDS, startable, StreamReader, translate, type AskedBefore, type Brain, type Persona, type Run, type SubjectType, type Visit, type WorkAct } from "@climbos/engine";
 import { CloudError, env } from "./cloud";
 import { planFor } from "./world";
 import { FROM_NOTES, gatherEvidence, hasNotes, type Notes } from "./evidence";
 
 /** `what` groups the calls of one thing a person did, for the Spending list. */
-export type Act = { id: string; label: string; kind: "visitors" | "questions" | "translate" | "assistant" | "search" | "matching" | "rewrite" | "results" | "critics" };
+export type Act = { id: string; label: string; kind: "visitors" | "questions" | "translate" | "assistant" | "search" | "matching" | "rewrite" | "results" | "critics" | WorkAct };
 export const act = (kind: Act["kind"], label: string): Act => ({ id: randomUUID(), label, kind });
 /** The cloud's own address for Claude, which answers without waking the runner. Null while CLAUDE_BY=runner sends everything to the runner again. */
 export const claudeInCloud = () => (process.env.CLAUDE_BY === "runner" ? null : env("CLOUD_URL"));

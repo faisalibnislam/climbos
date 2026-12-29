@@ -1,7 +1,8 @@
-// A shared report, or a shared review by the marketing critics: one page without scripts. On a team's own address it lives at the root (see proxy.ts).
+// A shared report, a shared review by the marketing critics or a shared result of a desk tool: one page without scripts. On a team's own address it lives at the root (see proxy.ts).
 import { cleanParts, criticsHtml, inLanguage, languages, reportHtml, withoutCompetitors } from "@climbos/engine";
 import { cloud } from "@/server/cloud";
 import { reviewOf } from "@/server/critics";
+import { workPage } from "@/server/works";
 import { brandOf, facesOf } from "@/server/report";
 import { mayServe } from "@/server/share-images";
 import { studyHtml } from "@/server/study-html";
@@ -54,10 +55,13 @@ async function picture(url: string | null) {
   const file = url ? await fetch(url, { cache: "no-store" }).catch(() => null) : null;
   return file?.ok ? new Response(file.body, { headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff" } }) : new Response(null, { status: 404 });
 }
-/** The same address opens a review when no report has it. */
+/** The same address opens a review when no report has it, and what a desk tool made when no review has it. */
 async function critics(share: string, host: string | null) {
   const found = await cloud("reviews.view", { share, host });
-  if (!found) return missing();
+  if (!found) {
+    const work = await cloud("desk.view", { share, host }), html = work && workPage(work, { brand: await brandOf(work.brand) });
+    return html ? page(html) : missing();
+  }
   return page(criticsHtml(reviewOf(found), { brand: await brandOf(found.brand), picture: (id) => (found.shots.includes(id) ? `${host ? `/${share}` : `/r/${share}`}/${id}` : undefined) }).replace("img-src data:", "img-src 'self' data:"));
 }
 function page(shown: string) {

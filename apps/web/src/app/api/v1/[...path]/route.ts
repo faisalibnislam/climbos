@@ -8,8 +8,10 @@ import { lost } from "@/server/lost";
 import * as intake from "@/server/intake";
 import * as critics from "@/server/critics-api";
 import { exportReview } from "@/server/critics";
+import * as works from "@/server/works-api";
+import { exportWork } from "@/server/works";
 
-/** The critics go on after the answer, within the same time. */
+/** The critics and the desk tools go on after the answer, within the same time. */
 export const maxDuration = 300;
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
 const nothing = (): never => { throw new CloudError("not_found", "Nothing here. See https://climbos.app/docs."); };
@@ -80,6 +82,26 @@ async function answer(request: Request, path: string[]): Promise<Response> {
       if (format !== "html" && format !== "pdf") throw new CloudError("invalid", "format: use html or pdf.");
       const { html, title } = await exportReview({ token, team: null }, id, { pdf: format === "pdf" });
       return reportResponse(format === "pdf" ? await pdfOf(html) : html, title, format, "review");
+    }
+  }
+  // What the desk tools make. Without a tool, GET /works is still the list of works prepared for tests, further down.
+  if (kind === "works" && !id) {
+    if (m === "GET" && q.has("tool")) return json({ data: await works.list(who, { tool: q.get("tool"), limit: Math.min(100, Math.max(1, Number(q.get("limit")) || 20)), project: q.get("project") ?? undefined }) });
+    if (m === "POST") { const made = await works.start(who, await bodyOf(request), request.headers.get("idempotency-key") ?? undefined); return json(made, "started" in made ? 200 : 202); }
+  }
+  if (kind === "works" && id && !action) {
+    if (m === "GET") return json(await works.get(who, id));
+    if (m === "DELETE") { await works.remove(who, id); return new Response(null, { status: 204 }); }
+  }
+  if (kind === "works" && id && action) {
+    if (action === "retry" && m === "POST") return json(await works.retry(who, id), 202);
+    if (action === "share" && m === "POST") return json(await works.share(who, id));
+    if (action === "share" && m === "DELETE") { await works.unshare(who, id); return new Response(null, { status: 204 }); }
+    if (action === "report" && m === "GET") {
+      const format = q.get("format") ?? "html";
+      if (format !== "html" && format !== "pdf") throw new CloudError("invalid", "format: use html or pdf.");
+      const { html, title, what } = await exportWork({ token, team: null }, id, { pdf: format === "pdf" });
+      return reportResponse(format === "pdf" ? await pdfOf(html) : html, title, format, what);
     }
   }
   if (kind === "briefs" && !id && m === "GET") return json({ data: await critics.briefs(who) });

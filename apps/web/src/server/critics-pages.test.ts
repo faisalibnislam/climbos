@@ -7,7 +7,7 @@ const done = { title: "shop.example", kind: "page", createdAt: 1, seats: ["copy"
 const db = { brand: null as Any | null, status: "done", asked: [] as string[], shared: true };
 const fake: Record<string, (a: Any) => unknown> = {
   "reviews.get": () => ({ ...done, status: db.status }), "reviews.image": () => "https://store.invalid/S1", "shares.brand": () => db.brand, "shares.view": () => null, "shares.image": () => null,
-  "reviews.view": (a) => (db.shared && a.share === "s".repeat(32) ? { ...done, brand: db.brand } : null), "reviews.sharedImage": (a) => (db.shared && a.name === "S1" ? "https://store.invalid/S1" : null),
+  "reviews.view": (a) => (db.shared && a.share === "s".repeat(32) ? { ...done, brand: db.brand } : null), "desk.view": () => null, "reviews.sharedImage": (a) => (db.shared && a.name === "S1" ? "https://store.invalid/S1" : null),
 };
 vi.mock("./cloud", () => { class CloudError extends Error { constructor(public code: string, message: string) { super(message); } } return { CloudError, env: () => "http://x.invalid", site: () => "https://climbos.test", cloud: async (fn: string, args: Any) => { db.asked.push(fn); return structuredClone(await fake[fn]!(args)); } }; });
 vi.mock("./session", async () => ({ token: async () => "t" }));

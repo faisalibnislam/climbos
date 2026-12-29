@@ -8,12 +8,12 @@ import { cloud, CloudError, site } from "./cloud";
 import { readAsk as checked, reviewAgain, reviewCost, startReview } from "./critics";
 import type { Who } from "./api";
 
-const all = (w: Who) => ({ token: w.token, team: null });
-const bad = (message: string): never => { throw new CloudError("invalid", message); };
+export const all = (w: Who) => ({ token: w.token, team: null });
+export const bad = (message: string): never => { throw new CloudError("invalid", message); };
 /** Whole credits of an amount where 1 is 100 of them, rounded up. */
-const credits = (n: number) => Math.ceil(Math.round(n * 1e6) / 1e4);
+export const credits = (n: number) => Math.ceil(Math.round(n * 1e6) / 1e4);
 const named = (id: string) => ({ id, name: criticOf(id)?.title ?? id });
-const STATUS = { new: "running", working: "running", done: "finished", stopped: "stopped" } as const;
+export const STATUS = { new: "running", working: "running", done: "finished", stopped: "stopped" } as const;
 
 type Line = Result<"web", "reviews.list">["reviews"][number];
 const shape = (r: Pick<Line, "uuid" | "title" | "kind" | "host" | "project" | "status" | "seats" | "createdAt"> & { first: string | null; answered: number }) => ({
@@ -40,9 +40,9 @@ export async function get(w: Who, uuid: string) {
 /** What the API and chat apps send to start a review. */
 export type AskReview = { url?: unknown; text?: unknown; form?: unknown; question?: unknown; background?: unknown; critics?: unknown; project?: unknown; use_brief?: unknown; estimate_only?: unknown };
 const FORMS: TextForm[] = ["email", "ad", "post", "other"];
-/** The same key makes the same review. Its id comes from the key and the team, so nothing has to be kept for it. */
-const idFor = (team: string, key: string) => { const h = createHash("sha256").update(`review:${team}:${key}`).digest("hex"); return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`; };
-const yesNo = (v: unknown, name: string) => { if (v !== undefined && typeof v !== "boolean") bad(`${name}: use true or false.`); return v as boolean | undefined; };
+/** The same key makes the same one of its kind. Its id comes from the key and the team, so nothing has to be kept for it. */
+export const idFor = (team: string, key: string, what = "review") => { const h = createHash("sha256").update(`${what}:${team}:${key}`).digest("hex"); return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`; };
+export const yesNo = (v: unknown, name: string) => { if (v !== undefined && typeof v !== "boolean") bad(`${name}: use true or false.`); return v as boolean | undefined; };
 function readAsk(b: AskReview): ReviewAsk {
   const has = [b.url, b.text, b.question].filter((x) => x !== undefined && x !== null);
   if (has.length !== 1 || typeof has[0] !== "string") return bad("Send one of url, text or question.");
@@ -71,7 +71,7 @@ export const remove = async (w: Who, uuid: string) => { await cloud("reviews.rem
 // The business brief
 
 /** The key of a project from its key, its website or its name. A name nobody used is said, and makes nothing. */
-async function hostNamed(w: Who, project: string): Promise<string> {
+export async function hostNamed(w: Who, project: string): Promise<string> {
   const p = project.toWellFormed().trim();
   if (/^~[a-z0-9]{12}$/.test(p)) return p;
   const { names } = await cloud("projects.names", all(w)), found = names.find((n) => n.name.toLowerCase() === p.toLowerCase());
