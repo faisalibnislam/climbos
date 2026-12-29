@@ -14,7 +14,7 @@ import type { Blank } from "./blanks.ts";
 import { cutText } from "./post.ts";
 import { settle } from "./settle.ts";
 import { countryCode } from "./traffic.ts";
-import { completed, deviceFor, isComplete, newVisit, OwnFault, slimVisit, type Analysis, type Audit, type Leaning, type NotVisited, type Run, type Setup, type Subject, type Visit } from "./types.ts";
+import { completed, deviceFor, isComplete, newVisit, OwnFault, slimVisit, type Analysis, type Audit, type Leaning, type NotVisited, type Refusal, type Run, type Setup, type Subject, type Visit } from "./types.ts";
 import { countedIn } from "./counted.ts";
 import type { Material } from "./material.ts";
 import { readTogether } from "./reading.ts";
@@ -203,7 +203,7 @@ export class RunEngine {
       this.playing = true;
       run.status = "running";
       // What an earlier runner stopped on isn't why this one may stop.
-      delete run.failure;
+      delete run.failure; delete run.refused;
       run.engine = { version: ENGINE_VERSION, prompts: promptsMark(run.setup), models: { visitors: run.setup.visitorModel, report: run.setup.reportModel, prepare: run.setup.prepareModel ?? run.setup.reportModel } };
       // A report that was begun by another host has everyone it needs.
       if (!run.analysis) delete run.reached;
@@ -220,7 +220,7 @@ export class RunEngine {
       if (run.confirm) run.confirm.visits = run.confirm.visits.map(slimVisit);
     } catch (e) {
       run.status = completed(run).length ? "interrupted" : "failed";
-      if (!(e instanceof Stopped)) run.failure = e instanceof Error ? e.message : String(e);
+      if (!(e instanceof Stopped)) { run.failure = e instanceof Error ? e.message : String(e); const { refused } = (e ?? {}) as { refused?: Refusal }; if (refused?.host) run.refused = refused; }
     }
     if (this.broken) throw this.broken;
     for (const v of run.visits) if (!("finished" in v.status) && !("failed" in v.status)) { v.status = { stopped: {} }; this.keep(v); }

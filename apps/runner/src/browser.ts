@@ -1,9 +1,10 @@
 // One visitor's private browser in the cloud: WebKit, with its own cookies and storage, gone when the visit ends.
 import { randomUUID } from "node:crypto";
-import { cutUnits, differs, extraScripts, imageScale, noHalves, OwnFault, sameSite, scripts, text, viewport, type Around, type Browser, type Device, type Need, type Page, type Picture, type Point } from "@climbos/engine";
+import { cutUnits, differs, extraScripts, imageScale, noHalves, OwnFault, sameSite, scripts, text, viewport, type Around, type Browser, type Device, type Need, type Page, type Picture, type Point, type Refusal } from "@climbos/engine";
 import { SCENE_HOST, type Scene } from "@climbos/scenes";
 import { webkit, type Browser as Engine, type BrowserContext, type Frame, type Page as Tab, type Request, type Route } from "playwright";
 import sharp from "sharp";
+import { shopifyBy, type Badge } from "./badge.ts";
 import { calm } from "./calm.ts";
 import { Ears, LISTENS } from "./heard.ts";
 import type { Proxy } from "./net.ts";
@@ -16,7 +17,8 @@ const clean = <T>(v: T): T => (typeof v === "string" ? noHalves(v) : Array.isArr
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Two of the reasons why a page didn't open. A battle tells buyers the second in place of the first. */
 export const PRIVATE = "The address is on a private network, which climbOS can’t open.", NO_ANSWER = "The server couldn’t be reached.";
-export class CannotOpen extends Error { constructor(readonly why: string) { super(`The website didn’t open. ${why}`); this.name = "CannotOpen"; } }
+/** `refused` is there when a check or a firewall stood in the way, for the page that offers what helps. */
+export class CannotOpen extends Error { constructor(readonly why: string, readonly refused?: Refusal) { super(`The website didn’t open. ${why}`); this.name = "CannotOpen"; } }
 
 /** An engine script that asks for the element with the focus, asking inside components (open shadow roots) too. Without one it is the same element. */
 const FOCUSED = "(() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; })()";
@@ -156,6 +158,10 @@ const MOVED = `const was = (window.__climbSeen || []).filter(([e, r]) => e.isCon
 const LATE = 5000;
 /** What a page asks for when something on it is pressed. Pictures and films may come later. */
 const ASKED = new Set(["fetch", "xhr", "script", "stylesheet"]);
+/** What the browser asks for itself even on a site that knows climbOS by its badge: these are long, never end or are sent on leaving, and the runner reads an answer whole. They go without it. */
+const UNREAD = new Set(["media", "eventsource", "websocket", "ping", "beacon"]);
+/** The longest one answer may take that the runner asks for itself, in milliseconds. */
+const MOST_WAIT = 45_000;
 /** An address without what follows the #. */
 const pageOf = (url: string) => url.split("#")[0]!;
 export class CloudBrowser implements Browser {
@@ -169,6 +175,8 @@ export class CloudBrowser implements Browser {
   /** The language its pages are asked for, as WebKit asks: a page the runner fetches itself would ask for none. */
   private speaks = "en-US,en;q=0.9";
   private hops = 0; private going = false; private explained: Request | null = null;
+  /** The page on the screen came from a Shopify store, as its answer says. */
+  shop = false;
   readonly errors: string[] = [];
   private typed: string[] = [];
   private stopped: string[] = [];
@@ -190,10 +198,10 @@ export class CloudBrowser implements Browser {
   private readonly ears: Ears;
 
   private constructor(readonly device: Device, private need: Need, readonly context: BrowserContext, readonly tab: Tab, private proxy: Proxy, private scene: Scene | undefined,
-    /** In a scene: the addresses it asked for outside itself, all refused. */ readonly blocked: string[], /** Where a page keeps the runner's untouched copies of Function and JSON.stringify. */ private tools: string, private border?: Border) { this.zoom = need === "lowVision" ? 1.5 : 1; this.ears = new Ears(tab); }
+    /** In a scene: the addresses it asked for outside itself, all refused. */ readonly blocked: string[], /** Where a page keeps the runner's untouched copies of Function and JSON.stringify. */ private tools: string, private border?: Border, /** What the site is shown about who visits. */ readonly badge?: Badge) { this.zoom = need === "lowVision" ? 1.5 : 1; this.ears = new Ears(tab); }
 
-  /** With a scene, the browser shows that page on its private host and nothing else. `colorScheme` is the screen's light or dark mode, when the test asks for one. `manners` is for a site that isn't the team's own. In a battle, `border` watches for the way to another website, and `had` is what this one left with the buyer when they were here before. */
-  static async open(engine: Engine, device: Device, need: Need, proxy: Proxy, signal?: AbortSignal, signIn?: string | null, locale = "en-US", scene?: Scene, colorScheme?: "light" | "dark", manners?: Rules, { border, had }: { border?: Border; had?: string | null } = {}): Promise<CloudBrowser> {
+  /** With a scene, the browser shows that page on its private host and nothing else. `colorScheme` is the screen's light or dark mode, when the test asks for one. `manners` is for a site that isn't the team's own. In a battle, `border` watches for the way to another website, and `had` is what this one left with the buyer when they were here before. `badge` is what the site is shown about who visits. */
+  static async open(engine: Engine, device: Device, need: Need, proxy: Proxy, signal?: AbortSignal, signIn?: string | null, locale = "en-US", scene?: Scene, colorScheme?: "light" | "dark", manners?: Rules, { border, had, badge }: { border?: Border; had?: string | null; badge?: Badge } = {}): Promise<CloudBrowser> {
     const size = viewport(device), zoom = need === "lowVision" ? 1.5 : 1;
     const context = await engine.newContext({
       // Zooming a browser makes the page's own window smaller and its pixels larger. This does the same.
@@ -217,10 +225,12 @@ export class CloudBrowser implements Browser {
         await context.routeWebSocket(/.*/, (ws) => void ws.close());
       }
       if (manners && !scene) await context.route("**/*", async (route) => { if (browser) await browser.politely(route, manners).catch(() => {}); else await route.abort("blockedbyclient"); });
+      // Only the site's own addresses come by here, so everything else loads as it always does.
+      else if (badge && !scene) await context.route(badge.covers, async (route) => { if (browser) await browser.carry(route, badge).catch(() => route.abort("failed").catch(() => {})); else await route.abort("blockedbyclient"); });
       const tab = await context.newPage();
-      browser = new CloudBrowser(device, need, context, tab, proxy, scene, blocked, tools, border);
+      browser = new CloudBrowser(device, need, context, tab, proxy, scene, blocked, tools, border, badge);
       browser.listen();
-      if (manners && !scene) {
+      if ((manners || badge) && !scene) {
         // WebKit makes de-DE of de, so it is asked rather than told.
         const own = (await browser.run<string>("return navigator.languages[0]")) || locale, short = own.split("-")[0]!;
         browser.speaks = own === short ? own : `${own},${short};q=0.9`;
@@ -238,7 +248,7 @@ export class CloudBrowser implements Browser {
   private async politely(route: Route, manners: Rules) {
     const r = route.request(), url = r.url();
     if (this.leaves(r)) return await route.abort("aborted");
-    if (!r.isNavigationRequest()) return await (READS.has(r.method()) ? route.continue() : route.abort("blockedbyclient"));
+    if (!r.isNavigationRequest()) return await (!READS.has(r.method()) ? route.abort("blockedbyclient") : this.badge?.covers.test(url) ? this.carry(route, this.badge) : route.continue());
     const main = r.frame() === this.tab.mainFrame(), show = (body: string, status = 200) => route.fulfill({ status, contentType: "text/html; charset=utf-8", body });
     if (main) { this.said = "yes"; this.going = false; }
     if (r.method() !== "GET" || new URL(url).search === NOT_SENT) { this.hops = 0; return await show(FORM_PAGE); }
@@ -247,7 +257,7 @@ export class CloudBrowser implements Browser {
     if (main) this.said = said;
     if (said !== "yes") { this.hops = 0; return await show(CLOSED_PAGE); }
     let answer;
-    try { answer = await route.fetch({ headers: { ...r.headers(), "accept-language": this.speaks }, maxRedirects: 0, timeout: 45_000 }); }
+    try { answer = await route.fetch({ headers: { ...r.headers(), "accept-language": this.speaks, ...this.badge?.headers(url) }, maxRedirects: 0, timeout: MOST_WAIT }); }
     catch (e) { if (main) { this.loadError = this.explain(url, e instanceof Error ? e.message : ""); this.explained = r; } return await route.abort("failed"); }
     // Its firewall asks for proof of a person. That is a no to climbOS, so the check isn't run: one that clears by itself can leave a page with half of its parts, which nobody else would see.
     if (main && challenged(answer.headers())) { this.said = "no"; this.hops = 0; return await show(CLOSED_PAGE); }
@@ -260,6 +270,49 @@ export class CloudBrowser implements Browser {
     if (!next.hash) next.hash = new URL(url).hash;
     if (main) this.going = true;
     await show(onward(next.href));
+  }
+
+  /**
+   * Asks for something of the site with what its owner lets climbOS in by. The runner asks, one address at a time, and hands the page the answer: the browser itself would take
+   * those headers along to wherever the site sends a request on, another company's site included. So a page that moves is opened again at its new address, and gets there only what is meant for that one.
+   */
+  private async carry(route: Route, badge: Badge) {
+    const r = route.request(), url = r.url(), sent = r.postDataBuffer(), nav = r.isNavigationRequest(), main = nav && r.frame() === this.tab.mainFrame();
+    if (this.leaves(r)) return await route.abort("aborted");
+    let at = url, method = r.method(), body = sent, headers: Record<string, string> = { ...r.headers(), "accept-language": this.speaks };
+    // A file in a form, or a body the browser doesn't hand over, would arrive without what is in it. The browser sends those itself, without the badge.
+    if (!nav && (UNREAD.has(r.resourceType()) || (!READS.has(method) && (sent ? sent.includes('; filename="') : "content-type" in headers)))) return await route.continue();
+    const fail = async (why: string) => { if (main) { this.hops = 0; this.loadError = why; this.explained = r; } await route.abort("failed"); }, from = new URL(url).host;
+    if (main) this.going = false;
+    for (let n = 0; n < 10; n++) {
+      const home = new URL(at).host === from;
+      let answer;
+      // Another host is asked as a stranger: nothing of who the visitor is there goes along, since the page may read this answer as if it came from its own site.
+      try { answer = await this.context.request.fetch(at, { method, headers: { ...headers, ...(home ? {} : { cookie: "" }), ...badge.headers(at) }, ...(body ? { data: body } : {}), maxRedirects: 0, timeout: MOST_WAIT }); }
+      catch (e) { return await fail(this.explain(at, e instanceof Error ? e.message : "")); }
+      const status = answer.status(), to = answer.headers().location;
+      if (status < 300 || status > 399 || !to) {
+        if (main) { this.hops = 0; this.shop = shopifyBy(at, answer.headers()); }
+        const allowed = answer.headers()["access-control-allow-origin"];
+        if (!home && ["fetch", "xhr"].includes(r.resourceType()) && allowed !== "*" && allowed !== new URL(url).origin) return await route.abort("failed");
+        return await route.fulfill({ response: answer });
+      }
+      const next = URL.canParse(to, at) ? new URL(to, at) : null;
+      if (!next || !/^https?:$/.test(next.protocol)) return await fail(this.explain(at, ""));
+      const again = !READS.has(method) && (status === 307 || status === 308); // the same form, sent once more to its new address
+      if (nav && !again) {
+        if (main && ++this.hops > 10) return await fail("The site kept sending the visit elsewhere.");
+        if (!next.hash) next.hash = new URL(url).hash;
+        if (main) this.going = true;
+        return await route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: onward(next.href) });
+      }
+      // What someone typed is sent on within the site only.
+      if (again && !badge.covers.test(next.href)) return await fail(this.explain(at, ""));
+      if (!again && !READS.has(method)) { method = "GET"; body = null; headers = Object.fromEntries(Object.entries(headers).filter(([k]) => !/^content-/.test(k))); }
+      if (next.host !== from) headers = Object.fromEntries(Object.entries({ ...headers, ...(headers.referer ? { referer: `${new URL(url).origin}/` } : {}) }).filter(([k]) => k !== "authorization" && k !== "cookie"));
+      at = next.href;
+    }
+    await fail("The site kept sending the visit elsewhere.");
   }
 
   /** Whether a request takes the page to another website of a battle. Then nothing is asked of that one here. */
@@ -283,10 +336,11 @@ export class CloudBrowser implements Browser {
     });
     this.tab.on("crash", () => { this.crashed = true; });
     this.tab.on("close", () => { if (!this.closed) this.died = true; });
-    this.tab.on("request", (r) => { if (ours(r)) this.pending = r; if (ASKED.has(r.resourceType())) this.asking.set(r, Date.now()); });
+    // On its way to an address that `carry` isn't asked about, it has left the site and nothing more is to come from there.
+    this.tab.on("request", (r) => { if (ours(r)) { this.pending = r; if (this.badge && !this.badge.covers.test(r.url())) this.going = false; } if (ASKED.has(r.resourceType())) this.asking.set(r, Date.now()); });
     this.tab.on("requestfinished", (r) => { this.asking.delete(r); });
     this.tab.on("requestfailed", (r) => { this.asking.delete(r); });
-    this.tab.on("response", (r) => { if (ours(r.request())) this.status = r.status(); });
+    this.tab.on("response", (r) => { if (ours(r.request())) { this.status = r.status(); if (!this.badge) this.shop = shopifyBy(r.url(), r.headers()); } });
     this.tab.on("framenavigated", (f) => { if (f === main) this.pending = null; });
     // An answer that isn't a page, such as a download, never reaches "framenavigated".
     this.tab.on("requestfinished", (r) => { if (r === this.pending) setTimeout(() => { if (r === this.pending) this.pending = null; }, 400); });

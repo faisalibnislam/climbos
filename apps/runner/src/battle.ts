@@ -6,6 +6,7 @@ import { REFUSES } from "@climbos/cloud/robots";
 import { choicesScene } from "@climbos/scenes";
 import type { Browser as Engine } from "playwright";
 import { pastCheck, turnedAway } from "./audit.ts";
+import type { Badge } from "./badge.ts";
 import { CannotOpen, CloudBrowser, NO_ANSWER, PRIVATE, type Border } from "./browser.ts";
 import { MOST_WAIT, type Turns } from "./doors.ts";
 import { until, type Proxy } from "./net.ts";
@@ -19,7 +20,7 @@ const REST_AFTER = 60_000, LOOKS = 500;
 const OWN = { may: async () => "yes" as const };
 type Way = { site: OpenSite; url: string; /** Where the way back from there leads, when that isn't the page they come from now. Null for the list. */ from?: Way | null };
 type On = { site: OpenSite; b: CloudBrowser; free: () => void; /** The page of another website that led here. */ from: Way | null };
-export type BattleTools = { engine: () => Promise<Engine>; device: Device; need: Need; proxy: Proxy; /** In this buyer's order. */ sites: OpenSite[]; manners: Manners; turns: Turns; signal?: AbortSignal; locale?: string; /** The longest wait for a turn, in milliseconds. */ most?: number; /** Whether the test is paused now. */ paused?: () => boolean; restAfter?: number };
+export type BattleTools = { engine: () => Promise<Engine>; device: Device; need: Need; proxy: Proxy; /** In this buyer's order. */ sites: OpenSite[]; manners: Manners; /** What a website is shown about who visits. */ badge?: (site: OpenSite) => Badge | undefined; turns: Turns; signal?: AbortSignal; locale?: string; /** The longest wait for a turn, in milliseconds. */ most?: number; /** Whether the test is paused now. */ paused?: () => boolean; restAfter?: number };
 /** Whose turn it is goes by the host a website really lives on, which another battle may have under another address. */
 const hostOf = (s: OpenSite) => new URL(s.landed ?? s.url).host.replace(/^www\./, "");
 
@@ -132,7 +133,7 @@ export class BattleBrowser implements Browser {
       try {
         signal.throwIfAborted();
         engine = await o.engine();
-        b = await CloudBrowser.open(engine, o.device, o.need, o.proxy, signal, null, o.locale, undefined, undefined, site.own ? OWN : o.manners, { border: this.border(site), had: this.kept.get(site.id)?.had });
+        b = await CloudBrowser.open(engine, o.device, o.need, o.proxy, signal, null, o.locale, undefined, undefined, site.own ? OWN : o.manners, { border: this.border(site), had: this.kept.get(site.id)?.had, badge: o.badge?.(site) });
         await b.remember(this.kept.get(site.id)?.typed ?? []);
         seconds = await b.open(url);
         // Its robots.txt closed it since it was looked at, or can't be read any more. A page of the study's own would only make them wonder.
@@ -216,14 +217,14 @@ const MOST_TEXT = 6000;
 const SILENT = "silent";
 /** Why nobody gets a website, in a sentence, from what looking at it ended with. */
 const whyNot = (e: unknown) => (e instanceof CannotOpen ? `It didn’t open. ${e.why}` : (e as Error).message === REFUSES ? "It refuses automated visits." : (e as Error).message === UNSURE ? ((e as Error).cause === SILENT ? "It didn’t answer." : "Its rules for automated visits (robots.txt) couldn’t be read, so climbOS left it alone.") : null);
-type Look = { engine: Engine; proxy: Proxy; manners: Manners; turns: Turns };
+type Look = { engine: Engine; proxy: Proxy; manners: Manners; turns: Turns } & Pick<BattleTools, "badge">;
 /** Opens a website once, as a buyer would get it, and ends with an error when it can't be visited. */
-async function look<T>(s: OpenSite, { engine, proxy, manners, turns }: Look, signal: AbortSignal, seen: (b: CloudBrowser, seconds: number) => Promise<T>): Promise<T> {
+async function look<T>(s: OpenSite, { engine, proxy, manners, turns, badge }: Look, signal: AbortSignal, seen: (b: CloudBrowser, seconds: number) => Promise<T>): Promise<T> {
   const careful = s.own ? undefined : manners, rules = careful ?? OWN;
   if (careful) { const said = await careful.may(s.url, signal); if (said !== "yes") throw said === "no" ? new Error(REFUSES) : new Error(UNSURE, { cause: (await careful.silent(s.url)) ? SILENT : undefined }); }
   const free = await turns.take(hostOf(s), LOOK_WAIT, signal);
   try {
-    const b = await CloudBrowser.open(engine, "desktop", "none", proxy, signal, null, undefined, undefined, undefined, rules);
+    const b = await CloudBrowser.open(engine, "desktop", "none", proxy, signal, null, undefined, undefined, undefined, rules, { badge: badge?.(s) });
     try {
       const seconds = await b.open(s.url);
       await (careful ? turnedAway(b) : pastCheck(b, signal));

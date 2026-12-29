@@ -450,6 +450,12 @@ export default defineSchema({
   signIns: defineTable({ team: v.id("teams"), user: v.id("users"), host: v.string(), sealed: v.string(), savedAt: v.number() })
     .index("by_team_user", ["team", "user", "host"]).index("by_time", ["savedAt"]),
 
+  /** What a website's owner made to let climbOS in: a signature from Shopify, or a header climbOS made up for a rule in their firewall. One for each website of a team, sealed and never sent back. */
+  passes: defineTable({
+    team: v.id("teams"), /** The website's project, without "www.". */ host: v.string(), /** The one address it is for. */ at: v.string(), kind: v.union(v.literal("shopify"), v.literal("header")), /** The headers to send. */ sealed: v.string(),
+    /** Missing when it doesn't end, or doesn't say. */ endsAt: v.optional(v.number()), by: v.id("users"), savedAt: v.number(), /** When somebody was told that it ends soon. */ warnedAt: v.optional(v.number()), /** The last try, and whether the website let climbOS in. */ tried: v.optional(v.object({ at: v.number(), got: v.boolean() })),
+  }).index("by_team_host", ["team", "host"]).index("by_end", ["endsAt"]),
+
   visits: defineTable({ run: v.id("runs"), visit: v.string(), body: v.string(), updatedAt: v.number() })
     .index("by_run", ["run", "visit"]),
 
