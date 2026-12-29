@@ -582,7 +582,7 @@ export default defineSchema({
     team: v.id("teams"), intake: v.id("intakes"), ref: v.string(), state: v.union(v.literal("confirm_email"), v.literal("waiting_for_approval"), v.literal("checking"), v.literal("testing"), v.literal("ready"), v.literal("refused"), v.literal("failed")),
     email: v.optional(v.string()), name: v.optional(v.string()), company: v.optional(v.string()), phone: v.optional(v.string()),
     type: v.string(), /** What it is about, in a few words: a website's address or a title. */ about: v.string(), /** The website, for the limit of each site. */ site: v.optional(v.string()),
-    /** What to start, as the web server reads it. */ input: v.optional(v.string()), /** The most its test may spend. */ most: v.number(),
+    /** What to start, in one from before 2026-12-30. Since then it is in `askInputs`: read it through `inputOf` in intake.ts. */ input: v.optional(v.string()), /** The most its test may spend. */ most: v.number(),
     /** Why it waits or didn't work, for the team. */ problem: v.optional(v.string()), /** The caller's own key, so a second press is the same request. */ once: v.optional(v.string()),
     /** Hashes of the link that confirms the address, and of the pass its test is started and read with, which ends at `passUntil`. */ secret: v.optional(v.string()), pass: v.optional(v.string()), passUntil: v.optional(v.number()),
     run: v.optional(v.id("runs")), /** Such as 2026-12. */ month: v.string(), /** Micro-dollars: set aside until its test ends, then what it cost. */ cost: v.number(),
@@ -590,6 +590,10 @@ export default defineSchema({
     createdAt: v.number(), updatedAt: v.number(), forgottenAt: v.optional(v.number()),
   }).index("by_ref", ["ref"]).index("by_team", ["team"]).index("by_month", ["intake", "month"]).index("by_email", ["intake", "email"]).index("by_site", ["intake", "site"]).index("by_once", ["intake", "once"])
     .index("by_secret", ["secret"]).index("by_pass", ["pass"]).index("by_run", ["run"]).index("by_forgotten", ["forgottenAt"]),
+  /** What a request starts, as the web server reads it: up to 0.4 MB, so lists and limits never open it. It goes when the test has it. */
+  askInputs: defineTable({ team: v.id("teams"), ask: v.id("asks"), input: v.string() }).index("by_ask", ["ask"]).index("by_team", ["team"]),
+  /** What a connection's requests of one month cost, and how many there are. A month without a row is added up from its requests. */
+  askMonths: defineTable({ team: v.id("teams"), intake: v.id("intakes"), month: v.string(), sum: v.number(), count: v.number() }).index("by_month", ["intake", "month"]).index("by_team", ["team"]),
 
   /** Sign-in for the remote MCP server: apps that registered, codes and tokens. */
   oauthClients: defineTable({ client: v.string(), name: v.string(), redirects: v.array(v.string()), createdAt: v.number() }).index("by_client", ["client"]),
