@@ -347,6 +347,8 @@ export default defineSchema({
     polite: v.optional(v.boolean()),
     /** Buyers choose between the team's website and its competitors, which only a runner that says "battle" plays. */
     battle: v.optional(v.boolean()),
+    /** What the website is to whoever opens it: "portfolio" or "fundraiser". Only a runner that says so plays it. */
+    siteAs: v.optional(v.string()),
     /** The run as the engine writes it, without its visits: JSON text. Only older tests hold it here; see bodies.ts. */
     body: v.optional(v.string()),
     /** For lists: the report's grade and headline. */
