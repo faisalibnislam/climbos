@@ -1,6 +1,6 @@
 // Reads websites for Marketing critics. A few pages in words alone, for a business brief. And one look at one page, for a review: its words and a few screens, on a computer and then on a phone. It is opened once on each, like by anyone, and nothing on it is pressed.
 // The same proxy, the same refusal of private addresses and the same line for memory as a visit.
-import { BRIEF_PAGES, cutUnits, pagesToVisit, sameSite, webAddress, type Link, type SitePage } from "@climbos/engine";
+import { BRIEF_PAGES, pagesToVisit, sameSite, webAddress, type Link, type SitePage } from "@climbos/engine";
 import type { Browser as Engine } from "playwright";
 import { pastCheck } from "./audit.ts";
 import { CannotOpen, CloudBrowser, launch } from "./browser.ts";
@@ -30,7 +30,7 @@ export class Looks {
       try {
         b = await CloudBrowser.open(engine, "desktop", "none", this.proxy, late);
         await b.open(url); await pastCheck(b, late); answered(b);
-        const read = async () => { place.drawn(); const { url: at, title } = await b!.state(); return { url: at, title, text: cutUnits(await b!.text(), MOST_TEXT) }; };
+        const read = async () => { place.drawn(); const { url: at, title } = await b!.state(); return { url: at, title, text: await b!.words(MOST_TEXT) }; };
         const pages = [await read()], links = tellingFirst(await b.links<Link>()), tried: string[] = [pages[0]!.url];
         while (pages.length < Math.min(most, BRIEF_PAGES) && !late.aborted) {
           const next = pagesToVisit(links, pages[0]!.url, 1, tried)[0];
@@ -73,10 +73,10 @@ export class Looks {
         await b.open(url);
         await pastCheck(b, late);
         answered(b);
-        const top = await b.state(), words = await b.text();
+        const top = await b.state(), words = await b.words(MOST_TEXT);
         if (device === "desktop") Object.assign(seen, { url: top.url, title: top.title });
         // A page of one full-screen scene hides most of its words on a wide screen.
-        if (words.length > seen.text.length * 1.5) seen.text = cutUnits(words, MOST_TEXT);
+        if (words.length > seen.text.length * 1.5) seen.text = words;
         for (let n = 0, y = top.y; n < SCREENS[device]; n++) {
           if (n) { await b.scroll(0.9); const at = await b.state(); if (at.y <= y + 40) break; y = at.y; }
           seen.shots.push({ id: `S${seen.shots.length + 1}`, device, at: n ? "down" : "top", jpeg: Buffer.from((await b.picture()).jpeg).toString("base64") });

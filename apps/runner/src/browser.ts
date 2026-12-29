@@ -379,6 +379,8 @@ export class CloudBrowser implements Browser {
   sees = async (part: string) => await this.run<boolean>(`return [...document.querySelectorAll(part)].some((e) => { const r = e.getBoundingClientRect(); return r.height > 0 && Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) >= Math.min(40, r.height); });`, { part });
   async enlarge() { if (await this.run<number>(extraScripts.enlarge)) await wait(200); }
   text = async () => (await this.run<string>(s.text)) ?? "";
+  /** All its words, up to `most` letters. `text` is for visits and audits, and keeps the start and the end of a page over 6,000. */
+  words = async (most: number) => cutUnits((await this.run<string>("return document.body ? document.body.innerText.replace(/\\n{3,}/g, '\\n\\n').slice(0, letters) : ''", { letters: most })) ?? "", most);
   links = async <T>() => (await this.run<T[]>(s.links)) ?? [];
   measure = async <T>() => await this.run<T>(s.audit);
 

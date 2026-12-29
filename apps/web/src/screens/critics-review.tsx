@@ -69,7 +69,7 @@ function Work({ r, ask }: { r: Stored; ask: ReviewAsk }) {
 function Result({ r, ask }: { r: Stored; ask: ReviewAsk }) {
   const takes = useMemo(() => r.takes.map((t) => JSON.parse(t.body) as Take), [r.takes]), v = JSON.parse(r.advice!) as Advice, m = JSON.parse(r.material ?? "{}") as Partial<ReviewMaterial>, [open, setOpen] = useState<string>(takes[0]?.critic ?? ""), t = takes.find((x) => x.critic === open) ?? takes[0]!;
   const show = (critic: string, point?: number) => { setOpen(critic); setTimeout(() => document.getElementById(point ? `point-${critic}-${point}` : "each-critic")?.scrollIntoView({ block: "center" }), 40); setTimeout(() => document.getElementById(point ? `point-${critic}-${point}` : "each-critic")?.focus({ preventScroll: true }), 60); };
-  const rests = v.rests_on.map((ref) => { const [critic, n] = ref.split(" "); return { critic: critic!, n: Number(n) }; });
+  const rests = v.rests_on.map((ref) => { const [critic, n] = ref.split(" "); return { critic: critic!, n: Number(n) }; }).filter((x, i, all) => all.findIndex((y) => y.critic === x.critic) === i);
   return (
     <div className="flex flex-col gap-5">
       <section aria-labelledby="first" className="rounded-card bg-lime-soft p-6 @max-[640px]/page:p-4">

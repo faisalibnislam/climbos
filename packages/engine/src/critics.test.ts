@@ -191,3 +191,10 @@ describe("what an independent review found", () => {
     for (const t of ["This would raise sales by 20%", "Expect a 3x lift in sign-ups", "It can grow replies 40 percent", "You will get 25% more orders", "Conversions could rise by 15%"]) expect([t, E.forecast(t) !== null]).toEqual([t, true]);
   });
 });
+
+describe("a page longer than critics read", () => {
+  const asked = async (text: string) => { const b = brain([take([point()])]); await E.criticise(b as never, "claude-sonnet-5-6", page, { ...material, text }, "copy", pictures, signal); return JSON.stringify(b.asked[0]!.messages); };
+  it("says that it goes on, so that nobody calls missing what stands further down", async () => {
+    expect(await asked(`${material.text}\n${"Cast by hand. ".repeat(3000)}`)).toContain("The page goes on after this."); expect(await asked(material.text)).not.toContain("The page goes on");
+  });
+});

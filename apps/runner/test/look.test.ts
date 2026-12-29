@@ -16,6 +16,7 @@ beforeAll(async () => {
   web = await server((r) => {
     const path = r.path.split("?")[0]!;
     if (path === "/long") return html(`<h1>Warm jackets for walkers</h1><div style="height:4000px;background:#cde"></div><p>From $89</p><form action="/buy" method="post"><button>Buy</button></form>`);
+    if (path === "/wordy") return html(`<h1>Rings</h1>${"<p>Every ring is cast by hand in our workshop.</p>".repeat(300)}<p>Free returns for ninety days</p>`);
     if (path === "/short") return html("<h1>One line</h1>");
     if (path === "/moved") return { status: 302, body: "", headers: { location: "/short" } };
     if (path === "/gone") return { status: 410, body: "Gone" };
@@ -83,3 +84,6 @@ test("a long read keeps the connection alive, and an error then comes in the ans
     expect(JSON.parse((await ask("bad")).text)).toEqual({ error: { code: "closed", message: "The page didn’t open." } });
   } finally { own.close(); }
 });
+test("a long page is read to its end, for a review and for a brief", async () => {
+  for (const pages of [undefined, 1]) { const { body } = await post({ url: `${web.base}/wordy`, pages }), text = pages ? body.pages[0].text : body.text; expect(text.length).toBeGreaterThan(12_000); expect(text).toContain("Free returns for ninety days"); }
+}, 90_000);

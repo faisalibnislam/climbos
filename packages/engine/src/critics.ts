@@ -106,7 +106,7 @@ const framed = (words: string) => `<material>\n${outside(words)}\n</material>`;
 /** What comes with the material from whoever asks. Critics and chair read it here and nowhere else, so anything more they should know goes in this one place. */
 const background = (ask: ReviewAsk) => (ask.brief?.trim() ? `\n\nWhat the owner says about the business. It is their word, not proof, so never quote it as part of what you review. When it names something a reader needs and the material doesn't say it, that is worth a point about the place where it should stand.\n${framed(ask.brief.trim())}` : "") + (ask.about?.trim() ? `\n\nWhat the person who asks adds:\n${framed(ask.about.trim())}` : "");
 /** What it is, what was added and the words themselves, as critics and chair read them. */
-const told = (ask: ReviewAsk, m: ReviewMaterial) => `${said(ask)}.${background(ask)}\n\n${framed(`${m.title ? `Title: ${m.title}\n\n` : ""}${cutUnits(m.text, MOST_READ)}`)}`;
+const told = (ask: ReviewAsk, m: ReviewMaterial) => `${said(ask)}.${background(ask)}\n\n${framed(`${m.title ? `Title: ${m.title}\n\n` : ""}${cutUnits(m.text, MOST_READ)}`)}${m.text.length > MOST_READ ? "\n\nThe page goes on after this. Don't say that it lacks something: that may stand further down." : ""}`;
 /** What every critic gets, the same to the letter, so that Claude keeps it for the next one. */
 function shared(ask: ReviewAsk, m: ReviewMaterial, pictures: ReadonlyMap<string, Uint8Array>): Block[] {
   const shots = m.shots.filter((s) => pictures.has(s.id));
