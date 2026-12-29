@@ -6,6 +6,8 @@ export const role = v.union(v.literal("owner"), v.literal("admin"), v.literal("m
 export const runStatus = v.union(v.literal("queued"), v.literal("running"), v.literal("paused"), v.literal("finished"), v.literal("interrupted"), v.literal("failed"));
 export const command = v.union(v.literal("pause"), v.literal("resume"), v.literal("finish"), v.literal("cancel"));
 export const pauseReason = v.union(v.literal("owner"), v.literal("limit"), v.literal("credit"), /** climbOS reached its own monthly limit at Anthropic. */ v.literal("month"));
+/** A DNS record for a sending address, as Resend gives it. */
+export const senderRecord = { record: v.string(), name: v.string(), type: v.string(), value: v.string(), ttl: v.string(), status: v.string(), priority: v.optional(v.number()) };
 /** The size and color of a kept picture. */
 export const drawn = { width: v.number(), height: v.number(), shade: v.optional(v.string()) };
 export const scope = v.union(v.literal("runs:read"), v.literal("runs:write"), v.literal("branding:read"), /** Only to hand in audit requests and follow them (intake.ts). */ v.literal("requests:write"));
@@ -111,7 +113,7 @@ export default defineSchema({
     .index("by_team", ["team", "period"]).index("by_used", ["period", "used"]).index("by_cost", ["period", "cost"]),
   /** What needs a person at climbOS (alerts.ts). */
   alerts: defineTable({
-    kind: v.union(v.literal("order"), v.literal("payment"), v.literal("refund"), v.literal("tests"), v.literal("fast"), /** Google doesn't take climbOS's key, or has no more for it today. */ v.literal("listening")), key: v.string(), team: v.optional(v.id("teams")),
+    kind: v.union(v.literal("order"), v.literal("payment"), v.literal("refund"), v.literal("tests"), v.literal("fast"), /** Google doesn't take climbOS's key, or has no more for it today. */ v.literal("listening"), /** Teams' own sending addresses (senders.ts). */ v.literal("sending")), key: v.string(), team: v.optional(v.id("teams")),
     text: v.string(), at: v.number(), /** When someone, or the payment itself, settled it. */ done: v.optional(v.number()), by: v.optional(v.id("users")),
   }).index("by_key", ["key"]).index("by_open", ["done", "at"]).index("by_team", ["team", "done"]),
   /** What climbOS's own key spent in a month, added up once a minute (months.ts). */
@@ -176,9 +178,12 @@ export default defineSchema({
     .index("by_key", ["key"]).index("by_reset", ["resetsAt"]),
 
   outbox: defineTable({
-    to: v.string(), subject: v.string(), text: v.string(), html: v.optional(v.string()), /** Another name in front of our address. */ name: v.optional(v.string()), replyTo: v.optional(v.string()),
+    to: v.string(), subject: v.string(), text: v.string(), html: v.optional(v.string()), /** Another name in front of our address. */ name: v.optional(v.string()), replyTo: v.optional(v.string()), /** Written in this team's name, so it goes from its own address while that works. */ team: v.optional(v.id("teams")),
     tries: v.number(), createdAt: v.number(),
   }),
+
+  /** Domains of sending addresses that still have to be removed at Resend. */
+  senderEnds: defineTable({ team: v.id("teams"), domain: v.string(), id: v.string(), at: v.number() }).index("by_domain", ["domain"]),
 
   teams: defineTable({
     name: v.string(),
@@ -223,6 +228,11 @@ export default defineSchema({
     /** The team's picture in the app (sidebar, team menu): a 256-pixel square WebP. Not the white-label logo. */
     picture: v.optional(v.id("_storage")),
     domain: v.optional(v.object({ host: v.string(), verified: v.boolean(), checkedAt: v.number() })),
+    /** Its own sending address (senders.ts). */
+    sender: v.optional(v.object({
+      domain: v.string(), address: v.string(), /** The domain's id at Resend. */ id: v.string(), state: v.union(v.literal("waiting"), v.literal("working"), v.literal("broken")),
+      records: v.array(v.object(senderRecord)), /** In this state since. */ since: v.number(), checkedAt: v.number(), /** Resend doesn't know the domain any more. */ gone: v.optional(v.boolean()),
+    })),
     defaults: v.object({ spendLimit: v.number(), visitorCount: v.number(), parallel: v.number() }),
     /** The team's own choice of models. Counts only while climbOS staff allow it. */
     use: v.optional(modelUse),
@@ -238,7 +248,7 @@ export default defineSchema({
     // One for each file of a team's branding, for the round that deletes files nothing names.
     .index("by_wide_dark", ["branding.pictures.wideDark"]).index("by_square", ["branding.pictures.square"]).index("by_square_dark", ["branding.pictures.squareDark"]).index("by_banner", ["branding.pictures.banner"]).index("by_icon", ["branding.pictures.icon"]).index("by_preview", ["branding.pictures.preview"])
     .index("by_heading_font", ["branding.fonts.heading.file"]).index("by_text_font", ["branding.fonts.text.file"])
-    .index("by_owner", ["owner"]).index("by_topup", ["topUp.on"]).index("by_api", ["doors.api"]).index("by_mcp", ["doors.mcp"]).index("by_critics", ["doors.critics"]).index("by_voice", ["doors.voice"]).index("by_copy", ["doors.copy"]).index("by_search", ["doors.search"]).index("by_domain", ["domain.host"]).index("by_deleted", ["deletedAt"])
+    .index("by_owner", ["owner"]).index("by_topup", ["topUp.on"]).index("by_api", ["doors.api"]).index("by_mcp", ["doors.mcp"]).index("by_critics", ["doors.critics"]).index("by_voice", ["doors.voice"]).index("by_copy", ["doors.copy"]).index("by_search", ["doors.search"]).index("by_domain", ["domain.host"]).index("by_sender", ["sender.domain"]).index("by_deleted", ["deletedAt"])
     .searchIndex("by_name", { searchField: "name" }),
 
   members: defineTable({

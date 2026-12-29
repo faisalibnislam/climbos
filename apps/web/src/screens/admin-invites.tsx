@@ -1,6 +1,7 @@
 "use client";
 // Admin > Invitations: who asked, who was invited, and whether anyone may sign up.
 import { useState } from "react";
+import { isFreeMail } from "@climbos/cloud/free-mail";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { day } from "@/lib/format";
 import { Button, Card, Confirm, Field, Notice, NumberField, Pad, Radios, Row, Select, Switch, Tag, Waiting } from "@/ui/kit";
@@ -8,10 +9,9 @@ import { roleName, useApp } from "./app";
 
 /** The most credits the platform owner and other staff give at once. The backend holds the same limits. */
 export const OWNER_GRANT_MOST = 100_000, STAFF_GRANT_MOST = 10_000;
-const SHARED = /^(gmail|googlemail|outlook|hotmail|live|msn|yahoo|icloud|me|mac|aol|proton|protonmail|gmx|zoho)\./;
 /** A first name for a new team: from their website, else their company address, else their own name. */
 export function teamFor(email: string, site = "") {
-  const [who = "", host = ""] = email.split("@"), from = site.replace(/^https?:\/\//i, "").replace(/^www\./i, "").split(/[/?#\s]/)[0] || (SHARED.test(host) ? "" : host), word = (from ? from.split(".").at(-2) ?? from : who.split(/[.+_\d]/)[0] || who).slice(0, 50);
+  const [who = "", host = ""] = email.split("@"), from = site.replace(/^https?:\/\//i, "").replace(/^www\./i, "").split(/[/?#\s]/)[0] || (isFreeMail(host) ? "" : host), word = (from ? from.split(".").at(-2) ?? from : who.split(/[.+_\d]/)[0] || who).slice(0, 50);
   return word.charAt(0).toUpperCase() + word.slice(1);
 }
 
