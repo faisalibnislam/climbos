@@ -29,6 +29,6 @@ export const voice = desk<VoiceAsk, Voices, VoiceBody>({
   first: (body) => body.do_first,
   html: (m, o) => voiceHtml(work(m), o),
   told: (m) => voiceTold(work(m)),
-  says: "voice reads what customers wrote (reviews, survey answers, support messages, call notes) and says what they love, struggle with, wish for and doubt, why they buy, which words they use, and what is safe to claim, each with quotes. Send it as text, one voice after another with an empty line between them. Personal details are taken out before anything is kept. It hears only these people, so its counts are never shares of all customers",
+  says: "voice reads what customers wrote (reviews, survey answers, support messages, call notes) and says what they love, struggle with, wish for and doubt, why they buy, which words they use, and what is safe to claim, each with quotes. Send it as text, one voice after another with an empty line between them. Email addresses, numbers, links, names where they usually stand and the columns that say who wrote are taken out before anything is kept, but names inside sentences aren't found, so take those out first. It hears only these people, so its counts are never shares of all customers",
   fields: { text: z.string().max(2 * MOST_VOICE).optional().describe("For voice: what customers wrote, up to 60,000 characters, with an empty line between one person and the next, or as the rows of a CSV"), source: z.enum(SOURCES).optional().describe("For voice: where the words come from. mixed is the default") },
 });

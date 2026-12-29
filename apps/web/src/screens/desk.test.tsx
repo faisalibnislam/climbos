@@ -47,6 +47,12 @@ describe("a new one", () => {
     expect(said()).toContain("2 voices"); expect(said()).toContain("1 email address"); expect(document.querySelector("ol[aria-label=Voices]")!.textContent).not.toContain("ann@"); await click("radio", "Survey"); await start();
     const [, sent] = db.calls.find(([f]) => f === "desk.start")!; expect(sent).toMatchObject({ team: "t1", tool: "voice", ask: { source: "survey", voices: [expect.stringContaining("The zip broke"), "Warm and light"] } }); expect(JSON.stringify(sent)).not.toContain("ann@"); expect(nav.pushed).toEqual([`/app/voice/results/${sent.uuid}`]);
   });
+  test("a file's columns that say who wrote are left out, and it says which and that names in sentences can be left", async () => {
+    await draw(<NewVoice />); const input = document.querySelector<HTMLInputElement>("input[type=file]")!, file = new File(["Kunde;E-Mail;Bewertung\nEva Klein;eva@x.example;Zu klein\nMax Müller;max@x.example;Sie hält. Mail: max@x.example"], "a.csv", { type: "text/csv" }); file.arrayBuffer ??= async () => new TextEncoder().encode("Kunde;E-Mail;Bewertung\nEva Klein;eva@x.example;Zu klein\nMax Müller;max@x.example;Sie hält. Mail: max@x.example").buffer as ArrayBuffer;
+    Object.defineProperty(input, "files", { value: [file], configurable: true }); await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); await new Promise((r) => setTimeout(r, 50)); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 400)); }); const seen = document.querySelector("ol[aria-label=Voices]")!.textContent!; expect(seen).toContain("Zu klein"); expect(seen).not.toMatch(/Eva|Max|x\.example/); expect(said()).toContain("2 voices");
+    expect(said()).toContain("Columns left out: Kunde and E-Mail. Removed: 1 email address. Names inside a sentence aren’t found."); expect(said()).not.toMatch(/Nothing personal|No personal/);
+  });
   test("nothing pasted: it says what is missing and stays", async () => { await draw(<NewVoice />); await start(); expect(said()).toContain("Paste what customers wrote"); expect(db.calls).toEqual([]); });
   test("a pile that is too long is read as far as it fits, and says so", async () => { voiceDraft.now = { ...blankVoice(), text: Array.from({ length: 13 }, () => "word ".repeat(1000).trim()).join("\n\n") }; await draw(<NewVoice />); expect(said()).toContain("the first 12 of 13"); });
   test("a refusal is shown, and pressing again asks with the same number", async () => { voiceDraft.now = { ...blankVoice(), text: "The zip broke\n\nWarm" }; db.refuse = "That didn’t work."; await draw(<NewVoice />); await start(); expect(said()).toContain("That didn’t work."); db.refuse = null; await start(); const ids = db.calls.map(([, a]) => a.uuid); expect(ids[0]).toBe(ids[1]); });
@@ -54,6 +60,11 @@ describe("a new one", () => {
 });
 
 describe("a result", () => {
+  test("words written from right to left are read from the right", async () => {
+    const said = ["المعطف نصلحه مجانا إذا تمزق", "Warm"], b = (soundVoice({ do_first: "Say it", why: "They like it.", rests_on: [1], next: [], words: [{ words: "نصلحه مجانا", means: "Free repair" }], safe: [], unsafe: [], themes: [{ kind: "loves", title: "Repairs", says: "They like it.", voices: [1], quotes: [{ voice: 1, words: "نصلحه مجانا" }] }] }, said, false) as { value: object }).value;
+    db.work = work({ material: JSON.stringify({ voices: said }), body: JSON.stringify(b) }); await draw(<VoicePage id="w1" />); await click("button", /What they wrote/);
+    const own = [...document.querySelectorAll("[dir=auto]")].map((e) => e.textContent); for (const w of ["“نصلحه مجانا”", said[0]]) expect(own).toContain(w); expect(own.filter((x) => x === "“نصلحه مجانا”")).toHaveLength(2);
+  });
   test("at work there is a bar and what happens, stopped it says why and tries again", async () => {
     db.work = work({ status: "working", body: null }); await draw(<VoicePage id="w1" />); expect(all("status").map((e) => e.textContent).join()).toMatch(/Reading 5 voices/); expect(said()).not.toContain("Do this first");
     db.work = work({ status: "stopped", body: null, error: "Claude is busy." }); await draw(<VoicePage id="w1" />); expect(said()).toContain("Claude is busy."); await click("button", "Try again"); expect(db.calls).toContainEqual(["desk.again", { team: "t1", uuid: "w1" }]);

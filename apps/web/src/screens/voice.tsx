@@ -42,22 +42,22 @@ function Result({ w }: { w: W }) {
           </li>)}</ul>
         </section>); })}
       {b.words.length > 0 && <section className={PANEL}><h2 className={PART}>Words they use</h2><p className="text-fg-2">Words like these on your website sound familiar to people who buy.</p>
-        <ul className="mt-3 grid gap-x-6 gap-y-2.5 @min-[640px]/page:grid-cols-2">{b.words.map((x) => <li key={x.words}><span className="block font-medium">“{x.words}”</span><span className="block text-pretty text-meta text-fg-2">{x.means}{x.voices.length > 2 && `, in ${x.voices.length} voices`}</span></li>)}</ul></section>}
+        <ul className="mt-3 grid gap-x-6 gap-y-2.5 @min-[640px]/page:grid-cols-2">{b.words.map((x) => <li key={x.words}><span dir="auto" className="block font-medium">“{x.words}”</span><span className="block text-pretty text-meta text-fg-2">{x.means}{x.voices.length > 2 && `, in ${x.voices.length} voices`}</span></li>)}</ul></section>}
       {(b.safe.length > 0 || b.unsafe.length > 0) && <div className={cx("grid items-start gap-5", b.safe.length > 0 && b.unsafe.length > 0 && "@min-[820px]/page:grid-cols-2")}>
         {b.safe.length > 0 && <section className={PANEL}><h2 className={PART}>Safe to say</h2><ul className="mt-2.5 flex flex-col gap-3.5">{b.safe.map((s) => <li key={s.line} className="flex gap-2.5"><Icon name="circle-check" size={14} className="mt-[3px] text-sage" /><div className="flex min-w-0 flex-col items-start gap-1.5"><p className="text-pretty font-medium">{s.line}</p><Quote q={s.quote} show={show} /></div></li>)}</ul></section>}
         {b.unsafe.length > 0 && <section className={PANEL}><h2 className={PART}>Not safe to say</h2><ul className="mt-2.5 flex flex-col gap-3.5">{b.unsafe.map((u) => <li key={u.line} className="flex gap-2.5"><Icon name="triangle-exclamation" size={14} className="mt-[3px] text-amber" /><div className="min-w-0"><p className="text-pretty font-medium">{u.line}</p><p className="text-pretty text-fg-2">{u.why}</p></div></li>)}</ul></section>}
       </div>}
       <ForBrief w={w} />
       <section className={PANEL}>
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center gap-3 rounded-tiny text-left"><span className="min-w-0 flex-1"><span className={cx(PART, "block")}>What they wrote</span><span className="block text-fg-2">{plural(voices.length, "voice")}, without personal details</span></span><Icon name="chevron-right" size={12} className={cx("text-fg-2 transition-transform duration-150", open && "rotate-90")} /></button>
-        {open && <ol aria-label="Voices" tabIndex={0} className="mt-3 max-h-96 divide-y divide-line overflow-y-auto rounded-control border border-line-2 bg-surface">{voices.map((v, i) => <li key={i} id={`voice-${i + 1}`} tabIndex={-1} className="flex gap-3 px-3.5 py-2.5 outline-offset-[-2px]"><span className="w-7 shrink-0 text-right tabular-nums text-fg-2">{i + 1}</span><span className="min-w-0 whitespace-pre-line break-words">{v}</span></li>)}</ol>}
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center gap-3 rounded-tiny text-left"><span className="min-w-0 flex-1"><span className={cx(PART, "block")}>What they wrote</span><span className="block text-fg-2">{plural(voices.length, "voice")}, as climbOS read them</span></span><Icon name="chevron-right" size={12} className={cx("text-fg-2 transition-transform duration-150", open && "rotate-90")} /></button>
+        {open && <ol aria-label="Voices" tabIndex={0} className="mt-3 max-h-96 divide-y divide-line overflow-y-auto rounded-control border border-line-2 bg-surface">{voices.map((v, i) => <li key={i} id={`voice-${i + 1}`} tabIndex={-1} className="flex gap-3 px-3.5 py-2.5 outline-offset-[-2px]"><span className="w-7 shrink-0 text-right tabular-nums text-fg-2">{i + 1}</span><span dir="auto" className="min-w-0 flex-1 whitespace-pre-line break-words">{v}</span></li>)}</ol>}
       </section>
       <Caution tool="voice" />
     </div>
   );
 }
 /** Words of a customer, and the way to all that person wrote. */
-const Quote = ({ q, show }: { q: VoiceQuote; show: (voice: number) => void }) => <button type="button" onClick={() => show(q.voice)} className="max-w-[76ch] rounded-tiny border-l-2 border-line-3 py-0.5 pl-3 text-left hover:border-leaf"><span className="block text-pretty text-fg">“{q.words}”</span><span className="block text-meta text-fg-2">Voice {q.voice}</span></button>;
+const Quote = ({ q, show }: { q: VoiceQuote; show: (voice: number) => void }) => <button type="button" onClick={() => show(q.voice)} className="max-w-[76ch] rounded-tiny border-l-2 border-line-3 py-0.5 pl-3 text-left hover:border-leaf"><span dir="auto" className="block text-pretty text-fg">“{q.words}”</span><span className="block text-meta text-fg-2">Voice {q.voice}</span></button>;
 
 /** Lines somebody can put beside the parts of the project's business brief. None goes there by itself, and there each waits until somebody uses it. */
 function ForBrief({ w }: { w: W }) {

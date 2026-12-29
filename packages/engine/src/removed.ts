@@ -4,5 +4,5 @@ const TITLES_OF: [keyof Removed, one: string, many: string][] = [["emails", "ema
 /** What was taken out, in a line. */
 export function removedLine(r: Removed): string {
   const said = TITLES_OF.flatMap(([key, one, many]) => (r[key] ? [`${r[key].toLocaleString("en-US")} ${r[key] === 1 ? one : many}`] : []));
-  return said.length ? `Removed: ${said.join(", ")}.` : "Nothing personal was found.";
+  return said.length ? `Removed: ${said.join(", ")}.` : "Nothing was taken out.";
 }

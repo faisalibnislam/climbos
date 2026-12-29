@@ -254,7 +254,7 @@ it("what was removed is said in a line", () => {
   const none = { emails: 0, phones: 0, cards: 0, numbers: 0, addresses: 0, links: 0, names: 0 };
   expect(E.removedLine({ ...none, emails: 2, phones: 1, names: 3 })).toBe("Removed: 2 email addresses, 1 phone number, 3 names.");
   expect(E.removedLine({ emails: 1, phones: 2, cards: 1, numbers: 2, addresses: 2, links: 1, names: 1 })).toBe("Removed: 1 email address, 2 phone numbers, 1 card number, 2 other numbers, 2 postal addresses, 1 link, 1 name.");
-  expect(E.removedLine(none)).toBe("Nothing personal was found.");
+  expect(E.removedLine(none)).toBe("Nothing was taken out.");
 });
 
 describe("a product named after a greeting", () => {
