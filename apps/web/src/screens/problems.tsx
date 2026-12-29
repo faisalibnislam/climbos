@@ -22,7 +22,7 @@ type Problem = Answer<"problems.list">[number];
 /** Where a problem stands, in words that don't claim more than is known. */
 export function standing(p: Problem) {
   if (p.state === "fixed") return p.how === "measured" ? `Fixed. climbOS measured it on ${day(p.changed!)}.` : `Marked as fixed on ${day(p.changed!)}.`;
-  const seen = p.times > 1 ? `Seen in ${p.times} tests since ${day(p.first)}.` : `First seen ${day(p.first)}.`;
+  const seen = `${p.times > 1 ? `Seen in ${p.times} tests since ${day(p.first)}.` : `First seen ${day(p.first)}.`}${p.copy ? " Last seen in a saved copy of the website." : ""}`;
   return `${p.back ? "It was marked as fixed, and a later test saw it again. " : ""}${seen}${p.missed ? ` ${p.missed === 1 ? "The last test" : `The last ${p.missed} tests`} didn’t see it, which isn’t proof that it’s gone.` : ""}`;
 }
 

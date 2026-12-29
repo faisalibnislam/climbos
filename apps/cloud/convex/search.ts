@@ -91,7 +91,7 @@ export async function find(ctx: QueryCtx | MutationCtx, teamId: Id<"teams">, arg
 
     if (types.has("reports")) {
       for (const { run: r, body, tech, hit } of scored.filter((x) => !x.run.side && (x.hit > 0 || filtered) && scoreOk(x.run.score) && techOk(x.tech)).sort((a, b) => b.hit - a.hit).slice(0, EACH)) {
-        add({ type: "reports", title: r.headline ?? body.site?.name ?? called(r.host), detail: clip([r.relation === "adToPage" ? "Ad to page." : r.relation === "campaign" ? "Campaign." : "", body.analysis?.summary ?? "", tech === null ? "" : `Technical checks: ${tech} of 100.`].join(" ")), host: r.host, date: r.date, score: r.score ?? null, href: r.pair ? `/app/compare/${r.pair}` : `/app/tests/${r.uuid}`, hits: hit });
+        add({ type: "reports", title: r.headline ?? body.site?.name ?? called(r.host), detail: clip([r.relation === "adToPage" ? "Ad to page." : r.relation === "campaign" ? "Campaign." : r.copy ? "On a saved copy." : "", body.analysis?.summary ?? "", tech === null ? "" : `Technical checks: ${tech} of 100.`].join(" ")), host: r.host, date: r.date, score: r.score ?? null, href: r.pair ? `/app/compare/${r.pair}` : `/app/tests/${r.uuid}`, hits: hit });
       }
     }
     if (types.has("findings")) {

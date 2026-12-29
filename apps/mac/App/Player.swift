@@ -69,6 +69,29 @@ import Foundation
         }
     }
 
+    /// What the page asks of a copy of a website that is saved on this Mac: begin one, look how it goes, send it or drop it. The helper holds the copy, so it runs until that is over.
+    func copy(_ ask: JSONValue) async -> JSONValue {
+        let what = ask["do"]?.string
+        guard what == "begin" || helper?.isRunning == true else { return ["problem": "That copy isn’t on this Mac any more. Save the website again."] }
+        count += 1
+        let id = count
+        let answer = await withCheckedContinuation { c in
+            asked[id] = c
+            do { try tell(["do": "copy", "id": .int(id), "ask": ask]) } catch { asked.removeValue(forKey: id)?.resume(returning: ["problem": .string(error.localizedDescription)]) }
+        }
+        if what == "begin", answer["copy"]?.string != nil { copying = true }
+        if what == "drop" || answer["file"]?.string != nil { copying = false; if test == nil, starting == nil { helper?.finish() } }
+        return answer
+    }
+    /// Whether a website is being saved, or its copy waits to be looked over. This Mac stays awake for it, as for a test.
+    private var copying = false {
+        didSet {
+            if let still { ProcessInfo.processInfo.endActivity(still) }
+            still = copying ? ProcessInfo.processInfo.beginActivity(options: [.idleSystemSleepDisabled, .automaticTerminationDisabled], reason: "Saving a copy of a website") : nil
+        }
+    }
+    private var still: (any NSObjectProtocol)?
+
     /// Gives the test back to the website, so it can go on later.
     func stop() async {
         guard let helper else { return }
@@ -99,7 +122,7 @@ import Foundation
             if let was { ended(was, m["status"]?.string ?? "") }
             // A chat app still has to fetch the result.
             let helper = helper, wait = was?.isChat == true ? 600 : 0
-            goodbye = Task { try? await Task.sleep(for: .seconds(wait)); if !Task.isCancelled { helper?.finish() } }
+            goodbye = Task { try? await Task.sleep(for: .seconds(wait)); if !Task.isCancelled, !copying { helper?.finish() } }
         default: break
         }
     }
@@ -108,6 +131,7 @@ import Foundation
     private func gone(_ h: Helper) {
         guard h === helper else { return }
         helper = nil
+        copying = false
         over()
         starting?.resume(throwing: Problem("The test couldn’t start on this Mac. Open climbOS again, and if that doesn’t help, download it again.")); starting = nil
         for c in asked.values { c.resume(returning: MCPServer.result("The test was interrupted in climbOS. Open climbOS to go on with it.", isError: true)) }

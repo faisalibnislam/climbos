@@ -33,6 +33,8 @@ export function pageMaps(run: Run): PageMap[] {
   for (const v of completed(run)) v.steps.forEach((s, i) => {
     // Someone who heard the page saw none of it.
     if (s.heard !== undefined) return;
+    // The note that a page isn't in a saved copy is climbOS's own.
+    if (s.copy === "nowhere") return;
     const size = viewport(v.device), before = v.steps[i - 1];
     // Older tests didn't keep the scroll position. Only a page that has just opened is known to be at its top.
     const known = s.scrolled !== undefined && s.windowHeight !== undefined, fresh = !before || (before.url !== s.url && before.act.action !== "back");

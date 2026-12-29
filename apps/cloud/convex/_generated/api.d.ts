@@ -28,6 +28,7 @@ import type * as chats from "../chats.js";
 import type * as checks from "../checks.js";
 import type * as comments from "../comments.js";
 import type * as connections from "../connections.js";
+import type * as copies from "../copies.js";
 import type * as credits from "../credits.js";
 import type * as crons from "../crons.js";
 import type * as cut from "../cut.js";
@@ -132,6 +133,7 @@ declare const fullApi: ApiFromModules<{
   checks: typeof checks;
   comments: typeof comments;
   connections: typeof connections;
+  copies: typeof copies;
   credits: typeof credits;
   crons: typeof crons;
   cut: typeof cut;

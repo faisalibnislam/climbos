@@ -125,6 +125,10 @@ final class Shell: NSObject {
             if pages != from { view.load(URLRequest(url: next)); return NSNull() }
             return ConnectWindow.answer(next)
         case "hear": return try await listening.answer(a)
+        case "copy":
+            // A copy of a website goes to climbOS's own store, and nowhere that isn't encrypted.
+            if let to = a["to"]?.string, URL(string: to).map(Site.isSafe) != true { throw Problem("The copy couldn’t be sent.") }
+            return await player.copy(a).any
         case "print":
             guard let html = a["html"]?.string, !html.isEmpty, let name = a["name"]?.string else { throw Problem("There is nothing to print.") }
             return try await savePDF(html, name: name)
@@ -194,8 +198,8 @@ final class Shell: NSObject {
     /// `emails` that it plays newsletter and cold email tests in an inbox, `ads` that it plays search ad tests on a results page,
     /// `social` that it plays social ad, social post, banner, profile and prototype tests,
     /// `docs` that it plays deck, proposal, one-pager, press release and job post tests,
-    /// `more` that it plays email sequences, product emails, app listings, videos, AI answers, brand voices, support replies and translated pages, `screenReader` that it plays people who use a screen reader, `confirm` that it plays the second group that confirms a test's findings, `hear` that it listens to films and recordings, `print` that it makes the PDF of a report, `reads` that it plays what is met part by part (writing, video and sound, quick looks, ideas and shelves) and versions of it, `battle` that it plays a Competitor Battle, `fileBlanks` that it fills in the blanks of a Word file or a deck for each reader, `everyday` that it plays the types for jobs and everyday life (applications, CVs, portfolios, messages, speeches, fundraisers and invitations), `carriesOn` that it answers `playing`, says when this Mac wakes and has a name in `mac`. The web offers This Mac and chat apps for them only when the key is true, whatever the version says.
-    static var info: [String: Any] { ["version": AboutView.version, "chatHelper": chatHelper, "pages": true, "emails": true, "ads": true, "social": true, "docs": true, "more": true, "screenReader": true, "confirm": true, "panels": true, "goMenu": true, "connect": true, "hear": true, "print": true, "reads": true, "battle": true, "everyday": true, "fileBlanks": true, "carriesOn": true, "mac": Player.mac()] }
+    /// `more` that it plays email sequences, product emails, app listings, videos, AI answers, brand voices, support replies and translated pages, `screenReader` that it plays people who use a screen reader, `confirm` that it plays the second group that confirms a test's findings, `hear` that it listens to films and recordings, `print` that it makes the PDF of a report, `reads` that it plays what is met part by part (writing, video and sound, quick looks, ideas and shelves) and versions of it, `battle` that it plays a Competitor Battle, `fileBlanks` that it fills in the blanks of a Word file or a deck for each reader, `everyday` that it plays the types for jobs and everyday life (applications, CVs, portfolios, messages, speeches, fundraisers and invitations), `copies` that it saves a copy of a website and plays tests on one, `carriesOn` that it answers `playing`, says when this Mac wakes and has a name in `mac`. The web offers This Mac and chat apps for them only when the key is true, whatever the version says.
+    static var info: [String: Any] { ["version": AboutView.version, "chatHelper": chatHelper, "pages": true, "emails": true, "ads": true, "social": true, "docs": true, "more": true, "screenReader": true, "confirm": true, "panels": true, "goMenu": true, "connect": true, "hear": true, "print": true, "reads": true, "battle": true, "everyday": true, "copies": true, "fileBlanks": true, "carriesOn": true, "mac": Player.mac()] }
     static var chatHelper: String { Bundle.main.bundleURL.appending(path: "Contents/Helpers/climbos-mcp").path(percentEncoded: false) }
     @ObservationIgnored private var lastSeen = Date.distantPast
     /// The last call from each chat app since climbOS opened, and how many of its calls are being answered now.

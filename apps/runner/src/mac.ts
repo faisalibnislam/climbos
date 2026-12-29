@@ -1,18 +1,23 @@
 // The Mac app's helper. The app starts it when a test is to be played on this Mac and talks to it in lines of JSON over
 // stdin and stdout. It is the cloud runner with another way in: the same worker, browser and engine, so there is one of each.
 // It never sees the person's sign-in, only the lease of the test it plays.
+import { randomUUID } from "node:crypto";
+import http from "node:http";
+import https from "node:https";
 import { createInterface } from "node:readline";
+import type { AddressInfo } from "node:net";
 import { Readable } from "node:stream";
 import type { ReadableStream } from "node:stream/web";
 import { CloudError } from "@climbos/cloud/client";
 import { heardFor } from "@climbos/cloud/host/heard";
 import { MOST_ASKED } from "@climbos/cloud/sizes";
-import { ChatBrain, chatApp, chatSummary, ClaudeError, itself, StreamReader, WrongAnswer, type Brain, type Run, type Subject } from "@climbos/engine";
+import { ChatBrain, chatApp, chatSummary, ClaudeError, itself, LEAST_COPIED, StreamReader, webAddress, WrongAnswer, type Brain, type Run, type Subject } from "@climbos/engine";
 import { clean, parseEml } from "@climbos/email";
-import { scene, SCENE_URL, type Scene } from "@climbos/scenes";
+import { copyScene, readCopy, scene, SCENE_URL, type Scene } from "@climbos/scenes";
 import { carryOn, startErrors } from "@climbos/errors/node";
 import { CloudBrowser, launch } from "./browser.ts";
 import type { Cloud } from "./gateway.ts";
+import { Keeper, type KeepState } from "./keep.ts";
 import { isPublic, resolve, startProxy, type Reach } from "./net.ts";
 import { tinyOffice } from "./office.ts";
 import { pdfPages } from "./subject.ts";
@@ -22,7 +27,11 @@ import { Worker, type Claimed } from "./worker.ts";
 /** The cloud's own address for requests to Claude, which wakes no runner. It comes with the test, since the app hands that on whole. A website set back to the runner leaves it out. */
 type Near = { claude?: string };
 export type Play = { do: "play"; /** https://climbos.app */ server: string; /** The runner's address for requests to Claude. */ gateway: string; test: Claimed & Near; /** Cookies of a website the person signed in to on this Mac, as Playwright keeps them. */ signIn?: string };
-export type Told = Play | { do: "chat"; id: number; tool: string; arguments: Record<string, unknown>; /** The chat app that calls. */ from?: string; /** It called next_job or start_test, as every new chat does first. */ fresh?: boolean } | { do: "status"; id: number };
+export type Told = Play | { do: "chat"; id: number; tool: string; arguments: Record<string, unknown>; /** The chat app that calls. */ from?: string; /** It called next_job or start_test, as every new chat does first. */ fresh?: boolean } | { do: "status"; id: number } | { do: "copy"; id: number; ask: CopyAsk };
+/** What the page asks of a copy of a website that is saved on this Mac: begin one, see how it goes, send it to climbOS without the pages the person left out, or forget it. */
+export type CopyAsk = { do: "begin"; url: string; /** Up to five addresses that must be in it. */ also?: string[] } | { do: "look"; copy: string; /** How many pages the page has already. */ have?: number } | { do: "send"; copy: string; without?: number[]; /** Where climbOS takes it. */ to: string } | { do: "drop"; copy: string };
+export type CopyAnswer = { copy: string } | (KeepState & { /** From 0 to 1 while it is on its way. */ sending: number | null }) | CopySent | { problem: string } | null;
+export type CopySent = { file: string; url: string; at: number; asked: boolean; pages: { url: string; title: string }[]; /** Pages that were too much for one copy. */ cut: number };
 /** What the Mac app shows about a test a chat app plays: the open question, how long it has waited, and when the chat app last called. */
 export type ChatStatus = {
   test: { uuid: string; host: string; chat: boolean; question: number | null; since: number | null; researcher: boolean; visitor: number | null; visitors: number; paused: boolean; /** When the chat app last called during this test; null if it hasn't yet. */ called: number | null } | null;
@@ -30,7 +39,7 @@ export type ChatStatus = {
   back: boolean;
 };
 export type ToolResult = { content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: "image/jpeg" })[]; isError: boolean };
-export type Says = { event: "started" | "ended"; uuid: string; host: string; status?: string } | { event: "refused"; uuid: string; message: string } | { event: "answer"; id: number; result: ToolResult | ChatStatus };
+export type Says = { event: "started" | "ended"; uuid: string; host: string; status?: string } | { event: "refused"; uuid: string; message: string } | { event: "answer"; id: number; result: ToolResult | ChatStatus | CopyAnswer };
 
 const toolResult = (text: string, images: string[] = [], isError = false): ToolResult => ({ content: [{ type: "text", text }, ...images.map((data) => ({ type: "image" as const, data, mimeType: "image/jpeg" as const }))], isError });
 
@@ -74,6 +83,23 @@ export async function reachFor(url: string): Promise<Reach> {
   return found.length > 0 && found.every((a) => !isPublic(a)) ? { host, found } : {};
 }
 
+/** Something to tell the person as it is. */
+class Refusal extends Error {}
+/** Sends a copy to climbOS's own store of files, which answers with its id. Said as it goes, since 60 MB can take a while. */
+function sent(to: string, bytes: Uint8Array, on: (part: number) => void): Promise<string> {
+  const url = new URL(to), here = ["localhost", "127.0.0.1"].includes(url.hostname), lost = () => new Refusal("The copy couldn’t be sent. Check this Mac’s internet connection, then try again.");
+  if (url.protocol !== "https:" && !here) return Promise.reject(lost());
+  return new Promise((go, no) => {
+    const r = (url.protocol === "https:" ? https : http).request(url, { method: "POST", headers: { "content-type": "application/octet-stream", "content-length": bytes.length }, timeout: 120_000 }, (a) => {
+      const parts: Buffer[] = [];
+      a.on("data", (p: Buffer) => parts.push(p)).on("error", () => no(lost())).on("end", () => { try { const { storageId } = JSON.parse(Buffer.concat(parts).toString()) as { storageId?: string }; if (a.statusCode !== 200 || !storageId) throw lost(); go(storageId); } catch { no(lost()); } });
+    });
+    r.on("error", () => no(lost())).on("timeout", () => r.destroy());
+    const PIECE = 256 * 1024;
+    const next = (at: number) => { if (at >= bytes.length) { r.end(); return; } r.write(bytes.subarray(at, at + PIECE), (e) => { if (!e) { on(Math.min(1, (at + PIECE) / bytes.length)); next(at + PIECE); } }); };
+    next(0);
+  });
+}
 /** The place of the visitor whose turn it is, or -1. Where everyone goes through a work side by side, the question says who answers. */
 const whoAnswers = (run: Run, q: ChatBrain["question"]) => run.visits.findIndex((v) => (q?.visit ? v.id === q.visit : "browsing" in v.status || "interview" in v.status));
 
@@ -92,11 +118,12 @@ export class Helper {
    * `wait` stays under a chat app's own time limit for one tool call, which can be 60 seconds. A chat app that leaves a question
    * open for `quiet` was closed or reached its plan's limit: the test goes back to climbOS and waits for it, and never moves to the paid API.
    */
-  constructor(private say: (s: Says) => void, private wait = 40_000, private beat?: number, private quiet = 10 * 60_000) {}
+  constructor(private say: (s: Says) => void, private wait = 40_000, private beat?: number, private quiet = 10 * 60_000, /** Between two pages of a copy. Only climbOS’s own tests wait less. */ private pause?: number) {}
   get busy() { return this.now !== null; }
 
   async tell(t: Told) {
     if (t.do === "play") await this.play(t);
+    else if (t.do === "copy") this.say({ event: "answer", id: t.id, result: await this.copy(t.ask).catch((e: unknown) => ({ problem: e instanceof Refusal ? e.message : "Something went wrong on this Mac. Try again." })) });
     else if (t.do === "status") this.say({ event: "answer", id: t.id, result: this.status() });
     else this.say({ event: "answer", id: t.id, result: await this.chat(t.tool, t.arguments, t.from, t.fresh) });
   }
@@ -113,6 +140,37 @@ export class Helper {
     };
   }
 
+  /** The one copy that is being saved, or waits to be looked over and sent. It is held in memory alone, so nothing of it is left on this Mac. */
+  private kept: { id: string; keeper: Keeper; sending: number | null } | null = null;
+  private async copy(ask: CopyAsk): Promise<CopyAnswer> {
+    if (ask.do === "begin") {
+      const url = webAddress(ask.url);
+      if (!url) throw new Refusal("That isn’t a web address.");
+      if (this.kept?.keeper.state().stage === "saving" || this.kept?.sending != null) throw new Refusal("This Mac is saving another website. Wait for it, or stop it first.");
+      this.kept?.keeper.end();
+      const reach = await reachFor(url), proxy = await startProxy(reach);
+      let engine: ReturnType<typeof launch> | null = null;
+      const keeper = new Keeper(url, (ask.also ?? []).map(String), { engine: () => (engine ??= launch(proxy)), proxy, reach, ...(this.pause === undefined ? {} : { pause: this.pause }) }), id = randomUUID();
+      void keeper.done.finally(async () => { await (await engine?.catch(() => null))?.close().catch(() => {}); await proxy.close().catch(() => {}); });
+      this.kept = { id, keeper, sending: null };
+      return { copy: id };
+    }
+    const kept = this.kept?.id === ask.copy ? this.kept : null;
+    if (ask.do === "drop") { if (kept) { kept.keeper.end(); this.kept = null; } return null; }
+    if (!kept) throw new Refusal("That copy isn’t on this Mac any more. Save the website again.");
+    if (ask.do === "look") return { ...kept.keeper.state(ask.have), sending: kept.sending };
+    if (kept.keeper.state().stage !== "ready" || kept.sending !== null) throw new Refusal("That copy isn’t ready yet.");
+    kept.sending = 0;
+    try {
+      const { bytes, pages, cut } = await kept.keeper.pack(ask.without ?? []);
+      if (pages.length < LEAST_COPIED) throw new Refusal(`A copy needs at least ${LEAST_COPIED} pages.`);
+      const file = await sent(ask.to, bytes, (p) => { kept.sending = p; });
+      const said = { file, url: pages[0]!.url, at: kept.keeper.at.getTime(), asked: kept.keeper.state().asked, pages, cut };
+      kept.keeper.end(); if (this.kept === kept) this.kept = null;
+      return said;
+    } finally { kept.sending = null; }
+  }
+
   private async play({ server, gateway, test, signIn }: Play) {
     // A page is played on the scene's address, so people see its title, or the brand's website it was kept under.
     const { uuid } = test, setup = (JSON.parse(test.body) as Run).setup, cloud = leased(server);
@@ -121,9 +179,9 @@ export class Helper {
       await cloud("runs.letGo", { uuid, lease: test.lease, paused: false }).catch(() => {});
       return this.say({ event: "refused", uuid, message: "This Mac is busy with another test. Wait for it to finish." });
     }
-    const app = chatApp(setup.visitorModel), chat = app ? new ChatBrain(7 * 24 * 60 * 60_000) : null, reach = await reachFor(setup.url), proxy = await startProxy(reach);
+    const app = chatApp(setup.visitorModel), chat = app ? new ChatBrain(7 * 24 * 60 * 60_000) : null, reach = /* The website isn’t asked for anything, its name included. */ setup.copy ? {} : await reachFor(setup.url), proxy = await startProxy(reach);
     // The team's key for its own website comes straight here and never by way of the app's window. Without it the visit is one from this network, as it always was.
-    const pass = setup.subject || setup.polite ? null : await cloud("passes.leased", { uuid, lease: test.lease }).catch(() => null);
+    const pass = setup.subject || setup.polite || setup.copy ? null : await cloud("passes.leased", { uuid, lease: test.lease }).catch(() => null);
     const worker = new Worker({ cloud, proxy, reach, atOnce: 1, parallel: chat ? 1 : 4, beat: this.beat, hear: (c) => heardFor(cloud, c.uuid, c.lease) });
     const done = worker.play({ ...test, signIn: signIn ?? null, pass }, chat ?? paid(gateway, test)), run = worker.engine(uuid)!.run;
     this.ended = null;
@@ -175,7 +233,7 @@ export class Helper {
     return toolResult(this.now?.worker.engine(this.now.uuid)?.pause ? "The person paused the test in climbOS. Call next to keep waiting." : "climbOS is still working. Call next.");
   }
   /** Gives the test back, so this Mac can go on with it later. */
-  async stop() { const now = this.now; await now?.worker.stop(); await now?.done; }
+  async stop() { this.kept?.keeper.end(); const now = this.now; await now?.worker.stop(); await now?.done; }
 }
 
 /** The smallest PDF pdf.js reads: one blank page. */
@@ -246,6 +304,15 @@ async function main() {
     await drawn("series", scene(TINY_SERIES, [], "desktop", undefined, undefined, { emails: [email, email, email] }), 'a[href="/d/3/email"]', new URL("/d/3/", SCENE_URL).href);
     await drawn("sheets", scene(TINY_REPLY, [], "desktop", undefined, undefined, { turn: 0 }), ".sheet p");
     console.log("more: shelf series sheets");
+    // A page of a website saved and played back, on this Mac alone.
+    const page_ = http.createServer((q, r) => { const n = /^\/(\d)?$/.exec(q.url ?? "")?.[1]; r.writeHead(n === undefined && q.url !== "/" ? 404 : 200, { "content-type": "text/html" }).end(`<title>Page ${n ?? 0}</title><nav>${[1, 2, 3].map((x) => `<a href="/${x}">${x}</a>`).join("")}</nav><p>Hello</p>`); });
+    await new Promise<void>((go) => page_.listen(0, "127.0.0.1", go));
+    const at = `http://127.0.0.1:${(page_.address() as AddressInfo).port}/`, near = await startProxy(await reachFor(at)), other = await launch(near), keeper = new Keeper(at, [], { engine: async () => other, proxy: near, reach: await reachFor(at), pause: 0 });
+    await keeper.done;
+    const saved = readCopy((await keeper.pack()).bytes);
+    page_.closeAllConnections(); page_.close(); await other.close(); await near.close();
+    await drawn("copy", copyScene(saved, "desktop"), "nav a", saved.url);
+    console.log(`copy: ${saved.pages.length} pages`);
     await browser.close(); await proxy.close();
     return;
   }

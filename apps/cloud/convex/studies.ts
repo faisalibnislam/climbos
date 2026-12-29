@@ -45,7 +45,7 @@ async function testsOf(ctx: QueryCtx | MutationCtx, s: Doc<"studies">, room: Bud
   return { tests: out, cut };
 }
 const brief = (r: Doc<"runs"> | null) => r && ({
-  uuid: r.uuid, status: r.status, pause: r.pause ?? null, stage: r.stage ?? null, done: r.done, visitors: r.visitors, date: r.date, score: graded(r) ? r.score! : null, headline: r.headline ?? null, charged: r.charged, chat: r.chat ?? null,
+  uuid: r.uuid, status: r.status, pause: r.pause ?? null, stage: r.stage ?? null, done: r.done, visitors: r.visitors, date: r.date, score: graded(r) ? r.score! : null, headline: r.headline ?? null, /** On a saved copy of the website. */ copy: Boolean(r.copy), charged: r.charged, chat: r.chat ?? null,
 });
 /**
  * What the backend knows of a study's grade: every audience's grade, combined as the study is weighted.

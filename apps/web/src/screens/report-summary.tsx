@@ -55,7 +55,7 @@ function GradeBox({ run, onOpen }: { run: Run; onOpen?: () => void }) {
   const card = scorecard(run), none = noGrade(run);
   if (!card) return none ? <p className="max-w-[26ch] rounded-card bg-surface-2 p-4 font-medium">{none}</p> : null;
   const tone = gradeTone(card.letter), weak = [...card.scores].sort((a, b) => a.value - b.value)[0], [box, ink] = tone === "good" ? ["bg-lime-soft", "text-sage"] : tone === "bad" ? ["bg-red-soft", "text-red"] : ["bg-amber-soft", "text-amber"];
-  const inside = <><span className={cx("block text-[44px] font-semibold leading-[48px]", ink)}><span className="sr-only">Grade </span>{card.letter}</span><span className="block font-medium tabular-nums">{whole(card.overall)} of 100</span>{weak && <span className="block text-meta text-fg-2">Weakest: {lower(weak.title)}, {whole(weak.value)}</span>}</>;
+  const inside = <><span className={cx("block text-[44px] font-semibold leading-[48px]", ink)}><span className="sr-only">Grade </span>{card.letter}</span><span className="block font-medium tabular-nums">{whole(card.overall)} of 100</span>{weak && <span className="block text-meta text-fg-2">Weakest: {lower(weak.title)}, {whole(weak.value)}</span>}{run.setup.copy && <span className="block text-meta font-medium text-fg">Saved copy</span>}</>;
   const look = cx("min-w-[170px] shrink-0 rounded-card p-4 text-center @max-[640px]/page:w-full", box);
   return onOpen ? <button type="button" onClick={onOpen} className={cx(look, "hover:brightness-[0.98]")}>{inside}</button> : <div className={look}>{inside}</div>;
 }

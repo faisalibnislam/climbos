@@ -83,13 +83,13 @@ export async function mailReport(ctx: MutationCtx, folder: Doc<"folders">, run: 
   const brand = team.branding?.on ? team.branding : null, name = brand?.company || team.name, color = brand && /^#[0-9a-f]{6}$/i.test(brand.color) ? brand.color : "#4d6043", site = process.env.SITE_URL ?? "https://climbos.app";
   // What isn't a website goes by its own name, also when it is kept with one.
   const called = run.subject ? subjectCalled(run, "the") : await calledIn(ctx, team._id, run.host), title = run.subject ? `Report on ${called}` : isNamed(run.host) ? `Report for ${called}` : `Website report for ${called}`;
-  const link = linkOf(team, await shareOf(ctx, run, folder.by)), grade = run.score === undefined ? "" : `Grade ${letter(run.score)}, ${Math.round(run.score)} of 100`, headline = line((await outside(ctx, run)).headline ?? "");
+  const link = linkOf(team, await shareOf(ctx, run, folder.by)), grade = run.score === undefined ? "" : `Grade ${letter(run.score)}, ${Math.round(run.score)} of 100${run.copy ? ", on a saved copy" : ""}`, headline = line((await outside(ctx, run)).headline ?? "");
   for (const c of clients) {
     // A team's own address also answers for this link, so the email names nobody else.
     const stop = `${team.domain?.verified ? `https://${team.domain.host}` : site}/stop/${c.token}`;
     await send(ctx, c.email, title, [`${name} has a new report on ${called}.`, "", ...(grade ? [grade] : []), ...(headline ? [headline] : []), "", `Read it: ${link}`, "", "The visitors in this report are simulated.", "", `Stop these emails: ${stop}`].join("\n"), {
       name, replyTo: from.email,
-      html: clientLetter({ from: name, host: called, title, color, grade: run.score === undefined ? null : [letter(run.score), String(Math.round(run.score))], headline, link, stop }),
+      html: clientLetter({ from: name, host: called, title, color, grade: run.score === undefined ? null : [letter(run.score), String(Math.round(run.score))], headline: run.copy ? [headline, "Tested on a saved copy of the website."].filter(Boolean).join(" ") : headline, link, stop }),
     });
   }
   return clients.length;

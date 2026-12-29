@@ -15,6 +15,7 @@ crons.daily("check the books", { hourUTC: 2, minuteUTC: 0 }, internal.credits.re
 crons.daily("erase deleted tests", { hourUTC: 3, minuteUTC: 0 }, internal.runs.eraseDeleted, {});
 crons.daily("erase deleted teams", { hourUTC: 3, minuteUTC: 30 }, internal.teams.purge, {});
 crons.daily("delete the files of tests 30 days after their end", { hourUTC: 3, minuteUTC: 45 }, internal.workFiles.round, {});
+crons.daily("delete saved copies of websites after 30 days", { hourUTC: 3, minuteUTC: 50 }, internal.copies.sweep, {});
 crons.daily("remove unused uploads", { hourUTC: 4, minuteUTC: 0 }, internal.assets.sweep, {});
 crons.daily("remove files left behind", { hourUTC: 4, minuteUTC: 15 }, internal.assets.sweepFiles, {});
 crons.daily("tend connections", { hourUTC: 4, minuteUTC: 30 }, internal.connections.tend, {});

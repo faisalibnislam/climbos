@@ -2,6 +2,7 @@
 // Color never carries meaning alone: good is a disc, neutral a ring and bad a diamond, everywhere.
 import { goal, maps, unsure, wordsAndTrust, type PictureSource } from "./insight.ts";
 import { translatedLine } from "./languages.ts";
+import { copySaid } from "./saved.ts";
 import { breakdownHtml, CONTEXT, executiveHtml } from "./summary.ts";
 import { insightCss, lookCss, summaryCss } from "./reportCss.ts";
 import { quickFigures } from "./quick.ts";
@@ -197,6 +198,7 @@ function pages(run: Run) {
   if (byParts(run)) return "";
   const w = reportWords(run), home = hostOf(run.setup.url), found = new Map<string, { name: string; path: string; who: Set<string>; n: Record<Tone, number>; dead: number; at: number | null }>();
   for (const v of completed(run)) for (const s of v.steps) {
+    if (s.copy === "nowhere") continue;
     const at = /^[a-z]+:\/\/([^/?#]*)([^?#]*)/i.exec(s.url), host = (at?.[1] ?? "").replace(/^www\./, ""), scene = scenePage(run.setup, s.url);
     // Made-up pages of one kind are one row, called by what they are.
     const path = scene ?? (host.split(":")[0] === home ? "" : host) + (at?.[2] || "/");
@@ -281,8 +283,8 @@ export function questions(run: Run) {
 export const metHow = (run: Run) => (byParts(run) || run.setup.battle || run.setup.siteAs ? reportWords(run).Thing : title("mode", run.setup.mode));
 /** The first thing anyone reads: the verdict, why, and the grade. */
 export function hero(run: Run, meta: string, caution: string, land = "") {
-  const a = run.analysis, card = scorecard(run), read = translatedLine(run);
-  return `<header id="result" class=rf-hero><div class=rf-open><div><p class=rf-meta>${meta}</p><h1>${e(a?.headline ?? (headName(run)))}</h1>${a ? `<p class=rf-lead>${e(a.summary)}</p>` : ""}${run.setup.mode === "task" ? `<p><b>Their task:</b> ${e(run.setup.task)}</p>` : ""}<p class=rf-note>${e(caution)}</p></div>${card ? dial(card.letter, card.overall) : noGrade(run) ? `<p style="flex:none;max-width:11em;font-weight:600">${noGrade(run)}</p>` : ""}</div>${run.analysis ? land : ""}</header>${read ? `<p style="margin:14px 0 0">${e(read)}</p>` : ""}${run.setup.condition ? `<p class=rf-trial><b>Trial conditions, no grade.</b> ${e(conditions[run.setup.condition].says)} Don’t compare this test with ordinary ones.</p>` : ""}`;
+  const a = run.analysis, card = scorecard(run), read = translatedLine(run), copied = copySaid(run);
+  return `<header id="result" class=rf-hero><div class=rf-open><div><p class=rf-meta>${meta}</p><h1>${e(a?.headline ?? (headName(run)))}</h1>${a ? `<p class=rf-lead>${e(a.summary)}</p>` : ""}${run.setup.mode === "task" ? `<p><b>Their task:</b> ${e(run.setup.task)}</p>` : ""}<p class=rf-note>${e(caution)}</p></div>${card ? (copied ? `<div style="flex:none;text-align:center">${dial(card.letter, card.overall)}<p style="margin-top:8px;font-weight:600">Saved copy</p></div>` : dial(card.letter, card.overall)) : noGrade(run) ? `<p style="flex:none;max-width:11em;font-weight:600">${noGrade(run)}</p>` : ""}</div>${run.analysis ? land : ""}</header>${copied ? `<p class=rf-trial>${e(copied)}</p>` : ""}${read ? `<p style="margin:14px 0 0">${e(read)}</p>` : ""}${run.setup.condition ? `<p class=rf-trial><b>Trial conditions, no grade.</b> ${e(conditions[run.setup.condition].says)} Don’t compare this test with ordinary ones.</p>` : ""}`;
 }
 
 /** The charts every version of the report shows, in reading order. `still` is for paper, where nothing can be pointed at. */
@@ -309,7 +311,7 @@ export function reportPieces(run: Run, from?: FaceSource, picture: PictureSource
 /** The averages under the counts. The counts themselves open the summary, from `keyNumbers`. */
 const counts = (run: Run) => glance(run).replace(/<div class=rf-facts>.*?<\/div>(?=<dl)/s, "");
 /** What must be known before reading a result: that it was read in translation, or that the test was made harder on purpose. */
-export const resultNotes = (run: Run): string[] => [translatedLine(run), run.setup.condition && `Trial conditions, no grade. ${conditions[run.setup.condition].says} Don’t compare this test with ordinary ones.`].flatMap((x) => (x ? [x] : []));
+export const resultNotes = (run: Run): string[] => [copySaid(run), translatedLine(run), run.setup.condition && `Trial conditions, no grade. ${conditions[run.setup.condition].says} Don’t compare this test with ordinary ones.`].flatMap((x) => (x ? [x] : []));
 export type KeyNumber = { n: number; of: number; /** After the number, such as "of 10". */ said: string; label: string; /** Whether more is better, worse, or neither. */ more: "good" | "bad" | "plain" };
 /** The few counts a result opens with. A battle opens with who chose whom instead. */
 export function keyNumbers(run: Run): KeyNumber[] {

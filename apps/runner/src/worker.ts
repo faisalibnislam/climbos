@@ -10,6 +10,7 @@ import { battleAuditor, BattleBrowser, stillOpen } from "./battle.ts";
 import { badgeFor } from "./badge.ts";
 import { calm } from "./calm.ts";
 import { doors, turns } from "./doors.ts";
+import { copied, copyAuditor, sealed, type Copied } from "./copied.ts";
 import { heaviness, seats } from "./room.ts";
 import { CannotOpen, CloudBrowser, launch, Shared } from "./browser.ts";
 import type { Cloud, Gateway } from "./gateway.ts";
@@ -24,8 +25,10 @@ export { Kept, type Claimed } from "@climbos/cloud/host/hosted";
 /** The kinds of test this runner plays, "website" for one without a type. The cloud keeps any other in line for a runner that can. */
 export const PLAYS = ["website", "page", "newsletter", "coldEmail", "searchAd", "socialAd", "socialPost", "banner", "profile", "prototype", "deck", "proposal", "onePager", "pressRelease", "jobPost",
   "sequence", "productEmail", "appListing", "youtube", "aiAnswer", "brandVoice", "support", "application", "cv", "portfolio", "message", "fundraiser", "invitation"];
+/** "copy" says that visitors can go through a saved copy of a website. */
+const CAN = ["panel", "polite", "translated", "battle", "copy"];
 /** "panel" says that the people of a panel are told what they remember here, and leave a memory. "polite" says that a site that isn't the team's own is visited as its robots.txt asks, and gets no form. "translated" says that a translated page is checked for its language, and "battle" that a buyer can go from website to website, each by its own rules. */
-export const claim = (c: Cloud) => c("runs.claim", { kinds: [...PLAYS, "panel", "polite", "translated", "battle"] });
+export const claim = (c: Cloud) => c("runs.claim", { kinds: [...PLAYS, ...CAN] });
 
 /** Opens a page when the machine has room for it, and gives the room back when it is closed. */
 async function throughDoors<B extends CloudBrowser | BattleBrowser>(signal: AbortSignal | undefined, open: () => Promise<B>): Promise<B> {
@@ -40,8 +43,8 @@ async function throughDoors<B extends CloudBrowser | BattleBrowser>(signal: Abor
   } catch (e) { place.leave(); throw e; }
 }
 /** A browser that holds its room until it is closed. */
-async function seated(scene: Scene, signal: AbortSignal | undefined, open: (scene: Scene) => Promise<CloudBrowser>): Promise<CloudBrowser> {
-  const free = await seats.take(heaviness(scene), signal);
+async function seated(scene: Scene, signal: AbortSignal | undefined, open: (scene: Scene) => Promise<CloudBrowser>, heavy = heaviness(scene)): Promise<CloudBrowser> {
+  const free = await seats.take(heavy, signal);
   try {
     const browser = await open(scene), close = browser.close.bind(browser);
     browser.close = async () => { try { await close(); } finally { free(); } };
@@ -111,8 +114,12 @@ export class Worker {
       return drawing;
     })().catch((e: unknown) => { drawn = null; throw e; }));
 
+    // A saved copy is fetched once too, and then nothing of the website is asked for, robots.txt and a name server included.
+    let had: Promise<Copied> | null = null;
+    const copyOf = (signal: AbortSignal) => (had ??= this.o.cloud("runs.copy", { uuid: c.uuid, lease: c.lease }).then((at) => copied(at, signal)).catch((e: unknown) => { had = null; throw e; }));
+    const saved = run.setup.copy !== undefined && !subject && !run.setup.battle;
     // One for the whole test, so each robots.txt is read once.
-    const { battle } = run.setup, readers = badgeFor(battle ? battle.sites.map((x) => x.url) : [run.setup.url], null, this.o.signer), manners = run.setup.polite || battle ? new Manners({ ...reach, ...(readers ? { badge: readers } : {}) }) : undefined;
+    const { battle } = run.setup, readers = badgeFor(battle ? battle.sites.map((x) => x.url) : [run.setup.url], null, this.o.signer), manners = (run.setup.polite && !saved) || battle ? new Manners({ ...reach, ...(readers ? { badge: readers } : {}) }) : undefined;
     // The key of the team's own website, which the cloud hands out for that one only.
     const badge = subject || battle ? undefined : badgeFor([run.setup.url], c.pass, this.o.signer), ofSite = (s: { own?: boolean; url: string }) => badgeFor([s.url], s.own ? c.pass : null, this.o.signer);
     const looking = async () => ({ engine: await engineOf(), proxy, manners: manners!, turns, badge: ofSite });
@@ -131,6 +138,7 @@ export class Worker {
           const free = await seats.take(heaviness(scene("desktop")) + heaviness(scene("phone")), signal);
           try { return await subjectAuditor(await engineOf(), scene, kindOf(setup), subject, { dns: this.o.dns ?? nodeDns() })(setup, progress, signal); } finally { free(); }
         }
+        if (saved) { progress("Getting the saved copy"); return await copyAuditor(await engineOf(), await copyOf(signal))(setup, progress, signal); }
         if (run.setup.signedIn && !c.signIn) throw new CannotOpen("The saved sign-in is gone. Sign in to the website again, then start a new test.");
         return await auditor(await engineOf(), proxy, reach, c.signIn, run.setup.pages, undefined, { manners, translated: run.setup.translated, badge })(setup.url, progress, signal);
       },
@@ -140,7 +148,9 @@ export class Worker {
       // `look` says whether an email reader's screen is dark, and which searcher this is.
       browsers: async (device, need, signal, locale, look) => battle
         ? await throughDoors(signal, async () => await BattleBrowser.open({ engine: engineOf, device, need, proxy, signal, locale, sites: look!.sites!, manners: manners!, turns, badge: ofSite, paused: () => engine().pause !== null }))
-        : await throughDoors(signal, async () => live
+        : await throughDoors(signal, async () => saved
+        ? await copyOf(signal).then(async (of) => await seated(of(device), signal, async (scene) => CloudBrowser.open(await engineOf(), device, need, sealed, signal, null, locale, scene), of.heavy))
+        : live
         ? await openLive(await engineOf(), device, need, proxy, signal, locale)
         : subject
         ? await seated((await sceneOf(signal))(device, look?.reader), signal, async (scene) => CloudBrowser.open(await engineOf(), device, need, proxy, signal, null, locale, scene, look?.dark === undefined ? undefined : look.dark ? "dark" : "light"))

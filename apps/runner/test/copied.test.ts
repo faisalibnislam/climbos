@@ -1,0 +1,110 @@
+// A website from the Mac's helper to the report: saved by the helper's own code, sent to a stand-in for climbOS's store, played by two visitors with a stand-in for Claude, and judged by what can be seen in it.
+import { copySaid, newRun, personas, reportHtml, scorecard, slidesHtml, stats, type Block, type Brain, type Reply, type Request, type Run, type Setup, type Visit } from "@climbos/engine";
+import { SCENE_HOST } from "@climbos/scenes";
+import type { Browser } from "playwright";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { CloudBrowser } from "../src/browser.ts";
+import { Helper, type CopyAnswer, type CopyAsk, type CopySent, type Says } from "../src/mac.ts";
+import { startProxy, type Proxy } from "../src/net.ts";
+import { PLAYS, Worker, type Claimed } from "../src/worker.ts";
+import { pictures, shop } from "./shop.ts";
+import { act, interviewAnswer, server } from "./site.ts";
+
+type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+let web: Awaited<ReturnType<typeof server>>, store: Awaited<ReturnType<typeof server>>, proxy: Proxy, sent: CopySent, had = 0, file: Buffer = Buffer.alloc(0);
+const said: Says[] = [], helper = new Helper((s) => said.push(s), undefined, undefined, undefined, 5);
+let id = 0;
+const tell = async <T = CopyAnswer>(ask: CopyAsk): Promise<T> => { const mine = ++id; await helper.tell({ do: "copy", id: mine, ask }); return (said.find((s) => s.event === "answer" && s.id === mine) as unknown as { result: T }).result; };
+
+beforeAll(async () => {
+  const http = await import("node:http"); // the store takes bytes, which the stand-in for a website reads as text
+  web = await server(shop(await pictures())); proxy = await startProxy({ allowPrivate: true });
+  const s = http.createServer((q, r) => { const parts: Buffer[] = []; q.on("data", (p: Buffer) => parts.push(p)).on("end", () => { if (q.method === "POST") { file = Buffer.concat(parts); r.writeHead(200).end('{"storageId":"file1"}'); } else r.writeHead(q.url === "/file1" ? 200 : 404).end(q.url === "/file1" ? file : ""); }); });
+  await new Promise<void>((go) => s.listen(0, "127.0.0.1", go));
+  store = { base: `http://127.0.0.1:${(s.address() as { port: number }).port}`, requests: [], to: () => [], close: () => { s.closeAllConnections(); s.close(); } };
+});
+afterAll(async () => { await helper.stop(); await proxy.close(); web.close(); store.close(); });
+
+describe("the helper", () => {
+  test("saves a website, shows how it goes, and sends it without what the person left out", async () => {
+    expect(await tell({ do: "begin", url: "nowhere" })).toEqual({ problem: "That isn’t a web address." });
+    const { copy } = await tell<{ copy: string }>({ do: "begin", url: `${web.base}/` });
+    expect(await tell({ do: "begin", url: `${web.base}/` })).toEqual({ problem: expect.stringContaining("saving another website") });
+    expect(await tell({ do: "send", copy, to: store.base })).toEqual({ problem: "That copy isn’t ready yet." });
+    let seen = await tell<Any>({ do: "look", copy }), have = 0;
+    while (seen.stage === "saving") { await new Promise((go) => setTimeout(go, 200)); seen = await tell<Any>({ do: "look", copy, have }); have += seen.pages.length; }
+    expect(seen).toMatchObject({ stage: "ready", done: 6, asked: false, sending: null });
+    expect(have).toBe(6);
+    expect(await tell({ do: "send", copy, to: "http://elsewhere.example/x" })).toEqual({ problem: expect.stringContaining("couldn’t be sent") });
+    expect(await tell({ do: "send", copy, without: [0, 1, 2, 3], to: store.base })).toEqual({ problem: "A copy needs at least 3 pages." });
+    sent = await tell<CopySent>({ do: "send", copy, without: [2], to: store.base });
+    expect(sent).toMatchObject({ file: "file1", url: `${web.base}/`, asked: false, cut: 0 });
+    expect(sent.pages.map((p) => p.title)).toEqual(["Kiln & Co", "All mugs", "Delivery", "Tall mug", "Wide mug"]);
+    expect(await tell({ do: "look", copy })).toEqual({ problem: expect.stringContaining("isn’t on this Mac any more") });
+    had = web.requests.length;
+  }, 200_000);
+});
+
+/** Plays a test on the copy. Each visitor does what `script` says. */
+async function play(setup: Partial<Setup>, script: (Any | ((b: CloudBrowser) => Promise<Any>))[], findings: Any[], at: string | null = `${store.base}/file1`) {
+  const people = [personas.find((p) => p.device === "desktop" && p.need === "none")!, personas.find((p) => p.device === "phone" && p.need === "none")!];
+  const whole: Setup = { url: `${web.base}/`, mode: "blind", task: "", devices: "mixed", personas: people, signedIn: false, spendLimit: 5, visitorModel: "claude-opus-5-5", reportModel: "claude-opus-5-5", parallelVisitors: 1, copy: { id: "copy1", at: new Date(sent.at).toISOString(), pages: sent.pages.length }, ...setup };
+  const run = newRun("0D9F2C4E-1111-4222-8333-00000000000E", whole), body = JSON.stringify({ ...run, visits: [] }), asked: Request[] = [], db = { body, visits: new Map<string, string>(), calls: [] as string[] }, pages: CloudBrowser[] = [], urls: string[] = [];
+  const real = CloudBrowser.open.bind(CloudBrowser), spy = vi.spyOn(CloudBrowser, "open").mockImplementation(async (...a) => { const b = await real(...a); pages.push(b); b.context.on("request", (r) => { urls.push(r.url()); }); return b; });
+  const brain: Brain = { send: async (r) => {
+    asked.push(r);
+    const reply = (content: Block[], stopReason: string): Reply => ({ content, stopReason, usage: { input: 10, output: 10, cacheRead: 0, cacheWrite: 0 }, model: r.model }), keys = (r.schema as Any)?.properties;
+    if (keys) {
+      const answer = keys.purpose ? { name: "Kiln & Co", purpose: "Sells mugs.", audience: "Tea drinkers", features: [{ name: "Mugs", primary: true }] } : keys.items?.items?.properties?.shown ? { items: findings.map((_, n) => ({ finding: `F${n + 1}`, shown: "yes", why: "It is there.", cause: "real", check: "none", same_as: 0 })).slice(0, (JSON.stringify(r.messages).match(/FINDING F\d/g) ?? []).length) }
+        : { headline: "The Add to cart button does nothing", summary: "People liked the mugs. Nothing happens when they press Add to cart.", understood: ["V01", "V02"], features: [{ feature: "Mugs", visitors: ["V01", "V02"] }], findings, strengths: [], group_notes: [], earlier: [], check_with_people: ["Would they pay $24?"] };
+      return reply([{ type: "text", text: JSON.stringify(answer) }], "end_turn");
+    }
+    const turn = r.messages.filter((m) => m.role === "assistant").length, over = JSON.stringify(r.messages.at(-1)).includes("interview"), next = script[Math.min(turn, script.length - 1)]!;
+    return reply([{ type: "tool_use", id: `tool_${turn}`, name: over ? "interview" : "act", input: (over ? interviewAnswer : typeof next === "function" ? await next(pages.at(-1)!) : next) as never }], "tool_use");
+  } };
+  const images = await server(() => ({ type: "application/json", body: '{"storageId":"f1"}' }));
+  const table: Record<string, (a: Any) => unknown> = { "runs.beat": () => ({ command: null, limit: 10_000_000, charged: 0 }), "runs.save": (a) => { if (a.body) db.body = a.body; for (const v of a.visits ?? []) db.visits.set(v.visit, v.body); return { updatedAt: 0, deleted: false }; }, "runs.uploadUrl": () => images.base, "runs.addImage": () => null, "runs.picture": () => null, "runs.copy": () => at, "problems.known": () => [] };
+  await new Worker({ cloud: (async (fn: string, a: Any) => { db.calls.push(fn); return table[fn]!(a); }) as never, proxy, reach: { allowPrivate: true }, atOnce: 1, parallel: 1, beat: 100 }).play({ lease: "lease1", uuid: run.id, body, visits: [], command: null, previous: null } as unknown as Claimed, brain);
+  spy.mockRestore(); images.close();
+  return { run: { ...(JSON.parse(db.body) as Run), visits: [...db.visits.values()].map((v) => JSON.parse(v) as Visit).sort((a, b) => a.id.localeCompare(b.id)) } as Run, asked, urls, calls: db.calls };
+}
+const press = (selector: string, comment: string) => async (b: CloudBrowser) => {
+  const at = await b.run<{ x: number; y: number }>("const e = [...document.querySelectorAll(selector)].find((x) => x.getBoundingClientRect().width); e.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = e.getBoundingClientRect(); return { x: r.x + Math.min(20, r.width / 2), y: r.y + r.height / 2 };", { selector }), k = b.device === "phone" ? 1.5 : 1;
+  return act("click", comment, { x: Math.round(at!.x * k), y: Math.round(at!.y * k), target: selector, mood: "frustrated" });
+};
+const finding = (title: string, step: number, o: Any = {}) => ({ title, area: "navigation", severity: "high", detail: "People stopped here.", recommendation: "Fix it.", effort: "small", visitors: ["V01", "V02"], evidence: [{ visitor: "V01", step }], ...o });
+
+describe("a test on it", () => {
+  test("is played on a computer and a phone without asking the website for anything, and holds nothing missing against it", async () => {
+    const { run, asked, urls, calls } = await play({}, [press(".grid a[href]", "That tall one"), press(".add", "I'll take it"), press("footer a[href]", "Who are they?"), act("leave", "Fine", { leave_reason: "satisfied" })], [finding("The Add to cart button does not respond", 1), finding("No word on what the mug is made of", 1, { area: "content" }), finding("Pages take long to load", 0, { area: "performance" })]);
+    expect([run.failure, run.status]).toEqual([undefined, "finished"]);
+    expect(web.requests.length).toBe(had);
+    expect(calls).toContain("runs.copy"); expect(calls).not.toContain("runs.near");
+    expect([...new Set(urls.filter((u) => !u.startsWith("data:")).map((u) => new URL(u).hostname))]).toEqual([SCENE_HOST]);
+    expect(run.visits.map((v) => v.device)).toEqual(["desktop", "phone"]);
+    for (const v of run.visits) {
+      expect(v.steps.map((s) => [new URL(s.url).pathname, s.copy, s.nothingHappened])).toEqual([["/", undefined, false], ["/mugs/tall", "control", false], ["/mugs/tall", "page", false], ["/kiln", undefined, false]]);
+      expect(v.steps.map((s) => s.url).join()).not.toContain(SCENE_HOST);
+    }
+    expect(JSON.stringify(asked)).not.toContain(SCENE_HOST);
+    // Of three findings one is left, and the headline is its own.
+    expect(run.analysis).toMatchObject({ leftOut: 2, headline: "No word on what the mug is made of", summary: "People liked the mugs.", findings: [{ id: "F1", title: "No word on what the mug is made of" }] });
+    expect(run.audit!.pages.map((p) => new URL(p.url).pathname)).toEqual(["/", "/mugs", "/delivery", "/mugs/tall", "/mugs/wide"]);
+    const ids = run.audit!.checks.map((c) => c.id);
+    expect(ids).toEqual(expect.arrayContaining(["contrast", "alt", "overflow", "title", "axe"]));
+    for (const id of ["fcp", "load", "broken", "errors", "cookies", "https", "headers", "email"]) expect(ids).not.toContain(id);
+    expect(run.audit!.leftOut).toBeGreaterThan(5);
+    // What can be seen in a copy is as wrong there as on the website.
+    expect(run.audit!.checks.find((c) => c.id === "contrast")).not.toMatchObject({ result: "pass" });
+    expect(scorecard(run)).not.toBeNull();
+    expect(stats(run)).toMatchObject({ friction: 0, deadClicks: 0 });
+    for (const html of [reportHtml(run), slidesHtml(run)]) expect(html).toContain(copySaid(run)!);
+    expect(copySaid(run)).toContain("5 pages. Cart, checkout, search and sign-in weren’t part of it.");
+  });
+  test("says so when the copy is gone", async () => {
+    const { run } = await play({}, [act("leave", "x")], [], null);
+    expect(run.failure).toContain("The saved copy of this website was deleted");
+    expect(web.requests.length).toBe(had);
+  });
+  test("is only handed to a runner that knows copies", () => { expect(PLAYS).not.toContain("copy"); });
+});

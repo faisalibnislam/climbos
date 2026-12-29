@@ -61,7 +61,7 @@ async function groupOf(ctx: MutationCtx, run: Doc<"runs">, room: Budget) {
     // An ad and its page, or a campaign, are one journey. The others are compared.
     return { all, whole: !room.more, name: await testCalled(ctx, all[0] ?? run, "your"), what: run.relation === "adToPage" || run.relation === "campaign" ? "report" : "comparison", href: `/app/compare/${run.pair}`, score: null, headline: "" };
   }
-  return { all: [run], whole: true, name: await testCalled(ctx, run, "your"), what: "report", href: `/app/tests/${run.uuid}`, score: run.condition || run.retest ? null : (run.score ?? null), headline: line(run.headline) };
+  return { all: [run], whole: true, name: await testCalled(ctx, run, "your"), what: "report", href: `/app/tests/${run.uuid}`, score: run.condition || run.retest ? null : (run.score ?? null), headline: line(run.copy ? `${run.headline ?? ""} Tested on a saved copy of the website.`.trim() : run.headline) };
 }
 
 /** Why it paused, when that is something its person has to know. A person's own pause isn't. */

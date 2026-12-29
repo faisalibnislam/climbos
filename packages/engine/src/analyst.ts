@@ -10,6 +10,7 @@ import { imageBlock, MOST_AGAIN, textBlock } from "./visitor.ts";
 import { BATTLE_STEPS, battlePage, choiceLine, metSites, namesOf, neverMet, reasonsOf } from "./battle.ts";
 import { companyOf, type Blank, type Fills } from "./blanks.ts";
 import { cutText, cutUnits } from "./post.ts";
+import { copyNote, copyRules, withoutCopy } from "./saved.ts";
 import { USUAL_PAGES } from "./audit.ts";
 import { TELL } from "./craft.ts";
 import { outOfCharacter } from "./character.ts";
@@ -73,7 +74,7 @@ const inBattles = "- The list of websites is the study's own, and each buyer had
 function ground(kind: Kind, setup: Setup): string {
   const { subject } = setup;
   if (setup.battle) return onWebsites(setup) + inBattles;
-  if (kind.type === "website") return onWebsites(setup);
+  if (kind.type === "website") return onWebsites(setup) + copyRules(setup);
   if (subject && kind.still?.(subject)) return `- The ${kind.noun} is shown as a picture or plain text, so no button or link in it can work. A press on one only shows what someone wanted to do. Never report that it did nothing.\n`;
   const it = hiddenAs(kind), forecast = "- Never forecast reach, views, clicks, likes, comments, shares or followers.\n";
   const missed = `- Someone who didn't notice the ${it} can't judge it. Leave their ratings and answers about it out, and never take them as a sign that the ${it} is unclear or untrustworthy. Never say how many real people would miss the ${it}.\n`;
@@ -549,7 +550,7 @@ ${earlier || "None"}
 ${heard}${why ? stopsTold(run, previous) : ""}${whatTheyRead(kind, run)}${asked ? `\nCOUNTED FROM THEIR ANSWERS\n${countedTold(run)}\n${whole}` : kind.reads ? `\nWHO WAS STILL THERE\n${whoStayed(run)}\n${whole}` : ""}
 VISITS
 ${completed(run).map((v) => transcript(v, odd.get(v.id), kind.inbox && !kind.daySteps ? inboxActs(v) : undefined, kind.serp ? { acts: adActs(v), shown: adShown(run.setup, v.persona.id, v.device) } : undefined, did(v), pageTold(run.setup, v), run.setup) + rememberedLine(run.setup, v.persona)).join("\n\n")}`)], schema, "high", "report");
-    return clean(r, run, site, previous);
+    return withoutCopy(run, clean(r, run, site, previous));
   }
 
   /** The report of a battle: why buyers chose whom, grouped, and what the team should change first. Who chose what is counted in code, see battle.ts, and never asked for here. */
@@ -731,6 +732,7 @@ export function transcript(v: Visit, note?: string, inbox?: InboxActs, ad?: { ac
     if (s.act.works?.trim()) line += ` | worked: ${s.act.works}`;
     if (s.act.issue) line += ` | issue: ${s.act.issue}`;
     if (s.nothingHappened) line += " | nothing happened";
+    line += copyNote(s);
     if (s.sound && !v.soundOff) line += s.sound === "on" ? " | the page started playing sound" : " | the sound stopped";
     if (s.stoppedAt != null) line += ` | reached final button “${s.stoppedAt}”`;
     if (s.loadSeconds != null && s.loadSeconds > 3) line += ` | next page took ${Math.trunc(s.loadSeconds)} s`;

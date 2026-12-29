@@ -33,7 +33,7 @@ async function problemOf(ctx: QueryCtx | MutationCtx, team: Id<"teams">, key: st
 /** What was joined to a problem that goes stands for itself again. */
 const apart = (p: Doc<"problems">) => ({ state: p.was ?? ("open" as const), into: undefined, was: undefined });
 /** What a problem says of the newest report that shows it. */
-const seenIn = (run: Doc<"runs">, f: Found) => ({ title: cut(f.title, 300), area: f.area, severity: f.severity, fix: cut(f.recommendation, 2000), last: run.date, run: run.uuid, finding: f.id, check: f.check, audience: run.audience?.set });
+const seenIn = (run: Doc<"runs">, f: Found) => ({ title: cut(f.title, 300), area: f.area, severity: f.severity, fix: cut(f.recommendation, 2000), last: run.date, run: run.uuid, finding: f.id, check: f.check, audience: run.audience?.set, copy: run.copy ? true : undefined });
 /** A website's open problems, counted. A test follows 500 for each website at most. */
 export async function openOf(ctx: QueryCtx | MutationCtx, team: Id<"teams">, host: string): Promise<number> {
   const site = normHost(host), of = async (h: string) => (await ctx.db.query("problems").withIndex("by_state", (q) => q.eq("team", team).eq("state", "open").eq("host", h)).take(1000)).length;
@@ -106,9 +106,13 @@ export async function note(ctx: MutationCtx, run: Doc<"runs">) {
     now.add(key);
     const seen = { ...seenIn(run, f), missed: 0 };
     // One that was called fixed and is back is open again, and says so.
+    // A copy that was made before a problem was fixed shows the website as it was then.
+    if (old?.state === "fixed" && run.copy && run.copy.savedAt <= (old.changed ?? 0)) continue;
     if (old) await ctx.db.patch(old._id, { ...seen, times: old.times + 1, state: "open", back: old.state === "fixed" ? true : old.back, ...(old.state === "fixed" ? { by: undefined, how: undefined } : {}) });
     else if (known.length + now.size <= 500) await ctx.db.insert("problems", { team: run.team, host: run.host, key, first: run.date, times: 1, state: "open", ...seen });
   }
+  // What isn't seen in a saved copy says nothing about the website.
+  if (run.copy) return await recount(ctx, run.team, run.host);
   const gone = new Set(body.analysis.earlier?.filter((e) => !e.stillPresent).map((e) => e.title));
   for (const p of known) {
     if (now.has(p.key) || p.state !== "open" || (run.retest !== undefined && run.retest !== p.key)) continue;
@@ -190,7 +194,7 @@ export const ofReport = internalQuery({
 
 /** `joined`: the ones someone said are the same. Their tests count for this one, but a test that saw several of them only once. */
 const shape = (p: Doc<"problems">, joined: Doc<"problems">[] = []) => ({
-  key: p.key, host: p.host, title: p.title, area: p.area, severity: p.severity, fix: p.fix, first: Math.min(p.first, ...joined.map((j) => j.first)), last: p.last, times: p.times + joined.reduce((n, j) => n + j.times, 0) - (joined.length + 1 - new Set([p, ...joined].map((x) => x.run)).size), run: p.run, finding: p.finding, measured: p.check !== undefined,
+  key: p.key, host: p.host, title: p.title, area: p.area, severity: p.severity, fix: p.fix, first: Math.min(p.first, ...joined.map((j) => j.first)), last: p.last, times: p.times + joined.reduce((n, j) => n + j.times, 0) - (joined.length + 1 - new Set([p, ...joined].map((x) => x.run)).size), run: p.run, finding: p.finding, measured: p.check !== undefined, /** The newest report that shows it is of a saved copy. */ copy: p.copy ?? false,
   joined: joined.map((j) => ({ key: j.key, title: j.title, run: j.run, finding: j.finding })),
   state: p.state === "joined" ? ("open" as const) : p.state, how: p.how ?? null, changed: p.changed ?? null, /** Who is fixing it and by when: the end of that day. */ owner: (p.owner as string | undefined) ?? null, due: p.due ?? null, /** It was called fixed once, and a later test saw it again. */ back: p.back ?? false, /** Tests since that looked and didn't see it. */ missed: p.missed, missedAt: p.missedAt ?? null,
 });

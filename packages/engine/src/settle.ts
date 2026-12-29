@@ -2,7 +2,7 @@
 import { weightOf } from "./character.ts";
 import { measuredBy } from "./insight.ts";
 import { byParts } from "./staying.ts";
-import { completed, ids, overProblem, type Analysis, type Finding, type Run, type Severity, type Visit } from "./types.ts";
+import { completed, ids, leftOverCopy, overProblem, type Analysis, type Finding, type Run, type Severity, type Visit } from "./types.ts";
 
 /** Why a finding without proof moved to "Check with people". */
 const NO_PROOF = "No quote and screen back this up.", NO_QUOTE = "No quote backs this up.";
@@ -26,9 +26,9 @@ export function needsProof(run: Run, a: Analysis): Analysis {
   };
 }
 
-/** True when a visit couldn't go on: the person left over a problem, gave up on the task, or never reached the test's goal. A bot check is there because of the test's own browser, so ending at one is none of these. */
+/** True when a visit couldn't go on: the person left over a problem, gave up on the task, or never reached the test's goal. A bot check is there because of the test's own browser, so ending at one is none of these, nor is ending where a saved copy does. */
 export function stopped(run: Run, v: Visit): boolean {
-  if (v.leaveReason === "bot_check") return false;
+  if (v.leaveReason === "bot_check" || leftOverCopy(v)) return false;
   const goal = run.setup.goal;
   return overProblem(run, v) || v.interview?.task_outcome === "gave_up" || (!!(goal?.page || goal?.text) && v.reachedAt === undefined);
 }

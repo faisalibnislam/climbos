@@ -7,7 +7,7 @@ import { limitSaid } from "@/lib/format";
 import { sameVersions } from "@/lib/same-versions";
 import { costsOf, readingOf } from "@/lib/costs";
 import { confirmCost, confirmReading, meanReading, readingCost, roomFor, siteCost, type Reading } from "@/lib/more-cost";
-import { adSummary, sheetText, stopsSummary, unsorted, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isEverydayType, isMore, kindFor, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type SubjectType, type Trait, type Visit, likelyVisit, NETS, PLACES, SCHOOLING, TOPICS, type Topic, takesBlanks, fillAd, withoutRivals, type Where } from "@climbos/engine";
+import { adSummary, sheetText, stopsSummary, unsorted, BUYS, COMPANY_SIZES, INBOXES, NETWORKS, WORK_LEVELS, chatApp, MOST_PAGES, USUAL_PAGES, completed, confirmPeople, everyVisit, headlineTable, hostOf, inboxSummary, models, newRun, noGrade, builtIn, docScene, isDocument, isEverydayType, isMore, kindFor, KINDS, problemId, kindOf, readAd, reads, readSeries, startable, testPeople, title, TRAITS, usualReason, webAddress, withFaces, type Devices, type Kind, type Persona, type Run, type Setup, type Subject, type SubjectFile, type SubjectType, type Trait, type Visit, likelyVisit, NETS, PLACES, SCHOOLING, TOPICS, type Topic, takesBlanks, fillAd, withoutRivals, type Where, copyCantDo, copySaid, onPage, pageFinder } from "@climbos/engine";
 import { usualReaders } from "@/lib/readers";
 import { closedSaid, namesOf, neverMet, NOTHING, results, wanted } from "@climbos/engine";
 import { SCENE_URL } from "@climbos/scenes";
@@ -145,6 +145,8 @@ export const startInput = z.object({
   polite: z.boolean().optional(),
   /** What the website is to whoever opens it. Set here from a portfolio or the link of a fundraiser (home.ts). */
   siteAs: z.enum(["portfolio", "fundraiser"]).optional(),
+  /** Visitors go through the saved copy the website has, which only a person in the Mac app can choose. `ends`: a task that needs more than a copy has is over where the copy ends. */
+  copy: z.object({ id: z.string().min(1).max(64), ends: z.boolean().optional() }).optional(),
   /** The competitor watch it is started for. */
   watch: z.string().min(1).max(64).optional(),
   /** What fills the blanks of a mass email, as far as the person says it: left as they are, or a text of their own by blank. Names, companies and the like come from each reader. */
@@ -200,6 +202,9 @@ const NO_SOCIAL = "This Mac can’t play this kind of test yet. Update climbOS, 
 const NO_DOCS = "This Mac’s climbOS app can’t play document tests yet. Update it, or run the test on climbOS servers.";
 const NO_SCREEN_READER = "This Mac’s climbOS app can’t play people who use a screen reader yet. Update it, or run the test on climbOS servers.";
 const NO_CONFIRM = "This Mac can’t confirm findings yet. Update climbOS, or run the test on climbOS servers.";
+const NO_COPIES = "This Mac can’t play a saved copy yet. Update climbOS, or run the test on climbOS servers.";
+const COPY_ALONE = "A saved copy is tested by itself: without a second website, a sign-in, a panel, a translation, trial conditions or a schedule.";
+const NO_COPY = "This website has no saved copy any more. Save it again, then start the test.";
 const NO_PANELS = "This Mac can’t play panel tests yet. Update climbOS, or run the test on climbOS servers.";
 const PANEL_ALONE = "A panel test uses the panel alone.";
 const LANDING_ONE_GROUP = "An ad-to-page test uses one group of people.";
@@ -209,7 +214,7 @@ const WORKS = Object.keys(KINDS).filter((k) => isRead(k));
 /** The types whose versions can be started together. The others are compared from their report, or as websites. */
 const VERSIONED = ["socialAd", "socialPost", "banner", "appListing", "youtube", ...WORKS];
 /** What the Mac app said its helper plays, one word for each kind of scene. */
-type MacPlays = { /** Page tests. */ macPages?: boolean; /** Newsletter and cold email tests. */ macEmails?: boolean; /** Search ad tests. */ macAds?: boolean; /** Social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** Deck, proposal, one-pager, press release and job post tests. */ macDocs?: boolean; /** The types in MORE, and a translated page. */ macMore?: boolean; /** People who use a screen reader, in any test. */ macScreenReader?: boolean; /** What is met part by part: writing, video and sound, quick looks, ideas and shelves, with versions one after another. */ macReads?: boolean; /** A Competitor Battle. Whoever takes one in here asks this first. */ macBattles?: boolean; /** The types for jobs and everyday life, the speech too. */ macEveryday?: boolean };
+type MacPlays = { /** Page tests. */ macPages?: boolean; /** Newsletter and cold email tests. */ macEmails?: boolean; /** Search ad tests. */ macAds?: boolean; /** Social ad, post, banner, profile and prototype tests. */ macSocial?: boolean; /** Deck, proposal, one-pager, press release and job post tests. */ macDocs?: boolean; /** The types in MORE, and a translated page. */ macMore?: boolean; /** People who use a screen reader, in any test. */ macScreenReader?: boolean; /** What is met part by part: writing, video and sound, quick looks, ideas and shelves, with versions one after another. */ macReads?: boolean; /** A Competitor Battle. Whoever takes one in here asks this first. */ macBattles?: boolean; /** The types for jobs and everyday life, the speech too. */ macEveryday?: boolean; /** A test on a saved copy of a website. */ macCopies?: boolean };
 /** Why a Mac or a chat app can't play this kind of test, or null when the Mac app said it can. */
 export const macRefuses = (kind: Pick<Kind, "type" | "inbox" | "serp" | "scene" | "reads"> | undefined, by: MacPlays) =>
   isEverydayType(kind?.type) ? (by.macEveryday ? null : NO_EVERYDAY) : kind?.reads ? NO_SOCIAL : isMore(kind?.type) ? (by.macMore ? null : NO_MORE) : isDocument(kind?.type) ? (by.macDocs ? null : NO_DOCS) : kind?.scene ? (by.macSocial ? null : NO_SOCIAL) : kind?.serp ? (by.macAds ? null : NO_ADS) : kind?.inbox ? (by.macEmails ? null : NO_EMAILS) : by.macPages ? null : NO_PAGES;
@@ -456,6 +461,14 @@ export async function emailOfTest(here: { token: string; team: NonNullable<TeamI
 }
 /** Checks what was asked for and turns it into the engine's setup. */
 export type Who = { token: string; team: TeamId; /** Only what it would take is asked, so nothing is stored. */ dry?: boolean; signedIn?: boolean; /** Played by the Mac app, which can also reach websites on its own network. */ place?: "cloud" | "mac"; /** The chat app that plays the visitors. */ chat?: string; /** The report is wanted in another language too. Only an audit request says so, and pays for it from its own limit. */ reportIn?: Setup["reportIn"]; /** The Mac app said it plays the second group that confirms findings. */ macConfirm?: boolean; /** And that the people of a panel are told what they remember there, and leave a memory. */ macPanels?: boolean } & MacPlays;
+/** The copy a website has now, as a test names it, and the page visitors start on. Throws when a task can't be done in it, unless it may end where the copy does. */
+async function copyOn(who: Pick<Who, "token" | "team">, url: string, o: { task?: string; goal?: Setup["goal"]; ends?: boolean } = {}): Promise<{ url: string; copy: NonNullable<Setup["copy"]>; note?: string }> {
+  const c = await cloud("copies.ofHost", { token: who.token, team: await teamOf(who), host: hostOf(url) });
+  if (!c) return bad(NO_COPY);
+  const find = pageFinder(c.list.map((p) => [p.url])), has = (page: string) => c.list.some((p) => onPage(p.url, page)), cant = o.task === undefined || o.ends ? null : copyCantDo(o.task, o.goal, has), there = find(url) !== null;
+  if (cant) return bad(cant);
+  return { url: there ? url : c.url, copy: { id: c.id, at: new Date(c.at).toISOString(), pages: c.pages, ...(o.ends && o.task !== undefined ? { ends: true as const } : {}) }, ...(there || new URL(url).pathname === "/" ? {} : { note: "That page isn’t in the saved copy, so visitors start at its first page." }) };
+}
 /** `ready` is asked once every other check on a search ad, a social or a document test has passed, before anything is fetched or paid for. False when its test exists already. */
 type Gate = Kept & { ready(test: { host: string; tests: number; /** What a climbOS server has to play for it, beyond a website. */ needs?: string[] }): Promise<boolean> };
 /** Said before “Fix and test again” starts, and with its answer, when the stored results page can't be shown again. */
@@ -510,7 +523,7 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   const found = startInput.safeParse(input);
   if (!found.success) return bad(readable(found.error));
   if (found.data.battle) return await battlePrepared(who, { ...found.data, battle: found.data.battle }, start, (id) => groupOf(who, id), (people) => macMisses(people, who), EVERYDAY);
-  const { defaults, use, models: chooses, pays } = start, i = found.data, url = i.subject && isNamed(i.url) ? i.url : address(i.url, who.place === "mac"), social = isSocial(i.subject?.type), others = i.versions ?? [], mac = who.place === "mac";
+  const { defaults, use, models: chooses, pays } = start, i = found.data, url = i.subject && isNamed(i.url) ? i.url : address(i.url, /* Nobody visits the website of a saved copy, so it may be one that only a Mac can reach. */ who.place === "mac" || Boolean(i.copy)), social = isSocial(i.subject?.type), others = i.versions ?? [], mac = who.place === "mac";
   if (i.panel) {
     if (i.sets?.length || i.confirm || i.other || others.length || i.landing) return bad(PANEL_ALONE);
     if (i.quick) return bad("A panel test uses everyone on the panel. Turn off Quick check.");
@@ -530,6 +543,10 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   if ((isEverydayType(i.subject?.type) || i.siteAs) && (i.mode === "task" || i.task.trim())) return bad(NO_TASK_EVERYDAY);
   if (i.siteAs && (i.other || i.condition || i.translated)) return bad("This type of test looks at one website, as it is.");
   if (i.siteAs && (who.place === "mac" || who.chat) && !who.macEveryday) return bad(NO_EVERYDAY);
+  if (i.copy) {
+    if (i.subject || i.siteAs || i.other || others.length || i.condition || i.translated || i.polite || i.panel || i.watch || who.signedIn) return bad(COPY_ALONE);
+    if ((mac || who.chat) && !who.macCopies) return bad(NO_COPIES);
+  }
   if (isIdeas(i.subject?.type) && i.quick) return bad(NO_QUICK);
   // Before the Mac's own word, since no newer app could play it either.
   if (i.subject?.type === "aiAnswer" && who.chat) return bad(NOT_IN_CHAT);
@@ -594,11 +611,13 @@ export async function prepare(who: Who, input: StartInput, start: Start, resolve
   const mode = subject?.type === "support" || noReason(subject?.type) ? "blind" : subject && !screens && !asIs ? "motivation" : i.mode;
   const page = i.goal?.page, text = i.goal?.text, goal = !subject && mode === "task" && (page || text) ? { ...(page ? { page } : {}), ...(text ? { text } : {}) } : undefined;
   if (i.confirm && !second.length) return bad("Confirming findings needs 3 more people from this group who aren’t in the test already. Choose fewer visitors or a bigger group.");
+  const on = i.copy ? await copyOn(who, url, mode === "task" ? { task: i.task, goal, ends: i.copy.ends } : {}) : null;
+  if (on?.note) note = on.note;
   const setup: Setup = {
-    url: subject ? SCENE_URL : url, mode, task: mode === "task" ? i.task.trim() : "", devices: /* A message that isn't an email comes in on a phone, whatever somebody else reads on. */ i.subject?.type === "message" && i.subject.fields.form !== "email" ? "phone" : i.devices, personas: faced.slice(0, first.length), signedIn: who.signedIn === true, spendLimit: limit,
+    url: subject ? SCENE_URL : (on?.url ?? url), mode, task: mode === "task" ? i.task.trim() : "", devices: /* A message that isn't an email comes in on a phone, whatever somebody else reads on. */ i.subject?.type === "message" && i.subject.fields.form !== "email" ? "phone" : i.devices, personas: faced.slice(0, first.length), signedIn: who.signedIn === true, spendLimit: limit,
     ...(who.chat ? { visitorModel: `chat/${who.chat}`, reportModel: `chat/${who.chat}`, prepareModel: `chat/${who.chat}`, parallelVisitors: 1 }
       : { visitorModel: i.visitorModel ?? use.visitors, reportModel: i.reportModel ?? use.report, prepareModel: use.prepare, situationModel: use.situations, checkModel: i.reportModel ?? use.check, parallelVisitors: i.parallel ?? defaults.parallel }),
-    ...(i.quick ? { quick: true } : {}), ...(i.ownLanguage || language ? { ownLanguage: true } : {}), ...(language ? { translated: { language, ...(i.translated!.from ? { from: address(i.translated!.from, who.place === "mac") } : {}) } } : {}), ...(i.polite && !subject ? { polite: true } : {}), ...(i.siteAs && !subject ? { siteAs: i.siteAs } : {}), ...(subject ? { subject } : {}), ...(i.fills && takesBlanks(subject?.type) ? { fills: { ...(i.fills.off ? { off: true } : {}), ...(i.fills.all ? { all: i.fills.all } : {}) } } : {}), ...(goal ? { goal } : {}), ...(i.ready && i.ready !== "mix" && mode === "motivation" ? { ready: i.ready } : {}), ...(i.condition ? { condition: i.condition } : {}), audience,
+    ...(i.quick ? { quick: true } : {}), ...(i.ownLanguage || language ? { ownLanguage: true } : {}), ...(language ? { translated: { language, ...(i.translated!.from ? { from: address(i.translated!.from, who.place === "mac") } : {}) } } : {}), ...(i.polite && !subject ? { polite: true } : {}), ...(i.siteAs && !subject ? { siteAs: i.siteAs } : {}), ...(on ? { copy: on.copy } : {}), ...(subject ? { subject } : {}), ...(i.fills && takesBlanks(subject?.type) ? { fills: { ...(i.fills.off ? { off: true } : {}), ...(i.fills.all ? { all: i.fills.all } : {}) } } : {}), ...(goal ? { goal } : {}), ...(i.ready && i.ready !== "mix" && mode === "motivation" ? { ready: i.ready } : {}), ...(i.condition ? { condition: i.condition } : {}), audience,
     ...(i.pages && !i.quick && i.pages !== USUAL_PAGES ? { pages: i.pages } : {}), ...(second.length ? { confirm: { personas: faced.slice(first.length) } } : {}), ...(panel ? { remembers: panel.remembers } : {}), ...(who.reportIn ? { reportIn: who.reportIn } : {}),
   };
   if (ad && share && (!gate || (await gate.ready({ host: homeOf(url), tests })))) {
@@ -772,7 +791,7 @@ function studyOf(who: Who & { source: "web" | "api" | "mcp" | "chat" }, parts: A
 export async function startTest(who: Who & { source: Source; key?: string }, input: StartInput | CampaignInput, start: Start): Promise<Result<"web", "runs.create"> & Noted> {
   if ("emails" in input) return await campaignStart(who, input, start);
   input = await homed(who, checkedInput(input));
-  if (!guarded(input)) { const p = await prepareOne(who, input, start), made = await cloud("runs.create", testOf(who, p)); return "takes" in p && p.takes ? { ...made, takes: p.takes } : made; }
+  if (!guarded(input)) { const p = await prepareOne(who, input, start), made = { ...await cloud("runs.create", testOf(who, p)), ...("note" in p && p.note ? { note: p.note } : {}) }; return "takes" in p && p.takes ? { ...made, takes: p.takes } : made; }
   const run = new AdRun(who, input);
   return await run.whole(async () => {
     const p = await prepareOne(who, input, start, run), args = testOf(who, p);
@@ -835,6 +854,9 @@ export async function retest(who: { token: string; team: TeamId; source: Source;
   if (chat && before.setup.signedIn) return bad("A chat app never signs in to the website. Retest this one with the team’s credit.");
   if (before.setup.siteAs && (chat || stored.place === "mac") && !by.macEveryday) return bad(NO_EVERYDAY);
   if ((before.setup.translated || before.setup.polite) && (chat || stored.place === "mac") && !by.macMore) return bad(NO_MORE);
+  if (before.setup.copy && (chat || stored.place === "mac") && !by.macCopies) return bad(NO_COPIES);
+  const on = before.setup.copy ? await copyOn(who, before.setup.url) : null;
+  if (on && on.copy.id === before.setup.copy!.id) return bad("This would look at the same saved copy again, where nothing can have changed. Save the website again first, then test this problem again.");
   const hit = before.visits.filter((v) => f.visitors.includes(v.id)).slice(0, 10), others = before.visits.filter((v) => !hit.includes(v)), chosen = [...hit, ...others.slice(0, Math.max(0, 3 - hit.length))];
   const missed = chat || stored.place === "mac" ? macMisses(chosen.map((v) => v.persona), by) : null;
   if (missed) return bad(missed);
@@ -843,7 +865,7 @@ export async function retest(who: { token: string; team: TeamId; source: Source;
   const models = chat ? { visitorModel: `chat/${chat}`, reportModel: `chat/${chat}`, prepareModel: `chat/${chat}`, parallelVisitors: 1 }
     : use && { visitorModel: use.visitors, reportModel: use.report, situationModel: use.situations, checkModel: use.check, prepareModel: use.prepare };
   // A retest looks for one problem, so it has no second group. It isn't the panel's test either: whoever plays it remembers nothing.
-  const setup: Setup = { ...before.setup, ...models, quick: undefined, reportIn: undefined, condition: undefined, situations: undefined, confirm: undefined, remembers: undefined, personas: chosen.map((v) => v.persona),
+  const setup: Setup = { ...before.setup, ...models, ...(on ? { url: on.url, copy: on.copy } : {}), quick: undefined, reportIn: undefined, condition: undefined, situations: undefined, confirm: undefined, remembers: undefined, personas: chosen.map((v) => v.persona),
     // Whoever was bothered by a sound has theirs on again, or a problem that is still there would look solved.
     // Of a battle, the team's own website is visited by itself, by people with a reason to come.
     ...(before.setup.battle ? { battle: undefined, mode: "motivation" as const } : {}), ...(before.setup.subject ? {} : { soundOff: chosen.filter((v) => v.soundOff).map((v) => v.persona.id) }) }, id = randomUUID(), limit = stored.limit;
@@ -1014,7 +1036,7 @@ const sheetsOf = (run: Run) => { const t = sheetText(run); return t && { readers
 export function summaryOf(run: Run, where: Where = "team") {
   const kind = kindOf(run.setup), note = kind.caveat ?? null, stops = stopsSummary(run);
   return {
-    site: run.site ?? null, quick_check: run.setup.quick === true, mode: title("mode", run.setup.mode), task: run.setup.task || null, visitors: run.setup.personas.length, finished: completed(run).length,
+    site: run.site ?? null, quick_check: run.setup.quick === true, mode: title("mode", run.setup.mode), task: run.setup.task || null, visitors: run.setup.personas.length, finished: completed(run).length, ...(run.setup.copy ? { saved_copy: copySaid(run) } : {}),
     ...(run.setup.battle ? { wanted: wanted(run), buyers_chose: results(run).map((r) => ({ business: r.site === NOTHING ? "Nothing" : (namesOf(run.setup.battle!.sites).get(r.site) ?? r.site), yours: run.setup.battle!.sites.some((s) => s.own && s.id === r.site), chosen_by: r.chosen, opened_by: r.site === NOTHING ? null : r.visited, reasons: r.reasons, did_better: r.better, ...(r.closed ? { closed: closedSaid(r) } : {}) })), not_visited: neverMet(run).map((x) => ({ business: namesOf(run.setup.battle!.sites).get(x.site) ?? x.site, why: x.why })), no_grade: noGrade(run) } : {}),
     analysis: run.analysis ? unsorted(run.analysis) : null, technical: run.audit?.checks ?? null, failure: run.failure ?? null, /* Its own firewall or shop kept climbOS out, which only whoever runs it can change. */ ...(run.refused ? { failure_code: "site_refused", refused_at: run.refused.host } : {}), ...(stops ?? {}),
     ...(kind.serp ? { searchers: adSummary(run), headlines: headlineTable(run), no_grade: noGrade(run), note } : kind.inbox ? { readers: inboxSummary(run), note } : kind.scene ? { ...(sheetsOf(run) ? { how_far_readers_got: sheetsOf(run) } : {}), no_grade: noGrade(run), note } : kind.reads ? { ...partsReport(run, where), no_grade: noGrade(run), note } : {}),

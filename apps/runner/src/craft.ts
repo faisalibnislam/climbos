@@ -57,6 +57,9 @@ export class CraftGather {
     });
   }
 
+  /** Text over pictures, on the page that is open now. */
+  async over(b: CloudBrowser) { await this.part(async () => { const over = await faintOverPictures(b); if (over) this.craft.over = over; }); }
+
   /** The home page alone, opened again, and what only its server can say. `others`: the site isn't the team's own, or someone is signed in, so nothing on it is pressed and no made-up address is asked for. */
   async finish(b: CloudBrowser, url: string, reach: Reach, others: boolean): Promise<Craft> {
     const { craft } = this, home = craft.desktop[0];
@@ -103,7 +106,7 @@ export class CraftGather {
       try { for (const [width, height] of [[768, 1024], [1024, 768]] as const) { await b.resize(width, height); const w = await b.run<{ over: number; spot: Spot | null }>(craftScripts.wide); if (w) widths.push({ width, ...w }); } } finally { await b.resize(1280, 800); }
       if (widths.length) craft.widths = widths;
     });
-    await this.part(async () => { const over = await faintOverPictures(b); if (over) craft.over = over; });
+    await this.over(b);
     await this.part(async () => {
       const light = await b.run<number>(craftScripts.light), before = await b.measure<Measured>();
       try {
