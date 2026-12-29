@@ -27,7 +27,7 @@ export const ASK_SIZE = 15 * 1024 * 1024;
 export const ASK_FILES: Record<string, { mimes: string[]; least: number; most: number }> = {
   page: { mimes: ["application/pdf", ...SHOWN], least: 0, most: 10 }, deck: { mimes: ["application/pdf", PPTX], least: 1, most: 1 }, proposal: { mimes: ["application/pdf", DOCX], least: 0, most: 1 }, onePager: { mimes: ["application/pdf", DOCX, ...SHOWN], least: 0, most: 1 },
   newsletter: AN_EMAIL, coldEmail: AN_EMAIL, productEmail: AN_EMAIL, pressRelease: AN_EMAIL, sequence: { ...AN_EMAIL, least: 3, most: 7 },
-  socialAd: { mimes: SHOWN, least: 1, most: 10 }, socialPost: { mimes: SHOWN, least: 0, most: 10 }, banner: { mimes: SHOWN, least: 1, most: 10 }, profile: { mimes: SHOWN, least: 0, most: 10 }, prototype: { mimes: ["application/pdf", ...SHOWN], least: 0, most: 10 }, appListing: { mimes: SHOWN, least: 1, most: 9 },
+  socialAd: { mimes: SHOWN, least: 1, most: 10 }, socialPost: { mimes: SHOWN, least: 0, most: 10 }, banner: { mimes: SHOWN, least: 1, most: 6 }, profile: { mimes: SHOWN, least: 0, most: 10 }, prototype: { mimes: ["application/pdf", ...SHOWN], least: 0, most: 10 }, appListing: { mimes: SHOWN, least: 2, most: 9 },
 };
 /** What customer notes for Create visitors may be. Read as text, then deleted. */
 export const NOTES = ["text/plain", "text/csv", "application/pdf"];

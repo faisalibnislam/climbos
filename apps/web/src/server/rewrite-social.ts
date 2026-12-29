@@ -207,7 +207,7 @@ async function sharedSetup(who: Starter, before: Run, t: Pick<Result<"web", "tea
   if (!by.chat && !(each >= MIN_LIMIT)) return bad(`This test’s limit of ${limitSaid(total)} is too low for ${count} versions. Each needs at least ${limitSaid(MIN_LIMIT)}.`);
   // The seed places the post and the others around it, so every side has them alike. Someone who never got a reason has the engine's own on every side.
   const seed = subject.fields.seed || randomBytes(4).toString("hex"), situations = Object.fromEntries(before.visits.map((v) => [v.id, v.situation || usualReason(kindOf(before.setup))]));
-  return { ...before.setup, ...models, spendLimit: each, condition: undefined, confirm: undefined, remembers: undefined, situations, subject: { ...subject, fields: { ...subject.fields, seed } } };
+  return { ...before.setup, ...models, spendLimit: each, reportIn: undefined, condition: undefined, confirm: undefined, remembers: undefined, situations, subject: { ...subject, fields: { ...subject.fields, seed } } };
 }
 /** Starts every side as one comparison, the original first. Sent once more when no answer came: the ids and the key are the same, so it is made once. */
 async function startSides(who: Starter, host: string, sides: Setup[], key: string, chat?: string) {
