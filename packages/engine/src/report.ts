@@ -8,7 +8,7 @@ import { quickFigures } from "./quick.ts";
 import { docPart } from "./docActs.ts";
 import { moreCaveat, moreCss, morePart } from "./moreActs.ts";
 import { inboxPart } from "./inbox.ts";
-import { type Brand, brandParts, inOrder, alone } from "./brand-page.ts";
+import { type Brand, brandParts, lookOn, partsInOrder, standAlone } from "./brand-page.ts";
 import { contents, contentsHtml, hillside, pageLook } from "./look.ts";
 import { adPart, noticedAd } from "./ad.ts";
 import { checkedWhat, howPlayed, socialPart } from "./social.ts";
@@ -139,7 +139,7 @@ export function reportPage(named: Run, o: ReportOptions = {}) {
   if (run.audit && !quick && !battle && shows("technical") && !(w.parts && !run.audit.checks.length)) {
     const score = technical(run.audit), checked = checkedWhat(run), worst = { fail: 0, warning: 1, notChecked: 2, pass: 3 };
     // Some checks name climbOS, which a branded report never does. A website's are left as they always were.
-    const said = (t: string) => (w.site && !brand?.look ? t : t.replaceAll("climbOS", () => maker));
+    const said = (t: string) => (w.site && !lookOn(brand) ? t : t.replaceAll("climbOS", () => maker));
     const rows = ids<CheckArea>("check").map((area) => {
       const all = run.audit!.checks.filter((x) => x.area === area).sort((x, y) => worst[x.result] - worst[y.result]);
       return all.length ? `<h3>${e(title("check", area))}</h3><table>${all.map((x) => `<tr><td class="res ${x.result}">${resultWord[x.result]}</td><td><b>${e(x.title)}</b>${x.weight ? "" : " <span class=muted>· Not graded</span>"}<br>${e(said(x.detail))}${x.examples.length ? `<ul class=examples>${x.examples.map((y) => `<li>${e(y)}</li>`).join("")}</ul>` : ""}</td></tr>`).join("")}</table>` : "";
@@ -155,12 +155,12 @@ export function reportPage(named: Run, o: ReportOptions = {}) {
   const changed = o.panel && shows("overview") ? panelFigures(o.panel, run, o.face) : "";
   const own = brandParts(brand, { beside: `${name}, ${day(run.date, false)}`, bar: !still, land: true, made: `Made with climbOS · © ${new Date(run.date).getUTCFullYear()} Space Cherries LLC. All rights reserved.` });
   drawn.overview = `${!shows("overview") ? "" : quick ? `${stayingFigure(run, o.face, still, false, (name) => o.picture?.(name, "map") || undefined)}${quickFigures(run, o.face)}` : figures(run, still, o.face, (name) => o.picture?.(name, "map") || undefined, "shared")}${changed}${drawn.overview}`;
-  const main = `${own.head}${own.intro}${top}${inOrder(REPORT_PARTS, brand?.look).map((p) => drawn[p] ?? "").join("")}${b}${own.button}`;
+  const main = `${own.head}${own.intro}${top}${partsInOrder(REPORT_PARTS, brand).map((p) => drawn[p] ?? "").join("")}${b}${own.button}`;
   const nav = still ? "" : contentsHtml(contents(main, { Findings: a?.findings.length ?? 0, [w.People]: done.length }));
   const css = `${vars}${figureCss}${pageCss}${still ? "" : pageLook}${changed && panelCss}${more ? moreCss : ""}`;
   const page = still ? `<main class=rf>${main}<footer>${own.foot}</footer></main>` : `<div class="rp-page rf-has-toc"><div class=rp-side>${nav}</div><main class=rf>${main}<footer>${own.foot}</footer></main></div>`;
   const titled = `${maker} report: ${name}`;
-  return { css: own.styles(css), page: own.shape(page), title: titled, bar: own.bar, html: alone(titled, css, `<body class=rp>${own.bar}${page}</body>`, own) };
+  return { css: own.styles(css), page: own.shape(page), title: titled, bar: own.bar, html: standAlone(titled, css, `<body class=rp>${own.bar}${page}</body>`, own) };
 }
 
 /** What a step says got in the person's way, beside what they muttered, which can be about something else. Reports before engine 4 read as they did. */

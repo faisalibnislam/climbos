@@ -1,6 +1,6 @@
 // The page around a result that is one page without scripts: for a PDF, a file and a shared link. The critics and the desk tools use it.
 import { escapeHtml as e, figureCss, vars } from "./figures.ts";
-import { type Brand, brandParts, alone } from "./brand-page.ts";
+import { type Brand, brandParts, standAlone } from "./brand-page.ts";
 import { pageLook } from "./look.ts";
 import { pageCss } from "./report.ts";
 
@@ -25,5 +25,5 @@ export const pageFirst = (v: { do_first: string; why: string; next: readonly str
 export function framedPage(p: { title: string; kind: string; under: string; date: number; css?: string; main: (made: { maker: string; model: string }) => string }, o: PageOptions = {}): string {
   const { brand } = o, own = brandParts(brand, { beside: `${p.title}, ${pageDay(p.date, o.timeZone)}`, bar: !o.pdf, land: true, made: `Made with climbOS · © ${new Date(p.date).getUTCFullYear()} Space Cherries LLC. All rights reserved.` });
   const main = `${own.head}${own.intro}<h1>${e(p.title)}</h1><p class=muted>${e(p.under)}</p>${p.main({ maker: brand?.company ?? "climbOS", model: brand ? "An AI model" : o.model ?? "Claude" })}${own.button}`;
-  return alone(`${p.title}: ${p.kind}`, `${vars}${figureCss}${pageCss}${o.pdf ? "" : pageLook}${css}${p.css ?? ""}`, `<body class=rp>${own.bar}<main class=rf>${main}<footer>${own.foot}</footer></main></body>`, own);
+  return standAlone(`${p.title}: ${p.kind}`, `${vars}${figureCss}${pageCss}${o.pdf ? "" : pageLook}${css}${p.css ?? ""}`, `<body class=rp>${own.bar}<main class=rf>${main}<footer>${own.foot}</footer></main></body>`, own);
 }

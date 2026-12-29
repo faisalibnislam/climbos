@@ -1,7 +1,7 @@
 // A team's own look on every page it shares: reports, comparisons, reviews, slides and the files of them. One place for what stands around a result, so no page has a copy of its own.
 // A page carries its fonts and pictures inside and fetches nothing. Without a look all of this is what it was before there was one, to the letter.
 import { escapeHtml as e } from "./bits.ts";
-import { contrast, type Drawn, fontName, FONTS, logoOn, type Look, mix, type Picture, quietOn, readable, stack, usualLook } from "./brand.ts";
+import { cleanLook, contrast, type Drawn, fontName, FONTS, logoOn, type Look, mix, type Picture, quietOn, readable, stack, usualLook } from "./brand.ts";
 import { palette } from "./figures.ts";
 import { MARK } from "./look.ts";
 
@@ -35,12 +35,19 @@ export type BrandParts = {
 };
 export type BrandOn = { /** Beside the logo in the bar. */ beside?: string; /** Without a look, the page has a bar only when this is set. */ bar?: boolean; /** The foot of a page without branding, as HTML. */ made: string; /** The page has the hill of a report. */ land?: boolean; /** Slides are paper: they don't turn dark with the reader's screen. */ slides?: boolean };
 
+/** The look a page is drawn in, or null for today's page: a team that set nothing, or only what stands under its emails. */
+export function lookOn(brand: Brand | null | undefined): Look | null {
+  // Both go the same way through cleanLook, so their parts stand in the same order.
+  const look = brand?.look, onPages = (l: Look) => { const { email: _, ...rest } = cleanLook({}, l); return JSON.stringify(rest); };
+  return look && onPages(look) !== onPages(usualLook(brand.color)) ? look : null;
+}
+
 const RULE = "default-src 'none'; img-src data:; style-src 'unsafe-inline'";
 /** A page that stands alone. `body` is the whole tag. */
-export const alone = (title: string, css: string, body: string, b: BrandParts) => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${b.rule}">${b.meta(b.title(title))}<title>${e(b.title(title))}</title><style>${b.styles(css)}</style></head>${b.shape(body)}</html>`;
+export const standAlone = (title: string, css: string, body: string, b: BrandParts) => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${b.rule}">${b.meta(b.title(title))}<title>${e(b.title(title))}</title><style>${b.styles(css)}</style></head>${b.shape(body)}</html>`;
 
 export function brandParts(brand: Brand | null | undefined, o: BrandOn): BrandParts {
-  const foot = brand ? [brand.footer || brand.company, brand.website].filter(Boolean).map(e).join(" · ") : o.made, look = brand?.look;
+  const foot = brand ? [brand.footer || brand.company, brand.website].filter(Boolean).map(e).join(" · ") : o.made, look = lookOn(brand);
   const icon = brand?.icon ?? (look ? "data:," : ""); // The browser would look for one at climbOS's address.
   const meta = (title: string) => `${icon ? `<link rel="icon" href="${e(icon)}">` : ""}${brand?.preview ? [["og:type", "website"], ["og:site_name", brand.company], ["og:title", title], ["og:image", brand.preview]].map(([k, v]) => `<meta property="${k}" content="${e(v!)}">`).join("") + `<meta name="twitter:card" content="summary_large_image">` : ""}`;
   if (brand && look) return { ...dressed(brand, look, o), meta, foot };
@@ -52,8 +59,8 @@ export function brandParts(brand: Brand | null | undefined, o: BrandOn): BrandPa
   };
 }
 /** The parts of a page in the team's order. One that the order leaves out stays at its usual place, and a name the page doesn't know is passed over. */
-export function inOrder<T extends string>(usual: readonly T[], look: Look | null | undefined): T[] {
-  const moved = (look?.report.order ?? []).filter((p): p is T => (usual as readonly string[]).includes(p)), next = [...new Set(moved)], places = new Set<string>(next);
+export function partsInOrder<T extends string>(usual: readonly T[], brand: Brand | null | undefined): T[] {
+  const moved = (lookOn(brand)?.report.order ?? []).filter((p): p is T => (usual as readonly string[]).includes(p)), next = [...new Set(moved)], places = new Set<string>(next);
   return usual.map((p) => (places.has(p) ? next.shift()! : p));
 }
 
@@ -73,7 +80,9 @@ function sideOf(look: Look, usual: Look, side: 0 | 1, own: boolean): Side {
   const plain = bg === usualOf("bg", side) && text === usualOf("text", side), { header, button } = look.color;
   const quiet = (name: Shade, share: number) => (plain ? usualOf(name, side) : mix(text, bg, share)), kept = (name: Shade) => legible(usualOf(name, side), bg, 3);
   return {
-    text, bg, muted: plain ? usualOf("muted", side) : quietOn(bg, text), line: quiet("line", 0.86), fill: quiet("fill", 0.95), accent: legible(button, bg), wash: header, land: header,
+    text, bg, muted: plain ? usualOf("muted", side) : quietOn(bg, text), line: quiet("line", 0.86), fill: quiet("fill", 0.95), accent: legible(button, bg),
+    // The hill has to stand out from a dark page.
+    wash: side ? legible(header, bg, 2.5) : header, land: side ? legible(header, bg, 2.5) : header,
     good: kept("good"), mid: kept("mid"), bad: kept("bad"), warn: kept("warn"), on: usualOf("on", side), ...topOf(look, bg, text, side === 1 && !own),
   };
 }
@@ -114,11 +123,12 @@ function dressed(brand: Brand, look: Look, o: BrandOn): Omit<BrandParts, "meta" 
   const night = readable(look.color.paper) === "#ffffff", light = sideOf(shown, usual, 0, !night), dark = sideOf(shown, usual, 1, night);
   if (night && header === "white") Object.assign(dark, topOf(shown, "#ffffff", usualOf("text", 0), false));
   const paged = look.color.page !== usual.color.page, page = paged ? { light: night ? "#ffffff" : look.color.page, dark: night ? look.color.page : "#0d0f0b" } : null;
-  const print = { bg: "#ffffff", ...(light.bg === "#ffffff" ? {} : { text: contrast(light.text, "#ffffff") >= 4.5 ? light.text : usualOf("text", 0), ...(own ? {} : { "br-ground": "#ffffff" }) }) };
+  // Named outright, and so are the colors of slides: WebKit takes the dark one of a light-dark() on a dark screen, whatever color-scheme says.
+  const both = (a: string, b: string) => (o.slides ? (night ? b : a) : `light-dark(${a},${b})`), { bg: _, ...rest } = light, print = { bg: "#ffffff", ...rest, ...(light.bg === "#ffffff" ? {} : { text: contrast(light.text, "#ffffff") >= 4.5 ? light.text : usualOf("text", 0), ...(own ? {} : { "br-ground": "#ffffff" }) }) };
   // The top of a report is a lighter shade of the header's color, as light as its words need it.
   const soft = [0.46, 0.36, 0.26, 0.16, 0.08, 0].find((share) => { const ground = mix("#ffffff", look.color.header, share); return contrast(mix(light.text, ground, 0.18), ground) >= 4.5; }) ?? 0, sky = soft === 0.46 ? "" : `;--day:${mix("#ffffff", look.color.header, soft)}`;
   const list = (x: object) => Object.entries(x).map(([k, v]) => `--${k}:${v}`).join(";");
-  const colors = `:root{color-scheme:${night ? "dark" : o.slides ? "light" : "light dark"};${list(Object.fromEntries((Object.keys(light) as (keyof Side)[]).map((k) => [k, `light-dark(${light[k]},${dark[k]})`])))}${page ? `;--br-page:light-dark(${page.light},${page.dark})` : ""}${sky};--logo:${o.slides ? `${Math.round((height / 12) * 100) / 100}em` : `${height}px`}}@media print{:root{color-scheme:light;${list(print)}}}`;
+  const colors = `:root{color-scheme:${night ? "dark" : o.slides ? "light" : "light dark"};${list(Object.fromEntries((Object.keys(light) as (keyof Side)[]).map((k) => [k, both(light[k], dark[k])])))}${page ? `;--br-page:${both(page.light, page.dark)}` : ""}${sky};--logo:${o.slides ? `${Math.round((height / 12) * 100) / 100}em` : `${height}px`}}@media print{:root{color-scheme:light;${list(print)}}}`;
   const font = fontsOf(brand, look), press = look.color.button;
 
   // The logo that shows on each side. Where both are the same, it is there once.
@@ -140,15 +150,16 @@ function dressed(brand: Brand, look: Look, o: BrandOn): Omit<BrandParts, "meta" 
 }
 
 /** The logo at its height, in its own shape. One whose size isn't known keeps its shape within the same bounds. */
-const logoCss = (night: boolean, slides: boolean) => `.br-logo{display:block;max-width:100%}.br-logo img{display:block;height:auto;max-height:var(--logo);max-width:100%}.br-logo[style] img{width:min(${slides ? "26em" : `${WIDEST}px`},calc(var(--logo)*var(--ratio)));max-height:none}.br-plate{background:#fff;border-radius:8px;padding:6px 10px}.br-mark{min-width:0}.br-mark b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;font-size:16px;line-height:21px;font-weight:650;letter-spacing:-.01em}
+const logoCss = (night: boolean, slides: boolean) => `.br-logo{display:block;width:fit-content;max-width:100%}.br-logo img{display:block;height:auto;max-height:var(--logo);max-width:100%}.br-logo[style] img{width:min(${slides ? "26em" : `${WIDEST}px`},calc(var(--logo)*var(--ratio)));max-height:none}.br-plate{background:#fff;border-radius:8px;padding:6px 10px}.br-mark{min-width:0}.br-mark b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;font-size:16px;line-height:21px;font-weight:650;letter-spacing:-.01em}
 ${night ? ".br-light{display:none}@media print{.br-light{display:block}.br-dark{display:none}}" : `.br-dark{display:none}${slides ? "" : "@media screen and (prefers-color-scheme:dark){.br-light{display:none}.br-dark{display:block}}"}`}`;
 
 /** The bar, the introduction and the button of a page. In print the bar is a block at the top, with nothing beside the logo since the title says it. */
 const barCss = (top: number, height: number, own: boolean) => `
-.br-bar{position:sticky;top:0;z-index:20;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);align-items:center;gap:20px;min-height:${top}px;padding:8px 24px;background:var(--br-ground);color:var(--br-words);border-bottom:1px solid var(--br-line);font-size:14px;line-height:20px}.br-bar *{box-sizing:border-box}.br-middle{grid-template-columns:minmax(0,1fr) minmax(0,auto) minmax(0,1fr)}.br-middle .br-mark{grid-column:2;text-align:center}.br-beside{min-width:0;text-align:right;color:var(--br-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.br-bar{position:sticky;top:0;z-index:20;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);align-items:center;gap:20px;min-height:${top}px;padding:8px 24px;background:var(--br-ground);color:var(--br-words);border-bottom:1px solid var(--br-line);font-size:14px;line-height:20px}.br-bar *{box-sizing:border-box}.br-middle{grid-template-columns:minmax(0,1fr) minmax(0,auto) minmax(0,1fr)}.br-middle .br-mark{grid-column:2;text-align:center}.br-middle .br-logo{margin:0 auto}.br-beside{min-width:0;text-align:right;color:var(--br-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .br-banner{background:var(--bg)}.br-banner img{display:block;width:100%;height:auto;max-height:260px;object-fit:cover}
 .rf .br-intro{margin:0 0 28px;max-width:68ch;font-size:16px;line-height:1.6;overflow-wrap:anywhere}.rf .br-intro p{margin:0}.rf .br-intro p+p{margin-top:12px}
 .rf .br-go{margin:44px 0 0}.rf .br-go a{padding:12px 20px;font-size:15px;line-height:20px}.br-go a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}.rf .br-go small{display:none;margin-left:10px;overflow-wrap:anywhere}
+main.rf{overflow-wrap:break-word}.rf footer{overflow-wrap:anywhere}
 .rp-side{top:${top + 24}px;max-height:calc(100dvh - ${top + 48}px)}.rf-block,.finding,.visit,.steps li{scroll-margin-top:${top + 24}px}
 @media(max-width:1000px){.rp-side{top:${top}px}.rf-block,.rp-page .part{scroll-margin-top:${top + 68}px}}
 @media(max-width:720px){:root{--logo:${Math.min(32, height)}px}.br-bar{min-height:60px;padding:7px 16px}.rp-side{top:60px}.rf-block,.rp-page .part{scroll-margin-top:128px}}
@@ -159,12 +170,12 @@ const barCss = (top: number, height: number, own: boolean) => `
 const sheetCss = (day: string, night: string, line: string, dim: string) => { const pair = (of: (ground: string) => string) => `light-dark(${of(day)},${of(night)})`; return `
 @media screen{body,body.rp{background:var(--br-page)}main.rf{background:var(--bg);border:1px solid light-dark(${line},${dim});border-radius:12px;padding:32px 36px 40px}body>main.rf{margin:28px auto}.rp-side{--text:${pair(readable)};--muted:${pair((g) => quietOn(g, readable(g)))};background:var(--br-page)}}
 @media screen and (max-width:1096px){body>main.rf{margin:20px}}
-@media screen and (max-width:720px){main.rf,body>main.rf{margin:0 -16px;padding:22px 16px 32px;border-width:1px 0;border-radius:0}body>main.rf{margin:0}}`; };
+@media screen and (max-width:720px){main.rf,body>main.rf{margin:0 -16px;padding:22px 16px 32px;border-width:1px 0;border-radius:0}body>main.rf{margin:0}.rp-side{margin-bottom:0}}`; };
 
 /** Slides in the team's colors: the first one stands on the header's, the others have a line of it. */
 const slideCss = (own: boolean, banner: boolean) => `
 .slide{background:var(--bg);color:var(--text)}.slide .muted,.note,.slide .figures span,.slide blockquote span,.slide .works p,.rf-dial span{color:var(--muted)}.slide footer{color:var(--muted)}.slide .bar,.face{background:var(--fill)}.slide .fix{background:var(--fill)}.rf-track{stroke:var(--line)}.slide .shot{border-color:var(--line)}.slide footer{gap:2em}.slide footer span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.slide footer span:last-child{flex:none}
 .cover{background:var(--br-ground);color:var(--br-words)}.cover .kicker,.cover .meta{color:var(--br-soft)}.cover .rf-dial{background:var(--bg);color:var(--text);border-radius:12px;padding:1em}.cover footer{color:var(--br-soft)}${own ? `.slide:not(.cover)::before{content:"";position:absolute;inset:0 0 auto;height:.5em;background:var(--br-ground)}` : ""}
-.slide .br-logo{width:fit-content;font-size:1em}.br-mark{margin-bottom:1.6em}.slide .br-mark b{font-size:1.3em;line-height:1.3}.slide .br-plate{padding:.5em .8em}
+.slide .br-logo{width:fit-content;font-size:1em}.slide{overflow-wrap:break-word}.br-mark{margin-bottom:1.6em;max-width:76%}.slide .br-mark b{font-size:1.3em;line-height:1.3}.slide .br-plate{padding:.5em .8em}
 ${banner ? ".cover{padding-top:21%}.cover .br-banner{position:absolute;inset:0 0 auto;height:34%}.cover .br-banner img{display:block;width:100%;height:100%;object-fit:cover}.cover .rf-dial{top:66%}" : ""}
 .br-intro{font-size:1.25em;line-height:1.5;overflow-wrap:anywhere}.slide .br-intro p{max-width:none}.slide .br-go{margin:1.4em 0 0}.br-go a{padding:.6em 1.1em}.br-go small{color:var(--muted);margin-left:.8em}`;

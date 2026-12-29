@@ -2,7 +2,7 @@
 import "server-only";
 import type { Weight } from "@climbos/cloud/audiences";
 import { reachOf } from "@climbos/cloud/audiences";
-import { escapeHtml as e, letter, pageCss, title, vars, whole, withoutRivals, type Brand } from "@climbos/engine";
+import { brandParts, escapeHtml as e, figureCss, letter, lookOn, pageCss, standAlone, title, vars, whole, withoutRivals, type Brand } from "@climbos/engine";
 import { AUDIENCE_HEX, differences, findingsOf, gradeOf, insteadOfGrade, lead, leaving, leftWords, manyOf, matrix, missingOf, noGradeSaid, overallOf, type Part } from "@/lib/study";
 import { studySummary } from "@/lib/study-summary";
 
@@ -17,6 +17,10 @@ article{padding:14px 0;border-top:1px solid var(--line)}article h3{margin:4px 0}
 .brand{display:flex;align-items:center;gap:10px;margin-bottom:20px}.brand img{max-height:32px}
 .five th{width:9em;font-size:14px;font-weight:600}.five ol{margin:0;padding-left:18px}
 @media print{section{break-inside:avoid}}`;
+
+/** In a look this page stands in the frame of the reports. Both name some things alike, such as a dot, so here they are as this page has them. */
+const inLook = `.rf h1{font-size:30px;line-height:1.2;letter-spacing:-.02em;overflow-wrap:anywhere}.rf h2{font-size:20px;line-height:1.25;margin:0 0 10px}.rf h3{margin:4px 0}.rf .sub{margin:4px 0 0}.rf .grade b{font-weight:680}.rf .five ol{list-style:decimal;padding-left:18px}.rf .five tr:first-child th{font-size:14px;font-weight:600;vertical-align:top}.rf .dot{position:static;width:9px;height:9px;margin:0 7px 0 0;border:0;box-shadow:none}.rf th,.rf td{overflow-wrap:break-word}.rf .fix{margin:10px 0 0}.rf .reach{margin:4px 0 6px}.rf table{margin:0}
+@media(max-width:720px){section:has(>table){overflow-x:auto}.bars .bar{grid-template-columns:minmax(0,1fr) auto}.bars .bar i{grid-column:1/-1;grid-row:2}}`;
 
 /** The five lines a manager reads first. */
 function five(parts: Part[], merged: ReturnType<typeof findingsOf>, overall: number | null) {
@@ -40,9 +44,10 @@ export function studyHtml(named: Part[], o: { host: string; weight: Weight; matc
   const when = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: o.timeZone ?? "UTC" }).format(new Date(o.date));
   const head = (first: string) => `<tr><th>${first}</th>${parts.map((p, n) => `<th>${dot(n)}${e(p.name)}</th>`).join("")}</tr>`;
   const reach = (m: (typeof merged)[number]) => `<p class=reach>${parts.map((p, n) => `<span>${dot(n)}${e(p.name)} ${m.reach[n]!.hit}/${m.reach[n]!.of}</span>`).join("")}</p>`;
+  const { brand } = o, look = lookOn(brand), called = `${o.host}: ${parts.length} audiences`, own = brandParts(brand, { beside: called, made: "" });
   const body = [
-    o.brand ? `<div class=brand>${o.brand.logo ? `<img alt="" src="${o.brand.logo}">` : ""}<b>${e(o.brand.company)}</b></div>` : "",
-    `<h1>${e(o.host)}: ${parts.length} audiences</h1><p class=sub>${e(when)} · ${o.weight === "equal" ? "Each audience counts the same" : `Weighted by number of ${who}`}</p>`,
+    look ? own.intro : brand ? `<div class=brand>${brand.logo ? `<img alt="" src="${brand.logo}">` : ""}<b>${e(brand.company)}</b></div>` : "",
+    `<h1>${e(called)}</h1><p class=sub>${e(when)} · ${o.weight === "equal" ? "Each audience counts the same" : `Weighted by number of ${who}`}</p>`,
     `<section><div class=grade>${counted ? `<b>${counted.n} of ${counted.of}</b><span>${e(counted.title)}</span>` : overall === null ? "<span>No grade</span>" : `<b>${whole(overall)}</b><span>${letter(overall)}</span>`}</div><div class=bars>${parts.map((p, n) => { const g = gradeOf(p), c = counted?.each[n]; return `<div class=bar><span>${dot(n)}${e(p.name)}</span><i><s style="width:${c ? Math.round((c.n / Math.max(1, c.of)) * 100) : g ?? 0}%;background:${color(n)}"></s></i><em>${c ? `${c.n} of ${c.of}` : g === null ? "No grade" : `${whole(g)} ${letter(g)}`}</em></div>`; }).join("")}</div></section>`,
     five(parts, merged, overall),
     `<section><h2>Where they differ</h2>${gaps.length ? `<ul class=plain>${gaps.map((d) => `<li>${e(d.text)}<span class=tag>${d.gap.likely ? "Likely real" : "Could be chance"}</span></li>`).join("")}</ul>` : `<p class=muted>No gaps big enough to show. A gap shows when both audiences have at least 5 ${who} who finished and are more than 5 points apart.</p>`}</section>`,
@@ -50,7 +55,8 @@ export function studyHtml(named: Part[], o: { host: string; weight: Weight; matc
     leave.length ? `<section><h2>${e(leftWords(parts).heading)}</h2><table>${head("Reason")}${leave.map((r) => `<tr><td>${e(r.title)}</td>${r.counts.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</table></section>` : "",
     `<section><h2>Problems</h2>${merged.length ? merged.map((m) => { const f = lead(m).finding; return `<article><p class=muted>${e(title("severity", m.severity))} · ${Math.round(reachOf(m.reach, o.weight) * 100)}% reached</p><h3>${e(f.title)}</h3>${reach(m)}<p>${e(f.detail)}</p><p class=fix><b>Fix</b>${e(f.recommendation)}</p></article>`; }).join("") : "<p class=muted>No problems stood out.</p>"}</section>`,
     `<p class="caution">${missingOf(parts) ? `${e(missingOf(parts)!)} ` : ""}${e(who.charAt(0).toUpperCase() + who.slice(1))} are simulated. They are good for finding problems, not for predicting sales or sign-ups, and differences between audiences can come from the AI model’s assumptions about people.</p>`,
-    o.brand?.footer ? `<footer>${e(o.brand.footer)}</footer>` : "",
+    look ? `${own.button}<footer>${own.foot}</footer>` : brand?.footer ? `<footer>${e(brand.footer)}</footer>` : "",
   ].join("");
-  return `<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta http-equiv=Content-Security-Policy content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(o.host)}: ${parts.length} audiences</title><style>${css}</style><body class=rf><main>${body}</main>`;
+  if (look) return standAlone(called, `${vars}${figureCss}${css.slice(vars.length)}${inLook}`, `<body class=rp>${own.bar}<main class=rf>${body}</main></body>`, own);
+  return `<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta http-equiv=Content-Security-Policy content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(called)}</title><style>${css}</style><body class=rf><main>${body}</main>`;
 }

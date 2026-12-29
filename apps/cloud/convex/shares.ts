@@ -205,6 +205,20 @@ export const brand = internalQuery({
   args: { token: v.string(), team: teamArg, /** To put on a report, which a key that reads reports may have. */ report: v.optional(v.boolean()) },
   handler: async (ctx, args) => await brandOf(ctx, (await caller(ctx, args.token, args.team, args.report ? "runs:read" : "branding:read")).team, args.token.startsWith("cos_rq_")),
 });
+/** A team's own icon or preview picture, for whoever has the link of a report, a review or what a desk tool made. */
+export const picture = internalQuery({
+  args: { share: v.string(), host: v.union(v.string(), v.null()), picture: v.union(v.literal("icon"), v.literal("preview")) },
+  handler: async (ctx, args) => {
+    let team = (await open(ctx, args.share, args.host))?.team ?? null;
+    if (!team) {
+      const made = (await ctx.db.query("reviews").withIndex("by_share", (q) => q.eq("share", args.share)).unique()) ?? (await ctx.db.query("works").withIndex("by_share", (q) => q.eq("share", args.share)).unique());
+      team = made?.status === "done" ? await ctx.db.get(made.team) : null;
+      if (!team || team.deletedAt || (args.host && (team.domain?.host !== args.host || !team.domain.verified))) return null;
+    }
+    const own = team.branding?.on ? team.branding.pictures : undefined, file = args.picture === "icon" ? (own?.icon ?? own?.square) : own?.preview;
+    return file ? await ctx.storage.getUrl(file) : null;
+  },
+});
 /** Whether an address belongs to a team. The web server asks before it answers for a host it doesn't know. */
 export const host = internalQuery({
   args: { host: v.string() },

@@ -2,7 +2,7 @@
 // and prints one slide per page, so "Print to PDF" in any browser makes a deck. No scripts, nothing fetched.
 import { grasped, judged, noGrade, unnoticed } from "./ad.ts";
 import { dial, escapeHtml as e, ofJudged, plural, portrait, reportWords, vars, whole, type FaceSource } from "./figures.ts";
-import { type Brand, brandParts, inOrder, alone } from "./brand-page.ts";
+import { type Brand, brandParts, partsInOrder, standAlone } from "./brand-page.ts";
 import { FROM_AD, method, REPORT_PARTS, type ReportPart } from "./report.ts";
 import { scorecard, stats, technical } from "./scoring.ts";
 import { countedIn, countedSlides, factsOf, withoutRivals } from "./counted.ts";
@@ -66,9 +66,9 @@ export function slidesHtml(named: Run, o: SlideOptions = {}): string {
   end("questions");
   slide("How this was made", `<p>${method(run, brand).map(e).join(" ")}</p><p class=note>${e(w.caveat ?? "The visitors are simulations. They are good at finding problems and poor at predicting how many real people will sign up or buy.")}</p>${own.button}`, "small");
 
-  const all = [cover, ...opening, ...inOrder(REPORT_PARTS, brand?.look).flatMap((p) => drawn[p] ?? []), ...slides];
+  const all = [cover, ...opening, ...partsInOrder(REPORT_PARTS, brand).flatMap((p) => drawn[p] ?? []), ...slides];
   const numbered = all.map((x, i) => x.replace("</section>", () => `<footer><span>${own.foot}</span><span>${i + 1} / ${all.length}</span></footer></section>`)).join("");
-  return alone(`${maker} slides: ${name}`, `${vars}${css}${battle ? LIGHT : ""}`, `<body>${numbered}</body>`, own);
+  return standAlone(`${maker} slides: ${name}`, `${vars}${css}${battle ? LIGHT : ""}`, `<body>${numbered}</body>`, own);
 }
 
 /** A slide is white paper, so its colors have to stay the light ones on a dark screen. Older kinds keep their slides byte for byte, and go pale there. */

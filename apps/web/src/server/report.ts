@@ -1,8 +1,12 @@
 // The report as one page: for exports, shared links, the API and MCP.
 import "server-only";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import sharp from "sharp";
 import { landing } from "@climbos/cloud/same";
 import type { Result } from "@climbos/cloud/client";
-import { accessHtml, campaign, campaignHtml, faceOf, inLanguage, journey, journeyHtml, languages, namesIn, phrases, reportHtml, reportTexts, slidesHtml, versusHtml, withoutCompetitors, type Brand, type ReportPart, type Run } from "@climbos/engine";
+import { accessHtml, campaign, campaignHtml, faceOf, inLanguage, journey, journeyHtml, languages, namesIn, phrases, reportHtml, reportTexts, slidesHtml, versusHtml, withoutCompetitors, type Brand, type BrandFont, FONTS, type FontId, lookOn, type ReportPart, type Run } from "@climbos/engine";
+import type { Drawn, Look, Picture } from "@climbos/engine/brand";
 import { faceFile } from "./faces";
 import { AD_UNFINISHED } from "@climbos/cloud/journeys";
 import { brokenParts } from "@/lib/campaign";
@@ -10,6 +14,7 @@ import { isOver, journeyNow } from "@/lib/journey";
 import { mergedRun } from "@/lib/study";
 import { namesOfSides } from "@/lib/side-names";
 import { cloud, CloudError, env } from "./cloud";
+import { seen } from "./look-files";
 import { studyHtml } from "./study-html";
 import { assemble, teamOf } from "./tests";
 import { called, filedAs } from "@/lib/called";
@@ -19,8 +24,43 @@ const dataUrl = async (url: string | null, type: string) => {
   const r = url ? await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(20_000) }).catch(() => null) : null;
   return r?.ok ? `data:${type};base64,${Buffer.from(await r.arrayBuffer()).toString("base64")}` : undefined;
 };
-export async function brandOf(b: StoredBrand): Promise<Brand | null> {
-  return b && { company: b.company, color: b.color, website: b.website, footer: b.footer, logo: await dataUrl(b.logo, "image/png") };
+/** One of the fonts climbOS serves, from the web app's own files, which next.config.ts sends along with the server. Undefined for one that isn't there: then the page shows the next font in the family. */
+export async function fontFile(id: FontId): Promise<BrandFont | undefined> {
+  const font = Object.hasOwn(FONTS, id) ? FONTS[id]! : null;
+  const bytes = font?.file ? await readFile(path.join(/* turbopackIgnore: true */ process.cwd(), "public", "fonts", font.file)).catch(() => null) : null;
+  return bytes && font ? { name: font.name, src: `data:font/woff2;base64,${bytes.toString("base64")}` } : undefined;
+}
+const bytesOf = async (url: string | undefined) => { const r = url ? await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(20_000) }).catch(() => null) : null; return r?.ok ? { bytes: Buffer.from(await r.arrayBuffer()), type: r.headers.get("content-type") ?? "" } : null; };
+/** The fonts a look uses, each as part of the page. */
+async function fontsOf(b: NonNullable<StoredBrand>, look: Look) {
+  const of = async (part: "heading" | "text"): Promise<BrandFont | undefined> => {
+    if (look[part] !== "own") return await fontFile(look[part]);
+    const own = b.fonts[part], file = await bytesOf(own?.url);
+    return own && file ? { name: own.name, src: `data:${/^font\/[\w+-]+/.exec(file.type)?.[0] ?? "font/woff2"};base64,${file.bytes.toString("base64")}` } : undefined;
+  }, [heading, text] = await Promise.all([of("heading"), of("text")]);
+  return { ...(heading ? { heading } : {}), ...(text ? { text } : {}) };
+}
+/** The pictures a look shows, three times as sharp as they stand on the page and no larger, so a page with all of them stays small. */
+async function picturesOf(b: NonNullable<StoredBrand>, look: Look) {
+  const { show, height } = look.logo, used: Picture[] = [...(show === "name" ? [] : show === "wide" ? ["wide", "wideDark"] as const : ["square", "squareDark"] as const), ...(look.header === "banner" ? ["banner"] as const : [])], logos: Partial<Record<Picture, string>> = {}, drawn: Partial<Record<Picture, Drawn>> = {};
+  await Promise.all(used.map(async (name) => {
+    const file = await bytesOf(b.pictures[name]);
+    if (!file) return;
+    try {
+      const small = await sharp(file.bytes).resize({ ...(name === "banner" ? { width: 1600 } : { width: 1260, height: height * 3 }), fit: "inside", withoutEnlargement: true }).webp({ quality: 90 }).toBuffer();
+      // Those that were stored before they were measured are measured now.
+      drawn[name] = b.drawn[name] ?? (await seen(file.bytes)); logos[name] = `data:image/webp;base64,${small.toString("base64")}`;
+    } catch { /* Not a picture any more: the name stands there. */ }
+  }));
+  return { logos, drawn };
+}
+/** A team's branding with its files inside. `at` is the address of a shared page, which serves the icon and the preview picture itself: Safari shows no icon that is part of a page, and a chat app has to open the picture. */
+export async function brandOf(b: StoredBrand, at?: string): Promise<Brand | null> {
+  if (!b) return null;
+  const base = { company: b.company, color: b.color, website: b.website, footer: b.footer }, look = lookOn({ ...base, look: b.look }), icon = b.pictures?.icon ?? (look ? b.pictures.square : undefined);
+  const [logo, own, fonts, tab] = await Promise.all([look ? undefined : dataUrl(b.logo, "image/png"), look ? picturesOf(b, look) : {}, look ? fontsOf(b, look) : undefined, at || !icon ? undefined : dataUrl(icon, "image/png")]);
+  const shown = at && icon ? `${new URL(at).pathname}/icon.png` : tab, preview = at && b.pictures?.preview ? `${at}/preview.png` : undefined;
+  return { ...base, ...(look ? { look, ...own, fonts } : { logo }), ...(shown ? { icon: shown } : {}), ...(preview ? { preview } : {}) };
 }
 /** Collects the pictures a page asks for, so they travel inside the file. */
 async function withPictures(make: (picture: (name: string) => string | undefined) => string, load: (name: string) => Promise<string | null>) {
@@ -78,7 +118,7 @@ export async function textsOf(who: Who, uuid: string, language: string) {
   const stored = await cloud("runs.get", { ...who, uuid });
   if (stored.status !== "finished") throw new CloudError("invalid", "The report is ready when the test has finished.");
   const run = assemble(stored);
-  const [brand, previous, kept, panel] = await Promise.all([cloud("shares.brand", { ...who, report: true }).then((b) => b && { ...b, logo: undefined }), previousOf(who, uuid), cloud("afterwards.text", { ...who, uuid, key: `language:${language}` }), panelBefore(who, uuid, run)]);
+  const [brand, previous, kept, panel] = await Promise.all([cloud("shares.brand", { ...who, report: true }).then((b) => b && { company: b.company, color: b.color, website: b.website, footer: b.footer, look: b.look }), previousOf(who, uuid), cloud("afterwards.text", { ...who, uuid, key: `language:${language}` }), panelBefore(who, uuid, run)]);
   // A link that hides the competitors' names says some things in other words.
   const hides = run.setup.battle !== undefined && (await cloud("shares.of", { token: who.token, team: await teamOf(who), uuid }))?.hidesNames === true;
   const known = kept ? (JSON.parse(kept) as Record<string, string>) : {};

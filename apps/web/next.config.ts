@@ -7,6 +7,8 @@ const config: NextConfig = {
   // Which copy this is (production or staging), for error reports from the browser too.
   // CLIMBOS_COMING=1 shows the types of test that aren't open yet, on a developer's own computer. It is written into the browser's code, so it stays empty in every other build.
   env: { CLIMBOS_ENV: process.env.CLIMBOS_ENV ?? "", CLIMBOS_COMING: process.env.CLIMBOS_COMING ?? "" },
+  // The fonts a team can choose travel inside its reports, so every route has the files at hand.
+  outputFileTracingIncludes: { "/**": ["./public/fonts/*.woff2"] },
   poweredByHeader: false,
   devIndicators: false,
   // pdf.js reads customer notes in PDFs; it loads its own worker file, so it stays a package of its own.

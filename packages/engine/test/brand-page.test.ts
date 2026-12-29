@@ -36,7 +36,7 @@ const FONT = "data:font/woff2;base64,Zm9udA==", png = (x: string) => `data:image
 /** What a team's look is when it set this. */
 const look = (part: unknown, color = brand.color) => E.cleanLook(part, E.usualLook(color));
 const dark = { width: 600, height: 100, shade: "#20242c" }, white = { width: 600, height: 100, shade: "#ffffff" };
-const whole = (part: unknown = {}, more: Partial<E.Brand> = {}): E.Brand => ({ ...brand, look: look(part, more.color), logos: { wide: png("wide") }, drawn: { wide: dark }, ...more });
+const whole = (part: unknown = {}, more: Partial<E.Brand> = {}): E.Brand => ({ ...brand, look: look({ corners: 8, ...(part as object) }, more.color), logos: { wide: png("wide") }, drawn: { wide: dark }, ...more });
 const FULL = { heading: "playfair-display", text: "own", corners: 0, color: { header: "#ffd400", button: "#c2185b" }, report: { intro: "Hello Ann,\nhere is what we found.\n\nRead the first part first.", button: { label: "Book a call", url: "https://airly.example/call?a=1&b=2" } } };
 const full = () => whole(FULL, { fonts: { heading: { name: "Playfair Display", src: FONT }, text: { name: "Acme Sans", src: FONT } } });
 const styles = (html: string) => [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("\n"), body = (html: string) => html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/^[\s\S]*?<body/, "<body");
@@ -59,6 +59,10 @@ describe.each(Object.keys(PAGES))("a page with a look: %s", (name) => {
     const nasty = `</style><script>alert("1")</script>`, bad = PAGES[name]!(whole({ heading: "own", logo: { show: "name" }, report: { intro: nasty, button: { label: "<b>Go</b>", url: "https://a.example/" } } }, { company: nasty, footer: nasty, website: nasty, fonts: { heading: { name: "x';}</style>", src: "data:font/woff2;base64,AA==')}</style><script>" } } }));
     expect(bad).not.toMatch(/<script|<b>Go</); expect(body(bad)).toContain("&lt;b&gt;Go&lt;/b&gt;"); expect(styles(bad)).not.toContain("@font-face");
   });
+});
+
+test("a look that changes nothing on a page leaves it as it is", () => {
+  for (const part of [{}, { email: { signName: "Ann Lee", address: "1 High Street" } }]) for (const name of ["report", "slides", "review"]) expect(PAGES[name]!({ ...brand, logo: LOGO, look: look(part) })).toBe(PAGES[name]!({ ...brand, logo: LOGO }));
 });
 
 describe("the logo", () => {
@@ -105,6 +109,10 @@ describe("the colors", () => {
   test("a color of the page puts the report on a sheet, and without one it is all paper as today", () => { expect(parts(whole({ color: { page: "#223344" } })).css).toContain("--br-page:light-dark(#223344,"); expect(parts(whole()).css).not.toContain("--br-page"); });
   test("a color nobody chose stays the page's own", () => { const { css } = parts(whole({ corners: 4 })); expect(pair(css, "bg")).toEqual(["#ffffff", "#171a15"]); expect(pair(css, "text")).toEqual(["#161815", "#ecf0e8"]); });
   test("the header keeps its color in print, and slides their light paper on a dark screen", () => { expect(parts(whole()).css).toMatch(/@media print\{[\s\S]*\.br-bar\{position:static/); expect(styles(PAGES.slides!(full()))).toContain(":root{color-scheme:light;"); });
+  test("slides and paper name their colors outright, since WebKit takes the dark one of two on a dark screen", () => {
+    const deck = E.brandParts(whole({ color: { page: "#223344" } }), { slides: true, made: "" }).css; expect(deck).not.toContain("light-dark("); expect(deck).toContain("--bg:#ffffff"); expect(E.brandParts(whole({ color: { paper: "#101820" } }), { slides: true, made: "" }).css).toContain("--bg:#101820");
+    const print = /@media print\{:root\{([^}]*)\}/.exec(parts(whole()).css)![1]!; for (const name of ["bg", "text", "muted", "line", "accent", "good", "br-ground"]) expect(print, name).toMatch(new RegExp(`--${name}:#[0-9a-f]{6}`)); expect(print).not.toContain("light-dark(");
+  });
 });
 
 describe("the fonts", () => {

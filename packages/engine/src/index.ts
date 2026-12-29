@@ -22,7 +22,7 @@ export * from "./summary.ts";
 export * from "./extra.ts";
 export * from "./craft.ts";
 export * from "./report.ts";
-export { alone, type BrandFont, type BrandOn, brandParts, type BrandParts, inOrder } from "./brand-page.ts";
+export { type BrandFont, type BrandOn, brandParts, type BrandParts, lookOn, partsInOrder, standAlone } from "./brand-page.ts";
 export * from "./look.ts";
 export * from "./run.ts";
 export * from "./sound.ts";

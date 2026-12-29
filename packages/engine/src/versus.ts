@@ -8,7 +8,7 @@ import { inboxSummary, inboxVersusFigures, openedFirst } from "./inbox.ts";
 import { kindOf } from "./kinds/index.ts";
 import { cutText, readPost } from "./post.ts";
 import { shelfSummary } from "./moreActs.ts";
-import { type Brand, brandParts, alone } from "./brand-page.ts";
+import { type Brand, brandParts, standAlone } from "./brand-page.ts";
 import { pageCss } from "./report.ts";
 import { otherHabits, scorecard, stats } from "./scoring.ts";
 import { countedIn, countedSides, countedVersus, DECIDES, withoutRivals, type SideCount } from "./counted.ts";
@@ -283,7 +283,7 @@ ${tableCss}
 /** A page about two tests or more as a file of its own, with the team's branding. `named` is its title after climbOS or the company. */
 export function pairFile(a: Run, named: string, body: string, brand?: Brand | null) {
   const own = brandParts(brand, { beside: named.replace(/^:? /, "").replace(/^./, (c) => c.toUpperCase()), made: `Made with climbOS · © ${new Date(a.date).getUTCFullYear()} Space Cherries LLC. All rights reserved.` });
-  return alone(`${brand?.company ?? "climbOS"}${named}`, `${vars}${figureCss}${pageCss}${versusCss}${versusManyCss}`, `<body class=rp>${own.bar}<main class=rf>${own.head}${own.intro}${body}${own.button}<footer>${own.foot}</footer></main></body>`, own);
+  return standAlone(`${brand?.company ?? "climbOS"}${named}`, `${vars}${figureCss}${pageCss}${versusCss}${versusManyCss}`, `<body class=rp>${own.bar}<main class=rf>${own.head}${own.intro}${body}${own.button}<footer>${own.foot}</footer></main></body>`, own);
 }
 /** The comparison as a file of its own. */
 export function versusHtml(first: Run, second: Run, relation: Relation, given: { brand?: Brand | null; face?: FaceSource; /** More sides, in order. */ more?: Run[] } & VersusOptions = {}) {

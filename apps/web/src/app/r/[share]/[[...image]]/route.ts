@@ -24,6 +24,9 @@ async function answer(request: Request, { params }: At) {
   const { share, image } = await params, host = request.headers.get("x-report-host"); // set by proxy.ts, which drops any sent from outside
   if (!/^[\w-]{20,64}$/.test(share) || (image && image.length > 1)) return missing();
   if (image) {
+    // The team's own icon and preview picture, for the browser's tab and for a message with the link.
+    const own = /^(icon|preview)\.png$/.exec(image[0]!)?.[1] as "icon" | "preview" | undefined;
+    if (own) return await picture(await cloud("shares.picture", { share, host, picture: own }), "image/png");
     // A review's screens are S1, S2 and so on, which no report's pictures are. A rival's, such as R1, is never here.
     const screen = /^S\d{1,2}$/.test(image[0]!) ? await cloud("reviews.sharedImage", { share, host, name: image[0]! }) : null;
     if (screen) return await picture(screen);
@@ -37,37 +40,42 @@ async function answer(request: Request, { params }: At) {
     if (!shown) return new Response(null, { status: 404 });
     return await picture(await cloud("shares.image", { share, host, name: image[0]! }));
   }
+  const at = `${host ? `https://${host}` : `${new URL(request.url).origin}/r`}/${share}`;
   const asked = new URL(request.url).searchParams.get("lang"), language = languages.find((l) => l.id === asked)?.id, found = await cloud("shares.view", { share, host, language });
-  if (!found) return await critics(share, host);
+  if (!found) return await critics(share, host, at);
   if ("study" in found && found.study) {
     // Each audience's report is its own read: together they can be more than one read may carry.
     const { study } = found, reports = await Promise.all(study.parts.map((p) => cloud("shares.part", { share, host, uuid: p.uuid })));
     const parts = study.parts.flatMap((p, n) => { const r = reports[n]; return r ? [{ name: p.name, set: p.set, uuid: p.uuid, run: assemble(r) }] : []; });
     if (!parts.length) return missing();
-    return page(studyHtml(parts, { host: called(study), weight: study.weight, matching: study.matching, brand: await brandOf(found.brand), date: new Date(study.createdAt).toISOString() }));
+    return page(studyHtml(parts, { host: called(study), weight: study.weight, matching: study.matching, brand: await brandOf(found.brand, at), date: new Date(study.createdAt).toISOString() }));
   }
   if (!("body" in found)) return missing();
-  const base = host ? `/${share}` : `/r/${share}`, run = found.hidesNames ? withoutCompetitors(assemble(found)) : assemble(found), [brand, face] = await Promise.all([brandOf(found.brand), facesOf(run)]), html = reportHtml(run, { brand, face, fromAd: found.fromAd, picture: (name) => `${base}/${name}`, ...(found.words ? { timeZone: "UTC" } : {}), parts: cleanParts(found.parts) })
+  const base = host ? `/${share}` : `/r/${share}`, run = found.hidesNames ? withoutCompetitors(assemble(found)) : assemble(found), [brand, face] = await Promise.all([brandOf(found.brand, at), facesOf(run)]), html = reportHtml(run, { brand, face, fromAd: found.fromAd, picture: (name) => `${base}/${name}`, ...(found.words ? { timeZone: "UTC" } : {}), parts: cleanParts(found.parts) })
     // A saved report carries its pictures inside, so its own rule allows nothing else. Here they come from this address.
     .replace("img-src data:", "img-src 'self' data:"), shown = found.words ? inLanguage(html, JSON.parse(found.words) as Record<string, string>, language!) : html;
   return page(shown);
 }
-async function picture(url: string | null) {
+async function picture(url: string | null, type = "image/jpeg") {
   const file = url ? await fetch(url, { cache: "no-store" }).catch(() => null) : null;
-  return file?.ok ? new Response(file.body, { headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff" } }) : new Response(null, { status: 404 });
+  return file?.ok ? new Response(file.body, { headers: { "content-type": type, "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff" } }) : new Response(null, { status: 404 });
 }
 /** The same address opens a review when no report has it, and what a desk tool made when no review has it. */
-async function critics(share: string, host: string | null) {
+async function critics(share: string, host: string | null, at: string) {
   const found = await cloud("reviews.view", { share, host });
   if (!found) {
-    const work = await cloud("desk.view", { share, host }), html = work && workPage(work, { brand: await brandOf(work.brand) });
+    const work = await cloud("desk.view", { share, host }), html = work && workPage(work, { brand: await brandOf(work.brand, at) });
     return html ? page(html) : missing();
   }
-  return page(criticsHtml(reviewOf(found), { brand: await brandOf(found.brand), model: modelsBy(found.made), face: criticFace, picture: (id) => (found.shots.includes(id) ? `${host ? `/${share}` : `/r/${share}`}/${id}` : undefined) }).replace("img-src data:", "img-src 'self' data:"));
+  return page(criticsHtml(reviewOf(found), { brand: await brandOf(found.brand, at), model: modelsBy(found.made), face: criticFace, picture: (id) => (found.shots.includes(id) ? `${host ? `/${share}` : `/r/${share}`}/${id}` : undefined) }).replace("img-src data:", "img-src 'self' data:"));
 }
-function page(shown: string) {
+/** What a page of a result may load, in the page itself. */
+const RULE = /(http-equiv="?Content-Security-Policy"? content="default-src 'none'; img-src) (?:'self' )?data:([^"]*)/;
+function page(html: string) {
+  // The team's icon comes from this address too. A font is part of the page, and only a page that has one may load any.
+  const shown = /<link rel="icon" href="\//.test(html.slice(0, 2000)) ? html.replace(RULE, "$1 'self' data:$2") : html, fonts = RULE.exec(shown)?.[2]?.includes("font-src data:") ? "; font-src data:" : "";
   return new Response(shown, { headers: {
     "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store", "x-robots-tag": "noindex, nofollow", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff",
-    "content-security-policy": "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "content-security-policy": `default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'${fonts}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
   } });
 }
