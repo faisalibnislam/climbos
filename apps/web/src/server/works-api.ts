@@ -4,6 +4,7 @@ import { deskOf, type WorkTool } from "@climbos/engine";
 import type { Result } from "@climbos/cloud/client";
 import type { Who } from "./api";
 import { cloud, site } from "./cloud";
+import { linkSaid } from "./link-said";
 import { all, bad, credits, hostNamed, idFor, STATUS, yesNo } from "./critics-api";
 import { deskFor, DESKS, madeOf, readyTools, startWork, workAgain, workCost } from "./works";
 
@@ -31,7 +32,7 @@ export async function start(w: Who, b: Record<string, unknown>, key?: string) {
   return await get(w, uuid);
 }
 export async function retry(w: Who, uuid: string) { await workAgain(w.token, { team: null, uuid, credit: true }); return await get(w, uuid); }
-export async function share(w: Who, uuid: string) { const s = await cloud("desk.share", { ...all(w), uuid, on: true }); return { url: s.host ? `https://${s.host}/${s.share}` : `${site()}/r/${s.share}` }; }
+export async function share(w: Who, uuid: string) { return linkSaid(await cloud("desk.share", { ...all(w), uuid, on: true })); }
 export const unshare = async (w: Who, uuid: string) => { await cloud("desk.share", { ...all(w), uuid, on: false }); };
 export const remove = async (w: Who, uuid: string) => { await cloud("desk.remove", { ...all(w), uuid }); };
 

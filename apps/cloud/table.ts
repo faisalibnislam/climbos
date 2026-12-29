@@ -46,6 +46,7 @@ export const web = {
   "search.candidates": ["query", i.search.candidates],
   "studies.get": ["query", i.studies.get], "studies.ofHost": ["query", i.studies.ofHost], "studies.create": ["mutation", i.studies.create], "studies.setWeight": ["mutation", i.studies.setWeight],
   "studies.claimMatching": ["mutation", i.studies.claimMatching], "studies.saveMatching": ["mutation", i.studies.saveMatching], "studies.releaseMatching": ["mutation", i.studies.releaseMatching], "projects.setAudiences": ["mutation", i.projects.setAudiences],
+  "links.setAccess": ["action", i.links.setAccess], "links.enter": ["action", i.links.enter], "links.file": ["query", i.links.file], "links.makeFile": ["mutation", i.links.makeFile], "links.keepFile": ["mutation", i.links.keepFile],
   "shares.createStudy": ["mutation", i.shares.createStudy], "shares.removeStudy": ["mutation", i.shares.removeStudy], "shares.ofStudy": ["query", i.shares.ofStudy],
   "schedules.list": ["query", i.schedules.list], "schedules.create": ["mutation", i.schedules.create], "schedules.change": ["mutation", i.schedules.change], "schedules.remove": ["mutation", i.schedules.remove], "schedules.updated": ["mutation", i.schedules.updated],
   "watches.create": ["mutation", i.watches.create], "watches.list": ["query", i.watches.list], "watches.tests": ["query", i.watches.tests],

@@ -24,3 +24,8 @@ test("shows five, and the rest when asked", () => {
 test("with nothing shared it says so, and while it looks it says that", () => {
   expect(page()).toContain("Looking for shared reports"); at.data = { more: false, links: [] }; expect(page()).toContain("Nothing is public.");
 });
+test("says which links ask for a password, and until when each works", () => {
+  const access = (last: object | null, password = false) => ({ access: { password, last, download: false } });
+  at.data = { more: false, links: [link(1, access({ day: "2027-01-31", zone: "UTC", over: false }, true)), link(2, access({ day: "2026-12-01", zone: "UTC", over: true }))] }; const html = page();
+  expect(html).toMatch(/Password · Until [^·]*2027 · Shared/); expect(html).toMatch(/Off since [^·]*2026 ended · Shared/);
+});

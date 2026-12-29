@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { day, plural } from "@/lib/format";
+import { dayName } from "@/ui/day-pick";
 import { Button, Card, Confirm, Copy, Notice, Pad, Row, textLink, Waiting } from "@/ui/kit";
 import { useApp } from "./app";
 
@@ -26,7 +27,7 @@ export function PublicLinks() {
       {data && !links.length && <Pad className="text-fg-2">Nothing is public.</Pad>}
       {shown.map((l) => (
         <Row key={`${l.kind}${l.id}`} title={<Link href={l.kind === "work" ? `${deskOf(l.tool!).home}/results/${l.id}` : `/app/${{ study: "studies", report: "tests", review: "critics/reviews" }[l.kind]}/${l.id}`} className={textLink}>{l.title ?? l.on}</Link>}
-          note={[l.title && l.on, l.kind === "study" && "All audiences", l.kind === "review" && "Review by the marketing critics", l.kind === "work" && `Result of ${deskOf(l.tool!).title}`, l.some && "Only some parts", `Shared ${day(l.at)}${l.by ? ` by ${l.by}` : ""}`].filter(Boolean).join(" · ")}>
+          note={[l.title && l.on, l.kind === "study" && "All audiences", l.kind === "review" && "Review by the marketing critics", l.kind === "work" && `Result of ${deskOf(l.tool!).title}`, l.some && "Only some parts", l.access?.password && "Password", l.access?.last && (l.access.last.over ? `Off since ${dayName(l.access.last.day)} ended` : `Until ${dayName(l.access.last.day)}`), `Shared ${day(l.at)}${l.by ? ` by ${l.by}` : ""}`].filter(Boolean).join(" · ")}>
           <Copy text={l.url} label="Copy link" /><Button disabled={busy} onClick={() => setStops(l)}>Stop sharing…</Button>
         </Row>
       ))}

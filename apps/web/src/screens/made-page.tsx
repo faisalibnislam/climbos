@@ -4,6 +4,10 @@ import { useData } from "@/lib/call";
 import { Button, Copy, Field, Notice, Sheet, Switch } from "@/ui/kit";
 import type { ReactNode } from "react";
 import { useApp } from "./app";
+import { later } from "./later";
+import type { LinkSettings } from "./report-sharing";
+
+const LinkAccess = later(() => import("./report-sharing").then((m) => m.LinkAccess), "Opening the choices");
 
 /** The size of a heading inside a result. */
 export const PART = "text-[18px] font-semibold leading-6 tracking-[-0.01em]";
@@ -24,13 +28,14 @@ export function DoFirst({ v, title = "Do this first", plain, after, children }: 
 export function goTo(id: string) { setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: "center" }), 40); setTimeout(() => document.getElementById(id)?.focus({ preventScroll: true }), 60); }
 
 /** Turns the link of one thing on or off. */
-export function ShareSheet({ what, sees, note, share, turn, busy, error, onClose }: { /** What it is called, such as "review". */ what: string; /** What whoever has the link sees. */ sees: string; /** What the link leaves out, if anything. */ note?: string | null; share: { share: string; host: string | null } | null; turn: (on: boolean) => void; busy: boolean; error: string | null; onClose: () => void }) {
+export function ShareSheet({ what, sees, note, of, share, turn, busy, error, onClose }: { /** What it is called, such as "review". */ what: string; /** What whoever has the link sees. */ sees: string; /** What the link leaves out, if anything. */ note?: string | null; share: { share: string; host: string | null; access?: LinkSettings } | null; /** Whose link it is. */ of: { kind: "review" | "work"; id: string }; turn: (on: boolean) => void; busy: boolean; error: string | null; onClose: () => void }) {
   const { team } = useApp(), { data: t } = useData("teams.get", { team }), link = share ? (share.host ? `https://${share.host}/${share.share}` : `${location.origin}/r/${share.share}`) : null;
   return (
     <Sheet open title={`Share this ${what}`} onClose={onClose} footer={<Button kind="primary" onClick={onClose}>Done</Button>}>
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between gap-4"><div><p>Anyone with the link</p><p className="text-meta text-fg-2">{sees}</p></div><Switch label="Share with a link" disabled={busy} on={link !== null} onChange={turn} /></div>
         {link && <div className="flex gap-2"><Field label="Link" value={link} onChange={() => {}} readOnly onFocus={(e) => e.currentTarget.select()} /><Copy text={link} label="Copy link" kind="primary" /></div>}
+        {share && <LinkAccess key={share.share} kind={of.kind} id={of.id} access={share.access} />}
         {error && <Notice text={error} />}
         {note && <p className="text-meta text-fg-2">{note}</p>}
         <p className="text-meta text-fg-2">{t?.branding?.on ? `The page carries the ${t.branding.company} branding.` : "You can put your own logo on shared pages, in Settings under Branding."}</p>

@@ -37,7 +37,7 @@ export { Chart };
 // The first view of a report is its summary. The other tabs, the sheets and what a replay needs come after it.
 const VisitorsTab = later(() => import("./visitors-extra").then((m) => m.VisitorsTab), "Opening this part"), ProblemsTab = later(() => import("./report-problems").then((m) => m.ProblemsTab), "Opening the problems"), CompareTab = later(() => import("./compare-extra").then((m) => m.CompareTab), "Opening the comparison"),
   StepPage = later(() => import("./step-page").then((m) => m.StepPage), "Opening these visits"), GroupsExtra = later(() => import("./groups-extra").then((m) => m.GroupsExtra), "Comparing the groups"), TechnicalExtra = later(() => import("./report-technical-extra").then((m) => m.TechnicalExtra), "Opening the checks"), AccessReport = later(() => import("./report-technical-extra").then((m) => m.AccessReport)),
-  Ask = later(() => import("./after").then((m) => m.Ask), "Opening the questions"), SessionVideo = later(() => import("./visitor-player").then((m) => m.SessionVideo)), Translate = later(() => import("./after").then((m) => m.Translate)), ExportSheet = later(() => import("./report-sharing").then((m) => m.ExportSheet)), ShareParts = later(() => import("./report-sharing").then((m) => m.ShareParts), "Opening the choices");
+  Ask = later(() => import("./after").then((m) => m.Ask), "Opening the questions"), SessionVideo = later(() => import("./visitor-player").then((m) => m.SessionVideo)), Translate = later(() => import("./after").then((m) => m.Translate)), ExportSheet = later(() => import("./report-sharing").then((m) => m.ExportSheet)), ShareParts = later(() => import("./report-sharing").then((m) => m.ShareParts), "Opening the choices"), LinkAccess = later(() => import("./report-sharing").then((m) => m.LinkAccess), "Opening the choices");
 const LATER = [VisitorsTab, ProblemsTab, CompareTab, StepPage, GroupsExtra, TechnicalExtra, AccessReport, Ask, SessionVideo, Translate, ExportSheet, ShareParts];
 /** Everything of a report, for whoever has to see it whole at once. */
 export const wholeReport = () => Promise.all(LATER.map((p) => p.ready()));
@@ -159,6 +159,7 @@ function Share({ uuid, battle, onClose }: { uuid: string; battle: boolean; onClo
         {link && <div className="flex gap-2"><Field label="Link" value={link} onChange={() => {}} readOnly onFocus={(e) => e.currentTarget.select()} /><Copy text={link} label="Copy link" kind="primary" /></div>}
         {data && <ShareParts key={data.share} uuid={uuid} battle={battle} parts={data.parts} />}
         {data && battle && <HideNames uuid={uuid} on={data.hidesNames} />}
+        {data && <LinkAccess key={`access ${data.share}`} kind="report" id={uuid} access={data.access} />}
         {error && <Notice text={error} />}
         <p className="text-meta text-fg-2">{t?.branding?.on ? `The page carries the ${t.branding.company} branding.` : "You can put your own logo and address on shared reports."} <ButtonLinkText href="/app/settings/branding">Branding</ButtonLinkText></p>
       </div>

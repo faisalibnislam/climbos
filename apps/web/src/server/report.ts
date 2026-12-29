@@ -23,7 +23,7 @@ export async function brandOf(b: StoredBrand): Promise<Brand | null> {
   return b && { company: b.company, color: b.color, website: b.website, footer: b.footer, logo: await dataUrl(b.logo, "image/png") };
 }
 /** Collects the pictures a page asks for, so they travel inside the file. */
-async function withPictures(make: (picture: (name: string) => string | undefined) => string, load: (name: string) => Promise<string | null>) {
+export async function withPictures(make: (picture: (name: string) => string | undefined) => string, load: (name: string) => Promise<string | null>) {
   const wanted = new Set<string>();
   make((name) => { wanted.add(name); return undefined; });
   const names = [...wanted], found = new Map<string, string>();
