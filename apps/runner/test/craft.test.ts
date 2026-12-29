@@ -32,7 +32,7 @@ const body = `<header style="position:sticky;top:0;height:330px;background:#fff;
 <img src="/missing.png" alt="Green tea" width=200 height=100><img src="${png}" alt="IMG_2034.jpg" width=600 height=600><img src="${png}" alt="Oolong" width=400 height=60>
 <a href="#">Buy now</a> <a href="">Gift cards</a> <a href="#nowhere">Jump to reviews</a> <a href="/two">Click here</a> <a href="/three">Read more</a> <a href="http://localhost:3000/cart">Cart</a> <a href="mailto:">Write to us</a> <a href="tel:12">Call</a> <a href="https://facebook.com/">Facebook</a>
 <a href="javascript:void(0)">Wholesale</a>
-<form action="http://shop.example/send"><input name=email placeholder="Email" type=email required onpaste="return false"><input placeholder="Phone" name=phone></form>
+<form action="http://shop.example/send"><input style="font-size:13px" name=email placeholder="Email" type=email required onpaste="return false"><input placeholder="Phone" name=phone></form>
 <video src="/v.mp4" autoplay loop width=300 height=150></video><style>@keyframes m{to{transform:translateX(200px)}}.m{animation:m 2s infinite}</style><p class=m>Sale sale sale</p>
 <div style="position:fixed;bottom:0;left:0;right:0;height:300px;background:#ff0;z-index:10">Join our newsletter</div><footer>© 2019 Tea shop</footer>`;
 
