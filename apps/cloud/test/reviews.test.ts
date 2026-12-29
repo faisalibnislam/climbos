@@ -251,3 +251,38 @@ describe("what a second review found", () => {
     for (let k = 0; k < 119; k++) await ask("questions"); expect(await ask("questions")).toMatch(/^slow_down/); expect(await ask("critics")).toBe("ok");
   });
 });
+
+describe("rivals, more pages and pictures", () => {
+  const png = (t: T, x: { type?: string; size?: number } = {}) => t.run((c) => c.storage.store(new Blob([new Uint8Array(x.size ?? 9)], { type: x.type ?? "image/png" })));
+  const added = async (t: T, who: Who, x: { type?: string; size?: number } = {}) => await t.mutation(i.assets.add, { ...at(who), file: await png(t, x), name: "ad.png", mime: x.type ?? "image/png", size: x.size ?? 9 }) as Id<"assets">;
+  const ofPictures = (pictures: Id<"assets">[], more: object = {}) => ask({ kind: "picture", title: "Ad", ask: JSON.stringify({ kind: "picture", form: "ad", count: pictures.length, ...more }), pictures });
+  test("the backend counts them too, whatever the form let through", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), many = (n: number) => Array.from({ length: n }, (_, k) => `https://r${k}.example/`), go = (x: object) => said(t.mutation(i.reviews.create, { ...at(ann), ...ask({ ask: JSON.stringify({ kind: "page", url: "https://shop.example/", ...x }) }) }));
+    for (const x of [{ pages: many(5) }, { rivals: many(4) }, { rivals: ["file:///etc"] }]) expect(await go(x)).toMatch(/^invalid/); expect((await count(t))[0]).toBe(0); expect(await go({ pages: many(4), rivals: many(3) })).toBe("ok");
+  });
+  test("pictures move into the review, are replaced by what critics see, and go with it", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), files = [await added(t, ann), await added(t, ann)]; await t.mutation(i.reviews.create, { ...at(ann), ...ofPictures(files) }); const r = { ...at(ann), uuid: A };
+    expect(await t.run((c) => c.db.query("assets").collect())).toEqual([]); expect(await t.query(i.reviews.get, r)).toMatchObject({ kind: "picture", shots: ["U1", "U2"] }); expect(await t.query(i.reviews.image, { ...r, name: "U1" })).toMatch(/^https?:/);
+    vi.setSystemTime(NOW + 10 * DAY); await t.mutation(i.assets.sweepFiles, {}); await t.mutation(i.assets.sweep, {}); expect((await count(t))[3]).toBe(2);
+    const h = { ...r, hold: "h1" }; await t.mutation(i.reviews.claim, h); await t.mutation(i.reviews.keepPage, { ...h, material: "{}", shots: [{ name: "S1", file: await jpeg(t, "a") }, { name: "S2", file: await jpeg(t, "b") }, { name: "R1", file: await jpeg(t, "c") }] });
+    expect((await t.query(i.reviews.get, r)).shots).toEqual(["S1", "S2", "R1"]); expect(await count(t)).toEqual([1, 2, 3, 3]); await t.mutation(i.reviews.remove, r); expect(await count(t)).toEqual([0, 0, 0, 0]);
+  });
+  test("a second press with the same number takes nothing twice", async () => { const t = start(), ann = await join(t, "ann@x.test"), files = [await added(t, ann)]; for (let n = 0; n < 2; n++) await t.mutation(i.reviews.create, { ...at(ann), ...ofPictures(files) }); expect(await count(t)).toEqual([1, 1, 1, 1]); });
+  test("what isn't a picture of the team, is too large, too many or in use is refused, and stays where it was", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), bob = await join(t, "bob@x.test"), good = await added(t, ann), go = (pictures: Id<"assets">[], more: object = {}) => said(t.mutation(i.reviews.create, { ...at(ann), ...ofPictures(pictures, more) }));
+    expect(await go([await added(t, ann, { type: "application/pdf" })])).toBe("invalid: Use PNG, JPEG or WebP pictures."); expect(await go([await added(t, ann, { size: 10 * 1024 * 1024 + 1 })])).toBe("too_big: A picture can be 10 MB at most.");
+    expect(await go([await added(t, bob)])).toMatch(/^not_found/); expect(await go([good, good])).toMatch(/^invalid/); expect(await go([])).toMatch(/^invalid/); expect(await go([good], { count: 2 })).toMatch(/^invalid/); expect(await go(await Promise.all([1, 2, 3, 4, 5].map(() => added(t, ann))))).toMatch(/^invalid/);
+    const used = await added(t, ann); await t.run((c) => c.db.patch(used, { linked: true })); expect(await go([used])).toMatch(/^invalid/); expect(await said(t.mutation(i.reviews.create, { ...at(ann), ...ask({ pictures: [good] }) }))).toMatch(/^invalid/);
+    expect((await count(t))[0]).toBe(0); expect(await t.run((c) => c.db.get(good))).toBeTruthy(); expect(await go([good])).toBe("ok");
+  });
+  test("a review keeps as many screens as it can have, and nothing under another name", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), r = await make(t, ann), h = { ...r, hold: "h1" }, names = [...Array.from({ length: 9 }, (_, n) => `S${n + 1}`), "R1", "R2", "R3"]; await t.mutation(i.reviews.claim, h);
+    const keep = async (all: string[]) => said(t.mutation(i.reviews.keepPage, { ...h, material: "{}", shots: await Promise.all(all.map(async (name) => ({ name, file: await jpeg(t, name) }))) }));
+    for (const bad of [[...names, "S10"], ["R4"], ["U1"], ["S0"], ["../x"]]) expect(await keep(bad)).toMatch(/^invalid/); expect(await keep(names)).toBe("ok"); expect((await t.query(i.reviews.get, r)).shots).toEqual(names);
+  });
+  test("a link never opens a rival's screen", async () => {
+    const t = start(), ann = await join(t, "ann@x.test"), r = await make(t, ann), h = { ...r, hold: "h1" }; await t.mutation(i.reviews.claim, h); await t.mutation(i.reviews.keepPage, { ...h, material: "{}", shots: [{ name: "S1", file: await jpeg(t, "a") }, { name: "R1", file: await jpeg(t, "b") }] });
+    for (const critic of ["copy", "offer"]) await t.mutation(i.reviews.keepTake, { ...h, critic, body: "{}" }); await t.mutation(i.reviews.keepAdvice, { ...h, body: "{}", first: "x" }); const { share } = await t.mutation(i.reviews.share, { ...r, on: true }), see = (name: string) => t.query(i.reviews.sharedImage, { share: share!, host: null, name });
+    expect(await see("S1")).toMatch(/^https?:/); expect(await see("R1")).toBeNull(); expect(await t.query(i.reviews.image, { ...r, name: "R1" })).toMatch(/^https?:/);
+  });
+});
