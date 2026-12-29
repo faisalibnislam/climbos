@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
 import { CRITICS, criticOf, type CriticId } from "@climbos/engine";
+import { Icon } from "@/ui/kit";
 import { big, Closing, Facets, lede, link, More, Questions, Top, wrap } from "@/site/parts";
 import { reviewPrice } from "@/site/prices";
 import { asked, crumbs, Facts, meta } from "@/site/seo";
@@ -12,7 +13,7 @@ const ASKED = [
   ["How is this different from asking a chatbot?", "A chatbot gives one answer, and it tends to agree with you. Here two to six specialists answer without seeing what the others said. Software then checks that every point quotes your own words or shows your own page. Points that don’t are thrown away."],
   ["What can they review?", "A web page, an email, an ad, a post or any other text, pictures of an ad or a post, or a question such as “Should we drop the price from $29 to $19?” A page can bring up to four more pages of the same website, and an ad or an email the page it leads to."],
   ["Can they compare me with competitors?", "Yes, with up to three. You give the addresses, and climbOS reads one page of each and leaves out websites that ask automated visitors to stay away. A critic who compares has to quote the rival’s own words, and software looks for them on that page. Without a rival’s page they don’t guess what others say."],
-  ["Do they know my business?", "If you tell them. You can keep one page about what you sell, to whom and why, and climbOS can draft it from your website. They read it as your word and never as proof. Rules you keep, such as “We never discount”, go on it too, and then nobody advises a discount."],
+  ["Do they know my business?", "If you tell them. You can keep one page about what you sell, to whom and why, and climbOS can draft it from your website. They read it as your word and never as proof. Rules you keep, such as “We never discount”, go on it too, and the critics are told not to argue with them."],
   ["Can I answer back?", "Yes. Ask any of them about their review, for example what they would write instead. A question takes a few credits, and a review can have 30. The same rules hold for the answers."],
   ["Can I add a critic of my own?", "Yes, up to ten for a team. Give them a name, a field, a few questions they ask and what they believe, such as your support team’s view. They need proof like everybody else, and the names of well-known marketers are refused."],
   ["Can I share a review?", "Yes, with a link or as a PDF, and with your own logo on it. Your background notes stay private."],
@@ -44,6 +45,13 @@ const Example = () => (
   </div>
 );
 
+/** The tools that stand beside the critics in the app. Each example is one we made up. */
+const TOOLS = [
+  { name: "Customer voice", icon: "quote-left", what: "Paste reviews, survey answers or support messages. It says what people love, struggle with and doubt, and shows their own words for each.", from: "“Arrived in nine days. The tea is lovely, but nine days?”", to: "Three of 24 wrote about slow delivery. It’s the doubt that comes back most." },
+  { name: "Copy desk", icon: "pen", what: "Paste an email, an ad or a page. You get changes to take or leave one by one, each with its reason. New words bring in no price, promise or figure that isn’t already yours.", from: "“We are excited to announce our new range of premium teas.”", to: "“Smoked black tea is back, from the same farm as last spring.”" },
+  { name: "Search check", icon: "magnifying-glass", what: "Give it a website. It checks whether Google, Bing and AI assistants may read it, and which questions of buyers the pages leave open. Nobody can promise you a place in their answers, and it doesn’t.", from: "How long does delivery take?", to: "None of the five pages says it. Here’s a line to fill in and add." },
+] as const;
+
 export default async function MarketingCritics() {
   const price = await reviewPrice();
   return (
@@ -65,13 +73,20 @@ export default async function MarketingCritics() {
       </section>
       <section className={`${wrap} grid gap-12 py-20 sm:py-28 lg:grid-cols-[360px_1fr] lg:gap-16`}>
         <div><h2 className={big}>What you do with it</h2><p className={`${lede} mt-5`}>Advice is easy to read and forget. So the review stays open until you’ve dealt with it.</p></div>
-        <Facets items={[["Tick points off", "Mark each one Done, Later or Not for us. What is left waits on your home page, by project."], ["See how much work it is", "Beside each change stands an hour, a day or a week. It’s the critic’s guess, and it says so."], ["Bring in your team", "Comment on a point, mention somebody or hand it to them. A link you share shows none of that."], ["Review it again", "After your changes, a second review says what was fixed, what is still there and what is new. It doesn’t repeat what you called Not for us."]]} />
+        <Facets items={[["Tick points off", "Mark each one Done, Later or Not for us. What is left waits on your home page, by project."], ["See how much work it is", "Beside each change stands an hour, a day or a week. It’s the critic’s guess, and it says so."], ["Bring in your team", "Comment on a point, mention somebody or hand it to them. A link you share shows none of that."], ["Review it again", "After your changes, a second review says what was fixed, what is still there and what is new. They’re told which points you called Not for us, so that those stay closed."]]} />
       </section>
       <section className="theme-dark grain bg-ink py-20 text-fg sm:py-28">
         <div className={`${wrap} grid gap-14 lg:grid-cols-2`}>
           <div><h2 className={big}>Ask critics what to change</h2><p className={`${lede} mt-5 max-w-[32rem]`}>They know marketing and they judge the work: the offer, the words, the price, the proof. Good before you publish, or when you’re torn between two ideas.</p></div>
           <div><h2 className={big}>Send visitors to see what happens</h2><p className={`${lede} mt-5 max-w-[32rem]`}>They play customers. They click, read, get lost and leave, and they don’t care about your strategy. climbOS keeps the two apart, so an expert’s opinion never passes for a customer’s.</p><p className="mt-5"><Link href="/how-it-works" className={link}>How a test with visitors works</Link></p></div>
         </div>
+      </section>
+      <section className={`${wrap} pt-20 sm:pt-28`}>
+        <h2 className={big}>Three tools that work beside them</h2><p className={`${lede} mt-5 max-w-[42rem]`}>They come with the same account and credits. Hand a critic’s point to Copy desk, then send the new version to visitors.</p>
+        <ul className="mt-12 grid gap-4 lg:grid-cols-3">
+          {TOOLS.map((x) => <li key={x.name} className="flex flex-col rounded-panel border border-line-2 bg-surface p-6 shadow-xs"><span className="grid size-11 place-items-center rounded-control bg-lime-soft text-sage"><Icon name={x.icon} size={16} /></span><h3 className="mt-4 font-display text-site-title">{x.name}</h3><p className="mt-2 text-[15px] leading-6 text-fg-2">{x.what}</p><div className="mt-5 flex flex-1 flex-col justify-end gap-2"><p className="rounded-card bg-surface-2 p-4 text-[15px] leading-6">{x.from}</p><p className="rounded-card bg-lime-soft p-4 text-[15px] leading-6">{x.to}</p></div></li>)}
+        </ul>
+        <p className="mt-6 text-ui text-fg-2">We made these examples up.</p>
       </section>
       <section className={`${wrap} grid gap-x-16 gap-y-8 py-20 sm:py-28 lg:grid-cols-2`}>
         <h2 className={big}>About {price.dollars} for a page and four critics</h2>
