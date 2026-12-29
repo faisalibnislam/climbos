@@ -250,7 +250,7 @@ There is one engine, in TypeScript. Prompts, people and prices are in `packages/
 
 ## Current state
 
-- **Built 2026-12-29, not live: tools and Marketing critics** ([design](docs/superpowers/specs/2026-12-29-marketing-critics-design.md)). On branch `launch`, not pushed or deployed.
+- **Built 2026-12-29, not live: tools and Marketing critics** ([design](docs/superpowers/specs/2026-12-29-marketing-critics-design.md)). On branch `launch`, pushed and not deployed. The full release check passed on 2026-12-29.
   - *Tools:* `apps/web/src/lib/tools.ts` lists them; `screens/tool-switch.tsx` is the switch. Another tool is another entry there, with pages under an address of its own.
   - *Critics:* `packages/engine/src/critics.ts` (who they are, prompts, checks) and `critics-report.ts` (PDF, file, link). `apps/web/src/server/critics.ts` runs a review after the start has answered. `apps/cloud/convex/reviews.ts` keeps it in `reviews`, `reviewParts` and `reviewShots`. `apps/runner/src/look.ts` reads a page (`POST /look`, RENDER_SECRET).
   - *Switch:* Admin > Access (it was "API and MCP"), for one team or all.
