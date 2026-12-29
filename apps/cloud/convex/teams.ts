@@ -24,6 +24,7 @@ import { eraseTeam as eraseReviews } from "./reviews";
 import { eraseWorks } from "./works";
 import { endAccessBy } from "./appAccess";
 import { forgetLinks } from "./listen";
+import { brandingOf, filesOf } from "./looks";
 import { eraseSome } from "./askFiles";
 import { eraseAsset } from "./workFiles";
 import { tally } from "./days";
@@ -105,12 +106,12 @@ export const get = internalQuery({
     }
     const invites = !atLeast(role, "admin") ? [] : (await ctx.db.query("invites").withIndex("by_team", (q) => q.eq("team", team._id)).take(200))
       .filter((i) => i.expiresAt > Date.now()).map((i) => ({ id: i._id, email: i.email, role: i.role, expiresAt: i.expiresAt }));
-    const allowed = await customKeyAllowed(ctx, team);
+    const allowed = await customKeyAllowed(ctx, team), b = team.branding;
     return {
       id: team._id, name: team.name, role, balance: team.balance, held: team.held, defaults: team.defaults, people, invites,
       ...(await modelsOf(ctx, team)), pays: await payer(ctx, team, user._id),
       customKey: { allowed, tail: allowed ? (team.customKey?.tail ?? null) : null },
-      branding: team.branding ? { ...team.branding, logo: team.branding.logo ? await ctx.storage.getUrl(team.branding.logo) : null } : null,
+      branding: b ? { on: b.on, company: b.company, color: b.color, website: b.website, footer: b.footer, logo: b.logo ? await ctx.storage.getUrl(b.logo) : null } : null, // the rest is in looks.get
       picture: team.picture ? await ctx.storage.getUrl(team.picture) : null,
       domain: team.domain ?? null, /** Whether it may use the API and the MCP server. */ doors: await doorsOf(ctx, team),
       fixes: (await fixesAllowed(ctx, team)) ? (await ctx.db.query("trackers").withIndex("by_team", (q) => q.eq("team", team._id)).take(20)).map((t) => ({ id: t._id, kind: t.kind, label: t.label })) : null,
@@ -296,8 +297,8 @@ export const setBranding = internalMutation({
     await ctx.db.patch(team._id, {
       updatedAt: Date.now(),
       branding: {
-        on: args.on, company: text(args.company, "The company name", 60, args.on ? 1 : 0), color: args.color.toLowerCase(),
-        website: args.website.slice(0, 200), footer: cut(args.footer.trim(), 300), logo: team.branding?.logo,
+        ...team.branding, on: args.on, company: text(args.company, "The company name", 60, args.on ? 1 : 0), color: args.color.toLowerCase(),
+        website: args.website.slice(0, 200), footer: cut(args.footer.trim(), 300),
       },
     });
   },
@@ -311,7 +312,7 @@ export const setLogo = internalMutation({
   args: { token: v.string(), team: v.id("teams"), logo: v.union(v.id("_storage"), v.null()) },
   handler: async (ctx, args) => {
     const { team } = await member(ctx, args.token, args.team, "admin");
-    const b = team.branding ?? { on: false, company: team.name, color: "#4b7f0f", website: "", footer: "" };
+    const b = brandingOf(team);
     if (b.logo) await ctx.storage.delete(b.logo);
     await ctx.db.patch(team._id, { updatedAt: Date.now(), branding: { ...b, logo: args.logo ?? undefined } });
   },
@@ -365,7 +366,7 @@ export const purge = internalMutation({
     const run = await ctx.db.query("runs").withIndex("by_team_updated", (q) => q.eq("team", team._id)).first();
     if (run) await eraseRun(ctx, run);
     else if (!(await eraseCopies(ctx, team._id)) && (await eraseReviews(ctx, team._id)) && (await eraseWorks(ctx, team._id)) && (await erasePanels(ctx, team._id)) && (await eraseRows(ctx, team._id))) {
-      if (team.branding?.logo) await ctx.storage.delete(team.branding.logo);
+      for (const file of filesOf(team.branding)) await ctx.storage.delete(file);
       if (team.picture) await ctx.storage.delete(team.picture);
       await ctx.db.delete(team._id); // payments and usage stay, without their words: the books need them
       await ctx.scheduler.runAfter(0, internal.credits.unlabel, { team: team._id, cursor: null });
@@ -382,6 +383,7 @@ async function eraseRows(ctx: MutationCtx, team: Id<"teams">): Promise<boolean> 
   return (await clear(ctx, left, ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team))))
     && (await clear(ctx, left, ctx.db.query("notes").withIndex("by_team_host", (q) => q.eq("team", team))))
     && (await clear(ctx, left, ctx.db.query("briefs").withIndex("by_team_host", (q) => q.eq("team", team))))
+    && (await clear(ctx, left, ctx.db.query("wordings").withIndex("by_team_kind", (q) => q.eq("team", team))))
     && (await clear(ctx, left, ctx.db.query("hints").withIndex("by_team_host", (q) => q.eq("team", team))))
     && (await clear(ctx, left, ctx.db.query("passes").withIndex("by_team_host", (q) => q.eq("team", team))))
     && (await clear(ctx, left, ctx.db.query("signIns").withIndex("by_team_user", (q) => q.eq("team", team))))

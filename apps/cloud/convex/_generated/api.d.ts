@@ -56,6 +56,7 @@ import type * as letters from "../letters.js";
 import type * as lib from "../lib.js";
 import type * as listen from "../listen.js";
 import type * as localMcp from "../localMcp.js";
+import type * as looks from "../looks.js";
 import type * as mail from "../mail.js";
 import type * as messages from "../messages.js";
 import type * as meta from "../meta.js";
@@ -161,6 +162,7 @@ declare const fullApi: ApiFromModules<{
   lib: typeof lib;
   listen: typeof listen;
   localMcp: typeof localMcp;
+  looks: typeof looks;
   mail: typeof mail;
   messages: typeof messages;
   meta: typeof meta;

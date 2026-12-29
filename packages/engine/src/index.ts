@@ -109,6 +109,8 @@ export * from "./critics-after.ts";
 export * from "./review-parts.ts";
 export * from "./critics-report.ts";
 export * from "./brief-parts.ts";
+// Its `fill`, `Look` and `Picture` have the names of others here, so whoever needs those takes them from "@climbos/engine/brand".
+export { BLANKS, cleanLook, contrast, EMAILS, type EmailKind, type Face, type FontId, FONTS, fontName, LIMITS, LookError, PICTURES, readable, SOCIAL, stack, tidy, usualLook, type Wording } from "./brand.ts";
 export * from "./brief.ts";
 export * from "./desk-parts.ts";
 export * from "./page-frame.ts";

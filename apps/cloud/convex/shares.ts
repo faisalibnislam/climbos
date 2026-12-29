@@ -6,6 +6,7 @@ import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from
 import { caller } from "./access";
 import { textOf } from "./afterwards";
 import { fail, randomToken } from "./lib";
+import { dressOf, UNDRESSED } from "./looks";
 import { imageUrl, whole } from "./runs";
 import { landing } from "./same";
 import { findStudy, gradeOf } from "./studies";
@@ -140,7 +141,7 @@ export const listed = internalQuery({
 /** With `asked`, the report goes to someone who asked for an audit on the team's website, so it carries the team's name even without branding of its own. */
 export async function brandOf(ctx: QueryCtx, team: Doc<"teams">, asked = false) {
   const b = team.branding;
-  return b?.on ? { company: b.company, color: b.color, website: b.website, footer: b.footer, logo: b.logo ? await ctx.storage.getUrl(b.logo) : null } : asked ? { company: team.name, color: "#4d6043", website: "", footer: "", logo: null } : null;
+  return b?.on ? { company: b.company, color: b.color, website: b.website, footer: b.footer, logo: b.logo ? await ctx.storage.getUrl(b.logo) : null, ...(await dressOf(ctx, b)) } : asked ? { company: team.name, color: "#4d6043", website: "", footer: "", logo: null, ...UNDRESSED } : null;
 }
 async function open(ctx: QueryCtx, share: string, host: string | null) {
   const s = await ctx.db.query("shares").withIndex("by_token", (q) => q.eq("token", share)).unique();

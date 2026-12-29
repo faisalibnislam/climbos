@@ -251,6 +251,7 @@ There is one engine, in TypeScript. Prompts, people and prices are in `packages/
 
 ## Current state
 
+- **A team's own look, on branch `branding`, not live (2026-12-29).** [Design](docs/superpowers/specs/2026-12-29-branding-design.md), [plan](docs/superpowers/plans/2026-12-29-branding.md). Task 1 of 7 is built: the look, its limits and fonts (`packages/engine/src/brand.ts`), where it is kept (`apps/cloud/convex/looks.ts`, table `wordings`) and how its files are checked (`apps/web/src/server/look-files.ts`). No email, page or screen uses it yet. The font files named in `FONTS` aren't in the repository yet.
 - **Built and joined on branch `brief`, waiting for the owner's yes to release (2026-12-29).** Nothing below is live.
   - *Desk tools:* Customer voice, Copy desk and Search check ([design](docs/superpowers/specs/2026-12-29-tools-types-safety-design.md)). `packages/engine/src/{voice,copy,searchCheck,desk-parts}.ts`, `apps/web/src/server/desks/`, `apps/cloud/convex/works.ts`. Open to every team unless Admin closes them; API `/api/v1/works?tool=`, MCP `start_work`, `get_work`, `list_works`.
   - *Marketing critics, improved* ([plan](docs/plans/2026-12-29-better-critics.md)): names and portraits, points to tick off, a second review that says what changed, asking a critic, famous brands left out, a team's own critics, figures in Admin. Practice runs with the real Claude: `pnpm --filter @climbos/runner bench:critics run` (needs `apps/runner/.env.bench`, about $3, stops at $5). **None of the new prompts has met the real Claude.**
@@ -382,6 +383,7 @@ To bring email verification back, revert the commit that removed it.
 
 ## Next steps
 
+- Tasks 2 to 7 of the [branding plan](docs/superpowers/plans/2026-12-29-branding.md), and the font files.
 - **Connect Airly once for real,** ask for one audit and follow it to its email, which uses credits. Airly's team must be let in for the API.
 - **The redesign, approved on 2026-12-28 ("Yes, build it").** Done: the frame, the result page, Problems, People and Settings (Home, Projects and Schedules only needed small things), Admin and its Prices page. All live since 2026-12-28, after 2,685 engine, 1,458 cloud, 2,514 web and 900 browser tests. Mac 1.8.1 brings the Report menu’s new names. The packages are sold at cost plus 40% since the same day. **For the owner now:** add the monthly bills in Admin > Prices. A card from outside the US takes 1.5% more of the price, out of the profit. Local models: end of [docs/LOCAL-AI-PLAN.md](docs/LOCAL-AI-PLAN.md); the trial of Haiku (about $2) and Qwen4 (24 GB) still waits for his yes.
 - Try video and audio with the real Google once the owner's key is in Admin (planned for the week of 4 January 2027): a short video, a YouTube link, a song, a podcast episode, an audio ad. Also never tried: a whole novel, a test played by a real chat app, two Macs, sleep and wake.
@@ -451,6 +453,7 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-29 (not live): The start of a team's own look: logos, fonts, colors, corners, wording and what a report adds can be stored, with only owners and admins changing them. Emails and reports look as before.
 - 2026-12-29 (not live): Site access, signed visits, tests on a saved copy, the improved critics, three desk tools, seven test types, launch safety and the fixes of two independent reviews are joined. See Current state for what to release and how.
 - 2026-12-29 (not live): 47 more measured checks for websites, a set for emails, and filler and misspellings for everything else with words. They came from a store whose 10 px footer nobody reported: of about 45 faults planted on a page, the old checks found around ten. None is graded, the ones in `FAULTS` stand under Problems, and [docs/checks.md](docs/checks.md) lists what is checked and what isn't. Tests played on a Mac get them with the next Mac version.
 - 2026-12-29 (not live): Marketing critics and the brief read long pages whole (up to 60,000 letters are kept; critics get 24,000 and are told when a page goes on). Before, only the start and the very end of a page over 6,000 letters arrived. "From Positioning" no longer stands twice under the first advice.

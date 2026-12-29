@@ -42,11 +42,13 @@ import { begin as beginAudit } from "./intake";
 import { draftFor } from "./brief";
 import { askingCost, askOne, reviewAgain, reviewCost, startReview, type StartReview } from "./critics";
 import { startWork, workAgain, workCost, type StartWork } from "./works";
+import { type Picture, PICTURES } from "@climbos/engine/brand";
+import { drawPicture, readFont } from "./look-files";
 
 export const direct = [
   "auth.changePassword", "auth.finish", "auth.beginTotp", "auth.confirmTotp", "auth.turnOffTotp", "auth.proveByPassword", "auth.sendProof", "auth.proveByCode", "auth.checkSecond", "auth.renewRecovery", "auth.me", "auth.seen", "auth.sessions", "auth.endSession", "auth.rename", "auth.chooseTeam",
   "teams.create", "teams.rename", "teams.setDefaults", "teams.invite", "teams.cancelInvite", "teams.answerInvite", "teams.setRole", "teams.remove", "teams.handOver", "teams.destroy",
-  "teams.setBranding", "teams.setDomain", "teams.history", "credits.history", "credits.balance", "credits.checkout", "spending.list", "spending.steps",
+  "teams.setBranding", "looks.get", "looks.set", "looks.setWording", "looks.resetWording", "teams.setDomain", "teams.history", "credits.history", "credits.balance", "credits.checkout", "spending.list", "spending.steps",
   "runs.list", "runs.get", "runs.forMac", "runs.line", "runs.pair", "runs.file", "runs.control", "runs.remove", "runs.deleteFiles", "runs.rename", "runs.sets",
   "projects.list", "projects.names", "projects.rename", "projects.tests", "projects.set", "projects.reorder", "projects.remove", "projects.setAudiences",
   "studies.get", "studies.ofHost", "studies.setWeight", "shares.createStudy", "shares.removeStudy", "shares.ofStudy",
@@ -113,6 +115,13 @@ async function opened(a: Ask, r: Result<"web", "auth.enter">) {
   if (!r.ok) return r;
   await keep(r.token, isMacApp(a.request.headers) ? 180 : 30);
   return { ok: true as const, stage: r.stage };
+}
+/** Stores a file of a team's own look. The address comes first, since only owners and admins get one, and `make` then checks and draws. */
+async function storeLook(token: string, team: Team, make: () => Promise<[Buffer, string]>) {
+  const url = await cloud("teams.logoUploadUrl", { token, team }), [body, type] = await make();
+  const sent = await fetch(url, { method: "POST", headers: { "content-type": type }, body: new Uint8Array(body) }).catch(() => null);
+  if (!sent?.ok) throw new CloudError("server", "The file couldn’t be saved. Try again.");
+  return ((await sent.json()) as { storageId: NonNullable<Args<"web", "looks.setPicture">["file"]> }).storageId;
 }
 /** Asks Anthropic whether the key works, which is free. */
 async function works(key: string) {
@@ -480,6 +489,20 @@ export const custom = {
     const sent = await fetch(url, { method: "POST", headers: { "content-type": "image/png" }, body: new Uint8Array(png) });
     if (!sent.ok) throw new CloudError("server", "The logo couldn’t be saved. Try again.");
     await cloud("teams.setLogo", { token, team, logo: ((await sent.json()) as { storageId: NonNullable<Args<"web", "teams.setLogo">["logo"]> }).storageId });
+  },
+  /** A picture of the team's own look, or null to remove it. */
+  "look.picture": async (a: Ask, p: { team: Team; picture: Picture; /** Base64. */ file: string | null }) => {
+    const token = signedIn(a), { team, picture } = p;
+    if (!PICTURES.includes(picture)) throw new CloudError("invalid", "That picture has no place.");
+    await cloud("looks.setPicture", { token, team, picture, file: p.file === null ? null : await storeLook(token, team, async () => [await drawPicture(Buffer.from(String(p.file), "base64"), picture), "image/png"]) });
+  },
+  /** The team's own font for headings or for text, or null to remove it. */
+  "look.font": async (a: Ask, p: { team: Team; part: "heading" | "text"; /** Base64. */ file: string | null; /** The file's name, which becomes the font's. */ name?: string; /** Somebody ticked that the team may use it. */ may?: boolean }) => {
+    const token = signedIn(a), { team, part } = p;
+    if (p.file === null) { await cloud("looks.setFont", { token, team, part, font: null }); return; }
+    if (p.may !== true) throw new CloudError("invalid", "Tick that your team may use this font first.");
+    const raw = Buffer.from(String(p.file), "base64"), file = await storeLook(token, team, async () => [raw, readFont(raw)]);
+    await cloud("looks.setFont", { token, team, part, font: { file, name: String(p.name ?? "").replace(/\.(woff2?|ttf|otf)$/i, "") } });
   },
   /** A person's own picture, or, with `team`, the picture of someone in a team the caller runs. The browser sends a square; it is drawn again here. */
   "picture.save": async (a: Ask, p: { user: User; team?: Team; /** Base64, or null to remove it. */ picture: string | null }) => {

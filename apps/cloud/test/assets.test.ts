@@ -323,7 +323,7 @@ describe("files left behind", () => {
   });
   test("the schema holds files only where the round looks", () => {
     const code = Object.values(import.meta.glob<string>("../convex/schema.ts", { query: "?raw", import: "default", eager: true }))[0]!;
-    expect([...code.matchAll(/(\w+): (?:v\.optional\()?v\.(?:array\()?(?:v\.)?id\("_storage"\)/g)].map((m) => m[1]), "add the new place to `named` in assets.ts, or its files are deleted").toEqual(["picture", "logo", "picture", "file", "file", "file", "file"]);
-    expect(code.split('"_storage"')).toHaveLength(8);
+    expect([...code.matchAll(/(\w+): (?:v\.optional\()?v\.(?:array\()?(?:v\.)?id\("_storage"\)/g)].map((m) => m[1]), "add the new place to `named` in assets.ts, or its files are deleted").toEqual(["picture", "logo", "wideDark", "square", "squareDark", "banner", "icon", "preview", "file", "file", "picture", "file", "file", "file", "file"]);
+    expect(code.split('"_storage"')).toHaveLength(16);
   });
 });

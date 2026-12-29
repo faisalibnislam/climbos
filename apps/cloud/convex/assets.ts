@@ -167,7 +167,15 @@ async function named(ctx: MutationCtx, file: Id<"_storage">): Promise<boolean> {
     ?? (await ctx.db.query("copies").withIndex("by_file", (q) => q.eq("file", file)).first())
     ?? (await ctx.db.query("users").withIndex("by_picture", (q) => q.eq("picture", file)).first())
     ?? (await ctx.db.query("teams").withIndex("by_picture", (q) => q.eq("picture", file)).first())
-    ?? (await ctx.db.query("teams").withIndex("by_logo", (q) => q.eq("branding.logo", file)).first()),
+    ?? (await ctx.db.query("teams").withIndex("by_logo", (q) => q.eq("branding.logo", file)).first())
+    ?? (await ctx.db.query("teams").withIndex("by_wide_dark", (q) => q.eq("branding.pictures.wideDark", file)).first())
+    ?? (await ctx.db.query("teams").withIndex("by_square", (q) => q.eq("branding.pictures.square", file)).first())
+    ?? (await ctx.db.query("teams").withIndex("by_square_dark", (q) => q.eq("branding.pictures.squareDark", file)).first())
+    ?? (await ctx.db.query("teams").withIndex("by_banner", (q) => q.eq("branding.pictures.banner", file)).first())
+    ?? (await ctx.db.query("teams").withIndex("by_icon", (q) => q.eq("branding.pictures.icon", file)).first())
+    ?? (await ctx.db.query("teams").withIndex("by_preview", (q) => q.eq("branding.pictures.preview", file)).first())
+    ?? (await ctx.db.query("teams").withIndex("by_heading_font", (q) => q.eq("branding.fonts.heading.file", file)).first())
+    ?? (await ctx.db.query("teams").withIndex("by_text_font", (q) => q.eq("branding.fonts.text.file", file)).first()),
   );
 }
 /**

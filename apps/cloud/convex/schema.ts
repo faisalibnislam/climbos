@@ -204,7 +204,17 @@ export default defineSchema({
       color: v.string(),
       website: v.string(),
       footer: v.string(),
+      /** The horizontal one, for light backgrounds. */
       logo: v.optional(v.id("_storage")),
+      /** What differs from the usual look, as JSON (`Look` in packages/engine/src/brand.ts). Missing: everything as before there was one. */
+      look: v.optional(v.string()),
+      /** The other pictures of a look, each a PNG. */
+      pictures: v.optional(v.object({
+        wideDark: v.optional(v.id("_storage")), square: v.optional(v.id("_storage")), squareDark: v.optional(v.id("_storage")),
+        banner: v.optional(v.id("_storage")), icon: v.optional(v.id("_storage")), preview: v.optional(v.id("_storage")),
+      })),
+      /** The team's own font files. */
+      fonts: v.optional(v.object({ heading: v.optional(v.object({ file: v.id("_storage"), name: v.string() })), text: v.optional(v.object({ file: v.id("_storage"), name: v.string() })) })),
     })),
     /** The team's picture in the app (sidebar, team menu): a 256-pixel square WebP. Not the white-label logo. */
     picture: v.optional(v.id("_storage")),
@@ -220,7 +230,11 @@ export default defineSchema({
     updatedAt: v.number(),
     deletedAt: v.optional(v.number()),
     createdAt: v.number(),
-  }).index("by_picture", ["picture"]).index("by_logo", ["branding.logo"]).index("by_owner", ["owner"]).index("by_topup", ["topUp.on"]).index("by_api", ["doors.api"]).index("by_mcp", ["doors.mcp"]).index("by_critics", ["doors.critics"]).index("by_voice", ["doors.voice"]).index("by_copy", ["doors.copy"]).index("by_search", ["doors.search"]).index("by_domain", ["domain.host"]).index("by_deleted", ["deletedAt"])
+  }).index("by_picture", ["picture"]).index("by_logo", ["branding.logo"])
+    // One for each file of a team's branding, for the round that deletes files nothing names.
+    .index("by_wide_dark", ["branding.pictures.wideDark"]).index("by_square", ["branding.pictures.square"]).index("by_square_dark", ["branding.pictures.squareDark"]).index("by_banner", ["branding.pictures.banner"]).index("by_icon", ["branding.pictures.icon"]).index("by_preview", ["branding.pictures.preview"])
+    .index("by_heading_font", ["branding.fonts.heading.file"]).index("by_text_font", ["branding.fonts.text.file"])
+    .index("by_owner", ["owner"]).index("by_topup", ["topUp.on"]).index("by_api", ["doors.api"]).index("by_mcp", ["doors.mcp"]).index("by_critics", ["doors.critics"]).index("by_voice", ["doors.voice"]).index("by_copy", ["doors.copy"]).index("by_search", ["doors.search"]).index("by_domain", ["domain.host"]).index("by_deleted", ["deletedAt"])
     .searchIndex("by_name", { searchField: "name" }),
 
   members: defineTable({
@@ -586,6 +600,9 @@ export default defineSchema({
     .index("by_site_tool", ["team", "host", "tool", "createdAt"]).index("by_site_by", ["team", "host", "tool", "by"]).index("by_team_share", ["team", "share"]),
   /** "ask", "material", "body" and "choices", each as JSON. */
   workParts: defineTable({ work: v.id("works"), key: v.string(), body: v.string() }).index("by_work", ["work", "key"]),
+
+  /** A team's own words in an email to people outside climbOS. An empty field means the usual words. */
+  wordings: defineTable({ team: v.id("teams"), kind: v.union(v.literal("report"), v.literal("start"), v.literal("ready"), v.literal("hear")), subject: v.string(), heading: v.string(), message: v.string(), button: v.string(), updatedAt: v.number() }).index("by_team_kind", ["team", "kind"]),
 
   /** The business brief of a project, its parts as JSON (`Brief` in the engine). `hold` is whoever drafts it from the website now. */
   briefs: defineTable({ team: v.id("teams"), host: v.string(), body: v.string(), by: v.optional(v.id("users")), updatedAt: v.number(), draftedAt: v.optional(v.number()), error: v.optional(v.string()), hold: v.optional(v.object({ id: v.string(), until: v.number() })), /** The chat app that drafts or drafted it, and its job, as with works. */ chat: v.optional(v.string()), job: v.optional(v.string()) }).index("by_team_host", ["team", "host"]),
