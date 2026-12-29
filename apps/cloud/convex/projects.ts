@@ -9,12 +9,14 @@ import { atLeast, caller, member } from "./access";
 import { type Budget, budget, some } from "./bodies";
 import { forget } from "./outcomes";
 import { dropHints } from "./hints";
+import { dropNotes, othersNote } from "./insights";
 import { fail, normHost } from "./lib";
 import { dropBrief, othersBrief } from "./briefs";
 import { dropReviews, othersReview } from "./reviews";
 import { dropWorks, othersWork } from "./works";
 import { MOST_PROJECTS, NO_PROJECTS_LEFT, projectsLeft } from "./named";
 import { cleanName, isNamed, MOST_NAME, newKey } from "./namedRules";
+import { dropPass } from "./passes";
 import { dropPanels, forgetMemories, othersPanel } from "./panels";
 import { folderOf } from "./folders";
 import { openOf, recount } from "./problems";
@@ -354,7 +356,7 @@ export const remove = internalMutation({
     const m = await member(ctx, args.token, args.team), { team } = m, now = Date.now(), hosts = cleanHosts(args.hosts), piece = newPiece();
     // Anyone may delete their own tests. Someone else's need the owner or an admin, as for one test.
     if (!atLeast(m.role, "admin")) for (const host of hosts) {
-      if ((await othersTest(ctx, team._id, host, m.user._id)) || (await othersReview(ctx, team._id, host, m.user._id)) || (await othersWork(ctx, team._id, host, m.user._id)) || (await othersBrief(ctx, team._id, host, m.user._id))) await member(ctx, args.token, team._id, "admin");
+      if ((await othersTest(ctx, team._id, host, m.user._id)) || (await othersReview(ctx, team._id, host, m.user._id)) || (await othersWork(ctx, team._id, host, m.user._id)) || (await othersBrief(ctx, team._id, host, m.user._id)) || (await othersNote(ctx, team._id, host, m.user._id))) await member(ctx, args.token, team._id, "admin");
       if (await othersPanel(ctx, team._id, host, m.user._id)) fail("forbidden", "Someone else made this website’s panel. Ask the owner or an admin to delete the website.");
     }
     await turnOffFor(ctx, team._id, hosts);
@@ -364,6 +366,8 @@ export const remove = internalMutation({
       const done = await deleteTests(ctx, team._id, host, Infinity, piece);
       for (const p of await ctx.db.query("problems").withIndex("by_site", (q) => q.eq("team", team._id).eq("host", host)).take(1000)) await ctx.db.delete(p._id);
       await dropHints(ctx, team._id, host);
+      await dropNotes(ctx, team._id, host);
+      await dropPass(ctx, team._id, host);
       await dropReviews(ctx, team._id, host, now);
       await dropWorks(ctx, team._id, host, now);
       await dropBrief(ctx, team._id, host);

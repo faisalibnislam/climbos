@@ -26,6 +26,8 @@ import { Report } from "./report";
 import { useMoreCredit } from "./more-credit";
 import { DeleteFiles, FilesGone, useCanDeleteFiles } from "./work-files";
 import { Badge } from "./badge";
+import { accessHref, refusedWords } from "./site-access";
+import { bare } from "@/lib/website";
 
 export type Stored = Omit<Answer<"runs.get">, "visits" | "body">;
 const LIVE = ["queued", "running", "paused"], WIDE = "max-w-[1440px]";
@@ -193,12 +195,19 @@ function VisitorCard({ run, test, visit: v }: { run: string; test: Run; visit: V
 
 export function Unfinished({ run, info, again, testAgain }: { run: Run; info: Stored; again: () => void; testAgain: () => void }) {
   const { team, role } = useApp(), done = completed(run).length, { busy, error, act } = useAct(), mac = useMac(), macInfo = useMacInfo(), can = spends(role) && done > 0 && run.site && run.audit && (info.place === "cloud" || mac) && (!chatApp(run.setup.visitorModel) || (mac && info.mine)) && info.status === "interrupted", unread = run.failure === NOBODY_CAME, unclicked = unread || run.failure === NOBODY, unsigned = run.failure === NOBODY_SIGNED, none = unclicked || unsigned;
-  const [files, setFiles] = useState(false), canDeleteFiles = useCanDeleteFiles(info);
+  const [files, setFiles] = useState(false), canDeleteFiles = useCanDeleteFiles(info), router = useRouter();
+  // Its own website kept climbOS out. A visit from this Mac comes from the person's own network, which most stores let in, so that goes first. A key is for whoever runs the site, and only for the address this project is of.
+  const { refused } = run, led = refused && bare(refused.host) !== bare(info.host), here = Boolean(refused) && mac && info.place === "cloud" && spends(role), may = Boolean(refused) && !led && manages(role);
+  const onMac = () => { testAgain(); draft.now = { ...draft.now, place: "mac" }; }, there = () => { testAgain(); draft.now = { ...draft.now, address: `https://${refused!.host}`, project: undefined }; };
+  const helps = refused && `${refusedWords(refused)}${led ? ` This address leads there, so test ${refused.host} itself.` : here ? " A test on this Mac visits from your own network." : ""}${!led && !manages(role) ? " An owner or admin of your team can give climbOS access to it." : ""}`;
   return (
     <>
       <PageHeader project={info.host} title={run.setup.subject ? headed(run.setup.subject, info.name) : called(info)} subtitle={when(info.date)} />
       <FilesGone info={info} />
-      <Empty icon={none ? "arrow-pointer" : "circle-exclamation"} title={unclicked ? "Nobody clicked the ad" : unsigned ? "Nobody signed up on the page" : "This test didn’t finish"} text={unclicked ? `So nobody ${unread ? "got these emails" : "reached this page"}. ${noClicks(null)}` : unsigned ? `So nobody got these emails. ${noSignups(null, null)}` : unfinishedText(run, done)}>
+      <Empty icon={none ? "arrow-pointer" : "circle-exclamation"} title={unclicked ? "Nobody clicked the ad" : unsigned ? "Nobody signed up on the page" : refused ? "The website didn’t let climbOS in" : "This test didn’t finish"} text={unclicked ? `So nobody ${unread ? "got these emails" : "reached this page"}. ${noClicks(null)}` : unsigned ? `So nobody got these emails. ${noSignups(null, null)}` : helps ?? unfinishedText(run, done)}>
+        {here && <Button kind="primary" icon="laptop" onClick={onMac}>Test on this Mac</Button>}
+        {led && spends(role) && <Button kind="primary" onClick={there}>Test {refused.host}</Button>}
+        {may && <Button kind={here ? "secondary" : "primary"} icon="key" onClick={() => router.push(accessHref(info.host, refused!))}>Give climbOS access to this site</Button>}
         {info.pair && togetherName(info.relation) && <ButtonLink icon="arrow-right" href={`/app/compare/${info.pair}`}>{togetherName(info.relation)}</ButtonLink>}
         {spends(role) && !none && <Button onClick={testAgain}>Test again</Button>}
         {canDeleteFiles && <Button onClick={() => setFiles(true)}>Delete files…</Button>}

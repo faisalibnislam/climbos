@@ -66,6 +66,8 @@ export const reviewKind = v.union(v.literal("page"), v.literal("text"), v.litera
 
 /** The desk tools, which share the table `works` (packages/engine/src/desk-parts.ts). */
 export const workTool = v.union(v.literal("voice"), v.literal("copy"), v.literal("search"));
+/** What waits for a chat app: a desk tool's result or a review by its id, the brief of a project by its host, or a question to a critic by its review and its own id. */
+export const heldBy = v.object({ what: v.union(v.literal("work"), v.literal("brief"), v.literal("review"), v.literal("asked")), id: v.string() });
 /** A switch for each thing a team can be let in to, or kept out of. */
 const doorSwitches = v.object({ api: v.optional(v.boolean()), mcp: v.optional(v.boolean()), critics: v.optional(v.boolean()), voice: v.optional(v.boolean()), copy: v.optional(v.boolean()), search: v.optional(v.boolean()) });
 
@@ -309,7 +311,7 @@ export default defineSchema({
     /** Where the visitors run. */
     place: v.union(v.literal("cloud"), v.literal("mac")),
     host: v.string(),
-    /** The audit request it plays. Such a test is somebody else's, so it stays out of the team's projects, grades, problems and weekly email. */ asked: v.optional(v.id("asks")), /** Files came with that request. They are a stranger's, so they go 30 days after the test. */ askedFiles: v.optional(v.boolean()),
+    /** The audit request it plays. Such a test is somebody else's, so it stays out of the team's projects, grades, problems and weekly email. */ asked: v.optional(v.id("asks")), /** Files came with that request. They are a stranger's, so they go 30 days after the test. */ askedFiles: v.optional(v.boolean()), /** Whoever asked is forgotten: what they sent goes as soon as the test is over (workFiles.ts). */ forgotten: v.optional(v.boolean()),
     /** Visitors start from this person's saved sign-in for the host. */
     signedIn: v.optional(v.boolean()),
     /** A quick check has three visitors and a one-page answer. */
@@ -451,6 +453,12 @@ export default defineSchema({
   signIns: defineTable({ team: v.id("teams"), user: v.id("users"), host: v.string(), sealed: v.string(), savedAt: v.number() })
     .index("by_team_user", ["team", "user", "host"]).index("by_time", ["savedAt"]),
 
+  /** What a website's owner made to let climbOS in: a signature from Shopify, or a header climbOS made up for a rule in their firewall. One for each website of a team, sealed and never sent back. */
+  passes: defineTable({
+    team: v.id("teams"), /** The website's project, without "www.". */ host: v.string(), /** The one address it is for. */ at: v.string(), kind: v.union(v.literal("shopify"), v.literal("header")), /** The headers to send. */ sealed: v.string(),
+    /** Missing when it doesn't end, or doesn't say. */ endsAt: v.optional(v.number()), by: v.id("users"), savedAt: v.number(), /** When somebody was told that it ends soon. */ warnedAt: v.optional(v.number()), /** The last try, and whether the website let climbOS in. */ tried: v.optional(v.object({ at: v.number(), got: v.boolean() })),
+  }).index("by_team_host", ["team", "host"]).index("by_end", ["endsAt"]),
+
   visits: defineTable({ run: v.id("runs"), visit: v.string(), body: v.string(), updatedAt: v.number() })
     .index("by_run", ["run", "visit"]),
 
@@ -458,8 +466,8 @@ export default defineSchema({
 
   /** A file a person uploaded for a test (a PDF, a picture). It belongs to a team; it joins its tests when they start, and is removed after a day if no test took it. */
   assets: defineTable({
-    team: v.id("teams"), file: v.id("_storage"), name: v.string(), mime: v.string(), size: v.number(), by: v.id("users"), at: v.number(), /** Some test uses it. */ linked: v.boolean(),
-  }).index("by_team", ["team"]).index("by_linked_at", ["linked", "at"]).index("by_team_linked", ["team", "linked"]).index("by_file", ["file"]),
+    team: v.id("teams"), file: v.id("_storage"), name: v.string(), mime: v.string(), size: v.number(), by: v.id("users"), at: v.number(), /** Some test uses it. */ linked: v.boolean(), /** It came with an audit request from another website, so it is a stranger’s and never counts as the team’s own upload. */ asked: v.optional(v.boolean()),
+  }).index("by_team", ["team"]).index("by_linked_at", ["linked", "at"]).index("by_team_linked", ["team", "linked", "asked"]).index("by_file", ["file"]),
   /** Which tests use which uploaded file. A file with no test after a day is removed; erasing the last test that uses it removes it too. */
   runAssets: defineTable({ run: v.id("runs"), asset: v.id("assets") }).index("by_run", ["run"]).index("by_asset", ["asset"]),
   /** What Google wrote down of one clip, or of a stretch of a link, so it is never paid for twice (listen.ts). Without a `body`, `run` is listening to it until `until`. */
@@ -544,10 +552,11 @@ export default defineSchema({
     team: v.id("teams"), uuid: v.string(), title: v.string(), kind: reviewKind, /** The project it belongs to, if any. */ host: v.optional(v.string()), seats: v.array(v.string()),
     status: v.union(v.literal("new"), v.literal("working"), v.literal("done"), v.literal("stopped")), /** Who runs it now, and until when nobody else may. */ hold: v.optional(v.object({ id: v.string(), until: v.number() })), error: v.optional(v.string()),
     answered: v.number(), /** What to do first, for the list. */ first: v.optional(v.string()), /** Nobody when an API key made it. */ by: v.optional(v.id("users")), createdAt: v.number(), doneAt: v.optional(v.number()), /** Its link, while it is shared, and since when. */ share: v.optional(v.string()), sharedAt: v.optional(v.number()),
+    /** The chat app that does it now or did it last, and its job (chatHeld.ts), as with works. */ chat: v.optional(v.string()), job: v.optional(v.string()), /** Everybody whose AI had a part in it, "climbOS" for its own Claude, once a chat app is one of them. */ made: v.optional(v.array(v.string())),
     /** Parts that come after the advice and aren't there yet. The review is done without them, and only these are asked for once more. */ left: v.optional(v.array(v.string())),
     /** How many changes it asks for and how many are settled. Missing in reviews from before marks, until the first one. */ points: v.optional(v.object({ of: v.number(), done: v.number(), later: v.number(), no: v.number() })),
     /** Critics of the team's own who sit, as they are called in this review. The rest of them stands with what was asked. */ own: v.optional(v.array(v.object({ id: v.string(), name: v.string(), title: v.string(), color: v.number() }))),
-  }).index("by_uuid", ["uuid"]).index("by_team", ["team", "createdAt"]).index("by_site", ["team", "host", "createdAt"]).index("by_share", ["share"]).index("by_site_done", ["team", "host", "doneAt"]),
+  }).index("by_uuid", ["uuid"]).index("by_team", ["team", "createdAt"]).index("by_site", ["team", "host", "createdAt"]).index("by_share", ["share"]).index("by_site_done", ["team", "host", "doneAt"]).index("by_site_by", ["team", "host", "by"]).index("by_team_share", ["team", "share"]),
   /** "ask", "material", "take:<critic>", "advice", "before" (what it knows of the review it follows), "compared", "reply:<which disagreement>:<critic>", "marks", "questions" and "useful" (who found which point useful), each as JSON. */
   reviewParts: defineTable({ review: v.id("reviews"), key: v.string(), body: v.string() }).index("by_review", ["review", "key"]),
   reviewShots: defineTable({ review: v.id("reviews"), name: v.string(), file: v.id("_storage") }).index("by_review", ["review"]).index("by_file", ["file"]),
@@ -561,13 +570,15 @@ export default defineSchema({
   works: defineTable({
     team: v.id("teams"), uuid: v.string(), tool: workTool, title: v.string(), /** The project it belongs to, if any. */ host: v.optional(v.string()),
     status: v.union(v.literal("new"), v.literal("working"), v.literal("done"), v.literal("stopped")), /** Who runs it now, and until when nobody else may. */ hold: v.optional(v.object({ id: v.string(), until: v.number() })), error: v.optional(v.string()),
+    /** The chat app that does it, or did, on the plan of whoever asked. */ chat: v.optional(v.string()), /** Its job (chatHeld.ts), which has the hold until it ends. */ job: v.optional(v.string()),
     /** What it says first, for the list. */ first: v.optional(v.string()), /** Nobody when an API key made it. */ by: v.optional(v.id("users")), createdAt: v.number(), doneAt: v.optional(v.number()), /** Its link, while it is shared, and since when. */ share: v.optional(v.string()), sharedAt: v.optional(v.number()),
-  }).index("by_uuid", ["uuid"]).index("by_team", ["team", "createdAt"]).index("by_tool", ["team", "tool", "createdAt"]).index("by_site", ["team", "host", "createdAt"]).index("by_share", ["share"]),
+  }).index("by_uuid", ["uuid"]).index("by_team", ["team", "createdAt"]).index("by_tool", ["team", "tool", "createdAt"]).index("by_site", ["team", "host", "createdAt"]).index("by_share", ["share"])
+    .index("by_site_tool", ["team", "host", "tool", "createdAt"]).index("by_site_by", ["team", "host", "tool", "by"]).index("by_team_share", ["team", "share"]),
   /** "ask", "material", "body" and "choices", each as JSON. */
   workParts: defineTable({ work: v.id("works"), key: v.string(), body: v.string() }).index("by_work", ["work", "key"]),
 
   /** The business brief of a project, its parts as JSON (`Brief` in the engine). `hold` is whoever drafts it from the website now. */
-  briefs: defineTable({ team: v.id("teams"), host: v.string(), body: v.string(), by: v.optional(v.id("users")), updatedAt: v.number(), draftedAt: v.optional(v.number()), error: v.optional(v.string()), hold: v.optional(v.object({ id: v.string(), until: v.number() })) }).index("by_team_host", ["team", "host"]),
+  briefs: defineTable({ team: v.id("teams"), host: v.string(), body: v.string(), by: v.optional(v.id("users")), updatedAt: v.number(), draftedAt: v.optional(v.number()), error: v.optional(v.string()), hold: v.optional(v.object({ id: v.string(), until: v.number() })), /** The chat app that drafts or drafted it, and its job, as with works. */ chat: v.optional(v.string()), job: v.optional(v.string()) }).index("by_team_host", ["team", "host"]),
 
   shares: defineTable({ team: v.id("teams"), run: v.id("runs"), token: v.string(), by: v.optional(v.id("users")), createdAt: v.number(), /** A link to the combined report of a study; `run` is its first test. */ study: v.optional(v.string()),
     /** The report parts the link shows (see REPORT_PARTS in the engine). All of them when missing. */ parts: v.optional(v.array(v.string())), /** Of a battle: competitors are called “Competitor A” on the page, and no picture of them is shown. */ hidesNames: v.optional(v.boolean()) })
@@ -628,7 +639,7 @@ export default defineSchema({
   askFiles: defineTable({
     team: v.id("teams"), intake: v.id("intakes"), ref: v.string(), key: v.string(), name: v.string(), mime: v.string(), size: v.number(), /** How often something was sent to the address. */ tries: v.number(),
     until: v.number(), asset: v.optional(v.id("assets")), ask: v.optional(v.id("asks")),
-  }).index("by_ref", ["ref"]).index("by_key", ["key"]).index("by_until", ["until"]).index("by_ask", ["ask"]).index("by_team", ["team"]),
+  }).index("by_ref", ["ref"]).index("by_key", ["key"]).index("by_until", ["until"]).index("by_ask", ["ask"]).index("by_team", ["team"]).index("by_team_ask", ["team", "ask"]),
 
   /** Sign-in for the remote MCP server: apps that registered, codes and tokens. */
   oauthClients: defineTable({ client: v.string(), name: v.string(), redirects: v.array(v.string()), createdAt: v.number() }).index("by_client", ["client"]),
@@ -641,7 +652,7 @@ export default defineSchema({
     used: v.optional(v.boolean()),
     /** For audit requests: the one connection this access belongs to. Such a grant can do nothing else. */ intake: v.optional(v.id("intakes")),
     createdAt: v.number(), expiresAt: v.number(),
-  }).index("by_hash", ["hash"]).index("by_family", ["family"]).index("by_intake", ["intake"]).index("by_user", ["user"]).index("by_team", ["team"]).index("by_expiry", ["expiresAt"]),
+  }).index("by_hash", ["hash"]).index("by_family", ["family"]).index("by_intake", ["intake"]).index("by_user", ["user"]).index("by_team", ["team"]).index("by_expiry", ["expiresAt"]).index("by_live", ["team", "kind", "used", "expiresAt"]),
 
   webhooks: defineTable({ team: v.id("teams"), url: v.string(), /** Sealed for its team. One from before 2026-12-25 may still be as it was given (`whsec_…`). */ secret: v.string(), events: v.array(webhookEvent), by: v.optional(v.id("users")), /** Set by a connection for itself: it hears only of that connection’s requests. */ intake: v.optional(v.id("intakes")), createdAt: v.number() }).index("by_team", ["team"]).index("by_intake", ["intake"]),
   deliveries: defineTable({
@@ -682,7 +693,9 @@ export default defineSchema({
    */
   chatJobs: defineTable({
     team: v.id("teams"), by: v.id("users"), uuid: v.string(),
-    kind: v.union(v.literal("visitors"), v.literal("describe"), v.literal("ask"), v.literal("askAll"), v.literal("search"), v.literal("match"), v.literal("assistant"), v.literal("suggest"), v.literal("translate"), v.literal("rewrite")),
+    kind: v.union(v.literal("visitors"), v.literal("describe"), v.literal("ask"), v.literal("askAll"), v.literal("search"), v.literal("match"), v.literal("assistant"), v.literal("suggest"), v.literal("translate"), v.literal("rewrite"), v.literal("work"), v.literal("brief"), v.literal("review"), v.literal("asked")),
+    /** What in climbOS waits for it, and what Spending calls that (chatHeld.ts). */
+    holds: v.optional(heldBy), act: v.optional(v.union(v.literal("voice"), v.literal("copy"), v.literal("searchCheck"), v.literal("critics"))),
     /** For Spending and the waiting line, such as "Created 10 visitors". */
     label: v.string(),
     /** The chat app it was meant for, then the one that took it. */

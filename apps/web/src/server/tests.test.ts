@@ -335,6 +335,8 @@ describe("what programs read of a finished test", () => {
   };
   test("a website's and a page's are as they always were", () => {
     expect(Object.keys(summaryOf(example))).toEqual(KEYS);
+    // A program can tell a website that kept climbOS out from any other failure, and which address it was.
+    expect(summaryOf({ ...example, status: "failed", failure: "The website didn’t open.", refused: { host: "www.shop.example", shop: true, key: "shop.example" } })).toMatchObject({ failure: "The website didn’t open.", failure_code: "site_refused", refused_at: "www.shop.example" });
     expect(Object.keys(summaryOf(of("page")))).toEqual(KEYS);
   });
   test("a deck's says how far its readers got, as the report does", () => {

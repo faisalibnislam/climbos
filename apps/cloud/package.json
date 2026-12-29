@@ -16,6 +16,7 @@
     "./uploads": "./convex/uploads.ts",
     "./reads": "./convex/reads.ts",
     "./named": "./convex/namedRules.ts",
+    "./pass-rules": "./convex/passRules.ts",
     "./cut": "./convex/cut.ts",
     "./sizes": "./convex/sizes.ts",
     "./robots": "./robots.ts",

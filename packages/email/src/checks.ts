@@ -1,5 +1,6 @@
 // Free checks on an email's own content: words, subject, links, unsubscribe and the sender. No network, no AI.
 import type { Check, CheckArea, CheckResult } from "@climbos/engine";
+import { tongueOf } from "@climbos/engine/tongue";
 import { imagesOf, linksOf, preheaderOf, previewFrom, textOf } from "./html.ts";
 import type { Email } from "./parse.ts";
 import { spamWords } from "./words.ts";
@@ -72,9 +73,11 @@ export function contentChecks(email: Email, o: { type: Type; brand: string; /** 
   if (!press) {
     const inSubject = spamWords(email.subject);
     const found = [...new Set([...inSubject, ...spamWords(text)])];
-    const r: CheckResult = found.length === 0 ? "pass" : inSubject.length > 0 || found.length >= 3 ? "fail" : "warning";
+    // The list is English, so finding nothing says nothing of an email in another language.
+    const foreign = ![null, "en"].includes(tongueOf(`${email.subject}\n${text}`));
+    const r: CheckResult = found.length === 0 ? (foreign ? "notChecked" : "pass") : inSubject.length > 0 || found.length >= 3 ? "fail" : "warning";
     add("spamWords", "content", "Spam words", pick(2, 3), r,
-      r === "pass" ? "No words that spam filters distrust." : inSubject.length ? "A spam word sits in the subject line." : `${found.length} word${found.length > 1 ? "s" : ""} that spam filters distrust.`, found);
+      r === "notChecked" ? "climbOS knows these words in English only." : r === "pass" ? "No words that spam filters distrust." : inSubject.length ? "A spam word sits in the subject line." : `${found.length} word${found.length > 1 ? "s" : ""} that spam filters distrust.`, found);
   }
 
   // subjectLine

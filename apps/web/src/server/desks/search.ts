@@ -14,7 +14,7 @@ const work = (m: Made<SearchAsk, SiteSeen, SearchBody>) => ({ title: m.title, ur
 const LATER = "Search check isn’t ready yet. Try again later.";
 async function look(team: string, url: string, until: AbortSignal): Promise<SiteSeen> {
   let seen: SiteSeen;
-  try { seen = await readBy<SiteSeen>(team, { url }, "The website couldn’t be read. Try again in a minute.", until, "site"); } catch (e) { throw e instanceof CloudError && e.code === "not_found" ? new CloudError("server", LATER) : e; }
+  try { seen = await readBy<SiteSeen>({ url, team }, "The website couldn’t be read. Try again in a minute.", until, "site"); } catch (e) { throw e instanceof CloudError && e.code === "not_found" ? new CloudError("server", LATER) : e; }
   if (!Array.isArray(seen.pages)) throw new CloudError("server", LATER);
   return seen;
 }
@@ -30,7 +30,7 @@ export const search = desk<SearchAsk & { brief?: string }, SiteSeen, SearchBody>
   letters: (_, seen) => (seen ? seen.pages.reduce((n, p) => n + p.text.length, 0) : SEARCH_TYPICAL.letters),
   cost: (use, letters) => ({ dollars: estimateWork(use.report, { letters, output: SEARCH_TYPICAL.output }), requests: 1 }),
   gather: (ask, signal, team) => look(team, ask.url, signal),
-  run: ({ brain, use, ask, material, signal }) => checkSite(brain, use.report, material, ask.brief ?? "", signal),
+  run: ({ brain, use, ask, material, signal, now }) => checkSite(brain, use.report, material, ask.brief ?? "", signal, now),
   first: (body) => body.do_first,
   html: (m, o) => searchHtml(work(m), o),
   told: (m) => searchTold(work(m)),

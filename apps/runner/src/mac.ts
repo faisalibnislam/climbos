@@ -122,8 +122,10 @@ export class Helper {
       return this.say({ event: "refused", uuid, message: "This Mac is busy with another test. Wait for it to finish." });
     }
     const app = chatApp(setup.visitorModel), chat = app ? new ChatBrain(7 * 24 * 60 * 60_000) : null, reach = await reachFor(setup.url), proxy = await startProxy(reach);
+    // The team's key for its own website comes straight here and never by way of the app's window. Without it the visit is one from this network, as it always was.
+    const pass = setup.subject || setup.polite ? null : await cloud("passes.leased", { uuid, lease: test.lease }).catch(() => null);
     const worker = new Worker({ cloud, proxy, reach, atOnce: 1, parallel: chat ? 1 : 4, beat: this.beat, hear: (c) => heardFor(cloud, c.uuid, c.lease) });
-    const done = worker.play({ ...test, signIn: signIn ?? null }, chat ?? paid(gateway, test)), run = worker.engine(uuid)!.run;
+    const done = worker.play({ ...test, signIn: signIn ?? null, pass }, chat ?? paid(gateway, test)), run = worker.engine(uuid)!.run;
     this.ended = null;
     this.now = { uuid, host, run, worker, chat, done };
     this.say({ event: "started", uuid, host });

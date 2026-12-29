@@ -8,6 +8,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 import { cloud } from "@climbos/cloud/client";
 import type { FromTest, ToTest, Want } from "../src/apart.ts";
 import { doors, turns } from "../src/doors.ts";
+import { newKey } from "../src/sign.ts";
+import { certificateIn, secure, type Asked } from "./secure.ts";
 import { act, fakeClaude, server, site } from "./site.ts";
 
 const errors = vi.hoisted(() => ({ reportError: vi.fn(), startErrors: () => false }));
@@ -15,18 +17,18 @@ vi.mock("@climbos/errors/node", () => errors);
 const { Lender } = await import("../src/apart.ts"), { Crew, endLeft, start } = await import("../src/crew.ts");
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-type Stored = { uuid: string; lease: string; body: string; status: string; visits: Map<string, string>; broke: number; back: boolean[] };
+type Stored = { /** The team's key for its website. */ pass?: unknown; uuid: string; lease: string; body: string; status: string; visits: Map<string, string>; broke: number; back: boolean[] };
 let web: Awaited<ReturnType<typeof server>>, ai: typeof web, hub: typeof web, tests: Stored[] = [], asked: [string, Any][] = [], slow = 0, slowClaim = 0;
 const files = '{"storageId":"f1"}', people = personas.filter((p) => p.need === "none");
 const uuidOf = (n: number) => `0D9F2C4E-1111-4222-8333-00000000000${n}`;
 /** A test in line, of one visitor. */
-function queue(n: number) {
-  const model = "claude-opus-5-5", run = newRun(uuidOf(n), { url: `${web.base}/`, mode: "blind", task: "", devices: "desktop", personas: people.slice(0, 1), signedIn: false, spendLimit: 5, visitorModel: model, reportModel: model, parallelVisitors: 1 } as never);
-  tests.push({ uuid: run.id, lease: "", body: JSON.stringify({ ...run, visits: [] }), status: "queued", visits: new Map(), broke: 0, back: [] });
+function queue(n: number, url = `${web.base}/`, pass?: unknown) {
+  const model = "claude-opus-5-5", run = newRun(uuidOf(n), { url, mode: "blind", task: "", devices: "desktop", personas: people.slice(0, 1), signedIn: false, spendLimit: 5, visitorModel: model, reportModel: model, parallelVisitors: 1 } as never);
+  tests.push({ pass, uuid: run.id, lease: "", body: JSON.stringify({ ...run, visits: [] }), status: "queued", visits: new Map(), broke: 0, back: [] });
 }
 const mine = (a: Any) => { const t = tests.find((x) => x.lease && x.lease === (a.lease ?? a.by?.lease)); if (!t) throw Object.assign(new Error("Another runner has this test."), { code: "lost_lease" }); return t; };
 const table: Record<string, (a: Any) => unknown> = {
-  "runs.claim": () => { const t = tests.find((x) => x.status === "queued"); if (!t) return null; Object.assign(t, { status: "running", lease: `lease-${t.uuid.at(-1)}-${asked.length}` }); return { lease: t.lease, uuid: t.uuid, body: t.body, visits: [...t.visits].map(([visit, body]) => ({ visit, body })), command: null, previous: null, leanings: [], signIn: JSON.stringify({ cookies: [{ name: "kept", value: "private-cookie", domain: "elsewhere.example", path: "/", expires: -1, httpOnly: false, secure: false, sameSite: "Lax" }], origins: [] }) }; },
+  "runs.claim": () => { const t = tests.find((x) => x.status === "queued"); if (!t) return null; Object.assign(t, { status: "running", lease: `lease-${t.uuid.at(-1)}-${asked.length}` }); return { lease: t.lease, uuid: t.uuid, body: t.body, visits: [...t.visits].map(([visit, body]) => ({ visit, body })), command: null, previous: null, leanings: [], pass: t.pass ?? null, signIn: JSON.stringify({ cookies: [{ name: "kept", value: "private-cookie", domain: "elsewhere.example", path: "/", expires: -1, httpOnly: false, secure: false, sameSite: "Lax" }], origins: [] }) }; },
   "runs.beat": (a) => { mine(a); return { command: null, limit: 1e7, charged: 0 }; },
   "runs.save": (a) => { const t = mine(a); if (a.body) t.body = a.body; if (a.status) t.status = a.status; for (const v of a.visits) t.visits.set(v.visit, v.body); return { updatedAt: 0, deleted: false }; },
   "runs.letGo": (a) => { const t = mine(a); Object.assign(t, { status: a.paused ? "paused" : "waiting", lease: "" }); t.back.push(a.paused); return null; },
@@ -77,6 +79,27 @@ describe("a test in a process of its own", () => {
     expect([new Set(children.map((x) => x.pid)).size, doors.inside, errors.reportError.mock.calls.length]).toEqual([2, 0, 0]);
     // Each ended by itself, with nothing wrong.
     expect(children.map((x) => [x.exitCode, x.signalCode])).toEqual([[0, null], [0, null]]);
+  });
+  test("its visits are signed there, and carry the team’s key to its own website, and no browser is ever given either", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "climbos-crew-")), signs = newKey(), shop = await secure((r) => site(r as never)), key = { "x-climbos-access": "b25seS1mb3I" }, has = (r: Asked) => r.headers["x-climbos-access"] === key["x-climbos-access"];
+    Object.assign(process.env, { NODE_EXTRA_CA_CERTS: certificateIn(folder), WEB_BOT_AUTH_KEY: signs });
+    try {
+      for (const pass of [{ host: shop.host, headers: key }, undefined]) {
+        tests = []; shop.seen.length = 0; queue(1, `${shop.base}/`, pass);
+        const c = crew(); await c.look();
+        const child = children.at(-1)!;
+        await until(() => under(child.pid!).some((p) => /webkit/i.test(p.command)));
+        // Everything of every process it started, with what stands in their environments.
+        const started = under(child.pid!).slice(1), environments = execFileSync("ps", ["eww", "-p", started.map((p) => p.pid).join(",")], { maxBuffer: 50_000_000 }).toString();
+        expect(environments).toContain("CLIMBOS_TEST="); expect(environments).not.toContain(signs); expect(environments).not.toContain("WEB_BOT_AUTH_KEY"); expect(environments).not.toContain(key["x-climbos-access"]);
+        await until(() => c.busy === 0); await c.idle();
+        expect([tests[0]!.status, tests[0]!.visits.size]).toEqual(["finished", 1]);
+        // The visitor pressed a link, so these are more than the checks before the visit.
+        expect(shop.to("/pricing").length).toBeGreaterThan(1);
+        if (pass) expect(shop.seen.filter((r) => !has(r)).map((r) => r.path)).toEqual([]); else expect(shop.seen.filter((r) => !r.headers["signature-agent"]?.includes("https://climbos.app") || !r.headers.signature).map((r) => r.path)).toEqual([]);
+        expect(shop.seen.some((r) => pass ? "signature" in r.headers : has(r))).toBe(false);
+      }
+    } finally { shop.close(); delete process.env.NODE_EXTRA_CA_CERTS; delete process.env.WEB_BOT_AUTH_KEY; rmSync(folder, { recursive: true }); }
   });
   test("one that is killed ends its own test alone: told once, with its browsers gone and its place free", async () => {
     queue(1); queue(2); slow = 1500;

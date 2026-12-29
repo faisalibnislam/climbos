@@ -39,7 +39,8 @@ export const list = internalQuery({
   handler: async (ctx, args) => {
     const { team } = await member(ctx, args.token, args.team, "admin");
     const keys = await ctx.db.query("apiKeys").withIndex("by_team", (q) => q.eq("team", team._id)).take(50);
-    const grants = (await ctx.db.query("oauthGrants").withIndex("by_team", (q) => q.eq("team", team._id)).order("desc").take(500)).filter((g) => g.kind === "refresh" && !g.used && g.expiresAt > Date.now());
+    // Only those that still work: an app that renews its access every hour leaves many used ones behind.
+    const grants = await ctx.db.query("oauthGrants").withIndex("by_live", (q) => q.eq("team", team._id).eq("kind", "refresh").eq("used", undefined).gt("expiresAt", Date.now())).order("desc").take(500);
     const apps = await Promise.all(grants.map(async (g) => ({
       family: g.family, at: g.createdAt, person: (await ctx.db.get(g.user))?.name ?? "",
       name: (await ctx.db.query("oauthClients").withIndex("by_client", (q) => q.eq("client", g.client)).unique())?.name ?? "An app",

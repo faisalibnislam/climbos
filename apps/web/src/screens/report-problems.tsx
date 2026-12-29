@@ -1,7 +1,7 @@
 "use client";
 // The Problems tab of a report, laid out like a mail app: every problem in a list, and the chosen one with its fix and its proof beside it.
 import { useEffect, useMemo, useState } from "react";
-import { byParts, completed, countedIn, inParts, lookedAt, partName, partsOf, reportWords, title, unmet, unsureNote, why, type DeadLink, type Finding, type Run, type Severity } from "@climbos/engine";
+import { byParts, completed, countedIn, FAULTS, hintFor, inParts, lookedAt, partName, partsOf, reportWords, title, unmet, unsureNote, why, toldFaults, type Check, type DeadLink, type Finding, type Run, type Severity } from "@climbos/engine";
 import { useData } from "@/lib/call";
 import { filedAs } from "@/lib/called";
 import { findingsCsv, groupFindings, type By } from "@/lib/findings";
@@ -17,6 +17,7 @@ import { usePref } from "./project-bits";
 import { Follow, severity } from "./problems";
 import { TabCharts, Unsure, type Go } from "./report";
 import { Board, saveCsv } from "./report-findings-extra";
+import { FixWhere } from "./report-technical-extra";
 import { SeenFor, SeenNote } from "./seen-tag";
 import { StepPicture } from "./test";
 import { UsefulVote } from "./useful-vote";
@@ -62,7 +63,7 @@ function Detail({ run, id, finding: f, go }: { run: Run; id: string; finding: Fi
 const RANKS: Severity[] = ["critical", "high", "medium", "low"], BY: Record<By, string> = { rank: "Worst first", page: "By page", area: "By area", severity: "By severity" };
 const PART: Record<string, IconName> = { "what-stops-people-buying": "hand", "promised-and-found": "code-compare" };
 /** What can be chosen in the list: a problem, one that couldn't be confirmed, or a chart about what holds people back. */
-type Entry = { id: string; finding?: Finding; unsure?: boolean; name: string };
+type Entry = { id: string; finding?: Finding; unsure?: boolean; check?: Check; name: string };
 const DEAD = "dead-links";
 const deadTitle = (n: number) => (n === 1 ? "1 link leads nowhere" : `${n} links lead nowhere`);
 /** Links the study tried itself. They are here whether or not a visitor pressed one. */
@@ -74,16 +75,30 @@ export function DeadLinks({ links }: { links: DeadLink[] }) {
     </article>
   );
 }
+const faultName = (c: Check) => FAULTS[c.id] ?? c.title;
+/** A small fault climbOS measured itself, such as a picture that doesn't load. Here whether or not a visitor said a word about it. */
+export function Fault({ check: c }: { check: Check }) {
+  const hint = hintFor(c);
+  return (
+    <article className="flex max-w-[72ch] flex-col gap-4"><LetterTitle>{faultName(c)}</LetterTitle>
+      <p className="text-pretty">{c.detail}</p>
+      {(c.places?.length ?? 0) > 0 && c.examples.length > 0 && <ul className="flex flex-col gap-1 text-fg-2">{c.examples.slice(0, 6).map((x) => <li key={x} className="break-words">{x}</li>)}</ul>}
+      {hint && <div className="flex flex-col gap-1"><h3 className="font-semibold">What to change</h3><p className="text-fg-2">{hint.fix}</p></div>}
+      <FixWhere check={c} />
+      <p className="text-meta text-fg-2">Measured by climbOS. It doesn’t count toward the grade.</p>
+    </article>
+  );
+}
 export const inkOf = { red: "text-red", amber: "text-amber", gray: "text-fg-2" } as const;
 /** The charts of this tab by name, from the engine's own headings. */
 const partsIn = (html: string) => [...html.matchAll(/<section id="([\w-]+)"[^>]*><h2>(.*?)<\/h2>/g)].map((m) => ({ id: m[1]!, name: m[2]!.replace(/<[^>]+>/g, "") }));
 
 export function ProblemsTab({ run, id, html, go }: { run: Run; id: string; /** What stops people buying, and what was promised and found. */ html: string; go: Go }) {
-  const all = useMemo(() => run.analysis?.findings ?? [], [run]), unsure = useMemo(() => run.analysis?.unsure ?? [], [run]), charts = useMemo(() => partsIn(html), [html]), n = completed(run).length, w = wordsOf(run.setup), failed = run.audit?.checks.filter((c) => c.result === "fail").length ?? 0, dead = run.audit?.dead ?? [];
+  const all = useMemo(() => run.analysis?.findings ?? [], [run]), unsure = useMemo(() => run.analysis?.unsure ?? [], [run]), charts = useMemo(() => partsIn(html), [html]), n = completed(run).length, w = wordsOf(run.setup), failed = run.audit?.checks.filter((c) => c.result === "fail").length ?? 0, dead = run.audit?.dead ?? [], faults = useMemo(() => toldFaults(run.audit?.checks ?? [], (run.analysis?.findings ?? []).map((f) => f.check)), [run]);
   const [by, setBy] = usePref<By>("climbos.findings.by", "rank"), [only, setOnly] = useState<Severity | null>(null), [board, setBoard] = useState(false);
   const { team } = useApp(), host = useRunHost(run), { data: problems } = useData("problems.list", host ? { team, host } : null), { data: t } = useData("teams.get", { team });
   const groups = useMemo(() => groupFindings(run, all.filter((f) => !only || f.severity === only), by), [run, all, only, by]), levels = RANKS.filter((s) => all.some((f) => f.severity === s));
-  const entries: Entry[] = [...groups.flatMap((g) => g.findings.map((f) => ({ id: f.id, finding: f, name: f.title }))), ...unsure.map((f) => ({ id: f.id, finding: f, unsure: true, name: f.title })), ...(dead.length ? [{ id: DEAD, name: deadTitle(dead.length) }] : []), ...charts];
+  const entries: Entry[] = [...groups.flatMap((g) => g.findings.map((f) => ({ id: f.id, finding: f, name: f.title }))), ...unsure.map((f) => ({ id: f.id, finding: f, unsure: true, name: f.title })), ...faults.map((c) => ({ id: `check-${c.id}`, check: c, name: faultName(c) })), ...(dead.length ? [{ id: DEAD, name: deadTitle(dead.length) }] : []), ...charts];
   const found = entries.filter((e) => e.finding && !e.unsure).length;
   // A link to a problem leaves the board, and a filter that would hide it.
   useEffect(() => { const hear = () => { const f = letterAsked(); if (f) { setBoard(false); setOnly((o) => (o && all.find((x) => x.id === f)?.severity !== o ? null : o)); } }; addEventListener("hashchange", hear); return () => removeEventListener("hashchange", hear); }, [all]);
@@ -92,7 +107,7 @@ export function ProblemsTab({ run, id, html, go }: { run: Run; id: string; /** W
   if (!all.length) return (
     <div data-report data-selectable className="relative min-h-0 flex-1 overflow-y-auto"><div className={cx("mx-auto flex w-full flex-col gap-8 pb-28 pt-6", PADDED_FRAME)}><SeenNote run={run} />
       {unmet(run) ? <Empty icon="circle-question" title="Nobody opened your website" text="So there is nothing to go by here. Why they went elsewhere is under Summary." /> : <Empty icon="circle-check" title="No problems stood out" text={`${w.Many} ${countedIn(run) ? "had no trouble with it" : `got ${byParts(run) ? "through it" : "around"} without trouble`}.`} />}
-      {dead.length > 0 && <DeadLinks links={dead} />}<Unsure run={run} id={id} />{html && <TabCharts html={html} />}
+      {dead.length > 0 && <DeadLinks links={dead} />}{faults.map((c) => <Fault key={c.id} check={c} />)}<Unsure run={run} id={id} />{html && <TabCharts html={html} />}
     </div></div>
   );
   if (board) return (
@@ -103,7 +118,7 @@ export function ProblemsTab({ run, id, html, go }: { run: Run; id: string; /** W
   );
 
   return (
-    <Mail label="Problems" entries={entries} where={(e, at) => (at < found ? `${at + 1} of ${found}` : e.unsure ? "Check with people" : "Also found")}
+    <Mail label="Problems" entries={entries} where={(e, at) => (at < found ? `${at + 1} of ${found}` : e.unsure ? "Check with people" : e.check ? "Measured" : "Also found")}
       tools={(e) => e.finding && <><UsefulVote key={e.id} uuid={id} finding={e.id} />{!e.unsure && <CommentButton anchor={{ kind: "finding", key: e.id }} />}</>}
       head={<>
         <Menu align="start" trigger={<Button kind="ghost" size="small" aria-label={`${only ? title("severity", only) : BY[by]}, order and filter`}>{only ? title("severity", only) : BY[by]}<Icon name="chevron-down" size={9} className="text-fg-3" /></Button>} items={[...(Object.keys(BY) as By[]).map((b) => ({ title: b === "page" && byParts(run) ? "By part" : BY[b], on: by === b, onClick: () => setBy(b) })), ...(levels.length > 1 ? [null, { title: "Every severity", on: !only, onClick: () => setOnly(null) }, ...levels.map((s) => ({ title: `Only ${title("severity", s).toLowerCase()}`, on: only === s, onClick: () => setOnly(s) }))] : [])]} />
@@ -112,6 +127,7 @@ export function ProblemsTab({ run, id, html, go }: { run: Run; id: string; /** W
       list={(row, heading) => <>
         {groups.map((g) => <section key={g.name || "all"}>{g.name && heading(g.name, g.findings.length)}<ul>{g.findings.map((f) => row({ id: f.id, name: f.title }, <LetterRow fact={<Severe level={f.severity} />} side={`${f.visitors.length} of ${n}`} title={f.title} text={f.detail} />, f.id))}</ul></section>)}
         {unsure.length > 0 && <section>{heading("Check with people", unsure.length)}<ul>{unsure.map((f) => row({ id: f.id, name: f.title }, <><span className="line-clamp-2 break-words font-semibold">{f.title}</span><span className="mt-0.5 line-clamp-2 break-words text-meta text-fg-2">{f.detail}</span></>, f.id))}</ul></section>}
+        {faults.length > 0 && <section>{heading("Measured", faults.length)}<ul>{faults.map((c) => row({ id: `check-${c.id}`, name: faultName(c) }, <LetterRow fact={<span className={cx("flex items-center gap-1.5", c.result === "fail" ? "text-red" : "text-amber")}><Icon name={c.result === "fail" ? "circle-xmark" : "circle-exclamation"} size={12} />{c.result === "fail" ? "Problem" : "Could be better"}</span>} side="" title={faultName(c)} text={c.detail} />, `check-${c.id}`))}</ul></section>}
         {(charts.length > 0 || failed > 0 || dead.length > 0) && <section>{heading("Also found")}<ul>
           {dead.length > 0 && row({ id: DEAD, name: deadTitle(dead.length) }, <span className="flex items-center gap-2.5 font-medium"><Icon name="triangle-exclamation" size={14} className="text-fg-2" />{deadTitle(dead.length)}</span>)}
           {charts.map((c) => row(c, <span className="flex items-center gap-2.5 font-medium"><Icon name={PART[c.id] ?? "circle-info"} size={14} className="text-fg-2" /><span dangerouslySetInnerHTML={{ __html: c.name }} /></span>))}
@@ -120,6 +136,7 @@ export function ProblemsTab({ run, id, html, go }: { run: Run; id: string; /** W
       </>}
       foot={<><SeenNote run={run} /><p>A problem only one {w.one} hit can still be real.</p></>}>
       {(e) => e.unsure ? <article className="flex max-w-[72ch] flex-col gap-3"><LetterTitle>{e.finding!.title}</LetterTitle><p className="text-fg-2">{unsureNote(run)}</p><p className="text-pretty">{e.finding!.detail}</p>{e.finding!.shownWhy && <p className="text-meta text-fg-2">{e.finding!.shownWhy}</p>}</article>
+        : e.check ? <Fault check={e.check} />
         : e.id === DEAD ? <DeadLinks links={dead} />
         : e.finding ? <div className="max-w-[760px]"><Detail run={run} id={id} finding={e.finding} go={go} /></div>
         : <div className="one-part"><style>{`.one-part .rf>section:not(#${e.id}){display:none}.one-part .rf .rf-block{margin-top:0;padding:0;background:none}`}</style><TabCharts html={html} /></div>}

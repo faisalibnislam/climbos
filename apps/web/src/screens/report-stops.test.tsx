@@ -5,14 +5,14 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { sampleStops } from "../../../../packages/engine/test/stops-reports.ts";
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", async () => { const { useSyncExternalStore } = await import("react"); const now = (l: () => void) => { addEventListener("moved", l); return () => removeEventListener("moved", l); }; return { useRouter: () => ({ push: () => {}, replace: () => {} }), usePathname: () => "/app/tests/me", useSearchParams: () => new URLSearchParams(useSyncExternalStore(now, () => location.search)) }; });
-const { draw, clear } = await import("./dom.fixture"), { server, Team } = await import("./audit.fixture");
+const { arrived, draw, clear } = await import("./dom.fixture"), { server, Team } = await import("./audit.fixture");
 const { Report } = await import("./report"), { CompareTab } = await import("./compare-extra"), { summaryOf } = await import("@/server/tests");
 type Run = import("@climbos/engine").Run; type Stored = import("./test").Stored;
 for (const how of ["pushState", "replaceState"] as const) { const real = history[how].bind(history); history[how] = (...a) => { real(...a); dispatchEvent(new Event("moved")); }; }
 
 const { now, before } = sampleStops();
 const info = { uuid: "me", host: "tidemill.example", status: "finished", pause: null, stage: null, place: "cloud", pair: null, side: 0, relation: null, subject: null, title: null, audience: null, kind: "full", study: null, watch: null, schedule: null, retest: null, retestOf: null, date: 9e12, updatedAt: Date.now(), done: 8, visitors: 8, charged: 4_800_000, limit: 20_000_000, cost: null } as unknown as Stored;
-const report = async (r: Run, search = "") => { history.replaceState(null, "", `/app/tests/me${search}`); await draw(<Team><Report run={r} info={info} testAgain={() => {}} testFully={() => {}} /></Team>); await act(async () => {}); };
+const report = async (r: Run, search = "") => { history.replaceState(null, "", `/app/tests/me${search}`); await draw(<Team><Report run={r} info={info} testAgain={() => {}} testFully={() => {}} /></Team>); await act(async () => {}); await arrived(); };
 const shown = () => { const page = document.body.cloneNode(true) as HTMLElement; page.querySelectorAll("style").forEach((s) => s.remove()); return page.textContent.replace(/\s+/g, " "); };
 beforeEach(() => { server.asked = []; server.answer = () => null; localStorage.clear(); });
 afterEach(clear);
@@ -40,4 +40,12 @@ test("programs read the counted reasons and promises, and not how the writer sor
   expect(s.promises).toMatchObject({ kept: 4, broken: 2 });
   expect(s.analysis).not.toHaveProperty("stops");
   expect(s.analysis.headline).toBe(now.analysis!.headline);
+});
+test("faults climbOS measured itself stand among the problems with their place and their fix, and an older report has none", async () => {
+  const check = (id: string, title: string, result: "fail" | "warning" | "pass", weight = 0) => ({ id, area: "design", title, result, detail: `${title}: seen.`, examples: ["leaf.png"], weight, places: [{ page: "https://tidemill.example/", selector: "#leaf", snippet: "<img id=leaf>" }] }) as never;
+  const some = { ...now, audit: { ...now.audit!, checks: [check("year", "The year in the footer", "warning"), check("pictures", "Pictures that load", "fail"), check("stretched", "Pictures in their own shape", "warning"), check("sound", "Sound that starts by itself", "pass")] } };
+  await report(some, "?tab=findings#check-pictures");
+  for (const t of ["Measured2", "Pictures don’t load", "The footer shows an old year", "What to change", "Upload the picture again", "#leaf", "It doesn’t count toward the grade."]) expect(shown()).toContain(t);
+  for (const t of ["Sound starts by itself", "Pictures in their own shape"]) expect(shown()).not.toContain(t);
+  await clear(); await report({ ...now, audit: { ...now.audit!, checks: [] } }, "?tab=findings"); expect(shown()).not.toContain("What to change: "); expect(document.querySelector("[data-entry^='check-']")).toBeNull();
 });

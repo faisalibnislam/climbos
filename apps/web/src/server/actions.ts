@@ -37,6 +37,7 @@ import { socialOptions, socialVersions } from "./rewrite-social";
 import { looseFindings, MATCH_LABEL, matchFindings } from "./match";
 import { chatTool, queue as queueJob, queueAssistant, readNotes, rewrittenBy } from "./chat-jobs";
 import { type Act, actIn, closeWindow, keepWindow, lookAt, openWindow } from "./window";
+import { readBy } from "./look";
 import { begin as beginAudit } from "./intake";
 import { draftFor } from "./brief";
 import { askingCost, askOne, reviewAgain, reviewCost, startReview, type StartReview } from "./critics";
@@ -51,6 +52,7 @@ export const direct = [
   "studies.get", "studies.ofHost", "studies.setWeight", "shares.createStudy", "shares.removeStudy", "shares.ofStudy",
   "schedules.list", "schedules.change", "schedules.remove", "watches.list", "watches.tests", "topUp.set", "topUp.stop", "topUp.again",
   "problems.list", "problems.ofReport", "problems.mark", "problems.join", "problems.separate", "problems.assign", "afterwards.questions", "afterwards.languages", "fixes.connect", "fixes.disconnect", "fixes.of",
+  "passes.get", "passes.setShopify", "passes.make", "passes.remove",
   "signIns.list", "signIns.remove", "shares.create", "shares.remove", "shares.of", "shares.listed", "intake.create", "intake.change", "intake.renew", "intake.remove", "intake.list", "intake.asks", "intake.refuse", "intake.forget", "doors.list", "doors.setAll", "doors.setTeam", "keys.create", "keys.remove", "keys.list", "keys.client", "keys.approve", "keys.disconnect", "hooks.add", "hooks.remove", "hooks.list",
   "models.get", "models.set", "models.account", "models.removeKey", "models.setMonthLimit", "models.setLiveView", "models.setSignUp", "models.listenAccount", "models.removeListenKey", "models.setListen", "admin.payFor", "models.setForTeam", "admin.overview", "admin.totals", "admin.daily", "admin.health", "admin.tests", "admin.activity", "admin.critics", "models.pricing", "models.setProfit", "models.setBills", "admin.page", "admin.team", "admin.needs", "admin.dealtWith", "admin.search", "admin.allowCustomKey", "admin.allowFixes", "admin.grant", "admin.suspend", "admin.resetSecond", "admin.invite", "admin.invites", "requests.list", "requests.remove", "admin.teams", "admin.resendInvite", "admin.cancelInvite", "chats.list", "chats.remove",
   "admin.deleteTeam",
@@ -59,8 +61,8 @@ export const direct = [
   "checks.history", "shares.setParts", "shares.setNames",
   "savedSearches.list", "savedSearches.save", "savedSearches.change", "savedSearches.remove", "savedSearches.results",
   "channels.list", "channels.add", "channels.change", "channels.remove", "channels.test",
-  "votes.set", "votes.mine", "briefs.get", "briefs.list", "briefs.type", "briefs.settle", "briefs.hear", "briefs.settleHeard", "reviews.list", "reviews.todo", "reviews.get", "reviews.mark", "reviews.rate", "reviews.rename", "reviews.remove", "reviews.removeSite", "reviews.share", "ownCritics.list", "ownCritics.save", "ownCritics.remove",
-  "desk.list", "desk.get", "desk.rename", "desk.remove", "desk.removeSite", "desk.share", "desk.choose",
+  "votes.set", "votes.mine", "briefs.get", "briefs.list", "briefs.type", "briefs.settle", "briefs.hear", "briefs.settleHeard", "briefs.halt", "reviews.list", "reviews.todo", "reviews.get", "reviews.mark", "reviews.rate", "reviews.rename", "reviews.remove", "reviews.removeSite", "reviews.share", "reviews.halt", "ownCritics.list", "ownCritics.save", "ownCritics.remove",
+  "desk.list", "desk.get", "desk.rename", "desk.remove", "desk.removeSite", "desk.share", "desk.choose", "desk.halt",
   "outcomes.add", "outcomes.remove", "outcomes.forRun", "outcomes.score", "outcomes.byType", "outcomes.models", "assets.mayTest", "assets.setMayTest", "assets.uploadUrl", "assets.add", "assets.drop", "localMcp.status", "localMcp.list", "localMcp.cancel", "localMcp.seen", "localMcp.adminOf", "localMcp.adminSet",
   "panels.ofHost", "panels.retire", "panels.previous",
   // connections.finish is called by the server alone, when a provider sends the person back.
@@ -134,6 +136,8 @@ const readsOn = (p: OnMac): OnMac => ({ macReads: p.macReads === true, macBattle
 
 /** Who plays the versions of "Fix and test again", when the person chose a chat app on their Mac, and what its app said it plays. */
 type OnThisMac = { chat?: string | null; macEmails?: boolean; macAds?: boolean; macSocial?: boolean; macMore?: boolean; macDocs?: boolean; macScreenReader?: boolean };
+/** The chat app that does work besides tests, as the page names it. The backend looks whether this person may use one here. */
+const byChat = (chat: unknown): { chat?: string } => (typeof chat === "string" && chat.trim() ? { chat: chat.trim().slice(0, 40) } : {});
 const playedBy = (p: OnThisMac) => (p.chat ? { chat: String(p.chat).slice(0, 40), macEmails: p.macEmails === true, macAds: p.macAds === true, macSocial: p.macSocial === true, macMore: p.macMore === true, macDocs: p.macDocs === true, macScreenReader: p.macScreenReader === true } : {});
 
 /** What is asked for in "Suggested for this test". */
@@ -145,15 +149,17 @@ function askedOf(p: SuggestAsk): SuggestAsk {
 
 export const custom = {
   /** Marketing critics, a tool of its own: starts a review, goes on with one that stopped, and says what one takes, where 1 is 100 credits. */
-  "critics.start": async (a: Ask, p: StartReview) => await startReview(signedIn(a), p),
-  "critics.again": async (a: Ask, p: { team: StartReview["team"]; uuid: string; without?: boolean }) => { await reviewAgain(signedIn(a), p); },
+  "critics.start": async (a: Ask, p: StartReview) => await startReview(signedIn(a), { ...p, chat: undefined, ...byChat(p.chat) }),
+  /** `chat` and `credit` as for a desk tool. */
+  "critics.again": async (a: Ask, p: { team: StartReview["team"]; uuid: string; without?: boolean; chat?: string; credit?: boolean }) => { await reviewAgain(signedIn(a), { team: p.team, uuid: p.uuid, without: p.without === true, ...byChat(p.chat), ...(p.credit === true ? { credit: true } : {}) }); },
   /** The desk tools: starts one, goes on with one that stopped, and says what one takes, where 1 is 100 credits. */
-  "desk.start": async (a: Ask, p: Omit<StartWork, "strict">) => await startWork(signedIn(a), { team: p.team, uuid: p.uuid, tool: p.tool, ask: p.ask, ...(p.project ? { project: p.project } : {}), ...(p.brief === false ? { brief: false } : {}) }),
-  "desk.again": async (a: Ask, p: { team: StartWork["team"]; uuid: string }) => { await workAgain(signedIn(a), p); },
+  "desk.start": async (a: Ask, p: Omit<StartWork, "strict">) => await startWork(signedIn(a), { team: p.team, uuid: p.uuid, tool: p.tool, ask: p.ask, ...(p.project ? { project: p.project } : {}), ...(p.brief === false ? { brief: false } : {}), ...byChat(p.chat) }),
+  /** `chat` has it done by a chat app on this Mac, and `credit` says the person chose climbOS for what a chat app was doing. */
+  "desk.again": async (a: Ask, p: { team: StartWork["team"]; uuid: string; chat?: string; credit?: boolean }) => { await workAgain(signedIn(a), { team: p.team, uuid: p.uuid, ...byChat(p.chat), ...(p.credit === true ? { credit: true } : {}) }); },
   "desk.cost": async (a: Ask, p: { team: StartWork["team"]; tool: unknown; letters: number }) => await workCost(signedIn(a), p),
   /** The business brief of a project, drafted from its website. Without `go`: what that would take. */
-  "briefs.draft": async (a: Ask, p: { team: StartReview["team"]; host: string; go: boolean }) => await draftFor(signedIn(a), { team: p.team, host: String(p.host), go: p.go === true }),
-  "critics.ask": async (a: Ask, p: Parameters<typeof askOne>[1]) => await askOne(signedIn(a), p),
+  "briefs.draft": async (a: Ask, p: { team: StartReview["team"]; host: string; go: boolean; /** A chat app on this Mac writes it. */ chat?: string }) => await draftFor(signedIn(a), { team: p.team, host: String(p.host), go: p.go === true, ...byChat(p.chat) }),
+  "critics.ask": async (a: Ask, p: Parameters<typeof askOne>[1]) => await askOne(signedIn(a), { ...p, chat: undefined, ...byChat(p.chat) }),
   "critics.askCost": async (a: Ask, p: Parameters<typeof askingCost>[1]) => await askingCost(signedIn(a), p),
   "critics.cost": async (a: Ask, p: Parameters<typeof reviewCost>[1]) => await reviewCost(signedIn(a), p),
   /** The team, with what tests take in credits. Which models play is said only to a team that may choose them, and what anything costs at Anthropic to nobody. */
@@ -361,6 +367,13 @@ export const custom = {
     const token = signedIn(a), which = { token, team: p.team, uuid: String(p.uuid) }, /* A task is read outside the team, by whoever sees that repository or project. */ run = withoutRivals(assemble(await cloud("runs.get", which))), finding = run.analysis?.findings.find((f) => f.id === p.finding);
     if (!finding) throw new CloudError("not_found", "That finding doesn’t exist.");
     return await cloud("fixes.send", { ...which, finding: finding.id, tracker: p.tracker as Args<"web", "fixes.send">["tracker"], title: fixTitle(finding), markdown: fixTask(run, finding, `${site()}/app/tests/${which.uuid}?tab=findings`) });
+  },
+  // Opens the front page once with the key the team set for it. The key itself goes from the cloud to the runner and never comes by here.
+  "passes.check": async (a: Ask, p: { team: Team; host: string }): Promise<{ got: boolean; why?: string }> => {
+    const which = { token: signedIn(a), team: p.team, host: String(p.host) }, { url } = await cloud("passes.beginCheck", which);
+    const found = await readBy<{ got: boolean; why?: string }>({ url, team: p.team, enters: true }, "The website couldn’t be checked. Try again in a minute.");
+    await cloud("passes.tried", { ...which, got: found.got });
+    return found;
   },
   "window.open": async (a: Ask, p: { team: Team; url: string }) => await openWindow(signedIn(a), p.team, String(p.url)),
   "window.act": async (a: Ask, p: { id: string; acts: Act[] }) => await actIn(signedIn(a), String(p.id), p.acts),

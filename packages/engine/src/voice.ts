@@ -3,11 +3,13 @@
 import type { BriefId } from "./brief-parts.ts";
 import { figuresIn } from "./brief.ts";
 import type { Brain } from "./claude.ts";
+import { columnsOf } from "./columns.ts";
 import { askedOf, framed, inMaterial, unfit } from "./critics.ts";
 import { escapeHtml as e, plural } from "./figures.ts";
+import { cutText } from "./post.ts";
 import { framedPage, pageDay, pageFirst, pagePart, type PageOptions } from "./page-frame.ts";
 import { array, integer, object, string, type Schema } from "./schema.ts";
-import { type Removed, scrubSupport } from "./scrub.ts";
+import { type Removed, removedLine, scrubSupport } from "./scrub.ts";
 import { textBlock } from "./visitor.ts";
 
 export type VoiceSource = "reviews" | "survey" | "support" | "calls" | "mixed";
@@ -23,11 +25,7 @@ export const FEW_VOICES = 20;
 
 // From a pile of text to numbered voices
 
-export type VoiceSplit = { voices: string[]; /** What told one voice from the next. */ by: "rows" | "blocks" | "lines" };
-/** Names of columns that say who wrote and when, and nothing about what they think. */
-const WHO = /^(?:(?:first|last|full|customer|user|reviewer|author|your)?[ _-]*name|e-?mail(?:[ _-]?address)?|(?:tele)?phone(?:[ _-]?number)?|mobile|address|street|city|zip(?:[ _-]?code)?|postcode|ip(?:[ _-]?address)?|customer|user(?:name)?|reviewer|author|contact|(?:.*[ _-])?id|#|no\.?|date|time|timestamp|(?:created|updated|submitted|started|completed)\b.*|url|link|order(?:[ _-]?(?:number|no\.?))?)$/i;
-const WHAT = /^(?:reviews?|review[ _-](?:text|title|body)|comments?|feedback|text|messages?|body|content|answers?|responses?|notes?|description|rating|stars|score|nps|title|subject|likes?|dislikes?|pros|cons|language|product)$/i;
-const isHead = (cell: string) => cell.length <= 200 && (WHO.test(cell) || WHAT.test(cell) || /\?$/.test(cell));
+export type VoiceSplit = { voices: string[]; /** What told one voice from the next. */ by: "rows" | "blocks" | "lines"; /** Columns of a table that say who wrote or when, by their headings. They aren't read. */ columns?: string[] };
 /** The rows of a table whose cells are parted by `mark`. A cell in quotes may hold the mark, a new line and quotes of its own. */
 function rowsOf(text: string, mark: string): string[][] {
   const rows: string[][] = [];
@@ -46,21 +44,20 @@ function rowsOf(text: string, mark: string): string[][] {
 }
 const says = (t: string) => /[\p{L}\p{N}]/u.test(t);
 /** The text as a table, or null when it is none. `sure`: it comes from a file of that kind. Pasted text has to begin with names of columns. */
-function table(text: string, sure: boolean): string[] | null {
+function table(text: string, sure: boolean): { voices: string[]; columns: string[] } | null {
   const tries = [",", ";", "\t"].map((m) => rowsOf(text, m)).map((rows) => ({ rows, wide: rows[0]?.length ?? 0 })).filter(({ rows, wide }) => wide > 1 && rows.filter((r) => r.length === wide).length >= rows.length * 0.8).sort((a, b) => b.wide - a.wide);
   // One column: a comma in it is a comma.
-  const rows = tries[0]?.rows ?? (sure ? rowsOf(text, "\0") : []), head = rows[0]?.some(isHead) ? rows[0] : null;
-  if (rows.length < 2 && !sure) return null;
-  if (!sure && !(tries.length && head && head.every((h) => h.length <= 200))) return null;
-  if (!head) return rows.map((r) => { const sentences = r.filter((c) => c.split(/\s+/).length > 2); return (sentences.length ? sentences : r).join("\n"); });
-  const told = head.flatMap((h, i) => (WHO.test(h) ? [] : [i])), kept = told.length ? told : head.map((_, i) => i);
+  const all = tries[0]?.rows ?? (sure ? rowsOf(text, "\0") : []);
+  if (!sure && (all.length < 2 || !tries.length)) return null;
+  const { head, rows, kept, out } = columnsOf(all, sure);
+  if (!head) return sure ? { columns: out, voices: rows.map((r) => { const its = kept.map((i) => r[i] ?? ""), sentences = its.filter((c) => c.split(/\s+/).length > 2); return (sentences.length ? sentences : its).filter(Boolean).join("\n"); }) } : null;
   // In brackets: with a colon behind it, the cleaner would take the name of a column for somebody who speaks.
-  return rows.slice(1).map((r) => (kept.length === 1 ? r[kept[0]!] ?? "" : kept.flatMap((i) => (r[i] ? [`(${head[i] || "Answer"}) ${r[i]}`] : [])).join("\n")));
+  return { columns: out, voices: rows.map((r) => (kept.length === 1 ? r[kept[0]!] ?? "" : kept.flatMap((i) => (r[i] ? [`(${head[i] || "Answer"}) ${r[i]}`] : [])).join("\n"))) };
 }
 /** One voice after another: the rows of a table, else the blocks between empty lines, else the lines. */
 export function splitVoices(given: string, isTable = false): VoiceSplit {
   const text = given.replace(/^\ufeff/, "").replace(/\r\n?/g, "\n").replaceAll("\0", ""), rows = table(text, isTable), whole = (all: string[]) => all.map((v) => v.trim()).filter(says);
-  if (rows) return { by: "rows", voices: whole(rows) };
+  if (rows) return { by: "rows", voices: whole(rows.voices), ...(rows.columns.length ? { columns: rows.columns } : {}) };
   const blocks = whole(text.split(/\n[^\S\n]*\n\s*/));
   return blocks.length > 1 ? { by: "blocks", voices: blocks } : { by: "lines", voices: whole(text.split("\n").map((l) => l.replace(/^\s*[-•*–]\s+/, ""))) };
 }
@@ -71,9 +68,14 @@ export function cleanVoices(voices: readonly string[]): { voices: string[]; remo
   return { voices: out, removed };
 }
 /** Everything at once: split, cut to what is read, in whole voices, and cleaned. `left` is how many didn't fit. */
-export function readVoices(text: string, isTable = false): VoiceSplit & { removed: Removed; left: number } {
+export function readVoices(text: string, isTable = false): VoiceSplit & { removed: Removed; left: number; columns: string[] } {
   const all = splitVoices(text, isTable), n = fitting(all.voices);
-  return { by: all.by, ...cleanVoices(all.voices.slice(0, n)), left: all.voices.length - n };
+  return { by: all.by, columns: all.columns ?? [], ...cleanVoices(all.voices.slice(0, n)), left: all.voices.length - n };
+}
+/** What isn't read of what was given, in a line: columns by their headings, and what was taken out of the words. */
+export function voicesRemoved(r: { removed: Removed; columns: readonly string[] }): string {
+  const some = Object.values(r.removed).some((n) => n > 0), names = r.columns.slice(0, 12).map((c) => cutText(c, 40)), more = r.columns.length - names.length;
+  return r.columns.length ? `${r.columns.length === 1 ? "Column" : "Columns"} left out: ${new Intl.ListFormat("en-GB").format([...names, ...(more ? [`${more} more`] : [])])}. ${some ? removedLine(r.removed) : "Nothing else was taken out."}` : removedLine(r.removed);
 }
 /** How many of these, from the first on, may be read together. */
 export function fitting(voices: readonly string[]): number { let n = 0, letters = 0; while (n < voices.length && n < MOST_VOICES && (letters += voices[n]!.length) <= MOST_VOICE) n++; return n; }
@@ -173,16 +175,16 @@ export function briefLines(b: VoiceBody): { part: BriefId; text: string; quote: 
   return [...of("doubts", "objections"), ...of("buys", "why"), ...of("loves", "why"), ...b.safe.map((s) => ({ part: "proof" as const, text: s.line, quote: s.quote.words })), ...(words.length ? [{ part: "tone" as const, text: `Customers say ${words.join(", ")}.`, quote: b.words[0]!.words }] : [])];
 }
 
-const quotes = (all: readonly VoiceQuote[]) => all.map((q) => `<blockquote>“${e(q.words)}”</blockquote>`).join("");
+const quotes = (all: readonly VoiceQuote[]) => all.map((q) => `<blockquote dir=auto>“${e(q.words)}”</blockquote>`).join("");
 /** The result as one page. What was pasted isn't on it, only the quotes. */
 export function voiceHtml(w: VoiceWork, o: PageOptions = {}): string {
   const b = w.body, n = w.voices.length, small = smallPile(n);
   return framedPage({ title: w.title, kind: "customer voice", date: w.date, under: ["Customer voice", plural(n, "voice"), pageDay(w.date, o.timeZone)].join(" · "), main: ({ maker, model }) => pageFirst(b)
     + `<p class=caution>${e([small, VOICE_NOTE].filter(Boolean).join(" "))}</p>`
     + THEME_KINDS.map((k) => pagePart(k.title, b.themes.filter((t) => t.kind === k.id).map((t) => `<div class=cr-point><h3>${e(t.title)}<span class=cr-kind>${e(saidBy(t.voices.length))}</span></h3><p>${e(t.says)}</p>${quotes(t.quotes)}</div>`).join(""))).join("")
-    + pagePart("Words they use", b.words.length ? `<ul class=dots>${b.words.map((x) => `<li>“${e(x.words)}” <span class=muted>${e(x.means)}</span></li>`).join("")}</ul>` : "")
+    + pagePart("Words they use", b.words.length ? `<ul class=dots>${b.words.map((x) => `<li><bdi>“${e(x.words)}”</bdi> <span class=muted>${e(x.means)}</span></li>`).join("")}</ul>` : "")
     + pagePart("Safe to say", b.safe.map((s) => `<div class=cr-point><h3>${e(s.line)}</h3>${quotes([s.quote])}</div>`).join("")) + pagePart("Not safe to say", b.unsafe.map((u) => `<div class=cr-point><h3>${e(u.line)}</h3><p>${e(u.why)}</p></div>`).join(""))
-    + pagePart("How this was made", `<p>${e(`${model} read ${plural(n, "numbered voice")}. Personal details were taken out first. ${maker} checked that every quote stands in the voice it comes from, and counted the voices itself.`)}</p>`) }, o);
+    + pagePart("How this was made", `<p>${e(`${model} read ${plural(n, "numbered voice")}. Email addresses, numbers, links and names were taken out first, as far as code can tell them. Names inside sentences can be left. ${maker} checked that every quote stands in the voice it comes from, and counted the voices itself.`)}</p>`) }, o);
 }
 /** What a program is told: the result with its quotes, and never the voices themselves. */
 export const voiceTold = (w: VoiceWork) => ({

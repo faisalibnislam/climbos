@@ -6,6 +6,7 @@ import { internal as i } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { sha256 } from "../convex/lib";
 import { note } from "../convex/problems";
+import { bytesRead } from "./meter";
 
 const modules = import.meta.glob("../convex/**/*.ts"), NOW = Date.UTC(2027, 0, 11, 9), HOST = "larkfield.example";
 beforeEach(() => { vi.useFakeTimers({ now: NOW }); });
@@ -97,4 +98,19 @@ test("filling in the counts reaches every website, with a row or without, and ma
   await t.mutation(i.problems.fillOpen, {}); await settle(t);
   for (let n = 0; n < 25; n++) expect(await count(t, ann, `s${n}.example`)).toBe(n ? 2 : 1);
   expect(await t.run(async (c) => (await c.db.query("projects").collect()).length)).toBe(26);
+});
+test("filling in never reads more than one step may, however much is open, and says when nothing is left", async () => {
+  const t = start(), ann = await join(t), long = "字".repeat(2000), left = () => t.query(i.problems.openLeft, {});
+  await t.run(async (c) => {
+    for (let n = 0; n < 12; n++) { await c.db.insert("projects", { team: ann.team, host: `s${n}.example`, updatedAt: 1 }); for (let k = 0; k < 500; k++) await c.db.insert("problems", { team: ann.team, host: `s${n}.example`, key: `${n}/${k}`, title: "x", area: "a", severity: "high", fix: long, first: 1, last: 1, times: 1, run: "r", finding: "f", state: "open", missed: 0 }); }
+    // Rows as they are when nothing was counted yet: one without problems, one that is being deleted, and one of the time before "www." was left out.
+    await c.db.insert("projects", { team: ann.team, host: "empty.example", updatedAt: 1 }); await c.db.insert("projects", { team: ann.team, host: "going.example", removedAt: 5, updatedAt: 1 });
+  });
+  expect(await left()).toEqual({ left: 12, more: false });
+  for (const of of ["projects", "problems"] as const) { const read = bytesRead(); await t.mutation(i.problems.fillOpen, { of }); expect(read(), of).toBeLessThan(13_000_000); }
+  // Twice at once, and a problem is settled in between.
+  await t.mutation(i.problems.mark, { token: ann.token, team: ann.team, key: "11/0", fixed: true }); await settle(t);
+  expect(await left()).toEqual({ left: 0, more: false }); expect([await kept(t, "s0.example"), await kept(t, "s11.example"), await kept(t, "empty.example")]).toEqual([500, 499, 0]);
+  // A project made later without a count has nothing open, or counts itself.
+  await t.run((c) => c.db.insert("projects", { team: ann.team, host: "later.example", updatedAt: 1 })); expect(await left()).toEqual({ left: 0, more: false });
 });

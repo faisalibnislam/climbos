@@ -10,6 +10,7 @@ export type Measured = {
   h1: number; headings: number; images: number; noAlt: number; controls: number; unnamed: number; fields: number; unlabeled: number; textChecked: number; lowContrast: number; small: number; requests: number; insecure: number;
   overflow: number; bytes: number; ttfb: number; dom: number; load: number; fcp: number; skipped: boolean; ogTitle: boolean; canonical: boolean;
   noAltExamples: string[]; unnamedExamples: string[]; unlabeledExamples: string[]; contrastExamples: string[]; smallExamples: string[];
+  /** Letters that can be seen, how many of them are under 12 pixels, links and menu words under 10, the smallest size and some of them. Missing from a page measured before 2026-12-29. */ letters?: number; tinyLetters?: number; tinyLabels?: number; tinyLeast?: number; tinyExamples?: string[];
   /** Elements behind the failed checks, by check id. Missing from older engines. */
   places?: { check: string; selector: string; snippet: string }[];
 };
@@ -114,6 +115,10 @@ export function judge(desktop: Measured[], phone: Measured[], links: { tested: n
   add("weight", "speed", "Page weight", mb <= 2.5 ? "pass" : mb <= 5 ? "warning" : "fail", `At least ${one(mb)} MB in ${home.requests} requests on the home page. Some servers hide file sizes.`, 1);
 
   share("contrast", "accessibility", "Text contrast", sum("lowContrast"), sum("textChecked"), "text elements are too faint against a plain background", examples("contrastExamples"), 3);
+  // Shown, not graded, like every check added later: a site that stayed the same keeps its grade. No rule names a smallest size. Under 12 pixels is hard to read for many, and under 10 for most, so what is counted here is said with its size.
+  const sized = [...desktop, ...phone].filter((x) => x.letters), tiny = sized.reduce((t, x) => t + (x.tinyLetters ?? 0), 0), all = sized.reduce((t, x) => t + x.letters!, 0), least = Math.min(...sized.flatMap((x) => (x.tinyLeast ? [x.tinyLeast] : [])));
+  if (sized.length) add("textSize", "accessibility", "Text size", !tiny ? "pass" : tiny / all > 0.1 || sized.some((x) => x.tinyLabels) ? "fail" : "warning",
+    tiny ? `Some text is as small as ${least} pixels. Under 12 is hard to read for many people.` : "No text is under 12 pixels.", 0, [...new Set([...desktop, ...phone].flatMap((x) => x.tinyExamples ?? []))].sort((a, b) => parseFloat(a) - parseFloat(b)).slice(0, 8));
   share("alt", "accessibility", "Image descriptions", sum("noAlt"), sum("images"), "images have no alt attribute", examples("noAltExamples"), 2);
   share("names", "accessibility", "Named buttons and links", sum("unnamed"), sum("controls"), "buttons and links have no name for screen readers", examples("unnamedExamples"), 3);
   share("labels", "accessibility", "Form labels", sum("unlabeled"), sum("fields"), "form fields have no label", examples("unlabeledExamples"), 2);
@@ -146,7 +151,7 @@ export function judge(desktop: Measured[], phone: Measured[], links: { tested: n
   if (cls.length) { const worst = cls.reduce((a, b) => (b.v > a.v ? b : a)); add("cls", "speed", "Layout stays still", worst.v <= 0.1 ? "pass" : worst.v <= 0.25 ? "warning" : "fail", `Worst shift: ${worst.v.toFixed(2)} on ${new URL(worst.url).pathname}. Good is 0.1 or less.`, 0, cls.filter((x) => x.v > 0.1).slice(0, 6).map((x) => `${x.v.toFixed(2)}: ${x.url}`)); }
   for (const c of out) {
     if (c.result !== "fail" && c.result !== "warning") continue;
-    const places = placesOf(c.id === "targets" ? phone : desktop, c.id);
+    const places = placesOf(c.id === "targets" ? phone : c.id === "textSize" ? [...desktop, ...phone] : desktop, c.id);
     if (places.length) c.places = places;
   }
   return out;

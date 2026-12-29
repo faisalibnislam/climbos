@@ -1,7 +1,9 @@
 // Search check: can search engines and AI assistants reach and read a website, and does it answer what people ask? The first is checked here by code, over what the runner saw. The second is Claude's, and every answer has words that stand on the page it names.
 // What is said about crawlers, robots rules and markup was read in their makers' own documentation on 29 December 2026. The address stands beside each. Nothing is advised that isn't documented, and nobody is promised a place.
 import type { DeadLink } from "./types.ts";
+import { bansIn, saysForbidden } from "./advice.ts";
 import { type SitePage, figuresIn, numbered } from "./brief.ts";
+import { COUNTS } from "./copyWords.ts";
 import type { Brain } from "./claude.ts";
 import { keepsRules } from "./brief-parts.ts";
 import { askedOf, framed, HOUSE, inMaterial, unfit } from "./critics.ts";
@@ -9,11 +11,12 @@ import { escapeHtml as e, plural } from "./figures.ts";
 import { framedPage, pageDay, pageFirst, pagePart, type PageOptions } from "./page-frame.ts";
 import { type RobotsGroup, robotsGroups, robotsVerdict } from "./robots.ts";
 import { array, integer, object, string, type Schema } from "./schema.ts";
+import { tongueOf } from "./tongue.ts";
 import { textBlock } from "./visitor.ts";
 
 export type SearchAsk = { url: string };
-/** The most pages that are read, and what is kept of the words of each, in letters. */
-export const SEARCH_PAGES = 5, MOST_PAGE_WORDS = 14_000;
+/** The most pages that are read, and what is kept of the words of each, in letters. All of it together has to fit where a result is kept (`MOST_BODY` in the backend). */
+export const SEARCH_PAGES = 5, MOST_PAGE_WORDS = 20_000;
 
 // What the runner saw
 
@@ -24,7 +27,7 @@ export type PageFacts = {
 };
 export type SeenPage = {
   /** Where it ended up. */ url: string; status: number; /** The addresses that sent the visit on. */ hops: { url: string; status: number }[]; /** Each X-Robots-Tag line. */ tags: string[]; /** The canonical address in the Link header, or nothing. */ link: string; /** All of its HTML was read. */ whole: boolean;
-  sent: PageFacts | null; drawn: PageFacts | null; title: string; /** What someone reads on it, and what is folded away. */ text: string; /** It asked about cookies, and nobody answered. */ cookies: boolean;
+  sent: PageFacts | null; drawn: PageFacts | null; title: string; /** What someone reads on it, and what is folded away. */ text: string; /** The page has more than that. */ more?: true; /** It asked about cookies, and nobody answered. */ cookies: boolean;
 };
 export type SiteSeen = {
   /** The address that was asked for. */ start: string; /** Why the pages weren't read, in a sentence. */ closed: string | null; /** Null without any answer. `text` has only the groups that matter here. */ robots: { status: number; text: string | null } | null;
@@ -196,6 +199,7 @@ const RULES = `You check whether a website answers what people want to know befo
 
 - Ask up to ${MOST_OPEN_QUESTIONS} questions, the most important first: what people who might buy this really ask, in the words they would type or say. Ask about this offer, never about the company's marketing. No two questions ask the same thing.
 - For each one, look for the answer on the numbered pages. When a page answers it, give its number in "page" and in "quote" its words that answer it, copied letter for letter, at most 25 words from one place. A quote that isn't on that page is thrown away, and the question then counts as unanswered. A page that only touches on the matter doesn't answer it.
+- When a page goes on after what you see, the answer may stand there. Still give "page" 0 when you can't see it, and never write that the website doesn't say it.
 - When no page answers it, "page" is 0 and "quote" is empty. Give in "where" the number of the page where the answer belongs.
 - Then write the missing answer in "add", in one to three sentences ready to paste, in the language of the website. Use only facts that the pages or the owner's words have, and copy the words the fact comes from into "basis". A fact nobody gave you is never made up: put a gap in square brackets in its place, such as [number of days], and say in "needs" what the owner has to fill in.
 - Write no figure, name, address or link that neither the pages nor the owner have.
@@ -210,20 +214,22 @@ const ANSWER: Schema = object({ questions: array(object({
 }), `Up to ${MOST_OPEN_QUESTIONS}, the most important first`) });
 
 const GAP = /\[[^[\]]{2,80}\]/g, NUMBERS = /\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|sixty|ninety|hundred|thousand|million|half|double)\b/gi, PLACES = /(?:https?:\/\/|www\.)[^\s)\]]+|[\w.+-]+@[\w-]+\.[\w.-]+/gi;
+/** Numbers in the words of the language a text is in, each with its figure. English ones are in NUMBERS. */
+function numbersIn(t: string): [word: string, figure: string][] { const tongue = tongueOf(t), all = tongue && tongue !== "en" ? COUNTS[tongue] : undefined; return all ? (t.toLowerCase().match(/\p{L}+/gu) ?? []).flatMap((w) => (Object.hasOwn(all, w) ? [[w, all[w]!] as [string, string]] : [])) : []; }
 /** Whether new words say only what the site or the owner said: what they rest on stands there, or a gap shows what is missing, and no figure or address is new. */
 function borne(add: string, basis: string, source: string): boolean {
-  const own = add.replace(GAP, " "), low = source.toLowerCase(), figures = new Set(figuresIn(source));
-  return (inMaterial(basis, source) || own !== add) && figuresIn(own).every((n) => figures.has(n)) && (own.match(NUMBERS) ?? []).every((w) => new RegExp(`\\b${w}\\b`, "i").test(low)) && (own.match(PLACES) ?? []).every((x) => low.includes(x.toLowerCase().replace(/[.,;:!?]+$/, "")));
+  const own = add.replace(GAP, " "), low = source.toLowerCase(), figures = new Set(figuresIn(source)), said = new Set<string>(low.match(/\p{L}+/gu));
+  return (inMaterial(basis, source) || own !== add) && figuresIn(own).every((n) => figures.has(n)) && (own.match(NUMBERS) ?? []).every((w) => new RegExp(`\\b${w}\\b`, "i").test(low)) && numbersIn(own).every(([w, n]) => figures.has(n) || said.has(w)) && (own.match(PLACES) ?? []).every((x) => low.includes(x.toLowerCase().replace(/[.,;:!?]+$/, "")));
 }
 /** What the pages bear out. A quote that isn't there leaves the question unanswered. The last time, whatever is wrong is left out instead of asked for again. */
 export function soundAnswers(v: { questions: Given[] }, pages: readonly SitePage[], brief: string, last: boolean): { value: SearchAnswer[] } | { why: string } {
-  const source = [...pages.map((p) => `${p.title}\n${p.text}`), brief].join("\n"), wrong = (q: Given) => unfit([q.question, q.needs, q.add], source), met = new Set<string>();
+  const source = [...pages.map((p) => `${p.title}\n${p.text}`), brief].join("\n"), wrong = (q: Given) => unfit([q.question, q.needs, q.add], source), met = new Set<string>(), bans = bansIn(brief);
   if (!last) for (const q of v.questions) { const why = wrong(q); if (why) return { why }; }
   const value = v.questions.filter((q) => { const key = q.question.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(); return key && !wrong(q) && !met.has(key) && met.add(key); }).slice(0, MOST_OPEN_QUESTIONS).map((q): SearchAnswer => {
     const at = pages[q.page - 1], quote = q.quote.trim(), question = q.question.trim();
     if (at && quote.length <= 400 && inMaterial(quote, `${at.title}\n${at.text}`)) return { question, page: at.url, quote, where: null, needs: "", add: "" };
     const add = q.add.trim();
-    return { question, page: null, quote: "", where: (pages[q.where - 1] ?? pages[0])?.url ?? null, needs: q.needs.trim(), add: add.length <= 1000 && borne(add, q.basis.trim(), source) ? add : "" };
+    return { question, page: null, quote: "", where: (pages[q.where - 1] ?? pages[0])?.url ?? null, needs: q.needs.trim(), add: add.length <= 1000 && borne(add, q.basis.trim(), source) && !saysForbidden(add, pages.map((p) => p.text).join("\n"), bans) ? add : "" };
   });
   return value.length ? { value } : { why: "it has no questions. Ask what somebody who might buy this wants to know." };
 }
@@ -235,25 +241,33 @@ export async function askSite(brain: Brain, model: string, pages: readonly SiteP
 
 // All of it
 
-export type SearchBody = { do_first: string; why: string; next: string[]; /** Why the pages weren't read, or null. */ closed: string | null; pages: { url: string; title: string }[]; checks: SearchCheck[]; /** Null when nobody could look. */ questions: SearchAnswer[] | null };
+export type SearchBody = { do_first: string; why: string; next: string[]; /** Why the pages weren't read, or null. */ closed: string | null; pages: { url: string; title: string; /** How many letters of it were read, when that wasn't all. */ read?: number }[]; checks: SearchCheck[]; /** Null when nobody could look. */ questions: SearchAnswer[] | null };
 export type SearchWork = { title: string; url: string; body: SearchBody; date: number };
 /** What the estimate takes for granted: the letters of five usual pages, and the tokens of an answer. */
 export const SEARCH_TYPICAL = { letters: 25_000, output: 2500 };
 /** Fewer letters than this say nothing that a question could be looked up in. */
 const LEAST_WORDS = 80;
 
+/** "/faq is longer than what was read": why an answer can be there all the same. */
+const partly = (cut: readonly string[]) => `${new Intl.ListFormat("en-GB").format(cut.map(placeOf))} ${cut.length > 1 ? "are" : "is"} longer than what was read, so the answer can stand further down.`;
+const placeOf = (url: string) => (pathOf(url) === "/" ? "the first page" : pathOf(url));
+/** How much of the pages was read, when it wasn't all of them, or null. */
+export function readSaid(pages: SearchBody["pages"]): string | null {
+  const cut = pages.filter((p) => p.read !== undefined);
+  return cut.length ? `Only a part of ${new Intl.ListFormat("en-GB").format(cut.map((p) => `${placeOf(p.url)} was read, ${p.read!.toLocaleString("en-US")} characters`)).replace(/ characters(,| and) /g, " characters$1 of ")}. What ${cut.length > 1 ? "they say" : "it says"} further down isn’t in this result.` : null;
+}
 /** Whatever stands in the way, in the order it is put right: faults, questions without an answer, then the rest. */
-export function searchSteps(checks: readonly SearchCheck[], answers: readonly SearchAnswer[] | null, closed: string | null): Pick<SearchBody, "do_first" | "why" | "next"> {
+export function searchSteps(checks: readonly SearchCheck[], answers: readonly SearchAnswer[] | null, closed: string | null, /** Pages that were read in part. */ cut: readonly string[] = []): Pick<SearchBody, "do_first" | "why" | "next"> {
   const of = (result: SearchResult) => FIRST.flatMap((id) => checks.filter((c) => c.id === id && c.result === result)).map((c) => ({ do: c.do, why: c.seen })), open = (answers ?? []).filter((a) => a.page === null);
-  const steps = [...of("fail"), ...(closed ? [{ do: "Let climbOS read the website, then check it again", why: closed }] : []), ...open.slice(0, 2).map((a) => ({ do: `Answer “${a.question}”${a.where ? ` on ${pathOf(a.where) === "/" ? "the first page" : pathOf(a.where)}` : ""}`, why: `People ask this before they decide, and the pages that were read don’t say it.${open.length > 1 ? ` ${open.length} questions are without an answer.` : ""}` })), ...of("warning")];
+  const steps = [...of("fail"), ...(closed ? [{ do: "Let climbOS read the website, then check it again", why: closed }] : []), ...open.slice(0, 2).map((a) => (cut.length ? { do: `Make sure that your pages answer “${a.question}”`, why: `People ask this before they decide, and it wasn’t found in what was read. ${partly(cut)}` } : { do: `Answer “${a.question}”${a.where ? ` on ${pathOf(a.where) === "/" ? "the first page" : pathOf(a.where)}` : ""}`, why: `People ask this before they decide, and the pages that were read don’t say it.${open.length > 1 ? ` ${open.length} questions are without an answer.` : ""}` })), ...of("warning")], unmade = checks.filter((c) => c.result === "notChecked").length;
   const [first, ...rest] = steps;
-  return first ? { do_first: first.do, why: first.why, next: rest.slice(0, 4).map((x) => x.do) } : { do_first: "Leave the pages as they are", why: "Nothing was found that keeps search engines or AI assistants out, and the pages answer what was asked of them.", next: [] };
+  return first ? { do_first: first.do, why: first.why, next: rest.slice(0, 4).map((x) => x.do) } : { do_first: "Leave the pages as they are", why: `Nothing was found that keeps search engines or AI assistants out${answers ? ", and the pages answer what was asked of them." : `. ${notAsked(closed)}`}${unmade ? ` ${plural(unmade, "check")} couldn’t be made.` : ""}`, next: [] };
 }
 /** The checks, and then Claude's questions. A site whose pages couldn't be read is never sent to Claude. */
 export async function checkSite(brain: Brain, model: string, seen: SiteSeen, brief: string, signal: AbortSignal, now = Date.now()): Promise<SearchBody> {
   const checks = searchChecks(seen, now), pages = seen.pages.filter((p) => p.status < 400 && p.text.trim()), enough = pages.reduce((n, p) => n + p.text.trim().length, 0) >= LEAST_WORDS && !seen.closed;
-  const questions = enough ? await askSite(brain, model, pages.map(({ url, title, text }) => ({ url, title, text })), brief, signal) : null;
-  return { ...searchSteps(checks, questions, seen.closed), closed: seen.closed, pages: seen.pages.filter((p) => p.status < 400).map((p) => ({ url: p.url, title: p.title })), checks, questions };
+  const questions = enough ? await askSite(brain, model, pages.map(({ url, title, text, more }) => ({ url, title, text, ...(more ? { more } : {}) })), brief, signal) : null;
+  return { ...searchSteps(checks, questions, seen.closed, pages.filter((p) => p.more).map((p) => p.url)), closed: seen.closed, pages: seen.pages.filter((p) => p.status < 400).map((p) => ({ url: p.url, title: p.title, ...(p.more ? { read: p.text.length } : {}) })), checks, questions };
 }
 
 // In words
@@ -273,17 +287,17 @@ export const pagePath = pathOf;
 
 const points = (all: readonly string[]) => (all.length ? `<ul class=dots>${all.map((x) => `<li>${e(x)}</li>`).join("")}</ul>` : "");
 export function searchHtml(w: SearchWork, o: PageOptions = {}): string {
-  const b = w.body, open = (b.questions ?? []).filter((q) => q.page === null), said = (b.questions ?? []).filter((q) => q.page !== null);
+  const b = w.body, open = (b.questions ?? []).filter((q) => q.page === null), said = (b.questions ?? []).filter((q) => q.page !== null), part = readSaid(b.pages);
   return framedPage({ title: w.title, kind: "search check", date: w.date, under: ["Search check", ...(b.pages.length ? [plural(b.pages.length, "page")] : []), pageDay(w.date, o.timeZone)].join(" · "), main: ({ maker, model }) => pageFirst(b)
     + `<p class=caution>${e(SEARCH_NOTE)}</p>${b.closed ? `<p class=caution>${e(b.closed)}</p>` : ""}`
     + SEARCH_PARTS.map((p) => pagePart(p.title, inOrder(b.checks.filter((c) => c.part === p.id)).map((c) => `<div class=cr-point><h3>${e(c.title)}<span class=cr-kind>${RESULT_WORDS[c.result]}</span></h3><p>${e(c.seen)}</p>${c.do ? `<p><b>${e(c.do)}.</b></p>` : ""}${points(c.examples)}</div>`).join("") + notLooked(b.checks.filter((c) => c.part === p.id)).map((n) => `<div class=cr-point><h3>${e(n.titles.join(", "))}<span class=cr-kind>${RESULT_WORDS.notChecked}</span></h3><p>${e(n.why)}</p></div>`).join(""))).join("")
-    + pagePart("Questions without an answer", open.map((q) => `<div class=cr-point><h3>${e(q.question)}</h3>${q.where ? `<p class=muted>It would fit on ${e(q.where)}</p>` : ""}${q.add ? `<p>To add: ${e(q.add)}</p>` : ""}${q.needs ? `<p>Only you know: ${e(q.needs)}</p>` : ""}</div>`).join(""))
-    + pagePart("Questions your pages answer", said.map((q) => `<div class=cr-point><h3>${e(q.question)}</h3><blockquote>“${e(q.quote)}”<br>${e(q.page!)}</blockquote></div>`).join(""))
-    + pagePart("How this was made", `<p>${e(`${b.pages.length ? `${maker} opened ${b.pages.length === 1 ? "one page" : `${b.pages.length} pages`}, pressed nothing on ${b.pages.length === 1 ? "it" : "them"}, and made the checks itself.` : `${maker} made the checks itself.`} ${b.questions ? `${model} thought of the questions, and ${maker} checked that every quote stands on the page it comes from.` : notAsked(b.closed)} ${SEARCH_NEEDLESS}`)}</p>${points(b.pages.map((p) => p.url))}`) }, o);
+    + pagePart(part ? "Not found in what was read" : "Questions without an answer", (part && open.length ? `<p class=muted>${e(part)}</p>` : "") + open.map((q) => `<div class=cr-point><h3>${e(q.question)}</h3>${q.where ? `<p class=muted>It would fit on ${e(q.where)}</p>` : ""}${q.add ? `<p>To add: ${e(q.add)}</p>` : ""}${q.needs ? `<p>Only you know: ${e(q.needs)}</p>` : ""}</div>`).join(""))
+    + pagePart("Questions your pages answer", said.map((q) => `<div class=cr-point><h3>${e(q.question)}</h3><blockquote><bdi>“${e(q.quote)}”</bdi><br>${e(q.page!)}</blockquote></div>`).join(""))
+    + pagePart("How this was made", `<p>${e(`${b.pages.length ? `${maker} opened ${b.pages.length === 1 ? "one page" : `${b.pages.length} pages`}, pressed nothing on ${b.pages.length === 1 ? "it" : "them"}, and made the checks itself.` : `${maker} made the checks itself.`} ${b.questions ? `${model} thought of the questions, and ${maker} checked that every quote stands on the page it comes from.` : notAsked(b.closed)} ${part ? `${part} ` : ""}${SEARCH_NEEDLESS}`)}</p>${points(b.pages.map((p) => p.url))}`) }, o);
 }
 /** What a program is told: checks and answers, and never the words of the pages or the brief. */
 export const searchTold = (w: SearchWork) => ({
-  url: w.url, pages: w.body.pages.map((p) => p.url), not_read_because: w.body.closed, do_first: w.body.do_first, why: w.body.why, then: w.body.next,
+  url: w.url, pages: w.body.pages.map((p) => p.url), partly_read: w.body.pages.flatMap((p) => (p.read === undefined ? [] : [{ url: p.url, characters: p.read }])), not_read_because: w.body.closed, do_first: w.body.do_first, why: w.body.why, then: w.body.next,
   checks: w.body.checks.map((c) => ({ id: c.id, title: c.title, result: c.result === "notChecked" ? "not_checked" : c.result, seen: c.seen, fix: c.do || null, examples: c.examples })),
-  questions: w.body.questions?.map((q) => ({ question: q.question, answered: q.page !== null, page: q.page ?? q.where, quote: q.quote || null, suggested_text: q.add || null, only_you_know: q.needs || null })) ?? null, note: SEARCH_NOTE,
+  questions: w.body.questions?.map((q) => ({ question: q.question, answered: q.page !== null, ...(q.page === null && w.body.pages.some((p) => p.read !== undefined) ? { may_stand_further_down: true } : {}), page: q.page ?? q.where, quote: q.quote || null, suggested_text: q.add || null, only_you_know: q.needs || null })) ?? null, note: SEARCH_NOTE,
 });

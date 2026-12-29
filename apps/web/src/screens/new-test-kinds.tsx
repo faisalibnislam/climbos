@@ -256,7 +256,7 @@ function KeptText({ x, n }: { x: Kept; n: number }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p role="status" className={cx("text-meta", found ? "text-amber" : "text-fg-2")}>{found ? removedLine(x.removed) : "No personal details found."}</p>
+        <p role="status" className={cx("text-meta", found ? "text-amber" : "text-fg-2")}>{found ? removedLine(x.removed) : "Nothing was taken out."}</p>
         <Button size="small" kind="ghost" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>{open ? "Hide the preview" : "Preview what is kept"}</Button>
       </div>
       {open && <dl id={id} className="flex flex-col gap-2 rounded-control bg-surface-2 p-3 text-meta">

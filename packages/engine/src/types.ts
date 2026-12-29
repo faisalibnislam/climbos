@@ -14,7 +14,7 @@ export type Leave = "not_leaving" | "satisfied" | "task_done" | "not_for_me" | "
 export type Intent = "act_now" | "maybe_later" | "unlikely" | "no";
 export type TaskOutcome = "not_applicable" | "completed" | "partly" | "gave_up";
 /** Sending, content and rules are an email's own checks; copy, policy and landing are a search ad's; creative and words are a social ad's, a post's, a banner's or a profile's; layout and substance are a document's, a press release's or a job post's; voice is a set of pieces' or a support reply's; language is a translated page's. */
-export type CheckArea = "speed" | "accessibility" | "forms" | "links" | "mobile" | "search" | "privacy" | "security" | "sending" | "content" | "rules" | "copy" | "policy" | "landing" | "creative" | "words" | "layout" | "substance" | "voice" | "language";
+export type CheckArea = "speed" | "design" | "text" | "accessibility" | "forms" | "links" | "mobile" | "search" | "privacy" | "security" | "sending" | "content" | "rules" | "copy" | "policy" | "landing" | "creative" | "words" | "layout" | "substance" | "voice" | "language";
 export type CheckResult = "pass" | "warning" | "fail" | "notChecked";
 export type Severity = "critical" | "high" | "medium" | "low";
 /** Where in what was tested a finding is. */
@@ -206,8 +206,10 @@ export type Analysis = {
 export type Stops = { wants: "buying" | "signing up" | "getting in touch" | "going further"; groups: { what: string; said: { visitor: string; n: number }[]; was?: string }[]; study?: { visitor: string; n: number }[]; foundAt?: { visitor: string; step: number }[] };
 /** What an AI assistant was asked by one person and answered, with the pages it named, how often it searched, when, and which model it was. */
 export type Asked = { question: string; answer: string; sources: { host: string; title: string }[]; searches: number; at: string; model: string };
+/** Why a website of the team's own didn't let climbOS in, for whoever can change that: its address, whether it is a Shopify store, and the address of the owner's key that climbOS had for it. Never the key itself. */
+export type Refusal = { host: string; shop?: true; key?: string };
 export type Run = {
-  id: string; date: string; setup: Setup; status: RunStatus; failure?: string; site?: Site; audit?: Audit; visits: Visit[]; analysis?: Analysis; previousRun?: string;
+  id: string; date: string; setup: Setup; status: RunStatus; failure?: string; /** Beside `failure`, when the website kept climbOS out. */ refused?: Refusal; site?: Site; audit?: Audit; visits: Visit[]; analysis?: Analysis; previousRun?: string;
   /** Dollars this test cost whoever pays for it: Anthropic's price on an own key, credit otherwise. */
   spent: number;
   /** The person asked for the report now. Kept with the test, so a restart doesn't send the visitors out again. Gone when the test is over. */

@@ -2,7 +2,7 @@
 import { Parser } from "htmlparser2";
 
 export type Link = { href: string; text: string };
-export type Img = { src: string; width?: number; height?: number; alt: string; pixel: boolean };
+export type Img = { src: string; width?: number; height?: number; alt: string; pixel: boolean; /** No alt at all. An empty one says the picture is decoration. */ bare?: true };
 
 const BLOCK = new Set(["p", "div", "br", "li", "ul", "ol", "tr", "td", "th", "table", "tbody", "thead", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "section", "article", "header", "footer", "hr", "center"]);
 const SKIP = new Set(["style", "script", "head", "title", "noscript", "template"]);
@@ -114,7 +114,7 @@ function scan(html: string): Scan {
         let path = "";
         try { path = new URL(src).pathname; } catch { /* not a web address */ }
         const tiny = width !== undefined && height !== undefined && width <= 2 && height <= 2;
-        const img: Img = { src, alt: a.alt ?? "", pixel: tiny || WATCH.test(path) };
+        const img: Img = { src, alt: a.alt ?? "", pixel: tiny || WATCH.test(path), ...(a.alt === undefined ? { bare: true as const } : {}) };
         if (width !== undefined) img.width = width;
         if (height !== undefined) img.height = height;
         images.push(img);

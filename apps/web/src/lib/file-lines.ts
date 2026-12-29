@@ -1,6 +1,6 @@
 // The lines of a Word file, a deck or a PDF that have a blank such as [Company Name], read in the person's own browser when they add it, so New test can show
 // what each reader gets. The test server reads the file again and decides (apps/runner/src/office.ts). Nothing of the file is drawn, run or loaded here.
-import { blanksIn, MOST_SHEETS, sheetsOf } from "@climbos/engine";
+import { blanksIn, endsLetter, MOST_SHEETS, sheetsOf } from "@climbos/engine";
 import { isOle, isPdf, officeInfo } from "@climbos/scenes/office";
 import { attr, hidden, inner, kid, nameOf, opened, pdfOf, said, UNSAID, xml, type Zip } from "./read-work";
 
@@ -48,10 +48,12 @@ async function deckLines(zip: Zip, main: string): Promise<string[]> {
 }
 /** Whole lines, so a label at the start of one is still told from a blank. A long one is cut around its first blank. */
 export function linesWithBlanks(lines: string[]): string[] {
-  const found = lines.flatMap((l) => l.split("\n")).flatMap((l) => {
+  const found = lines.flatMap((l) => l.split("\n")).flatMap((l, n, all) => {
     const blanks = blanksIn(l);
     if (!blanks.length) return [];
-    if (l.length <= MOST_LETTERS) return [l];
+    // "Kind regards" comes along: it says that the name under it is the sender's.
+    const over = all.slice(0, n).findLast((x) => x.trim());
+    if (l.length <= MOST_LETTERS) return over && endsLetter(over) ? [over, l] : [l];
     const at = Math.max(0, l.indexOf(blanks[0]!.raw) - 200);
     return [`${at ? "…" : ""}${l.slice(at, at + MOST_LETTERS - 2).toWellFormed()}…`];
   });

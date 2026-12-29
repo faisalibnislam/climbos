@@ -12,7 +12,7 @@ export const metadata = meta("/docs");
 
 const link = "rounded-tiny text-sage underline underline-offset-2 hover:text-fg";
 /** What is met part by part has a section only while it can be started. */
-const SECTIONS = () => [["keys", "API keys"], ["tests", "Tests"], ["subject", "Emails, ads and documents"], ...(partsOpen() ? [["parts", "Writing, video, sound and ideas"]] : []), ["result", "The result"], ["problems", "Problems and retests"], ["critics", "Marketing critics"], ["desk", "Desk tools"], ["compare", "Comparisons"], ["reports", "Reports and links"], ["errors", "Errors and limits"], ["webhooks", "Webhooks"], ["requests", "Audit requests"], ["mcp", "Chat apps (MCP)"], ["oauth", "Let your users connect"]] as [string, string][];
+const SECTIONS = () => [["keys", "API keys"], ["tests", "Tests"], ["subject", "Emails, ads and documents"], ...(partsOpen() ? [["parts", "Writing, video, sound and ideas"]] : []), ["result", "The result"], ["problems", "Problems and retests"], ["critics", "Marketing critics"], ["desk", "Desk tools"], ["compare", "Comparisons"], ["reports", "Reports and links"], ["errors", "Errors and limits"], ["access", "Sites that turn climbOS away"], ["webhooks", "Webhooks"], ["requests", "Audit requests"], ["mcp", "Chat apps (MCP)"], ["oauth", "Let your users connect"]] as [string, string][];
 
 /** Someone signed in whose team is let in reads it before it is public. */
 async function letIn() {
@@ -172,6 +172,7 @@ export default async function Docs() {
     }
   }
 }`}</Code>
+          <P>When a website’s own firewall or shop keeps climbOS out, the test fails with <C>"failure_code": "site_refused"</C> in its <C>result</C>, the address in <C>refused_at</C> and a sentence for people in <C>failure</C>. Starting it again changes nothing until <a href="#access" className={link}>whoever runs the site</a> lets climbOS in.</P>
           <P>A website test also has what keeps people from going on, by how many said it, and what they expected at the first screen but didn’t find. Neither counts toward the score, and older tests don’t have them.</P>
           <Code label="What stops people, and what they expected">{shown(STOPS_EXAMPLE)}</Code>
           <P>Visitors are simulations. Show your own readers that too: they find problems well and predict sales badly.</P>
@@ -200,7 +201,7 @@ export default async function Docs() {
             [<C key="a">rivals</C>, "Up to three pages of rivals to compare with. climbOS reads each once, and leaves out a website whose robots.txt asks it to stay away"],
             [<C key="a">form</C>, <>What a <C>text</C> is: <C>email</C>, <C>ad</C>, <C>post</C> or <C>other</C> (the default)</>],
             [<C key="a">critics</C>, <>Two to six ids from <C>GET /critics</C>, your team’s own critics included. Without them, climbOS picks four that fit</>],
-            [<C key="a">follows</C>, <>The id of a finished review of the same thing. The new one then says what was fixed, what is still there and what is new, and leaves out what was marked <C>not_for_us</C></>],
+            [<C key="a">follows</C>, <>The id of a finished review of the same thing. The new one then says what was fixed, what is still there and what is new. The critics are told what was marked <C>not_for_us</C>, and a point about the same words, or with the same title or advice, is left out</>],
             [<C key="a">background</C>, "What the critics should know, up to 2,000 characters. Shared reviews don’t show it"],
             [<C key="a">project</C>, "For a text or a question: the project it belongs to, by name or id. A new name makes a new project. A page belongs to its website"],
             [<C key="a">use_brief</C>, <><C>false</C> leaves out the project’s business brief, which critics otherwise read</>],
@@ -246,7 +247,7 @@ export default async function Docs() {
             [<><C>POST</C> or <C>DELETE /reviews/:id/share</C></>, "Makes a public link, or turns it off"],
             [<C key="a">DELETE /reviews/:id</C>, "Deletes the review for good"],
           ]} />
-          <P>A project’s <strong className="font-medium">business brief</strong> says what you sell, to whom and why. Critics read it as your word, not as proof. Its part <C>rules</C> holds what you always or never do, and critics don’t advise against that. A draft never fills it in.</P>
+          <P>A project’s <strong className="font-medium">business brief</strong> says what you sell, to whom and why. Critics read it as your word, not as proof. Its part <C>rules</C> holds what you always or never do. Critics are told to keep to it, and climbOS drops advice that goes against a plain ban, such as “We never discount”. A draft never fills it in.</P>
           <Table head={["Request", "Does"]} rows={[
             [<C key="a">GET /briefs</C>, "Lists the projects that have one"],
             [<C key="a">GET /briefs/example.com</C>, "Every part, the page a drafted line came from, and what the website now says beside your own lines"],
@@ -266,7 +267,7 @@ export default async function Docs() {
         "text": "The zip broke.\\n\\nWarm and light." }'`}</Code>
           <Table head={["Field", "Meaning"]} rows={[
             [<C key="a">tool</C>, <><C>voice</C>, <C>copy</C> or <C>search</C></>],
-            [<C key="a">text</C>, "For voice: what customers wrote, up to 60,000 characters: the rows of a CSV, or an empty line between one person and the next. Email addresses, phone numbers and other personal details are taken out before anything is kept. Names inside a sentence can stay, so remove those first. For copy: the text to improve, up to 20,000 characters, an email with its subject line first"],
+            [<C key="a">text</C>, "For voice: what customers wrote, up to 60,000 characters: the rows of a CSV, or an empty line between one person and the next. Columns that say who wrote and when aren’t read, and email addresses, phone numbers and links are taken out before anything is kept. Names inside a sentence can stay, so remove those first. For copy: the text to improve, up to 20,000 characters, an email with its subject line first"],
             [<C key="a">source</C>, <>For voice: <C>reviews</C>, <C>survey</C>, <C>support</C>, <C>calls</C> or <C>mixed</C> (the default)</>],
             [<C key="a">url</C>, <>For search, the website’s address. For copy, in place of <C>text</C>: one public page, which climbOS opens once to read its words. Either belongs to its website, so it takes no <C>project</C></>],
             [<C key="a">form</C>, <>For copy: <C>email</C>, <C>ad</C>, <C>post</C>, <C>page</C> or <C>other</C> (the default)</>],
@@ -303,10 +304,11 @@ export default async function Docs() {
       "why": "…", "taken": null }],   // true or false once decided
     "first_lines": { "now": "News", "options": ["…"], "chosen": null },
     "keep": [{ "quote": "…", "why": "…" }], "left_out": 0 } }`}</Code>
-          <P>To use a change, replace <C>now</C> with <C>new</C> in your text. No two changes overlap, so any of them can go in, in any order. Figures, prices and links in new words come from your text or the business brief. Read each change before you use it all the same.</P>
+          <P>To use a change, replace <C>now</C> with <C>new</C> in your text. No two changes overlap, so any of them can go in, in any order. Figures, prices and links in new words come from your text or the business brief. Read each change before you use it all the same. <C>left_out</C> counts those that didn’t hold up. When none did, <C>changes</C> is empty and <C>why</C> says so.</P>
           <Code label="A finished search check, shortened">{`{ "id": "…", "tool": "search", "status": "finished",
   "result": {
     "url": "https://example.com", "pages": ["https://example.com/"],
+    "partly_read": [],              // long pages: url, characters
     "not_read_because": null,       // why, when the site refused
     "do_first": "…", "why": "…", "then": ["…"],
     "checks": [{ "id": "noindex",
@@ -325,7 +327,7 @@ export default async function Docs() {
             [<C key="a">DELETE /works/:id</C>, "Deletes it for good"],
           ]} />
           <P>Counts of <C>voice</C> are voices in the text you sent. They can’t show how common something is among all customers, so don’t turn them into shares.</P>
-          <P>A search check has no score. <C>questions</C> is <C>null</C> when the pages couldn’t be read. Nobody can promise a place in search results or an answer by an assistant, so don’t promise one because of it.</P>
+          <P>A search check has no score. <C>questions</C> is <C>null</C> when the pages couldn’t be read. Of a page longer than 20,000 characters only that much is read. It then stands in <C>partly_read</C>, and a question without an answer has <C>may_stand_further_down</C>. Nobody can promise a place in search results or an answer by an assistant, so don’t promise one because of it.</P>
         </Section>
 
         <Section id="compare" title="Comparisons">
@@ -357,6 +359,16 @@ export default async function Docs() {
             ["429", <>Too many requests. Wait for the number of seconds in <C>Retry-After</C></>], ["500, 503", "A problem on our side. Try again"],
           ]} />
           <P>Each key may make 120 requests a minute. A team can have 2 tests running in the cloud, 20 waiting and 100 a day.</P>
+        </Section>
+
+        <Section id="access" title="Sites that turn climbOS away">
+          <P>Some firewalls and shops show automated visits a check for robots. climbOS doesn’t get around one. Whoever runs the website can make a key that lets its visits in, and an owner or admin of the team puts it in climbOS: open the website’s project, then <strong className="font-medium">Site access</strong> in its menu.</P>
+          <Table head={["The site runs on", "The key"]} rows={[
+            ["Shopify", <>A signature from the store’s admin: Online Store, Preferences, Crawler access, Create signature. It lasts up to 90 days and can’t be renewed. See <a className={link} href="https://help.shopify.com/en/manual/promoting-marketing/seo/crawling-your-store">Shopify’s guide</a></>],
+            ["Cloudflare", <>A header that climbOS makes up, in a custom rule with the action Skip. Bot Fight Mode on the free plan can’t be skipped. See <a className={link} href="https://developers.cloudflare.com/waf/custom-rules/skip/">Cloudflare’s guide</a></>],
+            ["Vercel", <>The same header, in a firewall rule with the action Bypass. See <a className={link} href="https://vercel.com/docs/vercel-firewall/vercel-waf/custom-rules">Vercel’s guide</a></>],
+          ]} />
+          <P>A key works for one address and is sent to that one only, over https. It is kept encrypted, and neither the app nor the API ever shows it again.</P>
         </Section>
 
         <Section id="webhooks" title="Webhooks">

@@ -20,6 +20,7 @@ export * from "./figures.ts";
 export * from "./insight.ts";
 export * from "./summary.ts";
 export * from "./extra.ts";
+export * from "./craft.ts";
 export * from "./report.ts";
 export * from "./look.ts";
 export * from "./run.ts";

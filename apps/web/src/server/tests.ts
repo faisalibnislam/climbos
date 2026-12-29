@@ -1016,7 +1016,7 @@ export function summaryOf(run: Run, where: Where = "team") {
   return {
     site: run.site ?? null, quick_check: run.setup.quick === true, mode: title("mode", run.setup.mode), task: run.setup.task || null, visitors: run.setup.personas.length, finished: completed(run).length,
     ...(run.setup.battle ? { wanted: wanted(run), buyers_chose: results(run).map((r) => ({ business: r.site === NOTHING ? "Nothing" : (namesOf(run.setup.battle!.sites).get(r.site) ?? r.site), yours: run.setup.battle!.sites.some((s) => s.own && s.id === r.site), chosen_by: r.chosen, opened_by: r.site === NOTHING ? null : r.visited, reasons: r.reasons, did_better: r.better, ...(r.closed ? { closed: closedSaid(r) } : {}) })), not_visited: neverMet(run).map((x) => ({ business: namesOf(run.setup.battle!.sites).get(x.site) ?? x.site, why: x.why })), no_grade: noGrade(run) } : {}),
-    analysis: run.analysis ? unsorted(run.analysis) : null, technical: run.audit?.checks ?? null, failure: run.failure ?? null, ...(stops ?? {}),
+    analysis: run.analysis ? unsorted(run.analysis) : null, technical: run.audit?.checks ?? null, failure: run.failure ?? null, /* Its own firewall or shop kept climbOS out, which only whoever runs it can change. */ ...(run.refused ? { failure_code: "site_refused", refused_at: run.refused.host } : {}), ...(stops ?? {}),
     ...(kind.serp ? { searchers: adSummary(run), headlines: headlineTable(run), no_grade: noGrade(run), note } : kind.inbox ? { readers: inboxSummary(run), note } : kind.scene ? { ...(sheetsOf(run) ? { how_far_readers_got: sheetsOf(run) } : {}), no_grade: noGrade(run), note } : kind.reads ? { ...partsReport(run, where), no_grade: noGrade(run), note } : {}),
   };
 }

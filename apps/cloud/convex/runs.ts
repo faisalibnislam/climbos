@@ -29,6 +29,7 @@ import { endIfEmpty } from "./studyEnd";
 import { tellAfter } from "./schedules";
 import { MOST_AUDIENCES } from "./audiences";
 import { audience, command, memory, pauseReason, relation, runKind, runStatus, signals } from "./schema";
+import { open as passOf } from "./passes";
 import * as signIns from "./signIns";
 import { eraseRun, payer } from "./teams";
 import { noteAfter } from "./watches";
@@ -664,7 +665,7 @@ export const control = internalMutation({
       Object.assign(change, { status: "queued", command: "finish", pause: undefined, attempts: 0, filesUntil: undefined });
     } else if (live) change.command = args.command;
     else if (args.command === "pause") Object.assign(change, { status: "paused", pause: "owner" });
-    else if (args.command === "cancel") Object.assign(change, { status: run.done ? "interrupted" : "failed", pause: undefined, ...untilGone(run) });
+    else if (args.command === "cancel") Object.assign(change, { status: run.done ? "interrupted" : "failed", pause: undefined, ...(await untilGone(ctx, run)) });
     else Object.assign(change, { status: "queued", pause: undefined, command: args.command === "finish" ? "finish" : undefined });
     await ctx.db.patch(run._id, change);
     if (change.status === "queued" && run.place === "cloud") await wakeFor(ctx, [run.subject]);
@@ -774,7 +775,7 @@ export const save = internalMutation({
     if (args.model !== undefined) change.model = args.model.slice(0, 80);
     if (args.status !== undefined) change.status = args.status;
     const over = args.status && ["finished", "failed", "interrupted"].includes(args.status);
-    if (over) Object.assign(change, { lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined, hearing: undefined, ...untilGone(run, now) });
+    if (over) Object.assign(change, { lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined, hearing: undefined, ...(await untilGone(ctx, run, now)) });
     if (over && isRead(run.subject) && args.shown) change.shown = args.shown.slice(0, 200).map((n) => n.slice(0, 200));
     // Every visitor saves every step, and every request to Claude counts on this same row. When only visits changed, its time may lag a moment:
     // whoever follows the test asks for a few seconds more than that anyway.
@@ -878,7 +879,7 @@ async function hand(ctx: MutationCtx, run: Doc<"runs">, situations: Record<strin
   const test = await whole(ctx, run);
   count(spent, { body: test.body }, ...test.visits);
   // What a person signed in to on their Mac stays there, so a Mac test gets nothing from here.
-  return { lease, ...test, command: run.command ?? null, previous: await previousReport(ctx, run, spent), signIn: run.place === "cloud" ? await signIns.open(ctx, run) : null, situations, ad, before, leanings: await leaningsOf(ctx, run.team) };
+  return { lease, ...test, command: run.command ?? null, previous: await previousReport(ctx, run, spent), signIn: run.place === "cloud" ? await signIns.open(ctx, run) : null, /** What lets climbOS in at the team's own website. A Mac asks for it with its lease (`passes.leased`), since what this returns goes by way of the app's window. */ pass: run.place === "cloud" ? await passOf(ctx, run) : null, situations, ad, before, leanings: await leaningsOf(ctx, run.team) };
 }
 
 /** Lost tests first, then the line, read one by one so a claim stops at the first test it can hand out. */
@@ -1061,7 +1062,7 @@ async function endPage(ctx: MutationCtx, run: Doc<"runs">, why: string, spent: S
   count(spent, { body }, { body });
   await ctx.db.patch(run._id, {
     status, body: undefined, headline: why,
-    lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined, updatedAt: Date.now(), ...untilGone(run),
+    lease: undefined, leaseUntil: undefined, command: undefined, pause: undefined, stage: undefined, updatedAt: Date.now(), ...(await untilGone(ctx, run)),
   });
   spent.read += await tellPerson(ctx, { ...run, status, pause: undefined, stage: undefined });
 }
@@ -1192,7 +1193,7 @@ export async function dropLostMacs(ctx: MutationCtx) {
     if (lastPlayed(run) >= before || (run.leaseUntil ?? 0) >= Date.now()) continue;
     const status = run.done ? ("interrupted" as const) : ("failed" as const);
     await changeBody(ctx, run, (old) => JSON.stringify({ ...(JSON.parse(old) as object), status, failure: LOST_MAC }));
-    await ctx.db.patch(run._id, { status, body: undefined, headline: LOST_MAC, lease: undefined, leaseUntil: undefined, updatedAt: Date.now(), ...untilGone(run) });
+    await ctx.db.patch(run._id, { status, body: undefined, headline: LOST_MAC, lease: undefined, leaseUntil: undefined, updatedAt: Date.now(), ...(await untilGone(ctx, run)) });
   }
 }
 

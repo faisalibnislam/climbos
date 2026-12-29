@@ -9,12 +9,13 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import type { Browser as Engine } from "playwright";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { badgeFor } from "../src/badge.ts";
 import { CannotOpen, CloudBrowser, launch } from "../src/browser.ts";
 import { startProxy, type Proxy } from "../src/net.ts";
 import { Manners } from "../src/polite.ts";
 
-let proxy: Proxy, engine: Engine, web: http.Server, base = "", sent = 0, bomb: Buffer, heavy: Buffer, asked = 0;
-const MOST_PAGE = 20_000_000;
+let proxy: Proxy, engine: Engine, web: http.Server, base = "", sent = 0, bomb: Buffer, heavy: Buffer, asked = 0, sends = 0;
+const MOST_PAGE = 20_000_000, heavySize = 19_500_000 + "<!doctype html><p>Inside</p>".length;
 const heard: { path: string; headers: http.IncomingHttpHeaders }[] = [], TOO_BIG = "This page is over 20 MB, so climbOS stopped loading it.";
 const page = (words: string) => `<!doctype html><html lang="en"><title>${words}</title><body><h1>${words}</h1></body></html>`, chunk = Buffer.alloc(256 * 1024, "x");
 const inside = (n: number, path: string) => Array.from({ length: n }, (_, i) => `<iframe src="${path}/${i}"></iframe>`).join("");
@@ -37,6 +38,10 @@ beforeAll(async () => {
     if (path.startsWith("/heavy")) { asked++; return void res.writeHead(200, { "content-type": "text/html", "content-encoding": "gzip" }).end(heavy); }
     if (path === "/sixty") return void res.writeHead(200, { "content-type": "text/html" }).end(page("Around") + inside(60, "/heavy"));
     if (path === "/restless") return void res.writeHead(200, { "content-type": "text/html" }).end(`${page("Restless")}${inside(20, "/heavy")}<script>const n = Number(new URLSearchParams(location.search).get("n")); if (n < 8) setTimeout(() => { location.href = "/restless" + "?n=" + (n + 1); }, 40);</script>`);
+    if (path === "/files") return void res.writeHead(200, { "content-type": "text/html" }).end(`${page("Files")}<script>window.got = []; for (let n = 0; n < 40; n++) fetch("/heavy/" + n).then((r) => r.arrayBuffer()).then((b) => got.push(b.byteLength), () => got.push(0));</script>`);
+    if (path === "/pictures") return void res.writeHead(200, { "content-type": "text/html" }).end(`${page("Pictures")}${Array.from({ length: 150 }, (_, n) => `<img src="/dot/${n}.svg">`).join("")}`);
+    if (path.startsWith("/dot/")) return void setTimeout(() => res.writeHead(200, { "content-type": "image/svg+xml" }).end("<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9'/>"), 60);
+    if (path === "/send") { sends++; res.writeHead(200, { "content-type": "text/html" }); return forEver(res); }
     if (path === "/eight") return void res.writeHead(200, { "content-type": "text/html" }).end(page("Usual") + inside(8, "/part"));
     if (path === "/gzip") return void res.writeHead(200, { "content-type": "text/html", "content-encoding": "gzip" }).end(gzipSync(page("Packed")));
     if (path === "/empty") return void res.writeHead(200, { "content-type": "text/html", "content-encoding": "gzip" }).end();
@@ -100,6 +105,29 @@ test("a page that goes on to the next one while its parts are coming takes no mo
     expect(await peak(async () => { expect(await said(b, "/restless")).toBe("opened"); await new Promise((go) => setTimeout(go, 3000)); })).toBeLessThan(500_000_000);
     b.takeEvents();
     expect(await said(b, "/large")).toBe("opened"); expect((await b.state()).title).toBe("Large");
+  } finally { await b.close(); }
+});
+/** Someone on the team's own site, which is shown a badge, so the runner asks for all of its files itself. */
+const known = () => CloudBrowser.open(engine, "desktop", "none", proxy, undefined, null, undefined, undefined, undefined, undefined, { badge: badgeFor([base], { host: new URL(base).host, headers: { "x-key": "k" } }) });
+test("a site that is shown a badge is held to the same: its pages, the pages inside them and its files", async () => {
+  const b = await known();
+  try {
+    expect(await said(b, "/endless")).toContain(TOO_BIG);
+    asked = 0;
+    expect(await peak(async () => { expect(await said(b, "/sixty")).toBe("opened"); })).toBeLessThan(400_000_000);
+    expect(asked).toBeLessThan(20); expect(await b.words(1000)).toContain("Around");
+    // What there is no room for the browser gets itself, so nothing is missing from the page.
+    expect(await peak(async () => { expect(await said(b, "/files")).toBe("opened"); await expect.poll(() => b.run<number>("return got.length"), { timeout: 60_000 }).toBe(40); })).toBeLessThan(500_000_000);
+    expect(await b.run<number[]>("return [...new Set(got)]")).toEqual([heavySize]);
+  } finally { await b.close(); }
+});
+test("its files come about as fast as they do for people, and what is sent is never sent twice", async () => {
+  const b = await known();
+  try {
+    const began = Date.now(); expect(await said(b, "/pictures")).toBe("opened");
+    expect(await b.run<number>("return [...document.images].filter((i) => i.naturalWidth).length")).toBe(150); expect(Date.now() - began).toBeLessThan(6000);
+    sends = 0; sent = 0; await b.run("return fetch('/send', { method: 'POST', body: 'x' }).then((r) => r.arrayBuffer()).then(() => 1, () => 0)");
+    await new Promise((go) => setTimeout(go, 1000)); expect(sends).toBe(1); expect(sent).toBeLessThan(MOST_PAGE + 20_000_000);
   } finally { await b.close(); }
 });
 test("the parts of a usual page all load", async () => {

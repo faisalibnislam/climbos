@@ -65,3 +65,13 @@ test("words are read where the site shows them: on the phone when a wide screen 
     expect(words["/same"]).toContain("Only a little here");
   } finally { web.close(); }
 }, 120_000);
+
+test("small text is found where it stands, on a computer and on a phone, and what nobody sees or is raised doesn't count", async () => {
+  const web = await server((r) => (r.path === "/robots.txt" ? { status: 404, body: "" } : page("Tea", `<p>Loose leaf tea from one farm, picked by hand each spring.<sup style="font-size:8px">12</sup></p><span style="position:absolute;width:1px;height:1px;overflow:hidden;font-size:6px">For screen readers only</span>
+    <style>nav{display:none}@media(max-width:600px){nav{display:block;font-size:9px}}</style><nav><a href="/">Home</a> <a href="/">Cart</a></nav><footer><h2 style="font-size:10px">NAVIGATE</h2><a href="/" style="font-size:14px">About us</a></footer>`)));
+  try {
+    const { audit } = await auditor(engine, proxy, { allowPrivate: true })(web.base, () => {}, new AbortController().signal), c = audit.checks.find((x) => x.id === "textSize")!;
+    expect([c.result, c.detail]).toEqual(["fail", "Some text is as small as 9 pixels. Under 12 is hard to read for many people."]);
+    expect(c.examples).toEqual(["9 px: “Home” in the menu", "9 px: “Cart” in the menu", "10 px: “NAVIGATE” in the footer"]); expect(c.places!.map((p) => p.snippet).join()).toContain("NAVIGATE");
+  } finally { web.close(); }
+});

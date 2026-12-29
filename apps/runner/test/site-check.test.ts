@@ -81,3 +81,7 @@ test("a page’s own HTML of two megabytes is read for its words in a moment, wh
   expect(performance.now() - before).toBeLessThan(2000);
   expect(plain("<head><title>No</title></head><!-- no --><p>Tea &amp; <b>cake</b></p><script>no()</script ><SVG>no</SVG> now")).toBe("Tea x cake now");
 });
+test("a long page says that it goes on, and its folded answers are kept", async () => {
+  const { seen } = await see((p) => p === "/" ? html(`<nav><a href="/faq">FAQ</a></nav><h1>Tea</h1>${WORDS}`) : p === "/faq" ? html(`<h1>FAQ</h1><details><summary>Delivery</summary><p>Two days within the country</p></details>${WORDS.repeat(60)}<p>The very last line</p>`) : undefined);
+  const [home, faq] = seen.pages; expect(home).not.toHaveProperty("more"); expect(faq).toMatchObject({ more: true }); expect(faq!.text).toContain("Two days within the country"); expect(faq!.text).not.toContain("The very last line"); expect(faq!.text.length).toBeLessThanOrEqual(20_000); expect(faq!.text.length).toBeGreaterThan(18_000);
+}, 60_000);

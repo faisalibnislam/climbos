@@ -16,7 +16,7 @@ export const tellingFirst = (links: Link[]) => { const telling = (l: Link) => { 
 
 const AWAY = "Its robots.txt asks programs such as climbOS to stay away from this page. Let climbOS in there, then check again.", CHECKS = "It showed a check for robots instead of the page. Let climbOS through in your firewall or bot settings, then check again.";
 /** What of the whole time new pages, one page and the links may take, how many links are tested, and what is read of a page, a robots.txt and a sitemap, in bytes. */
-const PAGES_END = 0.75, LINKS_END = 0.9, ONE_PAGE = 25, FETCH = 12, MOST_LINKS = 40, MOST_HTML = 2_000_000, MOST_FOLDED = 5000, MOST_MAP = 200_000;
+const PAGES_END = 0.75, LINKS_END = 0.9, ONE_PAGE = 25, FETCH = 12, MOST_LINKS = 40, MOST_HTML = 2_000_000, MOST_FOLDED = 8000, MOST_MAP = 200_000;
 /** Answers that turn a visit away and say nothing about the page. */
 const REFUSED = [401, 403, 429];
 
@@ -68,9 +68,11 @@ export async function readSite(o: { url: string; engine: Engine; proxy: Proxy; r
     const browser = b, reader = blank, sentAs = async (html: string) => tidy(await reader.evaluate(([script, words]) => new Function("html", script!)(words) as unknown, [searchScripts.facts, html] as const).catch(() => null));
     const draw = async (raw: Fetched | null, at: string): Promise<SeenPage> => {
       place.drawn();
-      const { url: here, title } = await browser.state(), drawn = tidy(await browser.run(searchScripts.facts, { html: null })), words = await browser.words(MOST_PAGE_WORDS), folded = (await browser.run<string>(searchScripts.folded, { most: MOST_FOLDED })) ?? "", banner = await browser.run<{ banner: boolean }>(extraScripts.banner, { press: false });
+      const { url: here, title } = await browser.state(), drawn = tidy(await browser.run(searchScripts.facts, { html: null })), shown = await browser.words(MOST_PAGE_WORDS + 1), hidden = (await browser.run<string>(searchScripts.folded, { most: MOST_FOLDED + 1 })) ?? "", banner = await browser.run<{ banner: boolean }>(extraScripts.banner, { press: false });
+      // What is folded away, such as the answers of a FAQ, keeps its place: a long page is cut before it.
+      const folded = cutUnits(hidden, MOST_FOLDED), words = cutUnits(shown, MOST_PAGE_WORDS - folded.length - 1), more = words.length < shown.length || folded.length < hidden.length;
       const own = raw && raw.status < 400 && isPage(raw) ? raw : null;
-      return { url: here || at, status: 200, hops: own?.hops.slice(0, 12) ?? [], tags: own?.tags.slice(0, 10).map((t) => t.slice(0, 300)) ?? [], link: linked(own?.headers.link), whole: own?.whole ?? true, sent: own ? await sentAs(own.text) : null, drawn, title: cutUnits(title, 300), text: cutUnits([words, folded].filter((t) => t.trim()).join("\n"), MOST_PAGE_WORDS), cookies: banner?.banner === true };
+      return { url: here || at, status: 200, hops: own?.hops.slice(0, 12) ?? [], tags: own?.tags.slice(0, 10).map((t) => t.slice(0, 300)) ?? [], link: linked(own?.headers.link), whole: own?.whole ?? true, sent: own ? await sentAs(own.text) : null, drawn, title: cutUnits(title, 300), text: [words, folded].filter((t) => t.trim()).join("\n"), ...(more ? { more: true as const } : {}), cookies: banner?.banner === true };
     };
 
     const raw = await fetchText(url, agent, polite, MOST_HTML, FETCH);

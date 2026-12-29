@@ -58,7 +58,7 @@ describe("what is checked", () => {
     expect(wrong("innovative solutions", "4,300 mended jackets", { ask: { brief: "Proof: 4300 coats mended" } })).toBeNull(); expect(wrong("innovative solutions", "4,300 mended jackets", { ask: { goal: "Say 4,300" } })).toMatch(/4,?300/);
   });
   it("no name that isn't there, in the middle of a sentence or in a quote", () => {
-    expect(wrong("innovative solutions", "jackets that Berghaus fans")).toMatch(/Berghaus/); expect(wrong("innovative solutions", "Loughrigg jackets")).toBeNull(); expect(wrong("innovative solutions", "jackets for Friday")).toMatch(/Friday/); expect(wrong("innovative solutions", "jackets Nike makes", { ask: { brief: "Instead: Nike" } })).toBeNull();
+    expect(wrong("innovative solutions", "jackets that Berghaus fans")).toMatch(/Berghaus/); expect(wrong("innovative solutions", "Loughrigg jackets")).toBeNull(); expect(wrong("innovative solutions", "jackets for Friday")).toBeNull(); expect(wrong("innovative solutions", "jackets Nike makes", { ask: { brief: "Instead: Nike" } })).toBeNull();
     expect(wrong("We offer innovative solutions for walkers.", "Anna says it is the best jacket.")).toMatch(/Anna/); expect(wrong("We offer innovative solutions for walkers.", "“It kept me dry all winter.”")).toMatch(/quot/); expect(wrong("innovative solutions", "jackets. Warm ones. I love them. And OK")).toBeNull();
   });
   it("headings in capitals and German nouns are no names", () => {
@@ -132,7 +132,7 @@ describe("asking", () => {
   });
   it("asks again when nothing holds, and leaves out only what is wrong otherwise", async () => {
     const b = brain([answer({ changes: [change({ new: "From $5" })] }), answer()]); await E.improveCopy(b, "m", ask, { text: TEXT }, signal); expect(b.asked).toHaveLength(2); expect(JSON.stringify(b.asked[1]!.messages.at(-1))).toContain("$5");
-    const c = brain([1, 2, 3].map(() => answer({ changes: [change({ new: "From $5" })] }))); await expect(E.improveCopy(c, "m", ask, { text: TEXT }, signal)).rejects.toThrow(); expect(c.asked).toHaveLength(3);
+    const c = brain([1, 2, 3].map(() => answer({ changes: [change({ new: "From $5" })] }))); expect(await E.improveCopy(c, "m", ask, { text: TEXT }, signal)).toMatchObject({ changes: [], dropped: 1 }); expect(c.asked).toHaveLength(2);
   });
   it("a page is read up to its limit, in whole lines, and says that it goes on", async () => {
     const long = Array.from({ length: 900 }, (_, i) => `Line ${i} of a page that has many words`).join("\n"), m = E.copyMaterial(long); expect(m.text.length).toBeLessThanOrEqual(E.MOST_COPY); expect(m.cut).toBe(true); expect(long.startsWith(`${m.text}\n`)).toBe(true); expect(E.copyMaterial("\ufeffA\r\nB\u2028C\n\n")).toEqual({ text: "A\nB\nC" });

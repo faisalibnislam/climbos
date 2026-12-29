@@ -10,18 +10,22 @@ A Node service for Fly. It takes waiting tests, plays the visitors in Playwright
 |---|---|
 | `CLOUD_URL`, `RUNNER_SECRET` | Reaching Convex |
 | `RENDER_SECRET` | What the web server shows to get a PDF |
+| `WEB_BOT_AUTH_KEY` | Signs the visits. Without it nothing is signed. See [docs/ops/web-bot-auth.md](../../docs/ops/web-bot-auth.md) |
 | `ANTHROPIC_API_KEY` | climbOS's own key |
 | `RUNS_AT_ONCE`, `VISITORS_AT_ONCE`, `PORT` | Optional |
 | `ONE_PROCESS` | `1` plays every test and reads every page in the runner itself, as before 2026-12-30 |
 
 `src/net.ts` is the proxy that keeps visitors off private addresses. `start.sh` adds a firewall on the server. `ALLOW_PRIVATE=for-tests-only` turns the proxy's rule off and must never be set in production.
 
+`src/badge.ts` decides what the tested website is shown about who visits: the key its owner made for climbOS (Site access, `apps/cloud/convex/passes.ts`), or climbOS’s own signature (`src/sign.ts`). WebKit takes added headers along when a site redirects to another host, so the runner makes those requests itself, one address at a time (`carry` in `src/browser.ts`). They are held to the same limits as what it fetches from other sites (below), and the files of one page to 150 MB. A file that is over them is fetched by WebKit itself, without the badge.
+Every process that makes visits makes its own signer from `WEB_BOT_AUTH_KEY` (`src/child.ts`). A browser is never started with it.
+
 ## Each test in a process of its own
 
 `src/server.ts` takes tests from the cloud and answers requests. Every test plays in a process that `src/crew.ts` starts from `src/child.ts`, so a crash ends that test alone. Then its credit goes back (`runs.broke`), the error log hears of it, and what the test held is free again.
 The line for memory, the turns on a website, the room for huge pictures and the pace stay with the runner. A test asks for them in messages (`src/apart.ts`). The test itself comes in a message too, never on the command line.
 Such a process takes 205 MB before it plays and 245 to 270 MB while it does, measured on a Mac. The Mac app's helper plays one test at a time in one process, with `src/worker.ts` itself.
-The pages that Marketing critics, briefs, Copy desk and Search check read are opened in such a process too, one for each read (`src/reads.ts`, `src/look.ts`). It starts in 0.6 seconds, knows no secret, and is ended 5 seconds after its time. Two are open at once, and one for each team, which the web server names in `team`.
+The pages that Marketing critics, briefs, Copy desk and Search check read are opened in such a process too, one for each read (`src/reads.ts`, `src/look.ts`). It starts in 0.6 seconds and is ended 5 seconds after its time. Of the runner’s secrets it knows only `WEB_BOT_AUTH_KEY`, which it signs its visits with; the keys a team has for its own websites come with its order. Two are open at once, and one for each team, which the web server names in `team`.
 
 ## Sites that aren't the team's own
 

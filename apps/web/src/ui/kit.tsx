@@ -31,10 +31,10 @@ const sizes = { small: "h-7 px-2.5", regular: "h-9 px-3.5", large: "h-10 px-4" }
 const look = ({ kind = "secondary", size = "regular" }: Look) => cx("inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-control text-ui font-medium active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45", kinds[kind], sizes[size]);
 
 export function Button({ kind, size, icon, className, children, type = "button", ...p }: Look & ComponentProps<"button">) {
-  return <button type={type} className={cx(look({ kind, size }), className)} {...p}>{icon && <Icon name={icon} size={13} />}{children}</button>;
+  return <button type={type} data-main={kind === "primary" || undefined} className={cx(look({ kind, size }), className)} {...p}>{icon && <Icon name={icon} size={13} />}{children}</button>;
 }
 export function ButtonLink({ kind, size, icon, className, children, ...p }: Look & ComponentProps<typeof Link>) {
-  return <Link className={cx(look({ kind, size }), className)} {...p}>{icon && <Icon name={icon} size={13} />}{children}</Link>;
+  return <Link data-main={kind === "primary" || undefined} className={cx(look({ kind, size }), className)} {...p}>{icon && <Icon name={icon} size={13} />}{children}</Link>;
 }
 export function Tip({ text, children }: { text: string; children: React.ReactElement }) {
   return (
@@ -313,8 +313,8 @@ export function PageHeader({ title, subtitle, children, tabs, width = FRAME, pro
       <div className={cx("mx-auto w-full", width)}>
         <div className={cx("flex flex-wrap items-center gap-x-4 gap-y-3", tabs ? "pb-3" : "pb-4")}>
           <div className="min-w-0 flex-1 basis-60">{project && <ProjectBack host={project} />}<h1 className="truncate text-page-title">{title}</h1>{subtitle && <p className="truncate text-fg-2">{subtitle}</p>}</div>
-          {/* On a narrow page the actions stay in one row that slides, so the page itself starts sooner. */}
-          {children && <div className="flex flex-wrap items-center gap-2 @max-[768px]/page:-mx-gutter @max-[768px]/page:w-[calc(100%+2*var(--page-gutter))] @max-[768px]/page:flex-nowrap @max-[768px]/page:overflow-x-auto @max-[768px]/page:px-gutter @max-[768px]/page:py-0.5 @max-[768px]/page:[scrollbar-width:none] @max-[768px]/page:*:shrink-0">{children}</div>}
+          {/* On a narrow page the actions stay in one row that slides, so the page itself starts sooner. The main one comes first there, or the edge of the screen would cut it. */}
+          {children && <div className="flex flex-wrap items-center gap-2 @max-[768px]/page:-mx-gutter @max-[768px]/page:w-[calc(100%+2*var(--page-gutter))] @max-[768px]/page:flex-nowrap @max-[768px]/page:overflow-x-auto @max-[768px]/page:px-gutter @max-[768px]/page:py-0.5 @max-[768px]/page:[scrollbar-width:none] @max-[768px]/page:*:shrink-0 @max-[768px]/page:[&>[data-main]]:order-first">{children}</div>}
         </div>
         {tabs}
       </div>

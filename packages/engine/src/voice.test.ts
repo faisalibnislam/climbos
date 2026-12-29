@@ -18,7 +18,7 @@ describe("splitting into voices", () => {
   });
   it("takes the rows of a table, without the columns that say who wrote", () => {
     const t = 'Date,Name,Email,Rating,Review\n2026-01-02,Ann Smith,ann@x.test,5,"Warm, light\n\nand ""soft"""\n2026-01-03,Bo Lee,bo@x.test,2,Zip broke\n';
-    expect(split(t, true)).toEqual({ by: "rows", voices: ['(Rating) 5\n(Review) Warm, light\n\nand "soft"', "(Rating) 2\n(Review) Zip broke"] });
+    expect(split(t, true)).toEqual({ by: "rows", columns: ["Date", "Name", "Email"], voices: ['(Rating) 5\n(Review) Warm, light\n\nand "soft"', "(Rating) 2\n(Review) Zip broke"] });
     expect(split(t).by).toBe("rows");
   });
   it("knows a survey by its questions, and other marks between the cells", () => {
@@ -103,6 +103,7 @@ describe("in words", () => {
     expect(html).not.toContain("Is it waterproof? I nearly"); expect(html).toContain("default-src 'none'");
   });
   it("a team's own look names neither climbOS nor Claude, and nothing typed is code", () => {
+    expect(E.voiceHtml(work())).toContain("Claude read 4 numbered voices"); expect(E.voiceHtml(work(), { model: "ChatGPT" })).toContain("ChatGPT read 4 numbered voices");
     const w = work(), html = E.voiceHtml({ ...w, title: "<b>x</b>" }, { brand: { company: "Agency", color: "#123456", website: "", footer: "", logo: null } as never }); expect(html).toContain("Agency"); expect(html).not.toMatch(/climbos|claude/i); expect(html).not.toContain("<b>x</b>");
   });
   it("a program hears the result, not the voices", () => {

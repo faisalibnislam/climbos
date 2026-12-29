@@ -2,44 +2,55 @@
 // Anyone can name any page here, a rival's too. One that breaks its process ends that read alone, and everybody's tests go on. How a page is read stands in look.ts.
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { webAddress } from "@climbos/engine";
 import { reportError } from "@climbos/errors/node";
 import type { FromTest, Reading, ToTest } from "./apart.ts";
 import { browserEnv } from "./browser.ts";
 import { endLeft, heldBy, start } from "./crew.ts";
-import { LONGEST, LookError, Places, TOO_LATE, type Also, type Looks } from "./look.ts";
+import type { Key } from "./badge.ts";
+import { LONGEST, LookError, MOST_ALSO, Places, TOO_LATE, type Also, type Looks, type Pass, type Reader } from "./look.ts";
 import type { Reach } from "./net.ts";
 
 /** What the web server's requests need, whether pages are read here or in this process itself. */
-export type Reader = Pick<Looks, "count" | "site" | "check" | "page" | "pages">;
+export type PageReader = Pick<Looks, "count" | "site" | "check" | "page" | "pages" | "enters">;
 /** How much later than its own end a read is ended from here, in milliseconds. A page that keeps its process busy keeps its clock from ringing too. The web server waits 15 seconds longer than the read takes. */
 const LINGERS = 5000;
-/** A reader calls neither the cloud nor Claude, so it knows none of the runner's secrets. */
-const starts = (mark: string) => start(mark, process.execArgv, browserEnv());
+/** A reader calls neither the cloud nor Claude, so of the runner's secrets it knows only the one that signs its visits. The team's keys come with its order. */
+export const readerEnv = (all: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv => ({ ...browserEnv(all), ...(all.WEB_BOT_AUTH_KEY ? { WEB_BOT_AUTH_KEY: all.WEB_BOT_AUTH_KEY } : {}) });
+const starts = (mark: string) => start(mark, process.execArgv, readerEnv());
 
-export class Reads implements Reader {
+export class Reads implements PageReader {
   private places: Places;
   private children = new Set<ChildProcess>();
   private stopping = false;
-  constructor(private o: { reach?: Reach; most?: number; longest?: number; start?: (mark: string) => ChildProcess; lingers?: number } = {}) { this.places = new Places(o.most); }
+  constructor(private o: { reach?: Reach; pass?: Pass; most?: number; longest?: number; start?: (mark: string) => ChildProcess; lingers?: number } = {}) { this.places = new Places(o.most); }
   get count() { return this.places.taken; }
-  site = (address: string, most: number, team?: string) => this.read<"site">(address, team, { way: "site", of: [address, most] });
-  check = (address: string, team?: string) => this.read<"check">(address, team, { way: "check", of: [address] });
-  page = (address: string, team?: string) => this.read<"page">(address, team, { way: "page", of: [address] });
-  pages = (address: string | null, also: readonly Also[], team?: string) => this.read<"pages">(address, team, { way: "pages", of: [address, also] });
+  site = (address: string, most: number, of: Reader = {}) => this.read<"site">(address, { way: "site", of: [address, most, of] });
+  check = (address: string, of: Reader = {}) => this.read<"check">(address, { way: "check", of: [address, of] });
+  page = (address: string, of: Reader = {}) => this.read<"page">(address, { way: "page", of: [address, of] });
+  enters = (address: string, of: Reader) => this.read<"enters">(address, { way: "enters", of: [address, of] });
+  pages = (address: string | null, also: readonly Also[], of: Reader = {}) => this.read<"pages">(address, { way: "pages", of: [address, also, of] }, also);
   /** Ends what is still being read. */
   stop() { this.stopping = true; for (const c of this.children) c.kill("SIGKILL"); }
 
-  private async read<W extends Reading["way"]>(address: string | null, team: string | undefined, what: Pick<Extract<Reading, { way: W }>, "way" | "of">): Promise<Awaited<ReturnType<Looks[W]>>> {
+  /** The team's keys for its own websites among these. One that can't be had is no reason not to try. */
+  private async keys(team: string | undefined, addresses: (string | null)[]): Promise<[string, Key][]> {
+    const { pass } = this.o, hosts = [...new Set(addresses.flatMap((a) => { const url = a === null ? null : webAddress(a); return url ? [new URL(url).host] : []; }))];
+    return team && pass ? (await Promise.all(hosts.map(async (h) => [h, await pass(team, h).catch(() => null)] as const))).flatMap(([h, key]) => (key ? [[h, key] as [string, Key]] : [])) : [];
+  }
+  private async read<W extends Reading["way"]>(address: string | null, what: Pick<Extract<Reading, { way: W }>, "way" | "of">, also: readonly Also[] = []): Promise<Awaited<ReturnType<Looks[W]>>> {
     if (this.stopping) throw new LookError("busy", "climbOS is starting again. Try again in a minute.");
-    const { reach = {}, longest = LONGEST, lingers = LINGERS } = this.o, leave = this.places.take(address, team), began = Date.now(), mark = randomUUID();
+    const { reach = {}, longest = LONGEST, lingers = LINGERS } = this.o, { team } = what.of.at(-1) as Reader, leave = this.places.take(address, team), began = Date.now(), mark = randomUUID();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const child = (this.o.start ?? starts)(mark), { tell, lender, ended } = heldBy(child);
       this.children.add(child);
+      // A rival never gets a key, whatever its address: it isn't the team's own. Neither does Search check, which reads as a stranger does.
+      const keys = what.way === "check" ? Promise.resolve([]) : this.keys(team, [address, ...also.slice(0, MOST_ALSO).filter((a) => !a.rival).map((a) => a.url)]);
       let late = false, said = false;
       timer = setTimeout(() => { late = true; child.kill("SIGKILL"); }, longest + lingers);
       const answer = new Promise<Extract<FromTest, { read: unknown } | { why: unknown }>>((go) => child.on("message", (m: FromTest) => {
-        if ("ready" in m) tell({ read: { ...what, reach, longest: Math.max(1, longest - (Date.now() - began)) } } as ToTest);
+        if ("ready" in m) void keys.then((keys) => tell({ read: { ...what, keys, reach, longest: Math.max(1, longest - (Date.now() - began)) } } as ToTest));
         else if ("read" in m || "why" in m) { said = true; go(m); }
         else lender.hear(m);
       }));

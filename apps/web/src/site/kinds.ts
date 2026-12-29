@@ -52,7 +52,7 @@ export const KINDS: Kind[] = [
       ["What stops people", "Each problem with its severity, a fix, who ran into it and the screen it happened on."],
       ["Where they go", "Maps of where visitors clicked, how far down they got and the path they took to the goal."],
       ["Who it’s hard for", "Results by age, device, technology skill, English and access need. Small groups are marked as small."],
-      ["What’s broken under the hood", "22 checks of speed, contrast, links, phone layout, search basics and security, measured without AI."],
+      ["What’s broken under the hood", "Over 60 checks of speed, text, pictures, links, phone layout, search basics and security, measured without AI."],
     ] },
     limit: { title: "Test sites you own or have permission to test", text: "Visitors never create an account, get around a bot check or finish a purchase. If a site refuses them, they leave and the report says so." },
     asked: [

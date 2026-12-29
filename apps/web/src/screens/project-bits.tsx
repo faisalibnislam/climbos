@@ -103,7 +103,7 @@ export function Trend({ scores, className, w = 64, h = 20 }: { scores: number[];
 export function deleteText(hosts: string[], tests: number, list: (Pick<Site, "host" | "nextAt"> & { watched?: boolean })[] | undefined, /** The tools the team has besides visitor tests. What they made for a project goes with it. */ tools: readonly string[] = []) {
   const desks = DESK.filter((d) => d.ready && tools.includes(d.id)).map((d) => d.title), one = hosts.length === 1, its = one ? "Its" : "Their", these = list?.filter((s) => hosts.includes(s.host));
   const off = !these ? "Any schedules are turned off. " : these.some((s) => s.watched) ? `${its} competitor ${one ? "watch" : "watches"} and any schedules are turned off. ` : these.some((s) => s.nextAt !== null) ? `${its} schedules are turned off. ` : "";
-  return `This deletes ${plural(tests, "test")} and ${tests === 1 ? "its report" : "their reports"} for the whole team, and the problems followed on ${one ? "this project" : "these projects"}. ${tools.includes("critics") ? `${its} reviews by the marketing critics and ${one ? "its business brief" : "their business briefs"} are deleted too. ` : ""}${desks.length ? `So is what ${new Intl.ListFormat("en").format(desks)} made for ${one ? "it" : "them"}. ` : ""}${off}It can’t be undone.`;
+  return `This deletes ${plural(tests, "test")} and ${tests === 1 ? "its report" : "their reports"} for the whole team, and the problems followed on ${one ? "this project" : "these projects"}, with the notes about ${one ? "it" : "them"}. ${tools.includes("critics") ? `${its} reviews by the marketing critics and ${one ? "its business brief" : "their business briefs"} are deleted too. ` : ""}${desks.length ? `So is what ${new Intl.ListFormat("en").format(desks)} made for ${one ? "it" : "them"}. ` : ""}${off}It can’t be undone.`;
 }
 /** Asks before deleting every test of the sites. */
 export function DeleteConfirm({ hosts, tests, onClose, onDone }: { hosts: string[]; tests: number; onClose: () => void; onDone?: () => void }) {
@@ -115,14 +115,16 @@ export function DeleteConfirm({ hosts, tests, onClose, onDone }: { hosts: string
   );
 }
 /** What can be done with one site, for its menu, and why the last thing didn't work. Viewers can only open it. */
-export function useSiteMenu(site: Pick<Site, "host" | "pinned" | "archived">, open: (sheet: "delete") => void, project = true): { items: Choice[]; error: string | null } {
+export function useSiteMenu(site: Pick<Site, "host" | "pinned" | "archived">, open: (sheet: "delete") => void, project = true, /** Opens the website's access. Left out where there is none to show. */ access?: () => void): { items: Choice[]; error: string | null } {
   const { team, role } = useApp(), router = useRouter(), { error, act } = useAct(), change = (part: { pinned?: boolean; archived?: boolean }) => void act(async () => { await call("projects.set", { team, hosts: [site.host], ...part }); refresh("projects.list", "projects.tests"); });
   const opens: Choice[] = project ? [{ title: "Open", icon: "globe", onClick: () => router.push(projectHref(site.host)) }] : [];
-  if (!spends(role)) return { items: opens, error };
+  const lets: Choice[] = access ? [{ title: "Site access…", icon: "key", onClick: access }] : [];
+  if (!spends(role)) return { items: [...opens, ...lets], error };
   return { error, items: [
     ...opens, ...(project ? [null] : []),
     { title: site.pinned ? "Unpin" : "Pin to top", icon: "star", onClick: () => change({ pinned: !site.pinned }) },
     { title: site.archived ? "Restore" : "Archive", icon: site.archived ? "arrow-up-from-bracket" : "circle-minus", onClick: () => change({ archived: !site.archived }) },
+    ...lets,
     null,
     { title: "Delete…", danger: true, onClick: () => open("delete") },
   ] };

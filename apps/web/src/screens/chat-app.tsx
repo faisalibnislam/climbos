@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { connectedIn, describeConnection, type Link, type MacChatStatus } from "@/lib/chat-link";
+import { about } from "@/lib/format";
 import { askMac, useMac, type ChatCheck, type ChatTarget } from "@/lib/mac";
 import { Button, ButtonLink, Card, Copy, cx, Icon, Menu, Meter, Notice, Row, Select, Tip, Waiting } from "@/ui/kit";
 import { useApp } from "./app";
@@ -34,8 +35,8 @@ export function useChatApp(): [string, (app: string) => void] {
   return [app, (a: string) => { setApp(a); localStorage.setItem(KEY, a); }];
 }
 /** "On climbOS credit" or "AI: Claude Desktop". `value` null means climbOS's own Claude. */
-export function RunOn({ value, onChange, label = "Done by", also }: { value: string | null; onChange: (app: string | null) => void; label?: string; /** Another chat app to offer, such as the one that made a report. */ also?: string | null }) {
-  const options = ["", ...new Set([...CHAT_APPS, ...(also ? [also] : [])])];
+export function RunOn({ value, onChange, label = "Done by", also, apps = CHAT_APPS }: { value: string | null; onChange: (app: string | null) => void; label?: string; /** Another chat app to offer, such as the one that made a report. */ also?: string | null; /** The chat apps to offer. */ apps?: readonly string[] }) {
+  const options = ["", ...new Set([...apps, ...(also ? [also] : [])])];
   return <Select label={label} value={value ?? ""} options={options} title={(o) => (o ? `AI: ${o}` : "climbOS")} note={(o) => (o ? "On your own plan, no credit" : "Uses the team’s credit")} onChange={(o) => onChange(o || null)} />;
 }
 
@@ -163,6 +164,56 @@ export function useChatChoice(keep?: string) {
   const picker = mcp?.canStart ? <RunOn value={chat} onChange={(a) => { setOn(a !== null); if (a) setApp(a); if (keep) localStorage.setItem(`${KEY}.${keep}`, a ? "on" : "off"); }} /> : null;
   return { chat, picker, known: status && read };
 }
+/** Remembered in place of a chat app when climbOS itself was chosen. */
+const CLIMBOS = "climbOS";
+/**
+ * The same for work that waits in climbOS for whoever does it: a desk tool's result, the draft of a brief. It is offered only with a chat app connected to this Mac, and then the first of them does it until the person chooses, as in New test.
+ * With `keep` that choice is remembered on this Mac. For work that is tried again `was` is who had it, null for climbOS, and that stays so. Nothing that takes credits may start before `sure`.
+ */
+export function useChatOffer({ keep, was }: { keep?: string; was?: string | null }) {
+  const { mcp, known } = useLocalMcpKnown(), may = Boolean(mcp?.canStart), connected = useConnected(may), [picked, setPicked] = useState<string | null | undefined>(undefined);
+  useEffect(() => { const kept = keep && localStorage.getItem(`${KEY}.${keep}`); if (kept) setPicked((now) => now ?? (kept === CLIMBOS ? null : kept)); }, [keep]);
+  const apps = may ? (connected ?? []) : [], first = apps[0] ?? null, wanted = picked !== undefined ? picked : was !== undefined ? was : first, chat = wanted === null || !first ? null : apps.includes(wanted) ? wanted : first;
+  const choose = (app: string | null) => { setPicked(app); if (keep) localStorage.setItem(`${KEY}.${keep}`, app ?? CLIMBOS); };
+  return { chat, sure: known && (!may || connected !== undefined), picker: first ? (label?: string) => <RunOn label={label} value={chat} apps={apps} onChange={choose} /> : null };
+}
+/**
+ * Work that waits in climbOS while a chat app does it. Its own person sees in the Mac app what to paste and how far it is. Anybody else, and a browser, only sees that it isn't done, with a way to stop it for those who may.
+ * `having` goes on from "Mia is having".
+ */
+export function HeldByChat({ job, app, having, stop, changed }: { job: { uuid: string; mine: boolean; by: string | null; mayStop: boolean }; app: string; having: string; stop: () => Promise<unknown>; changed: () => void }) {
+  const mcp = useLocalMcp(), { busy, error, act } = useAct();
+  if (mcp && job.mine) return (
+    <div className="flex flex-col gap-3">
+      <ChatJob key={job.uuid} uuid={job.uuid} done={changed} />
+      <div className="flex flex-wrap items-center gap-3"><OpenChat app={app} /></div>
+      <p className="text-pretty text-meta text-fg-2">You can leave this page. It waits until {app} calls, and never goes on for credits by itself.</p>
+    </div>
+  );
+  return (
+    <div className="flex flex-col gap-3">
+      <Waiting now text={job.mine ? "You started this on another device, and it goes on there." : `${job.by ?? "Somebody in your team"} is having ${having}. It shows here once it is ready.`} />
+      {job.mayStop && <div><Button disabled={busy} onClick={() => void act(async () => { await stop(); changed(); })}>{busy ? "Stopping…" : "Stop"}</Button></div>}
+      {error && <Notice text={error} />}
+    </div>
+  );
+}
+/**
+ * Another try of such work, by whoever had it (`was`, null for climbOS). `by` goes along with the try: what a chat app was doing never goes on for credits unless that is chosen here, or said with its price where there is no choice.
+ * `pays` says that the price is to be asked for, and `choice` is drawn above the button.
+ */
+export function useAgainBy(was: string | null) {
+  const { chat, sure, picker } = useChatOffer({ was }), pays = sure && !chat && (was !== null || picker !== null);
+  const choice = (cost: number | undefined) => (
+    <>
+      {picker && <div className="flex items-center justify-between gap-4"><span className="font-medium">Done by</span>{picker()}</div>}
+      {chat ? <p className="text-meta text-fg-2">{chat} does it on your own plan. No credits are used.</p> : pays && <p className="text-meta text-fg-2">{cost === undefined ? "Working out the cost" : `It takes ${about(cost)}.`}</p>}
+    </>
+  );
+  return { by: chat ? { chat } : was ? { credit: true as const } : {}, sure, pays, choice };
+}
+/** Why such work stopped. A browser isn't told of chat apps. */
+export const whyStopped = (error: string | null, chat: string | null, mac: boolean) => (error && (mac || !chat || !(error.includes(chat) || /chat app|Mac app|Local MCP/.test(error))) ? error : "This stopped before it was done.");
 /** Queues work for the chat app. Returns the job's id, for `ChatJob`. */
 export async function queueChat(team: Parameters<typeof call<"chat.queue">>[1]["team"], app: string, job: Record<string, unknown>) {
   const j = await call("chat.queue", { team, app, job });
