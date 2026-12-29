@@ -18,7 +18,7 @@ climbOS gets more than one tool. Visitor tests is everything it did until now. M
 - The switcher stands under the logo. It opens the page a tool was last left on in this browser. The sidebar's search finds tools too. With one tool open for the team there is no switcher, so nothing changes for customers yet.
 - Visitor tests keep their addresses. Marketing critics lives under `/app/critics`. Settings, search and Admin belong to no tool: the sidebar stays on the one last used.
 - Shared: team, credits, notifications, settings, search, project names. Not shared: home, history, results, the list of projects.
-- `doors.critics` opens the tool, for one team or for all, beside the API and MCP switches. The backend checks it on every read and write. Off at the start.
+- `doors.critics` opens the tool, for one team or for all, beside the API and MCP switches. The backend checks it on every read and write. Since the owner asked for it to go fully live on 29 December 2026, it is open to every team unless he closes it in Admin > Access. The API and the MCP server stay closed until he opens them.
 
 ## A review
 
@@ -49,6 +49,15 @@ The result: do this first, what else to do, where they disagree and what would s
 - Deleting a review, its project or the team erases its screens too.
 - A shared review uses the same `/r/` addresses as reports, so a team's own domain works.
 
+## For programs
+
+Added on 29 December 2026, when the owner asked for API and MCP access. `apps/web/src/server/critics-api.ts` serves both.
+
+- API: `/critics`, `/reviews`, `/reviews/:id` with `retry`, `share` and `report`, `/briefs`, `/briefs/:project` and its `draft`. Starts and drafts answer 202 and go on after it, so nobody waits on an open connection. The same Idempotency-Key makes the same review for good, since the id is made from it.
+- MCP: `review_marketing`, `get_review`, `list_reviews`, `retry_review`, `share_review`, `get_brief`, `update_brief`, `draft_brief`. The ones that cost credits say to ask first.
+- They use the permissions keys and apps have already: `runs:read` reads, `runs:write` starts, changes and deletes. A key counts as an admin; an app can do what its person can. The pass of an audit request opens nothing.
+- A program is told that a brief was read, never its words or the private background with a review.
+
 ## Left out on purpose
 
-The API and the MCP server, reviews by a chat app on the Mac, a page on the public website, comments on reviews, translation, critics written by a team, and any link between the two tools.
+Reviews by a chat app on the Mac, a page on the public website, comments on reviews, translation, critics written by a team, and any link between the two tools.
