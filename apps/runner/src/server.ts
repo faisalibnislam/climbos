@@ -73,7 +73,7 @@ async function slowly(res: ServerResponse, beat: number, work: Promise<unknown>)
   catch (e) { clearInterval(timer); if (!res.headersSent) throw e; if (!(e instanceof LookError)) console.error("look", e instanceof Error ? e.message : e); res.end(JSON.stringify({ error: e instanceof LookError ? { code: e.code, message: e.message } : { code: "server", message: "climbOS had a problem. Try again in a minute." } })); }
 }
 
-export function serve(g: Gateway, worker: Worker | null, secret: string, port: number, windows: Windows | null = null, sleep: { rest: Rest; /** What the cloud signs its wake-up calls with. */ secret: string } | null = null, /** One look at one page, for the marketing critics. */ looks: Looks | null = null, beat = BEAT): Promise<http.Server> {
+export function serve(g: Gateway, worker: Worker | null, secret: string, port: number, windows: Windows | null = null, sleep: { rest: Rest; /** What the cloud signs its wake-up calls with. */ secret: string } | null = null, /** Reads pages for the marketing critics, briefs and Search check. */ looks: Looks | null = null, beat = BEAT): Promise<http.Server> {
   const ours = (req: IncomingMessage, by = secret) => { if (!same(/^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1] ?? "", by)) throw new Bad(401, "forbidden", "No."); };
   /** Sign-in windows, driven by the web server for the person it has checked. `owner` ties a window to that person. */
   const window = async (req: IncomingMessage, res: ServerResponse, w: Windows) => {
@@ -106,10 +106,12 @@ export function serve(g: Gateway, worker: Worker | null, secret: string, port: n
         return void res.writeHead(200, { "content-type": "application/pdf", "content-length": file.length }).end(file);
       }
       if (req.method === "POST" && path === "/window" && windows) { ours(req); return await window(req, res, windows); }
-      if (req.method === "POST" && path === "/look" && looks) {
+      if (req.method === "POST" && (path === "/look" || path === "/site") && looks) {
         ours(req);
         let ask: { url?: unknown; /** Words of this many pages of the website, in place of one look at this one. */ pages?: unknown; /** Other pages to read beside it, or alone when there is no page of one's own. */ also?: unknown } | null;
         try { ask = JSON.parse(await read(req, 30_000)) as typeof ask; } catch (e) { if (e instanceof Bad) throw e; throw new Bad(400, "invalid", "That request can’t be read."); }
+        // An address of its own: a runner that doesn't know this check says so, in place of doing something else.
+        if (path === "/site") return await slowly(res, beat, looks.check(String(ask?.url ?? "")));
         const url = String(ask?.url ?? ""), most = Math.floor(Number(ask?.pages)), also = Array.isArray(ask?.also) ? ask.also.map((x: { url?: unknown; rival?: unknown } | null): Also => ({ url: String(x?.url ?? ""), rival: x?.rival === true })) : [];
         return await slowly(res, beat, most > 0 ? looks.site(url, most).then((pages) => ({ pages })) : also.length ? looks.pages(ask?.url === undefined ? null : url, also) : looks.page(url));
       }

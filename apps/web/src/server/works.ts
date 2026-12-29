@@ -10,6 +10,7 @@ import { cloud, CloudError } from "./cloud";
 import { LONGEST, mayStart, short, SORRY, teamOf } from "./critics";
 import { copy } from "./desks/copy";
 import type { AnyDesk, Given, Made } from "./desks/desk";
+import { search } from "./desks/search";
 import { voice } from "./desks/voice";
 import { lost } from "./lost";
 import { gateway } from "./people";
@@ -19,6 +20,7 @@ import { brandOf } from "./report";
 export const DESKS: Partial<Record<WorkTool, AnyDesk>> = {
   voice,
   copy,
+  search,
 };
 
 type Team = Args<"web", "desk.get">["team"];
