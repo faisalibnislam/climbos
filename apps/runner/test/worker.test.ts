@@ -85,7 +85,8 @@ async function setUp(o: Partial<Parameters<typeof fakeCloud>[0]> & { claude?: Pa
   const worker = () => new Worker({ cloud: call, gateway, proxy, reach: { allowPrivate: true }, atOnce: 2, parallel: 4, beat: 100, pauseLimit: o.pauseLimit, second: o.second, handOver: o.handOver });
   return { claude, db, gateway, worker };
 }
-const until = async (ok: () => boolean, seconds = 30) => { const end = Date.now() + seconds * 1000; while (!ok()) { if (Date.now() > end) throw new Error("Waited too long"); await new Promise((r) => setTimeout(r, 20)); } };
+// How long to wait at the most, not how fast it has to be: GitHub's machines and a busy Mac take several times as long.
+const until = async (ok: () => boolean, seconds = 120) => { const end = Date.now() + seconds * 1000; while (!ok()) { if (Date.now() > end) throw new Error("Waited too long"); await new Promise((r) => setTimeout(r, 20)); } };
 
 describe("cloud tests", () => {
   test("a second group's finished visits count in done, so the list doesn't stop short", async () => {
@@ -394,7 +395,7 @@ describe("cloud tests", () => {
     await next.look();
     await next.idle();
     expect([db.status, asked - before, db.run().ending]).toEqual(["finished", 0, undefined]);
-  }, 60_000);
+  }, 240_000);
 
   test("a browser that dies takes nobody with it: whoever was on it is played again", async () => {
     const { db, gateway } = await setUp({ visitors: 3 }), started: Awaited<ReturnType<typeof launch>>[] = [];
@@ -408,7 +409,7 @@ describe("cloud tests", () => {
     expect(killed).toBe(true);
     expect(started.length).toBeGreaterThan(1);
     expect([db.status, db.done]).toEqual(["finished", 3]);
-  }, 60_000);
+  }, 240_000);
 
   test("keeps the newest pictures at hand, up to a size", () => {
     const kept = new Kept(100), of = (n: number) => new Uint8Array(n);
@@ -547,20 +548,20 @@ describe("tests on a Mac", () => {
     expect(m.said[0]).toMatchObject({ event: "started", host: "Spring flyer" });
     expect(m.helper.status().test?.host).toBe("Spring flyer");
     await m.helper.stop();
-  }, 60_000);
+  }, 240_000);
   test("a test without a title is called by what it is, never by its project's key", async () => {
     const m = await mac({ visitors: 1 }), run = JSON.parse(m.play.test.body) as Run;
     run.setup = { ...run.setup, url: SCENE_URL, subject: { type: "page", title: " ", text: "Come to the fair", files: [], fields: {} } };
     await m.helper.tell({ ...m.play, test: { ...m.play.test, host: "~k3f9a2m7q1xz", body: JSON.stringify(run) } });
     expect(m.said[0]).toMatchObject({ event: "started", host: "your page" });
     await m.helper.stop();
-  }, 60_000);
+  }, 240_000);
   test("obeys a stop from the web, and takes one test at a time", async () => {
     const m = await mac({ visitors: 1 });
     await m.helper.tell(m.play);
     await m.helper.tell(m.play);
     expect(m.said.at(-1)).toMatchObject({ event: "refused" });
-  }, 60_000);
+  }, 240_000);
   test("a chat app plays the visitors, and Claude isn’t asked", async () => {
     const m = await mac({ visitors: 1, model: "chat/ChatGPT" });
     await m.helper.tell(m.play);
@@ -598,7 +599,7 @@ describe("tests on a Mac", () => {
     expect([m.db.status, m.claude.requests.length, m.db.charged]).toEqual(["queued", 0, 0]);
     await m.helper.tell({ do: "chat", id: 1, tool: "next", arguments: {} });
     expect(m.said.find((s) => s.event === "answer")).toMatchObject({ result: { isError: false, content: [{ text: expect.stringContaining("next_job") }] } });
-  }, 60_000);
+  }, 240_000);
   test("only a website on this network may use this network", async () => {
     expect([await reachFor("http://localhost:3000"), await reachFor("http://192.168.1.4/x"), await reachFor("http://93.184.216.34/")]).toMatchObject([{ host: "localhost" }, { host: "192.168.1.4", found: ["192.168.1.4"] }, {}]);
   });
