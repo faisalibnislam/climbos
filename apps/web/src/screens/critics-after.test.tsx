@@ -2,26 +2,26 @@
 // Marketing critics once a review is done, on screen: marks and notes, what is still to do, the review before beside this one, and what goes on to Copy desk. Nothing is asked of a server.
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { all, clear, click, draw, find, said } from "./dom.fixture";
+import { all, clear, click, draw, find, said, type } from "./dom.fixture";
 
 vi.mock("server-only", () => ({}));
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-const nav = { q: "", pushed: [] as string[] }, db = { tools: ["critics"], role: "member", review: null as Any | null, todo: null as Any | null, list: [] as Any[], calls: [] as [string, Any][], asked: [] as [string, Any][], refuse: null as string | null, talk: null as Any | null };
+const nav = { q: "", pushed: [] as string[] }, db = { tools: ["critics"], role: "member", review: null as Any | null, todo: null as Any | null, list: [] as Any[], calls: [] as [string, Any][], asked: [] as [string, Any][], refuse: null as string | null, talk: null as Any | null, own: [] as Any[] };
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: (p: string) => { nav.pushed.push(p); } }), usePathname: () => "/app/critics", useSearchParams: () => new URLSearchParams(nav.q) }));
 vi.mock("@/lib/call", async (original) => {
-  const real = await original<Any>(), answers: Record<string, (a: Any) => unknown> = { "reviews.get": () => db.review, "reviews.list": () => ({ more: false, reviews: db.list }), "reviews.todo": () => db.todo, "critics.cost": (a) => (a.follows ? { likely: 0.5, most: 0.7 } : { likely: 0.4, most: 0.6 }), "critics.askCost": () => 0.03, "comments.of": () => db.talk, "projects.names": () => ({ names: [], last: { any: null, types: [] } }), "projects.list": () => [], "credits.balance": () => ({ balance: 10_000_000, held: 0 }), "teams.get": () => ({ pays: "credit" }) };
+  const real = await original<Any>(), answers: Record<string, (a: Any) => unknown> = { "reviews.get": () => db.review, "reviews.list": () => ({ more: false, reviews: db.list }), "reviews.todo": () => db.todo, "critics.cost": (a) => (a.follows ? { likely: 0.5, most: 0.7 } : { likely: 0.4, most: 0.6 }), "critics.askCost": () => 0.03, "comments.of": () => db.talk, "ownCritics.list": () => db.own, "admin.critics": () => [{ critic: "copy", given: 20, done: 5, later: 1, no: 2, up: 1200, down: 3 }, { critic: "own", given: 0, done: 0, later: 0, no: 0, up: 0, down: 0 }], "projects.names": () => ({ names: [], last: { any: null, types: [] } }), "projects.list": () => [], "credits.balance": () => ({ balance: 10_000_000, held: 0 }), "teams.get": () => ({ pays: "credit" }) };
   return { ...real, useData: (fn: string, a: Any | null) => { if (a) db.asked.push([fn, a]); return { data: a === null ? undefined : answers[fn]?.(a) ?? undefined, error: undefined }; }, refresh: () => {}, call: async (fn: string, a: Any) => { db.calls.push([fn, a]); if (db.refuse) throw new real.Problem("invalid", db.refuse); return fn === "critics.start" ? { uuid: a.uuid } : null; } };
 });
 vi.mock("./app", async (original) => ({ ...(await original<object>()), useApp: () => ({ team: "t1", role: db.role, me: { staff: false, teams: [{ id: "t1", name: "Team", tools: db.tools }] } }) }));
 vi.mock("@/lib/tools", async (original) => { const real = await original<Any>(), copy = { id: "copy", name: "Copy desk", note: "", icon: "pen", home: "/app/copy", start: { title: "", href: "" }, rows: [] }; return { ...real, toolsOf: (open: string[] = []) => [...real.toolsOf(open), ...(open.includes("copy") ? [copy] : [])] }; });
-const { CriticsHome, Reviews } = await import("./critics"), { NewReview, reviewDraft, blankReview } = await import("./critics-new"), { ReviewPage } = await import("./critics-review"), { TodoPage } = await import("./critics-todo"), { takePassed } = await import("@/lib/pass-to-copy");
+const { CriticsHome, CriticsWho, Reviews } = await import("./critics"), { NewReview, reviewDraft, blankReview } = await import("./critics-new"), { ReviewPage } = await import("./critics-review"), { TodoPage } = await import("./critics-todo"), { AdminCritics } = await import("./admin-critics"), { takePassed } = await import("@/lib/pass-to-copy");
 const TEXT = "Warm jackets for walkers. From $89.", point = (x: Any = {}) => ({ kind: "change", title: "Say who it is for", why: "Nobody can tell.", do: "Name walkers.", quote: "Warm jackets for walkers", screen: "", effort: "day", ...x });
-const review = (x: Any = {}) => ({ uuid: "r1", title: "Spring ad", kind: "text", host: "~abcdefghijkl", project: "Spring", createdAt: 1, status: "done", error: null, by: "Ann", share: null, mayDelete: true, points: null, marks: {}, questions: [], replies: [], follows: null, before: null, compared: null, left: [], more: null, seats: ["copy", "offer"], ask: JSON.stringify({ kind: "text", form: "ad", text: TEXT }), material: JSON.stringify({ title: "", text: TEXT, shots: [] }), shots: [],
+const review = (x: Any = {}) => ({ uuid: "r1", title: "Spring ad", kind: "text", host: "~abcdefghijkl", project: "Spring", createdAt: 1, status: "done", error: null, by: "Ann", share: null, mayDelete: true, points: null, marks: {}, useful: {}, own: [], questions: [], replies: [], follows: null, before: null, compared: null, left: [], more: null, seats: ["copy", "offer"], ask: JSON.stringify({ kind: "text", form: "ad", text: TEXT }), material: JSON.stringify({ title: "", text: TEXT, shots: [] }), shots: [],
   takes: ["copy", "offer"].map((critic) => ({ critic, body: JSON.stringify({ critic, verdict: `What ${critic} thinks.`, first: "f", points: [point({ title: `First of ${critic}` }), point({ title: `Second of ${critic}` }), point({ kind: "keep", title: `Kept by ${critic}`, effort: undefined })] }) })),
   advice: JSON.stringify({ do_first: "Name the reader", why: "w", rests_on: ["copy 1"], next: [], disagreements: [], agree: [], watch: "" }), ...x });
 const pressed = (name: string) => find("button", name)!.getAttribute("aria-pressed"), sent = (fn: string) => db.calls.filter(([f]) => f === fn).map(([, a]) => a);
 const write = async (label: string, value: string) => { const e = document.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${label}"]`)!; await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(e, value); e.dispatchEvent(new Event("input", { bubbles: true })); }); };
-beforeEach(() => { Object.assign(nav, { q: "", pushed: [] }); Object.assign(db, { tools: ["critics"], role: "member", review: review(), todo: null, list: [], calls: [], asked: [], refuse: null, talk: { me: "u1", manages: false, people: [{ id: "u1", name: "Ann", picture: null }, { id: "u2", name: "Bob", picture: null }], threads: [] } }); reviewDraft.now = blankReview(); sessionStorage.clear(); });
+beforeEach(() => { Object.assign(nav, { q: "", pushed: [] }); Object.assign(db, { tools: ["critics"], role: "member", review: review(), todo: null, list: [], calls: [], asked: [], refuse: null, own: [], talk: { me: "u1", manages: false, people: [{ id: "u1", name: "Ann", picture: null }, { id: "u2", name: "Bob", picture: null }], threads: [] } }); reviewDraft.now = blankReview(); sessionStorage.clear(); });
 afterEach(clear);
 
 describe("marks", () => {
@@ -46,7 +46,7 @@ describe("marks", () => {
 });
 
 describe("still to do", () => {
-  const project = (n: number, count: number, x: Any = {}) => ({ host: `p${n}.example`, name: `p${n}.example`, uuid: `r${n}`, title: "t", first: `Advice ${n}`, doneAt: 1, open: count, later: 0, points: Array.from({ length: count }, (_, k) => ({ critic: "copy", point: k + 1, title: `Point ${n}.${k + 1}`, effort: "hour", later: false })), ...x });
+  const project = (n: number, count: number, x: Any = {}) => ({ host: `p${n}.example`, name: `p${n}.example`, uuid: `r${n}`, title: "t", first: `Advice ${n}`, doneAt: 1, open: count, later: 0, own: [], points: Array.from({ length: count }, (_, k) => ({ critic: "copy", point: k + 1, title: `Point ${n}.${k + 1}`, effort: "hour", later: false })), ...x });
   beforeEach(() => { db.list = [{ uuid: "r1", title: "t", kind: "page", host: null, project: null, status: "done", seats: ["copy"], answered: 1, first: "x", by: null, createdAt: 1, mayDelete: true, points: null }]; });
   test("Home shows up to eight, by project, with the advice on top, and leads to the rest", async () => {
     db.todo = { open: 12, more: false, projects: [project(1, 5), project(2, 7)] }; await draw(<CriticsHome />); const t = said(); expect(t.indexOf("Advice 1")).toBeLessThan(t.indexOf("Point 1.1")); expect(t).toContain("Point 2.3"); expect(t).not.toContain("Point 2.4"); expect(document.querySelector('a[href="/app/critics/todo"]')!.textContent).toBe("All 12 points");
@@ -123,4 +123,31 @@ describe("what the team says about a point", () => {
     } finally { vi.useRealTimers(); }
   });
   test("one that isn't done has no comments", async () => { db.review = review({ status: "working", advice: null }); await draw(<ReviewPage id="r1" />); expect(find("button", /^Comments/)).toBeUndefined(); });
+});
+
+describe("critics of the team's own", () => {
+  const priya = { id: "ownabcdef", name: "Priya Shah", title: "Support", lens: "What people write about", asks: ["Would this cause a ticket?", "Two?"], holds: "Clear beats clever.", color: 1 };
+  test("one is described and added, what is missing is said, and nobody famous is taken", async () => {
+    await draw(<CriticsWho />); await click("button", "New critic"); await click("button", "Add critic"); expect(said()).toContain("Give the critic a name."); await type("Name", "Seth Godin"); await type("Field", "Support"); await type("What they look at", "What people write about"); await type("Question 1", "One?"); await type("Question 2", " Two? "); await write("What they believe", "Clear beats clever."); expect(said()).toContain("Godin is a real person’s name."); expect(sent("ownCritics.save")).toEqual([]);
+    await type("Name", "Priya  Shah"); await click("button", "Add a question"); await click("button", "Add critic"); expect(sent("ownCritics.save")).toEqual([{ team: "t1", name: "Priya Shah", title: "Support", lens: "What people write about", asks: ["One?", "Two?"], holds: "Clear beats clever." }]);
+  });
+  test("they stand before climbOS's eight with their initials, and are changed or deleted after asking", async () => {
+    db.own = [priya]; await draw(<CriticsWho />); expect(document.querySelectorAll("article")).toHaveLength(9); expect(said()).toContain("PSPriya Shah"); const more = async () => await act(async () => { find("button", "More for Priya Shah")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); find("button", "More for Priya Shah")!.click(); }); await more(); await click("menuitem", "Delete…"); expect(said()).toContain("Reviews they sat at stay as they are."); await click("button", "Delete"); expect(sent("ownCritics.remove")).toEqual([{ team: "t1", id: "ownabcdef" }]);
+  });
+  test("a viewer sees them and can't make any; ten are the most", async () => { db.role = "viewer"; db.own = [priya]; await draw(<CriticsWho />); expect(said()).toContain("Priya Shah"); expect(find("button", "New critic")).toBeUndefined(); expect(find("button", "More for Priya Shah")).toBeUndefined(); db.role = "member"; db.own = Array.from({ length: 10 }, (_, n) => ({ ...priya, id: `ownabcde${"abcdefghij"[n]}`, name: `P${n}` })); await clear(); await draw(<CriticsWho />); expect(find("button", "New critic")!.hasAttribute("disabled")).toBe(true); });
+  test("they can be chosen beside the eight and count toward the six; one deleted meanwhile is no longer chosen", async () => {
+    db.own = [priya]; reviewDraft.now = { ...blankReview(), kind: "text", form: "ad", text: TEXT }; nav.q = "step=2"; await draw(<NewReview />); await click("checkbox", "Priya Shah, Support"); expect(said()).toContain("5 critics."); nav.q = "step=3"; await draw(<NewReview />); expect(said()).toContain("Social attention, Support"); await click("button", "Start review"); expect(sent("critics.start")[0]!.seats).toContain("ownabcdef");
+    reviewDraft.now = { ...blankReview(), kind: "text", form: "ad", text: TEXT, seats: ["copy", "brand", "ownzzzzzz"] }; await clear(); await draw(<NewReview />); await click("button", "Start review"); expect(sent("critics.start")[1]!.seats).toEqual(["copy", "brand"]);
+  });
+  test("a review shows them as they were then, whatever became of them", async () => {
+    const own = [{ ...priya, name: "Priya of then" }]; db.review = review({ own, seats: ["ownabcdef", "copy"], ask: JSON.stringify({ kind: "text", form: "ad", text: TEXT, own }), takes: review().takes.map((t: Any) => ({ critic: t.critic === "offer" ? "ownabcdef" : t.critic, body: t.body.replaceAll("offer", "ownabcdef") })), advice: JSON.stringify({ do_first: "x", why: "w", rests_on: ["ownabcdef 1"], next: [], disagreements: [], agree: [{ what: "Both", critics: ["copy", "ownabcdef"] }], watch: "" }) });
+    await draw(<ReviewPage id="r1" />); expect(said()).toContain("From Priya of then"); expect(said()).toContain("Tess Moreau, Priya of then"); await click("button", "Priya of then, Support, point 1"); expect(said()).toContain("What ownabcdef thinks."); expect(find("button", "Ask Priya of then")).toBeTruthy();
+  });
+});
+
+describe("was this useful?", () => {
+  test("a thumb is given, changed and taken back, by viewers too, on what stays as well", async () => {
+    db.role = "viewer"; await draw(<ReviewPage id="r1" />); expect(all("group").filter((g) => /useful/.test(g.getAttribute("aria-label")!))).toHaveLength(3); await click("button", "Useful"); db.review = review({ useful: { "copy 1": true } }); await clear(); await draw(<ReviewPage id="r1" />); expect(pressed("Useful")).toBe("true"); await click("button", "Not useful"); await click("button", "Useful"); expect(sent("reviews.rate")).toEqual([true, false, null].map((useful) => ({ team: "t1", uuid: "r1", critic: "copy", point: 1, useful })));
+  });
+  test("Admin shows the numbers of each critic, and those of teams together", async () => { await draw(<AdminCritics />); const rows = [...document.querySelectorAll("tbody tr")].map((r) => r.textContent!); expect(rows).toHaveLength(9); expect(rows[2]).toBe("Tess MoreauCopy20525%121,2003"); expect(rows[8]).toContain("Teams’ own critics"); });
 });

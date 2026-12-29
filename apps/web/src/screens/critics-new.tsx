@@ -1,15 +1,17 @@
 "use client";
 // Marketing critics, New review: what to review, who reviews it, and the check before it starts. The same frame as New test.
 import { cleanSeats, CRITICS, criticOf, dissenter, hostOf, isPrivate, LEAST_SEATS, MOST_ABOUT, MOST_QUESTION, MOST_REVIEWED, MOST_SEATS, REVIEW_MOST, REVIEW_PICTURES, samePlace, shortAddress, suggestCritics, webAddress, type CriticId, type PictureForm, type ReviewAsk, type TextForm } from "@climbos/engine";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { About, about, mostSaid, plural, when } from "@/lib/format";
 import { addPictures, removePicture, retryPicture, type Pic } from "@/lib/review-pictures";
 import { FileDrop } from "@/ui/file-drop";
-import { Button, Card, cx, Empty, Field, Icon, Notice, Row, Segmented, Tag, TextArea, Tiles, Waiting } from "@/ui/kit";
+import { Button, Card, cx, Empty, Field, Icon, inlineLink, Notice, Row, Segmented, Tag, TextArea, Tiles, Waiting } from "@/ui/kit";
 import { spends, useApp, type TeamId } from "./app";
-import { CriticFace } from "./critics";
+import { CastProvider, CriticFace } from "./critics-cast";
+import { useOwn } from "./critics-own";
 import { Besides, besidesLack, besidesOf } from "./critics-besides";
 import { reviewHref } from "./critics-list";
 import { Count } from "./new-test-parts";
@@ -74,7 +76,7 @@ function ReviewForm() {
   const { team } = useApp(), router = useRouter(), step = stepOf(useSearchParams().get("step")), [d, setD] = useState(reviewDraft.now), [asked, setAsked] = useState(false), { busy, error, setError, act } = useAct(), box = useRef<HTMLDivElement>(null);
   const set = (part: Partial<ReviewDraft>) => { setError(null); setD((reviewDraft.now = { ...reviewDraft.now, uuid: null, ...part })); };
   useEffect(() => { const l = () => setD(reviewDraft.now); heard.add(l); return () => void heard.delete(l); }, []);
-  const beside = besidesOf(d), after = followed(d), others = beside.pages.length + (beside.leadsTo ? 1 : 0), ask = useMemo(() => askOf(d), [d]), usual = suggestCritics(ask), seats = d.seats ?? usual, differs = dissenter(seats, ask), missing = lacks(d), few = seats.length < LEAST_SEATS;
+  const beside = besidesOf(d), after = followed(d), others = beside.pages.length + (beside.leadsTo ? 1 : 0), ask = useMemo(() => askOf(d), [d]), { data: known } = useOwn(), made = known ?? [], /** One of the team’s own is chosen and not known yet. */ unsure = !known && Boolean(d.seats?.some((s) => s.startsWith("own"))), all = [...CRITICS, ...made], usual = suggestCritics(ask), /** Without those that were deleted since they were chosen. */ seats = (d.seats ?? usual).filter((s) => all.some((c) => c.id === s)), differs = dissenter(seats, ask), missing = lacks(d), few = seats.length < LEAST_SEATS;
   const letters = Math.ceil((d.kind === "text" ? d.text.length : d.kind === "picture" ? d.words.length : d.question.length) / 1000) * 1000 + Math.ceil(d.about.length / 1000) * 1000, { data: cost } = useData("critics.cost", { team, seats: Math.max(LEAST_SEATS, seats.length), letters, page: d.kind === "page", pages: Math.min(REVIEW_MOST.pages, others), rivals: Math.min(REVIEW_MOST.rivals, beside.rivals.length), pictures: d.kind === "picture" ? Math.min(REVIEW_MOST.pictures, d.pictures.filter((p) => !p.refused).length) : 0, ...(after ? { follows: true } : {}) });
   const { data: credit } = useData("credits.balance", { team }), { data: t } = useData("teams.get", { team }), broke = t?.pays === "credit" && credit !== undefined && credit.balance - credit.held <= 0, { projects, place, home, homeName } = usePlace(d.project, d.kind === "page" ? d.url : undefined);
   const reasons: Reason[] = [...(missing ? [{ text: missing, step: 1 as const }] : []), ...(few ? [{ text: `Choose at least ${LEAST_SEATS} critics`, step: 2 as const }] : [])], reason = reasons.find((r) => (r.step ?? 3) <= step) ?? null;
@@ -86,16 +88,16 @@ function ReviewForm() {
     reviewDraft.now = blankReview(); refresh("reviews.list", "projects.names"); router.push(reviewHref(made.uuid));
   });
   /** Enter and the button do the same: the next step when this one is in order, and the start on the last. */
-  const next = () => { if (busy) return; const first = reasons[0]; if (first && (first.step ?? 3) <= step) { setAsked(true); if (first.step! < step) open(first.step!); return; } setAsked(false); if (step < 3) open((step + 1) as Step); else void start(); };
-  const toggle = (id: CriticId) => { const on = seats.includes(id); if (!on && seats.length >= MOST_SEATS) return; const now = on ? seats.filter((s) => s !== id) : CRITICS.map((c) => c.id).filter((c) => c === id || seats.includes(c)); set({ seats: now }); };
-  const what = d.kind === "page" ? (webAddress(d.url) ? shortAddress(webAddress(d.url)!) : "") : d.kind === "picture" ? (ready(d).length ? plural(ready(d).length, "picture") : "") : (d.kind === "text" ? d.text : d.question).replace(/\s+/g, " ").trim().slice(0, 140), who = seats.map((s) => criticOf(s)!.title).join(", "), price = cost === undefined ? "Working out the cost" : about(cost.likely);
+  const next = () => { if (busy || (unsure && step > 1)) return; const first = reasons[0]; if (first && (first.step ?? 3) <= step) { setAsked(true); if (first.step! < step) open(first.step!); return; } setAsked(false); if (step < 3) open((step + 1) as Step); else void start(); };
+  const toggle = (id: CriticId) => { const on = seats.includes(id); if (!on && seats.length >= MOST_SEATS) return; const now = on ? seats.filter((s) => s !== id) : all.map((c) => c.id).filter((c) => c === id || seats.includes(c)); set({ seats: now }); };
+  const what = d.kind === "page" ? (webAddress(d.url) ? shortAddress(webAddress(d.url)!) : "") : d.kind === "picture" ? (ready(d).length ? plural(ready(d).length, "picture") : "") : (d.kind === "text" ? d.text : d.question).replace(/\s+/g, " ").trim().slice(0, 140), who = seats.map((s) => criticOf(s, made)!.title).join(", "), price = cost === undefined ? "Working out the cost" : about(cost.likely);
   const told = { 1: { answer: what || "Nothing yet", done: missing === null }, 2: { answer: plural(seats.length, "critic"), done: missing === null && !few && (d.seats !== null || step > 2) }, 3: { answer: cost === undefined ? "…" : About(cost.likely), done: false } };
   const lines: Line[] = [
     ...(after ? [{ name: "Comes after", value: `${after.title}, ${when(after.date)}`, step: 1 as const }] : []), { name: WHAT.find((w) => w.id === d.kind)!.title, value: what || "Nothing added yet", missing: !what, step: 1 }, ...(beside.pages.length ? [{ name: "More pages", value: beside.pages.join(", "), step: 1 as const }] : []), ...(beside.leadsTo ? [{ name: "Leads to", value: beside.leadsTo, step: 1 as const }] : []), ...(beside.rivals.length ? [{ name: "Rivals", value: beside.rivals.join(", "), step: 1 as const }] : []), ...(d.about.trim() ? [{ name: "Background", value: d.about.trim().slice(0, 200), step: 1 as const }] : []),
     { name: "Critics", value: who || "Nobody yet", missing: few, step: 2 }, { name: "Saved in", value: d.kind === "page" ? (what ? hostOf(webAddress(d.url)!).replace(/^www\./, "") : "…") : placeSaid(place), ...(d.kind === "page" ? {} : { step: 1 as const }) },
   ];
   return (
-    <>
+    <CastProvider own={made}>
       <div ref={box} className="relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto">
         <StepsRow title="New review" step={step} told={told} names={NAMES} text="Say what to look at. The critics are chosen for you, and you can change them." onStep={open} />
         <form id={FORM} className="mx-auto flex w-full max-w-[calc(760px+2*var(--spacing-gutter))] flex-col gap-7 px-gutter pb-12 pt-7" onSubmit={(e) => { e.preventDefault(); if (e.target === e.currentTarget) next(); }}>
@@ -122,14 +124,15 @@ function ReviewForm() {
           {step === 2 && <>
             <StepHead step={2} name={NAMES[2]} text={`These fit what you gave them. Choose ${LEAST_SEATS} to ${MOST_SEATS}.`} />
             <div role="group" aria-label="Critics" className="grid gap-2.5 @min-[640px]/page:grid-cols-2">
-              {CRITICS.map((c) => { const on = seats.includes(c.id), full = !on && seats.length >= MOST_SEATS; return (
+              {all.map((c) => { const on = seats.includes(c.id), full = !on && seats.length >= MOST_SEATS; return (
                 <button key={c.id} type="button" role="checkbox" aria-checked={on} aria-label={`${c.name}, ${c.title}`} aria-describedby={`critic-${c.id}${differs === c.id ? ` critic-${c.id}-differs` : ""}`} aria-disabled={full || undefined} onClick={() => toggle(c.id)} className={cx("flex min-h-21 items-start gap-3 rounded-card border p-3.5 text-left", on ? "border-leaf bg-lime-soft" : "border-line-2 bg-surface hover:bg-hover", full && "cursor-not-allowed opacity-55 hover:bg-surface")}>
                   <CriticFace id={c.id} size={44} />
-                  <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">{c.name}{differs === c.id && <span id={`critic-${c.id}-differs`} className="inline-flex"><Tag text="Likely to disagree" tone="amber" /></span>}</span><span className="block">{c.title}</span><span id={`critic-${c.id}`} className="block text-pretty text-meta text-fg-2">{c.lens}</span></span>
+                  <span className="min-w-0 flex-1 break-words"><span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">{c.name}{differs === c.id && <span id={`critic-${c.id}-differs`} className="inline-flex"><Tag text="Likely to disagree" tone="amber" /></span>}</span><span className="block">{c.title}</span><span id={`critic-${c.id}`} className="block text-pretty text-meta text-fg-2">{c.lens}</span></span>
                   <span aria-hidden className={cx("grid size-5 shrink-0 place-items-center rounded-tiny border", on ? "border-leaf bg-leaf text-surface" : "border-line-3 bg-surface")}>{on && <Icon name="check" size={11} />}</span>
                 </button>); })}
             </div>
             <div className="flex min-h-9 flex-wrap items-center justify-between gap-3"><p className="text-fg-2" role="status">{few ? `Choose at least ${LEAST_SEATS} critics.` : seats.length >= MOST_SEATS ? `${plural(seats.length, "critic")}. Six is the most.` : `${plural(seats.length, "critic")}.${differs ? "" : " None of them is likely to disagree."}`}</p>{d.seats !== null && cleanSeats(usual)!.join() !== [...seats].join() && <Button size="small" onClick={() => set({ seats: null })}>Use the suggested four</Button>}</div>
+            {!made.length && <p className="text-meta text-fg-2">You can also <Link href="/app/critics/who" className={inlineLink}>make a critic of your own</Link>.</p>}
           </>}
           {step === 3 && <>
             <StepHead step={3} name={NAMES[3]} text="Each critic answers alone. Then one recommendation is written from all of them." />
@@ -140,7 +143,7 @@ function ReviewForm() {
       </div>
       <StepBar form={FORM} next={step < 3} price={cost === undefined ? "…" : About(cost.likely)} limit={plural(seats.length, "critic")} reason={busy || error ? null : asked || step === 3 || (step === 2 && few) ? reason : null} onReason={() => reason?.step && open(reason.step)} onBack={step > 1 ? () => open((step - 1) as Step) : undefined}
         state={(busy || error) && <div className="mb-3">{busy ? <Waiting text="Starting the review" /> : <Notice text={error!} />}</div>}
-        start={<Button className="hill-go order-4 !h-11 min-w-0 !px-5 !text-[15px] @max-[768px]/page:flex-1 @min-[768px]/page:order-none" icon="play" aria-describedby={`${FORM}-why`} disabled={busy || broke} onClick={next}>{busy ? "Starting…" : "Start review"}</Button>} />
-    </>
+        start={<Button className="hill-go order-4 !h-11 min-w-0 !px-5 !text-[15px] @max-[768px]/page:flex-1 @min-[768px]/page:order-none" icon="play" aria-describedby={`${FORM}-why`} disabled={busy || broke || (unsure && step > 1)} onClick={next}>{busy ? "Starting…" : "Start review"}</Button>} />
+    </CastProvider>
   );
 }

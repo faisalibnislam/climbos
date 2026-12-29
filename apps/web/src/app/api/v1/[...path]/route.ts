@@ -134,7 +134,7 @@ async function answer(request: Request, path: string[]): Promise<Response> {
   if (path.length === 1 && m === "GET") {
     if (kind === "me") return json(await api.me(who));
     if (kind === "credit") return json(await api.balance(who));
-    if (kind === "critics") return json({ data: critics.critics() });
+    if (kind === "critics") return json({ data: await critics.critics(who) });
     if (kind === "works") return json({ data: await api.works(who) });
     if (kind === "visitor-sets") return json({ data: await api.sets(who) });
     if (kind === "branding") return json(await api.branding(who));

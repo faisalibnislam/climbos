@@ -1,11 +1,12 @@
 "use client";
 // Marketing critics, talking to one of them: what was asked below their answer, and a box to ask more.
-import { calledShort, MOST_ASKED_CRITIC, MOST_QUESTIONS, type ReviewMaterial } from "@climbos/engine";
+import { MOST_ASKED_CRITIC, MOST_QUESTIONS, type ReviewMaterial } from "@climbos/engine";
 import { useRef, useState } from "react";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { about, when } from "@/lib/format";
 import { Button, IconButton, Notice, TextArea, Waiting } from "@/ui/kit";
 import { spends, useApp } from "./app";
+import { useCast } from "./critics-cast";
 import type { StoredReview } from "./critics-points";
 import { Count } from "./new-test-parts";
 
@@ -14,7 +15,7 @@ export type Asking = { critic: string; point: number };
 
 /** `titles` are those of the critic's points, in order. */
 export function AskCritic({ r, critic, titles, m, asking, setAsking }: { r: StoredReview; critic: string; titles: string[]; m: Partial<ReviewMaterial>; asking: Asking | null; setAsking: (a: Asking | null) => void }) {
-  const { team, role } = useApp(), may = spends(role), [question, setQuestion] = useState(""), id = useRef<string | null>(null), { busy, error, setError, act } = useAct(), name = calledShort(critic), its = r.questions.filter((q) => q.critic === critic), open = may && asking?.critic === critic, full = r.questions.length >= MOST_QUESTIONS, over = question.trim().length > MOST_ASKED_CRITIC;
+  const { team, role } = useApp(), may = spends(role), [question, setQuestion] = useState(""), id = useRef<string | null>(null), { busy, error, setError, act } = useAct(), name = useCast().shortOf(critic), its = r.questions.filter((q) => q.critic === critic), open = may && asking?.critic === critic, full = r.questions.length >= MOST_QUESTIONS, over = question.trim().length > MOST_ASKED_CRITIC;
   const letters = (m.text ?? "").length + [...(m.pages ?? []), ...(m.rivals ?? [])].reduce((n, p) => n + p.text.length, 0), { data: cost } = useData("critics.askCost", open ? { team, letters: Math.ceil(letters / 1000) * 1000, shots: r.shots.length } : null);
   const point = open && asking.point ? titles[asking.point - 1] : undefined;
   const send = () => { if (!question.trim() || over || busy) return; void act(async () => {

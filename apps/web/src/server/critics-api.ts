@@ -1,27 +1,30 @@
 // Marketing critics and the business brief for programs. The public API and the remote MCP server both run on this. Nobody outside climbOS is told the brief or the private background of a review: only that a brief was read.
 import "server-only";
 import { createHash } from "node:crypto";
-import { BRIEF, CRITICS, CRITICS_NOTE, criticOf, hostOf, MOST_PART, MOST_SEATS, LEAST_SEATS, materialOf, suggestCritics, webAddress, REVIEW_MOST, type Advice, type Compared, type CriticReply, type ReviewAsk, type ReviewMaterial, type Take, type TextForm } from "@climbos/engine";
+import { BRIEF, CRITICS, CRITICS_NOTE, criticOf, hostOf, MOST_PART, MOST_SEATS, LEAST_SEATS, materialOf, suggestCritics, webAddress, REVIEW_MOST, type Advice, type Compared, type CriticReply, type OwnCritic, type ReviewAsk, type ReviewMaterial, type Take, type TextForm } from "@climbos/engine";
 import type { Result } from "@climbos/cloud/client";
 import { DRAFT_AS, draftCost, startDraft } from "./brief";
 import { cloud, CloudError, site } from "./cloud";
-import { askOne, readAsk as checked, reviewAgain, reviewCost, startReview } from "./critics";
+import { askOne, ownOf, readAsk as checked, reviewAgain, reviewCost, startReview } from "./critics";
 import type { Who } from "./api";
 
 export const all = (w: Who) => ({ token: w.token, team: null });
 export const bad = (message: string): never => { throw new CloudError("invalid", message); };
 /** Whole credits of an amount where 1 is 100 of them, rounded up. */
 export const credits = (n: number) => Math.ceil(Math.round(n * 1e6) / 1e4);
-const named = (id: string) => ({ id, name: criticOf(id)?.title ?? id, /** The made-up name climbOS shows for them. */ person: criticOf(id)?.name ?? null });
+type Known = { id: string; name: string; title: string };
+/** `own` are the team's own critics that it may be, as they were in that review. */
+const named = (id: string, own: readonly Known[] = []) => { const c = criticOf(id) ?? own.find((x) => x.id === id); return { id, name: c?.title ?? id, /** The made-up name climbOS or the team gave them. */ person: c?.name ?? null }; };
 const MARK_OUT = { done: "done", later: "later", no: "not_for_us" } as const, MARK_IN = { done: "done", later: "later", not_for_us: "no" } as const;
 export const STATUS = { new: "running", working: "running", done: "finished", stopped: "stopped" } as const;
 
 type Line = Result<"web", "reviews.list">["reviews"][number];
-const shape = (r: Pick<Line, "uuid" | "title" | "kind" | "host" | "project" | "status" | "seats" | "createdAt" | "points"> & { first: string | null; answered: number }) => ({
-  id: r.uuid, name: r.title, kind: r.kind, project: r.host === null ? null : { id: r.host, name: r.project ?? r.host }, status: STATUS[r.status], critics: r.seats.map(named), critics_who_answered: r.answered, /** The first thing to do, once it has finished. */ do_first: r.first, /** How many changes it asks for, and how many are done, for later or not for them. Null for an older review that nobody has marked. */ changes: r.points && { all: r.points.of, done: r.points.done, later: r.points.later, not_for_us: r.points.no },
+const shape = (r: Pick<Line, "uuid" | "title" | "kind" | "host" | "project" | "status" | "seats" | "createdAt" | "points" | "own"> & { first: string | null; answered: number }) => ({
+  id: r.uuid, name: r.title, kind: r.kind, project: r.host === null ? null : { id: r.host, name: r.project ?? r.host }, status: STATUS[r.status], critics: r.seats.map((s) => named(s, r.own)), critics_who_answered: r.answered, /** The first thing to do, once it has finished. */ do_first: r.first, /** How many changes it asks for, and how many are done, for later or not for them. Null for an older review that nobody has marked. */ changes: r.points && { all: r.points.of, done: r.points.done, later: r.points.later, not_for_us: r.points.no },
   created_at: new Date(r.createdAt).toISOString(), /** For someone signed in to the team. */ url: `${site()}/app/critics/reviews/${r.uuid}`,
 });
-export const critics = () => CRITICS.map((c) => ({ id: c.id, name: c.title, person: c.name, looks_at: c.lens }));
+/** climbOS's eight, and then those that the team made. */
+export async function critics(w: Who) { const line = (c: Pick<OwnCritic, "id" | "title" | "name" | "lens"> | (typeof CRITICS)[number], own: boolean) => ({ id: c.id, name: c.title, person: c.name, looks_at: c.lens, /** The team made this one. */ own }); return [...CRITICS.map((c) => line(c, false)), ...(await cloud("ownCritics.list", all(w))).map((c) => line(c, true))]; }
 
 export async function list(w: Who, o: { limit: number; project?: string }) {
   const host = o.project === undefined ? null : await hostNamed(w, o.project);
@@ -36,7 +39,7 @@ export async function get(w: Who, uuid: string) {
     /** More pages of the same site, the page a text or a picture leads to, and the rivals it was compared with. */ pages: ask.kind === "page" ? ask.pages ?? [] : [], leads_to: ask.kind === "text" || ask.kind === "picture" ? ask.leadsTo ?? null : null, rivals: ask.rivals ?? [], /** Those of them that couldn’t be read, and why. */ not_read: (m.missed ?? []).map(({ url, why }) => ({ url, why })), used_brief: Boolean(ask.brief), /** The review it comes after. */ follows: r.follows?.uuid ?? null, stopped_because: r.status === "stopped" ? r.error : null,
     result: r.status !== "done" || !advice ? null : {
       do_first: advice.do_first, why: advice.why, then: advice.next, disagreements: advice.disagreements.map((d, n) => ({ about: d.topic, sides: [d.first, d.second], settled_by: d.settles, /** What each answered after reading the other. The advice was written before. */ replies: r.replies.flatMap((x) => (JSON.parse(x) as CriticReply | null) ?? []).filter((x) => x.about === n).map((x) => ({ critic: x.critic, changed_mind: x.moved, says: x.says })) })), agree: advice.agree, watch: advice.watch || null,
-      critics: takes.map(({ critic, verdict, first, points }) => ({ ...named(critic), verdict, would_change_first: first, points: points.map((p, n) => ({ ...p, number: n + 1, quote: p.quote || null, screen: p.screen || null, /** How much work it is: hour, day or week. A guess. */ effort: p.effort ?? null, mark: marks.find((k) => k.critic === critic && k.point === n + 1)?.mark ?? null, /** The page the words are on, when there were several. */ where: at(p.where), /** What a rival’s page says, in its own words. */ against: p.against ? { rival: at(p.against.rival), quote: p.against.quote } : null })) })), note: CRITICS_NOTE,
+      critics: takes.map(({ critic, verdict, first, points }) => ({ ...named(critic, r.own), verdict, would_change_first: first, points: points.map((p, n) => ({ ...p, number: n + 1, quote: p.quote || null, screen: p.screen || null, /** How much work it is: hour, day or week. A guess. */ effort: p.effort ?? null, mark: marks.find((k) => k.critic === critic && k.point === n + 1)?.mark ?? null, /** The page the words are on, when there were several. */ where: at(p.where), /** What a rival’s page says, in its own words. */ against: p.against ? { rival: at(p.against.rival), quote: p.against.quote } : null })) })), note: CRITICS_NOTE,
     },
     marks, /** What the team asked the critics afterwards. */ questions: r.questions.filter((q) => q.answer !== null).map((q) => ({ critic: q.critic, point: q.point, question: q.question, answer: q.answer })), /** What became of the review it follows. `status` is running or stopped while something after the advice is missing, and then retry asks for that alone. */
     compared: c && { with: c.uuid, points: c.points.map((p) => ({ ...named_(p.ref), title: p.title, now: p.now === "still" ? "still_there" as const : p.now === "unclear" ? "cannot_tell" as const : p.now, words_now: p.words ?? null, same_as: p.same ? named_(p.same) : null })), new: c.fresh.map(named_) },
@@ -65,9 +68,11 @@ function readAsk(b: AskReview): ReviewAsk {
   return { kind: "text", form: form as TextForm, text: String(b.text).toWellFormed(), ...(b.leads_to ? { leadsTo: b.leads_to as string } : {}), ...more };
 }
 export async function start(w: Who, b: AskReview, key?: string) {
-  const estimate = yesNo(b.estimate_only, "estimate_only"), brief = yesNo(b.use_brief, "use_brief"), ask = checked(readAsk(b)), wrong = () => bad(`critics: use ${LEAST_SEATS} to ${MOST_SEATS} of ${CRITICS.map((c) => c.id).join(", ")}.`);
+  const estimate = yesNo(b.estimate_only, "estimate_only"), brief = yesNo(b.use_brief, "use_brief"), ask = checked(readAsk(b)), wrong = () => bad(`critics: use ${LEAST_SEATS} to ${MOST_SEATS} of ${CRITICS.map((c) => c.id).join(", ")}, or ids of the team’s own critics.`);
   const seats = b.critics === undefined ? suggestCritics(ask) : Array.isArray(b.critics) && b.critics.every((x) => typeof x === "string") ? (b.critics as string[]) : wrong();
-  if (seats.length < LEAST_SEATS || seats.length > MOST_SEATS || new Set(seats).size !== seats.length || seats.some((s) => !criticOf(s))) wrong();
+  if (seats.length < LEAST_SEATS || seats.length > MOST_SEATS || new Set(seats).size !== seats.length) wrong();
+  const own = await ownOf(all(w), seats);
+  if (seats.some((s) => !criticOf(s, own))) wrong();
   if (b.project !== undefined && typeof b.project !== "string") bad("project: send a name or an id.");
   if (key && key.length > 200) bad("Idempotency-Key: use at most 200 characters.");
   if (b.follows !== undefined && typeof b.follows !== "string") bad("follows: send the id of a review.");
@@ -93,7 +98,8 @@ export async function askAbout(w: Who, uuid: string, b: { critic?: unknown; poin
   if (b.point !== undefined && !Number.isInteger(b.point)) bad("point: send the number of the point.");
   if (key && key.length > 200) bad("Idempotency-Key: use at most 200 characters.");
   const id = key ? idFor((await cloud("models.ofTeam", all(w))).team, key, `ask:${uuid}`) : crypto.randomUUID(), { answer } = await askOne(w.token, { team: null, uuid, id, critic: b.critic, question: b.question, ...(b.point === undefined ? {} : { point: b.point as number }) });
-  return { critic: named(b.critic), question: b.question, /** Null while another request with the same key is still being answered. */ answer, note: CRITICS_NOTE };
+  const own = b.critic.startsWith("own") ? (await cloud("reviews.get", { ...all(w), uuid })).own : [];
+  return { critic: named(b.critic, own), question: b.question, /** Null while another request with the same key is still being answered. */ answer, note: CRITICS_NOTE };
 }
 /** One point by its critic and its number, as get_review gives them. */
 function pointOf(b: { critic?: unknown; point?: unknown }) {

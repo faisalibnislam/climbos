@@ -7,7 +7,7 @@ import { z } from "zod";
 import { cut } from "@climbos/cloud/cut";
 import type { Args, Result } from "@climbos/cloud/client";
 import { inCredit } from "@climbos/cloud/money";
-import { addPages, askCritic, briefTold, ClaudeError, cleanSeats, compareReviews, criticsHtml, estimateAsking, estimateReview, hostOf, isPrivate, LEAST_SEATS, materialOf, MOST_ABOUT, MOST_QUESTION, MOST_REVIEWED, MOST_SEATS, repliesTo, replyKey, replyTo, review, REVIEW_MOST, shortAddress, webAddress, type Advice, type Before, type Compared, type CriticId, type CriticReply, type PageRead, type Review, type ReviewAsk, type ReviewMaterial, type ModelUse, type Take } from "@climbos/engine";
+import { addPages, askCritic, briefTold, ClaudeError, cleanSeats, compareReviews, criticsHtml, estimateAsking, estimateReview, hostOf, isPrivate, LEAST_SEATS, materialOf, MOST_ABOUT, MOST_QUESTION, MOST_REVIEWED, MOST_SEATS, repliesTo, replyKey, replyTo, review, REVIEW_MOST, shortAddress, webAddress, type Advice, type Before, type Compared, type CriticId, type CriticReply, type PageRead, type Review, type ReviewAsk, type ReviewMaterial, type ModelUse, type OwnCritic, type Take } from "@climbos/engine";
 import { cloud, CloudError } from "./cloud";
 import { readBy } from "./look";
 import { lost } from "./lost";
@@ -74,15 +74,18 @@ const label = (a: ReviewAsk, critics: number) => `Reviewed ${a.kind === "page" ?
 
 /** The backend says the same of a program. */
 export async function mayStart(who: Who, what = "reviews") { if (who.team && (await cloud("teams.get", { token: who.token, team: who.team })).role === "viewer") throw new CloudError("forbidden", `Viewers can’t start ${what}. Ask a member to do it.`); }
+/** The team's own critics among these, as they are now. Nobody is looked up when only climbOS's eight are asked. */
+export async function ownOf(who: Who, seats: readonly string[]): Promise<OwnCritic[]> { return seats.some((s) => s.startsWith("own")) ? (await cloud("ownCritics.list", who)).filter((c) => seats.includes(c.id)) : []; }
 export type StartReview = { team: Team; /** The form's own, so that a second press makes no second review. */ uuid: string; ask: unknown; /** The team's own uploads, for a review of pictures. */ pictures?: string[]; seats: string[]; /** A project's key or a new name, for what isn't a page. */ project?: string; /** False leaves the project’s business brief out. */ brief?: boolean; /** The finished review it comes after: this one says what became of its points. */ follows?: string; /** For a program: what keeps it from beginning, such as no credit, is thrown. The app shows it on the review’s own page. */ strict?: boolean };
 export async function startReview(token: string, p: StartReview) {
-  const who = { token, team: p.team }, files = Array.isArray(p.pictures) ? p.pictures.map(String) : [], ask = readAsk(p.ask, files.length), seats = cleanSeats(Array.isArray(p.seats) ? p.seats.map(String) : []);
+  const who = { token, team: p.team }, files = Array.isArray(p.pictures) ? p.pictures.map(String) : [], ask = readAsk(p.ask, files.length), asked = Array.isArray(p.seats) ? p.seats.map(String) : [], made = await ownOf(who, asked), seats = cleanSeats(asked, made);
+  if (asked.some((s) => s.startsWith("own") && !made.some((c) => c.id === s))) throw new CloudError("not_found", "One of your own critics was deleted. Choose again who reviews it.");
   if (!seats) throw new CloudError("invalid", `Choose ${LEAST_SEATS} to ${MOST_SEATS} critics.`);
   await mayStart(who);
   const host = ask.kind === "page" ? hostOf(ask.url).replace(/^www\./, "") : p.project ? (await cloud("projects.named", { ...who, project: String(p.project).slice(0, 200) })).host : undefined, uuid = z.uuid().parse(p.uuid);
   // As it is now: the review keeps these words, whatever becomes of the brief.
   const brief = host && p.brief !== false ? briefTold((await cloud("briefs.get", { ...who, host })).brief) : "";
-  await cloud("reviews.create", { ...who, uuid, title: short(titleOf(ask), 100), kind: ask.kind, ask: JSON.stringify({ ...ask, ...(brief ? { brief } : {}) }), seats, ...(host ? { host } : {}), ...(files.length ? { pictures: files as never } : {}), ...(p.follows ? { follows: String(p.follows).slice(0, 64) } : {}) });
+  await cloud("reviews.create", { ...who, uuid, title: short(titleOf(ask), 100), kind: ask.kind, ask: JSON.stringify({ ...ask, ...(brief ? { brief } : {}), /* The review keeps them as they are now. */ ...(made.length ? { own: made } : {}) }), seats, ...(host ? { host } : {}), ...(files.length ? { pictures: files as never } : {}), ...(p.follows ? { follows: String(p.follows).slice(0, 64) } : {}) });
   // Taken before the answer, so that nobody is told of a stopped review while it goes on again.
   const hold = randomUUID();
   let mine = false;

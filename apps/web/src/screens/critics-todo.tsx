@@ -6,9 +6,8 @@ import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { plural } from "@/lib/format";
 import { Card, cx, Empty, Icon, IconButton, Notice, PageHeader, Scroll, textLink, Waiting } from "@/ui/kit";
 import { spends, useApp } from "./app";
-import { CriticFace } from "./critics";
+import { CastProvider, CriticFace, useCast } from "./critics-cast";
 import { reviewHref, reviewsHref } from "./critics-list";
-import { nameOf } from "./critics-points";
 
 type Todo = Answer<"reviews.todo">;
 type Project = Todo["projects"][number];
@@ -16,8 +15,10 @@ type Project = Todo["projects"][number];
 export const ON_HOME = 8;
 export const pointHref = (uuid: string, critic: string, n: number) => `${reviewHref(uuid)}?point=${critic}-${n}`;
 
-function Points({ p, points }: { p: Project; points: Project["points"] }) {
-  const { team, role } = useApp(), { busy, error, act } = useAct();
+/** The points of one project's review, by the critics who sat at it. */
+const Points = (x: { p: Project; points: Project["points"] }) => <CastProvider own={x.p.own}><PointRows {...x} /></CastProvider>;
+function PointRows({ p, points }: { p: Project; points: Project["points"] }) {
+  const { team, role } = useApp(), { nameOf } = useCast(), { busy, error, act } = useAct();
   return <>
     {points.map((x) => <div key={`${x.critic}${x.point}`} className="flex items-center gap-1 pr-2 hover:bg-surface-2">
       <Link href={pointHref(p.uuid, x.critic, x.point)} className="flex min-h-13 min-w-0 flex-1 items-center gap-3 px-4 py-2 outline-offset-[-2px]"><CriticFace id={x.critic} size={28} /><span className="min-w-0 flex-1"><span className="block text-pretty">{x.title}</span><span className="block text-meta text-fg-2">{[nameOf(x.critic), ...(x.effort ? [EFFORT_SAID[x.effort as PointEffort]] : []), ...(x.later ? ["For later"] : [])].join(" · ")}</span></span></Link>

@@ -545,10 +545,16 @@ export default defineSchema({
     answered: v.number(), /** What to do first, for the list. */ first: v.optional(v.string()), /** Nobody when an API key made it. */ by: v.optional(v.id("users")), createdAt: v.number(), doneAt: v.optional(v.number()), /** Its link, while it is shared, and since when. */ share: v.optional(v.string()), sharedAt: v.optional(v.number()),
     /** Parts that come after the advice and aren't there yet. The review is done without them, and only these are asked for once more. */ left: v.optional(v.array(v.string())),
     /** How many changes it asks for and how many are settled. Missing in reviews from before marks, until the first one. */ points: v.optional(v.object({ of: v.number(), done: v.number(), later: v.number(), no: v.number() })),
+    /** Critics of the team's own who sit, as they are called in this review. The rest of them stands with what was asked. */ own: v.optional(v.array(v.object({ id: v.string(), name: v.string(), title: v.string(), color: v.number() }))),
   }).index("by_uuid", ["uuid"]).index("by_team", ["team", "createdAt"]).index("by_site", ["team", "host", "createdAt"]).index("by_share", ["share"]).index("by_site_done", ["team", "host", "doneAt"]),
-  /** "ask", "material", "take:<critic>", "advice", "before" (what it knows of the review it follows), "compared", "reply:<which disagreement>:<critic>", "marks" and "questions", each as JSON. */
+  /** "ask", "material", "take:<critic>", "advice", "before" (what it knows of the review it follows), "compared", "reply:<which disagreement>:<critic>", "marks", "questions" and "useful" (who found which point useful), each as JSON. */
   reviewParts: defineTable({ review: v.id("reviews"), key: v.string(), body: v.string() }).index("by_review", ["review", "key"]),
   reviewShots: defineTable({ review: v.id("reviews"), name: v.string(), file: v.id("_storage") }).index("by_review", ["review"]).index("by_file", ["file"]),
+
+  /** Critics that a team made. A review takes a copy, so changing or deleting one changes no review. */
+  ownCritics: defineTable({ team: v.id("teams"), key: v.string(), name: v.string(), title: v.string(), lens: v.string(), asks: v.array(v.string()), holds: v.string(), color: v.number(), by: v.optional(v.id("users")), createdAt: v.number(), updatedAt: v.number() }).index("by_team", ["team", "key"]),
+  /** How often each critic's points were settled and found useful, over all teams: numbers and nothing else, for climbOS's owner. The critics that teams made are one row, "own". */
+  criticCounts: defineTable({ critic: v.string(), /** Changes they asked for. */ given: v.number(), done: v.number(), later: v.number(), no: v.number(), up: v.number(), down: v.number() }).index("by_critic", ["critic"]),
 
   /** What the desk tools made. A row for lists; what was asked, read, answered and chosen is in `workParts`. */
   works: defineTable({

@@ -1,6 +1,6 @@
 "use client";
 // Marketing critics, one review: how far it is while they work, and then what to do first, where they disagree and what each of them said.
-import { criticSaid, CRITICS_NOTE, movedSaid, replyKey, replySaid, reviewedWhat, shortAddress, shotName, shotSaid, tallyOf, type Advice, type Compared, type CriticId, type CriticReply, type ReviewAsk, type ReviewMaterial, type Take } from "@climbos/engine";
+import { CRITICS_NOTE, movedSaid, replyKey, replySaid, reviewedWhat, shortAddress, shotName, shotSaid, tallyOf, type Advice, type Compared, type CriticId, type CriticReply, type ReviewAsk, type ReviewMaterial, type Take } from "@climbos/engine";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { call, refresh, useAct, useData } from "@/lib/call";
@@ -10,10 +10,10 @@ import { useBelongsTo } from "@/lib/where";
 import { Button, ButtonLink, cx, Empty, Icon, Menu, Meter, Notice, PageHeader, PANEL, Scroll, Tag, textLink, Waiting, type IconName } from "@/ui/kit";
 import { spends, useApp } from "./app";
 import { CommentsPanel, CommentsProvider, CommentsToggle, type Anchor } from "./comments";
-import { CriticFace } from "./critics";
+import { CastProvider, CriticFace, useCast } from "./critics-cast";
 import { DeleteReview, RenameReview } from "./critics-list";
 import { addToDraft, draftOf, reviewDraft } from "./critics-new";
-import { nameOf, pointId, settledSaid, TakeOf, titleOf, type StoredReview } from "./critics-points";
+import { pointId, settledSaid, TakeOf, type StoredReview } from "./critics-points";
 import { Since } from "./critics-since";
 import { DoFirst, goTo, PART, ShareSheet } from "./made-page";
 import { atWork } from "./made-rows";
@@ -57,7 +57,7 @@ export function ReviewPage({ id }: { id: string }) {
       {sheet === "share" && <ShareReview r={r} onClose={() => setSheet(null)} />}
     </>
   );
-  return done ? <CommentsProvider uuid={id} review label={label} jump={jump}>{page}</CommentsProvider> : page;
+  return <CastProvider own={ask.own}>{done ? <CommentsProvider uuid={id} review label={label} jump={jump}>{page}</CommentsProvider> : page}</CastProvider>;
 }
 /** A point to open, such as "copy 2", and when it was asked for: the same one can be asked for again. */
 type Lead = { ref: string; at: number };
@@ -69,7 +69,7 @@ function useAgain(r: Stored) {
 }
 /** While it goes on, and when it stopped. */
 function Work({ r, ask }: { r: Stored; ask: ReviewAsk }) {
-  const { role } = useApp(), { busy, error, go } = useAgain(r), have = new Set(r.takes.map((t) => t.critic)), n = have.size, all = r.seats.length, stopped = r.status === "stopped", page = reads(ask), steps = all + 1 + (page ? 1 : 0), at = n + (page && r.material ? 1 : 0);
+  const { role } = useApp(), { nameOf, titleOf } = useCast(), { busy, error, go } = useAgain(r), have = new Set(r.takes.map((t) => t.critic)), n = have.size, all = r.seats.length, stopped = r.status === "stopped", page = reads(ask), steps = all + 1 + (page ? 1 : 0), at = n + (page && r.material ? 1 : 0);
   const doing = page && !r.material ? (ask.kind !== "page" ? "Reading the pages" : ask.pages?.length || ask.rivals?.length ? `Opening the page${ask.pages?.length ? `, its other pages${ask.rivals?.length ? " and the rivals" : ""}` : " and the rivals"}` : "Opening the page on a computer and a phone") : n < all ? (n ? `${n} of ${all} critics have answered` : "The first critic is reading") : "Writing the recommendation";
   return (
     <div className="mx-auto flex max-w-[640px] flex-col gap-6 pt-4">
@@ -88,7 +88,7 @@ function Work({ r, ask }: { r: Stored; ask: ReviewAsk }) {
 }
 
 function Result({ r, ask, lead }: { r: Stored; ask: ReviewAsk; lead: Lead | null }) {
-  const takes = useMemo(() => r.takes.map((t) => JSON.parse(t.body) as Take), [r.takes]), v = JSON.parse(r.advice!) as Advice, m = materialIn(r), [open, setOpen] = useState<string>(takes[0]?.critic ?? ""), t = takes.find((x) => x.critic === open) ?? takes[0]!;
+  const { own, nameOf, titleOf, saidOf } = useCast(), takes = useMemo(() => r.takes.map((t) => JSON.parse(t.body) as Take), [r.takes]), v = JSON.parse(r.advice!) as Advice, m = materialIn(r), [open, setOpen] = useState<string>(takes[0]?.critic ?? ""), t = takes.find((x) => x.critic === open) ?? takes[0]!;
   const show = (critic: string, point?: number) => { setOpen(critic); goTo(point ? pointId(critic, point) : "each-critic"); }, compared = r.compared ? (JSON.parse(r.compared) as Compared) : null, tally = tallyOf(takes, r.marks);
   const led = useRef<Lead | null>(null), replies = useMemo(() => r.replies.flatMap((x) => (JSON.parse(x) as CriticReply | null) ?? []), [r.replies]), waits = (about: number, critic: string) => r.left.includes(replyKey(about, critic));
   useEffect(() => { const [critic, n] = lead?.ref.split(" ") ?? []; if (!lead || led.current === lead || !takes.some((x) => x.critic === critic && x.points[Number(n) - 1])) return; led.current = lead; show(critic!, Number(n)); });
@@ -96,11 +96,11 @@ function Result({ r, ask, lead }: { r: Stored; ask: ReviewAsk; lead: Lead | null
   return (
     <div className="flex flex-col gap-5">
       {m.missed && <Notice tone="amber" text={`${m.missed.map((x) => `${shortAddress(x.url)} couldn’t be read. ${x.why}`).join(" ")} The critics went on without ${m.missed.length > 1 ? "them" : "it"}.`} />}
-      <DoFirst v={v} after={movedSaid(v, replies) || undefined}>{rests.map((x) => <Button key={`${x.critic}${x.n}`} size="small" kind="ghost" aria-label={`${criticSaid(x.critic)}, point ${x.n}`} onClick={() => show(x.critic, x.n)}><CriticFace id={x.critic} size={18} />From {nameOf(x.critic)}</Button>)}</DoFirst>
+      <DoFirst v={v} after={movedSaid(v, replies, own) || undefined}>{rests.map((x) => <Button key={`${x.critic}${x.n}`} size="small" kind="ghost" aria-label={`${saidOf(x.critic)}, point ${x.n}`} onClick={() => show(x.critic, x.n)}><CriticFace id={x.critic} size={18} />From {nameOf(x.critic)}</Button>)}</DoFirst>
       {compared ? <Since c={compared} r={r} takes={takes} show={show} /> : r.left.includes("compared") && <Coming r={r} title="Since the last review" text="Looking at what became of the earlier points" />}
       <section className={PANEL}><h2 className={H}>Where they disagree</h2>
         {v.disagreements.length ? <ul className="divide-y divide-line-2">{v.disagreements.map((d, n) => <li key={d.topic} className="flex flex-col gap-2.5 py-4 last:pb-0"><h3 className="text-title">{d.topic}</h3>
-          <div className="grid gap-2.5 @min-[640px]/page:grid-cols-2">{[d.first, d.second].map((s) => <button key={s.critic} type="button" onClick={() => show(s.critic)} className="flex flex-col gap-0.5 rounded-control border border-line-2 bg-surface p-3.5 text-left hover:bg-hover"><span className="mb-1 flex items-center gap-2"><CriticFace id={s.critic} size={28} /><span className="min-w-0"><span className="block font-medium">{nameOf(s.critic)}</span><span className="block text-meta text-fg-2">{titleOf(s.critic)}</span></span></span><span className="text-pretty">{s.says}</span>{replies.filter((x) => x.about === n && x.critic === s.critic).map((x) => <span key="reply" className="mt-2.5 block border-t border-line-2 pt-2.5"><span className="block font-medium">{replySaid(x)}</span><span className="text-pretty">{x.says}</span></span>)}</button>)}</div>
+          <div className="grid gap-2.5 @min-[640px]/page:grid-cols-2">{[d.first, d.second].map((s) => <button key={s.critic} type="button" onClick={() => show(s.critic)} className="flex flex-col gap-0.5 rounded-control border border-line-2 bg-surface p-3.5 text-left hover:bg-hover"><span className="mb-1 flex items-center gap-2"><CriticFace id={s.critic} size={28} /><span className="min-w-0"><span className="block font-medium">{nameOf(s.critic)}</span><span className="block text-meta text-fg-2">{titleOf(s.critic)}</span></span></span><span className="text-pretty">{s.says}</span>{replies.filter((x) => x.about === n && x.critic === s.critic).map((x) => <span key="reply" className="mt-2.5 block border-t border-line-2 pt-2.5"><span className="block font-medium">{replySaid(x, own)}</span><span className="text-pretty">{x.says}</span></span>)}</button>)}</div>
           {r.more === "working" && [d.first, d.second].some((s) => waits(n, s.critic)) && <Waiting now text="They are reading what the other said" />}
           {d.settles && <p className="max-w-[76ch] text-pretty"><span className="font-medium">What would settle it:</span> {d.settles}</p>}</li>)}</ul> : <p className="mt-2 text-fg-2">Nobody wanted something the others spoke against.</p>}
         {r.more === "stopped" && !r.left.includes("compared") && <div className="mt-4"><Again r={r} what="Not everybody has answered the other yet." /></div>}

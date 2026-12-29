@@ -5,9 +5,10 @@ vi.mock("server-only", () => ({}));
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const later: (() => unknown)[] = [];
 vi.mock("next/server", async (original) => ({ ...(await original<object>()), after: (work: () => unknown) => { later.push(work); } }));
-const db = { row: null as Any | null, calls: [] as [string, Any][], sent: [] as Any[], fail: null as null | ((n: number) => Error | null), role: "member", looks: 0, page: null as Any | null, brief: {} as Any, before: null as Any | null, disagree: [] as Any[], says: "I stand by it." };
+const db = { row: null as Any | null, calls: [] as [string, Any][], sent: [] as Any[], fail: null as null | ((n: number) => Error | null), role: "member", looks: 0, page: null as Any | null, brief: {} as Any, before: null as Any | null, disagree: [] as Any[], says: "I stand by it.", own: [] as Any[] };
 const use = { people: "p", prepare: "p", situations: "p", visitors: "v", report: "claude-opus-5-6", check: "claude-sonnet-5-6", questions: "q", translate: "t" };
 const fake: Record<string, (a: Any) => unknown> = {
+  "ownCritics.list": () => db.own,
   "teams.get": () => ({ role: db.role, use, models: false, doors: { critics: true } }),
   "projects.named": (a) => ({ host: "~abcdefghijkl", name: a.project }),
   "briefs.get": (a) => { if (db.brief instanceof Error) throw db.brief; return { brief: a.host === "shop.example" || a.host === "~abcdefghijkl" ? db.brief : {}, website: true, drafting: false, drafted: true }; },
@@ -36,7 +37,7 @@ const ask = { token: "t", request: new Request("https://climbos.test") } as neve
 const begin = (x: Any = {}) => custom["critics.start"](ask, { team, uuid: UUID, ask: { kind: "text", form: "ad", text: TEXT }, seats: ["copy", "offer"], ...x } as never), run = async () => { for (const w of later.splice(0)) await w(); };
 const said = (p: Promise<unknown>) => p.then(() => "ok", (e: Error) => e.message);
 beforeEach(() => {
-  Object.assign(db, { disagree: [], says: "I stand by it.", row: null, calls: [], sent: [], fail: null, role: "member", looks: 0, page: null, brief: {} }); later.length = 0;
+  Object.assign(db, { own: [], disagree: [], says: "I stand by it.", row: null, calls: [], sent: [], fail: null, role: "member", looks: 0, page: null, brief: {} }); later.length = 0;
   vi.stubGlobal("fetch", async (url: string, o: Any = {}) => {
     if (url === "http://runner.invalid/look") { db.looks++; db.page = { url: JSON.parse(o.body).url, auth: o.headers.authorization }; return Response.json({ url: "https://shop.example/", title: "Jackets", text: TEXT, shots: [{ id: "S1", device: "desktop", at: "top", jpeg: Buffer.from("pic").toString("base64") }] }); }
     if (url === "https://store.invalid/up") return Response.json({ storageId: "file1" });
@@ -215,4 +216,12 @@ describe("asking a critic", () => {
   test("what was asked of this critic goes along, and not what another was asked", async () => { db.row!.questions = [{ id: "x", critic: "offer", question: "To Owen", answer: "a" }, { id: "y", critic: "copy", question: "First to copy", answer: "b" }]; await put(); expect(db.sent[0]!.words).toContain("First to copy"); expect(db.sent[0]!.words).not.toContain("To Owen"); });
   test("one that fails is taken back and says why", async () => { const { CloudError } = await import("./cloud"); db.fail = () => new CloudError("credit", "This team has no credits left."); expect(await said(put())).toBe("This team has no credits left."); expect(db.row!.questions).toEqual([]); db.fail = () => new Error("bug"); expect(await said(put())).toBe("climbOS had a problem. Try again in a minute."); expect(db.row!.questions).toEqual([]); db.fail = null; db.says = "It will double sales."; expect(await said(put())).toMatch(/^There is no answer to this/); });
   test("a page's screens go along, and the price is a few credits", async () => { await begin({ uuid: UUID.replace(/1$/, "3"), ask: { kind: "page", url: "shop.example" } }); await run(); db.sent = []; await put(); expect(db.sent[0]!.words).toContain("image"); const c = (await custom["critics.askCost"](ask, { team, letters: 6000, shots: 5 } as never)) as unknown as number; expect(c).toBeGreaterThan(0.01); expect(c).toBeLessThan(0.12); });
+});
+
+describe("critics of the team's own", () => {
+  const priya = { id: "ownabcdef", name: "Priya Shah", title: "Support", lens: "What people write about", asks: ["One?", "Two?"], holds: "Clear beats clever.", color: 1 };
+  test("one that is chosen goes along with the review as it is now, and answers like the others", async () => {
+    db.own = [priya, { ...priya, id: "ownzzzzzz", name: "Not asked" }]; await begin({ seats: ["ownabcdef", "copy"] }); expect(JSON.parse(db.row!.ask).own).toEqual([priya]); await run(); expect(db.row).toMatchObject({ status: "done" }); expect(db.sent[0]!.words).toContain("Clear beats clever."); expect(JSON.stringify(db.sent.map((s) => s.words))).not.toContain("Priya");
+  });
+  test("one that was deleted meanwhile is said, and nobody is looked up for the eight", async () => { expect(await said(begin({ seats: ["ownabcdef", "copy", "offer"] }))).toMatch(/^One of your own critics was deleted/); db.calls = []; await begin(); expect(db.calls.some(([f]) => f === "ownCritics.list")).toBe(false); });
 });

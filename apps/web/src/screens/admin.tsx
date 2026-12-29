@@ -9,6 +9,7 @@ import { Button, Card, cx, Empty, Field, FRAME, Icon, type IconName, Notice, Num
 import { Logo } from "@/ui/logo";
 import { Activity } from "./admin-activity";
 import { AdminConnections } from "./admin-connections";
+import { AdminCritics } from "./admin-critics";
 import { Doors } from "./admin-doors";
 import { Invites, OWNER_GRANT_MOST, STAFF_GRANT_MOST } from "./admin-invites";
 import { Account, Listening } from "./admin-keys";
@@ -32,13 +33,14 @@ const PAGES = {
   prices: { title: "Prices", icon: "credit-card", says: "What customers pay is what a test costs climbOS, plus your profit", owner: true },
   models: { title: "Models and jobs", icon: "sparkles", says: "Which model does what, and what each costs", owner: true },
   keys: { title: "Keys and limits", icon: "key", says: "climbOS’s keys at Anthropic and Google, and where they stop", owner: true },
+  critics: { title: "Critics", icon: "bullhorn", says: "Whose points teams act on, in numbers over all teams", owner: true },
   tests: { title: "Tests", icon: "play", says: "What every team’s tests are doing" },
   connections: { title: "Connections", icon: "plug", says: "Which accounts teams can connect" },
   developers: { title: "Access", icon: "code", says: "Who may use the API, the MCP server and each tool" },
   activity: { title: "Activity log", icon: "clock", says: "What was changed, and by whom" },
 } satisfies Record<string, { title: string; icon: IconName; says: string; owner?: boolean }>;
 export type AdminPage = keyof typeof PAGES;
-const GROUPS: { title?: string; pages: AdminPage[] }[] = [{ pages: ["overview"] }, { title: "Customers", pages: ["teams", "people", "invites"] }, { title: "Money", pages: ["money", "prices"] }, { title: "AI", pages: ["models", "keys"] }, { title: "System", pages: ["tests", "connections", "developers", "activity"] }];
+const GROUPS: { title?: string; pages: AdminPage[] }[] = [{ pages: ["overview"] }, { title: "Customers", pages: ["teams", "people", "invites"] }, { title: "Money", pages: ["money", "prices"] }, { title: "AI", pages: ["models", "keys", "critics"] }, { title: "System", pages: ["tests", "connections", "developers", "activity"] }];
 const isPage = (x: string | null): x is AdminPage => x !== null && Object.hasOwn(PAGES, x);
 
 export function Admin() {
@@ -56,7 +58,7 @@ export function Admin() {
     overview: () => <><NoKey account={account} go={go} /><AdminOverview onTeam={open} go={go} />{o && <p className="sr-only">{`${o.running} tests running, ${o.queued} waiting${o.more ? ", and more" : ""}`}</p>}</>,
     teams: () => (team ? <TeamPage id={team} onBack={() => go("teams")} onCredits={setCredit} onLocalMcp={setAccess} /> : <Lists what="teams" text="" waiting={false} onOpen={open} />),
     people: () => <Lists what="people" text="" waiting={false} onOpen={open} />, invites: () => <Invites />, money: () => <Money onTeam={open} head={<Head title={PAGES.money.title} says={PAGES.money.says} />} />, prices: () => <Prices />,
-    models: () => <><Models spent={o?.money?.jobs} /><ModelAgreement /></>, keys: () => <><Account /><Listening /></>, tests: () => <AdminTests onTeam={open} />, connections: () => <AdminConnections />, developers: () => <Doors />, activity: () => <Activity onTeam={open} />,
+    models: () => <><Models spent={o?.money?.jobs} /><ModelAgreement /></>, keys: () => <><Account /><Listening /></>, critics: () => <AdminCritics />, tests: () => <AdminTests onTeam={open} />, connections: () => <AdminConnections />, developers: () => <Doors />, activity: () => <Activity onTeam={open} />,
   };
   return (
     <>

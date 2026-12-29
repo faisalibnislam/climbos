@@ -1,5 +1,5 @@
 // The business brief of a project (packages/engine/src/brief-parts.ts): what the owner says about the business, for the marketing critics. Simulated visitors never read it.
-import { BRIEF, briefTold, type Brief, type BriefId, type Draft, hearPart, mergeDraft, MOST_BESIDE, MOST_PART, settleHeard as settled, settlePart, typedPart } from "@climbos/engine/brief-parts";
+import { BRIEF, briefTold, DRAFTED, type Brief, type BriefId, type Draft, hearPart, mergeDraft, MOST_BESIDE, MOST_PART, settleHeard as settled, settlePart, typedPart } from "@climbos/engine/brief-parts";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -70,7 +70,7 @@ export const hear = internalMutation({
   handler: async (ctx, args) => {
     const f = await found(ctx, args), id = known(args.part), old = readOf(f.row), line = args.text.trim(), from = await ctx.db.query("works").withIndex("by_uuid", (q) => q.eq("uuid", args.work)).unique();
     if (!from || from.team !== f.team._id) return fail("not_found", "That result doesn’t exist.");
-    if (from.tool !== "voice" || from.status !== "done" || from.host !== f.host || !line || line.length > MOST_PART || args.quote.length > 500) fail("invalid", "That line can’t go into this brief.");
+    if (from.tool !== "voice" || from.status !== "done" || from.host !== f.host || !DRAFTED.some((p) => p.id === id) || !line || line.length > MOST_PART || args.quote.length > 500) fail("invalid", "That line can’t go into this brief.");
     const next = hearPart(old, id, { text: line, quote: args.quote, work: args.work });
     if (next === old) return null;
     if (next[id]!.heard!.length > MOST_BESIDE) fail("invalid", "Use or ignore the lines that wait beside this part first.");

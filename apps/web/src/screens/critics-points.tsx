@@ -1,22 +1,21 @@
 "use client";
 // Marketing critics, what one critic said: each point with its proof, and what the team made of it. Marks are quiet, so that the advice stays what people read.
-import { calledShort, criticOf, criticSaid, EFFORT_SAID, MARK_NAMES, MOST_NOTE, pageSaid, shotName, type CriticPoint, type MarkAs, type PointTally, type ReviewAsk, type ReviewMaterial, type Take } from "@climbos/engine";
+import { EFFORT_SAID, MARK_NAMES, MOST_NOTE, pageSaid, shotName, type CriticPoint, type MarkAs, type PointTally, type ReviewAsk, type ReviewMaterial, type Take } from "@climbos/engine";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useAutosave } from "@/lib/autosave";
 import { call, refresh, useAct, type Answer } from "@/lib/call";
 import { when } from "@/lib/format";
 import { passToCopy } from "@/lib/pass-to-copy";
-import { Button, cx, Icon, Notice, TextArea, type IconName } from "@/ui/kit";
+import { Button, cx, Icon, IconButton, Notice, TextArea, type IconName } from "@/ui/kit";
 import { spends, useApp } from "./app";
 import { CommentButton } from "./comments";
-import { CriticFace } from "./critics";
+import { CriticFace, useCast } from "./critics-cast";
 import { AskCritic, type Asking } from "./critics-ask";
 import { goTo } from "./made-page";
 import { useTools } from "./tool-switch";
 
 export type StoredReview = NonNullable<Answer<"reviews.get">>;
-export const titleOf = (id: string) => criticOf(id)?.title ?? id, nameOf = (id: string) => criticOf(id)?.name ?? id;
 /** Where a point stands on the page of its review. */
 export const pointId = (critic: string, n: number) => `point-${critic}-${n}`;
 /** "2 of 9 done", with what waits and what was turned down. */
@@ -51,6 +50,12 @@ function NoteOf({ r, critic, n, mark, onClose }: { r: StoredReview; critic: stri
   );
 }
 
+/** Whether a point helped, from each person once. It changes nothing in the review: climbOS learns which critics are worth listening to, in numbers alone. */
+function Thumbs({ r, critic, n, title }: { r: StoredReview; critic: string; n: number; title: string }) {
+  const { team } = useApp(), kept = r.useful[`${critic} ${n}`], { busy, act } = useAct(), [wanted, setWanted] = useState<boolean | null | undefined>(undefined), now = busy && wanted !== undefined ? wanted : kept ?? null;
+  const say = (useful: boolean) => { const next = now === useful ? null : useful; setWanted(next); void act(async () => { await call("reviews.rate", { team, uuid: r.uuid, critic, point: n, useful: next }); refresh("reviews.get"); }); };
+  return <span role="group" aria-label={`Was “${title}” useful?`} className="inline-flex">{([[true, "thumbs-up", "Useful"], [false, "thumbs-down", "Not useful"]] as const).map(([useful, icon, name]) => <IconButton key={name} name={icon} kind="ghost" title={name} aria-pressed={now === useful} disabled={busy} className={cx("!size-7 disabled:!opacity-100", now === useful && "bg-press !text-fg")} onClick={() => say(useful)} />)}</span>;
+}
 /** What Copy desk gets of a point, or null when there are no words to work on. */
 function forCopy(ask: ReviewAsk, m: Partial<ReviewMaterial>, p: CriticPoint, project: string | null) {
   const goal = `${p.title}. ${p.do}`, quote = p.quote ? { quote: p.quote } : {};
@@ -59,9 +64,9 @@ function forCopy(ask: ReviewAsk, m: Partial<ReviewMaterial>, p: CriticPoint, pro
 }
 
 export function TakeOf({ t, r, ask, m }: { t: Take; r: StoredReview; ask: ReviewAsk; m: Partial<ReviewMaterial> }) {
-  const { team, role } = useApp(), router = useRouter(), [asking, setAsking] = useState<Asking | null>(null), copies = useTools().some((x) => x.id === "copy") && spends(role), called = (id: string) => pageSaid(m, id), shot = (id: string) => shotName(m.shots?.find((s) => s.id === id) ?? { id, device: "desktop" }).toLowerCase(), group = (kind: CriticPoint["kind"]) => t.points.map((p, i) => ({ p, n: i + 1 })).filter((x) => x.p.kind === kind);
+  const { team, role } = useApp(), router = useRouter(), { nameOf, titleOf, shortOf, saidOf } = useCast(), [asking, setAsking] = useState<Asking | null>(null), copies = useTools().some((x) => x.id === "copy") && spends(role), called = (id: string) => pageSaid(m, id), shot = (id: string) => shotName(m.shots?.find((s) => s.id === id) ?? { id, device: "desktop" }).toLowerCase(), group = (kind: CriticPoint["kind"]) => t.points.map((p, i) => ({ p, n: i + 1 })).filter((x) => x.p.kind === kind);
   return (
-    <article aria-label={criticSaid(t.critic)} className="min-w-0 rounded-card border border-line-2 bg-surface p-5 @max-[640px]/page:p-4">
+    <article aria-label={saidOf(t.critic)} className="min-w-0 rounded-card border border-line-2 bg-surface p-5 @max-[640px]/page:p-4">
       <div className="flex items-center gap-3"><CriticFace id={t.critic} size={48} /><div className="min-w-0"><h3 className="text-title">{nameOf(t.critic)}</h3><p className="text-fg-2">{titleOf(t.critic)}</p></div></div><p className="mt-3 max-w-[72ch] text-pretty text-[15px] leading-[22px]">{t.verdict}</p>
       <p className="mt-3 rounded-control bg-surface-2 px-3.5 py-3 text-pretty"><span className="font-medium">Would change first:</span> {t.first}</p>
       {(["change", "keep"] as const).map((kind) => group(kind).length > 0 && <div key={kind} className="mt-5"><h4 className="font-medium text-fg-2">{kind === "change" ? "What to change" : "What to keep"}</h4>
@@ -75,7 +80,8 @@ export function TakeOf({ t, r, ask, m }: { t: Take; r: StoredReview; ask: Review
           {kind === "change" && p.effort && <p className="text-meta text-fg-2">{EFFORT_SAID[p.effort]}, their guess</p>}
           <Below r={r} critic={t.critic} n={n} title={p.title} change={kind === "change"}>
             {copy && <Button size="small" kind="ghost" icon="pen" onClick={() => router.push(passToCopy(team, copy))}>Write new words in Copy desk</Button>}
-            {spends(role) && <Button size="small" kind="ghost" icon="circle-question" aria-label={`Ask ${calledShort(t.critic)} about “${p.title}”`} onClick={() => { setAsking({ critic: t.critic, point: n }); goTo("ask"); }}>Ask</Button>}
+            {spends(role) && <Button size="small" kind="ghost" icon="circle-question" aria-label={`Ask ${shortOf(t.critic)} about “${p.title}”`} onClick={() => { setAsking({ critic: t.critic, point: n }); goTo("ask"); }}>Ask</Button>}
+            <Thumbs r={r} critic={t.critic} n={n} title={p.title} />
             <CommentButton anchor={{ kind: "point", key: `${t.critic} ${n}` }} />
           </Below>
         </li>; })}</ul></div>)}

@@ -5,14 +5,15 @@ import Link from "next/link";
 import { plural, when } from "@/lib/format";
 import { cx, Icon, PANEL, textLink, type IconName } from "@/ui/kit";
 import { reviewHref } from "./critics-list";
-import { nameOf, type StoredReview } from "./critics-points";
+import { useCast } from "./critics-cast";
+import type { StoredReview } from "./critics-points";
 import { PART } from "./made-page";
 
 const LOOK: Record<Fate | "new", { name: string; icon: IconName; tone: string }> = { still: { name: "Still there", icon: "triangle-exclamation", tone: "text-amber" }, new: { name: "New", icon: "plus", tone: "text-fg-2" }, fixed: { name: "Fixed", icon: "circle-check", tone: "text-sage" }, unclear: { name: "Can’t tell", icon: "circle-question", tone: "text-fg-2" } };
 type Line = { key: string; title: string; /** Below it. */ says?: string; /** The point of this review it leads to. */ ref?: string };
 
 export function Since({ c, r, takes, show }: { c: Compared; r: StoredReview; takes: Take[]; show: (critic: string, point?: number) => void }) {
-  const at = (ref: string) => { const [critic, n] = ref.split(" "); return { critic: critic!, n: Number(n), p: takes.find((t) => t.critic === critic)?.points[Number(n) - 1] }; };
+  const { nameOf } = useCast(), at = (ref: string) => { const [critic, n] = ref.split(" "); return { critic: critic!, n: Number(n), p: takes.find((t) => t.critic === critic)?.points[Number(n) - 1] }; };
   const was = (now: Fate) => c.points.filter((p) => p.now === now).map((p: ComparedPoint): Line => ({ key: p.ref, title: p.title, ...(p.same ? { ref: p.same } : {}), says: [...(p.words ? [`“${p.words}”`] : []), ...(p.as && now === "still" ? [`You marked it ${p.as === "done" ? "Done" : "Later"}.`] : [])].join(" ") || undefined }));
   const groups: [Fate | "new", Line[]][] = [["still", was("still")], ["new", c.fresh.flatMap((ref): Line[] => { const x = at(ref); return x.p ? [{ key: ref, title: x.p.title, says: nameOf(x.critic), ref }] : []; })], ["fixed", was("fixed")], ["unclear", was("unclear")]];
   const closed = r.follows?.closed ?? 0, nothing = c.points.length > 0 && c.points.every((p) => p.now === "unclear");

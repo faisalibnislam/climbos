@@ -1,4 +1,5 @@
-// What one review by the marketing critics may take, for the form, the web server and the backend alike. Without anything else of the engine, since the backend counts with it.
+// What one review by the marketing critics may take, for the form, the web server and the backend alike. Without the rest of the engine, since the backend counts with it.
+import { meant } from "./famous.ts";
 
 /** Besides the page itself: more pages of the same site, rivals, and pictures in place of a page, with what one picture may be. */
 export const REVIEW_MOST = { pages: 4, rivals: 3, pictures: 4, picture: 10 * 1024 * 1024, address: 2000 } as const;
@@ -13,6 +14,7 @@ export function askFits(ask: string): boolean {
   try { a = JSON.parse(ask) as typeof a; } catch { return false; }
   if (!a || typeof a !== "object") return false;
   const all = (x: unknown, most: number) => x === undefined || (Array.isArray(x) && x.length <= most && x.every(address));
+  if (a.own !== undefined && !(Array.isArray(a.own) && a.own.length <= 6 && a.own.every((c: { id?: unknown }) => typeof c?.id === "string" && OWN_ID.test(c.id)))) return false;
   return all(a.pages, REVIEW_MOST.pages) && all(a.rivals, REVIEW_MOST.rivals) && (a.leadsTo === undefined || address(a.leadsTo)) && (a.kind !== "picture" || (Number.isInteger(a.count) && (a.count as number) >= 1 && (a.count as number) <= REVIEW_MOST.pictures));
 }
 
@@ -70,3 +72,29 @@ export function beforeOf(r: { uuid: string; title: string; date: number; kind: s
 export const samePlace = (url: string) => { if (!URL.canParse(url)) return url; const u = new URL(url); return `${u.hostname.replace(/^www\./, "")}${u.pathname.replace(/\/$/, "")}${u.search}`; };
 /** The longest question to a critic, in letters, and how many a review may have. */
 export const MOST_ASKED_CRITIC = 500, MOST_QUESTIONS = 30;
+
+// Critics that a team made
+
+/** A critic of a team's own. Every word of it is the owner's, and it goes into a prompt as that. */
+export type OwnCritic = { id: `own${string}`; name: string; /** Their field. */ title: string; /** What they look at, in a line. */ lens: string; asks: string[]; holds: string; /** The place of the color behind their initials. */ color: number };
+export const OWN_ID = /^own[a-z]{6}$/;
+/** The most critics of a team, the most letters of each part of one, and how many things they ask. */
+export const OWN_MOST = { critics: 10, name: 40, title: 40, lens: 140, ask: 160, asks: 4, leastAsks: 2, holds: 300 } as const;
+/** Behind white initials, readable on a light and on a dark page. */
+const OWN_COLORS = ["#2f6670", "#7d4a22", "#6a45a3", "#a12f4b", "#2b6b45", "#3a5ba8", "#80590a", "#84396f", "#4d6043", "#5b5b6b"] as const;
+export const ownColor = (n: number): string => OWN_COLORS[((Math.trunc(n) || 0) % OWN_COLORS.length + OWN_COLORS.length) % OWN_COLORS.length]!;
+/** The first color that none of these has. */
+export const nextColor = (taken: readonly number[]): number => { const n = OWN_COLORS.findIndex((_, i) => !taken.includes(i)); return n < 0 ? taken.length % OWN_COLORS.length : n; };
+/** "Priya Shah" is PS, "Skeptic" is S. */
+export const initialsOf = (name: string): string => { const w = name.trim().split(/\s+/).filter(Boolean); return [w[0], w.length > 1 ? w.at(-1) : undefined].flatMap((x) => (x ? [...x][0]!.toUpperCase() : [])).join(""); };
+/** What the eight are called, so that nobody makes a second one of the same name. */
+export const TAKEN_NAMES = ["Mara Lindqvist", "Owen Adeyemi", "Tess Moreau", "Kenji Watari", "Leila Haddad", "Viktor Dragan", "Rosa Delgado", "Arjun Nair"] as const;
+export type OwnWords = Pick<OwnCritic, "name" | "title" | "lens" | "asks" | "holds">;
+/** The words of a critic without spare spaces and empty questions. */
+export const tidyOwn = (c: OwnWords): OwnWords => { const line = (t: string) => t.toWellFormed().replace(/\s+/g, " ").trim(); return { name: line(c.name), title: line(c.title), lens: line(c.lens), asks: c.asks.map(line).filter(Boolean), holds: line(c.holds) }; };
+/** What keeps these words from being a critic, or null. `others` are the names of the team's other critics. */
+export function ownLack(c: OwnWords, others: readonly string[] = []): string | null {
+  const m = OWN_MOST, long = ([["name", "The name"], ["title", "The field"], ["lens", "What they look at"], ["holds", "What they believe"]] as const).find(([k]) => c[k].length > m[k]), same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase(), who = meant([c.name, c.title, c.lens, ...c.asks, c.holds].join("\n"));
+  return !c.name ? "Give the critic a name." : !/\p{L}/u.test(c.name) ? "Give the critic a name with letters." : !c.title ? "Say what their field is." : !c.lens ? "Say what they look at." : c.asks.length < m.leastAsks ? `Write at least ${m.leastAsks} things they ask.` : c.asks.length > m.asks ? `Write up to ${m.asks} things they ask.` : !c.holds ? "Say what they believe."
+    : long ? `${long[1]} is too long. Keep it to ${m[long[0]]} letters.` : c.asks.some((a) => a.length > m.ask) ? `Keep each question to ${m.ask} letters.` : who ? `${who} is a real person’s name. Describe the point of view, and call the critic something else.` : [...TAKEN_NAMES, ...others].some((n) => same(n, c.name)) ? `There is already a critic called ${c.name}.` : null;
+}
