@@ -42,6 +42,19 @@ describe("a team with a look or words of its own", () => {
     const t = start(), ann = await dress(t), { start: m } = await sendAll(t, ann, { name: "Sam, see https://evil.example/x or evil.example" }); expect(`${m.subject}${m.html}${m.text}`).not.toContain("evil"); expect(m.subject).toMatch(/^Sam, see/);
     const u = start(), bob = await dress(u); expect((await sendAll(u, bob, { name: "evil.example" })).start.text).toMatch(/^Hi\./);
   });
+  test("nor in any other spelling that a mail app opens as a link", async () => {
+    for (const bad of ["evil.xn--p1ai/x", "пример.рф", "evil.рф/x", "1.2.3.4/login", "evil.com_", "evil.com-", "(evil.com)", "evil.com.", "evil。com", "evil．com", "evil.\u200bcom", "e\u00advil.com", "//evil", "mailto:evil", "evil@com", "https://1.2.3.4", "[evil](x)/y"]) {
+      const t = start(), ann = await dress(t), { start: m, ready } = await sendAll(t, ann, { name: `Sam ${bad} Lee` }); expect(m.subject, bad).toBe("Sam Lee, start your audit of larkmoor.example"); expect(m.html, bad).toContain(">Hi Sam Lee.</p>"); expect(m.text, bad).toContain("Hi Sam Lee."); expect(ready.text, bad).not.toContain("evil");
+    }
+    for (const fine of ["Dr. Ann O’Neil-Lee", "Анна Петрова", "Sam Lee Jr."]) { const t = start(), ann = await dress(t); expect((await sendAll(t, ann, { name: fine })).start.subject).toBe(`${fine}, start your audit of larkmoor.example`); }
+  });
+  test("what an audit is about keeps a plain website name, and nothing else that opens as a link", async () => {
+    const about = async (x: string) => { const t = start(), ann = await dress(t); return (await sendAll(t, ann, { name: "Sam", about: x })).start.subject.replace("Sam, start your audit of ", ""); };
+    for (const fine of ["larkmoor.example", "пример.рф", "xn--e1afmkfd.xn--p1ai", "shop.larkmoor.co.uk", "Our menu, version 2.1", "CV: Ann Lee", "A/B test at 10:30", "Menu v2.0.1 (new)", "No. 5"]) expect(await about(fine), fine).toBe(fine);
+    // What isn't one is left out, and the kind of test stands there when nothing is left.
+    for (const bad of ["1.2.3.4", "evil.com_", "evil.com/x", "evil.com:80", "https://evil.com", "mailto:evil", "a@evil.com", "evil.xn--p1ai/x", "evil.рф/x", "evil。com", "evil.\u200bcom"]) { expect(await about(bad), bad).toBe("website"); expect(await about(`Menu ${bad} (new)`), bad).toBe("Menu (new)"); }
+    expect(await about("Menu of larkmoor.example")).toBe("Menu of");
+  });
   test("words of its own in today's design, and neither while the branding is off", async () => {
     const t = start(), ann = await dress(t); await t.mutation(i.looks.set, { ...at(ann), part: { heading: "usual", corners: 12, email: { signName: "" } } });
     const { start: m, ready } = await sendAll(t, ann, { name: "Sam" }); expect(m.html).toContain(">Hi Sam.</p>"); expect(m.html).toContain("'Reckless Neue',Georgia"); expect(m.html).not.toContain("table-layout"); expect(ready.html).toContain('height="30" alt="Airly Studio"');

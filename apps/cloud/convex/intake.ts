@@ -291,8 +291,15 @@ async function hasRoom(ctx: MutationCtx, team: Doc<"teams">, intake: Intake, mor
 }
 const who = (a: Pick<Ask, "name" | "company" | "email">) => [a.name, a.company].filter(Boolean).join(", ") || a.email || "Someone";
 
-/** Words that go into an email to someone who may not have asked for it: without anything they could press. A website's own name, which is what most ask about, stays when it stands alone. */
-const noLinks = (t: string | undefined) => (t && /^[\w-]+(\.[\w-]+)+$/.test(t) ? t : t?.replace(/(https?:\/\/|www\.)\S*/gi, "").replace(/\b[\w-]+(\.[\w-]+)+(\/\S*)?/g, (m) => (/\.[a-z]{2,}(\/|$)/i.test(m) ? "" : m)).replace(/\s+/g, " ").trim());
+// Words that go into an email to someone who may not have asked for it, without anything they could press. Mail apps make links of far more than https://, in every script, so whole words go.
+/** Every dot a browser takes for one. Letters nobody sees would hide it, so they go first. */
+const DOTTED = /\S[.\u2024\u3002\uff0e\uff61][\p{L}\p{N}]/u, words = (t: string, keep: (word: string) => boolean) => t.replace(/\p{Cf}/gu, "").split(/\s+/).filter((w) => w && keep(w)).join(" ");
+/** A website's own name, such as larkmoor.example, in any script: its parts and an ending that isn't a number. */
+const SITE_NAME = /^(?=.{4,253}$)([\p{L}\p{N}]([\p{L}\p{M}\p{N}-]{0,61}[\p{L}\p{M}\p{N}])?\.)+(xn--[a-z0-9-]{1,57}[a-z0-9]|[\p{L}\p{M}]{2,63})$/iu;
+/** A person's name. No address stays in it, also when it is nothing but one. */
+const plainName = (t: string) => words(t, (w) => !DOTTED.test(w) && !/[/:@]/.test(w));
+/** What an audit is about. Most ask about a website, so its name stays when it stands alone. A version or a price is no link. */
+const plainAbout = (t: string) => (SITE_NAME.test(t) ? t : words(t, (w) => (!DOTTED.test(w) || /^[([]?v?\d+(\.\d+){1,2}[)\],;:!?.]*$/i.test(w)) && !/\S@\S|\/\/|^\W*[a-z][a-z\d+.-]*:\S/i.test(w)));
 
 /** What is started, with the team's own copies of its files. Only here do they get in, so a request can name no other file of the team. */
 function withFiles(input: string, files: Id<"assets">[]): string {
@@ -323,7 +330,7 @@ export const add = internalMutation({
     if (recent(await ctx.db.query("asks").withIndex("by_email", (q) => q.eq("intake", intake._id).eq("email", email)).order("desc").take(200)) >= intake.perPerson) fail("slow_down", "This email address already asked for an audit in the last 30 days.");
     if (host && confirmed(await ctx.db.query("asks").withIndex("by_site", (q) => q.eq("intake", intake._id).eq("site", host)).order("desc").take(200)) >= intake.perSite) fail("slow_down", "This website was already audited in the last 30 days.");
     const files = await filesFor(ctx, intake._id, args.type, args.files ?? []), input = files.length ? withFiles(args.input, files.map((f) => f.asset!)) : args.input;
-    const row = { team: team._id, intake: intake._id, ref: `req_${randomToken(16)}`, email, ...details, type: args.type.slice(0, 40), about: noLinks(line(args.about, 200)) || args.type, site: host, input, ...(args.language ? { language: args.language } : {}), ...(files.length ? { files: files.length } : {}), most: Math.round(args.most), once, month: monthOf(now), createdAt: now, updatedAt: now };
+    const row = { team: team._id, intake: intake._id, ref: `req_${randomToken(16)}`, email, ...details, type: args.type.slice(0, 40), about: plainAbout(line(args.about, 200) ?? "") || args.type, site: host, input, ...(args.language ? { language: args.language } : {}), ...(files.length ? { files: files.length } : {}), most: Math.round(args.most), once, month: monthOf(now), createdAt: now, updatedAt: now };
     if (intake.start === "confirm") {
       const secret = randomToken(24), a = await put(ctx, { ...row, state: "confirm_email", secret: await sha256(secret) });
       await take(ctx, files, a._id);
@@ -343,8 +350,8 @@ async function sendConfirm(ctx: MutationCtx, team: Doc<"teams">, intake: Intake,
   const brand = await mailBrandOf(ctx, team, "start"), { subject, html, text } = ownLetter("start", { brand, values: { name: nameIn(a), site: a.about }, link, why: "If this wasn’t you, ignore this email. Nothing happens." });
   await send(ctx, a.email!, subject, text, { name: brand.company, replyTo: intake.tell.find((t) => !t.key)?.email, html, team: team._id });
 }
-/** The name in a team's own words. A stranger typed it and the email may reach somebody else, so no address stays in it, also when it is nothing but one. */
-const nameIn = (a: Ask) => a.name && noLinks(` ${a.name}`);
+/** The name in a team's own words. A stranger typed it, and the email may reach somebody else. */
+const nameIn = (a: Ask) => a.name && plainName(a.name);
 const bySecret = async (ctx: Ctx, secret: string) => { const hash = await sha256(secret), a = await ctx.db.query("asks").withIndex("by_secret", (q) => q.eq("secret", hash)).unique(), team = a && (await ctx.db.get(a.team)), intake = a && (await ctx.db.get(a.intake)); return a && a.state === "confirm_email" && team && !team.deletedAt && intake ? { a, team, intake } : null; };
 /** What the page behind the link says. Looking starts nothing: mail programs open links by themselves. */
 export const look = internalQuery({
