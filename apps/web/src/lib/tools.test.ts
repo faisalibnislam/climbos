@@ -1,4 +1,5 @@
 // Which tool of climbOS is on screen, and where a switch leads.
+import { DESK } from "@climbos/engine/desk-parts";
 import { beforeEach, describe, expect, test } from "vitest";
 import { findTools, homeOf, opens, place, remember, TOOLS, toolAt, toolsOf } from "./tools";
 
@@ -6,7 +7,7 @@ const store = new Map<string, string>(), kept = { getItem: (k: string) => store.
 beforeEach(() => store.clear());
 describe("tools", () => {
   test("each has a place of its own, and no address belongs to two", () => {
-    expect(TOOLS.map((t) => t.id)).toEqual(["visitors", "critics"]);
+    expect(TOOLS.map((t) => t.id)).toEqual(["visitors", "critics", ...DESK.filter((d) => d.ready).map((d) => d.id)]);
     for (const t of TOOLS) { expect(toolAt(t.home)).toBe(t.id); for (const r of t.rows) expect(toolAt(r.href)).toBe(t.id); expect(toolAt(t.start.href)).toBe(t.id); }
   });
   test("old addresses are visitor tests, and shared ones belong to none", () => {
@@ -28,6 +29,10 @@ describe("tools", () => {
   test("the search finds a tool by its name or by what it does", () => {
     const all = toolsOf(["critics"]); for (const q of ["critic", "MARKET", "specialist"]) expect(findTools(q, all).map((t) => t.id)).toEqual(["critics"]);
     expect(findTools("visitor", all).map((t) => t.id)).toEqual(["visitors"]); expect(findTools("c", all)).toEqual([]); expect(findTools("shop.example", all)).toEqual([]);
+  });
+  test("a desk tool is there once it is ready, and until then nobody is shown it, whatever the backend says", () => {
+    for (const d of DESK) { expect(toolsOf(["critics", d.id]).some((t) => t.id === d.id)).toBe(d.ready); expect(toolAt(`${d.home}/new`)).toBe(d.ready ? d.id : "visitors"); }
+    expect(toolAt("/app/search")).toBeNull();
   });
   test("each has its home", () => { expect(homeOf("critics")).toBe("/app/critics"); expect(homeOf("visitors")).toBe("/app"); });
 });

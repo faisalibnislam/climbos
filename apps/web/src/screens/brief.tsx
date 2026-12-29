@@ -1,11 +1,13 @@
 "use client";
 // The business brief of a project: what the critics are told about the business. Each part saves by itself. A draft comes from the website and never changes a line somebody wrote.
 import { BRIEF, type BriefId, type BriefLine, MOST_PART } from "@climbos/engine/brief-parts";
+import Link from "next/link";
 import { useAutosave } from "@/lib/autosave";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { about } from "@/lib/format";
 import { Button, cx, Icon, Notice, TextArea, textLink, Waiting } from "@/ui/kit";
 import { spends, useApp } from "./app";
+import { workHref } from "./desk";
 import { Count } from "./new-test-parts";
 
 const pageName = (url: string) => { try { const u = new URL(url); return `${u.host.replace(/^www\./, "")}${u.pathname.replace(/\/$/, "")}`; } catch { return url; } };
@@ -16,7 +18,8 @@ function Part({ host, part, line, empty, mayEdit }: { host: string; part: (typeo
   const { team } = useApp(), kept = line?.text ?? "", settling = useAct();
   const { text, state, error, type, save } = useAutosave(kept, async (words, leaving) => { await call("briefs.type", { team, host, part: part.id, text: words }, undefined, leaving); refresh("briefs.get", "briefs.list"); }, (words) => words.trim().length <= MOST_PART), over = text.trim().length > MOST_PART;
   const settle = (use: boolean) => settling.act(async () => { await call("briefs.settle", { team, host, part: part.id, use }); refresh("briefs.get", "briefs.list"); });
-  const more = line?.suggested, ownWords = text !== kept;
+  const settleHeard = (words: string, use: boolean) => settling.act(async () => { await call("briefs.settleHeard", { team, host, part: part.id, text: words, use }); refresh("briefs.get", "briefs.list"); });
+  const more = line?.suggested, heard = line?.heard ?? [], ownWords = text !== kept;
   return (
     <section className="grid gap-x-6 gap-y-2 px-4 py-4 @min-[768px]/page:grid-cols-[220px_minmax(0,1fr)]">
       <div><h3 className="font-medium">{part.title}</h3><p className="text-pretty text-meta text-fg-2">{part.asks}</p></div>
@@ -25,7 +28,9 @@ function Part({ host, part, line, empty, mayEdit }: { host: string; part: (typeo
         {error ? <Notice text={error}><button type="button" onClick={save} className="font-medium underline">Try again</button></Notice>
           : over ? <p role="alert" className="flex justify-between gap-3 text-meta text-red">Keep it to {MOST_PART} letters, so that it can be saved.<Count n={text.trim().length} of={MOST_PART} over /></p>
           : <div className="flex min-h-5 items-start justify-between gap-3"><div className="min-w-0 flex-1">{line?.from && !ownWords ? <From at={line.from} /> : empty && !text.trim() ? <p className="text-meta text-fg-2">Not found on your website.{mayEdit && " Add it if you know it."}</p> : null}</div><span role="status" className="shrink-0 text-meta text-fg-2">{state === "saving" ? "Saving…" : state === "saved" ? "Saved" : ""}</span></div>}
-        {more && <div className="flex flex-col gap-2 rounded-control bg-surface-2 p-3"><p className="text-pretty"><span className="font-medium">Your website says:</span> {more.text}</p><From at={more.from} />{mayEdit && <div className="flex gap-2"><Button size="small" disabled={settling.busy} onClick={() => void settle(true)}>Use this</Button><Button size="small" kind="ghost" disabled={settling.busy} onClick={() => void settle(false)}>Ignore</Button></div>}{settling.error && <Notice text={settling.error} />}</div>}
+        {more && <div className="flex flex-col gap-2 rounded-control bg-surface-2 p-3"><p className="text-pretty"><span className="font-medium">Your website says:</span> {more.text}</p><From at={more.from} />{mayEdit && <div className="flex gap-2"><Button size="small" disabled={settling.busy} onClick={() => void settle(true)}>Use this</Button><Button size="small" kind="ghost" disabled={settling.busy} onClick={() => void settle(false)}>Ignore</Button></div>}</div>}
+        {heard.map((h) => <div key={h.text} className="flex flex-col gap-2 rounded-control bg-surface-2 p-3"><p className="text-pretty"><span className="font-medium">Customers say:</span> {h.text}</p><p className="text-pretty text-meta text-fg-2">From <Link href={workHref("voice", h.work)} className={textLink}>a reading</Link>: “{h.quote}”</p>{mayEdit && <div className="flex gap-2"><Button size="small" disabled={settling.busy} onClick={() => void settleHeard(h.text, true)}>Add this</Button><Button size="small" kind="ghost" disabled={settling.busy} onClick={() => void settleHeard(h.text, false)}>Ignore</Button></div>}</div>)}
+        {settling.error && <Notice text={settling.error} />}
       </div>
     </section>
   );

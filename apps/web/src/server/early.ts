@@ -1,6 +1,7 @@
 import "server-only";
 // The first questions of a page, asked while the page is made. The server sits next to the backend, so the answers are on their way before the browser has loaded any code.
 // Reads only, and only for the team the app opens with. Whatever fails here, the browser asks for itself.
+import { DESK } from "@climbos/engine/desk-parts";
 import type { Early } from "@/lib/call";
 import type { Me } from "@/screens/app";
 import { costsOf } from "@/lib/costs";
@@ -28,6 +29,8 @@ export function early(token: string, me: Me, address: string, mac = false): Earl
   if (report) { ask("runs.get", { team, uuid: report }); ask("projects.names", { team }); }
   const review = /^\/app\/critics\/reviews\/([\w-]{1,64})$/.exec(path)?.[1];
   if (review) ask("reviews.get", { team, uuid: review });
+  const desk = DESK.find((d) => d.ready && (path === d.home || path.startsWith(`${d.home}/`)));
+  if (desk) { const one = /^\/results\/([\w-]{1,64})$/.exec(path.slice(desk.home.length))?.[1]; if (one) ask("desk.get", { team, uuid: one }); else if (!path.endsWith("/new")) ask("desk.list", { team, tool: desk.id }); else ask("projects.names", { team }); }
   for (const fn of (Object.hasOwn(PAGES, path) && PAGES[path]) || []) ask(fn, { team });
   return known;
 }

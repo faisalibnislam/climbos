@@ -7,14 +7,16 @@ import { call, refresh, useAct, useData, type Answer } from "@/lib/call";
 import { download } from "@/lib/download";
 import { plural, when } from "@/lib/format";
 import { useBelongsTo } from "@/lib/where";
-import { Button, ButtonLink, Copy, cx, Empty, Field, Icon, Menu, Meter, Notice, PageHeader, PANEL, Scroll, Sheet, Switch, Tag, Waiting, type IconName } from "@/ui/kit";
+import { Button, ButtonLink, cx, Empty, Icon, Menu, Meter, Notice, PageHeader, PANEL, Scroll, Tag, Waiting, type IconName } from "@/ui/kit";
 import { spends, useApp } from "./app";
 import { CRITIC_ICON } from "./critics";
-import { atWork, DeleteReview, RenameReview } from "./critics-list";
+import { DeleteReview, RenameReview } from "./critics-list";
 import { draftOf, FORMS, reviewDraft } from "./critics-new";
+import { DoFirst, goTo, PART, ShareSheet } from "./made-page";
+import { atWork } from "./made-rows";
 
 type Stored = NonNullable<Answer<"reviews.get">>;
-const H = "text-[18px] font-semibold leading-6 tracking-[-0.01em]", titleOf = (id: string) => criticOf(id)?.title ?? id;
+const H = PART, titleOf = (id: string) => criticOf(id)?.title ?? id;
 const kindSaid = (ask: ReviewAsk) => (ask.kind === "page" ? "Web page" : ask.kind === "question" ? "Question" : FORMS.find((f) => f.id === ask.form)!.title);
 
 export function ReviewPage({ id }: { id: string }) {
@@ -68,17 +70,11 @@ function Work({ r, ask }: { r: Stored; ask: ReviewAsk }) {
 
 function Result({ r, ask }: { r: Stored; ask: ReviewAsk }) {
   const takes = useMemo(() => r.takes.map((t) => JSON.parse(t.body) as Take), [r.takes]), v = JSON.parse(r.advice!) as Advice, m = JSON.parse(r.material ?? "{}") as Partial<ReviewMaterial>, [open, setOpen] = useState<string>(takes[0]?.critic ?? ""), t = takes.find((x) => x.critic === open) ?? takes[0]!;
-  const show = (critic: string, point?: number) => { setOpen(critic); setTimeout(() => document.getElementById(point ? `point-${critic}-${point}` : "each-critic")?.scrollIntoView({ block: "center" }), 40); setTimeout(() => document.getElementById(point ? `point-${critic}-${point}` : "each-critic")?.focus({ preventScroll: true }), 60); };
+  const show = (critic: string, point?: number) => { setOpen(critic); goTo(point ? `point-${critic}-${point}` : "each-critic"); };
   const rests = v.rests_on.map((ref) => { const [critic, n] = ref.split(" "); return { critic: critic!, n: Number(n) }; }).filter((x, i, all) => all.findIndex((y) => y.critic === x.critic) === i);
   return (
     <div className="flex flex-col gap-5">
-      <section aria-labelledby="first" className="rounded-card bg-lime-soft p-6 @max-[640px]/page:p-4">
-        <h2 id="first" className="font-medium text-sage">Do this first</h2>
-        <p className="mt-1 max-w-[40ch] text-balance text-[26px] font-semibold leading-8 tracking-[-0.01em] @max-[640px]/page:text-[22px] @max-[640px]/page:leading-7">{v.do_first}</p>
-        <p className="mt-2 max-w-[76ch] text-pretty text-[15px] leading-[22px]">{v.why}</p>
-        <div className="mt-4 flex flex-wrap items-center gap-2"><Copy text={[`1. ${v.do_first}`, ...v.next.map((n, i) => `${i + 2}. ${n}`)].join("\n")} label={v.next.length ? "Copy the steps" : "Copy"} />{rests.map((x) => <Button key={`${x.critic}${x.n}`} size="small" kind="ghost" aria-label={`${titleOf(x.critic)}, point ${x.n}`} onClick={() => show(x.critic, x.n)}>From {titleOf(x.critic)}</Button>)}</div>
-        {v.next.length > 0 && <div className="mt-5 border-t border-line-2 pt-4"><h3 className="font-medium">Then</h3><ol className="mt-1.5 flex flex-col gap-1.5">{v.next.map((n, i) => <li key={n} className="flex gap-3"><span aria-hidden className="w-4 shrink-0 font-medium tabular-nums text-fg-2">{i + 2}</span><span className="max-w-[76ch] text-pretty">{n}</span></li>)}</ol></div>}
-      </section>
+      <DoFirst v={v}>{rests.map((x) => <Button key={`${x.critic}${x.n}`} size="small" kind="ghost" aria-label={`${titleOf(x.critic)}, point ${x.n}`} onClick={() => show(x.critic, x.n)}>From {titleOf(x.critic)}</Button>)}</DoFirst>
       <section className={PANEL}><h2 className={H}>Where they disagree</h2>
         {v.disagreements.length ? <ul className="divide-y divide-line-2">{v.disagreements.map((d) => <li key={d.topic} className="flex flex-col gap-2.5 py-4 last:pb-0"><h3 className="text-title">{d.topic}</h3>
           <div className="grid gap-2.5 @min-[640px]/page:grid-cols-2">{[d.first, d.second].map((s) => <button key={s.critic} type="button" onClick={() => show(s.critic)} className="flex flex-col gap-0.5 rounded-control border border-line-2 bg-surface p-3.5 text-left hover:bg-hover"><span className="flex items-center gap-1.5 text-meta font-medium text-fg-2"><Icon name={CRITIC_ICON[s.critic as CriticId] ?? "user"} size={12} />{titleOf(s.critic)}</span><span className="text-pretty">{s.says}</span></button>)}</div>
@@ -129,16 +125,7 @@ function LookedAt({ r, ask, m }: { r: Stored; ask: ReviewAsk; m: Partial<ReviewM
   );
 }
 function ShareReview({ r, onClose }: { r: Stored; onClose: () => void }) {
-  const ask = JSON.parse(r.ask) as ReviewAsk, /** What the critics were told besides, which a link leaves out. */ unseen = [...(ask.about ? ["background"] : []), ...(ask.brief ? ["business brief"] : [])], { team } = useApp(), { data: t } = useData("teams.get", { team }), { busy, error, act } = useAct(), link = r.share?.share ? (r.share.host ? `https://${r.share.host}/${r.share.share}` : `${location.origin}/r/${r.share.share}`) : null;
-  return (
-    <Sheet open title="Share this review" onClose={onClose} footer={<Button kind="primary" onClick={onClose}>Done</Button>}>
-      <div className="flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-4"><div><p>Anyone with the link</p><p className="text-meta text-fg-2">They see the whole review and what was reviewed, without its cost or your team.</p></div><Switch label="Share with a link" disabled={busy} on={link !== null} onChange={(on) => void act(async () => { await call("reviews.share", { team, uuid: r.uuid, on }); refresh("reviews.get"); })} /></div>
-        {link && <div className="flex gap-2"><Field label="Link" value={link} onChange={() => {}} readOnly onFocus={(e) => e.currentTarget.select()} /><Copy text={link} label="Copy link" kind="primary" /></div>}
-        {error && <Notice text={error} />}
-        {unseen.length > 0 && <p className="text-meta text-fg-2">Your {unseen.join(" and your ")} {unseen.length > 1 ? "aren’t" : "isn’t"} shown, but the critics read {unseen.length > 1 ? "them" : "it"} and may mention what {unseen.length > 1 ? "they say" : "it says"}.</p>}
-        <p className="text-meta text-fg-2">{t?.branding?.on ? `The page carries the ${t.branding.company} branding.` : "You can put your own logo on shared pages, in Settings under Branding."}</p>
-      </div>
-    </Sheet>
-  );
+  const ask = JSON.parse(r.ask) as ReviewAsk, /** What the critics were told besides, which a link leaves out. */ unseen = [...(ask.about ? ["background"] : []), ...(ask.brief ? ["business brief"] : [])], many = unseen.length > 1, { team } = useApp(), { busy, error, act } = useAct();
+  return <ShareSheet what="review" sees="They see the whole review and what was reviewed, without its cost or your team." share={r.share} busy={busy} error={error} onClose={onClose} turn={(on) => void act(async () => { await call("reviews.share", { team, uuid: r.uuid, on }); refresh("reviews.get"); })}
+    note={unseen.length ? `Your ${unseen.join(" and your ")} ${many ? "aren’t" : "isn’t"} shown, but the critics read ${many ? "them" : "it"} and may mention what ${many ? "they say" : "it says"}.` : null} />;
 }
