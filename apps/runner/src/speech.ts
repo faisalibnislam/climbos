@@ -26,7 +26,7 @@ export async function speech(wav: Uint8Array, o: { bin?: string; model?: string;
     // Short lines: a caption holds 200 characters at most, and each still should show the words of its own moment.
     await new Promise<void>((ok, no) => {
       execFile(bin!, ["-m", model!, "-f", "in.wav", "-osrt", "-of", "out", "-l", "auto", "-t", "2", "-np", "-sns", "-ml", "80", "-sow"],
-        { cwd: folder, timeout: limit, killSignal: "SIGKILL", maxBuffer: 4_000_000, signal: o.signal, env: { PATH: "/usr/bin:/bin" } }, (e) => (e ? no(e) : ok()));
+        { cwd: folder, timeout: limit, killSignal: "SIGKILL", maxBuffer: 4_000_000, signal: o.signal, env: { PATH: "/usr/bin:/bin", /* So that it can be ended with the test that started it (crew.ts). */ CLIMBOS_TEST: process.env.CLIMBOS_TEST } }, (e) => (e ? no(e) : ok()));
     });
     const cues = cuesOf(await readFile(join(folder, "out.srt"), "utf8"), o.seconds ?? 60)
       .map((c) => ({ ...c, text: c.text.replace(SOUND, " ").replace(/\s+/g, " ").trim() })).filter((c) => /[\p{L}\p{N}]/u.test(c.text));

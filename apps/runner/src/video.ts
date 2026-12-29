@@ -28,7 +28,7 @@ export type Frame = { /** The second it stands for. */ at: number; jpeg: Uint8Ar
 export type Frames = { frames: Frame[]; seconds: number; late: boolean; speech: Cue[] | null; /** How long it waited for another test's video, in milliseconds. */ waited: number };
 /** The most time for writing out what is said, and what it leaves for the test's other files. */
 const SPEECH_MS = 90_000, REST_MS = 15_000;
-const inLine = queue();
+const inLine = queue("videos");
 
 /** Whether one of the file's tracks says it is HEVC. The track's format is the first thing in its "stsd" box, after the box's 16 bytes of its own. */
 function isHevc(video: Uint8Array): boolean {

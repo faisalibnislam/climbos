@@ -11,7 +11,7 @@ const MOST = { side: 30_000, pixels: 64_000_000 };
 const MOST_MOVING = 16_000_000;
 const SECONDS = 30;
 
-const inLine = queue();
+const inLine = queue("pictures");
 /**
  * The picture `widest` pixels wide when it is wider, upright and in its own format. The same bytes when it is narrower, or can't be made smaller.
  * One at a time on the whole machine. Throws only when the test stops.
