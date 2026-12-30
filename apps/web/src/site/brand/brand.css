@@ -1,9 +1,4 @@
 /* How the brand page moves. It all plays once, when it comes into view, and stands finished without scripts or where less motion is asked for. */
-/* The logo at the top waits for its player, but never longer than a moment. */
-.brand-hold { animation: brand-hold 1200ms steps(1, end) both; }
-@keyframes brand-hold { from { opacity: 0; } }
-.brand-in { animation: brand-in 900ms var(--ease-out-quint) both; }
-@keyframes brand-in { from { transform: translateY(56px); } }
 /* Steps that rise, one after the other, out of the ground they stand on. */
 .brand-rise { transform-origin: bottom; transition: transform 900ms var(--ease-out-quint) calc(var(--n, 0) * 70ms); }
 [data-seen="no"] .brand-rise { transform: scaleY(0.08); transition: none; }
@@ -29,4 +24,4 @@
 /* Goods come a little closer as they pass through the window. */
 @media (prefers-reduced-motion: no-preference) { @supports (animation-timeline: view()) { .brand-near { animation: brand-near linear both; animation-timeline: view(); } } }
 @keyframes brand-near { from { transform: scale(1); } to { transform: scale(1.09); } }
-@media (prefers-reduced-motion: reduce) { .brand-hold, .brand-in, .brand-walk { animation: none; } .brand-rise, .brand-climb, .brand-draw, .brand-ground { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .brand-walk { animation: none; } .brand-rise, .brand-climb, .brand-draw, .brand-ground { transition: none; } }

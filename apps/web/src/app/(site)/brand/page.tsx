@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { GREENS, NEUTRALS, ratio, SIGNALS, triple, value } from "@/site/brand/colors";
 import { Value } from "@/site/brand/copy";
-import { Choose, Climb, Greens, Opening, Seen, Sizes, Terraces, type Place, type Tone } from "@/site/brand/live";
+import { Choose, Climb, Greens, Seen, Sizes, Terraces, type Place, type Tone } from "@/site/brand/live";
 import { Above, Beside, type Section } from "@/site/brand/nav";
 import { Block, Goods, Lessons, Mail, Part, Shown, Slide, type Pin } from "@/site/brand/parts";
 import { lengthOf, seconds } from "@/site/brand/score";
@@ -74,11 +74,10 @@ export default function Brand() {
     <>
       <Facts data={[organization, crumbs([["Brand", "/brand"]])]} />
       <section id="top" tabIndex={-1} aria-label="climbOS brand" className="grain relative -mt-15 flex overflow-clip bg-lime text-lime-ink outline-none">
-        <img src="/site/hills/top.webp" alt="" width={1900} height={420} className="absolute inset-x-0 bottom-0 h-[42%] w-full object-cover object-bottom [mask-image:linear-gradient(transparent,#000_40%)]" />
-        <div className={cx(wrap, "relative flex min-h-[calc(100svh-68px)] flex-col pb-8 pt-22 text-center sm:pb-12 sm:pt-28 lg:min-h-svh lg:pt-30")}>
+        <img src="/site/hills/top.webp" alt="" width={1900} height={420} className="absolute inset-x-0 bottom-0 h-[46%] w-full object-cover object-bottom [mask-image:linear-gradient(transparent,#000_40%)]" />
+        <div className={cx(wrap, "relative flex min-h-[calc(100svh-68px)] flex-col items-center justify-center pb-[26svh] pt-22 text-center sm:pt-28 lg:min-h-svh")}>
           <h1 className="font-display text-[clamp(60px,19.5vw,120px)] leading-[0.94] tracking-[-0.045em] sm:text-[clamp(80px,min(11.4vw,19svh),168px)]">Brand <br className="sm:hidden" />guidelines</h1>
-          <p className="mx-auto mt-4 whitespace-nowrap text-[16px] leading-[26px] sm:mt-5 sm:text-[20px] sm:leading-7">How climbOS looks, sounds and moves.</p>
-          <Opening />
+          <p className="mt-9 whitespace-nowrap text-[17px] leading-[26px] sm:mt-14 sm:text-[22px] sm:leading-7">How climbOS looks, sounds and moves.</p>
         </div>
       </section>
 

@@ -2,11 +2,10 @@
 /* eslint-disable @next/next/no-img-element */
 // The parts of the brand page that move or answer a touch.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Icon, Segmented } from "@/ui/kit";
+import { Segmented } from "@/ui/kit";
 import { Hero } from "../home/hero";
 import { cx } from "../look";
 import { Value } from "./copy";
-import { LogoReveal, type Player } from "./reveal";
 
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** Lets what is inside wait below the window, and plays it once when it comes into view. */
@@ -18,12 +17,6 @@ export function Seen({ children, className, style }: { children: ReactNode; clas
     o.observe(box.current!); return () => o.disconnect();
   }, []);
   return <div ref={box} data-seen={seen} className={className} style={style}>{children}</div>;
-}
-/** The logo at the top of the page. It climbs once as the page opens, and again whenever someone presses it. */
-export function Opening() {
-  const player = useRef<Player>(null), [ready, setReady] = useState(false);
-  useEffect(() => { if (!still()) player.current?.replay(); setReady(true); }, []);
-  return <button type="button" aria-label="Play the climbOS logo" onClick={() => player.current?.replay()} className="lifted brand-in relative mt-7 grid min-h-[180px] w-full flex-1 place-items-center p-7 sm:mt-9 sm:min-h-[220px]"><span className={cx("grid w-full place-items-center", !ready && "brand-hold")}><LogoReveal kind="signature" player={player} className="h-auto w-[min(100%,980px)] sm:w-[min(90%,980px)] lg:w-[min(78%,980px)]" /></span><Icon name="rotate-left" size={13} className="absolute bottom-4 right-4 text-fg-3" /></button>;
 }
 /** Two or more views of one thing, with a switch above them. */
 export function Choose({ label, options, children }: { label: string; options: { id: string; title: string }[]; children: ReactNode[] }) {
