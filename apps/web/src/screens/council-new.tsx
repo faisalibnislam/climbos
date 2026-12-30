@@ -72,7 +72,7 @@ function Short({ label, note, value, placeholder, most, onChange }: { label: str
   return <div className="flex flex-col gap-1.5"><h3 className="font-medium">{label}</h3><TextArea label={label} rows={1} className="field-sizing-content min-h-9" placeholder={placeholder} value={value} aria-invalid={n > most || undefined} onChange={onChange} />{(note || n > most * 0.8) && <div className="flex items-start justify-between gap-3"><p className="text-pretty text-meta text-fg-2">{note}</p>{n > most * 0.8 && <Count n={n} of={most} over={n > most} />}</div>}</div>;
 }
 function CouncilForm() {
-  const { team, me } = useApp(), router = useRouter(), step = stepOf(useSearchParams().get("step")), d = useCouncilDraft(me.id, team), [asked, setAsked] = useState(false), [more, setMore] = useState(false), { busy, error, setError, act } = useAct(), box = useRef<HTMLDivElement>(null);
+  const { team, me } = useApp(), router = useRouter(), step = stepOf(useSearchParams().get("step")), kept = useCouncilDraft(me.id, team), /** What was sent. It stays on the screen until the review opens, though the draft is empty by then. */ [sent, setSent] = useState<{ was: CouncilDraft; left: CouncilDraft } | null>(null), leaving = sent !== null && sent.left === kept, d = leaving ? sent.was : kept, [asked, setAsked] = useState(false), [more, setMore] = useState(false), { busy: working, error, setError, act } = useAct(), busy = working || leaving, box = useRef<HTMLDivElement>(null);
   const set = (part: Partial<CouncilDraft>) => { setError(null); councilDraft.change((now) => ({ ...now, uuid: null, ...part })); }, site = d.kind === "page" || d.kind === "flow";
   const { projects, place, home, homeName } = usePlace(d.project, site ? d.url : undefined), { data: known } = useData("briefs.get", home ? { team, host: home } : null), brief = known?.brief as Brief | undefined;
   const told: Told = useMemo(() => ({ who: d.brief ? fitted(brief?.for?.text ?? "", COUNCIL_MOST.who) : "", task: d.brief ? fitted(brief?.goal?.text ?? "", COUNCIL_MOST.task) : ""}), [brief, d.brief]);
@@ -87,7 +87,7 @@ function CouncilForm() {
   const start = () => act(async () => {
     const uuid = d.uuid ?? crypto.randomUUID(); councilDraft.change((now) => ({ ...now, uuid }));
     const made = await call("council.start", { team, uuid, ask, members, ...(!site && d.project ? { host: d.project } : {}), ...(d.kind === "pictures" ? { pictures: ready(d) } : {}), ...(after ? { follows: after.uuid, title: after.title } : {}) });
-    councilDraft.change(blankCouncil); refresh("council.list", "projects.names"); router.push(councilHref(made.uuid));
+    councilDraft.change(blankCouncil); setSent({ was: d, left: councilDraft.now() }); refresh("council.list", "projects.names"); router.push(councilHref(made.uuid));
   });
   /** Enter and the button do the same: the next step when this one is in order, and the start on the last. */
   const next = () => { if (busy) return; const first = reasons[0]; if (first && (first.step ?? 3) <= step) { setAsked(true); if (/rival|own website/.test(first.text)) setMore(true); if (first.step! < step) open(first.step!); return; } setAsked(false); if (step < 3) open((step + 1) as Step); else if (!broke) void start(); };
