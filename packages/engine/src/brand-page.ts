@@ -35,11 +35,11 @@ export type BrandParts = {
 };
 export type BrandOn = { /** Beside the logo in the bar. */ beside?: string; /** Without a look, the page has a bar only when this is set. */ bar?: boolean; /** The foot of a page without branding, as HTML. */ made: string; /** The page has the hill of a report. */ land?: boolean; /** Slides are paper: they don't turn dark with the reader's screen. */ slides?: boolean };
 
-/** The look a page is drawn in, or null for today's page: a team that set nothing, or only what stands under its emails. */
+/** The look a page is drawn in, or null for today's page: a team that set nothing, or only what stands under its emails. A logo for dark backgrounds is enough, since today's page knows none. */
 export function lookOn(brand: Brand | null | undefined): Look | null {
   // Both go the same way through cleanLook, so their parts stand in the same order.
   const look = brand?.look, onPages = (l: Look) => { const { email: _, ...rest } = cleanLook({}, l); return JSON.stringify(rest); };
-  return look && onPages(look) !== onPages(usualLook(brand.color)) ? look : null;
+  return look && (brand.logos?.wideDark || onPages(look) !== onPages(usualLook(brand.color))) ? look : null;
 }
 
 const RULE = "default-src 'none'; img-src data:; style-src 'unsafe-inline'";

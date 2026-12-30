@@ -291,18 +291,15 @@ export const setCustomKey = internalMutation({
 
 // Branding
 
+/** Changes only what is given, so that two people on the page don't undo each other. */
 export const setBranding = internalMutation({
-  args: { token: v.string(), team: v.id("teams"), on: v.boolean(), company: v.string(), color: v.string(), website: v.string(), footer: v.string() },
+  args: { token: v.string(), team: v.id("teams"), on: v.optional(v.boolean()), company: v.optional(v.string()), color: v.optional(v.string()), website: v.optional(v.string()), footer: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    const { team } = await member(ctx, args.token, args.team, "admin");
-    if (!/^#[0-9a-f]{6}$/i.test(args.color)) fail("invalid", "That isn’t a color.");
-    if (args.website && !/^https:\/\/[^\s"'<>]+$/.test(args.website)) fail("invalid", "The website must start with https://.");
+    const { team } = await member(ctx, args.token, args.team, "admin"), was = brandingOf(team), { on = was.on, company = was.company, color = was.color, website = was.website, footer = was.footer } = args;
+    if (!/^#[0-9a-f]{6}$/i.test(color)) fail("invalid", "That isn’t a color.");
+    if (website && !/^https:\/\/[^\s"'<>]+$/.test(website)) fail("invalid", "The website must start with https://.");
     await ctx.db.patch(team._id, {
-      updatedAt: Date.now(),
-      branding: {
-        ...team.branding, on: args.on, company: text(args.company, "The company name", 60, args.on ? 1 : 0), color: args.color.toLowerCase(),
-        website: args.website.slice(0, 200), footer: cut(args.footer.trim(), 300),
-      },
+      updatedAt: Date.now(), branding: { ...was, on, company: text(company, "The company name", 60, on ? 1 : 0), color: color.toLowerCase(), website: website.slice(0, 200), footer: cut(footer.trim(), 300) },
     });
   },
 });

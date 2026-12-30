@@ -57,7 +57,7 @@ async function picturesOf(b: NonNullable<StoredBrand>, look: Look) {
 /** A team's branding with its files inside. `at` is the address of a shared page, which serves the icon and the preview picture itself: Safari shows no icon that is part of a page, and a chat app has to open the picture. */
 export async function brandOf(b: StoredBrand, at?: string): Promise<Brand | null> {
   if (!b) return null;
-  const base = { company: b.company, color: b.color, website: b.website, footer: b.footer }, look = lookOn({ ...base, look: b.look }), icon = b.pictures?.icon ?? (look ? b.pictures.square : undefined);
+  const base = { company: b.company, color: b.color, website: b.website, footer: b.footer }, look = lookOn({ ...base, look: b.look, logos: b.pictures }), icon = b.pictures?.icon ?? (look ? b.pictures.square : undefined);
   const [logo, own, fonts, tab] = await Promise.all([look ? undefined : dataUrl(b.logo, "image/png"), look ? picturesOf(b, look) : {}, look ? fontsOf(b, look) : undefined, at || !icon ? undefined : dataUrl(icon, "image/png")]);
   const shown = at && icon ? `${new URL(at).pathname}/icon.png` : tab, preview = at && b.pictures?.preview ? `${at}/preview.png` : undefined;
   return { ...base, ...(look ? { look, ...own, fonts } : { logo }), ...(shown ? { icon: shown } : {}), ...(preview ? { preview } : {}) };

@@ -172,9 +172,9 @@ export function Switch({ label, on, onChange, disabled }: { label: string; on: b
     </BaseSwitch.Root>
   );
 }
-export function Slider({ label, value, max, onChange, onDone, className, disabled, valueText }: { label: string; value: number; max: number; onChange: (v: number) => void; onDone?: (v: number) => void; className?: string; disabled?: boolean; valueText?: string }) {
+export function Slider({ label, value, min = 0, max, onChange, onDone, className, disabled, valueText }: { label: string; value: number; min?: number; max: number; onChange: (v: number) => void; onDone?: (v: number) => void; className?: string; disabled?: boolean; valueText?: string }) {
   return (
-    <BaseSlider.Root value={value} min={0} max={Math.max(max, 1)} onValueChange={(v) => onChange(v as number)} onValueCommitted={(v) => onDone?.(v as number)} disabled={disabled} className={cx("data-disabled:opacity-45", className)}>
+    <BaseSlider.Root value={value} min={min} max={Math.max(max, min + 1)} onValueChange={(v) => onChange(v as number)} onValueCommitted={(v) => onDone?.(v as number)} disabled={disabled} className={cx("data-disabled:opacity-45", className)}>
       <BaseSlider.Control className="flex h-8 touch-none select-none items-center"><BaseSlider.Track className="h-1 w-full rounded-full bg-press">
         <BaseSlider.Indicator className="rounded-full bg-leaf" />
         <BaseSlider.Thumb getAriaLabel={() => label} getAriaValueText={valueText ? () => valueText : undefined} className="size-4 rounded-full border border-line-3 bg-white shadow-sm focus-visible:outline-2 focus-visible:outline-sage" />
@@ -237,7 +237,7 @@ export function segmentTo(key: string, at: number, n: number): number | null {
   return by ? (at + by + n) % n : null;
 }
 /** Two to four views of the same thing, such as pasted text or HTML. The thumb slides to the one picked; arrow keys, Home and End move it. */
-export function Segmented<T extends string>({ label, value, options, onChange, disabled }: { label: string; value: T; options: { id: T; title: string }[]; onChange: (v: T) => void; disabled?: boolean }) {
+export function Segmented<T extends string>({ label, value, options, onChange, disabled }: { label: string; value: T; options: { id: T; title: string; /** Drawn instead of the title, where there is little room. The title is still read out and shown on hover. */ icon?: IconName }[]; onChange: (v: T) => void; disabled?: boolean }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]), at = Math.max(0, options.findIndex((o) => o.id === value));
   const move = (n: number) => { onChange(options[n]!.id); refs.current[n]?.focus(); };
   // The thumb goes where the picked one really is: in a narrow place a long label takes more room than a short one. Until that is measured, all count as equally wide.
@@ -253,9 +253,9 @@ export function Segmented<T extends string>({ label, value, options, onChange, d
     <div ref={box} role="radiogroup" aria-label={label} aria-disabled={disabled || undefined} className={cx("relative grid w-fit rounded-control bg-surface-2 p-0.5", disabled && "opacity-50")} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(min-content, 1fr))` }}>
       <span aria-hidden className="absolute inset-y-0.5 left-0 rounded-chip bg-surface shadow-sm transition-[transform,width] duration-200 ease-in-out" style={thumb ? { width: thumb.width, transform: `translateX(${thumb.left}px)` } : { width: `calc((100% - 4px) / ${options.length})`, transform: `translateX(calc(${at * 100}% + 2px))` }} />
       {options.map((o, n) => (
-        <button key={o.id} ref={(e) => { refs.current[n] = e; }} type="button" role="radio" disabled={disabled} aria-checked={n === at} tabIndex={n === at ? 0 : -1} onClick={() => onChange(o.id)}
+        <button key={o.id} ref={(e) => { refs.current[n] = e; }} type="button" role="radio" disabled={disabled} aria-label={o.icon && o.title} title={o.icon && o.title} aria-checked={n === at} tabIndex={n === at ? 0 : -1} onClick={() => onChange(o.id)}
           onKeyDown={(e) => { const to = segmentTo(e.key, at, options.length); if (to !== null) { e.preventDefault(); move(to); } }}
-          className={cx("relative h-7 whitespace-nowrap rounded-chip px-3 text-ui", n === at ? "font-medium text-fg" : "text-fg-2 hover:text-fg")}>{o.title}</button>
+          className={cx("relative h-7 whitespace-nowrap rounded-chip px-3 text-ui", n === at ? "font-medium text-fg" : "text-fg-2 hover:text-fg")}>{o.icon ? <Icon name={o.icon} size={14} className="mx-auto" /> : o.title}</button>
       ))}
     </div>
   );

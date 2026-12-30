@@ -23,3 +23,9 @@ test("a page made for one request runs only scripts with that request's mark, an
   expect(marked).toContain("img-src 'self' data: blob: https://avatars.climbos.app https://x.convex.cloud;"); expect(open).toContain("'unsafe-inline'");
   expect(["/app", "/app/tests/x", "/sign-in", "/connect/a", "/link/b", "/", "/pricing", "/apple", "/blog/app", "/r/x"].map(madeAnew)).toEqual([true, true, true, true, true, false, false, false, false, false]);
 });
+test("the app's own pages may load a team's font for the preview of its emails and reports, and the public pages none", () => {
+  const marked = policy(false, "https://x.convex.site", "abc123"); expect(marked).toContain("font-src 'self' data: https://x.convex.cloud;"); expect(policy(false, "https://x.convex.site")).toContain("font-src 'self';");
+  expect(policy(true, "http://127.0.0.1:3211", "abc123")).toContain("font-src 'self' data: http://127.0.0.1:*;");
+  // The preview stands in the page itself, so no other address may be shown in a frame.
+  expect(marked).toContain("frame-src https://challenges.cloudflare.com;");
+});

@@ -149,6 +149,9 @@ export const fontName = (typed: string) => tidy(typed.replace(/[^\p{L}\p{N} _-]/
 
 /** What a team's own wording may leave open. */
 export const BLANKS = ["name", "site", "grade", "score", "summary", "company"] as const;
+export type Blank = (typeof BLANKS)[number];
+/** The blanks each email has something for. Any other stays empty in it. */
+export const BLANKS_OF: Record<EmailKind, readonly Blank[]> = { report: ["site", "grade", "score", "summary", "company"], start: ["name", "site", "company"], ready: BLANKS, hear: ["site", "company"] };
 /** Fills in the blanks once, so a value that looks like a blank stays a value. An unknown blank stays as typed, and one without a value takes the space before it with it. It gives plain text: whoever puts it in HTML escapes it. */
 export const fill = (text: string, values: Partial<Record<(typeof BLANKS)[number], string>>): string => text.replace(/( ?)\{([a-z]+)\}/g, (all, space: string, blank: string) => {
   const known = BLANKS.find((b) => b === blank);

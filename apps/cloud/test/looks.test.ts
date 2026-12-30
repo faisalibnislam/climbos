@@ -1,6 +1,6 @@
 // A team's own look: who may change it, that two people at once don't undo each other, and that every file goes when it is replaced or its team is erased.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { EMAILS, LIMITS, PICTURES, usualLook } from "@climbos/engine/brand";
+import { BLANKS_OF, EMAILS, LIMITS, PICTURES, usualLook } from "@climbos/engine/brand";
 import type { Id } from "../convex/_generated/dataModel";
 import { internal as i } from "../convex/_generated/api";
 import { DAY } from "../convex/lib";
@@ -20,7 +20,7 @@ describe("the look", () => {
   test("a team that set none has none, and Settings shows what is used today", async () => {
     const t = start(), ann = await team(t);
     expect(await brand(t, ann)).toEqual({ company: "Acme", color: "#112233", website: "https://acme.example", footer: "", logo: null, look: null, pictures: {}, drawn: {}, fonts: {} });
-    expect(await look(t, ann)).toEqual({ on: true, company: "Acme", color: "#112233", website: "https://acme.example", footer: "", look: usualLook("#112233"), pictures: {}, fonts: {}, wordings: {} });
+    expect(await look(t, ann)).toEqual({ on: true, company: "Acme", color: "#112233", website: "https://acme.example", footer: "", look: usualLook("#112233"), pictures: {}, drawn: {}, fonts: {}, wordings: {}, usual: expect.any(Object) });
     // Also before it ever touched its branding.
     const bob = await join(t, "bob@x.test"); expect(await brand(t, bob)).toBeNull(); expect(await look(t, bob)).toMatchObject({ on: false, company: "bob@x.test", look: usualLook("#4b7f0f") });
   });
@@ -31,6 +31,13 @@ describe("the look", () => {
     expect(now).toEqual({ ...usual, heading: "lora", text: "work-sans", color: { ...usual.color, ink: "#000000", button: "#aa0000" } });
     expect((await brand(t, ann))!.look).toEqual(now); expect((await look(t, mia)).look).toEqual(now);
   });
+  test("the company, color, website and footer change one at a time too", async () => {
+    const t = start(), ann = await team(t), mia = await join(t, "mia@x.test", { into: ann, role: "admin" });
+    await t.mutation(i.teams.setBranding, { ...at(ann), footer: "By Ann" }); await t.mutation(i.teams.setBranding, { ...at(mia), color: "#445566" }); await t.mutation(i.teams.setBranding, { ...at(ann), on: false });
+    expect(await look(t, ann)).toMatchObject({ on: false, company: "Acme", color: "#445566", website: "https://acme.example", footer: "By Ann" });
+    // A team that never touched its branding starts from its own name.
+    const bob = await join(t, "bob@x.test"); await t.mutation(i.teams.setBranding, { ...at(bob), on: true }); expect(await look(t, bob)).toMatchObject({ on: true, company: "bob@x.test", color: "#4b7f0f" });
+  });
   test("the old settings leave it alone, and a color nobody chose apart follows the team's", async () => {
     const t = start(), ann = await team(t); await t.mutation(i.looks.set, { ...at(ann), part: { heading: "lora", color: { button: "#aa0000" } } });
     await t.mutation(i.teams.setBranding, { ...at(ann), ...branding, color: "#445566" }); await t.mutation(i.teams.setLogo, { ...at(ann), logo: await file(t) });
@@ -40,6 +47,10 @@ describe("the look", () => {
     const t = start(), ann = await team(t), set = (part: unknown) => t.mutation(i.looks.set, { ...at(ann), part });
     await set({ corners: 0, email: { signName: "Ann", social: [{ kind: "x", url: "https://x.example/ann" }] } }); expect((await brand(t, ann))!.look).not.toBeNull();
     await set({ corners: 12, email: { signName: "", social: [] } }); expect((await brand(t, ann))!.look).toBeNull();
+  });
+  test("a logo for dark backgrounds is enough to have one, or it would never show", async () => {
+    const t = start(), ann = await team(t); await t.mutation(i.looks.setPicture, { ...at(ann), picture: "square", file: await file(t) }); expect((await brand(t, ann))!.look).toBeNull();
+    await t.mutation(i.looks.setPicture, { ...at(ann), picture: "wideDark", file: await file(t) }); expect((await brand(t, ann))!.look).toEqual(usualLook("#112233")); await t.mutation(i.looks.setPicture, { ...at(ann), picture: "wideDark", file: null }); expect((await brand(t, ann))!.look).toBeNull();
   });
   test("a chosen Georgia is kept as a choice, and corners alone change no font", async () => {
     const t = start(), ann = await team(t), set = (part: unknown) => t.mutation(i.looks.set, { ...at(ann), part });
@@ -158,6 +169,17 @@ describe("the preview and the test email", () => {
   test("each kind has one, also before the branding is on, and a bad color is said in a sentence", async () => {
     const t = start(), bob = await join(t, "bob@x.test"); for (const kind of EMAILS) { const m = await see(t, bob, { kind }); expect(m.subject).toBeTruthy(); expect(`${m.subject}${m.html}${m.text}`).toContain("larkmoor.example"); expect(`${m.html}${m.text}`).not.toMatch(/climbos|undefined/i); }
     expect(await said(see(t, bob, { part: { color: { ink: "red" } } }))).toMatch(/^invalid: Use # and six/);
+  });
+  test("Settings gets climbOS's own words with their blanks open, and they fill in to what the email says", async () => {
+    const t = start(), ann = await team(t), { usual } = await look(t, ann);
+    expect(usual.report).toEqual({ subject: "Website report for {site}", heading: "Website report for {site}", message: "{summary}", button: "Read the report" });
+    expect(usual.start.message).toBe("You asked {company} for an audit of {site}. Press the button and it starts."); expect(usual.hear.subject).toBe("Get audit requests from {company}?");
+    for (const kind of EMAILS) expect((await see(t, ann, { kind, words: usual[kind] })).subject).toBe((await see(t, ann, { kind })).subject);
+  });
+  test("a blank that a real email has no value for is empty in the preview too", async () => {
+    const t = start(), ann = await team(t), all = "N{name} G{grade} O{score} M{summary} S{site} C{company}"; expect(BLANKS_OF.hear).toEqual(["site", "company"]);
+    const says = async (kind: string) => (await see(t, ann, { kind, words: { subject: all } })).subject;
+    expect(await says("hear")).toBe("N G O M Slarkmoor.example CAcme"); expect(await says("start")).toMatch(/^NSam G O M Slark/); expect(await says("report")).toMatch(/^N GC O71 MMost people/); expect(await says("ready")).toMatch(/^NSam GC O71 MMost/);
   });
   test("everyone in the team may look, and nobody else", async () => {
     const t = start(), ann = await team(t), vera = await join(t, "vera@x.test", { into: ann, role: "viewer" }), eve = await join(t, "eve@y.test"); expect(await see(t, vera)).toEqual(await see(t, ann)); expect(await said(see(t, { ...eve, team: ann.team }))).toMatch(/^not_found/);
