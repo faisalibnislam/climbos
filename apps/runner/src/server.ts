@@ -125,11 +125,15 @@ export function serve(g: Gateway, worker: { readonly busy: number } | null, secr
       if (req.method === "POST" && path === "/window" && windows) { ours(req); return await window(req, res, windows); }
       if (req.method === "POST" && (path === "/look" || path === "/site") && looks) {
         ours(req);
-        let ask: { url?: unknown; /** Words of this many pages of the website, in place of one look at this one. */ pages?: unknown; /** Other pages to read beside it, or alone when there is no page of one's own. */ also?: unknown; /** Whose read it is: one at a time for each, and their key for their own website goes along. The web server has checked that they are in it. An older one doesn't say. */ team?: unknown; /** Only whether the page lets climbOS in. */ enters?: unknown; /** For the Design council: the open menu too, and with every picture its size and what stands on it. */ council?: unknown } | null;
+        let ask: { url?: unknown; /** Words of this many pages of the website, in place of one look at this one. */ pages?: unknown; /** Other pages to read beside it, or alone when there is no page of one's own. */ also?: unknown; /** Whose read it is: one at a time for each, and their key for their own website goes along. The web server has checked that they are in it. An older one doesn't say. */ team?: unknown; /** Only whether the page lets climbOS in. */ enters?: unknown; /** For the Design council: the open menu too, and with every picture its size and what stands on it. */ council?: unknown; /** With `council`: the address is a prototype's link, to be opened on this device alone. */ prototype?: unknown; device?: unknown } | null;
         try { ask = JSON.parse(await read(req, 30_000)) as typeof ask; } catch (e) { if (e instanceof Bad) throw e; throw new Bad(400, "invalid", "That request can’t be read."); }
         const of: Reader = { ...(typeof ask?.team === "string" ? { team: ask.team.slice(0, 200) } : {}), ...(path === "/look" && ask?.council === true ? { council: true as const } : {}) };
         // An address of its own: a runner that doesn't know this check says so, in place of doing something else.
         if (path === "/site") return await slowly(res, beat, looks.check(String(ask?.url ?? ""), of));
+        if (of.council && ask?.prototype === true) {
+          if (ask.device !== "desktop" && ask.device !== "phone") throw new Bad(400, "invalid", "That request can’t be read.");
+          return await slowly(res, beat, looks.prototype(String(ask.url ?? ""), ask.device, of));
+        }
         const url = String(ask?.url ?? ""), most = Math.floor(Number(ask?.pages)), also = Array.isArray(ask?.also) ? ask.also.map((x: { url?: unknown; rival?: unknown } | null): Also => ({ url: String(x?.url ?? ""), rival: x?.rival === true })) : [];
         return await slowly(res, beat, ask?.enters === true ? looks.enters(url, of) : most > 0 ? looks.site(url, most, of).then((pages) => ({ pages })) : also.length ? looks.pages(ask?.url === undefined ? null : url, also, of) : looks.page(url, of));
       }

@@ -1,6 +1,7 @@
 // What a press would do, looked up before it is made. The guard inside every page (browser.ts) stops paying, ordering and sending details, as for a visitor. The guide of a walk goes further: it presses nothing that signs in or up, sends, deletes or leaves the website.
 // It goes by how a form is built first, since that is the same in every language, and by words where there is no form.
 import { cutUnits, type Point } from "@climbos/engine";
+import type { Frame } from "playwright";
 import type { CloudBrowser } from "./browser.ts";
 import { DEEP } from "./things.ts";
 
@@ -15,8 +16,8 @@ const fields = form ? Array.from(form.elements).filter(f => f.matches('input:not
 const to = up(on, 'a[href]'), link = to && /^https?:$/.test(to.protocol) && (to.getAttribute('href') || '').trim()[0] !== '#' ? to.href : '';
 return {label: button && button !== form ? nameOf(button) : nameOf(on), link: button ? '' : link, button: !link && !field, field, submits: !!button, search: !!form && !words.length && (fields.length > 0 || form.getAttribute('role') === 'search'), basket: !!form && /(^|[^a-z])(cart|basket|bag|trolley|warenkorb|panier|carrito|cesta|carrello|winkelwagen)([^a-z]|$)/i.test((form.getAttribute('action') || '') + ' ' + (form.id || '') + ' ' + nameOf(on)), password: fields.some(f => f.type === 'password'), card: (field ? [on] : fields).some(f => CARD.test(about(f))), asks: words.length};`}`;
 /** What is at this point, or what has the focus. Null when there is nothing, or the page doesn't say. */
-export async function pressable(b: CloudBrowser, at: Point | null): Promise<Target | null> {
-  const t = await b.run<Target>(TARGET, { x: at?.x ?? 0, y: at?.y ?? 0, focus: at === null });
+export async function pressable(b: CloudBrowser, at: Point | null, /** The frame it is in, when that isn't the page itself. */ where?: Frame): Promise<Target | null> {
+  const t = await b.run<Target>(TARGET, { x: at?.x ?? 0, y: at?.y ?? 0, focus: at === null }, where);
   if (!t || typeof t !== "object") return null;
   return { label: cutUnits(String(t.label ?? "").replace(/\s+/g, " ").trim(), 80).trim(), link: typeof t.link === "string" && URL.canParse(t.link) ? t.link : "", button: t.button === true, field: t.field === true, submits: t.submits === true, search: t.search === true, basket: t.basket === true, password: t.password === true, card: t.card === true, asks: Number.isInteger(t.asks) ? t.asks : 0 };
 }

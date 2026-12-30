@@ -7,11 +7,12 @@ import { pastCheck, turnedOut } from "./audit.ts";
 import { badgeFor, bareBadge, type Badge, type Key } from "./badge.ts";
 import { CannotOpen, CloudBrowser, launch } from "./browser.ts";
 import { doors, type Doors } from "./doors.ts";
-import { robotCheck } from "./live.ts";
+import { robotCheck, WALLS, type Limits } from "./live.ts";
 import { openMenu } from "./menu.ts";
 import type { Proxy, Reach } from "./net.ts";
 import { Manners, type Said } from "./polite.ts";
 import { readSite, tellingFirst } from "./site-check.ts";
+import { prototypeOf } from "./prototype.ts";
 import type { Signer } from "./sign.ts";
 import { pictureSizeOf, thingsOn } from "./things.ts";
 import { GUIDE, outsideOf, walk } from "./walk.ts";
@@ -23,6 +24,8 @@ export class LookError extends Error { constructor(readonly code: LookCode, mess
 /** How many screens of the page on each device, the most of its words, and the longest it may take. */
 const SCREENS = { desktop: 3, phone: 2 } as const, MOST_TEXT = 60_000;
 export const LONGEST = 100_000;
+/** How long a prototype's link may take to open and to be drawn, in seconds: a little less than in a test, so that there is time left for its other screens. */
+const PATIENCE: Limits = { open: 40, draw: 25 };
 /** One more page to read beside it. A rival isn't the team's own, so it is opened only as its robots.txt asks. */
 export type Also = { url: string; rival?: boolean };
 /**
@@ -70,7 +73,7 @@ export const TOO_LATE = () => new LookError("late", "The page took too long to o
 
 export class Looks {
   private places: Places; private walks = new Places(MOST_WALKS);
-  constructor(private proxy: Proxy, private o: { most?: number; start?: () => Promise<Engine>; doors?: Doors; longest?: number; each?: number; /** What may be fetched without a browser. */ reach?: Reach; pass?: Pass; /** Signs the visits. */ signer?: Signer | null } = {}) { this.places = new Places(o.most); }
+  constructor(private proxy: Proxy, private o: { most?: number; start?: () => Promise<Engine>; doors?: Doors; longest?: number; each?: number; /** What may be fetched without a browser. */ reach?: Reach; pass?: Pass; /** Signs the visits. */ signer?: Signer | null; /** How long a prototype's link may take, and in tests a stand-in for the design tools. */ live?: Limits } = {}) { this.places = new Places(o.most); }
   /** What a team's own website is shown. A key that can't be had is no reason not to try. */
   private async badge(url: string, { team }: Reader): Promise<Badge | undefined> { return badgeFor([url], team && this.o.pass ? await this.o.pass(team, new URL(url).host).catch(() => null) : null, this.o.signer); }
   get count() { return this.places.taken + this.walks.taken; }
@@ -119,6 +122,15 @@ export class Looks {
   }
   page(address: string, of: Reader = {}): Promise<PageSeen> {
     return this.inside(address, of, (url, engine, late) => this.look(url, engine, late, of));
+  }
+  /** A prototype behind its share link, on one device (prototype.ts). No key and no signature goes along: the tool that shows it is somebody else's website. */
+  prototype(address: string, device: "desktop" | "phone", of: Reader): Promise<PageSeen> {
+    return this.inside(address, of, async (url, engine, late) => {
+      const place = await (this.o.doors ?? doors).enter(late);
+      try { return await prototypeOf(engine, url, device, this.proxy, late, this.o.live ?? PATIENCE, place.drawn); }
+      // Each of these says what to change.
+      catch (e) { if (e instanceof Error && WALLS.has(e.message)) throw new LookError("closed", e.message); throw e; } finally { place.leave(); }
+    });
   }
   /** Opens a website's front page once, to say whether it lets climbOS in. Why not, when it doesn't. */
   enters(address: string, of: Reader): Promise<{ got: boolean; why?: string }> {

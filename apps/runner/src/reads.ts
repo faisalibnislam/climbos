@@ -13,7 +13,7 @@ import type { Reach } from "./net.ts";
 import { GUIDE, inBounds } from "./walk.ts";
 
 /** What the web server's requests need, whether pages are read here or in this process itself. */
-export type PageReader = Pick<Looks, "count" | "site" | "check" | "page" | "pages" | "enters" | "walk">;
+export type PageReader = Pick<Looks, "count" | "site" | "check" | "page" | "pages" | "enters" | "prototype" | "walk">;
 /** What a read gives, whichever way it goes. */
 type Got<W extends Reading["way"]> = W extends "walk" ? Walked : Awaited<ReturnType<Looks[W]>>;
 /** How much later than its own end a read is ended from here, in milliseconds. A page that keeps its process busy keeps its clock from ringing too. The web server waits 15 seconds longer than the read takes. */
@@ -32,6 +32,7 @@ export class Reads implements PageReader {
   check = (address: string, of: Reader = {}) => this.read<"check">(address, { way: "check", of: [address, of] });
   page = (address: string, of: Reader = {}) => this.read<"page">(address, { way: "page", of: [address, of] });
   enters = (address: string, of: Reader) => this.read<"enters">(address, { way: "enters", of: [address, of] });
+  prototype = (address: string, device: "desktop" | "phone", of: Reader) => this.read<"prototype">(address, { way: "prototype", of: [address, device, of] });
   pages = (address: string | null, also: readonly Also[], of: Reader = {}) => this.read<"pages">(address, { way: "pages", of: [address, also, of] }, also);
   /** The guide's questions to Claude are asked here, so that its process has no key. It ends as soon as whoever asked for the walk has gone. */
   walk = (ask: WalkAsk, of: Reader, brain: Brain, gone?: AbortSignal) => this.read<"walk">(ask.url, { way: "walk", of: [ask, of] }, [], { places: this.walks, name: walker(ask, of), longest: this.o.longest ?? WALK_LONGEST, brain: inBounds(brain, ask.model ?? GUIDE), gone });
@@ -55,8 +56,8 @@ export class Reads implements PageReader {
     try {
       const child = (this.o.start ?? starts)(mark), { tell, lender, ended } = heldBy(child);
       this.children.add(child);
-      // A rival never gets a key, whatever its address: it isn't the team's own. Neither does Search check, which reads as a stranger does.
-      const keys = what.way === "check" ? Promise.resolve([]) : this.keys(team, [address, ...also.slice(0, MOST_ALSO).filter((a) => !a.rival).map((a) => a.url)]);
+      // A rival never gets a key, whatever its address: it isn't the team's own. Neither does Search check, which reads as a stranger does, nor a design tool.
+      const keys = what.way === "check" || what.way === "prototype" ? Promise.resolve([]) : this.keys(team, [address, ...also.slice(0, MOST_ALSO).filter((a) => !a.rival).map((a) => a.url)]);
       let late = false, said = false;
       leaves = () => { child.kill("SIGKILL"); };
       left?.addEventListener("abort", leaves, { once: true });

@@ -19,7 +19,7 @@ export type FromTest = { ready: true } | { alive: true } | { over: true } | { as
 export type LookCode = "busy" | "invalid" | "closed" | "refused" | "late";
 export type Order = { test: Claimed; parallel: number; handOver: number; reach: Reach };
 /** The ways to read a website (look.ts). Each read has a process of its own too. */
-export type Way = "site" | "check" | "page" | "pages" | "enters";
+export type Way = "site" | "check" | "page" | "pages" | "enters" | "prototype";
 /** `longest` is how long it may take, in milliseconds. `keys` are the team's own for the websites it reads, by the address that was asked for: a reader can't ask the cloud for them itself. */
 export type Reading = ({ [W in Way]: { way: W; of: Parameters<Looks[W]> } }[Way] | { way: "walk"; of: [WalkAsk, Reader] }) & { reach: Reach; longest: number; keys: [host: string, key: Key][] };
 /** `how` is "late" for a turn that didn't come in time, and "no" when nothing is lent any more. */
