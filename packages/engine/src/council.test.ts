@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import people2 from "../shared/people2.json" with { type: "json" };
 import * as E from "./index.ts";
 import { designer } from "./famous.ts";
-import { insideOf, mismeasured, reshapes, soundCounsel, soundPoints, thingNear } from "./council.ts";
+import { councilRules, insideOf, mismeasured, reshapes, soundCounsel, soundPoints, thingNear } from "./council.ts";
 
 const things: E.Thing[] = [
   { text: "Hand-poured candles", kind: "text", box: { x: 0.1, y: 0.1, w: 0.5, h: 0.08 }, size: 44, contrast: 15.1 }, { text: "Start now", kind: "button", box: { x: 0.1, y: 0.4, w: 0.1, h: 0.05 }, size: 14, contrast: 3.1 },
@@ -58,6 +58,11 @@ describe("who sits", () => {
 });
 
 describe("what a member is told", () => {
+  it("a long picture comes in parts, each with its place, and a cut at an edge is no fault", () => {
+    const part = (n: number) => ({ id: `S${n + 1}`, device: "picture" as const, width: 800, height: 1600, at: n > 1 ? "down" as const : "top" as const, part: { of: 2, n, all: 2, from: n > 1 ? 0.48 : 0, to: n > 1 ? 1 : 0.52 } }), long: E.CouncilMaterial = { title: "", text: "", shots: [{ ...plain.shots[0]!, id: "S1", part: { of: 1, n: 1, all: 1, from: 0, to: 1 } }, part(1), part(2)] };
+    expect(long.shots.map((s) => E.seenSaid(s, long.shots))).toEqual(["Picture 1", "Picture 2, part 1 of 2", "Picture 2, part 2 of 2"]);
+    expect(councilRules(bare, long)).toMatch(/parts of a longer one/); expect(councilRules(bare, plain)).not.toMatch(/parts of a longer one/);
+  });
   it("the same pictures and rules to the letter for everybody, marked for the cache, and who they are after that", async () => {
     const a = await one([take()]), b = await one([take()], {}, "art"), [x, y] = [a.asked[0]!, b.asked[0]!], mark = blocks(x).findIndex((k) => k.cache_control);
     expect(x.system).toEqual(y.system); expect(x.schema).toEqual(y.schema); expect(mark).toBe(blocks(x).length - 2); expect(blocks(x).slice(0, -1)).toEqual(blocks(y).slice(0, -1)); expect(blocks(x).filter((k) => k.type === "image")).toHaveLength(2);
