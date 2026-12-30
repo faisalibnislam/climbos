@@ -50,3 +50,13 @@ describe("what could blow up isn't drawn", () => {
   });
   test("what is no drawing is told apart", () => { for (const x of ["hello", "<html><svg/></html>", "", "GIF89a"]) expect(drawing(Buffer.from(x)), x).toBe("other"); expect(drawing(svg(rect))).toBe("fine"); });
 });
+
+test("nothing is fetched from anywhere but the drawing itself, not even from inside an address", async () => {
+  const inner = Buffer.from(`<svg ${NS} width="300" height="100">${rect}</svg>`).toString("base64"), data = `data:image/svg+xml;base64,${inner}`;
+  const bad: [string, Buffer][] = [
+    ["include", svg(`<xi:include xmlns:xi="http://www.w3.org/2001/XInclude" href="${data}" parse="xml"/>`)], ["use", svg(`<use href="${data}#a"/>`)], ["xlink", svg(`<use xlink:href=" ${data}#a"/>`)], ["a file", svg('<use href="logo.svg#a"/>')], ["spelled out", svg('<use href="&#100;ata:x#a"/>')],
+    ["fill", svg(`<rect width="9" height="9" fill="url(${data}#a)"/>`)], ["style", svg(`<rect width="9" height="9" style="fill:url( '${data}#a')"/>`)], ["sheet", svg(`<style>.a{mask:url("${data}#a")}</style>${rect}`)], ["base", Buffer.from(`<svg ${NS} xml:base="${data}" width="300" height="100"><use href="#a"/></svg>`)],
+  ];
+  for (const [name, raw] of bad) { expect(drawing(raw), name).toBe("heavy"); expect(await why(raw), name).toBe(EXPORT); }
+  expect(drawing(svg(`<defs><g id="a">${rect}</g></defs><a href="https://larkmoor.example/"><use href="#a"/></a><rect width="9" height="9" fill="url( '#g' )"/>`))).toBe("fine");
+});

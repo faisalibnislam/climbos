@@ -129,6 +129,10 @@ test("the sending address shows its records to copy, what is wrong, and asks bef
   for (const x of ["Waiting for DNS", "resend._domainkey", "p=MIG", "Priority 10", "Not found yet"]) expect(said()).toContain(x); expect(all("button").filter((b) => b.textContent === "Copy value")).toHaveLength(2);
   now = sender; refresh("senders.get"); await wait(); expect(said()).toContain("weren’t found any more"); await click("button", "Remove…"); await wait(60); expect(askedFor("sender.remove")).toEqual([]); expect(said()).toContain("Remove hi@studio.example?"); await click("button", "Remove"); await wait(60); expect(askedFor("sender.remove")).toHaveLength(1);
 });
+test("a record that isn't found yet is said, so nobody thinks the button is broken", async () => {
+  const now = { address: "hi@studio.example", domain: "studio.example", state: "proof", records: [{ record: "TXT", name: "_climbos.studio.example", type: "TXT", value: "climbos-domain=abc", ttl: "", status: "" }], checkedAt: 0, problem: null }; more = (fn) => (fn === "senders.get" || fn === "sender.check" ? now : undefined);
+  await open(); expect(said()).not.toContain("Not found yet"); await click("button", "Check now"); await wait(60); expect(said()).toContain("Not found yet. It can take an hour or more after you add it. climbOS keeps looking.");
+});
 test("a domain is proved with one record first, and Resend’s records come after it", async () => {
   const txt = { record: "TXT", name: "_climbos.studio.example", type: "TXT", value: "climbos-domain=abc", ttl: "", status: "" }; let now: object = { address: "hi@studio.example", domain: "studio.example", state: "proof", records: [txt], checkedAt: 0, problem: null };
   more = (fn) => { if (fn === "senders.get") return now; if (fn === "sender.check") { now = { ...now, state: "waiting", records: [{ ...txt, record: "DKIM", name: "resend._domainkey.studio.example", value: "p=key" }] }; return now; } };

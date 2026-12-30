@@ -4,8 +4,8 @@ import "server-only";
 
 /** What one may cost, in about a thousandth of a second each (measured 2026-12-30), drawn 1200 pixels wide. An ordinary logo is far below 1000. */
 const MOST = 5000, /** How deep shapes may lie in each other: each half-transparent one takes a whole picture's memory. */ DEEP = 32, WORDS = 2000, SHEET = 200_000;
-/** Pictures are unpacked at their full size, filters look at every pixel many times, and patterns and markers draw their content again and again. */
-const NEVER = /^(image|filter|fe.*|pattern|marker)$/;
+/** Pictures are unpacked at their full size, filters look at every pixel many times, patterns and markers draw their content again and again, and an include brings in a file nobody has read. */
+const NEVER = /^(image|filter|fe.*|pattern|marker|include)$/;
 
 /** One mark of the file: a comment, unread text, an instruction, or a tag. In a tag no value may hold "<", as in any proper file, so each is read once and no file takes long. */
 const TAG = /<(\/?)([^\s<>/"'=!?]+)((?:[^<>"']|"[^"<]*"|'[^'<]*')*)>/y;
@@ -17,13 +17,15 @@ const no = (): never => { throw new Heavy(); };
 const spelled = (s: string) => s.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(amp|lt|gt|quot|apos));/gi, (_, d?: string, h?: string, n?: string) => { if (n) return { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" }[n.toLowerCase()]!; const c = d ? Number(d) : parseInt(h!, 16); return c > 0x10ffff ? no() : String.fromCodePoint(c); });
 /** A filter in a style can be a blur without any element for it. A backslash could hide the word. */
 function plainStyle(css: string) {
-  if (css.includes("\\") || /@import/i.test(css) || /(?:^|[^\w-])filter\s*:(?!\s*none\s*(?:[;}!]|$))/i.test(css)) no();
+  if (css.includes("\\") || /@import/i.test(css) || /(?:^|[^\w-])filter\s*:(?!\s*none\s*(?:[;}!]|$))/i.test(css) || leaves(css)) no();
   return css;
 }
 function withoutNotes(css: string) {
   let out = "", at = 0;
   for (;;) { const open = css.indexOf("/*", at); if (open < 0) return out + css.slice(at); const shut = css.indexOf("*/", open + 2); if (shut < 0) return no(); out += css.slice(at, open); at = shut + 2; }
 }
+/** Whether an address leads out of the drawing. The drawing program opens such a file, also one packed into the address itself, and nobody would have read it. */
+const leaves = (s: string) => [...s.matchAll(/url\(([\s"']*)/gi)].some((m) => s[m.index + m[0].length] !== "#");
 /** The ids something is drawn with: a clip path, a mask, a gradient or a shape used again. */
 const refs = (s: string) => [...s.matchAll(/url\(\s*["']?\s*#([^"')\s]*)/gi)].map((m) => m[1]!);
 
@@ -54,6 +56,7 @@ function read(text: string): { root: Node; css: string } {
     const node: Node = { tag, sets: [], kids: [], path: 0, words: 0 };
     for (const [, name, a, b] of m[3]!.matchAll(/([^\s=/"']+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
       const key = name!.toLowerCase(), value = (a ?? b)!;
+      if (key === "xml:base" || (/^(?:.*:)?href$/.test(key) && tag !== "a" && !spelled(value).trim().startsWith("#")) || leaves(spelled(value))) no();
       if (key === "d" || key === "points") node.path += value.length;
       else if (/^(?:id|class|style|filter|mask|clip-path|fill|stroke|stroke-dasharray|opacity|mix-blend-mode|isolation|href|.*:href)$/.test(key)) node.sets.push([key.replace(/^.*:/, ""), spelled(value)]);
     }

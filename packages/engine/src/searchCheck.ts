@@ -287,7 +287,9 @@ export const pagePath = pathOf;
 
 const points = (all: readonly string[]) => (all.length ? `<ul class=dots>${all.map((x) => `<li>${e(x)}</li>`).join("")}</ul>` : "");
 export function searchHtml(w: SearchWork, o: PageOptions = {}): string {
-  const b = w.body, open = (b.questions ?? []).filter((q) => q.page === null), said = (b.questions ?? []).filter((q) => q.page !== null), part = readSaid(b.pages);
+  // Some of the words were kept with the result and name climbOS, which a branded page never does.
+  const named = o.brand ? (s: string) => s.replaceAll("climbOS", () => o.brand!.company || "this check") : (s: string) => s;
+  const b = { ...w.body, do_first: named(w.body.do_first), why: named(w.body.why), next: w.body.next.map(named), checks: w.body.checks.map((c) => ({ ...c, seen: named(c.seen), do: named(c.do ?? "") })) }, open = (b.questions ?? []).filter((q) => q.page === null), said = (b.questions ?? []).filter((q) => q.page !== null), part = readSaid(b.pages);
   return framedPage({ title: w.title, kind: "search check", date: w.date, under: ["Search check", ...(b.pages.length ? [plural(b.pages.length, "page")] : []), pageDay(w.date, o.timeZone)].join(" · "), main: ({ maker, model }) => pageFirst(b)
     + `<p class=caution>${e(SEARCH_NOTE)}</p>${b.closed ? `<p class=caution>${e(b.closed)}</p>` : ""}`
     + SEARCH_PARTS.map((p) => pagePart(p.title, inOrder(b.checks.filter((c) => c.part === p.id)).map((c) => `<div class=cr-point><h3>${e(c.title)}<span class=cr-kind>${RESULT_WORDS[c.result]}</span></h3><p>${e(c.seen)}</p>${c.do ? `<p><b>${e(c.do)}.</b></p>` : ""}${points(c.examples)}</div>`).join("") + notLooked(b.checks.filter((c) => c.part === p.id)).map((n) => `<div class=cr-point><h3>${e(n.titles.join(", "))}<span class=cr-kind>${RESULT_WORDS.notChecked}</span></h3><p>${e(n.why)}</p></div>`).join(""))).join("")

@@ -1,5 +1,7 @@
 // The door of a shared link as a visitor meets it: the password page, what is behind it, and the PDF. The backend is stood in for by one that checks passes as the real one does.
 import { NextRequest } from "next/server";
+import sharp from "sharp";
+import { cleanLook, usualLook } from "@climbos/engine";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { six } from "../../../../packages/engine/test/battle-reports.ts";
 vi.mock("server-only", () => ({}));
@@ -42,6 +44,14 @@ describe("the password page", () => {
     db.brand = { company: "Ann <b>& Co", color: "#123456", website: "", footer: "", logo: "https://store.invalid/logo" }; const text = await (await get()).text();
     expect(text).toContain("Ann &lt;b&gt;&amp; Co"); expect(text).toContain("#123456"); expect(text).toContain("data:image/png;base64,"); expect(text).not.toMatch(/store\.invalid|climbos|claude/i);
     db.brand = { ...db.brand, logo: null, color: "red;}body{display:none" }; expect(await (await get()).text()).not.toContain("display:none");
+  });
+  test("carries the team's whole look when it has one: logo, button, fonts and its own icon in the tab", async () => {
+    const png = "https://store.invalid/logo", look = cleanLook({ corners: 4, color: { button: "#c2185b" }, report: { intro: "Our words about the result" } }, usualLook("#123456"));
+    const real = await sharp({ create: { width: 300, height: 60, channels: 4, background: "#112233" } }).png().toBuffer(), before = globalThis.fetch; vi.stubGlobal("fetch", async (url: string, o?: RequestInit) => (url === png ? new Response(new Uint8Array(real), { headers: { "content-type": "image/png" } }) : before(url, o)));
+    db.brand = { company: "Ann & Co", color: "#123456", website: "", footer: "Ann & Co, Leeds", logo: png, look, pictures: { wide: png, icon: png }, drawn: { wide: { width: 300, height: 60, shade: "#112233" } }, fonts: {} };
+    const r = await get(), text = await r.text(); expect(text).toMatch(/<img[^>]+data:image\//); expect(text).toContain("#c2185b"); expect(text).toMatch(/<link rel="?icon"? href="\/r\/s+\/icon\.png"/); expect(r.headers.get("content-security-policy")).toContain("img-src 'self' data:");
+    expect(text).toContain("This page needs a password"); expect(text).toContain("name=password"); expect(text).not.toMatch(/store\.invalid|climbos|claude|Our words about/i);
+    db.brand = { ...db.brand, look: null }; expect(await (await get()).text()).toMatch(/<link rel="?icon"? href="\/r\/s+\/icon\.png"/);
   });
   test("a wrong password says so and lets nobody in; too many, and it says when to come back", async () => {
     const wrong = await post("guess"), text = await wrong.text(); expect(wrong.status).toBe(403); expect(wrong.headers.get("set-cookie")).toBeNull(); expect(text).toContain("That password isn’t right"); expect(text).not.toContain("guess"); expect(text).not.toMatch(NOTHING);

@@ -58,5 +58,5 @@ export function studyHtml(named: Part[], o: { host: string; weight: Weight; matc
     look ? `${own.button}<footer>${own.foot}</footer>` : brand?.footer ? `<footer>${e(brand.footer)}</footer>` : "",
   ].join("");
   if (look) return standAlone(called, `${vars}${figureCss}${css.slice(vars.length)}${inLook}`, `<body class=rp>${own.bar}<main class=rf>${body}</main></body>`, own);
-  return `<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta http-equiv=Content-Security-Policy content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>${e(called)}</title><style>${css}</style><body class=rf><main>${body}</main>`;
+  return `<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta http-equiv=Content-Security-Policy content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">${own.meta(called)}<title>${e(called)}</title><style>${css}</style><body class=rf><main>${body}</main>`;
 }

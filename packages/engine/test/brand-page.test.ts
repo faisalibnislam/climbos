@@ -155,3 +155,12 @@ test("what a team wrote itself isn't sent for translation", () => {
 test("a logo for dark backgrounds is enough for a look of its own", () => {
   const brand = { company: "A", color: "#112233", website: "", footer: "", look: E.usualLook("#112233") }; expect(E.lookOn(brand)).toBeNull(); expect(E.lookOn({ ...brand, logos: { wide: "x", square: "x" } })).toBeNull(); expect(E.lookOn({ ...brand, logos: { wide: "x", wideDark: "y" } })).toEqual(brand.look);
 });
+
+test("a branded search check never says climbOS, whatever was found, and climbOS's own still does", () => {
+  const work = { title: "Search check", url: "https://shop.example/", date: Date.UTC(2027, 0, 5), body: { pages: [], questions: null, closed: "The website turned the visit away.", do_first: "Let climbOS read the website, then check it again", why: "It said no.", next: ["Then ask climbOS again"], checks: [{ id: "words", part: "read", title: "Words without JavaScript", result: "fail", seen: "/ shows a cookie question. climbOS doesn’t answer it, so the page may have more.", do: "Let climbOS in", examples: [] }] } } as unknown as E.SearchWork;
+  for (const b of [brand, full()]) { const html = E.searchHtml(work, { brand: b }); expect(html).not.toMatch(/climbos|claude/i); expect(html).toContain("Let Airly &amp; Co read the website"); }
+  expect(E.searchHtml(work)).toContain("Let climbOS read the website");
+});
+test("the first slide keeps its logo, title and dial clear of a banner, with a long name and an ad", () => {
+  const css = E.slidesHtml(website, { brand: whole({ header: "banner" }, { logos: { wide: png("wide"), banner: png("banner") } }) }); expect(css).toContain(".cover{justify-content:flex-start;padding-top:15.5%}"); expect(css).toContain("height:22%"); expect(css).toMatch(/\.cover h1\{[^}]*-webkit-line-clamp:2/);
+});

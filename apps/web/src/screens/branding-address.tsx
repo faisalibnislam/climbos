@@ -44,10 +44,10 @@ export function ReportAddress({ t, can }: { t: Team; can: boolean }) {
 const AGAIN = 22_000;
 export function SendingAddress({ can, on }: { can: boolean; /** The branding is used. */ on: boolean }) {
   // While it waits, climbOS looks by itself, so this asks what it found.
-  const { team } = useApp(), { data: s, error: lost } = useData("senders.get", { team }, (d) => (d && d.state !== "working" ? 30_000 : 0)), { busy, error, setError, act } = useAct(), [changing, setChanging] = useState(false), [leaving, setLeaving] = useState(false), later = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const { team } = useApp(), { data: s, error: lost } = useData("senders.get", { team }, (d) => (d && d.state !== "working" ? 30_000 : 0)), { busy, error, setError, act } = useAct(), [changing, setChanging] = useState(false), [leaving, setLeaving] = useState(false), /** Somebody looked, and the record wasn't there. */ [missed, setMissed] = useState(false), later = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(later.current), []);
   const add = (address: string) => void act(async () => { await call("sender.add", { team, address }); refresh("senders.get"); }).then((ok) => { if (ok) setChanging(false); });
-  const check = () => void act(async () => { await call("sender.check", { team }); refresh("senders.get"); clearTimeout(later.current); later.current = setTimeout(() => refresh("senders.get"), AGAIN); });
+  const check = () => void act(async () => { setMissed(false); const now = await call("sender.check", { team }); setMissed(now?.state === "proof" && !now.problem); refresh("senders.get"); clearTimeout(later.current); later.current = setTimeout(() => refresh("senders.get"), AGAIN); });
   const title = "Address your emails come from", form = (more: object = {}) => <AddressForm label={title} placeholder="reports@example.com" busy={busy} error={error} fits={(x) => /^\S+@\S+\.\S+$/.test(x.trim())} onAdd={add} {...more} />;
   if (s === undefined) return <Card title={title}>{lost ? <Pad><Notice text={lost.message} /></Pad> : <Pad><Waiting text="Looking for your address" /></Pad>}</Card>;
   if (!s) return <Card title={title} note="Emails to people outside climbOS then come from your domain, such as reports@example.com.">{can ? form() : <Row title="Not set up" />}</Card>;
@@ -60,7 +60,7 @@ export function SendingAddress({ can, on }: { can: boolean; /** The branding is 
       {s.problem && <Pad><Notice tone="amber" text={s.problem} /></Pad>}
       {!works && can && <>
         <Records all={s.records.map((r) => ({ type: r.type, name: r.name, value: r.value, priority: r.priority, found: r.status ? r.status === "verified" : undefined }))} />
-        <Pad className="flex flex-col gap-3"><Button className="self-start" disabled={busy} onClick={check}>{busy ? "Checking…" : "Check now"}</Button>{!changing && error && <Notice text={error} />}</Pad>
+        <Pad className="flex flex-col gap-3"><Button className="self-start" disabled={busy} onClick={check}>{busy ? "Checking…" : "Check now"}</Button>{!changing && error && <Notice text={error} />}{missed && s.state === "proof" && !error && !busy && <Notice tone="amber" text="Not found yet. It can take an hour or more after you add it. climbOS keeps looking." />}</Pad>
       </>}
       {works && !changing && error && <Pad><Notice text={error} /></Pad>}
       <Confirm open={leaving} title={`Remove ${s.address}?`} text="Emails then come from climbOS’s address. To use it again you add its DNS records anew." actions={[{ title: "Remove", danger: true, onClick: () => void act(async () => { await call("sender.remove", { team }); refresh("senders.get"); }) }]} onClose={() => setLeaving(false)} />

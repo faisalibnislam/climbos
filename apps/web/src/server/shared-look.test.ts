@@ -63,6 +63,7 @@ describe("a shared link", () => {
     for (const study of [false, true]) { db.study = study; const { text, meta } = await rules(await open()); expect(text).toContain(`<link rel="icon" href="/r/${share}/icon.png">`); expect(text).toContain(`<meta property="og:image" content="https://climbos.test/r/${share}/preview.png">`); expect(meta).toContain("img-src 'self' data:"); }
     db.study = false; const { text } = await rules(await open(undefined, "reports.airly.example")); expect(text).toContain(`href="/${share}/icon.png"`); expect(text).toContain(`content="https://reports.airly.example/${share}/preview.png"`);
   });
+  test("a combined report has the icon of a team that set nothing else", async () => { db.brand = { ...plain, pictures: { icon: at("wide"), preview: at("banner") } }; db.study = true; try { const { text } = await rules(await open()); expect(text).toContain("/icon.png"); expect(text).toContain("/preview.png"); } finally { db.study = false; } });
   test("a team that only set an icon has it, and the rest is today's page", async () => { db.brand = { ...plain, pictures: { icon: at("wide") } }; const { text } = await rules(await open()); expect(text).toContain("/icon.png"); expect(text).not.toContain("br-bar"); });
   test("serves both pictures without reading the report, and nothing when there are none", async () => {
     db.brand = { ...plain, pictures: { icon: at("wide"), preview: at("banner") } };

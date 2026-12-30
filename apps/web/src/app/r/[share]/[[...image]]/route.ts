@@ -5,7 +5,7 @@ import { criticFace, reviewOf } from "@/server/critics";
 import { workPage } from "@/server/works";
 import { modelsBy } from "@/server/chat-held";
 import { brandOf, facesOf } from "@/server/report";
-import { askFor, goTo, letIn, passOf, pathOf } from "@/server/share-door";
+import { askFor, fullOf, goTo, letIn, passOf, pathOf } from "@/server/share-door";
 import { linkFile, withFile } from "@/server/share-file";
 import { mayServe } from "@/server/share-images";
 import { studyHtml } from "@/server/study-html";
@@ -60,10 +60,10 @@ async function answer(request: Request, { params }: At) {
     if (!shown) return new Response(null, { status: 404 });
     return await picture(await cloud("shares.image", { share, host, ...pass, name: image[0]! }), pass);
   }
-  const at = `${host ? `https://${host}` : `${new URL(request.url).origin}/r`}/${share}`;
+  const at = fullOf(request, { share, host });
   const found = await cloud("shares.view", { share, host, language, ...pass });
   if (!found) return await critics(share, host, at, pass);
-  if ("locked" in found) return await askFor(found.brand);
+  if ("locked" in found) return await askFor(found.brand, "ask", at);
   const file = (html: string, lang?: string) => (found.download ? withFile(html, pathOf(share, host), lang) : html);
   if ("study" in found && found.study) {
     // Each audience's report is its own read: together they can be more than one read may carry.
@@ -88,11 +88,11 @@ async function critics(share: string, host: string | null, at: string, pass: { p
   const found = await cloud("reviews.view", { share, host, ...pass }), file = (html: string, download: boolean) => page(download ? withFile(html, pathOf(share, host)) : html);
   if (!found) {
     const work = await cloud("desk.view", { share, host, ...pass });
-    if (work && "locked" in work) return await askFor(work.brand);
+    if (work && "locked" in work) return await askFor(work.brand, "ask", at);
     const html = work && workPage(work, { brand: await brandOf(work.brand, at) });
     return html ? file(html, work.download) : missing();
   }
-  if ("locked" in found) return await askFor(found.brand);
+  if ("locked" in found) return await askFor(found.brand, "ask", at);
   return file(criticsHtml(reviewOf(found), { brand: await brandOf(found.brand, at), model: modelsBy(found.made), face: criticFace, picture: (id) => (found.shots.includes(id) ? `${host ? `/${share}` : `/r/${share}`}/${id}` : undefined) }).replace("img-src data:", "img-src 'self' data:"), found.download);
 }
 /** What a page of a result may load, in the page itself. */
