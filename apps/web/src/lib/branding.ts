@@ -69,7 +69,7 @@ export function moveIn<T extends string>(usual: readonly T[], order: readonly st
 export const withHttps = (typed: string) => { const t = typed.trim(); return t && `https://${t.replace(/^https?:\/\//i, "")}`; };
 
 /** Loads climbOS's own fonts, each only once something is written in it. A file that isn't there leaves the next font of the family. */
-export const FONT_CSS = Object.values(FONTS).flatMap((f) => (f.file ? [`@font-face{font-family:'${f.name}';font-weight:400 700;font-display:swap;src:url('/fonts/${f.file}') format('woff2')}`] : [])).join("");
+export const FONT_CSS = Object.values(FONTS).flatMap((f) => [[f.file, f.bold ? "400 500" : "400 700"], [f.bold, "600 700"]].flatMap(([file, weight]) => (file ? [`@font-face{font-family:'${f.name}';font-weight:${weight};font-display:swap;src:url('/fonts/${file}') format('woff2')}`] : []))).join("");
 
 /** Each `light-dark(a, b)` as the one of the two that counts. WebKit goes by the screen here, whatever color-scheme says. */
 function oneSide(css: string, dark: boolean): string {

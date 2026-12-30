@@ -80,8 +80,9 @@ function fontsOf(b: MailBrand, look: Look) {
   const face = (part: Part) => (Object.hasOwn(FONTS, look[part]) ? FONTS[look[part]]! : null), rules = new Set<string>();
   for (const part of ["heading", "text"] as const) {
     // A file that isn't there does no harm: the next name in the family is used.
-    const f = face(part), url = look[part] === "own" ? b.fonts[part]?.url : f?.file ? `${b.host ? `https://${b.host}` : (process.env.SITE_URL ?? "https://climbos.app")}/fonts/${f.file}` : undefined;
-    if (url && /^https?:\/\/[^\s"'()<>\\]+$/.test(url)) rules.add(`@font-face{font-family:'${f?.name ?? own[part]}';font-style:normal;${f ? "font-weight:400 700;" : ""}font-display:swap;src:url('${url}')${f ? " format('woff2')" : ""}}`);
+    const f = face(part), at = `${b.host ? `https://${b.host}` : (process.env.SITE_URL ?? "https://climbos.app")}/fonts/`, file = b.fonts[part]?.url;
+    for (const [url, weight] of look[part] === "own" ? [[file, ""]] as const : [[f?.file && at + f.file, f?.bold ? "400 500" : "400 700"], [f?.bold && at + f.bold, "600 700"]] as const)
+      if (url && /^https?:\/\/[^\s"'()<>\\]+$/.test(url)) rules.add(`@font-face{font-family:'${f?.name ?? own[part]}';font-style:normal;${weight && `font-weight:${weight};`}font-display:swap;src:url('${url}')${f ? " format('woff2')" : ""}}`);
   }
   const kind = (part: Part) => face(part)?.fallback ?? (look[part] === "usual" && part === "heading" ? "serif" : "sans");
   const mono = kind("heading") === "mono";

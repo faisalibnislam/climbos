@@ -164,3 +164,8 @@ test("a branded search check never says climbOS, whatever was found, and climbOS
 test("the first slide keeps its logo, title and dial clear of a banner, with a long name and an ad", () => {
   const css = E.slidesHtml(website, { brand: whole({ header: "banner" }, { logos: { wide: png("wide"), banner: png("banner") } }) }); expect(css).toContain(".cover{justify-content:flex-start;padding-top:15.5%}"); expect(css).toContain("height:22%"); expect(css).toMatch(/\.cover h1\{[^}]*-webkit-line-clamp:2/);
 });
+
+test("a font that comes in two files stands on the page with both, each for its own weights", () => {
+  const html = E.reportHtml(website, { brand: whole({ heading: "poppins", text: "lora" }, { fonts: { heading: { name: "Poppins", src: FONT, bold: "data:font/woff2;base64,Ym9sZA==" }, text: { name: "Lora", src: FONT } } }) });
+  expect(html).toContain(`@font-face{font-family:'Poppins';font-weight:400 500;src:url(${FONT})}`); expect(html).toContain("@font-face{font-family:'Poppins';font-weight:600 700;src:url(data:font/woff2;base64,Ym9sZA==)}"); expect(html).toContain(`@font-face{font-family:'Lora';font-weight:400 700;src:url(${FONT})}`);
+});

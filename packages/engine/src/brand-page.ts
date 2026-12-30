@@ -6,7 +6,7 @@ import { palette } from "./figures.ts";
 import { MARK } from "./look.ts";
 
 /** A font's name, and its file as a data: address. */
-export type BrandFont = { name: string; src: string };
+export type BrandFont = { name: string; src: string; /** Its bold, when that is a file of its own. */ bold?: string };
 /** A team's own name and look on its reports, instead of climbOS's. */
 export type Brand = {
   company: string; color: string; website: string; footer: string; /** The logo as a data: address. */ logo?: string;
@@ -101,7 +101,11 @@ function fontsOf(brand: Brand, look: Look) {
   const face = (part: "heading" | "text") => (Object.hasOwn(FONTS, look[part]) ? FONTS[look[part]]! : null), rules = new Set<string>();
   for (const part of ["heading", "text"] as const) {
     const f = face(part), src = brand.fonts?.[part]?.src, name = f?.name ?? own[part];
-    if (look[part] !== "usual" && name && src && FILE.test(src)) rules.add(`@font-face{font-family:'${name}';${f ? "font-weight:400 700;" : ""}src:url(${src})}`);
+    if (look[part] !== "usual" && name && src && FILE.test(src)) {
+      const bold = brand.fonts?.[part]?.bold, two = bold !== undefined && FILE.test(bold);
+      rules.add(`@font-face{font-family:'${name}';${two ? "font-weight:400 500;" : f ? "font-weight:400 700;" : ""}src:url(${src})}`);
+      if (two) rules.add(`@font-face{font-family:'${name}';font-weight:600 700;src:url(${bold})}`);
+    }
   }
   const kind = face("heading")?.fallback;
   return {
@@ -177,5 +181,5 @@ const slideCss = (own: boolean, banner: boolean) => `
 .slide{background:var(--bg);color:var(--text)}.slide .muted,.note,.slide .figures span,.slide blockquote span,.slide .works p,.rf-dial span{color:var(--muted)}.slide footer{color:var(--muted)}.slide .bar,.face{background:var(--fill)}.slide .fix{background:var(--fill)}.rf-track{stroke:var(--line)}.slide .shot{border-color:var(--line)}.slide footer{gap:2em}.slide footer span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.slide footer span:last-child{flex:none}
 .cover{background:var(--br-ground);color:var(--br-words)}.cover .kicker,.cover .meta{color:var(--br-soft)}.cover .rf-dial{background:var(--bg);color:var(--text);border-radius:12px;padding:1em}.cover footer{color:var(--br-soft)}${own ? `.slide:not(.cover)::before{content:"";position:absolute;inset:0 0 auto;height:.5em;background:var(--br-ground)}` : ""}
 .slide .br-logo{width:fit-content;font-size:1em}.slide{overflow-wrap:break-word}.br-mark{margin-bottom:1.6em;max-width:76%}.slide .br-mark b{font-size:1.3em;line-height:1.3}.slide .br-plate{padding:.5em .8em}
-${banner ? ".cover{justify-content:flex-start;padding-top:15.5%}.cover .br-banner{position:absolute;inset:0 0 auto;height:22%}.cover .br-banner img{display:block;width:100%;height:100%;object-fit:cover}.cover .rf-dial{top:60%}.cover .br-mark{margin-bottom:1em}.cover h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;padding-bottom:.08em}" : ""}
+${banner ? ".cover{justify-content:flex-start;padding-top:15.5%}.cover .br-banner{position:absolute;inset:0 0 auto;height:22%}.cover .br-banner img{display:block;width:100%;height:100%;object-fit:cover}.cover .rf-dial{top:60%}.cover .br-mark{margin-bottom:1em}.cover h1{flex:none;font-size:2.2em;line-height:1.15;margin:.2em 0 .35em;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;padding-bottom:.08em}" : ""}
 .br-intro{font-size:1.25em;line-height:1.5;overflow-wrap:anywhere}.slide .br-intro p{max-width:none}.slide .br-go{margin:1.4em 0 0}.br-go a{padding:.6em 1.1em}.br-go small{color:var(--muted);margin-left:.8em}`;

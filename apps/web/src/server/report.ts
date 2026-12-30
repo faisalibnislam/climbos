@@ -27,8 +27,9 @@ const dataUrl = async (url: string | null, type: string) => {
 /** One of the fonts climbOS serves, from the web app's own files, which next.config.ts sends along with the server. Undefined for one that isn't there: then the page shows the next font in the family. */
 export async function fontFile(id: FontId): Promise<BrandFont | undefined> {
   const font = Object.hasOwn(FONTS, id) ? FONTS[id]! : null;
-  const bytes = font?.file ? await readFile(path.join(/* turbopackIgnore: true */ process.cwd(), "public", "fonts", font.file)).catch(() => null) : null;
-  return bytes && font ? { name: font.name, src: `data:font/woff2;base64,${bytes.toString("base64")}` } : undefined;
+  const of = async (file: string | null | undefined) => { const bytes = file ? await readFile(path.join(/* turbopackIgnore: true */ process.cwd(), "public", "fonts", file)).catch(() => null) : null; return bytes ? `data:font/woff2;base64,${bytes.toString("base64")}` : undefined; };
+  const [src, bold] = await Promise.all([of(font?.file), of(font?.bold)]);
+  return font && src ? { name: font.name, src, ...(bold ? { bold } : {}) } : undefined;
 }
 const bytesOf = async (url: string | undefined) => { const r = url ? await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(20_000) }).catch(() => null) : null; return r?.ok ? { bytes: Buffer.from(await r.arrayBuffer()), type: r.headers.get("content-type") ?? "" } : null; };
 /** The fonts a look uses, each as part of the page. */

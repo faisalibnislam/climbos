@@ -27,12 +27,12 @@ export default function Privacy() {
         <li><strong>Works you test:</strong> videos, recordings, songs, books, scripts, articles, ideas and pictures. A video, recording or document is opened in your own browser, and the original file never leaves your computer. We get what your browser makes from it: for a video or recording, small copies, still pictures and measurements of the sound; for a document, its text. We also keep a written description of what is seen and heard.</li>
         <li><strong>Your visitors:</strong> the simulated people you write or have written. Don’t describe real people.</li>
         <li><strong>Websites you sign in to for a test:</strong> if you use the sign-in window on climbos.app, the website’s cookies and site data, encrypted, for 90 days or until you remove them. Only your own tests use them. What you type in that window passes through our server to the website and isn’t stored.</li>
-        <li><strong>Your branding and connections:</strong> logo, company name, your own domain, webhook addresses, and API keys, which we store so we can check them but not read them back. If we have turned on an Anthropic key of your own, it is encrypted.</li>
+        <li><strong>Your branding and connections:</strong> logos and other pictures, font files, company name, the words of your emails, your own domains and sending address, webhook addresses, and API keys, which we store so we can check them but not read them back. If we have turned on an Anthropic key of your own, it is encrypted.</li>
         <li><strong>Accounts your team connects:</strong> if someone in your team connects Gmail, Google Ads or Meta, what we read from it is listed under <a href="#connected-accounts">Connected accounts</a>.</li>
         <li><strong>Money:</strong> the credits you were given or bought, what each test used and what is left. If you buy credits, Polar takes the payment and we never see your card number.</li>
         <li><strong>Records of use:</strong> who did what and when for changes that matter to security or money. Our hosts also keep short-lived technical logs, which can include IP addresses.</li>
       </ul>
-      <p>We use two cookies of our own: one keeps you signed in and one remembers light or dark. Signing in with Google or connecting an account sets one more, which only carries that step through and lasts ten minutes at most. There are no advertising or analytics cookies on climbos.app.</p>
+      <p>We use two cookies of our own: one keeps you signed in and one remembers light or dark. Signing in with Google or connecting an account sets one more, which only carries that step through and lasts ten minutes at most. Opening a shared page with its password sets one for that page alone, for 12 hours. There are no advertising or analytics cookies on climbos.app.</p>
 
       <h2>Why we use it</h2>
       <ul>
@@ -78,9 +78,10 @@ export default function Privacy() {
         <li><strong>Anthropic:</strong> plays the visitors and writes reports. The data in each AI request. United States.</li>
         <li><strong>Google, for videos and recordings:</strong> only if you test one. It gets the small copy, or the YouTube link, and nothing about you or your team. We delete the copy there as soon as the description is written, and Google deletes anything left after 48 hours. United States.</li>
         <li><strong>Google, for signing in:</strong> only if you choose to sign in with Google. Google tells us your email address and that it has checked it. We don’t ask for anything else and keep only that address. An account your team connects is separate: see <a href="#connected-accounts">Connected accounts</a>. United States.</li>
-        <li><strong>Resend:</strong> sends codes for setting a password, invitations and notices. Your email address and the message. United States.</li>
+        <li><strong>Resend:</strong> sends codes for setting a password, invitations and notices, and the emails your team’s clients get. The email address and the message, and your domain’s name if your team sends from its own address. United States.</li>
         <li><strong>Sentry:</strong> tells us when climbOS breaks. The error, the page or function it happened in, and your browser and its version. We remove email addresses, phone numbers, typed text and link details first, and don’t have IP addresses stored. No screen recordings. United States.</li>
         <li><strong>Cloudflare Turnstile:</strong> tells a person from a script when a code or an invitation is asked for. It gets your IP address and signals from your browser, and may set a cookie of its own for that. United States.</li>
+          <li><strong>Cloudflare’s DNS service:</strong> only if your team sends emails from its own address. We ask it whether the records at your domain are there. The domain’s name and nothing else.</li>
         <li><strong>Polar:</strong> sells the credits as merchant of record, and gets nothing unless you buy some. Your billing name, email, address and payment details.</li>
       </ul>
       <p>We will update this list before a new company processes personal data for us.</p>
@@ -94,7 +95,8 @@ export default function Privacy() {
         <li>Works you test: the text, the small copies, the description and pictures the report doesn’t show are deleted 30 days after the test, or at once when you press Delete files. The report keeps short quotes, the pictures it shows and, for a name, an idea or a product, the title and words you typed for it, until you delete the test.</li>
         <li>A copy of a website’s pages that your team saves for a test: 30 days. It goes sooner when a newer copy takes its place or the website’s project is deleted. The report made from it stays.</li>
         <li>Access a website’s owner gives climbOS: until someone on your team removes it or deletes the website’s project. We store it encrypted and send it to that one website only.</li>
-        <li>Files sent with an audit request from another website: 30 days after the audit, or after the request if it never starts. One that no request used goes after about a day.</li>
+        <li>Your team’s logos, pictures and fonts: until you replace or remove them. A PDF somebody downloads from a shared page: about a day.</li>
+          <li>Files sent with an audit request from another website: 30 days after the audit, or after the request if it never starts. One that no request used goes after about a day.</li>
         <li>A deleted test or team: erased for good after 30 days.</li>
         <li>A connected account: until someone disconnects it, then deleted within the hour. One that Google or Meta ended stays listed, without its tokens, for up to 30 days.</li>
         <li>Codes for setting a password: 10 minutes, then removed within hours. Webhook deliveries: 30 days.</li>

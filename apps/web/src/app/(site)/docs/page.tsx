@@ -342,12 +342,12 @@ export default async function Docs() {
         <Section id="reports" title="Reports and links">
           <Table head={["Request", "Returns"]} rows={[
             [<C key="a">GET /tests/:id/report?format=pdf</C>, <>The report as a PDF. Use <C>format=html</C> for one page with its pictures inside</>],
-            [<C key="a">POST /tests/:id/share</C>, <><C>{"{ \"url\": \"…\" }"}</C>, a link anyone can open. It uses your own domain if you have set one up</>],
+            [<C key="a">POST /tests/:id/share</C>, <><C>{"{ \"url\": \"…\", \"password\": false, \"last_day\": null, \"downloads\": false }"}</C>, a link anyone can open. It uses your own domain if you have set one up. A password, a last day and downloads are set in climbOS, and the answer says whether they are on</>],
             [<C key="a">DELETE /tests/:id/share</C>, "Turns the link off"],
             [<C key="a">GET /branding</C>, "The branding these carry, or null"],
             [<C key="a">GET /visitor-sets</C>, "Your team’s own visitors"],
           ]} />
-          <P>Once your team has branding, reports carry your logo, color and name and don’t mention climbOS. Share links start with climbos.app until you add your own domain. Set both up in <Link className={link} href="/app/settings/branding">Settings, Branding</Link>.</P>
+          <P>Once your team has branding, reports carry your logo, fonts, colors and name and don’t mention climbOS. Share links start with climbos.app until you add your own domain. Set both up in <Link className={link} href="/app/settings/branding">Settings, Branding</Link>.</P>
         </Section>
 
         <Section id="errors" title="Errors and limits">

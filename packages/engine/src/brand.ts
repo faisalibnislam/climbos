@@ -3,14 +3,15 @@
 
 /** A key of FONTS, "own" for a file of the team's, or "usual" for what the medium uses by itself, such as Georgia for headings in emails and Inter in reports. */
 export type FontId = string;
-export type Face = { name: string; fallback: "serif" | "sans" | "mono"; weights: readonly number[]; /** What climbOS serves. Null for one that every computer has. */ file: string | null };
+export type Face = { name: string; fallback: "serif" | "sans" | "mono"; weights: readonly number[]; /** What climbOS serves. Null for one that every computer has. */ file: string | null; /** Its bold, when one file doesn't hold every weight. */ bold?: string };
 const WEIGHTS = [400, 500, 600, 700] as const, PLAIN = [400, 700] as const;
 const served = (fallback: Face["fallback"], names: string[]) => names.map((name): [string, Face] => { const id = name.toLowerCase().replaceAll(" ", "-"); return [id, { name, fallback, weights: WEIGHTS, file: `${id}.woff2` }]; });
 const everywhere = (fallback: Face["fallback"], names: string[]) => names.map((name): [string, Face] => [name.toLowerCase().replaceAll(" ", "-"), { name, fallback, weights: PLAIN, file: null }]);
-/** Free ones (Google Fonts), which each come as one file with every weight in it, then the ones every computer has. */
+/** Free ones (Google Fonts), which each come as one file with every weight in it (Poppins as two), then the ones every computer has. */
 export const FONTS: Record<string, Face> = Object.fromEntries([
   ...served("serif", ["Playfair Display", "Lora", "Merriweather", "Source Serif 4", "EB Garamond", "Crimson Pro", "Newsreader", "Fraunces", "Bitter", "Roboto Slab", "Noto Serif", "Literata"]),
-  ...served("sans", ["Inter", "Roboto", "Open Sans", "Montserrat", "Raleway", "Nunito Sans", "Work Sans", "Source Sans 3", "DM Sans", "Manrope", "Plus Jakarta Sans", "Outfit", "Figtree", "Rubik", "Public Sans", "Libre Franklin"]),
+  ...served("sans", ["Inter", "Roboto", "Open Sans", "Montserrat", "Raleway", "Nunito Sans", "Work Sans", "Source Sans 3", "DM Sans", "Manrope", "Plus Jakarta Sans", "Outfit", "Figtree", "Rubik", "Public Sans", "Libre Franklin", "Space Grotesk"]),
+  ["poppins", { name: "Poppins", fallback: "sans", weights: PLAIN, file: "poppins.woff2", bold: "poppins-bold.woff2" }],
   ...served("mono", ["JetBrains Mono", "Roboto Mono"]),
   ...everywhere("serif", ["Georgia", "Times New Roman"]), ...everywhere("sans", ["Arial", "Verdana", "Tahoma", "Trebuchet MS"]), ...everywhere("mono", ["Courier New"]),
 ]);

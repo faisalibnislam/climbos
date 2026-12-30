@@ -120,6 +120,14 @@ Roboto Mono
 Copyright 2015 The Roboto Mono Project Authors (https://github.com/googlefonts/robotomono)
 SIL Open Font License, Version 1.1
 
+Space Grotesk
+Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk)
+SIL Open Font License, Version 1.1
+
+Poppins
+Copyright 2020 The Poppins Project Authors (https://github.com/itfoundry/Poppins)
+SIL Open Font License, Version 1.1
+
 ------------------------------------------------------------
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
 -----------------------------------------------------------
