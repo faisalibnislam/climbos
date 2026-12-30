@@ -55,4 +55,8 @@ const order = ["Revise", "Name the button", "The council is simulated", "What to
     const more = review({ compared: { uuid: "u", title: "Ember", date: 0, fresh: [], points: [{ ref: "ui 1", title: "Old one", now: "worse", seen: "It is smaller now.", shot: "S1" }] } }); more.advice!.bolder = [{ idea: "By scent", costs: "A week", risk: "One more step" }]; more.material.rivals = [{ id: "R1", url: "https://wick.example/", title: "", text: "" }]; more.takes[0]!.beside = [{ rival: "R1", does: "Scent first", idea: "Names on top" }];
     const h = E.councilHtml(more, { picture }); for (const x of ["Since the review before", "Worse", "It is smaller now.", "Bolder ideas", "A week", "How others do the same job", "wick.example"]) expect(h).toContain(x); expect(E.councilHtml(review())).not.toMatch(/Since the review before|Bolder ideas|How others/);
   });
+  it("doesn't say what it is twice when that is its title", () => {
+    const r = review(), under = (title: string) => E.councilHtml({ ...r, title }, { picture: () => undefined }).split("Web page").length - 1;
+    expect(under("Something else")).toBe(under("Web page") - E.councilHtml({ ...r, title: "Zzz" }, { picture: () => undefined }).split("Zzz").length + 2);
+  });
 });
