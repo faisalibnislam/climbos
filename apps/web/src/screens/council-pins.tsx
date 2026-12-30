@@ -1,0 +1,110 @@
+"use client";
+// The Design council, the pictures of a review with the numbers of the points on them. A number opens its point, and a point shows its place here. Which number stands where is decided in the engine, so the shared page shows the same.
+import { pinsOn, placesOfPoint, pointAt, seenSaid, wholeOn, type Box, type NumberedPoint, type PointPlace, type Seen } from "@climbos/engine/council-parts";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { Button, cx, IconButton, Select, Sheet, Waiting } from "@/ui/kit";
+import { useApp } from "./app";
+import type { StoredCouncil } from "./council-list";
+
+/** A point and which of its places is meant. `n` counts, so that the same one can be shown again. */
+export type At = { ref: string; place: number; n: number };
+/** The pictures that are there, with what is known of each. */
+export const picturesOf = (r: Pick<StoredCouncil, "material" | "shots">): Seen[] => (r.material?.shots ?? []).filter((s) => r.shots.includes(s.id));
+export const pictureSrc = (uuid: string, team: string, id: string) => `/api/council/${uuid}/${id}?team=${team}`;
+/** The place that is shown now. */
+export const placeAt = (r: Pick<StoredCouncil, "takes">, at: At | null): PointPlace | null => { const p = at && pointAt(r.takes, at.ref); return p ? placesOfPoint(p.point)[at.place] ?? null : null; };
+
+// A pin is dark with a light edge and a dark one around that, and so is the frame of its spot: one of the two shows on any picture. In the app's own light and dark they look the same, as pictures do.
+const pin = "grid size-6 shrink-0 place-items-center rounded-full border-2 border-white bg-[#161815] text-[12px] font-bold leading-none tabular-nums text-white shadow-[0_0_0_1.5px_#161815,0_2px_6px_#00000059]";
+/** The number of a point, as it stands on the pictures. */
+export const PinNumber = ({ n }: { n: number }) => <span aria-hidden className={pin}>{n}</span>;
+const called = (p: NumberedPoint) => `Point ${p.n}: ${p.point.title}`;
+/** Which of a point's places a pin stands for. A point can stand twice on one picture. */
+function placed(all: ReturnType<typeof pinsOn>, id: string) {
+  const met = new Map<string, number>();
+  return all.map((p) => { const nth = met.get(p.ref) ?? 0; met.set(p.ref, nth + 1); return { ...p, place: placesOfPoint(p.point).flatMap((x, i) => (x.shot === id && x.spot ? [i] : []))[nth]! }; });
+}
+
+/** How wide something is on screen, or 0 while nobody knows. */
+export function useWidth<E extends HTMLElement>(): [RefObject<E | null>, number] {
+  const ref = useRef<E>(null), [width, setWidth] = useState(0);
+  useLayoutEffect(() => { const e = ref.current; if (!e) return; const read = () => setWidth(e.clientWidth); read(); const seen = new ResizeObserver(read); seen.observe(e); return () => seen.disconnect(); }, []);
+  return [ref, width];
+}
+/** How far the middle of a pin stays from the edge of its picture, in pixels. */
+const EDGE = 14;
+/** One picture with what stands on it, `width` pixels wide. */
+function Board({ s, src, name, list, at, spot, width, onPin }: { s: Seen; src: string; name: string; list: readonly NumberedPoint[]; at: At | null; /** What is framed. */ spot: Box | null; width: number; onPin: (ref: string, place: number) => void }) {
+  const tall = (width * s.height) / s.width, within = (v: number, most: number) => Math.round(Math.min(Math.max(v, EDGE), Math.max(EDGE, most - EDGE)));
+  const [state, setState] = useState<"coming" | "there" | "lost">("coming"), img = useRef<HTMLImageElement>(null);
+  // One that the browser had already is there before anybody listens.
+  useEffect(() => { const i = img.current; if (i?.complete && i.naturalWidth) setState("there"); }, []);
+  return (
+    <div className="relative mx-auto overflow-hidden rounded-control border border-line-2 bg-surface" style={{ width, aspectRatio: `${s.width}/${s.height}` }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {state !== "lost" && <img ref={img} src={src} alt={name} onLoad={() => setState("there")} onError={() => setState("lost")} className="absolute inset-0 size-full" draggable={false} />}
+      {state === "coming" && <div className="absolute inset-x-4 top-4"><Waiting text="Loading the picture" /></div>}
+      {state === "lost" && <p className="absolute inset-x-4 top-12 text-center text-fg-2">This picture couldn’t be loaded. The points still stand in the list.</p>}
+      {spot && <i data-spot aria-hidden className="pointer-events-none absolute box-content min-h-1.5 min-w-1.5 rounded-tiny border-2 border-white shadow-[0_0_0_1.5px_#161815,inset_0_0_0_1.5px_#161815]" style={{ left: `calc(${spot.x * 100}% - 5px)`, top: `calc(${spot.y * 100}% - 5px)`, width: `${spot.w * 100}%`, height: `${spot.h * 100}%`, padding: 3 }} />}
+      {placed(pinsOn(list, s, width), s.id).map((p) => { const on = at?.ref === p.ref && at.place === p.place; return <button key={`${p.ref}${p.place}`} type="button" data-pin data-ref={p.ref} data-place={p.place} aria-label={called(p)} aria-current={on || undefined} title={p.point.title} onClick={() => onPin(p.ref, p.place)}
+        className={cx("absolute -translate-1/2 rounded-full after:absolute after:-inset-0.5 after:rounded-full focus-visible:z-20 focus-visible:outline-3", on ? "z-10 scale-125" : "hover:z-10")} style={{ left: within(p.x * width + p.dx, width), top: within(p.y * tall + p.dy, tall) }}><span className={cx(pin, on && "!bg-lime !text-lime-ink")}>{p.n}</span></button>; })}
+    </div>
+  );
+}
+/** How wide a picture is drawn where there is this much room: a phone isn't blown up to the size of a desk, and a small logo stays small. */
+export const drawn = (s: Seen, room: number) => Math.min(room, s.device === "desktop" ? room : s.device === "phone" ? Math.min(s.width, 340) : s.height > s.width * 1.3 ? Math.min(Math.max(200, s.width), 380) : Math.max(200, s.width));
+/** Brings a spot into the middle of the box that scrolls it. */
+function useSpotInView(box: RefObject<HTMLElement | null>, s: Seen, at: At | null, spot: Box | null, width: number) {
+  useEffect(() => {
+    const b = box.current; if (!b || !spot || !width) return;
+    const tall = (width * s.height) / s.width, calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    b.scrollTo?.({ top: (spot.y + spot.h / 2) * tall - b.clientHeight / 2, left: (spot.x + spot.w / 2) * width - b.clientWidth / 2, behavior: calm ? "auto" : "smooth" });
+  }, [at?.n, s.id, width > 0]); // eslint-disable-line react-hooks/exhaustive-deps -- only when something else is shown
+}
+
+/** The picture that is shown, the way to the others, and what is said about all of it. */
+export function CouncilPictures({ r, list, shown, at, onShown, onPin }: { r: StoredCouncil; list: readonly NumberedPoint[]; /** The picture's name. */ shown: string; at: At | null; onShown: (id: string) => void; onPin: (ref: string, place: number) => void }) {
+  const { team } = useApp(), all = picturesOf(r), n = Math.max(0, all.findIndex((s) => s.id === shown)), s = all[n], [box, room] = useWidth<HTMLDivElement>(), [large, setLarge] = useState(false), place = placeAt(r, at), spot = place && place.shot === s?.id ? place.spot : null, width = s ? drawn(s, Math.max(0, room) || 300) : 300;
+  const scroller = useRef<HTMLDivElement>(null);
+  useSpotInView(scroller, s ?? { id: "", device: "picture", width: 1, height: 1, at: "top" }, at, spot, room);
+  if (!s) return null;
+  const name = seenSaid(s, all), whole = wholeOn(list, s), numbers = (x: Seen) => { const of = [...new Set([...pinsOn(list, x), ...wholeOn(list, x)].map((p) => p.n))].sort((a, b) => a - b); return of.length ? `${of.length === 1 ? "Point" : "Points"} ${of.join(", ")}` : "No points"; };
+  return (
+    <div data-picture={s.id} className="flex flex-col gap-2.5">
+      <div className="flex items-center gap-1.5">
+        {all.length > 1 && <IconButton name="chevron-left" kind="ghost" title="Previous picture" aria-disabled={!n || undefined} className={cx("!w-8", !n && "opacity-45")} onClick={() => { if (n) onShown(all[n - 1]!.id); }} />}
+        {all.length > 1 ? <Select label="Picture" className="min-w-0 flex-1" value={s.id} options={all.map((x) => x.id)} title={(id) => seenSaid(all.find((x) => x.id === id)!, all)} note={(id) => numbers(all.find((x) => x.id === id)!)} onChange={onShown} /> : <p className="min-w-0 flex-1 truncate font-medium">{name}</p>}
+        {all.length > 1 && <IconButton name="chevron-right" kind="ghost" title="Next picture" aria-disabled={n === all.length - 1 || undefined} className={cx("!w-8", n === all.length - 1 && "opacity-45")} onClick={() => { if (n < all.length - 1) onShown(all[n + 1]!.id); }} />}
+        <IconButton name="magnifying-glass" title="Look at it large" onClick={() => setLarge(true)} />
+      </div>
+      <div ref={scroller} tabIndex={0} role="group" aria-label={`${name}, with ${numbers(s).toLowerCase()}`} className="max-h-[min(640px,calc(100dvh-280px))] min-h-52 overflow-y-auto rounded-control @max-[960px]/page:max-h-[min(460px,60dvh)]"><div ref={box}><Board key={s.id} s={s} src={pictureSrc(r.uuid, team, s.id)} name={name} list={list} at={at} spot={spot} width={width} onPin={onPin} /></div></div>
+      {s.step && <p className="text-pretty text-meta text-fg-2">{[s.step.did, s.step.answered].filter(Boolean).map((x) => x.replace(/[.\s]*$/, ".")).join(" ")}</p>}
+      {whole.length > 0 && <div data-whole className="flex flex-wrap items-center gap-2"><span className="text-meta text-fg-2">About the whole picture</span>{whole.map((p) => <button key={p.ref} type="button" data-pin-whole data-ref={p.ref} aria-label={`${called(p)}, about the whole picture`} title={p.point.title} aria-current={at?.ref === p.ref || undefined} onClick={() => onPin(p.ref, Math.max(0, placesOfPoint(p.point).findIndex((x) => x.shot === s.id && !x.spot)))} className="relative rounded-full after:absolute after:-inset-1"><span className={cx(pin, at?.ref === p.ref && "!bg-lime !text-lime-ink")}>{p.n}</span></button>)}</div>}
+      {large && <Large s={s} src={pictureSrc(r.uuid, team, s.id)} name={name} list={list} at={at} spot={spot} onPin={(ref, k) => { setLarge(false); onPin(ref, k); }} onClose={() => setLarge(false)} />}
+    </div>
+  );
+}
+const ZOOMS = [1, 1.5, 2, 3];
+/** One picture as large as the window allows, and larger. Pressing a number closes it and opens the point. */
+function Large({ s, src, name, list, at, spot, onPin, onClose }: { s: Seen; src: string; name: string; list: readonly NumberedPoint[]; at: At | null; spot: Box | null; onPin: (ref: string, place: number) => void; onClose: () => void }) {
+  const [box, room] = useWidth<HTMLDivElement>(), [zoom, setZoom] = useState(0), base = s.device === "desktop" ? room || 300 : Math.min(room || 300, Math.max(200, s.width)), width = Math.round(base * ZOOMS[zoom]!);
+  useSpotInView(box, s, at, spot, room);
+  return (
+    <Sheet open title={name} width="max-w-[min(1400px,calc(100vw-32px))]" onClose={onClose} footer={<><div className="mr-auto flex items-center gap-1.5"><Button size="small" aria-disabled={!zoom || undefined} className={cx(!zoom && "opacity-45")} onClick={() => setZoom(Math.max(0, zoom - 1))}>Zoom out</Button><Button size="small" aria-disabled={zoom === ZOOMS.length - 1 || undefined} className={cx(zoom === ZOOMS.length - 1 && "opacity-45")} onClick={() => setZoom(Math.min(ZOOMS.length - 1, zoom + 1))}>Zoom in</Button><span role="status" className="pl-1 text-meta tabular-nums text-fg-2">{Math.round((width / s.width) * 100)}%</span></div><Button kind="primary" onClick={onClose}>Done</Button></>}>
+      <div ref={box} tabIndex={0} role="group" aria-label={name} className="h-[calc(100dvh-190px)] overflow-auto rounded-control bg-surface-2"><div style={{ width: Math.max(width, room), paddingBlock: 1 }}><Board key={s.id} s={s} src={src} name={name} list={list} at={at} spot={spot} width={width} onPin={onPin} /></div></div>
+    </Sheet>
+  );
+}
+
+/** The place of a point close up, for a page too narrow to have the pictures beside the list. Pressing it leads to the picture. */
+export function CloseUp({ s, src, spot, n, name, onOpen }: { s: Seen; src: string; spot: Box; n: number; name: string; onOpen: () => void }) {
+  const least = Math.min(1, (s.device === "phone" ? 300 : s.device === "desktop" ? 480 : s.width * 0.5) / s.width), w = Math.min(1, Math.max(least, spot.w * 1.5)), h = Math.min(1, Math.max((w * s.width * 0.55) / s.height, Math.min(spot.h * 1.3, (w * s.width) / s.height)));
+  const from = (at: number, size: number, of: number) => Math.min(Math.max(0, of > size ? at - size * 0.08 : at + of / 2 - size / 2), 1 - size), x = from(spot.x, w, spot.w), y = from(spot.y, h, spot.h), pct = (v: number) => `${v * 100}%`, clip = Math.min(spot.x + spot.w, x + w) - Math.max(spot.x, x), clipY = Math.min(spot.y + spot.h, y + h) - Math.max(spot.y, y);
+  return (
+    <button type="button" aria-label={`Point ${n} close up, ${name}. Show the whole picture`} onClick={onOpen} className="relative block w-full max-w-[420px] overflow-hidden rounded-control border border-line-2 bg-surface-2" style={{ aspectRatio: `${s.width * w}/${s.height * h}` }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt="" loading="lazy" className="absolute max-w-none" style={{ width: pct(1 / w), height: pct(1 / h), left: pct(-x / w), top: pct(-y / h) }} />
+      <i aria-hidden className="absolute rounded-tiny border-2 border-white shadow-[0_0_0_1.5px_#161815,inset_0_0_0_1.5px_#161815]" style={{ left: pct((Math.max(spot.x, x) - x) / w), top: pct((Math.max(spot.y, y) - y) / h), width: pct(clip / w), height: pct(clipY / h) }} />
+    </button>
+  );
+}

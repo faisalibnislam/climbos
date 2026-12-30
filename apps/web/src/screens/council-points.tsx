@@ -1,0 +1,104 @@
+"use client";
+// The Design council, one point of a review: where it is, what is wrong, the smallest change, who says so, and what the team made of it. Closed, it is a line with its number.
+import { memberOf, memberShort, placesOfPoint, pointAt, RANK_SAID, seenSaid, type CouncilPoint, type NumberedPoint, type Rank } from "@climbos/engine/council-parts";
+import { MARK_NAMES, MOST_NOTE, type MarkAs } from "@climbos/engine/review-parts";
+import { useId, useState } from "react";
+import { useAutosave } from "@/lib/autosave";
+import { call, refresh, useAct, useData } from "@/lib/call";
+import { when } from "@/lib/format";
+import { Avatar } from "@/ui/avatar";
+import { Button, cx, Icon, IconButton, Menu, Notice, Tag, TextArea, type IconName } from "@/ui/kit";
+import { spends, useApp } from "./app";
+import { Speaker } from "./council-cast";
+import type { StoredCouncil } from "./council-list";
+import { CloseUp, picturesOf, pictureSrc, PinNumber } from "./council-pins";
+
+/** Where a point stands on the page of its review. */
+export const pointId = (ref: string) => `point-${ref.replace(" ", "-")}`;
+export const RANK_TONE: Record<Rank, "red" | "amber" | "gray"> = { blocks: "red", hinders: "amber", polish: "gray" };
+const split = (ref: string) => { const [member, n] = ref.split(" "); return { member: member as NumberedPoint["member"], point: Number(n) }; };
+type Mark = StoredCouncil["marks"][string];
+const MARKS: { as: MarkAs; icon: IconName }[] = [{ as: "done", icon: "check" }, { as: "later", icon: "clock" }, { as: "no", icon: "xmark" }];
+export type PointWays = { /** Shows a place of it on the pictures, and takes the keyboard there if `go`. */ show: (ref: string, place: number, go: boolean) => void; fix: (refs: string[]) => void; ask: (member: NumberedPoint["member"], point: number) => void };
+
+/** Done, Later or Not for us, and who takes care of it. Pressed again, a mark is gone and the point is open once more. */
+function Settle({ r, p }: { r: StoredCouncil; p: NumberedPoint }) {
+  const { team, role } = useApp(), kept: Mark | undefined = r.marks[p.ref], { busy, error, act } = useAct(), /** What was pressed, until the answer is here. */ [wanted, setWanted] = useState<MarkAs | null | undefined>(undefined), [writes, setWrites] = useState(false), as = busy && wanted !== undefined ? wanted : kept?.as ?? null, may = spends(role), { data: t } = useData("teams.get", { team });
+  const change = (part: { as?: MarkAs | null; owner?: string | null }) => void act(async () => { await call("council.mark", { team, uuid: r.uuid, ...split(p.ref), ...part }); refresh("council.get", "council.list"); });
+  const set = (to: MarkAs) => { const next = as === to ? null : to; setWanted(next); if (!next) setWrites(false); change({ as: next }); };
+  const owner = t?.people?.find((x) => x.id === kept?.owner), name = owner ? (owner.you ? "You" : owner.name || owner.email) : "", face = owner && <Avatar name={owner.name || owner.email} picture={owner.picture} size="xs" />;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="-mx-2.5 flex flex-wrap items-center gap-1">
+        {may && <div role="group" aria-label={`Settle “${p.point.title}”`} className="flex flex-wrap gap-1">{MARKS.map((m) => <Button key={m.as} size="small" kind="ghost" icon={m.icon} aria-pressed={as === m.as} disabled={busy} className={cx("disabled:!opacity-100", as === m.as && "bg-press !text-fg")} onClick={() => set(m.as)}>{MARK_NAMES[m.as]}</Button>)}</div>}
+        {may ? <Menu align="start" trigger={<Button size="small" kind="ghost" icon={owner ? undefined : "user-plus"} disabled={busy || !t} aria-label={`Owner of “${p.point.title}”: ${name || "nobody"}`} className="max-w-52">{face}<span className="truncate">{name || "Give it to somebody"}</span></Button>} items={[...(t?.people ?? []).map((x) => ({ title: x.you ? `${x.name || x.email} (you)` : x.name || x.email, ...(x.id === kept?.owner ? { on: true } : {}), onClick: () => change({ owner: x.id }) })), ...(kept?.owner ? [null, { title: "Nobody", onClick: () => change({ owner: null }) }] : [])]} />
+          : owner && <span className="flex items-center gap-1.5 px-2.5 text-fg-2">{face}{name}</span>}
+      </div>
+      {error && <Notice text={error} />}
+      {kept?.as && <div className="flex min-h-7 flex-wrap items-center gap-x-1 text-meta text-fg-2">{!may && <span className="font-medium">{MARK_NAMES[kept.as]}.</span>}<span>{kept.by ? `${kept.by}, ` : ""}{when(kept.at)}</span>{may && !writes && <Button size="small" kind="ghost" onClick={() => setWrites(true)}>{kept.note ? "Change the note" : kept.as === "no" ? "Say why" : "Add a note"}</Button>}{kept.as === "no" && <span>The next review won’t raise it again.</span>}</div>}
+      {kept?.as && (writes ? <NoteOf r={r} at={p.ref} mark={{ ...kept, as: kept.as }} onClose={() => setWrites(false)} /> : kept.note && <p className="max-w-[68ch] whitespace-pre-wrap break-words rounded-control bg-surface-2 px-3 py-2">{kept.note}</p>)}
+    </div>
+  );
+}
+/** The note with a mark, which saves by itself. */
+function NoteOf({ r, at, mark, onClose }: { r: StoredCouncil; at: string; mark: Mark & { as: MarkAs }; onClose: () => void }) {
+  const { team } = useApp(), { text, state, error, type, save } = useAutosave(mark.note ?? "", async (note, leaving) => { await call("council.mark", { team, uuid: r.uuid, ...split(at), as: mark.as, note }, undefined, leaving); refresh("council.get"); }, (words) => words.trim().length <= MOST_NOTE), over = text.trim().length > MOST_NOTE;
+  return (
+    <div className="flex max-w-[560px] flex-col gap-1.5">
+      <TextArea label="Note" rows={2} autoFocus className="field-sizing-content min-h-16" placeholder="Why, or what was done" value={text} onChange={type} onBlur={save} aria-invalid={over || undefined} />
+      <div className="flex min-h-7 items-center justify-between gap-3">{error ? <Notice text={error} /> : <span role="status" className={cx("text-meta", over ? "text-red" : "text-fg-2")}>{over ? `Keep the note to ${MOST_NOTE} letters, so that it can be saved.` : state === "saving" ? "Saving…" : state === "saved" ? "Saved" : "Your team sees it. Links and PDFs don’t."}</span>}<Button size="small" onClick={() => { save(); onClose(); }}>Close</Button></div>
+    </div>
+  );
+}
+/** Whether a point helped, from each person once. It changes nothing in the review. */
+function Thumbs({ r, p }: { r: StoredCouncil; p: NumberedPoint }) {
+  const { team } = useApp(), kept = r.useful[p.ref], { busy, act } = useAct(), [wanted, setWanted] = useState<boolean | null | undefined>(undefined), now = busy && wanted !== undefined ? wanted : kept ?? null;
+  const say = (useful: boolean) => { const next = now === useful ? null : useful; setWanted(next); void act(async () => { await call("council.useful", { team, uuid: r.uuid, ...split(p.ref), useful: next }); refresh("council.get"); }); };
+  return <span role="group" aria-label={`Was “${p.point.title}” useful?`} className="inline-flex">{([[true, "thumbs-up", "Useful"], [false, "thumbs-down", "Not useful"]] as const).map(([useful, icon, name]) => <IconButton key={name} name={icon} kind="ghost" title={name} aria-pressed={now === useful} disabled={busy} className={cx("!size-7 disabled:!opacity-100", now === useful && "bg-press !text-fg")} onClick={() => say(useful)} />)}</span>;
+}
+/** The other places where a fault stands, each once, with how often it is there. */
+function alsoIn(p: CouncilPoint, all: ReturnType<typeof picturesOf>) {
+  const by = new Map<string, { at: number; name: string; times: number }>();
+  placesOfPoint(p).forEach((x, at) => { if (!at) return; const s = all.find((y) => y.id === x.shot); if (!s) return; const old = by.get(x.shot); by.set(x.shot, old ? { ...old, times: old.times + 1 } : { at, name: seenSaid(s, all), times: 1 }); });
+  return [...by.values()];
+}
+/** What is seen, what it does to people and the words of the design. The same for a change and for something to keep. */
+export function Seen({ p }: { p: CouncilPoint }) {
+  return <><p className="max-w-[68ch] text-pretty">{p.seen}</p><p className="max-w-[68ch] text-pretty">{p.matters}</p>{p.quote && <blockquote dir="auto" className="max-w-[68ch] border-l-2 border-line-3 pl-3 text-pretty text-fg-2">“{p.quote}”</blockquote>}</>;
+}
+/** The way from a point to its picture. */
+export function Where({ r, at, show, children }: { r: StoredCouncil; at: string; show: PointWays["show"]; children?: React.ReactNode }) {
+  const p = pointAt(r.takes, at)!.point, all = picturesOf(r), s = all.find((x) => x.id === p.shot), more = alsoIn(p, all), link = "-mx-1.5 inline-flex min-h-7 items-center gap-1.5 rounded-control px-1.5 text-left text-sage hover:bg-hover";
+  if (!s && !more.length) return null;
+  const name = s && seenSaid(s, all);
+  return (
+    <div className="flex flex-col items-start gap-0.5 text-meta">
+      {s && <button type="button" className={link} aria-label={`Show it on the picture: ${name}`} onClick={() => show(at, 0, true)}><Icon name="image" size={12} />{p.spot ? name : `About the whole picture: ${name}`}</button>}
+      {more.map((x) => <button key={x.at} type="button" className={link} onClick={() => show(at, x.at, true)}><Icon name="image" size={12} />Also here: {x.name}{x.times > 1 && ` (${x.times} places)`}</button>)}
+      {children}
+    </div>
+  );
+}
+
+export function PointCard({ r, p, on, open, toggle, ways, level: H = "h3" }: { r: StoredCouncil; p: NumberedPoint; /** Its place is shown on the pictures now. */ on: boolean; open: boolean; toggle: () => void; ways: PointWays; level?: "h3" | "h4" }) {
+  const { team, role } = useApp(), id = useId(), { point, ref } = p, as = r.marks[ref]?.as, all = picturesOf(r), s = all.find((x) => x.id === point.shot), short = memberShort(p.member);
+  return (
+    <article id={pointId(ref)} tabIndex={-1} aria-label={`Point ${p.n}: ${point.title}`} className={cx("scroll-mt-4 rounded-card border bg-surface", on ? "border-leaf shadow-[0_0_0_1px_var(--leaf)]" : "border-line-2")}>
+      <H><button type="button" aria-expanded={open} aria-controls={id} onClick={toggle} className="flex w-full items-start gap-3 rounded-card p-4 text-left hover:bg-surface-2">
+        <PinNumber n={p.n} /><span className="min-w-0 flex-1"><span className={cx("block text-pretty text-[15px] font-semibold leading-6", (as === "done" || as === "no") && !open && "text-fg-2")}>{point.title}</span></span>
+        {as && <Tag text={MARK_NAMES[as]} tone={as === "done" ? "green" : "gray"} />}<Icon name="chevron-right" size={12} className={cx("mt-1.5 text-fg-2 transition-transform duration-150", open && "rotate-90")} />
+      </button></H>
+      <p className={cx("-mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 pl-13 pr-4", open ? "pb-3" : "pb-4")}><Tag text={RANK_SAID[point.rank]} tone={RANK_TONE[point.rank]} />{point.taste && <span className="text-meta text-fg-2">A matter of taste</span>}{point.again && <span className="text-meta text-fg-2">Still open since the review before</span>}</p>
+      {open && <div id={id} className="flex flex-col gap-3 pb-4 pl-13 pr-4 @max-[640px]/page:pl-4">
+        <Seen p={point} />
+        <p className="max-w-[68ch] text-pretty"><span className="font-semibold">Change:</span> {point.do}</p>
+        {point.check && <p className="max-w-[68ch] text-pretty"><span className="font-semibold">How to check it:</span> {point.check}</p>}
+        {s && point.spot && <div className="@min-[960px]/page:hidden"><CloseUp s={s} src={pictureSrc(r.uuid, team, s.id)} spot={point.spot} n={p.n} name={seenSaid(s, all)} onOpen={() => ways.show(ref, 0, true)} /></div>}
+        <Where r={r} at={ref} show={ways.show} />
+        <div className="border-t border-line-2 pt-3"><Speaker id={p.member}><Thumbs r={r} p={p} /></Speaker>{p.others.length > 0 && <p className="mt-1.5 text-pretty text-meta text-fg-2">Raised by the {p.others.map((x) => memberOf(x)!.title).join(" and the ")} too</p>}</div>
+        <div className="flex flex-wrap gap-2"><Button size="small" icon="sparkles" aria-label={`Fix it with AI: ${point.title}`} onClick={() => ways.fix([ref])}>Fix it with AI</Button>{spends(role) && <Button size="small" icon="message" aria-label={`Ask ${short}`} onClick={() => ways.ask(p.member, split(ref).point)}>Ask {short}</Button>}</div>
+        <Settle r={r} p={p} />
+      </div>}
+    </article>
+  );
+}

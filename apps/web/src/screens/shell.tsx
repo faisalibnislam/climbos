@@ -23,6 +23,7 @@ import { MacNav } from "./mac-nav";
 import { stopUploads } from "@/lib/upload-stop";
 import { SmartFind } from "./find";
 import { ToolSwitch, useTool } from "./tool-switch";
+import { CouncilProjects } from "./council-list";
 import { ReviewProjects } from "./critics-list";
 import { DeskProjects } from "./desk";
 import { ProjectList } from "./sidebar-projects";
@@ -52,7 +53,7 @@ function Sidebar() {
       <nav aria-label="Places" className="flex flex-col gap-0.5">
         {[...tool.rows, ...(visitors && me.teams.find((t) => t.id === team)?.requests ? [{ href: "/app/requests", icon: "message" as const, title: "Audit requests" }] : [])].map((r) => <NavRow key={r.href} {...r} active={r.href === tool.home ? path === r.href : path.startsWith(r.href)} count={r.href === "/app/problems" ? open : undefined} />)}
       </nav>
-      {visitors ? <ProjectList find={find} /> : tool.id === "critics" ? <ReviewProjects find={find} /> : <DeskProjects tool={tool.id as WorkTool} find={find} />}
+      {visitors ? <ProjectList find={find} /> : tool.id === "critics" ? <ReviewProjects find={find} /> : tool.id === "council" ? <CouncilProjects find={find} /> : <DeskProjects tool={tool.id as WorkTool} find={find} />}
       <div className="flex flex-col gap-0.5 border-t border-line-2 pt-3">
         {error && <Notice text={error} />}
         <Bell />

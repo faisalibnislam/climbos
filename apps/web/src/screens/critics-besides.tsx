@@ -38,7 +38,7 @@ function Address({ label, remove, value, focus, trouble, onChange, onRemove }: {
     </div>
   );
 }
-function Addresses({ title, note, add, name, first = 1, single, most, values, trouble, onChange, children }: { title: string; note: string; /** The button's words. */ add: string; /** What one is called, such as "page". */ name: string; /** The number of the first one. */ first?: number; /** There is only ever one, so it has the row's own name. */ single?: true; most: number; values: string[]; trouble: (typed: string) => string | null; onChange: (v: string[]) => void; /** Beside the button, such as addresses to choose. */ children?: React.ReactNode }) {
+export function Addresses({ title, note, add, name, first = 1, single, most, values, trouble, onChange, children }: { title: string; note: string; /** The button's words. */ add: string; /** What one is called, such as "page". */ name: string; /** The number of the first one. */ first?: number; /** There is only ever one, so it has the row's own name. */ single?: true; most: number; values: string[]; trouble: (typed: string) => string | null; onChange: (v: string[]) => void; /** Beside the button, such as addresses to choose. */ children?: React.ReactNode }) {
   const [added, setAdded] = useState<number | null>(null), called = (n: number) => (single ? title : `${name[0]!.toUpperCase()}${name.slice(1)} ${first + n}`);
   return (
     <div className="flex flex-col gap-2.5 px-4 py-3">
@@ -52,7 +52,7 @@ function Addresses({ title, note, add, name, first = 1, single, most, values, tr
   );
 }
 /** Rivals whose address stands in the project's business brief. A name alone is never turned into an address. */
-function FromBrief({ home, taken, own, onAdd }: { home: string; taken: string[]; own: string | null; onAdd: (address: string) => void }) {
+export function FromBrief({ home, taken, own, onAdd }: { home: string; taken: string[]; own: string | null; onAdd: (address: string) => void }) {
   const { team } = useApp(), { data } = useData("briefs.get", { team, host: home }), hosts = new Set([...taken.flatMap((x) => { const u = webAddress(x); return u ? [hostOf(u)] : []; }), ...(own ? [own] : []), home]);
   const found = addressesIn((data?.brief as Brief | undefined)?.instead?.text ?? "").filter((x) => { const u = webAddress(x); return u && !isPrivate(u) && !hosts.has(hostOf(u)); }).slice(0, 4);
   return found.length > 0 && <div className="flex flex-wrap items-center gap-2"><span className="text-meta text-fg-2">From your brief</span>{found.map((x) => <Button key={x} size="small" icon="plus" onClick={() => onAdd(x)}>{shortAddress(webAddress(x)!)}</Button>)}</div>;

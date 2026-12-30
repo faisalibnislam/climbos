@@ -7,7 +7,7 @@ const store = new Map<string, string>(), kept = { getItem: (k: string) => store.
 beforeEach(() => store.clear());
 describe("tools", () => {
   test("each has a place of its own, and no address belongs to two", () => {
-    expect(TOOLS.map((t) => t.id)).toEqual(["visitors", "critics", ...DESK.filter((d) => d.ready).map((d) => d.id)]);
+    expect(TOOLS.map((t) => t.id)).toEqual(["visitors", "critics", "council", ...DESK.filter((d) => d.ready).map((d) => d.id)]);
     for (const t of TOOLS) { expect(toolAt(t.home)).toBe(t.id); for (const r of t.rows) expect(toolAt(r.href)).toBe(t.id); expect(toolAt(t.start.href)).toBe(t.id); }
   });
   test("old addresses are visitor tests, and shared ones belong to none", () => {
@@ -33,6 +33,10 @@ describe("tools", () => {
   test("a desk tool is there once it is ready, and until then nobody is shown it, whatever the backend says", () => {
     for (const d of DESK) { expect(toolsOf(["critics", d.id]).some((t) => t.id === d.id)).toBe(d.ready); expect(toolAt(`${d.home}/new`)).toBe(d.ready ? d.id : "visitors"); }
     expect(toolAt("/app/search")).toBeNull();
+  });
+  test("the Design council is there only where its door is open, with its three places", () => {
+    expect(toolsOf(["critics"]).some((t) => t.id === "council")).toBe(false); const it = toolsOf(["council"]).find((t) => t.id === "council")!; expect([it.name, it.start.title, ...it.rows.map((r) => r.title)]).toEqual(["Design council", "New review", "Home", "Reviews", "Council"]);
+    for (const p of ["/app/council", "/app/council/new?step=2", "/app/council/reviews/c1"]) expect(toolAt(p)).toBe("council"); expect(findTools("designer", [it])).toEqual([it]);
   });
   test("each has its home", () => { expect(homeOf("critics")).toBe("/app/critics"); expect(homeOf("visitors")).toBe("/app"); });
 });

@@ -4,7 +4,7 @@ import { deskOf, DESK, type WorkTool } from "@climbos/engine/desk-parts";
 import type { IconName } from "@/ui/kit";
 import { DESK_WORDS } from "./desk-words";
 
-export type ToolId = "visitors" | "critics" | WorkTool;
+export type ToolId = "visitors" | "critics" | "council" | WorkTool;
 export type Tool = { id: ToolId; name: string; /** What it does, in a line. */ note: string; icon: IconName; home: string; start: { title: string; href: string }; /** Its rows in the sidebar, Home first. */ rows: { href: string; icon: IconName; title: string }[] };
 /** A desk tool has the same places as every other. Its words stand in desk-words.ts, and whether it is there at all in the engine's desk-parts.ts (`ready`). */
 const desk = (id: WorkTool): Tool => { const { title, home } = deskOf(id), w = DESK_WORDS[id]; return { id, name: title, note: w.note, icon: w.icon, home, start: { title: w.start, href: `${home}/new` }, rows: [{ href: home, icon: "inbox", title: "Home" }, { href: `${home}/results`, icon: "file-lines", title: "Results" }] }; };
@@ -14,6 +14,9 @@ export const TOOLS: readonly Tool[] = [
   ] },
   { id: "critics", name: "Marketing critics", note: "Specialists review your marketing", icon: "bullhorn", home: "/app/critics", start: { title: "New review", href: "/app/critics/new" }, rows: [
     { href: "/app/critics", icon: "inbox", title: "Home" }, { href: "/app/critics/reviews", icon: "file-lines", title: "Reviews" }, { href: "/app/critics/who", icon: "users", title: "Critics" },
+  ] },
+  { id: "council", name: "Design council", note: "Simulated designers review your design", icon: "pen-ruler", home: "/app/council", start: { title: "New review", href: "/app/council/new" }, rows: [
+    { href: "/app/council", icon: "inbox", title: "Home" }, { href: "/app/council/reviews", icon: "file-lines", title: "Reviews" }, { href: "/app/council/who", icon: "users", title: "Council" },
   ] },
   ...DESK.filter((d) => d.ready).map((d) => desk(d.id)),
 ];

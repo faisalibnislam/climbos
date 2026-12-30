@@ -1,5 +1,5 @@
 "use client";
-// The pictures of a review by the marketing critics. Each uploads as soon as it is added, like a test's files, and goes on while the person looks at other pages. The form keeps the list and hears of every change.
+// The pictures of a review by the marketing critics or the Design council. Each uploads as soon as it is added, like a test's files, and goes on while the person looks at other pages. The form keeps the list and hears of every change.
 import { REVIEW_MOST, REVIEW_PICTURES } from "@climbos/engine";
 import type { TeamId } from "@/screens/app";
 import { look } from "./look";
@@ -10,8 +10,8 @@ export type Pic = { key: string; name: string; mime: string; size: number; /** 0
 /** Changes the form's list, whatever it is by then. */
 export type Change = (to: (now: Pic[]) => Pic[]) => void;
 const jobs = new Map<string, Job>();
-const NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six"];
-const refusal = (f: File, mime: string, kept: number) => (!REVIEW_PICTURES.includes(mime) && !/hei[cf]/i.test(`${mime} ${f.name}`) ? "Use a PNG, JPEG or WebP picture." : f.size > REVIEW_MOST.picture ? "A picture can be 10 MB at most." : kept >= REVIEW_MOST.pictures ? `${NUMBERS[REVIEW_MOST.pictures]} pictures are the most.` : null);
+const NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+const refusal = (f: File, mime: string, kept: number, most: number) => (!REVIEW_PICTURES.includes(mime) && !/hei[cf]/i.test(`${mime} ${f.name}`) ? "Use a PNG, JPEG or WebP picture." : f.size > REVIEW_MOST.picture ? "A picture can be 10 MB at most." : kept >= most ? `${NUMBERS[most]} pictures are the most.` : null);
 
 async function send(team: TeamId, key: string, job: Job, change: Change) {
   const patch = (part: Partial<Pic>) => change((now) => now.map((p) => (p.key === key ? { ...p, ...part } : p)));
@@ -23,10 +23,10 @@ async function send(team: TeamId, key: string, job: Job, change: Change) {
   } catch (e) { if (!job.cancelled) patch({ error: uploadError(e) }); }
 }
 /** Adds files. A refused one stays listed with the reason until it is taken away. */
-export function addPictures(team: TeamId, files: readonly File[], now: readonly Pic[], change: Change) {
+export function addPictures(team: TeamId, files: readonly File[], now: readonly Pic[], change: Change, most: number = REVIEW_MOST.pictures) {
   let kept = now.filter((p) => !p.refused).length;
   const added = files.map((file) => {
-    const mime = mimeOf(file), error = refusal(file, mime, kept);
+    const mime = mimeOf(file), error = refusal(file, mime, kept, most);
     if (!error) kept++;
     return { file, pic: { key: `${Date.now()}-${Math.random().toString(36).slice(2)}`, name: file.name, mime, size: file.size, progress: 0, ...(error ? { error, refused: true as const } : { looking: true as const }) } satisfies Pic as Pic };
   });
