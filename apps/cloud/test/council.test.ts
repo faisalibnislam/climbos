@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Id } from "../convex/_generated/dataModel";
 import { internal as i } from "../convex/_generated/api";
 import { b64url, DAY, HOUR, MINUTE } from "../convex/lib";
-import { council, FLOW, jpeg, open, PAGE, TOOK } from "./council";
+import { council, FLOW, jpeg, open, PAGE, TOOK, says } from "./council";
 import { at, done, id, join, NOW, said, settings, start, type T, type Who } from "./reviews";
 
 beforeEach(() => { vi.useFakeTimers({ now: NOW }); Object.assign(process.env, settings, { SEAL_KEY: b64url(new Uint8Array(32).fill(7)) }); });
@@ -156,6 +156,13 @@ describe("a finished one", () => {
     const next = await t.query(i.council.next, r); expect(next).toMatchObject({ follows: r.uuid, ask: PAGE, members: ["product", "ui", "web"], host: "shop.example", points: [{ ref: "product 1", title: "Start" }, { ref: "web 1", as: "done" }], closed: 1 }); expect(next.ask).not.toHaveProperty("background");
     const s = await council(t, ann, { n: 2, follows: r.uuid, left: ["compared"] }), now = await get(t, s); expect(now).toMatchObject({ follows: { uuid: r.uuid, there: true, closed: 1 }, more: "working", left: ["compared"], now: { step: "concluding", words: "Checking what became of the earlier points" } }); expect(now.before!.points[0]).toMatchObject({ seen: "Seen: Start", at: "Computer, top of the page" });
     await t.mutation(i.council.keepMore, { ...s, hold: "h", key: "compared", body: JSON.stringify({ uuid: r.uuid, title: "x", date: 1, points: [], fresh: [] }) }); expect(await get(t, s)).toMatchObject({ more: null, left: [], review: { compared: { uuid: r.uuid } } });
+  });
+  test("what two members say in different words counts once, and what the council set aside isn’t asked for", async () => {
+    const t = start(), ann = await open(t), takes = { product: [says("Start"), says("Calm", { kind: "keep" })], ui: [says("Gap"), says("Say what you sell")], web: [says("Headline"), says("Shorter menu")] }, advice = { ranked: ["web 1", "product 1", "ui 1"], same: { "web 1": ["ui 2"] }, aside: [{ point: "web 2", why: "People know it." }] };
+    const r = await council(t, ann, { takes, advice }); expect((await get(t, r)).points).toEqual({ of: 3, done: 0, later: 0, no: 0 }); expect((await t.query(i.council.next, r)).points.map((p) => p.ref)).toEqual(["product 1", "ui 1", "web 1"]);
+    expect(await t.mutation(i.council.mark, { ...r, member: "web", point: 1, as: "no" })).toEqual({ of: 3, done: 0, later: 0, no: 1 }); expect(await t.query(i.council.next, r)).toMatchObject({ points: [{ ref: "product 1" }, { ref: "ui 1" }], closed: 1 });
+    // The next council hears it in both members’ words, so that neither comes back.
+    const s = await council(t, ann, { n: 2, follows: r.uuid, takes, upTo: "takes" }); expect((await get(t, s)).before!.closed.map((c) => c.title)).toEqual(["Say what you sell", "Headline"]); expect((await get(t, s)).follows!.closed).toBe(1);
   });
   test("deleting is for whoever made it and for admins", async () => { const t = start(), ann = await open(t), bob = await join(t, "bob@x.test", { into: ann }), r = await council(t, ann); expect((await get(t, { ...r, ...at(bob) })).mayDelete).toBe(false); expect(await said(t.mutation(i.council.remove, { ...r, ...at(bob) }))).toMatch(/^forbidden/); });
   test("a deleted team leaves nothing", async () => { const t = start(), ann = await open(t); await council(t, ann); await done(t, ann, { n: 2 }); const { eraseTeam } = await import("../convex/reviews"); await t.run(async (c) => { expect(await eraseTeam(c as never, ann.team)).toBe(true); }); expect((await rows(t)).slice(0, 3)).toEqual([0, 0, 0]); });

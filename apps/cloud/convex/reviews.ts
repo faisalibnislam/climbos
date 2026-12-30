@@ -1,5 +1,6 @@
 // Reviews by the marketing critics (packages/engine/src/critics.ts). A tool of its own: a review never reads a visitor test. The web server runs one and keeps each answer here as it comes.
 // The Design council keeps its reviews in the same tables (council.ts). What both do the same stands here and is told which of the two it is for, and neither ever finds a review of the other.
+import { type CouncilAdvice, listedTakes } from "@climbos/engine/council-parts";
 import { askFits, beforeOf, changesIn, MOST_ASKED_CRITIC, MOST_NOTE, MOST_QUESTIONS, openOf, OWN_ID, tallyOf, type Before, type OwnCritic, type PointMarks, REVIEW_MOST, REVIEW_PICTURES, REVIEW_SHOT, REVIEW_SHOTS } from "@climbos/engine/review-parts";
 import { type Infer, v } from "convex/values";
 import { internal } from "./_generated/api";
@@ -111,6 +112,8 @@ export const moreOf = (r: Review) => (goesOn(r) ? ((r.hold?.until ?? 0) > Date.n
 /** What the backend itself reads of the parts of a review. A review's own words are the engine's to understand. */
 type Kept = { critic: string; points?: { kind?: string; title?: string; do?: string; quote?: string; where?: string; effort?: string }[] };
 export const takesIn = (r: Review, all: Part[]) => r.seats.flatMap((c) => { const t = read<Kept | null>(bodyOf(all, `take:${c}`), null); return t ? [{ ...t, critic: c }] : []; });
+/** The same as a team has it in front of it. With the critics every point stands alone. The council says which ones say the same as another, and which it set aside. */
+export const listedIn = (r: Review, all: Part[]) => (r.panel ? listedTakes(takesIn(r, all), read<CouncilAdvice | null>(bodyOf(all, "advice"), null)) : takesIn(r, all));
 export const marksIn = (all: Part[]) => read<PointMarks>(bodyOf(all, "marks"), {});
 /** Adds to what is known of a critic over all teams. Numbers alone: nothing says whose review it was. Critics that teams made count together, and the council isn't counted. */
 type Counted = "given" | "done" | "later" | "no" | "up" | "down";
@@ -254,7 +257,7 @@ export async function marked(ctx: MutationCtx, args: Which & Marked, panel: Pane
   if (r.status !== "done") fail("invalid", "Mark points when the review is done.");
   if (!changesIn(takes).some((x) => x.ref === ref)) fail("not_found", "That point isn’t in this review, or it is one to keep.");
   if (note && note.length > MOST_NOTE) fail("invalid", `Keep the note to ${MOST_NOTE} letters.`);
-  const marks: PointMarks = args.as === null ? rest : { ...rest, [ref]: { as: args.as, ...(note ? { note } : {}), ...(user ? { by: user._id } : {}), at: Date.now() } }, points = tallyOf(takes, marks);
+  const marks: PointMarks = args.as === null ? rest : { ...rest, [ref]: { as: args.as, ...(note ? { note } : {}), ...(user ? { by: user._id } : {}), at: Date.now() } }, points = tallyOf(listedIn(r, all), marks);
   await put(ctx, r._id, "marks", JSON.stringify(marks));
   if (!r.points) await given(ctx, r, takes);
   if (old?.as !== (args.as ?? undefined)) await count(ctx, r, args.critic, { ...(old ? { [old.as]: -1 } : {}), ...(args.as ? { [args.as]: 1 } : {}) });
@@ -272,7 +275,7 @@ export async function rated(ctx: MutationCtx, args: Which & { critic: string; po
   const { [user._id]: old, ...others } = votes[ref] ?? {}, now = args.useful === null ? undefined : args.useful ? 1 as const : -1 as const;
   if (old === now) return null;
   await put(ctx, r._id, "useful", JSON.stringify({ ...votes, [ref]: now === undefined ? others : { ...others, [user._id]: now } } satisfies Useful));
-  if (!r.points) { await given(ctx, r, takes); await ctx.db.patch(r._id, { points: tallyOf(takes, marksIn(all)) }); }
+  if (!r.points) { await given(ctx, r, takes); await ctx.db.patch(r._id, { points: tallyOf(listedIn(r, all), marksIn(all)) }); }
   await count(ctx, r, args.critic, { up: (now === 1 ? 1 : 0) - (old === 1 ? 1 : 0), down: (now === -1 ? 1 : 0) - (old === -1 ? 1 : 0) });
   return null;
 }
