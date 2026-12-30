@@ -45,7 +45,7 @@ export function readCouncilAsk(given: unknown, pictures = 0): CouncilAsk {
   if (a.kind === "pictures" && !pictures) throw new CloudError("invalid", "Add a picture to review.");
   if (pictures > COUNCIL_MOST.pictures) throw new CloudError("invalid", `Add up to ${COUNCIL_MOST.pictures} pictures.`);
   if (a.kind !== "pictures" && pictures) throw new CloudError("invalid", "Pictures are a review of their own.");
-  const rivals = several(wanted, COUNCIL_MOST.rivals, `Add up to ${COUNCIL_MOST.rivals} rivals.`), more = { ...(rivals.length ? { rivals } : {}), ...(draft ? { draft } : {}), ...(background ? { background } : {}) };
+  const rivals = several(wanted, COUNCIL_MOST.rivals, `Add up to ${COUNCIL_MOST.rivals} rivals.`), more = { ...(rivals.length ? { rivals } : {}), ...(draft ? { draft } : {}), /* Empty is kept too: it says that somebody left the brief out. */ ...(background === undefined ? {} : { background }) };
   if (mine && a.kind !== "prototype" && rivals.some((x) => siteOf(x) === siteOf(mine))) throw new CloudError("invalid", `${siteOf(mine)} is the website under review. Add a rival’s address.`);
   if (a.kind === "pictures") return { ...a, count: pictures, ...more };
   if (a.kind !== "page") return { ...a, url: mine!, ...more };

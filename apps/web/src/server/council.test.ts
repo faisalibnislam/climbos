@@ -87,7 +87,7 @@ describe("starting one", () => {
   test("the business brief goes along as it is now, unless somebody wrote their own words or wants none", async () => {
     db.brief = { sells: { text: "Jackets", at: 1 } }; const kept = () => JSON.parse(db.row!.ask); await begin(); expect(kept()).toMatchObject({ brief: true, freedom: "keep" }); expect(kept().background).toContain("Jackets");
     db.brief = { sells: { text: "x".repeat(30_000), at: 1 } }; db.row = null; await begin(); expect(kept().background.length).toBe(20_000); db.brief = { sells: { text: "Jackets", at: 1 } };
-    for (const [background, is] of [["My own words", "My own words"], ["", undefined]] as const) { db.row = null; await begin({ ask: { ...PAGE, background } }); expect([kept().background, kept().brief]).toEqual([is, undefined]); }
+    for (const [background, is] of [["My own words", "My own words"], /* Kept as none, so that the next review doesn’t take the brief again. */ ["", ""]] as const) { db.row = null; await begin({ ask: { ...PAGE, background } }); expect([kept().background, kept().brief]).toEqual([is, undefined]); }
     fake["briefs.get"] = () => { throw new (Refusal())("forbidden", "Marketing critics isn’t open for this team yet."); }; try { db.row = null; expect(await said(begin())).toBe("ok"); expect(kept().background).toBeUndefined(); } finally { fake["briefs.get"] = (a) => ({ brief: a.host === "shop.example" ? db.brief : {} }); }
   });
   test("what somebody sends beside the ask doesn't get in: closed points come from the review before", async () => { await begin({ ask: { ...PAGE, closed: [{ title: "x" }], own: 1 } }); expect(Object.keys(JSON.parse(db.row!.ask)).sort()).toEqual(["about", "freedom", "kind", "url"]); });
