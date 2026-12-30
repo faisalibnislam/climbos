@@ -40,6 +40,7 @@ describe("home and lists", () => {
     answers({ "council.list": () => ({ reviews: [councilRow(), councilRow({ uuid: "x", host: "~abcdefghijkl", project: "Spring sale" })], cursor: null }) }); await show(<CouncilProjects find="" />); expect([...document.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["/app/council/reviews?project=ember.example", "/app/council/reviews?project=~abcdefghijkl"]);
     nav.q = "project=~abcdefghijkl"; await show(<CouncilReviews />); expect(askedFor("council.list").at(-1)).toMatchObject({ host: "~abcdefghijkl" }); expect(document.querySelector("h1")!.textContent).toBe("Spring sale");
   });
+  test("a viewer isn't offered to start one, on Home or in the empty list", async () => { role = "viewer"; for (const page of [<CouncilHome key="h" />, <CouncilReviews key="r" />]) { await show(page); expect(said()).toContain("No reviews yet"); expect(document.querySelector('a[href="/app/council/new"]')).toBeNull(); } });
   test("a list that can't be read says why", async () => { answers({ "council.list": () => refuse("The Design council isn’t open for this team yet.") }); await show(<CouncilReviews />); expect(said()).toContain("isn’t open for this team yet"); });
 });
 

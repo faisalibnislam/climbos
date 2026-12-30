@@ -39,7 +39,7 @@ export function CouncilReviews() {
   return <ReviewsOf key={host ?? ""} host={host} />;
 }
 function ReviewsOf({ host }: { host?: string }) {
-  const { team } = useApp(), q = useCouncils(host), { data: known } = useData("projects.names", host?.startsWith("~") ? { team } : null), [older, setOlder] = useState<{ rows: CouncilRow[]; cursor: string | null } | null>(null), [find, setFind] = useState(""), { busy, error, act } = useAct();
+  const { team, role } = useApp(), q = useCouncils(host), { data: known } = useData("projects.names", host?.startsWith("~") ? { team } : null), [older, setOlder] = useState<{ rows: CouncilRow[]; cursor: string | null } | null>(null), [find, setFind] = useState(""), { busy, error, act } = useAct();
   useBelongsTo(host);
   const wait = waitFor(q), newest = q.data?.reviews ?? [], all = [...newest, ...(older?.rows ?? []).filter((r) => !newest.some((x) => x.uuid === r.uuid))], words = find.trim().toLowerCase(), rows = all.filter((r) => !words || `${r.title} ${r.project ?? ""} ${r.first ?? ""}`.toLowerCase().includes(words)), next = older ? older.cursor : q.data?.cursor ?? null, none = !wait && !all.length;
   const name = host && (all.find((r) => r.host === host)?.project ?? known?.names.find((n) => n.host === host)?.name ?? (host.startsWith("~") ? "Project" : host));
@@ -52,7 +52,7 @@ function ReviewsOf({ host }: { host?: string }) {
   return (
     <>
       <PageHeader title={name || "Reviews"} subtitle={name ? "What the council said, newest first" : "Everything the council has looked at, newest first"} />
-      <Scroll center={none}>{wait ?? (none ? <Empty icon="pen-ruler" title="No reviews yet" text={name ? `The council hasn’t looked at anything of ${name}.` : "Once you start a review, it stands here."}><ButtonLink kind="primary" href={NEW}>New review</ButtonLink></Empty> : <div className="flex flex-col gap-4">
+      <Scroll center={none}>{wait ?? (none ? <Empty icon="pen-ruler" title="No reviews yet" text={name ? `The council hasn’t looked at anything of ${name}.` : "Once somebody starts a review, it stands here."}>{spends(role) && <ButtonLink kind="primary" href={NEW}>New review</ButtonLink>}</Empty> : <div className="flex flex-col gap-4">
         {all.length > 5 && <Search value={find} onChange={setFind} placeholder="Find a review" />}
         {rows.length ? <CouncilRows rows={rows} changed={older ? () => more(true) : undefined} /> : <Empty icon="magnifying-glass" title="No review matches" text={next ? "Try other words, or show older reviews." : "Try other words."} />}
         {error && <Notice text={error} />}
