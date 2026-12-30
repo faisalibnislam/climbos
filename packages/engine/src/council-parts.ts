@@ -70,6 +70,8 @@ export const POST_PLACES: { id: PostPlace; title: string; /** It takes posts. */
 ];
 /** The words that go with the pictures of a post or an ad, as they are published. `text` is the caption of a post or the main text of an ad, and may be empty. Only an ad has a headline and a button. */
 export type CouncilPost = { where: PostPlace; text: string; headline?: string; button?: string };
+/** Whether it is a post or an ad: something people meet while they look at something else. */
+export const isPost = (ask: CouncilAsk): boolean => ask.kind === "pictures" && (ask.of === "social" || ask.of === "ad");
 /** Which of those words a point is about. */
 export type WordsPlace = "caption" | "text" | "headline" | "button";
 export type CouncilAsk = {
@@ -139,7 +141,8 @@ const ROOM: MemberId[] = ["systems", "writing", "interaction"];
 export function suggestMembers(ask: CouncilAsk): MemberId[] {
   const list: MemberId[] = [...LISTS[ask.kind !== "pictures" ? ask.kind : ask.of === "logo" || ask.of === "brand" ? "brand" : ask.of === "website" ? "page" : ask.of]];
   if (!ask.rivals?.length || list.includes("research")) return list;
-  const out = ROOM.find((m) => list.includes(m))!;
+  // The words of an ad are half of it, so there the writer stays.
+  const out = ask.kind === "pictures" && ask.of === "ad" ? "product" : ROOM.find((m) => list.includes(m))!;
   return list.map((m) => (m === out ? "research" : m));
 }
 /** Known members, each once. Null when there are too few. */
@@ -196,6 +199,7 @@ export function leftOutSaid({ takes }: { takes: readonly Pick<MemberTake, "left"
 export function notChecked(ask: CouncilAsk, m: CouncilMaterial): string[] {
   const measured = wasMeasured(m) ? [] : ["Contrast, text size and the size of what people tap, which nobody measured"];
   if (ask.kind === "pictures" && (ask.of === "logo" || ask.of === "brand")) return ["How it holds up very small, in one color and in print", ...measured];
+  if (isPost(ask)) return [ask.kind === "pictures" && ask.post?.where === "web" ? "How it looks beside other things on the page" : "How it looks beside other posts, and in the app itself", "What happens after somebody presses it", "Sound and movement, if it is a video", "What a screen reader says of it", ...measured];
   const cut = (m.walks ?? []).filter((w) => w.ended !== "done").map((w) => `What comes after the last step on a ${w.device === "phone" ? "phone" : "computer"}${w.why.trim() ? `. ${w.why.trim().replace(/[.]$/, "")}` : ""}`);
   return [...cut, "Using it with a keyboard alone, and what a screen reader says", "How fast it loads and answers", "Error messages and empty screens that the pictures don’t show", ...(m.shots.some((s) => s.device === "phone") || (ask.kind === "pictures" && ask.of === "app") ? [] : ["How it looks on a phone"]), ...measured];
 }
@@ -286,5 +290,5 @@ export function councilBefore(r: Pick<CouncilReview, "title" | "date" | "takes" 
   const b = beforeOf({ uuid: r.uuid, title: r.title, date: r.date, kind: r.ask.kind, takes: listedTakes(r.takes.map((t) => ({ critic: t.member, points: t.points })), r.advice), material: r.material, marks: r.marks, before: r.before as Before | null });
   // A closed point is closed in the words of everybody who raised it.
   const same = Object.entries(r.advice?.same ?? {}).flatMap(([ref, all]) => (r.marks[ref]?.as === "no" ? all : [])).flatMap((ref): Closed[] => { const p = pointAt(r.takes, ref)?.point; return p ? [{ title: p.title, do: p.do, quote: p.quote, on: r.material.url ?? "", same: true }] : []; });
-  return { ...b, closed: [...same, ...b.closed].slice(0, MOST_CLOSED), points: b.points.map((p) => { const { point } = pointAt(r.takes, p.ref)!, shot = r.material.shots.find((s) => s.id === point.shot); return { ...p, seen: point.seen, check: point.check, at: shot ? seenSaid(shot, r.material.shots) : "" }; }) };
+  return { ...b, closed: [...same, ...b.closed].slice(0, MOST_CLOSED), points: b.points.map((p) => { const { point } = pointAt(r.takes, p.ref)!, shot = r.material.shots.find((s) => s.id === point.shot), words = wordsPlace(point, r.ask); return { ...p, seen: point.seen, check: point.check, at: shot ? seenSaid(shot, r.material.shots) : words ? WORDS_SAID[words] : "" }; }) };
 }

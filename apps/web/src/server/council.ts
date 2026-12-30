@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { Args, Result } from "@climbos/cloud/client";
 import { cut } from "@climbos/cloud/cut";
 import { inCredit } from "@climbos/cloud/money";
-import { askMember, briefTold, type Brain, ClaudeError, cleanMembers, compareCouncil, councilHtml, councilWhat, counsel, COUNCIL_MOST, type CouncilAsk, type CouncilNews, type CouncilReview, estimateAsking, estimateCouncil, fixText, hostOf, LEAST_MEMBERS, memberOf, MOST_ASKED_CRITIC, MOST_MEMBERS, perVisitor, shortAddress, Unanswered, USUAL_VISIT, webAddress } from "@climbos/engine";
+import { askMember, briefTold, type Brain, ClaudeError, cleanMembers, compareCouncil, councilHtml, councilWhat, counsel, COUNCIL_MOST, type CouncilAsk, type CouncilNews, type CouncilPost, type CouncilReview, estimateAsking, estimateCouncil, fixText, hostOf, LEAST_MEMBERS, memberOf, MOST_ASKED_CRITIC, MOST_MEMBERS, perVisitor, placeTakes, POST_PLACES, type PostPlace, postWords, shortAddress, Unanswered, USUAL_VISIT, webAddress } from "@climbos/engine";
 import { isNamed } from "@climbos/cloud/named";
 import { cloud, CloudError, env, site } from "./cloud";
 import { fitting, fromPage, fromPictures, fromWalk, type Gathered, type Picture, withOthers } from "./council-material";
@@ -34,7 +34,8 @@ const common = {
 const asks = z.discriminatedUnion("kind", [
   z.object({ ...common, kind: z.literal("page"), url: address, pages: some }),
   z.object({ ...common, kind: z.literal("flow"), url: address, task: said(COUNCIL_MOST.task, "the task").min(1, "Say what the guide should try to do.") }),
-  z.object({ ...common, kind: z.literal("pictures"), of: z.enum(["app", "website", "logo", "brand", "other"]) }),
+  z.object({ ...common, kind: z.literal("pictures"), of: z.enum(["app", "website", "logo", "brand", "social", "ad", "other"]),
+    /** Of a post or an ad: where people see it, and the words that go with the pictures. */ post: z.object({ where: z.custom<PostPlace>((x) => POST_PLACES.some((p) => p.id === x), "Choose where people see it."), text: said(COUNCIL_MOST.text, "the text").default(""), headline: said(COUNCIL_MOST.headline, "the headline").optional(), button: said(COUNCIL_MOST.button, "the button").optional() }).optional() }),
   z.object({ ...common, kind: z.literal("prototype"), url: address, device: z.enum(["phone", "desktop"]) }),
 ]);
 /** What was asked, checked and with whole addresses. `pictures` is how many files came with it. What it has besides is left out. */
@@ -47,16 +48,21 @@ export function readCouncilAsk(given: unknown, pictures = 0): CouncilAsk {
   if (a.kind !== "pictures" && pictures) throw new CloudError("invalid", "Pictures are a review of their own.");
   const rivals = several(wanted, COUNCIL_MOST.rivals, `Add up to ${COUNCIL_MOST.rivals} rivals.`), more = { ...(rivals.length ? { rivals } : {}), ...(draft ? { draft } : {}), /* Empty is kept too: it says that somebody left the brief out. */ ...(background === undefined ? {} : { background }) };
   if (mine && a.kind !== "prototype" && rivals.some((x) => siteOf(x) === siteOf(mine))) throw new CloudError("invalid", `${siteOf(mine)} is the website under review. Add a rival’s address.`);
-  if (a.kind === "pictures") return { ...a, count: pictures, ...more };
+  if (a.kind === "pictures") { const { post, of, ...rest } = a; return { ...rest, of, count: pictures, ...(post && (of === "social" || of === "ad") ? { post: postOf(of, post) } : {}), ...more }; }
   if (a.kind !== "page") return { ...a, url: mine!, ...more };
   const pages = several(a.pages, COUNCIL_MOST.pages, `Add up to ${COUNCIL_MOST.pages} more pages.`, [mine!]), other = pages.find((x) => hostOf(x) !== hostOf(mine!)), { pages: _, ...rest } = a;
   if (other) throw new CloudError("invalid", `${shortAddress(other)} isn’t on ${hostOf(mine!)}. Add pages of the same website.`);
   return { ...rest, url: mine!, ...(pages.length ? { pages } : {}), ...more };
 }
+/** The words of a post or an ad, without those that were left empty. Only an ad has a headline and a button. */
+function postOf(of: "social" | "ad", { where, text, headline, button }: CouncilPost): CouncilPost {
+  if (!placeTakes(of, where)) throw new CloudError("invalid", "Choose where people see it.");
+  return { where, text, ...(of === "ad" && headline ? { headline } : {}), ...(of === "ad" && button ? { button } : {}) };
+}
 /** What a review is called until somebody renames it. */
 const titleOf = (a: CouncilAsk) => (a.kind === "page" ? shortAddress(a.url).replace(/^www\./, "") : a.kind === "flow" ? `${siteOf(a.url)}: ${a.task.replace(/\s+/g, " ")}` : councilWhat(a));
 /** What it is of, for Spending. What somebody typed stays out of it. */
-const subject = (a: CouncilAsk) => (a.kind === "page" ? short(titleOf(a), 80) : a.kind === "flow" ? `a flow on ${short(siteOf(a.url), 60)}` : a.kind === "prototype" ? "a prototype" : { app: "an app in pictures", website: "a website in pictures", logo: "a logo", brand: "a brand", other: "pictures" }[a.of]);
+const subject = (a: CouncilAsk) => (a.kind === "page" ? short(titleOf(a), 80) : a.kind === "flow" ? `a flow on ${short(siteOf(a.url), 60)}` : a.kind === "prototype" ? "a prototype" : { app: "an app in pictures", website: "a website in pictures", logo: "a logo", brand: "a brand", social: "a social media post", ad: "an ad", other: "pictures" }[a.of]);
 const actOf = (uuid: string, r: Pick<CouncilReview, "ask" | "members">): Act => ({ id: `council:${uuid}`, label: `Design review of ${subject(r.ask)} with ${r.members.length} members`, kind: "council" });
 
 /** The team, for somebody who may start something and whose team has the council. Asked before anything is made for them. */
@@ -305,11 +311,11 @@ export async function councilFix(token: string, p: { team: Team; uuid: string; p
 const credits = (dollars: number, requests: number) => Math.max(1, Math.ceil(Math.round(inCredit(dollars, requests) * 1e6) / 1e4));
 /** What a usual page, flow and prototype have, for the price before anything is opened: pictures and letters. A guess until real reviews were made. */
 const USUAL = { page: { shots: 7, letters: 6000 }, flow: { shots: 16, letters: 0 }, prototype: { shots: 3, letters: 0 } } as const, STEPS = 8, /** Who guides, for every team: the runner's own choice (apps/runner/src/walk.ts), whoever plays its visitors. */ GUIDE = "claude-haiku-5-5";
-const form = z.object({ kind: z.enum(["page", "flow", "pictures", "prototype"]).catch("page"), pages: z.array(z.unknown()).catch([]), rivals: z.array(z.unknown()).catch([]), count: z.number().int().min(1).max(COUNCIL_MOST.pictures).catch(1), background: z.string().catch("") });
+const form = z.object({ kind: z.enum(["page", "flow", "pictures", "prototype"]).catch("page"), pages: z.array(z.unknown()).catch([]), rivals: z.array(z.unknown()).catch([]), count: z.number().int().min(1).max(COUNCIL_MOST.pictures).catch(1), background: z.string().catch(""), post: z.object({ text: z.string().catch(""), headline: z.string().catch(""), button: z.string().catch("") }).catch({ text: "", headline: "", button: "" }) });
 /** What a review will likely take, in whole credits and in seconds, also while the form is half filled. */
 export async function councilCost(token: string, p: { team: Team; ask: unknown; members: string[]; /** It is held against the review before it. */ follows?: boolean | string }): Promise<{ credits: number; seconds: [number, number] }> {
   const { use } = await cloud("teams.get", { token, team: p.team }), a = form.parse(p.ask && typeof p.ask === "object" ? p.ask : {}), sit = Array.isArray(p.members) ? new Set(p.members.filter((m) => memberOf(String(m)))).size : 0, members = Math.min(Math.max(sit, LEAST_MEMBERS), MOST_MEMBERS), rivals = Math.min(a.rivals.filter(Boolean).length, COUNCIL_MOST.rivals), pages = a.kind === "page" ? Math.min(a.pages.filter(Boolean).length, COUNCIL_MOST.pages) : 0;
-  const usual = a.kind === "pictures" ? { shots: a.count, letters: 0 } : USUAL[a.kind], follows = Boolean(p.follows), e = estimateCouncil({ check: use.check!, report: use.report }, { members, shots: usual.shots + pages, letters: usual.letters + pages * 4000 + Math.min(a.background.length, COUNCIL_MOST.background), rivals, follows }), way = a.kind === "flow" ? { dollars: 2 * perVisitor(GUIDE, { steps: Math.max(STEPS, USUAL_VISIT) }), requests: 2 * STEPS } : { dollars: 0, requests: 0 };
+  const usual = a.kind === "pictures" ? { shots: a.count, letters: Math.min(a.post.text.length + a.post.headline.length + a.post.button.length, COUNCIL_MOST.text) } : USUAL[a.kind], follows = Boolean(p.follows), e = estimateCouncil({ check: use.check!, report: use.report }, { members, shots: usual.shots + pages, letters: usual.letters + pages * 4000 + Math.min(a.background.length, COUNCIL_MOST.background), rivals, follows }), way = a.kind === "flow" ? { dollars: 2 * perVisitor(GUIDE, { steps: Math.max(STEPS, USUAL_VISIT) }), requests: 2 * STEPS } : { dollars: 0, requests: 0 };
   // Opening or walking, then one member and the others together, then the two who disagree, then the conclusion.
   const [least, most] = { page: [20, 70], flow: [60, 240], pictures: [5, 20], prototype: [20, 80] }[a.kind] as [number, number], more = rivals + pages;
   return { credits: credits(e.dollars + way.dollars, e.requests + way.requests), seconds: [least + (more ? 10 : 0) + 70 + (follows ? 15 : 0), most + more * 15 + 150 + (members > 5 ? 30 : 0) + (follows ? 40 : 0)] };
@@ -318,7 +324,7 @@ export async function councilCost(token: string, p: { team: Team; ask: unknown; 
 export async function councilAskCost(token: string, p: { team: Team; uuid: string }): Promise<{ credits: number }> {
   const [{ use }, { review }] = await Promise.all([cloud("teams.get", { token, team: p.team }), cloud("council.get", { token, team: p.team, uuid: String(p.uuid) })]), { shots, text, pages } = review.material;
   // What stands on each picture goes along as a list, which weighs about as much as a page of text.
-  return { credits: credits(estimateAsking({ check: use.check! }, { letters: Math.min(text.length, 16_000) + (pages ?? []).reduce((n, x) => n + Math.min(x.text.length, 5000), 0) + shots.length * 2000, shots: shots.length }), 1) };
+  return { credits: credits(estimateAsking({ check: use.check! }, { letters: Math.min(text.length, 16_000) + postWords(review.ask).reduce((n, x) => n + x.text.length, 0) + (pages ?? []).reduce((n, x) => n + Math.min(x.text.length, 5000), 0) + shots.length * 2000, shots: shots.length }), 1) };
 }
 
 /** The names a picture can have that people may see: the design's own and the rivals'. */
