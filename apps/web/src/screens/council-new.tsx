@@ -8,7 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { addToCouncil, blankCouncil, councilDraft, councilPictures, useCouncilDraft, type CouncilDraft, type PicturesOf } from "@/lib/council-draft";
-import { About, about, plural, when } from "@/lib/format";
+import { About, about, credits, plural, when } from "@/lib/format";
 import { removePicture, retryPicture } from "@/lib/review-pictures";
 import { FileDrop } from "@/ui/file-drop";
 import { Button, Card, Empty, Field, Icon, Notice, Row, Segmented, Switch, TextArea, Tiles, Waiting } from "@/ui/kit";
@@ -80,7 +80,7 @@ function CouncilForm() {
   // The price is asked for once the typing has stopped, and the last one stands until the next is here.
   const wanted = useSettled(missing || few ? null : JSON.stringify({ ask, members })), { data: cost } = useData("council.cost", wanted ? { team, ...(JSON.parse(wanted) as { ask: CouncilAsk; members: typeof members }), ...(after ? { follows: true } : {}) } : null), [last, setLast] = useState(cost), price = missing || few ? undefined : cost ?? last;
   useEffect(() => { if (cost) setLast(cost); }, [cost]);
-  const { data: credit } = useData("credits.balance", { team }), { data: t } = useData("teams.get", { team }), broke = t?.pays === "credit" && credit !== undefined && credit.balance - credit.held <= 0;
+  const { data: credit } = useData("credits.balance", { team }), { data: t } = useData("teams.get", { team }), broke = t?.pays === "credit" && credit !== undefined && credit.balance - credit.held <= 0, /** What the team has, in micro-dollars, when that is less than the review will likely take. */ short = t?.pays === "credit" && credit && !broke && price && credit.balance - credit.held < price.credits * 10_000 ? credit.balance - credit.held : null;
   const reasons: Reason[] = [...(missing ? [{ text: missing, step: 1 as const }] : []), ...(few ? [{ text: `Choose at least ${LEAST_MEMBERS} members`, step: 2 as const }] : [])], reason = reasons.find((r) => (r.step ?? 3) <= step) ?? null;
   const open = (to: Step) => { setError(null); stepInAddress(step, to); };
   useEffect(() => { box.current?.scrollTo({ top: 0 }); if (step > 1) box.current?.querySelector<HTMLElement>(`[data-head="${step}"]`)?.focus({ preventScroll: true }); }, [step]);
@@ -135,6 +135,7 @@ function CouncilForm() {
             <StepHead step={3} name={NAMES[3]} text="Each member judges alone. Two who disagree answer each other, and then the council concludes." />
             <Chosen lines={lines} onChange={(s) => open(s)} />
             <Card title="How far may they go?"><Row title="Allow bolder ideas" note={d.freedom === "bolder" ? "Every suggestion still keeps your design. Up to three ideas that change it stand in a part of their own." : "Every suggestion keeps your look, fonts, colors, layout and features."}><Switch label="Allow bolder ideas" on={d.freedom === "bolder"} onChange={(on) => set({ freedom: on ? "bolder" : "keep" })} /></Row></Card>
+            {short !== null && <Notice tone="amber" text={`The team has ${credits(short)}, so this review will probably stop halfway. What was said by then is kept.`} />}
             <Card title="Cost" note="You are charged for what it takes. If it stops, a new try asks only who is missing."><Row title="Estimate"><span className="tabular-nums">{price ? about(price.credits / 100) : missing || few ? "Once nothing is missing" : "Working out the cost"}</span></Row><Row title="How long it takes" note="You can leave the page meanwhile"><span className="tabular-nums text-fg-2">{price ? minutesSaid(price.seconds) : "…"}</span></Row></Card>
           </>}
         </form>

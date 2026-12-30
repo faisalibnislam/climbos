@@ -96,6 +96,11 @@ describe("a new review", () => {
     councilDraft.change((d) => ({ ...d, url: "ember.example" })); nav.q = "step=3"; await show(<NewCouncil />); await click("button", "Start review"); await wait();
     expect(councilDraft.now()).toEqual(blankCouncil()); expect(said()).toContain("ember.example"); expect(said()).not.toContain("Nothing added yet"); expect(said()).not.toContain("Type the page’s address"); await click("button", "Starting…"); expect(askedFor("council.start")).toHaveLength(1);
   });
+  test("a team with fewer credits than it takes hears so before it starts, and may start all the same", async () => {
+    const short = "The team has 30 credits, so this review will probably stop halfway. What was said by then is kept."; councilDraft.change((d) => ({ ...d, url: "ember.example" })); nav.q = "step=3";
+    answers({ "credits.balance": () => ({ balance: 300_000, held: 0 }) }); await show(<NewCouncil />); await wait(700); expect(said()).toContain(short); expect((find("button", "Start review") as HTMLButtonElement).disabled).toBe(false);
+    team += "d"; councilDraft.change((d) => ({ ...d, url: "ember.example" })); answers({ "credits.balance": () => ({ balance: 9_000_000, held: 0 }) }); await show(<NewCouncil />); await wait(700); expect(said()).not.toContain("stop halfway");
+  });
   test("a failed start keeps everything and asks again with the same number", async () => {
     answers({ "council.start": () => refuse("That didn’t work.") }); councilDraft.change((d) => ({ ...d, url: "ember.example" })); nav.q = "step=3"; await show(<NewCouncil />); await click("button", "Start review"); await wait(); expect(said()).toContain("That didn’t work."); expect(councilDraft.now().url).toBe("ember.example"); answers(); await click("button", "Start review"); await wait(); const ids = askedFor("council.start").map((a) => a.uuid); expect(ids[0]).toBe(ids[1]);
   });
