@@ -11,12 +11,14 @@ export type MailBrand = Dress & { company: string; color: string; footer: string
 export type Values = Partial<Record<Exclude<(typeof BLANKS)[number], "company">, string>>;
 export type Detail = {
   /** The usual heading and subject of a report that isn't about a website. */ title?: string; /** The usual button, when the report is in another language. */ button?: string;
-  /** Its grade as a letter and as a number. */ grade?: [string, string] | null; /** The website was tested on a saved copy. */ copy?: boolean;
+  /** Its grade as a letter and as a number. */ grade?: [string, string] | null; /** The website was tested on a saved copy. */ copy?: boolean; /** Its page asks for a password. The email then says nothing the report found. */ locked?: boolean;
   /** What to look at first, each with what to do. */ points?: readonly (readonly [string, string])[]; more?: string; /** An audit without visitors. */ checksOnly?: boolean;
 };
 export type OwnLetter = { brand: MailBrand; values: Values; /** Null when there is nothing to open. */ link: string | null; /** Where a client stops these emails. */ stop?: string; /** Why this person got it. */ why: string; detail?: Detail };
 
-const COPY = "Tested on a saved copy of the website.";
+const COPY = "Tested on a saved copy of the website.", LOCKED = "The page asks for a password.";
+/** What a report's email says beside its message, whatever the team wrote there. */
+const notes = (d: Detail) => [d.copy ? COPY : "", d.locked ? LOCKED : ""].filter(Boolean);
 /** Said whatever a team sets. */
 const SIMULATED: Partial<Record<EmailKind, string>> = { report: "The visitors in this report are simulated.", ready: "The visitors in this audit are simulated. They are good at finding problems and don’t predict sales." };
 
@@ -46,8 +48,8 @@ function plain({ kind, m, own, words, simulated }: Say): string {
   const { brand, link, why, detail: d = {} } = m, { company: from, color } = brand, logo = brand.pictures.wide ?? null, button = link ? ownButton(words.button, link, color) : "";
   if (kind === "report") {
     const changed = Object.values(own).some(Boolean);
-    return clientLetter({ from, host: m.values.site ?? "", title: words.heading, color, logo, grade: d.grade ?? null, headline: own.message ? "" : [words.message, d.copy ? COPY : ""].filter(Boolean).join(" "), link: link ?? "", stop: m.stop ?? "",
-      ...(changed ? { own: { message: [own.message, own.message && d.copy ? COPY : ""].filter(Boolean).join("\n\n"), button: own.button, why } } : {}) });
+    return clientLetter({ from, host: m.values.site ?? "", title: words.heading, color, logo, grade: d.grade ?? null, headline: own.message ? "" : [words.message, ...notes(d)].filter(Boolean).join(" "), link: link ?? "", stop: m.stop ?? "",
+      ...(changed ? { own: { message: [own.message, ...(own.message ? notes(d) : [])].filter(Boolean).join("\n\n"), button: own.button, why } } : {}) });
   }
   const points = (d.points ?? []).map(([t, x], n) => p(`${n + 1}. ${t}`, "font-weight:600;margin-bottom:4px;") + p(x)).join("");
   return visitorLetter({ from, color, logo, title: words.heading, peek: kind === "ready" || own.message ? peekOf(words.message) : words.message, body: (own.message ? paragraphs(own.message) : p(words.message)) + points + button + (d.more ? p(d.more) : ""), why: [why, simulated].filter(Boolean).join(" ") });
@@ -56,9 +58,9 @@ function plain({ kind, m, own, words, simulated }: Say): string {
 /** The same in plain words, for mail apps and people that want no HTML. */
 function textOf({ kind, m, own, words, simulated }: Say): string {
   const { brand, link, why, stop, detail: d = {} } = m, { look } = brand, grade = d.grade ? `Grade ${d.grade[0]}, ${d.grade[1]} of 100` : "", news = `${brand.company} has a new report on ${m.values.site ?? ""}.`;
-  if (kind === "report" && !look && !Object.values(own).some(Boolean)) return [news, "", ...(grade ? [`${grade}${d.copy ? ", on a saved copy" : ""}`] : []), ...(words.message ? [words.message] : []), "", `Read it: ${link}`, "", simulated, "", `Stop these emails: ${stop}`].join("\n");
+  if (kind === "report" && !look && !Object.values(own).some(Boolean)) return [news, "", ...(grade ? [`${grade}${d.copy ? ", on a saved copy" : ""}`] : []), ...(words.message ? [words.message] : []), ...(d.locked ? [LOCKED] : []), "", `Read it: ${link}`, "", simulated, "", `Stop these emails: ${stop}`].join("\n");
   return [
-    ...(kind === "report" ? [own.message || news, [grade, own.message ? "" : words.message].filter(Boolean).join("\n"), d.copy ? COPY : ""] : [words.message]),
+    ...(kind === "report" ? [own.message || news, [grade, own.message ? "" : words.message].filter(Boolean).join("\n"), ...notes(d)] : [words.message]),
     ...(d.points ?? []).map(([t, x], n) => `${n + 1}. ${t}\n${x}`), link ? `${words.button}: ${link}` : "", d.more,
     ...(look ? [[look.email.signName, look.email.signRole].filter(Boolean).join("\n"), brand.footer, look.email.address, look.email.social.map((s) => `${NAMES[s.kind]}: ${s.url}`).join("\n")] : []),
     simulated, why, stop ? `Stop these emails: ${stop}` : "",
@@ -122,7 +124,7 @@ function dressed({ kind, m, own, words, simulated }: Say, look: Look): string {
   const points = (d.points ?? []).map(([t, x], n) => para(`${n + 1}. ${t}`, "font-weight:600;margin-bottom:4px;") + para(x)).join("");
   const { button: color } = look.color, button = link ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 26px"><tr><td bgcolor="${color}" style="background:${color};border-radius:${small}px"><a href="${esc(link)}" style="display:inline-block;padding:15px 26px;font:600 16px/20px ${font.text};color:${readable(color)};text-decoration:none">${esc(words.button)}</a></td></tr></table>` : "";
   const { signName, signRole, address, social } = look.email, sign = signName || signRole ? `<p style="margin:0 0 26px;font:17px/25px ${font.text};color:${ink}">${signName ? `<strong style="font-weight:600">${esc(signName)}</strong>` : ""}${signName && signRole ? "<br>" : ""}${signRole ? `<span style="font-size:15px;color:${soft}">${esc(signRole)}</span>` : ""}</p>` : "";
-  const body = row(paper, ground === paper ? "24px 40px 14px" : "36px 40px 14px", grade + message + (d.copy ? para(COPY) : "") + points + button + (d.more ? para(d.more) : "") + sign);
+  const body = row(paper, ground === paper ? "24px 40px 14px" : "36px 40px 14px", grade + message + notes(d).map((x) => para(x)).join("") + points + button + (d.more ? para(d.more) : "") + sign);
 
   const link2 = (label: string, href: string) => `<a href="${esc(href)}" style="color:${soft}">${esc(label)}</a>`, end = [social.map((s) => link2(NAMES[s.kind], s.url)).join("&nbsp;&nbsp;&nbsp; "), lines(brand.footer), lines(address)].filter(Boolean).map((x) => `<p style="margin:0 0 12px">${x}</p>`).join("");
   const last = `<p style="margin:0">Sent by ${esc(brand.company.replace(/\.$/, ""))}. ${esc([why, simulated].filter(Boolean).join(" "))}${stop ? ` ${link2("Stop these emails", stop)}` : ""}</p>`;

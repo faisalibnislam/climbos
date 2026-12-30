@@ -7,7 +7,7 @@ import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from
 import { budget, spend } from "./bodies";
 import { member, note } from "./access";
 import { fail, randomToken } from "./lib";
-import { accessSaid, isOver, opens } from "./linkRules";
+import { accessSaid, isOver, opens, renewed } from "./linkRules";
 import { brandOf } from "./shares";
 import { calledIn } from "./named";
 import { outside } from "./names";
@@ -35,12 +35,14 @@ export const create = internalMutation({
   handler: async (ctx, args) => {
     const { team, user } = await member(ctx, args.token, args.team, "member"), f = await folderIn(ctx, team._id, args.folder);
     const old = await ctx.db.query("portals").withIndex("by_folder", (q) => q.eq("folder", f._id)).first();
-    const portal = old?.token ?? randomToken(24);
+    // One whose last day is over was as good as turned off: it gets a new address, and keeps its password.
+    const over = isOver(old?.access), portal = (over ? undefined : old?.token) ?? randomToken(24);
+    if (old && over) await ctx.db.patch(old._id, { token: portal, access: renewed(old.access) });
     if (!old) {
       await ctx.db.insert("portals", { team: team._id, folder: f._id, token: portal, by: user._id, createdAt: Date.now() });
       await note(ctx, `Opened a client page for ${f.name}`, { team: team._id, user: user._id });
     }
-    return { portal, host: team.domain?.verified ? team.domain.host : null };
+    return { portal, host: team.domain?.verified ? team.domain.host : null, access: accessSaid(over ? renewed(old?.access) : old?.access) };
   },
 });
 /** Turns the page off. The old link stops working at once; a new one is different. */

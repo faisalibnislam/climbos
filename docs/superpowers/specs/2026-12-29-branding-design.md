@@ -29,7 +29,8 @@ The four emails: `report` (a client's new report), `start` (confirm an audit), `
 - Words on a color are black or white, whichever reads better. The page says so when a chosen pair has less than 4.5:1.
 - Gmail and Outlook ignore web fonts, so every font has a named fallback (Georgia, Arial or Courier New). Shared pages, PDFs and files carry the font inside them and fetch nothing.
 - Typed words are plain text and always escaped. An unknown blank stays as typed. A blank without a value takes the space before it with it.
-- A wrong password never says whether the link exists beyond that it asks for one. Ten tries an hour for one link. Pictures of a guarded link are guarded too.
+- A wrong password never says whether the link exists beyond that it asks for one. Ten wrong tries an hour for one visitor, and 60 for one link. Pictures of a guarded link are guarded too.
+- The email about a report whose link has a password says nothing the report found: no grade, score or headline, also where a team's own words have a blank for them. It says that the page asks for a password.
 - After its last day a link answers like one that was turned off.
 - Mail goes from the team's address only while its domain is verified. If that ends, it goes from climbOS's address again and the team's admins are told once.
 - Only owners and admins change branding. Members and viewers see it.

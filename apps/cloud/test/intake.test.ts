@@ -283,6 +283,14 @@ describe("people's details", () => {
     expect(await t.run((c) => c.db.query("shares").collect())).toEqual([]);
     expect((await t.query(i.runs.get, { ...at(ann), uuid: run.uuid })).status).toBe("finished");
   });
+  test("a report shared again after its last day keeps its request's link, and forgetting the person ends every link to it", async () => {
+    const t = start(), { key, ann } = await connect(t), a = await t.mutation(i.intake.add, want(key, { name: "Sam" })), run = await play(t, goOf(a)); await run.checks(); await run.finish(); const was = (await row(t)).share!;
+    await t.run(async (c) => { const s = (await c.db.query("shares").first())!; await c.db.patch(s._id, { access: { last: { day: "2027-01-10", zone: "UTC", until: 1 } } }); });
+    const { share } = await t.mutation(i.shares.create, { ...at(ann), uuid: run.uuid }); expect(share).not.toBe(was); expect((await row(t)).share).toBe(share); expect((await t.query(i.intake.get, { token: key, ref: (await row(t)).ref }))!.report_url).toContain(share);
+    // One from before links moved along, and one nobody told the request of.
+    const its = await row(t); await t.run((c) => c.db.patch(its._id, { share: was }));
+    await t.mutation(i.intake.forget, { ...at(ann), id: (await row(t))._id }); expect(await t.run((c) => c.db.query("shares").collect())).toEqual([]);
+  });
   test("go with the team when it is erased", async () => {
     const t = start(), { key, ann } = await connect(t); await t.mutation(i.intake.add, want(key, { name: "Sam" }));
     await t.run((c) => c.db.patch(ann.team, { deletedAt: NOW })); vi.setSystemTime(NOW + 31 * DAY);

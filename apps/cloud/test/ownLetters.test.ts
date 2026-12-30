@@ -181,6 +181,18 @@ describe("a team's own words", () => {
   });
 });
 
+describe("a report whose link has a password", () => {
+  beforeEach(() => { process.env.SEAL_KEY = btoa("7".repeat(32)); });
+  const SECRET = /71|Grade|Out of 100|People can|price|saved copy/i;
+  test.each([["today's design", false], ["a look and words of its own", true]])("says nothing it found, and that the page asks for a password, in %s", async (_, own) => {
+    const t = start(), ann = await join(t, "ann@airly.test"); if (own) { await t.mutation(i.teams.setBranding, { ...at(ann), ...branding }); await t.mutation(i.looks.set, { ...at(ann), part: { heading: "lora", corners: 0 } }); await t.mutation(i.looks.setWording, { ...at(ann), kind: "report", subject: "Your report: {grade} {score}", heading: "{site} got {grade}", message: "It says: {summary}" }); }
+    await sendAll(t, ann); const { uuid } = await t.run(async (c) => { const f = (await c.db.query("folders").first())!, r = (await c.db.query("runs").withIndex("by_folder", (q) => q.eq("folder", f._id)).first())!; for (const m of await c.db.query("outbox").collect()) await c.db.delete(m._id); return r; });
+    await t.action(i.links.setAccess, { ...at(ann), kind: "report", id: uuid, password: "blue river 42" }); await t.mutation(i.folders.sendReport, { ...at(ann), uuid });
+    const m = (await t.run((c) => c.db.query("outbox").collect()))[0]!, said = `${m.subject}\n${m.html!.replace(/<style>.*?<\/style>|<!--.*?-->/gs, "").replace(/<[^>]*>/g, " ")}\n${m.text.replace(/https?:\S+/g, "")}`;
+    expect(said).not.toMatch(SECRET); expect(m.text).toContain("The page asks for a password."); expect(m.html).toContain("The page asks for a password."); expect(m.html).toContain("The visitors in this report are simulated."); expect(m.subject).toBe(own ? "Your report:" : "Website report for larkmoor.example"); expect(said).not.toContain("blue river");
+  });
+});
+
 describe("whatever a team sets", () => {
   const looks = [{ corners: 0 }, { header: "white", logo: { show: "name" } }, { heading: "lora", text: "roboto-mono", color: { ink: "#ffffff" } }], silent = words({ subject: "x", heading: "x", message: "x", button: "x" });
   test("the visitors are said to be simulated, the reason is there, and a client can stop the emails", () => {

@@ -47,6 +47,9 @@ describe("the password page", () => {
     const wrong = await post("guess"), text = await wrong.text(); expect(wrong.status).toBe(403); expect(wrong.headers.get("set-cookie")).toBeNull(); expect(text).toContain("That password isn’t right"); expect(text).not.toContain("guess"); expect(text).not.toMatch(NOTHING);
     db.many = true; const many = await post(RIGHT); expect(many.status).toBe(429); expect(many.headers.get("retry-after")).toBe("3600"); expect(await many.text()).toContain("Try again in an hour"); expect(many.headers.get("set-cookie")).toBeNull();
   });
+  test("tries are counted for each visitor, by the address Vercel gives", async () => {
+    await POST(new Request("https://climbos.test/r/x", { method: "POST", body: "password=guess", headers: { host: "climbos.test", origin: "https://climbos.test", "content-type": "application/x-www-form-urlencoded", "x-forwarded-for": "203.0.113.9, 10.0.0.1" } }), at()); expect(db.asked.find((x) => x.fn === "links.enter")!.args.ip).toBe("203.0.113.9");
+  });
   test("the right one goes back to the same page with a cookie for this one link", async () => {
     const r = await post(RIGHT, { q: "?lang=es&x=https://evil.example" }), cookie = r.headers.get("set-cookie")!;
     expect(r.status).toBe(303); expect(r.headers.get("location")).toBe(`/r/${SHARE}?lang=es`); expect(cookie).toContain(`link-pass=${PASS};`);

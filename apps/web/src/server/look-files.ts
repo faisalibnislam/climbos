@@ -2,16 +2,21 @@
 import sharp from "sharp";
 import type { Drawn, Picture } from "@climbos/engine/brand";
 import { CloudError } from "./cloud";
+import { drawing } from "./safe-svg";
 
 const MOST_PICTURE = 3_000_000, MOST_FONT = 1_000_000, LONGEST = 1200, ICON = 128;
+/** How a PNG, a JPEG and a WebP begin. */
+const PIXELS = /^(?:\x89PNG\r\n\x1a\n|\xff\xd8\xff|RIFF[^]{4}WEBP)/;
 const limits = { limitInputPixels: 40_000_000 };
 
 /** Any picture as a PNG: a browser icon in a square, the rest at most 1200 pixels long. */
 export async function drawPicture(raw: Buffer, picture: Picture): Promise<Buffer> {
   if (raw.length > MOST_PICTURE) throw new CloudError("invalid", "Use a picture under 3 MB.");
+  // Before the drawing program sees any of it. A packed drawing can't be read as it is, so it counts as something else.
+  const kind = PIXELS.test(raw.subarray(0, 12).toString("latin1")) ? "fine" : drawing(raw);
+  if (kind === "heavy") throw new CloudError("invalid", "This drawing holds a picture, an effect or very many shapes. Export the logo as PNG and use that.");
   try {
-    // A packed drawing could unpack to anything, so only one that can be read as it is counts.
-    if (raw[0] === 0x1f && raw[1] === 0x8b) throw new Error("format");
+    if (kind === "other") throw new Error("format");
     const { format, width, height } = await sharp(raw, { limitInputPixels: false }).metadata();
     if (!["png", "jpeg", "webp", "svg"].includes(format)) throw new Error("format");
     // A drawing has no pixels of its own, so it is drawn at the size that is kept, whatever size it says it is. It is given as bytes without an address, so the drawing program runs no script and opens no file and no other address.
