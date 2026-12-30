@@ -17,8 +17,8 @@ export function PublicLinks() {
   const { team } = useApp(), { data, error } = useData("shares.listed", { team }), [all, setAll] = useState(false), [stops, setStops] = useState<Shared | null>(null), { busy, error: failed, act } = useAct();
   const links = data?.links ?? [], shown = all ? links : links.slice(0, FIRST);
   const stop = (l: Shared) => void act(async () => {
-    if (l.kind === "review" || l.kind === "work") await call(l.kind === "work" ? "desk.share" : "reviews.share", { team, uuid: l.id, on: false }); else await call(l.kind === "study" ? "shares.removeStudy" : "shares.remove", { team, uuid: l.id });
-    refresh("shares.listed", "reviews.get", "desk.get", "shares.of", "shares.ofStudy", "teams.history");
+    if (l.kind === "review" || l.kind === "council" || l.kind === "work") await call(l.kind === "work" ? "desk.share" : l.kind === "council" ? "council.share" : "reviews.share", { team, uuid: l.id, on: false }); else await call(l.kind === "study" ? "shares.removeStudy" : "shares.remove", { team, uuid: l.id });
+    refresh("shares.listed", "reviews.get", "council.get", "desk.get", "shares.of", "shares.ofStudy", "teams.history");
   });
   return (
     <Card title="Public reports" note={links.length ? "Anyone with the link can read these. They don’t have to sign in." : "Reports you share with a link are listed here."}>
@@ -26,8 +26,8 @@ export function PublicLinks() {
       {!data && !error && <Pad><Waiting text="Looking for shared reports" /></Pad>}
       {data && !links.length && <Pad className="text-fg-2">Nothing is public.</Pad>}
       {shown.map((l) => (
-        <Row key={`${l.kind}${l.id}`} title={<Link href={l.kind === "work" ? `${deskOf(l.tool!).home}/results/${l.id}` : `/app/${{ study: "studies", report: "tests", review: "critics/reviews" }[l.kind]}/${l.id}`} className={textLink}>{l.title ?? l.on}</Link>}
-          note={[l.title && l.on, l.kind === "study" && "All audiences", l.kind === "review" && "Review by the marketing critics", l.kind === "work" && `Result of ${deskOf(l.tool!).title}`, l.some && "Only some parts", l.access?.password && "Password", l.access?.last && (l.access.last.over ? `Off since ${dayName(l.access.last.day)} ended` : `Until ${dayName(l.access.last.day)}`), `Shared ${day(l.at)}${l.by ? ` by ${l.by}` : ""}`].filter(Boolean).join(" · ")}>
+        <Row key={`${l.kind}${l.id}`} title={<Link href={l.kind === "work" ? `${deskOf(l.tool!).home}/results/${l.id}` : `/app/${{ study: "studies", report: "tests", review: "critics/reviews", council: "council/reviews" }[l.kind]}/${l.id}`} className={textLink}>{l.title ?? l.on}</Link>}
+          note={[l.title && l.on, l.kind === "study" && "All audiences", l.kind === "review" && "Review by the marketing critics", l.kind === "council" && "Review by the Design council", l.kind === "work" && `Result of ${deskOf(l.tool!).title}`, l.some && "Only some parts", l.access?.password && "Password", l.access?.last && (l.access.last.over ? `Off since ${dayName(l.access.last.day)} ended` : `Until ${dayName(l.access.last.day)}`), `Shared ${day(l.at)}${l.by ? ` by ${l.by}` : ""}`].filter(Boolean).join(" · ")}>
           <Copy text={l.url} label="Copy link" /><Button disabled={busy} onClick={() => setStops(l)}>Stop sharing…</Button>
         </Row>
       ))}

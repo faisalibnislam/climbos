@@ -1,6 +1,8 @@
 // What comes after the chair of a review by the marketing critics: what became of the points of the review before it, one reply of each who disagree, and answers to questions. The advice never waits for any of it.
 import { ClaudeError, unreadable, type Brain } from "./claude.ts";
-import { answersTold, askedOf, CRITICS, criticOf, fieldTold, forecast, forPeople, framed, famous, heardIn, HOUSE, inMaterial, madeUp, outside, placesOf, playedAs, reviewShared, reviewTold, sameWords, sentences, unfit, type Advice, type ReviewAsk, type ReviewMaterial, type Take } from "./critics.ts";
+import { answersTold, CRITICS, criticOf, fieldTold, forPeople, famous, heardIn, HOUSE, placesOf, playedAs, reviewShared, reviewTold, unfit, type Advice, type ReviewAsk, type ReviewMaterial, type Take } from "./critics.ts";
+import { askedOf, forecast, framed, inMaterial, madeUp, nameless, outside, sameWords, sentences } from "./panel-review.ts";
+export { nameless };
 import { bansIn, breaksRule, FORBIDDEN, kindred, sameAdvice } from "./advice.ts";
 import { keepsRules } from "./brief-parts.ts";
 import { cutUnits } from "./post.ts";
@@ -93,12 +95,6 @@ export async function replyTo(brain: Brain, model: string, ask: ReviewAsk, m: Re
 /** How many of the questions before go along with a new one. */
 const REMEMBERED = 6;
 export type AskedCritic = { question: string; answer: string };
-/** Words in a name that a team made up which are nobody's name. */
-const SMALL = new Set(["the", "and", "for", "our", "your", "from", "with", "who", "van", "von", "der", "customer", "critic"]);
-/** Some words without the made-up names of the critics, which Claude is never told. A name that the material has itself is somebody else's. */
-export function nameless(words: string, critics: readonly { name: string; title: string }[], material: string): string {
-  return critics.reduce((text, c) => [c.name, ...c.name.split(/\s+/).filter((x) => x.length > 2 && !SMALL.has(x.toLowerCase()))].reduce((t, name) => { const find = new RegExp(`(?<![\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "gu"); return material.search(find) >= 0 ? t : t.replace(find, `the ${c.title} specialist`); }, text), words);
-}
 const SAID = object({ answer: string("Your answer, in at most 120 words. No heading and no list unless you give several versions of a line") });
 /** Asks one critic about what they said. The answer rests on what the review was made with, and is checked like it. */
 export async function askCritic(brain: Brain, model: string, r: { ask: ReviewAsk; material: ReviewMaterial; take: Take; /** The number of the point it is about, if any. */ point?: number; before: readonly AskedCritic[]; question: string; pictures: ReadonlyMap<string, Uint8Array> }, signal: AbortSignal): Promise<string> {

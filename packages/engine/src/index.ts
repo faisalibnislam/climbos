@@ -110,6 +110,11 @@ export * from "./critics.ts";
 export * from "./critics-after.ts";
 export * from "./review-parts.ts";
 export * from "./critics-report.ts";
+export * from "./council.ts";
+export * from "./council-report.ts";
+// A visitor's test has a verdict too, and had the name first. The council's is CouncilVerdict here, and Verdict in "@climbos/engine/council".
+export type { Verdict } from "./versus.ts";
+export type { Verdict as CouncilVerdict } from "./council.ts";
 export * from "./brief-parts.ts";
 // Its `fill`, `Look` and `Picture` have the names of others here, so whoever needs those takes them from "@climbos/engine/brand".
 export { BLANKS, cleanLook, contrast, EMAILS, type EmailKind, type Face, type FontId, FONTS, fontName, LIMITS, LookError, PICTURES, readable, SOCIAL, stack, tidy, usualLook, type Wording } from "./brand.ts";

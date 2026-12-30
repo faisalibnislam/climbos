@@ -29,3 +29,7 @@ test("says which links ask for a password, and until when each works", () => {
   at.data = { more: false, links: [link(1, access({ day: "2027-01-31", zone: "UTC", over: false }, true)), link(2, access({ day: "2026-12-01", zone: "UTC", over: true }))] }; const html = page();
   expect(html).toMatch(/Password · Until [^·]*2027 · Shared/); expect(html).toMatch(/Off since [^·]*2026 ended · Shared/);
 });
+test("a design review is named as the council's and leads to its own page", () => {
+  at.data = { more: false, links: [link(1, { kind: "council" }), link(2, { kind: "review" })] }; const html = page();
+  expect(html).toContain('href="/app/council/reviews/r1"'); expect(html).toContain("Review by the Design council"); expect(html).toContain('href="/app/critics/reviews/r2"'); expect(html.match(/Review by the marketing critics/g)).toHaveLength(1);
+});

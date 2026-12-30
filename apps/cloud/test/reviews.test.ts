@@ -62,10 +62,10 @@ describe("the switch", () => {
     await t.mutation(i.doors.setTeam, { token: boss.token, team: ann.team, door: "critics", open: true });
     expect([await said(t.query(i.reviews.list, at(ann))), await said(t.query(i.reviews.list, at(bob)))]).toEqual(["ok", CLOSED]);
     expect(await t.query(i.auth.me, { token: ann.token })).toMatchObject({ teams: [{ tools: ["critics", ...DESKS] }] });
-    expect((await t.query(i.teams.get, at(ann))).doors).toEqual({ api: false, mcp: false, critics: true, voice: true, copy: true, search: true });
+    expect((await t.query(i.teams.get, at(ann))).doors).toEqual({ api: false, mcp: false, critics: true, council: false, voice: true, copy: true, search: true });
     expect((await t.query(i.doors.list, { token: boss.token })).teams.map((x) => [x.name, x.critics])).toEqual([["ann@x.test", true]]);
     await t.mutation(i.doors.setAll, { token: boss.token, door: "critics", open: true });
-    expect(await said(t.query(i.reviews.list, at(bob)))).toBe("ok"); expect((await t.query(i.doors.list, { token: boss.token })).all).toEqual({ api: false, mcp: false, critics: true, voice: true, copy: true, search: true });
+    expect(await said(t.query(i.reviews.list, at(bob)))).toBe("ok"); expect((await t.query(i.doors.list, { token: boss.token })).all).toEqual({ api: false, mcp: false, critics: true, council: false, voice: true, copy: true, search: true });
   });
   test("turned off again, a review can't go on", async () => {
     const t = start(), ann = await join(t, "ann@x.test"), r = await make(t, ann); await t.mutation(i.reviews.claim, { ...r, hold: "h1" });

@@ -1,4 +1,4 @@
-// Who may use the API and the MCP server: nobody until climbOS's owner opens them, for one team or for every team. Marketing critics and the desk tools are open to all until they close them.
+// Who may use the API and the MCP server: nobody until climbOS's owner opens them, for one team or for every team. So is the Design council. Marketing critics and the desk tools are open to all until they close them.
 import { DESK, type WorkTool } from "@climbos/engine/desk-parts";
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
@@ -8,20 +8,22 @@ import { fail } from "./lib";
 import { workTool } from "./schema";
 
 type Ctx = QueryCtx | MutationCtx;
-export const door = v.union(v.literal("api"), v.literal("mcp"), v.literal("critics"), workTool);
-export type Door = "api" | "mcp" | "critics" | WorkTool;
+export const door = v.union(v.literal("api"), v.literal("mcp"), v.literal("critics"), v.literal("council"), workTool);
+export type Door = "api" | "mcp" | "critics" | "council" | WorkTool;
 export type Doors = Record<Door, boolean>;
 const title = (id: WorkTool) => DESK.find((d) => d.id === id)!.title;
 /** What each is called in a sentence. */
-const NAME: Record<Door, string> = { api: "the API", mcp: "the MCP server", critics: "the marketing critics", voice: title("voice"), copy: title("copy"), search: title("search") };
+const NAME: Record<Door, string> = { api: "the API", mcp: "the MCP server", critics: "the marketing critics", council: "the Design council", voice: title("voice"), copy: title("copy"), search: title("search") };
 /** One answer for each of them. */
-const each = <T>(of: (d: Door) => T): Record<Door, T> => ({ api: of("api"), mcp: of("mcp"), critics: of("critics"), voice: of("voice"), copy: of("copy"), search: of("search") });
-/** The main switches. The API and the MCP server are off until someone turns them on. The tools are a part of climbOS like any other, so each is on until someone turns it off. */
-export async function mainDoors(ctx: Ctx): Promise<Doors> { const all = (await ctx.db.query("settings").first())?.doors; return each((d) => (d === "api" || d === "mcp" ? all?.[d] === true : all?.[d] !== false)); }
+const each = <T>(of: (d: Door) => T): Record<Door, T> => ({ api: of("api"), mcp: of("mcp"), critics: of("critics"), council: of("council"), voice: of("voice"), copy: of("copy"), search: of("search") });
+/** What nobody has before the owner opens it. */
+const SHUT: readonly Door[] = ["api", "mcp", "council"];
+/** The main switches. The API, the MCP server and the Design council are off until someone turns them on. The other tools are a part of climbOS like any other, so each is on until someone turns it off. */
+export async function mainDoors(ctx: Ctx): Promise<Doors> { const all = (await ctx.db.query("settings").first())?.doors; return each((d) => (SHUT.includes(d) ? all?.[d] === true : all?.[d] !== false)); }
 /** What this team may use: what is open to everyone, and what is open to it. */
 export async function doorsOf(ctx: Ctx, team: Doc<"teams">): Promise<Doors> { const all = await mainDoors(ctx); return each((d) => all[d] || team.doors?.[d] === true); }
 /** The tools a team has besides visitor tests, for its switcher. One that isn't there to be used yet is left out, whatever its door says. */
-export async function toolsOf(ctx: Ctx, team: Doc<"teams">): Promise<("critics" | WorkTool)[]> { const open = await doorsOf(ctx, team); return [...(open.critics ? ["critics" as const] : []), ...DESK.filter((d) => d.ready && open[d.id]).map((d) => d.id)]; }
+export async function toolsOf(ctx: Ctx, team: Doc<"teams">): Promise<("critics" | "council" | WorkTool)[]> { const open = await doorsOf(ctx, team); return [...(open.critics ? ["critics" as const] : []), ...(open.council ? ["council" as const] : []), ...DESK.filter((d) => d.ready && open[d.id]).map((d) => d.id)]; }
 /** Refuses a team that hasn't been let in. Its keys stay, and work once it is. */
 export async function through(ctx: Ctx, team: Doc<"teams">, by: "api" | "mcp" | "either") {
   const open = await doorsOf(ctx, team);
@@ -54,7 +56,7 @@ export const list = internalQuery({
   handler: async (ctx, args) => {
     await staff(ctx, args.token);
     const keys = await ctx.db.query("apiKeys").take(1000), /* Used ones end within days, so those that still work come first. */ grants = (await ctx.db.query("oauthGrants").withIndex("by_expiry", (q) => q.gt("expiresAt", Date.now())).order("desc").take(2000)).filter((g) => g.kind === "refresh" && !g.used && g.expiresAt > Date.now()), ids = new Set([...keys.map((k) => k.team), ...grants.map((g) => g.team)]);
-    for (const t of [...(await ctx.db.query("teams").withIndex("by_api", (q) => q.eq("doors.api", true)).take(1000)), ...(await ctx.db.query("teams").withIndex("by_mcp", (q) => q.eq("doors.mcp", true)).take(1000)), ...(await ctx.db.query("teams").withIndex("by_critics", (q) => q.eq("doors.critics", true)).take(1000)),
+    for (const t of [...(await ctx.db.query("teams").withIndex("by_api", (q) => q.eq("doors.api", true)).take(1000)), ...(await ctx.db.query("teams").withIndex("by_mcp", (q) => q.eq("doors.mcp", true)).take(1000)), ...(await ctx.db.query("teams").withIndex("by_critics", (q) => q.eq("doors.critics", true)).take(1000)), ...(await ctx.db.query("teams").withIndex("by_council", (q) => q.eq("doors.council", true)).take(1000)),
       ...(await ctx.db.query("teams").withIndex("by_voice", (q) => q.eq("doors.voice", true)).take(1000)), ...(await ctx.db.query("teams").withIndex("by_copy", (q) => q.eq("doors.copy", true)).take(1000)), ...(await ctx.db.query("teams").withIndex("by_search", (q) => q.eq("doors.search", true)).take(1000))]) ids.add(t._id);
     const teams = [];
     for (const id of ids) {

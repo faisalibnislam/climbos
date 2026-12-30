@@ -5,8 +5,10 @@ import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { membership, person } from "./access";
+import { COUNCIL_NOTE } from "@climbos/engine/council-parts";
 import { type Budget, budget, some } from "./bodies";
 import { cut } from "./cut";
+import { MINUTE } from "./lib";
 import { button, letter as page, p, pair, quiet, small } from "./letters";
 import { send } from "./mail";
 import { saysCredits } from "./money";
@@ -125,6 +127,27 @@ async function write(ctx: MutationCtx, run: Doc<"runs">, room: Budget): Promise<
   const text = [...(score === null ? [] : [`Grade: ${letterOf(score)} (${points} out of 100)`]), ...(headline ? [headline] : []), `Read it: ${link}`, note, stop].join("\n\n");
   const body = p(name, "font-weight:600;margin-bottom:12px;") + (score === null ? "" : pair(["Grade", letterOf(score)], ["Out of 100", points!], "#eef9dd")) + (headline ? p(headline) : "") + button(compares ? "See the comparison" : "Read the report", link) + small(note);
   await send(ctx, to.email, subject, text, { html: page({ title: `Your ${what} is ready`, art: "words", peek: headline || `${subject}.`, body, why }) });
+}
+
+/** One that stopped sooner than this stopped before the eyes of whoever started it. */
+const A_WHILE = 2 * MINUTE;
+/**
+ * Tells whoever started a design review that it is through, when it was a long one: a flow is walked on two devices first, so nobody waits before the page. `r` is the review as it is now.
+ * One that stopped is told of too, when that took a while. The bell rings either way, and the email is for those who want to hear of their tests.
+ */
+export async function tellReview(ctx: MutationCtx, r: Doc<"reviews">): Promise<void> {
+  const done = r.status === "done";
+  if (r.kind !== "flow" || !r.by || (!done && (r.began ?? 0) > Date.now() - A_WHILE)) return;
+  try {
+    const to = await ctx.db.get(r.by);
+    if (!to || to.suspended || !(await membership(ctx, to._id, r.team))) return;
+    const name = `“${cut(r.title, 80)}”`, href = `/app/council/reviews/${r.uuid}`, link = site() + href, said = line(done ? r.first : r.error), settings = `${site()}/app/settings/account`, end = done ? "is ready" : "stopped";
+    await ctx.db.insert("notifications", { user: to._id, team: r.team, kind: "reviewed", review: r._id, by: to._id, at: Date.now() });
+    if (to.readyOff) return;
+    await send(ctx, to.email, `Your design review ${name} ${end}`, [...(said ? [done ? `Do this first: ${said}` : said] : []), `${done ? "Read it" : "Open it"}: ${link}`, ...(done ? [COUNCIL_NOTE] : []), `Stop these emails: ${settings}`].join("\n\n"), {
+      html: page({ title: `Your design review ${end}`, art: done ? "words" : "watch", peek: said || `Your design review ${name} ${end}.`, body: p(name, "font-weight:600;margin-bottom:8px;") + (said ? p(done ? `Do this first: ${said}` : said) : "") + button(done ? "Read the review" : "Open the review", link) + (done ? small(COUNCIL_NOTE) : ""), why: quiet("Stop these emails", settings) }),
+    });
+  } catch (e) { console.error(`The email about design review ${r.uuid} could not be written`, e instanceof Error ? e.message : ""); }
 }
 
 /** Whether this person gets these emails. */

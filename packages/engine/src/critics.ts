@@ -1,16 +1,19 @@
 // Marketing critics: specialists who each look at a page, a text or a decision in their own way, and a chair who says what to do first.
 // They are nobody's double: each stands for a field and has a made-up name, which people see and Claude is never told, and what they say is checked against the material before anyone reads it. They know nothing of visitor tests.
 import type { Compared, CriticReply } from "./critics-after.ts";
-import { type Block, type Brain, type Job, type Message, cutOff, declined, replyText, unreadable } from "./claude.ts";
+import type { Block, Brain } from "./claude.ts";
 import { cutUnits } from "./post.ts";
 import { bansIn, breaksRule, FORBIDDEN, kindred, sameAdvice } from "./advice.ts";
 import { keepsRules } from "./brief-parts.ts";
 import { famous } from "./famous.ts";
 import { samePlace, type Closed, type OwnCritic } from "./review-parts.ts";
 export { famous };
-import { array, object, problem, string, type Schema } from "./schema.ts";
+import { AMOUNT, askedOf, digits, forecast, framed, inMaterial, inTurn, type OtherPage, outside, type PageRead, sameWords, sentences, shortAddress } from "./panel-review.ts";
+// What the critics and the council share lives in panel-review.ts. Whoever knew it from here still finds it.
+export { askedOf, forecast, framed, inMaterial, madeUp, type OtherPage, outside, type PageRead, sameWords, sentences, shortAddress } from "./panel-review.ts";
+import { array, object, string, type Schema } from "./schema.ts";
 import { hostOf } from "./types.ts";
-import { imageBlock, MOST_AGAIN, textBlock } from "./visitor.ts";
+import { imageBlock, textBlock } from "./visitor.ts";
 
 /** The eight, and those that a team made, whose id begins with "own". */
 export type CriticId = KnownCritic | `own${string}`;
@@ -53,8 +56,6 @@ export type PictureForm = Exclude<TextForm, "email">;
 /** What somebody asks the critics about. `about` is what they add: what is sold, to whom, what it is for. `pages` are more of the same site, `leadsTo` is the page a text or a picture sends people to. */
 export type ReviewAsk = ({ kind: "page"; url: string; pages?: string[] } | { kind: "text"; form: TextForm; text: string; leadsTo?: string } | { kind: "picture"; form: PictureForm; /** How many pictures. */ count: number; /** Its words, if they were typed too. */ text?: string; leadsTo?: string } | { kind: "question"; question: string }) & { /** Addresses of rivals to compare with. */ rivals?: string[]; about?: string; /** The business brief as it was then, in words (`briefTold`). It proves nothing. */ brief?: string; /** What the owner said no to in the reviews before this one. */ closed?: Closed[]; /** The critics of the team's own who sit, as they were then. */ own?: OwnCritic[] };
 export type Shot = { id: string; /** A picture somebody added has none. */ device: "desktop" | "phone" | "picture"; /** Where on the page: at its top, or further down. */ at: "top" | "down"; /** The page it is of, when it isn't the first one. */ of?: string };
-/** A page besides the one the review is about. Its text is what the critics read, and `more` says that it goes on. */
-export type OtherPage = { id: string; url: string; title: string; text: string; more?: true };
 /** What the critics are given. Everything but the first four is missing in a review of one page or one text, and in every older one. */
 export type ReviewMaterial = { title: string; url?: string; text: string; shots: Shot[]; /** The owner's other pages, P2 and so on, or P1 for the page a text or a picture leads to. */ pages?: OtherPage[]; /** R1 to R3. They are compared with and prove nothing. */ rivals?: OtherPage[]; /** Addresses that couldn't be read. */ missed?: { url: string; why: string; rival?: true }[] };
 /** An hour, a day or a week of one person's work. */
@@ -100,8 +101,6 @@ export function cleanSeats(asked: readonly string[], own?: readonly OwnCritic[])
 
 /** A text, a question or pictures as their own material. A page's comes from the runner. */
 export const materialOf = (ask: Exclude<ReviewAsk, { kind: "page" }>): ReviewMaterial => ({ title: "", text: ask.kind === "question" ? ask.question : ask.text ?? "", shots: ask.kind === "picture" ? Array.from({ length: ask.count }, (_, n) => ({ id: `S${n + 1}`, device: "picture" as const, at: "top" as const })) : [] });
-/** What came of reading one more address: the page with its first screen (base64), or why there is none. */
-export type PageRead = { asked: string } & ({ url: string; title: string; text: string; jpeg?: string } | { error: string });
 /** The material with the owner's other pages and the rivals, each numbered and cut to what critics read of it. `jpegs` are their screens by name. A rival's is named after the rival, so that it can never pass for a screen of the owner's. */
 export function addPages(m: ReviewMaterial, pages: readonly PageRead[], rivals: readonly PageRead[]): { material: ReviewMaterial; jpegs: Map<string, string> } {
   const jpegs = new Map<string, string>(), missed: NonNullable<ReviewMaterial["missed"]> = [], shots = [...m.shots];
@@ -114,15 +113,9 @@ export function addPages(m: ReviewMaterial, pages: readonly PageRead[], rivals: 
   const mine = read(pages, "P", m.url ? 2 : 1, MOST_OTHER), theirs = read(rivals, "R", 1, MOST_RIVAL);
   return { material: { ...m, shots, ...(mine.length ? { pages: mine } : {}), ...(theirs.length ? { rivals: theirs } : {}), ...(missed.length ? { missed } : {}) }, jpegs };
 }
-/** An address as people read it: "example.com/prices". */
-export const shortAddress = (url: string) => (URL.canParse(url) ? `${hostOf(url)}${new URL(url).pathname.replace(/\/$/, "")}` : url);
 /** What a page of the material is called in front of people, by its number. The first page is P1. */
 export const pageSaid = (m: Pick<ReviewMaterial, "url" | "pages" | "rivals">, id: string): string | null => { const url = [...(m.pages ?? []), ...(m.rivals ?? [])].find((p) => p.id === id)?.url ?? (id === "P1" ? m.url : undefined); return url ? shortAddress(url) : null; };
 const FORM_SAID: Record<TextForm, string> = { email: "An email", ad: "An ad", post: "A social media post", other: "A piece of marketing text" };
-/** Signs in a text that nobody sees: where a long word may break, spaces without width, and marks for the direction. */
-const UNSEEN = /[\u00ad\u200b\u2060\ufeff]/g;
-/** Words from outside without the tag that marks them as such, so that no page can end its own material and speak as somebody else. And without the signs nobody sees, since words with them are never copied letter for letter. */
-export function outside(text: string): string { for (let now = text.replace(UNSEEN, "").normalize("NFC"), was = ""; ; ) { was = now; now = was.replace(/<\s*\/?\s*material\s*>/gi, ""); if (now === was) return now; } }
 const said = (ask: ReviewAsk) => (ask.kind === "page" ? `A web page: ${ask.url}` : ask.kind === "text" ? FORM_SAID[ask.form] : ask.kind === "picture" ? `${ask.form === "other" ? "A piece of marketing" : FORM_SAID[ask.form]}, as pictures` : "A marketing decision, put as a question");
 
 const RULES = `You are one specialist on a panel that reviews marketing for the person who made it. Other specialists look at the same material in their own way. You can't see their answers, and you never guess at them.
@@ -163,8 +156,6 @@ const takeOf = (m: ReviewMaterial): Schema => object({ verdict: string("What you
   ...(m.pages?.length ? { where: string(`The number of the page the words or the screen are of, such as ${m.pages[0]!.id}, or an empty string`) } : {}),
   ...(m.rivals?.length ? { against: object({ rival: string("The number of the rival it compares with, such as R1, or an empty string"), quote: string("The exact words of that rival's page, or an empty string") }) } : {}) }), "Two to four points, the most important first") });
 
-/** Somebody's words inside their frame. They can't close it and go on as if climbOS spoke. */
-export const framed = (words: string): string => `<material>\n${outside(words)}\n</material>`;
 /** What comes with the material from whoever asks. Critics and chair read it here and nowhere else, so anything more they should know goes in this one place. */
 const background = (ask: ReviewAsk) => (ask.brief?.trim() ? `\n\nWhat the owner says about the business. It is their word, not proof, so never quote it as part of what you review. When it names something a reader needs and the material doesn't say it, that is worth a point about the place where it should stand.\n${framed(ask.brief.trim())}` : "") + (ask.closed?.length ? `\n\nPoints of an earlier review that the owner has decided against. They are closed: don't raise one again, in other words either, and don't put one first. Something else about the same piece is fine.\n${framed(ask.closed.map((c) => `- ${[c.title, c.do].map((x) => x.replace(/\s+/g, " ").trim()).join(". ")}${c.quote ? ` [“${c.quote}”]` : ""}`).join("\n"))}` : "") + (ask.about?.trim() ? `\n\nWhat the person who asks adds:\n${framed(ask.about.trim())}` : "");
 /** What it is, what was added and the words themselves, as critics and chair read them. */
@@ -185,16 +176,6 @@ export const playedAs = (c: Critic, rivals: boolean) => c.color !== undefined ? 
 
 // What is checked
 
-const flat = (t: string) => t.replace(UNSEEN, "").replace(/[\u200c-\u200f\u202a-\u202e\u2066-\u2069]/g, "").normalize("NFC").toLowerCase().replace(/[‘’‛′]/g, "'").replace(/[“”„″«»]/g, '"').replace(/[‐‑–—−]/g, "-").replace(/…/g, "...").replace(/\s+/g, " ").trim();
-/** Letters that a word goes on with. Writing that joins small words to others, or has no spaces, isn't among them. */
-const EDGE = /[a-z0-9\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}]/u;
-/** Whether these words stand in the material: whole words, whatever its quotes, dashes and spaces look like. */
-export function inMaterial(quote: string, text: string): boolean {
-  const q = flat(quote).replace(/^["'.,;:!?\s-]+|["'.,;:!?\s-]+$/g, ""), t = flat(text);
-  if (q.length < 2) return false;
-  for (let at = t.indexOf(q); at >= 0; at = t.indexOf(q, at + 1)) if (!(EDGE.test(q[0]!) && EDGE.test(t[at - 1] ?? " ")) && !(EDGE.test(q.at(-1)!) && EDGE.test(t[at + q.length] ?? " "))) return true;
-  return false;
-}
 /** What an answer may speak of without having made it up: the material, and what the owner says of the business. Only the material proves a point, since a shared review shows the words of every point. */
 export const heardIn = (ask: ReviewAsk, m: ReviewMaterial) => [sourceOf(ask, m), ...(m.pages ?? []).map(wordsOf), ask.about ?? "", ask.brief ?? ""].join("\n");
 const wordsOf = (p: OtherPage) => [p.title, p.text].join("\n");
@@ -232,29 +213,15 @@ export const provenPoints = (points: readonly CriticPoint[], m: ReviewMaterial, 
     return [{ ...p, quote, screen, ...(where ? { where } : {}), ...(against ? { against } : {}) }];
   });
 };
-/** Whether two quotes are the same words, give or take a few at an end. Words that only stand beside them are something else. */
-export function sameWords(a: string, b: string): boolean {
-  const [short, long] = [a, b].map((x) => flat(x).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")).sort((x, y) => x.length - y.length) as [string, string];
-  return short.length > 1 && (short === long || (short.length >= long.length * 0.7 && inMaterial(short, long)));
-}
 /** The addresses a point can be on: its own page's, or those of what the review is about. None for a text. */
 export const placesOf = (p: CriticPoint, ask: ReviewAsk, m: ReviewMaterial): string[] => { const page = m.pages?.find((x) => x.id === p.where)?.url; return page ? [page] : [m.url, ask.kind === "page" ? ask.url : undefined].filter((x) => x !== undefined); };
 /** Whether a point asks once more for what the owner has closed: about the same words, with the same title or advice, or about a longer stretch that has them and speaks of the same thing. On another page it is another matter. */
 const raisedAgain = (p: CriticPoint, ask: ReviewAsk, m: ReviewMaterial) => { const on = placesOf(p, ask, m); return p.kind === "change" && (ask.closed ?? []).some((c) => (!c.on || !on.length || on.some((x) => samePlace(x) === samePlace(c.on))) && (sameWords(c.quote, p.quote) || sameAdvice(c, p) || (p.quote !== "" && inMaterial(c.quote, p.quote) && kindred(c, p)))); };
-/** Amounts, percentages and numbers of three digits or more. Smaller ones, such as three columns or thirty days, are anybody's. */
-const AMOUNT = /[$€£¥৳₹]\s?\d[\d.,]*|\d[\d.,]*\s?(?:%|percent\b|[$€£¥৳₹])|\d{1,3}(?:,\d{3})+|\d{3,}/g, digits = (t: string) => t.replace(/[^\d.,]/g, "").replace(/[.,]+$/, "");
-/** Finds an amount in some words that stands nowhere in what somebody was given, or null. */
-export function madeUp(source: string): (words: string) => string | null {
-  const there = new Set([...source.matchAll(/\d[\d.,]*/g)].map((x) => digits(x[0])));
-  return (words) => [...words.matchAll(AMOUNT)].find((x) => !there.has(digits(x[0])))?.[0].replace(/[.,]+$/, "") ?? null;
-}
 /** Finds an amount in some words that only a rival's page has, or null. */
 export function borrowed(ask: ReviewAsk, m: ReviewMaterial): (words: string) => string | null {
   const theirs = new Set((m.rivals ?? []).flatMap((r) => [...wordsOf(r).matchAll(AMOUNT)].map((x) => digits(x[0])))), mine = new Set([...heardIn(ask, m).matchAll(/\d[\d.,]*/g)].map((x) => digits(x[0])));
   return (words) => (theirs.size ? [...words.matchAll(AMOUNT)].find((x) => theirs.has(digits(x[0])) && !mine.has(digits(x[0])))?.[0].replace(/[.,]+$/, "") ?? null : null);
 }
-/** Words without the sentences in which something is wrong. */
-export const sentences = (words: string, bad: (t: string) => unknown) => (bad(words) ? words.split(/(?<=[.!?])\s+/).filter((x) => !bad(x)).join(" ") : words);
 export const BORROWED = (figure: string) => `“${figure}” stands only on a rival's page. Leave it out of your sentences. It may stand only inside the words you quote from that page.`;
 /** Words with addresses in place of the numbers of pages, which only the prompt uses. A number that the material has itself, such as the name of a product, stays. */
 export function forPeople(m: ReviewMaterial): (words: string) => string {
@@ -263,16 +230,6 @@ export function forPeople(m: ReviewMaterial): (words: string) => string {
   return (words) => swap.reduce((t, [find, name]) => t.replace(find, () => name), words);
 }
 
-const RESULT = "(?:sales|conversions?|sign-?ups?|revenue|clicks?|repl(?:y|ies)|orders?|leads|bookings?|profits?|traffic|visits|opens?|subscribers|customers|followers|views|growth|results)", FIGURE = "(\\d+(?:[.,]\\d+)?)\\s?(?:%|percent\\b|x\\b)", REST = "[^.!?\\n]";
-/** A result and a figure for it in one sentence, with a word that says it goes up. */
-const PROMISES = [`\\b(?:rais(?:e|es|ing)|increas(?:e|es|ing)|boost(?:s|ing)?|lift(?:s|ing)?|grow(?:s|ing)?|improv(?:e|es|ing)|gain(?:s|ing)?)\\b${REST}{0,40}\\b${RESULT}\\b${REST}{0,40}?${FIGURE}`, `\\b${RESULT}\\b${REST}{0,40}\\b(?:rise|rises|grow|grows|increase|increases|go up|goes up|climb|climbs|jump|jumps|improve|improves)\\b${REST}{0,30}?${FIGURE}`, `${FIGURE}\\s+(?:more|lift|increase|boost|rise|growth|higher|uplift|better)\\b${REST}{0,30}\\b${RESULT}\\b`].map((p) => new RegExp(p, "gi"));
-const TWICE = new RegExp(`\\b(?:double|triple|doubling|tripling|quadruple)\\b${REST}{0,25}\\b${RESULT}\\b`, "i");
-/** A result promised in figures, or null. A figure the material has itself is no forecast. */
-export function forecast(text: string, material = ""): string | null {
-  const has = (n: string) => new RegExp(`(?<![\\d.,])${n.replace(".", "\\.")}\\s?(?:%|percent|x)`, "i").test(material);
-  for (const find of PROMISES) for (const m of text.matchAll(find)) if (!has(m[1]!)) return m[0];
-  return TWICE.exec(text)?.[0] ?? null;
-}
 /** Why words can't be shown to anyone, for whoever wrote them, or null: a famous marketer or a forecast that the material doesn't have. */
 export function unfit(words: readonly string[], source: string): string | null {
   const all = words.join("\n"), name = famous(all, source), promise = forecast(all, source);
@@ -281,22 +238,6 @@ export function unfit(words: readonly string[], source: string): string | null {
 
 // Asking
 
-/** Asks until the answer has the right shape and nothing speaks against it, three times at most. `read` hears when it is the last time, so that it can leave out what is wrong in place of refusing all of it. */
-export async function askedOf<T, R = T>(brain: Brain, r: { model: string; job: Job; system: string; content: Block[]; schema: Schema; effort: "low" | "medium" | "high" }, read: (value: T, last: boolean) => { value: R } | { why: string }, signal: AbortSignal): Promise<R> {
-  const messages: Message[] = [{ role: "user", content: r.content as never }];
-  let limit = 8000, wrong = 0;
-  for (let n = 0; n < 2 + wrong; n++) {
-    const reply = await brain.send({ model: r.model, job: r.job, marked: true, system: [textBlock(r.system)], messages: [...messages], tools: [], schema: r.schema, effort: r.effort, maxTokens: limit }, signal);
-    if (reply.stopReason === "refusal") throw declined();
-    if (reply.stopReason === "max_tokens") { limit = 24_000; continue; }
-    let value: unknown, why: string | null;
-    try { value = JSON.parse(replyText(reply)); why = problem(value, r.schema, "answer"); } catch { why = "it isn't whole JSON."; }
-    if (why === null) { const got = read(value as T, wrong >= MOST_AGAIN); if ("value" in got) return got.value; why = got.why; }
-    if (++wrong > MOST_AGAIN) throw unreadable();
-    if (reply.content.length) messages.push({ role: "assistant", content: reply.content as never }, { role: "user", content: `That answer can't be used: ${cutUnits(why, 400)} Give the whole answer again.` });
-  }
-  throw cutOff();
-}
 
 /** What one critic says. Their points are the ones the material bears out. */
 export async function criticise(brain: Brain, model: string, ask: ReviewAsk, m: ReviewMaterial, critic: CriticId, pictures: ReadonlyMap<string, Uint8Array>, signal: AbortSignal): Promise<Take> {
@@ -378,8 +319,7 @@ export async function review(o: { brain: Brain; use: { check: string; report: st
   const takes = new Map(o.have.filter((t) => o.seats.includes(t.critic)).map((t) => [t.critic, t])), missing = o.seats.filter((c) => !takes.has(c)), failed: unknown[] = [];
   /** A critic who fails doesn't stop the others. An answer that can't be kept does: then the review is gone, and nobody should be paid for more. */
   const one = async (c: CriticId) => { let t: Take; try { t = await criticise(o.brain, o.use.check, o.ask, o.material, c, o.pictures, o.signal); } catch (e) { failed.push(e); return; } takes.set(c, t); await o.keep(t); };
-  if (missing[0]) await one(missing[0]);
-  await Promise.all(missing.slice(1).map(one));
+  await inTurn(missing, one);
   if (failed.length) throw failed[0];
   return await conclude(o.brain, o.use.report, o.ask, o.material, o.seats.map((c) => takes.get(c)!), o.signal);
 }

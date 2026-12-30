@@ -41,7 +41,7 @@ describe("the doors", () => {
       await t.mutation(i.doors.setAll, { token: boss.token, door: id, open: false }); expect(await said(t.query(i.works.list, { ...at(ann), tool: id }))).toBe(`forbidden: ${title} isn’t open for this team yet.`); expect(await said(make(t, ann, { tool: id }))).toMatch(/^forbidden/);
       for (const other of DESK) if (other.id !== id) expect(await said(t.query(i.works.list, { ...at(ann), tool: other.id }))).toBe("ok");
       await t.mutation(i.doors.setTeam, { token: boss.token, team: ann.team, door: id, open: true }); expect(await said(t.query(i.works.list, { ...at(ann), tool: id }))).toBe("ok");
-      const { all, teams } = await t.query(i.doors.list, { token: boss.token }); expect(all).toEqual({ api: false, mcp: false, critics: true, voice: true, copy: true, search: true, [id]: false }); expect(teams.map((x) => [x.name, x[id]])).toEqual([["ann@x.test", true]]);
+      const { all, teams } = await t.query(i.doors.list, { token: boss.token }); expect(all).toEqual({ api: false, mcp: false, critics: true, council: false, voice: true, copy: true, search: true, [id]: false }); expect(teams.map((x) => [x.name, x[id]])).toEqual([["ann@x.test", true]]);
       expect((await t.run((c) => c.db.query("audit").collect())).map((n) => n.what).join()).toContain(`turned ${title} on for this team`);
     }
   });

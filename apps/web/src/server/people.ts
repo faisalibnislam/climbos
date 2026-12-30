@@ -9,7 +9,7 @@ import { planFor } from "./world";
 import { FROM_NOTES, gatherEvidence, hasNotes, type Notes } from "./evidence";
 
 /** `what` groups the calls of one thing a person did, for the Spending list. */
-export type Act = { id: string; label: string; kind: "visitors" | "questions" | "translate" | "assistant" | "search" | "matching" | "rewrite" | "results" | "critics" | WorkAct };
+export type Act = { id: string; label: string; kind: "visitors" | "questions" | "translate" | "assistant" | "search" | "matching" | "rewrite" | "results" | "critics" | "council" | WorkAct };
 export const act = (kind: Act["kind"], label: string): Act => ({ id: randomUUID(), label, kind });
 /** The cloud's own address for Claude, which answers without waking the runner. Null while CLAUDE_BY=runner sends everything to the runner again. */
 export const claudeInCloud = () => (process.env.CLAUDE_BY === "runner" ? null : env("CLOUD_URL"));
