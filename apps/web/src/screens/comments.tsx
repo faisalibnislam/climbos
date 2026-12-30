@@ -345,7 +345,7 @@ function Composer({ people, send, placeholder, small, focus, initial, label = "S
 
 // The bell
 
-const NEWS: Record<"mention" | "reply" | "assigned" | "search" | "problem", string> = { mention: "mentioned you", reply: "replied", assigned: "gave you a thread", search: "", problem: "gave you a problem to fix" };
+const NEWS: Record<"mention" | "reply" | "assigned" | "search" | "problem" | "reviewed" | "point", string> = { mention: "mentioned you", reply: "replied", assigned: "gave you a thread", search: "", problem: "gave you a problem to fix", reviewed: "", point: "gave you a point to change" };
 /** In the sidebar: replies, mentions and assignments, with the number not read yet. */
 export function Bell() {
   const { team } = useApp(), router = useRouter(), { data, error } = useData("comments.inbox", { team }, 30_000), [open, setOpen] = useState(false), { busy, act } = useAct();
@@ -364,7 +364,7 @@ export function Bell() {
             <button key={n.id} type="button" onClick={() => { setOpen(false); if (!n.read) void read({ ids: [n.id] }); router.push(n.href); }} className="flex w-full items-start gap-2.5 rounded-control p-2.5 text-left hover:bg-hover">
               {n.kind === "search" ? <span className="grid size-6 shrink-0 place-items-center rounded-control bg-surface-2 text-fg-2"><Icon name="magnifying-glass" size={11} /></span> : <Avatar name={n.by.name} picture={n.by.picture} size="sm" />}
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="truncate">{n.kind === "search" ? <><span className="font-medium">{n.count === 1 ? "A new match" : `${n.count} new matches`}</span> for a kept search</> : <><span className="font-medium">{n.by.name}</span> {NEWS[n.kind]}</>}</span>
+                <span className="truncate">{n.kind === "search" ? <><span className="font-medium">{n.count === 1 ? "A new match" : `${n.count} new matches`}</span> for a kept search</> : n.kind === "reviewed" ? <span className="font-medium">Your design review is through</span> : <><span className="font-medium">{n.by.name}</span> {NEWS[n.kind]}</>}</span>
                 {n.text && <span className="line-clamp-2 text-meta text-fg-2">{n.text}</span>}
                 <span className="truncate text-caption text-fg-2">{n.review ?? called(n)} · {when(n.at)}</span>
               </span>

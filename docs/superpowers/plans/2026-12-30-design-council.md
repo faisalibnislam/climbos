@@ -76,8 +76,17 @@ type WalkAsk = { url: string; task: string; device: "desktop" | "phone"; team?: 
 type Walked = { steps: { n: number; url: string; title: string; did: string; answered: string; jpeg: string; width: number; height: number; things: Seen["things"] }[]; ended: "done" | "stopped" | "stuck" | "limit"; why: string };
 ```
 
-Two things for whoever fills `CouncilMaterial`:
+What the web server sends to the runner (apps/web/src/server/council-reader.ts, the only place that knows):
 
+```ts
+// POST /look: { url?, also?: { url; rival?: true }[], team, council: true } and for a prototype { prototype: true, device: "desktop" | "phone" } besides, opened as the Prototype test opens its link
+//   → { url, title, text, shots: { device, at: "top" | "down" | "menu", width, height, jpeg, things }[], also?: ({ asked, url, title, text, jpeg?, width?, height?, things? } | { asked, error })[] }
+// POST /walk: WalkAsk and { by: { token, act } }, the person who pays for Claude on the way and the line in Spending, as the gateway sends them to /v1/messages. Two at once for one team.
+```
+
+Three things for whoever fills `CouncilMaterial`:
+
+- `Seen.part` says which of somebody's pictures a cut one belongs to, and which stretch of it is shown (`from` and `to`, shares from the top). `seenSaid` names it: “Picture 2, part 1 of 5”.
 - Claude sees a picture at about 1,500 pixels on its longer side. One that is more than three times as tall as it is wide has to be cut into several pictures, or nobody can read it.
 - A review that follows another gives `before: councilBefore(…)` to `counsel` and to `compareCouncil`, and puts `before.closed` into `ask.closed`.
 
@@ -104,13 +113,13 @@ Two things for whoever fills `CouncilMaterial`:
 
 ### Task 3: Keeping, running, sharing
 
-**Files:** Modify `apps/cloud/convex/{schema,reviews,links,shares,folders,admin}.ts`, `table.ts`. Create `apps/web/src/server/council.ts` and tests; share code with `critics.ts` through `server/panel.ts` where both need it.
+**Files:** Modify `apps/cloud/convex/{schema,reviews,doors,links,shares,comments,ready,credits,spending}.ts`, `table.ts`. Create `apps/cloud/convex/{council,councilRules,reviewRules}.ts`, `apps/web/src/server/council{,-reader,-material}.ts`, `apps/web/src/app/api/council/**` and tests; share code with `critics.ts` through `server/panel-run.ts`, and the page of a link through `server/panel-page.ts`. (`server/panel.ts` was there already: it is the visitors' panel.)
 
-- [ ] `reviews.panel?: "council"`; lists, counts, marks, questions, sharing, deletion, spending and the weekly mail tell the two apart. Critics' lists never show council reviews and the other way round.
-- [ ] `doors.council`, for one team or all, closed until the owner opens it.
-- [ ] `council.start`, `.again`, `.answer` (ask a member), `.cost`, `.fix`; one owner for each run, each answer kept as it comes, a second try asks only who is missing; credits set aside before and settled after.
-- [ ] Pictures: up to 10, re-encoded, kept with the review, erased with it. Prototype links as the Prototype test opens them. A flow is walked on both devices at once and counts as one wait.
-- [ ] A shared council review at `/r/…` with password, last day, PDF and branding.
+- [x] `reviews.panel?: "council"`; lists, counts, marks, questions, sharing, deletion, spending and the weekly mail tell the two apart. Critics' lists never show council reviews and the other way round.
+- [x] `doors.council`, for one team or all, closed until the owner opens it.
+- [x] `council.start`, `.again`, `.ask`, `.cost`, `.fix`; one owner for each run, each answer kept as it comes, a second try asks only who is missing; credits set aside before and settled after. A run is handed from one request to the next (`/api/council/go`), since a walk alone can take four of the five minutes that one may work.
+- [x] Pictures: up to 10, re-encoded, kept with the review, erased with it. Prototype links as the Prototype test opens them. A flow is walked on both devices at once and counts as one wait.
+- [x] A shared council review at `/r/…` with password, last day, PDF and branding.
 
 ### Task 4: Screens
 
