@@ -112,7 +112,6 @@ export * from "./review-parts.ts";
 export * from "./critics-report.ts";
 export * from "./council.ts";
 export * from "./council-report.ts";
-// Named here because the page of a review (council-report.ts) had it first. This is the one that knows posts and ads.
 export { councilWhat } from "./council-parts.ts";
 // A visitor's test has a verdict too, and had the name first. The council's is CouncilVerdict here, and Verdict in "@climbos/engine/council".
 export type { Verdict } from "./versus.ts";

@@ -2,14 +2,12 @@
 // Each picture is in the page once, as a background, and is shown whole, in parts and close up from there.
 import { escapeHtml as e, plural } from "./bits.ts";
 import {
-  AGENDA, type Box, COUNCIL_NOTE, type CouncilAsk, type CouncilFate, type CouncilPoint, type CouncilReview, FATE_SAID, keptPoints, leftOutSaid, memberOf, memberShort, missingFrom, notChecked, type NumberedPoint, numberedPoints, type Pin, pinsOn, placesOfPoint, pointAt, RANK_SAID, type Seen, seenSaid, VERDICT_SAID, wholeOn, raisedToo, namedInRow,
+  AGENDA, type Box, COUNCIL_NOTE, councilWhat, type CouncilAsk, type CouncilFate, type CouncilPoint, type CouncilReview, FATE_SAID, keptPoints, leftOutSaid, memberOf, memberShort, missingFrom, notChecked, type NumberedPoint, numberedPoints, type Pin, pinsOn, placesOfPoint, pointAt, RANK_SAID, type Seen, seenSaid, VERDICT_SAID, wholeOn, raisedToo, namedInRow,
 } from "./council-parts.ts";
 import { framedPage, pageDay, pagePart as section, type PageOptions } from "./page-frame.ts";
 import { shortAddress } from "./panel-review.ts";
 
 export type CouncilOptions = PageOptions & { /** A picture's address or data: for its name, or nothing. */ picture?: (id: string) => string | undefined; /** A member's portrait, or nothing. */ face?: (member: string) => string | undefined };
-/** What was reviewed, in a few words. */
-export const councilWhat = (ask: CouncilAsk): string => (ask.kind === "page" ? "Web page" : ask.kind === "flow" ? "Flow" : ask.kind === "prototype" ? "Prototype" : { app: "App in pictures", website: "Website in pictures", logo: "Logo", brand: "Brand", other: "Pictures" }[ask.of]);
 
 // A pin is dark with a light edge and a dark one around that, and so is the frame of its spot: one of the two shows on any picture.
 const css = `.dc-pin{display:inline-grid;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;background:#161815;color:#fff!important;font:700 12px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;border:2px solid #fff;box-shadow:0 0 0 1.5px #161815,0 2px 6px #00000059;text-decoration:none}
