@@ -251,7 +251,7 @@ There is one engine, in TypeScript. Prompts, people and prices are in `packages/
 
 ## Current state
 
-- **Brand guide at `/brand`, live since 2026-12-30 (website only; to go back, redeploy 2b25a78c).** One page for designers, writers and partners: overview, voice, logo, colors, typography, visual language, motion and real examples. It's in the sitemap, and no menu or footer links to it yet.
+- **Brand guide at `/brand`, live since 2026-12-30 (website only; to go back, redeploy 2b25a78c).** One page for designers, writers and partners: overview, voice, logo, colors, typography, visual language, motion and real examples. It's in the sitemap, and the footer links to it beside About.
   - The page is `apps/web/src/app/(site)/brand/page.tsx`, its parts are in `apps/web/src/site/brand/`. Colors come from the design tokens. Sizes and wording are typed in, so check them after a redesign.
   - Two new logo animations, the signature reveal (4.7 s) and the short reveal of the mark (1.8 s; both slowed down at the owner's request, so people can follow each step), are in `reveal.tsx`, with their timing in `score.ts`. `LogoReveal` can be used elsewhere, but only this page shows it. `art.ts` holds the logo's paths, and `brand.test.tsx` fails if they stop matching the files in `public/brand`.
   - Reworked the same day for phones, with less text and more motion: about 15,000 px tall on a phone instead of 33,000. `live.tsx` holds what moves or answers a touch (the color steps, the hills, the logo sizes), `brand.css` how it moves. The climb under Visual language is the home page's own `Hero` with `loop`, which walks slower, lets one visitor arrive at a time and starts again, loaded only when someone comes near it. Each picture has a small file for phones (`-s.webp`); make those again too.
@@ -393,7 +393,6 @@ To bring email verification back, revert the commit that removed it.
 
 ## Next steps
 
-- Decide whether the footer links to `/brand`. Today nothing on the site does.
 - Fix the home page for people who ask for less motion. In `apps/web/src/site/home/home.css` a copy of the `.turn` rules ended up inside the last `prefers-reduced-motion` rule, so `.sprout`, `.type`, `.knob` and `.person` run a 6-second animation there instead of standing still. Seen on climbos.app on 2026-12-30.
 - Settle what the brand guide couldn't: no written rule for clear space or a smallest logo size; the mark's corners are 22% in the logo and 12.5% in `climbos-mark.svg`; the one-color logo isn't used anywhere; `DESIGN.md` still has an old amber, JetBrains Mono and a rule against large lime areas.
 - Task 7 of the [branding plan](docs/superpowers/plans/2026-12-29-branding.md), and the font files.
@@ -466,6 +465,7 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-30: The footer links to the brand guide.
 - 2026-12-30: A brand guide at `/brand`, with two logo animations drawn from the logo's own paths. See Current state.
 - 2026-12-30 (not live): Fixes from the final review of the branding work: a drawing can't bring in another file, the password page wears the team's whole look, a branded search check never says climbOS, the first slide stays clear of a banner, a combined report has the team's icon, preview bots may open shared links (`robots.ts`). Fonts are in: 32 families, Poppins in two files. **Release the website right after the backend**: in between, audit emails of teams with their own report address link to a page the old website doesn't have.
 - 2026-12-30 (not live): Settings > Branding sets a team's whole look: logos on light and dark, fonts, colors, corners, the words of the four emails, what a report adds, and the addresses of reports and emails. A preview beside it shows every change before it is saved, as an email, a shared report or a PDF, wide or narrow, light or dark. A logo for dark backgrounds now counts as a look of its own, or it would never show. `teams.setBranding` takes one field at a time. Deploy the backend before the website.

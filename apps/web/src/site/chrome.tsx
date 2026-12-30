@@ -107,7 +107,7 @@ export function Footer({ api, arrived }: { api: boolean; arrived: Path[] }) {
         </nav>
         <div className="mt-16 flex flex-wrap items-end justify-between gap-x-10 gap-y-6 border-t border-line-2 pt-8">
           <div><Logo size={22} /><p className="mt-3 text-ui text-fg-2">Space Cherries LLC, 5242 Elbetee Lane, Alexandria, VA 22312, United States</p></div>
-          <ul className="flex gap-6 text-ui">{pick("/about", "/terms", "/privacy").map((i) => <li key={i.path}><Link href={i.path} className={link}>{i.name}</Link></li>)}</ul>
+          <ul className="flex gap-6 text-ui">{pick("/about", "/brand", "/terms", "/privacy").map((i) => <li key={i.path}><Link href={i.path} className={link}>{i.name}</Link></li>)}</ul>
         </div>
       </div>
     </footer>
