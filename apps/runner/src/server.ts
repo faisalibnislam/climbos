@@ -8,7 +8,7 @@ import { carryOn, reportError, startErrors } from "@climbos/errors/node";
 import { chromium } from "playwright";
 import { browserEnv, Shared } from "./browser.ts";
 import { Crew } from "./crew.ts";
-import { send, type Gateway } from "./gateway.ts";
+import { send, type Gateway, type Payer } from "./gateway.ts";
 import { LookError, Looks, type Also, type Reader } from "./look.ts";
 import { startProxy, type Reach } from "./net.ts";
 import { doors, LOOKS, stoodStill } from "./doors.ts";
@@ -79,14 +79,16 @@ async function slowly(res: ServerResponse, beat: number, work: Promise<unknown>)
 
 /** The longest task a guide is given, in letters. */
 const MOST_TASK = 500;
-/** What a walk is asked for. The web server has checked the person and the address, and this only that it can be read. */
-function walkOf(raw: string): WalkAsk {
-  let a: Partial<Record<keyof WalkAsk, unknown>> | null;
+/** What a walk is asked for, and who pays for its guide: the same as with /v1/messages, though in the body, since the header says there that it is the web server. The web server has checked the person and the address, and this only that it can be read. */
+function walkOf(raw: string): { ask: WalkAsk; by: Payer } {
+  let a: Partial<Record<keyof WalkAsk | "by", unknown>> | null;
   try { a = JSON.parse(raw) as typeof a; } catch { throw new Bad(400, "invalid", "That request can’t be read."); }
   const task = typeof a?.task === "string" ? a.task.toWellFormed().trim() : "";
   if (!a || (a.device !== "desktop" && a.device !== "phone")) throw new Bad(400, "invalid", "That request can’t be read.");
   if (!task || task.length > MOST_TASK) throw new Bad(400, "invalid", task ? `Keep the task under ${MOST_TASK} characters.` : "Say what the walk should do.");
-  return { url: String(a.url ?? ""), task, device: a.device, ...(typeof a.team === "string" && a.team ? { team: a.team.slice(0, 200) } : {}), ...(typeof a.model === "string" ? { model: a.model.slice(0, 80) } : {}) };
+  const { token, act } = (a.by && typeof a.by === "object" ? a.by : {}) as { token?: unknown; act?: unknown }, team = typeof a.team === "string" ? a.team.slice(0, 200) : "";
+  const { by } = payerOf((name) => (name === "authorization" ? (typeof token === "string" ? `Bearer ${token}` : null) : name === "x-climbos-team" ? team : name === "x-climbos-act" && act ? encodeURIComponent(JSON.stringify(act).toWellFormed()) : null));
+  return { by, ask: { url: String(a.url ?? ""), task, device: a.device, ...(team ? { team } : {}), ...(typeof a.model === "string" ? { model: a.model.slice(0, 80) } : {}) } };
 }
 export function serve(g: Gateway, worker: { readonly busy: number } | null, secret: string, port: number, windows: Windows | null = null, sleep: { rest: Rest; /** What the cloud signs its wake-up calls with. */ secret: string } | null = null, /** Reads pages for the marketing critics, briefs, Search check and the Design council, and walks through them for the last. */ looks: PageReader | null = null, beat = BEAT): Promise<http.Server> {
   const ours = (req: IncomingMessage, by = secret) => { if (!same(/^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1] ?? "", by)) throw new Bad(401, "forbidden", "No."); };
@@ -133,9 +135,8 @@ export function serve(g: Gateway, worker: { readonly busy: number } | null, secr
       }
       if (req.method === "POST" && path === "/walk" && looks) {
         ours(req);
-        const ask = walkOf(await read(req, 30_000)), had = (name: string) => req.headers[name] as string | undefined;
-        // Claude is paid for as it is with /v1/messages: by the person the web server asks for, in their team's name. Their token comes in a header of its own, since the usual one says that it is the web server.
-        const { by } = payerOf((name) => (name === "authorization" ? `Bearer ${had("x-climbos-token") ?? ""}` : name === "x-climbos-team" ? ask.team : name === "x-climbos-run" ? null : had(name))), gone = new AbortController();
+        // Who pays stays here. The process that walks isn't told.
+        const { ask, by } = walkOf(await read(req, 30_000)), gone = new AbortController();
         const brain: Brain = { async send(request, signal) { const { reader, charge } = await send(g, request, by, null, signal); return { ...reader.reply, ...(charge ? { cost: charge.charged / 1e6 } : {}) }; } };
         res.on("close", () => { if (!res.writableEnded) gone.abort(new Error("Whoever asked has gone.")); });
         return await slowly(res, beat, looks.walk(ask, ask.team ? { team: ask.team } : {}, brain, gone.signal).catch((e: unknown) => {

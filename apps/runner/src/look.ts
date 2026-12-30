@@ -16,7 +16,7 @@ import type { Signer } from "./sign.ts";
 import { pictureSizeOf, thingsOn } from "./things.ts";
 import { GUIDE, outsideOf, walk } from "./walk.ts";
 
-/** What the Design council gets with each picture: its size in its own pixels, and what stands on it. */
+/** What the Design council gets with each picture: its size in the page’s own pixels, and what stands on it. */
 type Measured = { width: number; height: number; things: Thing[] };
 export type PageSeen = { url: string; title: string; text: string; shots: ({ id: string; device: "desktop" | "phone"; at: "top" | "down" | "menu"; /** Base64. */ jpeg: string } & Partial<Measured>)[] };
 export class LookError extends Error { constructor(readonly code: LookCode, message: string) { super(message); } }

@@ -23,9 +23,9 @@ let web: Awaited<ReturnType<typeof server>>, claude: Awaited<ReturnType<typeof s
 /** `told` is all that a process is told once it runs. */
 const children: ChildProcess[] = [], told: string[] = [];
 const until = async (is: () => boolean, seconds = 20) => { for (const end = Date.now() + seconds * 1000; !is();) { if (Date.now() > end) throw new Error("Waited too long"); await new Promise((go) => setTimeout(go, 20)); } };
-const HEAD = { authorization: "Bearer render", "x-climbos-token": "person", "x-climbos-act": encodeURIComponent(JSON.stringify({ id: "review:1", label: "Walked a flow", kind: "critics" })) };
+const HEAD = { authorization: "Bearer render" }, BY = { token: "person", act: { id: "review:1", label: "Walked a flow", kind: "council" } };
 const at = (path: string) => `http://127.0.0.1:${(api.address() as AddressInfo).port}${path}`;
-const ask = async (body: Any, headers: Any = HEAD) => { const r = await fetch(at("/walk"), { method: "POST", headers, body: JSON.stringify(body) }); return { status: r.status, body: (await r.json()) as Any }; };
+const ask = async (body: Any, headers: Any = HEAD) => { const r = await fetch(at("/walk"), { method: "POST", headers, body: JSON.stringify({ by: BY, ...body }) }); return { status: r.status, body: (await r.json()) as Any }; };
 const reads = (o: Any = {}) => new Reads({ reach: { allowPrivate: true }, start: (mark: string) => { const c = start(mark, ["--import", "tsx"], readerEnv()); const send = c.send.bind(c) as (m: unknown, done?: () => void) => boolean; c.send = ((m: unknown, done?: () => void) => { told.push(JSON.stringify(m)); return send(m, done); }) as never; children.push(c); return c; }, ...o });
 beforeAll(async () => {
   web = await server((r) => ({ body: `<!DOCTYPE html><title>${r.path}</title><h1>At ${r.path}</h1><a href="/two" style="position:absolute;left:20px;top:200px;width:200px;height:40px">Go on</a>` }));
@@ -42,20 +42,24 @@ test("the web server gets a walk, each question is paid for by the person it ask
   expect(body.error).toBeUndefined(); expect(status).toBe(200); expect(Object.keys(body).sort()).toEqual(["ended", "steps", "used", "why"]);
   expect(body).toMatchObject({ ended: "done", why: "It is there.", used: { requests: 2, input: 2000, output: 100, charged: 400 } }); expect(body.steps.map((s: Any) => [s.n, s.did, s.answered])).toEqual([[1, expect.stringMatching(/^Opened 127.0.0.1/), "The page “/one” opened."], [2, "Pressed “Go on”", "The page “/two” opened."]]);
   expect(Object.keys(body.steps[0]).sort()).toEqual(["answered", "did", "height", "jpeg", "n", "things", "title", "url", "width"]);
-  const held = books.filter((b) => b.fn === "credits.reserve"); expect(held).toHaveLength(2); for (const b of held) expect(b.a).toMatchObject({ by: { token: "person", team: "t1", act: { id: "review:1", kind: "critics" } }, run: null, model: GUIDE, job: "visitors" }); expect(books.filter((b) => b.fn === "credits.settle")).toHaveLength(2);
-  expect(children).toHaveLength(1); await until(() => children[0]!.exitCode === 0); expect(doors.inside).toBe(0); expect(told.length).toBeGreaterThan(2); expect(told.join() + JSON.stringify(children[0]!.spawnargs)).not.toMatch(/person|review:1|"k"/);
+  const held = books.filter((b) => b.fn === "credits.reserve"); expect(held).toHaveLength(2); for (const b of held) expect(b.a).toMatchObject({ by: { token: "person", team: "t1", act: { id: "review:1", kind: "council", label: "Walked a flow" } }, run: null, model: GUIDE, job: "visitors" }); expect(books.filter((b) => b.fn === "credits.settle")).toHaveLength(2);
+  expect(children).toHaveLength(1); await until(() => children[0]!.exitCode === 0); expect(doors.inside).toBe(0); expect(told.length).toBeGreaterThan(2); expect(told.join() + JSON.stringify(children[0]!.spawnargs)).not.toMatch(/person|review:1|"k"/); expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("person");
 }, 90_000);
 test("only the web server may ask, for a person who can pay, and with a task on a device", async () => {
   const good = { url: `${web.base}/one`, task: "Find page two", device: "phone", team: "t1" };
-  expect((await ask(good, { ...HEAD, authorization: "Bearer person" })).status).toBe(401); const { "x-climbos-token": _, ...nobody } = HEAD; expect(await ask(good, nobody)).toMatchObject({ status: 401, body: { error: { code: "signed_out" } } }); expect((await ask({ ...good, team: undefined })).status).toBe(401);
+  expect((await ask(good, { ...HEAD, authorization: "Bearer person" })).status).toBe(401); for (const by of [undefined, {}, { token: 7 }, { token: "" }, "person"]) expect(await ask({ ...good, by })).toMatchObject({ status: 401, body: { error: { code: "signed_out" } } }); expect((await ask({ ...good, team: undefined })).status).toBe(401);
   for (const bad of [{ task: "" }, { task: "x".repeat(501) }, { device: "tv" }, { url: "nothing at all" }]) expect(await ask({ ...good, ...bad })).toMatchObject({ status: 400, body: { error: { code: "invalid" } } });
   expect(children).toHaveLength(0);
 }, 30_000);
 test("a team without credit is told so, in the words and with the code it knows", async () => {
   ok = { ok: false, reason: "credit" }; expect(await ask({ url: `${web.base}/one`, task: "Find page two", device: "desktop", team: "t1" })).toEqual({ status: 402, body: { error: { code: "credit", message: "The team doesn’t have enough credits left." } } });
 }, 60_000);
+test("credit that runs out on the way ends the walk there", async () => {
+  const before = claude.requests.length; books = new Proxy(books, { set: (all, k, v) => { if (v?.fn === "credits.settle") ok = { ok: false, reason: "credit" }; return Reflect.set(all, k, v); } });
+  expect(await ask({ url: `${web.base}/one`, task: "Find page two", device: "desktop", team: "t1" })).toMatchObject({ status: 402, body: { error: { code: "credit" } } }); expect(claude.requests.length).toBe(before + 1);
+}, 60_000);
 test("when the web server hangs up, the process and what was being asked end at once", async () => {
-  hold = 20_000; const before = claude.requests.length, req = http.request(at("/walk"), { method: "POST", headers: HEAD }); req.on("error", () => {}); req.end(JSON.stringify({ url: `${web.base}/one`, task: "Find page two", device: "desktop", team: "t1" }));
+  hold = 20_000; const before = claude.requests.length, req = http.request(at("/walk"), { method: "POST", headers: HEAD }); req.on("error", () => {}); req.end(JSON.stringify({ url: `${web.base}/one`, task: "Find page two", device: "desktop", team: "t1", by: BY }));
   await until(() => claude.requests.length > before); const began = Date.now(); req.destroy();
   await until(() => children[0]!.signalCode === "SIGKILL"); await until(() => books.some((b) => b.fn === "credits.settle")); expect(Date.now() - began).toBeLessThan(5000); expect(doors.inside).toBe(0);
 }, 60_000);

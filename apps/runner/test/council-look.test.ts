@@ -45,7 +45,7 @@ afterAll(async () => { api.close(); await proxy.close(); web.close(); });
 test("the council gets the menu open, on a computer and a phone, and the size of every picture", async () => {
   const shots = await look("/page");
   expect(shots.map((s) => [s.id, s.device, s.at])).toEqual([["S1", "desktop", "top"], ["S2", "desktop", "down"], ["S3", "desktop", "down"], ["S4", "desktop", "menu"], ["S5", "phone", "top"], ["S6", "phone", "down"], ["S7", "phone", "menu"]]);
-  for (const s of shots) { const real = await sharp(Buffer.from(s.jpeg, "base64")).metadata(); expect([s.width, s.height]).toEqual([real.width, real.height]); }
+  for (const s of shots) { const real = await sharp(Buffer.from(s.jpeg, "base64")).metadata(); expect([s.width, s.height]).toEqual(s.device === "phone" ? [390, 844] : [1280, 800]); expect(real.width! / s.width).toBe(s.device === "phone" ? 1.5 : 1); }
   for (const n of [3, 6]) expect(shots[n]!.things!.filter((t) => t.kind === "link").map((t) => t.text)).toEqual(expect.arrayContaining(["Women", "Men", "Sale"]));
   expect(shots[0]!.things!.some((t) => t.text === "Women")).toBe(false);
 }, 90_000);

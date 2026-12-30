@@ -1,6 +1,6 @@
 // What stands on the screen a picture was just taken of, for the Design council: words, buttons, links, fields and pictures, each with its place in the picture. Their letters are measured in the page, and the contrast in a second picture without the letters, as craft.ts does it.
 // A page can change what the scripts here bring back, so nothing of it is taken as it comes. What can't be measured for sure is left out.
-import { craftScripts, cutUnits, MOST_THINGS, THING_LETTERS, viewport, imageScale, type Thing } from "@climbos/engine";
+import { craftScripts, cutUnits, MOST_THINGS, THING_LETTERS, viewport, type Thing } from "@climbos/engine";
 import sharp from "sharp";
 import { FADES, type CloudBrowser } from "./browser.ts";
 import { lum } from "./craft.ts";
@@ -64,8 +64,8 @@ function contrastOf({ at: [x, y, w, h], c, a }: NonNullable<Raw["ink"]>, { data,
 }
 /** What is kept when there is more than one picture may have: what can be pressed or filled in, then pictures, then words by the size of their letters. */
 const weight = (t: Raw) => (t.kind === "text" ? (t.size ?? 0) : t.kind === "image" ? 2000 : 3000);
-/** The size of a picture of this browser's, in its own pixels. */
-export const pictureSizeOf = (b: Pick<CloudBrowser, "device">) => { const { width, height } = viewport(b.device), scale = imageScale(b.device); return { width: Math.round(width * scale), height: Math.round(height * scale) }; };
+/** The size of a picture of this browser's in the page's own pixels, so that a box times it is the size of what people tap. A phone's picture has more pixels than that. */
+export const pictureSizeOf = (b: Pick<CloudBrowser, "device">) => viewport(b.device);
 /** What stands on the screen now. Call it right after its picture was taken. */
 export async function thingsOn(b: CloudBrowser): Promise<Thing[]> {
   const first = read(await b.run<unknown>(THINGS)), { width, height } = viewport(b.device), share = (n: number, of: number) => Math.round(Math.min(1, Math.max(0, n / of)) * 1e4) / 1e4;

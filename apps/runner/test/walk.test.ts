@@ -84,13 +84,13 @@ test("it walks through the shop to the last step before paying, with a picture, 
   // A price inside a component is there too.
   expect(got.steps[4]!.things).toContainEqual(expect.objectContaining({ text: "$24", kind: "text" }));
   expect(got.steps.at(-1)).toMatchObject({ did: "Typed “sam.reed@example.com” into “Email”" });
-  for (const s of got.steps) { const real = await sharp(Buffer.from(s.jpeg, "base64")).metadata(); expect([s.width, s.height]).toEqual([real.width, real.height]); expect(s.things.length).toBeGreaterThan(0); }
+  for (const s of got.steps) { const real = await sharp(Buffer.from(s.jpeg, "base64")).metadata(); expect([s.width, s.height]).toEqual([1280, 800]); expect(real.width).toBe(1280); expect(s.things.length).toBeGreaterThan(0); }
   expect(got.used).toEqual({ requests: 8, input: 8000, output: 800, cacheRead: 80, cacheWrite: 8, charged: 1600 });
   const first = JSON.stringify(asked[0]!.messages[0]); expect(first).toContain("Buy a tall mug"); expect(asked[0]!.model).toBe("claude-haiku-5-5"); expect(asked[0]!.job).toBe("visitors");
 }, 120_000);
 test("on a phone it is a phone’s page, and it can say that the task is done", async () => {
   const got = await walk("/delivery", [press("#abroad + p + p a"), DONE], { device: "phone", model: "claude-sonnet-5-6" });
-  expect(got).toMatchObject({ ended: "done" }); expect([got.steps[0]!.width, got.steps[0]!.height]).toEqual([585, 1266]); expect(got.steps.at(-1)!.title).toBe("Tall mug"); expect(asked[0]!.model).toBe("claude-sonnet-5-6"); expect(got.steps.at(-1)!.did).toBe("Pressed “Read more”");
+  expect(got).toMatchObject({ ended: "done" }); expect([got.steps[0]!.width, got.steps[0]!.height]).toEqual([390, 844]); expect(got.steps.at(-1)!.title).toBe("Tall mug"); expect(asked[0]!.model).toBe("claude-sonnet-5-6"); expect(got.steps.at(-1)!.did).toBe("Pressed “Read more”");
 }, 90_000);
 test("it stops at a sign-up and a sign-in, in any language, and nothing it typed goes anywhere", async () => {
   const got = await walk("/join", [type("#name", "Sunny Sam"), type("#pass", "made-up-1234"), press("#join")]);
