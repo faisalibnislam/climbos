@@ -73,13 +73,15 @@ export const modelUse = v.object({
 
 /** What the marketing critics are asked about. */
 export const reviewKind = v.union(v.literal("page"), v.literal("text"), v.literal("question"), v.literal("picture"));
+/** What the Design council looks at (packages/engine/src/council-parts.ts). */
+export const councilKind = v.union(v.literal("page"), v.literal("flow"), v.literal("pictures"), v.literal("prototype"));
 
 /** The desk tools, which share the table `works` (packages/engine/src/desk-parts.ts). */
 export const workTool = v.union(v.literal("voice"), v.literal("copy"), v.literal("search"));
 /** What waits for a chat app: a desk tool's result or a review by its id, the brief of a project by its host, or a question to a critic by its review and its own id. */
 export const heldBy = v.object({ what: v.union(v.literal("work"), v.literal("brief"), v.literal("review"), v.literal("asked")), id: v.string() });
 /** A switch for each thing a team can be let in to, or kept out of. */
-const doorSwitches = v.object({ api: v.optional(v.boolean()), mcp: v.optional(v.boolean()), critics: v.optional(v.boolean()), voice: v.optional(v.boolean()), copy: v.optional(v.boolean()), search: v.optional(v.boolean()) });
+const doorSwitches = v.object({ api: v.optional(v.boolean()), mcp: v.optional(v.boolean()), critics: v.optional(v.boolean()), council: v.optional(v.boolean()), voice: v.optional(v.boolean()), copy: v.optional(v.boolean()), search: v.optional(v.boolean()) });
 
 export default defineSchema({
   /** climbOS's own choices, which staff make. One row. */
@@ -103,7 +105,7 @@ export default defineSchema({
     openSignUp: v.optional(v.boolean()),
     /** The last warning about the month's limit: how much of it was left, in percent. */
     warned: v.optional(v.object({ month: v.string(), left: v.number() })),
-    /** Whether every team may use the API, the MCP server, the marketing critics and each desk tool. Off, only teams with access of their own can. */
+    /** Whether every team may use the API, the MCP server, the marketing critics, the Design council and each desk tool. Off, only teams with access of their own can. */
     doors: v.optional(doorSwitches),
     by: v.id("users"), updatedAt: v.number(),
   }),
@@ -258,7 +260,7 @@ export default defineSchema({
     // One for each file of a team's branding, for the round that deletes files nothing names.
     .index("by_wide_dark", ["branding.pictures.wideDark"]).index("by_square", ["branding.pictures.square"]).index("by_square_dark", ["branding.pictures.squareDark"]).index("by_banner", ["branding.pictures.banner"]).index("by_icon", ["branding.pictures.icon"]).index("by_preview", ["branding.pictures.preview"])
     .index("by_heading_font", ["branding.fonts.heading.file"]).index("by_text_font", ["branding.fonts.text.file"])
-    .index("by_owner", ["owner"]).index("by_topup", ["topUp.on"]).index("by_api", ["doors.api"]).index("by_mcp", ["doors.mcp"]).index("by_critics", ["doors.critics"]).index("by_voice", ["doors.voice"]).index("by_copy", ["doors.copy"]).index("by_search", ["doors.search"]).index("by_domain", ["domain.host"]).index("by_sender", ["sender.domain", "sender.state"]).index("by_sender_state", ["sender.state"]).index("by_deleted", ["deletedAt"])
+    .index("by_owner", ["owner"]).index("by_topup", ["topUp.on"]).index("by_api", ["doors.api"]).index("by_mcp", ["doors.mcp"]).index("by_critics", ["doors.critics"]).index("by_council", ["doors.council"]).index("by_voice", ["doors.voice"]).index("by_copy", ["doors.copy"]).index("by_search", ["doors.search"]).index("by_domain", ["domain.host"]).index("by_sender", ["sender.domain", "sender.state"]).index("by_sender_state", ["sender.state"]).index("by_deleted", ["deletedAt"])
     .searchIndex("by_name", { searchField: "name" }),
 
   members: defineTable({
@@ -595,19 +597,20 @@ export default defineSchema({
   fixes: defineTable({ run: v.id("runs"), finding: v.string(), tracker: v.id("trackers"), kind: trackerKind, /** Empty until the tracker has answered. */ name: v.string(), url: v.string(), by: v.optional(v.id("users")), at: v.number() })
     .index("by_run", ["run", "finding"]),
 
-  /** Reviews by the marketing critics. A row for lists; what was asked and answered is in `reviewParts`, the screens of a page in `reviewShots`: S1 and so on are the owner's, R1 to R3 the rivals', and U1 to U4 pictures as they were sent, before the critics' own were drawn. */
+  /** Reviews by the marketing critics, and with `panel` those by the Design council (council.ts), which the critics' functions never show. A row for lists; what was asked and answered is in `reviewParts`, the screens of a page in `reviewShots`: S1 and so on are the owner's, R1 to R3 the rivals', and U1 to U4 pictures as they were sent, before the critics' own were drawn. */
   reviews: defineTable({
-    team: v.id("teams"), uuid: v.string(), title: v.string(), kind: reviewKind, /** The project it belongs to, if any. */ host: v.optional(v.string()), seats: v.array(v.string()),
+    team: v.id("teams"), uuid: v.string(), title: v.string(), kind: v.union(...reviewKind.members, ...councilKind.members), /** Missing for one by the critics. */ panel: v.optional(v.literal("council")), /** The project it belongs to, if any. */ host: v.optional(v.string()), seats: v.array(v.string()),
     status: v.union(v.literal("new"), v.literal("working"), v.literal("done"), v.literal("stopped")), /** Who runs it now, and until when nobody else may. */ hold: v.optional(v.object({ id: v.string(), until: v.number() })), error: v.optional(v.string()),
     answered: v.number(), /** What to do first, for the list. */ first: v.optional(v.string()), /** Nobody when an API key made it. */ by: v.optional(v.id("users")), createdAt: v.number(), doneAt: v.optional(v.number()), /** Its link, while it is shared, and since when. */ share: v.optional(v.string()), sharedAt: v.optional(v.number()), access: v.optional(linkAccess),
     /** The chat app that does it now or did it last, and its job (chatHeld.ts), as with works. */ chat: v.optional(v.string()), job: v.optional(v.string()), /** Everybody whose AI had a part in it, "climbOS" for its own Claude, once a chat app is one of them. */ made: v.optional(v.array(v.string())),
     /** Parts that come after the advice and aren't there yet. The review is done without them, and only these are asked for once more. */ left: v.optional(v.array(v.string())),
     /** How many changes it asks for and how many are settled. Missing in reviews from before marks, until the first one. */ points: v.optional(v.object({ of: v.number(), done: v.number(), later: v.number(), no: v.number() })),
     /** Critics of the team's own who sit, as they are called in this review. The rest of them stands with what was asked. */ own: v.optional(v.array(v.object({ id: v.string(), name: v.string(), title: v.string(), color: v.number() }))),
-  }).index("by_uuid", ["uuid"]).index("by_team", ["team", "createdAt"]).index("by_site", ["team", "host", "createdAt"]).index("by_share", ["share"]).index("by_site_done", ["team", "host", "doneAt"]).index("by_site_by", ["team", "host", "by"]).index("by_team_share", ["team", "share"]),
-  /** "ask", "material", "take:<critic>", "advice", "before" (what it knows of the review it follows), "compared", "reply:<which disagreement>:<critic>", "marks", "questions" and "useful" (who found which point useful), each as JSON. */
+    /** Of the council alone: its verdict, for the list; whether it ends with those who answered; and when somebody last set it going. */ verdict: v.optional(v.string()), without: v.optional(v.boolean()), began: v.optional(v.number()),
+  }).index("by_uuid", ["uuid"]).index("by_team", ["team", "createdAt"]).index("by_panel", ["team", "panel", "createdAt"]).index("by_panel_site", ["team", "panel", "host", "createdAt"]).index("by_site", ["team", "host", "createdAt"]).index("by_share", ["share"]).index("by_site_done", ["team", "panel", "host", "doneAt"]).index("by_site_by", ["team", "host", "by"]).index("by_panel_by", ["team", "panel", "host", "by"]).index("by_team_share", ["team", "share"]),
+  /** "ask", "material", "take:<critic>", "advice", "before" (what it knows of the review it follows), "compared", "reply:<which disagreement>:<critic>", "marks", "questions" and "useful" (who found which point useful), each as JSON. The council has "clash", "reply:<member>", "owners" and, while a flow is walked, "walk:<device>" besides. */
   reviewParts: defineTable({ review: v.id("reviews"), key: v.string(), body: v.string() }).index("by_review", ["review", "key"]),
-  reviewShots: defineTable({ review: v.id("reviews"), name: v.string(), file: v.id("_storage") }).index("by_review", ["review"]).index("by_file", ["file"]),
+  reviewShots: defineTable({ review: v.id("reviews"), name: v.string(), file: v.id("_storage"), /** What stands on it and was measured there, as JSON. Only the council's, and only whoever asks the members reads it. */ things: v.optional(v.string()) }).index("by_review", ["review"]).index("by_name", ["review", "name"]).index("by_file", ["file"]),
 
   /** Critics that a team made. A review takes a copy, so changing or deleting one changes no review. */
   ownCritics: defineTable({ team: v.id("teams"), key: v.string(), name: v.string(), title: v.string(), lens: v.string(), asks: v.array(v.string()), holds: v.string(), color: v.number(), by: v.optional(v.id("users")), createdAt: v.number(), updatedAt: v.number() }).index("by_team", ["team", "key"]),
@@ -736,10 +739,10 @@ export default defineSchema({
   }).index("by_thread", ["thread", "createdAt"]).index("by_run", ["run", "createdAt"]).index("by_review", ["review", "createdAt"]),
   /** The bell: replies, mentions and assignments for one person in one team. */
   notifications: defineTable({
-    user: v.id("users"), team: v.id("teams"), kind: v.union(v.literal("mention"), v.literal("reply"), v.literal("assigned"), /** A kept search found something new. */ v.literal("search"), v.literal("problem")),
-    /** Missing for news about a kept search or a problem. A "problem" one names the problem's key instead. */ thread: v.optional(v.id("threads")), problem: v.optional(v.string()), run: v.optional(v.id("runs")), review: v.optional(v.id("reviews")), by: v.id("users"), at: v.number(), readAt: v.optional(v.number()),
+    user: v.id("users"), team: v.id("teams"), kind: v.union(v.literal("mention"), v.literal("reply"), v.literal("assigned"), /** A kept search found something new. */ v.literal("search"), v.literal("problem"), /** A design review is through, or a point of one was given to this person. */ v.literal("reviewed"), v.literal("point")),
+    /** Missing for news about a kept search, a problem or a design review. A "problem" one names the problem's key instead, and a "point" one the point. */ thread: v.optional(v.id("threads")), problem: v.optional(v.string()), run: v.optional(v.id("runs")), review: v.optional(v.id("reviews")), by: v.id("users"), at: v.number(), readAt: v.optional(v.number()),
     search: v.optional(v.id("savedSearches")), /** How many new matches. */ count: v.optional(v.number()),
-  }).index("by_user", ["user", "team", "at"]).index("by_unread", ["user", "team", "readAt"]).index("by_thread", ["thread"]).index("by_run", ["run"]),
+  }).index("by_user", ["user", "team", "at"]).index("by_unread", ["user", "team", "readAt"]).index("by_thread", ["thread"]).index("by_run", ["run"]).index("by_review", ["review"]),
 
   /**
    * AI work a chat app does on the person's own plan through the Mac app's local MCP server: writing visitors, questions,

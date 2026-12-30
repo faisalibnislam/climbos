@@ -20,8 +20,8 @@ const KEPT = DAY;
 
 type Row = Doc<"shares"> | Doc<"portals"> | Doc<"reviews"> | Doc<"works">;
 const teamArg = v.union(v.id("teams"), v.null());
-const which = { token: v.string(), team: teamArg, kind: v.union(v.literal("report"), v.literal("study"), v.literal("review"), v.literal("work"), v.literal("folder")), /** The uuid of the test, study, review or result, or the folder's id. */ id: v.string() };
-type Which = { token: string; team: Id<"teams"> | null; kind: "report" | "study" | "review" | "work" | "folder"; id: string };
+const which = { token: v.string(), team: teamArg, kind: v.union(v.literal("report"), v.literal("study"), v.literal("review"), /** A review by the Design council. */ v.literal("council"), v.literal("work"), v.literal("folder")), /** The uuid of the test, study, review or result, or the folder's id. */ id: v.string() };
+type Which = { token: string; team: Id<"teams"> | null; kind: "report" | "study" | "review" | "council" | "work" | "folder"; id: string };
 
 /** The link of one of the team's things, for someone who may share it: whoever may turn a link off may also change who gets in. */
 async function mine(ctx: QueryCtx | MutationCtx, a: Which): Promise<Row> {
@@ -30,7 +30,7 @@ async function mine(ctx: QueryCtx | MutationCtx, a: Which): Promise<Row> {
     const { team } = await member(ctx, a.token, a.team, "member"), f = await portals.folderIn(ctx, team._id, a.id);
     return (await ctx.db.query("portals").withIndex("by_folder", (q) => q.eq("folder", f._id)).first()) ?? fail("not_found", "Turn the client page on first.");
   }
-  if (a.kind === "review") { const { r } = await reviews.owned(ctx, { ...a, uuid: a.id }, "viewer", "runs:write"); return r.share ? r : fail("not_found", "Share the review first."); }
+  if (a.kind === "review" || a.kind === "council") { const { r } = await reviews.owned(ctx, { ...a, uuid: a.id }, "viewer", "runs:write", a.kind === "council" ? "council" : "critics"); return r.share ? r : fail("not_found", "Share the review first."); }
   if (a.kind === "work") { const { w } = await works.owned(ctx, { ...a, uuid: a.id }, "viewer", "runs:write"); return w.share ? w : fail("not_found", "Share it first."); }
   const { team } = await caller(ctx, a.token, a.team, "runs:write", "viewer");
   if (a.kind === "study") return (await ctx.db.query("shares").withIndex("by_study", (q) => q.eq("study", a.id)).take(20)).find((s) => s.team === team._id) ?? fail("not_found", "Share the report first.");
