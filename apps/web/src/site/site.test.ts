@@ -51,6 +51,19 @@ describe("public pages", () => {
     for (const [file, text] of source) for (const [, to] of text.matchAll(/(?:href=|href: |path: |, )"(\/[a-z][^"#?]*)/g)) if (!to!.startsWith("/site/")) { seen++; expect(paths.has(to!) || to!.startsWith("/app/") || to!.startsWith("/.well-known"), `${file} links to ${to}`).toBe(true); }
     expect(seen).toBeGreaterThan(40);
   });
+  it("starts nothing for people who ask for less motion", () => {
+    // Whatever a stylesheet says for them may stop or fade things, and never sets one moving.
+    for (const file of ["src/site/home/home.css", "src/site/brand/brand.css", "src/site/mock/mock.css"]) {
+      const css = readFileSync(join(web, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+      for (const { index } of css.matchAll(/@media \(prefers-reduced-motion: reduce\) \{/g)) {
+        let depth = 1, end = css.indexOf("{", index) + 1; const from = end;
+        while (depth) depth += css[end] === "{" ? 1 : css[end] === "}" ? -1 : 0, end++;
+        const rules = css.slice(from, end - 1);
+        expect(rules, file).not.toMatch(/@keyframes/);
+        for (const [, how] of rules.matchAll(/animation:\s*([^;}]+)/g)) expect(how!.trim(), file).toBe("none");
+      }
+    }
+  });
   it("names every type of test the app has, and no other", () => {
     expect(everything().flatMap((g) => g.types.map(([n]) => n)).sort()).toEqual(TYPES.map((t) => t.title).sort());
   });

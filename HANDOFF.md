@@ -393,7 +393,6 @@ To bring email verification back, revert the commit that removed it.
 
 ## Next steps
 
-- Fix the home page for people who ask for less motion. In `apps/web/src/site/home/home.css` a copy of the `.turn` rules ended up inside the last `prefers-reduced-motion` rule, so `.sprout`, `.type`, `.knob` and `.person` run a 6-second animation there instead of standing still. Seen on climbos.app on 2026-12-30.
 - Settle what the brand guide couldn't: no written rule for clear space or a smallest logo size; the mark's corners are 22% in the logo and 12.5% in `climbos-mark.svg`; the one-color logo isn't used anywhere; `DESIGN.md` still has an old amber, JetBrains Mono and a rule against large lime areas.
 - Task 7 of the [branding plan](docs/superpowers/plans/2026-12-29-branding.md), and the font files.
 - **Connect Airly once for real,** ask for one audit and follow it to its email, which uses credits. Airly's team must be let in for the API.
@@ -465,6 +464,7 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-30: The home page stands still again for people who ask for less motion. A copy of the tile clock's rules had landed inside their rule on 2026-12-23, so bars, knobs and faces grew for six seconds. A test in `site.test.ts` watches for it.
 - 2026-12-30: The footer links to the brand guide.
 - 2026-12-30: A brand guide at `/brand`, with two logo animations drawn from the logo's own paths. See Current state.
 - 2026-12-30 (not live): Fixes from the final review of the branding work: a drawing can't bring in another file, the password page wears the team's whole look, a branded search check never says climbOS, the first slide stays clear of a banner, a combined report has the team's icon, preview bots may open shared links (`robots.ts`). Fonts are in: 32 families, Poppins in two files. **Release the website right after the backend**: in between, audit emails of teams with their own report address link to a page the old website doesn't have.
