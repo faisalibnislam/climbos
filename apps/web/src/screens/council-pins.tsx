@@ -65,7 +65,7 @@ function useSpotInView(b: HTMLElement | null, s: Seen, at: At | null, spot: Box 
 }
 
 /** The picture that is shown, the way to the others, and what is said about all of it. */
-export function CouncilPictures({ r, list, shown, at, onShown, onPin }: { r: StoredCouncil; list: readonly NumberedPoint[]; /** The picture's name. */ shown: string; at: At | null; onShown: (id: string) => void; onPin: (ref: string, place: number) => void }) {
+export function CouncilPictures({ r, list, shown, at, low, onShown, onPin }: { r: StoredCouncil; /** Something stands below it that should be seen too. */ low?: boolean; list: readonly NumberedPoint[]; /** The picture's name. */ shown: string; at: At | null; onShown: (id: string) => void; onPin: (ref: string, place: number) => void }) {
   const { team } = useApp(), all = picturesOf(r), n = Math.max(0, all.findIndex((s) => s.id === shown)), s = all[n], { set, width: room } = useWidth(), [scroller, setScroller] = useState<HTMLElement | null>(null), [large, setLarge] = useState(false), place = placeAt(r, at), spot = place && place.shot === s?.id ? place.spot : null, width = s ? drawn(s, Math.max(0, room) || 300) : 300;
   useSpotInView(scroller, s ?? { id: "", device: "picture", width: 1, height: 1, at: "top" }, at, spot, room ? width : 0);
   if (!s) return null;
@@ -78,7 +78,7 @@ export function CouncilPictures({ r, list, shown, at, onShown, onPin }: { r: Sto
         {all.length > 1 && <IconButton name="chevron-right" kind="ghost" title="Next picture" aria-disabled={n === all.length - 1 || undefined} className={cx("!w-8", n === all.length - 1 && "opacity-45")} onClick={() => { if (n < all.length - 1) onShown(all[n + 1]!.id); }} />}
         <IconButton name="magnifying-glass" title="Look at it large" onClick={() => setLarge(true)} />
       </div>
-      <div ref={setScroller} tabIndex={0} role="group" aria-label={`${name}, with ${numbers(s).toLowerCase()}`} className="max-h-[min(640px,calc(100dvh-280px))] min-h-52 overflow-y-auto rounded-control @max-[960px]/page:max-h-[min(460px,60dvh)]"><div ref={set}><Board key={s.id} s={s} src={pictureSrc(r.uuid, team, s.id)} name={name} list={list} at={at} spot={spot} width={width} onPin={onPin} /></div></div>
+      <div ref={setScroller} tabIndex={0} role="group" aria-label={`${name}, with ${numbers(s).toLowerCase()}`} className={cx("min-h-52 overflow-y-auto rounded-control @max-[960px]/page:max-h-[min(460px,60dvh)]", low ? "max-h-[min(400px,45dvh)]" : "max-h-[min(640px,calc(100dvh-280px))]")}><div ref={set}><Board key={s.id} s={s} src={pictureSrc(r.uuid, team, s.id)} name={name} list={list} at={at} spot={spot} width={width} onPin={onPin} /></div></div>
       {s.step && <p className="text-pretty text-meta text-fg-2">{[s.step.did, s.step.answered].filter(Boolean).map((x) => x.replace(/[.\s]*$/, ".")).join(" ")}</p>}
       {whole.length > 0 && <div data-whole className="flex flex-wrap items-center gap-2"><span className="text-meta text-fg-2">About the whole picture</span>{whole.map((p) => <button key={p.ref} type="button" data-pin-whole data-ref={p.ref} aria-label={`${called(p)}, about the whole picture`} title={p.point.title} aria-current={at?.ref === p.ref || undefined} onClick={() => onPin(p.ref, Math.max(0, placesOfPoint(p.point).findIndex((x) => x.shot === s.id && !x.spot)))} className="relative rounded-full after:absolute after:-inset-1"><span className={cx(pin, at?.ref === p.ref && "!bg-lime !text-lime-ink")}>{p.n}</span></button>)}</div>}
       {large && <Large s={s} src={pictureSrc(r.uuid, team, s.id)} name={name} list={list} at={at} spot={spot} onPin={(ref, k) => { setLarge(false); onPin(ref, k); }} onClose={() => setLarge(false)} />}
@@ -117,7 +117,7 @@ export function PostWords({ r, at }: { r: StoredCouncil; at: At | null }) {
   useEffect(() => { if (on) box.current?.querySelector("mark, [data-on]")?.scrollIntoView?.({ block: "nearest" }); }, [at?.n, on]);
   if (!all.length) return null;
   const marked = (text: string) => { const i = p?.quote ? text.toLowerCase().indexOf(p.quote.toLowerCase()) : -1; return i < 0 ? text : <>{text.slice(0, i)}<mark className="rounded-tiny bg-lime px-0.5 text-lime-ink">{text.slice(i, i + p!.quote.length)}</mark>{text.slice(i + p!.quote.length)}</>; };
-  return <div ref={box} data-words id="words" tabIndex={-1} role="group" aria-label={`The words with it${place ? `, on ${place}` : ""}`} className="flex max-h-[min(360px,50dvh)] flex-col gap-2.5 overflow-y-auto rounded-control border border-line-2 bg-surface px-4 py-3">
+  return <div ref={box} data-words id="words" tabIndex={-1} role="group" aria-label={`The words with it${place ? `, on ${place}` : ""}`} className="flex max-h-[min(300px,34dvh)] @max-[960px]/page:max-h-80 flex-col gap-2.5 overflow-y-auto rounded-control border border-line-2 bg-surface px-4 py-3">
     {all.map((x) => <div key={x.place} data-on={on === x.place || undefined}><h3 className="text-meta text-fg-2">{WORDS_NAMED[x.place]}</h3><p dir="auto" className="whitespace-pre-wrap break-words text-pretty">{on === x.place ? marked(x.text) : x.text}</p></div>)}
   </div>;
 }

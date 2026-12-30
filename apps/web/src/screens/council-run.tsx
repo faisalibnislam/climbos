@@ -1,6 +1,6 @@
 "use client";
 // The Design council, a review while it goes on or after it stopped: what is happening now, what comes after it, who is judging, and the pictures as they come.
-import { COUNCIL_SIMULATED, LEAST_MEMBERS, memberOf, seenSaid, type CouncilAsk } from "@climbos/engine/council-parts";
+import { COUNCIL_SIMULATED, LEAST_MEMBERS, memberOf, postWords, seenSaid, type CouncilAsk } from "@climbos/engine/council-parts";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { call, refresh, useAct } from "@/lib/call";
@@ -18,10 +18,10 @@ export function useOver(r: StoredCouncil) { const { team, me } = useApp(), route
 
 export function CouncilWork({ r }: { r: StoredCouncil }) {
   const { team, role } = useApp(), { busy, error, act } = useAct(), over = useOver(r), [stops, setStops] = useState(false), stopped = r.status === "stopped", may = spends(role), n = r.takes.length, all = r.members.length, missing = r.missing;
-  const now = r.now, at = !now || now.step === "opening" || now.step === "walking" ? 0 : now.step === "judging" ? 1 : now.step === "replying" ? 2 : 3, stages = [LOOK[r.ask.kind], "Judge it alone", "Answer each other", "Conclude"], done = n + (at > 0 ? 1 : 0), words = now?.words || "The council is starting";
+  const now = r.now, at = !now || now.step === "opening" || now.step === "walking" ? 0 : now.step === "judging" ? 1 : now.step === "replying" ? 2 : 3, stages = [r.ask.kind === "pictures" && postWords(r.ask).length ? "Look at it and read it" : LOOK[r.ask.kind], "Judge it alone", "Answer each other", "Conclude"], done = n + (at > 0 ? 1 : 0), words = now?.words || "The council is starting";
   const again = (without?: true) => void act(async () => { await call("council.again", { team, uuid: r.uuid, ...(without ? { without } : {}) }); refresh("council.get", "council.list"); });
   return (
-    <div className="mx-auto flex max-w-[760px] flex-col gap-7 pt-2">
+    <div className="mx-auto flex max-w-[760px] flex-col gap-6">
       {stopped ? <section aria-label="Stopped" className="flex flex-col gap-3">
         <Notice tone="amber" text={r.error || "The review stopped before it was done."} />
         <p className="text-pretty text-fg-2">{n ? "What the members have said is kept. Trying again asks only those who are missing." : r.ask.kind !== "flow" ? "Nobody has judged yet, so nothing is lost." : r.material.shots.length ? "Nobody has judged yet. What the guide did was charged, and it is kept: trying again goes on from there." : "Nobody has judged yet. If the guide had set off, what it did was charged, and trying again sends it off anew."}</p>
@@ -34,8 +34,8 @@ export function CouncilWork({ r }: { r: StoredCouncil }) {
       </section>}
       {!at && !stopped && <SoFar r={r} />}
       <section className="flex flex-col gap-2"><h2 className="text-section-title">Who sits</h2>
-        <ul aria-label="Members" className="divide-y divide-line rounded-card border border-line-2 bg-surface">
-          {r.members.map((id) => { const m = memberOf(id), has = !missing.includes(id), judges = !stopped && now?.member?.includes(id); return <li key={id} data-speaks={id} className="flex min-h-15 items-center gap-3 px-4 py-2.5"><MemberFace id={id} size={40} /><span className="min-w-0 flex-1"><span className="block font-medium">{m?.name}</span><span className="block text-pretty text-meta text-fg-2">{m?.title} · {COUNCIL_SIMULATED}</span></span>{has ? <Tag text="Has judged" icon="check" tone="green" /> : <span className={cx("text-meta", judges ? "font-medium" : "text-fg-2")}>{!stopped && r.away.includes(id) ? "Didn’t answer in time" : stopped && n ? "Missing" : judges ? "Judging now" : "Waiting"}</span>}</li>; })}
+        <ul aria-label="Members" className="grid gap-x-6 rounded-card border border-line-2 bg-surface px-4 py-1.5 @min-[700px]/page:grid-cols-2">
+          {r.members.map((id) => { const m = memberOf(id), has = !missing.includes(id), judges = !stopped && now?.member?.includes(id); return <li key={id} data-speaks={id} className="flex min-h-12 items-center gap-3 py-1.5"><MemberFace id={id} size={32} /><span className="min-w-0 flex-1"><span className="block font-medium">{m?.name}</span><span className="block text-pretty text-meta text-fg-2">{m?.title} · {COUNCIL_SIMULATED}</span></span>{has ? <Tag text="Has judged" icon="check" tone="green" /> : <span className={cx("text-meta", judges ? "font-medium" : "text-fg-2")}>{!stopped && r.away.includes(id) ? "Didn’t answer in time" : stopped && n ? "Missing" : judges ? "Judging now" : "Waiting"}</span>}</li>; })}
         </ul>
       </section>
       {(at > 0 || stopped) && <SoFar r={r} />}

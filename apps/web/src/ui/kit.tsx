@@ -209,19 +209,19 @@ export function Radios<T extends string>({ label, value, options, onChange }: { 
 /** The tile an arrow key moves to, wrapping around; with none picked (at is -1), forward goes to the first and back to the last. */
 export const tileStep = (at: number, by: number, n: number) => (at < 0 ? (by > 0 ? 0 : n - 1) : (at + by + n) % n);
 /** Choices drawn as cards side by side, each with an icon, for picks that shape the whole page. */
-export function Tiles<T extends string>({ label, value, options, onChange, columns = 2 }: { label: string; value: T; options: { id: T; title: string; note: string; icon: IconName }[]; onChange: (v: T) => void; columns?: 2 | 3 }) {
+export function Tiles<T extends string>({ label, value, options, onChange, columns = 2, low }: { label: string; value: T; options: { id: T; title: string; note: string; icon: IconName }[]; onChange: (v: T) => void; columns?: 2 | 3; /** Less air, for many of them: three beside each other where the page has room, two on a tablet and one on a phone. */ low?: boolean }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const move = (by: number) => { const n = tileStep(options.findIndex((o) => o.id === value), by, options.length); onChange(options[n]!.id); refs.current[n]?.focus(); };
   return (
-    <div role="radiogroup" aria-label={label} className={cx("grid gap-2.5", columns === 3 ? "sm:grid-cols-3 @max-[640px]/page:grid-cols-1" : "sm:grid-cols-2")}>
+    <div role="radiogroup" aria-label={label} className={cx("grid", low ? "gap-2 @min-[480px]/page:grid-cols-2 @min-[720px]/page:grid-cols-3" : cx("gap-2.5", columns === 3 ? "sm:grid-cols-3 @max-[640px]/page:grid-cols-1" : "sm:grid-cols-2"))}>
       {options.map((o, n) => {
         const on = o.id === value;
         return (
           <button key={o.id} ref={(e) => { refs.current[n] = e; }} type="button" role="radio" aria-checked={on} tabIndex={on || (n === 0 && !options.some((x) => x.id === value)) ? 0 : -1} onClick={() => onChange(o.id)}
             onKeyDown={(e) => { const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (by) { e.preventDefault(); move(by); } }}
-            className={cx("relative flex items-start gap-3 rounded-card border p-3.5 text-left transition-[border-color,background-color,box-shadow] duration-150", on ? "border-leaf bg-lime-soft/40 shadow-[0_0_0_1px_var(--leaf)]" : "border-line-2 bg-surface hover:border-line-3 hover:bg-surface-2")}>
-            <span className={cx("grid size-8 shrink-0 place-items-center rounded-control", on ? "bg-leaf text-surface" : "bg-hover text-fg-2")}><Icon name={o.icon} size={15} /></span>
-            <span className="min-w-0 flex-1 pr-5"><span className="block font-medium text-fg">{o.title}</span><span className="mt-0.5 block text-meta text-fg-2">{o.note}</span></span>
+            className={cx("relative flex items-start rounded-card border text-left", low ? "gap-2.5 p-2.5" : "gap-3 p-3.5", "transition-[border-color,background-color,box-shadow] duration-150", on ? "border-leaf bg-lime-soft/40 shadow-[0_0_0_1px_var(--leaf)]" : "border-line-2 bg-surface hover:border-line-3 hover:bg-surface-2")}>
+            <span className={cx("grid shrink-0 place-items-center rounded-control", low ? "size-7" : "size-8", on ? "bg-leaf text-surface" : "bg-hover text-fg-2")}><Icon name={o.icon} size={low ? 13 : 15} /></span>
+            <span className="min-w-0 flex-1 pr-5"><span className="block font-medium text-fg">{o.title}</span><span className={cx("block text-meta text-fg-2", !low && "mt-0.5")}>{o.note}</span></span>
             <span className={cx("absolute right-3 top-3 grid size-4 place-items-center rounded-full border", on ? "border-leaf bg-leaf" : "border-line-3 bg-surface")}>{on && <span className="size-1.5 rounded-full bg-white" />}</span>
           </button>
         );

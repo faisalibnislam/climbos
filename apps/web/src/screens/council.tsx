@@ -22,14 +22,14 @@ export function CouncilHome() {
     <>
       <PageHeader title="Design council" subtitle="Simulated designers review your design" />
       <Scroll>
-        <div className="flex flex-col gap-8">
-          <section aria-label="What it is" className="flex flex-col items-start gap-4 rounded-card bg-surface-2 p-5">
-            <p data-what className="max-w-[68ch] text-pretty text-[15px] leading-[23px]">Show five designers a page, a task, pictures or a prototype, and each of them judges it alone. You get what to change first, marked on the pictures, and where they disagree.</p>
+        <div className="flex flex-col gap-6">
+          <section aria-label="What it is" className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded-card bg-surface-2 px-5 py-4">
+            <p data-what className="min-w-0 max-w-[76ch] flex-1 basis-80 text-pretty text-[15px] leading-[23px]">Show five designers a page, a task, a post, an ad or a prototype, and each of them judges it alone. You get what to change first, marked on the pictures, and where they disagree.</p>
             {spends(role) ? <ButtonLink kind="primary" size="large" icon="plus" href={NEW}>Start a review</ButtonLink> : <p className="text-fg-2">Ask a member of your team to start a review.</p>}
           </section>
           {waitFor(q) ?? (rows.length ? <CouncilRows title="Latest reviews" rows={rows.slice(0, RECENT)} action={rows.length > RECENT && <Link href="/app/council/reviews" className={textLink}>All reviews</Link>} />
             : <section className="flex flex-col gap-1"><h2 className="text-section-title">No reviews yet</h2><p className="text-fg-2">They stand here once you start one. <Link href="/app/council/who" className={textLink}>See who sits in the council</Link></p></section>)}
-          <p className="max-w-[76ch] text-pretty text-meta text-fg-2">{COUNCIL_NOTE}</p>
+          <p className="text-pretty text-meta text-fg-2">{COUNCIL_NOTE}</p>
         </div>
       </Scroll>
     </>
