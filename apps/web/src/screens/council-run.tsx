@@ -13,8 +13,8 @@ import type { StoredCouncil } from "./council-list";
 import { picturesOf, pictureSrc } from "./council-pins";
 
 const LOOK: Record<CouncilAsk["kind"], string> = { page: "Look at it", flow: "Walk through the task", pictures: "Look at the pictures", prototype: "Look through the prototype" };
-/** Puts what was asked back into the form, to change it there. */
-export function useOver(r: StoredCouncil) { const { team, me } = useApp(), router = useRouter(); return () => { councilDraft.of(me.id, team); councilDraft.change(() => councilDraftOf(r.ask, r.members, r.host)); router.push("/app/council/new"); }; }
+/** Puts what was asked back into the form, to change it there. One that didn't get through still comes after the review it followed. */
+export function useOver(r: StoredCouncil) { const { team, me } = useApp(), router = useRouter(); return () => { councilDraft.of(me.id, team); councilDraft.change(() => councilDraftOf(r.ask, r.members, r.host, r.status !== "done" && r.follows?.there ? { uuid: r.follows.uuid, title: r.follows.title, date: r.follows.date } : undefined)); router.push("/app/council/new"); }; }
 
 export function CouncilWork({ r }: { r: StoredCouncil }) {
   const { team, role } = useApp(), { busy, error, act } = useAct(), over = useOver(r), [stops, setStops] = useState(false), stopped = r.status === "stopped", may = spends(role), n = r.takes.length, all = r.members.length, missing = r.missing;
@@ -24,7 +24,7 @@ export function CouncilWork({ r }: { r: StoredCouncil }) {
     <div className="mx-auto flex max-w-[760px] flex-col gap-7 pt-2">
       {stopped ? <section aria-label="Stopped" className="flex flex-col gap-3">
         <Notice tone="amber" text={r.error || "The review stopped before it was done."} />
-        <p className="text-pretty text-fg-2">{n ? "What the members have said is kept. Trying again asks only those who are missing." : "Nobody has judged yet, so nothing is lost."}</p>
+        <p className="text-pretty text-fg-2">{n ? "What the members have said is kept. Trying again asks only those who are missing." : r.ask.kind !== "flow" ? "Nobody has judged yet, so nothing is lost." : r.material.shots.length ? "Nobody has judged yet. What the guide did was charged, and it is kept: trying again goes on from there." : "Nobody has judged yet. If the guide had set off, what it did was charged, and trying again sends it off anew."}</p>
         {may && <div className="flex flex-wrap gap-2"><Button kind="primary" disabled={busy} onClick={() => again()}>Try again</Button>{n >= LEAST_MEMBERS && n < all && <Button disabled={busy} onClick={() => again(true)}>Finish with these {n}</Button>}{!n && <Button disabled={busy} onClick={over}>Change it and start over</Button>}</div>}
         {busy && <Waiting text="Starting it again" />}{error && <Notice text={error} />}
       </section> : <section aria-label="Now" className="flex flex-col gap-5">

@@ -9,6 +9,8 @@ export async function readBy<T>(ask: { url?: string; pages?: number; /** Other p
   until?.throwIfAborted();
   const got = (await r?.json().catch(() => null)) as (T & { error?: { code: string; message: string } }) | null;
   // The runner has to begin its answer before it knows how it ends, so an error can come with any status.
+  // A walk that was cut short brings the steps it made, with the reason beside them. Those are paid for, so they aren't thrown away.
+  if (at === "walk" && got && Array.isArray((got as { steps?: unknown }).steps) && (got as { steps?: unknown[] }).steps!.length) return got;
   if (!r?.ok || !got || got.error) throw got?.error ? new CloudError(got.error.code, got.error.message) : new CloudError("server", sorry);
   return got;
 }

@@ -105,7 +105,7 @@ export async function councilAgain(token: string, p: { team: Team; uuid: string;
 // Running one
 
 /** How old a request may be for the members to be asked in it, how often one looks whether somebody stopped the review, and how many requests one run may take. */
-const FRESH = 60_000, LOOKS = 5000, LEGS = 6;
+const FRESH = 60_000, LOOKS = 5000, LEGS = 6, /** How many of them may wait for the runner. */ LATER = 3;
 /** How long the next request may take to say that it has the review, and how long a ticket to it is good for. */
 const SAYS = 10_000, GOOD = 60_000;
 type Ticket = Which & { hold: string; leg: number; until: number };
@@ -153,7 +153,11 @@ export async function runCouncil(which: Which, hold: string, leg = 0): Promise<v
     let row = await look();
     const act = actOf(which.uuid, row.review), asked = { row, mine, signal, by: { token: which.token, act } };
     while (!row.read) {
-      if (row.review.ask.kind === "flow" && row.walked.length < 2) await walkBoth(asked, row.walked); else await gather({ ...asked, row });
+      try { if (row.review.ask.kind === "flow" && row.walked.length < 2) await walkBoth({ ...asked, row }, row.walked, leg); else await gather({ ...asked, row }); } catch (e) {
+        if (!(e instanceof Later)) throw e;
+        if (leg < LATER && (await passOn())) return;
+        throw e.why;
+      }
       // The members get a request of their own when this one has used up much of its time.
       if (Date.now() - began > FRESH && (await passOn())) return;
       row = await look();
@@ -173,31 +177,56 @@ type Going = { row: Row; mine: Which & { hold: string }; signal: AbortSignal; by
 /** Stores pictures, in their order. */
 const storeAll = async (mine: Going["mine"], pictures: readonly Picture[], signal: AbortSignal) => await Promise.all(pictures.map(async ({ name, jpeg, things }) => ({ name, file: (await stored(await cloud("council.uploadUrl", mine), await fitting(jpeg), signal)) as never, ...(things ? { things } : {}) })));
 const ON = { desktop: "a computer", phone: "a phone" } as const;
-/** Has a guide walk the flow on the devices that are missing, on both at once. Each way is kept as soon as it is there. One that failed is said, and with both of them there is nothing to look at. */
-async function walkBoth({ row, mine, signal, by }: Going, there: readonly string[]): Promise<void> {
-  const ask = row.review.ask as Extract<CouncilAsk, { kind: "flow" }>, left = (["desktop", "phone"] as const).filter((d) => !there.includes(d)), failed: { device: keyof typeof ON; why: string }[] = [];
+/** Answers of the runner that stay as they are, however often it is asked: the page doesn't open, or turns climbOS away. */
+const STAYS = new Set(["closed", "refused", "invalid"]);
+/** How long one waits before a busy runner is asked again, in milliseconds. Together they leave the rest of a request long enough for a whole walk. */
+const WAITS = [5000, 10_000, 20_000];
+/** Asks again while the runner has no free place. All teams share the few it has. */
+async function patiently<T>(work: () => Promise<T>, signal: AbortSignal): Promise<T> {
+  for (let n = 0; ; n++) try { return await work(); } catch (e) {
+    if (!(e instanceof CloudError) || e.code !== "busy" || n >= WAITS.length) throw e;
+    await new Promise((go) => setTimeout(go, WAITS[n])); signal.throwIfAborted();
+  }
+}
+/** Something that the next request may get, since it has all its time again. */
+class Later extends Error { constructor(readonly why: CloudError) { super(why.message); } }
+/** Steps from which on a walk that was cut short is judged as far as it got. Before that there is little to see, and walking anew costs little. */
+const ENOUGH = 3;
+/**
+ * Has a guide walk the flow on the devices that are missing, on both at once. Each way is kept as soon as it is there. One that can't be walked at all is said in the review, and with both of them there is nothing to look at.
+ * Whatever passes, such as a team without credit, is never kept as if the design had failed: it stops the review with the reason, and another try walks only what is missing.
+ */
+async function walkBoth({ row, mine, signal, by }: Going, there: readonly string[], leg: number): Promise<void> {
+  const ask = row.review.ask as Extract<CouncilAsk, { kind: "flow" }>, left = (["desktop", "phone"] as const).filter((d) => !there.includes(d)), failed: { device: keyof typeof ON; e: CloudError }[] = [];
   const keep = (device: keyof typeof ON, body: object, shots: Awaited<ReturnType<typeof storeAll>>) => twice(() => cloud("council.keepWalk", { ...mine, device, body: JSON.stringify(body), shots }));
   await Promise.all(left.map(async (device) => {
     let way: ReturnType<typeof fromWalk>;
     try {
-      way = fromWalk(device, await walk({ url: ask.url, task: ask.task, device, team: mine.team, by }, signal));
-      if (!way.shots.length) throw new CloudError("closed", way.walk.why || "The page didn’t open.");
-    } catch (e) { signal.throwIfAborted(); if (!(e instanceof CloudError)) throw e; failed.push({ device, why: e.message }); return; }
+      const got = await patiently(() => walk({ url: ask.url, task: ask.task, device, team: mine.team, by }, signal), signal), n = got.shots.length;
+      if (!n) throw new CloudError("closed", got.why || "The page didn’t open.");
+      if (got.cut && n < ENOUGH && !STAYS.has(got.cut.code)) throw new CloudError(got.cut.code === "busy" ? "server" : got.cut.code, `The guide had to break off on ${ON[device]} after ${n === 1 ? "one step" : `${n} steps`}. ${got.cut.message}`);
+      way = fromWalk(device, got.cut ? { ...got, ended: "stuck", why: `climbOS had to break off after step ${n}, which is no fault of the design. ${got.cut.message}` } : got);
+    } catch (e) { signal.throwIfAborted(); if (!(e instanceof CloudError)) throw e; failed.push({ device, e }); return; }
     const { pictures, ...body } = way;
     await keep(device, body, await storeAll(mine, pictures, signal));
   }));
-  if (failed.length === 2) throw new CloudError("closed", `The guide couldn’t start, on a computer or on a phone. ${failed[0]!.why}`);
-  for (const { device, why } of failed) await keep(device, { walk: { device, ended: "stuck", why: `It couldn’t be tried on ${ON[device]}. ${why}` }, title: "", shots: [] }, []);
+  // A page that took too long gets a second try. After that it is the page's own way.
+  const passes = failed.filter(({ e }) => !STAYS.has(e.code) && !(e.code === "late" && leg > 0)), now = passes.find(({ e }) => e.code !== "busy" && e.code !== "late");
+  if (now) throw now.e;
+  if (passes[0]) throw new Later(passes[0].e);
+  if (failed.length === 2) throw new CloudError("closed", `The guide couldn’t start, on a computer or on a phone. ${failed[0]!.e.message}`);
+  for (const { device, e } of failed) await keep(device, { walk: { device, ended: "stuck", why: `It couldn’t be tried on ${ON[device]}. ${e.message}` }, title: "", shots: [] }, []);
 }
 /** Gets all that the members look at, but for the ways through a flow, which are there by now. A page beside it that can't be read is named in the material and stops nothing. */
 async function gather({ row, mine, signal }: Going): Promise<void> {
   const { ask, material } = row.review, team = mine.team, pages = ask.kind === "page" ? ask.pages ?? [] : [], rivals = ask.rivals ?? [], also = [...pages.map((url) => ({ url })), ...rivals.map((url) => ({ url, rival: true as const }))], late = "The page couldn’t be read. Try again in a minute.";
   let g: Gathered, others: Awaited<ReturnType<typeof lookAt>>["also"] = [];
-  if (ask.kind === "page" || ask.kind === "prototype") { const seen = await lookAt({ url: ask.url, also, team, ...(ask.kind === "prototype" ? { prototype: ask.device } : {}) }, late, signal); g = fromPage(seen); others = seen.also; }
+  if (ask.kind === "page" || ask.kind === "prototype") { const seen = await patiently(() => lookAt({ url: ask.url, also, team, ...(ask.kind === "prototype" ? { prototype: ask.device } : {}) }, late, signal), signal); g = fromPage(seen); others = seen.also; }
   else {
     // One after the other: a flow's rivals come after its walks, and one website is read at a time for each team.
     g = ask.kind === "flow" ? { material: { ...material, url: ask.url, title: material.title }, pictures: [] } : await fromPictures(ask, async (n) => await fetched(await cloud("council.image", { token: mine.token, team, uuid: mine.uuid, name: `U${n}` }), signal));
-    if (also.length) others = (await lookAt({ also, team }, late, signal).catch((e: unknown) => { signal.throwIfAborted(); if (e instanceof CloudError) return { also: also.map((a) => ({ asked: a.url, error: e.message })) }; throw e; })).also;
+    // Rivals are a help and no more, so those that are too slow or closed are named and left out. That the runner was busy says nothing about them.
+    if (also.length) others = (await patiently(() => lookAt({ also, team }, late, signal), signal).catch((e: unknown) => { signal.throwIfAborted(); if (!(e instanceof CloudError)) throw e; if (e.code === "busy") throw new Later(e); if (e.code !== "late" && !STAYS.has(e.code)) throw e; return { also: also.map((a) => ({ asked: a.url, error: e.message })) }; })).also;
   }
   const whole = withOthers(g, others.slice(0, pages.length), others.slice(pages.length));
   if (!whole.material.shots.length) throw new CloudError("closed", late);
@@ -271,12 +300,12 @@ export async function councilFix(token: string, p: { team: Team; uuid: string; p
 /** Whole credits. */
 const credits = (dollars: number, requests: number) => Math.max(1, Math.ceil(Math.round(inCredit(dollars, requests) * 1e6) / 1e4));
 /** What a usual page, flow and prototype have, for the price before anything is opened: pictures and letters. A guess until real reviews were made. */
-const USUAL = { page: { shots: 7, letters: 6000 }, flow: { shots: 16, letters: 0 }, prototype: { shots: 3, letters: 0 } } as const, STEPS = 8;
+const USUAL = { page: { shots: 7, letters: 6000 }, flow: { shots: 16, letters: 0 }, prototype: { shots: 3, letters: 0 } } as const, STEPS = 8, /** Who guides, for every team: the runner's own choice (apps/runner/src/walk.ts), whoever plays its visitors. */ GUIDE = "claude-haiku-5-5";
 const form = z.object({ kind: z.enum(["page", "flow", "pictures", "prototype"]).catch("page"), pages: z.array(z.unknown()).catch([]), rivals: z.array(z.unknown()).catch([]), count: z.number().int().min(1).max(COUNCIL_MOST.pictures).catch(1), background: z.string().catch("") });
 /** What a review will likely take, in whole credits and in seconds, also while the form is half filled. */
 export async function councilCost(token: string, p: { team: Team; ask: unknown; members: string[]; /** It is held against the review before it. */ follows?: boolean | string }): Promise<{ credits: number; seconds: [number, number] }> {
   const { use } = await cloud("teams.get", { token, team: p.team }), a = form.parse(p.ask && typeof p.ask === "object" ? p.ask : {}), sit = Array.isArray(p.members) ? new Set(p.members.filter((m) => memberOf(String(m)))).size : 0, members = Math.min(Math.max(sit, LEAST_MEMBERS), MOST_MEMBERS), rivals = Math.min(a.rivals.filter(Boolean).length, COUNCIL_MOST.rivals), pages = a.kind === "page" ? Math.min(a.pages.filter(Boolean).length, COUNCIL_MOST.pages) : 0;
-  const usual = a.kind === "pictures" ? { shots: a.count, letters: 0 } : USUAL[a.kind], follows = Boolean(p.follows), e = estimateCouncil({ check: use.check!, report: use.report }, { members, shots: usual.shots + pages, letters: usual.letters + pages * 4000 + Math.min(a.background.length, COUNCIL_MOST.background), rivals, follows }), way = a.kind === "flow" ? { dollars: 2 * perVisitor(use.visitors, { steps: Math.max(STEPS, USUAL_VISIT) }), requests: 2 * STEPS } : { dollars: 0, requests: 0 };
+  const usual = a.kind === "pictures" ? { shots: a.count, letters: 0 } : USUAL[a.kind], follows = Boolean(p.follows), e = estimateCouncil({ check: use.check!, report: use.report }, { members, shots: usual.shots + pages, letters: usual.letters + pages * 4000 + Math.min(a.background.length, COUNCIL_MOST.background), rivals, follows }), way = a.kind === "flow" ? { dollars: 2 * perVisitor(GUIDE, { steps: Math.max(STEPS, USUAL_VISIT) }), requests: 2 * STEPS } : { dollars: 0, requests: 0 };
   // Opening or walking, then one member and the others together, then the two who disagree, then the conclusion.
   const [least, most] = { page: [20, 70], flow: [60, 240], pictures: [5, 20], prototype: [20, 80] }[a.kind] as [number, number], more = rivals + pages;
   return { credits: credits(e.dollars + way.dollars, e.requests + way.requests), seconds: [least + (more ? 10 : 0) + 70 + (follows ? 15 : 0), most + more * 15 + 150 + (members > 5 ? 30 : 0) + (follows ? 40 : 0)] };

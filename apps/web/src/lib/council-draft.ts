@@ -37,8 +37,8 @@ export const councilDraft = {
   /** Changes it, whatever it is by then. */
   change(to: (d: CouncilDraft) => CouncilDraft) { now = to(now); keep(); heard.forEach((l) => l()); },
   /** Whose it is. Another person's or team's is let go, and what this one had in this tab comes back. What was put in before anybody was known, by a link into the form, is theirs. */
-  of(user: string, team: string) { const here = at(user, team); if (place === here) return; now = place === null && now !== BLANK ? now : kept(here); place = here; },
-  reset() { now = BLANK; place = null; },
+  of(user: string, team: string) { const here = at(user, team); if (place === here) return; now = place === null && now !== BLANK ? now : kept(here); place = here; whose = user; },
+  reset() { now = BLANK; place = null; whose = ""; },
 };
 /** The draft of this person in this team, drawn again at every change. While the page is made on the server it is empty. */
 export function useCouncilDraft(user: string, team: string): CouncilDraft {
@@ -48,7 +48,7 @@ export const councilPictures = (to: (p: Pic[]) => Pic[]) => councilDraft.change(
 export const addToCouncil = (team: TeamId, files: readonly File[]) => { councilDraft.change((d) => ({ ...d, uuid: null })); addPictures(team, files, now.pictures, councilPictures, COUNCIL_MOST.pictures); };
 /** The form for the same thing once more, held against `was` if there is one. Its pictures have to be added again. */
 export function councilDraftOf(ask: CouncilAsk, members: MemberId[], project: string | null, was?: Pick<Follows, "uuid" | "title" | "date">): CouncilDraft {
-  const same: CouncilDraft = { ...blankCouncil(), kind: ask.kind, who: ask.about.who, task: ask.about.task, rivals: ask.rivals ?? [], draft: Boolean(ask.draft), members, freedom: ask.freedom, follows: was ? { ...was, kind: ask.kind, ...("url" in ask ? { url: ask.url } : {}) } : null };
+  const same: CouncilDraft = { ...blankCouncil(), kind: ask.kind, who: ask.about.who, task: ask.about.task, rivals: ask.rivals ?? [], draft: Boolean(ask.draft), members, freedom: ask.freedom, /* Empty words say that the brief was left out. */ brief: ask.background !== "", follows: was ? { ...was, kind: ask.kind, ...("url" in ask ? { url: ask.url } : {}) } : null };
   switch (ask.kind) {
     case "page": return { ...same, url: ask.url };
     case "flow": return { ...same, url: ask.url, does: ask.task };

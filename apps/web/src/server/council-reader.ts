@@ -13,7 +13,7 @@ export type Shot = Pick<Seen, "device" | "at" | "step"> & { jpeg: string; width:
 export type Other = { asked: string } & ({ url: string; title: string; text: string; shot: Shot | null } | { error: string });
 export type Looked = { url: string; title: string; text: string; shots: Shot[]; also: Other[] };
 /** A guide walked a flow on one device. */
-export type Walked = { title: string; shots: Shot[]; ended: "done" | "stopped" | "stuck" | "limit"; why: string };
+export type Walked = { title: string; shots: Shot[]; ended: "done" | "stopped" | "stuck" | "limit"; why: string; /** It was cut short after these steps, by something that isn't the design's: no credit, Claude busy, a runner that stopped. */ cut?: { code: string; message: string } };
 /** Whoever pays for what Claude does on the way, and the line in Spending that it belongs to. */
 export type Payer = { token: string; act: Act };
 
@@ -49,9 +49,9 @@ export async function lookAt(ask: { url?: string; also?: { url: string; rival?: 
 }
 /** Has a guide try a task on one device, with a picture at each step. It never pays, sends, signs up, deletes or signs in, and says in `why` where it ended. */
 export async function walk(ask: { url: string; task: string; device: Device; team: string; by: Payer }, signal: AbortSignal): Promise<Walked> {
-  const got = await readBy<Raw>(ask, "The guide couldn’t be sent off. Try again in a minute.", signal, "walk", WALKS), steps = list(got.steps).slice(0, MOST.steps);
+  const got = await readBy<Raw>(ask, "The guide couldn’t be sent off. Try again in a minute.", signal, "walk", WALKS), steps = list(got.steps).slice(0, MOST.steps), error = got.error as Raw | undefined;
   return {
-    title: words(steps[0]?.title, 300), ended: ENDS.includes(String(got.ended)) ? (got.ended as Walked["ended"]) : "stuck", why: words(got.why, 400),
+    title: words(steps[0]?.title, 300), ended: ENDS.includes(String(got.ended)) ? (got.ended as Walked["ended"]) : "stuck", why: words(got.why, 400), ...(error && typeof error === "object" ? { cut: { code: words(error.code, 40), message: words(error.message, 300) } } : {}),
     shots: steps.flatMap((s, n) => shot(s, ask.device, "step").map((x) => ({ ...x, step: { n: n + 1, url: words(s.url, 2000), did: words(s.did, 300), answered: words(s.answered, 300) } }))),
   };
 }
