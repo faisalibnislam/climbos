@@ -97,5 +97,15 @@ export function estimateReview(use: Pick<ModelUse, "check" | "report">, { seats,
 }
 /** A rough cost in dollars of one question to a critic, who sees again what the review was made with. The next one within minutes takes less. */
 export const estimateAsking = (use: Pick<ModelUse, "check">, { letters, shots }: { letters: number; shots: number }): number => dollars(use.check, { input: 2500, output: 600, cacheRead: 0, cacheWrite: 700 + Math.min(letters, 60_000) / READING.letters + shots * 1500 });
+/** The size of a council's fixed words in tokens: the rules with what this review adds, and one member. */
+const COUNCIL = { rules: 2600, member: 900, answer: 2600, shot: 1600, list: 900 };
+/** What a review by the Design council will likely take, in dollars. `shots` are all pictures of the design, `letters` the words of its pages. `clash`: two of them disagree and answer each other. A guess until real ones were made. */
+export function estimateCouncil(use: Pick<ModelUse, "check" | "report">, { members, shots, letters = 0, rivals = 0, follows = false, clash = true }: { members: number; shots: number; letters?: number; rivals?: number; follows?: boolean; clash?: boolean }): { dollars: number; requests: number } {
+  const of = (id: string, u: Partial<Usage>) => dollars(id, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, ...u }), { rules, member, answer, shot, list } = COUNCIL, text = 300 + Math.min(letters, 16_000) / READING.letters;
+  // The list under the pictures is cut to about 420 lines over all of them.
+  const shared = rules + text + shots * shot + Math.min(shots * list, 12_000), said = members * answer;
+  const pair = clash ? of(use.check, { input: 400 + said, output: 200 }) + 2 * of(use.check, { input: 1500 + text + 2 * answer + 3 * (shot + 400), output: 350 }) : of(use.check, { input: 400 + said, output: 60 });
+  return { dollars: of(use.check, { input: member, cacheWrite: shared, output: answer }) + (members - 1) * of(use.check, { input: member, cacheRead: shared, output: answer }) + (rivals ? of(use.check, { input: rivals * (1300 + shot), output: rivals * 150 }) : 0) + pair + of(use.report, { input: 1200 + text + said, output: 1800 }) + (follows ? of(use.report, { input: shared + 1000, output: 1200 }) : 0), requests: members + 2 + (clash ? 2 : 0) + (follows ? 1 : 0) };
+}
 /** A rough cost in dollars of one request of a desk tool: its rules, the letters it reads and the tokens it writes. A guess until real ones were made. */
 export const estimateWork = (id: string, { letters, output }: { letters: number; output: number }): number => estimateText(id, 1500 + letters / READING.letters, output);

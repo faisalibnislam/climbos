@@ -7,6 +7,7 @@ export type Schema = { [key: string]: Json };
 export const object = (properties: Record<string, Schema>): Schema => ({ type: "object", properties, required: Object.keys(properties).sort(), additionalProperties: false });
 export const string = (description: string): Schema => ({ type: "string", description });
 export const integer = (description: string): Schema => ({ type: "integer", description });
+export const number = (description: string): Schema => ({ type: "number", description });
 export const boolean = (description: string): Schema => ({ type: "boolean", description });
 export const array = (items: Schema, description: string): Schema => ({ type: "array", items, description });
 export const choice = (kind: keyof typeof text.titles, description: string): Schema => ({ type: "string", enum: ids(kind), description });

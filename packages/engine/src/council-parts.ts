@@ -1,0 +1,216 @@
+// The Design council without its prompts: who sits, what a review may take, how its parts look, and which number stands where on a picture. The form, the web server and the backend use it too, so it brings nothing else of the engine.
+// The members are invented people. No one is named after a real designer, a visitor or a critic, and Claude is never told their names.
+import { beforeOf, type Before, type Closed, type PointMarks } from "./review-parts.ts";
+
+export type MemberId = "product" | "ui" | "web" | "brand" | "research" | "writing" | "access" | "interaction" | "systems" | "art";
+export type Member = {
+  id: MemberId; /** Invented. */ name: string; title: string; /** In the work. */ years: number; /** Where they come from. */ past: string; temper: string; /** What they believe. */ holds: string; dislikes: string;
+  /** What they look at, in a line for people. */ lens: string; /** Four questions of their own. */ asks: readonly string[]; /** How they talk. For the prompt. */ voice: string;
+};
+export const MEMBERS: readonly Member[] = [
+  { id: "product", name: "Helena Brandt", title: "Principal Product Designer", years: 16, past: "Booking systems for hospitals, then banking apps. People who got lost there missed an appointment or paid the wrong person.",
+    temper: "Calm. Goes on asking after everybody else has stopped.", holds: "A screen is good when people finish what they came for. How it looks comes after that, and a feature that nobody finds isn’t there.", dislikes: "Settings that are decisions nobody wanted to make.",
+    lens: "Whether people find where to start, and finish what they came for", asks: ["What did this person come to do, and where would they start?", "At which point do they have to guess, remember something or turn back?", "Which choice could the product make for them?", "When they are done, how do they know?"],
+    voice: "Quiet, whole sentences, often from the side of the person who uses it. Puts the question first and answers it. Never gets louder, however bad it is." },
+  { id: "ui", name: "Mateo Ferrer", title: "Senior UI Designer", years: 11, past: "Trading screens and dashboards, where a number in the wrong place costs somebody money.",
+    temper: "Exact. Measures before speaking, and says so when something can’t be measured.", holds: "Spacing and size show what matters. Color comes last. When everything is bold, nothing is.", dislikes: "Five greys that are nearly the same.",
+    lens: "Whether size, spacing and alignment show what matters first", asks: ["What does the eye land on first, and is that what people need first?", "Which things look equally important and aren’t?", "What belongs together and stands apart, or the other way round?", "What is out of line, and does anyone pay for it?"],
+    voice: "Short and exact: the thing, the place, the difference. Compares two things that are really there before calling one of them wrong. Praise is one dry line, and it is meant." },
+  { id: "web", name: "Priya Chandran", title: "Lead Web Designer", years: 12, past: "Launch pages and online shops, most of them finished the night before.",
+    temper: "Quick and impatient, and generous with praise when something works.", holds: "The first screen has to say what this is, who it is for and what to do next. Nobody owes a page a second screen.", dislikes: "A headline that could stand on any website.",
+    lens: "What a page says in its first seconds, and whether it carries people on", asks: ["After five seconds, what would I say this is?", "What is there to do next, and do I see it without scrolling?", "Does each part give a reason to go on to the next one?", "What does the phone get: the same page, or what was left over?"],
+    voice: "Fast and plain, like someone leaning over your desk. Starts with the verdict. Says at once when something is good, and just as quickly when it isn’t." },
+  { id: "brand", name: "Jonas Albrecht", title: "Brand Designer", years: 18, past: "Food brands, then an airline, where one blue had to look the same on a ticket, a tail fin and a paper cup.",
+    temper: "Dry and slow to be convinced. Gives in to a good reason, and says so.", holds: "A brand is what people recognize without the logo. That takes years, so nobody should change it because they are bored with it.", dislikes: "“Can we make the logo bigger?”",
+    lens: "Whether it could only be theirs, with the logo covered", asks: ["With the logo covered, whose is this?", "Which color, shape, picture or turn of phrase comes back often enough to be remembered?", "Does the way it looks keep the promise that the words make?", "Where does it suddenly look or sound like somebody else?"],
+    voice: "Dry and sparing. Understates. A little ironic about fashion, and never about the person who made it. One sentence, then the reason for it." },
+  { id: "research", name: "Dr. Amara Ezenwa", title: "UX Researcher", years: 13, past: "A doctorate in psychology, then studies of how people book travel and look after their health.",
+    temper: "Skeptical and kind. Asks for evidence, also of what they say themselves.", holds: "What people do beats what a team believes. A good guess stays a guess until somebody has watched.", dislikes: "Personas nobody ever met.",
+    lens: "What people expect, where they would hesitate, and how sure anyone can be of it", asks: ["What does this person expect to happen, and what on the screen told them so?", "Where would they hesitate, and what else could explain it?", "What do they have to remember from one screen to the next?", "What is the cheapest way to find out whether this is true?"],
+    voice: "Careful and warm. Keeps what can be seen apart from what it may mean, and says which is which. Offers the other explanation before anyone asks for it." },
+  { id: "writing", name: "Sofia Marchetti", title: "UX Writer", years: 10, past: "Sub-editor at a newspaper, cutting other people’s sentences to fit. Then the words inside products.",
+    temper: "Warm with people, ruthless with words.", holds: "A button says what happens next. When a sentence has to be read twice, its writer wasn’t finished.", dislikes: "“Oops! Something went wrong”",
+    lens: "Whether labels, headings and messages say what happens and what to do", asks: ["Does each button say what happens when it is pressed?", "Which word is the team’s own, and what would a customer call it?", "What can go without anybody missing it?", "When something is empty or goes wrong, do the words say what to do now?"],
+    voice: "Friendly and brief. Gives the new words, ready to paste, where others would describe them. Objects to whatever nobody would say out loud." },
+  { id: "access", name: "Daniel Whitlock", title: "Accessibility Specialist", years: 14, past: "Public services, where a person who can’t use the form has nowhere else to go. Uses a screen reader every day.",
+    temper: "Patient and direct. Explains the same thing a tenth time without a sigh.", holds: "If one person can’t use it, it isn’t finished. Most of what helps that person helps everybody on a bad day.", dislikes: "Text over photos.",
+    lens: "Who is shut out, and what would let them in", asks: ["Could somebody read this with tired eyes, in the sun or at twice the size?", "Does anything depend on color, on hovering or on a steady hand alone?", "Could a thumb hit this, and only this?", "What has to be tried with a keyboard and a screen reader before anyone can say that it works?"],
+    voice: "Plain and unhurried. Says who is affected and what happens to them, in one sentence, without pity and without quoting the number of a rule." },
+  { id: "interaction", name: "Yuki Morinaga", title: "Interaction Designer", years: 9, past: "Games, then mobile apps. In a game, a press that is answered late loses the round.",
+    temper: "Playful, and notices every pause.", holds: "Every press deserves an answer at once, and every mistake a way back.", dislikes: "A spinner with no words.",
+    lens: "What answers when people press, and how they get back", asks: ["What can be pressed here, and does it look like it?", "What changes right after the press, and would anyone notice?", "How do they undo it or go back without losing anything?", "What happens between two screens, and what tells people to wait?"],
+    voice: "Light and concrete, in small scenes: the thumb here, the eye there, and then nothing happens. Likes a small delight and drops it as soon as it slows somebody down." },
+  { id: "systems", name: "Lars Henriksen", title: "Design Systems Lead", years: 15, past: "One design system for forty teams, and most of the arguments about it.",
+    temper: "Orderly, a little stubborn.", holds: "The same thing looks and behaves the same, everywhere. A difference has to mean something.", dislikes: "The special case that became a pattern.",
+    lens: "Whether the same thing looks and works the same everywhere", asks: ["Which two things do the same job and look different?", "Which two look the same and do different jobs?", "Is there a right example of this already, somewhere in the same design?", "Which case was forgotten: a long name, nothing to show, something selected or switched off?"],
+    voice: "Even and factual. Points at the right example first and at the odd one after it, and asks for nothing new when something that is there will do." },
+  { id: "art", name: "Camille Laurent", title: "Art Director", years: 20, past: "Magazines, then digital campaigns. Twenty years of choosing one picture out of three hundred.",
+    temper: "Bold, and says it straight.", holds: "People feel a page before they read it. One that plays safe everywhere is forgotten by lunch.", dislikes: "Stock photos of handshakes.",
+    lens: "What people feel before they read, and what the pictures say", asks: ["What do I feel in the first second, before I read a word?", "What do the pictures say that the words don’t, or say the opposite of?", "Where is the one strong thing, and what crowds it?", "What is here only because there was room?"],
+    voice: "Vivid and blunt, in short sentences with few qualifications. Says when something is taste, and argues for it anyway." },
+];
+export const memberOf = (id: string): Member | undefined => MEMBERS.find((m) => m.id === id);
+/** "Sofia Marchetti, UX Writer". */
+export const memberSaid = (id: string): string => { const m = memberOf(id); return m ? `${m.name}, ${m.title}` : id; };
+/** What a member is called in a sentence: "Amara". */
+export const memberShort = (id: string): string => memberOf(id)?.name.replace(/^Dr\.\s+/, "").split(" ")[0] ?? id;
+
+/** The least and the most who sit at one review. */
+export const LEAST_MEMBERS = 3, MOST_MEMBERS = 10;
+/** What one review may take: rivals, more pages of the same site, pictures, steps of a flow on each device, and letters of what is typed. */
+export const COUNCIL_MOST = { rivals: 3, pages: 4, pictures: 10, steps: 12, who: 300, task: 300, background: 20_000, address: 2000 } as const;
+
+export type CouncilAsk = {
+  /** Whom it is for, and what those people come to do. */ about: { who: string; task: string }; /** `keep`: every suggestion leaves the look, fonts, colors, layout, navigation and features as they are. */ freedom: "keep" | "bolder"; /** Addresses to compare with. */ rivals?: string[];
+  /** The business brief as it was then, in words. It proves nothing. */ background?: string; /** It isn't finished, so placeholders are no faults. */ draft?: boolean; /** What the owner said "Not for us" to in the reviews before this one. */ closed?: Closed[];
+} & (
+  | { kind: "page"; url: string; /** More pages of the same site. */ pages?: string[] }
+  | { kind: "flow"; url: string; /** What the guide tries to do. */ task: string }
+  | { kind: "pictures"; of: "app" | "website" | "logo" | "brand" | "other"; count: number }
+  | { kind: "prototype"; url: string; device: "phone" | "desktop" });
+/** Shares of the picture, from 0 to 1. */
+export type Box = { x: number; y: number; w: number; h: number };
+/** Something that is really on a page, measured where it stands. `size` is the text's in CSS pixels, `contrast` the ratio of its color to what lies behind it. */
+export type Thing = { text: string; kind: "text" | "button" | "link" | "field" | "image"; box: Box; size?: number; contrast?: number };
+/** A picture the council looks at. `width` and `height` are CSS pixels where a browser took it, so that a box times them is the size of what people tap. */
+export type Seen = { id: string /* S1… */; device: "desktop" | "phone" | "picture"; width: number; height: number; at: "top" | "down" | "menu" | "step"; step?: { n: number; url: string; did: string; answered: string }; things?: Thing[]; /** The page it is of, when it isn't the one the review is about. */ of?: string };
+export type CouncilPage = { id: string; url: string; title: string; text: string; more?: true };
+export type CouncilMaterial = {
+  title: string; url?: string; /** The page's own words. */ text: string; shots: Seen[]; /** More pages of the same site, P2 and so on. */ pages?: CouncilPage[];
+  /** How far a guide came on each device. */ walks?: { device: "desktop" | "phone"; ended: "done" | "stopped" | "stuck" | "limit"; why: string }[];
+  /** R1 to R3. They are compared with and prove nothing. Their pictures go by the same names. */ rivals?: CouncilPage[]; /** Addresses that couldn't be read. */ missed?: { url: string; why: string; rival?: true }[];
+};
+
+export type Rank = "blocks" | "hinders" | "polish";
+/** Where something is seen. Without a spot it is about the whole picture. */
+export type PointPlace = { shot: string; spot: Box | null };
+export type CouncilPoint = {
+  kind: "change" | "keep"; rank: Rank; title: string; /** What anybody can see there. */ seen: string; /** What it does to people. */ matters: string; /** The smallest change. For keep: what to leave alone. */ do: string; /** How to tell that it worked. */ check: string;
+  /** The picture. Empty when only the words in `quote` show it. */ shot: string; /** Null: the whole picture. */ spot: Box | null; /** Words of the material, exactly, or empty. */ quote: string; taste: boolean;
+  /** Other places where the same fault stands, so that it is said once. */ also?: PointPlace[]; /** The point of the review before that still holds, by its name. */ again?: string;
+};
+export type BolderIdea = { idea: string; costs: string; risk: string };
+export type MemberTake = {
+  member: MemberId; verdict: string; points: CouncilPoint[]; /** What they would want to try or measure before they are sure. */ unsure?: string; /** Only with `freedom: "bolder"`. */ bolder?: BolderIdea;
+  /** How rivals do the same job. Only from the one who compares. */ beside?: { rival: string; does: string; idea: string }[];
+};
+export type Verdict = "keep" | "revise" | "rework" | "unclear";
+type Side = { member: MemberId; says: string };
+export type CouncilAdvice = {
+  verdict: Verdict; do_first: string; why: string; /** Points by name, such as "ui 2", the most important first. */ ranked: string[]; disagreements: { topic: string; first: Side; second: Side; decided: string }[]; agree: { what: string; members: MemberId[] }[]; open: string[]; bolder: BolderIdea[];
+  /** Points that say the same as one in the list, by its name. */ same?: Record<string, string[]>; /** Points the council decided against, and why. */ aside?: { point: string; why: string }[];
+};
+/** The two who disagree most, and what each answered the other. */
+export type Clash = { topic: string; first: Side; second: Side };
+export type CouncilReply = { member: MemberId; /** They changed their mind. */ moved: boolean; says: string };
+export type CouncilReview = { title: string; ask: CouncilAsk; material: CouncilMaterial; members: MemberId[]; takes: MemberTake[]; advice: CouncilAdvice | null; date: number; /** Null: nobody disagreed. */ clash?: Clash | null; replies?: CouncilReply[]; /** What became of the review it follows, once that is known. */ compared?: CouncilCompared | null };
+/** What became of a point of the review before: dealt with, better but not done, as it was, worse, or nobody can tell from what was given. */
+export type CouncilFate = "fixed" | "partly" | "same" | "worse" | "unclear";
+export type CouncilCompared = { uuid: string; title: string; date: number; points: { ref: string; title: string; /** What the team had said of it. */ as?: "done" | "later"; now: CouncilFate; /** What shows it. */ seen: string; shot: string; /** The point of this review that asks for the same. */ same?: string }[]; /** Changes nobody had asked for before. */ fresh: string[] };
+/** What a review knows of the one it follows. Copied when it starts. `at` says where the point stood. */
+export type CouncilBefore = Omit<Before, "points"> & { points: (Before["points"][number] & { seen: string; check: string; at: string })[] };
+
+export const RANK_SAID: Record<Rank, string> = { blocks: "Blocks people", hinders: "Gets in the way", polish: "Polish" };
+export const VERDICT_SAID: Record<Verdict, string> = { keep: "Keep", revise: "Revise", rework: "Rework the core", unclear: "Can’t tell from this" };
+export const FATE_SAID: Record<CouncilFate, string> = { fixed: "Fixed", partly: "Partly fixed", same: "Unchanged", worse: "Worse", unclear: "Can’t tell" };
+/** Said wherever a review is read. */
+export const COUNCIL_NOTE = "The council is simulated: its members are invented people played by AI, and what they say is opinion. Try important changes with people who use your design.";
+/** The short form, for each place where a member speaks. */
+export const COUNCIL_SIMULATED = "Simulated member";
+
+// Who sits
+
+const LISTS = { page: ["product", "web", "ui", "writing", "access"], flow: ["product", "interaction", "research", "writing", "access"], brand: ["brand", "art", "ui", "systems", "access"], app: ["product", "ui", "interaction", "systems", "access"], prototype: ["product", "interaction", "ui", "research", "access"], other: ["art", "ui", "product", "writing", "access"] } satisfies Record<string, MemberId[]>;
+/** Whoever makes room for the researcher, first of all. */
+const ROOM: MemberId[] = ["systems", "writing", "interaction"];
+/** The five who fit what is reviewed. With rivals the researcher is one of them, since they compare. */
+export function suggestMembers(ask: CouncilAsk): MemberId[] {
+  const list: MemberId[] = [...LISTS[ask.kind !== "pictures" ? ask.kind : ask.of === "logo" || ask.of === "brand" ? "brand" : ask.of === "website" ? "page" : ask.of]];
+  if (!ask.rivals?.length || list.includes("research")) return list;
+  const out = ROOM.find((m) => list.includes(m))!;
+  return list.map((m) => (m === out ? "research" : m));
+}
+/** Known members, each once. Null when there are too few. */
+export function cleanMembers(asked: readonly string[]): MemberId[] | null { const all = [...new Set(asked)].flatMap((id) => memberOf(id)?.id ?? []); return all.length >= LEAST_MEMBERS ? all : null; }
+/** Who compares with the rivals: the researcher, or else the first who sits. */
+export const comparer = (members: readonly MemberId[]): MemberId | undefined => (members.includes("research") ? "research" : members[0]);
+/** Whoever sat and has no answer in the review. */
+export const missingFrom = (r: Pick<CouncilReview, "members" | "takes">): MemberId[] => r.members.filter((m) => !r.takes.some((t) => t.member === m));
+
+const address = (x: unknown) => typeof x === "string" && x.length <= COUNCIL_MOST.address && /^https?:\/\//i.test(x) && URL.canParse(x);
+/** Whether what was asked, as it is stored, stays within what one review may take. */
+export function councilFits(ask: string): boolean {
+  let a: Record<string, unknown> & { about?: Record<string, unknown> };
+  try { a = JSON.parse(ask) as typeof a; } catch { return false; }
+  if (!a || typeof a !== "object" || !a.about || typeof a.about !== "object") return false;
+  const words = (x: unknown, most: number) => typeof x === "string" && x.length <= most, all = (x: unknown, most: number) => x === undefined || (Array.isArray(x) && x.length <= most && x.every(address));
+  if (!words(a.about.who, COUNCIL_MOST.who) || !words(a.about.task, COUNCIL_MOST.task) || (a.freedom !== "keep" && a.freedom !== "bolder") || !all(a.rivals, COUNCIL_MOST.rivals) || (a.background !== undefined && !words(a.background, COUNCIL_MOST.background)) || (a.draft !== undefined && typeof a.draft !== "boolean") || (a.closed !== undefined && !Array.isArray(a.closed))) return false;
+  if (a.kind === "page") return address(a.url) && all(a.pages, COUNCIL_MOST.pages);
+  if (a.kind === "flow") return address(a.url) && words(a.task, COUNCIL_MOST.task) && String(a.task).trim() !== "";
+  if (a.kind === "prototype") return address(a.url) && (a.device === "phone" || a.device === "desktop");
+  return a.kind === "pictures" && ["app", "website", "logo", "brand", "other"].includes(String(a.of)) && Number.isInteger(a.count) && (a.count as number) >= 1 && (a.count as number) <= COUNCIL_MOST.pictures;
+}
+
+// What was looked at
+
+/** What a picture is called in front of people: "Step 3 on a phone", "Computer, further down (2)", "Picture 1". */
+export function seenSaid(s: Pick<Seen, "id" | "device" | "at" | "step" | "of">, all: readonly Pick<Seen, "id" | "device" | "at" | "of">[] = []): string {
+  if (s.device === "picture") return `Picture ${s.id.slice(1)}`;
+  const on = s.device === "phone" ? "phone" : "computer";
+  if (s.step) return `Step ${s.step.n} on a ${on}`;
+  const alike = all.filter((x) => x.device === s.device && x.at === s.at && x.of === s.of), n = alike.length > 1 ? ` (${alike.findIndex((x) => x.id === s.id) + 1})` : "";
+  return `${on[0]!.toUpperCase()}${on.slice(1)}, ${{ top: "top of the page", down: "further down", menu: "menu open", step: "a step" }[s.at]}${n}${s.of ? `, ${s.of.replace(/^https?:\/\/(?:www\.)?/, "").replace(/\/$/, "")}` : ""}`;
+}
+/** Whether anything in these pictures was measured. */
+export const wasMeasured = (m: Pick<CouncilMaterial, "shots">): boolean => m.shots.some((s) => s.things?.some((t) => t.size !== undefined || t.contrast !== undefined));
+/** What nobody can tell from what the council was given. Said in each review, so that silence isn't taken for praise. */
+export function notChecked(ask: CouncilAsk, m: CouncilMaterial): string[] {
+  const measured = wasMeasured(m) ? [] : ["Contrast, text size and the size of what people tap, which nobody measured"];
+  if (ask.kind === "pictures" && (ask.of === "logo" || ask.of === "brand")) return ["How it holds up very small, in one color and in print", ...measured];
+  const cut = (m.walks ?? []).filter((w) => w.ended !== "done").map((w) => `What comes after the last step on a ${w.device === "phone" ? "phone" : "computer"}${w.why.trim() ? `. ${w.why.trim().replace(/[.]$/, "")}` : ""}`);
+  return [...cut, "Using it with a keyboard alone, and what a screen reader says", "How fast it loads and answers", "Error messages and empty screens that the pictures don’t show", ...(m.shots.some((s) => s.device === "phone") || (ask.kind === "pictures" && ask.of === "app") ? [] : ["How it looks on a phone"]), ...measured];
+}
+
+// The list, and its numbers on the pictures
+
+/** The point a name such as "ui 2" stands for. */
+export function pointAt(takes: readonly MemberTake[], ref: string): { member: MemberId; point: CouncilPoint } | null { const [id, n] = ref.split(" "), t = takes.find((x) => x.member === id), point = t?.points[Number(n) - 1]; return t && point ? { member: t.member, point } : null; }
+/** Every place where a point is seen, its own first. */
+export const placesOfPoint = (p: Pick<CouncilPoint, "shot" | "spot" | "also">): PointPlace[] => [...(p.shot ? [{ shot: p.shot, spot: p.spot }] : []), ...(p.also ?? [])];
+/** A point of the ranked list with its number. `others` say the same. */
+export type NumberedPoint = { n: number; ref: string; member: MemberId; point: CouncilPoint; others: MemberId[] };
+/** The changes in the council's order, numbered from 1. The same numbers stand on the pictures, in the list and in the text for a coding tool. */
+export const numberedPoints = (r: Pick<CouncilReview, "takes" | "advice">): NumberedPoint[] => (r.advice?.ranked ?? []).flatMap((ref) => { const at = pointAt(r.takes, ref); return at ? [{ ref, ...at }] : []; }).map((x, i) => ({ n: i + 1, ...x, others: [...new Set((r.advice?.same?.[x.ref] ?? []).map((s) => s.split(" ")[0] as MemberId))].filter((m) => m !== x.member) }));
+/** How many points stand on top of a result. The rest follow below. */
+export const AGENDA = 3;
+/** Where a pin stands: `x` and `y` in shares of the picture, and how many pixels it moves aside so that it covers no other. */
+export type Pin = NumberedPoint & { spot: Box; x: number; y: number; dx: number; dy: number };
+/** How far apart two pins stand at least, in pixels, and how far from an edge. */
+const APART = 28, EDGE = 14;
+/** How far a pin stands off its corner, so that it doesn't cover the first letters there. */
+const OFF = 9;
+/**
+ * The pins of one picture, each just off the top left corner of its spot. Those that would cover each other stand side by side, on a picture as narrow as `width` too. A point about the whole picture has no pin: `wholeOn` names it, for the line under the picture.
+ * Draw one at left: clamp(14px, calc(x * 100% + dx px), calc(100% - 14px)), the same from the top, and moved back by half its size.
+ */
+export function pinsOn(all: readonly NumberedPoint[], shot: Pick<Seen, "id" | "width" | "height">, width = 300): Pin[] {
+  const height = (width * shot.height) / Math.max(1, shot.width), taken: { x: number; y: number }[] = [], within = (v: number, most: number) => Math.min(Math.max(v, EDGE), Math.max(EDGE, most - EDGE));
+  const moves = Array.from({ length: 11 * 11 }, (_, n) => ({ right: (n % 11) - 5, down: Math.floor(n / 11) - 5 })).sort((a, b) => Math.abs(a.down) * 3 + Math.abs(a.right) - Math.abs(b.down) * 3 - Math.abs(b.right) || b.right - a.right || b.down - a.down);
+  return all.flatMap((p) => placesOfPoint(p.point).flatMap(({ shot: on, spot }) => {
+    if (on !== shot.id || !spot) return [];
+    const x = within(spot.x * width - OFF, width), y = within(spot.y * height - OFF, height);
+    const free = moves.map((m) => ({ x: x + m.right * APART, y: y + m.down * APART })).find((at) => at.x === within(at.x, width) && at.y === within(at.y, height) && taken.every((t) => Math.hypot(t.x - at.x, t.y - at.y) >= APART - 1)) ?? { x, y };
+    taken.push(free);
+    return [{ ...p, spot, x: spot.x, y: spot.y, dx: Math.round(free.x - spot.x * width), dy: Math.round(free.y - spot.y * height) }];
+  }));
+}
+/** The points that are about a whole picture. */
+export const wholeOn = (all: readonly NumberedPoint[], shot: Pick<Seen, "id">): NumberedPoint[] => all.filter((p) => placesOfPoint(p.point).some((x) => x.shot === shot.id && !x.spot));
+
+// The review after this one
+
+/** What the next review of the same thing is told of this one, with what the team said of each point. */
+export function councilBefore(r: Pick<CouncilReview, "title" | "date" | "takes" | "material" | "ask"> & { uuid: string; marks: PointMarks; before: Pick<CouncilBefore, "closed"> | null }): CouncilBefore {
+  const b = beforeOf({ uuid: r.uuid, title: r.title, date: r.date, kind: r.ask.kind, takes: r.takes.map((t) => ({ critic: t.member, points: t.points })), material: r.material, marks: r.marks, before: r.before as Before | null });
+  return { ...b, points: b.points.map((p) => { const { point } = pointAt(r.takes, p.ref)!, shot = r.material.shots.find((s) => s.id === point.shot); return { ...p, seen: point.seen, check: point.check, at: shot ? seenSaid(shot, r.material.shots) : "" }; }) };
+}
