@@ -38,7 +38,7 @@ function Review({ r }: { r: StoredCouncil }) {
   useEffect(() => { if (linked) setLead({ ref: linked.replace("-", " "), at: Date.now() }); }, [linked]);
   const page = (
     <>
-      <PageHeader title={r.title} subtitle={`${kindSaid(r.ask)} · ${when(r.createdAt)}${r.by ? ` · ${r.by}` : ""}`}>
+      <PageHeader title={r.title} subtitle={[kindSaid(r.ask), when(r.createdAt), r.by].filter((x) => x && x !== r.title).join(" · ")}>
         {done && <CommentsToggle />}
         {(first.length > 0 || may) && <Menu trigger={<Button icon="ellipsis" disabled={busy}>More</Button>} items={[...first, ...(may ? [...(first.length ? [null] : []), { title: "Use it for a new review", icon: "plus" as IconName, onClick: over }, { title: "Rename…", icon: "pen" as IconName, onClick: () => setSheet("rename") }, ...(r.mayDelete ? [{ title: "Delete…", icon: "trash" as IconName, danger: true, onClick: () => setSheet("delete") }] : [])] : [])]} />}
         {done && <Button icon="globe" onClick={() => setSheet("share")}>Share</Button>}
