@@ -605,11 +605,15 @@ export class CloudBrowser implements Browser {
   private async act(work: () => Promise<unknown>) { try { await Promise.race([work(), wait(8000)]); } catch (e) { if (this.closed) throw e; } }
   options = async (p: Point) => (await this.run<{ options: string[] }>(s.probe, this.at(p)))?.options ?? [];
   async hover(p: Point) { const q = this.at(p); await this.act(() => this.tab.mouse.move(q.x, q.y)); await wait(120); }
-  async click(p: Point) {
+  /** Where a press meant for this point of the last picture lands: on what was there, wherever it has moved since. */
+  async aim(p: Point): Promise<Point> {
     const q = this.at(p), moved = await this.run<Point | null>(MOVED, q);
     // The page answers this, so it counts only as a place on the screen.
     const screen = viewport(this.device), at = moved && Number.isFinite(moved.x) && Number.isFinite(moved.y) ? { x: moved.x * this.zoom, y: moved.y * this.zoom } : null;
-    if (at && at.x >= 0 && at.y >= 0 && at.x < screen.width && at.y < screen.height) p = at;
+    return at && at.x >= 0 && at.y >= 0 && at.x < screen.width && at.y < screen.height ? at : p;
+  }
+  async click(p: Point) {
+    p = await this.aim(p);
     await this.hover(p);
     const from = pageOf(this.tab.url()), to = await this.run<string | null>(LEADS, this.at(p));
     this.leads = typeof to === "string" && pageOf(to) !== from ? { from, until: Date.now() + LATE } : null;

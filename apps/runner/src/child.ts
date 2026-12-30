@@ -1,6 +1,7 @@
 // One test, or one read of a website, in a process of its own. The runner starts it (crew.ts, reads.ts) and hands it its work in a message, never on the command line. It ends with it.
 import { writeFileSync } from "node:fs";
 import { cloud } from "@climbos/cloud/client";
+import { ClaudeError, type Brain, type Reply } from "@climbos/engine";
 import { carryOn, startErrors } from "@climbos/errors/node";
 import { borrow, type FromTest, type Order, type Reading, type ToTest } from "./apart.ts";
 import { LookError, Looks } from "./look.ts";
@@ -40,16 +41,32 @@ async function play({ test, parallel, handOver, reach }: Order) {
   });
   return worker;
 }
-/** The most one read may hand over, in letters. Five screens, seven more pages and all their words are about 5 million. */
+/** Asks Claude by way of the runner, for the guide of a walk. This process has no key and never learns who pays. */
+const thinking = new Map<number, (reply: Reply | null) => void>();
+let thoughts = 0;
+const brain: Brain = { async send(request, signal) {
+  signal.throwIfAborted();
+  const think = ++thoughts, reply = await new Promise<Reply | null>((yes, no) => {
+    const stop = () => { thinking.delete(think); no(signal.reason as Error); };
+    signal.addEventListener("abort", stop, { once: true });
+    thinking.set(think, (r) => { signal.removeEventListener("abort", stop); thinking.delete(think); yes(r); });
+    void say({ think, request });
+  });
+  if (!reply) throw new ClaudeError("Claude couldn’t be asked.");
+  return reply;
+} };
+/** The most one read may hand over, in letters. Five screens, seven more pages and all their words are about 5 million, and the twelve steps of a walk about 3. */
 const MOST_READ = 40_000_000;
-async function read({ way, of, reach, longest, keys }: Reading) {
+async function read(order: Reading) {
+  const { reach, longest, keys } = order;
   const looks = new Looks(await startProxy(reach), { reach, longest, signer, pass: async (_, host) => keys.find(([asked]) => asked === host)?.[1] ?? null });
-  const got = await (looks[way] as (...of: unknown[]) => Promise<unknown>)(...of).then((read): FromTest => {
+  const got = await (order.way === "walk" ? looks.walk(...order.of, brain) : (looks[order.way] as (...of: unknown[]) => Promise<unknown>)(...order.of)).then((read): FromTest => {
     if (JSON.stringify(read).length > MOST_READ) throw new Error("A page gave too much to hand over");
     return { read };
   }).catch((e: unknown): FromTest => {
     if (e instanceof LookError) return { why: { code: e.code, message: e.message } };
-    console.error("look", e instanceof Error ? e.message : e);
+    // What went wrong at Claude the runner says itself.
+    if (!(e instanceof ClaudeError)) console.error("look", e instanceof Error ? e.message : e);
     return { why: null };
   });
   await say(got);
@@ -63,6 +80,7 @@ process.on("message", (m: ToTest) => {
   else if ("read" in m) { reading = true; read(m.read).catch((e: unknown) => { console.error("look", e instanceof Error ? e.message : e); process.exit(1); }); }
   else if ("stop" in m) void stop();
   else if ("got" in m) heard(m);
+  else if ("thought" in m) thinking.get(m.thought)?.(m.reply);
 });
 // The runner itself is gone, so nobody lends anything any more: the test goes back to the cloud. What is read is of no use to anyone then.
 process.on("disconnect", () => { if (reading) process.exit(0); void stop(); });

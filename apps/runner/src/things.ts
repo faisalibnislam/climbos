@@ -34,7 +34,7 @@ for (const el of all) { if (out.length >= 1000) break; if (/^(script|style|noscr
   if (el.matches(FIELD)) add(el, 'field', nameOf(el), r);
   else if (el.matches(BUTTON) || el.matches(LINK)) { if (!up(parentOf(el), BUTTON + ',' + LINK)) add(el, el.matches(LINK) && !el.matches(BUTTON) ? 'link' : 'button', nameOf(el), r); }
   else if (/^(img|video|canvas)$/i.test(el.tagName) || el.getAttribute('role') === 'img' || (el.tagName.toLowerCase() === 'svg' && r.width >= 40 && r.height >= 40)) { if (r.width >= 16 && r.height >= 16) add(el, 'image', norm(el.getAttribute('alt') || el.getAttribute('aria-label')), r); }
-  else if (own(el) && !up(el, BUTTON + ',' + LINK + ',' + FIELD + ',svg')) { const say = norm(el.innerText); let over = parentOf(el), had = false; for (let n = 0; over && n < 6; n++, over = parentOf(over)) if (text.has(over)) { had = getComputedStyle(el).display.startsWith('inline'); break; }
+  else if (own(el) && !up(el, BUTTON + ',' + LINK + ',' + FIELD + ',svg')) { const say = norm(el.innerText); let over = el.parentElement, had = false; for (let n = 0; over && n < 6; n++, over = over.parentElement) if (text.has(over)) { had = getComputedStyle(el).display.startsWith('inline'); break; }
     if (say.length < 2 || had) continue; text.add(el); range.selectNodeContents(el); add(el, 'text', say, range.getBoundingClientRect()); } }
 return out;`}`;
 

@@ -5,23 +5,25 @@ import { calm } from "./calm.ts";
 import type { Claimed } from "@climbos/cloud/host/hosted";
 import { doors, turns } from "./doors.ts";
 import type { Key } from "./badge.ts";
-import type { Looks } from "./look.ts";
+import type { Reply, Request, WalkAsk } from "@climbos/engine";
+import type { Looks, Reader } from "./look.ts";
 import type { Reach } from "./net.ts";
 import { room, seats } from "./room.ts";
 import { alone, type Alone } from "./within.ts";
 
 export type Want = { of: "door" } | { of: "calm" } | { of: "turn"; host: string; most: number } | { of: "seat"; size: number } | { of: "alone"; what: Alone };
-/** `ask` numbers each wish, and `back` gives it back, whether or not it was granted yet. `over`: the test has ended, or was given back to the cloud. */
-export type FromTest = { ready: true } | { alive: true } | { over: true } | { ask: number; want: Want } | { drawn: number } | { back: number } | { took: number }
+/** `think` is a question of a walk's guide to Claude, which only the runner itself can ask. `ask` numbers each wish, and `back` gives it back, whether or not it was granted yet. `over`: the test has ended, or was given back to the cloud. */
+export type FromTest = { ready: true } | { alive: true } | { over: true } | { ask: number; want: Want } | { drawn: number } | { back: number } | { took: number } | { think: number; request: Request }
   /** What was read, or why it wasn't: `why` is null when that is climbOS's own fault. */ | { read: unknown } | { why: { code: LookCode; message: string } | null };
+/** Why nothing was read, for the web server. */
 export type LookCode = "busy" | "invalid" | "closed" | "refused" | "late";
 export type Order = { test: Claimed; parallel: number; handOver: number; reach: Reach };
 /** The ways to read a website (look.ts). Each read has a process of its own too. */
 export type Way = "site" | "check" | "page" | "pages" | "enters";
 /** `longest` is how long it may take, in milliseconds. `keys` are the team's own for the websites it reads, by the address that was asked for: a reader can't ask the cloud for them itself. */
-export type Reading = { [W in Way]: { way: W; of: Parameters<Looks[W]> } }[Way] & { reach: Reach; longest: number; keys: [host: string, key: Key][] };
+export type Reading = ({ [W in Way]: { way: W; of: Parameters<Looks[W]> } }[Way] | { way: "walk"; of: [WalkAsk, Reader] }) & { reach: Reach; longest: number; keys: [host: string, key: Key][] };
 /** `how` is "late" for a turn that didn't come in time, and "no" when nothing is lent any more. */
-export type ToTest = { /** The runner's secrets that this process may have. The first thing it hears. */ know: Record<string, string> } | { play: Order } | { read: Reading } | { stop: true } | { got: number; how: "yes" | "late" | "no" };
+export type ToTest = { /** The runner's secrets that this process may have. The first thing it hears. */ know: Record<string, string> } | { play: Order } | { read: Reading } | { stop: true } | { got: number; how: "yes" | "late" | "no" } | /** What Claude said to `think`, or null when it couldn't be asked. The runner knows why. */ { thought: number; reply: Reply | null };
 
 type Lent = { give: () => void; drawn?: () => void };
 /** The machine's own two lines for work that goes one at a time. */

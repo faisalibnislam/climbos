@@ -1,8 +1,9 @@
 // The runner: plays cloud tests, passes the Mac app's requests on to Claude, and prints reports as PDF.
 import { createHash, timingSafeEqual } from "node:crypto";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
-import { cloud } from "@climbos/cloud/client";
+import { cloud, CloudError } from "@climbos/cloud/client";
 import { Bad, broke, charged, line, parse, payerOf, TOO_LARGE, wentWrong } from "@climbos/cloud/host/gate";
+import { ClaudeError, type Brain, type WalkAsk } from "@climbos/engine";
 import { carryOn, reportError, startErrors } from "@climbos/errors/node";
 import { chromium } from "playwright";
 import { browserEnv, Shared } from "./browser.ts";
@@ -73,10 +74,21 @@ async function slowly(res: ServerResponse, beat: number, work: Promise<unknown>)
   const timer = setInterval(() => { if (!res.headersSent) res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }); res.write(" "); }, beat);
   res.on("close", () => clearInterval(timer));
   try { const value = await work; clearInterval(timer); if (res.headersSent) res.end(JSON.stringify(value)); else json(res, 200, value); }
-  catch (e) { clearInterval(timer); if (!res.headersSent) throw e; if (!(e instanceof LookError)) console.error("look", e instanceof Error ? e.message : e); res.end(JSON.stringify({ error: e instanceof LookError ? { code: e.code, message: e.message } : { code: "server", message: "climbOS had a problem. Try again in a minute." } })); }
+  catch (e) { clearInterval(timer); if (!res.headersSent) throw e; const known = e instanceof LookError || e instanceof Bad; if (!known) console.error("look", e instanceof Error ? e.message : e); res.end(JSON.stringify({ error: known ? { code: e.code, message: e.message } : { code: "server", message: "climbOS had a problem. Try again in a minute." } })); }
 }
 
-export function serve(g: Gateway, worker: { readonly busy: number } | null, secret: string, port: number, windows: Windows | null = null, sleep: { rest: Rest; /** What the cloud signs its wake-up calls with. */ secret: string } | null = null, /** Reads pages for the marketing critics, briefs and Search check. */ looks: PageReader | null = null, beat = BEAT): Promise<http.Server> {
+/** The longest task a guide is given, in letters. */
+const MOST_TASK = 500;
+/** What a walk is asked for. The web server has checked the person and the address, and this only that it can be read. */
+function walkOf(raw: string): WalkAsk {
+  let a: Partial<Record<keyof WalkAsk, unknown>> | null;
+  try { a = JSON.parse(raw) as typeof a; } catch { throw new Bad(400, "invalid", "That request can’t be read."); }
+  const task = typeof a?.task === "string" ? a.task.toWellFormed().trim() : "";
+  if (!a || (a.device !== "desktop" && a.device !== "phone")) throw new Bad(400, "invalid", "That request can’t be read.");
+  if (!task || task.length > MOST_TASK) throw new Bad(400, "invalid", task ? `Keep the task under ${MOST_TASK} characters.` : "Say what the walk should do.");
+  return { url: String(a.url ?? ""), task, device: a.device, ...(typeof a.team === "string" && a.team ? { team: a.team.slice(0, 200) } : {}), ...(typeof a.model === "string" ? { model: a.model.slice(0, 80) } : {}) };
+}
+export function serve(g: Gateway, worker: { readonly busy: number } | null, secret: string, port: number, windows: Windows | null = null, sleep: { rest: Rest; /** What the cloud signs its wake-up calls with. */ secret: string } | null = null, /** Reads pages for the marketing critics, briefs, Search check and the Design council, and walks through them for the last. */ looks: PageReader | null = null, beat = BEAT): Promise<http.Server> {
   const ours = (req: IncomingMessage, by = secret) => { if (!same(/^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1] ?? "", by)) throw new Bad(401, "forbidden", "No."); };
   /** Sign-in windows, driven by the web server for the person it has checked. `owner` ties a window to that person. */
   const window = async (req: IncomingMessage, res: ServerResponse, w: Windows) => {
@@ -118,6 +130,19 @@ export function serve(g: Gateway, worker: { readonly busy: number } | null, secr
         if (path === "/site") return await slowly(res, beat, looks.check(String(ask?.url ?? ""), of));
         const url = String(ask?.url ?? ""), most = Math.floor(Number(ask?.pages)), also = Array.isArray(ask?.also) ? ask.also.map((x: { url?: unknown; rival?: unknown } | null): Also => ({ url: String(x?.url ?? ""), rival: x?.rival === true })) : [];
         return await slowly(res, beat, ask?.enters === true ? looks.enters(url, of) : most > 0 ? looks.site(url, most, of).then((pages) => ({ pages })) : also.length ? looks.pages(ask?.url === undefined ? null : url, also, of) : looks.page(url, of));
+      }
+      if (req.method === "POST" && path === "/walk" && looks) {
+        ours(req);
+        const ask = walkOf(await read(req, 30_000)), had = (name: string) => req.headers[name] as string | undefined;
+        // Claude is paid for as it is with /v1/messages: by the person the web server asks for, in their team's name. Their token comes in a header of its own, since the usual one says that it is the web server.
+        const { by } = payerOf((name) => (name === "authorization" ? `Bearer ${had("x-climbos-token") ?? ""}` : name === "x-climbos-team" ? ask.team : name === "x-climbos-run" ? null : had(name))), gone = new AbortController();
+        const brain: Brain = { async send(request, signal) { const { reader, charge } = await send(g, request, by, null, signal); return { ...reader.reply, ...(charge ? { cost: charge.charged / 1e6 } : {}) }; } };
+        res.on("close", () => { if (!res.writableEnded) gone.abort(new Error("Whoever asked has gone.")); });
+        return await slowly(res, beat, looks.walk(ask, ask.team ? { team: ask.team } : {}, brain, gone.signal).catch((e: unknown) => {
+          if (!(e instanceof ClaudeError || e instanceof CloudError)) throw e;
+          const { status, error } = wentWrong(e);
+          throw new Bad(status, error.code, error.message);
+        }));
       }
       throw new Bad(404, "not_found", "Nothing here.");
     })().catch((e: unknown) => {
