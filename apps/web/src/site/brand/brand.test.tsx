@@ -34,10 +34,11 @@ describe("the brand page", () => {
   const page = readFileSync(join(web, "src/app/(site)/brand/page.tsx"), "utf8");
   it("has a heading for every entry of its menu, in the same order", () => {
     const menu = [...page.slice(0, page.indexOf("];")).matchAll(/\{ id: "([^"]+)"/g)].map((m) => m[1]), parts = [...page.matchAll(/<Part id="([^"]+)"/g)].map((m) => m[1]);
-    expect(menu).toEqual(parts); expect(parts).toHaveLength(9);
+    expect(menu).toEqual(parts); expect(parts).toHaveLength(10);
   });
   it("shows only pictures that exist", () => {
-    for (const [, file] of page.matchAll(/file: "([a-z]+)", name/g)) for (const end of [".webp", "-s.webp"]) expect(existsSync(join(web, "public/site/goods", file + end)), file).toBe(true);
+    for (const [, file] of page.matchAll(/file: "([a-z]+)", name/g)) for (const end of [".webp", "-m.webp", "-s.webp"]) expect(existsSync(join(web, "public/site/goods", file + end)), file).toBe(true);
+    for (const file of ["week", "ready", "paused", "code", "invited", "mentioned", "changed"]) expect(existsSync(join(web, "public/site/mail", `${file}.webp`)) && page.includes(`"${file}"`), file).toBe(true);
     for (const [, path] of page.matchAll(/(?:src|light|dark|mono|mark)[=:] ?"(\/(?:site|brand)\/[^"]+)"/g)) expect(existsSync(join(web, "public", path!)), path).toBe(true);
   });
   it("mixes a color with an opacity into its ground before it measures the contrast", () => {

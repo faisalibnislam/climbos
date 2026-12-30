@@ -60,7 +60,7 @@ export function hills(tone: string, w: number, h: number, turn: number, o: { fro
 }
 const G = TONES.lime!.hills;
 /** The hillside of the home page: the third hill is the one the visitors climb. */
-const climb = ({ w, h, steps }: { w: number; h: number; steps: Point[] }, tall: boolean): Sheet => {
+export const climb = ({ w, h, steps }: { w: number; h: number; steps: Point[] }, tall: boolean): Sheet => {
   const r = tall ? 38 : 58, reach = tall ? 64 : 110;
   const far: Point[] = tall ? [[-40, 400], [130, 330], [330, 250], [540, 165], [700, 90], [840, 90]] : [[-60, 800], [200, 730], [560, 640], [900, 540], [1240, 420], [1500, 300], [1800, 230], [2060, 230]];
   const mid: Point[] = tall ? [[-40, 455], [170, 400], [375, 310], [575, 215], [760, 130], [840, 130]] : [[-60, 870], [480, 790], [980, 660], [1380, 500], [1720, 330], [2060, 330]];

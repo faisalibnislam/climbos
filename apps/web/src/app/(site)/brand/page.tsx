@@ -5,7 +5,7 @@ import { GREENS, NEUTRALS, ratio, SIGNALS, triple, value } from "@/site/brand/co
 import { Value } from "@/site/brand/copy";
 import { Choose, Climb, Greens, Opening, Seen, Sizes, Terraces, type Place, type Tone } from "@/site/brand/live";
 import { Above, Beside, type Section } from "@/site/brand/nav";
-import { Block, Goods, Lessons, Part, Shown, Slide, type Pin } from "@/site/brand/parts";
+import { Block, Goods, Lessons, Mail, Part, Shown, Slide, type Pin } from "@/site/brand/parts";
 import { lengthOf, seconds } from "@/site/brand/score";
 import { Curves, Stage } from "@/site/brand/stage";
 import { cx, wrap } from "@/site/look";
@@ -20,7 +20,7 @@ export const metadata = meta("/brand");
 
 const SECTIONS: Section[] = [
   { id: "overview", name: "Overview" }, { id: "voice", name: "Voice" }, { id: "logo", name: "Logo" }, { id: "colors", name: "Colors" }, { id: "typography", name: "Typography" },
-  { id: "visual-language", name: "Visual language" }, { id: "motion", name: "Motion" }, { id: "applications", name: "In use" }, { id: "stationery", name: "Stationery and goods" },
+  { id: "visual-language", name: "Visual language" }, { id: "motion", name: "Motion" }, { id: "applications", name: "In use" }, { id: "emails", name: "Emails" }, { id: "stationery", name: "Stationery and goods" },
 ];
 const FILES = { light: "/brand/climbos-logo.svg", dark: "/brand/climbos-logo-dark.svg", mono: "/brand/climbos-logo-mono.svg", mark: "/brand/climbos-mark.svg" };
 const card = "overflow-hidden rounded-panel border border-line-2 bg-surface";
@@ -60,8 +60,8 @@ const GOODS: { file: string; name: string; alt: string; look?: "wide" | "tall" }
   { file: "tee", name: "T-shirt", alt: "A dark green T-shirt that says: You can’t see your own website for the first time twice", look: "tall" }, { file: "tote", name: "Tote bag", alt: "A canvas bag with terraces and the words: See where people give up, before real people do", look: "tall" },
   { file: "mugs", name: "Mugs", alt: "A white mug with terraces on the lower step, and a dark one that says climbOS finds problems on the higher step" }, { file: "cap", name: "Cap", alt: "A white cap with the logo, on a lime step" },
   { file: "desk", name: "Letter, envelope and notebook", alt: "A letter, a dark envelope with the address and a lime notebook, all with the logo", look: "wide" },
-  { file: "shorts", name: "Climbing shorts", alt: "Lime shorts with the one-color logo on the left leg" }, { file: "bottles", name: "Bottles", alt: "A white bottle with terraces and a lime one with the logo running up it, on two steps" },
-  { file: "badges", name: "Badges", alt: "A name badge and a lime badge with terraces, on lime lanyards", look: "wide" }, { file: "board", name: "Billboard", alt: "A billboard on a green hill with the home page’s headline and terraces", look: "wide" },
+  { file: "bottles", name: "Bottles", alt: "A white bottle with terraces and a lime one with the logo running up it, on two steps" },
+  { file: "badges", name: "Badges", alt: "A name badge and a lime badge with terraces, on lime lanyards" }, { file: "board", name: "Billboard", alt: "A billboard on a green hill with the home page’s headline and terraces", look: "wide" },
 ];
 const HOME: Pin[] = [{ at: [20, 3.4], say: "The logo in its white bar" }, { at: [56, 22.5], say: "One headline, one color" }, { at: [61.5, 49], say: "A hill that explains the product" }];
 const REPORT: Pin[] = [{ at: [98.2, 24], say: "The letter and its color agree" }, { at: [34.5, 30.5], say: "The verdict in Reckless Neue" }, { at: [98.2, 48], say: "Lime is the next step" }];
@@ -109,7 +109,7 @@ export default function Brand() {
 
           <Part id="logo" at={2} title="Logo" intro="Three steps, climbing.">
             <ul className="grid grid-cols-2 gap-3 md:gap-4">
-              {([["Light", FILES.light, "bg-surface"], ["Dark", FILES.dark, "bg-ink"], ["Mark", FILES.mark, "bg-lime-soft"], ["One color", FILES.mono, "bg-surface"]] as const).map(([t, file, ground]) => <li key={t} className={cx(card, "flex flex-col")}><div className={cx("grid h-32 place-items-center px-4 sm:h-60", ground)}><img src={file} alt={`The logo: ${t}`} width={file === FILES.mark ? 104 : 320} height={file === FILES.mark ? 104 : 56} loading="lazy" className={file === FILES.mark ? "size-[72px] sm:size-[120px]" : "h-auto w-[min(100%,340px)]"} /></div><div className="flex flex-1 flex-wrap items-center justify-between gap-x-3 border-t border-line-2 px-3 py-1 sm:px-5"><p className="py-2 text-[14px] font-medium leading-5">{t}</p><span className="max-sm:hidden"><Value text={file} name="the file’s address" /></span></div></li>)}
+              {([["Light", FILES.light, "bg-surface"], ["Dark", FILES.dark, "bg-ink"], ["Mark", FILES.mark, "bg-lime-soft"], ["One color, not in use today", FILES.mono, "bg-surface"]] as const).map(([t, file, ground]) => <li key={t} className={cx(card, "flex flex-col")}><div className={cx("grid h-32 place-items-center px-4 sm:h-60", ground)}><img src={file} alt={`The logo: ${t}`} width={file === FILES.mark ? 104 : 320} height={file === FILES.mark ? 104 : 56} loading="lazy" className={file === FILES.mark ? "size-[72px] sm:size-[120px]" : "h-auto w-[min(100%,340px)]"} /></div><div className="flex flex-1 flex-wrap items-center justify-between gap-x-3 border-t border-line-2 px-3 py-1 sm:px-5"><p className="py-2 text-[14px] font-medium leading-5">{t}</p><span className="max-sm:hidden"><Value text={file} name="the file’s address" /></span></div></li>)}
             </ul>
             <Block title="As large as it really is" note="Today’s sizes. They aren’t a minimum."><Sizes list={PLACES} /></Block>
             <Block title="Proportions" note="Shares of the mark’s height.">
@@ -184,15 +184,20 @@ export default function Brand() {
           <Part id="applications" at={7} title="In use">
             <div><Shown src="/site/brand/home.webp" small="/site/brand/home-s.webp" alt="The home page: the headline in the sky, and six faces on a green hillside" w={1600} h={1000} pins={HOME} /><Lessons className="mt-4" list={HOME.map((p) => p.say)} /></div>
             <div><Choose label="Theme of the report" options={[{ id: "light", title: "Light" }, { id: "dark", title: "Dark" }]}>{[<Report key="l" theme="light" />, <Report key="d" theme="dark" />]}</Choose><Lessons className="mt-4" list={REPORT.map((p) => p.say)} /></div>
-            <Block title="Phones, email, sign-in and shared links">
+            <Block title="Phones, sign-in and shared links">
               <Slide label="More places the brand is used">
-                {([["home-phone", "The home page on a phone", 780, 1560, "w-[210px] sm:w-[250px]"], ["app-phone", "Marketing critics in the app on a phone", 780, 1560, "w-[210px] sm:w-[250px]"], ["email", "An email that says a password was changed", 1200, 1341, "w-[78vw] max-w-[440px]"], ["sign-in", "The sign-in page, with the mark climbing a hill", 1600, 1000, "w-[84vw] max-w-[640px]"]] as const).map(([n, alt, w, h, c]) => <Shown key={n} src={`/site/brand/${n}.webp`} small={`/site/brand/${n}-s.webp`} alt={alt} w={w} h={h} wide={w === 780 ? 250 : w === 1200 ? 440 : 640} className={cx("self-center", c)} />)}
+                {([["home-phone", "The home page on a phone", 780, 1560, "w-[210px] sm:w-[250px]"], ["app-phone", "Marketing critics in the app on a phone", 780, 1560, "w-[210px] sm:w-[250px]"], ["sign-in", "The sign-in page, with the mark climbing a hill", 1600, 1000, "w-[84vw] max-w-[640px]"]] as const).map(([n, alt, w, h, c]) => <Shown key={n} src={`/site/brand/${n}.webp`} small={`/site/brand/${n}-s.webp`} alt={alt} w={w} h={h} wide={w === 780 ? 250 : 640} className={cx("self-center", c)} />)}
                 <Shown src="/site/og/home.jpg" alt="The picture other apps show for climbos.app" w={1200} h={630} className="w-[84vw] max-w-[640px] self-center" />
               </Slide>
             </Block>
             <p className="text-[14px] leading-[22px] text-fg-2">The shop, people, film and team are <Link href="/sample" className={link}>made up</Link>. Questions? <a className={cx(link, "inline-block py-2")} href="mailto:hello@climbos.app">hello@climbos.app</a></p>
           </Part>
-          <Part id="stationery" at={8} title="Stationery and goods" intro="Dark on lime, white on dark, terraces at the foot."><Goods list={GOODS} /><p className="text-[14px] leading-[22px] text-fg-2">These are mockups. None of them has been made yet, and Ann Lee is made up.</p></Part>
+          <Part id="emails" at={8} title="Emails" intro="The subject’s own object on the hills, one dark button, and the night footer.">
+            <Block title="Every Monday" note="The week in one email. Nothing is sent when nothing happened."><div className="relative overflow-hidden rounded-panel bg-[#fde6d3] px-3 pt-8 max-sm:-mx-5 max-sm:rounded-none sm:px-10 sm:pt-16"><img src="/site/brand/hill-dawn.webp" srcSet="/site/brand/hill-dawn.webp 800w, /site/hills/dawn.webp 1400w" sizes="(max-width: 639px) 100vw, 1040px" alt="" width={1400} height={900} loading="lazy" className="absolute inset-0 size-full object-cover" /><Seen className="relative mx-auto max-w-[600px]"><div className="brand-climb"><Mail file="week" h={2292} alt="The weekly email: grades that moved, new problems and fixed ones" plain /></div></Seen></div></Block>
+            <Block title="When something happens"><Seen className="brand-mail">{([["ready", 1756, "A test is done"], ["paused", 1446, "A test needs credits"], ["code", 1368, "A code to set a password"], ["invited", 1284, "An invitation to a team"], ["mentioned", 1504, "Someone mentions you"], ["changed", 1362, "A password was changed"]] as const).map(([file, h, name], n) => <figure key={file} className="brand-climb" style={nth(n)}><Mail file={file} h={h} alt={`Email: ${name}`} /><figcaption className="mt-2.5 text-[14px] font-medium leading-5">{name}</figcaption></figure>)}</Seen></Block>
+            <p className="text-[14px] leading-[22px] text-fg-2">Drawn by the code that sends them. The shop and the people are made up.</p>
+          </Part>
+          <Part id="stationery" at={9} title="Stationery and goods" intro="Dark on lime, white on dark, terraces at the foot."><Goods list={GOODS} /><p className="text-[14px] leading-[22px] text-fg-2">These are mockups. None of them has been made yet, and Ann Lee is made up.</p></Part>
           <p id="brand-end" className="mt-0! pt-6"><a href="#top" className={cx(link, "inline-flex h-11 items-center text-[15px]")}>Back to top</a></p>
         </div>
       </div>

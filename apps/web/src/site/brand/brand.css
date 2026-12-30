@@ -19,9 +19,12 @@
 /* The ground behind something that changes. */
 .brand-ground { transition: background-color 420ms var(--ease-out-quint), color 420ms var(--ease-out-quint); }
 /* A row that slides under the thumb and stops at each picture. */
-.brand-row { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 20px; margin-inline: -20px; padding: 4px 20px 14px; scrollbar-width: thin; scrollbar-color: var(--line-3) transparent; overscroll-behavior-x: contain; }
-.brand-row > * { scroll-snap-align: start; flex: none; }
-@media (min-width: 640px) { .brand-row { margin-inline: 0; padding-inline: 2px; scroll-padding-inline: 2px; } }
+.brand-row, .brand-mail { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 20px; margin-inline: -20px; padding: 4px 20px 14px; scrollbar-width: thin; scrollbar-color: var(--line-3) transparent; overscroll-behavior-x: contain; }
+.brand-row > *, .brand-mail > * { scroll-snap-align: start; flex: none; }
+@media (min-width: 640px) { .brand-row, .brand-mail { margin-inline: 0; padding-inline: 2px; scroll-padding-inline: 2px; } }
+/* Emails: a row for the thumb, and columns where there is room to see them all. */
+.brand-mail { align-items: flex-start; } .brand-mail > * { width: min(300px, 80vw); }
+@media (min-width: 1024px) { .brand-mail { display: block; columns: 3; column-gap: 20px; overflow: visible; padding-inline: 0; } .brand-mail > * { width: auto; break-inside: avoid; padding-bottom: 24px; } }
 @media (max-width: 1023px) { .brand-touch [role="radio"] { min-height: 40px; padding-inline: 14px; } }
 /* Goods come a little closer as they pass through the window. */
 @media (prefers-reduced-motion: no-preference) { @supports (animation-timeline: view()) { .brand-near { animation: brand-near linear both; animation-timeline: view(); } } }

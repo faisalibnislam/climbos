@@ -3,11 +3,13 @@
 import { mkdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { webkit } from "playwright";
-import sharp from "sharp";
+import sharp, { type Sharp } from "sharp";
+import { CLIMB } from "../../web/src/site/home/climb.ts";
+import { climb, draw } from "./terraces.ts";
 
-const web = new URL("../../web/", import.meta.url), here = new URL("./goods/", import.meta.url), site = process.argv[2] ?? "http://localhost:3477", only = process.argv[3], W = 1536, H = 1024;
+const web = new URL("../../web/", import.meta.url), here = new URL("./goods/", import.meta.url), site = process.argv[2] ?? "http://localhost:3477", only = process.argv[3], W = 1536, H = 1024, /** The blanks and the prints on them are twice as fine as that. */ FINE = 2;
 const data = async (u: URL, type: string) => `data:${type};base64,${(await readFile(u)).toString("base64")}`;
-const LOGO = "/brand/climbos-logo.svg", DARK = "/brand/climbos-logo-dark.svg", MONO = "/brand/climbos-logo-mono.svg", MARK = "/brand/climbos-mark.svg";
+const LOGO = "/brand/climbos-logo.svg", DARK = "/brand/climbos-logo-dark.svg", MARK = "/brand/climbos-mark.svg";
 
 /** Our lime comes out of the camera too green. Every lime pixel is moved to the brand's own hue, and keeps its light. */
 async function blank(name: string, tune: boolean) {
@@ -18,17 +20,23 @@ async function blank(name: string, tune: boolean) {
     const fr = 195 / 239 / (r / n), fb = 136 / 239 / (b / n);
     for (let i = 0; i < px.length; i += 3) if (is(i)) { const k = Math.min(1, (px[i + 1]! / Math.max(1, px[i + 2]!) - 1.15) / 0.35); if (k > 0) { px[i] = Math.min(255, px[i]! * (1 + (fr - 1) * k)); px[i + 2] = Math.min(255, px[i + 2]! * (1 + (fb - 1) * k)); } }
   }
-  return `data:image/png;base64,${(await sharp(px, { raw: { width: W, height: H, channels: 3 } }).png().toBuffer()).toString("base64")}`;
+  return `data:image/png;base64,${(await sharp(px, { raw: { width: W * FINE, height: H * FINE, channels: 3 } }).png().toBuffer()).toString("base64")}`;
 }
 type Box = [x: number, y: number, w: number, h: number];
 /** A printed surface: where it is, how far it is turned, and how its ink sits. `multiply` lets the light and the weave of a pale thing through, `screen` those of a dark one. */
 const face = ([x, y, w, h]: Box, inside: string, o: { turn?: number; blend?: string; look?: string } = {}) => `<div style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;overflow:hidden;transform-origin:0 0;transform:rotate(${o.turn ?? 0}deg);mix-blend-mode:${o.blend ?? "multiply"};${o.look ?? ""}">${inside}</div>`;
 const img = (src: string, css: string) => `<img src="${src}" style="position:absolute;${css}">`;
 const text = (t: string, css: string) => `<p style="position:absolute;margin:0;${css}">${t}</p>`;
+/** The same hills on a larger sheet. They are drawn anew, dot by dot, because the ones on the site are made for a phone. */
+const larger = (sheet: ReturnType<typeof climb>, k: number) => ({ ...sheet, w: Math.round(sheet.w * k), h: Math.round(sheet.h * k), sun: { ...sheet.sun!, x: sheet.sun!.x * k, y: sheet.sun!.y * k, r: sheet.sun!.r * k }, layers: sheet.layers.map((l) => ({ ...l, d: l.d.replace(/-?\d+(?:\.\d+)?/g, (n) => String(Number(n) * k)), reach: l.reach * k })) });
+const HILLS: string[] = [], url = async (p: Sharp) => `data:image/png;base64,${(await p.png().toBuffer()).toString("base64")}`;
+await draw(larger(climb(CLIMB.tall, true), FINE), async (n, picture) => { if (n) HILLS[n - 1] = await url(picture); });
+const WIDE = await url(await draw(larger(climb(CLIMB.wide, false), 1.2)));
 /** The hill of the home page, without its sky, standing at the foot of whatever it is printed on. */
-const hill = (css: string, kind = "climb-tall", from = 1) => [1, 2, 3, 4].filter((n) => n >= from).map((n) => img(`/site/hills/${kind}-${n}.webp`, css)).join("");
+const hill = (css: string) => HILLS.map((h) => img(h, css)).join("");
 const S = "font-family:R;font-weight:400;letter-spacing:-.035em;", I = "font-family:I;letter-spacing:-.005em;";
-const again = (src: string, points: string) => `<div style="position:absolute;inset:0;background:url(${src});clip-path:polygon(${points})"></div>`;
+const FACE = await data(new URL("face.webp", here), "image/webp");
+const again = (src: string, points: string) => `<div style="position:absolute;inset:0;background:url(${src}) 0 0/100% 100%;clip-path:polygon(${points})"></div>`;
 
 const GOODS: Record<string, { lime?: boolean; draw: (photo: string) => string }> = {
   cards: { lime: true, draw: (photo) =>
@@ -42,7 +50,6 @@ const GOODS: Record<string, { lime?: boolean; draw: (photo: string) => string }>
     face([466, 352, 590, 628], hill("left:-6px;bottom:-110px;width:604px") + text("See where people give up, before real people do", `${S}left:42px;top:34px;width:520px;font-size:71px;line-height:69px;color:#1e2719`), { look: "border-radius:0 0 6px 6px;opacity:.95" }) },
   tee: { draw: () =>
     face([478, 250, 580, 560], text("You can’t see your own website for the first time twice", `${S}left:0;top:0;width:580px;font-size:87px;line-height:84px;text-align:center;color:#f5f5f2`) + img(DARK, "left:170px;top:410px;width:240px"), { blend: "screen", look: "opacity:.93" }) },
-  shorts: { lime: true, draw: () => face([1030, 738, 280, 60], img(MONO, "left:0;top:0;width:260px"), { turn: 5, look: "opacity:.92" }) },
   cap: { lime: true, draw: () => face([468, 392, 580, 120], img(LOGO, "left:0;top:4px;width:580px"), { look: "opacity:.96" }) },
   bottles: { lime: true, draw: () =>
     face([352, 330, 238, 600], hill("left:-190px;bottom:0;width:640px") + img(MARK, "left:77px;top:60px;width:84px"), { look: "border-radius:0 0 18px 18px/0 0 12px 12px" })
@@ -53,14 +60,14 @@ const GOODS: Record<string, { lime?: boolean; draw: (photo: string) => string }>
     + face([750, 77, 700, 320], img(DARK, "left:52px;top:52px;width:230px") + text("Space Cherries LLC<br>5242 Elbetee Lane<br>Alexandria, VA 22312", `${I}left:54px;bottom:46px;font-size:15px;line-height:23px;color:#fff`), { blend: "screen" })
     + face([784, 490, 584, 432], hill("left:-8px;bottom:-150px;width:610px") + img(LOGO, "left:42px;top:46px;width:260px"), { blend: "normal", look: "border-radius:0 18px 18px 0;opacity:.95" }) },
   badges: { lime: true, draw: () =>
-    face([279, 330, 391, 522], img("/critics/positioning.webp", "left:32px;top:30px;width:128px;border-radius:50%") + text("Ann<br>Lee", `${S}left:32px;top:186px;font-size:92px;line-height:84px`) + text("Product", `${I}left:34px;top:374px;font-size:26px`) + img(LOGO, "left:32px;bottom:34px;width:170px"))
+    face([279, 330, 391, 522], img(FACE, "left:32px;top:30px;width:128px;border-radius:50%") + text("Ann<br>Lee", `${S}left:32px;top:186px;font-size:92px;line-height:84px`) + text("Product", `${I}left:34px;top:374px;font-size:26px`) + img(LOGO, "left:32px;bottom:34px;width:170px"))
     + face([862, 330, 391, 522], hill("left:-6px;bottom:-60px;width:470px") + img(LOGO, "left:46px;top:52px;width:300px"), { blend: "normal", look: "border-radius:0 0 16px 16px;opacity:.95" }) },
   board: { draw: () =>
-    face([174, 116, 1186, 596], `<div style="position:absolute;inset:0;background:#c3ef88 url(/site/hills/grain.png) 0 0/220px"></div>` + img("/site/hills/climb.webp", "left:0;bottom:-40px;width:1190px;-webkit-mask-image:linear-gradient(transparent,#000 20%)") + text("See where people give up, before real people do", `${S}left:54px;top:50px;width:660px;font-size:86px;line-height:83px;color:#1e2719`) + img(DARK, "right:48px;bottom:42px;width:270px"), { blend: "normal", look: "box-shadow:inset 0 0 30px #0002" }) },
+    face([174, 116, 1186, 596], `<div style="position:absolute;inset:0;background:#c3ef88 url(/site/hills/grain.png) 0 0/220px"></div>` + img(WIDE, "left:0;bottom:-40px;width:1190px;-webkit-mask-image:linear-gradient(transparent,#000 20%)") + text("See where people give up, before real people do", `${S}left:54px;top:50px;width:660px;font-size:86px;line-height:83px;color:#1e2719`) + img(DARK, "right:48px;bottom:42px;width:270px"), { blend: "normal", look: "box-shadow:inset 0 0 30px #0002" }) },
 };
 
 await mkdir(new URL("public/site/goods/", web), { recursive: true });
-const engine = await webkit.launch(), page = await engine.newPage({ viewport: { width: W, height: H }, bypassCSP: true, deviceScaleFactor: 1.25 });
+const engine = await webkit.launch(), page = await engine.newPage({ viewport: { width: W, height: H }, bypassCSP: true, deviceScaleFactor: FINE });
 const css = `@font-face{font-family:R;src:url(${await data(new URL("src/app/fonts/reckless/RecklessNeue-Regular.woff2", web), "font/woff2")})}@font-face{font-family:I;font-weight:100 900;src:url(/fonts/inter.woff2)}body{margin:0;width:${W}px;height:${H}px;overflow:hidden;color:#1e2719;position:relative}`;
 await page.goto(`${site}/robots.txt`);
 for (const [name, { lime, draw }] of Object.entries(GOODS)) {
@@ -69,6 +76,6 @@ for (const [name, { lime, draw }] of Object.entries(GOODS)) {
   await page.setContent(`<style>${css}</style><img src="${photo}" style="position:absolute;left:0;top:0;width:${W}px;height:${H}px">${draw(photo)}`, { waitUntil: "load" });
   await page.evaluate(async () => { await document.fonts.ready; await Promise.all(Array.from(document.images).map((i) => i.decode().catch(() => { throw new Error(`No picture at ${i.src.slice(0, 80)}`); }))); }); await page.waitForTimeout(150);
   const shot = await page.screenshot(), to = (end: string) => fileURLToPath(new URL(`public/site/goods/${name}${end}.webp`, web));
-  await Promise.all([sharp(shot).resize({ width: 1536 }).webp({ quality: 82 }).toFile(to("")), sharp(shot).resize({ width: 900 }).webp({ quality: 78 }).toFile(to("-s"))]);
+  await Promise.all([sharp(shot).resize({ width: 2400 }).webp({ quality: 84 }).toFile(to("")), sharp(shot).resize({ width: 1400 }).webp({ quality: 82 }).toFile(to("-m")), sharp(shot).resize({ width: 900 }).webp({ quality: 78 }).toFile(to("-s"))]);
 }
 await engine.close();
