@@ -54,9 +54,9 @@ test("only the web server may ask, for a person who can pay, and with a task on 
 test("a team without credit is told so, in the words and with the code it knows", async () => {
   ok = { ok: false, reason: "credit" }; expect(await ask({ url: `${web.base}/one`, task: "Find page two", device: "desktop", team: "t1" })).toEqual({ status: 402, body: { error: { code: "credit", message: "The team doesn’t have enough credits left." } } });
 }, 60_000);
-test("credit that runs out on the way ends the walk there", async () => {
+test("credit that runs out on the way ends the walk there, with what was seen and paid for", async () => {
   const before = claude.requests.length; books = new Proxy(books, { set: (all, k, v) => { if (v?.fn === "credits.settle") ok = { ok: false, reason: "credit" }; return Reflect.set(all, k, v); } });
-  expect(await ask({ url: `${web.base}/one`, task: "Find page two", device: "desktop", team: "t1" })).toMatchObject({ status: 402, body: { error: { code: "credit" } } }); expect(claude.requests.length).toBe(before + 1);
+  expect(await ask({ url: `${web.base}/one`, task: "Find page two", device: "desktop", team: "t1" })).toMatchObject({ status: 200, body: { ended: "stopped", why: expect.stringContaining("cut short after 2 steps"), steps: [{ n: 1 }, { n: 2 }], used: { requests: 1, charged: 200 }, error: { code: "credit", message: "The team doesn’t have enough credits left." } } }); expect(claude.requests.length).toBe(before + 1);
 }, 60_000);
 test("when the web server hangs up, the process and what was being asked end at once", async () => {
   hold = 20_000; const before = claude.requests.length, req = http.request(at("/walk"), { method: "POST", headers: HEAD }); req.on("error", () => {}); req.end(JSON.stringify({ url: `${web.base}/one`, task: "Find page two", device: "desktop", team: "t1", by: BY }));

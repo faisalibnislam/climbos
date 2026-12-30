@@ -10,7 +10,7 @@ import { endLeft, heldBy, start } from "./crew.ts";
 import type { Key } from "./badge.ts";
 import { LONGEST, LookError, MOST_ALSO, MOST_WALKS, Places, TOO_LATE, walker, type Also, type Looks, type Pass, type Reader } from "./look.ts";
 import type { Reach } from "./net.ts";
-import { GUIDE, inBounds } from "./walk.ts";
+import { cutShort, GUIDE, inBounds } from "./walk.ts";
 
 /** What the web server's requests need, whether pages are read here or in this process itself. */
 export type PageReader = Pick<Looks, "count" | "site" | "check" | "page" | "pages" | "enters" | "prototype" | "walk">;
@@ -77,6 +77,8 @@ export class Reads implements PageReader {
         if (late) throw TOO_LATE();
         throw new Error("The process of this read is gone.");
       }
+      // The process knows only that Claude couldn't be asked. Why, only this one does.
+      if ("read" in got && what.way === "walk" && wrong) { const walked = got.read as Walked; return ((walked.error && cutShort(walked, (wrong as { e: unknown }).e)) || walked) as Got<W>; }
       if ("read" in got) return got.read as Got<W>;
       if (wrong && !got.why) throw (wrong as { e: unknown }).e;
       if (got.why) throw new LookError(got.why.code, got.why.message);

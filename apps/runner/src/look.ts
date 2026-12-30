@@ -87,7 +87,7 @@ export class Looks {
       try {
         const border = (to: string) => { const out = outside(to); if (out) went = to; return out; };
         // The runner asks for the website's own addresses itself, so that it hears where a server sends the visit on before anything is asked there.
-        b = await CloudBrowser.open(engine, ask.device, "none", this.proxy, late, undefined, undefined, undefined, undefined, undefined, { badge: (await this.badge(url, of)) ?? bareBadge(url), border });
+        b = await CloudBrowser.open(engine, ask.device, "none", this.proxy, late, undefined, undefined, undefined, undefined, undefined, { badge: (await this.badge(url, of)) ?? bareBadge(url), border, walk: true });
         const load = await b.open(url).catch((e: unknown) => { if (b!.away) return 0; throw e; });
         if (b.away) throw new CannotOpen(`${new URL(url).host} sends its visits on to ${new URL(went).host}. Start with that address.`);
         await pastCheck(b, late); await answered(b);

@@ -50,8 +50,8 @@ export async function prototypeOf(engine: Engine, link: string, device: "desktop
       return true;
     };
     await keep();
-    // From here on its pages stay on the website of the link, whatever is pressed.
-    await b.context.route("**/*", async (route) => { const r = route.request(); try { await (r.isNavigationRequest() && r.frame() === b.tab.mainFrame() && outside(r.url()) ? route.abort("blockedbyclient") : route.fallback()); } catch { /* the page has gone */ } });
+    // From here on its pages stay on the website of the link, whatever is pressed. One that isn't in a design tool may be a real page, so nothing is sent from it any more.
+    await b.context.route("**/*", async (route) => { const r = route.request(); try { await ((!tool && !["GET", "HEAD"].includes(r.method())) || (r.isNavigationRequest() && r.frame() === b.tab.mainFrame() && outside(r.url())) ? route.abort("blockedbyclient") : route.fallback()); } catch { /* the page has gone */ } });
     const enough = () => signal.aborted || b.crashed || shots.length >= SCREENS || Date.now() - began > ENOUGH;
     const fresh = async () => { b.takeEvents(); return (await drawn(b, STILL, tools, () => false, signal)) !== null && (await keep()); };
     try {
