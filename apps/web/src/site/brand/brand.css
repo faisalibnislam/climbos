@@ -23,4 +23,7 @@
 .brand-row > * { scroll-snap-align: start; flex: none; }
 @media (min-width: 640px) { .brand-row { margin-inline: 0; padding-inline: 2px; scroll-padding-inline: 2px; } }
 @media (max-width: 1023px) { .brand-touch [role="radio"] { min-height: 40px; padding-inline: 14px; } }
+/* Goods come a little closer as they pass through the window. */
+@media (prefers-reduced-motion: no-preference) { @supports (animation-timeline: view()) { .brand-near { animation: brand-near linear both; animation-timeline: view(); } } }
+@keyframes brand-near { from { transform: scale(1); } to { transform: scale(1.09); } }
 @media (prefers-reduced-motion: reduce) { .brand-hold, .brand-in, .brand-walk { animation: none; } .brand-rise, .brand-climb, .brand-draw, .brand-ground { transition: none; } }

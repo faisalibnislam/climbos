@@ -5,7 +5,7 @@ import { GREENS, NEUTRALS, ratio, SIGNALS, triple, value } from "@/site/brand/co
 import { Value } from "@/site/brand/copy";
 import { Choose, Climb, Greens, Opening, Seen, Sizes, Terraces, type Place, type Tone } from "@/site/brand/live";
 import { Above, Beside, type Section } from "@/site/brand/nav";
-import { Block, Lessons, Part, Shown, Slide, type Pin } from "@/site/brand/parts";
+import { Block, Goods, Lessons, Part, Shown, Slide, type Pin } from "@/site/brand/parts";
 import { lengthOf, seconds } from "@/site/brand/score";
 import { Curves, Stage } from "@/site/brand/stage";
 import { cx, wrap } from "@/site/look";
@@ -20,7 +20,7 @@ export const metadata = meta("/brand");
 
 const SECTIONS: Section[] = [
   { id: "overview", name: "Overview" }, { id: "voice", name: "Voice" }, { id: "logo", name: "Logo" }, { id: "colors", name: "Colors" }, { id: "typography", name: "Typography" },
-  { id: "visual-language", name: "Visual language" }, { id: "motion", name: "Motion" }, { id: "applications", name: "In use" },
+  { id: "visual-language", name: "Visual language" }, { id: "motion", name: "Motion" }, { id: "applications", name: "In use" }, { id: "stationery", name: "Stationery and goods" },
 ];
 const FILES = { light: "/brand/climbos-logo.svg", dark: "/brand/climbos-logo-dark.svg", mono: "/brand/climbos-logo-mono.svg", mark: "/brand/climbos-mark.svg" };
 const card = "overflow-hidden rounded-panel border border-line-2 bg-surface";
@@ -54,6 +54,15 @@ const ICONS: (keyof typeof icons)[] = ["globe", "envelope", "bullhorn", "film", 
 const OBJECTS: [string, string][] = [["cart-abandonment-reasons", "A shopping bag and a tin of tea"], ["emails", "An open envelope"], ["checklists", "A clipboard with ticks"], ["glossary", "A green book"], ["how-many-people-usability-test", "The drawing for an article on how many testers you need"], ["compare", "The drawing for the comparisons"]];
 const CRITICS = ["positioning", "offer", "copy", "brand", "trust", "psychology", "attention", "response"];
 const CLIMBERS: [string, number, number, number][] = [["Carlos Mendoza", 14, 17, 66], ["Kwame Asante", 48, 48, 48], ["Ingrid Solberg", 82, 80, 28]];
+/** The mockups, two to a row. `tall` ones are cut to their middle and stand side by side on phones too. */
+const GOODS: { file: string; name: string; alt: string; look?: "wide" | "tall" }[] = [
+  { file: "cards", name: "Business cards", alt: "Two business cards: a dark one with the logo, and a white one with a name over the terraces", look: "wide" },
+  { file: "tee", name: "T-shirt", alt: "A dark green T-shirt that says: You can’t see your own website for the first time twice", look: "tall" }, { file: "tote", name: "Tote bag", alt: "A canvas bag with terraces and the words: See where people give up, before real people do", look: "tall" },
+  { file: "mugs", name: "Mugs", alt: "A white mug with terraces on the lower step, and a dark one that says climbOS finds problems on the higher step" }, { file: "cap", name: "Cap", alt: "A white cap with the logo, on a lime step" },
+  { file: "desk", name: "Letter, envelope and notebook", alt: "A letter, a dark envelope with the address and a lime notebook, all with the logo", look: "wide" },
+  { file: "shorts", name: "Climbing shorts", alt: "Lime shorts with the one-color logo on the left leg" }, { file: "bottles", name: "Bottles", alt: "A white bottle with terraces and a lime one with the logo running up it, on two steps" },
+  { file: "badges", name: "Badges", alt: "A name badge and a lime badge with terraces, on lime lanyards", look: "wide" }, { file: "board", name: "Billboard", alt: "A billboard on a green hill with the home page’s headline and terraces", look: "wide" },
+];
 const HOME: Pin[] = [{ at: [20, 3.4], say: "The logo in its white bar" }, { at: [56, 22.5], say: "One headline, one color" }, { at: [61.5, 49], say: "A hill that explains the product" }];
 const REPORT: Pin[] = [{ at: [98.2, 24], say: "The letter and its color agree" }, { at: [34.5, 30.5], say: "The verdict in Reckless Neue" }, { at: [98.2, 48], say: "Lime is the next step" }];
 const Report = ({ theme }: { theme: "light" | "dark" }) => <Shown src={`/site/brand/report-${theme}.webp`} small={`/site/brand/report-${theme}-s.webp`} alt={`A report on a film script in the ${theme} theme, with a C grade`} w={1600} h={1000} pins={REPORT} />;
@@ -100,7 +109,7 @@ export default function Brand() {
 
           <Part id="logo" at={2} title="Logo" intro="Three steps, climbing.">
             <ul className="grid grid-cols-2 gap-3 md:gap-4">
-              {([["Light", FILES.light, "bg-surface"], ["Dark", FILES.dark, "bg-ink"], ["Mark", FILES.mark, "bg-lime-soft"], ["One color, not in use today", FILES.mono, "bg-surface"]] as const).map(([t, file, ground]) => <li key={t} className={cx(card, "flex flex-col")}><div className={cx("grid h-32 place-items-center px-4 sm:h-60", ground)}><img src={file} alt={`The logo: ${t}`} width={file === FILES.mark ? 104 : 320} height={file === FILES.mark ? 104 : 56} loading="lazy" className={file === FILES.mark ? "size-[72px] sm:size-[120px]" : "h-auto w-[min(100%,340px)]"} /></div><div className="flex flex-1 flex-wrap items-center justify-between gap-x-3 border-t border-line-2 px-3 py-1 sm:px-5"><p className="py-2 text-[14px] font-medium leading-5">{t}</p><span className="max-sm:hidden"><Value text={file} name="the file’s address" /></span></div></li>)}
+              {([["Light", FILES.light, "bg-surface"], ["Dark", FILES.dark, "bg-ink"], ["Mark", FILES.mark, "bg-lime-soft"], ["One color", FILES.mono, "bg-surface"]] as const).map(([t, file, ground]) => <li key={t} className={cx(card, "flex flex-col")}><div className={cx("grid h-32 place-items-center px-4 sm:h-60", ground)}><img src={file} alt={`The logo: ${t}`} width={file === FILES.mark ? 104 : 320} height={file === FILES.mark ? 104 : 56} loading="lazy" className={file === FILES.mark ? "size-[72px] sm:size-[120px]" : "h-auto w-[min(100%,340px)]"} /></div><div className="flex flex-1 flex-wrap items-center justify-between gap-x-3 border-t border-line-2 px-3 py-1 sm:px-5"><p className="py-2 text-[14px] font-medium leading-5">{t}</p><span className="max-sm:hidden"><Value text={file} name="the file’s address" /></span></div></li>)}
             </ul>
             <Block title="As large as it really is" note="Today’s sizes. They aren’t a minimum."><Sizes list={PLACES} /></Block>
             <Block title="Proportions" note="Shares of the mark’s height.">
@@ -183,6 +192,7 @@ export default function Brand() {
             </Block>
             <p className="text-[14px] leading-[22px] text-fg-2">The shop, people, film and team are <Link href="/sample" className={link}>made up</Link>. Questions? <a className={cx(link, "inline-block py-2")} href="mailto:hello@climbos.app">hello@climbos.app</a></p>
           </Part>
+          <Part id="stationery" at={8} title="Stationery and goods" intro="Dark on lime, white on dark, terraces at the foot."><Goods list={GOODS} /><p className="text-[14px] leading-[22px] text-fg-2">These are mockups. None of them has been made yet, and Ann Lee is made up.</p></Part>
           <p id="brand-end" className="mt-0! pt-6"><a href="#top" className={cx(link, "inline-flex h-11 items-center text-[15px]")}>Back to top</a></p>
         </div>
       </div>
