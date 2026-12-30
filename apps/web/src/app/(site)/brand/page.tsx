@@ -64,11 +64,11 @@ export default function Brand() {
   return (
     <>
       <Facts data={[organization, crumbs([["Brand", "/brand"]])]} />
-      <section id="top" tabIndex={-1} aria-label="climbOS brand" className="grain relative -mt-15 overflow-clip bg-lime text-lime-ink outline-none">
-        <img src="/site/hills/top.webp" alt="" width={1900} height={420} className="absolute inset-x-0 bottom-0 h-[230px] w-full object-cover object-bottom [mask-image:linear-gradient(transparent,#000_40%)] sm:h-[330px]" />
-        <div className={cx(wrap, "relative pb-14 pt-24 text-center sm:pb-24 sm:pt-34")}>
-          <h1 className="mx-auto max-w-[18ch] font-display text-[44px] leading-[47px] tracking-[-0.035em] text-balance sm:text-[74px] sm:leading-[77px]">How climbOS looks, sounds and moves</h1>
-          <p className="mx-auto mt-4 max-w-[32rem] text-[17px] leading-[26px] text-pretty sm:text-[18px] sm:leading-7">Simulated visitors show you where people give up. This is the brand that goes with them.</p>
+      <section id="top" tabIndex={-1} aria-label="climbOS brand" className="grain relative -mt-15 flex overflow-clip bg-lime text-lime-ink outline-none">
+        <img src="/site/hills/top.webp" alt="" width={1900} height={420} className="absolute inset-x-0 bottom-0 h-[42%] w-full object-cover object-bottom [mask-image:linear-gradient(transparent,#000_40%)]" />
+        <div className={cx(wrap, "relative flex min-h-[calc(100svh-68px)] flex-col pb-8 pt-22 text-center sm:pb-12 sm:pt-28 lg:min-h-svh lg:pt-30")}>
+          <h1 className="font-display text-[clamp(60px,19.5vw,120px)] leading-[0.94] tracking-[-0.045em] sm:text-[clamp(80px,min(11.4vw,19svh),168px)]">Brand <br className="sm:hidden" />guidelines</h1>
+          <p className="mx-auto mt-4 whitespace-nowrap text-[16px] leading-[26px] sm:mt-5 sm:text-[20px] sm:leading-7">How climbOS looks, sounds and moves.</p>
           <Opening />
         </div>
       </section>
@@ -168,7 +168,7 @@ export default function Brand() {
           <Part id="motion" at={6} title="Motion" intro="Things climb into place, then stand still.">
             <Block title="Signature reveal" note={`New for this guide. ${seconds(lengthOf("signature"))}, for openings with the screen to themselves.`}><Stage kind="signature" name="signature reveal" /></Block>
             <Block title="Short reveal" note={`Also new. ${seconds(lengthOf("short"))}, for small places.`}><Stage kind="short" name="short reveal" /></Block>
-            <Block title="Three curves" note="The logo uses the first. Presses take 0.12 s, menus 0.16 s."><Curves /></Block>
+            <Block title="Three curves" note="For the website and the app. Presses take 0.12 s, menus 0.16 s."><Curves /></Block>
             <p className="max-w-[38rem] text-[15px] leading-6 text-fg-2">Play a reveal once and leave the logo standing. For people who ask for less motion, show it finished.</p>
           </Part>
 

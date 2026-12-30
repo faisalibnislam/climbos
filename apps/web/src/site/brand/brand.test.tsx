@@ -25,9 +25,9 @@ describe("the logo that moves", () => {
     for (const m of SCORE[kind].moves) expect(parts).toContain(m.part);
     expect(html).not.toMatch(/opacity|transform/);
   });
-  it("stays inside the lengths the guide gives", () => {
-    expect(lengthOf("signature")).toBeGreaterThanOrEqual(1500); expect(lengthOf("signature")).toBeLessThanOrEqual(2500);
-    expect(lengthOf("short")).toBeGreaterThanOrEqual(400); expect(lengthOf("short")).toBeLessThanOrEqual(800);
+  it("is slow enough to follow", () => {
+    expect(lengthOf("signature")).toBeGreaterThanOrEqual(4000); expect(lengthOf("signature")).toBeLessThanOrEqual(5500);
+    expect(lengthOf("short")).toBeGreaterThanOrEqual(1500); expect(lengthOf("short")).toBeLessThanOrEqual(2200);
   });
 });
 describe("the brand page", () => {

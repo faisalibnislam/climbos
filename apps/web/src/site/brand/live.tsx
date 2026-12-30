@@ -23,7 +23,7 @@ export function Seen({ children, className, style }: { children: ReactNode; clas
 export function Opening() {
   const player = useRef<Player>(null), [ready, setReady] = useState(false);
   useEffect(() => { if (!still()) player.current?.replay(); setReady(true); }, []);
-  return <button type="button" aria-label="Play the climbOS logo" onClick={() => player.current?.replay()} className="lifted brand-in relative mx-auto mt-9 grid min-h-[170px] w-full max-w-[960px] place-items-center p-7 sm:mt-12 sm:min-h-[330px]"><span className={cx("grid w-full place-items-center", !ready && "brand-hold")}><LogoReveal kind="signature" player={player} className="h-auto w-[min(100%,660px)]" /></span><Icon name="rotate-left" size={13} className="absolute bottom-4 right-4 text-fg-3" /></button>;
+  return <button type="button" aria-label="Play the climbOS logo" onClick={() => player.current?.replay()} className="lifted brand-in relative mt-7 grid min-h-[180px] w-full flex-1 place-items-center p-7 sm:mt-9 sm:min-h-[220px]"><span className={cx("grid w-full place-items-center", !ready && "brand-hold")}><LogoReveal kind="signature" player={player} className="h-auto w-[min(100%,980px)] sm:w-[min(90%,980px)] lg:w-[min(78%,980px)]" /></span><Icon name="rotate-left" size={13} className="absolute bottom-4 right-4 text-fg-3" /></button>;
 }
 /** Two or more views of one thing, with a switch above them. */
 export function Choose({ label, options, children }: { label: string; options: { id: string; title: string }[]; children: ReactNode[] }) {
@@ -74,5 +74,5 @@ export function Terraces({ list }: { list: Tone[] }) {
 export function Climb() {
   const box = useRef<HTMLDivElement>(null), [near, setNear] = useState(false);
   useEffect(() => { const o = new IntersectionObserver(([e]) => { if (e!.isIntersecting) { setNear(true); o.disconnect(); } }, { rootMargin: "700px 0px" }); o.observe(box.current!); return () => o.disconnect(); }, []);
-  return <div ref={box} className="grain relative aspect-[800/755] overflow-hidden rounded-panel bg-lime max-sm:-mx-5 max-sm:rounded-none md:aspect-[2/1]">{near && <div className="absolute inset-x-0 bottom-0 [&_p.text-right]:hidden md:[&_.hillside]:mt-0! md:[&_.inset-x-4]:right-5! md:[&_.inset-x-4]:w-[300px]! md:[&_figure]:min-h-0! md:[&_.lifted]:p-4! max-md:[&_.lifted_button]:size-10! max-md:[&_.lifted>span]:flex-row!"><Hero>{null}</Hero></div>}</div>;
+  return <div ref={box} className="grain relative aspect-[800/755] overflow-hidden rounded-panel bg-lime max-sm:-mx-5 max-sm:rounded-none md:aspect-[2/1]">{near && <div className="absolute inset-x-0 bottom-0 [&_p.text-right]:hidden md:[&_.hillside]:mt-0! md:[&_.inset-x-4]:bottom-auto! md:[&_.inset-x-4]:left-5! md:[&_.inset-x-4]:right-auto! md:[&_.inset-x-4]:top-5! md:[&_.inset-x-4]:w-[min(380px,46%)]! md:[&_figure]:min-h-0! md:[&_.lifted]:p-4! max-md:[&_.inset-x-4]:bottom-1.5! max-md:[&_.lifted]:p-2.5! max-md:[&_blockquote]:text-[15px]! max-md:[&_blockquote]:leading-[18px]! max-md:[&_.lifted_button]:size-10! max-md:[&_.lifted>span]:flex-row!"><Hero loop>{null}</Hero></div>}</div>;
 }
