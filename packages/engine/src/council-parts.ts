@@ -92,7 +92,7 @@ export type CouncilPoint = {
 export type BolderIdea = { idea: string; costs: string; risk: string };
 export type MemberTake = {
   member: MemberId; verdict: string; points: CouncilPoint[]; /** What they would want to try or measure before they are sure. */ unsure?: string; /** Only with `freedom: "bolder"`. */ bolder?: BolderIdea;
-  /** How rivals do the same job. Only from the one who compares. */ beside?: { rival: string; does: string; idea: string }[];
+  /** How many of their points were left out, since they broke a rule. */ left?: number; /** How rivals do the same job. Only from the one who compares. */ beside?: { rival: string; does: string; idea: string }[];
 };
 export type Verdict = "keep" | "revise" | "rework" | "unclear";
 type Side = { member: MemberId; says: string };
@@ -163,6 +163,8 @@ export function seenSaid(s: Pick<Seen, "id" | "device" | "at" | "step" | "of" | 
 }
 /** Whether anything in these pictures was measured. */
 export const wasMeasured = (m: Pick<CouncilMaterial, "shots">): boolean => m.shots.some((s) => s.things?.some((t) => t.size !== undefined || t.contrast !== undefined));
+/** Said of a review in which points were left out, or nothing. */
+export function leftOutSaid({ takes }: { takes: readonly Pick<MemberTake, "left">[] }): string { const n = takes.reduce((sum, t) => sum + (t.left ?? 0), 0); return n ? `${n} ${n === 1 ? "point was" : "points were"} left out, since nothing that was looked at bears ${n === 1 ? "it" : "them"} out or ${n === 1 ? "it breaks" : "they break"} a rule of the council.` : ""; }
 /** What nobody can tell from what the council was given. Said in each review, so that silence isn't taken for praise. */
 export function notChecked(ask: CouncilAsk, m: CouncilMaterial): string[] {
   const measured = wasMeasured(m) ? [] : ["Contrast, text size and the size of what people tap, which nobody measured"];

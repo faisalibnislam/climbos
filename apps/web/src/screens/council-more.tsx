@@ -1,7 +1,7 @@
 "use client";
 // The Design council, what stands below the points of a review: what became of the one before, what should stay, who disagrees, what each member makes of it, and what nobody checked.
 import { shortAddress } from "@climbos/engine";
-import { FATE_SAID, memberOf, memberShort, notChecked, pointAt, seenSaid, type CouncilCompared, type CouncilFate, type MemberId } from "@climbos/engine/council-parts";
+import { FATE_SAID, leftOutSaid, memberOf, memberShort, notChecked, pointAt, seenSaid, type CouncilCompared, type CouncilFate, type MemberId } from "@climbos/engine/council-parts";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { plural, when } from "@/lib/format";
@@ -79,6 +79,7 @@ function LookedAt({ r }: { r: StoredCouncil }) {
       {line("Pictures", ask.kind === "flow" ? steps : pictures.map((s) => seenSaid(s, pictures)).join("; "))}
       {(m.rivals?.length ?? 0) > 0 && <p><span className="font-medium">Rivals:</span> {m.rivals!.map((x, i) => <span key={x.id}>{i > 0 && ", "}<Out url={x.url} /></span>)}</p>}
       {(m.missed ?? []).map((x) => <p key={x.url} className="max-w-[76ch] text-pretty text-amber">{shortAddress(x.url)} couldn’t be read. {x.why}</p>)}
+      {leftOutSaid(r) && <p className="max-w-[76ch] text-pretty">{leftOutSaid(r)}</p>}
       {ask.draft && <p>It was looked at as a draft, so placeholders were no faults.</p>}
       {ask.background && <details><summary className="w-fit cursor-pointer font-medium">Read with the business brief, as it was then</summary><p className="mt-2 max-w-[76ch] whitespace-pre-line text-pretty">{ask.background}</p></details>}
     </div></Part>

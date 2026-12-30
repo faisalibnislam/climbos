@@ -113,7 +113,7 @@ describe("where a point stands", () => {
   });
   it("without a picture there is, it needs real words, and those show where it is", () => {
     expect(sound([point({ shot: "S9", quote: "Soy wax from one farm." })]).points[0]).toMatchObject({ shot: "", spot: null, quote: "Soy wax from one farm." }); expect(sound([point({ shot: "", quote: "Learn more" })]).points[0]).toMatchObject({ shot: "S1", spot: things[2]!.box });
-    const fell = sound([point({ shot: "S9", quote: "Best candles ever" })]); expect(fell.points).toEqual([]); expect(fell.why).toContain("Best candles ever"); expect(sound([point({ quote: "Best candles ever" })]).points[0]!.quote).toBe("");
+    const fell = sound([point({ shot: "S9", quote: "Best candles ever" })]); expect(fell.points).toEqual([]); expect(fell.why).toContain("Best candles ever"); /* At a place that is there it falls too: what is said about such words is as made up as they are. */ expect(sound([point({ quote: "Best candles ever" })])).toMatchObject({ points: [], made: "Best candles ever", lost: 1 });
   });
   it("words of the owner prove nothing", () => { expect(sound([point({ shot: "", quote: "People who buy a present" })]).points).toEqual([]); });
   it("a fault that comes back is one point with every place it is in, each once", () => {
@@ -155,7 +155,7 @@ describe("what a member may not say", () => {
   it("the last time the sentence is left out in place of the answer", async () => { const bad = take([keep(), point({ matters: "Studies show it. People may turn back here." })], { verdict: "Dieter Rams would cry. It nearly works." }), { t, asked } = await one([bad, bad, bad]); expect(asked).toHaveLength(3); expect(t.verdict).toBe("It nearly works."); expect(t.points[1]!.matters).toBe("People may turn back here."); });
   it("an answer of which nothing stands is asked for again, twice at most", async () => {
     const bad = take([point({ shot: "S9", quote: "Not there" })]); const { asked, t } = await one([bad, take()]); expect(asked).toHaveLength(2); expect(JSON.stringify(asked[1]!.messages.at(-1))).toContain("Not there"); expect(t.points).toHaveLength(2);
-    const b = brain([bad, bad, bad, bad]); await expect(E.counselOne(b as never, "m", { ask: page, material: m, pictures }, "ui", false, signal)).rejects.toThrow("couldn’t be read"); expect(b.asked).toHaveLength(3);
+    const last = await one([bad, bad, bad, bad]); expect(last.asked).toHaveLength(3); expect(last.t).toMatchObject({ points: [], left: 1, verdict: "I know what this is, and not what to press." }); const silent = { ...bad, verdict: "Studies show it." }; await expect(one([silent, silent, silent])).rejects.toThrow("couldn’t be read");
   });
   it("taste is never more than polish, and one thing to keep comes before four changes", async () => {
     const { t } = await one([take([point({ taste: true, rank: "blocks" }), keep(), keep({ title: "Another" }), ...Array.from({ length: 5 }, (_, n) => point({ title: `Point ${n}` }))])]); expect(t.points.map((p) => p.kind)).toEqual(["keep", "change", "change", "change", "change"]); expect(t.points[1]).toMatchObject({ taste: true, rank: "polish" });
