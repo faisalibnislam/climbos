@@ -25,6 +25,7 @@ describe("what may be asked", () => {
   it("a point about words that stand in no picture says where they stand, and any other one doesn't", () => {
     const at = (quote: string, x: object = {}, ask = ad) => E.wordsPlace({ shot: "", quote, ...x }, ask);
     expect([at("Shop now"), at("Dry on every fell"), at("free returns"), at("rain  again?")]).toEqual(["button", "headline", "text", "text"]); expect(at("free returns", {}, post)).toBe("caption"); expect(at("Shop now", { shot: "S1" })).toBeNull(); expect(at("Not there")).toBeNull(); expect(at("")).toBeNull(); expect(at("Rain again?", {}, { ...base, of: "app" })).toBeNull(); expect(at("Shop now", { words: "text" })).toBe("text");
+    expect(at("Shop now", {}, { ...base, of: "ad", post: { where: "meta", text: "Shop now and stay dry.", button: "Shop now" } })).toBe("button");
   });
 });
 
@@ -34,7 +35,7 @@ const beside = (x: object = {}) => point({ on: "text", shot: "", spot: nowhere, 
 type Block = { type: string; text?: string };
 /** One member, with what was asked and what came back. */
 async function one(answers: object[], ask: E.CouncilAsk = ad, member: E.MemberId = "art") { const asked: E.Request[] = [], b = { send: async (r: E.Request) => { asked.push(structuredClone(r)); return { content: [{ type: "text", text: JSON.stringify({ points: answers[Math.min(asked.length, answers.length) - 1], verdict: "Fine.", unsure: "" }) }], stopReason: "end_turn", usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, model: "m" }; } }; return { t: await E.counselOne(b as never, "m", { ask, material: m, pictures }, member, false, signal), asked, words: (asked[0]!.messages[0]!.content as Block[]).map((x) => x.text ?? "").join("\n") }; }
-const sound = (points: object[], ask = ad) => soundPoints(points as never, ask, m);
+const sound = (points: object[], ask: E.CouncilAsk = ad) => soundPoints(points as never, ask, m);
 
 describe("what the members are told", () => {
   it("that it is met on a phone, in a second, and what to look for", () => {
