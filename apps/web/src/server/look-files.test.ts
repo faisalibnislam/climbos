@@ -30,7 +30,7 @@ describe("a picture", () => {
     expect(await size(await drawPicture(svg(box, 'width="20000" height="20000"'), "wide"))).toEqual(["png", 1200, 1200]);
   });
   test("nothing in a drawing runs, and nothing outside it is fetched", async () => {
-    const png = await drawPicture(svg(`<script>document.documentElement.remove()</script><rect width="100%" height="100%" fill="#00ff00" onload="x()"/><image href="https://spy.invalid/a.png" width="300" height="100"/><image xlink:href="file://${process.cwd()}/public/email/logo.png" width="300" height="100"/><style>@import url("https://spy.invalid/a.css");</style>`), "wide");
+    const png = await drawPicture(svg(`<script>document.documentElement.remove()</script><rect width="100%" height="100%" fill="#00ff00" onload="x()"/><a href="https://spy.invalid/a"><rect width="9" height="9" fill="#00ff00"/></a><use href="https://spy.invalid/a.svg#a"/><use xlink:href="file://${process.cwd()}/public/a.svg#a"/>`), "wide");
     expect(await dot(png, 600, 200)).toEqual([0, 255, 0, 255]); expect(png.includes("script")).toBe(false); expect(png.includes("spy")).toBe(false); expect(sent).toEqual([]);
   });
   test("is refused in a sentence when it is too large or something else", async () => {

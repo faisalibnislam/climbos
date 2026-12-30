@@ -91,6 +91,14 @@ describe("a password", () => {
     expect(await enter(t, l.report.share, PASS)).toEqual({ ok: false, why: "many" }); expect((await enter(t, l.review.share, PASS)).ok).toBe(true);
     vi.setSystemTime(NOW + HOUR + MINUTE); expect((await enter(t, l.report.share, PASS)).ok).toBe(true);
   });
+  test("typed wrong by one visitor keeps nobody else out, until the link as a whole has had sixty", async () => {
+    const t = start(), w = await join(t, "ann"), l = await all(t, w); await set(t, w, "report", ids.a, { password: PASS }); const from = (ip: string, password: string) => enter(t, l.report.share, password, { ip });
+    for (let n = 0; n < 10; n++) await from("203.0.113.9", "guess"); expect(await from("203.0.113.9", PASS)).toEqual({ ok: false, why: "many" }); expect((await from("198.51.100.4", PASS)).ok).toBe(true);
+    // A home has a whole IPv6 network to itself, which counts as one visitor.
+    for (let n = 0; n < 10; n++) await from(`2001:db8:1:2::${n}`, "guess"); expect(await from("2001:db8:1:2:ffff::1", PASS)).toEqual({ ok: false, why: "many" });
+    for (let n = 0; n < 40; n++) expect(await from(`192.0.2.${n}`, "guess")).toEqual({ ok: false, why: "wrong" }); expect(await from("198.51.100.4", PASS)).toEqual({ ok: false, why: "many" });
+    await set(t, w, "report", ids.a, { password: "green hill 7" }); expect((await from("203.0.113.9", "green hill 7")).ok).toBe(true);
+  });
   test("tries made at the same moment all count", async () => {
     const t = start(), w = await join(t, "ann"), l = await all(t, w); await set(t, w, "report", ids.a, { password: PASS });
     const got = await Promise.all(Array.from({ length: 14 }, (_, n) => enter(t, l.report.share, `guess ${n}`))); expect(got.filter((x) => !x.ok && x.why === "wrong")).toHaveLength(10); expect(got.filter((x) => !x.ok && x.why === "many")).toHaveLength(4);
@@ -143,6 +151,18 @@ describe("the last day", () => {
     expect(endOfDay("2027-01-11", "UTC")).toBe(Date.UTC(2027, 0, 12)); expect(endOfDay("2027-01-11", "Asia/Dhaka")).toBe(Date.UTC(2027, 0, 11, 18)); expect(endOfDay("2027-01-11", "America/Los_Angeles")).toBe(Date.UTC(2027, 0, 12, 8));
     expect(endOfDay("2027-03-28", "Europe/Paris")).toBe(Date.UTC(2027, 2, 28, 22)); expect(endOfDay("2027-10-31", "Europe/Paris")).toBe(Date.UTC(2027, 9, 31, 23)); expect(endOfDay("2027-12-31", "Pacific/Kiritimati")).toBe(Date.UTC(2027, 11, 31, 10));
     expect(isOver({ last: { day: "x", zone: "UTC", until: 10 } }, 9)).toBe(false); expect(isOver({ last: { day: "x", zone: "UTC", until: 10 } }, 10)).toBe(true); expect(isOver(undefined)).toBe(false);
+  });
+  test("ends when the next one begins, on every day of a year in every kind of zone", () => {
+    // In the first three a day can begin at one o'clock, as the clocks change at midnight.
+    for (const zone of ["America/Santiago", "America/Havana", "Atlantic/Azores", "Africa/Cairo", "Asia/Beirut", "America/Asuncion", "America/New_York", "Europe/London", "Australia/Lord_Howe", "Asia/Kathmandu", "Pacific/Chatham", "Pacific/Kiritimati", "Pacific/Pago_Pago", "UTC"]) {
+      const local = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }), wrong: string[] = [];
+      for (let n = 0; n < 365; n++) { const day = new Date(Date.UTC(2027, 0, 1 + n)).toISOString().slice(0, 10), next = new Date(Date.UTC(2027, 0, 2 + n)).toISOString().slice(0, 10), end = endOfDay(day, zone); if (local.format(end - 1) !== day || local.format(end) !== next) wrong.push(`${zone} ${day}`); }
+      expect(wrong).toEqual([]);
+    }
+  });
+  test("of a client page can be over too: turning the page on again gives it a new address and keeps the password", async () => {
+    const t = start(), w = await join(t, "ann"), l = await all(t, w), me = { token: w.token, team: w.team, folder: l.folder.id }; await set(t, w, "folder", l.folder.id, { password: PASS, last: { day: "2027-01-11", zone: "UTC" } }); expect((await t.mutation(i.portals.create, me)).portal).toBe(l.folder.share);
+    vi.setSystemTime(NOW + DAY); const { portal } = await t.mutation(i.portals.create, me); expect(portal).not.toBe(l.folder.share); expect(await see(t, "folder", l.folder.share)).toBeNull(); expect(await see(t, "folder", portal)).toMatchObject({ locked: true });
   });
   test.each(KINDS)("of a %s link: after it the link answers as if it were turned off", async (kind) => {
     const t = start(), w = await join(t, "ann"), { id, share } = (await all(t, w))[kind], more = kind === "folder" ? { client: true } : {};

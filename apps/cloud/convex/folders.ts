@@ -84,11 +84,14 @@ export async function mailReport(ctx: MutationCtx, folder: Doc<"folders">, run: 
   const brand = await mailBrandOf(ctx, team, "report"), name = brand.company, site = process.env.SITE_URL ?? "https://climbos.app";
   // What isn't a website goes by its own name, also when it is kept with one.
   const called = run.subject ? subjectCalled(run, "the") : await calledIn(ctx, team._id, run.host), title = run.subject ? `Report on ${called}` : isNamed(run.host) ? `Report for ${called}` : `Website report for ${called}`;
-  const link = linkOf(team, await shareOf(ctx, run, folder.by)), grade: [string, string] | null = run.score === undefined ? null : [letter(run.score), String(Math.round(run.score))], summary = line((await outside(ctx, run)).headline ?? "");
+  const share = await shareOf(ctx, run, folder.by), link = linkOf(team, share);
+  // What a password keeps from strangers mustn't stand in the email either, which anybody can forward.
+  const locked = (await ctx.db.query("shares").withIndex("by_token", (q) => q.eq("token", share)).unique())?.access?.lock !== undefined;
+  const grade: [string, string] | null = locked || run.score === undefined ? null : [letter(run.score), String(Math.round(run.score))], summary = locked ? "" : line((await outside(ctx, run)).headline ?? "");
   for (const c of clients) {
     // A team's own address also answers for this link, so the email names nobody else.
     const stop = `${team.domain?.verified ? `https://${team.domain.host}` : site}/stop/${c.token}`;
-    const { subject, html, text } = ownLetter("report", { brand, values: { site: called, grade: grade?.[0], score: grade?.[1], summary }, link, stop, why: `You get this because ${name} sends you its reports.`, detail: { title, grade, copy: Boolean(run.copy) } });
+    const { subject, html, text } = ownLetter("report", { brand, values: { site: called, grade: grade?.[0], score: grade?.[1], summary }, link, stop, why: `You get this because ${name} sends you its reports.`, detail: { title, grade, copy: Boolean(run.copy) && !locked, locked } });
     await send(ctx, c.email, subject, text, { name, replyTo: from.email, html, team: team._id });
   }
   return clients.length;

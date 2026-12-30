@@ -1,7 +1,7 @@
 // What a shared link asks of whoever opens it: a password, a last day, and whether files can be had from it. One piece for reports, combined reports, reviews, results and client pages.
 // Every function that answers a link looks here first, so the web server can't forget to.
 import { type Infer, v } from "convex/values";
-import { fail, hmac, HOUR, same } from "./lib";
+import { DAY, fail, hmac, HOUR, MINUTE, same } from "./lib";
 import type { linkAccess } from "./schema";
 
 export type Access = Infer<typeof linkAccess>;
@@ -29,16 +29,13 @@ export async function opens(token: string, a: Access | undefined, pass: string |
   const [, until, mark] = /^(\d{13})\.([\w-]{43})$/.exec(pass ?? "") ?? [];
   return until !== undefined && Number(until) > Date.now() && same(mark!, await hmac(words(token, a.lock, Number(until))));
 }
-/** How far a zone is from UTC at a moment. */
-function offset(zone: string, at: number) {
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(at), of = (type: string) => Number(parts.find((p) => p.type === type)!.value);
-  return Date.UTC(of("year"), of("month") - 1, of("day"), of("hour"), of("minute"), of("second")) - at;
-}
-/** The moment a day ends in a zone, which is when the next one begins there. */
+/** The moment a day ends in a zone, which is when the next one begins there. That isn't always midnight: where the clocks change at midnight, a day can begin at one. So it is looked for, to the minute, in the three days around it. */
 export function endOfDay(day: string, zone: string) {
-  const [y, m, d] = day.split("-").map(Number) as [number, number, number], next = Date.UTC(y, m - 1, d + 1), guess = next - offset(zone, next);
-  // The clocks can change between the two, so the difference is taken again at the moment itself.
-  return next - offset(zone, guess);
+  const local = new Intl.DateTimeFormat("en-US", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }), dayAt = (at: number) => { const parts = local.formatToParts(at), of = (type: string) => parts.find((p) => p.type === type)!.value; return `${of("year")}-${of("month")}-${of("day")}`; };
+  const next = Date.parse(`${day}T00:00:00Z`) + DAY;
+  let on = next - 36 * HOUR, over = next + 36 * HOUR;
+  while (over - on > MINUTE) { const middle = on + Math.floor((over - on) / 2 / MINUTE) * MINUTE; if (dayAt(middle) > day) over = middle; else on = middle; }
+  return over;
 }
 /** A last day as it is kept, or a sentence on what is wrong with it. */
 export function lastDay({ day, zone }: { day: string; zone: string }, now = Date.now()): NonNullable<Access["last"]> {
@@ -47,6 +44,6 @@ export function lastDay({ day, zone }: { day: string; zone: string }, now = Date
   let until: number;
   try { until = endOfDay(day, zone); } catch { return fail("invalid", "That time zone isn’t known. Use one such as Europe/Paris."); }
   if (until <= now) fail("invalid", "That day is over. Pick today or a later day.");
-  if (until > now + AHEAD * 24 * HOUR) fail("invalid", "Pick a day in the next ten years.");
+  if (until > now + AHEAD * DAY) fail("invalid", "Pick a day in the next ten years.");
   return { day, zone, until };
 }

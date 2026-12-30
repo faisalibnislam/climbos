@@ -67,6 +67,9 @@ async function lives(ctx: MutationCtx, s: Doc<"shares">) {
   if (!isOver(s.access)) return s.token;
   const token = randomToken(24);
   await ctx.db.patch(s._id, { token, access: renewed(s.access) });
+  // The audit request it answers names the link too: for whoever asked, and to end it when they are forgotten.
+  const run = s.study ? null : await ctx.db.get(s.run), ask = run?.asked ? await ctx.db.get(run.asked) : null;
+  if (ask?.share === s.token) await ctx.db.patch(ask._id, { share: token });
   return token;
 }
 /** The link to a finished report. One report has one link. */

@@ -513,6 +513,8 @@ export const refuse = internalMutation({
 /** Forgets who asked, with the files they sent, and ends their link. The team keeps the report. */
 async function forgetOne(ctx: MutationCtx, a: Ask) {
   if (a.share) { const s = await ctx.db.query("shares").withIndex("by_token", (q) => q.eq("token", a.share!)).unique(); if (s) await ctx.db.delete(s._id); }
+  // Its report can have another link by now.
+  if (a.run) for (const s of await ctx.db.query("shares").withIndex("by_run", (q) => q.eq("run", a.run!)).take(20)) if (!s.study) await ctx.db.delete(s._id);
   // What was sent to the team's own services says who asked too. One still waiting to be sent goes unsent.
   for (const d of await ctx.db.query("deliveries").withIndex("by_ask", (q) => q.eq("ask", a._id)).take(500)) await ctx.db.delete(d._id);
   await dropFiles(ctx, a._id);

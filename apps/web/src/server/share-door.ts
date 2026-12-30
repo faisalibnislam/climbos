@@ -5,6 +5,7 @@ import { escapeHtml as e } from "@climbos/engine";
 import { readable } from "@climbos/engine/brand";
 import { cloud } from "./cloud";
 import { brandOf } from "./report";
+import { ipOf } from "./session";
 
 /** For one link only: its path is the link's own, and what it holds is of no use at another. As long as the backend's STAYS. */
 const NAME = "link-pass", TWELVE_HOURS = 43_200;
@@ -51,7 +52,7 @@ async function typed(request: Request) {
 export const goTo = (to: string, more: Record<string, string> = {}) => new Response(null, { status: 303, headers: { location: to, "cache-control": "private, no-store", ...more } });
 /** The form was sent. Null when there is no such link. `to` is where it goes on once it is open. */
 export async function letIn(request: Request, at: { share: string; host: string | null }, to: string): Promise<Response | null> {
-  const password = fromHere(request) ? await typed(request) : "", got = password.trim() ? await cloud("links.enter", { ...at, password }) : ({ ok: false, why: "wrong" } as const);
+  const password = fromHere(request) ? await typed(request) : "", got = password.trim() ? await cloud("links.enter", { ...at, password, ip: ipOf(request.headers) }) : ({ ok: false, why: "wrong" } as const);
   if (got.ok) return goTo(to, { "set-cookie": `${NAME}=${got.pass}; Path=${pathOf(at.share, at.host)}; Max-Age=${TWELVE_HOURS}; HttpOnly; Secure; SameSite=Lax` });
   if (got.why === "gone") return null;
   if (got.why === "open") return goTo(to);

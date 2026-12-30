@@ -4,7 +4,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { caller, limit, member } from "./access";
-import { checkPassword, DAY, fail, hashPassword, HOUR } from "./lib";
+import { checkPassword, DAY, fail, hashPassword, HOUR, netOf } from "./lib";
 import { type Access, accessSaid, lastDay, opens, passFor, saidAccess, tidied } from "./linkRules";
 import * as portals from "./portals";
 import * as reviews from "./reviews";
@@ -13,8 +13,8 @@ import * as works from "./works";
 
 /** The fewest and the most letters of a password. Ten tries an hour are few, so a short one that isn't a common word holds. */
 const LEAST = 6, MOST = 100;
-/** Wrong passwords an hour for one link, and PDFs an hour made for one. */
-const TRIES = 10, FILES = 10;
+/** Wrong passwords an hour from one visitor and for one link as a whole, and PDFs an hour made for one. One visitor who guesses keeps nobody else out. */
+const TRIES = 10, ALL_TRIES = 60, FILES = 10;
 /** How long a finished PDF is kept, so the next person needn't wait for it. */
 const KEPT = DAY;
 
@@ -62,8 +62,8 @@ export const keepAccess = internalMutation({
     if (args.lock !== undefined) {
       access.lock = args.lock ?? undefined;
       // Guesses at the old password say nothing about a new one, and the client who gets it shouldn't have to wait for an hour.
-      const tried = await ctx.db.query("limits").withIndex("by_key", (q) => q.eq("key", triesAt(row))).unique();
-      if (tried) await ctx.db.delete(tried._id);
+      const key = triesAt(row);
+      for (const tried of await ctx.db.query("limits").withIndex("by_key", (q) => q.gte("key", key).lt("key", `${key};`)).take(ALL_TRIES + 1)) await ctx.db.delete(tried._id);
     }
     if (args.last !== undefined) access.last = args.last ? lastDay(args.last) : undefined;
     if (args.download !== undefined) access.download = args.download;
@@ -82,26 +82,26 @@ const triesAt = (row: Row) => `link-pass:${row._id}`;
 const link = { share: v.string(), host: v.union(v.string(), v.null()) };
 /** Counts a try before the password is looked at, so many at once can't slip through together. */
 export const knock = internalMutation({
-  args: { ...link, client: v.optional(v.boolean()) }, returns: v.union(v.object({ lock: v.string(), key: v.string() }), v.object({ why: v.union(v.literal("gone"), v.literal("open"), v.literal("many")) })),
+  args: { ...link, client: v.optional(v.boolean()), ip: v.optional(v.string()) }, returns: v.union(v.object({ lock: v.string(), keys: v.array(v.string()) }), v.object({ why: v.union(v.literal("gone"), v.literal("open"), v.literal("many")) })),
   handler: async (ctx, args) => {
     const found = await opened(ctx, args.share, args.host, args.client);
     if (!found) return { why: "gone" as const };
     if (found.row.access?.lock === undefined) return { why: "open" as const };
-    const key = triesAt(found.row);
-    try { await limit(ctx, key, TRIES, HOUR); } catch { return { why: "many" as const }; }
-    return { lock: found.row.access.lock, key };
+    const all = triesAt(found.row), one = `${all}:${netOf(args.ip ?? "unknown")}`;
+    try { await limit(ctx, one, TRIES, HOUR); await limit(ctx, all, ALL_TRIES, HOUR); } catch { return { why: "many" as const }; }
+    return { lock: found.row.access.lock, keys: [one, all] };
   },
 });
 /** Gives the try back: only wrong passwords count, or a client's whole team couldn't open its report in one hour. */
-export const letIn = internalMutation({ args: { key: v.string() }, returns: v.null(), handler: async (ctx, { key }) => { const row = await ctx.db.query("limits").withIndex("by_key", (q) => q.eq("key", key)).unique(); if (row && row.count > 0) await ctx.db.patch(row._id, { count: row.count - 1 }); return null; } });
+export const letIn = internalMutation({ args: { keys: v.array(v.string()) }, returns: v.null(), handler: async (ctx, { keys }) => { for (const key of keys) { const row = await ctx.db.query("limits").withIndex("by_key", (q) => q.eq("key", key)).unique(); if (row && row.count > 0) await ctx.db.patch(row._id, { count: row.count - 1 }); } return null; } });
 /** Checks a password. What it gives back opens this one link for twelve hours, or until the password changes. */
 export const enter = internalAction({
-  args: { ...link, password: v.string(), client: v.optional(v.boolean()) }, returns: v.union(v.object({ ok: v.literal(true), pass: v.string() }), v.object({ ok: v.literal(false), why: v.union(v.literal("gone"), v.literal("open"), v.literal("many"), v.literal("wrong")) })),
+  args: { ...link, password: v.string(), client: v.optional(v.boolean()), /** The visitor's address, as the web server knows it. */ ip: v.optional(v.string()) }, returns: v.union(v.object({ ok: v.literal(true), pass: v.string() }), v.object({ ok: v.literal(false), why: v.union(v.literal("gone"), v.literal("open"), v.literal("many"), v.literal("wrong")) })),
   handler: async (ctx, { password, ...args }): Promise<{ ok: true; pass: string } | { ok: false; why: "gone" | "open" | "many" | "wrong" }> => {
-    const door: { lock: string; key: string } | { why: "gone" | "open" | "many" } = await ctx.runMutation(internal.links.knock, args);
+    const door: { lock: string; keys: string[] } | { why: "gone" | "open" | "many" } = await ctx.runMutation(internal.links.knock, args);
     if ("why" in door) return { ok: false, why: door.why };
     if (!(await checkPassword(password.slice(0, 4 * MOST).trim(), door.lock))) return { ok: false, why: "wrong" };
-    await ctx.runMutation(internal.links.letIn, { key: door.key });
+    await ctx.runMutation(internal.links.letIn, { keys: door.keys });
     return { ok: true, pass: await passFor(args.share, door.lock) };
   },
 });

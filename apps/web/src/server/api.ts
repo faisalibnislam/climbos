@@ -163,7 +163,8 @@ export async function joinProblem(w: Who, id: string, same: string | null) {
 }
 export async function markProblem(w: Who, id: string, fixed: boolean) { const p = await cloud("problems.mark", { ...all(w), key: id, fixed }); return { id: p.key, title: p.title, state: p.state }; }
 export async function retestFinding(w: Who, uuid: string, finding: string) { const { team } = await cloud("models.ofTeam", all(w)); return shape(await retest({ token: w.token, team, source: w.source }, uuid, finding, { credit: true })) /* the API always plays on credit */; }
-export async function branding(w: Who) { return await cloud("shares.brand", all(w)); }
+/** Not the team's own look: programs have no use for it, and the address of a font file that only the team may use would be in it. */
+export async function branding(w: Who) { const b = await cloud("shares.brand", all(w)); return b && { company: b.company, color: b.color, website: b.website, footer: b.footer, logo: b.logo }; }
 
 export const bearer = (r: Request) => /^Bearer (cos_\S+)$/.exec(r.headers.get("authorization") ?? "")?.[1] ?? null;
 export const statusOf = (e: CloudError) => ({ signed_out: 401, credit: 402, forbidden: 403, suspended: 403, not_found: 404, taken: 409, busy: 409, slow_down: 429, offline: 503, server: 500 })[e.code] ?? 400;
