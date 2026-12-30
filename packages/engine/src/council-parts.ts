@@ -181,6 +181,10 @@ export const placesOfPoint = (p: Pick<CouncilPoint, "shot" | "spot" | "also">): 
 export type NumberedPoint = { n: number; ref: string; member: MemberId; point: CouncilPoint; others: MemberId[] };
 /** The changes in the council's order, numbered from 1. The same numbers stand on the pictures, in the list and in the text for a coding tool. */
 export const numberedPoints = (r: Pick<CouncilReview, "takes" | "advice">): NumberedPoint[] => (r.advice?.ranked ?? []).flatMap((ref) => { const at = pointAt(r.takes, ref); return at ? [{ ref, ...at }] : []; }).map((x, i) => ({ n: i + 1, ...x, others: [...new Set((r.advice?.same?.[x.ref] ?? []).map((s) => s.split(" ")[0] as MemberId))].filter((m) => m !== x.member) }));
+/** Names in a row: "A, B, and C". */
+export const namedInRow = (names: readonly string[]): string => new Intl.ListFormat("en").format(names);
+/** Who raised a point besides the one it is shown with. */
+export const raisedToo = (p: Pick<NumberedPoint, "others">): string => `Raised by ${namedInRow(p.others.map((x) => `the ${memberOf(x)!.title}`))} too`;
 type Said = { kind?: string; title?: string; do?: string; quote?: string };
 /** The answers as people have them in front of them: a point that says the same as another one stands with it, and one that the council set aside isn't asked for. Every point keeps its number. */
 export function listedTakes<P extends Said>(takes: readonly { critic: string; points?: readonly P[] }[], advice: Partial<Pick<CouncilAdvice, "same" | "aside">> | null): { critic: string; points: Said[] }[] {
