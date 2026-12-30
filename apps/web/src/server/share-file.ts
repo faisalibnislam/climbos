@@ -1,12 +1,11 @@
 // A shared link's page as a PDF, for whoever has the link. It holds what the page shows and nothing else, and once made it is kept for a day, since making one takes the runner up to a minute.
 import "server-only";
 import { createHash } from "node:crypto";
-import { cleanParts, criticsHtml, inLanguage, reportHtml, withoutCompetitors } from "@climbos/engine";
+import { cleanParts, inLanguage, reportHtml, withoutCompetitors } from "@climbos/engine";
 import { called, filedAs } from "@/lib/called";
-import { modelsBy } from "./chat-held";
 import { cloud } from "./cloud";
-import { criticFace, reviewOf } from "./critics";
 import { lost } from "./lost";
+import { sharedPage } from "./panel-page";
 import { brandOf, facesOf, pdfOf, reportResponse, withPictures } from "./report";
 import { studyHtml } from "./study-html";
 import { assemble } from "./tests";
@@ -38,7 +37,7 @@ async function pageOf(at: At, language?: string): Promise<Page | "locked" | null
     if ("locked" in review) return "locked";
     if (!review.download) return null;
     const brand = await brandOf(review.brand);
-    return { name: review.title, what: "review", load: (name) => cloud("reviews.sharedImage", { ...at, name }), make: (pic) => criticsHtml(reviewOf(review), { brand, pdf: true, model: modelsBy(review.made), face: criticFace, picture: (id) => (review.shots.includes(id) ? pic(id) : undefined) }) };
+    return { name: review.title, what: "review", load: (name) => cloud("reviews.sharedImage", { ...at, name }), make: (pic) => sharedPage(review, { brand, pdf: true, picture: pic }) };
   }
   const work = await cloud("desk.view", at);
   if (!work) return null;

@@ -41,6 +41,7 @@ import { readBy } from "./look";
 import { begin as beginAudit } from "./intake";
 import { draftFor } from "./brief";
 import { askingCost, askOne, reviewAgain, reviewCost, startReview, type StartReview } from "./critics";
+import { type AskCouncil, askCouncil, councilAgain, councilAskCost, councilCost, councilFix, councilImage, startCouncil, type StartCouncil } from "./council";
 import { startWork, workAgain, workCost, type StartWork } from "./works";
 import { type Picture, PICTURES } from "@climbos/engine/brand";
 import { drawPicture, readFont, seen } from "./look-files";
@@ -65,6 +66,7 @@ export const direct = [
   "savedSearches.list", "savedSearches.save", "savedSearches.change", "savedSearches.remove", "savedSearches.results",
   "channels.list", "channels.add", "channels.change", "channels.remove", "channels.test",
   "votes.set", "votes.mine", "briefs.get", "briefs.list", "briefs.type", "briefs.settle", "briefs.hear", "briefs.settleHeard", "briefs.halt", "reviews.list", "reviews.todo", "reviews.get", "reviews.mark", "reviews.rate", "reviews.rename", "reviews.remove", "reviews.removeSite", "reviews.share", "reviews.halt", "ownCritics.list", "ownCritics.save", "ownCritics.remove",
+  "council.list", "council.get", "council.next", "council.stop", "council.mark", "council.useful", "council.rename", "council.remove", "council.share",
   "desk.list", "desk.get", "desk.rename", "desk.remove", "desk.removeSite", "desk.share", "desk.choose", "desk.halt",
   "outcomes.add", "outcomes.remove", "outcomes.forRun", "outcomes.score", "outcomes.byType", "outcomes.models", "assets.mayTest", "assets.setMayTest", "assets.uploadUrl", "assets.add", "assets.drop", "localMcp.status", "localMcp.list", "localMcp.cancel", "localMcp.seen", "localMcp.adminOf", "localMcp.adminSet",
   "copies.uploadUrl", "copies.add", "copies.ofHost", "copies.remove", "panels.ofHost", "panels.retire", "panels.previous",
@@ -172,6 +174,17 @@ export const custom = {
   "critics.ask": async (a: Ask, p: Parameters<typeof askOne>[1]) => await askOne(signedIn(a), { ...p, chat: undefined, ...byChat(p.chat) }),
   "critics.askCost": async (a: Ask, p: Parameters<typeof askingCost>[1]) => await askingCost(signedIn(a), p),
   "critics.cost": async (a: Ask, p: Parameters<typeof reviewCost>[1]) => await reviewCost(signedIn(a), p),
+  /** The Design council, a tool of its own: starts a review and answers at once, goes on with one that stopped, and says what one takes in whole credits and in seconds. */
+  "council.start": async (a: Ask, p: StartCouncil) => await startCouncil(signedIn(a), p),
+  "council.again": async (a: Ask, p: { team: StartCouncil["team"]; uuid: string; without?: boolean }) => { await councilAgain(signedIn(a), p); },
+  "council.cost": async (a: Ask, p: Parameters<typeof councilCost>[1]) => await councilCost(signedIn(a), p),
+  /** Asks one member about a finished review. */
+  "council.ask": async (a: Ask, p: AskCouncil) => await askCouncil(signedIn(a), p),
+  "council.askCost": async (a: Ask, p: Parameters<typeof councilAskCost>[1]) => await councilAskCost(signedIn(a), p),
+  /** The text for a coding tool, for some points or for all. */
+  "council.fix": async (a: Ask, p: Parameters<typeof councilFix>[1]) => await councilFix(signedIn(a), p),
+  /** The address of a picture of a review, for the browser. */
+  "council.image": async (a: Ask, p: Parameters<typeof councilImage>[0]) => { signedIn(a); return councilImage(p); },
   /** The team, with what tests take in credits. Which models play is said only to a team that may choose them, and what anything costs at Anthropic to nobody. */
   "teams.get": async (a: Ask, p: { team: Team }) => await teamFor(signedIn(a), p.team, isMacApp(a.request.headers)),
   /** Anthropic's prices and what each job costs with these models. The backend answers only the platform's people. */

@@ -110,8 +110,9 @@ export const reserve = internalMutation({
       person = who.user?._id;
       if (args.run) fail("not_found", "That test isn’t running.");
       // Writing visitors, questions to them and translations have no run. Keep them to what a person could ask for.
-      // A review asks up to twelve times, with what comes after its advice, and critics are asked questions, so 60 reviews an hour have a count of their own and leave the rest alone. So do the desk tools.
-      if (late(args.by.act?.kind)) await limit(ctx, `${args.by.act!.kind === "critics" ? "critics" : "desk"}:${team._id}`, args.by.act!.kind === "critics" ? 900 : 420, 60 * MINUTE); else await limit(ctx, `write:${team._id}`, 120, 60 * MINUTE);
+      // A review asks up to twelve times, with what comes after its advice, and critics are asked questions, so 60 reviews an hour have a count of their own and leave the rest alone. So do the desk tools, and the Design council, where ten may sit and a guide walks a flow on two devices.
+      const kind = args.by.act?.kind;
+      if (late(kind)) await limit(ctx, `${kind === "critics" || kind === "council" ? kind : "desk"}:${team._id}`, kind === "critics" ? 900 : kind === "council" ? 1800 : 420, 60 * MINUTE); else await limit(ctx, `write:${team._id}`, 120, 60 * MINUTE);
     }
     if (!team || team.deletedAt) fail("not_found", "That team doesn’t exist.");
     const used = (await ctx.db.query("holds").withIndex("by_ref", (q) => q.eq("ref", args.ref)).unique()) ?? (await ctx.db.query("usage").withIndex("by_ref", (q) => q.eq("ref", args.ref)).unique());
@@ -146,8 +147,8 @@ export const reserve = internalMutation({
   },
 });
 
-/** What goes on after its answer: a review, a brief being drafted and the desk tools. An app’s hour may end meanwhile. */
-const late = (kind: string | undefined) => kind === "critics" || DESK.some((d) => d.act === kind);
+/** What goes on after its answer: a review, a design review, a brief being drafted and the desk tools. An app’s hour may end meanwhile. */
+const late = (kind: string | undefined) => kind === "critics" || kind === "council" || DESK.some((d) => d.act === kind);
 
 async function release(ctx: MutationCtx, hold: Doc<"holds">) {
   await ctx.db.delete(hold._id);

@@ -79,6 +79,7 @@ export function councilRules(ask: CouncilAsk, m: CouncilMaterial, before?: Counc
   if (ask.kind === "flow") more.push("A guide tried the task and took a picture at each step. It stops by itself before anything is paid, sent, signed up for or deleted, so an ending there is no fault of the design. Judge the way as far as it goes. Hold each step against the one before: what was pressed, what answered, and whether the next picture is what a person would expect.");
   if (ask.kind === "prototype") more.push("This is a prototype. What isn't linked up yet is no fault.");
   if (ask.kind === "pictures" && (ask.of === "logo" || ask.of === "brand")) more.push("Nobody uses this the way they use a screen. The person is somebody who meets the brand: whether they notice it, know it again and take from it what the owner wants to say.");
+  if (m.shots.some((s) => (s.part?.all ?? 1) > 1)) more.push("Some pictures are parts of a longer one, in order from the top, and overlap a little. Judge the parts as one picture. What is cut at an edge is no fault of the design.");
   if (m.pages?.length) more.push(`More pages of the same site have numbers, such as ${m.pages[0]!.id}. In your sentences call a page by its address.`);
   if (!m.rivals?.length) more.push("You have seen nobody else's design. Don't say what others in this field do.");
   if (keepsRules(ask.background)) more.push(HOUSE);

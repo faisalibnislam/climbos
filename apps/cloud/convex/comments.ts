@@ -10,11 +10,12 @@ import { button, letter, p, quote } from "./letters";
 import { send } from "./mail";
 import { pictureOf } from "./pictures";
 import { commentAnchor } from "./schema";
+import { read as partOf } from "./reviewRules";
 import { findStudy } from "./studies";
 import { hostOf } from "./studyEnd";
 import { tellChannels } from "./channels";
 import { cut } from "./cut";
-import { doorsOf } from "./doors";
+import { mayUse, panelOf } from "./reviews";
 import { testCalled, withProject } from "./named";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -46,7 +47,7 @@ export function placeOf(a: Anchor): { anchor: Anchor; spot: string } {
   }
   if (a.kind === "point") {
     const key = short(a.key, 40);
-    if (!/^[a-z]{3,20} [1-9]\d?$/.test(key)) fail("invalid", "Choose a point.");
+    if (!/^[a-z]{2,20} [1-9]\d?$/.test(key)) fail("invalid", "Choose a point.");
     return { anchor: { kind: "point", key }, spot: `point:${key}` };
   }
   if (a.kind === "step") {
@@ -64,14 +65,14 @@ async function runOf(ctx: Ctx, team: Id<"teams">, uuid: string) {
   if (!run || run.team !== team || run.deletedAt) fail("not_found", "That report doesn’t exist.");
   return run;
 }
-/** What a thread is on: a report, or a review by the marketing critics. */
+/** What a thread is on: a report, or a review by the marketing critics or the Design council. */
 type Place = { run: Doc<"runs">; review: null } | { run: null; review: Doc<"reviews"> };
-/** Where a thread lives: one report, the combined report of an audience test, which keeps its threads on its first remaining test, or a review by the critics while the team has that tool. */
+/** Where a thread lives: one report, the combined report of an audience test, which keeps its threads on its first remaining test, or a review while the team has the tool it is of. */
 async function placeIn(ctx: Ctx, team: Doc<"teams">, args: { uuid: string; study?: string; review?: boolean }): Promise<Place & { study: string | null }> {
   if (args.review) {
-    if (!(await doorsOf(ctx, team)).critics) fail("forbidden", "Marketing critics isn’t open for this team yet.");
-    const review = await ctx.db.query("reviews").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique();
-    if (!review || review.team !== team._id) return fail("not_found", "That review doesn’t exist.");
+    const review = await ctx.db.query("reviews").withIndex("by_uuid", (q) => q.eq("uuid", args.uuid)).unique(), ours = review?.team === team._id;
+    await mayUse(ctx, team, ours ? panelOf(review) : "critics");
+    if (!ours) return fail("not_found", "That review doesn’t exist.");
     return { run: null, review, study: null };
   }
   if (!args.study) return { run: await runOf(ctx, team._id, args.uuid), review: null, study: null };
@@ -80,7 +81,7 @@ async function placeIn(ctx: Ctx, team: Doc<"teams">, args: { uuid: string; study
   return { run, review: null, study: study.uuid };
 }
 /** The page a thread opens on. */
-const pathOf = (t: Pick<Doc<"threads">, "_id" | "study">, on: Place) => `/app/${on.review ? `critics/reviews/${on.review.uuid}` : t.study ? `studies/${t.study}` : `tests/${on.run.uuid}`}?thread=${t._id}`;
+const pathOf = (t: Pick<Doc<"threads">, "_id" | "study">, on: Place) => `/app/${on.review ? `${panelOf(on.review)}/reviews/${on.review.uuid}` : t.study ? `studies/${t.study}` : `tests/${on.run.uuid}`}?thread=${t._id}`;
 const linkOf = (t: Pick<Doc<"threads">, "_id" | "study">, on: Place) => `${site()}${pathOf(t, on)}`;
 /** The ids of what a thread is on, for its rows. */
 const idsOf = (on: Place) => (on.review ? { review: on.review._id } : { run: on.run._id });
@@ -93,8 +94,8 @@ async function fits(ctx: Ctx, on: Place) { const h = holds(on); if ((await saidO
 async function threadOf(ctx: Ctx, team: Doc<"teams">, id: string): Promise<{ thread: Doc<"threads">; on: Place }> {
   const known = ctx.db.normalizeId("threads", id), t = known && (await ctx.db.get(known));
   if (!t || t.team !== team._id) return fail("not_found", "That comment is gone.");
-  if (t.review && !(await doorsOf(ctx, team)).critics) fail("forbidden", "Marketing critics isn’t open for this team yet.");
   const on = await placeOfThread(ctx, t);
+  if (on?.review) await mayUse(ctx, team, panelOf(on.review));
   if (!on) return fail("not_found", "That comment is gone.");
   return { thread: t, on };
 }
@@ -295,6 +296,12 @@ export const inbox = internalQuery({
         spend(room, review);
         return review && { id: n._id as string, kind: n.kind, at: n.at, read: Boolean(n.readAt), uuid: review.uuid, host: review.host ?? "", /** The review it is on, which needn't have a project. */ review: review.title, thread: onThread._id as string, anchor: onThread.anchor, study: null, search: null, count: 0, by: who, text: short((await last(onThread))?.body, 160), href: pathOf(onThread, { run: null, review }) };
       }
+      // News of a design review itself: it is through, or one of its points is this person's.
+      if (n.kind === "reviewed" || n.kind === "point") {
+        const review = n.review ? await ctx.db.get(n.review) : null, [who_, nth] = (n.problem ?? "").split(" "), part = review && n.kind === "point" ? await ctx.db.query("reviewParts").withIndex("by_review", (q) => q.eq("review", review._id).eq("key", `take:${who_}`)).unique() : null;
+        spend(room, review, part);
+        return review && { id: n._id as string, kind: n.kind, at: n.at, read: Boolean(n.readAt), uuid: review.uuid, host: review.host ?? "", review: review.title, thread: "", anchor: n.kind === "point" ? { kind: "point" as const, key: n.problem } : { kind: "report" as const }, study: null, search: null, count: 0, by: who, text: short(n.kind === "point" ? partOf<{ points?: { title?: string }[] }>(part?.body, {}).points?.[Number(nth) - 1]?.title : review.status === "done" ? review.first : review.error, 160), href: `/app/${panelOf(review)}/reviews/${review.uuid}` };
+      }
       const run = onThread?.study ? await once(onThread.study, () => reportOf(ctx, onThread)) : own && !own.deletedAt ? own : null;
       if (!run) return null;
       if (n.kind === "search") {
@@ -340,6 +347,7 @@ export async function eraseTalk(ctx: MutationCtx, review: Id<"reviews">) {
     await ctx.db.delete(t._id);
   }
   for (const c of await ctx.db.query("comments").withIndex("by_review", (q) => q.eq("review", review)).take(REVIEW_COMMENTS)) await ctx.db.delete(c._id);
+  for (const n of await ctx.db.query("notifications").withIndex("by_review", (q) => q.eq("review", review)).take(1000)) await ctx.db.delete(n._id);
 }
 /** Someone left the team: their bell there goes. */
 export async function forgetBell(ctx: MutationCtx, team: Id<"teams">, user: Id<"users">) {

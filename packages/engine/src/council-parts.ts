@@ -73,7 +73,7 @@ export type Box = { x: number; y: number; w: number; h: number };
 /** Something that is really on a page, measured where it stands. `size` is the text's in CSS pixels, `contrast` the ratio of its color to what lies behind it. */
 export type Thing = { text: string; kind: "text" | "button" | "link" | "field" | "image"; box: Box; size?: number; contrast?: number };
 /** A picture the council looks at. `width` and `height` are CSS pixels where a browser took it, so that a box times them is the size of what people tap. */
-export type Seen = { id: string /* S1… */; device: "desktop" | "phone" | "picture"; width: number; height: number; at: "top" | "down" | "menu" | "step"; step?: { n: number; url: string; did: string; answered: string }; things?: Thing[]; /** The page it is of, when it isn't the one the review is about. */ of?: string };
+export type Seen = { id: string /* S1… */; device: "desktop" | "phone" | "picture"; width: number; height: number; at: "top" | "down" | "menu" | "step"; step?: { n: number; url: string; did: string; answered: string }; things?: Thing[]; /** The page it is of, when it isn't the one the review is about. */ of?: string; /** Which of the pictures somebody added it shows, counted from 1, and which stretch of it, in shares from the top: a long one is cut into several that overlap a little. */ part?: { of: number; n: number; all: number; from: number; to: number } };
 export type CouncilPage = { id: string; url: string; title: string; text: string; more?: true };
 export type CouncilMaterial = {
   title: string; url?: string; /** The page's own words. */ text: string; shots: Seen[]; /** More pages of the same site, P2 and so on. */ pages?: CouncilPage[];
@@ -154,8 +154,8 @@ export function councilFits(ask: string): boolean {
 // What was looked at
 
 /** What a picture is called in front of people: "Step 3 on a phone", "Computer, further down (2)", "Picture 1". */
-export function seenSaid(s: Pick<Seen, "id" | "device" | "at" | "step" | "of">, all: readonly Pick<Seen, "id" | "device" | "at" | "of">[] = []): string {
-  if (s.device === "picture") return `Picture ${s.id.slice(1)}`;
+export function seenSaid(s: Pick<Seen, "id" | "device" | "at" | "step" | "of" | "part">, all: readonly Pick<Seen, "id" | "device" | "at" | "of">[] = []): string {
+  if (s.device === "picture") return s.part ? `Picture ${s.part.of}${s.part.all > 1 ? `, part ${s.part.n} of ${s.part.all}` : ""}` : `Picture ${s.id.slice(1)}`;
   const on = s.device === "phone" ? "phone" : "computer";
   if (s.step) return `Step ${s.step.n} on a ${on}`;
   const alike = all.filter((x) => x.device === s.device && x.at === s.at && x.of === s.of), n = alike.length > 1 ? ` (${alike.findIndex((x) => x.id === s.id) + 1})` : "";

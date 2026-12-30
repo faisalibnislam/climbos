@@ -1,9 +1,8 @@
-// A shared report, a shared review by the marketing critics or a shared result of a desk tool: one page without scripts. On a team's own address it lives at the root (see proxy.ts).
-import { cleanParts, criticsHtml, inLanguage, languages, reportHtml, withoutCompetitors } from "@climbos/engine";
+// A shared report, a shared review by the marketing critics or the Design council, or a shared result of a desk tool: one page without scripts. On a team's own address it lives at the root (see proxy.ts).
+import { cleanParts, inLanguage, languages, reportHtml, withoutCompetitors } from "@climbos/engine";
 import { cloud, CloudError } from "@/server/cloud";
-import { criticFace, reviewOf } from "@/server/critics";
+import { sharedPage } from "@/server/panel-page";
 import { workPage } from "@/server/works";
-import { modelsBy } from "@/server/chat-held";
 import { brandOf, facesOf } from "@/server/report";
 import { askFor, fullOf, goTo, letIn, passOf, pathOf } from "@/server/share-door";
 import { linkFile, withFile } from "@/server/share-file";
@@ -62,7 +61,7 @@ async function answer(request: Request, { params }: At) {
   }
   const at = fullOf(request, { share, host });
   const found = await cloud("shares.view", { share, host, language, ...pass });
-  if (!found) return await critics(share, host, at, pass);
+  if (!found) return await review(share, host, at, pass);
   if ("locked" in found) return await askFor(found.brand, "ask", at);
   const file = (html: string, lang?: string) => (found.download ? withFile(html, pathOf(share, host), lang) : html);
   if ("study" in found && found.study) {
@@ -84,7 +83,7 @@ async function picture(url: string | null, { pass }: { pass?: string }, type = "
   return file?.ok ? new Response(file.body, { headers: { "content-type": type, "cache-control": pass ? "private, no-store" : "private, max-age=3600", "x-content-type-options": "nosniff" } }) : new Response(null, { status: 404 });
 }
 /** The same address opens a review when no report has it, and what a desk tool made when no review has it. */
-async function critics(share: string, host: string | null, at: string, pass: { pass?: string }) {
+async function review(share: string, host: string | null, at: string, pass: { pass?: string }) {
   const found = await cloud("reviews.view", { share, host, ...pass }), file = (html: string, download: boolean) => page(download ? withFile(html, pathOf(share, host)) : html);
   if (!found) {
     const work = await cloud("desk.view", { share, host, ...pass });
@@ -93,7 +92,7 @@ async function critics(share: string, host: string | null, at: string, pass: { p
     return html ? file(html, work.download) : missing();
   }
   if ("locked" in found) return await askFor(found.brand, "ask", at);
-  return file(criticsHtml(reviewOf(found), { brand: await brandOf(found.brand, at), model: modelsBy(found.made), face: criticFace, picture: (id) => (found.shots.includes(id) ? `${host ? `/${share}` : `/r/${share}`}/${id}` : undefined) }).replace("img-src data:", "img-src 'self' data:"), found.download);
+  return file(sharedPage(found, { brand: await brandOf(found.brand, at), picture: (id) => `${host ? `/${share}` : `/r/${share}`}/${id}` }).replace("img-src data:", "img-src 'self' data:"), found.download);
 }
 /** What a page of a result may load, in the page itself. */
 const RULE = /(http-equiv="?Content-Security-Policy"? content="default-src 'none'; img-src) (?:'self' )?data:([^"]*)/;
