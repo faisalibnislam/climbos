@@ -59,15 +59,26 @@ export const memberShort = (id: string): string => memberOf(id)?.name.replace(/^
 /** The least and the most who sit at one review. */
 export const LEAST_MEMBERS = 3, MOST_MEMBERS = 10;
 /** What one review may take: rivals, more pages of the same site, pictures, steps of a flow on each device, and letters of what is typed. */
-export const COUNCIL_MOST = { rivals: 3, pages: 4, pictures: 10, steps: 12, who: 300, task: 300, background: 20_000, address: 2000 } as const;
+export const COUNCIL_MOST = { rivals: 3, pages: 4, pictures: 10, steps: 12, who: 300, task: 300, background: 20_000, address: 2000, /** Of a post or an ad: the caption or main text, and an ad's headline and button. */ text: 5000, headline: 300, button: 60 } as const;
 
+/** Where people meet a post or an ad. */
+export type PostPlace = "instagram" | "facebook" | "tiktok" | "linkedin" | "x" | "youtube" | "pinterest" | "threads" | "meta" | "google" | "web" | "other";
+export const POST_PLACES: { id: PostPlace; title: string; /** It takes posts. */ social: boolean; /** It takes ads. */ ad: boolean }[] = [
+  { id: "instagram", title: "Instagram", social: true, ad: false }, { id: "facebook", title: "Facebook", social: true, ad: false }, { id: "meta", title: "Facebook and Instagram", social: false, ad: true }, { id: "google", title: "Google display ads", social: false, ad: true },
+  { id: "tiktok", title: "TikTok", social: true, ad: true }, { id: "linkedin", title: "LinkedIn", social: true, ad: true }, { id: "x", title: "X", social: true, ad: true }, { id: "youtube", title: "YouTube", social: true, ad: true }, { id: "pinterest", title: "Pinterest", social: true, ad: true },
+  { id: "threads", title: "Threads", social: true, ad: false }, { id: "web", title: "A banner on a website", social: false, ad: true }, { id: "other", title: "Somewhere else", social: true, ad: true },
+];
+/** The words that go with the pictures of a post or an ad, as they are published. `text` is the caption of a post or the main text of an ad, and may be empty. Only an ad has a headline and a button. */
+export type CouncilPost = { where: PostPlace; text: string; headline?: string; button?: string };
+/** Which of those words a point is about. */
+export type WordsPlace = "caption" | "text" | "headline" | "button";
 export type CouncilAsk = {
   /** Whom it is for, and what those people come to do. */ about: { who: string; task: string }; /** `keep`: every suggestion leaves the look, fonts, colors, layout, navigation and features as they are. */ freedom: "keep" | "bolder"; /** Addresses to compare with. */ rivals?: string[];
   /** The business brief as it was then, in words. It proves nothing. */ background?: string; /** It isn't finished, so placeholders are no faults. */ draft?: boolean; /** What the owner said "Not for us" to in the reviews before this one. */ closed?: Closed[];
 } & (
   | { kind: "page"; url: string; /** More pages of the same site. */ pages?: string[] }
   | { kind: "flow"; url: string; /** What the guide tries to do. */ task: string }
-  | { kind: "pictures"; of: "app" | "website" | "logo" | "brand" | "other"; count: number }
+  | { kind: "pictures"; of: "app" | "website" | "logo" | "brand" | "social" | "ad" | "other"; count: number; /** Only of a post or an ad. */ post?: CouncilPost }
   | { kind: "prototype"; url: string; device: "phone" | "desktop" });
 /** Shares of the picture, from 0 to 1. */
 export type Box = { x: number; y: number; w: number; h: number };
@@ -88,7 +99,7 @@ export type PointPlace = { shot: string; spot: Box | null };
 export type CouncilPoint = {
   kind: "change" | "keep"; rank: Rank; title: string; /** What anybody can see there. */ seen: string; /** What it does to people. */ matters: string; /** The smallest change. For keep: what to leave alone. */ do: string; /** How to tell that it worked. */ check: string;
   /** The picture. Empty when only the words in `quote` show it. */ shot: string; /** Null: the whole picture. */ spot: Box | null; /** Words of the material, exactly, or empty. */ quote: string; taste: boolean;
-  /** Other places where the same fault stands, so that it is said once. */ also?: PointPlace[]; /** The point of the review before that still holds, by its name. */ again?: string;
+  /** Other places where the same fault stands, so that it is said once. */ also?: PointPlace[]; /** The point of the review before that still holds, by its name. */ again?: string; /** The words beside the picture that it is about, of a post or an ad. Then `shot` is empty. */ words?: WordsPlace;
 };
 export type BolderIdea = { idea: string; costs: string; risk: string };
 export type MemberTake = {
@@ -121,7 +132,7 @@ export const COUNCIL_SIMULATED = "Simulated member";
 
 // Who sits
 
-const LISTS = { page: ["product", "web", "ui", "writing", "access"], flow: ["product", "interaction", "research", "writing", "access"], brand: ["brand", "art", "ui", "systems", "access"], app: ["product", "ui", "interaction", "systems", "access"], prototype: ["product", "interaction", "ui", "research", "access"], other: ["art", "ui", "product", "writing", "access"] } satisfies Record<string, MemberId[]>;
+const LISTS = { page: ["product", "web", "ui", "writing", "access"], flow: ["product", "interaction", "research", "writing", "access"], brand: ["brand", "art", "ui", "systems", "access"], app: ["product", "ui", "interaction", "systems", "access"], prototype: ["product", "interaction", "ui", "research", "access"], social: ["art", "brand", "writing", "research", "access"], ad: ["art", "writing", "brand", "product", "access"], other: ["art", "ui", "product", "writing", "access"] } satisfies Record<string, MemberId[]>;
 /** Whoever makes room for the researcher, first of all. */
 const ROOM: MemberId[] = ["systems", "writing", "interaction"];
 /** The five who fit what is reviewed. With rivals the researcher is one of them, since they compare. */
@@ -139,6 +150,13 @@ export const comparer = (members: readonly MemberId[]): MemberId | undefined => 
 export const missingFrom = (r: Pick<CouncilReview, "members" | "takes">): MemberId[] => r.members.filter((m) => !r.takes.some((t) => t.member === m));
 
 const address = (x: unknown) => typeof x === "string" && x.length <= COUNCIL_MOST.address && /^https?:\/\//i.test(x) && URL.canParse(x);
+/** Whether a place takes this kind: "Facebook and Instagram" takes ads, and Instagram takes posts. */
+export const placeTakes = (of: "social" | "ad", where: unknown): boolean => POST_PLACES.some((p) => p.id === where && p[of]);
+function postFits(of: unknown, post: unknown): boolean {
+  if ((of !== "social" && of !== "ad") || !post || typeof post !== "object") return false;
+  const p = post as Record<string, unknown>, words = (x: unknown, most: number) => typeof x === "string" && x.length <= most, beside = (x: unknown, most: number) => x === undefined || (of === "ad" && words(x, most));
+  return placeTakes(of, p.where) && words(p.text, COUNCIL_MOST.text) && beside(p.headline, COUNCIL_MOST.headline) && beside(p.button, COUNCIL_MOST.button);
+}
 /** Whether what was asked, as it is stored, stays within what one review may take. */
 export function councilFits(ask: string): boolean {
   let a: Record<string, unknown> & { about?: Record<string, unknown> };
@@ -149,11 +167,19 @@ export function councilFits(ask: string): boolean {
   if (a.kind === "page") return address(a.url) && all(a.pages, COUNCIL_MOST.pages);
   if (a.kind === "flow") return address(a.url) && words(a.task, COUNCIL_MOST.task) && String(a.task).trim() !== "";
   if (a.kind === "prototype") return address(a.url) && (a.device === "phone" || a.device === "desktop");
-  return a.kind === "pictures" && ["app", "website", "logo", "brand", "other"].includes(String(a.of)) && Number.isInteger(a.count) && (a.count as number) >= 1 && (a.count as number) <= COUNCIL_MOST.pictures;
+  return a.kind === "pictures" && ["app", "website", "logo", "brand", "social", "ad", "other"].includes(String(a.of)) && (a.post === undefined || postFits(a.of, a.post)) && Number.isInteger(a.count) && (a.count as number) >= 1 && (a.count as number) <= COUNCIL_MOST.pictures;
 }
 
 // What was looked at
 
+/** What is reviewed, in a few words: "Instagram post", "Ad on Facebook and Instagram". */
+export function councilWhat(ask: CouncilAsk): string {
+  if (ask.kind !== "pictures") return { page: "Web page", flow: "Flow", prototype: "Prototype" }[ask.kind];
+  const at = ask.post?.where ?? "other", title = POST_PLACES.find((p) => p.id === at)?.title;
+  if (ask.of === "social") return at === "other" ? "Social media post" : `${title} post`;
+  if (ask.of === "ad") return at === "other" ? "Digital ad" : at === "google" ? "Google display ad" : at === "web" ? "Banner on a website" : `Ad on ${title}`;
+  return { app: "App in pictures", website: "Website in pictures", logo: "Logo", brand: "Brand", other: "Pictures" }[ask.of];
+}
 /** What a picture is called in front of people: "Step 3 on a phone", "Computer, further down (2)", "Picture 1". */
 export function seenSaid(s: Pick<Seen, "id" | "device" | "at" | "step" | "of" | "part">, all: readonly Pick<Seen, "id" | "device" | "at" | "of">[] = []): string {
   if (s.device === "picture") return s.part ? `Picture ${s.part.of}${s.part.all > 1 ? `, part ${s.part.n} of ${s.part.all}` : ""}` : `Picture ${s.id.slice(1)}`;
@@ -180,6 +206,21 @@ export function notChecked(ask: CouncilAsk, m: CouncilMaterial): string[] {
 export function pointAt(takes: readonly MemberTake[], ref: string): { member: MemberId; point: CouncilPoint } | null { const [id, n] = ref.split(" "), t = takes.find((x) => x.member === id), point = t?.points[Number(n) - 1]; return t && point ? { member: t.member, point } : null; }
 /** Every place where a point is seen, its own first. */
 export const placesOfPoint = (p: Pick<CouncilPoint, "shot" | "spot" | "also">): PointPlace[] => [...(p.shot ? [{ shot: p.shot, spot: p.spot }] : []), ...(p.also ?? [])];
+/** The words of a post or an ad that are published beside its pictures, each with its place. Nothing for anything else. */
+export function postWords(ask: CouncilAsk): { place: WordsPlace; text: string }[] {
+  if (ask.kind !== "pictures" || !ask.post) return [];
+  const { text, headline, button } = ask.post;
+  return ([["headline", headline], [ask.of === "ad" ? "text" : "caption", text], ["button", button]] as [WordsPlace, string | undefined][]).flatMap(([place, x]) => (x?.trim() ? [{ place, text: x.trim() }] : []));
+}
+/** How a place is said where another point says where on the picture it is. */
+export const WORDS_SAID: Record<WordsPlace, string> = { caption: "In the caption", text: "In the main text", headline: "In the headline", button: "On the button" };
+/** Where the words stand that a point is about, when they stand beside the pictures and in none of them. Null for every other point. */
+export function wordsPlace(p: Pick<CouncilPoint, "shot" | "quote" | "words">, ask: CouncilAsk): WordsPlace | null {
+  if (p.shot) return null;
+  const flat = (t: string) => t.toLowerCase().replace(/\s+/g, " ").trim(), all = postWords(ask), quote = flat(p.quote);
+  // What is copied whole, such as a button's words, is that, though a longer text may say it too.
+  return p.words ?? (quote ? (all.find((x) => flat(x.text) === quote) ?? all.find((x) => flat(x.text).includes(quote)))?.place ?? null : null);
+}
 /** A point of the ranked list with its number. `others` say the same. */
 export type NumberedPoint = { n: number; ref: string; member: MemberId; point: CouncilPoint; others: MemberId[] };
 /** The changes in the council's order, numbered from 1. The same numbers stand on the pictures, in the list and in the text for a coding tool. */

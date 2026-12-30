@@ -118,7 +118,7 @@ Let who you are show in what you notice, what you forgive and what you won't let
 
 // What they are given
 
-const OF: Record<Extract<CouncilAsk, { kind: "pictures" }>["of"], string> = { app: "Pictures of an app", website: "Pictures of a website", logo: "A logo", brand: "A brand: its logo, colors, type and pictures", other: "Pictures of a design" };
+const OF: Record<Extract<CouncilAsk, { kind: "pictures" }>["of"], string> = { app: "Pictures of an app", website: "Pictures of a website", logo: "A logo", brand: "A brand: its logo, colors, type and pictures", social: "A social media post", ad: "A digital ad", other: "Pictures of a design" };
 /** What is reviewed, in a line. An address stands in a frame, since a site can write anything into it. */
 const kindTold = (ask: CouncilAsk) => (ask.kind === "page" ? "A web page" : ask.kind === "flow" ? "A way through a website, from the first page on" : ask.kind === "prototype" ? `A clickable prototype for a ${ask.device === "phone" ? "phone" : "computer"}` : OF[ask.of]);
 const share = (v: number) => (Math.round(v * 1000) / 1000).toString();

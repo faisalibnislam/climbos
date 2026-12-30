@@ -24,9 +24,9 @@ const order = ["Revise", "Name the button", "The council is simulated", "What to
     expect(h).not.toContain("<blockquote"); r.takes[0]!.points[2] = p({ title: "Two", quote: "Other words" }); expect(E.councilHtml(r)).toContain("“Other words”</blockquote>");
   });
   it("keeps the words of a post beside its pictures, and a point about them says where it is", () => {
-    const post = review({ ask: { kind: "pictures", of: "social", count: 1, about, freedom: "keep", post: { where: "instagram", text: "Four candles.\nWhich is yours? <b>", headline: "", button: "" } } as never }); post.takes[0]!.points[2] = p({ title: "Two", shot: "", spot: null, quote: "Which is yours?" });
+    const post = review({ ask: { kind: "pictures", of: "social", count: 1, about, freedom: "keep", post: { where: "instagram", text: "Four candles.\nWhich is yours? <b>"} } }); post.takes[0]!.points[2] = p({ title: "Two", shot: "", spot: null, quote: "Which is yours?" });
     const h = E.councilHtml(post, { picture }); expect(h).toContain("Instagram"); expect(h).toContain("Which is yours? &lt;b&gt;"); expect(h).toContain('id="words"'); expect(h).toContain('href="#words">In the caption'); expect(h).not.toContain("Headline");
-    const ad = E.councilHtml(review({ ask: { kind: "pictures", of: "ad", count: 1, about, freedom: "keep", post: { where: "display", text: "Now.", headline: "Light", button: "Shop now" } } as never })); for (const x of ["Main text", "Headline", "Button", "Shop now"]) expect(ad).toContain(x); expect(E.councilHtml(review())).not.toContain('id="words"');
+    const ad = E.councilHtml(review({ ask: { kind: "pictures", of: "ad", count: 1, about, freedom: "keep", post: { where: "web", text: "Now.", headline: "Light", button: "Shop now" } } })); for (const x of ["Main text", "Headline", "Button", "Shop now"]) expect(ad).toContain(x); expect(E.councilHtml(review())).not.toContain('id="words"');
   });
   it("tells the fate of each earlier point in a line of its own, the worst first", () => {
     const c = E.fateLines({ uuid: "u", title: "t", date: 0, fresh: ["ui 3", "ui 99"], points: [{ ref: "a 1", title: "A", now: "fixed", seen: "Gone.", shot: "" }, { ref: "b 1", title: "B", as: "done", now: "worse", seen: "Smaller.", shot: "", same: "ui 2" }] }, review().takes);

@@ -1,7 +1,6 @@
 // What the result of a design review says in the same words on its page in the app, on a shared link and on paper.
-import type { CouncilAsk, CouncilCompared, CouncilFate, CouncilPoint, CouncilReview, Verdict } from "./council-parts.ts";
-import { leftOutSaid, memberOf, missingFrom, namedInRow, pointAt } from "./council-parts.ts";
-import { postOf, POST_PLACES, wordsPlace } from "./council-post.ts";
+import type { CouncilAsk, CouncilCompared, CouncilFate, CouncilPoint, CouncilReview, Verdict, WordsPlace } from "./council-parts.ts";
+import { leftOutSaid, memberOf, missingFrom, namedInRow, pointAt, WORDS_SAID, wordsPlace } from "./council-parts.ts";
 import { shortAddress } from "./panel-review.ts";
 
 /** With a stop at its end. */
@@ -27,13 +26,7 @@ export function fateLines(c: CouncilCompared, takes: CouncilReview["takes"]): Fa
   const was = (["worse", "same", "partly", "fixed", "unclear"] as const).flatMap((fate) => c.points.filter((p) => p.now === fate).map((p): FateLine => ({ key: p.ref, fate, title: p.title, says: [p.as && fate !== "fixed" ? `You marked it ${p.as === "done" ? "Done" : "Later"}.` : "", fate === "unclear" ? "" : p.seen].filter(Boolean).join(" "), ...(p.same ? { ref: p.same } : {}) })));
   return [...was, ...c.fresh.flatMap((ref): FateLine[] => { const at = pointAt(takes, ref); return at ? [{ key: `new ${ref}`, fate: "new", title: at.point.title, says: "", ref }] : []; })];
 }
-/** The words that came with a post or an ad, each under its name, and where it appears. */
-export type PostWords = { place: string; lines: { id: "caption" | "text" | "headline" | "button"; name: string; says: string }[] };
-export function postWords(ask: CouncilAsk): PostWords | null {
-  const p = postOf(ask); if (!p) return null;
-  const lines = [{ id: p.of === "ad" ? "text" as const : "caption" as const, name: p.of === "ad" ? "Main text" : "Caption", says: p.text }, { id: "headline" as const, name: "Headline", says: p.headline ?? "" }, { id: "button" as const, name: "Button", says: p.button ?? "" }].filter((l) => l.says.trim());
-  return { place: POST_PLACES.find((x) => x.id === p.where)?.title ?? "", lines };
-}
-const PLACE = { caption: "In the caption", text: "In the main text", headline: "In the headline", button: "On the button" } as const;
-/** Where a point is that stands in the words and in no picture: "In the caption". */
-export const wordsSaid = (p: Pick<CouncilPoint, "shot" | "quote">, ask: CouncilAsk): string | null => { const at = wordsPlace(p, ask); return at && PLACE[at]; };
+/** What the words beside the pictures of a post or an ad are called. */
+export const WORDS_NAMED: Record<WordsPlace, string> = { caption: "Caption", text: "Main text", headline: "Headline", button: "Button" };
+/** Where a point is that stands in those words and in no picture: "In the caption". */
+export const wordsSaid = (p: Pick<CouncilPoint, "shot" | "quote" | "words">, ask: CouncilAsk): string | null => { const at = wordsPlace(p, ask); return at && WORDS_SAID[at]; };
