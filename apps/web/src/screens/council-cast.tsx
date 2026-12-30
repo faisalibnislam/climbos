@@ -10,9 +10,14 @@ export function MemberFace({ id, size = 32, className }: { id: string; size?: nu
   return memberOf(id) ? <img src={`/council/${id}.webp`} alt="" width={size} height={size} className={cx("shrink-0 rounded-full bg-surface-2", className)} /> : <span className={cx("grid shrink-0 place-items-center rounded-full bg-surface-2 text-fg-2", className)} style={{ width: size, height: size }}><Icon name="user" size={size * 0.45} /></span>;
 }
 /** Who says what follows: face, name, job, and that they are simulated. */
-export function Speaker({ id, size = 32, children }: { id: string; size?: number; /** At the end of the line. */ children?: ReactNode }) {
+export function Speaker({ id, size = 32, more, children }: { id: string; size?: number; /** After it in the small line. */ more?: string; /** At the end of the line. */ children?: ReactNode }) {
   const m = memberOf(id);
-  return <div data-speaks={id} className="flex min-w-0 items-center gap-2.5"><MemberFace id={id} size={size} /><div className="min-w-0 flex-1"><p className="font-medium leading-5">{m?.name ?? id}</p><p className="text-pretty text-meta text-fg-2">{m ? `${m.title} · ` : ""}{COUNCIL_SIMULATED}</p></div>{children}</div>;
+  return <div data-speaks={id} className="flex min-w-0 items-center gap-2.5"><MemberFace id={id} size={size} /><div className="min-w-0 flex-1"><p className="font-medium leading-5">{m?.name ?? id}</p><p className="text-pretty text-meta text-fg-2">{m ? `${m.title} · ` : ""}{COUNCIL_SIMULATED}{more && ` · ${more}`}</p></div>{children}</div>;
+}
+/** Who said something that stands in a row of its own, as small faces. Their names are read out, and shown on hover. */
+export function Faces({ ids, size = 24 }: { ids: readonly string[]; size?: number }) {
+  const said = `${new Intl.ListFormat("en").format(ids.map((id) => memberOf(id)?.name ?? id))}, ${ids.length > 1 ? "simulated members" : COUNCIL_SIMULATED.toLowerCase()}`;
+  return <span data-speaks={ids.join(" ")} title={said} className="flex shrink-0 -space-x-1.5"><span className="sr-only">{said}</span>{ids.map((id) => <MemberFace key={id} id={id} size={size} className="ring-2 ring-surface" />)}</span>;
 }
 /** Everything there is to know of a member. */
 export function ProfileOf({ m }: { m: Member }) {

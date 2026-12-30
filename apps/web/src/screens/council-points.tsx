@@ -1,8 +1,9 @@
 "use client";
 // The Design council, one point of a review: where it is, what is wrong, the smallest change, who says so, and what the team made of it. Closed, it is a line with its number.
+import { quoteAdds, wordsSaid } from "@climbos/engine";
 import { memberShort, placesOfPoint, pointAt, raisedToo, RANK_SAID, seenSaid, type CouncilPoint, type NumberedPoint, type Rank } from "@climbos/engine/council-parts";
 import { MARK_NAMES, MOST_NOTE, type MarkAs } from "@climbos/engine/review-parts";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useAutosave } from "@/lib/autosave";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { when } from "@/lib/format";
@@ -10,7 +11,7 @@ import { Avatar } from "@/ui/avatar";
 import { Button, cx, Icon, IconButton, Menu, Notice, Tag, TextArea, type IconName } from "@/ui/kit";
 import { spends, useApp } from "./app";
 import { CommentButton } from "./comments";
-import { Speaker } from "./council-cast";
+import { Faces, Speaker } from "./council-cast";
 import type { StoredCouncil } from "./council-list";
 import { CloseUp, picturesOf, pictureSrc, PinNumber } from "./council-pins";
 
@@ -63,17 +64,12 @@ function alsoIn(p: CouncilPoint, all: ReturnType<typeof picturesOf>) {
   placesOfPoint(p).forEach((x, at) => { if (!at) return; const s = all.find((y) => y.id === x.shot); if (!s) return; const old = by.get(x.shot); by.set(x.shot, old ? { ...old, times: old.times + 1 } : { at, name: seenSaid(s, all), times: 1 }); });
   return [...by.values()];
 }
-/** What is seen, what it does to people and the words of the design. The same for a change and for something to keep. */
-export function Seen({ p }: { p: CouncilPoint }) {
-  return <><p className="max-w-[68ch] text-pretty">{p.seen}</p><p className="max-w-[68ch] text-pretty">{p.matters}</p>{p.quote && <blockquote dir="auto" className="max-w-[68ch] border-l-2 border-line-3 pl-3 text-pretty text-fg-2">“{p.quote}”</blockquote>}</>;
-}
-/** The way from a point to its picture. */
-export function Where({ r, at, show, children }: { r: StoredCouncil; at: string; show: PointWays["show"]; children?: React.ReactNode }) {
-  const p = pointAt(r.takes, at)!.point, all = picturesOf(r), s = all.find((x) => x.id === p.shot), more = alsoIn(p, all), link = "-mx-1.5 inline-flex min-h-7 items-center gap-1.5 rounded-control px-1.5 text-left text-sage hover:bg-hover";
-  if (!s && !more.length) return null;
-  const name = s && seenSaid(s, all);
-  return (
-    <div className="flex flex-col items-start gap-0.5 text-meta">
+/** The ways from a point to its places, beside each other: on the pictures, or in the words of a post. */
+export function Where({ r, at, show, children }: { r: StoredCouncil; at: string; show: PointWays["show"]; /** After them. */ children?: ReactNode }) {
+  const p = pointAt(r.takes, at)!.point, all = picturesOf(r), s = all.find((x) => x.id === p.shot), more = alsoIn(p, all), words = wordsSaid(p, r.ask), link = "-mx-1.5 inline-flex min-h-7 items-center gap-1.5 rounded-control px-1.5 text-left text-sage hover:bg-hover", name = s && seenSaid(s, all);
+  return (s || more.length > 0 || words || children) && (
+    <div className="flex flex-wrap items-center gap-x-4 text-meta">
+      {words && <button type="button" className={link} aria-label={`Show it: ${words.toLowerCase()}`} onClick={() => show(at, 0, true)}><Icon name="quote-left" size={12} />{words}</button>}
       {s && <button type="button" className={link} aria-label={`Show it on the picture: ${name}`} onClick={() => show(at, 0, true)}><Icon name="image" size={12} />{p.spot ? name : `About the whole picture: ${name}`}</button>}
       {more.map((x) => <button key={x.at} type="button" className={link} onClick={() => show(at, x.at, true)}><Icon name="image" size={12} />Also here: {x.name}{x.times > 1 && ` (${x.times} places)`}</button>)}
       {children}
@@ -81,24 +77,34 @@ export function Where({ r, at, show, children }: { r: StoredCouncil; at: string;
   );
 }
 
-export function PointCard({ r, p, on, open, toggle, ways, level: H = "h3" }: { r: StoredCouncil; p: NumberedPoint; /** Its place is shown on the pictures now. */ on: boolean; open: boolean; toggle: () => void; ways: PointWays; level?: "h3" | "h4" }) {
-  const { team, role } = useApp(), id = useId(), { point, ref } = p, as = r.marks[ref]?.as, all = picturesOf(r), s = all.find((x) => x.id === point.shot), short = memberShort(p.member);
+/** The same way for a row with little room: one small button that names the place when it is pointed at or read out. */
+export function Spot({ r, at, show }: { r: StoredCouncil; at: string; show: PointWays["show"] }) {
+  const p = pointAt(r.takes, at)!.point, all = picturesOf(r), s = all.find((x) => x.id === p.shot), words = wordsSaid(p, r.ask);
+  return (s || words) && <IconButton name={words ? "quote-left" : "image"} kind="ghost" title={words ? `Show it: ${words.toLowerCase()}` : `Show it on the picture: ${seenSaid(s!, all)}`} className="!-my-1 !size-7" onClick={() => show(at, 0, true)} />;
+}
+
+/** A point as a row of the list. Open, it says everything about itself. */
+export function PointRow({ r, p, on, open, toggle, ways }: { r: StoredCouncil; p: NumberedPoint; /** Its place is shown now. */ on: boolean; open: boolean; toggle: () => void; ways: PointWays }) {
+  const { team, role } = useApp(), id = useId(), { point, ref } = p, as = r.marks[ref]?.as, owner = r.owners[ref], { data: t } = useData("teams.get", { team }), all = picturesOf(r), s = all.find((x) => x.id === point.shot), short = memberShort(p.member), aside = [point.taste && "A matter of taste", point.again && "Still open since the review before"].filter(Boolean).join(" · ");
   return (
-    <article id={pointId(ref)} tabIndex={-1} aria-label={`Point ${p.n}: ${point.title}`} className={cx("scroll-mt-4 rounded-card border bg-surface", on ? "border-leaf shadow-[0_0_0_1px_var(--leaf)]" : "border-line-2")}>
-      <H><button type="button" aria-expanded={open} aria-controls={id} onClick={toggle} className="flex w-full items-start gap-3 rounded-card p-4 text-left hover:bg-surface-2">
-        <PinNumber n={p.n} /><span className="min-w-0 flex-1"><span className={cx("block text-pretty text-[15px] font-semibold leading-6", (as === "done" || as === "no") && !open && "text-fg-2")}>{point.title}</span></span>
-        {as && <Tag text={MARK_NAMES[as]} tone={as === "done" ? "green" : "gray"} />}<Icon name="chevron-right" size={12} className={cx("mt-1.5 text-fg-2 transition-transform duration-150", open && "rotate-90")} />
-      </button></H>
-      <p className={cx("-mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 pl-13 pr-4", open ? "pb-3" : "pb-4")}><Tag text={RANK_SAID[point.rank]} tone={RANK_TONE[point.rank]} />{point.taste && <span className="text-meta text-fg-2">A matter of taste</span>}{point.again && <span className="text-meta text-fg-2">Still open since the review before</span>}</p>
-      {open && <div id={id} className="flex flex-col gap-3 pb-4 pl-13 pr-4 @max-[640px]/page:pl-4">
-        <Seen p={point} />
-        <p className="max-w-[68ch] text-pretty"><span className="font-semibold">Change:</span> {point.do}</p>
-        {point.check && <p className="max-w-[68ch] text-pretty"><span className="font-semibold">How to check it:</span> {point.check}</p>}
+    <article id={pointId(ref)} tabIndex={-1} aria-label={`Point ${p.n}: ${point.title}`} className={cx("scroll-mt-4 first:rounded-t-card last:rounded-b-card", on && "shadow-[inset_3px_0_0_var(--leaf)]")}>
+      <h3><button type="button" aria-expanded={open} aria-controls={id} onClick={toggle} className="flex min-h-12 w-full items-center gap-3 rounded-card px-4 py-2 text-left outline-offset-[-2px] hover:bg-surface-2">
+        <PinNumber n={p.n} />
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1"><span className={cx("min-w-0 flex-1 basis-60 text-pretty text-[15px] font-semibold leading-5", (as === "done" || as === "no") && !open && "text-fg-2")}>{point.title}</span><span className="flex shrink-0 items-center gap-2">{as && <Tag text={MARK_NAMES[as]} tone={as === "done" ? "green" : "gray"} />}<Tag text={RANK_SAID[point.rank]} tone={RANK_TONE[point.rank]} /></span></span>
+        {!open && owner && <span title={`Given to ${owner.name}`} className="shrink-0"><span className="sr-only">Given to {owner.name}</span><Avatar name={owner.name} picture={t?.people?.find((x) => x.id === owner.id)?.picture} size="xs" /></span>}{!open && <Faces ids={[p.member]} />}<Icon name="chevron-right" size={12} className={cx("text-fg-2 transition-transform duration-150", open && "rotate-90")} />
+      </button></h3>
+      {open && <div id={id} className="flex flex-col gap-2.5 pb-3 pl-13 pr-4 pt-0.5 @max-[640px]/page:pl-4">
+        <p className="max-w-[72ch] text-pretty">{point.seen} {point.matters}</p>
+        {quoteAdds(point) && <blockquote dir="auto" className="max-w-[72ch] border-l-2 border-line-3 pl-3 text-pretty text-fg-2">“{point.quote}”</blockquote>}
+        <p className="max-w-[72ch] text-pretty rounded-control bg-lime-soft px-3 py-2"><span className="font-semibold">Change:</span> {point.do}</p>
+        {point.check && <p className="max-w-[80ch] text-pretty text-meta text-fg-2"><span className="font-medium">How to check it:</span> {point.check}</p>}
         {s && point.spot && <div className="@min-[960px]/page:hidden"><CloseUp s={s} src={pictureSrc(r.uuid, team, s.id)} spot={point.spot} n={p.n} name={seenSaid(s, all)} onOpen={() => ways.show(ref, 0, true)} /></div>}
-        <Where r={r} at={ref} show={ways.show} />
-        <div className="border-t border-line-2 pt-3"><Speaker id={p.member}><Thumbs r={r} p={p} /></Speaker>{p.others.length > 0 && <p className="mt-1.5 text-pretty text-meta text-fg-2">{raisedToo(p)}</p>}</div>
-        <div className="flex flex-wrap gap-2"><Button size="small" icon="sparkles" aria-label={`Fix it with AI: ${point.title}`} onClick={() => ways.fix([ref])}>Fix it with AI</Button>{spends(role) && <Button size="small" icon="message" aria-label={`Ask ${short}`} onClick={() => ways.ask(p.member, split(ref).point)}>Ask {short}</Button>}<CommentButton anchor={{ kind: "point", key: ref }} className="ml-auto" /></div>
-        <Settle r={r} p={p} />
+        <Where r={r} at={ref} show={ways.show}>{aside && <span className="text-fg-2">{aside}</span>}</Where>
+        <Speaker id={p.member} size={28} more={p.others.length ? raisedToo(p) : undefined}><Thumbs r={r} p={p} /></Speaker>
+        <div className="flex flex-col gap-1 border-t border-line-2 pt-2.5">
+          <div className="flex flex-wrap items-center gap-1.5"><Button size="small" icon="sparkles" aria-label={`Fix it with AI: ${point.title}`} onClick={() => ways.fix([ref])}>Fix it with AI</Button>{spends(role) && <Button size="small" icon="message" aria-label={`Ask ${short}`} onClick={() => ways.ask(p.member, split(ref).point)}>Ask {short}</Button>}<CommentButton anchor={{ kind: "point", key: ref }} /></div>
+          <Settle r={r} p={p} />
+        </div>
       </div>}
     </article>
   );
