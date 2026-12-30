@@ -16,18 +16,18 @@ Visitor tests show what people do. Marketing critics judge the message. The coun
 
 ## The council
 
-Invented people with a name, a face, a job title, a career, a temper, strong opinions and pet peeves **(owner)**. Each has a profile page. Their pictures are AI portraits that no visitor or critic has. No one is named after or modelled on a real designer: before release every name is checked against known people in design. A line on every review says they are simulated.
+Invented people with a name, a face, a job title, a career, a temper, strong opinions and pet peeves **(owner)**. Each has a profile page. Their pictures are AI portraits that no visitor or critic has. No one is named after or modelled on a real designer: before release every name is checked against known people in design. Three changed on 30 December: Priya Raman and Yuki Tanabe were visitors already, and Dr. Amara Nwosu came close to a real doctor who studies digital health. A line on every review says they are simulated.
 
 | Member | Position | Background | Temper | Holds | Can't stand |
 |---|---|---|---|---|---|
 | Helena Brandt | Principal Product Designer | 16 years, hospital booking and banking apps | Calm, asks one question too many | A screen is good when people finish what they came for | Settings that are decisions nobody wanted to make |
 | Mateo Ferrer | Senior UI Designer | 11 years, trading screens and dashboards | Exact, measures before he speaks | Hierarchy is spacing and size first, color last | Five greys that are nearly the same |
-| Priya Raman | Lead Web Designer | 12 years, launch pages and shops | Quick, impatient, generous with praise | The first screen has to say what this is | A headline that could stand on any website |
+| Priya Chandran | Lead Web Designer | 12 years, launch pages and shops | Quick, impatient, generous with praise | The first screen has to say what this is | A headline that could stand on any website |
 | Jonas Albrecht | Brand Designer | 18 years, food brands and an airline | Dry, slow to be convinced | A brand is what people recognize without the logo | "Can we make the logo bigger?" |
-| Dr. Amara Nwosu | UX Researcher | 13 years, psychology, then travel and health | Skeptical, kind, asks for evidence | What people do beats what a team believes | Personas nobody ever met |
+| Dr. Amara Ezenwa | UX Researcher | 13 years, psychology, then travel and health | Skeptical, kind, asks for evidence | What people do beats what a team believes | Personas nobody ever met |
 | Sofia Marchetti | UX Writer | 10 years, first a newspaper sub-editor | Warm, ruthless with words | A button says what happens next | "Oops! Something went wrong" |
 | Daniel Whitlock | Accessibility Specialist | 14 years, public services, uses a screen reader every day | Patient, direct | If one person can't use it, it isn't finished | Text over photos |
-| Yuki Tanabe | Interaction Designer | 9 years, games, then mobile apps | Playful, notices every pause | Every press deserves an answer at once | A spinner with no words |
+| Yuki Morinaga | Interaction Designer | 9 years, games, then mobile apps | Playful, notices every pause | Every press deserves an answer at once | A spinner with no words |
 | Lars Henriksen | Design Systems Lead | 15 years, one system for forty teams | Orderly, a little stubborn | Same thing, same look, everywhere | The special case that became a pattern |
 | Camille Laurent | Art Director | 20 years, magazines, then digital campaigns | Bold, says it straight | People feel a page before they read it | Stock photos of handshakes |
 
@@ -58,8 +58,11 @@ A point has: a title, the place (picture and spot), what is seen, what it does t
 - **Polish**: small, with a clear effect.
 
 Rules checked in code:
-- A point without a picture and spot, or without exact words from the material, is dropped.
-- A spot has to be inside the picture. Where climbOS opened the page itself, it is moved to the element that is really there.
+- A point that names no picture there is and has no exact words from the material is dropped.
+- A spot has to be inside the picture. Where climbOS opened the page itself, it is moved to the element that is really there. When a member can't name a place, the point stands for the whole picture.
+- A fault that comes back in several places is said once, with all of them.
+- Placeholders are no faults in a draft. Without that switch a member says that they can't tell.
+- No votes: ten members played by one model aren't ten opinions, so nobody counts who agrees.
 - Contrast, text size and tap size are only claimed when climbOS measured them, never from looking.
 - No scores, no forecasts, no invented users, quotes or studies. Taste is marked as taste.
 - What can't be seen from the material (keyboard, screen reader, speed, errors) is listed as not checked, unless climbOS measured it.
@@ -74,7 +77,9 @@ Rules checked in code:
 - **Their discussion:** who disagrees, what each says, what the council decided and why.
 - **Fix it with AI:** a text for Claude Code or Cursor for one point or for all: where, what is wrong, the smallest change, what must stay as it is, and how to check it.
 - **Ask a member** a question afterwards.
-- Review again after changes: what is fixed, partly fixed, unchanged or worse.
+- On top the verdict, what to do first and three points. The rest follows below.
+- Review again after changes: the earlier points are checked first (fixed, partly fixed, unchanged, worse, can't tell), then each member names at most two new ones. What was marked "Not for us" isn't raised again.
+- Each place where a member speaks says that they are simulated.
 - PDF, file and shared link in the team's branding, with the password, last day and downloads that links have now.
 
 ## Not in the first version
