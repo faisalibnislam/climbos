@@ -132,7 +132,7 @@ Three things for whoever fills `CouncilMaterial`:
 - [x] Who's in the council: ten faces, each with a profile. Wherever a member speaks it says that they are simulated, and nobody counts who agrees.
 - [x] Look at every screen at five widths, dark and light.
 
-Until Task 3 is joined, `lib/council-calls.ts` says what the screens ask of the server. Joining means deleting it and letting `call.ts` take `Calls` from `@/server/actions` again. What it adds to the fixed list: `council.ask` has an `id` for the question, `council.next` has `next` (the new review's own number) and `pictures`, and pictures and files come from `/api/council/<uuid>/<name>` and `/api/council/<uuid>?format=…`, as for the critics.
+The screens use the backend's own types. `flat` in `council-list.tsx` is the one place that knows how `council.get` is built. A review that follows another starts from a sheet (`NextSheet`), or from the form when something is to be changed first.
 
 ### Task 5: Faces
 
