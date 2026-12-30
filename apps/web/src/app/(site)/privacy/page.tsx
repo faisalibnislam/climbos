@@ -7,7 +7,7 @@ export const metadata = meta("/privacy");
 // Every statement here describes what the code does. Change both together: apps/cloud/convex, apps/runner, apps/web/src/server.
 export default function Privacy() {
   return (
-    <Legal title="Privacy policy" date="28 December 2026">
+    <Legal title="Privacy policy" date="30 December 2026">
       <p>This policy explains what climbOS collects, why, who helps us run the service, how long we keep things and how to have them deleted. If anything is unclear, email privacy@climbos.app.</p>
 
       <h2>Who we are</h2>
@@ -25,7 +25,8 @@ export default function Privacy() {
         <li><strong>Your team:</strong> its name, who belongs to it, their roles and the people you invite.</li>
         <li><strong>Your tests:</strong> the address you test, the task you write, pictures and text of the pages visitors see, what the simulated visitors did and said, the measurements and the report. If a page shows personal data, it can appear in those pictures.</li>
         <li><strong>Works you test:</strong> videos, recordings, songs, books, scripts, articles, ideas and pictures. A video, recording or document is opened in your own browser, and the original file never leaves your computer. We get what your browser makes from it: for a video or recording, small copies, still pictures and measurements of the sound; for a document, its text. We also keep a written description of what is seen and heard.</li>
-        <li><strong>Your visitors:</strong> the simulated people you write or have written. Don’t describe real people.</li>
+        <li><strong>Reviews by Marketing critics and the Design council:</strong> the page, text, pictures or prototype link you give them, what you write about your business, and the review. For a task, a guide opens the website and we keep a picture of each step. A Figma or other prototype link is opened as anyone with the link would open it, so its maker sees a visit from our server.</li>
+  <li><strong>Your visitors:</strong> the simulated people you write or have written. Don’t describe real people.</li>
         <li><strong>Websites you sign in to for a test:</strong> if you use the sign-in window on climbos.app, the website’s cookies and site data, encrypted, for 90 days or until you remove them. Only your own tests use them. What you type in that window passes through our server to the website and isn’t stored.</li>
         <li><strong>Your branding and connections:</strong> logos and other pictures, font files, company name, the words of your emails, your own domains and sending address, webhook addresses, and API keys, which we store so we can check them but not read them back. If we have turned on an Anthropic key of your own, it is encrypted.</li>
         <li><strong>Accounts your team connects:</strong> if someone in your team connects Gmail, Google Ads or Meta, what we read from it is listed under <a href="#connected-accounts">Connected accounts</a>.</li>
@@ -43,7 +44,7 @@ export default function Privacy() {
       <p>We don’t sell personal data, we don’t use it for advertising, and we don’t train AI models with it.</p>
 
       <h2>How AI is used</h2>
-      <p>Claude, made by Anthropic, plays the visitors and writes the report. For each step we send it a picture of the page and a description of the simulated person. For the report we also send text from the pages and a record of the visits. Gender and income are left out of what the visitor is told, so they can’t steer how it behaves. Under Anthropic’s commercial terms, it doesn’t train its models on this data.</p>
+      <p>Claude, made by Anthropic, plays the visitors, the critics and the design council, and writes the report. For each step we send it a picture of the page and a description of the simulated person. For the report we also send text from the pages and a record of the visits. Gender and income are left out of what the visitor is told, so they can’t steer how it behaves. Under Anthropic’s commercial terms, it doesn’t train its models on this data.</p>
       <p>Claude can’t hear or watch. If you test a video or a recording, Google’s AI hears and watches the small copy once and describes it in words, and the visitors read that description. If you give a public YouTube link, Google opens the video itself and we don’t download it. The visitors get the text of a book, script or article part by part. Under Google’s terms for paid services, it doesn’t use this content to improve its products.</p>
       <p>If you connect a chat app, such as Claude or ChatGPT, that app plays the visitor under your own agreement with the company that makes it.</p>
 
@@ -93,7 +94,8 @@ export default function Privacy() {
       <ul>
         <li>Your account, team and reports: until you delete them.</li>
         <li>Works you test: the text, the small copies, the description and pictures the report doesn’t show are deleted 30 days after the test, or at once when you press Delete files. The report keeps short quotes, the pictures it shows and, for a name, an idea or a product, the title and words you typed for it, until you delete the test.</li>
-        <li>A copy of a website’s pages that your team saves for a test: 30 days. It goes sooner when a newer copy takes its place or the website’s project is deleted. The report made from it stays.</li>
+        <li>Reviews by Marketing critics and the Design council, with their pictures: until someone on your team deletes the review or its project.</li>
+<li>A copy of a website’s pages that your team saves for a test: 30 days. It goes sooner when a newer copy takes its place or the website’s project is deleted. The report made from it stays.</li>
         <li>Access a website’s owner gives climbOS: until someone on your team removes it or deletes the website’s project. We store it encrypted and send it to that one website only.</li>
         <li>Your team’s logos, pictures and fonts: until you replace or remove them. A PDF somebody downloads from a shared page: about a day.</li>
           <li>Files sent with an audit request from another website: 30 days after the audit, or after the request if it never starts. One that no request used goes after about a day.</li>

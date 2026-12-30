@@ -30,7 +30,7 @@ export const reviewDraft: { now: ReviewDraft; team: string | null } = { now: bla
 const heard = new Set<() => void>();
 const pictured = (to: (now: Pic[]) => Pic[]) => { reviewDraft.now = { ...reviewDraft.now, pictures: to(reviewDraft.now.pictures) }; heard.forEach((l) => l()); };
 /** Adds pictures to the review being prepared. */
-export const addToDraft = (team: TeamId, files: readonly File[]) => { reviewDraft.now = { ...reviewDraft.now, uuid: null }; addPictures(team, files, reviewDraft.now.pictures, pictured); };
+export const addToDraft = (team: TeamId, files: readonly File[]) => { reviewDraft.now = { ...reviewDraft.now, uuid: null }; addPictures(team, files, reviewDraft.now.pictures, pictured, REVIEW_MOST.pictures, "PNG, JPEG or WebP"); };
 /** The form for the same thing once more. The pictures of a review are fetched and added by whoever opens it. */
 export function draftOf(ask: ReviewAsk, seats: CriticId[], project: string | null, was: Pick<Follows, "uuid" | "title" | "date">): ReviewDraft {
   const same = { ...blankReview(), follows: { ...was, kind: ask.kind, ...(ask.kind === "page" ? { url: ask.url } : {}) }, rivals: ask.rivals ?? [], about: ask.about ?? "", seats, project: ask.kind === "page" ? null : project };
