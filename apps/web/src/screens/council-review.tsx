@@ -75,19 +75,19 @@ function Result({ r }: { r: StoredCouncil }) {
   return (
     <div className="flex flex-col gap-6">
       <section aria-labelledby="first" className="rounded-card bg-lime-soft p-6 @max-[640px]/page:p-4">
-        <p className="text-pretty"><span className="font-semibold">{VERDICT_SAID[v.verdict]}.</span> {MEANS[v.verdict]}</p>
+        <p className="text-pretty text-[15px] leading-[22px]"><span className="font-semibold">{VERDICT_SAID[v.verdict]}.</span> {MEANS[v.verdict]}</p>
         <h2 id="first" className="mt-4 font-medium text-sage">Do this first</h2>
         <p className="mt-1 max-w-[40ch] text-balance text-[26px] font-semibold leading-8 tracking-[-0.01em] @max-[640px]/page:text-[22px] @max-[640px]/page:leading-7">{v.do_first}</p>
         <p className="mt-2 max-w-[76ch] text-pretty text-[15px] leading-[22px]">{v.why}</p>
       </section>
-      <div className="flex flex-col gap-2"><p className="max-w-[90ch] text-pretty text-meta text-fg-2">{COUNCIL_NOTE}</p>{missing.length > 0 && <Notice tone="amber" text={`${missing.join(" and ")} didn’t answer this time, so this review is without them.`} />}</div>
+      <div className="flex flex-col gap-2"><p className="max-w-[90ch] text-pretty text-meta text-fg-2">{COUNCIL_NOTE}</p>{missing.length > 0 && <Notice tone="amber" text={`${new Intl.ListFormat("en").format(missing)} didn’t answer this time, so this review is without them.`} />}</div>
       {r.compared && <CouncilSince r={r} c={r.compared} go={go} />}
       {list.length ? <div className="grid gap-6 @min-[960px]/page:grid-cols-[minmax(0,1fr)_minmax(0,440px)] @min-[960px]/page:grid-rows-[auto_1fr]">
         <section aria-labelledby="points" className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2"><div><h2 id="points" className={PART}>{more ? "Start with these" : "What to change"}</h2>{settled && <p className="tabular-nums text-fg-2">{settled}</p>}</div>{left.length > 1 && <Button size="small" icon="sparkles" onClick={() => setFixes({ refs: left.length === list.length ? null : left })}>{left.length === list.length ? `Fix all ${left.length} with AI` : `Fix the ${left.length} open ones with AI`}</Button>}</div>
           {cards(0, AGENDA)}
         </section>
-        {pics && <section aria-labelledby="pictures" className="min-w-0 @min-[960px]/page:col-start-2 @min-[960px]/page:row-span-2 @min-[960px]/page:row-start-1"><div ref={box} className="flex scroll-mt-4 flex-col gap-3 @min-[960px]/page:sticky @min-[960px]/page:top-0"><h2 id="pictures" className={PART}>On the pictures</h2>{pics}</div></section>}
+        {pics && <section aria-labelledby="pictures" className="min-w-0 @min-[960px]/page:col-start-2 @min-[960px]/page:row-span-2 @min-[960px]/page:row-start-1"><div ref={box} className="flex scroll-mt-4 flex-col gap-3 @min-[960px]/page:sticky @min-[960px]/page:top-4"><h2 id="pictures" className={PART}>On the pictures</h2>{pics}</div></section>}
         {more && <section aria-labelledby="after" className="flex min-w-0 flex-col gap-3"><h2 id="after" className={PART}>After that</h2>{cards(AGENDA)}</section>}
       </div> : <><Part title="What to change"><p>The council found nothing to change.</p></Part>{pics && <section aria-labelledby="pictures" className="flex max-w-[720px] flex-col gap-3"><h2 id="pictures" className={PART}>The pictures</h2><div ref={box}>{pics}</div></section>}</>}
       <Keeps r={r} show={show} />

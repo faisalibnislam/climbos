@@ -125,7 +125,7 @@ function CouncilForm() {
               </Card>}</div>
           </>}
           {step === 2 && <>
-            <StepHead step={2} name={NAMES[2]} text={`These five fit what you gave them. Between ${LEAST_MEMBERS} and ${MOST_MEMBERS} can sit, all of them simulated.`} />
+            <StepHead step={2} name={NAMES[2]} text={`${d.members ? "You chose them." : "These five fit what you gave them."} Between ${LEAST_MEMBERS} and ${MOST_MEMBERS} can sit, all of them simulated.`} />
             <CouncilSeats members={members} usual={usual} compares={rivals.length > 0} onChange={(m) => set({ members: m })} />
           </>}
           {step === 3 && <>

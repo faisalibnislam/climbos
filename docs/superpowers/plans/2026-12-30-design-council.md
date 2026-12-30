@@ -114,14 +114,16 @@ Two things for whoever fills `CouncilMaterial`:
 
 ### Task 4: Screens
 
-**Files:** Create `apps/web/src/screens/council{,-new,-review,-pins,-who,-ask,-list}.tsx` with tests, `apps/web/src/app/(app)/app/council/**`. Modify `lib/tools.ts`, `find.tsx`, notifications and Admin > Access where a tool is named.
+**Files:** Create `apps/web/src/screens/council{,-new,-seats,-review,-run,-pins,-points,-more,-ask,-sheets,-who,-cast,-list}.tsx` with tests, `lib/council-draft.ts` (the form, kept for the tab), `apps/web/src/app/(app)/app/council/**`. Modify `lib/tools.ts`, `find.tsx`, notifications and Admin > Access where a tool is named.
 
-- [ ] Home: what the council is in two sentences, the last reviews, Start.
-- [ ] New review in three steps like the critics': what (page, flow, pictures, prototype; who it's for and what they come to do; rivals), who sits (five suggested, swap or add), a switch for a draft, check and start with the credits.
-- [ ] While it runs: who is looking, walking or answering, step by step, with the pictures as they come.
-- [ ] Result: verdict, what to do first and three points on top, the rest below; pictures with numbered pins beside the ranked list, each opening the other; discussion; Fix it with AI (one point or all, copy); Ask a member; bolder ideas apart; what wasn't checked; Review again; share and export.
-- [ ] Who's in the council: ten faces, each with a profile. Wherever a member speaks it says that they are simulated, and nobody counts who agrees.
-- [ ] Look at every screen at five widths, dark and light.
+- [x] Home: what the council is in two sentences, the last reviews, Start.
+- [x] New review in three steps like the critics': what (page, flow, pictures, prototype; who it's for and what they come to do; rivals), who sits (five suggested, swap or add), a switch for a draft, check and start with the credits.
+- [x] While it runs: who is looking, walking or answering, step by step, with the pictures as they come.
+- [x] Result: verdict, what to do first and three points on top, the rest below; pictures with numbered pins beside the ranked list, each opening the other; discussion; Fix it with AI (one point or all, copy); Ask a member; bolder ideas apart; what wasn't checked; Review again; share and export.
+- [x] Who's in the council: ten faces, each with a profile. Wherever a member speaks it says that they are simulated, and nobody counts who agrees.
+- [x] Look at every screen at five widths, dark and light.
+
+Until Task 3 is joined, `lib/council-calls.ts` says what the screens ask of the server. Joining means deleting it and letting `call.ts` take `Calls` from `@/server/actions` again. What it adds to the fixed list: `council.ask` has an `id` for the question, `council.next` has `next` (the new review's own number) and `pictures`, and pictures and files come from `/api/council/<uuid>/<name>` and `/api/council/<uuid>?format=…`, as for the critics.
 
 ### Task 5: Faces
 

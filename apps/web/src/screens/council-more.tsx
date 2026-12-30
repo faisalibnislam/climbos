@@ -71,12 +71,12 @@ export function Rest({ r }: { r: StoredCouncil }) {
 }
 const ENDED = { done: "the guide got to the end", stopped: "the guide stopped where it would have paid, sent or signed up", stuck: "the guide couldn’t get any further", limit: "the guide ran out of steps" } as const;
 function LookedAt({ r }: { r: StoredCouncil }) {
-  const m = r.material, ask = r.ask, url = "url" in ask ? web(m?.url) ?? web(ask.url) : null, walks = (m?.walks ?? []).map((w) => `On a ${w.device === "phone" ? "phone" : "computer"}, ${ENDED[w.ended]}.${w.why.trim() ? ` ${w.why.trim()}` : ""}`), pictures = picturesOf(r), line = (name: string, value: ReactNode) => value && <p className="max-w-[76ch] text-pretty"><span className="font-medium">{name}:</span> {value}</p>;
+  const m = r.material, ask = r.ask, url = "url" in ask ? web(m?.url) ?? web(ask.url) : null, walks = (m?.walks ?? []).map((w) => `On a ${w.device === "phone" ? "phone" : "computer"}, ${ENDED[w.ended]}.${w.why.trim() ? ` ${w.why.trim()}` : ""}`), pictures = picturesOf(r), steps = (["desktop", "phone"] as const).flatMap((d) => { const n = pictures.filter((s) => s.device === d).length; return n ? [`${plural(n, "step")} on a ${d === "phone" ? "phone" : "computer"}`] : []; }).join(", "), line = (name: string, value: ReactNode) => value && <p className="max-w-[76ch] text-pretty"><span className="font-medium">{name}:</span> {value}</p>;
   return (
     <Part title="What they looked at"><div className="flex flex-col gap-2">
       {url && line("Address", <Out url={url} />)}{ask.kind === "flow" && line("Task", <bdi>{ask.task}</bdi>)}{line("It’s for", ask.about.who && <bdi>{ask.about.who}</bdi>)}{ask.kind !== "flow" && line("They come to", ask.about.task && <bdi>{ask.about.task}</bdi>)}
       {walks.length > 0 && <Lines all={walks} />}
-      {line("Pictures", pictures.map((s) => seenSaid(s, pictures)).join("; "))}
+      {line("Pictures", ask.kind === "flow" ? steps : pictures.map((s) => seenSaid(s, pictures)).join("; "))}
       {(m?.rivals?.length ?? 0) > 0 && <p><span className="font-medium">Rivals:</span> {m!.rivals!.map((x, i) => <span key={x.id}>{i > 0 && ", "}<Out url={x.url} /></span>)}</p>}
       {(m?.missed ?? []).map((x) => <p key={x.url} className="max-w-[76ch] text-pretty text-amber">{shortAddress(x.url)} couldn’t be read. {x.why}</p>)}
       {ask.draft && <p>It was looked at as a draft, so placeholders were no faults.</p>}

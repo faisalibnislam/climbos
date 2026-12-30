@@ -8,7 +8,7 @@ vi.mock("server-only", () => ({}));
 const nav = { path: "/app/council", q: "", pushed: [] as string[] };
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: (p: string) => { nav.pushed.push(p); }, replace: () => {} }), usePathname: () => nav.path, useSearchParams: () => new URLSearchParams(nav.q) }));
 const { server, askedFor, refuse, Team, wait } = await import("./audit.fixture"), { councilRow, usual } = await import("./council.fixture"), { MEMBERS } = await import("@climbos/engine/council-parts");
-const { CouncilHome, CouncilReviews } = await import("./council"), { CouncilWho } = await import("./council-who"), { NewCouncil } = await import("./council-new"), { blankCouncil, councilDraft } = await import("@/lib/council-draft"), { CouncilProjects } = await import("./council-list");
+const { CouncilHome, CouncilReviews } = await import("./council"), { CouncilWho } = await import("./council-who"), { NewCouncil, fitted, minutesSaid } = await import("./council-new"), { blankCouncil, councilDraft } = await import("@/lib/council-draft"), { CouncilProjects } = await import("./council-list");
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 let n = 0, team = "", role = "member";
 const answers = (more: Record<string, (a: Any) => unknown> = {}) => { server.answer = (fn, a) => ({ ...usual, ...more })[fn]?.(a) ?? null; };
@@ -91,5 +91,6 @@ describe("a new review", () => {
     await clear(); councilDraft.reset(); team = `${team}b`; await show(<NewCouncil />); expect(document.querySelector<HTMLInputElement>('input[aria-label="Web address"]')!.value).toBe("");
   });
   test("a viewer is told who can start one, and a team without credits why not", async () => { role = "viewer"; await show(<NewCouncil />); expect(said()).toContain("Ask a member"); expect(document.querySelector("form")).toBeNull(); role = "member"; team += "c"; answers({ "credits.balance": () => ({ balance: 0, held: 0 }) }); await show(<NewCouncil />); expect(said()).toContain("no credits left"); });
+  test("a long line of a brief is cut at a sentence or a word, and a time is never less than a minute", () => { expect(fitted("One. Two words here", 12)).toBe("One. Two"); expect(fitted("People who buy. And more of them", 20)).toBe("People who buy."); expect(fitted("short", 20)).toBe("short"); expect(minutesSaid([10, 40])).toBe("About 1 minute"); expect(minutesSaid([150, 270])).toBe("3 to 5 minutes"); });
   test("no part of it is one of the browser's own controls", async () => { await show(<NewCouncil />); expect(document.querySelectorAll("select,input[type=checkbox],input[type=radio],input[type=range]")).toHaveLength(0); expect(all("radio").length).toBeGreaterThan(3); });
 });
