@@ -464,6 +464,7 @@ Only the owner can do 1 to 4. The Resend key is in place since 2026-12-21.
 
 ## Change log
 
+- 2026-12-30 (released, website only): The page “Your audit has started”, which opens from the link in the email, shows that work is going on: a moving bar and a sketch of a page being read (`working` in `apps/web/src/lib/plain-page.ts`), in the team's color, or in its accent on a page with its own look. Styles only, no scripts; it stands still with reduced motion. Asked for by Airly's team.
 - 2026-12-30: The home page stands still again for people who ask for less motion. A copy of the tile clock's rules had landed inside their rule on 2026-12-23, so bars, knobs and faces grew for six seconds. A test in `site.test.ts` watches for it.
 - 2026-12-30: The footer links to the brand guide.
 - 2026-12-30: A brand guide at `/brand`, with two logo animations drawn from the logo's own paths. See Current state.

@@ -8,4 +8,4 @@ import { brandOf } from "./report";
 export const hostIn = (request: Request) => request.headers.get("x-report-host");
 type Whose = NonNullable<Result<"web", "intake.hears">>;
 /** A page in the team's name and color, and in its whole look when it has one. */
-export const pageOf = async (team: Whose, title: string, body: string) => plainPage(title, body, { from: team.company, color: team.color, brand: team.brand?.look ? await brandOf(team.brand) : null });
+export const pageOf = async (team: Whose, title: string, body: string, working = false) => plainPage(title, body, { from: team.company, color: team.color, brand: team.brand?.look ? await brandOf(team.brand) : null, working });

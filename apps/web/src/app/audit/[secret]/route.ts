@@ -20,5 +20,5 @@ export const POST = (request: Request, { params }: Params) => orLater((async () 
   if (!a) return gone();
   const { state, go } = await cloud("intake.confirm", { secret, host });
   if (go) begin(go);
-  return pageOf(a, state === "checking" ? "Your audit has started" : "Your request is in", `<p>${state === "checking" ? "We’ll email you when it’s ready, usually within an hour. You can close this page." : "We’ll start it soon and email you when it’s ready. You can close this page."}</p>`);
+  return pageOf(a, state === "checking" ? "Your audit has started" : "Your request is in", `<p>${state === "checking" ? "We’ll email you when it’s ready, usually within an hour. You can close this page." : "We’ll start it soon and email you when it’s ready. You can close this page."}</p>`, state === "checking");
 })());
