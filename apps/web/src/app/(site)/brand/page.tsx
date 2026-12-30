@@ -5,22 +5,22 @@ import { GREENS, NEUTRALS, ratio, SIGNALS, triple, value } from "@/site/brand/co
 import { Value } from "@/site/brand/copy";
 import { Choose, Climb, Greens, Seen, Sizes, Terraces, type Place, type Tone } from "@/site/brand/live";
 import { Above, Beside, type Section } from "@/site/brand/nav";
-import { Block, Goods, Lessons, Mail, Part, Shown, Slide, type Pin } from "@/site/brand/parts";
+import { Block, Goods, Lessons, Mail, Piece, Part, Shown, Slide, type Pin } from "@/site/brand/parts";
 import { lengthOf, seconds } from "@/site/brand/score";
-import { Curves, Stage } from "@/site/brand/stage";
+import { Stage } from "@/site/brand/stage";
 import { cx, wrap } from "@/site/look";
 import { Patience, who } from "@/site/mock/people";
 import { link } from "@/site/parts";
 import { crumbs, Facts, meta, organization } from "@/site/seo";
 import { icons } from "@/ui/icons";
-import { Button, Grade, Icon, Tag } from "@/ui/kit";
+import { Grade, Icon } from "@/ui/kit";
 import "@/site/brand/brand.css";
 
 export const metadata = meta("/brand");
 
 const SECTIONS: Section[] = [
   { id: "overview", name: "Overview" }, { id: "voice", name: "Voice" }, { id: "logo", name: "Logo" }, { id: "colors", name: "Colors" }, { id: "typography", name: "Typography" },
-  { id: "visual-language", name: "Visual language" }, { id: "motion", name: "Motion" }, { id: "applications", name: "In use" }, { id: "emails", name: "Emails" }, { id: "stationery", name: "Stationery and goods" },
+  { id: "visual-language", name: "Visual language" }, { id: "motion", name: "Motion" }, { id: "applications", name: "In use" }, { id: "emails", name: "Emails" }, { id: "social", name: "Social and ads" }, { id: "stationery", name: "Stationery and goods" },
 ];
 const FILES = { light: "/brand/climbos-logo.svg", dark: "/brand/climbos-logo-dark.svg", mono: "/brand/climbos-logo-mono.svg", mark: "/brand/climbos-mark.svg" };
 const card = "overflow-hidden rounded-panel border border-line-2 bg-surface";
@@ -35,17 +35,17 @@ type Style = { name: string; say: string; look: string; size: string };
 const SITE: Style[] = [
   { name: "Page headline", say: "You can’t see your own website for the first time twice", look: "font-display text-[44px] leading-[47px] tracking-[-0.035em] sm:text-[74px] sm:leading-[77px]", size: "74/77, phone 44/47, Regular" },
   { name: "Section headline", say: "Put it in front of people today", look: "huge", size: "68/71, phone 42/45, Regular" },
-  { name: "Smaller headline", say: "Nobody sees the page the way you do", look: "font-display text-[36px] leading-[38px] tracking-[-0.03em] sm:text-[52px] sm:leading-[54px]", size: "52/54, phone 36/38, Regular" },
-  { name: "Title", say: "We leave no mess", look: "font-display text-site-title", size: "22/28, Medium" }, { name: "Lead", say: "You see where they give up, why, and what to fix first.", look: "text-site-lede", size: "18/28, Inter 400" }, { name: "Text", say: "climbOS finds problems. It doesn’t forecast revenue.", look: "text-[17px] leading-7", size: "17/28, Inter 400" }, { name: "Button", say: "Read an example report", look: "text-[15px] leading-5 font-medium", size: "15/20, Inter 500" },
+
+  { name: "Title", say: "We leave no mess", look: "font-display text-site-title", size: "22/28, Medium" }, { name: "Lead", say: "You see where they give up, why, and what to fix first.", look: "text-site-lede", size: "18/28, Inter 400" }, { name: "Text", say: "climbOS finds problems. It doesn’t forecast revenue.", look: "text-[17px] leading-7", size: "17/28, Inter 400" },
 ];
 const APP: Style[] = [
-  { name: "Report headline", say: "The ferry holds viewers until the story goes down to the engine room.", look: "font-display text-[26px] leading-8 tracking-[-0.02em]", size: "Reckless Neue, Regular" }, { name: "Page title", say: "Marketing critics", look: "text-page-title", size: "22/28, Inter 600" }, { name: "Section title", say: "Fix these first", look: "text-[16px] leading-[22px] font-semibold", size: "16/22, Inter 600" },
-  { name: "Interface", say: "Nora is gone for three pages in the engine room", look: "text-[14px] leading-5", size: "14/20, Inter 400" }, { name: "Helper text", say: "Specialists review your marketing", look: "text-[13px] leading-[18px] text-fg-2", size: "13/18, Inter 400" }, { name: "Figure", say: "75 of 100", look: "text-figure tabular-nums", size: "28/31, Inter 600" }, { name: "Code", say: "climbos.app/brand", look: "font-mono text-code", size: "12/18, the device’s own" },
+  { name: "Report headline", say: "The ferry holds viewers until the story goes down to the engine room.", look: "font-display text-[26px] leading-8 tracking-[-0.02em]", size: "Reckless Neue, Regular" }, { name: "Page title", say: "Marketing critics", look: "text-page-title", size: "22/28, Inter 600" },
+  { name: "Interface", say: "Nora is gone for three pages in the engine room", look: "text-[14px] leading-5", size: "14/20, Inter 400" }, { name: "Helper text", say: "Specialists review your marketing", look: "text-[13px] leading-[18px] text-fg-2", size: "13/18, Inter 400" }, { name: "Figure", say: "75 of 100", look: "text-figure tabular-nums", size: "28/31, Inter 600" },
 ];
 const Styles = ({ list }: { list: Style[] }) => <ul className="border-t border-line-2">{list.map((s) => <li key={s.name} className="border-b border-line-2 py-4 sm:py-6"><p className={cx("text-balance", s.look)}>{s.say}</p><p className="mt-2 flex flex-wrap justify-between gap-x-4 text-ui text-fg-2"><span className="font-medium text-fg">{s.name}</span><span className="tabular-nums">{s.size}</span></p></li>)}</ul>;
 
 /** Pairs of words and ground that are used together. */
-const PAIRS: [string, string, string][] = [[value("lime-ink"), value("lime"), "Lime ink on lime"], ["#ffffff", value("lime-ink"), "White on lime ink"], [value("lime"), "#171f13", "Lime on night"], [value("sage"), value("lime-soft"), "Sage on wash"], [value("fg"), "#ffffff", "Ink on white"], [value("fg-2"), "#ffffff", "Second ink"], [value("amber"), value("amber-soft"), "Amber"], [value("red"), value("red-soft"), "Red"]];
+const PAIRS: [string, string, string][] = [[value("lime-ink"), value("lime"), "Lime ink on lime"], ["#ffffff", value("lime-ink"), "White on lime ink"], [value("lime"), "#171f13", "Lime on night"], [value("sage"), value("lime-soft"), "Sage on wash"]];
 const HILLS: Tone[] = [
   { tone: "lime", name: "Lime", use: "Home, sign-in, most pages", hexes: ["#c3ef88", "#b3e273", "#94c256", "#5c7f33", "#2f3c29"] }, { tone: "dawn", name: "Dawn", use: "Shops, prices, critics", hexes: ["#fde6d3", "#f8cfa8", "#efae78", "#94c256", "#4d6043"] },
   { tone: "mist", name: "Mist", use: "People, ads, agencies", hexes: ["#dcecee", "#c3dde0", "#93bfc4", "#5f959d", "#2f4f4a"] }, { tone: "night", name: "Night", use: "Dark bands", hexes: ["#171f13", "#24321c", "#1e2a17", "#1a2414", "#141b10"] },
@@ -84,7 +84,7 @@ export default function Brand() {
       <Above list={SECTIONS} />
       <div className={cx(wrap, "grid gap-16 pb-20 pt-8 sm:pb-32 lg:grid-cols-[176px_minmax(0,1fr)] lg:pt-20")}>
         <Beside list={SECTIONS} />
-        <div className="min-w-0 space-y-20 sm:space-y-32">
+        <div className="min-w-0 space-y-16 sm:space-y-24">
 
           <Part id="overview" at={0} title="Overview">
             <Seen className="grid gap-3 md:grid-cols-2 md:gap-4">
@@ -98,21 +98,18 @@ export default function Brand() {
             </Block>
           </Part>
 
-          <Part id="voice" at={1} title="Voice" intro="Plain, short and friendly. Say what happens.">
-            <Slide label="Headlines from the website">{["See where people give up, before real people do", "Find out if they’d open it, before you press send", "Pay for tests, when you test", "You can’t see your own website for the first time twice"].map((t, n) => <p key={t} className={cx("grain flex h-[230px] w-[78vw] sm:h-[300px] max-w-[340px] items-end rounded-panel p-6 font-display text-[34px] leading-[37px] tracking-[-0.03em]", ["bg-lime text-lime-ink", "bg-[#fde6d3] text-lime-ink", "bg-ink text-white", "bg-[#dcecee] text-lime-ink"][n])}>{t}</p>)}</Slide>
-            <Block title="Buttons say what happens"><div className="flex flex-wrap gap-2 rounded-panel bg-surface-2 p-5 sm:p-8">{(["Test again", "Copy the fix", "Mark as fixed", "Read the report"] as const).map((t, n) => <Button key={t} kind={n ? "secondary" : "primary"} icon={n === 1 ? "copy" : undefined} className="h-11! text-[15px]!" tabIndex={-1}>{t}</Button>)}</div></Block>
-            <Block title="Two things we always say">
-              <div className="grid gap-3 md:grid-cols-2">{([["They’re simulated.", "Never a customer, a review or a testimonial."], ["We find problems.", "We don’t forecast revenue."]] as const).map(([t, d]) => <div key={t} className="rounded-panel border border-line-2 bg-surface p-5 sm:p-7"><p className="font-display text-[30px] leading-9 tracking-[-0.025em]">{t}</p><p className="mt-1 text-[15px] leading-6 text-fg-2">{d}</p></div>)}</div>
-            </Block>
+          <Part id="voice" at={1} title="Voice" intro="Plain, short and friendly. We always say the visitors are simulated.">
+            <Slide label="Headlines from the website">{["See where people give up, before real people do", "Find out if they’d open it, before you press send", "climbOS finds problems. It doesn’t forecast revenue.", "You can’t see your own website for the first time twice", "Pay for tests, when you test"].map((t, n) => <p key={t} className={cx("grain flex h-[230px] w-[78vw] sm:h-[300px] max-w-[340px] items-end rounded-panel p-6 font-display text-[34px] leading-[37px] tracking-[-0.03em]", ["bg-lime text-lime-ink", "bg-[#fde6d3] text-lime-ink", "bg-ink text-white", "bg-[#dcecee] text-lime-ink", "bg-lime-soft text-lime-ink"][n])}>{t}</p>)}</Slide>
           </Part>
 
           <Part id="logo" at={2} title="Logo" intro="Three steps, climbing.">
             <ul className="grid grid-cols-2 gap-3 md:gap-4">
               {([["Light", FILES.light, "bg-surface"], ["Dark", FILES.dark, "bg-ink"], ["Mark", FILES.mark, "bg-lime-soft"], ["One color, not in use today", FILES.mono, "bg-surface"]] as const).map(([t, file, ground]) => <li key={t} className={cx(card, "flex flex-col")}><div className={cx("grid h-32 place-items-center px-4 sm:h-60", ground)}><img src={file} alt={`The logo: ${t}`} width={file === FILES.mark ? 104 : 320} height={file === FILES.mark ? 104 : 56} loading="lazy" className={file === FILES.mark ? "size-[72px] sm:size-[120px]" : "h-auto w-[min(100%,340px)]"} /></div><div className="flex flex-1 flex-wrap items-center justify-between gap-x-3 border-t border-line-2 px-3 py-1 sm:px-5"><p className="py-2 text-[14px] font-medium leading-5">{t}</p><span className="max-sm:hidden"><Value text={file} name="the file’s address" /></span></div></li>)}
             </ul>
+            <div className="grid gap-8 lg:grid-cols-2 lg:gap-4">
             <Block title="As large as it really is" note="Today’s sizes. They aren’t a minimum."><Sizes list={PLACES} /></Block>
             <Block title="Proportions" note="Shares of the mark’s height.">
-              <Seen className={cx(card, "px-6 pb-6 pt-12 sm:px-14 sm:pb-12 sm:pt-20")}>
+              <Seen className={cx(card, "grid content-center px-6 pb-6 pt-12 sm:px-12 sm:pb-8 sm:pt-16 lg:min-h-[266px] lg:px-9")}>
                 <div className="relative">
                   <img src={FILES.light} alt="The logo with its measures: a gap of 21%, a name 459% wide and corners of 22%" width={2939} height={512} loading="lazy" className="block h-auto w-full" />
                   {([["100", 0, 17.23], ["21", 17.23, 3.62], ["459", 20.85, 79.15]] as const).map(([n, x, w], k) => <span key={n} aria-hidden="true" className="absolute -top-3 h-0.5" style={{ left: `${x}%`, width: `${w}%` }}><span className={cx("brand-draw block h-full", k === 1 ? "bg-leaf" : "bg-fg")} style={nth(k * 2)} /><span className={cx("absolute bottom-full left-1/2 mb-1.5 -translate-x-1/2 text-ui font-medium leading-4 tabular-nums", k === 1 && "text-sage")}>{n}</span></span>)}
@@ -121,14 +118,7 @@ export default function Brand() {
                 <p className="mt-5 text-ui text-fg-2 sm:mt-8"><span className="font-medium text-red">Corner 22.</span> The file has no space of its own around the logo.</p>
               </Seen>
             </Block>
-            <Block title="Room in the website header" note="In pixels, drawn at twice the size.">
-              <div className="overflow-hidden rounded-panel bg-[#c3ef88]/45 px-4 pb-8 sm:px-10">
-                <Seen className="relative h-[120px] overflow-hidden rounded-b-[24px] bg-surface">
-                  {([["20", "inset-y-0 left-0 w-10"], ["19", "left-10 top-0 h-[38px] w-[253px]"], ["19", "bottom-0 left-10 h-[38px] w-[253px]"]] as const).map(([n, c], k) => <span key={c} aria-hidden="true" className={cx("absolute", c)}><span className="brand-draw absolute inset-0 bg-lime/60" style={nth(k * 2)} /><span className="relative grid size-full place-items-center text-ui font-medium tabular-nums">{n}</span></span>)}
-                  <img src={FILES.light} alt="The logo with 20 pixels to its left and 19 above and below" width={253} height={44} loading="lazy" className="absolute left-10 top-[38px] h-[44px] w-[253px] max-w-none" />
-                </Seen>
-              </div>
-            </Block>
+            </div>
           </Part>
 
           <Part id="colors" at={3} title="Colors" intro="Press a step.">
@@ -137,11 +127,8 @@ export default function Brand() {
             <Block title="Colors with a meaning" note="Always with a letter or a word beside them.">
               <Seen className="grid grid-cols-5 gap-2 sm:gap-3">{["A", "B", "C", "D", "F"].map((l, n) => <span key={l} className="brand-climb [&>span]:h-20! [&>span]:w-full! [&>span]:text-[34px]! sm:[&>span]:h-32! sm:[&>span]:text-[54px]!" style={nth(n)}><Grade letter={l} size={64} /></span>)}</Seen>
               <ul className="mt-3 grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">{SIGNALS.map(([name, strong, wash]) => <li key={name} className="rounded-panel p-4 [&_*]:text-inherit" style={{ background: value(wash), color: value(strong) }}><p className="text-[15px] font-semibold">{name}</p><p className="mt-1 flex flex-col items-start"><Value text={value(strong)} name={`${name}, words`} /><Value text={value(wash)} name={`${name}, wash`} /></p></li>)}</ul>
-              <div className="mt-3 flex gap-2"><Tag text="Critical" icon="circle-exclamation" tone="red" /><Tag text="Medium" tone="amber" /><Tag text="Low" /></div>
-            </Block>
-            <Block title="Readable pairs" note="Contrast. Text needs 4.5.">
-              <Seen><ul className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">{PAIRS.map(([words, ground, name], n) => <li key={name} className="brand-climb rounded-panel border border-line-2 p-4" style={{ background: ground, color: words, ...nth(n) }}><p className="text-[32px] font-semibold leading-9 tabular-nums tracking-[-0.03em]">{(Math.floor(ratio(words, ground) * 10) / 10).toFixed(1)}</p><p className="mt-3 text-[14px] leading-5">{name}</p></li>)}</ul></Seen>
-            </Block>
+                          </Block>
+            <Seen><ul className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">{PAIRS.map(([words, ground, name], n) => <li key={name} className="brand-climb rounded-panel border border-line-2 p-4" style={{ background: ground, color: words, ...nth(n) }}><p className="text-[32px] font-semibold leading-9 tabular-nums tracking-[-0.03em]">{(Math.floor(ratio(words, ground) * 10) / 10).toFixed(1)}</p><p className="mt-2 text-[14px] leading-5">{name}, contrast</p></li>)}</ul></Seen>
           </Part>
 
           <Part id="typography" at={4} title="Typography">
@@ -165,24 +152,20 @@ export default function Brand() {
             </Block>
             <Block title="Objects" note="One rounded object on a terrace."><Slide label="Drawings of objects">{OBJECTS.map(([file, alt]) => <img key={file} src={`/blog/${file}-s.webp`} alt={alt} width={640} height={360} loading="lazy" className="h-48 w-64 rounded-panel object-cover sm:h-60 sm:w-80" />)}</Slide></Block>
             <Block title="Icons" note="Font Awesome 7 Sharp Regular, in the color of the words beside them."><Seen><ul className="grid grid-cols-8 rounded-panel bg-surface-2 py-3 sm:py-6">{ICONS.map((i, n) => <li key={i} className="brand-climb grid h-11 place-items-center sm:h-20" style={nth(n % 8)}><Icon name={i} size={20} /></li>)}</ul></Seen></Block>
-            <Block title="Corners" note="Each one is less round than what it stands in. Drawn at four times the size.">
-              <div className="grid gap-3 md:grid-cols-2 md:gap-4">
-                <Seen className="h-60 overflow-hidden rounded-panel bg-surface-2 pl-6 pt-6 sm:h-72">{([12, 10, 8, 6] as const).reduceRight<React.ReactNode>((inside, r, n) => <div className="brand-climb h-full pl-3 pt-3" style={{ borderTopLeftRadius: r * 4, background: ["#dff5bd", "#c3ef88", "#94c256", "#2f3c29"][n], color: n === 3 ? "#fff" : "#1e2719", ...nth(n) }}><p className="pl-5 text-[14px] leading-5"><span className="font-semibold tabular-nums">{r} px</span> {["panels", "cards", "buttons", "tags"][n]}</p>{inside}</div>, null)}</Seen>
-                <div className="grid h-60 grid-cols-3 items-center gap-3 rounded-panel bg-shell p-4 text-center text-[13px] font-medium sm:h-72 sm:p-8 sm:text-[14px]">{([["Resting", "shadow-xs"], ["Floating", "shadow-md"], ["On top", "shadow-lg"]] as const).map(([t, s], n) => <span key={t} className={cx("grid h-28 place-items-center rounded-card bg-surface", s, n === 1 && "-translate-y-2", n === 2 && "-translate-y-5")}>{t}</span>)}</div>
-              </div>
-            </Block>
           </Part>
 
           <Part id="motion" at={6} title="Motion" intro="Things climb into place, then stand still.">
-            <Block title="Signature reveal" note={`New for this guide. ${seconds(lengthOf("signature"))}, for openings with the screen to themselves.`}><Stage kind="signature" name="signature reveal" /></Block>
-            <Block title="Short reveal" note={`Also new. ${seconds(lengthOf("short"))}, for small places.`}><Stage kind="short" name="short reveal" /></Block>
-            <Block title="Three curves" note="For the website and the app. Presses take 0.12 s, menus 0.16 s."><Curves /></Block>
-            <p className="max-w-[38rem] text-[15px] leading-6 text-fg-2">Play a reveal once and leave the logo standing. For people who ask for less motion, show it finished.</p>
+            <div className="grid gap-8 lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)] lg:gap-4">
+              <Block title="Signature reveal" note={`New for this guide. ${seconds(lengthOf("signature"))}, played once.`}><Stage kind="signature" name="signature reveal" /></Block>
+              <Block title="Short reveal" note={`Also new. ${seconds(lengthOf("short"))}, for small places.`}><Stage kind="short" name="short reveal" /></Block>
+            </div>
           </Part>
 
           <Part id="applications" at={7} title="In use">
-            <div><Shown src="/site/brand/home.webp" small="/site/brand/home-s.webp" alt="The home page: the headline in the sky, and six faces on a green hillside" w={1600} h={1000} pins={HOME} /><Lessons className="mt-4" list={HOME.map((p) => p.say)} /></div>
-            <div><Choose label="Theme of the report" options={[{ id: "light", title: "Light" }, { id: "dark", title: "Dark" }]}>{[<Report key="l" theme="light" />, <Report key="d" theme="dark" />]}</Choose><Lessons className="mt-4" list={REPORT.map((p) => p.say)} /></div>
+            <Choose label="What to look at" options={[{ id: "home", title: "Website" }, { id: "light", title: "App" }, { id: "dark", title: "App, dark" }]}>{[
+              <div key="h"><Shown src="/site/brand/home.webp" small="/site/brand/home-s.webp" alt="The home page: the headline in the sky, and six faces on a green hillside" w={1600} h={1000} pins={HOME} /><Lessons className="mt-4" list={HOME.map((p) => p.say)} /></div>,
+              <div key="l"><Report theme="light" /><Lessons className="mt-4" list={REPORT.map((p) => p.say)} /></div>, <div key="d"><Report theme="dark" /><Lessons className="mt-4" list={REPORT.map((p) => p.say)} /></div>,
+            ]}</Choose>
             <Block title="Phones, sign-in and shared links">
               <Slide label="More places the brand is used">
                 {([["home-phone", "The home page on a phone", 780, 1560, "w-[210px] sm:w-[250px]"], ["app-phone", "Marketing critics in the app on a phone", 780, 1560, "w-[210px] sm:w-[250px]"], ["sign-in", "The sign-in page, with the mark climbing a hill", 1600, 1000, "w-[84vw] max-w-[640px]"]] as const).map(([n, alt, w, h, c]) => <Shown key={n} src={`/site/brand/${n}.webp`} small={`/site/brand/${n}-s.webp`} alt={alt} w={w} h={h} wide={w === 780 ? 250 : 640} className={cx("self-center", c)} />)}
@@ -192,11 +175,25 @@ export default function Brand() {
             <p className="text-[14px] leading-[22px] text-fg-2">The shop, people, film and team are <Link href="/sample" className={link}>made up</Link>. Questions? <a className={cx(link, "inline-block py-2")} href="mailto:hello@climbos.app">hello@climbos.app</a></p>
           </Part>
           <Part id="emails" at={8} title="Emails" intro="The subject’s own object on the hills, one dark button, and the night footer.">
-            <Block title="Every Monday" note="The week in one email. Nothing is sent when nothing happened."><div className="relative overflow-hidden rounded-panel bg-[#fde6d3] px-3 pt-8 max-sm:-mx-5 max-sm:rounded-none sm:px-10 sm:pt-16"><img src="/site/brand/hill-dawn.webp" srcSet="/site/brand/hill-dawn.webp 800w, /site/hills/dawn.webp 1400w" sizes="(max-width: 639px) 100vw, 1040px" alt="" width={1400} height={900} loading="lazy" className="absolute inset-0 size-full object-cover" /><Seen className="relative mx-auto max-w-[600px]"><div className="brand-climb"><Mail file="week" h={2292} alt="The weekly email: grades that moved, new problems and fixed ones" plain /></div></Seen></div></Block>
+            <Block title="Every Monday" note="The week in one email. Nothing is sent when nothing happened."><div className="relative overflow-hidden rounded-panel bg-[#fde6d3] h-[440px] px-6 pt-8 max-sm:-mx-5 max-sm:rounded-none sm:h-[640px] sm:px-10 sm:pt-14"><img src="/site/brand/hill-dawn.webp" srcSet="/site/brand/hill-dawn.webp 800w, /site/hills/dawn.webp 1400w" sizes="(max-width: 639px) 100vw, 1040px" alt="" width={1400} height={900} loading="lazy" className="absolute inset-0 size-full object-cover" /><Seen className="relative mx-auto max-w-[600px]"><div className="brand-climb"><Mail file="week" h={2292} alt="The weekly email: grades that moved, new problems and fixed ones" plain /></div></Seen></div></Block>
             <Block title="When something happens"><Seen className="brand-mail">{([["ready", 1756, "A test is done"], ["paused", 1446, "A test needs credits"], ["code", 1368, "A code to set a password"], ["invited", 1284, "An invitation to a team"], ["mentioned", 1504, "Someone mentions you"], ["changed", 1362, "A password was changed"]] as const).map(([file, h, name], n) => <figure key={file} className="brand-climb" style={nth(n)}><Mail file={file} h={h} alt={`Email: ${name}`} /><figcaption className="mt-2.5 text-[14px] font-medium leading-5">{name}</figcaption></figure>)}</Seen></Block>
             <p className="text-[14px] leading-[22px] text-fg-2">Drawn by the code that sends them. The shop and the people are made up.</p>
           </Part>
-          <Part id="stationery" at={9} title="Stationery and goods" intro="Dark on lime, white on dark, terraces at the foot."><Goods list={GOODS} /><p className="text-[14px] leading-[22px] text-fg-2">These are mockups. None of them has been made yet, and Ann Lee is made up.</p></Part>
+          <Part id="social" at={9} title="Social and ads" intro="One headline, one idea, and always the hill.">
+            <Slide label="Social posts">{([["post-promise", 1350, "Post: See where people give up, before real people do"], ["post-shop", 1350, "Post: One shop, six visitors, five problems"], ["post-quote", 1350, "Post: a simulated visitor says, Delivery is $9.50? On a $14 tin? No"], ["story", 1920, "Story: a simulated visitor says, Button is broken. I have customers waiting"], ["post-article", 1350, "Post: Cart abandonment, how to find your own reasons"]] as const).map(([file, h, alt]) => <Piece key={file} file={file} w={1080} h={h} alt={alt} className={file === "story" ? "h-[360px] sm:h-[460px]" : "h-[360px] sm:h-[460px]"} />)}<Piece file="link" w={1200} h={628} alt="Picture for a shared link: You can’t see your own website for the first time twice" className="h-[176px] self-center sm:h-[290px]" /></Slide>
+            <Block title="Digital ads" note="The sizes ad networks ask for.">
+              <Seen className="rounded-panel bg-shell p-3 max-sm:-mx-5 max-sm:rounded-none sm:p-8"><div className="mx-auto max-w-[970px] space-y-3 sm:space-y-5">
+                <Piece file="ad-970x250" w={970} h={250} alt="Banner, 970 by 250: See where people give up, before real people do" className="brand-climb w-full" />
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-[300fr_160fr_300fr] sm:gap-5">
+                  <Piece file="ad-300x600" w={300} h={600} alt="Half page, 300 by 600: One shop, six visitors, five problems" className="brand-climb w-full" />
+                  <Piece file="ad-160x600" w={160} h={600} alt="Skyscraper, 160 by 600: Would they open it?" className="brand-climb w-full max-sm:hidden" />
+                  <div className="flex flex-col justify-between gap-2">{([["ad-300x250-a", 300, 250, "Rectangle, 300 by 250: a simulated visitor says, Twelve months? That’s how they catch you"], ["ad-320x100", 320, 100, "Phone banner, 320 by 100: Test it on people first"], ["ad-300x250-b", 300, 250, "Rectangle, 300 by 250: Pay for tests, when you test"]] as const).map(([file, w, h, alt], n) => <Piece key={file} file={file} w={w} h={h} alt={alt} className="brand-climb w-full" n={n + 1} />)}</div>
+                </div>
+              </div></Seen>
+            </Block>
+            <p className="text-[14px] leading-[22px] text-fg-2">Designs for this guide. None of them has run.</p>
+          </Part>
+          <Part id="stationery" at={10} title="Stationery and goods" intro="Dark on lime, white on dark, terraces at the foot."><Goods list={GOODS} /><p className="text-[14px] leading-[22px] text-fg-2">These are mockups. None of them has been made yet, and Ann Lee is made up.</p></Part>
           <p id="brand-end" className="mt-0! pt-6"><a href="#top" className={cx(link, "inline-flex h-11 items-center text-[15px]")}>Back to top</a></p>
         </div>
       </div>

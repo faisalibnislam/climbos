@@ -72,6 +72,9 @@ export const climb = ({ w, h, steps }: { w: number; h: number; steps: Point[] },
 /** The last call. A hill in the footer's colour stands in front, so the page runs into the footer. */
 const last = (w: number, h: number, turn: number): Sheet => { const s = hills("lime", w, h, turn, { from: 0.52, rise: 0.36 }); return { ...s, layers: [...s.layers, { d: stairs([[-60, h * 0.95], [w * 0.2, h * 0.9], [w * 0.46, h * 0.95], [w * 0.7, h * 0.88], [w + 60, h * 0.88]], 34, h + 9), base: "#171f13", light: "#33491f", reach: 46, k: 0.8 }] }; };
 
+/** The same hills on a larger sheet, drawn anew dot by dot, for things that are printed or shown larger than a page. */
+export const larger = (sheet: Sheet, k: number) => ({ ...sheet, w: Math.round(sheet.w * k), h: Math.round(sheet.h * k), sun: { ...sheet.sun!, x: sheet.sun!.x * k, y: sheet.sun!.y * k, r: sheet.sun!.r * k }, layers: sheet.layers.map((l) => ({ ...l, d: l.d.replace(/-?\d+(?:\.\d+)?/g, (n) => String(Number(n) * k)), reach: l.reach * k })) });
+
 if (process.argv[1]?.endsWith("terraces.ts")) {
   const { CLIMB } = await import("../../web/src/site/home/climb.ts");
   await mkdir(at("public/site/hills/"), { recursive: true });

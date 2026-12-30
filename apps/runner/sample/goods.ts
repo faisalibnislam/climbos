@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { webkit } from "playwright";
 import sharp, { type Sharp } from "sharp";
 import { CLIMB } from "../../web/src/site/home/climb.ts";
-import { climb, draw } from "./terraces.ts";
+import { climb, draw, larger } from "./terraces.ts";
 
 const web = new URL("../../web/", import.meta.url), here = new URL("./goods/", import.meta.url), site = process.argv[2] ?? "http://localhost:3477", only = process.argv[3], W = 1536, H = 1024, /** The blanks and the prints on them are twice as fine as that. */ FINE = 2;
 const data = async (u: URL, type: string) => `data:${type};base64,${(await readFile(u)).toString("base64")}`;
@@ -27,8 +27,6 @@ type Box = [x: number, y: number, w: number, h: number];
 const face = ([x, y, w, h]: Box, inside: string, o: { turn?: number; blend?: string; look?: string } = {}) => `<div style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;overflow:hidden;transform-origin:0 0;transform:rotate(${o.turn ?? 0}deg);mix-blend-mode:${o.blend ?? "multiply"};${o.look ?? ""}">${inside}</div>`;
 const img = (src: string, css: string) => `<img src="${src}" style="position:absolute;${css}">`;
 const text = (t: string, css: string) => `<p style="position:absolute;margin:0;${css}">${t}</p>`;
-/** The same hills on a larger sheet. They are drawn anew, dot by dot, because the ones on the site are made for a phone. */
-const larger = (sheet: ReturnType<typeof climb>, k: number) => ({ ...sheet, w: Math.round(sheet.w * k), h: Math.round(sheet.h * k), sun: { ...sheet.sun!, x: sheet.sun!.x * k, y: sheet.sun!.y * k, r: sheet.sun!.r * k }, layers: sheet.layers.map((l) => ({ ...l, d: l.d.replace(/-?\d+(?:\.\d+)?/g, (n) => String(Number(n) * k)), reach: l.reach * k })) });
 const HILLS: string[] = [], url = async (p: Sharp) => `data:image/png;base64,${(await p.png().toBuffer()).toString("base64")}`;
 await draw(larger(climb(CLIMB.tall, true), FINE), async (n, picture) => { if (n) HILLS[n - 1] = await url(picture); });
 const WIDE = await url(await draw(larger(climb(CLIMB.wide, false), 1.2)));
