@@ -134,6 +134,8 @@ Three things for whoever fills `CouncilMaterial`:
 
 The screens use the backend's own types. `flat` in `council-list.tsx` is the one place that knows how `council.get` is built. A review that follows another starts from a sheet (`NextSheet`), or from the form when something is to be changed first.
 
+After seeing the pictures the owner asked for posts and ads, and for less. The form has six choices, with `council-post.tsx` for where a post or an ad appears and for its words. In the result only the first point is open, "What they hold in common" is gone, and what a review is made of is one closed row at the end. What nobody may miss stands under the verdict. The shared page and the PDF have the same order with nothing closed. What both say in the same words is in `packages/engine/src/council-told.ts`.
+
 ### Task 5: Faces
 
 - [ ] Ten portraits in the critics' style, made with the ChatGPT connection, `public/council/<id>.webp`, none a visitor's or critic's face.
