@@ -68,6 +68,6 @@ export function finalOf(t: Target, outside: (url: string) => boolean): Final | n
   return SENDS.test(t.label) ? "send" : null;
 }
 /** What the guard stopped, when it stopped a press on this. It says only which words were on it. */
-export const stoppedAs = (label: string, t: Target | null): Final => (t?.password ? (JOINS.test(label) ? "sign up" : "sign in") : JOINS.test(label) ? "sign up" : meansOf(label) ?? (t?.asks ? "send" : "pay"));
+export const stoppedAs = (label: string, t: Target | null): Final => (t?.password ? (JOINS.test(label) ? "sign up" : "sign in") : JOINS.test(label) ? "sign up" : meansOf(label) ?? "send");
 /** What was to be sent by a press and was held back: by the words on it, or by where it went. */
 export const heldAs = (label: string, url: string): Final => (JOINS.test(label) ? "sign up" : DELETES.test(label) ? "delete" : meansOf(label) ?? kindAt(url) ?? "send");
