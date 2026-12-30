@@ -61,6 +61,8 @@ describe("what a member is told", () => {
   it("a long picture comes in parts, each with its place, and a cut at an edge is no fault", () => {
     const part = (n: number) => ({ id: `S${n + 1}`, device: "picture" as const, width: 800, height: 1600, at: n > 1 ? "down" as const : "top" as const, part: { of: 2, n, all: 2, from: n > 1 ? 0.48 : 0, to: n > 1 ? 1 : 0.52 } }), long: E.CouncilMaterial = { title: "", text: "", shots: [{ ...plain.shots[0]!, id: "S1", part: { of: 1, n: 1, all: 1, from: 0, to: 1 } }, part(1), part(2)] };
     expect(long.shots.map((s) => E.seenSaid(s, long.shots))).toEqual(["Picture 1", "Picture 2, part 1 of 2", "Picture 2, part 2 of 2"]);
+    // Only a prototype has several first screens on one device.
+    const drawn = [1, 2].map((n): E.Seen => ({ id: `S${n}`, device: "phone", width: 390, height: 844, at: "top" })); expect(drawn.map((s) => E.seenSaid(s, drawn))).toEqual(["Phone, screen 1", "Phone, screen 2"]); expect(E.seenSaid(drawn[0]!, [drawn[0]!, { ...drawn[1]!, at: "menu" }])).toBe("Phone, top of the page");
     expect(councilRules(bare, long)).toMatch(/parts of a longer one/); expect(councilRules(bare, plain)).not.toMatch(/parts of a longer one/);
   });
   it("the same pictures and rules to the letter for everybody, marked for the cache, and who they are after that", async () => {

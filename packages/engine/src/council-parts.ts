@@ -158,8 +158,8 @@ export function seenSaid(s: Pick<Seen, "id" | "device" | "at" | "step" | "of" | 
   if (s.device === "picture") return s.part ? `Picture ${s.part.of}${s.part.all > 1 ? `, part ${s.part.n} of ${s.part.all}` : ""}` : `Picture ${s.id.slice(1)}`;
   const on = s.device === "phone" ? "phone" : "computer";
   if (s.step) return `Step ${s.step.n} on a ${on}`;
-  const alike = all.filter((x) => x.device === s.device && x.at === s.at && x.of === s.of), n = alike.length > 1 ? ` (${alike.findIndex((x) => x.id === s.id) + 1})` : "";
-  return `${on[0]!.toUpperCase()}${on.slice(1)}, ${{ top: "top of the page", down: "further down", menu: "menu open", step: "a step" }[s.at]}${n}${s.of ? `, ${s.of.replace(/^https?:\/\/(?:www\.)?/, "").replace(/\/$/, "")}` : ""}`;
+  const alike = all.filter((x) => x.device === s.device && x.at === s.at && x.of === s.of), many = alike.length > 1, n = alike.findIndex((x) => x.id === s.id) + 1, /** Only a prototype has several first screens on one device. */ where = many && s.at === "top" ? `screen ${n}` : `${{ top: "top of the page", down: "further down", menu: "menu open", step: "a step" }[s.at]}${many ? ` (${n})` : ""}`;
+  return `${on[0]!.toUpperCase()}${on.slice(1)}, ${where}${s.of ? `, ${s.of.replace(/^https?:\/\/(?:www\.)?/, "").replace(/\/$/, "")}` : ""}`;
 }
 /** Whether anything in these pictures was measured. */
 export const wasMeasured = (m: Pick<CouncilMaterial, "shots">): boolean => m.shots.some((s) => s.things?.some((t) => t.size !== undefined || t.contrast !== undefined));
