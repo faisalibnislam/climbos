@@ -132,7 +132,7 @@ export async function takeOver(body: string, mark: string): Promise<"no" | "gone
   return "taken";
 }
 /** Codes that end it for everybody. What else goes wrong with one member doesn't touch the others. */
-const ENDS_ALL = new Set(["credit", "month", "limit", "signed_out", "second_step", "forbidden", "suspended", "not_found", "slow_down", "claude_down", "too_large", "gone"]);
+const ENDS_ALL = new Set(["credit", "month", "limit", "signed_out", "second_step", "forbidden", "suspended", "not_found", "slow_down", "claude_down", "claude_busy", "too_large", "gone"]);
 /** The gateway, whose refusals the engine takes for what they are: without credit nobody else is asked. */
 const payingBrain = (who: Who, act: Act): Brain => { const brain = gateway(who.token, who.team, act); return { send: async (request, signal) => { try { return await brain.send(request, signal); } catch (e) { if (e instanceof CloudError && ENDS_ALL.has(e.code)) throw new ClaudeError(e.message, { stopsRun: true }); throw e; } } }; };
 /** Whether another try may help one member. */

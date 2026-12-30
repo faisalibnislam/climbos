@@ -57,11 +57,11 @@ export function tallyOf(takes: readonly Answered[], marks: Readonly<Record<strin
 export const openOf = (t: PointTally) => t.of - t.done - t.later - t.no;
 
 /** A point the owner said no to. `on` is the page it was about, or nothing for a text, a picture and a question. */
-export type Closed = { title: string; do: string; quote: string; on: string };
+export type Closed = { title: string; do: string; quote: string; on: string; /** The same point in another member's words. It isn't counted. */ same?: true };
 /** What a review knows of the one it follows. It is copied when it starts, so it holds whatever becomes of that one. */
 export type Before = { uuid: string; title: string; date: number; kind: string; points: (Closed & { ref: string; as?: "done" | "later" })[]; /** Never raised again, those of the reviews before it included. */ closed: Closed[] };
 /** The most closed points that are carried along, the newest first. */
-const MOST_CLOSED = 40;
+export const MOST_CLOSED = 40;
 type Seen = { url?: string; pages?: readonly { id: string; url: string }[] };
 export function beforeOf(r: { uuid: string; title: string; date: number; kind: string; takes: readonly Answered[]; material: Seen; marks: PointMarks; before: Before | null }): Before {
   const on = (p: Said) => r.material.pages?.find((x) => x.id === p.where)?.url ?? (p.where && p.where !== "P1" ? "" : r.material.url ?? ""), all = changesIn(r.takes).map(({ ref, point: p }) => ({ ref, title: p.title ?? "", do: p.do ?? "", quote: p.quote ?? "", on: on(p) }));

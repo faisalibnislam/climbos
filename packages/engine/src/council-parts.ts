@@ -1,6 +1,6 @@
 // The Design council without its prompts: who sits, what a review may take, how its parts look, and which number stands where on a picture. The form, the web server and the backend use it too, so it brings nothing else of the engine.
 // The members are invented people. No one is named after a real designer, a visitor or a critic, and Claude is never told their names.
-import { beforeOf, type Before, type Closed, type PointMarks } from "./review-parts.ts";
+import { beforeOf, type Before, type Closed, MOST_CLOSED, type PointMarks } from "./review-parts.ts";
 
 export type MemberId = "product" | "ui" | "web" | "brand" | "research" | "writing" | "access" | "interaction" | "systems" | "art";
 export type Member = {
@@ -158,8 +158,8 @@ export function seenSaid(s: Pick<Seen, "id" | "device" | "at" | "step" | "of" | 
   if (s.device === "picture") return s.part ? `Picture ${s.part.of}${s.part.all > 1 ? `, part ${s.part.n} of ${s.part.all}` : ""}` : `Picture ${s.id.slice(1)}`;
   const on = s.device === "phone" ? "phone" : "computer";
   if (s.step) return `Step ${s.step.n} on a ${on}`;
-  const alike = all.filter((x) => x.device === s.device && x.at === s.at && x.of === s.of), n = alike.length > 1 ? ` (${alike.findIndex((x) => x.id === s.id) + 1})` : "";
-  return `${on[0]!.toUpperCase()}${on.slice(1)}, ${{ top: "top of the page", down: "further down", menu: "menu open", step: "a step" }[s.at]}${n}${s.of ? `, ${s.of.replace(/^https?:\/\/(?:www\.)?/, "").replace(/\/$/, "")}` : ""}`;
+  const alike = all.filter((x) => x.device === s.device && x.at === s.at && x.of === s.of), many = alike.length > 1, n = alike.findIndex((x) => x.id === s.id) + 1, /** Only a prototype has several first screens on one device. */ where = many && s.at === "top" ? `screen ${n}` : `${{ top: "top of the page", down: "further down", menu: "menu open", step: "a step" }[s.at]}${many ? ` (${n})` : ""}`;
+  return `${on[0]!.toUpperCase()}${on.slice(1)}, ${where}${s.of ? `, ${s.of.replace(/^https?:\/\/(?:www\.)?/, "").replace(/\/$/, "")}` : ""}`;
 }
 /** Whether anything in these pictures was measured. */
 export const wasMeasured = (m: Pick<CouncilMaterial, "shots">): boolean => m.shots.some((s) => s.things?.some((t) => t.size !== undefined || t.contrast !== undefined));
@@ -183,6 +183,16 @@ export const placesOfPoint = (p: Pick<CouncilPoint, "shot" | "spot" | "also">): 
 export type NumberedPoint = { n: number; ref: string; member: MemberId; point: CouncilPoint; others: MemberId[] };
 /** The changes in the council's order, numbered from 1. The same numbers stand on the pictures, in the list and in the text for a coding tool. */
 export const numberedPoints = (r: Pick<CouncilReview, "takes" | "advice">): NumberedPoint[] => (r.advice?.ranked ?? []).flatMap((ref) => { const at = pointAt(r.takes, ref); return at ? [{ ref, ...at }] : []; }).map((x, i) => ({ n: i + 1, ...x, others: [...new Set((r.advice?.same?.[x.ref] ?? []).map((s) => s.split(" ")[0] as MemberId))].filter((m) => m !== x.member) }));
+/** Names in a row: "A, B, and C". */
+export const namedInRow = (names: readonly string[]): string => new Intl.ListFormat("en").format(names);
+/** Who raised a point besides the one it is shown with. */
+export const raisedToo = (p: Pick<NumberedPoint, "others">): string => `Raised by ${namedInRow(p.others.map((x) => `the ${memberOf(x)!.title}`))} too`;
+type Said = { kind?: string; title?: string; do?: string; quote?: string };
+/** The answers as people have them in front of them: a point that says the same as another one stands with it, and one that the council set aside isn't asked for. Every point keeps its number. */
+export function listedTakes<P extends Said>(takes: readonly { critic: string; points?: readonly P[] }[], advice: Partial<Pick<CouncilAdvice, "same" | "aside">> | null): { critic: string; points: Said[] }[] {
+  const out = new Set([...Object.values(advice?.same ?? {}).flat(), ...(advice?.aside ?? []).map((a) => a.point)]);
+  return takes.map((t) => ({ critic: t.critic, points: (t.points ?? []).map((p, n) => (out.has(`${t.critic} ${n + 1}`) ? { ...p, kind: "beside" } : p)) }));
+}
 /** How many points stand on top of a result. The rest follow below. */
 export const AGENDA = 3;
 /** Where a pin stands: `x` and `y` in shares of the picture, and how many pixels it moves aside so that it covers no other. */
@@ -212,7 +222,9 @@ export const wholeOn = (all: readonly NumberedPoint[], shot: Pick<Seen, "id">): 
 // The review after this one
 
 /** What the next review of the same thing is told of this one, with what the team said of each point. */
-export function councilBefore(r: Pick<CouncilReview, "title" | "date" | "takes" | "material" | "ask"> & { uuid: string; marks: PointMarks; before: Pick<CouncilBefore, "closed"> | null }): CouncilBefore {
-  const b = beforeOf({ uuid: r.uuid, title: r.title, date: r.date, kind: r.ask.kind, takes: r.takes.map((t) => ({ critic: t.member, points: t.points })), material: r.material, marks: r.marks, before: r.before as Before | null });
-  return { ...b, points: b.points.map((p) => { const { point } = pointAt(r.takes, p.ref)!, shot = r.material.shots.find((s) => s.id === point.shot); return { ...p, seen: point.seen, check: point.check, at: shot ? seenSaid(shot, r.material.shots) : "" }; }) };
+export function councilBefore(r: Pick<CouncilReview, "title" | "date" | "takes" | "material" | "ask" | "advice"> & { uuid: string; marks: PointMarks; before: Pick<CouncilBefore, "closed"> | null }): CouncilBefore {
+  const b = beforeOf({ uuid: r.uuid, title: r.title, date: r.date, kind: r.ask.kind, takes: listedTakes(r.takes.map((t) => ({ critic: t.member, points: t.points })), r.advice), material: r.material, marks: r.marks, before: r.before as Before | null });
+  // A closed point is closed in the words of everybody who raised it.
+  const same = Object.entries(r.advice?.same ?? {}).flatMap(([ref, all]) => (r.marks[ref]?.as === "no" ? all : [])).flatMap((ref): Closed[] => { const p = pointAt(r.takes, ref)?.point; return p ? [{ title: p.title, do: p.do, quote: p.quote, on: r.material.url ?? "", same: true }] : []; });
+  return { ...b, closed: [...same, ...b.closed].slice(0, MOST_CLOSED), points: b.points.map((p) => { const { point } = pointAt(r.takes, p.ref)!, shot = r.material.shots.find((s) => s.id === point.shot); return { ...p, seen: point.seen, check: point.check, at: shot ? seenSaid(shot, r.material.shots) : "" }; }) };
 }

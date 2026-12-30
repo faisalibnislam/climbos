@@ -1,6 +1,6 @@
 "use client";
 // The Design council, one review: how far it is while they work, and then the verdict, the points beside the pictures they are about, and everything else below.
-import { AGENDA, COUNCIL_NOTE, memberOf, numberedPoints, placesOfPoint, pointAt, VERDICT_SAID, type Verdict } from "@climbos/engine/council-parts";
+import { AGENDA, COUNCIL_NOTE, memberOf, numberedPoints, placesOfPoint, pointAt, namedInRow, VERDICT_SAID, type Verdict } from "@climbos/engine/council-parts";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useCallback, useMemo, useRef, useState } from "react";
 import { call, refresh, useAct, useData } from "@/lib/call";
@@ -92,7 +92,7 @@ function Result({ r, lead }: { r: StoredCouncil; lead: Lead | null }) {
         <p className="mt-1 max-w-[40ch] text-balance text-[26px] font-semibold leading-8 tracking-[-0.01em] @max-[640px]/page:text-[22px] @max-[640px]/page:leading-7">{v.do_first}</p>
         <p className="mt-2 max-w-[76ch] text-pretty text-[15px] leading-[22px]">{v.why}</p>
       </section>
-      <div className="flex flex-col gap-2"><p className="max-w-[90ch] text-pretty text-meta text-fg-2">{COUNCIL_NOTE}</p>{missing.length > 0 && <Notice tone="amber" text={`${new Intl.ListFormat("en").format(missing)} didn’t answer this time, so this review is without them.`} />}</div>
+      <div className="flex flex-col gap-2"><p className="max-w-[90ch] text-pretty text-meta text-fg-2">{COUNCIL_NOTE}</p>{missing.length > 0 && <Notice tone="amber" text={`${namedInRow(missing)} didn’t answer this time, so this review is without them.`} />}</div>
       {r.compared ? <CouncilSince r={r} c={r.compared} go={go} /> : r.left.includes("compared") && <Coming r={r} />}
       {list.length ? <div className="grid gap-6 @min-[960px]/page:grid-cols-[minmax(0,1fr)_minmax(0,440px)] @min-[960px]/page:grid-rows-[auto_1fr]">
         <section aria-labelledby="points" className="flex min-w-0 flex-col gap-3">

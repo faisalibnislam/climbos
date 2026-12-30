@@ -9,7 +9,7 @@ export const PAGE: CouncilAsk = { kind: "page", url: "https://shop.example/", ab
 export const says = (title: string, x: Partial<CouncilPoint> = {}): CouncilPoint => ({ kind: "change", rank: "hinders", title, seen: `Seen: ${title}`, matters: "m", do: `Fix ${title}`, check: "c", shot: "S1", spot: { x: 0.1, y: 0.1, w: 0.2, h: 0.1 }, quote: "", taste: false, ...x });
 export const TOOK: Record<string, CouncilPoint[]> = { product: [says("Start"), says("Calm", { kind: "keep" })], ui: [says("Gap")], web: [says("Headline")] };
 export const jpeg = (t: T, words = "one") => t.run((c) => c.storage.store(new Blob([words], { type: "image/jpeg" })));
-type Opts = { n?: number; ask?: CouncilAsk; host?: string; follows?: string; members?: string[]; takes?: Record<string, CouncilPoint[]>; left?: string[]; upTo?: "made" | "claimed" | "read" | "takes" };
+type Opts = { n?: number; ask?: CouncilAsk; host?: string; follows?: string; members?: string[]; takes?: Record<string, CouncilPoint[]>; left?: string[]; /** What the conclusion has besides. */ advice?: object; upTo?: "made" | "claimed" | "read" | "takes" };
 /** A review as far as `upTo`, or done. While it runs, the hold is "h". */
 export async function council(t: T, who: Who, o: Opts = {}) {
   const r = { ...at(who), uuid: id(o.n ?? 1) }, h = { ...r, hold: "h" }, takes = o.takes ?? TOOK, ask = o.ask ?? PAGE;
@@ -23,6 +23,6 @@ export async function council(t: T, who: Who, o: Opts = {}) {
   if (o.upTo === "takes") return r;
   await t.mutation(i.council.keepClash, { ...h, body: JSON.stringify({ topic: "The headline", first: { member: "ui", says: "Smaller" }, second: { member: "web", says: "Larger" } }) });
   for (const member of ["ui", "web"]) await t.mutation(i.council.keepReply, { ...h, member, body: JSON.stringify({ member, moved: false, says: "No." }) });
-  await t.mutation(i.council.keepAdvice, { ...h, body: JSON.stringify({ verdict: "revise", do_first: "Name the reader", why: "w", ranked: ["web 1", "product 1", "ui 1"], disagreements: [], agree: [], open: [], bolder: [] }), first: "Name the reader", verdict: "revise", ...(o.left ? { left: o.left } : {}) });
+  await t.mutation(i.council.keepAdvice, { ...h, body: JSON.stringify({ verdict: "revise", do_first: "Name the reader", why: "w", ranked: ["web 1", "product 1", "ui 1"], disagreements: [], agree: [], open: [], bolder: [], ...o.advice }), first: "Name the reader", verdict: "revise", ...(o.left ? { left: o.left } : {}) });
   return r;
 }

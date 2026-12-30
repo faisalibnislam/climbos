@@ -1,6 +1,6 @@
 "use client";
 // The Design council, one point of a review: where it is, what is wrong, the smallest change, who says so, and what the team made of it. Closed, it is a line with its number.
-import { memberOf, memberShort, placesOfPoint, pointAt, RANK_SAID, seenSaid, type CouncilPoint, type NumberedPoint, type Rank } from "@climbos/engine/council-parts";
+import { memberShort, placesOfPoint, pointAt, raisedToo, RANK_SAID, seenSaid, type CouncilPoint, type NumberedPoint, type Rank } from "@climbos/engine/council-parts";
 import { MARK_NAMES, MOST_NOTE, type MarkAs } from "@climbos/engine/review-parts";
 import { useId, useState } from "react";
 import { useAutosave } from "@/lib/autosave";
@@ -96,7 +96,7 @@ export function PointCard({ r, p, on, open, toggle, ways, level: H = "h3" }: { r
         {point.check && <p className="max-w-[68ch] text-pretty"><span className="font-semibold">How to check it:</span> {point.check}</p>}
         {s && point.spot && <div className="@min-[960px]/page:hidden"><CloseUp s={s} src={pictureSrc(r.uuid, team, s.id)} spot={point.spot} n={p.n} name={seenSaid(s, all)} onOpen={() => ways.show(ref, 0, true)} /></div>}
         <Where r={r} at={ref} show={ways.show} />
-        <div className="border-t border-line-2 pt-3"><Speaker id={p.member}><Thumbs r={r} p={p} /></Speaker>{p.others.length > 0 && <p className="mt-1.5 text-pretty text-meta text-fg-2">Raised by the {p.others.map((x) => memberOf(x)!.title).join(" and the ")} too</p>}</div>
+        <div className="border-t border-line-2 pt-3"><Speaker id={p.member}><Thumbs r={r} p={p} /></Speaker>{p.others.length > 0 && <p className="mt-1.5 text-pretty text-meta text-fg-2">{raisedToo(p)}</p>}</div>
         <div className="flex flex-wrap gap-2"><Button size="small" icon="sparkles" aria-label={`Fix it with AI: ${point.title}`} onClick={() => ways.fix([ref])}>Fix it with AI</Button>{spends(role) && <Button size="small" icon="message" aria-label={`Ask ${short}`} onClick={() => ways.ask(p.member, split(ref).point)}>Ask {short}</Button>}<CommentButton anchor={{ kind: "point", key: ref }} className="ml-auto" /></div>
         <Settle r={r} p={p} />
       </div>}

@@ -1,6 +1,6 @@
 // Reviews by the Design council (packages/engine/src/council.ts). A tool of its own on the tables of the marketing critics: rows with `panel: "council"`, which no list, count or email of the critics shows, and the other way round. What both do the same stands in reviews.ts.
 // The web server opens or walks what is reviewed, asks the members and keeps each answer here as it comes. A long one is handed from one of its requests to the next.
-import { type CouncilAsk, type CouncilBefore, type CouncilMaterial, type CouncilReview, councilBefore, councilFits, LEAST_MEMBERS, type MemberId, memberOf, memberShort, missingFrom, MOST_MEMBERS, type Seen, type Thing } from "@climbos/engine/council-parts";
+import { type CouncilAdvice, type CouncilAsk, type CouncilBefore, type CouncilMaterial, type CouncilReview, councilBefore, councilFits, LEAST_MEMBERS, listedTakes, type MemberId, memberOf, memberShort, missingFrom, MOST_MEMBERS, type Seen, type Thing } from "@climbos/engine/council-parts";
 import { tallyOf } from "@climbos/engine/review-parts";
 import { type Infer, v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
@@ -11,7 +11,7 @@ import { fail, HOUR } from "./lib";
 import { calledAll, calledIn, mustExist } from "./named";
 import { tellReview } from "./ready";
 import { reviewIn, walkedIn } from "./councilRules";
-import { answered, askedOf, askedSaid, byUuid, claimed, dropShot, fileOf, found, goesOn, HELD, held, linkIn, markAs, marked, marksIn, mayDelete, moreOf, namesOf, parts, picturesOf, put, questionsIn, rated, refused, removed, renamed, type Review, shared, sharedSaid, shots, statusOf, stillThere, stopped, takesIn, tally, titled, usefulTo, within } from "./reviews";
+import { answered, askedOf, askedSaid, byUuid, claimed, dropShot, fileOf, found, goesOn, HELD, held, linkIn, listedIn, markAs, marked, marksIn, mayDelete, moreOf, namesOf, parts, picturesOf, put, questionsIn, rated, refused, removed, renamed, type Review, shared, sharedSaid, shots, statusOf, stillThere, stopped, takesIn, tally, titled, usefulTo, within } from "./reviews";
 import { bodyOf, type Part, read } from "./reviewRules";
 import { councilKind } from "./schema";
 
@@ -126,7 +126,7 @@ export const keepAdvice = internalMutation({
     const { r } = await held(ctx, args, "council"), left = args.left?.length ? args.left : undefined;
     if (r.status === "done") fail("invalid", "That advice can’t be kept.");
     await put(ctx, r._id, "advice", args.body);
-    const next: Partial<Review> = { status: "done", first: args.first.slice(0, 300), verdict: args.verdict.slice(0, 20), hold: left ? r.hold : undefined, error: undefined, doneAt: Date.now(), left, points: tallyOf(takesIn(r, await parts(ctx, r._id)), {}) };
+    const next: Partial<Review> = { status: "done", first: args.first.slice(0, 300), verdict: args.verdict.slice(0, 20), hold: left ? r.hold : undefined, error: undefined, doneAt: Date.now(), left, points: tallyOf(listedTakes(takesIn(r, await parts(ctx, r._id)), read<CouncilAdvice | null>(args.body, null)), {}) };
     await ctx.db.patch(r._id, next);
     await tellReview(ctx, { ...r, ...next } as Review);
     return null;
@@ -164,7 +164,7 @@ export const mark = internalMutation({
       await put(ctx, r._id, "owners", JSON.stringify(to ? { ...rest, [ref]: to } : rest));
       if (to && to !== had && to !== user?._id && user) await ctx.db.insert("notifications", { user: to, team: team._id, kind: "point", review: r._id, problem: ref, by: user._id, at: Date.now() });
     }
-    return as === undefined && args.note === undefined ? r.points ?? tallyOf(takes, marksIn(all)) : await marked(ctx, { ...args, critic: member, as: as === undefined ? old! : as }, "council");
+    return as === undefined && args.note === undefined ? r.points ?? tallyOf(listedIn(r, all), marksIn(all)) : await marked(ctx, { ...args, critic: member, as: as === undefined ? old! : as }, "council");
   },
 });
 /** Whether a point helped, from each person once. */
@@ -182,7 +182,7 @@ export const get = internalQuery({
       uuid: r.uuid, title: r.title, kind: r.kind as Infer<typeof councilKind>, status: statusOf(r), error: r.error ?? null, /** What is being done while it runs, or null. */ now: nowOf(r, all, review), /** All of it as the engine reads it: what was asked, the material, the answers and the conclusion. */ review,
       /** The names of the pictures that are there: S1 and so on, and R1 to R3 for the rivals'. */ shots: files.filter((s) => SHOT.test(s.name)).map((s) => s.name), /** Whether all that the members look at is there. */ read: bodyOf(all, "material") !== null, /** The devices a flow was walked on, until then. */ walked: walkedIn(all).map((w) => w.walk.device),
       /** Whoever sat and hasn't answered. */ missing: missingFrom(review), /** It ends with those who answered. */ without: r.without === true, /** What still has to come after the conclusion, and whether somebody is at it. */ left: r.left ?? [], more: moreOf(r),
-      /** The review it follows, and what this one was told of it. */ follows: was && { uuid: was.uuid, title: was.title, date: was.date, closed: was.closed.length, there: await stillThere(ctx, team._id, was.uuid) }, before: was,
+      /** The review it follows, and what this one was told of it. */ follows: was && { uuid: was.uuid, title: was.title, date: was.date, closed: was.closed.filter((c) => !c.same).length, there: await stillThere(ctx, team._id, was.uuid) }, before: was,
       points: r.points ?? null, marks: Object.fromEntries(Object.entries(marks).map(([ref, { by, ...m }]) => [ref, { ...m, by: named(by) }])), /** Whose each point is. Somebody whose account is gone has none. */ owners: Object.fromEntries(Object.entries(owners).flatMap(([ref, id]) => { const name = named(id); return name ? [[ref, { id, name }]] : []; })) as Record<string, { id: string; name: string }>, /** What this person said of its points. */ useful: usefulTo(all, user),
       /** What was asked of the members, the oldest first. One without an answer is being answered. */ questions: asked.map((q) => ({ id: q.id, member: q.critic as MemberId, point: q.point ?? null, question: q.question, answer: q.answer ?? null, by: named(q.by), at: q.at })),
       host: r.host ?? null, project: r.host ? await calledIn(ctx, team._id, r.host) : null, by: named(r.by), createdAt: r.createdAt, doneAt: r.doneAt ?? null, share: linkIn(r, team), mayDelete: mayDelete(f, r.by), mayStop: mayStop(f, r),
@@ -207,7 +207,7 @@ export const next = internalQuery({
     // A brief is read anew. What somebody typed as background themselves stays.
     const { brief, ...rest } = asked as typeof asked & { brief?: boolean };
     if (brief) delete rest.background;
-    return { /** Send it along as `follows`. */ follows: r.uuid, title: r.title, ask: rest as CouncilAsk, members, host: r.host ?? null, project: r.host ? await calledIn(ctx, team._id, r.host) : null, points: was.points, /** How many points aren't raised again, since they are “Not for us”. */ closed: was.closed.length };
+    return { /** Send it along as `follows`. */ follows: r.uuid, title: r.title, ask: rest as CouncilAsk, members, host: r.host ?? null, project: r.host ? await calledIn(ctx, team._id, r.host) : null, points: was.points, /** How many points aren't raised again, since they are “Not for us”. */ closed: was.closed.filter((c) => !c.same).length };
   },
 });
 /** Where a picture is stored. The web server fetches it for whoever may see it. */

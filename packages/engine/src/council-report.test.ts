@@ -17,6 +17,10 @@ describe("the page of a review", () => {
     const order = ["Revise", "Name the button", "Start with these", ">Two<", ">Three<", "On the pictures", "After that", ">Four<", "What works and should stay", "Where they disagree", "One goes first.", "What each of them makes of it", "Still open", "What nobody checked", "How this was made"].map(at); expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(h).toContain("Raised by the Lead Web Designer too"); expect(h).toContain("Priya changed their mind"); expect(h).toContain("Camille Laurent (Art Director) didn’t answer");
   });
+  it("names three who say the same, or who are missing, as a list", () => {
+    const r = review({ members: ["ui", "web", "art", "brand", "systems"] }); r.takes.push(...(["product", "writing"] as const).map((member) => ({ member, verdict: "v", points: [p()] }))); r.advice!.same = { "ui 2": ["web 1", "product 1", "writing 1"] };
+    const h = E.councilHtml(r); expect(h).toContain("Raised by the Lead Web Designer, the Principal Product Designer, and the UX Writer too"); expect(h).toContain("Camille Laurent (Art Director), Jonas Albrecht (Brand Designer), and Lars Henriksen (Design Systems Lead) didn’t answer");
+  });
   it("numbers on the pictures lead to their points and back, and one about the whole picture stands under it", () => {
     const h = E.councilHtml(review(), { picture }); for (const n of [1, 2, 3, 4]) { expect(h).toContain(`href="#p-${n}"`); expect(h).toContain(`id="p-${n}"`); } expect(h).toContain('id="s-S1"'); expect(h).toContain('href="#s-S1"'); expect(h).toMatch(/Phone, menu open[^]{0,200}about the whole picture/); expect(h).toContain("About the whole picture: Phone, menu open");
     for (const [, to] of h.matchAll(/href="#([^"]+)"/g)) expect([to, h.includes(`id="${to}"`)]).toEqual([to, true]);
