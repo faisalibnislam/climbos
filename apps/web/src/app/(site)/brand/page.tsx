@@ -74,10 +74,10 @@ export default function Brand() {
     <>
       <Facts data={[organization, crumbs([["Brand", "/brand"]])]} />
       <section id="top" tabIndex={-1} aria-label="climbOS brand" className="grain relative -mt-15 flex overflow-clip bg-lime text-lime-ink outline-none">
-        <img src="/site/hills/top.webp" alt="" width={1900} height={420} className="absolute inset-x-0 bottom-0 h-[46%] w-full object-cover object-bottom [mask-image:linear-gradient(transparent,#000_40%)]" />
-        <div className={cx(wrap, "relative flex min-h-[calc(100svh-68px)] flex-col items-center justify-center pb-[26svh] pt-22 text-center sm:pt-28 lg:min-h-svh")}>
-          <h1 className="font-display text-[clamp(60px,19.5vw,120px)] leading-[0.94] tracking-[-0.045em] sm:text-[clamp(80px,min(11.4vw,19svh),168px)]">Brand <br className="sm:hidden" />guidelines</h1>
-          <p className="mt-9 whitespace-nowrap text-[17px] leading-[26px] sm:mt-14 sm:text-[22px] sm:leading-7">How climbOS looks, sounds and moves.</p>
+        <img src="/site/hills/top.webp" alt="" width={1900} height={420} className="absolute inset-x-0 bottom-0 h-[33%] w-full object-cover object-bottom [mask-image:linear-gradient(transparent,#000_40%)]" />
+        <div className={cx(wrap, "relative flex min-h-[calc(50svh-34px)] flex-col items-center justify-center pb-[84px] pt-22 text-center sm:pb-[116px] sm:pt-24 lg:min-h-[50svh]")}>
+          <h1 className="font-display text-[clamp(60px,19.5vw,120px)] leading-[0.94] tracking-[-0.045em] sm:text-[clamp(80px,min(11.4vw,17svh),150px)]">Brand <br className="sm:hidden" />guidelines</h1>
+          <p className="mt-5 whitespace-nowrap text-[17px] leading-[26px] sm:mt-8 sm:text-[20px] sm:leading-7">How climbOS looks, sounds and moves.</p>
         </div>
       </section>
 
