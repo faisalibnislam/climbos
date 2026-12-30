@@ -129,3 +129,9 @@ test("the sending address shows its records to copy, what is wrong, and asks bef
   for (const x of ["Waiting for DNS", "resend._domainkey", "p=MIG", "Priority 10", "Not found yet"]) expect(said()).toContain(x); expect(all("button").filter((b) => b.textContent === "Copy value")).toHaveLength(2);
   now = sender; refresh("senders.get"); await wait(); expect(said()).toContain("weren’t found any more"); await click("button", "Remove…"); await wait(60); expect(askedFor("sender.remove")).toEqual([]); expect(said()).toContain("Remove hi@studio.example?"); await click("button", "Remove"); await wait(60); expect(askedFor("sender.remove")).toHaveLength(1);
 });
+test("a domain is proved with one record first, and Resend’s records come after it", async () => {
+  const txt = { record: "TXT", name: "_climbos.studio.example", type: "TXT", value: "climbos-domain=abc", ttl: "", status: "" }; let now: object = { address: "hi@studio.example", domain: "studio.example", state: "proof", records: [txt], checkedAt: 0, problem: null };
+  more = (fn) => { if (fn === "senders.get") return now; if (fn === "sender.check") { now = { ...now, state: "waiting", records: [{ ...txt, record: "DKIM", name: "resend._domainkey.studio.example", value: "p=key" }] }; return now; } };
+  await open(); expect(said()).toContain("Step 1 of 2"); expect(said()).toContain("shows that studio.example is yours"); expect(said()).toContain("climbos-domain=abc");
+  await click("button", "Check now"); await wait(60); expect(said()).toContain("Step 2 of 2"); expect(said()).toContain("resend._domainkey.studio.example"); expect(said()).not.toContain("climbos-domain=abc");
+});

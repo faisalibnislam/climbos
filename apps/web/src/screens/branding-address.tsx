@@ -53,13 +53,13 @@ export function SendingAddress({ can, on }: { can: boolean; /** The branding is 
   if (!s) return <Card title={title} note="Emails to people outside climbOS then come from your domain, such as reports@example.com.">{can ? form() : <Row title="Not set up" />}</Card>;
   const works = s.state === "working";
   return (
-    <Card title={title} note={!works ? "Add these records where you manage the domain, then check. Until they are found, emails come from climbOS’s address." : on ? "Emails to people outside climbOS come from here." : "Emails come from here while your branding is on."}>
+    <Card title={title} note={s.state === "proof" ? `Step 1 of 2. Add this record where you manage the domain, then check. It shows that ${s.domain} is yours.` : s.state === "waiting" ? "Step 2 of 2. Add these records too, then check. Until they are found, emails come from climbOS’s address." : !works ? "Add these records where you manage the domain, then check. Until they are found, emails come from climbOS’s address." : on ? "Emails to people outside climbOS come from here." : "Emails come from here while your branding is on."}>
       <Row title={s.address}><Tag text={works ? "Working" : s.state === "broken" ? "Not working" : "Waiting for DNS"} icon={works ? "circle-check" : "circle-exclamation"} tone={works ? "green" : "amber"} />
         {can && <><Button kind="ghost" disabled={busy} aria-expanded={changing} onClick={() => { setError(null); setChanging(!changing); }}>{changing ? "Keep it" : "Change…"}</Button><Button kind="ghost" disabled={busy} onClick={() => setLeaving(true)}>Remove…</Button></>}</Row>
       {changing && form({ action: "Use it" })}
       {s.problem && <Pad><Notice tone="amber" text={s.problem} /></Pad>}
       {!works && can && <>
-        <Records all={s.records.map((r) => ({ type: r.type, name: r.name, value: r.value, priority: r.priority, found: r.status === "verified" }))} />
+        <Records all={s.records.map((r) => ({ type: r.type, name: r.name, value: r.value, priority: r.priority, found: r.status ? r.status === "verified" : undefined }))} />
         <Pad className="flex flex-col gap-3"><Button className="self-start" disabled={busy} onClick={check}>{busy ? "Checking…" : "Check now"}</Button>{!changing && error && <Notice text={error} />}</Pad>
       </>}
       {works && !changing && error && <Pad><Notice text={error} /></Pad>}
