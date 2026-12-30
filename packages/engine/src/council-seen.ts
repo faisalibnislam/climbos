@@ -10,4 +10,4 @@ export const WALK_STEPS = 12, WALK_LONGEST = 240_000;
 export type WalkAsk = { url: string; task: string; device: "desktop" | "phone"; team?: string; model?: string };
 /** What a walk took of Claude, in tokens. `charged` is what the books have charged for it already, in micro-dollars, or null when that isn't known. */
 export type Used = Usage & { requests: number; charged: number | null };
-export type Walked = { steps: { n: number; url: string; title: string; did: string; answered: string; /** Base64. */ jpeg: string; /** In CSS pixels. */ width: number; height: number; things: NonNullable<Seen["things"]> }[]; ended: "done" | "stopped" | "stuck" | "limit"; why: string; used: Used };
+export type Walked = { steps: { n: number; url: string; title: string; did: string; answered: string; /** Base64. */ jpeg: string; /** In CSS pixels. */ width: number; height: number; things: NonNullable<Seen["things"]> }[]; ended: "done" | "stopped" | "stuck" | "limit"; why: string; /** Claude failed or the credit ended on the way: these are the steps until then, and the task isn't done. */ error?: { code: string; message: string }; used: Used };

@@ -11,6 +11,7 @@ import { Ears, LISTENS } from "./heard.ts";
 import { cookiesFrom, NoRoom, TooLarge, type Proxy, type Sent } from "./net.ts";
 import { CLOSED_PAGE, FORM_PAGE, LEFT_OUT_PAGE, noForms, NOT_SENT, onward, type Manners, type Said } from "./polite.ts";
 import { MOST, PastPortion, Portion, type Turn, type What } from "./portion.ts";
+import { keyOf, matters, mayGo, tells, type Kept } from "./sends.ts";
 
 export { differs };
 const s = scripts;
@@ -39,15 +40,20 @@ if (f.getAttribute('role') !== 'slider') return null;
 const n = k => { const v = f.getAttribute('aria-value' + k); return v === null || v.trim() === '' || isNaN(v) ? null : Number(v); };
 return {now: n('now'), min: n('min'), max: n('max')};`;
 
+/** Added to the guard in a walk. The runner sees every request but not what a socket says. Signs of life may go. */
+const SOCKETS = String.raw`if (window.WebSocket) { const wgNow = performance.now.bind(performance), wgCall = Reflect.apply, wgSend = WebSocket.prototype.send, wgOn = addEventListener.bind(window); let wgAt = -1e9;
+for (const kind of ['pointerdown', 'mousedown', 'keydown']) wgOn(kind, (e) => { if (e.isTrusted) wgAt = wgNow(); }, true);
+WebSocket.prototype.send = function (said) { if (wgNow() - wgAt < 2000 && !(typeof said === 'string' && said.length < 300 && /heartbeat|\bping\b|\bpong\b|keep-?alive/i.test(said))) { wgPost({ kind: 'socket', label: this.url }); return; } return wgCall(wgSend, this, arguments); }; }
+`;
 /**
  * The same guard the Mac app puts in every page. It stops anything final: sending a form, paying, changing an account.
  * Reports go through a binding that the page can't find, and links that open a new tab load in this one.
  */
-export const guard = (device: Device, signedIn: boolean, word = "") => `(() => {
+export const guard = (device: Device, signedIn: boolean, word = "", /** For the guide of a walk: what is typed is watched by the runner, and a socket says nothing for two seconds after a press. */ walk = false) => `(() => {
 const wgSay = window.__climbPost, wgRaw = window.__playwright__binding__, wgWrite = JSON.stringify, wgWord = ${JSON.stringify(word)}; let wgCount = 1e6; try { delete window.__climbPost } catch (e) {}
 // The page can replace every step of Playwright's own way out and read what passes. So this goes straight to the browser, through copies taken before the page's code ran.
 const wgPost = (m) => { if (!wgWord) return wgSay(m); const said = wgWrite({ kind: m.kind, label: m.label, word: wgWord }); if (wgRaw) wgRaw(wgWrite({ name: '__climbPost', seq: ++wgCount, serializedArgs: [said] })); else wgSay(said); };
-${s.guard.replace("webkit.messageHandlers.wg.postMessage", "wgPost").replace("signedIn = false, phone = false", `signedIn = ${signedIn}, phone = ${device === "phone"}`)}
+${walk ? SOCKETS : ""}${(walk ? s.guard.replace("if (leaks(url) || bodyLeaks(body)) return true;", "") : s.guard).replace("webkit.messageHandlers.wg.postMessage", "wgPost").replace("signedIn = false, phone = false", `signedIn = ${signedIn}, phone = ${device === "phone"}`)}
 window.open = u => { if (u) location.href = u; return null; };
 })();`;
 
@@ -217,8 +223,8 @@ export class CloudBrowser implements Browser {
   private came = { first: 0, files: new Map<string, { size: number; packed: boolean }>(), bytes: 0, twice: 0 };
   /** In a battle, the page was on its way to another website. This one stays as it is until whoever has the browser moves on. */
   away = false;
-  /** A request that would have sent something was kept here since anyone asked. */
-  private held = false;
+  /** Set for the guide of a walk. `pressed`: something was pressed on this visit, so nothing may be sent any more but to a basket or a search. `now`: a press is being answered, and `fine` that it was on a button of one of these. */
+  private walking: { pressed: boolean; now: boolean; fine: boolean; /** Where the pressed link leads. */ link: string; /** What pages send by themselves, by name. */ usual: Set<string>; kept: Kept | null } | null = null;
   /** The last page that stood on the screen. On the way to another website a redirect of this one can come after it. */
   stood = "";
   private readonly ears: Ears;
@@ -227,7 +233,7 @@ export class CloudBrowser implements Browser {
     /** In a scene: the addresses it asked for outside itself, all refused. */ readonly blocked: string[], /** Where a page keeps the runner's untouched copies of Function and JSON.stringify. */ private tools: string, private border?: Border, /** What the site is shown about who visits. */ readonly badge?: Badge) { this.zoom = need === "lowVision" ? 1.5 : 1; this.ears = new Ears(tab); }
 
   /** With a scene, the browser shows that page on its private host and nothing else. `colorScheme` is the screen's light or dark mode, when the test asks for one. `manners` is for a site that isn't the team's own. In a battle, `border` watches for the way to another website, and `had` is what this one left with the buyer when they were here before. `badge` is what the site is shown about who visits. */
-  static async open(engine: Engine, device: Device, need: Need, proxy: Proxy, signal?: AbortSignal, signIn?: string | null, locale = "en-US", scene?: Scene, colorScheme?: "light" | "dark", manners?: Rules, { border, had, badge }: { border?: Border; had?: string | null; badge?: Badge } = {}): Promise<CloudBrowser> {
+  static async open(engine: Engine, device: Device, need: Need, proxy: Proxy, signal?: AbortSignal, signIn?: string | null, locale = "en-US", scene?: Scene, colorScheme?: "light" | "dark", manners?: Rules, { border, had, badge, walk = false }: { border?: Border; had?: string | null; badge?: Badge; /** A guide walks here: see `walking`. It needs a border. */ walk?: boolean } = {}): Promise<CloudBrowser> {
     const size = viewport(device), zoom = need === "lowVision" ? 1.5 : 1;
     const context = await engine.newContext({
       // Zooming a browser makes the page's own window smaller and its pixels larger. This does the same.
@@ -241,7 +247,7 @@ export class CloudBrowser implements Browser {
       const word = randomUUID(), tools = `__${randomUUID().replaceAll("-", "")}`;
       await context.exposeBinding("__climbPost", (_, said: unknown) => { const m = heardFrom(said); if (m?.word === word) browser?.received(String(m.kind), String(m.label ?? "")); });
       await context.addInitScript(OWN_TOOLS(tools));
-      await context.addInitScript(manners ? `${noForms.before}\n${guard(device, Boolean(signIn), word)}\n${noForms.after}` : guard(device, Boolean(signIn), word));
+      await context.addInitScript(manners ? `${noForms.before}\n${guard(device, Boolean(signIn), word)}\n${noForms.after}` : guard(device, Boolean(signIn), word, walk));
       if (need === "screenReader") await context.addInitScript(LISTENS);
       const blocked: string[] = [];
       if (scene) {
@@ -257,6 +263,7 @@ export class CloudBrowser implements Browser {
       if (border && !manners && !scene) await context.route("**/*", async (route) => { if (browser) await browser.stay(route).catch(() => route.abort("failed").catch(() => {})); else await route.abort("blockedbyclient"); });
       const tab = await context.newPage();
       browser = new CloudBrowser(device, need, context, tab, proxy, scene, blocked, tools, border, badge);
+      if (walk) browser.walking = { pressed: false, now: false, fine: false, link: "", usual: new Set(), kept: null };
       browser.listen();
       if ((manners || badge) && !scene) {
         // WebKit makes de-DE of de, so it is asked rather than told.
@@ -292,17 +299,27 @@ export class CloudBrowser implements Browser {
   private async stay(route: Route) {
     const r = route.request(), nav = r.isNavigationRequest(), frame = (() => { try { return r.frame(); } catch { return null; } })(), main = frame === this.tab.mainFrame();
     if (this.leaves(r)) return await route.abort("aborted");
-    if (this.typed.length && this.tells(r)) { this.held = true; return await route.abort("blockedbyclient"); }
+    if (this.keepsBack(r, nav, main)) return await route.abort("aborted");
     if (nav && frame?.page() !== this.tab) return await route.abort("blockedbyclient");
     // The browser itself would follow wherever a server sends it on, and say so only afterwards.
     if (nav && main && !this.badge?.covers.test(r.url())) return await this.carry(route, bareBadge(r.url()));
     await route.fallback();
   }
-  /** Whether a request carries something that was typed, in its address or in what it sends. */
-  private tells(r: Request): boolean {
-    const sent = `${r.url()} ${r.postDataBuffer()?.toString("utf8") ?? ""}`, plain = (() => { try { return decodeURIComponent(sent.replace(/\+/g, " ")); } catch { return sent; } })();
-    return this.typed.some((t) => sent.includes(t) || plain.includes(t) || sent.includes(JSON.stringify(t).slice(1, -1)) || sent.includes(encodeURIComponent(t)));
+  /** Whether a request stays here, in a walk: one that carries what was typed, and one that isn't only for reading. A page may load what it needs by sending something, until something is pressed. */
+  private keepsBack(r: Request, nav: boolean, main: boolean): boolean {
+    const w = this.walking;
+    if (!w) return false;
+    const url = r.url(), method = r.method(), sends = !READS.has(method), page = nav && main, body = sends ? r.postDataBuffer()?.toString("utf8") ?? "" : "", typed = this.typed.length > 0 && tells(r, body, this.typed, /* The link stood there with its address before anyone typed. */ page && !sends && pageOf(url) === w.link);
+    if (!typed && (!sends || (!page && !w.pressed) || mayGo({ url, body }, w.fine))) { if (sends && !w.now) w.usual.add(keyOf({ method, url, body })); return false; }
+    const key = keyOf({ method, url, body });
+    if (!w.now) w.usual.add(key);
+    // What only looks something up says nothing, though it is kept too.
+    else if (page || (sends && !w.usual.has(key) && matters(url, !this.strange(url)))) w.kept ??= { url, from: this.tab.url(), page };
+    return true;
   }
+  private keepSocket(at: string) { const w = this.walking; if (w?.now && !(URL.canParse(at) && this.strange(at))) w.kept ??= { url: this.tab.url(), from: this.tab.url(), page: false }; }
+  /** Whether an address is another company's, whatever its port. */
+  private strange(url: string): boolean { const bare = (u: string) => new URL(u).hostname.replace(/^www\./, ""), own = URL.canParse(this.tab.url()) ? bare(this.tab.url()) : "", host = bare(url); return host !== own && !host.endsWith(`.${own}`) && !own.endsWith(`.${host}`); }
   /** Leave to read this. Null when there is none, and then the request is dealt with here. */
   private async takes(route: Route, what: What): Promise<Turn | null> {
     try { return await this.portion.turn(what); }
@@ -382,7 +399,8 @@ export class CloudBrowser implements Browser {
     // Another website's frame inside this one, or a page of it that a script made: the browser asks for that itself, with what it always sends.
     if (!who.own) return await route.continue();
     // A file in a form, or a body the browser doesn't hand over, would arrive without what is in it. The browser sends those itself, without the badge.
-    if (LARGE.test(new URL(url).pathname) || (!nav && (UNREAD.has(r.resourceType()) || (!READS.has(method) && (sent ? sent.includes('; filename="') : "content-type" in headers))))) return await route.continue();
+    // Inside a border the page itself comes this way whatever its address looks like, or its server could send it anywhere.
+    if ((LARGE.test(new URL(url).pathname) && !(main && this.border)) || (!nav && (UNREAD.has(r.resourceType()) || (!READS.has(method) && (sent ? sent.includes('; filename="') : "content-type" in headers))))) return await route.continue();
     const turn = await this.takes(route, what);
     // Until the browser has it, it counts as held here.
     if (turn) try { await this.carried(route, badge, turn, what, who); } finally { turn.over(); }
@@ -452,7 +470,7 @@ export class CloudBrowser implements Browser {
 
   private received(kind: string, label: string) {
     if (kind === "stopped" && this.stopped.length < 50) this.stopped.push(cutUnits(label, 120) || "Submit");
-    if (kind === "blockedRequest" && !READS.has(label.toUpperCase())) this.held = true;
+    if (kind === "socket" || (kind === "blockedRequest" && label === "WebSocket")) this.keepSocket(label);
     if (kind === "sound" && (label === "on" || label === "off")) this.sound = label;
     if (kind === "error" && this.errors.length < 50) this.errors.push(cutUnits(label, 200));
   }
@@ -677,7 +695,8 @@ export class CloudBrowser implements Browser {
       await this.context.route("**/*", (route) => {
         const r = route.request();
         // Handing on reaches the scene's rule in a scene, and the network otherwise.
-        if (!r.isNavigationRequest()) return route.fallback();
+        // In a walk `stay` has looked at it already, and more closely.
+        if (!r.isNavigationRequest() || this.walking) return route.fallback();
         let address = r.url();
         try { address += ` ${decodeURIComponent(address.replace(/\+/g, " "))}`; } catch { /* keep it as it is */ }
         if (!this.typed.some((t) => address.includes(t))) return route.fallback();
@@ -715,8 +734,12 @@ export class CloudBrowser implements Browser {
     this.stopped = []; this.dialog = null; this.loadError = null;
     return events;
   }
-  /** Whether something was kept from being sent since the last time, though no final button was pressed. */
-  takeHeld() { const { held } = this; this.held = false; return held; }
+  /** From here on a press is being answered. `fine`: it is on a button of a basket or a search, and `link` is where it leads when it is on a link. */
+  pressing(fine: boolean, link = "") { if (this.walking) Object.assign(this.walking, { pressed: true, now: true, fine, link: pageOf(link), kept: null }); }
+  /** What that press was to send and what was kept here, if it is worth ending a walk for. */
+  get kept(): Kept | null { return this.walking?.kept ?? null; }
+  /** The press is answered. What a page sends from now on it sends by itself. */
+  answered() { if (this.walking) Object.assign(this.walking, { now: false, fine: false, link: "", kept: null }); }
   /** Brings the page as far down as it was, for a buyer who comes back to it. */
   async downTo(y: number) { await this.run("window.scrollTo({ top: y, behavior: 'instant' }); return true;", { y }); await wait(200); }
   /** What the website keeps in this browser: its cookies and storage, for a buyer who comes back to it. Null when that couldn't be read. */
