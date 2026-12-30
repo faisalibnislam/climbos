@@ -131,7 +131,7 @@ function describe(page: Page, load: number | null, patience: Patience, heard = f
 }
 
 /** Where a click lands for this visitor: inside the screen, and a little off for unsteady hands. */
-export function landing(act: Act, device: Device, p: Persona, step: number): Point {
+export function landing(act: Act, device: Device, p: Pick<Persona, "need" | "age">, step: number): Point {
   const size = viewport(device), scale = imageScale(device);
   const keep = (v: number, most: number) => Math.min(Math.max(v, 1), most - 1);
   const point = { x: keep(act.x / scale, size.width), y: keep(act.y / scale, size.height) };
@@ -150,8 +150,8 @@ export function onPage(url: string, page: string) {
 /** A goal that comes after the final button: a page or words that thank or confirm. The study stops that button, so pressing it is as far as anyone can get. */
 const AFTER = /thank|success|confirm|complete|receipt|received|placed|submitted|welcome/i;
 
-/** Carries out the action. Returns a note when it couldn't be done, and where the click landed. */
-async function perform(act: Act, b: Browser, p: Persona, step: number): Promise<{ note: string | null; point?: Point }> {
+/** Carries out the action. Returns a note when it couldn't be done, and where the click landed. The guide of a walk (walk.ts in the runner) acts through it too. */
+export async function perform(act: Act, b: Browser, p: Pick<Persona, "need" | "age">, step: number): Promise<{ note: string | null; point?: Point }> {
   const keyboard = p.need === "keyboardOnly", pointing = ["click", "hover", "type", "choose"].includes(act.action);
   if (pointing && keyboard && act.action !== "type") return { note: "You don't use a mouse. Use tab, enter, escape or scrolling." };
   const point = landing(act, b.device, p, step);

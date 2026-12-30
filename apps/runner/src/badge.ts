@@ -21,6 +21,10 @@ const both = (host: string) => [host, host.startsWith("www.") ? host.slice(4) : 
 const plain = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const hostOf = (url: string) => (URL.canParse(url) ? new URL(url).host : null);
 
+const coversOf = (hosts: readonly string[]) => new RegExp(`^https?://(?:${hosts.map(plain).join("|")})(?=[/?#]|$)`, "i");
+/** Nothing to show. The runner still asks for this website itself, and so hears where it wants to send a visit before anything is asked of that address. */
+export const bareBadge = (url: string): Badge => ({ covers: coversOf(both(new URL(url).host)), headers: () => null, keyFor: null, heard: () => false });
+
 /** The badge for a test of the website at `urls`. Undefined when there is nothing to show, and then everything is as it always was. */
 export function badgeFor(urls: readonly string[], key: Key | null | undefined, signer?: Signer | null): Badge | undefined {
   if (!key && !signer) return undefined;
@@ -28,7 +32,7 @@ export function badgeFor(urls: readonly string[], key: Key | null | undefined, s
   // Both use the same names for their headers, so an owner's key takes the place of the signature at its address.
   const signs = (url: string) => { const u = URL.canParse(url) ? new URL(url) : null; return signer && u?.protocol === "https:" && hosts.includes(u.host) && u.host !== key?.host ? signer : null; };
   return {
-    covers: new RegExp(`^https?://(?:${hosts.map(plain).join("|")})(?=[/?#]|$)`, "i"),
+    covers: coversOf(hosts),
     headers: (url) => { const u = URL.canParse(url) ? new URL(url) : null; return key && u?.protocol === "https:" && u.host === key.host ? key.headers : (signs(url)?.headers(url) ?? null); },
     keyFor: key?.host ?? null,
     heard: (url, headers) => signs(url)?.heard(url, headers) ?? false,

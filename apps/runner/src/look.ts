@@ -1,6 +1,6 @@
-// Reads websites for Marketing critics and for Search check (site-check.ts). A few pages in words alone, for a business brief. And one look at one page, for a review: its words and a few screens, on a computer and then on a phone. It is opened once on each, like by anyone, and nothing on it is pressed. Beside it, further pages and rivals: words and one screen of each, on a computer.
+// Reads websites for Marketing critics and for Search check (site-check.ts). A few pages in words alone, for a business brief. And one look at one page, for a review: its words and a few screens, on a computer and then on a phone. It is opened once on each, like by anyone, and nothing on it is pressed but the button of its menu, for the Design council. Beside it, further pages and rivals: words and one screen of each, on a computer.
 // The same proxy, the same refusal of private addresses and the same line for memory as a visit.
-import { BRIEF_PAGES, pagesToVisit, REVIEW_MOST, sameSite, webAddress, type Link, type PageRead, type SitePage, type SiteSeen } from "@climbos/engine";
+import { BRIEF_PAGES, pagesToVisit, REVIEW_MOST, sameSite, webAddress, type Link, type PageRead, type SitePage, type SiteSeen, type Thing } from "@climbos/engine";
 import type { Browser as Engine } from "playwright";
 import type { LookCode } from "./apart.ts";
 import { pastCheck, turnedOut } from "./audit.ts";
@@ -8,12 +8,16 @@ import { badgeFor, type Badge, type Key } from "./badge.ts";
 import { CannotOpen, CloudBrowser, launch } from "./browser.ts";
 import { doors, type Doors } from "./doors.ts";
 import { robotCheck } from "./live.ts";
+import { openMenu } from "./menu.ts";
 import type { Proxy, Reach } from "./net.ts";
 import { Manners, type Said } from "./polite.ts";
 import { readSite, tellingFirst } from "./site-check.ts";
 import type { Signer } from "./sign.ts";
+import { pictureSizeOf, thingsOn } from "./things.ts";
 
-export type PageSeen = { url: string; title: string; text: string; shots: { id: string; device: "desktop" | "phone"; at: "top" | "down"; /** Base64. */ jpeg: string }[] };
+/** What the Design council gets with each picture: its size in its own pixels, and what stands on it. */
+type Measured = { width: number; height: number; things: Thing[] };
+export type PageSeen = { url: string; title: string; text: string; shots: ({ id: string; device: "desktop" | "phone"; at: "top" | "down" | "menu"; /** Base64. */ jpeg: string } & Partial<Measured>)[] };
 export class LookError extends Error { constructor(readonly code: LookCode, message: string) { super(message); } }
 /** How many screens of the page on each device, the most of its words, and the longest it may take. */
 const SCREENS = { desktop: 3, phone: 2 } as const, MOST_TEXT = 60_000;
@@ -27,14 +31,17 @@ export type Also = { url: string; rival?: boolean };
 export const MOST_ALSO = REVIEW_MOST.pages + REVIEW_MOST.rivals;
 const ALSO = { most: MOST_ALSO, atOnce: 3, text: 10_000, each: 30_000, all: 60_000 };
 const welcome = (said: Said) => { if (said !== "yes") throw new CannotOpen(said === "no" ? "This website asks automated visitors to stay away, so climbOS didn’t read it." : "climbOS couldn’t read this website’s robots.txt, so it didn’t open it."); };
-/** Whose page it is, to send along the key they have for their website. Nobody's when it isn't known. */
-export type Reader = { team?: string };
+/** Whose page it is, to send along the key they have for their website. Nobody's when it isn't known. `council`: the menu is opened too, and every picture comes with its size and what stands on it. */
+export type Reader = { team?: string; council?: true };
 /** The key a team has for its own website at this address. */
 export type Pass = (team: string, host: string) => Promise<Key | null>;
 /** What went wrong with a page, since only one was asked for and not a website. */
 const ofPage = (e: CannotOpen) => e.message.replace("The website didn’t open.", "The page didn’t open.");
 
 const answered = async (b: CloudBrowser, rival = false) => { if (b.status >= 400) throw b.status !== 403 && b.status !== 429 ? new CannotOpen(`The server answered with error ${b.status}.`) : rival ? new CannotOpen(`The server refused the visit (error ${b.status}). It may block automated browsers.`) : await turnedOut(b, b.status); };
+
+/** A picture of the screen, and what the council wants to know of it. */
+const shoot = async (b: CloudBrowser, of: Reader): Promise<{ jpeg: string } & Partial<Measured>> => { const jpeg = Buffer.from((await b.picture()).jpeg).toString("base64"); return of.council ? { jpeg, ...pictureSizeOf(b), things: await thingsOn(b) } : { jpeg }; };
 
 /** The places of those who read: two on the whole machine, and one for each team, so that a team that asks for slow addresses again and again keeps nobody else out. A web server from before teams were named knows only the first limit. */
 export class Places {
@@ -130,8 +137,7 @@ export class Looks {
       const at = await b.state(), text = await b.words(ALSO.text);
       if (rival && robotCheck(`${at.title}\n${text}`, b.tab.frames().map((f) => f.url()))) throw new CannotOpen("It showed a check for robots instead of the page.");
       if (rival && !text.trim()) throw new CannotOpen("The page has no words that can be read.");
-      const jpeg = Buffer.from((await b.picture()).jpeg).toString("base64");
-      return { asked, url: at.url, title: at.title, text, jpeg };
+      return { asked, url: at.url, title: at.title, text, ...(await shoot(b, of)) };
     } catch (e) {
       if (!own.aborted && !(e instanceof CannotOpen)) console.error("look", e instanceof Error ? e.message : e);
       return { asked, error: own.aborted ? "The page took too long to open." : e instanceof CannotOpen ? e.why : "It opened, but it couldn’t be read." };
@@ -157,10 +163,11 @@ export class Looks {
     for (const device of ["desktop", "phone"] as const) {
       // The place in the line comes before anything else is asked, or the pages beside this one would be let in first.
       const place = await (this.o.doors ?? doors).enter(late);
-      let b: CloudBrowser | undefined;
+      let b: CloudBrowser | undefined, shut = false;
       try {
         badge ??= await this.badge(url, of);
-        b = await CloudBrowser.open(engine, device, "none", this.proxy, late, undefined, undefined, undefined, undefined, undefined, { badge });
+        // While the menu is pressed the page may go nowhere.
+        b = await CloudBrowser.open(engine, device, "none", this.proxy, late, undefined, undefined, undefined, undefined, undefined, { badge, ...(of.council ? { border: () => shut } : {}) });
         await b.open(url);
         await pastCheck(b, late);
         await answered(b);
@@ -170,9 +177,11 @@ export class Looks {
         if (words.length > seen.text.length * 1.5) seen.text = words;
         for (let n = 0, y = top.y; n < SCREENS[device]; n++) {
           if (n) { await b.scroll(0.9); const at = await b.state(); if (at.y <= y + 40) break; y = at.y; }
-          seen.shots.push({ id: `S${seen.shots.length + 1}`, device, at: n ? "down" : "top", jpeg: Buffer.from((await b.picture()).jpeg).toString("base64") });
+          seen.shots.push({ id: `S${seen.shots.length + 1}`, device, at: n ? "down" : "top", ...(await shoot(b, of)) });
           if (!n) place.drawn();
         }
+        // A menu that can't be opened is no reason to lose the page.
+        if (of.council && (await openMenu(b, () => { shut = true; }).catch(() => false))) seen.shots.push({ id: `S${seen.shots.length + 1}`, device, at: "menu", ...(await shoot(b, of)) });
       } catch (e) {
         // The phone is a second opinion. A page that only opened on a computer can still be reviewed.
         if (device === "desktop") throw e;

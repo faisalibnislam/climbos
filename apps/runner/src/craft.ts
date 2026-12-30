@@ -175,7 +175,8 @@ async function certificateDays(host: string, port: number, reach: Reach): Promis
 }
 
 const line = Array.from({ length: 256 }, (_, v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
-const lum = (r: number, g: number, b: number) => 0.2126 * line[r]! + 0.7152 * line[g]! + 0.0722 * line[b]!;
+/** How light a color is, 0 to 1. */
+export const lum = (r: number, g: number, b: number) => 0.2126 * line[r]! + 0.7152 * line[g]! + 0.0722 * line[b]!;
 /**
  * Text over a picture has no colour behind it to read off. So the letters are taken away, the screen is photographed, and each text's own colour is held against what was behind it.
  * A text is called faint when most of what lies behind it is too close to its colour.
