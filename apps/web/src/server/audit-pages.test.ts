@@ -59,5 +59,8 @@ describe("the pages", () => {
   test("are what they were for a team without a look, with its name and color", async () => {
     for (const brand of [null, plain]) { db.brand = brand; for (const page of Object.values(pages(null))) { const html = await (await page()).text(); expect(html).toContain("--c:#243c8f"); expect(html).toContain("<p class=f>Airly &amp; Co</p>"); expect(html).not.toMatch(/climbos|claude/i); } }
   });
+  test("move only once the audit has started, with and without a look, and stand still when asked to", async () => {
+    for (const brand of [null, dressed]) { db.brand = brand; for (const [name, page] of Object.entries(pages(OWN))) { const html = await (await page()).text(), moves = name === "go"; expect(html.includes("<div class=w aria-hidden=true>"), name).toBe(moves); expect(html.includes("@keyframes"), name).toBe(moves); expect(html.includes("main{--c:var(--accent)}"), name).toBe(moves && brand !== null); if (moves) expect(html).toMatch(/@media\(prefers-reduced-motion:reduce\)\{[^}]*animation:none/); expect(html).not.toContain("<script"); } }
+  });
   test("a link that has ended says so and names nobody", async () => { db.gone = true; for (const page of Object.values(pages(OWN))) { const r = await page(), html = await r.text(); expect(r.status).toBe(404); expect(html).toContain("This link was used already"); expect(html).not.toMatch(/climbos/i); } });
 });

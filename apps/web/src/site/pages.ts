@@ -41,6 +41,7 @@ export const PAGES = [
   { path: "/guides/how-to-test-ad-copy", name: "How to test ad copy", title: "How to test ad copy before you spend", description: "How to compare headlines fairly, what to check before an ad runs, how much a live split test needs, and when to stop one.", group: "guide" },
   { path: "/guides/simulated-users-or-real-people", name: "Simulated users or real people?", title: "Simulated users or real people?", description: "What synthetic users find well, what they get wrong, and which questions only real people can answer. With a table to choose by.", group: "guide" },
   { path: "/docs", name: "Developers", title: "Developer documentation", description: "Start climbOS tests, read reports and receive webhooks from your own service, or connect climbOS to a chat app with MCP.", note: "API, webhooks and MCP" },
+  { path: "/brand", name: "Brand", title: "climbOS brand guidelines", description: "The climbOS logo, colors, type, terraces and motion as they are used today, with real sizes, values to copy and two logo animations to play." },
   { path: "/terms", name: "Terms", title: "Terms of service", description: "The agreement between you and Space Cherries LLC for using climbOS." },
   { path: "/privacy", name: "Privacy", title: "Privacy policy", description: "What personal data climbOS keeps, why, for how long, and who else handles it." },
 ] as const satisfies readonly Page[];

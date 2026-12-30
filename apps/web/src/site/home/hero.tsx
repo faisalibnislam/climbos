@@ -31,20 +31,24 @@ function walk(shape: Shape, step: number, at: number): { frames: Keyframe[]; tim
   return { time: (all / w) * 4300, frames: way.map((p) => { sum += p.cost; return { transform: t(p.x, p.y), offset: Math.min(1, sum / all), easing: p.easing }; }) };
 }
 
-function Hillside({ shape, picture, on, setOn, walking, round, done, className }: { shape: Shape; picture: string; on: number; setOn: (n: number) => void; walking: boolean; /** Goes up each time they should climb again. */ round: number; done: () => void; className?: string }) {
-  const { w, h, steps } = shape, tall = shape === CLIMB.tall, box = useRef<HTMLDivElement>(null), pins = useRef<(HTMLButtonElement | null)[]>([]), hills = useRef<(HTMLImageElement | null)[]>([]);
+/** On the brand page: how much longer each walk takes, how long after each other they arrive, and how long the last one stands before it starts again, in milliseconds. */
+const SLOWER = 1.8, APART = 3200, REST = 5000;
+function Hillside({ shape, picture, on, setOn, walking, round, done, className, loop = false, held = false, arrive }: { shape: Shape; picture: string; on: number; setOn: (n: number) => void; walking: boolean; /** Goes up each time they should climb again. */ round: number; done: () => void; className?: string; /** Slower, and one arrives after the other, for the brand page. */ loop?: boolean; /** Everyone stands where they are. */ held?: boolean; arrive?: (n: number) => void }) {
+  const { w, h, steps } = shape, tall = shape === CLIMB.tall, box = useRef<HTMLDivElement>(null), pins = useRef<(HTMLButtonElement | null)[]>([]), hills = useRef<(HTMLImageElement | null)[]>([]), moves = useRef<Animation[]>([]);
   const spot = (step: number, at: number) => { const [x, y] = place(shape, step, at); return { x: near((x / w) * 100), y: near((y / h) * 100) }; };
 
   useEffect(() => {
     if (!round || !box.current?.offsetWidth) return;
     // Whoever goes furthest starts first, so nobody has to pass anyone.
-    const order = STOPS.map((s, n) => ({ ...s, n })).sort((a, b) => b.step + b.at - a.step - a.at), going = order.flatMap(({ step, at, n, who: name }, k) => {
-      const pin = pins.current[n]!, { frames, time } = walk(shape, step, at), o = { duration: time, delay: k * 380, fill: "backwards" as const };
-      return [pin.animate(frames, o), pin.querySelector(".patience")!.animate([{ "--left": 100 }, { "--left": who(name).steps.at(-1)!.patience }] as unknown as Keyframe[], { ...o, easing: "ease-in" })];
+    const order = STOPS.map((s, n) => ({ ...s, n })).sort((a, b) => b.step + b.at - a.step - a.at), took = (n: number) => walk(shape, order[n]!.step, order[n]!.at).time * (loop ? SLOWER : 1), going = order.flatMap(({ step, at, n, who: name }, k) => {
+      const pin = pins.current[n]!, { frames } = walk(shape, step, at), o = { duration: took(k), delay: loop ? took(0) + k * APART - took(k) : k * 380, fill: "backwards" as const }, way = pin.animate(frames, o);
+      way.finished.then(() => arrive?.(n), () => {});
+      return [way, pin.querySelector(".patience")!.animate([{ "--left": 100 }, { "--left": who(name).steps.at(-1)!.patience }] as unknown as Keyframe[], { ...o, easing: "ease-in" })];
     });
-    let live = true; void Promise.all(going.map((a) => a.finished)).then(() => { if (live) done(); }, () => {});
+    moves.current = going; let live = true; void Promise.all(going.map((a) => a.finished)).then(() => { if (live) done(); }, () => {});
     return () => { live = false; going.forEach((a) => a.cancel()); };
-  }, [round, shape, done]);
+  }, [round, shape, done, loop, arrive]);
+  useEffect(() => moves.current.forEach((a) => { if (a.playState !== "finished" && a.playState !== "idle") { if (held) a.pause(); else a.play(); } }), [held, round]);
   // The hills lean a little towards the pointer, each by its own distance.
   useEffect(() => {
     if (!matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)").matches) return;
@@ -73,16 +77,22 @@ function Hillside({ shape, picture, on, setOn, walking, round, done, className }
   );
 }
 /** `children` is the headline. On a wide screen it stands in the sky beside the hillside, on a small one above it. */
-export function Hero({ children }: { children: ReactNode }) {
-  const [on, setOn] = useState(3), [playing, setPlaying] = useState(false), [walking, setWalking] = useState(false), [round, setRound] = useState(0), box = useRef<HTMLDivElement>(null), touched = useRef(false), climbed = useRef(false);
-  const climb = () => { if (matchMedia("(prefers-reduced-motion: reduce)").matches) return; setWalking(true); setRound((n) => n + 1); }, done = useCallback(() => { setOn(3); setWalking(false); }, []);
+export function Hero({ children, loop = false }: { children: ReactNode; /** Climbs again and again, slowly, until someone pauses it. */ loop?: boolean }) {
+  const [on, setOn] = useState(3), [playing, setPlaying] = useState(false), [walking, setWalking] = useState(false), [round, setRound] = useState(0), box = useRef<HTMLDivElement>(null), touched = useRef(false), climbed = useRef(false), [heard, setHeard] = useState(false);
+  const climb = () => { if (matchMedia("(prefers-reduced-motion: reduce)").matches) return; setHeard(false); setWalking(true); setRound((n) => n + 1); }, done = useCallback(() => { if (!loop) setOn(3); setWalking(false); }, [loop]), arrive = useCallback((n: number) => { if (loop) { setOn(n); setHeard(true); } }, [loop]);
   useEffect(() => {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const o = new IntersectionObserver(([e]) => { if (e!.isIntersecting && !climbed.current) { climbed.current = true; climb(); } if (!touched.current) setPlaying(e!.isIntersecting); }, { threshold: 0.3 });
     o.observe(box.current!); return () => o.disconnect();
   }, []);
-  useEffect(() => { if (!playing || walking) return; const t = setTimeout(() => setOn((on + 1) % STOPS.length), 5200); return () => clearTimeout(t); }, [playing, on, walking]);
-  const pick = (n: number) => { touched.current = true; setPlaying(false); setWalking(false); setOn(n); }, same = { on, setOn: pick, walking, round, done };
+  // Round again: everyone fades, and the walk begins anew.
+  useEffect(() => {
+    if (!loop || !playing || walking || !round) return;
+    const t = setTimeout(() => { const all = [...box.current!.querySelectorAll<HTMLElement>(".hillside > button")].map((e) => e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, fill: "forwards" })); void Promise.all(all.map((a) => a.finished)).then(() => { climb(); requestAnimationFrame(() => all.forEach((a) => a.cancel())); }, () => {}); }, REST);
+    return () => clearTimeout(t);
+  }, [loop, playing, walking, round]);
+  useEffect(() => { if (!playing || walking || (loop && round)) return; const t = setTimeout(() => setOn((on + 1) % STOPS.length), 5200); return () => clearTimeout(t); }, [playing, on, walking, loop, round]);
+  const pick = (n: number) => { touched.current = true; setPlaying(false); if (loop) setHeard(true); else setWalking(false); setOn(n); }, before = walking && !heard, same = { on, setOn: pick, walking: before, round, done, loop, held: loop && !playing, arrive };
   const now = STOPS[on]!, person = who(now.who);
   return (
     <div ref={box} className="relative flow-root">
@@ -92,8 +102,8 @@ export function Hero({ children }: { children: ReactNode }) {
       {/* What they say has a place of its own on the dark hill, so it never covers anyone or anything. */}
       <div className="absolute inset-x-4 bottom-3 z-10 md:left-auto md:right-8 md:w-[min(430px,calc(60vw-180px))] min-[1100px]:bottom-6 min-[1100px]:w-[380px] min-[1280px]:right-[max(2rem,calc(50%-40rem))] min-[1280px]:w-[400px]">
         <div className="lifted flex items-start gap-3 p-3 text-left min-[1280px]:p-5">
-          {walking ? <p className="min-w-0 flex-1 font-display text-[16px] leading-5 min-[1280px]:min-h-[106px] min-[1280px]:text-[21px] min-[1280px]:leading-[26px]">Six people went looking for tea. Watch how far each of them gets.</p> : <figure key={on} aria-live="polite" className="speak min-w-0 flex-1 min-[1280px]:min-h-[106px]"><blockquote className="font-display text-[16px] leading-5 md:max-[899px]:text-[14px] md:max-[899px]:leading-[17px] tracking-[-0.01em] min-[1280px]:text-[21px] min-[1280px]:leading-[26px]">“{now.say}”</blockquote><figcaption className="mt-1.5 text-[12px] leading-4 min-[1280px]:mt-2 min-[1280px]:text-ui min-[1280px]:leading-[19px]"><span className="font-medium">{person.name}<span className="max-[1279px]:hidden">, {person.age}, {job(person.job)}</span></span><span className={cx("max-[1279px]:before:content-[':_'] min-[1280px]:block", now.step === 4 ? "text-sage" : "text-red")}>{now.end}</span></figcaption></figure>}
-          <span className="flex shrink-0 gap-1.5 max-[899px]:flex-col"><IconButton name="rotate-left" title="Watch them climb again" className="motion-reduce:hidden max-[899px]:h-7! max-[899px]:w-7!" onClick={climb} /><IconButton name={playing ? "pause" : "play"} title={playing ? "Pause what they say" : "Play what they say"} className="max-[899px]:h-7! max-[899px]:w-7!" onClick={() => { touched.current = true; setPlaying(!playing); }} /></span>
+          {before ? <p className="min-w-0 flex-1 font-display text-[16px] leading-5 min-[1280px]:min-h-[106px] min-[1280px]:text-[21px] min-[1280px]:leading-[26px]">Six people went looking for tea. Watch how far each of them gets.</p> : <figure key={on} aria-live="polite" className="speak min-w-0 flex-1 min-[1280px]:min-h-[106px]"><blockquote className="font-display text-[16px] leading-5 md:max-[899px]:text-[14px] md:max-[899px]:leading-[17px] tracking-[-0.01em] min-[1280px]:text-[21px] min-[1280px]:leading-[26px]">“{now.say}”</blockquote><figcaption className="mt-1.5 text-[12px] leading-4 min-[1280px]:mt-2 min-[1280px]:text-ui min-[1280px]:leading-[19px]"><span className="font-medium">{person.name}<span className="max-[1279px]:hidden">, {person.age}, {job(person.job)}</span></span><span className={cx("max-[1279px]:before:content-[':_'] min-[1280px]:block", now.step === 4 ? "text-sage" : "text-red")}>{now.end}</span></figcaption></figure>}
+          <span className="flex shrink-0 gap-1.5 max-[899px]:flex-col"><IconButton name="rotate-left" title="Watch them climb again" className="motion-reduce:hidden max-[899px]:h-7! max-[899px]:w-7!" onClick={() => { if (loop) setPlaying(true); climb(); }} /><IconButton name={playing ? "pause" : "play"} title={loop ? (playing ? "Pause the climb" : "Play the climb") : playing ? "Pause what they say" : "Play what they say"} className="max-[899px]:h-7! max-[899px]:w-7!" onClick={() => { touched.current = !loop || playing; setPlaying(!playing); }} /></span>
         </div>
         <p className="mt-2.5 text-right text-ui text-white max-[1099px]:hidden">Six visitors to a tea shop we made up, each where they stopped</p>
       </div>

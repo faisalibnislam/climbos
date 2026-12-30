@@ -60,7 +60,7 @@ export function hills(tone: string, w: number, h: number, turn: number, o: { fro
 }
 const G = TONES.lime!.hills;
 /** The hillside of the home page: the third hill is the one the visitors climb. */
-const climb = ({ w, h, steps }: { w: number; h: number; steps: Point[] }, tall: boolean): Sheet => {
+export const climb = ({ w, h, steps }: { w: number; h: number; steps: Point[] }, tall: boolean): Sheet => {
   const r = tall ? 38 : 58, reach = tall ? 64 : 110;
   const far: Point[] = tall ? [[-40, 400], [130, 330], [330, 250], [540, 165], [700, 90], [840, 90]] : [[-60, 800], [200, 730], [560, 640], [900, 540], [1240, 420], [1500, 300], [1800, 230], [2060, 230]];
   const mid: Point[] = tall ? [[-40, 455], [170, 400], [375, 310], [575, 215], [760, 130], [840, 130]] : [[-60, 870], [480, 790], [980, 660], [1380, 500], [1720, 330], [2060, 330]];
@@ -71,6 +71,9 @@ const climb = ({ w, h, steps }: { w: number; h: number; steps: Point[] }, tall: 
 };
 /** The last call. A hill in the footer's colour stands in front, so the page runs into the footer. */
 const last = (w: number, h: number, turn: number): Sheet => { const s = hills("lime", w, h, turn, { from: 0.52, rise: 0.36 }); return { ...s, layers: [...s.layers, { d: stairs([[-60, h * 0.95], [w * 0.2, h * 0.9], [w * 0.46, h * 0.95], [w * 0.7, h * 0.88], [w + 60, h * 0.88]], 34, h + 9), base: "#171f13", light: "#33491f", reach: 46, k: 0.8 }] }; };
+
+/** The same hills on a larger sheet, drawn anew dot by dot, for things that are printed or shown larger than a page. */
+export const larger = (sheet: Sheet, k: number) => ({ ...sheet, w: Math.round(sheet.w * k), h: Math.round(sheet.h * k), sun: { ...sheet.sun!, x: sheet.sun!.x * k, y: sheet.sun!.y * k, r: sheet.sun!.r * k }, layers: sheet.layers.map((l) => ({ ...l, d: l.d.replace(/-?\d+(?:\.\d+)?/g, (n) => String(Number(n) * k)), reach: l.reach * k })) });
 
 if (process.argv[1]?.endsWith("terraces.ts")) {
   const { CLIMB } = await import("../../web/src/site/home/climb.ts");
