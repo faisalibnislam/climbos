@@ -1,0 +1,26 @@
+/* How the brand page moves. It all plays once, when it comes into view, and stands finished without scripts or where less motion is asked for. */
+/* The logo at the top waits for its player, but never longer than a moment. */
+.brand-hold { animation: brand-hold 1200ms steps(1, end) both; }
+@keyframes brand-hold { from { opacity: 0; } }
+.brand-in { animation: brand-in 900ms var(--ease-out-quint) both; }
+@keyframes brand-in { from { transform: translateY(56px); } }
+/* Steps that rise, one after the other, out of the ground they stand on. */
+.brand-rise { transform-origin: bottom; transition: transform 900ms var(--ease-out-quint) calc(var(--n, 0) * 70ms); }
+[data-seen="no"] .brand-rise { transform: scaleY(0.08); transition: none; }
+/* Things that climb into place. */
+.brand-climb { transition: transform 800ms var(--ease-out-quint) calc(var(--n, 0) * 80ms), opacity 400ms var(--ease) calc(var(--n, 0) * 80ms); }
+[data-seen="no"] .brand-climb { transform: translateY(36px); opacity: 0; transition: none; }
+/* A line that is drawn from left to right. */
+.brand-draw { transform-origin: left; transition: transform 900ms var(--ease-in-out-quart) calc(var(--n, 0) * 140ms); }
+[data-seen="no"] .brand-draw { transform: scaleX(0); transition: none; }
+/* The dots of the trail walk up the steps. */
+.brand-walk { animation: brand-walk 1.6s linear infinite; }
+@keyframes brand-walk { to { stroke-dashoffset: -30.2; } }
+/* The ground behind something that changes. */
+.brand-ground { transition: background-color 420ms var(--ease-out-quint), color 420ms var(--ease-out-quint); }
+/* A row that slides under the thumb and stops at each picture. */
+.brand-row { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 20px; margin-inline: -20px; padding: 4px 20px 14px; scrollbar-width: thin; scrollbar-color: var(--line-3) transparent; overscroll-behavior-x: contain; }
+.brand-row > * { scroll-snap-align: start; flex: none; }
+@media (min-width: 640px) { .brand-row { margin-inline: 0; padding-inline: 2px; scroll-padding-inline: 2px; } }
+@media (max-width: 1023px) { .brand-touch [role="radio"] { min-height: 40px; padding-inline: 14px; } }
+@media (prefers-reduced-motion: reduce) { .brand-hold, .brand-in, .brand-walk { animation: none; } .brand-rise, .brand-climb, .brand-draw, .brand-ground { transition: none; } }
