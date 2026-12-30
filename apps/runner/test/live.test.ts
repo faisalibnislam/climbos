@@ -235,7 +235,7 @@ describe("a prototype played from its share link", () => {
     try {
       await b.open(`${TOOL}/writes`);
       const click = async (y: number) => { const t = Date.now(); await b.click({ x: 60, y }); await b.settle(t); return b.takeEvents().stopped; };
-      expect([await click(320), await click(380), await click(440)]).toEqual([null, "Add a comment", "Submit"]);
+      expect([await click(320), await click(380), await click(440)]).toEqual([null, "Add a comment", "Like it"]);
       expect(web.requests.filter((r) => !/favicon|writes/.test(r.path)).map((r) => `${r.method} ${r.path}`)).toEqual(["POST /load"]);
     } finally { await b.close(); }
   }, 60_000);

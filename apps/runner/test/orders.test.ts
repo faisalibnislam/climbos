@@ -120,6 +120,14 @@ describe("browsing goes on", () => {
     body = `<div id=o></div><a ${T} href="#more" onclick="load()">Prices</a><script>const load=()=>fetch('/api/rows',{method:'POST',body:'{}'}).then(()=>{o.textContent+='row '});load()</script>`; const n = web.requests.length, b = await CloudBrowser.open(engine, "desktop", "none", proxy);
     try { await b.open(`${web.base}/`); expect(since(n)).toEqual(["POST /api/rows"]); await b.click({ x: 100, y: 30 }); await wait(400); expect(since(n)).toEqual(["POST /api/rows", "POST /api/rows"]); expect(await b.text()).toContain("row row"); } finally { await b.close(); }
   }, 30_000);
+  test("a form that a page sends by itself as it opens is sent, and one that a choice from a list sends isn’t", async () => {
+    const auto = `<form id=f action=/sso method=post><input type=hidden name=a value=1></form>`, b = await CloudBrowser.open(engine, "desktop", "none", proxy); body = `${auto}<script>f.submit()</script>`; let n = web.requests.length;
+    try {
+      await b.open(`${web.base}/`); expect(since(n)).toEqual(["POST /sso"]);
+      body = `<form action=/next method=post><select ${T} name=time aria-label="Time" onchange="this.form.submit()"><option>18:00</option><option>19:00</option></select></form>`; await b.open(`${web.base}/`); b.takeEvents(); n = web.requests.length;
+      expect(await b.choose("19:00", { x: 100, y: 30 })).toBe(true); await wait(400); expect([b.takeEvents().stopped, since(n)]).toEqual(["Time", []]);
+    } finally { await b.close(); }
+  }, 30_000);
   test("sockets go on talking", async () => { frames = 0; await pressed(`<button type=button ${T} onclick="s.send('go')">Details</button><script>const s=new WebSocket('ws://127.0.0.1:${(socket.address() as AddressInfo).port}/live')</script>`); expect(frames).toBe(1); }, 30_000);
 });
 
