@@ -12,6 +12,9 @@ export const TURNED_AWAY = "The design tool turned our browser away, as it does 
 export const LINK_CLOSED = "The prototype link didn’t open. Check the link, or upload the screens.";
 export const NOT_DRAWN = "The prototype didn’t appear in time. Start the test again, or upload the screens.";
 
+/** Every sentence for a link that doesn't show its prototype to anyone. */
+export const WALLS: ReadonlySet<string> = new Set([SIGN_IN_WALL, NEEDS_ACCESS, TURNED_AWAY, LINK_CLOSED, NOT_DRAWN]);
+
 /**
  * The most seconds for opening the link, and then for the design to be drawn. It is taken as drawn once the picture has stayed the same for
  * STILL_SECONDS with nothing left to load. One that keeps moving, or is nearly empty, gets all the time there is, since it may be a loading screen.
@@ -140,7 +143,7 @@ const lookAt = (frame: Frame): Promise<Look | null> => within(8, frame.evaluate<
 
 /** What is on screen: the page, and the design apart from the tool around it when that can be told. */
 type Seen = { page: Look; design: Look; frame: Frame; framed: boolean; box: Box; /** On a design tool's own address. */ tool: boolean };
-async function see(b: CloudBrowser, tools: readonly string[]): Promise<Seen | null> {
+export async function see(b: CloudBrowser, tools: readonly string[]): Promise<Seen | null> {
   const main = b.tab.mainFrame(), page = await lookAt(main), { frame, box } = await framesOf(b);
   if (!page) return null;
   const framed = frame !== main, design = framed ? await lookAt(frame) : page, tool = tools.includes(new URL(b.tab.url()).hostname);
@@ -184,7 +187,7 @@ function marks({ grey }: Picture, box: Box): number {
 const FEW = 12;
 
 /** Waits until the design is drawn and still. Null when nothing was drawn in the time there is. `busy` says whether anything is still loading. */
-async function drawn(b: CloudBrowser, seconds: number, tools: readonly string[], busy: () => boolean, signal?: AbortSignal): Promise<Seen | null> {
+export async function drawn(b: CloudBrowser, seconds: number, tools: readonly string[], busy: () => boolean, signal?: AbortSignal): Promise<Seen | null> {
   const start = Date.now();
   let before: Picture | null = null, since = start;
   for (;;) {
@@ -274,6 +277,13 @@ export async function openLive(engine: Engine, device: Device, need: Need, proxy
   } catch (e) { await b.close().catch(() => {}); throw e; }
 }
 
+/** The words of the design. In a tool, only those in the frame with the design. Elsewhere the whole page is the design, with any frame that fills it. */
+export async function wordsOf(b: CloudBrowser, seen: Seen | null): Promise<string> {
+  const frames = !seen ? [] : seen.tool || !seen.framed ? [seen.frame] : [b.tab.mainFrame(), seen.frame];
+  const said = (await Promise.all(frames.map((f) => within(8, f.evaluate<string>(TEXT)).catch(() => "")))).filter((t) => t.trim()).join("\n\n"), all = cutUnits(said, AUDIT_TEXT);
+  // Few words around a tool's canvas are the tool's, not the design's.
+  return all.trim().length < (seen?.tool && seen.design.canvas ? SHORT : NO_TEXT) ? "" : all;
+}
 const NO_WORDS: Check = {
   id: "readableText", area: "creative", weight: 0, title: "Readable text", result: "warning", examples: [],
   detail: "This prototype is drawn as a picture, so climbOS had no text to read. It was judged from what can be seen on the screen.",
@@ -288,13 +298,7 @@ export const liveAuditor = (engine: Engine, proxy: Proxy, kind: Kind, subject: S
   const desktop = await openLive(engine, "desktop", "none", proxy, signal, undefined, limits);
   let phone: CloudBrowser | undefined;
   try {
-    const loadSeconds = await desktop.open(setup.url), homeDesktop = (await desktop.picture()).jpeg, { url, title } = await desktop.state(), seen = await see(desktop, limits.tools ?? TOOL_HOSTS);
-    // In a tool, only the frame with the design. Elsewhere the whole page is the design, with any frame that fills it.
-    const frames = !seen ? [] : seen.tool || !seen.framed ? [seen.frame] : [desktop.tab.mainFrame(), seen.frame];
-    const said = (await Promise.all(frames.map((f) => within(8, f.evaluate<string>(TEXT)).catch(() => "")))).filter((t) => t.trim()).join("\n\n");
-    const all = cutUnits(said, AUDIT_TEXT);
-    // Few words around a tool's canvas are the tool's, not the design's.
-    const text = all.trim().length < (seen?.tool && seen.design.canvas ? SHORT : NO_TEXT) ? "" : all;
+    const loadSeconds = await desktop.open(setup.url), homeDesktop = (await desktop.picture()).jpeg, { url, title } = await desktop.state(), text = await wordsOf(desktop, await see(desktop, limits.tools ?? TOOL_HOSTS));
     phone = await openLive(engine, "phone", "none", proxy, signal, undefined, limits);
     await phone.open(setup.url);
     const homePhone = (await phone.picture()).jpeg;

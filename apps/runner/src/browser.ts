@@ -5,7 +5,7 @@ import { PAGE_PICTURE, pictureSize, SCENE_HOST, SCENE_URL, type Scene } from "@c
 import { webkit, type Browser as Engine, type BrowserContext, type Frame, type Page as Tab, type Request, type Route } from "playwright";
 import sharp from "sharp";
 import { askerOf, chosen, frameOf, type Asker, type Cookies } from "./asker.ts";
-import { shopifyBy, type Badge } from "./badge.ts";
+import { bareBadge, shopifyBy, type Badge } from "./badge.ts";
 import { calm } from "./calm.ts";
 import { Ears, LISTENS } from "./heard.ts";
 import { cookiesFrom, NoRoom, TooLarge, type Proxy, type Sent } from "./net.ts";
@@ -80,7 +80,7 @@ export class Shared {
 export const COPY_HEADERS: Record<string, string> = { "cache-control": "no-store", "content-security-policy": "default-src 'none'; script-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'", "referrer-policy": "no-referrer", "x-dns-prefetch-control": "off", "x-content-type-options": "nosniff" };
 export const SCENE_HEADERS: Record<string, string> = { "cache-control": "no-store", "content-security-policy": "script-src 'none'; object-src 'none'; base-uri 'none'" };
 
-/** Asked before the page goes anywhere, in a battle: true when that address belongs to another website, which is then opened apart, by its own rules. */
+/** Asked before the page goes anywhere, in a battle: true when that address belongs to another website, which is then opened apart, by its own rules. The guide of a walk and a look at a menu have one too: there it is an address that isn't opened at all. */
 export type Border = (url: string) => boolean;
 /** What says which pages of a website may be opened. */
 type Rules = Pick<Manners, "may">;
@@ -217,6 +217,8 @@ export class CloudBrowser implements Browser {
   private came = { first: 0, files: new Map<string, { size: number; packed: boolean }>(), bytes: 0, twice: 0 };
   /** In a battle, the page was on its way to another website. This one stays as it is until whoever has the browser moves on. */
   away = false;
+  /** A request that would have sent something was kept here since anyone asked. */
+  private held = false;
   /** The last page that stood on the screen. On the way to another website a redirect of this one can come after it. */
   stood = "";
   private readonly ears: Ears;
@@ -251,6 +253,8 @@ export class CloudBrowser implements Browser {
       if (manners && !scene) await context.route("**/*", async (route) => { if (browser) await browser.politely(route, manners).catch(() => {}); else await route.abort("blockedbyclient"); });
       // Only the site's own addresses come by here, so everything else loads as it always does.
       else if (badge && !scene) await context.route(badge.covers, async (route) => { if (browser) await browser.carry(route, badge).catch(() => route.abort("failed").catch(() => {})); else await route.abort("blockedbyclient"); });
+      // Added last, so it is asked first.
+      if (border && !manners && !scene) await context.route("**/*", async (route) => { if (browser) await browser.stay(route).catch(() => route.abort("failed").catch(() => {})); else await route.abort("blockedbyclient"); });
       const tab = await context.newPage();
       browser = new CloudBrowser(device, need, context, tab, proxy, scene, blocked, tools, border, badge);
       browser.listen();
@@ -280,6 +284,24 @@ export class CloudBrowser implements Browser {
     const who = this.asker(r, main ? "page" : "inside"), turn = await this.takes(route, main ? "page" : "inside");
     // Until the browser has it, it counts as held here.
     if (turn) try { await this.fetched(route, manners, turn, main, show, who); } finally { turn.over(); }
+  }
+  /**
+   * Keeps a page inside its border where no robots.txt is asked: nothing is asked of an address behind it, also when the site's own server sends the visit there, in a window of its own or not.
+   * And made-up details stay here, whatever a page does to the guard inside it.
+   */
+  private async stay(route: Route) {
+    const r = route.request(), nav = r.isNavigationRequest(), frame = (() => { try { return r.frame(); } catch { return null; } })(), main = frame === this.tab.mainFrame();
+    if (this.leaves(r)) return await route.abort("aborted");
+    if (this.typed.length && this.tells(r)) { this.held = true; return await route.abort("blockedbyclient"); }
+    if (nav && frame?.page() !== this.tab) return await route.abort("blockedbyclient");
+    // The browser itself would follow wherever a server sends it on, and say so only afterwards.
+    if (nav && main && !this.badge?.covers.test(r.url())) return await this.carry(route, bareBadge(r.url()));
+    await route.fallback();
+  }
+  /** Whether a request carries something that was typed, in its address or in what it sends. */
+  private tells(r: Request): boolean {
+    const sent = `${r.url()} ${r.postDataBuffer()?.toString("utf8") ?? ""}`, plain = (() => { try { return decodeURIComponent(sent.replace(/\+/g, " ")); } catch { return sent; } })();
+    return this.typed.some((t) => sent.includes(t) || plain.includes(t) || sent.includes(JSON.stringify(t).slice(1, -1)) || sent.includes(encodeURIComponent(t)));
   }
   /** Leave to read this. Null when there is none, and then the request is dealt with here. */
   private async takes(route: Route, what: What): Promise<Turn | null> {
@@ -430,6 +452,7 @@ export class CloudBrowser implements Browser {
 
   private received(kind: string, label: string) {
     if (kind === "stopped" && this.stopped.length < 50) this.stopped.push(cutUnits(label, 120) || "Submit");
+    if (kind === "blockedRequest" && !READS.has(label.toUpperCase())) this.held = true;
     if (kind === "sound" && (label === "on" || label === "off")) this.sound = label;
     if (kind === "error" && this.errors.length < 50) this.errors.push(cutUnits(label, 200));
   }
@@ -582,11 +605,15 @@ export class CloudBrowser implements Browser {
   private async act(work: () => Promise<unknown>) { try { await Promise.race([work(), wait(8000)]); } catch (e) { if (this.closed) throw e; } }
   options = async (p: Point) => (await this.run<{ options: string[] }>(s.probe, this.at(p)))?.options ?? [];
   async hover(p: Point) { const q = this.at(p); await this.act(() => this.tab.mouse.move(q.x, q.y)); await wait(120); }
-  async click(p: Point) {
+  /** Where a press meant for this point of the last picture lands: on what was there, wherever it has moved since. */
+  async aim(p: Point): Promise<Point> {
     const q = this.at(p), moved = await this.run<Point | null>(MOVED, q);
     // The page answers this, so it counts only as a place on the screen.
     const screen = viewport(this.device), at = moved && Number.isFinite(moved.x) && Number.isFinite(moved.y) ? { x: moved.x * this.zoom, y: moved.y * this.zoom } : null;
-    if (at && at.x >= 0 && at.y >= 0 && at.x < screen.width && at.y < screen.height) p = at;
+    return at && at.x >= 0 && at.y >= 0 && at.x < screen.width && at.y < screen.height ? at : p;
+  }
+  async click(p: Point) {
+    p = await this.aim(p);
     await this.hover(p);
     const from = pageOf(this.tab.url()), to = await this.run<string | null>(LEADS, this.at(p));
     this.leads = typeof to === "string" && pageOf(to) !== from ? { from, until: Date.now() + LATE } : null;
@@ -688,6 +715,8 @@ export class CloudBrowser implements Browser {
     this.stopped = []; this.dialog = null; this.loadError = null;
     return events;
   }
+  /** Whether something was kept from being sent since the last time, though no final button was pressed. */
+  takeHeld() { const { held } = this; this.held = false; return held; }
   /** Brings the page as far down as it was, for a buyer who comes back to it. */
   async downTo(y: number) { await this.run("window.scrollTo({ top: y, behavior: 'instant' }); return true;", { y }); await wait(200); }
   /** What the website keeps in this browser: its cookies and storage, for a buyer who comes back to it. Null when that couldn't be read. */

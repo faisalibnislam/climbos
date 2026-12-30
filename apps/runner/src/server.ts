@@ -1,13 +1,14 @@
 // The runner: plays cloud tests, passes the Mac app's requests on to Claude, and prints reports as PDF.
 import { createHash, timingSafeEqual } from "node:crypto";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
-import { cloud } from "@climbos/cloud/client";
+import { cloud, CloudError } from "@climbos/cloud/client";
 import { Bad, broke, charged, line, parse, payerOf, TOO_LARGE, wentWrong } from "@climbos/cloud/host/gate";
+import { ClaudeError, type Brain, type WalkAsk } from "@climbos/engine";
 import { carryOn, reportError, startErrors } from "@climbos/errors/node";
 import { chromium } from "playwright";
 import { browserEnv, Shared } from "./browser.ts";
 import { Crew } from "./crew.ts";
-import { send, type Gateway } from "./gateway.ts";
+import { send, type Gateway, type Payer } from "./gateway.ts";
 import { LookError, Looks, type Also, type Reader } from "./look.ts";
 import { startProxy, type Reach } from "./net.ts";
 import { doors, LOOKS, stoodStill } from "./doors.ts";
@@ -73,10 +74,23 @@ async function slowly(res: ServerResponse, beat: number, work: Promise<unknown>)
   const timer = setInterval(() => { if (!res.headersSent) res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }); res.write(" "); }, beat);
   res.on("close", () => clearInterval(timer));
   try { const value = await work; clearInterval(timer); if (res.headersSent) res.end(JSON.stringify(value)); else json(res, 200, value); }
-  catch (e) { clearInterval(timer); if (!res.headersSent) throw e; if (!(e instanceof LookError)) console.error("look", e instanceof Error ? e.message : e); res.end(JSON.stringify({ error: e instanceof LookError ? { code: e.code, message: e.message } : { code: "server", message: "climbOS had a problem. Try again in a minute." } })); }
+  catch (e) { clearInterval(timer); if (!res.headersSent) throw e; const known = e instanceof LookError || e instanceof Bad; if (!known) console.error("look", e instanceof Error ? e.message : e); res.end(JSON.stringify({ error: known ? { code: e.code, message: e.message } : { code: "server", message: "climbOS had a problem. Try again in a minute." } })); }
 }
 
-export function serve(g: Gateway, worker: { readonly busy: number } | null, secret: string, port: number, windows: Windows | null = null, sleep: { rest: Rest; /** What the cloud signs its wake-up calls with. */ secret: string } | null = null, /** Reads pages for the marketing critics, briefs and Search check. */ looks: PageReader | null = null, beat = BEAT): Promise<http.Server> {
+/** The longest task a guide is given, in letters. */
+const MOST_TASK = 500;
+/** What a walk is asked for, and who pays for its guide: the same as with /v1/messages, though in the body, since the header says there that it is the web server. The web server has checked the person and the address, and this only that it can be read. */
+function walkOf(raw: string): { ask: WalkAsk; by: Payer } {
+  let a: Partial<Record<keyof WalkAsk | "by", unknown>> | null;
+  try { a = JSON.parse(raw) as typeof a; } catch { throw new Bad(400, "invalid", "That request can’t be read."); }
+  const task = typeof a?.task === "string" ? a.task.toWellFormed().trim() : "";
+  if (!a || (a.device !== "desktop" && a.device !== "phone")) throw new Bad(400, "invalid", "That request can’t be read.");
+  if (!task || task.length > MOST_TASK) throw new Bad(400, "invalid", task ? `Keep the task under ${MOST_TASK} characters.` : "Say what the walk should do.");
+  const { token, act } = (a.by && typeof a.by === "object" ? a.by : {}) as { token?: unknown; act?: unknown }, team = typeof a.team === "string" ? a.team.slice(0, 200) : "";
+  const { by } = payerOf((name) => (name === "authorization" ? (typeof token === "string" ? `Bearer ${token}` : null) : name === "x-climbos-team" ? team : name === "x-climbos-act" && act ? encodeURIComponent(JSON.stringify(act).toWellFormed()) : null));
+  return { by, ask: { url: String(a.url ?? ""), task, device: a.device, ...(team ? { team } : {}), ...(typeof a.model === "string" ? { model: a.model.slice(0, 80) } : {}) } };
+}
+export function serve(g: Gateway, worker: { readonly busy: number } | null, secret: string, port: number, windows: Windows | null = null, sleep: { rest: Rest; /** What the cloud signs its wake-up calls with. */ secret: string } | null = null, /** Reads pages for the marketing critics, briefs, Search check and the Design council, and walks through them for the last. */ looks: PageReader | null = null, beat = BEAT): Promise<http.Server> {
   const ours = (req: IncomingMessage, by = secret) => { if (!same(/^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1] ?? "", by)) throw new Bad(401, "forbidden", "No."); };
   /** Sign-in windows, driven by the web server for the person it has checked. `owner` ties a window to that person. */
   const window = async (req: IncomingMessage, res: ServerResponse, w: Windows) => {
@@ -111,13 +125,29 @@ export function serve(g: Gateway, worker: { readonly busy: number } | null, secr
       if (req.method === "POST" && path === "/window" && windows) { ours(req); return await window(req, res, windows); }
       if (req.method === "POST" && (path === "/look" || path === "/site") && looks) {
         ours(req);
-        let ask: { url?: unknown; /** Words of this many pages of the website, in place of one look at this one. */ pages?: unknown; /** Other pages to read beside it, or alone when there is no page of one's own. */ also?: unknown; /** Whose read it is: one at a time for each, and their key for their own website goes along. The web server has checked that they are in it. An older one doesn't say. */ team?: unknown; /** Only whether the page lets climbOS in. */ enters?: unknown } | null;
+        let ask: { url?: unknown; /** Words of this many pages of the website, in place of one look at this one. */ pages?: unknown; /** Other pages to read beside it, or alone when there is no page of one's own. */ also?: unknown; /** Whose read it is: one at a time for each, and their key for their own website goes along. The web server has checked that they are in it. An older one doesn't say. */ team?: unknown; /** Only whether the page lets climbOS in. */ enters?: unknown; /** For the Design council: the open menu too, and with every picture its size and what stands on it. */ council?: unknown; /** With `council`: the address is a prototype's link, to be opened on this device alone. */ prototype?: unknown; device?: unknown } | null;
         try { ask = JSON.parse(await read(req, 30_000)) as typeof ask; } catch (e) { if (e instanceof Bad) throw e; throw new Bad(400, "invalid", "That request can’t be read."); }
-        const of: Reader = typeof ask?.team === "string" ? { team: ask.team.slice(0, 200) } : {};
+        const of: Reader = { ...(typeof ask?.team === "string" ? { team: ask.team.slice(0, 200) } : {}), ...(path === "/look" && ask?.council === true ? { council: true as const } : {}) };
         // An address of its own: a runner that doesn't know this check says so, in place of doing something else.
         if (path === "/site") return await slowly(res, beat, looks.check(String(ask?.url ?? ""), of));
+        if (of.council && ask?.prototype === true) {
+          if (ask.device !== "desktop" && ask.device !== "phone") throw new Bad(400, "invalid", "That request can’t be read.");
+          return await slowly(res, beat, looks.prototype(String(ask.url ?? ""), ask.device, of));
+        }
         const url = String(ask?.url ?? ""), most = Math.floor(Number(ask?.pages)), also = Array.isArray(ask?.also) ? ask.also.map((x: { url?: unknown; rival?: unknown } | null): Also => ({ url: String(x?.url ?? ""), rival: x?.rival === true })) : [];
         return await slowly(res, beat, ask?.enters === true ? looks.enters(url, of) : most > 0 ? looks.site(url, most, of).then((pages) => ({ pages })) : also.length ? looks.pages(ask?.url === undefined ? null : url, also, of) : looks.page(url, of));
+      }
+      if (req.method === "POST" && path === "/walk" && looks) {
+        ours(req);
+        // Who pays stays here. The process that walks isn't told.
+        const { ask, by } = walkOf(await read(req, 30_000)), gone = new AbortController();
+        const brain: Brain = { async send(request, signal) { const { reader, charge } = await send(g, request, by, null, signal); return { ...reader.reply, ...(charge ? { cost: charge.charged / 1e6 } : {}) }; } };
+        res.on("close", () => { if (!res.writableEnded) gone.abort(new Error("Whoever asked has gone.")); });
+        return await slowly(res, beat, looks.walk(ask, ask.team ? { team: ask.team } : {}, brain, gone.signal).catch((e: unknown) => {
+          if (!(e instanceof ClaudeError || e instanceof CloudError)) throw e;
+          const { status, error } = wentWrong(e);
+          throw new Bad(status, error.code, error.message);
+        }));
       }
       throw new Bad(404, "not_found", "Nothing here.");
     })().catch((e: unknown) => {
