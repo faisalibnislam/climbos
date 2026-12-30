@@ -8,7 +8,7 @@ export function CouncilWho() {
   const profile = useProfile();
   return (
     <>
-      <PageHeader title="Council" subtitle="Ten simulated designers, three to ten for each review" />
+      <PageHeader title="Council" subtitle="Ten simulated designers to choose from" />
       <Scroll>
         <ul aria-label="Members" className="grid gap-3 @min-[700px]/page:grid-cols-2">
           {MEMBERS.map((m) => <li key={m.id} className="grid"><button type="button" aria-label={`${m.name}, ${m.title}`} aria-describedby={`lens-${m.id}`} onClick={() => profile.open(m.id)} className="flex items-start gap-4 rounded-card border border-line-2 bg-surface p-4 text-left hover:bg-surface-2">
