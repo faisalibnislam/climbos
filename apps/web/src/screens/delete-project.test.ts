@@ -16,6 +16,7 @@ test("says that a watch of the website ends", () => {
   expect(deleteText(["a.example", "b.example"], 2, [site("a.example", true), site("b.example", false)])).toContain("Their competitor watches and any schedules are turned off.");
   expect(deleteText(["b.example"], 1, [site("a.example", true), site("b.example", false)])).toContain("Its schedules are turned off.");
 });
+test("names what the Design council loses with it, beside the critics or alone", () => { expect(deleteText(["a.example"], 1, [], ["critics", "council"])).toContain("Its reviews by the marketing critics and the Design council and its business brief are deleted too."); expect(deleteText(["a.example"], 1, [], ["council"])).toContain("Its reviews by the Design council are deleted too."); });
 test("names what Marketing critics loses with it, for a team that has it", () => {
   expect(deleteText(["a.example"], 1, [], ["critics"])).toContain("Its reviews by the marketing critics and its business brief are deleted too. It can’t"); expect(deleteText(["a.example"], 1, [])).not.toContain("critics"); expect(deleteText(["a.example"], 1, [], ["voice"])).toContain("So is what Customer voice made for it.");
 });

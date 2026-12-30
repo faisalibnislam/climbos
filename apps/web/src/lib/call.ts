@@ -1,7 +1,7 @@
 "use client";
 // Talks to this site's own server, keeps answers for a moment, and asks who is there when a change needs to be sure.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { WithCouncil as Calls } from "./council-calls";
+import type { Calls } from "@/server/actions";
 
 export class Problem extends Error { constructor(readonly code: string, message: string) { super(message); } }
 export type Fn = keyof Calls;

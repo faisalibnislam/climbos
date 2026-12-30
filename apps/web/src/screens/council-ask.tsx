@@ -2,7 +2,7 @@
 // The Design council, talking to one member afterwards: what was asked and answered, and a sheet to ask more from anywhere on the page.
 import { memberShort, type MemberId } from "@climbos/engine/council-parts";
 import { MOST_ASKED_CRITIC, MOST_QUESTIONS } from "@climbos/engine/review-parts";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { about, when } from "@/lib/format";
 import { Button, IconButton, Notice, Sheet, TextArea, Waiting } from "@/ui/kit";
@@ -23,12 +23,11 @@ export function Asked({ r, member }: { r: StoredCouncil; member: MemberId }) {
   </li>; })}</ul>;
 }
 export function AskMember({ r, asking, onAsking, onClose }: { r: StoredCouncil; asking: Asking; onAsking: (a: Asking) => void; onClose: () => void }) {
-  const { team } = useApp(), { member, point } = asking, name = memberShort(member), [question, setQuestion] = useState(""), id = useRef<string | null>(null), { busy, error, setError, act } = useAct(), full = r.questions.length >= MOST_QUESTIONS, over = question.trim().length > MOST_ASKED_CRITIC, { data: cost } = useData("council.askCost", full ? null : { team, uuid: r.uuid }), on = titleOf(r, member, point);
+  const { team } = useApp(), { member, point } = asking, name = memberShort(member), [question, setQuestion] = useState(""), { busy, error, setError, act } = useAct(), full = r.questions.length >= MOST_QUESTIONS, over = question.trim().length > MOST_ASKED_CRITIC, { data: cost } = useData("council.askCost", full ? null : { team, uuid: r.uuid }), on = titleOf(r, member, point);
   const send = () => { if (!question.trim() || over || busy || full) return; void act(async () => {
-    // The same number until it is answered, so that pressing again after a failure isn't a second question.
-    id.current ??= crypto.randomUUID();
-    try { await call("council.ask", { team, uuid: r.uuid, id: id.current, member, question: question.trim(), ...(point ? { point } : {}) }); } finally { refresh("council.get", "credits.balance"); }
-    id.current = null; setQuestion(""); onAsking({ member, point: 0 });
+    // The server knows the same question again, so pressing twice asks and costs once.
+    try { await call("council.ask", { team, uuid: r.uuid, member, question: question.trim(), ...(point ? { point } : {}) }); } finally { refresh("council.get", "credits.balance"); }
+    setQuestion(""); onAsking({ member, point: 0 });
   }); };
   return (
     <Sheet open title={`Ask ${name}`} width="max-w-[600px]" onClose={onClose} onSubmit={send} footer={<><Button onClick={onClose}>Close</Button><Button kind="primary" type="submit" disabled={busy || over || full || !question.trim()}>{busy ? "Asking…" : "Send question"}</Button></>}>
@@ -37,7 +36,7 @@ export function AskMember({ r, asking, onAsking, onClose }: { r: StoredCouncil; 
         <Asked r={r} member={member} />
         {full ? <Notice tone="amber" text={`This review has had its ${MOST_QUESTIONS} questions. Review it again to go on.`} /> : <div className="flex flex-col gap-2">
           {on && <p className="flex items-center gap-1 text-fg-2"><span className="min-w-0 text-pretty">About “{on}”</span><IconButton name="xmark" kind="ghost" title="Ask about everything they said" className="!size-7" onClick={() => onAsking({ member, point: 0 })} /></p>}
-          <TextArea label={`Question to ${name}`} rows={3} autoFocus className="field-sizing-content min-h-20" placeholder={point ? "What would that look like here?" : "What would you try first?"} value={question} aria-invalid={over || undefined} disabled={busy} onChange={(t) => { setError(null); id.current = null; setQuestion(t); }} onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }} />
+          <TextArea label={`Question to ${name}`} rows={3} autoFocus className="field-sizing-content min-h-20" placeholder={point ? "What would that look like here?" : "What would you try first?"} value={question} aria-invalid={over || undefined} disabled={busy} onChange={(t) => { setError(null); setQuestion(t); }} onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }} />
           <div className="flex items-start justify-between gap-3"><p className="text-meta text-fg-2">{cost ? `Takes ${about(cost.credits / 100)}. ` : "Working out the cost. "}Links and PDFs don’t show questions.</p>{question.length > MOST_ASKED_CRITIC * 0.8 && <Count n={question.trim().length} of={MOST_ASKED_CRITIC} over={over} />}</div>
           {busy && <Waiting text={`${name} is answering`} />}{error && <Notice text={error} />}
         </div>}

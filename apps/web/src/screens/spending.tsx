@@ -18,7 +18,7 @@ const TYPES = ["all", "test", "visitors", "questions", "translate", "assistant",
 type Type = (typeof TYPES)[number];
 const TYPE_NAME: Record<Type, string> = { all: "Everything", test: "Tests", visitors: "People", questions: "Questions to people", translate: "Translations", assistant: "Assistant", search: "Searches", rewrite: "Subject lines, headlines and post text", results: "Results pages", critics: "Marketing critics", council: "Design council", voice: "Customer voice", copy: "Copy desk", searchCheck: "Search check", credit: "Credits added" };
 /** The cloud can know a kind before this page does, so each lookup has a fallback. */
-const ICON: Record<Kind, IconName> = { test: "globe", visitors: "users", questions: "message-question", translate: "language", assistant: "sparkles", search: "magnifying-glass", rewrite: "pen", results: "file-lines", critics: "bullhorn", council: "eye", voice: DESK_WORDS.voice.icon, copy: DESK_WORDS.copy.icon, searchCheck: DESK_WORDS.search.icon, credit: "circle-dollar" };
+const ICON: Record<Kind, IconName> = { test: "globe", visitors: "users", questions: "message-question", translate: "language", assistant: "sparkles", search: "magnifying-glass", rewrite: "pen", results: "file-lines", critics: "bullhorn", council: "pen-ruler", voice: DESK_WORDS.voice.icon, copy: DESK_WORDS.copy.icon, searchCheck: DESK_WORDS.search.icon, credit: "circle-dollar" };
 
 const DAY = 86_400_000;
 /** Midnight tonight, so the range stays the same while the page is open. */

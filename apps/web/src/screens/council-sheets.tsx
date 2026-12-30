@@ -5,6 +5,7 @@ import { REVIEW_PICTURES } from "@climbos/engine/review-parts";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { call, Problem, refresh, useAct, useData } from "@/lib/call";
+import { councilDraft, councilDraftOf } from "@/lib/council-draft";
 import { about, plural } from "@/lib/format";
 import { addPictures, removePicture, retryPicture, type Pic } from "@/lib/review-pictures";
 import { FileDrop } from "@/ui/file-drop";
@@ -37,22 +38,23 @@ export function FixSheet({ r, refs, onClose }: { r: StoredCouncil; refs: string[
 
 /** The same thing once more, after changes. A review of pictures needs the new ones; everything else is opened again. */
 export function NextSheet({ r, onClose }: { r: StoredCouncil; onClose: () => void }) {
-  const { team } = useApp(), router = useRouter(), { busy, error, act } = useAct(), id = useRef(crypto.randomUUID()), [pics, setPics] = useState<Pic[]>([]), shown = r.ask.kind === "pictures", ready = pics.flatMap((p) => p.id ?? []), going = pics.filter((p) => !p.refused), waits = shown && (!ready.length || ready.length < going.length);
-  const ask: CouncilAsk = r.ask.kind === "pictures" ? { ...r.ask, count: Math.max(1, going.length) } : r.ask, { data: cost } = useData("council.cost", { team, ask, members: r.members }), no = Object.values(r.marks).filter((m) => m.as === "no").length, points = numberedPoints(r).length - no;
-  const what = { page: "climbOS opens the page again.", flow: "The guide does the task again.", prototype: "climbOS opens the prototype again.", pictures: "" }[r.ask.kind];
+  const { team, me } = useApp(), router = useRouter(), { busy, error, act } = useAct(), id = useRef(crypto.randomUUID()), [pics, setPics] = useState<Pic[]>([]), { data: n, error: lost } = useData("council.next", { team, uuid: r.uuid }), shown = n?.ask.kind === "pictures", ready = pics.flatMap((p) => p.id ?? []), going = pics.filter((p) => !p.refused), waits = !n || (shown && (!ready.length || ready.length < going.length));
+  const ask: CouncilAsk | null = n ? (n.ask.kind === "pictures" ? { ...n.ask, count: Math.max(1, going.length) } : n.ask) : null, { data: cost } = useData("council.cost", ask && n ? { team, ask, members: n.members, follows: true } : null);
+  const start = () => act(async () => { const made = await call("council.start", { team, uuid: id.current, ask, members: n!.members, follows: n!.follows, title: n!.title, ...(n!.host && !("url" in ask! && ask.kind !== "prototype") ? { host: n!.host } : {}), ...(shown ? { pictures: ready } : {}) }); refresh("council.list"); router.push(councilHref(made.uuid)); onClose(); });
+  const change = () => { councilDraft.of(me.id, team); councilDraft.change(() => councilDraftOf(n!.ask, n!.members, n!.host, { uuid: r.uuid, title: r.title, date: r.createdAt })); router.push("/app/council/new"); };
   return (
-    <Sheet open title="Review again" width="max-w-[560px]" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={busy || waits} onClick={() => void act(async () => { const made = await call("council.next", { team, uuid: r.uuid, next: id.current, ...(shown ? { pictures: ready } : {}) }); refresh("council.list"); router.push(councilHref(made.uuid)); onClose(); })}>{busy ? "Starting…" : "Start"}</Button></>}>
-      <div className="flex flex-col gap-4">
-        <p className="text-pretty">{what} {points > 0 ? `The same members look at the ${plural(points, "point")} of this review first and say what became of them. Then each may add two new ones at most.` : "The same members look at it once more."}{no > 0 && ` What you marked “Not for us” isn’t raised again.`}</p>
+    <Sheet open title="Review again" width="max-w-[560px]" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={busy || waits} onClick={() => void start()}>{busy ? "Starting…" : "Start"}</Button></>}>
+      {!n ? lost ? <Notice text={lost.message} /> : <Waiting text="Looking up what was reviewed" /> : <div className="flex flex-col gap-4">
+        <p className="text-pretty">{{ page: "climbOS opens the page again. ", flow: "The guide does the task again. ", prototype: "climbOS opens the prototype again. ", pictures: "" }[n.ask.kind]}{n.points.length ? `The same members look at the ${plural(n.points.length, "point")} of this review first and say what became of them. Then each may add two new ones at most.` : "The same members look at it once more."}{n.closed > 0 && " What you marked “Not for us” isn’t raised again."}</p>
         {shown && <div className="flex flex-col gap-2"><h3 className="font-medium">Add the new pictures</h3><FileDrop label="New pictures" accept={REVIEW_PICTURES} limits={`Up to ${COUNCIL_MOST.pictures} pictures. PNG, JPEG or WebP, 10 MB each`} files={pics.map((p) => ({ key: p.key, name: p.name, mime: p.mime, size: p.size, progress: p.progress, done: Boolean(p.id), looking: p.looking, error: p.error, retry: Boolean(p.error && !p.refused) }))} onAdd={(files) => addPictures(team, files, pics, setPics, COUNCIL_MOST.pictures)} onRemove={(key) => removePicture(key, setPics)} onRetry={(key) => retryPicture(team, key, setPics)} /></div>}
-        <p className="text-fg-2">{cost ? `It takes ${about(cost.credits / 100)} and ${minutesSaid(cost.seconds).replace("About", "about")}.` : "Working out the cost"}</p>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2"><p className="text-fg-2">{cost ? `It takes ${about(cost.credits / 100)} and ${minutesSaid(cost.seconds).replace("About", "about")}.` : "Working out the cost"}</p><Button size="small" kind="ghost" disabled={busy} onClick={change}>Change something first</Button></div>
         {busy && <Waiting text="Starting the review" />}{error && <Notice text={error} />}
-      </div>
+      </div>}
     </Sheet>
   );
 }
 
 export function ShareCouncil({ r, onClose }: { r: StoredCouncil; onClose: () => void }) {
   const { team } = useApp(), { busy, error, act } = useAct();
-  return <ShareSheet what="review" of={{ kind: "review", id: r.uuid }} sees="They see the whole review with its pictures. Marks, notes, owners, questions, the cost and your team stay out." share={r.share} busy={busy} error={error} onClose={onClose} turn={(on) => void act(async () => { await call("council.share", { team, uuid: r.uuid, on }); refresh("council.get"); })} note={r.ask.background ? "Your business brief isn’t shown, but the council read it and may mention what it says." : null} />;
+  return <ShareSheet what="review" of={{ kind: "council", id: r.uuid }} sees="They see the whole review with its pictures. Marks, notes, owners, comments, questions, the cost and your team stay out." share={r.share} busy={busy} error={error} onClose={onClose} turn={(on) => void act(async () => { await call("council.share", { team, uuid: r.uuid, on }); refresh("council.get"); })} note={r.ask.background ? "Your business brief isn’t shown, but the council read it and may mention what it says." : null} />;
 }

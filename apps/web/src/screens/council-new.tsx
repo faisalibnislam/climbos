@@ -1,14 +1,14 @@
 "use client";
 // The Design council, New review: what they look at, who sits, and the check before it starts. The same frame as New test.
-import { hostOf, isPrivate, shortAddress, webAddress } from "@climbos/engine";
-import { briefTold, type Brief } from "@climbos/engine/brief-parts";
+import { hostOf, isPrivate, samePlace, shortAddress, webAddress } from "@climbos/engine";
+import type { Brief } from "@climbos/engine/brief-parts";
 import { COUNCIL_MOST, LEAST_MEMBERS, memberOf, MOST_MEMBERS, suggestMembers, type CouncilAsk } from "@climbos/engine/council-parts";
 import { REVIEW_PICTURES } from "@climbos/engine/review-parts";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { call, refresh, useAct, useData } from "@/lib/call";
 import { addToCouncil, blankCouncil, councilDraft, councilPictures, useCouncilDraft, type CouncilDraft, type PicturesOf } from "@/lib/council-draft";
-import { About, about, plural } from "@/lib/format";
+import { About, about, plural, when } from "@/lib/format";
 import { removePicture, retryPicture } from "@/lib/review-pictures";
 import { FileDrop } from "@/ui/file-drop";
 import { Button, Card, Empty, Field, Icon, Notice, Row, Segmented, Switch, TextArea, Tiles, Waiting } from "@/ui/kit";
@@ -37,9 +37,9 @@ export function fitted(text: string, most: number): string {
 const whole = (typed: string) => webAddress(typed) ?? typed.trim(), written = (all: readonly string[]) => all.map((x) => x.trim()).filter(Boolean), ready = (d: CouncilDraft) => d.pictures.flatMap((p) => p.id ?? []);
 /** The website that is looked at, as far as one was typed. A prototype stands on somebody else's. */
 const ownHost = (d: CouncilDraft) => { const url = d.kind === "page" || d.kind === "flow" ? webAddress(d.url) : null; return url && hostOf(url); };
-type Told = { who: string; task: string; background: string };
+type Told = { who: string; task: string };
 function askOf(d: CouncilDraft, told: Told): CouncilAsk {
-  const rivals = written(d.rivals).map(whole), does = d.does.trim(), same = { about: { who: (d.who ?? told.who).trim(), task: d.kind === "flow" ? does : (d.task ?? told.task).trim() }, freedom: d.freedom, ...(rivals.length ? { rivals } : {}), ...(d.brief && told.background ? { background: told.background } : {}), ...(d.draft ? { draft: true } : {}) };
+  const rivals = written(d.rivals).map(whole), does = d.does.trim(), same = { about: { who: (d.who ?? told.who).trim(), task: d.kind === "flow" ? does : (d.task ?? told.task).trim() }, freedom: d.freedom, ...(rivals.length ? { rivals } : {}), /* Left out, the project’s brief goes along; empty, none does. */ ...(d.brief ? {} : { background: "" }), ...(d.draft ? { draft: true } : {}) };
   switch (d.kind) {
     case "page": return { kind: "page", url: whole(d.url), ...same };
     case "flow": return { kind: "flow", url: whole(d.url), task: does, ...same };
@@ -47,6 +47,8 @@ function askOf(d: CouncilDraft, told: Told): CouncilAsk {
     case "prototype": return { kind: "prototype", url: whole(d.prototype), device: d.device, ...same };
   }
 }
+/** The review it is held against, unless the form has become about something else: another kind or another address can’t be compared. */
+const followed = (d: CouncilDraft, ask: CouncilAsk) => (d.follows && d.follows.kind === d.kind && (!("url" in ask) || samePlace(ask.url) === samePlace(d.follows.url ?? "")) ? d.follows : null);
 const wrongRival = (typed: string, own: string | null): string | null => { const url = webAddress(typed); return !typed.trim() ? null : !url ? `“${typed.trim().slice(0, 60)}” isn’t a web address` : isPrivate(url) ? "Only pages open to the internet can be read" : own && hostOf(url) === own ? `${own} is your own website` : null; };
 const address = (typed: string, missing: string) => { const url = webAddress(typed); return !typed.trim() ? missing : !url ? "That isn’t a web address" : isPrivate(url) ? "Only pages open to the internet can be read" : null; };
 /** What the first step still lacks, or null. */
@@ -73,10 +75,10 @@ function CouncilForm() {
   const { team, me } = useApp(), router = useRouter(), step = stepOf(useSearchParams().get("step")), d = useCouncilDraft(me.id, team), [asked, setAsked] = useState(false), [more, setMore] = useState(false), { busy, error, setError, act } = useAct(), box = useRef<HTMLDivElement>(null);
   const set = (part: Partial<CouncilDraft>) => { setError(null); councilDraft.change((now) => ({ ...now, uuid: null, ...part })); }, site = d.kind === "page" || d.kind === "flow";
   const { projects, place, home, homeName } = usePlace(d.project, site ? d.url : undefined), { data: known } = useData("briefs.get", home ? { team, host: home } : null), brief = known?.brief as Brief | undefined;
-  const told: Told = useMemo(() => ({ who: d.brief ? fitted(brief?.for?.text ?? "", COUNCIL_MOST.who) : "", task: d.brief ? fitted(brief?.goal?.text ?? "", COUNCIL_MOST.task) : "", background: briefTold(brief ?? {}) }), [brief, d.brief]);
-  const ask = useMemo(() => askOf(d, told), [d, told]), usual = suggestMembers(ask), members = d.members ?? usual, missing = lacks(d, ask), few = members.length < LEAST_MEMBERS;
+  const told: Told = useMemo(() => ({ who: d.brief ? fitted(brief?.for?.text ?? "", COUNCIL_MOST.who) : "", task: d.brief ? fitted(brief?.goal?.text ?? "", COUNCIL_MOST.task) : ""}), [brief, d.brief]);
+  const ask = useMemo(() => askOf(d, told), [d, told]), after = followed(d, ask), usual = suggestMembers(ask), members = d.members ?? usual, missing = lacks(d, ask), few = members.length < LEAST_MEMBERS;
   // The price is asked for once the typing has stopped, and the last one stands until the next is here.
-  const wanted = useSettled(missing || few ? null : JSON.stringify({ ask, members })), { data: cost } = useData("council.cost", wanted ? { team, ...(JSON.parse(wanted) as { ask: CouncilAsk; members: typeof members }) } : null), [last, setLast] = useState(cost), price = missing || few ? undefined : cost ?? last;
+  const wanted = useSettled(missing || few ? null : JSON.stringify({ ask, members })), { data: cost } = useData("council.cost", wanted ? { team, ...(JSON.parse(wanted) as { ask: CouncilAsk; members: typeof members }), ...(after ? { follows: true } : {}) } : null), [last, setLast] = useState(cost), price = missing || few ? undefined : cost ?? last;
   useEffect(() => { if (cost) setLast(cost); }, [cost]);
   const { data: credit } = useData("credits.balance", { team }), { data: t } = useData("teams.get", { team }), broke = t?.pays === "credit" && credit !== undefined && credit.balance - credit.held <= 0;
   const reasons: Reason[] = [...(missing ? [{ text: missing, step: 1 as const }] : []), ...(few ? [{ text: `Choose at least ${LEAST_MEMBERS} members`, step: 2 as const }] : [])], reason = reasons.find((r) => (r.step ?? 3) <= step) ?? null;
@@ -84,7 +86,7 @@ function CouncilForm() {
   useEffect(() => { box.current?.scrollTo({ top: 0 }); if (step > 1) box.current?.querySelector<HTMLElement>(`[data-head="${step}"]`)?.focus({ preventScroll: true }); }, [step]);
   const start = () => act(async () => {
     const uuid = d.uuid ?? crypto.randomUUID(); councilDraft.change((now) => ({ ...now, uuid }));
-    const made = await call("council.start", { team, uuid, ask, members, ...(!site && d.project ? { host: d.project } : {}), ...(d.kind === "pictures" ? { pictures: ready(d) } : {}) });
+    const made = await call("council.start", { team, uuid, ask, members, ...(!site && d.project ? { host: d.project } : {}), ...(d.kind === "pictures" ? { pictures: ready(d) } : {}), ...(after ? { follows: after.uuid, title: after.title } : {}) });
     councilDraft.change(blankCouncil); refresh("council.list", "projects.names"); router.push(councilHref(made.uuid));
   });
   /** Enter and the button do the same: the next step when this one is in order, and the start on the last. */
@@ -92,7 +94,7 @@ function CouncilForm() {
   const what = d.kind === "pictures" ? (ready(d).length ? plural(ready(d).length, "picture") : "") : ((typed: string) => (webAddress(typed) ? shortAddress(webAddress(typed)!) : ""))(d.kind === "prototype" ? d.prototype : d.url), rivals = written(d.rivals), fromBrief = (typed: string | null, says: string) => (typed === null && says ? `From the business brief of ${homeName}. Change it if this is for somebody else.` : undefined);
   const said = price ? About(price.credits / 100) : "", told3 = { 1: { answer: what || "Nothing yet", done: missing === null }, 2: { answer: plural(members.length, "member"), done: missing === null && !few && (d.members !== null || step > 2) }, 3: { answer: said || "…", done: false } };
   const lines: Line[] = [
-    { name: WHAT.find((w) => w.id === d.kind)!.title.replace("A task to walk through", "Starts at"), value: what || "Nothing added yet", missing: !what, step: 1 }, ...(d.kind === "flow" ? [{ name: "Task", value: ask.about.task || "Nothing yet", missing: !ask.about.task, step: 1 as const }] : []), { name: "It’s for", value: ask.about.who || "Not said, so they have to guess", step: 1 }, ...(d.kind === "flow" ? [] : [{ name: "They come to", value: ask.about.task || "Not said, so they have to guess", step: 1 as const }]),
+    ...(after ? [{ name: "Comes after", value: `${after.title}, ${when(after.date)}`, step: 1 as const }] : []), { name: WHAT.find((w) => w.id === d.kind)!.title.replace("A task to walk through", "Starts at"), value: what || "Nothing added yet", missing: !what, step: 1 }, ...(d.kind === "flow" ? [{ name: "Task", value: ask.about.task || "Nothing yet", missing: !ask.about.task, step: 1 as const }] : []), { name: "It’s for", value: ask.about.who || "Not said, so they have to guess", step: 1 }, ...(d.kind === "flow" ? [] : [{ name: "They come to", value: ask.about.task || "Not said, so they have to guess", step: 1 as const }]),
     ...(rivals.length ? [{ name: "Rivals", value: rivals.join(", "), step: 1 as const }] : []), ...(d.draft ? [{ name: "Draft", value: "Yes, placeholders are no faults", step: 1 as const }] : []), { name: "Members", value: members.map((m) => memberOf(m)!.name).join(", "), missing: few, step: 2 }, { name: "Saved in", value: site ? (ownHost(d) ?? "…").replace(/^www\./, "") : placeSaid(place), ...(site ? {} : { step: 1 as const }) },
   ];
   const url = (label: string, placeholder: string, value: string, onChange: (v: string) => void) => <div className="relative"><Icon name={d.kind === "prototype" ? "mobile-screen" : "globe"} size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-fg-3" /><Field label={label} inputMode="url" placeholder={placeholder} height="h-13" className="!pl-11 text-[17px]" value={value} onChange={onChange} autoCapitalize="none" spellCheck={false} maxLength={COUNCIL_MOST.address} /></div>;
@@ -104,6 +106,7 @@ function CouncilForm() {
           {broke && <Notice tone="amber" text="This team has no credits left, so a review can’t start." />}
           {step === 1 && <>
             <StepHead step={1} name={NAMES[1]} text="The council judges what it sees here. It knows nothing of your visitor tests." />
+            {d.follows && <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-line-2 bg-surface-2 px-4 py-3"><p className="min-w-0 flex-1 basis-64 text-pretty">{after ? <>This comes after <span className="font-medium">{after.title}</span>, {when(after.date)}. The council looks at its points first and says what became of them.</> : <>This is about something else than <span className="font-medium">{d.follows.title}</span>, so the two won’t be compared.</>}</p>{after && <Button size="small" onClick={() => set({ follows: null })}>Don’t compare</Button>}</div>}
             <Tiles label="What to look at" value={d.kind} options={WHAT} onChange={(kind) => set({ kind, members: null })} />
             {site && <section className="flex flex-col gap-2"><h2 className="text-section-title">{d.kind === "page" ? "Which page?" : "Where does it start?"}</h2>{url("Web address", d.kind === "page" ? "example.com/offer" : "example.com", d.url, (v) => set({ url: v }))}
               {d.kind === "page" ? <p className="text-meta text-fg-2">climbOS opens it on a computer and a phone and takes pictures. Use pages that are yours or that you may use.</p>

@@ -10,9 +10,10 @@ export type PicturesOf = Extract<CouncilAsk, { kind: "pictures" }>["of"];
 export type CouncilDraft = {
   kind: CouncilAsk["kind"]; /** Of a page and of a walk. */ url: string; prototype: string; device: "phone" | "desktop"; of: PicturesOf; pictures: Pic[];
   /** Null until somebody types: then the project's business brief is asked. */ who: string | null; task: string | null; /** What the guide should do. */ does: string; rivals: string[]; /** It isn't finished. */ draft: boolean;
-  /** Who sits, once the person chose. Without it, the suggested five. */ members: MemberId[] | null; freedom: CouncilAsk["freedom"]; /** A project's key or a new name. */ project: string | null; /** Whether the council reads the business brief. */ brief: boolean; /** The start's own number, so that a second press makes no second review. */ uuid: string | null;
+  /** Who sits, once the person chose. Without it, the suggested five. */ members: MemberId[] | null; freedom: CouncilAsk["freedom"]; /** A project's key or a new name. */ project: string | null; /** Whether the council reads the business brief. */ brief: boolean; /** The review this one comes after, with what it was about: the council says what became of its points. */ follows: Follows | null; /** The start's own number, so that a second press makes no second review. */ uuid: string | null;
 };
-export const blankCouncil = (): CouncilDraft => ({ kind: "page", url: "", prototype: "", device: "phone", of: "app", pictures: [], who: null, task: null, does: "", rivals: [], draft: false, members: null, freedom: "keep", project: null, brief: true, uuid: null });
+export type Follows = { uuid: string; title: string; date: number; kind: CouncilAsk["kind"]; url?: string };
+export const blankCouncil = (): CouncilDraft => ({ kind: "page", url: "", prototype: "", device: "phone", of: "app", pictures: [], who: null, task: null, does: "", rivals: [], draft: false, members: null, freedom: "keep", project: null, brief: true, follows: null, uuid: null });
 
 const BLANK = blankCouncil(), heard = new Set<() => void>();
 let now = BLANK, place: string | null = null, whose = "";
@@ -45,9 +46,9 @@ export function useCouncilDraft(user: string, team: string): CouncilDraft {
 }
 export const councilPictures = (to: (p: Pic[]) => Pic[]) => councilDraft.change((d) => ({ ...d, pictures: to(d.pictures) }));
 export const addToCouncil = (team: TeamId, files: readonly File[]) => { councilDraft.change((d) => ({ ...d, uuid: null })); addPictures(team, files, now.pictures, councilPictures, COUNCIL_MOST.pictures); };
-/** The form for the same thing once more. Its pictures have to be added again. */
-export function councilDraftOf(ask: CouncilAsk, members: MemberId[], project: string | null): CouncilDraft {
-  const same: CouncilDraft = { ...blankCouncil(), kind: ask.kind, who: ask.about.who, task: ask.about.task, rivals: ask.rivals ?? [], draft: Boolean(ask.draft), members, freedom: ask.freedom, brief: Boolean(ask.background) };
+/** The form for the same thing once more, held against `was` if there is one. Its pictures have to be added again. */
+export function councilDraftOf(ask: CouncilAsk, members: MemberId[], project: string | null, was?: Pick<Follows, "uuid" | "title" | "date">): CouncilDraft {
+  const same: CouncilDraft = { ...blankCouncil(), kind: ask.kind, who: ask.about.who, task: ask.about.task, rivals: ask.rivals ?? [], draft: Boolean(ask.draft), members, freedom: ask.freedom, follows: was ? { ...was, kind: ask.kind, ...("url" in ask ? { url: ask.url } : {}) } : null };
   switch (ask.kind) {
     case "page": return { ...same, url: ask.url };
     case "flow": return { ...same, url: ask.url, does: ask.task };

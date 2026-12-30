@@ -31,7 +31,7 @@ describe("home and lists", () => {
   });
   test("a row says how far one at work is, that one stopped, and how much is done", async () => {
     answers({ "council.list": () => ({ reviews: [councilRow({ uuid: "a", status: "working", answered: 1, first: null, verdict: null }), councilRow({ uuid: "b", status: "stopped", first: null, verdict: null }), councilRow({ uuid: "c", points: { of: 5, done: 2, later: 0, no: 1 } })], cursor: null }) }); await show(<CouncilReviews />);
-    expect(said()).toContain("1 of 3 members have judged"); expect(said()).toContain("Stopped before it was done"); expect(said()).toContain("2 of 5 done");
+    expect(said()).toContain("1 of 3 members have judged"); expect(said()).toContain("Stopped before it was done"); expect(said()).toContain("2 done");
   });
   test("older reviews come when they are asked for", async () => {
     answers({ "council.list": (a) => (a.cursor ? { reviews: [councilRow({ uuid: "old", title: "Old one" })], cursor: null } : { reviews: [councilRow()], cursor: "k" }) }); await show(<CouncilReviews />); expect(said()).not.toContain("Old one"); await click("button", "Show older reviews"); await wait(); expect(said()).toContain("Old one"); expect(find("button", "Show older reviews")).toBeUndefined();
@@ -65,7 +65,15 @@ describe("a new review", () => {
   test("who it is for comes from the business brief, and what somebody types stands instead", async () => {
     answers({ "briefs.get": () => ({ brief: { sells: { text: "Candles", by: "person" }, for: { text: "People who buy presents.", by: "person" }, goal: { text: "Order a candle.", by: "person" } } }) }); councilDraft.change((d) => ({ ...d, url: "ember.example" })); await show(<NewCouncil />); await wait(700);
     const who = () => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Who is it for?"]')!.value; expect(who()).toBe("People who buy presents."); expect(said()).toContain("From the business brief"); await area("Who is it for?", "Florists"); expect(who()).toBe("Florists");
-    nav.q = "step=3"; await show(<NewCouncil />); await click("button", "Start review"); expect((askedFor("council.start")[0] as Any).ask).toMatchObject({ about: { who: "Florists", task: "Order a candle." }, background: expect.stringContaining("What you sell: Candles") });
+    nav.q = "step=3"; await show(<NewCouncil />); await click("button", "Start review"); expect((askedFor("council.start")[0] as Any).ask).toMatchObject({ about: { who: "Florists", task: "Order a candle." } }); expect((askedFor("council.start")[0] as Any).ask).not.toHaveProperty("background");
+  });
+  test("the business brief can be left out, and then nothing of it goes along", async () => {
+    answers({ "briefs.get": () => ({ brief: { for: { text: "People who buy presents.", by: "person" } } }) }); councilDraft.change((d) => ({ ...d, url: "ember.example" })); await show(<NewCouncil />); await wait(700); await click("switch", "Use the business brief of ember.example"); nav.q = "step=3"; await show(<NewCouncil />); await click("button", "Start review"); expect((askedFor("council.start")[0] as Any).ask).toMatchObject({ background: "", about: { who: "" } });
+  });
+  test("one that comes after another says so, and is held against it only while it is about the same", async () => {
+    const follows = { uuid: "c1", title: "First look", date: 1, kind: "page" as const, url: "https://www.ember.example/a" }; councilDraft.change((d) => ({ ...d, url: "ember.example/a/", follows })); await show(<NewCouncil />); expect(said()).toContain("This comes after First look"); nav.q = "step=3"; await show(<NewCouncil />); await wait(700); expect(askedFor("council.cost").at(-1)).toMatchObject({ follows: true }); await click("button", "Start review"); await wait(); expect(askedFor("council.start")[0]).toMatchObject({ follows: "c1" });
+    councilDraft.change((d) => ({ ...d, url: "ember.example/b", follows })); nav.q = ""; await show(<NewCouncil />); expect(said()).toContain("about something else"); nav.q = "step=3"; await show(<NewCouncil />); await click("button", "Start review"); await wait(); expect(askedFor("council.start")[1]).not.toHaveProperty("follows");
+    councilDraft.change((d) => ({ ...d, url: "ember.example/a", follows })); nav.q = ""; await show(<NewCouncil />); await click("button", "Don’t compare"); expect(councilDraft.now().follows).toBeNull();
   });
   test("rivals and a draft stand under more, which says what was set there", async () => {
     councilDraft.change((d) => ({ ...d, url: "ember.example" })); await show(<NewCouncil />); expect(find("switch", "It’s a draft")).toBeUndefined(); await click("button", /^More/); await click("switch", "It’s a draft"); await click("button", "Add a rival"); await type("Rival 1", "ember.example/x"); await submit(); expect(said()).toContain("ember.example is your own website");

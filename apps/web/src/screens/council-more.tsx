@@ -59,26 +59,26 @@ export function Each({ r, ask }: { r: StoredCouncil; ask: PointWays["ask"] }) {
 }
 /** Everything else, each part only when there is something in it. */
 export function Rest({ r }: { r: StoredCouncil }) {
-  const v = r.advice!, m = r.material, ask = r.ask, aside = (v.aside ?? []).flatMap((a) => { const p = pointAt(r.takes, a.point); return p ? [`${p.point.title}. ${a.why}`] : []; }), beside = r.takes.flatMap((t) => (t.beside ?? []).map((b) => ({ ...b, member: t.member, url: m?.rivals?.find((x) => x.id === b.rival)?.url })));
+  const v = r.advice!, m = r.material, ask = r.ask, aside = (v.aside ?? []).flatMap((a) => { const p = pointAt(r.takes, a.point); return p ? [`${p.point.title}. ${a.why}`] : []; }), beside = r.takes.flatMap((t) => (t.beside ?? []).map((b) => ({ ...b, member: t.member, url: m.rivals?.find((x) => x.id === b.rival)?.url })));
   return <>
     {beside.length > 0 && <Part title="How others do the same job" note="It shows what others do. Whether it works for them, nobody can tell from here."><ul className="divide-y divide-line-2">{beside.map((b, i) => <li key={i} className="flex flex-col gap-1.5 py-3.5 first:pt-0 last:pb-0"><h3 className="font-semibold">{b.url ? <Out url={b.url} /> : "A rival"}</h3><p className="max-w-[72ch] text-pretty">{b.does}</p><p className="max-w-[72ch] text-pretty"><span className="font-semibold">What could work here:</span> {b.idea}</p></li>)}</ul><div className="mt-3 border-t border-line-2 pt-3"><Speaker id={beside[0]!.member} size={28} /></div></Part>}
     {v.bolder.length > 0 && <Part title="Bolder ideas" note="These would change the design itself, so they stand apart from everything above."><ul className="divide-y divide-line-2">{v.bolder.map((b) => <li key={b.idea} className="flex flex-col gap-1.5 py-3.5 first:pt-0 last:pb-0"><h3 className="max-w-[72ch] text-pretty font-semibold">{b.idea}</h3><p className="max-w-[72ch] text-pretty"><span className="font-medium">What it costs:</span> {b.costs}</p><p className="max-w-[72ch] text-pretty"><span className="font-medium">What could get worse:</span> {b.risk}</p></li>)}</ul></Part>}
     {v.open.length > 0 && <Part title="Still open"><Lines all={v.open} /></Part>}
     {aside.length > 0 && <Part title="Raised and set aside"><Lines all={aside} /></Part>}
-    {m && <Part title="What nobody checked"><Lines all={notChecked(ask, m)} /></Part>}
+    {<Part title="What nobody checked"><Lines all={notChecked(ask, m)} /></Part>}
     <LookedAt r={r} />
   </>;
 }
 const ENDED = { done: "the guide got to the end", stopped: "the guide stopped where it would have paid, sent or signed up", stuck: "the guide couldn’t get any further", limit: "the guide ran out of steps" } as const;
 function LookedAt({ r }: { r: StoredCouncil }) {
-  const m = r.material, ask = r.ask, url = "url" in ask ? web(m?.url) ?? web(ask.url) : null, walks = (m?.walks ?? []).map((w) => `On a ${w.device === "phone" ? "phone" : "computer"}, ${ENDED[w.ended]}.${w.why.trim() ? ` ${w.why.trim()}` : ""}`), pictures = picturesOf(r), steps = (["desktop", "phone"] as const).flatMap((d) => { const n = pictures.filter((s) => s.device === d).length; return n ? [`${plural(n, "step")} on a ${d === "phone" ? "phone" : "computer"}`] : []; }).join(", "), line = (name: string, value: ReactNode) => value && <p className="max-w-[76ch] text-pretty"><span className="font-medium">{name}:</span> {value}</p>;
+  const m = r.material, ask = r.ask, url = "url" in ask ? web(m.url) ?? web(ask.url) : null, walks = (m.walks ?? []).map((w) => `On a ${w.device === "phone" ? "phone" : "computer"}, ${ENDED[w.ended]}.${w.why.trim() ? ` ${w.why.trim()}` : ""}`), pictures = picturesOf(r), steps = (["desktop", "phone"] as const).flatMap((d) => { const n = pictures.filter((s) => s.device === d).length; return n ? [`${plural(n, "step")} on a ${d === "phone" ? "phone" : "computer"}`] : []; }).join(", "), line = (name: string, value: ReactNode) => value && <p className="max-w-[76ch] text-pretty"><span className="font-medium">{name}:</span> {value}</p>;
   return (
     <Part title="What they looked at"><div className="flex flex-col gap-2">
       {url && line("Address", <Out url={url} />)}{ask.kind === "flow" && line("Task", <bdi>{ask.task}</bdi>)}{line("It’s for", ask.about.who && <bdi>{ask.about.who}</bdi>)}{ask.kind !== "flow" && line("They come to", ask.about.task && <bdi>{ask.about.task}</bdi>)}
       {walks.length > 0 && <Lines all={walks} />}
       {line("Pictures", ask.kind === "flow" ? steps : pictures.map((s) => seenSaid(s, pictures)).join("; "))}
-      {(m?.rivals?.length ?? 0) > 0 && <p><span className="font-medium">Rivals:</span> {m!.rivals!.map((x, i) => <span key={x.id}>{i > 0 && ", "}<Out url={x.url} /></span>)}</p>}
-      {(m?.missed ?? []).map((x) => <p key={x.url} className="max-w-[76ch] text-pretty text-amber">{shortAddress(x.url)} couldn’t be read. {x.why}</p>)}
+      {(m.rivals?.length ?? 0) > 0 && <p><span className="font-medium">Rivals:</span> {m.rivals!.map((x, i) => <span key={x.id}>{i > 0 && ", "}<Out url={x.url} /></span>)}</p>}
+      {(m.missed ?? []).map((x) => <p key={x.url} className="max-w-[76ch] text-pretty text-amber">{shortAddress(x.url)} couldn’t be read. {x.why}</p>)}
       {ask.draft && <p>It was looked at as a draft, so placeholders were no faults.</p>}
       {ask.background && <details><summary className="w-fit cursor-pointer font-medium">Read with the business brief, as it was then</summary><p className="mt-2 max-w-[76ch] whitespace-pre-line text-pretty">{ask.background}</p></details>}
     </div></Part>

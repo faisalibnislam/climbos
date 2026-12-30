@@ -1,6 +1,6 @@
 "use client";
 // The Design council, a review while it goes on or after it stopped: what is happening now, what comes after it, who is judging, and the pictures as they come.
-import { COUNCIL_SIMULATED, memberOf, missingFrom, seenSaid, type CouncilAsk } from "@climbos/engine/council-parts";
+import { COUNCIL_SIMULATED, LEAST_MEMBERS, memberOf, seenSaid, type CouncilAsk } from "@climbos/engine/council-parts";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { call, refresh, useAct } from "@/lib/call";
@@ -13,13 +13,11 @@ import type { StoredCouncil } from "./council-list";
 import { picturesOf, pictureSrc } from "./council-pins";
 
 const LOOK: Record<CouncilAsk["kind"], string> = { page: "Look at it", flow: "Walk through the task", pictures: "Look at the pictures", prototype: "Look through the prototype" };
-/** The least that a conclusion can be written from. */
-const ENOUGH = 2;
 /** Puts what was asked back into the form, to change it there. */
 export function useOver(r: StoredCouncil) { const { team, me } = useApp(), router = useRouter(); return () => { councilDraft.of(me.id, team); councilDraft.change(() => councilDraftOf(r.ask, r.members, r.host)); router.push("/app/council/new"); }; }
 
 export function CouncilWork({ r }: { r: StoredCouncil }) {
-  const { team, role } = useApp(), { busy, error, act } = useAct(), over = useOver(r), [stops, setStops] = useState(false), stopped = r.status === "stopped", may = spends(role), n = r.takes.length, all = r.members.length, missing = missingFrom(r);
+  const { team, role } = useApp(), { busy, error, act } = useAct(), over = useOver(r), [stops, setStops] = useState(false), stopped = r.status === "stopped", may = spends(role), n = r.takes.length, all = r.members.length, missing = r.missing;
   const now = r.now, at = !now || now.step === "opening" || now.step === "walking" ? 0 : now.step === "judging" ? 1 : now.step === "replying" ? 2 : 3, stages = [LOOK[r.ask.kind], "Judge it alone", "Answer each other", "Conclude"], done = n + (at > 0 ? 1 : 0), words = now?.words || "The council is starting";
   const again = (without?: true) => void act(async () => { await call("council.again", { team, uuid: r.uuid, ...(without ? { without } : {}) }); refresh("council.get", "council.list"); });
   return (
@@ -27,12 +25,12 @@ export function CouncilWork({ r }: { r: StoredCouncil }) {
       {stopped ? <section aria-label="Stopped" className="flex flex-col gap-3">
         <Notice tone="amber" text={r.error || "The review stopped before it was done."} />
         <p className="text-pretty text-fg-2">{n ? "What the members have said is kept. Trying again asks only those who are missing." : "Nobody has judged yet, so nothing is lost."}</p>
-        {may && <div className="flex flex-wrap gap-2"><Button kind="primary" disabled={busy} onClick={() => again()}>Try again</Button>{n >= ENOUGH && n < all && <Button disabled={busy} onClick={() => again(true)}>Finish with these {n}</Button>}{!n && <Button disabled={busy} onClick={over}>Change it and start over</Button>}</div>}
+        {may && <div className="flex flex-wrap gap-2"><Button kind="primary" disabled={busy} onClick={() => again()}>Try again</Button>{n >= LEAST_MEMBERS && n < all && <Button disabled={busy} onClick={() => again(true)}>Finish with these {n}</Button>}{!n && <Button disabled={busy} onClick={over}>Change it and start over</Button>}</div>}
         {busy && <Waiting text="Starting it again" />}{error && <Notice text={error} />}
       </section> : <section aria-label="Now" className="flex flex-col gap-5">
         {done > 0 ? <div className="flex flex-col gap-2"><Meter label="How far the review is" value={done} total={all + 2} /><p role="status" className="text-[15px] leading-6">{words}</p></div> : <Waiting now text={words} className="[&>p]:!text-[15px] [&>p]:!leading-6 [&>p]:!text-fg" />}
         <ol aria-label="How it goes" className="grid grid-cols-2 gap-x-4 gap-y-3 @min-[640px]/page:grid-cols-4">{stages.map((s, i) => <li key={s} aria-current={i === at ? "step" : undefined} className={cx("flex items-start gap-2", i === at ? "font-medium" : "text-fg-2")}><Icon name={i < at ? "circle-check" : i === at ? "circle-play" : "circle"} size={14} className={cx("mt-[3px]", i <= at ? "text-sage" : "text-fg-3")} /><span>{s}<span className="block text-meta font-normal text-fg-2">{i < at ? "Done" : i === at ? "Now" : "Later"}</span></span></li>)}</ol>
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2"><p className="min-w-0 flex-1 basis-64 text-pretty text-fg-2">You can leave this page. The review goes on, and you find it under Reviews.</p>{may && <Button size="small" icon="stop" onClick={() => setStops(true)}>Stop</Button>}</div>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2"><p className="min-w-0 flex-1 basis-64 text-pretty text-fg-2">You can leave this page. The review goes on, and you find it under Reviews.</p>{r.mayStop && <Button size="small" icon="stop" onClick={() => setStops(true)}>Stop</Button>}</div>
       </section>}
       {!at && !stopped && <SoFar r={r} />}
       <section className="flex flex-col gap-2"><h2 className="text-section-title">Who sits</h2>

@@ -1,5 +1,5 @@
 "use client";
-// Comments on a report: threads on problems, visitors' steps, highlighted text and the report itself, or on the points of a review by the marketing critics, a panel that lists them,
+// Comments on a report: threads on problems, visitors' steps, highlighted text and the report itself, or on the points of a review by the marketing critics or the Design council, a panel that lists them,
 // and the bell for replies, mentions and assignments. Only people in the team see any of it; shared links never do.
 import { cut } from "@climbos/cloud/cut";
 import { Popover } from "@base-ui/react/popover";
@@ -24,7 +24,7 @@ const EVERY = 15_000;
 
 type Target = { thread: string } | { anchor: Anchor };
 type Comments = {
-  data: Data | undefined; error: string | null; uuid: string; /** The combined report of an audience test, when the comments are on that. */ study?: string; /** The comments are on a review by the marketing critics. */ review?: true; open: boolean; target: Target | null;
+  data: Data | undefined; error: string | null; uuid: string; /** The combined report of an audience test, when the comments are on that. */ study?: string; /** The comments are on a review by the marketing critics or the Design council. */ review?: true; open: boolean; target: Target | null;
   show: (target?: Target) => void; hide: () => void;
   /** Words for where a thread is, such as a problem's title. */
   label: (a: Anchor) => string;

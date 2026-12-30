@@ -9,6 +9,7 @@ import { when } from "@/lib/format";
 import { Avatar } from "@/ui/avatar";
 import { Button, cx, Icon, IconButton, Menu, Notice, Tag, TextArea, type IconName } from "@/ui/kit";
 import { spends, useApp } from "./app";
+import { CommentButton } from "./comments";
 import { Speaker } from "./council-cast";
 import type { StoredCouncil } from "./council-list";
 import { CloseUp, picturesOf, pictureSrc, PinNumber } from "./council-pins";
@@ -26,22 +27,22 @@ function Settle({ r, p }: { r: StoredCouncil; p: NumberedPoint }) {
   const { team, role } = useApp(), kept: Mark | undefined = r.marks[p.ref], { busy, error, act } = useAct(), /** What was pressed, until the answer is here. */ [wanted, setWanted] = useState<MarkAs | null | undefined>(undefined), [writes, setWrites] = useState(false), as = busy && wanted !== undefined ? wanted : kept?.as ?? null, may = spends(role), { data: t } = useData("teams.get", { team });
   const change = (part: { as?: MarkAs | null; owner?: string | null }) => void act(async () => { await call("council.mark", { team, uuid: r.uuid, ...split(p.ref), ...part }); refresh("council.get", "council.list"); });
   const set = (to: MarkAs) => { const next = as === to ? null : to; setWanted(next); if (!next) setWrites(false); change({ as: next }); };
-  const owner = t?.people?.find((x) => x.id === kept?.owner), name = owner ? (owner.you ? "You" : owner.name || owner.email) : "", face = owner && <Avatar name={owner.name || owner.email} picture={owner.picture} size="xs" />;
+  const owner = r.owners[p.ref], person = t?.people?.find((x) => x.id === owner?.id), name = person?.you ? "You" : owner?.name ?? "", face = owner && <Avatar name={owner.name} picture={person?.picture} size="xs" />;
   return (
     <div className="flex flex-col gap-1.5">
       <div className="-mx-2.5 flex flex-wrap items-center gap-1">
         {may && <div role="group" aria-label={`Settle “${p.point.title}”`} className="flex flex-wrap gap-1">{MARKS.map((m) => <Button key={m.as} size="small" kind="ghost" icon={m.icon} aria-pressed={as === m.as} disabled={busy} className={cx("disabled:!opacity-100", as === m.as && "bg-press !text-fg")} onClick={() => set(m.as)}>{MARK_NAMES[m.as]}</Button>)}</div>}
-        {may ? <Menu align="start" trigger={<Button size="small" kind="ghost" icon={owner ? undefined : "user-plus"} disabled={busy || !t} aria-label={`Owner of “${p.point.title}”: ${name || "nobody"}`} className="max-w-52">{face}<span className="truncate">{name || "Give it to somebody"}</span></Button>} items={[...(t?.people ?? []).map((x) => ({ title: x.you ? `${x.name || x.email} (you)` : x.name || x.email, ...(x.id === kept?.owner ? { on: true } : {}), onClick: () => change({ owner: x.id }) })), ...(kept?.owner ? [null, { title: "Nobody", onClick: () => change({ owner: null }) }] : [])]} />
+        {may ? <Menu align="start" trigger={<Button size="small" kind="ghost" icon={owner ? undefined : "user-plus"} disabled={busy || !t} aria-label={`Owner of “${p.point.title}”: ${name || "nobody"}`} className="max-w-52">{face}<span className="truncate">{name || "Give it to somebody"}</span></Button>} items={[...(t?.people ?? []).map((x) => ({ title: x.you ? `${x.name || x.email} (you)` : x.name || x.email, ...(x.id === owner?.id ? { on: true } : {}), onClick: () => change({ owner: x.id }) })), ...(owner ? [null, { title: "Nobody", onClick: () => change({ owner: null }) }] : [])]} />
           : owner && <span className="flex items-center gap-1.5 px-2.5 text-fg-2">{face}{name}</span>}
       </div>
       {error && <Notice text={error} />}
-      {kept?.as && <div className="flex min-h-7 flex-wrap items-center gap-x-1 text-meta text-fg-2">{!may && <span className="font-medium">{MARK_NAMES[kept.as]}.</span>}<span>{kept.by ? `${kept.by}, ` : ""}{when(kept.at)}</span>{may && !writes && <Button size="small" kind="ghost" onClick={() => setWrites(true)}>{kept.note ? "Change the note" : kept.as === "no" ? "Say why" : "Add a note"}</Button>}{kept.as === "no" && <span>The next review won’t raise it again.</span>}</div>}
-      {kept?.as && (writes ? <NoteOf r={r} at={p.ref} mark={{ ...kept, as: kept.as }} onClose={() => setWrites(false)} /> : kept.note && <p className="max-w-[68ch] whitespace-pre-wrap break-words rounded-control bg-surface-2 px-3 py-2">{kept.note}</p>)}
+      {kept && <div className="flex min-h-7 flex-wrap items-center gap-x-1 text-meta text-fg-2">{!may && <span className="font-medium">{MARK_NAMES[kept.as]}.</span>}<span>{kept.by ? `${kept.by}, ` : ""}{when(kept.at)}</span>{may && !writes && <Button size="small" kind="ghost" onClick={() => setWrites(true)}>{kept.note ? "Change the note" : kept.as === "no" ? "Say why" : "Add a note"}</Button>}{kept.as === "no" && <span>The next review won’t raise it again.</span>}</div>}
+      {kept && (writes ? <NoteOf r={r} at={p.ref} mark={kept} onClose={() => setWrites(false)} /> : kept.note && <p className="max-w-[68ch] whitespace-pre-wrap break-words rounded-control bg-surface-2 px-3 py-2">{kept.note}</p>)}
     </div>
   );
 }
 /** The note with a mark, which saves by itself. */
-function NoteOf({ r, at, mark, onClose }: { r: StoredCouncil; at: string; mark: Mark & { as: MarkAs }; onClose: () => void }) {
+function NoteOf({ r, at, mark, onClose }: { r: StoredCouncil; at: string; mark: Mark; onClose: () => void }) {
   const { team } = useApp(), { text, state, error, type, save } = useAutosave(mark.note ?? "", async (note, leaving) => { await call("council.mark", { team, uuid: r.uuid, ...split(at), as: mark.as, note }, undefined, leaving); refresh("council.get"); }, (words) => words.trim().length <= MOST_NOTE), over = text.trim().length > MOST_NOTE;
   return (
     <div className="flex max-w-[560px] flex-col gap-1.5">
@@ -96,7 +97,7 @@ export function PointCard({ r, p, on, open, toggle, ways, level: H = "h3" }: { r
         {s && point.spot && <div className="@min-[960px]/page:hidden"><CloseUp s={s} src={pictureSrc(r.uuid, team, s.id)} spot={point.spot} n={p.n} name={seenSaid(s, all)} onOpen={() => ways.show(ref, 0, true)} /></div>}
         <Where r={r} at={ref} show={ways.show} />
         <div className="border-t border-line-2 pt-3"><Speaker id={p.member}><Thumbs r={r} p={p} /></Speaker>{p.others.length > 0 && <p className="mt-1.5 text-pretty text-meta text-fg-2">Raised by the {p.others.map((x) => memberOf(x)!.title).join(" and the ")} too</p>}</div>
-        <div className="flex flex-wrap gap-2"><Button size="small" icon="sparkles" aria-label={`Fix it with AI: ${point.title}`} onClick={() => ways.fix([ref])}>Fix it with AI</Button>{spends(role) && <Button size="small" icon="message" aria-label={`Ask ${short}`} onClick={() => ways.ask(p.member, split(ref).point)}>Ask {short}</Button>}</div>
+        <div className="flex flex-wrap gap-2"><Button size="small" icon="sparkles" aria-label={`Fix it with AI: ${point.title}`} onClick={() => ways.fix([ref])}>Fix it with AI</Button>{spends(role) && <Button size="small" icon="message" aria-label={`Ask ${short}`} onClick={() => ways.ask(p.member, split(ref).point)}>Ask {short}</Button>}<CommentButton anchor={{ kind: "point", key: ref }} className="ml-auto" /></div>
         <Settle r={r} p={p} />
       </div>}
     </article>

@@ -27,10 +27,10 @@ export function ShareParts({ uuid, battle, parts }: { uuid: string; battle: bool
   );
 }
 
-type Kind = "report" | "study" | "review" | "work" | "folder";
+type Kind = "report" | "study" | "review" | "council" | "work" | "folder";
 export type LinkSettings = { password: boolean; last: { day: string; zone: string; over: boolean } | null; download: boolean };
 /** Where the settings of each kind of link are read, so what they show follows a change at once. */
-const READ = { report: ["shares.of"], study: ["shares.ofStudy"], /* The critics' and the council's. */ review: ["reviews.get", "council.get"], work: ["desk.get"], folder: [] } as const;
+const READ = { report: "shares.of", study: "shares.ofStudy", review: "reviews.get", council: "council.get", work: "desk.get", folder: null } as const;
 /** As in the backend (links.ts). */
 const LEAST = 6;
 /** "Dhaka" of "Asia/Dhaka". */
@@ -39,7 +39,7 @@ const placeOf = (zone: string) => zone.split("/").at(-1)!.replaceAll("_", " ");
 /** In every Share sheet: who gets in, until when, and whether files can be had. Each is saved as soon as it changes, except the password, which would otherwise be saved half typed. */
 export function LinkAccess({ kind, id, access = { password: false, last: null, download: false } }: { kind: Kind; /** The uuid of what is shared, or a folder's id. */ id: string; access?: LinkSettings }) {
   const { team } = useApp(), { busy, error, act } = useAct(), [typed, setTyped] = useState<string | null>(null), [fresh, setFresh] = useState(false), { password, last, download } = access;
-  const save = (what: { password?: string | null; last?: { day: string; zone: string } | null; download?: boolean }) => act(async () => { await call("links.setAccess", { team, kind, id, ...what }); refresh(...READ[kind], "shares.listed"); });
+  const save = (what: { password?: string | null; last?: { day: string; zone: string } | null; download?: boolean }) => act(async () => { await call("links.setAccess", { team, kind, id, ...what }); refresh(...(READ[kind] ? [READ[kind]] : []), "shares.listed"); });
   const words = typed?.trim() ?? "", set = async () => { if (words.length >= LEAST && (await save({ password: words }))) { setTyped(null); setFresh(true); } };
   return (
     <div className="flex flex-col gap-2">

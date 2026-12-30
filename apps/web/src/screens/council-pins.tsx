@@ -9,7 +9,7 @@ import type { StoredCouncil } from "./council-list";
 /** A point and which of its places is meant. `n` counts, so that the same one can be shown again. */
 export type At = { ref: string; place: number; n: number };
 /** The pictures that are there, with what is known of each. */
-export const picturesOf = (r: Pick<StoredCouncil, "material" | "shots">): Seen[] => (r.material?.shots ?? []).filter((s) => r.shots.includes(s.id));
+export const picturesOf = (r: Pick<StoredCouncil, "material" | "shots">): Seen[] => r.material.shots.filter((s) => r.shots.includes(s.id));
 export const pictureSrc = (uuid: string, team: string, id: string) => `/api/council/${uuid}/${id}?team=${team}`;
 /** The place that is shown now. */
 export const placeAt = (r: Pick<StoredCouncil, "takes">, at: At | null): PointPlace | null => { const p = at && pointAt(r.takes, at.ref); return p ? placesOfPoint(p.point)[at.place] ?? null : null; };

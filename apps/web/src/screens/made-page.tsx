@@ -28,7 +28,7 @@ export function DoFirst({ v, title = "Do this first", plain, after, children }: 
 export function goTo(id: string) { setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: "center" }), 40); setTimeout(() => document.getElementById(id)?.focus({ preventScroll: true }), 60); }
 
 /** Turns the link of one thing on or off. */
-export function ShareSheet({ what, sees, note, of, share, turn, busy, error, onClose }: { /** What it is called, such as "review". */ what: string; /** What whoever has the link sees. */ sees: string; /** What the link leaves out, if anything. */ note?: string | null; share: { share: string; host: string | null; access?: LinkSettings } | null; /** Whose link it is. */ of: { kind: "review" | "work"; id: string }; turn: (on: boolean) => void; busy: boolean; error: string | null; onClose: () => void }) {
+export function ShareSheet({ what, sees, note, of, share, turn, busy, error, onClose }: { /** What it is called, such as "review". */ what: string; /** What whoever has the link sees. */ sees: string; /** What the link leaves out, if anything. */ note?: string | null; share: { share: string; host: string | null; access?: LinkSettings } | null; /** Whose link it is. */ of: { kind: "review" | "council" | "work"; id: string }; turn: (on: boolean) => void; busy: boolean; error: string | null; onClose: () => void }) {
   const { team } = useApp(), { data: t } = useData("teams.get", { team }), link = share ? (share.host ? `https://${share.host}/${share.share}` : `${location.origin}/r/${share.share}`) : null;
   return (
     <Sheet open title={`Share this ${what}`} onClose={onClose} footer={<Button kind="primary" onClick={onClose}>Done</Button>}>
